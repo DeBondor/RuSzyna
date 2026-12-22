@@ -18,7 +18,7 @@ tokio.workspace = true
 iroh.workspace = true
 blake3.workspace = true
 tracing.workspace = true
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 proptest.workspace = true
-tempfile.workspace = true
