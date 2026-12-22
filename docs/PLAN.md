@@ -57,7 +57,10 @@ Today StarterNG (C#, Avalonia) is good at putting trains together and starting s
 ### 3.3 Technology
 
 - **Logic separate from the window:** `rsz-launcher-core`, with the same functions on the command line (`ruszyna addon install file.zip`). This makes it testable.
-- **The window in Tauri 2.** A good-looking interface is quick to make, and many people know HTML and CSS. The cost: WebView2 on Windows and WebKitGTK on Linux. openOMSI chose the same and has to maintain patches.
+- **The window in GPUI** (the GPU-accelerated framework of the Zed editor, Apache-2.0) with the controls of `gpui-kit`. One
+  language for everything, no browser inside, no Node. A trial window on Windows opened in 0.11 s and took about 106 MB in a debug
+  build. The cost: GPUI is before 1.0 and changes, so its version is pinned and the window is kept thin over
+  `rsz-launcher-core`. On Windows its shaders are built ahead and committed, so nobody needs the Windows SDK.
 - **The 3D preview** is drawn by the game engine, which hands the picture to the window.
 - **`ruszyna://` links** for joining a session and opening an add-on's page. A link never installs anything without asking.
 - **Updates** are signed, with Stable and Testing channels and a way back to the previous version.
@@ -224,7 +227,7 @@ The principle: the simulation does not know that graphics or a network exist.
 | `rsz-render` | `wgpu`, positions relative to the camera |
 | `rsz-audio`, `rsz-input` | sound; keyboard, gamepads, UART control desks |
 | `rsz-app`, `rsz-server` | the game; the server without a screen |
-| `rsz-launcher-core`, `launcher` | launcher logic; the Tauri window |
+| `rsz-launcher-core`, `launcher` | launcher logic; the GPUI window |
 
 - **`wgpu` without Bevy.** Bevy announces changes that break its API about once a quarter, and we need streaming of our own anyway.
 - **No global state.** In MaSzyna `Global.` occurs about 4500 times, and it is what makes a server and threads hardest.
@@ -265,7 +268,7 @@ cargo run
 - `cargo xtask doctor` says what the system lacks and how to install it.
 - `cargo xtask launcher`, `test` and `dist` are the only other commands one has to know.
 - **A small test scenery of our own in the repository**, so programming does not need 125 GB of data.
-- The launcher and Python are separate. Whoever works on the physics does not install WebKitGTK.
+- The launcher and Python are separate. Whoever works on the physics does not build the launcher.
 - Every pull request gets a ready package for Windows and Linux to download and try.
 - CI builds the project from scratch on a clean system once a day. When it stops building, that is a bug of the highest priority.
 
@@ -344,7 +347,7 @@ This is not legal advice.
 | Name | RuSzyna |
 | First vehicles | EU07 as the locomotive, Impuls as the EMU with an interior |
 | First scenery | a small one, such as Całkowo, to be confirmed after tests |
-| Launcher window | Tauri 2 |
+| Launcher window | GPUI (decided on 23 December 2026, Tauri 2 before) |
 | Where people come from | an announcement together with a working version 0.1, not earlier |
 
 ## Sources

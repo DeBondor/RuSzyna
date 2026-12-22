@@ -20,6 +20,7 @@ and frames.
 - **Nothing from the installation goes into the repository**: no models, textures, sounds, sceneries, vehicle definitions, nor
   pieces of them in tests. Tests use small files written for RuSzyna. A test on the real installation reads
   `RSZ_MASZYNA_DIR`, is marked `#[ignore = "needs a MaSzyna installation"]` and passes when the variable is missing.
+- The launcher's window is made with GPUI, not Tauri (decided by the owner on 23 December 2026).
 - No logos, names or liveries of real carriers, and no characters of other games, in anything we make ourselves.
 
 ## Code
