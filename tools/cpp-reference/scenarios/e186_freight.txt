@@ -1,0 +1,15 @@
+title E186 (TRAXX) with fifteen container and coal wagons: power, electrodynamic braking, the voltage failing for a while
+duration 120
+every 10
+voltage 3300
+vehicle pkp/e186_v2/f140ms name=loco cab=1
+vehicles 15 pkp/452w_v1/452w name=wagon coupling=3 brake=P
+0 loco Prepare
+6 loco ReleaseBrakes
+22..34/1 loco IncMainCtrl 1
+50 voltage 0
+51 voltage 3300
+55 loco Prepare
+80..92/0.5 loco DecMainCtrl 1
+94 loco BrakeLevelSet 2
+104 loco BrakeLevelSet bh_FB

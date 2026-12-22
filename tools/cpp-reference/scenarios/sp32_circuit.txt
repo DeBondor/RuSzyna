@@ -1,0 +1,12 @@
+title SP32 with the grouped main circuit of physics/components/sp32 (the definition of the sources): every position, field shunting
+duration 120
+every 5
+vehicle cpp:docs/sp32_v1/sp32 name=loco cab=1
+vehicles 8 pkp/11xa_v2/111a_okr name=coach coupling=3 brake=P
+0 loco Prepare
+8 loco ReleaseBrakes
+15 loco MotorBlowersSwitch on front
+15 loco MotorBlowersSwitch on rear
+20..76/2 loco IncMainCtrl 1
+92..102/0.5 loco DecMainCtrl 1
+104 loco BrakeLevelSet bh_FB

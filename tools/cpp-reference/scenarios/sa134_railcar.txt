@@ -1,0 +1,10 @@
+title SA134 (diesel railcar with a hydrodynamic gear and the integrated controller): two sections
+duration 120
+every 5
+vehicle pkp/sa134_v1/218md_a name=a cab=1 load=passengers:30
+vehicle pkp/sa134_v1/218md_b name=b coupling=183 load=passengers:30
+0 a Prepare
+8 a ReleaseBrakes
+20..24/1 a IncMainCtrl 1
+70..79/1 a DecMainCtrl 1
+95 a BrakeLevelSet bh_FB

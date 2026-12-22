@@ -1,0 +1,16 @@
+title SN61 (diesel railcar with a mechanical gear and a clutch): the gears changed by the driver
+duration 120
+every 5
+vehicle pkp/sn61_v2/sn61 name=motor cab=1 load=passengers:30
+0 motor Prepare
+6 motor ReleaseBrakes
+12 motor IncScndCtrl 1
+13..19/2 motor IncMainCtrl 1
+30..32/0.5 motor DecMainCtrl 1
+33 motor IncScndCtrl 1
+34..40/2 motor IncMainCtrl 1
+50..52/0.5 motor DecMainCtrl 1
+53 motor IncScndCtrl 1
+54..60/2 motor IncMainCtrl 1
+85..88/0.5 motor DecMainCtrl 1
+95 motor BrakeLevelSet bh_FB

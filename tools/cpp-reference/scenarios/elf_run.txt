@@ -1,0 +1,14 @@
+title Elf 22WE, asynchronous with the integrated controller: power, coasting, braking by the same lever
+duration 120
+every 5
+voltage 3300
+vehicle pkp/elf_v1/22we-a name=a cab=1
+vehicle pkp/elf_v1/22we-b name=b coupling=255
+vehicle pkp/elf_v1/22we-c name=c coupling=255
+vehicle pkp/elf_v1/22we-d name=d coupling=255
+0 a Prepare
+8 a ReleaseBrakes
+14..18/1 a IncMainCtrl 1
+60..64/1 a DecMainCtrl 1
+75..79/1 a DecMainCtrl 1
+95 a BrakeLevelSet bh_EB

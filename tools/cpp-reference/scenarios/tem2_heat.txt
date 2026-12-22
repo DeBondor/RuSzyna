@@ -1,0 +1,11 @@
+title TEM2 (diesel-electric) holding a train up a slope: heavy current at low speed, the field shunting not reached
+duration 120
+every 10
+track dHtrack=-0.008
+vehicle pkp/tem2_v2/tem2-001a name=loco cab=1
+vehicles 14 pkp/437w_v1/437w_orion name=wagon coupling=3 brake=G load=coal:55
+0 loco Prepare
+8 loco ReleaseBrakes
+26..40/2 loco IncMainCtrl 1
+105..109/0.5 loco DecMainCtrl 1
+110 loco BrakeLevelSet bh_FB

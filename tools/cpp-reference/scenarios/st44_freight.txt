@@ -1,0 +1,10 @@
+title ST44 (diesel-electric) with twenty wagons: the engine started, all the positions, the brake
+duration 120
+every 25
+vehicle pkp/st44_v1/st44 name=loco cab=1
+vehicles 20 pkp/401z_v2/401zl_1 name=wagon coupling=3 brake=G load=coal:40
+0 loco Prepare
+8 loco ReleaseBrakes
+35..63/2 loco IncMainCtrl 1
+95..103/0.5 loco DecMainCtrl 1
+105 loco BrakeLevelSet bh_FB

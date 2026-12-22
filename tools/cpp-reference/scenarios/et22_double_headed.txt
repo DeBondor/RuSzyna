@@ -1,0 +1,23 @@
+title Two ET22 at the head, each with its driver, and one pushing at the end without being coupled
+duration 120
+every 25
+voltage 3300
+track dHtrack=-0.006
+vehicle pkp/et22_v3/201e name=first cab=1
+vehicle pkp/et22_v3/201e name=second cab=1 coupling=3
+vehicles 16 pkp/426w_v1/426w_railp name=wagon coupling=3 brake=G load=coal:56
+vehicle pkp/et22_v3/201e name=pusher cab=1 gap=0.1
+0 first Prepare
+0 second Prepare
+0 pusher Prepare
+4 second BrakeLevelSet bh_NP
+5 first ReleaseBrakes
+5 pusher ReleaseBrakes
+5 second DecLocalBrakeLevel 10
+30..56/2 first IncMainCtrl 1
+31..57/2 second IncMainCtrl 1
+34..60/2 pusher IncMainCtrl 1
+85..100/0.25 pusher DecMainCtrl 1
+95..110/0.25 first DecMainCtrl 1
+95..110/0.25 second DecMainCtrl 1
+101 first BrakeLevelSet bh_FB

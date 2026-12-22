@@ -1,0 +1,9 @@
+title An EU07 with two coaches at 110 km/h into a curve of 170 m, limit 40 km/h: the criteria of the derailment
+duration 40
+every 2
+voltage 3300
+vehicle pkp/303e_v1/303e name=loco cab=1 speed=110
+vehicles 2 pkp/11xa_v2/111a_okr name=coach coupling=3 brake=R speed=110
+0 loco Prepare
+1 loco ReleaseBrakes
+5 track R=170 dHrail=0.05 Velmax=40

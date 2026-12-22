@@ -1,0 +1,12 @@
+title A bus (diesel with an automatic gear) on a road with a slope, then the brake; and a car
+duration 80
+every 5
+track friction=0.6 dHtrack=-0.02
+vehicle road/t4/t4_bialy name=car cab=1
+vehicle road/man/nl293 name=bus cab=1 gap=30 load=passengers:20
+0 * Prepare
+4 * ReleaseBrakes
+6..14/1 * IncMainCtrl 1
+30 track dHtrack=0
+45..54/0.5 * DecMainCtrl 1
+56..64/1 * IncLocalBrakeLevel 1

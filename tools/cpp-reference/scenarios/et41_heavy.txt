@@ -1,0 +1,13 @@
+title ET41, two sections in multiple unit, with a coal train uphill: the relays of the second section by the control cable
+duration 120
+every 25
+voltage 3100
+track dHtrack=-0.004
+vehicle pkp/et41_v2/203e-a name=a cab=1
+vehicle pkp/et41_v2/203e-b name=b coupling=183
+vehicles 12 pkp/437w_v1/437w_orion name=wagon coupling=3 brake=G load=coal:55
+0 a Prepare
+5 a ReleaseBrakes
+24..58/1 a IncMainCtrl 1
+100..112/0.25 a DecMainCtrl 1
+104 a BrakeLevelSet bh_FB

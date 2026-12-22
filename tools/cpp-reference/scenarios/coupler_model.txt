@@ -1,0 +1,12 @@
+title The physical model of the couplings (couplerphysics=yes): a train stretched and buffed by the locomotive
+setting couplerphysics=yes
+duration 80
+every 5
+voltage 3300
+vehicle pkp/et22_v3/201e name=loco cab=1
+vehicles 12 pkp/408w_v2/408w_w1 name=wagon coupling=3 brake=G load=coal:40 gap=0.03
+0 loco Prepare
+5 loco ReleaseBrakes
+24..36/1 loco IncMainCtrl 1
+55..60/0.25 loco DecMainCtrl 1
+60..66/1 loco IncLocalBrakeLevel 1

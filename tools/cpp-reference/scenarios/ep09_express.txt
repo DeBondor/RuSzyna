@@ -1,0 +1,14 @@
+title EP09 with six coaches with disc brakes (KE), running at 120 km/h into a curve with cant, electrodynamic and pneumatic braking
+duration 120
+every 5
+voltage 3400
+track R=1400 dHrail=0.1
+vehicle pkp/ep09_v1/104e-039 name=loco cab=1 speed=120
+vehicles 6 pkp/z1_v2/152a name=coach coupling=3 brake=R load=passengers:40 speed=120
+0 loco Prepare
+6 loco ReleaseBrakes
+12..30/1 loco IncMainCtrl 1
+45..60/0.25 loco DecMainCtrl 1
+50 track R=0 dHrail=0
+62 loco BrakeLevelSet 2
+75 loco BrakeLevelSet bh_FB

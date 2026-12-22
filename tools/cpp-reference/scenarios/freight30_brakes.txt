@@ -1,0 +1,19 @@
+title Thirty wagons with four kinds of distributors behind an ET22 at 70 km/h: braking in steps, full, released, again
+# ESt3, ESt3AL2 with the load valve, KE and West on the wagons; G and P mixed, loaded and empty
+duration 120
+every 25
+voltage 3300
+vehicle pkp/et22_v3/201e name=loco cab=1 speed=70
+vehicles 10 pkp/408w_v2/408w_w1 name=est3g coupling=3 brake=G load=coal:55 speed=70
+vehicles 7 pkp/413s_v1/413s name=est3al coupling=3 brake=P speed=70
+vehicles 6 pkp/452w_v1/452w name=hbg coupling=3 brake=P speed=70
+vehicles 5 db/rlmmp_v1/rlmmp name=ke coupling=3 brake=G speed=70
+vehicles 2 pkp/401z_v2/401zl_1 name=empty coupling=3 brake=P speed=70
+0 loco Prepare
+2 loco ReleaseBrakes
+10 loco BrakeLevelSet bh_MB
+18 loco BrakeLevelSet 3
+26 loco BrakeLevelSet bh_FB
+40 loco BrakeLevelSet bh_FS
+46 loco BrakeLevelSet bh_RP
+85 loco BrakeLevelSet bh_FB

@@ -1,0 +1,16 @@
+title A train at 40 km/h uncoupled in the middle while the buffers are pressed: the front part pulls away, the alarm chain stops the back part
+duration 100
+every 5
+voltage 3300
+vehicle pkp/303e_v1/303e name=loco cab=1 speed=40
+vehicles 4 pkp/401z_v2/401zl_1 name=front coupling=3 brake=P load=coal:30 speed=40
+vehicles 4 pkp/426w_v1/426w_railp name=back coupling=3 brake=P load=coal:30 speed=40
+0 loco Prepare
+2 loco ReleaseBrakes
+10 loco IncLocalBrakeLevel 3
+12 front4 Dettach rear
+13 loco DecLocalBrakeLevel 10
+15..32/1 loco IncMainCtrl 1
+40 back1 AlarmChainSwitch on
+60..70/0.25 loco DecMainCtrl 1
+75 loco BrakeLevelSet bh_FB

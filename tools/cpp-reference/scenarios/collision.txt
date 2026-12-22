@@ -1,0 +1,12 @@
+title An EU07 at 45 km/h runs into three standing wagons; two of them loaded, their hand brakes on
+duration 40
+every 2
+voltage 3300
+vehicle pkp/401z_v2/401zl_1 name=stand1 load=coal:50
+vehicle pkp/401z_v2/401zl_1 name=stand2 coupling=3 load=coal:50
+vehicle pkp/426w_v1/426w_railp name=stand3 coupling=3
+vehicle pkp/303e_v1/303e name=loco cab=1 speed=45 gap=60
+0 loco Prepare
+1 loco ReleaseBrakes
+0 stand1 IncManualBrakeLevel 10
+0 stand2 IncManualBrakeLevel 10

@@ -1,0 +1,24 @@
+title EN57: automatic start, field shunting, coasting, the electropneumatic brake, the doors
+duration 120
+every 5
+voltage 3300
+vehicle pkp/en57_v1/6baiv name=ra cab=1 load=passengers:40
+vehicle pkp/en57_v1/6bsiii name=s coupling=1015 load=passengers:50
+vehicle pkp/en57_v1/6bbiv name=rb coupling=1015 load=passengers:40
+0 ra Prepare
+2 ra PermitDoors left on
+3 ra OperateDoors left on
+9 ra OperateDoors left off
+10 ra PermitDoors left off
+12 ra ReleaseBrakes
+12 ra EpFuseSwitch on
+18 ra IncMainCtrl 1
+22 ra IncMainCtrl 1
+40 ra IncMainCtrl 1
+55 ra IncScndCtrl 1
+65 ra IncScndCtrl 1
+78..79/0.5 ra DecScndCtrl 1
+80..82/0.5 ra DecMainCtrl 1
+88 ra SwitchEPBrake 1
+92 ra SwitchEPBrake 0
+100 ra BrakeLevelSet bh_FB

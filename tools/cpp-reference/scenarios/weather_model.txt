@@ -1,0 +1,16 @@
+title The weather in the physics (physics.weather=on): wet and iced rails, a side wind, snow in the brakes, EP08 slipping and braking
+setting physics.weather=on physics.snow=yes
+duration 110
+every 5
+voltage 3300
+weather temperature=-3 snow=0.7 ice=0.4 water=0.3 dirt=0.5 wind_along=-8 wind_across=10
+track snow=0.03 snow_density=120
+vehicle pkp/ep08_v1/102e name=loco cab=1
+vehicles 4 pkp/11xa_v2/111a_okr name=coach coupling=3 brake=R
+0 loco Prepare
+5 loco ReleaseBrakes
+14..42/1 loco IncMainCtrl 1
+30 loco SandboxManual on
+38 loco SandboxManual off
+62..70/0.25 loco DecMainCtrl 1
+74 loco BrakeLevelSet bh_FB

@@ -1,0 +1,14 @@
+title Impuls 31WE, asynchronous: full power, the speed control, blended braking to a stop
+duration 120
+every 5
+voltage 3300
+vehicle pkp/impuls_v1/31we-a_kmal name=a cab=1 load=passengers:40
+vehicle pkp/impuls_v1/31we-b_kmal name=b coupling=255 load=passengers:40
+vehicle pkp/impuls_v1/31we-c_kmal name=c coupling=255 load=passengers:40
+vehicle pkp/impuls_v1/31we-d_kmal name=d coupling=255 load=passengers:40
+0 a Prepare
+8 a ReleaseBrakes
+14..22/1 a IncMainCtrl 1
+60..70/1 a DecMainCtrl 1
+72 a BrakeLevelSet 2
+80 a BrakeLevelSet bh_FB

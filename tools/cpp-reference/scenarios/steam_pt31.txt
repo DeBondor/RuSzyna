@@ -1,0 +1,22 @@
+title The Pt31 of physics/steam, stepped alone with the speed of its wheels given: the start, cut-off shortened, steam shut
+steam
+step 0.01
+duration 120
+every 10
+0 steam reverser 0.9
+0 steam blower 0.3
+0 steam cylinder_cocks on
+0 steam firing 0.4
+2 steam regulator 0.35
+2 steam speed 40 40
+12 steam cylinder_cocks off
+12 steam blower 0
+20 steam regulator 0.8
+30 steam reverser 0.5
+42 steam speed 70 40
+50 steam reverser 0.3
+50 steam live_steam_injector 0.8
+80 steam live_steam_injector 0
+90 steam regulator 0
+90 steam blower 0.4
+92 steam speed 20 28

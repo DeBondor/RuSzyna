@@ -1,0 +1,10 @@
+title SM31 (diesel-electric, the definition of the sources with its own governor and cooling): a heavy start
+duration 120
+every 5
+vehicle cpp:docs/sm31_v1/411d name=loco cab=1
+vehicles 10 pkp/401z_v2/401zl_1 name=wagon coupling=3 brake=G load=coal:40
+0 loco Prepare
+8 loco ReleaseBrakes
+26..56/2 loco IncMainCtrl 1
+95..103/0.5 loco DecMainCtrl 1
+105 loco BrakeLevelSet bh_FB

@@ -1,0 +1,15 @@
+title Vectron with four coaches: power on a falling line, a voltage dip, braking
+duration 110
+every 5
+voltage 3300
+track dHtrack=0.005
+vehicle pkp/vectron_v1/wariant_10n name=loco cab=1
+vehicles 4 pkp/111arow_v1/111arow_v name=coach coupling=3 brake=R
+0 loco Prepare
+6 loco ReleaseBrakes
+14..26/1 loco IncMainCtrl 1
+40 voltage 2300
+55 voltage 3300
+62..74/0.5 loco DecMainCtrl 1
+76 loco BrakeLevelSet 3
+90 loco BrakeLevelSet bh_FB

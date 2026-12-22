@@ -11,7 +11,7 @@ PHYSICS := $(wildcard $(CPP)/physics/*.cpp $(CPP)/physics/components/*.cpp $(CPP
 	$(CPP)/physics/steam/*.cpp $(CPP)/physics/etcs/*.cpp)
 SUPPORT := $(addprefix $(CPP)/,utilities/parser.cpp utilities/parsertape.cpp utilities/utilities.cpp \
 	utilities/crashdump_format.cpp simulation/simulationsnapshot.cpp scripting/ladderlogic.cpp \
-	vehicle/derailmotion.cpp vehicle/fieldshunting.cpp vehicle/odometer.cpp world/worldgeometry.cpp)
+	vehicle/derailmotion.cpp vehicle/fieldshunting.cpp vehicle/odometer.cpp world/worldgeometry.cpp scene/sn_utils.cpp)
 OURS := $(wildcard $(HERE)/src/*.cpp)
 
 OBJECTS := $(patsubst $(CPP)/%.cpp,$(OUT)/obj/cpp/%.o,$(PHYSICS) $(SUPPORT)) \

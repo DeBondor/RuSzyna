@@ -1,0 +1,16 @@
+title EU07 slipping on wet rails uphill with six wagons, sand, the anti-slip brake, then the emergency position of the handle
+duration 90
+every 5
+voltage 3300
+weather factor=0.6 temperature=5
+track dHtrack=-0.005
+vehicle pkp/4e_v1/4e name=loco cab=1
+vehicles 6 pkp/408w_v2/408w_w1 name=wagon coupling=3 brake=G load=coal:30
+0 loco Prepare
+5 loco ReleaseBrakes
+14..31/0.5 loco IncMainCtrl 1
+40 loco SandboxManual on
+46 loco SandboxManual off
+50..54/2 loco AntiSlippingButton
+56..64/0.2 loco DecMainCtrl 1
+66 loco BrakeLevelSet bh_EB

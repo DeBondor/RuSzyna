@@ -1,0 +1,11 @@
+title Railbus 810 (diesel with a torque converter): the gears up, coasting, the brake
+duration 120
+every 5
+vehicle cd/810_v2/810 name=motor cab=1 load=passengers:30
+0 motor Prepare
+6 motor ReleaseBrakes
+12..28/2 motor IncMainCtrl 1
+40..60/10 motor IncScndCtrl 1
+80..88/1 motor DecMainCtrl 1
+92 motor BrakeLevelSet 3
+100 motor BrakeLevelSet bh_FB

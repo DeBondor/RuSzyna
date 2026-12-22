@@ -71,6 +71,15 @@ template <class E> struct is_enum_set<EnumSet<E>> : std::true_type
 {
 };
 template <class T> concept has_fields = requires { sizeof(fields<T>); };
+template <class T> concept is_map = requires { typename T::mapped_type; };
+inline std::string keyed(std::string_view const Key)
+{
+	return std::string{Key};
+}
+template <class T> requires(std::is_arithmetic_v<T> || std::is_enum_v<T>) std::string keyed(T const Key)
+{
+	return std::to_string(static_cast<long long>(Key));
+}
 template <class T> concept range = requires(T const &Value) { Value.begin() != Value.end(); };
 
 inline std::string printed(double const Value)
@@ -193,7 +202,14 @@ class walker
 			std::size_t i{0};
 			for (auto const &item : Value)
 			{
-				member(std::to_string(i++), item);
+				if constexpr (is_map<T>)
+				{
+					member(keyed(item.first), item.second);
+				}
+				else
+				{
+					member(std::to_string(i++), item);
+				}
 			}
 		}
 		else if constexpr (has_fields<T>)

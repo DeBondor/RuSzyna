@@ -1,0 +1,13 @@
+title SU46 (diesel-electric) with three double-deck coaches in frost: the heating from the locomotive, the start, the brake
+duration 120
+every 5
+weather temperature=-12
+vehicle pkp/su46_v2/303d name=loco cab=1
+vehicles 3 pkp/bhp_v1/bhp-cd name=coach coupling=67 brake=P load=passengers:80
+0 loco Prepare
+8 loco ReleaseBrakes
+10 loco HeatingSwitch on
+20..48/2 loco IncMainCtrl 1
+80..90/0.5 loco DecMainCtrl 1
+92 loco BrakeLevelSet 3
+104 loco BrakeLevelSet bh_FB

@@ -1,0 +1,11 @@
+title Loose shunting at 6 km/h with the old collisions: two wagons roll onto two others, and are coupled by hand after
+setting physics.collisions=old
+duration 60
+every 2
+vehicles 2 pkp/401z_v2/401zl_1 name=stand coupling=3 load=coal:20
+vehicle pkp/408w_v2/408w_w1 name=roll1 speed=6 gap=5
+vehicle pkp/408w_v2/408w_w1 name=roll2 speed=6 coupling=3
+0 * DecManualBrakeLevel 10
+0 * SetBrakeStatus 2
+30 roll1 Attach front 3
+40 * IncManualBrakeLevel 10

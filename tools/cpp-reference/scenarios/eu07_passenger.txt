@@ -1,0 +1,18 @@
+title EU07 with four coaches: resistors, series and parallel, field shunting, coasting, service braking to a stop
+# Distributors: LSt on the locomotive, ESt4 on the coaches, brakes in R
+duration 120
+every 5
+voltage 3300
+vehicle pkp/303e_v1/303e name=loco cab=1
+vehicles 4 pkp/11xa_v2/111a_okr name=coach coupling=3 brake=R load=passengers:40
+0 loco Prepare
+5 loco ReleaseBrakes
+8 loco DirectionForward
+10 loco IncMainCtrl 1
+12..54/1 loco IncMainCtrl 1
+58..63/1 loco IncScndCtrl 1
+72..77/0.5 loco DecScndCtrl 1
+78..100/0.25 loco DecMainCtrl 1
+85 loco BrakeLevelSet bh_MB
+88 loco BrakeLevelSet 3
+92 loco BrakeLevelSet bh_FB

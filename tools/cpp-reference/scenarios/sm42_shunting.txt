@@ -1,0 +1,16 @@
+title SM42 shunting: pulls three wagons, brakes by the independent brake, reverses, lets the wagons go
+duration 120
+every 5
+vehicle pkp/sm42_v1/6d name=loco cab=1
+vehicles 3 pkp/401z_v2/401zl_1 name=wagon coupling=3 brake=G load=coal:20
+0 loco Prepare
+8 loco ReleaseBrakes
+20..30/2 loco IncMainCtrl 1
+45..50/0.5 loco DecMainCtrl 1
+50..58/2 loco IncLocalBrakeLevel 1
+75 loco DecLocalBrakeLevel 10
+76..78/1 loco DirectionBackward
+80..86/2 loco IncMainCtrl 1
+92..96/0.5 loco DecMainCtrl 1
+94 loco Dettach rear
+98 loco IncLocalBrakeLevel 6
