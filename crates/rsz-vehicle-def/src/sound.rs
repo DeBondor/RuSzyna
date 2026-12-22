@@ -4,7 +4,7 @@
 //!
 //! The fields are those of the definition in `rsz-audio`, with the defaults of the device of the vehicle filled in.
 
-use rsz_text::{Breaks, Case, Reader, Severity, leading_f64, leading_i64};
+use rsz_text::{Breaks, Case, RandomSource, Reader, Severity, leading_f64, leading_i64};
 use serde::{Deserialize, Serialize};
 
 use crate::macros::{Words, data, words};
@@ -47,13 +47,13 @@ impl Choice {
         }
     }
 
-    /// The name drawn. `draw` gives a number under the one it gets, which is 2 at the least. `None` for an empty set.
-    pub fn pick(&self, draw: &mut dyn FnMut(usize) -> usize) -> Option<&str> {
+    /// The name drawn. `None` for an empty set.
+    pub fn pick(&self, random: &mut dyn RandomSource) -> Option<&str> {
         match self {
             Self::One(name) => Some(name),
             Self::Any(choices) => {
-                let index = if choices.len() > 1 { draw(choices.len()) } else { 0 };
-                choices.get(index)?.pick(draw)
+                let index = if choices.len() > 1 { random.below(choices.len()) } else { 0 };
+                choices.get(index)?.pick(random)
             }
         }
     }
