@@ -21,6 +21,7 @@ pub mod terrain;
 pub mod textures;
 pub mod tracks;
 pub mod trackside;
+pub mod vehicles;
 pub mod wires;
 
 use std::collections::BTreeMap;
@@ -50,6 +51,7 @@ pub fn generate() -> Result<Files, png::EncodingError> {
     for (name, scene) in scenery() {
         out.insert(format!("scenery/testowo/{name}.inc"), scene.text.into_bytes());
     }
+    vehicles::write(&mut out)?;
     Ok(out)
 }
 

@@ -259,6 +259,12 @@ impl Part {
     /// A round bar or cone from `a` to `b`, with flat ends where it has a radius.
     pub fn bar(&mut self, a: V3, b: V3, radius: (f64, f64), sides: usize, paint: Paint) {
         let axis = (b - a).unit();
+        // nobody counts the sides of a wire either
+        let sides = if radius.0.max(radius.1) < 0.045 {
+            sides.min(4)
+        } else {
+            sides
+        };
         let aside = if axis.z.abs() < 0.9 {
             v(0.0, 0.0, 1.0)
         } else {
@@ -281,11 +287,45 @@ impl Part {
                 paint,
                 1,
             );
-            if radius.0 > 0.0 {
-                self.tri([a, rim(a, radius.0, i + 1), rim(a, radius.0, i)], paint);
+        }
+        for (c, r, back) in [(a, radius.0, true), (b, radius.1, false)] {
+            // nobody sees the ends of a wire
+            if r < 0.045 {
+                continue;
             }
-            if radius.1 > 0.0 {
-                self.tri([b, rim(b, radius.1, i), rim(b, radius.1, i + 1)], paint);
+            for i in 1..sides - 1 {
+                let (p, q) = (rim(c, r, i), rim(c, r, i + 1));
+                let (p, q) = if back { (q, p) } else { (p, q) };
+                self.tri([rim(c, r, 0), p, q], paint);
+            }
+        }
+    }
+
+    /// A body turned on a lathe. Its axis starts at `from` and goes along the unit vector `axis`; the profile has the way
+    /// along the axis, the radius, and the paint of the band from there to the next point.
+    pub fn lathe(&mut self, from: V3, axis: V3, profile: &[(f64, f64, Paint)], sides: usize) {
+        let aside = if axis.z.abs() < 0.9 {
+            v(0.0, 0.0, 1.0)
+        } else {
+            v(1.0, 0.0, 0.0)
+        };
+        let e1 = axis.cross(aside).unit();
+        let e2 = axis.cross(e1);
+        let at = |(along, r, _): (f64, f64, Paint), i: usize| {
+            let t = TAU * (i % sides) as f64 / sides as f64;
+            from + axis * along + (e1 * cos(t) + e2 * sin(t)) * r
+        };
+        for w in profile.windows(2) {
+            let (p, q) = (w[0], w[1]);
+            for i in 0..sides {
+                let paint = p.2;
+                if p.1 <= 0.0 {
+                    self.tri([at(p, 0), at(q, i + 1), at(q, i)], paint);
+                } else if q.1 <= 0.0 {
+                    self.tri([at(p, i), at(p, i + 1), at(q, 0)], paint);
+                } else {
+                    self.quad([at(p, i), at(p, i + 1), at(q, i + 1), at(q, i)], paint);
+                }
             }
         }
     }
@@ -415,13 +455,11 @@ fn spread(points: &[V3], paint: Paint) -> [[f64; 2]; 4] {
         Paint::Cell(n) => {
             let size = PALETTE_SHARE / CELLS;
             let (column, row) = (f64::from(n % CELLS as u8), f64::from(n / CELLS as u8));
-            // away from the edges of the cell, so that small mipmaps don't mix the colours
-            SQUARE.map(|[x, y]| {
-                [
-                    (column + 0.3 + 0.4 * x) * size,
-                    1.0 - (row + 0.7 - 0.4 * y) * size,
-                ]
-            })
+            // away from the edges of the cell, so that small mipmaps don't mix the colours, and at hundredths, which
+            // makes the files a good deal shorter
+            let near = |cells: f64| ((cells + 0.25) * size * 100.0).ceil() / 100.0;
+            let (left, bottom) = (near(column), near(1.0 / size - 1.0 - row));
+            SQUARE.map(|[x, y]| [left + 0.02 * x, bottom + 0.02 * y])
         }
         Paint::Tile(size) => {
             let n = (points[1] - points[0]).cross(points[2] - points[0]);
@@ -457,16 +495,16 @@ impl Model {
         self.parts.iter().map(|p| p.triangles.len()).sum()
     }
 
-    /// The axes of a part and all it hangs on, from the model to it.
-    fn chain(&self, part: &Part) -> Vec<Pivot> {
-        let mut out: Vec<Pivot> = part.pivot.into_iter().collect();
+    /// The axes of the nearest part above which has some of its own.
+    fn above(&self, part: &Part) -> Option<Pivot> {
         let mut parent = part.parent.as_deref();
         while let Some(p) = parent.and_then(|n| self.parts.iter().find(|q| q.name == n)) {
-            out.extend(p.pivot);
+            if p.pivot.is_some() {
+                return p.pivot;
+            }
             parent = p.parent.as_deref();
         }
-        out.reverse();
-        out
+        None
     }
 
     /// The text of the `.t3d`.
@@ -479,11 +517,7 @@ impl Model {
     }
 
     fn write_part(&self, part: &Part, out: &mut String) {
-        let chain = self.chain(part);
-        let (above, own) = match (part.pivot, chain.split_last()) {
-            (Some(p), Some((_, above))) => (above, Some(p)),
-            _ => (&chain[..], None),
-        };
+        let above = self.above(part);
         let kind = match part.kind {
             Kind::Mesh => "mesh",
             Kind::Spot { .. } => "freespotlight",
@@ -531,18 +565,20 @@ impl Model {
                 "-1".into()
             }
         );
-        // the pivot in the axes of what the part hangs on
-        let own = own.map(|p| {
-            let origin = above.iter().fold(V3::default(), |o, q| q.inside(o));
-            let turn = |d: V3| above.iter().fold(d, |d, q| q.inside(d)) - origin;
-            Pivot {
-                x: turn(p.x),
-                y: turn(p.y),
-                z: turn(p.z),
-                at: above.iter().fold(p.at, |a, q| q.inside(a)),
-            }
-        });
-        let m = own.unwrap_or(Pivot::at(V3::default()));
+        // all pivots are given in the axes of the model, but the file wants them in those of the part above
+        let (none, base) = (
+            Pivot::at(V3::default()),
+            above.unwrap_or(Pivot::at(V3::default())),
+        );
+        // a part without axes of its own stays in those of the model, wherever it hangs
+        let own = part.pivot.unwrap_or(none);
+        let turn = |d: V3| v(d.dot(base.x), d.dot(base.y), d.dot(base.z));
+        let m = Pivot {
+            x: turn(own.x),
+            y: turn(own.y),
+            z: turn(own.z),
+            at: base.inside(own.at),
+        };
         let _ = write!(
             out,
             "transform:\n{} 0\n{} 0\n{} 0\n{} 1\n",
@@ -561,7 +597,7 @@ impl Model {
                 let _ = writeln!(
                     out,
                     "{} {} {}",
-                    nums(chain.iter().fold(c.at, |p, q| q.inside(p)), 3),
+                    nums(own.inside(c.at), 3),
                     num(c.uv[0], 4),
                     num(c.uv[1], 4)
                 );
@@ -585,7 +621,15 @@ mod tests {
         p.block(v(-1.0, -2.0, -3.0), v(1.0, 2.0, 3.0), Paint::Tile(1.0));
         p.bar(v(0.0, 0.0, -1.0), v(0.0, 0.0, 1.0), (1.0, 0.5), 8, Paint::Cell(3));
         p.bar(v(-1.0, 0.0, 0.0), v(1.0, 0.0, 0.0), (0.5, 0.5), 8, Paint::Cell(3));
-        assert_eq!(p.triangles.len(), 12 + 2 * 8 * 4);
+        assert_eq!(p.triangles.len(), 12 + 2 * (8 * 2 + 6 * 2));
+        let steel = Paint::Cell(3);
+        let profile = [
+            (-1.0, 0.0, steel),
+            (-1.0, 0.5, steel),
+            (1.0, 0.7, steel),
+            (1.0, 0.0, steel),
+        ];
+        p.lathe(v(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), &profile, 6);
         for t in &p.triangles {
             let middle = (t.corners[0].at + t.corners[1].at + t.corners[2].at) * (1.0 / 3.0);
             assert!(normal(t).dot(middle) > 0.0, "{t:?}");
@@ -637,7 +681,17 @@ mod tests {
             [v(1.0, 2.0, 5.0), v(1.0, 3.0, 5.0), v(1.0, 2.0, 6.0)],
             Paint::Cell(0),
         );
-        let text = Model::new(vec![arm, hand]).text();
+        let mut finger = Part::moving("finger", "x", Pivot::at(v(1.0, 2.0, 5.5))).child_of("hand");
+        finger.tri(
+            [v(1.0, 2.0, 5.5), v(1.0, 2.75, 5.5), v(1.0, 2.0, 5.75)],
+            Paint::Cell(0),
+        );
+        let text = Model::new(vec![arm, hand, finger]).text();
+        // half a metre further out on the hand, whose y is the way out from the arm
+        assert!(
+            text.contains("\n0 0.75 0 ") && text.contains("\n0 0 0.25 "),
+            "{text}"
+        );
         assert!(text.contains("1 2 3 1\n"), "{text}");
         // up is forward for the arm: two metres above the pivot is y = 2
         assert!(text.contains("\n0 2 0 "), "{text}");

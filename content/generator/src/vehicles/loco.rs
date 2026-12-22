@@ -86,7 +86,11 @@ fn shell() -> Part {
     let turned = |o: [f64; 4]| [7.0 - o[2], o[1], 7.0 - o[0], o[3]];
     for (corner, across, openings) in [
         (v(WIDE, 0.0, bottom), v(0.0, 7.0, 0.0), [door, window]),
-        (v(-WIDE, 7.0, bottom), v(0.0, -7.0, 0.0), [turned(door), turned(window)]),
+        (
+            v(-WIDE, 7.0, bottom),
+            v(0.0, -7.0, 0.0),
+            [turned(door), turned(window)],
+        ),
     ] {
         p.wall(&Wall {
             corner,
@@ -124,7 +128,13 @@ fn shell() -> Part {
     });
     for side in [-1.0, 1.0] {
         let corner = |z: f64| v(side * WIDE, 7.0, z);
-        let front = |z: f64| v(side * narrow, nose - LEAN * ((z - SILL) / (top - SILL)).max(0.0), z);
+        let front = |z: f64| {
+            v(
+                side * narrow,
+                nose - LEAN * ((z - SILL) / (top - SILL)).max(0.0),
+                z,
+            )
+        };
         for (a, b, colour) in [
             (bottom, bottom + 0.30, cell::BODY_LOW),
             (bottom + 0.30, bottom + 0.38, cell::STRIPE),
@@ -137,7 +147,12 @@ fn shell() -> Part {
         }
     }
     // the bottom
-    p.sides(v(-1.3, 0.0, 0.95), v(1.3, 7.2, SIDE.0), "lrd", paint(cell::UNDERFRAME));
+    p.sides(
+        v(-1.3, 0.0, 0.95),
+        v(1.3, 7.2, SIDE.0),
+        "lrd",
+        paint(cell::UNDERFRAME),
+    );
     p.block(v(-1.38, 7.1, 0.82), v(1.38, 7.42, 1.22), paint(cell::UNDERFRAME));
     both_ends(&mut p);
     p
@@ -168,28 +183,66 @@ fn roof() -> Part {
     for i in 0..6 {
         let at = |k: usize, y: f64| v(edge[k].0, y, edge[k].1);
         p.quad([at(i, 0.0), at(i, 6.6), at(i + 1, 6.6), at(i + 1, 0.0)], colour);
-        p.quad([at(i, 6.6), front[i], front[i + 1], at(i + 1, 6.6)], paint(cell::BODY));
+        p.quad(
+            [at(i, 6.6), front[i], front[i + 1], at(i + 1, 6.6)],
+            paint(cell::BODY),
+        );
     }
     // the resistors under a raised roof, with louvres at the sides
     p.sides(v(-0.85, 0.0, 3.7), v(0.85, 1.5, 4.12), "lrft", paint(cell::ROOF));
     for (x, a, b) in [(0.855, 0.05, 1.45), (-0.855, 1.45, 0.05)] {
-        p.quad([v(x, a, 3.78), v(x, b, 3.78), v(x, b, 4.08), v(x, a, 4.08)], skins::grille());
+        p.quad(
+            [v(x, a, 3.78), v(x, b, 3.78), v(x, b, 4.08), v(x, a, 4.08)],
+            skins::grille(),
+        );
     }
     // a hatch, the horns, the wire from the pantograph
     p.block(v(-0.4, 5.2, 3.75), v(0.4, 5.9, 3.90), paint(cell::DARK_GREY));
     for (x, long) in [(-0.35, 0.45), (-0.2, 0.32)] {
-        p.bar(v(x, 6.2, 3.93), v(x, 6.2 + long, 3.93), (0.03, 0.08), 8, paint(cell::STEEL));
-        p.block(v(x - 0.03, 6.25, 3.75), v(x + 0.03, 6.32, 3.93), paint(cell::DARK_GREY));
+        p.bar(
+            v(x, 6.2, 3.93),
+            v(x, 6.2 + long, 3.93),
+            (0.03, 0.08),
+            8,
+            paint(cell::STEEL),
+        );
+        p.block(
+            v(x - 0.03, 6.25, 3.75),
+            v(x + 0.03, 6.32, 3.93),
+            paint(cell::DARK_GREY),
+        );
     }
     for y in [1.7, 2.6] {
-        p.bar(v(0.7, y, 3.75), v(0.7, y, 4.02), (0.07, 0.05), 6, paint(cell::BROWN));
+        p.bar(
+            v(0.7, y, 3.75),
+            v(0.7, y, 4.02),
+            (0.07, 0.05),
+            6,
+            paint(cell::BROWN),
+        );
     }
-    p.bar(v(0.7, 0.0, 4.16), v(0.7, 1.55, 4.16), (0.018, 0.018), 4, paint(cell::RUST));
-    p.bar(v(0.7, 1.55, 4.16), v(0.7, 2.7, 4.03), (0.018, 0.018), 4, paint(cell::RUST));
+    p.bar(
+        v(0.7, 0.0, 4.16),
+        v(0.7, 1.55, 4.16),
+        (0.018, 0.018),
+        4,
+        paint(cell::RUST),
+    );
+    p.bar(
+        v(0.7, 1.55, 4.16),
+        v(0.7, 2.7, 4.03),
+        (0.018, 0.018),
+        4,
+        paint(cell::RUST),
+    );
     // what the pantograph stands on
     let (y, z) = PANTOGRAPH;
     for x in [-0.6, 0.6] {
-        p.block(v(x - 0.035, y - 0.75, z - 0.10), v(x + 0.035, y + 0.75, z - 0.03), paint(cell::STEEL));
+        p.block(
+            v(x - 0.035, y - 0.75, z - 0.10),
+            v(x + 0.035, y + 0.75, z - 0.03),
+            paint(cell::STEEL),
+        );
         for end in [-0.65, 0.65] {
             p.bar(
                 v(x, y + end, 3.68),
@@ -223,14 +276,24 @@ fn pantograph(number: usize, y: f64) -> Vec<Part> {
             lower.bar(x(foot, side * 0.5), x(knee, side * 0.36), (0.032, 0.026), 6, red);
             upper.bar(x(knee, side * 0.36), x(top, side * 0.46), (0.02, 0.016), 5, red);
         }
-        lower.bar(x(knee, -0.38), x(knee, 0.38), (0.022, 0.022), 6, paint(cell::STEEL));
+        lower.bar(
+            x(knee, -0.38),
+            x(knee, 0.38),
+            (0.022, 0.022),
+            6,
+            paint(cell::STEEL),
+        );
         upper.bar(x(knee, -0.36), x(top, 0.46), (0.01, 0.01), 4, red);
         out.extend([lower, upper]);
         if half == 1 {
             let mut strip = moving(&format!("pantsl_{number}"), Pivot::at(top)).child_of(&high);
             for dy in [-0.16, 0.16] {
                 let c = |x: f64, z: f64| top + v(x, dy, z);
-                strip.block(c(-0.55, 0.02), c(0.55, 0.055) + v(0.0, 0.03, 0.0), paint(cell::DARK_GREY));
+                strip.block(
+                    c(-0.55, 0.02),
+                    c(0.55, 0.055) + v(0.0, 0.03, 0.0),
+                    paint(cell::DARK_GREY),
+                );
                 for side in [-1.0, 1.0] {
                     strip.bar(
                         c(side * 0.55, 0.035),
@@ -268,11 +331,22 @@ fn under() -> Part {
     // tanks and batteries between the bogies
     p.block(v(0.75, -1.7, 0.35), v(1.3, 1.7, 0.95), paint(cell::DARK_GREY));
     p.block(v(-1.3, -0.2, 0.35), v(-0.75, 1.7, 0.95), paint(cell::DARK_GREY));
-    p.bar(v(-1.0, -1.7, 0.7), v(-1.0, -0.4, 0.7), (0.22, 0.22), 10, paint(cell::GREY));
+    p.bar(
+        v(-1.0, -1.7, 0.7),
+        v(-1.0, -0.4, 0.7),
+        (0.22, 0.22),
+        10,
+        paint(cell::GREY),
+    );
     let mut end = part("");
     // a plate which pushes snow aside, and steps for the shunter
     end.sheet(
-        [v(1.2, 7.3, 0.28), v(-1.2, 7.3, 0.28), v(-1.2, 7.18, 0.66), v(1.2, 7.18, 0.66)],
+        [
+            v(1.2, 7.3, 0.28),
+            v(-1.2, 7.3, 0.28),
+            v(-1.2, 7.18, 0.66),
+            v(1.2, 7.18, 0.66),
+        ],
         paint(cell::BODY_LOW),
     );
     for side in [-1.0, 1.0] {
@@ -298,7 +372,13 @@ fn under() -> Part {
         }
         for y in [DOOR.0 - 0.09, DOOR.1 + 0.07] {
             let x = side * (WIDE + 0.05);
-            end.bar(v(x, y, 1.35), v(x, y, 2.75), (0.016, 0.016), 5, paint(cell::YELLOW));
+            end.bar(
+                v(x, y, 1.35),
+                v(x, y, 2.75),
+                (0.016, 0.016),
+                5,
+                paint(cell::YELLOW),
+            );
         }
         // a rail across the front under the windows
         end.bar(
@@ -324,9 +404,11 @@ fn doors() -> Vec<Part> {
     let mut out = Vec::new();
     for (cab, sign) in [(0, 1.0), (1, -1.0)] {
         for (side, number) in [(-1.0, 1), (1.0, 2)] {
-            let mut p = part(&format!("drzwi_kabiny{}", 2 * cab + number));
             let (a, b) = (sign * DOOR.0, sign * DOOR.1);
             let x = side * (WIDE - 0.02);
+            // the hinge is at the edge next to the front, and the leaf turns inward around the hinge's own x
+            let hinge = Pivot::facing(v(x, b, FLOOR), v(0.0, -sign, 0.0), v(-side, 0.0, 0.0));
+            let mut p = moving(&format!("drzwi_kabiny{}", 2 * cab + number), hinge);
             let (min, max) = (
                 v(x - 0.02, a.min(b) + 0.005, FLOOR),
                 v(x + 0.02, a.max(b) - 0.005, DOOR.2),
@@ -336,7 +418,12 @@ fn doors() -> Vec<Part> {
             p.block(min, v(max.x, max.y, middle), paint(cell::DOOR));
             p.block(v(min.x, min.y, 3.1), max, paint(cell::DOOR));
             for y in [(min.y, min.y + 0.09), (max.y - 0.09, max.y)] {
-                p.sides(v(min.x, y.0, middle), v(max.x, y.1, 3.1), "lrbf", paint(cell::DOOR));
+                p.sides(
+                    v(min.x, y.0, middle),
+                    v(max.x, y.1, 3.1),
+                    "lrbf",
+                    paint(cell::DOOR),
+                );
             }
             let handle = if sign > 0.0 { max.y - 0.1 } else { min.y + 0.1 };
             p.block(
@@ -357,7 +444,12 @@ fn pictures() -> Part {
         let mut show = |y: f64, z: f64, wide: f64, high: f64, picture: Paint| {
             let half = wide * 0.5 * sign;
             p.quad(
-                [v(x, y - half, z), v(x, y + half, z), v(x, y + half, z + high), v(x, y - half, z + high)],
+                [
+                    v(x, y - half, z),
+                    v(x, y + half, z),
+                    v(x, y + half, z + high),
+                    v(x, y - half, z + high),
+                ],
                 picture,
             );
         };
@@ -375,7 +467,12 @@ fn pictures() -> Part {
         let mut show = |z: f64, wide: f64, high: f64, picture: Paint| {
             let half = -wide * 0.5 * sign;
             p.quad(
-                [v(-half, y, z), v(half, y, z), v(half, y, z + high), v(-half, y, z + high)],
+                [
+                    v(-half, y, z),
+                    v(half, y, z),
+                    v(half, y, z + high),
+                    v(-half, y, z + high),
+                ],
                 picture,
             );
         };
@@ -392,12 +489,30 @@ fn headlamps(number: usize, sign: f64) -> Vec<Part> {
     for (which, x, y, z) in [(1, 0.0, 7.0, 3.62), (2, 0.86, 7.4, 1.82), (3, -0.86, 7.4, 1.82)] {
         let at = v(sign * x, sign * y, z);
         let out_by = |d: f64| at + v(0.0, sign * d, 0.0);
-        housing.bar(out_by(-0.12), out_by(0.05), (0.15, 0.15), 12, paint(cell::DARK_GREY));
+        housing.bar(
+            out_by(-0.12),
+            out_by(0.05),
+            (0.15, 0.15),
+            12,
+            paint(cell::DARK_GREY),
+        );
         let on_name = format!("headlamp{number}{which}_on");
         let mut on = part(&on_name).shining();
-        on.bar(out_by(0.04), out_by(0.06), (0.12, 0.12), 12, paint(cell::WHITE_LAMP));
+        on.bar(
+            out_by(0.04),
+            out_by(0.06),
+            (0.12, 0.12),
+            12,
+            paint(cell::WHITE_LAMP),
+        );
         let mut off = part(&format!("headlamp{number}{which}_off"));
-        off.bar(out_by(0.04), out_by(0.06), (0.12, 0.12), 12, paint(cell::LIGHT_GREY));
+        off.bar(
+            out_by(0.04),
+            out_by(0.06),
+            (0.12, 0.12),
+            12,
+            paint(cell::LIGHT_GREY),
+        );
         let beam = spot(
             &format!("reflektor{number}{which}"),
             out_by(0.08),
@@ -449,8 +564,14 @@ mod tests {
     fn the_strip_hangs_on_the_arms() {
         let parts = pantograph(1, 3.5);
         let strip = parts.iter().find(|p| p.name == "pantsl_1").unwrap();
-        let upper = parts.iter().find(|p| Some(&p.name) == strip.parent.as_ref()).unwrap();
-        let lower = parts.iter().find(|p| Some(&p.name) == upper.parent.as_ref()).unwrap();
+        let upper = parts
+            .iter()
+            .find(|p| Some(&p.name) == strip.parent.as_ref())
+            .unwrap();
+        let lower = parts
+            .iter()
+            .find(|p| Some(&p.name) == upper.parent.as_ref())
+            .unwrap();
         assert_eq!(lower.name, "pantrd1_1");
         // the first arm goes backward and the second comes back
         let y = |p: &Part| p.pivot.unwrap().at.y;

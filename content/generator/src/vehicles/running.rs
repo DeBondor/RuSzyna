@@ -36,19 +36,31 @@ fn wheelset(number: usize, y: f64, radius: f64) -> Part {
     let at = v(0.0, y, radius);
     let turned = Pivot::facing(at, v(0.0, -1.0, 0.0), v(0.0, 0.0, 1.0));
     let mut p = moving(&format!("wheel{number}"), turned);
-    let c = |x: f64| v(x, y, radius);
-    let (wheel, axle) = (paint(cell::WHEEL), paint(cell::UNDERFRAME));
-    p.bar(c(-0.7), c(0.7), (0.085, 0.085), 8, axle);
+    let (wheel, steel, axle) = (paint(cell::WHEEL), paint(cell::STEEL), paint(cell::UNDERFRAME));
+    p.lathe(
+        at,
+        v(1.0, 0.0, 0.0),
+        &[(-0.7, 0.085, axle), (0.7, 0.085, axle)],
+        6,
+    );
     for side in [-1.0, 1.0] {
-        p.bar(c(side * 0.685), c(side * 0.82), (radius, radius - 0.003), 20, wheel);
-        p.bar(c(side * 0.655), c(side * 0.685), (radius + 0.03, radius + 0.03), 20, wheel);
-        // a rim and a hub, and four holes which show that it turns
-        p.bar(c(side * 0.82), c(side * 0.835), (radius * 0.93, radius * 0.9), 16, paint(cell::STEEL));
-        p.bar(c(side * 0.835), c(side * 0.838), (radius * 0.78, radius * 0.78), 16, wheel);
-        p.bar(c(side * 0.82), c(side * 0.90), (radius * 0.28, radius * 0.24), 10, axle);
-        for (dy, dz) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-            let hole = v(side * 0.836, y + dy * radius * 0.52, radius + dz * radius * 0.52);
-            p.bar(hole, hole + v(side * 0.006, 0.0, 0.0), (0.07, 0.07), 6, paint(cell::BLACK));
+        // the back with the flange, the tread, the rim, the dished middle and the hub
+        let profile = [
+            (0.655, 0.0, wheel),
+            (0.655, radius + 0.03, steel),
+            (0.70, radius, steel),
+            (0.835, radius - 0.003, steel),
+            (0.835, radius * 0.80, wheel),
+            (0.80, radius * 0.26, axle),
+            (0.90, radius * 0.22, axle),
+            (0.90, 0.0, axle),
+        ];
+        p.lathe(at, v(side, 0.0, 0.0), &profile, 16);
+        // four holes which show that it turns
+        for (dy, dz) in [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)] {
+            let c = at + v(side * 0.826, dy * radius * 0.53, dz * radius * 0.53);
+            let (a, b) = (v(0.0, side * 0.055, 0.0), v(0.0, 0.0, 0.055));
+            p.quad([c - a - b, c + a - b, c + a + b, c - a + b], paint(cell::BLACK));
         }
     }
     p
@@ -76,12 +88,30 @@ pub fn bogie(number: usize, b: &Bogie) -> Vec<Part> {
     for side in [-1.0, 1.0] {
         let x = side * 1.0;
         // the frame dips between the axles, where the big spring stands
-        p.block(v(x - 0.07, b.y - half - 0.55, top - 0.17), v(x + 0.07, b.y - half + 0.35, top), grey);
-        p.block(v(x - 0.07, b.y + half - 0.35, top - 0.17), v(x + 0.07, b.y + half + 0.55, top), grey);
-        p.block(v(x - 0.075, b.y - half + 0.3, top - 0.32), v(x + 0.075, b.y + half - 0.3, top - 0.1), grey);
+        p.block(
+            v(x - 0.07, b.y - half - 0.55, top - 0.17),
+            v(x + 0.07, b.y - half + 0.35, top),
+            grey,
+        );
+        p.block(
+            v(x - 0.07, b.y + half - 0.35, top - 0.17),
+            v(x + 0.07, b.y + half + 0.55, top),
+            grey,
+        );
+        p.block(
+            v(x - 0.075, b.y - half + 0.3, top - 0.32),
+            v(x + 0.075, b.y + half - 0.3, top - 0.1),
+            grey,
+        );
         for y in [-0.18, 0.18] {
             let foot = v(x, b.y + y, top - 0.12);
-            p.bar(foot, foot + v(0.0, 0.0, 0.32), (0.10, 0.10), 8, paint(cell::DARK_GREY));
+            p.bar(
+                foot,
+                foot + v(0.0, 0.0, 0.32),
+                (0.10, 0.10),
+                8,
+                paint(cell::DARK_GREY),
+            );
         }
         for axle in [-half, half] {
             // the box of the axle and its two springs
@@ -93,9 +123,19 @@ pub fn bogie(number: usize, b: &Bogie) -> Vec<Part> {
             );
             for dy in [-0.27, 0.27] {
                 let foot = v(x, y + dy, b.radius - 0.08);
-                p.bar(foot, v(x, y + dy, top - 0.15), (0.07, 0.07), 6, paint(cell::STEEL));
+                p.bar(
+                    foot,
+                    v(x, y + dy, top - 0.15),
+                    (0.07, 0.07),
+                    6,
+                    paint(cell::STEEL),
+                );
             }
-            p.block(v(x - 0.05, y - 0.36, b.radius - 0.12), v(x + 0.05, y + 0.36, b.radius - 0.05), grey);
+            p.block(
+                v(x - 0.05, y - 0.36, b.radius - 0.12),
+                v(x + 0.05, y + 0.36, b.radius - 0.05),
+                grey,
+            );
             // brake blocks
             let shoe = y + axle.signum() * -(b.radius + 0.05);
             p.block(
@@ -105,9 +145,17 @@ pub fn bogie(number: usize, b: &Bogie) -> Vec<Part> {
             );
         }
     }
-    p.block(v(-0.95, b.y - 0.25, top - 0.30), v(0.95, b.y + 0.25, top - 0.05), grey);
+    p.block(
+        v(-0.95, b.y - 0.25, top - 0.30),
+        v(0.95, b.y + 0.25, top - 0.05),
+        grey,
+    );
     for end in [-half - 0.5, half + 0.42] {
-        p.block(v(-0.95, b.y + end, top - 0.14), v(0.95, b.y + end + 0.08, top - 0.02), grey);
+        p.block(
+            v(-0.95, b.y + end, top - 0.14),
+            v(0.95, b.y + end + 0.08, top - 0.02),
+            grey,
+        );
     }
     if b.powered {
         for axle in [-half, half] {
@@ -134,7 +182,11 @@ pub fn two_axles(frame: &mut Part, base: f64, radius: f64, floor: f64) -> Vec<Pa
         for side in [-1.0, 1.0] {
             let x = side * 1.0;
             for guard in [-0.2, 0.14] {
-                frame.block(v(x - 0.03, y + guard, 0.35), v(x + 0.03, y + guard + 0.06, floor - 0.15), grey);
+                frame.block(
+                    v(x - 0.03, y + guard, 0.35),
+                    v(x + 0.03, y + guard + 0.06, floor - 0.15),
+                    grey,
+                );
             }
             frame.block(
                 v(x - 0.11, y - 0.14, radius - 0.13),
@@ -142,12 +194,12 @@ pub fn two_axles(frame: &mut Part, base: f64, radius: f64, floor: f64) -> Vec<Pa
                 paint(cell::DARK_GREY),
             );
             // the leaves of the spring
-            for i in 0..4 {
-                let z = radius + 0.15 + 0.03 * f64::from(i);
-                let half = 0.28 + 0.13 * f64::from(i);
+            for i in 0..3 {
+                let z = radius + 0.15 + 0.04 * f64::from(i);
+                let half = 0.30 + 0.17 * f64::from(i);
                 frame.block(
                     v(x - 0.05, y - half, z),
-                    v(x + 0.05, y + half, z + 0.026),
+                    v(x + 0.05, y + half, z + 0.035),
                     paint(cell::STEEL),
                 );
             }
@@ -184,7 +236,13 @@ pub fn ends(e: &Ends) -> Vec<Part> {
     let grey = paint(cell::UNDERFRAME);
     for side in [-1.0, 1.0] {
         let x = side * 0.875;
-        fixed.bar(v(x, e.beam, BUFFER), v(x, e.half - 0.28, BUFFER), (0.13, 0.11), 10, grey);
+        fixed.bar(
+            v(x, e.beam, BUFFER),
+            v(x, e.half - 0.28, BUFFER),
+            (0.13, 0.11),
+            10,
+            grey,
+        );
         fixed.block(
             v(x - 0.17, e.beam, BUFFER - 0.17),
             v(x + 0.17, e.beam + 0.03, BUFFER + 0.17),
@@ -229,7 +287,12 @@ fn hose(p: &mut Part, x: f64, z: f64, e: &Ends, sign: f64, joined: bool, colour:
     let at = |out: f64, z: f64| v(x, sign * (e.beam + out), z);
     let reach = e.half - e.beam;
     let points = if joined {
-        [at(0.0, z), at(0.12, z), at(reach * 0.55, z - 0.32), at(reach, z - 0.42)]
+        [
+            at(0.0, z),
+            at(0.12, z),
+            at(reach * 0.55, z - 0.32),
+            at(reach, z - 0.42),
+        ]
     } else {
         [at(0.0, z), at(0.10, z), at(0.16, z - 0.22), at(0.13, z - 0.5)]
     };
@@ -248,13 +311,49 @@ fn couplers(number: usize, sign: f64, e: &Ends) -> Vec<Part> {
     let mut on = part(&format!("coupler{number}_on"));
     let mut off = part(&format!("coupler{number}_off"));
     for x in [-0.06, 0.06] {
-        on.bar(at(x, 0.14, BUFFER - 0.02), at(x, reach, BUFFER + 0.02), (0.018, 0.018), 5, steel);
-        off.bar(at(x, 0.14, BUFFER - 0.02), at(x, 0.17, BUFFER - 0.32), (0.018, 0.018), 5, steel);
-        off.bar(at(x, 0.17, BUFFER - 0.32), at(x, 0.14, BUFFER - 0.55), (0.018, 0.018), 5, steel);
+        on.bar(
+            at(x, 0.14, BUFFER - 0.02),
+            at(x, reach, BUFFER + 0.02),
+            (0.018, 0.018),
+            5,
+            steel,
+        );
+        off.bar(
+            at(x, 0.14, BUFFER - 0.02),
+            at(x, 0.17, BUFFER - 0.32),
+            (0.018, 0.018),
+            5,
+            steel,
+        );
+        off.bar(
+            at(x, 0.17, BUFFER - 0.32),
+            at(x, 0.14, BUFFER - 0.55),
+            (0.018, 0.018),
+            5,
+            steel,
+        );
     }
-    on.bar(at(-0.1, reach * 0.6, BUFFER), at(0.1, reach * 0.6, BUFFER), (0.03, 0.03), 6, steel);
-    off.bar(at(-0.1, 0.17, BUFFER - 0.32), at(0.1, 0.17, BUFFER - 0.32), (0.03, 0.03), 6, steel);
-    off.bar(at(-0.07, 0.14, BUFFER - 0.55), at(0.07, 0.14, BUFFER - 0.55), (0.02, 0.02), 5, steel);
+    on.bar(
+        at(-0.1, reach * 0.6, BUFFER),
+        at(0.1, reach * 0.6, BUFFER),
+        (0.03, 0.03),
+        6,
+        steel,
+    );
+    off.bar(
+        at(-0.1, 0.17, BUFFER - 0.32),
+        at(0.1, 0.17, BUFFER - 0.32),
+        (0.03, 0.03),
+        6,
+        steel,
+    );
+    off.bar(
+        at(-0.07, 0.14, BUFFER - 0.55),
+        at(0.07, 0.14, BUFFER - 0.55),
+        (0.02, 0.02),
+        5,
+        steel,
+    );
     out.extend([on, off]);
     // the hose of the brakes is red here, that of the air supply yellow
     for (name, x, colour) in [("cpneumatic", 0.36, cell::RED), ("pneumatic", 0.55, cell::YELLOW)] {
@@ -269,7 +368,15 @@ fn couplers(number: usize, sign: f64, e: &Ends) -> Vec<Part> {
     }
     if e.cables {
         let mut p = part(&format!("cctrl{number}_on"));
-        hose(&mut p, sign * 0.7, BUFFER - 0.05, e, sign, true, paint(cell::DARK_GREY));
+        hose(
+            &mut p,
+            sign * 0.7,
+            BUFFER - 0.05,
+            e,
+            sign,
+            true,
+            paint(cell::DARK_GREY),
+        );
         out.push(p);
     }
     out
@@ -312,7 +419,10 @@ fn end_lamps(number: usize, sign: f64, e: &Ends) -> Vec<Part> {
             (0.0, -1.0, cell::RED),
         ] {
             let corner = c + right * a + up * b;
-            boards.sheet([corner, corner + right, corner + right + up, corner + up], paint(colour));
+            boards.sheet(
+                [corner, corner + right, corner + right + up, corner + up],
+                paint(colour),
+            );
         }
     }
     out.push(boards);
@@ -325,7 +435,9 @@ pub fn extent(m: &Model) -> V3 {
         .iter()
         .flat_map(|p| &p.triangles)
         .flat_map(|t| t.corners)
-        .fold(V3::default(), |e, c| v(e.x.max(c.at.x.abs()), e.y.max(c.at.y.abs()), e.z.max(c.at.z)))
+        .fold(V3::default(), |e, c| {
+            v(e.x.max(c.at.x.abs()), e.y.max(c.at.y.abs()), e.z.max(c.at.z))
+        })
 }
 
 #[cfg(test)]
@@ -368,6 +480,10 @@ mod tests {
         p.block(v(0.1, 1.0, 0.0), v(0.2, 2.0, 1.0), paint(0));
         both_ends(&mut p);
         assert_eq!(p.triangles.len(), 24);
-        assert!(p.triangles[12..].iter().all(|t| t.corners[0].at.y < 0.0 && t.corners[0].at.x < 0.0));
+        assert!(
+            p.triangles[12..]
+                .iter()
+                .all(|t| t.corners[0].at.y < 0.0 && t.corners[0].at.x < 0.0)
+        );
     }
 }
