@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The triangles of a vehicle on a grid seen from above: for every cell the heights which are taken and the floors.
 
-use super::Soup;
+use super::{PartRole, Soup};
 use crate::body::FIRM;
 use crate::geom::{Aabb, heights_over, up_normal};
 use crate::mesh::Surface;
@@ -18,6 +18,8 @@ pub(super) struct FloorAt {
     pub height: f32,
     /// Made by the builder to fill a gap.
     pub filled: bool,
+    /// Of a model of the inside.
+    pub inner: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -60,7 +62,7 @@ impl Raster {
         };
         for p in &soup.pieces {
             if p.t.surface != Surface::Barrier {
-                raster.draw(&p.t.corners(), p.t.surface);
+                raster.draw(&p.t.corners(), p.t.surface, p.role != PartRole::Exterior);
             }
         }
         for c in &mut raster.columns {
@@ -77,7 +79,7 @@ impl Raster {
         to(low)..(to(high) + 1).min(self.size[axis])
     }
 
-    fn draw(&mut self, t: &[DVec3; 3], surface: Surface) {
+    fn draw(&mut self, t: &[DVec3; 3], surface: Surface, inner: bool) {
         let Some(normal) = up_normal(t) else {
             return;
         };
@@ -98,6 +100,7 @@ impl Raster {
                     column.floors.push(FloorAt {
                         height: y.clamp(from, to) as f32,
                         filled: false,
+                        inner,
                     });
                 }
             }
@@ -173,6 +176,7 @@ impl Raster {
                             FloorAt {
                                 height: h,
                                 filled: true,
+                                inner: false,
                             },
                         ));
                     }

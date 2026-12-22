@@ -4,6 +4,7 @@
 use crate::body::Body;
 use crate::crowd::Crowd;
 use crate::person::{Mode, WalkAction, WalkEvent, WalkInput, Walker};
+use crate::state::WalkState;
 use crate::step::step;
 use crate::world::{SeatRef, WalkWorld};
 use rsz_core::{Frame, VehicleId, WalkerId};
@@ -13,6 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Default)]
 pub struct People {
     walkers: BTreeMap<WalkerId, Walker>,
+    /// Those somebody else moves.
+    guests: BTreeSet<WalkerId>,
     pub body: Body,
 }
 
@@ -20,16 +23,33 @@ impl People {
     pub fn new(body: Body) -> Self {
         Self {
             walkers: BTreeMap::new(),
+            guests: BTreeSet::new(),
             body,
         }
     }
 
     /// Adds somebody, or puts a new state in place of the old one.
     pub fn insert(&mut self, id: WalkerId, walker: Walker) {
+        self.guests.remove(&id);
         self.walkers.insert(id, walker);
     }
 
+    /// Adds or moves somebody whose own computer decides about them. [`Self::step`] leaves them where they are, but the others
+    /// walk around them. Returns `false`, and changes nothing, when they claim a seat somebody else has.
+    pub fn set_guest(&mut self, id: WalkerId, state: &WalkState) -> bool {
+        let walker = Walker::from_state(state, &self.body);
+        let taken = walker
+            .seat()
+            .is_some_and(|s| self.iter().any(|(who, w)| who != id && w.seat() == Some(s)));
+        if !taken {
+            self.walkers.insert(id, walker);
+            self.guests.insert(id);
+        }
+        !taken
+    }
+
     pub fn remove(&mut self, id: WalkerId) -> Option<Walker> {
+        self.guests.remove(&id);
         self.walkers.remove(&id)
     }
 
@@ -70,6 +90,9 @@ impl People {
         let mut taken: BTreeSet<SeatRef> = BTreeSet::new();
         let mut events = Vec::new();
         for (id, w) in &mut self.walkers {
+            if self.guests.contains(id) {
+                continue;
+            }
             let mut input = inputs.get(id).copied().unwrap_or_default();
             if let Some(WalkAction::Sit(seat)) = input.action
                 && taken.contains(&seat)

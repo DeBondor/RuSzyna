@@ -9,8 +9,8 @@ use rsz_walk::vehicle::Side;
 use rsz_walk::*;
 use std::collections::BTreeMap;
 
-const FAR: DVec3 = DVec3::new(64_321.5, 180.0, -91_234.25);
-const FIRST: Frame = Frame::Vehicle(VehicleId(1));
+pub const FAR: DVec3 = DVec3::new(64_321.5, 180.0, -91_234.25);
+pub const FIRST: Frame = Frame::Vehicle(VehicleId(1));
 
 /// A train of coaches at a platform with the doors on that side open.
 fn station(platform: f64, coaches: u32) -> Scene {
@@ -326,7 +326,7 @@ fn hit_by_a_train() {
     assert!((hits[0] - 25.0).abs() < 0.1);
     let p = s.me().position - FAR;
     assert!(p.x > 1.5, "beside the track: {p}");
-    // and somebody on the platform isn't touched
+    // and somebody on the platform isn't touched, nor by anything invisible
     let mut s = station(0.55, 1);
     s.put(ME, Frame::World, FAR + DVec3::new(1.95, 0.55, 40.0), 0.0);
     for _ in 0..240 {
@@ -334,7 +334,8 @@ fn hit_by_a_train() {
         s.step(&BTreeMap::new());
     }
     assert!(s.events.is_empty(), "{:?}", s.events);
-    assert!((s.me().position - FAR - DVec3::new(1.95, 0.55, 40.0)).length() < 0.05);
+    let moved = s.me().position - FAR - DVec3::new(1.95, 0.55, 40.0);
+    assert!(moved.length() < 0.05, "{moved}");
 }
 
 #[test]

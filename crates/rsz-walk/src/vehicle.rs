@@ -39,7 +39,7 @@ pub enum OpeningKind {
     /// A door a person opens by hand: into a cab, or of a coach without powered doors.
     Manual,
     /// A door between rooms. It never stops anybody; its leaf swings away from whoever comes
-    /// ([`WalkWorld::interior_door`](crate::WalkWorld::interior_door)).
+    /// ([`Crowd::interior_door`](crate::Crowd::interior_door)).
     Interior,
     /// The way into the next vehicle. Open when the gangways of both are coupled.
     Gangway(End),

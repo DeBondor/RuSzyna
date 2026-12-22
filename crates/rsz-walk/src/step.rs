@@ -3,12 +3,12 @@
 
 use crate::body::{Body, FIRM, Obstacles, Stand, Support, TOUCH, find_support, room_above};
 use crate::crowd::{Crowd, patience};
-use crate::geom::{Aabb, flat, lift};
+use crate::geom::{Aabb, direction, flat, lift};
 use crate::near::{Owner, Surroundings};
 use crate::person::{After, Mode, Shift, WalkAction, WalkEvent, WalkInput, Walker, wrap};
 use crate::world::WalkWorld;
 use rsz_core::glam::{DQuat, DVec2, DVec3};
-use rsz_core::{Frame, GRAVITY, WalkerId};
+use rsz_core::{Frame, GRAVITY, WalkerId, math};
 
 /// Longer steps are cut into pieces of this, s.
 const PIECE: f64 = 0.021;
@@ -23,6 +23,8 @@ const SCRAMBLING: f64 = 2.0 * UNSTEADY;
 /// Somebody who gets nowhere for this long is wedged in, s.
 const WEDGED: f64 = 1.5;
 const ALL_FOURS: f64 = 0.7;
+/// How far ahead somebody looks before they turn sideways, m.
+const TIGHT: f64 = 0.35;
 /// A vehicle slower than this pushes a person ahead of itself; a faster one strikes, m/s.
 const STRIKES: f64 = 2.0;
 /// How fast a closing door pushes somebody out of the doorway, m/s.
@@ -54,6 +56,7 @@ pub fn step(
         crowd,
         me,
         body,
+        thin: body.sideways(),
         events: Vec::new(),
     };
     if world.pose(walker.frame).is_none() || !walker.is_finite() {
@@ -99,6 +102,8 @@ pub(crate) struct Stepper<'a> {
     pub crowd: &'a Crowd,
     pub me: WalkerId,
     pub body: &'a Body,
+    /// The body of the person sideways.
+    pub thin: Body,
     pub events: Vec<WalkEvent>,
 }
 
@@ -162,7 +167,7 @@ impl Stepper<'_> {
         if w.sway.length_squared() < 1e-10 {
             w.sway = DVec3::ZERO;
         }
-        w.tilt = DQuat::IDENTITY.slerp(w.tilt, 1.0 / (1.0 + 6.0 * h)).normalize();
+        w.tilt = DQuat::IDENTITY.lerp(w.tilt, 1.0 / (1.0 + 6.0 * h)).normalize();
         if w.tilt.xyz().length_squared() < 1e-12 {
             w.tilt = DQuat::IDENTITY;
         }
@@ -316,6 +321,7 @@ impl Stepper<'_> {
             } else {
                 body.walk_speed
             };
+            let speed = if self.w.slim { 0.7 * speed } else { speed };
             let speed = match self.w.unsteady {
                 u if u >= SCRAMBLING => 0.12 * speed,
                 u if u > 0.0 => 0.5 * speed,
@@ -371,9 +377,20 @@ impl Stepper<'_> {
         (v, push, skip)
     }
 
+    /// The body as it is held now.
+    pub(crate) fn shape(&self, slim: bool) -> &Body {
+        if slim { &self.thin } else { self.body }
+    }
+
     /// Tries to go somewhere on the feet. `None` when there is no room, or nothing one would step on.
-    fn try_ground(&self, near: &Surroundings, delta: DVec2, height: f64, skip: &[usize]) -> Option<Place> {
-        let (body, feet, from) = (self.body, self.w.position.y, flat(self.w.position));
+    fn try_ground(
+        &self,
+        near: &Surroundings,
+        delta: DVec2,
+        (height, slim): (f64, bool),
+        skip: &[usize],
+    ) -> Option<Place> {
+        let (body, feet, from) = (self.shape(slim), self.w.position.y, flat(self.w.position));
         let stand = |feet: f64| Stand {
             low: feet + body.step,
             top: feet + height,
@@ -453,8 +470,8 @@ impl Stepper<'_> {
         let from = flat(self.w.position);
         self.w.held > WEDGED
             && (0..8).all(|i| {
-                let way = DVec2::from_angle(f64::from(i) * std::f64::consts::FRAC_PI_4) * 0.25;
-                self.try_ground(near, way, self.w.height, skip)
+                let way = direction(f64::from(i) * std::f64::consts::FRAC_PI_4) * 0.25;
+                self.try_ground(near, way, (self.w.height, self.w.slim), skip)
                     .is_none_or(|p| p.at.distance(from) < 0.12)
             })
     }
@@ -466,14 +483,26 @@ impl Stepper<'_> {
             p.map_or(-1.0, |p| (p.at - from).dot(delta) / (length * length).max(1e-18))
         };
         let height = self.w.height;
-        let mut best = self.try_ground(near, delta, height, skip);
+        let mut best = self.try_ground(near, delta, (height, self.w.slim), skip);
+        if length > 1e-9 && progress(&best) < 0.5 {
+            // a tight place is worth turning sideways only when it leads somewhere: a wall is no tight place
+            let far = delta * (TIGHT / length);
+            let leads = |slim: bool| {
+                self.try_ground(near, far, (height, slim), skip)
+                    .is_some_and(|p| (p.at - from).dot(delta) > 0.8 * TIGHT * length)
+            };
+            if !self.w.slim && !leads(false) && leads(true) {
+                self.w.slim = true;
+                best = self.try_ground(near, delta, (height, true), skip);
+            }
+        }
         if length > 1e-9 && progress(&best) < 0.5 {
             // bending down helps under a low beam
             // whoever is wedged in for long gets out on all fours
             let heights = [self.body.duck_height, self.body.crouch_height, ALL_FOURS];
             let some = if self.wedged(near, skip) { 3 } else { 1 };
             for lower in heights.into_iter().take(some).filter(|l| *l < height) {
-                let low = self.try_ground(near, delta, lower, skip);
+                let low = self.try_ground(near, delta, (lower, self.w.slim), skip);
                 if low.is_some() && progress(&low) > progress(&best).max(0.0) + 0.3 {
                     best = low;
                     self.w.height = lower;
@@ -482,8 +511,8 @@ impl Stepper<'_> {
             }
             if best.is_none() {
                 best = [0.7, -0.7, 1.3, -1.3].into_iter().find_map(|a: f64| {
-                    let turned = DVec2::from_angle(a).rotate(delta) * a.cos();
-                    self.try_ground(near, turned, self.w.height, skip)
+                    let turned = DVec2::new(math::cos(a), math::sin(a)).rotate(delta) * math::cos(a);
+                    self.try_ground(near, turned, (self.w.height, self.w.slim), skip)
                         .filter(|p| progress(&Some(*p)) > 0.02)
                 });
             }
@@ -492,8 +521,12 @@ impl Stepper<'_> {
             return;
         }
         let best = best
-            .or_else(|| self.try_ground(near, DVec2::ZERO, self.w.height, skip))
-            .or_else(|| self.try_ground(near, DVec2::ZERO, self.body.crouch_height, skip));
+            .or_else(|| self.try_ground(near, DVec2::ZERO, (self.w.height, self.w.slim), skip))
+            .or_else(|| {
+                self.w.slim = true;
+                self.try_ground(near, DVec2::ZERO, (self.w.height, true), skip)
+            })
+            .or_else(|| self.try_ground(near, DVec2::ZERO, (self.body.crouch_height, true), skip));
         let Some(place) = best else {
             // no room even here: somebody is standing in a wall. They keep still until it lets them go
             self.arrive(near, going, from);
@@ -561,8 +594,9 @@ impl Stepper<'_> {
             low: feet + rise.min(0.0) + TUCK,
             top: feet + rise.max(0.0) + self.w.height,
         };
-        let obstacles = Obstacles::new(near, body, stand, from, delta.length() + 0.1, &going.skip);
-        let at = obstacles.slide(from, delta, body.radius);
+        let shape = *self.shape(self.w.slim);
+        let obstacles = Obstacles::new(near, &shape, stand, from, delta.length() + 0.1, &going.skip);
+        let at = obstacles.slide(from, delta, shape.radius);
         self.arrive(near, going, at);
         let at = flat(self.w.position);
         let mut y = feet + rise;
@@ -606,7 +640,7 @@ impl Stepper<'_> {
             low: s.height + self.body.step,
             top: s.height + self.w.height,
         };
-        let there = Obstacles::new(near, self.body, stand, at, 0.3, &[]);
+        let there = Obstacles::new(near, self.shape(self.w.slim), stand, at, 0.3, &[]);
         if there.depth(there.slide(at, DVec2::ZERO, self.body.radius)) > TOUCH {
             self.w.height = self.body.crouch_height;
         }
@@ -614,9 +648,23 @@ impl Stepper<'_> {
         self.events.push(WalkEvent::Landed { speed: speed.max(0.0) });
     }
 
-    /// Stands up as far as wanted and as there is room.
+    /// Stands up as far as wanted and as there is room, and turns ahead again where it isn't tight any more.
     fn rise(&mut self, near: &Surroundings, h: f64) {
         let body = self.body;
+        if self.w.slim && self.w.mode == Mode::Ground {
+            let (at, feet) = (flat(self.w.position), self.w.position.y);
+            let stand = Stand {
+                low: feet + body.step,
+                top: feet + self.w.height,
+            };
+            let around = Obstacles::new(near, body, stand, at, 0.2, &[]);
+            let out = around.slide(at, DVec2::ZERO, body.radius);
+            if around.depth(out) <= TOUCH && out.distance(at) < 0.1 {
+                self.w.slim = false;
+                self.w.position = lift(out, feet);
+                self.w.sway = (self.w.sway + lift(at - out, 0.0)).clamp_length_max(0.8);
+            }
+        }
         let target = if self.input.crouch { body.crouch_height } else { body.height };
         if self.w.height > target {
             self.w.height = (self.w.height - 4.0 * h).max(target);
@@ -628,7 +676,7 @@ impl Stepper<'_> {
                     low: feet + body.step,
                     top: feet + height,
                 };
-                Obstacles::new(near, body, stand, at, 0.1, &[]).depth(at)
+                Obstacles::new(near, self.shape(self.w.slim), stand, at, 0.1, &[]).depth(at)
             };
             // looks a little higher than it goes, so as not to bob under an uneven ceiling
             if depth(target.min(new + 0.05)) <= depth(self.w.height).max(TOUCH) {

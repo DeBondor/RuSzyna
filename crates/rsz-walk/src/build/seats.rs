@@ -5,7 +5,7 @@ use super::areas::Areas;
 use super::raster::CELL;
 use super::{BuildReport, Soup, VehicleHints};
 use crate::config::WalkConfig;
-use crate::geom::{Aabb, flat, lift};
+use crate::geom::{Aabb, direction, flat, lift, yaw_of};
 use crate::vehicle::{Ladder, Opening, OpeningKind, Seat};
 use rsz_core::glam::{DVec2, DVec3};
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,10 +24,6 @@ const LARGEST_BENCH: usize = 4000;
 /// `+x`, `-x`, `+z`, `-z`
 const WAYS: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
-fn yaw_of(way: DVec2) -> f64 {
-    way.x.atan2(way.y)
-}
-
 pub(super) fn seats(
     soup: &Soup,
     areas: &Areas,
@@ -45,7 +41,7 @@ pub(super) fn seats(
     for (i, (s, boxes)) in config.seats.iter().zip(&soup.seat_boxes).enumerate() {
         let name = s.name.clone().unwrap_or_else(|| format!("seat {}", i + 1));
         let yaw = s.facing.to_radians();
-        let ahead = DVec2::new(yaw.sin(), yaw.cos());
+        let ahead = direction(yaw);
         let mut add = |position: DVec3, cushion: f64| {
             out.push(Seat {
                 name: name.clone(),

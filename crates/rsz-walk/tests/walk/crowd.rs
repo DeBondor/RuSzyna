@@ -83,7 +83,7 @@ fn a_crowd_in_a_doorway_dissolves() {
         for i in 0..30 {
             let w = s.people.get_mut(WalkerId(i)).unwrap();
             let (p, way) = (w.position, if i % 2 == 0 { -1.0 } else { 1.0 });
-            let before = (1.45 - p.x) * way > 0.4;
+            let before = (1.45 - p.x) * way > 0.4 || ((p.z - 11.0).abs() > 0.2 && (1.45 - p.x) * way > 0.0);
             let to = if before { DVec2::new(1.45 - p.x, 11.0 - p.z) } else { DVec2::new(way, 0.0) };
             w.yaw = to.x.atan2(to.y);
         }

@@ -2,10 +2,10 @@
 //! A person: where they are, what they do, and how that carries over from one frame to another.
 
 use crate::body::Body;
-use crate::geom::flat;
+use crate::geom::{about, direction, flat, lift, yaw_of};
 use crate::world::{LadderRef, SeatRef, WalkWorld};
 use rsz_core::glam::{DQuat, DVec2, DVec3};
-use rsz_core::{Frame, Pose, VehicleId};
+use rsz_core::{Frame, Pose, VehicleId, math};
 use serde::{Deserialize, Serialize};
 
 /// What a player asks of their person for one step.
@@ -117,6 +117,8 @@ pub struct Walker {
     pub(crate) squeeze: f64,
     /// Which way a closing door pushes: 1 out of the vehicle, -1 into it, 0 when none does.
     pub(crate) caught_side: f64,
+    /// Turned sideways, since it is tight.
+    pub(crate) slim: bool,
     /// Seconds of trying to walk without getting anywhere.
     pub(crate) held: f64,
     /// Seconds on something which is no floor.
@@ -142,6 +144,7 @@ impl Walker {
             safe: position,
             squeeze: 0.0,
             caught_side: 0.0,
+            slim: false,
             held: 0.0,
             unsteady: 0.0,
             falling: 0.0,
@@ -171,7 +174,7 @@ impl Walker {
 
     /// The horizontal direction the person faces.
     pub fn facing(&self) -> DVec2 {
-        DVec2::new(self.yaw.sin(), self.yaw.cos())
+        direction(self.yaw)
     }
 
     /// The view: `+z` of the rotation is where the eyes look, `y` up and `x` to the left, in the frame of the person.
@@ -217,9 +220,9 @@ impl Walker {
         let of_frame = world.frame_velocity(to, self.position).unwrap_or(DVec3::ZERO);
         self.velocity = new.rotation.inverse() * (velocity - of_frame);
         let ahead = relative.rotation * (look(self.yaw, self.pitch) * DVec3::Z);
-        let level = relative.rotation * DVec3::new(self.yaw.sin(), 0.0, self.yaw.cos());
-        self.yaw = level.x.atan2(level.z);
-        self.pitch = ahead.y.clamp(-1.0, 1.0).asin();
+        let level = relative.rotation * lift(direction(self.yaw), 0.0);
+        self.yaw = yaw_of(flat(level));
+        self.pitch = math::asin(ahead.y.clamp(-1.0, 1.0));
         if let Mode::Shift(s) = &mut self.mode {
             s.from = relative.to_parent(s.from);
             s.to = relative.to_parent(s.to);
@@ -259,6 +262,12 @@ impl Walker {
             && self.pitch.is_finite()
             && self.sway.is_finite()
             && self.tilt.is_finite()
+            && self.height.is_finite()
+            && self.eye.is_finite()
+            && match self.mode {
+                Mode::Shift(s) => s.from.is_finite() && s.to.is_finite() && s.done.is_finite(),
+                _ => true,
+            }
     }
 
     /// The horizontal velocity.
@@ -269,7 +278,7 @@ impl Walker {
 
 /// The rotation which turns `+z` to where somebody with this yaw and pitch looks.
 pub fn look(yaw: f64, pitch: f64) -> DQuat {
-    DQuat::from_rotation_y(yaw) * DQuat::from_rotation_x(-pitch)
+    about(DVec3::Y, yaw) * about(DVec3::X, -pitch)
 }
 
 /// An angle between -pi and pi.

@@ -27,6 +27,8 @@ pub(super) struct Node {
     pub height: f32,
     pub area: u32,
     pub covered: bool,
+    /// On a floor of a model of the inside.
+    pub inner: bool,
     pub inside: bool,
 }
 
@@ -35,6 +37,7 @@ pub(super) struct Node {
 pub(super) struct Area {
     pub cells: usize,
     pub covered: usize,
+    pub inner: usize,
     /// In a room of the vehicle.
     pub room: bool,
     /// The top of a seat, a table or a desk: one can climb there, but it is no floor.
@@ -80,7 +83,7 @@ impl Areas {
     fn find_nodes(&mut self) {
         let body = Body::default();
         // a little less than the body, since a cell counts as taken when anything touches it
-        let (trunk, head) = (disc(body.radius - 0.02), disc(body.head_radius - 0.02));
+        let (trunk, head) = (disc(body.slim_radius - 0.01), disc(body.head_radius - 0.02));
         let r = &self.raster;
         self.starts.push(0);
         for z in 0..r.size[1] {
@@ -109,6 +112,7 @@ impl Areas {
                             height: f.height,
                             area: u32::MAX,
                             covered: column.blocked(h + body.duck_height - 0.1, h + ROOF),
+                            inner: f.inner && h <= HIGHEST,
                             inside: false,
                         });
                     }
@@ -157,6 +161,7 @@ impl Areas {
             while let Some(i) = open.pop() {
                 area.cells += 1;
                 area.covered += usize::from(self.nodes[i].covered);
+                area.inner += usize::from(self.nodes[i].inner);
                 let next: Vec<usize> = self.neighbours(i).collect();
                 for j in next {
                     if self.nodes[j].area == u32::MAX {
@@ -177,7 +182,9 @@ impl Areas {
         for (i, a) in self.areas.iter().enumerate() {
             let covered = a.covered as f64 > 0.6 * a.cells as f64;
             let size = a.cells as f64 * cell;
-            let room = covered && has_inside && size >= 0.1;
+            // the ceiling may be missing, but what the model of the inside has as its floor is a room anyhow
+            let inner = 2 * a.inner > a.cells;
+            let room = (covered || inner) && has_inside && size >= 0.1;
             let hollow = covered && !has_inside && size > HOLLOW;
             if hollow || a.cells < 6 {
                 continue;

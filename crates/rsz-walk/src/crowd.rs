@@ -170,6 +170,35 @@ impl Crowd {
         })
     }
 
+    /// How a door between rooms is to be shown: how far open, from 0 to 1, and which way its leaf swings: 1 along
+    /// [`Opening::outward`](crate::vehicle::Opening::outward), -1 against it. It opens for whoever comes near, and away from them.
+    pub fn interior_door(&self, world: &WalkWorld, vehicle: rsz_core::VehicleId, opening: usize) -> (f64, f64) {
+        const OPEN: f64 = 0.7;
+        const SHUT: f64 = 1.3;
+        let Some((v, o)) = world
+            .vehicle(vehicle)
+            .and_then(|v| Some((v, v.walk().openings.get(opening)?)))
+        else {
+            return (0.0, 1.0);
+        };
+        let pose = v.motion().pose;
+        let (cx, cz) = cell(pose.to_parent(o.center));
+        let mut closest = (SHUT, 1.0);
+        for x in cx - 1..=cx + 1 {
+            for (_, list) in self.cells.range((x, cz - 1)..=(x, cz + 1)) {
+                for (feet, _) in list {
+                    let p = pose.to_local(*feet);
+                    let far = o.distance(p);
+                    if far < closest.0 && (p.y - o.center.y).abs() < 1.0 {
+                        let side = flat(p - o.center).dot(o.outward);
+                        closest = (far, if side > 0.0 { -1.0 } else { 1.0 });
+                    }
+                }
+            }
+        }
+        (((SHUT - closest.0) / (SHUT - OPEN)).clamp(0.0, 1.0), closest.1)
+    }
+
     /// The people within some metres of a place in the world, for names over heads and the like.
     pub fn around(&self, place: DVec3, reach: f64) -> Vec<WalkerId> {
         let (from, to) = (

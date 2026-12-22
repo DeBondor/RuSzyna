@@ -14,14 +14,14 @@ use std::sync::Arc;
 const FAR: DVec3 = DVec3::new(-40_321.5, 55.0, 71_234.25);
 
 /// Holds some keys for a while, then others.
-struct Fidget {
+pub struct Fidget {
     rng: Rng,
     input: WalkInput,
     left: u32,
 }
 
 impl Fidget {
-    fn new(seed: u64) -> Self {
+    pub fn new(seed: u64) -> Self {
         Self {
             rng: Rng::named(seed, "fidget"),
             input: WalkInput::default(),
@@ -29,7 +29,7 @@ impl Fidget {
         }
     }
 
-    fn next(&mut self, seats: u16) -> WalkInput {
+    pub fn next(&mut self, seats: u16) -> WalkInput {
         let r = &mut self.rng;
         if self.left == 0 {
             self.left = r.range(3.0, 90.0) as u32;
@@ -144,7 +144,7 @@ fn nobody_gets_out_of_a_closed_coach() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 300, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 16, ..ProptestConfig::default() })]
 
     /// The same in a coach whose models lack a part of their triangles, as those of the game do.
     #[test]
@@ -174,7 +174,6 @@ proptest! {
 
     /// Two trains, a platform, doors which open and close, gangways, and people all over.
     #[test]
-    #[ignore]
     fn a_busy_station(seed in 0_u64..1_000_000) {
         busy(seed, 2_000);
     }

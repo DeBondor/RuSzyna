@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What people walk in: the ground, the vehicles as they stand now, their doors and coupled gangways.
 
-use crate::geom::{Aabb, compose, flat, inverse, lift};
+use crate::geom::{Aabb, about, compose, flat, inverse, lift};
 use crate::ground::{ChunkId, Ground, GroundChunk};
 use crate::vehicle::{Ladder, OpeningKind, Seat, Side, VehicleWalk};
 use rsz_core::glam::{DQuat, DVec2, DVec3};
@@ -40,9 +40,13 @@ impl VehicleMotion {
 
     /// Where the vehicle was, or will be, this many seconds away from now.
     pub fn pose_in(&self, seconds: f64) -> Pose {
+        let turn = self.angular_velocity * seconds;
+        let turned = turn
+            .try_normalize()
+            .map_or(DQuat::IDENTITY, |axis| about(axis, turn.length()));
         Pose {
             position: self.pose.position + self.velocity * seconds,
-            rotation: (DQuat::from_scaled_axis(self.angular_velocity * seconds) * self.pose.rotation).normalize(),
+            rotation: (turned * self.pose.rotation).normalize(),
         }
     }
 

@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Body {
     pub radius: f64,
+    /// Of somebody who turns sideways to get through where it is tight, as in the corridor of a locomotive.
+    pub slim_radius: f64,
     pub head_radius: f64,
     pub height: f64,
     /// With `crouch` held.
@@ -50,6 +52,7 @@ impl Default for Body {
     fn default() -> Self {
         Self {
             radius: 0.22,
+            slim_radius: 0.15,
             head_radius: 0.13,
             height: 1.75,
             crouch_height: 1.2,
@@ -67,6 +70,18 @@ impl Default for Body {
             skid: 6.0,
             air_acceleration: 2.0,
             steady: 1.2,
+        }
+    }
+}
+
+impl Body {
+    /// The same person turned sideways.
+    pub(crate) fn sideways(&self) -> Self {
+        let radius = self.slim_radius.min(self.radius);
+        Self {
+            radius,
+            head_radius: self.head_radius.min(radius),
+            ..*self
         }
     }
 }

@@ -5,8 +5,8 @@
 //! the heights the body takes and seen from above ([`Flat`]). A wall becomes a line, a table top a polygon, and the push away
 //! from them is always horizontal, which is what keeps people from being lifted or squeezed through a floor.
 
-use rsz_core::Pose;
-use rsz_core::glam::{DVec2, DVec3};
+use rsz_core::glam::{DQuat, DVec2, DVec3};
+use rsz_core::{Pose, math};
 use serde::{Deserialize, Serialize};
 
 /// The horizontal part of a vector: `x` and `z`.
@@ -102,6 +102,22 @@ impl Aabb {
             + (pose.rotation * DVec3::Z * half.z).abs();
         Aabb::new(center - reach, center + reach)
     }
+}
+
+/// The horizontal unit vector of a yaw, as `x` and `z`.
+pub fn direction(yaw: f64) -> DVec2 {
+    DVec2::new(math::sin(yaw), math::cos(yaw))
+}
+
+/// The yaw of a horizontal vector, 0 for `+z` and growing towards `+x`.
+pub fn yaw_of(way: DVec2) -> f64 {
+    math::atan2(way.x, way.y)
+}
+
+/// A rotation around a unit vector. `glam` asks the system for sines, which differ from one to the next.
+pub fn about(axis: DVec3, angle: f64) -> DQuat {
+    let half = 0.5 * angle;
+    DQuat::from_vec4((axis * math::sin(half)).extend(math::cos(half)))
 }
 
 /// The poses are always rotations and never scale, so the inverse is this simple.

@@ -6,5 +6,6 @@ mod coach;
 mod crowd;
 mod ground;
 mod random;
+mod network;
 mod scene;
 mod train;

@@ -184,7 +184,14 @@ impl Closing<'_> {
             }
             let line = ((wall - r.origin[usize::from(!side)]) / CELL).round().max(0.0) as usize;
             let near = (1.0 / CELL) as usize;
-            for i in 0..count {
+            // the lines end where they meet, not somewhere beside the vehicle
+            let (low, high) = if side {
+                (self.hull.0.y, self.hull.1.y)
+            } else {
+                (self.hull.0.x, self.hull.1.x)
+            };
+            let o = r.origin[usize::from(side)];
+            for i in (0..count).filter(|i| (low..high).contains(&(o + (*i as f64 + 0.5) * CELL))) {
                 let mut heights = levels[i.saturating_sub(near)..(i + near).min(count)].concat();
                 heights.sort_by(f32::total_cmp);
                 let mut last = f32::NEG_INFINITY;
