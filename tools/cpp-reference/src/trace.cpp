@@ -91,14 +91,16 @@ bool trace::taker::wants(std::string_view const Path)
 	auto const [found, added]{m_trace.m_columns.try_emplace(name, -1)};
 	if (added && m_trace.m_wanted.wants(Path))
 	{
-		if (m_trace.m_declaring)
+		if (m_trace.m_declaring || false == m_trace.m_settled)
 		{
 			found->second = static_cast<int>(m_trace.m_names.size());
 			m_trace.m_names.push_back(name);
+			m_trace.m_values.emplace_back();
+			m_trace.m_told.push_back(0);
 		}
 		else
 		{
-			m_trace.m_strange.push_back(name + " (after the first row)");
+			m_trace.m_strange.push_back(name + " (too late for a column)");
 		}
 	}
 	m_column = found->second;
@@ -119,20 +121,6 @@ void trace::taker::put(std::string_view const, std::string_view const Value)
 void trace::begin()
 {
 	m_declaring = false;
-	if (m_rows == 0)
-	{
-		std::string line;
-		for (auto const &name : m_key)
-		{
-			line += (line.empty() ? "" : ",") + name;
-		}
-		for (auto const &name : m_names)
-		{
-			line += "," + name;
-		}
-		m_file << line << '\n';
-		m_told.assign(m_names.size(), 0);
-	}
 	m_values.assign(m_names.size(), {});
 }
 
@@ -149,8 +137,51 @@ void trace::end(std::vector<std::string> const &Key)
 		line += ',';
 		line += value;
 	}
-	line += '\n';
-	m_file.write(line.data(), static_cast<std::streamsize>(line.size()));
 	++m_rows;
+	if (m_settled)
+	{
+		write(std::move(line), m_values.size());
+		return;
+	}
+	m_waiting.emplace_back(std::move(line), m_values.size());
+	if (m_waiting.size() >= patience)
+	{
+		header();
+	}
+}
+
+void trace::header()
+{
+	m_settled = true;
+	std::string line;
+	for (auto const &name : m_key)
+	{
+		line += (line.empty() ? "" : ",") + name;
+	}
+	for (auto const &name : m_names)
+	{
+		line += "," + name;
+	}
+	m_file << line << '\n';
+	for (auto &[text, values] : m_waiting)
+	{
+		write(std::move(text), values);
+	}
+	m_waiting.clear();
+}
+
+void trace::write(std::string &&Line, std::size_t const Values)
+{
+	Line.append(m_names.size() - Values, ',');
+	Line += '\n';
+	m_file.write(Line.data(), static_cast<std::streamsize>(Line.size()));
+}
+
+trace::~trace()
+{
+	if (false == m_settled)
+	{
+		header();
+	}
 }
 } // namespace reference

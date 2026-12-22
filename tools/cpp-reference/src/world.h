@@ -43,6 +43,8 @@ struct vehicle_order
 	std::string brakeDelay; // G, P, R, M; empty: as the physics chooses
 	int coupling{0}; // of the coupler with the vehicle before it in the list
 	double gap{0.0}; // [m]
+	// pressures at the beginning [bar], in place of those the vehicle is set up with: the operation and the value
+	std::vector<std::pair<std::string, std::string>> pressures;
 	bool permissive{false}; // go on although CheckLocomotiveParameters() says the definition doesn't add up
 };
 

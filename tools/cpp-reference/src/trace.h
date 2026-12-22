@@ -43,11 +43,11 @@ class trace
 		(walk(Values, m_sink), ...);
 		end(Key);
 	}
-	void flush() { m_file.flush(); }
+	~trace();
 
 	std::size_t columns() const { return m_names.size(); }
 	std::size_t rows() const { return m_rows; }
-	// the columns which had a value that is no number, and those which came up after the first row and aren't there
+	// the columns which had a value that is no number, and those which came up too late and aren't there
 	std::vector<std::string> const &strange() const { return m_strange; }
 
   private:
@@ -64,6 +64,8 @@ class trace
 	};
 	void begin();
 	void end(std::vector<std::string> const &Key);
+	void header();
+	void write(std::string &&Line, std::size_t Values);
 
 	std::ofstream m_file;
 	patterns const &m_wanted;
@@ -75,6 +77,10 @@ class trace
 	std::vector<char> m_told;
 	std::size_t m_rows{0};
 	bool m_declaring{false};
+	// the first rows wait for the columns to come: some values are there only after the first steps
+	static constexpr std::size_t patience{2000};
+	std::vector<std::pair<std::string, std::size_t>> m_waiting;
+	bool m_settled{false};
 	taker m_sink{*this};
 };
 } // namespace reference

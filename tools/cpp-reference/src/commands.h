@@ -29,7 +29,7 @@ double numberOf(std::string_view Word, physics::Vehicle const *Physics = nullptr
 
 // carries the operation out; returns what it returned, "" for one which returns nothing. throws std::runtime_error for one
 // there isn't
-std::string operate(world &World, world::item &Item, std::string const &Operation, arguments const &Arguments);
+std::string operate(world::item &Item, std::string const &Operation, arguments const &Arguments);
 // the names of all the operations with their arguments
 std::vector<std::string> operations();
 } // namespace reference

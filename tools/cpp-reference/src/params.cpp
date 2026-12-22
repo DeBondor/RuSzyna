@@ -168,7 +168,7 @@ void params(std::vector<std::string> Definitions, patterns const &Wanted, params
 		std::string said;
 		for (auto const &message : messages)
 		{
-			if (message.starts_with("LOAD FIZ") || message.starts_with("CERROR: 0") || message.starts_with("check loco") || message == "Braked" || message == "Ready to depart")
+			if (message.starts_with("LOAD FIZ") || message.starts_with("-----") || message.starts_with("init default") || message.starts_with("XBT ") || message.starts_with("CERROR: 0") || message.starts_with("check loco") || message == "Braked" || message == "Ready to depart")
 			{
 				continue;
 			}

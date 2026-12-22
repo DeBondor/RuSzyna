@@ -8,7 +8,7 @@ vehicles 2 pkp/401z_v2/401zl_1 name=wagon coupling=3 brake=G load=sand:10
 12 loco IncScndCtrl 1
 14..22/2 loco IncMainCtrl 1
 36..40/0.5 loco DecMainCtrl 1
-41 loco IncScndCtrl 1
+41..41.5/0.5 loco IncScndCtrl 1
 42..50/2 loco IncMainCtrl 1
 70..74/0.5 loco DecMainCtrl 1
 78..86/1 loco IncLocalBrakeLevel 1

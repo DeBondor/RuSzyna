@@ -58,6 +58,13 @@ class runner
 	{
 		for (auto const &item : m_world.items)
 		{
+			for (auto const &[operation, value] : item->order.pressures)
+			{
+				act(*item, operation, {value});
+			}
+		}
+		for (auto const &item : m_world.items)
+		{
 			m_trace.declare(*item->physics);
 		}
 		sample();
@@ -111,7 +118,7 @@ class runner
 
 	void act(world::item &Item, std::string const &Operation, std::vector<std::string> const &Arguments)
 	{
-		auto const result{operate(m_world, Item, Operation, {Arguments})};
+		auto const result{operate(Item, Operation, {Arguments})};
 		std::string joined;
 		for (auto const &word : Arguments)
 		{

@@ -1,4 +1,4 @@
-title A bus (diesel with an automatic gear) on a road with a slope, then the brake; and a car
+title A car and a bus (diesels with automatic gears) on a road with a slope, then the brakes
 duration 80
 every 5
 track friction=0.6 dHtrack=-0.02

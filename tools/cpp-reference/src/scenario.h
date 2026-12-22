@@ -36,7 +36,6 @@ struct scenario
 	int every{5}; // frames between the rows
 	bool attended{true}; // the vigilance device is acknowledged
 	std::map<std::string, std::string, std::less<>> settings;
-	std::map<std::string, std::string, std::less<>> parameters; // of the steam locomotive: train mass and the like
 	std::vector<vehicle_order> vehicles;
 	surroundings around;
 	std::vector<event> events;

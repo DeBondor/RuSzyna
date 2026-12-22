@@ -19,8 +19,6 @@ struct call
 {
 	Vehicle &physics;
 	arguments const &given;
-	world &around;
-	world::item &item;
 };
 struct operation
 {
@@ -324,14 +322,14 @@ double numberOf(std::string_view const Word, physics::Vehicle const *const Physi
 	return value;
 }
 
-std::string operate(world &World, world::item &Item, std::string const &Operation, arguments const &Arguments)
+std::string operate(world::item &Item, std::string const &Operation, arguments const &Arguments)
 {
 	auto const found{all().find(Operation)};
 	if (found == all().end())
 	{
 		throw std::runtime_error("no operation " + Operation);
 	}
-	return found->second.run({*Item.physics, Arguments, World, Item});
+	return found->second.run({*Item.physics, Arguments});
 }
 
 std::vector<std::string> operations()

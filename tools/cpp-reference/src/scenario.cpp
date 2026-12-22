@@ -78,6 +78,11 @@ vehicle_order orderOf(std::vector<std::string> const &Words, std::size_t const P
 		{
 			order.gap = numberOf(value);
 		}
+		else if (key == "pipe" || key == "mainpipe" || key == "reservoir")
+		{
+			numberOf(value); // throws now rather than later
+			order.pressures.emplace_back(key == "pipe" ? "FillPipe" : key == "mainpipe" ? "FillMainPipe" : "FillMainReservoir", value);
+		}
 		else if (key == "permissive")
 		{
 			order.permissive = numberOf(value) != 0.0;
@@ -200,10 +205,6 @@ void readLine(scenario &Into, std::vector<std::string> const &Words, std::string
 	else if (first == "steam")
 	{
 		Into.about = scenario::subject::steam;
-		for (auto const &word : rest)
-		{
-			Into.parameters.insert(keyOf(word));
-		}
 	}
 	else
 	{
