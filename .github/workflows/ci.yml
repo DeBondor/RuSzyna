@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# The repository is private, so every minute costs. A pull request runs one Linux job; a push to main runs nothing while the
+# port is under way. Windows (which counts double) and the packages for players are built only when somebody asks:
+# Actions > CI > Run workflow, or: gh workflow run ci.yml -f windows=true -f dist=true
+#
+# `cargo run -p xtask --` is `cargo xtask` spelled out. The steps themselves are in xtask/src/check.rs, so that a
+# developer runs the same ones: cargo xtask check
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: Check on Windows too
+        type: boolean
+        default: true
+      dist:
+        description: Build the packages for Linux and Windows
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # of no use on a machine that is thrown away, and it makes the cache several times bigger
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+defaults:
+  run:
+    # also on Windows
+    shell: bash
+
+jobs:
+  linux:
+    name: Check (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # libasound2-dev for cpal, libudev-dev for gilrs; mesa-vulkan-drivers is a Vulkan in software, so that wgpu
+      # has something to draw with
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # a pull request reads the cache of main; its own would only push that one out
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo run --locked -p xtask -- doctor
+      - run: cargo run --locked -p xtask -- check --locked
+
+  windows:
+    name: Check (Windows)
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo run --locked -p xtask -- doctor
+      - run: cargo run --locked -p xtask -- check --locked
+
+  dist:
+    name: Package (${{ matrix.name }})
+    if: github.event_name == 'workflow_dispatch' && inputs.dist
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-24.04 }
+          - { name: Windows, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      # no cache: seldom run, and a release is better built from nothing
+      - run: cargo run --locked -p xtask -- dist --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruszyna-${{ matrix.name }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+          # packed already
+          compression-level: 0
+          retention-days: 7

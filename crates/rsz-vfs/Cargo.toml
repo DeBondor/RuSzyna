@@ -10,9 +10,11 @@ publish = false
 workspace = true
 
 [dependencies]
+directories.workspace = true
+postcard.workspace = true
+rayon.workspace = true
+serde.workspace = true
 thiserror.workspace = true
-walkdir.workspace = true
-memmap2.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
