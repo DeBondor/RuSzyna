@@ -13,7 +13,9 @@ workspace = true
 rsz-core.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
