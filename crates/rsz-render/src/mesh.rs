@@ -1,0 +1,443 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/scenewalk.cpp
+//! A model made ready for the graphics card. This needs no card, so it can be done on any thread.
+
+use std::collections::HashMap;
+
+use bytemuck::{Pod, Zeroable};
+use glam::{Mat3, Mat4, Vec3, Vec4};
+use rsz_model::{Kind, Model, Passes, Submodel, SubmodelId, Surface};
+
+use crate::ids::MaterialId;
+use crate::material::ModelMaterials;
+
+/// A corner of a triangle on the card.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct GpuVertex {
+    /// Metres.
+    pub position: [f32; 3],
+    /// Place in the texture.
+    pub uv: [f32; 2],
+    /// Normal, and the sign of the direction across the tangent.
+    pub normal: [i16; 4],
+    /// Direction the texture runs in.
+    pub tangent: [i8; 4],
+}
+
+impl GpuVertex {
+    /// Its layout for a pipeline, from shader location 0.
+    pub(crate) const ATTRIBUTES: [wgpu::VertexAttribute; 4] =
+        wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Snorm16x4, 3 => Snorm8x4];
+
+    /// Packs a corner.
+    pub fn new(position: Vec3, uv: [f32; 2], normal: Vec3, tangent: Vec4) -> Self {
+        let normal = normal.normalize_or(Vec3::Y);
+        let short = |value: f32| (value * 32767.0).round() as i16;
+        let byte = |value: f32| (value.clamp(-1.0, 1.0) * 127.0).round() as i8;
+        let along = tangent.truncate().normalize_or(Vec3::X);
+        Self {
+            position: position.to_array(),
+            uv,
+            normal: [short(normal.x), short(normal.y), short(normal.z), if tangent.w < 0.0 { -32767 } else { 32767 }],
+            tangent: [byte(along.x), byte(along.y), byte(along.z), 0],
+        }
+    }
+}
+
+/// What a part is covered with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PartSurface {
+    /// The diffuse colour.
+    Colour,
+    /// A material.
+    Material(MaterialId),
+    /// The skin of this number of the instance.
+    Skin(u8),
+}
+
+/// Triangles drawn at a time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    /// The first index and how many there are.
+    pub first_index: u32,
+    /// How many indices.
+    pub index_count: u32,
+    /// The submodel whose transform moves the part. `None`: it is fixed to the model.
+    pub submodel: Option<u32>,
+    /// The first submodel it was made of: it goes by the state the application gives to that one.
+    pub origin: u32,
+    /// What covers it.
+    pub surface: PartSurface,
+    /// When it is drawn.
+    pub passes: Passes,
+    /// Diffuse colour of the submodel, as authored.
+    pub diffuse: Vec3,
+    /// Brightness of the specular colour.
+    pub specular: f32,
+    /// It shines when the light around is below this.
+    pub self_illumination: f32,
+    /// How strongly it shines.
+    pub light_level: f32,
+    /// It is drawn from this distance on, squared.
+    pub nearest: f32,
+    /// And up to this one.
+    pub farthest: f32,
+    /// Middle of a ball around it, in the frame of the submodel or the model.
+    pub centre: Vec3,
+    /// Radius of that ball.
+    pub radius: f32,
+}
+
+/// A light of a model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelLamp {
+    /// Its submodel.
+    pub submodel: u32,
+    /// How it shines.
+    pub light: rsz_model::Light,
+    /// Its colour, as authored.
+    pub colour: Vec3,
+    /// It shines when the light around is below this.
+    pub self_illumination: f32,
+    /// It is seen from this distance on, squared.
+    pub nearest: f32,
+    /// And up to this one.
+    pub farthest: f32,
+}
+
+/// Points of light of a model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelStars {
+    /// Their submodel.
+    pub submodel: u32,
+    /// They shine when the light around is below this.
+    pub self_illumination: f32,
+    /// Where they are, and their linear colours.
+    pub stars: Vec<(Vec3, Vec3)>,
+    /// They are seen from this distance on, squared.
+    pub nearest: f32,
+    /// And up to this one.
+    pub farthest: f32,
+}
+
+/// What is left of a submodel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Joint {
+    /// The submodel it hangs on.
+    pub parent: Option<u32>,
+    /// Whether it is shown when the application says nothing.
+    pub visible: bool,
+    /// Its place when nothing moves, from its own frame to that of the model.
+    pub rest: Mat4,
+}
+
+/// A model ready to be sent to the card.
+#[derive(Clone, Debug, Default)]
+pub struct PreparedModel {
+    pub(crate) vertices: Vec<GpuVertex>,
+    pub(crate) indices: Vec<u32>,
+    pub(crate) parts: Vec<Part>,
+    pub(crate) lamps: Vec<ModelLamp>,
+    pub(crate) stars: Vec<ModelStars>,
+    pub(crate) joints: Vec<Joint>,
+    /// Some submodel is hidden until the application shows it.
+    pub(crate) any_hidden: bool,
+    pub(crate) centre: Vec3,
+    pub(crate) radius: f32,
+}
+
+/// How a model is made ready.
+#[derive(Clone, Copy, Default)]
+pub struct PrepareOptions<'a> {
+    /// Submodels which stay on their own although nothing moves them: the ones the application hides, lights or gives a picture.
+    /// All others that can't move are joined by their materials, so they are drawn together. `None`: nothing is joined.
+    pub join: Option<&'a (dyn Fn(SubmodelId, &Submodel) -> bool + Sync)>,
+}
+
+impl std::fmt::Debug for PrepareOptions<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PrepareOptions").field("join", &self.join.is_some()).finish()
+    }
+}
+
+/// Parts which may be drawn as one.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Likeness {
+    surface: PartSurface,
+    passes: Passes,
+    numbers: [u32; 8],
+}
+
+impl PreparedModel {
+    /// Makes a model ready. A name of a material which is not in `materials` leaves its submodels with their plain colour.
+    pub fn new(model: &Model, materials: &ModelMaterials, options: &PrepareOptions<'_>) -> Self {
+        let mut prepared = Self::default();
+        let rest = model.rest_transforms();
+        // the ranges of distance of a submodel hold for all under it
+        let mut ranges: Vec<(f32, f32)> = Vec::with_capacity(model.len());
+        let mut fixed: Vec<bool> = Vec::with_capacity(model.len());
+        let mut joined: HashMap<Likeness, (Part, Vec<GpuVertex>, Vec<u32>)> = HashMap::new();
+        let mut order: Vec<Likeness> = Vec::new();
+
+        for (id, submodel) in model.iter() {
+            let index = id.index() as u32;
+            let parent = submodel.parent().map(SubmodelId::index);
+            let above = parent.and_then(|parent| ranges.get(parent).copied()).unwrap_or((0.0, f32::INFINITY));
+            let range =
+                (submodel.min_distance_squared.max(above.0), submodel.max_distance_squared.min(above.1));
+            ranges.push(range);
+            let still = !submodel.animated
+                && submodel.visible
+                && options.join.is_some_and(|alone| !alone(id, submodel))
+                && parent.is_none_or(|parent| fixed.get(parent).copied().unwrap_or(false));
+            fixed.push(still);
+            let transform = rest.get(id.index()).copied().unwrap_or(Mat4::IDENTITY);
+            prepared.any_hidden |= !submodel.visible;
+            prepared.joints.push(Joint {
+                parent: parent.map(|parent| parent as u32),
+                visible: submodel.visible,
+                rest: transform,
+            });
+            match &submodel.kind {
+                Kind::Mesh(geometry) => {
+                    if submodel.passes == Passes::None || geometry.indices().is_empty() {
+                        continue;
+                    }
+                    let part = part_of(submodel, index, range, materials, still);
+                    let corner = |vertex: &rsz_model::Vertex| {
+                        GpuVertex::new(vertex.position, vertex.uv.to_array(), vertex.normal, vertex.tangent)
+                    };
+                    if still {
+                        let likeness = likeness(&part);
+                        let (_, vertices, indices) = joined.entry(likeness.clone()).or_insert_with(|| {
+                            order.push(likeness);
+                            (part, Vec::new(), Vec::new())
+                        });
+                        let base = vertices.len() as u32;
+                        let turned = Mat3::from_mat4(transform);
+                        let normals = turned.inverse().transpose();
+                        let normals = if normals.is_finite() { normals } else { turned };
+                        vertices.extend(geometry.vertices().iter().map(|vertex| {
+                            GpuVertex::new(
+                                transform.transform_point3(vertex.position),
+                                vertex.uv.to_array(),
+                                normals * vertex.normal,
+                                (turned * vertex.tangent.truncate()).extend(vertex.tangent.w),
+                            )
+                        }));
+                        indices.extend(geometry.indices().iter().map(|index| base + index));
+                    } else {
+                        let vertices: Vec<_> = geometry.vertices().iter().map(corner).collect();
+                        prepared.push(part, &vertices, geometry.indices());
+                    }
+                }
+                Kind::Light(light) => prepared.lamps.push(ModelLamp {
+                    submodel: index,
+                    light: light.clone(),
+                    colour: submodel.diffuse,
+                    self_illumination: submodel.self_illumination,
+                    nearest: range.0,
+                    farthest: range.1,
+                }),
+                Kind::Stars(stars) => prepared.stars.push(ModelStars {
+                    submodel: index,
+                    self_illumination: submodel.self_illumination,
+                    stars: stars.iter().map(|star| (star.position, star.colour.max(Vec3::ZERO).powf(2.2))).collect(),
+                    nearest: range.0,
+                    farthest: range.1,
+                }),
+                Kind::Group | Kind::Text => {}
+            }
+        }
+        for likeness in order {
+            if let Some((part, vertices, indices)) = joined.remove(&likeness) {
+                prepared.push(part, &vertices, &indices);
+            }
+        }
+        prepared.surround();
+        prepared
+    }
+
+    fn push(&mut self, mut part: Part, vertices: &[GpuVertex], indices: &[u32]) {
+        let base = self.vertices.len() as u32;
+        part.first_index = self.indices.len() as u32;
+        part.index_count = indices.len() as u32;
+        let positions = || vertices.iter().map(|vertex| Vec3::from_array(vertex.position));
+        if let Some(bounds) = rsz_model::Aabb::around(positions()) {
+            part.centre = bounds.centre();
+            part.radius = positions().map(|p| p.distance_squared(part.centre)).fold(0.0, f32::max).sqrt();
+        }
+        self.vertices.extend_from_slice(vertices);
+        self.indices.extend(indices.iter().map(|index| base + index));
+        self.parts.push(part);
+    }
+
+    /// A ball around everything at rest.
+    fn surround(&mut self) {
+        let mut balls: Vec<(Vec3, f32)> = Vec::new();
+        for part in &self.parts {
+            let place = part.submodel.and_then(|index| self.joints.get(index as usize)).map(|joint| joint.rest);
+            let place = place.unwrap_or(Mat4::IDENTITY);
+            balls.push((place.transform_point3(part.centre), part.radius * scale_of(&place)));
+        }
+        let spots = self.lamps.iter().map(|lamp| lamp.submodel).chain(self.stars.iter().map(|stars| stars.submodel));
+        for submodel in spots {
+            if let Some(joint) = self.joints.get(submodel as usize) {
+                balls.push((joint.rest.w_axis.truncate(), 0.1));
+            }
+        }
+        let corners = balls.iter().flat_map(|&(centre, radius)| [centre - radius, centre + radius]);
+        if let Some(bounds) = rsz_model::Aabb::around(corners) {
+            self.centre = bounds.centre();
+            self.radius =
+                balls.iter().map(|&(centre, radius)| centre.distance(self.centre) + radius).fold(0.0, f32::max);
+        }
+    }
+
+    /// Bytes it takes on the card.
+    pub fn bytes(&self) -> u64 {
+        (size_of_val(self.vertices.as_slice()) + size_of_val(self.indices.as_slice())) as u64
+    }
+
+    /// A ball around the model at rest: its middle and radius.
+    pub fn ball(&self) -> (Vec3, f32) {
+        (self.centre, self.radius)
+    }
+
+    /// The parts it is drawn in.
+    pub fn parts(&self) -> &[Part] {
+        &self.parts
+    }
+
+    /// Triangles of all the parts.
+    pub fn triangles(&self) -> usize {
+        self.indices.len() / 3
+    }
+}
+
+/// The largest scale of a transform.
+pub(crate) fn scale_of(transform: &Mat4) -> f32 {
+    let axes = [transform.x_axis, transform.y_axis, transform.z_axis];
+    axes.iter().map(|axis| axis.truncate().length_squared()).fold(0.0, f32::max).sqrt()
+}
+
+fn part_of(submodel: &Submodel, index: u32, range: (f32, f32), materials: &ModelMaterials, fixed: bool) -> Part {
+    let surface = match &submodel.surface {
+        Surface::Colour => PartSurface::Colour,
+        Surface::Skin(skin) => PartSurface::Skin(skin.index() as u8),
+        Surface::Material(name) => {
+            materials.named.get(name).map_or(PartSurface::Colour, |&material| PartSurface::Material(material))
+        }
+    };
+    Part {
+        first_index: 0,
+        index_count: 0,
+        submodel: (!fixed).then_some(index),
+        origin: index,
+        surface,
+        passes: submodel.passes,
+        diffuse: submodel.diffuse,
+        specular: submodel.specular.max_element(),
+        self_illumination: submodel.self_illumination,
+        light_level: submodel.light_level,
+        nearest: range.0,
+        farthest: range.1,
+        centre: Vec3::ZERO,
+        radius: 0.0,
+    }
+}
+
+fn likeness(part: &Part) -> Likeness {
+    let numbers = [
+        part.diffuse.x,
+        part.diffuse.y,
+        part.diffuse.z,
+        part.specular,
+        part.self_illumination,
+        part.light_level,
+        part.nearest,
+        part.farthest,
+    ];
+    Likeness { surface: part.surface, passes: part.passes, numbers: numbers.map(f32::to_bits) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::{Vec2, vec3};
+    use rsz_model::{Geometry, Vertex};
+
+    fn triangle(at: Vec3) -> Kind {
+        let corner = |x: f32, y: f32| Vertex {
+            position: at + vec3(x, y, 0.0),
+            normal: Vec3::Z,
+            uv: Vec2::new(x, y),
+            tangent: Vec4::new(1.0, 0.0, 0.0, 1.0),
+        };
+        let vertices = vec![corner(0.0, 0.0), corner(1.0, 0.0), corner(0.0, 1.0)];
+        Kind::Mesh(Geometry::new(vertices, None).expect("a triangle"))
+    }
+
+    fn mesh(name: &str, at: Vec3) -> Submodel {
+        Submodel { passes: Passes::Opaque, max_distance_squared: 1e6, ..Submodel::new(name, triangle(at)) }
+    }
+
+    const JOIN_ALL: PrepareOptions<'static> = PrepareOptions { join: Some(&|_, _| false) };
+
+    #[test]
+    fn still_submodels_are_joined_and_moving_ones_are_not() {
+        let mut model = Model::default();
+        let body = model.add(None, Submodel::new("body", Kind::Group));
+        let mut placed = mesh("a", Vec3::ZERO);
+        placed.transform = Mat4::from_translation(vec3(0.0, 5.0, 0.0));
+        model.add(Some(body), placed);
+        model.add(Some(body), mesh("b", Vec3::ZERO));
+        let mut wheel = mesh("wheel", Vec3::ZERO);
+        wheel.animated = true;
+        let wheel = model.add(Some(body), wheel);
+        model.add(Some(wheel), mesh("spoke", Vec3::ZERO));
+
+        let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &JOIN_ALL);
+        assert_eq!(prepared.parts.len(), 3);
+        let joined = prepared.parts.iter().find(|part| part.submodel.is_none()).expect("a joined part");
+        assert_eq!(joined.index_count, 6);
+        assert!((joined.centre.y - 3.0).abs() < 1e-5, "moved to the frame of the model: {}", joined.centre);
+        assert!(prepared.indices.iter().all(|&index| (index as usize) < prepared.vertices.len()));
+
+        let apart = PreparedModel::new(&model, &ModelMaterials::default(), &PrepareOptions::default());
+        assert_eq!(apart.parts.len(), 4);
+        assert!((prepared.radius - apart.radius).abs() < 1.5);
+    }
+
+    #[test]
+    fn a_child_is_drawn_no_farther_than_its_parent() {
+        let mut model = Model::default();
+        let near = Submodel { max_distance_squared: 100.0, ..Submodel::new("near", Kind::Group) };
+        let near = model.add(None, near);
+        let child = Submodel { min_distance_squared: 25.0, ..mesh("child", Vec3::ZERO) };
+        model.add(Some(near), child);
+        let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &PrepareOptions::default());
+        assert_eq!((prepared.parts[0].nearest, prepared.parts[0].farthest), (25.0, 100.0));
+    }
+
+    #[test]
+    fn different_looks_stay_apart() {
+        let mut model = Model::default();
+        model.add(None, mesh("a", Vec3::ZERO));
+        model.add(None, Submodel { diffuse: vec3(1.0, 0.0, 0.0), ..mesh("b", Vec3::ZERO) });
+        let hidden = Submodel { visible: false, ..mesh("light_on", Vec3::ZERO) };
+        model.add(None, hidden);
+        let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &JOIN_ALL);
+        assert_eq!(prepared.parts.len(), 3);
+        assert!(prepared.any_hidden);
+    }
+
+    #[test]
+    fn corners_are_packed() {
+        let vertex = GpuVertex::new(vec3(1.0, 2.0, 3.0), [0.5, 0.25], vec3(0.0, 0.0, 2.0), Vec4::new(0.0, 3.0, 0.0, -1.0));
+        assert_eq!(vertex.normal, [0, 0, 32767, -32767]);
+        assert_eq!(vertex.tangent, [0, 127, 0, 0]);
+        assert_eq!(size_of::<GpuVertex>(), 32);
+    }
+}
