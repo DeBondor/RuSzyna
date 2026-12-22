@@ -14,6 +14,7 @@ mod file;
 mod layer;
 mod path;
 mod scan;
+mod text;
 mod user;
 mod view;
 

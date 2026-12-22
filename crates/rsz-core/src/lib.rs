@@ -10,6 +10,8 @@
 //! - no global state: what a function needs, it is given.
 
 pub use glam;
+pub mod math;
+
 use glam::{DMat4, DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 

@@ -4212,6 +4212,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-cab"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "rsz-core",
+ "rsz-input",
+ "rsz-physics",
+ "rsz-vehicle",
+ "rsz-vehicle-def",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rsz-check"
 version = "0.1.0"
 dependencies = [
@@ -4233,6 +4248,7 @@ name = "rsz-core"
 version = "0.1.0"
 dependencies = [
  "glam",
+ "libm",
  "proptest",
  "serde",
  "tempfile",
@@ -4267,7 +4283,6 @@ version = "0.1.0"
 dependencies = [
  "gilrs",
  "proptest",
- "rsz-core",
  "serde",
  "serialport",
  "tempfile",
@@ -4471,6 +4486,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-vehicle"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "rsz-core",
+ "rsz-physics",
+ "rsz-track",
+ "rsz-vehicle-def",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rsz-vehicle-def"
 version = "0.1.0"
 dependencies = [
@@ -4490,6 +4519,7 @@ dependencies = [
  "postcard",
  "proptest",
  "rayon",
+ "rsz-text",
  "serde",
  "tempfile",
  "thiserror 2.0.21",

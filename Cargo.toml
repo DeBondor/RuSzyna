@@ -33,12 +33,15 @@ rsz-physics = { path = "crates/rsz-physics" }
 rsz-track = { path = "crates/rsz-track" }
 rsz-events = { path = "crates/rsz-events" }
 rsz-ai = { path = "crates/rsz-ai" }
+rsz-vehicle = { path = "crates/rsz-vehicle" }
+rsz-cab = { path = "crates/rsz-cab" }
 rsz-walk = { path = "crates/rsz-walk" }
 rsz-net = { path = "crates/rsz-net" }
 rsz-audio = { path = "crates/rsz-audio" }
 rsz-input = { path = "crates/rsz-input" }
 rsz-render = { path = "crates/rsz-render" }
 rsz-sim = { path = "crates/rsz-sim" }
+libm = "0.2.16"
 glam = { version = "0.34.4", features = ["serde", "bytemuck"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"

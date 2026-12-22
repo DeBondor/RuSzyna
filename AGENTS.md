@@ -25,6 +25,8 @@ and frames.
 ## Code
 
 - Rust 1.100, edition 2024, `cargo fmt`, no clippy warnings. `unsafe` is denied; a crate which cannot do without it says why.
+- Simulation code (everything a server and its clients must agree on) calls `rsz_core::math` for `pow`, `exp`, `ln`, `sin`
+  and the like, never the methods of `f64`: those differ between systems and, on Windows, even between threads.
 - No global state, no singletons, no `static mut`, no hidden I/O in simulation crates.
 - Port the behaviour, not the shape: enums and small structs instead of integers and god objects, `Result` instead of
   silent defaults, `Option` instead of null. Keep the numbers and the order of calculations of the physics exactly, since they are
