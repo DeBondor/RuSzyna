@@ -6,7 +6,10 @@ use rsz_text::Diagnostics;
 use serde_json::Value;
 
 use super::text::take_flags;
-use super::{Card, CardElement, CardPage, Clock, Fault, MOST_STOPS, Shape, StationName, Stop, Timetable, Unread, choose_channel};
+use super::{
+    Card, CardElement, CardPage, Clock, Fault, MOST_STOPS, Shape, StationName, Stop, Timetable, Unread,
+    choose_channel,
+};
 
 const VERSION: i32 = 1;
 
@@ -69,7 +72,12 @@ pub(super) fn read(
     }
 }
 
-fn read_into(timetable: &mut Timetable, json: &[u8], file: &str, diagnostics: &Diagnostics) -> Result<(), Fault> {
+fn read_into(
+    timetable: &mut Timetable,
+    json: &[u8],
+    file: &str,
+    diagnostics: &Diagnostics,
+) -> Result<(), Fault> {
     // serde_json has a limit of its own on how deep the values are
     let root: Value = serde_json::from_slice(json).map_err(|_| Fault::Malformed)?;
     if text(&root, "format") != "sksrj-timetable" {
@@ -114,7 +122,11 @@ fn read_into(timetable: &mut Timetable, json: &[u8], file: &str, diagnostics: &D
             arrival,
             departure,
             ride: 0.0,
-            tracks: if number(stop, "tracks").is_some_and(|tracks| tracks >= 2.0) { 2 } else { 1 },
+            tracks: if number(stop, "tracks").is_some_and(|tracks| tracks >= 2.0) {
+                2
+            } else {
+                1
+            },
             technical: entries.contains(&"pt"),
             radio_channel: choose_channel(&ware, &mut channel),
             ware,
@@ -183,7 +195,12 @@ fn element(source: &Value) -> Option<CardElement> {
         "polygon" => {
             let coordinates = parts.get(1)?.as_array()?;
             let at = |value: &Value| to_number(value).unwrap_or_default() as f32;
-            let points = coordinates.as_chunks().0.iter().map(|[x, y]| [at(x), at(y)]).collect();
+            let points = coordinates
+                .as_chunks()
+                .0
+                .iter()
+                .map(|[x, y]| [at(x), at(y)])
+                .collect();
             (Shape::Polygon { points }, 2)
         }
         // the size of the letters (4) follows from the width

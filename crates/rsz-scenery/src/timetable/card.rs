@@ -75,7 +75,9 @@ impl Card {
     /// Moves the times on the card.
     pub(super) fn move_by(&mut self, minutes: i32) {
         for element in self.pages.iter_mut().flat_map(|page| &mut page.elements) {
-            if let Shape::Text { clock: true, text, .. } = &mut element.shape
+            if let Shape::Text {
+                clock: true, text, ..
+            } = &mut element.shape
                 && let Some(moved) = moved_clock(text, minutes)
             {
                 *text = moved;
@@ -86,7 +88,14 @@ impl Card {
 
 /// `HH:MM` moved round the clock. Nothing for another text.
 fn moved_clock(text: &str, minutes: i32) -> Option<String> {
-    let [h1 @ b'0'..=b'9', h2 @ b'0'..=b'9', b':', m1 @ b'0'..=b'9', m2 @ b'0'..=b'9'] = text.as_bytes() else {
+    let [
+        h1 @ b'0'..=b'9',
+        h2 @ b'0'..=b'9',
+        b':',
+        m1 @ b'0'..=b'9',
+        m2 @ b'0'..=b'9',
+    ] = text.as_bytes()
+    else {
         return None;
     };
     let number = |tens: &u8, ones: &u8| i64::from(tens - b'0') * 10 + i64::from(ones - b'0');

@@ -62,15 +62,21 @@ fn flags_text(flags: &ServiceFlags) -> String {
         Some(true) => 'y',
         Some(false) => 'n',
     };
-    [flags.central_doors, flags.doorstep, flags.conductor, flags.brake_test]
-        .map(one)
-        .into_iter()
-        .collect()
+    [
+        flags.central_doors,
+        flags.doorstep,
+        flags.conductor,
+        flags.brake_test,
+    ]
+    .map(one)
+    .into_iter()
+    .collect()
 }
 
 fn row_text(row: &Row) -> String {
     let stop = &row.stop;
-    let [name, label, ware] = [&stop.station.ascii, &stop.station.written, &stop.ware].map(|text| printable(text));
+    let [name, label, ware] =
+        [&stop.station.ascii, &stop.station.written, &stop.ware].map(|text| printable(text));
     format!(
         "{}|{}|{name}|{label}|{ware}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
         stop.km,
@@ -132,7 +138,11 @@ fn cases() -> Vec<String> {
     let flags = "kierownik=nie, proba_hamulca=nie ]";
     let without_rows = FULL
         .lines()
-        .filter(|line| !["[ Kategoria", "[ Nazwa", "[ Flagi"].iter().any(|row| line.starts_with(row)))
+        .filter(|line| {
+            !["[ Kategoria", "[ Nazwa", "[ Flagi"]
+                .iter()
+                .any(|row| line.starts_with(row))
+        })
         .fold(String::new(), |text, line| text + line + "\n");
     let no_relation = replaced(FULL, "| Górna            ]", "|");
     let radio = replaced(FULL, "R2 H    ", "R,R-3,RT");
@@ -160,7 +170,10 @@ fn cases() -> Vec<String> {
 
 #[test]
 fn every_case_reads_as_in_the_original() {
-    let expected: Vec<String> = EXPECTED.split("\n\n").map(|text| format!("{}\n", text.trim_end())).collect();
+    let expected: Vec<String> = EXPECTED
+        .split("\n\n")
+        .map(|text| format!("{}\n", text.trim_end()))
+        .collect();
     let cases = cases();
     assert_eq!(cases.len(), expected.len());
     for (index, (text, expected)) in cases.iter().zip(&expected).enumerate() {
@@ -181,11 +194,20 @@ fn full_tables_read_as_in_the_original() {
     let (first, begin, end) = (at("[ 1.13"), at("[ 5.06"), at("[ 9.16"));
     let stations = FULL[begin..end].repeat(MOST_STOPS / 3);
     let full = dump(&[&FULL[..first], &stations, &FULL[end..]].concat());
-    assert_eq!((full.lines().next(), digest(&full)), (Some("error 0"), 7_628_966_715_972_977_678));
+    assert_eq!(
+        (full.lines().next(), digest(&full)),
+        (Some("error 0"), 7_628_966_715_972_977_678)
+    );
     let more = dump(&[&FULL[..begin], &stations, &FULL[end..]].concat());
-    assert_eq!((more.lines().next(), digest(&more)), (Some("error -10"), 15_571_384_187_094_406_144));
+    assert_eq!(
+        (more.lines().next(), digest(&more)),
+        (Some("error -10"), 15_571_384_187_094_406_144)
+    );
     let open = dump(&[&FULL[..begin], &stations].concat());
-    assert_eq!((open.lines().next(), digest(&open)), (Some("error -9"), 226_497_511_280_018_844));
+    assert_eq!(
+        (open.lines().next(), digest(&open)),
+        (Some("error -9"), 226_497_511_280_018_844)
+    );
 }
 
 #[test]
@@ -199,20 +221,39 @@ fn damage_at_every_word_reads_as_in_the_original() {
         .collect();
     assert_eq!(words.len(), 163);
     let sweep = |text: &dyn Fn(usize, usize) -> String| {
-        let dumps: String = words.iter().map(|&(begin, end)| dump(&text(begin, end))).collect();
+        let dumps: String = words
+            .iter()
+            .map(|&(begin, end)| dump(&text(begin, end)))
+            .collect();
         digest(&dumps)
     };
     assert_eq!(sweep(&|_, end| FULL[..end].to_owned()), 8_219_030_312_839_835_044);
-    assert_eq!(sweep(&|begin, end| [&FULL[..begin], &FULL[end..]].concat()), 1_422_515_862_070_641_745);
-    assert_eq!(sweep(&|begin, end| [&FULL[..end], " ", &FULL[begin..]].concat()), 1_220_784_204_730_305_963);
+    assert_eq!(
+        sweep(&|begin, end| [&FULL[..begin], &FULL[end..]].concat()),
+        1_422_515_862_070_641_745
+    );
+    assert_eq!(
+        sweep(&|begin, end| [&FULL[..end], " ", &FULL[begin..]].concat()),
+        1_220_784_204_730_305_963
+    );
 }
 
 #[test]
 fn pt_makes_a_stop_technical() {
-    let technical = |text: &str| -> Vec<bool> { read(text).unwrap().stops.iter().map(|stop| stop.technical).collect() };
+    let technical = |text: &str| -> Vec<bool> {
+        read(text)
+            .unwrap()
+            .stops
+            .iter()
+            .map(|stop| stop.technical)
+            .collect()
+    };
     assert_eq!(technical(FULL), [false, false, true, false, false]);
     // among other words, not the first
-    assert_eq!(technical(&replaced(FULL, "po,R1,R2", "po,R1 pt")), [false, true, true, false, false]);
+    assert_eq!(
+        technical(&replaced(FULL, "po,R1,R2", "po,R1 pt")),
+        [false, true, true, false, false]
+    );
 }
 
 #[test]

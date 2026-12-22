@@ -248,7 +248,12 @@ pub struct Scenery {
 impl Scenery {
     /// Reads the scenery `name` of the folder `scenery/` with all it includes. A large one takes gigabytes: use [`read`]
     /// to give the shapes away as they come.
-    pub fn read(files: &dyn Files, name: &str, options: &Options, diagnostics: &Diagnostics) -> Result<Self, Error> {
+    pub fn read(
+        files: &dyn Files,
+        name: &str,
+        options: &Options,
+        diagnostics: &Diagnostics,
+    ) -> Result<Self, Error> {
         let mut scenery = Self::default();
         read(files, name, options, diagnostics, &mut scenery)?;
         // the chunks of files read by threads come at any time
@@ -267,7 +272,10 @@ impl Scenery {
     }
 
     /// The items of one kind: `scenery.items(|item| match item { Item::Track(track) => Some(track), _ => None })`.
-    pub fn items<'s, T: 's>(&'s self, pick: impl Fn(&'s Item) -> Option<T> + 's) -> impl Iterator<Item = T> + 's {
+    pub fn items<'s, T: 's>(
+        &'s self,
+        pick: impl Fn(&'s Item) -> Option<T> + 's,
+    ) -> impl Iterator<Item = T> + 's {
         self.entries.iter().filter_map(move |entry| pick(&entry.item))
     }
 }

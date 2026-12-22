@@ -177,7 +177,8 @@ fn cut(path: &str, bytes: &FileBytes) -> Option<Vec<Rest>> {
     let mut pieces = Vec::with_capacity(rest.bytes.len() / PIECE + 1);
     while rest.bytes.len() > PIECE + PIECE / 2 {
         let data = rest.bytes.as_slice();
-        let Some(end) = end_after(data, PIECE, b"endtri").or_else(|| end_after(data, PIECE, b"endline")) else {
+        let Some(end) = end_after(data, PIECE, b"endtri").or_else(|| end_after(data, PIECE, b"endline"))
+        else {
             break;
         };
         let (piece, others) = rest.split_at(end);
@@ -212,7 +213,11 @@ fn end_after(data: &[u8], from: usize, mark: &[u8]) -> Option<usize> {
 /// text around: directives, parameters, quotes, comments inside of nodes. It doesn't look at the numbers.
 fn only_shapes(data: &[u8]) -> bool {
     // the include directive in any case of its letters, but for the first
-    let include = |data| [b"nclude".as_slice(), b"NCLUDE"].iter().any(|word| memmem::find(data, word).is_some());
+    let include = |data| {
+        [b"nclude".as_slice(), b"NCLUDE"]
+            .iter()
+            .any(|word| memmem::find(data, word).is_some())
+    };
     if memchr::memchr2(b'"', b'(', data).is_some() || memmem::find(data, b"/*").is_some() || include(data) {
         return false;
     }
@@ -220,7 +225,11 @@ fn only_shapes(data: &[u8]) -> bool {
     loop {
         // blanks and comments between the nodes
         loop {
-            pos += data.iter().skip(pos).take_while(|byte| BLANKS.contains(byte)).count();
+            pos += data
+                .iter()
+                .skip(pos)
+                .take_while(|byte| BLANKS.contains(byte))
+                .count();
             if !data.get(pos..).is_some_and(|rest| rest.starts_with(b"//")) {
                 break;
             }
@@ -235,7 +244,10 @@ fn only_shapes(data: &[u8]) -> bool {
             .split(|byte| BLANKS.contains(byte))
             .filter(|word| !word.is_empty())
             .take(5);
-        if !words.next().is_some_and(|word| word.eq_ignore_ascii_case(b"node")) {
+        if !words
+            .next()
+            .is_some_and(|word| word.eq_ignore_ascii_case(b"node"))
+        {
             return false;
         }
         let kind = words.nth(3).and_then(|kind| std::str::from_utf8(kind).ok());
@@ -245,7 +257,10 @@ fn only_shapes(data: &[u8]) -> bool {
         let Some(end) = end_after(data, pos, mark.as_bytes()) else {
             return false;
         };
-        if data.get(start..end).is_none_or(|node| memmem::find(node, b"//").is_some()) {
+        if data
+            .get(start..end)
+            .is_none_or(|node| memmem::find(node, b"//").is_some())
+        {
             return false;
         }
         pos = end;
@@ -302,14 +317,17 @@ fn read_piece(piece: Rest, place: &Place, trackbeds: bool) -> Read {
 mod tests {
     use super::*;
 
-    const NODE: &str = "node -1 0 none triangles t 0 0 0 0 1 0 0 0 end 1 0 0 0 1 0 0 0 end 0 0 1 0 1 0 0 0 endtri\n";
+    const NODE: &str =
+        "node -1 0 none triangles t 0 0 0 0 1 0 0 0 end 1 0 0 0 1 0 0 0 end 0 0 1 0 1 0 0 0 endtri\n";
 
     #[test]
     fn files_of_nothing_but_shapes_are_known() {
         let text = |more: &str| format!("// terrain\n{NODE}; {NODE}{more}");
         let pure = |more: &str| only_shapes(text(more).as_bytes());
         assert!(pure(""));
-        assert!(pure("NODE -1 0 x Line_Strip 0 0 0 1 0 0 0 1 1 1 endline // the end"));
+        assert!(pure(
+            "NODE -1 0 x Line_Strip 0 0 0 1 0 0 0 1 1 1 endline // the end"
+        ));
         for other in [
             "origin 1 2 3",
             "include a.scm end",
@@ -331,7 +349,10 @@ mod tests {
         let text = NODE.repeat(3 * PIECE / NODE.len());
         let pieces = cut("a.scm", &FileBytes::new(text.clone().into_bytes())).unwrap();
         assert!(pieces.len() > 1);
-        assert_eq!(pieces.iter().map(|piece| piece.bytes.len()).sum::<usize>(), text.len());
+        assert_eq!(
+            pieces.iter().map(|piece| piece.bytes.len()).sum::<usize>(),
+            text.len()
+        );
         let mut line = 1;
         for piece in pieces {
             assert_eq!(piece.line, line);

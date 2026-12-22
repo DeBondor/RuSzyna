@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Reads the sceneries of an installation. Run with
 //! `cargo test --release -p rsz-scenery --test installation -- --ignored --nocapture --test-threads 1`.
-//! `RSZ_SCENERY` names other sceneries for the test `named`, with commas between them.
+//! `RSZ_SCENERY` names other sceneries for the test `named`, with commas between them, and `RSZ_PART` (0 to 3) a quarter
+//! of all for `every_scenery_without_shapes`.
 
-use std::collections::{BTreeMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use rsz_scenery::{Entry, Lines, Options, Triangles, Vertex, Visitor, read};
+use rsz_scenery::timetable::Timetable;
+use rsz_scenery::{Entry, Header, Item, Lines, Options, Scenery, Triangles, Visitor, read, read_header};
 use rsz_text::{Diagnostics, Severity};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
@@ -18,7 +20,8 @@ fn installation() -> Option<PathBuf> {
 }
 
 fn files() -> Option<Vfs> {
-    let layer = Layer::scan(LayerSource::installation(&installation()?)).expect("the installation can be read");
+    let layer =
+        Layer::scan(LayerSource::installation(&installation()?)).expect("the installation can be read");
     Some(Vfs::new(vec![Arc::new(layer)]).expect("one layer has no conflicts"))
 }
 
@@ -28,8 +31,6 @@ struct Count {
     kinds: BTreeMap<String, u64>,
     chunks: u64,
     vertices: u64,
-    /// A sum over all the vertices, to compare two readings by.
-    sum: u64,
 }
 
 impl Visitor for Count {
@@ -40,8 +41,6 @@ impl Visitor for Count {
     fn triangles(&mut self, triangles: Triangles) {
         self.chunks += 1;
         self.vertices += triangles.vertices.len() as u64;
-        let last = triangles.vertices.last().copied().unwrap_or(Vertex::default());
-        self.sum = self.sum.wrapping_add(u64::from(last.position[0].to_bits()) * triangles.vertices.len() as u64);
     }
 
     fn lines(&mut self, lines: Lines) {
@@ -96,7 +95,11 @@ fn read_scenery(files: &Vfs, name: &str, options: &Options) -> Count {
     let mut count = Count::default();
     let start = Instant::now();
     let summary = read(files, name, options, &diagnostics, &mut count).expect("the scenery is there");
-    println!("{name}: {:.2?}, {summary:?}, {} chunks", start.elapsed(), count.chunks);
+    println!(
+        "{name}: {:.2?}, {summary:?}, {} chunks",
+        start.elapsed(),
+        count.chunks
+    );
     println!("    {:?}", count.kinds);
     report(&diagnostics);
     count
@@ -108,12 +111,20 @@ fn small_sceneries() {
     let Some(files) = files() else { return };
     for name in ["mini.scn", "mini_road.scn", "td.scn", "zwierzyniec_sm42.scn"] {
         let count = read_scenery(&files, name, &Options::default());
-        assert!(count.kinds["track"] > 0 && count.kinds["firstinit"] == 1, "{name}");
+        assert!(
+            count.kinds["track"] > 0 && count.kinds["firstinit"] == 1,
+            "{name}"
+        );
         let alone = Options {
             parallel: false,
             ..Options::default()
         };
-        assert_eq!(count.kinds, read_scenery(&files, name, &alone).kinds, "{name}");
+        let alone = read_scenery(&files, name, &alone);
+        assert_eq!(
+            (&count.kinds, count.vertices),
+            (&alone.kinds, alone.vertices),
+            "{name}"
+        );
     }
 }
 
@@ -163,4 +174,125 @@ fn named() {
     for name in names.split(',') {
         read_scenery(&files, name, &options);
     }
+}
+
+fn headers(diagnostics: &Diagnostics) -> Vec<(String, Header)> {
+    let folder = installation().expect("checked by the caller").join("scenery");
+    let read = |name: String| {
+        let bytes = std::fs::read(folder.join(&name)).expect("the scenery can be read");
+        let header = read_header(&bytes, &name, diagnostics);
+        (name, header)
+    };
+    sceneries().into_iter().map(read).collect()
+}
+
+/// What the launcher shows of all the sceneries.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn every_header() {
+    let Some(files) = files() else { return };
+    let diagnostics = Diagnostics::default();
+    let start = Instant::now();
+    let headers = headers(&diagnostics);
+    println!("{} headers in {:.2?}", headers.len(), start.elapsed());
+    let count = |what: &str, of: fn(&Header) -> usize| {
+        let counts: Vec<usize> = headers.iter().map(|(_, header)| of(header)).collect();
+        let some = counts.iter().filter(|count| **count > 0).count();
+        println!("    {what}: {} in {some} sceneries", counts.iter().sum::<usize>());
+    };
+    count("titles", |header| usize::from(header.title.is_some()));
+    count("lines of descriptions", |header| header.description.len());
+    count("categories", |header| usize::from(header.category.is_some()));
+    count("pictures", |header| usize::from(header.image.is_some()));
+    count("links", |header| header.links.len());
+    count("places on the map", |header| {
+        usize::from(header.georeference.is_some())
+    });
+    count("old", |header| usize::from(header.old));
+    count("times", |header| usize::from(header.time.is_some()));
+    count("includes", |header| header.includes.len());
+    count("trainsets", |header| header.trainsets.len());
+    count("described trainsets", |header| {
+        header
+            .trainsets
+            .iter()
+            .filter(|trainset| trainset.description.is_some())
+            .count()
+    });
+    count("vehicles", |header| {
+        header
+            .trainsets
+            .iter()
+            .map(|trainset| trainset.vehicles.len())
+            .sum()
+    });
+    report(&diagnostics);
+
+    // the header has the trainsets the whole scenery has, but for those without vehicles
+    let name = "zwierzyniec_sm42.scn";
+    let scenery = Scenery::read(&files, name, &Options::default(), &Diagnostics::default())
+        .expect("the scenery is there");
+    let whole: Vec<_> = scenery
+        .entries
+        .iter()
+        .filter(|entry| entry.at.file.ends_with(name))
+        .filter_map(|entry| match &entry.item {
+            Item::Trainset(trainset) => {
+                Some((trainset.lines, trainset.name.clone(), trainset.vehicles.len()))
+            }
+            _ => None,
+        })
+        .collect();
+    let (_, header) = headers
+        .iter()
+        .find(|(other, _)| other == name)
+        .expect("the scenery is there");
+    let trainsets = header
+        .trainsets
+        .iter()
+        .filter(|trainset| !trainset.vehicles.is_empty());
+    let brief: Vec<_> = trainsets
+        .map(|trainset| (trainset.lines, trainset.name.clone(), trainset.vehicles.len()))
+        .collect();
+    assert_eq!(brief, whole);
+}
+
+/// The timetables of all trainsets of the `.scn` files.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn every_timetable() {
+    let Some(files) = files() else { return };
+    let headers = headers(&Diagnostics::default());
+    let trainsets = headers.iter().flat_map(|(_, header)| &header.trainsets);
+    let names: BTreeSet<_> = trainsets.map(|trainset| trainset.name.clone()).collect();
+    let diagnostics = Diagnostics::default();
+    let (mut read, mut stops, mut limits) = (0, 0, 0);
+    let mut faults: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let start = Instant::now();
+    for name in names.iter().filter(|name| &***name != "none") {
+        match Timetable::load(&files, name, &diagnostics) {
+            Ok(timetable) if timetable.stops.is_empty() => limits += 1,
+            Ok(timetable) => {
+                read += 1;
+                stops += timetable.stops.len();
+            }
+            Err(unread) => faults
+                .entry(unread.fault.to_string())
+                .or_default()
+                .push(name.to_string()),
+        }
+    }
+    println!(
+        "{} names in {:.2?}: {read} timetables with {stops} stops, {limits} speed limits",
+        names.len(),
+        start.elapsed()
+    );
+    for (fault, names) in faults {
+        println!(
+            "    x{} {fault}: {:?}",
+            names.len(),
+            &names[..names.len().min(12)]
+        );
+    }
+    report(&diagnostics);
 }

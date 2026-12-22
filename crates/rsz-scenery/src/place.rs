@@ -26,15 +26,27 @@ impl Turn {
     }
 
     fn about_x(self, v: DVec3) -> DVec3 {
-        DVec3::new(v.x, v.y * self.cos - v.z * self.sin, v.y * self.sin + v.z * self.cos)
+        DVec3::new(
+            v.x,
+            v.y * self.cos - v.z * self.sin,
+            v.y * self.sin + v.z * self.cos,
+        )
     }
 
     fn about_y(self, v: DVec3) -> DVec3 {
-        DVec3::new(v.x * self.cos + v.z * self.sin, v.y, v.z * self.cos - v.x * self.sin)
+        DVec3::new(
+            v.x * self.cos + v.z * self.sin,
+            v.y,
+            v.z * self.cos - v.x * self.sin,
+        )
     }
 
     fn about_z(self, v: DVec3) -> DVec3 {
-        DVec3::new(v.x * self.cos - v.y * self.sin, v.x * self.sin + v.y * self.cos, v.z)
+        DVec3::new(
+            v.x * self.cos - v.y * self.sin,
+            v.x * self.sin + v.y * self.cos,
+            v.z,
+        )
     }
 }
 

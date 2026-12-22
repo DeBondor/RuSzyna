@@ -77,6 +77,12 @@ pub fn stop_point_station(text: &str) -> &str {
 
 /// The name for the player: with its letters, and spaces for underscores.
 pub fn station_caption(written: &str) -> String {
-    let shown = |letter: char| if letter < ' ' || letter == '_' { ' ' } else { letter };
+    let shown = |letter: char| {
+        if letter < ' ' || letter == '_' {
+            ' '
+        } else {
+            letter
+        }
+    };
     written.chars().map(shown).collect()
 }

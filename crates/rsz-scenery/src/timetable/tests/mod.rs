@@ -51,7 +51,12 @@ fn read(text: &str) -> Result<Timetable, Box<Unread>> {
     Timetable::from_text("file", text, "file.txt", &Diagnostics::default())
 }
 
-fn flags(doors: Option<bool>, doorstep: Option<bool>, conductor: Option<bool>, brake_test: Option<bool>) -> ServiceFlags {
+fn flags(
+    doors: Option<bool>,
+    doorstep: Option<bool>,
+    conductor: Option<bool>,
+    brake_test: Option<bool>,
+) -> ServiceFlags {
     ServiceFlags {
         central_doors: doors,
         doorstep,
@@ -71,8 +76,14 @@ fn at(hour: i32, minute: f32) -> Option<Clock> {
 fn a_timetable_is_read() {
     let data = read(&plain()).unwrap();
     assert_eq!((data.train.as_str(), data.category.as_str()), ("Os1234", "Os"));
-    assert_eq!((data.from.ascii.as_str(), data.to.ascii.as_str()), ("Gorna", "Dolna"));
-    assert_eq!((data.brake_percent, data.engine.as_str(), data.load), (60.0, "EN57", 120.0));
+    assert_eq!(
+        (data.from.ascii.as_str(), data.to.ascii.as_str()),
+        ("Gorna", "Dolna")
+    );
+    assert_eq!(
+        (data.brake_percent, data.engine.as_str(), data.load),
+        (60.0, "EN57", 120.0)
+    );
     let [first, second, last] = data.stops.as_slice() else {
         panic!("{} stops", data.stops.len());
     };
@@ -81,13 +92,19 @@ fn a_timetable_is_read() {
     assert_eq!((first.ware.as_str(), first.radio_channel), ("R2,H", Some(2)));
     assert_eq!(second.station.ascii, "Srodkowa");
     assert_eq!((second.arrival, second.departure), (at(12, 54.0), at(12, 55.0)));
-    assert_eq!((second.ride, second.ware.as_str(), second.radio_channel), (7.0, "po", None));
+    assert_eq!(
+        (second.ride, second.ware.as_str(), second.radio_channel),
+        (7.0, "po", None)
+    );
     assert_eq!((last.station.ascii.as_str(), last.tracks), ("Dolna", 2));
     // the departure is the arrival, for the delay
     assert_eq!((last.arrival, last.departure), (at(13, 1.0), at(13, 1.0)));
     assert_eq!(last.radio_channel, Some(3));
     // 60 km/h up to the change at the second station
-    assert_eq!(data.stops.iter().map(|stop| stop.speed).collect::<Vec<_>>(), [Some(60.0), Some(60.0), Some(40.0)]);
+    assert_eq!(
+        data.stops.iter().map(|stop| stop.speed).collect::<Vec<_>>(),
+        [Some(60.0), Some(60.0), Some(40.0)]
+    );
     assert!(data.flags.is_empty() && data.stops.iter().all(|stop| stop.flags.is_empty()));
 }
 
@@ -97,7 +114,10 @@ fn flags_of_the_header_are_of_the_whole_train() {
     let data = read(&text_with(row, ["R2,H", "po", "R3"])).unwrap();
     assert_eq!(data.flags, flags(None, None, NO, NO));
     assert!(data.stops.iter().all(|stop| stop.flags == data.flags));
-    assert_eq!((data.category.as_str(), data.from.ascii.as_str(), data.stops.len()), ("Os", "Gorna", 3));
+    assert_eq!(
+        (data.category.as_str(), data.from.ascii.as_str(), data.stops.len()),
+        ("Os", "Gorna", 3)
+    );
 }
 
 #[test]
@@ -107,7 +127,10 @@ fn flags_of_a_station_hold_from_it_on() {
     assert_eq!(data.stops[0].flags, flags(None, None, None, NO));
     assert_eq!(data.stops[1].flags, flags(YES, NO, None, NO));
     assert_eq!(data.stops[2].flags, flags(YES, YES, None, NO));
-    assert_eq!((data.stops[1].ware.as_str(), data.stops[2].ware.as_str()), ("po", "R3"));
+    assert_eq!(
+        (data.stops[1].ware.as_str(), data.stops[2].ware.as_str()),
+        ("po", "R3")
+    );
     assert_eq!(data.stops[2].radio_channel, Some(3));
 }
 
@@ -139,7 +162,10 @@ fn what_is_no_flag_stays_in_the_ware() {
         take("po,foo=1,kierownik=moze,R2"),
         ("po,foo=1,R2".to_owned(), ServiceFlags::default(), 2)
     );
-    assert_eq!(take("Kierownik=NIE,STOPIEN=1,ph"), ("ph".to_owned(), flags(None, YES, NO, None), 0));
+    assert_eq!(
+        take("Kierownik=NIE,STOPIEN=1,ph"),
+        ("ph".to_owned(), flags(None, YES, NO, None), 0)
+    );
 }
 
 #[test]
@@ -160,7 +186,10 @@ fn there_is_a_limit_on_the_stops() {
     let (begin, end) = (text.find("[ 5.06").unwrap(), text.find("[ 9.16").unwrap());
     let long = [&text[..begin], &text[begin..end].repeat(MOST_STOPS), &text[end..]].concat();
     let unread = read(&long).unwrap_err();
-    assert_eq!((unread.fault, unread.read.stops.len()), (Fault::TooLong, MOST_STOPS));
+    assert_eq!(
+        (unread.fault, unread.read.stops.len()),
+        (Fault::TooLong, MOST_STOPS)
+    );
 }
 
 #[test]
@@ -171,7 +200,12 @@ fn the_first_stop_is_where_the_train_starts() {
             .replace("| 60  | Gorna", &format!("| 60  | {station}"));
         read(&text).unwrap().with_start().stops[0].arrival
     };
-    for (station, from) in [("Stacja1", "Stacja1"), ("ZAGORZ", "Zagorz"), ("Leosin", "LEOSIN"), ("ZAGÓRZ", "Zagorz")] {
+    for (station, from) in [
+        ("Stacja1", "Stacja1"),
+        ("ZAGORZ", "Zagorz"),
+        ("Leosin", "LEOSIN"),
+        ("ZAGÓRZ", "Zagorz"),
+    ] {
         assert_eq!(arrival(station, from), at(12, 47.0), "{station} {from}");
     }
     for (station, from) in [
@@ -192,17 +226,32 @@ fn a_name_is_a_file_or_a_speed() {
     let diagnostics = Diagnostics::default();
     let load = |name| Timetable::load(&files, name, &diagnostics);
     let read = load("td\\os1").unwrap();
-    assert_eq!((read.train.as_str(), read.stops[0].arrival), ("Os1234", at(12, 47.0)));
+    assert_eq!(
+        (read.train.as_str(), read.stops[0].arrival),
+        ("Os1234", at(12, 47.0))
+    );
     assert_eq!(load("50").unwrap().speed_limit, Some(50.0));
     for name in ["10", "200", "os2", "none"] {
         assert_eq!(load(name).unwrap_err().fault, Fault::Missing, "{name}");
     }
     assert!(diagnostics.is_empty());
     files.insert("scenery/td/os1.json", "{}");
-    assert_eq!(Timetable::load(&files, "td/os1", &diagnostics).unwrap().stops.len(), 3);
+    assert_eq!(
+        Timetable::load(&files, "td/os1", &diagnostics)
+            .unwrap()
+            .stops
+            .len(),
+        3
+    );
     assert!(diagnostics.is_empty());
     files.insert("scenery/td/os1.json", "{");
-    assert_eq!(Timetable::load(&files, "td/os1", &diagnostics).unwrap().stops.len(), 3);
+    assert_eq!(
+        Timetable::load(&files, "td/os1", &diagnostics)
+            .unwrap()
+            .stops
+            .len(),
+        3
+    );
     assert_eq!(diagnostics.list()[0].at.file.as_ref(), "scenery/td/os1.json");
 }
 
@@ -210,7 +259,11 @@ fn a_name_is_a_file_or_a_speed() {
 fn times_move_round_the_clock() {
     let times = |minutes| {
         let moved = read(&plain()).unwrap().moved(minutes);
-        (moved.stops[0].arrival, moved.stops[0].departure, moved.stops[2].arrival)
+        (
+            moved.stops[0].arrival,
+            moved.stops[0].departure,
+            moved.stops[2].arrival,
+        )
     };
     assert_eq!(times(0), (None, at(12, 47.0), at(13, 1.0)));
     assert_eq!(times(13), (None, at(13, 0.0), at(13, 14.0)));

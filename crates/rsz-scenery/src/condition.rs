@@ -124,7 +124,9 @@ impl Condition {
                 "trackoccupied" => self.tracks_occupied = true,
                 "trackfree" => self.tracks_free = true,
                 // misspelt in the older sceneries
-                "probability" | "propability" => self.probability = Some(input.value("the chance of an event")),
+                "probability" | "propability" => {
+                    self.probability = Some(input.value("the chance of an event"))
+                }
                 "memcompare" => self.read_comparison(false, input),
                 "memcompareex" => {
                     input.next();
@@ -150,10 +152,9 @@ impl Condition {
         if let Some(operator) = text {
             self.cells.text = Some((operator, input.name_of_word("the text to compare")));
         }
-        for index in 0..2 {
-            let value = Self::read_operator(operators, false, input);
-            if let Some(operator) = value {
-                self.cells.values[index] = Some((operator, input.value_of_word("the value to compare")));
+        for value in &mut self.cells.values {
+            if let Some(operator) = Self::read_operator(operators, false, input) {
+                *value = Some((operator, input.value_of_word("the value to compare")));
             }
         }
     }

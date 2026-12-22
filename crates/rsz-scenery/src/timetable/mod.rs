@@ -19,7 +19,8 @@ mod tests;
 pub use card::{Card, CardElement, CardPage, Shape};
 pub use flags::ServiceFlags;
 pub use names::{
-    STOP_POINT, StationName, same_station, station_ascii, station_caption, station_key, stop_point_is_for, stop_point_station,
+    STOP_POINT, StationName, same_station, station_ascii, station_caption, station_key, stop_point_is_for,
+    stop_point_station,
 };
 
 /// The most stops of a timetable.
@@ -204,12 +205,22 @@ impl Timetable {
     }
 
     /// Reads a timetable drawn with letters. `file` is its name for the messages.
-    pub fn from_text(name: &str, text: &str, file: &str, diagnostics: &Diagnostics) -> Result<Self, Box<Unread>> {
+    pub fn from_text(
+        name: &str,
+        text: &str,
+        file: &str,
+        diagnostics: &Diagnostics,
+    ) -> Result<Self, Box<Unread>> {
         text::read(name, text, file, diagnostics)
     }
 
     /// Reads a timetable the SKSRJ generator exported.
-    pub fn from_json(name: &str, json: &[u8], file: &str, diagnostics: &Diagnostics) -> Result<Self, Box<Unread>> {
+    pub fn from_json(
+        name: &str,
+        json: &[u8],
+        file: &str,
+        diagnostics: &Diagnostics,
+    ) -> Result<Self, Box<Unread>> {
         json::read(name, json, file, diagnostics)
     }
 
@@ -250,7 +261,9 @@ fn radio_channel(entry: &str) -> Option<u8> {
         return None;
     }
     let (channel, _) = leading_i64(number)?;
-    u8::try_from(channel).ok().filter(|channel| (1..=10).contains(channel))
+    u8::try_from(channel)
+        .ok()
+        .filter(|channel| (1..=10).contains(channel))
 }
 
 /// The channel to change to at a station: of several the one which isn't in use, as a rule.

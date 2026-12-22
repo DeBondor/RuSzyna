@@ -5,7 +5,9 @@
 use rsz_text::{Breaks, leading_i64};
 
 use crate::condition::Condition;
-use crate::event::{Action, Animation, CellValues, Child, Command, DisconnectorState, Event, Parts, is_event_keyword};
+use crate::event::{
+    Action, Animation, CellValues, Child, Command, DisconnectorState, Event, Parts, is_event_keyword,
+};
 use crate::input::{Input, shown, some_name};
 use crate::place::Place;
 use crate::track_attributes::Buckle;
@@ -29,7 +31,10 @@ impl Event {
         let mut kind = std::mem::take(&mut input.word);
         let Some(read) = reader_of(&kind) else {
             kind = shown(&kind);
-            input.error(format!("unknown type \"{kind}\" of the event \"{}\"", shown(&name)));
+            input.error(format!(
+                "unknown type \"{kind}\" of the event \"{}\"",
+                shown(&name)
+            ));
             input.skip_past("endevent");
             return None;
         };
@@ -108,9 +113,21 @@ fn reader_of(kind: &str) -> Option<ReadAction> {
         "texture" => |_, input| single(input, read_texture),
         "animation" => |_, input| read_animation(input),
         "lights" => |_, input| read_lights(input),
-        "voltage" => |_, input| single(input, |input| Action::Voltage(input.value("the voltage of a power source"))),
-        "visible" => |_, input| single(input, |input| Action::Visible(input.value("whether nodes are visible"))),
-        "friction" => |_, input| single(input, |input| Action::Friction(input.value("the friction of the tracks"))),
+        "voltage" => |_, input| {
+            single(input, |input| {
+                Action::Voltage(input.value("the voltage of a power source"))
+            })
+        },
+        "visible" => |_, input| {
+            single(input, |input| {
+                Action::Visible(input.value("whether nodes are visible"))
+            })
+        },
+        "friction" => |_, input| {
+            single(input, |input| {
+                Action::Friction(input.value("the friction of the tracks"))
+            })
+        },
         "message" => |_, input| read_message(input),
         _ => return None,
     };
@@ -308,7 +325,10 @@ fn read_animation(input: &mut Input<'_>) -> Action {
             let value = match given {
                 true => input.value_of_word("the pace of a clip or the value of a channel"),
                 false => {
-                    input.warning(format!("\"{kind} {}\" has no number after it, {usual} it is", shown(&name)));
+                    input.warning(format!(
+                        "\"{kind} {}\" has no number after it, {usual} it is",
+                        shown(&name)
+                    ));
                     usual
                 }
             };
@@ -364,7 +384,9 @@ fn read_lights(input: &mut Input<'_>) -> Action {
 
 fn read_message(input: &mut Input<'_>) -> Action {
     let mut message = String::new();
-    while input.next_with(&Breaks::WORDS, rsz_text::Case::Kept) && !is_event_keyword(&input.word.to_ascii_lowercase()) {
+    while input.next_with(&Breaks::WORDS, rsz_text::Case::Kept)
+        && !is_event_keyword(&input.word.to_ascii_lowercase())
+    {
         if !message.is_empty() {
             message.push(' ');
         }

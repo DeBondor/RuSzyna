@@ -100,7 +100,11 @@ impl Vehicle {
             offset: if turned { 0.0 } else { offset },
             turned,
             driver,
-            coupling: if turned || offset.abs() <= COUPLED_GAP { coupling } else { 0 },
+            coupling: if turned || offset.abs() <= COUPLED_GAP {
+                coupling
+            } else {
+                0
+            },
             parameters,
             load: None,
             destination: None,
@@ -178,7 +182,7 @@ pub struct Trainset {
     pub assignments: Vec<Assignment>,
     /// The first and the last line of it in its file.
     pub lines: (u32, u32),
-    /// The text of its `//$o` comment. Only from [`Header`](crate::Header).
+    /// The text of the `//$o` comment inside of it. Only from [`Header`](crate::Header).
     pub description: Option<String>,
 }
 

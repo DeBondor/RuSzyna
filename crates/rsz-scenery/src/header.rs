@@ -57,11 +57,16 @@ impl Georeference {
     pub fn from_text(text: &str) -> Option<Self> {
         let mut words = text.split_ascii_whitespace();
         let system = words.next()?;
-        let [east, north] = [words.next()?, words.next()?].map(|word| rsz_text::leading_f64(word).map(|(number, _)| number));
+        let [east, north] =
+            [words.next()?, words.next()?].map(|word| rsz_text::leading_f64(word).map(|(number, _)| number));
         let (east, north) = (east?, north?);
         if system.contains("1992") {
             // in kilometres as a rule, but the editor of the original writes metres
-            let unit = if east < 10_000.0 && north < 10_000.0 { 1000.0 } else { 1.0 };
+            let unit = if east < 10_000.0 && north < 10_000.0 {
+                1000.0
+            } else {
+                1.0
+            };
             return Some(Self::Puwg1992 {
                 east: east * unit,
                 north: north * unit,
@@ -86,9 +91,10 @@ pub struct Header {
     pub links: Vec<Link>,
     /// `//$g`: where it is.
     pub georeference: Option<Georeference>,
-    /// `//$a`: old or unfinished. The launchers of MaSzyna hide it.
-    pub archived: bool,
-    /// All of the marks, also those above and those for the trainsets.
+    /// `//$a`: it is an old one.
+    pub old: bool,
+    /// All of the marks, also those above and those for the trainsets. Some sceneries have `//$o` outside of any
+    /// trainset, which only stands here.
     pub marks: Vec<Mark>,
     /// The trainsets, with the names of vehicles, folders and skins as written.
     pub trainsets: Vec<Trainset>,
@@ -125,7 +131,13 @@ fn read_statements(text: &str, file: &str, diagnostics: &Diagnostics) -> Header 
             "config" => header.config.extend(input.words_until("endconfig", Case::Kept)),
             "include" => {
                 let name = input.file_name("the name of an included file", Case::Kept);
-                if input.next() && input.is("end") && !header.includes.contains(&name) {
+                if input.next()
+                    && input.is("end")
+                    && header
+                        .includes
+                        .iter()
+                        .all(|other| !other.eq_ignore_ascii_case(&name))
+                {
                     header.includes.push(name);
                 }
             }
@@ -195,13 +207,15 @@ impl Header {
 
     fn read_mark(&mut self, mark: &Mark) {
         // a letter alone means something only for `a`; an empty line is a part of the description too
-        let text = Some(mark.text.trim()).filter(|text| !text.is_empty()).map(str::to_owned);
+        let text = Some(mark.text.trim())
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned);
         match mark.letter {
             'n' => self.title = text.or(self.title.take()),
             'l' => self.category = text.or(self.category.take()),
             'i' => self.image = text.or(self.image.take()),
             'd' => self.description.push(mark.text.trim_end().to_owned()),
-            'a' => self.archived = true,
+            'a' => self.old = true,
             'g' => self.georeference = self.georeference.or_else(|| Georeference::from_text(&mark.text)),
             'f' => {
                 let mut words = mark.text.trim().splitn(3, char::is_whitespace);

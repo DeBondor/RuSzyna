@@ -148,7 +148,8 @@ impl Timing {
         const DAY: i64 = 24 * 60;
         match self {
             Self::At { hour, minute } if minutes != 0 => {
-                let time = (i64::from(hour) * 60 + i64::from(minute) + i64::from(minutes)).rem_euclid(DAY) as i32;
+                let time =
+                    (i64::from(hour) * 60 + i64::from(minute) + i64::from(minutes)).rem_euclid(DAY) as i32;
                 Self::At {
                     hour: time / 60,
                     minute: time % 60,
@@ -224,7 +225,9 @@ impl Launcher {
         } else if !input.is("end") {
             // the original takes any word for the end
             let found = shown(&input.word);
-            input.warning(format!("expected \"end\" of an event launcher, found \"{found}\""));
+            input.warning(format!(
+                "expected \"end\" of an event launcher, found \"{found}\""
+            ));
         }
         launcher
     }
@@ -272,7 +275,10 @@ impl Sound {
         Self {
             node,
             position,
-            files: files.into_iter().map(|file| file.replace('\\', "/").into()).collect(),
+            files: files
+                .into_iter()
+                .map(|file| file.replace('\\', "/").into())
+                .collect(),
         }
     }
 }

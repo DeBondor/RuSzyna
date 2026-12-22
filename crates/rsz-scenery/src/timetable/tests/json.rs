@@ -53,11 +53,17 @@ fn the_train_and_its_stations() {
     assert_eq!((data.train.as_str(), data.category.as_str()), ("ROJ1", "ROJ"));
     assert_eq!(data.from.ascii, "Zabia_Gora");
     assert_eq!(station_caption(&data.from.written), "Żabia Góra");
-    assert_eq!((data.brake_percent, data.engine.as_str(), data.load), (64.0, "EN57", 126.0));
+    assert_eq!(
+        (data.brake_percent, data.engine.as_str(), data.load),
+        (64.0, "EN57", 126.0)
+    );
     let [first, passed, third, last] = data.stops.as_slice() else {
         panic!("{} stops", data.stops.len());
     };
-    assert_eq!((first.station.ascii.as_str(), first.km, first.tracks), ("Zabia_Gora", 1.5, 2));
+    assert_eq!(
+        (first.station.ascii.as_str(), first.km, first.tracks),
+        ("Zabia_Gora", 1.5, 2)
+    );
     // it stands there from its arrival on, though only the departure is given
     assert!(close(first.arrival, 6, 12.0) && close(first.departure, 6, 12.0));
     assert!(passed.arrival.is_none() && close(passed.departure, 6, 14.6));
@@ -66,7 +72,10 @@ fn the_train_and_its_stations() {
     assert_eq!((third.tracks, third.speed), (1, Some(110.0)));
     assert!(last.station.ascii == "Dolna" && close(last.departure, 0, 10.0));
     // a station is found by the name of its board, not by the one shown
-    assert!(stop_point_is_for("PassengerStopPoint:las_PO", &passed.station.ascii));
+    assert!(stop_point_is_for(
+        "PassengerStopPoint:las_PO",
+        &passed.station.ascii
+    ));
     assert_eq!(station_caption(&passed.station.written), "Las");
 }
 
@@ -78,7 +87,14 @@ fn the_ware_holds_what_it_does_in_the_other_timetables() {
     assert_eq!((stops[0].technical, stops[2].technical), (false, true));
     assert_eq!(stops[2].ware, "pt,R1,R4,@");
     assert!(stops[2].turns_round());
-    assert_eq!((stops[1].flags.doorstep, stops[2].flags.doorstep, stops[3].flags.doorstep), (None, NO, NO));
+    assert_eq!(
+        (
+            stops[1].flags.doorstep,
+            stops[2].flags.doorstep,
+            stops[3].flags.doorstep
+        ),
+        (None, NO, NO)
+    );
 }
 
 #[test]
@@ -88,8 +104,19 @@ fn the_card() {
     assert_eq!((card.pages.len(), card.pages[0].header), (2, 71.5));
     let elements = &card.pages[0].elements;
     assert_eq!(elements.len(), 5);
-    assert!(matches!(elements[0].shape, Shape::Line { ends: [_, [3.0, 4.0]], .. }));
-    assert_eq!(elements[1].shape, Shape::Rectangle { corners: [[10.0, 20.0], [40.0, 60.0]] });
+    assert!(matches!(
+        elements[0].shape,
+        Shape::Line {
+            ends: [_, [3.0, 4.0]],
+            ..
+        }
+    ));
+    assert_eq!(
+        elements[1].shape,
+        Shape::Rectangle {
+            corners: [[10.0, 20.0], [40.0, 60.0]]
+        }
+    );
     assert_eq!(elements[1].colour, [217; 3]);
     assert!(matches!(&elements[2].shape, Shape::Polygon { points } if points.len() == 3));
     assert_eq!(
@@ -102,7 +129,10 @@ fn the_card() {
             text: "23:50".into()
         }
     );
-    assert_eq!(card.rows, [[71.5, 116.95], [116.95, 116.95], [116.95, 162.4], [162.4, 200.0]]);
+    assert_eq!(
+        card.rows,
+        [[71.5, 116.95], [116.95, 116.95], [116.95, 162.4], [162.4, 200.0]]
+    );
 
     let text = |minutes, index: usize| {
         let card = data.clone().moved(minutes).card.unwrap();
@@ -111,7 +141,10 @@ fn the_card() {
             other => panic!("{other:?}"),
         }
     };
-    assert_eq!((text(25, 3).as_str(), text(-25 * 60, 3).as_str()), ("00:15", "22:50"));
+    assert_eq!(
+        (text(25, 3).as_str(), text(-25 * 60, 3).as_str()),
+        ("00:15", "22:50")
+    );
     // not a time of the timetable
     assert_eq!(text(25, 4), "23:50");
 }
@@ -135,7 +168,10 @@ fn files_which_cannot_be_read() {
     let station = source["stations"][1].clone();
     source["stations"] = json!(vec![station.clone(); MOST_STOPS]);
     assert_eq!(read(&source).unwrap().stops.len(), MOST_STOPS);
-    assert_eq!(changed("stations", json!(vec![station; MOST_STOPS + 1])), Fault::TooLong);
+    assert_eq!(
+        changed("stations", json!(vec![station; MOST_STOPS + 1])),
+        Fault::TooLong
+    );
 }
 
 #[test]
@@ -145,11 +181,19 @@ fn values_of_a_wrong_type_are_not_given() {
     source["stations"][0]["km"] = json!("far");
     source["stations"][0]["ware"] = json!([1, null, "R2"]);
     source["stations"][0]["departure"] = json!({});
-    source["card"][0]["ops"] =
-        json!([["text"], ["line", "x"], 5, ["polygon", 3], ["rect", 1e300, 1, 1, 1, "red"]]);
+    source["card"][0]["ops"] = json!([
+        ["text"],
+        ["line", "x"],
+        5,
+        ["polygon", 3],
+        ["rect", 1e300, 1, 1, 1, "red"]
+    ]);
     let data = read(&source).unwrap();
     assert_eq!((data.train.as_str(), data.stops[0].km), ("roj1", 0.0));
-    assert_eq!((data.stops[0].ware.as_str(), data.stops[0].departure), ("R2", None));
+    assert_eq!(
+        (data.stops[0].ware.as_str(), data.stops[0].departure),
+        ("R2", None)
+    );
     assert_eq!(data.card.unwrap().pages[0].elements.len(), 3);
     source["card"] = json!("none");
     assert_eq!(read(&source).unwrap().card, None);

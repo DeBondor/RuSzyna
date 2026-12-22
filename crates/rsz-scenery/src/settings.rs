@@ -29,7 +29,10 @@ impl Atmosphere {
             let word: &String = words.get(index)?;
             let number = leading_f64(word).map(|(number, _)| number);
             if number.is_none() {
-                input.error(format!("expected a number in \"atmo\", found \"{}\"", crate::input::shown(word)));
+                input.error(format!(
+                    "expected a number in \"atmo\", found \"{}\"",
+                    crate::input::shown(word)
+                ));
             }
             number
         };
@@ -52,7 +55,9 @@ pub struct Time {
 impl Time {
     /// `hour:minute`. Seconds after them are passed over.
     pub fn from_text(text: &str) -> Option<Self> {
-        let mut parts = text.split(':').map(|part| leading_i64(part).map(|(number, _)| number));
+        let mut parts = text
+            .split(':')
+            .map(|part| leading_i64(part).map(|(number, _)| number));
         let hour = parts.next()??;
         let minute = parts.next().flatten().unwrap_or(0);
         Some(Self {
@@ -93,7 +98,8 @@ impl Camera {
         let words = input.words_until("endcamera", Case::Lower);
         let number = |index: usize| {
             let word: Option<&String> = words.get(index);
-            word.and_then(|word| leading_f64(word)).map_or(0.0, |(number, _)| number)
+            word.and_then(|word| leading_f64(word))
+                .map_or(0.0, |(number, _)| number)
         };
         let given = words
             .get(6)

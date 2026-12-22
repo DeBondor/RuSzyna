@@ -119,7 +119,9 @@ fn decimal(text: &str) -> f64 {
 }
 
 fn whole(text: &str) -> i32 {
-    leading_i64(text).map_or(0, |(number, _)| number.clamp(i32::MIN.into(), i32::MAX.into()) as i32)
+    leading_i64(text).map_or(0, |(number, _)| {
+        number.clamp(i32::MIN.into(), i32::MAX.into()) as i32
+    })
 }
 
 pub(super) fn read(

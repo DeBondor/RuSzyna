@@ -40,7 +40,9 @@ impl ServiceFlags {
         match value.to_ascii_lowercase().as_str() {
             "tak" | "1" => *flag = Some(true),
             "nie" | "0" => *flag = Some(false),
-            _ => report(format!("unknown value of {key} in \"{entry}\", expected tak or nie")),
+            _ => report(format!(
+                "unknown value of {key} in \"{entry}\", expected tak or nie"
+            )),
         }
         true
     }

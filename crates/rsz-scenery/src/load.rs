@@ -150,9 +150,14 @@ fn take_include(
     };
     let output = &mut *output;
     let place = position.place.get();
-    let taken = output
-        .terrain
-        .take(include.path, &bytes, &place, options.switch_trackbeds, include.at, options.geometry);
+    let taken = output.terrain.take(
+        include.path,
+        &bytes,
+        &place,
+        options.switch_trackbeds,
+        include.at,
+        options.geometry,
+    );
     if taken {
         output
             .terrain
@@ -209,7 +214,10 @@ impl Loader<'_, '_, '_, '_> {
             self.template = self.input.reader.template().map(|template| template.number);
             let known = self.statement(&keyword);
             if !known && !self.lost {
-                let message = format!("unexpected \"{}\" where a statement should begin", shown(&keyword));
+                let message = format!(
+                    "unexpected \"{}\" where a statement should begin",
+                    shown(&keyword)
+                );
                 self.input.error(message);
             }
             self.lost = !known;
@@ -292,7 +300,8 @@ impl Loader<'_, '_, '_, '_> {
             "origin" => {
                 let offset = input.point("an origin");
                 if !self.placement.open_origin(offset) {
-                    self.input.error("too many \"origin\" blocks inside of each other");
+                    self.input
+                        .error("too many \"origin\" blocks inside of each other");
                 }
                 return true;
             }
@@ -491,7 +500,8 @@ impl Loader<'_, '_, '_, '_> {
                         self.collector
                             .read_triangles(&node, primitive, &place, trackbeds, input, &mut give);
                     } else {
-                        self.collector.read_lines(&node, primitive, &place, input, &mut give);
+                        self.collector
+                            .read_lines(&node, primitive, &place, input, &mut give);
                     }
                     return true;
                 }

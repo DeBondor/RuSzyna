@@ -107,7 +107,8 @@ impl Traction {
         span.contact = ends();
         span.messenger = ends();
         let least_height: f64 = input.value("the least height of the messenger");
-        span.sag = (span.messenger[0].y - span.contact[0].y + span.messenger[1].y - span.contact[1].y) * 0.5 - least_height;
+        span.sag = (span.messenger[0].y - span.contact[0].y + span.messenger[1].y - span.contact[1].y) * 0.5
+            - least_height;
         let section: f64 = input.value("the distance between the droppers");
         if section != 0.0 {
             // a negative count makes no sense; the conversion keeps an absurd one within its type
@@ -137,7 +138,8 @@ impl Traction {
             "type" => self.line_type = some_name(input.cased_name("the type of the line")),
             "rope2" => {
                 let end = Self::read_end(input);
-                self.ends[end].second_messenger = Some(place.moved(input.point("an end of a messenger wire")));
+                self.ends[end].second_messenger =
+                    Some(place.moved(input.point("an end of a messenger wire")));
             }
             "tension" => self.tension = [(); 2].map(|()| input.value("the tension of a wire")),
             "spread" => {

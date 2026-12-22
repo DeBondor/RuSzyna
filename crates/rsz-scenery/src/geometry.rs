@@ -189,11 +189,17 @@ impl Assembler<'_> {
 
 /// Gives the normals which are missing the direction the triangle faces: older shapes have none.
 fn fill_normals(triangle: &mut [Corner; 3]) {
-    if triangle.iter().all(|corner| corner.normal.length_squared() > NO_NORMAL) {
+    if triangle
+        .iter()
+        .all(|corner| corner.normal.length_squared() > NO_NORMAL)
+    {
         return;
     }
     let [a, b, c] = triangle.map(|corner| corner.position);
-    let normal = (b - a).cross(c - a).try_normalize().map_or(Vec3::Y, DVec3::as_vec3);
+    let normal = (b - a)
+        .cross(c - a)
+        .try_normalize()
+        .map_or(Vec3::Y, DVec3::as_vec3);
     for corner in triangle {
         if corner.normal.length_squared() <= NO_NORMAL {
             corner.normal = normal;
@@ -287,7 +293,13 @@ impl<L: Clone, V> Waiting<L, V> {
     }
 
     /// Hands a part over when it is full, or all of them when too many wait. `of` is how many vertices belong together.
-    fn give_full(&mut self, look: usize, cell: Cell, of: usize, give: &mut dyn FnMut(L, DVec3, Vec<V>, Location)) {
+    fn give_full(
+        &mut self,
+        look: usize,
+        cell: Cell,
+        of: usize,
+        give: &mut dyn FnMut(L, DVec3, Vec<V>, Location),
+    ) {
         let Some(&index) = self.by_place.get(&(look, cell)) else {
             return;
         };
@@ -354,7 +366,8 @@ const SWITCH_TRACKBEDS: [&str; 13] = [
 
 fn is_switch_trackbed(file: &str, material: &str) -> bool {
     let file = file.to_ascii_lowercase();
-    file.starts_with("scenery/zwr") && file.ends_with(".inc") || SWITCH_TRACKBEDS.iter().any(|name| material.contains(name))
+    file.starts_with("scenery/zwr") && file.ends_with(".inc")
+        || SWITCH_TRACKBEDS.iter().any(|name| material.contains(name))
 }
 
 impl Collector {
@@ -411,10 +424,14 @@ impl Collector {
         }
         let (degenerate, count) = (assembler.degenerate, assembler.count);
         if degenerate > 0 {
-            input.warning(format!("{degenerate} triangles of the node have no area, they are left out"));
+            input.warning(format!(
+                "{degenerate} triangles of the node have no area, they are left out"
+            ));
         }
         if (primitive == Primitive::List && count != 0) || count == 1 || count == 2 {
-            input.warning(format!("the last {count} vertices of the node don't make a triangle"));
+            input.warning(format!(
+                "the last {count} vertices of the node don't make a triangle"
+            ));
         }
         self.add_triangles(&surface, place, &start, input, chunks);
     }
@@ -469,14 +486,15 @@ impl Collector {
             self.triangles.count += 3;
             self.counts.0 += 1;
             if full || self.triangles.count >= MOST_WAITING {
-                self.triangles.give_full(look, cell, 3, &mut |surface, origin, vertices, at| {
-                    chunks.triangles(Triangles {
-                        surface,
-                        origin,
-                        vertices,
-                        at,
+                self.triangles
+                    .give_full(look, cell, 3, &mut |surface, origin, vertices, at| {
+                        chunks.triangles(Triangles {
+                            surface,
+                            origin,
+                            vertices,
+                            at,
+                        });
                     });
-                });
             }
         }
         self.corners = corners;
@@ -514,7 +532,10 @@ impl Collector {
         }
         let mut pairs: Vec<[DVec3; 2]> = match primitive {
             Primitive::List => points.as_chunks().0.to_vec(),
-            _ => points.windows(2).filter_map(|pair| pair.try_into().ok()).collect(),
+            _ => points
+                .windows(2)
+                .filter_map(|pair| pair.try_into().ok())
+                .collect(),
         };
         if primitive == Primitive::List && points.len() % 2 != 0 {
             input.error("the lines have an odd number of points, the last one is left out");
@@ -550,19 +571,21 @@ impl Collector {
             };
             let origin = origin_of(cell);
             let part = self.lines.part(index, cell, || at.clone());
-            part.vertices.extend(pair.map(|point| (point - origin).as_vec3().to_array()));
+            part.vertices
+                .extend(pair.map(|point| (point - origin).as_vec3().to_array()));
             let full = part.vertices.len() >= MOST_VERTICES;
             self.lines.count += 2;
             self.counts.1 += 1;
             if full || self.lines.count >= MOST_WAITING {
-                self.lines.give_full(index, cell, 2, &mut |look, origin, points, at| {
-                    chunks.lines(Lines {
-                        look,
-                        origin,
-                        points,
-                        at,
+                self.lines
+                    .give_full(index, cell, 2, &mut |look, origin, points, at| {
+                        chunks.lines(Lines {
+                            look,
+                            origin,
+                            points,
+                            at,
+                        });
                     });
-                });
             }
         }
     }
@@ -626,7 +649,9 @@ fn absorb<L: Clone, V>(
         .map(|((key, _), look)| to.look(key, || look))
         .collect();
     for part in from.parts {
-        let Some(&look) = looks.get(part.look) else { continue };
+        let Some(&look) = looks.get(part.look) else {
+            continue;
+        };
         to.count += part.vertices.len();
         let mine = to.part(look, part.cell, || part.at.clone());
         if mine.vertices.is_empty() {

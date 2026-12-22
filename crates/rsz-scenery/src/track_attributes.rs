@@ -63,7 +63,8 @@ fn fields<const COUNT: usize>(text: &str) -> [Option<f32>; COUNT] {
 impl Uneven {
     /// Of a plain track `value;up;side;cross;dip`, of a switch `main;branch;main up;main side;branch up;branch side`.
     pub fn from_attribute(text: &str, switch: bool) -> Self {
-        let [value, a, b, c, d, e] = fields::<6>(text).map(|field| field.map(|mm| mm.clamp(0.0, MOST_UNEVEN)));
+        let [value, a, b, c, d, e] =
+            fields::<6>(text).map(|field| field.map(|mm| mm.clamp(0.0, MOST_UNEVEN)));
         let value = value.unwrap_or_default();
         match switch {
             true => Self {
@@ -91,7 +92,11 @@ impl Uneven {
         let main = UnevenPath {
             up: self.up.unwrap_or(self.value),
             side: self.side.unwrap_or(self.value),
-            cross: if plain { self.cross.unwrap_or(self.value) } else { 0.0 },
+            cross: if plain {
+                self.cross.unwrap_or(self.value)
+            } else {
+                0.0
+            },
         };
         if path != 1 {
             return main;
@@ -126,7 +131,12 @@ pub struct Buckle {
 }
 
 impl Buckle {
-    pub(crate) fn new(amplitude: Option<f32>, length: Option<f32>, centre: Option<f32>, side: Option<f32>) -> Self {
+    pub(crate) fn new(
+        amplitude: Option<f32>,
+        length: Option<f32>,
+        centre: Option<f32>,
+        side: Option<f32>,
+    ) -> Self {
         Self {
             amplitude: amplitude.unwrap_or_default().clamp(0.0, MOST_AMPLITUDE),
             length: length.filter(|m| *m > 0.0).map(|m| m.clamp(LOBE[0], LOBE[1])),

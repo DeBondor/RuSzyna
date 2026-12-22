@@ -256,7 +256,9 @@ impl Track {
             }
             other => {
                 let other = shown(other);
-                input.error(format!("unknown kind of a track \"{other}\", the track is left out"));
+                input.error(format!(
+                    "unknown kind of a track \"{other}\", the track is left out"
+                ));
                 return None;
             }
         };
@@ -408,9 +410,7 @@ impl Track {
 
     fn read_blend(&mut self, rails: bool, trackbed: bool, input: &mut Input<'_>) {
         let end: i32 = input.value("the end of the track to blend");
-        let length = input
-            .value::<f64>("the length of the blend")
-            .max(0.0) as f32;
+        let length = input.value::<f64>("the length of the blend").max(0.0) as f32;
         let Some(index) = usize::try_from(end - 1).ok().filter(|index| *index < 3) else {
             input.error(format!("a track has no end {end} to blend, they are 1, 2 and 3"));
             return;

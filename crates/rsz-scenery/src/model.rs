@@ -59,7 +59,8 @@ impl Model {
         // a list ends at any option, which is then looked at only by the options below it: the order is the one of the original
         while input.next() {
             if input.is("lights") {
-                model.lights = Self::read_list(input, |input| Some(input.value_of_word("the state of a light")));
+                model.lights =
+                    Self::read_list(input, |input| Some(input.value_of_word("the state of a light")));
             }
             if input.is("lightcolors") {
                 model.light_colours = Self::read_list(input, |input| Some(Self::colour(input)));
@@ -109,7 +110,9 @@ impl Model {
         }
         let Ok(value) = i64::from_str_radix(&input.word, 16) else {
             let found = shown(&input.word);
-            input.error(format!("expected the colour of a light as RRGGBB, found \"{found}\""));
+            input.error(format!(
+                "expected the colour of a light as RRGGBB, found \"{found}\""
+            ));
             return None;
         };
         let [.., red, green, blue] = value.to_be_bytes();

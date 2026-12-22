@@ -35,16 +35,34 @@ fn a_timetable_keeps_the_letters_for_showing() {
     files.insert("scenery/b.txt", lettered());
     for name in ["a", "b"] {
         let data = Timetable::load(&files, name, &diagnostics).unwrap();
-        assert_eq!((data.from.written.as_str(), data.to.written.as_str()), (BIALA, LODZ));
-        let written: Vec<&str> = data.stops.iter().map(|stop| stop.station.written.as_str()).collect();
+        assert_eq!(
+            (data.from.written.as_str(), data.to.written.as_str()),
+            (BIALA, LODZ)
+        );
+        let written: Vec<&str> = data
+            .stops
+            .iter()
+            .map(|stop| stop.station.written.as_str())
+            .collect();
         assert_eq!(written, [BIALA, CZESTOCHOWA, LODZ]);
-        let ascii: Vec<&str> = data.stops.iter().map(|stop| stop.station.ascii.as_str()).collect();
+        let ascii: Vec<&str> = data
+            .stops
+            .iter()
+            .map(|stop| stop.station.ascii.as_str())
+            .collect();
         assert_eq!(ascii, ["Biala_Podlaska", "Czestochowa_Osobowa", "Lodz_Zabieniec"]);
-        assert_eq!((data.from.ascii.as_str(), data.to.ascii.as_str()), (ascii[0], ascii[2]));
+        assert_eq!(
+            (data.from.ascii.as_str(), data.to.ascii.as_str()),
+            (ascii[0], ascii[2])
+        );
         assert_eq!((data.stops[1].ware.as_str(), data.stops[2].tracks), ("po", 2));
     }
     let same = read(&station_ascii(&lettered())).unwrap();
-    assert!(same.stops.iter().all(|stop| stop.station.ascii == stop.station.written));
+    assert!(
+        same.stops
+            .iter()
+            .all(|stop| stop.station.ascii == stop.station.written)
+    );
 }
 
 #[test]
@@ -89,7 +107,10 @@ fn a_board_finds_its_station() {
         "Biała Podlaska",
         "Biala Podlaska",
     ] {
-        assert!(stop_point_is_for(&format!("PassengerStopPoint:{name}"), stop), "{name}");
+        assert!(
+            stop_point_is_for(&format!("PassengerStopPoint:{name}"), stop),
+            "{name}"
+        );
     }
     assert!(stop_point_is_for("PassengerStopPoint:Lodz_Zabieniec", LODZ));
     for text in [
