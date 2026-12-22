@@ -279,5 +279,7 @@ state! {
         /// The boiler and the cylinders of a steam locomotive, for the model of `rsz_steam`. The original keeps it apart
         /// from its vehicle.
         pub steam: Option<Box<LocomotiveState>>,
+        /// The levers of the steam locomotive.
+        pub steam_controls: rsz_steam::Controls,
     }
 }

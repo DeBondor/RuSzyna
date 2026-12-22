@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/setup.cpp, physics/components/body.cpp (Vehicle::Vehicle), vehicle/dynamic/lifecycle.cpp
+//! A vehicle: a definition and a state, and how the state begins.
+
+use std::sync::Arc;
+
+use rsz_brakes::distributors::InitialState;
+use rsz_brakes::{BrakeDelays, HandlePosition, OperatingModes};
+use rsz_core::{ByEnd, End, Rng, VehicleId};
+use rsz_vehicle_def::fiz::{Couplings, HandleKind, LocalBrakeKind, Start};
+use serde::{Deserialize, Serialize};
+
+use crate::air::{levers, load_setting};
+use crate::body::mass;
+use crate::commands::PendingCommand;
+use crate::couplers::state::CouplerState;
+use crate::definition::VehicleDefinition;
+use crate::event::Outbox;
+use crate::settings::Settings;
+use crate::state::{Detail, VehicleState};
+use crate::types::HAND_BRAKE_NOTCHES;
+use crate::{air, cab, collisions, controllers, diesel, doors, electrics, load, offtrack, road, security, traction};
+
+/// Two vehicles of one kind differ in this: drawn once, as they are put down.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Individual {
+    /// What the delays of the brake (`BrakeDelay1` and the others) are multiplied by, about a sixth less than they say. The
+    /// first one isn't used.
+    pub brake_delay_factors: [f64; 4],
+    /// The pressure of the released brake pipe \[bar\]: of the definition, or about 5 (`PipeHighPressure`).
+    pub pipe_high_pressure: f64,
+    /// The pressure of the full service brake \[bar\] (`PipeLowPressure`).
+    pub pipe_low_pressure: f64,
+}
+
+impl Individual {
+    fn new(definition: &VehicleDefinition, rng: &mut Rng) -> Self {
+        let brakes = &definition.fiz.brakes;
+        // both are drawn whether the definition gives the pressure or not
+        let first = rng.range(0.0, 10.0);
+        let drawn = 5.0 + 0.001 * (rng.range(0.0, 10.0) - first);
+        Self {
+            brake_delay_factors: [1.0; 4],
+            pipe_high_pressure: if brakes.pipe_pressure_given { brakes.pipe_high_pressure } else { drawn },
+            pipe_low_pressure: brakes.pipe_low_pressure,
+        }
+    }
+
+    /// A delay of the brake of this vehicle \[s\], 1 to 3 (`BrakeDelay[]`).
+    pub fn brake_delay(&self, definition: &VehicleDefinition, index: usize) -> f64 {
+        let delay = definition.fiz.brakes.delays.get(index).copied().unwrap_or_default();
+        delay * self.brake_delay_factors.get(index).copied().unwrap_or(1.0)
+    }
+
+    /// The difference between the released pipe and the full service brake \[bar\] (`pipePressureRange`).
+    pub fn pipe_pressure_range(&self) -> f64 {
+        self.pipe_high_pressure - self.pipe_low_pressure
+    }
+}
+
+/// How a vehicle is put down.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Placement {
+    /// Its speed towards its front \[m/s\].
+    pub velocity: f64,
+    /// Where the crew is: 1 the front cab, -1 the rear one, 0 nowhere.
+    pub cab: i32,
+    /// Ready to depart, with its brakes released and its pipes full; otherwise braked. The original does that for one which
+    /// has a speed.
+    pub ready: bool,
+    /// What it carries, one of the kinds the definition accepts; empty for nothing.
+    pub load: String,
+    /// How much of it, in tonnes or pieces.
+    pub amount: f32,
+}
+
+impl Default for Placement {
+    fn default() -> Self {
+        Self { velocity: 0.0, cab: 0, ready: false, load: String::new(), amount: 0.0 }
+    }
+}
+
+/// A vehicle.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Vehicle {
+    id: VehicleId,
+    name: String,
+    definition: Arc<VehicleDefinition>,
+    /// Everything that changes.
+    pub state: VehicleState,
+}
+
+impl Vehicle {
+    /// A vehicle standing alone (`CheckLocomotiveParameters`). The name decides the dice it throws and the scatter of its
+    /// couplers, so two vehicles need two names, as in a scenery.
+    pub fn new(
+        id: VehicleId,
+        name: impl Into<String>,
+        definition: Arc<VehicleDefinition>,
+        placement: &Placement,
+        settings: &Settings,
+        seed: u64,
+    ) -> Self {
+        let name = name.into();
+        let mut rng = Rng::named(seed, &name);
+        let individual = Individual::new(&definition, &mut rng);
+        let mut state = VehicleState {
+            individual,
+            detail: Detail::Full,
+            attended: false,
+            body: crate::body::initial(&definition, placement, settings),
+            couplers: ByEnd::new(coupler(&definition, &name, End::Front), coupler(&definition, &name, End::Rear)),
+            neighbours: ByEnd::default(),
+            track_ends: ByEnd::default(),
+            derailment: collisions::initial(),
+            controllers: controllers::initial(&definition),
+            traction: traction::initial(&definition),
+            electrics: electrics::initial(&definition),
+            diesel: diesel::initial(&definition, settings),
+            air: air::initial(&definition),
+            doors: doors::initial(&definition),
+            cab: cab::initial(&definition, placement),
+            security: security::initial(&definition),
+            load: load::initial(&definition),
+            road: road::initial(&definition),
+            off_track: offtrack::initial(),
+            pending_command: PendingCommand::default(),
+            outbox: Outbox::default(),
+            rng,
+        };
+        load::fill(&definition, &mut state, &placement.load, placement.amount);
+        mass::compute_mass(&definition, &mut state, settings);
+        prepare_air(&definition, &mut state, placement.ready);
+        mass::compute_constants(&definition, &mut state, None);
+        load_setting::by_load(&definition, &mut state);
+        prepare_distributor(&definition, &mut state);
+        Self { id, name, definition, state }
+    }
+
+    /// The id it has in its [`crate::Fleet`].
+    pub fn id(&self) -> VehicleId {
+        self.id
+    }
+
+    /// Its name in the scenery.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The definition it shares with the others of its kind.
+    pub fn definition(&self) -> &Arc<VehicleDefinition> {
+        &self.definition
+    }
+
+    /// The definition and the state at once.
+    pub fn parts(&mut self) -> (&VehicleDefinition, &mut VehicleState) {
+        (&self.definition, &mut self.state)
+    }
+}
+
+fn coupler(definition: &VehicleDefinition, name: &str, end: End) -> CouplerState {
+    CouplerState {
+        parameters: definition.couplers[end].parameters(name, end),
+        automatic_allowed: true,
+        ..CouplerState::default()
+    }
+}
+
+/// The pressure of the main reservoir pipe at the start \[bar\]: of the main reservoir, or `from_hose` fed through a hose, or
+/// none (`InitialScndPipePress`).
+fn initial_main_pipe_pressure(definition: &VehicleDefinition, state: &VehicleState, from_hose: f64) -> f64 {
+    let volume = definition.fiz.air.main_reservoir_volume;
+    if volume > 0.0 {
+        return state.air.supply.compressed_volume / volume;
+    }
+    let couplers = &definition.fiz.couplers;
+    let fed = [End::Front, End::Rear].into_iter().any(|end| couplers[end].allowed.has(Couplings::MAIN_HOSE));
+    if fed { from_hose } else { 0.0 }
+}
+
+/// The air, the brakes and the battery of a vehicle ready to depart (`SetReadyToDepart`) or braked (`SetBraked`).
+fn prepare_air(definition: &VehicleDefinition, state: &mut VehicleState, ready: bool) {
+    let fiz = &definition.fiz;
+    let volume = fiz.air.main_reservoir_volume;
+    let loaded = fiz.brakes.max_cylinder_pressure.loaded;
+    let high = state.individual.pipe_high_pressure;
+    let low = state.individual.pipe_low_pressure;
+    state.air.brakes.control_reservoir_pressure = high;
+    let (filled, from_hose, pipe) = if ready {
+        (volume * fiz.air.compressor.min_pressure * 9.8 / 10.0, 5.0, high)
+    } else {
+        (volume * fiz.air.compressor.min_pressure * 0.55, 5.1, low)
+    };
+    state.air.supply.compressed_volume = filled;
+    let main_pipe = initial_main_pipe_pressure(definition, state, from_hose);
+    let handle_position = |state: &VehicleState, position| state.air.brakes.handle.position(position) as i32;
+    if ready {
+        let position = if state.cab.active == 0 { HandlePosition::CutOff } else { HandlePosition::Running };
+        state.air.brakes.levers.handle = handle_position(state, position);
+        // the reverser is set apart; the line breaker and the pantographs are left up to the driver
+        state.controllers.direction = 0;
+        state.controllers.direction_absolute = 0;
+        state.electrics.low_voltage.battery_on = fiz.control.starts.battery != Start::Disabled;
+    } else {
+        let brakes = &mut state.air.brakes;
+        brakes.reservoir_air = fiz.brakes.valve_volume * loaded;
+        brakes.pipe_cylinder_pressure = loaded * 0.5;
+        brakes.cylinder_pressure = loaded * 0.5;
+        state.air.brakes.levers.handle = handle_position(state, HandlePosition::CutOff);
+        if fiz.brakes.local == LocalBrakeKind::Manual || fiz.brakes.hand_brake {
+            levers::turn_hand_brake(state, HAND_BRAKE_NOTCHES);
+        }
+        if fiz.brakes.spring.max_force > 0.0 {
+            state.air.brakes.spring.activate = true;
+        }
+    }
+    let air = &mut state.air;
+    air.main_pipe.pressure = main_pipe;
+    air.brake_pipe.pressure = pipe;
+    let brakes = &mut air.brakes;
+    brakes.pipe_limiter_pressure = pipe;
+    brakes.stabiliser_speed = 0.0;
+    brakes.levers.handle_real = f64::from(brakes.levers.handle);
+    brakes.levers.independent = if fiz.brakes.independent_handle == HandleKind::Knorr { 0.5 } else { 0.0 };
+    for train_pipe in [&mut air.brake_pipe, &mut air.main_pipe] {
+        train_pipe.reservoir.fill(train_pipe.pressure);
+        train_pipe.reservoir.act();
+    }
+    brakes.equivalent_pipe_pressure = pipe;
+    brakes.handle.init(pipe);
+}
+
+/// The setting of the brake and the distributor filled for it. The last part of `CheckLocomotiveParameters`.
+fn prepare_distributor(definition: &VehicleDefinition, state: &mut VehicleState) {
+    let available = definition.brakes.available_delays;
+    let goods = available.contains(BrakeDelays::G);
+    let rapid = available.contains(BrakeDelays::R);
+    let brakes = &mut state.air.brakes;
+    brakes.delay_setting = match (goods, rapid) {
+        (true, false) => BrakeDelays::G,
+        (false, true) => BrakeDelays::R,
+        _ => BrakeDelays::P,
+    };
+    // the test mode isn't a default: it is used in specific situations only
+    brakes.operating_mode = OperatingModes::PN;
+    for factor in &mut state.individual.brake_delay_factors[1..] {
+        *factor = (2.5 + state.rng.range(0.0, 0.2)) / 3.0;
+    }
+    brakes.distributor.init(&InitialState {
+        pipe: state.air.brake_pipe.pressure,
+        pipe_high: state.individual.pipe_high_pressure,
+        pipe_low: state.individual.pipe_low_pressure,
+        cylinder: brakes.cylinder_pressure,
+        delay: brakes.delay_setting,
+    });
+}

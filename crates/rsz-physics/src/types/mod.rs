@@ -335,6 +335,19 @@ pub enum TractionMode {
     Genset,
 }
 
+/// A switch of the cooling of a diesel-electric locomotive (`CoolingSwitchKind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CoolingSwitchKind {
+    /// The shutters and the fan by the temperatures.
+    Automatic,
+    /// The shutters of the water.
+    WaterShutters,
+    /// The shutters of the oil.
+    OilShutters,
+    /// The fan.
+    Fan,
+}
+
 /// How the doors of a vehicle stand, for the lamp which tells the driver they are closed (`door_closure_t`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum DoorClosure {
