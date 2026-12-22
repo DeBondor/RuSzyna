@@ -4351,12 +4351,16 @@ dependencies = [
 name = "rsz-physics"
 version = "0.1.0"
 dependencies = [
+ "glam",
+ "postcard",
  "proptest",
+ "rayon",
  "rsz-brakes",
  "rsz-core",
  "rsz-dynamics",
  "rsz-protection",
  "rsz-steam",
+ "rsz-text",
  "rsz-vehicle-def",
  "serde",
  "tempfile",
@@ -4520,11 +4524,12 @@ name = "rsz-vehicle-def"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "rayon",
  "rsz-core",
  "rsz-text",
  "serde",
- "tempfile",
- "thiserror 2.0.21",
+ "serde_json",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -4546,12 +4551,15 @@ name = "rsz-walk"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "rayon",
  "rsz-core",
+ "rsz-model",
+ "rsz-text",
  "serde",
  "serde_json",
- "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
