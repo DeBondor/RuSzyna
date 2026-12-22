@@ -8,7 +8,7 @@ RuSzyna's engine is a port of the [MaSzyna](https://github.com/MaSzyna-EU07/masz
 content: it reads the installation of MaSzyna you already have and never changes it. It is an unofficial project, not
 affiliated with the MaSzyna team.
 
-- The plan: [docs/PLAN.md](docs/PLAN.md) (in Polish)
+- The plan: [docs/PLAN.md](docs/PLAN.md)
 - Rules for contributors and agents: [AGENTS.md](AGENTS.md)
 
 ## Building

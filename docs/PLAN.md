@@ -1,334 +1,334 @@
-# RuSzyna: pełny plan
+# RuSzyna: the full plan
 
-Stan na 22.12.2026, wersja 2. Analiza graczy i konkurencji jest w [ANALIZA-GRACZY.md](ANALIZA-GRACZY.md).
-**[szacunek]** oznacza ocenę, a nie pomiar.
+As of 22 December 2026, version 2. The analysis of players and competitors is in [PLAYER-ANALYSIS.md](PLAYER-ANALYSIS.md).
+**[estimate]** marks a judgement, not a measurement.
 
-## 1. W skrócie
+## 1. In short
 
-RuSzyna to darmowy, otwarty symulator kolei napisany w Rust. Wczytuje zawartość z zainstalowanej MaSzyny i dodaje to, czego w niej nie ma.
+RuSzyna is a free, open railway simulator written in Rust. It loads content from an installed MaSzyna and adds what MaSzyna does not have.
 
-| Filar | Co dostaje gracz |
+| Pillar | What the player gets |
 |---|---|
-| **Launcher** | wybór jazdy, znajomi, dodatki i nauka w jednym oknie |
-| **Dodatki z zip** | przeciągasz plik, instaluje się, a jednym kliknięciem cofasz |
-| **Prawdziwy gracz** | postać, WASD, chodzenie po stacji i w jadącym składzie |
-| **Multiplayer załogowy** | kod lub link, własne pociągi, wspólna obsługa jednego składu |
-| **Łatwe budowanie** | `git clone`, `cargo run` i gotowe |
+| **Launcher** | choosing a drive, friends, add-ons and lessons in one window |
+| **Add-ons from a zip** | you drag a file in, it installs, and one click undoes it |
+| **A real player** | a character, WASD, walking around a station and through a moving train |
+| **Crew multiplayer** | a code or a link, trains of your own, working one train together |
+| **Easy building** | `git clone`, `cargo run` and done |
 
-**Kolejność, która daje efekty najwcześniej:**
+**The order that shows results soonest:**
 
-1. **Launcher najpierw, i to dla obecnej MaSzyny.** Jest użyteczny, zanim powstanie silnik, i od razu buduje społeczność.
-2. **Potem wspólny spacer po scenerii.** To najprostszy prawdziwy multiplayer i test chodzenia bez czekania na fizykę.
-3. **Dopiero potem jazda, wspólna jazda, ruch AI i role.**
+1. **The launcher first, and for today's MaSzyna.** It is useful before the engine exists, and it starts building a community at once.
+2. **Then walking around a scenery together.** This is the simplest real multiplayer, and it tests walking without waiting for the physics.
+3. **Only then driving, driving together, AI traffic and roles.**
 
-## 2. Tożsamość i zasady
+## 2. Identity and principles
 
-- **Własna gra, nie kopia.** Własna nazwa, logo, ikony, wygląd launchera, postacie, dźwięki interfejsu i teksty. openOMSI jest wzorem pod względem funkcji, nie wyglądu ani kodu.
-- **Silnik** to port kodu MaSzyny na licencji MPL-2.0. RuSzyna też będzie na MPL-2.0.
-- **Zasobów nie dołączamy.** Gra czyta je z instalacji MaSzyny gracza.
-- **Folder MaSzyny jest dla silnika tylko do odczytu.** Jedyny wyjątek opisuje punkt 4.4.
-- **Edytora nie przepisujemy.** To 192 tys. linii, czyli prawie jedna czwarta kodu. Scenerie dalej powstają w MaSzynie.
+- **A game of its own, not a copy.** Its own name, logo, icons, launcher design, characters, interface sounds and texts. openOMSI is a model for features, not for looks or code.
+- **The engine** is a port of the MaSzyna code, which is under MPL-2.0. RuSzyna will be under MPL-2.0 too.
+- **We do not bundle assets.** The game reads them from the player's MaSzyna installation.
+- **The MaSzyna folder is read-only for the engine.** The only exception is described in section 4.4.
+- **We do not rewrite the editor.** It is 192 thousand lines, almost a quarter of the code. Sceneries are still made in MaSzyna.
 
 ## 3. Launcher
 
-Dziś StarterNG (C#, Avalonia) dobrze składa składy i uruchamia scenariusze. Nie znalazłem w nim instalowania dodatków, multiplayera, nauki ani dziennika jazd.
+Today StarterNG (C#, Avalonia) is good at putting trains together and starting scenarios. I found no add-on installation, multiplayer, lessons or driving log in it.
 
-### 3.1 Ekrany
+### 3.1 Screens
 
-| Ekran | Zawartość |
+| Screen | Contents |
 |---|---|
-| **Start** | „Kontynuuj", „Pierwsza jazda", zaproszenia od znajomych, nowości |
-| **Jedź** | sceneria, scenariusz, pociąg, godzina, pogoda; duży przycisk „Jedź" |
-| **Razem** | „Zaproś znajomych", „Dołącz kodem", serwery, wybór roli |
-| **Skład** | budowanie składu z podglądem 3D, malowania, masa i długość, ostrzeżenia o sprzęgach |
-| **Dodatki** | lista, instalacja, wyłączanie, konflikty, aktualizacje, autor i licencja |
-| **Nauka** | lekcje dla konkretnych pojazdów, postęp |
-| **Dziennik** | przejechane kilometry, punktualność, ocena jazdy, uprawnienia |
-| **Ustawienia** | proste presety na wierzchu, reszta pod „Zaawansowane", wyszukiwarka |
-| **Pomoc** | wykryte problemy z przyciskiem „Napraw", raport błędu bez danych osobowych |
+| **Home** | "Continue", "First drive", invitations from friends, news |
+| **Drive** | scenery, scenario, train, time, weather; a big "Drive" button |
+| **Together** | "Invite friends", "Join with a code", servers, choice of role |
+| **Train** | putting a train together with a 3D preview, liveries, mass and length, warnings about couplers |
+| **Add-ons** | list, installation, switching off, conflicts, updates, author and licence |
+| **Learn** | lessons for particular vehicles, progress |
+| **Log** | kilometres driven, punctuality, driving score, qualifications |
+| **Settings** | simple presets up front, the rest under "Advanced", a search box |
+| **Help** | detected problems with a "Fix" button, an error report without personal data |
 
-### 3.2 Pierwsze uruchomienie
+### 3.2 First start
 
-1. Launcher sam znajduje MaSzynę (Steam, Epic, GOG, ręczny folder).
-2. Pyta o język i doświadczenie: „pierwszy raz", „trochę grałem", „znam się".
-3. Robi krótki test sprzętu i sam ustawia grafikę.
-4. Proponuje „Pierwszą jazdę". Cel: nowy gracz rusza pociągiem w mniej niż 5 minut.
+1. The launcher finds MaSzyna by itself (Steam, Epic, GOG, a folder chosen by hand).
+2. It asks for the language and experience: "first time", "played a little", "I know my way around".
+3. It runs a short hardware test and sets the graphics by itself.
+4. It offers the "First drive". Goal: a new player gets a train moving in less than 5 minutes.
 
-### 3.3 Technika
+### 3.3 Technology
 
-- **Logika osobno od okna:** `rsz-launcher-core` i to samo w wierszu poleceń (`ruszyna addon install plik.zip`). Dzięki temu da się to testować.
-- **Okno w Tauri 2.** Ładny interfejs powstaje szybko, a wiele osób zna HTML i CSS. Koszt: WebView2 na Windows i WebKitGTK na Linuksie. openOMSI wybrało to samo i musi utrzymywać łatki.
-- **Podgląd 3D** robi silnik gry i oddaje obraz do okna.
-- **Linki `ruszyna://`** do dołączania do sesji i otwierania strony dodatku. Link nigdy nie instaluje niczego bez pytania.
-- **Aktualizacje** podpisane, kanały Stabilny i Testowy, powrót do poprzedniej wersji.
-- **Języki:** polski i angielski kompletne od wersji 0.1. Brak tłumaczenia blokuje wydanie.
+- **Logic separate from the window:** `rsz-launcher-core`, with the same functions on the command line (`ruszyna addon install file.zip`). This makes it testable.
+- **The window in Tauri 2.** A good-looking interface is quick to make, and many people know HTML and CSS. The cost: WebView2 on Windows and WebKitGTK on Linux. openOMSI chose the same and has to maintain patches.
+- **The 3D preview** is drawn by the game engine, which hands the picture to the window.
+- **`ruszyna://` links** for joining a session and opening an add-on's page. A link never installs anything without asking.
+- **Updates** are signed, with Stable and Testing channels and a way back to the previous version.
+- **Languages:** Polish and English complete from version 0.1. A missing translation blocks the release.
 
-## 4. Dodatki
+## 4. Add-ons
 
-### 4.1 Jak to wygląda dla gracza
+### 4.1 What the player sees
 
-Przeciąga `.zip`, `.7z` lub `.rar` na okno. Widzi nazwę, autora, zawartość, rozmiar i ostrzeżenia. Klika „Zainstaluj". Może dodatek wyłączyć lub usunąć bez śladu.
+They drag a `.zip`, `.7z` or `.rar` onto the window. They see the name, author, contents, size and warnings. They click "Install". The add-on can be switched off or removed without a trace.
 
-### 4.2 Co się dzieje w środku
+### 4.2 What happens inside
 
-1. **Kontrola archiwum:** ścieżki wychodzące poza folder, bomby zip, limity rozmiaru, miejsce na dysku.
-2. **Rozpoznanie:** `dynamic`, `scenery`, `models`, `textures`, `sounds`, `scripts` na dowolnej głębokości. Gdy folderów brak, po plikach `.fiz`, `.mmd`, `.scn`, `.e3d`.
-3. **Sprawdzenie:** `rsz-check` czyta pliki i pokazuje błędy oraz brakujące zależności, zanim gracz ruszy w trasę.
-4. **Instalacja do osobnego folderu** w całości albo wcale.
-5. **Wpis w rejestrze:** wersja, suma kontrolna, lista plików. Na tym opiera się usuwanie, konflikty i porównywanie dodatków w multiplayerze.
+1. **Archive check:** paths leading out of the folder, zip bombs, size limits, disk space.
+2. **Recognition:** `dynamic`, `scenery`, `models`, `textures`, `sounds`, `scripts` at any depth. Without such folders, by `.fiz`, `.mmd`, `.scn` and `.e3d` files.
+3. **Validation:** `rsz-check` reads the files and shows errors and missing dependencies before the player sets off.
+4. **Installation into a separate folder**, all of it or nothing.
+5. **An entry in the registry:** version, checksum, list of files. Removal, conflicts and comparing add-ons in multiplayer rely on it.
 
-### 4.3 Warstwy zamiast nadpisywania
+### 4.3 Layers instead of overwriting
 
-Silnik widzi jeden folder złożony z warstw: dodatki gracza, a pod nimi MaSzyna. Wyłączenie dodatku to wyłączenie warstwy.
+The engine sees one folder made of layers: the player's add-ons, with MaSzyna underneath. Switching off an add-on means switching off a layer.
 
-**Pułapka MaSzyny:** w Twojej instalacji jest 230 plików `textures.txt`, a kilka dodatków do jednej serii potrafi nadpisać sobie ten sam plik. RuSzyna ma łączyć ich wpisy, a nie wybierać jeden.
+**A MaSzyna trap:** your installation has 230 `textures.txt` files, and several add-ons for one series can overwrite the same file of one another. RuSzyna is to merge their entries instead of picking one.
 
-### 4.4 Tryb dla obecnej MaSzyny (wersja 0.1)
+### 4.4 The mode for today's MaSzyna (version 0.1)
 
-Obecny silnik nie zna warstw, więc launcher musi kopiować pliki do folderu gry. Robi to z dziennikiem i kopią każdego nadpisanego pliku, dzięki czemu „Cofnij" przywraca stan sprzed instalacji. Przed pierwszą instalacją pyta o zgodę.
+The current engine knows nothing of layers, so the launcher has to copy files into the game folder. It keeps a journal and a copy of every overwritten file, so "Undo" restores the state from before the installation. It asks for consent before the first installation.
 
-### 4.5 Bezpieczeństwo i autorzy
+### 4.5 Security and authors
 
-- **Skrypty Pythona w dodatkach to zwykły kod z pełnym dostępem do komputera.** W RuSzynie działają w osobnym procesie z ograniczonymi prawami, a launcher pokazuje, że dodatek zawiera skrypty.
-- **Katalog dodatków** wyłącznie za zgodą autorów. Bez zgody tylko link do strony autora.
-- **Plik `ruszyna.toml` w dodatku jest opcjonalny**: nazwa, wersja, autor, licencja, zależności. Stare dodatki działają bez niego.
+- **Python scripts in add-ons are ordinary code with full access to the computer.** In RuSzyna they run in a separate process with restricted rights, and the launcher shows that an add-on contains scripts.
+- **An add-on catalogue** only with the authors' consent. Without consent, only a link to the author's page.
+- **The `ruszyna.toml` file in an add-on is optional**: name, version, author, licence, dependencies. Old add-ons work without it.
 
-## 5. Prawdziwy gracz: postać i chodzenie
+## 5. A real player: character and walking
 
-### 5.1 Sterowanie
+### 5.1 Controls
 
-| Klawisz | Działanie |
+| Key | Action |
 |---|---|
-| `W` `A` `S` `D` | chodzenie |
-| `Shift` | bieg |
-| `Spacja`, `C` | podskok, kucnięcie |
-| `E` | wstań, usiądź, otwórz, sprzęgnij, użyj |
-| `F` | latarka |
-| `V` | radio lub głos |
+| `W` `A` `S` `D` | walk |
+| `Shift` | run |
+| `Space`, `C` | jump, crouch |
+| `E` | stand up, sit down, open, couple, use |
+| `F` | torch |
+| `V` | radio or voice |
 
-Litery w kabinie sterują pojazdem, dlatego są dwa zestawy: **siedzisz, to prowadzisz; stoisz, to chodzisz**. Wolna kamera zostaje do zdjęć i oglądania, a na serwerze można ją wyłączyć.
+In the cab the letters control the vehicle, so there are two sets: **seated you drive, standing you walk**. The free camera stays for photos and looking around, and a server can switch it off.
 
-### 5.2 Jak chodzić w jadącym pociągu
+### 5.2 How to walk in a moving train
 
-- **Pozycja względem pojazdu, nie świata.** Gracz w wagonie ma zapisane „wagon 3, 2,1 m od środka". Przy 160 km/h nie drży i nie wypada przez ścianę.
-- **Zmiana układu odniesienia** na stopniu, w drzwiach i na przejściu między wagonami. Zeskok przejmuje prędkość pociągu.
-- **Przejście między wagonami** to ruchoma kładka liczona z położenia obu pojazdów, więc działa też na łuku.
-- **Własny prosty kontroler:** kapsuła, stopnie do 45 cm, pochyłości, perony, drabinki. Pełna fizyka ciała nie jest potrzebna.
-- **Potrącenie** kończy się czarnym ekranem i powrotem na peron. Bez krwi.
+- **Position relative to the vehicle, not the world.** A player in a coach is stored as "coach 3, 2.1 m from the middle". At 160 km/h they do not shake and do not fall through a wall.
+- **The frame of reference changes** on the step, in the door and at the gangway between coaches. Jumping off keeps the speed of the train.
+- **The gangway between coaches** is a moving bridge computed from the positions of both vehicles, so it works in curves too.
+- **A simple controller of our own:** a capsule, steps up to 45 cm, slopes, platforms, ladders. Full body physics is not needed.
+- **Being hit by a train** ends with a black screen and a return to the platform. No blood.
 
-### 5.3 Skąd wziąć podłogę w wagonach
+### 5.3 Where the floor in coaches comes from
 
-To największe ryzyko tego pomysłu, więc sprawdziłem Twoją instalację (1476 plików `.mmd`):
+This is the biggest risk of the idea, so I checked your installation (1476 `.mmd` files):
 
-| Grupa | Ile | Wniosek |
+| Group | Count | Conclusion |
 |---|---:|---|
-| Pojazdy z osobnym wnętrzem | 500 | dobry start |
-| W tym pasażerskie | 243 | głównie Impuls, ELF, EN57 po modernizacji i część wagonów |
-| Pojazdy z przedziałem maszynowym lub środkiem (`cab0`) | 514 | można przejść między kabinami |
-| Bez wnętrza i kabiny | 932 | głównie wagony towarowe i inne; stopnie i pomosty wystarczą |
+| Vehicles with a separate interior | 500 | a good start |
+| Of these, passenger vehicles | 243 | mainly Impuls, ELF, modernised EN57 and some coaches |
+| Vehicles with an engine room or a middle section (`cab0`) | 514 | one can walk between the cabs |
+| No interior and no cab | 932 | mainly freight wagons and others; steps and end platforms are enough |
 
-Modele nie mają powierzchni do chodzenia. Rozwiązanie:
+The models have no walking surfaces. The solution:
 
-1. **Automat** liczy z modelu wnętrza, gdzie jest podłoga, ściany i przejścia, i zapisuje wynik w pamięci podręcznej.
-2. **Poprawka ręczna** w małym pliku `*.walk.toml` obok automatu, bez zmieniania modelu autora.
-3. **Lista „przetestowane do chodzenia"** w launcherze, żeby gracz nie trafił na pudło bez podłogi.
+1. **An automatic tool** works out from the interior model where the floor, walls and passages are, and caches the result.
+2. **A manual correction** in a small `*.walk.toml` file next to the automatic result, without changing the author's model.
+3. **A "tested for walking" list** in the launcher, so that a player does not end up in a box without a floor.
 
-Pierwszy cel to jedna lokomotywa, jeden Impuls i jeden wagon z rodziny 11xA. Liczby mówią, że wnętrze istnieje, ale nie mówią, czy jest kompletne. To sprawdza pierwszy prototyp.
+The first goal is one locomotive, one Impuls and one coach of the 11xA family. The numbers say that an interior exists, but not whether it is complete. The first prototype checks that.
 
-### 5.4 Po co wychodzić z kabiny
+### 5.4 Reasons to leave the cab
 
-| Czynność | Jak działa |
+| Activity | How it works |
 |---|---|
-| Sprzęganie | wejdź między wagony, zahacz, połącz przewody, otwórz kurki |
-| Próba hamulca | idź wzdłuż składu, sprawdź klocki, zgłoś przez radio |
-| Obsługa składu | hamulce postojowe, sygnały końca pociągu, drzwi, usterki |
-| Teren | zwrotnice ręczne, wykolejnice, telefon przy semaforze |
-| Pasażerowie | odprawa, bilety, informacja |
+| Coupling | step between the vehicles, hook up, connect the hoses, open the cocks |
+| Brake test | walk along the train, check the brake blocks, report by radio |
+| Working the train | parking brakes, tail signals, doors, faults |
+| Trackside | hand-operated points, derailers, the telephone at a signal |
+| Passengers | dispatching the train, tickets, information |
 
-Każdą z tych czynności da się też wykonać skrótem, żeby jazda w pojedynkę nie stała się uciążliwa.
+Each of these can also be done with a shortcut, so that playing alone does not become a chore.
 
-### 5.5 Postacie
+### 5.5 Characters
 
-Własne modele RuSzyny: maszynista, kierownik pociągu, manewrowy, dyżurny, pasażer. Różne sylwetki, płcie i odcienie skóry. Ubiór ogólny, bez znaków prawdziwych przewoźników, dopóki nie ma ich zgody.
+RuSzyna's own models: driver, train manager, shunter, dispatcher, passenger. Different builds, genders and skin tones. Generic clothing, without the marks of real carriers until they give their consent.
 
 ## 6. Multiplayer
 
-### 6.1 Punkt wyjścia
+### 6.1 Starting point
 
-W `D:\maszyna-mp` masz już multiplayer dla MaSzyny w C++: kod sesji, własny pociąg każdego gracza, powrót po zerwaniu i radiotelefon. Według Twoich notatek przeszło 16 z 16 automatycznych scenariuszy, a przed nim jest pierwszy test przez dwa prawdziwe łącza.
+In `D:\maszyna-mp` you already have multiplayer for MaSzyna in C++: a session code, a train for every player, reconnecting after a dropped connection, and a radio. According to your notes 16 of 16 automatic scenarios passed, and the first test over two real connections is still to come.
 
-**RuSzyna przejmuje te decyzje**, a wyniki tego testu powinny trafić do jej projektu, zanim powstanie kod sieciowy.
+**RuSzyna takes over these decisions**, and the results of that test should go into its design before the network code is written.
 
-### 6.2 Tryby
+### 6.2 Modes
 
-| Tryb | Dla kogo | Graczy |
+| Mode | For whom | Players |
 |---|---|---:|
-| **Znajomi** | jeden gracz zakłada, reszta wpisuje kod lub klika link | 2-8 |
-| **Serwer** | działa cały czas, także na Linuksie bez ekranu | cel: 32 |
-| **Spacer** | tylko chodzenie i zwiedzanie, wersja 0.2 | 2-8 |
+| **Friends** | one player hosts, the others enter a code or click a link | 2-8 |
+| **Server** | runs all the time, also on Linux without a screen | goal: 32 |
+| **Walk** | walking and sightseeing only, version 0.2 | 2-8 |
 
-### 6.3 Role
+### 6.3 Roles
 
-| Rola | Co robi | Wersja |
+| Role | What they do | Version |
 |---|---|---|
-| Pasażer | wsiada, chodzi, jedzie | 0.4 |
-| Maszynista | prowadzi swój pociąg | 0.4 |
-| Manewrowy | sprzęga, ustawia zwrotnice, prowadzi przez radio | 0.6 |
-| Kierownik pociągu | drzwi, odjazd, bilety | 0.6 |
-| Dyżurny ruchu | semafory i przebiegi na swojej stacji | 0.7 |
+| Passenger | boards, walks, rides | 0.4 |
+| Driver | drives their own train | 0.4 |
+| Shunter | couples, sets points, guides the driver by radio | 0.6 |
+| Train manager | doors, departure, tickets | 0.6 |
+| Dispatcher | signals and routes at their station | 0.7 |
 
-Nieobsadzone role przejmuje AI. Gra we dwoje ma działać tak samo dobrze jak w osiem osób.
+AI takes over roles nobody has filled. A game for two is to work as well as one for eight.
 
-### 6.4 Kto o czym decyduje
+### 6.4 Who decides what
 
-| Rzecz | Decyduje |
+| Thing | Decided by |
 |---|---|
-| Moja postać | mój komputer, host sprawdza prędkość i miejsce |
-| Pociąg, który prowadzę | mój komputer, więc nastawnik reaguje od razu |
-| Semafory, zdarzenia, AI, pogoda, czas | host lub serwer |
-| Sprzęgi, drzwi, hamulec w cudzym pociągu | ja proszę, komputer prowadzący pociąg wykonuje |
-| Pociąg bez maszynisty | host |
+| My character | my computer; the host checks speed and place |
+| The train I drive | my computer, so the master controller responds at once |
+| Signals, events, AI, weather, time | the host or the server |
+| Couplers, doors, brakes in somebody else's train | I ask, the computer driving the train carries it out |
+| A train without a driver | the host |
 
-### 6.5 Sieć
+### 6.5 Network
 
-- **Biblioteka `iroh`** (Rust, wersja 1.x): połączenie bezpośrednie przez QUIC, szyfrowanie, a gdy się nie uda, przekaźnik. Zastępuje ręcznie pisane przebijanie się przez routery. Przed decyzją: prototyp na dwóch łączach i sprawdzenie limitów publicznych przekaźników.
-- **Dwa kanały:** szybki dla ruchu, niezawodny dla czatu, drzwi, sprzęgów i dołączania.
-- **Inni gracze pokazywani z małym opóźnieniem i wygładzaniem**, żeby się nie teleportowali.
-- **Transfer postaci:** ok. 16 bajtów na stan, 20 razy na sekundę. Dla 31 innych graczy to ok. 10 KB/s plus nagłówki **[szacunek]**.
-- **Dołączanie w trakcie:** pełny stan świata raz, potem tylko zmiany.
-- **Zgodność dodatków:** launcher porównuje rejestry i mówi, czego brakuje. Plików z cudzym kodem nigdy nie wysyła automatycznie.
+- **The `iroh` library** (Rust, version 1.x): a direct connection over QUIC, encryption, and a relay when that fails. It replaces hand-written router traversal. Before deciding: a prototype over two connections and a check of the limits of the public relays.
+- **Two channels:** a fast one for movement, a reliable one for chat, doors, couplers and joining.
+- **Other players are shown with a small delay and smoothing**, so that they do not teleport.
+- **Character traffic:** about 16 bytes per state, 20 times a second. For 31 other players that is about 10 KB/s plus headers **[estimate]**.
+- **Joining in progress:** the full state of the world once, then only changes.
+- **Matching add-ons:** the launcher compares the registries and says what is missing. It never sends files with somebody else's code automatically.
 
-### 6.6 Porządek na serwerze
+### 6.6 Order on the server
 
-- Sesje znajomych są prywatne, a publiczna lista wymaga włączenia przez właściciela.
-- Cudzego pociągu nie da się przejąć ani rozczepić bez zgody jego prowadzącego lub odpowiedniej roli.
-- Wyciszanie, wyrzucanie, blokady, dziennik zdarzeń, wykrywanie zablokowanego toru.
-- Zderzenia z cudzymi pociągami domyślnie wyłączone na serwerach publicznych.
-- Głos działa tylko po naciśnięciu klawisza i nie jest nagrywany.
+- Friends' sessions are private, and appearing on the public list has to be switched on by the owner.
+- Somebody else's train cannot be taken over or uncoupled without the consent of its driver or the right role.
+- Muting, kicking, bans, an event log, detection of a blocked track.
+- Collisions with other players' trains are off by default on public servers.
+- Voice works only while a key is held and is not recorded.
 
-## 7. Silnik
+## 7. Engine
 
-Zasada: symulacja nie wie, że istnieje grafika ani sieć.
+The principle: the simulation does not know that graphics or a network exist.
 
-| Crate | Rola |
+| Crate | Role |
 |---|---|
-| `rsz-vfs` | warstwy: dodatki i MaSzyna |
-| `rsz-formats` | `.scn/.inc/.scm`, `.fiz`, `.mmd`, `.e3d/.t3d`, `.mat`, rozkłady |
-| `rsz-check` | sprawdzanie dodatków, używane też przez launcher |
-| `rsz-physics` | napęd, hamulce, sprzęgi; `f64`, stały krok |
-| `rsz-world` | tory, zwrotnice, sieć trakcyjna, zdarzenia, streaming |
-| `rsz-walk` | postać, podłogi, drzwi, przejścia |
-| `rsz-sim` | składy, AI, sygnalizacja, rozkład, role |
-| `rsz-net` | sesje, synchronizacja, głos |
-| `rsz-script` | Python w osobnym procesie, Lua, WASM |
-| `rsz-render` | `wgpu`, pozycje względem kamery |
-| `rsz-audio`, `rsz-input` | dźwięk; klawiatura, pady, pulpity UART |
-| `rsz-app`, `rsz-server` | gra; serwer bez ekranu |
-| `rsz-launcher-core`, `launcher` | logika launchera; okno Tauri |
+| `rsz-vfs` | layers: add-ons and MaSzyna |
+| `rsz-formats` | `.scn/.inc/.scm`, `.fiz`, `.mmd`, `.e3d/.t3d`, `.mat`, timetables |
+| `rsz-check` | checking add-ons, also used by the launcher |
+| `rsz-physics` | drive, brakes, couplers; `f64`, fixed step |
+| `rsz-world` | tracks, points, catenary, events, streaming |
+| `rsz-walk` | character, floors, doors, passages |
+| `rsz-sim` | trains, AI, signalling, timetable, roles |
+| `rsz-net` | sessions, synchronisation, voice |
+| `rsz-script` | Python in a separate process, Lua, WASM |
+| `rsz-render` | `wgpu`, positions relative to the camera |
+| `rsz-audio`, `rsz-input` | sound; keyboard, gamepads, UART control desks |
+| `rsz-app`, `rsz-server` | the game; the server without a screen |
+| `rsz-launcher-core`, `launcher` | launcher logic; the Tauri window |
 
-- **`wgpu` bez Bevy.** Bevy zapowiada zmiany łamiące API mniej więcej co kwartał, a własny streaming i tak jest potrzebny.
-- **Bez stanu globalnego.** W MaSzynie `Global.` występuje ok. 4500 razy i to on najbardziej utrudnia serwer i wątki.
-- **Zakres portu:** po odjęciu edytora, testów i renderera OpenGL zostaje ok. 470 tys. linii C++. Port idzie według potrzeb kolejnych wersji, nie plik po pliku.
+- **`wgpu` without Bevy.** Bevy announces changes that break its API about once a quarter, and we need streaming of our own anyway.
+- **No global state.** In MaSzyna `Global.` occurs about 4500 times, and it is what makes a server and threads hardest.
+- **Scope of the port:** without the editor, the tests and the OpenGL renderer about 470 thousand lines of C++ remain. The port follows the needs of the next versions, not file after file.
 
-## 8. Łatwe budowanie
+## 8. Easy building
 
-**Cel: od `git clone` do działającego okna w 10 minut na zwykłym komputerze, bez CMake i vcpkg.**
+**Goal: from `git clone` to a working window in 10 minutes on an ordinary computer, without CMake and vcpkg.**
 
 ```sh
-git clone https://github.com/<organizacja>/ruszyna
+git clone https://github.com/<organisation>/ruszyna
 cd ruszyna
 cargo run
 ```
 
-- `rust-toolchain.toml` sam dobiera wersję Rusta.
-- `cargo xtask doctor` mówi, czego brakuje w systemie i jak to zainstalować.
-- `cargo xtask launcher`, `test`, `dist` to jedyne inne polecenia, które trzeba znać.
-- **Mała własna sceneria testowa w repozytorium**, więc do programowania nie trzeba 125 GB danych.
-- Launcher i Python są osobno. Kto pracuje nad fizyką, nie instaluje WebKitGTK.
-- Każdy pull request dostaje gotową paczkę dla Windows i Linux do pobrania i sprawdzenia.
-- CI buduje projekt od zera na czystym systemie raz dziennie. Gdy przestaje się budować, to błąd najwyższej wagi.
+- `rust-toolchain.toml` picks the version of Rust by itself.
+- `cargo xtask doctor` says what the system lacks and how to install it.
+- `cargo xtask launcher`, `test` and `dist` are the only other commands one has to know.
+- **A small test scenery of our own in the repository**, so programming does not need 125 GB of data.
+- The launcher and Python are separate. Whoever works on the physics does not install WebKitGTK.
+- Every pull request gets a ready package for Windows and Linux to download and try.
+- CI builds the project from scratch on a clean system once a day. When it stops building, that is a bug of the highest priority.
 
-## 9. Wydania
+## 9. Releases
 
-Czas **[szacunek]** dla 3-5 osób po godzinach z pomocą AI. Jedyny punkt odniesienia to openOMSI, więc niepewność jest duża.
+Time **[estimate]** for 3-5 people in their spare time with the help of AI. The only point of reference is openOMSI, so the uncertainty is large.
 
-| Wersja | Co dostaje gracz | Warunek wydania | Czas |
+| Version | What the player gets | Release condition | Time |
 |---|---|---|---|
-| **0.1 Launcher** | nowy launcher dla obecnej MaSzyny, dodatki z zip, naprawa problemów | 50 prawdziwych dodatków instaluje się i cofa bez śladu | 1-3 mies. |
-| **0.2 Spacer** | własny silnik pokazuje scenerię, WASD, znajomi na jednej stacji | 4 osoby chodzą przez godzinę przez internet; FPS nie gorszy niż MaSzyna z Vulkanem | 3-5 mies. |
-| **0.3 Pierwsza jazda** | jedna lokomotywa i jeden EZT, kabina, asystent, wyjście z kabiny, sprzęganie | fizyka zgodna z C++ w tolerancji; 8 z 10 nowych osób rusza w 5 minut | 4-8 mies. |
-| **0.4 Razem** | własne pociągi, chodzenie w jadącym składzie, pasażer, radio | 8 osób przez 2 godziny bez zerwania; nikt nie wypada z wagonu | 3-5 mies. |
-| **0.5 Ruch** | pociągi AI, sygnalizacja, rozkłady, ekrany w kabinach | 20 popularnych scenariuszy przechodzi w całości | 6-10 mies. |
-| **0.6-0.9 Załoga** | role, dyżurny, dziennik służby, żywe stacje, serwer publiczny | tydzień pracy serwera bez restartu | 4-6 mies. |
-| **1.0** | to samo, stabilnie | brak znanych błędów blokujących | |
+| **0.1 Launcher** | a new launcher for today's MaSzyna, add-ons from a zip, fixing problems | 50 real add-ons install and are undone without a trace | 1-3 months |
+| **0.2 Walk** | our own engine shows a scenery, WASD, friends at one station | 4 people walk for an hour over the internet; FPS no worse than MaSzyna with Vulkan | 3-5 months |
+| **0.3 First drive** | one locomotive and one EMU, cab, assistant, leaving the cab, coupling | physics match the C++ within tolerance; 8 of 10 new people get moving in 5 minutes | 4-8 months |
+| **0.4 Together** | trains of one's own, walking in a moving train, passenger, radio | 8 people for 2 hours without a dropped connection; nobody falls out of a coach | 3-5 months |
+| **0.5 Traffic** | AI trains, signalling, timetables, cab screens | 20 popular scenarios can be completed | 6-10 months |
+| **0.6-0.9 Crew** | roles, dispatcher, service log, living stations, public server | the server runs for a week without a restart | 4-6 months |
+| **1.0** | the same, but stable | no known blocking bugs | |
 
-Pierwsza jazda wychodzi po ok. 8-16 miesiącach, a 1.0 po ok. 2-3 latach.
+The first drive comes out after about 8-16 months, and 1.0 after about 2-3 years.
 
-**Równolegle od początku:** fizyka bez okna, porównywana z C++. To najdłuższa praca i nie może czekać na 0.3.
+**In parallel from the start:** physics without a window, compared with the C++. This is the longest work and cannot wait for 0.3.
 
-**Zmieniamy kurs, gdy:** 0.1 nie zdobędzie użytkowników, prototyp chodzenia pokaże, że wnętrza się nie nadają, fizyka nie zgadza się z C++ albo przez kwartał pracuje jedna osoba.
+**We change course when:** 0.1 wins no users, the walking prototype shows that the interiors are unsuitable, the physics do not match the C++, or only one person works for a whole quarter.
 
-## 10. Pierwsze 30 dni
+## 10. The first 30 days
 
-| # | Zadanie | Gotowe, gdy |
+| # | Task | Done when |
 |---|---|---|
-| 1 | Repozytorium, MPL-2.0, CI, zasady współpracy | czysty komputer buduje projekt |
-| 2 | Wiadomość do zespołu MaSzyny i MaSzyna: Reloaded | wysłana, odpowiedź zapisana |
-| 3 | Zestaw 50 prawdziwych dodatków do testów | lista z autorami i źródłem |
-| 4 | Rozpoznawanie i bezpieczne rozpakowanie archiwów | testy na złośliwych plikach przechodzą |
-| 5 | Instalacja z dziennikiem i „Cofnij" | folder po cofnięciu identyczny co do bajtu |
-| 6 | Łączenie `textures.txt` | trzy dodatki do jednej serii działają razem |
-| 7 | Projekt własnego wyglądu launchera | makiety Start, Jedź, Dodatki |
-| 8 | Okno: Start, Jedź, Dodatki, Pomoc | uruchamia obecną MaSzynę |
-| 9 | Parser `.fiz` i `.mmd` | wszystkie pliki z instalacji wczytane lub z jasnym błędem |
-| 10 | **Prototyp podłogi:** automat na trzech pojazdach | wiadomo, czy chodzenie po składzie jest wykonalne |
-| 11 | **Prototyp `iroh`** na dwóch różnych łączach | wiadomo, czy łączenie kodem działa |
-| 12 | Test `D:\maszyna-mp` przez dwa łącza | wnioski dopisane do punktu 6 |
+| 1 | Repository, MPL-2.0, CI, contribution rules | a clean computer builds the project |
+| 2 | A message to the MaSzyna and MaSzyna: Reloaded teams | sent, reply recorded |
+| 3 | A set of 50 real add-ons for tests | a list with authors and sources |
+| 4 | Recognising and safely unpacking archives | tests on malicious files pass |
+| 5 | Installation with a journal and "Undo" | the folder is identical to the byte after undoing |
+| 6 | Merging `textures.txt` | three add-ons for one series work together |
+| 7 | A design of our own for the launcher | mock-ups of Home, Drive, Add-ons |
+| 8 | The window: Home, Drive, Add-ons, Help | it starts today's MaSzyna |
+| 9 | A parser for `.fiz` and `.mmd` | every file of the installation is loaded or gives a clear error |
+| 10 | **Floor prototype:** the automatic tool on three vehicles | we know whether walking through a train is feasible |
+| 11 | **`iroh` prototype** over two different connections | we know whether joining with a code works |
+| 12 | A test of `D:\maszyna-mp` over two connections | conclusions added to section 6 |
 
-Zadania 10 i 11 sprawdzają dwa największe pomysły, zanim pochłoną miesiące pracy.
+Tasks 10 and 11 check the two biggest ideas before they swallow months of work.
 
-## 11. Jakość
+## 11. Quality
 
-- **Fizyka:** ten sam scenariusz w C++ i w Rust, porównanie prędkości, prądów, ciśnień i sił krok po kroku. MaSzyna ma do tego 3299 testów i prawdziwe pojazdy.
-- **Chodzenie:** automat przechodzi każdy przetestowany pojazd od końca do końca, także przy 160 km/h i na łuku.
-- **Sieć:** symulator opóźnień i utraty pakietów, a przed wydaniem prawdziwe łącza.
-- **Pliki z internetu:** fuzzing parserów, archiwów i protokołu.
-- **Kod z AI:** dozwolony, ale z przeglądem człowieka i testem. Bez kopiowania kodu openOMSI z licencją AGPL.
+- **Physics:** the same scenario in C++ and in Rust, comparing speeds, currents, pressures and forces step by step. MaSzyna has 3299 tests and real vehicles for this.
+- **Walking:** an automatic walker goes through every tested vehicle from end to end, also at 160 km/h and in a curve.
+- **Network:** a simulator of delay and packet loss, and real connections before a release.
+- **Files from the internet:** fuzzing of parsers, archives and the protocol.
+- **Code from AI:** allowed, but with human review and a test. No copying of openOMSI code under AGPL.
 
-## 12. Ryzyka
+## 12. Risks
 
-| Ryzyko | Co robimy |
+| Risk | What we do |
 |---|---|
-| Wnętrza nie nadają się do chodzenia | prototyp w pierwszym miesiącu, lista sprawdzonych pojazdów |
-| Zakres nas przerośnie | każda wersja jest użyteczna sama, role i serwer dopiero po 0.5 |
-| Fizyka „prawie dobra" odrzuci graczy | porównanie z C++ od początku |
-| MaSzyna doda to samo wcześniej | launcher i mechanizm dodatków proponujemy też im, wspólne formaty |
-| Podział społeczności | rozmowa z zespołem i Reloaded przed ogłoszeniem |
-| Złośliwe dodatki | izolowane skrypty, kontrola archiwów, jawne ostrzeżenia |
-| Uciążliwi gracze | prywatnie domyślnie, uprawnienia do pociągów |
-| Spór o zasoby | nic nie dołączamy; potwierdzenie od zespołu przed publiczną wersją 0.2 |
+| Interiors are unsuitable for walking | a prototype in the first month, a list of checked vehicles |
+| The scope outgrows us | every version is useful by itself; roles and the server only after 0.5 |
+| "Almost right" physics put players off | comparison with the C++ from the start |
+| MaSzyna adds the same things sooner | we offer them the launcher and the add-on mechanism too, with shared formats |
+| A split community | a talk with the team and Reloaded before the announcement |
+| Malicious add-ons | isolated scripts, archive checks, open warnings |
+| Disruptive players | private by default, permissions for trains |
+| A dispute over assets | we bundle nothing; confirmation from the team before the public version 0.2 |
 
-## 13. Licencje
+## 13. Licences
 
-To nie jest porada prawna.
+This is not legal advice.
 
-- **Kod:** pliki przetłumaczone z C++ zostają na MPL-2.0 z notami o autorach.
-- **Zasoby:** licencja MaSzyny wymaga zgody autora na użycie części symulatora do celów niezwiązanych z użyciem w Symulatorze. Nie jest jasne, czy obejmuje to nowy silnik. Wersji 0.1 to nie dotyczy, bo uruchamia oryginalną grę.
-- **openOMSI:** kod od 14.10.2026 jest na AGPL, więc go nie kopiujemy. Starszy, do commita `8e9a6139a`, jest na MIT.
+- **Code:** files translated from C++ stay under MPL-2.0 with notes on their authors.
+- **Assets:** the MaSzyna licence requires the author's consent to use parts of the simulator for purposes unrelated to use in the Simulator. It is not clear whether that covers a new engine. Version 0.1 is not affected, since it starts the original game.
+- **openOMSI:** its code has been under AGPL since 14 October 2026, so we do not copy it. The older code, up to commit `8e9a6139a`, is under MIT.
 
-## 14. Do decyzji
+## 14. To be decided
 
-| Decyzja | Moja propozycja |
+| Decision | My proposal |
 |---|---|
-| Nazwa | RuSzyna |
-| Pierwsze pojazdy | EU07 jako lokomotywa, Impuls jako EZT z wnętrzem |
-| Pierwsza sceneria | mała, np. Całkowo, do potwierdzenia po testach |
-| Okno launchera | Tauri 2 |
-| Skąd ludzie | ogłoszenie razem z działającą wersją 0.1, nie wcześniej |
+| Name | RuSzyna |
+| First vehicles | EU07 as the locomotive, Impuls as the EMU with an interior |
+| First scenery | a small one, such as Całkowo, to be confirmed after tests |
+| Launcher window | Tauri 2 |
+| Where people come from | an announcement together with a working version 0.1, not earlier |
 
-## Źródła
+## Sources
 
 - https://github.com/MaSzyna-EU07/maszyna (`staging` 60bdf66ce), https://github.com/MaSzyna-EU07/StarterNG (fb51b4a)
 - https://github.com/openOMSI-org/openOMSI (f3d190741), https://github.com/MaSzyna-Reloaded
 - https://iroh.computer/blog/v1, https://docs.rs/crate/bevy/0.18.1/source/README.md
-- Lokalnie: `D:\maszyna-mp\docs`, instalacja MaSzyny na `D:\SteamLibrary` (tylko odczyt)
+- Local: `D:\maszyna-mp\docs`, the MaSzyna installation in `D:\SteamLibrary` (read only)
