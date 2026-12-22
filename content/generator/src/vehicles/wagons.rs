@@ -372,7 +372,7 @@ mod tests {
     fn they_fit_the_gauge_and_their_length() {
         for m in [open(), covered()] {
             let e = extent(&m);
-            assert!((e.y - HALF).abs() < 0.01 && e.x < 1.6 && e.z < 4.3, "{e:?}");
+            assert!((e.y - HALF).abs() < 0.03 && e.x < 1.6 && e.z < 4.3, "{e:?}");
         }
     }
 

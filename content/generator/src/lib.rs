@@ -14,6 +14,7 @@ pub mod mesh;
 pub mod models;
 pub mod palette;
 pub mod places;
+pub mod scenarios;
 pub mod scene;
 pub mod signals;
 pub mod signs;
@@ -52,6 +53,7 @@ pub fn generate() -> Result<Files, png::EncodingError> {
         out.insert(format!("scenery/testowo/{name}.inc"), scene.text.into_bytes());
     }
     vehicles::write(&mut out)?;
+    scenarios::write(&line::Line::new(), &mut out)?;
     Ok(out)
 }
 
