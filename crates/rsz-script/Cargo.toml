@@ -1,6 +1,6 @@
 [package]
 name = "rsz-script"
-description = "Cab screens and scripts in a sandbox"
+description = "Lua for sceneries in a sandbox, and the ladder logic of vehicle controllers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,10 @@ workspace = true
 rsz-core.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-mlua.workspace = true
+encoding_rs.workspace = true
+# Lua 5.1 and not the 5.4 of the workspace: the game's LuaJIT is a 5.1, and the finalizers of tables (5.2) and the
+# to-be-closed variables (5.4) let a script go on for ever after its limit. See "The sandbox" in README.md
+mlua = { version = "0.12.3", features = ["lua51", "vendored", "send"] }
 
 [dev-dependencies]
 proptest.workspace = true
