@@ -185,20 +185,27 @@ impl VehicleWalk {
             .find(|(_, s)| s.driver == Some(cab))
     }
 
-    /// Everywhere a passenger may appear: on the largest floor, but not in a doorway, nor past it in the bellows.
+    /// Everywhere a passenger may appear: on the largest floor where one stands freely, but not in a doorway, nor past it in
+    /// the bellows. In a vehicle so narrow that nobody stands freely, every place on that floor.
     pub fn places(&self) -> Vec<DVec3> {
         let doors: Vec<&Opening> = self.openings.iter().filter(|o| o.closes()).collect();
-        self.grid
-            .places(0)
-            .filter(|p| self.grid.node_near(*p, 0.1).is_some_and(|n| n.inside) || self.access != Access::Interior)
-            .filter(|p| {
-                doors.iter().all(|o| {
+        let good = |p: &DVec3| {
+            let inside = self.grid.node_near(*p, 0.1).is_some_and(|n| n.inside);
+            (inside || self.access != Access::Interior)
+                && doors.iter().all(|o| {
                     let to = flat(*p - o.center);
                     let past = to.dot(o.outward) > 0.0 && to.dot(o.along()).abs() < o.width * 0.5 + 0.5;
                     o.distance(*p) > 0.4 && !past
                 })
+        };
+        let free = |p: &DVec3| {
+            [DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].iter().all(|way| {
+                self.grid.node_near(*p + *way * 0.2, 0.1).is_some_and(|n| n.area == 0)
             })
-            .collect()
+        };
+        let all: Vec<DVec3> = self.grid.places(0).filter(good).collect();
+        let open: Vec<DVec3> = all.iter().copied().filter(free).collect();
+        if open.is_empty() { all } else { open }
     }
 
     /// Where in this vehicle to let a passenger appear, the same place for the same number.

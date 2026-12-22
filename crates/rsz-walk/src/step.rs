@@ -487,14 +487,19 @@ impl Stepper<'_> {
         let height = self.w.height;
         let mut best = self.try_ground(near, delta, (height, self.w.slim), skip);
         if length > 1e-9 && progress(&best) < 0.5 {
-            // a tight place is worth turning sideways only when it leads somewhere: a wall is no tight place
+            // a tight place is worth turning sideways only when it leads somewhere: a wall is no tight place. A gap exactly
+            // as wide as a person looks open from a step away and still holds them, hence the second try after a while
             let far = delta * (TIGHT / length);
-            let leads = |slim: bool| {
+            let gets = |slim: bool| {
                 self.try_ground(near, far, (height, slim), skip)
-                    .is_some_and(|p| (p.at - from).dot(delta) > 0.8 * TIGHT * length)
+                    .map_or(0.0, |p| (p.at - from).dot(delta) / length)
             };
-            // a gap exactly as wide as a person looks open from a step away and still holds them, hence the time
-            if !self.w.slim && (self.w.held > STUCK || !leads(false)) && leads(true) {
+            let leads = if self.w.held > STUCK {
+                gets(true) > 0.4 * TIGHT
+            } else {
+                gets(false) < 0.8 * TIGHT && gets(true) > 0.8 * TIGHT
+            };
+            if !self.w.slim && leads {
                 self.w.slim = true;
                 best = self.try_ground(near, delta, (height, true), skip);
             }
