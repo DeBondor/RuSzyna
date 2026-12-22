@@ -1,6 +1,6 @@
 [package]
 name = "rsz-physics"
-description = "One vehicle: circuits, motors, diesel, air, body, commands"
+description = "One vehicle and the trains it makes: circuits, motors, diesel, air, body, commands"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,9 +16,13 @@ rsz-brakes.workspace = true
 rsz-dynamics.workspace = true
 rsz-steam.workspace = true
 rsz-protection.workspace = true
+glam.workspace = true
+rayon.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+postcard.workspace = true
 proptest.workspace = true
+rsz-text.workspace = true
 tempfile.workspace = true

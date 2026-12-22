@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/fizsections.cpp, physics/components/setup.cpp
+//! Parts of a definition in the shapes of the standalone models.
+
+use rsz_dynamics::adhesion::{AdhesionConfig, RailLaw, SpeedLaw};
+use rsz_dynamics::diesel_cooling::CoolingConfig;
+use rsz_dynamics::induction_motor::{
+    Braking, Converter, InductionMotorConfig, SwitchingRow, Traction, Winding,
+};
+use rsz_protection::{AtpConfig, ProtectionConfig, SecurityConfig};
+use rsz_vehicle_def::fiz::{BrakeSystem, Cooling, FizDef, FrequencyPoint, Induction, PolachRail, Wheels};
+
+fn rail(law: &PolachRail) -> RailLaw {
+    RailLaw {
+        mu0: law.mu0,
+        k_a: law.adhesion_reduction,
+        k_s: law.slip_reduction,
+        a: law.infinite_slip_ratio,
+        b: law.slip_velocity_decay,
+    }
+}
+
+/// `Polach:` of a vehicle with `AdhesionModel=Polach`.
+pub(super) fn adhesion(wheels: &Wheels) -> Option<AdhesionConfig> {
+    let polach = &wheels.polach;
+    let given = |value: f64| (value > 0.0).then_some(value);
+    polach.enabled.then(|| AdhesionConfig {
+        dry: rail(&polach.dry),
+        wet: rail(&polach.wet),
+        sand_mu0: polach.sand_mu0,
+        coupler_height: polach.coupler_height,
+        pivot_height: given(polach.pivot_height),
+        pivot_base: given(polach.pivot_base),
+        bogie_base: given(polach.bogie_base),
+        speed: (polach.speed_b > 0.0 && polach.speed_c > 0.0).then_some(SpeedLaw {
+            a: polach.speed_a,
+            b: polach.speed_b,
+            c: polach.speed_c,
+        }),
+        ..AdhesionConfig::default()
+    })
+}
+
+fn switching(rows: &[FrequencyPoint]) -> Vec<SwitchingRow> {
+    rows.iter().map(|row| SwitchingRow { supply: row.speed, switching: row.frequency }).collect()
+}
+
+/// The induction motors and their converters.
+pub(super) fn induction(induction: &Induction) -> InductionMotorConfig {
+    let (motor, inverter) = (&induction.motor, &induction.inverter);
+    InductionMotorConfig {
+        winding: Winding {
+            current_per_slip: motor.current_per_slip,
+            max_slip_frequency: motor.max_slip,
+            pole_pairs: motor.pole_pairs,
+            volts_per_hertz: motor.volts_per_hertz,
+            torque_per_current: motor.torque_per_current,
+            field_current_ratio: motor.field_current_ratio,
+        },
+        converter: Converter {
+            max_link_voltage: inverter.max_voltage,
+            braking_link_voltage: inverter.max_braking_voltage,
+            voltage_drop: inverter.voltage_drop,
+            no_load_current: inverter.no_load_current,
+            volts_per_hertz: inverter.volts_per_hertz,
+            braking_volts_per_hertz: inverter.braking_volts_per_hertz,
+        },
+        traction: Traction {
+            starting_force: induction.traction.starting_force,
+            force_drop_per_speed: induction.traction.force_drop,
+            max_power: induction.traction.max_power,
+            max_current: induction.traction.max_current,
+        },
+        braking: Braking {
+            max_force: induction.braking.max_force,
+            max_power: induction.braking.max_power,
+            off_speed: induction.braking.off_speed,
+            full_speed: induction.braking.full_speed,
+            cylinder_pressure_gain: induction.braking.cylinder_pressure_gain,
+            max_ep_deceleration: induction.braking.max_ep_deceleration,
+        },
+        max_power_table: induction.max_power.points().to_vec(),
+        inverter_count: u32::try_from(inverter.count).unwrap_or_default(),
+        log_force: induction.log_force,
+        switching: switching(&induction.frequencies),
+        braking_switching: switching(&induction.braking_frequencies),
+    }
+}
+
+/// `Cooling:` of a vehicle with `CoolingModel=HeatBalance`.
+pub(super) fn cooling(cooling: &Cooling) -> CoolingConfig {
+    macro_rules! same {
+        ($($field:ident)*) => { CoolingConfig { $($field: cooling.$field,)* } };
+    }
+    same!(water_share oil_share fuel_heat engine_capacity oil_capacity oil_water_capacity engine_radiator oil_radiator
+        exchanger water_flow oil_flow fan_flow natural_flow ram_flow fan_rpm fan_power fan_time rated_rpm
+        water_shutter_temperature water_fan_full_temperature oil_shutter_temperature oil_fan_full_temperature
+        shutter_hysteresis engine_loss oil_loss heater_power)
+}
+
+/// `Security:` of the vehicle. The definition has put the magnet in the middle of a vehicle which doesn't tell its place.
+pub(super) fn protection(fiz: &FizDef) -> ProtectionConfig {
+    let security = &fiz.control.security;
+    ProtectionConfig {
+        security: SecurityConfig {
+            vigilance: security.vigilance,
+            cab_signal: security.cab_signal,
+            sifa: security.sifa,
+            separate_acknowledge: security.separate_acknowledge,
+            radio_stop: security.radio_stop,
+            aware_delay: security.aware_delay,
+            aware_min_speed: security.aware_min_speed,
+            sound_signal_delay: security.sound_delay,
+            emergency_brake_delay: security.emergency_brake_delay,
+            max_hold_time: security.max_hold_time,
+            cab_dependent: security.cab_dependent,
+            off_in_shunt_mode: security.off_in_shunt_mode,
+            stand_aware_delay: security.stand_delay,
+            stand_max_speed: security.stand_max_speed,
+            magnet_location: security.magnet_location,
+        },
+        atp: AtpConfig {
+            shp: security.cab_signal,
+            etcs_level1: security.etcs_level1,
+            etcs_level2: security.etcs_level2,
+            antenna_location: security.magnet_location,
+            traction_cut_off: security.etcs_traction_cut_off,
+            etcs_train_interface: security.etcs_train_interface,
+            max_speed: fiz.body.max_speed,
+        },
+        train_brake: fiz.brakes.system != BrakeSystem::Individual && fiz.brakes.handle_positions > 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rsz_vehicle_def::fiz::EngineKind;
+
+    use crate::definition::VehicleDefinition;
+    use crate::definition::tests::wagon;
+
+    #[test]
+    fn the_models_get_the_numbers_of_the_definition() {
+        let mut fiz = wagon();
+        fiz.engine.kind = EngineKind::ElectricInductionMotor;
+        fiz.induction.inverter.count = 4;
+        fiz.induction.motor.pole_pairs = 2.0;
+        fiz.wheels.polach.enabled = true;
+        fiz.wheels.polach.pivot_base = 10.5;
+        fiz.diesel_electric.cooling.enabled = true;
+        fiz.diesel_electric.cooling.fan_time = 6.0;
+        fiz.control.security.cab_signal = true;
+        fiz.control.security.magnet_location = 6.5;
+        let definition = VehicleDefinition::new("test", fiz).unwrap();
+        let induction = definition.induction.as_ref().unwrap();
+        assert_eq!((induction.inverter_count, induction.winding.pole_pairs), (4, 2.0));
+        let adhesion = definition.adhesion.unwrap();
+        assert_eq!((adhesion.pivot_base, adhesion.bogie_base, adhesion.speed), (Some(10.5), None, None));
+        assert_eq!(definition.cooling.unwrap().fan_time, 6.0);
+        assert!(definition.protection.atp.shp && !definition.protection.train_brake);
+        assert_eq!(definition.protection.atp.antenna_location, 6.5);
+    }
+
+    #[test]
+    fn a_vehicle_without_them_has_none() {
+        let definition = VehicleDefinition::new("wagon", wagon()).unwrap();
+        assert!(definition.induction.is_none() && definition.cooling.is_none() && definition.adhesion.is_none());
+    }
+}

@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/setup.cpp (CheckLocomotiveParameters)
+//! The vehicle as its definition has it: what never changes after loading, shared by every vehicle of the kind.
+//!
+//! [`rsz_vehicle_def`] reads the `.fiz` and completes it. Here the values are put into the shapes the standalone models of
+//! `rsz_brakes`, `rsz_dynamics` and `rsz_protection` take, once, and the definition is checked for what the physics can't
+//! work with. A part which needs a table of its own puts it into the module of the part, and here a field for it.
+//!
+//! What differs between two vehicles of one kind, by chance or by their names, isn't here but in
+//! [`crate::vehicle::Individual`], a part of the state.
+
+pub mod brakes;
+mod convert;
+pub mod couplers;
+
+use std::sync::Arc;
+
+use rsz_core::{ByEnd, End};
+use rsz_dynamics::adhesion::AdhesionConfig;
+use rsz_dynamics::diesel_cooling::CoolingConfig;
+use rsz_dynamics::induction_motor::InductionMotorConfig;
+use rsz_protection::ProtectionConfig;
+use rsz_vehicle_def::fiz::{self, BrakeSubsystem, BrakeSystem, EngineKind, FizDef, SourceKind, TrainKind};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+pub use brakes::BrakeDefinition;
+pub use couplers::CouplerDefinition;
+
+/// Why a definition can't be driven.
+#[derive(Clone, Debug, Error, PartialEq, Serialize, Deserialize)]
+pub enum DefinitionError {
+    /// A number the physics divides by isn't above zero.
+    #[error("vehicle type {type_name}: {what} is {value}, a number above 0 is needed")]
+    NotPositive {
+        /// The name of the definition.
+        type_name: String,
+        /// What it is, by the section and the key.
+        what: &'static str,
+        /// What the definition gives.
+        value: f64,
+    },
+    /// A number which has to be finite isn't.
+    #[error("vehicle type {type_name}: {what} isn't a finite number")]
+    NotFinite {
+        /// The name of the definition.
+        type_name: String,
+        /// What it is, by the section and the key.
+        what: &'static str,
+    },
+}
+
+/// What is odd about a definition which can be driven all the same.
+#[derive(Clone, Copy, Debug, Error, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DefinitionWarning {
+    /// The motors of the first position of `RList` aren't as many as the powered axles.
+    #[error("the first position of RList connects {connected} motors, the axles have {axles}")]
+    MotorsAndAxles {
+        /// `Bn` times `Mn` of the first position.
+        connected: i32,
+        /// The powered axles of the arrangement.
+        axles: i32,
+    },
+    /// `BrakeSystem=Individual` with a distributor.
+    #[error("BrakeSystem=Individual with a brake valve")]
+    IndividualWithDistributor,
+}
+
+/// A kind of vehicle: its `.fiz` with what the physics makes of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VehicleDefinition {
+    /// The name of the definition (`TypeName`).
+    pub type_name: String,
+    /// The definition as read and completed.
+    pub fiz: FizDef,
+    /// The couplers of the ends, for both models of them.
+    pub couplers: ByEnd<CouplerDefinition>,
+    /// The brake valves and handles.
+    pub brakes: BrakeDefinition,
+    /// The adhesion of each wheelset by the law of Polach, for `AdhesionModel=Polach`.
+    pub adhesion: Option<AdhesionConfig>,
+    /// The induction motors, for `EngineType=ElectricInductionMotor`.
+    pub induction: Option<InductionMotorConfig>,
+    /// The cooling by the heat balance, for `CoolingModel=HeatBalance`.
+    pub cooling: Option<CoolingConfig>,
+    /// The vigilance device, the cab signal and the train protection.
+    pub protection: ProtectionConfig,
+    /// What is odd about it.
+    pub warnings: Vec<DefinitionWarning>,
+}
+
+impl VehicleDefinition {
+    /// Makes the definition of a kind of vehicle from its `.fiz`.
+    pub fn new(type_name: impl Into<String>, fiz: FizDef) -> Result<Arc<Self>, DefinitionError> {
+        let type_name = type_name.into();
+        check(&type_name, &fiz)?;
+        let couplers = ByEnd::new(
+            CouplerDefinition::new(&fiz.couplers[End::Front]),
+            CouplerDefinition::new(&fiz.couplers[End::Rear]),
+        );
+        Ok(Arc::new(Self {
+            couplers,
+            brakes: BrakeDefinition::new(&fiz),
+            adhesion: convert::adhesion(&fiz.wheels),
+            induction: (fiz.engine.kind == EngineKind::ElectricInductionMotor)
+                .then(|| convert::induction(&fiz.induction)),
+            cooling: fiz.diesel_electric.cooling.enabled.then(|| convert::cooling(&fiz.diesel_electric.cooling)),
+            protection: convert::protection(&fiz),
+            warnings: warnings(&fiz),
+            type_name,
+            fiz,
+        }))
+    }
+
+    /// The kind of the engine.
+    pub fn engine(&self) -> EngineKind {
+        self.fiz.engine.kind
+    }
+
+    /// The kinds of vehicles handled their own way (`trainType`).
+    pub fn train_kind(&self) -> TrainKind {
+        self.fiz.body.kind
+    }
+
+    /// An electric or a diesel multiple unit (`is_multiple_unit`).
+    pub fn is_multiple_unit(&self) -> bool {
+        matches!(self.train_kind(), TrainKind::Emu | TrainKind::Dmu)
+    }
+
+    /// Runs on rails.
+    pub fn is_rail(&self) -> bool {
+        self.fiz.body.category.flag() & 1 != 0
+    }
+
+    /// The bits of the kind of vehicle, as the tracks have them (`CategoryFlag`).
+    pub fn category_flag(&self) -> i32 {
+        self.fiz.body.category.flag()
+    }
+
+    /// The power of the engine \[kW\] (`Power`).
+    pub fn power(&self) -> f64 {
+        self.fiz.body.power
+    }
+
+    /// The length over the buffers \[m\] (`Dim.L`).
+    pub fn length(&self) -> f64 {
+        self.fiz.body.length
+    }
+
+    /// The diameter of the driving wheels \[m\] (`WheelDiameter`).
+    pub fn wheel_diameter(&self) -> f64 {
+        f64::from(self.fiz.wheels.diameter)
+    }
+
+    /// The gauge of the wheels \[m\] (`TrackW`).
+    pub fn gauge(&self) -> f64 {
+        f64::from(self.fiz.wheels.gauge)
+    }
+
+    /// Whether it takes its power through pantographs (`EnginePowerSource.SourceType == CurrentCollector`).
+    pub fn has_collectors(&self) -> bool {
+        self.fiz.power.engine.kind == SourceKind::CurrentCollector
+    }
+
+    /// Whether it has a cab: the driver's brake valve, which wagons and the cars without a cab don't have
+    /// (`HasDriverCab`).
+    pub fn has_cab(&self) -> bool {
+        self.fiz.brakes.handle != fiz::HandleKind::NoHandle
+    }
+}
+
+fn check(type_name: &str, fiz: &FizDef) -> Result<(), DefinitionError> {
+    let finite = [
+        ("Param: M", fiz.body.empty_mass),
+        ("Param: Mred", fiz.body.rotating_mass),
+        ("Param: Vmax", fiz.body.max_speed),
+        ("Param: PWR", fiz.body.power),
+        ("Dimensions: L", fiz.body.length),
+        ("Dimensions: H", fiz.body.height),
+        ("Dimensions: W", fiz.body.width),
+        ("Dimensions: Cx", fiz.body.drag),
+        ("Wheels: D", f64::from(fiz.wheels.diameter)),
+        ("Wheels: Tw", f64::from(fiz.wheels.gauge)),
+        ("Wheels: AIM", fiz.wheels.inertia),
+    ];
+    for (what, value) in finite {
+        if !value.is_finite() {
+            return Err(DefinitionError::NotFinite { type_name: type_name.into(), what });
+        }
+    }
+    let positive = [
+        ("Param: M", fiz.body.empty_mass + fiz.body.rotating_mass),
+        ("Wheels: D", f64::from(fiz.wheels.diameter)),
+        ("Wheels: Tw", f64::from(fiz.wheels.gauge)),
+    ];
+    for (what, value) in positive {
+        if value <= 0.0 {
+            return Err(DefinitionError::NotPositive { type_name: type_name.into(), what, value });
+        }
+    }
+    Ok(())
+}
+
+fn warnings(fiz: &FizDef) -> Vec<DefinitionWarning> {
+    let mut warnings = Vec::new();
+    if fiz.engine.kind == EngineKind::ElectricSeriesMotor && fiz.wheels.axle_arrangement.contains('o') {
+        let connected = fiz.series.resistors.get(1).map_or(0, |row| row.branches.saturating_mul(row.motors));
+        if connected != fiz.wheels.powered_axles {
+            warnings.push(DefinitionWarning::MotorsAndAxles { connected, axles: fiz.wheels.powered_axles });
+        }
+    }
+    if fiz.brakes.system == BrakeSystem::Individual && fiz.brakes.subsystem != BrakeSubsystem::None {
+        warnings.push(DefinitionWarning::IndividualWithDistributor);
+    }
+    warnings
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A wagon as the tests have it: 20 t, two bogies, roller bearings.
+    pub fn wagon() -> FizDef {
+        let mut fiz = FizDef::default();
+        fiz.body.empty_mass = 20_000.0;
+        fiz.body.rotating_mass = 1_200.0;
+        fiz.body.length = 14.0;
+        fiz.body.width = 2.9;
+        fiz.body.height = 4.0;
+        fiz.body.drag = 0.8;
+        fiz.body.max_speed = 100.0;
+        fiz.wheels.diameter = 0.92;
+        fiz.wheels.axles = 4;
+        fiz.wheels.inertia = 500.0;
+        fiz.wheels.bogie_axle_distance = 1.8;
+        fiz.wheels.bogie_distance = 8.0;
+        for coupler in &mut fiz.couplers.0 {
+            coupler.kind = fiz::CouplerKind::Screw;
+            coupler.buffer_stiffness = 11.0e6;
+            coupler.buffer_travel = 0.105;
+            coupler.buffer_force = 1.0e6;
+            coupler.draw_stiffness = 11.0e6;
+            coupler.draw_travel = 0.08;
+            coupler.draw_force = 850.0e3;
+            coupler.beta = 0.5;
+            coupler.allowed = fiz::Couplings::from_number(255);
+        }
+        fiz
+    }
+
+    #[test]
+    fn a_vehicle_without_mass_is_refused() {
+        let mut fiz = wagon();
+        fiz.body.empty_mass = 0.0;
+        fiz.body.rotating_mass = 0.0;
+        let error = VehicleDefinition::new("nothing", fiz).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "vehicle type nothing: Param: M is 0, a number above 0 is needed"
+        );
+        let mut fiz = wagon();
+        fiz.body.length = f64::NAN;
+        assert!(matches!(
+            VehicleDefinition::new("nan", fiz),
+            Err(DefinitionError::NotFinite { what: "Dimensions: L", .. })
+        ));
+    }
+
+    #[test]
+    fn a_wagon_is_fine() {
+        let definition = VehicleDefinition::new("wagon", wagon()).unwrap();
+        assert!(definition.warnings.is_empty());
+        assert!(definition.is_rail() && !definition.has_cab() && !definition.is_multiple_unit());
+        assert_eq!(definition.adhesion, None);
+    }
+
+    #[test]
+    fn motors_have_to_be_as_many_as_the_axles() {
+        let mut fiz = wagon();
+        fiz.engine.kind = EngineKind::ElectricSeriesMotor;
+        fiz.wheels.axle_arrangement = "Bo'Bo'".into();
+        fiz.wheels.powered_axles = 4;
+        let definition = VehicleDefinition::new("electric", fiz).unwrap();
+        assert_eq!(definition.warnings, [DefinitionWarning::MotorsAndAxles { connected: 0, axles: 4 }]);
+    }
+}
