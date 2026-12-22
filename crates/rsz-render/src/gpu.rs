@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The one place where the graphics device is made. An upscaler of a vendor needs a device with extra extensions: it is
+//! asked for here, and when the machine can't give it, the device is made without it.
+
+use thiserror::Error;
+
+/// What is asked of the graphics card.
+#[derive(Clone, Debug)]
+pub struct GpuOptions {
+    /// The interfaces which may be used. By default Vulkan, DirectX 12 and Metal, or what `WGPU_BACKEND` says.
+    pub backends: wgpu::Backends,
+    /// A laptop has two cards: take the slow one which saves the battery.
+    pub low_power: bool,
+    /// Take a renderer in software, for machines without a card.
+    pub software: bool,
+    /// Features which are good to have. Those the card lacks are left out, see [`Gpu::has`].
+    pub wanted: wgpu::Features,
+    /// Messages of the driver's own checks, slow.
+    pub validation: bool,
+}
+
+impl Default for GpuOptions {
+    fn default() -> Self {
+        Self {
+            backends: wgpu::Backends::PRIMARY,
+            low_power: false,
+            software: false,
+            wanted: wgpu::Features::empty(),
+            validation: false,
+        }
+    }
+}
+
+/// Why there is no graphics device.
+#[derive(Debug, Error)]
+pub enum GpuError {
+    /// No card fits, or no driver.
+    #[error("no graphics card can be used: {0}")]
+    NoAdapter(#[from] wgpu::RequestAdapterError),
+    /// The driver refused.
+    #[error("the graphics card gives no device: {0}")]
+    NoDevice(#[from] wgpu::RequestDeviceError),
+    /// The window can't be drawn into.
+    #[error("the window can't be drawn into: {0}")]
+    Surface(#[from] wgpu::CreateSurfaceError),
+    /// The card is too weak even for the lowest level of quality.
+    #[error("the graphics card can't do what the renderer needs: {0}")]
+    TooWeak(&'static str),
+}
+
+/// The graphics device with its queue.
+#[derive(Debug, Clone)]
+pub struct Gpu {
+    /// The entrance to the interface of the system, for making surfaces.
+    pub instance: wgpu::Instance,
+    /// The card.
+    pub adapter: wgpu::Adapter,
+    /// Makes the resources.
+    pub device: wgpu::Device,
+    /// Takes the work.
+    pub queue: wgpu::Queue,
+}
+
+impl Gpu {
+    /// A device which draws into textures only.
+    pub fn headless(options: &GpuOptions) -> Result<Self, GpuError> {
+        Self::make(Self::instance(options), None, options)
+    }
+
+    /// A device for a window, and the surface to draw into it.
+    pub fn for_window(
+        window: impl Into<wgpu::SurfaceTarget<'static>>,
+        options: &GpuOptions,
+    ) -> Result<(Self, wgpu::Surface<'static>), GpuError> {
+        let instance = Self::instance(options);
+        let surface = instance.create_surface(window)?;
+        Ok((Self::make(instance, Some(&surface), options)?, surface))
+    }
+
+    fn instance(options: &GpuOptions) -> wgpu::Instance {
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+        descriptor.backends = options.backends;
+        descriptor.flags = if options.validation {
+            wgpu::InstanceFlags::debugging()
+        } else {
+            wgpu::InstanceFlags::empty()
+        };
+        wgpu::Instance::new(descriptor.with_env())
+    }
+
+    fn make(
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+        options: &GpuOptions,
+    ) -> Result<Self, GpuError> {
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: if options.low_power {
+                wgpu::PowerPreference::LowPower
+            } else {
+                wgpu::PowerPreference::HighPerformance
+            },
+            force_fallback_adapter: options.software,
+            compatible_surface: surface,
+            ..Default::default()
+        }))?;
+        let offered = adapter.limits();
+        if offered.max_storage_buffers_in_vertex_stage < 2 || offered.max_storage_buffers_per_shader_stage < 5 {
+            return Err(GpuError::TooWeak("storage buffers in shaders"));
+        }
+        let wanted = options.wanted
+            | wgpu::Features::TEXTURE_COMPRESSION_BC
+            | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
+            | wgpu::Features::TIMESTAMP_QUERY;
+        // a whole scenery needs more than the least a browser promises
+        let limits = wgpu::Limits {
+            max_texture_dimension_2d: offered.max_texture_dimension_2d.min(16384),
+            max_buffer_size: offered.max_buffer_size.min(1 << 30),
+            max_storage_buffer_binding_size: offered.max_storage_buffer_binding_size.min(1 << 30),
+            ..wgpu::Limits::defaults().or_worse_values_from(&offered)
+        };
+        let features = wanted & adapter.features();
+        let mut descriptor = wgpu::DeviceDescriptor {
+            label: Some("rsz-render"),
+            required_features: features,
+            required_limits: limits,
+            ..Default::default()
+        };
+        let made = pollster::block_on(adapter.request_device(&descriptor));
+        let (device, queue) = match made {
+            Ok(made) => made,
+            Err(error) if !options.wanted.is_empty() => {
+                tracing::warn!(%error, "the graphics device is made without the extra features");
+                descriptor.required_features = features - options.wanted;
+                pollster::block_on(adapter.request_device(&descriptor))?
+            }
+            Err(error) => return Err(error.into()),
+        };
+        Ok(Self { instance, adapter, device, queue })
+    }
+
+    /// The name of the card and the interface, for the log.
+    pub fn name(&self) -> String {
+        let info = self.adapter.get_info();
+        format!("{} ({}, {:?})", info.name, info.backend, info.device_type)
+    }
+
+    /// Whether the device was made with all of `features`.
+    pub fn has(&self, features: wgpu::Features) -> bool {
+        self.device.features().contains(features)
+    }
+
+    /// The most samples per pixel, up to `wanted`, which all targets of the renderer take.
+    pub fn samples(&self, wanted: u32) -> u32 {
+        use crate::targets::{COLOUR, DEPTH, MOTION, REACTIVE};
+        let can = |count: u32| {
+            [COLOUR, DEPTH, MOTION, REACTIVE]
+                .iter()
+                .all(|&format| self.adapter.get_texture_format_features(format).flags.sample_count_supported(count))
+        };
+        // 4 samples are promised by every card
+        let mut count = 1;
+        for candidate in [2, 4, 8] {
+            if candidate <= wanted && (candidate == 4 || (self.has(ADAPTER_FORMATS) && can(candidate))) {
+                count = candidate;
+            }
+        }
+        count
+    }
+}
+
+const ADAPTER_FORMATS: wgpu::Features = wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
