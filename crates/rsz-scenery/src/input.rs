@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The reader of tokens with what every entry of a scenery needs on top of it.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use rsz_core::glam::DVec3;
+use rsz_text::{Breaks, Case, FromToken, Location, Parsed, Reader, Severity};
+
+use crate::Name;
+
+/// How many different names are kept to be shared. Beyond that each use of a name has its own copy.
+const SHARED_NAMES: usize = 1 << 20;
+
+/// Reads the values of an entry. A value which is missing or isn't what it should be is reported and becomes its default,
+/// so an entry always reads to its end, as in the original.
+pub(crate) struct Input<'a> {
+    pub reader: Reader<'a>,
+    /// The word read last, empty at the end of the text.
+    pub word: String,
+    /// The end of the text was reported: there is no use in saying so for each value which isn't there.
+    ended: bool,
+    names: HashSet<Name>,
+}
+
+impl<'a> Input<'a> {
+    pub fn new(reader: Reader<'a>) -> Self {
+        Self {
+            reader,
+            word: String::new(),
+            ended: false,
+            names: HashSet::new(),
+        }
+    }
+
+    /// Reads the next word in lower case; false at the end of the text.
+    pub fn next(&mut self) -> bool {
+        self.next_with(&Breaks::WORDS, Case::Lower)
+    }
+
+    /// Reads the next word as it is written.
+    pub fn next_cased(&mut self) -> bool {
+        self.next_with(&Breaks::WORDS, Case::Kept)
+    }
+
+    pub fn next_with(&mut self, breaks: &Breaks, case: Case) -> bool {
+        self.word.clear();
+        match self.reader.token_with(breaks, case) {
+            Some(token) => {
+                self.word.push_str(token.text);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The word read last is left for the next reading.
+    pub fn put_back(&mut self) {
+        self.reader.put_back();
+    }
+
+    /// Whether the word read last is this one.
+    pub fn is(&self, word: &str) -> bool {
+        self.word == word
+    }
+
+    pub fn error(&self, message: impl Into<String>) {
+        self.reader.report(Severity::Error, message);
+    }
+
+    pub fn warning(&self, message: impl Into<String>) {
+        self.reader.report(Severity::Warning, message);
+    }
+
+    pub fn location(&self) -> Location {
+        self.reader.location()
+    }
+
+    /// Says once that the text ended where something was expected.
+    pub fn report_end(&mut self, expected: &str) {
+        if !std::mem::replace(&mut self.ended, true) {
+            self.error(format!("expected {expected}, but the text ends here"));
+        }
+    }
+
+    /// One number, or another value of one word.
+    #[inline]
+    pub fn value<T: FromToken + Default>(&mut self, what: &str) -> T {
+        self.value_or(what, T::default())
+    }
+
+    #[inline]
+    pub fn value_or<T: FromToken>(&mut self, what: &str, default: T) -> T {
+        if self.ended {
+            return default;
+        }
+        match self.reader.read(what) {
+            Some(value) => value,
+            None => {
+                self.ended = self.reader.peek().is_none();
+                default
+            }
+        }
+    }
+
+    /// The value of the word read last.
+    pub fn value_of_word<T: FromToken + Default>(&mut self, what: &str) -> T {
+        if self.word.is_empty() {
+            self.report_end(&format!("{} for {what}", T::EXPECTED));
+            return T::default();
+        }
+        let lower = self.word.to_ascii_lowercase();
+        let (value, fault) = match T::from_token(&lower) {
+            Parsed::Exact(value) => return value,
+            Parsed::Loose(value) => (value, Severity::Warning),
+            Parsed::Bad => (T::default(), Severity::Error),
+        };
+        let found = shown(&self.word);
+        self.reader.report(
+            fault,
+            format!("expected {} for {what}, found \"{found}\"", T::EXPECTED),
+        );
+        value
+    }
+
+    pub fn point(&mut self, what: &str) -> DVec3 {
+        let [x, y, z] = [(); 3].map(|()| self.value::<f64>(what));
+        DVec3::new(x, y, z)
+    }
+
+    pub fn floats(&mut self, what: &str) -> [f32; 3] {
+        [(); 3].map(|()| self.value::<f32>(what))
+    }
+
+    /// A name in lower case, as names are compared.
+    pub fn name(&mut self, what: &str) -> Name {
+        self.name_in(what, Case::Lower)
+    }
+
+    /// A name as it is written.
+    pub fn cased_name(&mut self, what: &str) -> Name {
+        self.name_in(what, Case::Kept)
+    }
+
+    pub fn name_in(&mut self, what: &str, case: Case) -> Name {
+        self.next_with(&Breaks::WORDS, case);
+        self.name_of_word(what)
+    }
+
+    /// The end of the text was reached and reported.
+    pub fn at_end(&self) -> bool {
+        self.ended
+    }
+
+    /// A name of a file, with `/` between the folders.
+    pub fn file_name(&mut self, what: &str, case: Case) -> Name {
+        self.next_with(&Breaks::WORDS, case);
+        if self.word.contains('\\') {
+            self.word = self.word.replace('\\', "/");
+        }
+        self.name_of_word(what)
+    }
+
+    /// The word read last as a name.
+    pub fn name_of_word(&mut self, what: &str) -> Name {
+        if self.word.is_empty() {
+            self.report_end(what);
+        }
+        if let Some(known) = self.names.get(self.word.as_str()) {
+            return Arc::clone(known);
+        }
+        let name: Name = self.word.as_str().into();
+        if self.names.len() < SHARED_NAMES {
+            self.names.insert(Arc::clone(&name));
+        }
+        name
+    }
+
+    /// Everything up to the closing word, which is taken as well. Its absence is an error.
+    pub fn words_until(&mut self, end: &str, case: Case) -> Vec<String> {
+        let start = self.location();
+        let mut words = Vec::new();
+        while self.next_with(&Breaks::WORDS, case) {
+            if self.word.eq_ignore_ascii_case(end) {
+                return words;
+            }
+            words.push(self.word.clone());
+        }
+        self.missing_end(start, end);
+        words
+    }
+
+    /// Passes over everything up to the closing word and over it.
+    pub fn skip_past(&mut self, end: &str) {
+        if !self.reader.skip_until(end) {
+            self.ended = true;
+        }
+    }
+
+    /// Reports that an entry which begins at the place isn't closed.
+    pub fn missing_end(&mut self, start: Location, end: &str) {
+        if !std::mem::replace(&mut self.ended, true) {
+            self.reader.diagnostics().report(
+                Severity::Error,
+                start,
+                format!("the text ends before the \"{end}\" which belongs here"),
+            );
+        }
+    }
+}
+
+/// A word as a message shows it: a broken file can have words of any length.
+pub(crate) fn shown(word: &str) -> String {
+    const LONGEST: usize = 60;
+    match word.char_indices().nth(LONGEST) {
+        Some((end, _)) => format!("{}...", word.get(..end).unwrap_or_default()),
+        None => word.to_owned(),
+    }
+}
+
+/// `none` stands for no name.
+pub(crate) fn some_name(name: Name) -> Option<Name> {
+    (&*name != "none" && !name.is_empty()).then_some(name)
+}

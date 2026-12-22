@@ -13,8 +13,13 @@ workspace = true
 rsz-core.workspace = true
 rsz-text.workspace = true
 thiserror.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+bytemuck.workspace = true
+memchr = "2"
+rayon.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true
+rsz-vfs.workspace = true
