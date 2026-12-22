@@ -38,13 +38,15 @@ mod parts;
 pub mod t3d;
 mod tree;
 
-pub use animation::{Animation, ClockTime, Motion, Surroundings, billboard, counter_motion, digital_clock_motion};
+pub use animation::{
+    Animation, ClockTime, Motion, Surroundings, billboard, counter_motion, digital_clock_motion,
+};
 pub use bounds::Aabb;
 pub use geometry::{Geometry, Vertex};
 pub use load::{LoadError, LoadOptions, Role};
 pub use material::{
-    Conditions, DefaultShader, Material, MaterialFile, MaterialName, Season, Skins, Slot, TextureBinding, Weather,
-    material_name, search_paths,
+    Conditions, DefaultShader, Material, MaterialFile, MaterialName, Season, Skins, Slot, TEXTURE_EXTENSIONS,
+    TextureBinding, Weather, material_name, search_paths,
 };
 pub use model::{Kind, Light, Model, Normals, Passes, Skin, Star, Submodel, SubmodelId, Surface};
 pub use parts::Part;

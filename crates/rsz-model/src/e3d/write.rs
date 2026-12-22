@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use bytemuck::Zeroable;
-use rsz_core::glam::{Mat4, Vec2, Vec3, Vec4};
+use rsz_core::glam::{Mat4, Vec2, Vec4};
 use rsz_text::{decode, encode_1250};
 use thiserror::Error;
 
@@ -64,7 +64,9 @@ pub fn write(model: &Model, precision: Precision) -> Result<Vec<u8>, WriteError>
     writer.materials.number("");
     let mut records = Vec::with_capacity(model.len() * RECORD);
     for (id, submodel) in model.iter() {
-        let siblings = submodel.parent().map_or(model.roots(), |parent| model[parent].children());
+        let siblings = submodel
+            .parent()
+            .map_or(model.roots(), |parent| model[parent].children());
         let place = siblings.binary_search(&id).unwrap_or(siblings.len());
         writer.record(submodel, siblings.get(place + 1).copied(), &mut records);
     }
@@ -120,7 +122,11 @@ impl Writer {
             Kind::Group => kind::GROUP,
             Kind::Text => kind::TEXT,
             Kind::Mesh(geometry) => {
-                let user_data = geometry.user_data().iter().copied().chain(std::iter::repeat(Vec4::ZERO));
+                let user_data = geometry
+                    .user_data()
+                    .iter()
+                    .copied()
+                    .chain(std::iter::repeat(Vec4::ZERO));
                 for (vertex, user_data) in geometry.vertices().iter().zip(user_data) {
                     self.vertex(vertex, user_data);
                 }
@@ -158,7 +164,10 @@ impl Writer {
             (light.soft_falloff, light::SOFT_FALLOFF),
             (light.unseen, light::UNSEEN),
         ];
-        let light_flags = light_flags.iter().filter(|(set, _)| *set).fold(0, |all, (_, flag)| all | flag);
+        let light_flags = light_flags
+            .iter()
+            .filter(|(set, _)| *set)
+            .fold(0, |all, (_, flag)| all | flag);
 
         let start = records.len();
         let mut int = |value: i32| records.extend(value.to_le_bytes());

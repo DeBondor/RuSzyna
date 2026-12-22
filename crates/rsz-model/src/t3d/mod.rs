@@ -76,7 +76,11 @@ impl Words<'_> {
     }
 
     fn vec3(&mut self, what: &str) -> Result<Vec3, Broken> {
-        Ok(Vec3::new(self.number(what)?, self.number(what)?, self.number(what)?))
+        Ok(Vec3::new(
+            self.number(what)?,
+            self.number(what)?,
+            self.number(what)?,
+        ))
     }
 
     fn vec4(&mut self, what: &str) -> Result<Vec4, Broken> {
@@ -95,7 +99,10 @@ impl Words<'_> {
     fn key(&mut self, expected: &str) -> Result<(), Broken> {
         let word = self.word(expected)?;
         if word != expected {
-            self.report(Severity::Warning, format!("expected \"{expected}\", found \"{word}\", taken for it"));
+            self.report(
+                Severity::Warning,
+                format!("expected \"{expected}\", found \"{word}\", taken for it"),
+            );
         }
         Ok(())
     }
@@ -133,14 +140,13 @@ fn parse(mut words: Words<'_>, options: &LoadOptions<'_>) -> Model {
     // the scale of the transforms down to each submodel, and the submodels by their names in lower case
     let mut scales: Vec<f32> = Vec::new();
     let mut names: HashMap<String, Vec<SubmodelId>> = HashMap::new();
-    loop {
-        let Some(word) = words.reader.token().map(|token| token.text.to_owned()) else {
-            break;
-        };
+    while let Some(word) = words.reader.token().map(|token| token.text.to_owned()) {
         if word != BEGINNING {
             words.report(
                 Severity::Error,
-                format!("expected \"{BEGINNING}\", found \"{word}\"; all up to the next submodel is left out"),
+                format!(
+                    "expected \"{BEGINNING}\", found \"{word}\"; all up to the next submodel is left out"
+                ),
             );
             words.skip_submodel();
             continue;
@@ -196,7 +202,8 @@ fn find(model: &Model, name: &str) -> Option<SubmodelId> {
 fn in_drawing_order(mut model: Model) -> Model {
     let mut ordered = Model::default();
     // those which hang on the same one were listed first to last, so the last is taken first
-    let mut waiting: Vec<(SubmodelId, Option<SubmodelId>)> = model.roots.iter().map(|&root| (root, None)).collect();
+    let mut waiting: Vec<(SubmodelId, Option<SubmodelId>)> =
+        model.roots.iter().map(|&root| (root, None)).collect();
     while let Some((id, parent)) = waiting.pop() {
         let submodel = &mut model[id];
         let children = std::mem::take(&mut submodel.children);

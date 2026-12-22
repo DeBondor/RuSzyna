@@ -180,9 +180,17 @@ mod tests {
         };
         assert_eq!(load("both"), (Ok("binary".into()), false));
         assert_eq!(load("broken"), (Ok("text".into()), true));
-        assert!(load("alone").0.unwrap_err().starts_with("alone.e3d: not a binary model"));
+        assert!(
+            load("alone")
+                .0
+                .unwrap_err()
+                .starts_with("alone.e3d: not a binary model")
+        );
         assert_eq!(load("empty").0.unwrap_err(), "empty.t3d: there are no submodels");
-        assert_eq!(load("nothing").0.unwrap_err(), "there is neither nothing.e3d nor nothing.t3d");
+        assert_eq!(
+            load("nothing").0.unwrap_err(),
+            "there is neither nothing.e3d nor nothing.t3d"
+        );
     }
 
     #[test]
@@ -190,7 +198,13 @@ mod tests {
         let mut files = MemoryFiles::default();
         files.insert("models/siec_trakcyjna/wire.t3d", text("wire_LOD1"));
         let options = LoadOptions::scenery();
-        let model = Model::load(&files, "models/siec_trakcyjna/wire", &options, &Diagnostics::default()).unwrap();
+        let model = Model::load(
+            &files,
+            "models/siec_trakcyjna/wire",
+            &options,
+            &Diagnostics::default(),
+        )
+        .unwrap();
         assert_eq!(model[model.roots()[0]].min_distance_squared, 400.0);
     }
 }

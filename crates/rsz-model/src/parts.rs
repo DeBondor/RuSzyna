@@ -68,7 +68,9 @@ impl Model {
         let mut parts = Vec::new();
         for ((id, submodel), &transform) in self.iter().zip(pose) {
             // parents come first in the table
-            let parent_kept = submodel.parent().is_none_or(|parent: SubmodelId| kept[parent.index()]);
+            let parent_kept = submodel
+                .parent()
+                .is_none_or(|parent: SubmodelId| kept[parent.index()]);
             let keep = parent_kept && keep(submodel);
             kept.push(keep);
             if keep && let Some(geometry) = submodel.geometry() {
@@ -98,7 +100,8 @@ impl Model {
         let ids = tops.iter().flat_map(|&top| self.branch(top));
         Aabb::around(ids.flat_map(|id| {
             let transform = transforms[id.index()];
-            self.points(id).map(move |point| transform.transform_point3(point))
+            self.points(id)
+                .map(move |point| transform.transform_point3(point))
         }))
     }
 
@@ -149,7 +152,11 @@ mod tests {
         let names: Vec<_> = parts.iter().map(Part::name).collect();
         assert_eq!(names, ["floor", "step"]);
         assert_eq!(parts[0].surface(), &Surface::Material("carpet".into()));
-        let corners = [Vec3::new(2.0, 1.0, 0.0), Vec3::new(3.0, 1.0, 0.0), Vec3::new(2.0, 1.0, 1.0)];
+        let corners = [
+            Vec3::new(2.0, 1.0, 0.0),
+            Vec3::new(3.0, 1.0, 0.0),
+            Vec3::new(2.0, 1.0, 1.0),
+        ];
         assert_eq!(parts[1].triangles().collect::<Vec<_>>(), [corners]);
         assert_eq!(parts[1].positions(), corners);
         assert_eq!(parts[1].bounds().unwrap().max, Vec3::new(3.0, 1.0, 1.0));

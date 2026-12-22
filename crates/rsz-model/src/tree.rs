@@ -50,7 +50,10 @@ impl Model {
             .iter()
             .filter_map(|&id| Some((self[id].name.chars().next()?, id)))
             .collect();
-        text.chars().skip(1).filter_map(|letter| letters.get(&letter).copied()).collect()
+        text.chars()
+            .skip(1)
+            .filter_map(|letter| letters.get(&letter).copied())
+            .collect()
     }
 
     /// The distances at which some submodel begins or stops being drawn, squared, in order. Between two of them the model
@@ -135,11 +138,19 @@ impl Model {
     pub fn assign_level_distances(&mut self, path: &str) {
         const LIMITS: [f32; 6] = [0.0, 20.0, 40.0, 100.0, 300.0, 400.0];
         const FARTHEST: f32 = 15_000.0;
-        if !path.to_ascii_lowercase().replace('\\', "/").contains("siec_trakcyjna/") {
+        if !path
+            .to_ascii_lowercase()
+            .replace('\\', "/")
+            .contains("siec_trakcyjna/")
+        {
             return;
         }
         let radius = self.original_radius();
-        let vanish = if radius > 0.0 && radius < 0.5 { 400.0 } else { 500.0 };
+        let vanish: f32 = if radius > 0.0 && radius < 0.5 {
+            400.0
+        } else {
+            500.0
+        };
         let levels: Vec<(SubmodelId, String, usize)> = self
             .roots
             .iter()
@@ -211,7 +222,9 @@ impl Places {
     /// The first group whose place is near enough, or a new one.
     fn group(&mut self, at: Vec3) -> u32 {
         let at = if at.is_finite() { at } else { Vec3::ZERO };
-        let cell = at.to_array().map(|value| f64::from(value / SAME_PLACE).floor() as i64);
+        let cell = at
+            .to_array()
+            .map(|value| f64::from(value / SAME_PLACE).floor() as i64);
         let near = (0..27).filter_map(|side: i64| {
             let offset = [side % 3 - 1, side / 3 % 3 - 1, side / 9 - 1];
             let cell = std::array::from_fn(|axis| cell[axis].saturating_add(offset[axis]));
@@ -309,7 +322,15 @@ mod tests {
     fn levels_of_the_overhead_line_get_their_distances() {
         let large = [[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [0.0, 5.0, 0.0]];
         let mut model = Model::default();
-        for name in ["wire_LOD0", "wire_lod1", "wire_LOD2", "clamp_LOD1", "bolt_LOD7", "other", "_LOD1"] {
+        for name in [
+            "wire_LOD0",
+            "wire_lod1",
+            "wire_LOD2",
+            "clamp_LOD1",
+            "bolt_LOD7",
+            "other",
+            "_LOD1",
+        ] {
             model.add(None, mesh(name, large));
         }
         let mut own = mesh("own_LOD0", large);
@@ -326,12 +347,24 @@ mod tests {
         let default = (0.0, 15_000.0);
         assert_eq!(
             ranges,
-            [(0.0, 20.0), (20.0, 40.0), (40.0, 500.0), (20.0, 500.0), (400.0, 500.0), default, default, (0.0, 3.0)]
+            [
+                (0.0, 20.0),
+                (20.0, 40.0),
+                (40.0, 500.0),
+                (20.0, 500.0),
+                (400.0, 500.0),
+                default,
+                default,
+                (0.0, 3.0)
+            ]
         );
         assert_eq!(model.distance_bounds()[..3], [9.0, 400.0, 1600.0]);
 
         let mut small = Model::default();
-        small.add(None, mesh("bolt_LOD0", large.map(|point| point.map(|x| x * 0.05))));
+        small.add(
+            None,
+            mesh("bolt_LOD0", large.map(|point| point.map(|x| x * 0.05))),
+        );
         small.assign_level_distances("siec_trakcyjna/bolt");
         assert_eq!(small.submodels[0].max_distance_squared, 160_000.0);
     }
@@ -351,7 +384,10 @@ mod tests {
         let placed = model.add(Some(load), placed);
         let groups = model.variant_groups();
         let of = |id: SubmodelId| groups[id.index()];
-        assert_eq!([load, first, lid, second, far, placed].map(of), [0, 1, 1, 2, 1, 2]);
+        assert_eq!(
+            [load, first, lid, second, far, placed].map(of),
+            [0, 1, 1, 2, 1, 2]
+        );
     }
 
     #[test]
@@ -363,6 +399,9 @@ mod tests {
         let mut chimney = group("smokesource_1");
         chimney.transform = Mat4::from_translation(Vec3::Z);
         model.add(Some(body), chimney);
-        assert_eq!(model.smoke_sources(), [("smokesource_1", Vec3::new(0.0, 1.0, 1.0))]);
+        assert_eq!(
+            model.smoke_sources(),
+            [("smokesource_1", Vec3::new(0.0, 1.0, 1.0))]
+        );
     }
 }

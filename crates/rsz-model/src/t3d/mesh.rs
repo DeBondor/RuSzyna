@@ -21,28 +21,41 @@ pub(super) fn read(words: &mut Words<'_>, name: &str, scale: f32) -> Result<Opti
     let mut key = words.word("\"numverts:\"")?;
     let mut has_user_data = false;
     if key == "userdata:" {
-        has_user_data = words.value("whether there is data for the shader")?.unwrap_or(false);
+        has_user_data = words
+            .value("whether there is data for the shader")?
+            .unwrap_or(false);
         key = words.word("\"numverts:\"")?;
     }
     let mut indices = Vec::new();
     if key == "numindices:" {
-        for _ in 0..words.value::<i32>("the number of indices")?.unwrap_or_default().max(0) {
+        for _ in 0..words
+            .value::<i32>("the number of indices")?
+            .unwrap_or_default()
+            .max(0)
+        {
             indices.push(words.value::<u32>("an index")?.unwrap_or_default());
         }
         key = words.word("\"numverts:\"")?;
     }
     if key != "numverts:" && key != "numverts" {
-        words.report(Severity::Error, format!("expected \"numverts:\", found \"{key}\""));
+        words.report(
+            Severity::Error,
+            format!("expected \"numverts:\", found \"{key}\""),
+        );
         words.skip_submodel();
         return Ok(None);
     }
-    let count = words.value::<i32>("the number of vertices")?.unwrap_or_default().max(0);
+    let count = words
+        .value::<i32>("the number of vertices")?
+        .unwrap_or_default()
+        .max(0);
     if count == 0 {
         return Ok(None);
     }
     let geometry = if indices.is_empty() {
         if count % 3 != 0 {
-            let message = format!("submodel \"{name}\" has {count} vertices, which don't make whole triangles");
+            let message =
+                format!("submodel \"{name}\" has {count} vertices, which don't make whole triangles");
             words.report(Severity::Error, message);
             words.skip_submodel();
             return Ok(None);
@@ -74,7 +87,9 @@ pub(super) fn read(words: &mut Words<'_>, name: &str, scale: f32) -> Result<Opti
         return Ok(geometry.filter(|geometry| !geometry.vertices.is_empty()));
     }
     // of a mesh without indices there is one for each vertex left after the same ones were put together, as in the original
-    let count = geometry.as_ref().map_or(count as usize, |geometry| geometry.vertices.len());
+    let count = geometry
+        .as_ref()
+        .map_or(count as usize, |geometry| geometry.vertices.len());
     let mut user_data: Vec<Vec4> = Vec::new();
     for _ in 0..count {
         user_data.push(words.vec4("data for the shader")?);
@@ -120,11 +135,14 @@ fn read_triangles(words: &mut Words<'_>, name: &str, count: i32) -> Result<(Vec<
         }
     }
     if flat > 0 {
-        let message = format!("submodel \"{name}\": {flat} of {count} triangles have no area and are left out");
+        let message =
+            format!("submodel \"{name}\": {flat} of {count} triangles have no area and are left out");
         words.report(Severity::Info, message);
     }
     if large > 0 {
-        let message = format!("submodel \"{name}\": {large} of {count} triangles have a side above 1 km and are left out");
+        let message = format!(
+            "submodel \"{name}\": {large} of {count} triangles have a side above 1 km and are left out"
+        );
         words.report(Severity::Warning, message);
     }
     Ok((vertices, masks))
@@ -146,9 +164,11 @@ fn smooth(vertices: &mut [Vertex], masks: &[i32]) {
         }
     }
     let faces: Vec<Vec3> = vertices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|face| {
-            let [a, b, c] = [face[0].position, face[1].position, face[2].position];
+            let [a, b, c] = face.map(|corner| corner.position);
             (a - b).cross(a - c).normalize_or_zero()
         })
         .collect();
@@ -162,7 +182,11 @@ fn smooth(vertices: &mut [Vertex], masks: &[i32]) {
         let mut sum = faces[corner / 3];
         let mut alike = Vec::new();
         let near = corners_at.get(&key(vertices[corner].position));
-        let after = near.into_iter().flatten().copied().filter(|&other| other / 3 > corner / 3);
+        let after = near
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|&other| other / 3 > corner / 3);
         for other in after {
             let face = faces[other / 3];
             // two sides of a sheet don't smooth each other

@@ -107,7 +107,10 @@ fn fill(
     let kind = match kind {
         Type::Mesh | Type::Point => match mesh::read(words, &submodel.name, *scale)? {
             Some(_) if kind == Type::Point => {
-                let message = format!("submodel \"{}\" is made of points, which can't be shown", submodel.name);
+                let message = format!(
+                    "submodel \"{}\" is made of points, which can't be shown",
+                    submodel.name
+                );
                 words.report(Severity::Warning, message);
                 Kind::Group
             }
@@ -169,7 +172,10 @@ fn read_light(words: &mut Words<'_>) -> Result<Light, Broken> {
     let near_start = number("nearattenstart:")?;
     let near_end = number("nearattenend:")?;
     words.key("usenearatten:")?;
-    if words.value("whether the light begins at a distance")?.unwrap_or(false) {
+    if words
+        .value("whether the light begins at a distance")?
+        .unwrap_or(false)
+    {
         light.near_fade = Some((near_start, near_end));
     }
     words.key("farattendecaytype:")?;
@@ -247,7 +253,10 @@ fn read_transform(words: &mut Words<'_>, submodel: &mut Submodel, scale: &mut f3
         return Ok(());
     }
     let Some(matrix) = affine(matrix) else {
-        let message = format!("the transform of submodel \"{}\" makes no sense, left out", submodel.name);
+        let message = format!(
+            "the transform of submodel \"{}\" makes no sense, left out",
+            submodel.name
+        );
         words.report(Severity::Error, message);
         return Ok(());
     };

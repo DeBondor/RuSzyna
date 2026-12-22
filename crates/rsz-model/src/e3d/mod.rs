@@ -26,8 +26,8 @@ mod write;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use read::{affine, light_cones, scale_of};
 pub use read::read;
+pub(crate) use read::{affine, light_cones, scale_of};
 pub use write::{Precision, WriteError, write};
 
 use thiserror::Error;

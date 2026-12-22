@@ -16,10 +16,16 @@ impl Aabb {
     /// The smallest box around the points; `None` if there are none.
     pub fn around(points: impl IntoIterator<Item = Vec3>) -> Option<Self> {
         points.into_iter().fold(None, |bounds: Option<Self>, point| {
-            Some(bounds.map_or(Self { min: point, max: point }, |bounds| Self {
-                min: bounds.min.min(point),
-                max: bounds.max.max(point),
-            }))
+            Some(bounds.map_or(
+                Self {
+                    min: point,
+                    max: point,
+                },
+                |bounds| Self {
+                    min: bounds.min.min(point),
+                    max: bounds.max.max(point),
+                },
+            ))
         })
     }
 
@@ -61,7 +67,12 @@ impl Aabb {
                 min: corners[0],
                 max: corners[0],
             },
-            |bounds, &corner| bounds.union(Self { min: corner, max: corner }),
+            |bounds, &corner| {
+                bounds.union(Self {
+                    min: corner,
+                    max: corner,
+                })
+            },
         )
     }
 }
@@ -73,8 +84,14 @@ mod tests {
     #[test]
     fn a_box_turned_by_a_right_angle_is_a_box_still() {
         let bounds = Aabb::around([Vec3::new(1.0, 5.0, -1.0), Vec3::new(3.0, 2.0, 0.0)]).unwrap();
-        assert_eq!((bounds.min, bounds.max), (Vec3::new(1.0, 2.0, -1.0), Vec3::new(3.0, 5.0, 0.0)));
-        assert_eq!((bounds.centre(), bounds.size()), (Vec3::new(2.0, 3.5, -0.5), Vec3::new(2.0, 3.0, 1.0)));
+        assert_eq!(
+            (bounds.min, bounds.max),
+            (Vec3::new(1.0, 2.0, -1.0), Vec3::new(3.0, 5.0, 0.0))
+        );
+        assert_eq!(
+            (bounds.centre(), bounds.size()),
+            (Vec3::new(2.0, 3.5, -0.5), Vec3::new(2.0, 3.0, 1.0))
+        );
         // z goes to x, x to -z
         let turned = bounds.transformed(&Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2));
         assert!((turned.min - Vec3::new(-1.0, 2.0, -3.0)).length() < 1e-6);

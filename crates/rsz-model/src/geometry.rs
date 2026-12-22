@@ -21,6 +21,39 @@ pub struct Vertex {
     pub tangent: Vec4,
 }
 
+impl Vertex {
+    /// Puts something in place of what is no number: the middle of the submodel for the position, up for the normal, which has to
+    /// have a length as well. Tells whether there was any.
+    pub(crate) fn mend_place(&mut self) -> bool {
+        let position = self.position.is_finite();
+        let normal = self.normal.length_squared().is_finite();
+        let uv = self.uv.is_finite();
+        if !position {
+            self.position = Vec3::ZERO;
+        }
+        if !normal {
+            self.normal = Vec3::Y;
+        }
+        if !uv {
+            self.uv = Vec2::ZERO;
+        }
+        !(position && normal && uv)
+    }
+
+    /// Puts a direction across the normal in place of a tangent which is no number, as thousands of the binary models of the
+    /// game have for some of their vertices.
+    pub(crate) fn mend_tangent(&mut self) -> bool {
+        if self.tangent.is_finite() {
+            return false;
+        }
+        let sign = if self.tangent.w == -1.0 { -1.0 } else { 1.0 };
+        self.tangent = tangent_across(self.normal, Vec3::ZERO)
+            .normalize_or(Vec3::X)
+            .extend(sign);
+        true
+    }
+}
+
 /// The triangles of a submodel: every three indices make one.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Geometry {
@@ -69,9 +102,8 @@ impl Geometry {
     /// The corners of the triangles, in the frame of the submodel.
     pub fn triangles(&self) -> impl ExactSizeIterator<Item = [Vec3; 3]> + '_ {
         let corner = |index: u32| self.vertices[index as usize].position;
-        self.indices
-            .chunks_exact(3)
-            .map(move |triangle| [corner(triangle[0]), corner(triangle[1]), corner(triangle[2])])
+        let (triangles, _) = self.indices.as_chunks::<3>();
+        triangles.iter().map(move |triangle| triangle.map(corner))
     }
 
     /// The box around the vertices, in the frame of the submodel.
@@ -94,8 +126,8 @@ impl Geometry {
             return;
         }
         let mut along = vec![[Vec3::ZERO; 2]; self.vertices.len()];
-        for triangle in self.indices.chunks_exact(3) {
-            let corners = [triangle[0], triangle[1], triangle[2]].map(|index| index as usize);
+        for triangle in self.indices.as_chunks::<3>().0 {
+            let corners = triangle.map(|index| index as usize);
             let [a, b, c] = corners.map(|corner| self.vertices[corner]);
             let (e1, e2) = (b.position - a.position, c.position - a.position);
             let (s1, s2) = (b.uv.x - a.uv.x, c.uv.x - a.uv.x);
@@ -110,8 +142,14 @@ impl Geometry {
             }
         }
         for (vertex, [u, v]) in self.vertices.iter_mut().zip(along) {
-            let sign = if vertex.normal.cross(u).dot(v) < 0.0 { -1.0 } else { 1.0 };
-            vertex.tangent = tangent_across(vertex.normal, u).normalize_or(Vec3::X).extend(sign);
+            let sign = if vertex.normal.cross(u).dot(v) < 0.0 {
+                -1.0
+            } else {
+                1.0
+            };
+            vertex.tangent = tangent_across(vertex.normal, u)
+                .normalize_or(Vec3::X)
+                .extend(sign);
         }
     }
 
@@ -193,9 +231,18 @@ mod tests {
         let corners = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)];
         // the texture as it is, turned by a right angle, mirrored, and one spot of it on the whole triangle
         for (texture, tangent) in [
-            ([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)], Vec4::new(1.0, 0.0, 0.0, 1.0)),
-            ([(0.0, 0.0), (0.0, 1.0), (-1.0, 0.0)], Vec4::new(0.0, -1.0, 0.0, 1.0)),
-            ([(0.0, 0.0), (-1.0, 0.0), (0.0, 1.0)], Vec4::new(-1.0, 0.0, 0.0, -1.0)),
+            (
+                [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+                Vec4::new(1.0, 0.0, 0.0, 1.0),
+            ),
+            (
+                [(0.0, 0.0), (0.0, 1.0), (-1.0, 0.0)],
+                Vec4::new(0.0, -1.0, 0.0, 1.0),
+            ),
+            (
+                [(0.0, 0.0), (-1.0, 0.0), (0.0, 1.0)],
+                Vec4::new(-1.0, 0.0, 0.0, -1.0),
+            ),
             ([(0.5, 0.5); 3], Vec4::new(0.0, 1.0, 0.0, 1.0)),
         ] {
             let vertices = corners
@@ -213,7 +260,14 @@ mod tests {
 
     #[test]
     fn same_vertices_are_put_together() {
-        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 0.0), (1.0, 1.000_001), (0.0, 1.0)];
+        let square = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 0.0),
+            (1.0, 1.000_001),
+            (0.0, 1.0),
+        ];
         let vertices: Vec<_> = square.iter().map(|&(x, y)| vertex(x, y, x, y)).collect();
         let welded = Geometry::weld(vertices.clone(), 1e-5);
         assert_eq!(welded.indices(), [0, 1, 2, 0, 2, 3]);
@@ -225,7 +279,11 @@ mod tests {
 
     #[test]
     fn height_is_measured_after_the_transform() {
-        let vertices = vec![vertex(0.0, 1.0, 0.0, 0.0), vertex(0.0, 3.0, 0.0, 0.0), vertex(0.0, 2.0, 0.0, 0.0)];
+        let vertices = vec![
+            vertex(0.0, 1.0, 0.0, 0.0),
+            vertex(0.0, 3.0, 0.0, 0.0),
+            vertex(0.0, 2.0, 0.0, 0.0),
+        ];
         let geometry = Geometry::new(vertices, None).unwrap();
         assert_eq!(geometry.highest(&Mat4::from_translation(Vec3::Y)), 4.0);
         assert_eq!(geometry.highest(&Mat4::from_translation(Vec3::Y * -9.0)), 0.0);

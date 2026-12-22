@@ -19,7 +19,12 @@ use crate::model::{Kind, Light, Model, Normals, Passes, Skin, Star, Submodel, Su
 const MAX_REPEATS: usize = 4;
 
 /// Reads a binary model. `name` stands for the file in the messages about what is odd but doesn't stop the reading.
-pub fn read(bytes: &[u8], name: &str, options: &LoadOptions<'_>, diagnostics: &Diagnostics) -> Result<Model, Error> {
+pub fn read(
+    bytes: &[u8],
+    name: &str,
+    options: &LoadOptions<'_>,
+    diagnostics: &Diagnostics,
+) -> Result<Model, Error> {
     let chunks = Chunks::find(bytes)?;
     let mut file = File {
         chunks,
@@ -131,7 +136,11 @@ impl<'b> Chunks<'b> {
         }
         let version = tag[3].wrapping_sub(b'0');
         match (&tag[..3], version) {
-            (b"SUB", 0..=9) => set(&mut self.submodels, (body, RECORD + 64 * usize::from(version)), chunk),
+            (b"SUB", 0..=9) => set(
+                &mut self.submodels,
+                (body, RECORD + 64 * usize::from(version)),
+                chunk,
+            ),
             (b"TRA", 0) => set(&mut self.transforms, (body, Matrices::Single), chunk),
             (b"TRA", 1) => set(&mut self.transforms, (body, Matrices::Double), chunk),
             (b"IDX", 1 | 2 | 4) => set(&mut self.indices, (body, usize::from(version)), chunk),
@@ -267,9 +276,19 @@ impl Record<'_> {
 /// The cosines of half of the cones of a light, which may be given as whole angles in degrees. A cone of the whole ball is that
 /// of a light which shines and is seen all around.
 pub(crate) fn light_cones(falloff: f32, hotspot: f32) -> (f32, f32) {
-    let cosine = |cone: f32| if cone > 1.0 { (0.5 * cone).to_radians().cos() } else { cone };
+    let cosine = |cone: f32| {
+        if cone > 1.0 {
+            (0.5 * cone).to_radians().cos()
+        } else {
+            cone
+        }
+    };
     let (falloff, hotspot) = (cosine(falloff), cosine(hotspot));
-    if falloff <= -0.9999 { (-1.0, -1.0) } else { (falloff, hotspot) }
+    if falloff <= -0.9999 {
+        (-1.0, -1.0)
+    } else {
+        (falloff, hotspot)
+    }
 }
 
 /// Counts what is odd, so that one line can tell about all submodels it was seen in.
@@ -293,7 +312,8 @@ impl Odd {
                 others => format!(" (and {others} more)"),
             };
             let message = format!("submodel \"{first}\"{others}: {what}");
-            file.diagnostics.report(*severity, Location::new(file.name, 0), message);
+            file.diagnostics
+                .report(*severity, Location::new(file.name, 0), message);
         }
     }
 }
@@ -330,32 +350,44 @@ impl File<'_> {
             if std::mem::replace(&mut used[number], true) {
                 return Err(Error::NotATree { submodel: number });
             }
-            let name = usize::try_from(record.name()).ok().and_then(|name| names.get(name));
+            let name = usize::try_from(record.name())
+                .ok()
+                .and_then(|name| names.get(name));
             let name = name.map(|name| decode(name).into_owned()).unwrap_or_default();
             let submodel = self.submodel(number, record, name, &materials)?;
             let id = model.add(parent, submodel);
-            let mut follow = |odd: &mut Odd, other: i32, parent: Option<SubmodelId>| match usize::try_from(other) {
-                Ok(0) | Err(_) => {}
-                Ok(other) if other < records.len() => waiting.push((other, parent)),
-                Ok(_) => {
-                    let what = "refers to a submodel which isn't there";
-                    odd.note(Severity::Warning, what, &model[id].name);
-                }
-            };
+            let mut follow =
+                |odd: &mut Odd, other: i32, parent: Option<SubmodelId>| match usize::try_from(other) {
+                    Ok(0) | Err(_) => {}
+                    Ok(other) if other < records.len() => waiting.push((other, parent)),
+                    Ok(_) => {
+                        let what = "refers to a submodel which isn't there";
+                        odd.note(Severity::Warning, what, &model[id].name);
+                    }
+                };
             // what hangs on it is drawn before the next one
             follow(&mut self.odd, record.next(), parent);
             follow(&mut self.odd, record.child(), Some(id));
         }
         let unused = used.iter().filter(|used| !**used).count();
         if unused > 0 {
-            let message = format!("{unused} of {} submodels hang on nothing and are left out", used.len());
+            let message = format!(
+                "{unused} of {} submodels hang on nothing and are left out",
+                used.len()
+            );
             self.diagnostics
                 .report(Severity::Warning, Location::new(self.name, 0), message);
         }
         Ok(model)
     }
 
-    fn submodel(&mut self, number: usize, record: Record<'_>, name: String, materials: &[&[u8]]) -> Result<Submodel, Error> {
+    fn submodel(
+        &mut self,
+        number: usize,
+        record: Record<'_>,
+        name: String,
+        materials: &[&[u8]],
+    ) -> Result<Submodel, Error> {
         let kind = self.kind(number, record, &name)?;
         let (surface, passes) = self.surface(record, &kind, &name, materials);
         let animated = record.flags() & flag::ANIMATED != 0;
@@ -363,10 +395,17 @@ impl File<'_> {
         let mut normals = normals;
         if let Kind::Mesh(geometry) = &kind
             && normals == Normals::Unit
-            && self.chunks.vertices.is_some_and(|(_, layout)| !layout.packed && !layout.tangent)
-            && geometry.vertices.iter().any(|v| (v.normal.length_squared() - 1.0).abs() > 0.01)
+            && self
+                .chunks
+                .vertices
+                .is_some_and(|(_, layout)| !layout.packed && !layout.tangent)
+            && geometry
+                .vertices
+                .iter()
+                .any(|v| (v.normal.length_squared() - 1.0).abs() > 0.01)
         {
-            self.odd.note(Severity::Info, "normals aren't of unit length", &name);
+            self.odd
+                .note(Severity::Info, "normals aren't of unit length", &name);
             normals = Normals::Normalize;
         }
         let vehicle = self.options.role == Role::Vehicle;
@@ -432,22 +471,36 @@ impl File<'_> {
         let (chunk, matrices) = self.chunks.transforms?;
         match matrices {
             Matrices::Single => {
-                let bytes = chunk.chunks_exact(64).nth(number)?;
-                Some(Mat4::from_cols_array(&std::array::from_fn(|i| f32_at(bytes, i * 4))))
+                let bytes = chunk.as_chunks::<64>().0.get(number)?;
+                Some(Mat4::from_cols_array(&std::array::from_fn(|i| {
+                    f32_at(bytes, i * 4)
+                })))
             }
             Matrices::Double => {
-                let bytes = chunk.chunks_exact(128).nth(number)?;
+                let bytes = chunk.as_chunks::<128>().0.get(number)?;
                 let value = |i: usize| {
-                    f64::from_bits(u64::from(u32_at(bytes, i * 8 + 4)) << 32 | u64::from(u32_at(bytes, i * 8)))
+                    f64::from_bits(
+                        u64::from(u32_at(bytes, i * 8 + 4)) << 32 | u64::from(u32_at(bytes, i * 8)),
+                    )
                 };
                 Some(DMat4::from_cols_array(&std::array::from_fn(value)).as_mat4())
             }
         }
     }
 
-    fn surface(&mut self, record: Record<'_>, kind: &Kind, name: &str, materials: &[&[u8]]) -> (Surface, Passes) {
+    fn surface(
+        &mut self,
+        record: Record<'_>,
+        kind: &Kind,
+        name: &str,
+        materials: &[&[u8]],
+    ) -> (Surface, Passes) {
         let flags = record.flags();
-        let material = |number: usize| materials.get(number).map(|material| decode(material).replace('\\', "/"));
+        let material = |number: usize| {
+            materials
+                .get(number)
+                .map(|material| decode(material).replace('\\', "/"))
+        };
         let surface = match record.texture() {
             0 => Surface::Colour,
             number @ 1.. => match material(number as usize) {
@@ -493,7 +546,7 @@ impl File<'_> {
         let stray = "has vertices nothing can be done with";
         Ok(match record.kind() {
             primitive @ (kind::TRIANGLES | kind::TRIANGLE_STRIP | kind::TRIANGLE_FAN) => {
-                let vertices = self.vertices(number, record)?;
+                let vertices = self.vertices(number, record, name)?;
                 if vertices.is_empty() {
                     return Ok(Kind::Group);
                 }
@@ -503,7 +556,8 @@ impl File<'_> {
                     indices = triangles_of(primitive, &indices);
                 }
                 if !indices.len().is_multiple_of(3) {
-                    self.odd.note(Severity::Warning, "its last triangle isn't whole", name);
+                    self.odd
+                        .note(Severity::Warning, "its last triangle isn't whole", name);
                     indices.truncate(indices.len() / 3 * 3);
                 }
                 let mut geometry = Geometry {
@@ -521,21 +575,26 @@ impl File<'_> {
                     position: vertex.position,
                     colour: vertex.normal,
                 };
-                Kind::Stars(self.vertices(number, record)?.iter().map(star).collect())
+                Kind::Stars(self.vertices(number, record, name)?.iter().map(star).collect())
             }
             kind::LIGHT => Kind::Light(record.light()),
             other => {
                 if !matches!(other, kind::GROUP | kind::TEXT) {
-                    self.odd.note(Severity::Warning, "is of a kind which isn't known", name);
+                    self.odd
+                        .note(Severity::Warning, "is of a kind which isn't known", name);
                 } else if record.vertices().0 > 0 {
                     self.odd.note(Severity::Warning, stray, name);
                 }
-                if other == kind::TEXT { Kind::Text } else { Kind::Group }
+                if other == kind::TEXT {
+                    Kind::Text
+                } else {
+                    Kind::Group
+                }
             }
         })
     }
 
-    fn vertices(&mut self, number: usize, record: Record<'_>) -> Result<Vec<Vertex>, Error> {
+    fn vertices(&mut self, number: usize, record: Record<'_>, name: &str) -> Result<Vec<Vertex>, Error> {
         let (chunk, layout) = match (self.chunks.vertices, record.vertices().0) {
             (Some(chunk), 1..) => chunk,
             _ => return Ok(Vec::new()),
@@ -560,11 +619,31 @@ impl File<'_> {
                 position: Vec3::new(float(0), float(4), float(8)),
                 normal: Vec3::new(float(12), float(16), float(20)),
                 uv: Vec2::new(float(24), float(28)),
-                tangent: if layout.tangent { vec4_at(bytes, 32) } else { Vec4::ZERO },
+                tangent: if layout.tangent {
+                    vec4_at(bytes, 32)
+                } else {
+                    Vec4::ZERO
+                },
             }
         };
-        let bytes = chunk.get(range.start * size..range.end * size).unwrap_or_default();
-        Ok(bytes.chunks_exact(size).map(read).collect())
+        let bytes = chunk
+            .get(range.start * size..range.end * size)
+            .unwrap_or_default();
+        let mut vertices: Vec<Vertex> = bytes.chunks_exact(size).map(read).collect();
+        let (mut places, mut tangents) = (false, false);
+        for vertex in &mut vertices {
+            places |= vertex.mend_place();
+            tangents |= vertex.mend_tangent();
+        }
+        if places {
+            let what = "has vertices whose numbers aren't any, or beyond all sense";
+            self.odd.note(Severity::Warning, what, name);
+        }
+        if tangents {
+            self.odd
+                .note(Severity::Info, "has tangents which aren't numbers", name);
+        }
+        Ok(vertices)
     }
 
     /// The data for the shader of vertices which were read already.
@@ -594,11 +673,22 @@ impl File<'_> {
         let range = range(number, "indices", record.indices(), available)?;
         self.indices += range.len();
         check_total("indices", self.indices, available)?;
-        let bytes = chunk.get(range.start * size..range.end * size).unwrap_or_default();
+        let bytes = chunk
+            .get(range.start * size..range.end * size)
+            .unwrap_or_default();
         let indices: Vec<u32> = match size {
             1 => bytes.iter().map(|&index| u32::from(index)).collect(),
-            2 => bytes.chunks_exact(2).map(|index| u32::from(u16_at(index, 0))).collect(),
-            _ => bytes.chunks_exact(4).map(|index| u32_at(index, 0)).collect(),
+            2 => {
+                let (indices, _) = bytes.as_chunks();
+                indices
+                    .iter()
+                    .map(|&index| u32::from(u16::from_le_bytes(index)))
+                    .collect()
+            }
+            _ => {
+                let (indices, _) = bytes.as_chunks();
+                indices.iter().map(|&index| u32::from_le_bytes(index)).collect()
+            }
         };
         match indices.iter().find(|&&index| index as usize >= vertices) {
             Some(&index) => Err(Error::BadIndex {
@@ -612,7 +702,12 @@ impl File<'_> {
 }
 
 /// What a submodel refers to, checked to be there.
-fn range(submodel: usize, what: &'static str, (count, first): (i32, i32), available: usize) -> Result<Range<usize>, Error> {
+fn range(
+    submodel: usize,
+    what: &'static str,
+    (count, first): (i32, i32),
+    available: usize,
+) -> Result<Range<usize>, Error> {
     let end = i64::from(first) + i64::from(count);
     if first < 0 || count < 0 || end > available as i64 {
         return Err(Error::Outside {

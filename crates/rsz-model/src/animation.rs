@@ -174,7 +174,11 @@ impl ClockTime {
     /// of minutes, hours, tens of hours.
     pub fn drum_degrees(&self, drum: u8) -> f32 {
         let value = [self.second, self.minute, self.hour][usize::from(drum / 2).min(2)];
-        36.0 * f32::from(if drum.is_multiple_of(2) { value % 10 } else { value / 10 })
+        36.0 * f32::from(if drum.is_multiple_of(2) {
+            value % 10
+        } else {
+            value / 10
+        })
     }
 }
 
@@ -352,7 +356,10 @@ mod tests {
             (Animation::Counter, 0.0),
         ] {
             let found = animation.degrees(&now);
-            assert!((found - degrees).abs() < 1e-3, "{animation:?}: {found}, not {degrees}");
+            assert!(
+                (found - degrees).abs() < 1e-3,
+                "{animation:?}: {found}, not {degrees}"
+            );
         }
         assert!((Animation::Wind.degrees(&at(1, 2, 3, 0)) - 1.5).abs() < 1e-6);
         assert!((Animation::Wind.degrees(&at(1, 2, 9, 0)) + 1.5).abs() < 1e-6);
@@ -375,7 +382,10 @@ mod tests {
         assert_eq!(time, at(23, 59, 58, 250).time);
         assert_eq!(ClockTime::from_seconds(-1.0), at(23, 59, 59, 0).time);
         assert_eq!(ClockTime::from_seconds(f64::NAN), ClockTime::default());
-        assert_eq!([0, 1, 2, 3, 4, 5].map(|drum| time.drum_degrees(drum) / 36.0), [8.0, 5.0, 9.0, 5.0, 3.0, 2.0]);
+        assert_eq!(
+            [0, 1, 2, 3, 4, 5].map(|drum| time.drum_degrees(drum) / 36.0),
+            [8.0, 5.0, 9.0, 5.0, 3.0, 2.0]
+        );
     }
 
     #[test]
@@ -411,7 +421,10 @@ mod tests {
             Vec3::new(10.0, 0.0, 2.0),
         );
         close(point(Motion::Replace(Mat4::IDENTITY)), Vec3::X);
-        close(point(Motion::Transform(Mat4::from_scale(Vec3::splat(2.0)))), Vec3::new(12.0, 0.0, 0.0));
+        close(
+            point(Motion::Transform(Mat4::from_scale(Vec3::splat(2.0)))),
+            Vec3::new(12.0, 0.0, 0.0),
+        );
         let nowhere = Motion::Rotate {
             axis: Vec3::ZERO,
             degrees: 30.0,
@@ -448,14 +461,27 @@ mod tests {
         let now = at(0, 0, 15, 0);
         let pose = model.pose(&now, |_| Motion::None);
         let x = |pose: &[Mat4], id: SubmodelId| pose[id.index()].transform_point3(Vec3::X);
-        assert!((x(&pose, still) - Vec3::new(1.0, 1.0, 0.0)).length() < 1e-6, "it isn't made to be moved");
-        assert!((x(&pose, turned) - Vec3::new(-1.0, 1.0, 0.0)).length() < 1e-6, "180 degrees for a 5");
+        assert!(
+            (x(&pose, still) - Vec3::new(1.0, 1.0, 0.0)).length() < 1e-6,
+            "it isn't made to be moved"
+        );
+        assert!(
+            (x(&pose, turned) - Vec3::new(-1.0, 1.0, 0.0)).length() < 1e-6,
+            "180 degrees for a 5"
+        );
         assert_eq!(pose[below.index()], pose[turned.index()]);
         assert!((x(&pose, hand) - Vec3::new(0.0, 0.0, -1.0)).length() < 1e-6);
 
         let moved = model.pose(&now, |_| Motion::Translate(Vec3::Z));
         assert_eq!(x(&moved, hand), Vec3::new(1.0, 0.0, 1.0));
-        assert_eq!(x(&moved, turned), Vec3::new(1.0, 1.0, 2.0), "moved with its parent and on its own");
-        assert_eq!(model.rest_transforms()[turned.index()], Mat4::from_translation(Vec3::Y));
+        assert_eq!(
+            x(&moved, turned),
+            Vec3::new(1.0, 1.0, 2.0),
+            "moved with its parent and on its own"
+        );
+        assert_eq!(
+            model.rest_transforms()[turned.index()],
+            Mat4::from_translation(Vec3::Y)
+        );
     }
 }
