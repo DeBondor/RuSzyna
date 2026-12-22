@@ -230,6 +230,27 @@ The principle: the simulation does not know that graphics or a network exist.
 - **No global state.** In MaSzyna `Global.` occurs about 4500 times, and it is what makes a server and threads hardest.
 - **Scope of the port:** without the editor, the tests and the OpenGL renderer about 470 thousand lines of C++ remain. The port follows the needs of the next versions, not file after file.
 
+### 7.1 Graphics: where we are going
+
+The renderer of MaSzyna's development version is strong: about 37 thousand lines on Vulkan, with ray tracing, DLSS, FSR,
+grass, tracks in the snow and water on the windscreen. RuSzyna starts below that and is to catch up with it. Its renderer
+is MPL-2.0 too, so effects can be ported.
+
+| Step | What the player gets |
+|---|---|
+| **G1 Core** | materials, sun shadows, many lights, sky, weather, walking characters, cab screens; every frame already comes with depth, motion vectors and a jittered camera |
+| **G2 Clean picture** | temporal anti-aliasing, dynamic resolution, ambient occlusion, screen-space reflections, automatic exposure |
+| **G3 Upscaling** | **DLSS** and DLAA on NVIDIA RTX, **FSR** on any card, both with a sharpness setting |
+| **G4 Nature** | grass, snow with tracks, puddles, rain and wipers on the windscreen, particles, smoke |
+| **G5 Light** | ray-traced shadows, reflections and ambient light with DLSS ray reconstruction, for cards that can do it |
+| **G6 Frame generation** | DLSS and FSR frame generation, once a way through `wgpu` is proven |
+
+- **DLSS** through the `dlss_wgpu` crate (7.0.0 works with `wgpu` 31, on Vulkan). It needs NVIDIA's SDK, whose licence somebody
+  has to accept and which is not in the repository, so it is an optional feature: RuSzyna builds and runs without it.
+- **Nobody is left behind.** Every step has a setting, and the game stays playable on integrated graphics.
+- **Ray tracing in `wgpu` is experimental**, so G5 comes after everything that helps every player.
+- A step is finished when screenshots of the same places and frame times of both games have been compared.
+
 ## 8. Easy building
 
 **Goal: from `git clone` to a working window in 10 minutes on an ordinary computer, without CMake and vcpkg.**
