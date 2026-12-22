@@ -14,7 +14,9 @@ rsz-core.workspace = true
 rsz-text.workspace = true
 thiserror.workspace = true
 bytemuck.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-tempfile.workspace = true
+rayon.workspace = true
+walkdir.workspace = true
