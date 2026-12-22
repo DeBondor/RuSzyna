@@ -4215,6 +4215,7 @@ name = "rsz-brakes"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "rsz-core",
  "serde",
  "serde_json",
 ]
