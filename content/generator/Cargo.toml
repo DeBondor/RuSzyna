@@ -1,0 +1,25 @@
+[package]
+name = "content-generator"
+description = "Writes Testowo, the small world of RuSzyna's own: scenery, models, textures and vehicles"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+# The crate stands alone until it becomes a member of the workspace of RuSzyna; then this table goes away.
+[workspace]
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+png = "0.18.0"
+
+[dev-dependencies]
+rsz-core = { path = "../../crates/rsz-core" }
+rsz-text = { path = "../../crates/rsz-text" }
+rsz-texture = { path = "../../crates/rsz-texture" }
+rsz-walk = { path = "../../crates/rsz-walk" }
