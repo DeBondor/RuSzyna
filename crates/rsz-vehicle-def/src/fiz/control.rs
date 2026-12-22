@@ -98,8 +98,8 @@ data! {
         pub down_delay: f64,
         /// The motors go over from series without opening their circuit.
         pub fast_serial_circuit: bool,
-        /// The motors can run in parallel backwards.
-        pub parallel_backwards: bool = true,
+        /// How many parallel branches of motors there can be at most in driving backwards.
+        pub backwards_branches: i32 = 1,
         /// The cab is activated by itself on moving to it.
         pub automatic_cab_activation: bool = true,
         /// What happens on leaving a cab, the sum of: 1 emergency brake, 2 mirrors, 4 pantographs up, 8 red markers, 16
@@ -319,8 +319,8 @@ data! {
         pub stand_delay: f64,
         /// The speed under which it counts as standing [km/h].
         pub stand_max_speed: f64,
-        /// The warning signal sounds in the emergency brake.
-        pub emergency_brake_warning: bool,
+        /// The horns which sound in an emergency brake while moving, the sum of 1 and 2 for the low and the high one, 4 for the third.
+        pub emergency_brake_horns: i32,
         /// The vehicle has the ETCS of level 1.
         pub etcs_level1: bool,
         /// The vehicle has the ETCS of level 2.
@@ -383,7 +383,7 @@ fn controllers(control: &mut Control, line: &Line) {
 
     line.set(&mut control.main_positions, "MCPN");
     line.set(&mut control.second_positions, "SCPN");
-    line.set(&mut control.second_in_main, "SCIM");
+    control.second_in_main = line.or("SCIM", 0) != 0;
     line.set(&mut control.max_direction_change_position, "DirChangeMaxPos");
     control.auto_relay = match line.text("AutoRelay").map(str::to_ascii_lowercase).as_deref() {
         Some("optional") => AutoRelay::Optional,
@@ -423,7 +423,7 @@ fn controllers(control: &mut Control, line: &Line) {
     line.set(&mut control.delay, "SCDelay");
     control.down_delay = line.or("SCDDelay", control.delay);
     control.fast_serial_circuit = line.or("FSCircuit", false);
-    line.set(&mut control.parallel_backwards, "BackwardsBranchesAllowed");
+    line.set(&mut control.backwards_branches, "BackwardsBranchesAllowed");
     line.set(&mut control.automatic_cab_activation, "AutomaticCabActivation");
     line.set(&mut control.inactive_cab, "InactiveCabFlag");
     line.set(&mut control.hide_direction_when_moving, "HideDirStatusWhenMoving");
@@ -574,7 +574,7 @@ pub(super) fn security(def: &mut FizDef, line: &Line) {
     if security.stand_delay > 0.0 && security.stand_max_speed <= 0.0 {
         line.at().warning("Security: StandAwareDelay without StandMaxSpeed: the vigilance device never resets itself standing");
     }
-    line.set(&mut security.emergency_brake_warning, "EmergencyBrakeWarningSignal");
+    line.set(&mut security.emergency_brake_horns, "EmergencyBrakeWarningSignal");
     let protection = line.text("AtpSystems").map(str::to_ascii_lowercase).unwrap_or_default();
     security.etcs_level1 = protection.contains("etcsl1");
     security.etcs_level2 = protection.contains("etcsl2");

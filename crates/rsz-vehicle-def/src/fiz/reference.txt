@@ -48,7 +48,7 @@ dimPositions.*.isDimmed lights.dimmer.*.dimmed
 dimPositions.*.isHighBeam lights.dimmer.*.high_beam
 modernDimmerDefaultPosition lights.default_dimmer
 modernDimmerCanCycle lights.dimmer_cycles
-enableModernDimmer control.switches.modern_dimmer
+enableModernDimmerValue control.switches.modern_dimmer
 wipers.config.positions wipers.positions
 wipers.config.defaultPosition wipers.default_position
 wipers.config.angle wipers.angle
@@ -222,7 +222,7 @@ Couplers.*.control_type couplers.*.control_type
 maxTachoSpeed control.max_tacho_speed
 MainCtrlPosNo control.main_positions
 scndCtrlPosNo control.second_positions
-ScndInMain control.second_in_main
+ScndInMain !second_in_main
 CoupledCtrl control.coupled
 HasCamshaft control.camshaft
 autoRelayType control.auto_relay None,Always,Optional
@@ -231,7 +231,7 @@ CtrlDelay control.delay
 CtrlDownDelay control.down_delay
 mainCtrlMaxDirChangePos control.max_direction_change_position
 FastSerialCircuit control.fast_serial_circuit
-BackwardsBranchesAllowed control.parallel_backwards
+BackwardsBranchesAllowed control.backwards_branches
 AutomaticCabActivation control.automatic_cab_activation
 InactiveCabFlag control.inactive_cab
 EIMCtrlType control.eim_controller Direct,Pace,Elf,List
@@ -247,10 +247,10 @@ FuelPump.start_type control.starts.fuel_pump @start
 OilPump.start_type control.starts.oil_pump @start
 WaterPump.start_type control.starts.water_pump @start
 CompartmentLights.start_type control.starts.compartment_lights @start
-MotorBlowers.0.start_type control.starts.motor_blowers @start
-pantographs.0.valve.start_type control.starts.pantograph_valve.start @start
-pantographs.0.valve.solenoid control.starts.pantograph_valve.solenoid
-pantographs.0.valve.spring control.starts.pantograph_valve.spring
+MotorBlowers.*.start_type control.starts.motor_blowers @start
+pantographs.*.valve.start_type control.starts.pantograph_valve.start @start
+pantographs.*.valve.solenoid control.starts.pantograph_valve.solenoid
+pantographs.*.valve.spring control.starts.pantograph_valve.spring
 pantographAir.valve.start_type control.starts.pantograph_ep_valve.start @start
 pantographAir.valve.solenoid control.starts.pantograph_ep_valve.solenoid
 pantographAir.valve.spring control.starts.pantograph_ep_valve.spring
@@ -335,7 +335,7 @@ SecuritySystem.cabsignal_enabled control.security.cab_signal
 SecuritySystem.separate_acknowledge control.security.separate_acknowledge
 SecuritySystem.radiostop_enabled control.security.radio_stop
 SecuritySystem.sifa_enabled control.security.sifa
-EmergencyBrakeWarningSignal control.security.emergency_brake_warning
+EmergencyBrakeWarningSignal control.security.emergency_brake_horns
 atp.config.etcsLevel1 control.security.etcs_level1
 atp.config.etcsLevel2 control.security.etcs_level2
 atp.config.etcsTrainInterface control.security.etcs_train_interface
@@ -540,5 +540,8 @@ AlterHeatPowerSource power.alternative_heating @source
 @source .EngineGenerator.revolutions_min .details.Generator.min_revolutions
 @source .EngineGenerator.revolutions_max .details.Generator.max_revolutions
 @source .RAccumulator.MaxCapacity .details.Accumulator.capacity
-@source .RPowerCable.SteamPressure .details.PowerCable.steam_pressure
 @source .PowerType .details.Internal None,Bio,Mechanical,Electric,Steam
+@source .RAccumulator.RechargeSource .details.Accumulator.recharged_by NotDefined,Internal,Transducer,Generator,Accumulator,CurrentCollector,PowerCable,Heater,Main
+brakes.config.pipeSection brakes.pipe_section
+UniCtrlNoPowerPos control.universal.no_power_position
+ReleaserEnabledOnlyAtNoPowerPos brakes.releaser_only_at_no_power

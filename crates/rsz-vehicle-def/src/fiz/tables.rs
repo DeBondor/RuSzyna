@@ -111,7 +111,9 @@ impl<'a> Row<'a> {
         let index = *line;
         *line += 1;
         if index >= capacity {
-            self.at.warning(format!("{} has more than {capacity} rows; this one is left out", self.table));
+            if index == capacity {
+                self.at.warning(format!("{} has more than {capacity} rows; those past them are left out", self.table));
+            }
             return;
         }
         if table.len() <= index {

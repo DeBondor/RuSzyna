@@ -24,6 +24,8 @@ const LEFT_OUT: &[&str] = &[
     "Name",
     "TypeName",
     "chkPath",
+    // the bytes it is kept in are those of the generator, if there was one before
+    "HeatingPowerSource.RPowerCable.SteamPressure",
     // worked out from others, or the state of a running vehicle
     "Couplers.*.physics.*",
     "TurboTest",
@@ -118,8 +120,7 @@ fn worked_out(def: &FizDef, what: &str) -> f64 {
         "method" => f64::from(brakes.friction_pair.id()) + rail,
         "delays" => brakes.available_delays.flags().into(),
         "modes" => brakes.available_modes.flags().into(),
-        "pipe_high" => brakes.pipe_high_pressure,
-        "anti_slip" => match brakes.anti_slip {
+                "anti_slip" => match brakes.anti_slip {
             AntiSlipBrake::None => 0.0,
             AntiSlipBrake::Manual => 1.0,
             AntiSlipBrake::Automatic => 2.0,
@@ -145,6 +146,15 @@ fn same(theirs: &str, ours: f64) -> bool {
 /// `None` where our type of source or part doesn't have the figure at all.
 fn compare(def: &FizDef, json: &Value, name: &Name, index: Option<i32>, theirs: &str) -> Option<Result<(), String>> {
     let told = |ours: &dyn std::fmt::Display, same: bool| Some(if same { Ok(()) } else { Err(ours.to_string()) });
+    if name.ours == "!second_in_main" {
+        return told(&def.control.second_in_main, (theirs != "0") == def.control.second_in_main);
+    }
+    if name.ours == "!pipe_high" {
+        let (theirs, ours) = (theirs.parse::<f64>().unwrap(), def.brakes.pipe_high_pressure);
+        // one which isn't given differs a little from vehicle to vehicle there
+        let near = if def.brakes.pipe_pressure_given { 0.0 } else { 0.01 };
+        return told(&ours, (theirs - ours).abs() <= near);
+    }
     if let Some(what) = name.ours.strip_prefix('!') {
         let ours = worked_out(def, what);
         return told(&ours, same(theirs, ours));
@@ -168,6 +178,7 @@ fn compare(def: &FizDef, json: &Value, name: &Name, index: Option<i32>, theirs: 
         match next {
             Some(next) => value = next,
             // rows the file doesn't have are zeroes in the C++
+            None if name.ours.ends_with("cab_light") => return told(&"no such row", theirs == "-1"),
             None => return told(&"no such row", theirs.is_empty() || same(theirs, 0.0)),
         }
     }
@@ -190,18 +201,23 @@ struct Found {
     differ: BTreeMap<String, Vec<String>>,
 }
 
-fn file(root: &Path, dumps: &Path, path: &Path, names: &[Name]) -> Found {
+/// `only`: the dumps are of vehicles which are set up, and just these fields of them are looked at.
+fn file(root: &Path, dumps: &Path, path: &Path, names: &[Name], only: &[&str]) -> Found {
     let mut found = Found::default();
     let inner = path.strip_prefix(dumps).unwrap().to_str().unwrap().replace('\\', "/");
     let (folder, file) = inner.trim_end_matches(".txt").rsplit_once('/').unwrap();
     let disk = Disk(root.to_owned());
     let diagnostics = Diagnostics::default();
     let reader = Reader::open(&disk, &format!("dynamic/{folder}/"), &format!("{file}.fiz"), &diagnostics).unwrap();
-    let def = Parser::default().read(reader).0.def;
+    let parser = Parser::default();
+    let def = if only.is_empty() { parser.read(reader).0.def } else { parser.run(reader) };
     let json = serde_json::to_value(&def).unwrap();
     let mut curves: BTreeMap<&str, Vec<(f64, f64)>> = BTreeMap::new();
     for line in fs::read_to_string(path).unwrap().lines().filter(|line| !line.starts_with('#')) {
         let Some((key, theirs)) = line.split_once('=') else { continue };
+        if !only.is_empty() && !only.contains(&key) {
+            continue;
+        }
         for (table, _) in tables(&def) {
             if let Some(argument) = key.strip_prefix(table).and_then(|key| key.strip_prefix('.')) {
                 curves.entry(table).or_default().push((argument.parse().unwrap(), theirs.parse().unwrap()));
@@ -228,11 +244,16 @@ fn file(root: &Path, dumps: &Path, path: &Path, names: &[Name]) -> Found {
         }
         found.compared += 1;
     }
+    if !only.is_empty() {
+        return found;
+    }
     for (table, curve) in tables(&def) {
         let mut theirs = curves.remove(table).unwrap_or_default();
         theirs.sort_by(|a, b| a.0.total_cmp(&b.0));
         found.compared += theirs.len();
-        if theirs != curve.points() {
+        // the dump has the arguments without their fractions
+        let ours: Vec<_> = curve.points().iter().map(|(argument, value)| (argument.trunc(), *value)).collect();
+        if theirs != ours {
             found.differ.entry(table.to_owned()).or_default().push(format!("{inner}: C++ {theirs:?}, here {curve:?}"));
         }
     }
@@ -248,11 +269,10 @@ fn tables(def: &FizDef) -> [(&'static str, &Curve); 4] {
     ]
 }
 
-#[test]
-#[ignore = "needs a MaSzyna installation and the dumps of tools/cpp-reference"]
-fn every_definition_reads_as_in_the_original() {
+/// Compares all the dumps of the folder the variable names.
+fn compare_all(variable: &str, only: &[&str]) {
     let folder = |variable| std::env::var_os(variable).map(PathBuf::from).filter(|path| path.is_dir());
-    let (Some(root), Some(dumps)) = (folder("RSZ_MASZYNA_DIR"), folder("RSZ_CPP_PARAMS_DIR")) else { return };
+    let (Some(root), Some(dumps)) = (folder("RSZ_MASZYNA_DIR"), folder(variable)) else { return };
     let files: Vec<PathBuf> = walkdir::WalkDir::new(&dumps)
         .into_iter()
         .filter_map(Result::ok)
@@ -260,7 +280,7 @@ fn every_definition_reads_as_in_the_original() {
         .filter(|path| path.extension().is_some_and(|ending| ending == "txt"))
         .collect();
     let names = names();
-    let all = files.par_iter().map(|path| file(&root, &dumps, path, &names)).reduce(Found::default, |mut all, one| {
+    let all = files.par_iter().map(|path| file(&root, &dumps, path, &names, only)).reduce(Found::default, |mut all, one| {
         all.compared += one.compared;
         for (name, values) in one.unknown {
             all.unknown.entry(name).or_default().extend(values);
@@ -285,4 +305,29 @@ fn every_definition_reads_as_in_the_original() {
         bad += 1;
     }
     assert_eq!(bad, 0, "see above");
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation and the dumps of tools/cpp-reference"]
+fn every_definition_reads_as_in_the_original() {
+    compare_all("RSZ_CPP_PARAMS_DIR", &[]);
+}
+
+/// `RSZ_CPP_SETUP_DIR` names a folder of dumps made with `--set-up`: what follows from the definition alone is the same.
+#[test]
+#[ignore = "needs a MaSzyna installation and the dumps of tools/cpp-reference --set-up"]
+fn every_definition_is_completed_as_in_the_original() {
+    let only = [
+        "brakes.config.valveVolume",
+        "brakes.config.pipeSection",
+        "HeatingPowerSource.SourceType",
+        "air.compressor.config.supply",
+        "UniCtrlNoPowerPos",
+        "SecuritySystem.MagnetLocation",
+        "lowVoltage.config.batteryStart",
+        "scndCtrlPosNo",
+        "modernDimmerDefaultPosition",
+        "LightsDefPos",
+    ];
+    compare_all("RSZ_CPP_SETUP_DIR", &only);
 }

@@ -5,3 +5,4 @@
 mod macros;
 
 pub mod fiz;
+pub mod sound;

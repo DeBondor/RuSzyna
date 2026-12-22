@@ -27,6 +27,7 @@ mod reference;
 #[cfg(test)]
 mod tests;
 mod types;
+mod valves;
 
 use std::collections::BTreeSet;
 use std::io;
@@ -47,6 +48,7 @@ pub use engine::*;
 pub use lights::*;
 pub use power::*;
 pub use types::*;
+pub use valves::*;
 
 use crate::macros::data;
 use line::{At, Line};
@@ -241,10 +243,10 @@ impl Parser {
     fn run(self, reader: Reader) -> FizDef {
         let (mut read, at) = self.read(reader);
         finish::finish(&mut read.def, read.circuit.read(at.diagnostics), &at);
-        for needed in ["Param.", "Dimensions:", "Wheels:"] {
-            if !read.sections.contains(needed) {
-                at.error(format!("the file has no {needed}; its values are those of no vehicle"));
-            }
+        let needed = ["Param.", "Dimensions:", "Wheels:"];
+        let missing: Vec<&str> = needed.into_iter().filter(|name| !read.sections.contains(name)).collect();
+        if !missing.is_empty() {
+            at.error(format!("the file describes no vehicle, for it has no {}", missing.join(" and no ")));
         }
         read.def
     }
@@ -263,6 +265,10 @@ impl Parser {
     }
 
     fn read_line(&mut self, text: &str, at: &At) {
+        // who made the file
+        if text.trim_start().starts_with("Author") {
+            return;
+        }
         if text.contains('#') {
             if !text.trim_start().starts_with('#') {
                 at.warning("the line is left out, for it has a #; a comment has to be on a line of its own, or after //");
@@ -340,6 +346,8 @@ impl Parser {
         }
         let line = Line::new(name, text, at.clone());
         read(&mut self.def, &line);
+        // most lists give the number of their rows, which few of the tables here care for
+        _ = line.text("Size");
         line.finish();
         match table {
             Table::PartLoad => _ = self.open.remove(&Table::FillSteps),
