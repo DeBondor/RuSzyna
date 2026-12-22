@@ -348,12 +348,13 @@ fn read_animation(input: &mut Input<'_>) -> Action {
 }
 
 fn read_lights(input: &mut Input<'_>) -> Action {
-    let mut lights = [None; 8];
+    const MOST: usize = 8;
+    let mut lights = [None; MOST];
     let mut index = 0;
     while next_parameter(input) {
         match lights.get_mut(index) {
             Some(light) => *light = Some(input.value_of_word("the state of a light")),
-            None if index == lights.len() => input.warning("an event sets 8 lights at most, the others are left out"),
+            None if index == MOST => input.warning("an event sets 8 lights at most, the others are left out"),
             None => {}
         }
         index += 1;

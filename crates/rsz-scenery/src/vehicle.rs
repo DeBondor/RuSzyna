@@ -196,6 +196,19 @@ impl Trainset {
         }
     }
 
+    /// Adds texts. Of two in one language the first stays.
+    pub(crate) fn add_assignments(&mut self, assignments: Vec<Assignment>) {
+        for assignment in assignments {
+            if self
+                .assignments
+                .iter()
+                .all(|other| other.language != assignment.language)
+            {
+                self.assignments.push(assignment);
+            }
+        }
+    }
+
     /// Reads the pairs of a language and a text after `assignment`.
     pub(crate) fn read_assignment(input: &mut Input<'_>) -> Vec<Assignment> {
         let start = input.location();
@@ -213,13 +226,10 @@ impl Trainset {
             if input.word.is_empty() {
                 continue;
             }
-            // of two texts in a language the first stays
-            if assignments.iter().all(|other| other.language != language) {
-                assignments.push(Assignment {
-                    language,
-                    text: input.word.clone(),
-                });
-            }
+            assignments.push(Assignment {
+                language,
+                text: input.word.clone(),
+            });
         }
         assignments
     }

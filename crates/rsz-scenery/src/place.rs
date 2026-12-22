@@ -119,13 +119,6 @@ pub(crate) struct Placement {
 }
 
 impl Placement {
-    pub fn new(place: Place) -> Self {
-        Self {
-            place,
-            ..Self::default()
-        }
-    }
-
     /// Opens an `origin` block; false when there are too many.
     pub fn open_origin(&mut self, offset: DVec3) -> bool {
         self.offsets.push(self.place.offset);

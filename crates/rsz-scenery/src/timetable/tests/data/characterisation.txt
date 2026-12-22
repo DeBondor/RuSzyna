@@ -1,0 +1,133 @@
+error 0
+Os1234|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|--nn|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|--nn
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|--nn
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-ynn
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-ynn
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|-ynn
+stream: eof false fail false at 1975
+
+error 0
+file|||||||0||0|----|0
+0: 0|-1|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|----
+stream: eof false fail false at 1
+
+error 0
+___________________________________________________________________|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|--nn|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|--nn
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|--nn
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-ynn
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-ynn
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|-ynn
+stream: eof false fail false at 1986
+
+error 0
+Os1234|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|--nn|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|--nn
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|--nn
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-ynn
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-ynn
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|-ynn
+stream: eof false fail false at 1929
+
+error 0
+Rodzaj|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|--nn|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|--nn
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|--nn
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-ynn
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-ynn
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|-ynn
+stream: eof false fail false at 1940
+
+error 0
+file|||||||0||0|----|0
+0: 0|-1|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|----
+stream: eof true fail true at 0
+
+error 0
+Os1234|||Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|----|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|----
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|----
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|----
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-y--
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-y--
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|-y--
+stream: eof false fail false at 1749
+
+error 0
+Os1234|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|y---|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|y---
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|y---
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|y---
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|yy--
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|yy--
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|yy--
+log: Bad timetable: unknown flag "ogrzewanie=tak" in row "Flagi" of Os1234
+log: Bad timetable: unknown value of stopien in "stopien=moze", expected tak or nie
+stream: eof false fail false at 1988
+
+error 0
+Os1234|Os|Drugi|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|--n-|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--n-
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|--n-
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|--n-
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-yn-
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-yn-
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|-yn-
+log: Bad timetable: row "Flagi" of Os1234 without the closing bracket
+stream: eof false fail false at 1972
+
+error 0
+Os1234|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|-n--|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|-n--
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|-n--
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|-n--
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-y--
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-y--
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|-y--
+log: Bad timetable: row "Flagi" of Os1234 without the closing bracket
+stream: eof false fail false at 1952
+
+error -5
+Os1234|Os|Halny|||||0||0|--nn|0
+0: 0|-1|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+stream: eof true fail true at 486
+
+error -9
+Os1234|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|75.5|EN57|0|--nn|0
+0: 0|-1|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+stream: eof false fail true at 844
+
+error 0
+Os1234|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|--nn|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+1: 1.13|60|Gorna|G\xF3rna|R,R-3,RT|1|-1|-1|12|47|0|false|-1|--nn
+2: 5.06|60|Srodkowa|Srodkowa|R-3,R4|1|12|54|12|55|1|false|4|--nn
+3: 0|50|Mijanka|Mijanka|R4,R5,R10,R11|1|-1|-1|12|58.5|0|false|10|--nn
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|--nn
+5: 9.16|70|Dolna|Dolna|R3,@|2|13|1|13|1|6|false|3|--nn
+stream: eof false fail false at 1975
+
+error 0
+Os1234|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|--nn|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|--nn
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|--nn
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-ynn
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-ynn
+5: 0|70|R3,@|R3,@||0|-1|-1|13|0|0|false|-1|-ynn
+stream: eof true fail true at 1976
+
+error -4
+Os1234|Os|Halny|Gorna|Dolna|G\xF3rna|Dolna|60|EN57|120.5|--nn|5
+0: 0|60|nowhere|nowhere||1|-1|-1|-1|-1|0|false|-1|--nn
+1: 1.13|60|Gorna|G\xF3rna|R2H|1|-1|-1|12|47|0|false|2|--nn
+2: 5.06|60|Srodkowa|Srodkowa|po,R1,R2|1|12|54|12|55|1|false|1|--nn
+3: 0|50|Mijanka|Mijanka|pt,R11,Rx|1|-1|-1|12|58.5|0|true|-1|-ynn
+4: 7.5|50|Laka_Waska|\xA3\xB9ka_W\xB9ska||2|-1|3|13|0|4.5|false|-1|-ynn
+5: 0|-1|nowhere|nowhere||0|-1|0|13|0|0|false|-1|-ynn
+stream: eof true fail true at 1766
