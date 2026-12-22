@@ -1,0 +1,544 @@
+CategoryFlag !category
+trainType body.kind Generic,Emu,Dmu,Et22,Et40,Et41,Et42,Ep05,Sn61,PseudoDiesel,Skoda181
+emptyMass body.empty_mass
+mred body.rotating_mass
+vmax body.max_speed
+Power body.power
+SandCapacity body.sand_capacity
+LightPower body.light_power
+Dim.L body.length
+Dim.H body.height
+Dim.W body.width
+Cx body.drag
+Floor body.floor
+wheelDiameter wheels.diameter
+WheelDiameterL wheels.leading_diameter
+WheelDiameterT wheels.trailing_diameter
+TrackW wheels.gauge
+AxleInertialMoment wheels.inertia
+AxleArangement wheels.axle_arrangement
+nPoweredAxles wheels.powered_axles
+nAxles wheels.axles
+BearingType wheels.roller_bearings
+aDist wheels.bogie_axle_distance
+bDist wheels.bogie_distance
+rMin wheels.min_curve_radius
+LoadAttributes.*.name load.accepted.*.name
+LoadAttributes.*.offset_min load.accepted.*.min_offset
+maxLoad load.max
+LoadQuantity load.quantity
+OverLoadFactor load.overload_factor
+LoadSpeed load.loading_speed
+UnLoadSpeed load.unloading_speed
+refR lights.headlights.red
+refG lights.headlights.green
+refB lights.headlights.blue
+dimMultiplier lights.headlights.dimmed
+normMultiplier lights.headlights.normal
+highDimMultiplier lights.headlights.high_beam_dimmed
+highMultiplier lights.headlights.high_beam
+LightsPosNo lights.preset_positions
+LightsWrap lights.presets_wrap
+LightsDefPos lights.default_preset
+Lights.0.* lights.presets.*.front
+Lights.1.* lights.presets.*.rear
+LightsCabLight.* lights.presets.*.cab_light
+dimPositions.*.isOff lights.dimmer.*.off
+dimPositions.*.isDimmed lights.dimmer.*.dimmed
+dimPositions.*.isHighBeam lights.dimmer.*.high_beam
+modernDimmerDefaultPosition lights.default_dimmer
+modernDimmerCanCycle lights.dimmer_cycles
+enableModernDimmer control.switches.modern_dimmer
+wipers.config.positions wipers.positions
+wipers.config.defaultPosition wipers.default_position
+wipers.config.angle wipers.angle
+wipers.config.drive wipers.drive Electric,Pneumatic
+wipers.config.control wipers.control Common,Single
+wipers.config.minPressure wipers.min_pressure
+wipers.config.manualStrokeTime wipers.manual_stroke_time
+wipers.config.cabWipers wipers.cab_wipers
+wipers.config.schemes.*.mask wipers.schemes.*.mask
+wipers.config.schemes.*.strokeTime wipers.schemes.*.stroke_time
+wipers.config.schemes.*.interval wipers.schemes.*.interval
+wipers.config.schemes.*.outBackDelay wipers.schemes.*.out_back_delay
+air.compressor.config.minPressure air.compressor.min_pressure
+air.compressor.config.maxPressure air.compressor.max_pressure
+air.compressor.config.minPressureCabA air.compressor.min_pressure_cab_a
+air.compressor.config.maxPressureCabA air.compressor.max_pressure_cab_a
+air.compressor.config.minPressureCabB air.compressor.min_pressure_cab_b
+air.compressor.config.maxPressureCabB air.compressor.max_pressure_cab_b
+air.compressor.config.cabDependent air.compressor.cab_dependent
+air.compressor.config.speed air.compressor.speed
+air.compressor.config.supply air.compressor.supply MainCircuit,ConverterManual,Converter,Engine,FrontUnitConverter,RearUnitConverter
+air.compressor.config.startDelay air.compressor.start_delay
+air.compressor.config.tankValve air.compressor.tank_valve
+air.compressor.config.start air.compressor.start @start
+air.compressor.config.listPositions air.compressor.preset_positions
+air.compressor.config.listDefaultPosition air.compressor.default_preset
+air.compressor.config.listWraps air.compressor.presets_wrap
+air.compressor.config.list.0.* air.compressor.presets.*-1.allow
+air.compressor.config.list.1.* air.compressor.presets.*-1.speed_factor
+air.compressor.config.list.2.* air.compressor.presets.*-1.min_factor
+air.compressor.config.list.3.* air.compressor.presets.*-1.max_factor
+air.config.leakRate air.leak_rate
+air.config.mainReservoirVolume air.main_reservoir_volume
+brakes.config.kind brakes.system Individual,Pneumatic,ElectroPneumatic
+brakes.config.localKind brakes.local None,Manual,Pneumatic,Hydraulic
+brakes.config.subsystem brakes.subsystem None,W,K,KK,Hik,ESt,KE,LSt,MT,Dako
+brakes.config.distributorType brakes.distributor NoValve,W,W_Lu_VI,W_Lu_L,W_Lu_XR,K,Kg,Kp,Kss,Kkg,Kkp,Kks,Hikg1,Hikss,Hikp1,KE,SW,EStED,NESt3,ESt3,LSt,ESt4,ESt3AL2,EP1,EP2,M483,CV1_L_TR,CV1,CV1_R,Other
+brakes.config.distributorSize brakes.distributor_size
+brakes.config.distributorParameters brakes.distributor_parameters
+brakes.config.driverValveType brakes.handle @handle
+brakes.config.independentValveType brakes.independent_handle @handle
+brakes.config.independentTraxx brakes.independent_traxx
+brakes.config.driverValveSettings.manualOverload brakes.handle_settings.manual_overload
+brakes.config.driverValveSettings.automaticOverload brakes.handle_settings.automatic_overload
+brakes.config.driverValveSettings.genericParameter1 brakes.handle_settings.parameter1
+brakes.config.driverValveSettings.genericParameter2 brakes.handle_settings.parameter2
+brakes.config.driverValveSettings.overloadMaxPressure brakes.handle_settings.overload_max_pressure
+brakes.config.driverValveSettings.overloadPressureDecrease brakes.handle_settings.overload_pressure_decrease
+brakes.config.pressureTable.*.PipePressureVal brakes.pressure_table.*.pipe
+brakes.config.pressureTable.*.BrakePressureVal brakes.pressure_table.*.cylinder
+brakes.config.pressureTable.*.FlowSpeedVal brakes.pressure_table.*.flow_speed
+brakes.config.handlePositions brakes.handle_positions
+brakes.config.maxForce brakes.max_force
+brakes.config.maxCylinderPressure.0 brakes.max_cylinder_pressure.local
+brakes.config.maxCylinderPressure.1 brakes.max_cylinder_pressure.tare
+brakes.config.maxCylinderPressure.2 brakes.max_cylinder_pressure.medium
+brakes.config.maxCylinderPressure.3 brakes.max_cylinder_pressure.loaded
+brakes.config.maxCylinderPressure.4 brakes.max_cylinder_pressure.anti_slip
+brakes.config.pressureToForce brakes.pressure_to_force
+brakes.config.maxPressureMass brakes.max_pressure_mass
+brakes.config.trackBrakeForce brakes.track_brake_force
+brakes.config.method !method
+brakes.config.blocksPerAxle brakes.blocks_per_axle
+brakes.config.rapidRatio brakes.rapid_ratio
+brakes.config.rapidSpeed brakes.rapid_speed
+brakes.config.rapidOnSpeed brakes.rapid_on_speed
+brakes.config.rapidOffSpeed brakes.rapid_off_speed
+brakes.config.cylinderVolume brakes.cylinder_volume
+brakes.config.cylinders.count brakes.cylinders.count
+brakes.config.cylinders.radius brakes.cylinders.radius
+brakes.config.cylinders.stroke brakes.cylinders.stroke
+brakes.config.cylinders.leverRatio.* brakes.cylinders.lever_ratio.*
+brakes.config.cylinders.springForce brakes.cylinders.spring_force
+brakes.config.cylinders.slackAdjusterForce brakes.cylinders.slack_adjuster_force
+brakes.config.cylinders.riggingEfficiency brakes.cylinders.rigging_efficiency
+brakes.config.valveVolume brakes.valve_volume
+brakes.config.delays.* brakes.delays.*
+brakes.config.availableDelays !delays
+brakes.config.availableOperatingModes !modes
+brakes.config.pipeHighPressure !pipe_high
+brakes.config.pipeLowPressure brakes.pipe_low_pressure
+brakes.config.antiSlipType !anti_slip
+brakes.config.universalButtonActions.* brakes.universal_buttons.*
+brakes.config.emergencyCutsOffDriverValve brakes.emergency_cuts_off_handle
+brakes.config.hasHandBrake brakes.hand_brake
+brakes.holding.deceleration brakes.holding.deceleration
+brakes.holding.releaseDelay brakes.holding.release_delay
+brakes.pipeLock.offPressure brakes.pipe_lock.off_pressure
+brakes.pipeLock.onPressure brakes.pipe_lock.on_pressure
+brakes.pipeLock.unlockHandlePosition brakes.pipe_lock.unlock_position
+brakes.blending.edFirstDelay brakes.blending.ed_first_delay
+brakes.blending.edNextDelay brakes.blending.ed_next_delay
+brakes.blending.edForceFactor brakes.blending.ed_force_factor
+brakes.blending.epCorrection brakes.blending.ep_correction
+brakes.blending.maxDeceleration brakes.blending.max_deceleration
+brakes.blending.maxSpeed brakes.blending.max_speed
+brakes.blending.minSpeed brakes.blending.min_speed
+brakes.blending.minEdDemand brakes.blending.min_ed_demand
+brakes.blending.referenceSpeed brakes.blending.reference_speed
+brakes.blending.loadCorrection brakes.blending.load_correction
+brakes.blending.epCorrectionTime brakes.blending.ep_correction_time
+brakes.emuDynamic.checkedCoupler brakes.emu_dynamic.checked_coupler
+brakes.emuDynamic.epMaxSpeed brakes.emu_dynamic.ep_max_speed
+brakes.emuDynamic.epMinCurrent brakes.emu_dynamic.ep_min_current
+brakes.emuDynamic.epDelay brakes.emu_dynamic.ep_delay
+brakes.electrodynamic.type brakes.dynamic.kind @dynamic
+brakes.electrodynamic.ammeters brakes.dynamic.ammeters
+brakes.electrodynamic.controllerPositions brakes.dynamic.controller_positions
+brakes.electrodynamic.resistance brakes.dynamic.resistance
+brakes.electrodynamic.resistance1 brakes.dynamic.resistance1
+brakes.electrodynamic.resistance2 brakes.dynamic.resistance2
+brakes.electrodynamic.resistorFansSustain brakes.dynamic.fans_sustain_time
+brakes.electrodynamic.resistorPassiveMaxCurrent brakes.dynamic.passive_max_current
+brakes.electrodynamic.splitFromPneumatic brakes.dynamic.split_from_pneumatic
+brakes.spring.isReady brakes.spring.present
+brakes.spring.controlCouplings brakes.spring.control_couplings
+brakes.spring.cutsOffDrive brakes.spring.cuts_off_drive
+brakes.spring.cylinder.Cap brakes.spring.volume
+brakes.spring.driveEmergencySpeed brakes.spring.drive_emergency_speed
+brakes.spring.maxForce brakes.spring.max_force
+brakes.spring.maxSetPressure brakes.spring.max_set_pressure
+brakes.spring.minForcePressure brakes.spring.min_force_pressure
+brakes.spring.pressureOff brakes.spring.pressure_off
+brakes.spring.pressureOn brakes.spring.pressure_on
+brakes.spring.releasesParking brakes.spring.releases_parking
+brakes.spring.releasesParkingWithDoorOpen brakes.spring.releases_parking_with_door_open
+brakes.spring.resetPressure brakes.spring.reset_pressure
+brakes.spring.valveOffArea brakes.spring.valve_off_area
+brakes.spring.valveOnArea brakes.spring.valve_on_area
+brakes.spring.valvePneumaticArea brakes.spring.valve_pneumatic_area
+Doors.open_control doors.open_control @doors
+Doors.close_control doors.close_control @doors
+Doors.open_rate doors.open_rate
+Doors.open_delay doors.open_delay
+Doors.close_rate doors.close_rate
+Doors.close_delay doors.close_delay
+Doors.type doors.kind -,Shift,Rotate,Fold,Plug
+Doors.range doors.range
+Doors.range_out doors.range_out
+Doors.step_type !step
+Doors.step_rate doors.step_rate
+Doors.step_range doors.step_range
+Doors.has_lock doors.has_lock
+Doors.has_warning doors.has_warning
+Doors.has_autowarning doors.has_auto_warning
+Doors.auto_duration doors.auto_duration
+Doors.auto_velocity doors.auto_velocity
+Doors.auto_include_remote doors.auto_include_remote
+Doors.permit_needed doors.permit_needed
+Doors.closure_signal doors.closure_signal
+Doors.permit_presets.* doors.permit_presets.*
+Doors.permit_preset doors.permit_preset
+Doors.voltage doors.voltage
+DoorsOpenWithPermitAfter doors.open_with_permit_after
+doorsPermitLightBlinking doors.permit_light_blinking
+MirrorMaxShift mirrors.max_shift
+MirrorVelClose mirrors.close_velocity
+Couplers.*.SpringKB couplers.*.buffer_stiffness
+Couplers.*.DmaxB couplers.*.buffer_travel
+Couplers.*.FmaxB couplers.*.buffer_force
+Couplers.*.SpringKC couplers.*.draw_stiffness
+Couplers.*.DmaxC couplers.*.draw_travel
+Couplers.*.FmaxC couplers.*.draw_force
+Couplers.*.beta couplers.*.beta
+Couplers.*.CouplerType couplers.*.kind None,Articulated,Bare,Chain,Screw,Automatic
+Couplers.*.AutomaticCouplingFlag couplers.*.automatic
+Couplers.*.AllowedFlag couplers.*.allowed
+Couplers.*.PowerFlag couplers.*.power
+Couplers.*.PowerCoupling couplers.*.power_coupling
+Couplers.*.control_type couplers.*.control_type
+maxTachoSpeed control.max_tacho_speed
+MainCtrlPosNo control.main_positions
+scndCtrlPosNo control.second_positions
+ScndInMain control.second_in_main
+CoupledCtrl control.coupled
+HasCamshaft control.camshaft
+autoRelayType control.auto_relay None,Always,Optional
+initialCtrlDelay control.initial_delay
+CtrlDelay control.delay
+CtrlDownDelay control.down_delay
+mainCtrlMaxDirChangePos control.max_direction_change_position
+FastSerialCircuit control.fast_serial_circuit
+BackwardsBranchesAllowed control.parallel_backwards
+AutomaticCabActivation control.automatic_cab_activation
+InactiveCabFlag control.inactive_cab
+EIMCtrlType control.eim_controller Direct,Pace,Elf,List
+EIMCtrlAdditionalZeros control.eim_additional_zeros
+eimCtrlEmergency control.eim_emergency
+HideDirStatusSpeed control.hide_direction_speed
+HideDirStatusWhenMoving control.hide_direction_when_moving
+isDoubleClickForMeasureNeeded control.distance_counter_double_press
+ScndS control.shunt_in_series
+ScndCtrlResistiveLock control.shunt_resistive_lock
+fieldShuntSwitch control.field_shunt_switch
+FuelPump.start_type control.starts.fuel_pump @start
+OilPump.start_type control.starts.oil_pump @start
+WaterPump.start_type control.starts.water_pump @start
+CompartmentLights.start_type control.starts.compartment_lights @start
+MotorBlowers.0.start_type control.starts.motor_blowers @start
+pantographs.0.valve.start_type control.starts.pantograph_valve.start @start
+pantographs.0.valve.solenoid control.starts.pantograph_valve.solenoid
+pantographs.0.valve.spring control.starts.pantograph_valve.spring
+pantographAir.valve.start_type control.starts.pantograph_ep_valve.start @start
+pantographAir.valve.solenoid control.starts.pantograph_ep_valve.solenoid
+pantographAir.valve.spring control.starts.pantograph_ep_valve.spring
+pantographAir.config.compressorStart control.starts.pantograph_compressor @start
+pantographAir.config.autoValve control.starts.pantograph_auto_valve
+lineBreaker.config.start control.starts.line_breaker @start
+lineBreaker.config.initTime control.starts.line_breaker_init_time
+lineBreaker.config.pantographsRequireIt control.starts.pantographs_require_line_breaker
+lineBreaker.config.jointStart engine.joint_start
+converter.config.start control.starts.converter @start
+converter.config.startDelay control.starts.converter_delay
+converter.config.overloadRelayStart control.starts.converter_overload_relay @start
+converter.config.overloadRelayOffWithLineBreaker control.starts.converter_overload_with_line_breaker
+converter.config.switchType control.switches.converter
+lineContactors.config.switchType control.switches.line_contactors
+lineContactors.config.interlock control.starts.line_contactors_interlock None,Converter,MotorBlowers
+pantographCircuit.config.switchType control.switches.pantograph
+pantographCircuit.presets.first control.switches.pantograph_presets
+protection.config.groundStart control.starts.ground_relay @start
+protection.config.hasPressureSwitch engine.pressure_switch.present
+protection.config.pressureSwitchWatchesCylinders engine.pressure_switch.watches_cylinders
+protection.config.pipeOff engine.pressure_switch.pipe_off
+protection.config.pipeOn engine.pressure_switch.pipe_on
+protection.config.excitationOnly engine.pressure_switch.excitation_only
+lowVoltage.config.nominalBatteryVoltage power.battery_voltage
+lowVoltage.config.batteryStart control.starts.battery @start
+lowVoltage.config.batteryButtonImpulse control.starts.battery_button_impulse
+lowVoltage.config.batteryButtonHeld control.starts.battery_button_held
+lowVoltage.config.batteryButtonHoldTime control.starts.battery_button_hold_time
+trainHeating.config.switchImpulse heating.switch_impulse
+trainHeating.config.power heating.power
+trainHeating.config.engineRpm heating.engine_rpm
+UniversalResetButtonFlag.* control.switches.reset_buttons.*
+UniCtrlListSize control.universal.size
+UniCtrlIntegratedBrakeCtrl control.universal.integrated_brake
+UniCtrlIntegratedBrakePNCtrl control.universal.integrated_pneumatic_brake
+uniCtrlIntegratedLocalBrakeCtrl control.universal.integrated_local_brake
+uniCtrlValStep control.universal.step
+UniCtrlList.*.mode control.universal.positions.*.mode
+UniCtrlList.*.MinCtrlVal control.universal.positions.*.min
+UniCtrlList.*.MaxCtrlVal control.universal.positions.*.max
+UniCtrlList.*.SetCtrlVal control.universal.positions.*.target
+UniCtrlList.*.SpeedUp control.universal.positions.*.speed_up
+UniCtrlList.*.SpeedDown control.universal.positions.*.speed_down
+UniCtrlList.*.ReturnPosition control.universal.positions.*.return_position
+UniCtrlList.*.NextPosFastInc control.universal.positions.*.next_fast
+UniCtrlList.*.PrevPosFastDec control.universal.positions.*.previous_fast
+speedCtrl control.speed_control.present
+SpeedCtrlDelay control.speed_control.delay
+speedCtrlTypeTime control.speed_control.by_time
+SpeedCtrlAutoTurnOffFlag control.speed_control.auto_off
+SpeedCtrlButtons.* control.speed_control.buttons.*
+SpeedCtrlUnit.ManualStateOverride control.speed_control.manual_override
+SpeedCtrlUnit.BrakeIntervention control.speed_control.brake_intervention
+SpeedCtrlUnit.BrakeInterventionVel control.speed_control.brake_intervention_velocity
+SpeedCtrlUnit.InitialPower control.speed_control.initial_power
+SpeedCtrlUnit.FullPowerVelocity control.speed_control.full_power_velocity
+SpeedCtrlUnit.StartVelocity control.speed_control.start_velocity
+SpeedCtrlUnit.VelocityStep control.speed_control.velocity_step
+SpeedCtrlUnit.PowerStep control.speed_control.power_step
+SpeedCtrlUnit.MinPower control.speed_control.min_power
+SpeedCtrlUnit.MaxPower control.speed_control.max_power
+SpeedCtrlUnit.MinVelocity control.speed_control.min_velocity
+SpeedCtrlUnit.MaxVelocity control.speed_control.max_velocity
+SpeedCtrlUnit.Offset control.speed_control.offset
+SpeedCtrlUnit.FactorPpos control.speed_control.gain_p_drive
+SpeedCtrlUnit.FactorPneg control.speed_control.gain_p_brake
+SpeedCtrlUnit.FactorIpos control.speed_control.gain_i_drive
+SpeedCtrlUnit.FactorIneg control.speed_control.gain_i_brake
+SpeedCtrlUnit.PowerUpSpeed control.speed_control.power_up_speed
+SpeedCtrlUnit.PowerDownSpeed control.speed_control.power_down_speed
+SecuritySystem.AwareDelay control.security.aware_delay
+SecuritySystem.AwareMinSpeed control.security.aware_min_speed
+SecuritySystem.SoundSignalDelay control.security.sound_delay
+SecuritySystem.EmergencyBrakeDelay control.security.emergency_brake_delay
+SecuritySystem.MaxHoldTime control.security.max_hold_time
+SecuritySystem.MagnetLocation control.security.magnet_location
+SecuritySystem.CabDependent control.security.cab_dependent
+SecuritySystem.AwareOffInShuntMode control.security.off_in_shunt_mode
+SecuritySystem.vigilance_enabled control.security.vigilance
+SecuritySystem.cabsignal_enabled control.security.cab_signal
+SecuritySystem.separate_acknowledge control.security.separate_acknowledge
+SecuritySystem.radiostop_enabled control.security.radio_stop
+SecuritySystem.sifa_enabled control.security.sifa
+EmergencyBrakeWarningSignal control.security.emergency_brake_warning
+atp.config.etcsLevel1 control.security.etcs_level1
+atp.config.etcsLevel2 control.security.etcs_level2
+atp.config.etcsTrainInterface control.security.etcs_train_interface
+atp.config.tractionCutOff control.security.etcs_traction_cut_off
+aiHintPantstate control.ai.pantographs
+aiHintShuntPantstate control.ai.shunting_pantographs
+AIHintPantUpIfIdle control.ai.pantographs_up_if_idle
+aiHintLocalBrakeAccFactor control.ai.local_brake_factor
+EngineType engine.kind @engine
+nmax engine.max_revolutions
+Ftmax engine.max_force
+ShuntModeAllow engine.shunt_mode
+anPos engine.shunt_mode_ratio
+engageupspeed engine.engage_up_speed
+engagedownspeed engine.engage_down_speed
+Transmision.NToothM engine.transmission.motor_teeth
+Transmision.NToothW engine.transmission.wheel_teeth
+Transmision.Ratio engine.transmission.ratio
+Transmision.Efficiency engine.transmission.efficiency
+MotorBlowers.*.speed engine.motor_blowers.speed
+MotorBlowers.*.sustain_time engine.motor_blowers.sustain_time
+MotorBlowers.*.min_start_velocity engine.motor_blowers.min_start_velocity
+NominalVoltage power.nominal_voltage
+windingRes series.winding_resistance
+CircuitRes series.circuit_resistance
+IminLo series.min_current_low
+IminHi series.min_current_high
+imaxLo series.max_current_low
+imaxHi series.max_current_high
+imin series.min_current
+Imax series.max_current
+TUHEX_Sum series.tuhex.sum
+TUHEX_Diff series.tuhex.difference
+TUHEX_MinIw series.tuhex.min_excitation
+TUHEX_MaxIw series.tuhex.max_excitation
+TUHEX_Sum1 series.tuhex.sum1
+TUHEX_Sum2 series.tuhex.sum2
+TUHEX_Sum3 series.tuhex.sum3
+TUHEX_Stages series.tuhex.stages
+RlistSize series.resistor_positions
+RVentType series.fans None,Manual,Automatic
+RVentnmax series.fan_max_revolutions
+RVentCutOff series.fan_cut_off
+RVentMinI series.fan_min_current
+RVentSpeed series.fan_acceleration
+RList.*.Relay series.resistors.*.relay
+RList.*.R series.resistors.*.resistance
+RList.*.Bn series.resistors.*.branches
+RList.*.Mn series.resistors.*.motors
+RList.*.AutoSwitch series.resistors.*.auto_switch
+RList.*.ScndAct series.resistors.*.shunt_stage
+MotorParam.*.mfi series.motor.*.mfi
+MotorParam.*.mIsat series.motor.*.m_isat
+MotorParam.*.mfi0 series.motor.*.mfi0
+MotorParam.*.fi series.motor.*.fi
+MotorParam.*.Isat series.motor.*.isat
+MotorParam.*.fi0 series.motor.*.fi0
+MotorParam.*.AutoSwitch series.motor.*.auto_switch
+MPTRelay.*.Iup series.shunt_relays.*.up
+MPTRelay.*.Idown series.shunt_relays.*.down
+FFListSize induction.frequencies_size
+FFEDListSize induction.braking_frequencies_size
+FFlist.*.v induction.frequencies.*.speed
+FFlist.*.freq induction.frequencies.*.frequency
+FFEDlist.*.v induction.braking_frequencies.*.speed
+FFEDlist.*.freq induction.braking_frequencies.*.frequency
+inductionMotor.logForce induction.log_force
+inductionMotor.inverterCount induction.inverter.count
+inductionMotor.inverterControlCouplings induction.inverter.control_couplings
+inductionMotor.converter.maxLinkVoltage induction.inverter.max_voltage
+inductionMotor.converter.brakingLinkVoltage induction.inverter.max_braking_voltage
+inductionMotor.converter.voltageDrop induction.inverter.voltage_drop
+inductionMotor.converter.noLoadCurrent induction.inverter.no_load_current
+inductionMotor.converter.voltsPerHertz induction.inverter.volts_per_hertz
+inductionMotor.converter.brakingVoltsPerHertz induction.inverter.braking_volts_per_hertz
+inductionMotor.motor.currentPerSlip induction.motor.current_per_slip
+inductionMotor.motor.maxSlipFrequency induction.motor.max_slip
+inductionMotor.motor.polePairs induction.motor.pole_pairs
+inductionMotor.motor.voltsPerHertz induction.motor.volts_per_hertz
+inductionMotor.motor.torquePerCurrent induction.motor.torque_per_current
+inductionMotor.motor.fieldCurrentRatio induction.motor.field_current_ratio
+inductionMotor.traction.startingForce induction.traction.starting_force
+inductionMotor.traction.forceDropPerSpeed induction.traction.force_drop
+inductionMotor.traction.maxPower induction.traction.max_power
+inductionMotor.traction.maxCurrent induction.traction.max_current
+inductionMotor.braking.maxForce induction.braking.max_force
+inductionMotor.braking.maxPower induction.braking.max_power
+inductionMotor.braking.cylinderPressureGain induction.braking.cylinder_pressure_gain
+inductionMotor.braking.offSpeed induction.braking.off_speed
+inductionMotor.braking.fullSpeed induction.braking.full_speed
+inductionMotor.braking.maxEpDeceleration induction.braking.max_ep_deceleration
+diesel.maxMoment diesel.max_moment
+diesel.maxMomentRevolutions diesel.max_moment_revolutions
+diesel.maxRevolutionsMoment diesel.max_revolutions_moment
+diesel.maxRevolutions diesel.max_revolutions
+diesel.nominalFill diesel.nominal_fill
+diesel.standingMoment diesel.standing_moment
+diesel.cutoffRevolutions diesel.cutoff_revolutions
+diesel.minRevolutions diesel.min_revolutions
+diesel.hydraulicMinRevolutions diesel.hydraulic_min_revolutions
+diesel.hydraulicMinRevolutionsFactor diesel.hydraulic_min_revolutions_factor
+diesel.retarderRevolutions diesel.retarder_revolutions
+diesel.governorAcceleration diesel.governor_acceleration
+diesel.fullEngageMinVelocity diesel.full_engage_velocity
+diesel.converterReleaseVelocity diesel.converter_release_velocity
+diesel.shaftInertia diesel.shaft_inertia
+diesel.revolutionsDecreaseRate diesel.revolutions_decrease_rate
+diesel.nominalFuelConsumptionRate diesel.nominal_fuel_rate
+diesel.fuelConsumption diesel.fuel_consumption
+diesel.clutchDiameter diesel.clutch_diameter
+diesel.clutchMaxForce diesel.clutch_max_force
+diesel.clutchFriction diesel.clutch_friction
+OilPump.pressure_minimum diesel.min_oil_pressure
+OilPump.pressure_maximum diesel.max_oil_pressure
+WaterHeater.config.temp_min diesel.heater_min_temperature
+WaterHeater.config.temp_max diesel.heater_max_temperature
+diesel.heat.auxiliary_water_circuit diesel.heat.auxiliary_circuit
+diesel.heat.fan_speed diesel.heat.fan_speed
+diesel.heat.fan_stages diesel.heat.fan_stages
+diesel.heat.kw diesel.heat.kw
+diesel.heat.kv diesel.heat.kv
+diesel.heat.kfe diesel.heat.kfe
+diesel.heat.kfs diesel.heat.kfs
+diesel.heat.kfo diesel.heat.kfo
+diesel.heat.kfo2 diesel.heat.kfo2
+diesel.heat.powerfactor diesel.heat.power_factor
+diesel.heat.engine.config.temp_max diesel.heat.engine_max_temperature
+diesel.heat.water.config.temp_min diesel.heat.water.min
+diesel.heat.water.config.temp_max diesel.heat.water.max
+diesel.heat.water.config.temp_cooling diesel.heat.water.cooling
+diesel.heat.water.config.temp_cooling_off diesel.heat.water.cooling_off
+diesel.heat.water.config.temp_flow diesel.heat.water.flow
+diesel.heat.water.config.shutters diesel.heat.water.shutters
+diesel.heat.water_aux.config.temp_min diesel.heat.auxiliary_water.min
+diesel.heat.water_aux.config.temp_max diesel.heat.auxiliary_water.max
+diesel.heat.water_aux.config.temp_cooling diesel.heat.auxiliary_water.cooling
+diesel.heat.water_aux.config.temp_cooling_off diesel.heat.auxiliary_water.cooling_off
+diesel.heat.water_aux.config.shutters diesel.heat.auxiliary_water.shutters
+diesel.heat.oil.config.temp_min diesel.heat.oil.min
+diesel.heat.oil.config.temp_max diesel.heat.oil.max
+torqueConverter.maxTorqueRatio diesel.torque_converter.max_torque_ratio
+torqueConverter.couplingPoint diesel.torque_converter.coupling_point
+torqueConverter.lockupTorque diesel.torque_converter.lockup_torque
+torqueConverter.lockupRate diesel.torque_converter.lockup_rate
+torqueConverter.unlockRate diesel.torque_converter.unlock_rate
+torqueConverter.fillRateIncrease diesel.torque_converter.fill_rate_increase
+torqueConverter.fillRateDecrease diesel.torque_converter.fill_rate_decrease
+torqueConverter.torqueInIn diesel.torque_converter.torque_in_in
+torqueConverter.torqueInOut diesel.torque_converter.torque_in_out
+torqueConverter.torqueOutOut diesel.torque_converter.torque_out_out
+torqueConverter.lockupSpeed diesel.torque_converter.lockup_speed
+torqueConverter.unlockSpeed diesel.torque_converter.unlock_speed
+torqueConverter.present !converter
+retarder.present !retarder
+retarder.placement diesel.torque_converter.retarder.placement
+retarder.torqueInIn diesel.torque_converter.retarder.torque_in_in
+retarder.maxTorque diesel.torque_converter.retarder.max_torque
+retarder.maxPower diesel.torque_converter.retarder.max_power
+retarder.fillRateIncrease diesel.torque_converter.retarder.fill_rate_increase
+retarder.fillRateDecrease diesel.torque_converter.retarder.fill_rate_decrease
+retarder.minVelocity diesel.torque_converter.retarder.min_velocity
+retarder.engageVelocity diesel.torque_converter.retarder.engage_velocity
+retarder.withIndividual diesel.torque_converter.retarder.with_individual
+Flat diesel_electric.flat
+Vhyp diesel_electric.hyperbola_speed
+Vadd diesel_electric.added_speed
+PowerCorRatio diesel_electric.power_factor
+RelayType diesel_electric.relay_type
+DElist.*.RPM diesel_electric.positions.*.rpm
+DElist.*.GenPower diesel_electric.positions.*.power
+DElist.*.Umax diesel_electric.positions.*.max_voltage
+DElist.*.Imax diesel_electric.positions.*.max_current
+SST.*.Umin diesel_electric.positions.*.shunt_mode.min_voltage
+SST.*.Umax diesel_electric.positions.*.shunt_mode.max_voltage
+SST.*.Pmin diesel_electric.positions.*.shunt_mode.min_power
+SST.*.Pmax diesel_electric.positions.*.shunt_mode.max_power
+EnginePowerSource power.engine @source
+SystemPowerSource power.system @source
+LightPowerSource power.light @source
+AlterLightPowerSource power.alternative_light @source
+HeatingPowerSource power.heating @source
+AlterHeatPowerSource power.alternative_heating @source
+@source .SourceType .kind NotDefined,Internal,Transducer,Generator,Accumulator,CurrentCollector,PowerCable,Heater,Main
+@source .MaxVoltage .max_voltage
+@source .MaxCurrent .max_current
+@source .IntR .internal_resistance
+@source .CollectorParameters.CollectorsNo .details.CurrentCollector.count
+@source .CollectorParameters.MinH .details.CurrentCollector.min_height
+@source .CollectorParameters.MaxH .details.CurrentCollector.max_height
+@source .CollectorParameters.CSW .details.CurrentCollector.contact_width
+@source .CollectorParameters.MinV .details.CurrentCollector.min_voltage
+@source .CollectorParameters.MaxV .details.CurrentCollector.max_voltage
+@source .CollectorParameters.InsetV .details.CurrentCollector.inset_voltage
+@source .CollectorParameters.OVP .details.CurrentCollector.overvoltage_relay
+@source .CollectorParameters.MinPress .details.CurrentCollector.min_pressure
+@source .CollectorParameters.MaxPress .details.CurrentCollector.max_pressure
+@source .CollectorParameters.FakePower .details.CurrentCollector.fake_power
+@source .CollectorParameters.PhysicalLayout .details.CurrentCollector.layout
+@source .CollectorParameters.PantographType .details.CurrentCollector.kind Akp4e,Dsa,Ec160,Wbl85
+@source .EngineGenerator.voltage_min .details.Generator.min_voltage
+@source .EngineGenerator.voltage_max .details.Generator.max_voltage
+@source .EngineGenerator.revolutions_min .details.Generator.min_revolutions
+@source .EngineGenerator.revolutions_max .details.Generator.max_revolutions
+@source .RAccumulator.MaxCapacity .details.Accumulator.capacity
+@source .RPowerCable.SteamPressure .details.PowerCable.steam_pressure
+@source .PowerType .details.Internal None,Bio,Mechanical,Electric,Steam
