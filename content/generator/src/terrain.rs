@@ -84,6 +84,19 @@ impl<'a> Land<'a> {
         (3.4 + 22.0 * a + 30.0 * b, 3.4 + 34.0 * a + 24.0 * b)
     }
 
+    /// How far to the left and to the right the ground is gravel.
+    fn bed(s: f64) -> (f64, f64) {
+        let (l, r) = Self::level(s);
+        // of the level ground of a station the side with the other tracks, or the platform
+        let (tracks, platform) = (9.4 / 22.0, 3.6 / 34.0);
+        let (left, right) = if s < 2000.0 {
+            (tracks, platform)
+        } else {
+            (3.6 / 30.0, 9.4 / 24.0)
+        };
+        (3.4 + (l - 3.4) * left, 3.4 + (r - 3.4) * right)
+    }
+
     /// The surface of the road over the crossing, whose axis crosses the line at a right angle.
     pub fn road(&self, right: f64) -> f64 {
         let track = self.line.at(CROSSING).at.y + RAIL - 0.02;
@@ -136,15 +149,20 @@ impl<'a> Land<'a> {
 
     fn across(s: f64) -> Vec<f64> {
         let (l, r) = Self::level(s);
+        let bed = Self::bed(s);
+        // where there is no other gravel the two lines are almost one
+        let (bed_l, bed_r) = (bed.0.min(l - 0.02), bed.1.min(r - 0.02));
         let left = ASIDE.iter().rev().map(|a| -l - a);
-        left.chain([0.0]).chain(ASIDE.iter().map(|a| r + a)).collect()
+        left.chain([-bed_l, 0.0, bed_r])
+            .chain(ASIDE.iter().map(|a| r + a))
+            .collect()
     }
 
     /// All surfaces, as statements of the scenery.
     pub fn text(&self) -> String {
         let sections = Self::sections();
         let mut out = String::new();
-        let lanes = 2 * ASIDE.len();
+        let lanes = 2 * ASIDE.len() + 2;
         // stretches of eight sections, cut at the portals
         let mut start = 0;
         let mut number = 0;
@@ -156,7 +174,7 @@ impl<'a> Land<'a> {
             }
             let covered = in_tunnel((sections[start] + sections[end]) * 0.5);
             for lane in 0..lanes {
-                let bed = lane + 1 == ASIDE.len() || lane == ASIDE.len();
+                let bed = lane == ASIDE.len() || lane == ASIDE.len() + 1;
                 let texture = if bed && !covered {
                     "testowo/zwir"
                 } else {

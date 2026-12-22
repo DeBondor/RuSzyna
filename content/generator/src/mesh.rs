@@ -515,7 +515,7 @@ impl Model {
             } => {
                 let _ = write!(
                     out,
-                    "diffuse: {r} {g} {b}\nselfillum: true\nnearattenstart: 0.5\nnearattenend: 1\nusenearatten: false\nfarattendecaytype: 1\nfarattenend: {}\nfalloffangle: {}\nhotspotangle: {}\n",
+                    "diffuse: {r} {g} {b}\nselfillum: true\nnearattenstart: 0.5\nnearattenend: 1\nusenearatten: false\nfarattendecaytype: 1\nfardecayradius: {}\nfalloffangle: {}\nhotspotangle: {}\n",
                     num(reach, 1),
                     num(cone, 1),
                     num(core, 1),

@@ -131,8 +131,13 @@ pub fn picture() -> Image {
         out.frame([x + 1, y + 1, w - 2, h - 2], 1, letters);
         let n = s.lines.len() as i64;
         let height = (h - 6) / n;
+        // all lines as large as the longest one can be
+        let longest = s.lines.iter().map(|l| l.chars().count()).max().unwrap_or(1) as i64;
+        let size = ((w - 8) / (longest * 6)).min(height / 11).max(1);
         for (i, line) in s.lines.iter().enumerate() {
-            out.text_in([x + 4, y + 3 + height * i as i64, w - 8, height], line, letters);
+            let left = x + (w - (line.chars().count() as i64 * 6 - 1) * size) / 2;
+            let top = y + 3 + height * i as i64 + (height - 11 * size) / 2;
+            out.text(left, top, size, line, letters);
         }
     }
     out
