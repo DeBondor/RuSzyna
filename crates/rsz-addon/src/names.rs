@@ -18,20 +18,19 @@ pub(crate) enum RawName {
 /// The upper half of the code page 852, in which the archives packed on a Polish Windows have their names.
 const CP852: [char; 128] = [
     '\u{c7}', '\u{fc}', '\u{e9}', '\u{e2}', '\u{e4}', '\u{16f}', '\u{107}', '\u{e7}', '\u{142}', '\u{eb}',
-    '\u{150}', '\u{151}', '\u{ee}', '\u{179}', '\u{c4}', '\u{106}', '\u{c9}', '\u{139}', '\u{13a}',
-    '\u{f4}', '\u{f6}', '\u{13d}', '\u{13e}', '\u{15a}', '\u{15b}', '\u{d6}', '\u{dc}', '\u{164}',
-    '\u{165}', '\u{141}', '\u{d7}', '\u{10d}', '\u{e1}', '\u{ed}', '\u{f3}', '\u{fa}', '\u{104}',
-    '\u{105}', '\u{17d}', '\u{17e}', '\u{118}', '\u{119}', '\u{ac}', '\u{17a}', '\u{10c}', '\u{15f}',
-    '\u{ab}', '\u{bb}', '\u{2591}', '\u{2592}', '\u{2593}', '\u{2502}', '\u{2524}', '\u{c1}', '\u{c2}',
-    '\u{11a}', '\u{15e}', '\u{2563}', '\u{2551}', '\u{2557}', '\u{255d}', '\u{17b}', '\u{17c}', '\u{2510}',
-    '\u{2514}', '\u{2534}', '\u{252c}', '\u{251c}', '\u{2500}', '\u{253c}', '\u{102}', '\u{103}',
-    '\u{255a}', '\u{2554}', '\u{2569}', '\u{2566}', '\u{2560}', '\u{2550}', '\u{256c}', '\u{a4}',
-    '\u{111}', '\u{110}', '\u{10e}', '\u{cb}', '\u{10f}', '\u{147}', '\u{cd}', '\u{ce}', '\u{11b}',
-    '\u{2518}', '\u{250c}', '\u{2588}', '\u{2584}', '\u{162}', '\u{16e}', '\u{2580}', '\u{d3}', '\u{df}',
-    '\u{d4}', '\u{143}', '\u{144}', '\u{148}', '\u{160}', '\u{161}', '\u{154}', '\u{da}', '\u{155}',
-    '\u{170}', '\u{fd}', '\u{dd}', '\u{163}', '\u{b4}', '\u{ad}', '\u{2dd}', '\u{2db}', '\u{2c7}',
-    '\u{2d8}', '\u{a7}', '\u{f7}', '\u{b8}', '\u{b0}', '\u{a8}', '\u{2d9}', '\u{171}', '\u{158}',
-    '\u{159}', '\u{25a0}', '\u{a0}',
+    '\u{150}', '\u{151}', '\u{ee}', '\u{179}', '\u{c4}', '\u{106}', '\u{c9}', '\u{139}', '\u{13a}', '\u{f4}',
+    '\u{f6}', '\u{13d}', '\u{13e}', '\u{15a}', '\u{15b}', '\u{d6}', '\u{dc}', '\u{164}', '\u{165}',
+    '\u{141}', '\u{d7}', '\u{10d}', '\u{e1}', '\u{ed}', '\u{f3}', '\u{fa}', '\u{104}', '\u{105}', '\u{17d}',
+    '\u{17e}', '\u{118}', '\u{119}', '\u{ac}', '\u{17a}', '\u{10c}', '\u{15f}', '\u{ab}', '\u{bb}',
+    '\u{2591}', '\u{2592}', '\u{2593}', '\u{2502}', '\u{2524}', '\u{c1}', '\u{c2}', '\u{11a}', '\u{15e}',
+    '\u{2563}', '\u{2551}', '\u{2557}', '\u{255d}', '\u{17b}', '\u{17c}', '\u{2510}', '\u{2514}', '\u{2534}',
+    '\u{252c}', '\u{251c}', '\u{2500}', '\u{253c}', '\u{102}', '\u{103}', '\u{255a}', '\u{2554}', '\u{2569}',
+    '\u{2566}', '\u{2560}', '\u{2550}', '\u{256c}', '\u{a4}', '\u{111}', '\u{110}', '\u{10e}', '\u{cb}',
+    '\u{10f}', '\u{147}', '\u{cd}', '\u{ce}', '\u{11b}', '\u{2518}', '\u{250c}', '\u{2588}', '\u{2584}',
+    '\u{162}', '\u{16e}', '\u{2580}', '\u{d3}', '\u{df}', '\u{d4}', '\u{143}', '\u{144}', '\u{148}',
+    '\u{160}', '\u{161}', '\u{154}', '\u{da}', '\u{155}', '\u{170}', '\u{fd}', '\u{dd}', '\u{163}', '\u{b4}',
+    '\u{ad}', '\u{2dd}', '\u{2db}', '\u{2c7}', '\u{2d8}', '\u{a7}', '\u{f7}', '\u{b8}', '\u{b0}', '\u{a8}',
+    '\u{2d9}', '\u{171}', '\u{158}', '\u{159}', '\u{25a0}', '\u{a0}',
 ];
 
 /// Text known to be in the code page 852.
@@ -59,11 +58,7 @@ pub(crate) fn decode_all(names: Vec<RawName>) -> Vec<String> {
                 Err(error) => page(error.as_bytes()),
             },
         };
-        if is_nfc(&text) {
-            text
-        } else {
-            text.nfc().collect()
-        }
+        if is_nfc(&text) { text } else { text.nfc().collect() }
     };
     names.into_iter().map(decode).collect()
 }
@@ -165,7 +160,9 @@ pub(crate) fn clean(name: &str) -> Result<VfsPath, Fault> {
 /// A name as it can be shown: without what could hide it, and not too long.
 pub(crate) fn shown(name: &str) -> String {
     let visible = |c: char| {
-        if c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}') {
+        if c.is_control()
+            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        {
             char::REPLACEMENT_CHARACTER
         } else {
             c
@@ -274,16 +271,31 @@ mod tests {
 
     #[test]
     fn names_out_of_the_archive_are_refused() {
-        for name in ["../x", "a/../../x", "a\\..\\x", "..", "a/.. /x", "a/.../x", " . /x"] {
+        for name in [
+            "../x",
+            "a/../../x",
+            "a\\..\\x",
+            "..",
+            "a/.. /x",
+            "a/.../x",
+            " . /x",
+        ] {
             assert!(matches!(clean(name), Err(Fault::LeadsOut { .. })), "{name}");
         }
-        for name in ["/etc/x", "\\x", "\\\\server\\share\\x", "C:\\x", "c:x", "\\\\?\\C:\\x"] {
+        for name in [
+            "/etc/x",
+            "\\x",
+            "\\\\server\\share\\x",
+            "C:\\x",
+            "c:x",
+            "\\\\?\\C:\\x",
+        ] {
             assert!(matches!(clean(name), Err(Fault::Absolute { .. })), "{name}");
         }
         for name in ["a/nul", "COM1.txt", "aux .txt", "con."] {
             assert!(matches!(clean(name), Err(Fault::Device { .. })), "{name}");
         }
-        for name in ["a:b", "x.txt::$DATA", "a\0b", "gnp.\u{202e}exe.dds", "a\nb"] {
+        for name in ["ab:c", "x.txt::$DATA", "a\0b", "gnp.\u{202e}exe.dds", "a\nb"] {
             assert!(matches!(clean(name), Err(Fault::BadCharacter { .. })), "{name}");
         }
         assert!(matches!(clean("a/w?ski.dds"), Err(Fault::UnusableName { .. })));

@@ -118,9 +118,7 @@ impl Fault {
             Fault::LargeFile { path, size, limit } => of("addon.fault.large_file", path)
                 .with("size", megabytes(*size))
                 .with("limit", megabytes(*limit)),
-            Fault::Variants { roots } => {
-                Message::new("addon.fault.variants").with("roots", roots.join(", "))
-            }
+            Fault::Variants { roots } => Message::new("addon.fault.variants").with("roots", roots.join(", ")),
             Fault::NothingFound => Message::new("addon.fault.nothing_found"),
             Fault::NoPlace => Message::new("addon.fault.no_place"),
             Fault::Program { path } => of("addon.fault.program", path),
@@ -132,15 +130,19 @@ impl Fault {
                 .with("files", files),
             Fault::Guessed { from, to } => {
                 let from = if from.is_empty() { "/" } else { from };
-                Message::new("addon.fault.guessed").with("from", from).with("to", to)
+                Message::new("addon.fault.guessed")
+                    .with("from", from)
+                    .with("to", to)
             }
             Fault::BadManifest { reason } => Message::new("addon.fault.bad_manifest").with("reason", reason),
             Fault::MissingDependency { id, version } if version.is_empty() => {
                 Message::new("addon.fault.missing_dependency").with("id", id)
             }
-            Fault::MissingDependency { id, version } => Message::new("addon.fault.missing_dependency_version")
-                .with("id", id)
-                .with("version", version),
+            Fault::MissingDependency { id, version } => {
+                Message::new("addon.fault.missing_dependency_version")
+                    .with("id", id)
+                    .with("version", version)
+            }
         }
     }
 }

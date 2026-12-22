@@ -81,7 +81,10 @@ pub struct Addon {
 impl Addon {
     /// The version in use.
     pub fn package(&self) -> &Package {
-        let current = self.packages.iter().find(|package| package.number == self.current);
+        let current = self
+            .packages
+            .iter()
+            .find(|package| package.number == self.current);
         // `State::check` makes sure of it
         current.unwrap_or(&self.packages[0])
     }
@@ -161,7 +164,10 @@ impl State {
         self.addons.iter().all(|addon| {
             is_slug(&addon.id)
                 && ids.insert(&addon.id)
-                && addon.packages.iter().any(|package| package.number == addon.current)
+                && addon
+                    .packages
+                    .iter()
+                    .any(|package| package.number == addon.current)
                 && addon.packages.is_sorted_by_key(|package| package.number)
                 && addon
                     .packages
@@ -173,7 +179,9 @@ impl State {
     pub fn has_folder(&self, folder: &str) -> bool {
         parse_folder(folder).is_some_and(|(id, number)| {
             let of_id = self.addons.iter().filter(|addon| addon.id == id);
-            of_id.flat_map(|addon| &addon.packages).any(|package| package.number == number)
+            of_id
+                .flat_map(|addon| &addon.packages)
+                .any(|package| package.number == number)
         })
     }
 }

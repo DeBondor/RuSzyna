@@ -18,7 +18,6 @@ pub(crate) struct Candidate {
     /// Its place in the list of the archive.
     pub index: usize,
     pub path: VfsPath,
-    pub class: Class,
 }
 
 /// A mark of the whole list, by which an archive changed since is recognised.
@@ -53,7 +52,9 @@ pub(crate) fn check(archive: &Archive, limits: &Limits, faults: &mut Faults) -> 
         let path = match clean(&entry.name) {
             Ok(path) => path,
             // an empty folder which can't be made is no loss
-            Err(fault) if entry.kind == EntryKind::Folder && fault.severity() == Severity::Warning => continue,
+            Err(fault) if entry.kind == EntryKind::Folder && fault.severity() == Severity::Warning => {
+                continue;
+            }
             Err(fault) => {
                 faults.push(fault);
                 continue;
@@ -94,12 +95,11 @@ pub(crate) fn check(archive: &Archive, limits: &Limits, faults: &mut Faults) -> 
             continue;
         }
         known.insert(path.clone(), index);
-        let class = classify(&path);
-        match class {
+        match classify(&path) {
             Class::Program => faults.push(Fault::Program { path: name() }),
             Class::Archive => faults.push(Fault::NestedArchive { path: name() }),
             Class::Junk => {}
-            Class::Script(_) | Class::Other => candidates.push(Candidate { index, path, class }),
+            Class::Script(_) | Class::Other => candidates.push(Candidate { index, path }),
         }
     }
     for path in known.keys() {

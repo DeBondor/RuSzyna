@@ -69,39 +69,105 @@ pub(crate) enum Class {
 }
 
 const PROGRAMS: &[&str] = &[
-    "exe", "dll", "com", "bat", "cmd", "ps1", "psm1", "psd1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta",
-    "msi", "msp", "msix", "appx", "scr", "pif", "cpl", "sys", "drv", "ocx", "jar", "lnk", "url", "website", "reg",
-    "inf", "scf", "chm", "hlp", "gadget", "application", "appref-ms", "sh", "bash", "command", "desktop", "so",
-    "dylib", "appimage", "deb", "rpm", "apk", "app", "run", "pyd", "pyc", "pyo", "pyw", "pyz", "xll", "xlsm", "docm",
+    "exe",
+    "dll",
+    "com",
+    "bat",
+    "cmd",
+    "ps1",
+    "psm1",
+    "psd1",
+    "vbs",
+    "vbe",
+    "js",
+    "jse",
+    "wsf",
+    "wsh",
+    "hta",
+    "msi",
+    "msp",
+    "msix",
+    "appx",
+    "scr",
+    "pif",
+    "cpl",
+    "sys",
+    "drv",
+    "ocx",
+    "jar",
+    "lnk",
+    "url",
+    "website",
+    "reg",
+    "inf",
+    "scf",
+    "chm",
+    "hlp",
+    "gadget",
+    "application",
+    "appref-ms",
+    "sh",
+    "bash",
+    "command",
+    "desktop",
+    "so",
+    "dylib",
+    "appimage",
+    "deb",
+    "rpm",
+    "apk",
+    "app",
+    "run",
+    "pyd",
+    "pyc",
+    "pyo",
+    "pyw",
+    "pyz",
+    "xll",
+    "xlsm",
+    "docm",
 ];
 
 const ARCHIVES: &[&str] = &[
-    "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "zst", "lz", "lzma", "cab", "iso", "img",
-    "vhd", "vhdx", "arj", "lzh", "ace", "z",
+    "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "zst", "lz", "lzma", "cab", "iso",
+    "img", "vhd", "vhdx", "arj", "lzh", "ace", "z",
 ];
 
 const DOCUMENTS: &[&str] = &[
-    "txt", "md", "nfo", "diz", "pdf", "html", "htm", "rtf", "odt", "doc", "docx", "jpg", "jpeg", "png", "gif", "bmp",
-    "webp",
+    "txt", "md", "nfo", "diz", "pdf", "html", "htm", "rtf", "odt", "doc", "docx", "jpg", "jpeg", "png",
+    "gif", "bmp", "webp",
 ];
 
 pub(crate) fn classify(path: &VfsPath) -> Class {
+    let extension = path.extension().unwrap_or_default();
     let mut folders = path.key().split('/');
     let name = folders.next_back().unwrap_or_default();
-    let junk_folder =
-        folders.any(|folder| matches!(folder, "__macosx" | "__pycache__" | ".git" | ".svn" | ".vs" | ".idea"));
-    if junk_folder
-        || matches!(name, "thumbs.db" | "desktop.ini" | ".ds_store" | ".gitignore" | ".gitattributes")
+    let compiled = extension == "pyc" && folders.clone().next_back() == Some("__pycache__");
+    // first, so that a program isn't left unmentioned because of the folder it hides in
+    if PROGRAMS.contains(&extension) && !compiled && !name.starts_with("._") {
+        return Class::Program;
+    }
+    let junk_folder = folders.any(|folder| {
+        matches!(
+            folder,
+            "__macosx" | "__pycache__" | ".git" | ".svn" | ".vs" | ".idea"
+        )
+    });
+    if compiled
+        || junk_folder
+        || matches!(
+            name,
+            "thumbs.db" | "desktop.ini" | ".ds_store" | ".gitignore" | ".gitattributes"
+        )
         || name.starts_with("._")
     {
         return Class::Junk;
     }
-    match path.extension().unwrap_or_default() {
+    match extension {
         "py" => Class::Script(ScriptLanguage::Python),
         "lua" => Class::Script(ScriptLanguage::Lua),
         "wasm" => Class::Script(ScriptLanguage::Wasm),
-        extension if PROGRAMS.contains(&extension) => Class::Program,
-        extension if ARCHIVES.contains(&extension) => Class::Archive,
+        _ if ARCHIVES.contains(&extension) => Class::Archive,
         _ => Class::Other,
     }
 }
@@ -115,8 +181,20 @@ pub(crate) fn is_document(path: &VfsPath) -> bool {
 /// Whether the name says that the file is for people, not for the game. The game has thousands of other `.txt` files.
 pub(crate) fn is_readme(path: &VfsPath) -> bool {
     const WORDS: &[&str] = &[
-        "readme", "read me", "czytaj", "instruk", "instal", "licenc", "licens", "autor", "author", "opis", "changelog",
-        "zmiany", "historia", "uwagi",
+        "readme",
+        "read me",
+        "czytaj",
+        "instruk",
+        "instal",
+        "licenc",
+        "licens",
+        "autor",
+        "author",
+        "opis",
+        "changelog",
+        "zmiany",
+        "historia",
+        "uwagi",
     ];
     let name = VfsPath::parse(path.file_name()).unwrap_or_default();
     is_document(path) && WORDS.iter().any(|word| name.key().contains(word))
@@ -147,9 +225,14 @@ pub(crate) const HEAD: usize = 4096;
 /// Whether these are the first bytes of a program for Windows, Linux or macOS, whatever the name says.
 pub(crate) fn is_program(head: &[u8]) -> bool {
     if head.starts_with(b"\x7fELF")
-        || [[0xfe, 0xed, 0xfa, 0xce], [0xfe, 0xed, 0xfa, 0xcf], [0xcf, 0xfa, 0xed, 0xfe], [0xce, 0xfa, 0xed, 0xfe]]
-            .iter()
-            .any(|mark| head.starts_with(mark))
+        || [
+            [0xfe, 0xed, 0xfa, 0xce],
+            [0xfe, 0xed, 0xfa, 0xcf],
+            [0xcf, 0xfa, 0xed, 0xfe],
+            [0xce, 0xfa, 0xed, 0xfe],
+        ]
+        .iter()
+        .any(|mark| head.starts_with(mark))
     {
         return true;
     }
@@ -157,7 +240,10 @@ pub(crate) fn is_program(head: &[u8]) -> bool {
     let Some(offset) = head.get(0x3c..0x40).filter(|_| head.starts_with(b"MZ")) else {
         return false;
     };
-    let offset = offset.iter().rev().fold(0usize, |sum, &b| sum << 8 | usize::from(b));
+    let offset = offset
+        .iter()
+        .rev()
+        .fold(0usize, |sum, &b| sum << 8 | usize::from(b));
     let marks: [&[u8]; 4] = [b"PE\0\0", b"NE", b"LE", b"LX"];
     match head.get(offset..) {
         Some(rest) if rest.len() >= 4 => marks.iter().any(|mark| rest.starts_with(mark)),
@@ -180,6 +266,9 @@ mod tests {
         assert_eq!(class("dynamic/x.dds.dll"), Class::Program);
         assert_eq!(class("scripts/a.pyc"), Class::Program);
         assert_eq!(class("scripts/__pycache__/a.pyc"), Class::Junk);
+        assert_eq!(class("__pycache__/a.exe"), Class::Program);
+        assert_eq!(class("__MACOSX/dynamic/a.dll"), Class::Program);
+        assert_eq!(class("__MACOSX/dynamic/._a.dll"), Class::Junk);
         assert_eq!(class("Thumbs.db"), Class::Junk);
         assert_eq!(class("__MACOSX/dynamic/x.dds"), Class::Junk);
         assert_eq!(class("x.7z"), Class::Archive);

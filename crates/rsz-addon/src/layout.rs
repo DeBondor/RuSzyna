@@ -219,18 +219,15 @@ impl<'a> Arranger<'a> {
     /// `models` and `scenery` in it.
     fn is_wrapper(&self, key: &str, folder: &Folder<'_>) -> bool {
         let strong = folder.folders.iter().filter(|name| STRONG.contains(name)).count();
-        let main = ["dynamic", "scenery"].iter().any(|name| folder.folders.contains(name));
+        let main = ["dynamic", "scenery"]
+            .iter()
+            .any(|name| folder.folders.contains(name));
         if strong >= 2 && main {
             return true;
         }
         let dynamic = join(key, "dynamic");
         let inner = self.folders.get(dynamic.as_str());
-        inner.is_some_and(|inner| {
-            inner
-                .folders
-                .iter()
-                .any(|name| self.fleets.names.contains(*name))
-        })
+        inner.is_some_and(|inner| inner.folders.iter().any(|name| self.fleets.names.contains(*name)))
     }
 
     fn rules(&self) -> (Rules<'a>, Guesses) {
@@ -260,7 +257,10 @@ impl<'a> Arranger<'a> {
                 rules.insert(key, rule(&format!("dynamic/{name}"), root()));
                 continue;
             }
-            let has_known = folder.folders.iter().any(|name| matches!(*name, "dynamic" | "scenery"));
+            let has_known = folder
+                .folders
+                .iter()
+                .any(|name| matches!(*name, "dynamic" | "scenery"));
             if self.has_vehicle(key) && !has_known {
                 let rule = self.vehicle(key, folder, root());
                 guess(folder.path, &rule.target);
@@ -375,7 +375,11 @@ impl<'a> Arranger<'a> {
                 if only.as_ref().is_some_and(|only| *only != root) {
                     return None;
                 }
-                let depth = if folder.is_empty() { 0 } else { folder.split('/').count() };
+                let depth = if folder.is_empty() {
+                    0
+                } else {
+                    folder.split('/').count()
+                };
                 let rest: Vec<&str> = file.split('/').skip(depth).collect();
                 let target = VfsPath::parse(&join(&rule.target, &rest.join("/"))).ok()?;
                 // of the interpreter's own folder only this is content
@@ -412,7 +416,11 @@ impl<'a> Arranger<'a> {
             return;
         }
         let common = self.common();
-        let depth = if common.is_empty() { 0 } else { common.split('/').count() };
+        let depth = if common.is_empty() {
+            0
+        } else {
+            common.split('/').count()
+        };
         let root = self.folders.get(common).map_or("", |folder| folder.path);
         layout.roots = vec![root.to_owned()];
         let mut used = BTreeSet::new();

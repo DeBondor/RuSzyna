@@ -57,13 +57,16 @@ pub(crate) fn parse(text: &str) -> Result<Vec<FileRecord>, String> {
                 "+" => false,
                 _ => return None,
             },
-            path: VfsPath::parse(parts.next()?).ok().filter(|path| !path.is_empty())?,
+            path: VfsPath::parse(parts.next()?)
+                .ok()
+                .filter(|path| !path.is_empty())?,
         })
     };
     lines
         .enumerate()
         .map(|(number, line)| {
-            record(line).ok_or_else(|| format!("line {}: expected a hash, a size, + or = and a path", number + 2))
+            record(line)
+                .ok_or_else(|| format!("line {}: expected a hash, a size, + or = and a path", number + 2))
         })
         .collect()
 }

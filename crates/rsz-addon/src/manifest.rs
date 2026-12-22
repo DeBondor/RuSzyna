@@ -109,8 +109,7 @@ impl Manifest {
         }
         let id = manifest.id.trim().to_owned();
         if !id.is_empty() && !is_slug(&id) {
-            manifest.id =
-                slug(&id).ok_or_else(|| format!("id \"{}\" can't be used", shown(&id)))?;
+            manifest.id = slug(&id).ok_or_else(|| format!("id \"{}\" can't be used", shown(&id)))?;
         } else {
             manifest.id = id;
         }
@@ -148,7 +147,9 @@ pub(crate) fn from_file_name(name: &str) -> (String, String) {
         // the hyphens of a date belong together
         && let Some(at) = date_start(stem).or(Some(at))
     {
-        let word = stem[at..].trim_start_matches([' ', '_', '-', '(']).trim_end_matches(')');
+        let word = stem[at..]
+            .trim_start_matches([' ', '_', '-', '('])
+            .trim_end_matches(')');
         let digits = word.strip_prefix(['v', 'V']).unwrap_or(word);
         if is_version(digits) {
             version = digits;
@@ -310,7 +311,17 @@ mod tests {
     #[test]
     fn versions_in_order() {
         let order = [
-            "1.0-alpha", "1.0-beta", "1.0-beta2", "1.0-rc1", "1.0", "1.0a", "1.0.1", "v1.9", "1.10", "2", "2024-05-31",
+            "1.0-alpha",
+            "1.0-beta",
+            "1.0-beta2",
+            "1.0-rc1",
+            "1.0",
+            "1.0a",
+            "1.0.1",
+            "v1.9",
+            "1.10",
+            "2",
+            "2024-05-31",
             "2024-06-01",
         ];
         for (i, a) in order.iter().enumerate() {

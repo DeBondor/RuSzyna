@@ -124,7 +124,11 @@ pub enum Problem {
     /// An add-on it needs is switched off.
     Disabled { addon: String, id: String },
     /// An add-on it needs is older than `version`.
-    Old { addon: String, id: String, version: String },
+    Old {
+        addon: String,
+        id: String,
+        version: String,
+    },
     /// Its files are gone from the disk.
     FolderMissing { addon: String },
 }
@@ -272,7 +276,9 @@ impl Store {
     pub fn move_to(&mut self, id: &str, place: usize) -> Result<()> {
         let mut state = self.state.clone();
         let from = state.addons.iter().position(|addon| addon.id == id);
-        let addon = state.addons.remove(from.ok_or_else(|| Error::UnknownAddon(id.to_owned()))?);
+        let addon = state
+            .addons
+            .remove(from.ok_or_else(|| Error::UnknownAddon(id.to_owned()))?);
         state.addons.insert(place.min(state.addons.len()), addon);
         self.commit(state)
     }
@@ -281,11 +287,16 @@ impl Store {
     pub fn set_order(&mut self, ids: &[&str]) -> Result<()> {
         let places: HashMap<&str, usize> = ids.iter().enumerate().map(|(place, &id)| (id, place)).collect();
         let known = |addon: &Addon| places.contains_key(addon.id.as_str());
-        if places.len() != ids.len() || ids.len() != self.state.addons.len() || !self.state.addons.iter().all(known) {
+        if places.len() != ids.len()
+            || ids.len() != self.state.addons.len()
+            || !self.state.addons.iter().all(known)
+        {
             return Err(Error::BadOrder);
         }
         let mut state = self.state.clone();
-        state.addons.sort_by_key(|addon| places.get(addon.id.as_str()).copied());
+        state
+            .addons
+            .sort_by_key(|addon| places.get(addon.id.as_str()).copied());
         self.commit(state)
     }
 
@@ -293,7 +304,11 @@ impl Store {
     /// next time.
     pub fn uninstall(&mut self, id: &str) -> Result<()> {
         let addon = self.known(id)?;
-        let folders: Vec<_> = addon.packages.iter().map(|package| folder_of(id, package.number)).collect();
+        let folders: Vec<_> = addon
+            .packages
+            .iter()
+            .map(|package| folder_of(id, package.number))
+            .collect();
         let mut state = self.state.clone();
         state.addons.retain(|addon| addon.id != id);
         state.discard.extend(folders);
@@ -368,7 +383,8 @@ impl Store {
                 Some(on_disk(&root, &record.path))
             };
             found.checked += 1;
-            let hash = path.map(|path| hash_file(&path, record.size, |bytes| meter.advance(bytes, &record.path)));
+            let hash =
+                path.map(|path| hash_file(&path, record.size, |bytes| meter.advance(bytes, &record.path)));
             let list = match hash.transpose()?.unwrap_or(Hashed::Missing) {
                 Hashed::Whole(hash) if hash == record.hash => continue,
                 _ if record.in_game => &mut found.gone_from_game,
@@ -405,7 +421,10 @@ impl Store {
         for addon in self.state.addons.iter().filter(|addon| addon.enabled) {
             for record in self.files(&addon.id)? {
                 if !record.in_game {
-                    users.entry(record.path).or_default().push((&addon.id, record.hash));
+                    users
+                        .entry(record.path)
+                        .or_default()
+                        .push((&addon.id, record.hash));
                 }
             }
         }
@@ -432,11 +451,13 @@ impl Store {
                 problems.push(match self.get(&needed.id) {
                     None => Problem::Missing { addon: name(), id },
                     Some(other) if !other.enabled => Problem::Disabled { addon: name(), id },
-                    Some(other) if compare_versions(&other.package().version, &needed.version).is_lt() => Problem::Old {
-                        addon: name(),
-                        id,
-                        version: needed.version.clone(),
-                    },
+                    Some(other) if compare_versions(&other.package().version, &needed.version).is_lt() => {
+                        Problem::Old {
+                            addon: name(),
+                            id,
+                            version: needed.version.clone(),
+                        }
+                    }
                     Some(_) => continue,
                 });
             }
@@ -532,7 +553,9 @@ enum Kept {
 
 fn read_state(dir: &UserDir) -> Result<Kept> {
     let text = match read_text(&dir.disk_path(STATE)?) {
-        Err(Error::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => return Ok(Kept::Nothing),
+        Err(Error::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+            return Ok(Kept::Nothing);
+        }
         text => text?,
     };
     let state = text.map_or(Ok(None), |text| State::parse(&text))?;
@@ -547,7 +570,9 @@ fn read_text(path: &Path) -> Result<Option<String>> {
         Ok(bytes)
     };
     let bytes = read().map_err(Error::io(path))?;
-    Ok((bytes.len() as u64 <= SIZE_LIMIT).then(|| String::from_utf8(bytes).ok()).flatten())
+    Ok((bytes.len() as u64 <= SIZE_LIMIT)
+        .then(|| String::from_utf8(bytes).ok())
+        .flatten())
 }
 
 /// Gives a broken state another name, in case somebody can still read something out of it.
@@ -564,7 +589,11 @@ fn set_aside(dir: &UserDir) -> Result<String> {
 /// Makes the state of what the folders say.
 fn rebuild(dir: &UserDir) -> Result<State> {
     let mut state = State::default();
-    for folder in dir.list("")?.into_iter().filter(|entry| entry.is_folder && is_slug(&entry.name)) {
+    for folder in dir
+        .list("")?
+        .into_iter()
+        .filter(|entry| entry.is_folder && is_slug(&entry.name))
+    {
         let id = folder.name;
         let mut addon = Addon {
             id: id.clone(),
@@ -594,7 +623,9 @@ fn rebuild(dir: &UserDir) -> Result<State> {
         }
     }
     // as they were installed, which is most often their order
-    state.addons.sort_by_key(|addon| addon.packages.first().map(|package| package.number));
+    state
+        .addons
+        .sort_by_key(|addon| addon.packages.first().map(|package| package.number));
     Ok(state)
 }
 
@@ -612,10 +643,19 @@ pub(crate) enum Hashed {
 }
 
 /// Hashes a file, unless it isn't there or its size is wrong. `advance` is told how many bytes were read.
-pub(crate) fn hash_file(path: &Path, size: u64, mut advance: impl FnMut(u64) -> Result<()>) -> Result<Hashed> {
+pub(crate) fn hash_file(
+    path: &Path,
+    size: u64,
+    mut advance: impl FnMut(u64) -> Result<()>,
+) -> Result<Hashed> {
     let data = match fs::symlink_metadata(path) {
         Ok(data) => data,
-        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
             advance(size)?;
             return Ok(Hashed::Missing);
         }

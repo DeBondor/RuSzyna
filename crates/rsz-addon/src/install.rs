@@ -19,7 +19,8 @@ use crate::plan::{Plan, PlannedFile, in_game};
 use crate::records::{self, FileRecord};
 use crate::state::{Addon, Package, folder_of};
 use crate::store::{
-    BUFFER, DOCUMENTS, FILES, Hashed, PACKAGE, PackageFile, RECORDS, Store, UNPACKING, hash_file, on_disk, retry,
+    BUFFER, DOCUMENTS, FILES, Hashed, PACKAGE, PackageFile, RECORDS, Store, UNPACKING, hash_file, on_disk,
+    retry,
 };
 use crate::watch::{Meter, Stage, Watch};
 
@@ -95,7 +96,9 @@ impl Store {
         if listing(&archive) != plan.listing {
             return Err(Error::ArchiveChanged);
         }
-        let size = |files: &mut dyn Iterator<Item = &PlannedFile>| files.fold(0u64, |sum, file| sum.saturating_add(file.size));
+        let size = |files: &mut dyn Iterator<Item = &PlannedFile>| {
+            files.fold(0u64, |sum, file| sum.saturating_add(file.size))
+        };
         let needed = size(&mut files.iter().copied()).saturating_add(size(&mut plan.documents.iter()));
         let free = fs4::available_space(self.dir.root()).map_err(Error::io(self.dir.root()))?;
         if needed.saturating_add(SPARE_SPACE) > free {
@@ -126,6 +129,7 @@ impl Store {
         }
         // the add-on is there by now, and old files which can't be deleted are no reason to say otherwise
         let _ = self.prune(&plan.about.id, options.keep);
+        let _ = self.discard();
         self.get(&plan.about.id)
             .ok_or_else(|| Error::UnknownAddon(plan.about.id.clone()))
     }
@@ -161,9 +165,14 @@ impl Store {
         }
         fs::create_dir(&folder).map_err(Error::io(&folder))?;
         let total = if archive.is_solid() {
-            archive.entries.iter().fold(0, |sum: u64, entry| sum.saturating_add(entry.size))
+            archive
+                .entries
+                .iter()
+                .fold(0, |sum: u64, entry| sum.saturating_add(entry.size))
         } else {
-            jobs.iter().flatten().fold(0, |sum: u64, job| sum.saturating_add(job.size))
+            jobs.iter()
+                .flatten()
+                .fold(0, |sum: u64, job| sum.saturating_add(job.size))
         };
         let mut unpacker = Unpacker {
             jobs: &jobs,
@@ -212,10 +221,19 @@ impl Store {
             files: records.len() as u64,
             in_game: (records.len() - kept().count()) as u64,
             size: kept().map(|record| record.size).sum(),
-            scripts: kept().filter(|record| kind_of(&record.path) == Kind::Scripts).count() as u64,
+            scripts: kept()
+                .filter(|record| kind_of(&record.path) == Kind::Scripts)
+                .count() as u64,
             content: String::new(),
-            archive: plan.archive.file_name().unwrap_or_default().to_string_lossy().into(),
-            installed: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs()),
+            archive: plan
+                .archive
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into(),
+            installed: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |time| time.as_secs()),
             dependencies: about.dependencies.clone(),
         };
         package.content = records::digest(&mut records).to_hex().to_string();
@@ -241,7 +259,9 @@ impl Store {
         // from here on the state knows of the folder, whatever happens
         let folder = folder_of(&about.id, number);
         let mut state = self.state.clone();
-        state.next = number.checked_add(1).ok_or_else(|| Error::BadId(folder.clone()))?;
+        state.next = number
+            .checked_add(1)
+            .ok_or_else(|| Error::BadId(folder.clone()))?;
         state.discard.push(folder.clone());
         self.commit(state)?;
         self.checkpoint()?;
@@ -260,6 +280,15 @@ impl Store {
         state.discard.retain(|discarded| *discarded != folder);
         match state.addons.iter_mut().find(|addon| addon.id == about.id) {
             Some(addon) => {
+                // the same content again, as after damage: nobody would want to go back to the old copy
+                let discard = &mut state.discard;
+                addon.packages.retain(|old| {
+                    let keep = old.content != package.content;
+                    if !keep {
+                        discard.push(folder_of(&about.id, old.number));
+                    }
+                    keep
+                });
                 addon.current = number;
                 addon.declared = plan.declared || addon.declared;
                 addon.packages.push(package);
@@ -332,7 +361,9 @@ impl Visitor for Unpacker<'_> {
 impl Unpacker<'_> {
     /// Writes one file, no more of it than the archive said there would be.
     fn write(&mut self, job: &Job<'_>, content: &mut dyn Read) -> Result<Hash> {
-        let name = job.target.map_or_else(|| job.disk.to_string_lossy(), |target| target.as_str().into());
+        let name = job
+            .target
+            .map_or_else(|| job.disk.to_string_lossy(), |target| target.as_str().into());
         // never follows a link nor writes over a file, not even one made by the same archive
         let mut file = File::create_new(&job.disk).map_err(Error::io(&job.disk))?;
         let mut hasher = blake3::Hasher::new();

@@ -148,12 +148,7 @@ impl Archive {
         Ok(opened)
     }
 
-    fn open_zip(
-        source: BufReader<Source>,
-        packed: u64,
-        budget: &Cell<u64>,
-        limits: &Limits,
-    ) -> Result<Self> {
+    fn open_zip(source: BufReader<Source>, packed: u64, budget: &Cell<u64>, limits: &Limits) -> Result<Self> {
         let mut archive = ZipArchive::new(source).map_err(|error| match error {
             ZipError::Io(error) if error.to_string() == BUDGET_MESSAGE => {
                 Error::TooManyFiles { limit: limits.files }
@@ -183,7 +178,8 @@ impl Archive {
             entry.name = name;
         }
         // needs every local header, of which there are none too many by now
-        let overlapping = entries.len() <= limits.files && archive.has_overlapping_files().map_err(zip_error)?;
+        let overlapping =
+            entries.len() <= limits.files && archive.has_overlapping_files().map_err(zip_error)?;
         Ok(Self {
             entries,
             packed,
@@ -196,8 +192,9 @@ impl Archive {
     fn open_7z(mut source: BufReader<Source>, packed: u64, limits: &Limits) -> Result<Self> {
         /// For the list of files. That of the whole game takes a tenth of it.
         const HEADER_KB: usize = 512 << 10;
-        let archive = sevenz_rust2::Archive::read_with_memory_limit(&mut source, &Password::empty(), HEADER_KB)
-            .map_err(seven_error)?;
+        let archive =
+            sevenz_rust2::Archive::read_with_memory_limit(&mut source, &Password::empty(), HEADER_KB)
+                .map_err(seven_error)?;
         let names = archive.files.iter().map(|file| RawName::Text(file.name.clone()));
         let names = decode_all(names.collect());
         let mut entries = Vec::with_capacity(names.len());
@@ -390,7 +387,9 @@ fn seven_error(error: sevenz_rust2::Error) -> Error {
         Seven::UnsupportedVersion { major, minor } => Error::Unsupported(format!("version {major}.{minor}")),
         Seven::EntryLimitExceeded { max, .. } => Error::TooManyFiles { limit: max },
         Seven::Io(error, _) => Error::Damaged(error.to_string()),
-        Seven::ChecksumVerificationFailed | Seven::NextHeaderCrcMismatch => Error::Damaged("wrong checksum".into()),
+        Seven::ChecksumVerificationFailed | Seven::NextHeaderCrcMismatch => {
+            Error::Damaged("wrong checksum".into())
+        }
         Seven::Other(what) => Error::Damaged(what.into()),
         other => Error::Damaged(format!("{other:?}")),
     }
@@ -421,7 +420,13 @@ mod tests {
 
     #[test]
     fn parts_of_archives() {
-        for (extension, part) in [("001", true), ("z01", true), ("Z12", true), ("zip", false), ("7z", false)] {
+        for (extension, part) in [
+            ("001", true),
+            ("z01", true),
+            ("Z12", true),
+            ("zip", false),
+            ("7z", false),
+        ] {
             assert_eq!(is_part(extension.as_ref()), part, "{extension}");
         }
     }

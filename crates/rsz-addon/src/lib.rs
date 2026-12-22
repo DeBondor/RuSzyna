@@ -28,6 +28,7 @@ mod store;
 #[cfg(test)]
 mod store_tests;
 #[cfg(test)]
+#[path = "../tests/common/mod.rs"]
 mod testing;
 mod watch;
 
@@ -43,3 +44,8 @@ pub use records::FileRecord;
 pub use state::{Addon, Package};
 pub use store::{Overlap, Problem, Recovery, Store, Verification, mount, read_layers};
 pub use watch::{Cancel, Progress, Reporter, Stage, Watch};
+
+/// Compiles the example of the readme.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

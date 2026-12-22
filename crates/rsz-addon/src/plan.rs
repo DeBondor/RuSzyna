@@ -16,7 +16,9 @@ use crate::error::{Error, Result};
 use crate::fault::{Fault, Faults, Severity};
 use crate::layout::{Choice, Layout, arrange};
 use crate::limits::Limits;
-use crate::manifest::{Dependency, MANIFEST, MANIFEST_ALIAS, MANIFEST_LIMIT, Manifest, compare_versions, from_file_name};
+use crate::manifest::{
+    Dependency, MANIFEST, MANIFEST_ALIAS, MANIFEST_LIMIT, Manifest, compare_versions, from_file_name,
+};
 use crate::names::{decode_text, is_slug, slug};
 use crate::store::Store;
 use crate::watch::{Meter, Stage, Watch};
@@ -257,10 +259,16 @@ pub fn inspect(
                 path: file.target.clone(),
                 language: language(&file.target)?,
                 size: file.size,
-                text: bytes.filter(|bytes| !bytes.contains(&0)).map(|bytes| decode_text(bytes)),
+                text: bytes
+                    .filter(|bytes| !bytes.contains(&0))
+                    .map(|bytes| decode_text(bytes)),
                 in_game: bytes.is_some_and(|bytes| {
                     let theirs = in_game(game, &file.target);
-                    theirs.is_some_and(|theirs| theirs.read_limited(TEXT_LIMIT).is_ok_and(|theirs| theirs == *bytes))
+                    theirs.is_some_and(|theirs| {
+                        theirs
+                            .read_limited(TEXT_LIMIT)
+                            .is_ok_and(|theirs| theirs == *bytes)
+                    })
                 }),
             })
         })
@@ -283,9 +291,10 @@ pub fn inspect(
     if kinds.contains(&Kind::Vehicles) && !files.iter().any(foreign) {
         kinds.remove(&Kind::Liveries);
     }
-    let sceneries = files.iter().map(|file| &file.target).filter(|path| {
-        path.extension() == Some("scn") && path.key().starts_with("scenery/")
-    });
+    let sceneries = files
+        .iter()
+        .map(|file| &file.target)
+        .filter(|path| path.extension() == Some("scn") && path.key().starts_with("scenery/"));
     let (faults, more_faults) = faults.finish();
     Ok(Plan {
         archive: path.to_owned(),
@@ -327,7 +336,9 @@ fn depth(path: &VfsPath) -> usize {
 fn extension(path: &str) -> Option<&'static str> {
     let path = parse(path);
     let extension = path.extension()?;
-    ["txt", "md", "nfo", "diz"].into_iter().find(|known| *known == extension)
+    ["txt", "md", "nfo", "diz"]
+        .into_iter()
+        .find(|known| *known == extension)
 }
 
 fn name_key(path: &VfsPath) -> String {
@@ -402,7 +413,11 @@ fn sort_out(
             });
         } else {
             // counted by the folder beside those of the game
-            let root = roots.iter().filter(|root| file.path.starts_with(root)).map(|root| root.len()).max();
+            let root = roots
+                .iter()
+                .filter(|root| file.path.starts_with(root))
+                .map(|root| root.len())
+                .max();
             let from = root.filter(|&len| len > 0).map_or(0, |len| len + 1);
             let rest = file.path.get(from..).unwrap_or(&file.path);
             let name = rest.split_once('/').map_or("", |(folder, _)| folder);
@@ -422,7 +437,11 @@ fn sort_out(
     if files.is_empty() && faults.refused() {
         // why there are none is told already
     } else if files.is_empty() {
-        faults.push(if layout.placeless { Fault::NoPlace } else { Fault::NothingFound });
+        faults.push(if layout.placeless {
+            Fault::NoPlace
+        } else {
+            Fault::NothingFound
+        });
     } else {
         for (from, to) in &layout.guesses {
             faults.push(Fault::Guessed {
@@ -436,10 +455,11 @@ fn sort_out(
 
 fn looks_like_content(path: &VfsPath) -> bool {
     let content = [
-        "dds", "mat", "tga", "e3d", "t3d", "fiz", "mmd", "inc", "scn", "scm", "ctr", "sbt", "ogg", "wav", "py", "lua",
-        "wasm",
+        "dds", "mat", "tga", "e3d", "t3d", "fiz", "mmd", "inc", "scn", "scm", "ctr", "sbt", "ogg", "wav",
+        "py", "lua", "wasm",
     ];
-    path.extension().is_some_and(|extension| content.contains(&extension))
+    path.extension()
+        .is_some_and(|extension| content.contains(&extension))
 }
 
 /// What is read of an archive for the plan.
@@ -481,7 +501,10 @@ impl Texts {
         wanted.extend(manifest);
         wanted.extend(readme);
         let total = if archive.is_solid() {
-            archive.entries.iter().fold(0, |sum: u64, entry| sum.saturating_add(entry.size))
+            archive
+                .entries
+                .iter()
+                .fold(0, |sum: u64, entry| sum.saturating_add(entry.size))
         } else {
             wanted.iter().map(|&index| size(index)).sum()
         };
@@ -600,7 +623,12 @@ pub(crate) fn is_merged(path: &VfsPath) -> bool {
     path.key().starts_with("dynamic/") && name_key(path) == "textures.txt"
 }
 
-fn conflicts(files: &[PlannedFile], id: &str, game: Option<&Vfs>, store: Option<&Store>) -> Result<Vec<Conflict>> {
+fn conflicts(
+    files: &[PlannedFile],
+    id: &str,
+    game: Option<&Vfs>,
+    store: Option<&Store>,
+) -> Result<Vec<Conflict>> {
     let mut conflicts = Vec::new();
     let mut add = |file: &PlannedFile, owner: Owner, size: u64| {
         conflicts.push(Conflict {
@@ -620,7 +648,11 @@ fn conflicts(files: &[PlannedFile], id: &str, game: Option<&Vfs>, store: Option<
     for addon in others.iter().filter(|addon| addon.id != id) {
         let records = store.map_or(Ok(Vec::new()), |store| store.files(&addon.id));
         // one whose list is broken is told of by `Store::verify`
-        for record in records.unwrap_or_default().iter().filter(|record| !record.in_game) {
+        for record in records
+            .unwrap_or_default()
+            .iter()
+            .filter(|record| !record.in_game)
+        {
             if let Some(file) = ours.get(&record.path) {
                 let owner = Owner::Addon {
                     id: addon.id.clone(),
