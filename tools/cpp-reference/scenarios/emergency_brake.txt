@@ -12,3 +12,6 @@ vehicles 2 pkp/wlab_v1/b86_1 name=ke coupling=3 brake=R speed=100
 14 loco BrakeLevelSet bh_EB
 60 est4r5 AlarmChainSwitch off
 65 loco BrakeLevelSet bh_RP
+# the pipe of this locomotive stays shut below 2.75 bar until the releaser is held
+66 loco BrakeReleaser 1
+78 loco BrakeReleaser 0
