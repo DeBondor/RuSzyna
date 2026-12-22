@@ -12,14 +12,19 @@ workspace = true
 [dependencies]
 rsz-text.workspace = true
 rsz-vfs.workspace = true
-thiserror.workspace = true
 serde.workspace = true
 toml.workspace = true
-zip.workspace = true
-sevenz-rust2.workspace = true
+# Explorer packs folders above 2 GB with deflate64; bzip2 comes with sevenz-rust2 anyway
+zip = { workspace = true, features = ["deflate64", "bzip2"] }
+sevenz-rust2 = { workspace = true, features = ["deflate"] }
 blake3.workspace = true
 walkdir.workspace = true
+# free space of a disk, which std can't tell
+fs4 = "1.1.1"
+# archives made on macOS have their Polish letters in two pieces
+unicode-normalization = "0.1.24"
 
 [dev-dependencies]
+crc32fast = "1.5"
 proptest.workspace = true
 tempfile.workspace = true
