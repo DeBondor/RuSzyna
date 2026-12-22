@@ -6,6 +6,7 @@
 //! [`rsz_vehicle_def::fiz`]; the brake valves have theirs in `rsz_brakes`. Here is what the state and the commands use.
 
 pub(crate) mod bits;
+pub(crate) mod state_macro;
 
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,8 @@ use serde::{Deserialize, Serialize};
 pub use rsz_core::{ByEnd, End, GRAVITY};
 
 use bits::bits;
+
+pub use state_macro::Device;
 
 /// Friction of steel on steel, of a track which gives none (`Steel2Steel_friction`).
 pub const STEEL_FRICTION: f64 = 0.15;
