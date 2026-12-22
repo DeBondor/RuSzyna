@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: MPL-2.0
+//! All devices together: what the application tells about them goes in, what the player wants comes out.
+
+use crate::action::{Action, Context, PlayerAction};
+use crate::cab::CabState;
+use crate::command::Command;
+use crate::config::InputConfig;
+use crate::desk::{Desk, DeskNotice, DeskPorts, DeskState};
+use crate::event::{InputEvent, Phase};
+use crate::gamepad::{Pad, PadConfig, PadMap, PadState};
+use crate::key::{Key, Modifiers};
+use crate::keyboard::Keyboard;
+use crate::mouse::{CabMouse, MouseButton, PickRequest};
+use crate::movement::Movement;
+use crate::scroll::ScrollSteps;
+use std::collections::BTreeMap;
+
+/// The time passed since the last poll, in seconds.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tick {
+    /// In the simulation: 0 while it is paused.
+    pub dt: f64,
+    /// On the clock on the wall.
+    pub real_dt: f64,
+}
+
+/// The devices of one player.
+///
+/// The application passes on what its window reports, calls [`Self::poll`] once for each picture, and gives the events to
+/// whom they concern. When the context changes, when the player starts to write or when the window loses its focus, everything
+/// held is let go, so nothing stays pressed.
+#[derive(Debug)]
+pub struct Input {
+    config: InputConfig,
+    context: Context,
+    suspended: bool,
+    /// Whether the cursor is shown, at the controls and on foot.
+    cursor: [bool; 2],
+    keyboard: Keyboard,
+    mouse: CabMouse,
+    /// The mouse buttons held over the cab, left and right.
+    clicked: [bool; 2],
+    scroll: ScrollSteps,
+    movement: Movement,
+    pads: BTreeMap<u32, Pad>,
+    usual_pad: PadConfig,
+    desk: Option<Desk>,
+    notice: Option<DeskNotice>,
+    events: Vec<InputEvent>,
+}
+
+impl Input {
+    /// Starts at the controls with the cursor shown, as MaSzyna does.
+    pub fn new(config: InputConfig) -> Self {
+        let mut input = Self {
+            config,
+            context: Context::Driving,
+            suspended: false,
+            cursor: [true, false],
+            keyboard: Keyboard::default(),
+            mouse: CabMouse::default(),
+            clicked: [false; 2],
+            scroll: ScrollSteps::default(),
+            movement: Movement::default(),
+            pads: BTreeMap::new(),
+            usual_pad: PadConfig::default(),
+            desk: None,
+            notice: None,
+            events: Vec::new(),
+        };
+        input.mouse.repeater.interval = input.config.mouse.repeat_interval;
+        input
+    }
+
+    /// Connects the desk of the settings, if they have one, through these ports. Nothing is opened before the next poll.
+    pub fn connect_desk(&mut self, ports: Box<dyn DeskPorts>) {
+        self.desk = self
+            .config
+            .desk
+            .enabled
+            .then(|| Desk::new(self.config.desk.clone(), ports));
+    }
+
+    /// The settings in use.
+    pub fn config(&self) -> &InputConfig {
+        &self.config
+    }
+
+    /// Changes the settings. A desk whose settings changed is closed; connect it anew.
+    pub fn set_config(&mut self, config: InputConfig) {
+        self.let_go();
+        if config.desk != self.config.desk {
+            self.desk = None;
+        }
+        self.mouse.repeater.interval = config.mouse.repeat_interval;
+        self.config = config;
+    }
+
+    /// What the player is doing.
+    pub fn context(&self) -> Context {
+        self.context
+    }
+
+    /// The player sat down or stood up.
+    pub fn set_context(&mut self, context: Context) {
+        if context != self.context {
+            self.let_go();
+            self.context = context;
+        }
+    }
+
+    /// While suspended the devices give nothing: a menu is open or the player writes in the chat.
+    pub fn set_suspended(&mut self, suspended: bool) {
+        if suspended && !self.suspended {
+            self.let_go();
+        }
+        self.suspended = suspended;
+    }
+
+    /// The window lost the focus, so it won't hear of keys going up.
+    pub fn focus_lost(&mut self) {
+        self.let_go();
+        self.keyboard.forget(&mut self.events);
+    }
+
+    /// Lets go of everything held on every device.
+    fn let_go(&mut self) {
+        let out = &mut self.events;
+        self.keyboard.let_go(out);
+        self.mouse.let_go(out);
+        self.clicked = [false; 2];
+        for pad in self.pads.values_mut() {
+            pad.let_go(out);
+        }
+        if let Some(desk) = &mut self.desk {
+            desk.let_go(out);
+        }
+        // a movement by keys ends too
+        self.movement.poll(
+            self.context,
+            &std::collections::BTreeSet::new(),
+            Modifiers::NONE,
+            out,
+        );
+    }
+
+    /// Whether the cursor is there to click with. Otherwise the mouse turns the view.
+    pub fn is_cursor_shown(&self) -> bool {
+        let [driving, walking] = self.cursor;
+        match self.context {
+            Context::Driving => driving,
+            Context::Walking => walking,
+        }
+    }
+
+    /// Shows or hides the cursor in the present context. The key for it does the same.
+    pub fn show_cursor(&mut self, shown: bool) {
+        if shown == self.is_cursor_shown() {
+            return;
+        }
+        self.mouse.let_go(&mut self.events);
+        self.clicked = [false; 2];
+        let [driving, walking] = &mut self.cursor;
+        match self.context {
+            Context::Driving => *driving = shown,
+            Context::Walking => *walking = shown,
+        }
+    }
+
+    /// Whether the window has to hide the cursor and keep it in place now: it turns the view, or a control follows it.
+    pub fn is_cursor_grabbed(&self) -> bool {
+        !self.suspended && (!self.is_cursor_shown() || self.mouse.holds_cursor())
+    }
+
+    /// The height of the window in pixels, which the travel of dragged controls depends on.
+    pub fn set_window_height(&mut self, pixels: f64) {
+        self.mouse.window_height = if pixels.is_finite() { pixels.max(0.0) } else { 0.0 };
+    }
+
+    /// Whether the mouse works the controls of a cab.
+    fn is_clicking(&self) -> bool {
+        self.context == Context::Driving && self.is_cursor_shown()
+    }
+
+    /// A key or a mouse button went down or up. A key repeated by the system is one more press. Returns whether it means
+    /// something, so that others need not look at it.
+    pub fn key(&mut self, key: Key, pressed: bool) -> bool {
+        let button = match key {
+            Key::MouseLeft => Some((MouseButton::Left, 0)),
+            Key::MouseRight => Some((MouseButton::Right, 1)),
+            _ => None,
+        };
+        if let Some((button, index)) = button
+            && let Some(clicked) = self.clicked.get_mut(index)
+        {
+            if !pressed && std::mem::take(clicked) {
+                self.mouse.release(button, &mut self.events);
+                return true;
+            }
+            if pressed && *clicked {
+                return true;
+            }
+            if pressed && !self.suspended && self.is_clicking() {
+                self.clicked[index] = true;
+                self.mouse.press(button);
+                return true;
+            }
+        }
+        if !pressed {
+            return self.keyboard.release(key, &mut self.events);
+        }
+        let map = (!self.suspended).then(|| self.config.keys(self.context));
+        let before = self.events.len();
+        let known = self.keyboard.press(map, key, &mut self.events);
+        let toggle = InputEvent::new(PlayerAction::ToggleCursor, Phase::Press);
+        if self.events.get(before..).is_some_and(|new| new.contains(&toggle)) {
+            self.show_cursor(!self.is_cursor_shown());
+        }
+        known
+    }
+
+    /// The wheel turned by so many notches, away from the player being positive. A trackpad gives parts of notches.
+    pub fn scroll(&mut self, notches: f64) {
+        let key = match self.scroll.step(notches) {
+            1 => Key::WheelUp,
+            -1 => Key::WheelDown,
+            _ => return,
+        };
+        self.key(key, true);
+    }
+
+    /// The mouse moved by so many pixels, right and down being positive.
+    pub fn mouse_moved(&mut self, x: f64, y: f64) {
+        if self.suspended || !x.is_finite() || !y.is_finite() {
+            return;
+        }
+        let turns = if self.is_clicking() {
+            self.mouse.motion(x, y, &mut self.events)
+        } else {
+            !self.is_cursor_shown()
+        };
+        if turns {
+            let settings = &self.config.mouse;
+            let y = if settings.invert_y { -y } else { y };
+            let turn = [x * settings.sensitivity, y * settings.sensitivity];
+            let action = match self.context {
+                Context::Driving => Action::from(Command::ViewTurn),
+                Context::Walking => PlayerAction::Look.into(),
+            };
+            self.events.push(InputEvent::value(action, turn));
+        }
+    }
+
+    /// A click whose target the application has to find. Each is given once.
+    pub fn take_pick_request(&mut self) -> Option<PickRequest> {
+        self.mouse.take_question()
+    }
+
+    /// Answers a [`PickRequest`] with the label of the control under the cursor, as the cab definition has it, or nothing.
+    /// The answer may come some pictures later.
+    pub fn picked(&mut self, request: PickRequest, label: Option<&str>, cab: &CabState) {
+        let controls = label.and_then(|label| self.config.cab_control(label));
+        let [left, right] = self.clicked;
+        let is_down = match request.button {
+            MouseButton::Left => left,
+            MouseButton::Right => right,
+        };
+        let shift = self.keyboard.modifiers().shift;
+        self.mouse
+            .picked(request, controls, is_down, shift, cab, &mut self.events);
+    }
+
+    /// What the player works with the mouse now, for a hint beside the cursor.
+    pub fn active_control(&self) -> Option<Action> {
+        self.mouse.active()
+    }
+
+    /// Time passed. `pads` are the devices connected now, from a [`crate::PadSource`]; `desk` is what a desk shows, nothing
+    /// without a vehicle. Returns everything the player did since the last call, in order.
+    pub fn poll(
+        &mut self,
+        tick: Tick,
+        pads: &[PadState],
+        cab: &CabState,
+        desk: Option<&DeskState>,
+    ) -> Vec<InputEvent> {
+        self.poll_pads(tick, pads, cab);
+        if !self.suspended {
+            self.mouse.poll(tick.real_dt, &mut self.events);
+            let mut directions = self.keyboard.directions();
+            directions.extend(self.pads.values().flat_map(Pad::directions));
+            self.movement.poll(
+                self.context,
+                &directions,
+                self.keyboard.modifiers(),
+                &mut self.events,
+            );
+        }
+        if let Some(device) = &mut self.desk {
+            let listening = !self.suspended && self.context == Context::Driving;
+            let notice = device.poll(tick.real_dt, listening, desk, cab, &mut self.events);
+            if notice.is_some() {
+                self.notice = notice;
+            }
+        }
+        std::mem::take(&mut self.events)
+    }
+
+    fn poll_pads(&mut self, tick: Tick, states: &[PadState], cab: &CabState) {
+        let nothing = PadMap::default();
+        self.pads.retain(|id, pad| {
+            let connected = states.iter().any(|state| state.id == *id);
+            if !connected {
+                pad.let_go(&mut self.events);
+            }
+            connected
+        });
+        for state in states {
+            let config = PadConfig::for_device(&self.config.pads, &state.name).unwrap_or(&self.usual_pad);
+            // read even while suspended, so that a button held all along isn't taken for a new press
+            let map = if self.suspended {
+                &nothing
+            } else {
+                config.map(self.context)
+            };
+            let pad = self.pads.entry(state.id).or_default();
+            pad.poll(state, config, map, cab, tick, &mut self.events);
+        }
+    }
+
+    /// Whether the desk answers.
+    pub fn is_desk_connected(&self) -> bool {
+        self.desk.as_ref().is_some_and(Desk::is_connected)
+    }
+
+    /// What last happened to the connection to the desk, told once.
+    pub fn take_desk_notice(&mut self) -> Option<DeskNotice> {
+        self.notice.take()
+    }
+
+    /// The power a desk with a lever in percent asks for, 0 to 1 (`SetEimicAnalog` in the C++).
+    pub fn desk_power(&self) -> Option<f64> {
+        self.desk.as_ref().and_then(Desk::power)
+    }
+}
+
+#[cfg(test)]
+#[path = "input_tests.rs"]
+mod tests;

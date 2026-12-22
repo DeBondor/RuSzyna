@@ -1,2 +1,82 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Keys, gamepads and desks: one set for driving, one for walking.
+//! Turns the keyboard, the mouse, gamepads, joysticks and home-built desks into what the player wants to do.
+//!
+//! An [`Action`] is a [`Command`] of the simulator, as MaSzyna has them, or a [`PlayerAction`] of a player with a body. What a
+//! key means depends on the [`Context`]: at the controls D moves the reverser, on foot it steps to the right. The bindings are
+//! in an [`InputConfig`], which reads and writes TOML and takes over the files of MaSzyna.
+//!
+//! [`Input`] puts the devices together. The application tells it what the window reports and polls it once for each picture:
+//!
+//! ```
+//! use rsz_input::{CabState, Command, Context, Input, InputConfig, Key, Tick};
+//!
+//! let (config, warnings) = InputConfig::from_toml("driving.keys.batterytoggle = 'ctrl+b'");
+//! assert!(warnings.is_empty());
+//! let mut input = Input::new(config);
+//! input.set_context(Context::Driving);
+//! input.key(Key::from_code("ControlLeft").unwrap(), true); // the name winit gives the key
+//! input.key(Key::B, true);
+//! let tick = Tick { dt: 0.016, real_dt: 0.016 };
+//! let events = input.poll(tick, &[], &CabState::default(), None);
+//! assert_eq!(events[0].action, Command::BatteryToggle.into());
+//! ```
+//!
+//! Nothing here opens a file, a window or a device by itself. Gamepads come from a [`PadSource`] ([`GilrsPads`]) and desks are
+//! reached through [`DeskPorts`] ([`SerialPorts`]), so tests do without either.
+
+mod action;
+mod axis;
+mod bindings;
+mod cab;
+mod cab_controls;
+mod capture;
+mod command;
+mod command_text;
+mod config;
+mod defaults;
+mod desk;
+mod detent;
+mod device_ini;
+mod drag;
+mod event;
+mod gamepad;
+mod input;
+mod key;
+mod keyboard;
+mod keyboard_ini;
+mod mouse;
+mod movement;
+mod pads;
+mod scroll;
+mod serial;
+mod text;
+mod warning;
+
+pub use action::{Action, Context, PlayerAction};
+pub use axis::{AxisSettings, Calibration, CalibrationRecorder, Curve, DEFAULT_DEAD_ZONE, Param};
+pub use bindings::{BindError, Conflict, ConflictKind, KeyMap, OnConflict, Overlap, overlaps};
+pub use cab::{CabState, UniversalControl};
+pub use cab_controls::{cab_control, cab_control_names};
+pub use capture::{Captured, KeyCapture, PadCapture, PadControl};
+pub use command::{Command, CommandInfo, Group, Mode, Response, Target};
+pub use config::{InputConfig, MouseSettings};
+pub use defaults::{MASZYNA_KEYS, default_keys, default_pad};
+pub use desk::{
+    DeskNotice, DeskPort, DeskPorts, DeskSettings, DeskState, DeskTime, GaugeScale, Lamps, MasterLever,
+    OUTPUT_FRAME, PinBinding, Range,
+};
+pub use detent::{KeyDetent, LAP_POSITION, MouseDetent};
+pub use device_ini::{read_desk_settings, read_gamepad_ini, read_mouse_ini, read_uart_ini};
+pub use drag::{DragDirection, toggled};
+pub use event::{ContinuousCommands, InputEvent, Phase};
+pub use gamepad::{
+    AxisBinding, AxisLayer, ButtonBinding, PadAxis, PadButton, PadConfig, PadMap, PadSource, PadState,
+};
+pub use input::{Input, Tick};
+pub use key::{Chord, Key, Modifiers, UnknownKey};
+pub use keyboard_ini::{IniBinding, KeyboardIni};
+pub use mouse::{MouseButton, PickRequest};
+pub use pads::{GilrsPads, PadError};
+pub use serial::{BAUD_RATES, SerialPorts};
+pub use text::{Language, Text};
+pub use warning::Warning;

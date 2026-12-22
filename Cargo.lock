@@ -4159,7 +4159,6 @@ dependencies = [
  "serde",
  "sevenz-rust2",
  "tempfile",
- "thiserror 2.0.21",
  "toml",
  "unicode-normalization",
  "walkdir 3.1.1",
@@ -4323,10 +4322,12 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "proptest",
+ "rayon",
  "rsz-core",
  "rsz-text",
- "tempfile",
+ "serde",
  "thiserror 2.0.21",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -4391,10 +4392,15 @@ dependencies = [
 name = "rsz-scenery"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
+ "memchr",
  "proptest",
+ "rayon",
  "rsz-core",
  "rsz-text",
+ "rsz-vfs",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
 ]
