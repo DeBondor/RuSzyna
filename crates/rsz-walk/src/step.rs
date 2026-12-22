@@ -22,6 +22,8 @@ const UNSTEADY: f64 = 0.4;
 const SCRAMBLING: f64 = 2.0 * UNSTEADY;
 /// Somebody who gets nowhere for this long is wedged in, s.
 const WEDGED: f64 = 1.5;
+/// Somebody who gets nowhere for this long tries sideways, s.
+const STUCK: f64 = 0.3;
 const ALL_FOURS: f64 = 0.7;
 /// How far ahead somebody looks before they turn sideways, m.
 const TIGHT: f64 = 0.35;
@@ -491,7 +493,8 @@ impl Stepper<'_> {
                 self.try_ground(near, far, (height, slim), skip)
                     .is_some_and(|p| (p.at - from).dot(delta) > 0.8 * TIGHT * length)
             };
-            if !self.w.slim && !leads(false) && leads(true) {
+            // a gap exactly as wide as a person looks open from a step away and still holds them, hence the time
+            if !self.w.slim && (self.w.held > STUCK || !leads(false)) && leads(true) {
                 self.w.slim = true;
                 best = self.try_ground(near, delta, (height, true), skip);
             }
@@ -659,7 +662,9 @@ impl Stepper<'_> {
             };
             let around = Obstacles::new(near, body, stand, at, 0.2, &[]);
             let out = around.slide(at, DVec2::ZERO, body.radius);
-            if around.depth(out) <= TOUCH && out.distance(at) < 0.1 {
+            // and not back the way they came
+            let forwards = (out - at).dot(self.wish()) > -1e-3;
+            if around.depth(out) <= TOUCH && out.distance(at) < 0.1 && forwards {
                 self.w.slim = false;
                 self.w.position = lift(out, feet);
                 self.w.sway = (self.w.sway + lift(at - out, 0.0)).clamp_length_max(0.8);

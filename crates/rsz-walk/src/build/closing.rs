@@ -82,7 +82,7 @@ impl Closing<'_> {
             let to = p - flat(o.center);
             (f64::from(h) - o.center.y).abs() < 1.0
                 && (-0.7..1.5).contains(&to.dot(o.outward))
-                && (way.dot(o.outward) > 0.5 || to.dot(o.outward) > 0.0)
+                && (way.dot(o.outward) > 0.5 || to.dot(o.outward) > -0.3)
                 && to.dot(o.along()).abs() < o.width * 0.5 + 0.02
         })
     }

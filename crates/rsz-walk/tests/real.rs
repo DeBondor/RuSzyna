@@ -212,7 +212,8 @@ const STEP: f64 = 0.05;
 
 /// The way over the grid from one place to another, a point every 25 cm, away from the walls where there is room.
 fn route(places: &[DVec3], from: DVec3, to: DVec3) -> Option<Vec<DVec3>> {
-    let key = |p: DVec3| ((p.x / STEP).floor() as i32, (p.z / STEP).floor() as i32);
+    let o = *places.first()?;
+    let key = |p: DVec3| (((p.x - o.x) / STEP).round() as i32, ((p.z - o.z) / STEP).round() as i32);
     let mut cells: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
     for (i, p) in places.iter().enumerate() {
         cells.entry(key(*p)).or_default().push(i);
@@ -230,7 +231,7 @@ fn route(places: &[DVec3], from: DVec3, to: DVec3) -> Option<Vec<DVec3>> {
                 .filter_map(|(dx, dz)| cells.get(&(x + dx, z + dz)))
                 .flatten()
                 .copied()
-                .filter(|j| (places[*j].y - p.y).abs() < 0.35)
+                .filter(|j| (places[*j].y - p.y).abs() < 0.37)
                 .collect()
         })
         .collect();
@@ -318,6 +319,18 @@ fn through(walk: &Arc<VehicleWalk>) -> Option<(f64, f64, Walker)> {
         }
         w.yaw = to.x.atan2(to.y);
         w = step(&w, &input, dt, &world, &crowd, WalkerId(1), &body).walker;
+    }
+    if goal < way.len() && std::env::var_os("RSZ_WALK_VEHICLE").is_some() {
+        println!("{w:?}\nto {:.3}, then {:.3?}", way[goal], way.get(goal + 1));
+        for o in &walk.openings {
+            println!("to {} {:?} {:.2}", o.name, o.kind, o.center);
+        }
+        let near = rsz_walk::geom::Aabb::new(w.position, w.position + DVec3::Y * 1.75).inflate(DVec3::splat(0.3));
+        walk.mesh.near(&near, |t| {
+            if t.corners().iter().any(|c| c.y > w.position.y + 0.3) {
+                println!("to {:?} {:.2?}", t.surface, t.corners());
+            }
+        });
     }
     Some((to.z - from.z, goal as f64 / way.len() as f64, w))
 }

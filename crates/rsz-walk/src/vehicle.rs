@@ -185,12 +185,19 @@ impl VehicleWalk {
             .find(|(_, s)| s.driver == Some(cab))
     }
 
-    /// Everywhere a passenger may appear: on the largest floor, but not in a doorway.
+    /// Everywhere a passenger may appear: on the largest floor, but not in a doorway, nor past it in the bellows.
     pub fn places(&self) -> Vec<DVec3> {
         let doors: Vec<&Opening> = self.openings.iter().filter(|o| o.closes()).collect();
         self.grid
             .places(0)
-            .filter(|p| doors.iter().all(|o| o.distance(*p) > 0.4))
+            .filter(|p| self.grid.node_near(*p, 0.1).is_some_and(|n| n.inside) || self.access != Access::Interior)
+            .filter(|p| {
+                doors.iter().all(|o| {
+                    let to = flat(*p - o.center);
+                    let past = to.dot(o.outward) > 0.0 && to.dot(o.along()).abs() < o.width * 0.5 + 0.5;
+                    o.distance(*p) > 0.4 && !past
+                })
+            })
             .collect()
     }
 

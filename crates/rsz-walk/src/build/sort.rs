@@ -62,6 +62,14 @@ pub(super) fn sort(
         .map(str::trim)
         .filter(|p| p.len() >= 2 && !p.contains('*'))
         .map(|p| format!("{p}*"));
+    // the interior holds a plain copy of each cab, which the C++ hides while somebody is in the cab itself
+    let replaced = |part: &RawPart| {
+        part.role == PartRole::Interior
+            && part.name.split('/').any(|n| {
+                let cab = ["cab0", "cab1", "cab2"].iter().position(|c| n.eq_ignore_ascii_case(c));
+                cab.is_some_and(|c| parts.iter().any(|p| p.role == PartRole::Cab(c as u8)))
+            })
+    };
     let mut outside = Aabb::EMPTY;
     let mut everything = Aabb::EMPTY;
     let mut broken = 0_usize;
@@ -99,7 +107,7 @@ pub(super) fn sort(
         } else if any_matches(&config.surfaces.floors, part.name) {
             Surface::Floor
         } else {
-            if any_matches(NOTHING, part.name) {
+            if any_matches(NOTHING, part.name) || replaced(part) {
                 continue;
             }
             let named_door = match &prefix {

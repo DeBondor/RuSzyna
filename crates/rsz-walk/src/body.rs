@@ -58,7 +58,7 @@ impl Default for Body {
             crouch_height: 1.2,
             duck_height: 1.5,
             eye_below_top: 0.12,
-            step: 0.35,
+            step: 0.37,
             ball: 0.2,
             climb: 1.15,
             walk_speed: 1.6,
