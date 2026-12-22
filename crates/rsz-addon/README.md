@@ -89,13 +89,13 @@ gets an id of its own; `InspectOptions::id` overrules this.
 ## Numbers
 
 A real installation, NVMe disk, archives made by the test (`cargo test -p rsz-addon -- --ignored --nocapture` with
-`RSZ_MASZYNA_DIR` set, 34 s): 77 914 names of the game in two folders around are looked at in about 3 s, and all go back to
-their own places. 563 MB of vehicles in 155 files install at 670 MB/s when stored and 316 MB/s when deflated; many small
-files are slower. Removing them takes 0.15 s.
+`RSZ_MASZYNA_DIR` set, 20 to 45 s): 77 914 names of the game in two folders around are looked at in 1 to 3 s, and all go
+back to their own places. 563 MB of vehicles in 155 files install at 670 to 750 MB/s when stored and 270 to 320 MB/s when
+deflated, and are removed in 0.1 s. Archives of many small files weren't measured.
 
 ## Missing
 
-- **RAR** isn't read; the player is told to repack it. There's no free library which may be used for it here.
+- **RAR** isn't read; the player is told to repack it.
 - **Copying into today's MaSzyna** with a journal and an undo (PLAN 4.4). Everything here is for the layers of RuSzyna.
 - **Archives in archives, in parts (`.7z.001`, `.z01`) and self-extracting `.exe`** are recognised and refused or left out,
   not opened. Encrypted ones can't be opened with a password.
