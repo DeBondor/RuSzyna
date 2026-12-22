@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The host of a session on the network.
+
+use super::directory::Directory;
+use super::line::{self, Line};
+use super::*;
+use crate::code::{Invitation, SessionCode};
+use crate::host::{HostConfig, HostOutput, HostSession};
+use crate::session::{ConnId, PeerAddress};
+use crate::wire::{MAX_CLIENT_MESSAGE, MAX_HELLO};
+use iroh::Watcher;
+use iroh::endpoint::{Connection, Incoming, IncomingAddr};
+use rsz_core::PlayerId;
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use tokio::sync::Semaphore;
+
+/// Handshakes at the same time, and from how many on the address of who comes is checked first: then nobody can start one in the
+/// name of somebody else.
+const MOST_HANDSHAKES: usize = 32;
+const EASY_HANDSHAKES: usize = 8;
+/// How often the note in the directory is renewed.
+const RENEWED: Duration = Duration::from_secs(240);
+const RETRIED: Duration = Duration::from_secs(15);
+
+/// Whether a session can be found by its code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Listing {
+    /// There is no code in this reach.
+    Without,
+    /// Not yet.
+    Pending,
+    Listed,
+    /// The directory can't be reached at the moment. It's tried again.
+    Failed,
+}
+
+/// What has gone over the line to one player, with everything around it: bytes in UDP.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Traffic {
+    pub player: PlayerId,
+    pub sent: u64,
+    pub received: u64,
+    /// Seconds there and back.
+    pub round_trip: Option<f64>,
+    /// Straight to the other computer, and not through a relay.
+    pub direct: bool,
+}
+
+type Lines = Arc<Mutex<HashMap<ConnId, Line>>>;
+
+/// A session others can join. Dropping it ends the session at once; `close()` says goodbye.
+pub struct Host {
+    shared: Arc<Shared<HostSession>>,
+    lines: Lines,
+    endpoint: Endpoint,
+    key: SecretKey,
+    code: Option<SessionCode>,
+    listing: Arc<AtomicU8>,
+    runtime: Option<Runtime>,
+}
+
+impl Host {
+    /// Opens a session. `identity` and `session` of the configuration are filled in here.
+    pub fn open(mut config: HostConfig, net: NetConfig) -> Result<Self, OpenError> {
+        let runtime = runtime("rsz-net host")?;
+        let key = net
+            .key
+            .map_or_else(SecretKey::generate, |key| SecretKey::from_bytes(&key));
+        config.identity = *key.public().as_bytes();
+        config.session = random_number();
+        let endpoint = runtime.block_on(endpoint(&net, key.clone(), true))?;
+        let shared = Arc::new(Shared::new(HostSession::new(config, 0.0), Instant::now()));
+        let lines = Lines::default();
+        let listing = Arc::new(AtomicU8::new(Listing::Without as u8));
+        let mut code = None;
+        {
+            let _inside = runtime.enter();
+            if let Some(directory) = Directory::new(&net, &endpoint)? {
+                let own = SessionCode::of_host(key.public().as_bytes());
+                code = Some(own);
+                listing.store(Listing::Pending as u8, Ordering::Relaxed);
+                tokio::spawn(keep_listed(directory, own, endpoint.clone(), listing.clone()));
+            }
+            tokio::spawn(accept(endpoint.clone(), shared.clone(), lines.clone()));
+            tokio::spawn(drive(shared.clone(), lines.clone()));
+        }
+        Ok(Self {
+            shared,
+            lines,
+            endpoint,
+            key,
+            code,
+            listing,
+            runtime: Some(runtime),
+        })
+    }
+
+    /// The session as it is at this moment. To be held only for a moment.
+    pub fn lock(&self) -> SessionGuard<'_, HostSession> {
+        let now = self.shared.now();
+        let mut session = self.shared.lock();
+        session.update(now);
+        session
+    }
+
+    /// The secret key, for the next time: with it the code stays the same.
+    pub fn key(&self) -> [u8; 32] {
+        self.key.to_bytes()
+    }
+
+    /// The code others join by. None if there is no directory in this reach: then it's `invitation()`.
+    pub fn code(&self) -> Option<SessionCode> {
+        self.code
+    }
+
+    /// Whether others can find the session by its code.
+    pub fn listing(&self) -> Listing {
+        match self.listing.load(Ordering::Relaxed) {
+            1 => Listing::Pending,
+            2 => Listing::Listed,
+            3 => Listing::Failed,
+            _ => Listing::Without,
+        }
+    }
+
+    /// The addresses of this computer the session is open at, as far as they are known.
+    pub fn addresses(&self) -> Vec<SocketAddr> {
+        let known: Vec<SocketAddr> = self.endpoint.addr().ip_addrs().copied().collect();
+        if known.is_empty() {
+            self.endpoint.bound_sockets()
+        } else {
+            known
+        }
+    }
+
+    /// A link with the key and the addresses, for those who reach them without any help.
+    pub fn invitation(&self) -> Invitation {
+        Invitation::Direct {
+            host: *self.key.public().as_bytes(),
+            addresses: self.addresses(),
+        }
+    }
+
+    /// What has gone to each player and come from them over the present connections.
+    pub fn traffic(&self) -> Vec<Traffic> {
+        let players = self.shared.lock().connections();
+        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        players
+            .into_iter()
+            .filter_map(|(conn, player)| {
+                let line = lines.get(&conn)?;
+                let stats = line.connection().stats();
+                Some(Traffic {
+                    player,
+                    sent: stats.udp_tx.bytes,
+                    received: stats.udp_rx.bytes,
+                    round_trip: line.round_trip(),
+                    direct: line.is_direct(),
+                })
+            })
+            .collect()
+    }
+
+    /// Ends the session: everybody is told. Takes two seconds at most.
+    pub fn close(mut self) {
+        self.shared.lock().close_session();
+        if let Some(runtime) = self.runtime.take() {
+            runtime.block_on(async {
+                let gone = async {
+                    while !self
+                        .lines
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .is_empty()
+                    {
+                        tokio::time::sleep(TICK).await;
+                    }
+                    self.endpoint.close().await;
+                };
+                let _ = tokio::time::timeout(LAST_WORDS, gone).await;
+            });
+            runtime.shutdown_background();
+        }
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            // the game isn't to wait for it
+            runtime.shutdown_background();
+        }
+    }
+}
+
+/// Lets those who come in, each one by itself.
+async fn accept(endpoint: Endpoint, shared: Arc<Shared<HostSession>>, lines: Lines) {
+    let handshakes = Arc::new(Semaphore::new(MOST_HANDSHAKES));
+    let numbers = Arc::new(AtomicU64::new(1));
+    while let Some(incoming) = endpoint.accept().await {
+        if handshakes.available_permits() <= MOST_HANDSHAKES - EASY_HANDSHAKES
+            && !incoming.remote_addr_validated()
+        {
+            let _ = incoming.retry();
+            continue;
+        }
+        let Ok(permit) = handshakes.clone().try_acquire_owned() else {
+            incoming.ignore();
+            continue;
+        };
+        let (shared, lines, numbers) = (shared.clone(), lines.clone(), numbers.clone());
+        tokio::spawn(async move {
+            let place = place_of(&incoming);
+            let Some((connection, send, receive)) = shake_hands(incoming).await else {
+                return;
+            };
+            drop(permit);
+            let conn = ConnId(numbers.fetch_add(1, Ordering::Relaxed));
+            let peer = PeerAddress {
+                identity: *connection.remote_id().as_bytes(),
+                place,
+            };
+            serve(conn, peer, connection, send, receive, shared, lines).await;
+        });
+    }
+}
+
+async fn shake_hands(
+    incoming: Incoming,
+) -> Option<(Connection, iroh::endpoint::SendStream, iroh::endpoint::RecvStream)> {
+    let connection = line::soon(incoming.into_future()).await?;
+    let streams = line::soon(connection.accept_bi()).await;
+    let Some((send, receive)) = streams else {
+        connection.close(VarInt::from_u32(0), b"");
+        return None;
+    };
+    Some((connection, send, receive))
+}
+
+/// Where somebody comes from, as a hash: for the bans of a short time, and not to be read by anybody. In IPv6 everybody has a whole
+/// network of addresses.
+fn place_of(incoming: &Incoming) -> Option<[u8; 16]> {
+    let IncomingAddr::Ip(address) = incoming.remote_addr() else {
+        return None;
+    };
+    if address.ip().is_loopback() {
+        // whoever is at this computer isn't kept out of it because of another program here
+        return None;
+    }
+    let hash = match address.ip().to_canonical() {
+        IpAddr::V4(address) => blake3::hash(&address.octets()),
+        IpAddr::V6(address) => blake3::hash(&address.octets()[..8]),
+    };
+    let mut place = [0; 16];
+    place.copy_from_slice(&hash.as_bytes()[..16]);
+    Some(place)
+}
+
+async fn serve(
+    conn: ConnId,
+    peer: PeerAddress,
+    connection: Connection,
+    send: iroh::endpoint::SendStream,
+    mut receive: iroh::endpoint::RecvStream,
+    shared: Arc<Shared<HostSession>>,
+    lines: Lines,
+) {
+    lines
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(conn, Line::new(connection.clone(), send));
+    shared.lock().connected(conn, peer, shared.now());
+    let messages = async {
+        let mut longest = MAX_HELLO;
+        while let Some(bytes) = line::read(&mut receive, longest).await {
+            shared.lock().receive(conn, &bytes, shared.now());
+            longest = MAX_CLIENT_MESSAGE;
+        }
+    };
+    let packets = async {
+        while let Ok(bytes) = connection.read_datagram().await {
+            shared.lock().receive_packet(conn, &bytes, shared.now());
+        }
+    };
+    tokio::select! {
+        () = messages => {}
+        () = packets => {}
+    }
+    let reason = line::end_of(&connection).await;
+    shared.lock().disconnected(conn, reason, shared.now());
+    lines.lock().unwrap_or_else(PoisonError::into_inner).remove(&conn);
+}
+
+/// Lets the time of the session go on, and sends what it wants to send.
+async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines) {
+    let mut tick = tokio::time::interval(TICK);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        let ticked = tokio::select! {
+            _ = tick.tick() => true,
+            () = shared.wake.notified() => false,
+        };
+        let mut outputs = Vec::new();
+        {
+            let lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
+            // not with a guard: it would wake this up again and again
+            let mut session = shared.session.lock().unwrap_or_else(PoisonError::into_inner);
+            if ticked {
+                for (conn, line) in lines.iter() {
+                    session.set_line(*conn, line.waiting(), line.round_trip());
+                }
+                session.update(shared.now());
+            }
+            while let Some(output) = session.next_output() {
+                outputs.push(output);
+            }
+        }
+        let lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
+        for output in outputs {
+            match output {
+                HostOutput::Message { conn, bytes } => {
+                    if let Some(line) = lines.get(&conn) {
+                        line.send_message(bytes);
+                    }
+                }
+                HostOutput::Packet { conn, bytes } => {
+                    if let Some(line) = lines.get(&conn) {
+                        line.send_packet(bytes);
+                    }
+                }
+                HostOutput::Close { conn, reason } => {
+                    if let Some(line) = lines.get(&conn) {
+                        line.close(reason);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Keeps the note in the directory right: when the relay changes, and before it's forgotten.
+async fn keep_listed(directory: Directory, code: SessionCode, endpoint: Endpoint, listing: Arc<AtomicU8>) {
+    let mut address = endpoint.watch_addr();
+    loop {
+        let own = endpoint.addr();
+        let next = if own.is_empty() {
+            RETRIED
+        } else if directory.publish(code, &own).await {
+            listing.store(Listing::Listed as u8, Ordering::Relaxed);
+            RENEWED
+        } else {
+            listing.store(Listing::Failed as u8, Ordering::Relaxed);
+            RETRIED
+        };
+        tokio::select! {
+            () = tokio::time::sleep(next) => {}
+            changed = address.updated() => {
+                if changed.is_err() {
+                    return;
+                }
+                // several changes come together
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        }
+    }
+}

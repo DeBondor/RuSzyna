@@ -580,6 +580,35 @@ fn the_host_is_asked_and_the_files_are_compared() {
 }
 
 #[test]
+fn a_server_has_no_player_and_keeps_its_line_free() {
+    let server = HostConfig {
+        player: None,
+        state_rate: 100e3,
+        ..config()
+    };
+    let mut play = Play::new(server, trains(4, 2), 12);
+    play.set_speed(None, 0, 10.0);
+    let one = play.enter(1, LineQuality::GOOD);
+    assert_eq!(play.net.host.players().len(), 1);
+    play.net.host.say(ChatScope::Everybody, "restart at ten");
+    play.run(0.5);
+    let told = play.last(one, |event| match event {
+        ClientEvent::Chat { from, text, .. } => Some((*from, text.to_string())),
+        _ => None,
+    });
+    assert_eq!(told, Some((HOST, "restart at ten".into())));
+    // 1 MB for the next one takes its ten seconds, and nobody else notices it
+    play.host.switches = (0..200_000).map(|track| (track, 1)).collect();
+    let two = play.join(client(2), LineQuality::GOOD);
+    play.run(5.0);
+    let part = play.session(two).progress().unwrap();
+    assert!((0.4..0.6).contains(&part), "{part}");
+    assert!(play.net.traffic(one).0 < 60_000);
+    assert!(play.run_until(7.0, |play| play.session(two).stage() == ClientStage::Playing));
+    assert_eq!(play.games[two].switches.len(), 200_000);
+}
+
+#[test]
 fn a_game_begun_anew_takes_the_old_place() {
     let mut play = Play::new(config(), trains(2, 1), 11);
     let one = play.enter(1, LineQuality::GOOD);

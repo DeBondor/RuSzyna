@@ -242,6 +242,7 @@ impl HostSession {
         is_own
     }
 
+    /// A person of the host isn't there any more.
     pub fn remove_walker(&mut self, walker: WalkerId) {
         if player_of(walker).is_none_or(|player| player == HOST) {
             self.board.remove_walker(walker);

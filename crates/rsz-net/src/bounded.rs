@@ -23,6 +23,7 @@ impl<T, const N: usize> List<T, N> {
         Self(items)
     }
 
+    /// What is in it, without the limit.
     pub fn into_vec(self) -> Vec<T> {
         self.0
     }
@@ -84,6 +85,7 @@ impl<const N: usize> Bytes<N> {
         (bytes.len() <= N).then_some(Self(bytes))
     }
 
+    /// What is in it, without the limit.
     pub fn into_vec(self) -> Vec<u8> {
         self.0
     }

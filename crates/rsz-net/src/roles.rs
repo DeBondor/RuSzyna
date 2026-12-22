@@ -59,21 +59,27 @@ pub enum Permission {
 pub struct Permissions(u32);
 
 impl Permissions {
+    /// Nothing at all.
     pub const NONE: Self = Self(0);
+    /// Everything, also what comes in later versions.
     pub const ALL: Self = Self(u32::MAX);
 
+    /// Exactly these.
     pub fn of(list: &[Permission]) -> Self {
         Self(list.iter().fold(0, |bits, one| bits | 1 << *one as u8))
     }
 
+    /// Whether this is in it.
     pub fn has(self, one: Permission) -> bool {
         self.0 & 1 << one as u8 != 0
     }
 
+    /// The same and this one.
     pub fn with(self, one: Permission) -> Self {
         Self(self.0 | 1 << one as u8)
     }
 
+    /// The same but this one.
     pub fn without(self, one: Permission) -> Self {
         Self(self.0 & !(1 << one as u8))
     }

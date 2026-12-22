@@ -66,6 +66,7 @@ impl Fleet {
         self.settle();
     }
 
+    /// Takes a vehicle away; what was coupled to it is free. False if it wasn't there.
     pub fn remove(&mut self, vehicle: VehicleId) -> bool {
         let removed = self.vehicles.remove(&vehicle).is_some();
         if removed {
@@ -184,10 +185,12 @@ impl Fleet {
         row
     }
 
+    /// A vehicle by its number.
     pub fn get(&self, vehicle: VehicleId) -> Option<&FleetVehicle> {
         self.vehicles.get(&vehicle)
     }
 
+    /// All the vehicles by their numbers.
     pub fn iter(&self) -> impl Iterator<Item = &FleetVehicle> {
         self.vehicles.values()
     }
@@ -211,6 +214,7 @@ impl Fleet {
             .map_or(0.0, |(_, length)| *length)
     }
 
+    /// Whether both are in one train.
     pub fn are_together(&self, one: VehicleId, other: VehicleId) -> bool {
         self.train_of(one)
             .is_some_and(|train| self.train_of(other) == Some(train))

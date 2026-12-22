@@ -37,6 +37,7 @@ pub enum CodeError {
 }
 
 impl CodeError {
+    /// What to say to the player.
     pub fn sentence(&self) -> Sentence {
         match self {
             CodeError::Character(letter) => Sentence::new("net.code.character").with("character", letter),
@@ -248,6 +249,7 @@ pub enum InvitationError {
 }
 
 impl InvitationError {
+    /// What to say to the player.
     pub fn sentence(&self) -> Sentence {
         match self {
             InvitationError::Code(error) => error.sentence(),

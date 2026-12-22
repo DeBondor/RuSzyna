@@ -483,10 +483,12 @@ impl HostSession {
         self.leave(HOST, LeaveMode::ToComputer);
     }
 
+    /// Lets others sit down in the cab of the host's player, or not.
     pub fn open_train(&mut self, open: bool) {
         self.set_open(HOST, open);
     }
 
+    /// Lets a player take over the train of the host's player, or nobody any more.
     pub fn offer_train(&mut self, to: Option<PlayerId>) {
         self.offer(HOST, to);
     }

@@ -41,6 +41,9 @@ pub struct HostConfig {
     /// Bytes in a second of what moves: to one player, and to all of them together.
     pub player_rate: f64,
     pub upload_rate: f64,
+    /// Bytes in a second of the state of the world, to all who come in together: without a limit it would fill the line at the expense
+    /// of those who play.
+    pub state_rate: f64,
     pub playout: Playout,
     pub bans: Vec<Ban>,
 }
@@ -64,6 +67,7 @@ impl Default for HostConfig {
             crew: 2,
             player_rate: 40.0 * 1024.0,
             upload_rate: 512.0 * 1024.0,
+            state_rate: 1536.0 * 1024.0,
             playout: Playout::default(),
             bans: Vec::new(),
         }

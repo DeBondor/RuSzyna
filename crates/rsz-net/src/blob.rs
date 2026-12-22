@@ -59,10 +59,19 @@ impl BlobSender {
         true
     }
 
+    /// Whether nothing waits any more.
     pub fn is_empty(&self) -> bool {
         self.waiting.is_empty()
     }
 
+    /// Whether the next piece is one of the state of the world, which is the large one.
+    pub fn is_at_world(&self) -> bool {
+        self.waiting
+            .front()
+            .is_some_and(|first| first.kind == BlobKind::World)
+    }
+
+    /// The next message to send. None if nothing waits.
     pub fn next_piece(&mut self) -> Option<BlobPiece> {
         let first = self.waiting.front_mut()?;
         let Some(sent) = first.sent else {

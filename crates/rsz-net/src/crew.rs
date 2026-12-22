@@ -37,6 +37,7 @@ pub struct Crew {
 }
 
 impl Crew {
+    /// All the seats, in no order.
     pub fn seats(&self) -> &[Seat] {
         &self.seats
     }
@@ -46,6 +47,7 @@ impl Crew {
         self.seats = seats;
     }
 
+    /// Where a player sits.
     pub fn seat_of(&self, player: PlayerId) -> Option<&Seat> {
         self.seats.iter().find(|seat| seat.player == player)
     }
@@ -82,6 +84,7 @@ impl Crew {
             .map_or(HOST, |seat| seat.player)
     }
 
+    /// Whether the player sits in the train of this vehicle.
     pub fn is_aboard(&self, fleet: &Fleet, player: PlayerId, vehicle: VehicleId) -> bool {
         self.seat_of(player)
             .is_some_and(|seat| fleet.are_together(seat.vehicle, vehicle))
@@ -108,17 +111,20 @@ impl Crew {
         });
     }
 
+    /// Gets up. Gives the seat, if there was one.
     pub fn leave(&mut self, player: PlayerId) -> Option<Seat> {
         let place = self.seats.iter().position(|seat| seat.player == player)?;
         Some(self.seats.remove(place))
     }
 
+    /// Lets others sit down in the cab, or not.
     pub fn set_open(&mut self, player: PlayerId, open: bool) {
         if let Some(seat) = self.seat_mut(player) {
             seat.open = open;
         }
     }
 
+    /// The connection of the player is lost, or is there again.
     pub fn set_absent(&mut self, player: PlayerId, absent: bool) {
         if let Some(seat) = self.seat_mut(player) {
             seat.absent = absent;

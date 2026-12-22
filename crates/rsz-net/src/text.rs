@@ -18,6 +18,7 @@ pub struct Sentence {
 }
 
 impl Sentence {
+    /// A sentence without values.
     pub fn new(key: &'static str) -> Self {
         Self {
             key,
@@ -25,6 +26,7 @@ impl Sentence {
         }
     }
 
+    /// Fills in one of the places of the sentence.
     pub fn with(mut self, name: &'static str, value: impl ToString) -> Self {
         self.values.push((name, value.to_string()));
         self

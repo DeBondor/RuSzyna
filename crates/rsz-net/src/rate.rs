@@ -12,6 +12,7 @@ pub struct RateLimit {
 }
 
 impl RateLimit {
+    /// `rate`: so many in a second; `burst`: so many at once.
     pub fn new(rate: f64, burst: f64) -> Self {
         Self {
             rate,

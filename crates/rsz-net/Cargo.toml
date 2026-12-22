@@ -22,3 +22,5 @@ argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 proptest.workspace = true
+# a small directory for the codes, on this computer
+tokio = { workspace = true, features = ["io-util"] }

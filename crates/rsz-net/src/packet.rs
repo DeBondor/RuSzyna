@@ -308,16 +308,19 @@ impl SnapshotWriter {
         Some(self.scratch.len())
     }
 
+    /// Whether nothing is in it yet.
     pub fn is_empty(&self) -> bool {
         self.bytes.len() == self.start
     }
 
+    /// The snapshot as the contents of a datagram.
     pub fn finish(self) -> Vec<u8> {
         self.bytes
     }
 }
 
 impl Packet {
+    /// The packet as the contents of a datagram.
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         match self {

@@ -202,6 +202,7 @@ impl ClientSession {
         self.send_playing(ClientMessage::Radio(set));
     }
 
+    /// Sends a signal by the player's radio.
     pub fn send_radio_signal(&mut self, signal: RadioSignal) -> bool {
         self.send_playing(ClientMessage::RadioSignal(signal))
     }
@@ -214,6 +215,7 @@ impl ClientSession {
         }
     }
 
+    /// Asks for something only those who keep order may do.
     pub fn moderate(&mut self, wish: Moderation) -> bool {
         self.send_playing(ClientMessage::Moderate(wish))
     }

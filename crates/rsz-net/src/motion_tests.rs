@@ -248,7 +248,7 @@ fn any_reports_are_shown_somewhere() {
         );
         buffer.add(
             TrainMotion {
-                run: (random.next_u64() % 8 == 0).into(),
+                run: random.next_u64().is_multiple_of(8).into(),
                 ..one
             },
             now,

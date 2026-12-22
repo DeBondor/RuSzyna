@@ -217,6 +217,7 @@ impl VoiceBuffer {
         self.talks.keys().copied()
     }
 
+    /// The player is gone, or isn't to be heard any more.
     pub fn forget(&mut self, player: PlayerId) {
         self.talks.remove(&player);
     }

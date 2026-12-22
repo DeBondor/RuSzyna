@@ -20,7 +20,6 @@ use crate::content::Manifest;
 use crate::crew::{Crew, HOST, Seat};
 use crate::fleet::{Fleet, FleetVehicle};
 use crate::message::*;
-use crate::motion::Playout;
 use crate::packet::{Packet, Voice};
 use crate::radio::RadioSet;
 use crate::rate::RateLimit;
@@ -155,6 +154,7 @@ pub struct HostSession {
     events: Inbox<HostEvent>,
     voices: Inbox<Voice>,
     requests: u32,
+    state_limit: RateLimit,
     bans: Vec<Ban>,
     strikes: joining::Tries,
     /// The game was asked for the world and hasn't begun, or packs it.
@@ -200,6 +200,10 @@ impl HostSession {
             events: Inbox::new(65_536),
             voices: Inbox::new(512),
             requests: 0,
+            state_limit: RateLimit::new(
+                config.state_rate,
+                (0.1 * config.state_rate).max(2.0 * BLOB_PART as f64),
+            ),
             bans: std::mem::take(&mut config.bans),
             strikes: joining::Tries::default(),
             world_asked: false,
@@ -320,6 +324,14 @@ impl HostSession {
         }
     }
 
+    /// The players who are connected.
+    pub fn connections(&self) -> Vec<(ConnId, PlayerId)> {
+        self.connections
+            .iter()
+            .filter_map(|(conn, one)| Some((*conn, one.player?)))
+            .collect()
+    }
+
     /// What the transport has to do next.
     pub fn next_output(&mut self) -> Option<HostOutput> {
         self.outputs.pop_front()
@@ -376,18 +388,22 @@ impl HostSession {
         self.world.world_at(self.clock.time())
     }
 
+    /// How the time of the world goes.
     pub fn world_clock(&self) -> WorldClock {
         self.world
     }
 
+    /// The weather as the host has it.
     pub fn weather(&self) -> Weather {
         self.weather
     }
 
+    /// The vehicles and the consists.
     pub fn fleet(&self) -> &Fleet {
         &self.fleet
     }
 
+    /// Who sits where.
     pub fn seats(&self) -> &[Seat] {
         self.crew.seats()
     }
@@ -402,6 +418,7 @@ impl HostSession {
         &self.replicas
     }
 
+    /// To choose how a train is shown, and to ask for its leaps.
     pub fn replicas_mut(&mut self) -> &mut Replicas {
         &mut self.replicas
     }
@@ -559,6 +576,9 @@ impl HostSession {
             let mut room = PART_BACKLOG.saturating_sub(connection.backlog);
             let mut pieces = Vec::new();
             while room > 0 {
+                if connection.outgoing.is_at_world() && !self.state_limit.take(self.now, BLOB_PART as f64) {
+                    break;
+                }
                 let Some(piece) = connection.outgoing.next_piece() else {
                     break;
                 };

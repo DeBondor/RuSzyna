@@ -121,6 +121,7 @@ impl Differences {
         }
     }
 
+    /// Whether both have the same.
     pub fn is_empty(&self) -> bool {
         self.count == 0
     }
@@ -147,6 +148,7 @@ impl Differences {
 }
 
 impl Difference {
+    /// What to say to the player.
     pub fn sentence(&self) -> Sentence {
         match self {
             Difference::Missing { name, version } if version.is_empty() => {

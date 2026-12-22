@@ -280,6 +280,11 @@ impl ClientSession {
 
     // --- the transport ---------------------------------------------------------------------------------------------
 
+    /// The public key of the host, if it wasn't known before: it has to be told before `connected()`.
+    pub fn set_host(&mut self, host: [u8; 32]) {
+        self.config.host = host;
+    }
+
     /// The connection to the host is there.
     pub fn connected(&mut self, now: f64) {
         self.set_now(now);
@@ -528,6 +533,7 @@ impl ClientSession {
         self.events.dropped()
     }
 
+    /// How far the client is.
     pub fn stage(&self) -> ClientStage {
         self.stage
     }
@@ -537,6 +543,7 @@ impl ClientSession {
         self.welcome.as_ref().map_or(HOST, |welcome| welcome.player)
     }
 
+    /// What the host has said about the session.
     pub fn welcome(&self) -> Option<&Welcome> {
         self.welcome.as_ref()
     }
@@ -561,22 +568,27 @@ impl ClientSession {
         self.world.world_at(self.clock.time())
     }
 
+    /// How the time of the world goes.
     pub fn world_clock(&self) -> WorldClock {
         self.world
     }
 
+    /// The weather as the host has it.
     pub fn weather(&self) -> Weather {
         self.weather
     }
 
+    /// The players, as the host has told them.
     pub fn players(&self) -> &[Player] {
         &self.players
     }
 
+    /// The vehicles and the consists.
     pub fn fleet(&self) -> &Fleet {
         &self.fleet
     }
 
+    /// Who sits where.
     pub fn seats(&self) -> &[Seat] {
         self.crew.seats()
     }
@@ -591,6 +603,7 @@ impl ClientSession {
         &self.replicas
     }
 
+    /// To choose how a train is shown, and to ask for its leaps.
     pub fn replicas_mut(&mut self) -> &mut Replicas {
         &mut self.replicas
     }

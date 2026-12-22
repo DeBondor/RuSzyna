@@ -34,6 +34,7 @@ pub enum CloseReason {
 }
 
 impl CloseReason {
+    /// The number which goes over the line.
     pub fn code(self) -> u32 {
         match self {
             CloseReason::Goodbye => 1,
@@ -43,6 +44,7 @@ impl CloseReason {
         }
     }
 
+    /// The reason by the number; one of a later version is a lost line.
     pub fn from_code(code: u64) -> Self {
         match code {
             1 => CloseReason::Goodbye,
@@ -190,16 +192,19 @@ impl Replicas {
         self.trains.get(&train)?.shown()
     }
 
+    /// All the trains which are shown, by their reference vehicles.
     pub fn trains(&self) -> impl Iterator<Item = (VehicleId, ShownTrain)> + '_ {
         self.trains
             .iter()
             .filter_map(|(train, buffer)| Some((*train, buffer.shown()?)))
     }
 
+    /// How a person is to be shown.
     pub fn walker(&self, walker: WalkerId) -> Option<ShownWalker> {
         self.walkers.get(&walker)?.shown()
     }
 
+    /// All the people who are shown.
     pub fn walkers(&self) -> impl Iterator<Item = (WalkerId, ShownWalker)> + '_ {
         self.walkers
             .iter()

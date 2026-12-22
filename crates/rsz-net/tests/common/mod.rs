@@ -113,7 +113,7 @@ impl Game {
 
     /// Takes vehicles over which were so a moment ago.
     pub fn take(&mut self, state: &[u8], passed: f64) {
-        for one in state.chunks_exact(20) {
+        for one in state.as_chunks::<20>().0 {
             let id = VehicleId(u32::from_le_bytes(one[..4].try_into().unwrap()));
             let place = f64::from_le_bytes(one[4..12].try_into().unwrap());
             let speed = f64::from_le_bytes(one[12..].try_into().unwrap());
@@ -146,7 +146,9 @@ impl Game {
     fn set_world(&mut self, state: &[u8]) {
         self.vehicles.clear();
         self.switches = state
-            .chunks_exact(5)
+            .as_chunks::<5>()
+            .0
+            .iter()
             .map(|one| (u32::from_le_bytes(one[..4].try_into().unwrap()), one[4]))
             .collect();
     }
@@ -332,11 +334,7 @@ impl Play {
                     self.host.take(&state.state, host.world_time() - state.at);
                 }
                 HostEvent::Changed { change, .. } => self.host.change(change),
-                HostEvent::Asked { change, .. } => {
-                    if host.publish(change.clone()) {
-                        self.host.change(change);
-                    }
-                }
+                HostEvent::Asked { change, .. } if host.publish(change.clone()) => self.host.change(change),
                 _ => {}
             }
             self.host_log.push(event);

@@ -26,9 +26,13 @@ pub const BLOB_PART: usize = 16 * 1024;
 /// The most vehicles of a train which go over from one machine to another.
 pub const TRAIN_VEHICLES: usize = 512;
 
+/// Vehicles of a train.
 pub type Vehicles = List<VehicleId, TRAIN_VEHICLES>;
+/// The name of a player.
 pub type Name = Line<32>;
+/// A line of the chat.
 pub type ChatText = Line<300>;
+/// Why somebody is sent out, for them to read.
 pub type Reason = Line<200>;
 
 /// How a client introduces itself: the first message of a connection.
@@ -87,6 +91,7 @@ pub enum Refusal {
 }
 
 impl Refusal {
+    /// What to say to the player.
     pub fn sentence(&self, own_build: &str, language: Language) -> Sentence {
         Sentence::new(match self {
             Refusal::Version { host, build } => {
@@ -214,6 +219,7 @@ pub enum CouplingChange {
 }
 
 impl CouplingChange {
+    /// The vehicle whose coupler it is.
     pub fn vehicle(&self) -> VehicleId {
         match self {
             CouplingChange::Joined { vehicle, .. } | CouplingChange::Parted { vehicle, .. } => *vehicle,
@@ -238,6 +244,7 @@ pub struct Weather {
 }
 
 impl Weather {
+    /// Whether the numbers can be those of a weather.
     pub fn is_sound(&self) -> bool {
         (0.0..=1.0).contains(&self.clouds)
             && (0.0..=1e6).contains(&self.visibility)

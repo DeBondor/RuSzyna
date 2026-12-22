@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 
 /// The largest message, by who sends it. What is larger goes in parts (`BlobBegin`).
 pub const MAX_CLIENT_MESSAGE: usize = 96 * 1024;
+/// ... and of the host.
 pub const MAX_HOST_MESSAGE: usize = 128 * 1024;
 /// The largest first message of somebody who hasn't been let in.
 pub const MAX_HELLO: usize = 1024;
@@ -81,6 +82,7 @@ fn without_prefix(bytes: &[u8]) -> Result<&[u8], WireError> {
 }
 
 impl ClientMessage {
+    /// The message as bytes; a hello with the version in front.
     pub fn encode(&self) -> Vec<u8> {
         encoded(matches!(self, ClientMessage::Hello(_)), self)
     }

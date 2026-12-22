@@ -144,6 +144,7 @@ impl ErrorWear {
         self.speed
     }
 
+    /// Forgets the error: from now on it's shown as it is.
     pub fn clear(&mut self) {
         *self = Self::default();
     }
@@ -246,6 +247,7 @@ pub struct TrainBuffer {
 }
 
 impl TrainBuffer {
+    /// Nothing is known yet.
     pub fn new(playout: Playout) -> Self {
         Self {
             reports: VecDeque::new(),
@@ -536,6 +538,7 @@ impl WalkerBuffer {
     /// An error falls to a third in this time, s.
     const WEAR: f64 = 0.12;
 
+    /// Nothing is known yet.
     pub fn new(playout: Playout) -> Self {
         Self {
             reports: VecDeque::new(),

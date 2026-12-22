@@ -580,10 +580,12 @@ impl HostSession {
         true
     }
 
+    /// Who isn't let in any more.
     pub fn bans(&self) -> &[Ban] {
         &self.bans
     }
 
+    /// Lets somebody in again.
     pub fn unban(&mut self, identity: &[u8; 32]) {
         self.bans.retain(|ban| ban.identity != *identity);
         self.strikes = Tries::default();
@@ -622,6 +624,7 @@ impl HostSession {
         self.config.password = password;
     }
 
+    /// Whether the host is asked from now on before somebody comes in.
     pub fn set_ask(&mut self, ask: bool) {
         self.config.ask = ask;
     }

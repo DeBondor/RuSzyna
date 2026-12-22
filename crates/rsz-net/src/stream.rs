@@ -116,6 +116,7 @@ impl Board {
         }
     }
 
+    /// The newest place of a person. Older ones than what is known change nothing.
     pub fn set_walker(&mut self, motion: WalkerMotion, source: PlayerId) {
         let known = self.walkers.get(&motion.walker);
         if known.is_some_and(|known| motion.time <= known.motion.time) {
@@ -146,10 +147,12 @@ impl Board {
         );
     }
 
+    /// How a train moves as of the newest report.
     pub fn train(&self, train: VehicleId) -> Option<&TrainMotion> {
         self.trains.get(&train).map(|entry| &entry.motion)
     }
 
+    /// Where a person is as of the newest report.
     pub fn walker(&self, walker: WalkerId) -> Option<&WalkerMotion> {
         self.walkers.get(&walker).map(|entry| &entry.motion)
     }
@@ -162,6 +165,7 @@ impl Board {
             .flat_map(|entry| entry.values.iter().map(|(number, (value, _))| (*number, *value)))
     }
 
+    /// The person isn't there any more.
     pub fn remove_walker(&mut self, walker: WalkerId) {
         self.walkers.remove(&walker);
     }
