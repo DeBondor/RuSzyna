@@ -1,0 +1,18 @@
+[package]
+name = "rsz-brakes"
+description = "Air brakes: distributors, driver valves, friction materials, blending"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "rsz-core"
+description = "Shared vocabulary: ids, ends of a vehicle, frames of reference, time, random numbers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

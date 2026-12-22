@@ -1,0 +1,29 @@
+[package]
+name = "rsz-sim"
+description = "The simulation: consists, world, people, fixed step"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+rsz-physics.workspace = true
+rsz-track.workspace = true
+rsz-events.workspace = true
+rsz-ai.workspace = true
+rsz-walk.workspace = true
+rsz-scenery.workspace = true
+rsz-vehicle-def.workspace = true
+rsz-model.workspace = true
+rsz-vfs.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

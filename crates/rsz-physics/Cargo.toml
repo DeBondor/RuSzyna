@@ -1,0 +1,24 @@
+[package]
+name = "rsz-physics"
+description = "One vehicle: circuits, motors, diesel, air, body, commands"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+rsz-vehicle-def.workspace = true
+rsz-brakes.workspace = true
+rsz-dynamics.workspace = true
+rsz-steam.workspace = true
+rsz-protection.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

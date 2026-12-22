@@ -1,0 +1,25 @@
+[package]
+name = "rsz-addon"
+description = "Add-on archives: safety, recognition, install, undo, registry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-text.workspace = true
+rsz-vfs.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+toml.workspace = true
+zip.workspace = true
+sevenz-rust2.workspace = true
+blake3.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

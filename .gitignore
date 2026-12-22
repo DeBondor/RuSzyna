@@ -1,0 +1,6 @@
+target/
+/dist/
+*.log
+.env
+node_modules/
+/data/maszyna/

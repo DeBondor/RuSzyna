@@ -1,0 +1,84 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+exclude = ["launcher"]
+default-members = ["crates/rsz-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+rsz-core = { path = "crates/rsz-core" }
+rsz-text = { path = "crates/rsz-text" }
+rsz-vfs = { path = "crates/rsz-vfs" }
+rsz-vehicle-def = { path = "crates/rsz-vehicle-def" }
+rsz-model = { path = "crates/rsz-model" }
+rsz-scenery = { path = "crates/rsz-scenery" }
+rsz-texture = { path = "crates/rsz-texture" }
+rsz-addon = { path = "crates/rsz-addon" }
+rsz-check = { path = "crates/rsz-check" }
+rsz-brakes = { path = "crates/rsz-brakes" }
+rsz-dynamics = { path = "crates/rsz-dynamics" }
+rsz-steam = { path = "crates/rsz-steam" }
+rsz-protection = { path = "crates/rsz-protection" }
+rsz-physics = { path = "crates/rsz-physics" }
+rsz-track = { path = "crates/rsz-track" }
+rsz-events = { path = "crates/rsz-events" }
+rsz-ai = { path = "crates/rsz-ai" }
+rsz-walk = { path = "crates/rsz-walk" }
+rsz-net = { path = "crates/rsz-net" }
+rsz-audio = { path = "crates/rsz-audio" }
+rsz-input = { path = "crates/rsz-input" }
+rsz-render = { path = "crates/rsz-render" }
+rsz-sim = { path = "crates/rsz-sim" }
+glam = { version = "0.34.4", features = ["serde", "bytemuck"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+toml = "0.9.8"
+thiserror = "2.0.21"
+encoding_rs = "0.8.44"
+walkdir = "3.1.1"
+memmap2 = "0.9.12"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "tga"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+sevenz-rust2 = "0.30.0"
+blake3 = "1.8.9"
+clap = { version = "4.6.10", features = ["derive"] }
+rayon = "1.12.0"
+postcard = { version = "1.2.0", features = ["use-std"] }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+iroh = "1.7.0"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+cpal = "0.18.2"
+symphonia = { version = "0.6.1", features = ["all"] }
+gilrs = "0.11.2"
+serialport = { version = "4.10.1", default-features = false }
+mlua = { version = "0.12.3", features = ["lua54", "vendored"] }
+wgpu = "31.0.1"
+winit = "0.30.13"
+pollster = "0.4"
+directories = "6.0.0"
+proptest = "1.12.0"
+tempfile = "3.27.0"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+debug = "line-tables-only"

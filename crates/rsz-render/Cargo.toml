@@ -1,0 +1,24 @@
+[package]
+name = "rsz-render"
+description = "The renderer on wgpu, camera-relative"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+rsz-model.workspace = true
+rsz-texture.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

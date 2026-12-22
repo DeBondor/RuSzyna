@@ -1,0 +1,18 @@
+[package]
+name = "rsz-text"
+description = "Tokenizer of the text formats: code page 1250, comments, include with parameters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

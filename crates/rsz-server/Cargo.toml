@@ -1,0 +1,20 @@
+[package]
+name = "rsz-server"
+description = "The dedicated server without a window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+rsz-sim.workspace = true
+rsz-net.workspace = true
+rsz-vfs.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
