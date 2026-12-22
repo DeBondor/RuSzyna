@@ -49,6 +49,8 @@ and frames.
 - Exception: you may add a dependency to your own `Cargo.toml`. Prefer pure Rust and few dependencies; prefer the versions in
   `[workspace.dependencies]`.
 - **No git commands that change anything**: no commit, add, stash, checkout, reset. The lead commits.
+- Commit messages are in English, short and in the imperative, and name no AI as author or co-author. The same goes for pull
+  requests and issues.
 - Building: `source /d/ruszyna-toolchain/env.sh`, then always with your own target folder:
   `cargo test -p <crate> --target-dir /d/ruszyna-target/<crate>`. Never run a build of the whole workspace. Keep
   `CARGO_BUILD_JOBS` as the script sets it: others are building too, and the machine has little free memory.
