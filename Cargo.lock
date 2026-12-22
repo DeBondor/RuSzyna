@@ -4383,9 +4383,12 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "glam",
+ "naga",
+ "pollster",
  "proptest",
  "rsz-core",
  "rsz-model",
+ "rsz-text",
  "rsz-texture",
  "tempfile",
  "thiserror 2.0.21",
@@ -4406,7 +4409,6 @@ dependencies = [
  "rsz-vfs",
  "serde",
  "serde_json",
- "tempfile",
  "thiserror 2.0.21",
 ]
 
