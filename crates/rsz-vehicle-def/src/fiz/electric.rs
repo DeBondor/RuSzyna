@@ -1,0 +1,462 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/fizsections.cpp, physics/components/fizparser.cpp, physics/components/inductionmotor.h, physics/vehicle.h
+//! Electric motors: `Circuit:`, `RList:`, `MotorParamTable:`, `ffList:`, `ffBrakeList:`, `PmaxList:` and the keys of
+//! `Engine:` of induction motors.
+
+use serde::{Deserialize, Serialize};
+
+use super::line::Line;
+use super::tables::Row;
+use super::types::{Curve, EngineKind};
+use super::FizDef;
+use crate::macros::{data, words};
+
+words! {
+    /// The fans of the starting resistors.
+    pub enum ResistorFans {
+        /// None.
+        None "no",
+        /// Switched by the driver.
+        Manual "yes",
+        /// They come on by themselves.
+        Automatic "automatic",
+    }
+}
+
+data! {
+    /// The circuit of direct current motors with starting resistors.
+    pub struct Series {
+        /// The resistance of the circuit [ohm].
+        pub circuit_resistance: f64,
+        /// The current the automatic relay moves on at, the low setting [A].
+        pub min_current_low: i32,
+        /// The current the automatic relay moves on at, the high setting [A].
+        pub min_current_high: i32,
+        /// The current the overload relay opens at, the low setting [A].
+        pub max_current_low: i32,
+        /// The current the overload relay opens at, the high setting [A].
+        pub max_current_high: i32,
+        /// The setting of the automatic relay to begin with [A].
+        pub min_current: i32,
+        /// The setting of the overload relay to begin with [A].
+        pub max_current: i32,
+        /// The electrodynamic brake of a multiple unit.
+        pub tuhex: Tuhex,
+        /// The resistance of the windings of a motor [ohm].
+        pub winding_resistance: f64,
+        /// How many positions of `resistors` there are, as given by `Size`.
+        pub resistor_positions: i32,
+        /// What the positions of the master controller do, from 0 on, 65 at the most; one which isn't there is all zeros. For a
+        /// diesel engine: the fill, and in `motors` whether it drives.
+        pub resistors: Vec<ResistorPosition>,
+        /// The fans of the starting resistors.
+        pub fans: ResistorFans,
+        /// The most revolutions of the fans [1/s].
+        pub fan_max_revolutions: f64 = 1.0,
+        /// The current the automatic fans go off under [A].
+        pub fan_cut_off: f64,
+        /// The current the automatic fans come on over [A].
+        pub fan_min_current: f64 = 50.0,
+        /// How fast the fans gain speed [1/s2].
+        pub fan_acceleration: f64 = 0.5,
+        /// The curves of the motors by the stage of field shunting, or the gears of a diesel engine, from 0 on, 11 at the most;
+        /// one which isn't there is all zeros.
+        pub motor: Vec<MotorCurve>,
+        /// The relays of field shunting by its stage, of a diesel-electric; as long as `motor` at the most.
+        pub shunt_relays: Vec<ShuntRelay>,
+    }
+
+    /// The electrodynamic brake of a multiple unit which holds the sum of two currents.
+    pub struct Tuhex {
+        /// The sum of the currents it holds [A].
+        pub sum: f64 = 750.0,
+        /// How much the sum may differ [A].
+        pub difference: f64 = 10.0,
+        /// The least current of the excitation [A].
+        pub min_excitation: f64 = 60.0,
+        /// The most current of the excitation [A].
+        pub max_excitation: f64 = 400.0,
+        /// The sum at the first stage [A].
+        pub sum1: f64 = 750.0,
+        /// The sum at the second stage [A].
+        pub sum2: f64 = 750.0,
+        /// The sum at the third stage [A].
+        pub sum3: f64 = 750.0,
+        /// How many stages there are.
+        pub stages: i32,
+    }
+
+    /// What a position of the master controller does.
+    pub struct ResistorPosition {
+        /// The position of the starting relay.
+        pub relay: i32,
+        /// The resistance [ohm]; the fill of a diesel engine.
+        pub resistance: f64,
+        /// The parallel branches of motors.
+        pub branches: i32,
+        /// The motors in a branch.
+        pub motors: i32,
+        /// The relay leaves this position by itself.
+        pub auto_switch: bool,
+        /// The stage of field shunting it goes with, if the second controller is a part of the main one.
+        pub shunt_stage: i32,
+    }
+
+    /// The curves of a motor: M(I) = mfi * I * (1 - 1 / ((|I| / mIsat) + 1)) or alike, by the names of the original. For a diesel
+    /// engine a gear.
+    pub struct MotorCurve {
+        /// The moment: the flux factor. For a gear: the speed to go down from it at.
+        pub mfi: f64,
+        /// The moment: the current of saturation [A]. For a gear: its ratio.
+        pub m_isat: f64,
+        /// The moment: the flux at no current. For a gear: the speed to go down from it at, in the shunt mode.
+        pub mfi0: f64,
+        /// The electromotive force: the flux factor. For a gear: the speed to go up from it at.
+        pub fi: f64,
+        /// The electromotive force: the current of saturation [A].
+        pub isat: f64,
+        /// The electromotive force: the flux at no current. For a gear: the speed to go up from it at, in the shunt mode.
+        pub fi0: f64,
+        /// The relay leaves this stage by itself.
+        pub auto_switch: bool,
+    }
+
+    /// When the relays of field shunting move on: a current [A] or a speed [km/h], by the type of the relays.
+    pub struct ShuntRelay {
+        /// To go up over it.
+        pub up: f64,
+        /// To go down under it.
+        pub down: f64,
+    }
+
+    /// Induction motors with their inverters.
+    pub struct Induction {
+        /// The motors.
+        pub motor: InductionMotor,
+        /// The inverters.
+        pub inverter: Inverter,
+        /// The traction.
+        pub traction: InductionTraction,
+        /// The electrodynamic brake.
+        pub braking: InductionBraking,
+        /// The most power [kW] by the speed [km/h].
+        pub max_power: Curve,
+        /// The frequency of the sound of the inverters by the speed, in the drive.
+        pub frequencies: Vec<FrequencyPoint>,
+        /// How many of `frequencies` there are, as given by `Size`.
+        pub frequencies_size: i32,
+        /// The frequency of the sound of the inverters by the speed, in the brake.
+        pub braking_frequencies: Vec<FrequencyPoint>,
+        /// How many of `braking_frequencies` there are, as given by `Size`.
+        pub braking_frequencies_size: i32,
+        /// The file asks for a log of the forces.
+        pub log_force: bool,
+    }
+
+    /// An induction motor.
+    pub struct InductionMotor {
+        /// The torque current per hertz of slip, at full flux.
+        pub current_per_slip: f64,
+        /// The most slip the drive allows [Hz].
+        pub max_slip: f64,
+        /// The pairs of poles.
+        pub pole_pairs: f64,
+        /// The voltage per hertz of full flux.
+        pub volts_per_hertz: f64,
+        /// The torque per unit of flux and torque current.
+        pub torque_per_current: f64,
+        /// The field current per unit of torque current.
+        pub field_current_ratio: f64,
+    }
+
+    /// The inverters of induction motors.
+    pub struct Inverter {
+        /// How many there are.
+        pub count: i32,
+        /// The couplings needed to control them, as in [`super::Couplings`].
+        pub control_couplings: i32 = 4,
+        /// The most voltage they give the motors in the drive [V].
+        pub max_voltage: f64,
+        /// The most voltage in the brake [V].
+        pub max_braking_voltage: f64,
+        /// The voltage lost in them [V].
+        pub voltage_drop: f64,
+        /// The current with no load [A].
+        pub no_load_current: f64,
+        /// The voltage per hertz in the drive.
+        pub volts_per_hertz: f64,
+        /// The voltage per hertz in the brake.
+        pub braking_volts_per_hertz: f64,
+    }
+
+    /// The traction of induction motors.
+    pub struct InductionTraction {
+        /// The force at a standstill [kN].
+        pub starting_force: f64,
+        /// How much of it each km/h takes away [kN/(km/h)].
+        pub force_drop: f64,
+        /// The most power [kW].
+        pub max_power: f64,
+        /// The most current of the motors [A].
+        pub max_current: f64,
+    }
+
+    /// The electrodynamic brake of induction motors.
+    pub struct InductionBraking {
+        /// The most force [kN].
+        pub max_force: f64,
+        /// The most power [kW].
+        pub max_power: f64,
+        /// Below this speed it gives nothing [km/h].
+        pub off_speed: f64,
+        /// Above this speed it gives all it can [km/h].
+        pub full_speed: f64,
+        /// The share of the pressure in the cylinders it takes over; 0, the air brake cuts it off.
+        pub cylinder_pressure_gain: f64,
+        /// The deceleration the EP brake gives before the force goes elsewhere [m/s2].
+        pub max_ep_deceleration: f64 = 1.5,
+    }
+}
+
+/// The frequency of the sound of the inverters at a speed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FrequencyPoint {
+    /// The speed [km/h].
+    pub speed: f64,
+    /// The frequency [Hz].
+    pub frequency: f64,
+}
+
+/// `Circuit:`
+pub(super) fn circuit(def: &mut FizDef, line: &Line) {
+    let series = &mut def.series;
+    line.set(&mut series.circuit_resistance, "CircuitRes");
+    line.set(&mut series.min_current_low, "IminLo");
+    line.set(&mut series.min_current_high, "IminHi");
+    line.set(&mut series.max_current_low, "ImaxLo");
+    line.set(&mut series.max_current_high, "ImaxHi");
+    series.min_current = series.min_current_low;
+    series.max_current = series.max_current_low;
+    let tuhex = &mut series.tuhex;
+    line.set(&mut tuhex.sum, "TUHEX_Sum");
+    line.set(&mut tuhex.difference, "TUHEX_Diff");
+    line.set(&mut tuhex.max_excitation, "TUHEX_MaxIw");
+    line.set(&mut tuhex.min_excitation, "TUHEX_MinIw");
+    line.set(&mut tuhex.sum1, "TUHEX_Sum1");
+    line.set(&mut tuhex.sum2, "TUHEX_Sum2");
+    line.set(&mut tuhex.sum3, "TUHEX_Sum3");
+    tuhex.stages = line.or("TUHEX_Stages", 0);
+}
+
+/// `RList:`
+pub(super) fn resistors(def: &mut FizDef, line: &Line) {
+    let series = &mut def.series;
+    line.set(&mut series.resistor_positions, "Size");
+    series.fans = match line.text("RVent").map(str::to_ascii_lowercase).as_deref() {
+        Some("automatic") => ResistorFans::Automatic,
+        Some("yes") => ResistorFans::Manual,
+        _ => ResistorFans::None,
+    };
+    if series.fans == ResistorFans::None {
+        line.unused(&["RVentnmax", "RVentCutOff"], "there are no fans");
+    } else {
+        // with the default, which is in 1/s already, the original divides too
+        line.set(&mut series.fan_max_revolutions, "RVentnmax");
+        series.fan_max_revolutions /= 60.0;
+        line.set(&mut series.fan_cut_off, "RVentCutOff");
+    }
+    line.set(&mut series.fan_min_current, "RVentMinI");
+    line.set(&mut series.fan_acceleration, "RVentSpeed");
+    let dynamic = &mut def.brakes.dynamic;
+    line.set(&mut dynamic.resistance, "DynBrakeRes");
+    line.set(&mut dynamic.resistance1, "DynBrakeRes1");
+    line.set(&mut dynamic.resistance2, "DynBrakeRes2");
+}
+
+/// How many positions the master controller may have in the tables.
+const RESISTOR_ROWS: usize = 65;
+
+/// A row of `RList:`
+pub(super) fn resistor_row(def: &mut FizDef, row: &mut Row, line: &mut usize) {
+    if !row.has(5, "relay, resistance, branches, motors in a branch and automatic switching") {
+        return;
+    }
+    let position = ResistorPosition {
+        relay: row.number(),
+        resistance: row.number(),
+        branches: row.number(),
+        motors: row.number(),
+        auto_switch: row.flag(),
+        shunt_stage: row.number_if_any().unwrap_or_default(),
+    };
+    row.place(&mut def.series.resistors, line, RESISTOR_ROWS, |slot| *slot = position);
+}
+
+/// A row of `DList:`, which goes to the same table.
+pub(super) fn diesel_position_row(def: &mut FizDef, row: &mut Row, line: &mut usize) {
+    row.wants(3, "relay, fill and whether it drives");
+    let (relay, fill, drives) = (row.number(), row.number(), row.number());
+    row.place(&mut def.series.resistors, line, RESISTOR_ROWS, |slot| {
+        slot.relay = relay;
+        slot.resistance = fill;
+        slot.motors = drives;
+    });
+}
+
+/// How many stages of field shunting or gears there may be.
+const MOTOR_ROWS: i32 = 11;
+
+/// The number a row of a table of the motors begins with, if it is within the table.
+fn motor_index(row: &mut Row) -> Option<usize> {
+    let index: i32 = row.number();
+    if (0..MOTOR_ROWS).contains(&index) {
+        usize::try_from(index).ok()
+    } else {
+        row.at().warning(format!("MotorParamTable: position {index} is out of the range 0-{}; the row is left out", MOTOR_ROWS - 1));
+        None
+    }
+}
+
+/// The curve of the index, with empty ones before it if there are none.
+fn slot<T: Clone + Default>(table: &mut Vec<T>, index: usize) -> Option<&mut T> {
+    if table.len() <= index {
+        table.resize(index + 1, T::default());
+    }
+    table.get_mut(index)
+}
+
+/// A row of `MotorParamTable:`; what it has depends on the engine.
+pub(super) fn motor_row(def: &mut FizDef, row: &mut Row) {
+    let (count, expected) = match def.engine.kind {
+        EngineKind::ElectricSeriesMotor => (5, "stage, mfi, mIsat, fi and Isat"),
+        EngineKind::DieselElectric => (7, "stage, mfi, mIsat, fi, Isat, up and down"),
+        EngineKind::DieselEngine => (4, "gear, ratio, speed up and speed down"),
+        _ => {
+            row.at().info("MotorParamTable: isn't used by an engine of this type");
+            return;
+        }
+    };
+    if !row.has(count, expected) {
+        return;
+    }
+    let Some(index) = motor_index(row) else {
+        return;
+    };
+    let Some(curve) = slot(&mut def.series.motor, index) else {
+        return;
+    };
+    if def.engine.kind == EngineKind::DieselEngine {
+        curve.m_isat = row.number();
+        curve.fi = row.number();
+        curve.mfi = row.number();
+    } else {
+        curve.mfi = row.number();
+        curve.m_isat = row.number();
+        curve.fi = row.number();
+        curve.isat = row.number();
+    }
+    if def.engine.kind == EngineKind::DieselElectric {
+        let relay = ShuntRelay { up: row.number(), down: row.number() };
+        if let Some(place) = slot(&mut def.series.shunt_relays, index) {
+            *place = relay;
+        }
+    } else {
+        curve.auto_switch = row.number_if_any::<i32>() == Some(1);
+    }
+}
+
+/// A row of `MotorParamTable0:`
+pub(super) fn motor_row0(def: &mut FizDef, row: &mut Row) {
+    if !row.has(7, "stage, mfi, mIsat, mfi0, fi, Isat and fi0") {
+        return;
+    }
+    let Some(index) = motor_index(row) else {
+        return;
+    };
+    let mut next = || row.number();
+    let mut curve = if def.engine.kind == EngineKind::DieselEngine {
+        let (m_isat, fi0, fi, mfi0, mfi, isat) = (next(), next(), next(), next(), next(), next());
+        MotorCurve { mfi, m_isat, mfi0, fi, isat, fi0, auto_switch: false }
+    } else {
+        let (mfi, m_isat, mfi0, fi, isat, fi0) = (next(), next(), next(), next(), next(), next());
+        MotorCurve { mfi, m_isat, mfi0, fi, isat, fi0, auto_switch: false }
+    };
+    curve.auto_switch = row.number_if_any::<i32>() == Some(1);
+    if let Some(place) = slot(&mut def.series.motor, index) {
+        *place = curve;
+    }
+}
+
+/// `Engine:` of induction motors.
+pub(super) fn induction(def: &mut FizDef, line: &Line) {
+    def.series.fan_max_revolutions = 1.0;
+    line.set(&mut def.power.nominal_voltage, "Volt");
+
+    let motors = &mut def.induction;
+    let motor = &mut motors.motor;
+    line.set(&mut motor.current_per_slip, "dfic");
+    line.set(&mut motor.max_slip, "dfmax");
+    line.set(&mut motor.pole_pairs, "p");
+    line.set(&mut motor.volts_per_hertz, "cfu");
+    line.set(&mut motor.torque_per_current, "cim");
+    line.set(&mut motor.field_current_ratio, "icif");
+    let inverter = &mut motors.inverter;
+    line.set(&mut inverter.max_voltage, "Uzmax");
+    line.set(&mut inverter.max_braking_voltage, "Uzh");
+    line.set(&mut inverter.voltage_drop, "DU");
+    line.set(&mut inverter.no_load_current, "I0");
+    line.set(&mut inverter.volts_per_hertz, "fcfu");
+    inverter.braking_volts_per_hertz = line.or("fcfuH", inverter.volts_per_hertz);
+    let traction = &mut motors.traction;
+    line.set(&mut traction.starting_force, "F0");
+    line.set(&mut traction.force_drop, "a1");
+    line.set(&mut traction.max_power, "Pmax");
+    line.set(&mut traction.max_current, "Imax");
+    let braking = &mut motors.braking;
+    line.set(&mut braking.max_force, "Fh");
+    line.set(&mut braking.max_power, "Ph");
+    line.set(&mut braking.off_speed, "Vh0");
+    line.set(&mut braking.full_speed, "Vh1");
+    line.set(&mut braking.cylinder_pressure_gain, "abed");
+    line.set(&mut braking.max_ep_deceleration, "edep");
+    line.set(&mut motors.log_force, "eimclf");
+    line.set(&mut inverter.count, "InvNo");
+    line.set(&mut inverter.control_couplings, "InvCtrCplFlag");
+    line.set(&mut def.brakes.dynamic.passive_max_current, "Imaxrpc");
+    line.set(&mut def.brakes.dynamic.fans_sustain_time, "BRVto");
+    line.set(&mut def.diesel_electric.flat, "Flat");
+    if traction.max_power > 0.0 && def.body.power > 0.0 && inverter.count == 0 {
+        inverter.count = 1;
+    }
+    if !(0..=1000).contains(&inverter.count) {
+        line.at().error(format!("Engine: InvNo={}: expected 0 to 1000 inverters; taken as 1", inverter.count));
+        inverter.count = 1;
+    }
+}
+
+/// `ffList:`
+pub(super) fn frequencies(def: &mut FizDef, line: &Line) {
+    line.set(&mut def.induction.frequencies_size, "Size");
+}
+
+/// `ffBrakeList:`
+pub(super) fn braking_frequencies(def: &mut FizDef, line: &Line) {
+    line.set(&mut def.induction.braking_frequencies_size, "Size");
+}
+
+/// A row of `ffList:` or of `ffBrakeList:`
+pub(super) fn frequency_row(table: &mut Vec<FrequencyPoint>, row: &mut Row, line: &mut usize) {
+    if !row.has(2, "speed and frequency") {
+        return;
+    }
+    let point = FrequencyPoint { speed: row.number(), frequency: row.number() };
+    row.place(table, line, 33, |slot| *slot = point);
+}
+
+/// A row of `PmaxList:`
+pub(super) fn power_row(def: &mut FizDef, row: &mut Row) {
+    if row.has(2, "speed and most power") {
+        let (speed, power) = (row.number(), row.number());
+        def.induction.max_power.add(speed, power, row);
+    }
+}
