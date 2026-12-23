@@ -23,7 +23,7 @@ use crate::desk::{Desk, Dialog, News, Screen};
 use crate::format;
 use crate::load::{Load, Turn};
 use crate::logic::drive::{
-    ChosenTrain, categories, in_category, scenery_title, train_title, trains_to_drive,
+    ChosenTrain, categories, documents, in_category, scenery_title, train_title, trains_to_drive,
 };
 use crate::pictures::{Album, album};
 use crate::screens::ticket::Ticket;
@@ -564,7 +564,7 @@ impl Render for Drive {
                     .children(list.map(|list| {
                         let column = div().h_full().child(list);
                         if two {
-                            column.flex_none().w(u(if wide { 334.0 } else { 270.0 }))
+                            column.flex_none().w(u(if wide { 334.0 } else { 306.0 }))
                         } else {
                             column.flex_1()
                         }

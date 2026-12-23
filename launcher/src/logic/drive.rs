@@ -5,11 +5,28 @@ use std::collections::BTreeMap;
 
 use rsz_launcher_core::date::Date;
 use rsz_launcher_core::launcher::{SceneryRow, TrainRow};
-use rsz_launcher_core::library::LocalText;
+use rsz_launcher_core::library::{Document, LocalText};
 use rsz_launcher_core::play::{ClassicStart, ClockTime, Session, Start, Weather};
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::text::Language;
 use rsz_launcher_core::train::{Car, TrainPlace};
+
+/// The documents to show: those which are there, and of a file under several names the one in the player's language. What there
+/// is only in another language is better than nothing.
+pub fn documents(all: &[Document], language: Language) -> Vec<&Document> {
+    let mut shown: Vec<&Document> = Vec::new();
+    for document in all.iter().filter(|document| document.there) {
+        let known = shown
+            .iter_mut()
+            .find(|known| known.path.eq_ignore_ascii_case(&document.path));
+        match known {
+            Some(known) if document.language.eq_ignore_ascii_case(language.code()) => *known = document,
+            Some(_) => {}
+            None => shown.push(document),
+        }
+    }
+    shown
+}
 
 /// The train of a scenery which was chosen.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -271,6 +288,30 @@ mod tests {
             },
             ..TrainRow::default()
         }
+    }
+
+    #[test]
+    fn a_document_is_shown_once() {
+        let document = |language: &str, path: &str, there| Document {
+            language: language.to_owned(),
+            path: path.to_owned(),
+            label: language.to_owned(),
+            there,
+        };
+        let all = [
+            document("pl", "docs/a.txt", true),
+            document("en", "Docs/A.txt", true),
+            document("pl", "docs/b.pdf", true),
+            document("", "docs/gone.pdf", false),
+        ];
+        let labels = |language| {
+            documents(&all, language)
+                .iter()
+                .map(|document| document.label.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(Language::Polish), ["pl", "pl"]);
+        assert_eq!(labels(Language::English), ["en", "pl"]);
     }
 
     #[test]

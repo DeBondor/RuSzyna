@@ -109,12 +109,14 @@ mod taking {
         ("settings-graphics", "ready", "settings", "ctrl-8 tab*3 enter wait"),
         ("settings-keys", "ready", "settings", "ctrl-8 tab*7 enter wait"),
         ("settings-window", "ready", "settings", "ctrl-8 tab*8 enter wait"),
-        ("log-drive", "ready", "log", "ctrl-7 tab*4 down*3 enter wait"),
-        ("log-known", "ready", "log", "ctrl-7 tab*3 enter wait"),
+        ("log-drive", "ready", "log", "ctrl-7 tab*5 down*3 enter wait"),
+        ("log-known", "ready", "log", "ctrl-7 tab*4 enter wait"),
         ("report", "ready", "help", "ctrl-9 tab*4 enter wait"),
         ("ended", "crash", "home", "ctrl-1 tab enter wait*3"),
-        ("first-game", "first", "home", "tab*4 enter wait"),
-        ("first-you", "first", "home", "tab*4 enter wait tab*4 enter wait"),
+        ("first-game", "first", "home", "tab*3 enter wait"),
+        ("first-you", "first", "home", "tab*3 enter wait enter wait"),
+        ("first-graphics", "first", "home", "tab*3 enter wait enter wait tab enter tab*4 enter wait"),
+        ("first-departure", "first", "home", "tab*3 enter wait enter wait tab enter tab*4 enter wait enter wait"),
         ("running", "ready", "home", "ctrl-1 tab enter wait*3"),
     ];
 

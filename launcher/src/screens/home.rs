@@ -187,7 +187,7 @@ impl Home {
         });
     }
 
-    fn hero(&self, narrow: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn hero(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let look = look(cx);
         let p = look.palette;
         let desk = self.desk.read(cx);
@@ -262,7 +262,8 @@ impl Home {
                     .absolute()
                     .left(u(20.0))
                     .bottom(u(20.0))
-                    .w(u(if narrow { 400.0 } else { 440.0 }))
+                    // beside the signal, not over it
+                    .w(u(if room(window, cx) < 1120.0 { 352.0 } else { 440.0 }))
                     .flex()
                     .flex_col()
                     .gap(u(4.0))
@@ -664,7 +665,7 @@ impl Render for Home {
                     .flex_col()
                     .gap(u(16.0))
                     .p(u(9.0))
-                    .child(self.hero(narrow, window, cx))
+                    .child(self.hero(window, cx))
                     .child(
                         div()
                             .flex()

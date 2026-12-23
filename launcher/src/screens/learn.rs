@@ -391,7 +391,9 @@ impl Render for Learn {
                         ),
                         cx,
                     )
-                    .p(u(10.0)),
+                    .p(u(10.0))
+                    .border_t_1()
+                    .border_color(ink(palette(cx).rule)),
                 )
         });
         let page = match self.open {

@@ -236,6 +236,14 @@ fn the_last_drive_is_continued_with_one_click(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_last_drive_is_continued_with_two_keys(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    let before = look.drives();
+    look.press("tab enter");
+    assert_eq!(look.drives(), before + 1);
+}
+
+#[gpui_kit::test]
 fn a_drive_is_chosen_with_the_keyboard(cx: &mut TestAppContext) {
     let mut look = open(Stand::Ready, cx);
     let before = look.drives();

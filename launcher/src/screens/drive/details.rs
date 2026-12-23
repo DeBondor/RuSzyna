@@ -39,10 +39,8 @@ impl Drive {
             .as_ref()
             .and_then(|path| pictures.update(cx, |pictures, cx| pictures.get(path, SIDES.1, cx)));
         let description = view.description.text(look.language).trim().to_owned();
-        let documents: Vec<_> = view
-            .documents
-            .iter()
-            .filter(|document| document.there)
+        let documents: Vec<_> = documents(&view.documents, look.language)
+            .into_iter()
             .cloned()
             .collect();
         let trains: Vec<TrainRow> = trains_to_drive(&view.trains).into_iter().cloned().collect();
@@ -271,7 +269,13 @@ pub(super) fn timetable(table: &Load<Timetable>, cx: &App) -> AnyElement {
             .child(text(words))
     };
     let number = [table.category.trim(), table.train.trim(), table.label.trim()];
-    let number: Vec<_> = number.into_iter().filter(|part| !part.is_empty()).collect();
+    let mut number: Vec<_> = number.into_iter().filter(|part| !part.is_empty()).collect();
+    // many a number begins with the kind of the train, which is then not said twice
+    if let [kind, number_of, ..] = number.as_slice()
+        && number_of.starts_with(kind)
+    {
+        number.remove(0);
+    }
     let rows = table.stops.iter().enumerate().map(|(place, stop)| {
         div()
             .id(("stop", place))

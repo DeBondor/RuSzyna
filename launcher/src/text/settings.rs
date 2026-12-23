@@ -11,7 +11,7 @@ pub(super) const TEXTS: super::Table = &[
     ("settings.search", "Search the settings", "Szukaj w ustawieniach"),
     (
         "settings.search.words",
-        "Shadow, volume, language",
+        "Shadow, volume, keys",
         "Cienie, głośność, język",
     ),
     (
@@ -197,7 +197,7 @@ pub(super) const TEXTS: super::Table = &[
     ("keys.take_away", "Take it from there", "Zabierz go stamtąd"),
     ("keys.other", "Another key", "Inny klawisz"),
     ("first.here", "You are here: {name}", "Jesteś tutaj: {name}"),
-    ("first.next", "On", "Dalej"),
+    ("first.next", "Next", "Dalej"),
     ("first.back", "Back", "Wstecz"),
     ("first.language", "Language", "Język"),
     (

@@ -174,9 +174,16 @@ impl SettingsScreen {
                     )
                     .child(faint(setting.help.text(language).to_owned(), cx)),
             )
-            .child(div().flex().flex_none().items_center().gap(u(6.0)).child(control))
-            // the place of the button is kept, so that nothing jumps when a value changes
-            .child(div().flex_none().size(u(34.0)).children(reset))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(u(14.0))
+                    .child(control)
+                    // the place of the button is kept, so that nothing jumps when a value changes
+                    .child(div().flex_none().size(u(34.0)).children(reset)),
+            )
     }
 }
 

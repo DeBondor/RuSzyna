@@ -29,6 +29,8 @@ pub fn notice(of: Level, words: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .flex()
         .items_start()
+        // never wider than its place, also where the others stand at the start of a line
+        .max_w_full()
         .gap(u(8.0))
         .text_size(u(14.5))
         .line_height(u(20.0))

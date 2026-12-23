@@ -7551,6 +7551,7 @@ dependencies = [
  "rsz-scenery",
  "rsz-text",
  "rsz-texture",
+ "rsz-track",
  "rsz-vehicle-def",
  "rsz-vfs",
  "serde",
@@ -7566,6 +7567,15 @@ dependencies = [
  "glam",
  "libm",
  "serde",
+]
+
+[[package]]
+name = "rsz-dynamics"
+version = "0.1.0"
+dependencies = [
+ "rsz-core",
+ "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -7670,12 +7680,23 @@ dependencies = [
  "argon2",
  "blake3",
  "iroh",
+ "miniz_oxide 0.9.1",
+ "netwatch",
  "postcard",
  "rsz-core",
+ "rsz-weather",
  "serde",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "rsz-protection"
+version = "0.1.0"
+dependencies = [
+ "rsz-core",
+ "serde",
 ]
 
 [[package]]
@@ -7715,6 +7736,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-track"
+version = "0.1.0"
+dependencies = [
+ "rsz-core",
+ "rsz-dynamics",
+ "rsz-protection",
+ "rsz-scenery",
+ "rsz-text",
+ "serde",
+]
+
+[[package]]
 name = "rsz-vehicle-def"
 version = "0.1.0"
 dependencies = [
@@ -7732,6 +7765,19 @@ dependencies = [
  "rayon",
  "rsz-text",
  "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rsz-weather"
+version = "0.1.0"
+dependencies = [
+ "rsz-core",
+ "rsz-dynamics",
+ "rsz-scenery",
+ "rsz-text",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

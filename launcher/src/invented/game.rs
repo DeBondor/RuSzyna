@@ -369,9 +369,10 @@ fn scenery(root: &Path, number: usize, size: Size) -> io::Result<()> {
         "//$n @title\n//$d @about\n//$l @group\n//$i view{}.bmp\n",
         number % 14
     );
-    let _ = writeln!(text, "//$f pl docs/{stem}.txt @document");
+    let _ = writeln!(text, "//$f pl docs/{stem}.txt Opis linii");
+    let _ = writeln!(text, "//$f en docs/{stem}.txt About the line");
     if number % 9 == 4 {
-        text.push_str("//$f pl docs/regulamin.pdf @rules\n");
+        text.push_str("//$f pl docs/regulamin.pdf Regulamin stacji\n");
     }
     // every eighth one is an old one
     if number % 8 == 7 {
@@ -409,28 +410,12 @@ fn scenery(root: &Path, number: usize, size: Size) -> io::Result<()> {
     }
     put(root, &format!("scenery/{stem}.scn"), &encode_1250(&text))?;
     let words = [
-        (
-            "pl",
-            &title.0,
-            &about.0,
-            group.0,
-            "Opis linii",
-            "Regulamin stacji",
-        ),
-        (
-            "en",
-            &title.1,
-            &about.1,
-            group.1,
-            "About the line",
-            "Rules of the station",
-        ),
+        ("pl", &title.0, &about.0, group.0),
+        ("en", &title.1, &about.1, group.1),
     ];
-    for ((language, title, about, group, document, rules), told) in words.into_iter().zip(told) {
-        let text = format!(
-            "{{\"title\": \"{title}\", \"about\": \"{about}\", \"group\": \"{group}\", \"document\": \"{document}\", \
-             \"rules\": \"{rules}\"{told}}}"
-        );
+    for ((language, title, about, group), told) in words.into_iter().zip(told) {
+        let text =
+            format!("{{\"title\": \"{title}\", \"about\": \"{about}\", \"group\": \"{group}\"{told}}}");
         put(
             root,
             &format!("scenery/i18n/{stem}_{language}.json"),

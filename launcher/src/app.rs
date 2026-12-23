@@ -10,8 +10,8 @@ use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Entity, Keystroke, OperatingSystem, TitlebarOptions, Window, WindowBounds, WindowOptions,
-    px, size,
+    App, Bounds, Entity, InputEvent as _, KeyUpEvent, Keystroke, OperatingSystem, TitlebarOptions, Window,
+    WindowBounds, WindowOptions, px, size,
 };
 use rsz_launcher_core::launcher::Options;
 use rsz_launcher_core::text::Language;
@@ -298,9 +298,12 @@ fn act(cli: &Cli, desk: &Entity<Desk>, window: &mut Window, cx: &mut App) {
                     match step {
                         Step::Wait => pause(700).await,
                         Step::Press(stroke) => {
-                            let _gone = cx
-                                .clone()
-                                .update(|window, cx| window.dispatch_keystroke(stroke, cx));
+                            let _gone = cx.clone().update(|window, cx| {
+                                window.dispatch_keystroke(stroke.clone(), cx);
+                                // buttons do their work when the key is let go
+                                window
+                                    .dispatch_event(KeyUpEvent { keystroke: stroke }.to_platform_input(), cx);
+                            });
                             pause(40).await;
                         }
                     }
