@@ -26,6 +26,7 @@ fn with_points(points: Vec<TrackPoint>, cab: i32) -> (Scene, VehicleId) {
         placing.stock = stock_with(|fiz| {
             let security = &mut fiz.control.security;
             (security.cab_signal, security.magnet_location) = (true, 2.0);
+            fiz.power.battery_voltage = 110.0;
         });
     });
     occupy(&mut scene, id, cab);
@@ -117,34 +118,25 @@ fn events_may_be_only_for_a_train_which_has_read_the_point() {
 
 #[test]
 fn a_point_sets_off_the_cab_signal_and_only_in_a_vehicle_which_has_it() {
-    let (mut scene, id) = with_points(vec![point(60.0)], 1);
-    let security = |scene: &Scene| scene.state(id).security.protection.security;
-    let before = security(&scene);
-    scene.world.read_points(
-        id,
-        &Surroundings {
-            points: Some(&scene.points),
-            ..Surroundings::of(&mut scene.network, &mut scene.wires)
-        },
-    );
-    assert_eq!(security(&scene), before);
-    events(&mut scene, id, 10.0, 6.0);
-    // but for the point the same goes on in both
-    let (mut without, other) = with_points(Vec::new(), 1);
-    events(&mut without, other, 10.0, 6.0);
-    assert_ne!(security(&scene), security(&without));
-    without
-        .world
-        .fleet
-        .vehicle_mut(other)
-        .expect("there")
-        .state
-        .security
-        .protection
-        .shp_event();
-    assert_eq!(security(&scene), security(&without));
+    for (points, lit) in [(vec![point(60.0)], true), (vec![point(300.0)], false)] {
+        let (mut scene, id) = with_points(points, 1);
+        let body = scene.world.fleet.vehicle_mut(id).expect("there");
+        body.state.electrics.low_voltage.battery_on = true;
+        body.state.security.protection.security.set_enabled(true);
+        events(&mut scene, id, 10.0, 1.0);
+        // it lights up as the battery is switched on
+        let body = scene.world.fleet.vehicle_mut(id).expect("there");
+        assert!(body.state.security.protection.security.is_cab_signal_lit());
+        body.state.security.protection.security.reset();
+        events(&mut scene, id, 10.0, 2.0);
+        let is_lit = |scene: &Scene| scene.state(id).security.protection.security.is_cab_signal_lit();
+        assert!(!is_lit(&scene) && scene.place(id).z < 54.0);
+        events(&mut scene, id, 10.0, 0.5);
+        assert_eq!(is_lit(&scene), lit);
+    }
 
     // one without the cab signal goes over it and has no antennas at all
+    let (mut scene, _) = with_points(vec![point(200.0)], 0);
     let bare = scene.put("bare", "line", 250.0);
     occupy(&mut scene, bare, 1);
     scene.world.vehicle_mut(bare).expect("there").state.unread = 5.0;
