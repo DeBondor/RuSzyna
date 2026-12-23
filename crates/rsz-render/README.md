@@ -53,7 +53,7 @@ The documentation of the crate begins with a whole example which runs.
 
 - **Times.** `Renderer::measure(true)` puts the clock of the card around every pass; `Renderer::times` gives the milliseconds some
   frames later, by the names of the passes. Nothing waits for them, and it costs nothing while it is off. While it is on, a frame takes
-  0.3 to 0.8 ms longer, because passes overlap less. An effect with `Needs::times` gets the time of the whole frame, which is cheaper.
+  0.2 to 0.5 ms longer, because passes overlap less. An effect with `Needs::times` gets the time of the whole frame, which is cheaper.
 
 The shaders are in `src/shaders`; the tests check them with naga, also without a card.
 
@@ -123,8 +123,9 @@ what the shaders see while an effect is not on. An effect declares its own unifo
 
 Groups of every program of the scene (`src/layouts.rs`): 0 `FRAME`, 1 `EFFECTS`, 2 `VIEW` (of a map of shadows, or the place of a
 section), 3 `OWN` (the material for models). They go from the one which changes the least to the one which changes the most: `wgpu`
-binds all groups after a changed one again, and with the material before the effects a frame took up to 4 % longer. The fragment
-stage reads 5 + 15 + 6 = 26 textures, 7 samplers, 9 uniform and 2 storage buffers, the vertex stage 5 storage buffers of
+binds all groups after a changed one again, and with the material before the effects a frame took up to 4 % longer. It also looks at
+each buffer whose size the layout does not name again for every draw, so all are named; the buffer of an effect has 16 KB
+(`slots::uniform_buffer`). A material has three free numbers for effects, `MaterialDesc::effects`. The fragment stage reads 5 + 15 + 6 = 26 textures, 7 samplers, 9 uniform and 2 storage buffers, the vertex stage 5 storage buffers of
 the 8 every card has; a test counts them. More than 16 textures are not promised by WebGPU, though every card for DirectX 12, Vulkan
 on a computer or Metal takes them. A card which does not (`Gpu::takes_effects`) gets the files of `shaders/nothing`, whose
 functions must have the same heads as the real ones: a test compares them. `GpuOptions::modest` makes any card such a one.
