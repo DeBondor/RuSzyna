@@ -1,6 +1,6 @@
 [package]
 name = "rsz-sim"
-description = "The simulation: consists, world, people, fixed step"
+description = "The simulation as a whole: scenery, trains, drivers, people, weather and sessions, without graphics or sound"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,18 +9,37 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+default = ["net"]
+# the bridge to the sessions of rsz-net
+net = ["dep:rsz-net"]
+
 [dependencies]
 rsz-core.workspace = true
-rsz-physics.workspace = true
-rsz-track.workspace = true
-rsz-events.workspace = true
-rsz-ai.workspace = true
-rsz-walk.workspace = true
+rsz-text.workspace = true
+rsz-vfs.workspace = true
 rsz-scenery.workspace = true
 rsz-vehicle-def.workspace = true
 rsz-model.workspace = true
-rsz-vfs.workspace = true
+rsz-dynamics.workspace = true
+rsz-physics.workspace = true
+rsz-track.workspace = true
+rsz-events.workspace = true
+rsz-vehicle.workspace = true
+rsz-cab.workspace = true
+rsz-ai.workspace = true
+rsz-walk.workspace = true
+rsz-weather.workspace = true
+# not in the table of the workspace yet
+rsz-script = { path = "../rsz-script" }
+rsz-record.workspace = true
+rsz-wildlife = { workspace = true, features = ["track"] }
+# the names of the commands; its devices aren't used
+rsz-input.workspace = true
+rsz-net = { workspace = true, optional = true }
 rayon.workspace = true
+serde.workspace = true
+postcard.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
