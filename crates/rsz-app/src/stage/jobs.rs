@@ -69,8 +69,12 @@ fn run<T>(queue: &Queue<T>, answers: &Sender<T>) {
         // a file which upsets a reader costs that file, not the thread
         let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job.work));
         match answer {
-            Ok(Some(answer)) if answers.send(answer).is_err() => return,
-            Ok(_) => {}
+            Ok(Some(answer)) => {
+                if answers.send(answer).is_err() {
+                    return;
+                }
+            }
+            Ok(None) => {}
             Err(_) => tracing::error!("a piece of work failed and is left out"),
         }
         queue.busy.fetch_sub(1, Relaxed);

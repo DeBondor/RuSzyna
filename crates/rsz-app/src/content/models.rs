@@ -97,17 +97,19 @@ impl ModelInfo {
             let parent = submodel
                 .parent()
                 .and_then(|parent| ids.get(parent.index()).copied());
-            ids.push(tree.add(
-                parent,
-                Submodel {
-                    animation: submodel.animation,
-                    animated: submodel.animated,
-                    transform: submodel.transform,
-                    visible: submodel.visible,
-                    ..Submodel::new(submodel.name.clone(), kind)
-                },
-            ));
+            let mut bare = Submodel::new(submodel.name.clone(), kind);
+            bare.animation = submodel.animation;
+            bare.animated = submodel.animated;
+            bare.transform = submodel.transform;
+            bare.visible = submodel.visible;
+            ids.push(tree.add(parent, bare));
         }
+        let has_clock = tree.iter().any(|(_, submodel)| moves_by_time(submodel.animation));
+        let displays = tree
+            .iter()
+            .filter(|(_, submodel)| submodel.kind == Kind::Text)
+            .map(|(id, _)| id)
+            .collect();
         Self {
             lights,
             light_count: count.map_or(0, |last| last + 1),
@@ -118,12 +120,8 @@ impl ModelInfo {
                 "autumn_variant",
             ]
             .map(find),
-            displays: tree
-                .iter()
-                .filter(|(_, submodel)| submodel.kind == Kind::Text)
-                .map(|(id, _)| id)
-                .collect(),
-            has_clock: tree.iter().any(|(_, submodel)| moves_by_time(submodel.animation)),
+            displays,
+            has_clock,
             bounds: model.bounds(),
             tree,
         }

@@ -590,24 +590,18 @@ mod tests {
     use super::*;
     use rsz_model::{Model, Submodel};
 
+    fn moved(name: &str, kind: Kind, x: f32, y: f32) -> Submodel {
+        let mut submodel = Submodel::new(name, kind);
+        submodel.transform = Mat4::from_translation(rsz_core::glam::Vec3::new(x, y, 0.0));
+        submodel
+    }
+
     fn display() -> ModelInfo {
         let mut model = Model::default();
         let root = model.add(None, Submodel::new("board", Kind::Group));
-        let text = model.add(
-            Some(root),
-            Submodel {
-                transform: Mat4::from_translation(rsz_core::glam::Vec3::new(0.0, 2.0, 0.0)),
-                ..Submodel::new("text", Kind::Text)
-            },
-        );
+        let text = model.add(Some(root), moved("text", Kind::Text, 0.0, 2.0));
         for (name, width) in [("a", 1.0), ("b", 2.0)] {
-            model.add(
-                Some(text),
-                Submodel {
-                    transform: Mat4::from_translation(rsz_core::glam::Vec3::new(width, 0.0, 0.0)),
-                    ..Submodel::new(name, Kind::Group)
-                },
-            );
+            model.add(Some(text), moved(name, Kind::Group, width, 0.0));
         }
         ModelInfo::of(&model)
     }

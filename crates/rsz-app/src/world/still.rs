@@ -559,10 +559,7 @@ impl World for StillWorld {
             let wanted: Vec<bool> = form
                 .openings
                 .iter()
-                .map(|opening| {
-                    let left = opening.outward.x > 0.0;
-                    opening.kind == OpeningKind::Side && side.is_some_and(|side| left == (side == Side::Left))
-                })
+                .map(|opening| side.is_some_and(|side| opening.kind == OpeningKind::Side(side)))
                 .collect();
             kept.doors = Some(Doors {
                 open: wanted.iter().map(|open| if *open { 1.0 } else { 0.0 }).collect(),

@@ -22,6 +22,12 @@ pub struct Painter {
     aspect: Option<f32>,
 }
 
+/// Whether a format turns linear light into sRGB by itself.
+pub fn is_srgb(format: wgpu::TextureFormat) -> bool {
+    use wgpu::TextureFormat as F;
+    matches!(format, F::Bgra8UnormSrgb | F::Rgba8UnormSrgb)
+}
+
 fn texture(gpu: &Gpu, size: (u32, u32), format: wgpu::TextureFormat, label: &str) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
@@ -36,6 +42,7 @@ fn texture(gpu: &Gpu, size: (u32, u32), format: wgpu::TextureFormat, label: &str
         format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     })
 }
 
@@ -183,7 +190,7 @@ impl Painter {
         }
         let place = self.pipeline(gpu, target.format);
         let size = Vec2::new(target.size.0 as f32, target.size.1 as f32);
-        let encode = f32::from(u8::from(!target.format.is_srgb()));
+        let encode = f32::from(u8::from(!is_srgb(target.format)));
         let globals = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("interface"),
             contents: bytemuck::cast_slice(&[size.x, size.y, encode, 0.0]),

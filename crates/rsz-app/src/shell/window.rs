@@ -25,6 +25,7 @@ use crate::pace::{FramePacer, frame_time};
 use crate::shell::args::Args;
 use crate::shell::start::{self, Mark};
 use crate::text::plain;
+use crate::ui::paint::is_srgb;
 
 /// The timer of the system wakes up late by as much as this: the rest is waited for awake.
 const EARLY: Duration = Duration::from_micros(1200);
@@ -50,7 +51,7 @@ impl Screen {
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
             .ok_or_else(|| plain("the window can't be drawn into"))?;
-        if let Some(format) = capabilities.formats.iter().find(|format| format.is_srgb()) {
+        if let Some(format) = capabilities.formats.iter().find(|format| is_srgb(**format)) {
             config.format = *format;
         }
         config.present_mode = present_mode(settings);
