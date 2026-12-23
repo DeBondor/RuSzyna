@@ -43,6 +43,9 @@ rsz-render = { path = "crates/rsz-render" }
 rsz-weather = { path = "crates/rsz-weather" }
 rsz-pyhost = { path = "crates/rsz-pyhost" }
 rsz-sim = { path = "crates/rsz-sim" }
+rsz-record = { path = "crates/rsz-record" }
+rsz-map = { path = "crates/rsz-map" }
+rsz-wildlife = { path = "crates/rsz-wildlife" }
 libm = "0.2.16"
 glam = { version = "0.34.4", features = ["serde", "bytemuck"] }
 serde = { version = "1.0.230", features = ["derive"] }
