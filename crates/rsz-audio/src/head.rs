@@ -45,6 +45,8 @@ const ECHOES: [[f32; 4]; 5] = [
 const LONGEST_ECHO: f32 = 18.0;
 /// Samples every sound is late by, which the reading between them needs.
 const MARGIN: f32 = 2.0;
+/// A delay which changes by less than this within a block, samples, isn't followed: a hundredth of the noise of 16 bits.
+const STILL: f32 = 1e-4;
 
 /// The head at a sampling rate.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -225,9 +227,19 @@ impl Unit {
         }
         for (index, [strength, ..]) in ECHOES.iter().enumerate() {
             let (delay, last) = (from.echoes[index], to.echoes[index]);
-            let step = (last - delay) / BLOCK as f32;
             let gain = strength * from.strength;
             let gain_step = (strength * to.strength - gain) / BLOCK as f32;
+            let place = past as f32 - last;
+            if (last - delay).abs() < STILL
+                && let Some(dry) = self.dry.get(place as usize..=place as usize + BLOCK)
+            {
+                let share = place.fract();
+                for (at, (out, pair)) in wet.iter_mut().zip(dry.array_windows::<2>()).enumerate() {
+                    *out += (pair[0] + (pair[1] - pair[0]) * share) * (gain + gain_step * (at + 1) as f32);
+                }
+                continue;
+            }
+            let step = (last - delay) / BLOCK as f32;
             for (at, out) in wet.iter_mut().enumerate() {
                 let t = (at + 1) as f32;
                 let place = (past + at) as f32 - (delay + step * t);
@@ -240,25 +252,53 @@ impl Unit {
         }
     }
 
+    /// The samples as late as the ear hears them, going from one delay to another.
+    fn delayed(&self, from: f32, to: f32) -> [f32; BLOCK] {
+        let past = self.wet.len() - BLOCK;
+        let mut heard = [0.0; BLOCK];
+        let place = past as f32 - to;
+        let whole = place as usize;
+        if (to - from).abs() < STILL
+            && let Some(wet) = whole
+                .checked_sub(1)
+                .and_then(|start| self.wet.get(start..start + BLOCK + 3))
+        {
+            // the weights of the cubic are the same for the whole block
+            let t = place.fract();
+            let (t2, t3) = (t * t, t * t * t);
+            let weights = [
+                -0.5 * t + t2 - 0.5 * t3,
+                1.0 - 2.5 * t2 + 1.5 * t3,
+                0.5 * t + 2.0 * t2 - 1.5 * t3,
+                0.5 * (t3 - t2),
+            ];
+            for (heard, y) in heard.iter_mut().zip(wet.array_windows::<4>()) {
+                *heard = y[0] * weights[0] + y[1] * weights[1] + y[2] * weights[2] + y[3] * weights[3];
+            }
+            return heard;
+        }
+        let step = (to - from) / BLOCK as f32;
+        for (at, heard) in heard.iter_mut().enumerate() {
+            let place = (past + at) as f32 - (from + step * (at + 1) as f32);
+            let whole = place as usize;
+            if let Some(&[a, b, c, d]) = self.wet.get(whole.wrapping_sub(1)..whole + 3) {
+                *heard = cubic([a, b, c, d], place - whole as f32);
+            }
+        }
+        heard
+    }
+
     /// The way around the head to one ear, and its shadow.
     fn hear(&mut self, head: &Head, ear: usize, from: Ear, to: Ear, out: &mut [f32; BLOCK]) {
-        let past = self.wet.len() - BLOCK;
-        let step = (to.delay - from.delay) / BLOCK as f32;
+        let samples = self.delayed(from.delay, to.delay);
         // (high s + corner) / (s + corner) by the bilinear transform; the lowest tones pass unchanged
         let double = 2.0 * head.rate;
         let scale = 1.0 / (double + head.corner);
         let pole = (double - head.corner) * scale;
         let high_step = (to.high - from.high) / BLOCK as f32;
         let [mut before, mut heard] = self.memory[ear];
-        for (at, out) in out.iter_mut().enumerate() {
+        for (at, (out, sample)) in out.iter_mut().zip(samples).enumerate() {
             let t = (at + 1) as f32;
-            let place = (past + at) as f32 - (from.delay + step * t);
-            let whole = place as usize;
-            let y = match self.wet.get(whole.wrapping_sub(1)..whole + 3) {
-                Some(&[a, b, c, d]) => [a, b, c, d],
-                _ => [0.0; 4],
-            };
-            let sample = cubic(y, place - whole as f32);
             let high = (from.high + high_step * t) * double;
             heard = ((high + head.corner) * sample + (head.corner - high) * before) * scale + pole * heard;
             before = sample;
@@ -323,6 +363,30 @@ mod tests {
         }
         // the slopes of the arcs grow towards the poles; a thousandth of the way stays below a sample all the same
         assert!(worst[0] < 0.6 && worst[1] < 0.1 && worst[2] < 0.4, "{worst:?}");
+    }
+
+    /// The quick way for what stands still gives the same as the one for what moves.
+    #[test]
+    fn standing_still_is_no_other_sound() {
+        let head = Head::new(48_000.0, HEAD_RADIUS);
+        let way = towards(70.0, 30.0);
+        let run = |creep: f32| {
+            let mut unit = Unit::new(48_000.0);
+            let mut all = Vec::new();
+            for block in 0..60 {
+                for (at, sample) in unit.input.iter_mut().enumerate() {
+                    *sample = ((block * BLOCK + at) as f32 * 0.3).sin();
+                }
+                let mut out = [[0.0; BLOCK]; 2];
+                let side = if block % 2 == 0 { creep } else { -creep };
+                unit.process(&head, [way[0] + side, way[1], way[2]], 0.985, &mut out);
+                all.extend(out.concat());
+            }
+            all
+        };
+        for (a, b) in run(0.0).iter().zip(run(1e-4)) {
+            assert!((a - b).abs() < 1e-3, "{a} {b}");
+        }
     }
 
     #[test]

@@ -9,14 +9,21 @@ output. A port of the behaviour of `audio/` of MaSzyna without OpenAL.
 - **Space.** Distance law, range, Doppler shift and velocity limits as the game set up OpenAL, since the content was
   tuned with them; panning, cones, and the soundproofing between the cabs, the engine compartment and the outside, which
   also takes the high tones.
+- **Headphones and speakers around** beside the stereo, chosen by `AudioOptions::output`: see below.
 - **Mixer.** 32-bit float, cubic resampling, buses with volumes, the loudest voices mixed and the rest counted along,
   everything smoothed so that nothing clicks, an echo for tunnels and halls, a limiter. The thread which plays allocates
   nothing and waits for nobody.
-- **Samples.** ogg, flac, wav and mp3 decoded by symphonia on threads of their own and kept up to a memory limit; those
+- **Samples.** ogg, flac, wav and mp3 decoded by symphonia, opus by ropus, on threads of their own and kept up to a memory limit; those
   longer than 30 s are decoded as they play. Captions from the `-pl.txt` files next to the samples.
 - **Radio and voices.** The radiotelephone of a cab with its channels, the filter of its loudspeaker, and a stream input
   for the voices of the other players.
+- **Speech.** `Microphone` hears for as long as it is kept, `SpeechEncoder` makes Opus frames of 20 ms of it (24 kbit/s, some
+  60 bytes each), `SpeechDecoder` turns those of another player into samples for an `Audio::add_live` of 48 kHz.
+- **Broadcast receiver.** `FmRadio` stands in a cab: noise and crackle between the stations, their streams over plain http,
+  the loudspeaker of a cheap or a wooden set. No list of stations comes with the game; without one the network is never
+  used. The rights to a stream are the matter of whoever writes it into the list.
 - **Singing of the rails** before a train, with the tracks supplied through the `Rails` trait.
+- **Definitions written back:** `SoundDef` displays itself as the block it is read from.
 - **Output** through cpal behind the `OutputBackend` trait: it follows the default device, comes back after a loss, and
   keeps to a chosen device with the default one standing in while that is missing.
 
@@ -41,12 +48,44 @@ A looped sound is played again every frame: that starts and ends the samples of 
 variant, and brings a sound back once the listener is near. `Audio::render` fills a buffer instead of a device.
 `tokens` is anything that implements `TokenSource`; `TextTokens` does for a text of its own.
 
+## Headphones and speakers around
+
+`OutputMode` has the names of the original (`auto`, `mono`, `stereo`, `headphones`, `quad`, `5.1`, `6.1`, `7.1`) and is changed
+while the sound plays, with a fade of some 50 ms. `Auto` is stereo on two channels and the speakers around on a device with
+more. Headphones are never guessed: `OutputStatus::headphones` says when the system knows the device to be some, so that the
+settings can offer them. `Meters::mode` tells what is in use.
+
+**Speakers:** equal power between the two nearest ones. The channel for low tones stays silent; a receiver fills it by itself.
+Sounds without a place come from all sides, the interface from the front, the echo from all sides with a different one on each.
+
+**Headphones** hear a computed head, not a measured one (`head.rs`): the delay between the ears by Woodworth's formula, the
+shadow of a ball by the filter of Brown and Duda, their five echoes of the outer ear for the height at 0.6 of their strength,
+and a loss of high tones behind which is our own guess. It is nobody's ear in particular. `AudioOptions::head_radius` fits
+the delay to a smaller or larger head. The 24 loudest voices are computed one by one, the others together in 15 fixed
+directions, so that a crowd costs no more than that. Measured on rendered buffers (`tests/space.rs`), radius 87.5 mm:
+
+| Angle | Delay between the ears, us (Woodworth) | Level between the ears, 100-300 Hz | 4-8 kHz |
+|---|---|---|---|
+| 0° | 0 (0) | 0.0 dB | 0.0 dB |
+| 15° | 133 (133) | 0.1 dB | 6.1 dB |
+| 30° | 269 (261) | 0.2 dB | 11.6 dB |
+| 45° | 392 (380) | 0.3 dB | 15.5 dB |
+| 60° | 503 (488) | 0.4 dB | 17.2 dB |
+| 75° | 589 (580) | 0.4 dB | 17.0 dB |
+| 90° | 661 (655) | 0.4 dB | 14.8 dB |
+
+Behind it is 3.3 dB darker than ahead (5-12 kHz), and the notch in the spectrum goes from 5.7 kHz at -45° of height over 6.2
+to 7.4 kHz at 45°. A pure tone taken around, over and through the head, or thrown from side to side, never bends more than
+1.16 times as sharply as it does by itself (1.43 times with two speakers), which means no clicks.
+
+@COST@
+
 ## Tests
 
 `cargo test -p rsz-audio` renders into buffers and opens no device. With `RSZ_MASZYNA_DIR` set,
 `cargo test --release -p rsz-audio --test installation -- --ignored --nocapture` decodes every sound of an installation
-and looks for every sample its vehicles name. `cargo bench -p rsz-audio` measures how many voices are mixed in real time
-on one core.
+and looks for every sample its vehicles name. `cargo bench -p rsz-audio` measures what 10 ms of sound cost on one core. The
+stations of the receiver are tested with a server within the test itself, on 127.0.0.1.
 
 ## Differences from the C++
 
@@ -58,14 +97,16 @@ on one core.
 
 ## Missing
 
-- Opus: symphonia has no decoder for it. No sound of the installation is in it.
-- The start offset of the samples decoded as they play (longer than 30 s): these start at their beginning.
-- The broadcast receiver (`audio/fmradio.cpp`, `audio/radiostream.cpp`): the stations and their streams from the
-  network. Its loudspeakers are here (`Speaker::Cheap`, `Speaker::Wooden`), to be fed through `Audio::add_live`.
-- Surround and headphone (HRTF) output: the mixer is stereo, and a device with more channels gets the first two.
-- Capturing the microphone and the codec of the voices.
-- Writing a definition back as text (`export_as_text`).
+- Measured ears (HRTF data sets), and the modes `uhj` and `stereo-basic` of the original.
+- Nobody has listened to the headphones or the speakers: everything is measured on buffers. How well a height or front and
+  back can be told apart by ear is not known.
+- The choice of the resampler and of the mixing rate: it is always cubic, at the rate of the device. The limiter is always on.
+- Opus files of more than two channels. Stations over https, which the original doesn't have either. The knobs of the receiver
+  (`vehicle/cab/sounds.cpp`, `fmradio:` of the `.mmd` files) belong to the cab.
+- The start offset of a streamed sound (longer than 30 s) whose file doesn't tell its length: it starts at its beginning.
+- Repairing a lost frame of a voice from the next one (the in-band correction of Opus), and cleaning the microphone of
+  noise and echo.
 - What the vehicles do with their sounds (`vehicle/dynamic/sounds.cpp`, `vehicle/cab/sounds.cpp`) belongs to the
   simulation.
-- `Output::open` and `SystemBackend` have never been run on a real device: the tests may not open one. Everything above
+- `Output::open`, `Microphone::open` and `SystemBackend` have never been run on a real device: the tests may not open one. Everything above
   the backend is tested with a made up one.

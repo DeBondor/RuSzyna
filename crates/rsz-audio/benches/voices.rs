@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rsz_audio::{
     Audio, AudioOptions, OutputMode, Play, SoundDef, SoundFiles, SourceSetup, Space, encode_wav,
@@ -63,6 +63,7 @@ fn run(heard: u32, playing: usize, muffling: bool, output: OutputMode) -> (f64, 
         times.push(block.elapsed().as_secs_f64() * 1e6);
     }
     times.sort_by(f64::total_cmp);
+    std::thread::sleep(Duration::from_millis(50));
     assert_eq!(audio.meters().heard as usize, playing.min(heard as usize));
     // other programs take the processor away in the middle of a block: the quick ones show what a block takes
     (times[times.len() / 10], times[times.len() / 2])
