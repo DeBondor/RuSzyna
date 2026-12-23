@@ -87,6 +87,17 @@ cargo run -p rsz-launcher-tools --bin shaders -- --check # only says whether the
 (Copyright Zed Industries, Apache-2.0, see `shaders/LICENSE-APACHE`). The letters are Fira Sans and Fira Mono under the SIL Open Font Licence, whose texts are
 beside them in `assets/fonts`. Logo, icons and pictures were drawn for RuSzyna.
 
+## Size, start and memory
+
+A release build on Windows 11 (i7-13700F, 1280x720), while other programs were building:
+
+| | |
+|---|---|
+| `ruszyna-launcher.exe` | 46.5 MB, with fonts, pictures and shaders in it |
+| the window is there after | 107 to 147 ms |
+| memory with the invented game | about 115 MB of its own (at most 121 MB) |
+| memory with a real installation (137 sceneries, 3758 skins) | about 160 MB of its own (at most 182 MB) |
+
 ## Missing
 
 - **Going on with a saved drive.** The engine saves none yet. "Continue" repeats the last choice of scenery, train, time and weather from
