@@ -10,8 +10,9 @@ pub mod states;
 pub mod vehicle;
 
 use std::panic::Location;
+use std::rc::Rc;
 
-use gpui_kit::base::Button;
+use gpui_kit::base::{Button, Scrollbar, ScrollbarAxis};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, BoxShadow, Div, ElementId, Hsla, ScrollHandle, SharedString, Stateful, StyleRefinement,
@@ -297,9 +298,14 @@ pub fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>, cx: &
         )
 }
 
+/// Lets what gets the keyboard come into sight, where `place` holds a part which is scrolled with `handle`.
+pub fn reveal<E: InteractiveElement>(place: E, handle: &ScrollHandle) -> E {
+    Scrollbar::bind_scroll_parent(place, Rc::new(handle.clone()), ScrollbarAxis::Vertical)
+}
+
 /// A place whose content may be higher than it is, with a bar beside it.
 pub fn scroll(id: &'static str, handle: &ScrollHandle, content: impl IntoElement) -> Div {
-    div()
+    reveal(div(), handle)
         .relative()
         .flex_1()
         .min_h_0()
@@ -317,7 +323,7 @@ pub fn scroll(id: &'static str, handle: &ScrollHandle, content: impl IntoElement
             div()
                 .absolute()
                 .inset_0()
-                .child(gpui_kit::base::Scrollbar::vertical(handle).id((id, 1_usize))),
+                .child(Scrollbar::vertical(handle).id((id, 1_usize))),
         )
 }
 

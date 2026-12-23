@@ -111,7 +111,7 @@ impl Drive {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let turn = self.turn.next();
+        let turn = self.turn.anew();
         let request = Request::Sceneries {
             search: self.search.read(cx).value().trim().to_owned(),
             drivable: self.drivable,
@@ -183,7 +183,7 @@ impl Drive {
         self.timetable = None;
         self.scroll
             .set_offset(gpui_kit::point(gpui_kit::px(0.0), gpui_kit::px(0.0)));
-        let turn = self.view_turn.next();
+        let turn = self.view_turn.anew();
         ask(
             &self.desk.read(cx).backend(),
             Request::Scenery { file },

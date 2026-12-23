@@ -4,16 +4,16 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::base::{Button, Popover, Switch, SwitchThumb, SwitchTrack};
+use gpui_kit::base::{A11yDisabledExt as _, Button, Popover, Switch, SwitchThumb, SwitchTrack};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Bounds, Div, DragMoveEvent, Empty, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels,
-    Role, SharedString, Stateful, Window, canvas, div, px, relative,
+    Role, ScrollHandle, SharedString, Stateful, Window, canvas, div, px, relative,
 };
 
 use crate::assets::Icon;
 use crate::theme::{ink, palette, u};
-use crate::ui::{icon, ring, silent, text};
+use crate::ui::{icon, reveal, ring, silent, text};
 
 /// One of a few, side by side, as the positions of a switch. `label` is for screen readers.
 pub fn segments<T: Copy + PartialEq + 'static>(
@@ -274,7 +274,9 @@ pub fn select<T: Clone + PartialEq + 'static>(
                     })
             });
             let most = window.viewport_size().height * 0.6;
-            div()
+            let handle = window.use_keyed_state((id, 1_usize), cx, |_, _| ScrollHandle::new());
+            let handle = handle.read(cx).clone();
+            reveal(div(), &handle)
                 .id("options")
                 .role(Role::ListBox)
                 .aria_label(label)
@@ -283,6 +285,7 @@ pub fn select<T: Clone + PartialEq + 'static>(
                 .min_w(u(200.0))
                 .max_h(most)
                 .overflow_y_scroll()
+                .track_scroll(&handle)
                 .p(u(4.0))
                 .rounded(u(3.0))
                 .border_1()
@@ -325,7 +328,7 @@ impl Amount {
         step: impl Fn(f64, bool) -> f64 + 'static,
         change: impl Fn(f64, &mut Window, &mut App) + 'static,
         cx: &App,
-    ) -> Stateful<Div> {
+    ) -> impl IntoElement {
         let p = palette(cx);
         let (least, most) = self.range;
         let value = self.value;
@@ -445,5 +448,7 @@ impl Amount {
                     .line_height(u(20.0))
                     .child(text(self.shown)),
             )
+            // which also tells where it is, for scrolling to it
+            .a11y_disabled(false)
     }
 }

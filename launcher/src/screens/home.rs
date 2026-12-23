@@ -71,7 +71,7 @@ impl Home {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         self.board = Load::Waiting;
-        let turn = self.turn.next();
+        let turn = self.turn.anew();
         let request = Request::Sceneries {
             search: String::new(),
             drivable: true,

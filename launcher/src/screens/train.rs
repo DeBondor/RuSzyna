@@ -200,7 +200,7 @@ impl Train {
     }
 
     fn ask_hits(&mut self, skip: usize, cx: &mut Context<Self>) {
-        let turn = self.hits_turn.next();
+        let turn = self.hits_turn.anew();
         self.more_asked = true;
         let query = self.shelf.query(&self.search.read(cx).value(), skip);
         ask(
@@ -249,7 +249,7 @@ impl Train {
     }
 
     fn send(&mut self, request: Request, cx: &mut Context<Self>) {
-        let turn = self.turn.next();
+        let turn = self.turn.anew();
         ask(
             &self.desk.read(cx).backend(),
             request,

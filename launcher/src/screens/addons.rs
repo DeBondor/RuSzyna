@@ -109,7 +109,7 @@ impl Addons {
             request,
             cx,
             |addons, result, cx| {
-                if let Some(next) = addons.line.next() {
+                if let Some(next) = addons.line.after() {
                     addons.send_now(next, cx);
                     return;
                 }

@@ -135,6 +135,11 @@ pub(super) const TEXTS: super::Table = &[
         "train to drive|trains to drive",
         "pociąg do prowadzenia|pociągi do prowadzenia|pociągów do prowadzenia",
     ),
+    (
+        "count.recordings",
+        "recording|recordings",
+        "nagranie|nagrania|nagrań",
+    ),
     ("count.drives", "drive|drives", "jazda|jazdy|jazd"),
     ("count.actions", "action|actions", "czynność|czynności|czynności"),
     ("count.more", "more|more", "kolejny|kolejne|kolejnych"),

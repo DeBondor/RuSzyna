@@ -82,14 +82,14 @@ impl Flow {
         self.waiting.extend(archives);
         // one which failed has been read about, and gives way
         if matches!(self.step, Step::Idle | Step::Failed(_)) {
-            self.next()
+            self.go_on()
         } else {
             None
         }
     }
 
     /// Goes on to the next archive, if there is any.
-    pub fn next(&mut self) -> Option<Archive> {
+    pub fn go_on(&mut self) -> Option<Archive> {
         self.scripts = false;
         match self.waiting.pop_front() {
             Some(path) => {

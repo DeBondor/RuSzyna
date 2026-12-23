@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The driver's log: who drives, what was driven and how well, and the vehicles one knows.
+//! The driver's log: who drives, what was driven and how well, the vehicles one knows, and the recordings of the black box.
+
+mod chart;
+mod drive;
+mod recordings;
 
 use gpui_kit::base::Button;
 use gpui_kit::base::input::{InputEvent, InputState};
@@ -8,10 +12,10 @@ use gpui_kit::{
     AnyElement, Context, Div, Entity, FocusHandle, FontWeight, ObjectFit, PathPromptOptions, ScrollHandle,
     Subscription, UniformListScrollHandle, Window, div, img, relative,
 };
-use rsz_launcher_core::date::Date;
-use rsz_launcher_core::launcher::{DriveRow, ProfileView, Request, Response};
-use rsz_launcher_core::profile::{ExportFormat, Series};
-use rsz_launcher_core::text::{Language, Level};
+use rsz_launcher_core::launcher::{Cancel, DriveView, ProfileView, Request, Response};
+use rsz_launcher_core::profile::{ExportFormat, ReportForm, Series};
+use rsz_launcher_core::recordings::RecordingsView;
+use rsz_launcher_core::text::Language;
 
 use crate::answer;
 use crate::ask::ask;
@@ -19,7 +23,7 @@ use crate::assets::{Icon, MONO};
 use crate::desk::{Desk, News, Screen};
 use crate::format;
 use crate::load::Load;
-use crate::logic::log::{mistakes, mode, needs_a_better_score, qualification, way};
+use crate::logic::log::{mode, needs_a_better_score, qualification, way};
 use crate::screens::together::{home, tell_written};
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
@@ -28,8 +32,7 @@ use crate::ui::input::{field, field_state, name};
 use crate::ui::rows::Rows;
 use crate::ui::states::{empty, failed, waiting};
 use crate::ui::{
-    Kind, any, badge, button, card, fact, faint, head, icon, icon_button, ring, room, scroll, text, title,
-    wrap,
+    Kind, any, badge, button, card, fact, faint, head, icon, icon_button, ring, room, scroll, text, wrap,
 };
 
 /// What the list shows.
@@ -37,6 +40,16 @@ use crate::ui::{
 enum Tab {
     Drives,
     Series,
+    Recordings,
+}
+
+/// What the side shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Shown {
+    /// A drive of the log, by its id.
+    Drive(String),
+    /// A recording, by the name of its file.
+    Recording(String),
 }
 
 /// The driver's log.
@@ -44,10 +57,18 @@ pub struct Log {
     desk: Entity<Desk>,
     profile: Load<Box<ProfileView>>,
     name: Entity<InputState>,
-    chosen: Option<usize>,
     tab: Tab,
+    shown: Option<Shown>,
+    /// What is known of it.
+    details: Load<Box<DriveView>>,
+    /// Stops the reading of a long recording nobody waits for any more.
+    reading: Option<Cancel>,
+    recordings: Load<RecordingsView>,
+    form: ReportForm,
+    signatures: bool,
     with_name: bool,
     list: (FocusHandle, UniformListScrollHandle),
+    files: (FocusHandle, UniformListScrollHandle),
     side: ScrollHandle,
     series: ScrollHandle,
     language: Language,
@@ -63,6 +84,7 @@ impl Log {
             cx.subscribe_in(&desk, window, |log, _, news, window, cx| {
                 if *news == News::DriveEnded {
                     log.load(window, cx);
+                    log.ask_recordings(cx);
                 }
             }),
             // Enter and leaving the field keep the name
@@ -76,10 +98,16 @@ impl Log {
             desk,
             profile: Load::Waiting,
             name,
-            chosen: None,
             tab: Tab::Drives,
+            shown: None,
+            details: Load::Waiting,
+            reading: None,
+            recordings: Load::Waiting,
+            form: ReportForm::Page,
+            signatures: false,
             with_name: true,
             list: (cx.focus_handle(), UniformListScrollHandle::new()),
+            files: (cx.focus_handle(), UniformListScrollHandle::new()),
             side: ScrollHandle::new(),
             series: ScrollHandle::new(),
             language: look(cx).language,
@@ -87,6 +115,7 @@ impl Log {
         };
         log.name_fields(window, cx);
         log.load(window, cx);
+        log.ask_recordings(cx);
         log
     }
 
@@ -114,7 +143,11 @@ impl Log {
                     Ok(profile) => {
                         let name = profile.player.name.clone();
                         let known = log.profile.ready().map(|profile| profile.player.name.clone());
-                        log.chosen = log.chosen.filter(|chosen| *chosen < profile.drives.len());
+                        let is_there = |shown: &Shown| match shown {
+                            Shown::Drive(id) => profile.drives.iter().any(|row| row.drive.id == *id),
+                            Shown::Recording(_) => true,
+                        };
+                        log.shown = log.shown.take().filter(is_there);
                         log.profile = Load::Ready(profile);
                         // what the player is typing isn't taken from under their hands
                         if known.as_ref() != Some(&name) {
@@ -213,7 +246,7 @@ impl Log {
                 move |window, cx| {
                     let id = id.clone();
                     let _gone = this.update(cx, |this, cx| {
-                        this.chosen = None;
+                        this.shown = None;
                         this.send(Request::RemoveDrive { id }, window, cx);
                     });
                 },
@@ -355,7 +388,7 @@ impl Log {
                             .line_height(u(20.0))
                             .font_weight(FontWeight::BOLD)
                             .truncate()
-                            .child(text(scenery_name(row))),
+                            .child(text(scenery_name(&row.drive.scenery))),
                     )
                     .child(faint(facts.join(" · "), cx).truncate()),
             )
@@ -372,123 +405,6 @@ impl Log {
                             .map_or_else(|| "–".to_owned(), |score| format!("{score:.0}")),
                     )),
             ))
-    }
-
-    fn drive(&self, row: &DriveRow, cx: &mut Context<Self>) -> Div {
-        let language = look(cx).language;
-        let p = palette(cx);
-        let drive = &row.drive;
-        let id = drive.id.clone();
-        let mut facts = vec![
-            fact(
-                tr(cx, "log.day"),
-                format::date(Date::of(drive.began), language),
-                cx,
-            ),
-            fact(tr(cx, "log.time"), format::duration(drive.seconds), cx),
-        ];
-        facts.extend(
-            drive
-                .kilometres
-                .map(|way| fact(tr(cx, "log.distance"), format::kilometres(way, language), cx)),
-        );
-        facts.extend(
-            row.score
-                .map(|score| fact(tr(cx, "log.score"), format::decimal(score, 0, language), cx)),
-        );
-        let vehicle = drive.vehicle.as_ref().map(|vehicle| {
-            let skin = vehicle.skin.as_deref().unwrap_or(&vehicle.model);
-            if vehicle.series.is_empty() {
-                skin.to_owned()
-            } else {
-                format!("{} · {skin}", vehicle.series)
-            }
-        });
-        let mistakes: Vec<_> = mistakes(row)
-            .into_iter()
-            .map(|(key, times)| trn(cx, key, times as usize))
-            .collect();
-        let stops: Vec<_> = drive
-            .stops
-            .iter()
-            .enumerate()
-            .map(|(place, stop)| {
-                let minutes = stop.late.div_euclid(60);
-                let late = if stop.late.abs() < 60 {
-                    tr(cx, "log.stop.on_time").to_string()
-                } else {
-                    format!(
-                        "{}{} min",
-                        if minutes > 0 { "+" } else { "−" },
-                        (stop.late.abs()) / 60
-                    )
-                };
-                div()
-                    .id(("stop", place))
-                    .flex()
-                    .justify_between()
-                    .gap(u(10.0))
-                    .py(u(3.0))
-                    .border_b_1()
-                    .border_color(ink(p.rule))
-                    .text_size(u(14.5))
-                    .line_height(u(20.0))
-                    .child(div().min_w_0().truncate().child(text(stop.station.clone())))
-                    .child(div().flex_none().font_family(MONO).child(text(late)))
-            })
-            .collect();
-        let classic = drive.program == rsz_launcher_core::profile::Program::Classic;
-        div()
-            .flex()
-            .flex_col()
-            .gap(u(12.0))
-            .child(title(scenery_name(row), cx))
-            .when(!drive.train.is_empty(), |this| {
-                this.child(faint(drive.train.clone(), cx))
-            })
-            .children(vehicle.map(|vehicle| faint(vehicle, cx)))
-            .child(wrap(24.0).children(facts))
-            .when(classic, |this| this.child(faint(tr(cx, "log.classic.about"), cx)))
-            .when(!mistakes.is_empty(), |this| {
-                this.child(title(tr(cx, "log.mistakes"), cx)).children(
-                    mistakes
-                        .into_iter()
-                        .enumerate()
-                        .map(|(place, words)| {
-                            div().id(("mistake", place)).child(crate::ui::states::notice(
-                                Level::Warning,
-                                words,
-                                cx,
-                            ))
-                        })
-                        .collect::<Vec<_>>(),
-                )
-            })
-            .when(mistakes_free(row), |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(u(8.0))
-                        .child(icon(Icon::Check, 18.0).text_color(ink(p.clear)))
-                        .child(text(tr(cx, "log.clean"))),
-                )
-            })
-            .when(!stops.is_empty(), |this| {
-                this.child(title(tr(cx, "log.stops"), cx)).children(stops)
-            })
-            .child(
-                div().flex().child(
-                    button(
-                        "forget",
-                        Kind::Grave,
-                        Some(Icon::Bin),
-                        tr(cx, "log.forget.yes"),
-                        cx,
-                    )
-                    .on_click(cx.listener(move |log, _, _, cx| log.forget(Some(id.clone()), cx))),
-                ),
-            )
     }
 
     fn one_series(&self, place: usize, series: &Series, cx: &Context<Self>) -> AnyElement {
@@ -585,18 +501,24 @@ impl Log {
             ))
     }
 
+    /// Nothing was driven yet.
+    fn nothing(&self, cx: &mut Context<Self>) -> AnyElement {
+        let go = button("to-drive", Kind::Go, Some(Icon::Go), tr(cx, "learn.to_drive"), cx).on_click(
+            cx.listener(|log, _, _, cx| log.desk.update(cx, |desk, cx| desk.go(Screen::Drive, cx))),
+        );
+        any(empty(
+            Icon::Log,
+            tr(cx, "log.empty"),
+            tr(cx, "log.empty.about"),
+            Some(go),
+            cx,
+        ))
+    }
+
     fn body(&mut self, profile: &ProfileView, wide: bool, cx: &mut Context<Self>) -> Div {
-        if profile.drives.is_empty() {
-            let go = button("to-drive", Kind::Go, Some(Icon::Go), tr(cx, "learn.to_drive"), cx).on_click(
-                cx.listener(|log, _, _, cx| log.desk.update(cx, |desk, cx| desk.go(Screen::Drive, cx))),
-            );
-            return card(cx).flex_1().min_h_0().child(empty(
-                Icon::Log,
-                tr(cx, "log.empty"),
-                tr(cx, "log.empty.about"),
-                Some(go),
-                cx,
-            ));
+        let recorded = self.recordings.ready().map_or(0, |view| view.recordings.len());
+        if profile.drives.is_empty() && recorded == 0 {
+            return card(cx).flex_1().min_h_0().child(self.nothing(cx));
         }
         let this = cx.entity();
         let tabs = segments(
@@ -605,18 +527,20 @@ impl Log {
             [
                 (Tab::Drives, tr(cx, "log.drives")),
                 (Tab::Series, tr(cx, "log.series")),
+                (Tab::Recordings, tr(cx, "log.recordings")),
             ],
             Some(self.tab),
             move |tab, _, cx| {
                 this.update(cx, |log, cx| {
-                    log.tab = tab;
-                    cx.notify();
+                    if log.tab != tab {
+                        log.tab = tab;
+                        log.shut(cx);
+                    }
                 });
             },
             cx,
         );
-        let chosen = self.chosen.and_then(|chosen| profile.drives.get(chosen));
-        let whole = !wide && chosen.is_some() && self.tab == Tab::Drives;
+        let whole = !wide && self.shown.is_some();
         let list = match self.tab {
             Tab::Series => {
                 let rows: Vec<_> = profile
@@ -637,20 +561,26 @@ impl Log {
                         .children(rows),
                 ))
             }
+            Tab::Recordings => any(self.recorded(cx)),
+            Tab::Drives if profile.drives.is_empty() => self.nothing(cx),
             Tab::Drives => {
                 let (of_row, of_pick, of_open) = (cx.entity(), cx.entity(), cx.entity());
                 let pick = |log: &Entity<Self>, place: usize, cx: &mut gpui_kit::App| {
                     log.update(cx, |log, cx| {
-                        log.chosen = Some(place);
-                        log.side.set_offset(gpui_kit::Point::default());
-                        cx.notify();
+                        let row = log.profile.ready().and_then(|profile| profile.drives.get(place));
+                        if let Some(row) = row {
+                            log.open(Shown::Drive(row.drive.id.clone()), cx);
+                        }
                     });
                 };
                 let rows = Rows {
                     id: "drives",
                     label: tr(cx, "log.drives"),
                     count: profile.drives.len(),
-                    chosen: self.chosen,
+                    chosen: match &self.shown {
+                        Some(Shown::Drive(id)) => profile.drives.iter().position(|row| row.drive.id == *id),
+                        _ => None,
+                    },
                 };
                 any(rows.show(
                     &self.list.0,
@@ -662,23 +592,7 @@ impl Log {
                 ))
             }
         };
-        let back = button("back", Kind::Quiet, Some(Icon::Left), tr(cx, "log.back"), cx).on_click(
-            cx.listener(|log, _, _, cx| {
-                log.chosen = None;
-                cx.notify();
-            }),
-        );
-        let side = chosen.map(|row| {
-            let content = div()
-                .flex()
-                .flex_col()
-                .gap(u(10.0))
-                .when(whole, |this| this.child(div().flex().child(back)))
-                .child(self.drive(row, cx));
-            card(cx)
-                .size_full()
-                .child(scroll("drive-side", &self.side, content.p(u(10.0))))
-        });
+        let side = self.side(profile, whole, cx);
         div()
             .flex()
             .flex_1()
@@ -702,16 +616,14 @@ impl Log {
                         .child(div().flex().flex_col().flex_1().min_h_0().child(list)),
                 )
             })
-            .when(self.tab == Tab::Drives, |this| {
-                this.children(side.map(|side| {
-                    let column = div().h_full().child(side);
-                    if whole {
-                        column.flex_1().min_w_0()
-                    } else {
-                        column.flex_none().w(u(370.0))
-                    }
-                }))
-            })
+            .children(side.map(|side| {
+                let column = div().h_full().child(side);
+                if whole {
+                    column.flex_1().min_w_0()
+                } else {
+                    column.flex_none().w(u(400.0))
+                }
+            }))
     }
 
     fn exports(&self, cx: &mut Context<Self>) -> Div {
@@ -746,16 +658,9 @@ impl Log {
     }
 }
 
-fn mistakes_free(row: &DriveRow) -> bool {
-    row.score.is_some() && mistakes(row).is_empty()
-}
-
 /// The scenery of a drive, without the ending of its file.
-fn scenery_name(row: &DriveRow) -> String {
-    let file = &row.drive.scenery;
-    file.rsplit_once('.')
-        .map_or(file.as_str(), |(name, _)| name)
-        .to_owned()
+fn scenery_name(file: &str) -> String {
+    file.rsplit_once('.').map_or(file, |(name, _)| name).to_owned()
 }
 
 impl Render for Log {

@@ -149,3 +149,48 @@ fn loading_waits_until_it_is_told_to_stop() {
     stopped.cancel();
     assert!(world.handle(Request::Addons {}, &stopped, &|_| ()).is_err());
 }
+
+#[test]
+fn the_black_box_has_something_to_tell() {
+    let world = open(Stand::Ready);
+    let records = |request| world.records(request, &Cancel::default(), &|_| ()).unwrap();
+    let Response::Profile(profile) = ask(&world, Request::Profile {}) else {
+        panic!("not a profile")
+    };
+    let mut watched = 0;
+    for row in &profile.drives {
+        let id = row.drive.id.clone();
+        let Ok(answer) = world.records(RecordRequest::Drive { id }, &Cancel::default(), &|_| ()) else {
+            continue;
+        };
+        let RecordResponse::Drive(view) = answer else {
+            panic!("not a drive")
+        };
+        watched += 1;
+        let log = &view.details.log;
+        assert!(view.details.score.is_some() && !log.stops.is_empty() && !view.details.events.is_empty());
+        assert!(crate::logic::log::chart(log.trace.points()).is_some_and(|chart| !chart.limits.is_empty()));
+    }
+    assert!((5..profile.drives.len()).contains(&watched), "{watched}");
+
+    let RecordResponse::Recordings(view) = records(RecordRequest::Recordings {}) else {
+        panic!("not recordings")
+    };
+    assert_eq!(view.recordings.len(), 4);
+    let belong = view.recordings.iter().filter(|one| one.drive.is_some()).count();
+    assert_eq!(belong, 3);
+    let name = view.recordings[0].name.clone();
+    let RecordResponse::Drive(view) = records(RecordRequest::Recording { name }) else {
+        panic!("not a drive")
+    };
+    assert!(
+        view.details.log.complete && view.details.log.kilometres > 1.0,
+        "{view:?}"
+    );
+    assert!(crate::logic::log::chart(view.details.log.trace.points()).is_some());
+
+    let RecordResponse::Crashes(crashes) = records(RecordRequest::Crashes {}) else {
+        panic!("not crashes")
+    };
+    assert_eq!(crashes.len(), 2);
+}

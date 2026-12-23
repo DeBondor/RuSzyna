@@ -417,7 +417,7 @@ impl Addons {
             cx,
         )
         .on_click(cx.listener(|addons, _, _, cx| addons.plan_classic(cx)));
-        match self.classic.as_ref().map(Load::clone) {
+        match self.classic.clone() {
             None => part.child(wrap(8.0).child(look_first).children(undo)),
             Some(Load::Waiting) => part.child(bar(tr(cx, "classic.planning"), None, cx)),
             Some(Load::Failed(message)) => part

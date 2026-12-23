@@ -7,6 +7,7 @@ mod acts;
 mod archive;
 mod game;
 mod pictures;
+mod records;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -15,7 +16,7 @@ use std::time::Duration;
 
 use rsz_launcher_core::diagnosis::Repair;
 use rsz_launcher_core::find::Places;
-use rsz_launcher_core::launcher::{Cancel, Event, Options, Request, Response};
+use rsz_launcher_core::launcher::{Cancel, Event, Options, RecordRequest, RecordResponse, Request, Response};
 use rsz_launcher_core::settings::{Experience, LanguageChoice, Quality};
 use rsz_launcher_core::text::{Language, Message, Result};
 
@@ -159,6 +160,26 @@ impl Invented {
         self.real.handle(request, &Cancel::default(), &|_| ())
     }
 
+    /// What goes wrong with every request in the stands made for that.
+    fn troubles(&self, cancel: &Cancel) -> Result<()> {
+        let why = match self.of.stand {
+            Stand::Broken => say(
+                "Folder z plikami gracza jest tylko do odczytu.",
+                "The folder with the player's files is read-only.",
+            ),
+            Stand::Error => say(
+                "Dysk nie odpowiada. Sprawdź, czy jest podłączony.",
+                "The disk doesn't answer. See whether it is connected.",
+            ),
+            Stand::Loading => {
+                while Self::wait(cancel, Duration::from_secs(60)) {}
+                say("Przerwano.", "Stopped.")
+            }
+            _ => return Ok(()),
+        };
+        Err(why.into())
+    }
+
     /// Waits a moment, unless it is told to stop.
     fn wait(cancel: &Cancel, time: Duration) -> bool {
         let step = Duration::from_millis(40);
@@ -195,38 +216,30 @@ fn make(game: &Path, size: Size) -> std::io::Result<()> {
 impl Backend for Invented {
     fn handle(&self, request: Request, cancel: &Cancel, tell: &(dyn Fn(Event) + Sync)) -> Result<Response> {
         self.asked.fetch_add(1, Ordering::Relaxed);
-        match (self.of.stand, &request) {
-            (Stand::Broken, _) => {
-                return Err(say(
-                    "Folder z plikami gracza jest tylko do odczytu.",
-                    "The folder with the player's files is read-only.",
-                )
-                .into());
+        // the window itself has to look somehow
+        let is_of_the_window = matches!(request, Request::State {} | Request::Settings {});
+        if self.of.stand == Stand::Broken || !is_of_the_window {
+            if self.of.stand == Stand::Loading && matches!(request, Request::Library { .. }) {
+                tell(Event::Progress {
+                    text: say("Czytam scenerie", "Reading sceneries"),
+                    done: 61,
+                    total: 161,
+                    item: "wierzbowo_szumin_061.scn".to_owned(),
+                });
             }
-            // the window itself has to look somehow
-            (Stand::Loading | Stand::Error, Request::State {} | Request::Settings {}) => {}
-            (Stand::Error, _) => {
-                return Err(say(
-                    "Dysk nie odpowiada. Sprawdź, czy jest podłączony.",
-                    "The disk doesn't answer. See whether it is connected.",
-                )
-                .into());
-            }
-            (Stand::Loading, _) => {
-                if matches!(request, Request::Library { .. }) {
-                    tell(Event::Progress {
-                        text: say("Czytam scenerie", "Reading sceneries"),
-                        done: 61,
-                        total: 161,
-                        item: "wierzbowo_szumin_061.scn".to_owned(),
-                    });
-                }
-                while Self::wait(cancel, Duration::from_secs(60)) {}
-                return Err(say("Przerwano.", "Stopped.").into());
-            }
-            _ => {}
+            self.troubles(cancel)?;
         }
         self.act(request, cancel, tell)
+    }
+
+    fn records(
+        &self,
+        request: RecordRequest,
+        cancel: &Cancel,
+        tell: &(dyn Fn(Event) + Sync),
+    ) -> Result<RecordResponse> {
+        self.troubles(cancel)?;
+        self.real.records(request, cancel, tell)
     }
 
     fn language(&self) -> Language {

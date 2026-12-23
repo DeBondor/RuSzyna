@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use rsz_launcher_core::launcher::Request;
+use rsz_launcher_core::launcher::{RecordRequest, Request};
 
 /// The name of a request as it is written in the sources. A new request doesn't compile here until it is named, and then
 /// the test below asks where the window sends it.
@@ -75,6 +75,26 @@ fn name(request: &Request) -> &'static str {
     )
 }
 
+/// The same for the requests about drives and crashes.
+fn record_name(request: &RecordRequest) -> &'static str {
+    macro_rules! records {
+        ($($name:ident),*) => { match request { $(RecordRequest::$name { .. } => stringify!($name)),* } };
+    }
+    records!(
+        Drive,
+        Rules,
+        DriveReport,
+        Recordings,
+        PruneRecordings,
+        RemoveRecording,
+        Recording,
+        Crashes,
+        Crash,
+        SaveCrash,
+        RemoveCrash
+    )
+}
+
 fn sources(folder: &Path, code: &mut String) {
     for entry in std::fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
@@ -93,26 +113,32 @@ fn sources(folder: &Path, code: &mut String) {
 #[test]
 fn every_request_is_sent_from_somewhere() {
     assert_eq!(name(&Request::State {}), "State");
+    assert_eq!(record_name(&RecordRequest::Rules {}), "Rules");
     let this = include_str!("requests.rs");
-    let list = this
-        .split("names!(")
-        .nth(1)
-        .and_then(|rest| rest.split(')').next())
-        .unwrap();
-    let names: Vec<_> = list
-        .split(',')
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .collect();
-    assert!(names.len() >= 60, "{}", names.len());
+    let named = |list: &str| -> Vec<&str> {
+        let list = this.split(list).nth(1).and_then(|rest| rest.split(')').next());
+        let names = list.unwrap().split(',').map(str::trim);
+        names.filter(|name| !name.is_empty()).collect()
+    };
+    // in two parts, so that this line isn't found in its own source
+    let (requests, records) = (named(concat!(" names", "!(")), named(concat!(" records", "!(")));
+    assert!(
+        requests.len() >= 60 && records.len() >= 11,
+        "{requests:?} {records:?}"
+    );
 
     let mut code = String::new();
     sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut code);
-    let sent = |name: &str| {
-        code.match_indices(&format!("Request::{name}"))
-            .any(|(at, found)| !code[at + found.len()..].starts_with(|next: char| next.is_alphanumeric()))
+    let unsent = |kind: &str, names: Vec<&'static str>| -> Vec<&'static str> {
+        let sent = |name: &str| {
+            code.match_indices(&format!("{kind}::{name}")).any(|(at, found)| {
+                let whole = |next: Option<char>| next.is_none_or(|next| !next.is_alphanumeric());
+                whole(code[..at].chars().next_back()) && whole(code[at + found.len()..].chars().next())
+            })
+        };
+        names.into_iter().filter(|name| !sent(name)).collect()
     };
-    let unsent: Vec<_> = names.into_iter().filter(|name| !sent(name)).collect();
     // the texts of the window are its own; those of the launcher come inside its answers
-    assert_eq!(unsent, ["Texts"]);
+    assert_eq!(unsent("Request", requests), ["Texts"]);
+    assert_eq!(unsent("RecordRequest", records), [""; 0]);
 }

@@ -42,6 +42,23 @@ pub(super) const TEXTS: super::Table = &[
     ("help.report.read", "Read it", "Przeczytaj"),
     ("help.report.copy", "Copy it", "Skopiuj"),
     ("help.report.save", "Write to a file", "Zapisz do pliku"),
+    ("help.crashes", "Reports of crashes", "Raporty z awarii"),
+    (
+        "help.crashes.about",
+        "They stay on this computer. Give one to whoever helps you.",
+        "Zostają na tym komputerze. Przekaż raport temu, kto Ci pomaga.",
+    ),
+    ("help.crashes.remove", "Delete the report", "Usuń raport"),
+    (
+        "help.crashes.remove_all",
+        "Delete all reports",
+        "Usuń wszystkie raporty",
+    ),
+    (
+        "help.crashes.remove.body",
+        "It can't be brought back.",
+        "Nie da się tego cofnąć.",
+    ),
     ("help.log", "Log of the last run", "Zapis ostatniego uruchomienia"),
     ("help.log.classic", "Log of the original", "Zapis oryginału"),
     (

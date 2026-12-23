@@ -16,7 +16,7 @@ use rsz_launcher::backend::Backend;
 use rsz_launcher::desk::{Desk, Dialog, Forced, Game, News, Screen};
 use rsz_launcher::invented::{Invented, Invention, Size, Stand, archives};
 use rsz_launcher::load::Load;
-use rsz_launcher_core::launcher::{Cancel, Event, Request, Response};
+use rsz_launcher_core::launcher::{Cancel, Event, RecordRequest, RecordResponse, Request, Response};
 use rsz_launcher_core::text::{Language, Result};
 
 /// The launcher in a window of a test.
@@ -94,6 +94,23 @@ impl Look<'_> {
         }
     }
 
+    /// Goes to a control with the keyboard, and sees to it that it can be seen then.
+    #[track_caller]
+    fn tab_to(&mut self, id: &'static str) {
+        for _ in 0..100 {
+            self.press("tab");
+            let found = self.window(|window, _| {
+                let found = window.try_find(id)?;
+                (found.focused() == Some(true)).then(|| found.visible())
+            });
+            if let Some(visible) = found {
+                assert!(visible, "{id} has the keyboard and can't be seen");
+                return;
+            }
+        }
+        panic!("{id} isn't reached");
+    }
+
     fn sees(&mut self, id: impl Into<ElementId>) -> bool {
         self.window(|window, _| window.try_find(id).is_some())
     }
@@ -167,7 +184,14 @@ fn tab_reaches_every_button(cx: &mut TestAppContext) {
                 let names: Vec<_> = all
                     .iter()
                     .filter(|button| button.focused() == Some(true))
-                    .map(|button| button.label().unwrap_or_default().to_owned())
+                    .map(|button| {
+                        let name = button.label().unwrap_or_default().to_owned();
+                        assert!(
+                            button.visible(),
+                            "{screen:?}: {name} has the keyboard, out of sight"
+                        );
+                        name
+                    })
                     .collect();
                 (window.focused(cx), names)
             });
@@ -458,4 +482,53 @@ fn a_setting_is_changed_and_found(cx: &mut TestAppContext) {
         look.desk(|desk| desk.memory.theme),
         rsz_launcher::theme::ThemeChoice::Light
     );
+}
+
+#[gpui_kit::test]
+fn a_drive_is_looked_at_and_a_recording_removed(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    let recordings = |look: &Look| {
+        let request = RecordRequest::Recordings {};
+        match look.backend.records(request, &Cancel::default(), &|_: Event| ()) {
+            Ok(RecordResponse::Recordings(view)) => view.recordings.len(),
+            other => panic!("{other:?}"),
+        }
+    };
+    look.go(Screen::Log);
+    look.press("tab tab tab tab tab tab down enter");
+    assert!(look.sees("speed-picture") && look.sees("drive-report") && look.sees("rules"));
+    look.click("rules");
+    assert!(look.desk(|desk| matches!(desk.dialog, Some(Dialog::Read { .. }))));
+    look.press("escape");
+    assert!(look.desk(|desk| desk.dialog.is_none()));
+
+    look.click(("tabs", 2_usize));
+    assert!(!look.sees("speed-picture"), "the drive went with its list");
+    let before = recordings(&look);
+    look.press("tab down enter");
+    assert!(look.sees("speed-picture") && look.sees("remove-recording"));
+    look.tab_to("remove-recording");
+    look.press("enter");
+    assert_eq!(recordings(&look), before, "nothing without an answer");
+    look.within("dialog-0", "yes");
+    assert_eq!(recordings(&look), before - 1);
+    assert!(!look.sees("remove-recording"));
+}
+
+#[gpui_kit::test]
+fn reports_of_crashes_are_read_and_deleted(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    look.go(Screen::Help);
+    look.click(("crash-read", 0_usize));
+    let read = look.desk(|desk| match &desk.dialog {
+        Some(Dialog::Read { text, .. }) => text.contains("0.1.0"),
+        _ => false,
+    });
+    assert!(read);
+    look.press("escape");
+    // it is below what fits, and comes into sight with the keyboard
+    look.tab_to("crashes-remove");
+    look.press("enter");
+    look.within("dialog-0", "yes");
+    assert!(!look.sees(("crash-read", 0_usize)));
 }

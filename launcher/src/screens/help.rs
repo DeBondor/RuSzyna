@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Help: what is wrong and how to repair it, what is in the computer, and a report for whoever helps.
 
+mod crashes;
+
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, Entity, ScrollHandle, SharedString, Subscription, Window, div};
 use rsz_launcher_core::diagnosis::{Diagnosis, Finding, Repair};
 use rsz_launcher_core::launcher::{HardwareView, Request, Response};
-use rsz_launcher_core::run::SafeMode;
+use rsz_launcher_core::run::{CrashReport, SafeMode};
 use rsz_launcher_core::text::Level;
 
 use crate::answer;
@@ -28,6 +30,7 @@ pub struct Help {
     desk: Entity<Desk>,
     diagnosis: Load<Box<Diagnosis>>,
     hardware: Load<Box<HardwareView>>,
+    crashes: Load<Vec<CrashReport>>,
     /// Something is being repaired.
     repairing: bool,
     scroll: ScrollHandle,
@@ -42,6 +45,7 @@ impl Help {
             cx.subscribe(&desk, |help, _, news, cx| {
                 if matches!(news, News::Went(Screen::Help) | News::DriveEnded) {
                     help.diagnose(cx);
+                    help.ask_crashes(cx);
                 }
             }),
         ];
@@ -49,11 +53,13 @@ impl Help {
             desk,
             diagnosis: Load::Waiting,
             hardware: Load::Waiting,
+            crashes: Load::Waiting,
             repairing: false,
             scroll: ScrollHandle::new(),
             _watching: watching,
         };
         help.diagnose(cx);
+        help.ask_crashes(cx);
         ask(
             &help.desk.read(cx).backend(),
             Request::Hardware {},
@@ -529,6 +535,7 @@ impl Render for Help {
             .flex_1()
             .min_w_0()
             .child(self.problems(cx))
+            .children(self.crash_reports(cx))
             .child(self.start(cx));
         let right = div()
             .flex()

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Who does the work behind the window: the launcher itself, or invented data.
 
-use rsz_launcher_core::launcher::{Asker, Cancel, Event, Launcher, Options, Request, Response};
+use rsz_launcher_core::launcher::{
+    Asker, Cancel, Event, Launcher, Options, RecordRequest, RecordResponse, Request, Response,
+};
 use rsz_launcher_core::text::{Language, Message, Result};
 
 use crate::memory::{FILE, LIMIT, Memory};
@@ -10,6 +12,14 @@ use crate::memory::{FILE, LIMIT, Memory};
 pub trait Backend: Send + Sync {
     /// Does it, tells how it goes, and stops when `cancel` says so.
     fn handle(&self, request: Request, cancel: &Cancel, tell: &(dyn Fn(Event) + Sync)) -> Result<Response>;
+
+    /// The same for what is kept of drives and of crashes.
+    fn records(
+        &self,
+        request: RecordRequest,
+        cancel: &Cancel,
+        tell: &(dyn Fn(Event) + Sync),
+    ) -> Result<RecordResponse>;
 
     /// The language of the player, for the first picture of the window.
     fn language(&self) -> Language;
@@ -39,6 +49,15 @@ impl Real {
 impl Backend for Real {
     fn handle(&self, request: Request, cancel: &Cancel, tell: &(dyn Fn(Event) + Sync)) -> Result<Response> {
         self.0.handle(request, Asker::new(cancel, tell))
+    }
+
+    fn records(
+        &self,
+        request: RecordRequest,
+        cancel: &Cancel,
+        tell: &(dyn Fn(Event) + Sync),
+    ) -> Result<RecordResponse> {
+        self.0.records(request, Asker::new(cancel, tell))
     }
 
     fn language(&self) -> Language {
@@ -71,6 +90,10 @@ impl Unopened {
 
 impl Backend for Unopened {
     fn handle(&self, _: Request, _: &Cancel, _: &(dyn Fn(Event) + Sync)) -> Result<Response> {
+        Err(self.why.clone().into())
+    }
+
+    fn records(&self, _: RecordRequest, _: &Cancel, _: &(dyn Fn(Event) + Sync)) -> Result<RecordResponse> {
         Err(self.why.clone().into())
     }
 

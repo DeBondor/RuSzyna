@@ -122,7 +122,7 @@ impl KeyMap {
 
     /// Asks for the keys, those which fit the search.
     pub fn load(&mut self, cx: &mut Context<Self>) {
-        let turn = self.turn.next();
+        let turn = self.turn.anew();
         let request = Request::Keys {
             place: self.place,
             search: self.search.read(cx).value().trim().to_owned(),

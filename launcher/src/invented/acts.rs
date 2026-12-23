@@ -19,7 +19,7 @@ use rsz_launcher_core::text::{Language, Level, Message, Notice, Result};
 use rsz_launcher_core::train::TrainPlace;
 
 use super::game::STATIONS;
-use super::{Invented, QUALITY, Stand, say, zip};
+use super::{Invented, QUALITY, Stand, records, say, zip};
 use crate::answer;
 use crate::backend::Backend as _;
 use crate::memory::LastDrive;
@@ -264,7 +264,8 @@ impl Invented {
         let failed = self.of.stand == Stand::Crash && !self.crashed.swap(true, Ordering::Relaxed);
         if !failed {
             let folders = self.real.launcher().folders();
-            Drives::open(folders.profile()?).add(&Drive {
+            let drives = Drives::open(folders.profile()?);
+            let drive = Drive {
                 began,
                 seconds: 40 * 60,
                 program,
@@ -274,7 +275,13 @@ impl Invented {
                 vehicle: Some(series("le12", "LE12")),
                 kilometres: Some(31.4),
                 ..Drive::default()
-            })?;
+            };
+            if program == Program::Ruszyna {
+                let log = records::log(4, &start.scenery, "Os1101", "le12-001", 31.4);
+                drives.add_watched(&records::watched(&log, drive), &log)?;
+            } else {
+                drives.add(&drive)?;
+            }
         }
         Ok(Response::Ended(Some(Box::new(Ended {
             began,
@@ -305,6 +312,8 @@ impl Invented {
         let rows = answer!(self.quietly(Request::Sceneries { search: String::new(), drivable: true }),
             Response::Sceneries(rows) => rows)?;
         self.drives(&rows)?;
+        let card = hardware().hardware.cards.first().map(|card| card.name.clone());
+        self.crashes(&card.unwrap_or_default(), crash())?;
         for (number, name) in [
             "Wieczorne jazdy w piątki",
             "Manewry dla dwojga",
@@ -366,6 +375,16 @@ impl Invented {
             ("ls9", "LS9", 3),
             ("lm2", "LM2", 2),
         ];
+        // the newest first, and one of which the log knows nothing
+        let recordings: Vec<_> = (0..3)
+            .map(|place| {
+                let file = rows
+                    .get(place * 7 + 7)
+                    .map_or("wierzbowo.scn", |row| row.file.as_str());
+                self.record(file, 21 - place as u8)
+            })
+            .collect::<Result<_>>()?;
+        self.record("szumin_debowa_012.scn", 18)?;
         // the oldest first, as they are written one after the other
         let all: Vec<_> = engines
             .into_iter()
@@ -377,7 +396,8 @@ impl Invented {
                 continue;
             };
             let faults = number % 5;
-            log.add(&Drive {
+            let kilometres = 18.0 + (number * 13 % 60) as f64;
+            let drive = Drive {
                 began: now.saturating_sub(number * 41 * 3600 + 5000),
                 seconds: 1500 + number * 331 % 3600,
                 program: if number % 7 == 6 {
@@ -389,7 +409,7 @@ impl Invented {
                 scenery: row.title.text(self.of.language).to_owned(),
                 train: format!("Os{}{:02}", 20 + number, time * 2 + 1),
                 vehicle: Some(series(model, name)),
-                kilometres: Some(18.0 + (number * 13 % 60) as f64),
+                kilometres: Some(kilometres),
                 stops: STATIONS
                     .iter()
                     .cycle()
@@ -412,8 +432,17 @@ impl Invented {
                     hard_couplings: u32::from(model == "lm2"),
                     crashed: number == 13,
                 },
+                recording: recordings.get(number as usize - 1).cloned(),
                 ..Drive::default()
-            })?;
+            };
+            // the oldest ones are from before the black box
+            if drive.program == Program::Ruszyna && number < 13 {
+                let skin = format!("{model}-001");
+                let watched = records::log(number, &drive.scenery, &drive.train, &skin, kilometres);
+                log.add_watched(&records::watched(&watched, drive), &watched)?;
+            } else {
+                log.add(&drive)?;
+            }
         }
         Ok(())
     }

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui_kit::{AppContext as _, Context};
-use rsz_launcher_core::launcher::{Cancel, Event, Request, Response};
+use rsz_launcher_core::launcher::{Cancel, Event, RecordRequest, RecordResponse, Request, Response};
 use rsz_launcher_core::text::Result;
 
 use crate::backend::Backend;
@@ -23,6 +23,22 @@ pub fn ask<V: 'static>(
     job(backend, request, cx, |_, _, _| (), done);
 }
 
+/// Asks about what is kept of drives and of crashes. The work is stopped with what is returned.
+pub fn ask_records<V: 'static>(
+    backend: &Arc<dyn Backend>,
+    request: RecordRequest,
+    cx: &mut Context<V>,
+    done: impl FnOnce(&mut V, Result<RecordResponse>, &mut Context<V>) + 'static,
+) -> Cancel {
+    work(
+        backend,
+        |backend, cancel, tell| backend.records(request, cancel, tell),
+        cx,
+        |_, _, _| (),
+        done,
+    )
+}
+
 /// Asks for something which takes a while. `told` hears how it goes. The work is stopped with what is returned, and when the
 /// view is gone.
 ///
@@ -35,6 +51,22 @@ pub fn job<V: 'static>(
     told: impl Fn(&mut V, Event, &mut Context<V>) + 'static,
     done: impl FnOnce(&mut V, Result<Response>, &mut Context<V>) + 'static,
 ) -> Cancel {
+    work(
+        backend,
+        |backend, cancel, tell| backend.handle(request, cancel, tell),
+        cx,
+        told,
+        done,
+    )
+}
+
+fn work<V: 'static, A: Send + 'static>(
+    backend: &Arc<dyn Backend>,
+    deed: impl FnOnce(&dyn Backend, &Cancel, &(dyn Fn(Event) + Sync)) -> Result<A> + Send + 'static,
+    cx: &mut Context<V>,
+    told: impl Fn(&mut V, Event, &mut Context<V>) + 'static,
+    done: impl FnOnce(&mut V, Result<A>, &mut Context<V>) + 'static,
+) -> Cancel {
     let cancel = Cancel::default();
     let (backend, stop) = (backend.clone(), cancel.clone());
     let (sender, mut events) = mpsc::unbounded();
@@ -43,7 +75,7 @@ pub fn job<V: 'static>(
         async move {
             // when nobody listens any more, the work is being stopped anyway
             let tell = move |event| drop(sender.unbounded_send(event));
-            backend.handle(request, &cancel, &tell)
+            deed(&*backend, &cancel, &tell)
         }
     });
     cx.spawn(async move |this, cx| {
@@ -89,7 +121,7 @@ impl Line {
     }
 
     /// The last change was made. Gives the next one to send.
-    pub fn next(&mut self) -> Option<Request> {
+    pub fn after(&mut self) -> Option<Request> {
         let next = self.waiting.pop_front();
         self.busy = next.is_some();
         next
@@ -129,9 +161,9 @@ mod tests {
         assert_eq!(line.take(change("b", 1)), None);
         assert_eq!(line.take(change("a", 3)), None);
         assert!(line.has_more());
-        assert_eq!(line.next(), Some(change("a", 3)));
-        assert_eq!(line.next(), Some(change("b", 1)));
-        assert_eq!(line.next(), None);
+        assert_eq!(line.after(), Some(change("a", 3)));
+        assert_eq!(line.after(), Some(change("b", 1)));
+        assert_eq!(line.after(), None);
         assert!(!line.has_more());
         assert_eq!(line.take(change("b", 2)), Some(change("b", 2)));
     }
@@ -151,12 +183,12 @@ mod tests {
             enabled: false,
         });
         assert_eq!(
-            line.next(),
+            line.after(),
             Some(Request::EnableAddon {
                 id: id(),
                 enabled: false
             })
         );
-        assert_eq!(line.next(), Some(Request::UninstallAddon { id: id() }));
+        assert_eq!(line.after(), Some(Request::UninstallAddon { id: id() }));
     }
 }

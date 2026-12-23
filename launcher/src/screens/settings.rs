@@ -117,7 +117,7 @@ impl SettingsScreen {
 
     fn look_for(&mut self, cx: &mut Context<Self>) {
         let typed = self.search.read(cx).value().trim().to_owned();
-        let turn = self.turn.next();
+        let turn = self.turn.anew();
         if typed.is_empty() {
             self.found = None;
             cx.notify();
@@ -171,7 +171,7 @@ impl SettingsScreen {
             request,
             cx,
             move |settings, result, cx| {
-                if let Some(next) = settings.line.next() {
+                if let Some(next) = settings.line.after() {
                     settings.send_now(next, cx);
                     return;
                 }
@@ -522,7 +522,7 @@ impl SettingsScreen {
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.page = page;
         self.found = None;
-        self.turn.next();
+        self.turn.anew();
         self.search
             .update(cx, |state, cx| state.set_value("", window, cx));
         self.scroll.set_offset(gpui_kit::Point::default());

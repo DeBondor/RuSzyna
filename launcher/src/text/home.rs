@@ -2,7 +2,11 @@
 //! Texts of the first page.
 
 pub(super) const TEXTS: super::Table = &[
-    ("home.last", "Your last drive", "Twoja ostatnia jazda"),
+    (
+        "home.last",
+        "Your last drive, from its beginning",
+        "Twoja ostatnia jazda, od początku",
+    ),
     ("home.continue", "Continue", "Kontynuuj"),
     ("home.other", "Choose another drive", "Wybierz inną jazdę"),
     ("home.first", "Your first drive", "Twoja pierwsza jazda"),

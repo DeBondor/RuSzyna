@@ -38,6 +38,9 @@ path = "src/main.rs"
 rsz-launcher-core = { path = "../crates/rsz-launcher-core" }
 # the names of keys, for choosing them by pressing them
 rsz-input = { path = "../crates/rsz-input" }
+# what the black box knows of a drive, and the types it takes to invent one
+rsz-record = { path = "../crates/rsz-record" }
+rsz-core = { path = "../crates/rsz-core" }
 # the timetable of a train is a type of this crate
 rsz-scenery = { path = "../crates/rsz-scenery" }
 # the invented game is written as the real one is, in its old code page

@@ -66,6 +66,13 @@ target/release/pictures --program target/release/ruszyna-launcher.exe --out pict
 
 `--sizes 1280x720,1024x576`, `--themes dark,light`, `--langs pl,en` and `--only drive` choose among the usual ones.
 
+In the pictures of the usual set: every place, the first start step by step, and the empty, loading, failed and unusual moments.
+
+## The program's icon
+
+`assets/icon.ico` is drawn from `assets/pictures/logo.svg` with `cargo run -p rsz-launcher-tools --bin icon`, and `build.rs` puts it into
+the program without a compiler of resources.
+
 ## The shaders
 
 GPUI compiles its shaders on Windows with `fxc.exe`, which most people don't have. So the compiled ones are in `shaders/`, and
@@ -79,3 +86,18 @@ cargo run -p rsz-launcher-tools --bin shaders -- --check # only says whether the
 `shaders/shaders.toml` names the version they are of, and a test compares it with `Cargo.lock`. The shaders are a part of GPUI
 (Copyright Zed Industries, Apache-2.0, see `shaders/LICENSE-APACHE`). The letters are Fira Sans and Fira Mono under the SIL Open Font Licence, whose texts are
 beside them in `assets/fonts`. Logo, icons and pictures were drawn for RuSzyna.
+
+## Missing
+
+- **Going on with a saved drive.** The engine saves none yet. "Continue" repeats the last choice of scenery, train, time and weather from
+  its beginning, and says so.
+- **The preview in 3D.** Vehicles are shown with the pictures the game has. A turning model needs the renderer of the engine.
+- **Choosing a role** when joining (driver, dispatcher, passenger): `rsz-launcher-core` has no field for it. The roles are explained.
+- **Pads and desks.** Keys are changed here. What the player had for them in the original is taken over by the core, but there is no
+  screen for it: the core tells nothing of the devices which are connected.
+- **News, friends, a list of add-ons from the net.** Nothing is fetched from anywhere but the sessions one asks for.
+- **`ruszyna://` in the system.** The program understands the link as its argument; an installer has to register it. A second start opens a
+  second window, it doesn't hand the link to the first.
+- **Updating the launcher itself.**
+- Tried on Windows only. The code has nothing of Windows but the icon and the pictures; GPUI also runs on Linux and macOS.
+- Names, roles and states for screen readers are checked by the tests in the tree of GPUI, but nobody has listened to it with a reader yet.

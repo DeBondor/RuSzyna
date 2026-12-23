@@ -53,7 +53,7 @@ pub struct Turn(u64);
 
 impl Turn {
     /// Asks anew. What comes back is given to [`Turn::is`] with the answer.
-    pub fn next(&mut self) -> Self {
+    pub fn anew(&mut self) -> Self {
         self.0 += 1;
         *self
     }
@@ -71,8 +71,8 @@ mod tests {
     #[test]
     fn only_the_last_question_counts() {
         let mut turn = Turn::default();
-        let first = turn.next();
-        let second = turn.next();
+        let first = turn.anew();
+        let second = turn.anew();
         assert!(!turn.is(first));
         assert!(turn.is(second));
     }

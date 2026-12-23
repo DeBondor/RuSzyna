@@ -4,8 +4,8 @@
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight, KeyDownEvent, Role, Subscription,
-    Window, div, img,
+    App, Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight, KeyDownEvent, Role, ScrollHandle,
+    Subscription, Window, div, img,
 };
 use rsz_launcher_core::text::Level;
 
@@ -25,7 +25,7 @@ use crate::screens::train::Train;
 use crate::text::{tr, trf};
 use crate::theme::{ink, look, palette, u, veil};
 use crate::ui::states::{bar, failed, level};
-use crate::ui::{Kind, NARROW, button, icon, icon_button, ring, room, silent, text, tip_view};
+use crate::ui::{Kind, NARROW, button, icon, icon_button, reveal, ring, room, silent, text, tip_view};
 
 /// The icon and the key of the name of a place.
 fn sign(screen: Screen) -> (Icon, &'static str) {
@@ -62,6 +62,7 @@ pub struct Shell {
     desk: Entity<Desk>,
     places: Places,
     focus: FocusHandle,
+    stops: ScrollHandle,
     _watching: Vec<Subscription>,
 }
 
@@ -95,6 +96,7 @@ impl Shell {
             desk,
             places: Places::default(),
             focus,
+            stops: ScrollHandle::new(),
             _watching: watching,
         }
     }
@@ -236,9 +238,10 @@ impl Shell {
                     .bg(ink(p.sign))
                     .p(u(4.0))
                     .child(
-                        div()
+                        reveal(div(), &self.stops)
                             .id("stops")
                             .overflow_y_scroll()
+                            .track_scroll(&self.stops)
                             .flex()
                             .flex_col()
                             .size_full()
