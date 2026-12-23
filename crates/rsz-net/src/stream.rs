@@ -54,9 +54,10 @@ struct WalkerEntry {
 struct PieceEntry {
     piece: Piece,
     place: Option<DVec3>,
+    /// 0 for one which has come from the host.
+    revision: u64,
     /// Since when it isn't there any more, s of the session: the others have to hear of it.
     gone: Option<f64>,
-    revision: u64,
 }
 
 /// So long it's told that a piece is gone, s.
@@ -548,6 +549,10 @@ impl PeerStream {
             );
         }
         for ((channel, number), entry) in &board.pieces {
+            // one which came from the host isn't told back to it
+            if entry.revision == 0 {
+                continue;
+            }
             let key = Key::Piece(*channel, *number);
             let known = self.known.get(&key);
             // of one which is gone nobody has to hear who has never heard of it
