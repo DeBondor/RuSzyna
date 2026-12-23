@@ -213,8 +213,8 @@ impl Microphone {
 }
 
 impl Output {
-    /// Plays the mixer on the given device of the system, or on the default one. This is what opens a device; nothing
-    /// else in the crate does.
+    /// Plays the mixer on the given device of the system, or on the default one. This and [`Microphone::open`] are
+    /// all in the crate that opens a device.
     pub fn open(mixer: MixerHandle, device: Option<String>) -> Self {
         Self::with_backend(SystemBackend::new(), mixer, device)
     }

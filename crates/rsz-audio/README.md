@@ -13,8 +13,8 @@ output. A port of the behaviour of `audio/` of MaSzyna without OpenAL.
 - **Mixer.** 32-bit float, cubic resampling, buses with volumes, the loudest voices mixed and the rest counted along,
   everything smoothed so that nothing clicks, an echo for tunnels and halls, a limiter. The thread which plays allocates
   nothing and waits for nobody.
-- **Samples.** ogg, flac, wav and mp3 decoded by symphonia, opus by ropus, on threads of their own and kept up to a memory limit; those
-  longer than 30 s are decoded as they play. Captions from the `-pl.txt` files next to the samples.
+- **Samples.** ogg, flac, wav and mp3 decoded by symphonia, opus by ropus, on threads of their own and kept up to a memory
+  limit; those longer than 30 s are decoded as they play. Captions from the `-pl.txt` files next to the samples.
 - **Radio and voices.** The radiotelephone of a cab with its channels, the filter of its loudspeaker, and a stream input
   for the voices of the other players.
 - **Speech.** `Microphone` hears for as long as it is kept, `SpeechEncoder` makes Opus frames of 20 ms of it (24 kbit/s, some
@@ -31,7 +31,7 @@ output. A port of the behaviour of `audio/` of MaSzyna without OpenAL.
 
 ```rust
 let mut audio = Audio::new(FolderFiles::new(installation), AudioOptions::default());
-let output = Output::open(audio.mixer(), None); // the only thing which opens a device
+let output = Output::open(audio.mixer(), None); // opens a device; only `Microphone::open` does so too
 
 let def = SoundDef::read(&mut tokens, Reading::default(), &mut warnings);
 let engine = audio.add(&def, SourceSetup::on(vehicle, "dynamic/pkp/x", Placement::Engine, 200.0));
@@ -61,8 +61,9 @@ Sounds without a place come from all sides, the interface from the front, the ec
 **Headphones** hear a computed head, not a measured one (`head.rs`): the delay between the ears by Woodworth's formula, the
 shadow of a ball by the filter of Brown and Duda, their five echoes of the outer ear for the height at 0.6 of their strength,
 and a loss of high tones behind which is our own guess. It is nobody's ear in particular. `AudioOptions::head_radius` fits
-the delay to a smaller or larger head. The 24 loudest voices are computed one by one, the others together in 15 fixed
-directions, so that a crowd costs no more than that. Measured on rendered buffers (`tests/space.rs`), radius 87.5 mm:
+the delay to a smaller or larger head. The 24 loudest voices have the head computed for each of them, the others share 15
+fixed directions, so that the head costs the same for 25 voices as for hundreds; a further voice adds only its own mixing and
+sharing out, and `AudioOptions::max_voices` bounds that. Measured on rendered buffers (`tests/space.rs`), radius 87.5 mm:
 
 | Angle | Delay between the ears, us (Woodworth) | Level between the ears, 100-300 Hz | 4-8 kHz |
 |---|---|---|---|
@@ -78,7 +79,16 @@ Behind it is 3.3 dB darker than ahead (5-12 kHz), and the notch in the spectrum 
 to 7.4 kHz at 45°. A pure tone taken around, over and through the head, or thrown from side to side, never bends more than
 1.16 times as sharply as it does by itself (1.43 times with two speakers), which means no clicks.
 
-@COST@
+What 10 ms of sound cost on one core of an i7-13700F busy with other work, the quickest tenth of the blocks
+(`cargo bench -p rsz-audio`, all voices muffled, in a tunnel). With the usual 96 voices heard, headphones take about a tenth
+of a core and some 0.5 to 0.7 ms more than stereo:
+
+| Voices heard, of those playing | Stereo | Headphones | 7.1 |
+|---|---|---|---|
+| 24 of 24 | - | 411 us | 194 us |
+| 96 of 96 | 312 us | 960 us | 714 us |
+| 96 of 2000 | 638 us | 1124 us | 900 us |
+| 512 of 512 | 2227 us | 5269 us | 4380 us |
 
 ## Tests
 
@@ -102,7 +112,7 @@ stations of the receiver are tested with a server within the test itself, on 127
   back can be told apart by ear is not known.
 - The choice of the resampler and of the mixing rate: it is always cubic, at the rate of the device. The limiter is always on.
 - Opus files of more than two channels. Stations over https, which the original doesn't have either. The knobs of the receiver
-  (`vehicle/cab/sounds.cpp`, `fmradio:` of the `.mmd` files) belong to the cab.
+  are in `rsz-cab`; nobody joins them with `FmRadio` yet, nor reads the list of the player.
 - The start offset of a streamed sound (longer than 30 s) whose file doesn't tell its length: it starts at its beginning.
 - Repairing a lost frame of a voice from the next one (the in-band correction of Opus), and cleaning the microphone of
   noise and echo.
