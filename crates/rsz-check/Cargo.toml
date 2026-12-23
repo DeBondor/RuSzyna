@@ -10,15 +10,20 @@ publish = false
 workspace = true
 
 [dependencies]
+rsz-core.workspace = true
 rsz-vfs.workspace = true
 rsz-text.workspace = true
 rsz-vehicle-def.workspace = true
 rsz-model.workspace = true
 rsz-scenery.workspace = true
+rsz-events.workspace = true
 rsz-texture.workspace = true
 rsz-addon.workspace = true
 clap.workspace = true
 rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
