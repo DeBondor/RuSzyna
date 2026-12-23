@@ -40,6 +40,8 @@ rsz-net = { path = "crates/rsz-net" }
 rsz-audio = { path = "crates/rsz-audio" }
 rsz-input = { path = "crates/rsz-input" }
 rsz-render = { path = "crates/rsz-render" }
+rsz-weather = { path = "crates/rsz-weather" }
+rsz-pyhost = { path = "crates/rsz-pyhost" }
 rsz-sim = { path = "crates/rsz-sim" }
 libm = "0.2.16"
 glam = { version = "0.34.4", features = ["serde", "bytemuck"] }
