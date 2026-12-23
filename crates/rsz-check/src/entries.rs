@@ -3,12 +3,13 @@
 // world/Track.cpp, world/Traction.cpp
 //! Looks at the entries of one scenery as they are read, and at the names they call each other by when all are there.
 
-use std::collections::HashSet;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Arc;
 
 use rsz_events::{Fault as LinkFault, Linker, Options as LinkOptions, Problem, Subject, Wanted};
-use rsz_scenery::{Action, Animation, Entry, Item, Model, Name, Sleepers, Track, Trainset, Vehicle};
+use rsz_scenery::{Action, Animation, Item, Model, Name, Sleepers, Track, Trainset, Vehicle};
 use rsz_text::{Location, Severity};
 
 use crate::fault::{Fault, Kind};
@@ -18,6 +19,9 @@ use crate::work::Work;
 
 /// A place in the text, to tell of the same thing only once.
 type Place = (Arc<str>, u32);
+
+/// A vehicle as it is placed: its folder, definition, skin and load.
+type Placed = (Name, Name, Option<Name>, Option<Name>, Place);
 
 /// Names of one kind: those there are and those which are asked for.
 #[derive(Default)]
@@ -40,6 +44,30 @@ impl Named {
     }
 }
 
+/// The kinds of things which are found by their names, each kind apart.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Sort {
+    Track,
+    MemoryCell,
+    PowerSource,
+    Model,
+    Sound,
+    Vehicle,
+}
+
+impl Sort {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Track => "a track",
+            Self::MemoryCell => "a memory cell",
+            Self::PowerSource => "a power source",
+            Self::Model => "a model",
+            Self::Sound => "a sound",
+            Self::Vehicle => "a vehicle",
+        }
+    }
+}
+
 /// What is known of a scenery so far.
 pub(crate) struct Look<'l, 'w> {
     work: &'l Work<'w>,
@@ -52,11 +80,13 @@ pub(crate) struct Look<'l, 'w> {
     wires: Named,
     cells: Named,
     events: HashSet<Name>,
+    /// Where the names were met first.
+    first: HashMap<(Sort, Name), Place>,
     model_nodes: HashSet<Name>,
     sound_nodes: HashSet<Name>,
     seen_models: HashSet<(Name, Option<Name>, Place)>,
     seen_materials: HashSet<(Name, Place)>,
-    seen_vehicles: HashSet<(Name, Name, Option<Name>, Option<Name>, Place)>,
+    seen_vehicles: HashSet<Placed>,
     seen_sounds: HashSet<(Name, Place)>,
 }
 
@@ -80,6 +110,7 @@ impl<'l, 'w> Look<'l, 'w> {
             wires: Named::default(),
             cells: Named::default(),
             events: HashSet::new(),
+            first: HashMap::new(),
             model_nodes: HashSet::new(),
             sound_nodes: HashSet::new(),
             seen_models: HashSet::new(),
@@ -89,7 +120,29 @@ impl<'l, 'w> Look<'l, 'w> {
         }
     }
 
-    pub fn entry(&mut self, entry: &Entry) {
+    /// Tells of a name which was there already.
+    fn name(&mut self, sort: Sort, name: &Option<Name>, at: &Location) {
+        let Some(name) = name.as_ref().filter(|name| !matches!(&***name, "" | "none")) else {
+            return;
+        };
+        match self.first.entry((sort, name.clone())) {
+            Entry::Vacant(first) => {
+                first.insert(place(at));
+            }
+            Entry::Occupied(first) => {
+                let (file, line) = first.get();
+                let detail = format!("{}, first in {file}:{line}", sort.text());
+                let mut fault = Fault::new(Kind::RepeatedName, at.clone(), &**name).detail(detail);
+                // nothing in a scenery asks for these so often that it matters
+                if matches!(sort, Sort::Model | Sort::Sound | Sort::Vehicle) {
+                    fault.severity = Severity::Info;
+                }
+                self.work.faults.add(fault.user(self.user));
+            }
+        }
+    }
+
+    pub fn entry(&mut self, entry: &rsz_scenery::Entry) {
         self.linker.add(entry);
         let at = &entry.at;
         match &entry.item {
@@ -101,11 +154,15 @@ impl<'l, 'w> Look<'l, 'w> {
                     self.wires.ask(parallel, at, "");
                 }
             }
-            Item::PowerSource(source) => self.sources.know(&source.node.name),
+            Item::PowerSource(source) => {
+                self.name(Sort::PowerSource, &source.node.name, at);
+                self.sources.know(&source.node.name);
+            }
             Item::Model(model) => self.model(model, at),
             Item::Vehicle(vehicle) => self.vehicle(vehicle),
             Item::Trainset(trainset) => self.trainset(trainset, at),
             Item::Sound(sound) => {
+                self.name(Sort::Sound, &sound.node.name, at);
                 self.sound_nodes.extend(sound.node.name.clone());
                 for file in &sound.files {
                     if is_new(&mut self.seen_sounds, (file.clone(), place(at))) {
@@ -113,7 +170,10 @@ impl<'l, 'w> Look<'l, 'w> {
                     }
                 }
             }
-            Item::MemoryCell(cell) => self.cells.know(&cell.node.name),
+            Item::MemoryCell(cell) => {
+                self.name(Sort::MemoryCell, &cell.node.name, at);
+                self.cells.know(&cell.node.name);
+            }
             Item::Event(event) => {
                 self.events.insert(event.name.clone());
                 self.action(&event.action, at);
@@ -167,14 +227,19 @@ impl<'l, 'w> Look<'l, 'w> {
     }
 
     fn model(&mut self, model: &Model, at: &Location) {
+        self.name(Sort::Model, &model.node.name, at);
         self.model_nodes.extend(model.node.name.clone());
         self.models.push(model.model.clone());
         self.scene_model(&model.model, model.skin.as_ref(), at);
     }
 
     fn track(&mut self, track: &Track, at: &Location) {
+        self.name(Sort::Track, &track.node.name, at);
         self.tracks.know(&track.node.name);
-        let look = track.look.iter().flat_map(|look| [&look.texture, &look.side_texture]);
+        let look = track
+            .look
+            .iter()
+            .flat_map(|look| [&look.texture, &look.side_texture]);
         for name in look.flatten().chain(&track.switch.trackbed) {
             self.material(name, at);
         }
@@ -213,6 +278,7 @@ impl<'l, 'w> Look<'l, 'w> {
             self.tracks
                 .ask(&own.track, &at, format!("the vehicle \"{name}\""));
         }
+        self.name(Sort::Vehicle, &vehicle.node.name, &at);
         let kind = vehicle.load.as_ref().map(|load| load.kind.clone());
         let key = (
             vehicle.folder.clone(),
@@ -263,14 +329,12 @@ impl<'l, 'w> Look<'l, 'w> {
                 }
             }
             // with a memory cell the name is an expression
-            Action::Texture {
-                skin, cell: None, ..
-            } => self.material(skin, at),
-            Action::Animation(Animation::File { file, .. }) => {
-                if self.work.finder.file(&format!("models/{file}")).is_none() {
-                    let fault = Fault::new(Kind::MissingAnimation, at.clone(), &**file);
-                    self.work.faults.add(fault.user(self.user));
-                }
+            Action::Texture { skin, cell: None, .. } => self.material(skin, at),
+            Action::Animation(Animation::File { file, .. })
+                if self.work.finder.file(&format!("models/{file}")).is_none() =>
+            {
+                let fault = Fault::new(Kind::MissingAnimation, at.clone(), &**file);
+                self.work.faults.add(fault.user(self.user));
             }
             _ => {}
         }

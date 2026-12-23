@@ -121,7 +121,12 @@ fn write_group(out: &mut String, group: &Group<'_>, options: &TextOptions) {
     if let Some(more @ 1..) = group.faults.len().checked_sub(options.places) {
         let _ = writeln!(out, "    ... {} {more}", word("more", language));
     }
-    let _ = writeln!(out, "    {}: {}\n", word("repair", language), repair(first, language));
+    let _ = writeln!(
+        out,
+        "    {}: {}\n",
+        word("repair", language),
+        repair(first, language)
+    );
 }
 
 #[derive(Serialize)]
@@ -287,7 +292,13 @@ mod tests {
     #[test]
     fn text_is_in_both_languages_and_keeps_layers_apart() {
         let polish = report().to_text(&TextOptions::new(Language::Polish));
-        let places = ["== Dodatek addon ==", "Brak modelu „house”", "scenery/b.scn:1", "== Instalacja MaSzyny ==", "„gone.inc”"];
+        let places = [
+            "== Dodatek addon ==",
+            "Brak modelu „house”",
+            "scenery/b.scn:1",
+            "== Instalacja MaSzyny ==",
+            "„gone.inc”",
+        ];
         let places = places.map(|text| polish.find(text).unwrap_or_else(|| panic!("{text} in {polish}")));
         assert!(places.is_sorted(), "{polish}");
         let english = report().to_text(&TextOptions {
@@ -313,7 +324,10 @@ mod tests {
         assert_eq!(json["layers"][1]["id"], "addon");
         assert_eq!(json["layers"][1]["errors"], 1);
         let group = &json["groups"][0];
-        assert_eq!((&group["kind"], &group["layer"]), (&"missing_model".into(), &"addon".into()));
+        assert_eq!(
+            (&group["kind"], &group["layer"]),
+            (&"missing_model".into(), &"addon".into())
+        );
         assert_eq!(group["faults"][0]["line"], 1);
         assert_eq!(group["faults"][0]["needed_by"][0], "b.scn");
         assert_eq!(json["groups"][1]["kind"], "missing_include");

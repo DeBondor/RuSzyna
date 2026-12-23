@@ -132,7 +132,9 @@ pub fn check(vfs: &Vfs, options: &Options, watch: &Watch<'_>) -> Result<Report, 
         }
     }
     let threads = match options.threads {
-        0 => std::thread::available_parallelism().map_or(1, NonZeroUsize::get).min(THREADS),
+        0 => std::thread::available_parallelism()
+            .map_or(1, NonZeroUsize::get)
+            .min(THREADS),
         threads => threads,
     };
     let pool = rayon::ThreadPoolBuilder::new()
@@ -221,11 +223,7 @@ mod tests {
     fn what_isnt_there_cannot_be_checked() {
         let game = game();
         let vfs = game.vfs();
-        let error = |options: Options| {
-            check(&vfs, &options, &Watch::default())
-                .unwrap_err()
-                .to_string()
-        };
+        let error = |options: Options| check(&vfs, &options, &Watch::default()).unwrap_err().to_string();
         let layer = Some("x".to_owned());
         assert!(
             error(Options {

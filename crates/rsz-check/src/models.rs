@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rsz_text::{Location, Severity};
 
 use crate::fault::{Fault, Kind};
-use crate::find::{Material, TEXTURES, strip_extension, texture_folder};
+use crate::find::{Material, TEXTURES, is_nothing, strip_extension, texture_folder};
 use crate::watch::Stage;
 use crate::work::Work;
 
@@ -80,7 +80,7 @@ impl Work<'_> {
                 .map(|folder| self.finder.material(folder, name))
                 .collect();
             let missing = found.iter().find_map(|material| match material {
-                Material::Missing(name) if !name.is_empty() && name != "none" => Some(name),
+                Material::Missing(name) if !is_nothing(name) => Some(name),
                 _ => None,
             });
             let is_lost = found.iter().all(|found| matches!(found, Material::Missing(_)));
@@ -114,7 +114,10 @@ mod tests {
             .map(|fault| (&*fault.at.file, fault.kind, &*fault.target))
             .collect();
         assert_eq!(told.len(), 3, "{told:?}");
-        assert_eq!(told[0], ("dynamic/car/parts/door.t3d", Kind::MissingTexture, "roof"));
+        assert_eq!(
+            told[0],
+            ("dynamic/car/parts/door.t3d", Kind::MissingTexture, "roof")
+        );
         assert_eq!(faults[0].severity, Severity::Warning);
         assert_eq!(told[1], ("models/town/house.t3d", Kind::MissingTexture, "roof"));
         assert_eq!(told[2].1, Kind::BrokenModel);

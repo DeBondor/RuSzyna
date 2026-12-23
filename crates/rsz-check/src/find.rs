@@ -6,7 +6,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use rsz_model::{LoadError, LoadOptions, MaterialName, Model, Surface, TEXTURE_EXTENSIONS, material_name, search_paths};
+use rsz_model::{
+    LoadError, LoadOptions, MaterialName, Model, Surface, TEXTURE_EXTENSIONS, material_name, search_paths,
+};
 use rsz_text::{Diagnostic, Diagnostics};
 use rsz_vfs::{Vfs, VfsFile, VfsPath};
 
@@ -18,6 +20,13 @@ pub(crate) const TEXTURES: &str = "textures/";
 const SOUND_EXTENSIONS: [&str; 5] = ["ogg", "flac", "wav", "opus", "mp3"];
 /// The trees made by the program itself; they needn't be on the disk.
 const TREES: &str = "treegenx/";
+
+/// The name stands for nothing, also when a parameter put it behind a folder, as `components/none`.
+pub(crate) fn is_nothing(name: &str) -> bool {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let stem = last.split('.').next().unwrap_or_default();
+    last.is_empty() || stem.eq_ignore_ascii_case("none")
+}
 
 /// What a check has to know of a model.
 #[derive(Debug, Default)]
@@ -180,11 +189,10 @@ impl Finder {
         let mat = paths.iter().find_map(|path| self.with_extension(path, &["mat"]));
         let found = match mat {
             Some(file) => Material::File(file.path().as_str().into()),
-            None => self
-                .texture(folder, name)
-                .map_or_else(|| Material::Missing(name.clone()), |file| {
-                    Material::Texture(file.path().as_str().into())
-                }),
+            None => self.texture(folder, name).map_or_else(
+                || Material::Missing(name.clone()),
+                |file| Material::Texture(file.path().as_str().into()),
+            ),
         };
         lock(&self.materials).insert(key, found.clone());
         found
@@ -258,7 +266,10 @@ mod tests {
         let finder = Finder::new(game.vfs());
         let file = |path: &str| ModelPlace::File(path.into());
         assert_eq!(finder.model("", "Houses\\One.T3D"), file("models/houses/one"));
-        assert_eq!(finder.model("", "houses/x/../one"), file("models/houses/x/../one"));
+        assert_eq!(
+            finder.model("", "houses/x/../one"),
+            file("models/houses/x/../one")
+        );
         assert_eq!(finder.model("dynamic/Car/", "/body"), file("dynamic/Car/body"));
         assert_eq!(finder.model("", "both"), file("both"));
         assert_eq!(finder.model("", "body"), ModelPlace::Missing);
@@ -291,7 +302,11 @@ mod tests {
         assert_eq!(finder.material(car, "blue|red"), Material::Missing("blue".into()));
         assert!(finder.texture(car, "grass:st").is_some());
         assert!(finder.texture(car, "grass.bmp").is_some());
-        let sound = |folder, name| finder.sound(folder, name).map(|file| file.path().as_str().to_owned());
+        let sound = |folder, name| {
+            finder
+                .sound(folder, name)
+                .map(|file| file.path().as_str().to_owned())
+        };
         assert_eq!(sound(Some(car), "Horn.wav").unwrap(), "dynamic/car/horn.wav");
         assert_eq!(sound(None, "horn.wav").unwrap(), "sounds/horn.ogg");
         assert_eq!(sound(None, "dynamic/bus/bell").unwrap(), "dynamic/bus/bell.wav");

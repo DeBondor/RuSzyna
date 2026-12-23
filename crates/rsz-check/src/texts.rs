@@ -31,9 +31,9 @@ pub fn text(key: &str, language: Language) -> Option<&'static str> {
 
 /// Every key of this crate, to check other translations against.
 pub fn keys() -> impl Iterator<Item = String> {
-    let kinds = KINDS.iter().flat_map(|(kind, _, _)| {
-        ["title", "repair"].map(|part| format!("check.{}.{part}", kind.key()))
-    });
+    let kinds = KINDS
+        .iter()
+        .flat_map(|(kind, _, _)| ["title", "repair"].map(|part| format!("check.{}.{part}", kind.key())));
     let advice = (0..ADVICE.len()).map(|number| format!("check.advice.{number}"));
     let words = WORDS.iter().map(|(key, _)| format!("check.{key}"));
     kinds.chain(advice).chain(words)
@@ -77,16 +77,17 @@ pub fn repair(fault: &Fault, language: Language) -> String {
         Some(Hint::Elsewhere(path)) => format!("Plik o tej nazwie jest gdzie indziej: {path}. "),
         None => String::new(),
     };
-    let number = matches!(fault.kind, Kind::Text).then(|| {
-        ADVICE
-            .iter()
-            .position(|(sign, _)| fault.target.contains(sign))
-    });
+    let number = matches!(fault.kind, Kind::Text)
+        .then(|| ADVICE.iter().position(|(sign, _)| fault.target.contains(sign)));
     let key = match number.flatten() {
         Some(number) => format!("check.advice.{number}"),
         None => format!("check.{}.repair", fault.kind.key()),
     };
-    advice.push_str(&text(&key, language).unwrap_or_default().replace("{target}", &fault.target));
+    advice.push_str(
+        &text(&key, language)
+            .unwrap_or_default()
+            .replace("{target}", &fault.target),
+    );
     advice
 }
 
@@ -103,7 +104,10 @@ const WORDS: &[(&str, Pair)] = &[
     ("repair", ("What to do", "Co zrobić")),
     ("found_in", ("The parser says", "Komunikat czytnika")),
     ("more", ("and more", "i więcej")),
-    ("clean", ("Nothing wrong was found.", "Nie znaleziono żadnych błędów.")),
+    (
+        "clean",
+        ("Nothing wrong was found.", "Nie znaleziono żadnych błędów."),
+    ),
     (
         "stopped",
         (
@@ -153,13 +157,7 @@ const ADVICE: &[(&str, Pair)] = &[
             "Brakuje słowa zamykającego albo pochłonęło je coś przed nim. Porównaj koniec pliku z podobnym plikiem.",
         ),
     ),
-    (
-        "no closing",
-        (
-            "Close the bracket.",
-            "Zamknij nawias.",
-        ),
-    ),
+    ("no closing", ("Close the bracket.", "Zamknij nawias.")),
     (
         "number",
         (
@@ -267,7 +265,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::MissingTimetable,
-        ("The timetable \"{target}\" isn't there", "Brak rozkładu jazdy „{target}”"),
+        (
+            "The timetable \"{target}\" isn't there",
+            "Brak rozkładu jazdy „{target}”",
+        ),
         (
             "Add the .txt file in scenery/, or write none if the train has no timetable.",
             "Dodaj plik .txt w scenery/ albo wpisz none, jeśli pociąg nie ma rozkładu.",
@@ -294,7 +295,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::MissingAnimation,
-        ("The animation \"{target}\" isn't there", "Brak animacji „{target}”"),
+        (
+            "The animation \"{target}\" isn't there",
+            "Brak animacji „{target}”",
+        ),
         (
             "Add the .vmd file in models/, or correct the name.",
             "Dodaj plik .vmd w models/ albo popraw nazwę.",
@@ -302,7 +306,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::MissingPicture,
-        ("The picture \"{target}\" isn't there", "Brak miniatury „{target}”"),
+        (
+            "The picture \"{target}\" isn't there",
+            "Brak miniatury „{target}”",
+        ),
         (
             "Only the launcher shows it. Add the picture, or take its name out.",
             "Pokazuje ją tylko program startowy. Dodaj obrazek albo usuń jego nazwę.",
@@ -310,7 +317,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::MissingDocument,
-        ("The document \"{target}\" isn't there", "Brak dokumentu „{target}”"),
+        (
+            "The document \"{target}\" isn't there",
+            "Brak dokumentu „{target}”",
+        ),
         (
             "Add the document, or take the line with //$f out.",
             "Dodaj dokument albo usuń wiersz z //$f.",
@@ -353,7 +363,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::MissingCell,
-        ("There is no memory cell \"{target}\"", "Brak komórki pamięci „{target}”"),
+        (
+            "There is no memory cell \"{target}\"",
+            "Brak komórki pamięci „{target}”",
+        ),
         (
             "Correct the name, or add the node of the memory cell. The event is off without it.",
             "Popraw nazwę albo dodaj komórkę pamięci. Bez niej zdarzenie jest wyłączone.",
@@ -383,7 +396,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::MissingPowerSource,
-        ("There is no power source \"{target}\"", "Brak źródła zasilania „{target}”"),
+        (
+            "There is no power source \"{target}\"",
+            "Brak źródła zasilania „{target}”",
+        ),
         (
             "Correct the name, or add the node tractionpowersource. The line may have no voltage.",
             "Popraw nazwę albo dodaj tractionpowersource. Sieć może nie mieć napięcia.",
@@ -402,7 +418,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::MissingNode,
-        ("There is nothing named \"{target}\"", "Nie ma niczego o nazwie „{target}”"),
+        (
+            "There is nothing named \"{target}\"",
+            "Nie ma niczego o nazwie „{target}”",
+        ),
         (
             "Correct the name in the event: it is to be that of a model, a track or a span of the overhead line.",
             "Popraw nazwę w zdarzeniu: ma to być nazwa modelu, toru lub przęsła sieci.",
@@ -410,7 +429,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::BrokenModel,
-        ("The model can't be read: {target}", "Nie można odczytać modelu: {target}"),
+        (
+            "The model can't be read: {target}",
+            "Nie można odczytać modelu: {target}",
+        ),
         (
             "The file is damaged or made by another program. Export it again, or put the original back.",
             "Plik jest uszkodzony lub pochodzi z innego programu. Wyeksportuj go ponownie albo przywróć oryginał.",
@@ -418,7 +440,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::BrokenTexture,
-        ("The texture can't be read: {target}", "Nie można odczytać tekstury: {target}"),
+        (
+            "The texture can't be read: {target}",
+            "Nie można odczytać tekstury: {target}",
+        ),
         (
             "Open it in a graphics program and save it anew, best as .dds.",
             "Otwórz ją w programie graficznym i zapisz ponownie, najlepiej jako .dds.",
@@ -441,10 +466,7 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
             "RuSzyna doesn't read textures of this kind: {target}",
             "RuSzyna nie czyta tekstur tego rodzaju: {target}",
         ),
-        (
-            "Save the texture as .dds.",
-            "Zapisz teksturę jako .dds.",
-        ),
+        ("Save the texture as .dds.", "Zapisz teksturę jako .dds."),
     ),
     (
         Kind::EmptyMaterial,
@@ -467,7 +489,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::Unreadable,
-        ("The file can't be read: {target}", "Nie można odczytać pliku: {target}"),
+        (
+            "The file can't be read: {target}",
+            "Nie można odczytać pliku: {target}",
+        ),
         (
             "Check whether another program holds the file and whether the disk is sound.",
             "Sprawdź, czy pliku nie blokuje inny program i czy dysk jest sprawny.",
@@ -475,11 +500,11 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::HiddenFile,
-        ("The game can't see the file: {target}", "Gra nie widzi pliku: {target}"),
         (
-            "Rename or remove the file.",
-            "Zmień nazwę pliku albo go usuń.",
+            "The game can't see the file: {target}",
+            "Gra nie widzi pliku: {target}",
         ),
+        ("Rename or remove the file.", "Zmień nazwę pliku albo go usuń."),
     ),
     (
         Kind::Text,
@@ -498,6 +523,19 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
         (
             "Rename one of them. Often the same file is included twice with the same name.",
             "Zmień nazwę jednego z nich. Często to ten sam plik dołączony dwa razy pod jedną nazwą.",
+        ),
+    ),
+    (
+        Kind::RepeatedName,
+        (
+            "The name \"{target}\" is used more than once",
+            "Nazwa „{target}” jest użyta więcej niż raz",
+        ),
+        (
+            "Rename one of them: events and other files find only the last. \
+             Often the same file is included twice with the same name.",
+            "Zmień jedną z nazw: zdarzenia i inne pliki znajdują tylko ostatni obiekt. \
+             Często to ten sam plik dołączony dwa razy pod jedną nazwą.",
         ),
     ),
     (
@@ -554,7 +592,10 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
     ),
     (
         Kind::HalfVehicle,
-        ("Nothing uses the file: {target}", "Nic nie używa tego pliku: {target}"),
+        (
+            "Nothing uses the file: {target}",
+            "Nic nie używa tego pliku: {target}",
+        ),
         (
             "It is no vehicle without its pair, and no other file includes it. It may be left over.",
             "Bez pary nie jest pojazdem i żaden plik go nie dołącza. Może to być pozostałość.",
@@ -569,7 +610,11 @@ mod tests {
     #[test]
     fn every_kind_and_word_has_both_languages() {
         for kind in Kind::ALL {
-            assert_eq!(KINDS.iter().filter(|(known, _, _)| known == kind).count(), 1, "{kind:?}");
+            assert_eq!(
+                KINDS.iter().filter(|(known, _, _)| known == kind).count(),
+                1,
+                "{kind:?}"
+            );
         }
         for key in keys() {
             for language in [Language::English, Language::Polish] {
@@ -588,6 +633,9 @@ mod tests {
         let mut fault = Fault::new(Kind::MissingTrack, at, "tor1");
         fault.hint = Some(Hint::Similar("tor_1".into()));
         assert!(repair(&fault, Language::Polish).starts_with("Może chodziło o „tor_1”."));
-        assert_eq!(title(fault.kind, &fault.target, Language::Polish), "Brak toru „tor1”");
+        assert_eq!(
+            title(fault.kind, &fault.target, Language::Polish),
+            "Brak toru „tor1”"
+        );
     }
 }

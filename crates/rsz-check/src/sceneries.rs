@@ -109,7 +109,12 @@ impl Work<'_> {
             .filter_map(|file| Some(file.path().as_str().get(ROOT.len()..)?.to_owned()))
             .collect();
         let names = self.share(names);
-        self.each(Stage::Sceneries, &names, |name| name, |name| self.check_scenery(name))
+        self.each(
+            Stage::Sceneries,
+            &names,
+            |name| name,
+            |name| self.check_scenery(name),
+        )
     }
 
     fn check_scenery(&self, name: &str) {
@@ -239,7 +244,10 @@ mod tests {
             ("textures/wall.dds", ""),
             ("textures/rail.dds", ""),
             ("textures/bed.dds", ""),
-            ("dynamic/car/x.fiz", "Param. Category=train\nLoad: LoadAccepted=coal\n"),
+            (
+                "dynamic/car/x.fiz",
+                "Param. Category=train\nLoad: LoadAccepted=coal\n",
+            ),
             ("dynamic/car/x.mmd", ""),
             ("dynamic/car/red.dds", ""),
         ];
@@ -268,7 +276,7 @@ mod tests {
 node -1 0 v dynamic car blue x t2 10 nobody 0 5 gravel enddynamic
 node -1 0 w dynamic car red y t1 10 nobody 0 0 enddynamic
 event e multiple 0 none f endevent
-node -1 0 s sound 0 0 0 horn.wav endsound
+node -1 0 s sound 0 0 0 horn.wav endsound node -1 0 s sound 9 0 0 none endsound
 trainset plan t1 0 0 node -1 0 u dynamic car red x 0 nobody 0 0 enddynamic endtrainset
 include lost.inc end
 "
@@ -282,6 +290,7 @@ include lost.inc end
             (Kind::MissingVehicle, "car/y".into(), 5),
             (Kind::MissingEvent, "f".into(), 6),
             (Kind::MissingSound, "horn.wav".into(), 7),
+            (Kind::RepeatedName, "s".into(), 7),
             (Kind::MissingTimetable, "plan".into(), 8),
             (Kind::MissingInclude, "lost.inc".into(), 9),
         ];
@@ -320,6 +329,9 @@ include lost.inc end
                 (Kind::MissingDocument, "map.pdf".into(), 2),
             ]
         );
-        assert_eq!(told(scenery, &[("scenery/images/a.jpg", ""), ("map.pdf", "")]), []);
+        assert_eq!(
+            told(scenery, &[("scenery/images/a.jpg", ""), ("map.pdf", "")]),
+            []
+        );
     }
 }

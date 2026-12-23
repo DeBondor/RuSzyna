@@ -47,8 +47,8 @@ kinds! {
     MissingSkin = "missing_skin", Error;
     /// A timetable isn't there.
     MissingTimetable = "missing_timetable", Error;
-    /// The profile of the rails isn't there.
-    MissingProfile = "missing_profile", Error;
+    /// The profile of the rails isn't there: the usual one is drawn.
+    MissingProfile = "missing_profile", Warning;
     /// A file of terrain isn't there.
     MissingTerrain = "missing_terrain", Error;
     /// A file of an animation isn't there.
@@ -97,8 +97,10 @@ kinds! {
     Text = "text", Warning;
     /// Several events have one name.
     RepeatedEvent = "repeated_event", Warning;
+    /// Several things of one kind in a scenery have one name: only the last is found by it.
+    RepeatedName = "repeated_name", Warning;
     /// The comparison of an event is off.
-    ComparisonOff = "comparison_off", Error;
+    ComparisonOff = "comparison_off", Warning;
     /// The test of tracks always passes.
     IdleTrackTest = "idle_track_test", Warning;
     /// Sections inside of each other in a circle.

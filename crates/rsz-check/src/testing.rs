@@ -39,7 +39,9 @@ impl Game {
         if addon.is_dir() {
             sources.push(LayerSource::addon("addon", addon));
         }
-        let layers = sources.into_iter().map(|source| Arc::new(Layer::scan(source).unwrap()));
+        let layers = sources
+            .into_iter()
+            .map(|source| Arc::new(Layer::scan(source).unwrap()));
         Vfs::new(layers.collect()).unwrap()
     }
 }

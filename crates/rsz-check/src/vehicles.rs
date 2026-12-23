@@ -15,7 +15,7 @@ use rsz_vehicle_def::textures::picture_file;
 use rsz_vehicle_def::{FizDef, VehicleDatabase, read_fiz, read_mmd, read_textures};
 
 use crate::fault::{Fault, Hint, Kind};
-use crate::find::{Loaded, Material, ModelInfo, ModelPlace, TEXTURES};
+use crate::find::{Loaded, Material, ModelInfo, ModelPlace, TEXTURES, is_nothing};
 use crate::hints::nearest;
 use crate::recorder::Recorder;
 use crate::report::lock;
@@ -132,8 +132,11 @@ impl Work<'_> {
                 let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
                 if !halves.opened.contains(&path.to_lowercase()) && in_scope(folder) {
                     let name = path.rsplit('/').next().unwrap_or(path);
-                    self.faults
-                        .add(Fault::new(Kind::HalfVehicle, Location::new(path.as_str(), 0), name));
+                    self.faults.add(Fault::new(
+                        Kind::HalfVehicle,
+                        Location::new(path.as_str(), 0),
+                        name,
+                    ));
                 }
             }
         }
@@ -206,7 +209,17 @@ impl Work<'_> {
             }
         }
         if is_told {
-            self.faults.add_text(diagnostics.take(), user);
+            let own = format!("{type_name}.mmd");
+            let whole = format!("{folder}{own}");
+            let mut said = diagnostics.take();
+            for one in &mut said {
+                // the original reads the file as if a text of one line included it, and that line isn't anywhere
+                one.included_from.retain(|from| *from.file != *own);
+                if *one.at.file == *own {
+                    one.at = Location::new(whole.as_str(), 0);
+                }
+            }
+            self.faults.add_text(said, user);
         }
         let own = path.to_lowercase();
         let own = own.trim_end_matches("fiz");
@@ -270,8 +283,13 @@ impl Work<'_> {
             let line = lines
                 .iter()
                 .position(|line| named(line) && line.contains(&vehicle));
-            line.or_else(|| lines.iter().position(|line| line.contains(&start)))
-                .map_or(0, |line| line as u32 + 1)
+            line.or_else(|| {
+                lines
+                    .iter()
+                    .position(|line| !start.is_empty() && line.contains(&start))
+            })
+            .or_else(|| lines.iter().position(|line| line.contains(&vehicle)))
+            .map_or(0, |line| line as u32 + 1)
         };
         let tell = |mut fault: Fault| {
             fault.layer = layer.clone();
@@ -282,22 +300,22 @@ impl Work<'_> {
             let type_name = &vehicle.type_name;
             let short = folder.strip_prefix("dynamic/").unwrap_or(folder);
             let user = format!("{short}{type_name}");
-            if self
-                .finder
-                .file(&format!("{folder}{type_name}.fiz"))
-                .is_none()
-            {
-                let line = vehicle
-                    .skins
-                    .first()
-                    .map_or(0, |skin| line_with(&skin.name, type_name));
+            if self.finder.file(&format!("{folder}{type_name}.fiz")).is_none() {
+                let line = vehicle.skins.first().map_or_else(
+                    || line_with("", type_name),
+                    |skin| line_with(&skin.name, type_name),
+                );
                 let fault = Fault::new(Kind::MissingVehicle, Location::new(path, line), &user);
                 tell(fault.severity(Severity::Warning));
             }
             for skin in &vehicle.skins {
                 if let Some(missing) = self.missing_skin(folder, &skin.name, &user) {
                     let at = Location::new(path, line_with(&skin.name, type_name));
-                    tell(Fault::new(Kind::MissingSkin, at, missing).detail(folder).user(&user));
+                    tell(
+                        Fault::new(Kind::MissingSkin, at, missing)
+                            .detail(folder)
+                            .user(&user),
+                    );
                 }
                 if let Some(picture) = skin.picture.as_deref().filter(|name| *name != "none")
                     && self.finder.file(&picture_file(picture)).is_none()
@@ -321,17 +339,18 @@ impl Work<'_> {
             return None;
         }
         let skins = Skins::find(folder, skin, |path| self.finder.file(path).is_some());
-        skins.names.into_iter().find_map(|name| {
-            match self.finder.material(folder, &name) {
+        skins
+            .names
+            .into_iter()
+            .find_map(|name| match self.finder.material(folder, &name) {
                 Material::File(path) => {
                     self.asked_for.is_new(path.clone());
                     self.check_textures(&path, folder, user);
                     None
                 }
-                Material::Missing(name) if !name.is_empty() && name != "none" => Some(name),
+                Material::Missing(name) if !is_nothing(&name) => Some(name),
                 _ => None,
-            }
-        })
+            })
     }
 }
 
@@ -380,7 +399,7 @@ impl Check<'_, '_> {
 
     /// Finds, reads and checks a model of the vehicle.
     fn model(&self, folder: &str, name: &str, textures: &str) -> Option<Arc<Loaded>> {
-        if name.is_empty() || name.eq_ignore_ascii_case("none") {
+        if is_nothing(name) {
             return None;
         }
         match self.work.finder.model(folder, name) {
@@ -448,13 +467,12 @@ impl Check<'_, '_> {
     }
 
     fn script(&self, script: &str) {
-        let is_none = script.rsplit('/').next().is_none_or(|name| name.is_empty() || name == "none");
         let found = |path: &str| {
             ["", ".py", ".lua", ".wasm"]
                 .iter()
                 .any(|ending| self.work.finder.file(&format!("{path}{ending}")).is_some())
         };
-        if is_none || found(script) || found(&format!("python/local/{script}")) {
+        if is_nothing(script) || found(script) || found(&format!("python/local/{script}")) {
             return;
         }
         let name = script.rsplit('/').next().unwrap_or(script);
@@ -467,7 +485,10 @@ impl Check<'_, '_> {
         for script in &sign.scripts {
             self.script(&script.script);
         }
-        let backgrounds = sign.scripts.iter().filter_map(|script| script.background.as_ref());
+        let backgrounds = sign
+            .scripts
+            .iter()
+            .filter_map(|script| script.background.as_ref());
         for name in backgrounds.chain(&sign.background) {
             let kind = Kind::MissingTexture;
             self.work
@@ -478,7 +499,10 @@ impl Check<'_, '_> {
     fn cabs(&self, main: Option<&Arc<Loaded>>, interior: Option<&Arc<Loaded>>) {
         let cabs = &self.mmd.cabs;
         let places = rsz_vehicle_def::cab::CabPlace::ALL;
-        for (place, cab) in places.into_iter().filter_map(|place| Some((place, cabs.get(place)?))) {
+        for (place, cab) in places
+            .into_iter()
+            .filter_map(|place| Some((place, cabs.get(place)?)))
+        {
             let model = match &cab.model {
                 CabModel::File(name) => self.model(self.folder, name, self.folder),
                 CabModel::Vehicle => main.cloned(),
@@ -590,7 +614,10 @@ endinternaldata
         assert!(has("x.mmd", 4, Kind::MissingModel, "heap"), "{told:#?}");
         assert!(has("x.mmd", 10, Kind::MissingSubmodel, "hande"), "{told:#?}");
         assert!(has("part.mmd", 0, Kind::HalfVehicle, "part.mmd"), "{told:#?}");
-        assert!(!told.iter().any(|(_, _, _, target)| target == "handle"), "{told:#?}");
+        assert!(
+            !told.iter().any(|(_, _, _, target)| target == "handle"),
+            "{told:#?}"
+        );
     }
 
     #[test]
@@ -601,7 +628,10 @@ endinternaldata
             ("dynamic/car/part.mmd", "models: body.t3d endmodels"),
         ];
         let told = told(&files);
-        assert!(!told.iter().any(|(_, _, kind, _)| *kind == Kind::HalfVehicle), "{told:#?}");
+        assert!(
+            !told.iter().any(|(_, _, kind, _)| *kind == Kind::HalfVehicle),
+            "{told:#?}"
+        );
         assert!(
             told.iter()
                 .any(|(file, _, kind, _)| file.ends_with("part.mmd") && *kind == Kind::MissingModel)
@@ -610,7 +640,8 @@ endinternaldata
 
     #[test]
     fn skins_of_the_launcher_are_looked_for() {
-        let textures = "!=e,engine\r\nred.mat=x,group,engine//v1\r\nblue=x,group,none//v1\r\nred=y,group,none//v1\r\n";
+        let textures =
+            "!=e,engine\r\nred.mat=x,group,engine//v1\r\nblue=x,group,none//v1\r\nred=y,group,none//v1\r\n";
         let files = [
             ("dynamic/car/x.fiz", FIZ),
             ("dynamic/car/x.mmd", ""),
@@ -620,8 +651,17 @@ endinternaldata
         ];
         let told = told(&files);
         let own = "dynamic/car/textures.txt".to_owned();
-        assert!(told.contains(&(own.clone(), 3, Kind::MissingSkin, "blue".into())), "{told:#?}");
-        assert!(told.contains(&(own, 4, Kind::MissingVehicle, "car/y".into())), "{told:#?}");
-        assert!(!told.iter().any(|(_, _, kind, _)| *kind == Kind::MissingPicture), "{told:#?}");
+        assert!(
+            told.contains(&(own.clone(), 3, Kind::MissingSkin, "blue".into())),
+            "{told:#?}"
+        );
+        assert!(
+            told.contains(&(own, 4, Kind::MissingVehicle, "car/y".into())),
+            "{told:#?}"
+        );
+        assert!(
+            !told.iter().any(|(_, _, kind, _)| *kind == Kind::MissingPicture),
+            "{told:#?}"
+        );
     }
 }

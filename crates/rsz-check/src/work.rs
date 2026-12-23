@@ -13,7 +13,7 @@ use rsz_vfs::VfsFile;
 
 use crate::check::Options;
 use crate::fault::{Fault, Kind};
-use crate::find::{Finder, Loaded, Material};
+use crate::find::{Finder, Loaded, Material, is_nothing};
 use crate::report::{Collector, lock};
 use crate::watch::{Counter, Stage, Watch};
 
@@ -147,9 +147,11 @@ impl<'a> Work<'a> {
                     return loaded;
                 }
                 LoadError::Binary { path, source } => (path.clone(), Kind::BrokenModel, source.to_string()),
-                LoadError::Empty { path } => {
-                    (path.clone(), Kind::BrokenModel, "there are no submodels".to_owned())
-                }
+                LoadError::Empty { path } => (
+                    path.clone(),
+                    Kind::BrokenModel,
+                    "there are no submodels".to_owned(),
+                ),
             };
             self.faults.add(Fault::new(kind, Location::new(file, 0), what));
         }
@@ -180,7 +182,7 @@ impl<'a> Work<'a> {
                 self.check_textures(&path, folder, user);
                 true
             }
-            Material::Missing(name) if name.is_empty() || name == "none" => true,
+            Material::Missing(name) if is_nothing(&name) => true,
             Material::Missing(name) => {
                 self.faults
                     .add(Fault::new(kind, at, name).detail(folder).user(user));
@@ -190,7 +192,7 @@ impl<'a> Work<'a> {
     }
 
     pub fn check_sound(&self, name: &str, folder: Option<&str>, at: impl FnOnce() -> Location, user: &str) {
-        if name.is_empty() || name == "none" || self.finder.sound(folder, name).is_some() {
+        if is_nothing(name) || self.finder.sound(folder, name).is_some() {
             return;
         }
         let name = name.replace('\\', "/");
@@ -224,7 +226,12 @@ impl<'a> Work<'a> {
     pub fn unreadable(&self, file: &str, reason: impl ToString) {
         let reason = reason.to_string();
         // the path on the disk is left out: it may tell who the user is
-        let mut roots = self.finder.vfs.layers().iter().map(|layer| layer.root().to_string_lossy());
+        let mut roots = self
+            .finder
+            .vfs
+            .layers()
+            .iter()
+            .map(|layer| layer.root().to_string_lossy());
         let reason = match reason.rsplit_once(": ") {
             Some((path, why)) if roots.any(|root| path.contains(&*root)) => why,
             _ => &reason,

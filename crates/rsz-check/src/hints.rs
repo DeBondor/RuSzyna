@@ -96,9 +96,12 @@ impl Files {
         if let Some(places) = self.by_name.get(name) {
             // the one which shares most with the place it is asked from
             let from = fault.at.file.to_lowercase();
-            let nearest = places
-                .iter()
-                .max_by_key(|path| (shared_start(&path.to_lowercase(), &from), std::cmp::Reverse(*path)))?;
+            let nearest = places.iter().max_by_key(|path| {
+                (
+                    shared_start(&path.to_lowercase(), &from),
+                    std::cmp::Reverse(*path),
+                )
+            })?;
             return Some(Hint::Elsewhere(nearest.clone()));
         }
         let own = fault.at.file.to_lowercase();
@@ -252,7 +255,10 @@ mod tests {
             add_hints(&game.vfs(), &mut faults);
             faults[0].hint.clone()
         };
-        assert_eq!(hint("c/house"), Some(Hint::Elsewhere("models/a/house.e3d".into())));
+        assert_eq!(
+            hint("c/house"),
+            Some(Hint::Elsewhere("models/a/house.e3d".into()))
+        );
         assert_eq!(hint("b/churh"), Some(Hint::Similar("b/church".into())));
         assert_eq!(hint("b/tower"), None);
     }

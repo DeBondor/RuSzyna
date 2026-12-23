@@ -28,7 +28,12 @@ impl Work<'_> {
             .map(|file| (file.path().as_str().into(), file))
             .collect();
         let files = self.share(files);
-        self.each(Stage::Textures, &files, |(path, _)| path, |(path, file)| self.check_texture(path, file))
+        self.each(
+            Stage::Textures,
+            &files,
+            |(path, _)| path,
+            |(path, file)| self.check_texture(path, file),
+        )
     }
 
     fn check_texture(&self, path: &Arc<str>, file: &VfsFile) {

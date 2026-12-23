@@ -21,6 +21,9 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A file as it is on the disk, and the id of its layer.
+type FileOfLayer = (Arc<str>, Arc<str>);
+
 type Key = (Arc<str>, u32, Kind, String);
 
 /// Takes the faults from all the threads.
@@ -29,7 +32,7 @@ pub(crate) struct Collector<'v> {
     faults: Mutex<BTreeMap<Key, Fault>>,
     left_out: Mutex<u64>,
     /// The names files are opened by, with those on the disk and their layers.
-    places: Mutex<HashMap<Arc<str>, (Arc<str>, Arc<str>)>>,
+    places: Mutex<HashMap<Arc<str>, FileOfLayer>>,
 }
 
 impl<'v> Collector<'v> {
@@ -43,7 +46,7 @@ impl<'v> Collector<'v> {
     }
 
     /// The file as it is on the disk, and the layer it is in.
-    fn place(&self, file: &Arc<str>) -> (Arc<str>, Arc<str>) {
+    fn place(&self, file: &Arc<str>) -> FileOfLayer {
         if let Some(place) = lock(&self.places).get(file) {
             return place.clone();
         }
@@ -129,7 +132,13 @@ impl<'v> Collector<'v> {
 /// The file and the reason of a message which says that an included file isn't there.
 fn missing_include(message: &str) -> Option<(String, String)> {
     let (name, reason) = message.strip_prefix("cannot include \"")?.split_once("\": ")?;
-    let lost = ["no layer has", "not found", "no such file", "there is no", "isn't there"];
+    let lost = [
+        "no layer has",
+        "not found",
+        "no such file",
+        "there is no",
+        "isn't there",
+    ];
     let lower = reason.to_lowercase();
     lost.iter()
         .any(|sign| lower.contains(sign))
@@ -386,7 +395,10 @@ mod tests {
     fn missing_includes_are_told_from_other_messages() {
         let found = missing_include("cannot include \"a\\b.inc\": not found: scenery/a/b.inc");
         assert_eq!(found.unwrap().0, "a/b.inc");
-        assert_eq!(missing_include("cannot include \"a.inc\": it includes itself"), None);
+        assert_eq!(
+            missing_include("cannot include \"a.inc\": it includes itself"),
+            None
+        );
         assert_eq!(missing_include("expected a number"), None);
     }
 

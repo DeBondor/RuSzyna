@@ -36,21 +36,39 @@ fn is_part_of_name(letter: Option<char>) -> bool {
     letter.is_some_and(|letter| letter.is_alphanumeric() || letter == '_')
 }
 
-/// Where the name stands in the text: as a word of its own, else as a part of one. The line, from 1.
-fn line_of(text: &str, name: &str) -> Option<(bool, u32)> {
-    let mut part = None;
+/// How well a line fits a name which is looked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Fit {
+    /// The name is a part of another one.
+    Part,
+    /// It is a key, as in `horn: horn.wav`.
+    Key,
+    /// It is a word of its own.
+    Word,
+}
+
+/// Where the name fits the text best, and the line, from 1.
+fn line_of(text: &str, name: &str) -> Option<(Fit, u32)> {
+    let mut best: Option<(Fit, usize)> = None;
     for (at, _) in text.match_indices(name) {
-        let alone = !is_part_of_name(text[..at].chars().next_back())
-            && !is_part_of_name(text[at + name.len()..].chars().next());
-        if alone || part.is_none() {
-            let line = 1 + text[..at].bytes().filter(|byte| *byte == b'\n').count() as u32;
-            if alone {
-                return Some((true, line));
-            }
-            part = Some((false, line));
+        let after = text[at + name.len()..].chars().next();
+        let fit = if is_part_of_name(text[..at].chars().next_back()) || is_part_of_name(after) {
+            Fit::Part
+        } else if after == Some(':') {
+            Fit::Key
+        } else {
+            Fit::Word
+        };
+        if best.is_none_or(|(known, _)| fit > known) {
+            best = Some((fit, at));
+        }
+        if fit == Fit::Word {
+            break;
         }
     }
-    part
+    let (fit, at) = best?;
+    let line = 1 + text[..at].bytes().filter(|byte| *byte == b'\n').count();
+    Some((fit, u32::try_from(line).unwrap_or(u32::MAX)))
 }
 
 impl<'v> Recorder<'v> {
@@ -92,17 +110,18 @@ impl<'v> Recorder<'v> {
     pub fn locate(&self, name: &str) -> Option<Location> {
         let name = name.to_lowercase().replace('\\', "/");
         let texts = self.texts();
-        let mut part = None;
+        let mut best: Option<(Fit, Location)> = None;
         if !name.is_empty() {
             for (path, text) in &texts {
-                match line_of(text, &name) {
-                    Some((true, line)) => return Some(Location::new(path.clone(), line)),
-                    Some((false, line)) if part.is_none() => part = Some(Location::new(path.clone(), line)),
-                    _ => {}
+                if let Some((fit, line)) = line_of(text, &name)
+                    && best.as_ref().is_none_or(|(known, _)| fit > *known)
+                {
+                    best = Some((fit, Location::new(path.clone(), line)));
                 }
             }
         }
-        part.or_else(|| texts.first().map(|(path, _)| Location::new(path.clone(), 0)))
+        let best = best.map(|(_, at)| at);
+        best.or_else(|| texts.first().map(|(path, _)| Location::new(path.clone(), 0)))
     }
 }
 
@@ -116,7 +135,7 @@ mod tests {
     #[test]
     fn a_name_is_found_as_a_word_first() {
         let game = Game::new(&[
-            ("a.mmd", "horn_low x\nHORN.wav\n"),
+            ("a.mmd", "horn_low x\nhorn: 1\nHORN.wav\n"),
             ("b.inc", "sub\\bell\n"),
         ]);
         let vfs = game.vfs();
@@ -127,7 +146,7 @@ mod tests {
         }
         assert!(Files::open(&files, "c.inc").is_err());
         assert_eq!(files.opened().len(), 2);
-        assert_eq!(files.locate("Horn"), Some(Location::new("a.mmd", 2)));
+        assert_eq!(files.locate("Horn"), Some(Location::new("a.mmd", 3)));
         assert_eq!(files.locate("rn_lo"), Some(Location::new("a.mmd", 1)));
         assert_eq!(files.locate("sub/bell"), Some(Location::new("b.inc", 1)));
         assert_eq!(files.locate("whistle"), Some(Location::new("a.mmd", 0)));

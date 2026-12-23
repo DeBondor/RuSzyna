@@ -104,6 +104,12 @@ impl Work<'_> {
     /// Checks the textures of a `.mat` file. They are looked for from the folder of who asks for the material, not from
     /// that of the file.
     pub fn check_textures(&self, path: &Arc<str>, folder: &str, user: &str) {
+        self.check_textures_from(path, &[folder], user);
+    }
+
+    /// The same when it isn't known who asks: a texture is there when it is found from any of the folders.
+    fn check_textures_from(&self, path: &Arc<str>, folders: &[&str], user: &str) {
+        let folder = folders.first().copied().unwrap_or_default();
         if !self.materials.is_new((path.clone(), folder.to_lowercase())) {
             return;
         }
@@ -124,7 +130,12 @@ impl Work<'_> {
             let Some(texture) = texture_path(&name) else {
                 continue;
             };
-            if texture != "none" && self.finder.texture(folder, &name).is_none() {
+            let is_there = || {
+                folders
+                    .iter()
+                    .any(|folder| self.finder.texture(folder, &name).is_some())
+            };
+            if texture != "none" && !is_there() {
                 let at = files.locate(&name).unwrap_or_else(whole);
                 let fault = Fault::new(Kind::MissingTexture, at, texture);
                 self.faults.add(fault.detail(folder).user(user));
@@ -139,7 +150,8 @@ impl Work<'_> {
         }
     }
 
-    /// Checks all the materials. One no vehicle and no model asked for is looked at from its own folder.
+    /// Checks all the materials. One no vehicle and no model asked for is looked at from its own folder and
+    /// all those it is in: that of the model may be any of them.
     pub fn check_materials(&self) -> usize {
         let files = self.finder.vfs.walk("").into_iter().flatten();
         let files: Vec<Arc<str>> = files
@@ -154,14 +166,16 @@ impl Work<'_> {
                 if self.asked_for.has(path) {
                     return;
                 }
-                let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder).to_lowercase();
-                // a name in textures/ counts from there, wherever the model with it is
-                let folder = if folder.starts_with("dynamic/") {
-                    format!("{folder}/")
-                } else {
-                    TEXTURES.to_owned()
-                };
-                self.check_textures(path, &folder, "");
+                let lower = path.to_lowercase();
+                let mut folders: Vec<&str> = lower
+                    .match_indices('/')
+                    .filter_map(|(at, _)| lower.get(..=at))
+                    .collect();
+                folders.reverse();
+                if folders.is_empty() {
+                    folders.push(TEXTURES);
+                }
+                self.check_textures_from(path, &folders, "");
             },
         )
     }
@@ -209,6 +223,8 @@ mod tests {
         let game = Game::new(&[
             ("dynamic/car/a.mat", "texture1: skin"),
             ("dynamic/car/skin.dds", ""),
+            ("dynamic/car/parts/c.mat", "texture1: parts/bolt"),
+            ("dynamic/car/parts/bolt.dds", ""),
             ("dynamic/bus/b.mat", "texture1: skin"),
         ]);
         let faults = faults_of(&game, &[Stage::Materials]);
