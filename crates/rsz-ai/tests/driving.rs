@@ -49,11 +49,17 @@ fn drive(
             match telling.what {
                 Told::PassedAtDanger(sign) => {
                     let name = session.name(telling.by).to_owned();
-                    drive.dangers.push(format!("{:.1} s: {name} passed {sign:?} at danger", session.now));
+                    drive
+                        .dangers
+                        .push(format!("{:.1} s: {name} passed {sign:?} at danger", session.now));
                 }
-                Told::Station(Visit { kind: StationVisit::Stopped, station, distance, stop_at, .. })
-                    if telling.by == id =>
-                {
+                Told::Station(Visit {
+                    kind: StationVisit::Stopped,
+                    station,
+                    distance,
+                    stop_at,
+                    ..
+                }) if telling.by == id => {
                     drive.stations.push((station, distance - stop_at, session.now));
                 }
                 _ => {}
@@ -88,7 +94,10 @@ fn drive(
             let before = standing;
             standing += FRAME;
             if before < 5.0 && standing >= 5.0 {
-                let ahead = session.drivers.get(id).map_or(0.0, |driver| driver.speeds.distance);
+                let ahead = session
+                    .drivers
+                    .get(id)
+                    .map_or(0.0, |driver| driver.speeds.distance);
                 drive.stops.push((session.now - 5.0, drive.way, ahead));
             }
         }
@@ -101,7 +110,10 @@ fn drive(
 
 fn report(what: &str, session: &Session<'_>, id: VehicleId, drive: &Drive) {
     let train = session.vehicles.train(id, End::Front, Couplings::COUPLER);
-    let mass: f64 = train.iter().map(|(id, _)| session.state(*id).body.mass.total).sum();
+    let mass: f64 = train
+        .iter()
+        .map(|(id, _)| session.state(*id).body.mass.total)
+        .sum();
     let mut text = format!(
         "{what}: {} vehicles, {:.0} t; {:.0} s, {:.1?} of it the drivers\n    moved after {:.1} s, 20 km/h after {:.1} s, at most \
          {:.1} km/h and {:.1} over the limit of the track, {:.2} bar, {:.0} m",
@@ -117,12 +129,19 @@ fn report(what: &str, session: &Session<'_>, id: VehicleId, drive: &Drive) {
         drive.way
     );
     for (time, way, ahead) in &drive.stops {
-        text += &format!("\n    stood at {time:.1} s after {way:.1} m, {ahead:.1} m before the place it made for");
+        text += &format!(
+            "\n    stood at {time:.1} s after {way:.1} m, {ahead:.1} m before the place it made for"
+        );
     }
     for (station, short, time) in &drive.stations {
         text += &format!("\n    {station}: {short:.1} m before the place to stop at, at {time:.1} s");
     }
-    for bad in drive.dangers.iter().chain(&session.accidents).chain(&session.lost) {
+    for bad in drive
+        .dangers
+        .iter()
+        .chain(&session.accidents)
+        .chain(&session.lost)
+    {
         text += &format!("\n    {bad}");
     }
     println!("{text}");
@@ -133,7 +152,11 @@ fn check(session: &Session<'_>, drive: &Drive, most_over: f64) {
     assert_eq!(drive.dangers, [""; 0]);
     assert_eq!(session.accidents, [""; 0]);
     assert_eq!(session.lost, [""; 0]);
-    assert!(drive.over_limit < most_over, "{} km/h over the limit", drive.over_limit);
+    assert!(
+        drive.over_limit < most_over,
+        "{} km/h over the limit",
+        drive.over_limit
+    );
 }
 
 #[test]
@@ -181,13 +204,30 @@ fn trains() -> [Train; 4] {
     [
         Train {
             name: "EU07 with 4 coaches",
-            vehicles: vehicle("head", r"pkp\4e_v1 4e-004 4e", "headdriver", 3, "0") + &wagons(4, coach, 3, "0"),
+            vehicles: vehicle("head", r"pkp\4e_v1 4e-004 4e", "headdriver", 3, "0")
+                + &wagons(4, coach, 3, "0"),
         },
         Train {
             name: "EN57",
-            vehicles: vehicle("head", r"pkp\en57_v2 EN57-1000ra EN57RA_GSO_WKM1_KM_NS_N", "headdriver", 255, "0")
-                + &vehicle("s", r"pkp\en57_v2 EN57-1000s EN57S_WKM1_KM_NS_S", "nobody", 255, "0")
-                + &vehicle("rb", r"pkp\en57_v2 EN57-1000rb EN57RB_GSO_WKM1_KM_NS", "nobody", 0, "0"),
+            vehicles: vehicle(
+                "head",
+                r"pkp\en57_v2 EN57-1000ra EN57RA_GSO_WKM1_KM_NS_N",
+                "headdriver",
+                255,
+                "0",
+            ) + &vehicle(
+                "s",
+                r"pkp\en57_v2 EN57-1000s EN57S_WKM1_KM_NS_S",
+                "nobody",
+                255,
+                "0",
+            ) + &vehicle(
+                "rb",
+                r"pkp\en57_v2 EN57-1000rb EN57RB_GSO_WKM1_KM_NS",
+                "nobody",
+                0,
+                "0",
+            ),
         },
         Train {
             name: "SM42 with 6 loaded wagons",
@@ -206,7 +246,10 @@ fn trains() -> [Train; 4] {
 fn without_trains(content: &Content, scenery: &str) -> (String, usize) {
     let mut text = content.text(scenery).expect("it is there").replace("\r\n", "\n");
     while let Some(start) = text.to_ascii_lowercase().find("\ntrainset ") {
-        let end = text[start..].to_ascii_lowercase().find("endtrainset").expect("every one ends");
+        let end = text[start..]
+            .to_ascii_lowercase()
+            .find("endtrainset")
+            .expect("every one ends");
         text.replace_range(start..start + end + "endtrainset".len(), "\n");
     }
     let start = text.find("FirstInit").expect("trains stand after it");
@@ -237,7 +280,10 @@ fn trains_drive_on_the_test_loop() {
         let end = time + text[time..].find('\n').expect("a line ends");
         // the key which sets the way out is pressed by the clock
         let key = "node -1 0 rsz_way eventlauncher 0 0 0 -1 none 1034 keyctrl04 end\n";
-        text += &format!("\ntrainset td/rozklad tdo_n1734 0.0 0.1\n{}endtrainset\n", train.vehicles);
+        text += &format!(
+            "\ntrainset td/rozklad tdo_n1734 0.0 0.1\n{}endtrainset\n",
+            train.vehicles
+        );
         text.insert_str(start, key);
         text.replace_range(time..end, "time 10:32 6:00 20:00 endtime");
         content.over.insert("scenery/rsz_drive.scn", text);
@@ -246,9 +292,12 @@ fn trains_drive_on_the_test_loop() {
         let result = drive(&mut session, id, 1500.0, |_, drive| drive.stops.len() >= 3);
         report(&format!("td.scn, {}", train.name), &session, id, &result);
         check(&session, &result, 3.0);
-        assert!(result.stations.iter().any(|(station, short, _)| {
-            station == "Przystanek" && (-1.0..30.0).contains(short)
-        }));
+        assert!(
+            result
+                .stations
+                .iter()
+                .any(|(station, short, _)| { station == "Przystanek" && (-1.0..30.0).contains(short) })
+        );
     });
 }
 
@@ -264,16 +313,25 @@ fn trains_of_an_installation_drive_to_probowice() {
         let text = content.text(signals).expect("it is there");
         let entry = "event te_b_wjazd multiple 0 te_b_it1 ";
         assert!(text.contains(entry));
-        let held = "event te_b_wjazd multiple 0 none te_b_a_s1 endevent\nevent rsz_wjazd multiple 0 te_b_it1 ";
+        let held =
+            "event te_b_wjazd multiple 0 none te_b_a_s1 endevent\nevent rsz_wjazd multiple 0 te_b_it1 ";
         content.over.insert(signals, text.replace(entry, held));
         let (text, _) = without_trains(&content, "scenery/testowo_jazda.scn");
         let text = text.replace("time 10:00", "time 10:02")
-            + &format!("\ntrainset te101 te_t1_0300 170 0.1\n{}endtrainset\n", train.vehicles);
+            + &format!(
+                "\ntrainset te101 te_t1_0300 170 0.1\n{}endtrainset\n",
+                train.vehicles
+            );
         content.over.insert("scenery/rsz_drive.scn", text);
         let mut session = Session::new(&content, "rsz_drive.scn");
         let id = session.vehicles.find("head").expect("it was put down");
         let first = drive(&mut session, id, 1500.0, |_, drive| !drive.stops.is_empty());
-        report(&format!("testowo, {}, to the red signal", train.name), &session, id, &first);
+        report(
+            &format!("testowo, {}, to the red signal", train.name),
+            &session,
+            id,
+            &first,
+        );
         check(&session, &first, 3.0);
         let head = session.vehicles.vehicle(id).expect("there").state.travelled;
         for _ in 0..(60.0 / FRAME) as usize {
@@ -283,7 +341,12 @@ fn trains_of_an_installation_drive_to_probowice() {
         assert!(crept < 1.0, "{crept} m at the red signal");
         session.launch("rsz_wjazd");
         let second = drive(&mut session, id, 900.0, |_, drive| !drive.stops.is_empty());
-        report(&format!("testowo, {}, to the platform", train.name), &session, id, &second);
+        report(
+            &format!("testowo, {}, to the platform", train.name),
+            &session,
+            id,
+            &second,
+        );
         check(&session, &second, 3.0);
         let [(station, short, _)] = &second.stations[..] else {
             panic!("{}: {:?}", train.name, second.stations);
@@ -302,7 +365,12 @@ fn nobody_leaves_a_track_which_leads_nowhere() {
     let mut session = Session::new(&content, "mini.scn");
     let id = session.vehicles.ids()[0];
     session.act(|around, drivers| {
-        drivers.command(around, id, &rsz_events::Contents::new("Obey_train", [0.0, 0.0]), None);
+        drivers.command(
+            around,
+            id,
+            &rsz_events::Contents::new("Obey_train", [0.0, 0.0]),
+            None,
+        );
     });
     let result = drive(&mut session, id, 180.0, |_, _| false);
     report("mini", &session, id, &result);
@@ -317,7 +385,9 @@ fn two_trains_meet_between_testowo_and_probowice() {
         let text = content.text("scenery/testowo_spacer.scn").expect("it is there");
         // its speed is along its train, whose tail he sits in
         let (forwards, backwards) = ("te602 te_b_t2_3350 110 0.1", "te602 te_b_t2_3350 110 -0.1");
-        let text = text.replace("time 10:05", "time 10:12").replace(forwards, backwards);
+        let text = text
+            .replace("time 10:05", "time 10:12")
+            .replace(forwards, backwards);
         assert!(text.contains(backwards));
         content.over.insert("scenery/rsz_drive.scn", text);
         let mut session = Session::new(&content, "rsz_drive.scn");
@@ -330,5 +400,67 @@ fn two_trains_meet_between_testowo_and_probowice() {
         report("train 602", &session, id, &result);
         check(&session, &result, 3.0);
         assert!(result.stations.iter().any(|(station, ..)| station == "Testowo"));
+    });
+}
+
+/// Shunting on the second track of Testowo: an engine goes to three wagons and couples them, turns round and pulls them off, leaves
+/// two of them, and goes on with the first.
+#[test]
+fn an_engine_couples_wagons_and_leaves_some() {
+    on_one_thread(|| {
+        let mut content = Content::testowo();
+        // the distributor of a wagon doesn't take the independent brake: that of a locomotive does
+        let engine = "dynamic/testowo/tek4.fiz";
+        let text = content.text(engine).expect("it is there");
+        content
+            .over
+            .insert(engine, text.replace("BrakeValve=ESt3", "BrakeValve=LSt"));
+        let (text, _) = without_trains(&content, "scenery/testowo_jazda.scn");
+        let text = text
+            + "\ntrainset none te_a_t2_0233 60 0.01\nnode -1 0 engine dynamic testowo tek4_sliwka tek4 0 headdriver 3 0 \
+               enddynamic\nendtrainset\ntrainset none te_a_t2_0359 110 0\n"
+            + &(1..=3)
+                .map(|number| {
+                    let coupling = if number == 3 { 0 } else { 3 };
+                    vehicle(
+                        &format!("wagon{number}"),
+                        "testowo twe1_rdza twe1",
+                        "nobody",
+                        coupling,
+                        "20 coal",
+                    )
+                })
+                .collect::<String>()
+            + "endtrainset\n";
+        content.over.insert("scenery/rsz_drive.scn", text);
+        let mut session = Session::new(&content, "rsz_drive.scn");
+        let id = session.vehicles.find("engine").expect("it was put down");
+        let order = |session: &mut Session<'_>, text: &str, values| {
+            let contents = rsz_events::Contents::new(text, values);
+            session.act(|around, drivers| drivers.command(around, id, &contents, None));
+        };
+        let count = |session: &Session<'_>| session.vehicles.train(id, End::Front, Couplings::COUPLER).len();
+        let place = |session: &Session<'_>| session.vehicles.vehicle(id).expect("there").state.frame.position;
+        let start = place(&session);
+
+        // to all of them, then back
+        order(&mut session, "Shunt", [-1.0, -3.0]);
+        let there = drive(&mut session, id, 300.0, |session, _| count(session) == 4);
+        report("to the wagons", &session, id, &there);
+        assert_eq!(count(&session), 4);
+        let coupled_at = place(&session);
+        let back = drive(&mut session, id, 120.0, |_, drive| drive.way > 40.0);
+        report("back with them", &session, id, &back);
+        assert!(back.way > 40.0 && place(&session).distance(start) < coupled_at.distance(start));
+
+        // the engine and one wagon go on, the others stay
+        order(&mut session, "Shunt", [1.0, 0.0]);
+        let parted = drive(&mut session, id, 300.0, |session, _| count(session) == 2);
+        report("with one wagon", &session, id, &parted);
+        assert_eq!(count(&session), 2);
+        let parted_at = place(&session);
+        drive(&mut session, id, 60.0, |_, drive| drive.way > 15.0);
+        assert!(place(&session).distance(coupled_at) > parted_at.distance(coupled_at) + 5.0);
+        assert_eq!(session.accidents, [""; 0]);
     });
 }

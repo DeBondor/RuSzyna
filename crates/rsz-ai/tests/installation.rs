@@ -26,8 +26,10 @@ fn run(content: &Content, name: &str, seconds: f64) {
     let watched = std::env::var("RSZ_WATCH").ok();
     for frame in 0..(seconds / FRAME) as usize {
         session.frame();
-        if let (Some(every), Some(id)) = (trace(), watched.as_ref().and_then(|name| session.vehicles.find(name)))
-            && session.now >= next_line
+        if let (Some(every), Some(id)) = (
+            trace(),
+            watched.as_ref().and_then(|name| session.vehicles.find(name)),
+        ) && session.now >= next_line
         {
             next_line += every;
             tell(&session, id);
@@ -120,7 +122,11 @@ fn run(content: &Content, name: &str, seconds: f64) {
         read == session.drivers,
         "{name}: the drivers saved and read are others"
     );
-    println!("{text}\n    a state of {} bytes, {} a driver", bytes.len(), bytes.len() / count.max(1));
+    println!(
+        "{text}\n    a state of {} bytes, {} a driver",
+        bytes.len(),
+        bytes.len() / count.max(1)
+    );
     assert!(dangers.is_empty(), "{name}: passed at danger");
     assert!(session.accidents.is_empty(), "{name}: accidents");
 }

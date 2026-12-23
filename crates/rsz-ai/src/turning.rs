@@ -174,8 +174,7 @@ impl Driver {
             let highest = motors.definition.fiz.control.max_direction_change_position;
             (motors.state.controllers.main, highest)
         });
-        if let Some((position, highest)) = motors.filter(|(position, highest)| position > highest) {
-            debug_assert!(position > highest);
+        if let Some((_, highest)) = motors.filter(|(position, highest)| position > highest) {
             scene.command(self.controlling, C::SetMainCtrlPos { position: highest });
         }
         let command = if forward {

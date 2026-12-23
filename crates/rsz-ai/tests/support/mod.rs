@@ -176,7 +176,10 @@ pub struct Session<'f> {
 impl<'f> Session<'f> {
     /// `RSZ_SEED` makes other dice of it.
     pub fn new(content: &'f Content, name: &str) -> Self {
-        let seed = std::env::var("RSZ_SEED").ok().and_then(|seed| seed.parse().ok()).unwrap_or(1);
+        let seed = std::env::var("RSZ_SEED")
+            .ok()
+            .and_then(|seed| seed.parse().ok())
+            .unwrap_or(1);
         let told = Diagnostics::default();
         let options = Options {
             geometry: false,
@@ -382,8 +385,7 @@ impl<'f> Session<'f> {
                     if let Some(cell) = cell.and_then(|section| section.cell) {
                         let value = self.events.cell(cell).map_or(0.0, |cell| cell.values[1]) as i32;
                         let value = if busy { value | 1 } else { value & !0xff };
-                        self.events
-                            .write_cell(cell, None, [None, Some(f64::from(value))]);
+                        self.events.write_cell(cell, None, [None, Some(f64::from(value))]);
                     }
                 }
                 _ => {}
