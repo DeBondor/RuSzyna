@@ -42,6 +42,7 @@ mod surroundings;
 mod testing;
 #[cfg(test)]
 mod tests;
+mod threads;
 mod track_input;
 mod trains;
 mod vehicle;
@@ -70,6 +71,7 @@ pub use vehicle::{Contact, Kinematics, SnowUnder, WorldState, WorldVehicle};
 use crate::flank::zones::FlankZones;
 use crate::road::zones::RoadZones;
 use buffer_stops::StopPlaces;
+use threads::Threads;
 
 /// All vehicles of a simulation.
 #[derive(Clone, Debug)]
@@ -78,6 +80,7 @@ pub struct VehicleWorld {
     /// By their ids, as in the fleet.
     vehicles: Vec<Option<Box<WorldVehicle>>>,
     settings: Settings,
+    threads: Threads,
     /// What all dice of the vehicles come from.
     seed: u64,
     flank_zones: FlankZones,
@@ -110,6 +113,7 @@ impl VehicleWorld {
             fleet: Fleet::new(physics, seed),
             vehicles: Vec::new(),
             settings,
+            threads: Threads::default(),
             seed,
             flank_zones: FlankZones::new(network),
             gates: road::gates(&road_zones),

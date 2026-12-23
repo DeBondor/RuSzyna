@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The trains of real sceneries, put on their tracks and stepped for a minute without any drivers. Run with
 //! `cargo test --release -p rsz-vehicle --test installation -- --ignored --nocapture --test-threads 1`.
-//! `RSZ_SCENERY` names other sceneries, with commas between them; `RSZ_SECONDS` another time.
+//! `RSZ_SCENERY` names other sceneries, with commas between them; `RSZ_SECONDS` another time, `RSZ_THREADS` how many
+//! threads the vehicles are stepped on.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -156,6 +157,8 @@ impl Session {
         };
         let mut world = VehicleWorld::new(&network, physics, Settings::default(), 1);
         world.fleet_mut().set_parallel(parallel);
+        let threads = std::env::var("RSZ_THREADS").ok();
+        assert!(world.set_threads(threads.and_then(|threads| threads.parse().ok())));
         world.install_buffer_stops(&network, entries, &told);
         let mut trains = Vec::new();
         for entry in entries {

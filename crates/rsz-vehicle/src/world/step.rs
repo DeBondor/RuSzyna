@@ -116,7 +116,8 @@ impl VehicleWorld {
             }
         }
         self.fleet.begin_frame();
-        self.fleet.run_steps(frame);
+        let threads = self.threads.clone();
+        threads.share(|| self.fleet.run_steps(frame));
 
         self.update_off_track_contacts(around.network, around.terrain, total);
         self.update_flank_contacts(around.network, total);
@@ -192,7 +193,9 @@ impl VehicleWorld {
         if runs(frame) {
             let total = frame.total();
             self.choose_road_model();
-            let mut moves = self.fleet.finish_frame(frame).into_iter().peekable();
+            let threads = self.threads.clone();
+            let moves = threads.share(|| self.fleet.finish_frame(frame));
+            let mut moves = moves.into_iter().peekable();
             let mut to_place = Vec::new();
             for id in self.ids() {
                 let distance = moves

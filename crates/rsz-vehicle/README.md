@@ -66,6 +66,9 @@ What the caller has to do with it:
   the drivers act, `Roads::update` with `world.road_users(&cells)`; `RoadEffect::Put` is `put_on_road` and the order `Timetable:` for the
   driver, `RoadEffect::Remove` is `wait_off_road` for one the traffic keeps and `remove` for any other. What waits
   (`WorldState::waiting`) isn't to be drawn. The other machines are to be told of both, as of a vehicle added or taken away.
+- **Threads**: `world.set_threads(Some(4))` steps the vehicles on a few threads of their own. By itself the world takes those the whole
+  program shares, one for each core, which is slower, and much slower once something else keeps the cores busy. The result is the
+  same to the last bit.
 - **Definitions** without the models, as on a server, are fine: every part they name is taken to be there.
 - After `set_crew`, and whenever `Report::trains_changed` says so, `take_train` gives a driver the vehicles of his train, and
   `leave_train` takes them from him.
@@ -130,9 +133,18 @@ cargo test -p rsz-vehicle --test installation -- --ignored --nocapture --test-th
 | the widest gap in a train | - | - | 0 | 5.5 cm | 1.9 cm | 11.9 cm | 1.8 cm |
 | a snapshot of a vehicle | 6.0 kB | 5.6 kB | 5.9 kB | 6.0 kB | 6.0 kB | 6.0 kB | 6.0 kB |
 
-The last three aren't among the four small ones: `RSZ_SCENERY` names others, with commas between them, and `RSZ_SECONDS` another
-time. The cars go farther in sharp curves of the roads, whose length `rsz-track` reckons roughly, as the original does. In `l053_noc`
-two buses on one road ran into each other, having no drivers.
+The last three aren't among the four small ones: `RSZ_SCENERY` names others, with commas between them, `RSZ_SECONDS` another time and
+`RSZ_THREADS` how many threads the vehicles get. On a machine with 24 logical cores, 20 s of `zwierzyniec_sm42` and `$baltyk_skm1`:
+
+| threads | those of the program | 1 | 3 | 4 | 6 |
+| --- | --- | --- | --- | --- | --- |
+| a frame of 103 vehicles | 1.1 ms | 0.56 ms | 0.52 ms | 0.48 ms | 0.73 ms |
+| of 412 vehicles | 3.8 ms | 4.5 ms | 2.9 ms | 3.1 ms | 3.1 ms |
+
+With 24 compilers running beside it, a frame on the threads of the program took 18 ms and 85 ms.
+
+The cars go farther than their speed in sharp curves of the roads, whose length `rsz-track` reckons roughly, as the original does. In
+`l053_noc` two buses on one road ran into each other, having no drivers.
 
 ## Missing
 

@@ -172,8 +172,8 @@ fn a_faster_one_derails_there() {
     );
 }
 
-/// The state after a while with several trains, on one thread or on many.
-fn busy(parallel: bool) -> WorldSnapshot {
+/// The state after a while with several trains, on one thread or on many, on those of the program or on some of its own.
+fn busy(parallel: bool, threads: Option<usize>) -> WorldSnapshot {
     let mut layout = Layout::default();
     for number in 0..6 {
         let x = 10.0 * f64::from(number);
@@ -181,6 +181,7 @@ fn busy(parallel: bool) -> WorldSnapshot {
     }
     let mut scene = Scene::new(&layout);
     scene.world.fleet_mut().set_parallel(parallel);
+    assert!(scene.world.set_threads(threads));
     for number in 0..6 {
         let track = format!("line{number}");
         let coming = scene.train(&format!("coming{number}"), &track, 200.0, 4);
@@ -193,7 +194,10 @@ fn busy(parallel: bool) -> WorldSnapshot {
 
 #[test]
 fn trains_step_side_by_side_as_one_after_another() {
-    assert_same(&busy(true), &busy(false));
+    let alone = busy(false, None);
+    for threads in [None, Some(1), Some(3)] {
+        assert_same(&busy(true, threads), &alone);
+    }
 }
 
 #[test]

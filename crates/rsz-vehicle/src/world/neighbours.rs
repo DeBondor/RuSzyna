@@ -258,11 +258,12 @@ impl VehicleWorld {
     /// Finds the neighbours of these vehicles anew. Each only looks, so they do it side by side.
     pub(super) fn update_all_neighbours(&mut self, of: &[VehicleId], network: &Network) {
         let world = &*self;
-        let found: Vec<_> = of
-            .par_iter()
-            .with_min_len(SIDE_BY_SIDE)
-            .map(|id| ByEnd(End::BOTH.map(|end| world.neighbour_at(*id, end, network))))
-            .collect();
+        let found: Vec<_> = self.threads.share(|| {
+            of.par_iter()
+                .with_min_len(SIDE_BY_SIDE)
+                .map(|id| ByEnd(End::BOTH.map(|end| world.neighbour_at(*id, end, network))))
+                .collect()
+        });
         for (id, found) in of.iter().zip(found) {
             self.fleet.set_neighbours(*id, found);
         }
