@@ -2,19 +2,25 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/doors.cpp
 //! The doors, their steps and locks. **Part E.**
 //!
-//! What is to be ported into this directory:
+//! - [`step`]: the doors in a step (`door_data::Update`), and how they stand for the lamp of the driver,
+//! - [`fold`]: how a folding door moves,
+//! - [`switches`]: what the cab and the passengers do with them.
 //!
-//! | C++ | what |
-//! | --- | --- |
-//! | `doors.cpp` | the doors: `update_doors` and what it calls, `door_closure`, `door_closure_lamp_lit`, `doors_powered`, the switches. The load of the same file is in [`crate::load`] |
-//! | `devices.h` (`door_data`), `vehicle/doorwings.h` | the methods; what they keep is in [`state`] |
+//! The load of the same C++ file is in [`crate::load`]; what the wings of the model do is for whoever draws them.
 
+pub mod fold;
 pub mod state;
+pub mod step;
+pub mod switches;
 
 use crate::definition::VehicleDefinition;
-use crate::types::{DoorClosure, Scope, Side};
 use crate::unported::unported;
 use state::DoorState;
+
+pub use switches::{
+    change_door_control_mode, change_door_permit_preset, door_closure, lock_doors, operate_doors, permit_door_step, permit_doors,
+    permit_doors_local, signal_departure, update_doors,
+};
 
 /// The doors of a vehicle as it is put down: closed.
 pub(crate) fn initial(definition: &VehicleDefinition) -> DoorState {
@@ -25,28 +31,6 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> DoorState {
 }
 
 unported! {
-    steps {
-        /// The doors and their steps move.
-        "doors.cpp: update_doors" fn update_doors(dt: f64) -> () = ();
-        /// How the doors of this vehicle stand, for the lamp of the driver.
-        "doors.cpp: door_closure" fn door_closure() -> DoorClosure = DoorClosure::None;
-        /// The permit of a side of this vehicle, by the control cable.
-        "doors.cpp: PermitDoors_" fn permit_doors_local(side: Side, on: bool) -> () = ();
-    }
-    commands {
-        /// [`crate::VehicleCommand::PermitDoors`].
-        "doors.cpp: PermitDoors" fn permit_doors(side: Side, on: bool, scope: Scope);
-        /// [`crate::VehicleCommand::ChangeDoorPermitPreset`].
-        "doors.cpp: ChangeDoorPermitPreset" fn change_door_permit_preset(change: i32, scope: Scope);
-        /// [`crate::VehicleCommand::PermitDoorStep`].
-        "doors.cpp: PermitDoorStep" fn permit_door_step(on: bool, scope: Scope);
-        /// [`crate::VehicleCommand::ChangeDoorControlMode`].
-        "doors.cpp: ChangeDoorControlMode" fn change_door_control_mode(on: bool, scope: Scope);
-        /// [`crate::VehicleCommand::OperateDoors`].
-        "doors.cpp: OperateDoors" fn operate_doors(side: Side, open: bool, scope: Scope);
-        /// [`crate::VehicleCommand::LockDoors`].
-        "doors.cpp: LockDoors" fn lock_doors(on: bool, scope: Scope);
-        /// [`crate::VehicleCommand::SignalDeparture`].
-        "doors.cpp: signal_departure" fn signal_departure(on: bool, scope: Scope);
-    }
+    steps {}
+    commands {}
 }
