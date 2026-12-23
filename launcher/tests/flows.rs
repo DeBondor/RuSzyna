@@ -309,6 +309,36 @@ fn a_dropped_archive_is_shown_first_and_can_be_undone(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_undone_update_brings_the_version_before_back(cx: &mut TestAppContext) {
+    let mut look = open(Stand::New, cx);
+    let place = tempfile::tempdir().unwrap();
+    let files = archives(place.path()).unwrap();
+    let version = |look: &Look| match look.ask(Request::Addons {}) {
+        Response::Addons(view) => view.addons[0].version.clone(),
+        other => panic!("{other:?}"),
+    };
+    let named = |version: &str| {
+        let ends = format!("{version}.zip");
+        files
+            .iter()
+            .find(|file| file.to_string_lossy().ends_with(&ends))
+            .unwrap()
+            .clone()
+    };
+    for number in ["1.2", "1.3"] {
+        let file = named(number);
+        look.desk
+            .clone()
+            .update(look.cx, |_, cx| cx.emit(News::Dropped(vec![file])));
+        look.rest();
+        look.click("install");
+        assert!(version(&look).starts_with(number));
+    }
+    look.click("undo-install");
+    assert!(version(&look).starts_with("1.2"));
+}
+
+#[gpui_kit::test]
 fn scripts_come_in_only_when_the_player_wants_them(cx: &mut TestAppContext) {
     let mut look = open(Stand::New, cx);
     let place = tempfile::tempdir().unwrap();

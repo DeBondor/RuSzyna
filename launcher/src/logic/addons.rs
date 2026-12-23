@@ -321,6 +321,35 @@ mod tests {
     }
 
     #[test]
+    fn one_is_looked_at_again_with_more_told() {
+        let mut flow = Flow::default();
+        flow.add([PathBuf::from("a.zip")]);
+        flow.planned(Ok(plan()));
+        flow.scripts = true;
+        let archive = flow.again(|archive| archive.place = Some("textures".to_owned()));
+        assert_eq!(
+            (archive.path, archive.place),
+            (PathBuf::from("a.zip"), Some("textures".to_owned()))
+        );
+        assert!(matches!(flow.step, Step::Looking(None)));
+        assert!(!flow.scripts, "other files may bring other scripts");
+    }
+
+    #[test]
+    fn what_was_there_before_can_come_back() {
+        let update = PlanView {
+            id: "a".to_owned(),
+            name: "A".to_owned(),
+            relation: RelationKind::Update,
+            ..plan()
+        };
+        let installed = Installed::of(&update);
+        assert_eq!((installed.id.as_str(), installed.name.as_str()), ("a", "A"));
+        assert!(installed.other_before);
+        assert!(!Installed::of(&plan()).other_before);
+    }
+
+    #[test]
     fn add_ons_change_places() {
         let addons = ["a", "b", "c"].map(|id| AddonView {
             id: id.to_owned(),
