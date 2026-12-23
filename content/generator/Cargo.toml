@@ -6,23 +6,17 @@ edition = "2024"
 license = "MPL-2.0"
 publish = false
 
-# The crate stands alone until it becomes a member of the workspace of RuSzyna; then this table goes away.
-[workspace]
-
-[lints.rust]
-unsafe_code = "deny"
-
-[lints.clippy]
-all = { level = "warn", priority = -1 }
+[lints]
+workspace = true
 
 [dependencies]
 png = "0.18.0"
 
 [dev-dependencies]
-rsz-core = { path = "../../crates/rsz-core" }
-rsz-model = { path = "../../crates/rsz-model" }
-rsz-scenery = { path = "../../crates/rsz-scenery" }
-rsz-text = { path = "../../crates/rsz-text" }
-rsz-texture = { path = "../../crates/rsz-texture" }
-rsz-vehicle-def = { path = "../../crates/rsz-vehicle-def" }
-rsz-walk = { path = "../../crates/rsz-walk" }
+rsz-core.workspace = true
+rsz-model.workspace = true
+rsz-scenery.workspace = true
+rsz-text.workspace = true
+rsz-texture.workspace = true
+rsz-vehicle-def.workspace = true
+rsz-walk.workspace = true
