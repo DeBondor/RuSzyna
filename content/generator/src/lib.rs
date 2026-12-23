@@ -5,6 +5,7 @@
 //! [`generate`] makes all files in memory, and always the same ones. Where things are is decided in [`line`] and
 //! [`places`], what they look like in the modules of the models, and what they do in [`signals`].
 
+pub mod around;
 pub mod buildings;
 pub mod font;
 pub mod image;

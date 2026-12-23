@@ -436,6 +436,14 @@ const KEYS: [(&str, u8, f64, f64); 6] = [
     ("te_b_manewry", 3, 3400.0, 450.0),
 ];
 
+/// The switches which are set by hand: their name, the key, and where the player has to be.
+const HAND_SWITCHES: [(&str, u8, f64); 4] = [
+    ("te_a_zwr1", 4, 450.0),
+    ("te_a_zwr3", 5, 450.0),
+    ("te_b_zwr2", 4, 3400.0),
+    ("te_b_zwr3", 5, 3400.0),
+];
+
 fn stops(line: &Line, scene: &mut Scene) {
     scene.note(
         "where passenger trains stop; the last number says on which side the platform is: 1 left, 2 right",
@@ -454,6 +462,15 @@ fn stops(line: &Line, scene: &mut Scene) {
     for (event, key, s, radius) in KEYS {
         scene.say(&format!(
             "node -1 0 {event}_klawisz eventlauncher {} {radius} {key} 0 {event} none end",
+            nums(line.beside(s, 0.0, 0.0), 1)
+        ));
+    }
+    scene.note(
+        "the switches no route sets: 4 the far end of the loop, 5 the siding; with shift to the side track",
+    );
+    for (switch, key, s) in HAND_SWITCHES {
+        scene.say(&format!(
+            "node -1 0 {switch}_klawisz eventlauncher {} 450 {key} 0 {switch}_p {switch}_m end",
             nums(line.beside(s, 0.0, 0.0), 1)
         ));
     }

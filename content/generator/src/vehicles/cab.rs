@@ -18,9 +18,9 @@ const PASSAGE: (f64, f64, f64) = (-1.18, -0.42, 3.35);
 const DESK: (f64, f64) = (6.45, 2.16);
 const PANEL: (V3, V3) = (v(0.0, 6.86, 2.16), v(0.0, 7.10, 2.47));
 /// The driver sits here; the eyes of who sits and of who stands.
-pub const SEAT: (f64, f64) = (0.65, 5.85);
-pub const EYES_SITTING: V3 = v(0.65, 5.95, 2.72);
-pub const EYES_STANDING: V3 = v(0.65, 5.70, 3.10);
+pub const SEAT: (f64, f64) = (0.65, 5.97);
+pub const EYES_SITTING: V3 = v(0.65, 6.05, 2.72);
+pub const EYES_STANDING: V3 = v(0.65, 5.75, 3.10);
 
 /// How the `.mmd` moves a part of the cab.
 #[derive(Clone, Copy, Debug)]
@@ -159,19 +159,19 @@ fn furniture(name: &str) -> Part {
     for seat in [SEAT, (-0.75, SEAT.1)] {
         chair(&mut p, seat);
     }
-    // a cupboard and a fire extinguisher at the back wall
+    // a cupboard and a fire extinguisher at the back wall, flat enough to pass behind the seats
     let back = PARTITION + 0.03;
     p.sides(
         v(-0.30, back, FLOOR),
-        v(0.35, back + 0.28, 2.5),
+        v(0.35, back + 0.12, 2.5),
         "lrft",
         paint(cell::PANEL),
     );
-    let bottle = v(0.0, back + 0.36, 1.75);
+    let bottle = v(0.47, back + 0.08, 1.75);
     p.bar(
         bottle,
         bottle + v(0.0, 0.0, 0.45),
-        (0.075, 0.075),
+        (0.07, 0.07),
         8,
         paint(cell::RED),
     );
@@ -251,17 +251,21 @@ pub fn interior() -> Model {
     }
     let mut p = own("cab0");
     let end = PARTITION - 0.03;
-    let floor = |y: f64| {
-        [
-            v(-INNER, -y, FLOOR),
-            v(INNER, -y, FLOOR),
-            v(INNER, y, FLOOR),
-            v(-INNER, y, FLOOR),
-        ]
-    };
-    p.quad(floor(end), paint(cell::DARK_GREY));
-    let c = floor(end).map(|c| v(c.x, c.y, CEILING));
+    let level =
+        |l: f64, r: f64, from: f64, to: f64, z: f64| [v(l, from, z), v(r, from, z), v(r, to, z), v(l, to, z)];
+    // the floor goes up to those of the cabs, through the doors, but not under the cabinets, where nobody can stand
+    let (edge, last) = (PARTITION + 0.03, 4.4);
+    for (r, from, to) in [(INNER, -edge, -last), (-0.28, -last, last), (INNER, last, edge)] {
+        p.quad(level(-INNER, r, from, to, FLOOR), paint(cell::DARK_GREY));
+    }
+    let c = level(-INNER, INNER, -end, end, CEILING);
     p.quad([c[3], c[2], c[1], c[0]], paint(cell::PANEL));
+    p.sides(
+        v(-0.28, -last, FLOOR),
+        v(INNER, last, CEILING),
+        "l",
+        paint(cell::BLACK),
+    );
     p.sides(
         v(INNER, -end, FLOOR),
         v(INNER + 0.01, end, CEILING),
@@ -276,7 +280,7 @@ pub fn interior() -> Model {
     );
     partition(&mut p, 1.0);
     partition(&mut p, -1.0);
-    // cabinets on the right, the corridor on the left
+    // cabinets up to the ceiling on the right, the corridor on the left
     for (from, to, colour) in [
         (-4.4, -2.6, cell::GREY),
         (-2.4, -0.6, cell::LIGHT_GREY),
@@ -284,7 +288,7 @@ pub fn interior() -> Model {
         (1.4, 2.8, cell::LIGHT_GREY),
         (3.0, 4.4, cell::GREY),
     ] {
-        p.block(v(-0.30, from, FLOOR), v(INNER - 0.05, to, 2.95), paint(colour));
+        p.sides(v(-0.30, from, FLOOR), v(INNER, to, CEILING), "lfb", paint(colour));
         p.block(
             v(-0.33, from + 0.15, 2.2),
             v(-0.30, to - 0.15, 2.7),

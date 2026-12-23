@@ -1,0 +1,156 @@
+// TEK-4, written by content-generator.
+models: tek4.t3d
+  animations: 4 4 0 4 2 2 0 0 0 0 -1
+  lowpolyinterior: tek4_wnetrze.t3d
+  animwheelprefix: wheel
+  animpantrd1prefix: pantrd1_
+  animpantrd2prefix: pantrd2_
+  animpantrg1prefix: pantrg1_
+  animpantrg2prefix: pantrg2_
+  animpantslprefix: pantsl_
+  pantfactors: 3.5 -3.5 0.1 0.1
+  animdoorprefix: drzwi_kabiny
+endmodels
+locations:
+  doors: -5.53 both 5.53 both end
+  tractionmotors: -5.75 -2.85 2.85 5.75 end
+  bogies: -4.3 4.3 end
+endlocations
+// the sounds have names, but no files yet
+sounds:
+  wheel_clatter: 25
+    -5.75 testowo/stukot
+    -2.85 testowo/stukot
+    2.85 testowo/stukot
+    5.75 testowo/stukot
+  end
+  tractionmotor: testowo/silnik 150 1 0 0.0004 0.2
+  ventilator: testowo/wentylator 100 1 0 1 0
+  brake: testowo/hamulec 100 1 0
+  unbrake: testowo/luzowanie 60
+  releaser: testowo/odluzniacz_start testowo/odluzniacz testowo/odluzniacz_stop 60
+  horn1: testowo/syrena_niska_start testowo/syrena_niska testowo/syrena_niska_stop 900
+  horn2: testowo/syrena_wysoka_start testowo/syrena_wysoka testowo/syrena_wysoka_stop 900
+  pantographup: testowo/pantograf_gora
+  pantographdown: testowo/pantograf_dol
+  compressor: testowo/sprezarka_start testowo/sprezarka testowo/sprezarka_stop 100
+  converter: testowo/przetwornica_start testowo/przetwornica testowo/przetwornica_stop 80
+  dooropen: testowo/drzwi_otwieranie
+  doorclose: testowo/drzwi_zamykanie
+  outernoise: testowo/szum_jazdy 1 0 0.5 0.6
+endsounds
+internaldata:
+
+cab1definition:
+  cablight: 60 56 48 150 140 120 80 74 62
+  -1.35 1.45 5.2 1.35 1.45 7
+  driver1angle: 0 -8
+  driver1pos: -0.65 3.1 5.75
+  driver1sitpos: -0.65 2.72 6.05
+  cab1model: tek4_kabina1.t3d
+  tachometer: wsk_predkosc rot 0.0046875 0 0
+  hvcurrent1: wsk_prad rot 0.0009375 0 0
+  hvoltage: wsk_napiecie rot 0.0001875 0 0
+  brakepress: wsk_cylinder rot 1.25 0 0
+  pipepress: wsk_przewod rot 0.75 0 0
+  compressor: wsk_zbiornik rot 0.625 0 0
+  lvoltage: wsk_bateria rot 0.0046875 0 0
+  mainctrl: nastawnik_glowny rot 0.03125 0 0
+  scndctrl: bocznik rot 0.0833333 0 0
+  dirkey: kierunek rot 0.1111111 0 0
+  brakectrl: hamulec_zespolony rot 0.0555556 0 0
+  localbrake: hamulec_pomocniczy rot 0.25 0 0
+  security_reset_bt: przycisk_security mov -0.009 0 0
+  horn_bt: przycisk_horn mov -0.009 0 0
+  sand_bt: przycisk_sand mov -0.009 0 0
+  releaser_bt: przycisk_releaser mov -0.009 0 0
+  antislip_bt: przycisk_antislip mov -0.009 0 0
+  main_on_bt: przycisk_main_on mov -0.009 0 0
+  main_off_bt: przycisk_main_off mov -0.009 0 0
+  stlinoff_bt: przycisk_contactors mov -0.009 0 0
+  fuse_bt: przycisk_fuse mov -0.009 0 0
+  battery_sw: przelacznik_battery rot 0.1222222 0 0
+  pantfront_sw: przelacznik_pant_front rot 0.1222222 0 0
+  pantrear_sw: przelacznik_pant_rear rot 0.1222222 0 0
+  converter_sw: przelacznik_converter rot 0.1222222 0 0
+  compressor_sw: przelacznik_compressor rot 0.1222222 0 0
+  trainheating_sw: przelacznik_heating rot 0.1222222 0 0
+  door_left_sw: przelacznik_door_left rot 0.1222222 0 0
+  door_right_sw: przelacznik_door_right rot 0.1222222 0 0
+  upperlight_sw: przelacznik_lamp_top rot 0.1222222 0 0
+  leftlight_sw: przelacznik_lamp_left rot 0.1222222 0 0
+  rightlight_sw: przelacznik_lamp_right rot 0.1222222 0 0
+  leftend_sw: przelacznik_end_left rot 0.1222222 0 0
+  rightend_sw: przelacznik_end_right rot 0.1222222 0 0
+  cablight_sw: przelacznik_cab_light rot 0.1222222 0 0
+  instrumentlight_sw: przelacznik_desk_light rot 0.1222222 0 0
+  i-mainbreaker: lampka_wylacznik
+  i-contactors: lampka_styczniki
+  i-resistors: lampka_opory
+  i-converter: lampka_przetwornica
+  i-compressor: lampka_sprezarka
+  i-slippery: lampka_poslizg
+  i-motor_ovld: lampka_nadmiar
+  i-trainheating: lampka_ogrzewanie
+  i-security_aware: lampka_czuwak
+  i-security_cabsignal: lampka_samoczynne
+  i-door_left: lampka_drzwi_l
+  i-door_right: lampka_drzwi_p
+  clock: analog
+
+cab2definition:
+  cablight: 60 56 48 150 140 120 80 74 62
+  -1.35 1.45 -7 1.35 1.45 -5.2
+  driver2angle: 0 -8
+  driver2pos: 0.65 3.1 -5.75
+  driver2sitpos: 0.65 2.72 -6.05
+  cab2model: tek4_kabina2.t3d
+  tachometer: wsk_predkosc rot 0.0046875 0 0
+  hvcurrent1: wsk_prad rot 0.0009375 0 0
+  hvoltage: wsk_napiecie rot 0.0001875 0 0
+  brakepress: wsk_cylinder rot 1.25 0 0
+  pipepress: wsk_przewod rot 0.75 0 0
+  compressor: wsk_zbiornik rot 0.625 0 0
+  lvoltage: wsk_bateria rot 0.0046875 0 0
+  mainctrl: nastawnik_glowny rot 0.03125 0 0
+  scndctrl: bocznik rot 0.0833333 0 0
+  dirkey: kierunek rot 0.1111111 0 0
+  brakectrl: hamulec_zespolony rot 0.0555556 0 0
+  localbrake: hamulec_pomocniczy rot 0.25 0 0
+  security_reset_bt: przycisk_security mov -0.009 0 0
+  horn_bt: przycisk_horn mov -0.009 0 0
+  sand_bt: przycisk_sand mov -0.009 0 0
+  releaser_bt: przycisk_releaser mov -0.009 0 0
+  antislip_bt: przycisk_antislip mov -0.009 0 0
+  main_on_bt: przycisk_main_on mov -0.009 0 0
+  main_off_bt: przycisk_main_off mov -0.009 0 0
+  stlinoff_bt: przycisk_contactors mov -0.009 0 0
+  fuse_bt: przycisk_fuse mov -0.009 0 0
+  battery_sw: przelacznik_battery rot 0.1222222 0 0
+  pantfront_sw: przelacznik_pant_front rot 0.1222222 0 0
+  pantrear_sw: przelacznik_pant_rear rot 0.1222222 0 0
+  converter_sw: przelacznik_converter rot 0.1222222 0 0
+  compressor_sw: przelacznik_compressor rot 0.1222222 0 0
+  trainheating_sw: przelacznik_heating rot 0.1222222 0 0
+  door_left_sw: przelacznik_door_left rot 0.1222222 0 0
+  door_right_sw: przelacznik_door_right rot 0.1222222 0 0
+  upperlight_sw: przelacznik_lamp_top rot 0.1222222 0 0
+  leftlight_sw: przelacznik_lamp_left rot 0.1222222 0 0
+  rightlight_sw: przelacznik_lamp_right rot 0.1222222 0 0
+  leftend_sw: przelacznik_end_left rot 0.1222222 0 0
+  rightend_sw: przelacznik_end_right rot 0.1222222 0 0
+  cablight_sw: przelacznik_cab_light rot 0.1222222 0 0
+  instrumentlight_sw: przelacznik_desk_light rot 0.1222222 0 0
+  i-mainbreaker: lampka_wylacznik
+  i-contactors: lampka_styczniki
+  i-resistors: lampka_opory
+  i-converter: lampka_przetwornica
+  i-compressor: lampka_sprezarka
+  i-slippery: lampka_poslizg
+  i-motor_ovld: lampka_nadmiar
+  i-trainheating: lampka_ogrzewanie
+  i-security_aware: lampka_czuwak
+  i-security_cabsignal: lampka_samoczynne
+  i-door_left: lampka_drzwi_l
+  i-door_right: lampka_drzwi_p
+  clock: analog

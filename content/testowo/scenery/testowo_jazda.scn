@@ -1,0 +1,57 @@
+//$n Testowo: Pierwsza jazda / First drive
+//$d Poprowadź pociąg osobowy 101 z Testowa do Próbowic: lokomotywa TEK-4 i dwa wagony, 3 kilometry, jeden tunel i jeden przejazd.
+//$d Semafor wyjazdowy podaje sygnał zezwalający o 10:03, odjazd o 10:05.
+//$d Drive the passenger train 101 from Testowo to Próbowice: a TEK-4 locomotive and two coaches, 3 kilometres, one tunnel and one level crossing.
+//$d The exit signal clears at 10:03, the departure is at 10:05.
+//$i testowo_jazda.png
+//$l RuSzyna
+// CC0. Written by content/generator, change that instead.
+
+atmo 0.60 0.74 0.90 900 4000 0.72 0.80 0.88 0.25 endatmo
+sky none endsky
+time 10:00 6:00 19:30 endtime
+camera -5.2 3.21 30 -1.7 -172.2 0 0 endcamera
+
+include testowo/teren.inc end
+include testowo/tory.inc end
+include testowo/siec.inc end
+include testowo/sygnaly.inc end
+include testowo/przejazd.inc end
+include testowo/stacja_a.inc end
+include testowo/stacja_b.inc end
+include testowo/szlak.inc end
+include testowo/przyroda.inc end
+
+// signals which clear at a time of the day
+node -1 0 te_o_1003 eventlauncher 0 0 0 -1 none 1003 te_a_wyjazd1 none end
+
+FirstInit
+
+trainset te101 te_t1_0300 170 0.1
+//$o Lokomotywa TEK-4 i dwa wagony TWP-2
+//$o Locomotive TEK-4 with two coaches TWP-2
+assignment
+ pl "Zabierz podróżnych i odjedź o 10:05, gdy semafor wskaże jazdę. Na szlaku przestrzegaj wskaźników ograniczenia prędkości, przed przejazdem użyj syreny. Zatrzymaj się w Próbowicach przy wskaźniku W4 o 10:10."
+ en "Take the passengers and leave at 10:05, when the signal is clear. Keep to the speed boards on the line and sound the horn before the level crossing. Stop at Próbowice at the W4 board at 10:10."
+endassignment
+node -1 0 TEK4-007 dynamic testowo tek4_sliwka tek4 0 headdriver 99 0 enddynamic
+node -1 0 TWP2-011 dynamic testowo twp2_wilga twp2a 0 nobody 115 24 passengers enddynamic
+node -1 0 TWP2-012 dynamic testowo twp2_wilga twp2b 0 nobody 0 17 passengers enddynamic
+endtrainset
+
+trainset none te_a_t3_0290 60 0
+//$o Odstawione wagony towarowe
+//$o Freight wagons, parked
+node -1 0 TWE1-0231 dynamic testowo twe1_rdza twe1 0 nobody 3 24 coal enddynamic
+node -1 0 TWE1-0232 dynamic testowo twe1_rdza twe1 0 nobody 3 0 enddynamic
+node -1 0 TWK1-0417 dynamic testowo twk1_oliwka twk1 0 nobody 0 10 crates enddynamic
+endtrainset
+
+trainset none te_b_t2_3350 110 0
+//$o Pociąg towarowy w Próbowicach
+//$o Freight train at Próbowice
+node -1 0 TWK1-0420 dynamic testowo twk1_oliwka twk1 0 nobody 3 12 parcels enddynamic
+node -1 0 TWE1-0240 dynamic testowo twe1_rdza twe1 0 nobody 3 22 coal enddynamic
+node -1 0 TWE1-0241 dynamic testowo twe1_rdza twe1 0 nobody 3 26 coal enddynamic
+node -1 0 TEK4-012 dynamic testowo tek4_mieta tek4 0 nobody 0 0 enddynamic
+endtrainset

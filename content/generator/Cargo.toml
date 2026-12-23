@@ -20,6 +20,9 @@ png = "0.18.0"
 
 [dev-dependencies]
 rsz-core = { path = "../../crates/rsz-core" }
+rsz-model = { path = "../../crates/rsz-model" }
+rsz-scenery = { path = "../../crates/rsz-scenery" }
 rsz-text = { path = "../../crates/rsz-text" }
 rsz-texture = { path = "../../crates/rsz-texture" }
+rsz-vehicle-def = { path = "../../crates/rsz-vehicle-def" }
 rsz-walk = { path = "../../crates/rsz-walk" }

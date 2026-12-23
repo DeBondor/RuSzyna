@@ -1,0 +1,5 @@
+texture1: testowo/brzoza
+winter:
+{
+  texture1: testowo/brzoza_zima
+}

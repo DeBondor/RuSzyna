@@ -1,0 +1,5 @@
+texture1: testowo/podsypka_zwr
+winter:
+{
+  texture1: testowo/podsypka_zwr_zima
+}

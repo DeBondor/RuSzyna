@@ -1,0 +1,54 @@
+//$n Testowo: Spacer / A walk
+//$d Stoisz na peronie w Testowie obok pociągu 103. Wsiądź i przejdź się po wagonach, wejdź na kładkę albo zostań i popatrz: pociąg odjeżdża o 10:15.
+//$d Później z Próbowic przyjeżdża pociąg towarowy.
+//$d You stand on the platform at Testowo beside the train 103. Get on and walk through the coaches, climb the footbridge, or stay and watch: the train leaves at 10:15.
+//$d Later a freight train comes from Próbowice.
+//$i testowo_spacer.png
+//$l RuSzyna
+// CC0. Written by content/generator, change that instead.
+
+atmo 0.60 0.74 0.90 900 4000 0.72 0.80 0.88 0.25 endatmo
+sky none endsky
+time 10:05 6:00 19:30 endtime
+camera -4.1 2.61 53 0 -170.5 0 0 endcamera
+
+include testowo/teren.inc end
+include testowo/tory.inc end
+include testowo/siec.inc end
+include testowo/sygnaly.inc end
+include testowo/przejazd.inc end
+include testowo/stacja_a.inc end
+include testowo/stacja_b.inc end
+include testowo/szlak.inc end
+include testowo/przyroda.inc end
+
+// signals which clear at a time of the day
+node -1 0 te_o_1013 eventlauncher 0 0 0 -1 none 1013 te_a_wyjazd1 none end
+node -1 0 te_o_1024 eventlauncher 0 0 0 -1 none 1024 te_b_wyjazd2 none end
+
+FirstInit
+
+trainset te103 te_t1_0300 170 0.1
+//$o Lokomotywa TEK-4 i dwa wagony TWP-2
+//$o Locomotive TEK-4 with two coaches TWP-2
+node -1 0 TEK4-007 dynamic testowo tek4_sliwka tek4 0 headdriver 99 0 enddynamic
+node -1 0 TWP2-011 dynamic testowo twp2_wilga twp2a 0 nobody 115 24 passengers enddynamic
+node -1 0 TWP2-012 dynamic testowo twp2_wilga twp2b 0 nobody 0 17 passengers enddynamic
+endtrainset
+
+trainset none te_a_t3_0290 60 0
+//$o Odstawione wagony towarowe
+//$o Freight wagons, parked
+node -1 0 TWE1-0231 dynamic testowo twe1_rdza twe1 0 nobody 3 24 coal enddynamic
+node -1 0 TWE1-0232 dynamic testowo twe1_rdza twe1 0 nobody 3 0 enddynamic
+node -1 0 TWK1-0417 dynamic testowo twk1_oliwka twk1 0 nobody 0 10 crates enddynamic
+endtrainset
+
+trainset te602 te_b_t2_3350 110 0.1
+//$o Pociąg towarowy w Próbowicach
+//$o Freight train at Próbowice
+node -1 0 TWK1-0420 dynamic testowo twk1_oliwka twk1 0 nobody 3 12 parcels enddynamic
+node -1 0 TWE1-0240 dynamic testowo twe1_rdza twe1 0 nobody 3 22 coal enddynamic
+node -1 0 TWE1-0241 dynamic testowo twe1_rdza twe1 0 nobody 3 26 coal enddynamic
+node -1 0 TEK4-012 dynamic testowo tek4_mieta tek4 0 reardriver 0 0 enddynamic
+endtrainset

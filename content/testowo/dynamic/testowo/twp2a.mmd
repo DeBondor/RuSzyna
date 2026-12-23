@@ -1,0 +1,26 @@
+// twp2a, written by content-generator.
+models: twp2.t3d
+  animations: 4 4 0 4 2 0 0 0 0 0 -1
+  lowpolyinterior: twp2a_wnetrze.t3d
+  animwheelprefix: wheel
+  animdoorprefix: door
+endmodels
+locations:
+  doors: -7.9 both 7.9 both end
+  bogies: -7.1 7.1 end
+endlocations
+// the sounds have names, but no files yet
+sounds:
+  wheel_clatter: 25
+    -8.35 testowo/stukot
+    -5.85 testowo/stukot
+    5.85 testowo/stukot
+    8.35 testowo/stukot
+  end
+  brake: testowo/hamulec 100 1 0
+  unbrake: testowo/luzowanie 60
+  departuresignal: testowo/sygnal_odjazdu testowo/sygnal_odjazdu testowo/sygnal_odjazdu 40
+  dooropen: testowo/drzwi_otwieranie
+  doorclose: testowo/drzwi_zamykanie
+  outernoise: testowo/szum_jazdy 1 0 0.5 0.6
+endsounds

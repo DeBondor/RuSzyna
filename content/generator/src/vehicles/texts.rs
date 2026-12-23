@@ -6,7 +6,8 @@
 
 use std::fmt::Write;
 
-use super::coach::{self, Inside};
+use super::coach;
+use super::inside::{self, Inside};
 use super::{cab, loco, wagons};
 use crate::math::{V3, num};
 
@@ -20,10 +21,10 @@ pub fn all() -> Vec<Text> {
         own("tek4.fiz", loco_fiz()),
         own("tek4.mmd", loco_mmd()),
         own("tek4.walk.toml", loco_walk()),
-        own("twp2a.fiz", coach_fiz("siedzenia otwarte / open saloon", 80)),
+        own("twp2a.fiz", coach_fiz("siedzenia otwarte / open saloon", 64)),
         own("twp2a.mmd", coach_mmd("twp2a")),
         own("twp2a.walk.toml", coach_walk(Inside::Open)),
-        own("twp2b.fiz", coach_fiz("przedzialy / compartments", 64)),
+        own("twp2b.fiz", coach_fiz("przedzialy / compartments", 48)),
         own("twp2b.mmd", coach_mmd("twp2b")),
         own("twp2b.walk.toml", coach_walk(Inside::Compartments)),
         own("twe1.fiz", wagon_fiz(&OPEN)),
@@ -72,7 +73,7 @@ fn loco_fiz() -> String {
          ControlType=tek4\n\
          \n\
          Cntrl. BrakeSystem=Pneumatic BCPN=6 BDelay1=20 BDelay2=8 BDelay3=42 BDelay4=20 BrakeDelays=GPR BrakeHandle=FV4a \
-         LocBrakeHandle=FD1 LocalBrake=PneumaticBrake ManualBrake=Yes ASB=Manual DynamicBrake=No MCPN={positions} SCPN=3 \
+         LocBrakeHandle=FD1 LocalBrake=PneumaticBrake ManualBrake=Yes ASB=Manual MCPN={positions} SCPN=3 \
          AutoRelay=No IniCDelay=0.4 SCDelay=0.25 SCDDelay=0.06 MaxTachoSpeed=150\n\
          {table}\n\
          Security: AwareSystem=Active,CabSignal AwareMinSpeed=12 AwareDelay=60 SoundSignalDelay=3 EmergencyBrakeDelay=3 \
@@ -80,7 +81,7 @@ fn loco_fiz() -> String {
          Clima: Heating=Main\n\
          Light: Light=Generator LGeneratorEngine=Main LMaxVoltage=110 LMaxCurrent=120 AlterLight=Accumulator AlterLCap=160 \
          AlterLRS=Generator AlterLMaxVoltage=110\n\
-         Power: EnginePower=CurrentCollector CollectorsNo=2 MaxVoltage=3600 MaxCurrent=1300 MinH=0.45 MaxH=2.25 CSW=1.35 \
+         Power: EnginePower=CurrentCollector MaxVoltage=3600 MaxCurrent=1300 MinH=0.45 MaxH=2.25 CSW=1.35 \
          MinV=1800 MinPress=3.5 MaxPress=5.0 PhysicalLayout=3\n\
          Engine: EngineType=ElectricSeriesMotor Volt=1500 Trans=19:73 WindingRes=0.2 nmax=2150\n\
          \n\
@@ -246,8 +247,11 @@ fn loco_mmd() -> String {
 }
 
 fn loco_walk() -> String {
-    let mut out =
-        String::from("# TEK-4: what one can walk through. Written by content-generator.\nversion = 1\n");
+    let mut out = String::from(
+        "# TEK-4: what one can walk through. Written by content-generator.\nversion = 1\n\n\
+         # everything is listed here, so nothing needs to be guessed\n[guess]\ndoors = false\npassages = false\n\
+         seats = false\nladders = false\n",
+    );
     let middle = (loco::DOOR.0 + loco::DOOR.1) * 0.5;
     let width = loco::DOOR.1 - loco::DOOR.0;
     let height = loco::DOOR.2 - loco::FLOOR;
@@ -340,9 +344,11 @@ fn coach_mmd(name: &str) -> String {
     )
 }
 
-fn coach_walk(inside: Inside) -> String {
-    let mut out =
-        String::from("# TWP-2: what one can walk through. Written by content-generator.\nversion = 1\n");
+fn coach_walk(kind: Inside) -> String {
+    let mut out = String::from(
+        "# TWP-2: what one can walk through. Written by content-generator.\nversion = 1\n\n\
+         # the doors are found by their names in the .mmd\n[guess]\npassages = false\nseats = false\nladders = false\n",
+    );
     for (end, sign) in [("front", 1.0), ("rear", -1.0)] {
         let _ = write!(
             out,
@@ -350,7 +356,7 @@ fn coach_walk(inside: Inside) -> String {
             place(0.0, sign * coach::HALF, coach::FLOOR),
         );
     }
-    for (i, seat) in coach::seats(inside).iter().enumerate() {
+    for (i, seat) in inside::seats(kind).iter().enumerate() {
         let _ = write!(
             out,
             "\n[[seat]]\nname = \"miejsce{}\"\nposition = {}\nfacing = {}\neye = 1.2\ncushion = 0.46\n",

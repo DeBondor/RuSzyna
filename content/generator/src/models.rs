@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The models of the scenery and the names they are placed by.
 
+use crate::around;
 use crate::buildings::{self as b, House};
 use crate::mesh::Model;
 use crate::palette::cell;
@@ -101,17 +102,17 @@ pub fn all() -> BTreeMap<String, Model> {
     add("lawka", b::bench());
     add("kosz", b::bin());
     add("wiata", b::shelter());
-    add("lipa_1", b::tree("testowo/lipa", 9.0, 8.0));
-    add("lipa_2", b::tree("testowo/lipa", 12.5, 11.0));
-    add("brzoza_1", b::tree("testowo/brzoza", 8.0, 6.0));
-    add("brzoza_2", b::tree("testowo/brzoza", 11.0, 7.5));
-    add("swierk_1", b::tree("testowo/swierk", 10.0, 4.5));
-    add("swierk_2", b::tree("testowo/swierk", 15.0, 6.5));
-    add("krzak", b::tree("testowo/krzak", 1.7, 2.2));
-    add("siatka", b::fence());
-    add("auto_1", b::car(cell::RED));
-    add("auto_2", b::car(cell::BLUE));
-    add("auto_3", b::car(cell::LIGHT_GREY));
+    add("lipa_1", around::tree("testowo/lipa", 9.0, 8.0));
+    add("lipa_2", around::tree("testowo/lipa", 12.5, 11.0));
+    add("brzoza_1", around::tree("testowo/brzoza", 8.0, 6.0));
+    add("brzoza_2", around::tree("testowo/brzoza", 11.0, 7.5));
+    add("swierk_1", around::tree("testowo/swierk", 10.0, 4.5));
+    add("swierk_2", around::tree("testowo/swierk", 15.0, 6.5));
+    add("krzak", around::tree("testowo/krzak", 1.7, 2.2));
+    add("siatka", around::fence());
+    add("auto_1", around::car(cell::RED));
+    add("auto_2", around::car(cell::BLUE));
+    add("auto_3", around::car(cell::LIGHT_GREY));
     out
 }
 

@@ -4,6 +4,7 @@
 pub mod cab;
 pub mod coach;
 pub mod dials;
+pub mod inside;
 pub mod loco;
 pub mod running;
 pub mod skins;
@@ -25,8 +26,8 @@ pub fn models() -> Vec<(&'static str, Model)> {
         ("tek4_kabina1", cab::cab(1)),
         ("tek4_kabina2", cab::cab(2)),
         ("twp2", coach::exterior()),
-        ("twp2a_wnetrze", coach::interior(coach::Inside::Open)),
-        ("twp2b_wnetrze", coach::interior(coach::Inside::Compartments)),
+        ("twp2a_wnetrze", inside::interior(inside::Inside::Open)),
+        ("twp2b_wnetrze", inside::interior(inside::Inside::Compartments)),
         ("twe1", wagons::open()),
         ("twe1_wegiel", wagons::coal()),
         ("twk1", wagons::covered()),
@@ -51,7 +52,7 @@ pub fn write(out: &mut Files) -> Result<(), png::EncodingError> {
         texture(l.skin, &skins::picture(l))?;
     }
     texture(cab::TEXTURE, &dials::picture())?;
-    texture(coach::TEXTURE, &coach::picture())?;
+    texture(inside::TEXTURE, &inside::picture())?;
     texture(wagons::COAL, &wagons::coal_picture())?;
     for (name, text) in texts::all() {
         out.insert(format!("{folder}/{name}"), text.into_bytes());

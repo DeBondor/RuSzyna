@@ -1,0 +1,95 @@
+# TEK-4: what one can walk through. Written by content-generator.
+version = 1
+
+# everything is listed here, so nothing needs to be guessed
+[guess]
+doors = false
+passages = false
+seats = false
+ladders = false
+
+[[door]]
+name = "drzwi_kabiny1"
+kind = "manual"
+submodels = ["drzwi_kabiny1"]
+position = [1.42, 1.45, 5.525]
+facing = "left"
+width = 0.65
+height = 1.85
+
+[[ladder]]
+name = "stopnie1"
+door = "drzwi_kabiny1"
+bottom = [1.54, 0.45, 5.525]
+top = [0.97, 1.45, 5.525]
+
+[[door]]
+name = "drzwi_kabiny2"
+kind = "manual"
+submodels = ["drzwi_kabiny2"]
+position = [-1.42, 1.45, 5.525]
+facing = "right"
+width = 0.65
+height = 1.85
+
+[[ladder]]
+name = "stopnie2"
+door = "drzwi_kabiny2"
+bottom = [-1.54, 0.45, 5.525]
+top = [-0.97, 1.45, 5.525]
+
+[[seat]]
+name = "maszynista1"
+position = [-0.65, 1.45, 5.97]
+facing = 0
+eye = 1.27
+cushion = 0.5
+driver = 1
+
+[[door]]
+name = "drzwi_maszynowni1"
+kind = "interior"
+submodels = ["drzwi_maszynowni1"]
+
+[[door]]
+name = "drzwi_kabiny3"
+kind = "manual"
+submodels = ["drzwi_kabiny3"]
+position = [1.42, 1.45, -5.525]
+facing = "left"
+width = 0.65
+height = 1.85
+
+[[ladder]]
+name = "stopnie3"
+door = "drzwi_kabiny3"
+bottom = [1.54, 0.45, -5.525]
+top = [0.97, 1.45, -5.525]
+
+[[door]]
+name = "drzwi_kabiny4"
+kind = "manual"
+submodels = ["drzwi_kabiny4"]
+position = [-1.42, 1.45, -5.525]
+facing = "right"
+width = 0.65
+height = 1.85
+
+[[ladder]]
+name = "stopnie4"
+door = "drzwi_kabiny4"
+bottom = [-1.54, 0.45, -5.525]
+top = [-0.97, 1.45, -5.525]
+
+[[seat]]
+name = "maszynista2"
+position = [0.65, 1.45, -5.97]
+facing = 180
+eye = 1.27
+cushion = 0.5
+driver = 2
+
+[[door]]
+name = "drzwi_maszynowni2"
+kind = "interior"
+submodels = ["drzwi_maszynowni2"]

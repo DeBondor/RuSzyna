@@ -1,0 +1,5 @@
+texture1: testowo/dachowka
+winter:
+{
+  texture1: testowo/dachowka_zima
+}

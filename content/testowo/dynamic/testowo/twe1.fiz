@@ -1,0 +1,8 @@
+// TWE-1: an invented open freight wagon. Written by content-generator.
+Param. Category=train M=12500 Mred=700 Vmax=100 PWR=0
+Load: LoadAccepted=coal MaxLoad=26 OverLoadFactor=0.1 LoadSpeed=2 UnLoadSpeed=1
+Dimensions: L=10.4 H=2.85 W=2.90 Cx=0.6 CoGH=1.2 Floor=1.24
+Wheels: D=0.920 Tw=1.435 AIM=240 Axle=1'1 BearingType=Roll Ad=0 Bd=5.4 Rmin=75
+Brake: BrakeValve=ESt3 NBpA=4 MBF=52 MaxBP=3.8 TareMaxBP=1.9 BCN=1 BCR=0.15 BCD=0.10 BCM=9.4 BCS=1.4 BSA=0.4 BRE=0.85 BM=P10-Bg Vv=0.06 HiPP=5.0 LoPP=3.4
+BuffCoupl. CType=Screw kB=6000 DmaxB=0.105 FmaxB=590 kC=4200 DmaxC=0.10 FmaxC=850 beta=0.5 AllowedFlag=35
+Cntrl. BrakeSystem=Pneumatic BDelay1=24 BDelay2=7 BDelay3=50 BDelay4=22 BrakeDelays=GP LocalBrake=ManualBrake ManualBrake=Yes MaxBPMass=36000

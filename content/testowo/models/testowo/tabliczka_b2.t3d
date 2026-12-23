@@ -1,0 +1,56 @@
+parent: none
+type: mesh
+name: tabliczka
+anim: false
+ambient: 255 255 255
+diffuse: 255 255 255
+specular: 20 20 20
+selfillum: false
+wire: false
+wiresize: 1
+opacity: 100
+map: testowo/znaki
+maxdistance: -1
+mindistance: 0
+transform:
+1 0 0 0
+0 1 0 0
+0 0 1 0
+0 0 0 1
+numverts: 6
+0
+-0.2 -0.1 2.6 0.4385 0.3135
+0.2 -0.1 2.6 0.499 0.3135
+0.2 -0.1 3 0.499 0.374
+0
+-0.2 -0.1 2.6 0.4385 0.3135
+0.2 -0.1 3 0.499 0.374
+-0.2 -0.1 3 0.4385 0.374
+parent: none
+type: mesh
+name: tyl
+anim: false
+ambient: 255 255 255
+diffuse: 255 255 255
+specular: 20 20 20
+selfillum: false
+wire: false
+wiresize: 1
+opacity: 100
+map: testowo/przedmioty
+maxdistance: -1
+mindistance: 0
+transform:
+1 0 0 0
+0 1 0 0
+0 0 1 0
+0 0 0 1
+numverts: 6
+0
+0.2 -0.08 2.6 0.21 0.96
+-0.2 -0.08 2.6 0.23 0.96
+-0.2 -0.08 3 0.23 0.98
+0
+0.2 -0.08 2.6 0.21 0.96
+-0.2 -0.08 3 0.23 0.98
+0.2 -0.08 3 0.21 0.98

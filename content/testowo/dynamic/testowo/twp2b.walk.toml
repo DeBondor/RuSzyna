@@ -1,0 +1,356 @@
+# TWP-2: what one can walk through. Written by content-generator.
+version = 1
+
+# the doors are found by their names in the .mmd
+[guess]
+passages = false
+seats = false
+ladders = false
+
+[[gangway]]
+end = "front"
+position = [0, 1.15, 10]
+width = 0.9
+height = 2
+
+[[gangway]]
+end = "rear"
+position = [0, 1.15, -10]
+width = 0.9
+height = 2
+
+[[seat]]
+name = "miejsce1"
+position = [0.13, 1.15, -6.09]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce2"
+position = [-0.45, 1.15, -6.09]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce3"
+position = [-1.03, 1.15, -6.09]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce4"
+position = [0.13, 1.15, -5.11]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce5"
+position = [-0.45, 1.15, -5.11]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce6"
+position = [-1.03, 1.15, -5.11]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce7"
+position = [0.13, 1.15, -4.49]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce8"
+position = [-0.45, 1.15, -4.49]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce9"
+position = [-1.03, 1.15, -4.49]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce10"
+position = [0.13, 1.15, -3.51]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce11"
+position = [-0.45, 1.15, -3.51]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce12"
+position = [-1.03, 1.15, -3.51]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce13"
+position = [0.13, 1.15, -2.89]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce14"
+position = [-0.45, 1.15, -2.89]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce15"
+position = [-1.03, 1.15, -2.89]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce16"
+position = [0.13, 1.15, -1.91]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce17"
+position = [-0.45, 1.15, -1.91]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce18"
+position = [-1.03, 1.15, -1.91]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce19"
+position = [0.13, 1.15, -1.29]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce20"
+position = [-0.45, 1.15, -1.29]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce21"
+position = [-1.03, 1.15, -1.29]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce22"
+position = [0.13, 1.15, -0.31]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce23"
+position = [-0.45, 1.15, -0.31]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce24"
+position = [-1.03, 1.15, -0.31]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce25"
+position = [0.13, 1.15, 0.31]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce26"
+position = [-0.45, 1.15, 0.31]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce27"
+position = [-1.03, 1.15, 0.31]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce28"
+position = [0.13, 1.15, 1.29]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce29"
+position = [-0.45, 1.15, 1.29]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce30"
+position = [-1.03, 1.15, 1.29]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce31"
+position = [0.13, 1.15, 1.91]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce32"
+position = [-0.45, 1.15, 1.91]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce33"
+position = [-1.03, 1.15, 1.91]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce34"
+position = [0.13, 1.15, 2.89]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce35"
+position = [-0.45, 1.15, 2.89]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce36"
+position = [-1.03, 1.15, 2.89]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce37"
+position = [0.13, 1.15, 3.51]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce38"
+position = [-0.45, 1.15, 3.51]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce39"
+position = [-1.03, 1.15, 3.51]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce40"
+position = [0.13, 1.15, 4.49]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce41"
+position = [-0.45, 1.15, 4.49]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce42"
+position = [-1.03, 1.15, 4.49]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce43"
+position = [0.13, 1.15, 5.11]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce44"
+position = [-0.45, 1.15, 5.11]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce45"
+position = [-1.03, 1.15, 5.11]
+facing = 0
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce46"
+position = [0.13, 1.15, 6.09]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce47"
+position = [-0.45, 1.15, 6.09]
+facing = 180
+eye = 1.2
+cushion = 0.46
+
+[[seat]]
+name = "miejsce48"
+position = [-1.03, 1.15, 6.09]
+facing = 180
+eye = 1.2
+cushion = 0.46
