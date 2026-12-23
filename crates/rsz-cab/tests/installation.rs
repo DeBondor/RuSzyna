@@ -4,7 +4,6 @@
 mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use rayon::prelude::*;
 use rsz_cab::hands::commands_of;
@@ -13,7 +12,7 @@ use rsz_input::{Command, Phase};
 use rsz_physics::VehicleDefinition;
 use rsz_vehicle_def::cab::{CabPlace, Control};
 use rsz_vehicle_def::fiz::Couplings;
-use support::{Disk, Models, Trip, installation, kit, vehicle};
+use support::{Disk, Models, Trip, definitions, installation, kit, vehicle};
 
 /// What was found of one folder of vehicles.
 #[derive(Default)]
@@ -46,24 +45,6 @@ impl Found {
         self.faults.extend(other.faults);
         self
     }
-}
-
-fn definitions(root: &Path) -> BTreeMap<String, Vec<String>> {
-    let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for entry in walkdir::WalkDir::new(root).into_iter().flatten() {
-        let path = entry.path();
-        if !path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("mmd")) {
-            continue;
-        }
-        let has_physics = path.with_extension("fiz").is_file();
-        let below = path.strip_prefix(root).ok().map(|below| below.with_extension(""));
-        if let Some(below) = below.as_deref().and_then(Path::to_str).filter(|_| has_physics) {
-            let below = below.replace('\\', "/");
-            let folder = below.rsplit_once('/').map_or("", |(folder, _)| folder).to_owned();
-            folders.entry(folder).or_default().push(below);
-        }
-    }
-    folders
 }
 
 /// A needle, a counter or a wiper: nothing to be worked.

@@ -15,7 +15,7 @@ use rsz_pyhost::state::{
     self, CabState, Car, Compressor, DieselState, Drive, Driver, InductionState, Inverter, Journey, World,
 };
 use rsz_vehicle_def::cab::{CabDef, Control, ScreenDef};
-use rsz_vehicle_def::fiz::{Couplings, EngineKind, SourceKind, Start};
+use rsz_vehicle_def::fiz::{Couplings, EngineKind, SourceKind};
 use rsz_vehicle_def::screens::{Language, Screen};
 
 use crate::cab::{Cab, CabSettings};
@@ -331,7 +331,7 @@ fn screen_car(vehicle: &Vehicle, on: End) -> Car {
         is_slipping: state.body.wheels.slipping,
         pantographs: has_pantographs.then(|| End::BOTH.map(|end| state.electrics.pantographs[end].active)),
         compressor: Compressor {
-            is_allowed: air.supply.compressor.allowed || compressor.start == Start::Automatic,
+            is_allowed: air.supply.compressor.allowed || units::has_automatic_compressor(definition),
             is_running: air.supply.compressor.running,
         },
         has_compressor: compressor.speed > 0.000_01,

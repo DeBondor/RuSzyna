@@ -4,15 +4,16 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rsz_cab::guide::{Act, Advice, Goal, Step};
-use rsz_cab::{Cab, CabInput, CabKit, CabParts, CabSettings, Crew, Surroundings};
-use rsz_core::VehicleId;
+use rsz_cab::{Cab, CabInput, CabKit, CabParts, CabSettings, Crew, Standing, Surroundings};
+use rsz_core::{End, VehicleId};
 use rsz_input::{Command, Language, Phase};
 use rsz_model::{LoadOptions, Model};
 use rsz_physics::rig::Rig;
+use rsz_physics::state::Driver;
 use rsz_physics::{FrameTime, Placement, VehicleDefinition};
 use rsz_text::{Diagnostics, FileBytes, Files};
 use rsz_vehicle_def::cab::{CabDef, CabModel};
@@ -36,6 +37,25 @@ pub fn installation() -> Option<PathBuf> {
         println!("RSZ_MASZYNA_DIR isn't set: nothing to test");
     }
     found
+}
+
+/// The vehicles below a folder which have both of their files, by their folders.
+pub fn definitions(root: &Path) -> BTreeMap<String, Vec<String>> {
+    let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for entry in walkdir::WalkDir::new(root).into_iter().flatten() {
+        let path = entry.path();
+        if !path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("mmd")) {
+            continue;
+        }
+        let has_physics = path.with_extension("fiz").is_file();
+        let below = path.strip_prefix(root).ok().map(|below| below.with_extension(""));
+        if let Some(below) = below.as_deref().and_then(Path::to_str).filter(|_| has_physics) {
+            let below = below.replace('\\', "/");
+            let folder = below.rsplit_once('/').map_or("", |(folder, _)| folder).to_owned();
+            folders.entry(folder).or_default().push(below);
+        }
+    }
+    folders
 }
 
 /// Reads a vehicle by its path below `dynamic`, without an ending.
@@ -148,6 +168,8 @@ impl Trip {
             rig.join_all(couplings);
         }
         rig.step(FrameTime::of_steps(1));
+        // as the crew of the world does it for whoever drives
+        rig.vehicle_mut(vehicles[0]).state.driver = Some(Driver { person: true, primary: true });
         let settings = CabSettings::default();
         let cab = Cab::enter(&mut rig.fleet, vehicles[0], kit, Crew::Person, settings)
             .expect("the vehicle is there");
@@ -228,9 +250,20 @@ impl Trip {
                 self.held = held;
             }
         }
-        if let Act::Press(command) = advice.act {
-            self.send(command, Phase::Press);
-            self.pressed = Some(command);
+        match (advice.act, advice.beside) {
+            (Act::Press(command), None) => {
+                self.send(command, Phase::Press);
+                self.pressed = Some(command);
+            }
+            // he walks there and back in no time
+            (Act::Press(command), Some(vehicle)) => {
+                for phase in [Phase::Press, Phase::Release] {
+                    let standing = Standing::Outside(Some((vehicle, End::Front)));
+                    let input = CabInput { standing, ..CabInput::new(command, phase) };
+                    self.cab.receive(&input, &mut self.rig.fleet);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -261,14 +294,28 @@ impl Trip {
         let skipped = self.log.len().saturating_sub(2 * MOST);
         let shown = self.log.iter().enumerate().filter(|(at, _)| *at < MOST || *at >= MOST + skipped);
         let lines: String = shown.map(|(_, (time, line))| format!("{time:7.1} {line}\n")).collect();
-        let brakes = self.vehicles.iter().map(|id| {
+        lines + &self.brakes()
+    }
+
+    /// The brakes and the motors of every vehicle.
+    pub fn brakes(&self) -> String {
+        let vehicles = self.vehicles.iter().map(|id| {
             let air = &self.rig.state(*id).air;
             let (brakes, levers) = (&air.brakes, &air.brakes.levers);
             let (cylinder, pipe, main) = (brakes.cylinder_pressure, air.brake_pipe.pressure, air.main_pipe.pressure);
             let (hand, handle) = (levers.hand_brake, levers.handle_smooth);
-            format!("    0.0 cylinder {cylinder:.2} pipe {pipe:.2} main {main:.2} hand {hand} handle {handle}\n")
+            let state = self.rig.state(*id);
+            let (body, traction) = (&state.body, &state.traction);
+            let (speed, pull, main) = (body.speed, body.smooth_acceleration, main);
+            let (current, most, force) = (traction.motor_current, traction.max_current, traction.force);
+            format!(
+                "    0.0 cylinder {cylinder:.2} pipe {pipe:.2} main {main:.2} hand {hand} handle {handle} \
+                 speed {speed:.2} acceleration {pull:.2} current {current:.0} of {most} force {force:.0} \
+                 controller {}\n",
+                state.controllers.main
+            )
         });
-        lines + &brakes.collect::<String>()
+        vehicles.collect()
     }
 }
 

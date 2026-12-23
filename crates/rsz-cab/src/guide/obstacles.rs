@@ -8,9 +8,9 @@ use rsz_physics::diesel::state::DieselState;
 use rsz_physics::electrics::main_switch::is_main_circuit_initialised;
 use rsz_physics::electrics::sources::genset_selected;
 use rsz_physics::electrics::trainset_high_voltage;
-use rsz_physics::types::Damage;
+use rsz_physics::types::{Damage, Side};
 use rsz_vehicle_def::cab::Control;
-use rsz_vehicle_def::fiz::{Couplings, DoorControl, EngineKind, Start};
+use rsz_vehicle_def::fiz::{Couplings, DoorControl, EimController, EngineKind, Start};
 
 use super::steps::Obstacle;
 use crate::cab::Cab;
@@ -206,6 +206,10 @@ impl Work<'_> {
             O::WaitsForConverter,
             connectors::held_by_local_converter_switch(kind, state),
         );
+        let doors = [Side::Left, Side::Right].map(|side| state.doors.sides[side].open_permit);
+        let needs_shut = self.controlled_kind().fiz.control.eim_controller != EimController::Direct
+            || self.controlled_kind().engine() == EngineKind::ElectricInductionMotor;
+        note(&mut found, O::DoorsPermitted, needs_shut && doors.contains(&true));
         note(&mut found, O::ParkingBrake, brakes.spring.active);
         note(&mut found, O::HandBrake, brakes.levers.hand_brake > 0);
         note(&mut found, O::BrakesOn, brakes.cylinder_pressure > RELEASED);

@@ -7,8 +7,8 @@ use rsz_core::{End, VehicleId};
 use rsz_physics::couplers::state::Coupled;
 use rsz_physics::doors::closure_of;
 use rsz_physics::types::{BySide, CouplingSet, DoorClosure, Side};
-use rsz_physics::{Fleet, Vehicle};
-use rsz_vehicle_def::fiz::{Couplings, DoorControl, SourceKind, Start};
+use rsz_physics::{Fleet, Vehicle, VehicleDefinition};
+use rsz_vehicle_def::fiz::{CompressorSupply, Couplings, DoorControl, SourceKind, Start};
 
 /// The most vehicles a train is walked along, should its couplings go round in a circle.
 const LONGEST: usize = 1000;
@@ -103,6 +103,13 @@ pub(crate) fn has_pantographs(vehicle: &Vehicle) -> bool {
     let engine = &vehicle.definition().fiz.power.engine;
     engine.kind == SourceKind::CurrentCollector
         && engine.collector().is_some_and(|collector| collector.count > 0)
+}
+
+/// Whether the compressor starts by itself. One driven by the engine always does, whatever the definition says: the original writes
+/// that into the definition.
+pub(crate) fn has_automatic_compressor(definition: &VehicleDefinition) -> bool {
+    let compressor = &definition.fiz.air.compressor;
+    compressor.supply == CompressorSupply::Engine || compressor.start == Start::Automatic
 }
 
 /// Whether a vehicle has an engine the cab can start.
@@ -256,7 +263,7 @@ impl Consist {
             let switched = compressor.allowed && compressor.allowed_locally;
             self.compressor_switched_on |= switched;
             self.compressor_enabled |= switched
-                || (definition.fiz.air.compressor.start == Start::Automatic && compressor.allowed_locally);
+                || (has_automatic_compressor(definition) && compressor.allowed_locally);
         }
         self.motors_overloaded |= state.traction.fuse_blown;
         self.ground_relay_open |= !state.traction.main.relays.ground_holds;

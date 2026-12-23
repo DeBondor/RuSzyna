@@ -135,10 +135,16 @@ told! {
         ReleaseParkingBrake "release_parking_brake" "Release the parking brake" "Zwolnij hamulec postojowy" "It holds the standing train with a spring." "Trzyma stojący pociąg sprężyną.";
         /// The hand brake released.
         ReleaseHandBrake "release_hand_brake" "Release the hand brake" "Zwolnij hamulec ręczny" "Somebody turned it on for the night; turn it back to the end." "Ktoś zaciągnął go na noc; odkręć go do końca.";
+        /// The hand brake of another vehicle released, from the ground beside it.
+        ReleaseOtherHandBrake "release_other_hand_brake" "Release the hand brake of another vehicle" "Zwolnij hamulec ręczny innego pojazdu" "Get out, walk along the train to the vehicle whose hand brake is on, and turn it back to the end." "Wysiądź, przejdź wzdłuż pociągu do pojazdu z zaciągniętym hamulcem ręcznym i odkręć go do końca.";
+        /// The brake cylinders of the locomotive emptied by hand.
+        UseReleaser "use_releaser" "Hold the brake releaser" "Przytrzymaj odluźniacz" "The brake pipe is full, but the brake of the locomotive lets go slowly or not at all: the releaser empties its cylinders." "Przewód hamulcowy jest pełny, ale hamulec lokomotywy luzuje powoli albo wcale: odluźniacz opróżnia jego cylindry.";
         /// The doors closed.
         CloseDoors "close_doors" "Close the doors" "Zamknij drzwi" "Nobody may fall out, and some trains won't start with open doors." "Nikt nie może wypaść, a niektóre pociągi nie ruszą z otwartymi drzwiami.";
         /// The brake of the locomotive released.
         ReleaseLocomotiveBrake "release_locomotive_brake" "Release the brake of the locomotive" "Zluzuj hamulec lokomotywy" "It is the last thing which holds the train." "To ostatnia rzecz, która trzyma pociąg.";
+        /// A gear engaged.
+        SelectGear "select_gear" "Engage a gear" "Włącz bieg" "The gearbox is in neutral, and the engine turns for nothing." "Skrzynia biegów jest na luzie i silnik kręci się na darmo.";
         /// Power.
         GivePower "give_power" "Give some power" "Dodaj mocy" "Move the controller one position and watch the current." "Przestaw nastawnik o jedną pozycję i patrz na prąd.";
         /// Until the train pulls.
@@ -213,7 +219,9 @@ told! {
         HandBrake "hand_brake" "The hand brake is on" "Hamulec ręczny jest zaciągnięty" "Turn it off." "Odkręć go.";
         /// The parking brake.
         ParkingBrake "parking_brake" "The parking brake is on" "Hamulec postojowy jest załączony" "Release it." "Zwolnij go.";
-        /// The brakes hold.
+        /// The doors are free to open.
+        DoorsPermitted "doors_permitted" "The passengers may open the doors" "Pasażerowie mogą otwierać drzwi" "The motors get nothing until that permit is taken back." "Silniki nic nie dostaną, póki nie cofniesz tego zezwolenia.";
+        /// The brakes of the vehicle.
         BrakesOn "brakes_on" "The brakes are on" "Hamulce hamują" "Release the train brake and the one of the locomotive." "Zluzuj hamulec pociągu i lokomotywy.";
         /// The brakes of another vehicle hold.
         OtherVehicleBrakes "other_vehicle_brakes" "The brake of another vehicle is on" "Hamuje inny pojazd w pociągu" "Go along the train: a hand brake may be on." "Obejdź pociąg: gdzieś może być zaciągnięty hamulec ręczny.";

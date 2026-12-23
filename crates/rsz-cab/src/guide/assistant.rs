@@ -6,28 +6,25 @@
 //! his hints. He works the devices directly, though, and a person has the controls of a cab: so each step looks for the control
 //! which does it, in this cab or in the engine room, and a button may have to be held.
 
-use rsz_core::End;
+mod brakes;
+mod pantographs;
+
+use rsz_core::{End, VehicleId};
 use rsz_input::{Command, cab_control};
 use rsz_physics::Fleet;
-use rsz_physics::controllers::{positions, rows};
+use rsz_physics::controllers::{connectors, positions, rows};
 use rsz_physics::electrics::main_switch::is_main_circuit_initialised;
-use rsz_physics::electrics::sources::genset_selected;
 use rsz_physics::types::{Damage, Relays, Side};
 use rsz_vehicle_def::cab::{CabPlace, Control, ControlType};
-use rsz_vehicle_def::fiz::{CompressorSupply, DoorControl, EngineKind, LocalBrakeKind, Start};
+use rsz_vehicle_def::fiz::{CompressorSupply, DoorControl, EimController, EngineKind, Start};
 
 use super::obstacles::{ENOUGH_AIR, RELEASED};
 use super::steps::{Obstacle, Step};
 use crate::cab::{BreakerControl, Cab};
 use crate::commands::{cuts_off, is_hold_coil_lever};
-use crate::units::has_pantographs;
 use crate::update::CONVERTER_RELAY_TIME;
 use crate::work::Work;
 
-/// The small compressor may stop at this pressure \[bar\]: it wouldn't start over 4.8.
-const PUMPED: f64 = 4.6;
-/// The air of the main pipe \[bar\] the pantographs can be fed with again.
-const FEEDS_PANTOGRAPHS: f64 = 4.3;
 /// The speed \[km/h\] from which a train counts as moving.
 const MOVING: f64 = 5.0;
 /// Slower than this \[km/h\] it stands.
@@ -69,6 +66,9 @@ pub struct Advice {
     pub control: Option<Control>,
     /// What stands in the way, or what is being waited for.
     pub obstacles: Vec<Obstacle>,
+    /// The vehicle to walk to and stand beside, for what can't be done from the cab: the command is then given from there
+    /// ([`crate::Standing::Outside`]).
+    pub beside: Option<VehicleId>,
 }
 
 impl Advice {
@@ -78,6 +78,7 @@ impl Advice {
             act: Act::Wait,
             control: None,
             obstacles: Vec::new(),
+            beside: None,
         }
     }
 
@@ -352,45 +353,6 @@ impl Work<'_> {
             .or_else(|| self.breaker())
     }
 
-    fn pantographs(&mut self) -> Option<Advice> {
-        let vehicle = self.vehicle(self.cab.units.pantographs);
-        if !has_pantographs(vehicle) || genset_selected(self.controlled()) || self.has_wire_voltage() {
-            return None;
-        }
-        self.pantograph_air()
-            .or_else(|| self.pantograph_valves())
-            .or_else(|| {
-                let is_up = self
-                    .collecting()
-                    .electrics
-                    .pantographs
-                    .0
-                    .iter()
-                    .any(|pantograph| pantograph.active);
-                let reason = if is_up {
-                    Obstacle::DeadWire
-                } else {
-                    Obstacle::NoHighVoltage
-                };
-                Some(Advice::wait(Step::WaitForVoltage).because(vec![reason]))
-            })
-    }
-
-    /// A device of the engine room which the cab may have too: where it is worked.
-    fn in_engine_room(&mut self, control: Control) -> Result<(), Advice> {
-        let is_here = self.is_present(control)
-            || (self.cab.units.occupied == self.cab.units.pantographs && self.is_engine_room());
-        if is_here {
-            return Ok(());
-        }
-        let cabs = &self.cab.kit.cabs;
-        // a unit has these devices in its motor car, and the keys don't reach there
-        if cabs.middle.is_none() || self.cab.units.occupied != self.cab.units.pantographs {
-            return Err(Advice::wait(Step::Stuck).because(vec![Obstacle::NoPantographAir]));
-        }
-        Err(self.walk(Step::GoToEngineRoom, 0))
-    }
-
     /// To another cab of the vehicle.
     fn walk(&self, step: Step, to: i32) -> Advice {
         let is_forward = to > self.occupied().cab.occupied;
@@ -400,128 +362,6 @@ impl Work<'_> {
             Command::CabChangeBackward
         };
         Advice::press(step, command, None)
-    }
-
-    fn pantograph_air(&mut self) -> Option<Advice> {
-        let air = &self.collecting().electrics.pantograph_air;
-        let target = if air.compressor_running {
-            PUMPED
-        } else {
-            self.least_pantograph_air()
-        };
-        if air.pressure >= target {
-            return None;
-        }
-        let kind = self.vehicle(self.cab.units.pantographs).definition();
-        let starts = &kind.fiz.control.starts;
-        let is_joined = air.connected_to_main && !starts.pantograph_auto_valve;
-        if is_joined {
-            if let Err(advice) = self.in_engine_room(Control::PantCompressorValveSwitch) {
-                return Some(advice);
-            }
-            let control =
-                Some(Control::PantCompressorValveSwitch).filter(|control| self.is_present(*control));
-            return Some(Advice::press(
-                Step::SetPantographsToSmallCompressor,
-                Command::PantographCompressorValveDisable,
-                control,
-            ));
-        }
-        if let Err(advice) = self.in_engine_room(Control::PantCompressorSwitch) {
-            return Some(advice);
-        }
-        let control = Some(Control::PantCompressorSwitch).filter(|control| self.is_present(*control));
-        Some(Advice::hold(
-            Step::PumpPantographs,
-            Command::PantographCompressorActivate,
-            control,
-        ))
-    }
-
-    fn pantograph_valves(&mut self) -> Option<Advice> {
-        let electrics = &self.collecting().electrics;
-        let kind = self.vehicle(self.cab.units.pantographs).definition();
-        let starts = &kind.fiz.control.starts;
-        if electrics.pantograph_circuit.all_down {
-            let controls = [Control::PantAllOffSwitch];
-            return Some(self.press_first(Step::OpenPantographValve, &controls, Command::PantographLowerAll));
-        }
-        if !electrics.pantograph_air.valve.active && starts.pantograph_ep_valve.start == Start::Manual {
-            let controls = [Control::PantSelectedSwitch];
-            return Some(self.press_first(
-                Step::OpenPantographValve,
-                &controls,
-                Command::PantographRaiseSelected,
-            ));
-        }
-        let is_open = electrics
-            .pantographs
-            .0
-            .iter()
-            .any(|pantograph| pantograph.valve.active);
-        if is_open || starts.pantograph_valve.start != Start::Manual {
-            return None;
-        }
-        // the one behind the cab, unless the vehicle hasn't got it
-        let layout = kind
-            .fiz
-            .power
-            .engine
-            .collector()
-            .map_or(0, |collector| collector.layout);
-        let behind = if self.occupied().cab.active < 0 {
-            End::Front
-        } else {
-            End::Rear
-        };
-        let has = |end: End| layout & (1 << end.index()) != 0;
-        let end = if has(behind) { behind } else { behind.other() };
-        if self.has(Control::PantSelectSwitch) {
-            return Some(self.select_pantograph(end));
-        }
-        let (control, key) = match end {
-            End::Front => (Control::PantFrontSwitch, Command::PantographToggleFront),
-            End::Rear => (Control::PantRearSwitch, Command::PantographToggleRear),
-        };
-        if self.is_engine_room() || self.is_present(control) {
-            let control = Some(control).filter(|control| self.is_present(*control));
-            return Some(Advice::press(Step::RaisePantograph, key, control));
-        }
-        Some(self.walk(Step::GoToEngineRoom, 0))
-    }
-
-    /// With a selector: to a preset which raises the pantograph, and that carried out.
-    fn select_pantograph(&self, end: End) -> Advice {
-        let presets = self
-            .occupied_kind()
-            .fiz
-            .control
-            .switches
-            .pantograph_presets
-            .as_bytes();
-        let bit = if end == self.end() { 1 } else { 2 };
-        let raises = |digit: &u8| digit.wrapping_sub(b'0') & bit != 0;
-        let now = usize::try_from(self.cab.pantograph_presets[self.end()]).unwrap_or(0);
-        let wanted = presets
-            .iter()
-            .position(raises)
-            .or_else(|| presets.iter().position(|digit| *digit != b'0'));
-        let selector = Some(Control::PantSelectSwitch).filter(|control| self.is_present(*control));
-        match wanted {
-            Some(wanted) if !presets.get(now).is_some_and(raises) && wanted != now => {
-                let command = if wanted > now {
-                    Command::PantographSelectNext
-                } else {
-                    Command::PantographSelectPrevious
-                };
-                Advice::press(Step::RaisePantograph, command, selector)
-            }
-            // the preset is right, and is carried out by its button, or by the switch of the common valve
-            _ => {
-                let controls = [Control::PantValvesUpdateButton, Control::PantValvesSwitch];
-                self.press_first(Step::RaisePantograph, &controls, Command::PantographValvesUpdate)
-            }
-        }
     }
 
     /// Back from the engine room to the cab he came from.
@@ -654,7 +494,7 @@ impl Work<'_> {
         }
         let breaker = &self.controlled().traction.main.line_breaker;
         if !is_main_circuit_initialised(breaker) {
-            return Some(Advice::wait(Step::WaitForMainCircuit).because(vec![Obstacle::MainCircuitNotReady]));
+            return Some(Advice::wait(Step::WaitForMainCircuit).because(self.breaker_obstacles()));
         }
         let step = if is_diesel {
             Step::StartEngine
@@ -691,15 +531,15 @@ impl Work<'_> {
     fn is_idling(&self) -> bool {
         let (kind, state) = (self.controlled_kind(), self.controlled());
         kind.engine() == EngineKind::DieselEngine
-            && rows::resistors(kind, state.controllers.main).motors > 0
+            && rows::resistors(kind, state.controllers.main).resistance != 0.0
             && positions::power_position(kind, state) <= self.idle_position()
     }
 
-    /// The first position with a clutch, of a diesel engine.
+    /// The first position which gives a diesel engine fuel: it starts at no other.
     fn idle_position(&self) -> i32 {
         let kind = self.controlled_kind();
         let first = (0..=kind.fiz.control.main_positions)
-            .find(|position| rows::resistors(kind, *position).motors > 0);
+            .find(|position| rows::resistors(kind, *position).resistance != 0.0);
         first.unwrap_or(0).saturating_sub(positions::no_power(kind))
     }
 
@@ -743,26 +583,6 @@ impl Work<'_> {
         is_low.then(|| Advice::wait(Step::WaitForAir).because(vec![Obstacle::NoAir]))
     }
 
-    /// The cock of the pantographs back to the main reservoir, once that is full.
-    fn pantographs_on_main_air(&mut self) -> Option<Advice> {
-        let vehicle = self.vehicle(self.cab.units.pantographs);
-        let is_automatic = vehicle.definition().fiz.control.starts.pantograph_auto_valve;
-        let is_joined = vehicle.state.electrics.pantograph_air.connected_to_main;
-        let has_air = vehicle.state.air.main_pipe.pressure > FEEDS_PANTOGRAPHS;
-        if !has_pantographs(vehicle) || is_automatic || is_joined || !has_air {
-            return None;
-        }
-        if let Err(advice) = self.in_engine_room(Control::PantCompressorValveSwitch) {
-            return Some(advice).filter(|advice| advice.step != Step::Stuck);
-        }
-        let control = Some(Control::PantCompressorValveSwitch).filter(|control| self.is_present(*control));
-        Some(Advice::press(
-            Step::SetPantographsToMainReservoir,
-            Command::PantographCompressorValveEnable,
-            control,
-        ))
-    }
-
     fn blowers(&mut self) -> Option<Advice> {
         let kind = self.controlled_kind();
         if kind.fiz.engine.motor_blowers.speed == 0.0
@@ -788,70 +608,6 @@ impl Work<'_> {
             !blowers[*end].active && !blowers[*end].enabled && self.is_present(*control)
         })?;
         Some(self.press_first(Step::SwitchBlowersOn, &[control], key))
-    }
-
-    fn brakes(&mut self) -> Option<Advice> {
-        use rsz_brakes::{HandleKind, HandlePosition};
-        let has_handle = self.occupied_kind().brakes.handle != HandleKind::NoHandle;
-        let state = self.occupied();
-        let brakes = &state.air.brakes;
-        if brakes.alarm_chain {
-            let controls = [Control::AlarmChain];
-            return Some(self.press_first(Step::PutAlarmChainBack, &controls, Command::AlarmChainDisable));
-        }
-        if self.is_unit() && !brakes.ep_fuse {
-            let controls = [Control::EpBrakeButton];
-            return Some(self.press_first(Step::SwitchEpBrakeOn, &controls, Command::EpBrakeControlToggle));
-        }
-        // the brake of the locomotive holds the train while the others are released
-        let has_local = self.occupied_kind().fiz.brakes.local == LocalBrakeKind::Pneumatic;
-        let running = brakes.handle.position(HandlePosition::Running);
-        let is_braked = (has_handle && (brakes.levers.handle_smooth - running).abs() > 0.2)
-            || brakes.spring.activate
-            || brakes.levers.hand_brake > 0;
-        let local = [Control::LocalBrake, Control::JointCtrl]
-            .into_iter()
-            .find(|control| self.is_present(*control));
-        if has_local && !self.is_unit() && is_braked && brakes.levers.independent < 0.5 && local.is_some()
-        {
-            let key = Command::IndependentBrakeIncreaseFast;
-            return Some(Advice::press(Step::ApplyLocomotiveBrake, key, local));
-        }
-        if has_handle {
-            let unlock = self.occupied_kind().fiz.brakes.pipe_lock.unlock_position;
-            if brakes.pipe_lock.locked && (brakes.levers.handle_smooth - unlock).abs() > 0.1 && unlock > -3.0
-            {
-                let control = Some(Control::BrakeCtrl).filter(|control| self.is_present(*control));
-                let command = if unlock < 0.0 {
-                    Command::TrainBrakeCharging
-                } else {
-                    Command::TrainBrakeRelease
-                };
-                return Some(Advice::hold(Step::UnlockBrakePipe, command, control));
-            }
-            if !brakes.pipe_lock.locked && (brakes.levers.handle_smooth - running).abs() > 0.2 {
-                let control = Some(Control::BrakeCtrl).filter(|control| self.is_present(*control));
-                let command = handle_command(running);
-                return Some(Advice::press(Step::ReleaseTrainBrake, command, control));
-            }
-        }
-        if brakes.spring.activate {
-            let controls = [Control::SpringBrakeOffButton, Control::SpringBrakeToggleButton];
-            return Some(self.press_first(Step::ReleaseParkingBrake, &controls, Command::SpringBrakeDisable));
-        }
-        if brakes.levers.hand_brake > 0 {
-            // its control is turned back with the right button
-            let control = Some(Control::ManualBrake).filter(|control| self.is_present(*control));
-            return Some(Advice::press(
-                Step::ReleaseHandBrake,
-                Command::ManualBrakeDecrease,
-                control,
-            ));
-        }
-        let pipe = state.air.brake_pipe.pressure;
-        let full = state.individual.pipe_high_pressure;
-        (has_handle && pipe < full - 0.5)
-            .then(|| Advice::wait(Step::WaitForBrakes).because(vec![Obstacle::BrakesOn]))
     }
 
     /// The doors the driver closes.
@@ -890,32 +646,40 @@ impl Work<'_> {
             let key = Command::IndependentBrakeDecreaseFast;
             return Advice::press(Step::ReleaseLocomotiveBrake, key, control);
         }
+        let is_full = self.occupied().air.brake_pipe.pressure > self.occupied().individual.pipe_high_pressure - 0.1;
+        if brakes.cylinder_pressure > RELEASED && is_full && self.is_present(Control::ReleaserButton) {
+            let control = Some(Control::ReleaserButton);
+            return Advice::hold(Step::UseReleaser, Command::IndependentBrakeBailOff, control);
+        }
         if brakes.cylinder_pressure > RELEASED || brakes.spring.active || self.braked_vehicles() > 0 {
-            let mut obstacles = self.traction_obstacles();
-            obstacles.retain(|obstacle| {
-                matches!(
-                    obstacle,
-                    Obstacle::BrakesOn
-                        | Obstacle::ParkingBrake
-                        | Obstacle::OtherVehicleBrakes
-                        | Obstacle::VigilanceBrakes
-                        | Obstacle::RadioStop
-                        | Obstacle::BrakePipeLocked
-                )
-            });
+            let obstacles = self.brake_obstacles();
             return Advice::wait(Step::WaitForBrakes).because(obstacles);
         }
         if self.controlled().traction.main.contactors.forced_open {
             let controls = [Control::StlinOffButton];
             return self.press_first(Step::ReleaseContactors, &controls, Command::MotorConnectorsClose);
         }
+        if let Some(advice) = self.gear() {
+            return advice;
+        }
         let state = self.controlled();
         let pulls = state.body.smooth_acceleration.abs() > PULLS_WELL;
         let was_given = positions::power_position(self.controlled_kind(), state) > 0;
-        let is_settling = was_given && state.body.since_switching < PATIENCE;
+        // each step of the controller keeps the line contactors open for a while
+        let contactors = &state.traction.main.contactors;
+        let is_series = self.controlled_kind().engine() == EngineKind::ElectricSeriesMotor;
+        let since_contactors = if is_series { contactors.since_switch } else { PATIENCE };
+        let since = state.body.since_switching.min(since_contactors);
+        let is_settling = was_given && since < PATIENCE;
+        // open though they were given their time: more of the controller wouldn't close them
+        let is_open = was_given
+            && is_series
+            && !contactors.closed
+            && !connectors::is_under_line_contactors_position(self.controlled_kind(), state);
         let is_highest = positions::is_max_power(self.controlled_kind(), state);
-        if self.is_current_high() || pulls || is_settling || is_highest {
-            let obstacles = if is_highest && !pulls {
+        if self.is_current_high() || pulls || is_settling || is_open || is_highest {
+            let is_stuck = !pulls && !is_settling && (is_highest || is_open);
+            let obstacles = if is_stuck {
                 self.traction_obstacles()
             } else {
                 Vec::new()
@@ -933,14 +697,20 @@ impl Work<'_> {
         };
         Advice::press(Step::GivePower, Command::MasterControllerIncrease, self.master()).because(obstacles)
     }
-}
 
-/// The key which puts the handle of the brake where it runs: at 0 or nearly for all of the valves.
-fn handle_command(running: f64) -> Command {
-    if running < -0.5 {
-        Command::TrainBrakeCharging
-    } else {
-        Command::TrainBrakeRelease
+    /// A gearbox shifted by hand which stands in neutral.
+    fn gear(&mut self) -> Option<Advice> {
+        let (kind, state) = (self.controlled_kind(), self.controlled());
+        let second = state.controllers.second;
+        let is_by_hand = kind.engine() == EngineKind::DieselEngine
+            && kind.fiz.control.eim_controller == EimController::Direct
+            && second < kind.fiz.control.second_positions;
+        let row = rows::motor(kind, second);
+        if !is_by_hand || row.auto_switch || row.m_isat != 0.0 {
+            return None;
+        }
+        let control = Some(Control::ScndCtrl).filter(|control| self.is_present(*control));
+        Some(Advice::press(Step::SelectGear, Command::SecondControllerIncrease, control))
     }
 }
 

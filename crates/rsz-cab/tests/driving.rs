@@ -6,9 +6,10 @@ mod support;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use rayon::prelude::*;
 use rsz_physics::VehicleDefinition;
-use rsz_vehicle_def::fiz::Couplings;
-use support::{Disk, Models, Trip, from_cold_to_moving, installation, kit, vehicle};
+use rsz_vehicle_def::fiz::{Category, Couplings};
+use support::{Disk, Models, Trip, definitions, from_cold_to_moving, installation, kit, vehicle};
 
 /// The unit: the driving trailer, the motor car and the other trailer.
 const UNIT: [&str; 3] = [
@@ -19,10 +20,16 @@ const UNIT: [&str; 3] = [
 
 fn trip(folder: PathBuf, train: &[&str]) -> Trip {
     let disk = Disk(folder);
-    let cars: Vec<_> = train
+    let mut cars: Vec<_> = train
         .iter()
         .map(|path| vehicle(&disk, path).expect("the vehicle can be read"))
         .collect();
+    for car in &mut cars {
+        // our own vehicles don't say yet how big their distributor is, and then it moves no air
+        if car.folder.contains("testowo") && car.fiz.brakes.distributor_size == 0 {
+            car.fiz.brakes.distributor_size = 16;
+        }
+    }
     let cabs = kit(&disk, &cars[0], &mut Models::new());
     let definitions: Vec<_> = cars
         .into_iter()
@@ -74,4 +81,39 @@ fn en57_goes_from_cold_to_moving() {
 #[ignore = "needs a MaSzyna installation"]
 fn sm42_goes_from_cold_to_moving() {
     drive(&["pkp/sm42_v1/6da"]);
+}
+
+/// Not a promise, but a measure: one vehicle with motors of every folder of the installation, alone under the wire. What the
+/// assistant can't bring to moving is told with its last advice.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn how_many_kinds_the_assistant_gets_moving() {
+    let Some(folder) = installation() else { return };
+    let disk = Disk(folder.clone());
+    let mut kinds: Vec<_> = definitions(&folder.join("dynamic")).into_values().collect();
+    kinds.retain(|paths| !paths.is_empty());
+    let outcomes: Vec<_> = kinds
+        .par_iter()
+        .filter_map(|paths| {
+            let (path, car) = paths.iter().find_map(|path| {
+                let car = vehicle(&disk, path).ok()?;
+                let is_train = car.fiz.body.category == Category::Train;
+                (is_train && car.fiz.body.power > 1.0 && car.mmd.cabs.front.is_some()).then_some((path, car))
+            })?;
+            let cabs = kit(&disk, &car, &mut Models::new());
+            let engine = car.fiz.engine.kind;
+            let definition = VehicleDefinition::new(car.type_name, car.fiz).ok()?;
+            let mut trip = Trip::new(&[definition], cabs, Couplings(255), 3300.0);
+            let is_moving = from_cold_to_moving(&mut trip).is_ok();
+            let last = trip.log.last().map(|(time, line)| format!("{time:.0} s: {line}"));
+            let brakes = trip.brakes();
+            Some((path.clone(), engine, is_moving, last.unwrap_or_default() + "\n" + &brakes))
+        })
+        .collect();
+    let moving = outcomes.iter().filter(|(_, _, is_moving, _)| *is_moving).count();
+    println!("SUMMARY {moving} of {} kinds get moving", outcomes.len());
+    for (path, engine, _, last) in outcomes.iter().filter(|(_, _, is_moving, _)| !is_moving) {
+        println!("SUMMARY   {path} ({engine:?}) {last}");
+    }
+    assert!(moving > 0);
 }

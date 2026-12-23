@@ -44,16 +44,19 @@ fn the_speedometer_shows_the_speed() {
 fn lamps_are_dark_without_the_battery() {
     let mut bench = Bench::new();
     bench.run(0.1);
-    let lit = |bench: &Bench| bench.cab.panel().lamps().iter().filter(|lamp| lamp.is_lit()).count();
-    assert_eq!(lit(&bench), 0);
+    let lit = |bench: &Bench| {
+        let lamps = bench.cab.panel().lamps().iter().filter(|lamp| lamp.is_lit());
+        lamps.map(|lamp| lamp.shows).collect::<Vec<_>>()
+    };
+    assert_eq!(lit(&bench), []);
     bench.click(C::BatteryEnable);
     bench.run(0.1);
     // the breaker is open, and the signal of the cab waits for its button
-    assert!(lit(&bench) > 0);
+    assert!(!lit(&bench).is_empty());
     assert!(bench.cab.panel().is_lit(Lamp::SecurityCabSignal));
     bench.click(C::BatteryDisable);
     bench.run(0.1);
-    assert_eq!(lit(&bench), 0);
+    assert_eq!(lit(&bench), []);
 }
 
 #[test]

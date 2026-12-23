@@ -8,6 +8,7 @@ use std::sync::Arc;
 use rsz_core::VehicleId;
 use rsz_input::{Command, Phase};
 use rsz_physics::rig::Rig;
+use rsz_physics::state::Driver;
 use rsz_physics::{FrameTime, Placement, VehicleDefinition, VehicleState};
 use rsz_text::{Diagnostics, FileBytes, Files};
 use rsz_vehicle_def::cab::{CabPlace, Control, ControlDef, ControlType, Shows};
@@ -72,6 +73,7 @@ pub struct Bench {
     pub rig: Rig,
     pub cab: Cab,
     pub vehicles: Vec<VehicleId>,
+    time: f64,
 }
 
 impl Bench {
@@ -113,12 +115,15 @@ impl Bench {
         if vehicles.len() > 1 {
             rig.join_all(couplings);
         }
+        // as the crew of the world does it for whoever drives
+        rig.vehicle_mut(vehicles[0]).state.driver = Some(Driver { person: true, primary: true });
         let settings = CabSettings::default();
         let cab = Cab::enter(&mut rig.fleet, vehicles[0], kit, Crew::Person, settings);
         Self {
             cab: cab.expect("the vehicle is there"),
             rig,
             vehicles,
+            time: 0.0,
         }
     }
 
@@ -153,7 +158,12 @@ impl Bench {
     pub fn run(&mut self, seconds: f64) {
         let frame = FrameTime::of_steps(1);
         for _ in 0..(seconds / frame.total()).round() as usize {
-            self.cab.update(&mut self.rig.fleet, &Surroundings::default(), frame.total());
+            let around = Surroundings {
+                second: (self.time % 60.0) as u8,
+                ..Surroundings::default()
+            };
+            self.cab.update(&mut self.rig.fleet, &around, frame.total());
+            self.time += frame.total();
             self.rig.step(frame);
         }
     }
