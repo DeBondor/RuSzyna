@@ -186,7 +186,7 @@ fn vehicles_are_drawn() {
             },
         );
         let changed = stage.read().changed(&nothing, 12);
-        triangles += stats.counts.triangles as u64;
+        triangles += stats.counts.triangles;
         drawn += 1;
         if changed < 100 {
             empty.push(format!("{path}: {changed} pixels"));

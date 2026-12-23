@@ -399,7 +399,7 @@ mod tests {
     fn triangles_face_the_way_of_their_normals() {
         let body = Body::person();
         let mut wrong = 0;
-        for triangle in body.indices.chunks_exact(3) {
+        for triangle in body.indices.as_chunks::<3>().0 {
             let [a, b, c] = [0, 1, 2].map(|corner| body.vertices[triangle[corner] as usize]);
             let place = |vertex: SkinVertex| Vec3::from_array(vertex.position);
             let face = (place(b) - place(a)).cross(place(c) - place(a));

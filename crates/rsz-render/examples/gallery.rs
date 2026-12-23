@@ -69,6 +69,9 @@ fn ball(centre: Vec3, radius: f32) -> (Vec<MeshVertex>, Vec<u32>) {
     (vertices, indices)
 }
 
+/// Corners and triangles.
+type Mesh = (Vec<MeshVertex>, Vec<u32>);
+
 struct Stage {
     gpu: Gpu,
     renderer: Renderer,
@@ -130,7 +133,7 @@ impl Stage {
             .material(desc.with(Role::Diffuse, texture).with(Role::Gloss, gloss_map))
     }
 
-    fn model(&mut self, name: &str, meshes: &[(MaterialId, (Vec<MeshVertex>, Vec<u32>))]) -> ModelId {
+    fn model(&mut self, name: &str, meshes: &[(MaterialId, Mesh)]) -> ModelId {
         let mut model = PreparedModel::default();
         for (material, (vertices, indices)) in meshes {
             model.add_mesh(vertices, indices, *material);

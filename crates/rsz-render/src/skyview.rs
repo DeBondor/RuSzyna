@@ -272,6 +272,6 @@ mod tests {
             .map(|y| step(y * NOISE + NOISE - 1, y * NOISE))
             .fold(0.0, f32::max);
         assert!(seam < 3.0 * inside, "{seam} against {inside}");
-        assert!(noise.iter().any(|&v| v == 0.0) && noise.iter().any(|&v| v == 1.0));
+        assert!(noise.contains(&0.0) && noise.contains(&1.0));
     }
 }

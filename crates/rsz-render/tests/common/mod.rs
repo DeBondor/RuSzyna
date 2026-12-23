@@ -276,14 +276,16 @@ impl Picture {
 
     /// How many pixels differ by more than this.
     pub fn changed(&self, other: &Self, by: i32) -> usize {
-        let differs = |(a, b): (&[u8], &[u8])| {
+        let differs = |(a, b): (&[u8; 4], &[u8; 4])| {
             a.iter()
                 .zip(b)
                 .any(|(a, b)| (i32::from(*a) - i32::from(*b)).abs() > by)
         };
         self.rgba
-            .chunks_exact(4)
-            .zip(other.rgba.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(other.rgba.as_chunks::<4>().0)
             .filter(|&pair| differs(pair))
             .count()
     }

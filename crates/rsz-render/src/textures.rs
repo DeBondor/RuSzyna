@@ -76,7 +76,7 @@ impl PreparedTexture {
 
     /// A picture made in code, the bottom row first. `None` when the number of bytes is wrong.
     pub fn of_rgba(width: u32, height: u32, rgba: Vec<u8>) -> Option<Self> {
-        let translucent = rgba.chunks_exact(4).any(|texel| texel[3] < 255);
+        let translucent = rgba.as_chunks::<4>().0.iter().any(|texel| texel[3] < 255);
         let texture = Texture::from_rgba8(width, height, rgba, ColorSpace::Srgb).ok()?;
         let holes = !texture.passes_alpha_test();
         Some(Self {

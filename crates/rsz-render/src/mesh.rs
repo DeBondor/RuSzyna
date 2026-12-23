@@ -173,13 +173,16 @@ pub struct PreparedModel {
     pub(crate) radius: f32,
 }
 
+/// Whether a submodel stays on its own.
+pub type StaysAlone<'a> = dyn Fn(SubmodelId, &Submodel) -> bool + Sync + 'a;
+
 /// How a model is made ready.
 #[derive(Clone, Copy, Default)]
 pub struct PrepareOptions<'a> {
     /// Submodels which stay on their own although nothing in the file says that they move: the ones the application moves, hides,
     /// lights or gives a picture. All others are joined by their materials with what they are fixed to, so they are drawn together.
     /// `None`: nothing is joined.
-    pub join: Option<&'a (dyn Fn(SubmodelId, &Submodel) -> bool + Sync)>,
+    pub join: Option<&'a StaysAlone<'a>>,
 }
 
 impl std::fmt::Debug for PrepareOptions<'_> {
@@ -353,13 +356,15 @@ impl PreparedModel {
     pub fn add_mesh(&mut self, vertices: &[MeshVertex], indices: &[u32], material: MaterialId) -> &mut Self {
         let known = |index: &u32| vertices.get(*index as usize);
         let indices: Vec<u32> = indices
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .filter(|three| three.iter().all(|index| known(index).is_some()))
             .flatten()
             .copied()
             .collect();
         let mut tangents = vec![(Vec3::ZERO, Vec3::ZERO); vertices.len()];
-        for three in indices.chunks_exact(3) {
+        for three in indices.as_chunks::<3>().0 {
             let [a, b, c] = [0, 1, 2].map(|corner| vertices[three[corner] as usize]);
             let (e1, e2, d1, d2) = (
                 b.position - a.position,

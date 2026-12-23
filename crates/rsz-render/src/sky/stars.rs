@@ -27,7 +27,9 @@ pub struct StarVertex {
 /// The stars, the brightest first: a low level of quality draws only the beginning.
 pub fn stars() -> Vec<StarVertex> {
     let mut stars: Vec<_> = CATALOGUE
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .enumerate()
         .filter_map(|(index, record)| {
             let word = |at: usize| [record[at], record[at + 1]];

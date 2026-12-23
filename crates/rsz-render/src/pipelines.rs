@@ -2,7 +2,7 @@
 //! The pipelines of the scene: which program draws what into which pictures.
 
 use crate::avatar::body::SkinVertex;
-use crate::collect::Way;
+use crate::batches::Way;
 use crate::gpu::Gpu;
 use crate::lights::GlowData;
 use crate::mesh::GpuVertex;

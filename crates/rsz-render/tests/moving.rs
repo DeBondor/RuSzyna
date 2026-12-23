@@ -55,7 +55,16 @@ fn path(places: &[f32], rate: f32, clips: u8, upside_down: bool) -> [Vec<u8>; 3]
         }
     }
     if upside_down {
-        textures = textures.map(|texels| texels.chunks_exact(WIDTH * 4).rev().flatten().copied().collect());
+        textures = textures.map(|texels| {
+            texels
+                .as_chunks::<{ WIDTH * 4 }>()
+                .0
+                .iter()
+                .rev()
+                .flatten()
+                .copied()
+                .collect()
+        });
     }
     textures
 }
