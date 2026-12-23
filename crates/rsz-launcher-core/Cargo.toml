@@ -9,18 +9,35 @@ publish = false
 [lints]
 workspace = true
 
+[[bin]]
+name = "ruszyna"
+path = "src/bin/ruszyna/main.rs"
+
 [dependencies]
+rsz-text.workspace = true
 rsz-vfs.workspace = true
 rsz-addon.workspace = true
-rsz-check.workspace = true
-rsz-vehicle-def.workspace = true
 rsz-scenery.workspace = true
+rsz-texture.workspace = true
+rsz-input.workspace = true
+rsz-net.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
-directories.workspace = true
 toml.workspace = true
+postcard.workspace = true
+thiserror.workspace = true
+clap.workspace = true
+rayon.workspace = true
+blake3.workspace = true
+# the size of the memory, the free space of the disks, and whether a process still runs: std can't tell, and asking the
+# system by hand would need `unsafe`
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+
+[target.'cfg(windows)'.dependencies]
+# where Steam and GOG are installed, and the names of the processor, of the graphics cards and of their drivers
+windows-registry = "0.101"
 
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true
+zip.workspace = true

@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Finding the installations of MaSzyna on this computer, and telling whether one is whole.
+
+mod check;
+mod places;
+mod vdf;
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+pub use check::{Check, Finding, FindingKind, Version, check};
+pub use places::Places;
+pub use vdf::Vdf;
+
+/// MaSzyna's number in Steam.
+pub const STEAM_APP: u32 = 1_033_030;
+
+/// How an installation came to be known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    /// A library of Steam.
+    Steam,
+    /// The launcher of Epic Games.
+    Epic,
+    /// GOG Galaxy, or an installer of GOG.
+    Gog,
+    /// A folder people usually unpack it to.
+    Folder,
+    /// The player pointed at it.
+    Chosen,
+}
+
+/// An installation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Found {
+    /// Its folder, the one with `scenery` and `dynamic` in it.
+    pub root: PathBuf,
+    /// How it was found.
+    pub source: Source,
+    /// Whether it is whole, and which version it is.
+    pub check: Check,
+}
+
+/// Looks for installations. The best comes first: whole ones before broken ones, and those of shops, which keep themselves up
+/// to date, before folders.
+pub fn find(places: &Places) -> Vec<Found> {
+    let mut seen = HashSet::new();
+    let mut found: Vec<Found> = Vec::new();
+    for (folder, source) in places.candidates() {
+        let Some(root) = root_near(&folder) else {
+            continue;
+        };
+        if seen.insert(real(&root)) {
+            let check = check(&root);
+            found.push(Found { root, source, check });
+        }
+    }
+    found.sort_by_key(|found| !found.check.is_usable());
+    found
+}
+
+/// What the player pointed at, which may be the program itself or a folder in or above the installation.
+pub fn chosen(path: &Path) -> Option<Found> {
+    let mut near = path;
+    for _ in 0..4 {
+        if let Some(root) = root_near(near) {
+            let check = check(&root);
+            return Some(Found { root, source: Source::Chosen, check });
+        }
+        near = near.parent()?;
+    }
+    None
+}
+
+/// The installation in this folder, or in the only folder in it: archives are often unpacked into a folder of their own.
+fn root_near(folder: &Path) -> Option<PathBuf> {
+    if check::looks_right(folder) {
+        return Some(folder.to_owned());
+    }
+    let inside = std::fs::read_dir(folder).ok()?.flatten().take(200);
+    inside
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path())
+        .find(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+            (name.contains("maszyna") || name.contains("eu07")) && check::looks_right(path)
+        })
+}
+
+/// The folder as the system knows it, so that two ways to one place are one.
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// A made up installation, with everything the check asks for.
+    pub(crate) fn installation(root: &Path) {
+        for (file, text) in [
+            ("data/load_weights.txt", "{ coal: 1000 }"),
+            ("dynamic/pkp/a/textures.txt", "a=a"),
+            ("dynamic/pkp/a/a.fiz", ""),
+            ("scenery/test.scn", "//$n Test"),
+            ("textures/a.dds", ""),
+            ("models/a.t3d", ""),
+            ("sounds/a.wav", ""),
+            ("shaders/a.vert", ""),
+            ("fonts/a.txt", ""),
+            ("eu07-x64_2026-12-20_d289d952a.exe", "MZ"),
+        ] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+    }
+
+    #[test]
+    fn steam_libraries_shops_and_folders() {
+        let folder = tempfile::tempdir().unwrap();
+        let at = |path: &str| folder.path().join(path);
+        // a library on another disk
+        fs::create_dir_all(at("steam/steamapps")).unwrap();
+        let library = at("library").to_string_lossy().replace('\\', "\\\\");
+        let text = format!("\"libraryfolders\" {{ \"1\" {{ \"path\" \"{library}\" }} }}");
+        fs::write(at("steam/steamapps/libraryfolders.vdf"), text).unwrap();
+        installation(&at("library/steamapps/common/MaSzyna"));
+        let manifest = "\"AppState\" { \"appid\" \"1033030\" \"installdir\" \"MaSzyna\" \"buildid\" \"27562087\" }";
+        fs::write(at("library/steamapps/appmanifest_1033030.acf"), manifest).unwrap();
+        // one unpacked by hand, into a folder in a folder
+        installation(&at("games/MaSzyna 26.12/maszyna"));
+        // one a shop has written down, and which lacks its sounds
+        installation(&at("epic/game"));
+        fs::remove_dir_all(at("epic/game/sounds")).unwrap();
+        fs::create_dir_all(at("manifests")).unwrap();
+        let item = serde_json::json!({ "DisplayName": "MaSzyna", "InstallLocation": at("epic/game") });
+        fs::write(at("manifests/1.item"), item.to_string()).unwrap();
+        fs::write(at("manifests/2.item"), "{ broken").unwrap();
+
+        let places = Places {
+            steam: vec![at("steam"), at("nothing")],
+            epic: vec![at("manifests")],
+            gog: vec![],
+            folders: vec![at("games/MaSzyna 26.12"), at("library/steamapps/common/MaSzyna"), at("steam")],
+        };
+        let found = find(&places);
+        let summary: Vec<_> = found.iter().map(|found| (found.source, found.check.is_usable())).collect();
+        assert_eq!(
+            summary,
+            [(Source::Steam, true), (Source::Folder, true), (Source::Epic, false)],
+            "{found:#?}"
+        );
+        assert_eq!(found[0].check.version.steam_build.as_deref(), Some("27562087"));
+        assert!(found[1].root.ends_with("maszyna"));
+    }
+
+    #[test]
+    fn pointing_at_something_in_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("MaSzyna");
+        installation(&root);
+        for path in ["", "scenery/test.scn", "dynamic/pkp"] {
+            let found = chosen(&root.join(path)).unwrap();
+            assert_eq!((found.root.as_path(), found.source), (root.as_path(), Source::Chosen));
+        }
+        assert_eq!(chosen(folder.path()).unwrap().root, root);
+        assert!(chosen(&std::env::temp_dir().join("no such folder at all")).is_none());
+    }
+
+    #[test]
+    #[ignore = "needs a MaSzyna installation"]
+    fn the_real_one() {
+        let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR") else {
+            return;
+        };
+        let start = std::time::Instant::now();
+        let found = find(&Places::of_this_computer());
+        println!("looked everywhere in {:.0} ms", start.elapsed().as_secs_f64() * 1000.0);
+        for one in &found {
+            println!("{:?} {} {:?}", one.source, one.root.display(), one.check);
+        }
+        assert!(found.iter().any(|found| real(&found.root) == real(Path::new(&root))));
+        assert!(found[0].check.is_usable());
+    }
+}
