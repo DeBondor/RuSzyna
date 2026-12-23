@@ -134,7 +134,8 @@ pub fn backend(cli: &Cli) -> Arc<dyn Backend> {
             stand,
             size: Size::FULL,
             language: speaks,
-            drive: Duration::from_secs(20),
+            // one which ends with a fault ends soon
+            drive: Duration::from_secs(if stand == Stand::Crash { 1 } else { 20 }),
         })
         .map(|made| Arc::new(made) as _),
         None => Real::open(Options {

@@ -187,7 +187,7 @@ const GROUPS: [(&str, &str); 6] = [
 
 /// The first drive, in both languages.
 const TEACHING: [(&str, &str); 2] = [
-    ("Pierwsza jazda", "The first drive"),
+    ("Zielony Bór – Stary Młyn", "Zielony Bór – Stary Młyn"),
     (
         "Krótki szlak dla początkujących. Pociąg stoi gotowy przy peronie, a droga jest wolna aż do ostatniej stacji.",
         "A short line for beginners. The train stands ready at the platform, and the way is clear to the last station.",

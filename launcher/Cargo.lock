@@ -7634,6 +7634,7 @@ dependencies = [
  "rsz-core",
  "rsz-input",
  "rsz-net",
+ "rsz-record",
  "rsz-scenery",
  "rsz-text",
  "rsz-texture",
@@ -7697,6 +7698,19 @@ version = "0.1.0"
 dependencies = [
  "rsz-core",
  "serde",
+]
+
+[[package]]
+name = "rsz-record"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "rsz-core",
+ "rsz-dynamics",
+ "rsz-text",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

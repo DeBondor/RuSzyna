@@ -48,6 +48,17 @@ enum Capture {
     Unknown { action: String },
 }
 
+/// How many keys of an action stand in its row, so that they leave room for its name. The rest is told beside the list.
+fn fitting(labels: &[&str]) -> usize {
+    const ROOM: usize = 26;
+    let mut taken = 0;
+    let fit = labels.iter().take_while(|label| {
+        taken += label.chars().count() + 1;
+        taken <= ROOM
+    });
+    fit.count().max(labels.len().min(1))
+}
+
 /// The keys of the game.
 pub struct KeyMap {
     desk: Entity<Desk>,
@@ -215,12 +226,15 @@ impl KeyMap {
         let Some(row) = self.keys.ready().and_then(|keys| keys.rows.get(place)) else {
             return any(div());
         };
-        let caps = row.keys.iter().take(3).enumerate().map(|(place, key)| {
-            div()
-                .id(("cap", place))
-                .child(cap(key.label.text(language).to_owned(), cx))
-        });
+        let labels: Vec<_> = row.keys.iter().map(|key| key.label.text(language)).collect();
+        let shown = fitting(&labels);
+        let caps = labels
+            .iter()
+            .take(shown)
+            .enumerate()
+            .map(|(place, label)| div().id(("cap", place)).child(cap((*label).to_owned(), cx)));
         let caps: Vec<_> = caps.collect();
+        let more = labels.len() - shown;
         let none = caps.is_empty();
         any(div()
             .flex()
@@ -252,6 +266,7 @@ impl KeyMap {
                 this.child(badge(tr(cx, "keys.changed"), p.note))
             })
             .children(caps)
+            .when(more > 0, |this| this.child(faint(format!("+{more}"), cx)))
             .when(none, |this| this.child(faint(tr(cx, "keys.none"), cx))))
     }
 
@@ -724,5 +739,19 @@ impl Render for KeyMap {
                         }
                     })),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_leave_room_for_the_name() {
+        assert_eq!(fitting(&[]), 0);
+        assert_eq!(fitting(&["F4"]), 1);
+        assert_eq!(fitting(&["Num +", "Kółko myszy w górę"]), 2);
+        assert_eq!(fitting(&["Shift + Num +", "Shift + Kółko myszy w górę"]), 1);
+        assert_eq!(fitting(&["Ctrl + Shift + Alt + Page Down and more"]), 1);
     }
 }

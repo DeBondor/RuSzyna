@@ -112,7 +112,7 @@ mod taking {
         ("log-drive", "ready", "log", "ctrl-7 tab*5 down*3 enter wait"),
         ("log-known", "ready", "log", "ctrl-7 tab*4 enter wait"),
         ("report", "ready", "help", "ctrl-9 tab*4 enter wait"),
-        ("ended", "crash", "home", "ctrl-1 tab enter wait*3"),
+        ("ended", "crash", "home", "ctrl-1 tab enter wait*5"),
         ("first-game", "first", "home", "tab*3 enter wait"),
         ("first-you", "first", "home", "tab*3 enter wait enter wait"),
         ("first-graphics", "first", "home", "tab*3 enter wait enter wait tab enter tab*4 enter wait"),
