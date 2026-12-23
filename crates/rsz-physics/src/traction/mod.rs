@@ -35,7 +35,12 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> TractionState {
         min_current: series.min_current_low,
         max_current: series.max_current_low,
         induction: definition.induction.as_ref().map(InductionMotor::new),
-        circuit: definition.fiz.diesel_electric.circuit.as_ref().map(CircuitState::new),
+        circuit: definition
+            .fiz
+            .diesel_electric
+            .circuit
+            .as_ref()
+            .map(CircuitState::new),
         ..TractionState::default()
     };
     state.tuhex.sum = series.tuhex.sum;

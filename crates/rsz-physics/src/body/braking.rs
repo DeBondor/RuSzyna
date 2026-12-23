@@ -69,7 +69,10 @@ pub fn brake_force(definition: &VehicleDefinition, state: &mut VehicleState) -> 
     let brakes = &mut state.air.brakes;
     brakes.unit_force = match definition.brakes.system {
         BrakeSystem::Pneumatic | BrakeSystem::ElectroPneumatic => {
-            let friction = brakes.distributor.base().friction_coefficient(state.body.speed, force);
+            let friction = brakes
+                .distributor
+                .base()
+                .friction_coefficient(state.body.speed, force);
             state.body.forces.shoe_friction = friction;
             friction * force * 1000.0
         }
@@ -79,12 +82,31 @@ pub fn brake_force(definition: &VehicleDefinition, state: &mut VehicleState) -> 
 }
 
 /// The force the brakes would have at a pressure in the cylinders \[bar\] and a speed \[km/h\], in N (`BrakeForceP`).
-pub fn force_at_pressure(definition: &VehicleDefinition, state: &VehicleState, pressure: f64, speed: f64) -> f64 {
+pub fn force_at_pressure(
+    definition: &VehicleDefinition,
+    state: &VehicleState,
+    pressure: f64,
+    speed: f64,
+) -> f64 {
     let fiz = &definition.fiz.brakes;
-    let shoes = f64::from(definition.fiz.wheels.axles.saturating_mul(fiz.blocks_per_axle.max(1)));
+    let shoes = f64::from(
+        definition
+            .fiz
+            .wheels
+            .axles
+            .saturating_mul(fiz.blocks_per_axle.max(1)),
+    );
     let mut force = rod_force(definition, state, pressure) * fiz.cylinders.rigging_efficiency;
     force *= f64::from(fiz.cylinders.count) / shoes;
-    state.air.brakes.distributor.base().friction_coefficient(speed, force) * force * shoes * 1000.0
+    state
+        .air
+        .brakes
+        .distributor
+        .base()
+        .friction_coefficient(speed, force)
+        * force
+        * shoes
+        * 1000.0
 }
 
 /// The force the brakes would have for a braking of `ratio` \[0 to 1\] by the pipe, at a speed \[km/h\], in N

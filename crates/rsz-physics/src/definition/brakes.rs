@@ -4,8 +4,8 @@
 
 use rsz_brakes::distributors::{DistributorConfig, DistributorSetup};
 use rsz_brakes::{
-    AnyDistributor, AnyHandle, BrakeDelays, BrakeSubsystem, BrakeSystem, DistributorKind, FrictionPair, HandleKind,
-    HandleParams, LocalBrakeKind, OperatingModes, Reservoir,
+    AnyDistributor, AnyHandle, BrakeDelays, BrakeSubsystem, BrakeSystem, DistributorKind, FrictionPair,
+    HandleKind, HandleParams, LocalBrakeKind, OperatingModes, Reservoir,
 };
 use rsz_vehicle_def::fiz::{self, FizDef};
 use serde::{Deserialize, Serialize};
@@ -86,8 +86,10 @@ impl BrakeDefinition {
     /// The brakes of a definition.
     pub fn new(fiz: &FizDef) -> Self {
         let brakes = &fiz.brakes;
-        let friction = FrictionPair::from_id(brakes.friction_pair.id()).map_or(FrictionPair::default(), |(pair, _)| pair);
-        let available_delays = BrakeDelays::from_bits(bits(brakes.available_delays.flags())).unwrap_or_default();
+        let friction = FrictionPair::from_id(brakes.friction_pair.id())
+            .map_or(FrictionPair::default(), |(pair, _)| pair);
+        let available_delays =
+            BrakeDelays::from_bits(bits(brakes.available_delays.flags())).unwrap_or_default();
         let settings = &brakes.handle_settings;
         Self {
             system: system(brakes.system),
@@ -128,7 +130,8 @@ impl BrakeDefinition {
             local: local(brakes.local),
             friction,
             available_delays,
-            available_modes: OperatingModes::from_bits(bits(brakes.available_modes.flags())).unwrap_or_default(),
+            available_modes: OperatingModes::from_bits(bits(brakes.available_modes.flags()))
+                .unwrap_or_default(),
             pipe_capacity: (fiz.body.length.max(LEAST_PIPE_LENGTH) + 0.5) * brakes.pipe_section,
         }
     }

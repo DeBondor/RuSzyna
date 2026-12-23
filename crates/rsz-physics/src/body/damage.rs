@@ -98,14 +98,28 @@ pub fn condition(definition: &VehicleDefinition, state: &VehicleState) -> Condit
     let told = [
         (damage.has(Damage::DERAILED), Condition::Derailed),
         (damage.has(Damage::AXLE), Condition::AxleBroken),
-        (damage.has(Damage::ENGINE), either(Condition::EngineDamaged, Condition::LoadDestroyed)),
-        (damage.has(Damage::FANS), either(Condition::VentilatorDamaged, Condition::LoadDamaged)),
+        (
+            damage.has(Damage::ENGINE),
+            either(Condition::EngineDamaged, Condition::LoadDestroyed),
+        ),
+        (
+            damage.has(Damage::FANS),
+            either(Condition::VentilatorDamaged, Condition::LoadDamaged),
+        ),
         (damage.has(Damage::COUPLING), Condition::CouplerBroken),
         (damage.has(Damage::BEARING), Condition::BearingDamaged),
-        (state.body.wheels.flat > 5.0 || damage.has(Damage::WHEEL_WEAR), Condition::WheelWear),
-        (damage.has(Damage::THIN_WHEEL), either(Condition::ThinWheel, Condition::LoadShifted)),
+        (
+            state.body.wheels.flat > 5.0 || damage.has(Damage::WHEEL_WEAR),
+            Condition::WheelWear,
+        ),
+        (
+            damage.has(Damage::THIN_WHEEL),
+            either(Condition::ThinWheel, Condition::LoadShifted),
+        ),
     ];
-    told.into_iter().find(|(holds, _)| *holds).map_or(Condition::Good, |(_, condition)| condition)
+    told.into_iter()
+        .find(|(holds, _)| *holds)
+        .map_or(Condition::Good, |(_, condition)| condition)
 }
 
 #[cfg(test)]
@@ -124,7 +138,10 @@ mod tests {
         };
         assert_eq!(told(Damage::NONE), Condition::Good);
         assert_eq!(told(Damage::THIN_WHEEL), Condition::LoadShifted);
-        assert_eq!(told(Damage::THIN_WHEEL.with(Damage::ENGINE)), Condition::LoadDestroyed);
+        assert_eq!(
+            told(Damage::THIN_WHEEL.with(Damage::ENGINE)),
+            Condition::LoadDestroyed
+        );
         assert_eq!(told(Damage::DERAILED.with(Damage::ENGINE)), Condition::Derailed);
         assert_eq!(told(Damage(255)), Condition::Wrecked);
     }

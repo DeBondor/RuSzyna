@@ -11,7 +11,7 @@ use rsz_core::{ByEnd, End, Rng, VehicleId};
 use rsz_vehicle_def::fiz::{Couplings, HandleKind, LocalBrakeKind, Start};
 use serde::{Deserialize, Serialize};
 
-use crate::air::state::PipeKind;
+use crate::air::state::{BrakeState, PipeKind};
 use crate::air::{levers, load_setting};
 use crate::body::mass;
 use crate::commands::PendingCommand;
@@ -22,7 +22,9 @@ use crate::input::{Catenary, VehicleInput};
 use crate::settings::Settings;
 use crate::state::{Detail, VehicleState};
 use crate::types::HAND_BRAKE_NOTCHES;
-use crate::{air, cab, collisions, controllers, diesel, doors, electrics, load, offtrack, road, security, traction};
+use crate::{
+    air, cab, collisions, controllers, diesel, doors, electrics, load, offtrack, road, security, traction,
+};
 
 /// Two vehicles of one kind differ in this: drawn once, as they are put down.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -45,9 +47,14 @@ impl Individual {
         // both are drawn whether the definition gives the pressure or not
         let first = rng.range(0.0, 10.0);
         let drawn = 5.0 + 0.001 * (rng.range(0.0, 10.0) - first);
+        let mut factor = || (2.5 + rng.range(0.0, 0.2)) / 3.0;
         Self {
-            brake_delay_factors: [1.0; 4],
-            pipe_high_pressure: if brakes.pipe_pressure_given { brakes.pipe_high_pressure } else { drawn },
+            brake_delay_factors: [1.0, factor(), factor(), factor()],
+            pipe_high_pressure: if brakes.pipe_pressure_given {
+                brakes.pipe_high_pressure
+            } else {
+                drawn
+            },
             pipe_low_pressure: brakes.pipe_low_pressure,
             lever_ratios: [brakes.cylinders.lever_ratio[1], brakes.cylinders.lever_ratio[2]],
         }
@@ -55,7 +62,13 @@ impl Individual {
 
     /// A delay of the brake of this vehicle \[s\], 1 to 3 (`BrakeDelay[]`).
     pub fn brake_delay(&self, definition: &VehicleDefinition, index: usize) -> f64 {
-        let delay = definition.fiz.brakes.delays.get(index).copied().unwrap_or_default();
+        let delay = definition
+            .fiz
+            .brakes
+            .delays
+            .get(index)
+            .copied()
+            .unwrap_or_default();
         delay * self.brake_delay_factors.get(index).copied().unwrap_or(1.0)
     }
 
@@ -85,7 +98,14 @@ pub struct Placement {
 
 impl Default for Placement {
     fn default() -> Self {
-        Self { position: DVec3::ZERO, velocity: 0.0, cab: 0, ready: false, load: String::new(), amount: 0.0 }
+        Self {
+            position: DVec3::ZERO,
+            velocity: 0.0,
+            cab: 0,
+            ready: false,
+            load: String::new(),
+            amount: 0.0,
+        }
     }
 }
 
@@ -119,48 +139,30 @@ impl Vehicle {
         let name = name.into();
         let mut rng = Rng::named(seed, &name);
         let individual = Individual::new(&definition, &mut rng);
-        let mut state = VehicleState {
-            individual,
-            detail: Detail::Full,
-            attended: false,
-            driver: None,
-            body: crate::body::initial(&definition, placement, settings),
-            couplers: ByEnd::new(coupler(&definition, &name, End::Front), coupler(&definition, &name, End::Rear)),
-            neighbours: ByEnd::default(),
-            track_ends: ByEnd::default(),
-            derailment: collisions::initial(),
-            controllers: controllers::initial(&definition),
-            traction: traction::initial(&definition),
-            electrics: electrics::initial(&definition),
-            diesel: diesel::initial(&definition, settings),
-            air: air::initial(&definition),
-            doors: doors::initial(&definition),
-            cab: cab::initial(&definition, placement),
-            security: security::initial(&definition),
-            load: load::initial(&definition),
-            road: road::initial(&definition),
-            off_track: offtrack::initial(),
-            pending_command: PendingCommand::default(),
-            outbox: Outbox::default(),
-            rng,
-        };
-        load::fill(&definition, &mut state, &placement.load, placement.amount);
-        mass::compute_mass(&definition, &mut state, settings);
-        prepare_air(&definition, &mut state, placement.ready);
-        mass::compute_constants(&definition, &mut state, None);
-        load_setting::by_load(&definition, &mut state);
-        prepare_distributor(&definition, &mut state);
-        // the driver of the original lets the independent brake go as the vehicle is put down
-        state.air.brakes.levers.independent = 0.0;
+        let state = put_down(&name, &definition, placement, settings, individual, rng);
         Self {
             id,
             name,
             definition,
             state,
-            input: VehicleInput { position: placement.position, ..VehicleInput::default() },
+            input: VehicleInput {
+                position: placement.position,
+                ..VehicleInput::default()
+            },
             supply: Catenary::default(),
             prepared: false,
         }
+    }
+
+    /// Puts the vehicle down anew as a given individual of its kind: a wagon with worn levers, or the one another program drew
+    /// other numbers for. What it was joined with is forgotten here, but not there: this is for a vehicle just put down.
+    pub fn renew(&mut self, individual: Individual, placement: &Placement, settings: &Settings) {
+        let rng = self.state.rng.clone();
+        self.state = put_down(&self.name, &self.definition, placement, settings, individual, rng);
+        self.input = VehicleInput {
+            position: placement.position,
+            ..VehicleInput::default()
+        };
     }
 
     /// The id it has in its [`crate::Fleet`].
@@ -203,6 +205,70 @@ impl Vehicle {
     }
 }
 
+/// The state of a vehicle put down (`CheckLocomotiveParameters`).
+fn put_down(
+    name: &str,
+    definition: &VehicleDefinition,
+    placement: &Placement,
+    settings: &Settings,
+    individual: Individual,
+    rng: Rng,
+) -> VehicleState {
+    let mut state = VehicleState {
+        individual,
+        detail: Detail::Full,
+        attended: false,
+        driver: None,
+        body: crate::body::initial(definition, placement, settings),
+        couplers: ByEnd::new(
+            coupler(definition, name, End::Front),
+            coupler(definition, name, End::Rear),
+        ),
+        neighbours: ByEnd::default(),
+        track_ends: ByEnd::default(),
+        derailment: collisions::initial(),
+        controllers: controllers::initial(definition),
+        traction: traction::initial(definition),
+        electrics: electrics::initial(definition),
+        diesel: diesel::initial(definition, settings),
+        air: air::initial(definition),
+        doors: doors::initial(definition),
+        cab: cab::initial(definition, placement),
+        security: security::initial(definition),
+        load: load::initial(definition),
+        road: road::initial(definition),
+        off_track: offtrack::initial(),
+        pending_command: PendingCommand::default(),
+        outbox: Outbox::default(),
+        rng,
+    };
+    load::fill(definition, &mut state, &placement.load, placement.amount);
+    mass::compute_mass(definition, &mut state, settings);
+    prepare_air(definition, &mut state, placement.ready);
+    mass::compute_constants(definition, &mut state, None);
+    load_setting::by_load(definition, &mut state);
+    prepare_distributor(definition, &mut state);
+    place_handle(&mut state.air.brakes);
+    // the driver of the original lets the independent brake go as the vehicle is put down
+    state.air.brakes.levers.independent = 0.0;
+    state
+}
+
+/// The handle of the driver's valve comes to where it was put, within its positions, as the original ends putting a vehicle down
+/// (`BrakeLevelSet`).
+fn place_handle(brakes: &mut BrakeState) {
+    let wanted = f64::from(brakes.levers.handle);
+    if brakes.levers.handle_smooth == wanted {
+        return;
+    }
+    let limits = [HandlePosition::Min, HandlePosition::Max].map(|limit| brakes.handle.position(limit));
+    let placed = if wanted < limits[0] { limits[0] } else { wanted.min(limits[1]) };
+    let levers = &mut brakes.levers;
+    levers.handle_smooth = placed;
+    levers.handle_real = placed;
+    levers.handle = placed.floor() as i32;
+}
+
 fn coupler(definition: &VehicleDefinition, name: &str, end: End) -> CouplerState {
     CouplerState {
         parameters: definition.couplers[end].parameters(name, end),
@@ -219,7 +285,9 @@ fn initial_main_pipe_pressure(definition: &VehicleDefinition, state: &VehicleSta
         return state.air.supply.compressed_volume / volume;
     }
     let couplers = &definition.fiz.couplers;
-    let fed = [End::Front, End::Rear].into_iter().any(|end| couplers[end].allowed.has(Couplings::MAIN_HOSE));
+    let fed = [End::Front, End::Rear]
+        .into_iter()
+        .any(|end| couplers[end].allowed.has(Couplings::MAIN_HOSE));
     if fed { from_hose } else { 0.0 }
 }
 
@@ -240,7 +308,11 @@ fn prepare_air(definition: &VehicleDefinition, state: &mut VehicleState, ready: 
     let main_pipe = initial_main_pipe_pressure(definition, state, from_hose);
     let handle_position = |state: &VehicleState, position| state.air.brakes.handle.position(position) as i32;
     if ready {
-        let position = if state.cab.active == 0 { HandlePosition::CutOff } else { HandlePosition::Running };
+        let position = if state.cab.active == 0 {
+            HandlePosition::CutOff
+        } else {
+            HandlePosition::Running
+        };
         state.air.brakes.levers.handle = handle_position(state, position);
         // the reverser is set apart; the line breaker and the pantographs are left up to the driver
         state.controllers.direction = 0;
@@ -266,7 +338,11 @@ fn prepare_air(definition: &VehicleDefinition, state: &mut VehicleState, ready: 
     brakes.pipe_limiter_pressure = pipe;
     brakes.stabiliser_speed = 0.0;
     brakes.levers.handle_real = f64::from(brakes.levers.handle);
-    brakes.levers.independent = if fiz.brakes.independent_handle == HandleKind::Knorr { 0.5 } else { 0.0 };
+    brakes.levers.independent = if fiz.brakes.independent_handle == HandleKind::Knorr {
+        0.5
+    } else {
+        0.0
+    };
     for train_pipe in [&mut air.brake_pipe, &mut air.main_pipe] {
         train_pipe.reservoir.fill(train_pipe.pressure);
         train_pipe.reservoir.act();
@@ -288,9 +364,6 @@ fn prepare_distributor(definition: &VehicleDefinition, state: &mut VehicleState)
     };
     // the test mode isn't a default: it is used in specific situations only
     brakes.operating_mode = OperatingModes::PN;
-    for factor in &mut state.individual.brake_delay_factors[1..] {
-        *factor = (2.5 + state.rng.range(0.0, 0.2)) / 3.0;
-    }
     brakes.distributor.init(&InitialState {
         pipe: state.air.brake_pipe.pressure,
         pipe_high: state.individual.pipe_high_pressure,

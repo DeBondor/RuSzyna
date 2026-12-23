@@ -81,7 +81,10 @@ mod tests {
         let names: BTreeSet<_> = parts.iter().collect();
         assert_eq!(names.len(), parts.len(), "a part is listed twice");
         for part in parts {
-            assert!(part.contains(".cpp: ") || part.contains(".h: "), "{part} doesn't name its C++ file");
+            assert!(
+                part.contains(".cpp: ") || part.contains(".h: "),
+                "{part} doesn't name its C++ file"
+            );
         }
     }
 }

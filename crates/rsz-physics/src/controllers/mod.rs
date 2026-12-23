@@ -30,10 +30,12 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> ControllerState {
         speed_control: SpeedControlState {
             manual_override: control.speed_control.manual_override,
             brake_intervention: control.speed_control.brake_intervention,
-            desired_power: control.speed_control.initial_power,
             ..SpeedControlState::default()
         },
-        disconnector: MotorDisconnector { on: false, powered_axles: definition.fiz.wheels.powered_axles },
+        disconnector: MotorDisconnector {
+            on: false,
+            powered_axles: definition.fiz.wheels.powered_axles,
+        },
         ..ControllerState::default()
     }
 }

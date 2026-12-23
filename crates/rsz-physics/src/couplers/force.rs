@@ -58,12 +58,20 @@ fn buffer_travel(one: &Linear, other: &Linear) -> f64 {
 /// The force of the coupling at an end \[N\], pulling the vehicle towards its front if above 0 (`CouplerForce`). The vehicle
 /// it is joined with is given the same force, as Newton has it, until its own turn.
 pub fn coupler_force(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
-    if physical_at(turn, end) { physical(turn, end, dt) } else { by_springs(turn, end, dt) }
+    if physical_at(turn, end) {
+        physical(turn, end, dt)
+    } else {
+        by_springs(turn, end, dt)
+    }
 }
 
 fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
-    let Some(neighbour) = turn.state().neighbours[end] else { return 0.0 };
-    let Some(shown) = turn.neighbour(end) else { return 0.0 };
+    let Some(neighbour) = turn.state().neighbours[end] else {
+        return 0.0;
+    };
+    let Some(shown) = turn.neighbour(end) else {
+        return 0.0;
+    };
     let (other_id, other_end) = (shown.id, shown.end);
     let facing = facing_sign(end, other_end);
     let own = turn.state();
@@ -72,11 +80,19 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
 
     let other_move = shown.state.body.moved * facing;
     let moved = own.body.moved;
-    let opened = if end == End::Front { other_move - moved } else { moved - other_move };
+    let opened = if end == End::Front {
+        other_move - moved
+    } else {
+        moved - other_move
+    };
     // the ends crushed for good let the buffers meet that much closer
     let crushed = own.couplers[end].crush + shown.coupler().crush;
     let raw_gap = f64::from(neighbour.distance) + 10.0 * opened;
-    let gap = if raw_gap < 0.0 { (raw_gap + crushed).min(0.0) } else { raw_gap };
+    let gap = if raw_gap < 0.0 {
+        (raw_gap + crushed).min(0.0)
+    } else {
+        raw_gap
+    };
     let difference = velocity_difference(own, end, shown.state, other_end);
     let speed = own.body.speed;
 
@@ -114,7 +130,11 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
         let deflection = coupler.deflection;
         let spring = |stiffness: f64| {
             let elastic = -stiffness * deflection / 2.0 * pull_sign(end);
-            let elastic = if past_travel > 0.0 { elastic } else { elastic * beta };
+            let elastic = if past_travel > 0.0 {
+                elastic
+            } else {
+                elastic * beta
+            };
             elastic - scale * difference * beta
         };
         if gap > 0.0 {
@@ -153,7 +173,9 @@ fn give_to_other(turn: &mut Turn<'_, '_>, end: End, force: f64) {
     if turn.state().couplers[end].couplings.is_none() {
         return;
     }
-    let Some(neighbour) = turn.state().neighbours[end] else { return };
+    let Some(neighbour) = turn.state().neighbours[end] else {
+        return;
+    };
     turn.on(neighbour.vehicle, |other| {
         other.state_mut().couplers[neighbour.end].force = -force * facing_sign(end, neighbour.end);
     });
@@ -178,8 +200,12 @@ fn stretch_check(turn: &mut Turn<'_, '_>, end: End, force: f64, strength: f64, d
 fn physical(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     /// The draw gear deflected more than this jerks the train \[m\].
     const STRETCH: f64 = 0.001;
-    let Some(neighbour) = turn.state().neighbours[end] else { return 0.0 };
-    let Some(shown) = turn.neighbour(end) else { return 0.0 };
+    let Some(neighbour) = turn.state().neighbours[end] else {
+        return 0.0;
+    };
+    let Some(shown) = turn.neighbour(end) else {
+        return 0.0;
+    };
     let (other_id, other_end) = (shown.id, shown.end);
     let own = turn.state();
     // the gap as it is now: the distance found at the start of the frame, and the movement of both vehicles since
@@ -189,7 +215,11 @@ fn physical(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     let other_parameters: EndParameters = other.parameters;
     let coupled = !own.couplers[end].couplings.is_none();
     let adapter = own.couplers[end].adapter.is_some() || other.adapter.is_some();
-    let travels = [fitted(turn.definition(), end), fitted(shown.definition, other_end)].map(|made| made.buffer_travel);
+    let travels = [
+        fitted(turn.definition(), end),
+        fitted(shown.definition, other_end),
+    ]
+    .map(|made| made.buffer_travel);
     let moves = own.body.speed > 1.0;
     let input = PairInput {
         gap,
@@ -206,7 +236,9 @@ fn physical(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     }
     let gap_before = coupler.pair.gap;
     let drawn_before = coupler.pair.draw_gear.deflection;
-    let result = coupler.pair.update(&coupler.parameters, &other_parameters, &input);
+    let result = coupler
+        .pair
+        .update(&coupler.parameters, &other_parameters, &input);
     let drawn = coupler.pair.draw_gear.deflection;
     let rate = gap_rate.abs();
     let sound = if gap < 0.0 && gap < gap_before && gap_rate < -0.1 && !adapter {
@@ -218,10 +250,17 @@ fn physical(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     };
     coupler.collides = coupler.pair.stop != Stop::None;
     // for the buffers drawn pressed in: twice the deflection of the buffers of this end
-    coupler.deflection =
-        if result.compression > 0.0 { -2.0 * result.buffers_deflection } else { gap.max(0.0) };
+    coupler.deflection = if result.compression > 0.0 {
+        -2.0 * result.buffers_deflection
+    } else {
+        gap.max(0.0)
+    };
     // the link pulled past its yield force, which the drivers ease off on
-    coupler.stretch_duration = if result.overloaded { coupler.stretch_duration + dt as f32 } else { 0.0 };
+    coupler.stretch_duration = if result.overloaded {
+        coupler.stretch_duration + dt as f32
+    } else {
+        0.0
+    };
 
     if let Some((sound, loud)) = sound {
         turn.emit(Event::CouplerSound { end, sound, loud });
@@ -230,7 +269,11 @@ fn physical(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
         damage_coupler(turn, end);
     }
     if !coupled && gap < 0.0 {
-        let travel = if adapter { travels[0].min(travels[1]) } else { travels[0] + travels[1] };
+        let travel = if adapter {
+            travels[0].min(travels[1])
+        } else {
+            travels[0] + travels[1]
+        };
         if -gap >= travel.min(TOUCHING) {
             automatic_coupling(turn, end, other_id, other_end);
         }
@@ -245,10 +288,14 @@ fn physical(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
 /// take the hit; not when they part already, nor when the coupling broke.
 pub fn stop_hit(turn: &mut Turn<'_, '_>, end: End) -> bool {
     let settings = turn.settings();
-    let Some(neighbour) = turn.state().neighbours[end] else { return false };
+    let Some(neighbour) = turn.state().neighbours[end] else {
+        return false;
+    };
     let own_velocity = turn.state().body.velocity;
     let own_mass = turn.state().body.mass.total;
-    let Some(shown) = turn.neighbour(end) else { return false };
+    let Some(shown) = turn.neighbour(end) else {
+        return false;
+    };
     // the draw gear went solid with the gap opening, the buffers with it closing
     let rate = gap_change(turn.state(), end, own_velocity, shown.state.body.velocity);
     let closing = match turn.state().couplers[end].pair.stop {
@@ -265,10 +312,18 @@ pub fn stop_hit(turn: &mut Turn<'_, '_>, end: End) -> bool {
     let other_parameters = shown.coupler().parameters;
     let other_mass = shown.state.body.mass.total;
     let coupler = &mut turn.state_mut().couplers[end];
-    let hit = coupler.pair.impact(&coupler.parameters, &other_parameters, closing, own_mass, other_mass);
+    let hit = coupler.pair.impact(
+        &coupler.parameters,
+        &other_parameters,
+        closing,
+        own_mass,
+        other_mass,
+    );
     let elongation = coupler.pair.elongation;
     // the other vehicle keeps the state of the pair alike
-    turn.on(neighbour.vehicle, |other| other.state_mut().couplers[neighbour.end].pair.elongation = elongation);
+    turn.on(neighbour.vehicle, |other| {
+        other.state_mut().couplers[neighbour.end].pair.elongation = elongation
+    });
     // with the physical collisions the crush of the ends past the buffers is seen to by them
     if hit.broken || (hit.crushed && settings.collisions != CollisionModel::Physical) {
         damage_coupler(turn, end);

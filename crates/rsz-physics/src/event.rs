@@ -200,7 +200,10 @@ mod tests {
     fn an_event_waits_once() {
         let mut outbox = Outbox::default();
         outbox.emit(Event::OutOfTheOrdinary);
-        outbox.emit(Event::Sound { sound: VehicleSound::Relay, loud: false });
+        outbox.emit(Event::Sound {
+            sound: VehicleSound::Relay,
+            loud: false,
+        });
         outbox.emit(Event::OutOfTheOrdinary);
         assert_eq!(outbox.events().len(), 2);
         assert_eq!(outbox.take_events()[0], Event::OutOfTheOrdinary);
@@ -212,6 +215,9 @@ mod tests {
         let mut outbox = Outbox::default();
         outbox.unported("body.cpp: something");
         assert_eq!(outbox, Outbox::default());
-        assert_eq!(outbox.take_unported().into_iter().collect::<Vec<_>>(), ["body.cpp: something"]);
+        assert_eq!(
+            outbox.take_unported().into_iter().collect::<Vec<_>>(),
+            ["body.cpp: something"]
+        );
     }
 }

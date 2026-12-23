@@ -24,7 +24,13 @@ pub struct Delays {
 pub fn delays(definition: &VehicleDefinition, state: &VehicleState) -> Delays {
     let control = &definition.fiz.control;
     let faults = state.body.faults;
-    let late = |delay: f64, fault: Faults| if faults.has(fault) { delay + FAULT_OFFSET } else { delay };
+    let late = |delay: f64, fault: Faults| {
+        if faults.has(fault) {
+            delay + FAULT_OFFSET
+        } else {
+            delay
+        }
+    };
     Delays {
         initial: late(control.initial_delay, Faults::CONTROL),
         up: late(control.delay, Faults::CAMSHAFT),
@@ -78,7 +84,11 @@ pub fn is_emergency(definition: &VehicleDefinition, state: &VehicleState) -> boo
 /// The position sent to the other vehicles of the train (`MainCtrlPosForCoupled`). The emergency brake itself reaches them
 /// through the brake pipe, emptied by the vehicle driven from.
 pub fn for_coupled(definition: &VehicleDefinition, state: &VehicleState) -> i32 {
-    state.controllers.main.saturating_sub(emergency_positions(definition)).max(0)
+    state
+        .controllers
+        .main
+        .saturating_sub(emergency_positions(definition))
+        .max(0)
 }
 
 /// The position of the own controller for one which came along the train (`MainCtrlPosFromCoupled`).
@@ -92,7 +102,9 @@ pub fn is_second_locked(definition: &VehicleDefinition, state: &VehicleState) ->
     if !definition.fiz.control.shunt_resistive_lock {
         return false;
     }
-    let row = usize::try_from(state.controllers.main).ok().and_then(|main| definition.fiz.series.resistors.get(main));
+    let row = usize::try_from(state.controllers.main)
+        .ok()
+        .and_then(|main| definition.fiz.series.resistors.get(main));
     // a position past the table has no resistors in the original either: its row is zero
     is_no_power(definition, state) || row.is_some_and(|row| row.resistance >= 0.01)
 }
@@ -100,7 +112,8 @@ pub fn is_second_locked(definition: &VehicleDefinition, state: &VehicleState) ->
 /// The second controller falls back to 0 where the master controller locks it, whoever moved that
 /// (`ScndCtrlResistiveLockCheck`).
 pub fn check_second_lock(definition: &VehicleDefinition, state: &mut VehicleState) {
-    if state.controllers.second > 0 && !definition.fiz.control.coupled && is_second_locked(definition, state) {
+    if state.controllers.second > 0 && !definition.fiz.control.coupled && is_second_locked(definition, state)
+    {
         state.controllers.second = 0;
     }
 }
@@ -138,7 +151,10 @@ mod tests {
         let id = rig.add_with("engine", |fiz| {
             fiz.control.shunt_resistive_lock = true;
             fiz.control.main_positions = 2;
-            let row = |resistance| ResistorPosition { resistance, ..ResistorPosition::default() };
+            let row = |resistance| ResistorPosition {
+                resistance,
+                ..ResistorPosition::default()
+            };
             fiz.series.resistors = vec![row(0.0), row(5.0), row(0.0)];
         });
         let vehicle = rig.vehicle_mut(id);

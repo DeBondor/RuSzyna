@@ -30,14 +30,21 @@ pub(super) fn own(vehicle: &mut Vehicle, total: f64) -> bool {
     let input = vehicle.input;
     let (definition, state) = vehicle.parts();
     state.body.weather = input.weather;
-    state.body.inside_consist = End::BOTH.iter().all(|end| !state.couplers[*end].couplings.is_none());
+    state.body.inside_consist = End::BOTH
+        .iter()
+        .all(|end| !state.couplers[*end].couplings.is_none());
     let voltage = if definition.has_collectors() {
         voltage_of_wire(state, total)
     } else {
         0.95 * definition.fiz.power.engine.max_voltage
     };
     state.electrics.pantograph_circuit.supply_voltage = voltage;
-    vehicle.supply = Catenary { voltage, frequency: 0.0, max_current: 7500.0, resistance: 0.3 };
+    vehicle.supply = Catenary {
+        voltage,
+        frequency: 0.0,
+        max_current: 7500.0,
+        resistance: 0.3,
+    };
     let state = &mut vehicle.state;
     state.security.person_driving = state.driver.is_some_and(|driver| driver.person);
     true
@@ -46,13 +53,19 @@ pub(super) fn own(vehicle: &mut Vehicle, total: f64) -> bool {
 /// The voltage from the wire, kept over a short gap of it (`updateTractionVoltage`).
 fn voltage_of_wire(state: &mut VehicleState, total: f64) -> f64 {
     let circuit = &mut state.electrics.pantograph_circuit;
-    let voltage = circuit.voltage[End::Rear].abs().max(circuit.voltage[End::Front].abs());
+    let voltage = circuit.voltage[End::Rear]
+        .abs()
+        .max(circuit.voltage[End::Front].abs());
     if voltage > 0.0 {
         circuit.no_voltage_time = 0.0;
         return voltage;
     }
     circuit.no_voltage_time += total;
-    if circuit.no_voltage_time <= BRIDGED_GAP { circuit.supply_voltage } else { voltage }
+    if circuit.no_voltage_time <= BRIDGED_GAP {
+        circuit.supply_voltage
+    } else {
+        voltage
+    }
 }
 
 /// Whether the rest needs the train of the vehicle: it is driven, or its wire has been dead for longer.
@@ -89,7 +102,13 @@ pub(super) fn train(turn: &mut Turn<'_, '_>, total: f64) {
         integrated.effective = integrated.demand.min(state.controllers.speed_control.limit);
         let effective = integrated.effective;
         let direction = f64::from(state.cab.active);
-        send_ctrl_to_next(turn, WireCommand::IntegratedController, effective, direction, Couplings::CONTROL);
+        send_ctrl_to_next(
+            turn,
+            WireCommand::IntegratedController,
+            effective,
+            direction,
+            Couplings::CONTROL,
+        );
     }
     if engine == EngineKind::ElectricInductionMotor {
         air::distribute_induction_braking(turn, total);
@@ -130,7 +149,12 @@ fn average_pipe_pressure(turn: &Turn<'_, '_>) -> f64 {
             pressure += here.state.air.brake_pipe.pressure * long;
             length += long;
             let coupler = &here.state.couplers[end];
-            let Some(next) = coupler.coupled.filter(|_| coupler.couplings.has(Couplings::BRAKE_HOSE)) else { break };
+            let Some(next) = coupler
+                .coupled
+                .filter(|_| coupler.couplings.has(Couplings::BRAKE_HOSE))
+            else {
+                break;
+            };
             end = next.end.other();
             vehicle = turn.other(next.vehicle);
         }
@@ -139,7 +163,11 @@ fn average_pipe_pressure(turn: &Turn<'_, '_>) -> f64 {
     let long = turn.definition().length();
     pressure -= turn.state().air.brake_pipe.pressure * long;
     length -= long;
-    if length > 0.0 { f64::from((pressure / length) as f32) } else { turn.state().air.brake_pipe.pressure }
+    if length > 0.0 {
+        f64::from((pressure / length) as f32)
+    } else {
+        turn.state().air.brake_pipe.pressure
+    }
 }
 
 /// The line breaker opens with the low voltage circuits dead, but for diesel engines with a gearbox and for hand cars

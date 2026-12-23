@@ -30,7 +30,11 @@ pub fn add_pulse_force(definition: &VehicleDefinition, state: &mut VehicleState,
         most
     };
     let pulse = &mut state.traction.pulse;
-    pulse.force = if pulse.count > TIRED_AFTER { 0.0 } else { push * f64::from(strength) };
+    pulse.force = if pulse.count > TIRED_AFTER {
+        0.0
+    } else {
+        push * f64::from(strength)
+    };
     pulse.count = pulse.count.saturating_add(strength.saturating_abs());
     pulse.force > 0.0
 }
@@ -68,7 +72,10 @@ mod tests {
         let (definition, state) = rig.vehicle_mut(id).parts();
         state.cab.active = -1;
         assert!(add_pulse_force(definition, state, 1));
-        assert_eq!((state.controllers.direction, state.controllers.direction_absolute), (-1, 1));
+        assert_eq!(
+            (state.controllers.direction, state.controllers.direction_absolute),
+            (-1, 1)
+        );
         assert_eq!(state.traction.pulse.force, 150.0);
         state.body.velocity = 3.9;
         state.body.speed = 14.04;

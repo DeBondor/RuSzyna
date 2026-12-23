@@ -1,0 +1,10 @@
+title Wagons with automatic couplers run onto each other: the first pair couples, the third one is too fast at first
+duration 40
+every 5
+iterations 1
+vehicle rzd/rus-12-119/12-119 name=first ready=1
+vehicle rzd/rus-12-119/12-119 name=second speed=5 ready=1 gap=0.6
+vehicle rzd/rus-12-119/12-119 name=third speed=17 ready=1 reversed gap=8
+12 track dHtrack=0.004
+25 track dHtrack=-0.004
+20 second Dettach rear

@@ -31,7 +31,11 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> ElectricState {
     let fiz = &definition.fiz;
     let mut state = ElectricState::default();
     state.low_voltage.battery_voltage = fiz.power.battery_voltage;
-    state.genset.fuel_level = fiz.power.genset.as_ref().map_or(0.0, |genset| genset.fuel_capacity);
+    state.genset.fuel_level = fiz
+        .power
+        .genset
+        .as_ref()
+        .map_or(0.0, |genset| genset.fuel_capacity);
     if fiz.lights.preset_positions > 0 {
         state.lights.position = fiz.lights.default_preset;
     }

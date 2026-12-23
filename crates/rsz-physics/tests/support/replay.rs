@@ -47,17 +47,36 @@ pub struct Outcome {
 impl Outcome {
     /// The table of the differences.
     pub fn print(&self, scenario: &str) {
-        println!("{scenario}: {} operations, {} with another result", self.operations.0, self.operations.1.len());
+        println!(
+            "{scenario}: {} operations, {} with another result",
+            self.operations.0,
+            self.operations.1.len()
+        );
         for other in self.operations.1.iter().take(10) {
             println!("  {other}");
         }
-        println!("  {:<34}{:>8}{:>8}{:>12}{:>12}  at", "column", "values", "exact", "worst", "of up to");
+        println!(
+            "  {:<34}{:>8}{:>8}{:>12}{:>12}  at",
+            "column", "values", "exact", "worst", "of up to"
+        );
         for (name, difference) in &self.columns {
-            let Difference { values, exact, worst, at, largest } = difference;
-            println!("  {name:<34}{values:>8}{exact:>8}{worst:>12.3e}{largest:>12.3e}  {:.2} s {}", at.0, at.1);
+            let Difference {
+                values,
+                exact,
+                worst,
+                at,
+                largest,
+            } = difference;
+            println!(
+                "  {name:<34}{values:>8}{exact:>8}{worst:>12.3e}{largest:>12.3e}  {:.2} s {}",
+                at.0, at.1
+            );
         }
         if !self.unported.is_empty() {
-            println!("  not written yet: {}", self.unported.iter().copied().collect::<Vec<_>>().join(", "));
+            println!(
+                "  not written yet: {}",
+                self.unported.iter().copied().collect::<Vec<_>>().join(", ")
+            );
         }
     }
 
@@ -66,7 +85,10 @@ impl Outcome {
         for (name, difference) in &self.columns {
             assert!(difference.values > 0, "nothing of {name} was compared");
             let allowed = share * difference.largest;
-            assert!(difference.worst <= allowed, "{name}: {difference:?}, allowed {allowed:e}");
+            assert!(
+                difference.worst <= allowed,
+                "{name}: {difference:?}, allowed {allowed:e}"
+            );
         }
     }
 }
@@ -87,7 +109,13 @@ fn read_operations(path: &Path) -> Vec<Done> {
         let mut next = || cells.next().unwrap_or_default().to_owned();
         let frame = next().parse().unwrap_or_default();
         let _time = next();
-        Done { frame, target: next(), operation: next(), arguments: next(), result: next() }
+        Done {
+            frame,
+            target: next(),
+            operation: next(),
+            arguments: next(),
+            result: next(),
+        }
     };
     text.lines().skip(1).map(done).collect()
 }
@@ -100,11 +128,18 @@ struct Rows {
 
 impl Rows {
     fn read(path: &Path) -> Self {
-        let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        let mut lines = text.lines().map(|line| line.split(',').map(str::to_owned).collect::<Vec<_>>());
+        let text =
+            std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let mut lines = text
+            .lines()
+            .map(|line| line.split(',').map(str::to_owned).collect::<Vec<_>>());
         let header = lines.next().unwrap_or_default();
         Self {
-            header: header.into_iter().enumerate().map(|(at, name)| (name, at)).collect(),
+            header: header
+                .into_iter()
+                .enumerate()
+                .map(|(at, name)| (name, at))
+                .collect(),
             lines: lines.collect(),
         }
     }
@@ -127,6 +162,8 @@ pub fn replay(
     let mut scenario = Scenario::read(&scenarios.join(format!("{name}.txt")));
     let rows = Rows::read(&results.join(format!("{name}.csv")));
     let done = read_operations(&results.join(format!("{name}.ops.csv")));
+    let unknown: Vec<_> = columns.iter().map(|(name, _)| *name).filter(|name| !rows.header.contains_key(*name)).collect();
+    assert!(unknown.is_empty(), "{name}.csv has no {unknown:?}: name them in the columns.txt of the run");
     let (mut rig, names) = scenario.rig(installation);
     let mut outcome = Outcome::default();
     let mut lines = rows.lines.iter().peekable();
@@ -153,7 +190,9 @@ pub fn replay(
                 continue;
             }
             let Some(id) = of(&done.target) else { continue };
-            let Some(result) = operate(&mut rig, id, &done.operation, &words) else { continue };
+            let Some(result) = operate(&mut rig, id, &done.operation, &words) else {
+                continue;
+            };
             outcome.operations.0 += 1;
             // some of the originals give nothing back
             let alike = done.result.is_empty() || result == Ok(done.result == "1");
@@ -172,11 +211,22 @@ pub fn replay(
     outcome
 }
 
-fn compare(outcome: &mut Outcome, rig: &Rig, id: VehicleId, rows: &Rows, line: &[String], columns: &[Column]) {
-    let Some(vehicle) = rig.fleet.vehicle(id) else { return };
+fn compare(
+    outcome: &mut Outcome,
+    rig: &Rig,
+    id: VehicleId,
+    rows: &Rows,
+    line: &[String],
+    columns: &[Column],
+) {
+    let Some(vehicle) = rig.fleet.vehicle(id) else {
+        return;
+    };
     let time = line[1].parse().unwrap_or_default();
     let mut add = |name: &'static str, ours: f64| {
-        let Some(theirs) = rows.value(line, name) else { return };
+        let Some(theirs) = rows.value(line, name) else {
+            return;
+        };
         let difference = outcome.columns.entry(name).or_default();
         difference.values += 1;
         difference.largest = difference.largest.max(theirs.abs());

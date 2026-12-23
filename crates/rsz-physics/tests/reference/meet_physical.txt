@@ -1,0 +1,15 @@
+title The same with the physical model of the couplers
+duration 60
+every 5
+iterations 1
+setting couplerphysics=yes
+vehicle pkp/408w_v2/408w_w1 name=first load=coal:40 ready=1
+vehicle pkp/413s_v1/413s name=second ready=1 reversed
+vehicle pkp/452w_v1/452w name=third speed=7 ready=1 gap=8
+15 track dHtrack=0.004
+30 track dHtrack=0
+45 track dHtrack=-0.004
+1..12/1 second Attach rear 3
+18..22/0.25 first Dettach rear
+32..40/0.25 second Attach rear 1
+50..58/0.5 second Dettach rear

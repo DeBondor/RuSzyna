@@ -51,7 +51,11 @@ pub fn compute_total_force(turn: &mut Turn<'_, '_>, dt: f64) {
     if definition.fiz.brakes.magnetic_rail_brake
         && state.air.brake_pipe.pressure < 3.0
         && state.body.speed > 45.0
-        && state.air.brakes.delay_setting.contains(rsz_brakes::BrakeDelays::M)
+        && state
+            .air
+            .brakes
+            .delay_setting
+            .contains(rsz_brakes::BrakeDelays::M)
     {
         state.body.forces.resisting += definition.fiz.brakes.track_brake_force;
     }
@@ -59,14 +63,24 @@ pub fn compute_total_force(turn: &mut Turn<'_, '_>, dt: f64) {
     state.body.since_switching += dt;
     let powered = definition.power() > 0.0;
     traction::update_engine_voltage(turn, dt);
-    let pull = if powered { traction::traction_force(turn, dt) } else { 0.0 };
+    let pull = if powered {
+        traction::traction_force(turn, dt)
+    } else {
+        0.0
+    };
 
     let own = turn.own();
     let (definition, state) = (own.definition, own.state);
     // with some of the inverters off the wheels which are driven slip as if all of them were, so the force is taken for that
     // of all of them until the slip and the couplers are reckoned
-    let drive = state.traction.induction.as_ref().map(|motor| motor.inverter_ratio);
-    let all_motors = drive.filter(|working| *working > 0.0).map_or(1.0, |working| 1.0 / working);
+    let drive = state
+        .traction
+        .induction
+        .as_ref()
+        .map(|motor| motor.inverter_ratio);
+    let all_motors = drive
+        .filter(|working| *working > 0.0)
+        .map_or(1.0, |working| 1.0 / working);
     state.body.forces.driving = pull * all_motors;
     resistance::update_brake_weather(state, own.settings, dt);
     state.body.forces.braking = braking::brake_force(definition, state);
@@ -101,7 +115,11 @@ fn standing_resistance(turn: &mut Turn<'_, '_>) -> f64 {
     if outcome != Outcome::None {
         // off the rails by the physical criteria the vehicle slides on the sleepers and the ballast, or on its side; off the
         // track on the ground, as far as it tipped over
-        let friction = if state.off_track.active { offtrack::friction(turn) } else { outcome.sliding_friction() };
+        let friction = if state.off_track.active {
+            offtrack::friction(turn)
+        } else {
+            outcome.sliding_friction()
+        };
         return friction * (total - turn.definition().fiz.body.rotating_mass) * GRAVITY;
     }
     if legacy_derailed_slides(turn.definition(), state, turn.settings()) {
@@ -135,7 +153,11 @@ fn meet_neighbour(turn: &mut Turn<'_, '_>, end: End, dt: f64) {
     // off the track the vehicles are apart in another direction than along the axis of this one: along it the force acts with
     // the share the gap goes by. The whole of it stays in the coupler for the motion off the track
     let off_track = state.neighbours[end].is_some_and(|neighbour| neighbour.off_track);
-    let share = if off_track { gap_change(state, end, 1.0, 0.0) * pull_sign(end) } else { 1.0 };
+    let share = if off_track {
+        gap_change(state, end, 1.0, 0.0) * pull_sign(end)
+    } else {
+        1.0
+    };
     state.body.forces.driving += force * share;
     let coupler = &mut state.couplers[end];
     let compression = collisions::compression_at(coupler, end);
@@ -237,15 +259,26 @@ pub fn compute_movement(turn: &mut Turn<'_, '_>, dt: f64, frame: f64) -> f64 {
     // sideways, by the speed before the step
     let before = advance.before;
     let tilt = GRAVITY * shape.superelevation / gauge;
-    body.lateral = if shape.radius.abs() > 0.01 { before * before / shape.radius + tilt } else { tilt };
+    body.lateral = if shape.radius.abs() > 0.01 {
+        before * before / shape.radius + tilt
+    } else {
+        tilt
+    };
     let change = (body.velocity - before) / dt;
     body.smooth_acceleration = lerp(body.smooth_acceleration, change, (dt * 3.0).clamp(0.0, 1.0));
-    body.vertical = if body.vertical.abs() < 0.01 { 0.0 } else { body.vertical * 0.5 };
+    body.vertical = if body.vertical.abs() < 0.01 {
+        0.0
+    } else {
+        body.vertical * 0.5
+    };
 
     leave_track(turn, &input.track);
     let distance = advance.distance(turn, dt);
     turn.state_mut().body.step_distance = distance;
-    if matches!(turn.settings().derailment, DerailmentModel::Physical | DerailmentModel::Monitor) {
+    if matches!(
+        turn.settings().derailment,
+        DerailmentModel::Physical | DerailmentModel::Monitor
+    ) {
         // over the distance of this step and of the simpler ones of the frame before it
         let covered = turn.state().derailment.distance + distance.abs();
         collisions::check_derailment(turn, shape, &input.track, covered);
@@ -324,7 +357,10 @@ fn leave_track(turn: &mut Turn<'_, '_>, track: &crate::input::TrackSurface) {
             collisions::derail(turn, DerailReason::EndOfTrack);
         }
         // the original draws in every step whether the vehicle leaves the curve
-        if matches!(turn.settings().derailment, DerailmentModel::Old | DerailmentModel::Monitor) {
+        if matches!(
+            turn.settings().derailment,
+            DerailmentModel::Old | DerailmentModel::Monitor
+        ) {
             let free_rail = f64::from(track.damage.0 & TrackDamage::FREE_RAIL.0);
             let pushed = turn.state().body.lateral / GRAVITY * (1.0 + 0.1 * free_rail);
             if turn.chance(pushed, gauge / height, 1.0) {
@@ -360,7 +396,11 @@ fn count_distance(turn: &mut Turn<'_, '_>) -> f64 {
     let distance = std::mem::take(&mut state.body.step_distance);
     state.body.distance += distance.abs() / 1000.0;
     state.cab.odometer.run(distance);
-    if by_hand { distance * f64::from(state.cab.active) } else { distance }
+    if by_hand {
+        distance * f64::from(state.cab.active)
+    } else {
+        distance
+    }
 }
 
 /// Everything in the vehicle but its forces, after its movement (`compute_movement_`).
@@ -411,7 +451,11 @@ pub fn compute_movement_shared(turn: &mut Turn<'_, '_>, dt: f64) {
     doors::update_doors(turn, dt);
     // the original steps an interpreter of a controller's program here, which no vehicle gives one
 
-    for line in [Couplings::HIGH_VOLTAGE, Couplings::POWER_110V, Couplings::POWER_24V] {
+    for line in [
+        Couplings::HIGH_VOLTAGE,
+        Couplings::POWER_110V,
+        Couplings::POWER_24V,
+    ] {
         electrics::power_couplers_check(turn, line);
     }
     let volts_24 = electrics::trainset_voltage(turn, Couplings::POWER_24V);
@@ -419,21 +463,34 @@ pub fn compute_movement_shared(turn: &mut Turn<'_, '_>, dt: f64) {
     let electrics = &mut turn.state_mut().electrics;
     let own_24 = electrics.circuits.v24.voltage;
     let own_110 = electrics.circuits.v110.voltage;
-    electrics::set_supply(&mut electrics.low_voltage, own_24.max(volts_24), own_110 > 0.0 || volts_110 > 0.0);
+    electrics::set_supply(
+        &mut electrics.low_voltage,
+        own_24.max(volts_24),
+        own_110 > 0.0 || volts_110 > 0.0,
+    );
 }
 
 /// The threshold of the overload relay of the motors follows the switch only in the positions which allow it.
 fn overload_threshold(definition: &VehicleDefinition, state: &mut VehicleState) {
     let series = &definition.fiz.series;
-    if definition.engine() != EngineKind::ElectricSeriesMotor || series.max_current_high <= series.max_current_low {
+    if definition.engine() != EngineKind::ElectricSeriesMotor
+        || series.max_current_high <= series.max_current_low
+    {
         return;
     }
     let position = state.controllers.main;
     let et42 = definition.train_kind() == TrainKind::Et42;
     if state.traction.high_overload_threshold {
         // in the series connection only
-        let branches = usize::try_from(position).ok().and_then(|row| series.resistors.get(row)).map(|row| row.branches);
-        if if et42 { position == 0 } else { branches.unwrap_or_default() < 2 } {
+        let branches = usize::try_from(position)
+            .ok()
+            .and_then(|row| series.resistors.get(row))
+            .map(|row| row.branches);
+        if if et42 {
+            position == 0
+        } else {
+            branches.unwrap_or_default() < 2
+        } {
             state.traction.max_current = series.max_current_high;
         }
     } else if !et42 || position == 0 {
@@ -467,7 +524,10 @@ fn unit_brake_status(turn: &mut Turn<'_, '_>) {
         if looks_at & bit == 0 || !turn.state().couplers[end].couplings.has(Couplings::CONTROL) {
             continue;
         }
-        if let Some(works) = turn.coupled(end).map(|other| other.state.air.brakes.electrodynamic.unit_works) {
+        if let Some(works) = turn
+            .coupled(end)
+            .map(|other| other.state.air.brakes.electrodynamic.unit_works)
+        {
             turn.state_mut().air.brakes.electrodynamic.unit_works &= works;
         }
     }

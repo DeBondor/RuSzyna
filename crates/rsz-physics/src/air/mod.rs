@@ -35,11 +35,18 @@ use state::{AirState, AirSupply, BrakeState, Compressor, ElectrodynamicBrake, Sp
 pub(crate) fn initial(definition: &VehicleDefinition) -> AirState {
     let fiz = &definition.fiz;
     let compressor = &fiz.air.compressor;
-    let pipe = || TrainPipe { reservoir: definition.brakes.make_pipe(), ..TrainPipe::default() };
+    let pipe = || TrainPipe {
+        reservoir: definition.brakes.make_pipe(),
+        ..TrainPipe::default()
+    };
     AirState {
         supply: AirSupply {
             compressor: Compressor {
-                preset: if compressor.preset_positions > 0 { compressor.default_preset } else { 0 },
+                preset: if compressor.preset_positions > 0 {
+                    compressor.default_preset
+                } else {
+                    0
+                },
                 min_pressure: compressor.min_pressure,
                 max_pressure: compressor.max_pressure,
                 ..Compressor::default()
@@ -51,18 +58,22 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> AirState {
         brakes: BrakeState {
             distributor: Box::new(definition.brakes.make_distributor()),
             handle: Box::new(definition.brakes.make_handle()),
-            independent_handle: Box::new(
-                definition
-                    .brakes
-                    .make_independent_handle(fiz.brakes.max_cylinder_pressure.local, definition.is_multiple_unit()),
-            ),
+            independent_handle: Box::new(definition.brakes.make_independent_handle(
+                fiz.brakes.max_cylinder_pressure.local,
+                definition.is_multiple_unit(),
+            )),
             load_setting: i32::from(fiz.brakes.load_dependent),
             lever_ratio: fiz.brakes.cylinders.lever_ratio[0],
             electrodynamic: ElectrodynamicBrake {
                 resistance: fiz.brakes.dynamic.resistance,
                 ..ElectrodynamicBrake::default()
             },
-            spring: SpringBrake { cylinder: Reservoir::new(fiz.brakes.spring.volume), ..SpringBrake::default() },
+            spring: SpringBrake {
+                cylinder: Reservoir::new(fiz.brakes.spring.volume),
+                connected: fiz.brakes.spring.present,
+                ready: fiz.brakes.spring.present,
+                ..SpringBrake::default()
+            },
             ..BrakeState::default()
         },
     }

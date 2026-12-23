@@ -1,0 +1,13 @@
+title Hand brakes on slippery rails: the wheels lock and get flats, and the wagons hold on a slope once they stand
+duration 60
+every 5
+iterations 1
+track friction=0.02
+vehicle pkp/413s_v1/413s name=first speed=30 ready=1
+vehicle pkp/452w_v1/452w name=second speed=30 ready=1 reversed gap=100
+vehicle pkp/401z_v2/401zl_1 name=third speed=30 ready=1 coupling=1
+4 first IncManualBrakeLevel 20
+4 second IncManualBrakeLevel 14
+20 track friction=0.25
+26 track friction=0.02
+50 track dHtrack=0.01

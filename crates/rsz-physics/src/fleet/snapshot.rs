@@ -23,7 +23,9 @@ pub struct FleetSnapshot {
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 pub enum RestoreError {
     /// The snapshot is of other vehicles.
-    #[error("the snapshot has {found} vehicles and the first one which differs from the fleet of {expected} is at place {at}")]
+    #[error(
+        "the snapshot has {found} vehicles and the first one which differs from the fleet of {expected} is at place {at}"
+    )]
     OtherVehicles {
         /// How many the fleet has.
         expected: usize,
@@ -46,7 +48,10 @@ impl Fleet {
     /// The state of every vehicle. To be taken between two frames.
     pub fn snapshot(&self) -> FleetSnapshot {
         FleetSnapshot {
-            vehicles: self.vehicles().map(|vehicle| (vehicle.id(), vehicle.state.clone())).collect(),
+            vehicles: self
+                .vehicles()
+                .map(|vehicle| (vehicle.id(), vehicle.state.clone()))
+                .collect(),
             stops: self.stops.clone(),
         }
     }
@@ -56,12 +61,18 @@ impl Fleet {
     pub fn restore(&mut self, snapshot: &FleetSnapshot) -> Result<(), RestoreError> {
         let expected = self.vehicles().count();
         let found = snapshot.vehicles.len();
-        let differs = self.vehicles().zip(&snapshot.vehicles).position(|(vehicle, (id, _))| vehicle.id() != *id);
+        let differs = self
+            .vehicles()
+            .zip(&snapshot.vehicles)
+            .position(|(vehicle, (id, _))| vehicle.id() != *id);
         if let Some(at) = differs.or((expected != found).then_some(expected.min(found))) {
             return Err(RestoreError::OtherVehicles { expected, found, at });
         }
         if snapshot.stops.len() != self.stops.len() {
-            return Err(RestoreError::OtherStops { expected: self.stops.len(), found: snapshot.stops.len() });
+            return Err(RestoreError::OtherStops {
+                expected: self.stops.len(),
+                found: snapshot.stops.len(),
+            });
         }
         for (vehicle, (_, state)) in self.vehicles.iter_mut().flatten().zip(&snapshot.vehicles) {
             vehicle.state = state.clone();

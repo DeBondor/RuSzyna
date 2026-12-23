@@ -34,7 +34,11 @@ use crate::vehicle::Placement;
 use state::BodyState;
 
 /// The body of a vehicle as it is put down (`Vehicle::Vehicle`).
-pub(crate) fn initial(definition: &VehicleDefinition, placement: &Placement, _settings: &Settings) -> BodyState {
+pub(crate) fn initial(
+    definition: &VehicleDefinition,
+    placement: &Placement,
+    _settings: &Settings,
+) -> BodyState {
     let mut body = BodyState {
         velocity: placement.velocity,
         location: placement.position,
@@ -60,7 +64,11 @@ pub(crate) fn initial(definition: &VehicleDefinition, placement: &Placement, _se
 /// It keeps the deceleration of the original, that of its own weight, as a friction, and the forces of the vehicles coupled
 /// to it act on it as on any other. The original stops it whatever pushes it, and the train behind it stopped at once
 /// against it, in a hit no train had.
-pub fn legacy_derailed_slides(definition: &VehicleDefinition, state: &VehicleState, settings: &Settings) -> bool {
+pub fn legacy_derailed_slides(
+    definition: &VehicleDefinition,
+    state: &VehicleState,
+    settings: &Settings,
+) -> bool {
     settings.collisions == CollisionModel::Physical
         && definition.is_rail()
         && state.body.damage.has(Damage::DERAILED)

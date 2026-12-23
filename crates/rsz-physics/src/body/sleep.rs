@@ -78,8 +78,9 @@ pub fn wake_for_brake(turn: &mut Turn<'_, '_>) {
 
 /// Whether the vehicle nearest to an end moves or is about to.
 fn neighbour_moves(turn: &Turn<'_, '_>, end: End) -> bool {
-    turn.neighbour(end)
-        .is_some_and(|other| other.state.body.speed > STANDSTILL || accelerating(other.state, turn.settings()))
+    turn.neighbour(end).is_some_and(|other| {
+        other.state.body.speed > STANDSTILL || accelerating(other.state, turn.settings())
+    })
 }
 
 /// Decides whether the vehicle is worth stepping, at the start of [`crate::step::compute_total_force`]. Returns whether it is.

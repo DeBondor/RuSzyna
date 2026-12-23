@@ -2,7 +2,6 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/body.cpp (ComputeConstans, ComputeMass)
 //! The masses and the coefficients of the resistance.
 
-
 use crate::definition::VehicleDefinition;
 use crate::settings::Settings;
 use crate::state::VehicleState;
@@ -23,7 +22,11 @@ pub fn compute_mass(definition: &VehicleDefinition, state: &mut VehicleState, se
             1000.0
         } else {
             let name = state.load.kind.as_ref().map_or("", |kind| kind.name.as_str());
-            settings.load_weights.get(name).copied().unwrap_or(DEFAULT_UNIT_WEIGHT)
+            settings
+                .load_weights
+                .get(name)
+                .copied()
+                .unwrap_or(DEFAULT_UNIT_WEIGHT)
         };
         total += f64::from(state.load.amount * unit);
     }
@@ -38,7 +41,11 @@ pub fn compute_constants(definition: &VehicleDefinition, state: &mut VehicleStat
     let fiz = &definition.fiz;
     let body = &mut state.body;
     let weight = body.mass.total * GRAVITY;
-    let bearing = if body.damage.has(Damage::BEARING) { 2.0 } else { 0.0 };
+    let bearing = if body.damage.has(Damage::BEARING) {
+        2.0
+    } else {
+        0.0
+    };
     let mut rolling = if fiz.wheels.roller_bearings { 0.015 } else { 0.05 };
     rolling += bearing / 200.0;
     if fiz.wheels.powered_axles > 0 {
@@ -56,8 +63,11 @@ pub fn compute_constants(definition: &VehicleDefinition, state: &mut VehicleStat
     mass.drag = fiz.body.drag * area;
     mass.friction_square += mass.drag;
     // only the flanges of rail vehicles rub in a curve; a radius of 0 is a straight track
-    let curvature =
-        if definition.is_rail() && body.shape.radius != 0.0 { 1.0 / body.shape.radius.abs() } else { 0.0 };
+    let curvature = if definition.is_rail() && body.shape.radius != 0.0 {
+        1.0 / body.shape.radius.abs()
+    } else {
+        0.0
+    };
     let curve = 500.0 * definition.gauge() * curvature;
     mass.friction_standing = weight * (curve + 2.5 + 2.0 * bearing / 4.0) * 0.001;
     mass.friction_moving = weight * (curve + 2.0 + bearing / 4.0) * 0.001;

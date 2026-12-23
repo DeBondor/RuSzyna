@@ -24,17 +24,43 @@ const COLUMNS: &[Column] = &[
     ("brakingForce", |v| v.state.body.forces.braking),
     ("totalMass", |v| v.state.body.mass.total),
     ("nrotValue", |v| v.state.body.wheels.revolutions),
-    ("slippingWheels", |v| f64::from(u8::from(v.state.body.wheels.slipping))),
+    ("slippingWheels", |v| {
+        f64::from(u8::from(v.state.body.wheels.slipping))
+    }),
+    ("wheelFlat", |v| v.state.body.wheels.flat),
+    ("brakeWeather.water", |v| v.state.body.brake_weather.water),
+    ("brakeWeather.ice", |v| v.state.body.brake_weather.ice),
+    ("brakes.distributor.WeatherFactor", |v| {
+        v.state.air.brakes.distributor.base().weather_factor
+    }),
     ("distCounter", |v| v.state.body.distance),
-    ("brakes.manualPosition", |v| f64::from(v.state.air.brakes.levers.hand_brake)),
+    ("brakes.handBrakePosition", |v| {
+        f64::from(v.state.air.brakes.levers.hand_brake)
+    }),
     ("Couplers.0.CForce", |v| v.state.couplers[End::Front].force),
     ("Couplers.1.CForce", |v| v.state.couplers[End::Rear].force),
     ("Couplers.0.Dist", |v| v.state.couplers[End::Front].deflection),
     ("Couplers.1.Dist", |v| v.state.couplers[End::Rear].deflection),
+    ("Couplers.0.CouplingFlag", |v| {
+        f64::from(v.state.couplers[End::Front].couplings.0)
+    }),
+    ("Couplers.1.CouplingFlag", |v| {
+        f64::from(v.state.couplers[End::Rear].couplings.0)
+    }),
+    ("Couplers.0.AutomaticCouplingAllowed", |v| {
+        f64::from(u8::from(v.state.couplers[End::Front].automatic_allowed))
+    }),
+    ("Couplers.1.AutomaticCouplingAllowed", |v| {
+        f64::from(u8::from(v.state.couplers[End::Rear].automatic_allowed))
+    }),
     ("Couplers.0.closing", |v| v.state.couplers[End::Front].closing),
     ("Couplers.1.closing", |v| v.state.couplers[End::Rear].closing),
-    ("Couplers.0.CheckCollision", |v| f64::from(u8::from(v.state.couplers[End::Front].collides))),
-    ("Couplers.1.CheckCollision", |v| f64::from(u8::from(v.state.couplers[End::Rear].collides))),
+    ("Couplers.0.CheckCollision", |v| {
+        f64::from(u8::from(v.state.couplers[End::Front].collides))
+    }),
+    ("Couplers.1.CheckCollision", |v| {
+        f64::from(u8::from(v.state.couplers[End::Rear].collides))
+    }),
 ];
 
 fn as_the_original(scenario: &str, share: f64) {
@@ -71,4 +97,40 @@ fn a_chain_with_physical_couplers_goes_over_a_hump() {
 #[ignore = "needs a MaSzyna installation"]
 fn hand_brakes_stop_a_mixed_train() {
     as_the_original("mixed", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn wagons_meet_and_are_coupled_by_hand() {
+    as_the_original("meet", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn wagons_meet_with_physical_couplers() {
+    as_the_original("meet_physical", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn automatic_couplers_catch() {
+    as_the_original("automatic", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn standing_wagons_rest() {
+    as_the_original("rest", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_weather_holds_wagons_back() {
+    as_the_original("weather", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn wheels_lock_on_slippery_rails() {
+    as_the_original("skid", 1e-9);
 }

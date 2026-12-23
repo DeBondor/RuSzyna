@@ -54,7 +54,12 @@ pub fn wheel_revolutions(turn: &mut Turn<'_, '_>) -> f64 {
 
 /// The adhesion the wheels have, as a share of the weight, for a friction of the track (`Adhesive`). It takes the natural
 /// creep and the sand into account.
-pub fn adhesive(definition: &VehicleDefinition, state: &VehicleState, settings: &Settings, friction: f64) -> f64 {
+pub fn adhesive(
+    definition: &VehicleDefinition,
+    state: &VehicleState,
+    settings: &Settings,
+    friction: f64,
+) -> f64 {
     let rim = rim_of(definition, state.body.wheels.revolutions);
     let slip = ((state.body.velocity - rim).abs() - CREEP).max(0.0);
     let rim = rim.abs();
@@ -79,13 +84,23 @@ fn rim_of(definition: &VehicleDefinition, revolutions: f64) -> f64 {
 }
 
 /// The revolutions of slipping wheels after a step, under a force at their rims (`ComputeRotatingWheel`).
-fn rotating_wheel(definition: &VehicleDefinition, velocity: f64, force: f64, dt: f64, revolutions: f64) -> f64 {
+fn rotating_wheel(
+    definition: &VehicleDefinition,
+    velocity: f64,
+    force: f64,
+    dt: f64,
+    revolutions: f64,
+) -> f64 {
     if revolutions == 0.0 && force * sign(velocity) < 0.0 {
         return 0.0;
     }
     let change = force * definition.wheel_diameter() / (2.0 * definition.fiz.wheels.inertia);
     let new = revolutions + change * dt;
-    if new * revolutions <= 0.0 && change * revolutions < 0.0 { 0.0 } else { new }
+    if new * revolutions <= 0.0 && change * revolutions < 0.0 {
+        0.0
+    } else {
+        new
+    }
 }
 
 /// The tractive and the braking force held to what the rails take, `held`, the share of each as it was
@@ -122,7 +137,12 @@ pub fn update_slip(definition: &VehicleDefinition, state: &mut VehicleState, set
 }
 
 /// The wheels of the vehicle slipping as a whole (`UpdateVehicleSlip`).
-fn update_vehicle_slip(definition: &VehicleDefinition, state: &mut VehicleState, settings: &Settings, dt: f64) {
+fn update_vehicle_slip(
+    definition: &VehicleDefinition,
+    state: &mut VehicleState,
+    settings: &Settings,
+    dt: f64,
+) {
     let velocity = state.body.velocity;
     let speed = state.body.speed;
     let rolling = velocity / PI / definition.wheel_diameter();
@@ -152,7 +172,13 @@ fn update_vehicle_slip(definition: &VehicleDefinition, state: &mut VehicleState,
     }
     let revolutions = state.body.wheels.revolutions;
     let ahead = wheels_ahead(revolutions);
-    let turned = rotating_wheel(definition, velocity, asked - ahead * taken(state), dt, revolutions);
+    let turned = rotating_wheel(
+        definition,
+        velocity,
+        asked - ahead * taken(state),
+        dt,
+        revolutions,
+    );
     if ahead * wheels_ahead(turned) < 0.0 {
         // the slip is over. the revolutions stay as they are till the next step, as in the original
         state.body.wheels.slipping = false;
@@ -168,7 +194,12 @@ fn update_vehicle_slip(definition: &VehicleDefinition, state: &mut VehicleState,
 
 /// Each wheelset by the law of Polach (`UpdateWheelsetAdhesion`). While none slips the forces stay as asked, the reduced
 /// mass of the vehicle carrying the wheelsets along.
-fn update_wheelsets(definition: &VehicleDefinition, config: &AdhesionConfig, state: &mut VehicleState, dt: f64) {
+fn update_wheelsets(
+    definition: &VehicleDefinition,
+    config: &AdhesionConfig,
+    state: &mut VehicleState,
+    dt: f64,
+) {
     let wheels = &definition.fiz.wheels;
     let body = &mut state.body;
     let mut rail = config.rail(body.track.friction, body.sand.dosing);
@@ -187,9 +218,10 @@ fn update_wheelsets(definition: &VehicleDefinition, config: &AdhesionConfig, sta
         dt,
         pivot_base: wheels.bogie_distance,
         bogie_base: wheels.bogie_axle_distance,
-        force_shares: shares
-            .given
-            .then_some(ForceShares { shares: &shares.shares, divisor: shares.divisor }),
+        force_shares: shares.given.then_some(ForceShares {
+            shares: &shares.shares,
+            divisor: shares.divisor,
+        }),
     };
     let held = body.wheels.wheelsets.update(config, &input);
     body.wheels.slipping = body.wheels.wheelsets.is_slipping();

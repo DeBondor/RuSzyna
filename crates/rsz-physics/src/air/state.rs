@@ -4,8 +4,8 @@
 
 use rsz_brakes::distributors::DistributorSetup;
 use rsz_brakes::{
-    AnyDistributor, AnyHandle, BrakeDelays, BrakeStatus, ConsistBlending, DistributorKind, HandleKind, HandleParams, OperatingModes,
-    Reservoir,
+    AnyDistributor, AnyHandle, BrakeDelays, BrakeStatus, ConsistBlending, DistributorKind, HandleKind,
+    HandleParams, OperatingModes, Reservoir,
 };
 use serde::{Deserialize, Serialize};
 
@@ -101,8 +101,8 @@ state! {
         pub cylinder: Reservoir = Reservoir::new(1.0),
         /// Switched on in service (`Activate`).
         pub activate: bool,
-        /// Connected; off, it is shut off for a fault (`ShuttOff`).
-        pub connected: bool = true,
+        /// Connected; off, it is shut off for a fault (`ShuttOff`), as it also is in a vehicle without one.
+        pub connected: bool,
         /// The rod of the emergency release is pulled (`Release`).
         pub release: bool,
         /// Ready to brake: the spring is tensioned (`IsReady`).

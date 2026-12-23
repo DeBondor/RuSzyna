@@ -83,8 +83,12 @@ pub fn settle_consist_brakes(turn: &mut Turn<'_, '_>) {
     const TOLERANCE: f64 = 0.01; // [bar] in a second
     let train: Vec<VehicleId> = coupled_line(turn).into_iter().map(|(id, _)| id).collect();
     let pressures = |turn: &Turn<'_, '_>| -> Vec<f64> {
-        let air = train.iter().filter_map(|id| turn.other(*id)).map(|vehicle| &vehicle.state.air);
-        air.flat_map(|air| [air.brake_pipe.pressure, air.brakes.cylinder_pressure]).collect()
+        let air = train
+            .iter()
+            .filter_map(|id| turn.other(*id))
+            .map(|vehicle| &vehicle.state.air);
+        air.flat_map(|air| [air.brake_pipe.pressure, air.brakes.cylinder_pressure])
+            .collect()
     };
     let mut previous = pressures(turn);
     for _ in 0..MOST_CHECKS {
@@ -92,7 +96,10 @@ pub fn settle_consist_brakes(turn: &mut Turn<'_, '_>) {
             step_air(turn, &train, STEP);
         }
         let current = pressures(turn);
-        let settled = current.iter().zip(&previous).all(|(now, before)| (now - before).abs() <= TOLERANCE);
+        let settled = current
+            .iter()
+            .zip(&previous)
+            .all(|(now, before)| (now - before).abs() <= TOLERANCE);
         previous = current;
         if settled {
             break;

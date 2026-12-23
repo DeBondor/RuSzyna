@@ -25,7 +25,9 @@ impl Files for Disk {
 
 /// The folder a variable of the environment names, if it is there.
 pub fn folder(variable: &str) -> Option<PathBuf> {
-    std::env::var_os(variable).map(PathBuf::from).filter(|path| path.is_dir())
+    std::env::var_os(variable)
+        .map(PathBuf::from)
+        .filter(|path| path.is_dir())
 }
 
 /// The paths of all vehicle definitions of an installation below `dynamic`, without `.fiz`.
@@ -38,8 +40,14 @@ pub fn all_definitions(installation: &Path) -> Vec<String> {
             let path = entry.path();
             if path.is_dir() {
                 open.push(path);
-            } else if path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("fiz")) {
-                let below = path.strip_prefix(&root).ok().and_then(|path| path.with_extension("").to_str().map(str::to_owned));
+            } else if path
+                .extension()
+                .is_some_and(|ending| ending.eq_ignore_ascii_case("fiz"))
+            {
+                let below = path
+                    .strip_prefix(&root)
+                    .ok()
+                    .and_then(|path| path.with_extension("").to_str().map(str::to_owned));
                 found.extend(below.map(|path| path.replace('\\', "/")));
             }
         }
@@ -51,11 +59,19 @@ pub fn all_definitions(installation: &Path) -> Vec<String> {
 /// Reads a definition by its path below `dynamic` without `.fiz`, or of the sources of the original with `cpp:`.
 pub fn definition(installation: &Path, path: &str) -> Result<Arc<VehicleDefinition>, String> {
     let (disk, below) = match path.strip_prefix("cpp:") {
-        Some(below) => (Disk(folder("RSZ_CPP_DIR").ok_or("RSZ_CPP_DIR isn't set")?), below.to_owned()),
+        Some(below) => (
+            Disk(folder("RSZ_CPP_DIR").ok_or("RSZ_CPP_DIR isn't set")?),
+            below.to_owned(),
+        ),
         None => (Disk(installation.to_owned()), format!("dynamic/{path}")),
     };
     let (folder, name) = below.rsplit_once('/').unwrap_or(("", &below));
-    let fiz = read_fiz(&disk, &format!("{folder}/"), &format!("{name}.fiz"), &Diagnostics::default())
-        .map_err(|error| format!("{path}: {error}"))?;
+    let fiz = read_fiz(
+        &disk,
+        &format!("{folder}/"),
+        &format!("{name}.fiz"),
+        &Diagnostics::default(),
+    )
+    .map_err(|error| format!("{path}: {error}"))?;
     VehicleDefinition::new(name, fiz).map_err(|error| error.to_string())
 }

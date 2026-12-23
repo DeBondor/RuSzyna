@@ -1,4 +1,4 @@
-# What tests/reference.rs compares
+# What tests/rolling_reference.rs compares
 Vel
 travelSpeed
 accS
@@ -20,4 +20,9 @@ Couplers.*.closing
 Couplers.*.stretch_duration
 Couplers.*.physics_state.*
 brakes.cylinderPressure
-brakes.manualPosition
+brakes.handBrakePosition
+Couplers.*.CouplingFlag
+Couplers.*.AutomaticCouplingAllowed
+wheelFlat
+brakeWeather.*
+brakes.distributor.WeatherFactor

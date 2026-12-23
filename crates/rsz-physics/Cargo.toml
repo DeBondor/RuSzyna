@@ -25,4 +25,3 @@ thiserror.workspace = true
 postcard.workspace = true
 proptest.workspace = true
 rsz-text.workspace = true
-tempfile.workspace = true

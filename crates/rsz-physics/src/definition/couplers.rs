@@ -91,8 +91,10 @@ impl CouplerDefinition {
     /// the name of the vehicle and the end.
     pub fn parameters(&self, vehicle: &str, end: End) -> EndParameters {
         let mut parameters = EndParameters::from_rating(&self.rating, &self.overrides);
-        let has_buffers =
-            !matches!(self.rating.kind, CouplerType::None | CouplerType::Bare | CouplerType::Articulated);
+        let has_buffers = !matches!(
+            self.rating.kind,
+            CouplerType::None | CouplerType::Bare | CouplerType::Articulated
+        );
         if let Some(category) = self.crush.buffers.filter(|_| has_buffers) {
             parameters.buffers = buffer_curve(category, parameters.buffers.progression);
         }
@@ -124,7 +126,10 @@ mod tests {
         coupler.crush.buffers = Some(fiz::BufferCategory::C);
         let definition = CouplerDefinition::new(&coupler);
         let parameters = definition.parameters("wagon", End::Front);
-        assert_eq!(parameters.buffers, buffer_curve(BufferCategory::C, parameters.buffers.progression));
+        assert_eq!(
+            parameters.buffers,
+            buffer_curve(BufferCategory::C, parameters.buffers.progression)
+        );
         coupler.kind = CouplerKind::Bare;
         let bare = CouplerDefinition::new(&coupler).parameters("wagon", End::Front);
         assert_eq!(bare.buffers.stiffness, coupler.buffer_stiffness);

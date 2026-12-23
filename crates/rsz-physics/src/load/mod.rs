@@ -25,12 +25,20 @@ const PANTOGRAPHS: &str = "pantstate";
 
 /// The vehicle empty.
 pub(crate) fn initial(definition: &VehicleDefinition) -> LoadState {
-    LoadState { capacity: definition.fiz.load.max, ..LoadState::default() }
+    LoadState {
+        capacity: definition.fiz.load.max,
+        ..LoadState::default()
+    }
 }
 
 /// Fills the vehicle with a kind of load (`AssignLoad`), an empty name to empty it. Returns whether it takes it: not a kind its
 /// definition doesn't name, nor a second kind beside the one it carries.
-pub(crate) fn fill(definition: &VehicleDefinition, state: &mut VehicleState, name: &str, amount: f32) -> bool {
+pub(crate) fn fill(
+    definition: &VehicleDefinition,
+    state: &mut VehicleState,
+    name: &str,
+    amount: f32,
+) -> bool {
     let load = &mut state.load;
     if name.is_empty() {
         load.kind = None;
@@ -41,7 +49,9 @@ pub(crate) fn fill(definition: &VehicleDefinition, state: &mut VehicleState, nam
     if load.amount > 0.0 && now != name {
         return false;
     }
-    let Some(kind) = definition.fiz.load.accepted.iter().find(|kind| kind.name == name) else { return false };
+    let Some(kind) = definition.fiz.load.accepted.iter().find(|kind| kind.name == name) else {
+        return false;
+    };
     load.kind = Some(kind.clone());
     load.amount = amount.max(0.0).min(load.capacity);
     true
@@ -62,7 +72,8 @@ pub fn assign_load(turn: &mut Turn<'_, '_>, name: &str, amount: f32) -> bool {
         // the original leaves the mass of an emptied vehicle to the next caller
         mass::compute_mass(own.definition, own.state, own.settings);
     }
-    let kind = |load: &Option<rsz_vehicle_def::fiz::AcceptedLoad>| load.as_ref().map(|kind| kind.name.clone());
+    let kind =
+        |load: &Option<rsz_vehicle_def::fiz::AcceptedLoad>| load.as_ref().map(|kind| kind.name.clone());
     if kind(&before) != kind(&turn.state().load.kind) {
         turn.emit(Event::LoadTypeChanged);
     }

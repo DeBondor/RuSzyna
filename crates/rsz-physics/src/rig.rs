@@ -43,7 +43,11 @@ struct Place {
 impl Place {
     /// The end which looks forwards or backwards along the line.
     fn end(&self, forwards: bool) -> End {
-        if forwards == self.turned { End::Rear } else { End::Front }
+        if forwards == self.turned {
+            End::Rear
+        } else {
+            End::Front
+        }
     }
 
     fn heading(&self) -> f64 {
@@ -102,12 +106,22 @@ impl Rig {
         turned: bool,
     ) -> VehicleId {
         let position = self.places.last().map_or(0.0, |last| {
-            let ahead = self.fleet.vehicle(last.vehicle).map_or(0.0, |vehicle| vehicle.definition().length());
+            let ahead = self
+                .fleet
+                .vehicle(last.vehicle)
+                .map_or(0.0, |vehicle| vehicle.definition().length());
             last.position - 0.5 * (ahead + definition.length()) - gap
         });
-        let placement = Placement { position: world(position), ..placement.clone() };
+        let placement = Placement {
+            position: world(position),
+            ..placement.clone()
+        };
         let vehicle = self.fleet.add(name, definition, &placement);
-        self.places.push(Place { vehicle, position, turned });
+        self.places.push(Place {
+            vehicle,
+            position,
+            turned,
+        });
         vehicle
     }
 
@@ -128,12 +142,23 @@ impl Rig {
             Ok(definition) => definition,
             Err(error) => panic!("{error}"),
         };
-        self.add(name, definition, &Placement { ready: true, ..Placement::default() }, 0.0, false)
+        self.add(
+            name,
+            definition,
+            &Placement {
+                ready: true,
+                ..Placement::default()
+            },
+            0.0,
+            false,
+        )
     }
 
     /// Joins all vehicles which stand next to each other. Returns how many pairs were joined.
     pub fn join_all(&mut self, couplings: Couplings) -> usize {
-        (1..self.places.len()).filter(|behind| self.join_at(*behind, couplings)).count()
+        (1..self.places.len())
+            .filter(|behind| self.join_at(*behind, couplings))
+            .count()
     }
 
     /// Joins the last vehicle with the one before it.
@@ -144,7 +169,9 @@ impl Rig {
     /// Joins the vehicle at a place of the line with the one ahead of it.
     fn join_at(&mut self, behind: usize, couplings: Couplings) -> bool {
         let ahead = behind.checked_sub(1).and_then(|ahead| self.places.get(ahead));
-        let (Some(ahead), Some(behind)) = (ahead, self.places.get(behind)) else { return false };
+        let (Some(ahead), Some(behind)) = (ahead, self.places.get(behind)) else {
+            return false;
+        };
         let joining = Joining {
             end: ahead.end(false),
             other: behind.vehicle,
@@ -170,7 +197,9 @@ impl Rig {
     ///
     /// Without such a vehicle.
     pub fn vehicle_mut(&mut self, id: VehicleId) -> &mut Vehicle {
-        self.fleet.vehicle_mut(id).unwrap_or_else(|| panic!("no vehicle {id:?}"))
+        self.fleet
+            .vehicle_mut(id)
+            .unwrap_or_else(|| panic!("no vehicle {id:?}"))
     }
 
     /// The state of a vehicle.
@@ -179,12 +208,17 @@ impl Rig {
     ///
     /// Without such a vehicle.
     pub fn state(&self, id: VehicleId) -> &VehicleState {
-        self.fleet.vehicle(id).map_or_else(|| panic!("no vehicle {id:?}"), |vehicle| &vehicle.state)
+        self.fleet
+            .vehicle(id)
+            .map_or_else(|| panic!("no vehicle {id:?}"), |vehicle| &vehicle.state)
     }
 
     /// Where the middle of a vehicle is \[m\], growing forwards. The first one starts at 0.
     pub fn position(&self, id: VehicleId) -> f64 {
-        self.places.iter().find(|place| place.vehicle == id).map_or(f64::NAN, |place| place.position)
+        self.places
+            .iter()
+            .find(|place| place.vehicle == id)
+            .map_or(f64::NAN, |place| place.position)
     }
 
     /// Goes on for a time \[s\], in frames of one step.
@@ -205,12 +239,16 @@ impl Rig {
     /// Gives every vehicle what the world gives it before a frame.
     pub fn look_around(&mut self) {
         for (at, place) in self.places.iter().enumerate() {
-            let Some(vehicle) = self.fleet.vehicle(place.vehicle) else { continue };
+            let Some(vehicle) = self.fleet.vehicle(place.vehicle) else {
+                continue;
+            };
             let ahead = at.checked_sub(1).and_then(|before| self.places.get(before));
             let behind = self.places.get(at + 1);
             let mut neighbours = ByEnd::default();
-            neighbours[place.end(true)] = ahead.and_then(|other| self.seen(vehicle, place.end(true), other, false));
-            neighbours[place.end(false)] = behind.and_then(|other| self.seen(vehicle, place.end(false), other, true));
+            neighbours[place.end(true)] =
+                ahead.and_then(|other| self.seen(vehicle, place.end(true), other, false));
+            neighbours[place.end(false)] =
+                behind.and_then(|other| self.seen(vehicle, place.end(false), other, true));
             let input = self.input_of(vehicle, place);
             self.fleet.set_input(place.vehicle, input);
             self.fleet.set_neighbours(place.vehicle, neighbours);
@@ -220,7 +258,11 @@ impl Rig {
     /// Moves the vehicles as far as they went.
     pub fn carry(&mut self, moves: &[Movement]) {
         for movement in moves {
-            if let Some(place) = self.places.iter_mut().find(|place| place.vehicle == movement.vehicle) {
+            if let Some(place) = self
+                .places
+                .iter_mut()
+                .find(|place| place.vehicle == movement.vehicle)
+            {
                 place.position += place.heading() * movement.distance;
             }
         }
@@ -228,7 +270,13 @@ impl Rig {
 
     fn input_of(&self, vehicle: &Vehicle, place: &Place) -> VehicleInput {
         let heading = place.heading();
-        let raised = |end| if vehicle.state.electrics.pantographs[end].active { self.voltage } else { 0.0 };
+        let raised = |end| {
+            if vehicle.state.electrics.pantographs[end].active {
+                self.voltage
+            } else {
+                0.0
+            }
+        };
         VehicleInput {
             position: world(place.position),
             shape: TrackShape {
@@ -238,13 +286,15 @@ impl Rig {
                 ..self.shape
             },
             track: TrackSurface {
-                category: u8::try_from(vehicle.definition().category_flag()).unwrap_or(self.track.category).max(1),
+                category: u8::try_from(vehicle.definition().category_flag())
+                    .unwrap_or(self.track.category)
+                    .max(1),
                 ..self.track
             },
             pantograph_voltage: ByEnd::new(raised(End::Front), raised(End::Rear)),
             weather: Weather {
                 wind_along: self.weather.wind_along * heading,
-                wind_across: self.weather.wind_across * heading,
+                wind_across: self.weather.wind_across.abs(),
                 ..self.weather
             },
         }
@@ -259,7 +309,11 @@ impl Rig {
         if state.couplers[end].coupled.is_none() && far {
             return None;
         }
-        Some(Neighbour::along(other.vehicle, other.end(forwards), distance as f32))
+        Some(Neighbour::along(
+            other.vehicle,
+            other.end(forwards),
+            distance as f32,
+        ))
     }
 }
 

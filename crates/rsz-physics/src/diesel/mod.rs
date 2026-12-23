@@ -30,7 +30,10 @@ use state::DieselState;
 /// The engine of a vehicle as it is put down.
 pub(crate) fn initial(definition: &VehicleDefinition, settings: &Settings) -> DieselState {
     DieselState {
-        cooling: definition.cooling.is_some().then(|| DieselCooling::at(f64::from(settings.air_temperature))),
+        cooling: definition
+            .cooling
+            .is_some()
+            .then(|| DieselCooling::at(f64::from(settings.air_temperature))),
         ..DieselState::default()
     }
 }

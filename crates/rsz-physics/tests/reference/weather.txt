@@ -1,0 +1,16 @@
+title Two wagons and a lone one brake by hand in the rain, the snow and the wind of the weather model
+duration 50
+every 5
+iterations 1
+setting physics.weather=on
+weather temperature=-3 factor=1 rain=0.2 snow=0.6 wind_along=-9 wind_across=6
+track snow=0.25 snow_density=150
+vehicle pkp/408w_v2/408w_w1 name=first speed=50 load=coal:40 ready=1
+vehicle pkp/413s_v1/413s name=second speed=50 ready=1 coupling=1 reversed
+vehicle pkp/452w_v1/452w name=third speed=40 ready=1 gap=60
+8 second IncManualBrakeLevel 10
+10 third IncManualBrakeLevel 15
+15 weather ice=0.4 leaves=0.3 since_wheels=20
+20 weather temperature=8 rain=0.9 snow=0 wind_along=12 wind_across=4 water=0.8 ice=0
+25 track snow=0
+30 second DecManualBrakeLevel 10

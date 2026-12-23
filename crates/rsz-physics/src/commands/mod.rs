@@ -60,7 +60,10 @@ pub type CommandResult = Result<bool, CommandError>;
 /// `on` is the state asked for and `scope` how far along the train it goes (`Notify` of the original, usually the whole
 /// consist).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[allow(missing_docs, reason = "the fields say what they are, by the units and the words of the variants")]
+#[allow(
+    missing_docs,
+    reason = "the fields say what they are, by the units and the words of the variants"
+)]
 pub enum VehicleCommand {
     // ---- the controllers (B) ----
     /// The master controller up by so many notches; 1 a notch, 2 as fast as it goes.
@@ -158,7 +161,11 @@ pub enum VehicleCommand {
     /// The fuel in the tank of the generator set \[l\].
     GensetFuel { litres: f64 },
     /// The valve of the pantograph of an end.
-    OperatePantographValve { end: End, operation: Operation, scope: Scope },
+    OperatePantographValve {
+        end: End,
+        operation: Operation,
+        scope: Scope,
+    },
     /// The valve of all pantographs.
     OperatePantographsValve { operation: Operation, scope: Scope },
     /// Every pantograph down, as long as it is on.
@@ -292,7 +299,14 @@ pub enum VehicleCommand {
 
     // ---- the couplers (done here) ----
     /// Joins the end with one of another vehicle.
-    Attach { end: End, other: VehicleId, other_end: End, couplings: Couplings, enforce: bool, audible: bool },
+    Attach {
+        end: End,
+        other: VehicleId,
+        other_end: End,
+        couplings: Couplings,
+        enforce: bool,
+        audible: bool,
+    },
     /// Takes the coupling of the end apart, if it can be.
     Dettach { end: End },
     /// The coupler may couple by itself on touching.
@@ -300,7 +314,10 @@ pub enum VehicleCommand {
     /// A broken coupler and the one it was joined with repaired.
     RepairCoupler { end: End },
     /// The adapter on the coupler, or off (`attach_adapter`, `remove_adapter`).
-    SetAdapter { end: End, adapter: Option<crate::couplers::state::Adapter> },
+    SetAdapter {
+        end: End,
+        adapter: Option<crate::couplers::state::Adapter>,
+    },
 
     // ---- the doors and the load (E) ----
     /// The doors of a side permitted to open.
@@ -393,13 +410,25 @@ pub enum VehicleCommand {
     Derail { reason: DerailReason },
     /// Hit by a vehicle on another track at a switch: derails to the side (1 the left of its front, -1 the right), pushed
     /// with the acceleration \[m/s2\].
-    DerailFlank { side: i32, acceleration: f64, why: String },
+    DerailFlank {
+        side: i32,
+        acceleration: f64,
+        why: String,
+    },
     /// Leaves the rails upright at a switch.
-    DerailAtSwitch { side: i32, reason: rsz_dynamics::derailment::Reason, why: String },
+    DerailAtSwitch {
+        side: i32,
+        reason: rsz_dynamics::derailment::Reason,
+        why: String,
+    },
     /// Leaves the rails running forked: its bogies on two tracks.
     DerailForked { side: i32, why: String },
     /// A vehicle off the track pulls this one off the rails.
-    PullOff { side: i32, acceleration: f64, why: String },
+    PullOff {
+        side: i32,
+        acceleration: f64,
+        why: String,
+    },
     /// A road vehicle wrecked in a road collision.
     WreckOnRoad { why: String },
     /// An end crushed deeper by so many metres.
@@ -415,12 +444,28 @@ pub enum VehicleCommand {
 
     // ---- the control cable ----
     /// A command by its name, as an event of a scenery gives it: done in the next step.
-    PutCommand { text: String, value1: f64, value2: f64, location: DVec3 },
+    PutCommand {
+        text: String,
+        value1: f64,
+        value2: f64,
+        location: DVec3,
+    },
     /// The command waiting in the vehicle forgotten.
     ClearPendingCommand,
     /// A command of the control cable sent to the next vehicle out of the rear end (direction 0 or 1) or out of the front one
     /// (-1), as far as the couplings go. The vehicle itself doesn't do it.
-    SendCtrlToNext { command: WireCommand, value: f64, direction: f64, couplings: Couplings },
+    SendCtrlToNext {
+        command: WireCommand,
+        value: f64,
+        direction: f64,
+        couplings: Couplings,
+    },
     /// A command of the control cable, done at once here and passed on along the couplings (`RunCommand`).
-    RunCommand { command: WireCommand, value1: f64, value2: f64, couplings: Couplings, argument: String },
+    RunCommand {
+        command: WireCommand,
+        value1: f64,
+        value2: f64,
+        couplings: Couplings,
+        argument: String,
+    },
 }

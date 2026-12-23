@@ -73,7 +73,10 @@ pub struct FrameTime {
 impl FrameTime {
     /// So many steps of the usual length.
     pub fn of_steps(steps: u32) -> Self {
-        Self { dt: rsz_core::PHYSICS_DT, steps }
+        Self {
+            dt: rsz_core::PHYSICS_DT,
+            steps,
+        }
     }
 
     /// The length of the frame \[s\].
@@ -114,7 +117,14 @@ pub struct Fleet {
 impl Fleet {
     /// A fleet without vehicles. The seed decides all chances of the simulation.
     pub fn new(settings: Settings, seed: u64) -> Self {
-        Self { vehicles: Vec::new(), settings, seed, stops: Vec::new(), parallel: true, groups: None }
+        Self {
+            vehicles: Vec::new(),
+            settings,
+            seed,
+            stops: Vec::new(),
+            parallel: true,
+            groups: None,
+        }
     }
 
     /// Puts a vehicle down. Its id is the next one; the vehicles are stepped in the order of the ids, so they are to be added in
@@ -130,13 +140,17 @@ impl Fleet {
         self.vehicles.push(Some(Box::new(vehicle)));
         self.groups = None;
         // the one kind of a load which works a switch
-        self.with_turn(id, |turn| load::assign_preset(turn, &placement.load, placement.amount));
+        self.with_turn(id, |turn| {
+            load::assign_preset(turn, &placement.load, placement.amount)
+        });
         id
     }
 
     /// Takes a vehicle away, and everything joined with it. Its id isn't used again.
     pub fn remove(&mut self, id: VehicleId) -> bool {
-        let Some(slot) = self.vehicles.get_mut(id.index()) else { return false };
+        let Some(slot) = self.vehicles.get_mut(id.index()) else {
+            return false;
+        };
         if slot.take().is_none() {
             return false;
         }
@@ -214,7 +228,9 @@ impl Fleet {
 
     /// The nearest vehicle at each end, and how far off they are. The original finds them anew in every frame.
     pub fn set_neighbours(&mut self, id: VehicleId, neighbours: ByEnd<Option<Neighbour>>) -> bool {
-        let Some(vehicle) = self.slot(id) else { return false };
+        let Some(vehicle) = self.slot(id) else {
+            return false;
+        };
         let who = |neighbours: &ByEnd<Option<Neighbour>>| neighbours.0.map(|one| one.map(|one| one.vehicle));
         let changed = who(&vehicle.state.neighbours) != who(&neighbours);
         vehicle.state.neighbours = neighbours;
@@ -227,7 +243,9 @@ impl Fleet {
     /// The buffer stop ahead of an end, by its place in [`Fleet::buffer_stops`], and the gap to it \[m\]. None with no stop, or
     /// with a vehicle in between.
     pub fn set_track_end(&mut self, id: VehicleId, end: End, stop: Option<(usize, f64)>) -> bool {
-        let Some(vehicle) = self.slot(id) else { return false };
+        let Some(vehicle) = self.slot(id) else {
+            return false;
+        };
         let contact = &mut vehicle.state.track_ends[end];
         let (stop, gap) = stop.map_or((None, 10_000.0), |(stop, gap)| (Some(stop), gap));
         if contact.stop != stop {
@@ -244,22 +262,30 @@ impl Fleet {
 
     /// In how many steps a vehicle goes through a frame.
     pub fn set_detail(&mut self, id: VehicleId, detail: Detail) -> bool {
-        self.slot(id).map(|vehicle| vehicle.state.detail = detail).is_some()
+        self.slot(id)
+            .map(|vehicle| vehicle.state.detail = detail)
+            .is_some()
     }
 
     /// Whether somebody is in a vehicle, who keeps it stepped at rest too.
     pub fn set_attended(&mut self, id: VehicleId, attended: bool) -> bool {
-        self.slot(id).map(|vehicle| vehicle.state.attended = attended).is_some()
+        self.slot(id)
+            .map(|vehicle| vehicle.state.attended = attended)
+            .is_some()
     }
 
     /// Who drives a vehicle.
     pub fn set_driver(&mut self, id: VehicleId, driver: Option<Driver>) -> bool {
-        self.slot(id).map(|vehicle| vehicle.state.driver = driver).is_some()
+        self.slot(id)
+            .map(|vehicle| vehicle.state.driver = driver)
+            .is_some()
     }
 
     /// Whether the physical model reckons the couplers of a vehicle, with [`crate::settings::CouplerModel::Marked`].
     pub fn set_coupler_physics(&mut self, id: VehicleId, on: bool) -> bool {
-        self.slot(id).map(|vehicle| vehicle.state.body.coupler_physics = on).is_some()
+        self.slot(id)
+            .map(|vehicle| vehicle.state.body.coupler_physics = on)
+            .is_some()
     }
 
     /// Runs a function in the turn of a vehicle, with everybody it is joined with at hand: to ask something the state alone
@@ -325,7 +351,11 @@ impl Fleet {
 
     /// The beginning of a frame, after the caller gave the vehicles their inputs and neighbours.
     pub fn begin_frame(&mut self) {
-        let shielding: Vec<Option<f64>> = self.vehicles.iter().map(|slot| self.shielded(slot.as_deref())).collect();
+        let shielding: Vec<Option<f64>> = self
+            .vehicles
+            .iter()
+            .map(|slot| self.shielded(slot.as_deref()))
+            .collect();
         for (vehicle, ahead) in self.vehicles.iter_mut().zip(shielding) {
             let Some(vehicle) = vehicle else { continue };
             vehicle.prepared = false;
@@ -351,9 +381,14 @@ impl Fleet {
     /// The cross-section of the vehicle joined with the end which runs ahead \[m2\].
     fn shielded(&self, vehicle: Option<&Vehicle>) -> Option<f64> {
         let state = &vehicle?.state;
-        let ahead = if state.body.velocity >= 0.0 { End::Front } else { End::Rear };
+        let ahead = if state.body.velocity >= 0.0 {
+            End::Front
+        } else {
+            End::Rear
+        };
         let coupled = state.couplers[ahead].coupled?;
-        self.vehicle(coupled.vehicle).map(|other| mass::cross_section(other.definition()))
+        self.vehicle(coupled.vehicle)
+            .map(|other| mass::cross_section(other.definition()))
     }
 
     /// Does something with each group, on several threads if that is allowed, and gathers what came of it.
@@ -384,7 +419,9 @@ impl Fleet {
             return false;
         }
         let total = frame.total();
-        let Some(vehicle) = self.slot(id) else { return false };
+        let Some(vehicle) = self.slot(id) else {
+            return false;
+        };
         if !prepare::own(vehicle, total) {
             return false;
         }
@@ -407,7 +444,9 @@ impl Fleet {
             vehicle.prepared = false;
             for contact in &mut vehicle.state.track_ends.0 {
                 let lent = contact.installation.take();
-                if let (Some(lent), Some(stop)) = (lent, contact.stop.and_then(|stop| self.stops.get_mut(stop))) {
+                if let (Some(lent), Some(stop)) =
+                    (lent, contact.stop.and_then(|stop| self.stops.get_mut(stop)))
+                {
                     *stop = *lent;
                 }
             }
@@ -425,15 +464,21 @@ impl Fleet {
         self.finish_frame(frame)
     }
 
-    /// Moves a vehicle of [`Detail::Kinematic`] by its speed for a time \[s\]. Returns the distance \[m\].
+    /// Moves a vehicle of [`Detail::Kinematic`] by its speed for a time \[s\]. Returns the distance \[m\]. Of its input only the
+    /// speed limit of the track counts, which the driver reads from the state.
     pub fn move_kinematically(&mut self, id: VehicleId, dt: f64) -> Option<f64> {
+        let vehicle = self.slot(id)?;
+        vehicle.state.body.track.max_speed = vehicle.input.track.max_speed;
         self.with_turn(id, |turn| kinematic::kinematic_movement(turn, dt))
     }
 
     /// Sets the speed \[m/s\] and the acceleration \[m/s2\] of a whole train along the axis of one of its vehicles, for one which
     /// goes without its forces.
     pub fn set_consist_motion(&mut self, id: VehicleId, speed: f64, acceleration: f64) -> bool {
-        self.with_turn(id, |turn| kinematic::set_consist_motion(turn, speed, acceleration)).is_some()
+        self.with_turn(id, |turn| {
+            kinematic::set_consist_motion(turn, speed, acceleration)
+        })
+        .is_some()
     }
 
     /// Lets the air of a whole train settle, as it goes by its forces again.
@@ -454,14 +499,19 @@ impl Fleet {
 
     /// Takes the names of the parts of the original which were asked for since the last time and aren't written yet.
     pub fn take_unported(&mut self) -> BTreeSet<&'static str> {
-        self.vehicles.iter_mut().flatten().flat_map(|vehicle| vehicle.state.outbox.take_unported()).collect()
+        self.vehicles
+            .iter_mut()
+            .flatten()
+            .flat_map(|vehicle| vehicle.state.outbox.take_unported())
+            .collect()
     }
 
     /// Whether two vehicles hang together by any couplings.
     pub fn are_coupled(&self, one: VehicleId, other: VehicleId) -> bool {
         self.vehicle(one).is_some_and(|vehicle| {
             vehicle.state.couplers.0.iter().any(|coupler| {
-                !coupler.couplings.is_none() && coupler.coupled.is_some_and(|coupled| coupled.vehicle == other)
+                !coupler.couplings.is_none()
+                    && coupler.coupled.is_some_and(|coupled| coupled.vehicle == other)
             })
         })
     }
@@ -505,12 +555,19 @@ fn group_movement(group: &mut [&mut Vehicle], settings: &Settings, frame: FrameT
     }
     let mut moves = Vec::with_capacity(prepared.len());
     for me in prepared {
-        let dt = if group[me].state.detail == Detail::Coarse { frame.total() } else { frame.dt };
+        let dt = if group[me].state.detail == Detail::Coarse {
+            frame.total()
+        } else {
+            frame.dt
+        };
         let distance = step::compute_movement(&mut Turn::new(group, me, settings), dt, frame.total());
         let moved = &mut group[me].state.body.moved;
         let distance = *moved + distance;
         *moved = 0.0;
-        moves.push(Movement { vehicle: group[me].id(), distance });
+        moves.push(Movement {
+            vehicle: group[me].id(),
+            distance,
+        });
     }
     exchange_air(group, settings, frame.dt);
     moves

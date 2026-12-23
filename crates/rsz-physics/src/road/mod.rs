@@ -17,7 +17,10 @@ use state::RoadState;
 /// A vehicle as it is put down goes by its forces.
 pub(crate) fn initial(definition: &VehicleDefinition) -> RoadState {
     let body = &definition.fiz.body;
-    RoadState { limits: Limits::new(body.empty_mass + body.rotating_mass, body.max_speed), ..RoadState::default() }
+    RoadState {
+        limits: Limits::new(body.empty_mass + body.rotating_mass, body.max_speed),
+        ..RoadState::default()
+    }
 }
 
 unported! {

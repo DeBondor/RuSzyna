@@ -63,7 +63,9 @@ pub fn physical_at(turn: &Turn<'_, '_>, end: End) -> bool {
         CouplerModel::All => true,
         CouplerModel::Marked => {
             turn.state().body.coupler_physics
-                || turn.neighbour(end).is_some_and(|other| other.state.body.coupler_physics)
+                || turn
+                    .neighbour(end)
+                    .is_some_and(|other| other.state.body.coupler_physics)
         }
     }
 }
@@ -71,11 +73,17 @@ pub fn physical_at(turn: &Turn<'_, '_>, end: End) -> bool {
 /// How much the gap at an end opens when this vehicle and the one there move by so much, each along its own axis
 /// (`coupler_gap_change`). With speeds for movements, how fast.
 pub fn gap_change(state: &VehicleState, end: End, own: f64, other: f64) -> f64 {
-    let Some(neighbour) = &state.neighbours[end] else { return 0.0 };
+    let Some(neighbour) = &state.neighbours[end] else {
+        return 0.0;
+    };
     if neighbour.off_track {
         return neighbour.own_share * own + neighbour.other_share * other;
     }
     // the gap opens when the front end falls behind the vehicle ahead, or the rear end runs ahead of the one behind
     let other = other * facing_sign(end, neighbour.end);
-    if end == End::Front { other - own } else { own - other }
+    if end == End::Front {
+        other - own
+    } else {
+        own - other
+    }
 }

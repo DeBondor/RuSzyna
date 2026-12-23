@@ -113,7 +113,9 @@ pub fn send_ctrl_to_next(
 /// Sends a command away from the active cab as far as the scope goes, as the switches of the original do after they worked on
 /// their own vehicle. A scope of this vehicle only sends nothing, and counts as done.
 pub fn notify(turn: &mut Turn<'_, '_>, scope: Scope, command: WireCommand, value: f64) -> bool {
-    let Some(couplings) = scope.couplings() else { return true };
+    let Some(couplings) = scope.couplings() else {
+        return true;
+    };
     let direction = f64::from(turn.state().cab.active);
     send_ctrl_to_next(turn, command, value, direction, couplings)
 }
@@ -122,7 +124,9 @@ pub fn notify(turn: &mut Turn<'_, '_>, scope: Scope, command: WireCommand, value
 /// (`RunInternalCommand`).
 pub fn run_internal_command(turn: &mut Turn<'_, '_>) -> bool {
     let pending = &turn.state().pending_command;
-    let Some(command) = pending.command else { return false };
+    let Some(command) = pending.command else {
+        return false;
+    };
     if turn.depth() >= MOST_VEHICLES {
         return false;
     }

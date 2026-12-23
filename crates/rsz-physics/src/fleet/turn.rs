@@ -74,7 +74,12 @@ impl<'t, 'v> Turn<'t, 'v> {
     /// The turn of the vehicle at a place of its group.
     pub(crate) fn new(vehicles: &'t mut [&'v mut Vehicle], me: usize, settings: &'t Settings) -> Self {
         debug_assert!(me < vehicles.len());
-        Self { vehicles, me, settings, depth: 0 }
+        Self {
+            vehicles,
+            me,
+            settings,
+            depth: 0,
+        }
     }
 
     /// The settings of the simulation.
@@ -110,7 +115,11 @@ impl<'t, 'v> Turn<'t, 'v> {
     /// Its definition and its state at once.
     pub fn own(&mut self) -> Own<'_> {
         let (definition, state) = self.vehicles[self.me].parts();
-        Own { definition, state, settings: self.settings }
+        Own {
+            definition,
+            state,
+            settings: self.settings,
+        }
     }
 
     /// How many vehicles this turn was passed on by.
@@ -133,14 +142,24 @@ impl<'t, 'v> Turn<'t, 'v> {
     pub fn coupled(&self, end: End) -> Option<Shown<'_>> {
         let coupled = self.state().couplers[end].coupled?;
         let other = self.other(coupled.vehicle)?;
-        Some(Shown { definition: other.definition(), state: &other.state, id: other.id(), end: coupled.end })
+        Some(Shown {
+            definition: other.definition(),
+            state: &other.state,
+            id: other.id(),
+            end: coupled.end,
+        })
     }
 
     /// The vehicle nearest to an end, coupled or not, as it is now (`Neighbours[end].vehicle`).
     pub fn neighbour(&self, end: End) -> Option<Shown<'_>> {
         let neighbour = self.state().neighbours[end].as_ref()?;
         let other = self.other(neighbour.vehicle)?;
-        Some(Shown { definition: other.definition(), state: &other.state, id: other.id(), end: neighbour.end })
+        Some(Shown {
+            definition: other.definition(),
+            state: &other.state,
+            id: other.id(),
+            end: neighbour.end,
+        })
     }
 
     /// Gives the turn to another vehicle of the group for the time of a function: how the original calls a method of a
@@ -183,8 +202,19 @@ impl<'t, 'v> Turn<'t, 'v> {
     }
 
     /// A text for the player or the log, by its key.
-    pub fn message(&mut self, kind: MessageKind, key: &'static str, numbers: &[f64], other: Option<VehicleId>) {
-        self.emit(Event::Message(Message { kind, key: key.into(), numbers: numbers.to_vec(), other }));
+    pub fn message(
+        &mut self,
+        kind: MessageKind,
+        key: &'static str,
+        numbers: &[f64],
+        other: Option<VehicleId>,
+    ) {
+        self.emit(Event::Message(Message {
+            kind,
+            key: key.into(),
+            numbers: numbers.to_vec(),
+            other,
+        }));
     }
 
     /// Notes that a part of the original which isn't written yet was asked for, by its C++ file and function.

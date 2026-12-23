@@ -28,7 +28,11 @@ const HEARD: Couplings = Couplings::COUPLER
 pub fn distance_between(vehicle: &Vehicle, other: &Vehicle, settings: &Settings) -> f64 {
     let apart = other.state.body.location - vehicle.state.body.location;
     // on a curved body the vertical isn't the y of the location, so the distance is taken in all three axes
-    let apart = if settings.curved_world { apart.length() } else { math::hypot(apart.x, apart.z) };
+    let apart = if settings.curved_world {
+        apart.length()
+    } else {
+        math::hypot(apart.x, apart.z)
+    };
     apart - 0.5 * (other.definition().length() + vehicle.definition().length())
 }
 
@@ -51,16 +55,28 @@ pub struct Joining {
 
 /// Joins an end with another vehicle, both of them at once (`Attach`). Returns whether they are joined.
 pub fn attach(turn: &mut Turn<'_, '_>, joining: &Joining) -> bool {
-    let Joining { end, other: other_id, other_end, couplings, enforce, audible } = *joining;
+    let Joining {
+        end,
+        other: other_id,
+        other_end,
+        couplings,
+        enforce,
+        audible,
+    } = *joining;
     let settings = turn.settings();
     let id = turn.id();
     if couplings.is_none() {
         return false;
     }
-    let Some((this, other)) = turn.pair(other_id) else { return false };
+    let Some((this, other)) = turn.pair(other_id) else {
+        return false;
+    };
     if !enforce {
-        let adapters = [(&*this, end), (&*other, other_end)]
-            .map(|(vehicle, end)| vehicle.state.couplers[end].adapter.map_or(0.0, |adapter| adapter.length));
+        let adapters = [(&*this, end), (&*other, other_end)].map(|(vehicle, end)| {
+            vehicle.state.couplers[end]
+                .adapter
+                .map_or(0.0, |adapter| adapter.length)
+        });
         let distance = distance_between(this, other, settings) - (adapters[0] + adapters[1]);
         let kinds = [(&*this, end), (&*other, other_end)]
             .map(|(vehicle, end)| kind(vehicle.definition(), &vehicle.state.couplers[end], end));
@@ -69,9 +85,19 @@ pub fn attach(turn: &mut Turn<'_, '_>, joining: &Joining) -> bool {
         }
     }
     // no multiple-unit control between an electric and a diesel locomotive, whoever asks for it
-    let compatible = compatible_coupling(settings, (this.definition(), end), (other.definition(), other_end), couplings);
+    let compatible = compatible_coupling(
+        settings,
+        (this.definition(), end),
+        (other.definition(), other_end),
+        couplings,
+    );
     if compatible.is_none() {
-        turn.message(MessageKind::Information, "physics.couplers.no_shared_control", &[], Some(other_id));
+        turn.message(
+            MessageKind::Information,
+            "physics.couplers.no_shared_control",
+            &[],
+            Some(other_id),
+        );
         return false;
     }
 
@@ -83,17 +109,29 @@ pub fn attach(turn: &mut Turn<'_, '_>, joining: &Joining) -> bool {
         other_coupler.pair.couple();
     }
     let change = compatible.difference(this_coupler.couplings);
-    this_coupler.coupled = Some(Coupled { vehicle: other_id, end: other_end });
+    this_coupler.coupled = Some(Coupled {
+        vehicle: other_id,
+        end: other_end,
+    });
     this_coupler.couplings = compatible;
     other_coupler.coupled = Some(Coupled { vehicle: id, end });
     other_coupler.couplings = compatible;
 
     if compatible != couplings {
-        turn.message(MessageKind::Information, "physics.couplers.no_shared_control", &[], Some(other_id));
+        turn.message(
+            MessageKind::Information,
+            "physics.couplers.no_shared_control",
+            &[],
+            Some(other_id),
+        );
     }
     let heard = change.common(HEARD);
     if audible && !heard.is_none() {
-        turn.emit(Event::CouplerSound { end, sound: CouplerSound::Attached(heard), loud: false });
+        turn.emit(Event::CouplerSound {
+            end,
+            sound: CouplerSound::Attached(heard),
+            loud: false,
+        });
     }
     true
 }
@@ -121,18 +159,30 @@ pub fn parting(turn: &Turn<'_, '_>, end: End) -> Parting {
         return Parting::Possible;
     }
     // with nobody seen there the original has the greatest distance
-    let distance = state.neighbours[end].as_ref().map_or(f32::MAX, |neighbour| neighbour.distance);
+    let distance = state.neighbours[end]
+        .as_ref()
+        .map_or(f32::MAX, |neighbour| neighbour.distance);
     let screw = kind(turn.definition(), coupler, end) == CouplerType::Screw;
     // a pair farther apart than the hook reaches is parted already
-    if !screw || distance < 0.01 || distance > 0.2 { Parting::Possible } else { Parting::Stretched }
+    if !screw || distance < 0.01 || distance > 0.2 {
+        Parting::Possible
+    } else {
+        Parting::Stretched
+    }
 }
 
 /// Parts an end from what it is joined with, as far as it can be (`Dettach`). Returns whether nothing joins them any more.
 pub fn detach(turn: &mut Turn<'_, '_>, end: End) -> bool {
-    let Some(coupled) = turn.state().couplers[end].coupled else { return true };
+    let Some(coupled) = turn.state().couplers[end].coupled else {
+        return true;
+    };
     let before = turn.state().couplers[end].couplings;
     let parting = parting(turn, end);
-    let left = if parting == Parting::Stretched { before.common(Couplings::COUPLER) } else { Couplings(0) };
+    let left = if parting == Parting::Stretched {
+        before.common(Couplings::COUPLER)
+    } else {
+        Couplings(0)
+    };
     let part = |coupler: &mut super::state::CouplerState| {
         coupler.couplings = left;
         if parting != Parting::Stretched {
@@ -140,12 +190,18 @@ pub fn detach(turn: &mut Turn<'_, '_>, end: End) -> bool {
         }
     };
     part(&mut turn.state_mut().couplers[end]);
-    turn.on(coupled.vehicle, |other| part(&mut other.state_mut().couplers[coupled.end]));
+    turn.on(coupled.vehicle, |other| {
+        part(&mut other.state_mut().couplers[coupled.end])
+    });
     let change = before.difference(left);
     if !change.is_none() {
         // the sound of the parting is there even when none of the couplings heard was parted
         let sound = CouplerSound::Detached(change.common(HEARD));
-        turn.emit(Event::CouplerSound { end, sound, loud: false });
+        turn.emit(Event::CouplerSound {
+            end,
+            sound,
+            loud: false,
+        });
     }
     parting != Parting::Stretched
 }
@@ -226,12 +282,24 @@ pub(super) fn automatic_coupling(turn: &mut Turn<'_, '_>, end: End, other_id: Ve
     if made.control_type != other_made.control_type {
         couplings = couplings.without(Couplings::CONTROL);
     }
-    let couplings = compatible_coupling(settings, (definition, end), (other_definition, other_end), couplings);
+    let couplings = compatible_coupling(
+        settings,
+        (definition, end),
+        (other_definition, other_end),
+        couplings,
+    );
 
     // too fast for the couplers to catch, the vehicles collide instead
     let safe = !settings.crash_damage
         || collision_speed(&this.state, end, &other.state, other_end) <= SAFE_COLLISION_SPEED;
-    let joining = Joining { end, other: other_id, other_end, couplings, enforce: false, audible: true };
+    let joining = Joining {
+        end,
+        other: other_id,
+        other_end,
+        couplings,
+        enforce: false,
+        audible: true,
+    };
     let caught = safe && attach(turn, &joining);
     if caught {
         turn.emit(Event::ConsistChanged { end });
@@ -239,7 +307,9 @@ pub(super) fn automatic_coupling(turn: &mut Turn<'_, '_>, end: End, other_id: Ve
     // coupled, or locked until the vehicles part, so that they don't couple as soon as the collision slows them down
     let allowed = safe && !caught;
     turn.state_mut().couplers[end].automatic_allowed = allowed;
-    turn.on(other_id, |other| other.state_mut().couplers[other_end].automatic_allowed = allowed);
+    turn.on(other_id, |other| {
+        other.state_mut().couplers[other_end].automatic_allowed = allowed
+    });
 }
 
 /// Puts an adapter on a coupler, or takes it off. Returns whether that changed anything.
@@ -249,7 +319,15 @@ pub fn set_adapter(turn: &mut Turn<'_, '_>, end: End, adapter: Option<Adapter>) 
         return false;
     }
     coupler.adapter = adapter;
-    let sound = if adapter.is_some() { CouplerSound::AdapterAttached } else { CouplerSound::AdapterRemoved };
-    turn.emit(Event::CouplerSound { end, sound, loud: false });
+    let sound = if adapter.is_some() {
+        CouplerSound::AdapterAttached
+    } else {
+        CouplerSound::AdapterRemoved
+    };
+    turn.emit(Event::CouplerSound {
+        end,
+        sound,
+        loud: false,
+    });
     true
 }

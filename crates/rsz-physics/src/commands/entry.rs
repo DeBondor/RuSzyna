@@ -19,28 +19,46 @@ use crate::{cab, collisions, controllers, diesel, doors, electrics, load, road, 
 
 /// How many universal buttons a cab has, of the brake and of the relays.
 const UNIVERSAL_BUTTONS: usize = 3;
+/// No vehicle is put at a speed over this \[m/s\]: what comes over the network could be anything.
+const HIGHEST_SPEED: f64 = 1000.0;
 /// How many buttons the speed control has.
 const SPEED_BUTTONS: usize = 10;
 
 /// A number from outside, which has to be one.
 fn finite(value: f64, what: &'static str) -> Result<f64, CommandError> {
-    if value.is_finite() { Ok(value) } else { Err(CommandError::OutOfRange(what.into())) }
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(CommandError::OutOfRange(what.into()))
+    }
 }
 
 /// The same in single precision.
 fn finite32(value: f32, what: &'static str) -> Result<f32, CommandError> {
-    if value.is_finite() { Ok(value) } else { Err(CommandError::OutOfRange(what.into())) }
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(CommandError::OutOfRange(what.into()))
+    }
 }
 
 /// A part of the whole, 0 to 1.
 fn share(value: f64, what: &'static str) -> Result<f64, CommandError> {
-    if (0.0..=1.0).contains(&value) { Ok(value) } else { Err(CommandError::OutOfRange(what.into())) }
+    if (0.0..=1.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(CommandError::OutOfRange(what.into()))
+    }
 }
 
 /// A number of a button or of a device.
 fn index(value: u8, count: usize, what: &'static str) -> Result<usize, CommandError> {
     let index = usize::from(value);
-    if index < count { Ok(index) } else { Err(CommandError::OutOfRange(what.into())) }
+    if index < count {
+        Ok(index)
+    } else {
+        Err(CommandError::OutOfRange(what.into()))
+    }
 }
 
 /// A setting. Whether it was another one before.
@@ -62,22 +80,28 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::DecScndCtrl { speed } => controllers::dec_scnd_ctrl(turn, speed),
         C::SetMainCtrlPos { position } => {
             if !(0..=turn.definition().fiz.control.main_positions.max(0)).contains(&position) {
-                return Err(CommandError::OutOfRange("position of the master controller".into()));
+                return Err(CommandError::OutOfRange(
+                    "position of the master controller".into(),
+                ));
             }
             set(&mut turn.state_mut().controllers.main, position)
         }
         C::SetScndCtrlPos { position } => {
             if !(0..=turn.definition().fiz.control.second_positions.max(0)).contains(&position) {
-                return Err(CommandError::OutOfRange("position of the second controller".into()));
+                return Err(CommandError::OutOfRange(
+                    "position of the second controller".into(),
+                ));
             }
             set(&mut turn.state_mut().controllers.second, position)
         }
-        C::SetAnPos { position } => {
-            set(&mut turn.state_mut().controllers.analog, share(position, "analogue controller")?)
-        }
-        C::SetEimicAnalog { position } => {
-            set(&mut turn.state_mut().controllers.integrated.analog, share(position, "analogue controller")?)
-        }
+        C::SetAnPos { position } => set(
+            &mut turn.state_mut().controllers.analog,
+            share(position, "analogue controller")?,
+        ),
+        C::SetEimicAnalog { position } => set(
+            &mut turn.state_mut().controllers.integrated.analog,
+            share(position, "analogue controller")?,
+        ),
         C::ShuntMode { on } => set(&mut turn.state_mut().controllers.shunt_mode, on),
         C::AutoRelaySwitch { on } => controllers::auto_relay_switch(turn, on),
         C::SpeedCtrlSwitch { on } => controllers::speed_ctrl_switch(turn, on),
@@ -117,10 +141,17 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
             traction::dynamic_brake_level_set(turn, finite(position, "position of the dynamic brake")?)
         }
         C::MotorBlowersSwitch { on, end, scope } => traction::motor_blowers_switch(turn, on, end, scope),
-        C::MotorBlowersSwitchOff { on, end, scope } => traction::motor_blowers_switch_off(turn, on, end, scope),
+        C::MotorBlowersSwitchOff { on, end, scope } => {
+            traction::motor_blowers_switch_off(turn, on, end, scope)
+        }
         C::SetRVentForceOn { on } => set(&mut turn.state_mut().traction.resistor_fans_forced, on),
         C::SwitchInverter { index: number, on } => {
-            let count = turn.state().traction.induction.as_ref().map_or(0, |drive| drive.inverters.len());
+            let count = turn
+                .state()
+                .traction
+                .induction
+                .as_ref()
+                .map_or(0, |drive| drive.inverters.len());
             traction::switch_inverter(turn, index(number, count, "inverter")?, on)
         }
 
@@ -134,21 +165,27 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::AllowHeating { on } => set(&mut turn.state_mut().electrics.heating.allowed, on),
         C::GensetSwitch { on, scope } => electrics::genset_switch(turn, on, scope),
         C::GensetFuel { litres } => electrics::genset_fuel(turn, finite(litres, "fuel")?),
-        C::OperatePantographValve { end, operation, scope } => {
-            electrics::operate_pantograph_valve(turn, end, operation, scope)
-        }
+        C::OperatePantographValve {
+            end,
+            operation,
+            scope,
+        } => electrics::operate_pantograph_valve(turn, end, operation, scope),
         C::OperatePantographsValve { operation, scope } => {
             electrics::operate_pantographs_valve(turn, operation, scope)
         }
         C::DropAllPantographs { on, scope } => electrics::drop_all_pantographs(turn, on, scope),
-        C::PantographCompressorSwitch { on } => {
-            set(&mut turn.state_mut().electrics.pantograph_air.compressor_running, on)
-        }
-        C::PantographsToMainReservoir { on } => {
-            set(&mut turn.state_mut().electrics.pantograph_air.connected_to_main, on)
-        }
+        C::PantographCompressorSwitch { on } => set(
+            &mut turn.state_mut().electrics.pantograph_air.compressor_running,
+            on,
+        ),
+        C::PantographsToMainReservoir { on } => set(
+            &mut turn.state_mut().electrics.pantograph_air.connected_to_main,
+            on,
+        ),
         C::CompartmentLightsSwitch { on, scope } => electrics::compartment_lights_switch(turn, on, scope),
-        C::CompartmentLightsSwitchOff { on, scope } => electrics::compartment_lights_switch_off(turn, on, scope),
+        C::CompartmentLightsSwitchOff { on, scope } => {
+            electrics::compartment_lights_switch_off(turn, on, scope)
+        }
         C::SetLightsPos { position } => set(&mut turn.state_mut().electrics.lights.position, position),
         C::SetLitLights { end, lamps } => set(&mut turn.state_mut().electrics.lights.lit[end], lamps),
         C::StepDimmerPosition { step } => electrics::step_dimmer_position(turn, step),
@@ -171,7 +208,9 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::SteamControls(controls) => set(&mut turn.state_mut().diesel.steam_controls, *controls),
 
         // the air and the brakes
-        C::BrakeLevelSet { position } => air::brake_level_set(turn, finite(position, "position of the brake")?),
+        C::BrakeLevelSet { position } => {
+            air::brake_level_set(turn, finite(position, "position of the brake")?)
+        }
         C::BrakeLevelAdd { delta } => air::brake_level_add(turn, finite(delta, "movement of the brake")?),
         C::SetHandleCapPosition { position } => {
             let position = finite(position, "position of the cap")?.clamp(-1.5, 2.0);
@@ -183,9 +222,10 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::DecLocalBrakeLevel { speed } => {
             air::dec_local_brake_level(turn, finite32(speed, "speed of the independent brake")?)
         }
-        C::SetIndependentPosition { position } => {
-            set(&mut turn.state_mut().air.brakes.levers.independent, share(position, "independent brake")?)
-        }
+        C::SetIndependentPosition { position } => set(
+            &mut turn.state_mut().air.brakes.levers.independent,
+            share(position, "independent brake")?,
+        ),
         C::IncManualBrakeLevel { speed } => Ok(levers::inc_manual_brake_level(turn, speed)),
         C::DecManualBrakeLevel { speed } => Ok(levers::dec_manual_brake_level(turn, speed)),
         C::BrakeReleaser { on } => air::brake_releaser(turn, on),
@@ -225,14 +265,22 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::FillMainReservoir { pressure } => {
             let volume = turn.definition().fiz.air.main_reservoir_volume;
             let pressure = finite(pressure, "pressure of the reservoir")?.clamp(0.0, 20.0);
-            set(&mut turn.state_mut().air.supply.compressed_volume, pressure * volume)
+            set(
+                &mut turn.state_mut().air.supply.compressed_volume,
+                pressure * volume,
+            )
         }
         C::CompressorSwitch { on, scope } => air::compressor_switch(turn, on, scope),
-        C::CompressorLocalSwitch { on } => set(&mut turn.state_mut().air.supply.compressor.allowed_locally, on),
+        C::CompressorLocalSwitch { on } => {
+            set(&mut turn.state_mut().air.supply.compressor.allowed_locally, on)
+        }
         C::ChangeCompressorPreset { change, scope } => air::change_compressor_preset(turn, change, scope),
         C::SetEquivalentPipePressure { pressure } => {
             let pressure = finite(pressure, "pressure of the pipe")?;
-            set(&mut turn.state_mut().air.brakes.equivalent_pipe_pressure, pressure)
+            set(
+                &mut turn.state_mut().air.brakes.equivalent_pipe_pressure,
+                pressure,
+            )
         }
         C::ResetPipeStabiliser => set(&mut turn.state_mut().air.brakes.stabiliser_speed, 0.0),
 
@@ -246,15 +294,34 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
             Ok(changed)
         }
         C::SetTruckHunting { on } => set(&mut turn.state_mut().body.wheels.hunting, on),
-        C::SetVelocity { velocity } => set(&mut turn.state_mut().body.velocity, finite(velocity, "speed")?),
+        C::SetVelocity { velocity } => {
+            if finite(velocity, "speed")?.abs() > HIGHEST_SPEED {
+                return Err(CommandError::OutOfRange("speed".into()));
+            }
+            set(&mut turn.state_mut().body.velocity, velocity)
+        }
         C::RepairDamage => {
             repair::repair_damage(turn);
             Ok(true)
         }
 
         // the couplers
-        C::Attach { end, other, other_end, couplings, enforce, audible } => {
-            let joining = Joining { end, other, other_end, couplings, enforce, audible };
+        C::Attach {
+            end,
+            other,
+            other_end,
+            couplings,
+            enforce,
+            audible,
+        } => {
+            let joining = Joining {
+                end,
+                other,
+                other_end,
+                couplings,
+                enforce,
+                audible,
+            };
             if other == turn.id() || turn.other(other).is_none() {
                 return Err(CommandError::NoVehicle(other));
             }
@@ -311,7 +378,9 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::SetSignalling { on } => set(&mut turn.state_mut().cab.brake_signalling, on),
         C::SetMirrorForbidden { on } => set(&mut turn.state_mut().cab.mirrors_forbidden, on),
         C::StepWiperSelector { wiper, step } => {
-            let wiper = wiper.map(|wiper| index(wiper, cab::state::WIPER_SWITCHES, "wiper")).transpose()?;
+            let wiper = wiper
+                .map(|wiper| index(wiper, cab::state::WIPER_SWITCHES, "wiper"))
+                .transpose()?;
             cab::step_wiper_selector(turn, wiper, step)
         }
         C::ToggleWiperCutOff { wiper } => {
@@ -346,14 +415,20 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
             collisions::derail(turn, reason);
             Ok(turn.state().body.damage.has(crate::types::Damage::DERAILED))
         }
-        C::DerailFlank { side, acceleration, why } => {
-            collisions::derail_flank(turn, side.signum(), finite(acceleration, "acceleration")?, &why)
+        C::DerailFlank {
+            side,
+            acceleration,
+            why,
+        } => collisions::derail_flank(turn, side.signum(), finite(acceleration, "acceleration")?, &why),
+        C::DerailAtSwitch { side, reason, why } => {
+            collisions::derail_at_switch(turn, side.signum(), reason, &why)
         }
-        C::DerailAtSwitch { side, reason, why } => collisions::derail_at_switch(turn, side.signum(), reason, &why),
         C::DerailForked { side, why } => collisions::derail_forked(turn, side.signum(), &why),
-        C::PullOff { side, acceleration, why } => {
-            collisions::pull_off(turn, side.signum(), finite(acceleration, "acceleration")?, &why)
-        }
+        C::PullOff {
+            side,
+            acceleration,
+            why,
+        } => collisions::pull_off(turn, side.signum(), finite(acceleration, "acceleration")?, &why),
         C::WreckOnRoad { why } => collisions::wreck_on_road(turn, &why),
         C::CrushEnd { end, depth, why } => {
             collisions::crush_end(turn, end, finite(depth, "depth of the crush")?, &why)
@@ -368,7 +443,12 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::SetRoadDemand { demand, way } => road::set_road_demand(turn, demand, way.signum()),
 
         // the control cable
-        C::PutCommand { text, value1, value2, location } => {
+        C::PutCommand {
+            text,
+            value1,
+            value2,
+            location,
+        } => {
             let (value1, value2) = (finite(value1, "first value")?, finite(value2, "second value")?);
             if !location.is_finite() {
                 return Err(CommandError::OutOfRange("location of the event".into()));
@@ -377,11 +457,22 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
             Ok(turn.state().pending_command.command.is_some())
         }
         C::ClearPendingCommand => set(&mut turn.state_mut().pending_command, PendingCommand::default()),
-        C::SendCtrlToNext { command, value, direction, couplings } => {
+        C::SendCtrlToNext {
+            command,
+            value,
+            direction,
+            couplings,
+        } => {
             let (value, direction) = (finite(value, "value")?, finite(direction, "direction")?);
             Ok(send_ctrl_to_next(turn, command, value, direction, couplings))
         }
-        C::RunCommand { command, value1, value2, couplings, argument } => {
+        C::RunCommand {
+            command,
+            value1,
+            value2,
+            couplings,
+            argument,
+        } => {
             let (value1, value2) = (finite(value1, "first value")?, finite(value2, "second value")?);
             Ok(run_command(turn, command, value1, value2, couplings, &argument))
         }

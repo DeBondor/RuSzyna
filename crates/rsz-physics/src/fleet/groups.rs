@@ -72,7 +72,8 @@ impl Groups {
 
     /// The vehicles of each group, by the order of their ids.
     pub fn split<'v>(&self, vehicles: &'v mut [Slot]) -> Vec<Vec<&'v mut Vehicle>> {
-        let mut parts: Vec<Vec<&mut Vehicle>> = self.sizes.iter().map(|size| Vec::with_capacity(*size)).collect();
+        let mut parts: Vec<Vec<&mut Vehicle>> =
+            self.sizes.iter().map(|size| Vec::with_capacity(*size)).collect();
         for (slot, group) in vehicles.iter_mut().zip(&self.of) {
             if let (Some(vehicle), Some(part)) = (slot, parts.get_mut(*group)) {
                 part.push(vehicle);
@@ -87,7 +88,9 @@ pub(super) fn reach(vehicles: &[Slot], from: &[VehicleId]) -> Vec<usize> {
     let mut found: Vec<usize> = Vec::new();
     let mut open: Vec<VehicleId> = from.to_vec();
     while let Some(id) = open.pop() {
-        let Some(vehicle) = vehicles.get(id.index()).and_then(Option::as_ref) else { continue };
+        let Some(vehicle) = vehicles.get(id.index()).and_then(Option::as_ref) else {
+            continue;
+        };
         if let Err(at) = found.binary_search(&id.index()) {
             found.insert(at, id.index());
             open.extend(joined(vehicle));
@@ -102,11 +105,15 @@ pub(super) fn pick<'v>(vehicles: &'v mut [Slot], places: &[usize]) -> Vec<&'v mu
     let mut rest = vehicles;
     let mut start = 0;
     for place in places {
-        let Some(tail) = place.checked_sub(start).and_then(|skipped| std::mem::take(&mut rest).get_mut(skipped..))
+        let Some(tail) = place
+            .checked_sub(start)
+            .and_then(|skipped| std::mem::take(&mut rest).get_mut(skipped..))
         else {
             break;
         };
-        let Some((slot, tail)) = tail.split_first_mut() else { break };
+        let Some((slot, tail)) = tail.split_first_mut() else {
+            break;
+        };
         rest = tail;
         start = place + 1;
         if let Some(vehicle) = slot {

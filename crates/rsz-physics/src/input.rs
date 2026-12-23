@@ -100,7 +100,12 @@ pub struct Catenary {
 
 impl Default for Catenary {
     fn default() -> Self {
-        Self { voltage: 0.0, frequency: 0.0, max_current: 0.0, resistance: 1.0 }
+        Self {
+            voltage: 0.0,
+            frequency: 0.0,
+            max_current: 0.0,
+            resistance: 1.0,
+        }
     }
 }
 
@@ -115,7 +120,7 @@ pub struct Weather {
     pub temperature: f64,
     /// The wind towards the front of the vehicle \[m/s\].
     pub wind_along: f64,
-    /// The wind across the vehicle \[m/s\].
+    /// The wind across the vehicle, from either side \[m/s\].
     pub wind_across: f64,
     /// The density of the air against that at 15 degrees.
     pub air_density: f64,
@@ -123,7 +128,14 @@ pub struct Weather {
 
 impl Default for Weather {
     fn default() -> Self {
-        Self { rain: 0.0, snow: 0.0, temperature: 15.0, wind_along: 0.0, wind_across: 0.0, air_density: 1.0 }
+        Self {
+            rain: 0.0,
+            snow: 0.0,
+            temperature: 15.0,
+            wind_along: 0.0,
+            wind_across: 0.0,
+            air_density: 1.0,
+        }
     }
 }
 
@@ -168,6 +180,13 @@ pub struct Neighbour {
 impl Neighbour {
     /// A neighbour along the track.
     pub fn along(vehicle: VehicleId, end: rsz_core::End, distance: f32) -> Self {
-        Self { vehicle, end, distance, off_track: false, own_share: 0.0, other_share: 0.0 }
+        Self {
+            vehicle,
+            end,
+            distance,
+            off_track: false,
+            own_share: 0.0,
+            other_share: 0.0,
+        }
     }
 }

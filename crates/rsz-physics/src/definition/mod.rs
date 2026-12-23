@@ -104,7 +104,11 @@ impl VehicleDefinition {
             adhesion: convert::adhesion(&fiz.wheels),
             induction: (fiz.engine.kind == EngineKind::ElectricInductionMotor)
                 .then(|| convert::induction(&fiz.induction)),
-            cooling: fiz.diesel_electric.cooling.enabled.then(|| convert::cooling(&fiz.diesel_electric.cooling)),
+            cooling: fiz
+                .diesel_electric
+                .cooling
+                .enabled
+                .then(|| convert::cooling(&fiz.diesel_electric.cooling)),
             protection: convert::protection(&fiz),
             warnings: warnings(&fiz),
             type_name,
@@ -185,7 +189,10 @@ fn check(type_name: &str, fiz: &FizDef) -> Result<(), DefinitionError> {
     ];
     for (what, value) in finite {
         if !value.is_finite() {
-            return Err(DefinitionError::NotFinite { type_name: type_name.into(), what });
+            return Err(DefinitionError::NotFinite {
+                type_name: type_name.into(),
+                what,
+            });
         }
     }
     let positive = [
@@ -195,7 +202,11 @@ fn check(type_name: &str, fiz: &FizDef) -> Result<(), DefinitionError> {
     ];
     for (what, value) in positive {
         if value <= 0.0 {
-            return Err(DefinitionError::NotPositive { type_name: type_name.into(), what, value });
+            return Err(DefinitionError::NotPositive {
+                type_name: type_name.into(),
+                what,
+                value,
+            });
         }
     }
     Ok(())
@@ -204,9 +215,16 @@ fn check(type_name: &str, fiz: &FizDef) -> Result<(), DefinitionError> {
 fn warnings(fiz: &FizDef) -> Vec<DefinitionWarning> {
     let mut warnings = Vec::new();
     if fiz.engine.kind == EngineKind::ElectricSeriesMotor && fiz.wheels.axle_arrangement.contains('o') {
-        let connected = fiz.series.resistors.get(1).map_or(0, |row| row.branches.saturating_mul(row.motors));
+        let connected = fiz
+            .series
+            .resistors
+            .get(1)
+            .map_or(0, |row| row.branches.saturating_mul(row.motors));
         if connected != fiz.wheels.powered_axles {
-            warnings.push(DefinitionWarning::MotorsAndAxles { connected, axles: fiz.wheels.powered_axles });
+            warnings.push(DefinitionWarning::MotorsAndAxles {
+                connected,
+                axles: fiz.wheels.powered_axles,
+            });
         }
     }
     if fiz.brakes.system == BrakeSystem::Individual && fiz.brakes.subsystem != BrakeSubsystem::None {
@@ -234,7 +252,10 @@ mod tests {
         fiz.body.length = f64::NAN;
         assert!(matches!(
             VehicleDefinition::new("nan", fiz),
-            Err(DefinitionError::NotFinite { what: "Dimensions: L", .. })
+            Err(DefinitionError::NotFinite {
+                what: "Dimensions: L",
+                ..
+            })
         ));
     }
 
@@ -253,6 +274,12 @@ mod tests {
         fiz.wheels.axle_arrangement = "Bo'Bo'".into();
         fiz.wheels.powered_axles = 4;
         let definition = VehicleDefinition::new("electric", fiz).unwrap();
-        assert_eq!(definition.warnings, [DefinitionWarning::MotorsAndAxles { connected: 0, axles: 4 }]);
+        assert_eq!(
+            definition.warnings,
+            [DefinitionWarning::MotorsAndAxles {
+                connected: 0,
+                axles: 4
+            }]
+        );
     }
 }

@@ -449,13 +449,19 @@ mod tests {
         assert_eq!((pull_sign(End::Front), pull_sign(End::Rear)), (-1.0, 1.0));
         assert_eq!(facing_sign(End::Front, End::Rear), 1.0);
         assert_eq!(facing_sign(End::Rear, End::Rear), -1.0);
-        assert_eq!((end_towards(0.0), end_towards(1.0), end_towards(-1.0)), (End::Rear, End::Rear, End::Front));
+        assert_eq!(
+            (end_towards(0.0), end_towards(1.0), end_towards(-1.0)),
+            (End::Rear, End::Rear, End::Front)
+        );
     }
 
     #[test]
     fn the_numbers_of_the_operations_go_there_and_back() {
         for number in 0..7 {
-            assert_eq!(Operation::from_number(number).map(Operation::number), Some(number));
+            assert_eq!(
+                Operation::from_number(number).map(Operation::number),
+                Some(number)
+            );
         }
         assert_eq!(Operation::from_number(7), None);
         assert_eq!(Operation::from_number(-1), None);

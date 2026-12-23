@@ -12,7 +12,11 @@ use crate::types::sign;
 pub fn friction_force(state: &VehicleState) -> f64 {
     let (velocity, mass) = (state.body.velocity, &state.body.mass);
     let square = mass.friction_square * velocity * velocity;
-    if velocity.abs() > 0.01 { square + mass.friction_moving } else { square + mass.friction_standing }
+    if velocity.abs() > 0.01 {
+        square + mass.friction_moving
+    } else {
+        square + mass.friction_standing
+    }
 }
 
 /// The resistance of the snow on the track \[N\], without a direction (`SnowForce`).
@@ -41,14 +45,28 @@ pub fn weather_drag_force(state: &VehicleState, settings: &Settings) -> f64 {
         return 0.0;
     }
     let around = &state.body.weather;
-    let (along, across) = if weather.wind { (around.wind_along, around.wind_across) } else { (0.0, 0.0) };
-    let density = if weather.air_density { around.air_density } else { 1.0 };
+    let (along, across) = if weather.wind {
+        (around.wind_along, around.wind_across)
+    } else {
+        (0.0, 0.0)
+    };
+    let density = if weather.air_density {
+        around.air_density
+    } else {
+        1.0
+    };
     if along == 0.0 && across == 0.0 && density == 1.0 {
         return 0.0;
     }
     // the drag of the weather, less the one of the calm air friction_force() has already
-    aerodynamic_force(drag, velocity, along, across, density, f64::from(weather.wind_yaw))
-        + sign(velocity) * drag * velocity * velocity
+    aerodynamic_force(
+        drag,
+        velocity,
+        along,
+        across,
+        density,
+        f64::from(weather.wind_yaw),
+    ) + sign(velocity) * drag * velocity * velocity
 }
 
 /// The water, the snow and the ice on the shoes, and what is left of their friction (`UpdateBrakeWeather`).
@@ -68,7 +86,8 @@ pub fn update_brake_weather(state: &mut VehicleState, settings: &Settings, dt: f
         temperature: body.weather.temperature,
     };
     let power = (body.forces.braking * body.velocity).abs();
-    body.brake_weather.update(&around, body.velocity, power, body.mass.total, dt);
+    body.brake_weather
+        .update(&around, body.velocity, power, body.mass.total, dt);
     let material = super::braking::weather_material(brakes.distributor.base().friction.material());
     brakes.distributor.base_mut().weather_factor = body.brake_weather.friction_factor(weather, material);
 }

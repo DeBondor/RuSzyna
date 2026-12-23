@@ -18,7 +18,10 @@ use state::DoorState;
 
 /// The doors of a vehicle as it is put down: closed.
 pub(crate) fn initial(definition: &VehicleDefinition) -> DoorState {
-    DoorState { permit_preset: definition.fiz.doors.permit_preset, ..DoorState::default() }
+    DoorState {
+        permit_preset: definition.fiz.doors.permit_preset,
+        ..DoorState::default()
+    }
 }
 
 unported! {

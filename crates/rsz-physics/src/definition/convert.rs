@@ -42,7 +42,12 @@ pub(super) fn adhesion(wheels: &Wheels) -> Option<AdhesionConfig> {
 }
 
 fn switching(rows: &[FrequencyPoint]) -> Vec<SwitchingRow> {
-    rows.iter().map(|row| SwitchingRow { supply: row.speed, switching: row.frequency }).collect()
+    rows.iter()
+        .map(|row| SwitchingRow {
+            supply: row.speed,
+            switching: row.frequency,
+        })
+        .collect()
 }
 
 /// The induction motors and their converters.
@@ -155,7 +160,10 @@ mod tests {
         let induction = definition.induction.as_ref().unwrap();
         assert_eq!((induction.inverter_count, induction.winding.pole_pairs), (4, 2.0));
         let adhesion = definition.adhesion.unwrap();
-        assert_eq!((adhesion.pivot_base, adhesion.bogie_base, adhesion.speed), (Some(10.5), None, None));
+        assert_eq!(
+            (adhesion.pivot_base, adhesion.bogie_base, adhesion.speed),
+            (Some(10.5), None, None)
+        );
         assert_eq!(definition.cooling.unwrap().fan_time, 6.0);
         assert!(definition.protection.atp.shp && !definition.protection.train_brake);
         assert_eq!(definition.protection.atp.antenna_location, 6.5);
@@ -164,6 +172,8 @@ mod tests {
     #[test]
     fn a_vehicle_without_them_has_none() {
         let definition = VehicleDefinition::new("wagon", wagon()).unwrap();
-        assert!(definition.induction.is_none() && definition.cooling.is_none() && definition.adhesion.is_none());
+        assert!(
+            definition.induction.is_none() && definition.cooling.is_none() && definition.adhesion.is_none()
+        );
     }
 }

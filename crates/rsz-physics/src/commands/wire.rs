@@ -165,13 +165,20 @@ pub fn parse_wire_command(text: &str) -> Option<(WireCommand, String)> {
             return Some((command, load_name(rest)));
         }
     }
-    let named = WireCommand::NAMED.iter().copied().find(|command| command.name() == text);
+    let named = WireCommand::NAMED
+        .iter()
+        .copied()
+        .find(|command| command.name() == text);
     Some((named.unwrap_or(WireCommand::Unknown), String::new()))
 }
 
 /// The name of the load after the `=`: up to the next space, as `extract_value()` takes it.
 fn load_name(rest: &str) -> String {
-    rest.trim_start_matches(' ').split(' ').next().unwrap_or_default().to_owned()
+    rest.trim_start_matches(' ')
+        .split(' ')
+        .next()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 #[cfg(test)]
@@ -181,23 +188,44 @@ mod tests {
     #[test]
     fn every_name_is_read_back() {
         for command in WireCommand::NAMED {
-            assert_eq!(parse_wire_command(command.name()), Some((*command, String::new())));
+            assert_eq!(
+                parse_wire_command(command.name()),
+                Some((*command, String::new()))
+            );
         }
         assert_eq!(WireCommand::NAMED.len(), 56);
     }
 
     #[test]
     fn loads_carry_their_name() {
-        assert_eq!(parse_wire_command("Load=coal"), Some((WireCommand::Load, "coal".into())));
-        assert_eq!(parse_wire_command("UnLoad= coal rest"), Some((WireCommand::Unload, "coal".into())));
-        assert_eq!(parse_wire_command("Load="), Some((WireCommand::Load, String::new())));
-        assert_eq!(parse_wire_command("Load=   "), Some((WireCommand::Load, String::new())));
+        assert_eq!(
+            parse_wire_command("Load=coal"),
+            Some((WireCommand::Load, "coal".into()))
+        );
+        assert_eq!(
+            parse_wire_command("UnLoad= coal rest"),
+            Some((WireCommand::Unload, "coal".into()))
+        );
+        assert_eq!(
+            parse_wire_command("Load="),
+            Some((WireCommand::Load, String::new()))
+        );
+        assert_eq!(
+            parse_wire_command("Load=   "),
+            Some((WireCommand::Load, String::new()))
+        );
     }
 
     #[test]
     fn names_go_by_their_exact_letters() {
-        assert_eq!(parse_wire_command("mainctrl"), Some((WireCommand::Unknown, String::new())));
-        assert_eq!(parse_wire_command("Load"), Some((WireCommand::Unknown, String::new())));
+        assert_eq!(
+            parse_wire_command("mainctrl"),
+            Some((WireCommand::Unknown, String::new()))
+        );
+        assert_eq!(
+            parse_wire_command("Load"),
+            Some((WireCommand::Unknown, String::new()))
+        );
         assert_eq!(parse_wire_command(""), None);
     }
 }

@@ -20,7 +20,10 @@ use state::SecurityState;
 
 /// The protection of a vehicle as it is put down.
 pub(crate) fn initial(definition: &VehicleDefinition) -> SecurityState {
-    SecurityState { protection: TrainProtection::new(&definition.protection), ..SecurityState::default() }
+    SecurityState {
+        protection: TrainProtection::new(&definition.protection),
+        ..SecurityState::default()
+    }
 }
 
 unported! {

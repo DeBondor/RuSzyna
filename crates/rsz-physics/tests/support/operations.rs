@@ -36,11 +36,19 @@ impl Given<'_> {
     }
 
     fn end(&self, at: usize) -> End {
-        if self.0[at] == "front" { End::Front } else { End::Rear }
+        if self.0[at] == "front" {
+            End::Front
+        } else {
+            End::Rear
+        }
     }
 
     fn side(&self, at: usize) -> Side {
-        if self.0[at] == "right" { Side::Right } else { Side::Left }
+        if self.0[at] == "right" {
+            Side::Right
+        } else {
+            Side::Left
+        }
     }
 
     fn operation(&self, at: usize) -> Operation {
@@ -76,16 +84,33 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
     use VehicleCommand as C;
     let given = Given(words);
     let command = match operation {
-        "IncMainCtrl" => C::IncMainCtrl { speed: given.whole(0) },
-        "DecMainCtrl" => C::DecMainCtrl { speed: given.whole(0) },
-        "IncScndCtrl" => C::IncScndCtrl { speed: given.whole(0) },
-        "DecScndCtrl" => C::DecScndCtrl { speed: given.whole(0) },
+        "IncMainCtrl" => C::IncMainCtrl {
+            speed: given.whole(0),
+        },
+        "DecMainCtrl" => C::DecMainCtrl {
+            speed: given.whole(0),
+        },
+        "IncScndCtrl" => C::IncScndCtrl {
+            speed: given.whole(0),
+        },
+        "DecScndCtrl" => C::DecScndCtrl {
+            speed: given.whole(0),
+        },
         "DirectionForward" => C::DirectionForward,
         "DirectionBackward" => C::DirectionBackward,
-        "SandboxManual" => C::SandboxManual { on: given.on(0), scope: given.scope(1) },
-        "Sandbox" => C::Sandbox { on: given.on(0), scope: given.scope(1) },
+        "SandboxManual" => C::SandboxManual {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "Sandbox" => C::Sandbox {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
         "SandboxAutoAllow" => C::SandboxAutoAllow { on: given.on(0) },
-        "MaxCurrentSwitch" => C::MaxCurrentSwitch { on: given.on(0), scope: given.scope(1) },
+        "MaxCurrentSwitch" => C::MaxCurrentSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
         "MinCurrentSwitch" => C::MinCurrentSwitch { on: given.on(0) },
         "AutoRelaySwitch" => C::AutoRelaySwitch { on: given.on(0) },
         "CutOffEngine" => C::CutOffEngine,
@@ -96,19 +121,41 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
         "SpeedCtrlDec" => C::SpeedCtrlDec,
         "SpeedCtrlPowerInc" => C::SpeedCtrlPowerInc,
         "SpeedCtrlPowerDec" => C::SpeedCtrlPowerDec,
-        "SpeedCtrlButton" => C::SpeedCtrlButton { button: given.whole(0) as u8 },
+        "SpeedCtrlButton" => C::SpeedCtrlButton {
+            button: given.whole(0) as u8,
+        },
         "SecuritySystemReset" => C::SecuritySystemReset,
         "cabsignal_reset" => C::CabSignalReset,
-        "SetWarningSignal" => C::SetWarningSignal { horns: Horns(given.whole(0) as _) },
-        "BrakeLevelSet" => C::BrakeLevelSet { position: handle_position(rig, vehicle, words[0]) },
-        "BrakeLevelAdd" => C::BrakeLevelAdd { delta: given.number(0) },
-        "IncLocalBrakeLevel" => C::IncLocalBrakeLevel { speed: given.number(0) as f32 },
-        "DecLocalBrakeLevel" => C::DecLocalBrakeLevel { speed: given.number(0) as f32 },
-        "IncManualBrakeLevel" => C::IncManualBrakeLevel { speed: given.whole(0) },
-        "DecManualBrakeLevel" => C::DecManualBrakeLevel { speed: given.whole(0) },
-        "IncDynamicBrakeLevel" => C::IncDynamicBrakeLevel { speed: given.number(0) as f32 },
-        "DecDynamicBrakeLevel" => C::DecDynamicBrakeLevel { speed: given.number(0) as f32 },
-        "DynamicBrakeLevelSet" => C::DynamicBrakeLevelSet { position: given.number(0) },
+        "SetWarningSignal" => C::SetWarningSignal {
+            horns: Horns(given.whole(0) as _),
+        },
+        "BrakeLevelSet" => C::BrakeLevelSet {
+            position: handle_position(rig, vehicle, words[0]),
+        },
+        "BrakeLevelAdd" => C::BrakeLevelAdd {
+            delta: given.number(0),
+        },
+        "IncLocalBrakeLevel" => C::IncLocalBrakeLevel {
+            speed: given.number(0) as f32,
+        },
+        "DecLocalBrakeLevel" => C::DecLocalBrakeLevel {
+            speed: given.number(0) as f32,
+        },
+        "IncManualBrakeLevel" => C::IncManualBrakeLevel {
+            speed: given.whole(0),
+        },
+        "DecManualBrakeLevel" => C::DecManualBrakeLevel {
+            speed: given.whole(0),
+        },
+        "IncDynamicBrakeLevel" => C::IncDynamicBrakeLevel {
+            speed: given.number(0) as f32,
+        },
+        "DecDynamicBrakeLevel" => C::DecDynamicBrakeLevel {
+            speed: given.number(0) as f32,
+        },
+        "DynamicBrakeLevelSet" => C::DynamicBrakeLevelSet {
+            position: given.number(0),
+        },
         "DynamicBrakeSwitch" => C::DynamicBrakeSwitch { on: given.on(0) },
         "EpFuseSwitch" => C::EpFuseSwitch { on: given.on(0) },
         "SpringBrakeActivate" => C::SpringBrakeActivate { on: given.on(0) },
@@ -120,7 +167,10 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
         "RadiostopSwitch" => C::RadiostopSwitch { on: given.on(0) },
         "AntiSlippingButton" => C::AntiSlippingButton,
         "BrakeReleaser" => C::BrakeReleaser { on: given.on(0) },
-        "UniversalBrakeButton" => C::UniversalBrakeButton { button: given.whole(0) as u8, on: given.on(1) },
+        "UniversalBrakeButton" => C::UniversalBrakeButton {
+            button: given.whole(0) as u8,
+            on: given.on(1),
+        },
         "SwitchEPBrake" => C::SwitchEpBrake { on: given.on(0) },
         "BrakeDelaySwitch" => {
             let setting = match words[0] {
@@ -134,61 +184,150 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
         }
         "IncBrakeMult" => C::IncBrakeMult,
         "DecBrakeMult" => C::DecBrakeMult,
-        "SetBrakeOperatingMode" => {
-            C::SetBrakeOperatingMode { mode: OperatingModes::from_bits(given.whole(0) as u8).unwrap_or_default() }
-        }
-        "BatterySwitch" => C::BatterySwitch { on: given.on(0), scope: given.scope(1) },
-        "CabActivisation" => C::CabActivisation { enforce: !words.is_empty() && given.on(0) },
-        "CabDeactivisation" => C::CabDeactivisation { enforce: !words.is_empty() && given.on(0) },
-        "MainSwitch" => C::MainSwitch { on: given.on(0), scope: given.scope(1) },
-        "ConverterSwitch" => C::ConverterSwitch { on: given.on(0), scope: given.scope(1) },
-        "CompressorSwitch" => C::CompressorSwitch { on: given.on(0), scope: given.scope(1) },
-        "ChangeCompressorPreset" => C::ChangeCompressorPreset { change: given.whole(0), scope: given.scope(1) },
-        "HeatingSwitch" => C::HeatingSwitch { on: given.on(0), scope: given.scope(1) },
-        "FuseOn" => C::FuseOn { scope: given.scope(0) },
-        "RelayReset" => C::RelayReset { relays: Relays(given.whole(0) as _), scope: given.scope(1) },
-        "UniversalResetButton" => {
-            C::UniversalResetButton { button: given.whole(0) as u8, scope: given.scope(1) }
-        }
-        "OperatePantographsValve" => {
-            C::OperatePantographsValve { operation: given.operation(0), scope: given.scope(1) }
-        }
+        "SetBrakeOperatingMode" => C::SetBrakeOperatingMode {
+            mode: OperatingModes::from_bits(given.whole(0) as u8).unwrap_or_default(),
+        },
+        "BatterySwitch" => C::BatterySwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "CabActivisation" => C::CabActivisation {
+            enforce: !words.is_empty() && given.on(0),
+        },
+        "CabDeactivisation" => C::CabDeactivisation {
+            enforce: !words.is_empty() && given.on(0),
+        },
+        "MainSwitch" => C::MainSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "ConverterSwitch" => C::ConverterSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "CompressorSwitch" => C::CompressorSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "ChangeCompressorPreset" => C::ChangeCompressorPreset {
+            change: given.whole(0),
+            scope: given.scope(1),
+        },
+        "HeatingSwitch" => C::HeatingSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "FuseOn" => C::FuseOn {
+            scope: given.scope(0),
+        },
+        "RelayReset" => C::RelayReset {
+            relays: Relays(given.whole(0) as _),
+            scope: given.scope(1),
+        },
+        "UniversalResetButton" => C::UniversalResetButton {
+            button: given.whole(0) as u8,
+            scope: given.scope(1),
+        },
+        "OperatePantographsValve" => C::OperatePantographsValve {
+            operation: given.operation(0),
+            scope: given.scope(1),
+        },
         "OperatePantographValve" => C::OperatePantographValve {
             end: given.end(0),
             operation: given.operation(1),
             scope: given.scope(2),
         },
-        "DropAllPantographs" => C::DropAllPantographs { on: given.on(0), scope: given.scope(1) },
+        "DropAllPantographs" => C::DropAllPantographs {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
         "PantographCompressor" => C::PantographCompressorSwitch { on: given.on(0) },
         "PantographsToMainReservoir" => C::PantographsToMainReservoir { on: given.on(0) },
-        "WaterPumpBreakerSwitch" => C::WaterPumpBreakerSwitch { on: given.on(0), scope: given.scope(1) },
-        "WaterPumpSwitch" => C::WaterPumpSwitch { on: given.on(0), scope: given.scope(1) },
-        "WaterHeaterBreakerSwitch" => C::WaterHeaterBreakerSwitch { on: given.on(0), scope: given.scope(1) },
-        "WaterHeaterSwitch" => C::WaterHeaterSwitch { on: given.on(0), scope: given.scope(1) },
-        "WaterCircuitsLinkSwitch" => C::WaterCircuitsLinkSwitch { on: given.on(0), scope: given.scope(1) },
-        "FuelPumpSwitch" => C::FuelPumpSwitch { on: given.on(0), scope: given.scope(1) },
-        "OilPumpSwitch" => C::OilPumpSwitch { on: given.on(0), scope: given.scope(1) },
-        "MotorBlowersSwitch" => {
-            C::MotorBlowersSwitch { on: given.on(0), end: given.end(1), scope: given.scope(2) }
-        }
-        "MotorBlowersSwitchOff" => {
-            C::MotorBlowersSwitchOff { on: given.on(0), end: given.end(1), scope: given.scope(2) }
-        }
-        "CompartmentLightsSwitch" => C::CompartmentLightsSwitch { on: given.on(0), scope: given.scope(1) },
-        "GensetSwitch" => C::GensetSwitch { on: given.on(0), scope: given.scope(1) },
+        "WaterPumpBreakerSwitch" => C::WaterPumpBreakerSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "WaterPumpSwitch" => C::WaterPumpSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "WaterHeaterBreakerSwitch" => C::WaterHeaterBreakerSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "WaterHeaterSwitch" => C::WaterHeaterSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "WaterCircuitsLinkSwitch" => C::WaterCircuitsLinkSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "FuelPumpSwitch" => C::FuelPumpSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "OilPumpSwitch" => C::OilPumpSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "MotorBlowersSwitch" => C::MotorBlowersSwitch {
+            on: given.on(0),
+            end: given.end(1),
+            scope: given.scope(2),
+        },
+        "MotorBlowersSwitchOff" => C::MotorBlowersSwitchOff {
+            on: given.on(0),
+            end: given.end(1),
+            scope: given.scope(2),
+        },
+        "CompartmentLightsSwitch" => C::CompartmentLightsSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "GensetSwitch" => C::GensetSwitch {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
         "TractionModeSwitch" => {
-            let mode = if words[0] == "genset" { TractionMode::Genset } else { TractionMode::Catenary };
-            C::TractionModeSwitch { mode, scope: Scope::Consist }
+            let mode = if words[0] == "genset" {
+                TractionMode::Genset
+            } else {
+                TractionMode::Catenary
+            };
+            C::TractionModeSwitch {
+                mode,
+                scope: Scope::Consist,
+            }
         }
-        "PermitDoors" => C::PermitDoors { side: given.side(0), on: given.on(1), scope: given.scope(2) },
-        "OperateDoors" => C::OperateDoors { side: given.side(0), open: given.on(1), scope: given.scope(2) },
-        "LockDoors" => C::LockDoors { on: given.on(0), scope: given.scope(1) },
-        "PermitDoorStep" => C::PermitDoorStep { on: given.on(0), scope: given.scope(1) },
-        "signal_departure" => C::SignalDeparture { on: given.on(0), scope: given.scope(1) },
+        "PermitDoors" => C::PermitDoors {
+            side: given.side(0),
+            on: given.on(1),
+            scope: given.scope(2),
+        },
+        "OperateDoors" => C::OperateDoors {
+            side: given.side(0),
+            open: given.on(1),
+            scope: given.scope(2),
+        },
+        "LockDoors" => C::LockDoors {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "PermitDoorStep" => C::PermitDoorStep {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "signal_departure" => C::SignalDeparture {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
         "Dettach" => C::Dettach { end: given.end(0) },
         "Attach" => {
             let end = given.end(0);
-            let Some(neighbour) = rig.state(vehicle).neighbours[end] else { return Some(Ok(false)) };
+            let Some(neighbour) = rig.state(vehicle).neighbours[end] else {
+                return Some(Ok(false));
+            };
             C::Attach {
                 end,
                 other: neighbour.vehicle,
@@ -198,11 +337,19 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
                 audible: true,
             }
         }
-        "dizel_HeatSet" => C::DieselHeatSet { value: given.number(0) as f32 },
-        "FillMainReservoir" => C::FillMainReservoir { pressure: given.number(0) },
+        "dizel_HeatSet" => C::DieselHeatSet {
+            value: given.number(0) as f32,
+        },
+        "FillMainReservoir" => C::FillMainReservoir {
+            pressure: given.number(0),
+        },
         "FillPipe" | "FillMainPipe" => {
             let air = &mut rig.vehicle_mut(vehicle).state.air;
-            let pipe = if operation == "FillPipe" { &mut air.brake_pipe } else { &mut air.main_pipe };
+            let pipe = if operation == "FillPipe" {
+                &mut air.brake_pipe
+            } else {
+                &mut air.main_pipe
+            };
             pipe.reservoir.fill(given.number(0));
             pipe.pressure = given.number(0);
             return None;
@@ -213,7 +360,13 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
         }
         "SetBrakeStatus" => {
             let status = BrakeStatus::from_bits(given.whole(0) as u8).unwrap_or_default();
-            rig.vehicle_mut(vehicle).state.air.brakes.distributor.base_mut().status = status;
+            rig.vehicle_mut(vehicle)
+                .state
+                .air
+                .brakes
+                .distributor
+                .base_mut()
+                .status = status;
             return None;
         }
         operation => panic!("the operation {operation} isn't here yet"),
