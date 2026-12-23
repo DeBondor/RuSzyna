@@ -223,7 +223,7 @@ pub const TEXTS: &[(&str, &str, &str)] = &[
     ("report.speed", "Speed", "Prędkość"),
     ("report.limit", "Limit", "Ograniczenie"),
     ("report.points", "Points", "Punkty"),
-    ("report.lost", "Lost", "Utracone"),
+    ("report.lost", "Points lost", "Stracone punkty"),
     ("report.rule", "Rule", "Zasada"),
     (
         "report.rules",
@@ -260,8 +260,8 @@ pub const TEXTS: &[(&str, &str, &str)] = &[
     ("report.remarks", "Remarks", "Uwagi"),
     (
         "report.private",
-        "This report has no name in it. It was made on this computer and sent nowhere.",
-        "W tym raporcie nie ma nazwisk. Powstał na tym komputerze i nigdzie go nie wysłano.",
+        "The program has put no name into this report. It was made on this computer and sent nowhere.",
+        "Program nie wpisał do raportu żadnych nazwisk. Raport powstał na tym komputerze i nigdzie go nie wysłano.",
     ),
     ("report.section", "Section", "Część"),
     ("report.what", "What", "Co"),

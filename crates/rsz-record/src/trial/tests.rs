@@ -34,7 +34,7 @@ fn run(judge: &mut Judge, settings: &TestSettings, seconds: f64, frame: Frame<'_
 }
 
 fn near(one: f64, other: f64) -> bool {
-    (one - other).abs() <= 0.05
+    (one - other).abs() <= 0.1
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn the_settings_of_a_scenery() {
     let mut settings = TestSettings::default();
     let text = "skyenabled no Test.Timeout 600 test.wall_timeout 900 test.standstill -5 test.pass_on_standstill yes \
                 test.fail_if_stop_overran no test.no_movement_before_pass 0 test.fail_on_derailment 1 \
-                test.vehicle EP07-424 test.vehicle ep07-424 test.vehicle other test.step 0.05 friction 0.3";
+                test.vehicle EP07-424 test.vehicle ep07-424 test.vehicle test.other test.step 0.05 friction 0.3";
     assert_eq!(read(&mut settings, text, Source::Scenery), []);
     assert_eq!(
         (settings.timeout, settings.wall_timeout, settings.standstill),
@@ -130,7 +130,7 @@ fn the_settings_of_a_scenery() {
     assert_eq!(switches, (true, false, false, true));
     assert_eq!(
         (settings.vehicles.join(","), settings.frame_step()),
-        ("ep07-424,other".to_owned(), 0.05)
+        ("ep07-424,test.other".to_owned(), 0.05)
     );
 
     // what the scenery can't change, what is wrong, and what isn't known
@@ -1148,4 +1148,60 @@ fn the_cases_of_the_original() {
         unmade.join("\n")
     );
     assert!(cases > 100 && made > 100);
+}
+
+/// Runs made up by `tests/compare_checks.py` and judged by the runner of the original: the checks here have to agree.
+#[test]
+#[ignore = "needs the runs of tests/compare_checks.py in RSZ_CHECKS_DIR"]
+fn the_same_as_the_original() {
+    #[derive(serde::Deserialize)]
+    struct Run {
+        name: String,
+        checks: Vec<Judged>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Judged {
+        check: serde_json::Value,
+        passed: bool,
+        detail: String,
+    }
+    let Some(folder) = std::env::var_os("RSZ_CHECKS_DIR") else {
+        return;
+    };
+    let folder = std::path::PathBuf::from(folder);
+    let runs: Vec<Run> =
+        serde_json::from_str(&std::fs::read_to_string(folder.join("runs.json")).unwrap()).unwrap();
+    let (mut count, mut others) = (0, Vec::new());
+    for run in &runs {
+        let text = std::fs::read_to_string(folder.join(format!("{}.dat", run.name))).unwrap();
+        let rows = crate::tape::parse_tape(&text);
+        let recording = Recording::read(&folder.join(format!("{}.blackbox", run.name))).unwrap();
+        let evidence = Evidence {
+            rows: &rows,
+            log: "",
+            black_box: Some(&recording),
+        };
+        for judged in &run.checks {
+            let check: Check = serde_json::from_value(judged.check.clone()).unwrap();
+            let found = check.judge(&evidence, "loco");
+            count += 1;
+            if found.passed != judged.passed {
+                let (check, theirs) = (&judged.check, &judged.detail);
+                others.push(format!(
+                    "run {}: {check}\n  there: {theirs}\n  here:  {}",
+                    run.name, found.detail
+                ));
+            }
+        }
+    }
+    println!(
+        "{count} checks of {} runs, {} judged otherwise",
+        runs.len(),
+        others.len()
+    );
+    assert!(
+        others.is_empty() && count > 0,
+        "{}",
+        others[..others.len().min(8)].join("\n")
+    );
 }

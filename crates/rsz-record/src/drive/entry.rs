@@ -86,7 +86,7 @@ impl DriveEntry {
             });
         Self {
             began,
-            seconds: log.duration as u64,
+            seconds: log.duration.round() as u64,
             scenery: log.scenery.clone(),
             train: log.trains.join(", "),
             vehicle,

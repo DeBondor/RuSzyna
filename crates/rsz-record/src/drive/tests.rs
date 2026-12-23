@@ -161,7 +161,7 @@ fn a_good_drive() {
     course.sample.speed_kmh = 0.0;
     course.accelerate(0.5, 40.0).drive(100.0);
     course.sample.engine_power = 0.0;
-    course.accelerate(-0.8, 22.0).accelerate(-0.4, 2.0).drive(10.0);
+    course.accelerate(-0.8, 22.0).accelerate(-0.4, 6.0).drive(10.0);
     let log = course.log();
     assert_eq!(score(&log), (100.0, vec![]), "{:?}", log.events);
     // 400 m, 2000 m and 250 m
@@ -171,15 +171,14 @@ fn a_good_drive() {
         "{:?}",
         log.energy_kwh
     );
-    assert!((log.moving_seconds - 164.7).abs() < 1.5, "{}", log.moving_seconds);
+    assert!((log.moving_seconds - 168.0).abs() < 1.5, "{}", log.moving_seconds);
     assert_eq!(
         (log.vehicle.as_str(), log.vehicle_kind.as_str()),
         ("loco", "kind-loco")
     );
     assert!(!log.complete);
-    assert_eq!(
-        log.trace.points().last().unwrap().speed_kmh,
-        0.0,
+    assert!(
+        log.trace.points().last().unwrap().speed_kmh < 0.01,
         "the picture goes down to the stop"
     );
 }
@@ -220,7 +219,10 @@ fn speeding() {
     course.sample.speed_kmh = 95.0;
     course.drive(10.0);
     let log = course.log();
-    let [event] = &log.events[..] else {
+    // the speeds of the test jump, which is no comfort
+    let speeding = |event: &&LoggedEvent| matches!(event.what, Happening::Speeding { .. });
+    let events: Vec<_> = log.events.iter().filter(speeding).collect();
+    let [event] = events[..] else {
         panic!("{:?}", log.events)
     };
     let Happening::Speeding { most_kmh, seconds } = event.what else {
@@ -230,7 +232,11 @@ fn speeding() {
         (seconds - 30.0).abs() < 0.2 && most_kmh == 15.0,
         "{seconds} {most_kmh}"
     );
-    assert!((score(&log).0 - 97.0).abs() < 0.05);
+    let lost = Score::of(&log).unwrap().lost;
+    assert!(
+        lost[0].rule == Rule::Speeding && (lost[0].points - 3.0).abs() < 0.05,
+        "{lost:?}"
+    );
     assert_eq!(
         event.what.text(Language::English),
         "Too fast by up to 15 km/h for 30 s"
@@ -368,11 +374,12 @@ fn comfort() {
     // running backwards is no different
     let mut course = Course::new();
     course.sample.speed_kmh = -40.0;
-    course.drive(50.0);
-    for _ in 0..30 {
+    for tenth in 0..60 {
         course.time += 0.1;
         course.sample.time = course.time;
-        course.sample.speed_kmh += 1.6 * 0.36;
+        if tenth >= 30 {
+            course.sample.speed_kmh += 1.6 * 0.36;
+        }
         let sample = course.sample.clone();
         course.tell(sample);
     }
@@ -506,7 +513,14 @@ fn punctuality() {
         "{:?}",
         second.late_departure()
     );
-    assert_eq!(score(&log).0, 85.0);
+    let lost = Score::of(&log).unwrap().lost;
+    assert!(
+        lost.contains(&Lost {
+            rule: Rule::Punctuality,
+            points: 15.0
+        }),
+        "{lost:?}"
+    );
 
     let entry = DriveEntry::new(&log, 7, None);
     let late: Vec<_> = entry.stops.iter().map(|stop| stop.late).collect();

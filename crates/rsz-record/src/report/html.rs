@@ -22,7 +22,7 @@ dd{margin:0;overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%}
 th,td{text-align:left;vertical-align:top;padding:.35rem .9rem .35rem 0;border-bottom:1px solid var(--rule)}
 th{color:var(--soft);font-weight:500;font-size:.85rem}
-.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.n{width:1%;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 figure{margin:2rem 0 0}
 svg{display:block;width:100%;height:auto;margin-top:.5rem}
 svg text{fill:var(--soft);font-size:12px}

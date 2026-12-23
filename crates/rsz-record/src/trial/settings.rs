@@ -9,6 +9,20 @@ use serde::{Deserialize, Serialize};
 const LOADING: f64 = 600.0;
 /// The time of a frame: three steps of the physics \[s\].
 const FRAME: f64 = 0.03;
+/// All keys of a test run.
+const KEYS: [&str; 11] = [
+    "test.timeout",
+    "test.wall_timeout",
+    "test.standstill",
+    "test.pass_on_standstill",
+    "test.fail_if_stop_overran",
+    "test.no_movement_before_pass",
+    "test.fail_on_derailment",
+    "test.vehicle",
+    "test.step",
+    "test.noassets",
+    "test.roadtraffic",
+];
 /// The longest frame: twenty steps.
 const LONGEST_FRAME: f64 = 0.2;
 
@@ -124,9 +138,14 @@ impl TestSettings {
             if !key.starts_with("test.") {
                 continue;
             }
+            if !KEYS.contains(&key.as_str()) {
+                faults.push(SettingFault::UnknownKey(key));
+                words.next_if(|word| !KEYS.contains(&word.to_ascii_lowercase().as_str()));
+                continue;
+            }
             let old = (self.no_assets, self.road_traffic, self.timeout, self.wall_timeout);
             // the value which follows, but not the key of the next setting
-            let value = words.next_if(|word| !word.to_ascii_lowercase().starts_with("test."));
+            let value = words.next_if(|word| !KEYS.contains(&word.to_ascii_lowercase().as_str()));
             let [timeout_fixed, wall_fixed] = self.fixed;
             let read = match key.as_str() {
                 "test.timeout" => seconds(value).map(|value| self.timeout = value),
@@ -148,10 +167,7 @@ impl TestSettings {
                         self.vehicles.push(name);
                     }
                 }),
-                _ => {
-                    faults.push(SettingFault::UnknownKey(key));
-                    continue;
-                }
+                _ => None,
             };
             if timeout_fixed {
                 self.timeout = old.2;

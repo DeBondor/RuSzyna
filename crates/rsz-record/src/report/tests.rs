@@ -146,8 +146,16 @@ fn a_drive_which_went_nowhere_has_a_page_too() {
 /// The cells of a table.
 fn cells(csv: &str) -> Vec<Vec<String>> {
     let rows = csv.trim_start_matches('\u{feff}').trim_end().split("\r\n");
-    rows.map(|row| row.trim_matches('"').split("\";\"").map(str::to_owned).collect())
-        .collect()
+    rows.map(|row| {
+        row.strip_prefix('"')
+            .unwrap()
+            .strip_suffix('"')
+            .unwrap()
+            .split("\";\"")
+            .map(str::to_owned)
+            .collect()
+    })
+    .collect()
 }
 
 #[test]

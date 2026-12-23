@@ -896,7 +896,9 @@ fn what_is_due_and_when() {
         "nothing while it is paused"
     );
     // a long frame isn't made up for
-    assert!(recorder.advance(30.0).cab && !recorder.advance(0.05).cab);
+    let mut cab = |delta| recorder.advance(delta).cab;
+    assert!(cab(30.0) && cab(0.01));
+    assert!(!cab(0.05), "and then ten in a second again");
 }
 
 #[test]
