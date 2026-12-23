@@ -71,7 +71,7 @@ To add yours:
 
 1. In the parser, tell the fault with `reader.tell(severity, Message::new("vehicle.pitch-alone", "...").with("key", key))` of
    `rsz-text` in the place of `report(severity, format!(...))`. The key is the crate and the fault, and never changes.
-2. Add the row. A message whose parser gives no key yet (all of `rsz-scenery` and `rsz-model` now) needs only the row: it is
+2. Add the row. A message whose parser gives no key yet (most of `rsz-scenery` and `rsz-model` now) needs only the row: it is
    recognised by its English text. That stops when the text changes, a key doesn't.
 3. Run `cargo test -p rsz-check`: it looks into the sources of `rsz-text` and `rsz-vehicle-def` for messages with a key and
    without a row, and for rows whose English text has changed.

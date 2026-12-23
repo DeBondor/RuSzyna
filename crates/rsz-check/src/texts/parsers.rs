@@ -406,6 +406,11 @@ pub(super) const MESSAGES: &[Said] = &[
         "zbędne słowo na końcu opisu pojazdu",
     ),
     said(
+        "scenery.star",
+        "\"*\" stands for 0 as {what}",
+        "„*” oznacza tu 0[[ (<what>)]]",
+    ),
+    said(
         "scenery.scale",
         "a scale has to be above 0, {factor} is taken for 1",
         "skala musi być większa od 0; zamiast {factor} przyjęto 1",
