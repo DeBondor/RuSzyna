@@ -4467,6 +4467,7 @@ dependencies = [
  "libloading",
  "postcard",
  "proptest",
+ "rayon",
  "rsz-protection",
  "rsz-scenery",
  "rsz-text",
@@ -4475,6 +4476,7 @@ dependencies = [
  "serde",
  "tempfile",
  "thiserror 2.0.21",
+ "walkdir 3.1.1",
  "windows-sys 0.61.2",
 ]
 
@@ -4617,6 +4619,7 @@ dependencies = [
  "postcard",
  "proptest",
  "rayon",
+ "rsz-brakes",
  "rsz-core",
  "rsz-dynamics",
  "rsz-model",
