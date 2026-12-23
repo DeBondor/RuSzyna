@@ -61,8 +61,9 @@ other work), so 4 to 12% of a core for a locomotive. The tables take 6 to 70 ms 
 
 ## Missing
 
-- A way into the vehicle: the C++ has none either, `SteamEngine` in a `.fiz` is an engine type without a model. There is
-  no format for the figures in the game files; `Parameters` can be read with serde.
+- A format for the figures in the game files: the C++ has none either, `SteamEngine` in a `.fiz` is an engine type without a
+  model. `Parameters` can be read with serde, and `rsz_physics::diesel::steam::with_engine` makes a vehicle of them, whose
+  definition needs a power (`PWR`) above 0.
 - Lighting up a cold boiler: under 0.6 bar absolute there is no model, as in the C++.
 - Three and four cylinders, compounds, saturated-steam locomotives, oil firing, other valve gears than Heusinger's.
 - A fireman who works by himself.
