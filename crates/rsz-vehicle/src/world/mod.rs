@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/DynObj.h (vehicle_table), vehicle/dynamic/vehicletable.cpp
+//! All vehicles of a simulation in their world: on the tracks, under the wires, beside one another.
+//!
+//! The physics of the vehicles is in the [`Fleet`]; here it gets the track under every vehicle, its neighbours, the voltage over it
+//! and the bodies it runs into, and here what it moved by is gone along the tracks. A frame has three parts, for the drivers act
+//! between them:
+//!
+//! 1. [`VehicleWorld::begin`]: neighbours, wires, all steps of the forces, contacts from the side;
+//! 2. [`VehicleWorld::prepare`] for each vehicle in the order of [`VehicleWorld::ids`]; its driver acts right after it;
+//! 3. [`VehicleWorld::finish`]: the movement along the tracks, and all that follows it.
+//!
+//! [`VehicleWorld::step`] does the three at once.
+
+pub mod buffer_stops;
+mod coupler_physics;
+mod couplings;
+pub mod crew;
+mod flank;
+mod forks;
+mod frame;
+mod kinematic;
+mod lamps;
+pub mod loads;
+mod movement;
+mod neighbours;
+pub mod network;
+mod off_track;
+pub mod placing;
+mod queries;
+mod report;
+mod road;
+mod settings;
+mod snapshot;
+mod step;
+mod stock;
+mod surroundings;
+#[cfg(test)]
+mod testing;
+mod track_input;
+mod trains;
+mod vehicle;
+mod wires;
+
+use rsz_core::VehicleId;
+use rsz_physics::{CommandResult, Fleet, VehicleCommand};
+use rsz_track::Network;
+
+pub use couplings::{CouplingError, UsedAdapter};
+pub use crew::{Crew, Plan};
+pub use frame::Frame;
+pub use neighbours::Found;
+pub use report::{CellContent, Notice, Report, Sign};
+pub use road::CrossingGate;
+pub use settings::Settings;
+pub use snapshot::{RestoreError, WorldSnapshot};
+pub use stock::{Stock, StockModels};
+pub use surroundings::{NoTerrain, Surroundings, Terrain, WeatherAround};
+pub use trains::Joint;
+pub use vehicle::{Contact, Kinematics, SnowUnder, WorldState, WorldVehicle};
+
+use crate::flank::FlankZones;
+use crate::road::zones::RoadZones;
+use buffer_stops::StopPlaces;
+
+/// All vehicles of a simulation.
+#[derive(Clone, Debug)]
+pub struct VehicleWorld {
+    fleet: Fleet,
+    /// By their ids, as in the fleet.
+    vehicles: Vec<Option<Box<WorldVehicle>>>,
+    settings: Settings,
+    /// What all dice of the vehicles come from.
+    seed: u64,
+    flank_zones: FlankZones,
+    road_zones: RoadZones,
+    /// The buffer stops at the ends of the tracks.
+    stops: StopPlaces,
+    /// The vehicles which touch from the side.
+    flank_contacts: flank::Contacts,
+    /// The vehicles which touch on a road.
+    road_contacts: road::Contacts,
+    /// The level crossings, and whether a train keeps them closed.
+    gates: Vec<CrossingGate>,
+    /// The train whose couplers are reckoned by the physical model, with the trains near it.
+    watched: Option<VehicleId>,
+    /// The steps so far.
+    ticks: u64,
+    /// The phase of the next train which goes without its forces.
+    next_phase: u32,
+    /// The trains going so which are taken on in this step.
+    kinematic: Vec<kinematic::Decision>,
+    /// The time of the simulation \[s\].
+    time: f64,
+    /// What has happened since the last report was given out.
+    report: Report,
+}
+
+impl VehicleWorld {
+    /// A world without vehicles, on the tracks of a scenery. The seed decides all chances.
+    pub fn new(network: &Network, physics: rsz_physics::Settings, settings: Settings, seed: u64) -> Self {
+        let road_zones = RoadZones::new(network, settings.road_junctions);
+        Self {
+            fleet: Fleet::new(physics, seed),
+            vehicles: Vec::new(),
+            settings,
+            seed,
+            flank_zones: FlankZones::new(network),
+            gates: road::gates(&road_zones),
+            road_zones,
+            stops: StopPlaces::default(),
+            flank_contacts: flank::Contacts::default(),
+            road_contacts: road::Contacts::default(),
+            watched: None,
+            ticks: 0,
+            next_phase: 0,
+            kinematic: Vec::new(),
+            time: 0.0,
+            report: Report::default(),
+        }
+    }
+
+    /// The physics of the vehicles.
+    pub fn fleet(&self) -> &Fleet {
+        &self.fleet
+    }
+
+    /// The physics of the vehicles, for commands and settings. Vehicles are to be added and taken away here, not there.
+    pub fn fleet_mut(&mut self) -> &mut Fleet {
+        &mut self.fleet
+    }
+
+    /// The settings of the world. Those of the physics are in [`Fleet::settings`].
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// Changes the settings. Whether road vehicles meet at junctions is decided once, by [`VehicleWorld::new`].
+    pub fn set_settings(&mut self, settings: Settings) {
+        self.settings = Settings {
+            road_junctions: self.settings.road_junctions,
+            ..settings
+        };
+    }
+
+    /// A vehicle.
+    pub fn vehicle(&self, id: VehicleId) -> Option<&WorldVehicle> {
+        self.vehicles.get(id.index())?.as_deref()
+    }
+
+    /// A vehicle, to change what no command changes. Its place is changed by [`VehicleWorld::place`].
+    pub(crate) fn vehicle_mut(&mut self, id: VehicleId) -> Option<&mut WorldVehicle> {
+        self.vehicles.get_mut(id.index())?.as_deref_mut()
+    }
+
+    /// All vehicles, by their ids.
+    pub fn vehicles(&self) -> impl Iterator<Item = &WorldVehicle> {
+        self.vehicles.iter().flatten().map(|vehicle| &**vehicle)
+    }
+
+    /// The ids of all vehicles, in the order they are stepped in. An id is never given again.
+    pub fn ids(&self) -> Vec<VehicleId> {
+        self.vehicles().map(WorldVehicle::id).collect()
+    }
+
+    /// The vehicle with a name.
+    pub fn find(&self, name: &str) -> Option<VehicleId> {
+        self.vehicles().find(|vehicle| vehicle.name == name).map(WorldVehicle::id)
+    }
+
+    /// Gives a vehicle a command, as its driver, the scenery or another program does.
+    pub fn command(&mut self, id: VehicleId, command: VehicleCommand) -> CommandResult {
+        self.fleet.command(id, command)
+    }
+
+    /// How long the vehicles have been stepped \[s\].
+    pub fn time(&self) -> f64 {
+        self.time
+    }
+
+    /// The train whose couplers are reckoned by the physical model with [`rsz_physics::settings::CouplerModel::Marked`]: that of a
+    /// person. The trains it closes in on go with it.
+    pub fn watch_train(&mut self, of: Option<VehicleId>) {
+        self.watched = of;
+    }
+}

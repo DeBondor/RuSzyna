@@ -5,6 +5,7 @@
 //! submodel, for a renderer or for the people who walk. [`look`] tells which of the couplers, hoses and lamps are shown.
 
 pub mod doors;
+pub mod interior;
 pub mod look;
 pub mod mirrors;
 pub mod pantograph;
