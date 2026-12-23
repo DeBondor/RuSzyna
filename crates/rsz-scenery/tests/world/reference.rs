@@ -73,7 +73,8 @@ impl Reference {
             .output()
             .unwrap();
         let faults = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{words:?}: {faults}");
+        let status = output.status;
+        assert!(status.success(), "{words:?}: {status} {faults}");
         // a file which is missing in a real scenery is only a remark, for both
         let missing = [
             "error: Failed to open file ",

@@ -179,6 +179,9 @@ reading read_scenery(cParser &input, parser_tape::writer const *tape, transforma
 		if (tape == nullptr)
 			continue;
 		result.surroundings.push_back(made);
+		// packing needs only to know that there was a statement, and a terrain has gigabytes of them
+		if (result.transcript.size() > before)
+			std::string{}.swap(result.transcript.back());
 		world_logic_cache::statement item;
 		item.offset = start;
 		item.start = state;
