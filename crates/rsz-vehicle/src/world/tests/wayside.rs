@@ -118,7 +118,7 @@ fn events_may_be_only_for_a_train_which_has_read_the_point() {
 #[test]
 fn a_point_sets_off_the_cab_signal_and_only_in_a_vehicle_which_has_it() {
     let (mut scene, id) = with_points(vec![point(60.0)], 1);
-    let security = |scene: &Scene| scene.state(id).security.protection.security.clone();
+    let security = |scene: &Scene| scene.state(id).security.protection.security;
     let before = security(&scene);
     scene.world.read_points(
         id,
@@ -129,7 +129,20 @@ fn a_point_sets_off_the_cab_signal_and_only_in_a_vehicle_which_has_it() {
     );
     assert_eq!(security(&scene), before);
     events(&mut scene, id, 10.0, 6.0);
-    assert_ne!(security(&scene), before);
+    // but for the point the same goes on in both
+    let (mut without, other) = with_points(Vec::new(), 1);
+    events(&mut without, other, 10.0, 6.0);
+    assert_ne!(security(&scene), security(&without));
+    without
+        .world
+        .fleet
+        .vehicle_mut(other)
+        .expect("there")
+        .state
+        .security
+        .protection
+        .shp_event();
+    assert_eq!(security(&scene), security(&without));
 
     // one without the cab signal goes over it and has no antennas at all
     let bare = scene.put("bare", "line", 250.0);
