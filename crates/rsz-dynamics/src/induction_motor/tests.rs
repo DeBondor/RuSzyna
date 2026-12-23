@@ -213,11 +213,15 @@ fn the_tables() {
             supply: 10.0,
             switching: 800.0,
         },
+        SwitchingRow::default(),
     ];
-    approx(switching_at(&rows, 5.0), 600.0);
-    approx(switching_at(&rows, 10.0), 800.0);
-    // past the last row the frequency falls, as the original's reads an empty row there
+    approx(switching_at(&rows[..2], 5.0), 600.0);
+    approx(switching_at(&rows[..2], 10.0), 800.0);
+    // past the last two rows their line goes on
+    approx(switching_at(&rows[..2], 12.0), 880.0);
+    // to an empty row, as the original has behind a full table, it falls
     approx(switching_at(&rows, 10.5), 800.0 - 0.5 * 800.0);
+    approx(switching_at(&rows[..0], 10.5), 0.0);
 }
 
 #[test]

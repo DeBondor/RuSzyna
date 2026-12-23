@@ -118,7 +118,9 @@ pub struct InductionMotorConfig {
     pub inverter_count: u32,
     /// The force follows the share asked by a logarithm of it.
     pub log_force: bool,
-    /// The switching frequency of the inverters, for their sound, sorted by the supply frequency.
+    /// The switching frequency of the inverters, for their sound, sorted by the supply frequency. The last row only ends the one
+    /// before it: a definition whose `Size` counts all of its rows has an empty one behind them in the original, and its
+    /// frequency falls past the last.
     pub switching: Vec<SwitchingRow>,
     /// The same in electrodynamic braking; empty, that of the traction.
     pub braking_switching: Vec<SwitchingRow>,
@@ -290,14 +292,12 @@ fn log_share(share: f64) -> f64 {
 
 /// The switching frequency at the supply frequency by the rows.
 fn switching_at(rows: &[SwitchingRow], supply: f64) -> f64 {
-    // the last row whose next one isn't below the frequency
+    // the last row whose next one isn't below the frequency; past the last pair of rows its line goes on
     let mut at = 0;
-    while at + 1 < rows.len() && rows.get(at + 1).is_some_and(|row| row.supply < supply) {
+    while at + 2 < rows.len() && rows.get(at + 1).is_some_and(|row| row.supply < supply) {
         at += 1;
     }
     let row = rows.get(at).copied().unwrap_or_default();
-    // past the last row the original reads the empty one behind it, so the frequency falls there: the sounds of the vehicles
-    // are set up with it
     let next = rows.get(at + 1).copied().unwrap_or_default();
     (supply - row.supply) / max(1.0, next.supply - row.supply) * (next.switching - row.switching)
         + row.switching

@@ -702,7 +702,9 @@ fn induction() {
             supply: apart * f64::from(index),
             switching: r.range(200.0, 1500.0),
         };
-        (0..count).map(row).collect()
+        let rows = (0..count).map(row);
+        // behind a table with all its rows counted the original has an empty one
+        rows.chain((count > 0).then(SwitchingRow::default)).collect()
     };
     check("induction", |r, out| {
         let mut config = draw_drive(r);
