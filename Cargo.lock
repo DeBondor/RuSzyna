@@ -4322,11 +4322,13 @@ version = "0.1.0"
 dependencies = [
  "gilrs",
  "proptest",
+ "rsz-core",
  "serde",
  "serialport",
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -4365,6 +4367,7 @@ dependencies = [
  "rayon",
  "rsz-core",
  "rsz-text",
+ "ruzstd",
  "serde",
  "thiserror 2.0.21",
  "walkdir 3.1.1",
@@ -4402,7 +4405,6 @@ dependencies = [
  "rsz-text",
  "rsz-vehicle-def",
  "serde",
- "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -4420,11 +4422,19 @@ dependencies = [
 name = "rsz-pyhost"
 version = "0.1.0"
 dependencies = [
+ "blake3",
+ "image",
+ "libc",
+ "libloading",
+ "postcard",
  "proptest",
- "rsz-core",
+ "rsz-text",
+ "rsz-vehicle-def",
+ "rsz-vfs",
  "serde",
  "tempfile",
  "thiserror 2.0.21",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4620,11 +4630,15 @@ dependencies = [
 name = "rsz-weather"
 version = "0.1.0"
 dependencies = [
+ "postcard",
  "proptest",
  "rsz-core",
+ "rsz-dynamics",
+ "rsz-scenery",
  "rsz-text",
+ "rsz-vfs",
  "serde",
- "tempfile",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -4780,6 +4794,15 @@ dependencies = [
  "quick-error",
  "tempfile",
  "wait-timeout",
+]
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
+dependencies = [
+ "twox-hash",
 ]
 
 [[package]]
@@ -5801,6 +5824,7 @@ dependencies = [
  "indexmap",
  "toml_datetime 1.1.3+spec-1.1.0",
  "toml_parser",
+ "toml_writer",
  "winnow 1.0.5",
 ]
 
@@ -5946,6 +5970,12 @@ name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "typed-path"
