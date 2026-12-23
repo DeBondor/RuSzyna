@@ -58,7 +58,7 @@ leaves the shapes in the text out once it has taken such a file, and takes none 
 ```rust
 let map = Heightmap::open(&vfs, &vfs, &vfs, &name, &diagnostics);      // reads the lists of the packs, not the ground
 for key in map.tiles_near(DVec2::new(x, z), 3_000.0) {
-    let tile = map.read(key)?;                                         // on any thread: 250 x 250 m, about 0.1 ms
+    let tile = map.read(key)?;                                         // on any thread: 250 x 250 m, about 1 ms
     let stride = wanted_stride(&tile, distance, 120.0, now);           // every how many-th point is drawn
     let mesh = map.mesh(&tile, stride);                                // with skirts, lit along its edges as its neighbours
 }
@@ -192,13 +192,21 @@ RSZ_SCENERY=Galicja_poludnie.scn ... --exact named
 
 The ground formats and the cache have tests of their own, `binary_ground`, `heightmap` and `memory`, run the same way.
 
-- **`.sbt` against the texts.** Of each file the area by material and the middle of it were compared with what the texts give, for these
-  don't change when triangles are cut otherwise. 26 files are installed beside the scenarios and one is named by a scenery. Two are of the
-  first version, which the original refuses as well. `td`: all the same. Both `lk197`: 77 of 78 materials. The six `calkowo_v2`: 100 or 106 of
-  them and 3 others, the trackbeds of switches which the original leaves out by a setting. The three older `calkowo`: 163 or 170, and 14 others at most
-  a few percent apart. The two `lk2`: the same whole area to one part in 5 million, under other names, for the original writes the
-  material it draws in place of a missing one. `zwierzyniec`, `baltyk`, `wrzosy` and `linia_107_poludnie` were made from
-  older texts than those installed and differ. `l107_teren.sbt`, the one named by a scenery, gives 4608.496 km2 as the texts do.
+- **`.sbt` against the texts.** Of each file the area by material and its middle were compared with what the texts give, for these
+  don't change when triangles are cut otherwise. 26 files lie beside the scenarios and one is named by a scenery. Every one but two is
+  read to its end; those two are of the first version, which the original refuses as well. Only some can be compared, for nothing
+  says from which state of the texts a file was made:
+
+  | Files | Materials the same | What differs |
+  | --- | --- | --- |
+  | `td` | all | nothing |
+  | `lk197`, 2 | 77 of 78 | 9 m2 of a switch's trackbed |
+  | `calkowo_v2`, 6 | 100 of 103, 106 of 109 | three trackbeds of switches, which the original can leave out by a setting |
+  | `calkowo_lotos`, `_sn61`, `_wycieczka` | 163 or 170, 14 others | bushes: the texts have up to a fifth more of a kind. **Not explained** |
+  | `lk2`, 2 | 3 of 48 | the whole area is the same to 2 in 10 million, but under other names; probably those of missing materials |
+  | `zwierzyniec`, `linia_107`, `baltyk` (4), `wrzosy` (4) | 8 to 67 | much; the files are probably older than the installed texts |
+
+  `l107_teren.sbt`, the one a scenery names, gives 4608.496 km2 when read as the original does, as the texts do.
 - **Heights.** Both installed terrains, 9151 squares, are read without a fault in 0.6 s. The weights of the paint add up everywhere, and of
   8844 pairs of neighbours 85 are more than 2 cm apart at the middle of their edge. Neither has holes, grass, waters or corridors: those are
   tested with files written here.
