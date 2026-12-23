@@ -1,0 +1,20 @@
+{
+  "physics": {
+    "from": "crates/rsz-physics/tests/reference and examples/compare.rs, 23 December 2026",
+    "rows": [
+      { "name": "94 fixed scenarios, single values", "same": 221121870, "of": 221128813 },
+      { "name": "Random trains, all installed vehicles", "same": 1438, "of": 1482 },
+      { "name": "Random trains, vehicles of the C++ sources", "same": 193, "of": 200 },
+      { "name": "Random trains with changed figures", "same": 1404, "of": 1475 }
+    ]
+  },
+  "loading": {
+    "from": "crates/rsz-scenery/README.md, 23 December 2026",
+    "rows": [
+      { "name": "lk197_osobowy", "size": "5.6 M triangles", "files": [4, 5], "cache": 0.4 },
+      { "name": "galicja_96", "size": "7.3 M", "files": [3, 10], "cache": 1.2 },
+      { "name": "calkowo_v2_cementa", "size": "9.2 M", "files": [15, 23], "cache": 0.9 },
+      { "name": "Galicja_poludnie", "size": "40.7 M", "files": [32, 50], "cache": 3.9 }
+    ]
+  }
+}

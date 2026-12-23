@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 224" role="img" aria-labelledby="t d">
+<title id="t">Time to read a scenery</title>
+<desc id="d">lk197_osobowy: 4 to 5 s from the files, 0.4 s from the cache; galicja_96: 3 to 10 s from the files, 1.2 s from the cache; calkowo_v2_cementa: 15 to 23 s from the files, 0.9 s from the cache; Galicja_poludnie: 32 to 50 s from the files, 3.9 s from the cache</desc>
+<style>
+:root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--track:#e4e8ec;--s1:#0a3069;--s2:#0969da;--s3:#80ccff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--track:#2a313c;--s1:#cae8ff;--s2:#4493f8;--s3:#1f4f99}}
+text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;fill:var(--fg)}
+.m{fill:var(--muted);font-size:13px}.h{font-size:16px;font-weight:600}.e{text-anchor:end}
+</style>
+<rect width="880" height="224" fill="var(--bg)"/>
+<text x="0" y="20" class="h">Reading a scenery: from its files and from the cache</text>
+<rect x="0" y="37" width="10.0" height="10" rx="2" fill="var(--s3)"/>
+<text x="16" y="47" class="m">from the files, fastest to slowest run</text>
+<rect x="270" y="37" width="10.0" height="10" rx="2" fill="var(--s2)"/>
+<text x="286" y="47" class="m">from the cache</text>
+<text x="0" y="83">lk197_osobowy</text>
+<text x="310" y="83" class="m e">5.6 M triangles</text>
+<rect x="330" y="70" width="33.6" height="10" rx="2" fill="var(--s3)"/>
+<rect x="363.6" y="70" width="8.4" height="10" rx="2" fill="var(--s3)" opacity=".5"/>
+<text x="380" y="79" class="m">4–5 s</text>
+<rect x="330" y="82" width="3.4" height="10" rx="2" fill="var(--s2)"/>
+<text x="341.36" y="92">0.4 s</text>
+<text x="0" y="123">galicja_96</text>
+<text x="310" y="123" class="m e">7.3 M</text>
+<rect x="330" y="110" width="25.2" height="10" rx="2" fill="var(--s3)"/>
+<rect x="355.2" y="110" width="58.8" height="10" rx="2" fill="var(--s3)" opacity=".5"/>
+<text x="422" y="119" class="m">3–10 s</text>
+<rect x="330" y="122" width="10.1" height="10" rx="2" fill="var(--s2)"/>
+<text x="348.08" y="132">1.2 s</text>
+<text x="0" y="163">calkowo_v2_cementa</text>
+<text x="310" y="163" class="m e">9.2 M</text>
+<rect x="330" y="150" width="126.0" height="10" rx="2" fill="var(--s3)"/>
+<rect x="456" y="150" width="67.2" height="10" rx="2" fill="var(--s3)" opacity=".5"/>
+<text x="531.2" y="159" class="m">15–23 s</text>
+<rect x="330" y="162" width="7.6" height="10" rx="2" fill="var(--s2)"/>
+<text x="345.56" y="172">0.9 s</text>
+<text x="0" y="203">Galicja_poludnie</text>
+<text x="310" y="203" class="m e">40.7 M</text>
+<rect x="330" y="190" width="268.8" height="10" rx="2" fill="var(--s3)"/>
+<rect x="598.8" y="190" width="151.2" height="10" rx="2" fill="var(--s3)" opacity=".5"/>
+<text x="758" y="199" class="m">32–50 s</text>
+<rect x="330" y="202" width="32.8" height="10" rx="2" fill="var(--s2)"/>
+<text x="370.76" y="212">3.9 s</text>
+</svg>

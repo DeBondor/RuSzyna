@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 251" role="img" aria-labelledby="t d">
+<title id="t">Estimated cost by area of work</title>
+<desc id="d">Sceneries, tracks, events, weather: $481; Graphics: $464; Vehicle physics: $397; Vehicles, cab, computer driver: $396; The game: window, simulation, walking, sound, controls: $270; Launcher, add-ons, network: $256; Planning, checking, joining: $94</desc>
+<style>
+:root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--track:#e4e8ec;--s1:#0a3069;--s2:#0969da;--s3:#80ccff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--track:#2a313c;--s1:#cae8ff;--s2:#4493f8;--s3:#1f4f99}}
+text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;fill:var(--fg)}
+.m{fill:var(--muted);font-size:13px}.h{font-size:16px;font-weight:600}.e{text-anchor:end}
+</style>
+<rect width="880" height="251" fill="var(--bg)"/>
+<text x="0" y="20" class="h">≈ $2,358</text>
+<text x="880" y="20" class="m e">8,155 calls · 2.5 billion tokens · 2026-12-22 to 2026-12-23</text>
+<text x="690" y="50" class="m e">calls</text>
+<text x="790" y="50" class="m e">tokens</text>
+<text x="880" y="50" class="m e">cost</text>
+<text x="0" y="72">Sceneries, tracks, events, weather</text>
+<rect x="380" y="62" width="240.0" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="72" class="m e">1,421</text>
+<text x="790" y="72" class="m e">460 M</text>
+<text x="880" y="72" class="e">$481</text>
+<text x="0" y="99">Graphics</text>
+<rect x="380" y="89" width="231.5" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="99" class="m e">944</text>
+<text x="790" y="99" class="m e">353 M</text>
+<text x="880" y="99" class="e">$464</text>
+<text x="0" y="126">Vehicle physics</text>
+<rect x="380" y="116" width="197.7" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="126" class="m e">2,162</text>
+<text x="790" y="126" class="m e">564 M</text>
+<text x="880" y="126" class="e">$397</text>
+<text x="0" y="153">Vehicles, cab, computer driver</text>
+<rect x="380" y="143" width="197.5" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="153" class="m e">1,429</text>
+<text x="790" y="153" class="m e">469 M</text>
+<text x="880" y="153" class="e">$396</text>
+<text x="0" y="180">The game: window, simulation, walking, sound, controls</text>
+<rect x="380" y="170" width="134.6" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="180" class="m e">854</text>
+<text x="790" y="180" class="m e">346 M</text>
+<text x="880" y="180" class="e">$270</text>
+<text x="0" y="207">Launcher, add-ons, network</text>
+<rect x="380" y="197" width="127.7" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="207" class="m e">837</text>
+<text x="790" y="207" class="m e">230 M</text>
+<text x="880" y="207" class="e">$256</text>
+<text x="0" y="234">Planning, checking, joining</text>
+<rect x="380" y="224" width="46.9" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="234" class="m e">508</text>
+<text x="790" y="234" class="m e">119 M</text>
+<text x="880" y="234" class="e">$94</text>
+</svg>
