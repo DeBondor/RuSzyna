@@ -61,7 +61,7 @@ fn real_sceneries_are_the_same_from_packages() {
         let diagnostics = Diagnostics::default();
         let options = Options::default();
         let plain = Scenery::read(&copying, name, &options, &diagnostics).unwrap();
-        let faults = said(&diagnostics).len();
+        let faults = said(&diagnostics);
         let copied = copying.copied.into_inner();
         for form in ["text", "binary"] {
             let written = String::from_utf8_lossy(&reference.run(&["pack", name, form])).into_owned();
@@ -70,7 +70,7 @@ fn real_sceneries_are_the_same_from_packages() {
             let skipped = written.lines().filter(|line| line.starts_with("skipped "));
             skipped.for_each(|line| println!("    {line}"));
             let folder = open_folder(&reference.work);
-            read_again(&folder, name, &plain, faults, !packages.is_empty());
+            read_again(&folder, name, &plain, &faults, !packages.is_empty());
         }
         // nothing but what is kept: the last packages are of the binary form
         for path in &copied {
@@ -78,7 +78,7 @@ fn real_sceneries_are_the_same_from_packages() {
         }
         let folder = open_folder(&reference.work);
         assert_eq!(rsz_scenery::world::stored_scenarios(&folder), [name.to_lowercase()]);
-        read_again(&folder, name, &plain, faults, true);
+        read_again(&folder, name, &plain, &faults, true);
         let index = ScenarioIndex::read(&folder, name).unwrap().unwrap();
         let mut made = ScenarioIndex::make(&game, name, &Diagnostics::default()).unwrap();
         assert_eq!(index.trainsets.len(), made.trainsets.len());
@@ -98,7 +98,7 @@ fn real_sceneries_are_the_same_from_packages() {
     }
 }
 
-fn read_again(folder: &Vfs, name: &str, plain: &Scenery, faults: usize, packages_expected: bool) {
+fn read_again(folder: &Vfs, name: &str, plain: &Scenery, faults: &[String], packages_expected: bool) {
     let start = Instant::now();
     let diagnostics = Diagnostics::default();
     let packages = Packages {
@@ -115,10 +115,12 @@ fn read_again(folder: &Vfs, name: &str, plain: &Scenery, faults: usize, packages
         packaged.triangles.len()
     );
     let said = said(&diagnostics);
-    if said.len() != faults {
-        said.iter().take(10).for_each(|said| println!("    {said}"));
-        println!("    {} faults, not {faults} as in the files", said.len());
-    }
+    // the same fault has another place in a package
+    let message = |said: &String| said.rsplit(": ").next().unwrap_or_default().to_owned();
+    let known: Vec<String> = faults.iter().map(message).collect();
+    let more = said.iter().filter(|said| !known.contains(&message(said)));
+    more.take(10).for_each(|said| println!("    only from packages: {said}"));
+    println!("    {} remarks and faults, {} from the files", said.len(), faults.len());
     assert_eq!(used > 0, packages_expected);
     assert_same(&packaged, plain);
     assert!(StoredFiles::new(folder).open(&format!("scenery/{name}")).is_ok());
