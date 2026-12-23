@@ -556,7 +556,7 @@ mod tests {
                 "node -1 0 none traction {supply} 3000 1000 0.01 cu 0 0 0 5 {z} 0 5 {next} 0 6 {z} 0 6 {next} 0.8 10 1 0 vis endtraction "
             )
         };
-        let text = "node -1 0 sub tractionpowersource 0 0 0 3000 0.1 1000 1 3 60 end ".to_owned()
+        let text = "node -1 0 sub tractionpowersource 0 0 0 3000 0 0.2 1000 1 3 60 end ".to_owned()
             + &span(0.0, "sub")
             + &span(120.0, "sub")
             + &span(60.0, "sub")
