@@ -94,7 +94,7 @@ fn parts_of(disk: &Disk, def: &VehicleDef, cab: &CabDef, models: &mut Models) ->
         .iter()
         .map(|control| control.gauge.submodel.to_ascii_lowercase())
         .collect();
-    let outside = model(disk, &def.folder, &def.mmd.model.name, &moved, models);
+    let outside = model(disk, &def.folder, &def.mmd.models.main, &moved, models);
     let own = match &cab.model {
         CabModel::File(name) => model(disk, &def.folder, name, &moved, models),
         CabModel::Vehicle => outside.clone(),

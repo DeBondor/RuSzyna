@@ -15,6 +15,8 @@
 #![warn(missing_docs)]
 
 pub mod aid;
+#[cfg(test)]
+mod bench;
 mod cab;
 mod commands;
 pub mod gauge;
