@@ -97,7 +97,7 @@ On an installation all 161 sceneries were read and made a weather, by their own 
 the climate, which was then run for ten minutes. Every one has an `atmo`, 151 a time, none a `weather` section. 133 draw the fog
 between two numbers, 65 draw the clouds, 15 begin with rain or snow. 39 say where they are on the map: 21 get the climate of
 Czestochowa, 12 of Krosno, 4 of Siedlce, one each of Elblag and Plock; the others that of the middle of Poland. (`tests/installation.rs`,
-50 to 95 s for a quarter, four side by side; most of it is reading the sceneries.)
+50 to 130 s for a quarter, four side by side; most of it is reading the sceneries.)
 
 ## Different on purpose
 
