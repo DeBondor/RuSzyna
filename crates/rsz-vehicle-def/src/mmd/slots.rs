@@ -45,7 +45,12 @@ pub(super) struct Slot {
 }
 
 const fn form(multipart: bool, range: bool, amplitude: bool, frequency: bool) -> Form {
-    Form { multipart, range, amplitude, frequency }
+    Form {
+        multipart,
+        range,
+        amplitude,
+        frequency,
+    }
 }
 
 const ONE: Form = form(false, false, false, false);
@@ -296,6 +301,12 @@ impl SoundSlot {
 /// The sound with that key in that section.
 pub(super) fn by_key(section: Section, key: &str) -> Option<&'static Slot> {
     // the original takes this one without its colon too
-    let key = if key == "radiatorfan2" { "radiatorfan2:" } else { key };
-    SLOTS.iter().find(|slot| slot.section == section && slot.key == key)
+    let key = if key == "radiatorfan2" {
+        "radiatorfan2:"
+    } else {
+        key
+    };
+    SLOTS
+        .iter()
+        .find(|slot| slot.section == section && slot.key == key)
 }

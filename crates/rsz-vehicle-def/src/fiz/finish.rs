@@ -7,8 +7,8 @@ use std::f64::consts::PI;
 use super::circuit::Vehicle;
 use super::line::At;
 use super::{
-    BrakeSubsystem, BrakeSystem, Circuit, CompressorSupply, EimController, EngineKind, FizDef, PowerKind, ShuntModeGenerator,
-    SourceDetails, SourceKind, Start, lights,
+    BrakeSubsystem, BrakeSystem, Circuit, CompressorSupply, EimController, EngineKind, FizDef, PowerKind,
+    ShuntModeGenerator, SourceDetails, SourceKind, Start, lights,
 };
 
 /// How many rows `MotorParamTable:` has past the one of the full field.
@@ -46,9 +46,15 @@ fn controls(def: &mut FizDef, at: &At) {
     }
     if control.eim_controller == EimController::List {
         let positions = usize::try_from(control.main_positions).unwrap_or(0);
-        let first = control.universal.positions.iter().take(positions).position(|position| position.max > 0.0);
+        let first = control
+            .universal
+            .positions
+            .iter()
+            .take(positions)
+            .position(|position| position.max > 0.0);
         if let Some(first) = first {
-            control.universal.no_power_position = i32::try_from(first).unwrap_or(i32::MAX).saturating_sub(1).max(0);
+            control.universal.no_power_position =
+                i32::try_from(first).unwrap_or(i32::MAX).saturating_sub(1).max(0);
         }
     }
 }
@@ -62,7 +68,9 @@ fn diesel_electric(def: &mut FizDef, circuit: Option<Circuit>, at: &At) {
         let had = electric.emergency_positions.len();
         let rows = usize::try_from(last_position.clamp(0, 32)).unwrap_or(0) + 1;
         if had > 0 && had < rows {
-            at.warning(format!("WWListEmergency: has {had} of {rows} rows; the others are taken from WWList:"));
+            at.warning(format!(
+                "WWListEmergency: has {had} of {rows} rows; the others are taken from WWList:"
+            ));
             for index in had..rows {
                 let mut row = electric.positions.get(index).cloned().unwrap_or_default();
                 row.shunt_mode = ShuntModeGenerator::default();
@@ -73,7 +81,11 @@ fn diesel_electric(def: &mut FizDef, circuit: Option<Circuit>, at: &At) {
             at.warning("Engine: ShuntCurrentBlock without ShuntCurrentRelease: the relay drops out only at no current");
         }
         if let Some(relay) = &electric.resistance_relay {
-            let given = relay.pick_up.iter().take_while(|resistance| **resistance != 0.0).count();
+            let given = relay
+                .pick_up
+                .iter()
+                .take_while(|resistance| **resistance != 0.0)
+                .count();
             let working = relay
                 .pick_up
                 .iter()
@@ -95,14 +107,22 @@ fn diesel_electric(def: &mut FizDef, circuit: Option<Circuit>, at: &At) {
         governor: governor.enabled,
         powered_axles: def.wheels.powered_axles,
         positions: last_position,
-        fill_steps: if has_fill_steps { governor.fill_steps.len() } else { 0 },
+        fill_steps: if has_fill_steps {
+            governor.fill_steps.len()
+        } else {
+            0
+        },
     };
     electric.circuit = circuit.and_then(|circuit| circuit.complete(&vehicle, at));
 }
 
 fn checks(def: &FizDef, at: &At) {
     if def.engine.kind == EngineKind::ElectricSeriesMotor && def.wheels.axle_arrangement.contains('o') {
-        let motors = def.series.resistors.get(1).map_or(0, |row| i64::from(row.branches) * i64::from(row.motors));
+        let motors = def
+            .series
+            .resistors
+            .get(1)
+            .map_or(0, |row| i64::from(row.branches) * i64::from(row.motors));
         if motors != i64::from(def.wheels.powered_axles) {
             at.warning(format!(
                 "RList: the first position drives {motors} motors, the vehicle has {} powered axles by Axle={}",
@@ -158,7 +178,10 @@ fn power(def: &mut FizDef, at: &At) {
     }
     if power.heating.kind == SourceKind::NotDefined && def.heating.power > 0.0 {
         power.heating.kind = SourceKind::PowerCable;
-        power.heating.details = SourceDetails::PowerCable { power: PowerKind::Electric, steam_pressure: 0.0 };
+        power.heating.details = SourceDetails::PowerCable {
+            power: PowerKind::Electric,
+            steam_pressure: 0.0,
+        };
     }
 }
 

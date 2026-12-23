@@ -5,10 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::FizDef;
 use super::line::Line;
 use super::tables::Row;
 use super::types::{Curve, EngineKind};
-use super::FizDef;
 use crate::macros::{data, words};
 
 words! {
@@ -278,7 +278,10 @@ const RESISTOR_ROWS: usize = 65;
 
 /// A row of `RList:`
 pub(super) fn resistor_row(def: &mut FizDef, row: &mut Row, line: &mut usize) {
-    if !row.has(5, "relay, resistance, branches, motors in a branch and automatic switching") {
+    if !row.has(
+        5,
+        "relay, resistance, branches, motors in a branch and automatic switching",
+    ) {
         return;
     }
     let position = ResistorPosition {
@@ -289,7 +292,9 @@ pub(super) fn resistor_row(def: &mut FizDef, row: &mut Row, line: &mut usize) {
         auto_switch: row.flag(),
         shunt_stage: row.number_if_any().unwrap_or_default(),
     };
-    row.place(&mut def.series.resistors, line, RESISTOR_ROWS, |slot| *slot = position);
+    row.place(&mut def.series.resistors, line, RESISTOR_ROWS, |slot| {
+        *slot = position
+    });
 }
 
 /// A row of `DList:`, which goes to the same table.
@@ -312,7 +317,10 @@ fn motor_index(row: &mut Row) -> Option<usize> {
     if (0..MOTOR_ROWS).contains(&index) {
         usize::try_from(index).ok()
     } else {
-        row.at().warning(format!("MotorParamTable: position {index} is out of the range 0-{}; the row is left out", MOTOR_ROWS - 1));
+        row.at().warning(format!(
+            "MotorParamTable: position {index} is out of the range 0-{}; the row is left out",
+            MOTOR_ROWS - 1
+        ));
         None
     }
 }
@@ -332,7 +340,8 @@ pub(super) fn motor_row(def: &mut FizDef, row: &mut Row) {
         EngineKind::DieselElectric => (7, "stage, mfi, mIsat, fi, Isat, up and down"),
         EngineKind::DieselEngine => (4, "gear, ratio, speed up and speed down"),
         _ => {
-            row.at().info("MotorParamTable: isn't used by an engine of this type");
+            row.at()
+                .info("MotorParamTable: isn't used by an engine of this type");
             return;
         }
     };
@@ -356,7 +365,10 @@ pub(super) fn motor_row(def: &mut FizDef, row: &mut Row) {
         curve.isat = row.number();
     }
     if def.engine.kind == EngineKind::DieselElectric {
-        let relay = ShuntRelay { up: row.number(), down: row.number() };
+        let relay = ShuntRelay {
+            up: row.number(),
+            down: row.number(),
+        };
         if let Some(place) = slot(&mut def.series.shunt_relays, index) {
             *place = relay;
         }
@@ -376,10 +388,26 @@ pub(super) fn motor_row0(def: &mut FizDef, row: &mut Row) {
     let mut next = || row.number();
     let mut curve = if def.engine.kind == EngineKind::DieselEngine {
         let (m_isat, fi0, fi, mfi0, mfi, isat) = (next(), next(), next(), next(), next(), next());
-        MotorCurve { mfi, m_isat, mfi0, fi, isat, fi0, auto_switch: false }
+        MotorCurve {
+            mfi,
+            m_isat,
+            mfi0,
+            fi,
+            isat,
+            fi0,
+            auto_switch: false,
+        }
     } else {
         let (mfi, m_isat, mfi0, fi, isat, fi0) = (next(), next(), next(), next(), next(), next());
-        MotorCurve { mfi, m_isat, mfi0, fi, isat, fi0, auto_switch: false }
+        MotorCurve {
+            mfi,
+            m_isat,
+            mfi0,
+            fi,
+            isat,
+            fi0,
+            auto_switch: false,
+        }
     };
     curve.auto_switch = row.number_if_any::<i32>() == Some(1);
     if let Some(place) = slot(&mut def.series.motor, index) {
@@ -429,7 +457,10 @@ pub(super) fn induction(def: &mut FizDef, line: &Line) {
         inverter.count = 1;
     }
     if !(0..=1000).contains(&inverter.count) {
-        line.at().error(format!("Engine: InvNo={}: expected 0 to 1000 inverters; taken as 1", inverter.count));
+        line.at().error(format!(
+            "Engine: InvNo={}: expected 0 to 1000 inverters; taken as 1",
+            inverter.count
+        ));
         inverter.count = 1;
     }
 }
@@ -449,7 +480,10 @@ pub(super) fn frequency_row(table: &mut Vec<FrequencyPoint>, row: &mut Row, line
     if !row.has(2, "speed and frequency") {
         return;
     }
-    let point = FrequencyPoint { speed: row.number(), frequency: row.number() };
+    let point = FrequencyPoint {
+        speed: row.number(),
+        frequency: row.number(),
+    };
     row.place(table, line, 33, |slot| *slot = point);
 }
 

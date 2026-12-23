@@ -229,14 +229,21 @@ impl PowerSource {
                 let power = line.word(&key("PowerTrans")).unwrap_or_default();
                 SourceDetails::PowerCable {
                     power,
-                    steam_pressure: if power == PowerKind::Steam { line.or(&key("SteamPress"), 0.0) } else { 0.0 },
+                    steam_pressure: if power == PowerKind::Steam {
+                        line.or(&key("SteamPress"), 0.0)
+                    } else {
+                        0.0
+                    },
                 }
             }
             SourceKind::Heater | SourceKind::Main => SourceDetails::None,
         };
         let rating = ["MaxVoltage", "MaxCurrent", "IntR"].map(key);
         if matches!(self.kind, SourceKind::Heater | SourceKind::Internal) {
-            line.unused(&rating.each_ref().map(String::as_str), "a source of this kind has none");
+            line.unused(
+                &rating.each_ref().map(String::as_str),
+                "a source of this kind has none",
+            );
         } else {
             line.set(&mut self.max_voltage, &rating[0]);
             line.set(&mut self.max_current, &rating[1]);
@@ -323,13 +330,20 @@ fn genset(power: &mut Power, line: &Line) {
     let mut genset = power.genset.take().unwrap_or_default();
     line.set(&mut genset.power, "GensetPower");
     if genset.power <= 0.0 {
-        line.unused(GENSET_KEYS.get(1..).unwrap_or_default(), "GensetPower isn't over 0");
+        line.unused(
+            GENSET_KEYS.get(1..).unwrap_or_default(),
+            "GensetPower isn't over 0",
+        );
         return;
     }
     line.set(&mut genset.voltage, "GensetVoltage");
     if genset.voltage <= 0.0 {
         let line_voltage = power.engine.max_voltage;
-        genset.voltage = if line_voltage > 0.0 { 0.65 * line_voltage } else { 3000.0 };
+        genset.voltage = if line_voltage > 0.0 {
+            0.65 * line_voltage
+        } else {
+            3000.0
+        };
     }
     let idle = line.or("GensetIdleRPM", 600.0);
     genset.max_revolutions = line.or("GensetMaxRPM", 1800.0_f64).max(1.0) / 60.0;

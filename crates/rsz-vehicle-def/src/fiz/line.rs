@@ -17,15 +17,18 @@ pub(crate) struct At<'a> {
 
 impl At<'_> {
     pub fn info(&self, message: impl Into<String>) {
-        self.diagnostics.report(Severity::Info, self.place.clone(), message);
+        self.diagnostics
+            .report(Severity::Info, self.place.clone(), message);
     }
 
     pub fn warning(&self, message: impl Into<String>) {
-        self.diagnostics.report(Severity::Warning, self.place.clone(), message);
+        self.diagnostics
+            .report(Severity::Warning, self.place.clone(), message);
     }
 
     pub fn error(&self, message: impl Into<String>) {
-        self.diagnostics.report(Severity::Error, self.place.clone(), message);
+        self.diagnostics
+            .report(Severity::Error, self.place.clone(), message);
     }
 }
 
@@ -150,14 +153,14 @@ impl<'a> Line<'a> {
     pub fn get<T: Value>(&self, key: &str) -> Option<T> {
         let text = self.text(key)?;
         // a stream stops at any blank, a tabulator too
-        let text = text.split(['\t', '\r', '\x0b', '\x0c']).next().unwrap_or_default();
+        let text = text
+            .split(['\t', '\r', '\x0b', '\x0c'])
+            .next()
+            .unwrap_or_default();
         let (value, whole) = T::read(text);
         if !whole {
-            self.at.warning(format!(
-                "{} {key}={text}: expected {}",
-                self.section,
-                T::EXPECTED
-            ));
+            self.at
+                .warning(format!("{} {key}={text}: expected {}", self.section, T::EXPECTED));
         }
         Some(value)
     }
@@ -222,20 +225,27 @@ impl<'a> Line<'a> {
             target,
             key,
             |value| value >= 0.0 && (value < 1.0 || (!strict && value == 1.0)),
-            if strict { "from 0 to under 1" } else { "from 0 to at most 1" },
+            if strict {
+                "from 0 to under 1"
+            } else {
+                "from 0 to at most 1"
+            },
         );
     }
 
     /// The parts of the text of the key between the separators; none without the key.
     pub fn list(&self, key: &str, separator: char) -> Vec<&str> {
-        self.text(key).map(|text| text.split(separator).collect()).unwrap_or_default()
+        self.text(key)
+            .map(|text| text.split(separator).collect())
+            .unwrap_or_default()
     }
 
     /// Keys this section has, but only under a condition which isn't met here.
     pub fn unused(&self, keys: &[&str], because: &str) {
         for key in keys {
             if self.text(key).is_some() {
-                self.at.info(format!("{} {key} isn't used: {because}", self.section));
+                self.at
+                    .info(format!("{} {key} isn't used: {because}", self.section));
             }
         }
     }
@@ -259,17 +269,25 @@ impl<'a> Line<'a> {
                 Some((key, value)) if !key.is_empty() => {
                     value_expected = value.is_empty();
                     if seen.contains(&key) {
-                        self.at.warning(format!("{} {key} is given twice; the first one counts", self.section));
+                        self.at.warning(format!(
+                            "{} {key} is given twice; the first one counts",
+                            self.section
+                        ));
                     } else if !asked.iter().any(|known| known == key) {
-                        self.at.warning(match asked.iter().find(|known| known.eq_ignore_ascii_case(key)) {
-                            Some(known) => format!("{} {key} is unknown here; is it {known}?", self.section),
-                            None => format!("{} {key} is unknown here", self.section),
-                        });
+                        self.at
+                            .warning(match asked.iter().find(|known| known.eq_ignore_ascii_case(key)) {
+                                Some(known) => {
+                                    format!("{} {key} is unknown here; is it {known}?", self.section)
+                                }
+                                None => format!("{} {key} is unknown here", self.section),
+                            });
                     }
                     seen.push(key);
                 }
                 _ if value_expected => value_expected = false,
-                _ => self.at.warning(format!("{} `{word}` is no Key=value", self.section)),
+                _ => self
+                    .at
+                    .warning(format!("{} `{word}` is no Key=value", self.section)),
             }
         }
     }

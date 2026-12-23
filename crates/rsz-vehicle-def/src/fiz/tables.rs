@@ -16,7 +16,10 @@ impl<'a> Row<'a> {
     pub fn new(table: &'static str, text: &'a str, at: At<'a>) -> Self {
         Self {
             table,
-            words: text.split([' ', '\t', ';', '\r']).filter(|word| !word.is_empty()).collect(),
+            words: text
+                .split([' ', '\t', ';', '\r'])
+                .filter(|word| !word.is_empty())
+                .collect(),
             next: 0,
             at,
         }
@@ -58,7 +61,10 @@ impl<'a> Row<'a> {
     /// Tells that the table has a row of the same argument already.
     pub fn repeated(&self) {
         let first = self.words.first().copied().unwrap_or_default();
-        self.at.warning(format!("{} {first} is given twice; the first one counts", self.table));
+        self.at.warning(format!(
+            "{} {first} is given twice; the first one counts",
+            self.table
+        ));
     }
 
     /// The next word; empty at the end of the row.
@@ -80,7 +86,8 @@ impl<'a> Row<'a> {
         };
         let (value, whole) = T::read(word);
         if !whole {
-            self.at.warning(format!("{} `{word}`: expected {}", self.table, T::EXPECTED));
+            self.at
+                .warning(format!("{} `{word}`: expected {}", self.table, T::EXPECTED));
         }
         value
     }
@@ -95,7 +102,10 @@ impl<'a> Row<'a> {
         let word = self.word().to_ascii_lowercase();
         let yes = matches!(word.as_str(), "1" | "yes" | "true");
         if !yes && !matches!(word.as_str(), "0" | "no" | "false" | "") {
-            self.at.warning(format!("{} `{word}`: expected 1, yes, true, 0, no or false; taken as no", self.table));
+            self.at.warning(format!(
+                "{} `{word}`: expected 1, yes, true, 0, no or false; taken as no",
+                self.table
+            ));
         }
         yes
     }
@@ -107,12 +117,21 @@ impl<'a> Row<'a> {
 
     /// Puts the row to the place its number in the table gives, with empty rows before it if there are none. The line is
     /// counted even if the table is full.
-    pub fn place<T: Default + Clone>(&self, table: &mut Vec<T>, line: &mut usize, capacity: usize, put: impl FnOnce(&mut T)) {
+    pub fn place<T: Default + Clone>(
+        &self,
+        table: &mut Vec<T>,
+        line: &mut usize,
+        capacity: usize,
+        put: impl FnOnce(&mut T),
+    ) {
         let index = *line;
         *line += 1;
         if index >= capacity {
             if index == capacity {
-                self.at.warning(format!("{} has more than {capacity} rows; those past them are left out", self.table));
+                self.at.warning(format!(
+                    "{} has more than {capacity} rows; those past them are left out",
+                    self.table
+                ));
             }
             return;
         }
@@ -126,7 +145,11 @@ impl<'a> Row<'a> {
 }
 
 fn counted(words: usize) -> String {
-    if words == 1 { "1 word".to_owned() } else { format!("{words} words") }
+    if words == 1 {
+        "1 word".to_owned()
+    } else {
+        format!("{words} words")
+    }
 }
 
 #[cfg(test)]
@@ -138,7 +161,10 @@ mod tests {
     #[test]
     fn a_row_is_split_at_blanks_and_semicolons() {
         let diagnostics = Diagnostics::default();
-        let at = At { place: Location::new("t.fiz", 1), diagnostics: &diagnostics };
+        let at = At {
+            place: Location::new("t.fiz", 1),
+            diagnostics: &diagnostics,
+        };
         let mut row = Row::new("RList:", "1;2.5\t yes x", at);
         assert_eq!(row.len(), 4);
         assert_eq!(row.number::<i32>(), 1);
@@ -155,7 +181,10 @@ mod tests {
     #[test]
     fn rows_past_the_end_are_told_and_counted() {
         let diagnostics = Diagnostics::default();
-        let at = At { place: Location::new("t.fiz", 1), diagnostics: &diagnostics };
+        let at = At {
+            place: Location::new("t.fiz", 1),
+            diagnostics: &diagnostics,
+        };
         let row = Row::new("RList:", "1", at);
         let mut table = Vec::new();
         let mut line = 1;

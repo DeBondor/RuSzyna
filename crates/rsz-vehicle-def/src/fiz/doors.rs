@@ -120,7 +120,9 @@ pub(super) fn doors(def: &mut FizDef, line: &Line) {
     line.set(&mut doors.permit_needed, "DoorNeedPermit");
     line.set(&mut doors.closure_signal, "DoorClosureSignal");
     for preset in line.list("DoorPermitList", '|') {
-        doors.permit_presets.push(listed_i32(preset, 0, "DoorPermitList", line.at()));
+        doors
+            .permit_presets
+            .push(listed_i32(preset, 0, "DoorPermitList", line.at()));
     }
     if doors.permit_presets.is_empty() {
         line.unused(&["DoorPermitListDefault"], "there is no DoorPermitList");
@@ -145,7 +147,10 @@ pub(super) fn doors(def: &mut FizDef, line: &Line) {
     line.set(&mut doors.has_auto_warning, "DoorClosureWarningAuto");
     line.set(&mut doors.has_lock, "DoorBlocked");
     line.set(&mut doors.lock_speed, "DoorLockSpeed");
-    doors.voltage = line.or("DoorVoltage", if doors.open_control.is_remote() { 24.0 } else { 0.0 });
+    doors.voltage = line.or(
+        "DoorVoltage",
+        if doors.open_control.is_remote() { 24.0 } else { 0.0 },
+    );
 
     line.set(&mut doors.step_rate, "PlatformSpeed");
     line.set(&mut doors.step_range, "PlatformMaxShift");

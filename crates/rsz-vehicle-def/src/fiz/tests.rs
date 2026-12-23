@@ -22,7 +22,10 @@ Cntrl. BrakeSystem=Pneumatic LocalBrake=ManualBrake BrakeDelays=GPR
 fn read(text: &str) -> (FizDef, Vec<String>) {
     let diagnostics = Diagnostics::default();
     let def = read_fiz_text(&NoFiles, "", "test.fiz", text, &diagnostics);
-    let faults = diagnostics.list().into_iter().filter(|fault| fault.severity > Severity::Info);
+    let faults = diagnostics
+        .list()
+        .into_iter()
+        .filter(|fault| fault.severity > Severity::Info);
     (def, faults.map(|fault| fault.to_string()).collect())
 }
 
@@ -77,13 +80,23 @@ fn a_section_given_again_goes_over_what_was_there() {
 fn a_misspelt_section_and_key_are_warnings() {
     let (_, faults) = read(&format!("Brakes: MBF=30\nDimensions: Lenght=3\n{WAGON}"));
     assert_eq!(faults.len(), 2, "{faults:?}");
-    assert!(faults.iter().any(|fault| fault.contains("Brakes:")) && faults.iter().any(|fault| fault.contains("Lenght")), "{faults:?}");
+    assert!(
+        faults.iter().any(|fault| fault.contains("Brakes:"))
+            && faults.iter().any(|fault| fault.contains("Lenght")),
+        "{faults:?}"
+    );
 }
 
 #[test]
 fn a_file_without_a_vehicle_is_an_error() {
     let diagnostics = Diagnostics::default();
-    read_fiz_text(&NoFiles, "", "part.fiz", "Engine: EngineType=Dumb\n", &diagnostics);
+    read_fiz_text(
+        &NoFiles,
+        "",
+        "part.fiz",
+        "Engine: EngineType=Dumb\n",
+        &diagnostics,
+    );
     assert!(diagnostics.has_errors());
 }
 
@@ -91,7 +104,10 @@ fn a_file_without_a_vehicle_is_an_error() {
 fn includes_are_read_with_their_parameters() {
     let mut files = MemoryFiles::default();
     files.insert("dynamic/a/car.fiz", format!("{WAGON}include doors.inc 0.7 end\n"));
-    files.insert("dynamic/a/doors.inc", "Doors: OpenCtrl=DriverCtrl OpenSpeed=(p1)\n");
+    files.insert(
+        "dynamic/a/doors.inc",
+        "Doors: OpenCtrl=DriverCtrl OpenSpeed=(p1)\n",
+    );
     let diagnostics = Diagnostics::default();
     let def = read_fiz(&files, "dynamic/a/", "car.fiz", &diagnostics).unwrap();
     assert!(diagnostics.is_empty(), "{:?}", diagnostics.list());
@@ -102,7 +118,10 @@ fn includes_are_read_with_their_parameters() {
 
 #[test]
 fn a_load_offset_which_is_no_number_keeps_the_one_before() {
-    let (def, faults) = read(&format!("Load: LoadAccepted=coal,sand,gravel LoadMinOffset=0.5,lots\n{}", WAGON.replace("LoadAccepted=passengers", "")));
+    let (def, faults) = read(&format!(
+        "Load: LoadAccepted=coal,sand,gravel LoadMinOffset=0.5,lots\n{}",
+        WAGON.replace("LoadAccepted=passengers", "")
+    ));
     let offsets: Vec<f32> = def.load.accepted.iter().map(|load| load.min_offset).collect();
     assert_eq!(offsets, [0.5, 0.5, 0.5]);
     assert_eq!(faults.len(), 1, "{faults:?}");
@@ -116,7 +135,9 @@ fn a_load_offset_which_is_no_number_keeps_the_one_before() {
 
 #[test]
 fn a_door_permit_which_is_no_number_is_0() {
-    let (def, faults) = read(&format!("{WAGON}Doors: DoorPermitList=1|both|3 DoorPermitListDefault=3\n"));
+    let (def, faults) = read(&format!(
+        "{WAGON}Doors: DoorPermitList=1|both|3 DoorPermitListDefault=3\n"
+    ));
     assert_eq!(def.doors.permit_presets, [1, 0, 3]);
     assert_eq!(def.doors.permit_preset, 2);
     assert!(faults.iter().any(|fault| fault.contains("both")), "{faults:?}");
@@ -124,7 +145,9 @@ fn a_door_permit_which_is_no_number_is_0() {
 
 #[test]
 fn a_speed_button_which_is_no_number_keeps_its_speed() {
-    let (def, faults) = read(&format!("{WAGON}SpeedControl: SpeedCtrl=Yes SpeedButtons=35|fast|55\n"));
+    let (def, faults) = read(&format!(
+        "{WAGON}SpeedControl: SpeedCtrl=Yes SpeedButtons=35|fast|55\n"
+    ));
     assert_eq!(def.control.speed_control.buttons[..4], [35.0, 40.0, 55.0, 60.0]);
     assert!(faults.iter().any(|fault| fault.contains("fast")), "{faults:?}");
 }
@@ -142,16 +165,25 @@ fn the_relays_of_a_multiple_unit_start_on_their_own() {
         (starts.ground_relay, starts.converter_overload_relay)
     };
     let cntrl = "Cntrl. BrakeSystem=Pneumatic";
-    assert_eq!(starts(&format!("Param. Category=train Type=ezt\n{cntrl}\n")), (Start::Automatic, Start::Converter));
+    assert_eq!(
+        starts(&format!("Param. Category=train Type=ezt\n{cntrl}\n")),
+        (Start::Automatic, Start::Converter)
+    );
     assert_eq!(starts(&format!("{cntrl}\n")), (Start::Manual, Start::Manual));
     let given = "GroundRelayStart=Manual ConverterOverloadRelayStart=Automatic";
-    assert_eq!(starts(&format!("Param. Category=train Type=ezt\n{cntrl} {given}\n")), (Start::Manual, Start::Automatic));
+    assert_eq!(
+        starts(&format!("Param. Category=train Type=ezt\n{cntrl} {given}\n")),
+        (Start::Manual, Start::Automatic)
+    );
 }
 
 #[test]
 fn the_dimmer_starts_within_its_list() {
     let dimmer = |rows: &str, default: i32| {
-        wagon(&format!("DimmerList: DefaultPos={default} Cycle=yes\n{rows}endDimmerList\n")).lights
+        wagon(&format!(
+            "DimmerList: DefaultPos={default} Cycle=yes\n{rows}endDimmerList\n"
+        ))
+        .lights
     };
     let lights = dimmer("no no no\nno yes no\n", 7);
     assert_eq!(lights.default_dimmer, 1);
@@ -165,7 +197,9 @@ fn the_dimmer_starts_within_its_list() {
 
 #[test]
 fn a_stage_of_shunting_over_the_table_is_kept_as_it_is_read() {
-    let def = wagon("Cntrl. BrakeSystem=Pneumatic SCIM=1\n\nRList: Size=1 RVent=no\n0 0 0 0 0\n1 5.0 1 4 0 20\nEND-RL\n");
+    let def = wagon(
+        "Cntrl. BrakeSystem=Pneumatic SCIM=1\n\nRList: Size=1 RVent=no\n0 0 0 0 0\n1 5.0 1 4 0 20\nEND-RL\n",
+    );
     assert_eq!(def.series.resistors[1].shunt_stage, 20);
 }
 
@@ -182,7 +216,10 @@ fn the_third_column_of_the_lights_is_the_light_of_the_cab() {
     let def = wagon(&format!("LightsList: Size=6 Default=1\n{rows}endL\n"));
     let cab: Vec<Option<i32>> = def.lights.presets.iter().map(|preset| preset.cab_light).collect();
     assert_eq!(cab, [Some(0), None, Some(1), Some(3), None, None]);
-    assert_eq!((def.lights.presets[5].front, def.lights.presets[5].rear), (38, 38));
+    assert_eq!(
+        (def.lights.presets[5].front, def.lights.presets[5].rear),
+        (38, 38)
+    );
 }
 
 #[test]
@@ -190,8 +227,14 @@ fn the_positions_of_the_compressor_hold_fractions() {
     let def = wagon("CompressorList: Size=3 Default=1\n2 2 1 1\n1 1 1 1\n2 1 0.9 0.9\nendCL\n");
     let compressor = &def.air.compressor;
     assert_eq!(compressor.preset_positions, 3);
-    assert_eq!((compressor.preset(3).min_factor, compressor.preset(3).max_factor), (0.9, 0.9));
-    assert_eq!((compressor.preset(0).allow, compressor.preset(0).max_factor), (0.0, 1.0));
+    assert_eq!(
+        (compressor.preset(3).min_factor, compressor.preset(3).max_factor),
+        (0.9, 0.9)
+    );
+    assert_eq!(
+        (compressor.preset(0).allow, compressor.preset(0).max_factor),
+        (0.0, 1.0)
+    );
     assert_eq!(compressor.preset(9), CompressorPreset::default());
     assert_eq!(compressor.preset(-1), CompressorPreset::default());
 }
@@ -201,14 +244,23 @@ fn the_compressor_can_have_other_limits_for_the_rear_cab() {
     let def = wagon("Brake: BrakeValve=ESt3 MinCP=7 MaxCP=8.7 MinCP_B=5 MaxCP_B=6\n");
     let compressor = &def.air.compressor;
     assert!(compressor.cab_dependent);
-    assert_eq!((compressor.min_pressure_cab_a, compressor.max_pressure_cab_a), (7.0, 8.7));
-    assert_eq!((compressor.min_pressure_cab_b, compressor.max_pressure_cab_b), (5.0, 6.0));
+    assert_eq!(
+        (compressor.min_pressure_cab_a, compressor.max_pressure_cab_a),
+        (7.0, 8.7)
+    );
+    assert_eq!(
+        (compressor.min_pressure_cab_b, compressor.max_pressure_cab_b),
+        (5.0, 6.0)
+    );
 }
 
 #[test]
 fn the_power_of_an_induction_motor_goes_by_the_speed() {
     let def = wagon("PmaxList: Size=3\n0 1000\n100 5600\n50 3000\nEND-PML\n");
-    assert_eq!(def.induction.max_power.points(), [(0.0, 1000.0), (50.0, 3000.0), (100.0, 5600.0)]);
+    assert_eq!(
+        def.induction.max_power.points(),
+        [(0.0, 1000.0), (50.0, 3000.0), (100.0, 5600.0)]
+    );
 }
 
 #[test]
@@ -256,8 +308,12 @@ fn words() -> Vec<&'static str> {
         include_str!("circuit/read.rs"),
         include_str!("circuit/selective.rs"),
     ];
-    let quoted = sources.iter().flat_map(|source| source.split('"').skip(1).step_by(2));
-    quoted.filter(|word| !word.is_empty() && !word.contains([' ', '{', '\n'])).collect()
+    let quoted = sources
+        .iter()
+        .flat_map(|source| source.split('"').skip(1).step_by(2));
+    quoted
+        .filter(|word| !word.is_empty() && !word.contains([' ', '{', '\n']))
+        .collect()
 }
 
 fn line() -> impl Strategy<Value = String> {

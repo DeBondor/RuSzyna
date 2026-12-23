@@ -201,10 +201,20 @@ impl SelectiveCircuit {
         line.positive(&mut config.flux_a, "FluxA");
         line.positive(&mut config.flux_b, "FluxB");
         line.not_negative(&mut config.flux_c, "FluxC");
-        for (slot, share) in config.field_share.iter_mut().skip(1).zip(numbers(line, "FieldShare")) {
+        for (slot, share) in config
+            .field_share
+            .iter_mut()
+            .skip(1)
+            .zip(numbers(line, "FieldShare"))
+        {
             *slot = share.clamp(0.01, 1.0);
         }
-        for (slot, shunt) in config.shunt_resistance.iter_mut().skip(1).zip(numbers(line, "ShuntRes")) {
+        for (slot, shunt) in config
+            .shunt_resistance
+            .iter_mut()
+            .skip(1)
+            .zip(numbers(line, "ShuntRes"))
+        {
             *slot = shunt.max(0.0);
         }
         line.positive(&mut config.armature_resistance, "ArmatureRes");
@@ -232,7 +242,10 @@ impl SelectiveCircuit {
         }
         let position: i32 = row.number();
         let (setting, power): (f64, f64) = (row.number(), row.number());
-        let Some(index) = usize::try_from(position).ok().filter(|index| *index < Self::POSITIONS) else {
+        let Some(index) = usize::try_from(position)
+            .ok()
+            .filter(|index| *index < Self::POSITIONS)
+        else {
             row.at().warning(format!(
                 "DEExcitationSettings: position {position} is out of the range 0-{}; the row is left out",
                 Self::POSITIONS - 1
@@ -255,7 +268,10 @@ impl SelectiveCircuit {
     pub(super) fn complete(&mut self, vehicle: &Vehicle, at: &At) -> Result<(), String> {
         let motors = &mut self.motors;
         if !(motors.slip_relay_return > 0.0 && motors.slip_relay_return <= 1.0) {
-            at.warning(format!("DEMotors: SlipRelayReturn={} is not over 0 and at most 1, 0.85 taken", motors.slip_relay_return));
+            at.warning(format!(
+                "DEMotors: SlipRelayReturn={} is not over 0 and at most 1, 0.85 taken",
+                motors.slip_relay_return
+            ));
             motors.slip_relay_return = 0.85;
         }
         let excitation = &mut self.excitation;
@@ -269,15 +285,28 @@ impl SelectiveCircuit {
             excitation.output_max = defaults.output_max;
         }
         let last = usize::try_from(vehicle.positions).ok().filter(|last| *last > 0);
-        let settings = last.and_then(|last| self.settings.get(last)).is_some_and(|setting| setting.power > 0.0);
+        let settings = last
+            .and_then(|last| self.settings.get(last))
+            .is_some_and(|setting| setting.power > 0.0);
         let needed = [
-            (self.excitation.enabled, "DEExcitation: with SelectiveExcitation=Yes"),
+            (
+                self.excitation.enabled,
+                "DEExcitation: with SelectiveExcitation=Yes",
+            ),
             (self.motors.enabled, "DEMotors:"),
             (vehicle.governor, "DieselTorqueModel=Yes"),
             (settings, "DEExcitationSettings: up to the last position"),
         ];
-        let missing: Vec<&str> = needed.iter().filter(|(has, _)| !has).map(|(_, what)| *what).collect();
-        if missing.is_empty() { Ok(()) } else { Err(missing.join(", ")) }
+        let missing: Vec<&str> = needed
+            .iter()
+            .filter(|(has, _)| !has)
+            .map(|(_, what)| *what)
+            .collect();
+        if missing.is_empty() {
+            Ok(())
+        } else {
+            Err(missing.join(", "))
+        }
     }
 }
 

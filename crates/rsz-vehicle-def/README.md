@@ -1,0 +1,65 @@
+# rsz-vehicle-def
+
+The definitions of vehicles of MaSzyna as typed data. Physics, sound, cabs and the launcher take what they need from here and
+never see the text of a file. Nothing here simulates, draws or plays anything.
+
+| Files | Module | Result |
+| --- | --- | --- |
+| `.fiz` | `fiz` | `FizDef`: body, wheels, brakes, couplers, doors, controls, power, engine and all the tables, in the units of the physics |
+| `.mmd` | `mmd`, `cab`, `screens`, `sound` | `Mmd`: models and moving parts, places, sounds of the devices, `internaldata:`, the three cabs with their controls, lamps and screens |
+| `textures.txt` | `textures` | `VehicleDatabase`: vehicles by folder and type, kinds, skins with groups, pictures and authors, rules of coupling |
+| `data/load_weights.txt` | `load` | the weight of a unit of each load |
+
+## Use
+
+```rust
+use rsz_text::Diagnostics;
+use rsz_vehicle_def::{VehicleSource, read_textures, read_vehicle};
+
+let diagnostics = Diagnostics::default();
+let source = VehicleSource { folder: "dynamic/rail/fox/", type_name: "fox1", name: "fox 001", skin: "fox-001" };
+let vehicle = read_vehicle(&files, source, Some(&mut random), &diagnostics)?;
+println!("{} kg, {}", vehicle.fiz.body.empty_mass, vehicle.mmd.models.main);
+
+let mut database = read_textures("dynamic/rail/fox/", &content, &diagnostics);
+database.merge(read_textures("dynamic/rail/fox/", &content_of_an_add_on, &diagnostics));
+```
+
+- `files` is any `rsz_text::Files`. Names of files in the result are from the folder of the vehicle unless their comment says
+  otherwise.
+- A folder is empty or ends with `/`.
+- A `.mmd` may draw one of a few includes, so the draws of a vehicle come from the `RandomSource` given. A sound may still hold a
+  set of recordings: `Choice::pick` draws from it.
+- Faults of the text go to the diagnostics with the file and the line: a warning where the original reads the same without a
+  word, an error where something is lost.
+- `VehicleDatabase::merge` keeps what is there and adds what is new, so the add-on which goes first is merged into.
+
+## Tests
+
+`cargo test -p rsz-vehicle-def` needs nothing. The ignored tests read real data and pass without doing anything when their
+variables are missing:
+
+- `--test installation` reads every `.fiz`, `.mmd` and `textures.txt` of `RSZ_MASZYNA_DIR` and counts the faults by kinds
+  (`RSZ_EVERY_FAULT=1` for each of them);
+- `--test snapshots` compares with `tests/unit/data/fiz` of the C++ in `RSZ_CPP_DIR`;
+- `--lib fiz::reference` compares every field with the dumps of `tools/cpp-reference` in `RSZ_CPP_PARAMS_DIR` (as read) and
+  `RSZ_CPP_SETUP_DIR` (completed).
+
+## Differences from the original
+
+Where the original divides by zero or uses what it never set, there is an error in the diagnostics and a harmless value: a
+transmission without its second number has the ratio 1, `ShuntMode=0` and `NominalCoolingPower=0` count as 1, a `DList:` with
+`nmax=0` gives no fuel, `InvNo` is limited to 1000. In the `.mmd`, a volume or a pitch which would be divided by zero is 0, a figure
+of `eimscreen:` outside the table is left out, and a sound given again starts from the defaults and not from the earlier one.
+In `textures.txt` the kind set by a `!` line ends with its file; an entry without a vehicle is left out.
+
+## Missing
+
+- The `.mmd` is checked against the C++ only by reading the code, by the cases of its unit tests and by looking into every kind
+  of fault in the installation. There is no dump of the C++ to compare the fields with, as there is for the `.fiz`.
+- What a definition says of a model can't be checked here: whether the submodels are there, and where the pantographs are when
+  only the model tells (`Places::Pantographs`).
+- `.mat` files of skins, `textures.ini` and `data/sound_overrides.txt` are not read here.
+- The text after the author of the photos in `textures.txt` is lost, as in the original, and so are the last two fields of a rule of
+  coupling, which the original reads and doesn't use.
+- `.fiz` and `.mmd` files are only read, never written.

@@ -365,10 +365,15 @@ pub(super) fn engine(def: &mut FizDef, line: &Line) {
         line.not_negative(&mut relay.delay, "ShuntResistanceDelay");
         electric.resistance_relay = Some(relay);
     } else {
-        line.unused(&["ShuntResistanceOff", "ShuntResistanceDelay"], "there is no ShuntResistanceOn");
+        line.unused(
+            &["ShuntResistanceOff", "ShuntResistanceDelay"],
+            "there is no ShuntResistanceOn",
+        );
     }
     guard(&mut electric.guard, line);
-    electric.cooling.enabled = line.text("CoolingModel").is_some_and(|model| model.eq_ignore_ascii_case("heatbalance"));
+    electric.cooling.enabled = line
+        .text("CoolingModel")
+        .is_some_and(|model| model.eq_ignore_ascii_case("heatbalance"));
     line.set(&mut def.heating.engine_rpm, "HeatingRPM");
     def.diesel.shaft_inertia = line.or("AIM", 1.25);
     line.set(&mut def.diesel.revolutions_decrease_rate, "RPMDecRate");
@@ -377,7 +382,13 @@ pub(super) fn engine(def: &mut FizDef, line: &Line) {
 
 /// The numbers of both stages; one which isn't there is 0.
 fn stages(texts: &[&str]) -> [f64; 2] {
-    let read = |index: usize| texts.get(index).and_then(|text| leading_f64(text)).map(|(value, _)| value).unwrap_or_default();
+    let read = |index: usize| {
+        texts
+            .get(index)
+            .and_then(|text| leading_f64(text))
+            .map(|(value, _)| value)
+            .unwrap_or_default()
+    };
     [read(0), read(1)]
 }
 
@@ -424,7 +435,14 @@ fn guard(guard: &mut EngineGuard, line: &Line) {
 fn dynamic_brake(def: &mut FizDef, line: &Line) {
     let brake = &mut def.diesel_electric.dynamic_brake;
     let Some(control) = line.word("EDBrake") else {
-        let keys = ["EDBrakeFmax", "EDBrakePmax", "EDBrakeV0", "EDBrakeV1", "EDBrakeRate", "EDBrakeBlending"];
+        let keys = [
+            "EDBrakeFmax",
+            "EDBrakePmax",
+            "EDBrakeV0",
+            "EDBrakeV1",
+            "EDBrakeRate",
+            "EDBrakeBlending",
+        ];
         line.unused(&keys, "there is no EDBrake");
         return;
     };
@@ -475,7 +493,12 @@ pub(super) fn cooling(def: &mut FizDef, line: &Line) {
 const POSITIONS: usize = 33;
 
 /// A row of `WWList:` or of `WWListEmergency:`, which has no shunt mode.
-pub(super) fn position_row(table: &mut Vec<GeneratorPosition>, with_shunt_mode: bool, row: &mut Row, line: &mut usize) {
+pub(super) fn position_row(
+    table: &mut Vec<GeneratorPosition>,
+    with_shunt_mode: bool,
+    row: &mut Row,
+    line: &mut usize,
+) {
     if !row.has(4, "revolutions, power, most voltage and most current") {
         return;
     }
@@ -487,7 +510,8 @@ pub(super) fn position_row(table: &mut Vec<GeneratorPosition>, with_shunt_mode: 
         ..Default::default()
     };
     if with_shunt_mode && row.len() >= 7 {
-        let (min_voltage, max_voltage, max_power) = (row.number::<f64>(), row.number::<f64>(), row.number::<f64>());
+        let (min_voltage, max_voltage, max_power) =
+            (row.number::<f64>(), row.number::<f64>(), row.number::<f64>());
         position.shunt_mode = ShuntModeGenerator {
             min_voltage,
             max_voltage,
@@ -505,8 +529,14 @@ pub(super) fn curve_row(curves: &mut Vec<Vec<(f64, f64)>>, row: &mut Row) {
     }
     let position: i32 = row.number();
     let point: (f64, f64) = (row.number(), row.number());
-    let Some(position) = usize::try_from(position).ok().filter(|position| *position < POSITIONS) else {
-        row.at().warning(format!("DEGenUI: position {position} is out of the range 0-{}; the row is left out", POSITIONS - 1));
+    let Some(position) = usize::try_from(position)
+        .ok()
+        .filter(|position| *position < POSITIONS)
+    else {
+        row.at().warning(format!(
+            "DEGenUI: position {position} is out of the range 0-{}; the row is left out",
+            POSITIONS - 1
+        ));
         return;
     };
     if curves.len() <= position {
@@ -520,7 +550,10 @@ pub(super) fn curve_row(curves: &mut Vec<Vec<(f64, f64)>>, row: &mut Row) {
 
 /// A row of `DieselFullLoad:`
 pub(super) fn full_load_row(governor: &mut Governor, row: &mut Row) {
-    if !row.has(3, "revolutions, moment of the fuel, moment of the air and, if known, the friction") {
+    if !row.has(
+        3,
+        "revolutions, moment of the fuel, moment of the air and, if known, the friction",
+    ) {
         return;
     }
     let point = FullLoadPoint {
@@ -530,7 +563,9 @@ pub(super) fn full_load_row(governor: &mut Governor, row: &mut Row) {
         friction: row.number_if_any().unwrap_or_default(),
     };
     if point.rpm <= 0.0 || point.fuel_moment <= 0.0 || point.air_moment <= 0.0 {
-        row.at().warning("DieselFullLoad: the revolutions and the moments have to be over 0; the row is left out");
+        row.at().warning(
+            "DieselFullLoad: the revolutions and the moments have to be over 0; the row is left out",
+        );
         return;
     }
     let place = governor.full_load.partition_point(|known| known.rpm <= point.rpm);
@@ -554,7 +589,8 @@ pub(super) fn part_load(governor: &mut Governor, line: &Line) {
     let used = governor.part_fills.len().saturating_sub(1).min(left_out.len());
     line.unused(&left_out[used..], "the fills have to rise and to be under 1");
     if governor.part_fills.is_empty() {
-        line.at().warning("DieselPartLoad: expected Fill1 over 0 and under 1; the table is left out");
+        line.at()
+            .warning("DieselPartLoad: expected Fill1 over 0 and under 1; the table is left out");
     }
 }
 
@@ -565,7 +601,9 @@ pub(super) fn part_load_row(governor: &mut Governor, row: &mut Row) {
     let rpm = numbers.first().copied().unwrap_or_default();
     let moments = numbers.get(1..1 + fills);
     let (Some(moments), true) = (moments, fills > 0 && rpm > 0.0) else {
-        row.at().warning(format!("DieselPartLoad: expected revolutions over 0 and {fills} moments; the row is left out"));
+        row.at().warning(format!(
+            "DieselPartLoad: expected revolutions over 0 and {fills} moments; the row is left out"
+        ));
         return;
     };
     let point = PartLoadPoint {

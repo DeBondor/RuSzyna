@@ -122,7 +122,10 @@ pub(super) fn lights_row(def: &mut FizDef, row: &mut Row, line: &mut usize) {
         front: row.number(),
         rear: row.number(),
         // rows often carry a note after the two numbers
-        cab_light: row.word_if_any().and_then(|word| word.parse().ok()).filter(|flags: &i32| *flags >= 0),
+        cab_light: row
+            .word_if_any()
+            .and_then(|word| word.parse().ok())
+            .filter(|flags: &i32| *flags >= 0),
     };
     row.place(&mut def.lights.presets, line, 17, |slot| *slot = preset);
 }
@@ -159,7 +162,11 @@ pub(super) fn wipers(def: &mut FizDef, line: &Line) {
     line.set(&mut wipers.positions, "Size");
     line.set(&mut wipers.angle, "Angle");
     line.set(&mut wipers.default_position, "Default");
-    for (angle, key) in wipers.angles.iter_mut().zip(["Angle1", "Angle2", "Angle3", "Angle4"]) {
+    for (angle, key) in wipers
+        .angles
+        .iter_mut()
+        .zip(["Angle1", "Angle2", "Angle3", "Angle4"])
+    {
         *angle = line.get(key).or(*angle);
     }
     if line.text("Drive").is_some() {
@@ -180,7 +187,10 @@ pub(super) fn wipers(def: &mut FizDef, line: &Line) {
 
 /// A row of `WiperList:`
 pub(super) fn wiper_row(def: &mut FizDef, row: &mut Row, line: &mut usize) {
-    if !row.has(4, "mask of the wipers, time of a stroke, interval, wait at the far end") {
+    if !row.has(
+        4,
+        "mask of the wipers, time of a stroke, interval, wait at the far end",
+    ) {
         return;
     }
     let mask: i32 = row.number();

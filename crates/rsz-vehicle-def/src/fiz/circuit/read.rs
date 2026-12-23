@@ -28,10 +28,18 @@ impl Circuit {
             (Self::Exciter(circuit), Section::Exciter) => exciter(&mut circuit.exciter, line),
             (Self::Exciter(circuit), Section::PileRegulator) => pile_regulator(&mut circuit.exciter, line),
             (Self::Exciter(circuit), Section::FieldShunting) => field_shunting(&mut circuit.shunting, line),
-            (Self::Exciter(circuit), Section::GeneratorMagnetisation) => circuit.generator.magnetisation = Curve::default(),
-            (Self::Exciter(circuit), Section::GeneratorIronLoss) => circuit.generator.iron_loss = Curve::default(),
-            (Self::Exciter(circuit), Section::ExciterMagnetisation) => circuit.exciter.magnetisation = Curve::default(),
-            (Self::Exciter(circuit), Section::TachoGenerator) => circuit.exciter.tacho_flux = Curve::default(),
+            (Self::Exciter(circuit), Section::GeneratorMagnetisation) => {
+                circuit.generator.magnetisation = Curve::default()
+            }
+            (Self::Exciter(circuit), Section::GeneratorIronLoss) => {
+                circuit.generator.iron_loss = Curve::default()
+            }
+            (Self::Exciter(circuit), Section::ExciterMagnetisation) => {
+                circuit.exciter.magnetisation = Curve::default()
+            }
+            (Self::Exciter(circuit), Section::TachoGenerator) => {
+                circuit.exciter.tacho_flux = Curve::default()
+            }
             (Self::Exciter(circuit), Section::ExcitationSteps) => circuit.exciter.steps.clear(),
             (Self::Exciter(circuit), Section::MotorGroups) => {
                 motor_groups(&mut circuit.motors.groups, line);
@@ -39,8 +47,12 @@ impl Circuit {
             }
 
             (Self::Compound(circuit), Section::MainGenerator) => main_generator(&mut circuit.generator, line),
-            (Self::Compound(circuit), Section::FieldRegulator) => field_regulator(&mut circuit.regulator, line),
-            (Self::Compound(circuit), Section::FieldWeakening) => rheostat_weakening(&mut circuit.weakening, line),
+            (Self::Compound(circuit), Section::FieldRegulator) => {
+                field_regulator(&mut circuit.regulator, line)
+            }
+            (Self::Compound(circuit), Section::FieldWeakening) => {
+                rheostat_weakening(&mut circuit.weakening, line)
+            }
             (Self::Compound(circuit), Section::FieldRheostat) => circuit.regulator.steps.clear(),
 
             (Self::Alternator(circuit), Section::Alternator) => alternator(&mut circuit.alternator, line),
@@ -52,7 +64,9 @@ impl Circuit {
                 line.not_negative(&mut config.speed_band, "SpeedBand");
                 line.set(&mut config.boost_protection, "BoostProtection");
             }
-            (Self::Alternator(circuit), Section::FieldWeakening) => voltage_weakening(&mut circuit.weakening, line),
+            (Self::Alternator(circuit), Section::FieldWeakening) => {
+                voltage_weakening(&mut circuit.weakening, line)
+            }
             (Self::Alternator(circuit), Section::AlternatorLimit) => circuit.alternator.limit.clear(),
 
             // the exciter holds the revolutions itself, and has no schedule
@@ -218,7 +232,12 @@ fn field_regulator(config: &mut FieldRegulator, line: &Line) {
 }
 
 fn rheostat_weakening(config: &mut RheostatWeakening, line: &Line) {
-    for (plate, key) in config.stage_plates.iter_mut().zip(["StagePlate1", "StagePlate2", "StagePlate3", "StagePlate4"]) {
+    for (plate, key) in
+        config
+            .stage_plates
+            .iter_mut()
+            .zip(["StagePlate1", "StagePlate2", "StagePlate3", "StagePlate4"])
+    {
         line.set(plate, key);
     }
     line.set(&mut config.block_plate, "BlockPlate");
@@ -248,7 +267,8 @@ fn alternator(config: &mut Alternator, line: &Line) {
     line.share(&mut config.efficiency, "Efficiency", false);
     if config.efficiency <= 0.0 {
         // it would take the whole power of the engine for no current
-        line.at().warning("Alternator: Efficiency has to be over 0, 1 taken");
+        line.at()
+            .warning("Alternator: Efficiency has to be over 0, 1 taken");
         config.efficiency = 1.0;
     }
 }

@@ -21,9 +21,9 @@ mod finish;
 mod lights;
 pub(crate) mod line;
 mod power;
-pub(crate) mod tables;
 #[cfg(test)]
 mod reference;
+pub(crate) mod tables;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -101,12 +101,23 @@ data! {
 
 /// Reads the file `name` of the folder, which is empty or ends with `/`. The faults of the text go to the diagnostics; only a
 /// file which can't be opened is an error.
-pub fn read_fiz(files: &dyn Files, folder: &str, name: &str, diagnostics: &Diagnostics) -> io::Result<FizDef> {
+pub fn read_fiz(
+    files: &dyn Files,
+    folder: &str,
+    name: &str,
+    diagnostics: &Diagnostics,
+) -> io::Result<FizDef> {
     Ok(Parser::default().run(Reader::open(files, folder, name, diagnostics)?))
 }
 
 /// Reads a text in the format of a `.fiz` file. `name` stands for the file in the messages.
-pub fn read_fiz_text(files: &dyn Files, folder: &str, name: &str, text: &str, diagnostics: &Diagnostics) -> FizDef {
+pub fn read_fiz_text(
+    files: &dyn Files,
+    folder: &str,
+    name: &str,
+    text: &str,
+    diagnostics: &Diagnostics,
+) -> FizDef {
     Parser::default().run(Reader::from_text(files, folder, name, text, diagnostics))
 }
 
@@ -178,8 +189,12 @@ const SECTIONS: [(&str, Section); 26] = [
     ("Brake:", brakes::brake),
     ("Doors:", doors::doors),
     ("BuffCoupl.", |def, line| couplers::couplers(def, line, None)),
-    ("BuffCoupl1.", |def, line| couplers::couplers(def, line, Some(End::Front))),
-    ("BuffCoupl2.", |def, line| couplers::couplers(def, line, Some(End::Rear))),
+    ("BuffCoupl1.", |def, line| {
+        couplers::couplers(def, line, Some(End::Front))
+    }),
+    ("BuffCoupl2.", |def, line| {
+        couplers::couplers(def, line, Some(End::Rear))
+    }),
     ("TurboPos:", control::turbo),
     ("Cntrl.", control::control),
     ("Headlights:", body::headlights),
@@ -209,7 +224,11 @@ const TABLES: [(&str, Table, Section); 22] = [
     ("PmaxList:", Table::MaxPower, |_, _| {}),
     ("V2NList:", Table::Revolutions, |_, _| {}),
     ("ffList:", Table::Frequencies, electric::frequencies),
-    ("ffBrakeList:", Table::BrakingFrequencies, electric::braking_frequencies),
+    (
+        "ffBrakeList:",
+        Table::BrakingFrequencies,
+        electric::braking_frequencies,
+    ),
     ("WWList:", Table::Positions, |_, _| {}),
     ("WWListEmergency:", Table::EmergencyPositions, |_, _| {}),
     ("DEGenUI:", Table::Curves, |_, _| {}),
@@ -244,9 +263,15 @@ impl Parser {
         let (mut read, at) = self.read(reader);
         finish::finish(&mut read.def, read.circuit.read(at.diagnostics), &at);
         let needed = ["Param.", "Dimensions:", "Wheels:"];
-        let missing: Vec<&str> = needed.into_iter().filter(|name| !read.sections.contains(name)).collect();
+        let missing: Vec<&str> = needed
+            .into_iter()
+            .filter(|name| !read.sections.contains(name))
+            .collect();
         if !missing.is_empty() {
-            at.error(format!("the file describes no vehicle, for it has no {}", missing.join(" and no ")));
+            at.error(format!(
+                "the file describes no vehicle, for it has no {}",
+                missing.join(" and no ")
+            ));
         }
         read.def
     }
@@ -256,11 +281,17 @@ impl Parser {
         let diagnostics = reader.diagnostics();
         let mut last = None;
         while let Some(token) = reader.line() {
-            let at = At { place: token.location(), diagnostics };
+            let at = At {
+                place: token.location(),
+                diagnostics,
+            };
             self.read_line(token.text, &at);
             last = Some(at);
         }
-        let at = last.unwrap_or_else(|| At { place: reader.location(), diagnostics });
+        let at = last.unwrap_or_else(|| At {
+            place: reader.location(),
+            diagnostics,
+        });
         (self, at)
     }
 
@@ -329,7 +360,9 @@ impl Parser {
 
     fn known(&mut self, name: &'static str, at: &At) {
         if !self.sections.insert(name) {
-            at.info(format!("{name} is given again; what it says goes over what was said before"));
+            at.info(format!(
+                "{name} is given again; what it says goes over what was said before"
+            ));
         }
     }
 
@@ -342,7 +375,9 @@ impl Parser {
         self.open.remove(&Table::BrakePressures);
         if let Some(open) = self.open.iter().find(|open| *open < table) {
             // its rows would go to that one
-            at.warning(format!("{name} the table before it ({open:?}) has no end; the rows go there"));
+            at.warning(format!(
+                "{name} the table before it ({open:?}) has no end; the rows go there"
+            ));
         }
         let line = Line::new(name, text, at.clone());
         read(&mut self.def, &line);
@@ -365,10 +400,15 @@ impl Parser {
     fn row(&mut self, text: &str, at: &At) {
         let Some(table) = self.open.first().copied() else {
             let name = text.split([' ', '\t']).next().unwrap_or_default();
-            at.warning(format!("`{name}` is no section, and no table is open; the line is left out"));
+            at.warning(format!(
+                "`{name}` is no section, and no table is open; the line is left out"
+            ));
             return;
         };
-        let name = TABLES.iter().find(|(_, known, _)| *known == table).map_or("Cntrl. table:", |(name, ..)| name);
+        let name = TABLES
+            .iter()
+            .find(|(_, known, _)| *known == table)
+            .map_or("Cntrl. table:", |(name, ..)| name);
         let row = &mut Row::new(name, text, at.clone());
         let (def, line) = (&mut self.def, &mut self.line);
         let governor = &mut def.diesel_electric.governor;
@@ -396,12 +436,19 @@ impl Parser {
                     Table::Universal => control::universal_row(def, row, line),
                     Table::DieselPositions => electric::diesel_position_row(def, row, line),
                     Table::Frequencies => electric::frequency_row(&mut def.induction.frequencies, row, line),
-                    Table::BrakingFrequencies => electric::frequency_row(&mut def.induction.braking_frequencies, row, line),
+                    Table::BrakingFrequencies => {
+                        electric::frequency_row(&mut def.induction.braking_frequencies, row, line)
+                    }
                     Table::Positions => {
                         dieselelectric::position_row(&mut def.diesel_electric.positions, true, row, line);
                     }
                     Table::EmergencyPositions => {
-                        dieselelectric::position_row(&mut def.diesel_electric.emergency_positions, false, row, line);
+                        dieselelectric::position_row(
+                            &mut def.diesel_electric.emergency_positions,
+                            false,
+                            row,
+                            line,
+                        );
                     }
                     Table::Wipers => lights::wiper_row(def, row, line),
                     Table::Lights => lights::lights_row(def, row, line),

@@ -58,6 +58,9 @@ pub(crate) trait Words: Copy + 'static {
 
     /// The value the word stands for, its case kept.
     fn from_word(word: &str) -> Option<Self> {
-        Self::WORDS.iter().find(|(name, _)| *name == word).map(|(_, value)| *value)
+        Self::WORDS
+            .iter()
+            .find(|(name, _)| *name == word)
+            .map(|(_, value)| *value)
     }
 }

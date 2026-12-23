@@ -409,7 +409,9 @@ fn controllers(control: &mut Control, line: &Line) {
     if emergency_positions > 0 && control.main_positions < needed {
         // the positions of the file are those without the emergency brake: the controller would have none of the power, and
         // the reverser would not move at neutral
-        control.max_direction_change_position = control.max_direction_change_position.saturating_add(emergency_positions);
+        control.max_direction_change_position = control
+            .max_direction_change_position
+            .saturating_add(emergency_positions);
         line.at().error(format!(
             "Cntrl. EIMCtrlMainEmergency needs MCPN={needed}; DirChangeMaxPos taken as {}",
             control.max_direction_change_position
@@ -469,7 +471,10 @@ fn starts(def: &mut FizDef, line: &Line) {
     starts.line_contactors_interlock = line.word("LineContactorsInterlock").unwrap_or_default();
     line.set(&mut starts.louvres_pressure, "LouvresOpenPressure");
     starts.compartment_lights = line.start("CompartmentLightsStart", Start::Automatic);
-    starts.ground_relay = line.start("GroundRelayStart", if emu { Start::Automatic } else { Start::Manual });
+    starts.ground_relay = line.start(
+        "GroundRelayStart",
+        if emu { Start::Automatic } else { Start::Manual },
+    );
     // the relay of a multiple unit is reset by switching the converter off
     let default = if emu { Start::Converter } else { Start::Manual };
     starts.converter_overload_relay = line.start("ConverterOverloadRelayStart", default);
@@ -494,7 +499,10 @@ pub(super) fn universal(def: &mut FizDef, line: &Line) {
 /// A row of `UCList:`
 pub(super) fn universal_row(def: &mut FizDef, row: &mut Row, line: &mut usize) {
     // the original takes a short row as it is, with zeros for the rest
-    row.wants(10, "number, mode, least, most and target demand, speeds up and down, return, next and previous position");
+    row.wants(
+        10,
+        "number, mode, least, most and target demand, speeds up and down, return, next and previous position",
+    );
     let _number: i32 = row.number();
     let position = UniversalPosition {
         mode: row.number(),
@@ -507,7 +515,9 @@ pub(super) fn universal_row(def: &mut FizDef, row: &mut Row, line: &mut usize) {
         next_fast: row.number(),
         previous_fast: row.number(),
     };
-    row.place(&mut def.control.universal.positions, line, 33, |slot| *slot = position);
+    row.place(&mut def.control.universal.positions, line, 33, |slot| {
+        *slot = position
+    });
 }
 
 /// `SpeedControl:`
@@ -524,7 +534,8 @@ pub(super) fn speed_control(def: &mut FizDef, line: &Line) {
     line.set(&mut control.auto_off, "SpeedCtrlATOF");
     let buttons = line.list("SpeedButtons", '|');
     if buttons.len() > control.buttons.len() {
-        line.at().warning("SpeedControl: SpeedButtons has more than 10 speeds; the rest is left out");
+        line.at()
+            .warning("SpeedControl: SpeedButtons has more than 10 speeds; the rest is left out");
     }
     for (button, text) in control.buttons.iter_mut().zip(buttons) {
         *button = super::body::listed_f64(text, *button, "SpeedButtons", line.at());
@@ -575,7 +586,10 @@ pub(super) fn security(def: &mut FizDef, line: &Line) {
         line.at().warning("Security: StandAwareDelay without StandMaxSpeed: the vigilance device never resets itself standing");
     }
     line.set(&mut security.emergency_brake_horns, "EmergencyBrakeWarningSignal");
-    let protection = line.text("AtpSystems").map(str::to_ascii_lowercase).unwrap_or_default();
+    let protection = line
+        .text("AtpSystems")
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
     security.etcs_level1 = protection.contains("etcsl1");
     security.etcs_level2 = protection.contains("etcsl2");
     line.set(&mut security.etcs_traction_cut_off, "EtcsTractionCutOff");
@@ -594,12 +608,17 @@ pub(super) fn switches(def: &mut FizDef, line: &Line) {
             *switch = kind.to_lowercase();
         }
     }
-    def.heating.switch_impulse = line.text("TrainHeating").is_some_and(|kind| kind.eq_ignore_ascii_case("impulse"));
+    def.heating.switch_impulse = line
+        .text("TrainHeating")
+        .is_some_and(|kind| kind.eq_ignore_ascii_case("impulse"));
     line.set(&mut switches.reset_buttons[0], "RelayResetButton1");
     line.set(&mut switches.reset_buttons[1], "RelayResetButton2");
     line.set(&mut switches.reset_buttons[2], "RelayResetButton3");
     line.set(&mut switches.modern_dimmer, "ModernDimmer");
-    switches.pantograph_presets = line.text("PantographPresets").unwrap_or("0|1|3|2").replace('|', "");
+    switches.pantograph_presets = line
+        .text("PantographPresets")
+        .unwrap_or("0|1|3|2")
+        .replace('|', "");
 }
 
 /// `AI:`

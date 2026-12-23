@@ -28,7 +28,7 @@ words! {
 }
 
 data! {
-    /// The models of a vehicle. The names of the files are from its folder, without an ending; the submodels which come in
+    /// The models of a vehicle. The names of the files are from its folder, with an ending or without; the submodels which come in
     /// numbers are given by what their names begin with, and the number from 1 on follows it.
     pub struct Models {
         /// The model.
@@ -159,7 +159,9 @@ impl Models {
     pub fn load_models(&self, type_name: &str, load: &str) -> Vec<Choice> {
         let load = if load.is_empty() { "none" } else { load };
         let own = self.loads.get(load).cloned();
-        own.into_iter().chain([format!("{type_name}_{load}"), load.to_owned()].map(Choice::One)).collect()
+        own.into_iter()
+            .chain([format!("{type_name}_{load}"), load.to_owned()].map(Choice::One))
+            .collect()
     }
 }
 
@@ -167,8 +169,18 @@ impl Models {
 pub(super) fn read(reader: &mut Reader, fiz: &FizDef, models: &mut Models) -> usize {
     let name = value(reader, "the name of the model").replace('\\', "/");
     models.many_skins = name.ends_with('#');
-    models.main = name.strip_suffix('#').unwrap_or(&name).trim_start_matches('/').to_owned();
-    let mut section = Section { fiz, models, stray: Stray::default(), counted: false, sounding: 0 };
+    models.main = name
+        .strip_suffix('#')
+        .unwrap_or(&name)
+        .trim_start_matches('/')
+        .to_owned();
+    let mut section = Section {
+        fiz,
+        models,
+        stray: Stray::default(),
+        counted: false,
+        sounding: 0,
+    };
     loop {
         let Some(token) = word(reader) else {
             reader.report(Severity::Warning, "expected `endmodels`, but the text ends here");
@@ -193,9 +205,15 @@ struct Section<'s> {
 
 impl Section<'_> {
     fn entry(&mut self, reader: &mut Reader, token: &str) {
-        self.stray.end();
-        if !(self.general(reader, token) || self.pantograph(reader, token) || self.linkage(reader, token)) {
-            self.body(reader, token);
+        // a known key ends a run of unknown words, and may begin one itself
+        let before = std::mem::take(&mut self.stray);
+        let is_known = self.general(reader, token)
+            || self.pantograph(reader, token)
+            || self.linkage(reader, token)
+            || self.body(reader, token);
+        if !is_known {
+            self.stray = before;
+            self.stray.pass(reader, token, "`models:`");
         }
     }
 
@@ -211,6 +229,10 @@ impl Section<'_> {
                 }
                 models.animations = animations(reader);
                 self.counted = models.animations != Animations::default();
+                if reader.peek().is_some_and(|token| token.text == "-1") {
+                    // the end of a list with all the kinds
+                    reader.token();
+                }
             }
             "lowpolyinterior:" => models.interior = Some(file(reader, "the model of the interior")),
             "coupleradapter:" => {
@@ -260,12 +282,14 @@ impl Section<'_> {
             "animpantslprefix:" => pantographs.shoes = Some(value(reader, what)),
             "animpantclipprefix:" => {
                 let clips = value(reader, "the animations of the pantographs");
-                let has_heights = |collector: &crate::fiz::CurrentCollector| collector.max_height > collector.min_height;
+                let has_heights =
+                    |collector: &crate::fiz::CurrentCollector| collector.max_height > collector.min_height;
                 if count <= 0 {
                     let fault = "animpantclipprefix: needs the pantographs in the `animations:` before it";
                     reader.report(Severity::Error, fault);
                 } else if !self.fiz.power.engine.collector().is_some_and(has_heights) {
-                    let fault = "animpantclipprefix: needs a current collector with MaxH above MinH in the .fiz";
+                    let fault =
+                        "animpantclipprefix: needs a current collector with MaxH above MinH in the .fiz";
                     reader.report(Severity::Error, fault);
                 } else {
                     pantographs.clips = Some(clips);
@@ -310,7 +334,9 @@ impl Section<'_> {
                 if next == "pendulumamplitude:" {
                     self.models.pendulum_amplitude = number(reader, "the amplitude of the pendulums");
                 } else {
-                    let fault = format!("expected `pendulumamplitude:` after `animpendulumprefix:`, found `{next}`, which is lost");
+                    let fault = format!(
+                        "expected `pendulumamplitude:` after `animpendulumprefix:`, found `{next}`, which is lost"
+                    );
                     reader.report(Severity::Error, fault);
                 }
             }
@@ -332,7 +358,7 @@ impl Section<'_> {
         true
     }
 
-    fn body(&mut self, reader: &mut Reader, token: &str) {
+    fn body(&mut self, reader: &mut Reader, token: &str) -> bool {
         let models = &mut *self.models;
         match token {
             "animwheelprefix:" => {
@@ -341,7 +367,12 @@ impl Section<'_> {
             }
             "animdoorprefix:" => models.doors = Some(value_cased(reader, "the submodels of the doors")),
             "animdoor:" => {
-                doors::read_into(reader, &self.fiz.doors, models.animations.doors, &mut models.door_wings);
+                doors::read_into(
+                    reader,
+                    &self.fiz.doors,
+                    models.animations.doors,
+                    &mut models.door_wings,
+                );
             }
             "animstepprefix:" => models.door_steps = Some(value_cased(reader, "the submodels of the steps")),
             "animmirrorprefix:" => models.mirrors = Some(value_cased(reader, "the submodels of the mirrors")),
@@ -349,21 +380,32 @@ impl Section<'_> {
                 let prefix = value_cased(reader, "the submodels of the wipers");
                 let part = |wiper: i32, part: i32| Some(format!("{prefix}{wiper}_p{part}"));
                 models.wipers = (1..=models.animations.wipers)
-                    .map(|wiper| Wiper { arm: part(wiper, 1), second_arm: part(wiper, 2), blade: part(wiper, 3) })
+                    .map(|wiper| Wiper {
+                        arm: part(wiper, 1),
+                        second_arm: part(wiper, 2),
+                        blade: part(wiper, 3),
+                    })
                     .collect();
             }
             "animwipers:" => {
                 models.wipers = (0..models.animations.wipers)
                     .map_while(|_| reader.text("the submodels of a wiper"))
                     .map(|names| {
-                        let mut names = names.split('|').map(|name| (!name.is_empty()).then(|| name.to_owned()));
+                        let mut names = names
+                            .split('|')
+                            .map(|name| (!name.is_empty()).then(|| name.to_owned()));
                         let mut next = || names.next().flatten();
-                        Wiper { arm: next(), second_arm: next(), blade: next() }
+                        Wiper {
+                            arm: next(),
+                            second_arm: next(),
+                            blade: next(),
+                        }
                     })
                     .collect();
             }
-            _ => self.stray.pass(reader, token, "`models:`"),
+            _ => return false,
         }
+        true
     }
 }
 
@@ -387,7 +429,10 @@ fn animations(reader: &mut Reader) -> Animations {
             break;
         }
         if number > MAX_PARTS {
-            reader.report(Severity::Error, format!("{number} {what} are too many; taken as {MAX_PARTS}"));
+            reader.report(
+                Severity::Error,
+                format!("{number} {what} are too many; taken as {MAX_PARTS}"),
+            );
         }
         *count = number.min(MAX_PARTS);
     }

@@ -5,8 +5,6 @@
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
-
-
 use super::FizDef;
 use super::air;
 use super::line::Line;
@@ -465,7 +463,12 @@ data! {
 
 impl BrakePressure {
     /// The position the driver's valve is cut off at.
-    const CUT_OFF: Self = Self { pipe: -1.0, cylinder: -1.0, flow_speed: 0.0, system: BrakeSystem::Pneumatic };
+    const CUT_OFF: Self = Self {
+        pipe: -1.0,
+        cylinder: -1.0,
+        flow_speed: 0.0,
+        system: BrakeSystem::Pneumatic,
+    };
 }
 
 impl Brakes {
@@ -483,7 +486,9 @@ pub(super) fn brake(def: &mut FizDef, line: &Line) {
     brakes.subsystem = brakes.distributor.subsystem();
     if brakes.distributor == DistributorKind::Other && !brakes.distributor_parameters.is_empty() {
         let name = &brakes.distributor_parameters;
-        line.at().warning(format!("Brake: BrakeValve={name} is no known distributor; the brake will not work"));
+        line.at().warning(format!(
+            "Brake: BrakeValve={name} is no known distributor; the brake will not work"
+        ));
     }
     line.set(&mut brakes.blocks_per_axle, "NBpA");
     line.set(&mut brakes.max_force, "MBF");
@@ -607,7 +612,10 @@ pub(super) fn control(def: &mut FizDef, line: &Line) {
     line.set(&mut brakes.holding.release_delay, "SBDReleaseDelay");
     let spring = &mut brakes.spring;
     line.set(&mut spring.releases_parking, "ReleaseParkingBySpringBrake");
-    line.set(&mut spring.releases_parking_with_door_open, "ReleaseParkingBySpringBrakeWhenDoorIsOpen");
+    line.set(
+        &mut spring.releases_parking_with_door_open,
+        "ReleaseParkingBySpringBrakeWhenDoorIsOpen",
+    );
     line.set(&mut spring.cuts_off_drive, "SpringBrakeCutsOffDrive");
     line.set(&mut spring.drive_emergency_speed, "SpringBrakeDriveEmergencyVel");
 }
@@ -635,7 +643,11 @@ const TRAIN_BRAKE_KEYS: &[&str] = &[
 /// `Cntrl.` of a vehicle with a train brake.
 fn train_brake(brakes: &mut Brakes, line: &Line) {
     line.set(&mut brakes.handle_positions, "BCPN");
-    for (delay, key) in brakes.delays.iter_mut().zip(["BDelay1", "BDelay2", "BDelay3", "BDelay4"]) {
+    for (delay, key) in brakes
+        .delays
+        .iter_mut()
+        .zip(["BDelay1", "BDelay2", "BDelay3", "BDelay4"])
+    {
         line.set(delay, key);
     }
     brakes.available_delays = line.word("BrakeDelays").unwrap_or_default();
@@ -643,7 +655,8 @@ fn train_brake(brakes: &mut Brakes, line: &Line) {
 
     brakes.handle = line.word("BrakeHandle").unwrap_or_default();
     if brakes.handle == HandleKind::FD1 {
-        line.at().warning("Cntrl. BrakeHandle=FD1 is a valve of the independent brake; taken as none");
+        line.at()
+            .warning("Cntrl. BrakeHandle=FD1 is a valve of the independent brake; taken as none");
         brakes.handle = HandleKind::NoHandle;
     }
     let settings = &mut brakes.handle_settings;
@@ -659,7 +672,8 @@ fn train_brake(brakes: &mut Brakes, line: &Line) {
         brakes.independent_handle,
         HandleKind::NoHandle | HandleKind::FD1 | HandleKind::Knorr | HandleKind::West
     ) {
-        line.at().warning("Cntrl. LocBrakeHandle: expected one of FD1, Knorr, Westinghouse; taken as none");
+        line.at()
+            .warning("Cntrl. LocBrakeHandle: expected one of FD1, Knorr, Westinghouse; taken as none");
         brakes.independent_handle = HandleKind::NoHandle;
     }
 
@@ -674,7 +688,9 @@ fn train_brake(brakes: &mut Brakes, line: &Line) {
         Some(kind) if brakes.handle_positions > 0 => brakes.anti_slip = kind,
         Some(_) => line.at().info("Cntrl. ASB isn't used: BCPN isn't over 0"),
         None if anti_slip.is_empty() || anti_slip == "no" || anti_slip == "none" => {}
-        None => line.at().warning(format!("Cntrl. ASB={anti_slip}: expected one of Manual, Automatic, Yes")),
+        None => line.at().warning(format!(
+            "Cntrl. ASB={anti_slip}: expected one of Manual, Automatic, Yes"
+        )),
     }
 }
 
@@ -724,7 +740,10 @@ pub(super) fn spring(def: &mut FizDef, line: &Line) {
 
 /// A row of the table of the pressures: position, pipe, cylinder, flow, kind.
 pub(super) fn pressure_row(def: &mut FizDef, row: &mut Row) {
-    if !row.has(5, "position, pipe pressure, cylinder pressure, flow speed and kind of the brake") {
+    if !row.has(
+        5,
+        "position, pipe pressure, cylinder pressure, flow speed and kind of the brake",
+    ) {
         return;
     }
     let position = row.number();

@@ -52,7 +52,11 @@ impl Choice {
         match self {
             Self::One(name) => Some(name),
             Self::Any(choices) => {
-                let index = if choices.len() > 1 { random.below(choices.len()) } else { 0 };
+                let index = if choices.len() > 1 {
+                    random.below(choices.len())
+                } else {
+                    0
+                };
                 choices.get(index)?.pick(random)
             }
         }
@@ -62,7 +66,11 @@ impl Choice {
     pub(crate) fn read(reader: &mut Reader, breaks: &Breaks) -> Option<Self> {
         let mut left = MAX_NAMES;
         let name = name(reader, breaks)?;
-        Some(if name == "[" { Self::set(reader, breaks, 0, &mut left) } else { Self::One(name) })
+        Some(if name == "[" {
+            Self::set(reader, breaks, 0, &mut left)
+        } else {
+            Self::One(name)
+        })
     }
 
     fn set(reader: &mut Reader, breaks: &Breaks, depth: usize, left: &mut usize) -> Self {
@@ -74,13 +82,18 @@ impl Choice {
                     break;
                 }
                 Some(name) if name == "]" => break,
-                Some(name) if name == "[" && depth < MAX_DEPTH => choices.push(Self::set(reader, breaks, depth + 1, left)),
+                Some(name) if name == "[" && depth < MAX_DEPTH => {
+                    choices.push(Self::set(reader, breaks, depth + 1, left))
+                }
                 Some(name) => {
                     if *left > 0 {
                         *left -= 1;
                         choices.push(Self::One(name));
                         if *left == 0 {
-                            reader.report(Severity::Error, format!("the set has more than {MAX_NAMES} names; the rest is left out"));
+                            reader.report(
+                                Severity::Error,
+                                format!("the set has more than {MAX_NAMES} names; the rest is left out"),
+                            );
                         }
                     }
                 }
@@ -91,7 +104,9 @@ impl Choice {
 }
 
 fn name(reader: &mut Reader, breaks: &Breaks) -> Option<String> {
-    reader.token_with(breaks, Case::Lower).map(|token| token.text.replace('\\', "/"))
+    reader
+        .token_with(breaks, Case::Lower)
+        .map(|token| token.text.replace('\\', "/"))
 }
 
 data! {
@@ -156,7 +171,10 @@ data! {
 impl SoundDef {
     /// A sound of one recording.
     pub fn single(file: &str) -> Self {
-        Self { main: Some(Choice::One(file.to_owned())), ..Self::default() }
+        Self {
+            main: Some(Choice::One(file.to_owned())),
+            ..Self::default()
+        }
     }
 
     /// There is nothing to hear; what it begins and ends with doesn't count.
@@ -171,8 +189,16 @@ impl SoundDef {
 
     /// The names of all the files it may play.
     pub fn files(&self) -> Vec<&str> {
-        let whole = [&self.begin, &self.main, &self.end].into_iter().flatten().flat_map(Choice::names);
-        let sets = self.set.iter().flat_map(Choice::names).flat_map(|set| set.split('|')).filter(|name| !name.is_empty());
+        let whole = [&self.begin, &self.main, &self.end]
+            .into_iter()
+            .flatten()
+            .flat_map(Choice::names);
+        let sets = self
+            .set
+            .iter()
+            .flat_map(Choice::names)
+            .flat_map(|set| set.split('|'))
+            .filter(|name| !name.is_empty());
         let chunks = self.chunks.iter().flat_map(|chunk| chunk.file.names());
         let inside = self.inside.iter().flat_map(|inside| inside.files());
         whole.chain(sets).chain(chunks).chain(inside).collect()
@@ -210,10 +236,20 @@ pub(crate) fn read(reader: &mut Reader, form: Form, mut sound: SoundDef) -> Soun
         && inside.chunks.is_empty() != sound.chunks.is_empty()
     {
         // the device drives the two kinds differently
-        let kind = |sound: &SoundDef| if sound.chunks.is_empty() { "a single recording" } else { "a table of recordings" };
+        let kind = |sound: &SoundDef| {
+            if sound.chunks.is_empty() {
+                "a single recording"
+            } else {
+                "a table of recordings"
+            }
+        };
         reader.report(
             Severity::Error,
-            format!("`inside:` is {} and the sound around it {}; `inside:` is left out", kind(inside), kind(&sound)),
+            format!(
+                "`inside:` is {} and the sound around it {}; `inside:` is left out",
+                kind(inside),
+                kind(&sound)
+            ),
         );
         sound.inside = None;
     }
@@ -229,15 +265,17 @@ fn line(reader: &mut Reader, form: Form, first: Choice, sound: &mut SoundDef) {
     } else {
         sound.main = Some(first);
     }
-    if form.range && let Some(range) = reader.read("the range of the sound") {
-        sound.range = Some(range);
+    // a word in place of a number is 0, as in the original
+    if form.range && reader.peek().is_some() {
+        sound.range = Some(reader.read("the range of the sound").unwrap_or_default());
     }
-    for (wanted, formula, name) in
-        [(form.amplitude, &mut sound.amplitude, "the volume"), (form.frequency, &mut sound.frequency, "the pitch")]
-    {
-        if wanted {
-            formula.factor = reader.read(&format!("the factor of {name}")).unwrap_or(formula.factor);
-            formula.offset = reader.read(&format!("the offset of {name}")).unwrap_or(formula.offset);
+    for (wanted, formula, name) in [
+        (form.amplitude, &mut sound.amplitude, "the volume"),
+        (form.frequency, &mut sound.frequency, "the pitch"),
+    ] {
+        if wanted && reader.peek().is_some() {
+            formula.factor = reader.read(&format!("the factor of {name}")).unwrap_or_default();
+            formula.offset = reader.read(&format!("the offset of {name}")).unwrap_or_default();
         }
     }
 }
@@ -247,8 +285,14 @@ fn block(reader: &mut Reader, sound: &mut SoundDef, is_inside: bool) {
     // blocks within `inside:` belong to it, whatever they are
     let mut open = 0_usize;
     loop {
-        let Some(key) = reader.token_with(&Breaks::VECTORS, Case::Lower).map(|token| token.text.to_owned()) else {
-            reader.report(Severity::Error, "expected `}` at the end of the sound, but the text ends here");
+        let Some(key) = reader
+            .token_with(&Breaks::VECTORS, Case::Lower)
+            .map(|token| token.text.to_owned())
+        else {
+            reader.report(
+                Severity::Error,
+                "expected `}` at the end of the sound, but the text ends here",
+            );
             break;
         };
         match key.as_str() {
@@ -276,10 +320,16 @@ fn entry(reader: &mut Reader, sound: &mut SoundDef, key: &str, is_inside: bool) 
         "pitchvariation:" => sound.pitch_variation = Some(share(reader, "the spread of the pitch")),
         "startoffset:" => sound.start_offset = Some(share(reader, "the start in the recording")),
         "crossfade:" => {
-            sound.crossfade = reader.read_with::<i32>(names, "the crossfade").unwrap_or_default().clamp(0, 100);
+            sound.crossfade = reader
+                .read_with::<i32>(names, "the crossfade")
+                .unwrap_or_default()
+                .clamp(0, 100);
         }
         "placement:" => {
-            let name = reader.token_with(names, Case::Lower).map(|token| token.text.to_owned()).unwrap_or_default();
+            let name = reader
+                .token_with(names, Case::Lower)
+                .map(|token| token.text.to_owned())
+                .unwrap_or_default();
             match Placement::from_word(&name) {
                 Some(placement) => sound.placement = Some(placement),
                 None => reader.report(
@@ -297,9 +347,11 @@ fn entry(reader: &mut Reader, sound: &mut SoundDef, key: &str, is_inside: bool) 
         "amplitudefactor:" => number(reader, key, &mut sound.amplitude.factor),
         "amplitudeoffset:" => number(reader, key, &mut sound.amplitude.offset),
         "range:" => {
-            if let Some(range) = reader.read_with(names, "the range of the sound") {
-                sound.range = Some(range);
-            }
+            sound.range = Some(
+                reader
+                    .read_with(names, "the range of the sound")
+                    .unwrap_or_default(),
+            );
         }
         _ => numbered(reader, sound, key),
     }
@@ -317,36 +369,65 @@ fn numbered(reader: &mut Reader, sound: &mut SoundDef, key: &str) {
         return;
     }
     if threshold == KeyNumber::Bad {
-        reader.report(Severity::Error, format!("`{key}` has no number to read; it is left out"));
+        reader.report(
+            Severity::Error,
+            format!("`{key}` has no number to read; it is left out"),
+        );
     }
     if is_sound {
         let file = Choice::read(reader, &Breaks::COMMAS);
-        let (KeyNumber::Number(threshold), Some(file)) = (threshold, file) else { return };
+        let (KeyNumber::Number(threshold), Some(file)) = (threshold, file) else {
+            return;
+        };
         if sound.chunks.len() < MAX_NAMES {
-            sound.chunks.push(SoundChunk { threshold, file, pitch: 1.0 });
+            sound.chunks.push(SoundChunk {
+                threshold,
+                file,
+                pitch: 1.0,
+            });
         } else {
-            reader.report(Severity::Error, format!("the sound has more than {MAX_NAMES} recordings"));
+            reader.report(
+                Severity::Error,
+                format!("the sound has more than {MAX_NAMES} recordings"),
+            );
         }
         return;
     }
-    let pitch: f32 = reader.read_with(&Breaks::COMMAS, "the pitch of a recording").unwrap_or_default();
-    let KeyNumber::Number(threshold) = threshold else { return };
+    let pitch: f32 = reader
+        .read_with(&Breaks::COMMAS, "the pitch of a recording")
+        .unwrap_or_default();
+    let KeyNumber::Number(threshold) = threshold else {
+        return;
+    };
     match sound.chunks.iter_mut().find(|chunk| chunk.threshold == threshold) {
         Some(chunk) => chunk.pitch = if pitch > 0.0 { pitch } else { 1.0 },
-        None => reader.report(Severity::Warning, format!("`{key}` has no `sound{threshold}:` before it; it is left out")),
+        None => reader.report(
+            Severity::Warning,
+            format!("`{key}` has no `sound{threshold}:` before it; it is left out"),
+        ),
     }
 }
 
 fn inside(reader: &mut Reader, sound: &mut SoundDef, is_inside: bool) {
-    if reader.token_with(&Breaks::COMMAS, Case::Lower).is_none_or(|token| token.text != "{") {
+    if reader
+        .token_with(&Breaks::COMMAS, Case::Lower)
+        .is_none_or(|token| token.text != "{")
+    {
         reader.report(Severity::Error, "expected `{` after `inside:`; it is left out");
         return;
     }
-    let mut inner = SoundDef { chunk_range: sound.chunk_range, ..SoundDef::default() };
+    if is_inside {
+        // what is in it isn't read, or a file could nest them without an end
+        skip_block(reader);
+        reader.report(Severity::Error, "`inside:` within another one is left out");
+        return;
+    }
+    let mut inner = SoundDef {
+        chunk_range: sound.chunk_range,
+        ..SoundDef::default()
+    };
     block(reader, &mut inner, true);
-    let fault = if is_inside {
-        "`inside:` within another one is left out"
-    } else if sound.inside.is_some() {
+    let fault = if sound.inside.is_some() {
         "there is more than one `inside:`; the first one counts"
     } else if inner.is_empty() {
         "`inside:` has no sound; it is left out"
@@ -357,10 +438,27 @@ fn inside(reader: &mut Reader, sound: &mut SoundDef, is_inside: bool) {
     reader.report(Severity::Error, fault);
 }
 
+/// Everything up to the brace which closes the block.
+fn skip_block(reader: &mut Reader) {
+    let mut open = 1_usize;
+    while let Some(token) = reader.token_with(&Breaks::VECTORS, Case::Lower) {
+        match token.text {
+            "{" => open += 1,
+            "}" => open -= 1,
+            _ => {}
+        }
+        if open == 0 {
+            return;
+        }
+    }
+}
+
 /// The shares of the power of a sound the walls let through, as factors of its amplitude.
 pub(crate) fn soundproofing(reader: &mut Reader) -> [f32; 6] {
     [(); 6].map(|()| {
-        let share = reader.read_with(&Breaks::VECTORS, "a share of the soundproofing").unwrap_or_default();
+        let share = reader
+            .read_with(&Breaks::VECTORS, "a share of the soundproofing")
+            .unwrap_or_default();
         amplitude_of(share).unwrap_or(-1.0)
     })
 }
@@ -372,13 +470,16 @@ pub(crate) fn amplitude_of(share: f32) -> Option<f32> {
 }
 
 fn share(reader: &mut Reader, what: &str) -> f32 {
-    reader.read_with::<f32>(&Breaks::COMMAS, what).unwrap_or_default().clamp(0.0, 1.0)
+    reader
+        .read_with::<f32>(&Breaks::COMMAS, what)
+        .unwrap_or_default()
+        .clamp(0.0, 1.0)
 }
 
 fn number(reader: &mut Reader, key: &str, target: &mut f32) {
-    if let Some(value) = reader.read_with(&Breaks::COMMAS, key.trim_end_matches(':')) {
-        *target = value;
-    }
+    *target = reader
+        .read_with(&Breaks::COMMAS, key.trim_end_matches(':'))
+        .unwrap_or_default();
 }
 
 /// The number in a key such as `sound12:`.
@@ -394,9 +495,13 @@ pub(crate) enum KeyNumber {
 /// The digits and minuses from the first of them on, read up to where they stop being a number.
 pub(crate) fn numbered_key(key: &str) -> KeyNumber {
     let is_part = |letter: char| letter.is_ascii_digit() || letter == '-';
-    let Some(start) = key.find(is_part) else { return KeyNumber::None };
+    let Some(start) = key.find(is_part) else {
+        return KeyNumber::None;
+    };
     let rest = key.get(start..).unwrap_or_default();
-    let run = rest.get(..rest.find(|letter| !is_part(letter)).unwrap_or(rest.len())).unwrap_or_default();
+    let run = rest
+        .get(..rest.find(|letter| !is_part(letter)).unwrap_or(rest.len()))
+        .unwrap_or_default();
     match leading_i64(run).and_then(|(number, _)| i32::try_from(number).ok()) {
         Some(number) => KeyNumber::Number(number),
         None => KeyNumber::Bad,
@@ -407,9 +512,16 @@ pub(crate) fn numbered_key(key: &str) -> KeyNumber {
 pub(crate) fn number_of(text: &str, what: &str, reader: &Reader) -> f64 {
     leading_f64(text).map_or_else(
         || {
-            reader.report(Severity::Error, format!("expected {what}, found `{text}`; taken as 0"));
+            reader.report(
+                Severity::Error,
+                format!("expected {what}, found `{text}`; taken as 0"),
+            );
             0.0
         },
         |(number, _)| number,
     )
 }
+
+#[cfg(test)]
+#[path = "sound_tests.rs"]
+mod tests;

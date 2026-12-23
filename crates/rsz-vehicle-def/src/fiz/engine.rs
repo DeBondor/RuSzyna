@@ -298,11 +298,20 @@ pub(super) fn engine(def: &mut FizDef, line: &Line) {
 
 /// The gear given as the teeth on both sides, `18:79`.
 fn transmission(transmission: &mut Transmission, teeth: &str, line: &Line) {
-    let count = |text: &str| leading_i64(text).and_then(|(count, _)| i32::try_from(count).ok()).unwrap_or_default();
+    let count = |text: &str| {
+        leading_i64(text)
+            .and_then(|(count, _)| i32::try_from(count).ok())
+            .unwrap_or_default()
+    };
     let mut sides = teeth.split(':');
-    let (motor, wheel) = (sides.next().map(count).unwrap_or_default(), sides.next().map(count));
+    let (motor, wheel) = (
+        sides.next().map(count).unwrap_or_default(),
+        sides.next().map(count),
+    );
     if wheel.is_none() || sides.next().is_some() {
-        line.at().error(format!("Engine: Trans={teeth}: expected the teeth of the motor and of the wheels, as 18:79"));
+        line.at().error(format!(
+            "Engine: Trans={teeth}: expected the teeth of the motor and of the wheels, as 18:79"
+        ));
     }
     transmission.motor_teeth = motor;
     transmission.wheel_teeth = wheel.unwrap_or_default();
@@ -346,7 +355,8 @@ fn diesel(def: &mut FizDef, line: &Line) {
         def.engine.shunt_mode = true;
         // the greater the number, the slower the vehicle goes
         def.engine.shunt_mode_ratio = if ratio == 0.0 {
-            line.at().error("Engine: ShuntMode=0: expected a ratio other than 0; taken as 1");
+            line.at()
+                .error("Engine: ShuntMode=0: expected a ratio other than 0; taken as 1");
             1.0
         } else if ratio < 1.0 {
             1.0 / ratio
@@ -455,7 +465,10 @@ fn diesel_shared(diesel: &mut Diesel, line: &Line) {
     line.set(&mut heat.auxiliary_water.min, "WaterAuxMinTemperature");
     line.set(&mut heat.auxiliary_water.max, "WaterAuxMaxTemperature");
     line.set(&mut heat.auxiliary_water.cooling, "WaterAuxCoolingTemperature");
-    line.set(&mut heat.auxiliary_water.cooling_off, "WaterAuxCoolingOffTemperature");
+    line.set(
+        &mut heat.auxiliary_water.cooling_off,
+        "WaterAuxCoolingOffTemperature",
+    );
     line.set(&mut heat.auxiliary_water.shutters, "WaterAuxShutters");
     line.set(&mut heat.oil.min, "OilMinTemperature");
     line.set(&mut heat.oil.max, "OilMaxTemperature");
@@ -466,7 +479,8 @@ fn diesel_shared(diesel: &mut Diesel, line: &Line) {
     line.set(&mut diesel.heater_max_temperature, "HeaterMaxTemperature");
     let power = line.or("NominalCoolingPower", 1235.0_f32);
     heat.power_factor = if power == 0.0 {
-        line.at().error("Engine: NominalCoolingPower=0: expected a power over 0; taken as 1235");
+        line.at()
+            .error("Engine: NominalCoolingPower=0: expected a power over 0; taken as 1235");
         1.0
     } else {
         1235.0 / power
@@ -481,7 +495,12 @@ pub(super) fn clutch(def: &mut FizDef, line: &Line) {
         line.set(&mut def.diesel.clutch_max_force, "engageMaxForce");
         line.set(&mut def.diesel.clutch_friction, "engagefriction");
     } else {
-        let keys = ["minVelfullengage", "engageDia", "engageMaxForce", "engagefriction"];
+        let keys = [
+            "minVelfullengage",
+            "engageDia",
+            "engageMaxForce",
+            "engagefriction",
+        ];
         line.unused(&keys, "the engine is no DieselEngine");
     }
 }
@@ -501,10 +520,12 @@ pub(super) fn diesel_list(def: &mut FizDef, line: &Line) {
         diesel.max_moment_revolutions = diesel.max_revolutions - 1.0 / 60.0;
     }
     // kW, and as much kWh in an hour
-    let power = diesel.max_revolutions * (diesel.max_revolutions_moment - diesel.standing_moment) * PI * 2.0 * 0.001;
+    let power =
+        diesel.max_revolutions * (diesel.max_revolutions_moment - diesel.standing_moment) * PI * 2.0 * 0.001;
     let fuel_density = 850.0; // g/l
     diesel.fuel_consumption = if diesel.max_revolutions == 0.0 {
-        line.at().error("DList: nmax=0: expected revolutions over 0; the engine burns no fuel");
+        line.at()
+            .error("DList: nmax=0: expected revolutions over 0; the engine burns no fuel");
         0.0
     } else {
         diesel.nominal_fuel_rate * power / fuel_density / diesel.max_revolutions

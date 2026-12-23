@@ -184,7 +184,11 @@ fn read(coupler: &mut Coupler, line: &Line, empty_mass: f64, max_force: f64) {
     let set = |target: &mut Couplings, key: &str| {
         if let Some(number) = line.get::<i32>(key) {
             // only AllowedFlag gives a meaning to a negative number
-            *target = if key == "AllowedFlag" { Couplings::from_number(number) } else { Couplings(number.cast_unsigned()) };
+            *target = if key == "AllowedFlag" {
+                Couplings::from_number(number)
+            } else {
+                Couplings(number.cast_unsigned())
+            };
         }
     };
     set(&mut coupler.automatic, "AutomaticFlag");
@@ -193,7 +197,10 @@ fn read(coupler: &mut Coupler, line: &Line, empty_mass: f64, max_force: f64) {
     set(&mut coupler.power, "PowerFlag");
     line.set(&mut coupler.control_type, "ControlType");
 
-    let sprung = matches!(coupler.kind, CouplerKind::Chain | CouplerKind::Screw | CouplerKind::Automatic);
+    let sprung = matches!(
+        coupler.kind,
+        CouplerKind::Chain | CouplerKind::Screw | CouplerKind::Automatic
+    );
     match coupler.kind {
         CouplerKind::Chain | CouplerKind::Screw | CouplerKind::Automatic => {
             coupler.draw_stiffness *= 1000.0;
@@ -227,7 +234,9 @@ fn read(coupler: &mut Coupler, line: &Line, empty_mass: f64, max_force: f64) {
     let category = line.text("BufferCategory").and_then(|name| {
         let category = BufferCategory::from_letter(name);
         if category.is_none() {
-            line.at().warning(format!("BuffCoupl BufferCategory={name}: expected one of A, B, C, L, P"));
+            line.at().warning(format!(
+                "BuffCoupl BufferCategory={name}: expected one of A, B, C, L, P"
+            ));
         }
         category
     });
@@ -238,7 +247,11 @@ fn read(coupler: &mut Coupler, line: &Line, empty_mass: f64, max_force: f64) {
         coupler.buffer_travel = category.rating().0;
     }
 
-    let kilo = |key: &str| line.get::<f64>(key).filter(|value| *value > 0.0).map(|value| value * 1000.0);
+    let kilo = |key: &str| {
+        line.get::<f64>(key)
+            .filter(|value| *value > 0.0)
+            .map(|value| value * 1000.0)
+    };
     coupler.given = CouplerOverrides {
         slack: line.get("Slack"),
         buffers_progression: line.get("ProgB"),
@@ -251,7 +264,11 @@ fn read(coupler: &mut Coupler, line: &Line, empty_mass: f64, max_force: f64) {
         crush_force: kilo("FcrushB"),
         solid_restitution: line.get("RestitutionSolid"),
     };
-    let number = |key: &str, scale: f64| line.get::<f64>(key).filter(|value| *value >= 0.0).map(|value| value * scale);
+    let number = |key: &str, scale: f64| {
+        line.get::<f64>(key)
+            .filter(|value| *value >= 0.0)
+            .map(|value| value * scale)
+    };
     coupler.crush = CrushOverrides {
         peak: number("FcrushPeak", 1000.0),
         plateau: number("FcrushPlateau", 1000.0),

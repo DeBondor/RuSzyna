@@ -64,40 +64,58 @@ pub(super) fn read(reader: &mut Reader, body: &Body, places: &mut Locations) {
     let mut stray = Stray::default();
     loop {
         let Some(token) = word(reader) else {
-            reader.report(Severity::Warning, "expected `endlocations`, but the text ends here");
+            reader.report(
+                Severity::Warning,
+                "expected `endlocations`, but the text ends here",
+            );
             break;
         };
         if token == "endlocations" {
             break;
         }
-        stray.end();
         match token.as_str() {
             "doors:" => each(reader, &token, |reader, along| {
                 let sides = value(reader, "the side of the door: left, right or both");
                 let on = |side: &str| sides == side || sides == "both";
                 if !on("left") && !on("right") {
-                    let fault = format!("expected the side of the door, left, right or both, found `{sides}`; there is no door");
+                    let fault = format!(
+                        "expected the side of the door, left, right or both, found `{sides}`; there is no door"
+                    );
                     reader.report(Severity::Error, fault);
                 }
                 if on("left") {
-                    places.doors.push(DoorPlace { side: Side::Left, place: [width * 0.5, height * 0.5, along] });
+                    places.doors.push(DoorPlace {
+                        side: Side::Left,
+                        place: [width * 0.5, height * 0.5, along],
+                    });
                 }
                 if on("right") {
                     // the height differs in the original too
-                    places.doors.push(DoorPlace { side: Side::Right, place: [width * -0.5, 2.0, along] });
+                    places.doors.push(DoorPlace {
+                        side: Side::Right,
+                        place: [width * -0.5, 2.0, along],
+                    });
                 }
                 places.speakers.push([0.0, 3.0, along]);
             }),
             "mirrors:" => each(reader, &token, |_, along| {
                 for (side, across) in [(Side::Left, 0.5), (Side::Right, -0.5)] {
                     let place = [width * across, height * 0.5, along];
-                    places.mirrors.push(MirrorPlace { side, is_front: along >= 0.0, place });
+                    places.mirrors.push(MirrorPlace {
+                        side,
+                        is_front: along >= 0.0,
+                        place,
+                    });
                 }
             }),
             "tractionmotors:" => each(reader, &token, |_, along| places.motors.push(along)),
             "bogies:" => each(reader, &token, |_, along| places.bogies.push(along)),
-            _ => stray.pass(reader, &token, "`locations:`"),
+            _ => {
+                stray.pass(reader, &token, "`locations:`");
+                continue;
+            }
         }
+        stray.end();
     }
 }
 
@@ -106,16 +124,22 @@ pub(super) fn each(reader: &mut Reader, what: &str, mut place: impl FnMut(&mut R
     let mut count = 0;
     loop {
         let Some(token) = word(reader) else {
-            reader.report(Severity::Error, format!("expected `end` after the places of `{what}`, but the text ends here"));
+            reader.report(
+                Severity::Error,
+                format!("expected `end` after the places of `{what}`, but the text ends here"),
+            );
             return;
         };
         if token == "end" {
             return;
         }
-        let along = number_of(&token, "a place along the vehicle, or `end`", reader) * -1.0;
+        let along = -number_of(&token, "a place along the vehicle, or `end`", reader);
         count += 1;
         if count == MAX_PLACES {
-            reader.report(Severity::Error, format!("more than {MAX_PLACES} places in `{what}`; the rest is left out"));
+            reader.report(
+                Severity::Error,
+                format!("more than {MAX_PLACES} places in `{what}`; the rest is left out"),
+            );
         }
         if count < MAX_PLACES {
             place(reader, along as f32);

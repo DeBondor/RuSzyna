@@ -20,7 +20,9 @@ impl Files for Disk {
 
 /// The folder a variable of the environment names, if it is there.
 pub fn folder(variable: &str) -> Option<PathBuf> {
-    std::env::var_os(variable).map(PathBuf::from).filter(|path| path.is_dir())
+    std::env::var_os(variable)
+        .map(PathBuf::from)
+        .filter(|path| path.is_dir())
 }
 
 /// The files with that ending, as the folder from `root`, with a `/` after it, and the name.
@@ -32,7 +34,9 @@ pub fn files(root: &Path, ending: &str) -> Vec<(String, String)> {
         .filter_map(|entry| {
             let path = entry.path().strip_prefix(root).ok()?.to_str()?.replace('\\', "/");
             let (folder, name) = path.rsplit_once('/')?;
-            name.to_ascii_lowercase().ends_with(ending).then(|| (format!("{folder}/"), name.to_owned()))
+            name.to_ascii_lowercase()
+                .ends_with(ending)
+                .then(|| (format!("{folder}/"), name.to_owned()))
         })
         .collect();
     found.sort();
@@ -66,7 +70,10 @@ impl Report {
         report.files[0] = 1;
         for fault in diagnostics.list() {
             let key = (fault.severity, kind(&fault.message));
-            let entry = report.kinds.entry(key).or_insert_with(|| (0, 1, fault.to_string()));
+            let entry = report
+                .kinds
+                .entry(key)
+                .or_insert_with(|| (0, 1, fault.to_string()));
             entry.0 += fault.count as usize;
         }
         for (place, severity) in [(1, Severity::Error), (2, Severity::Warning)] {
@@ -89,7 +96,11 @@ impl Report {
 
     /// How many faults of the severity there are.
     pub fn count(&self, severity: Severity) -> usize {
-        self.kinds.iter().filter(|((known, _), _)| *known == severity).map(|(_, (count, ..))| count).sum()
+        self.kinds
+            .iter()
+            .filter(|((known, _), _)| *known == severity)
+            .map(|(_, (count, ..))| count)
+            .sum()
     }
 
     /// Prints the numbers, and the kinds from the most common on.
@@ -102,7 +113,9 @@ impl Report {
             self.count(Severity::Info)
         );
         let mut kinds: Vec<_> = self.kinds.iter().collect();
-        kinds.sort_by_key(|((severity, _), (count, ..))| (std::cmp::Reverse(*severity), std::cmp::Reverse(*count)));
+        kinds.sort_by_key(|((severity, _), (count, ..))| {
+            (std::cmp::Reverse(*severity), std::cmp::Reverse(*count))
+        });
         for ((severity, kind), (count, files, example)) in kinds {
             println!("{severity} {count:6} in {files:4}  {kind}\n{:22}{example}", "");
         }
@@ -111,6 +124,10 @@ impl Report {
 
 /// The message without its numbers and its quoted words.
 fn kind(message: &str) -> String {
+    // to look into the faults one by one
+    if std::env::var_os("RSZ_EVERY_FAULT").is_some() {
+        return message.to_owned();
+    }
     let mut kind = String::new();
     let mut quoted = false;
     let mut value = false;

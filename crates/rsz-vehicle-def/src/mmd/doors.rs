@@ -25,15 +25,21 @@ data! {
 /// Reads the entry after its keyword, over what the `.fiz` says. An entry without its `}` ends before the first token which
 /// can't belong to it, so that the entries after it are read as ever.
 pub(super) fn read(reader: &mut Reader, doors: &Doors, wings: i32) -> Result<DoorWing, String> {
-    let mut wing =
-        DoorWing { number: 0, kind: doors.kind, range: doors.range, range_out: doors.range_out };
+    let mut wing = DoorWing {
+        number: 0,
+        kind: doors.kind,
+        range: doors.range,
+        range_out: doors.range_out,
+    };
     wing.number = reader.read("the number of the door wing").unwrap_or_default();
     if next(reader).as_deref() != Some("{") {
         return Err("no { after the wing number".to_owned());
     }
     let mut entries = Vec::new();
     loop {
-        let Some(key) = next(reader) else { return Err("no } after the keys".to_owned()) };
+        let Some(key) = next(reader) else {
+            return Err("no } after the keys".to_owned());
+        };
         if key == "}" {
             break;
         }
@@ -63,7 +69,11 @@ pub(super) fn read(reader: &mut Reader, doors: &Doors, wings: i32) -> Result<Doo
         }
         let number = value.parse::<f32>().ok().filter(|number| number.is_finite());
         let number = number.ok_or_else(|| format!("bad number \"{value}\" for \"{key}\""))?;
-        *(if key == "range:" { &mut wing.range } else { &mut wing.range_out }) = number;
+        *(if key == "range:" {
+            &mut wing.range
+        } else {
+            &mut wing.range_out
+        }) = number;
     }
     if wing.number < 1 || wing.number > wings {
         return Err(format!("no door wing {} among the door animations", wing.number));
@@ -73,11 +83,16 @@ pub(super) fn read(reader: &mut Reader, doors: &Doors, wings: i32) -> Result<Doo
 
 /// The kind named as `DoorOpenMethod` of the `.fiz`, in any case.
 fn kind(name: &str) -> Option<DoorKind> {
-    DoorKind::WORDS.iter().find(|(word, _)| word.eq_ignore_ascii_case(name)).map(|(_, kind)| *kind)
+    DoorKind::WORDS
+        .iter()
+        .find(|(word, _)| word.eq_ignore_ascii_case(name))
+        .map(|(_, kind)| *kind)
 }
 
 fn next(reader: &mut Reader) -> Option<String> {
-    reader.token_with(&Breaks::WORDS, Case::Kept).map(|token| token.text.to_owned())
+    reader
+        .token_with(&Breaks::WORDS, Case::Kept)
+        .map(|token| token.text.to_owned())
 }
 
 /// Reads the entry and keeps it; a later one for the same wing takes the place of the earlier one.
@@ -99,7 +114,11 @@ mod tests {
 
     /// The entry read over folding doors which turn by 80 degrees, and what follows it.
     fn read_entry(text: &str) -> (Result<DoorWing, String>, Vec<String>) {
-        let doors = Doors { kind: DoorKind::Fold, range: 80.0, ..Doors::default() };
+        let doors = Doors {
+            kind: DoorKind::Fold,
+            range: 80.0,
+            ..Doors::default()
+        };
         let diagnostics = Diagnostics::default();
         let mut reader = Reader::from_text(&NoFiles, "", "doors.mmd", text, &diagnostics);
         let wing = read(&mut reader, &doors, 4);
@@ -112,16 +131,40 @@ mod tests {
 
     #[test]
     fn an_entry_gives_the_wing_its_own_kind_range_and_plug_shift() {
-        let plug = DoorWing { number: 3, kind: DoorKind::Plug, range: 0.9, range_out: 0.06 };
+        let plug = DoorWing {
+            number: 3,
+            kind: DoorKind::Plug,
+            range: 0.9,
+            range_out: 0.06,
+        };
         assert_eq!(wing("3 { type: Plug range: 0.9 rangeout: 0.06 } endmodels"), plug);
     }
 
     #[test]
     fn the_keys_left_out_keep_the_values_of_the_fiz() {
-        let fiz = DoorWing { number: 4, kind: DoorKind::Fold, range: 80.0, range_out: 0.0 };
+        let fiz = DoorWing {
+            number: 4,
+            kind: DoorKind::Fold,
+            range: 80.0,
+            range_out: 0.0,
+        };
         assert_eq!(wing("4 { }"), fiz);
-        assert_eq!(wing("2 { type: ROTATE }"), DoorWing { number: 2, kind: DoorKind::Rotate, ..fiz.clone() });
-        assert_eq!(wing("1 { Range: -95 }"), DoorWing { number: 1, range: -95.0, ..fiz });
+        assert_eq!(
+            wing("2 { type: ROTATE }"),
+            DoorWing {
+                number: 2,
+                kind: DoorKind::Rotate,
+                ..fiz.clone()
+            }
+        );
+        assert_eq!(
+            wing("1 { Range: -95 }"),
+            DoorWing {
+                number: 1,
+                range: -95.0,
+                ..fiz
+            }
+        );
     }
 
     #[test]
@@ -129,9 +172,18 @@ mod tests {
         for (text, fault) in [
             ("3 type: Shift range: 0.65", "no { after the wing number"),
             ("3 { type: Roll range: 0.65 }", "unknown door type \"Roll\""),
-            ("3 { type: Shift range: 0,65 }", "bad number \"0,65\" for \"range:\""),
-            ("3 { type: Shift range: wide }", "bad number \"wide\" for \"range:\""),
-            ("3 { kind: Shift }", "no } after the keys, \"kind:\" is none of them"),
+            (
+                "3 { type: Shift range: 0,65 }",
+                "bad number \"0,65\" for \"range:\"",
+            ),
+            (
+                "3 { type: Shift range: wide }",
+                "bad number \"wide\" for \"range:\"",
+            ),
+            (
+                "3 { kind: Shift }",
+                "no } after the keys, \"kind:\" is none of them",
+            ),
             ("3 { type: Shift range: }", "no value for \"range:\""),
             ("3 { type: Shift range: 0.65", "no } after the keys"),
             ("5 { }", "no door wing 5 among the door animations"),

@@ -74,7 +74,10 @@ fn text(json: &str) -> (String, String) {
             }
             continue;
         }
-        let dot = matches!(name.as_str(), "Param" | "BuffCoupl" | "BuffCoupl1" | "BuffCoupl2" | "Cntrl");
+        let dot = matches!(
+            name.as_str(),
+            "Param" | "BuffCoupl" | "BuffCoupl1" | "BuffCoupl2" | "Cntrl"
+        );
         text += &format!("{name}{}", if dot { '.' } else { ':' });
         for (key, value) in section.as_object().into_iter().flatten() {
             if let Some(value) = value.as_str() {
@@ -83,7 +86,12 @@ fn text(json: &str) -> (String, String) {
         }
         text.push('\n');
         for row in section["rows"].as_array().into_iter().flatten() {
-            let words: Vec<&str> = row.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let words: Vec<&str> = row
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
             text += &words.join(" ");
             text.push('\n');
         }
@@ -99,7 +107,12 @@ fn differences(a: &Value, b: &Value, path: &str, found: &mut Vec<String>) {
     match (a, b) {
         (Value::Object(a), Value::Object(b)) if a.len() == b.len() => {
             for (key, value) in a {
-                differences(value, b.get(key).unwrap_or(&Value::Null), &format!("{path}.{key}"), found);
+                differences(
+                    value,
+                    b.get(key).unwrap_or(&Value::Null),
+                    &format!("{path}.{key}"),
+                    found,
+                );
             }
         }
         (a, b) if a != b => found.push(format!("{path}: snapshot {a}, file {b}")),
@@ -129,7 +142,11 @@ fn the_snapshots_of_the_original_read_as_their_files() {
         let (source, text) = text(&std::fs::read_to_string(path).unwrap());
         let diagnostics = Diagnostics::default();
         let def = read_fiz_text(&NoFiles, "", &source, &text, &diagnostics);
-        let errors: Vec<_> = diagnostics.list().into_iter().filter(|fault| fault.severity == Severity::Error).collect();
+        let errors: Vec<_> = diagnostics
+            .list()
+            .into_iter()
+            .filter(|fault| fault.severity == Severity::Error)
+            .collect();
         assert!(errors.is_empty(), "{errors:?}");
         // what the test of the C++ asks of every one of them
         assert!(def.body.empty_mass > 0.0 && def.body.max_speed > 0.0, "{source}");
@@ -152,5 +169,8 @@ fn the_snapshots_of_the_original_read_as_their_files() {
             println!("{source}:\n  {}", found.join("\n  "));
         }
     }
-    println!("{} snapshots: {same} as their files, {other} differ, {absent} have no file", paths.len());
+    println!(
+        "{} snapshots: {same} as their files, {other} differ, {absent} have no file",
+        paths.len()
+    );
 }

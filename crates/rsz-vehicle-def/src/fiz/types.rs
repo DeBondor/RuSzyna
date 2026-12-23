@@ -119,7 +119,11 @@ impl Couplings {
     /// From the number of a definition. A negative one means a permanent coupling besides.
     pub fn from_number(number: i32) -> Self {
         let bits = Self(number.unsigned_abs());
-        if number < 0 { bits.with(Self::PERMANENT) } else { bits }
+        if number < 0 {
+            bits.with(Self::PERMANENT)
+        } else {
+            bits
+        }
     }
 }
 
@@ -142,7 +146,10 @@ impl Curve {
 
     /// Adds a point; of two with the same argument the first one stays.
     pub fn insert(&mut self, argument: f64, value: f64) -> bool {
-        match self.points.binary_search_by(|(known, _)| known.total_cmp(&argument)) {
+        match self
+            .points
+            .binary_search_by(|(known, _)| known.total_cmp(&argument))
+        {
             Ok(_) => false,
             Err(place) => {
                 self.points.insert(place, (argument, value));

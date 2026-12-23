@@ -222,13 +222,21 @@ data! {
 
 /// How many driving axles the arrangement has: each letter counts for its place in the alphabet.
 fn powered_axles(arrangement: &str) -> i32 {
-    let sum: usize = arrangement.bytes().filter(u8::is_ascii_uppercase).map(|letter| usize::from(letter - b'A') + 1).sum();
+    let sum: usize = arrangement
+        .bytes()
+        .filter(u8::is_ascii_uppercase)
+        .map(|letter| usize::from(letter - b'A') + 1)
+        .sum();
     i32::try_from(sum).unwrap_or(i32::MAX)
 }
 
 /// How many idle axles the arrangement has: each digit counts for itself.
 fn idle_axles(arrangement: &str) -> i32 {
-    let sum: usize = arrangement.bytes().filter(u8::is_ascii_digit).map(|digit| usize::from(digit - b'0')).sum();
+    let sum: usize = arrangement
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .map(|digit| usize::from(digit - b'0'))
+        .sum();
     i32::try_from(sum).unwrap_or(i32::MAX)
 }
 
@@ -245,13 +253,16 @@ pub(super) fn param(def: &mut FizDef, line: &Line) {
     let category = line.text("Category").unwrap_or("none");
     body.category = Category::from_word(category).unwrap_or_default();
     if body.category == Category::Unknown {
-        line.at().error(format!("Param. Category={category}: expected one of train, road, unimog, ship"));
+        line.at().error(format!(
+            "Param. Category={category}: expected one of train, road, unimog, ship"
+        ));
     }
     // the numbers of the types the original once had are common, and mean nothing there either
     let kind = line.text("Type").map(str::to_ascii_lowercase).unwrap_or_default();
     body.kind = TrainKind::from_word(&kind).unwrap_or_default();
     if body.kind == TrainKind::Generic && !kind.is_empty() && kind != "none" {
-        line.at().info(format!("Param. Type={kind} has no special treatment"));
+        line.at()
+            .info(format!("Param. Type={kind} has no special treatment"));
     }
     if body.kind == TrainKind::Emu {
         def.series.min_current_low = 1;
@@ -270,17 +281,26 @@ pub(super) fn listed_f64(text: &str, default: f64, key: &str, at: &At) -> f64 {
 
 /// A whole number at the start of an entry of a list, or the default with an error.
 pub(super) fn listed_i32(text: &str, default: i32, key: &str, at: &At) -> i32 {
-    leading_i64(text).and_then(|(value, _)| i32::try_from(value).ok()).unwrap_or_else(|| {
-        at.error(format!("{key}: `{text}` isn't a number, {default} used instead"));
-        default
-    })
+    leading_i64(text)
+        .and_then(|(value, _)| i32::try_from(value).ok())
+        .unwrap_or_else(|| {
+            at.error(format!("{key}: `{text}` isn't a number, {default} used instead"));
+            default
+        })
 }
 
 pub(super) fn load(def: &mut FizDef, line: &Line) {
     let load = &mut def.load;
     let accepted = line.list("LoadAccepted", ',');
     if accepted.is_empty() {
-        let keys = ["LoadMinOffset", "MaxLoad", "LoadQ", "OverLoadFactor", "LoadSpeed", "UnLoadSpeed"];
+        let keys = [
+            "LoadMinOffset",
+            "MaxLoad",
+            "LoadQ",
+            "OverLoadFactor",
+            "LoadSpeed",
+            "UnLoadSpeed",
+        ];
         line.unused(&keys, "there is no LoadAccepted");
         return;
     }
@@ -291,7 +311,10 @@ pub(super) fn load(def: &mut FizDef, line: &Line) {
         if let Some(offset) = offsets.next() {
             min_offset = listed_f64(offset, f64::from(min_offset), "LoadMinOffset", line.at()) as f32;
         }
-        load.accepted.push(AcceptedLoad { name: name.to_lowercase(), min_offset });
+        load.accepted.push(AcceptedLoad {
+            name: name.to_lowercase(),
+            min_offset,
+        });
     }
     line.set(&mut load.max, "MaxLoad");
     line.set(&mut load.quantity, "LoadQ");
@@ -319,7 +342,11 @@ pub(super) fn dimensions(def: &mut FizDef, line: &Line) {
     line.set(&mut body.centre_of_gravity, "CoGH");
     body.drag = line.or("Cx", 0.3);
     // a flat wagon is as high as its floor; for others 0 is what older definitions count on
-    body.floor = if body.height <= 2.0 { body.height as f32 } else { 0.0 };
+    body.floor = if body.height <= 2.0 {
+        body.height as f32
+    } else {
+        0.0
+    };
     line.set(&mut body.floor, "Floor");
 }
 
@@ -332,7 +359,9 @@ pub(super) fn wheels(def: &mut FizDef, line: &Line) {
     line.set(&mut wheels.inertia, "AIM");
     line.set(&mut wheels.axle_arrangement, "Axle");
     wheels.powered_axles = powered_axles(&wheels.axle_arrangement);
-    wheels.axles = wheels.powered_axles.saturating_add(idle_axles(&wheels.axle_arrangement));
+    wheels.axles = wheels
+        .powered_axles
+        .saturating_add(idle_axles(&wheels.axle_arrangement));
     wheels.roller_bearings = line.text("BearingType") == Some("Roll");
     wheels.polach.enabled = line.text("AdhesionModel") == Some("Polach");
     line.set(&mut wheels.bogie_axle_distance, "Ad");

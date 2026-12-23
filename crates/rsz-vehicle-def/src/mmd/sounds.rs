@@ -9,7 +9,7 @@ use rsz_text::{Reader, Severity};
 use super::locations::{Locations, clatter_range, each};
 use super::slots::{At, Section, Slot, SoundSlot, by_key};
 use super::walk::{Stray, value, word};
-use crate::fiz::{Category, EngineKind, FizDef};
+use crate::fiz::{EngineKind, FizDef};
 use crate::macros::data;
 use crate::sound::{self, Form, Formula, Placement, SoundDef, soundproofing};
 
@@ -117,7 +117,8 @@ impl<'f> SoundReader<'f> {
         for list in [&mut self.motors, &mut self.ac_motors, &mut self.blowers] {
             list.extend_from_slice(motors);
         }
-        self.bogies.extend_from_slice(self.locations.bogies.get(bogies..).unwrap_or_default());
+        self.bogies
+            .extend_from_slice(self.locations.bogies.get(bogies..).unwrap_or_default());
     }
 
     /// `sounds:`
@@ -131,8 +132,13 @@ impl<'f> SoundReader<'f> {
             if token == "endsounds" {
                 break;
             }
-            if matches!(token.as_str(), "engine:" | "tractionmotor:" | "tractionacmotor:") && self.fiz.body.power <= 0.0 {
-                reader.report(Severity::Info, format!("`{token}` is left out, for the vehicle has no power"));
+            if matches!(token.as_str(), "engine:" | "tractionmotor:" | "tractionacmotor:")
+                && self.fiz.body.power <= 0.0
+            {
+                reader.report(
+                    Severity::Info,
+                    format!("`{token}` is left out, for the vehicle has no power"),
+                );
                 stray.quiet();
                 continue;
             }
@@ -151,7 +157,9 @@ impl<'f> SoundReader<'f> {
 
     /// Reads the sound of the device with that key. Tells whether there is one.
     pub fn device(&mut self, reader: &mut Reader, section: Section, key: &str) -> bool {
-        let Some(slot) = by_key(section, key) else { return false };
+        let Some(slot) = by_key(section, key) else {
+            return false;
+        };
         let at = reader.location();
         let sound = sound::read(reader, slot.form, self.before(slot));
         let sound = self.after(slot, sound);
@@ -159,14 +167,23 @@ impl<'f> SoundReader<'f> {
         if matches!(&places, Places::At(places) if places.is_empty()) || places == Places::Pantographs(0) {
             let missing = match slot.at {
                 At::Pantographs => "`pantfactors:` for a vehicle with pantographs",
+                At::Blowers => "`tractionmotors:` in `locations:`, but a `tractionmotor:`",
                 At::Mirrors => "`mirrors:` in `locations:`",
                 _ => "`doors:` in `locations:`",
             };
-            let fault = format!("`{}` has no place to sound at, for there is no {missing} before it", slot.key);
+            let fault = format!(
+                "`{}` has no place to sound at, for there is no {missing} before it",
+                slot.key
+            );
             reader.diagnostics().report(Severity::Warning, at, fault);
             return true;
         }
-        if self.sounds.devices.insert(slot.slot, DeviceSound { sound, places }).is_some() {
+        if self
+            .sounds
+            .devices
+            .insert(slot.slot, DeviceSound { sound, places })
+            .is_some()
+        {
             let fault = format!("`{}` is given more than once; the last one counts", slot.key);
             reader.diagnostics().report(Severity::Info, at, fault);
         }
@@ -176,15 +193,25 @@ impl<'f> SoundReader<'f> {
     /// The sound as it is before it is read.
     fn before(&self, slot: &Slot) -> SoundDef {
         let body = &self.fiz.body;
-        let mut sound = SoundDef { placement: Some(slot.placement), range: Some(slot.range), ..SoundDef::default() };
+        let mut sound = SoundDef {
+            placement: Some(slot.placement),
+            range: Some(slot.range),
+            ..SoundDef::default()
+        };
         match slot.slot {
             SoundSlot::Loading | SoundSlot::Unloading => {
                 // under 0: everywhere in that distance alike
-                sound.range = Some((body.length * 0.5 * -1.0) as f32);
+                sound.range = Some(-(body.length * 0.5) as f32);
             }
             SoundSlot::Transmission => {
-                sound.amplitude = Formula { factor: 0.029, offset: 0.1 };
-                sound.frequency = Formula { factor: 0.005, offset: 1.0 };
+                sound.amplitude = Formula {
+                    factor: 0.029,
+                    offset: 0.1,
+                };
+                sound.frequency = Formula {
+                    factor: 0.005,
+                    offset: 1.0,
+                };
             }
             SoundSlot::BrakeRelease => sound.amplitude.factor = 20.0,
             SoundSlot::RunningNoise => sound.chunk_range = body.max_speed as i32,
@@ -200,7 +227,12 @@ impl<'f> SoundReader<'f> {
         let power = fiz.engine.max_revolutions * 60.0 + fiz.body.power * 3.0;
         let per = |factor: &mut f32, divisor: f64| *factor = (f64::from(*factor) / divisor) as f32;
         match slot.slot {
-            SoundSlot::Engine if fiz.engine.kind.is_diesel_or_electric() => {}
+            // the sound of these goes by the revolutions alone
+            SoundSlot::Engine
+                if matches!(
+                    fiz.engine.kind,
+                    EngineKind::DieselEngine | EngineKind::DieselElectric
+                ) => {}
             SoundSlot::Engine | SoundSlot::TractionMotor => sound.amplitude.factor /= power as f32,
             SoundSlot::MotorBlower => {
                 let blowers = f64::from(fiz.engine.motor_blowers.speed);
@@ -228,7 +260,10 @@ impl<'f> SoundReader<'f> {
             SoundSlot::ClutchSlip => per(&mut sound.frequency.factor, 1.0 + fiz.engine.max_revolutions),
             SoundSlot::BrakeSqueal if sound.amplitude.factor > 10.0 => {
                 // an old way to write from which force on it squeals
-                sound.amplitude = Formula { factor: 1.0, offset: 0.0 };
+                sound.amplitude = Formula {
+                    factor: 1.0,
+                    offset: 0.0,
+                };
             }
             _ => {}
         }
@@ -245,7 +280,7 @@ impl<'f> SoundReader<'f> {
     fn places(&mut self, slot: &Slot, sound: &SoundDef) -> Places {
         let body = &self.fiz.body;
         let offset = sound.offset.unwrap_or_default();
-        let mut along = |list: &mut Vec<f32>, is_empty: bool| {
+        let along = |is_empty: bool, list: &mut Vec<f32>| {
             if is_empty {
                 // the only one is where the sound says
                 list.push(offset[2]);
@@ -258,15 +293,17 @@ impl<'f> SoundReader<'f> {
             At::Origin => vec![offset],
             At::Middle if offset == [0.0; 3] => vec![[0.0, body.height as f32 * 0.5, 0.0]],
             At::Middle => vec![offset],
-            At::Couplers => [0.5, -0.5].map(|end| [0.0, 1.0, body.length as f32 * end]).to_vec(),
+            At::Couplers => [0.5, -0.5]
+                .map(|end| [0.0, 1.0, body.length as f32 * end])
+                .to_vec(),
             At::Doors => self.locations.doors.iter().map(|door| door.place).collect(),
             At::Speakers => self.locations.speakers.clone(),
             At::Mirrors => self.locations.mirrors.iter().map(|mirror| mirror.place).collect(),
-            At::Motors => along(&mut self.motors, self.motors.is_empty()),
-            At::AcMotors => along(&mut self.ac_motors, self.ac_motors.is_empty()),
+            At::Motors => along(self.motors.is_empty(), &mut self.motors),
+            At::AcMotors => along(self.ac_motors.is_empty(), &mut self.ac_motors),
             // it asks for the motors, not for the blowers
-            At::Blowers => along(&mut self.blowers, self.motors.is_empty()),
-            At::Bogies => along(&mut self.bogies, self.bogies.is_empty()),
+            At::Blowers => along(self.motors.is_empty(), &mut self.blowers),
+            At::Bogies => along(self.bogies.is_empty(), &mut self.bogies),
             At::Pantographs => return Places::Pantographs(self.pantographs),
         })
     }
@@ -305,24 +342,40 @@ impl<'f> SoundReader<'f> {
                 "destination:" => &mut announcements.destination,
                 "chime:" => &mut announcements.chime,
                 _ => {
-                    reader.report(Severity::Warning, format!("`{key}` is unknown in `announcements:`"));
+                    reader.report(
+                        Severity::Warning,
+                        format!("`{key}` is unknown in `announcements:`"),
+                    );
                     value(reader, "its value");
                     continue;
                 }
             };
-            let device =
-                SoundDef { placement: Some(Placement::Engine), range: Some(50.0), ..SoundDef::default() };
+            let device = SoundDef {
+                placement: Some(Placement::Engine),
+                range: Some(50.0),
+                ..SoundDef::default()
+            };
             *target = Some(sound::read(reader, Form::default(), device));
         }
-        let Announcements { approaching, current, next, destination, chime, soundproofing } = announcements;
-        for sound in [approaching, current, next, destination, chime].into_iter().flatten() {
+        let Announcements {
+            approaching,
+            current,
+            next,
+            destination,
+            chime,
+            soundproofing,
+        } = announcements;
+        for sound in [approaching, current, next, destination, chime]
+            .into_iter()
+            .flatten()
+        {
             sound.soundproofing = sound.soundproofing.or(*soundproofing);
         }
     }
 
     /// Gives a rail vehicle the sounds every one has when the file has none.
     pub fn add_defaults(&mut self) {
-        if self.fiz.body.category != Category::Train {
+        if self.fiz.body.category.flag() & 1 == 0 {
             return;
         }
         let powered = self.fiz.body.power > 0.0;
@@ -338,13 +391,26 @@ impl<'f> SoundReader<'f> {
             (true, SoundSlot::WheelFlat, "lomotpodkucia"),
             (true, SoundSlot::Curve, "curve"),
         ] {
-            if !needed || self.sounds.get(slot).is_some_and(|device| !device.sound.is_empty()) {
+            if !needed
+                || self
+                    .sounds
+                    .get(slot)
+                    .is_some_and(|device| !device.sound.is_empty())
+            {
                 continue;
             }
             let device = slot.slot();
-            let mut sound = SoundDef { main: SoundDef::single(name).main, ..self.before(device) };
+            let mut sound = SoundDef {
+                main: SoundDef::single(name).main,
+                ..self.before(device)
+            };
             match slot {
-                SoundSlot::WheelFlat => sound.frequency = Formula { factor: 0.23, offset: 0.0 },
+                SoundSlot::WheelFlat => {
+                    sound.frequency = Formula {
+                        factor: 0.23,
+                        offset: 0.0,
+                    }
+                }
                 // the volume of `unbrake:` is set only as its key is read
                 SoundSlot::BrakeRelease => sound.amplitude = Formula::default(),
                 _ => {}
@@ -352,12 +418,5 @@ impl<'f> SoundReader<'f> {
             let places = self.places(device, &sound);
             self.sounds.devices.insert(slot, DeviceSound { sound, places });
         }
-    }
-}
-
-impl EngineKind {
-    /// Its sound goes by the revolutions alone.
-    fn is_diesel_or_electric(self) -> bool {
-        matches!(self, Self::Diesel | Self::DieselElectric)
     }
 }

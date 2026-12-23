@@ -23,7 +23,10 @@ impl Stray {
     /// The word means nothing in `place`.
     pub fn pass(&mut self, reader: &Reader, word: &str, place: &str) {
         if !std::mem::replace(&mut self.running, true) {
-            reader.report(Severity::Warning, format!("`{word}` means nothing in {place}; passed over"));
+            reader.report(
+                Severity::Warning,
+                format!("`{word}` means nothing in {place}; passed over"),
+            );
         }
     }
 }
@@ -37,7 +40,10 @@ pub(crate) fn word(reader: &mut Reader) -> Option<String> {
 pub(crate) fn value(reader: &mut Reader, what: &str) -> String {
     let value = word(reader);
     value.unwrap_or_else(|| {
-        reader.report(Severity::Error, format!("expected {what}, but the text ends here"));
+        reader.report(
+            Severity::Error,
+            format!("expected {what}, but the text ends here"),
+        );
         String::new()
     })
 }
@@ -49,7 +55,10 @@ pub(crate) fn value_cased(reader: &mut Reader, what: &str) -> String {
 
 /// The name of a file in the folder of the vehicle: in lower case, with `/` between the folders and none before them.
 pub(crate) fn file(reader: &mut Reader, what: &str) -> String {
-    value(reader, what).replace('\\', "/").trim_start_matches('/').to_owned()
+    value(reader, what)
+        .replace('\\', "/")
+        .trim_start_matches('/')
+        .to_owned()
 }
 
 /// The next number, 0 with a fault if it is something else.
@@ -59,5 +68,7 @@ pub(crate) fn number<T: rsz_text::FromToken + Default>(reader: &mut Reader, what
 
 /// A key of a block in braces, whose values may be lists in brackets.
 pub(crate) fn key(reader: &mut Reader) -> Option<String> {
-    reader.token_with(&Breaks::VECTORS, Case::Lower).map(|token| token.text.to_owned())
+    reader
+        .token_with(&Breaks::VECTORS, Case::Lower)
+        .map(|token| token.text.to_owned())
 }

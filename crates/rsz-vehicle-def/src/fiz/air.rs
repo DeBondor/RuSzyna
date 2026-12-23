@@ -91,7 +91,12 @@ impl Compressor {
     /// everything is 0.
     pub fn preset(&self, position: i32) -> CompressorPreset {
         match usize::try_from(position) {
-            Ok(0) => CompressorPreset { allow: 0.0, speed_factor: 1.0, min_factor: 1.0, max_factor: 1.0 },
+            Ok(0) => CompressorPreset {
+                allow: 0.0,
+                speed_factor: 1.0,
+                min_factor: 1.0,
+                max_factor: 1.0,
+            },
             Ok(position) => self.presets.get(position - 1).cloned().unwrap_or_default(),
             Err(_) => CompressorPreset::default(),
         }

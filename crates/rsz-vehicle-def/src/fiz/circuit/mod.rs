@@ -170,8 +170,9 @@ impl Section {
 }
 
 /// The marks at the end of the lists. Any of them ends the list being read.
-const LIST_ENDS: [&str; 9] =
-    ["END-GM", "END-GIL", "END-EXM", "END-TG", "END-EXS", "END-FRH", "END-LSCH", "END-ALT", "END-DXS"];
+const LIST_ENDS: [&str; 9] = [
+    "END-GM", "END-GIL", "END-EXM", "END-TG", "END-EXS", "END-FRH", "END-LSCH", "END-ALT", "END-DXS",
+];
 
 /// The lines of a main circuit, kept until all of the file is read.
 #[derive(Default)]
@@ -210,7 +211,9 @@ impl Lines {
     /// The circuit the lines describe; none if they don't have the section which decides on one.
     pub fn read(self, diagnostics: &Diagnostics) -> Option<Circuit> {
         let has = |wanted: &[Section]| {
-            self.lines.iter().any(|(_, line)| Section::of(line).is_some_and(|(_, section)| wanted.contains(&section)))
+            self.lines
+                .iter()
+                .any(|(_, line)| Section::of(line).is_some_and(|(_, section)| wanted.contains(&section)))
         };
         let mut circuit = if has(&[Section::Exciter]) {
             Circuit::Exciter(Box::default())
@@ -222,7 +225,10 @@ impl Lines {
             Circuit::Selective(Box::default())
         } else {
             if let Some((place, line)) = self.lines.first() {
-                let at = At { place: place.clone(), diagnostics };
+                let at = At {
+                    place: place.clone(),
+                    diagnostics,
+                };
                 let name = Section::of(line).map_or("", |(name, _)| name);
                 at.warning(format!(
                     "{name} left out: a main circuit needs one of Exciter:, MainGenerator:, Alternator:, DEExcitation: or DEMotors:"
@@ -233,13 +239,18 @@ impl Lines {
         // the list being read; a list of another circuit is passed over
         let mut list: Option<(&'static str, Section)> = None;
         for (place, text) in &self.lines {
-            let at = At { place: place.clone(), diagnostics };
+            let at = At {
+                place: place.clone(),
+                diagnostics,
+            };
             if list.is_some() && ends_list(text) {
                 list = None;
             } else if let Some((name, section)) = Section::of(text) {
                 let line = Line::new(name, text, at.clone());
                 if !circuit.read_section(section, &line) {
-                    at.warning(format!("{name} is of another main circuit than the one of this vehicle; it is left out"));
+                    at.warning(format!(
+                        "{name} is of another main circuit than the one of this vehicle; it is left out"
+                    ));
                     if section.is_list() {
                         list = Some((name, section));
                     }
@@ -288,7 +299,9 @@ impl Circuit {
         match result {
             Ok(()) => Some(self),
             Err(what) => {
-                at.error(format!("{name} the main circuit needs {what}; the vehicle runs without it"));
+                at.error(format!(
+                    "{name} the main circuit needs {what}; the vehicle runs without it"
+                ));
                 None
             }
         }
@@ -318,7 +331,10 @@ impl GroupedMotors {
         if i32::try_from(self.groups.motors()) == Ok(vehicle.powered_axles) {
             return Ok(());
         }
-        Err(format!("as many motors in MotorGroups: as powered axles, {}", vehicle.powered_axles))
+        Err(format!(
+            "as many motors in MotorGroups: as powered axles, {}",
+            vehicle.powered_axles
+        ))
     }
 
     /// What a circuit whose regulator holds the rack of the governor needs besides.
@@ -345,7 +361,9 @@ impl AlternatorCircuit {
     fn missing(&self, vehicle: &Vehicle) -> Missing {
         need(vehicle.diesel_electric, "EngineType=DieselElectric")?;
         need(
-            self.alternator.limit.len() > 1 && self.alternator.efficiency > 0.0 && self.alternator.rated_speed > 0.0,
+            self.alternator.limit.len() > 1
+                && self.alternator.efficiency > 0.0
+                && self.alternator.rated_speed > 0.0,
             "AlternatorLimit: of two rows or more",
         )?;
         need(
@@ -364,7 +382,10 @@ impl ExciterCircuit {
             && exciter.tacho_flux.points().len() > 1
             && !exciter.steps.is_empty()
             && exciter.potentiometer > 0.0;
-        need(self.motors.is_defined() && excited, "TractionMotor:, MotorGroups: and Exciter: with its tables")?;
+        need(
+            self.motors.is_defined() && excited,
+            "TractionMotor:, MotorGroups: and Exciter: with its tables",
+        )?;
         need(vehicle.governor, "DieselTorqueModel=Yes")?;
         self.motors.fields_ahead()?;
         need(vehicle.fill_steps > 0, "GovernorDroop and DieselFillSteps:")?;
@@ -380,7 +401,10 @@ impl ExciterCircuit {
             exciter.pile_min_resistance > 0.0 && exciter.pile_max_resistance >= exciter.pile_min_resistance,
             "PileMinRes over 0 and PileMaxRes not under it in PileRegulator:",
         )?;
-        need(exciter.separate_series_resistor > 0.0, "SeparateSeriesRes in Exciter:")?;
+        need(
+            exciter.separate_series_resistor > 0.0,
+            "SeparateSeriesRes in Exciter:",
+        )?;
         need(
             exciter.shunt_series_resistor + exciter.feedback_resistor > 0.0,
             "ShuntSeriesRes or FeedbackRes in Exciter:",
