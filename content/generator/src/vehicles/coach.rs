@@ -101,7 +101,7 @@ pub fn exterior() -> Model {
             let (a, b) = (c - PANE.0, c + PANE.0);
             glass.sheet(
                 [v(x, a, PANE.1), v(x, b, PANE.1), v(x, b, PANE.2), v(x, a, PANE.2)],
-                paint(cell::WINDOW_DARK),
+                paint(cell::GLASS),
             );
         }
     }

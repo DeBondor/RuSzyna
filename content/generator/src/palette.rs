@@ -55,6 +55,8 @@ pub mod cell {
     pub const DOOR_WOOD: u8 = 45;
     pub const CONCRETE: u8 = 46;
     pub const SIGNAL_GREY: u8 = 47;
+    /// Glass one looks through; only the skins of vehicles have it.
+    pub const GLASS: u8 = 48;
 }
 
 /// What the cells look like in the scenery.

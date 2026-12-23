@@ -531,7 +531,7 @@ fn headlamps(number: usize, sign: f64) -> Vec<Part> {
 /// All panes, in one part which is drawn after everything else.
 fn glass() -> Part {
     let mut p = part("szyby").glass();
-    let dark = paint(cell::WINDOW_DARK);
+    let dark = paint(cell::GLASS);
     let (narrow, nose) = FRONT;
     let up = v(0.0, -LEAN, SIDE.1 - SILL).unit();
     for [l, b, r, t] in PANES {

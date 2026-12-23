@@ -137,6 +137,8 @@ pub fn picture(l: &Livery) -> Image {
         colours[usize::from(which)] = colour;
     }
     let mut p = palette(&colours);
+    let (glass, side) = (i64::from(cell::GLASS), p.width as i64 / 16);
+    p.rect(glass % 8 * side, glass / 8 * side, side, side, [44, 54, 64, 90]);
     let letters = solid([250, 246, 232]);
     p.rect(128, 0, 128, 32, solid(l.body));
     p.text_in([130, 2, 124, 28], l.name, letters);
