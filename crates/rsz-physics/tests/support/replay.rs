@@ -16,6 +16,10 @@ use super::columns::{self, Column, Number};
 use super::operations::operate;
 use super::scenario::Scenario;
 
+/// Less than this apart is as good as the same, in whatever unit: the ice on a brake melts to 1e-20 of it, and the last bits of
+/// that say nothing.
+const NOTHING: f64 = 1e-12;
+
 /// A value which isn't the same.
 #[derive(Clone, Debug)]
 pub struct Apart {
@@ -67,6 +71,9 @@ impl Difference {
         self.largest = self.largest.max(theirs.abs());
         if ours.is(theirs) {
             self.exact += 1;
+            return;
+        }
+        if (ours.double() - theirs).abs() < NOTHING {
             return;
         }
         let (frame, time, vehicle) = place();

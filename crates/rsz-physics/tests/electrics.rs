@@ -20,8 +20,6 @@ mod genset;
 mod interlock;
 #[path = "electrics/mains.rs"]
 mod mains;
-#[path = "electrics/reference.rs"]
-mod reference;
 #[path = "electrics/speed.rs"]
 mod speed;
 #[allow(dead_code)]

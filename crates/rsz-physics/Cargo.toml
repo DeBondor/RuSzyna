@@ -22,6 +22,12 @@ serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+# a comparison without anything to compare with has to count as ignored, which a test of the usual harness can't say
+libtest-mimic = "0.8.2"
 postcard.workspace = true
 proptest.workspace = true
 rsz-text.workspace = true
+
+[[test]]
+name = "reference"
+harness = false

@@ -2,17 +2,15 @@
 //! Every vehicle of a real installation in a train of its own, with all its switches worked at random: nothing panics, every
 //! number stays one, and pressures and speeds stay such as trains have.
 
-mod support;
-
 use std::collections::BTreeMap;
 
 use rayon::prelude::*;
 use rsz_physics::Vehicle;
 use rsz_physics::rig::Rig;
-use support::columns::{self, Column, Number};
-use support::random::scenario;
-use support::scenario::Scenario;
-use support::{folder, vehicles};
+use crate::support::columns::{self, Column, Number};
+use crate::support::random::scenario;
+use crate::support::scenario::Scenario;
+use crate::support::{folder, vehicles};
 
 /// How long each train goes \[s\].
 const SECONDS: f64 = 10.0;

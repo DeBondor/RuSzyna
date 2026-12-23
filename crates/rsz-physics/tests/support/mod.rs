@@ -9,6 +9,7 @@ pub mod random;
 pub mod replay;
 pub mod scenario;
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -114,4 +115,16 @@ fn readable(installation: &Path, paths: Vec<String>) -> Vec<random::Kind> {
     use rayon::prelude::*;
     let read = |path: String| definition(installation, &path).ok().map(|kind| (path, kind));
     paths.into_par_iter().filter_map(read).collect()
+}
+
+/// The numbers the original wrote of a vehicle it put down, by their names (`params` of `run.sh`).
+pub fn written(path: &Path) -> Result<HashMap<String, f64>, String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    // the names of the files in it aren't always UTF-8
+    let text = String::from_utf8_lossy(&bytes);
+    let value = |line: &str| {
+        let (name, value) = line.split_once('=')?;
+        Some((name.to_owned(), value.parse().ok()?))
+    };
+    Ok(text.lines().filter_map(value).collect())
 }

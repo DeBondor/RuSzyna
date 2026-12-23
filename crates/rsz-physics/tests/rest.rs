@@ -32,8 +32,6 @@ mod doors;
 mod loads;
 #[path = "rest/pushing.rs"]
 mod pushing;
-#[path = "rest/reference.rs"]
-mod reference;
 #[path = "rest/road.rs"]
 mod road;
 #[path = "rest/wrecks.rs"]

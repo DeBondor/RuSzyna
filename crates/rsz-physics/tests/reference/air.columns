@@ -1,4 +1,4 @@
-# What tests/air_reference.rs compares besides
+# What the scenarios named after this part are run for besides columns.txt
 brakePipe.pressure
 brakePipe.reservoir.Vol
 mainPipe.pressure
