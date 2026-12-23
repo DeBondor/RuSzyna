@@ -13,8 +13,9 @@ use crate::pipelines::module;
 use crate::shaders::{Base, Program, wgsl};
 use crate::targets::{DEPTH, TEXTURE, depth_attachment, picture};
 
-use super::panes::{Atlas, MOST_PANES, Pane, Panes};
-use super::{Blade, WetCab, WindscreenSettings};
+use super::forces::{Fall, LEAST_DROP, blade_on, forces};
+use super::panes::{Atlas, MOST_PANES, Panes};
+use super::{WetCab, WindscreenSettings};
 
 const RULES: &str = wgsl!("windscreen/rules");
 pub(super) const WATER: Program = Program::new("water", Base::None, &[RULES, wgsl!("windscreen/water")]);
@@ -24,17 +25,11 @@ pub(super) const PATTERN: Program =
     Program::new("pattern", Base::None, &[RULES, wgsl!("windscreen/pattern")]);
 pub(super) const BAKE: Program = Program::new("panes", Base::None, &[wgsl!("windscreen/bake")]);
 
-/// How fast rain and snow fall, m/s, and the share of the wind they drift with.
-const RAIN_FALL: f32 = 7.0;
-const SNOW_FALL: f32 = 1.1;
+/// The share of the wind they drift with.
 const WIND_SHARE: f32 = 0.5;
-/// The smallest drop of rain which lands as one of its own, mm; the rest is mist.
-const LEAST_DROP: f32 = 0.5;
 /// Eddies bring rain to glass which is turned away from it too: as much as if it came at it so fast, m/s. The original has them for the snow alone,
 /// and with it an upright window of a standing train stays dry in a downpour.
 const EDDIES: f32 = 0.6;
-/// Water a flake brings, mm3.
-const FLAKE_WATER: f32 = 1.4;
 /// The most landings tried in a step.
 const MOST_LANDINGS: u32 = 2048;
 /// The longest step, seconds: a longer frame slows the water down rather than let it jump.
@@ -78,93 +73,6 @@ struct Rules {
 const DROP: u64 = 48;
 const GRID_CELL: f32 = 0.008;
 const CELL_DROPS: u32 = 12;
-
-/// The rain or snow as it comes to a square metre of the ground.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Fall {
-    /// 0 to 1.
-    heavy: f32,
-    snow: bool,
-    /// Drops above [`LEAST_DROP`] or flakes in a second.
-    count: f32,
-    /// 1 / the mean of the diameters above the least one, 1/mm.
-    lambda: f32,
-    /// m/s.
-    speed: f32,
-}
-
-impl Fall {
-    /// As many drops as the rain gives water, from 1 mm/h to 30 mm/h, in the sizes Marshall and Palmer found.
-    fn new(heavy: f32, snow: bool) -> Self {
-        let heavy = if heavy.is_finite() { heavy.clamp(0.0, 1.0) } else { 0.0 };
-        let rate = 1.0 + 29.0 * heavy.powf(1.5);
-        let lambda = 4.1 * rate.powf(-0.21);
-        let water = rate / 3600.0 * 1e6;
-        let count = if heavy <= 0.0 {
-            0.0
-        } else if snow {
-            water * 0.25 / FLAKE_WATER
-        } else {
-            // the share of the water in the drops above the least one, and their mean volume
-            let (x, d) = (lambda * LEAST_DROP, LEAST_DROP);
-            let share = (-x).exp() * (1.0 + x + x * x / 2.0 + x * x * x / 6.0);
-            let mean = std::f32::consts::PI / 6.0
-                * (d * d * d
-                    + 3.0 * d * d / lambda
-                    + 6.0 * d / (lambda * lambda)
-                    + 6.0 / (lambda * lambda * lambda));
-            water * share / mean
-        };
-        Self {
-            heavy,
-            snow,
-            count,
-            lambda,
-            speed: if snow { SNOW_FALL } else { RAIN_FALL },
-        }
-    }
-}
-
-/// A blade in the pictures: its ends, metres. Both the same: there is none.
-fn blade_on(pane: &Pane, corner: Vec2, blade: &Blade) -> [f32; 4] {
-    let flat = |place: Vec3| {
-        let from = place - pane.centre;
-        Vec2::new(from.dot(pane.right), from.dot(pane.up)) + pane.half
-    };
-    let away = |place: Vec3| (place - pane.centre).dot(pane.out).abs();
-    let (from, to) = (flat(blade.from), flat(blade.to));
-    let middle = (from + to) * 0.5;
-    let reaches = away(blade.from).max(away(blade.to)) < 0.2 + pane.bent
-        && middle.cmpgt(Vec2::splat(-0.5)).all()
-        && middle.cmplt(pane.half * 2.0 + 0.5).all()
-        && (to - from).length() > 0.02
-        && from.is_finite()
-        && to.is_finite();
-    if reaches {
-        let (from, to) = (from + corner, to + corner);
-        [from.x, from.y, to.x, to.y]
-    } else {
-        [0.0; 4]
-    }
-}
-
-/// How the air, the rain and the weight act along a pane. `up`, `air`: in the frame of the cab.
-fn forces(pane: &Pane, up: Vec3, air: Vec3, fall: &Fall) -> ([f32; 4], [f32; 4], [f32; 3]) {
-    let flat = |way: Vec3| Vec2::new(way.dot(pane.right), way.dot(pane.up));
-    let climb = flat(up);
-    let rise = if climb.length() > 0.1 { climb.normalize() } else { Vec2::ZERO };
-    let along = flat(air);
-    let coming = air - up * fall.speed;
-    let facing = -coming.dot(pane.out);
-    let glancing = flat(coming);
-    let flat_share = glancing.length() / coming.length().max(1e-3);
-    let forward = glancing.normalize_or(Vec2::X);
-    (
-        [-climb.x, -climb.y, rise.x, rise.y],
-        [along.x, along.y, -air.dot(pane.out), facing],
-        [forward.x, forward.y, flat_share],
-    )
-}
 
 #[derive(Clone, Copy, Debug)]
 struct Motion {
@@ -352,12 +260,7 @@ impl Water {
                 ],
             )
         });
-        let pattern = Kernels::new(
-            gpu,
-            &PATTERN,
-            &[Bind::Write(PICTURES, flat)],
-            ["make_pattern"],
-        );
+        let pattern = Kernels::new(gpu, &PATTERN, &[Bind::Write(PICTURES, flat)], ["make_pattern"]);
         let pattern_group = pattern.group(gpu, &[view(&layer(2))]);
 
         let (drops_pipeline, drops_layout) = drops_pipeline(gpu);
@@ -525,7 +428,13 @@ impl Water {
             pattern.run(&mut pass, 0, &group, [across, across, 1]);
         }
         let weather = &look.frame.weather;
-        let sane = |value: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
+        let sane = |value: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
         let (rain, snow) = (sane(weather.rain), sane(weather.snow));
         let here = 1.0 - sane(cab.shelter);
         let fall = Fall::new(rain.max(snow), snow > rain);
@@ -533,7 +442,11 @@ impl Water {
         self.dry = if falls { 0.0 } else { self.dry + look.elapsed };
         let motion = self.motion(cab);
         let last = *self.last.get_or_insert(motion);
-        let speed = if cab.velocity.is_finite() { cab.velocity.length() } else { 0.0 };
+        let speed = if cab.velocity.is_finite() {
+            cab.velocity.length()
+        } else {
+            0.0
+        };
         let still = !falls && speed < 1.0 && last.phases == motion.phases && last.blades == motion.blades;
         self.waiting += look.elapsed;
         // without rain, wipers and wind little happens: every fourth frame is enough for it
@@ -548,8 +461,16 @@ impl Water {
         self.last = Some(motion);
 
         let up = axes.transpose() * Vec3::Y;
-        let wind = if weather.wind.is_finite() { weather.wind } else { Vec2::ZERO };
-        let velocity = if cab.velocity.is_finite() { cab.velocity } else { Vec3::ZERO };
+        let wind = if weather.wind.is_finite() {
+            weather.wind
+        } else {
+            Vec2::ZERO
+        };
+        let velocity = if cab.velocity.is_finite() {
+            cab.velocity
+        } else {
+            Vec3::ZERO
+        };
         let air = axes.transpose() * (Vec3::new(wind.x, 0.0, wind.y) * WIND_SHARE - velocity);
         let metre = 1.0 / self.atlas.scale;
         let mut panes = [PaneRules::zeroed(); MOST_PANES];
@@ -561,7 +482,8 @@ impl Water {
             let (weight_rise, flow, splash) = forces(pane, up, air, &fall);
             let mut count = 0;
             if falls && !fall.snow {
-                let coming = fall.count * here / fall.speed * (flow[3].max(0.0) + EDDIES) * size.x * size.y * seconds;
+                let coming =
+                    fall.count * here / fall.speed * (flow[3].max(0.0) + EDDIES) * size.x * size.y * seconds;
                 self.landings[index] += coming;
                 count = (self.landings[index].floor() as u32).min(MOST_LANDINGS - landings);
                 self.landings[index] = self.landings[index].fract();
@@ -588,12 +510,7 @@ impl Water {
         let finite = |value: f32, otherwise: f32| if value.is_finite() { value } else { otherwise };
         let rules = Rules {
             size: [width as f32, height as f32, self.atlas.scale, metre],
-            step: [
-                seconds,
-                self.time,
-                fall.heavy,
-                f32::from(u8::from(fall.snow)),
-            ],
+            step: [seconds, self.time, fall.heavy, f32::from(u8::from(fall.snow))],
             air: [
                 finite(cab.temperature, 10.0).clamp(-60.0, 60.0),
                 finite(cab.warmth, 3.0).clamp(0.0, 40.0),
@@ -616,8 +533,7 @@ impl Water {
             ],
             panes,
         };
-        gpu.queue
-            .write_buffer(&self.rules, 0, bytemuck::bytes_of(&rules));
+        gpu.queue.write_buffer(&self.rules, 0, bytemuck::bytes_of(&rules));
         self.begun = true;
 
         // drops of rain which are left from before it snowed go on too
@@ -722,11 +638,7 @@ fn bake_pipelines(gpu: &Gpu) -> [wgpu::RenderPipeline; 2] {
     let device = &gpu.device;
     let module = module(gpu, &BAKE);
     let attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32];
-    [
-        ("fs_pane", wgpu::TextureFormat::R8Uint),
-        ("fs_field", PICTURES),
-    ]
-    .map(|(entry, format)| {
+    [("fs_pane", wgpu::TextureFormat::R8Uint), ("fs_field", PICTURES)].map(|(entry, format)| {
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(entry),
             layout: None,
@@ -734,10 +646,7 @@ fn bake_pipelines(gpu: &Gpu) -> [wgpu::RenderPipeline; 2] {
                 module: &module,
                 entry_point: Some("vs_lay"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[crate::pipelines::per_vertex(
-                    size_of::<LaidCorner>(),
-                    &attributes,
-                )],
+                buffers: &[crate::pipelines::per_vertex(size_of::<LaidCorner>(), &attributes)],
             },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: None,
@@ -816,71 +725,4 @@ fn drops_pipeline(gpu: &Gpu) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout) {
 pub(super) fn how_far(look: &Look<'_>) -> f32 {
     // light bends by a fourth of a radian where a drop is steep, and a drop never shows what is too far beside it
     (0.3 / (2.0 * (look.camera.fov * 0.5).tan())).min(0.16)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn heavy_rain_brings_more_and_larger_drops() {
-        let (light, heavy) = (Fall::new(0.1, false), Fall::new(1.0, false));
-        assert!(light.count > 50.0 && heavy.count > 5.0 * light.count, "{light:?} {heavy:?}");
-        assert!(heavy.lambda < light.lambda, "the mean is larger");
-        // the drops bring no more water than falls
-        let mean = 3.0 * std::f32::consts::PI / 6.0;
-        assert!(heavy.count * mean * 0.1 < 30.0 / 3600.0 * 1e6);
-        assert_eq!(Fall::new(0.0, false).count, 0.0);
-        assert_eq!(Fall::new(f32::NAN, true).count, 0.0);
-        assert!(Fall::new(0.5, true).speed < Fall::new(0.5, false).speed);
-    }
-
-    fn windscreen() -> Pane {
-        let lean = Vec3::new(0.0, 0.94, -0.34).normalize();
-        let corners = [
-            Vec3::new(-0.5, 2.0, 5.0),
-            Vec3::new(0.5, 2.0, 5.0),
-            Vec3::new(0.5, 2.0, 5.0) + lean * 0.8,
-            Vec3::new(-0.5, 2.0, 5.0) + lean * 0.8,
-        ];
-        let triangles = [[0, 1, 2], [0, 2, 3]].map(|which| (which.map(|at| corners[at]), [Vec2::ZERO; 3]));
-        Panes::of_mesh(triangles, Vec3::new(0.0, 2.0, 3.0), None).list()[0].clone()
-    }
-
-    #[test]
-    fn the_air_of_the_speed_meets_the_windscreen() {
-        let pane = windscreen();
-        let fall = Fall::new(0.5, false);
-        let (weight, flow, _) = forces(&pane, Vec3::Y, Vec3::ZERO, &fall);
-        assert!(weight[1] < -0.9 && weight[0].abs() < 1e-5, "water runs down: {weight:?}");
-        // standing still the glass that leans back catches a little of the rain
-        assert!((1.0..4.0).contains(&flow[3]), "{flow:?}");
-        // the cab goes ahead with 40 m/s, so the air comes from there
-        let (_, flow, splash) = forces(&pane, Vec3::Y, Vec3::NEG_Z * 40.0, &fall);
-        assert!(flow[2] > 35.0 && flow[3] > 35.0, "{flow:?}");
-        assert!(flow[1] > 10.0, "and up along the glass: {flow:?}");
-        assert!(splash[1] > 0.9);
-        // glass at the back gets none of it
-        let (_, flow, _) = forces(&pane, Vec3::Y, Vec3::Z * 40.0, &fall);
-        assert!(flow[3] < 0.0);
-    }
-
-    #[test]
-    fn a_blade_is_found_on_the_pane_it_touches() {
-        let pane = windscreen();
-        let corner = Vec2::new(0.1, 0.2);
-        let blade = Blade {
-            from: Vec3::new(0.0, 2.05, 5.03),
-            to: Vec3::new(0.0, 2.6, 4.83),
-        };
-        let line = blade_on(&pane, corner, &blade);
-        let long = Vec2::new(line[2] - line[0], line[3] - line[1]).length();
-        assert!((0.5..0.62).contains(&long), "{line:?}");
-        assert!((line[0] - 0.6).abs() < 1e-4, "in the middle: {line:?}");
-        let elsewhere = Blade {
-            from: blade.from + Vec3::Z,
-            to: blade.to + Vec3::Z,
-        };
-        assert_eq!(blade_on(&pane, corner, &elsewhere), [0.0; 4]);
-    }
 }

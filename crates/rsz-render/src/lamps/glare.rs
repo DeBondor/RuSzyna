@@ -80,7 +80,12 @@ impl Tracker {
             for x in -1..=1 {
                 for y in -1..=1 {
                     for z in -1..=1 {
-                        for &index in self.cells.get(&(cell + IVec3::new(x, y, z))).into_iter().flatten() {
+                        for &index in self
+                            .cells
+                            .get(&(cell + IVec3::new(x, y, z)))
+                            .into_iter()
+                            .flatten()
+                        {
                             let known = &self.known[index as usize];
                             if used[index as usize] || !alike(known.look, look) {
                                 continue;
@@ -313,8 +318,7 @@ impl Fading {
             count: [slots.len() as u32, 0, 0, 0],
             lens: [0.5 * height / (look.camera.fov * 0.5).tan(), 0.0, 0.0, 0.0],
         };
-        gpu.queue
-            .write_buffer(&self.rules, 0, bytemuck::bytes_of(&rules));
+        gpu.queue.write_buffer(&self.rules, 0, bytemuck::bytes_of(&rules));
         let points: Vec<Point> = glows
             .iter()
             .zip(&slots)

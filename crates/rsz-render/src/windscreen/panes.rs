@@ -85,11 +85,24 @@ struct Triangle {
 /// a word for glass. For cabs without materials made for windscreens.
 pub fn is_glass(submodel: &Submodel) -> bool {
     const WORDS: [&str; 8] = [
-        "szyb", "szkl", "glass", "window", "okno", "okna", "windshield", "windscreen",
+        "szyb",
+        "szkl",
+        "glass",
+        "window",
+        "okno",
+        "okna",
+        "windshield",
+        "windscreen",
     ];
     // of headlights, gauges and screens
     const NOT: [&str; 7] = [
-        "reflektor", "zegar", "manometr", "gauge", "lamp", "monitor", "ekran",
+        "reflektor",
+        "zegar",
+        "manometr",
+        "gauge",
+        "lamp",
+        "monitor",
+        "ekran",
     ];
     let has = |name: &str, words: &[&str]| {
         let name = name.to_ascii_lowercase();
@@ -287,7 +300,11 @@ fn push(
     triangles.push(Triangle {
         corners,
         uv,
-        normal: if normal.dot(middle - inside) >= 0.0 { normal } else { -normal },
+        normal: if normal.dot(middle - inside) >= 0.0 {
+            normal
+        } else {
+            -normal
+        },
         area,
         mask,
         taken: false,
@@ -443,7 +460,10 @@ mod tests {
             assert!(pane.bent < 1e-4);
         }
         let front = &panes.list()[0];
-        assert!((front.half - Vec2::new(0.5, 0.427)).abs().max_element() < 0.01, "{front:?}");
+        assert!(
+            (front.half - Vec2::new(0.5, 0.427)).abs().max_element() < 0.01,
+            "{front:?}"
+        );
         assert!(front.out.z > 0.9);
     }
 
@@ -470,14 +490,22 @@ mod tests {
         let panes = Panes::of_mesh(all, Vec3::Y * 1.5, None);
         assert_eq!(panes.list().len(), 1);
         let pane = &panes.list()[0];
-        assert!((pane.bent - (2.0 - 2.0 * 0.5_f32.cos()) * 0.5).abs() < 0.01, "{}", pane.bent);
+        assert!(
+            (pane.bent - (2.0 - 2.0 * 0.5_f32.cos()) * 0.5).abs() < 0.01,
+            "{}",
+            pane.bent
+        );
         assert_eq!(pane.triangles.len(), 20);
     }
 
     #[test]
     fn panes_do_not_overlap_in_the_pictures() {
         let panes = Panes::of_mesh(cab(), Vec3::new(0.0, 2.0, 0.5), None);
-        for (most, scale) in [([2048, 2048], 1000.0), ([1024, 1024], 1000.0), ([256, 256], 1000.0)] {
+        for (most, scale) in [
+            ([2048, 2048], 1000.0),
+            ([1024, 1024], 1000.0),
+            ([256, 256], 1000.0),
+        ] {
             let atlas = Atlas::new(panes.list(), most, scale);
             assert!(atlas.size[1] <= most[1] && atlas.scale <= scale);
             let boxes: Vec<_> = atlas
@@ -492,7 +520,10 @@ mod tests {
             for (index, a) in boxes.iter().enumerate() {
                 assert!(a.2 <= atlas.size[0] as f32 && a.3 <= atlas.size[1] as f32);
                 for b in &boxes[..index] {
-                    assert!(a.2 <= b.0 || b.2 <= a.0 || a.3 <= b.1 || b.3 <= a.1, "{a:?} {b:?}");
+                    assert!(
+                        a.2 <= b.0 || b.2 <= a.0 || a.3 <= b.1 || b.3 <= a.1,
+                        "{a:?} {b:?}"
+                    );
                 }
             }
         }

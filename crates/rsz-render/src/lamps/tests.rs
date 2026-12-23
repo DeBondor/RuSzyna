@@ -66,7 +66,9 @@ fn read(gpu: &Gpu, buffer: &wgpu::Buffer) -> Vec<f32> {
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     encoder.copy_buffer_to_buffer(buffer, 0, &copy, 0, buffer.size());
     gpu.queue.submit([encoder.finish()]);
     copy.slice(..)
@@ -93,8 +95,7 @@ fn face(mesh: &mut Mesh, corners: [[f32; 3]; 4], normal: Vec3) {
         normal,
         uv: Vec2::ZERO,
     }));
-    mesh.1
-        .extend([0, 1, 2, 0, 2, 3].map(|index| first + index));
+    mesh.1.extend([0, 1, 2, 0, 2, 3].map(|index| first + index));
 }
 
 fn level(mesh: &mut Mesh, [x0, z0, x1, z1]: [f32; 4], height: f32, down: bool) {
@@ -122,18 +123,33 @@ fn sky_scene() -> Mesh {
     slab(&mut mesh, [-33.3, -14.6, 26.8, -5.2], 6.7, 7.9);
     face(
         &mut mesh,
-        [[-50.2, 0.0, 12.3], [-50.2, 12.0, 12.3], [-50.2, 12.0, 30.3], [-50.2, 0.0, 30.3]],
+        [
+            [-50.2, 0.0, 12.3],
+            [-50.2, 12.0, 12.3],
+            [-50.2, 12.0, 30.3],
+            [-50.2, 0.0, 30.3],
+        ],
         Vec3::X,
     );
     slab(&mut mesh, [-61.7, -70.4, -52.1, 21.3], 4.6, 5.3);
     face(
         &mut mesh,
-        [[50.3, 3.0, -40.2], [50.3, 3.0, -20.2], [63.3, 6.0, -20.2], [63.3, 6.0, -40.2]],
+        [
+            [50.3, 3.0, -40.2],
+            [50.3, 3.0, -20.2],
+            [63.3, 6.0, -20.2],
+            [63.3, 6.0, -40.2],
+        ],
         Vec3::X,
     );
     face(
         &mut mesh,
-        [[50.3, 3.0, -60.2], [63.3, 6.0, -60.2], [63.3, 6.0, -44.2], [50.3, 3.0, -44.2]],
+        [
+            [50.3, 3.0, -60.2],
+            [63.3, 6.0, -60.2],
+            [63.3, 6.0, -44.2],
+            [50.3, 3.0, -44.2],
+        ],
         Vec3::X,
     );
     mesh
@@ -182,7 +198,9 @@ fn compared(numbers: &[[f32; 8]], lines: &str) -> (usize, Vec<String>) {
             .filter(|word| !word.is_empty())
             .filter_map(|word| word.parse().ok())
             .collect();
-        let [x, z, expected @ ..] = &words[..] else { continue };
+        let [x, z, expected @ ..] = &words[..] else {
+            continue;
+        };
         if expected.len() < 7 {
             continue;
         }
@@ -242,7 +260,9 @@ fn dark_places_have_all_the_numbers_of_the_original() {
         ("overhead", Vec3::Y),
         ("under the horizon", Vec3::new(0.4, -0.3, 0.1)),
     ] {
-        let start = text.find(&format!("==== {name}\n")).or_else(|| text.find(&format!("==== {name}\r\n")));
+        let start = text
+            .find(&format!("==== {name}\n"))
+            .or_else(|| text.find(&format!("==== {name}\r\n")));
         let part = &text[start.expect("its part") + 5..];
         let part = &part[..part.find("====").unwrap_or(part.len())];
         let Some(numbers) = dark_numbers(sun) else { return };
@@ -303,7 +323,10 @@ fn what_stands_still_is_drawn_once() {
     }
     let first = counts[8];
     assert_eq!(first, 12, "six maps for each: {counts:?}");
-    assert_eq!(counts[39], first, "and no more, wherever the camera goes: {counts:?}");
+    assert_eq!(
+        counts[39], first,
+        "and no more, wherever the camera goes: {counts:?}"
+    );
     // somebody walks by: only the sides that see him, every second frame
     let walker = thing(9, post, at(-3.0, 1.0, 9.0));
     let mut after = 0;

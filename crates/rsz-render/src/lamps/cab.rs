@@ -19,7 +19,7 @@ use crate::shadows::{Casts, ShadowMap};
 use crate::targets::{COLOUR, DEPTH, TEXTURE, colour_attachment, depth_attachment};
 
 use super::kernel::{Bind, Kernels, computing, storage, view, with_file};
-use super::shadows::{Cab, look_from};
+use super::placed::{Cab, look_from};
 
 /// The program of the models with an entry of our own, which needs the buffer of the lamps: it is only there where the effects are.
 pub(super) const PROBE: Program = Program {
@@ -28,8 +28,7 @@ pub(super) const PROBE: Program = Program {
     ..SURFACE
 };
 const PROBE_FILES: [&str; SURFACE.effects.len() + 1] = with_file(SURFACE.effects, wgsl!("lamps/probe"));
-pub(super) const PROBE_LIGHT: Program =
-    Program::new("cab light", Base::None, &[wgsl!("lamps/probe_light")]);
+pub(super) const PROBE_LIGHT: Program = Program::new("cab light", Base::None, &[wgsl!("lamps/probe_light")]);
 pub(super) const SMALLER: Program = Program::new("smaller", Base::None, &[wgsl!("lamps/smaller")]);
 
 const SIDES: usize = 6;
@@ -146,7 +145,11 @@ impl CabLight {
     pub fn draw(
         &self,
         work: &mut Work<'_, '_>,
-        own: (&wgpu::Buffer, Option<&wgpu::TextureView>, Option<&wgpu::TextureView>),
+        own: (
+            &wgpu::Buffer,
+            Option<&wgpu::TextureView>,
+            Option<&wgpu::TextureView>,
+        ),
         offset: u64,
     ) {
         let (Some(made), Some(first)) = (&self.made, self.first) else {

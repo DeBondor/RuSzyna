@@ -6,6 +6,7 @@
 //! with [`Features::WIPED`](crate::material::Features::WIPED) near one of the panes shows them, from inside and from outside, for the water is found by
 //! its place and not by the coordinates of a texture. Glass of other vehicles has the plain drops of `shaders/windscreen/plain.wgsl`.
 
+mod forces;
 pub mod panes;
 #[cfg(test)]
 mod tests;
@@ -22,8 +23,8 @@ use crate::settings::{Quality, Settings};
 #[cfg(test)]
 use crate::shaders::Program;
 
-pub use panes::{Glass, Pane, Panes, is_glass, split_glass};
 use panes::MOST_PANES;
+pub use panes::{Glass, Pane, Panes, is_glass, split_glass};
 use water::Water;
 
 /// What is on the glass of a cab.
@@ -101,7 +102,8 @@ impl Blade {
             from: place.transform_point3(middle - half),
             to: place.transform_point3(middle + half),
         };
-        (found.from.is_finite() && found.to.is_finite() && found.from.distance(found.to) > 0.1).then_some(found)
+        (found.from.is_finite() && found.to.is_finite() && found.from.distance(found.to) > 0.1)
+            .then_some(found)
     }
 }
 
@@ -276,7 +278,11 @@ impl Effect for Windscreen {
         };
         self.away = 0.0;
         self.shown = true;
-        if !self.water.as_ref().is_some_and(|water| water.fits(cab.panes, settings)) {
+        if !self
+            .water
+            .as_ref()
+            .is_some_and(|water| water.fits(cab.panes, settings))
+        {
             self.water = None;
         }
         let water = self
@@ -300,7 +306,11 @@ impl Effect for Windscreen {
             water.atlas.scale,
             panes.len().min(MOST_PANES) as f32,
         ];
-        let breath = if cab.breath.is_finite() { cab.breath.clamp(0.0, 1.0) } else { 0.0 };
+        let breath = if cab.breath.is_finite() {
+            cab.breath.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         data.more = [
             breath,
             f32::from(u8::from(water.covered(cab))),
@@ -316,9 +326,7 @@ impl Effect for Windscreen {
                 corner: [corner[0] as f32, corner[1] as f32, 0.0, 0.0],
             };
         }
-        look.gpu
-            .queue
-            .write_buffer(buffer, 0, bytemuck::bytes_of(&data));
+        look.gpu.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&data));
     }
 
     fn bind<'a>(&'a self, slots: &mut Slots<'a>) {

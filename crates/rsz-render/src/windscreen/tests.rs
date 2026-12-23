@@ -171,11 +171,18 @@ fn drops_land_grow_and_run_down() {
         largest(&early),
         largest(&late)
     );
-    assert!(early.len() > 300 && late.len() > early.len(), "{} {}", early.len(), late.len());
+    assert!(
+        early.len() > 300 && late.len() > early.len(),
+        "{} {}",
+        early.len(),
+        late.len()
+    );
     assert!(water(&late) > water(&early) && largest(&late) > 20.0);
     for drop in &late {
         assert!(drop.volume.is_finite() && drop.velocity.is_finite());
-        assert!(drop.place.cmpgt(Vec2::ZERO).all() && drop.place.x < WIDTH + 0.02 && drop.place.y < HEIGHT + 0.02);
+        assert!(
+            drop.place.cmpgt(Vec2::ZERO).all() && drop.place.x < WIDTH + 0.02 && drop.place.y < HEIGHT + 0.02
+        );
     }
     // small ones are held, large ones go down
     let moving = |drop: &&Drop| drop.velocity.length() > 0.002;
@@ -183,7 +190,11 @@ fn drops_land_grow_and_run_down() {
     let stuck = small.iter().filter(|drop| !moving(drop)).count();
     assert!(stuck * 10 > small.len() * 9, "{stuck} of {}", small.len());
     assert!(flow(&late) < 0.0);
-    let up = late.iter().filter(moving).filter(|drop| drop.velocity.y > 0.0).count();
+    let up = late
+        .iter()
+        .filter(moving)
+        .filter(|drop| drop.velocity.y > 0.0)
+        .count();
     assert!(up * 5 < late.iter().filter(moving).count(), "{up} go up");
 }
 
@@ -201,7 +212,10 @@ fn no_water_is_lost_when_drops_flow_together() {
     // drops of a few mm lose about 0.01 mm3 a second
     let dried = before.len() as f32 * 0.01 * 2.0;
     let (a, b) = (water(&before), water(&after));
-    assert!(b <= a * 1.001 && b > a - dried - 0.05 * a, "{a} to {b}, {dried} dried");
+    assert!(
+        b <= a * 1.001 && b > a - dried - 0.05 * a,
+        "{a} to {b}, {dried} dried"
+    );
 }
 
 #[test]
@@ -244,7 +258,8 @@ fn a_blade_takes_the_drops_along() {
     let gap = 8.0 / 1000.0;
     let within = |drops: &[Drop], x: std::ops::Range<f32>| {
         let inside = |drop: &&Drop| {
-            x.contains(&((drop.place.x - gap) / WIDTH)) && (0.3..0.7).contains(&((drop.place.y - gap) / HEIGHT))
+            x.contains(&((drop.place.x - gap) / WIDTH))
+                && (0.3..0.7).contains(&((drop.place.y - gap) / HEIGHT))
         };
         drops.iter().filter(inside).map(|drop| drop.volume).sum::<f32>()
     };
@@ -252,7 +267,10 @@ fn a_blade_takes_the_drops_along() {
     let (edge, edge_was) = (within(&after, 0.49..0.56), within(&before, 0.49..0.56));
     println!("wiped: {was:.0} to {wiped:.0} mm3, before the blade: {edge_was:.0} to {edge:.0} mm3");
     assert!(wiped < 0.12 * was, "{was} {wiped}");
-    assert!(edge > 1.5 * edge_was, "the water is before the blade: {edge_was} {edge}");
+    assert!(
+        edge > 1.5 * edge_was,
+        "the water is before the blade: {edge_was} {edge}"
+    );
     let beside = |drops: &[Drop]| within(drops, 0.62..0.98);
     assert!(beside(&after) > 0.7 * beside(&before), "elsewhere it stays");
 }

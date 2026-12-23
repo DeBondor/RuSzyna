@@ -448,9 +448,8 @@ impl Darkness {
             .filter(|&slot| self.tiles[slot].emptied || (self.tiles[slot].laid && !loading))
             .map(|slot| (slot, self.tiles[slot].emptied))
             .collect();
-        search.sort_by_key(|&(slot, emptied)| {
-            (!emptied, (self.tiles[slot].at - self.middle).length_squared())
-        });
+        search
+            .sort_by_key(|&(slot, emptied)| (!emptied, (self.tiles[slot].at - self.middle).length_squared()));
         let emptied = search.iter().filter(|(_, emptied)| *emptied).count();
         search.truncate(emptied + if look.cut { COUNT } else { 3 });
         for &(slot, emptied) in &search {
@@ -580,8 +579,14 @@ impl Reading {
                         .iter()
                         .take(self.count)
                         .map(|answer| {
-                            let number =
-                                |at: usize| f32::from_le_bytes([answer[at], answer[at + 1], answer[at + 2], answer[at + 3]]);
+                            let number = |at: usize| {
+                                f32::from_le_bytes([
+                                    answer[at],
+                                    answer[at + 1],
+                                    answer[at + 2],
+                                    answer[at + 3],
+                                ])
+                            };
                             LightLevel {
                                 sky: number(0),
                                 sun: number(4),

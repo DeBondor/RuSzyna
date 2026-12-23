@@ -70,9 +70,7 @@ const PAINTED: &[&str] = &[
 fn plain_name(name: &str) -> String {
     let name = name.to_ascii_lowercase().replace('\\', "/");
     let name = name.strip_prefix("textures/").unwrap_or(&name);
-    let end = name
-        .rfind('/')
-        .map_or(0, |slash| slash + 1);
+    let end = name.rfind('/').map_or(0, |slash| slash + 1);
     match name[end..].rfind('.') {
         Some(dot) => name[..end + dot].to_owned(),
         None => name.to_owned(),
@@ -81,7 +79,8 @@ fn plain_name(name: &str) -> String {
 
 /// The turn of a frame without its scale; nothing for one that is flat.
 fn turn_of(transform: &Mat4) -> Option<Quat> {
-    let axes = [transform.x_axis, transform.y_axis, transform.z_axis].map(|axis| axis.truncate().try_normalize());
+    let axes =
+        [transform.x_axis, transform.y_axis, transform.z_axis].map(|axis| axis.truncate().try_normalize());
     let [Some(x), Some(y), Some(z)] = axes else {
         return None;
     };
@@ -103,8 +102,16 @@ impl LampRules {
     /// Changes a model of a scenery. The numbers of its submodels stay as they were; new ones come after them.
     pub fn apply(&self, model: &mut Model) -> LampChanges {
         let mut changes = LampChanges::default();
-        let gain = if self.gain.is_finite() { self.gain.clamp(0.1, 10.0) } else { 1.0 };
-        let least_cone = if self.least_cone.is_finite() { self.least_cone.clamp(0.0, 89.0) } else { 0.0 };
+        let gain = if self.gain.is_finite() {
+            self.gain.clamp(0.1, 10.0)
+        } else {
+            1.0
+        };
+        let least_cone = if self.least_cone.is_finite() {
+            self.least_cone.clamp(0.0, 89.0)
+        } else {
+            0.0
+        };
         let mut places: Vec<Mat4> = Vec::with_capacity(model.len());
         let mut added: Vec<(SubmodelId, Submodel)> = Vec::new();
         let mut lights_ground = false;
@@ -260,7 +267,11 @@ mod tests {
             }
         );
         let (id, lamp) = model.iter().last().expect("a new submodel");
-        assert_eq!(lamp.parent().map(SubmodelId::index), Some(1), "it goes out with the points");
+        assert_eq!(
+            lamp.parent().map(SubmodelId::index),
+            Some(1),
+            "it goes out with the points"
+        );
         let Kind::Light(light) = &lamp.kind else {
             panic!("it is a light");
         };
@@ -275,7 +286,10 @@ mod tests {
         let down = place.transform_vector3(Vec3::NEG_Z);
         assert!((down - Vec3::NEG_Y).length() < 1e-5, "{down}");
         assert!((place.transform_point3(Vec3::ZERO) - Vec3::new(0.5, 6.0, 0.0)).length() < 1e-5);
-        assert_eq!(model.iter().nth(2).map(|(_, pool)| pool.passes), Some(Passes::None));
+        assert_eq!(
+            model.iter().nth(2).map(|(_, pool)| pool.passes),
+            Some(Passes::None)
+        );
     }
 
     #[test]

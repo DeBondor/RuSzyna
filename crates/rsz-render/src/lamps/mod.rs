@@ -9,6 +9,7 @@ mod cab;
 mod darkness;
 mod glare;
 pub(crate) mod kernel;
+mod placed;
 pub mod rules;
 mod shadows;
 #[cfg(test)]
@@ -27,11 +28,12 @@ use crate::shaders::Program;
 use crate::shadows::ShadowMap;
 
 use cab::CabLight;
-pub use darkness::{DarkPlaces, LightLevel, LightMeter};
 use darkness::Darkness;
+pub use darkness::{DarkPlaces, LightLevel, LightMeter};
 use glare::Glare;
+use placed::Cab;
 pub use rules::LampRules;
-use shadows::{Cab, LampShadows, PLACES, PlaceData};
+use shadows::{LampShadows, PLACES, PlaceData};
 
 /// What the light of lamps does.
 #[derive(Clone, Debug, PartialEq)]
@@ -310,11 +312,7 @@ impl Effect for Lamps {
             data.cab_half = cab.half().extend(1.0);
             let mut count = 0;
             let within = |lamp: &LampData| cab.holds_world(camera + lamp.place().as_dvec3(), 0.05);
-            let inside = scene
-                .lamps()
-                .iter()
-                .enumerate()
-                .filter(|(_, lamp)| within(lamp));
+            let inside = scene.lamps().iter().enumerate().filter(|(_, lamp)| within(lamp));
             for (entry, (number, _)) in data.cab_lamps.iter_mut().zip(inside) {
                 *entry = number as u32;
                 count += 1;
