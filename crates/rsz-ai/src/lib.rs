@@ -17,14 +17,21 @@
 //! - [`service`]: the timetable;
 //! - [`hints`]: the steps, done by the computer and told to a person;
 //! - [`handover`], [`crews`]: a person or the computer, and who sits where;
-//! - [`consist`], [`speed`], [`force`], [`controls`], [`engine`], [`doors`], [`physics_log`]: driving. Most of these are still to
-//!   be written, see [`unported()`] and the README.
+//! - [`consist`], [`turning`], [`inspection`], [`condition`]: the train, its cabs, its brakes, how it stands;
+//! - [`speed`], [`approach`], [`brake_test`]: how fast to go and how hard to brake;
+//! - [`force`], [`braking`], [`brake_pipe`], [`controls`], [`throttle`], [`timed_levers`]: the levers for it;
+//! - [`engine`], [`doors`], [`physics_log`]: starting and stopping the engine, the passengers, the log.
 
+pub mod approach;
 pub mod brake_charge;
+pub mod brake_pipe;
 pub mod brake_releaser;
 pub mod brake_setting;
+pub mod brake_test;
+pub mod braking;
 pub mod braking_curve;
 pub mod command;
+pub mod condition;
 pub mod consist;
 pub mod controls;
 pub mod coupling;
@@ -35,6 +42,7 @@ pub mod engine;
 pub mod force;
 pub mod handover;
 pub mod hints;
+pub mod inspection;
 pub mod light_engine_brake;
 mod math;
 pub mod notching;
@@ -55,14 +63,17 @@ mod testing;
 #[cfg(test)]
 mod tests;
 pub mod texts;
+pub mod throttle;
+pub mod timed_levers;
 pub mod told;
 pub mod track_end;
-mod unported;
+pub mod turning;
 pub mod uphill_start;
 
-pub use crews::{Drivers, unported};
+pub use crews::Drivers;
 pub use driver::Driver;
 pub use hints::Hint;
 pub use orders::{OrderList, Orders};
+pub use physics_log::PhysicsLog;
 pub use scene::{Around, Clock, DepartureCall, EventSigns, Scene, Settings, Signs, Timetables};
 pub use told::{Telling, Told};

@@ -112,7 +112,11 @@ mod tests {
     #[test]
     fn pressing_the_buffers_releases_the_locomotive_whatever_he_wants() {
         for acceleration in [0.3, 0.0, -0.05, -0.2, -0.9] {
-            assert_eq!(decided(compressing(acceleration)), (true, false), "{acceleration}");
+            assert_eq!(
+                decided(compressing(acceleration)),
+                (true, false),
+                "{acceleration}"
+            );
         }
         for acceleration in [0.3, -0.9] {
             let released = Situation {

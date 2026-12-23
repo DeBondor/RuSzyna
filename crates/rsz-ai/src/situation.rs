@@ -440,10 +440,6 @@ impl Driver {
         }
     }
 
-    #[allow(
-        dead_code,
-        reason = "control_tractive_and_braking_force calls it, which isn't written yet"
-    )]
     /// The controller back to 0, or to series, where the drive doesn't take what it asks for (`control_handles`).
     pub(crate) fn control_handles(&mut self, scene: &mut Scene<'_, '_>) {
         let Some(motors) = scene.body(self.controlling) else {

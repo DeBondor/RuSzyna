@@ -1,44 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/ai/consist.cpp
 //! The train of a driver: which vehicles it has, whose engine he controls, which way it goes.
-//!
-//! [`Driver::check_vehicles`] and what it needs is here, for the speed table goes by the length and the ends of the train. The
-//! rest is still to be written.
+//! The reverser and the cabs are in [`crate::turning`], the inspector of the brakes in [`crate::inspection`], how it stands now in
+//! [`crate::condition`].
 
 use rsz_core::{ByEnd, End, VehicleId};
 use rsz_physics::VehicleCommand as C;
 use rsz_physics::types::{LampSet, Scope};
 use rsz_vehicle_def::fiz::{BrakeSubsystem, Couplings, Start};
 
+use crate::brake_setting::inspects_train;
 use crate::driver::Driver;
 use crate::hints::Hint;
 use crate::orders::Orders;
 use crate::scene::Scene;
 use crate::state::{NO_MOVEMENT, least_speed};
 use crate::told::Told;
-use crate::unported::unported;
-
-unported! {
-    /// Goes to the cab, or to the vehicle, at the end the train is to go to, and sets the controls there. The driver who sits
-    /// there already, [`Scene::others`], takes his place. `Driver::sit_in` and `Driver::take_controls` are for it.
-    "ai/consist.cpp: Activation" fn activation() -> () = ();
-    /// Sets the brakes of the train and reckons what they give: [`crate::state::BrakeTable`], the threshold, the reaction,
-    /// whether it is a passenger or a goods train.
-    "ai/consist.cpp: AutoRewident" fn auto_rewident() -> () = ();
-    /// Looks at the brakes again once the train stands, if one was left to be cut out.
-    "ai/consist.cpp: reinspect_brakes" fn reinspect_brakes() -> () = ();
-    /// All of [`crate::state::TrainFacts`] which changes on the way, and the charge of the brakes.
-    "ai/consist.cpp: determine_consist_state" fn determine_consist_state() -> () = ();
-    /// The reverser forward (1) or backward (-1), as soon as the train stands (`OrderDirectionChange` with `Vehicle` the
-    /// occupied one, as every caller has it).
-    "ai/consist.cpp: OrderDirectionChange" fn order_direction_change(direction: i8) -> () = ();
-    /// The reverser to neutral.
-    "ai/consist.cpp: ZeroDirection" fn zero_direction() -> () = ();
-    /// The reverser forward or backward as seen from the cab, with the controller at 0.
-    "ai/consist.cpp: DirectionForward" fn direction_forward(forward: bool) -> () = ();
-    /// The reversers of all vehicles as that of the driver.
-    "ai/consist.cpp: sync_consist_reversers" fn sync_consist_reversers() -> () = ();
-}
 
 impl Driver {
     /// Finds the vehicle whose engine he controls and the one with the pantographs (`ControllingSet`).
@@ -133,8 +110,7 @@ impl Driver {
             }
             // not as he couples: the wagons keep their hand brakes until the next order
             let orders = self.assignment.list.current();
-            let inspects = Orders::SHUNTING.with(Orders::OBEY_TRAIN).with(Orders::BANK);
-            if orders.any(inspects) || (orders.any(Orders::CONNECT) && work != Orders::CONNECT) {
+            if inspects_train(orders, work == Orders::CONNECT) {
                 self.auto_rewident(scene);
             }
             self.flags.push_pull = scene

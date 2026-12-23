@@ -3,7 +3,7 @@
 //! The brake setting (G, P, R, Mg) of every vehicle of a train, by the paragraphs 18 and 19 of the brake instruction Cw-1, and
 //! the brakes the inspector cuts out in a train on G.
 
-use rsz_brakes::{BrakeDelays, BrakeStatus, Distributor};
+use rsz_brakes::{BrakeDelays, BrakeStatus};
 use rsz_core::VehicleId;
 use rsz_physics::VehicleCommand as C;
 use serde::{Deserialize, Serialize};

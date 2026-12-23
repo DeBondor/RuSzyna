@@ -161,6 +161,13 @@ pub enum Told {
         /// What changed them, by the name in the original.
         why: String,
     },
+    /// The brakes of the standing train stopped charging before they were charged: it starts all the same.
+    BrakesNotCharged {
+        /// The pressure they got to \[bar\].
+        level: f64,
+        /// What they were to charge to \[bar\].
+        reference: f64,
+    },
     /// The vehicle stands with its pantographs up and has no voltage.
     PowerStall {
         /// There is a wire over it, but a dead one.

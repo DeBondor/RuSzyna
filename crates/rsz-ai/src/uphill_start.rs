@@ -270,7 +270,7 @@ mod tests {
     fn once_ended_it_stays_so_for_the_start() {
         let mut progress = Progress::default();
         progress.begin(1.0);
-        let mut go = |progress: &mut Progress, force: f64| {
+        let go = |progress: &mut Progress, force: f64| {
             top_up(&mut progress.top_up, force * GRADE, GRADE, 1.25, TIME, TIME)
         };
         assert_eq!(go(&mut progress, 0.2), TopUpAction::Step);
@@ -347,7 +347,9 @@ mod tests {
             ..standing()
         };
         assert!(!is_released(&standing(), 30.0) && is_released(&off, 30.0));
-        assert!(!is_released(&standing(), RELEASE_TIME - 1.0) && is_released(&standing(), RELEASE_TIME + 1.0));
+        assert!(
+            !is_released(&standing(), RELEASE_TIME - 1.0) && is_released(&standing(), RELEASE_TIME + 1.0)
+        );
     }
 
     #[test]

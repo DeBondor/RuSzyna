@@ -334,7 +334,7 @@ impl Driver {
 }
 
 /// The motors on the row of the resistors of the controller (`RList[].Mn`).
-pub(super) fn motors_on(body: &Body<'_>) -> i32 {
+pub(crate) fn motors_on(body: &Body<'_>) -> i32 {
     rows::resistors(body.definition, body.state.controllers.main).motors
 }
 

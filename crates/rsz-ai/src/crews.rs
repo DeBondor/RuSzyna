@@ -33,23 +33,6 @@ pub struct Drivers {
     /// What they told since somebody asked.
     #[serde(skip)]
     told: Vec<Telling>,
-    /// The parts of the original they called which aren't written yet.
-    #[serde(skip)]
-    unported: BTreeSet<&'static str>,
-}
-
-/// The parts of the original which aren't written yet, by their files and functions.
-pub fn unported() -> Vec<&'static str> {
-    [
-        crate::consist::UNPORTED,
-        crate::controls::UNPORTED,
-        crate::doors::UNPORTED,
-        crate::engine::UNPORTED,
-        crate::force::UNPORTED,
-        crate::physics_log::UNPORTED,
-        crate::speed::UNPORTED,
-    ]
-    .concat()
 }
 
 impl Drivers {
@@ -87,11 +70,6 @@ impl Drivers {
         std::mem::take(&mut self.told)
     }
 
-    /// The parts of the original which were called since this was last asked for and aren't written yet.
-    pub fn take_unported(&mut self) -> BTreeSet<&'static str> {
-        std::mem::take(&mut self.unported)
-    }
-
     /// Lets one driver act, with all others within reach. He may sit in another vehicle afterwards.
     pub(crate) fn with<R>(
         &mut self,
@@ -104,7 +82,6 @@ impl Drivers {
             around,
             others: &mut self.by_vehicle,
             told: &mut self.told,
-            unported: &mut self.unported,
         };
         let result = work(&mut driver, &mut scene);
         driver.show_crew(&mut scene);
@@ -148,7 +125,6 @@ impl Drivers {
             around,
             others: &mut self.by_vehicle,
             told: &mut self.told,
-            unported: &mut self.unported,
         };
         let driver = Driver::new(&mut scene, vehicle, person, primary, self.seed);
         driver.show_crew(&mut scene);
@@ -333,7 +309,6 @@ impl Drivers {
             around,
             others: &mut self.by_vehicle,
             told: &mut self.told,
-            unported: &mut self.unported,
         };
         if driver.flags.primary {
             secure(&mut scene, vehicle, controlling);

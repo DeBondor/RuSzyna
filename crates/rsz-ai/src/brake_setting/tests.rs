@@ -205,7 +205,10 @@ fn the_magnetic_brake_and_light_engines() {
     let mut train = train(locomotive(G | P | R | M), 3, car(P | R | M));
     train.push(car(P | R));
     let choices = chosen(&train);
-    assert_eq!([choices[0], choices[1], choices[4]], [ON_R, Choice::Set(R | M), ON_R]);
+    assert_eq!(
+        [choices[0], choices[1], choices[4]],
+        [ON_R, Choice::Set(R | M), ON_R]
+    );
     for second in [locomotive(G | P), dead(G | P)] {
         let light = [usual(), second];
         assert_eq!(TrainSetting::by_rules(&light), TrainSetting::LightEngine);
@@ -322,13 +325,18 @@ fn bench(kinds: &[fiz::BrakeDelays]) -> (Bench, Vec<VehicleId>) {
     let driver = yard.put("d", "line", 900.0, |_| {});
     yard.man(driver, false);
     let put = |(number, delays): (usize, &fiz::BrakeDelays)| {
-        yard.put(&format!("c{number}"), "line", 800.0 - 30.0 * number as f64, |fiz| {
-            let brakes = &mut fiz.brakes;
-            brakes.system = fiz::BrakeSystem::Pneumatic;
-            brakes.distributor = fiz::DistributorKind::KE;
-            brakes.subsystem = fiz::BrakeSubsystem::KE;
-            brakes.available_delays = *delays;
-        })
+        yard.put(
+            &format!("c{number}"),
+            "line",
+            800.0 - 30.0 * number as f64,
+            |fiz| {
+                let brakes = &mut fiz.brakes;
+                brakes.system = fiz::BrakeSystem::Pneumatic;
+                brakes.distributor = fiz::DistributorKind::KE;
+                brakes.subsystem = fiz::BrakeSubsystem::KE;
+                brakes.available_delays = *delays;
+            },
+        )
     };
     let ids = kinds.iter().enumerate().map(put).collect();
     (Bench { yard, driver }, ids)
@@ -432,7 +440,10 @@ fn on_the_run_nothing_is_cut_out_but_left_for_later() {
     assert_eq!((bench.state(ids[0]).2, bench.state(ids[2]).2), (setting, G));
     assert!(bench.inspect(&ids, true, false).1);
     assert!(!bench.inspect(&ids, true, at_standstill(0.0)).1);
-    assert_eq!([0, 1, 2].map(|place| bench.state(ids[place]).0), [true, true, false]);
+    assert_eq!(
+        [0, 1, 2].map(|place| bench.state(ids[place]).0),
+        [true, true, false]
+    );
     assert!(!bench.inspect(&ids, true, false).1);
     assert!(bench.state(ids[0]).0);
     // put back on the run in shunting

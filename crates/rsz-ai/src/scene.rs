@@ -2,7 +2,7 @@
 //! What a driver sees of the world and acts on. No other module of the crate asks the other crates for places, vehicles and
 //! signs, so that what a driver needs of them can be read here.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, MemCellId, TrackId, VehicleId};
@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Reading;
 use crate::driver::Driver;
+use crate::physics_log::PhysicsLog;
 use crate::told::{Telling, Told};
 
 /// What a driver reads ahead.
@@ -191,6 +192,8 @@ pub struct Settings {
     pub trainman: bool,
     /// The brakes of a train are set by the rules of the brake instruction, else as in earlier versions (`ai.brakesetting.cw1`).
     pub brakes_by_the_rules: bool,
+    /// Whose physics is logged.
+    pub physics_log: PhysicsLog,
 }
 
 impl Default for Settings {
@@ -198,6 +201,7 @@ impl Default for Settings {
         Self {
             trainman: true,
             brakes_by_the_rules: true,
+            physics_log: PhysicsLog::Off,
         }
     }
 }
@@ -237,8 +241,6 @@ pub struct Scene<'s, 'a> {
     pub others: &'s mut BTreeMap<VehicleId, Box<Driver>>,
     /// What the drivers tell.
     pub told: &'s mut Vec<Telling>,
-    /// The parts of the original which were called and aren't written yet.
-    pub unported: &'s mut BTreeSet<&'static str>,
 }
 
 /// A vehicle as a driver looks at it: its definition and its state.
@@ -342,10 +344,5 @@ impl Scene<'_, '_> {
     /// Tells something.
     pub fn tell(&mut self, by: VehicleId, what: Told) {
         self.told.push(Telling { by, what });
-    }
-
-    /// Notes a part of the original which isn't written yet.
-    pub(crate) fn unported(&mut self, what: &'static str) {
-        self.unported.insert(what);
     }
 }

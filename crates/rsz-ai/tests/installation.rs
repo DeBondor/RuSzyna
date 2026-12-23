@@ -449,7 +449,6 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
     }
     let bytes = postcard::to_allocvec(&session.drivers).expect("they can be written");
     let read: Drivers = postcard::from_bytes(&bytes).expect("and read");
-    session.drivers.take_unported();
     assert!(
         read == session.drivers,
         "{name}: the drivers saved and read are others"

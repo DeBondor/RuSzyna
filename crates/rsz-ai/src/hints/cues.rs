@@ -13,7 +13,7 @@ use rsz_vehicle::lights::{END_OF_TRAIN, HEAD_OF_TRAIN};
 use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, DoorControl};
 
 use super::Hint;
-use super::done::{branches_on, may_turn_reverser, motors_on};
+use super::done::{branches_on, may_turn_reverser};
 use crate::driver::Driver;
 use crate::orders::Orders;
 use crate::scene::Scene;
@@ -366,10 +366,7 @@ impl Driver {
                 },
             ),
             ControllerToIdle => {
-                while scene.body(motors).is_some_and(|body| motors_on(&body) == 0)
-                    && scene.command(motors, C::IncMainCtrl { speed: 1 })
-                {}
-                return;
+                return self.to_idle(scene);
             }
             ControllerToSeries => {
                 if !scene.body(motors).is_some_and(|body| branches_on(&body) > 1) {
@@ -654,7 +651,7 @@ impl Driver {
     }
 
     /// The position of the driver's valve which unlocks the brake pipe, if the vehicle has one.
-    pub(super) fn pipe_unlock_position(&self, scene: &Scene<'_, '_>) -> Option<f64> {
+    pub(crate) fn pipe_unlock_position(&self, scene: &Scene<'_, '_>) -> Option<f64> {
         let position = scene
             .body(self.vehicle)?
             .definition

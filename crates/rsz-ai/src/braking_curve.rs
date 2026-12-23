@@ -222,8 +222,7 @@ mod tests {
             ..stop_at(80.0, 600.0)
         };
         let ask = |approach| demand(&approach, Some((&FLAT, 120.0)));
-        let shaped =
-            |speed, room| shaped_demand(speed, 0.0, room + 0.1 / 25.92, 0.0, &FLAT, 120.0);
+        let shaped = |speed, room| shaped_demand(speed, 0.0, room + 0.1 / 25.92, 0.0, &FLAT, 120.0);
         let room = 580.0 - 80.0 / 3.6 * 6.0;
         near(ask(approach), shaped(80.0, room), 1e-9);
         near(ask(approach), -(80.0_f64 / 3.6).powi(2) / (2.0 * room), 0.01);

@@ -13,7 +13,7 @@ use rsz_physics::{VehicleCommand as C, VehicleState};
 use rsz_vehicle::world::placing::Order;
 use rsz_vehicle_def::fiz::{BrakeSystem, FizDef, HandleKind, LocalBrakeKind};
 
-use crate::crews::{Drivers, unported};
+use crate::crews::Drivers;
 use crate::handover::release_controls;
 use crate::orders::Orders;
 use crate::testing::{Yard, track};
@@ -268,7 +268,6 @@ fn a_saved_driver_goes_on_as_if_nothing_had_been() {
     let bytes = postcard::to_allocvec(&saved.drivers).expect("it can be written");
     let read: Drivers = postcard::from_bytes(&bytes).expect("and read");
     saved.drivers.take_told();
-    saved.drivers.take_unported();
     assert_eq!(read, saved.drivers);
     // both go on the same way
     saved.drivers = read;
@@ -277,16 +276,6 @@ fn a_saved_driver_goes_on_as_if_nothing_had_been() {
     run(&mut other, id, 3.0);
     assert_eq!(*saved.driver(id), *other.driver(id));
     assert!(saved.driver(id).timers.elapsed > 4.9);
-}
-
-#[test]
-fn a_turn_tells_which_parts_arent_written_yet() {
-    let (mut yard, id) = engine();
-    run(&mut yard, id, 1.0);
-    let met = yard.drivers.take_unported();
-    let all = unported();
-    assert!(met.iter().all(|name| all.contains(name)), "{met:?}");
-    assert!(yard.drivers.take_unported().is_empty());
 }
 
 #[test]

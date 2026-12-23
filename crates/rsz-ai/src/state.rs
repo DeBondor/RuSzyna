@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use rsz_core::{ByEnd, End, VehicleId};
-use rsz_physics::types::{BySide, LampSet};
+use rsz_physics::types::{BySide, DoorClosure, LampSet};
 use rsz_vehicle_def::fiz::{BrakeSystem, Couplings};
 use serde::{Deserialize, Serialize};
 
@@ -464,8 +464,12 @@ pub struct TrainFacts {
     pub compressor: Switched,
     /// The same of the converters.
     pub converter: Switched,
+    /// The line contactors of a vehicle wait for its own converter, which its local switch keeps off.
+    pub local_converter_off: bool,
     /// A coupler is pulled beyond its strength (`IsAnyCouplerStretched`).
     pub coupler_stretched: bool,
+    /// How the doors stand for the lamp which tells they are closed (`DoorClosure`).
+    pub door_closure: DoorClosure,
 }
 
 /// The devices of one kind in the whole train.
@@ -511,7 +515,9 @@ impl TrainFacts {
             ground_relay_open: false,
             compressor: Switched::default(),
             converter: Switched::default(),
+            local_converter_off: false,
             coupler_stretched: false,
+            door_closure: DoorClosure::None,
         }
     }
 
