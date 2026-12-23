@@ -443,13 +443,6 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
     for danger in &dangers {
         println!("    {danger}");
     }
-    // DEBUG
-    for driver in session.drivers.iter().filter(|driver| driver.service.run.count() > 0) {
-        let vehicle = session.vehicles.vehicle(driver.vehicle);
-        println!("DEBUG {} went {:?} {:?} flags {:?} timers {:?} obstacle {:?}", vehicle.map_or("", |v| v.name()), vehicle.map(|v| v.state.travelled), driver.speeds, driver.flags, driver.timers, driver.obstacle);
-        println!("  orders {:?} run {} {}", driver.assignment, driver.service.run.index, driver.service.next_stop);
-        for point in driver.table.points.iter().take(12) { println!("   {point:?}"); }
-    }
     for driver in session.drivers.iter() {
         let speeds = &driver.speeds;
         assert!(speeds.desired.is_finite() && speeds.next.is_finite() && speeds.distance.is_finite());
