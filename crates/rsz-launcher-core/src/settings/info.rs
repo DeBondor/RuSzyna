@@ -70,6 +70,7 @@ pub(super) const SETTINGS: &[Entry] = &[
         Kind::Choice(&["first_time", "played_a_little", "know_my_way"]),
     ),
     advanced("general.scripts", Kind::Switch),
+    advanced("general.live_weather", Kind::Switch),
     advanced("general.recordings", Kind::Switch),
     advanced("general.recordings_kept", Kind::Whole(1, 1000, 10)),
     advanced("general.recordings_size", Kind::Whole(64, 65_536, 256)),

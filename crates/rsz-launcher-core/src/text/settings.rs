@@ -111,6 +111,16 @@ pub(super) const TEXTS: super::Table = &[
         "Add-ons draw the screens in cabs with programs of their own. Without them the screens stay dark.",
         "Dodatki rysują ekrany w kabinach własnymi programami. Bez nich ekrany pozostaną ciemne.",
     ),
+    (
+        "setting.general.live_weather",
+        "Weather of now from the internet",
+        "Bieżąca pogoda z internetu",
+    ),
+    (
+        "setting.general.live_weather.help",
+        "The game may ask a weather service about the place of the scenery. The service learns the place to about a kilometre, and nothing about you.",
+        "Gra może pytać serwis pogodowy o miejsce scenerii. Serwis poznaje to miejsce z dokładnością do około kilometra i niczego o tobie.",
+    ),
     ("setting.general.recordings", "Record drives", "Nagrywanie jazd"),
     (
         "setting.general.recordings.help",

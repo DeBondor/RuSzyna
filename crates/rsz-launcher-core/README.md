@@ -102,6 +102,7 @@ The password of a session comes in the variable `RUSZYNA_PASSWORD`, as other pro
   let drive = Drive { mode, recording, ..Drive::of_log(&log, began, vehicle) };
   Drives::open(folders.profile()?).add_watched(&drive, &log)?;
   ```
+- Ask for the weather of now only with `general.live_weather`, and set it when the player agrees in the game.
 - Take the new settings: `sound.output` by its word for `rsz_audio::OutputMode`, `sound.head_radius` in millimetres, `sound.voices`, and the levels
   `graphics.shadows`, `picture`, `air`, `particles`, `nature`, `snow_and_water`, `lamp_light` and `windscreen`, each for the part of `rsz_render::Settings`
   it is named after. Without a value they go by `graphics.quality`.

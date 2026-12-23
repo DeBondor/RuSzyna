@@ -173,6 +173,8 @@ sections! {
         experience: Experience = Experience::FirstTime,
         /// Whether the add-ons may run their programs, which draw the screens of vehicles.
         scripts: bool = true,
+        /// The player agreed that the game may ask a weather service on the internet for the weather of now.
+        live_weather: bool = false,
         /// The drives of the player are recorded by the black box.
         recordings: bool = true,
         /// How many recordings are kept, the newest ones.
