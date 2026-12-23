@@ -416,7 +416,8 @@ impl<'l, 'w> Look<'l, 'w> {
                     fault.detail.push_str("; a model has this name");
                 }
             }
-            let from = name_of(&found.subject).and_then(|name| self.ways.get(&(place(&found.at), name.clone())));
+            let from =
+                name_of(&found.subject).and_then(|name| self.ways.get(&(place(&found.at), name.clone())));
             work.faults.add(fault.by(By {
                 name: self.user,
                 from,

@@ -192,8 +192,7 @@ impl<'a> Work<'a> {
             }
             Material::Missing(name) if is_nothing(&name) => true,
             Material::Missing(name) => {
-                self.faults
-                    .add(Fault::new(kind, at, name).detail(folder).by(by));
+                self.faults.add(Fault::new(kind, at, name).detail(folder).by(by));
                 false
             }
         }

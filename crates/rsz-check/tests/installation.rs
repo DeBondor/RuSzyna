@@ -91,7 +91,10 @@ fn the_tracks() {
     // each fault can be said in Polish
     for fault in &report.faults {
         let polish = rsz_check::texts::detail_of(fault, Language::Polish);
-        assert!(fault.detail.is_empty() || polish != fault.detail || fault.kind == Kind::TrackUneven, "{polish}");
+        assert!(
+            fault.detail.is_empty() || polish != fault.detail || fault.kind == Kind::TrackUneven,
+            "{polish}"
+        );
     }
 }
 

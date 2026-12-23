@@ -158,11 +158,7 @@ impl Work<'_> {
         let diagnostics = Diagnostics::default();
         let mut whole = Whole {
             look: is_whole.then(|| Look::new(self, name)),
-            tracks: self
-                .options
-                .stages
-                .contains(&Stage::Tracks)
-                .then(Tracks::default),
+            tracks: self.options.stages.contains(&Stage::Tracks).then(Tracks::default),
             terrain: terrain(usize::MAX),
         };
         let is_all = is_whole && self.options.terrain == Terrain::All;

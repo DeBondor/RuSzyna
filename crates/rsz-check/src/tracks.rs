@@ -106,7 +106,11 @@ impl Bound<'_> {
         format!(
             "{} {} at {:.0} km/h",
             vehicle_name(self.vehicle),
-            if self.overturns { "overturns" } else { "climbs the rail" },
+            if self.overturns {
+                "overturns"
+            } else {
+                "climbs the rail"
+            },
             // rounded down, for whoever writes it into the scenery as the limit
             self.speed.floor()
         )
@@ -128,7 +132,11 @@ fn faults_of(track: &CheckedTrack, criteria: &Criteria) -> Vec<Fault> {
     );
     let limit = track.velocity.unwrap_or_default();
     for kind in &found.kinds {
-        let bound = || bound(track, criteria).map(|bound| bound.text()).unwrap_or_default();
+        let bound = || {
+            bound(track, criteria)
+                .map(|bound| bound.text())
+                .unwrap_or_default()
+        };
         let (kind, detail) = match kind {
             // a curve which does both is told of once, with what happens first
             Finding::Overturning | Finding::Climbing => (
@@ -166,6 +174,22 @@ fn faults_of(track: &CheckedTrack, criteria: &Criteria) -> Vec<Fault> {
     faults
 }
 
+/// Whether trains are to go along it. Buffer stops and wheel chocks are put together of short pieces of rail which rise steeply,
+/// lie crosswise or are closed; that those don't join is no fault.
+fn is_way(network: &Network, id: TrackId) -> bool {
+    const SHORTEST: f64 = 1.0;
+    const STEEPEST: f64 = 0.1;
+    network.velocity(id) != 0.0
+        && network.track(id).is_some_and(|track| {
+            // the tracks around a turntable are joined when it turns to them
+            track.kind != TrackKind::Table
+                && track.paths.iter().all(|path| {
+                    let length = path.length();
+                    length >= SHORTEST && (path.end(1).y - path.end(0).y).abs() <= STEEPEST * length
+                })
+        })
+}
+
 /// An end which joins nothing.
 struct FreeEnd {
     track: usize,
@@ -175,17 +199,17 @@ struct FreeEnd {
 fn free_ends(network: &Network) -> Vec<FreeEnd> {
     let mut ends = Vec::new();
     for (index, track) in network.tracks().iter().enumerate() {
-        // the tracks around a turntable are joined when it turns to them
-        if track.kind == TrackKind::Table {
+        let id = TrackId::from(index);
+        if !is_way(network, id) {
             continue;
         }
-        let state = network.state(TrackId::from(index));
-        for (path, segment) in track.paths.iter().enumerate().take(2) {
-            for end in 0..2 {
+        let paths = track.paths.iter().zip(&network.state(id).links);
+        for (path, (segment, links)) in paths.enumerate() {
+            for (end, link) in links.iter().enumerate() {
                 // both ways of a switch begin at one point
                 let is_twin = track.kind == TrackKind::Switch && path == 1 && end == 0;
                 let place = segment.end(end);
-                if !is_twin && place.is_finite() && state.links[path][end].is_none() {
+                if !is_twin && place.is_finite() && link.is_none() {
                     ends.push(FreeEnd { track: index, place });
                 }
             }
@@ -241,11 +265,7 @@ impl Work<'_> {
         let mut said = diagnostics.take();
         for one in &mut said {
             let from = ways.get(&(&*one.at.file, one.at.line));
-            one.included_from = from
-                .into_iter()
-                .flat_map(|from| from.iter())
-                .cloned()
-                .collect();
+            one.included_from = from.into_iter().flat_map(|from| from.iter()).cloned().collect();
         }
         self.faults.add_text(said, user);
 
@@ -302,7 +322,13 @@ mod tests {
     use crate::testing::{Game, faults_of as faults_in};
 
     /// A track from one point to another, `middle` being the control points of its curve.
-    fn track(name: &str, limit: f64, cant: f64, [from, to]: [[f64; 2]; 2], middle: Option<[[f64; 2]; 2]>) -> String {
+    fn track(
+        name: &str,
+        limit: f64,
+        cant: f64,
+        [from, to]: [[f64; 2]; 2],
+        middle: Option<[[f64; 2]; 2]>,
+    ) -> String {
         let turn = middle.map_or([[0.0; 2]; 2], |[one, other]| {
             [
                 [one[0] - from[0], one[1] - from[1]],
@@ -352,16 +378,27 @@ mod tests {
 
     #[test]
     fn a_curve_which_overturns_what_goes_by_its_limit() {
-        let faults = told(&(quarter("fast", 140.0, 300.0) + &track("lean", 80.0, 3.0, [[900.0, 0.0], [900.0, 90.0]], None)));
-        let [fast, lean] = &faults[..] else { panic!("{faults:#?}") };
-        assert_eq!((fast.kind, &*fast.target, fast.at.line), (Kind::TrackTooFast, "fast", 1));
+        let faults = told(
+            &(quarter("fast", 140.0, 300.0) + &track("lean", 80.0, 3.0, [[900.0, 0.0], [900.0, 90.0]], None)),
+        );
+        let [fast, lean] = &faults[..] else {
+            panic!("{faults:#?}")
+        };
+        assert_eq!(
+            (fast.kind, &*fast.target, fast.at.line),
+            (Kind::TrackTooFast, "fast", 1)
+        );
         assert!(
             fast.detail
                 .starts_with("limit 140 km/h, but an EU07 locomotive overturns at 10"),
             "{}",
             fast.detail
         );
-        assert!(fast.detail.contains("; radius 29") || fast.detail.contains("; radius 30"), "{}", fast.detail);
+        assert!(
+            fast.detail.contains("; radius 29") || fast.detail.contains("; radius 30"),
+            "{}",
+            fast.detail
+        );
         assert_eq!((lean.kind, lean.at.line), (Kind::CantOnStraight, 2));
         assert_eq!(lean.detail, "cant 79 / 79 mm at its ends");
     }
@@ -369,12 +406,20 @@ mod tests {
     #[test]
     fn limits_which_arent_there_and_tight_curves() {
         let faults = told(&quarter("free", -1.0, 150.0));
-        assert_eq!((faults[0].kind, faults.len()), (Kind::CurveWithoutLimit, 1), "{faults:#?}");
+        assert_eq!(
+            (faults[0].kind, faults.len()),
+            (Kind::CurveWithoutLimit, 1),
+            "{faults:#?}"
+        );
         assert_eq!(faults[0].severity, rsz_text::Severity::Info);
         let faults = told(&quarter("loop", 60.0, 30.0));
         let kinds: Vec<Kind> = faults.iter().map(|fault| fault.kind).collect();
         assert_eq!(kinds, [Kind::TrackTooFast, Kind::TightCurve]);
-        assert!(faults[1].detail.ends_with("limit 60 km/h"), "{}", faults[1].detail);
+        assert!(
+            faults[1].detail.ends_with("limit 60 km/h"),
+            "{}",
+            faults[1].detail
+        );
         // nobody goes over a closed track
         assert_eq!(told(&quarter("shut", 0.0, 30.0)), []);
     }
@@ -408,12 +453,30 @@ mod tests {
             track("t2", 100.0, 0.0, [[0.05, 100.0], [0.0, 200.0]], None),
         ];
         let faults = told(&line.concat());
-        let [joint] = &faults[..] else { panic!("{faults:#?}") };
-        assert_eq!((joint.kind, &*joint.target, joint.at.line), (Kind::BrokenJoint, "t2", 2));
+        let [joint] = &faults[..] else {
+            panic!("{faults:#?}")
+        };
+        assert_eq!(
+            (joint.kind, &*joint.target, joint.at.line),
+            (Kind::BrokenJoint, "t2", 2)
+        );
         assert_eq!(
             joint.detail,
             "5.0 cm to the track \"t1\", 0.0 cm of it in height; at x 0.05, z 100.00"
         );
+    }
+
+    #[test]
+    fn a_buffer_stop_made_of_rails_is_no_broken_line() {
+        let ramp = "node -1 0 r track normal 1 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0.9 100.3 0  0 0 0  0 0 0  0 0 101 0  0 endtrack\n";
+        let line = [
+            track("t1", 100.0, 0.0, [[0.0, 0.0], [0.0, 100.0]], None),
+            ramp.to_owned(),
+            track("t2", 0.0, 0.0, [[0.1, 100.0], [30.0, 100.0]], None),
+            track("t3", 100.0, 0.0, [[-0.1, 100.0], [-0.1, 100.5]], None),
+        ];
+        assert_eq!(told(&line.concat()), []);
     }
 
     #[test]

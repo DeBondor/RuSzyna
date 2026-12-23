@@ -97,7 +97,8 @@ round every curve at its limit without overturning or climbing the rail. The che
 km/h. A curve without a limit is only a note, for signals and timetables slow trains down there.
 
 The joints are our own. The game joins two ends which are at most 2 cm apart along each axis. Two ends which join nothing and are less than
-half a metre apart were surely meant to be joined; each such pair is told once, with the gap and the place. The tracks around a turntable are left out.
+half a metre apart were surely meant to be joined; each such pair is told once, with the gap and the place. The tracks around a turntable are left out,
+and so are closed tracks and pieces which are shorter than a metre or steeper than 1 in 10: sceneries put buffer stops together of those.
 
 ## How far it can be trusted
 
