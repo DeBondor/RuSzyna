@@ -114,6 +114,11 @@ pub fn target_of(fault: &Fault, language: Language) -> String {
     target_in(fault.kind, &fault.target, fault.phrase.as_ref(), language)
 }
 
+/// More about the fault in the language, in half a sentence; empty when there is nothing more to say.
+pub fn detail_of(fault: &Fault, language: Language) -> String {
+    message(&fault.detail, None, language)
+}
+
 /// How to repair it.
 pub fn repair(fault: &Fault, language: Language) -> String {
     let english = language == Language::English;
@@ -177,6 +182,7 @@ const WORDS: &[(&str, Pair)] = &[
     ("materials", ("materials", "materiały")),
     ("textures", ("textures", "tekstury")),
     ("sceneries", ("sceneries", "scenerie")),
+    ("tracks", ("tracks", "tory")),
     // with the number before them
     ("count.places", ("{n|place|places}", "{n|miejsce|miejsca|miejsc}")),
     ("count.files", ("{n|file|files}", "{n|plik|pliki|plików}")),
@@ -203,6 +209,7 @@ const WORDS: &[(&str, Pair)] = &[
         "count.sceneries",
         ("{n|scenery|sceneries}", "{n|sceneria|scenerie|scenerii}"),
     ),
+    ("count.tracks", ("{n|track|tracks}", "{n|tor|tory|torów}")),
     (
         "count.more_places",
         (
@@ -735,6 +742,83 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
         (
             "Check its place and the origin around it.",
             "Sprawdź położenie i otaczające je origin.",
+        ),
+    ),
+    (
+        Kind::TrackTooFast,
+        (
+            "The speed limit of the track \"{target}\" is too high for its curve",
+            "Ograniczenie prędkości toru „{target}” jest za wysokie dla jego łuku",
+        ),
+        (
+            "Lower the limit (velocity) below the speed which is told, or make the curve wider or raise its cant. At this limit vehicles leave the rails.",
+            "Obniż ograniczenie (velocity) poniżej podanej prędkości albo złagodź łuk lub zwiększ przechyłkę. Przy takim ograniczeniu pojazdy się wykolejają.",
+        ),
+    ),
+    (
+        Kind::CantOnStraight,
+        (
+            "The straight track \"{target}\" leans to one side along all of it",
+            "Prosty tor „{target}” jest przechylony na całej długości",
+        ),
+        (
+            "Set the cant at both ends to 0, or at one of them if the track leads into a curve. If it is meant to be a curve, give it control points.",
+            "Ustaw przechyłkę 0 na obu końcach, a na torze prowadzącym do łuku na jednym z nich. Jeśli to ma być łuk, podaj punkty kontrolne.",
+        ),
+    ),
+    (
+        Kind::CantTooHigh,
+        (
+            "The cant of the track \"{target}\" is too high",
+            "Przechyłka toru „{target}” jest za duża",
+        ),
+        (
+            "Lower the cant; the rules allow 150 mm. A train which stands here may fall over.",
+            "Zmniejsz przechyłkę; przepisy dopuszczają 150 mm. Pociąg, który tu stanie, może się przewrócić.",
+        ),
+    ),
+    (
+        Kind::TightCurve,
+        (
+            "The curve of the track \"{target}\" is very tight for its speed limit",
+            "Łuk toru „{target}” jest bardzo ciasny jak na jego ograniczenie prędkości",
+        ),
+        (
+            "Check the control points and the radius: only trams and narrow gauges have such curves. If it is right, lower the limit to 40 km/h or less.",
+            "Sprawdź punkty kontrolne i promień: takie łuki mają tylko tramwaje i koleje wąskotorowe. Jeśli są poprawne, obniż ograniczenie do 40 km/h lub mniej.",
+        ),
+    ),
+    (
+        Kind::TrackUneven,
+        (
+            "The unevenness of the track \"{target}\" is out of range",
+            "Nierówność toru „{target}” jest poza zakresem",
+        ),
+        (
+            "The values are millimetres. Even the poorest track has less than 30, and less than 25 between its rails (cross).",
+            "Wartości są w milimetrach. Nawet najgorszy tor ma poniżej 30, a między szynami (cross) poniżej 25.",
+        ),
+    ),
+    (
+        Kind::BrokenJoint,
+        (
+            "The track \"{target}\" doesn't quite reach the next one",
+            "Tor „{target}” nie dochodzi do sąsiedniego",
+        ),
+        (
+            "Give both ends the same coordinates. The game joins ends which are at most 2 cm apart along each axis; here a train runs off the rails.",
+            "Wpisz na obu końcach te same współrzędne. Gra łączy końce odległe najwyżej o 2 cm wzdłuż każdej osi; tutaj pociąg wypada z szyn.",
+        ),
+    ),
+    (
+        Kind::CurveWithoutLimit,
+        (
+            "The curve of the track \"{target}\" has no speed limit",
+            "Łuk toru „{target}” nie ma ograniczenia prędkości",
+        ),
+        (
+            "It is no fault if the signals or the timetable slow the trains down. Otherwise give the track a limit (velocity) below the speed which is told.",
+            "To nie błąd, jeśli pociągi zwalniają według sygnałów lub rozkładu. W innym razie podaj ograniczenie (velocity) poniżej wymienionej prędkości.",
         ),
     ),
     (

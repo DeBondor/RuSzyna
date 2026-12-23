@@ -9,10 +9,10 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use rsz_events::{Fault as LinkFault, Linker, Options as LinkOptions, Problem, Subject, Wanted};
-use rsz_scenery::{Action, Animation, Item, Model, Name, Sleepers, Track, Trainset, Vehicle};
+use rsz_scenery::{Action, Animation, Includes, Item, Model, Name, Sleepers, Track, Trainset, Vehicle};
 use rsz_text::{Location, Severity};
 
-use crate::fault::{Fault, Kind};
+use crate::fault::{By, Fault, Kind};
 use crate::find::{ModelPlace, TEXTURES, texture_folder};
 use crate::hints::Names;
 use crate::work::Work;
@@ -27,7 +27,7 @@ type Placed = (Name, Name, Option<Name>, Option<Name>, Place);
 #[derive(Default)]
 struct Named {
     known: HashSet<Name>,
-    asked: Vec<(Name, Location, String)>,
+    asked: Vec<(Name, Location, Includes, String)>,
 }
 
 impl Named {
@@ -37,9 +37,10 @@ impl Named {
         }
     }
 
-    fn ask(&mut self, name: &Name, at: &Location, detail: impl Into<String>) {
+    fn ask(&mut self, name: &Name, at: &Location, from: &Includes, detail: impl Into<String>) {
         if !name.is_empty() && !matches!(&**name, "none" | "*") {
-            self.asked.push((name.clone(), at.clone(), detail.into()));
+            self.asked
+                .push((name.clone(), at.clone(), from.clone(), detail.into()));
         }
     }
 }
@@ -72,6 +73,10 @@ impl Sort {
 pub(crate) struct Look<'l, 'w> {
     work: &'l Work<'w>,
     user: &'l str,
+    /// The includes which led to the entry which is looked at.
+    from: Includes,
+    /// Those of what the events may turn out to lack something in. A line of a template is met with many of them.
+    ways: HashMap<(Place, Name), Includes>,
     linker: Linker,
     /// The names of the models of all the placed models, in the order they came.
     models: Vec<Name>,
@@ -103,6 +108,8 @@ impl<'l, 'w> Look<'l, 'w> {
         Self {
             work,
             user,
+            from: Includes::default(),
+            ways: HashMap::new(),
             linker: Linker::new(LinkOptions::default()),
             models: Vec::new(),
             tracks: Named::default(),
@@ -117,6 +124,14 @@ impl<'l, 'w> Look<'l, 'w> {
             seen_materials: HashSet::new(),
             seen_vehicles: HashSet::new(),
             seen_sounds: HashSet::new(),
+        }
+    }
+
+    /// Who asks, and how the reading came there.
+    fn by(&self) -> By<'_> {
+        By {
+            name: self.user,
+            from: Some(&self.from),
         }
     }
 
@@ -137,7 +152,7 @@ impl<'l, 'w> Look<'l, 'w> {
                 if matches!(sort, Sort::Model | Sort::Sound | Sort::Vehicle) {
                     fault.severity = Severity::Info;
                 }
-                self.work.faults.add(fault.user(self.user));
+                self.work.faults.add(fault.by(self.by()));
             }
         }
     }
@@ -145,13 +160,21 @@ impl<'l, 'w> Look<'l, 'w> {
     pub fn entry(&mut self, entry: &rsz_scenery::Entry) {
         self.linker.add(entry);
         let at = &entry.at;
+        self.from = entry.from.clone();
+        if !entry.from.is_empty()
+            && let Some(name) = own_name(&entry.item)
+        {
+            self.ways
+                .entry((place(at), name.clone()))
+                .or_insert_with(|| entry.from.clone());
+        }
         match &entry.item {
             Item::Track(track) => self.track(track, at),
             Item::Traction(wire) => {
                 self.wires.know(&wire.node.name);
-                self.sources.ask(&wire.supply, at, "");
+                self.sources.ask(&wire.supply, at, &entry.from, "");
                 if let Some(parallel) = &wire.parallel {
-                    self.wires.ask(parallel, at, "");
+                    self.wires.ask(parallel, at, &entry.from, "");
                 }
             }
             Item::PowerSource(source) => {
@@ -166,7 +189,7 @@ impl<'l, 'w> Look<'l, 'w> {
                 self.sound_nodes.extend(sound.node.name.clone());
                 for file in &sound.files {
                     if is_new(&mut self.seen_sounds, (file.clone(), place(at))) {
-                        self.work.check_sound(file, None, || at.clone(), self.user);
+                        self.work.check_sound(file, None, || at.clone(), self.by());
                     }
                 }
             }
@@ -178,14 +201,14 @@ impl<'l, 'w> Look<'l, 'w> {
                 self.events.insert(event.name.clone());
                 self.action(&event.action, at);
             }
-            Item::Lua(file) => self.work.check_script_of_scenery(file, at, self.user),
+            Item::Lua(file) => self.work.check_script_of_scenery(file, at, self.by()),
             Item::BinaryTerrain(file) | Item::Catenary { file, .. } => {
-                self.work.check_file_of_scenery(file, at, self.user);
+                self.work.check_file_of_scenery(file, at, self.by());
             }
             Item::HeightMap(name) => {
                 if !self.work.finder.vfs.is_folder(&format!("terrain/{name}")) {
                     let fault = Fault::new(Kind::MissingTerrain, at.clone(), format!("terrain/{name}"));
-                    self.work.faults.add(fault.user(self.user));
+                    self.work.faults.add(fault.by(self.by()));
                 }
             }
             Item::CatenarySkin(name) => self.material(name, at),
@@ -197,7 +220,7 @@ impl<'l, 'w> Look<'l, 'w> {
         if is_new(&mut self.seen_materials, (name.clone(), place(at))) {
             let kind = Kind::MissingTexture;
             self.work
-                .check_material(name, TEXTURES, at.clone(), self.user, kind);
+                .check_material(name, TEXTURES, at.clone(), self.by(), kind);
         }
     }
 
@@ -216,13 +239,13 @@ impl<'l, 'w> Look<'l, 'w> {
                 ModelPlace::Made => {}
                 ModelPlace::Missing => {
                     let fault = Fault::new(Kind::MissingModel, at.clone(), &**name);
-                    self.work.faults.add(fault.user(self.user));
+                    self.work.faults.add(fault.by(self.by()));
                 }
             }
         }
         if let Some(missing) = skin.and_then(|skin| self.work.missing_skin(TEXTURES, skin, self.user)) {
             let fault = Fault::new(Kind::MissingTexture, at.clone(), missing);
-            self.work.faults.add(fault.detail(TEXTURES).user(self.user));
+            self.work.faults.add(fault.detail(TEXTURES).by(self.by()));
         }
     }
 
@@ -253,19 +276,20 @@ impl<'l, 'w> Look<'l, 'w> {
             let file = format!("models/tory/railprofile_{profile}.txt");
             if !matches!(&**profile, "none" | "default") && self.work.finder.file(&file).is_none() {
                 let fault = Fault::new(Kind::MissingProfile, at.clone(), &**profile);
-                self.work.faults.add(fault.user(self.user));
+                self.work.faults.add(fault.by(self.by()));
             }
         }
         if let Some(cell) = &track.friction_cell {
             let detail = track.node.name.as_deref().unwrap_or_default();
-            self.cells.ask(cell, at, format!("the track \"{detail}\""));
+            self.cells
+                .ask(cell, at, &self.from, format!("the track \"{detail}\""));
         }
     }
 
     fn trainset(&mut self, trainset: &Trainset, at: &Location) {
-        self.work.check_timetable(&trainset.name, at, self.user);
+        self.work.check_timetable(&trainset.name, at, self.by());
         let detail = format!("the trainset \"{}\"", trainset.name);
-        self.tracks.ask(&trainset.track, at, detail);
+        self.tracks.ask(&trainset.track, at, &self.from, detail);
         for vehicle in &trainset.vehicles {
             self.vehicle(vehicle);
         }
@@ -276,7 +300,7 @@ impl<'l, 'w> Look<'l, 'w> {
         if let Some(own) = &vehicle.own_track {
             let name = vehicle.node.name.as_deref().unwrap_or_default();
             self.tracks
-                .ask(&own.track, &at, format!("the vehicle \"{name}\""));
+                .ask(&own.track, &at, &self.from, format!("the vehicle \"{name}\""));
         }
         self.name(Sort::Vehicle, &vehicle.node.name, &at);
         let kind = vehicle.load.as_ref().map(|load| load.kind.clone());
@@ -293,12 +317,12 @@ impl<'l, 'w> Look<'l, 'w> {
         let path = format!("{}/{}", vehicle.folder, vehicle.definition);
         let Some(loads) = self.work.loads(&path) else {
             let fault = Fault::new(Kind::MissingVehicle, at, path);
-            return self.work.faults.add(fault.user(self.user));
+            return self.work.faults.add(fault.by(self.by()));
         };
         let appearance = format!("dynamic/{path}.mmd");
         if self.work.finder.file(&appearance).is_none() {
             let fault = Fault::new(Kind::MissingAppearance, at.clone(), path.as_str());
-            self.work.faults.add(fault.user(self.user));
+            self.work.faults.add(fault.by(self.by()));
         }
         // the pantographs are raised by a load of this name
         if let Some(kind) = kind
@@ -309,13 +333,13 @@ impl<'l, 'w> Look<'l, 'w> {
             let fault = Fault::new(Kind::LoadNotTaken, at.clone(), &*kind);
             self.work
                 .faults
-                .add(fault.detail(format!("{path}: {taken}")).user(self.user));
+                .add(fault.detail(format!("{path}: {taken}")).by(self.by()));
         }
         if let Some(skin) = &vehicle.skin {
             let folder = format!("dynamic/{}/", vehicle.folder);
             if let Some(missing) = self.work.missing_skin(&folder, skin, self.user) {
                 let fault = Fault::new(Kind::MissingSkin, at, missing);
-                self.work.faults.add(fault.detail(folder).user(self.user));
+                self.work.faults.add(fault.detail(folder).by(self.by()));
             }
         }
     }
@@ -334,7 +358,7 @@ impl<'l, 'w> Look<'l, 'w> {
                 if self.work.finder.file(&format!("models/{file}")).is_none() =>
             {
                 let fault = Fault::new(Kind::MissingAnimation, at.clone(), &**file);
-                self.work.faults.add(fault.user(self.user));
+                self.work.faults.add(fault.by(self.by()));
             }
             _ => {}
         }
@@ -342,7 +366,7 @@ impl<'l, 'w> Look<'l, 'w> {
 
     fn command(&self, text: &str, at: &Location) {
         if let Some(timetable) = text.strip_prefix("Timetable:") {
-            self.work.check_timetable(timetable, at, self.user);
+            self.work.check_timetable(timetable, at, self.by());
         }
     }
 
@@ -392,7 +416,11 @@ impl<'l, 'w> Look<'l, 'w> {
                     fault.detail.push_str("; a model has this name");
                 }
             }
-            work.faults.add(fault.user(self.user));
+            let from = name_of(&found.subject).and_then(|name| self.ways.get(&(place(&found.at), name.clone())));
+            work.faults.add(fault.by(By {
+                name: self.user,
+                from,
+            }));
         }
         let lists = [
             (Kind::MissingTrack, Wanted::Track, &self.tracks),
@@ -401,7 +429,7 @@ impl<'l, 'w> Look<'l, 'w> {
             (Kind::MissingWire, Wanted::Node, &self.wires),
         ];
         for (kind, wanted, names) in lists {
-            for (name, at, detail) in &names.asked {
+            for (name, at, from, detail) in &names.asked {
                 if names.known.contains(name) {
                     continue;
                 }
@@ -413,9 +441,30 @@ impl<'l, 'w> Look<'l, 'w> {
                 if kind != Kind::MissingWire {
                     fault.hint = hint(wanted, name);
                 }
-                work.faults.add(fault.user(self.user));
+                work.faults.add(fault.by(By {
+                    name: self.user,
+                    from: Some(from),
+                }));
             }
         }
+    }
+}
+
+/// The name of an entry the events can have a fault with.
+fn own_name(item: &Item) -> Option<&Name> {
+    match item {
+        Item::Event(event) => Some(&event.name),
+        Item::Track(track) => track.node.name.as_ref(),
+        Item::MemoryCell(cell) => cell.node.name.as_ref(),
+        Item::Launcher(launcher) => launcher.node.name.as_ref(),
+        _ => None,
+    }
+}
+
+fn name_of(subject: &Subject) -> Option<&Name> {
+    match subject {
+        Subject::Event(name) | Subject::Section(name) => Some(name),
+        Subject::Track(name) | Subject::MemoryCell(name) | Subject::Launcher(name) => name.as_ref(),
     }
 }
 

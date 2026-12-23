@@ -6,15 +6,18 @@
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rsz_scenery::timetable::{self, Timetable};
-use rsz_scenery::{Error, Lines, Options as ReadOptions, Triangles, Visitor, read, read_header};
+use rsz_scenery::world::{Packages, When};
+use rsz_scenery::{Error, Lines, Options as ReadOptions, Triangles, Visitor, read_header, read_packaged};
 use rsz_text::{Diagnostics, Location};
 
 use crate::check::Terrain;
 use crate::entries::Look;
-use crate::fault::{Fault, Kind};
+use crate::fault::{By, Fault, Kind};
 use crate::find::TEXTURES;
+use crate::tracks::Tracks;
 use crate::watch::Stage;
 use crate::work::Work;
 
@@ -65,13 +68,20 @@ impl Visitor for TerrainLook<'_, '_> {
 
 /// Everything of a scenery, and its terrain with it if it is read.
 struct Whole<'l, 'w> {
-    look: Look<'l, 'w>,
+    /// Nothing when only the tracks are asked for.
+    look: Option<Look<'l, 'w>>,
+    tracks: Option<Tracks>,
     terrain: TerrainLook<'l, 'w>,
 }
 
 impl Visitor for Whole<'_, '_> {
     fn entry(&mut self, entry: rsz_scenery::Entry) {
-        self.look.entry(&entry);
+        if let Some(look) = &mut self.look {
+            look.entry(&entry);
+        }
+        if let Some(tracks) = &mut self.tracks {
+            tracks.entry(&entry);
+        }
     }
 
     fn triangles(&mut self, triangles: Triangles) {
@@ -86,8 +96,9 @@ impl Visitor for Whole<'_, '_> {
 }
 
 impl Work<'_> {
-    /// Checks the sceneries. Gives how many were checked.
-    pub fn check_sceneries(&self) -> usize {
+    /// Checks the sceneries, or with [`Stage::Tracks`] only their tracks. Gives how many were checked, and how many tracks
+    /// they have.
+    pub fn check_sceneries(&self, stage: Stage) -> (usize, usize) {
         let asked = &self.options.sceneries;
         let files = self.finder.vfs.walk("scenery").into_iter().flatten();
         let names: Vec<String> = files
@@ -109,15 +120,29 @@ impl Work<'_> {
             .filter_map(|file| Some(file.path().as_str().get(ROOT.len()..)?.to_owned()))
             .collect();
         let names = self.share(names);
-        self.each(
-            Stage::Sceneries,
+        let tracks = AtomicUsize::new(0);
+        let count = self.each(
+            stage,
             &names,
             |name| name,
-            |name| self.check_scenery(name),
-        )
+            |name| {
+                let own = self.check_scenery(name, stage == Stage::Sceneries);
+                tracks.fetch_add(own, Ordering::Relaxed);
+            },
+        );
+        (count, tracks.into_inner())
     }
 
-    fn check_scenery(&self, name: &str) {
+    /// Gives how many tracks were checked.
+    fn check_scenery(&self, name: &str, is_whole: bool) -> usize {
+        // a map which is only there as a package isn't missing
+        let packages = Packages {
+            listing: &self.finder.vfs,
+            when: When::Gone,
+        };
+        let read = |options: &ReadOptions, diagnostics: &Diagnostics, visitor: &mut dyn Visitor| {
+            read_packaged(&self.finder.vfs, name, options, &packages, diagnostics, visitor)
+        };
         let options = |geometry| ReadOptions {
             geometry,
             parallel: false,
@@ -132,26 +157,43 @@ impl Work<'_> {
         };
         let diagnostics = Diagnostics::default();
         let mut whole = Whole {
-            look: Look::new(self, name),
+            look: is_whole.then(|| Look::new(self, name)),
+            tracks: self
+                .options
+                .stages
+                .contains(&Stage::Tracks)
+                .then(Tracks::default),
             terrain: terrain(usize::MAX),
         };
-        let is_all = self.options.terrain == Terrain::All;
-        let result = read(&self.finder.vfs, name, &options(is_all), &diagnostics, &mut whole);
-        self.faults.add_text(diagnostics.take(), name);
-        match result {
-            Ok(_) => whole.look.finish(),
-            Err(Error::Open { file, source }) => return self.unreadable(&file, source),
-            // without the rest of the scenery most names would seem to be missing
-            Err(Error::Stopped) => return,
+        let is_all = is_whole && self.options.terrain == Terrain::All;
+        let result = read(&options(is_all), &diagnostics, &mut whole);
+        if is_whole {
+            self.faults.add_text(diagnostics.take(), name);
         }
+        match result {
+            Ok(_) => {}
+            Err(Error::Open { file, source }) => {
+                self.unreadable(&file, source);
+                return 0;
+            }
+            // without the rest of the scenery most names would seem to be missing, and most tracks to end in nothing
+            Err(Error::Stopped) => return 0,
+        }
+        let tracks = whole.tracks.take().map(|tracks| self.check_tracks(tracks, name));
+        let tracks = tracks.unwrap_or_default();
+        let Some(look) = whole.look.take() else {
+            return tracks;
+        };
+        look.finish();
         if self.options.terrain == Terrain::Sample {
             let diagnostics = Diagnostics::default();
             let mut sample = terrain(SAMPLE);
             // that it is stopped is the way a sample ends
-            let _ = read(&self.finder.vfs, name, &options(true), &diagnostics, &mut sample);
+            let _ = read(&options(true), &diagnostics, &mut sample);
             self.faults.add_text(diagnostics.take(), name);
         }
         self.check_header(name);
+        tracks
     }
 
     /// What only the launcher shows: the picture and the documents.
@@ -186,7 +228,7 @@ impl Work<'_> {
     }
 
     /// Checks a timetable by the name a trainset or a command of an event gives, once for each name.
-    pub fn check_timetable(&self, name: &str, at: &Location, user: &str) {
+    pub fn check_timetable(&self, name: &str, at: &Location, by: By<'_>) {
         // a number is a speed limit, or stands for nothing
         if name.is_empty() || name.eq_ignore_ascii_case("none") || name.parse::<f64>().is_ok() {
             return;
@@ -203,26 +245,26 @@ impl Work<'_> {
                 Some(Fault::new(Kind::BrokenTimetable, at, what))
             }
         };
-        self.faults.add_text(diagnostics.take(), user);
+        self.faults.add_text(diagnostics.take(), by.name);
         if let Some(fault) = missing {
-            self.faults.add(fault.user(user));
+            self.faults.add(fault.by(by));
         }
     }
 
-    pub fn check_script_of_scenery(&self, file: &str, at: &Location, user: &str) {
+    pub fn check_script_of_scenery(&self, file: &str, at: &Location, by: By<'_>) {
         if self.finder.file(&format!("{ROOT}{file}")).is_none() {
             let fault = Fault::new(Kind::MissingScript, at.clone(), file);
-            self.faults.add(fault.user(user));
+            self.faults.add(fault.by(by));
         }
     }
 
     /// The file of an overhead line, whose skins and models aren't read further here.
-    pub fn check_file_of_scenery(&self, file: &str, at: &Location, user: &str) {
+    pub fn check_file_of_scenery(&self, file: &str, at: &Location, by: By<'_>) {
         let path = format!("{ROOT}{file}");
         let is_there = self.finder.file(&path).is_some() || self.finder.vfs.is_folder(&path);
         if !is_there {
             let fault = Fault::new(Kind::MissingTerrain, at.clone(), file);
-            self.faults.add(fault.user(user));
+            self.faults.add(fault.by(by));
         }
     }
 }

@@ -159,11 +159,19 @@ fn run(vfs: &Vfs, options: &Options, watch: &Watch<'_>) -> Report {
             Stage::Vehicles if options.part.0 != 1 => continue,
             Stage::Vehicles => work.check_vehicles(),
             Stage::Models => work.check_models(),
-            Stage::Sceneries => work.check_sceneries(),
+            // the same files, so they are read once for both
+            Stage::Tracks if options.stages.contains(&Stage::Sceneries) => continue,
+            Stage::Sceneries | Stage::Tracks => {
+                let (count, tracks) = work.check_sceneries(stage);
+                if options.stages.contains(&Stage::Tracks) {
+                    checked.insert(Stage::Tracks, tracks);
+                }
+                count
+            }
             Stage::Materials => work.check_materials(),
             Stage::Textures => work.check_texture_files(),
         };
-        checked.insert(stage, count);
+        checked.entry(stage).or_insert(count);
     }
     let complete = !watch.cancel.is_cancelled();
     let mut report = work.faults.finish(checked, complete);

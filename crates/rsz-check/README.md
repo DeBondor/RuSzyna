@@ -11,6 +11,8 @@ What is followed:
 - models: `.e3d` and `.t3d`, their materials and textures,
 - sceneries: includes, models, textures, vehicles with their skins and loads, sounds, timetables, scripts, terrain, and the
   names of tracks, events, memory cells, models and power sources, and names used twice,
+- tracks: speed limits a vehicle doesn't survive in a curve, cant on straight tracks or too much of it, very tight curves, unevenness out of
+  range, and ends which nearly meet but don't join; as a note, curves without a speed limit,
 - materials: the shader and the textures of every season, weather and choice,
 - textures: the header, or with `pixels` the whole file,
 - the archive of an add-on: programs in it, files with no place in the game.
@@ -27,6 +29,7 @@ rsz-check --game D:/MaSzyna --addon D:/work/my-wagon         an add-on: only its
 rsz-check --game D:/MaSzyna --addon "D:/work/My wagon.zip"   the same for the package as it is sent out (.zip, .7z)
 rsz-check --game D:/MaSzyna --only vehicles,models --lang en --groups 50 --places 5
 rsz-check --game D:/MaSzyna --scenery baltyk --terrain all --format json --output report.json
+rsz-check --game D:/MaSzyna --only tracks --scenery td       only the shape of the tracks, which is quick
 rsz-check --game D:/MaSzyna --only sceneries --terrain sample --part 1/8      a part, for eight programs side by side
 ```
 
@@ -52,8 +55,11 @@ let package = Package::open(archive, Some(&game), &std::env::temp_dir(), &cancel
 let layer = Layer::scan(LayerSource::addon(package.id(), package.folder()))?;
 ```
 
+`Stage::Tracks` stands for the shape of the tracks. With `Stage::Sceneries` the files are read once for both, and `Report::checked` has the
+number of the tracks.
+
 `texts` has all the texts in Polish and in English, by keys. `texts::title_of(&fault, language)` says what is wrong,
-`texts::repair` what to do about it.
+`texts::detail_of` more about it, `texts::repair` what to do about it.
 
 ## What the parsers say, in Polish
 
@@ -71,9 +77,9 @@ To add yours:
 
 1. In the parser, tell the fault with `reader.tell(severity, Message::new("vehicle.pitch-alone", "...").with("key", key))` of
    `rsz-text` in the place of `report(severity, format!(...))`. The key is the crate and the fault, and never changes.
-2. Add the row. A message whose parser gives no key yet (most of `rsz-scenery` and `rsz-model` now) needs only the row: it is
-   recognised by its English text. That stops when the text changes, a key doesn't.
-3. Run `cargo test -p rsz-check`: it looks into the sources of `rsz-text` and `rsz-vehicle-def` for messages with a key and
+2. Add the row. A message whose parser gives no key yet needs only the row: it is recognised by its English text. Of `rsz-scenery`
+   only what is wrong with a value has a key, of `rsz-model`, `rsz-track` and `rsz-texture` nothing has. That stops when the text changes, a key doesn't.
+3. Run `cargo test -p rsz-check`: it looks into the sources of the seven crates of parsers for messages with a key and
    without a row, and for rows whose English text has changed.
 
 In the Polish text `{key}` is an argument as it is; `{n|trójkąt|trójkąty|trójkątów}` a number and the word which goes with
@@ -81,7 +87,17 @@ it, for 1, for 2 to 4 (22 to 24...) and for the others; `<what>` an argument whi
 `src/texts/terms.rs`, in the case the text needs; and a part in `[[ ]]` is left out when its word isn't there. A message without
 a Polish text, or with an unknown word outside of `[[ ]]`, stays in English.
 
-The JSON has for every fault the English text as `target`, the `key` if there is one, and the text in the language as `message`.
+The JSON has for every fault the English text as `target`, the `key` if there is one, and the text in the language as `message`; the same with
+`detail` and `explained`.
+
+## The tracks
+
+The rules are those of `rsz_track::check`, a port of the check of the original (`physics.trackcheck`): an EU07 and a coach by themselves have to go
+round every curve at its limit without overturning or climbing the rail. The check tells which of them leaves the rails first, and at how many
+km/h. A curve without a limit is only a note, for signals and timetables slow trains down there.
+
+The joints are our own. The game joins two ends which are at most 2 cm apart along each axis. Two ends which join nothing and are less than
+half a metre apart were surely meant to be joined; each such pair is told once, with the gap and the place. The tracks around a turntable are left out.
 
 ## How far it can be trusted
 
@@ -97,8 +113,9 @@ prints the numbers.
 ## Missing
 
 - When an add-on is checked, sceneries of the installation it may break aren't, unless `--everything` is given.
-- A fault in an included `.inc` file of a scenery is told with the line of the `.inc`, and with the scenery, but not with the
-  line which includes it: the entries of `rsz-scenery` don't say it. The value a parameter gave can be seen in the name.
+- A fault in an included file of a scenery is told with the way of the includes which led to it, but of the uses of one template which lack the
+  same thing only one way is told.
+- A missing model or texture of a scenery is told once for each line, so of a template with its first use only.
 - For vehicles and materials the line is found by looking for the name in the text, as the parsers don't give it. When the name is
   written in several places it may be another of them, and one put together from parameters has only the file.
 - Files of a vehicle which are only a template for others (`(p1)` in their names) are checked as if they were vehicles.
@@ -106,4 +123,6 @@ prints the numbers.
 - The contents of the files of overhead lines, of scripts, of binary terrain and of height maps aren't read, only looked for.
 - With the sample of the terrain only the first three million triangles of a scenery are read.
 - The scenery and its trains aren't run: what goes wrong only then isn't seen.
-- Of a track only the names and the files are checked, not whether its geometry makes sense.
+- Vehicles which stand foul of a switch at the start, which the original tells of with the same setting: that needs the vehicles on their tracks.
+- Kinks where two tracks meet, and joints of roads.
+- Scenarios which are only there as files kept beside world packages aren't checked by themselves; the maps such packages hold are read.

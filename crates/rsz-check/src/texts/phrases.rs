@@ -360,7 +360,17 @@ mod tests {
     #[test]
     fn every_message_with_a_key_has_a_polish_text() {
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let mut folders = vec![crates.join("rsz-text/src"), crates.join("rsz-vehicle-def/src")];
+        // those which have no keys yet are here too: the first one they get has to be in the table
+        let parsers = [
+            "rsz-text",
+            "rsz-vehicle-def",
+            "rsz-scenery",
+            "rsz-model",
+            "rsz-texture",
+            "rsz-events",
+            "rsz-track",
+        ];
+        let mut folders = parsers.map(|name| crates.join(name).join("src")).to_vec();
         let mut count = 0;
         let mut lacking = Vec::new();
         while let Some(folder) = folders.pop() {

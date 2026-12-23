@@ -415,6 +415,32 @@ pub(super) const MESSAGES: &[Said] = &[
         "a scale has to be above 0, {factor} is taken for 1",
         "skala musi być większa od 0; zamiast {factor} przyjęto 1",
     ),
+    // rsz-track
+    said(
+        "track.not-numbers",
+        "track \"{name}\": its points aren't numbers; expected x, y and z in metres",
+        "tor „{name}”: jego punkty nie są liczbami; oczekiwano x, y i z w metrach",
+    ),
+    said(
+        "track.no-length",
+        "track \"{name}\": it has no length; expected two different ends",
+        "tor „{name}”: ma długość 0; oczekiwano dwóch różnych końców",
+    ),
+    said(
+        "track.no-shape",
+        "track \"{name}\": its shape can't be measured; expected control points along the track",
+        "tor „{name}”: nie da się zmierzyć jego kształtu; oczekiwano punktów kontrolnych wzdłuż toru",
+    ),
+    said(
+        "track.loose-pieces",
+        "track \"{name}\": the pieces of path {path} don't join its ends and one another; the path itself is used",
+        "tor „{name}”: odcinki drogi {path} nie łączą się z jej końcami i ze sobą; użyto samej drogi",
+    ),
+    said(
+        "track.no-buckle",
+        "buckle: the track is too short for it, or isn't a plain rail one",
+        "buckle: tor jest na to za krótki albo nie jest zwykłym torem kolejowym",
+    ),
     // rsz-texture
     said(
         "texture.unknown",
@@ -477,6 +503,46 @@ pub(super) const MESSAGES: &[Said] = &[
         "tekstury {format} nie da się odwrócić, zostaje tak, jak jest zapisana",
     ),
     // what this crate adds to a fault
+    said(
+        "detail.track-overturns",
+        "limit {limit} km/h, but {vehicle} overturns at {speed} km/h; radius {radius} m, cant {first} / {last} mm",
+        "ograniczenie {limit} km/h, a <vehicle> wywraca się przy {speed} km/h; promień {radius} m, przechyłka {first} / {last} mm",
+    ),
+    said(
+        "detail.track-climbs",
+        "limit {limit} km/h, but {vehicle} climbs the rail at {speed} km/h; radius {radius} m, cant {first} / {last} mm",
+        "ograniczenie {limit} km/h, a <vehicle> wjeżdża na szynę przy {speed} km/h; promień {radius} m, przechyłka {first} / {last} mm",
+    ),
+    said(
+        "detail.curve-overturns",
+        "{vehicle} overturns at {speed} km/h; radius {radius} m, cant {first} / {last} mm",
+        "<vehicle> wywraca się przy {speed} km/h; promień {radius} m, przechyłka {first} / {last} mm",
+    ),
+    said(
+        "detail.curve-climbs",
+        "{vehicle} climbs the rail at {speed} km/h; radius {radius} m, cant {first} / {last} mm",
+        "<vehicle> wjeżdża na szynę przy {speed} km/h; promień {radius} m, przechyłka {first} / {last} mm",
+    ),
+    said(
+        "detail.cant",
+        "cant {first} / {last} mm at its ends",
+        "przechyłka na końcach: {first} / {last} mm",
+    ),
+    said(
+        "detail.cant-most",
+        "cant {first} / {last} mm at its ends, {most} mm at most",
+        "przechyłka na końcach: {first} / {last} mm, najwyżej {most} mm",
+    ),
+    said(
+        "detail.tight",
+        "radius {radius} m, limit {limit} km/h",
+        "promień {radius} m, ograniczenie {limit} km/h",
+    ),
+    said(
+        "detail.gap",
+        "{gap} cm to the track \"{other}\", {height} cm of it in height; at {place}",
+        "{gap} cm do toru „{other}”, w tym {height} cm w pionie; miejsce: {place}",
+    ),
     said(
         "detail.no-file",
         "there is no such file",

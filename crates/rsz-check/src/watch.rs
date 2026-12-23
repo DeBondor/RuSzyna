@@ -14,6 +14,8 @@ pub enum Stage {
     Models,
     /// The sceneries and all they name.
     Sceneries,
+    /// The shape of the tracks of the sceneries. Done together with them, and counted in tracks.
+    Tracks,
     /// The materials.
     Materials,
     /// The textures.
@@ -22,10 +24,11 @@ pub enum Stage {
 
 impl Stage {
     /// All of them, in order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Vehicles,
         Self::Models,
         Self::Sceneries,
+        Self::Tracks,
         Self::Materials,
         Self::Textures,
     ];
@@ -38,6 +41,7 @@ impl Stage {
             Self::Materials => "materials",
             Self::Textures => "textures",
             Self::Sceneries => "sceneries",
+            Self::Tracks => "tracks",
         }
     }
 }

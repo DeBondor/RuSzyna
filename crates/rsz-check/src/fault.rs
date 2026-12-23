@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use rsz_scenery::Includes;
 use rsz_text::{Location, Phrase, Severity};
 
 macro_rules! kinds {
@@ -109,6 +110,20 @@ kinds! {
     SectionLoop = "section_loop", Error;
     /// Something is out of the reach of the world.
     OutsideWorld = "outside_world", Error;
+    /// The speed limit of a curve is more than a vehicle survives there.
+    TrackTooFast = "track_too_fast", Warning;
+    /// A straight track leans to one side along all of it.
+    CantOnStraight = "cant_on_straight", Warning;
+    /// A track leans more than any rules allow.
+    CantTooHigh = "cant_too_high", Warning;
+    /// A very tight curve with the speed limit of a line.
+    TightCurve = "tight_curve", Warning;
+    /// The unevenness of a track is more than any track has.
+    TrackUneven = "track_uneven", Warning;
+    /// Two tracks nearly meet, but not so nearly that they are joined.
+    BrokenJoint = "broken_joint", Error;
+    /// A curve without a speed limit, which takes vehicles slower than they go elsewhere. No defect by itself.
+    CurveWithoutLimit = "curve_without_limit", Info;
     /// The vehicle doesn't take the load the scenery gives it.
     LoadNotTaken = "load_not_taken", Warning;
     /// A `.fiz` or an `.mmd` which nothing uses and which is no vehicle.
@@ -129,6 +144,21 @@ pub enum Hint {
     Similar(String),
     /// A file of the name exists in another folder.
     Elsewhere(String),
+}
+
+/// Who needs what is looked for, and how a parser came to the line which names it.
+#[derive(Clone, Copy)]
+pub(crate) struct By<'b> {
+    /// The vehicle or the scenery.
+    pub name: &'b str,
+    /// The includes which led to the file, if they are known.
+    pub from: Option<&'b Includes>,
+}
+
+impl<'b> From<&'b str> for By<'b> {
+    fn from(name: &'b str) -> Self {
+        Self { name, from: None }
+    }
 }
 
 /// A fault, once for every place and thing it is about.
@@ -189,6 +219,15 @@ impl Fault {
             self.users = vec![user];
         }
         self
+    }
+
+    /// With what needs it and the includes which led there.
+    pub(crate) fn by<'b>(mut self, by: impl Into<By<'b>>) -> Self {
+        let By { name, from } = by.into();
+        if let Some(from) = from {
+            self.included_from = from.iter().cloned().collect();
+        }
+        self.user(name)
     }
 
     /// With another severity.

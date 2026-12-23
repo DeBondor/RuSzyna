@@ -40,7 +40,7 @@ struct Arguments {
     /// Only these kinds of files.
     #[arg(long, value_enum, value_delimiter = ',', value_name = "KINDS")]
     only: Vec<Files>,
-    /// Only this scenery, by the name of its file. May be given more than once.
+    /// Only this scenery, with its tracks, by the name of its file. May be given more than once.
     #[arg(long, value_name = "NAME")]
     scenery: Vec<String>,
     /// How much of the terrain of the sceneries is read.
@@ -83,6 +83,8 @@ enum Files {
     Vehicles,
     Models,
     Sceneries,
+    /// The shape of the tracks of the sceneries: limits of curves, cant, joints
+    Tracks,
     Materials,
     Textures,
 }
@@ -207,6 +209,7 @@ fn run(arguments: &Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             Files::Vehicles => Stage::Vehicles,
             Files::Models => Stage::Models,
             Files::Sceneries => Stage::Sceneries,
+            Files::Tracks => Stage::Tracks,
             Files::Materials => Stage::Materials,
             Files::Textures => Stage::Textures,
         })
@@ -214,7 +217,7 @@ fn run(arguments: &Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     if stages.is_empty() {
         stages = match arguments.scenery.is_empty() {
             true => Stage::ALL.to_vec(),
-            false => vec![Stage::Sceneries],
+            false => vec![Stage::Sceneries, Stage::Tracks],
         };
     }
     let options = Options {

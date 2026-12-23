@@ -12,7 +12,7 @@ use rsz_vehicle_def::read_fiz;
 use rsz_vfs::VfsFile;
 
 use crate::check::Options;
-use crate::fault::{Fault, Kind};
+use crate::fault::{By, Fault, Kind};
 use crate::find::{Finder, Loaded, Material, is_nothing};
 use crate::report::{Collector, lock};
 use crate::watch::{Counter, Stage, Watch};
@@ -174,29 +174,43 @@ impl<'a> Work<'a> {
     }
 
     /// Checks that there is something for the name, and that what it names is there too.
-    pub fn check_material(&self, name: &str, folder: &str, at: Location, user: &str, kind: Kind) -> bool {
+    pub fn check_material<'b>(
+        &self,
+        name: &str,
+        folder: &str,
+        at: Location,
+        by: impl Into<By<'b>>,
+        kind: Kind,
+    ) -> bool {
+        let by = by.into();
         match self.finder.material(folder, name) {
             Material::Generated | Material::Texture(_) => true,
             Material::File(path) => {
                 self.asked_for.is_new(path.clone());
-                self.check_textures(&path, folder, user);
+                self.check_textures(&path, folder, by.name);
                 true
             }
             Material::Missing(name) if is_nothing(&name) => true,
             Material::Missing(name) => {
                 self.faults
-                    .add(Fault::new(kind, at, name).detail(folder).user(user));
+                    .add(Fault::new(kind, at, name).detail(folder).by(by));
                 false
             }
         }
     }
 
-    pub fn check_sound(&self, name: &str, folder: Option<&str>, at: impl FnOnce() -> Location, user: &str) {
+    pub fn check_sound<'b>(
+        &self,
+        name: &str,
+        folder: Option<&str>,
+        at: impl FnOnce() -> Location,
+        by: impl Into<By<'b>>,
+    ) {
         if is_nothing(name) || self.finder.sound(folder, name).is_some() {
             return;
         }
         let name = name.replace('\\', "/");
-        let fault = Fault::new(Kind::MissingSound, at(), name).user(user);
+        let fault = Fault::new(Kind::MissingSound, at(), name).by(by);
         self.faults.add(fault.detail(folder.unwrap_or_default()));
     }
 

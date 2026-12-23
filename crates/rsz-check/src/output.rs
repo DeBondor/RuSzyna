@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::fault::{Fault, Hint, Kind};
 use crate::report::{Group, Report};
-use crate::texts::{count, message, repair, severity, target_of, title_of, word};
+use crate::texts::{count, detail_of, repair, severity, target_of, title_of, word};
 use crate::watch::Stage;
 
 /// How much of a report is written as text.
@@ -96,6 +96,7 @@ fn counted_stage(stage: Stage) -> &'static str {
         Stage::Vehicles => "count.vehicles",
         Stage::Models => "count.models",
         Stage::Sceneries => "count.sceneries",
+        Stage::Tracks => "count.tracks",
         Stage::Materials => "count.materials",
         Stage::Textures => "count.textures",
     }
@@ -123,7 +124,7 @@ fn write_group(out: &mut String, group: &Group<'_>, options: &TextOptions) {
             let _ = write!(out, ": {}", target_of(fault, language));
         }
         if !fault.detail.is_empty() {
-            let _ = write!(out, " [{}]", message(&fault.detail, None, language));
+            let _ = write!(out, " [{}]", detail_of(fault, language));
         }
         if !fault.users.is_empty() {
             let _ = write!(out, " ({} {})", word("used_by", language), fault.users.join(", "));
@@ -194,6 +195,9 @@ struct JsonFault<'r> {
     message: Option<String>,
     #[serde(skip_serializing_if = "str::is_empty")]
     detail: &'r str,
+    /// The detail in the language, where it differs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    explained: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     similar: Option<&'r str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -287,6 +291,7 @@ impl<'r> JsonFault<'r> {
             key: fault.phrase.as_ref().map(|phrase| phrase.key),
             message: Some(target_of(fault, language)).filter(|message| *message != fault.target),
             detail: &fault.detail,
+            explained: Some(detail_of(fault, language)).filter(|detail| *detail != fault.detail),
             similar: match &fault.hint {
                 Some(Hint::Similar(name)) => Some(name),
                 _ => None,

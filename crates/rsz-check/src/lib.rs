@@ -38,6 +38,7 @@ mod sceneries;
 mod testing;
 pub mod texts;
 mod textures;
+mod tracks;
 mod vehicles;
 mod watch;
 mod work;

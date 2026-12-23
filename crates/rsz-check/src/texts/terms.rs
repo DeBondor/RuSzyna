@@ -174,6 +174,9 @@ pub(super) const TERMS: &[(&str, &str)] = &[
     // files which can't be included
     ("there is no such file", "nie ma takiego pliku"),
     ("the file includes itself", "plik dołącza sam siebie"),
+    // vehicles curves are checked for
+    ("an EU07 locomotive", "lokomotywa EU07"),
+    ("a coach", "wagon osobowy"),
     // things of a scenery
     ("a track", "tor"),
     ("a memory cell", "komórka pamięci"),
