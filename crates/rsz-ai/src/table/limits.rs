@@ -6,14 +6,14 @@
 //! are measured by the movement in the world: stopping, going back and on between the sign and the point keeps them.
 
 use rsz_core::glam::DVec3;
-use rsz_core::{ByEnd, End, EventId, VehicleId};
+use rsz_core::{ByEnd, End, VehicleId};
 use serde::{Deserialize, Serialize};
 
 use super::scan::are_ends;
 use super::{PointFlags, SpeedPoint};
 use crate::driver::Driver;
 use crate::math::lerp;
-use crate::scene::Scene;
+use crate::scene::{Scene, SignId};
 
 /// A longer way between two looks isn't driving: the train was put elsewhere \[m\].
 const LONGEST_STEP: f64 = 200.0;
@@ -22,7 +22,7 @@ const LONGEST_STEP: f64 = 200.0;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PointLimit {
     /// The sign.
-    pub source: EventId,
+    pub source: SignId,
     /// What it said \[km/h\], -1 none.
     pub velocity: f64,
     /// How far the head has to go to the point \[m\].
@@ -52,7 +52,7 @@ pub struct PointLimits {
 
 impl PointLimits {
     /// Whether what a sign said is kept already.
-    pub fn has(&self, sign: EventId) -> bool {
+    pub fn has(&self, sign: SignId) -> bool {
         self.limits.iter().any(|limit| limit.source == sign)
     }
 
@@ -256,7 +256,7 @@ mod tests {
     fn kept(distance: f64) -> PointLimits {
         PointLimits {
             limits: vec![PointLimit {
-                source: EventId(1),
+                source: SignId::Event(rsz_core::EventId(1)),
                 velocity: 20.0,
                 distance,
                 from_sign: 100.0,

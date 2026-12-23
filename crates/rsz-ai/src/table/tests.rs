@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The speed table on small sceneries.
 
-use rsz_core::VehicleId;
+use rsz_core::{EventId, VehicleId};
 use rsz_scenery::timetable::Timetable;
 use rsz_vehicle::destination::Announcement;
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::*;
 use crate::orders::Orders;
-use crate::scene::Clock;
+use crate::scene::{Clock, SignId};
 use crate::testing::{Yard, onward, road, sign, signal, stop, track};
 use crate::told::{StationVisit, Told};
 
@@ -615,7 +615,7 @@ fn a_command_in_a_cell_is_taken_once_the_train_stands_before_it() {
 #[test]
 fn purging_and_sorting_keep_the_signals_found() {
     let at = |distance: f64, event: u32| SpeedPoint {
-        source: Some(Source::Event(EventId(event))),
+        source: Some(Source::Event(SignId::Event(EventId(event)))),
         distance,
         flags: PointFlags::ENABLED.with(PointFlags::EVENT),
         ..SpeedPoint::default()
@@ -643,5 +643,5 @@ fn purging_and_sorting_keep_the_signals_found() {
     table.purge();
     assert_eq!(order(&table), [3, 4]);
     assert_eq!((table.next_signal, table.next_stop_signal), (Some(0), None));
-    assert!(!table.lacks(EventId(3), 60.0) && table.lacks(EventId(3), 121.0) && table.lacks(EventId(9), 0.0));
+    assert!(!table.lacks(SignId::Event(EventId(3)), 60.0) && table.lacks(SignId::Event(EventId(3)), 121.0) && table.lacks(SignId::Event(EventId(9)), 0.0));
 }

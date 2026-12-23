@@ -11,6 +11,7 @@ use rsz_physics::{Vehicle, VehicleCommand, VehicleDefinition, VehicleState};
 use rsz_scenery::Name;
 use rsz_scenery::timetable::{Timetable, Unread};
 use rsz_track::Network;
+use rsz_track::road::{OrderId, RoadOrder, Roads, Traffic};
 use rsz_vehicle::world::{VehicleWorld, WorldVehicle};
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
@@ -19,19 +20,29 @@ use crate::command::Reading;
 use crate::driver::Driver;
 use crate::told::{Telling, Told};
 
+/// What a driver reads ahead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SignId {
+    /// An event of the scenery: a signal or a sign.
+    Event(EventId),
+    /// An order for who goes along a lane: a junction to give way at, a closed crossing (`road_order`).
+    Road(TrackId, OrderId),
+}
+
 /// The signs along the tracks, and the memory cells behind them.
 pub trait Signs {
-    /// The events of a track a driver reads ahead (passive ones), of those set off on leaving it by its end, or by its start.
-    fn of_track(&self, track: TrackId, towards_end: bool) -> Vec<EventId>;
+    /// What a driver reads ahead on a track: its passive events, of those set off on leaving it by its end, or by its start; and
+    /// what is ordered at the end of a lane.
+    fn of_track(&self, track: TrackId, towards_end: bool) -> Vec<SignId>;
 
-    /// What an event says now. Nothing for one which isn't for reading.
-    fn read(&self, event: EventId) -> Option<Reading>;
+    /// What a sign says now. Nothing for one which isn't for reading.
+    fn read(&self, sign: SignId) -> Option<Reading>;
 
     /// Whether events change the speed limit of a track: a driver looks at such a one again and again.
     fn changes_speed(&self, track: TrackId) -> bool;
 
-    /// The name of an event, for reports.
-    fn name(&self, event: EventId) -> Option<Name>;
+    /// The name of the event, for reports.
+    fn name(&self, sign: SignId) -> Option<Name>;
 
     /// A driver whose train stands before a cell takes the command it has. The cell doesn't give it again.
     fn take(&mut self, cell: MemCellId) -> Option<Contents>;
@@ -47,6 +58,8 @@ pub struct EventSigns<'a> {
     pub events: &'a mut Events,
     /// What was done to the world.
     pub effects: Vec<Effect>,
+    /// The roads of newer sceneries, whose junctions and crossings hold the cars.
+    pub roads: Option<(&'a Roads, &'a Traffic)>,
 }
 
 impl<'a> EventSigns<'a> {
@@ -55,7 +68,19 @@ impl<'a> EventSigns<'a> {
         Self {
             events,
             effects: Vec::new(),
+            roads: None,
         }
+    }
+
+    /// With these roads and what goes on there.
+    pub fn with_roads(mut self, roads: &'a Roads, traffic: &'a Traffic) -> Self {
+        self.roads = Some((roads, traffic));
+        self
+    }
+
+    fn orders(&self, lane: TrackId) -> impl Iterator<Item = RoadOrder> {
+        let roads = self.roads.iter();
+        roads.flat_map(move |(roads, traffic)| roads.orders(traffic, lane))
     }
 }
 
@@ -78,7 +103,7 @@ impl rsz_events::World for Gather<'_> {
 }
 
 impl Signs for EventSigns<'_> {
-    fn of_track(&self, track: TrackId, towards_end: bool) -> Vec<EventId> {
+    fn of_track(&self, track: TrackId, towards_end: bool) -> Vec<SignId> {
         let program = self.events.program();
         let passage = if towards_end {
             Passage::ByEnd
@@ -86,23 +111,34 @@ impl Signs for EventSigns<'_> {
             Passage::ByStart
         };
         let events = program.track_events(track, passage, true);
-        events
-            .iter()
-            .copied()
-            .filter(|event| program.is_passive(*event))
+        let passive = events.iter().copied().filter(|event| program.is_passive(*event));
+        // a lane is gone along one way only
+        let orders = self.orders(track).filter(|_| towards_end);
+        passive
+            .map(SignId::Event)
+            .chain(orders.map(|order| SignId::Road(track, order.id)))
             .collect()
     }
 
-    fn read(&self, event: EventId) -> Option<Reading> {
-        self.events.sign(event).map(|sign| Reading::of(&sign))
+    fn read(&self, sign: SignId) -> Option<Reading> {
+        match sign {
+            SignId::Event(event) => self.events.sign(event).map(|sign| Reading::of(&sign)),
+            SignId::Road(lane, id) => {
+                let order = self.orders(lane).find(|order| order.id == id)?;
+                Some(Reading::of_order(&order))
+            }
+        }
     }
 
     fn changes_speed(&self, track: TrackId) -> bool {
         self.events.program().changing_velocity().contains(&track)
     }
 
-    fn name(&self, event: EventId) -> Option<Name> {
-        self.events.program().event_name(event).cloned()
+    fn name(&self, sign: SignId) -> Option<Name> {
+        match sign {
+            SignId::Event(event) => self.events.program().event_name(event).cloned(),
+            SignId::Road(..) => None,
+        }
     }
 
     fn take(&mut self, cell: MemCellId) -> Option<Contents> {

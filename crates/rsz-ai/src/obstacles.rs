@@ -4,14 +4,14 @@
 //! behind a train which shunts, which may let it go back.
 
 use rsz_core::glam::DVec3;
-use rsz_core::{End, EventId, TrackId, VehicleId};
+use rsz_core::{End, TrackId, VehicleId};
 use rsz_physics::couplers::coupling::distance_between;
 use rsz_scenery::TrackKind;
 
 use crate::command::{Reading, SignKind};
 use crate::driver::Driver;
 use crate::orders::Orders;
-use crate::scene::Scene;
+use crate::scene::{Scene, SignId};
 use crate::state::{Obstacle, StopReason};
 use crate::table::update::Advice;
 
@@ -48,7 +48,7 @@ impl Driver {
         track: TrackId,
         forwards: bool,
         look: &Lookout,
-    ) -> Option<(EventId, Reading)> {
+    ) -> Option<(SignId, Reading)> {
         let vehicle = scene.vehicle(look.vehicle)?;
         let front = vehicle.state.frame.front;
         let way = if vehicle.state.along { front } else { -front };
@@ -78,7 +78,7 @@ impl Driver {
         scene: &Scene<'_, '_>,
         range: f64,
         look: &Lookout,
-    ) -> Option<(EventId, Reading)> {
+    ) -> Option<(SignId, Reading)> {
         let network = scene.around.network;
         let axle = scene.vehicle(look.vehicle)?.axle();
         let mut track = axle.track()?;

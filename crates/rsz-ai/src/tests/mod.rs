@@ -4,6 +4,7 @@
 mod commands;
 mod coupling;
 mod garbage;
+mod lanes;
 mod seats;
 mod sight;
 mod surroundings;

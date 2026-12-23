@@ -3,10 +3,12 @@
 //! What the drivers tell the rest of the simulation: for the black box, the sounds, the panels and the log.
 
 use rsz_core::glam::DVec3;
-use rsz_core::{EventId, VehicleId};
+use rsz_core::VehicleId;
 use rsz_physics::types::Horns;
 use rsz_vehicle::destination::Announcement;
 use serde::{Deserialize, Serialize};
+
+use crate::scene::SignId;
 
 /// Something a driver told.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,7 +61,7 @@ pub struct Visit {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SignalPassed {
     /// The event of the signal.
-    pub event: EventId,
+    pub event: SignId,
     /// The two speeds it showed as the train came to it \[km/h\], -1 none.
     pub speeds: [f64; 2],
     /// The speed of the train \[km/h\].
@@ -102,7 +104,7 @@ pub enum Told {
     /// The train passed a signal.
     SignalPassed(SignalPassed),
     /// The train passed a signal at stop, which it may not: a fault of a person, or of the drive (`signal_passed_at_danger`).
-    PassedAtDanger(EventId),
+    PassedAtDanger(SignId),
     /// The train is at a station, or passed it.
     Station(Visit),
     /// The scenery asked for the horn.

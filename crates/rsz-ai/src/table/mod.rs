@@ -18,13 +18,14 @@ mod tests;
 pub mod update;
 
 use rsz_core::glam::DVec3;
-use rsz_core::{EventId, TrackId};
+use rsz_core::TrackId;
 use rsz_scenery::{TrackKind, Way};
 use rsz_track::Network;
 use serde::{Deserialize, Serialize};
 
 use crate::command::{Reading, SignKind};
 use crate::orders::Orders;
+use crate::scene::SignId;
 use crate::signal_passing;
 
 /// What a place of the table is, and what became of it (`SpeedPointFlag`).
@@ -121,7 +122,7 @@ pub enum Source {
     /// A track.
     Track(TrackId),
     /// An event which is read ahead.
-    Event(EventId),
+    Event(SignId),
 }
 
 /// A place of the table (`TSpeedPos`).
@@ -179,7 +180,7 @@ impl SpeedPoint {
     }
 
     /// The event it is of.
-    pub fn event(&self) -> Option<EventId> {
+    pub fn event(&self) -> Option<SignId> {
         match self.source {
             Some(Source::Event(event)) => Some(event),
             _ => None,
@@ -278,7 +279,7 @@ impl SpeedPoint {
     /// Makes it the place of an event so far ahead (`Set`). `length` is that of the train, `standing`: it stands. Returns true
     /// for one which stops who has these orders: there is no need to look farther.
     pub fn of_event(
-        event: EventId,
+        event: SignId,
         reading: &Reading,
         distance: f64,
         length: f64,
@@ -346,7 +347,7 @@ impl SpeedPoint {
 
     /// Looks at it again (`Update`). Returns true when a switch not yet passed was thrown: the way has to be searched from it
     /// again.
-    pub fn update(&mut self, network: &Network, read: impl FnOnce(EventId) -> Option<Reading>) -> bool {
+    pub fn update(&mut self, network: &Network, read: impl FnOnce(SignId) -> Option<Reading>) -> bool {
         use PointFlags as F;
         if self.distance < 0.0 {
             self.flags = self.flags.with(F::ELAPSED);
@@ -423,9 +424,9 @@ pub struct SpeedTable {
     /// The next one at stop (`SemNextStopIndex`).
     pub next_stop_signal: Option<usize>,
     /// A signal of the automatic block at stop which the train stood at, and may pass (`eSignSkip`).
-    pub skipped: Option<EventId>,
+    pub skipped: Option<SignId>,
     /// What the speed comes from, for the player (`eSignNext`).
-    pub sign: Option<EventId>,
+    pub sign: Option<SignId>,
     /// How far the train went since the distances were last reckoned \[m\] (`dMoveLen`).
     pub moved: f64,
 }
@@ -462,7 +463,7 @@ impl SpeedTable {
     }
 
     /// Whether an event isn't there yet, or another time so far on, where the tracks go round (`TableNotFound`).
-    pub(crate) fn lacks(&self, event: EventId, distance: f64) -> bool {
+    pub(crate) fn lacks(&self, event: SignId, distance: f64) -> bool {
         let counts = PointFlags::ENABLED.with(PointFlags::EVENT);
         let known = |point: &&SpeedPoint| point.flags.has(counts) && point.event() == Some(event);
         // the distance given is only about right, so there is a large margin
@@ -512,7 +513,7 @@ impl SpeedTable {
         };
         let events = [self.next_signal, self.next_stop_signal].map(|index| event_at(index, &self.points));
         self.points[..sorted].sort_by(|one, other| one.distance.total_cmp(&other.distance));
-        let find = |event: EventId| {
+        let find = |event: SignId| {
             self.points[..sorted]
                 .iter()
                 .position(|point| point.event() == Some(event))

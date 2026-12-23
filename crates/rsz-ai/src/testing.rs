@@ -11,6 +11,7 @@ use rsz_physics::{FrameTime, VehicleCommand};
 use rsz_scenery::Scenery;
 use rsz_scenery::timetable::{Clock as Time, Fault, StationName, Stop, Timetable, Unread, station_ascii};
 use rsz_text::{Diagnostics, MemoryFiles};
+use rsz_track::road::{RoadPlan, Roads, Traffic};
 use rsz_track::{Names, Network, Wires};
 use rsz_vehicle::world::placing::{Placing, Seat};
 use rsz_vehicle::world::{Report, Settings as WorldSettings, Stock, Surroundings, VehicleWorld};
@@ -67,6 +68,8 @@ impl Names for Known<'_> {
 pub(crate) struct Yard {
     pub network: Network,
     pub wires: Wires,
+    pub roads: Roads,
+    pub traffic: Traffic,
     pub events: Events,
     pub vehicles: VehicleWorld,
     pub drivers: Drivers,
@@ -150,8 +153,10 @@ impl Yard {
         let scenery =
             Scenery::read(&files, "yard.scn", &Default::default(), &diagnostics).expect("it is there");
         let program = Arc::new(Linker::link(&scenery.entries, &Options::default(), &|_, _| true));
-        let network = Network::new(
+        let plan = RoadPlan::read(&scenery.entries, &diagnostics);
+        let (network, roads) = Network::with_roads(
             &scenery.entries,
+            &plan,
             &Known(&program),
             Default::default(),
             &diagnostics,
@@ -166,6 +171,8 @@ impl Yard {
             ),
             wires: Wires::new(&scenery.entries, &diagnostics),
             network,
+            traffic: Traffic::new(&roads, 1).0,
+            roads,
             events: Events::new(program, 1),
             drivers: Drivers::new(1),
             tables: Tables::default(),
@@ -247,7 +254,7 @@ impl Yard {
     }
 
     pub fn act<R>(&mut self, work: impl FnOnce(&mut Around<'_>, &mut Drivers) -> R) -> R {
-        let mut signs = EventSigns::new(&mut self.events);
+        let mut signs = EventSigns::new(&mut self.events).with_roads(&self.roads, &self.traffic);
         let mut around = Around {
             vehicles: &mut self.vehicles,
             network: &self.network,

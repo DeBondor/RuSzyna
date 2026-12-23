@@ -3,19 +3,19 @@
 //! Going along the way of the train, from its rear to as far as the driver looks, and putting what matters into the table.
 
 use rsz_core::glam::DVec3;
-use rsz_core::{ByEnd, End, EventId, TrackId, VehicleId};
+use rsz_core::{ByEnd, End, TrackId, VehicleId};
 use rsz_dynamics::derailment::{self, curve_limit, curve_speed, trusted_speed};
 use rsz_physics::collisions::derailment_state;
 use rsz_physics::settings::DerailmentModel;
 use rsz_scenery::{TrackKind, Way};
 use rsz_track::fork::leaving_path;
-use rsz_track::{Network, Over, Segment, Track, Turning};
+use rsz_track::{Network, Over, Segment, Track};
 
 use super::{PointFlags, Source, SpeedPoint};
 use crate::command::Reading;
 use crate::driver::Driver;
 use crate::orders::Orders;
-use crate::scene::Scene;
+use crate::scene::{Scene, SignId};
 use crate::signal_passing;
 use crate::state::{NO_MOVEMENT, least_speed};
 use crate::told::{SignalPassed, Told};
@@ -407,7 +407,7 @@ impl Driver {
         }
     }
 
-    /// Picks the way over a crossing (`traceRouteCrossing`): it is drawn, even odds for all of them.
+    /// Picks the way over a crossing (`traceRouteCrossing`): it is drawn.
     fn pick_way_over(
         &mut self,
         scene: &Scene<'_, '_>,
@@ -422,11 +422,7 @@ impl Driver {
                 .filter(|_| is_crossing(network, last))
                 .map_or(trace.forwards, |over| over.forwards);
             let (entry, _) = network.onward(last, self.path_along(scene, last, route), u8::from(end))?;
-            let roads = network.track(id)?.roads();
-            let drawn = (self.dice.unit() * ((roads - 1) as f64 - 0.001)) as usize;
-            let turning = [Turning::Left, Turning::Right, Turning::Straight]
-                .get(drawn)
-                .copied()?;
+            let turning = network.draw_way(id, &mut || self.dice.unit())?;
             network.way_over(id, entry, turning)
         });
         // a car which starts on a crossing keeps to the way it stands on
@@ -450,7 +446,7 @@ impl Driver {
         scene: &Scene<'_, '_>,
         trace: &mut Trace,
         id: TrackId,
-        event: EventId,
+        event: SignId,
         reading: &Reading,
     ) {
         let network = scene.around.network;

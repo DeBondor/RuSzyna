@@ -6,6 +6,7 @@ use rsz_core::MemCellId;
 use rsz_core::glam::DVec3;
 use rsz_events::SignCommand;
 use rsz_scenery::Name;
+use rsz_track::road::RoadOrder;
 use serde::{Deserialize, Serialize};
 
 /// A command for a driver, by its text. The numbers with it are given apart: two of them, whatever the command.
@@ -150,6 +151,20 @@ impl Reading {
             cell: sign.cell,
             to_take: sign.to_take,
             of_road: false,
+        }
+    }
+
+    /// Of an order at the end of a lane: to a car it is what a signal is to a train.
+    pub fn of_order(order: &RoadOrder) -> Self {
+        let velocity = if order.stop { 0.0 } else { -1.0 };
+        Self {
+            kind: SignKind::SetVelocity,
+            text: Name::new("SetVelocity"),
+            values: [velocity; 2],
+            position: order.position,
+            cell: None,
+            to_take: false,
+            of_road: true,
         }
     }
 }
