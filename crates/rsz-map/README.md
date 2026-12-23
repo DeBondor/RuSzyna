@@ -70,8 +70,8 @@ ground, on a computer which was building other things. The peak is that of the e
 | --- | --- | --- | --- | --- | --- |
 | tracks | 126 | 2181 | 4476 | 21 755 | 19 827 |
 | signals, stations | 13, 2 | 183, 10 | 329, 20 | 451, 30 | 615, 87 |
-| reading the scenery | 0.07 s | 0.3 s | 0.5 s | 7 to 9 s | 18 to 23 s |
-| making the map | 21 ms | 20 to 59 ms | 85 to 105 ms | 0.2 s | 0.7 to 0.8 s |
+| reading the scenery | 0.07 s | 0.2 to 0.3 s | 0.5 to 0.6 s | 7 to 9 s | 18 to 23 s |
+| making the map | 21 ms | 20 to 103 ms | 85 to 180 ms | 0.2 s | 0.7 to 0.8 s |
 | the map in memory, about | 0.1 MB | 1.1 MB | 2.3 MB | 8.2 MB | 7.2 MB |
 | a picture, at the slowest scale | 0.1 ms | 0.5 ms | 1.1 ms | 2.5 ms | 3.3 ms |
 | `Live::marks` | 0.06 ms | 0.4 ms | 1.1 ms | 5.1 ms | 3.5 ms |
