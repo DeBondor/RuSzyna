@@ -14,7 +14,10 @@ use super::{Error, codec, hash};
 /// Everything a file has, table by table. This is what [`read`](super::read) makes a model of; tools which show or change a file
 /// go by it, and it is all there is in the file.
 #[derive(Clone, Debug, Default)]
-#[allow(missing_docs, reason = "each field is named after its records, which say what they are")]
+#[allow(
+    missing_docs,
+    reason = "each field is named after its records, which say what they are"
+)]
 pub struct Contents {
     /// Of the header.
     pub flags: u32,
@@ -125,7 +128,10 @@ impl Contents {
                 contents.stream(entry, stored(file, entry))?;
             }
         }
-        if let Some(missing) = REQUIRED.iter().find(|id| sections.iter().all(|entry| entry.id != **id)) {
+        if let Some(missing) = REQUIRED
+            .iter()
+            .find(|id| sections.iter().all(|entry| entry.id != **id))
+        {
             return Err(Error::NoSection { section: *missing });
         }
         if options.streams {
@@ -158,7 +164,12 @@ impl Contents {
         self.check(limit, true)
     }
 
-    fn section(&mut self, entry: &SectionEntry, stored: &[u8], options: &ReadOptions<'_>) -> Result<(), Error> {
+    fn section(
+        &mut self,
+        entry: &SectionEntry,
+        stored: &[u8],
+        options: &ReadOptions<'_>,
+    ) -> Result<(), Error> {
         let known = is_known(entry.id);
         if !known {
             if entry.flags & section_flag::REQUIRED != 0 {
@@ -170,7 +181,10 @@ impl Contents {
         }
         let unpacked;
         let bytes = if entry.flags & section_flag::MESHOPT != 0 {
-            return Err(fault(entry, "is in a codec only the vertices and the indices may be in".into()));
+            return Err(fault(
+                entry,
+                "is in a codec only the vertices and the indices may be in".into(),
+            ));
         } else if entry.flags & section_flag::ZSTD != 0 {
             unpacked = unzstd(entry, stored)?;
             &unpacked
@@ -256,7 +270,9 @@ impl Contents {
         }
         for (at, primitive) in self.primitives.iter().enumerate() {
             if u64::from(primitive.base_vertex) + u64::from(primitive.vertex_count) > vertices {
-                return Err(Error::Content(format!("primitive {at} has vertices out of range")));
+                return Err(Error::Content(format!(
+                    "primitive {at} has vertices out of range"
+                )));
             }
             let end = u64::from(primitive.first_index) + u64::from(primitive.index_count);
             if primitive.is_indexed() && end > indices[wide(primitive)] {
@@ -268,7 +284,9 @@ impl Contents {
 }
 
 fn read_header(file: &[u8], verify_hash: bool) -> Result<(Header, &[u8]), Error> {
-    let (header, content) = file.split_at_checked(size_of::<Header>()).ok_or(Error::NoHeader)?;
+    let (header, content) = file
+        .split_at_checked(size_of::<Header>())
+        .ok_or(Error::NoHeader)?;
     let header: Header = bytemuck::pod_read_unaligned(header);
     if header.magic != MAGIC {
         return Err(Error::NotAModel);
@@ -291,13 +309,16 @@ fn read_header(file: &[u8], verify_hash: bool) -> Result<(Header, &[u8]), Error>
 
 fn read_list(header: &Header, file: &[u8]) -> Result<Vec<SectionEntry>, Error> {
     let size = u64::from(header.section_count) * size_of::<SectionEntry>() as u64;
-    let end = header.list_offset.checked_add(size).filter(|end| *end <= file.len() as u64);
+    let end = header
+        .list_offset
+        .checked_add(size)
+        .filter(|end| *end <= file.len() as u64);
     let end = end.ok_or(Error::List)?;
     let list = &file[header.list_offset as usize..end as usize];
     let mut sections: Vec<SectionEntry> = Vec::with_capacity(header.section_count as usize);
     let mut seen = std::collections::HashSet::new();
     let mut total = 0_u64;
-    for entry in list.chunks_exact(size_of::<SectionEntry>()) {
+    for entry in list.as_chunks::<{ size_of::<SectionEntry>() }>().0 {
         let entry: SectionEntry = bytemuck::pod_read_unaligned(entry);
         let end = entry.offset.checked_add(entry.stored_size);
         if end.is_none_or(|end| end > file.len() as u64) {
@@ -308,7 +329,10 @@ fn read_list(header: &Header, file: &[u8]) -> Result<Vec<SectionEntry>, Error> {
         }
         total = total.saturating_add(entry.size);
         if entry.size > SECTION_LIMIT || total > FILE_LIMIT {
-            return Err(fault(&entry, format!("claims {} bytes, which is too many", entry.size)));
+            return Err(fault(
+                &entry,
+                format!("claims {} bytes, which is too many", entry.size),
+            ));
         }
         sections.push(entry);
     }
@@ -376,7 +400,10 @@ fn whole<'f>(entry: &SectionEntry, stored: &'f [u8]) -> Result<&'f [u8], Error> 
         return Ok(stored);
     }
     let (there, claimed) = (entry.stored_size, entry.size);
-    Err(fault(entry, format!("has {there} bytes, and should have {claimed}")))
+    Err(fault(
+        entry,
+        format!("has {there} bytes, and should have {claimed}"),
+    ))
 }
 
 fn unpacked_fault(entry: &SectionEntry) -> Error {
@@ -462,7 +489,9 @@ fn table<T: Pod>(entry: &SectionEntry, bytes: &[u8]) -> Result<Vec<T>, Error> {
         return Err(fault(entry, what));
     }
     let records = records[..size as usize].chunks_exact(stride);
-    Ok(records.map(|record| bytemuck::pod_read_unaligned(&record[..known])).collect())
+    Ok(records
+        .map(|record| bytemuck::pod_read_unaligned(&record[..known]))
+        .collect())
 }
 
 /// Elements one after another, without a head.
@@ -477,14 +506,23 @@ fn elements<T: Pod>(entry: &SectionEntry, bytes: &[u8]) -> Result<Vec<T>, Error>
 }
 
 fn strings(entry: &SectionEntry, bytes: &[u8]) -> Result<Vec<String>, Error> {
-    let broken = || fault(entry, "has strings which don't lie one after another in it".into());
+    let broken = || {
+        fault(
+            entry,
+            "has strings which don't lie one after another in it".into(),
+        )
+    };
     let (head, rest) = bytes.split_first_chunk::<8>().ok_or_else(broken)?;
     let [count, size] = bytemuck::cast::<_, [u32; 2]>(*head);
     let ends = (u64::from(count) + 1) * 4;
     let ends = usize::try_from(ends).map_err(|_| broken())?;
     let (ends, texts) = rest.split_at_checked(ends).ok_or_else(broken)?;
     let texts = texts.get(..size as usize).ok_or_else(broken)?;
-    let mut ends = ends.as_chunks::<4>().0.iter().map(|end| u32::from_le_bytes(*end) as usize);
+    let mut ends = ends
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|end| u32::from_le_bytes(*end) as usize);
     let mut from = ends.next().filter(|first| *first == 0).ok_or_else(broken)?;
     let mut strings = Vec::with_capacity(count as usize);
     for to in ends {
@@ -492,5 +530,9 @@ fn strings(entry: &SectionEntry, bytes: &[u8]) -> Result<Vec<String>, Error> {
         strings.push(decode(text).into_owned());
         from = to;
     }
-    if from == texts.len() { Ok(strings) } else { Err(broken()) }
+    if from == texts.len() {
+        Ok(strings)
+    } else {
+        Err(broken())
+    }
 }

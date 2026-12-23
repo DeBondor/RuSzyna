@@ -53,7 +53,9 @@ fn content_size(frame: &[u8]) -> Option<u64> {
     match descriptor >> 6 {
         0 if single => size.first().map(|&size| size.into()),
         0 => None,
-        1 => size.first_chunk().map(|size| u64::from(u16::from_le_bytes(*size)) + 256),
+        1 => size
+            .first_chunk()
+            .map(|size| u64::from(u16::from_le_bytes(*size)) + 256),
         2 => size.first_chunk().map(|size| u32::from_le_bytes(*size).into()),
         _ => size.first_chunk().map(|size| u64::from_le_bytes(*size)),
     }
@@ -65,7 +67,9 @@ pub(super) fn vertex_bound(count: usize, size: usize) -> usize {
     let blocks = count.div_ceil(block);
     let head = (block / GROUP).div_ceil(4);
     let one = size / 4 + size * (head + block);
-    blocks.saturating_mul(one).saturating_add(1 + tail_size(size, 0).max(tail_size(size, 1)))
+    blocks
+        .saturating_mul(one)
+        .saturating_add(1 + tail_size(size, 0).max(tail_size(size, 1)))
 }
 
 /// The same for indices, whatever they are.

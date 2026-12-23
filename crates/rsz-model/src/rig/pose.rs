@@ -48,7 +48,11 @@ impl Trs {
         if scale.cmpeq(Vec3::ZERO).any() || !matrix.is_finite() {
             return None;
         }
-        let turn = Mat3::from_cols(axes.x_axis / scale.x, axes.y_axis / scale.y, axes.z_axis / scale.z);
+        let turn = Mat3::from_cols(
+            axes.x_axis / scale.x,
+            axes.y_axis / scale.y,
+            axes.z_axis / scale.z,
+        );
         let rotation = Quat::from_mat3(&turn).normalize();
         rotation.is_finite().then_some(Self {
             translation: matrix.w_axis.truncate(),
@@ -272,7 +276,10 @@ mod tests {
     #[test]
     fn blending_turns_the_shorter_way() {
         let half = about_x(0.0).blend(&about_x(FRAC_PI_2), 0.5);
-        assert!(half.rotation.abs_diff_eq(Quat::from_rotation_x(FRAC_PI_2 / 2.0), 1e-5));
+        assert!(
+            half.rotation
+                .abs_diff_eq(Quat::from_rotation_x(FRAC_PI_2 / 2.0), 1e-5)
+        );
         // from 170 to -170 degrees is 20 degrees, not 340
         let near = |degrees: f32| about_x(degrees.to_radians());
         let half = near(170.0).blend(&near(-170.0), 0.5);
@@ -292,7 +299,9 @@ mod tests {
         pose.blend(&wave, 1.0, Some(&mask), &rest);
         assert_eq!((pose.get(body), pose.get(leg)), (Local::Rest, Local::Rest));
         assert_eq!(pose.get(arm), Local::Parts(about_x(1.0)));
-        let Local::Parts(turned) = pose.get(hand) else { panic!() };
+        let Local::Parts(turned) = pose.get(hand) else {
+            panic!()
+        };
         assert!(turned.rotation.abs_diff_eq(Quat::from_rotation_x(0.5), 1e-5));
     }
 
@@ -310,7 +319,9 @@ mod tests {
         let mut pose = Pose::new(&model);
         pose.set(body, Local::Parts(shifted(4.0, PI)));
         pose.add(&breath, 0.5, None, &rest);
-        let Local::Parts(result) = pose.get(body) else { panic!() };
+        let Local::Parts(result) = pose.get(body) else {
+            panic!()
+        };
         assert!((result.translation.x - 4.25).abs() < 1e-6);
         assert!(result.rotation.dot(Quat::from_rotation_x(PI + 0.05)).abs() > 1.0 - 1e-6);
         // the whole of a pose added to the rest is the pose

@@ -94,14 +94,17 @@ impl Store {
         let end = head.index_offset.checked_add(end).filter(|end| *end <= length);
         let end = end.ok_or_else(|| Error::Store("its index is cut short".into()))?;
         let index = &bytes[head.index_offset as usize..end as usize];
-        let index = index.chunks_exact(size_of::<Entry>());
-        let index: Vec<Entry> = index.map(bytemuck::pod_read_unaligned).collect();
+        let (index, _) = index.as_chunks::<{ size_of::<Entry>() }>();
+        let index = index.iter().map(|entry| bytemuck::pod_read_unaligned(entry));
+        let index: Vec<Entry> = index.collect();
         let fits = |entry: &Entry| {
             let end = entry.offset.checked_add(entry.stored_size.into());
             end.is_some_and(|end| end <= length) && entry.size <= BLOCK_LIMIT
         };
         if !index.iter().all(fits) || !index.is_sorted_by_key(|entry| entry.id) {
-            return Err(Error::Store("its index is out of order or out of the file".into()));
+            return Err(Error::Store(
+                "its index is out of order or out of the file".into(),
+            ));
         }
         Ok(Self { file, index })
     }
@@ -117,7 +120,10 @@ impl BlockSource for Store {
         let at = self.index.binary_search_by_key(&id, |entry| entry.id).ok()?;
         let entry = self.index[at];
         let from = entry.offset as usize;
-        let stored = self.file.as_slice().get(from..from + entry.stored_size as usize)?;
+        let stored = self
+            .file
+            .as_slice()
+            .get(from..from + entry.stored_size as usize)?;
         let size = entry.size as usize;
         let block = match entry.flags & ENTRY_ZSTD != 0 {
             true => codec::unzstd(stored, size)?,
@@ -147,7 +153,12 @@ struct Block {
 }
 
 impl Block {
-    fn read(contents: &Contents, reference: &ReferenceRecord, source: &dyn BlockSource, verify: bool) -> Result<Self, Error> {
+    fn read(
+        contents: &Contents,
+        reference: &ReferenceRecord,
+        source: &dyn BlockSource,
+        verify: bool,
+    ) -> Result<Self, Error> {
         let number = reference.primitive;
         let refuse = |what: &str| Err(Error::Store(format!("the block of primitive {number} {what}")));
         let Some(&primitive) = contents.primitives.get(number as usize) else {
@@ -162,7 +173,11 @@ impl Block {
             return refuse("isn't the one the model refers to");
         };
         let head: BlockHead = bytemuck::pod_read_unaligned(head);
-        let indices = if primitive.is_indexed() { primitive.index_count } else { 0 };
+        let indices = if primitive.is_indexed() {
+            primitive.index_count
+        } else {
+            0
+        };
         let counts = [head.vertex_count, head.index_count];
         if counts != [primitive.vertex_count, indices]
             || counts != [reference.vertex_count, reference.index_count]
@@ -178,7 +193,11 @@ impl Block {
         if bytes.len() - size_of::<BlockHead>() < size {
             return refuse("is cut short");
         }
-        Ok(Self { head, bytes, primitive })
+        Ok(Self {
+            head,
+            bytes,
+            primitive,
+        })
     }
 
     fn has(&self, stream: usize) -> bool {
@@ -187,7 +206,9 @@ impl Block {
 
     /// Where the stream begins; the indices are after all of them.
     fn offset(&self, stream: usize) -> usize {
-        let before = (0..stream).filter(|stream| self.has(*stream)).map(|stream| STREAMS[stream]);
+        let before = (0..stream)
+            .filter(|stream| self.has(*stream))
+            .map(|stream| STREAMS[stream]);
         size_of::<BlockHead>() + before.sum::<usize>() * self.head.vertex_count as usize
     }
 
@@ -203,7 +224,11 @@ impl Block {
 }
 
 /// Puts the blocks the file refers to in their places in the streams.
-pub(super) fn insert_blocks(contents: &mut Contents, source: Option<&dyn BlockSource>, verify: bool) -> Result<(), Error> {
+pub(super) fn insert_blocks(
+    contents: &mut Contents,
+    source: Option<&dyn BlockSource>,
+    verify: bool,
+) -> Result<(), Error> {
     if contents.references.is_empty() {
         return Ok(());
     }
@@ -227,7 +252,9 @@ pub(super) fn insert_blocks(contents: &mut Contents, source: Option<&dyn BlockSo
     insert(&mut contents.bindings, &blocks, 5)?;
     blocks.sort_by_key(|block| block.primitive.first_index);
     let of_size = |size: u32| {
-        let blocks = blocks.iter().filter(move |block| block.head.index_size == size && block.head.index_count > 0);
+        let blocks = blocks
+            .iter()
+            .filter(move |block| block.head.index_size == size && block.head.index_count > 0);
         blocks.map(|block| (block.primitive.first_index as usize, block.indices()))
     };
     fill(&mut contents.indices16, of_size(2))?;
@@ -241,12 +268,17 @@ fn insert<T: Pod>(stream: &mut Vec<T>, blocks: &[Block], number: usize) -> Resul
     if !blocks.iter().all(|block| block.has(number)) {
         return Err(Error::Store("a block lacks a stream the model has".into()));
     }
-    let pieces = blocks.iter().map(|block| (block.primitive.base_vertex as usize, block.stream(number)));
+    let pieces = blocks
+        .iter()
+        .map(|block| (block.primitive.base_vertex as usize, block.stream(number)));
     fill(stream, pieces)
 }
 
 /// The whole stream from what the file kept of it and from pieces, each with its place in the whole.
-fn fill<'b, T: Pod>(stream: &mut Vec<T>, pieces: impl Iterator<Item = (usize, &'b [u8])>) -> Result<(), Error> {
+fn fill<'b, T: Pod>(
+    stream: &mut Vec<T>,
+    pieces: impl Iterator<Item = (usize, &'b [u8])>,
+) -> Result<(), Error> {
     let no_fit = || Error::Store("its pieces don't fit in the streams of the model".into());
     let mut whole: Vec<T> = Vec::new();
     let mut kept = stream.as_slice();

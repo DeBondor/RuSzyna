@@ -38,7 +38,9 @@ impl Skeleton {
         let to_mesh = Some(transform(mesh).inverse()).filter(Mat4::is_finite);
         let to_mesh = to_mesh.unwrap_or(Mat4::IDENTITY);
         let bones = self.bones.iter();
-        bones.map(|bone| to_mesh * transform(bone.submodel) * bone.inverse_bind).collect()
+        bones
+            .map(|bone| to_mesh * transform(bone.submodel) * bone.inverse_bind)
+            .collect()
     }
 }
 
@@ -209,11 +211,18 @@ mod tests {
         let weights = VertexWeights::new([0, 1, 0, 0], [128.0, 127.0, 0.0, 0.0]);
         assert_eq!(weights.weights[0], 128.0 / 255.0);
         assert!((weights.weights.iter().sum::<f32>() - 1.0).abs() < 1e-6);
-        assert_eq!(VertexWeights::new([5, 6, 0, 0], [0.0; 4]), VertexWeights::whole(0));
+        assert_eq!(
+            VertexWeights::new([5, 6, 0, 0], [0.0; 4]),
+            VertexWeights::whole(0)
+        );
         assert_eq!(VertexWeights::new([5; 4], [f32::NAN; 4]), VertexWeights::whole(0));
         let shift = [Mat4::from_translation(Vec3::new(5.0, 0.0, 0.0))];
         assert_eq!(VertexWeights::whole(7).matrix(&shift), Mat4::IDENTITY);
         let rest = [vertex(Vec3::ONE, Vec3::Y)];
-        assert_eq!(skin_vertices(&rest, &[], &shift), rest, "without weights nothing moves");
+        assert_eq!(
+            skin_vertices(&rest, &[], &shift),
+            rest,
+            "without weights nothing moves"
+        );
     }
 }

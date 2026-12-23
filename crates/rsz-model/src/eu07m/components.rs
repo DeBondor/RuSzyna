@@ -385,8 +385,16 @@ impl Data<'_> {
     }
 
     /// So many of something of `size` bytes, if the data can have them.
-    fn list<T>(&self, count: usize, size: usize, read: impl Fn(&Self) -> Result<T, Fault>) -> Result<Vec<T>, Fault> {
-        if count.checked_mul(size).is_none_or(|size| size > self.left.get().len()) {
+    fn list<T>(
+        &self,
+        count: usize,
+        size: usize,
+        read: impl Fn(&Self) -> Result<T, Fault>,
+    ) -> Result<Vec<T>, Fault> {
+        if count
+            .checked_mul(size)
+            .is_none_or(|size| size > self.left.get().len())
+        {
             return Err(Fault);
         }
         (0..count).map(|_| read(self)).collect()
@@ -444,14 +452,22 @@ fn within(id: u32, count: usize) -> Result<Option<u32>, Fault> {
 impl Component {
     /// Reads a component whose data are in the table of them. A kind of joint, chain or shape this program doesn't know makes
     /// it [`Component::Unknown`].
-    pub(super) fn read(contents: &Contents, record: &ComponentRecord, budget: &Budget) -> Result<Self, Fault> {
+    pub(super) fn read(
+        contents: &Contents,
+        record: &ComponentRecord,
+        budget: &Budget,
+    ) -> Result<Self, Fault> {
         let bytes = contents.payload(record);
         let data = Data {
             contents,
             left: Cell::new(bytes),
             budget,
         };
-        let known = if record.version == 1 { data.known(record)? } else { None };
+        let known = if record.version == 1 {
+            data.known(record)?
+        } else {
+            None
+        };
         Ok(known.unwrap_or_else(|| Component::Unknown {
             kind: record.kind,
             version: record.version,
@@ -739,11 +755,15 @@ impl Data<'_> {
         let count: u32 = self.get()?;
         let node = contents.nodes.get(record.target as usize);
         let node = node.filter(|_| record.target_kind == target::NODE).ok_or(Fault)?;
-        let mesh = usize::try_from(node.mesh).ok().and_then(|mesh| contents.meshes.get(mesh));
+        let mesh = usize::try_from(node.mesh)
+            .ok()
+            .and_then(|mesh| contents.meshes.get(mesh));
         let mesh = mesh.ok_or(Fault)?;
         let primitives = contents.primitives.iter().skip(mesh.primitive_first as usize);
         let primitives = primitives.take(mesh.primitive_count as usize);
-        let vertices: u64 = primitives.map(|primitive| u64::from(primitive.vertex_count)).sum();
+        let vertices: u64 = primitives
+            .map(|primitive| u64::from(primitive.vertex_count))
+            .sum();
         if vertices != u64::from(count) || !self.budget.elements(mesh.primitive_count) {
             return Err(Fault);
         }

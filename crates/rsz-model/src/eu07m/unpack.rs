@@ -22,8 +22,16 @@ impl AttributeRecord {
         }
         // so the two columns of the matrix are of unit length without a square root
         let s = 2.0 / norm;
-        let tangent = [1.0 - s * (y * y + z * z), s * (x * y + w * z), s * (x * z - w * y)];
-        let normal = [s * (x * z + w * y), s * (y * z - w * x), 1.0 - s * (x * x + y * y)];
+        let tangent = [
+            1.0 - s * (y * y + z * z),
+            s * (x * y + w * z),
+            s * (x * z - w * y),
+        ];
+        let normal = [
+            s * (x * z + w * y),
+            s * (y * z - w * x),
+            1.0 - s * (x * x + y * y),
+        ];
         (normal.into(), Vec3::from(tangent).extend(sign))
     }
 }
@@ -49,7 +57,11 @@ impl NodeRecord {
         let rotation = Quat::from_array(self.rotation).normalize();
         Trs {
             translation: self.translation.into(),
-            rotation: if rotation.is_finite() { rotation } else { Quat::IDENTITY },
+            rotation: if rotation.is_finite() {
+                rotation
+            } else {
+                Quat::IDENTITY
+            },
             scale: self.scale.into(),
         }
     }
@@ -75,12 +87,18 @@ mod tests {
     #[test]
     fn frame_of_a_vertex_is_turned_by_a_quaternion() {
         let frame = |frame| AttributeRecord { frame, uv: [0.0; 2] }.unpack();
-        assert_eq!(frame([0, 0, 0, i16::MAX]), (Vec3::Z, Vec4::new(1.0, 0.0, 0.0, 1.0)));
+        assert_eq!(
+            frame([0, 0, 0, i16::MAX]),
+            (Vec3::Z, Vec4::new(1.0, 0.0, 0.0, 1.0))
+        );
         assert_eq!(frame([0; 4]), (Vec3::Z, Vec4::new(1.0, 0.0, 0.0, 1.0)));
         // a quarter of a turn about x takes z to -y, and a negative w mirrors
         let (normal, tangent) = frame([-23170, 0, 0, -23170]);
         assert!(normal.abs_diff_eq(Vec3::NEG_Y, 1e-4), "{normal}");
-        assert!(tangent.abs_diff_eq(Vec4::new(1.0, 0.0, 0.0, -1.0), 1e-4), "{tangent}");
+        assert!(
+            tangent.abs_diff_eq(Vec4::new(1.0, 0.0, 0.0, -1.0), 1e-4),
+            "{tangent}"
+        );
     }
 
     #[test]
@@ -92,7 +110,10 @@ mod tests {
                 largest,
             };
             let turn = turn.unpack();
-            assert!((turn.to_array()[usize::from(largest)] - 0.5).abs() < 1e-4, "{turn}");
+            assert!(
+                (turn.to_array()[usize::from(largest)] - 0.5).abs() < 1e-4,
+                "{turn}"
+            );
             assert!((turn.length() - 1.0).abs() < 1e-6);
         }
         assert_eq!(RotationRecord::default().unpack(), Quat::IDENTITY);

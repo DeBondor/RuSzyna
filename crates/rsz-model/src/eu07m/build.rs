@@ -18,8 +18,8 @@ use crate::geometry::{Geometry, Vertex};
 use crate::load::LoadOptions;
 use crate::model::{Kind, Light, Model, Normals, Passes, Star, Submodel, SubmodelId, Surface};
 use crate::rig::{
-    Binding, Bone, Channel, Clip, ClipPart, Driven, Joint, Marker, Rig, Skeleton, Skin, Trs, TurnTrack, VectorKeys,
-    VectorTrack, VertexWeights,
+    Binding, Bone, Channel, Clip, ClipPart, Driven, Joint, Marker, Rig, Skeleton, Skin, Trs, TurnTrack,
+    VectorKeys, VectorTrack, VertexWeights,
 };
 
 /// A model with what makes it move and what its parts are for.
@@ -49,13 +49,18 @@ pub enum LightVertex {
 impl Rigged {
     /// The component, if the id is of this model.
     pub fn component(&self, id: ComponentId) -> Option<&Component> {
-        self.components.get(id.index()).map(|attached| &attached.component)
+        self.components
+            .get(id.index())
+            .map(|attached| &attached.component)
     }
 
     /// The components of a submodel.
     pub fn components_of(&self, id: SubmodelId) -> impl Iterator<Item = &Component> {
         let own = move |attached: &&Attached| attached.target == Target::Submodel(id);
-        self.components.iter().filter(own).map(|attached| &attached.component)
+        self.components
+            .iter()
+            .filter(own)
+            .map(|attached| &attached.component)
     }
 }
 
@@ -136,7 +141,11 @@ impl<'c> Build<'c> {
         }
         let tracks = contents.clips.iter().flat_map(|clip| self.tracks(clip));
         let keys: u64 = tracks.map(|track| u64::from(track.key_count)).sum();
-        let bones: u64 = contents.skins.iter().map(|skin| u64::from(skin.joint_count)).sum();
+        let bones: u64 = contents
+            .skins
+            .iter()
+            .map(|skin| u64::from(skin.joint_count))
+            .sum();
         // what is shared a few times is what the format is for, and what is small does no harm
         let limit = |there: usize, small: u64| there as u64 * 4 + small;
         let available = contents.indices16.len() + contents.indices32.len();
@@ -154,12 +163,16 @@ impl<'c> Build<'c> {
     }
 
     fn primitives(&self, node: &NodeRecord) -> impl Iterator<Item = &'c PrimitiveRecord> + use<'c> {
-        let mesh = usize::try_from(node.mesh).ok().map(|mesh| self.contents.meshes[mesh]);
+        let mesh = usize::try_from(node.mesh)
+            .ok()
+            .map(|mesh| self.contents.meshes[mesh]);
         let range = mesh.map_or(0..0, |mesh| {
             let first = mesh.primitive_first as usize;
             first..first + mesh.primitive_count as usize
         });
-        self.contents.primitives[range].iter().filter(|primitive| is_finest(primitive))
+        self.contents.primitives[range]
+            .iter()
+            .filter(|primitive| is_finest(primitive))
     }
 
     fn tracks(&self, clip: &ClipRecord) -> &'c [TrackRecord] {
@@ -173,13 +186,18 @@ impl<'c> Build<'c> {
             return Ok(text.to_owned());
         }
         let total = text.len() as u64;
-        Err(Error::TooMuch { what: "bytes of names", total })
+        Err(Error::TooMuch {
+            what: "bytes of names",
+            total,
+        })
     }
 
     fn run(&mut self) -> Result<(), Error> {
         let contents = self.contents;
         let matrices = contents.matrices.iter().rev();
-        self.matrices = matrices.map(|record| (record.node, Mat4::from_cols_array(&record.matrix))).collect();
+        self.matrices = matrices
+            .map(|record| (record.node, Mat4::from_cols_array(&record.matrix)))
+            .collect();
         let budget = Budget::new();
         for record in &contents.components {
             let component = Component::read(contents, record, &budget);
@@ -211,10 +229,7 @@ impl<'c> Build<'c> {
         Ok(())
     }
 
-    fn submodel(&mut self, at: usize, node: &NodeRecord, components: &'c [Attached]) -> Result<Submodel, Error>
-    where
-        'c: 'c,
-    {
+    fn submodel(&mut self, at: usize, node: &NodeRecord, components: &[Attached]) -> Result<Submodel, Error> {
         let first = node.component_first as usize;
         let own = &components[first..first + node.component_count as usize];
         let legacy = Legacy::of(own);
@@ -263,7 +278,12 @@ impl<'c> Build<'c> {
     }
 
     /// A primitive after the first one of a node.
-    fn further(&mut self, parent: SubmodelId, node: &NodeRecord, primitive: &PrimitiveRecord) -> Result<(), Error> {
+    fn further(
+        &mut self,
+        parent: SubmodelId,
+        node: &NodeRecord,
+        primitive: &PrimitiveRecord,
+    ) -> Result<(), Error> {
         let kind = self.kind(primitive, None, &self.rigged.model[parent].name.clone());
         let mut submodel = Submodel::new("", kind);
         let material = Some(primitive.material).filter(|material| *material != NONE);
@@ -311,7 +331,10 @@ impl<'c> Build<'c> {
             submodel.light_level = material.emission[3];
         }
         let flags = primitive.map_or(0, |primitive| primitive.flags);
-        let of_primitive = match (flags & primitive_flag::OPAQUE != 0, flags & primitive_flag::TRANSLUCENT != 0) {
+        let of_primitive = match (
+            flags & primitive_flag::OPAQUE != 0,
+            flags & primitive_flag::TRANSLUCENT != 0,
+        ) {
             (true, true) => Some(Passes::Both),
             (true, false) => Some(Passes::Opaque),
             (false, true) => Some(Passes::Translucent),
@@ -387,14 +410,18 @@ impl<'c> Build<'c> {
         let indices = first as usize..first as usize + primitive.index_count as usize;
         let mut indices: Vec<u32> = match primitive.index_size() {
             0 => (first..first + primitive.index_count).collect(),
-            2 => self.contents.indices16[indices].iter().map(|index| u32::from(*index)).collect(),
+            2 => self.contents.indices16[indices]
+                .iter()
+                .map(|index| u32::from(*index))
+                .collect(),
             _ => self.contents.indices32[indices].to_vec(),
         };
         if shape != topology::TRIANGLES {
             indices = triangles_of(shape as i32, &indices);
         }
         if !indices.len().is_multiple_of(3) {
-            self.odd.note(Severity::Warning, "its last triangle isn't whole", name);
+            self.odd
+                .note(Severity::Warning, "its last triangle isn't whole", name);
             indices.truncate(indices.len() / 3 * 3);
         }
         let user_data = self.contents.user_data.get(range).unwrap_or_default();
@@ -438,13 +465,19 @@ impl<'c> Build<'c> {
         if let Ok(skeleton) = usize::try_from(primitive.skin) {
             let weights = if primitive.flags & primitive_flag::RIGID_JOINTS != 0 {
                 let bindings = contents.bindings[range.clone()].iter();
-                bindings.map(|binding| VertexWeights::whole(binding.joint.into())).collect()
+                bindings
+                    .map(|binding| VertexWeights::whole(binding.joint.into()))
+                    .collect()
             } else if contents.weights.is_empty() {
                 let weights = contents.wide_weights[range.clone()].iter();
-                weights.map(|w| VertexWeights::new(w.joints.map(u32::from), w.weights.map(f32::from))).collect()
+                weights
+                    .map(|w| VertexWeights::new(w.joints.map(u32::from), w.weights.map(f32::from)))
+                    .collect()
             } else {
                 let weights = contents.weights[range.clone()].iter();
-                weights.map(|w| VertexWeights::new(w.joints.map(u32::from), w.weights.map(f32::from))).collect()
+                weights
+                    .map(|w| VertexWeights::new(w.joints.map(u32::from), w.weights.map(f32::from)))
+                    .collect()
             };
             self.rigged.rig.skins.push((id, Skin { skeleton, weights }));
         }
@@ -473,7 +506,9 @@ impl<'c> Build<'c> {
             let joints = contents.joints[first..first + skin.joint_count as usize].iter();
             let bones = joints.map(|joint| Bone {
                 submodel: SubmodelId(joint.node),
-                inverse_bind: Some(joint.inverse_bind()).filter(Mat4::is_finite).unwrap_or_default(),
+                inverse_bind: Some(joint.inverse_bind())
+                    .filter(Mat4::is_finite)
+                    .unwrap_or_default(),
             });
             rig.skeletons.push(Skeleton {
                 bones: bones.collect(),
@@ -554,7 +589,10 @@ impl<'c> Build<'c> {
         for track in self.tracks(record) {
             let place = *places.entry(track.node).or_insert_with(|| {
                 let id = SubmodelId(track.node);
-                clip.parts.push(ClipPart::new(id, rig.rest().get(id.index()).copied().unwrap_or(Trs::IDENTITY)));
+                clip.parts.push(ClipPart::new(
+                    id,
+                    rig.rest().get(id.index()).copied().unwrap_or(Trs::IDENTITY),
+                ));
                 clip.parts.len() - 1
             });
             self.track(track, &mut clip.parts[place]);
@@ -570,11 +608,17 @@ impl<'c> Build<'c> {
         let times = contents.key_times[first..first + count].to_vec();
         let first = record.value_first as usize;
         if record.path == 1 {
-            let keys = contents.key_rotations[first..first + count].iter().map(RotationRecord::unpack);
+            let keys = contents.key_rotations[first..first + count]
+                .iter()
+                .map(RotationRecord::unpack);
             part.rotation = TurnTrack::new(times, keys.collect(), record.interpolation == 0);
             return;
         }
-        let vectors = |count: usize| contents.key_vectors[first..first + count].iter().map(|key| Vec3::from(*key));
+        let vectors = |count: usize| {
+            contents.key_vectors[first..first + count]
+                .iter()
+                .map(|key| Vec3::from(*key))
+        };
         let keys = match record.interpolation {
             0 => VectorKeys::Step(vectors(count).collect()),
             1 => VectorKeys::Linear(vectors(count).collect()),

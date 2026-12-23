@@ -37,7 +37,10 @@ pub const MAGIC: [u8; 4] = *b"EU7M";
 pub const MAJOR: u16 = 1;
 
 /// The names of the sections.
-#[allow(missing_docs, reason = "the table in the documentation of the module says what each is")]
+#[allow(
+    missing_docs,
+    reason = "the table in the documentation of the module says what each is"
+)]
 pub mod section {
     use super::FourCc;
     pub const STRINGS: FourCc = FourCc(*b"STRS");
@@ -73,7 +76,10 @@ pub mod section {
 }
 
 /// The names of the components.
-#[allow(missing_docs, reason = "Component has one variant for each, which says what it is")]
+#[allow(
+    missing_docs,
+    reason = "Component has one variant for each, which says what it is"
+)]
 pub mod component {
     use super::FourCc;
     pub const PROPERTIES: FourCc = FourCc(*b"PROP");
@@ -660,7 +666,9 @@ mod tests {
         ];
         assert_eq!(
             sizes,
-            [64, 32, 16, 80, 80, 16, 48, 16, 80, 16, 64, 32, 20, 32, 24, 8, 32, 40, 16]
+            [
+                64, 32, 16, 80, 80, 16, 48, 16, 80, 16, 64, 32, 20, 32, 24, 8, 32, 40, 16
+            ]
         );
     }
 

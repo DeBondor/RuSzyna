@@ -5,7 +5,6 @@
 use std::io;
 
 use rsz_text::{Diagnostics, Files, Location, Severity};
-use thiserror::Error;
 
 use super::store::{BlockId, BlockSource, Store};
 use super::{Error, Rigged, read};
@@ -14,7 +13,7 @@ use crate::model::Model;
 use crate::rig::Rig;
 
 /// Why there is no model.
-#[derive(Debug, Error)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum RiggedError {
     /// The `.ng3d` file is broken, and there is no other one.

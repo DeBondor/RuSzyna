@@ -303,7 +303,8 @@ mod tests {
         assert!(close(values[0], 0.5) && close(values[1], 0.15625) && values[2] == 1.0);
         // a slope of 1 a second over a second from 0 to 1 is the straight line, and over two seconds one of 0.5
         for (seconds, slope) in [(1.0, 1.0), (2.0, 0.5)] {
-            let straight = VectorKeys::Cubic(vec![along_x([slope, 0.0, slope]), along_x([slope, 1.0, slope])]);
+            let straight =
+                VectorKeys::Cubic(vec![along_x([slope, 0.0, slope]), along_x([slope, 1.0, slope])]);
             let track = VectorTrack::new(vec![0.0, seconds], straight).unwrap();
             assert!(close(track.at(0.3 * seconds).x, 0.3));
         }
@@ -341,7 +342,10 @@ mod tests {
         };
         assert_eq!(clip.time(5.5), 1.5);
         clip.looped = false;
-        assert_eq!((clip.time(5.5), clip.time(-1.0), clip.time(f64::NAN)), (2.0, 0.0, 0.0));
+        assert_eq!(
+            (clip.time(5.5), clip.time(-1.0), clip.time(f64::NAN)),
+            (2.0, 0.0, 0.0)
+        );
     }
 
     #[test]
@@ -388,7 +392,10 @@ mod tests {
         let clip = walk(true);
         assert_eq!(told(&clip, 0.0, 0.5), ["left"]);
         assert_eq!(told(&clip, 0.5, 0.6), ["right"]);
-        assert_eq!(told(&clip, 0.6, 2.1), ["looped", "left", "right", "looped", "left"]);
+        assert_eq!(
+            told(&clip, 0.6, 2.1),
+            ["looped", "left", "right", "looped", "left"]
+        );
         // whatever the steps are cut into, the events are the same
         let whole = told(&clip, 0.0, 3.7);
         let mut cut = Vec::new();

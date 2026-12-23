@@ -62,7 +62,13 @@ impl Playing {
 
     /// How much of it there is, 0 to 1.
     pub fn share(&self, now: f64) -> f32 {
-        let part = |since: f64, fade: f64| if fade > 0.0 { ((now - since) / fade).clamp(0.0, 1.0) } else { 1.0 };
+        let part = |since: f64, fade: f64| {
+            if fade > 0.0 {
+                ((now - since) / fade).clamp(0.0, 1.0)
+            } else {
+                1.0
+            }
+        };
         let coming = part(self.begun, self.fade) as f32;
         let leaving = self.leaving.filter(|(since, _)| now >= *since);
         let left = leaving.map_or(0.0, |(since, fade)| part(since, fade) as f32);
@@ -128,7 +134,8 @@ impl Animator {
         let Some(clip) = rig.clip(name) else {
             return false;
         };
-        let stays = |playing: &Playing| playing.clip == clip && playing.held.is_none() && playing.leaving.is_none();
+        let stays =
+            |playing: &Playing| playing.clip == clip && playing.held.is_none() && playing.leaving.is_none();
         if !self.playing.iter().any(stays) {
             self.play(rig, name, now, play);
         }
@@ -142,7 +149,11 @@ impl Animator {
 
     fn start(&mut self, clip: usize, now: f64, play: Play) {
         // it was started as long ago as the beginning takes at that speed
-        let ahead = if play.speed > 0.0 { f64::from(play.from / play.speed) } else { 0.0 };
+        let ahead = if play.speed > 0.0 {
+            f64::from(play.from / play.speed)
+        } else {
+            0.0
+        };
         self.playing.push(Playing {
             clip,
             begun: now,
@@ -191,7 +202,8 @@ impl Animator {
     /// The value of a channel by its number.
     pub fn channel(&self, rig: &Rig, channel: usize) -> Option<f32> {
         let set = self.channels.iter().find(|(set, _)| *set == channel);
-        set.map(|(_, value)| *value).or_else(|| rig.channels.get(channel).map(|channel| channel.initial))
+        set.map(|(_, value)| *value)
+            .or_else(|| rig.channels.get(channel).map(|channel| channel.initial))
     }
 
     /// The clips which play, in the order they were started in.
@@ -228,7 +240,9 @@ impl Animator {
             let from = from.max(playing.begun);
             let to = playing.leaving.map_or(to, |(since, fade)| to.min(since + fade));
             if let Some(clip) = rig.clips.get(playing.clip).filter(|_| from < to) {
-                let told = clip.events(playing.elapsed(from), playing.elapsed(to)).into_iter();
+                let told = clip
+                    .events(playing.elapsed(from), playing.elapsed(to))
+                    .into_iter();
                 events.extend(told.map(|event| Happened {
                     clip: playing.clip,
                     event,
@@ -257,10 +271,15 @@ mod tests {
         model.add(None, Submodel::new("leg", Kind::Group));
         model.add(None, Submodel::new("arm", Kind::Group));
         let mut rig = Rig::new(&model);
-        for (name, axis, looped) in [("walk", Vec3::X, true), ("run", Vec3::Y, true), ("wave", Vec3::Z, false)] {
+        for (name, axis, looped) in [
+            ("walk", Vec3::X, true),
+            ("run", Vec3::Y, true),
+            ("wave", Vec3::Z, false),
+        ] {
             let part = |submodel| {
                 let mut part = ClipPart::new(submodel, Trs::IDENTITY);
-                part.translation = VectorTrack::new(vec![0.0, 2.0], VectorKeys::Linear(vec![Vec3::ZERO, axis]));
+                part.translation =
+                    VectorTrack::new(vec![0.0, 2.0], VectorKeys::Linear(vec![Vec3::ZERO, axis]));
                 part
             };
             rig.clips.push(Clip {
@@ -407,7 +426,9 @@ mod tests {
             events.map(|happened| happened.event).collect::<Vec<_>>()
         };
         assert_eq!(told(&animator, 0.0, 5.4), []);
-        assert!(matches!(told(&animator, 5.4, 5.6)[..], [ClipEvent::Marker(marker)] if marker.name == "half"));
+        assert!(
+            matches!(told(&animator, 5.4, 5.6)[..], [ClipEvent::Marker(marker)] if marker.name == "half")
+        );
         assert_eq!(told(&animator, 5.9, 6.1), [ClipEvent::Ended]);
         animator.stop(rig, "wave", 5.2, 0.1);
         assert_eq!(told(&animator, 5.0, 9.0), []);

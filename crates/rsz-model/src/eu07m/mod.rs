@@ -63,8 +63,8 @@ mod unpack;
 
 pub use build::{LightVertex, Rigged, read};
 pub use components::{
-    Attached, BindingData, BindingTarget, Chain, ChainKind, ChannelData, Collision, Component, ComponentId, Emission,
-    JointData, LightSlot, Property, Shape, Socket, Spring, SpringMode, Target, Value, Variants,
+    Attached, BindingData, BindingTarget, Chain, ChainKind, ChannelData, Collision, Component, ComponentId,
+    Emission, JointData, LightSlot, Property, Shape, Socket, Spring, SpringMode, Target, Value, Variants,
 };
 pub use contents::{Contents, ReadOptions, UnknownSection};
 pub use format::*;
@@ -150,5 +150,7 @@ pub fn hash(bytes: &[u8]) -> u64 {
 }
 
 fn hash_from(seed: u64, bytes: &[u8]) -> u64 {
-    bytes.iter().fold(seed, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01B3))
+    bytes.iter().fold(seed, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01B3)
+    })
 }

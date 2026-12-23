@@ -63,7 +63,7 @@ struct Check<'c> {
 
 impl Contents {
     /// See [`Contents::faults`]; without the vertices and the indices it checks what it can.
-    pub(super) fn check(&self, limit: usize, streams: bool) -> Vec<String> {
+    pub(super) fn check<'s>(&'s self, limit: usize, streams: bool) -> Vec<String> {
         let mut check = Check {
             contents: self,
             streams,
@@ -71,7 +71,7 @@ impl Contents {
             faults: Vec::new(),
             budget: Budget::new(),
         };
-        let parts: [fn(&mut Check<'_>); 11] = [
+        let parts: [fn(&mut Check<'s>); 11] = [
             Check::nodes,
             Check::streams,
             Check::meshes,
@@ -99,9 +99,9 @@ impl Contents {
 
 /// Numbered records, until there are enough faults.
 macro_rules! each {
-    ($self:ident, $table:ident, |$at:ident, $record:ident| $body:block) => {
-        let contents = $self.contents;
-        for ($at, $record) in contents.$table.iter().enumerate() {
+    ($self:ident, $contents:ident, $table:ident, |$at:ident, $record:ident| $body:block) => {
+        let $contents = $self.contents;
+        for ($at, $record) in $contents.$table.iter().enumerate() {
             if $self.full() {
                 return;
             }
@@ -133,9 +133,12 @@ impl Check<'_> {
         let matrices: HashSet<u32> = self.contents.matrices.iter().map(|matrix| matrix.node).collect();
         // the nodes whose subtrees hold the one looked at
         let mut open: Vec<usize> = Vec::new();
-        each!(self, nodes, |at, node| {
+        each!(self, contents, nodes, |at, node| {
             self.node(at, node, matrices.contains(&(at as u32)));
-            while open.last().is_some_and(|holder| contents.nodes[*holder].subtree_end as usize <= at) {
+            while open
+                .last()
+                .is_some_and(|holder| contents.nodes[*holder].subtree_end as usize <= at)
+            {
                 open.pop();
             }
             let holder = open.last().map_or(-1, |holder| *holder as i64);
@@ -147,10 +150,12 @@ impl Check<'_> {
             }
             open.push(at);
         });
-        each!(self, matrices, |_at, matrix| {
+        each!(self, contents, matrices, |_at, matrix| {
             if matrix.node as usize >= contents.nodes.len() {
                 let node = matrix.node;
-                self.fault(format!("a matrix in XFRM belongs to node {node}, which isn't there"));
+                self.fault(format!(
+                    "a matrix in XFRM belongs to node {node}, which isn't there"
+                ));
             }
         });
     }
@@ -192,7 +197,8 @@ impl Check<'_> {
         let Some(components) = part(&self.contents.components, first, count) else {
             return self.fault(format!("{what} {at} has components out of range"));
         };
-        let own = |component: &ComponentRecord| (component.target_kind, component.target as usize) == (kind, at);
+        let own =
+            |component: &ComponentRecord| (component.target_kind, component.target as usize) == (kind, at);
         if let Some(other) = components.iter().position(|component| !own(component)) {
             let other = first as usize + other;
             self.fault(format!(
@@ -225,7 +231,7 @@ impl Check<'_> {
     }
 
     fn meshes(&mut self) {
-        each!(self, meshes, |at, mesh| {
+        each!(self, contents, meshes, |at, mesh| {
             if part(&contents.primitives, mesh.primitive_first, mesh.primitive_count).is_none() {
                 self.fault(format!("mesh {at} has primitives out of range"));
             }
@@ -236,7 +242,7 @@ impl Check<'_> {
     }
 
     fn materials(&mut self) {
-        each!(self, materials, |at, material| {
+        each!(self, contents, materials, |at, material| {
             if !contents.has_string(material.name) || !(-4..=0).contains(&material.replaceable) {
                 self.fault(format!("material {at} has a name or a skin out of range"));
             }
@@ -244,7 +250,7 @@ impl Check<'_> {
     }
 
     fn skins(&mut self) {
-        each!(self, skins, |at, skin| {
+        each!(self, contents, skins, |at, skin| {
             if part(&contents.joints, skin.joint_first, skin.joint_count).is_none() {
                 self.fault(format!("skin {at} has joints out of range"));
             } else if !self.spend(skin.joint_count, "skin", at) {
@@ -258,7 +264,7 @@ impl Check<'_> {
                 self.fault(format!("skin {at} has {count} joints, VSKN can address 256"));
             }
         });
-        each!(self, joints, |_at, joint| {
+        each!(self, contents, joints, |_at, joint| {
             if joint.node as usize >= contents.nodes.len() {
                 self.fault(format!("a joint is node {}, which isn't there", joint.node));
             }
@@ -266,7 +272,7 @@ impl Check<'_> {
     }
 
     fn primitives(&mut self) {
-        each!(self, primitives, |at, primitive| {
+        each!(self, contents, primitives, |at, primitive| {
             self.primitive(at, primitive);
         });
     }
@@ -288,7 +294,9 @@ impl Check<'_> {
         }
         if primitive.node as usize >= contents.nodes.len() {
             let node = primitive.node;
-            self.fault(format!("primitive {at} belongs to node {node}, which isn't there"));
+            self.fault(format!(
+                "primitive {at} belongs to node {node}, which isn't there"
+            ));
         }
         if primitive.material != NONE && primitive.material as usize >= contents.materials.len() {
             let material = primitive.material;
@@ -315,7 +323,9 @@ impl Check<'_> {
         let bindings = part(&contents.bindings, first, count);
         if primitive.flags & primitive_flag::RIGID_JOINTS != 0 {
             match (joints, bindings) {
-                (None, _) => self.fault(format!("primitive {at} follows joints, and has no skin naming them")),
+                (None, _) => self.fault(format!(
+                    "primitive {at} follows joints, and has no skin naming them"
+                )),
                 (_, None) => self.fault(format!(
                     "primitive {at} follows joints, and the model has no VBND for its vertices"
                 )),
@@ -329,9 +339,17 @@ impl Check<'_> {
             }
         } else if let Some(joints) = joints {
             let narrow = part(&contents.weights, first, count);
-            let narrow = narrow.map(|weights| weights.iter().position(|w| w.joints.iter().any(|j| u32::from(*j) >= joints)));
+            let narrow = narrow.map(|weights| {
+                weights
+                    .iter()
+                    .position(|w| w.joints.iter().any(|j| u32::from(*j) >= joints))
+            });
             let wide = part(&contents.wide_weights, first, count);
-            let wide = wide.map(|weights| weights.iter().position(|w| w.joints.iter().any(|j| u32::from(*j) >= joints)));
+            let wide = wide.map(|weights| {
+                weights
+                    .iter()
+                    .position(|w| w.joints.iter().any(|j| u32::from(*j) >= joints))
+            });
             match narrow.or(wide) {
                 Some(None) => {}
                 Some(Some(vertex)) => {
@@ -351,7 +369,9 @@ impl Check<'_> {
                     "primitive {at} uses light slots, and the model has no VBND for its vertices"
                 )),
                 Some(vertices) if vertices.iter().any(|vertex| vertex.role > 2) => {
-                    self.fault(format!("primitive {at} has a vertex with an unknown light slot role"));
+                    self.fault(format!(
+                        "primitive {at} has a vertex with an unknown light slot role"
+                    ));
                 }
                 Some(_) => {}
             }
@@ -366,25 +386,35 @@ impl Check<'_> {
             indices.map(|indices| indices.iter().copied().find(|index| *index >= count))
         } else {
             let indices = part(&self.contents.indices16, first, length);
-            indices.map(|indices| indices.iter().map(|index| u32::from(*index)).find(|index| *index >= count))
+            indices.map(|indices| {
+                indices
+                    .iter()
+                    .map(|index| u32::from(*index))
+                    .find(|index| *index >= count)
+            })
         };
         match past {
             None => self.fault(format!("primitive {at} has indices out of range")),
             Some(None) => {}
             Some(Some(index)) => {
-                self.fault(format!("primitive {at} has index {index} past its {count} vertices"));
+                self.fault(format!(
+                    "primitive {at} has index {index} past its {count} vertices"
+                ));
             }
         }
     }
 
     fn vertex_groups(&mut self) {
-        each!(self, vertex_groups, |at, group| {
+        each!(self, contents, vertex_groups, |at, group| {
             let ranges = group.flags & group_flag::RANGES != 0;
             let count = u64::from(group.item_count) * if ranges { 2 } else { 1 };
             let items = part(&contents.group_items, group.item_first, count);
-            let items = items.filter(|_| (group.mesh as usize) < contents.meshes.len() && contents.has_string(group.name));
+            let items = items
+                .filter(|_| (group.mesh as usize) < contents.meshes.len() && contents.has_string(group.name));
             let Some(items) = items else {
-                self.fault(format!("vertex group {at} has its mesh, name or items out of range"));
+                self.fault(format!(
+                    "vertex group {at} has its mesh, name or items out of range"
+                ));
                 continue;
             };
             if !self.spend(count, "vertex group", at) {
@@ -399,7 +429,9 @@ impl Check<'_> {
             let past = match ranges {
                 true => {
                     let ranges = items.as_chunks::<2>().0;
-                    ranges.iter().any(|[first, count]| u64::from(*first) + u64::from(*count) > available)
+                    ranges
+                        .iter()
+                        .any(|[first, count]| u64::from(*first) + u64::from(*count) > available)
                 }
                 false => items.iter().any(|vertex| u64::from(*vertex) >= available),
             };
@@ -412,8 +444,12 @@ impl Check<'_> {
     }
 
     fn components(&mut self) {
-        each!(self, components, |at, component| {
-            let data = part(&contents.component_data, component.data_offset, component.data_size);
+        each!(self, contents, components, |at, component| {
+            let data = part(
+                &contents.component_data,
+                component.data_offset,
+                component.data_size,
+            );
             if data.is_none() || !component.data_offset.is_multiple_of(4) {
                 self.fault(format!("component {at} has its data out of range"));
                 continue;
@@ -430,9 +466,13 @@ impl Check<'_> {
             };
             let kind = component.kind;
             if component.target as usize >= table {
-                self.fault(format!("component {at} ({kind}) belongs to something which isn't there"));
+                self.fault(format!(
+                    "component {at} ({kind}) belongs to something which isn't there"
+                ));
             } else if let Err(Fault) = Component::read(contents, component, &self.budget) {
-                self.fault(format!("component {at} ({kind}) has data which don't hold together"));
+                self.fault(format!(
+                    "component {at} ({kind}) has data which don't hold together"
+                ));
             }
         });
     }
@@ -444,7 +484,9 @@ impl Check<'_> {
             self.fault(format!("BNDS has {bounds} records for {nodes} nodes"));
         }
         let index = &contents.name_index;
-        if index.iter().any(|entry| entry.node as usize >= nodes) || !index.is_sorted_by_key(|entry| entry.hash) {
+        if index.iter().any(|entry| entry.node as usize >= nodes)
+            || !index.is_sorted_by_key(|entry| entry.hash)
+        {
             self.fault("the name index is out of order or out of range".into());
         }
         let known = |edit: &EditRecord| contents.has_string(edit.source) && contents.has_string(edit.tool);
@@ -454,7 +496,7 @@ impl Check<'_> {
     }
 
     fn clips(&mut self) {
-        each!(self, clips, |at, clip| {
+        each!(self, contents, clips, |at, clip| {
             if !contents.has_string(clip.name) {
                 self.fault(format!("clip {at} has a name out of range"));
             }
@@ -465,7 +507,7 @@ impl Check<'_> {
                 self.fault(format!("clip {at} has duration {}", clip.duration));
             }
         });
-        each!(self, tracks, |at, track| {
+        each!(self, contents, tracks, |at, track| {
             if track.node as usize >= contents.nodes.len() {
                 self.fault(format!("track {at} has node {} out of range", track.node));
             }
@@ -494,13 +536,22 @@ impl Check<'_> {
         let times = times.ok_or("has times out of range")?;
         if rotation {
             let values = part(&contents.key_rotations, track.value_first, track.key_count);
-            if values.ok_or("has values out of range")?.iter().any(|value| value.largest > 3) {
+            if values
+                .ok_or("has values out of range")?
+                .iter()
+                .any(|value| value.largest > 3)
+            {
                 return Err("has a rotation with no largest component");
             }
         } else {
             let count = u64::from(track.key_count) * if cubic { 3 } else { 1 };
             let values = part(&contents.key_vectors, track.value_first, count);
-            if values.ok_or("has values out of range")?.as_flattened().iter().any(|value| !value.is_finite()) {
+            if values
+                .ok_or("has values out of range")?
+                .as_flattened()
+                .iter()
+                .any(|value| !value.is_finite())
+            {
                 return Err("has a value which isn't a number");
             }
         }
@@ -535,7 +586,7 @@ impl Check<'_> {
                 find_shared(&mut shared, contents.primitives.iter().map(of_size));
             }
         }
-        each!(self, references, |_at, reference| {
+        each!(self, contents, references, |_at, reference| {
             let number = reference.primitive;
             let Some(primitive) = contents.primitives.get(number as usize) else {
                 self.fault(format!(
@@ -543,7 +594,11 @@ impl Check<'_> {
                 ));
                 continue;
             };
-            let indices = if primitive.is_indexed() { primitive.index_count } else { 0 };
+            let indices = if primitive.is_indexed() {
+                primitive.index_count
+            } else {
+                0
+            };
             if [reference.vertex_count, reference.index_count] != [primitive.vertex_count, indices] {
                 self.fault(format!(
                     "the geometry reference of primitive {number} has other counts than the primitive"
@@ -559,7 +614,10 @@ impl Check<'_> {
 
 /// Adds the numbers of the ranges which have something in common with another one.
 fn find_shared(shared: &mut HashSet<usize>, ranges: impl Iterator<Item = Range<u64>>) {
-    let mut ranges: Vec<_> = ranges.enumerate().filter(|(_, range)| !range.is_empty()).collect();
+    let mut ranges: Vec<_> = ranges
+        .enumerate()
+        .filter(|(_, range)| !range.is_empty())
+        .collect();
     ranges.sort_by_key(|(_, range)| range.start);
     let mut reached = 0;
     for (at, (number, range)) in ranges.iter().enumerate() {

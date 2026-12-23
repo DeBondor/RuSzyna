@@ -91,13 +91,17 @@ pub struct Rig {
 }
 
 fn find<T>(table: &[T], name: &str, name_of: impl Fn(&T) -> &str) -> Option<usize> {
-    table.iter().position(|item| name_of(item).eq_ignore_ascii_case(name))
+    table
+        .iter()
+        .position(|item| name_of(item).eq_ignore_ascii_case(name))
 }
 
 impl Rig {
     /// One without any movement, with the submodels at rest where the model has them.
     pub fn new(model: &Model) -> Self {
-        let rest = model.iter().map(|(_, submodel)| Trs::from_matrix(&submodel.transform));
+        let rest = model
+            .iter()
+            .map(|(_, submodel)| Trs::from_matrix(&submodel.transform));
         Self {
             rest: rest.map(Option::unwrap_or_default).collect(),
             ..Self::default()
@@ -145,7 +149,11 @@ impl Rig {
     /// Makes the submodels which a clip, a joint or a bone moves ones that can be moved: see
     /// [`Submodel::can_move`](crate::Submodel::can_move). A file which was read has it done.
     pub fn release(&self, model: &mut Model) {
-        let clips = self.clips.iter().flat_map(|clip| &clip.parts).map(|part| part.submodel);
+        let clips = self
+            .clips
+            .iter()
+            .flat_map(|clip| &clip.parts)
+            .map(|part| part.submodel);
         let bindings = self.channels.iter().flat_map(|channel| &channel.bindings);
         let joints = bindings.filter_map(|binding| match &binding.driven {
             Driven::Joint(joint) => Some(joint.submodel),
@@ -196,7 +204,11 @@ mod tests {
         let skeleton = rig.add_skeleton(&model, mesh, &[hip, knee]);
         let palette = |model: &Model| rig.skeletons[skeleton].palette(mesh, &model.rest_transforms());
         assert!(at_rest(&palette(&model), 1e-5, 1.0));
-        assert!(rig.rest()[knee.index()].translation.abs_diff_eq(Vec3::new(0.5, 0.0, 0.0), 1e-6));
+        assert!(
+            rig.rest()[knee.index()]
+                .translation
+                .abs_diff_eq(Vec3::new(0.5, 0.0, 0.0), 1e-6)
+        );
         // a bone without a transform can be moved once the rig says so
         model[knee].transform = Mat4::IDENTITY;
         assert!(!model[knee].can_move());

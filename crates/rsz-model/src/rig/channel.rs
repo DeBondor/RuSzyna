@@ -196,6 +196,9 @@ mod tests {
             initial: 0.0,
             bindings: Vec::new(),
         };
-        assert_eq!([5.0, -5.0, 0.25].map(|value| channel.clamp(value)), [1.0, -1.0, 0.25]);
+        assert_eq!(
+            [5.0, -5.0, 0.25].map(|value| channel.clamp(value)),
+            [1.0, -1.0, 0.25]
+        );
     }
 }
