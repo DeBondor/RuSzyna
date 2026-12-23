@@ -50,11 +50,6 @@ pub fn clamp<T: PartialOrd>(value: T, low: T, high: T) -> T {
     }
 }
 
-/// `glm::mix`.
-pub fn mix(a: f64, b: f64, share: f64) -> f64 {
-    a * (1.0 - share) + b * share
-}
-
 pub fn sin32(x: f32) -> f32 {
     math::sin(f64::from(x)) as f32
 }

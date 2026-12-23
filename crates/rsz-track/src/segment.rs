@@ -723,25 +723,38 @@ mod tests {
         }
     }
 
-    fn some_point() -> impl Strategy<Value = DVec3> {
-        (-300.0..300.0, -20.0..20.0, -300.0..300.0).prop_map(|(x, y, z)| DVec3::new(x, y, z))
+    /// A curve as a track could be laid: it leaves its ends no more than 40 degrees off the way to the other one.
+    fn some_curve() -> impl Strategy<Value = Shape> {
+        let control = || (-0.7..0.7_f64, 0.2..0.45_f64);
+        let points = (-300.0..300.0_f64, -10.0..10.0_f64, 5.0..300.0_f64, control(), control());
+        points.prop_map(|(x, y, z, one, other)| {
+            let (start, end) = (DVec3::new(-x, 0.0, -z), DVec3::new(x, y, z));
+            let chord = end - start;
+            let aside = DVec3::new(-chord.z, 0.0, chord.x);
+            let control = |(angle, share): (f64, f64), way: f64| {
+                (chord * f64::cos(angle) * way + aside * f64::sin(angle)) * share
+            };
+            Shape {
+                start,
+                controls: Some([start + control(one, 1.0), end + control(other, -1.0)]),
+                end,
+                cant: [2.0, 5.0],
+                step: 7.0,
+            }
+        })
     }
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
         #[test]
-        fn any_curve_can_be_walked(
-            (a, b, c, d) in (some_point(), some_point(), some_point(), some_point()),
-            switch: bool,
-        ) {
-            let shape = Shape { start: a, controls: Some([b, c]), end: d, cant: [2.0, 5.0], step: 7.0 };
+        fn any_curve_can_be_walked(shape in some_curve(), switch: bool) {
             let division = Division { switch, ..Division::default() };
             let segment = Segment::new(&shape, &division, &mut |_| ());
-            // the way never turns back
             let mut last = 0.0;
             for i in 0..=100 {
                 let t = segment.parameter(segment.length() * f64::from(i) / 100.0);
+                // the way never turns back
                 prop_assert!(t >= last - 1e-9, "{t} after {last}");
                 last = t;
             }

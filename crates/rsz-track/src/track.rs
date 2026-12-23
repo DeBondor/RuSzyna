@@ -8,7 +8,7 @@ use std::f64::consts::PI;
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, InstanceId, MemCellId, math};
 use rsz_scenery::{Buckle, Name, Path, Stretch, Surroundings, SwitchOptions, TrackKind, TrackLook, Uneven};
-use rsz_scenery::{Way, WeldedRail};
+use rsz_scenery::{Sleepers, Way, WeldedRail};
 use rsz_text::Location;
 
 use crate::buckle::Lobes;
@@ -135,6 +135,8 @@ pub struct Track {
     pub look: Option<TrackLook>,
     /// The profile of the rails.
     pub rail_profile: Option<Name>,
+    /// The models of sleepers put along it.
+    pub sleepers: Option<Sleepers>,
     /// What only a switch has.
     pub switch: SwitchOptions,
     /// The limits of a switch, a crossing or a turntable.
@@ -209,6 +211,7 @@ impl Track {
             overhead: source.overhead.map_or(-1.0, |overhead| overhead as f32),
             look: source.look.clone(),
             rail_profile: source.rail_profile.clone(),
+            sleepers: source.sleepers.clone(),
             switch: source.switch.clone(),
             speeds,
             table: None,
@@ -269,6 +272,7 @@ impl Track {
             overhead: -1.0,
             look: None,
             rail_profile: None,
+            sleepers: None,
             switch: SwitchOptions::default(),
             speeds: SpeedEntries::default(),
             table: None,
