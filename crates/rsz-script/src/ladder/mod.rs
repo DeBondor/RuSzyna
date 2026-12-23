@@ -13,8 +13,14 @@
 //! controller.update(0.01);
 //! assert_eq!(controller.output(run), 1);
 //! ```
+//!
+//! [`vehicle`] joins the elements with the values and the switches of a vehicle.
+
+pub mod vehicle;
 
 use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
 
 /// The timers go on in steps of this many seconds.
 pub const TIMER_STEP: f64 = 0.1;
@@ -39,14 +45,14 @@ pub enum ElementKind {
     Counter,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Data {
     Variable,
     Timer { preset: i16, elapsed: i16 },
     Counter { limit: i16, count: i16 },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Element {
     value: i32,
     data: Data,
@@ -101,6 +107,18 @@ pub enum LoadError {
     #[error("line {line}: \"{word}\": expected letters, then a whole number from -32768 to 32767 or nothing")]
     BadNumber { line: usize, word: String },
 }
+
+/// The states of the elements of a controller, by their names: all that changes as it runs. The program isn't in it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ControllerState {
+    elements: Vec<(String, Element)>,
+    pending: f64,
+}
+
+/// A saved state which no controller can have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("not a state of a ladder controller")]
+pub struct BadState;
 
 /// The controller: its elements, their states, and the program.
 #[derive(Clone, Debug, Default)]
@@ -265,6 +283,48 @@ impl Controller {
             self.program.push((operation, line));
         }
         Ok(())
+    }
+
+    /// The states of all elements, for a saved game or another machine.
+    pub fn state(&self) -> ControllerState {
+        let mut names: Vec<_> = self.names.iter().collect();
+        names.sort_unstable_by_key(|(_, id)| id.0);
+        ControllerState {
+            elements: names
+                .into_iter()
+                .map(|(name, id)| (name.clone(), self.elements[usize::from(id.0)]))
+                .collect(),
+            pending: self.pending,
+        }
+    }
+
+    /// Goes on from a state, after the program it is of was loaded. An element the program has, but as another kind, keeps the
+    /// state it has here: it's of another version of the program.
+    pub fn set_state(&mut self, state: &ControllerState) -> Result<(), BadState> {
+        if !(0.0..=TIMER_STEP).contains(&state.pending) {
+            return Err(BadState);
+        }
+        for (name, element) in &state.elements {
+            let kind = match element.data {
+                Data::Variable => ElementKind::Variable,
+                Data::Timer { .. } => ElementKind::Timer,
+                Data::Counter { .. } => ElementKind::Counter,
+            };
+            let id = self.find_or_insert(name, kind).ok_or(BadState)?;
+            let there = &mut self.elements[usize::from(id.0)];
+            if std::mem::discriminant(&there.data) == std::mem::discriminant(&element.data) {
+                *there = *element;
+            }
+        }
+        self.pending = state.pending;
+        Ok(())
+    }
+
+    /// The names of the elements, in the order they were made.
+    pub fn names(&self) -> Vec<&str> {
+        let mut names: Vec<_> = self.names.iter().collect();
+        names.sort_unstable_by_key(|(_, id)| id.0);
+        names.into_iter().map(|(name, _)| name.as_str()).collect()
     }
 
     fn find_or_insert(&mut self, name: &str, kind: ElementKind) -> Option<ElementId> {

@@ -5,7 +5,7 @@
 use rsz_core::{End, EventId, MemCellId, TrackId, VehicleId};
 use rsz_script::{
     CellValues, CircuitId, Folders, HandlerCall, Level, Limits, LogLine, NewEvent, SceneryScripts,
-    ScriptError, World,
+    ScriptError, SimulationTime, World,
 };
 
 #[derive(Default)]
@@ -20,6 +20,7 @@ pub struct Yard {
     pub cells: Vec<(String, CellValues)>,
     pub commands: Vec<(VehicleId, CellValues)>,
     pub trainsets: Vec<String>,
+    pub time: SimulationTime,
 }
 
 fn place<T>(list: &[(String, T)], name: &str) -> Option<u32> {
@@ -29,6 +30,9 @@ fn place<T>(list: &[(String, T)], name: &str) -> Option<u32> {
 }
 
 impl World for Yard {
+    fn time(&self) -> SimulationTime {
+        self.time
+    }
     fn find_event(&self, name: &str) -> Option<EventId> {
         place(&self.events, name).map(EventId)
     }
