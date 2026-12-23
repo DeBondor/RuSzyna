@@ -100,10 +100,7 @@ pub(super) fn seats(
     if config.guesses().seats {
         let free: Vec<Seat> = guessed(areas)
             .into_iter()
-            .filter(|s| {
-                out.iter()
-                    .all(|o| flat(o.position - s.position).length() > 0.45)
-            })
+            .filter(|s| out.iter().all(|o| flat(o.position - s.position).length() > 0.45))
             .collect();
         out.extend(free);
     }
@@ -226,7 +223,10 @@ fn seats_of(areas: &Areas, patch: &[((usize, usize), Cushion)], out: &mut Vec<Se
                 0.5 * (r.middle(x0, z0).y + r.middle(x0, z1).y)
             },
         );
-        let p = lift(edge + DVec2::new(f64::from(way.0), f64::from(way.1)) * 0.35, floor);
+        let p = lift(
+            edge + DVec2::new(f64::from(way.0), f64::from(way.1)) * 0.35,
+            floor,
+        );
         areas
             .nearest(p, 0.3, |n| n.inside && (f64::from(n.height) - floor).abs() < 0.2)
             .is_some()
@@ -269,12 +269,7 @@ fn seats_of(areas: &Areas, patch: &[((usize, usize), Cushion)], out: &mut Vec<Se
 }
 
 /// Ladders which are written down, and one at every door too high to step into from the ground.
-pub(super) fn ladders(
-    areas: &Areas,
-    openings: &[Opening],
-    config: &WalkConfig,
-    hull: &Aabb,
-) -> Vec<Ladder> {
+pub(super) fn ladders(areas: &Areas, openings: &[Opening], config: &WalkConfig, hull: &Aabb) -> Vec<Ladder> {
     let mut out: Vec<Ladder> = config
         .ladders
         .iter()

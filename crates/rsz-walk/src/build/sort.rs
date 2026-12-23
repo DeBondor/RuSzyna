@@ -66,7 +66,9 @@ pub(super) fn sort(
     let replaced = |part: &RawPart| {
         part.role == PartRole::Interior
             && part.name.split('/').any(|n| {
-                let cab = ["cab0", "cab1", "cab2"].iter().position(|c| n.eq_ignore_ascii_case(c));
+                let cab = ["cab0", "cab1", "cab2"]
+                    .iter()
+                    .position(|c| n.eq_ignore_ascii_case(c));
                 cab.is_some_and(|c| parts.iter().any(|p| p.role == PartRole::Cab(c as u8)))
             })
     };
@@ -78,7 +80,9 @@ pub(super) fn sort(
         report.triangles_in += triangles.len();
         if triangles.is_empty() || soup.pieces.len() + triangles.len() > MOST_TRIANGLES {
             if !triangles.is_empty() {
-                report.notes.push(format!("`{}` is too much and left out", part.name));
+                report
+                    .notes
+                    .push(format!("`{}` is too much and left out", part.name));
             }
             continue;
         }
@@ -137,9 +141,9 @@ pub(super) fn sort(
         }));
     }
     if broken > 0 {
-        report
-            .notes
-            .push(format!("{broken} triangles have no proper corners and are left out"));
+        report.notes.push(format!(
+            "{broken} triangles have no proper corners and are left out"
+        ));
     }
     soup.hull = hull(if outside.is_empty() { everything } else { outside }, hints);
     soup

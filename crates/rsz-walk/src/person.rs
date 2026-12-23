@@ -23,13 +23,16 @@ pub struct WalkInput {
     pub run: bool,
     /// Space, held or not. A press climbs what is in front, or else jumps.
     pub jump: bool,
+    /// The crouch key.
     pub crouch: bool,
+    /// Something done once, with the use key.
     pub action: Option<WalkAction>,
 }
 
 /// Something done once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WalkAction {
+    /// Sits down on a seat within reach.
     Sit(SeatRef),
     /// Up from a seat.
     Stand,
@@ -44,6 +47,7 @@ pub enum Mode {
     Air,
     /// Holding on to a ladder.
     Ladder(LadderRef),
+    /// On a seat.
     Sitting(SeatRef),
     /// On a short way of its own which nothing stops: up an edge, into a seat or out of it, onto a ladder.
     Shift(Shift),
@@ -52,20 +56,26 @@ pub enum Mode {
 /// A short way of its own, up first and then across, in the frame of the person.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shift {
+    /// Where it began, in the frame of the person.
     pub from: DVec3,
+    /// Where it ends.
     pub to: DVec3,
     /// How much of it is done, from 0 to 1.
     pub done: f64,
     /// Seconds for all of it.
     pub duration: f64,
+    /// What comes after it.
     pub then: After,
 }
 
 /// What a [`Shift`] ends with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum After {
+    /// On the feet.
     Stand,
+    /// On a seat.
     Sit(SeatRef),
+    /// On a ladder.
     Ladder(LadderRef),
 }
 
@@ -73,18 +83,36 @@ pub enum After {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WalkEvent {
     /// Went from the ground onto a vehicle, between vehicles, or off one.
-    Frame { from: Frame, to: Frame },
+    Frame {
+        /// The frame until now.
+        from: Frame,
+        /// The frame from now on.
+        to: Frame,
+    },
+    /// Left the ground by themselves.
     Jumped,
     /// Came down, at a speed in m/s. Above about 7 a fall hurts.
-    Landed { speed: f64 },
+    Landed {
+        /// Downwards when the feet met the ground, m/s.
+        speed: f64,
+    },
     /// Began to climb an edge.
     Climbed,
     /// Hit by the end of a moving vehicle, at a speed in m/s, and thrown aside. Without blood: the screen goes dark
     /// and the player starts again on the platform.
-    Struck { vehicle: VehicleId, speed: f64 },
+    Struck {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// How fast it was against the person, m/s.
+        speed: f64,
+    },
+    /// Sat down.
     Sat(SeatRef),
+    /// Began to get up.
     Stood,
+    /// Took hold of a ladder.
     LadderTaken(LadderRef),
+    /// Let go of a ladder, at either end of it.
     LadderLeft,
     /// Had fallen out of the world, or through a vehicle, and was put back where they last stood safely.
     Rescued,
@@ -98,16 +126,21 @@ pub enum WalkEvent {
 /// The pitch grows upwards.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Walker {
+    /// What the place and the speed are in.
     pub frame: Frame,
     /// The feet.
     pub position: DVec3,
+    /// In the frame, m/s.
     pub velocity: DVec3,
+    /// Where they look: 0 along `+z`, growing towards `+x`, radians.
     pub yaw: f64,
+    /// Up is positive, radians.
     pub pitch: f64,
     /// From the feet to the top of the head, less when crouching or ducking.
     pub height: f64,
     /// The eyes above the feet.
     pub eye: f64,
+    /// On what, or by what, they are held.
     pub mode: Mode,
     /// What the eyes are still away from where they belong, after a step or a change of frame. Dies out by itself.
     pub sway: DVec3,
@@ -157,6 +190,7 @@ impl Walker {
         *self = Walker::new(frame, position, yaw, body);
     }
 
+    /// Whether they stand or walk on their feet.
     pub fn is_grounded(&self) -> bool {
         matches!(self.mode, Mode::Ground)
     }
@@ -339,7 +373,10 @@ mod tests {
         assert!((ahead(0.0, 0.0) - DVec3::Z).length() < 1e-12);
         assert!((ahead(std::f64::consts::FRAC_PI_2, 0.0) - DVec3::X).length() < 1e-12);
         assert!(ahead(0.3, 0.5).y > 0.4);
-        assert!((look(1.0, 0.7) * DVec3::X).y.abs() < 1e-12, "the head doesn't lean");
+        assert!(
+            (look(1.0, 0.7) * DVec3::X).y.abs() < 1e-12,
+            "the head doesn't lean"
+        );
         assert!((wrap(7.0) - (7.0 - std::f64::consts::TAU)).abs() < 1e-12);
     }
 }

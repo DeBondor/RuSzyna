@@ -52,21 +52,28 @@ pub enum Leaf {
     /// Two leaves which part in the middle.
     #[default]
     Both,
+    /// Towards [`Opening::along`].
     Forward,
+    /// Against [`Opening::along`].
     Backward,
 }
 
 /// A hole in a wall which people pass, and which a door may close.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Opening {
+    /// The submodel it was found by, or the name in the file.
     pub name: String,
+    /// What opens it.
     pub kind: OpeningKind,
     /// The middle of the threshold, at the height of the floor.
     pub center: DVec3,
     /// The horizontal unit vector out of the vehicle, as `x` and `z`. For a door between rooms either way through it.
     pub outward: DVec2,
+    /// Of the free way when it is open, m.
     pub width: f64,
+    /// Of the free way, m.
     pub height: f64,
+    /// Which way it opens.
     pub leaf: Leaf,
 }
 
@@ -102,6 +109,7 @@ impl Opening {
 /// A place to sit.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Seat {
+    /// Of the file, or made up.
     pub name: String,
     /// The place on the floor under the person.
     pub position: DVec3,
@@ -120,6 +128,7 @@ pub struct Seat {
 /// Something to climb with hands and feet. Straight up from `bottom`, then over to `top`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ladder {
+    /// Of the file, or made up.
     pub name: String,
     /// The feet of a person on the lowest rung.
     pub bottom: DVec3,
@@ -141,13 +150,19 @@ impl Ladder {
 /// Everything people need to know of a kind of vehicle. One is shared by all vehicles made from the same files.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VehicleWalk {
+    /// How much of it is for people.
     pub access: Access,
     /// The body of the vehicle.
     pub hull: Aabb,
+    /// Everything one stands on or bumps into.
     pub mesh: Mesh,
+    /// Where one can stand.
     pub grid: WalkGrid,
+    /// Doors and gangways. The number in the list is the number of the opening.
     pub openings: Vec<Opening>,
+    /// The number in the list is the number of the seat.
     pub seats: Vec<Seat>,
+    /// The number in the list is the number of the ladder.
     pub ladders: Vec<Ladder>,
 }
 
@@ -179,10 +194,7 @@ impl VehicleWalk {
 
     /// The seat of the driver in a cab, with its number among the seats.
     pub fn driver_seat(&self, cab: u8) -> Option<(usize, &Seat)> {
-        self.seats
-            .iter()
-            .enumerate()
-            .find(|(_, s)| s.driver == Some(cab))
+        self.seats.iter().enumerate().find(|(_, s)| s.driver == Some(cab))
     }
 
     /// Everywhere a passenger may appear: on the largest floor where one stands freely, but not in a doorway, nor past it in
@@ -199,9 +211,17 @@ impl VehicleWalk {
                 })
         };
         let free = |p: &DVec3| {
-            [DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].iter().all(|way| {
-                self.grid.node_near(*p + *way * 0.2, 0.1).is_some_and(|n| n.area == 0)
-            })
+            let mut fenced = false;
+            let around = Aabb::new(*p + DVec3::Y * 0.5, *p + DVec3::Y).inflate(DVec3::new(0.2, 0.0, 0.2));
+            self.mesh
+                .near(&around, |t| fenced |= t.surface == Surface::Barrier);
+            let sides = [DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z];
+            !fenced
+                && sides.iter().all(|way| {
+                    self.grid
+                        .node_near(*p + *way * 0.2, 0.1)
+                        .is_some_and(|n| n.area == 0)
+                })
         };
         let all: Vec<DVec3> = self.grid.places(0).filter(good).collect();
         let open: Vec<DVec3> = all.iter().copied().filter(free).collect();

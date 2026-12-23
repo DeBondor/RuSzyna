@@ -8,6 +8,7 @@ use rsz_core::{Frame, Rng, VehicleId, WalkerId};
 use rsz_walk::crowd::PERSONAL_SPACE;
 use rsz_walk::*;
 use std::collections::BTreeMap;
+use std::f64::consts::FRAC_PI_2;
 
 const FIRST: Frame = Frame::Vehicle(VehicleId(1));
 
@@ -51,7 +52,11 @@ fn somebody_standing_in_the_way_holds_nobody_for_good() {
         past = s.hold_until(W, DT, |w| w.position.z > 11.4);
     }
     assert!(past, "{:?}", s.me());
-    assert!(s.time - start > 5.5, "but they do hold one up: {}", s.time - start);
+    assert!(
+        s.time - start > 5.5,
+        "but they do hold one up: {}",
+        s.time - start
+    );
     for id in blockers {
         let w = s.people.get(id).unwrap();
         assert!(w.is_grounded() && w.position.x.abs() < 0.5, "{w:?}");
@@ -71,10 +76,10 @@ fn a_crowd_in_a_doorway_dissolves() {
         let id = WalkerId(i);
         if i % 2 == 0 {
             let p = DVec3::new(rng.range(2.0, 5.0), 0.76, 11.0 + rng.range(-0.3, 0.3));
-            s.put(id, Frame::World, p, -1.5708);
+            s.put(id, Frame::World, p, -FRAC_PI_2);
         } else {
             let p = DVec3::new(rng.range(-1.0, 0.5), FLOOR, 11.0 + rng.range(-0.3, 0.3));
-            s.put(id, FIRST, p, 1.5708);
+            s.put(id, FIRST, p, FRAC_PI_2);
         }
         inputs.insert(id, W);
     }
@@ -84,7 +89,11 @@ fn a_crowd_in_a_doorway_dissolves() {
             let w = s.people.get_mut(WalkerId(i)).unwrap();
             let (p, way) = (w.position, if i % 2 == 0 { -1.0 } else { 1.0 });
             let before = (1.45 - p.x) * way > 0.4 || ((p.z - 11.0).abs() > 0.2 && (1.45 - p.x) * way > 0.0);
-            let to = if before { DVec2::new(1.45 - p.x, 11.0 - p.z) } else { DVec2::new(way, 0.0) };
+            let to = if before {
+                DVec2::new(1.45 - p.x, 11.0 - p.z)
+            } else {
+                DVec2::new(way, 0.0)
+            };
             w.yaw = to.x.atan2(to.y);
         }
         s.step(&inputs);

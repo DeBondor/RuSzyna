@@ -22,9 +22,11 @@ const LARGEST: usize = 1 << 20;
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{file}:{line}: {message}")]
 pub struct ConfigError {
+    /// The name given to [`WalkConfig::parse`].
     pub file: String,
     /// Counted from 1.
     pub line: usize,
+    /// What was expected.
     pub message: String,
 }
 
@@ -43,11 +45,15 @@ pub enum GuessMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Guesses {
+    /// Side doors, from `locations:` and the names of the submodels.
     pub doors: bool,
+    /// The way into the next vehicle at each end.
     pub gangways: bool,
     /// Doors between rooms, where a thin wall parts two of them and no door is known.
     pub passages: bool,
+    /// Cushions with a back and a floor in front of them.
     pub seats: bool,
+    /// Steps up to the doors which are too high for the ground.
     pub ladders: bool,
     /// Walls where the floor of a room ends and the model has none.
     pub barriers: bool,
@@ -71,8 +77,11 @@ impl Default for Guesses {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SurfaceNames {
+    /// Submodels one can stand on, where the builder would take them for a door leaf, a lamp or clutter.
     pub floors: Vec<String>,
+    /// Submodels which only stand in the way.
     pub walls: Vec<String>,
+    /// Submodels nobody touches.
     pub ignore: Vec<String>,
 }
 
@@ -80,6 +89,7 @@ pub struct SurfaceNames {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FloorPatch {
+    /// In metres in the frame of the vehicle, one after the other around the edge.
     pub corners: Vec<DVec3>,
 }
 
@@ -87,8 +97,11 @@ pub struct FloorPatch {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WallPatch {
+    /// One end of its foot.
     pub from: DVec3,
+    /// The other end of its foot.
     pub to: DVec3,
+    /// Above the foot, m.
     #[serde(default = "two")]
     pub height: f64,
 }
@@ -101,7 +114,9 @@ fn two() -> f64 {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hole {
+    /// The lowest corner.
     pub min: DVec3,
+    /// The highest corner.
     pub max: DVec3,
 }
 
@@ -122,9 +137,13 @@ pub enum DoorKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Facing {
+    /// `+x`
     Left,
+    /// `-x`
     Right,
+    /// `+z`
     Front,
+    /// `-z`
     Rear,
 }
 
@@ -141,17 +160,23 @@ impl From<Side> for Facing {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DoorEntry {
+    /// For ladders and for the lists of doors; made up when missing.
     pub name: Option<String>,
+    /// How it opens.
     #[serde(default)]
     pub kind: DoorKind,
+    /// The submodels which are its leaves. They don't stand in the way by themselves.
     #[serde(default)]
     pub submodels: Vec<String>,
     /// The middle of the threshold.
     pub position: Option<DVec3>,
     /// Out of the vehicle. Guessed from the place when missing.
     pub facing: Option<Facing>,
+    /// Of the free way, m.
     pub width: Option<f64>,
+    /// Of the free way, m.
     pub height: Option<f64>,
+    /// Which way the leaf goes.
     #[serde(default)]
     pub leaf: Leaf,
 }
@@ -160,10 +185,13 @@ pub struct DoorEntry {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GangwayEntry {
+    /// The end it is at.
     pub end: EndName,
     /// The middle of the threshold at the end of the vehicle.
     pub position: Option<DVec3>,
+    /// Of the free way, m.
     pub width: Option<f64>,
+    /// Of the free way, m.
     pub height: Option<f64>,
 }
 
@@ -171,7 +199,9 @@ pub struct GangwayEntry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EndName {
+    /// `+z`
     Front,
+    /// `-z`
     Rear,
 }
 
@@ -188,7 +218,9 @@ impl From<EndName> for End {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeatEntry {
+    /// Made up when missing.
     pub name: Option<String>,
+    /// Without `position`, the seat is on the floor under each of these.
     #[serde(default)]
     pub submodels: Vec<String>,
     /// On the floor, under the person.
@@ -207,6 +239,7 @@ pub struct SeatEntry {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LadderEntry {
+    /// Made up when missing.
     pub name: Option<String>,
     /// The feet on the lowest rung.
     pub bottom: DVec3,
@@ -219,16 +252,25 @@ pub struct LadderEntry {
 /// A whole `*.walk.toml`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WalkConfig {
+    /// `mode`
     pub mode: GuessMode,
+    /// `[guess]`
     pub guess: Guesses,
+    /// `[surfaces]`
     pub surfaces: SurfaceNames,
+    /// `[[floor]]`
     pub floors: Vec<FloorPatch>,
+    /// `[[wall]]`
     pub walls: Vec<WallPatch>,
+    /// `[[hole]]`
     pub holes: Vec<Hole>,
+    /// `[[door]]`
     pub doors: Vec<DoorEntry>,
     /// Ends which are listed get this gangway instead of a guessed one.
     pub gangways: Vec<GangwayEntry>,
+    /// `[[seat]]`
     pub seats: Vec<SeatEntry>,
+    /// `[[ladder]]`
     pub ladders: Vec<LadderEntry>,
 }
 
@@ -300,7 +342,9 @@ fn place(name: &str, p: DVec3) -> Result<(), String> {
     if p.is_finite() && p.abs().max_element() <= 100.0 {
         Ok(())
     } else {
-        Err(format!("`{name}` must be three numbers of metres from -100 to 100"))
+        Err(format!(
+            "`{name}` must be three numbers of metres from -100 to 100"
+        ))
     }
 }
 
@@ -337,7 +381,10 @@ impl WalkConfig {
             surfaces: f.surfaces,
             floors: s.all("floor", f.floor, |p| {
                 if !(3..=4).contains(&p.corners.len()) {
-                    return Err(format!("`corners` must be 3 or 4 places, not {}", p.corners.len()));
+                    return Err(format!(
+                        "`corners` must be 3 or 4 places, not {}",
+                        p.corners.len()
+                    ));
                 }
                 p.corners.iter().try_for_each(|c| place("corners", *c))
             })?,
@@ -412,7 +459,8 @@ pub fn name_matches(pattern: &str, name: &str) -> bool {
     if pattern.contains('/') {
         glob(pattern.as_bytes(), name.as_bytes())
     } else {
-        name.split('/').any(|part| glob(pattern.as_bytes(), part.as_bytes()))
+        name.split('/')
+            .any(|part| glob(pattern.as_bytes(), part.as_bytes()))
     }
 }
 
@@ -496,6 +544,17 @@ top = [1.1, 1.3, 9]
         assert_eq!(c.seats[0].driver, Some(1));
     }
 
+    /// The example is what people copy from.
+    #[test]
+    fn the_example_in_the_readme_is_right() {
+        let readme = include_str!("../README.md").replace('\r', "");
+        let example = readme.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
+        let c = WalkConfig::parse("README.md", example).unwrap();
+        let some = [c.floors.len(), c.walls.len(), c.holes.len(), c.gangways.len(), c.seats.len(), c.ladders.len()];
+        assert_eq!((c.doors.len(), some), (2, [1; 6]));
+        assert_eq!(c.ladders[0].door, c.doors[0].name);
+    }
+
     #[test]
     fn says_where_and_what_is_wrong() {
         let error = |text: &str| WalkConfig::parse("x.walk.toml", text).unwrap_err();
@@ -504,11 +563,15 @@ top = [1.1, 1.3, 9]
         let e = error("version = 1\n\n[[door]]\nwidth = 0.9\n");
         assert_eq!(e.line, 3);
         assert!(e.to_string().contains("position"), "{e}");
-        let e = error("version = 1\n[[door]]\nposition = [0, 1, 0]\n[[door]]\nposition=[0,1,0]\nwidth = 90\n");
+        let e =
+            error("version = 1\n[[door]]\nposition = [0, 1, 0]\n[[door]]\nposition=[0,1,0]\nwidth = 90\n");
         assert_eq!(e.line, 4);
         assert!(e.message.contains("90"));
         assert_eq!(error("version = 1\nmoed = 'auto'\n").line, 2);
-        assert_eq!(error("version = 1\n[[seat]]\nposition=[0,nan,0]\nfacing=0\n").line, 2);
+        assert_eq!(
+            error("version = 1\n[[seat]]\nposition=[0,nan,0]\nfacing=0\n").line,
+            2
+        );
         assert!(error("").message.contains("version"));
     }
 

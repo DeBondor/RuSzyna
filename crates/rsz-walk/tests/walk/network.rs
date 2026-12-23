@@ -34,7 +34,12 @@ fn station(coaches: u32) -> Scene {
 #[test]
 fn a_walk_is_believed_and_shown_smoothly() {
     let mut s = station(2);
-    s.put(ME, Frame::World, FAR + DVec3::new(3.5, 0.76, 11.0), -1.5708);
+    s.put(
+        ME,
+        Frame::World,
+        FAR + DVec3::new(3.5, 0.76, 11.0),
+        -std::f64::consts::FRAC_PI_2,
+    );
     let body = Body::default();
     let mut host = Checker::new(s.me().state());
     let mut seen = Remote::new();
@@ -56,7 +61,11 @@ fn a_walk_is_believed_and_shown_smoothly() {
         s.roll(DVec3::Z * speed, DT);
         let input = if goal < way.len() {
             let to = way[goal] - DVec2::new(s.me().position.x, s.me().position.z);
-            let to = if s.me().frame == Frame::World { DVec2::new(-1.0, 0.0) } else { to };
+            let to = if s.me().frame == Frame::World {
+                DVec2::new(-1.0, 0.0)
+            } else {
+                to
+            };
             if to.length() < 0.2 {
                 goal += 1;
             }
@@ -70,7 +79,11 @@ fn a_walk_is_believed_and_shown_smoothly() {
         if i % 3 == 0 {
             let state = sent(s.me());
             let dt = 3.0 * DT;
-            assert_eq!(host.check(&state, dt, &s.world, &body), Ok(()), "at {now}: {state:?}");
+            assert_eq!(
+                host.check(&state, dt, &s.world, &body),
+                Ok(()),
+                "at {now}: {state:?}"
+            );
             checks += 1;
             if rng.unit() > 0.1 {
                 seen.push(now, state);
@@ -116,9 +129,15 @@ fn the_host_refuses_what_cannot_be() {
         Err(Refusal::TooFast { .. })
     ));
     assert_eq!(check(at(DVec3::NAN), 0.05), Err(Refusal::NotNumbers));
-    let elsewhere = WalkState { frame: Frame::Vehicle(VehicleId(77)), ..start };
+    let elsewhere = WalkState {
+        frame: Frame::Vehicle(VehicleId(77)),
+        ..start
+    };
     assert_eq!(check(elsewhere, 0.05), Err(Refusal::NoVehicle(77)));
-    let seated = |n| WalkState { posture: Posture::Sitting(n), ..start };
+    let seated = |n| WalkState {
+        posture: Posture::Sitting(n),
+        ..start
+    };
     assert_eq!(check(seated(1), 0.05), Err(Refusal::OutOfReach(1)));
     assert_eq!(check(seated(9999), 0.05), Err(Refusal::OutOfReach(9999)));
     // through the partition, and through the shut door
@@ -134,7 +153,8 @@ fn the_host_refuses_what_cannot_be() {
     let mut c = Checker::new(at(DVec3::new(0.0, FLOOR, -8.0)));
     let refused = (1..40).position(|i| {
         let z = -8.0 + 0.4 * f64::from(i);
-        c.check(&at(DVec3::new(0.0, FLOOR, z)), 0.05, &s.world, &body).is_err()
+        c.check(&at(DVec3::new(0.0, FLOOR, z)), 0.05, &s.world, &body)
+            .is_err()
     });
     assert!(refused.is_some_and(|i| i > 3), "{refused:?}");
 }
@@ -177,7 +197,10 @@ fn guests_are_walked_around_and_keep_their_seats() {
     s.hold(W, 0.9);
     assert!(s.me().position.z < 5.8, "stopped by the guest");
     // I have the seat
-    let seat = SeatRef { vehicle: TRAIN, seat: 0 };
+    let seat = SeatRef {
+        vehicle: TRAIN,
+        seat: 0,
+    };
     let mut sitting = *s.me();
     sitting.position = s.world.seat(seat).unwrap().position;
     sitting.mode = Mode::Sitting(seat);

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 /// A height at which one can stand over a cell.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GridNode {
+    /// Of the floor, m.
     pub height: f32,
     /// Nodes with the same number can be reached from each other on foot. 0 is the largest area.
     pub area: u16,
@@ -100,10 +101,12 @@ impl WalkGrid {
         }
     }
 
+    /// Whether there is nowhere to stand.
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }
 
+    /// Every place to stand, by rows along `x`.
     pub fn nodes(&self) -> &[GridNode] {
         &self.nodes
     }
@@ -260,7 +263,10 @@ mod tests {
         let g = grid();
         let text = serde_json::to_string(&g).unwrap();
         assert_eq!(serde_json::from_str::<WalkGrid>(&text).unwrap(), g);
-        for (from, to) in [("\"size\":[20,10]", "\"size\":[20,11]"), ("\"cell\":0.05", "\"cell\":-1.0")] {
+        for (from, to) in [
+            ("\"size\":[20,10]", "\"size\":[20,11]"),
+            ("\"cell\":0.05", "\"cell\":-1.0"),
+        ] {
             assert!(text.contains(from));
             assert!(serde_json::from_str::<WalkGrid>(&text.replace(from, to)).is_err());
         }

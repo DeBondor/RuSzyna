@@ -53,7 +53,9 @@ impl Raster {
         let origin = DVec2::new(hull.min.x - MARGIN, hull.min.z - MARGIN);
         let far = DVec2::new(hull.max.x + MARGIN, hull.max.z + MARGIN);
         // a hull is at most 100 m, so this is at most a few million cells even for nonsense
-        let size = ((far - origin) / CELL).ceil().clamp(DVec2::ONE, DVec2::splat(2100.0));
+        let size = ((far - origin) / CELL)
+            .ceil()
+            .clamp(DVec2::ONE, DVec2::splat(2100.0));
         let size = [size.x as usize, size.y as usize];
         let mut raster = Self {
             origin,
@@ -95,8 +97,8 @@ impl Raster {
                 column.taken.push((from as f32, to as f32));
                 if floor {
                     let middle = low + CELL * 0.5;
-                    let y = t[0].y
-                        - (normal.x * (middle.x - t[0].x) + normal.z * (middle.y - t[0].z)) / normal.y;
+                    let y =
+                        t[0].y - (normal.x * (middle.x - t[0].x) + normal.z * (middle.y - t[0].z)) / normal.y;
                     column.floors.push(FloorAt {
                         height: y.clamp(from, to) as f32,
                         filled: false,

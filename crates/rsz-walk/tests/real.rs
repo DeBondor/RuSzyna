@@ -47,18 +47,27 @@ fn define(root: &Path, mmd: &str) -> Definition {
     let folder = mmd.rsplit_once('/').map_or("", |f| f.0);
     let text = latin(&root.join(mmd));
     let words: Vec<&str> = text.split_whitespace().collect();
-    let after = |key: &str| words.iter().position(|w| w.eq_ignore_ascii_case(key)).map(|i| &words[i + 1..]);
+    let after = |key: &str| {
+        words
+            .iter()
+            .position(|w| w.eq_ignore_ascii_case(key))
+            .map(|i| &words[i + 1..])
+    };
     let numbers = |key: &str, n: usize| -> Option<Vec<f64>> {
         after(key)?.get(..n)?.iter().map(|w| w.parse().ok()).collect()
     };
     let model = |key: &str| {
-        let name = after(key)?.iter().find(|w| **w != "{")?.trim_end_matches('#').replace('\\', "/");
+        let name = after(key)?
+            .iter()
+            .find(|w| **w != "{")?
+            .trim_end_matches('#')
+            .replace('\\', "/");
         let name = name.trim_start_matches('/');
         let name = name
             .strip_suffix(".t3d")
             .or_else(|| name.strip_suffix(".e3d"))
             .unwrap_or(name);
-        Some(format!("{folder}/{name}"))
+        (!name.eq_ignore_ascii_case("none")).then(|| format!("{folder}/{name}"))
     };
     let mut d = Definition {
         exterior: model("models:"),
@@ -84,7 +93,9 @@ fn define(root: &Path, mmd: &str) -> Definition {
             d.hints.drivers.push(DriverHint { cab, eyes: v(&n) });
         }
     }
-    d.hints.door_prefix = after("animdoorprefix:").and_then(|w| w.first()).map(|w| (*w).to_owned());
+    d.hints.door_prefix = after("animdoorprefix:")
+        .and_then(|w| w.first())
+        .map(|w| (*w).to_owned());
     let mut doors = after("locations:")
         .and_then(|w| Some(&w[w.iter().position(|w| w.eq_ignore_ascii_case("doors:"))? + 1..]))
         .unwrap_or(&[]);
@@ -100,9 +111,12 @@ fn define(root: &Path, mmd: &str) -> Definition {
         doors = rest;
     }
     let fiz = latin(&root.join(mmd).with_extension("fiz"));
-    let line = fiz.lines().find(|l| l.trim_start().to_ascii_lowercase().starts_with("dimensions:"));
+    let line = fiz
+        .lines()
+        .find(|l| l.trim_start().to_ascii_lowercase().starts_with("dimensions:"));
     let value = |key: &str| {
-        line?.split_whitespace()
+        line?
+            .split_whitespace()
             .find_map(|w| w.strip_prefix(key)?.parse::<f64>().ok())
     };
     if let (Some(w), Some(h), Some(l)) = (value("W="), value("H="), value("L=")) {
@@ -113,27 +127,41 @@ fn define(root: &Path, mmd: &str) -> Definition {
 
 /// The submodels with a triangle in the box of `RSZ_WALK_BOX=x,y,z,x,y,z`, for finding out what is in the way.
 fn in_box(parts: &[RawPart]) {
-    let Ok(wanted) = std::env::var("RSZ_WALK_BOX") else { return };
+    let Ok(wanted) = std::env::var("RSZ_WALK_BOX") else {
+        return;
+    };
     let n: Vec<f64> = wanted.split(',').filter_map(|w| w.trim().parse().ok()).collect();
     let [a, b, c, d, e, f] = n[..] else { return };
     let region = rsz_walk::geom::Aabb::new(DVec3::new(a, b, c), DVec3::new(d, e, f));
     for p in parts {
-        let corner = |i: &u32| p.points.get(*i as usize).map(|p| DVec3::new(p[0].into(), p[1].into(), p[2].into()));
+        let corner = |i: &u32| {
+            p.points
+                .get(*i as usize)
+                .map(|p| DVec3::new(p[0].into(), p[1].into(), p[2].into()))
+        };
         let own: Vec<u32> = (0..p.points.len() as u32).collect();
         let indices = if p.indices.is_empty() { &own[..] } else { p.indices };
         let hits: Vec<rsz_walk::geom::Aabb> = indices
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .filter_map(|t| {
                 let points: Vec<DVec3> = t.iter().filter_map(corner).collect();
                 let points = <[DVec3; 3]>::try_from(points).ok()?;
                 let flat = rsz_walk::geom::flat;
-                let (low, high) =
-                    rsz_walk::geom::heights_over(&points, flat(region.min), flat(region.max))?;
+                let (low, high) = rsz_walk::geom::heights_over(&points, flat(region.min), flat(region.max))?;
                 (low < region.max.y && high > region.min.y).then(|| rsz_walk::geom::Aabb::of(points))
             })
             .collect();
         if let Some(all) = hits.iter().copied().reduce(|a, b| a.union(b)) {
-            println!("{:?} {}: {} triangles, {:.2} to {:.2}", p.role, p.name, hits.len(), all.min, all.max);
+            println!(
+                "{:?} {}: {} triangles, {:.2} to {:.2}",
+                p.role,
+                p.name,
+                hits.len(),
+                all.min,
+                all.max
+            );
         }
     }
 }
@@ -213,14 +241,18 @@ const STEP: f64 = 0.05;
 /// The way over the grid from one place to another, a point every 25 cm, away from the walls where there is room.
 fn route(places: &[DVec3], from: DVec3, to: DVec3) -> Option<Vec<DVec3>> {
     let o = *places.first()?;
-    let key = |p: DVec3| (((p.x - o.x) / STEP).round() as i32, ((p.z - o.z) / STEP).round() as i32);
+    let key = |p: DVec3| {
+        (
+            ((p.x - o.x) / STEP).round() as i32,
+            ((p.z - o.z) / STEP).round() as i32,
+        )
+    };
     let mut cells: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
     for (i, p) in places.iter().enumerate() {
         cells.entry(key(*p)).or_default().push(i);
     }
-    let closest = |p: DVec3| {
-        (0..places.len()).min_by(|a, b| places[*a].distance(p).total_cmp(&places[*b].distance(p)))
-    };
+    let closest =
+        |p: DVec3| (0..places.len()).min_by(|a, b| places[*a].distance(p).total_cmp(&places[*b].distance(p)));
     let (start, goal) = (closest(from)?, closest(to)?);
     let beside: Vec<Vec<usize>> = places
         .iter()
@@ -321,15 +353,13 @@ fn through(walk: &Arc<VehicleWalk>) -> Option<(f64, f64, Walker)> {
         w = step(&w, &input, dt, &world, &crowd, WalkerId(1), &body).walker;
     }
     if goal < way.len() && std::env::var_os("RSZ_WALK_VEHICLE").is_some() {
-        println!("{w:?}\nto {:.3}, then {:.3?}", way[goal], way.get(goal + 1));
-        for o in &walk.openings {
-            println!("to {} {:?} {:.2}", o.name, o.kind, o.center);
-        }
-        let near = rsz_walk::geom::Aabb::new(w.position, w.position + DVec3::Y * 1.75).inflate(DVec3::splat(0.3));
-        walk.mesh.near(&near, |t| {
-            if t.corners().iter().any(|c| c.y > w.position.y + 0.3) {
-                println!("to {:?} {:.2?}", t.surface, t.corners());
-            }
+        println!("{w:?}\non the way to {:.3}, and in the way:", way[goal]);
+        let trunk = rsz_walk::geom::Aabb::new(
+            w.position + DVec3::Y * body.step,
+            w.position + DVec3::Y * w.height,
+        );
+        walk.mesh.near(&trunk.inflate(DVec3::new(0.3, 0.0, 0.3)), |t| {
+            println!("{:?} {:.2?}", t.surface, t.corners());
         });
     }
     Some((to.z - from.z, goal as f64 / way.len() as f64, w))
@@ -349,7 +379,11 @@ fn tell(name: &str, b: &Built) -> String {
     let r = &b.report;
     let trip = through(&Arc::new(w.clone()));
     let trip = trip.map_or("no way".into(), |(l, s, at)| {
-        let end = if s < 1.0 { format!(" stuck at {:.2}", at.position) } else { String::new() };
+        let end = if s < 1.0 {
+            format!(" stuck at {:.2}", at.position)
+        } else {
+            String::new()
+        };
         format!("walked {:.0}% of {l:.1} m{end}", s * 100.0)
     });
     format!(
@@ -382,7 +416,11 @@ fn the_first_three_vehicles() {
     let named = std::env::var("RSZ_WALK_VEHICLE").ok();
     let list = match &named {
         Some(n) => n.split(',').collect(),
-        None => vec!["pkp/11xa_v2/111a_tlk", "pkp/impuls_v1/31we-a_kmal", "pkp/303e_v1/303e-409"],
+        None => vec![
+            "pkp/11xa_v2/111a_tlk",
+            "pkp/impuls_v1/31we-a_kmal",
+            "pkp/303e_v1/303e-409",
+        ],
     };
     for name in list {
         match build(&disk, &format!("{name}.mmd")) {
@@ -391,7 +429,10 @@ fn the_first_three_vehicles() {
                 if named.is_some() {
                     println!("{:#?}\n{}", b.report.notes, picture(&b.walk));
                     for o in &b.walk.openings {
-                        println!("{} {:?} {:.2} {:.2} x {:.2}", o.name, o.kind, o.center, o.width, o.height);
+                        println!(
+                            "{} {:?} {:.2} {:.2} x {:.2}",
+                            o.name, o.kind, o.center, o.width, o.height
+                        );
                     }
                 }
             }
@@ -406,7 +447,10 @@ fn the_first_three_vehicles() {
 fn a_vehicle_of_every_folder() {
     let Some(disk) = root() else { return };
     let mut all: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
-    let mut files: Vec<_> = walkdir::WalkDir::new(&disk.0).into_iter().filter_map(Result::ok).collect();
+    let mut files: Vec<_> = walkdir::WalkDir::new(&disk.0)
+        .into_iter()
+        .filter_map(Result::ok)
+        .collect();
     files.sort_by(|a, b| a.path().cmp(b.path()));
     for f in files {
         let p = f.path();
@@ -415,7 +459,9 @@ fn a_vehicle_of_every_folder() {
             && let (Some(folder), Ok(name)) = (p.parent(), p.strip_prefix(&disk.0))
             && let Some(name) = name.to_str()
         {
-            all.entry(folder.to_path_buf()).or_default().push(name.replace('\\', "/"));
+            all.entry(folder.to_path_buf())
+                .or_default()
+                .push(name.replace('\\', "/"));
         }
     }
     // the first, and one from the middle, which is often another kind

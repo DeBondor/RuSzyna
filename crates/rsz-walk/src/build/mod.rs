@@ -44,7 +44,9 @@ pub enum PartRole {
 pub struct RawPart<'a> {
     /// The name, or better the path of names through the parents, as `body/door01/glass`.
     pub name: &'a str,
+    /// The model it is from.
     pub role: PartRole,
+    /// The corners, in metres in the frame of the vehicle.
     pub points: &'a [[f32; 3]],
     /// Three for every triangle. Empty when the points follow each other three by three.
     pub indices: &'a [u32],
@@ -53,6 +55,7 @@ pub struct RawPart<'a> {
 /// Where the `.mmd` places a driver.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DriverHint {
+    /// The number of the cab.
     pub cab: u8,
     /// `driverNsitpos:`, which is the place of the eyes.
     pub eyes: DVec3,
@@ -61,8 +64,11 @@ pub struct DriverHint {
 /// `cabNdefinition:`: the box the eyes of the driver stay in, with the floor as its height.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CabHint {
+    /// The number of the cab.
     pub cab: u8,
+    /// The lowest corner of the box.
     pub min: DVec3,
+    /// The highest corner of the box.
     pub max: DVec3,
 }
 
@@ -71,7 +77,9 @@ pub struct CabHint {
 pub struct VehicleHints {
     /// `Dim` of the `.fiz`: width, height and length. Without it the size is that of the exterior model.
     pub size: Option<DVec3>,
+    /// `driver0sitpos:` to `driver2sitpos:`, those which are there.
     pub drivers: Vec<DriverHint>,
+    /// `cab0definition:` to `cab2definition:`, those which are there.
     pub cabs: Vec<CabHint>,
     /// `animdoorprefix:`
     pub door_prefix: Option<String>,
@@ -82,7 +90,9 @@ pub struct VehicleHints {
 /// What the builder found, for people who write a `*.walk.toml` and for the list of vehicles tested for walking.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct BuildReport {
+    /// How many triangles came in.
     pub triangles_in: usize,
+    /// How many are left to walk on and against.
     pub triangles_out: usize,
     /// The floor of the rooms one can stand on, m^2.
     pub room_area: f64,
@@ -94,6 +104,7 @@ pub struct BuildReport {
     pub filled: f64,
     /// The length of the invisible walls, m.
     pub barriers: f64,
+    /// What was left out, and names in the file which match nothing.
     pub notes: Vec<String>,
 }
 
@@ -101,12 +112,18 @@ pub struct BuildReport {
 const MOST_TRIANGLES: usize = 4_000_000;
 
 /// Builds the walkable form of a vehicle. Never fails: what makes no sense is left out and noted.
-pub fn build_vehicle(parts: &[RawPart], hints: &VehicleHints, config: &WalkConfig) -> (VehicleWalk, BuildReport) {
+pub fn build_vehicle(
+    parts: &[RawPart],
+    hints: &VehicleHints,
+    config: &WalkConfig,
+) -> (VehicleWalk, BuildReport) {
     let mut report = BuildReport::default();
     let mut soup = sort::sort(parts, hints, config, &mut report);
     let hull = soup.hull;
     if hull.is_empty() {
-        report.notes.push("there is no triangle to walk on or around".into());
+        report
+            .notes
+            .push("there is no triangle to walk on or around".into());
         return (VehicleWalk::solid(0.0, 0.0, 0.0, 0.0).emptied(), report);
     }
     surfaces::add_from_config(&mut soup, config);

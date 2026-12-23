@@ -142,9 +142,11 @@ fn from_config(
             kind,
             center,
             outward,
-            width: d
-                .width
-                .unwrap_or(if bounds.is_empty() { DOOR_WIDTH } else { wide.clamp(0.5, 5.0) }),
+            width: d.width.unwrap_or(if bounds.is_empty() {
+                DOOR_WIDTH
+            } else {
+                wide.clamp(0.5, 5.0)
+            }),
             height: d.height.unwrap_or(if bounds.is_empty() {
                 DOOR_HEIGHT
             } else {
@@ -224,7 +226,11 @@ fn from_wing(w: &Wing, soup: &Soup, areas: &Areas) -> Opening {
 
 fn from_hint(z: f64, side: Side, soup: &Soup, areas: &Areas) -> Option<Opening> {
     let outward = out_of(side.into());
-    let x = if side == Side::Left { soup.hull.max.x } else { soup.hull.min.x };
+    let x = if side == Side::Left {
+        soup.hull.max.x
+    } else {
+        soup.hull.min.x
+    };
     let wall = DVec3::new(x, 0.0, z);
     if !z.is_finite() || z < soup.hull.min.z || z > soup.hull.max.z {
         return None;
@@ -263,8 +269,15 @@ fn cab_doors(soup: &Soup, areas: &Areas, out: &mut Vec<Opening>) {
     for places in cabs.values().filter(|p| p.len() as f64 * CELL * CELL >= 0.25) {
         for side in [Side::Left, Side::Right] {
             let outward = out_of(side.into());
-            let x = if side == Side::Left { soup.hull.max.x } else { soup.hull.min.x };
-            let closest = places.iter().map(|p| (p.x - x).abs()).fold(f64::INFINITY, f64::min);
+            let x = if side == Side::Left {
+                soup.hull.max.x
+            } else {
+                soup.hull.min.x
+            };
+            let closest = places
+                .iter()
+                .map(|p| (p.x - x).abs())
+                .fold(f64::INFINITY, f64::min);
             if closest > 1.1 {
                 continue;
             }
@@ -590,11 +603,21 @@ fn well(o: &Opening, areas: &Areas, inward: Option<f64>) -> Option<Well> {
     let low = low - 0.005;
     let wall = |a: (f64, f64), b: (f64, f64)| {
         let high = o.center.y - 0.02;
-        [at(a.0, a.1, low), at(b.0, b.1, low), at(b.0, b.1, high), at(a.0, a.1, high)]
+        [
+            at(a.0, a.1, low),
+            at(b.0, b.1, low),
+            at(b.0, b.1, high),
+            at(a.0, a.1, high),
+        ]
     };
     let past = 0.1;
     Some(Well {
-        bottom: [at(-deep, -half, low), at(past, -half, low), at(past, half, low), at(-deep, half, low)],
+        bottom: [
+            at(-deep, -half, low),
+            at(past, -half, low),
+            at(past, half, low),
+            at(-deep, half, low),
+        ],
         sides: [
             wall((-deep, -half), (-deep, half)),
             wall((-deep, -half), (past, -half)),

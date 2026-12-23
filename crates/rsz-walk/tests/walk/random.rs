@@ -54,7 +54,11 @@ impl Fidget {
             _ => None,
         };
         WalkInput {
-            turn: if r.unit() < 0.3 { r.range(-0.5, 0.5) as f32 } else { 0.0 },
+            turn: if r.unit() < 0.3 {
+                r.range(-0.5, 0.5) as f32
+            } else {
+                0.0
+            },
             action,
             ..self.input
         }
@@ -113,7 +117,11 @@ fn shut_in(walk: &Arc<VehicleWalk>, seed: u64, steps: usize) -> f64 {
         reached = (reached.0.min(p.z), reached.1.max(p.z));
         // nobody is stuck: trying to go somewhere for long gets one somewhere
         let trying = input.forward != 0.0 && me.seat().is_none();
-        still = if trying && p.distance(last) < 0.002 { still + 1 } else { 0 };
+        still = if trying && p.distance(last) < 0.002 {
+            still + 1
+        } else {
+            0
+        };
         assert!(still < 400, "stuck at {me:?}");
         last = p;
     }
@@ -191,10 +199,18 @@ fn busy(seed: u64, steps: usize) -> Vec<Walker> {
             s.put(*id, Frame::World, p, rng.range(-3.0, 3.0));
         } else {
             let p = coach().place_for(rng.range(0.0, 1e6) as usize).unwrap();
-            s.put(*id, Frame::Vehicle(VehicleId(1 + id.0 % 4 / 2)), p, rng.range(-3.0, 3.0));
+            s.put(
+                *id,
+                Frame::Vehicle(VehicleId(1 + id.0 % 4 / 2)),
+                p,
+                rng.range(-3.0, 3.0),
+            );
         }
     }
-    let mut fidgets: Vec<Fidget> = people.iter().map(|id| Fidget::new(seed * 64 + u64::from(id.0))).collect();
+    let mut fidgets: Vec<Fidget> = people
+        .iter()
+        .map(|id| Fidget::new(seed * 64 + u64::from(id.0)))
+        .collect();
     let mut speed = 0.0_f64;
     for i in 0..steps {
         let t = i as f64 * DT;
@@ -204,7 +220,11 @@ fn busy(seed: u64, steps: usize) -> Vec<Walker> {
         }
         speed = (speed + 0.8 * DT * (t * 0.2).cos()).max(0.0);
         s.roll(DVec3::Z * speed, DT);
-        let inputs = people.iter().zip(&mut fidgets).map(|(id, f)| (*id, f.next(44))).collect();
+        let inputs = people
+            .iter()
+            .zip(&mut fidgets)
+            .map(|(id, f)| (*id, f.next(44)))
+            .collect();
         s.step(&inputs);
         for (_, w) in s.people.iter() {
             check(w);

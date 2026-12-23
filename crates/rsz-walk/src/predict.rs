@@ -34,6 +34,7 @@ pub struct Predictor {
 }
 
 impl Predictor {
+    /// A player's own person, from a state of the host.
     pub fn new(walker: Walker) -> Self {
         Self {
             walker,
@@ -42,6 +43,7 @@ impl Predictor {
         }
     }
 
+    /// The person as they are to be shown now.
     pub fn walker(&self) -> &Walker {
         &self.walker
     }
@@ -155,8 +157,14 @@ mod tests {
     fn field() -> WalkWorld {
         let at = |x: f64, z: f64| lift(DVec2::new(x, z), 0.0);
         let floor = [
-            Triangle::new([at(-50.0, -50.0), at(50.0, -50.0), at(50.0, 50.0)], Surface::Floor),
-            Triangle::new([at(-50.0, -50.0), at(50.0, 50.0), at(-50.0, 50.0)], Surface::Floor),
+            Triangle::new(
+                [at(-50.0, -50.0), at(50.0, -50.0), at(50.0, 50.0)],
+                Surface::Floor,
+            ),
+            Triangle::new(
+                [at(-50.0, -50.0), at(50.0, 50.0), at(-50.0, 50.0)],
+                Surface::Floor,
+            ),
         ];
         let mut w = WalkWorld::new();
         w.add_chunk(1, Arc::new(GroundChunk::new(DVec3::ZERO, floor.to_vec())));
@@ -206,7 +214,10 @@ mod tests {
         assert!(p.correct(29, &truth, &world, &crowd, ME, &body));
         let now = *p.walker();
         assert!((now.position - feet - DVec3::X * 0.5).length() < 1e-6, "{now:?}");
-        assert!((now.eyes().position - eyes).length() < 1e-9, "the eyes don't jump");
+        assert!(
+            (now.eyes().position - eyes).length() < 1e-9,
+            "the eyes don't jump"
+        );
         let mut last = now.eyes().position;
         for _ in 0..60 {
             p.step(&WalkInput::default(), DT, &world, &crowd, ME, &body);

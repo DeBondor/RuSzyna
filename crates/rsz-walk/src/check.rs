@@ -21,16 +21,27 @@ const STRETCH: f64 = 0.6;
 /// Why a state isn't believed.
 #[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
 pub enum Refusal {
+    /// A number in it is none.
     #[error("the state holds something which is no number")]
     NotNumbers,
+    /// There is no vehicle of this number.
     #[error("the person is in vehicle {0}, which isn't there")]
     NoVehicle(u32),
+    /// They went further than anybody does in the time.
     #[error("the person went {went:.1} m, but {allowed:.1} m were possible")]
-    TooFast { went: f64, allowed: f64 },
+    TooFast {
+        /// m
+        went: f64,
+        /// m
+        allowed: f64,
+    },
+    /// There is a wall between this place and the last one.
     #[error("the person went through a wall")]
     ThroughWall,
+    /// The seat or ladder of this number is too far from where they were.
     #[error("the person holds seat or ladder {0}, which isn't there or is too far away")]
     OutOfReach(u16),
+    /// They are below everything one could stand on.
     #[error("the person is under the ground")]
     UnderGround,
 }
@@ -64,7 +75,13 @@ impl Checker {
     }
 
     /// Believes a state, or says why not. `dt` is the time since the last one which was believed, by the clock of the host.
-    pub fn check(&mut self, state: &WalkState, dt: f64, world: &WalkWorld, body: &Body) -> Result<(), Refusal> {
+    pub fn check(
+        &mut self,
+        state: &WalkState,
+        dt: f64,
+        world: &WalkWorld,
+        body: &Body,
+    ) -> Result<(), Refusal> {
         if !state.is_finite() {
             return Err(Refusal::NotNumbers);
         }
@@ -87,10 +104,7 @@ impl Checker {
         let speed = EASY * body.run_speed.max(carried + body.walk_speed);
         let spare = (self.spare + speed * dt).min(speed * PAUSE);
         let spare_up = (self.spare_up + RISE * dt).min(RISE * PAUSE);
-        let (went, up) = (
-            flat(state.position - from).length(),
-            state.position.y - from.y,
-        );
+        let (went, up) = (flat(state.position - from).length(), state.position.y - from.y);
         if went > spare || up > spare_up {
             return Err(Refusal::TooFast {
                 went: went.max(up),
@@ -124,7 +138,13 @@ impl Checker {
         Some(then(self.last.frame).map_or(Pose::IDENTITY, |old| compose(&inverse(&new), &old)))
     }
 
-    fn possible(&self, state: &WalkState, from: DVec3, world: &WalkWorld, body: &Body) -> Result<(), Refusal> {
+    fn possible(
+        &self,
+        state: &WalkState,
+        from: DVec3,
+        world: &WalkWorld,
+        body: &Body,
+    ) -> Result<(), Refusal> {
         let near = |place: DVec3, reach: f64| place.distance(state.position) < reach;
         match (state.posture, state.frame) {
             (Posture::Sitting(seat), frame) => {
@@ -155,7 +175,10 @@ impl Checker {
         {
             return Err(Refusal::UnderGround);
         }
-        let on_feet = !matches!(self.last.posture, Posture::Moving | Posture::Sitting(_) | Posture::Ladder(_));
+        let on_feet = !matches!(
+            self.last.posture,
+            Posture::Moving | Posture::Sitting(_) | Posture::Ladder(_)
+        );
         if on_feet && flat(state.position - from).length() < STRETCH {
             // only what reaches from the knees to the chest at both places counts: no step, no beam
             let stand = Stand {

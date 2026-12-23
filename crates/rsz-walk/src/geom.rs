@@ -22,7 +22,9 @@ pub fn lift(v: DVec2, y: f64) -> DVec3 {
 /// A box along the axes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Aabb {
+    /// The lowest corner.
     pub min: DVec3,
+    /// The highest corner.
     pub max: DVec3,
 }
 
@@ -33,6 +35,7 @@ impl Aabb {
         max: DVec3::NEG_INFINITY,
     };
 
+    /// From the lowest corner to the highest. Not in order, it is an empty box.
     pub fn new(min: DVec3, max: DVec3) -> Self {
         Self { min, max }
     }
@@ -50,6 +53,7 @@ impl Aabb {
         }
     }
 
+    /// The box around both.
     pub fn union(self, other: Aabb) -> Self {
         Self {
             min: self.min.min(other.min),
@@ -57,6 +61,7 @@ impl Aabb {
         }
     }
 
+    /// The box grown by this much at every side.
     pub fn inflate(self, by: DVec3) -> Self {
         Self {
             min: self.min - by,
@@ -64,26 +69,32 @@ impl Aabb {
         }
     }
 
+    /// Whether there is nothing in it.
     pub fn is_empty(&self) -> bool {
         !(self.min.cmple(self.max).all())
     }
 
+    /// Whether they share a point.
     pub fn intersects(&self, other: &Aabb) -> bool {
         self.min.cmple(other.max).all() && other.min.cmple(self.max).all()
     }
 
+    /// Whether a point is in it or on its side.
     pub fn contains(&self, point: DVec3) -> bool {
         self.min.cmple(point).all() && point.cmple(self.max).all()
     }
 
+    /// The middle.
     pub fn center(&self) -> DVec3 {
         (self.min + self.max) * 0.5
     }
 
+    /// From the lowest corner to the highest.
     pub fn size(&self) -> DVec3 {
         self.max - self.min
     }
 
+    /// The eight corners.
     pub fn corners(&self) -> [DVec3; 8] {
         std::array::from_fn(|i| {
             DVec3::new(
@@ -196,6 +207,7 @@ impl Flat {
         })
     }
 
+    /// The corners, one after the other around the edge.
     pub fn points(&self) -> &[DVec2] {
         &self.points[..self.len]
     }
@@ -386,7 +398,10 @@ mod tests {
         assert!(table.holds(DVec2::new(-1.0, -1.0)));
         assert_eq!(table.distance(DVec2::new(-1.0, -1.0)), 0.0);
         assert!(table.crossed(DVec2::new(-3.0, -1.0), DVec2::new(-1.0, -1.0)));
-        assert!(Flat::cut(&floor(0.35), 0.35, 1.7).is_none(), "touching is not contact");
+        assert!(
+            Flat::cut(&floor(0.35), 0.35, 1.7).is_none(),
+            "touching is not contact"
+        );
         assert!(Flat::cut(&floor(1.7), 0.35, 1.7).is_none());
     }
 

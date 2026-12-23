@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-//! People on foot: walk surfaces, the walker, moving frames, doors, gangways.
+#![doc = include_str!("../README.md")]
+
+mod air;
+pub mod animate;
 pub mod body;
 pub mod build;
-pub mod animate;
 pub mod check;
 pub mod climb;
 pub mod config;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! One step of one person.
 
-use crate::body::{Body, FIRM, Obstacles, Stand, Support, TOUCH, find_support, room_above};
+use crate::body::{Body, FIRM, Obstacles, Stand, Support, TOUCH, find_support};
 use crate::crowd::{Crowd, patience};
 use crate::geom::{Aabb, direction, flat, lift};
 use crate::near::{Owner, Surroundings};
@@ -14,28 +14,28 @@ use rsz_core::{Frame, GRAVITY, WalkerId, math};
 const PIECE: f64 = 0.021;
 /// More time than this in one step is dropped, s.
 const LONGEST: f64 = 0.25;
-/// How high the feet are drawn up in the air.
-const TUCK: f64 = 0.25;
 /// Somebody this long on something which is no floor may walk on it, so that nobody is ever stuck.
-const UNSTEADY: f64 = 0.4;
+pub(crate) const UNSTEADY: f64 = 0.4;
 /// The same on something so steep that it takes hands and feet.
 const SCRAMBLING: f64 = 2.0 * UNSTEADY;
 /// Somebody who gets nowhere for this long is wedged in, s.
 const WEDGED: f64 = 1.5;
 /// Somebody who gets nowhere for this long tries sideways, s.
 const STUCK: f64 = 0.3;
+/// How often somebody who gets nowhere looks for another way, s.
+const LOOK: f64 = 0.1;
 const ALL_FOURS: f64 = 0.7;
 /// How far ahead somebody looks before they turn sideways, m.
 const TIGHT: f64 = 0.35;
-/// A vehicle slower than this pushes a person ahead of itself; a faster one strikes, m/s.
-const STRIKES: f64 = 2.0;
 /// How fast a closing door pushes somebody out of the doorway, m/s.
 const DOOR_PUSH: f64 = 1.2;
 
 /// What came of a step.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
+    /// The person after the step.
     pub walker: Walker,
+    /// What happened in it, in order.
     pub events: Vec<WalkEvent>,
 }
 
@@ -74,7 +74,11 @@ pub fn step(
         Some(WalkAction::Stand) => s.stand(),
         None => {}
     }
-    let dt = if dt.is_finite() { dt.clamp(0.0, LONGEST) } else { 0.0 };
+    let dt = if dt.is_finite() {
+        dt.clamp(0.0, LONGEST)
+    } else {
+        0.0
+    };
     let pieces = (dt / PIECE).ceil().max(1.0);
     for _ in 0..pieces as usize {
         s.piece(dt / pieces);
@@ -110,16 +114,16 @@ pub(crate) struct Stepper<'a> {
 }
 
 /// Where a person is going in a piece of a step.
-struct Going {
-    from: DVec2,
+pub(crate) struct Going {
+    pub from: DVec2,
     /// What the legs give, m/s.
-    velocity: DVec2,
+    pub velocity: DVec2,
     /// The same with what doors and people add.
-    all: DVec2,
+    pub all: DVec2,
     /// The doors which close on the person.
-    skip: Vec<usize>,
+    pub skip: Vec<usize>,
     /// s
-    h: f64,
+    pub h: f64,
 }
 
 /// Where a try to move ended.
@@ -187,7 +191,7 @@ impl Stepper<'_> {
     }
 
     /// Whether a surface belongs to the frame the person is in.
-    fn is_own(frame: Frame, near: &Surroundings, owner: Owner) -> bool {
+    pub(crate) fn is_own(frame: Frame, near: &Surroundings, owner: Owner) -> bool {
         match (owner, frame) {
             (Owner::Ground, Frame::World) => true,
             (Owner::Vehicle(v), Frame::Vehicle(f)) => v == f,
@@ -200,7 +204,7 @@ impl Stepper<'_> {
     }
 
     /// The frame of somebody at a place of a bridge: that of the closer end, but the one they are in for a little longer.
-    fn bridge_frame(frame: Frame, near: &Surroundings, bridge: usize, at: DVec3) -> Option<Frame> {
+    pub(crate) fn bridge_frame(frame: Frame, near: &Surroundings, bridge: usize, at: DVec3) -> Option<Frame> {
         let b = near.bridges.get(bridge)?.bridge;
         let along = b.along(at);
         let [first, second] = b.vehicles.map(Frame::Vehicle);
@@ -261,7 +265,11 @@ impl Stepper<'_> {
         };
         let up = self.w.height.max(self.body.height) + self.body.step + self.w.velocity.y.max(0.0) * h;
         // far enough for the next step of the feet, or for the body alone
-        let side = if grounded && wish != DVec2::ZERO { 0.65 } else { 0.32 } + (speed + 2.0) * h;
+        let side = if grounded && wish != DVec2::ZERO {
+            0.65
+        } else {
+            0.32
+        } + (speed + 2.0) * h;
         let feet = self.w.position;
         let region = Aabb::new(
             feet - DVec3::new(side, down + 0.1, side),
@@ -269,7 +277,9 @@ impl Stepper<'_> {
         );
         let near = Surroundings::gather(self.world, self.w.frame, feet, &region);
 
-        let steering = self.crowd.steer(self.me, &self.w, self.world, self.w.flat_velocity());
+        let steering = self
+            .crowd
+            .steer(self.me, &self.w, self.world, self.w.flat_velocity());
         self.w.squeeze = patience(self.w.squeeze, steering.held_up && wish != DVec2::ZERO, h);
         let (velocity, push, skip) = self.doors(&near, steering.velocity);
         let going = Going {
@@ -290,7 +300,7 @@ impl Stepper<'_> {
     }
 
     /// Puts the person where the way ended. What a wall took from the way it takes from the speed as well.
-    fn arrive(&mut self, near: &Surroundings, going: &Going, mut at: DVec2) {
+    pub(crate) fn arrive(&mut self, near: &Surroundings, going: &Going, mut at: DVec2) {
         // a door which is closing on somebody is no wall for them, but they can't use that to get through it
         for d in going.skip.iter().filter_map(|i| near.doors.get(*i)) {
             let (was, is) = (d.local(going.from).x, d.local(at).x);
@@ -316,7 +326,8 @@ impl Stepper<'_> {
         let v = self.w.flat_velocity();
         let pull = self.world.pull(self.w.frame, self.w.position);
         let new = if grounded {
-            let speed = if self.input.crouch || self.w.height < 0.5 * (body.crouch_height + body.duck_height) {
+            let speed = if self.input.crouch || self.w.height < 0.5 * (body.crouch_height + body.duck_height)
+            {
                 body.crouch_speed
             } else if self.input.run {
                 body.run_speed
@@ -332,7 +343,11 @@ impl Stepper<'_> {
             // hard braking makes people take a step, never more
             let stumble = (pull.length() - body.steady).max(0.0) * 0.25;
             let target = wish * speed + pull.normalize_or_zero() * stumble.min(0.5);
-            let rate = if v.length() > speed + 0.5 { body.skid } else { body.acceleration };
+            let rate = if v.length() > speed + 0.5 {
+                body.skid
+            } else {
+                body.acceleration
+            };
             v + (target - v).clamp_length_max(rate * h)
         } else {
             let mut v = v + pull.clamp_length_max(1.5) * (0.5 * h);
@@ -481,38 +496,48 @@ impl Stepper<'_> {
     fn move_on_ground(&mut self, near: &Surroundings, going: &Going, wish: DVec2) {
         let (from, delta, skip) = (going.from, going.all * going.h, &going.skip[..]);
         let length = delta.length();
-        let progress = |p: &Option<Place>| {
-            p.map_or(-1.0, |p| (p.at - from).dot(delta) / (length * length).max(1e-18))
-        };
+        let progress =
+            |p: &Option<Place>| p.map_or(-1.0, |p| (p.at - from).dot(delta) / (length * length).max(1e-18));
         let height = self.w.height;
         let mut best = self.try_ground(near, delta, (height, self.w.slim), skip);
-        if length > 1e-9 && progress(&best) < 0.5 {
+        // how far somebody would get who went on for a while
+        let far = delta * (TIGHT / length.max(1e-9));
+        let gets = |w: &Self, height: f64, slim: bool| {
+            w.try_ground(near, far, (height, slim), skip)
+                .map_or(0.0, |p| (p.at - from).dot(delta) / length)
+        };
+        // whoever pushes against a wall looks for another way only so often: it is most of what a step costs
+        let looks =
+            self.w.held == 0.0 || (self.w.held / LOOK).floor() != ((self.w.held - going.h) / LOOK).floor();
+        if looks && length > 1e-9 && progress(&best) < 0.5 {
             // a tight place is worth turning sideways only when it leads somewhere: a wall is no tight place. A gap exactly
             // as wide as a person looks open from a step away and still holds them, hence the second try after a while
-            let far = delta * (TIGHT / length);
-            let gets = |slim: bool| {
-                self.try_ground(near, far, (height, slim), skip)
-                    .map_or(0.0, |p| (p.at - from).dot(delta) / length)
-            };
             let leads = if self.w.held > STUCK {
-                gets(true) > 0.4 * TIGHT
+                gets(self, height, true) > 0.4 * TIGHT
             } else {
-                gets(false) < 0.8 * TIGHT && gets(true) > 0.8 * TIGHT
+                gets(self, height, false) < 0.8 * TIGHT && gets(self, height, true) > 0.8 * TIGHT
             };
             if !self.w.slim && leads {
                 self.w.slim = true;
                 best = self.try_ground(near, delta, (height, true), skip);
             }
         }
-        if length > 1e-9 && progress(&best) < 0.5 {
+        if looks && length > 1e-9 && progress(&best) < 0.5 {
             // bending down helps under a low beam
             // whoever is wedged in for long gets out on all fours
             let heights = [self.body.duck_height, self.body.crouch_height, ALL_FOURS];
             let some = if self.wedged(near, skip) { 3 } else { 1 };
+            // and a low place between two seats asks for both
+            let sideways = !self.w.slim && self.w.held > STUCK;
             for lower in heights.into_iter().take(some).filter(|l| *l < height) {
-                let low = self.try_ground(near, delta, (lower, self.w.slim), skip);
-                if low.is_some() && progress(&low) > progress(&best).max(0.0) + 0.3 {
+                let sideways = sideways && gets(self, lower, true) > 0.4 * TIGHT;
+                let tries = [self.w.slim, true].into_iter().take(1 + usize::from(sideways));
+                let low = tries
+                    .map(|slim| (slim, self.try_ground(near, delta, (lower, slim), skip)))
+                    .find(|(_, p)| progress(p) > progress(&best).max(0.0) + 0.3);
+                if let Some((slim, low)) = low {
                     best = low;
+                    self.w.slim = slim;
                     self.w.height = lower;
                     break;
                 }
@@ -565,7 +590,7 @@ impl Stepper<'_> {
         }
     }
 
-    fn stand_on(&mut self, near: &Surroundings, s: Support) {
+    pub(crate) fn stand_on(&mut self, near: &Surroundings, s: Support) {
         self.w.mode = Mode::Ground;
         self.w.falling = 0.0;
         self.w.velocity.y = 0.0;
@@ -581,79 +606,6 @@ impl Stepper<'_> {
         if s.firm && self.w.caught_side == 0.0 {
             self.w.safe = self.w.position;
         }
-    }
-
-    fn move_in_air(&mut self, near: &Surroundings, going: &Going) {
-        let (h, delta) = (going.h, going.all * going.h);
-        let world_without_ground =
-            self.w.frame == Frame::World && !self.world.ground().covers(self.w.position);
-        if world_without_ground && near.triangles.is_empty() {
-            // the ground isn't loaded yet: wait for it instead of falling through
-            self.w.velocity = DVec3::ZERO;
-            return;
-        }
-        let body = self.body;
-        let feet = self.w.position.y;
-        let rise = (self.w.velocity.y - 0.5 * GRAVITY * h) * h;
-        self.w.velocity.y = (self.w.velocity.y - GRAVITY * h).max(-60.0);
-        self.w.falling += h;
-        let from = going.from;
-        let stand = Stand {
-            low: feet + rise.min(0.0) + TUCK,
-            top: feet + rise.max(0.0) + self.w.height,
-        };
-        let shape = *self.shape(self.w.slim);
-        let obstacles = Obstacles::new(near, &shape, stand, from, delta.length() + 0.1, &going.skip);
-        let at = obstacles.slide(from, delta, shape.radius);
-        self.arrive(near, going, at);
-        let at = flat(self.w.position);
-        let mut y = feet + rise;
-        if rise > 0.0 {
-            let room = room_above(near, body, at, feet + self.w.height, rise);
-            if room < rise {
-                y = feet + room;
-                self.w.velocity.y = 0.0;
-            }
-        }
-        let frame = self.w.frame;
-        let (firm, other) = find_support(near, body, at, (y, feet + TUCK), |o| {
-            Self::is_own(frame, near, o)
-        });
-        let other = other.filter(|o| rise <= 0.0 && firm.is_none_or(|f| o.height > f.height + 0.1));
-        if let Some(s) = other {
-            self.w.step_to(s.height);
-            if s.normal.y >= FIRM {
-                self.land(near, s);
-                return;
-            }
-            // down the slope, not into it
-            let v = self.w.velocity;
-            self.w.velocity = (v - s.normal * v.dot(s.normal).min(0.0)) / (1.0 + 0.5 * h);
-            self.w.unsteady += h;
-            if self.w.unsteady >= UNSTEADY && self.w.velocity.length() < 0.6 {
-                self.land(near, s);
-            }
-            return;
-        }
-        match firm {
-            Some(s) => self.land(near, s),
-            None => self.w.position.y = y,
-        }
-    }
-
-    fn land(&mut self, near: &Surroundings, s: Support) {
-        let at = flat(self.w.position);
-        let speed = -self.w.velocity.y;
-        let stand = Stand {
-            low: s.height + self.body.step,
-            top: s.height + self.w.height,
-        };
-        let there = Obstacles::new(near, self.shape(self.w.slim), stand, at, 0.3, &[]);
-        if there.depth(there.slide(at, DVec2::ZERO, self.body.radius)) > TOUCH {
-            self.w.height = self.body.crouch_height;
-        }
-        self.stand_on(near, s);
-        self.events.push(WalkEvent::Landed { speed: speed.max(0.0) });
     }
 
     /// Stands up as far as wanted and as there is room, and turns ahead again where it isn't tight any more.
@@ -675,7 +627,11 @@ impl Stepper<'_> {
                 self.w.sway = (self.w.sway + lift(at - out, 0.0)).clamp_length_max(0.8);
             }
         }
-        let target = if self.input.crouch { body.crouch_height } else { body.height };
+        let target = if self.input.crouch {
+            body.crouch_height
+        } else {
+            body.height
+        };
         if self.w.height > target {
             self.w.height = (self.w.height - 4.0 * h).max(target);
         } else if self.w.height < target {
@@ -695,105 +651,16 @@ impl Stepper<'_> {
         }
     }
 
-    /// Somebody in the air beside a vehicle belongs to the world again, and keeps the speed of the train.
-    fn leave_vehicle(&mut self, near: &Surroundings) {
-        let Frame::Vehicle(id) = self.w.frame else {
-            return;
-        };
-        if self.w.mode != Mode::Air {
-            return;
-        }
-        for i in 0..near.bridges.len() {
-            let along = near.bridges[i].bridge.along(self.w.position);
-            if near.bridges[i].bridge.vehicles.contains(&id) && (-0.3..1.3).contains(&along) {
-                if let Some(frame) = Self::bridge_frame(self.w.frame, near, i, self.w.position) {
-                    self.go_to(frame);
-                }
-                return;
-            }
-        }
-        if let Some(v) = self.world.vehicle(id) {
-            let (hull, p) = (&v.walk.hull, self.w.position);
-            let beside = p.x < hull.min.x - 0.05
-                || p.x > hull.max.x + 0.05
-                || p.z < hull.min.z - 0.05
-                || p.z > hull.max.z + 0.05;
-            if beside && !v.walk.grid.is_inside(p) {
-                self.go_to(Frame::World);
-            }
-        }
-    }
-
-    /// Puts back whoever fell out of the world.
-    fn rescue(&mut self) {
-        if self.w.mode != Mode::Air {
-            return;
-        }
-        let p = self.w.position;
-        let gone = match self.w.frame {
-            Frame::Vehicle(id) => self.world.vehicle(id).is_some_and(|v| {
-                let g = &v.walk.grid;
-                g.is_inside(self.w.safe) && g.lowest().is_some_and(|low| p.y < low - 1.0)
-            }),
-            Frame::World => {
-                self.w.falling > 10.0 || self.world.ground().lowest(p).is_some_and(|low| p.y < low - 5.0)
-            }
-        };
-        if gone {
-            let eyes = self.w.eyes();
-            self.w.position = self.w.safe;
-            self.w.velocity = DVec3::ZERO;
-            self.w.mode = Mode::Ground;
-            self.w.falling = 0.0;
-            self.w.keep_eyes(&eyes);
-            self.w.sway = DVec3::ZERO;
-            self.events.push(WalkEvent::Rescued);
-        }
-    }
-
-    /// Whether the end of a moving vehicle hit the person in this piece of a step.
-    fn struck(&mut self, h: f64) -> bool {
-        let feet = self.w.position;
-        let region = Aabb::new(feet, feet + DVec3::Y * self.w.height).inflate(DVec3::splat(self.body.radius));
-        let mut hit = None;
-        self.world.vehicles_near(&region, |id, v| {
-            let m = v.motion();
-            let relative = m.velocity_at(feet) - self.w.velocity;
-            if hit.is_some() || relative.length_squared() < STRIKES * STRIKES {
-                return;
-            }
-            let (now, before) = (m.pose.to_local(feet), m.pose_in(-h).to_local(feet));
-            let hull = v.walk().hull;
-            // the sides of the body are for the walls of the mesh: a person close to a passing train isn't hit
-            let room = Aabb::new(
-                DVec3::new(hull.min.x + 0.2, hull.min.y - self.w.height, hull.min.z - self.body.radius),
-                DVec3::new(hull.max.x - 0.2, hull.max.y, hull.max.z + self.body.radius),
-            );
-            let was_past_end = before.z > hull.max.z || before.z < hull.min.z;
-            if room.contains(now) && was_past_end {
-                let side = if now.x < 0.0 { hull.min.x - 0.35 } else { hull.max.x + 0.35 };
-                let aside = m.pose.to_parent(DVec3::new(side, now.y, now.z));
-                hit = Some((id, relative.length(), DVec3::new(aside.x, feet.y, aside.z)));
-            }
-        });
-        let Some((vehicle, speed, aside)) = hit else {
-            return false;
-        };
-        let eyes = self.w.eyes();
-        self.w.position = aside;
-        self.w.velocity = DVec3::ZERO;
-        self.w.mode = Mode::Air;
-        self.w.keep_eyes(&eyes);
-        self.events.push(WalkEvent::Struck { vehicle, speed });
-        true
-    }
-
     fn on_shift(&mut self, mut s: Shift, h: f64) {
         s.done = (s.done + h / s.duration.max(0.05)).min(1.0);
         let smooth = s.done * s.done * (3.0 - 2.0 * s.done);
         let (first, second) = ((smooth / 0.6).min(1.0), ((smooth - 0.4) / 0.6).max(0.0));
         // up before across, but across before down
-        let (up, across) = if s.to.y >= s.from.y { (first, second) } else { (second, first) };
+        let (up, across) = if s.to.y >= s.from.y {
+            (first, second)
+        } else {
+            (second, first)
+        };
         let at = flat(s.from).lerp(flat(s.to), across);
         let before = self.w.position;
         self.w.position = lift(at, s.from.y + (s.to.y - s.from.y) * up);

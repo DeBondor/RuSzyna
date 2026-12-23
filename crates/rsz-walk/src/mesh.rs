@@ -21,10 +21,12 @@ pub enum Surface {
 pub struct Triangle {
     /// `f32` is a hundredth of a millimetre at the end of a coach and a tenth of one 1 km from the origin of a chunk.
     pub points: [[f32; 3]; 3],
+    /// What it is made for.
     pub surface: Surface,
 }
 
 impl Triangle {
+    /// A triangle with corners in metres.
     pub fn new(points: [DVec3; 3], surface: Surface) -> Self {
         Self {
             points: points.map(|p| p.as_vec3().to_array()),
@@ -32,6 +34,7 @@ impl Triangle {
         }
     }
 
+    /// The corners.
     pub fn corners(&self) -> [DVec3; 3] {
         self.points
             .map(|p| DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])))
@@ -90,10 +93,12 @@ impl Mesh {
         Self { triangles, nodes }
     }
 
+    /// All of them, in an order made for looking them up.
     pub fn triangles(&self) -> &[Triangle] {
         &self.triangles
     }
 
+    /// Whether there is no triangle.
     pub fn is_empty(&self) -> bool {
         self.triangles.is_empty()
     }
@@ -101,7 +106,10 @@ impl Mesh {
     /// The box of all the triangles, empty when there are none.
     pub fn bounds(&self) -> Aabb {
         self.nodes.first().map_or(Aabb::EMPTY, |n| {
-            Aabb::new(DVec3::from(n.min.map(f64::from)), DVec3::from(n.max.map(f64::from)))
+            Aabb::new(
+                DVec3::from(n.min.map(f64::from)),
+                DVec3::from(n.max.map(f64::from)),
+            )
         })
     }
 
@@ -139,8 +147,7 @@ impl Mesh {
 
 /// `f64` to `f32` rounded away from the box, so that nothing at its edge is missed.
 fn outward(v: DVec3, way: f64) -> [f32; 3] {
-    v.to_array()
-        .map(|x| (x + way * (1e-5 + x.abs() * 1.2e-7)) as f32)
+    v.to_array().map(|x| (x + way * (1e-5 + x.abs() * 1.2e-7)) as f32)
 }
 
 type Bounds = ([f32; 3], [f32; 3]);
@@ -251,13 +258,8 @@ mod tests {
         (0..count)
             .map(|_| {
                 let c = DVec3::new(rng.range(-10.0, 10.0), rng.range(0.0, 3.0), rng.range(-1.5, 1.5));
-                let mut p = || {
-                    c + DVec3::new(
-                        rng.range(-0.3, 0.3),
-                        rng.range(-0.3, 0.3),
-                        rng.range(-0.3, 0.3),
-                    )
-                };
+                let mut p =
+                    || c + DVec3::new(rng.range(-0.3, 0.3), rng.range(-0.3, 0.3), rng.range(-0.3, 0.3));
                 Triangle::new([p(), p(), p()], Surface::Solid)
             })
             .collect()

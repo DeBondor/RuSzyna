@@ -33,7 +33,12 @@ fn yaw_to(x: f64, z: f64) -> f64 {
 fn from_the_platform_through_the_door_and_back() {
     for height in [0.55, 0.76, 0.96, 1.2] {
         let mut s = station(height, 1);
-        s.put(ME, Frame::World, FAR + DVec3::new(3.5, height, 11.0), yaw_to(-1.0, 0.0));
+        s.put(
+            ME,
+            Frame::World,
+            FAR + DVec3::new(3.5, height, 11.0),
+            yaw_to(-1.0, 0.0),
+        );
         let start = s.time;
         assert!(
             s.hold_until(W, 5.0, |w| w.frame == FIRST && w.position.x < 0.3),
@@ -61,7 +66,12 @@ fn position_and_eyes_go_on_without_a_jump_through_a_door() {
     m.pose.rotation = DQuat::from_rotation_y(0.3) * DQuat::from_rotation_z(0.08);
     s.world.set_motion(TRAIN, m);
     let start = m.pose.to_parent(DVec3::new(3.0, 0.0, 11.0));
-    s.put(ME, Frame::World, DVec3::new(start.x, FAR.y + 0.76, start.z), 0.3 - 1.57);
+    s.put(
+        ME,
+        Frame::World,
+        DVec3::new(start.x, FAR.y + 0.76, start.z),
+        0.3 - 1.57,
+    );
     let mut last = s.me().eyes_in_world(&s.world).unwrap();
     let mut changed = false;
     for _ in 0..200 {
@@ -83,7 +93,12 @@ fn position_and_eyes_go_on_without_a_jump_through_a_door() {
 #[test]
 fn somebody_who_stops_on_the_edge_does_not_flicker() {
     let mut s = station(1.2, 1);
-    s.put(ME, Frame::World, FAR + DVec3::new(2.4, 1.2, 11.0), yaw_to(-1.0, 0.0));
+    s.put(
+        ME,
+        Frame::World,
+        FAR + DVec3::new(2.4, 1.2, 11.0),
+        yaw_to(-1.0, 0.0),
+    );
     let mut most = 0;
     // stops, sways and steps back and forth over the gap by less than a foot
     for i in 0..120 {
@@ -103,8 +118,15 @@ fn somebody_who_stops_on_the_edge_does_not_flicker() {
 #[test]
 fn up_the_steps_from_the_ballast() {
     let mut s = station(0.0, 1);
-    s.put(ME, Frame::World, FAR + DVec3::new(3.0, -0.2, 11.0), yaw_to(-1.0, 0.0));
-    let up = s.hold_until(W, 12.0, |w| w.frame == FIRST && w.is_grounded() && w.position.y > 1.15);
+    s.put(
+        ME,
+        Frame::World,
+        FAR + DVec3::new(3.0, -0.2, 11.0),
+        yaw_to(-1.0, 0.0),
+    );
+    let up = s.hold_until(W, 12.0, |w| {
+        w.frame == FIRST && w.is_grounded() && w.position.y > 1.15
+    });
     assert!(up, "{:?} {:?}", s.me(), s.events);
     // and down again, walking backwards off the edge of the floor or forwards
     s.walk_to(&[DVec2::new(0.6, 11.0)], false);
@@ -115,7 +137,12 @@ fn up_the_steps_from_the_ballast() {
     // with the doors shut there is no way in
     let mut s = station(0.0, 1);
     s.world.set_side_doors(TRAIN, Side::Left, 0.0);
-    s.put(ME, Frame::World, FAR + DVec3::new(3.0, -0.2, 11.0), yaw_to(-1.0, 0.0));
+    s.put(
+        ME,
+        Frame::World,
+        FAR + DVec3::new(3.0, -0.2, 11.0),
+        yaw_to(-1.0, 0.0),
+    );
     s.hold(WalkInput { jump: true, ..W }, 1.0);
     s.hold(W, 5.0);
     assert!(s.me().position.x - FAR.x > 1.3, "{:?}", s.me());
@@ -153,7 +180,12 @@ fn through_the_whole_train_at_160_in_a_curve() {
         }
     };
     set(&mut s, 0.0);
-    s.put(ME, FIRST, DVec3::new(0.0, FLOOR + 0.01, 11.0), 3.14);
+    s.put(
+        ME,
+        FIRST,
+        DVec3::new(0.0, FLOOR + 0.01, 11.0),
+        std::f64::consts::PI,
+    );
     // somebody else just stands there
     let other = WalkerId(2);
     s.put(other, FIRST, DVec3::new(0.8, f64::from(FLOOR as f32), 8.6), 0.0);
@@ -222,7 +254,12 @@ fn jumping_off_a_moving_train_keeps_its_speed() {
         s.roll(v, DT);
         s.step(&BTreeMap::from([(ME, WalkInput { run: !out, ..W })]));
         let now = s.me().feet_in_world(&s.world).unwrap();
-        assert!(now.distance(last) < 0.35, "a jump of {} at {:?}", now.distance(last), s.me());
+        assert!(
+            now.distance(last) < 0.35,
+            "a jump of {} at {:?}",
+            now.distance(last),
+            s.me()
+        );
         if !out && s.me().frame == Frame::World {
             out = true;
             assert!(s.me().velocity.z > 6.0, "{:?}", s.me());
@@ -286,7 +323,10 @@ fn a_sitting_passenger_and_the_exclusive_seat() {
     assert_eq!(s.me().mode, Mode::Sitting(seat_ref));
     assert!(s.people.get(other).unwrap().is_grounded());
     let eyes = s.me().eyes();
-    assert!((eyes.position.y - seat.position.y - seat.eye).abs() < 1e-3, "{eyes:?}");
+    assert!(
+        (eyes.position.y - seat.position.y - seat.eye).abs() < 1e-3,
+        "{eyes:?}"
+    );
     // W does nothing to somebody sitting: these keys drive the train
     s.hold(W, 1.0);
     assert_eq!(s.me().position, seat.position);
@@ -342,11 +382,14 @@ fn hit_by_a_train() {
 fn uncoupled_the_gangway_is_shut() {
     let mut s = station(0.0, 2);
     s.world.uncouple(VehicleId(1), End::Rear);
-    s.put(ME, FIRST, DVec3::new(0.0, FLOOR, -10.0), 3.14);
+    s.put(ME, FIRST, DVec3::new(0.0, FLOOR, -10.0), std::f64::consts::PI);
     s.hold(W, 5.0);
     assert_eq!(s.me().frame, FIRST);
     assert!(s.me().position.z > -11.9, "{:?}", s.me());
-    assert!(s.world.couple((VehicleId(1), End::Rear), (VehicleId(2), End::Front)));
+    assert!(
+        s.world
+            .couple((VehicleId(1), End::Rear), (VehicleId(2), End::Front))
+    );
     s.hold(W, 5.0);
     assert_eq!(s.me().frame, Frame::Vehicle(VehicleId(2)));
 }
@@ -359,7 +402,10 @@ fn a_vehicle_taken_away_leaves_its_people() {
     s.world.remove_vehicle(TRAIN);
     s.hold(WalkInput::default(), 2.0);
     let p = s.me().position - FAR;
-    assert!(s.me().is_grounded() && (p - DVec3::new(0.0, -0.2, 5.0)).length() < 0.01, "{p}");
+    assert!(
+        s.me().is_grounded() && (p - DVec3::new(0.0, -0.2, 5.0)).length() < 0.01,
+        "{p}"
+    );
     // forgotten in a vehicle which is gone, nothing moves and it is said
     s.put(ME, FIRST, DVec3::ZERO, 0.0);
     s.hold(W, DT);

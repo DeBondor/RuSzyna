@@ -16,10 +16,12 @@ pub struct People {
     walkers: BTreeMap<WalkerId, Walker>,
     /// Those somebody else moves.
     guests: BTreeSet<WalkerId>,
+    /// The body everybody has.
     pub body: Body,
 }
 
 impl People {
+    /// Nobody yet, who will all have this body.
     pub fn new(body: Body) -> Self {
         Self {
             walkers: BTreeMap::new(),
@@ -48,27 +50,33 @@ impl People {
         !taken
     }
 
+    /// Takes somebody away.
     pub fn remove(&mut self, id: WalkerId) -> Option<Walker> {
         self.guests.remove(&id);
         self.walkers.remove(&id)
     }
 
+    /// Somebody, or `None` when they aren't there.
     pub fn get(&self, id: WalkerId) -> Option<&Walker> {
         self.walkers.get(&id)
     }
 
+    /// The same to change them, as when they are put elsewhere.
     pub fn get_mut(&mut self, id: WalkerId) -> Option<&mut Walker> {
         self.walkers.get_mut(&id)
     }
 
+    /// Everybody, by their numbers.
     pub fn iter(&self) -> impl Iterator<Item = (WalkerId, &Walker)> {
         self.walkers.iter().map(|(id, w)| (*id, w))
     }
 
+    /// How many there are.
     pub fn len(&self) -> usize {
         self.walkers.len()
     }
 
+    /// Whether there is nobody.
     pub fn is_empty(&self) -> bool {
         self.walkers.is_empty()
     }

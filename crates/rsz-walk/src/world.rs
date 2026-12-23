@@ -13,6 +13,7 @@ use std::sync::Arc;
 /// Where a vehicle is and how it moves, in the world.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VehicleMotion {
+    /// In the world.
     pub pose: Pose,
     /// Of the origin of the vehicle, m/s.
     pub velocity: DVec3,
@@ -70,10 +71,12 @@ pub struct Vehicle {
 }
 
 impl Vehicle {
+    /// What kind of vehicle it is.
     pub fn walk(&self) -> &Arc<VehicleWalk> {
         &self.walk
     }
 
+    /// Where it is and how it moves.
     pub fn motion(&self) -> &VehicleMotion {
         &self.motion
     }
@@ -97,14 +100,18 @@ impl Vehicle {
 /// A seat of a vehicle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct SeatRef {
+    /// The vehicle it is in.
     pub vehicle: VehicleId,
+    /// Its number among [`VehicleWalk::seats`].
     pub seat: u16,
 }
 
 /// A ladder of a vehicle, or of the scenery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct LadderRef {
+    /// What it stands in: a vehicle, or the world.
     pub frame: Frame,
+    /// Its number among [`VehicleWalk::ladders`], or among those given to [`WalkWorld::set_ladders`].
     pub ladder: u16,
 }
 
@@ -153,10 +160,12 @@ fn cell_of(p: DVec3) -> (i32, i32) {
 }
 
 impl WalkWorld {
+    /// Nothing at all.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The ground around the vehicles.
     pub fn ground(&self) -> &Ground {
         &self.ground
     }
@@ -166,6 +175,7 @@ impl WalkWorld {
         self.ground.insert(id, chunk);
     }
 
+    /// Takes a chunk away. `false` when there was none.
     pub fn remove_chunk(&mut self, id: ChunkId) -> bool {
         self.ground.remove(id)
     }
@@ -228,10 +238,12 @@ impl WalkWorld {
         true
     }
 
+    /// A vehicle, when it is there.
     pub fn vehicle(&self, id: VehicleId) -> Option<&Vehicle> {
         self.vehicles.get(&id)
     }
 
+    /// All of them, by their numbers.
     pub fn vehicles(&self) -> impl Iterator<Item = (VehicleId, &Vehicle)> {
         self.vehicles.iter().map(|(id, v)| (*id, v))
     }
@@ -242,10 +254,7 @@ impl WalkWorld {
         let Some(v) = self.vehicles.get_mut(&id).filter(|_| motion.is_finite()) else {
             return false;
         };
-        let (from, to) = (
-            cell_of(v.motion.pose.position),
-            cell_of(motion.pose.position),
-        );
+        let (from, to) = (cell_of(v.motion.pose.position), cell_of(motion.pose.position));
         v.motion = motion;
         if from != to {
             self.unplace(id, from);
@@ -261,7 +270,11 @@ impl WalkWorld {
             .get_mut(&id)
             .and_then(|v| v.openness.get_mut(opening))
         {
-            *o = if openness.is_finite() { openness.clamp(0.0, 1.0) } else { 0.0 };
+            *o = if openness.is_finite() {
+                openness.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
         }
     }
 
@@ -311,10 +324,16 @@ impl WalkWorld {
         }
     }
 
+    /// A seat, when its vehicle is there.
     pub fn seat(&self, seat: SeatRef) -> Option<&Seat> {
-        self.vehicles.get(&seat.vehicle)?.walk.seats.get(usize::from(seat.seat))
+        self.vehicles
+            .get(&seat.vehicle)?
+            .walk
+            .seats
+            .get(usize::from(seat.seat))
     }
 
+    /// A ladder, when what it stands in is there.
     pub fn ladder(&self, ladder: LadderRef) -> Option<&Ladder> {
         match ladder.frame {
             Frame::World => self.ladders.get(usize::from(ladder.ladder)),
@@ -451,7 +470,10 @@ mod tests {
         m.acceleration = DVec3::Z * -1.0;
         assert!(w.set_motion(id, m));
         let pull = w.pull(Frame::Vehicle(id), DVec3::ZERO);
-        assert!((pull - DVec2::new(0.0, 1.0)).length() < 1e-12, "braking throws forwards");
+        assert!(
+            (pull - DVec2::new(0.0, 1.0)).length() < 1e-12,
+            "braking throws forwards"
+        );
         // a cant which matches the curve takes all of the pull away
         m.acceleration = DVec3::X * 0.8;
         m.pose.rotation = DQuat::from_rotation_z(-(0.8 / GRAVITY).atan());
@@ -487,6 +509,9 @@ mod tests {
         assert_eq!(near(&w, 5000.0), [10]);
         assert!(w.remove_vehicle(VehicleId(10)));
         assert!(near(&w, 5000.0).is_empty());
-        assert!(!w.couple((VehicleId(1), End::Rear), (VehicleId(2), End::Front)), "no gangway");
+        assert!(
+            !w.couple((VehicleId(1), End::Rear), (VehicleId(2), End::Front)),
+            "no gangway"
+        );
     }
 }

@@ -20,11 +20,13 @@ pub struct Avatar {
     pub body_yaw: f64,
     /// Where the head looks from there, to the left and up.
     pub head_yaw: f64,
+    /// Up is positive, radians.
     pub head_pitch: f64,
     /// Over the ground, m/s.
     pub speed: f64,
     /// The same from the body: ahead, and to the left.
     pub forward: f64,
+    /// The speed towards the left of the body, m/s.
     pub left: f64,
     /// Where in a pair of steps the legs are, from 0 to 1. It follows the way, so that no foot slides, and runs
     /// backwards for somebody who walks backwards.
@@ -44,8 +46,11 @@ pub struct Avatar {
     /// How much of the pose is that of somebody falling, sitting, on a ladder, and pulling themselves up. Each is from 0 to 1, and
     /// what is left of 1 is on the feet.
     pub air: f64,
+    /// 0 on the feet, 1 sitting.
     pub sit: f64,
+    /// 0 off a ladder, 1 on it.
     pub ladder: f64,
+    /// 0 on the feet, 1 pulling oneself over an edge.
     pub climb: f64,
     /// Where between two rungs the hands are, from 0 to 1.
     pub rung: f64,
@@ -83,6 +88,7 @@ fn stride(speed: f64) -> f64 {
 }
 
 impl Animator {
+    /// Somebody who hasn't been seen yet; the first state is taken as it is.
     pub fn new() -> Self {
         Self::default()
     }
@@ -111,7 +117,11 @@ impl Animator {
         self.last = Some((state.frame, state.position, state.yaw));
 
         // the way itself, not what the network says of the speed: the feet have to fit to it
-        let velocity = if walked { flat(went) / dt } else { flat(state.velocity) };
+        let velocity = if walked {
+            flat(went) / dt
+        } else {
+            flat(state.velocity)
+        };
         let before = self.velocity;
         self.velocity += (velocity - self.velocity) * share(14.0, dt);
         let faster = (self.velocity - before) / dt;
@@ -148,7 +158,11 @@ impl Animator {
         });
         // the head can't be turned round on the neck, however fast the mouse was
         let left = wrap(state.yaw - a.body_yaw - turned);
-        let dragged = if aim.is_some() { left - left.clamp(-NECK, NECK) } else { 0.0 };
+        let dragged = if aim.is_some() {
+            left - left.clamp(-NECK, NECK)
+        } else {
+            0.0
+        };
         a.body_yaw = wrap(a.body_yaw + turned + dragged);
         a.turning += ((turned + dragged) / dt - a.turning) * share(10.0, dt);
         a.head_yaw = wrap(state.yaw - a.body_yaw).clamp(-NECK, NECK);
@@ -163,7 +177,11 @@ impl Animator {
         let way = if walked { flat(went).length() } else { a.speed * dt };
         if on_feet {
             let sign = if self.backwards { -1.0 } else { 1.0 };
-            let spot = if moves { 0.0 } else { a.turning.abs() * dt * TURN_WAY };
+            let spot = if moves {
+                0.0
+            } else {
+                a.turning.abs() * dt * TURN_WAY
+            };
             a.phase = (a.phase + (sign * way + spot) / stride(a.speed)).rem_euclid(1.0);
         }
         let steps = (a.speed / 0.7).max(a.turning.abs() / 5.0).min(1.0);
@@ -178,7 +196,8 @@ impl Animator {
         a.slope += (slope - a.slope) * share(6.0, dt);
 
         // the rest
-        a.bend = ((body.height - state.height) / (body.height - body.crouch_height).max(1e-6)).clamp(0.0, 1.0);
+        a.bend =
+            ((body.height - state.height) / (body.height - body.crouch_height).max(1e-6)).clamp(0.0, 1.0);
         let push = (self.acceleration * 0.35 - pull) / GRAVITY;
         let push = DVec2::new(push.dot(ahead), push.dot(left)).clamp_length_max(0.25);
         let push = if on_feet { push } else { DVec2::ZERO };
@@ -245,7 +264,10 @@ mod tests {
         assert!(now.walk < 0.01 && now.speed == 0.0 && steps.abs() < 0.2);
         // backwards the eyes and the body stay where they look
         let (now, steps) = go(&mut a, &mut s, DVec3::Z * -1.6, 2.0);
-        assert!(steps < -1.5 && now.body_yaw.abs() < 0.01 && now.forward < -1.5, "{steps} {now:?}");
+        assert!(
+            steps < -1.5 && now.body_yaw.abs() < 0.01 && now.forward < -1.5,
+            "{steps} {now:?}"
+        );
     }
 
     #[test]
@@ -263,7 +285,10 @@ mod tests {
         // straight to the side the chest goes along with the legs, as far as a neck allows
         s.yaw = 0.0;
         let (now, _) = go(&mut a, &mut s, DVec3::X * 1.6, 2.0);
-        assert!((now.body_yaw - TURN_AT).abs() < 0.02 && (now.head_yaw + TURN_AT).abs() < 0.02, "{now:?}");
+        assert!(
+            (now.body_yaw - TURN_AT).abs() < 0.02 && (now.head_yaw + TURN_AT).abs() < 0.02,
+            "{now:?}"
+        );
     }
 
     #[test]

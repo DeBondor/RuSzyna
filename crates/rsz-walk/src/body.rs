@@ -14,10 +14,13 @@ use serde::{Deserialize, Serialize};
 /// The measures and abilities of a person. The defaults fit the doors and corridors of real coaches.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Body {
+    /// Half the width of the trunk, m.
     pub radius: f64,
     /// Of somebody who turns sideways to get through where it is tight, as in the corridor of a locomotive.
     pub slim_radius: f64,
+    /// Half the width of the head, m.
     pub head_radius: f64,
+    /// Standing, from the feet to the top of the head, m.
     pub height: f64,
     /// With `crouch` held.
     pub crouch_height: f64,
@@ -33,8 +36,11 @@ pub struct Body {
     pub climb: f64,
     /// m/s
     pub walk_speed: f64,
+    /// With the run key, m/s.
     pub run_speed: f64,
+    /// Bent down, m/s.
     pub crouch_speed: f64,
+    /// Up and down a ladder, m/s.
     pub ladder_speed: f64,
     /// Straight up, m/s. 2.6 is a hop of 0.34 m.
     pub jump_speed: f64,
@@ -119,7 +125,8 @@ impl Obstacles {
                 list.push((f, radius));
             }
         };
-        for t in &near.triangles {
+        let far = body.radius.max(body.head_radius) + reach;
+        for t in near.triangles.iter().filter(|t| t.may_reach(at, far)) {
             add(Flat::cut(&t.points, s.low, neck), body.radius);
             add(Flat::cut(&t.points, neck, s.top), body.head_radius);
         }
@@ -224,7 +231,7 @@ pub(crate) fn find_support(
     // [firm][own]
     let mut best: [[Option<Support>; 2]; 2] = [[None; 2]; 2];
     for t in &near.triangles {
-        if t.surface == Surface::Barrier || t.normal.y < WALL {
+        if t.surface == Surface::Barrier || t.normal.y < WALL || !t.may_reach(at, body.ball) {
             continue;
         }
         let Some(height) = ball_rest(&t.points, t.normal, at, body.ball) else {
@@ -255,7 +262,11 @@ pub(crate) fn find_support(
 /// How high the top of the head can go from `top` before it meets something, `rise` at most, to a few millimetres.
 pub(crate) fn room_above(near: &Surroundings, body: &Body, at: DVec2, top: f64, rise: f64) -> f64 {
     let free = |rise: f64| {
-        near.triangles.iter().all(|t| {
+        let mut around = near
+            .triangles
+            .iter()
+            .filter(|t| t.may_reach(at, body.head_radius));
+        around.all(|t| {
             Flat::cut(&t.points, top, top + rise).is_none_or(|f| f.distance(at) >= body.head_radius * 0.9)
         })
     };
@@ -277,20 +288,16 @@ pub(crate) fn room_above(near: &Surroundings, body: &Body, at: DVec2, top: f64, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geom::up_normal;
-    use crate::near::NearTriangle;
 
     fn surroundings(walls: &[[DVec2; 2]]) -> Surroundings {
         let mut s = Surroundings::empty(rsz_core::Frame::World);
         for [a, b] in walls {
             let p = |v: &DVec2, y: f64| DVec3::new(v.x, y, v.y);
-            for points in [[p(a, 0.0), p(b, 0.0), p(b, 3.0)], [p(a, 0.0), p(b, 3.0), p(a, 3.0)]] {
-                s.triangles.push(NearTriangle {
-                    points,
-                    normal: up_normal(&points).unwrap(),
-                    surface: Surface::Solid,
-                    owner: Owner::Ground,
-                });
+            for points in [
+                [p(a, 0.0), p(b, 0.0), p(b, 3.0)],
+                [p(a, 0.0), p(b, 3.0), p(a, 3.0)],
+            ] {
+                s.push(points, Surface::Solid, Owner::Ground);
             }
         }
         s
@@ -372,12 +379,7 @@ mod tests {
             (0.0, 1.02, Owner::Vehicle(rsz_core::VehicleId(1))),
         ] {
             let points = square(x, y);
-            s.triangles.push(NearTriangle {
-                points,
-                normal: DVec3::Y,
-                surface: Surface::Floor,
-                owner,
-            });
+            s.push(points, Surface::Floor, owner);
         }
         let body = Body::default();
         let on = |own: Owner| {
@@ -390,7 +392,9 @@ mod tests {
         assert_eq!(on(Owner::Ground), Owner::Ground);
         assert_eq!(on(train), train);
         s.triangles[1].points = square(0.0, 1.1);
-        let (firm, _) = find_support(&s, &body, DVec2::new(1.0, 0.0), (0.0, 2.0), |o| o == Owner::Ground);
+        let (firm, _) = find_support(&s, &body, DVec2::new(1.0, 0.0), (0.0, 2.0), |o| {
+            o == Owner::Ground
+        });
         assert_eq!(firm.unwrap().owner, train);
     }
 }

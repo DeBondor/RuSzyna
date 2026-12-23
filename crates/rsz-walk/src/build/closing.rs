@@ -90,9 +90,7 @@ impl Closing<'_> {
     /// Whether anybody can stand so close to a cell that a wall there would be in them.
     fn used(&self, x: usize, z: usize, h: f32, pass: impl Fn(&Node) -> bool) -> bool {
         let place = lift(self.areas.raster.middle(x, z), f64::from(h));
-        self.areas
-            .nearest(place, self.body.radius + CELL, pass)
-            .is_some()
+        self.areas.nearest(place, self.body.radius + CELL, pass).is_some()
     }
 
     fn spread(&mut self) {
@@ -176,7 +174,11 @@ impl Closing<'_> {
             let mut levels: Vec<Vec<f32>> = vec![Vec::new(); count];
             for n in self.areas.nodes.iter().filter(|n| n.inside) {
                 let m = r.middle(n.x as usize, n.z as usize);
-                let (off, i) = if side { (m.x - wall, n.z) } else { (m.y - wall, n.x) };
+                let (off, i) = if side {
+                    (m.x - wall, n.z)
+                } else {
+                    (m.y - wall, n.x)
+                };
                 let list = &mut levels[i as usize];
                 if off.abs() < SHELL && !list.contains(&n.height) {
                     list.push(n.height);

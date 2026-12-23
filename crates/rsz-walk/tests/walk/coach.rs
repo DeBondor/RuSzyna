@@ -18,7 +18,7 @@ pub struct Model {
 }
 
 impl Model {
-    fn part(&mut self, name: &str, role: PartRole) -> &mut Vec<[f32; 3]> {
+    pub fn part(&mut self, name: &str, role: PartRole) -> &mut Vec<[f32; 3]> {
         self.parts.push((name.into(), role, Vec::new()));
         &mut self.parts.last_mut().unwrap().2
     }
@@ -50,22 +50,14 @@ pub fn quad(out: &mut Vec<[f32; 3]>, q: [[f64; 3]; 4]) {
 
 /// A level rectangle.
 pub fn level(out: &mut Vec<[f32; 3]>, x: (f64, f64), z: (f64, f64), y: f64) {
-    quad(
-        out,
-        [[x.0, y, z.0], [x.1, y, z.0], [x.1, y, z.1], [x.0, y, z.1]],
-    );
+    quad(out, [[x.0, y, z.0], [x.1, y, z.0], [x.1, y, z.1], [x.0, y, z.1]]);
 }
 
 /// An upright rectangle over a line.
 pub fn wall(out: &mut Vec<[f32; 3]>, a: (f64, f64), b: (f64, f64), y: (f64, f64)) {
     quad(
         out,
-        [
-            [a.0, y.0, a.1],
-            [b.0, y.0, b.1],
-            [b.0, y.1, b.1],
-            [a.0, y.1, a.1],
-        ],
+        [[a.0, y.0, a.1], [b.0, y.0, b.1], [b.0, y.1, b.1], [a.0, y.1, a.1]],
     );
 }
 
@@ -117,12 +109,7 @@ pub fn coach_model() -> Model {
     {
         let leaf = m.part(&format!("door0{}/skrzydlo", i + 1), PartRole::Exterior);
         let x = x * (SIDE - 0.05);
-        block(
-            leaf,
-            (x - 0.02, x + 0.02),
-            (0.95, 3.2),
-            (z * door.0, z * door.1),
-        );
+        block(leaf, (x - 0.02, x + 0.02), (0.95, 3.2), (z * door.0, z * door.1));
     }
 
     let inside = m.part("podloga", PartRole::Interior);
@@ -204,7 +191,11 @@ pub fn picture(w: &VehicleWalk) -> String {
                     let g = w.grid.nearest(DVec3::new(x, y, z), 0.04)?;
                     let n = w.grid.node_near(g, 0.05)?;
                     let letter = (b'A' + (n.area % 26) as u8) as char;
-                    Some(if n.inside { letter } else { letter.to_ascii_lowercase() })
+                    Some(if n.inside {
+                        letter
+                    } else {
+                        letter.to_ascii_lowercase()
+                    })
                 })
                 .unwrap_or(' ');
             out.push(c);

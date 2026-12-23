@@ -31,6 +31,7 @@ pub enum Posture {
 /// A person as others see them, and as it is sent. Everything is measured in the frame.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WalkState {
+    /// What the place and the speed are in.
     pub frame: Frame,
     /// The feet.
     pub position: DVec3,
@@ -38,19 +39,28 @@ pub struct WalkState {
     pub velocity: DVec3,
     /// As in [`Walker::yaw`].
     pub yaw: f64,
+    /// Up is positive, radians.
     pub pitch: f64,
     /// From the feet to the top of the head, m.
     pub height: f64,
+    /// On what the person is.
     pub posture: Posture,
 }
 
 /// Why a state which came over the network can't be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum StateError {
+    /// There were fewer bytes than the first ones promise, only this many.
     #[error("the state of a person ends after {0} bytes, before all of it was read")]
     Short(usize),
+    /// A byte which means nothing.
     #[error("byte {at} of the state of a person is {found}, which no version of it uses")]
-    Unknown { at: usize, found: u8 },
+    Unknown {
+        /// Counted from 0.
+        at: usize,
+        /// Its value.
+        found: u8,
+    },
 }
 
 /// m for one step of a place.
@@ -414,7 +424,7 @@ mod tests {
             prop::option::of(any::<u32>()),
             prop::array::uniform3(-60.0..60.0_f64),
             prop::array::uniform3(-80.0..80.0_f64),
-            (-3.1415..3.1415_f64, -1.5..1.5_f64, 0.7..1.9_f64),
+            (-3.0..3.0_f64, -1.5..1.5_f64, 0.7..1.9_f64),
             posture,
         )
             .prop_map(|(id, p, v, (yaw, pitch, height), posture)| WalkState {

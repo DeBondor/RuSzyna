@@ -26,6 +26,15 @@ pub(crate) struct NearTriangle {
     pub normal: DVec3,
     pub surface: Surface,
     pub owner: Owner,
+    /// The box around it seen from above.
+    pub flat: (DVec2, DVec2),
+}
+
+impl NearTriangle {
+    /// Whether any of it may be this close to a place seen from above. Says no to most triangles at once.
+    pub fn may_reach(&self, at: DVec2, far: f64) -> bool {
+        at.cmpge(self.flat.0 - far).all() && at.cmple(self.flat.1 + far).all()
+    }
 }
 
 /// A doorway with whatever stands in it.
@@ -123,9 +132,13 @@ impl Surroundings {
             let origin = chunk.origin();
             let local = Aabb::new(region_out.min - origin, region_out.max - origin);
             chunk.mesh().near(&local, |t| {
-                let points = t
-                    .corners()
-                    .map(|p| if own.is_some() { to_frame.to_parent(p + origin) } else { p + origin });
+                let points = t.corners().map(|p| {
+                    if own.is_some() {
+                        to_frame.to_parent(p + origin)
+                    } else {
+                        p + origin
+                    }
+                });
                 near.push(points, t.surface, Owner::Ground);
             });
         });
@@ -148,13 +161,15 @@ impl Surroundings {
         near
     }
 
-    fn push(&mut self, points: [DVec3; 3], surface: Surface, owner: Owner) {
+    pub fn push(&mut self, points: [DVec3; 3], surface: Surface, owner: Owner) {
         if let Some(normal) = up_normal(&points) {
+            let [a, b, c] = points.map(flat);
             self.triangles.push(NearTriangle {
                 points,
                 normal,
                 surface,
                 owner,
+                flat: (a.min(b).min(c), a.max(b).max(c)),
             });
         }
     }
@@ -166,11 +181,7 @@ impl Surroundings {
         v.walk.mesh.near(&local, |t| {
             self.push(t.corners().map(to), t.surface, Owner::Vehicle(id));
         });
-        let turn = |d: DVec2| {
-            relative.map_or(d, |r| {
-                flat(r.rotation * lift(d, 0.0)).normalize_or(d)
-            })
-        };
+        let turn = |d: DVec2| relative.map_or(d, |r| flat(r.rotation * lift(d, 0.0)).normalize_or(d));
         for (i, o) in v.walk.openings.iter().enumerate() {
             let room = Aabb::new(o.center, o.center + DVec3::Y * o.height)
                 .inflate(DVec3::splat(o.width * 0.5 + 0.1));
@@ -199,7 +210,10 @@ impl Surroundings {
                 .relative(frame, Frame::Vehicle(id))
                 .map_or(feet, |r| r.to_parent(feet));
             if o.distance(feet_there) > 2.5
-                || self.bridges.iter().any(|b| b.bridge.vehicles == [id.min(other), id.max(other)])
+                || self
+                    .bridges
+                    .iter()
+                    .any(|b| b.bridge.vehicles == [id.min(other), id.max(other)])
             {
                 continue;
             }

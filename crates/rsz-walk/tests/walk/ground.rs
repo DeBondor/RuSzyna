@@ -58,7 +58,12 @@ fn climbs_stairs_and_slopes_smoothly_but_no_wall() {
     let run = top / 30.0_f64.to_radians().tan();
     quad(
         &mut p,
-        [[-1.0, top, z], [1.0, top, z], [1.0, 0.0, z + run], [-1.0, 0.0, z + run]],
+        [
+            [-1.0, top, z],
+            [1.0, top, z],
+            [1.0, 0.0, z + run],
+            [-1.0, 0.0, z + run],
+        ],
     );
     s.chunk(7, FAR, &p);
     let mut highest = 0.0_f64;
@@ -224,7 +229,11 @@ fn slides_down_what_is_too_steep_and_is_never_caught_in_a_ditch() {
     let from = s.time;
     let out = s.hold_until(W, 60.0, |w| w.position.y - FAR.y > -0.01);
     assert!(out, "never got out of the ditch: {} from {low}", place(&s));
-    assert!(s.time - from > 5.0, "nobody runs up 65 degrees: {}", s.time - from);
+    assert!(
+        s.time - from > 5.0,
+        "nobody runs up 65 degrees: {}",
+        s.time - from
+    );
 }
 
 #[test]
@@ -254,7 +263,8 @@ fn a_house_with_rooms_has_no_way_through_its_walls() {
         s.hold(input, DT);
         s.hold(WalkInput { turn: 0.0, ..input }, 0.4);
         let at = place(&s);
-        assert!(at.x.abs() < 2.79 && at.z.abs() < 2.79 && at.y > -0.001, "{at}");
+        // 0.15 m from the wall for somebody who has turned sideways in a sharp corner
+        assert!(at.x.abs() < 2.851 && at.z.abs() < 2.851 && at.y > -0.001, "{at}");
     }
 }
 

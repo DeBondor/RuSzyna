@@ -49,10 +49,12 @@ impl GroundChunk {
         Self::new(origin, triangles)
     }
 
+    /// The place in the world its triangles are counted from.
     pub fn origin(&self) -> DVec3 {
         self.origin
     }
 
+    /// The triangles, counted from [`Self::origin`].
     pub fn mesh(&self) -> &Mesh {
         &self.mesh
     }
@@ -129,10 +131,12 @@ impl Ground {
         true
     }
 
+    /// How many chunks there are.
     pub fn len(&self) -> usize {
         self.chunks.len()
     }
 
+    /// Whether there is no ground at all.
     pub fn is_empty(&self) -> bool {
         self.chunks.is_empty()
     }
@@ -202,7 +206,10 @@ mod tests {
         g.insert(2, square(far + DVec3::X * 100.0, 50.0));
         g.insert(9, square(far, 200_000.0));
         assert_eq!(g.len(), 3);
-        let region = Aabb::new(far + DVec3::new(45.0, -1.0, 0.0), far + DVec3::new(55.0, 1.0, 1.0));
+        let region = Aabb::new(
+            far + DVec3::new(45.0, -1.0, 0.0),
+            far + DVec3::new(55.0, 1.0, 1.0),
+        );
         let ids = |g: &Ground| {
             let mut n = Vec::new();
             g.near(&region, |c| n.push(c.bounds().size().x.round()));

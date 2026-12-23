@@ -30,6 +30,7 @@ pub struct Remote {
 }
 
 impl Remote {
+    /// Nothing is known yet.
     pub fn new() -> Self {
         Self::default()
     }
@@ -112,7 +113,8 @@ impl Remote {
         }
         state.position += self.off;
         // the feet take a stair at once, the body doesn't
-        if shown.frame == state.frame && (shown.posture, state.posture) == (Posture::Ground, Posture::Ground) {
+        if shown.frame == state.frame && (shown.posture, state.posture) == (Posture::Ground, Posture::Ground)
+        {
             let went = state.position - shown.position;
             let most = 1.5 * dt + flat(went).length();
             let late = went.y.clamp(-most, most) - went.y;
@@ -141,7 +143,11 @@ fn between(a: &WalkState, b: &WalkState, share: f64, apart: f64, since: f64, wor
         return if share < 0.5 { *a } else { *b };
     };
     let (pa, pb) = (relative.to_parent(a.position), b.position);
-    let (va, vb) = if a.frame == b.frame { (a.velocity, b.velocity) } else { (b.velocity, b.velocity) };
+    let (va, vb) = if a.frame == b.frame {
+        (a.velocity, b.velocity)
+    } else {
+        (b.velocity, b.velocity)
+    };
     let ya = if a.frame == b.frame {
         a.yaw
     } else {
@@ -171,6 +177,117 @@ fn between(a: &WalkState, b: &WalkState, share: f64, apart: f64, since: f64, wor
         pitch: a.pitch + (b.pitch - a.pitch) * share,
         height: a.height + (b.height - a.height) * share,
         // a ladder or a seat is a number in the frame, and that of `a` may be another
-        posture: if a.frame == b.frame { near.posture } else { b.posture },
+        posture: if a.frame == b.frame {
+            near.posture
+        } else {
+            b.posture
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use rsz_core::VehicleId;
+
+    fn at(z: f64) -> WalkState {
+        WalkState {
+            frame: Frame::World,
+            position: DVec3::new(100.0, 5.0, z),
+            velocity: DVec3::Z * 1.6,
+            yaw: 0.0,
+            pitch: 0.0,
+            height: 1.75,
+            posture: Posture::Ground,
+        }
+    }
+
+    /// Somebody walks at 1.6 m/s, and their states come in the order of `times`, of 20 a second.
+    fn walking(times: &[u32]) -> Remote {
+        let mut r = Remote::new();
+        for i in times {
+            let t = f64::from(*i) * 0.05;
+            r.push(t, at(1.6 * t));
+        }
+        r
+    }
+
+    fn shown(r: &mut Remote, now: f64) -> f64 {
+        r.sample(now, DELAY, &WalkWorld::new()).unwrap().position.z
+    }
+
+    #[test]
+    fn late_lost_and_double_states_change_nothing() {
+        let all: Vec<u32> = (0..20).collect();
+        let mixed = [0, 2, 1, 1, 3, 5, 6, 4, 9, 9, 8, 10, 13, 12, 19, 15];
+        for times in [&all[..], &mixed[..]] {
+            let mut r = walking(times);
+            for i in 10..60 {
+                let now = f64::from(i) / 60.0;
+                let expected = 1.6 * (now - DELAY);
+                assert!((shown(&mut r, now) - expected).abs() < 1e-9, "{now}");
+            }
+        }
+    }
+
+    #[test]
+    fn goes_on_a_little_and_then_stands() {
+        let mut r = walking(&[0, 1, 2]);
+        let far = shown(&mut r, 0.1 + DELAY + 0.2);
+        assert!((far - 1.6 * 0.3).abs() < 1e-9);
+        let end = shown(&mut r, 9.0);
+        assert!((end - 1.6 * 0.35).abs() < 1e-9);
+        assert_eq!(
+            r.sample(9.1, DELAY, &WalkWorld::new()).unwrap().velocity,
+            DVec3::ZERO
+        );
+    }
+
+    #[test]
+    fn nothing_known_and_nonsense() {
+        let mut r = Remote::new();
+        assert!(r.sample(1.0, DELAY, &WalkWorld::new()).is_none());
+        r.push(f64::NAN, at(0.0));
+        r.push(1.0, at(f64::INFINITY));
+        assert!(r.newest().is_none());
+        // in a vehicle which isn't there
+        r.push(
+            1.0,
+            WalkState {
+                frame: Frame::Vehicle(VehicleId(4)),
+                ..at(0.0)
+            },
+        );
+        assert!(r.sample(1.2, DELAY, &WalkWorld::new()).is_none());
+    }
+
+    #[test]
+    fn whoever_is_put_elsewhere_does_not_fly_there() {
+        let mut r = Remote::new();
+        r.push(0.0, at(0.0));
+        r.push(0.05, at(500.0));
+        for i in 0..10 {
+            let z = shown(&mut r, DELAY + 0.005 * f64::from(i));
+            assert!((-0.1..1.0).contains(&z) || (499.0..501.0).contains(&z), "{z}");
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn is_always_finite_and_near(
+            states in prop::collection::vec((0.0..2.0_f64, -3.0..3.0_f64, -4.0..4.0_f64), 1..30),
+            looks in prop::collection::vec(-1.0..4.0_f64, 1..20),
+        ) {
+            let mut r = Remote::new();
+            for (t, z, v) in states {
+                r.push(t, WalkState { velocity: DVec3::Z * v, ..at(z) });
+            }
+            for now in looks {
+                let s = r.sample(now, DELAY, &WalkWorld::new()).unwrap();
+                prop_assert!(s.is_finite());
+                prop_assert!(s.position.z.abs() < 12.0, "{}", s.position.z);
+            }
+        }
     }
 }

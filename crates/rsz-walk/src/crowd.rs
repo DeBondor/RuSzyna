@@ -52,6 +52,7 @@ pub(crate) struct Steering {
 }
 
 impl Crowd {
+    /// Takes down where everybody is, in the frame of the world.
     pub fn new<'a>(world: &WalkWorld, people: impl IntoIterator<Item = (WalkerId, &'a Walker)>) -> Self {
         let mut crowd = Self::default();
         for (id, w) in people {
@@ -90,7 +91,10 @@ impl Crowd {
         let (cx, cz) = cell(feet);
         for x in cx - 1..=cx + 1 {
             for (_, list) in self.cells.range((x, cz - 1)..=(x, cz + 1)) {
-                for (_, n) in list.iter().filter(|(at, n)| n.id != me && at.distance_squared(feet) < 4.0) {
+                for (_, n) in list
+                    .iter()
+                    .filter(|(at, n)| n.id != me && at.distance_squared(feet) < 4.0)
+                {
                     let there = if n.frame == w.frame {
                         Some(n.feet)
                     } else {
@@ -148,7 +152,13 @@ impl Crowd {
     }
 
     /// Whether anybody stands in a doorway, so that the door may stop and open again.
-    pub fn in_doorway(&self, world: &WalkWorld, vehicle: rsz_core::VehicleId, opening: usize, body: &Body) -> bool {
+    pub fn in_doorway(
+        &self,
+        world: &WalkWorld,
+        vehicle: rsz_core::VehicleId,
+        opening: usize,
+        body: &Body,
+    ) -> bool {
         let Some((v, o)) = world
             .vehicle(vehicle)
             .and_then(|v| Some((v, v.walk().openings.get(opening)?)))
@@ -172,7 +182,12 @@ impl Crowd {
 
     /// How a door between rooms is to be shown: how far open, from 0 to 1, and which way its leaf swings: 1 along
     /// [`Opening::outward`](crate::vehicle::Opening::outward), -1 against it. It opens for whoever comes near, and away from them.
-    pub fn interior_door(&self, world: &WalkWorld, vehicle: rsz_core::VehicleId, opening: usize) -> (f64, f64) {
+    pub fn interior_door(
+        &self,
+        world: &WalkWorld,
+        vehicle: rsz_core::VehicleId,
+        opening: usize,
+    ) -> (f64, f64) {
         const OPEN: f64 = 0.7;
         const SHUT: f64 = 1.3;
         let Some((v, o)) = world

@@ -60,7 +60,12 @@ impl Scene {
         let indices: Vec<u32> = (0..points.len() as u32).collect();
         self.world.add_chunk(
             id,
-            Arc::new(GroundChunk::from_indexed(origin, points, &indices, Surface::Floor)),
+            Arc::new(GroundChunk::from_indexed(
+                origin,
+                points,
+                &indices,
+                Surface::Floor,
+            )),
         );
     }
 
@@ -80,7 +85,11 @@ impl Scene {
     pub fn train(&mut self, origin: DVec3, walk: &Arc<VehicleWalk>, count: u32) {
         for i in 0..count {
             let z = -f64::from(i) * 24.7;
-            self.vehicle(VehicleId(i + 1), walk.clone(), at(origin.x, origin.y, origin.z + z, 0.0));
+            self.vehicle(
+                VehicleId(i + 1),
+                walk.clone(),
+                at(origin.x, origin.y, origin.z + z, 0.0),
+            );
             if i > 0 {
                 assert!(
                     self.world

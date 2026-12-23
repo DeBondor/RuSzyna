@@ -16,6 +16,8 @@ const GAP: f64 = 0.35;
 const ROOF: f64 = 3.6;
 /// Nobody stands higher than this but in a room, m.
 const HIGHEST: f64 = 2.4;
+/// A closed space which only the model of the outside has, larger than any entry, isn't for people when others are, m^2.
+const ENTRY: f64 = 6.0;
 /// A closed space of a vehicle without a model of the inside, larger than this, isn't for people, m^2.
 const HOLLOW: f64 = 1.5;
 
@@ -179,13 +181,19 @@ impl Areas {
     fn judge(&mut self, soup: &Soup, openings: &[Opening], has_inside: bool) {
         let cell = CELL * CELL;
         let mut keep: Vec<(usize, Area)> = Vec::new();
+        let known = self
+            .areas
+            .iter()
+            .any(|a| 2 * a.inner > a.cells && a.cells as f64 * cell > 0.5);
         for (i, a) in self.areas.iter().enumerate() {
             let covered = a.covered as f64 > 0.6 * a.cells as f64;
             let size = a.cells as f64 * cell;
             // the ceiling may be missing, but what the model of the inside has as its floor is a room anyhow
             let inner = 2 * a.inner > a.cells;
             let room = (covered || inner) && has_inside && size >= 0.1;
-            let hollow = covered && !has_inside && size > HOLLOW;
+            // the shell of a locomotive is empty where the machines are: no room, when the rooms have models of their own
+            let shell = known && a.inner == 0 && size > ENTRY;
+            let hollow = covered && (shell || !has_inside && size > HOLLOW);
             if hollow || a.cells < 6 {
                 continue;
             }
@@ -214,8 +222,7 @@ impl Areas {
             for i in self.starts[cell] as usize..self.starts[cell + 1] as usize {
                 let mut n = self.nodes[i];
                 n.area = number[n.area as usize];
-                if n.area == u32::MAX
-                    || (!self.areas[n.area as usize].room && f64::from(n.height) > HIGHEST)
+                if n.area == u32::MAX || (!self.areas[n.area as usize].room && f64::from(n.height) > HIGHEST)
                 {
                     continue;
                 }

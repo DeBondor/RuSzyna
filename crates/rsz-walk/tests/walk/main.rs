@@ -5,7 +5,7 @@ mod builder;
 mod coach;
 mod crowd;
 mod ground;
-mod random;
 mod network;
+mod random;
 mod scene;
 mod train;

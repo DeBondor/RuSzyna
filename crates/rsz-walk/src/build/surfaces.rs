@@ -97,7 +97,11 @@ pub(super) fn add_cab_rooms(soup: &mut Soup, hints: &VehicleHints, report: &mut 
         let role = PartRole::Cab(c.cab);
         let at = |x: f64, y: f64, z: f64| DVec3::new(x, y, z);
         let top = y + 2.1;
-        soup.add_quad([at(x0, y, z0), at(x1, y, z0), at(x1, y, z1), at(x0, y, z1)], Surface::Floor, role);
+        soup.add_quad(
+            [at(x0, y, z0), at(x1, y, z0), at(x1, y, z1), at(x0, y, z1)],
+            Surface::Floor,
+            role,
+        );
         for (a, b) in [
             ((x0, z0), (x1, z0)),
             ((x1, z0), (x1, z1)),
@@ -118,12 +122,19 @@ pub(super) fn add_cab_rooms(soup: &mut Soup, hints: &VehicleHints, report: &mut 
             role,
         );
         // the doors have to be cut into these walls
-        for p in soup.pieces.iter_mut().rev().take(12).filter(|p| p.t.surface == Surface::Solid) {
+        for p in soup
+            .pieces
+            .iter_mut()
+            .rev()
+            .take(12)
+            .filter(|p| p.t.surface == Surface::Solid)
+        {
             p.fixed = false;
         }
-        report
-            .notes
-            .push(format!("cab {} has no model: a plain room takes its place", c.cab));
+        report.notes.push(format!(
+            "cab {} has no model: a plain room takes its place",
+            c.cab
+        ));
     }
 }
 

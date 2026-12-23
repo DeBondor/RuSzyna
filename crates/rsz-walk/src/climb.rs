@@ -21,10 +21,13 @@ const OPEN: f64 = 0.6;
 /// Something near a person they could use.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Usable {
+    /// A seat which is within reach.
     Seat(SeatRef),
     /// A door opened by hand.
     Door {
+        /// The vehicle the door is of.
         vehicle: rsz_core::VehicleId,
+        /// The number of the door among the openings of the vehicle.
         opening: usize,
     },
 }
@@ -80,7 +83,8 @@ impl Stepper<'_> {
             return;
         }
         let there = Frame::Vehicle(seat.vehicle);
-        let (Some(s), Some(relative)) = (self.world.seat(seat), self.world.relative(self.w.frame, there)) else {
+        let (Some(s), Some(relative)) = (self.world.seat(seat), self.world.relative(self.w.frame, there))
+        else {
             return;
         };
         if reach_of_seat(relative.to_parent(self.w.position), s) > SEAT_REACH {
@@ -199,22 +203,23 @@ impl Stepper<'_> {
             return false;
         };
         let mut found: Option<(LadderRef, f64)> = None;
-        let mut look = |frame: Frame, ladders: &[Ladder], feet: DVec3, wish: DVec2, open: &dyn Fn(&Ladder) -> bool| {
-            for (i, l) in ladders.iter().enumerate() {
-                let to = flat(l.bottom - feet);
-                if found.is_none()
-                    && to.length() < REACH
-                    && wish.dot(l.facing) > 0.6
-                    && feet.y > l.bottom.y - 0.8
-                    && feet.y < l.top.y - self.body.step
-                    && (blocked || l.opening.is_none())
-                    && open(l)
-                    && let Ok(ladder) = u16::try_from(i)
-                {
-                    found = Some((LadderRef { frame, ladder }, feet.y));
+        let mut look =
+            |frame: Frame, ladders: &[Ladder], feet: DVec3, wish: DVec2, open: &dyn Fn(&Ladder) -> bool| {
+                for (i, l) in ladders.iter().enumerate() {
+                    let to = flat(l.bottom - feet);
+                    if found.is_none()
+                        && to.length() < REACH
+                        && wish.dot(l.facing) > 0.6
+                        && feet.y > l.bottom.y - 0.8
+                        && feet.y < l.top.y - self.body.step
+                        && (blocked || l.opening.is_none())
+                        && open(l)
+                        && let Ok(ladder) = u16::try_from(i)
+                    {
+                        found = Some((LadderRef { frame, ladder }, feet.y));
+                    }
                 }
-            }
-        };
+            };
         let to_world = self.world.pose(self.w.frame).unwrap_or(rsz_core::Pose::IDENTITY);
         let wish = to_world.rotation * lift(wish, 0.0);
         look(
@@ -298,7 +303,11 @@ impl Stepper<'_> {
             return;
         }
         // W is up while the ladder is in front, and down for somebody who turned round
-        let ahead = if self.w.facing().dot(l.facing) >= -0.3 { 1.0 } else { -1.0 };
+        let ahead = if self.w.facing().dot(l.facing) >= -0.3 {
+            1.0
+        } else {
+            -1.0
+        };
         let up = f64::from(self.input.forward) * ahead * self.body.ladder_speed;
         let y = self.w.position.y + up * h;
         self.w.velocity = DVec3::Y * up;
