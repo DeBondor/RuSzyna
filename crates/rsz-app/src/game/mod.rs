@@ -5,19 +5,17 @@
 mod show;
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 use rsz_core::glam::Vec2;
 use rsz_input::{
-    Action, CabState, Command, Context, HeadTracking, Input, InputConfig, Key, PadState, Phase, PlayerAction, Tick,
+    Action, CabState, Command, Context, HeadTracking, Input, InputConfig, Key, PadState, Phase, Tick,
 };
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::Settings;
 use rsz_launcher_core::text::{Language, Message};
-use rsz_render::capture::Offscreen;
 use rsz_render::{Gpu, Renderer, Target};
 use rsz_vfs::UserDir;
 
@@ -26,7 +24,7 @@ use crate::content::{LoadFailure, Stage, Wish};
 use crate::live::LiveWeather;
 use crate::loader::{Files, Loader, Preview};
 use crate::play::{Play, Told};
-use crate::screens::{Ask, Menu, credits, hud, keys, loading, pause, settings, weather};
+use crate::screens::{Ask, Menu, hud, keys, settings, weather};
 use crate::sound::Sound;
 use crate::text::{say, say_with};
 use crate::ui::paint::Painter;
