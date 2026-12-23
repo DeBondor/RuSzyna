@@ -210,6 +210,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -532,6 +538,12 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
 ]
+
+[[package]]
+name = "cap"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6f125eb85b84a24c36b02ed1d22c9dd8632f53b3cde6e4d23512f94021030003"
 
 [[package]]
 name = "cbc"
@@ -1719,6 +1731,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hashlink"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae"
+dependencies = [
+ "hashbrown 0.17.2",
+]
+
+[[package]]
 name = "heapless"
 version = "0.7.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2566,6 +2587,12 @@ dependencies = [
  "cc",
  "which",
 ]
+
+[[package]]
+name = "lz4_flex"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
 
 [[package]]
 name = "lzma-rust2"
@@ -4320,10 +4347,8 @@ dependencies = [
  "rsz-vfs",
  "rsz-walk",
  "rsz-weather",
- "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
  "wgpu",
@@ -4616,7 +4641,10 @@ name = "rsz-scenery"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "cap",
+ "lz4_flex",
  "memchr",
+ "postcard",
  "proptest",
  "rayon",
  "rsz-core",
@@ -4625,7 +4653,10 @@ dependencies = [
  "ruzstd",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
+ "twox-hash",
+ "yaml-rust2",
 ]
 
 [[package]]
@@ -4749,6 +4780,7 @@ dependencies = [
  "rsz-dynamics",
  "rsz-model",
  "rsz-physics",
+ "rsz-protection",
  "rsz-scenery",
  "rsz-text",
  "rsz-track",
@@ -7573,6 +7605,16 @@ dependencies = [
  "tempfile",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "yaml-rust2"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a8af4469040402b7fe43c26575bab9a3069f0717c4a2931ecf4fb8728ee4cec"
+dependencies = [
+ "arraydeque",
+ "hashlink",
 ]
 
 [[package]]
