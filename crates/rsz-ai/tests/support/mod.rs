@@ -25,6 +25,12 @@ use rsz_vfs::{Layer, LayerSource, Vfs};
 /// The time of a frame, two steps of the physics \[s\].
 pub const FRAME: f64 = 0.02;
 
+/// Does something with the vehicles stepped on this one thread: on a machine busy with something else a frame waits long for others.
+pub fn on_one_thread<R: Send>(work: impl FnOnce() -> R + Send) -> R {
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build();
+    pool.expect("the system gives a thread").install(work)
+}
+
 /// The files of a folder laid out like an installation, with some made by the test over them.
 pub struct Content {
     below: Vfs,
@@ -32,22 +38,34 @@ pub struct Content {
 }
 
 impl Content {
-    pub fn of(folder: PathBuf) -> Self {
-        let layer = Layer::scan(LayerSource::installation(&folder)).expect("the folder can be read");
+    fn of(folders: &[PathBuf]) -> Self {
+        let layers = folders.iter().enumerate().map(|(number, folder)| {
+            let source = if number == 0 {
+                LayerSource::installation(folder)
+            } else {
+                LayerSource::addon("testowo", folder)
+            };
+            Arc::new(Layer::scan(source).expect("the folder can be read"))
+        });
         Self {
-            below: Vfs::new(vec![Arc::new(layer)]).expect("one layer has no conflicts"),
+            below: Vfs::new(layers.collect()).expect("they have no conflicts"),
             over: MemoryFiles::default(),
         }
     }
 
     /// The installation, if there is one.
     pub fn installation() -> Option<Self> {
-        std::env::var_os("RSZ_MASZYNA_DIR").map(|folder| Self::of(folder.into()))
+        std::env::var_os("RSZ_MASZYNA_DIR").map(|folder| Self::of(&[folder.into()]))
     }
 
     /// The small world of RuSzyna's own.
     pub fn testowo() -> Self {
-        Self::of(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo"))
+        Self::of(&[testowo()])
+    }
+
+    /// The same with the vehicles of the installation, if there is one.
+    pub fn testowo_and_installation() -> Option<Self> {
+        std::env::var_os("RSZ_MASZYNA_DIR").map(|folder| Self::of(&[folder.into(), testowo()]))
     }
 
     /// The text of a file, whatever its letters are written in.
@@ -58,6 +76,10 @@ impl Content {
             Err(_) => bytes.as_slice().iter().map(|byte| char::from(*byte)).collect(),
         })
     }
+}
+
+fn testowo() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo")
 }
 
 impl Files for Content {
@@ -168,8 +190,6 @@ impl<'f> Session<'f> {
             ..Default::default()
         };
         let mut vehicles = VehicleWorld::new(&network, physics, Default::default(), seed);
-        // the threads of the program are shared with whatever else keeps the machine busy
-        vehicles.set_threads(Some(1));
         let mut types: BTreeMap<(String, String), Option<Arc<Stock>>> = BTreeMap::new();
         let mut find = |vehicle: &rsz_scenery::Vehicle| {
             let folder = format!("dynamic/{}/", vehicle.folder.trim_end_matches('/'));
@@ -347,8 +367,26 @@ impl<'f> Session<'f> {
             }
         }
         for effect in std::mem::take(&mut self.launched) {
-            if let rsz_track::Effect::Event { event, vehicle, .. } = effect {
-                self.events.launch(&mut seen, event, vehicle);
+            match effect {
+                rsz_track::Effect::Event {
+                    event,
+                    vehicle,
+                    behind,
+                } => {
+                    let waiting = behind.and_then(|behind| self.events.queued_time(behind));
+                    let delay = waiting.map_or(0.0, |time| rsz_events::delay_behind(time, self.now));
+                    self.events.launch_later(&mut seen, event, vehicle, delay);
+                }
+                rsz_track::Effect::Section { section, busy } => {
+                    let cell = self.network.sections().get(section.index());
+                    if let Some(cell) = cell.and_then(|section| section.cell) {
+                        let value = self.events.cell(cell).map_or(0.0, |cell| cell.values[1]) as i32;
+                        let value = if busy { value | 1 } else { value & !0xff };
+                        self.events
+                            .write_cell(cell, None, [None, Some(f64::from(value))]);
+                    }
+                }
+                _ => {}
             }
         }
         let first = self.drivers.iter().find(|driver| driver.service.run.count() > 0);
@@ -365,14 +403,11 @@ impl<'f> Session<'f> {
     /// A frame of the simulation, in the order of the game.
     pub fn frame(&mut self) {
         self.now += FRAME;
-        let t0 = Instant::now();
         self.run_events();
-        let t1 = Instant::now();
         let frame = FrameTime::of_steps(2);
         self.wires.update(FRAME, &mut Vec::new());
         self.vehicles
             .begin(&mut Surroundings::of(&mut self.network, &mut self.wires), frame);
-        let t2 = Instant::now();
         for id in self.vehicles.ids() {
             let Some(time) = self.vehicles.prepare(id, &self.network, frame) else {
                 continue;
@@ -388,15 +423,10 @@ impl<'f> Session<'f> {
                 self.longest = (took, id, self.now);
             }
         }
-        let t3 = Instant::now();
         let report = self
             .vehicles
             .finish(&mut Surroundings::of(&mut self.network, &mut self.wires), frame);
         self.launched.extend(report.effects);
-        let t4 = Instant::now();
-        if (self.now * 50.0).round() as i64 % 2500 == 0 {
-            eprintln!("{:.0}: events {:?} begin {:?} prepare {:?} finish {:?}", self.now, t1 - t0, t2 - t1, t3 - t2, t4 - t3);
-        }
         for happened in report.events {
             if let Event::Derailed { .. } | Event::CouplerBroke { .. } | Event::Crushed { .. } =
                 happened.event
