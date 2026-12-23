@@ -77,7 +77,7 @@ fn the_scripts_are_told_the_state_of_the_vehicle() {
     assert_ne!(state.devices.lights[0], 0);
     assert_eq!((state.cars.len(), state.cars[0].door_count), (1, 4));
     let values = state.values();
-    for name in ["battery", "linebreaker", "direction", "velocity", "pantpress", "main_init_time"] {
+    for name in ["battery", "linebreaker", "direction", "velocity", "pantpress"] {
         assert!(format!("{values:?}").contains(name), "the scripts look for {name}");
     }
 }

@@ -19,6 +19,7 @@ pub mod aid;
 mod bench;
 mod cab;
 mod commands;
+mod desk;
 pub mod gauge;
 pub mod guide;
 pub mod handover;

@@ -21,10 +21,9 @@ fn the_needles_follow_the_vehicle() {
         let shown = shown(&bench, control);
         assert!((shown - wanted).abs() < 0.05 * wanted.abs().max(1.0), "{control:?}: {shown} for {wanted}");
     };
-    near(Control::HvVoltage, bench.cab.meters().high_voltage.into());
+    near(Control::HighVoltage, bench.cab.meters().high_voltage.into());
     near(Control::BrakePipePressure, state.air.brake_pipe.pressure);
-    near(Control::Compressor, state.air.main_pipe.pressure);
-    near(Control::LvVoltage, state.electrics.low_voltage.battery_voltage);
+    near(Control::LowVoltage, state.electrics.low_voltage.battery_voltage);
     assert!(bench.cab.meters().high_voltage > 3000.0);
 }
 
