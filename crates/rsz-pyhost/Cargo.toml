@@ -1,0 +1,19 @@
+[package]
+name = "rsz-pyhost"
+description = "The Python screens of cabs and signs, run in a process of their own without rights"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
