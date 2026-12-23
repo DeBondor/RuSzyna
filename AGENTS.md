@@ -72,6 +72,8 @@ with your task, finish what is missing, and report on the whole of the work, not
 - Building: `source /d/ruszyna-toolchain/env.sh`, then always with your own target folder:
   `cargo test -p <crate> --target-dir /d/ruszyna-target/<crate>`. Never run a build of the whole workspace. Keep
   `CARGO_BUILD_JOBS` as the script sets it: others are building too, and the machine has little free memory.
+- What the authors of finished crates ask of others is in `D:/ruszyna-target/handover/needed.md`. Search it for the name of your crate before you
+  design and again before you finish, above all if you join crates (`rsz-sim`, `rsz-app`, `rsz-server`, `rsz-vehicle`).
 - **Memory is short** (32 GB for everybody, and the owner's own programs come first). A test or tool stays under 4 GB; large sceneries
   run one after another, never several at once, and are dropped before the next. A guard stops programs under `D:\ruszyna-target` that
   take more than 12 GB, or the largest one when memory runs out: if your program vanished, read `D:/ruszyna-target/memory-guard.log`,
