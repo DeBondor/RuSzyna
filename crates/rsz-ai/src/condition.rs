@@ -10,7 +10,7 @@ use rsz_physics::diesel::rows;
 use rsz_physics::doors::switches::closure_of;
 use rsz_physics::traction::circuits::CircuitView;
 use rsz_physics::types::Side;
-use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, DoorControl, EngineKind, Start};
+use rsz_vehicle_def::fiz::{BrakeSystem, CompressorSupply, Couplings, DoorControl, EngineKind, Start};
 
 use crate::brake_charge;
 use crate::driver::Driver;
@@ -293,8 +293,10 @@ impl Driver {
             if config.speed > 0.0 {
                 let compressor = &state.air.supply.compressor;
                 let locally = compressor.allowed_locally;
+                // one the engine drives works by itself, whatever the definition says of its start
+                let automatic = config.start == Start::Automatic || config.supply == CompressorSupply::Engine;
                 train.compressor.present = true;
-                train.compressor.on |= (compressor.allowed || config.start == Start::Automatic) && locally;
+                train.compressor.on |= (compressor.allowed || automatic) && locally;
                 train.compressor.on_by_hand |= compressor.allowed && locally;
             }
             let start = definition.fiz.control.starts.converter;

@@ -24,5 +24,7 @@ serde.workspace = true
 [dev-dependencies]
 postcard.workspace = true
 proptest.workspace = true
+# the cases of the scenario tests of the original, and how they are judged
+rsz-record.workspace = true
 rsz-text.workspace = true
 rsz-vfs.workspace = true
