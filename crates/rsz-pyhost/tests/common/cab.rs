@@ -7,17 +7,35 @@ use rsz_pyhost::state::*;
 use rsz_scenery::timetable::{Clock, StationName, Stop, Timetable, station_ascii};
 
 fn station(name: &str) -> StationName {
-    StationName { ascii: station_ascii(name), written: name.to_owned() }
+    StationName {
+        ascii: station_ascii(name),
+        written: name.to_owned(),
+    }
 }
 
 pub fn journey() -> Journey {
-    let stops = ["Zaleszany", "Wólka", "Łęg", "Nowa Wieś", "Dęby", "Stara Huta", "Brzegi", "Olszyny"];
+    let stops = [
+        "Zaleszany",
+        "Wólka",
+        "Łęg",
+        "Nowa Wieś",
+        "Dęby",
+        "Stara Huta",
+        "Brzegi",
+        "Olszyny",
+    ];
     let stop = |(index, name): (usize, &&str)| Stop {
         station: station(name),
         km: 12.5 + 7.3 * index as f32,
         speed: Some(120.0),
-        arrival: (index > 0).then_some(Clock { hour: 12, minute: 5.0 * index as f32 }),
-        departure: Some(Clock { hour: 12, minute: 5.0 * index as f32 + 1.0 }),
+        arrival: (index > 0).then_some(Clock {
+            hour: 12,
+            minute: 5.0 * index as f32,
+        }),
+        departure: Some(Clock {
+            hour: 12,
+            minute: 5.0 * index as f32 + 1.0,
+        }),
         ride: 4.0,
         tracks: 2,
         ware: if index % 2 == 1 { "po" } else { "R3" }.to_owned(),
@@ -85,7 +103,10 @@ fn car(train: Train, index: usize) -> Car {
         steps: [index == 1, false],
         door_count: 2,
         pantographs: has_motors.then_some([true, false]),
-        compressor: Compressor { is_allowed: true, is_running: has_motors },
+        compressor: Compressor {
+            is_allowed: true,
+            is_running: has_motors,
+        },
         has_compressor: has_motors,
         drive: if has_motors {
             Drive {
@@ -106,7 +127,14 @@ fn car(train: Train, index: usize) -> Car {
             full_force: 150.0,
             field_current: 90.0,
             motor_voltage: 1400.0,
-            inverters: vec![Inverter { is_active: true, has_failed: false, is_allowed: true }; 4],
+            inverters: vec![
+                Inverter {
+                    is_active: true,
+                    has_failed: false,
+                    is_allowed: true
+                };
+                4
+            ],
         }),
         diesel: (index == 0).then_some(DieselState {
             engine_revolutions: 1200.0,
@@ -138,7 +166,12 @@ pub fn values(train: Train, seconds: u32) -> Values {
         power: Power {
             has_24v: is_on,
             has_110v: is_on,
-            line_breaker: LineBreaker { is_closed: is_on, is_initialised: true, time_left: 0.0, time: 3.0 },
+            line_breaker: LineBreaker {
+                is_closed: is_on,
+                is_initialised: true,
+                time_left: 0.0,
+                time: 3.0,
+            },
             high_voltage: 3310.0,
             compressor: true,
             pantograph_pressure: 5.1,
@@ -161,8 +194,17 @@ pub fn values(train: Train, seconds: u32) -> Values {
             full_force: 300.0,
             ..Controllers::default()
         },
-        speed_control: SpeedControl { speed: 80.0, power: 0.8, is_active: true, is_standby: false },
-        brakes: Brakes { delay: 4, mode: 2, ..Brakes::default() },
+        speed_control: SpeedControl {
+            speed: 80.0,
+            power: 0.8,
+            is_active: true,
+            is_standby: false,
+        },
+        brakes: Brakes {
+            delay: 4,
+            mode: 2,
+            ..Brakes::default()
+        },
         devices: Devices {
             lights: [21, 32],
             train_lights: [21, 32],

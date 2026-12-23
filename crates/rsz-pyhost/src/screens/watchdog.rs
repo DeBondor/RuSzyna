@@ -27,8 +27,14 @@ pub(super) struct Watchdog {
 
 impl Watchdog {
     pub fn new(hosts: usize) -> Self {
-        let watched = Watched { hosts: (0..hosts).map(|_| None).collect(), quit: false };
-        Self { watched: Mutex::new(watched), changed: Condvar::new() }
+        let watched = Watched {
+            hosts: (0..hosts).map(|_| None).collect(),
+            quit: false,
+        };
+        Self {
+            watched: Mutex::new(watched),
+            changed: Condvar::new(),
+        }
     }
 
     fn watched(&self) -> MutexGuard<'_, Watched> {
@@ -42,7 +48,11 @@ impl Watchdog {
             process.end();
         }
         if let Some(place) = watched.hosts.get_mut(host) {
-            *place = Some(Watch { process: Arc::clone(process), until: Instant::now() + time, has_ended_it: false });
+            *place = Some(Watch {
+                process: Arc::clone(process),
+                until: Instant::now() + time,
+                has_ended_it: false,
+            });
         }
         drop(watched);
         self.changed.notify_all();
@@ -60,7 +70,12 @@ impl Watchdog {
         while !watched.quit {
             let now = Instant::now();
             let mut next: Option<Instant> = None;
-            for watch in watched.hosts.iter_mut().flatten().filter(|watch| !watch.has_ended_it) {
+            for watch in watched
+                .hosts
+                .iter_mut()
+                .flatten()
+                .filter(|watch| !watch.has_ended_it)
+            {
                 if watch.until <= now {
                     watch.process.end();
                     watch.has_ended_it = true;

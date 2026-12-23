@@ -56,7 +56,10 @@ pub(crate) struct Pictures {
 impl Pictures {
     pub fn new(memory: SharedMemory) -> Self {
         let len = memory.len() / STEP * STEP;
-        Self { memory, free: Mutex::new(Free(vec![(0, len)])) }
+        Self {
+            memory,
+            free: Mutex::new(Free(vec![(0, len)])),
+        }
     }
 
     /// A place for a picture of that size, unless it is too large or the memory is full.
@@ -65,8 +68,18 @@ impl Pictures {
             return None;
         }
         let size = (width as usize * height as usize * 4).next_multiple_of(STEP);
-        let offset = self.free.lock().unwrap_or_else(PoisonError::into_inner).take(size)?;
-        let region = Region { pictures: Arc::clone(self), offset, size, width, height };
+        let offset = self
+            .free
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take(size)?;
+        let region = Region {
+            pictures: Arc::clone(self),
+            offset,
+            size,
+            width,
+            height,
+        };
         self.memory.provide(offset, size).ok()?;
         Some(region)
     }
@@ -94,7 +107,11 @@ impl Region {
 
 impl Drop for Region {
     fn drop(&mut self) {
-        self.pictures.free.lock().unwrap_or_else(PoisonError::into_inner).give_back(self.offset, self.size);
+        self.pictures
+            .free
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .give_back(self.offset, self.size);
     }
 }
 
@@ -115,7 +132,9 @@ impl fmt::Debug for Picture {
 
 impl Picture {
     pub(crate) fn new(region: Region) -> Self {
-        Self { region: Arc::new(region) }
+        Self {
+            region: Arc::new(region),
+        }
     }
 
     /// Pixels in a row.
@@ -133,8 +152,8 @@ impl Picture {
         self.width() as usize * self.height() as usize * 4
     }
 
-    /// Copies the picture, straight from the shared memory, into rows which begin `stride` bytes after one another, as the
-    /// memory of a graphics card wants them. `false`, with nothing copied, when they don't fit.
+    /// Copies the picture, straight from the shared memory, into rows which begin `stride` bytes after one another,
+    /// as the memory of a graphics card wants them. `false`, with nothing copied, when they don't fit.
     #[must_use]
     pub fn copy_into(&self, target: &mut [u8], stride: usize) -> bool {
         let (row, height) = (self.width() as usize * 4, self.height() as usize);
@@ -198,7 +217,14 @@ mod tests {
     #[test]
     fn there_is_no_place_for_what_is_too_large() {
         let pictures = Arc::new(Pictures::new(SharedMemory::private(1 << 20).unwrap()));
-        for (width, height) in [(0, 4), (4, 0), (LONGEST_SIDE + 1, 1), (1, LONGEST_SIDE + 1), (1024, 1024), (u32::MAX, u32::MAX)] {
+        for (width, height) in [
+            (0, 4),
+            (4, 0),
+            (LONGEST_SIDE + 1, 1),
+            (1, LONGEST_SIDE + 1),
+            (1024, 1024),
+            (u32::MAX, u32::MAX),
+        ] {
             assert!(pictures.take(width, height).is_none(), "{width} x {height}");
         }
         let whole = pictures.take(512, 512).unwrap();

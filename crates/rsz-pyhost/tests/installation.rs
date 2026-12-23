@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Every screen and every sign which the vehicles of a real installation name, drawn with the values of a usual journey. Run it so:
-//! `cargo test --release -p rsz-pyhost --test installation -- --ignored --nocapture --test-threads 1`
+//! Every screen and every sign which the vehicles of a real installation name, drawn with the values of a usual
+//! journey. Run it so: `cargo test --release -p rsz-pyhost --test installation -- --ignored --nocapture
+//! --test-threads 1`
 //!
 //! With `RSZ_PICTURES` naming a folder the pictures are kept there, many on a sheet.
 
-mod common;
 #[path = "common/cab.rs"]
 mod cab;
+mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -18,14 +19,18 @@ use cab::Train;
 use rayon::prelude::*;
 use rsz_pyhost::content::{Kind, Refusal};
 use rsz_pyhost::signs::{MadeTexture, SignOwner, destination_texture};
-use rsz_pyhost::{Content, KeptFiles, Limits, LogLine, Picture, Refresh, ScreenId, ScreenRequest, ScreenState, Screens, Settings, Timing, Values};
+use rsz_pyhost::{
+    Content, KeptFiles, Limits, LogLine, Picture, Refresh, ScreenId, ScreenRequest, ScreenState, Screens,
+    Settings, Timing, Values,
+};
 use rsz_text::{Diagnostics, FileBytes, Files};
 use rsz_vehicle_def::fiz::{FizDef, read_fiz};
 use rsz_vehicle_def::mmd::{Mmd, Vehicle, read_mmd};
 use rsz_vehicle_def::screens::{Language, script_path};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
-/// Pictures of every screen, the first and those after it, which are what counts in the game. `RSZ_TIMES` asks for others.
+/// Pictures of every screen, the first and those after it, which are what counts in the game. `RSZ_TIMES` asks for
+/// others.
 const PICTURES: u32 = 8;
 /// The seconds of the game from one to the next, long enough that a screen has started before the last one.
 const STEP: u32 = 5;
@@ -41,8 +46,16 @@ impl Files for Disk {
 /// The vehicles of the installation by the folder, with a `/` after it, and the type.
 fn vehicles(root: &Path) -> Vec<(String, String, Mmd)> {
     let mut found = Vec::new();
-    for entry in walkdir::WalkDir::new(root.join("dynamic")).into_iter().filter_map(Result::ok) {
-        let path = entry.path().strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+    for entry in walkdir::WalkDir::new(root.join("dynamic"))
+        .into_iter()
+        .filter_map(Result::ok)
+    {
+        let path = entry
+            .path()
+            .strip_prefix(root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
         if let Some((folder, name)) = path.rsplit_once('/')
             && let Some(type_name) = name.len().checked_sub(4).and_then(|at| name.split_at_checked(at))
             && type_name.1.eq_ignore_ascii_case(".mmd")
@@ -56,8 +69,14 @@ fn vehicles(root: &Path) -> Vec<(String, String, Mmd)> {
         .into_par_iter()
         .filter_map(|(folder, type_name)| {
             let faults = Diagnostics::default();
-            let fiz = read_fiz(&disk, &folder, &format!("{type_name}.fiz"), &faults).unwrap_or_else(|_| FizDef::default());
-            let vehicle = Vehicle { name: "test-001", type_name: &type_name, skin: "none", fiz: &fiz };
+            let fiz = read_fiz(&disk, &folder, &format!("{type_name}.fiz"), &faults)
+                .unwrap_or_else(|_| FizDef::default());
+            let vehicle = Vehicle {
+                name: "test-001",
+                type_name: &type_name,
+                skin: "none",
+                fiz: &fiz,
+            };
             let mmd = read_mmd(&disk, &folder, &vehicle, None, &faults).ok()?;
             Some((folder, type_name, mmd))
         })
@@ -71,11 +90,18 @@ type Order = (String, Vec<(String, String)>);
 fn cabs(vehicles: &[(String, String, Mmd)]) -> Vec<(String, BTreeSet<Order>)> {
     let mut cabs = Vec::new();
     for (folder, type_name, mmd) in vehicles {
-        let screens = [&mmd.cabs.front, &mmd.cabs.middle, &mmd.cabs.rear].into_iter().flatten();
+        let screens = [&mmd.cabs.front, &mmd.cabs.middle, &mmd.cabs.rear]
+            .into_iter()
+            .flatten();
         let screens = screens.flat_map(|cab| &cab.screens).map(|def| &def.screen);
         let orders: BTreeSet<Order> = screens
             .filter(|screen| screen.language == Language::Python)
-            .map(|screen| (script_path(folder, &screen.script).expect("a script outside of the game"), screen.parameters.clone()))
+            .map(|screen| {
+                (
+                    script_path(folder, &screen.script).expect("a script outside of the game"),
+                    screen.parameters.clone(),
+                )
+            })
             .collect();
         if !orders.is_empty() {
             cabs.push((format!("{folder}{type_name}"), orders));
@@ -84,17 +110,23 @@ fn cabs(vehicles: &[(String, String, Mmd)]) -> Vec<(String, BTreeSet<Order>)> {
     cabs
 }
 
-/// So few vehicles that every one of the wanted screens is in one of them, each with all its screens: they need each other.
+/// So few vehicles that every one of the wanted screens is in one of them, each with all its screens: they need each
+/// other.
 fn covering(cabs: &[(String, BTreeSet<Order>)], wanted: &BTreeSet<Order>) -> Vec<Group> {
     let mut left = wanted.clone();
     let mut chosen = Vec::new();
-    while let Some((owner, orders)) = cabs.iter().max_by_key(|(_, orders)| orders.intersection(&left).count()) {
+    while let Some((owner, orders)) = cabs
+        .iter()
+        .max_by_key(|(_, orders)| orders.intersection(&left).count())
+    {
         let before = left.len();
         left.retain(|order| !orders.contains(order));
         if left.len() == before {
             break;
         }
-        let orders = orders.iter().map(|order| (order.clone(), Values::of_parameters(&order.1)));
+        let orders = orders
+            .iter()
+            .map(|order| (order.clone(), Values::of_parameters(&order.1)));
         chosen.push((owner.clone(), orders.collect()));
     }
     chosen
@@ -104,8 +136,17 @@ fn signs(vehicles: &[(String, String, Mmd)]) -> (BTreeMap<String, usize>, usize)
     let (mut orders, mut naming) = (BTreeMap::new(), 0);
     for (_, type_name, mmd) in vehicles {
         let sign = &mmd.internal.destination_sign;
-        naming += usize::from(sign.scripts.iter().any(|script| script.language == Language::Python));
-        let owner = SignOwner { name: "test-001", type_name, driven_from: "test-001", train: Some("4321") };
+        naming += usize::from(
+            sign.scripts
+                .iter()
+                .any(|script| script.language == Language::Python),
+        );
+        let owner = SignOwner {
+            name: "test-001",
+            type_name,
+            driven_from: "test-001",
+            train: Some("4321"),
+        };
         if let Some(name) = destination_texture(&owner, Some(sign), "4321", "Olszyny", |_| None) {
             *orders.entry(name).or_default() += 1;
         }
@@ -136,14 +177,21 @@ fn game(root: &Path, content: impl Content + 'static, hosts: usize) -> Screens {
         hosts,
         most_at_once: usize::MAX,
         // it is loaded beside other work here, and one bad script must not take the others with it
-        limits: Limits { restarts: 100, load: Duration::from_secs(60), ..Limits::default() },
+        limits: Limits {
+            restarts: 100,
+            load: Duration::from_secs(60),
+            ..Limits::default()
+        },
         ..common::settings(root.to_owned())
     };
     Screens::new(settings, Arc::new(content), KeptFiles::in_memory())
 }
 
 fn content(root: &Path) -> Vfs {
-    Vfs::new(vec![Arc::new(Layer::scan(LayerSource::installation(root)).unwrap())]).unwrap()
+    Vfs::new(vec![Arc::new(
+        Layer::scan(LayerSource::installation(root)).unwrap(),
+    )])
+    .unwrap()
 }
 
 /// The screens of one owner: the script with its parameters, and the values made of them.
@@ -153,8 +201,13 @@ type Group = (String, Vec<(Order, Values)>);
 fn draw(screens: &Screens, groups: Vec<Group>, times: u32, values: impl Fn(u32) -> Values) -> Outcomes {
     let begin = Instant::now();
     let mut waiting: BTreeMap<ScreenId, (String, Order, u32)> = BTreeMap::new();
-    let mut outcomes =
-        Outcomes { screens: Vec::new(), log: Vec::new(), memory: Vec::new(), losses: 0, wall: Duration::ZERO };
+    let mut outcomes = Outcomes {
+        screens: Vec::new(),
+        log: Vec::new(),
+        memory: Vec::new(),
+        losses: 0,
+        wall: Duration::ZERO,
+    };
     let hosts = screens.status().len();
     let mut groups = groups.into_iter();
     let mut there: BTreeMap<String, usize> = BTreeMap::new();
@@ -177,13 +230,19 @@ fn draw(screens: &Screens, groups: Vec<Group>, times: u32, values: impl Fn(u32) 
         if waiting.is_empty() {
             break;
         }
-        assert!(begin.elapsed() < Duration::from_secs(900), "{} screens are not finished", waiting.len());
+        assert!(
+            begin.elapsed() < Duration::from_secs(900),
+            "{} screens are not finished",
+            waiting.len()
+        );
         // far enough on that only work in progress keeps a screen from being due
         let due = screens.due(Instant::now() + Duration::from_secs(3600));
         let dark = |id: &ScreenId| matches!(screens.state(*id), Some(ScreenState::Dark(_)));
         let mut finished: Vec<ScreenId> = waiting.keys().copied().filter(dark).collect();
         for id in due {
-            let Some((_, _, drawn)) = waiting.get_mut(&id) else { continue };
+            let Some((_, _, drawn)) = waiting.get_mut(&id) else {
+                continue;
+            };
             if *drawn < times {
                 screens.submit(id, Arc::new(values(*drawn)), Instant::now());
                 *drawn += 1;
@@ -192,9 +251,16 @@ fn draw(screens: &Screens, groups: Vec<Group>, times: u32, values: impl Fn(u32) 
             }
         }
         for id in finished {
-            let Some((owner, order, _)) = waiting.remove(&id) else { continue };
+            let Some((owner, order, _)) = waiting.remove(&id) else {
+                continue;
+            };
             let (state, timing) = (screens.state(id).unwrap(), screens.timing(id).unwrap());
-            outcomes.screens.push(Outcome { order, state, timing, picture: screens.picture(id) });
+            outcomes.screens.push(Outcome {
+                order,
+                state,
+                timing,
+                picture: screens.picture(id),
+            });
             screens.remove(id);
             let left = there.get_mut(&owner).unwrap();
             *left -= 1;
@@ -220,18 +286,36 @@ fn milliseconds(time: Duration) -> f64 {
 
 /// The one below which such a share of them is.
 fn share(sorted: &[Duration], share: f64) -> f64 {
-    sorted.get(((sorted.len() as f64 - 1.0) * share).round() as usize).copied().map_or(0.0, milliseconds)
+    sorted
+        .get(((sorted.len() as f64 - 1.0) * share).round() as usize)
+        .copied()
+        .map_or(0.0, milliseconds)
 }
 
 impl Outcomes {
     fn drawn(&self) -> usize {
-        self.screens.iter().filter(|outcome| outcome.state == ScreenState::Live).count()
+        self.screens
+            .iter()
+            .filter(|outcome| outcome.state == ScreenState::Live)
+            .count()
     }
 
     fn print(&self, what: &str) {
-        println!("{what}: {} of {} draw, in {:.1} s", self.drawn(), self.screens.len(), self.wall.as_secs_f64());
-        println!("  most memory of the processes {:?} MiB, lost {} times", self.memory, self.losses);
-        let live = || self.screens.iter().filter(|outcome| outcome.state == ScreenState::Live);
+        println!(
+            "{what}: {} of {} draw, in {:.1} s",
+            self.drawn(),
+            self.screens.len(),
+            self.wall.as_secs_f64()
+        );
+        println!(
+            "  most memory of the processes {:?} MiB, lost {} times",
+            self.memory, self.losses
+        );
+        let live = || {
+            self.screens
+                .iter()
+                .filter(|outcome| outcome.state == ScreenState::Live)
+        };
         let mut first: Vec<Duration> = live().map(|outcome| outcome.timing.first).collect();
         let mut others: Vec<Duration> = live().filter_map(|outcome| outcome.timing.mean()).collect();
         first.sort();
@@ -244,7 +328,11 @@ impl Outcomes {
         slowest.sort_by_key(|outcome| std::cmp::Reverse(outcome.timing.mean()));
         for outcome in slowest.iter().take(5) {
             let mean = outcome.timing.mean().map_or(0.0, milliseconds);
-            println!("    {} {mean:.1} ms {:?}", outcome.order.0, outcome.picture.as_ref().map(|p| (p.width(), p.height())));
+            println!(
+                "    {} {mean:.1} ms {:?}",
+                outcome.order.0,
+                outcome.picture.as_ref().map(|p| (p.width(), p.height()))
+            );
         }
         let mut reasons: BTreeMap<String, Vec<&str>> = BTreeMap::new();
         for outcome in &self.screens {
@@ -260,31 +348,62 @@ impl Outcomes {
         }
         let mut said: BTreeMap<(bool, &str), BTreeSet<&str>> = BTreeMap::new();
         for line in &self.log {
-            said.entry((line.fault, &line.text)).or_default().insert(&line.script);
+            said.entry((line.fault, &line.text))
+                .or_default()
+                .insert(&line.script);
         }
         for ((fault, text), scripts) in said.iter().take(40) {
-            println!("  {} {} scripts: {text}", if *fault { "fault of" } else { "said by" }, scripts.len());
+            println!(
+                "  {} {} scripts: {text}",
+                if *fault { "fault of" } else { "said by" },
+                scripts.len()
+            );
         }
     }
 
     /// Puts the pictures on sheets, for somebody to look at.
     fn keep(&self, name: &str) {
-        let Some(folder) = std::env::var_os("RSZ_PICTURES").map(PathBuf::from) else { return };
+        let Some(folder) = std::env::var_os("RSZ_PICTURES").map(PathBuf::from) else {
+            return;
+        };
         std::fs::create_dir_all(&folder).unwrap();
         const CELL: u32 = 256;
         const ACROSS: usize = 6;
         const DOWN: usize = 5;
-        let drawn: Vec<&Outcome> = self.screens.iter().filter(|outcome| outcome.picture.is_some()).collect();
+        let drawn: Vec<&Outcome> = self
+            .screens
+            .iter()
+            .filter(|outcome| outcome.picture.is_some())
+            .collect();
         let mut index = String::new();
         for (number, sheet) in drawn.chunks(ACROSS * DOWN).enumerate() {
-            let mut paper = image::RgbaImage::from_pixel(CELL * ACROSS as u32, CELL * DOWN as u32, image::Rgba([90, 0, 90, 255]));
+            let mut paper = image::RgbaImage::from_pixel(
+                CELL * ACROSS as u32,
+                CELL * DOWN as u32,
+                image::Rgba([90, 0, 90, 255]),
+            );
             for (place, outcome) in sheet.iter().enumerate() {
                 let picture = outcome.picture.as_ref().unwrap();
-                let whole = image::RgbaImage::from_raw(picture.width(), picture.height(), picture.to_vec()).unwrap();
-                let small = image::DynamicImage::from(whole).resize(CELL - 6, CELL - 6, image::imageops::FilterType::Triangle);
+                let whole =
+                    image::RgbaImage::from_raw(picture.width(), picture.height(), picture.to_vec()).unwrap();
+                let small = image::DynamicImage::from(whole).resize(
+                    CELL - 6,
+                    CELL - 6,
+                    image::imageops::FilterType::Triangle,
+                );
                 let (x, y) = (place % ACROSS, place / ACROSS);
-                image::imageops::overlay(&mut paper, &small.to_rgba8(), x as i64 * i64::from(CELL), y as i64 * i64::from(CELL));
-                index += &format!("{name}-{number} {y}/{x} {} {}x{}\n", outcome.order.0, picture.width(), picture.height());
+                image::imageops::overlay(
+                    &mut paper,
+                    &small.to_rgba8(),
+                    x as i64 * i64::from(CELL),
+                    y as i64 * i64::from(CELL),
+                );
+                index += &format!(
+                    "{name}-{number} {y}/{x} {} {}x{}\n",
+                    outcome.order.0,
+                    picture.width(),
+                    picture.height()
+                );
             }
             paper.save(folder.join(format!("{name}-{number}.png"))).unwrap();
         }
@@ -294,10 +413,23 @@ impl Outcomes {
 
 /// The size and the time of every file, to show that nothing was touched.
 fn everything_in(root: &Path) -> BTreeMap<PathBuf, (u64, Option<SystemTime>)> {
-    let folders = ["dynamic", "scripts", "python", "python64", "textures", "scenery", "fonts", "kilometry"];
+    let folders = [
+        "dynamic",
+        "scripts",
+        "python",
+        "python64",
+        "textures",
+        "scenery",
+        "fonts",
+        "kilometry",
+    ];
     folders
         .into_par_iter()
-        .flat_map_iter(|folder| walkdir::WalkDir::new(root.join(folder)).into_iter().filter_map(Result::ok))
+        .flat_map_iter(|folder| {
+            walkdir::WalkDir::new(root.join(folder))
+                .into_iter()
+                .filter_map(Result::ok)
+        })
         .filter_map(|entry| {
             let data = entry.metadata().ok()?;
             Some((entry.into_path(), (data.len(), data.modified().ok())))
@@ -308,7 +440,9 @@ fn everything_in(root: &Path) -> BTreeMap<PathBuf, (u64, Option<SystemTime>)> {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn every_screen_and_every_sign_is_drawn() {
-    let Some(root) = common::installation() else { return };
+    let Some(root) = common::installation() else {
+        return;
+    };
     let before = everything_in(&root);
     let vehicles = vehicles(&root);
     let cabs = cabs(&vehicles);
@@ -321,36 +455,65 @@ fn every_screen_and_every_sign_is_drawn() {
         all.len(),
         signs.len()
     );
-    let hosts = std::thread::available_parallelism().map_or(2, |cores| cores.get() / 3).clamp(1, 6);
+    let hosts = std::thread::available_parallelism()
+        .map_or(2, |cores| cores.get() / 3)
+        .clamp(1, 6);
     let content = content(&root);
-    let times = std::env::var("RSZ_TIMES").ok().and_then(|times| times.parse().ok()).unwrap_or(PICTURES);
+    let times = std::env::var("RSZ_TIMES")
+        .ok()
+        .and_then(|times| times.parse().ok())
+        .unwrap_or(PICTURES);
 
     // one that fails in the first train is tried in the others: which it is written for isn't said anywhere
     let mut left = all.clone();
     for train in [Train::Pairs, Train::Threes, Train::AllMotors] {
-        let moments: Vec<Values> = (0..times).map(|second| cab::values(train, second * STEP)).collect();
+        let moments: Vec<Values> = (0..times)
+            .map(|second| cab::values(train, second * STEP))
+            .collect();
         let screens = game(&root, content.clone(), hosts);
-        let drawn = draw(&screens, covering(&cabs, &left), times, |second| moments[second as usize].clone());
+        let drawn = draw(&screens, covering(&cabs, &left), times, |second| {
+            moments[second as usize].clone()
+        });
         drawn.print(&format!("cabs with their screens, {train:?}"));
         drawn.keep(&format!("cab-{train:?}"));
-        for outcome in drawn.screens.iter().filter(|outcome| outcome.state == ScreenState::Live) {
+        for outcome in drawn
+            .screens
+            .iter()
+            .filter(|outcome| outcome.state == ScreenState::Live)
+        {
             left.remove(&outcome.order);
         }
     }
-    println!("{} of {} different screens draw in one of these trains; not: {left:?}", all.len() - left.len(), all.len());
+    println!(
+        "{} of {} different screens draw in one of these trains; not: {left:?}",
+        all.len() - left.len(),
+        all.len()
+    );
+    // a few scripts of every installation have faults of their own
+    assert!(left.len() * 20 <= all.len(), "too many screens don't draw");
 
     let journey = cab::journey();
     let screens = game(&root, content, hosts);
     let of = |name: &str| MadeTexture::parse(name).expect("a sign of Python");
-    let sign = |name: &String| (name.clone(), vec![((of(name).script, Vec::new()), of(name).values(Some(&journey)))]);
+    let sign = |name: &String| {
+        (
+            name.clone(),
+            vec![((of(name).script, Vec::new()), of(name).values(Some(&journey)))],
+        )
+    };
     let orders = signs.keys().map(sign).collect();
     let of_signs = draw(&screens, orders, PICTURES, |_| Values::default());
     of_signs.print("signs");
     of_signs.keep("sign");
+    assert_eq!((of_signs.drawn(), of_signs.losses), (signs.len(), 0));
     drop(screens);
 
     let after = everything_in(&root);
-    assert_eq!(before.len(), after.len(), "the installation has other files than before");
+    assert_eq!(
+        before.len(),
+        after.len(),
+        "the installation has other files than before"
+    );
     assert!(before == after, "a file of the installation was changed");
     println!("{} files of the installation are as before", after.len());
 }
@@ -360,11 +523,19 @@ struct WithScript(Vfs, &'static str);
 
 impl Content for WithScript {
     fn read(&self, path: &str, limit: u64) -> Result<Vec<u8>, Refusal> {
-        if path == "scripts/rsz_trial.py" { Ok(self.1.as_bytes().to_vec()) } else { Content::read(&self.0, path, limit) }
+        if path == "scripts/rsz_trial.py" {
+            Ok(self.1.as_bytes().to_vec())
+        } else {
+            Content::read(&self.0, path, limit)
+        }
     }
 
     fn look(&self, path: &str) -> Option<Kind> {
-        if path == "scripts/rsz_trial.py" { Some(Kind::File(self.1.len() as u64)) } else { self.0.look(path) }
+        if path == "scripts/rsz_trial.py" {
+            Some(Kind::File(self.1.len() as u64))
+        } else {
+            self.0.look(path)
+        }
     }
 
     fn names(&self, folder: &str) -> Result<Vec<String>, Refusal> {
@@ -374,9 +545,19 @@ impl Content for WithScript {
 
 /// Runs a script of the test, which fails when something isn't as it should be, and shows what it says.
 fn try_out(script: &'static str) {
-    let Some(root) = common::installation() else { return };
+    let Some(root) = common::installation() else {
+        return;
+    };
     let screens = game(&root, WithScript(content(&root), script), 1);
-    let outcomes = draw(&screens, vec![(String::new(), vec![(("scripts/rsz_trial".to_owned(), Vec::new()), Values::default())])], 1, |_| Values::default());
+    let outcomes = draw(
+        &screens,
+        vec![(
+            String::new(),
+            vec![(("scripts/rsz_trial".to_owned(), Vec::new()), Values::default())],
+        )],
+        1,
+        |_| Values::default(),
+    );
     for line in &outcomes.log {
         println!("  {}", line.text);
     }

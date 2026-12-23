@@ -28,8 +28,14 @@ pub enum Cause {
 
 impl Cause {
     /// Every one of them.
-    pub const ALL: [Self; 6] =
-        [Self::Interpreter, Self::Sandbox, Self::Host, Self::Script, Self::Hang, Self::Crash];
+    pub const ALL: [Self; 6] = [
+        Self::Interpreter,
+        Self::Sandbox,
+        Self::Host,
+        Self::Script,
+        Self::Hang,
+        Self::Crash,
+    ];
 
     /// The key of the translation.
     pub fn key(self) -> &'static str {
@@ -58,7 +64,10 @@ impl Cause {
                 "Ekrany są wyłączone: program, który je rysuje, nie działa.",
                 "The screens are off: the program which draws them doesn't work.",
             ),
-            Self::Script => ("Ekran jest wyłączony: błąd w jego skrypcie.", "The screen is off: a fault in its script."),
+            Self::Script => (
+                "Ekran jest wyłączony: błąd w jego skrypcie.",
+                "The screen is off: a fault in its script.",
+            ),
             Self::Hang => (
                 "Ekran jest wyłączony: jego skrypt się zawiesza.",
                 "The screen is off: its script hangs.",
@@ -86,7 +95,10 @@ pub struct Darkness {
 
 impl Darkness {
     pub(crate) fn new(cause: Cause, detail: impl ToString) -> Self {
-        Self { cause, detail: detail.to_string() }
+        Self {
+            cause,
+            detail: detail.to_string(),
+        }
     }
 }
 
@@ -100,7 +112,11 @@ mod tests {
     fn every_cause_has_its_own_key_and_sentences() {
         let mut seen = HashSet::new();
         for cause in Cause::ALL {
-            for text in [cause.key(), cause.text(Language::Polish), cause.text(Language::English)] {
+            for text in [
+                cause.key(),
+                cause.text(Language::Polish),
+                cause.text(Language::English),
+            ] {
                 assert!(!text.is_empty() && seen.insert(text), "{text}");
             }
         }

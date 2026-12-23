@@ -20,8 +20,8 @@ pub enum Value {
 }
 
 impl Value {
-    /// The place in the order the original puts the kinds in: of two values of one name, that of the later kind counts, so a
-    /// parameter of a `.mmd`, which is a text, covers a number of the vehicle.
+    /// The place in the order the original puts the kinds in: of two values of one name, that of the later kind
+    /// counts, so a parameter of a `.mmd`, which is a text, covers a number of the vehicle.
     pub(crate) fn rank(&self) -> usize {
         match self {
             Self::Float(_) => 0,
@@ -68,7 +68,12 @@ pub struct Values(Vec<(String, Value)>);
 impl Values {
     /// The parameters of a script, as `rsz-vehicle-def` reads them: texts.
     pub fn of_parameters(parameters: &[(String, String)]) -> Self {
-        Self(parameters.iter().map(|(name, value)| (name.clone(), Value::Text(value.clone()))).collect())
+        Self(
+            parameters
+                .iter()
+                .map(|(name, value)| (name.clone(), Value::Text(value.clone())))
+                .collect(),
+        )
     }
 
     /// Adds a value. One of the same name and kind given before is covered by it.
@@ -78,7 +83,11 @@ impl Values {
 
     /// The value a script finds under the name.
     pub fn get(&self, name: &str) -> Option<&Value> {
-        self.0.iter().filter(|(known, _)| known == name).map(|(_, value)| value).max_by_key(|value| value.rank())
+        self.0
+            .iter()
+            .filter(|(known, _)| known == name)
+            .map(|(_, value)| value)
+            .max_by_key(|value| value.rank())
     }
 
     /// All of them in the order they were given.

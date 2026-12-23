@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! What the system refuses to a process in the sandbox, asked by code of our own instead of a script: the program of the tests starts
-//! itself in it.
+//! What the system refuses to a process in the sandbox, asked by code of our own instead of a script: the program of
+//! the tests starts itself in it.
 #![allow(dead_code, unused_imports)]
 
 #[path = "../src/sys/mod.rs"]
@@ -14,7 +14,11 @@ use std::time::Duration;
 
 use sys::{ProcessLimits, Started, Usage, inherit, seal, seal_for_good, start};
 
-const LIMITS: ProcessLimits = ProcessLimits { memory: 256 << 20, time: Duration::from_secs(20), processor: 2000 };
+const LIMITS: ProcessLimits = ProcessLimits {
+    memory: 256 << 20,
+    time: Duration::from_secs(20),
+    processor: 2000,
+};
 
 /// Starts this program again, in the sandbox.
 fn start_child(limits: ProcessLimits, orders: &[&str]) -> Started {
@@ -43,18 +47,28 @@ fn child() {
         say("done".to_owned());
         return;
     }
-    let (canary, tcp, udp) = (parts.next().unwrap(), parts.next().unwrap(), parts.next().unwrap());
+    let (canary, tcp, udp) = (
+        parts.next().unwrap(),
+        parts.next().unwrap(),
+        parts.next().unwrap(),
+    );
     let mut attempts = |when: &str| {
         let soon = Duration::from_millis(500);
         let connected = TcpStream::connect_timeout(&tcp.parse().unwrap(), soon).map(|_| ());
-        let sent = UdpSocket::bind("127.0.0.1:0").and_then(|socket| socket.send_to(b"x", udp)).map(|_| ());
+        let sent = UdpSocket::bind("127.0.0.1:0")
+            .and_then(|socket| socket.send_to(b"x", udp))
+            .map(|_| ());
         let listening = TcpListener::bind("127.0.0.1:0").map(|_| ());
         // an address nobody has: it is for examples
         let outside = TcpStream::connect_timeout(&"192.0.2.1:80".parse().unwrap(), soon).map(|_| ());
         let read = std::fs::read(canary).map(|_| ());
-        for (what, result) in
-            [("connect", connected), ("send", sent), ("listen", listening), ("outside", outside), ("read", read)]
-        {
+        for (what, result) in [
+            ("connect", connected),
+            ("send", sent),
+            ("listen", listening),
+            ("outside", outside),
+            ("read", read),
+        ] {
             let result = result.map_err(|error| error.raw_os_error());
             say(format!("{when} {what} {result:?}"));
         }
@@ -80,17 +94,27 @@ fn no_connection_gets_out_of_the_sandbox() {
     listener.set_nonblocking(true).unwrap();
     let datagrams = UdpSocket::bind("127.0.0.1:0").unwrap();
     datagrams.set_nonblocking(true).unwrap();
-    let (tcp, udp) = (listener.local_addr().unwrap().to_string(), datagrams.local_addr().unwrap().to_string());
+    let (tcp, udp) = (
+        listener.local_addr().unwrap().to_string(),
+        datagrams.local_addr().unwrap().to_string(),
+    );
     let mut started = start_child(LIMITS, &["attempts", canary.to_str().unwrap(), &tcp, &udp]);
     let said = said(&mut started);
     println!("{said:#?}");
     assert_eq!(said.len(), 10);
     for when in ["start connect", "start outside", "start read"] {
-        assert!(said.iter().any(|line| line.starts_with(when) && line.contains("Err(")), "{said:#?}");
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with(when) && line.contains("Err(")),
+            "{said:#?}"
+        );
     }
     // before the first script even that is over: access denied
     for what in ["connect", "send", "listen", "outside"] {
-        assert!(said.contains(&format!("later {what} Err(Some(10013))")), "{said:#?}");
+        assert!(
+            said.contains(&format!("later {what} Err(Some(10013))")),
+            "{said:#?}"
+        );
     }
     assert!(said.contains(&"later read Err(Some(5))".to_owned()), "{said:#?}");
     assert!(listener.accept().is_err() && datagrams.recv(&mut [0; 4]).is_err());
@@ -108,21 +132,34 @@ fn a_picture_painted_in_the_sandbox_is_seen_outside() {
 }
 
 fn a_process_which_uses_up_its_time_is_ended() {
-    let limits = ProcessLimits { time: Duration::from_millis(300), ..LIMITS };
+    let limits = ProcessLimits {
+        time: Duration::from_millis(300),
+        ..LIMITS
+    };
     let started = start_child(limits, &["spin"]);
     let begin = std::time::Instant::now();
     // the system looks now and then only
     let ending = started.process.ending(Duration::from_secs(15));
-    println!("{ending:?} after {:?}, {:?}", begin.elapsed(), started.process.usage());
+    println!(
+        "{ending:?} after {:?}, {:?}",
+        begin.elapsed(),
+        started.process.usage()
+    );
     assert!(ending.is_some());
     assert!(started.process.usage().time < Duration::from_secs(14));
 
     // one which is given more goes on
     let started = start_child(limits, &["spin"]);
-    started.process.allow_time(Duration::from_secs(60), Usage::default()).unwrap();
+    started
+        .process
+        .allow_time(Duration::from_secs(60), Usage::default())
+        .unwrap();
     assert_eq!(started.process.ending(Duration::from_secs(4)), None);
     started.process.end();
-    assert_eq!(started.process.ending(Duration::from_secs(5)).as_deref(), Some("it was ended"));
+    assert_eq!(
+        started.process.ending(Duration::from_secs(5)).as_deref(),
+        Some("it was ended")
+    );
 }
 
 fn main() {
@@ -135,11 +172,23 @@ fn main() {
         return;
     }
     // without a harness the names given to `cargo test` are ours to look at
-    let wanted: Vec<_> = std::env::args().skip(1).filter(|name| !name.starts_with('-')).collect();
+    let wanted: Vec<_> = std::env::args()
+        .skip(1)
+        .filter(|name| !name.starts_with('-'))
+        .collect();
     let tests: [(&str, fn()); 3] = [
-        ("no_connection_gets_out_of_the_sandbox", no_connection_gets_out_of_the_sandbox),
-        ("a_picture_painted_in_the_sandbox_is_seen_outside", a_picture_painted_in_the_sandbox_is_seen_outside),
-        ("a_process_which_uses_up_its_time_is_ended", a_process_which_uses_up_its_time_is_ended),
+        (
+            "no_connection_gets_out_of_the_sandbox",
+            no_connection_gets_out_of_the_sandbox,
+        ),
+        (
+            "a_picture_painted_in_the_sandbox_is_seen_outside",
+            a_picture_painted_in_the_sandbox_is_seen_outside,
+        ),
+        (
+            "a_process_which_uses_up_its_time_is_ended",
+            a_process_which_uses_up_its_time_is_ended,
+        ),
     ];
     for (name, test) in tests {
         if wanted.is_empty() || wanted.iter().any(|part| name.contains(part.as_str())) {

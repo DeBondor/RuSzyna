@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The interpreter which comes with the player's installation of MaSzyna, and a copy of it the sandbox can read.
 //!
-//! The process of the screens may read what is granted to it and nothing else. The installation can't be granted, since that would
-//! be writing to it, so the interpreter, its library and Pillow are copied once into a folder of ours: some 30 MB, again
-//! after an update of the game. The scripts and what they open aren't copied; the game hands them over one by one.
+//! The process of the screens may read what is granted to it and nothing else. The installation can't be granted,
+//! since that would be writing to it, so the interpreter, its library and Pillow are copied once into a folder of
+//! ours: some 30 MB, again after an update of the game. The scripts and what they open aren't copied; the game hands
+//! them over one by one.
 
 use std::fs;
 use std::io;
@@ -75,7 +76,10 @@ pub enum InterpreterError {
 }
 
 fn disk(path: &Path) -> impl FnOnce(io::Error) -> InterpreterError + '_ {
-    move |error| InterpreterError::Disk { path: path.to_owned(), error }
+    move |error| InterpreterError::Disk {
+        path: path.to_owned(),
+        error,
+    }
 }
 
 /// The interpreter as it lies in an installation.
@@ -115,16 +119,23 @@ fn newest_in(folder: &Path) -> Option<(u32, PathBuf)> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_str()?.to_ascii_lowercase();
-            Some((minor_of(&name).filter(|&minor| minor >= FIRST_MINOR)?, entry.path()))
+            Some((
+                minor_of(&name).filter(|&minor| minor >= FIRST_MINOR)?,
+                entry.path(),
+            ))
         })
         .max()
 }
 
 impl Interpreter {
-    /// Looks for it in the folder of the game. On Windows the library lies beside the game and its modules in `python64`; on
-    /// Linux both are in `linuxpython64`.
+    /// Looks for it in the folder of the game. On Windows the library lies beside the game and its modules in
+    /// `python64`; on Linux both are in `linuxpython64`.
     pub fn find(installation: &Path) -> Result<Self, InterpreterError> {
-        let home = installation.join(if cfg!(windows) { "python64" } else { "linuxpython64" });
+        let home = installation.join(if cfg!(windows) {
+            "python64"
+        } else {
+            "linuxpython64"
+        });
         let (minor, library) = [installation.to_owned(), home.join("lib")]
             .iter()
             .find_map(|folder| newest_in(folder))
@@ -159,7 +170,12 @@ impl Interpreter {
     fn parts(&self) -> Result<Vec<(PathBuf, PathBuf, String)>, InterpreterError> {
         let mut parts = Vec::new();
         let beside = self.library.parent().unwrap_or(&self.home);
-        let library = self.library.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let library = self
+            .library
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         for name in [library.as_str(), "vcruntime140.dll", "vcruntime140_1.dll"] {
             let path = beside.join(name);
             // the runtime of C may be that of the system
@@ -176,18 +192,31 @@ impl Interpreter {
         let suffix = format!(".cpython-3{}.pyc", self.minor);
         let is_module = |name: &str| name.ends_with(".py") || name.ends_with(&suffix);
         gather(&self.standard(), "Lib".as_ref(), 0, &mut parts, &|depth, name| {
-            if name.contains('.') { is_module(name) } else { depth > 0 || !LEFT_OUT.contains(&name) }
+            if name.contains('.') {
+                is_module(name)
+            } else {
+                depth > 0 || !LEFT_OUT.contains(&name)
+            }
         })?;
-        gather(&self.packages().join("PIL"), "packages/PIL".as_ref(), 0, &mut parts, &|_, name| {
-            // the first is large and for a format the game doesn't have, the second for windows
-            let is_wanted = !name.starts_with("_avif.") && !name.starts_with("_imagingtk.");
-            !name.contains('.') || is_module(name) || name.ends_with(".pyd") && is_wanted
-        })?;
+        gather(
+            &self.packages().join("PIL"),
+            "packages/PIL".as_ref(),
+            0,
+            &mut parts,
+            &|_, name| {
+                // the first is large and for a format the game doesn't have, the second for windows
+                let is_wanted = !name.starts_with("_avif.") && !name.starts_with("_imagingtk.");
+                !name.contains('.') || is_module(name) || name.ends_with(".pyd") && is_wanted
+            },
+        )?;
         parts
             .into_iter()
             .map(|(from, to)| {
                 let data = fs::metadata(&from).map_err(disk(&from))?;
-                let time = data.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+                let time = data
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok());
                 let mark = format!("{}|{}|{:?}", to.display(), data.len(), time.unwrap_or_default());
                 Ok((from, to, mark))
             })
@@ -198,12 +227,24 @@ impl Interpreter {
     pub(crate) fn prepare(&self, cache: &Path) -> Result<Ready, InterpreterError> {
         fs::create_dir_all(cache).map_err(disk(cache))?;
         let canary = cache.join("not for the screens.txt");
-        fs::write(&canary, "The process of the screens checks at its start that it can't read this file.\n")
-            .map_err(disk(&canary))?;
+        fs::write(
+            &canary,
+            "The process of the screens checks at its start that it can't read this file.\n",
+        )
+        .map_err(disk(&canary))?;
         if cfg!(not(windows)) {
             // there the sandbox takes folders as they are
-            let modules = vec![self.standard(), self.standard().join("lib-dynload"), self.packages()];
-            return Ok(Ready { library: self.library.clone(), home: self.home.clone(), modules, canary });
+            let modules = vec![
+                self.standard(),
+                self.standard().join("lib-dynload"),
+                self.packages(),
+            ];
+            return Ok(Ready {
+                library: self.library.clone(),
+                home: self.home.clone(),
+                modules,
+                canary,
+            });
         }
 
         let parts = self.parts()?;
@@ -216,7 +257,10 @@ impl Interpreter {
         let home = cache.join(&name);
         if !home.is_dir() {
             // another game may be doing the same, and so may another thread of this one
-            let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+            let time = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
             let unfinished = cache.join(format!("{name}.{}.{time}", std::process::id()));
             let made = copy(&parts, &unfinished);
             // the other may have been faster
@@ -230,8 +274,16 @@ impl Interpreter {
             forget_old(cache, &name);
         }
         let library = home.join(self.library.file_name().unwrap_or_default());
-        let modules = ["Lib", "DLLs", "packages"].iter().map(|folder| home.join(folder)).collect();
-        Ok(Ready { library, home, modules, canary })
+        let modules = ["Lib", "DLLs", "packages"]
+            .iter()
+            .map(|folder| home.join(folder))
+            .collect();
+        Ok(Ready {
+            library,
+            home,
+            modules,
+            canary,
+        })
     }
 }
 
@@ -241,7 +293,10 @@ const PREFIX: &str = "python-";
 impl Ready {
     /// Throws a copy away which turned out not to work, so that the next one is made anew.
     pub fn discard(&self) {
-        let is_copy = self.home.file_name().is_some_and(|name| name.to_string_lossy().starts_with(PREFIX));
+        let is_copy = self
+            .home
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with(PREFIX));
         if is_copy {
             let _ = fs::remove_dir_all(&self.home);
         }
@@ -258,12 +313,16 @@ fn gather(
     if depth > 8 {
         return Ok(());
     }
-    let mut entries: Vec<_> =
-        fs::read_dir(folder).map_err(disk(folder))?.collect::<Result<_, _>>().map_err(disk(folder))?;
+    let mut entries: Vec<_> = fs::read_dir(folder)
+        .map_err(disk(folder))?
+        .collect::<Result<_, _>>()
+        .map_err(disk(folder))?;
     entries.sort_by_key(fs::DirEntry::file_name);
     for entry in entries {
         let name = entry.file_name();
-        let Some(name) = name.to_str().filter(|name| wanted(depth, name)) else { continue };
+        let Some(name) = name.to_str().filter(|name| wanted(depth, name)) else {
+            continue;
+        };
         let kind = entry.file_type().map_err(disk(folder))?;
         if kind.is_dir() {
             gather(&entry.path(), &to.join(name), depth + 1, parts, wanted)?;
@@ -291,8 +350,8 @@ fn copy(parts: &[(PathBuf, PathBuf, String)], target: &Path) -> Result<(), Inter
     Ok(())
 }
 
-/// Removes the copies of earlier versions of the game, and those which nobody has finished. One in use stays as far as its files
-/// can't be removed; its game has read what it needs.
+/// Removes the copies of earlier versions of the game, and those which nobody has finished. One in use stays as far
+/// as its files can't be removed; its game has read what it needs.
 fn forget_old(cache: &Path, current: &str) {
     for entry in fs::read_dir(cache).into_iter().flatten().flatten() {
         let name = entry.file_name();
@@ -300,9 +359,14 @@ fn forget_old(cache: &Path, current: &str) {
         // a copy takes a second or a few
         let is_abandoned = || {
             let time = entry.metadata().and_then(|data| data.modified()).ok();
-            time.and_then(|time| time.elapsed().ok()).is_some_and(|age| age > Duration::from_secs(3600))
+            time.and_then(|time| time.elapsed().ok())
+                .is_some_and(|age| age > Duration::from_secs(3600))
         };
-        let is_old = if name.starts_with(current) { name != current && is_abandoned() } else { name.starts_with(PREFIX) };
+        let is_old = if name.starts_with(current) {
+            name != current && is_abandoned()
+        } else {
+            name.starts_with(PREFIX)
+        };
         if is_old {
             let _ = fs::remove_dir_all(entry.path());
         }
@@ -317,7 +381,14 @@ mod tests {
     fn the_newest_library_counts_and_an_old_one_does_not() {
         assert_eq!(minor_of("python314.dll"), Some(14));
         assert_eq!(minor_of("libpython3.15.so.1.0"), Some(15));
-        for name in ["python3.dll", "python27.dll", "python314.pdb", "libpython3.so", "python3x4.dll", "python3+4.dll"] {
+        for name in [
+            "python3.dll",
+            "python27.dll",
+            "python314.pdb",
+            "libpython3.so",
+            "python3x4.dll",
+            "python3+4.dll",
+        ] {
             assert_eq!(minor_of(name), None, "{name}");
         }
 
@@ -325,7 +396,10 @@ mod tests {
         for name in ["python27.dll", "python39.dll", "python3.dll"] {
             fs::write(folder.path().join(name), "").unwrap();
         }
-        assert!(matches!(Interpreter::find(folder.path()), Err(InterpreterError::Missing(_))));
+        assert!(matches!(
+            Interpreter::find(folder.path()),
+            Err(InterpreterError::Missing(_))
+        ));
         for name in ["python314.dll", "python315.dll"] {
             fs::write(folder.path().join(name), "").unwrap();
         }

@@ -2,8 +2,9 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/cab/train.cpp, vehicle/cab/update.cpp
 //! What the screens of a cab are told of the vehicle, its train, its driver and the world.
 //!
-//! [`CabState`] is filled by those who simulate; [`CabState::values`] makes the names the scripts know of it. A script which asks
-//! for a name that isn't there fails, so all the names are always there, also those of devices the vehicle hasn't.
+//! [`CabState`] is filled by those who simulate; [`CabState::values`] makes the names the scripts know of it. A
+//! script which asks for a name that isn't there fails, so all the names are always there, also those of devices the
+//! vehicle hasn't.
 
 mod cars;
 mod timetable;
@@ -341,7 +342,13 @@ impl CabState {
     }
 
     fn set_controls(&self, values: &mut Values, cars: &cars::Unit) {
-        let Self { power, controllers, speed_control, brakes, .. } = self;
+        let Self {
+            power,
+            controllers,
+            speed_control,
+            brakes,
+            ..
+        } = self;
         values.set("name", self.name.as_str());
         let breaker = &power.line_breaker;
         yes_or_no(
@@ -350,8 +357,14 @@ impl CabState {
                 ("master", self.is_master),
                 ("battery", power.has_24v),
                 ("linebreaker", breaker.is_closed),
-                ("main_init", breaker.time_left < breaker.time && breaker.time_left > 0.0),
-                ("main_ready", !breaker.is_closed && power.high_voltage > 0.0 && breaker.is_initialised),
+                (
+                    "main_init",
+                    breaker.time_left < breaker.time && breaker.time_left > 0.0,
+                ),
+                (
+                    "main_ready",
+                    !breaker.is_closed && power.high_voltage > 0.0 && breaker.is_initialised,
+                ),
                 ("converter", power.has_110v),
                 ("converter_overload", power.converter_overload),
                 ("compress", power.compressor),
@@ -359,7 +372,10 @@ impl CabState {
                 ("speedctrlactive", speed_control.is_active),
                 ("speedctrlstandby", speed_control.is_standby),
                 ("manual_brake", brakes.hand > 0),
-                ("dir_brake", brakes.independent_pressure > 0.2 || cars.motor_brake() > 0.01),
+                (
+                    "dir_brake",
+                    brakes.independent_pressure > 0.2 || cars.motor_brake() > 0.01,
+                ),
                 ("indir_brake", brakes.electrodynamic_pressure > 0.2),
                 ("emergency_brake", brakes.emergency),
                 ("pipelock", brakes.is_pipe_locked),
@@ -428,9 +444,19 @@ impl CabState {
                 ("radio_channel", devices.radio_channel),
             ],
         );
-        numbers(values, &[("distance_counter", devices.distance_counter), ("radio_volume", devices.radio_volume)]);
+        numbers(
+            values,
+            &[
+                ("distance_counter", devices.distance_counter),
+                ("radio_volume", devices.radio_volume),
+            ],
+        );
         for (index, &is_pressed) in devices.universal.iter().enumerate() {
-            let is_on = if index == 3 { devices.instrument_light } else { is_pressed };
+            let is_on = if index == 3 {
+                devices.instrument_light
+            } else {
+                is_pressed
+            };
             values.set(format!("universal{index}"), is_on);
         }
         if self.etcs.is_empty() {
@@ -442,7 +468,12 @@ impl CabState {
     }
 
     fn set_movement(&self, values: &mut Values) {
-        let Self { motion, genset, driver, .. } = self;
+        let Self {
+            motion,
+            genset,
+            driver,
+            ..
+        } = self;
         yes_or_no(
             values,
             &[
@@ -454,7 +485,13 @@ impl CabState {
                 ("train_atpassengerstop", driver.is_at_stop),
             ],
         );
-        whole(values, &[("genset_fault", genset.fault), ("traction_mode", genset.is_selected.into())]);
+        whole(
+            values,
+            &[
+                ("genset_fault", genset.fault),
+                ("traction_mode", genset.is_selected.into()),
+            ],
+        );
         numbers(
             values,
             &[
@@ -484,10 +521,17 @@ impl CabState {
         values.set("scenario", world.scenery.as_str());
         whole(
             values,
-            &[("hours", world.hour.into()), ("minutes", world.minute.into()), ("seconds", world.second.into())],
+            &[
+                ("hours", world.hour.into()),
+                ("minutes", world.minute.into()),
+                ("seconds", world.second.into()),
+            ],
         );
         let light = world.luminance - (world.overcast - 1.0).max(0.0);
-        numbers(values, &[("air_temperature", world.air_temperature), ("light_level", light)]);
+        numbers(
+            values,
+            &[("air_temperature", world.air_temperature), ("light_level", light)],
+        );
     }
 }
 

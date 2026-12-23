@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The thread of the game which talks to one host: starts it, gives it work, answers what it asks for, and starts it again.
+//! The thread of the game which talks to one host: starts it, gives it work, answers what it asks for, and starts it
+//! again.
 
 use std::collections::{HashSet, VecDeque};
 use std::ffi::OsStr;
@@ -65,7 +66,13 @@ pub(super) struct Worker {
 
 impl Worker {
     pub fn new(shared: Arc<Shared>, host: usize) -> Self {
-        Self { shared, host, running: None, losses: VecDeque::new(), saved: Instant::now() }
+        Self {
+            shared,
+            host,
+            running: None,
+            losses: VecDeque::new(),
+            saved: Instant::now(),
+        }
     }
 
     /// The work of the thread.
@@ -123,7 +130,11 @@ impl Worker {
     }
 
     fn log(&self, script: &str, fault: bool, text: impl Into<String>) {
-        self.shared.board().log(LogLine { script: script.to_owned(), fault, text: text.into() });
+        self.shared.board().log(LogLine {
+            script: script.to_owned(),
+            fault,
+            text: text.into(),
+        });
     }
 
     fn save(&mut self) {
@@ -152,7 +163,8 @@ impl Worker {
     }
 
     fn give_up(&self, darkness: Darkness) {
-        self.shared.set_state(self.host, HostState::GivenUp(darkness.clone()));
+        self.shared
+            .set_state(self.host, HostState::GivenUp(darkness.clone()));
         self.shared.board().give_up(self.host, darkness);
     }
 
@@ -162,7 +174,11 @@ impl Worker {
         let now = Instant::now();
         let limits = &self.shared.settings.limits;
         self.losses.push_back(now);
-        while self.losses.front().is_some_and(|&loss| now.saturating_duration_since(loss) > limits.within) {
+        while self
+            .losses
+            .front()
+            .is_some_and(|&loss| now.saturating_duration_since(loss) > limits.within)
+        {
             self.losses.pop_front();
         }
         self.shared.count_loss(self.host);
@@ -175,7 +191,11 @@ impl Worker {
             self.losses.clear();
             self.give_up(Darkness::new(Cause::Host, detail));
         } else {
-            self.log("", true, format!("the process of the screens is started again: {reason}"));
+            self.log(
+                "",
+                true,
+                format!("the process of the screens is started again: {reason}"),
+            );
             self.shared.set_state(self.host, HostState::Starting);
             std::thread::sleep(PAUSE);
         }
@@ -192,8 +212,11 @@ impl Worker {
         loop {
             let ready = shared.interpreter().map_err(NoStart::Never)?;
             let places = [&ready.library, &ready.home, &ready.canary];
-            let arguments: Vec<&OsStr> =
-                places.into_iter().chain(&ready.modules).map(|path| path.as_os_str()).collect();
+            let arguments: Vec<&OsStr> = places
+                .into_iter()
+                .chain(&ready.modules)
+                .map(|path| path.as_os_str())
+                .collect();
             let limits = ProcessLimits {
                 memory: settings.limits.memory,
                 time: settings.limits.load,
@@ -220,7 +243,10 @@ impl Worker {
                     });
                     return Ok(());
                 }
-                Ok(Report::Unable { confined: false, reason }) => {
+                Ok(Report::Unable {
+                    confined: false,
+                    reason,
+                }) => {
                     return Err(NoStart::Never(Darkness::new(Cause::Sandbox, reason)));
                 }
                 Ok(Report::Unable { reason, .. }) => {
@@ -233,7 +259,11 @@ impl Worker {
                     is_second = true;
                 }
                 _ if is_late => return Err(NoStart::Perhaps("it took too long to start".to_owned())),
-                Ok(_) => return Err(NoStart::Perhaps("it said something else than that it is ready".to_owned())),
+                Ok(_) => {
+                    return Err(NoStart::Perhaps(
+                        "it said something else than that it is ready".to_owned(),
+                    ));
+                }
                 Err(error) => {
                     let reason = process.ending(ENDING).unwrap_or_else(|| error.to_string());
                     return Err(NoStart::Perhaps(reason));
@@ -246,9 +276,16 @@ impl Worker {
         let shared = Arc::clone(&self.shared);
         let limits = &shared.settings.limits;
         let Some(running) = &mut self.running else {
-            return Outcome::Failed { loading: false, reason: "there is no process".to_owned() };
+            return Outcome::Failed {
+                loading: false,
+                reason: "there is no process".to_owned(),
+            };
         };
-        let time = if running.loaded.insert(job.renderer) { limits.load } else { limits.draw };
+        let time = if running.loaded.insert(job.renderer) {
+            limits.load
+        } else {
+            limits.draw
+        };
         let (script, screen, renderer) = (job.script.clone(), job.screen, job.renderer);
         shared.watchdog.watch(self.host, &running.process, time);
         let result = running.converse(&shared, job, self.host);
@@ -259,23 +296,35 @@ impl Worker {
                 shared.set_usage(self.host, usage);
                 running.growth.count(renderer, screen, usage.memory);
                 if usage.memory >= limits.memory / 10 * 9 {
-                    let reason = format!("the process had {} MiB, most of it for this script", usage.memory >> 20);
+                    let reason = format!(
+                        "the process had {} MiB, most of it for this script",
+                        usage.memory >> 20
+                    );
                     let largest = running.growth.largest().unwrap_or(screen);
                     self.lose("it had no memory left");
-                    shared.board().strike(largest, Darkness::new(Cause::Crash, reason), Instant::now());
+                    shared
+                        .board()
+                        .strike(largest, Darkness::new(Cause::Crash, reason), Instant::now());
                 } else if let Err(error) = running.process.allow_time(limits.load, usage) {
                     self.lose(&error.to_string());
                 }
                 // the picture is there all the same
                 return outcome;
             }
-            Ok(_) | Err(_) if is_late => {
-                (Cause::Hang, format!("{script} gave no picture in {} s", time.as_secs_f32()))
-            }
+            Ok(_) | Err(_) if is_late => (
+                Cause::Hang,
+                format!("{script} gave no picture in {} s", time.as_secs_f32()),
+            ),
             Ok(outcome) => return outcome,
             Err(error) => {
-                let ending = running.process.ending(ENDING).unwrap_or_else(|| error.to_string());
-                (Cause::Crash, format!("the process was lost while {script} was drawing: {ending}"))
+                let ending = running
+                    .process
+                    .ending(ENDING)
+                    .unwrap_or_else(|| error.to_string());
+                (
+                    Cause::Crash,
+                    format!("the process was lost while {script} was drawing: {ending}"),
+                )
             }
         };
         if self.running.is_some() {
@@ -296,14 +345,31 @@ impl Running {
             }
             send(&mut self.input, &Order::Forget(forgotten), LONGEST_ORDER)?;
         }
-        let Job { renderer, script, values, .. } = job;
-        send(&mut self.input, &Order::Draw { renderer, script: script.clone(), values }, LONGEST_ORDER)?;
+        let Job {
+            renderer,
+            script,
+            values,
+            ..
+        } = job;
+        send(
+            &mut self.input,
+            &Order::Draw {
+                renderer,
+                script: script.clone(),
+                values,
+            },
+            LONGEST_ORDER,
+        )?;
         let mut place: Option<Region> = None;
         let mut lines = 0;
         let mut log = |fault: bool, text: String| {
             lines += 1;
             if lines <= MOST_LINES {
-                shared.board().log(LogLine { script: script.clone(), fault, text });
+                shared.board().log(LogLine {
+                    script: script.clone(),
+                    fault,
+                    text,
+                });
             }
         };
         loop {
@@ -325,11 +391,18 @@ impl Running {
                     place = self.pictures.take(width, height);
                     Order::Place(place.as_ref().map(Region::offset))
                 }
-                Report::Drawn { width, height, commands } => {
+                Report::Drawn {
+                    width,
+                    height,
+                    commands,
+                } => {
                     let Some(region) = place.filter(|region| region.is_for(width, height)) else {
                         return Err(io::Error::other("it gave a picture nobody asked for"));
                     };
-                    return Ok(Outcome::Drawn { picture: crate::Picture::new(region), commands });
+                    return Ok(Outcome::Drawn {
+                        picture: crate::Picture::new(region),
+                        commands,
+                    });
                 }
                 Report::Failed { loading, reason } => return Ok(Outcome::Failed { loading, reason }),
                 Report::Ready { .. } | Report::Unable { .. } => {

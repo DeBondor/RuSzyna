@@ -79,7 +79,11 @@ impl Settings {
         let beside = beside.as_deref().and_then(Path::parent).unwrap_or(Path::new("."));
         let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         Self {
-            program: beside.join(if cfg!(windows) { "rsz-pyhost.exe" } else { "rsz-pyhost" }),
+            program: beside.join(if cfg!(windows) {
+                "rsz-pyhost.exe"
+            } else {
+                "rsz-pyhost"
+            }),
             installation: installation.into(),
             cache: cache.into(),
             hosts: (cores / 4).clamp(1, 3),
@@ -139,7 +143,12 @@ impl Shared {
 
     fn wait<'a>(&self, board: MutexGuard<'a, Board>, time: Option<Duration>) -> MutexGuard<'a, Board> {
         match time {
-            Some(time) => self.wake.wait_timeout(board, time).unwrap_or_else(PoisonError::into_inner).0,
+            Some(time) => {
+                self.wake
+                    .wait_timeout(board, time)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0
+            }
             None => self.wake.wait(board).unwrap_or_else(PoisonError::into_inner),
         }
     }
@@ -160,13 +169,15 @@ impl Shared {
 
     fn prepare(&self) -> Result<Ready, Darkness> {
         let interpreter = Interpreter::find(&self.settings.installation);
-        interpreter.and_then(|interpreter| interpreter.prepare(&self.settings.cache)).map_err(|error| {
-            let cause = match error {
-                InterpreterError::Sandbox(_) => Cause::Sandbox,
-                _ => Cause::Interpreter,
-            };
-            Darkness::new(cause, error)
-        })
+        interpreter
+            .and_then(|interpreter| interpreter.prepare(&self.settings.cache))
+            .map_err(|error| {
+                let cause = match error {
+                    InterpreterError::Sandbox(_) => Cause::Sandbox,
+                    _ => Cause::Interpreter,
+                };
+                Darkness::new(cause, error)
+            })
     }
 
     /// Throws the copy away and makes it again, unless another host runs on it.
@@ -182,7 +193,12 @@ impl Shared {
     }
 
     fn with_status(&self, host: usize, change: impl FnOnce(&mut HostStatus)) {
-        if let Some(status) = self.status.lock().unwrap_or_else(PoisonError::into_inner).get_mut(host) {
+        if let Some(status) = self
+            .status
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(host)
+        {
             change(status);
         }
     }
@@ -223,7 +239,10 @@ impl Screens {
         let hosts = settings.hosts.clamp(1, 16);
         let shared = Arc::new(Shared {
             board: Mutex::new(Board::new(hosts, settings.most_at_once)),
-            library: Library { content, kept: Arc::new(kept) },
+            library: Library {
+                content,
+                kept: Arc::new(kept),
+            },
             wake: Condvar::new(),
             quit: AtomicBool::new(false),
             watchdog: Watchdog::new(hosts),
@@ -246,7 +265,10 @@ impl Screens {
             }
         };
         let watcher = Arc::clone(&shared);
-        spawn("screens watchdog".to_owned(), Box::new(move || watcher.watchdog.run()));
+        spawn(
+            "screens watchdog".to_owned(),
+            Box::new(move || watcher.watchdog.run()),
+        );
         for host in 0..hosts {
             let worker = Worker::new(Arc::clone(&shared), host);
             spawn(format!("screens {host}"), Box::new(move || worker.run()));
@@ -272,8 +294,8 @@ impl Screens {
         self.shared.board().set_priority(id, priority);
     }
 
-    /// The player has touched the screen there. Both numbers go from 0 to 1, as the coordinates of its texture. The script gets
-    /// the point with the next values.
+    /// The player has touched the screen there. Both numbers go from 0 to 1, as the coordinates of its texture. The
+    /// script gets the point with the next values.
     pub fn touch(&self, id: ScreenId, point: [f32; 2]) {
         self.shared.board().touch(id, point);
     }
@@ -322,7 +344,11 @@ impl Screens {
 
     /// How the processes are.
     pub fn status(&self) -> Vec<HostStatus> {
-        self.shared.status.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.shared
+            .status
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Tries everything again which was given up, when the player asks for it.

@@ -2,8 +2,9 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/cab/update.cpp, vehicle/cab/train.cpp
 //! The vehicles coupled for multiple control, as the screens of a unit show them.
 //!
-//! The names count in two ways: `eimp_pn3_bp` is the brake pipe of the third vehicle, `eimp_c3_im` the current of the third
-//! vehicle with motors, and `eimp_u3_pf` the pantograph of the third unit, a unit being the vehicles which are never taken apart.
+//! The names count in two ways: `eimp_pn3_bp` is the brake pipe of the third vehicle, `eimp_c3_im` the current of the
+//! third vehicle with motors, and `eimp_u3_pf` the pantograph of the third unit, a unit being the vehicles which are
+//! never taken apart.
 
 use super::CabState;
 use crate::values::Values;
@@ -204,12 +205,16 @@ impl<'a> Unit<'a> {
             }
         }
         let [demand, power, brake] = split(state.controllers.demand);
-        let (traction, braking) = (power * state.controllers.full_force, brake * state.controllers.full_force);
+        let (traction, braking) = (
+            power * state.controllers.full_force,
+            brake * state.controllers.full_force,
+        );
         unit.whole[..6].copy_from_slice(&[traction - braking, traction, braking, demand, power, brake]);
         unit
     }
 
-    /// Takes the next place among those with motors. The original gives a vehicle with inverters and a diesel engine two.
+    /// Takes the next place among those with motors. The original gives a vehicle with inverters and a diesel engine
+    /// two.
     fn next_motor(&mut self, drive: Drive) -> Option<&mut Motor> {
         let motor = self.motors.get_mut(self.motor_count)?;
         self.motor_count += 1;
@@ -221,7 +226,10 @@ impl<'a> Unit<'a> {
         if let Some(induction) = &car.induction
             && let Some(motor) = self.next_motor(car.drive)
         {
-            let (force, share) = (split(induction.force), split(induction.force / induction.full_force.max(1.0)));
+            let (force, share) = (
+                split(induction.force),
+                split(induction.force / induction.full_force.max(1.0)),
+            );
             motor.induction[..3].copy_from_slice(&force);
             motor.induction[3..6].copy_from_slice(&share);
             motor.induction[6..].copy_from_slice(&[
@@ -269,7 +277,10 @@ impl<'a> Unit<'a> {
     }
 
     fn set_motors(&self, values: &mut Values) {
-        for (name, value) in ["fd", "fdt", "fdb", "pd", "pdt", "pdb", "itothv", "1", "2", "3"].iter().zip(self.whole) {
+        for (name, value) in ["fd", "fdt", "fdb", "pd", "pdt", "pdb", "itothv", "1", "2", "3"]
+            .iter()
+            .zip(self.whole)
+        {
             values.set(format!("eimp_t_{name}"), value);
         }
         for (index, motor) in self.motors.iter().enumerate() {
@@ -315,23 +326,39 @@ impl<'a> Unit<'a> {
             }
         }
         let compressors = self.cars.iter().enumerate().filter(|(_, car)| car.has_compressor);
-        values.set("compressors_no", i32::try_from(compressors.clone().count()).unwrap_or(i32::MAX));
+        values.set(
+            "compressors_no",
+            i32::try_from(compressors.clone().count()).unwrap_or(i32::MAX),
+        );
         for (place, (index, car)) in compressors.enumerate() {
             let number = place + 1;
             values.set(format!("compressors_{number}_allow"), car.compressor.is_allowed);
             values.set(format!("compressors_{number}_work"), car.compressor.is_running);
             // counted from 0, unlike everything else
-            values.set(format!("compressors_{number}_car_no"), i32::try_from(index).unwrap_or(i32::MAX));
+            values.set(
+                format!("compressors_{number}_car_no"),
+                i32::try_from(index).unwrap_or(i32::MAX),
+            );
         }
     }
 
     /// The inverters have only the names there is something for, unlike everything else.
     fn set_inverters(&self, values: &mut Values) {
-        let with_inverters = self.cars.iter().filter_map(|car| car.induction.as_ref()).take(MOTORS);
+        let with_inverters = self
+            .cars
+            .iter()
+            .filter_map(|car| car.induction.as_ref())
+            .take(MOTORS);
         for (index, induction) in with_inverters.enumerate() {
             let number = index + 1;
-            let inverters = induction.inverters.get(..INVERTERS).unwrap_or(&induction.inverters);
-            values.set(format!("eimp_c{number}_invno"), i32::try_from(inverters.len()).unwrap_or(i32::MAX));
+            let inverters = induction
+                .inverters
+                .get(..INVERTERS)
+                .unwrap_or(&induction.inverters);
+            values.set(
+                format!("eimp_c{number}_invno"),
+                i32::try_from(inverters.len()).unwrap_or(i32::MAX),
+            );
             for (index, inverter) in inverters.iter().enumerate() {
                 let label = format!("eimp_c{number}_inv{}", index + 1);
                 values.set(format!("{label}_act"), inverter.is_active);
@@ -358,7 +385,10 @@ impl<'a> Unit<'a> {
                 values.set(format!("eimp_pn{number}_{name}"), value);
             }
             values.set(format!("brakes_{number}_spring_active"), car.is_spring_brake_on);
-            values.set(format!("brakes_{number}_spring_shutoff"), car.is_spring_brake_shut);
+            values.set(
+                format!("brakes_{number}_spring_shutoff"),
+                car.is_spring_brake_shut,
+            );
             values.set(format!("doors_{number}"), car.doors[0] || car.doors[1]);
             values.set(format!("doors_l_{number}"), car.doors[0]);
             values.set(format!("doors_r_{number}"), car.doors[1]);
@@ -366,7 +396,12 @@ impl<'a> Unit<'a> {
             values.set(format!("doorstep_r_{number}"), car.steps[1]);
             values.set(format!("doors_no_{number}"), car.door_count);
             let unit = self.units.get(index).copied().unwrap_or(0);
-            let letter = car.type_name.chars().next_back().map(String::from).unwrap_or_default();
+            let letter = car
+                .type_name
+                .chars()
+                .next_back()
+                .map(String::from)
+                .unwrap_or_default();
             values.set(format!("code_{number}"), format!("{unit}{letter}"));
             values.set(format!("car_name{number}"), car.name.as_str());
             values.set(format!("slip_{number}"), car.is_slipping);

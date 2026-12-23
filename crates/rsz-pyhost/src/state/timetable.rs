@@ -32,7 +32,10 @@ pub fn set_timetable(values: &mut Values, journey: &Journey) {
         let time = |clock: Option<Clock>| clock.map_or((-1, -1.0), |clock| (clock.hour, clock.minute));
         let (arrival, departure) = (time(stop.arrival), time(stop.departure));
         values.set(format!("{label}name"), stop.station.ascii.as_str());
-        values.set(format!("{label}fclt"), rsz_scenery::timetable::station_ascii(&stop.ware));
+        values.set(
+            format!("{label}fclt"),
+            rsz_scenery::timetable::station_ascii(&stop.ware),
+        );
         values.set(format!("{label}lctn"), stop.km);
         values.set(format!("{label}vmax"), stop.speed.unwrap_or(-1.0));
         values.set(format!("{label}ah"), arrival.0);

@@ -18,15 +18,25 @@ fn request(script: &str, owner: &str, priority: f32) -> ScreenRequest {
 }
 
 fn picture() -> Picture {
-    Picture::new(Arc::new(Pictures::new(SharedMemory::private(1 << 17).unwrap())).take(2, 2).unwrap())
+    Picture::new(
+        Arc::new(Pictures::new(SharedMemory::private(1 << 17).unwrap()))
+            .take(2, 2)
+            .unwrap(),
+    )
 }
 
 fn drawn(commands: &[&str]) -> Outcome {
-    Outcome::Drawn { picture: picture(), commands: commands.iter().map(|&text| text.to_owned()).collect() }
+    Outcome::Drawn {
+        picture: picture(),
+        commands: commands.iter().map(|&text| text.to_owned()).collect(),
+    }
 }
 
 fn failed(loading: bool) -> Outcome {
-    Outcome::Failed { loading, reason: "KeyError: 'x'".to_owned() }
+    Outcome::Failed {
+        loading,
+        reason: "KeyError: 'x'".to_owned(),
+    }
 }
 
 fn nothing() -> Arc<Values> {
@@ -64,7 +74,10 @@ fn a_screen_is_due_once_in_its_interval_and_never_while_it_is_worked_on() {
 fn only_those_which_matter_most_are_drawn() {
     let mut board = Board::new(1, 2);
     let now = Instant::now();
-    let ids: Vec<_> = [1.0, 3.0, 2.0, 0.0].iter().map(|&priority| board.add(request("a", "", priority))).collect();
+    let ids: Vec<_> = [1.0, 3.0, 2.0, 0.0]
+        .iter()
+        .map(|&priority| board.add(request("a", "", priority)))
+        .collect();
     assert_eq!(board.due(now), [ids[1], ids[2]]);
     // a screen which has just been drawn keeps its place: the others don't slip in between
     round(&mut board, ids[1], drawn(&[]), now);
@@ -91,7 +104,10 @@ fn nobody_waits_for_ever() {
 fn a_picture_drawn_once_is_enough() {
     let mut board = Board::new(1, 1);
     let now = Instant::now();
-    let sign = board.add(ScreenRequest { refresh: Refresh::Once, ..request("sign", "", 5.0) });
+    let sign = board.add(ScreenRequest {
+        refresh: Refresh::Once,
+        ..request("sign", "", 5.0)
+    });
     let screen = board.add(request("a", "", 1.0));
     assert_eq!(board.due(now), [sign]);
     round(&mut board, sign, drawn(&[]), now);
@@ -99,7 +115,10 @@ fn a_picture_drawn_once_is_enough() {
     assert_eq!(board.due(now + STEP * 100), [screen]);
 
     assert_eq!(Refresh::of_interval(None, STEP), Refresh::Every(STEP));
-    assert_eq!(Refresh::of_interval(Some(500), STEP), Refresh::Every(Duration::from_millis(500)));
+    assert_eq!(
+        Refresh::of_interval(Some(500), STEP),
+        Refresh::Every(Duration::from_millis(500))
+    );
     assert_eq!(Refresh::of_interval(Some(0), STEP), Refresh::Once);
     assert_eq!(Refresh::of_interval(Some(-1), STEP), Refresh::Once);
 }
@@ -111,7 +130,10 @@ fn values_come_in_the_order_of_the_original_with_the_points_touched() {
     let mut parameters = Values::default();
     parameters.set("tex", "red");
     parameters.set("name", "of the parameters");
-    let id = board.add(ScreenRequest { parameters, ..request("a", "", 1.0) });
+    let id = board.add(ScreenRequest {
+        parameters,
+        ..request("a", "", 1.0)
+    });
     board.touch(id, [0.25, 0.5]);
     let mut state = Values::default();
     state.set("name", "ep09-001");
@@ -123,9 +145,15 @@ fn values_come_in_the_order_of_the_original_with_the_points_touched() {
     let values = board.pick(0, now).unwrap().values;
     assert_eq!(values.get("tex"), Some(&Value::from("red")));
     assert_eq!(values.get("name"), Some(&Value::from("ep09-001")));
-    assert_eq!(values.get("touches"), Some(&Value::Points(vec![[0.25, 0.5], [0.75, 0.5]])));
+    assert_eq!(
+        values.get("touches"),
+        Some(&Value::Points(vec![[0.25, 0.5], [0.75, 0.5]]))
+    );
     board.submit(id, state, now);
-    assert_eq!(board.pick(0, now).unwrap().values.get("touches"), Some(&Value::Points(Vec::new())));
+    assert_eq!(
+        board.pick(0, now).unwrap().values.get("touches"),
+        Some(&Value::Points(Vec::new()))
+    );
 }
 
 #[test]
@@ -138,7 +166,10 @@ fn a_script_which_fails_is_asked_less_often_and_keeps_its_picture() {
         round(&mut board, id, failed(false), now);
         assert_eq!(board.due(now + STEP), [id]);
     }
-    assert_eq!(board.state(id), Some(ScreenState::Failing("KeyError: 'x'".to_owned())));
+    assert_eq!(
+        board.state(id),
+        Some(ScreenState::Failing("KeyError: 'x'".to_owned()))
+    );
     assert!(board.picture(id).is_some());
     round(&mut board, id, failed(false), now);
     assert!(board.due(now + STEP).is_empty());
@@ -156,13 +187,22 @@ fn a_script_which_does_not_load_is_not_tried_again() {
     let now = Instant::now();
     let id = board.add(request("a", "", 1.0));
     round(&mut board, id, failed(true), now);
-    assert!(matches!(board.state(id), Some(ScreenState::Dark(Darkness { cause: Cause::Script, .. }))));
+    assert!(matches!(
+        board.state(id),
+        Some(ScreenState::Dark(Darkness {
+            cause: Cause::Script,
+            ..
+        }))
+    ));
     assert!(board.due(now + PAUSE).is_empty());
     assert_eq!(board.submit(id, nothing(), now), None);
     board.retry();
     assert_eq!(board.due(now + PAUSE), [id]);
 
-    let once = board.add(ScreenRequest { refresh: Refresh::Once, ..request("b", "", 1.0) });
+    let once = board.add(ScreenRequest {
+        refresh: Refresh::Once,
+        ..request("b", "", 1.0)
+    });
     for _ in 0..PATIENCE {
         assert!(!matches!(board.state(once), Some(ScreenState::Dark(_))));
         round(&mut board, once, failed(false), now);
@@ -183,14 +223,18 @@ fn a_script_which_takes_the_process_with_it_twice_is_off() {
     round(&mut board, id, lost(), later);
     assert_eq!(board.state(id), Some(ScreenState::Failing("too long".to_owned())));
     round(&mut board, id, lost(), later);
-    assert_eq!(board.state(id), Some(ScreenState::Dark(Darkness::new(Cause::Hang, "too long"))));
+    assert_eq!(
+        board.state(id),
+        Some(ScreenState::Dark(Darkness::new(Cause::Hang, "too long")))
+    );
 }
 
 #[test]
 fn screens_of_one_script_and_owner_share_a_renderer_and_the_others_are_spread() {
     let mut board = Board::new(2, 8);
     let now = Instant::now();
-    let ids = [("a", "one"), ("a", "one"), ("a", "two"), ("b", "one")].map(|(script, owner)| board.add(request(script, owner, 1.0)));
+    let ids = [("a", "one"), ("a", "one"), ("a", "two"), ("b", "one")]
+        .map(|(script, owner)| board.add(request(script, owner, 1.0)));
     for id in ids {
         board.submit(id, nothing(), now);
     }
@@ -221,7 +265,13 @@ fn a_host_which_gave_up_darkens_its_screens_until_the_next_try() {
     let id = board.add(request("a", "", 1.0));
     board.submit(id, nothing(), now);
     board.give_up(0, Darkness::new(Cause::Sandbox, "no job"));
-    assert!(matches!(board.state(id), Some(ScreenState::Dark(Darkness { cause: Cause::Sandbox, .. }))));
+    assert!(matches!(
+        board.state(id),
+        Some(ScreenState::Dark(Darkness {
+            cause: Cause::Sandbox,
+            ..
+        }))
+    ));
     assert!(board.due(now + STEP).is_empty());
     assert!(board.pick(0, now).is_none());
     assert!(board.has_given_up(0));
@@ -234,11 +284,27 @@ fn a_host_which_gave_up_darkens_its_screens_until_the_next_try() {
 fn commands_are_taken_apart_as_in_the_original() {
     let mut board = Board::new(1, 8);
     let id = board.add(request("a", "", 1.0));
-    round(&mut board, id, drawn(&["lightsset;3;-4", "radiocall", "speedset;x", ";1;2", "a;1;2;3"]), Instant::now());
-    let commands: Vec<_> =
-        board.take_commands().into_iter().map(|command| (command.name, command.parameters)).collect();
-    let expected = [("lightsset", [3, -4]), ("radiocall", [0, 0]), ("speedset", [0, 0]), ("a", [1, 0])];
-    assert_eq!(commands, expected.map(|(name, parameters)| (name.to_owned(), parameters)));
+    round(
+        &mut board,
+        id,
+        drawn(&["lightsset;3;-4", "radiocall", "speedset;x", ";1;2", "a;1;2;3"]),
+        Instant::now(),
+    );
+    let commands: Vec<_> = board
+        .take_commands()
+        .into_iter()
+        .map(|command| (command.name, command.parameters))
+        .collect();
+    let expected = [
+        ("lightsset", [3, -4]),
+        ("radiocall", [0, 0]),
+        ("speedset", [0, 0]),
+        ("a", [1, 0]),
+    ];
+    assert_eq!(
+        commands,
+        expected.map(|(name, parameters)| (name.to_owned(), parameters))
+    );
     let many = vec!["x"; MOST_COMMANDS + 5];
     round(&mut board, id, drawn(&many), Instant::now());
     assert_eq!(board.take_commands().len(), MOST_COMMANDS);
@@ -248,7 +314,11 @@ fn commands_are_taken_apart_as_in_the_original() {
 fn a_flood_of_lines_pushes_the_old_ones_out() {
     let mut board = Board::new(1, 8);
     for number in 0..MOST_LINES + 3 {
-        board.log(LogLine { script: String::new(), fault: false, text: number.to_string() });
+        board.log(LogLine {
+            script: String::new(),
+            fault: false,
+            text: number.to_string(),
+        });
     }
     let lines = board.take_log();
     assert_eq!((lines.len(), lines[0].text.as_str()), (MOST_LINES, "3"));
@@ -258,7 +328,9 @@ fn a_flood_of_lines_pushes_the_old_ones_out() {
 fn the_screens_of_a_cab_stay_together_and_others_go_where_there_is_least_to_do() {
     let mut board = Board::new(3, 8);
     let host = |board: &Board, id: ScreenId| board.screens[&id.0].host;
-    let cab: Vec<ScreenId> = ["a", "b", "c"].map(|script| board.add(request(script, "ep09", 1.0))).to_vec();
+    let cab: Vec<ScreenId> = ["a", "b", "c"]
+        .map(|script| board.add(request(script, "ep09", 1.0)))
+        .to_vec();
     assert!(cab.iter().all(|&id| host(&board, id) == host(&board, cab[0])));
     let signs = ["d", "e"].map(|script| board.add(request(script, "", 1.0)));
     assert!(signs.iter().all(|&id| host(&board, id) != host(&board, cab[0])));
@@ -275,7 +347,10 @@ fn the_screens_of_a_cab_stay_together_and_others_go_where_there_is_least_to_do()
 fn a_screen_struck_off_while_it_is_drawn_stays_off() {
     let mut board = Board::new(1, 8);
     let now = Instant::now();
-    let (greedy, good) = (board.add(request("greedy", "", 1.0)), board.add(request("good", "", 0.5)));
+    let (greedy, good) = (
+        board.add(request("greedy", "", 1.0)),
+        board.add(request("good", "", 0.5)),
+    );
     for id in [good, greedy] {
         board.submit(id, nothing(), now).unwrap();
     }

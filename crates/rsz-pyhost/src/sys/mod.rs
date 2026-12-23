@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What the operating system does for us: a process without rights, its limits, and memory shared with it.
 //!
-//! This is the one place, beside the calls into Python (`host::python`), where the crate needs `unsafe`: a sandbox is made of
-//! calls to the system, and shared memory is a pointer.
+//! This is the one place, beside the calls into Python (`host::python`), where the crate needs `unsafe`: a sandbox is
+//! made of calls to the system, and shared memory is a pointer.
 #![allow(unsafe_code)]
+// there nothing is ever started, so little of this is used
+#![cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 
 use std::fs::File;
 use std::io;
@@ -24,6 +26,14 @@ mod other;
 use other as platform;
 
 mod shared;
+
+// the parts of the sandbox of Linux which can be tried out anywhere
+#[cfg(all(test, not(target_os = "linux")))]
+#[path = "linux/account.rs"]
+mod linux_account;
+#[cfg(all(test, not(target_os = "linux")))]
+#[path = "linux/filter.rs"]
+mod linux_filter;
 
 pub(crate) use platform::{Process, inherit, open_to_sandbox, seal, seal_for_good, start};
 pub(crate) use shared::SharedMemory;
@@ -49,7 +59,10 @@ pub enum SandboxError {
 
 impl SandboxError {
     fn last(step: &'static str) -> Self {
-        Self::System { step, error: io::Error::last_os_error() }
+        Self::System {
+            step,
+            error: io::Error::last_os_error(),
+        }
     }
 
     fn system(step: &'static str, error: io::Error) -> Self {
@@ -59,6 +72,8 @@ impl SandboxError {
 
 /// What the system holds a process to.
 #[derive(Clone, Copy, Debug)]
+// Linux can't hold a process to a share of the processor, and other systems start none
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) struct ProcessLimits {
     /// Bytes of memory of its own.
     pub memory: u64,

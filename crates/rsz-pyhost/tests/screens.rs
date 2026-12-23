@@ -11,7 +11,9 @@ use rsz_vfs::UserDir;
 
 fn pixel(picture: &Picture, x: usize, y: usize) -> [u8; 4] {
     let pixels = picture.to_vec();
-    pixels[(y * picture.width() as usize + x) * 4..][..4].try_into().unwrap()
+    pixels[(y * picture.width() as usize + x) * 4..][..4]
+        .try_into()
+        .unwrap()
 }
 
 fn values(pairs: &[(&str, f64)]) -> Values {
@@ -32,11 +34,18 @@ class colours(abstractscreenrenderer):
 
 #[test]
 fn a_picture_has_its_top_row_first_and_is_opaque_when_it_has_no_transparency() {
-    let Some(installation) = installation() else { return };
-    let mut game = Game::new(settings(installation), Files::new(&[("scripts/colours.py", COLOURS)]));
+    let Some(installation) = installation() else {
+        return;
+    };
+    let mut game = Game::new(
+        settings(installation),
+        Files::new(&[("scripts/colours.py", COLOURS)]),
+    );
     let id = game.add_with("scripts/colours", "", &[("mode", "RGB")]);
     for velocity in [40, 90] {
-        let picture = game.draw(id, values(&[("velocity", f64::from(velocity))])).unwrap();
+        let picture = game
+            .draw(id, values(&[("velocity", f64::from(velocity))]))
+            .unwrap();
         assert_eq!((picture.width(), picture.height()), (3, 2));
         assert_eq!(pixel(&picture, 2, 0), [200, velocity, 0, 255]);
         assert_eq!(pixel(&picture, 2, 1), [10, 20, 30, 255]);
@@ -46,7 +55,9 @@ fn a_picture_has_its_top_row_first_and_is_opaque_when_it_has_no_transparency() {
     let picture = game.draw(other, values(&[("velocity", 1.0)])).unwrap();
     // the picture says it itself: a colour of three parts is opaque in Pillow too
     assert_eq!(pixel(&picture, 0, 1), [10, 20, 30, 255]);
-    assert!(matches!(&game.screens.status()[0].state, HostState::Running { python, .. } if python.starts_with("3.")));
+    assert!(
+        matches!(&game.screens.status()[0].state, HostState::Running { python, .. } if python.starts_with("3."))
+    );
 }
 
 const KINDS: &str = r#"
@@ -70,8 +81,13 @@ class kinds(abstractscreenrenderer):
 
 #[test]
 fn a_script_gets_its_values_touches_and_folder_and_gives_commands() {
-    let Some(installation) = installation() else { return };
-    let mut game = Game::new(settings(installation), Files::new(&[("dynamic/a/kinds.py", KINDS)]));
+    let Some(installation) = installation() else {
+        return;
+    };
+    let mut game = Game::new(
+        settings(installation),
+        Files::new(&[("dynamic/a/kinds.py", KINDS)]),
+    );
     let mut state = Values::default();
     state.set("f", 1.5);
     state.set("i", 3);
@@ -82,16 +98,30 @@ fn a_script_gets_its_values_touches_and_folder_and_gives_commands() {
     game.draw(id, state.clone()).unwrap();
     game.draw(id, state.clone()).unwrap();
     // another screen of the same vehicle has the same renderer, one of another vehicle has not
-    let (same, other) =
-        (game.add_with("dynamic/a/kinds", "one", &[("tex", "y")]), game.add_with("dynamic/a/kinds", "two", &[("tex", "z")]));
+    let (same, other) = (
+        game.add_with("dynamic/a/kinds", "one", &[("tex", "y")]),
+        game.add_with("dynamic/a/kinds", "two", &[("tex", "z")]),
+    );
     game.draw(same, state.clone()).unwrap();
     game.draw(other, state).unwrap();
     let lines: Vec<_> = game.log.iter().map(|line| line.text.as_str()).collect();
-    let expected = ["dynamic/a/ 1 [(0.25, 0.5)] x", "dynamic/a/ 2 [] x", "dynamic/a/ 3 [] y", "dynamic/a/ 1 [] z"];
+    let expected = [
+        "dynamic/a/ 1 [(0.25, 0.5)] x",
+        "dynamic/a/ 2 [] x",
+        "dynamic/a/ 3 [] y",
+        "dynamic/a/ 1 [] z",
+    ];
     assert_eq!(lines, expected);
     let commands = game.screens.take_commands();
     assert_eq!(commands.len(), 2);
-    assert_eq!((commands[0].screen, commands[0].name.as_str(), commands[0].parameters), (id, "lightsset", [1, 2]));
+    assert_eq!(
+        (
+            commands[0].screen,
+            commands[0].name.as_str(),
+            commands[0].parameters
+        ),
+        (id, "lightsset", [1, 2])
+    );
 }
 
 const HELPER: &str = "
@@ -123,8 +153,14 @@ class first(abstractscreenrenderer):
 
 #[test]
 fn modules_of_the_game_and_names_of_the_screens_before_are_found() {
-    let Some(installation) = installation() else { return };
-    let files = [("scripts/helper.py", HELPER), ("scripts/modules.py", MODULES), ("python/local/first.py", FIRST)];
+    let Some(installation) = installation() else {
+        return;
+    };
+    let files = [
+        ("scripts/helper.py", HELPER),
+        ("scripts/modules.py", MODULES),
+        ("python/local/first.py", FIRST),
+    ];
     let mut game = Game::new(settings(installation), Files::new(&files));
     // found in python/local, as in the original; it draws nothing of its own, which is shown
     let first = game.add("dynamic/x/first");
@@ -168,24 +204,39 @@ class writer(abstractscreenrenderer):
 
 #[test]
 fn what_a_script_writes_goes_to_the_folder_of_the_player_and_comes_back() {
-    let Some(installation) = installation() else { return };
+    let Some(installation) = installation() else {
+        return;
+    };
     let place = tempfile::tempdir_in(folder()).unwrap();
     for (game, expected) in [(1, ["5.0", "10.0"]), (2, ["15.0", "20.0"])] {
         let kept = KeptFiles::in_folder(UserDir::open(place.path(), &[]).unwrap());
         let files = Files::new(&[("scripts/writer.py", WRITER)]);
-        let mut game = Game { screens: Screens::new(settings(installation.clone()), Arc::new(files), kept), log: game_log(game) };
+        let mut game = Game {
+            screens: Screens::new(settings(installation.clone()), Arc::new(files), kept),
+            log: game_log(game),
+        };
         let id = game.add("scripts/writer");
         for expected in expected {
             game.log.clear();
             game.draw(id, values(&[("velocity", 5.0)])).unwrap();
             let lines: Vec<_> = game.log.iter().map(|line| line.text.as_str()).collect();
-            assert_eq!(lines[0], format!("{expected} True ['x_przebieg.txt']"), "{lines:?}");
+            assert_eq!(
+                lines[0],
+                format!("{expected} True ['x_przebieg.txt']"),
+                "{lines:?}"
+            );
             // the file is refused by the game, which says so; the script itself is still that of the game
             assert!(lines.contains(&"wrote scripts/writer.py False"), "{lines:?}");
-            assert!(lines.contains(&"'eu07.ini' isn't kept: a screen must not write there"), "{lines:?}");
+            assert!(
+                lines.contains(&"'eu07.ini' isn't kept: a screen must not write there"),
+                "{lines:?}"
+            );
         }
     }
-    assert_eq!(std::fs::read(place.path().join("scripts/kilometry/x_przebieg.txt")).unwrap(), b"20.0");
+    assert_eq!(
+        std::fs::read(place.path().join("scripts/kilometry/x_przebieg.txt")).unwrap(),
+        b"20.0"
+    );
     assert!(place.path().join("player/maszyna/book.txt").is_file());
 }
 
@@ -208,8 +259,13 @@ class faults(abstractscreenrenderer):
 
 #[test]
 fn a_fault_of_a_script_is_told_with_its_line_and_the_next_picture_comes() {
-    let Some(installation) = installation() else { return };
-    let mut game = Game::new(settings(installation), Files::new(&[("scripts/faults.py", FAULTS)]));
+    let Some(installation) = installation() else {
+        return;
+    };
+    let mut game = Game::new(
+        settings(installation),
+        Files::new(&[("scripts/faults.py", FAULTS)]),
+    );
     let id = game.add("scripts/faults");
     let expected = [
         "KeyError: 'missing'; scripts/faults.py:5 in <lambda>; scripts/faults.py:4 in _render",
@@ -228,17 +284,36 @@ fn a_fault_of_a_script_is_told_with_its_line_and_the_next_picture_comes() {
     assert_eq!(pixel(&picture, 1, 1), [7, 7, 7, 255]);
 
     for (script, text, expected) in [
-        ("scripts/none", "", "FileNotFoundError: there is no script scripts/none.py"),
-        ("scripts/syntax", "class syntax(\n", "SyntaxError: '(' was never closed (scripts/syntax.py:1)"),
-        ("scripts/other", "class another: pass", "NameError: the script defines no class other"),
+        (
+            "scripts/none",
+            "",
+            "FileNotFoundError: there is no script scripts/none.py",
+        ),
+        (
+            "scripts/syntax",
+            "class syntax(\n",
+            "SyntaxError: '(' was never closed (scripts/syntax.py:1)",
+        ),
+        (
+            "scripts/other",
+            "class another: pass",
+            "NameError: the script defines no class other",
+        ),
     ] {
         let mut files = Files::new(&[(&*format!("{script}.py"), text)]);
         files.0.retain(|_, text| !text.is_empty());
         let mut game = Game::new(game_settings(), files);
         let id = game.add(script);
-        let dark = ScreenState::Dark(Darkness { cause: Cause::Script, detail: expected.to_owned() });
+        let dark = ScreenState::Dark(Darkness {
+            cause: Cause::Script,
+            detail: expected.to_owned(),
+        });
         assert_eq!(game.draw(id, Values::default()).unwrap_err(), dark);
-        assert!(game.log.iter().any(|line| line.fault && line.text == expected && line.script == script));
+        assert!(
+            game.log
+                .iter()
+                .any(|line| line.fault && line.text == expected && line.script == script)
+        );
     }
 }
 
@@ -265,10 +340,18 @@ class old_kind:
 
 #[test]
 fn a_screen_which_makes_its_bytes_itself_is_turned_the_right_way_up() {
-    let Some(installation) = installation() else { return };
-    let mut game = Game::new(settings(installation), Files::new(&[("scripts/old_kind.py", OLD_KIND)]));
+    let Some(installation) = installation() else {
+        return;
+    };
+    let mut game = Game::new(
+        settings(installation),
+        Files::new(&[("scripts/old_kind.py", OLD_KIND)]),
+    );
     let id = game.add("scripts/old_kind");
-    assert_eq!(game.draw(id, Values::default()).unwrap().to_vec(), [5, 6, 7, 8, 1, 2, 3, 4]);
+    assert_eq!(
+        game.draw(id, Values::default()).unwrap().to_vec(),
+        [5, 6, 7, 8, 1, 2, 3, 4]
+    );
 }
 
 /// The same picture as the native one, made in the plainest way: every diode is asked by all the pixels near it.
@@ -307,11 +390,18 @@ class posted(abstractscreenrenderer):
 
 #[test]
 fn a_render_post_which_draws_otherwise_stays() {
-    let Some(installation) = installation() else { return };
+    let Some(installation) = installation() else {
+        return;
+    };
     let slow = SLOW.replace("CHANGE", "dst[0, 0] = (1, 2, 3)");
-    let mut game =
-        Game::new(settings(installation), Files::new(&[("scripts/led.py", &slow), ("scripts/posted.py", POSTED)]));
+    let mut game = Game::new(
+        settings(installation),
+        Files::new(&[("scripts/led.py", &slow), ("scripts/posted.py", POSTED)]),
+    );
     let said = game.say("scripts/posted");
-    assert!(said.contains("scripts.led.render_post draws in its own way and stays as it is"), "{said}");
+    assert!(
+        said.contains("scripts.led.render_post draws in its own way and stays as it is"),
+        "{said}"
+    );
     assert!(said.contains("scripts.led 1"), "{said}");
 }

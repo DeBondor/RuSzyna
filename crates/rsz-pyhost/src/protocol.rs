@@ -2,7 +2,8 @@
 //! What the game and the process of the screens say to each other: a length in 4 bytes, then the message in `postcard`.
 //!
 //! The game speaks first. After an order to draw, the process asks for files and for a place for the picture, each time
-//! waiting for the answer, and ends with [`Report::Drawn`] or [`Report::Failed`]. The game takes every report for hostile.
+//! waiting for the answer, and ends with [`Report::Drawn`] or [`Report::Failed`]. The game takes every report for
+//! hostile.
 
 use std::io::{self, Read, Write};
 
@@ -56,7 +57,11 @@ pub(crate) enum Report {
     /// Asks for a place for a picture of that size.
     Place { width: u32, height: u32 },
     /// The picture is in its place.
-    Drawn { width: u32, height: u32, commands: Vec<String> },
+    Drawn {
+        width: u32,
+        height: u32,
+        commands: Vec<String>,
+    },
     /// There is no picture.
     Failed { loading: bool, reason: String },
     /// A line for the log.
@@ -94,7 +99,10 @@ pub(crate) fn send(to: &mut impl Write, message: &impl Serialize, longest: usize
 fn write_framed(to: &mut impl Write, mut bytes: Vec<u8>, longest: usize) -> io::Result<()> {
     let length = bytes.len() - 4;
     if length > longest {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "the message is too long"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the message is too long",
+        ));
     }
     let head = (length as u32).to_le_bytes();
     bytes[..4].copy_from_slice(&head);
@@ -108,7 +116,10 @@ pub(crate) fn receive<M: DeserializeOwned>(from: &mut impl Read, longest: usize)
     from.read_exact(&mut head)?;
     let length = u32::from_le_bytes(head) as usize;
     if length > longest {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("a message of {length} bytes")));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("a message of {length} bytes"),
+        ));
     }
     // grows with what really comes, not with what is promised
     let mut bytes = Vec::with_capacity(length.min(1 << 20));
@@ -119,7 +130,10 @@ pub(crate) fn receive<M: DeserializeOwned>(from: &mut impl Read, longest: usize)
     let (message, rest) = postcard::take_from_bytes(&bytes)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
     if !rest.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "a message with something behind it"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a message with something behind it",
+        ));
     }
     Ok(message)
 }
@@ -136,7 +150,11 @@ mod tests {
         values.set("velocity", 12.5);
         values.set("touches", vec![[0.25_f32, 0.5]]);
         let orders = [
-            Order::Draw { renderer: 7, script: "scripts/a".into(), values },
+            Order::Draw {
+                renderer: 7,
+                script: "scripts/a".into(),
+                values,
+            },
             Order::Content(Err(Refusal::Forbidden)),
             Order::Content(Ok(vec![1, 2, 3])),
         ];
@@ -156,7 +174,10 @@ mod tests {
 
     #[test]
     fn a_message_which_is_too_long_is_refused_by_both_sides() {
-        let report = Report::Keep { path: "a.txt".into(), content: vec![0; LONGEST_REPORT] };
+        let report = Report::Keep {
+            path: "a.txt".into(),
+            content: vec![0; LONGEST_REPORT],
+        };
         assert!(send(&mut Vec::new(), &report, LONGEST_REPORT).is_err());
         let mut promised = u32::MAX.to_le_bytes().to_vec();
         promised.extend([0; 16]);

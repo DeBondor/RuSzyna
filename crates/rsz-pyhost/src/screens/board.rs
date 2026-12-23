@@ -41,8 +41,8 @@ pub enum Refresh {
 }
 
 impl Refresh {
-    /// As the `updatetime:` of a screen says, in milliseconds, or else the setting of the player. In the original a screen with a
-    /// time of 0 or less is drawn once.
+    /// As the `updatetime:` of a screen says, in milliseconds, or else the setting of the player. In the original a
+    /// screen with a time of 0 or less is drawn once.
     pub fn of_interval(milliseconds: Option<i32>, usual: Duration) -> Self {
         match milliseconds {
             None => Self::Every(usual),
@@ -59,8 +59,8 @@ pub struct ScreenRequest {
     pub script: String,
     /// What the script gets besides the state.
     pub parameters: Values,
-    /// Who owns it, say the vehicle. A script may keep things between two pictures: all screens of one script and one owner have
-    /// them in common, those of different owners don't. (In the original all screens of a script do.)
+    /// Who owns it, say the vehicle. A script may keep things between two pictures: all screens of one script and one
+    /// owner have them in common, those of different owners don't. (In the original all screens of a script do.)
     pub owner: String,
     /// When it is drawn.
     pub refresh: Refresh,
@@ -98,9 +98,21 @@ impl ScreenCommand {
     /// `name;first;second`. What isn't a number counts as 0.
     fn parse(screen: ScreenId, text: &str) -> Option<Self> {
         let mut parts = text.splitn(3, ';');
-        let name = parts.next().filter(|name| !name.is_empty() && name.len() <= 64)?.to_owned();
-        let mut number = || parts.next().and_then(|part| part.trim().parse().ok()).unwrap_or(0);
-        Some(Self { screen, name, parameters: [number(), number()] })
+        let name = parts
+            .next()
+            .filter(|name| !name.is_empty() && name.len() <= 64)?
+            .to_owned();
+        let mut number = || {
+            parts
+                .next()
+                .and_then(|part| part.trim().parse().ok())
+                .unwrap_or(0)
+        };
+        Some(Self {
+            screen,
+            name,
+            parameters: [number(), number()],
+        })
     }
 }
 
@@ -115,7 +127,8 @@ pub struct LogLine {
     pub text: String,
 }
 
-/// How long the pictures of a screen take, as seen from the game: with what is asked for meanwhile, without the time spent waiting.
+/// How long the pictures of a screen take, as seen from the game: with what is asked for meanwhile, without the time
+/// spent waiting.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Timing {
     /// Pictures drawn.
@@ -131,7 +144,9 @@ pub struct Timing {
 impl Timing {
     /// A usual one, leaving out the first.
     pub fn mean(&self) -> Option<Duration> {
-        let rest = u32::try_from(self.pictures.checked_sub(1)?).ok().filter(|&rest| rest > 0)?;
+        let rest = u32::try_from(self.pictures.checked_sub(1)?)
+            .ok()
+            .filter(|&rest| rest > 0)?;
         Some((self.total - self.first) / rest)
     }
 }
@@ -148,9 +163,15 @@ pub(super) struct Job {
 /// What came of it.
 #[derive(Debug)]
 pub(super) enum Outcome {
-    Drawn { picture: Picture, commands: Vec<String> },
+    Drawn {
+        picture: Picture,
+        commands: Vec<String>,
+    },
     /// The script failed, at loading or at drawing.
-    Failed { loading: bool, reason: String },
+    Failed {
+        loading: bool,
+        reason: String,
+    },
     /// The process is gone.
     Lost(Darkness),
 }
@@ -201,7 +222,11 @@ impl Screen {
     fn load(&self) -> f64 {
         match self.request.refresh {
             Refresh::Every(interval) if !self.is_dark() => {
-                let cost = if self.timing.pictures == 0 { UNKNOWN_COST } else { self.timing.last };
+                let cost = if self.timing.pictures == 0 {
+                    UNKNOWN_COST
+                } else {
+                    self.timing.last
+                };
                 cost.as_secs_f64() / interval.as_secs_f64().max(0.02)
             }
             _ => 0.001,
@@ -258,18 +283,24 @@ impl Board {
 
     /// The host for a script which isn't loaded for that owner yet.
     fn host_for(&self, owner: &str) -> usize {
-        // Scripts of one cab use functions of each other: `rozklad_macrosystem_pomorze` one of `newag_lusterka`. The original has
-        // all the scripts in one place, so nobody has noticed.
+        // Scripts of one cab use functions of each other: `rozklad_macrosystem_pomorze` one of `newag_lusterka`. The
+        // original has all the scripts in one place, so nobody has noticed.
         if !owner.is_empty()
             && let Some(neighbour) = self.screens.values().find(|screen| screen.request.owner == owner)
         {
             return neighbour.host;
         }
         let load = |host: usize| {
-            self.screens.values().filter(|screen| screen.host == host).map(Screen::load).sum::<f64>()
+            self.screens
+                .values()
+                .filter(|screen| screen.host == host)
+                .map(Screen::load)
+                .sum::<f64>()
         };
         let hosts = (0..self.dark.len()).map(|host| (self.has_given_up(host), load(host), host));
-        hosts.min_by(|one, other| one.0.cmp(&other.0).then(one.1.total_cmp(&other.1))).map_or(0, |(.., host)| host)
+        hosts
+            .min_by(|one, other| one.0.cmp(&other.0).then(one.1.total_cmp(&other.1)))
+            .map_or(0, |(.., host)| host)
     }
 
     pub fn add(&mut self, request: ScreenRequest) -> ScreenId {
@@ -277,7 +308,14 @@ impl Board {
         let number = self.number();
         if !self.renderers.contains_key(&key) {
             let host = self.host_for(&request.owner);
-            self.renderers.insert(key.clone(), Renderer { number, host, screens: 0 });
+            self.renderers.insert(
+                key.clone(),
+                Renderer {
+                    number,
+                    host,
+                    screens: 0,
+                },
+            );
         }
         let (renderer, host) = match self.renderers.get_mut(&key) {
             Some(renderer) => {
@@ -308,7 +346,9 @@ impl Board {
     }
 
     pub fn remove(&mut self, id: ScreenId) {
-        let Some(screen) = self.screens.remove(&id.0) else { return };
+        let Some(screen) = self.screens.remove(&id.0) else {
+            return;
+        };
         let key = (screen.request.script, screen.request.owner);
         if let Some(renderer) = self.renderers.get_mut(&key) {
             renderer.screens -= 1;
@@ -321,7 +361,9 @@ impl Board {
 
     /// Whether the host has any screen.
     pub fn is_used(&self, host: usize) -> bool {
-        self.screens.values().any(|screen| screen.host == host && !screen.is_dark())
+        self.screens
+            .values()
+            .any(|screen| screen.host == host && !screen.is_dark())
     }
 
     pub fn set_priority(&mut self, id: ScreenId, priority: f32) {
@@ -331,24 +373,32 @@ impl Board {
     }
 
     pub fn touch(&mut self, id: ScreenId, point: [f32; 2]) {
-        if let Some(screen) = self.screens.get_mut(&id.0).filter(|screen| screen.touches.len() < MOST_TOUCHES) {
+        if let Some(screen) = self
+            .screens
+            .get_mut(&id.0)
+            .filter(|screen| screen.touches.len() < MOST_TOUCHES)
+        {
             screen.touches.push(point);
         }
     }
 
-    /// The screens which want values now, those which matter more first. Of those which matter less than the most which are drawn
-    /// at once, none does. A screen whose last order is still being worked on isn't among them, so when there is more to
-    /// do than there is time, all of them become slower and nothing piles up.
+    /// The screens which want values now, those which matter more first. Of those which matter less than the most
+    /// which are drawn at once, none does. A screen whose last order is still being worked on isn't among them, so
+    /// when there is more to do than there is time, all of them become slower and nothing piles up.
     pub fn due(&self, now: Instant) -> Vec<ScreenId> {
         let mut wanted: Vec<_> = self
             .screens
             .iter()
-            .filter(|(_, screen)| screen.is_wanted() && self.dark.get(screen.host).is_some_and(Option::is_none))
+            .filter(|(_, screen)| {
+                screen.is_wanted() && self.dark.get(screen.host).is_some_and(Option::is_none)
+            })
             .collect();
         wanted.sort_by(|(_, one), (_, other)| other.request.priority.total_cmp(&one.request.priority));
         wanted.truncate(self.most_at_once);
         wanted.retain(|(_, screen)| {
-            let is_time = screen.last.is_none_or(|last| now.saturating_duration_since(last) >= screen.interval());
+            let is_time = screen
+                .last
+                .is_none_or(|last| now.saturating_duration_since(last) >= screen.interval());
             let is_paused = screen.not_before.is_some_and(|time| now < time);
             is_time && !is_paused && screen.waiting.is_none() && !screen.is_drawing
         });
@@ -358,14 +408,23 @@ impl Board {
     /// Takes the values for a picture. Gives the host which is to draw it.
     pub fn submit(&mut self, id: ScreenId, state: Arc<Values>, now: Instant) -> Option<usize> {
         let dark = &self.dark;
-        let can_draw = |screen: &&mut Screen| !screen.is_dark() && dark.get(screen.host).is_some_and(Option::is_none);
+        let can_draw =
+            |screen: &&mut Screen| !screen.is_dark() && dark.get(screen.host).is_some_and(Option::is_none);
         let screen = self.screens.get_mut(&id.0).filter(can_draw)?;
         screen.last = Some(now);
         // points of an order which hasn't been begun aren't lost with it
-        let mut touches = screen.waiting.take().map(|waiting| waiting.touches).unwrap_or_default();
+        let mut touches = screen
+            .waiting
+            .take()
+            .map(|waiting| waiting.touches)
+            .unwrap_or_default();
         touches.append(&mut screen.touches);
         touches.truncate(MOST_TOUCHES);
-        screen.waiting = Some(Waiting { state, touches, since: now });
+        screen.waiting = Some(Waiting {
+            state,
+            touches,
+            since: now,
+        });
         Some(screen.host)
     }
 
@@ -382,18 +441,28 @@ impl Board {
         let mut values = screen.request.parameters.clone();
         values.extend(Values::clone(&waiting.state));
         values.set("touches", waiting.touches);
-        Some(Job { screen: ScreenId(number), renderer: screen.renderer, script: screen.request.script.clone(), values })
+        Some(Job {
+            screen: ScreenId(number),
+            renderer: screen.renderer,
+            script: screen.request.script.clone(),
+            values,
+        })
     }
 
     /// The renderers the host can let go.
     pub fn take_forgotten(&mut self, host: usize) -> Vec<u32> {
-        self.forgotten.get_mut(host).map(std::mem::take).unwrap_or_default()
+        self.forgotten
+            .get_mut(host)
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     /// Takes what came of a job.
     pub fn finish(&mut self, id: ScreenId, outcome: Outcome, took: Duration, now: Instant) {
         // it may have been removed meanwhile
-        let Some(screen) = self.screens.get_mut(&id.0) else { return };
+        let Some(screen) = self.screens.get_mut(&id.0) else {
+            return;
+        };
         screen.is_drawing = false;
         if screen.is_dark() {
             // it was struck off for what this picture has cost
@@ -414,11 +483,17 @@ impl Board {
                 timing.last = took;
                 timing.total += took;
                 let room = MOST_COMMANDS.saturating_sub(self.commands.len());
-                self.commands.extend(commands.iter().filter_map(|text| ScreenCommand::parse(id, text)).take(room));
+                self.commands.extend(
+                    commands
+                        .iter()
+                        .filter_map(|text| ScreenCommand::parse(id, text))
+                        .take(room),
+                );
             }
             Outcome::Failed { loading, reason } => {
                 screen.failures += 1;
-                let is_hopeless = loading || screen.request.refresh == Refresh::Once && screen.failures >= PATIENCE;
+                let is_hopeless =
+                    loading || screen.request.refresh == Refresh::Once && screen.failures >= PATIENCE;
                 let is_news = screen.state != ScreenState::Failing(reason.clone());
                 let script = screen.request.script.clone();
                 if is_hopeless {
@@ -431,7 +506,11 @@ impl Board {
                     screen.state = ScreenState::Failing(reason.clone());
                 }
                 if is_news || is_hopeless {
-                    self.log(LogLine { script, fault: true, text: reason });
+                    self.log(LogLine {
+                        script,
+                        fault: true,
+                        text: reason,
+                    });
                 }
             }
             Outcome::Lost(darkness) => self.strike(id, darkness, now),
@@ -440,13 +519,22 @@ impl Board {
 
     /// The process was lost through this screen. The second time soon after the first it is off.
     pub fn strike(&mut self, id: ScreenId, darkness: Darkness, now: Instant) {
-        let Some(screen) = self.screens.get_mut(&id.0) else { return };
-        if screen.last_strike.is_none_or(|last| now.saturating_duration_since(last) > FORGIVEN) {
+        let Some(screen) = self.screens.get_mut(&id.0) else {
+            return;
+        };
+        if screen
+            .last_strike
+            .is_none_or(|last| now.saturating_duration_since(last) > FORGIVEN)
+        {
             screen.strikes = 0;
         }
         screen.strikes += 1;
         screen.last_strike = Some(now);
-        let line = LogLine { script: screen.request.script.clone(), fault: true, text: darkness.detail.clone() };
+        let line = LogLine {
+            script: screen.request.script.clone(),
+            fault: true,
+            text: darkness.detail.clone(),
+        };
         if screen.strikes >= MOST_STRIKES {
             screen.waiting = None;
             screen.state = ScreenState::Dark(darkness);
@@ -462,7 +550,11 @@ impl Board {
             screen.waiting = None;
             screen.is_drawing = false;
         }
-        self.log(LogLine { script: String::new(), fault: true, text: darkness.detail.clone() });
+        self.log(LogLine {
+            script: String::new(),
+            fault: true,
+            text: darkness.detail.clone(),
+        });
         if let Some(dark) = self.dark.get_mut(host) {
             *dark = Some(darkness);
         }
@@ -481,7 +573,11 @@ impl Board {
             screen.failures = 0;
             screen.not_before = None;
             if !matches!(screen.state, ScreenState::Live) {
-                screen.state = if screen.picture.is_some() { ScreenState::Live } else { ScreenState::Waiting };
+                screen.state = if screen.picture.is_some() {
+                    ScreenState::Live
+                } else {
+                    ScreenState::Waiting
+                };
             }
         }
     }

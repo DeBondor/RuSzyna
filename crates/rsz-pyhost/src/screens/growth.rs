@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Which screen the memory of a process went to. The one that happens to be drawn when there is no more isn't the one to blame.
+//! Which screen the memory of a process went to. The one that happens to be drawn when there is no more isn't the one
+//! to blame.
 
 use std::collections::HashMap;
 
@@ -15,13 +16,18 @@ pub(super) struct Growth {
 impl Growth {
     /// Of a process which has so much before the first picture.
     pub fn from(memory: u64) -> Self {
-        Self { memory, renderers: HashMap::new() }
+        Self {
+            memory,
+            renderers: HashMap::new(),
+        }
     }
 
     /// The renderer has drawn that screen, and the process has so much memory now.
     pub fn count(&mut self, renderer: u32, screen: ScreenId, memory: u64) {
         let of = self.renderers.entry(renderer).or_insert((screen, 0));
-        let more = i64::try_from(memory).unwrap_or(i64::MAX).saturating_sub_unsigned(self.memory);
+        let more = i64::try_from(memory)
+            .unwrap_or(i64::MAX)
+            .saturating_sub_unsigned(self.memory);
         *of = (screen, of.1.saturating_add(more));
         self.memory = memory;
     }
@@ -33,7 +39,10 @@ impl Growth {
 
     /// The screen most of the memory went to.
     pub fn largest(&self) -> Option<ScreenId> {
-        self.renderers.values().max_by_key(|&&(screen, grown)| (grown, screen)).map(|&(screen, _)| screen)
+        self.renderers
+            .values()
+            .max_by_key(|&&(screen, grown)| (grown, screen))
+            .map(|&(screen, _)| screen)
     }
 }
 

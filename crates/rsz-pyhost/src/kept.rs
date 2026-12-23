@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Files the scripts write: how far a vehicle has gone, the book of a locomotive. They come here instead of into the folder of the
-//! game, are read by the scripts from here, and lie in a folder of the player's between two games.
+//! Files the scripts write: how far a vehicle has gone, the book of a locomotive. They come here instead of into the
+//! folder of the game, are read by the scripts from here, and lie in a folder of the player's between two games.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -36,12 +36,18 @@ pub struct KeptFiles {
 impl KeptFiles {
     /// Keeps them only as long as the game runs.
     pub fn in_memory() -> Self {
-        Self { folder: None, known: Mutex::default() }
+        Self {
+            folder: None,
+            known: Mutex::default(),
+        }
     }
 
     /// Keeps them in a folder of the player's.
     pub fn in_folder(folder: UserDir) -> Self {
-        Self { folder: Some(folder), known: Mutex::default() }
+        Self {
+            folder: Some(folder),
+            known: Mutex::default(),
+        }
     }
 
     fn known(&self) -> MutexGuard<'_, Known> {
@@ -51,16 +57,24 @@ impl KeptFiles {
     /// Whether a script may have a file or folder there.
     pub(crate) fn is_place(path: &VfsPath) -> bool {
         let key = path.key();
-        key == PLAYER || key.split_once('/').is_some_and(|(top, _)| matches!(top, PLAYER | "dynamic" | "scripts" | "python"))
+        key == PLAYER
+            || key
+                .split_once('/')
+                .is_some_and(|(top, _)| matches!(top, PLAYER | "dynamic" | "scripts" | "python"))
     }
 
     fn is_file(path: &VfsPath) -> bool {
-        Self::is_place(path) && path.extension().is_some_and(|extension| EXTENSIONS.contains(&extension))
+        Self::is_place(path)
+            && path
+                .extension()
+                .is_some_and(|extension| EXTENSIONS.contains(&extension))
     }
 
     /// Takes a file of a script. An error says why not.
     pub(crate) fn keep(&self, path: &str, content: Vec<u8>) -> Result<(), &'static str> {
-        let path = inside(path).filter(Self::is_file).ok_or("a screen must not write there")?;
+        let path = inside(path)
+            .filter(Self::is_file)
+            .ok_or("a screen must not write there")?;
         if content.len() > LONGEST {
             return Err("it is too long");
         }
@@ -69,7 +83,8 @@ impl KeptFiles {
             return Err("there are too many files");
         }
         let old = known.files.insert(path.key().to_owned(), Some(content));
-        if old.is_none_or(|old| known.files.get(path.key()) != Some(&old)) && !known.changed.iter().any(|name| name == path.key())
+        if old.is_none_or(|old| known.files.get(path.key()) != Some(&old))
+            && !known.changed.iter().any(|name| name == path.key())
         {
             known.changed.push(path.key().to_owned());
         }
@@ -106,13 +121,26 @@ impl KeptFiles {
             return Vec::new();
         }
         let mut names: Vec<String> = match &self.folder {
-            Some(disk) => disk.list(folder.key()).into_iter().flatten().map(|entry| entry.name).collect(),
+            Some(disk) => disk
+                .list(folder.key())
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.name)
+                .collect(),
             None => Vec::new(),
         };
         let known = self.known();
-        let within = known.files.iter().filter(|(_, content)| content.is_some()).filter_map(|(path, _)| {
-            path.strip_prefix(folder.key())?.strip_prefix('/')?.split('/').next().map(str::to_owned)
-        });
+        let within = known
+            .files
+            .iter()
+            .filter(|(_, content)| content.is_some())
+            .filter_map(|(path, _)| {
+                path.strip_prefix(folder.key())?
+                    .strip_prefix('/')?
+                    .split('/')
+                    .next()
+                    .map(str::to_owned)
+            });
         names.extend(within);
         names.sort_unstable();
         names.dedup();
@@ -121,11 +149,16 @@ impl KeptFiles {
 
     /// Writes what has changed to the disk. An error of the disk is told once, and the file stays in memory.
     pub(crate) fn save(&self) -> Vec<String> {
-        let Some(folder) = &self.folder else { return Vec::new() };
+        let Some(folder) = &self.folder else {
+            return Vec::new();
+        };
         let changed = {
             let mut known = self.known();
             let changed = std::mem::take(&mut known.changed);
-            changed.into_iter().filter_map(|path| Some((known.files.get(&path)?.clone()?, path))).collect::<Vec<_>>()
+            changed
+                .into_iter()
+                .filter_map(|path| Some((known.files.get(&path)?.clone()?, path)))
+                .collect::<Vec<_>>()
         };
         changed
             .into_iter()
@@ -147,13 +180,21 @@ mod tests {
         let folder = crate::tests::folder();
         let open = || KeptFiles::in_folder(UserDir::open(folder.path(), &[]).unwrap());
         let kept = open();
-        kept.keep("./dynamic/PKP/ep09/kilometry/a_przebieg.txt", b"7".to_vec()).unwrap();
+        kept.keep("./dynamic/PKP/ep09/kilometry/a_przebieg.txt", b"7".to_vec())
+            .unwrap();
         kept.keep("player/MaSzyna/book.json", b"{}".to_vec()).unwrap();
         assert_eq!(kept.save(), Vec::<String>::new());
 
         let kept = open();
-        assert_eq!(kept.read(&path("dynamic/pkp/ep09/kilometry/a_przebieg.txt")).as_deref(), Some(b"7".as_slice()));
-        assert_eq!(kept.names(&path("dynamic/pkp/ep09/kilometry")), ["a_przebieg.txt"]);
+        assert_eq!(
+            kept.read(&path("dynamic/pkp/ep09/kilometry/a_przebieg.txt"))
+                .as_deref(),
+            Some(b"7".as_slice())
+        );
+        assert_eq!(
+            kept.names(&path("dynamic/pkp/ep09/kilometry")),
+            ["a_przebieg.txt"]
+        );
         assert_eq!(kept.names(&path("player")), ["maszyna"]);
         assert_eq!(kept.read(&path("player/maszyna/other.json")), None);
     }

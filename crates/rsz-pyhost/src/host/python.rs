@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The interpreter of the player's installation as a library loaded while running, so that nothing of Python is needed to
-//! build. Only functions of the limited interface are used, which every version from 3.14 on has.
+//! The interpreter of the player's installation as a library loaded while running, so that nothing of Python is
+//! needed to build. Only functions of the limited interface are used, which every version from 3.14 on has.
 //!
-//! `unsafe`, since a library in C is called: every pointer here is an object of the interpreter, only touched by the thread
-//! which holds its lock. The process has one thread of its own, which holds it always.
+//! `unsafe`, since a library in C is called: every pointer here is an object of the interpreter, only touched by the
+//! thread which holds its lock. The process has one thread of its own, which holds it always.
 #![allow(unsafe_code, non_snake_case)]
 
 use std::ffi::{CStr, CString, c_char, c_int, c_longlong, c_void};
@@ -102,8 +102,8 @@ api! {
 /// A function the scripts can call: the arguments, and the result or the text of an `OSError` with its number.
 pub(super) type Native<S> = fn(&S, &Python, &Arguments) -> Result<Object, (i64, String)>;
 
-/// An object of the interpreter with a reference of its own. It is let go by [`Python::release`]; one which isn't is lost, not
-/// broken.
+/// An object of the interpreter with a reference of its own. It is let go by [`Python::release`]; one which isn't is
+/// lost, not broken.
 #[derive(Clone, Copy)]
 #[must_use = "a reference which has to be given away or released"]
 pub(super) struct Object(NonNull<c_void>);
@@ -156,18 +156,21 @@ struct Context<S> {
 const CAPSULE: &CStr = c"ruszyna";
 
 unsafe extern "C" fn trampoline<S>(capsule: Raw, tuple: Raw) -> Raw {
-    // The capsule was made by `Python::function`, and its context lives as long as the process. To find the interpreter one
-    // has to read the capsule, and to read the capsule one needs the interpreter: so the address of the function which
-    // reads it stands before the context.
+    // The capsule was made by `Python::function`, and its context lives as long as the process. To find the
+    // interpreter one has to read the capsule, and to read the capsule one needs the interpreter: so the address of
+    // the function which reads it stands before the context.
     READER.with(|reader| {
-        let Some(read) = reader.get() else { return null_mut() };
+        let Some(read) = reader.get() else {
+            return null_mut();
+        };
         // SAFETY: a capsule of ours.
         let context = unsafe { read(capsule, CAPSULE.as_ptr()) }.cast::<Context<S>>();
         if context.is_null() {
             return null_mut();
         }
         // SAFETY: made by `function` with this very `S`, never freed.
-        let (python, state, function) = unsafe { (&*(*context).python, &*(*context).state, (*context).function) };
+        let (python, state, function) =
+            unsafe { (&*(*context).python, &*(*context).state, (*context).function) };
         match function(state, python, &Arguments { python, tuple }) {
             Ok(object) => object.0.as_ptr(),
             Err((number, text)) => {
@@ -223,8 +226,8 @@ impl Python {
     /// # Safety
     /// `config` is a live `PyInitConfig`.
     unsafe fn configure(&self, config: *mut c_void, home: &Path, modules: &[String]) -> Result<(), String> {
-        // isolated from the variables and the folders of the player from the start; `site` would run `.pth` files, which old
-        // installations of the game have left behind
+        // isolated from the variables and the folders of the player from the start; `site` would run `.pth` files,
+        // which old installations of the game have left behind
         let numbers = [
             (c"site_import", 0),
             (c"write_bytecode", 0),
@@ -242,13 +245,22 @@ impl Python {
             }
         }
         let home = c_text(&home.to_string_lossy())?;
-        for name in [c"home", c"prefix", c"base_prefix", c"exec_prefix", c"base_exec_prefix"] {
+        for name in [
+            c"home",
+            c"prefix",
+            c"base_prefix",
+            c"exec_prefix",
+            c"base_exec_prefix",
+        ] {
             // SAFETY: as above.
             if unsafe { (self.api.PyInitConfig_SetStr)(config, name.as_ptr(), home.as_ptr()) } != 0 {
                 return Err(format!("it knows no option {name:?}"));
             }
         }
-        let modules = modules.iter().map(|folder| c_text(folder)).collect::<Result<Vec<_>, _>>()?;
+        let modules = modules
+            .iter()
+            .map(|folder| c_text(folder))
+            .collect::<Result<Vec<_>, _>>()?;
         let pointers: Vec<_> = modules.iter().map(|folder| folder.as_ptr()).collect();
         // SAFETY: as above, with a list of as many texts as said.
         let result = unsafe {
@@ -302,7 +314,9 @@ impl Python {
     }
 
     fn raise(&self, number: i64, text: &str) {
-        let Ok(arguments) = self.tuple(&[self.integer(number), self.text(text)]) else { return };
+        let Ok(arguments) = self.tuple(&[self.integer(number), self.text(text)]) else {
+            return;
+        };
         // SAFETY: the class is alive as long as the interpreter; the arguments are a tuple, of which the class is made.
         unsafe { (self.api.PyErr_SetObject)(*self.api.os_error, arguments.0.as_ptr()) };
         self.release(arguments);
@@ -319,7 +333,11 @@ impl Python {
             for &(name, object) in given {
                 self.put(globals, name, Ok(object))?;
             }
-            let code = self.object((self.api.Py_CompileString)(source.as_ptr(), name.as_ptr(), WHOLE_FILE))?;
+            let code = self.object((self.api.Py_CompileString)(
+                source.as_ptr(),
+                name.as_ptr(),
+                WHOLE_FILE,
+            ))?;
             let raw = globals.0.as_ptr();
             let result = self.object((self.api.PyEval_EvalCode)(code.0.as_ptr(), raw, raw));
             self.release(code);
@@ -347,7 +365,11 @@ impl Python {
         state: &'static S,
         function: Native<S>,
     ) -> Result<Object, String> {
-        let context = Box::leak(Box::new(Context { python: self, state, function }));
+        let context = Box::leak(Box::new(Context {
+            python: self,
+            state,
+            function,
+        }));
         let method = Box::leak(Box::new(Method {
             name: name.as_ptr(),
             function: trampoline::<S>,
@@ -361,7 +383,11 @@ impl Python {
                 CAPSULE.as_ptr(),
                 null(),
             ))?;
-            let result = self.object((self.api.PyCFunction_NewEx)(method, capsule.0.as_ptr(), null_mut()));
+            let result = self.object((self.api.PyCFunction_NewEx)(
+                method,
+                capsule.0.as_ptr(),
+                null_mut(),
+            ));
             self.release(capsule);
             result
         }
@@ -499,13 +525,22 @@ impl Python {
                 self.forget_error();
                 return None;
             }
-            Some(std::slice::from_raw_parts(start.cast::<u8>(), usize::try_from(size).ok()?))
+            Some(std::slice::from_raw_parts(
+                start.cast::<u8>(),
+                usize::try_from(size).ok()?,
+            ))
         }
     }
 
     /// The items of a tuple, borrowed from it.
     pub fn items(&self, tuple: Object) -> Items<'_> {
-        Items(Arguments { python: self, tuple: tuple.0.as_ptr() }, tuple)
+        Items(
+            Arguments {
+                python: self,
+                tuple: tuple.0.as_ptr(),
+            },
+            tuple,
+        )
     }
 }
 
@@ -536,7 +571,9 @@ impl Items<'_> {
 
     /// The texts of a list; what isn't a text is left out.
     pub fn texts(&self, index: usize) -> Vec<String> {
-        let Some(list) = self.0.raw(index) else { return Vec::new() };
+        let Some(list) = self.0.raw(index) else {
+            return Vec::new();
+        };
         let api = &self.0.python.api;
         // SAFETY: a live object; the items are borrowed from it, and nothing runs meanwhile which could change it.
         unsafe {
@@ -547,7 +584,11 @@ impl Items<'_> {
             (0..size.max(0))
                 .filter_map(|index| {
                     let item = (api.PyList_GetItem)(list, index);
-                    if item.is_null() { None } else { self.0.python.text_of(item) }
+                    if item.is_null() {
+                        None
+                    } else {
+                        self.0.python.text_of(item)
+                    }
                 })
                 .collect()
         }

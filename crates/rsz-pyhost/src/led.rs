@@ -11,9 +11,9 @@ const RADIUS: usize = 4;
 /// The longest side of a display.
 const LONGEST_SIDE: usize = 4096;
 
-/// Makes the picture of a display, 4 bytes for a pixel, from one with a pixel for a diode: every diode becomes 2 x 2 pixels, of
-/// which those to the right and below are darker, in a black frame 1 pixel wide. With `bloom` a diode also gets the light of
-/// those around it. Gives nothing when the sizes don't fit the pixels.
+/// Makes the picture of a display, 4 bytes for a pixel, from one with a pixel for a diode: every diode becomes 2 x 2
+/// pixels, of which those to the right and below are darker, in a black frame 1 pixel wide. With `bloom` a diode also
+/// gets the light of those around it. Gives nothing when the sizes don't fit the pixels.
 pub fn post(pixels: &[u8], width: usize, height: usize, bloom: bool) -> Option<Vec<u8>> {
     let sides = 1..=LONGEST_SIDE;
     if !sides.contains(&width) || !sides.contains(&height) || pixels.len() != width * height * 4 {
@@ -22,7 +22,12 @@ pub fn post(pixels: &[u8], width: usize, height: usize, bloom: bool) -> Option<V
     let light = if bloom {
         glow(pixels, width, height)
     } else {
-        pixels.chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2]].map(f64::from)).collect()
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[red, green, blue, _]| [red, green, blue].map(f64::from))
+            .collect()
     };
 
     let (wide, high) = (width * 2 + 2, height * 2 + 2);
@@ -32,8 +37,13 @@ pub fn post(pixels: &[u8], width: usize, height: usize, bloom: bool) -> Option<V
     for (y, row) in light.chunks_exact(width).enumerate() {
         for lower in 0..2 {
             let start = ((y * 2 + lower + 1) * wide + 1) * 4;
-            for (pair, diode) in picture[start..start + width * 8].chunks_exact_mut(8).zip(row) {
-                for (right, pixel) in pair.chunks_exact_mut(4).enumerate() {
+            for (pair, diode) in picture[start..start + width * 8]
+                .as_chunks_mut::<8>()
+                .0
+                .iter_mut()
+                .zip(row)
+            {
+                for (right, pixel) in pair.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                     for (byte, light) in pixel.iter_mut().zip(diode) {
                         // cut off, then held to a byte, as Python and Pillow do
                         *byte = (light * shades[lower + right]) as u8;
@@ -47,9 +57,9 @@ pub fn post(pixels: &[u8], width: usize, height: usize, bloom: bool) -> Option<V
 
 /// The light every diode shows, in whole numbers, which may be over 255.
 ///
-/// The original gathers for each diode the light of those around it, column by column. Here each lit diode gives its light to
-/// those around it, in the same order, so that every sum is made of the same numbers one after another and comes out the
-/// same to the last bit; the dark ones, which are most of a display, add nothing and are passed over.
+/// The original gathers for each diode the light of those around it, column by column. Here each lit diode gives its
+/// light to those around it, in the same order, so that every sum is made of the same numbers one after another and
+/// comes out the same to the last bit; the dark ones, which are most of a display, add nothing and are passed over.
 fn glow(pixels: &[u8], width: usize, height: usize) -> Vec<[f64; 3]> {
     let mut sums = vec![[0.0; 3]; width * height];
     let squares = [0_usize, 1, 2, 3, 4].map(|distance| (distance * distance) as f64);

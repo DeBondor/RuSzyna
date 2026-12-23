@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/destinations.cpp, utilities/dictionary.cpp, model/Texture.cpp
-//! Textures made by a script, named `make:<script>?<parameters>`, and the signs with the destination, which are most of them.
+//! Textures made by a script, named `make:<script>?<parameters>`, and the signs with the destination, which are most
+//! of them.
 
 use rsz_scenery::timetable::station_ascii;
 use rsz_vehicle_def::screens::{DestinationSign, Language, Sharing, is_inside};
@@ -26,8 +27,8 @@ pub struct MadeTexture {
 }
 
 impl MadeTexture {
-    /// Takes the name of a texture apart. Nothing when it isn't one a Python script makes, or when its script would be outside of
-    /// the folder of the game. Before it is made, a texture is a grey of 2 x 2 pixels, `C0C0C0`.
+    /// Takes the name of a texture apart. Nothing when it isn't one a Python script makes, or when its script would
+    /// be outside of the folder of the game. Before it is made, a texture is a grey of 2 x 2 pixels, `C0C0C0`.
     pub fn parse(name: &str) -> Option<Self> {
         let name = name.strip_prefix(SCHEME)?.trim_start_matches(['/', '\\']);
         // the original takes what stands before the first `?` and after the last one
@@ -52,11 +53,15 @@ impl MadeTexture {
 
     /// The vehicle whose timetable the script is given.
     pub fn timetable_of(&self) -> Option<&str> {
-        self.parameters.iter().rev().find(|(key, _)| key == TIMETABLE).map(|(_, vehicle)| vehicle.as_str())
+        self.parameters
+            .iter()
+            .rev()
+            .find(|(key, _)| key == TIMETABLE)
+            .map(|(_, vehicle)| vehicle.as_str())
     }
 
-    /// The values the script gets; `journey` is the timetable of [`timetable_of`](Self::timetable_of), when that vehicle is there and
-    /// somebody drives it.
+    /// The values the script gets; `journey` is the timetable of [`timetable_of`](Self::timetable_of), when that
+    /// vehicle is there and somebody drives it.
     pub fn values(&self, journey: Option<&Journey>) -> Values {
         let mut values = Values::default();
         for (key, value) in &self.parameters {
@@ -96,11 +101,11 @@ pub struct SignOwner<'a> {
     pub train: Option<&'a str>,
 }
 
-/// The name of the texture for the sign of a vehicle whose train goes to `station` with the number `train`. Nothing: the sign stays
-/// blank.
+/// The name of the texture for the sign of a vehicle whose train goes to `station` with the number `train`. Nothing:
+/// the sign stays blank.
 ///
-/// `find` looks for a texture of that name in the folder of the vehicle and gives the name to load it by. A vehicle with four
-/// textures of its own skin keeps them, and is not to be asked for.
+/// `find` looks for a texture of that name in the folder of the vehicle and gives the name to load it by. A vehicle
+/// with four textures of its own skin keeps them, and is not to be asked for.
 pub fn destination_texture(
     owner: &SignOwner,
     sign: Option<&DestinationSign>,
@@ -108,17 +113,23 @@ pub fn destination_texture(
     station: &str,
     find: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
-    let given = [train, station].into_iter().filter(|name| !name.is_empty()).find_map(|name| {
-        if name.starts_with(SCHEME) {
-            return Some(name.to_owned());
-        }
-        let name = station_ascii(name);
-        find(&format!("{name}@{}", owner.type_name).to_lowercase()).or_else(|| find(&name.to_lowercase()))
-    });
+    let given = [train, station]
+        .into_iter()
+        .filter(|name| !name.is_empty())
+        .find_map(|name| {
+            if name.starts_with(SCHEME) {
+                return Some(name.to_owned());
+            }
+            let name = station_ascii(name);
+            find(&format!("{name}@{}", owner.type_name).to_lowercase()).or_else(|| find(&name.to_lowercase()))
+        });
     if given.is_some() {
         return given;
     }
-    let script = sign?.scripts.iter().find(|script| script.language == Language::Python)?;
+    let script = sign?
+        .scripts
+        .iter()
+        .find(|script| script.language == Language::Python)?;
     if train == NONE || script.script.is_empty() {
         // a timetable which is empty or broken
         return None;
@@ -140,8 +151,9 @@ pub fn destination_texture(
     Some(name)
 }
 
-/// Whether a sign shows its destination now, or its blank background. One without a light is a board, and stays until somebody
-/// changes it. One with a light needs the low voltage, and somebody who drives the train: it is dark on carriages left on a siding.
+/// Whether a sign shows its destination now, or its blank background. One without a light is a board, and stays until
+/// somebody changes it. One with a light needs the low voltage, and somebody who drives the train: it is dark on
+/// carriages left on a siding.
 pub fn shows_destination(has_light: bool, has_low_voltage: bool, has_driver: bool) -> bool {
     !has_light || has_low_voltage && has_driver
 }
@@ -161,15 +173,23 @@ mod tests {
             parameters: vec![("tex".to_owned(), "Red".to_owned())],
             ..SignScript::default()
         };
-        DestinationSign { scripts: vec![script], background: None }
+        DestinationSign {
+            scripts: vec![script],
+            background: None,
+        }
     }
 
-    const OWNER: SignOwner =
-        SignOwner { name: "wagon 7", type_name: "111A", driven_from: "ep07-001", train: Some("1234") };
+    const OWNER: SignOwner = SignOwner {
+        name: "wagon 7",
+        type_name: "111A",
+        driven_from: "ep07-001",
+        train: Some("1234"),
+    };
 
     #[test]
     fn a_name_is_taken_apart_as_in_the_original() {
-        let made = MadeTexture::parse("make:/Scripts/Board?$timetable=ep07-001&_ID1=1234&Tex=Red&flag").unwrap();
+        let made =
+            MadeTexture::parse("make:/Scripts/Board?$timetable=ep07-001&_ID1=1234&Tex=Red&flag").unwrap();
         assert_eq!(made.script, "scripts/board");
         assert_eq!(made.timetable_of(), Some("ep07-001"));
         let values = made.values(None);
@@ -178,9 +198,23 @@ mod tests {
         assert_eq!(text("tex"), Some(Value::from("Red")));
         assert_eq!(text("flag"), Some(Value::from("flag")));
         assert_eq!(values.len(), 3);
-        assert_eq!(MadeTexture::parse("make:a?x=1?y=2").unwrap().values(None).get("y"), Some(&Value::from("2")));
+        assert_eq!(
+            MadeTexture::parse("make:a?x=1?y=2")
+                .unwrap()
+                .values(None)
+                .get("y"),
+            Some(&Value::from("2"))
+        );
         assert_eq!(MadeTexture::parse("make:a").unwrap().values(None).len(), 0);
-        for name in ["textures/a", "make:a.lua?x", "make:b.wasm", "make:../a?x", "make:c:/a", "make:", "make:?x"] {
+        for name in [
+            "textures/a",
+            "make:a.lua?x",
+            "make:b.wasm",
+            "make:../a?x",
+            "make:c:/a",
+            "make:",
+            "make:?x",
+        ] {
             assert_eq!(MadeTexture::parse(name), None, "{name}");
         }
     }
@@ -189,8 +223,17 @@ mod tests {
     fn the_timetable_stands_where_its_parameter_does() {
         let mut journey = Journey::default();
         journey.timetable.train = "of the timetable".to_owned();
-        let of = |name: &str| MadeTexture::parse(name).unwrap().values(Some(&journey)).get("trainnumber").cloned();
-        assert_eq!(of("make:a?trainnumber=1&$timetable=x"), Some(Value::from("of the timetable")));
+        let of = |name: &str| {
+            MadeTexture::parse(name)
+                .unwrap()
+                .values(Some(&journey))
+                .get("trainnumber")
+                .cloned()
+        };
+        assert_eq!(
+            of("make:a?trainnumber=1&$timetable=x"),
+            Some(Value::from("of the timetable"))
+        );
         assert_eq!(of("make:a?$timetable=x&trainnumber=1"), Some(Value::from("1")));
     }
 
@@ -204,9 +247,15 @@ mod tests {
             .unwrap()
         };
         assert_eq!(found(&["1234", "lodz kaliska"]), "found 1234");
-        assert_eq!(found(&["lodz kaliska", "lodz kaliska@111a"]), "found lodz kaliska@111a");
+        assert_eq!(
+            found(&["lodz kaliska", "lodz kaliska@111a"]),
+            "found lodz kaliska@111a"
+        );
         assert_eq!(found(&["lodz kaliska"]), "found lodz kaliska");
-        assert_eq!(found(&[]), "make:dynamic/pkp/a/board?$timetable=ep07-001&_id1=1234&tex=Red");
+        assert_eq!(
+            found(&[]),
+            "make:dynamic/pkp/a/board?$timetable=ep07-001&_id1=1234&tex=Red"
+        );
         let given = destination_texture(&OWNER, None, "make:x?a=1", "", |_| None);
         assert_eq!(given.as_deref(), Some("make:x?a=1"));
     }
@@ -216,11 +265,25 @@ mod tests {
         let of = |sharing| destination_texture(&OWNER, Some(&sign(sharing)), "1234", "", |_| None).unwrap();
         assert!(of(Sharing::None).contains("&_id1=1234&_id2=wagon 7&tex=Red"));
         assert!(of(Sharing::Type).contains("&_id2=111A&"));
-        assert_eq!(destination_texture(&OWNER, Some(&sign(Sharing::All)), NONE, "", |_| None), None);
+        assert_eq!(
+            destination_texture(&OWNER, Some(&sign(Sharing::All)), NONE, "", |_| None),
+            None
+        );
         assert_eq!(destination_texture(&OWNER, None, "1234", "x", |_| None), None);
         let alone = SignOwner { train: None, ..OWNER };
         let name = destination_texture(&alone, Some(&sign(Sharing::All)), "1", "", |_| None).unwrap();
         assert!(name.contains("&_id1=none"));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn no_name_leads_out_of_the_game(name in "(make:)?[a-zA-Z0-9./\\\\:?&=$ą ]{0,40}") {
+            let Some(made) = MadeTexture::parse(&name) else { return Ok(()) };
+            proptest::prop_assert!(is_inside(&made.script));
+            let values = made.values(Some(&Journey::default()));
+            proptest::prop_assert!(values.len() <= name.matches('&').count() + 1 + 16);
+            made.request(1.0);
+        }
     }
 
     #[test]
