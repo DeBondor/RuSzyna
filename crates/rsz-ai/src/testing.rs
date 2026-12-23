@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_core::{EventId, InstanceId, MemCellId, VehicleId};
-use rsz_events::{Events, Linker, Moment, Options, Program};
+use rsz_events::{Events, Linker, Options, Program};
 use rsz_physics::rig::wagon;
 use rsz_physics::{FrameTime, VehicleCommand};
 use rsz_scenery::Scenery;
@@ -75,7 +75,6 @@ pub(crate) struct Yard {
     pub clock: Clock,
     pub grip: f64,
     pub brightness: f64,
-    now: f64,
 }
 
 /// A straight track along +z between two places, with these words after its shape.
@@ -178,7 +177,6 @@ impl Yard {
             },
             grip: 1.0,
             brightness: 1.0,
-            now: 0.0,
         }
     }
 
@@ -353,36 +351,8 @@ impl Yard {
     /// A step of the vehicles and of the events.
     pub fn step(&mut self) -> Report {
         let frame = FrameTime::of_steps(2);
-        self.now += frame.total();
         let mut around = Surroundings::of(&mut self.network, &mut self.wires);
         self.vehicles.step(&mut around, frame)
-    }
-
-    /// Runs what waits in the queue of the events.
-    pub fn run_events(&mut self) {
-        struct Nobody;
-        impl rsz_events::World for Nobody {
-            fn vehicles_on(&self, _: rsz_core::TrackId) -> Vec<VehicleId> {
-                Vec::new()
-            }
-            fn has_driver(&self, _: VehicleId) -> bool {
-                false
-            }
-            fn driver_in_charge(&self, _: VehicleId) -> Option<VehicleId> {
-                None
-            }
-            fn apply(&mut self, _: rsz_events::Effect) {}
-        }
-        self.now += 1.0;
-        self.events.begin_step(
-            &mut Nobody,
-            Moment {
-                now: self.now,
-                dt: 1.0,
-                ..Moment::default()
-            },
-        );
-        self.events.finish_step(&mut Nobody, &[]);
     }
 
     /// A memory cell says something else now.

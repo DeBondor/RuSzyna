@@ -53,6 +53,7 @@ pub mod table;
 mod testing;
 #[cfg(test)]
 mod tests;
+pub mod texts;
 pub mod told;
 pub mod track_end;
 mod unported;
