@@ -6,7 +6,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use proptest::prelude::*;
-use rsz_net::bounded::Text;
 use rsz_net::content::Manifest;
 use rsz_net::{Host, HostConfig, NetConfig, Reach};
 use rsz_vfs::{Layer, LayerSource, UserDir, Vfs};
@@ -113,7 +112,7 @@ fn looking_at_a_session_on_this_computer() {
     let vfs = view(folder.path(), None);
     let config = HostConfig {
         content: offered(&vfs, &[]).content,
-        scenario: Text::new("$try.scn").unwrap(),
+        scenario: "$try.scn".to_owned(),
         password: Some("open".to_owned()),
         ..HostConfig::default()
     };
@@ -147,7 +146,7 @@ fn the_invitation_of_a_game() {
 
 fn link(number: u8) -> String {
     let key = format!("{number:02x}").repeat(32);
-    format!("ruszyna://{key}?at=192.0.2.{number}:7000")
+    format!("ruszyna://join/{key}?at=192.0.2.{number}:7000")
 }
 
 #[test]
@@ -203,6 +202,6 @@ proptest! {
     fn any_list_is_read(text in "\\PC*", bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
         read_list(&text);
         read_list(&String::from_utf8_lossy(&bytes));
-        read_list(&format!("ruszyna://{text}\n{text} {text}"));
+        read_list(&format!("ruszyna://join/{text}\n{text} {text}"));
     }
 }

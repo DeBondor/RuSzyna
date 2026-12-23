@@ -97,6 +97,12 @@ impl DriverGuard {
         self.crashed.iter().map(String::as_str)
     }
 
+    /// What any driver has crashed on, for a list of what is wrong.
+    pub fn known(dir: &UserDir) -> Result<Vec<String>> {
+        let names: BTreeSet<String> = read(dir, CRASHED)?.into_iter().map(|(_, key)| key).collect();
+        Ok(names.into_iter().collect())
+    }
+
     /// Forgets everything known of all drivers, so that all is tried again.
     pub fn forget(dir: &UserDir) -> Result<()> {
         for file in [CRASHED, SUSPECTS, ATTEMPT] {

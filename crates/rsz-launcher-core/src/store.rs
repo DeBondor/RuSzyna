@@ -56,3 +56,29 @@ pub(crate) fn read_or_set_aside<T: Default>(
         }
     }
 }
+
+/// The files below a folder, by their paths from it. The first two hundred will do for a list.
+pub(crate) fn files_below(folder: &std::path::Path) -> Vec<String> {
+    const MOST: usize = 200;
+    const DEEPEST: usize = 8;
+    let mut files = Vec::new();
+    let mut folders = vec![(folder.to_owned(), String::new(), 0)];
+    while let Some((folder, prefix, depth)) = folders.pop() {
+        let mut entries: Vec<_> = std::fs::read_dir(folder).into_iter().flatten().flatten().collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            let Ok(kind) = entry.file_type() else { continue };
+            let Ok(name) = entry.file_name().into_string() else { continue };
+            // a link isn't followed: it could lead anywhere
+            if kind.is_dir() && depth < DEEPEST {
+                folders.push((entry.path(), format!("{prefix}{name}/"), depth + 1));
+            } else if kind.is_file() {
+                files.push(format!("{prefix}{name}"));
+            }
+            if files.len() >= MOST {
+                return files;
+            }
+        }
+    }
+    files
+}

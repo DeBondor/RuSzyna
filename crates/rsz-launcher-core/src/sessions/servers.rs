@@ -67,10 +67,11 @@ impl Servers {
                 super::read_invitation(&server.invitation)?;
             }
             let name = clean(&server.name);
+            let full = all.len() >= MOST;
             match all.iter_mut().find(|known| place(&known.invitation) == place_of) {
                 Some(known) if name.is_empty() => known.invitation = server.invitation.trim().to_owned(),
                 Some(known) => known.name = name,
-                None if all.len() >= MOST => return Err(say!("servers.too_many", most = MOST).into()),
+                None if full => return Err(say!("servers.too_many", most = MOST).into()),
                 None => all.push(Server { name, invitation: server.invitation.trim().to_owned() }),
             }
         }

@@ -23,6 +23,7 @@ rsz-scenery.workspace = true
 rsz-texture.workspace = true
 rsz-input.workspace = true
 rsz-net.workspace = true
+rsz-check.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
