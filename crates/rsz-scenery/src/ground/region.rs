@@ -148,9 +148,7 @@ fn read_shape(bytes: &mut Bytes<'_>) -> Option<Option<GroundShape>> {
     if !visible {
         return Some(None);
     }
-    let vertices = content
-        .chunks_exact(size)
-        .filter_map(read_vertex);
+    let vertices = content.chunks_exact(size).filter_map(read_vertex);
     Some(Some(GroundShape {
         surface: Surface {
             material,

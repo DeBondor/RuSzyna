@@ -144,7 +144,12 @@ impl TerrainFile {
                     range_max: range(ranges[1]),
                 },
                 origin: square.middle(),
-                vertices: content.as_chunks::<VERTEX>().0.iter().filter_map(|vertex| read_vertex(vertex)).collect(),
+                vertices: content
+                    .as_chunks::<VERTEX>()
+                    .0
+                    .iter()
+                    .filter_map(|vertex| read_vertex(vertex))
+                    .collect(),
             });
         }
         Some(())

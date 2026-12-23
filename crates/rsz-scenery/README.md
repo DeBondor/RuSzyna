@@ -100,9 +100,9 @@ Measured with 24 threads on a machine busy with other work, one after another, t
 | given away, now: result, peak | 11, 251 MB | 109, 251 MB | 71, 206 MB | 395, 667 MB |
 | all kept, before: result, peak | 736, 1128 MB | 1052, 1391 MB | 1295, 1299 MB | stopped at 3202 MB for want of memory |
 | all kept, now: result, peak | 521, 603 MB | 778, 823 MB | 924, 962 MB | 4153, 4255 MB |
-| from the files | 5 s | 4 s | 17 to 23 s | 34 to 50 s |
+| from the files | 4 to 5 s | 3 to 10 s | 15 to 23 s | 32 to 50 s |
 | making the cache on the way: time, peak | 5.1 s, 302 MB | 6.0 s, 312 MB | 21.4 s, 255 MB | 38.5 s, 743 MB |
-| **from the cache** | **0.4 s** | **1.1 s** | **0.8 s** | **3.9 s** |
+| **from the cache** | **0.4 s** | **1.2 s** | **0.9 s** | **3.9 s** |
 | the cache on the disk | 87 MB | 160 MB | 75 MB | 896 MB |
 | 2 km around the fullest square, opening included | 0.1 s | 0.1 s | 0.1 s | 0.1 s |
 
