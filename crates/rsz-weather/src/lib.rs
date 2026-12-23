@@ -53,5 +53,6 @@ pub use climate::{Kind, Stations};
 pub use clock::{Clock, Date, Season};
 pub use clouds::{CloudLayer, Genus};
 pub use conditions::{Conditions, Place, Precipitation};
+pub use psychrometry::Falling;
 pub use sky::{Light, Moon, Observer, Sun};
 pub use world::{Around, Choice, Command, CommandError, Setup, SkyName, Snapshot, Told, View, World};
