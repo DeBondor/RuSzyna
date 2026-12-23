@@ -195,7 +195,12 @@ impl Train {
         )
     }
 
-    pub(super) fn set(&mut self, place: usize, change: impl FnOnce(&mut CarSettings), cx: &mut Context<Self>) {
+    pub(super) fn set(
+        &mut self,
+        place: usize,
+        change: impl FnOnce(&mut CarSettings),
+        cx: &mut Context<Self>,
+    ) {
         self.edit(
             place,
             |car| {

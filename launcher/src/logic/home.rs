@@ -74,6 +74,12 @@ pub fn begins(view: &SceneryView) -> Option<String> {
     Some(crate::format::clock(hour.into(), minute.into()))
 }
 
+/// Where a scenery stands on the board: by its time, and those without one at the end.
+pub fn order(view: Option<&SceneryView>) -> (bool, (u8, u8)) {
+    let begins = view.and_then(|view| view.begins);
+    (begins.is_none(), begins.unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +105,19 @@ mod tests {
         assert_eq!(first_drive(&rows).unwrap().file, "x");
         rows.push(row("Testowo_Jazda.scn", 1));
         assert_eq!(first_drive(&rows).unwrap().file, "Testowo_Jazda.scn");
+    }
+
+    #[test]
+    fn the_board_goes_by_the_clock() {
+        let at = |begins| SceneryView {
+            begins,
+            ..SceneryView::default()
+        };
+        let views = [at(None), at(Some((10, 0))), at(Some((9, 58)))];
+        let mut places = [Some(&views[0]), None, Some(&views[1]), Some(&views[2])];
+        places.sort_by_key(|view| order(*view));
+        assert_eq!(places[0].unwrap().begins, Some((9, 58)));
+        assert_eq!(places[1].unwrap().begins, Some((10, 0)));
     }
 
     #[test]

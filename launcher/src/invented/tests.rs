@@ -18,6 +18,10 @@ fn open(stand: Stand) -> Invented {
     .unwrap()
 }
 
+fn asked(world: &Invented, request: Request) -> Result<Response> {
+    world.handle(request, &Cancel::default(), &|_| ())
+}
+
 #[track_caller]
 fn ask(world: &Invented, request: Request) -> Response {
     world
@@ -28,7 +32,7 @@ fn ask(world: &Invented, request: Request) -> Response {
 #[test]
 fn the_game_is_whole_and_its_trains_can_be_driven() {
     let world = open(Stand::Ready);
-    let state = answer!(Ok(ask(&world, Request::State {})), Response::State(state) => state).unwrap();
+    let state = answer!(asked(&world, Request::State {}), Response::State(state) => state).unwrap();
     let game = state.game.expect("the game is chosen");
     let worst = game.found.check.findings.iter().map(|notice| notice.level).max();
     assert!(
@@ -39,7 +43,7 @@ fn the_game_is_whole_and_its_trains_can_be_driven() {
     assert!(!state.first_start && state.can_play && !state.player.name.is_empty());
 
     let library =
-        answer!(Ok(ask(&world, Request::Library { reload: false })), Response::Library(library) => library);
+        answer!(asked(&world, Request::Library { reload: false }), Response::Library(library) => library);
     let library = library.unwrap();
     assert!(library.notices.is_empty(), "{:?}", library.notices);
     assert!(library.sceneries >= Size::SMALL.sceneries && library.drivable > 5 && library.vehicles == 28);
@@ -48,11 +52,11 @@ fn the_game_is_whole_and_its_trains_can_be_driven() {
         search: String::new(),
         drivable: false,
     };
-    let rows = answer!(Ok(ask(&world, all)), Response::Sceneries(rows) => rows).unwrap();
+    let rows = answer!(asked(&world, all), Response::Sceneries(rows) => rows).unwrap();
     for row in &rows {
         let file = row.file.clone();
         let view =
-            answer!(Ok(ask(&world, Request::Scenery { file })), Response::Scenery(view) => view).unwrap();
+            answer!(asked(&world, Request::Scenery { file }), Response::Scenery(view) => view).unwrap();
         assert!(!view.title.is_empty() && !view.trains.is_empty(), "{}", view.file);
         for train in &view.trains {
             assert_eq!(train.unknown, 0, "{}: {:?}", view.file, train.train.cars);
@@ -64,12 +68,14 @@ fn the_game_is_whole_and_its_trains_can_be_driven() {
                 .clone()
                 .filter(|name| !name.starts_with("Lt"))
             {
-                let table = answer!(Ok(ask(&world, Request::Timetable { name })), Response::Timetable(table) => table);
+                let table =
+                    answer!(asked(&world, Request::Timetable { name }), Response::Timetable(table) => table);
                 assert!(table.unwrap().stops.len() >= 4);
             }
         }
     }
-    let page = answer!(Ok(ask(&world, Request::Vehicles(VehicleQuery::default()))), Response::Vehicles(page) => page);
+    let page =
+        answer!(asked(&world, Request::Vehicles(VehicleQuery::default())), Response::Vehicles(page) => page);
     let page = page.unwrap();
     assert!(page.total >= 28 * Size::SMALL.skins);
     let path = page
@@ -78,14 +84,14 @@ fn the_game_is_whole_and_its_trains_can_be_driven() {
         .find_map(|hit| hit.skin.picture.clone())
         .expect("there are pictures");
     let small =
-        answer!(Ok(ask(&world, Request::Picture { path, side: Some(200) })), Response::File(file) => file);
+        answer!(asked(&world, Request::Picture { path, side: Some(200) }), Response::File(file) => file);
     assert!(small.unwrap().is_file());
 }
 
 #[test]
 fn an_archive_can_be_looked_into_and_installed() {
     let world = open(Stand::Ready);
-    let addons = answer!(Ok(ask(&world, Request::Addons {})), Response::Addons(view) => view).unwrap();
+    let addons = answer!(asked(&world, Request::Addons {}), Response::Addons(view) => view).unwrap();
     assert_eq!(addons.addons.len(), 3);
     let files = acts::archives(&world.of.home.join("archives")).unwrap();
     let plan = |number: usize| {
@@ -93,7 +99,7 @@ fn an_archive_can_be_looked_into_and_installed() {
             path: files[number].clone(),
             ..Archive::default()
         });
-        answer!(Ok(ask(&world, request)), Response::Plan(plan) => plan).unwrap()
+        answer!(asked(&world, request), Response::Plan(plan) => plan).unwrap()
     };
     assert_eq!(plan(3).installed.as_deref(), Some("1.2"));
     assert!(plan(3).installable && !plan(3).asks_for_scripts);
@@ -103,9 +109,8 @@ fn an_archive_can_be_looked_into_and_installed() {
 
 #[test]
 fn stands_differ() {
-    let state = |world: &Invented| {
-        answer!(Ok(ask(world, Request::State {})), Response::State(state) => state).unwrap()
-    };
+    let state =
+        |world: &Invented| answer!(asked(world, Request::State {}), Response::State(state) => state).unwrap();
     assert!(state(&open(Stand::First)).first_start);
     let none = state(&open(Stand::NoGame));
     assert!(!none.first_start && none.game.is_none());

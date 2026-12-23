@@ -27,7 +27,7 @@ use crate::screens::keys::KeyMap;
 use crate::text::{tr, trf};
 use crate::theme::{ThemeChoice, ink, look, palette, u};
 use crate::ui::choice::{Amount, segments, select, switch};
-use crate::ui::input::{field, field_state, name};
+use crate::ui::input::{field, name, search_state};
 use crate::ui::states::{empty, failed, notice, notices, waiting};
 use crate::ui::{
     Kind, any, button, card, faint, head, icon_button, ring, room, scroll, silent, text, title, wrap,
@@ -64,7 +64,7 @@ pub struct SettingsScreen {
 impl SettingsScreen {
     /// The settings are with the desk already.
     pub fn new(desk: Entity<Desk>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = field_state(tr(cx, "settings.search"), "", window, cx);
+        let search = search_state(tr(cx, "settings.search"), window, cx);
         let keys = cx.new(|cx| KeyMap::new(desk.clone(), window, cx));
         let watching = vec![
             cx.observe(&desk, |_, _, cx| cx.notify()),

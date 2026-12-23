@@ -30,7 +30,7 @@ use crate::screens::ticket::Ticket;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{lamp, select, switch};
-use crate::ui::input::{field, field_state};
+use crate::ui::input::{field, search_state};
 use crate::ui::rows::Rows;
 use crate::ui::states::{empty, failed, notice, waiting};
 use crate::ui::{
@@ -58,7 +58,6 @@ pub struct Drive {
     view_turn: Turn,
     list: (FocusHandle, UniformListScrollHandle),
     scroll: ScrollHandle,
-    side: ScrollHandle,
     album: Entity<Album>,
     _watching: Vec<Subscription>,
 }
@@ -66,7 +65,7 @@ pub struct Drive {
 impl Drive {
     /// Asks for the sceneries when they are known.
     pub fn new(desk: Entity<Desk>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = field_state(tr(cx, "drive.search"), "", window, cx);
+        let search = search_state(tr(cx, "drive.search"), window, cx);
         let words = tr(cx, "drive.search.words");
         search.update(cx, |state, cx| state.set_placeholder(words, window, cx));
         let pictures = desk.read(cx).pictures.clone();
@@ -101,7 +100,6 @@ impl Drive {
             view_turn: Turn::default(),
             list: (cx.focus_handle(), UniformListScrollHandle::new()),
             scroll: ScrollHandle::new(),
-            side: ScrollHandle::new(),
             album: album(cx),
             _watching: watching,
         };
@@ -445,7 +443,7 @@ impl Drive {
             .gap(u(10.0))
             .h(u(62.0))
             .px(u(8.0))
-            .child(frame(picture, 74.0, 46.0, cx))
+            .child(frame(picture, 68.0, 44.0, cx))
             .child(
                 div()
                     .flex()
@@ -566,7 +564,7 @@ impl Render for Drive {
                     .children(list.map(|list| {
                         let column = div().h_full().child(list);
                         if two {
-                            column.flex_none().w(u(if wide { 300.0 } else { 270.0 }))
+                            column.flex_none().w(u(if wide { 334.0 } else { 270.0 }))
                         } else {
                             column.flex_1()
                         }

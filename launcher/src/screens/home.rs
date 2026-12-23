@@ -23,7 +23,7 @@ use crate::logic::{home, learn};
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u, veil};
 use crate::ui::states::{empty, failed, notice, waiting};
-use crate::ui::{Kind, NARROW, any, button, card, faint, icon, room, scroll, silent, text, title};
+use crate::ui::{Kind, NARROW, any, button, card, faint, icon, room, scroll, silent, text, tinted, title};
 
 /// A row of the board: a scenery, and more of it once it was looked at.
 struct Row {
@@ -35,6 +35,8 @@ struct Row {
 pub struct Home {
     desk: Entity<Desk>,
     board: Load<Vec<Row>>,
+    /// The rows for the board while their trains are asked for, and how many answers are still to come.
+    closer: (Vec<Row>, usize),
     first: Option<SceneryRow>,
     turn: Turn,
     scroll: ScrollHandle,
@@ -55,6 +57,7 @@ impl Home {
         let mut home = Self {
             desk,
             board: Load::Waiting,
+            closer: (Vec::new(), 0),
             first: None,
             turn: Turn::default(),
             scroll: ScrollHandle::new(),
@@ -81,32 +84,32 @@ impl Home {
                 if !home.turn.is(turn) {
                     return;
                 }
-                home.board = Load::from(answer!(result, Response::Sceneries(rows) => rows).map(|rows| {
-                    home.first = home::first_drive(&rows).cloned();
-                    let picks = home::of_the_day(&rows, format::now() / 86_400);
-                    picks
-                        .into_iter()
-                        .map(|row| Row {
+                match answer!(result, Response::Sceneries(rows) => rows) {
+                    Ok(rows) => {
+                        home.first = home::first_drive(&rows).cloned();
+                        let picks = home::of_the_day(&rows, format::now() / 86_400);
+                        let picks = picks.into_iter().map(|row| Row {
                             of: row.clone(),
                             view: None,
-                        })
-                        .collect()
-                }));
-                home.look_closer(turn, cx);
+                        });
+                        home.look_closer(picks.collect(), turn, cx);
+                    }
+                    Err(message) => home.board = Load::Failed(message),
+                }
                 cx.notify();
             },
         );
     }
 
-    /// Asks for the trains of the sceneries on the board.
-    fn look_closer(&mut self, turn: Turn, cx: &mut Context<Self>) {
-        let files: Vec<String> = self
-            .board
-            .ready()
-            .into_iter()
-            .flatten()
-            .map(|row| row.of.file.clone())
-            .collect();
+    /// Asks for the trains of the sceneries for the board. It is shown when they are all there, in the order of their times:
+    /// rows which change places later would slip away from under the pointer.
+    fn look_closer(&mut self, rows: Vec<Row>, turn: Turn, cx: &mut Context<Self>) {
+        let files: Vec<String> = rows.iter().map(|row| row.of.file.clone()).collect();
+        if files.is_empty() {
+            self.board = Load::Ready(rows);
+            return;
+        }
+        self.closer = (rows, files.len());
         for (place, file) in files.into_iter().enumerate() {
             ask(
                 &self.desk.read(cx).backend(),
@@ -116,10 +119,16 @@ impl Home {
                     if !home.turn.is(turn) {
                         return;
                     }
-                    let row = home.board.ready_mut().and_then(|rows| rows.get_mut(place));
+                    let (rows, missing) = &mut home.closer;
                     // a row which can't be read keeps its name
-                    if let (Some(row), Ok(Response::Scenery(view))) = (row, result) {
+                    if let (Some(row), Ok(Response::Scenery(view))) = (rows.get_mut(place), result) {
                         row.view = Some(*view);
+                    }
+                    *missing -= 1;
+                    if *missing == 0 {
+                        let mut rows = std::mem::take(rows);
+                        rows.sort_by_key(|row| home::order(row.view.as_ref()));
+                        home.board = Load::Ready(rows);
                         cx.notify();
                     }
                 },
@@ -401,10 +410,13 @@ impl Home {
         let version = state
             .and_then(|state| state.game.as_ref())
             .and_then(|game| game.version.clone());
+        let has_game = state.is_some_and(|state| state.game.is_some());
+        // without a game there is nothing to count
         let library = desk
             .library
             .ready()
-            .map(|library| (library.sceneries, library.vehicles));
+            .map(|library| (library.sceneries, library.skins))
+            .filter(|_| has_game);
         let warnings = crash || cannot_play || safe;
         div()
             .flex()
@@ -476,9 +488,9 @@ impl Home {
                     .child(
                         div()
                             .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(u(10.0))
+                            .flex_col()
+                            .items_start()
+                            .gap(u(8.0))
                             .child(
                                 button(
                                     "to-lessons",
@@ -548,7 +560,7 @@ pub fn large(id: &'static str, words: SharedString, cx: &App) -> Button {
         .gap(u(12.0))
         .text_size(u(19.0))
         .line_height(u(25.0))
-        .child(icon(Icon::Right, 18.0).text_color(ink(palette(cx).on_accent)))
+        .child(tinted(Icon::Right, 18.0))
 }
 
 /// A line of the board: when, what, and where.

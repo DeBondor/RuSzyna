@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Div, FocusHandle, KeyDownEvent, Role, ScrollStrategy, SharedString,
@@ -10,7 +11,7 @@ use gpui_kit::{
 };
 
 use crate::theme::{ink, palette, u};
-use crate::ui::ring;
+use crate::ui::{mark, ring};
 
 /// Where a key leads in a list.
 pub fn moved(key: &str, at: Option<usize>, count: usize, page: usize) -> Option<usize> {
@@ -63,6 +64,7 @@ impl Rows {
                         let (pick, on) = (pick.clone(), chosen == Some(place));
                         div()
                             .id(("row", place))
+                            .test_support()
                             .role(Role::ListBoxOption)
                             .aria_selected(on)
                             .aria_position_in_set(place + 1)
@@ -71,11 +73,12 @@ impl Rows {
                             .cursor_pointer()
                             .border_b_1()
                             .border_color(ink(p.rule))
-                            // the mark on the left tells the chosen one apart without its colour
-                            .border_l_4()
-                            .when(on, |this| this.border_color(ink(p.accent)).bg(ink(p.raised)))
+                            .relative()
+                            .pl(u(4.0))
+                            .when(on, |this| this.bg(ink(p.raised)))
                             .when(!on, |this| this.hover(move |style| style.bg(ink(p.raised))))
                             .on_click(move |_, window, cx| pick(place, window, cx))
+                            .child(mark(on, cx))
                             .child(row(place, window, cx))
                     })
                     .collect()
@@ -91,6 +94,7 @@ impl Rows {
             .child(
                 div()
                     .id(self.id)
+                    .test_support()
                     .role(Role::ListBox)
                     .aria_label(self.label)
                     .size_full()

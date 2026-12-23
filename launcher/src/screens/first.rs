@@ -27,7 +27,7 @@ use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::answer as option;
 use crate::ui::states::{bar, notice, notices};
-use crate::ui::{Kind, button, card, faint, icon, room, scroll, silent, text, wrap};
+use crate::ui::{Kind, button, card, faint, icon, room, scroll, silent, text, tinted, wrap};
 
 /// The first start.
 pub struct First {
@@ -257,16 +257,31 @@ impl First {
                     )
                 })
         });
+        // the rail between two stops, which is brighter where one has come by
+        let mut parts = Vec::new();
+        for (place, stop) in stops.enumerate() {
+            if place > 0 {
+                let behind = Stop::ALL[place] <= self.answers.stop;
+                parts.push(
+                    div()
+                        .flex_1()
+                        .min_w(u(10.0))
+                        .h(u(2.0))
+                        .bg(ink(if behind { p.on_sign } else { p.on_sign_faint }))
+                        .into_any_element(),
+                );
+            }
+            parts.push(stop.into_any_element());
+        }
         div()
             .flex()
             .flex_none()
             .items_center()
-            .justify_between()
             .gap(u(12.0))
             .px(u(20.0))
             .py(u(12.0))
             .bg(ink(p.sign))
-            .children(stops.collect::<Vec<_>>())
+            .children(parts)
     }
 
     fn title(key: &'static str, about: SharedString, cx: &Context<Self>) -> Div {
@@ -527,7 +542,7 @@ impl Render for First {
         let next = button("go-on", Kind::Go, None, tr(cx, "first.next"), cx)
             .disabled(!self.answers.can_go_on())
             .on_click(cx.listener(|first, _, _, cx| first.go(first.answers.stop.next(), cx)))
-            .child(icon(Icon::Right, 16.0).text_color(ink(p.on_accent)));
+            .child(tinted(Icon::Right, 16.0));
         let back = button("go-back", Kind::Plain, Some(Icon::Left), tr(cx, "first.back"), cx)
             .disabled(self.answers.stop.back().is_none())
             .on_click(cx.listener(|first, _, _, cx| first.go(first.answers.stop.back(), cx)));

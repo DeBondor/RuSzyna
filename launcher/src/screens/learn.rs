@@ -16,7 +16,7 @@ use crate::logic::learn::{self, LESSONS, Lesson, Part};
 use crate::text::{tr, trf};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::signal::signal;
-use crate::ui::{Kind, any, button, card, faint, head, icon, ring, room, scroll, silent, text};
+use crate::ui::{Kind, any, button, card, faint, head, icon, mark, ring, room, scroll, silent, text};
 
 /// The lessons.
 pub struct Learn {
@@ -96,12 +96,14 @@ impl Learn {
             .w_full()
             .justify_start()
             .gap(u(12.0))
-            .px(u(12.0))
+            .pl(u(16.0))
+            .pr(u(12.0))
             .py(u(10.0))
             .border_b_1()
-            .border_l_4()
             .border_color(ink(p.rule))
-            .when(on, |this| this.border_color(ink(p.accent)).bg(ink(p.raised)))
+            .relative()
+            .when(on, |this| this.bg(ink(p.raised)))
+            .child(mark(on, cx))
             .cursor_pointer()
             .hover(move |style| style.bg(ink(p.raised)))
             .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))

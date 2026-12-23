@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The lists beside the track: vehicles to take and trains which were kept.
 
+use gpui_kit::base::TestSupportExt as _;
+
 use super::*;
 
 impl Train {
@@ -162,6 +164,7 @@ impl Train {
         let (title, below) = (fetched.title.clone(), below.join(" · "));
         any(div()
             .id(("vehicle", place))
+            .test_support()
             .flex()
             .items_center()
             .gap(u(12.0))

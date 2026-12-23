@@ -218,6 +218,7 @@ impl Shell {
             .id("line")
             .role(Role::Navigation)
             .aria_label(tr(cx, "nav.label"))
+            // a group comes after what stands in none: Tab begins with the place itself, and then comes to this line
             .tab_group()
             .flex()
             .flex_col()

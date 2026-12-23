@@ -366,48 +366,54 @@ impl Invented {
             ("ls9", "LS9", 3),
             ("lm2", "LM2", 2),
         ];
-        let mut number: u64 = 0;
-        for (model, name, times) in engines {
-            for time in 0..times {
-                number += 1;
-                let Some(row) = rows.get(number as usize * 7 % rows.len().max(1)) else {
-                    continue;
-                };
-                let faults = number % 5;
-                log.add(&Drive {
-                    began: now.saturating_sub(number * 41 * 3600 + 5000),
-                    seconds: 1500 + number * 331 % 3600,
-                    program: if number % 7 == 6 {
-                        Program::Classic
-                    } else {
-                        Program::Ruszyna
-                    },
-                    mode: [Mode::Alone, Mode::Alone, Mode::Host, Mode::Guest][number as usize % 4],
-                    scenery: row.title.text(self.of.language).to_owned(),
-                    train: format!("Os{}{:02}", 20 + number, time * 2 + 1),
-                    vehicle: Some(series(model, name)),
-                    kilometres: Some(18.0 + (number * 13 % 60) as f64),
-                    stops: STATIONS
-                        .iter()
-                        .cycle()
-                        .skip(number as usize)
-                        .take(3 + number as usize % 5)
-                        .enumerate()
-                        .map(|(place, station)| Stop {
-                            station: (*station).to_owned(),
-                            late: if place as u64 == faults { 210 } else { 20 },
-                        })
-                        .collect(),
-                    mistakes: Mistakes {
-                        signals_passed: u32::from(number == 6),
-                        speeding: if faults == 3 { 42.0 } else { 0.0 },
-                        emergency_brakings: u32::from(faults == 2),
-                        hard_couplings: u32::from(model == "lm2"),
-                        crashed: number == 13,
-                    },
-                    ..Drive::default()
-                })?;
-            }
+        // the oldest first, as they are written one after the other
+        let all: Vec<_> = engines
+            .into_iter()
+            .flat_map(|(model, name, times)| (0..times).map(move |time| (model, name, time)))
+            .zip(1_u64..)
+            .collect();
+        for ((model, name, time), number) in all.into_iter().rev() {
+            let Some(row) = rows.get(number as usize * 7 % rows.len().max(1)) else {
+                continue;
+            };
+            let faults = number % 5;
+            log.add(&Drive {
+                began: now.saturating_sub(number * 41 * 3600 + 5000),
+                seconds: 1500 + number * 331 % 3600,
+                program: if number % 7 == 6 {
+                    Program::Classic
+                } else {
+                    Program::Ruszyna
+                },
+                mode: [Mode::Alone, Mode::Alone, Mode::Host, Mode::Guest][number as usize % 4],
+                scenery: row.title.text(self.of.language).to_owned(),
+                train: format!("Os{}{:02}", 20 + number, time * 2 + 1),
+                vehicle: Some(series(model, name)),
+                kilometres: Some(18.0 + (number * 13 % 60) as f64),
+                stops: STATIONS
+                    .iter()
+                    .cycle()
+                    .skip(number as usize)
+                    .take(3 + number as usize % 5)
+                    .enumerate()
+                    .map(|(place, station)| Stop {
+                        station: (*station).to_owned(),
+                        late: match place as u64 == faults {
+                            true if number % 3 == 0 => 420,
+                            true => 210,
+                            false => 20,
+                        },
+                    })
+                    .collect(),
+                mistakes: Mistakes {
+                    signals_passed: u32::from(number == 6),
+                    speeding: if faults == 3 { 42.0 } else { 0.0 },
+                    emergency_brakings: u32::from(faults == 2),
+                    hard_couplings: u32::from(model == "lm2"),
+                    crashed: number == 13,
+                },
+                ..Drive::default()
+            })?;
         }
         Ok(())
     }

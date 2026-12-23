@@ -74,8 +74,8 @@ pub(super) const TEXTS: super::Table = &[
     ("ticket.date", "Day", "Dzień"),
     ("ticket.temperature", "Temperature, °C", "Temperatura, °C"),
     ("ticket.weather", "Weather", "Pogoda"),
-    ("ticket.as_scenery", "as set", "jak w scenerii"),
-    ("ticket.as_weather", "as the weather brings", "zgodna z pogodą"),
+    ("ticket.as_scenery", "as set", "ze scenerii"),
+    ("ticket.as_weather", "as the weather brings", "według pogody"),
     (
         "ticket.time.wrong",
         "Write the time like 14:05.",

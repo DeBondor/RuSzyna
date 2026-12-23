@@ -15,7 +15,7 @@ use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, BoxShadow, Div, ElementId, Hsla, ScrollHandle, SharedString, Stateful, StyleRefinement,
-    Svg, Text, div, point, px, svg,
+    Svg, Text, Window, div, point, px, svg,
 };
 
 use crate::assets::Icon;
@@ -40,9 +40,24 @@ pub fn silent(text: impl Into<SharedString>) -> Text {
     Text::new_inaccessible(text.into())
 }
 
-/// An icon in the colour of the text around it, or in one of its own.
+/// An icon, which needs a colour of its own. One which has that of the words beside it is [`tinted`].
 pub fn icon(icon: Icon, size: f32) -> Svg {
     svg().path(icon.path()).size(u(size)).flex_none()
+}
+
+/// An icon in the colour of the words around it, whatever that is just now: a button which can't be pressed is fainter.
+pub fn tinted(icon: Icon, size: f32) -> Tinted {
+    Tinted(icon, size)
+}
+
+/// What [`tinted`] makes.
+#[derive(IntoElement)]
+pub struct Tinted(Icon, f32);
+
+impl RenderOnce for Tinted {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        icon(self.0, self.1).text_color(window.text_style().color)
+    }
 }
 
 /// The frame around what has the keyboard: a gap, and then the colour, so that it shows on every ground.
@@ -127,7 +142,7 @@ pub fn button(
             })
         })
         .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
-        .when_some(sign, |this, sign| this.child(icon(sign, 18.0).text_color(words)))
+        .children(sign.map(|sign| tinted(sign, 18.0)))
         .child(silent(label))
 }
 
@@ -154,7 +169,7 @@ pub fn icon_button(id: impl Into<ElementId>, sign: Icon, label: impl Into<Shared
 struct Tip(SharedString);
 
 impl Render for Tip {
-    fn render(&mut self, _: &mut gpui_kit::Window, cx: &mut gpui_kit::Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut gpui_kit::Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         div()
             .mt(u(18.0))
@@ -330,8 +345,19 @@ pub fn any(element: impl IntoElement) -> AnyElement {
     element.into_any_element()
 }
 
+/// The edge on the left of a row which tells the chosen one apart without its colour. The row is `relative` and keeps room for it.
+pub fn mark(on: bool, cx: &App) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
+        .w(u(4.0))
+        .when(on, |this| this.bg(ink(palette(cx).accent)))
+}
+
 /// How wide the window is in lengths of [`u`], which is less when the interface is larger.
-pub fn room(window: &gpui_kit::Window, cx: &App) -> f32 {
+pub fn room(window: &Window, cx: &App) -> f32 {
     f32::from(window.viewport_size().width) / crate::theme::look(cx).scale
 }
 

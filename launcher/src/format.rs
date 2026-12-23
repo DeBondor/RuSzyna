@@ -80,6 +80,18 @@ pub fn size(bytes: u64, language: Language) -> String {
     with_unit(number, usize::from(number < 99.95), UNITS[unit], language)
 }
 
+/// How much memory a computer has: `16 GB`. Its makers count in powers of two, so files, which are counted in tens, would give
+/// another number than the one on the box.
+pub fn memory(bytes: u64, language: Language) -> String {
+    let number = bytes as f64 / f64::from(1_u32 << 30);
+    with_unit(
+        number,
+        usize::from(number.fract() > 0.05 && number < 9.95),
+        "GB",
+        language,
+    )
+}
+
 /// How long something took: `2 h 05 min`, `12 min`, `40 s`.
 pub fn duration(seconds: u64) -> String {
     match (seconds / 3600, seconds / 60 % 60) {
@@ -162,6 +174,9 @@ mod tests {
         assert_eq!(tonnes(1_234_567.0, EN), "1235\u{a0}t");
         assert_eq!(metres(245.4, EN), "245\u{a0}m");
         assert_eq!(size(1_500, EN), "1.5\u{a0}kB");
+        assert_eq!(memory(17_179_869_184, PL), "16\u{a0}GB");
+        assert_eq!(memory(1_610_612_736, PL), "1,5\u{a0}GB");
+        assert_eq!(memory(25_600_000_000, EN), "24\u{a0}GB");
         assert_eq!(size(999_999, EN), "1.0\u{a0}MB");
         assert_eq!(size(123_456_789, PL), "123\u{a0}MB");
         assert_eq!(size(u64::MAX, EN), "18\u{202f}446\u{202f}744\u{a0}TB");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The main ways through the window, gone with keys and the pointer in windows nobody sees, on an invented game.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -59,7 +60,10 @@ fn open(stand: Stand, cx: &mut TestAppContext) -> Look<'_> {
 
 impl Look<'_> {
     fn window<R>(&mut self, does: impl FnOnce(&mut Window, &mut App) -> R) -> R {
-        let done = self.cx.update_window(self.window, |_, window, cx| does(window, cx)).unwrap();
+        let done = self
+            .cx
+            .update_window(self.window, |_, window, cx| does(window, cx))
+            .unwrap();
         self.rest();
         done
     }
@@ -68,13 +72,20 @@ impl Look<'_> {
     fn rest(&mut self) {
         for _ in 0..3 {
             self.cx.run_until_parked();
-            self.cx.update_window(self.window, |_, window, cx| window.render_frame(cx)).unwrap();
+            self.cx
+                .update_window(self.window, |_, window, cx| window.render_frame(cx))
+                .unwrap();
         }
     }
 
     #[track_caller]
     fn click(&mut self, id: impl Into<ElementId>) {
         self.window(|window, cx| window.click(id, cx));
+    }
+
+    #[track_caller]
+    fn within(&mut self, scope: &'static str, id: &'static str) {
+        self.window(|window, cx| window.within(scope).click(id, cx));
     }
 
     fn press(&mut self, keys: &str) {
@@ -91,7 +102,9 @@ impl Look<'_> {
     fn buttons(&mut self) -> Vec<String> {
         self.window(|window, _| {
             let all = window.find_all_by_role(Role::Button);
-            all.iter().map(|button| button.label().unwrap_or_default().to_string()).collect()
+            all.iter()
+                .map(|button| button.label().unwrap_or_default().to_string())
+                .collect()
         })
     }
 
@@ -127,7 +140,10 @@ fn every_place_can_be_gone_to_and_names_its_buttons(cx: &mut TestAppContext) {
         assert_eq!(look.desk(|desk| desk.screen), screen);
         let names = look.buttons();
         assert!(names.len() > 9, "{screen:?}: {names:?}");
-        assert!(names.iter().all(|name| !name.trim().is_empty()), "{screen:?}: {names:?}");
+        assert!(
+            names.iter().all(|name| !name.trim().is_empty()),
+            "{screen:?}: {names:?}"
+        );
     }
     look.press("f1");
     assert_eq!(look.desk(|desk| desk.screen), Screen::Help);
@@ -136,6 +152,41 @@ fn every_place_can_be_gone_to_and_names_its_buttons(cx: &mut TestAppContext) {
         assert_eq!(look.desk(|desk| desk.screen), screen);
     }
     assert!(look.desk(|desk| desk.toasts.is_empty()), "nothing went wrong");
+}
+
+#[gpui_kit::test]
+fn tab_reaches_every_button(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    for screen in Screen::ALL {
+        look.go(screen);
+        let (mut reached, mut first) = (BTreeSet::new(), None);
+        for _ in 0..200 {
+            look.press("tab");
+            let (id, names) = look.window(|window, cx| {
+                let all = window.find_all_by_role(Role::Button);
+                let names: Vec<_> = all
+                    .iter()
+                    .filter(|button| button.focused() == Some(true))
+                    .map(|button| button.label().unwrap_or_default().to_owned())
+                    .collect();
+                (window.focused(cx), names)
+            });
+            if first.is_some() && first == id {
+                break;
+            }
+            first = first.or(id);
+            reached.extend(names);
+        }
+        let missing: Vec<_> = look.window(|window, _| {
+            let all = window.find_all_by_role(Role::Button);
+            all.iter()
+                .filter(|button| button.disabled() != Some(true))
+                .map(|button| button.label().unwrap_or_default().to_owned())
+                .filter(|name| !reached.contains(name))
+                .collect()
+        });
+        assert!(missing.is_empty(), "{screen:?}: {missing:?} of {reached:?}");
+    }
 }
 
 #[gpui_kit::test]
@@ -165,10 +216,13 @@ fn the_first_start_ends_in_the_first_drive(cx: &mut TestAppContext) {
     look.click(("experience", 0_usize));
     look.click("go-on");
     look.click("go-on");
-    assert!(look.sees("first-drive"));
-    look.click("first-drive");
+    look.click("set-off");
     assert!(!look.desk(Desk::is_first_start));
-    assert_eq!(look.desk(|desk| desk.game.clone()), Game::None, "the invented drive is over at once");
+    assert_eq!(
+        look.desk(|desk| desk.game.clone()),
+        Game::None,
+        "the invented drive is over at once"
+    );
     assert_eq!(look.drives(), 1);
 }
 
@@ -188,15 +242,24 @@ fn a_drive_is_chosen_with_the_keyboard(cx: &mut TestAppContext) {
     look.press("ctrl-2");
     // from the top of the window to the list
     for _ in 0..60 {
-        if look.window(|window, _| window.try_find("sceneries").is_some_and(|list| list.focused() == Some(true))) {
+        if look.window(|window, _| {
+            window
+                .try_find("sceneries")
+                .is_some_and(|list| list.focused() == Some(true))
+        }) {
             break;
         }
         look.press("tab");
     }
     look.press("down down");
-    let chosen = look.desk(|desk| desk.choice.scenery.clone()).expect("a scenery is chosen");
+    let chosen = look
+        .desk(|desk| desk.choice.scenery.clone())
+        .expect("a scenery is chosen");
     assert!(chosen.0.ends_with(".scn"));
-    assert!(look.desk(|desk| desk.choice.has_train_place()), "its first train is taken");
+    assert!(
+        look.desk(|desk| desk.choice.has_train_place()),
+        "its first train is taken"
+    );
     look.click("go");
     assert_eq!(look.drives(), before + 1);
 }
@@ -206,12 +269,15 @@ fn a_crash_is_told_and_offers_the_safe_mode(cx: &mut TestAppContext) {
     let mut look = open(Stand::Crash, cx);
     look.click("continue");
     assert!(look.desk(|desk| matches!(desk.dialog, Some(Dialog::Ended(_)))));
-    look.click("to-help");
+    look.within("dialog-0", "to-help");
     assert!(look.desk(|desk| desk.dialog.is_none() && desk.screen == Screen::Help));
     look.go(Screen::Home);
     look.click("continue");
     look.press("escape");
-    assert!(look.desk(|desk| desk.dialog.is_none()), "Escape closes what lies over the window");
+    assert!(
+        look.desk(|desk| desk.dialog.is_none()),
+        "Escape closes what lies over the window"
+    );
 }
 
 #[gpui_kit::test]
@@ -220,13 +286,22 @@ fn a_dropped_archive_is_shown_first_and_can_be_undone(cx: &mut TestAppContext) {
     let place = tempfile::tempdir().unwrap();
     let files = archives(place.path()).unwrap();
     let addons = |look: &Look| match look.ask(Request::Addons {}) {
-        Response::Addons(view) => view.addons.iter().map(|addon| addon.name.clone()).collect::<Vec<_>>(),
+        Response::Addons(view) => view
+            .addons
+            .iter()
+            .map(|addon| addon.name.clone())
+            .collect::<Vec<_>>(),
         other => panic!("{other:?}"),
     };
-    look.desk.clone().update(look.cx, |_, cx| cx.emit(News::Dropped(vec![files[0].clone()])));
+    look.desk
+        .clone()
+        .update(look.cx, |_, cx| cx.emit(News::Dropped(vec![files[0].clone()])));
     look.rest();
     assert_eq!(look.desk(|desk| desk.screen), Screen::Addons);
-    assert!(addons(&look).is_empty(), "nothing is installed before the player says so");
+    assert!(
+        addons(&look).is_empty(),
+        "nothing is installed before the player says so"
+    );
     look.click("install");
     assert_eq!(addons(&look), ["Zimowy szlak"]);
     look.click("undo-install");
@@ -243,7 +318,9 @@ fn scripts_come_in_only_when_the_player_wants_them(cx: &mut TestAppContext) {
         other => panic!("{other:?}"),
     };
     for (wanted, expected) in [(false, 0), (true, 1)] {
-        look.desk.clone().update(look.cx, |_, cx| cx.emit(News::Dropped(vec![files[4].clone()])));
+        look.desk
+            .clone()
+            .update(look.cx, |_, cx| cx.emit(News::Dropped(vec![files[4].clone()])));
         look.rest();
         if wanted {
             look.click("with-scripts");
@@ -258,12 +335,16 @@ fn scripts_come_in_only_when_the_player_wants_them(cx: &mut TestAppContext) {
 fn a_link_asks_before_anything_happens(cx: &mut TestAppContext) {
     let mut look = open(Stand::New, cx);
     let link = format!("ruszyna://join/{}?at=192.0.2.1:7000", "05".repeat(32));
-    look.desk.clone().update(look.cx, |desk, cx| desk.opened(&link, cx));
+    look.desk
+        .clone()
+        .update(look.cx, |desk, cx| desk.opened(&link, cx));
     look.rest();
     assert_eq!(look.desk(|desk| desk.screen), Screen::Together);
     assert_eq!(look.desk(|desk| desk.game.clone()), Game::None);
     assert_eq!(look.drives(), 0);
-    look.desk.clone().update(look.cx, |desk, cx| desk.opened("ruszyna://run?program=x", cx));
+    look.desk
+        .clone()
+        .update(look.cx, |desk, cx| desk.opened("ruszyna://run?program=x", cx));
     look.rest();
     assert_eq!(look.desk(|desk| desk.toasts.len()), 1, "a broken one is told");
 }
@@ -277,7 +358,11 @@ fn a_page_opens_only_after_a_yes(cx: &mut TestAppContext) {
     assert_eq!(look.cx.opened_url(), None);
     look.click("no");
     assert_eq!(look.cx.opened_url(), None);
-    for refused in ["http://example.org", "file:///c:/windows", "https://example.org@evil.example"] {
+    for refused in [
+        "http://example.org",
+        "file:///c:/windows",
+        "https://example.org@evil.example",
+    ] {
         desk.update(look.cx, |desk, cx| desk.open_page(refused, cx));
         look.rest();
         assert!(look.desk(|desk| desk.dialog.is_none()), "{refused}");
@@ -308,7 +393,10 @@ fn a_train_is_built_weighed_and_kept(cx: &mut TestAppContext) {
     look.click("save");
     match look.ask(Request::SavedTrains {}) {
         Response::SavedTrains(trains) => {
-            assert_eq!((trains[0].name.as_str(), trains[0].cars.len()), ("Two of them", 2));
+            assert_eq!(
+                (trains[0].name.as_str(), trains[0].cars.len()),
+                ("Two of them", 2)
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -320,7 +408,16 @@ fn a_setting_is_changed_and_found(cx: &mut TestAppContext) {
     look.go(Screen::Settings);
     look.click("search-settings");
     look.window(|window, cx| window.input("no such thing at all", cx));
+    assert!(!look.sees("suggest"), "only what was found is shown");
     look.press("escape");
+    // the page with the look of the window is the last one
+    let last = (0..20_usize)
+        .take_while(|place| look.sees(("page", *place)))
+        .last();
+    look.click(("page", last.unwrap()));
     look.click(("theme", 2_usize));
-    assert_eq!(look.desk(|desk| desk.memory.theme), rsz_launcher::theme::ThemeChoice::Light);
+    assert_eq!(
+        look.desk(|desk| desk.memory.theme),
+        rsz_launcher::theme::ThemeChoice::Light
+    );
 }

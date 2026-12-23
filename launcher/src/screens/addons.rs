@@ -26,7 +26,7 @@ use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::switch;
 use crate::ui::input::field_state;
 use crate::ui::states::{bar, empty, failed, notice, waiting};
-use crate::ui::{Kind, any, badge, button, card, faint, head, icon, ring, room, scroll, silent};
+use crate::ui::{Kind, any, badge, button, card, faint, head, icon, mark, ring, room, scroll, silent};
 
 /// What takes a while and can be stopped.
 pub(super) struct Work {
@@ -511,9 +511,11 @@ impl Addons {
             .gap(u(8.0))
             .pr(u(12.0))
             .border_b_1()
-            .border_l_4()
             .border_color(ink(p.rule))
-            .when(on, |this| this.border_color(ink(p.accent)).bg(ink(p.raised)))
+            .relative()
+            .pl(u(4.0))
+            .when(on, |this| this.bg(ink(p.raised)))
+            .child(mark(on, cx))
             .on_key_down(cx.listener(move |addons, event: &KeyDownEvent, _, cx| {
                 let key = event.keystroke.key.as_str();
                 if event.keystroke.modifiers.alt && matches!(key, "up" | "down") {

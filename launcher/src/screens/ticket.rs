@@ -47,8 +47,7 @@ pub fn weather_name(weather: Weather) -> &'static str {
 /// The sign of a kind of weather.
 fn weather_sign(weather: Option<Weather>) -> Icon {
     match weather {
-        None => Icon::Drive,
-        Some(Weather::Climate | Weather::Overcast | Weather::Typical) => Icon::Cloud,
+        None | Some(Weather::Climate | Weather::Overcast | Weather::Typical) => Icon::Cloud,
         Some(Weather::Live) => Icon::Globe,
         Some(Weather::Random) => Icon::Dice,
         Some(Weather::Fair | Weather::Heat) => Icon::Sun,
@@ -442,6 +441,9 @@ impl Ticket {
                         more,
                         cx,
                     )
+                    // its icon stands under the edge of the fields
+                    .px(u(6.0))
+                    .ml(u(-6.0))
                     .on_click(cx.listener(|ticket, _, _, cx| {
                         ticket.more = !ticket.more;
                         cx.notify();
@@ -515,7 +517,7 @@ impl Render for Ticket {
                 .size_full()
                 .child(div().flex().flex_none().p(u(14.0)).child(self.head(cx)))
                 .child(tear())
-                .child(scroll("ticket", &self.scroll.clone(), form.p(u(6.0))))
+                .child(scroll("ticket", &self.scroll.clone(), form.py(u(6.0)).pl(u(9.0))))
                 .child(tear())
                 .child(
                     div()
@@ -551,7 +553,7 @@ impl Render for Ticket {
         card(cx)
             .max_h_full()
             .when_some(form, |this, form| {
-                this.child(scroll("ticket", &self.scroll.clone(), form.p(u(6.0))).h(u(230.0)))
+                this.child(scroll("ticket", &self.scroll.clone(), form.py(u(6.0)).pl(u(9.0))).h(u(230.0)))
                     .child(tear())
             })
             .children(missing.map(|missing| missing.px(u(14.0)).pt(u(8.0))))

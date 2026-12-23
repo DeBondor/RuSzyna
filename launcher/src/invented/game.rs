@@ -489,6 +489,7 @@ fn timetable(name: &str, kind: &str, speed: u32, seed: usize, begins: (usize, us
     text.push_str(&row("Relacja pociagu", &station(stops - 1)));
     text.push_str(&rule);
     text.push_str(&row("Wymagany % ciezaru hamujacego", "60%"));
+    text.push_str(&row("Seria i najwieksze obciazenie", "LE12 450"));
     text.push_str(&rule);
     let mut minute = begins.0 * 60 + begins.1 + 6;
     let mut kilometre = 0.4;

@@ -76,7 +76,7 @@ mod taking {
         arguments: Vec<String>,
     }
 
-    /// Name, stand of the invented world, place, and what is pressed.
+    /// Name, stand of the invented world, place, and what is pressed, after an archive of the world is dropped if it begins so.
     #[rustfmt::skip]
     const SHOTS: &[(&str, &str, &str, &str)] = &[
         ("home", "ready", "home", ""),
@@ -85,7 +85,7 @@ mod taking {
         ("home-loading", "loading", "home", ""),
         ("home-crash", "crash", "home", ""),
         ("drive", "ready", "drive", ""),
-        ("drive-chosen", "ready", "drive", "ctrl-2 tab*14 down*3 enter wait wait"),
+        ("drive-chosen", "ready", "drive", "ctrl-2 tab*4 down*3 enter wait wait"),
         ("drive-loading", "loading", "drive", ""),
         ("drive-error", "error", "drive", ""),
         ("together", "ready", "together", ""),
@@ -101,6 +101,21 @@ mod taking {
         ("help-good", "new", "help", ""),
         ("first", "first", "home", ""),
         ("broken", "broken", "home", ""),
+        ("train-built", "ready", "train", "ctrl-4 tab*10 down*2 enter wait down*14 enter wait enter wait enter wait"),
+        ("addon-plan", "ready", "addons", "drop:zimowy_szlak_1.3.zip wait"),
+        ("addon-scripts", "new", "addons", "drop:semafory_we_mgle.zip wait"),
+        ("addon-chosen", "ready", "addons", "ctrl-5 tab*2 enter wait"),
+        ("host", "ready", "together", "ctrl-3 tab*2 enter wait"),
+        ("settings-graphics", "ready", "settings", "ctrl-8 tab*3 enter wait"),
+        ("settings-keys", "ready", "settings", "ctrl-8 tab*7 enter wait"),
+        ("settings-window", "ready", "settings", "ctrl-8 tab*8 enter wait"),
+        ("log-drive", "ready", "log", "ctrl-7 tab*4 down*3 enter wait"),
+        ("log-known", "ready", "log", "ctrl-7 tab*3 enter wait"),
+        ("report", "ready", "help", "ctrl-9 tab*4 enter wait"),
+        ("ended", "crash", "home", "ctrl-1 tab enter wait*3"),
+        ("first-game", "first", "home", "tab*4 enter wait"),
+        ("first-you", "first", "home", "tab*4 enter wait tab*4 enter wait"),
+        ("running", "ready", "home", "ctrl-1 tab enter wait*3"),
     ];
 
     fn wide(text: &str) -> Vec<u16> {
@@ -219,28 +234,32 @@ mod taking {
             struct Search {
                 process: u32,
                 found: Option<HWND>,
+                size: i32,
             }
             unsafe extern "system" fn look(window: HWND, search: LPARAM) -> BOOL {
                 let mut process = 0;
                 // SAFETY: the number is the address of the search below, which waits for the end of the enumeration.
                 let search = unsafe { &mut *(search.0 as *mut Search) };
-                // SAFETY: the window comes from the system, and the place for its process is ours.
+                let mut area = RECT::default();
+                // SAFETY: the window comes from the system, and the places for its process and its size are ours.
                 let shown = unsafe {
                     GetWindowThreadProcessId(window, Some(&mut process));
-                    IsWindowVisible(window).as_bool()
+                    IsWindowVisible(window).as_bool() && GetClientRect(window, &mut area).is_ok()
                 };
-                if process == search.process && shown {
-                    search.found = Some(window);
+                // the launcher has small helpers beside its window
+                let size = area.right * area.bottom;
+                if process == search.process && shown && size > search.size {
+                    (search.found, search.size) = (Some(window), size);
                 }
-                search.found.is_none().into()
+                true.into()
             }
             let mut search = Search {
                 process: self.process.dwProcessId,
                 found: None,
+                size: 0,
             };
-            // SAFETY: the function is called before this one returns, so the search is still there. It ends with a failure
-            // when it was stopped, which is what finding does.
-            let _stopped =
+            // SAFETY: the function is called before this one returns, so the search is still there.
+            let _failed =
                 unsafe { EnumDesktopWindows(Some(desktop.0), Some(look), LPARAM(&raw mut search as isize)) };
             search.found.ok_or_else(|| "the launcher has no window".into())
         }
@@ -354,8 +373,18 @@ mod taking {
                             ]
                             .map(str::to_owned)
                             .to_vec();
+                            let (drop, press) = match press.strip_prefix("drop:") {
+                                Some(rest) => {
+                                    let (file, press) = rest.split_once(' ').unwrap_or((rest, ""));
+                                    (Some(cli.out.join("world/archives").join(file)), press)
+                                }
+                                None => (None, *press),
+                            };
+                            if let Some(file) = drop {
+                                arguments.extend(["--drop".to_owned(), file.display().to_string()]);
+                            }
                             if !press.is_empty() {
-                                arguments.extend(["--press".to_owned(), (*press).to_owned()]);
+                                arguments.extend(["--press".to_owned(), press.to_owned()]);
                             }
                             arguments.extend(cli.arguments.iter().cloned());
                             shoot(&format!("{name}-{lang}-{theme}-{size}"), arguments);

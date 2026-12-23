@@ -469,10 +469,10 @@ pub fn computer(hardware: &Load<Box<HardwareView>>, cx: &gpui_kit::App) -> Div {
             )
             .to_string(),
         ),
-        ("help.memory", format::size(of.memory, language)),
+        ("help.memory", format::memory(of.memory, language)),
     ];
     for card in &of.cards {
-        let memory = card.memory.map(|memory| format::size(memory, language));
+        let memory = card.memory.map(|memory| format::memory(memory, language));
         let all = [Some(card.name.clone()), memory, card.driver.clone()];
         lines.push((
             "help.card",

@@ -27,7 +27,7 @@ use crate::screens::train_parts::Fetched;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::segments;
-use crate::ui::input::{field, field_state, name};
+use crate::ui::input::{field, field_state, name, search_state};
 use crate::ui::rows::Rows;
 use crate::ui::states::{empty, failed, waiting};
 use crate::ui::vehicle::{HEIGHT, Shape, side_view};
@@ -86,7 +86,7 @@ pub struct Train {
 impl Train {
     /// An empty track.
     pub fn new(desk: Entity<Desk>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = field_state(tr(cx, "train.search"), "", window, cx);
+        let search = search_state(tr(cx, "train.search"), window, cx);
         let train_name = field_state(tr(cx, "train.name"), "", window, cx);
         let destination = field_state(tr(cx, "car.destination"), "", window, cx);
         let pictures = desk.read(cx).pictures.clone();
@@ -545,7 +545,7 @@ impl Train {
                 button("use", Kind::Go, None, tr(cx, "train.use"), cx)
                     .disabled(nothing)
                     .on_click(cx.listener(|train, _, _, cx| train.use_it(cx)))
-                    .child(crate::ui::icon(Icon::Right, 16.0).text_color(ink(palette(cx).on_accent))),
+                    .child(crate::ui::tinted(Icon::Right, 16.0)),
             )
     }
 }

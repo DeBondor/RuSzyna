@@ -22,7 +22,7 @@ use crate::screens::learn::cap;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{Amount, segments, select, switch};
-use crate::ui::input::{field, field_state, name};
+use crate::ui::input::{field, name, search_state};
 use crate::ui::rows::Rows;
 use crate::ui::states::{empty, failed, notice, waiting};
 use crate::ui::{Kind, any, badge, button, faint, icon_button, room, scroll, text, title, wrap};
@@ -70,7 +70,7 @@ pub struct KeyMap {
 impl KeyMap {
     /// Asks for the keys.
     pub fn new(desk: Entity<Desk>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = field_state(tr(cx, "keys.search"), "", window, cx);
+        let search = search_state(tr(cx, "keys.search"), window, cx);
         let watching = vec![
             cx.observe(&desk, |_, _, cx| cx.notify()),
             cx.subscribe(&search, |keys, _, event: &InputEvent, cx| {

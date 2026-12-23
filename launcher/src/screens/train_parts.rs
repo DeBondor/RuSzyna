@@ -191,15 +191,17 @@ impl Train {
                     .size_full(),
             )
             // the rail
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom(u(MARKS - 3.0))
-                    .h(u(3.0))
-                    .bg(ink(p.edge)),
-            )
+            .when(count > 0, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom(u(MARKS - 3.0))
+                        .h(u(3.0))
+                        .bg(ink(p.edge)),
+                )
+            })
             .children(row)
             .children(marker);
         let track = div()
@@ -344,11 +346,14 @@ impl Train {
             "left" => {
                 if let Some(before) = place.checked_sub(1) {
                     self.choose(About::Car(before), window, cx);
+                    // the joint is between them
+                    window.focus_prev(cx);
                     window.focus_prev(cx);
                 }
             }
             "right" if place + 1 < self.view.cars.len() => {
                 self.choose(About::Car(place + 1), window, cx);
+                window.focus_next(cx);
                 window.focus_next(cx);
             }
             "delete" | "backspace" => self.remove(place, cx),
@@ -379,7 +384,6 @@ impl Train {
         div().absolute().right(u(-10.0)).bottom(u(MARKS - 30.0)).child(
             Button::new(("joint", place))
                 .accessibility_label(format!("{name}, {word}"))
-                .tab_stop(false)
                 .selected(on)
                 .size(u(20.0))
                 .rounded(u(10.0))
@@ -466,7 +470,9 @@ impl Train {
     fn about_train(&self, cx: &mut Context<Self>) -> Div {
         let language = look(cx).language;
         let p = palette(cx);
-        let all = notices(&self.view);
+        let empty = self.view.cars.is_empty();
+        // that a train without cars can't drive is no news
+        let all = if empty { Vec::new() } else { notices(&self.view) };
         let good = all.iter().all(|(level, ..)| *level == Level::Note);
         let rows: Vec<_> = all
             .into_iter()
@@ -492,7 +498,6 @@ impl Train {
                     .child(row))
             })
             .collect();
-        let empty = self.view.cars.is_empty();
         div()
             .flex()
             .flex_col()

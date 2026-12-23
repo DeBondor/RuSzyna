@@ -19,6 +19,7 @@ use rsz_launcher_core::launcher::{Cancel, Event, Options, Request, Response};
 use rsz_launcher_core::settings::{Experience, LanguageChoice, Quality};
 use rsz_launcher_core::text::{Language, Message, Result};
 
+pub use acts::archives;
 pub use archive::zip;
 pub use game::Size;
 

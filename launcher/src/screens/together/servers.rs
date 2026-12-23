@@ -86,7 +86,7 @@ impl Together {
                     .min_w_0()
                     .justify_start()
                     .gap(u(10.0))
-                    .px(u(8.0))
+                    .px(u(4.0))
                     .py(u(9.0))
                     .rounded(u(2.0))
                     .cursor_pointer()
@@ -160,7 +160,16 @@ impl Together {
             .p(u(14.0))
             .gap(u(10.0))
             .child(title(tr(cx, "servers.title"), cx))
-            .child(div().flex().flex_col().flex_1().min_h(u(150.0)).child(list))
+            // the names stand under the title, the ground of a row reaches a little further
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h(u(150.0))
+                    .mx(u(-9.0))
+                    .child(list),
+            )
             .when(whole, |this| {
                 this.child(
                     div()
