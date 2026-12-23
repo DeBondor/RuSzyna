@@ -31,7 +31,10 @@ impl Files for Disk {
 
 /// The locomotive TEK-4 of our own content.
 pub fn locomotive() -> VehicleDef {
-    let files = Disk(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content/testowo")));
+    let files = Disk(PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content/testowo"
+    )));
     let source = VehicleSource {
         folder: "dynamic/testowo/",
         type_name: "tek4",
@@ -43,7 +46,10 @@ pub fn locomotive() -> VehicleDef {
 
 /// Adds a control to both cabs.
 pub fn add(mmd: &mut Mmd, control: Control, kind: Option<ControlType>) {
-    for (place, cab) in [(CabPlace::Front, &mut mmd.cabs.front), (CabPlace::Rear, &mut mmd.cabs.rear)] {
+    for (place, cab) in [
+        (CabPlace::Front, &mut mmd.cabs.front),
+        (CabPlace::Rear, &mut mmd.cabs.rear),
+    ] {
         let mut def = ControlDef {
             shows: Shows::Control(control),
             cab: place,
@@ -58,7 +64,8 @@ pub fn add(mmd: &mut Mmd, control: Control, kind: Option<ControlType>) {
 /// Takes a control out of both cabs.
 pub fn remove(mmd: &mut Mmd, control: Control) {
     for cab in [&mut mmd.cabs.front, &mut mmd.cabs.rear].into_iter().flatten() {
-        cab.controls.retain(|known| known.shows != Shows::Control(control));
+        cab.controls
+            .retain(|known| known.shows != Shows::Control(control));
     }
 }
 
@@ -109,14 +116,23 @@ impl Bench {
                     cab: i32::from(at == 0),
                     ..Placement::default()
                 };
-                rig.add(&format!("vehicle {at}"), Arc::clone(definition), &placement, 0.0, false)
+                rig.add(
+                    &format!("vehicle {at}"),
+                    Arc::clone(definition),
+                    &placement,
+                    0.0,
+                    false,
+                )
             })
             .collect();
         if vehicles.len() > 1 {
             rig.join_all(couplings);
         }
         // as the crew of the world does it for whoever drives
-        rig.vehicle_mut(vehicles[0]).state.driver = Some(Driver { person: true, primary: true });
+        rig.vehicle_mut(vehicles[0]).state.driver = Some(Driver {
+            person: true,
+            primary: true,
+        });
         let settings = CabSettings::default();
         let cab = Cab::enter(&mut rig.fleet, vehicles[0], kit, Crew::Person, settings);
         Self {

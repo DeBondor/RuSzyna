@@ -34,9 +34,11 @@ fn every_command_of_a_vehicle_is_handled() {
         let name = format!("C::{command:?}");
         let row_of = |name: &str| name.replace(char::is_numeric, "");
         let row = row_of(&name);
-        let mut named = handlers
-            .match_indices("C::")
-            .map(|(at, _)| handlers[at..].split(|c: char| !(c.is_alphanumeric() || c == ':')).next());
+        let mut named = handlers.match_indices("C::").map(|(at, _)| {
+            handlers[at..]
+                .split(|c: char| !(c.is_alphanumeric() || c == ':'))
+                .next()
+        });
         named.any(|other| other.is_some_and(|other| other == name || (row != name && row_of(other) == row)))
     };
     let missing: Vec<_> = C::ALL
@@ -54,7 +56,12 @@ fn the_battery_goes_on_and_off_and_others_hear_of_it() {
     assert!(bench.state().electrics.low_voltage.battery_on);
     assert!((bench.target(Control::BatterySwitch) - 1.0).abs() < 1e-6);
     let orders = bench.cab.take_orders();
-    assert!(orders.iter().any(|order| matches!(order.command, V::BatterySwitch { on: true, .. })), "{orders:?}");
+    assert!(
+        orders
+            .iter()
+            .any(|order| matches!(order.command, V::BatterySwitch { on: true, .. })),
+        "{orders:?}"
+    );
     bench.run(0.5);
     bench.click(C::BatteryToggle);
     assert!(!bench.state().electrics.low_voltage.battery_on);
@@ -71,7 +78,10 @@ fn the_button_of_a_battery_may_have_to_be_held() {
     bench.press(C::BatteryEnable);
     bench.run(0.2);
     bench.release(C::BatteryEnable);
-    assert!(!bench.state().electrics.low_voltage.battery_on, "let go too early");
+    assert!(
+        !bench.state().electrics.low_voltage.battery_on,
+        "let go too early"
+    );
     bench.press(C::BatteryEnable);
     for _ in 0..40 {
         bench.send(CabInput::new(C::BatteryEnable, Phase::Repeat));
@@ -85,7 +95,10 @@ fn the_button_of_a_battery_may_have_to_be_held() {
 fn the_line_breaker_closes_when_its_button_was_held_and_is_let_go() {
     let mut bench = Bench::new().powered();
     bench.click(C::LineBreakerClose);
-    assert!(!bench.state().traction.main.line_breaker.closed, "a tap isn't enough");
+    assert!(
+        !bench.state().traction.main.line_breaker.closed,
+        "a tap isn't enough"
+    );
     bench.press(C::LineBreakerClose);
     bench.run(1.0);
     assert_eq!(bench.cab.breaker(), BreakerControl::Closing);
@@ -129,7 +142,10 @@ fn a_lever_left_on_over_an_open_breaker_goes_off_first() {
     // with the relay reset it closes again
     bench.state_mut().electrics.converter.overloaded = false;
     bench.run(1.5);
-    assert!(!bench.state().traction.main.line_breaker.closed, "the lever is off");
+    assert!(
+        !bench.state().traction.main.line_breaker.closed,
+        "the lever is off"
+    );
     bench.click(C::LineBreakerToggle);
     bench.run(1.5);
     assert!(bench.state().traction.main.line_breaker.closed);
@@ -139,7 +155,13 @@ fn a_lever_left_on_over_an_open_breaker_goes_off_first() {
 
 #[test]
 fn only_a_button_declared_as_a_switch_is_the_lever_of_the_hold_coil() {
-    let lever = |kind| is_hold_coil_lever(Bench::changed(|_, mmd| retype(mmd, Control::MainOffButton, kind)).cab.panel());
+    let lever = |kind| {
+        is_hold_coil_lever(
+            Bench::changed(|_, mmd| retype(mmd, Control::MainOffButton, kind))
+                .cab
+                .panel(),
+        )
+    };
     assert!(lever(Some(ControlType::Toggle)));
     assert!(!lever(Some(ControlType::Push)));
     // no type given: a control is a switch by default, which cabs relied on for the button
@@ -149,9 +171,13 @@ fn only_a_button_declared_as_a_switch_is_the_lever_of_the_hold_coil() {
 
 #[test]
 fn the_lever_of_the_hold_coil_stays_and_keeps_the_breaker_open() {
-    let mut bench = Bench::changed(|_, mmd| retype(mmd, Control::MainOffButton, Some(ControlType::Toggle))).powered();
+    let mut bench =
+        Bench::changed(|_, mmd| retype(mmd, Control::MainOffButton, Some(ControlType::Toggle))).powered();
     bench.click(C::LineBreakerOpen);
-    assert!(cuts_off(bench.target(Control::MainOffButton)), "it stays where it was put");
+    assert!(
+        cuts_off(bench.target(Control::MainOffButton)),
+        "it stays where it was put"
+    );
     bench.hold(C::LineBreakerClose, 1.5);
     assert!(!bench.state().traction.main.line_breaker.closed);
     bench.click(C::LineBreakerOpen);
@@ -199,7 +225,15 @@ fn separate_trio(couplings: Couplings) -> Bench {
     let mut bench = Bench::train(3, couplings, |fiz, mmd| {
         fiz.engine.joint_start = false;
         for control in REMOTE_CONTROLS.into_iter().flatten() {
-            add(mmd, control, Some(if control.key().ends_with("sw:") { ControlType::Toggle } else { ControlType::Push }));
+            add(
+                mmd,
+                control,
+                Some(if control.key().ends_with("sw:") {
+                    ControlType::Toggle
+                } else {
+                    ControlType::Push
+                }),
+            );
         }
     });
     for id in bench.vehicles.clone() {
@@ -214,7 +248,15 @@ fn separate_trio(couplings: Couplings) -> Bench {
 }
 
 fn closed(bench: &Bench) -> [bool; 3] {
-    [0, 1, 2].map(|at| bench.rig.state(bench.vehicles[at]).traction.main.line_breaker.closed)
+    [0, 1, 2].map(|at| {
+        bench
+            .rig
+            .state(bench.vehicles[at])
+            .traction
+            .main
+            .line_breaker
+            .closed
+    })
 }
 
 #[test]
@@ -224,7 +266,11 @@ fn each_vehicle_in_multiple_has_its_own_switch() {
     assert_eq!(remote(&bench, 1), Some(bench.vehicles[2]));
     bench.hold(C::LineBreakerClose, 1.0);
     bench.run(0.5);
-    assert_eq!(closed(&bench), [true, false, false], "the switch of the cab closes its own");
+    assert_eq!(
+        closed(&bench),
+        [true, false, false],
+        "the switch of the cab closes its own"
+    );
     // let go too early
     bench.hold(C::LineBreakerCloseB, 0.1);
     bench.run(0.5);
@@ -294,7 +340,11 @@ fn lamps_with_switches_of_their_own_go_on_and_off_alone() {
 #[test]
 fn the_selector_of_the_lights_may_set_the_light_of_the_cab() {
     let mut bench = Bench::changed(|fiz, mmd| {
-        let row = |cab| LightsPreset { front: 5, rear: 0, cab_light: cab };
+        let row = |cab| LightsPreset {
+            front: 5,
+            rear: 0,
+            cab_light: cab,
+        };
         fiz.lights.presets = vec![row(Some(0)), row(None), row(Some(1)), row(Some(3)), row(Some(-1))];
         fiz.lights.preset_positions = 5;
         add(mmd, Control::LightsSwitch, None);
@@ -320,7 +370,11 @@ fn the_selector_of_the_lights_may_set_the_light_of_the_cab() {
 #[test]
 fn the_radio_answers_only_with_power() {
     let mut bench = Bench::changed(|_, mmd| {
-        for control in [Control::RadioSwitch, Control::RadioChannelSwitch, Control::RadioStopSwitch] {
+        for control in [
+            Control::RadioSwitch,
+            Control::RadioChannelSwitch,
+            Control::RadioStopSwitch,
+        ] {
             add(mmd, control, None);
         }
     });
@@ -337,7 +391,10 @@ fn the_radio_answers_only_with_power() {
     bench.click(C::RadioCall1Send);
     bench.click(C::RadioStopSend);
     let vehicle = bench.vehicles[0];
-    let expected = [CabRequest::RadioCall(vehicle, RadioCall::One, 2), CabRequest::RadioStop(vehicle)];
+    let expected = [
+        CabRequest::RadioCall(vehicle, RadioCall::One, 2),
+        CabRequest::RadioStop(vehicle),
+    ];
     assert_eq!(bench.cab.take_requests(), expected);
     bench.send(CabInput::with(C::RadioChannelSet, 99.0));
     assert_eq!(bench.cab.radio_channel(), 10);
@@ -390,8 +447,16 @@ fn a_person_goes_from_one_cab_to_the_other() {
     bench.cab.take_requests();
     // there is no engine room in between
     bench.click(C::CabChangeBackward);
-    assert_eq!((bench.state().cab.occupied, bench.cab.place()), (-1, CabPlace::Rear));
-    assert!(bench.cab.take_requests().contains(&CabRequest::DirectionChanged(bench.vehicles[0])));
+    assert_eq!(
+        (bench.state().cab.occupied, bench.cab.place()),
+        (-1, CabPlace::Rear)
+    );
+    assert!(
+        bench
+            .cab
+            .take_requests()
+            .contains(&CabRequest::DirectionChanged(bench.vehicles[0]))
+    );
     bench.click(C::CabChangeBackward);
     assert_eq!(bench.state().cab.occupied, -1, "it is the last one");
     // the battery is on in this cab too
@@ -432,7 +497,16 @@ fn a_vehicle_without_a_cab_is_still_driven_by_commands() {
         mmd.cabs.front = None;
         mmd.cabs.rear = None;
     });
-    assert_eq!(bench.cab.panel().gauges().iter().filter(|gauge| gauge.is_present()).count(), 0);
+    assert_eq!(
+        bench
+            .cab
+            .panel()
+            .gauges()
+            .iter()
+            .filter(|gauge| gauge.is_present())
+            .count(),
+        0
+    );
     bench.click(C::BatteryEnable);
     bench.run(0.2);
     bench.click(C::ReverserIncrease);
@@ -469,9 +543,18 @@ fn any_input() -> impl Strategy<Value = CabInput> {
         1 => Just(Standing::Outside(None)),
         1 => (0..4_u32).prop_map(|id| Standing::Outside(Some((VehicleId(id), End::Rear)))),
     ];
-    (proptest::sample::select(commands), phase, [value.clone(), value], standing).prop_map(
-        |(command, phase, value, standing)| CabInput { command, phase, value, standing },
+    (
+        proptest::sample::select(commands),
+        phase,
+        [value.clone(), value],
+        standing,
     )
+        .prop_map(|(command, phase, value, standing)| CabInput {
+            command,
+            phase,
+            value,
+            standing,
+        })
 }
 
 proptest! {

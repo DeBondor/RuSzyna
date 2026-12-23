@@ -107,7 +107,12 @@ fn how_many_kinds_the_assistant_gets_moving() {
             let is_moving = from_cold_to_moving(&mut trip).is_ok();
             let last = trip.log.last().map(|(time, line)| format!("{time:.0} s: {line}"));
             let brakes = trip.brakes();
-            Some((path.clone(), engine, is_moving, last.unwrap_or_default() + "\n" + &brakes))
+            Some((
+                path.clone(),
+                engine,
+                is_moving,
+                last.unwrap_or_default() + "\n" + &brakes,
+            ))
         })
         .collect();
     let moving = outcomes.iter().filter(|(_, _, is_moving, _)| *is_moving).count();

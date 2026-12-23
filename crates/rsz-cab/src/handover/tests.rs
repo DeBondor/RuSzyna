@@ -5,16 +5,28 @@ use rsz_vehicle_def::fiz::{DimmerPosition, LightsPreset};
 use super::*;
 use crate::bench::Bench;
 
-const PC1: LampSet = LampSet(LampSet::HEADLIGHT_LEFT.0 | LampSet::HEADLIGHT_RIGHT.0 | LampSet::HEADLIGHT_UPPER.0);
+const PC1: LampSet =
+    LampSet(LampSet::HEADLIGHT_LEFT.0 | LampSet::HEADLIGHT_RIGHT.0 | LampSet::HEADLIGHT_UPPER.0);
 const ALL: LampSet = LampSet(PC1.0 | LampSet::RED_LEFT.0 | LampSet::RED_RIGHT.0);
 
 /// A selector with off and Pc1, and a dimmer whose third position is off.
 fn vehicle() -> Bench {
     let mut bench = Bench::changed(|fiz, _| {
-        fiz.lights.presets = vec![LightsPreset::default(), LightsPreset { front: 21, rear: 21, cab_light: None }];
+        fiz.lights.presets = vec![
+            LightsPreset::default(),
+            LightsPreset {
+                front: 21,
+                rear: 21,
+                cab_light: None,
+            },
+        ];
         fiz.lights.preset_positions = 2;
         fiz.control.switches.modern_dimmer = true;
-        let position = |high_beam, dimmed, off| DimmerPosition { high_beam, dimmed, off };
+        let position = |high_beam, dimmed, off| DimmerPosition {
+            high_beam,
+            dimmed,
+            off,
+        };
         fiz.lights.dimmer = vec![
             position(false, true, false),
             position(true, true, false),
@@ -44,9 +56,17 @@ fn what_the_program_held_down_is_let_go() {
     let mut bench = vehicle();
     let id = bench.vehicles[0];
     let commands = [
-        V::SetWarningSignal { horns: Horns::LOW.with(Horns::HIGH) },
-        V::Sandbox { on: true, scope: Scope::Consist },
-        V::SignalDeparture { on: true, scope: Scope::Consist },
+        V::SetWarningSignal {
+            horns: Horns::LOW.with(Horns::HIGH),
+        },
+        V::Sandbox {
+            on: true,
+            scope: Scope::Consist,
+        },
+        V::SignalDeparture {
+            on: true,
+            scope: Scope::Consist,
+        },
         V::BrakeReleaser { on: true },
     ];
     for command in commands {
@@ -109,7 +129,10 @@ fn the_dimmer_leaves_its_off_position_with_the_lamps_lit() {
     // the default one is off as well: the first plain one
     let mut bench = Bench::changed(|fiz, _| {
         fiz.control.switches.modern_dimmer = true;
-        let off = DimmerPosition { off: true, ..DimmerPosition::default() };
+        let off = DimmerPosition {
+            off: true,
+            ..DimmerPosition::default()
+        };
         fiz.lights.dimmer = vec![off.clone(), off, DimmerPosition::default()];
         fiz.lights.default_dimmer = 1;
     });

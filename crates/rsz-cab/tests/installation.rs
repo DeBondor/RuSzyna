@@ -51,12 +51,17 @@ impl Found {
 fn is_worked(control: Control) -> bool {
     let key = control.key();
     let name = key.trim_end_matches(':');
-    ["_sw", "_bt", "ctrl", "key", "brake", "button"].iter().any(|ending| name.ends_with(ending))
+    ["_sw", "_bt", "ctrl", "key", "brake", "button"]
+        .iter()
+        .any(|ending| name.ends_with(ending))
 }
 
 fn look_at(disk: &Disk, path: &str, models: &mut Models, found: &mut Found) -> Result<(), String> {
     let def = vehicle(disk, path).map_err(|error| error.to_string())?;
-    let places: Vec<_> = CabPlace::ALL.into_iter().filter(|place| def.mmd.cabs.get(*place).is_some()).collect();
+    let places: Vec<_> = CabPlace::ALL
+        .into_iter()
+        .filter(|place| def.mmd.cabs.get(*place).is_some())
+        .collect();
     if places.is_empty() {
         return Ok(());
     }
@@ -71,7 +76,11 @@ fn look_at(disk: &Disk, path: &str, models: &mut Models, found: &mut Found) -> R
         found.cabs += 1;
         let panel = trip.cab.panel();
         found.gauges += panel.gauges().iter().filter(|gauge| gauge.is_present()).count();
-        found.absent += panel.gauges().iter().filter(|gauge| gauge.is_defined() && !gauge.is_present()).count();
+        found.absent += panel
+            .gauges()
+            .iter()
+            .filter(|gauge| gauge.is_defined() && !gauge.is_present())
+            .count();
         found.lamps += panel.lamps().len();
         found.screens += trip.cab.definition().map_or(0, |cab| cab.screens.len());
         for control in trip.cab.controls().collect::<BTreeSet<_>>() {
@@ -82,18 +91,28 @@ fn look_at(disk: &Disk, path: &str, models: &mut Models, found: &mut Found) -> R
             }
         }
         // the battery on, a moment of life, and every pose is a number
-        trip.cab.receive(&CabInput::new(Command::BatteryToggle, Phase::Press), &mut trip.rig.fleet);
+        trip.cab.receive(
+            &CabInput::new(Command::BatteryToggle, Phase::Press),
+            &mut trip.rig.fleet,
+        );
         for _ in 0..5 {
             trip.frame();
         }
         for pose in trip.cab.poses() {
-            if !format!("{:?}", pose.movement).split(|c: char| !c.is_alphanumeric()).all(|word| word != "NaN" && word != "inf") {
+            if !format!("{:?}", pose.movement)
+                .split(|c: char| !c.is_alphanumeric())
+                .all(|word| word != "NaN" && word != "inf")
+            {
                 return Err(format!("{} moves to {:?}", pose.submodel, pose.movement));
             }
         }
     }
     let faults = trip.cab.take_faults();
-    if faults.is_empty() { Ok(()) } else { Err(format!("{faults:?}")) }
+    if faults.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{faults:?}"))
+    }
 }
 
 #[test]
@@ -124,11 +143,19 @@ fn the_cab_of_every_vehicle_is_built() {
         .filter(|command| is_handled(**command) && !found.reached.contains(command))
         .map(|command| command.name())
         .collect();
-    println!("SUMMARY {} commands no control of any cab gives: {}", unreached.len(), unreached.join(" "));
+    println!(
+        "SUMMARY {} commands no control of any cab gives: {}",
+        unreached.len(),
+        unreached.join(" ")
+    );
     println!("SUMMARY {} faults", found.faults.len());
     for fault in found.faults.iter().take(40) {
         println!("SUMMARY   {fault}");
     }
     assert!(found.cabs > 0);
-    assert!(found.faults.is_empty(), "{} vehicles have faults", found.faults.len());
+    assert!(
+        found.faults.is_empty(),
+        "{} vehicles have faults",
+        found.faults.len()
+    );
 }

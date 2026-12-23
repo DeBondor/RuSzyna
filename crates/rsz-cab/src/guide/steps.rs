@@ -163,6 +163,10 @@ told! {
     Obstacle "cab.obstacle." {
         /// The cab hasn't got the control.
         NotInThisCab "not_in_this_cab" "This cab hasn't got it" "Nie ma tego w tej kabinie" "Look in the engine room or in the other cab." "Poszukaj w przedziale maszynowym lub w drugiej kabinie.";
+        /// What is needed is neither in this cab nor in the engine room of this vehicle.
+        DeviceElsewhere "device_elsewhere" "The switch is in another vehicle" "Przełącznik jest w innym pojeździe" "Neither this cab nor its engine room has it: look in the next car of the unit." "Nie ma go w tej kabinie ani w przedziale maszynowym: szukaj w następnym wagonie zespołu.";
+        /// No vehicle of the train under the control of the cab has a battery to be switched on.
+        BatteryElsewhere "battery_elsewhere" "The battery is in another vehicle" "Bateria jest w innym pojeździe" "This car gets its voltage from the rest of its unit: it can't be driven without that." "Ten wagon dostaje napięcie z reszty swojego zespołu i sam nie pojedzie.";
         /// The low voltage is missing.
         NoBattery "no_battery" "The battery is off" "Bateria jest wyłączona" "Switch the battery on first." "Najpierw włącz baterię.";
         /// The cab isn't active.

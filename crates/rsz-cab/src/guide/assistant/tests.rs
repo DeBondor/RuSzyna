@@ -31,7 +31,10 @@ fn do_step(bench: &mut Bench, step: Step) -> Step {
 fn the_battery_is_the_first_and_names_its_switch() {
     let mut bench = Bench::new();
     let advice = advise(&mut bench);
-    assert_eq!((advice.step, advice.control), (Step::SwitchBatteryOn, Some(Control::BatterySwitch)));
+    assert_eq!(
+        (advice.step, advice.control),
+        (Step::SwitchBatteryOn, Some(Control::BatterySwitch))
+    );
     let next = do_step(&mut bench, Step::SwitchBatteryOn);
     assert_ne!(next, Step::SwitchBatteryOn);
 }
@@ -41,13 +44,19 @@ fn it_tells_why_the_line_breaker_stays_open() {
     let mut bench = Bench::new();
     let why = |bench: &mut Bench| bench.cab.obstacles(Control::MainOnButton, &mut bench.rig.fleet);
     let cold = why(&mut bench);
-    assert!(cold.contains(&Obstacle::NoBattery) && cold.contains(&Obstacle::NoHighVoltage), "{cold:?}");
+    assert!(
+        cold.contains(&Obstacle::NoBattery) && cold.contains(&Obstacle::NoHighVoltage),
+        "{cold:?}"
+    );
     let mut bench = Bench::new().powered();
     assert_eq!(why(&mut bench), []);
     bench.state_mut().traction.main.relays.ground_holds = false;
     assert_eq!(why(&mut bench), [Obstacle::GroundRelay]);
     // what isn't in the cab
-    assert_eq!(bench.cab.obstacles(Control::MainSwitch, &mut bench.rig.fleet)[0], Obstacle::NotInThisCab);
+    assert_eq!(
+        bench.cab.obstacles(Control::MainSwitch, &mut bench.rig.fleet)[0],
+        Obstacle::NotInThisCab
+    );
 }
 
 #[test]
@@ -56,12 +65,18 @@ fn it_tells_why_the_train_does_not_go() {
     bench.hold(Command::LineBreakerClose, 1.0);
     let why = |bench: &mut Bench| bench.cab.obstacles(Control::MainCtrl, &mut bench.rig.fleet);
     let found = why(&mut bench);
-    assert!(found.contains(&Obstacle::NoDirection) && !found.contains(&Obstacle::LineBreakerOpen), "{found:?}");
+    assert!(
+        found.contains(&Obstacle::NoDirection) && !found.contains(&Obstacle::LineBreakerOpen),
+        "{found:?}"
+    );
     bench.click(Command::ReverserIncrease);
     bench.state_mut().traction.fuse_blown = true;
     bench.state_mut().air.brakes.alarm_chain = true;
     let found = why(&mut bench);
-    assert!(found.contains(&Obstacle::MotorRelay) && found.contains(&Obstacle::AlarmChain), "{found:?}");
+    assert!(
+        found.contains(&Obstacle::MotorRelay) && found.contains(&Obstacle::AlarmChain),
+        "{found:?}"
+    );
     assert!(!found.contains(&Obstacle::NoDirection));
 }
 
@@ -72,7 +87,10 @@ fn a_dead_wire_is_named() {
     let mut bench = bench.powered();
     bench.run(5.0);
     let advice = advise(&mut bench);
-    assert_eq!((advice.step, advice.obstacles), (Step::WaitForVoltage, vec![Obstacle::DeadWire]));
+    assert_eq!(
+        (advice.step, advice.obstacles),
+        (Step::WaitForVoltage, vec![Obstacle::DeadWire])
+    );
 }
 
 #[test]
@@ -83,7 +101,13 @@ fn a_blown_relay_sends_the_controller_back_first() {
     bench.click(Command::MasterControllerIncrease);
     bench.state_mut().traction.fuse_blown = true;
     let step = advise(&mut bench);
-    assert_eq!((step.step, step.act), (Step::PutControllersToZero, Act::Press(Command::MasterControllerDecrease)));
+    assert_eq!(
+        (step.step, step.act),
+        (
+            Step::PutControllersToZero,
+            Act::Press(Command::MasterControllerDecrease)
+        )
+    );
     let next = do_step(&mut bench, Step::PutControllersToZero);
     assert_eq!(next, Step::ResetMotorRelays);
     let next = do_step(&mut bench, Step::ResetMotorRelays);
@@ -104,9 +128,15 @@ fn a_blinking_vigilance_lamp_comes_before_everything() {
         }
         bench.state_mut().body.velocity = 11.0;
     }
-    assert!(bench.cab.panel().is_lit(Lamp::SecurityAware) || !bench.state().security.protection.security.is_vigilance_blinking());
+    assert!(
+        bench.cab.panel().is_lit(Lamp::SecurityAware)
+            || !bench.state().security.protection.security.is_vigilance_blinking()
+    );
     let advice = advise(&mut bench);
-    assert_eq!((advice.step, advice.control), (Step::AnswerVigilance, Some(Control::SecurityResetButton)));
+    assert_eq!(
+        (advice.step, advice.control),
+        (Step::AnswerVigilance, Some(Control::SecurityResetButton))
+    );
 }
 
 #[test]
@@ -114,7 +144,10 @@ fn a_haul_prepared_vehicle_is_left_alone() {
     let mut bench = Bench::new();
     bench.state_mut().cab.pullee_mode = true;
     let advice = advise(&mut bench);
-    assert_eq!((advice.step, advice.act, advice.obstacles), (Step::Stuck, Act::Wait, vec![Obstacle::HauledDead]));
+    assert_eq!(
+        (advice.step, advice.act, advice.obstacles),
+        (Step::Stuck, Act::Wait, vec![Obstacle::HauledDead])
+    );
     let mut bench = Bench::new();
     bench.state_mut().body.damage.insert(Damage::DERAILED);
     assert_eq!(advise(&mut bench).obstacles, [Obstacle::Derailed]);

@@ -262,8 +262,8 @@ impl Consist {
             self.has_compressor = true;
             let switched = compressor.allowed && compressor.allowed_locally;
             self.compressor_switched_on |= switched;
-            self.compressor_enabled |= switched
-                || (has_automatic_compressor(definition) && compressor.allowed_locally);
+            self.compressor_enabled |=
+                switched || (has_automatic_compressor(definition) && compressor.allowed_locally);
         }
         self.motors_overloaded |= state.traction.fuse_blown;
         self.ground_relay_open |= !state.traction.main.relays.ground_holds;

@@ -7,7 +7,13 @@ use super::*;
 use crate::bench::{Bench, add};
 
 fn shown(bench: &Bench, control: Control) -> f64 {
-    bench.cab.panel().gauge(control).expect("the cab has it").value().into()
+    bench
+        .cab
+        .panel()
+        .gauge(control)
+        .expect("the cab has it")
+        .value()
+        .into()
 }
 
 #[test]
@@ -19,7 +25,10 @@ fn the_needles_follow_the_vehicle() {
     let state = bench.state();
     let near = |control, wanted: f64| {
         let shown = shown(&bench, control);
-        assert!((shown - wanted).abs() < 0.05 * wanted.abs().max(1.0), "{control:?}: {shown} for {wanted}");
+        assert!(
+            (shown - wanted).abs() < 0.05 * wanted.abs().max(1.0),
+            "{control:?}: {shown} for {wanted}"
+        );
     };
     near(Control::HighVoltage, bench.cab.meters().high_voltage.into());
     near(Control::BrakePipePressure, state.air.brake_pipe.pressure);
@@ -64,16 +73,22 @@ fn lamps_are_dark_without_the_battery() {
 
 #[test]
 fn a_compressor_started_too_soon_trips_the_converter() {
-    let mut bench = Bench::changed(|fiz, _| fiz.air.compressor.supply = CompressorSupply::ConverterManual).powered();
+    let mut bench =
+        Bench::changed(|fiz, _| fiz.air.compressor.supply = CompressorSupply::ConverterManual).powered();
     bench.hold(C::LineBreakerClose, 1.0);
     bench.click(C::ConverterEnable);
     bench.click(C::CompressorEnable);
     bench.run(1.0);
     let state = bench.state();
-    assert!(state.electrics.converter.overloaded, "{:?}", state.electrics.converter);
+    assert!(
+        state.electrics.converter.overloaded,
+        "{:?}",
+        state.electrics.converter
+    );
     assert!(!state.traction.main.line_breaker.closed);
     // with some patience it works
-    let mut bench = Bench::changed(|fiz, _| fiz.air.compressor.supply = CompressorSupply::ConverterManual).powered();
+    let mut bench =
+        Bench::changed(|fiz, _| fiz.air.compressor.supply = CompressorSupply::ConverterManual).powered();
     bench.hold(C::LineBreakerClose, 1.0);
     bench.click(C::ConverterEnable);
     bench.run(2.0);
@@ -87,11 +102,18 @@ fn a_compressor_started_too_soon_trips_the_converter() {
 #[test]
 fn the_receiver_is_tuned_finely_then_quicker() {
     let mut bench = Bench::changed(|_, mmd| {
-        for control in [Control::FmRadioSwitch, Control::FmRadioTuneSwitch, Control::FmRadioVolumeSwitch] {
+        for control in [
+            Control::FmRadioSwitch,
+            Control::FmRadioTuneSwitch,
+            Control::FmRadioVolumeSwitch,
+        ] {
             add(mmd, control, None);
         }
     });
-    let around = Surroundings { first_station: Some(100.0), ..Surroundings::default() };
+    let around = Surroundings {
+        first_station: Some(100.0),
+        ..Surroundings::default()
+    };
     bench.cab.update(&mut bench.rig.fleet, &around, 0.01);
     let frequency = |bench: &Bench| bench.cab.receiver().frequency();
     assert!((frequency(&bench) - 100.0).abs() < 0.01);
@@ -99,7 +121,10 @@ fn the_receiver_is_tuned_finely_then_quicker() {
     let fine = frequency(&bench) - 100.0;
     assert!(fine > 0.02 && fine < 0.12, "{fine}");
     bench.hold(C::FmRadioTuneIncrease, 10.0);
-    assert!((frequency(&bench) - 108.0).abs() < 0.01, "it stops at the end of the band");
+    assert!(
+        (frequency(&bench) - 108.0).abs() < 0.01,
+        "it stops at the end of the band"
+    );
     bench.click(C::FmRadioToggle);
     assert!(bench.cab.receiver().is_on);
 }
@@ -121,7 +146,16 @@ fn the_distance_counter_runs_with_the_train() {
 fn hostile_times_are_no_harm() {
     let mut bench = Bench::new().powered();
     for dt in [f64::NAN, f64::INFINITY, -5.0, 0.0, 1e30] {
-        bench.cab.update(&mut bench.rig.fleet, &Surroundings::default(), dt);
+        bench
+            .cab
+            .update(&mut bench.rig.fleet, &Surroundings::default(), dt);
     }
-    assert!(bench.cab.panel().gauges().iter().all(|gauge| gauge.value().is_finite()));
+    assert!(
+        bench
+            .cab
+            .panel()
+            .gauges()
+            .iter()
+            .all(|gauge| gauge.value().is_finite())
+    );
 }

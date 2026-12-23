@@ -44,7 +44,10 @@ pub fn definitions(root: &Path) -> BTreeMap<String, Vec<String>> {
     let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for entry in walkdir::WalkDir::new(root).into_iter().flatten() {
         let path = entry.path();
-        if !path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("mmd")) {
+        if !path
+            .extension()
+            .is_some_and(|ending| ending.eq_ignore_ascii_case("mmd"))
+        {
             continue;
         }
         let has_physics = path.with_extension("fiz").is_file();
@@ -169,7 +172,10 @@ impl Trip {
         }
         rig.step(FrameTime::of_steps(1));
         // as the crew of the world does it for whoever drives
-        rig.vehicle_mut(vehicles[0]).state.driver = Some(Driver { person: true, primary: true });
+        rig.vehicle_mut(vehicles[0]).state.driver = Some(Driver {
+            person: true,
+            primary: true,
+        });
         let settings = CabSettings::default();
         let cab = Cab::enter(&mut rig.fleet, vehicles[0], kit, Crew::Person, settings)
             .expect("the vehicle is there");
@@ -259,7 +265,10 @@ impl Trip {
             (Act::Press(command), Some(vehicle)) => {
                 for phase in [Phase::Press, Phase::Release] {
                     let standing = Standing::Outside(Some((vehicle, End::Front)));
-                    let input = CabInput { standing, ..CabInput::new(command, phase) };
+                    let input = CabInput {
+                        standing,
+                        ..CabInput::new(command, phase)
+                    };
                     self.cab.receive(&input, &mut self.rig.fleet);
                 }
             }
@@ -292,8 +301,14 @@ impl Trip {
     pub fn story(&self) -> String {
         const MOST: usize = 45;
         let skipped = self.log.len().saturating_sub(2 * MOST);
-        let shown = self.log.iter().enumerate().filter(|(at, _)| *at < MOST || *at >= MOST + skipped);
-        let lines: String = shown.map(|(_, (time, line))| format!("{time:7.1} {line}\n")).collect();
+        let shown = self
+            .log
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at < MOST || *at >= MOST + skipped);
+        let lines: String = shown
+            .map(|(_, (time, line))| format!("{time:7.1} {line}\n"))
+            .collect();
         lines + &self.brakes()
     }
 
@@ -302,7 +317,11 @@ impl Trip {
         let vehicles = self.vehicles.iter().map(|id| {
             let air = &self.rig.state(*id).air;
             let (brakes, levers) = (&air.brakes, &air.brakes.levers);
-            let (cylinder, pipe, main) = (brakes.cylinder_pressure, air.brake_pipe.pressure, air.main_pipe.pressure);
+            let (cylinder, pipe, main) = (
+                brakes.cylinder_pressure,
+                air.brake_pipe.pressure,
+                air.main_pipe.pressure,
+            );
             let (hand, handle) = (levers.hand_brake, levers.handle_smooth);
             let state = self.rig.state(*id);
             let (body, traction) = (&state.body, &state.traction);

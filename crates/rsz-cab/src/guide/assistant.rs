@@ -16,12 +16,13 @@ use rsz_physics::controllers::{connectors, positions, rows};
 use rsz_physics::electrics::main_switch::is_main_circuit_initialised;
 use rsz_physics::types::{Damage, Relays, Side};
 use rsz_vehicle_def::cab::{CabPlace, Control, ControlType};
-use rsz_vehicle_def::fiz::{CompressorSupply, DoorControl, EimController, EngineKind, Start};
+use rsz_vehicle_def::fiz::{CompressorSupply, Couplings, DoorControl, EimController, EngineKind, Start};
 
 use super::obstacles::{ENOUGH_AIR, RELEASED};
 use super::steps::{Obstacle, Step};
 use crate::cab::{BreakerControl, Cab};
 use crate::commands::{cuts_off, is_hold_coil_lever};
+use crate::units;
 use crate::update::CONVERTER_RELAY_TIME;
 use crate::work::Work;
 
@@ -233,6 +234,21 @@ impl Work<'_> {
         if self.occupied().electrics.low_voltage.battery_on {
             // it is on, and its voltage comes with the next step
             return Some(Advice::wait(Step::SwitchBatteryOn));
+        }
+        if matches!(
+            self.controlled_kind().engine(),
+            EngineKind::WheelsDriven | EngineKind::SteamEngine
+        ) {
+            // the older ones have none, and do without
+            return None;
+        }
+        let train = units::train(self.fleet, self.cab.vehicle, End::Front, Couplings::CONTROL);
+        let has_battery = train.iter().any(|member| {
+            let vehicle = self.fleet.vehicle(member.vehicle);
+            vehicle.is_some_and(|vehicle| vehicle.definition().fiz.control.starts.battery != Start::Disabled)
+        });
+        if !has_battery {
+            return Some(Advice::wait(Step::Stuck).because(vec![Obstacle::BatteryElsewhere]));
         }
         let controls = [Control::BatteryOnSwitch, Control::BatterySwitch];
         let mut advice = self.press_first(Step::SwitchBatteryOn, &controls, Command::BatteryEnable);
@@ -649,14 +665,19 @@ impl Work<'_> {
             let key = Command::IndependentBrakeDecreaseFast;
             return Advice::press(Step::ReleaseLocomotiveBrake, key, control);
         }
-        let is_full = self.occupied().air.brake_pipe.pressure > self.occupied().individual.pipe_high_pressure - 0.1;
+        let is_full =
+            self.occupied().air.brake_pipe.pressure > self.occupied().individual.pipe_high_pressure - 0.1;
         if brakes.cylinder_pressure > RELEASED && is_full && self.is_present(Control::ReleaserButton) {
             let control = Some(Control::ReleaserButton);
             return Advice::hold(Step::UseReleaser, Command::IndependentBrakeBailOff, control);
         }
         // the cylinders of a modern unit keep it standing by themselves until it is given power
-        let holds_itself = is_full && self.has_joint_demand() && !brakes.spring.active;
-        let is_held = brakes.cylinder_pressure > RELEASED || brakes.spring.active || self.braked_vehicles() > 0;
+        let holds_itself = is_full
+            && self.occupied_kind().is_multiple_unit()
+            && self.has_joint_demand()
+            && !brakes.spring.active;
+        let is_held =
+            brakes.cylinder_pressure > RELEASED || brakes.spring.active || self.braked_vehicles() > 0;
         if is_held && !holds_itself {
             let obstacles = self.brake_obstacles();
             return Advice::wait(Step::WaitForBrakes).because(obstacles);
@@ -674,7 +695,11 @@ impl Work<'_> {
         // each step of the controller keeps the line contactors open for a while
         let contactors = &state.traction.main.contactors;
         let is_series = self.controlled_kind().engine() == EngineKind::ElectricSeriesMotor;
-        let since_contactors = if is_series { contactors.since_switch } else { PATIENCE };
+        let since_contactors = if is_series {
+            contactors.since_switch
+        } else {
+            PATIENCE
+        };
         let since = state.body.since_switching.min(since_contactors);
         let is_settling = was_given && since < PATIENCE;
         // open though they were given their time: more of the controller wouldn't close them
@@ -723,7 +748,11 @@ impl Work<'_> {
             return None;
         }
         let control = Some(Control::ScndCtrl).filter(|control| self.is_present(*control));
-        Some(Advice::press(Step::SelectGear, Command::SecondControllerIncrease, control))
+        Some(Advice::press(
+            Step::SelectGear,
+            Command::SecondControllerIncrease,
+            control,
+        ))
     }
 }
 

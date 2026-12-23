@@ -16,12 +16,22 @@ impl Cab {
     /// The state of the vehicle for a desk. The time is that of the world, and so is whether it is paused. The default without the
     /// vehicle.
     pub fn desk_state(&self, fleet: &Fleet, time: DeskTime, paused: bool) -> DeskState {
-        let find = |id| fleet.vehicle(id).map(|vehicle| (vehicle.definition(), &vehicle.state));
+        let find = |id| {
+            fleet
+                .vehicle(id)
+                .map(|vehicle| (vehicle.definition(), &vehicle.state))
+        };
         let units = self.units;
-        let (Some((_, occupied)), Some((definition, controlled)), Some((_, collecting))) =
-            (find(units.occupied), find(units.controlled), find(units.pantographs))
-        else {
-            return DeskState { paused, time, ..DeskState::default() };
+        let (Some((_, occupied)), Some((definition, controlled)), Some((_, collecting))) = (
+            find(units.occupied),
+            find(units.controlled),
+            find(units.pantographs),
+        ) else {
+            return DeskState {
+                paused,
+                time,
+                ..DeskState::default()
+            };
         };
         let lit = |lamp| self.panel.is_lit(lamp);
         let [whole, first, second, third] = self.meters.currents.map(f64::from);
@@ -32,7 +42,10 @@ impl Cab {
             [Side::Left, Side::Right]
         }
         .map(|side| &occupied.doors.sides[side]);
-        let low_voltage = self.panel.gauge(Control::LowVoltage).map_or(0.0, |gauge| gauge.value().into());
+        let low_voltage = self
+            .panel
+            .gauge(Control::LowVoltage)
+            .map_or(0.0, |gauge| gauge.value().into());
         DeskState {
             paused,
             velocity: self.tachometer.speed.into(),
@@ -41,7 +54,15 @@ impl Cab {
             brake_pressure: occupied.air.brakes.cylinder_pressure,
             pantograph_pressure: collecting.electrics.pantograph_air.pressure,
             hv_voltage: self.meters.high_voltage.into(),
-            hv_current: [if definition.is_multiple_unit() { whole } else { first }, second, third],
+            hv_current: [
+                if definition.is_multiple_unit() {
+                    whole
+                } else {
+                    first
+                },
+                second,
+                third,
+            ],
             lv_voltage: low_voltage,
             distance: occupied.body.distance,
             cab: match self.place {
@@ -102,7 +123,10 @@ mod tests {
         bench.click(C::ReverserIncrease);
         bench.hold(C::LineBreakerClose, 1.0);
         bench.run(0.5);
-        let time = DeskTime { hour: 7, ..DeskTime::default() };
+        let time = DeskTime {
+            hour: 7,
+            ..DeskTime::default()
+        };
         let state = bench.cab.desk_state(&bench.rig.fleet, time, false);
         assert_eq!((state.cab, state.radio_channel, state.time.hour), (1, 1, 7));
         assert!(state.hv_voltage > 3000.0 && state.lv_voltage > 50.0, "{state:?}");
@@ -112,6 +136,13 @@ mod tests {
         assert_eq!(lamps.recorder_braking, state.brake_pressure > 0.4);
         bench.rig.fleet.remove(bench.vehicles[0]);
         let gone = bench.cab.desk_state(&bench.rig.fleet, time, true);
-        assert_eq!(gone, DeskState { paused: true, time, ..DeskState::default() });
+        assert_eq!(
+            gone,
+            DeskState {
+                paused: true,
+                time,
+                ..DeskState::default()
+            }
+        );
     }
 }

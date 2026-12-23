@@ -54,7 +54,12 @@ fn only_those_with_an_engine_under_the_cable_count() {
 fn a_train_is_the_same_from_every_vehicle_of_it() {
     let bench = Bench::train(3, Couplings(127), |_, _| {});
     for at in 0..3 {
-        let train = train(&bench.rig.fleet, bench.vehicles[at], End::Front, Couplings::COUPLER);
+        let train = train(
+            &bench.rig.fleet,
+            bench.vehicles[at],
+            End::Front,
+            Couplings::COUPLER,
+        );
         let ids: Vec<_> = train.iter().map(|member| member.vehicle).collect();
         assert_eq!(ids, bench.vehicles);
         assert!(train.iter().all(|member| member.same_way));

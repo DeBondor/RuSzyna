@@ -53,7 +53,7 @@ impl Work<'_> {
         let cabs = &self.cab.kit.cabs;
         // a unit has these devices in its motor car, and the keys don't reach there
         if cabs.middle.is_none() || self.cab.units.occupied != self.cab.units.pantographs {
-            return Err(Advice::wait(Step::Stuck).because(vec![Obstacle::NoPantographAir]));
+            return Err(Advice::wait(Step::Stuck).because(vec![Obstacle::DeviceElsewhere]));
         }
         Err(self.walk(Step::GoToEngineRoom, 0))
     }
@@ -143,7 +143,10 @@ impl Work<'_> {
             let control = Some(control).filter(|control| self.is_present(*control));
             return Some(Advice::press(Step::RaisePantograph, key, control));
         }
-        Some(self.walk(Step::GoToEngineRoom, 0))
+        Some(match self.in_engine_room(control) {
+            Ok(()) => Advice::press(Step::RaisePantograph, key, None),
+            Err(advice) => advice,
+        })
     }
 
     /// With a selector: to a preset which raises the pantograph, and that carried out.

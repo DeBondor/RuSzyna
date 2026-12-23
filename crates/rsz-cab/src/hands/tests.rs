@@ -15,11 +15,17 @@ fn a_click_on_a_submodel_works_its_control() {
     assert_eq!(clicked.left, Some(Command::BatteryToggle));
     let controller = bench.cab.clicked("nastawnik_glowny").unwrap();
     // dragged: the input gives the position with the command
-    assert_eq!((controller.left, controller.right), (Some(Command::MasterControllerSet), None));
+    assert_eq!(
+        (controller.left, controller.right),
+        (Some(Command::MasterControllerSet), None)
+    );
     assert_eq!(bench.cab.clicked("fotel"), None);
     // a needle is a control nobody can move
     let needle = bench.cab.clicked("wsk_predkosc").unwrap();
-    assert_eq!((needle.control, needle.left, needle.right), (Control::Tachometer, None, None));
+    assert_eq!(
+        (needle.control, needle.left, needle.right),
+        (Control::Tachometer, None, None)
+    );
 }
 
 #[test]
@@ -42,11 +48,23 @@ fn the_head_stays_in_the_room() {
 #[test]
 fn sounds_come_from_where_their_controls_are() {
     let mut def = locomotive();
-    let sound = SoundDef { offset: None, ..SoundDef::default() };
-    def.mmd.cab_sounds.insert(rsz_vehicle_def::cab::CabSound::Reverser, sound.clone());
-    def.mmd.cab_sounds.insert(rsz_vehicle_def::cab::CabSound::Fade, sound.clone());
-    let placed = SoundDef { offset: Some([1.0, 2.0, 3.0]), ..sound };
-    def.mmd.cab_sounds.insert(rsz_vehicle_def::cab::CabSound::Buzzer, placed);
+    let sound = SoundDef {
+        offset: None,
+        ..SoundDef::default()
+    };
+    def.mmd
+        .cab_sounds
+        .insert(rsz_vehicle_def::cab::CabSound::Reverser, sound.clone());
+    def.mmd
+        .cab_sounds
+        .insert(rsz_vehicle_def::cab::CabSound::Fade, sound.clone());
+    let placed = SoundDef {
+        offset: Some([1.0, 2.0, 3.0]),
+        ..sound
+    };
+    def.mmd
+        .cab_sounds
+        .insert(rsz_vehicle_def::cab::CabSound::Buzzer, placed);
     let mut lever = rsz_model::Submodel::new("kierunek", rsz_model::Kind::Group);
     lever.transform = rsz_core::glam::Mat4::from_translation(Vec3::new(-0.4, 2.5, 6.4));
     let mut model = rsz_model::Model::default();

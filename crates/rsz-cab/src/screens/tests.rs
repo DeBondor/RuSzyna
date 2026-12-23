@@ -72,13 +72,23 @@ fn the_scripts_are_told_the_state_of_the_vehicle() {
     let state = bench.cab.screen_state(&bench.rig.fleet, &facts);
     assert!(state.power.has_24v && state.power.line_breaker.is_closed);
     assert!(state.power.high_voltage > 3000.0, "{}", state.power.high_voltage);
-    assert_eq!((state.cab, state.controllers.direction, state.controllers.main_positions), (1, 1, 25));
+    assert_eq!(
+        (
+            state.cab,
+            state.controllers.direction,
+            state.controllers.main_positions
+        ),
+        (1, 1, 25)
+    );
     assert_eq!(state.devices.lights, state.devices.train_lights);
     assert_ne!(state.devices.lights[0], 0);
     assert_eq!((state.cars.len(), state.cars[0].door_count), (1, 4));
     let values = state.values();
     for name in ["battery", "linebreaker", "direction", "velocity", "pantpress"] {
-        assert!(format!("{values:?}").contains(name), "the scripts look for {name}");
+        assert!(
+            format!("{values:?}").contains(name),
+            "the scripts look for {name}"
+        );
     }
 }
 

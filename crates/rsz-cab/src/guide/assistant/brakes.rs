@@ -33,11 +33,18 @@ impl Work<'_> {
     /// The position the handle releases the train at. That of a handle which brakes for as long as it is held doesn't stand where the
     /// others run: there it only keeps the pressure.
     fn running_position(&self) -> f64 {
-        let is_timed = matches!(self.occupied_kind().brakes.handle, HandleKind::MHZ_K5P | HandleKind::MHZ_6P);
+        let is_timed = matches!(
+            self.occupied_kind().brakes.handle,
+            HandleKind::MHZ_K5P | HandleKind::MHZ_6P
+        );
         if is_timed {
             0.0
         } else {
-            self.occupied().air.brakes.handle.position(HandlePosition::Running)
+            self.occupied()
+                .air
+                .brakes
+                .handle
+                .position(HandlePosition::Running)
         }
     }
 
@@ -57,7 +64,10 @@ impl Work<'_> {
                 (Command::UniversalBrakeButton3, Control::UniversalBrake3Button),
             ];
             let opens = |actions: i32| actions.cast_unsigned() & UniversalButtons::UNLOCK_PIPE.bits() != 0;
-            let button = buttons.into_iter().zip(config.universal_buttons).find(|(_, actions)| opens(*actions));
+            let button = buttons
+                .into_iter()
+                .zip(config.universal_buttons)
+                .find(|(_, actions)| opens(*actions));
             return button.map(|((command, control), _)| (command, Some(control)));
         }
         let is_by_kind = kind.brakes.handle == HandleKind::FV4a
@@ -105,8 +115,7 @@ impl Work<'_> {
         let local = [Control::LocalBrake, Control::JointCtrl]
             .into_iter()
             .find(|control| self.is_present(*control));
-        if has_local && !self.is_unit() && is_braked && brakes.levers.independent < 0.5 && local.is_some()
-        {
+        if has_local && !self.is_unit() && is_braked && brakes.levers.independent < 0.5 && local.is_some() {
             let key = Command::IndependentBrakeIncreaseFast;
             return Some(Advice::press(Step::ApplyLocomotiveBrake, key, local));
         }
@@ -116,7 +125,11 @@ impl Work<'_> {
             let is_running = (brakes.levers.handle_smooth - running).abs() <= HANDLE_PLAY;
             // where the handle opens the lock, it is moved for that first
             if !is_running && !matches!(locked, Some((_, Some(Control::BrakeCtrl) | None))) {
-                return Some(Advice::press(Step::ReleaseTrainBrake, handle_command(running), control));
+                return Some(Advice::press(
+                    Step::ReleaseTrainBrake,
+                    handle_command(running),
+                    control,
+                ));
             }
             if let Some((key, control)) = locked {
                 let control = control.filter(|control| self.is_present(*control));
