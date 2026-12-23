@@ -363,5 +363,5 @@ fn the_heat_of_the_engines_in_frost_and_too_hot() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_engines_with_circuits_of_their_own_parts() {
-    as_the_original("diesel_circuits", 1e-4);
+    as_the_original("diesel_circuits", 1e-7);
 }
