@@ -49,6 +49,14 @@ const LINES: usize = 8;
 /// Lengths of the lines at 48 kHz, primes so that their echoes don't fall together.
 const LENGTHS: [usize; LINES] = [1433, 1601, 1867, 2053, 2251, 2399, 2617, 2797];
 
+/// How the lines are put together for each pair of channels: of the even lines for the left and of the odd ones for the
+/// right. The rows have nothing in common, and so have the echoes made by them.
+const SIGNS: [[f32; LINES - 1]; 3] = [
+    [1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0],
+    [1.0, 0.0, 1.0, 0.0, -1.0, 0.0, -1.0],
+    [1.0, 0.0, -1.0, 0.0, -1.0, 0.0, 1.0],
+];
+
 struct Line {
     samples: Vec<f32>,
     at: usize,
@@ -78,8 +86,15 @@ impl Reverb {
         }
     }
 
-    /// Adds the echo of `input` to `out`.
-    pub fn process(&mut self, input: &[f32; BLOCK], out: &mut [[f32; 2]; BLOCK], echo: Echo) {
+    /// Adds the echo of `input` to the channels, of which `pairs` names the left and the right ones, up to three of each.
+    /// Each has an echo of its own, so that it comes from all around.
+    pub fn process(
+        &mut self,
+        input: &[f32; BLOCK],
+        out: &mut [[f32; BLOCK]],
+        pairs: &[[usize; 2]],
+        echo: Echo,
+    ) {
         // moves to another space in about a third of a second
         let speed = 1.0 - (-(BLOCK as f32) / (0.1 * self.rate)).exp();
         let mut end = self.level + (echo.level.clamp(0.0, 1.0) - self.level) * speed;
@@ -109,7 +124,9 @@ impl Reverb {
             std::array::from_fn(|i| 0.001_f32.powf(self.lines[i].samples.len() as f32 / (decay * self.rate)));
         let damping = echo.damping.clamp(0.0, 0.95);
         let step = (end - self.level) / BLOCK as f32;
-        for (index, (input, out)) in input.iter().zip(out.iter_mut()).enumerate() {
+        // the power is shared among the pairs
+        let volume = 0.35 / (pairs.len().max(1) as f32).sqrt();
+        for (index, input) in input.iter().enumerate() {
             let mut heads = [0.0; LINES];
             for (head, line) in heads.iter_mut().zip(&mut self.lines) {
                 let sample = line.samples[line.at];
@@ -125,9 +142,19 @@ impl Reverb {
                     line.at = 0;
                 }
             }
-            let level = (self.level + step * (index + 1) as f32) * 0.35;
-            out[0] += (heads[0] - heads[2] + heads[4] - heads[6]) * level;
-            out[1] += (heads[1] - heads[3] + heads[5] - heads[7]) * level;
+            let level = (self.level + step * (index + 1) as f32) * volume;
+            for (pair, signs) in pairs.iter().zip(&SIGNS) {
+                for (side, channel) in pair.iter().enumerate() {
+                    let sum: f32 = signs
+                        .iter()
+                        .zip(&heads[side..])
+                        .map(|(sign, head)| sign * head)
+                        .sum();
+                    if let Some(out) = out.get_mut(*channel) {
+                        out[index] += sum * level;
+                    }
+                }
+            }
         }
         for line in &mut self.lines {
             settle(&mut line.low);
@@ -155,9 +182,9 @@ mod tests {
             } else {
                 input[1] = 1e-7;
             }
-            let mut out = [[0.0; 2]; BLOCK];
-            reverb.process(&input, &mut out, echo);
-            all.extend(out);
+            let mut out = [[0.0; BLOCK]; 2];
+            reverb.process(&input, &mut out, &[[0, 1]], echo);
+            all.extend((0..BLOCK).map(|i| [out[0][i], out[1][i]]));
         }
         all.split_off(48_000)
     }
@@ -194,10 +221,44 @@ mod tests {
                 state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 state as f32 / u32::MAX as f32 - 0.5
             });
-            let mut out = [[0.0; 2]; BLOCK];
-            reverb.process(&input, &mut out, Space::Hall.echo());
+            let mut out = [[0.0; BLOCK]; 2];
+            reverb.process(&input, &mut out, &[[0, 1]], Space::Hall.echo());
             peak = out.iter().flatten().fold(peak, |m, s| m.max(s.abs()));
         }
         assert!(peak > 0.05 && peak < 4.0, "{peak}");
+    }
+
+    #[test]
+    fn around_the_listener_every_pair_has_an_echo_of_its_own() {
+        let pairs = [[0, 1], [4, 5], [6, 7]];
+        let mut reverb = Reverb::new(48_000.0);
+        let mut sums = [[0.0_f64; 8]; 8];
+        let mut random = rsz_core::Rng::named(1, "echo");
+        for _ in 0..4000 {
+            let input = std::array::from_fn(|_| random.range(-0.5, 0.5) as f32);
+            let mut out = [[0.0; BLOCK]; 8];
+            reverb.process(&input, &mut out, &pairs, Space::Tunnel.echo());
+            for (a, row) in sums.iter_mut().enumerate() {
+                for (b, sum) in row.iter_mut().enumerate() {
+                    *sum += out[a]
+                        .iter()
+                        .zip(&out[b])
+                        .map(|(x, y)| f64::from(x * y))
+                        .sum::<f64>();
+                }
+            }
+        }
+        assert_eq!(
+            (sums[2][2], sums[3][3]),
+            (0.0, 0.0),
+            "the centre and the low tones"
+        );
+        let channels = pairs.as_flattened();
+        for a in channels {
+            for b in channels.iter().filter(|b| *b != a) {
+                let alike = sums[*a][*b] / (sums[*a][*a] * sums[*b][*b]).sqrt();
+                assert!(alike.abs() < 0.35, "{a} {b}: {alike}");
+            }
+        }
     }
 }

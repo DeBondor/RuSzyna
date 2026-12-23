@@ -14,7 +14,9 @@ use crate::mixer::MixerPort;
 use crate::placement::{Placement, VARIANT_CROSSFADE, crossfade_gain};
 use crate::scene::{Scene, Source};
 use crate::source::{Definition, Part, Sequence, combined_point};
-use crate::spatial::{CUTOFF, REFERENCE_SHARE, attenuation, doppler, pan, range_factor, velocity_between};
+use crate::spatial::{
+    CUTOFF, REFERENCE_SHARE, attenuation, direction, doppler, pan, range_factor, velocity_between,
+};
 use crate::streaming::Streamer;
 use crate::system::SourceId;
 use crate::voice::{Input, StreamInput, Voice, VoiceControl, VoiceStart};
@@ -63,6 +65,8 @@ pub(crate) struct Outcome {
 struct Mix {
     left: f32,
     right: f32,
+    /// To the right, up and ahead.
+    way: [f32; 3],
     pitch: f32,
     muffle: f32,
     echo: f32,
@@ -72,6 +76,9 @@ impl Mix {
     fn send(&self, control: &VoiceControl) {
         control.left.set(self.left);
         control.right.set(self.right);
+        for (part, way) in control.way.iter().zip(self.way) {
+            part.set(way);
+        }
         control.pitch.set(self.pitch);
         control.muffle.set(self.muffle);
         control.echo.set(self.echo);
@@ -360,19 +367,21 @@ impl Emitter {
         }
         let mut shift = 1.0;
         let mut sides = [std::f32::consts::FRAC_1_SQRT_2; 2];
+        let mut way = [0.0; 3];
         let mut muffle = if scene.muffling { let_through } else { 1.0 };
         if range >= 0.0 {
             // the walls draw in the distance at which the sound begins to fade, as the content was tuned with
             gain *= attenuation(distance, range * REFERENCE_SHARE * proofing);
             if let Some(cone) = &source.cone {
                 let carrier = source.owner.and_then(|owner| scene.carriers.get(&owner));
-                let direction = carrier.map_or(cone.direction, |carrier| {
+                let axis = carrier.map_or(cone.direction, |carrier| {
                     (carrier.pose.rotation * cone.direction.as_dvec3()).as_vec3()
                 });
-                gain *= cone.gain(direction, to_source);
+                gain *= cone.gain(axis, to_source);
             }
             shift = doppler(to_source, velocity, scene.velocity, scene.doppler);
             sides = pan(to_source, listener.right());
+            way = direction(to_source, listener.right(), listener.forward);
             if scene.air_absorption > 0.0 {
                 let full = range * REFERENCE_SHARE;
                 muffle *= AIR.powf((distance - full).max(0.0) * scene.air_absorption);
@@ -400,6 +409,7 @@ impl Emitter {
         Some(Mix {
             left: gain * sides[0],
             right: gain * sides[1],
+            way,
             pitch: (pitch * source.variation(self.inside)).clamp(0.1, 10.0) * shift,
             muffle,
             echo,

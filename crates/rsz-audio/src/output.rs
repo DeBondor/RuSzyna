@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::follow::{Action, OutputFollower, event};
+use crate::layout::ChannelOrder;
 use crate::mixer::MixerHandle;
 
 /// How often the output is looked after.
@@ -51,12 +52,15 @@ impl StreamLink {
         }
     }
 
-    /// Sets the sampling rate the device plays at. To be called while the stream is being opened.
-    pub fn set_rate(&self, rate: u32) {
-        lock(&self.mixer).set_rate(rate);
+    /// Sets the sampling rate the device plays at, and how many channels it has in which order. To be called while the
+    /// stream is being opened.
+    pub fn set_format(&self, rate: u32, channels: usize, order: ChannelOrder) {
+        let mut mixer = lock(&self.mixer);
+        mixer.set_rate(rate);
+        mixer.set_channels(channels, order);
     }
 
-    /// Fills the next buffer, left and right interleaved. It waits for nobody: should the mixer be taken, which only
+    /// Fills the next buffer, the channels interleaved. It waits for nobody: should the mixer be taken, which only
     /// happens while the output changes, the buffer is silent.
     pub fn fill(&self, out: &mut [f32]) {
         self.state.beats.fetch_add(1, Relaxed);
@@ -77,6 +81,10 @@ impl StreamLink {
 pub struct OpenStream {
     /// The name of the device.
     pub device: String,
+    /// How many channels it has.
+    pub channels: usize,
+    /// The system says it is worn on the head.
+    pub headphones: bool,
     /// Whatever has to be kept for the stream to go on.
     pub keep: Box<dyn std::any::Any>,
 }
@@ -117,6 +125,11 @@ pub struct OutputStatus {
     pub device: Option<String>,
     /// The default device plays in place of the one chosen, which is missing.
     pub stands_in: bool,
+    /// How many channels the device has; 0 without one.
+    pub channels: usize,
+    /// The system says that the device is a pair of headphones or a headset, so that [`crate::OutputMode::Headphones`] is
+    /// worth offering. Not every system knows, and none knows what is plugged into the socket of a loudspeaker.
+    pub headphones: bool,
     /// The devices, as last listed; see [`Output::list_devices`].
     pub devices: Vec<String>,
 }
@@ -173,6 +186,8 @@ impl<B: OutputBackend> Keeper<B> {
     fn show(&self) {
         let mut board = lock(&self.board);
         board.status.device = self.stream.as_ref().map(|(s, _)| s.device.clone());
+        board.status.channels = self.stream.as_ref().map_or(0, |(s, _)| s.channels);
+        board.status.headphones = self.stream.as_ref().is_some_and(|(s, _)| s.headphones);
         board.status.stands_in = self.follower.is_fallback() && self.stream.is_some();
     }
 
@@ -441,11 +456,13 @@ pub(crate) mod tests {
             if world.broken.contains(&name) {
                 return Err(OutputError::Device("in use".into()));
             }
-            link.set_rate(44_100);
+            link.set_format(44_100, 6, ChannelOrder::Wave);
             world.opened.push(name.to_owned());
             world.stream = Some((name.to_owned(), link));
             Ok(OpenStream {
                 device: name.to_owned(),
+                channels: 6,
+                headphones: name.starts_with("head"),
                 keep: Box::new(()),
             })
         }
@@ -522,6 +539,8 @@ pub(crate) mod tests {
         rig.run(0.1);
         assert_eq!(rig.status(), on("headphones", false));
         assert_eq!(rig.opened(), ["headphones"]);
+        let status = lock(&rig.keeper.board).status.clone();
+        assert!(status.headphones && status.channels == 6);
     }
 
     #[test]

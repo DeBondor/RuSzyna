@@ -12,6 +12,8 @@ use rsz_core::{Pose, Rng, VehicleId};
 use crate::bank::{BankOptions, SampleId, SoundBank, SoundFiles};
 use crate::definition::{Formula, SoundDef};
 use crate::emitter::Emitter;
+use crate::head::HEAD_RADIUS;
+use crate::layout::{ChannelOrder, OutputMode};
 use crate::live::{LiveFeed, LiveSetup, live_input};
 use crate::mixer::{Meters, Mixer, MixerHandle, MixerPort};
 use crate::placement::{ProofingTable, hears_inside_variant};
@@ -42,6 +44,11 @@ pub struct AudioOptions {
     pub muffling: bool,
     /// How fast the air takes the high tones over the distance, 0-10; 0 for not at all.
     pub air_absorption: f32,
+    /// What the sound is mixed for. Changing it while the sound plays costs a fade of some hundredths of a second.
+    pub output: OutputMode,
+    /// The radius of the head for [`OutputMode::Headphones`], metres: the larger, the later a sound comes to the far ear.
+    /// From 0.06 to 0.12.
+    pub head_radius: f32,
 }
 
 impl Default for AudioOptions {
@@ -55,6 +62,8 @@ impl Default for AudioOptions {
             doppler: 0.25,
             muffling: true,
             air_absorption: 0.0,
+            output: OutputMode::Auto,
+            head_radius: HEAD_RADIUS,
         }
     }
 }
@@ -146,6 +155,8 @@ impl Audio {
         self.scene.air_absorption = finite(options.air_absorption).clamp(0.0, 10.0);
         let voices = options.max_voices.max(1);
         self.port.controls.max_voices.store(voices, Relaxed);
+        self.port.controls.set_mode(options.output);
+        self.port.controls.head.set(options.head_radius);
     }
 
     /// The mixer, for an output to play.
@@ -618,11 +629,18 @@ impl Audio {
         self.mixer.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Renders the next frames, left and right interleaved, for when there is no output: tests, recordings of the
-    /// sound of a replay. Without the threads of its own the long sounds are decoded as they are needed.
+    /// Says how many channels [`Audio::render`] is to give, in the order of wav files; 2 until then. An output does it by
+    /// itself.
+    pub fn set_channels(&mut self, channels: usize) {
+        self.lock_mixer().set_channels(channels, ChannelOrder::Wave);
+    }
+
+    /// Renders the next frames, left and right interleaved unless [`Audio::set_channels`] asked for more, for when there is
+    /// no output: tests, recordings of the sound of a replay. Without the threads of its own the long sounds are decoded as they are needed.
     pub fn render(&mut self, out: &mut [f32]) {
         // no more at once than the streams are filled ahead, whatever their rate
-        for piece in out.chunks_mut(4096) {
+        let channels = self.lock_mixer().channels();
+        for piece in out.chunks_mut(2048 * channels) {
             self.pump();
             self.lock_mixer().render(piece);
         }

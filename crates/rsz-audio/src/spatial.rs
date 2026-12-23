@@ -119,6 +119,17 @@ pub fn pan(to_source: Vec3, right: Vec3) -> [f32; 2] {
     [angle.cos(), angle.sin()]
 }
 
+/// Where a sound is, seen by a listener with the given directions: to the right, up and ahead. It is 1 long, less within
+/// [`NEAR`] of the head, where the side of the sound fades.
+pub(crate) fn direction(to_source: Vec3, right: Vec3, forward: Vec3) -> [f32; 3] {
+    let distance = to_source.length();
+    let Some(ahead) = forward.try_normalize().filter(|_| distance > 1e-6) else {
+        return [0.0; 3];
+    };
+    let way = to_source / distance * (distance / NEAR).min(1.0);
+    [right, right.cross(ahead), ahead].map(|axis| way.dot(axis))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,6 +188,18 @@ mod tests {
         let way = Vec3::new(60.0_f32.to_radians().sin(), 0.0, 60.0_f32.to_radians().cos());
         assert!((horn.gain(Vec3::Z, -way) - 0.6).abs() < 1e-3);
         assert_eq!(horn.gain(Vec3::ZERO, way), 1.0);
+    }
+
+    #[test]
+    fn directions_seen_by_the_listener() {
+        // looking along x: the right hand is at z
+        let see = |x: f32, y: f32, z: f32| direction(Vec3::new(x, y, z), Vec3::Z, Vec3::X * 3.0);
+        assert_eq!(see(9.0, 0.0, 0.0), [0.0, 0.0, 1.0]);
+        assert_eq!(see(0.0, 0.0, 5.0), [1.0, 0.0, 0.0]);
+        assert_eq!(see(0.0, 2.0, 0.0), [0.0, 1.0, 0.0]);
+        assert_eq!(see(-NEAR / 2.0, 0.0, 0.0), [0.0, 0.0, -0.5]);
+        assert_eq!(see(0.0, 0.0, 0.0), [0.0; 3]);
+        assert_eq!(direction(Vec3::X, Vec3::Z, Vec3::ZERO), [0.0; 3]);
     }
 
     #[test]

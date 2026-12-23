@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::*};
 use crate::decode::Pcm;
 use crate::dsp::{BLOCK, Speaker, SpeakerFilter, muffle_coefficient, settle};
 use crate::ring::Ring;
+use crate::stage::Placing;
 
 /// The group of sounds a voice belongs to; each has its own volume.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -63,8 +64,12 @@ impl Shared32 {
 /// What the game sets for a voice while it plays, and what the voice tells back.
 #[derive(Debug)]
 pub(crate) struct VoiceControl {
+    /// The volumes of the two sides, for two channels. Together they are the volume of the sound.
     pub left: Shared32,
     pub right: Shared32,
+    /// Where it is, seen by the listener: to the right, up and ahead. It is 1 long, less for a sound so close that it has
+    /// hardly a side, and 0 for one which has none.
+    pub way: [Shared32; 3],
     pub pitch: Shared32,
     /// How much of the high tones gets through, 0-1.
     pub muffle: Shared32,
@@ -81,6 +86,7 @@ impl Default for VoiceControl {
         Self {
             left: Shared32::new(0.0),
             right: Shared32::new(0.0),
+            way: Default::default(),
             pitch: Shared32::new(1.0),
             muffle: Shared32::new(1.0),
             echo: Shared32::new(0.0),
@@ -126,7 +132,7 @@ impl Drop for Input {
 }
 
 /// Blocks over which a voice fades when it's stopped, or when a louder one takes its place: about 10 ms.
-const FADE: f32 = 1.0 / 8.0;
+pub(crate) const FADE: f32 = 1.0 / 8.0;
 /// How fast a sound cut off dies away, per sample.
 const TAIL: f32 = 0.985;
 /// Fastest reading of a sample, input frames per output frame.
@@ -183,6 +189,17 @@ pub(crate) struct Voice {
     pub audible: bool,
     /// The sampling rate of the output its filters are made for.
     rate: f32,
+    pub placing: Placing,
+}
+
+/// A block of a voice, to be put where it belongs.
+pub(crate) struct Sound {
+    pub samples: [f32; BLOCK],
+    /// The volumes of the left and the right it begins and ends with.
+    pub from: [f32; 2],
+    pub to: [f32; 2],
+    /// What the sound broke off with, before the volumes, if it ended here: the mixer lets it die away.
+    pub ended: Option<f32>,
 }
 
 /// How far the reading of a block got.
@@ -193,7 +210,7 @@ enum Read {
     Ended,
 }
 
-fn cubic(y: [f32; 4], t: f32) -> f32 {
+pub(crate) fn cubic(y: [f32; 4], t: f32) -> f32 {
     let c1 = 0.5 * (y[2] - y[0]);
     let c2 = y[0] - 2.5 * y[1] + 2.0 * y[2] - 0.5 * y[3];
     let c3 = 0.5 * (y[3] - y[0]) + 1.5 * (y[1] - y[2]);
@@ -265,6 +282,7 @@ impl Voice {
             bridge: (single && start.start > 0).then_some(0),
             audible: false,
             rate,
+            placing: Placing::default(),
         }
     }
 
@@ -445,16 +463,9 @@ impl Voice {
         }
     }
 
-    /// Adds a block of the sound to the output, at the volume of its bus going from `bus[0]` to `bus[1]`. Returns what
-    /// the sound broke off with if it ended here, for the mixer to let it die away.
-    pub fn mix(
-        &mut self,
-        out: &mut [[f32; 2]; BLOCK],
-        echo: &mut [f32; BLOCK],
-        bus: [f32; 2],
-        smoothing: f32,
-        rate: f32,
-    ) -> Option<[f32; 2]> {
+    /// Computes a block of the sound, at the volume of its bus going from `bus[0]` to `bus[1]`, and adds its share to the
+    /// echo.
+    pub fn mix(&mut self, echo: &mut [f32; BLOCK], bus: [f32; 2], smoothing: f32, rate: f32) -> Sound {
         let control = &self.control;
         let wanted = [control.left.get(), control.right.get(), control.echo.get()];
         let pitch = control.pitch.get();
@@ -519,7 +530,7 @@ impl Voice {
         };
         let after = self.fade * self.focus * bus[1];
         let mut from = [0.0; 3];
-        let mut step = [0.0; 3];
+        let mut to = [0.0; 3];
         for index in 0..3 {
             from[index] = self.gains[index] * before;
             self.gains[index] = if self.fresh {
@@ -528,23 +539,21 @@ impl Voice {
                 self.gains[index] + (wanted[index] - self.gains[index]) * smoothing
             };
             settle(&mut self.gains[index]);
-            step[index] = (self.gains[index] * after - from[index]) / BLOCK as f32;
+            to[index] = self.gains[index] * after;
         }
         self.fresh = false;
-        for (index, sample) in samples.iter().enumerate() {
-            let t = (index + 1) as f32;
-            out[index][0] += sample * (from[0] + step[0] * t);
-            out[index][1] += sample * (from[1] + step[1] * t);
-        }
-        if from[2] > 0.0 || step[2] != 0.0 {
+        let step = (to[2] - from[2]) / BLOCK as f32;
+        if from[2] > 0.0 || step != 0.0 {
             for (index, sample) in samples.iter().enumerate() {
-                echo[index] += sample * (from[2] + step[2] * (index + 1) as f32);
+                echo[index] += sample * (from[2] + step * (index + 1) as f32);
             }
         }
-        matches!(state, Read::Ended).then(|| {
-            let last = samples[BLOCK - 1] * TAIL * after;
-            [last * self.gains[0], last * self.gains[1]]
-        })
+        Sound {
+            ended: matches!(state, Read::Ended).then(|| samples[BLOCK - 1] * TAIL),
+            samples,
+            from: [from[0], from[1]],
+            to: [to[0], to[1]],
+        }
     }
 }
 
@@ -581,9 +590,10 @@ mod tests {
     fn run(voice: &mut Voice, blocks: usize) -> Vec<f32> {
         let mut all = Vec::new();
         for _ in 0..blocks {
-            let mut out = [[0.0; 2]; BLOCK];
-            voice.mix(&mut out, &mut [0.0; BLOCK], [1.0; 2], 0.125, RATE);
-            all.extend(out.map(|f| f[0]));
+            let sound = voice.mix(&mut [0.0; BLOCK], [1.0; 2], 0.125, RATE);
+            let step = (sound.to[0] - sound.from[0]) / BLOCK as f32;
+            let volume = |index: usize| sound.from[0] + step * (index + 1) as f32;
+            all.extend(sound.samples.iter().enumerate().map(|(i, s)| s * volume(i)));
         }
         all
     }

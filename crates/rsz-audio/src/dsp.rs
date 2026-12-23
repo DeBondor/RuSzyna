@@ -4,6 +4,9 @@
 
 use std::f32::consts::{PI, TAU};
 
+use crate::layout::MAX_CHANNELS;
+use crate::stage::Channels;
+
 /// Below this a filter's memory is taken as empty, before the numbers get so small that the processor slows down.
 const EMPTY: f32 = 1e-15;
 
@@ -199,10 +202,11 @@ pub(crate) const BLOCK: usize = 64;
 /// The most the output reaches.
 pub(crate) const CEILING: f32 = 0.98;
 
-/// Keeps the output below [`CEILING`] by turning it down before a peak comes; delays it by one block.
+/// Keeps the output below [`CEILING`] by turning it down before a peak comes, all the channels alike; delays it by one
+/// block.
 #[derive(Clone, Debug)]
 pub(crate) struct Limiter {
-    held: [[f32; 2]; BLOCK],
+    held: Channels,
     held_gain: f32,
     gain: f32,
     release: f32,
@@ -211,7 +215,7 @@ pub(crate) struct Limiter {
 impl Limiter {
     pub fn new(rate: f32) -> Self {
         Self {
-            held: [[0.0; 2]; BLOCK],
+            held: [[0.0; BLOCK]; MAX_CHANNELS],
             held_gain: 1.0,
             gain: 1.0,
             // back to full in a fifth of a second
@@ -220,7 +224,7 @@ impl Limiter {
     }
 
     /// Takes the next block and gives back the one before it, limited.
-    pub fn process(&mut self, block: &mut [[f32; 2]; BLOCK]) {
+    pub fn process(&mut self, block: &mut Channels) {
         let mut peak = 0.0_f32;
         for sample in block.as_flattened_mut() {
             if !sample.is_finite() {
@@ -234,10 +238,11 @@ impl Limiter {
         let end = recovering.min(self.held_gain).min(needed);
         let step = (end - self.gain) / BLOCK as f32;
         std::mem::swap(block, &mut self.held);
-        for (index, frame) in block.iter_mut().enumerate() {
-            let gain = self.gain + step * (index + 1) as f32;
-            frame[0] = (frame[0] * gain).clamp(-1.0, 1.0);
-            frame[1] = (frame[1] * gain).clamp(-1.0, 1.0);
+        for channel in block.iter_mut() {
+            for (index, sample) in channel.iter_mut().enumerate() {
+                let gain = self.gain + step * (index + 1) as f32;
+                *sample = (*sample * gain).clamp(-1.0, 1.0);
+            }
         }
         self.gain = end;
         self.held_gain = needed;
@@ -323,14 +328,15 @@ mod tests {
         let mut out = Vec::new();
         for block in 0..200 {
             let level = if (50..100).contains(&block) { 5.0 } else { 0.3 };
-            let mut samples = [[0.0; 2]; BLOCK];
-            for (i, frame) in samples.iter_mut().enumerate() {
+            let mut samples = [[0.0; BLOCK]; MAX_CHANNELS];
+            for (i, sample) in samples[0].iter_mut().enumerate() {
                 let t = (block * BLOCK + i) as f32;
-                *frame = [level * (t * 0.02).sin(), f32::NAN];
+                *sample = level * (t * 0.02).sin();
             }
+            samples[1].fill(f32::NAN);
             limiter.process(&mut samples);
-            out.extend(samples.map(|f| f[0]));
-            assert!(samples.iter().all(|f| f[1] == 0.0));
+            out.extend(samples[0]);
+            assert!(samples[1].iter().all(|s| *s == 0.0));
         }
         assert!(out.iter().all(|s| s.abs() <= CEILING + 1e-4));
         // the quiet part before the peak is as it was

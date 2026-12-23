@@ -6,8 +6,11 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 
 use crate::dsp::{BLOCK, Limiter, settle};
+use crate::head::{HEAD_RADIUS, length};
+use crate::layout::{ChannelOrder, MAX_CHANNELS, OutputMode};
 use crate::reverb::{Echo, Reverb, Space};
-use crate::voice::{MIXER_TAIL, Shared32, Voice};
+use crate::stage::{Channels, OWN, Placing, Stage};
+use crate::voice::{Shared32, Voice};
 
 /// Voices which can wait for the mixer, and those it can hold.
 const MAX_WAITING: usize = 1024;
@@ -18,6 +21,8 @@ const INAUDIBLE: f32 = 3.2e-5;
 const KEEP: f32 = 1.25;
 /// Seconds in which the volume and the pitch of a voice go most of the way to what is wanted.
 const SMOOTHING: f32 = 0.01;
+/// Blocks in which everything fades before the speakers are changed for headphones or back, and after it.
+const CHANGE: f32 = 1.0 / 16.0;
 
 /// What the game sets for the whole of the sound, and what the mixer tells back.
 #[derive(Debug)]
@@ -31,6 +36,11 @@ pub(crate) struct Controls {
     pub max_voices: AtomicU32,
     /// The sampling rate of the output, Hz.
     pub rate: AtomicU32,
+    /// The mode asked for, by its place in [`OutputMode::ALL`], and the one in use.
+    mode: AtomicU32,
+    playing: AtomicU32,
+    /// The radius of the head for headphones, metres.
+    pub head: Shared32,
     heard: AtomicU32,
     held: AtomicU32,
     peak: Shared32,
@@ -49,6 +59,9 @@ impl Controls {
             echo_damping: Shared32::new(echo.damping),
             max_voices: AtomicU32::new(96),
             rate: AtomicU32::new(rate as u32),
+            mode: AtomicU32::new(0),
+            playing: AtomicU32::new(number_of(OutputMode::Stereo)),
+            head: Shared32::new(HEAD_RADIUS),
             heard: AtomicU32::new(0),
             held: AtomicU32::new(0),
             peak: Shared32::new(0.0),
@@ -62,8 +75,13 @@ impl Controls {
         self.echo_damping.set(echo.damping);
     }
 
+    pub fn set_mode(&self, mode: OutputMode) {
+        self.mode.store(number_of(mode), Relaxed);
+    }
+
     pub fn meters(&self) -> Meters {
         Meters {
+            mode: mode_of(self.playing.load(Relaxed)),
             heard: self.heard.load(Relaxed),
             held: self.held.load(Relaxed),
             peak: self.peak.get(),
@@ -72,9 +90,19 @@ impl Controls {
     }
 }
 
+fn number_of(mode: OutputMode) -> u32 {
+    OutputMode::ALL.iter().position(|m| *m == mode).unwrap_or(0) as u32
+}
+
+fn mode_of(number: u32) -> OutputMode {
+    OutputMode::ALL.get(number as usize).copied().unwrap_or_default()
+}
+
 /// What the mixer is doing, for a panel of the interface.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Meters {
+    /// What the mode asked for comes to on the device there is.
+    pub mode: OutputMode,
     /// Voices mixed.
     pub heard: u32,
     /// All voices, with those too quiet to be mixed.
@@ -108,7 +136,7 @@ impl MixerPort {
     }
 }
 
-/// Mixes the voices into stereo. It allocates nothing and waits for nobody while it renders.
+/// Mixes the voices for the speakers or the headphones there are. It allocates nothing and waits for nobody while it renders.
 pub struct Mixer {
     controls: Arc<Controls>,
     waiting: Receiver<Box<Voice>>,
@@ -119,7 +147,16 @@ pub struct Mixer {
     )]
     voices: Vec<Box<Voice>>,
     ranking: Vec<(f32, u32)>,
+    /// Of those heard, the ones which have a side, for headphones.
+    near: Vec<(f32, u32)>,
     rate: f32,
+    /// The channels of the device, and the order they are in.
+    channels: usize,
+    order: ChannelOrder,
+    stage: Stage,
+    /// 1 while the stage stands; on the way to another mode it goes below 0, by when the limiter has let go of the last of
+    /// the sound too.
+    change: f32,
     reverb: Reverb,
     limiter: Limiter,
     master: f32,
@@ -127,10 +164,8 @@ pub struct Mixer {
     volumes: [f32; 6],
     /// Whether the simulation runs, 1, or is paused, 0; in between the sounds fade.
     gate: f32,
-    /// What is left of the sounds which broke off.
-    tail: [f32; 2],
     peak: f32,
-    ready: [[f32; 2]; BLOCK],
+    ready: Channels,
     taken: usize,
 }
 
@@ -147,15 +182,19 @@ impl Mixer {
             spent,
             voices: Vec::with_capacity(MAX_HELD),
             ranking: Vec::with_capacity(MAX_HELD),
+            near: Vec::with_capacity(MAX_HELD),
             rate,
+            channels: 2,
+            order: ChannelOrder::Wave,
+            stage: Stage::new(rate, OutputMode::Stereo),
+            change: 1.0,
             reverb: Reverb::new(rate),
             limiter: Limiter::new(rate),
             master: controls.master.get(),
             volumes: [1.0; 6],
             gate: 1.0,
-            tail: [0.0; 2],
             peak: 0.0,
-            ready: [[0.0; 2]; BLOCK],
+            ready: [[0.0; BLOCK]; MAX_CHANNELS],
             taken: BLOCK,
         };
         let port = MixerPort {
@@ -181,23 +220,74 @@ impl Mixer {
         self.controls.rate.store(rate as u32, Relaxed);
         self.reverb = Reverb::new(rate);
         self.limiter = Limiter::new(rate);
+        self.stage = Stage::new(rate, self.stage.mode());
         for voice in &mut self.voices {
             voice.set_rate(rate);
+            voice.placing = Placing::default();
         }
     }
 
-    /// Fills the buffer with the next frames, left and right interleaved.
+    /// How many channels the frames have.
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// Changes the channels, as another output may want: how many there are, and which of them stands where. The sound goes
+    /// over at once, since nothing of the old output is heard any more.
+    pub fn set_channels(&mut self, channels: usize, order: ChannelOrder) {
+        self.channels = channels.max(1);
+        self.order = order;
+        let mode = self.wanted_mode();
+        if mode != self.stage.mode() {
+            self.restage(mode);
+        }
+        // what the limiter holds and the rest of the block were for the old channels
+        self.limiter = Limiter::new(self.rate);
+        self.taken = BLOCK;
+    }
+
+    fn wanted_mode(&self) -> OutputMode {
+        mode_of(self.controls.mode.load(Relaxed)).on_device(self.channels)
+    }
+
+    fn restage(&mut self, mode: OutputMode) {
+        self.stage.reset(mode);
+        for voice in &mut self.voices {
+            voice.placing = Placing::default();
+        }
+        self.change = 1.0;
+        self.controls.playing.store(number_of(mode), Relaxed);
+    }
+
+    /// Fills the buffer with the next frames, the channels interleaved: left and right unless told otherwise by
+    /// [`Mixer::set_channels`].
     pub fn render(&mut self, out: &mut [f32]) {
-        let (frames, rest) = out.as_chunks_mut::<2>();
-        rest.fill(0.0);
-        for frame in frames {
+        let channels = self.channels;
+        let mut frames = out.chunks_exact_mut(channels);
+        for frame in &mut frames {
             if self.taken == BLOCK {
                 self.ready = self.block();
                 self.taken = 0;
             }
-            *frame = self.ready[self.taken];
+            let mode = self.stage.mode();
+            let at = self.taken;
             self.taken += 1;
+            if mode == OutputMode::Mono {
+                let middle = (self.ready[0][at] + self.ready[1][at]) * 0.5;
+                for (channel, sample) in frame.iter_mut().enumerate() {
+                    *sample = if channel < 2 { middle } else { 0.0 };
+                }
+                continue;
+            }
+            frame.fill(0.0);
+            let seats = self.order.seats(mode, channels);
+            for (sound, seat) in self.ready[..mode.channels()].iter().zip(seats) {
+                if let Some(sample) = frame.get_mut(seat) {
+                    *sample = sound[at];
+                }
+            }
         }
+        frames.into_remainder().fill(0.0);
     }
 
     /// Lets the time of the sounds pass without computing them, for when there is no output to hear them on.
@@ -205,6 +295,9 @@ impl Mixer {
         self.admit();
         let paused = self.controls.paused.load(Relaxed);
         self.gate = if paused { 0.0 } else { 1.0 };
+        // nobody hears it: the next output begins with silence
+        let mode = self.wanted_mode();
+        self.restage(mode);
         let mut index = 0;
         while index < self.voices.len() {
             let voice = &mut self.voices[index];
@@ -233,7 +326,8 @@ impl Mixer {
     }
 
     fn retire(&mut self, index: usize) {
-        let voice = self.voices.swap_remove(index);
+        let mut voice = self.voices.swap_remove(index);
+        self.stage.release(&mut voice);
         voice.control.finished.store(true, Release);
         // the game frees the memory. if it doesn't keep up it's freed here, which is only slower
         let _ = self.spent.try_send(voice);
@@ -257,6 +351,7 @@ impl Mixer {
                 self.ranking.push((score, index as u32));
             }
             voice.audible = false;
+            voice.placing.near = false;
         }
         let most = self.controls.max_voices.load(Relaxed) as usize;
         if self.ranking.len() > most {
@@ -269,10 +364,56 @@ impl Mixer {
         for (_, index) in &self.ranking {
             self.voices[*index as usize].audible = true;
         }
+        if self.stage.mode() == OutputMode::Headphones {
+            self.rank_near();
+        }
     }
 
-    fn block(&mut self) -> [[f32; 2]; BLOCK] {
+    /// Finds which of those heard are to have a place of their own at the head: the loudest which come from somewhere.
+    fn rank_near(&mut self) {
+        self.near.clear();
+        for (score, index) in &self.ranking {
+            let voice = &self.voices[*index as usize];
+            let keep = if voice.placing.has_unit() { KEEP } else { 1.0 };
+            if length(voice.control.way.each_ref().map(|part| part.get())) > 0.01 {
+                self.near.push((score * keep, *index));
+            }
+        }
+        if self.near.len() > OWN {
+            self.near
+                .select_nth_unstable_by(OWN - 1, |a, b| b.0.total_cmp(&a.0));
+            self.near.truncate(OWN);
+        }
+        for (_, index) in &self.near {
+            self.voices[*index as usize].placing.near = true;
+        }
+    }
+
+    /// Goes on towards another mode when one is asked for. Returns the volumes the block begins and ends with.
+    fn turn_over(&mut self) -> [f32; 2] {
+        let mode = self.wanted_mode();
+        let from = self.change.clamp(0.0, 1.0);
+        if mode == self.stage.mode() {
+            self.change = (from + CHANGE).min(1.0);
+        } else if self.change < 0.0 {
+            self.restage(mode);
+            // a block of silence, in which the sound finds its way around the head
+            self.change = 0.0;
+        } else {
+            // once at 0 the limiter still holds the block before
+            self.change = if self.change > 0.0 {
+                (self.change - CHANGE).max(0.0)
+            } else {
+                -1.0
+            };
+        }
+        [from, self.change.max(0.0)]
+    }
+
+    fn block(&mut self) -> Channels {
         self.admit();
+        let change = self.turn_over();
+        self.stage.set_head(self.controls.head.get());
         self.rank();
         let smoothing = 1.0 - (-(BLOCK as f32) / (SMOOTHING * self.rate)).exp();
         let paused = self.controls.paused.load(Relaxed);
@@ -288,14 +429,7 @@ impl Mixer {
             settle(volume);
         }
 
-        let mut out = [[0.0; 2]; BLOCK];
         let mut echo = [0.0; BLOCK];
-        let mut tail = self.tail;
-        for frame in &mut out {
-            frame[0] = tail[0];
-            frame[1] = tail[1];
-            tail = tail.map(|t| t * MIXER_TAIL);
-        }
         let mut heard = 0;
         let mut index = 0;
         while index < self.voices.len() {
@@ -307,6 +441,7 @@ impl Mixer {
             };
             if gates == [0.0; 2] {
                 // held in place until the simulation goes on, unless stopped
+                self.stage.release(voice);
                 if voice.control.stop.load(Relaxed) {
                     self.retire(index);
                 } else {
@@ -318,11 +453,10 @@ impl Mixer {
                 heard += 1;
                 let bus = voice.bus as usize;
                 let bus = [volumes[bus] * gates[0], self.volumes[bus] * gates[1]];
-                if let Some(rest) = voice.mix(&mut out, &mut echo, bus, smoothing, self.rate) {
-                    tail[0] += rest[0];
-                    tail[1] += rest[1];
-                }
+                let sound = voice.mix(&mut echo, bus, smoothing, self.rate);
+                self.stage.place(voice, &sound);
             } else {
+                self.stage.release(voice);
                 voice.skip(BLOCK, self.rate);
             }
             if self.voices[index].is_done() {
@@ -331,32 +465,33 @@ impl Mixer {
                 index += 1;
             }
         }
-        tail.iter_mut().for_each(settle);
-        self.tail = tail;
+        let mut out = self.stage.finish();
         self.reverb.process(
             &echo,
             &mut out,
+            self.stage.mode().pairs(),
             Echo {
                 level: self.controls.echo_level.get(),
                 decay: self.controls.echo_decay.get(),
                 damping: self.controls.echo_damping.get(),
             },
         );
-        self.finish(&mut out, smoothing);
+        self.finish(&mut out, smoothing, change);
         self.controls.heard.store(heard, Relaxed);
         self.controls.held.store(self.voices.len() as u32, Relaxed);
         out
     }
 
-    fn finish(&mut self, out: &mut [[f32; 2]; BLOCK], smoothing: f32) {
+    fn finish(&mut self, out: &mut Channels, smoothing: f32, change: [f32; 2]) {
         let before = self.master;
         self.master += (self.controls.master.get() - before) * smoothing;
         settle(&mut self.master);
-        let step = (self.master - before) / BLOCK as f32;
-        for (index, frame) in out.iter_mut().enumerate() {
-            let gain = before + step * (index + 1) as f32;
-            frame[0] *= gain;
-            frame[1] *= gain;
+        let from = before * change[0];
+        let step = (self.master * change[1] - from) / BLOCK as f32;
+        for channel in out.iter_mut() {
+            for (index, sample) in channel.iter_mut().enumerate() {
+                *sample *= from + step * (index + 1) as f32;
+            }
         }
         self.limiter.process(out);
         // falls to a tenth in about half a second
