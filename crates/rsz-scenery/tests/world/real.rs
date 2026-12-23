@@ -63,6 +63,10 @@ fn real_sceneries_are_the_same_from_packages() {
         let plain = Scenery::read(&copying, name, &options, &diagnostics).unwrap();
         let faults = said(&diagnostics);
         let copied = copying.copied.into_inner();
+        // once more without the copying, to compare the time
+        let start = Instant::now();
+        Scenery::read(&game, name, &options, &Diagnostics::default()).unwrap();
+        println!("{name}: read from the files in {:.2?}", start.elapsed());
         for form in ["text", "binary"] {
             let written = String::from_utf8_lossy(&reference.run(&["pack", name, form])).into_owned();
             let packages: Vec<&str> = written

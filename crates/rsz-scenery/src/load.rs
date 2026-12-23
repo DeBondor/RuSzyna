@@ -78,6 +78,17 @@ struct Position {
     /// The next word begins a statement, so a whole file of statements may come in its place.
     statement: Cell<bool>,
     around: Cell<Around>,
+    /// The package read last.
+    package: RefCell<Option<ReadPackage>>,
+}
+
+/// A package whose text is being read, or was.
+struct ReadPackage {
+    /// Its name as the reader has it.
+    file: String,
+    included_at: Location,
+    /// Its text was looked through for shapes up to the place which has this much after it.
+    left: usize,
 }
 
 /// Reads the scenery, see [`read`](crate::read). The plan, if there is one, has the files too.
@@ -97,6 +108,7 @@ pub(crate) fn load(
     let position = Position {
         statement: Cell::new(false),
         around: Cell::default(),
+        package: RefCell::default(),
     };
     let reader = Reader::open(files, ROOT, name, diagnostics).map_err(|source| Error::Open {
         file: format!("{ROOT}{name}"),
@@ -108,6 +120,13 @@ pub(crate) fn load(
             let around = position.statement.get().then(|| position.around.get());
             plan.take_include(include, around.as_ref(), diagnostics)
         });
+        if let Some(IncludeAction::Replace(text)) = &packaged {
+            position.package.replace(Some(ReadPackage {
+                file: include.path.to_owned(),
+                included_at: include.at.clone(),
+                left: text.len(),
+            }));
+        }
         packaged.unwrap_or_else(|| take_include(include, files, options, &position, &output, &mut mixed))
     });
     let mut loader = Loader {
@@ -231,6 +250,7 @@ impl Loader<'_, '_, '_, '_> {
                 self.input.error(message);
             }
             self.lost = !known;
+            self.give_shapes_away()?;
             // the word is given back so that its memory is used again
             self.input.word = keyword;
             statements = statements.wrapping_add(1);
@@ -241,7 +261,36 @@ impl Loader<'_, '_, '_, '_> {
         self.finish()
     }
 
-    fn report_progress(&mut self, done: f64) -> Result<(), Error> {
+    /// Lets other threads read the shapes the text of a package goes on with.
+    fn give_shapes_away(&mut self) -> Result<(), Error> {
+        let mut package = self.position.package.borrow_mut();
+        let Some(package) = package.as_mut().filter(|_| self.options.parallel) else {
+            return Ok(());
+        };
+        while let Some(rest) = self.input.reader.rest()
+            && *rest.file == *package.file
+            && rest.bytes.len() <= package.left
+        {
+            let length = rest.bytes.len();
+            let (taken, seen) = self.output.borrow_mut().terrain.take_stretch(
+                rest,
+                &self.placement.place,
+                self.options.switch_trackbeds,
+                &package.included_at,
+                self.options.geometry,
+            );
+            package.left = length.saturating_sub(seen.max(1));
+            if taken == 0 {
+                break;
+            }
+            self.input.reader.skip_bytes(taken);
+            self.lost = false;
+            self.report_progress(self.input.reader.progress())?;
+        }
+        Ok(())
+    }
+
+    fn report_progress(&self, done: f64) -> Result<(), Error> {
         let output = &mut *self.output.borrow_mut();
         output
             .terrain

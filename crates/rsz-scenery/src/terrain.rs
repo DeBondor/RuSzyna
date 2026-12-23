@@ -17,6 +17,7 @@ use crate::Node;
 use crate::geometry::{Chunks, Collector, Lines, Primitive, Triangles};
 use crate::input::{Input, shown};
 use crate::place::Place;
+use crate::stretch::Stretch;
 
 /// A smaller file is read in its turn.
 const LARGE: usize = 256 * 1024;
@@ -86,22 +87,54 @@ impl Terrain {
             return false;
         };
         for piece in pieces.into_iter().filter(|_| wanted) {
-            let (sender, result) = sync_channel(1);
-            self.waiting += piece.bytes.len();
-            self.jobs.push_back(Job {
-                result,
-                size: piece.bytes.len(),
-                included_at: at.clone(),
-            });
-            let (place, stopped) = (*place, Arc::clone(&self.stopped));
-            rayon::spawn_fifo(move || {
-                if !stopped.load(Ordering::Relaxed) {
-                    // nobody listens any more if the reading was stopped
-                    let _ = sender.send(read_piece(piece, &place, trackbeds));
-                }
-            });
+            self.start(piece, place, trackbeds, at);
         }
         true
+    }
+
+    /// Gives the shapes to the threads which the text of a package goes on with, if there are many. Tells how much of the text
+    /// that is, and how far it was looked through: there is no use in asking again before that place. `place` is what moves the
+    /// text there.
+    pub fn take_stretch(
+        &mut self,
+        mut rest: Rest,
+        place: &Place,
+        trackbeds: bool,
+        at: &Location,
+        wanted: bool,
+    ) -> (usize, usize) {
+        if rest.bytes.len() < LARGE {
+            return (0, rest.bytes.len());
+        }
+        let stretch = Stretch::find(rest.bytes.as_slice(), place.rotation(), LARGE);
+        if stretch.taken() < LARGE {
+            return (0, stretch.seen);
+        }
+        let mut begin = 0;
+        for &end in stretch.parts.iter().filter(|_| wanted) {
+            let (piece, others) = rest.split_at(end - begin);
+            self.start(piece, place, trackbeds, at);
+            (rest, begin) = (others, end);
+        }
+        (stretch.taken(), stretch.seen)
+    }
+
+    /// Has a thread read the piece.
+    fn start(&mut self, piece: Rest, place: &Place, trackbeds: bool, at: &Location) {
+        let (sender, result) = sync_channel(1);
+        self.waiting += piece.bytes.len();
+        self.jobs.push_back(Job {
+            result,
+            size: piece.bytes.len(),
+            included_at: at.clone(),
+        });
+        let (place, stopped) = (*place, Arc::clone(&self.stopped));
+        rayon::spawn_fifo(move || {
+            if !stopped.load(Ordering::Relaxed) {
+                // nobody listens any more if the reading was stopped
+                let _ = sender.send(read_piece(piece, &place, trackbeds));
+            }
+        });
     }
 
     /// Puts together what is finished; waits for the rest if all of it is wanted, or if too much waits.
@@ -212,59 +245,69 @@ fn end_after(data: &[u8], from: usize, mark: &[u8]) -> Option<usize> {
 /// Whether the text is a sequence of whole nodes of triangles and lines, with nothing which would need the reader to see the
 /// text around: directives, parameters, quotes, comments inside of nodes. It doesn't look at the numbers.
 fn only_shapes(data: &[u8]) -> bool {
+    if needs_reader(data) {
+        return false;
+    }
+    let mut pos = 0;
+    loop {
+        pos = after_blanks(data, pos);
+        if pos >= data.len() {
+            return true;
+        }
+        let Some((end, _)) = shape_at(data, pos) else {
+            return false;
+        };
+        let node = data.get(pos..end).unwrap_or_default();
+        if memmem::find(node, b"//").is_some() {
+            return false;
+        }
+        pos = end;
+    }
+}
+
+/// Whether there may be directives, parameters, quotes or long comments in the text.
+pub(crate) fn needs_reader(data: &[u8]) -> bool {
     // the include directive in any case of its letters, but for the first
     let include = |data| {
         [b"nclude".as_slice(), b"NCLUDE"]
             .iter()
             .any(|word| memmem::find(data, word).is_some())
     };
-    if memchr::memchr2(b'"', b'(', data).is_some() || memmem::find(data, b"/*").is_some() || include(data) {
-        return false;
-    }
-    let mut pos = 0;
+    memchr::memchr2(b'"', b'(', data).is_some() || memmem::find(data, b"/*").is_some() || include(data)
+}
+
+/// Passes over blanks and comments from the place on.
+pub(crate) fn after_blanks(data: &[u8], mut pos: usize) -> usize {
     loop {
-        // blanks and comments between the nodes
-        loop {
-            pos += data
-                .iter()
-                .skip(pos)
-                .take_while(|byte| BLANKS.contains(byte))
-                .count();
-            if !data.get(pos..).is_some_and(|rest| rest.starts_with(b"//")) {
-                break;
-            }
-            let rest = data.get(pos..).unwrap_or_default();
-            pos += memchr::memchr2(b'\n', b'\r', rest).unwrap_or(rest.len());
+        pos += data
+            .iter()
+            .skip(pos)
+            .take_while(|byte| BLANKS.contains(byte))
+            .count();
+        let rest = data.get(pos..).unwrap_or_default();
+        if !rest.starts_with(b"//") {
+            return pos;
         }
-        let Some(rest) = data.get(pos..).filter(|rest| !rest.is_empty()) else {
-            return true;
-        };
-        let start = pos;
-        let mut words = rest
-            .split(|byte| BLANKS.contains(byte))
-            .filter(|word| !word.is_empty())
-            .take(5);
-        if !words
-            .next()
-            .is_some_and(|word| word.eq_ignore_ascii_case(b"node"))
-        {
-            return false;
-        }
-        let kind = words.nth(3).and_then(|kind| std::str::from_utf8(kind).ok());
-        let Some((_, mark, _)) = kind.and_then(|kind| shape(&kind.to_ascii_lowercase())) else {
-            return false;
-        };
-        let Some(end) = end_after(data, pos, mark.as_bytes()) else {
-            return false;
-        };
-        if data
-            .get(start..end)
-            .is_none_or(|node| memmem::find(node, b"//").is_some())
-        {
-            return false;
-        }
-        pos = end;
+        pos += memchr::memchr2(b'\n', b'\r', rest).unwrap_or(rest.len());
     }
+}
+
+/// The words between blanks.
+pub(crate) fn words(data: &[u8]) -> impl Iterator<Item = &[u8]> {
+    data.split(|byte| BLANKS.contains(byte))
+        .filter(|word| !word.is_empty())
+}
+
+/// The end of the node of triangles or lines which begins at the place, and whether it is of triangles. `None` if there is
+/// something else.
+pub(crate) fn shape_at(data: &[u8], pos: usize) -> Option<(usize, bool)> {
+    let mut words = words(data.get(pos..)?);
+    if !words.next()?.eq_ignore_ascii_case(b"node") {
+        return None;
+    }
+    let kind = std::str::from_utf8(words.nth(3)?).ok()?;
+    let (_, mark, of_triangles) = shape(&kind.to_ascii_lowercase())?;
+    Some((end_after(data, pos, mark.as_bytes())?, of_triangles))
 }
 
 /// Chunks of a piece which were full before its end.
@@ -289,6 +332,11 @@ fn read_piece(piece: Rest, place: &Place, trackbeds: bool) -> Read {
     let (mut collector, mut full) = (Collector::default(), Full::default());
     let mut input = Input::new(Reader::from_rest(&NoFiles, "", piece, &diagnostics));
     while input.next() {
+        if input.is("rotate") {
+            // from a package, and nothing new: see `Stretch`
+            input.floats("a rotation");
+            continue;
+        }
         if !input.is("node") {
             let found = shown(&input.word);
             input.error(format!("expected \"node\", found \"{found}\""));

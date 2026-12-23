@@ -42,6 +42,7 @@ mod nodes;
 mod place;
 mod scene;
 mod settings;
+mod stretch;
 mod terrain;
 pub mod timetable;
 mod track;

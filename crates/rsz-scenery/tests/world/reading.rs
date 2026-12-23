@@ -2,8 +2,10 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_world_source.cpp
 //! Packages in place of the includes of a scenario.
 
-use rsz_scenery::world::{Error, Header, Kind, Package as Read, When};
-use rsz_scenery::{Item, Options, Scenery};
+use std::ops::ControlFlow;
+
+use rsz_scenery::world::{Error, Header, Kind, Package as Read, Packages, When};
+use rsz_scenery::{Entry, Item, Lines, Options, Scenery, Triangles, Visitor, read_packaged};
 use rsz_text::Diagnostics;
 
 use crate::folder::{Folder, assert_same, content, sources, yard};
@@ -493,4 +495,91 @@ fn templates_with_their_files_there_are_read_from_them() {
         _ => None,
     });
     assert_eq!(lamps.count(), 3);
+}
+
+/// Takes nothing, but counts how often it is told how far the reading is.
+#[derive(Default)]
+struct Watching(usize);
+
+impl Visitor for Watching {
+    fn entry(&mut self, _entry: Entry) {}
+    fn triangles(&mut self, _triangles: Triangles) {}
+    fn lines(&mut self, _lines: Lines) {}
+    fn progress(&mut self, _done: f64) -> ControlFlow<()> {
+        self.0 += 1;
+        ControlFlow::Continue(())
+    }
+}
+
+#[test]
+fn many_shapes_of_a_package_are_read_by_many_threads() {
+    let node = |number: usize| {
+        let x = number % 3000;
+        format!(
+            "node -1 0 none triangles ground {x} 0 5 0 1 0 0 0 end {x} 0 9 0 1 0 0 1 end {}.5 1 5 0 1 0 1 0 endtri\n",
+            x + 7
+        )
+    };
+    let nodes = |count: usize, turn: &str| -> String {
+        let run = |first: usize| turn.to_owned() + &(first..first + 5).map(node).collect::<String>();
+        (0..count).step_by(5).map(run).collect()
+    };
+    let map = [
+        nodes(4000, "rotate 0 45.25 0\n"),
+        "node 200 0 m model 1 2 3 0 a.t3d none endmodel\n".to_owned(),
+        nodes(12_000, "rotate 0 0 0\n"),
+        // a number which is none, and a node with a word too few, which takes others along
+        node(5).replace(" 9 ", " nine "),
+        nodes(12_000, "rotate 0 0 0\n"),
+        node(6).replacen(" end ", " ", 1),
+        nodes(12_000, "rotate 0 0 0\n"),
+        "node 200 0 l lines 9 9 9 1 0 0 0 5 5 5 endline\n".repeat(6000),
+    ];
+    let mut folder = Folder::default();
+    folder.put("scenery/big.scn", "\n\ninclude big/map.scm end\n");
+    folder.put("scenery/big/map.scm", map.concat());
+    let plain = Scenery::read(&folder, "big.scn", &Options::default(), &Diagnostics::default()).unwrap();
+    let package = plain_package(&folder, "big/map.scm");
+    put_package(&package, &mut folder, "scenery/source/big/map.0123abcd.eu07", 6);
+    let read = |parallel: bool| {
+        let options = Options {
+            parallel,
+            ..Options::default()
+        };
+        let packages = Packages {
+            listing: &folder,
+            when: When::Current,
+        };
+        let diagnostics = Diagnostics::default();
+        let scenery = Scenery::read_packaged(&folder, "big.scn", &options, &packages, &diagnostics).unwrap();
+        assert_same(&scenery, &plain);
+        let faults = diagnostics.take();
+        let mut faults: Vec<String> = faults.iter().map(|fault| format!("{fault:?}")).collect();
+        faults.sort();
+        let mut watching = Watching::default();
+        read_packaged(
+            &folder,
+            "big.scn",
+            &options,
+            &packages,
+            &diagnostics,
+            &mut watching,
+        )
+        .unwrap();
+        (faults, watching.0)
+    };
+    let (alone, together) = (read(false), read(true));
+    assert_eq!(alone.0, together.0);
+    assert!(
+        alone.0.len() > 3 && alone.0[0].contains("big.scn"),
+        "{:?}",
+        alone.0
+    );
+    // each stretch tells of it, and the reader itself after 1024 statements: most of them never came to it
+    assert!(
+        alone.1 > 45 && (4..25).contains(&together.1),
+        "{} {}",
+        alone.1,
+        together.1
+    );
 }
