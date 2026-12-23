@@ -1,0 +1,8 @@
+title Twelve wagons put down with gaps between them roll over a hump: the couplers stretch and buff
+duration 40
+every 10
+iterations 1
+vehicles 12 pkp/408w_v2/408w_w1 name=wagon coupling=1 speed=40 load=coal:40 ready=1 gap=0.03
+5 track dHtrack=0.01
+15 track dHtrack=-0.01
+25 track dHtrack=0

@@ -1,0 +1,8 @@
+title One wagon coasts on a level, down a slope and through a curve
+duration 40
+every 10
+iterations 1
+vehicle pkp/408w_v2/408w_w1 name=wagon speed=60 load=coal:40 ready=1
+10 track dHtrack=0.008
+20 track dHtrack=0 R=600 dHrail=0.05
+30 track R=-900 dHrail=-0.02

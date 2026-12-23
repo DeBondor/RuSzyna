@@ -1,0 +1,23 @@
+# What tests/reference.rs compares
+Vel
+travelSpeed
+accS
+accSVBased
+accN
+physicActivation
+FStand
+FTrain
+FTotal
+brakingForce
+totalMass
+nrotValue
+slippingWheels
+distCounter
+Couplers.*.CForce
+Couplers.*.Dist
+Couplers.*.CheckCollision
+Couplers.*.closing
+Couplers.*.stretch_duration
+Couplers.*.physics_state.*
+brakes.cylinderPressure
+brakes.manualPosition
