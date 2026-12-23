@@ -3659,6 +3659,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
 name = "pastey"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4126,6 +4132,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "regex"
+version = "1.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
 name = "regex-automata"
 version = "0.4.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4250,17 +4268,34 @@ dependencies = [
 name = "rsz-app"
 version = "0.1.0"
 dependencies = [
+ "ab_glyph",
+ "bytemuck",
  "clap",
- "pollster",
+ "postcard",
+ "proptest",
+ "rayon",
+ "rsz-addon",
  "rsz-audio",
  "rsz-core",
  "rsz-input",
- "rsz-net",
+ "rsz-launcher-core",
+ "rsz-model",
  "rsz-render",
- "rsz-sim",
+ "rsz-scenery",
+ "rsz-text",
+ "rsz-texture",
+ "rsz-track",
+ "rsz-vehicle-def",
  "rsz-vfs",
+ "rsz-walk",
+ "rsz-weather",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+ "wgpu",
  "winit",
 ]
 
@@ -4292,14 +4327,19 @@ name = "rsz-cab"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "rayon",
+ "rsz-brakes",
  "rsz-core",
  "rsz-input",
+ "rsz-model",
  "rsz-physics",
+ "rsz-protection",
+ "rsz-pyhost",
+ "rsz-text",
  "rsz-vehicle",
  "rsz-vehicle-def",
- "serde",
- "tempfile",
- "thiserror 2.0.21",
+ "rsz-vfs",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -4405,6 +4445,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-map"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "proptest",
+ "rsz-core",
+ "rsz-events",
+ "rsz-model",
+ "rsz-net",
+ "rsz-scenery",
+ "rsz-text",
+ "rsz-track",
+ "rsz-vfs",
+ "serde",
+]
+
+[[package]]
 name = "rsz-model"
 version = "0.1.0"
 dependencies = [
@@ -4485,6 +4542,21 @@ dependencies = [
  "thiserror 2.0.21",
  "walkdir 3.1.1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rsz-record"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "regex",
+ "rsz-core",
+ "rsz-dynamics",
+ "rsz-text",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4601,7 +4673,9 @@ dependencies = [
  "image",
  "proptest",
  "rayon",
+ "ruzstd",
  "tempfile",
+ "texture2ddecoder",
  "thiserror 2.0.21",
  "walkdir 3.1.1",
 ]
@@ -4613,6 +4687,9 @@ dependencies = [
  "postcard",
  "proptest",
  "rsz-core",
+ "rsz-dynamics",
+ "rsz-events",
+ "rsz-protection",
  "rsz-scenery",
  "rsz-text",
  "rsz-vfs",
@@ -4698,6 +4775,21 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rsz-wildlife"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "postcard",
+ "proptest",
+ "rsz-core",
+ "rsz-scenery",
+ "rsz-text",
+ "rsz-track",
+ "rsz-vfs",
+ "serde",
 ]
 
 [[package]]
@@ -5632,6 +5724,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "texture2ddecoder"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "427ae8ec7f2f0fdd3146b77cfa44bea880caf066f7e55398a8467afe2645c832"
+dependencies = [
+ "paste",
 ]
 
 [[package]]
