@@ -148,6 +148,8 @@ pub struct Resources {
     grey: wgpu::TextureView,
     /// Drawn on what has a colour but no material.
     pub(crate) plain: MaterialId,
+    /// The materials of the screens, by their texture.
+    screens: HashMap<TextureId, MaterialId>,
     frame: u64,
 }
 
@@ -222,6 +224,7 @@ impl Resources {
             flat: solid("flat", [128, 128, 0, 255], linear),
             grey: solid("grey", [192, 192, 192, 255], wgpu::TextureFormat::Rgba8UnormSrgb),
             plain: MaterialId(0),
+            screens: HashMap::new(),
             frame: 1,
         };
         resources.set_anisotropy(1);
@@ -402,6 +405,17 @@ impl Resources {
             }
         }
         self.materials.get(id.index()).map(|slot| slot.look).unwrap_or_default()
+    }
+
+    /// The material of a screen with a texture.
+    pub(crate) fn screen_material(&mut self, texture: TextureId) -> MaterialId {
+        if let Some(&material) = self.screens.get(&texture) {
+            return material;
+        }
+        let desc = MaterialDesc { opacity: Some(0.004), ..MaterialDesc::of_texture(texture) };
+        let material = self.material(desc);
+        self.screens.insert(texture, material);
+        material
     }
 
     /// Makes the bind group again if any of the textures changed.

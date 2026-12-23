@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Mat4, Vec3, Vec4};
-use rsz_model::{Kind, Model, Passes, Submodel, SubmodelId, Surface};
+use rsz_model::{Animation, Kind, Model, Passes, Submodel, SubmodelId, Surface};
 
 use crate::ids::MaterialId;
 use crate::material::ModelMaterials;
@@ -130,6 +130,8 @@ pub struct Joint {
     pub visible: bool,
     /// Its place when nothing moves, from its own frame to that of the model.
     pub rest: Mat4,
+    /// The submodel which turns to the camera: this one, or one it hangs on.
+    pub billboard: Option<u32>,
 }
 
 /// A model ready to be sent to the card.
@@ -143,6 +145,10 @@ pub struct PreparedModel {
     pub(crate) joints: Vec<Joint>,
     /// Some submodel is hidden until the application shows it.
     pub(crate) any_hidden: bool,
+    /// Some submodel turns to the camera.
+    pub(crate) any_billboard: bool,
+    /// Nothing of it is seen from farther away, squared.
+    pub(crate) farthest: f32,
     pub(crate) centre: Vec3,
     pub(crate) radius: f32,
 }
@@ -187,7 +193,13 @@ impl PreparedModel {
             let range =
                 (submodel.min_distance_squared.max(above.0), submodel.max_distance_squared.min(above.1));
             ranges.push(range);
+            let turned = parent.and_then(|parent| prepared.joints.get(parent)).and_then(|joint: &Joint| joint.billboard);
+            let billboard =
+                if submodel.animation == Animation::Billboard { Some(index) } else { turned };
+            prepared.any_billboard |= billboard.is_some();
             let still = !submodel.animated
+                && submodel.animation == Animation::None
+                && billboard.is_none()
                 && submodel.visible
                 && options.join.is_some_and(|alone| !alone(id, submodel))
                 && parent.is_none_or(|parent| fixed.get(parent).copied().unwrap_or(false));
@@ -198,6 +210,7 @@ impl PreparedModel {
                 parent: parent.map(|parent| parent as u32),
                 visible: submodel.visible,
                 rest: transform,
+                billboard,
             });
             match &submodel.kind {
                 Kind::Mesh(geometry) => {
@@ -287,6 +300,9 @@ impl PreparedModel {
                 balls.push((joint.rest.w_axis.truncate(), 0.1));
             }
         }
+        let ranges = self.parts.iter().map(|part| part.farthest);
+        let ranges = ranges.chain(self.lamps.iter().map(|lamp| lamp.farthest));
+        self.farthest = ranges.chain(self.stars.iter().map(|stars| stars.farthest)).fold(0.0, f32::max);
         let corners = balls.iter().flat_map(|&(centre, radius)| [centre - radius, centre + radius]);
         if let Some(bounds) = rsz_model::Aabb::around(corners) {
             self.centre = bounds.centre();
