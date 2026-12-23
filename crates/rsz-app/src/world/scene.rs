@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: MPL-2.0
+//! What a world looks like after a step: plain data, whole, so that a picture can be drawn from any one of them and a lost one
+//! does no harm. What seldom changes is behind an `Arc`, and the same `Arc` means that nothing changed.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use rsz_core::glam::{DVec2, DVec3, Vec2, Vec3};
+use rsz_core::{Frame, InstanceId, Pose, VehicleId, WalkerId};
+use rsz_launcher_core::text::Message;
+use rsz_model::Motion;
+use rsz_scenery::Name;
+use rsz_walk::{Avatar, VehicleMotion, WalkState};
+use rsz_weather::{Date, Season};
+
+use crate::content::vehicle::VehicleKind;
+use crate::world::{Pace, Thing};
+
+/// The world at a moment.
+#[derive(Clone, Debug, Default)]
+pub struct Scene {
+    /// Seconds of the world since the start. Every step adds to it.
+    pub time: f64,
+    /// How fast the time goes.
+    pub pace: Pace,
+    /// All vehicles, by their numbers.
+    pub vehicles: Vec<VehicleScene>,
+    /// Everybody else on foot or on a seat, by their numbers.
+    pub people: Vec<PersonScene>,
+    /// The models of the scenery which are no longer as the scenery has them.
+    pub models: Arc<BTreeMap<InstanceId, ModelChange>>,
+    /// The state of the tracks once it differs from the scenery: which switches are set and how far their blades are. Another
+    /// `Arc` whenever something of it which is seen changed.
+    pub tracks: Option<Arc<rsz_track::State>>,
+    /// Lamps which belong to no model: flares, the lamp of somebody else.
+    pub lamps: Arc<[SceneLamp]>,
+    /// The weather and the time of the day.
+    pub weather: WeatherScene,
+    /// The answer to the last [`Act::Look`](crate::world::Act::Look).
+    pub looked: Option<Arc<Looked>>,
+    /// The player sits at controls which answer: the keys are those of the vehicle then, and not those for walking.
+    pub drives: bool,
+    /// The player's own person; the runner fills it in.
+    pub player: Option<PlayerScene>,
+}
+
+/// A vehicle.
+#[derive(Clone, Debug)]
+pub struct VehicleScene {
+    /// Its number.
+    pub id: VehicleId,
+    /// Its name in the scenery.
+    pub name: Name,
+    /// Its files, its skin and its load. Another `Arc` means other models.
+    pub kind: Arc<VehicleKind>,
+    /// Where it is and how it moves.
+    pub motion: VehicleMotion,
+    /// What of its models moves, shows or shines.
+    pub parts: Arc<[PartState]>,
+    /// How far open its doors are, 0 to 1, by the numbers of the openings of its walkable form. Those which aren't there are
+    /// closed.
+    pub doors: Arc<[f32]>,
+    /// The vehicle at each end people can walk into: front, rear.
+    pub coupled: [Option<(VehicleId, rsz_core::End)>; 2],
+    /// Its lamps, in its own frame.
+    pub lamps: Arc<[SceneLamp]>,
+}
+
+/// Which model of a vehicle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum VehicleModel {
+    /// The one seen from outside.
+    Main,
+    /// The simple interior.
+    Interior,
+    /// The cab of a number: 0 the engine room, 1 the front one, 2 the rear one.
+    Cab(u8),
+    /// The load.
+    Load,
+    /// One of those fastened to it, by its place in the list.
+    Attachment(u8),
+}
+
+/// What a submodel of a vehicle does now. One which isn't named is as its file has it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartState {
+    /// In which model.
+    pub model: VehicleModel,
+    /// The submodel, by its name in any case. All of that name follow.
+    pub submodel: Name,
+    /// How it moves.
+    pub motion: Motion,
+    /// Shown or hidden, with all below it.
+    pub visible: Option<bool>,
+    /// How strongly it shines, 0 to 1.
+    pub emission: Option<f32>,
+}
+
+/// A lamp, with its place and direction in the frame of what it belongs to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneLamp {
+    /// Metres.
+    pub position: DVec3,
+    /// The way it shines; nothing for one which shines to all sides.
+    pub direction: Option<Vec3>,
+    /// Linear, times its strength: 1 lights a white wall 1 m away fully.
+    pub colour: Vec3,
+    /// The light ends here, metres.
+    pub range: f32,
+    /// Half of the angle of the cone, radians.
+    pub angle: f32,
+    /// It is a headlight: its beam is seen in fog, and things cast shadows in it.
+    pub beam: bool,
+}
+
+/// What became of a model of the scenery.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ModelChange {
+    /// The states of its lights, as [`rsz_scenery::Model::lights`].
+    pub lights: Option<Arc<[f32]>>,
+    /// The text on its display.
+    pub text: Option<Name>,
+    /// The submodels which were moved, by their names, each from its place at rest.
+    pub motions: Vec<(Name, Motion)>,
+    /// It is gone.
+    pub hidden: bool,
+}
+
+/// Somebody.
+#[derive(Clone, Debug)]
+pub struct PersonScene {
+    /// Their number.
+    pub id: WalkerId,
+    /// Their name, if others see it.
+    pub name: Option<Name>,
+    /// Where they are, and how they stand.
+    pub state: WalkState,
+    /// How they move.
+    pub avatar: Avatar,
+    /// What they wear, by a number.
+    pub outfit: u32,
+}
+
+/// The player's own person.
+#[derive(Clone, Copy, Debug)]
+pub struct PlayerScene {
+    /// What the places are in.
+    pub frame: Frame,
+    /// The feet.
+    pub feet: DVec3,
+    /// The eyes, with `+z` where they look.
+    pub eyes: Pose,
+    /// Where they look, as in [`rsz_walk::Walker`].
+    pub yaw: f64,
+    /// Up is positive.
+    pub pitch: f64,
+    /// How they move.
+    pub avatar: Avatar,
+    /// Height of the seat they sit on, metres.
+    pub seat: f32,
+    /// All the turning of the view which is in here already, radians to the left and up. The rest of what the mouse did is put
+    /// on top when the picture is drawn, so the view answers at once.
+    pub turned: DVec2,
+    /// What they could use now.
+    pub usable: Option<Usable>,
+    /// The torch is on.
+    pub torch: bool,
+    /// How dark it is before their eyes after an accident, 0 to 1.
+    pub blackout: f32,
+}
+
+/// Something within reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Usable {
+    /// A seat.
+    Seat,
+    /// Up from the seat.
+    StandUp,
+    /// A door.
+    Door {
+        /// It is open.
+        open: bool,
+    },
+}
+
+/// The name and the state of something looked at.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Looked {
+    /// What was asked about.
+    pub thing: Thing,
+    /// What it is called.
+    pub name: Message,
+    /// What there is to say of it, line by line.
+    pub facts: Vec<Message>,
+}
+
+/// The weather as it is drawn and heard, and the time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WeatherScene {
+    /// The day.
+    pub date: Date,
+    /// Local time, seconds since midnight.
+    pub seconds: f64,
+    /// Hours the local time is before the universal one.
+    pub zone: i8,
+    /// The season.
+    pub season: Season,
+    /// Where the sky is looked at from: degrees to the east and to the north.
+    pub place: DVec2,
+    /// Cover of the clouds, 0 to 1; to 2 with what falls.
+    pub overcast: f32,
+    /// Degrees Celsius.
+    pub temperature: f32,
+    /// How far one sees in the haze, metres.
+    pub visibility: f32,
+    /// Fog on the ground: how high it is and how far one sees in it, metres.
+    pub ground_fog: Option<(f32, f32)>,
+    /// Height of the ground, metres.
+    pub ground: f32,
+    /// How hard it rains, 0 to 1.
+    pub rain: f32,
+    /// How hard it snows, 0 to 1.
+    pub snow: f32,
+    /// How wet things are, 0 to 1.
+    pub wetness: f32,
+    /// The snow which lies, metres.
+    pub snow_depth: f32,
+    /// The wind, m/s, to the west and to the north.
+    pub wind: Vec2,
+    /// The sky is looked at from the moment itself, so the sun stands where it should. A change by hand is a cut.
+    pub cuts: u32,
+}
+
+impl Default for WeatherScene {
+    fn default() -> Self {
+        Self {
+            date: Date {
+                year: 2024,
+                month: 6,
+                day: 21,
+            },
+            seconds: 12.0 * 3600.0,
+            zone: 2,
+            season: Season::Summer,
+            place: DVec2::new(19.0, 52.0),
+            overcast: 0.0,
+            temperature: 15.0,
+            visibility: 20_000.0,
+            ground_fog: None,
+            ground: 0.0,
+            rain: 0.0,
+            snow: 0.0,
+            wetness: 0.0,
+            snow_depth: 0.0,
+            wind: Vec2::ZERO,
+            cuts: 0,
+        }
+    }
+}
+
+impl Scene {
+    /// A vehicle by its number.
+    pub fn vehicle(&self, id: VehicleId) -> Option<&VehicleScene> {
+        let place = self
+            .vehicles
+            .binary_search_by_key(&id, |vehicle| vehicle.id)
+            .ok()?;
+        self.vehicles.get(place)
+    }
+
+    /// The pose of a frame in the world.
+    pub fn pose(&self, frame: Frame) -> Option<Pose> {
+        match frame {
+            Frame::World => Some(Pose::IDENTITY),
+            Frame::Vehicle(id) => self.vehicle(id).map(|vehicle| vehicle.motion.pose),
+        }
+    }
+}
+
+/// One pose after another: `within` is given in the frame of `of`.
+pub fn compose(of: &Pose, within: &Pose) -> Pose {
+    Pose {
+        position: of.to_parent(within.position),
+        rotation: (of.rotation * within.rotation).normalize(),
+    }
+}

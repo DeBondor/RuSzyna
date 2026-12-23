@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): model/AnimModel.cpp (RaAnimate, RaPrepare)
+//! The lights of the models of a scenery: on, off, flashing, or on when it is dark.
+
+use rsz_core::glam::Vec3;
+use rsz_model::Kind;
+use rsz_render::frame::SubmodelState;
+
+use crate::content::models::{LIGHTS, ModelInfo};
+
+/// A lamp which goes on in the dark does so below this brightness, unless the scenery says another.
+const USUAL_DARKNESS: f32 = 0.325;
+/// Seconds a flashing light is on, and off.
+const HALF: f32 = 0.5;
+/// Seconds a light takes to come up and to go out, at most.
+const COMES: f32 = 0.25;
+const GOES: f32 = 0.45;
+
+/// The brightness lamps go by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Around {
+    /// Brightness of the scene, about 1.25 at noon.
+    pub luminance: f32,
+    /// Cover of clouds, over 1 something falls.
+    pub overcast: f32,
+    /// The hour, 0 to 23.
+    pub hour: u8,
+}
+
+/// What a light does, by the whole part of its state. The fraction says more, see [`Lights::step`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Off,
+    On,
+    Blink,
+    /// On when it is dark.
+    Dark,
+    /// The same, but not between one and five at night.
+    Home,
+    /// Numbers with no meaning leave it dark.
+    Unknown,
+}
+
+fn mode(state: f32) -> (Mode, f32) {
+    let state = if state.is_finite() { state.abs() } else { 0.0 };
+    let mode = match state as u32 {
+        0 => Mode::Off,
+        1 => Mode::On,
+        2 => Mode::Blink,
+        3 => Mode::Dark,
+        4 => Mode::Home,
+        _ => Mode::Unknown,
+    };
+    (mode, state.fract())
+}
+
+/// The lights of one model, as they are now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lights {
+    level: [f32; LIGHTS],
+    timer: [f32; LIGHTS],
+    begun: bool,
+}
+
+impl Default for Lights {
+    fn default() -> Self {
+        Self {
+            level: [1.0; LIGHTS],
+            timer: [0.0; LIGHTS],
+            begun: false,
+        }
+    }
+}
+
+impl Lights {
+    /// Lets `dt` seconds pass. The fraction of a state means: with 0 how long a quick flash takes, with 1 which part of a second it is
+    /// on, with 2 how often it flashes in a second. A negative state flashes in the other half. True if something changed.
+    pub fn step(&mut self, states: &[f32], count: usize, gradual: bool, around: Around, dt: f32) -> bool {
+        let before = self.level;
+        let gradual = gradual && self.begun;
+        for number in 0..count.min(LIGHTS) {
+            let state = states.get(number).copied().unwrap_or(0.0);
+            let (mode, fraction) = mode(state);
+            let on = match mode {
+                Mode::Dark | Mode::Home => {
+                    let limit = if fraction == 0.0 { USUAL_DARKNESS } else { fraction };
+                    let brightness = around.luminance - (around.overcast - 1.0).max(0.0);
+                    let asleep = mode == Mode::Home && (1..5).contains(&around.hour);
+                    // these switch at once
+                    self.level[number] = if brightness <= limit && !asleep { 1.0 } else { 0.0 };
+                    continue;
+                }
+                Mode::Unknown => {
+                    self.level[number] = 0.0;
+                    continue;
+                }
+                Mode::Off | Mode::On if fraction < 0.01 => mode == Mode::On,
+                Mode::Off | Mode::On | Mode::Blink => {
+                    let (lit, dark) = periods(mode, fraction);
+                    let whole = lit + dark;
+                    self.timer[number] = (self.timer[number] + dt).rem_euclid(whole);
+                    let shift = if state > 0.0 { 0.0 } else { 0.5 };
+                    (self.timer[number] + shift).rem_euclid(whole) < lit
+                }
+            };
+            let (lit, dark) = periods(mode, fraction);
+            let shorter = lit.min(dark) * 0.95;
+            let step = |longest: f32| {
+                if gradual {
+                    dt / longest.min(shorter).max(1e-4)
+                } else {
+                    1.0
+                }
+            };
+            let level = &mut self.level[number];
+            *level = if on {
+                *level + step(COMES)
+            } else {
+                *level - step(GOES)
+            }
+            .clamp(0.0, 1.0);
+        }
+        let changed = !self.begun || self.level != before;
+        self.begun = true;
+        changed
+    }
+
+    /// How strongly a light shines, 0 to 1.
+    pub fn level(&self, number: usize) -> f32 {
+        self.level.get(number).copied().unwrap_or(0.0)
+    }
+
+    /// What it comes to for the submodels.
+    pub fn states(&self, info: &ModelInfo, colours: &[Option<[f32; 3]>], states: &mut Vec<SubmodelState>) {
+        for (number, [on, off]) in info.lights.iter().enumerate().take(info.light_count) {
+            let level = self.level(number);
+            if let Some(on) = on {
+                states.push(SubmodelState {
+                    submodel: *on,
+                    visible: Some(level > 0.0),
+                    ..SubmodelState::default()
+                });
+                let colour = colours.get(number).copied().flatten().map(Vec3::from);
+                if level > 0.0 {
+                    shine(info, *on, level, colour, states);
+                }
+            }
+            if let Some(off) = off {
+                states.push(SubmodelState {
+                    submodel: *off,
+                    visible: Some(level < 1.0),
+                    ..SubmodelState::default()
+                });
+            }
+        }
+    }
+}
+
+/// Seconds a light is on and off, by its mode.
+fn periods(mode: Mode, fraction: f32) -> (f32, f32) {
+    if fraction < 0.01 {
+        return (HALF, HALF);
+    }
+    match mode {
+        Mode::Off => (fraction * 0.5, fraction * 0.5),
+        Mode::On => (fraction * 2.0 * HALF, (1.0 - fraction) * 2.0 * HALF),
+        Mode::Blink => (0.5 / fraction, 0.5 / fraction),
+        _ => (HALF, HALF),
+    }
+}
+
+/// The points of light in the lit part, with their strength, and all of it with its colour.
+fn shine(info: &ModelInfo, on: u32, level: f32, colour: Option<Vec3>, states: &mut Vec<SubmodelState>) {
+    let Some((top, _)) = info.tree.iter().nth(on as usize) else {
+        return;
+    };
+    for id in info.tree.branch(top) {
+        let Some(submodel) = info.tree.get(id) else {
+            continue;
+        };
+        let is_light = matches!(submodel.kind, Kind::Light(_));
+        if !is_light && colour.is_none() {
+            continue;
+        }
+        let number = id.index() as u32;
+        let emission = is_light.then_some(level);
+        match states.last_mut().filter(|state| state.submodel == number) {
+            Some(state) => (state.emission, state.colour) = (emission, colour),
+            None => states.push(SubmodelState {
+                submodel: number,
+                emission,
+                colour,
+                ..SubmodelState::default()
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rsz_model::{Light, Model, Submodel};
+
+    const DAY: Around = Around {
+        luminance: 1.2,
+        overcast: 0.2,
+        hour: 12,
+    };
+
+    fn after(state: f32, around: Around, seconds: f32) -> f32 {
+        let mut lights = Lights::default();
+        let steps = (seconds * 100.0).round() as u32;
+        lights.step(&[state], 1, true, around, 0.0);
+        for _ in 0..steps {
+            lights.step(&[state], 1, true, around, 0.01);
+        }
+        lights.level(0)
+    }
+
+    #[test]
+    fn the_first_look_shows_a_light_as_it_is() {
+        assert_eq!(after(0.0, DAY, 0.0), 0.0);
+        assert_eq!(after(1.0, DAY, 0.0), 1.0);
+    }
+
+    #[test]
+    fn a_light_goes_out_gradually_unless_told_otherwise() {
+        let mut lights = Lights::default();
+        lights.step(&[1.0], 1, true, DAY, 0.0);
+        lights.step(&[0.0], 1, true, DAY, 0.1);
+        let level = lights.level(0);
+        assert!(level > 0.7 && level < 0.8, "{level}: 0.1 s of 0.45 s");
+        lights.step(&[0.0], 1, false, DAY, 0.1);
+        assert_eq!(lights.level(0), 0.0);
+    }
+
+    #[test]
+    fn a_light_flashes_once_a_second() {
+        let mut lights = Lights::default();
+        let mut turns = 0;
+        let mut last = true;
+        for _ in 0..1000 {
+            lights.step(&[2.0], 1, false, DAY, 0.01);
+            let on = lights.level(0) > 0.5;
+            turns += u32::from(on != last);
+            last = on;
+        }
+        assert!((19..=21).contains(&turns), "{turns} turns in 10 s");
+        // the negative one is on while the other is off
+        let mut both = Lights::default();
+        for _ in 0..137 {
+            both.step(&[2.0, -2.0], 2, false, DAY, 0.01);
+            assert!((both.level(0) - both.level(1)).abs() > 0.5);
+        }
+    }
+
+    #[test]
+    fn a_fraction_of_two_slows_the_flashing() {
+        // 0.2 of a hertz: 2.5 s on, 2.5 s off
+        assert_eq!(after(2.2, DAY, 2.0), 1.0);
+        assert_eq!(after(2.2, DAY, 4.0), 0.0);
+        // a quarter of a second in each
+        assert_eq!(after(1.25, DAY, 1.15), 1.0);
+        assert_eq!(after(1.25, DAY, 1.9), 0.0);
+    }
+
+    #[test]
+    fn some_lights_go_on_in_the_dark() {
+        let night = Around {
+            luminance: 0.1,
+            hour: 22,
+            ..DAY
+        };
+        assert_eq!((after(3.0, DAY, 0.1), after(3.0, night, 0.1)), (0.0, 1.0));
+        assert_eq!(after(4.0, night, 0.1), 1.0);
+        assert_eq!(after(4.0, Around { hour: 3, ..night }, 0.1), 0.0);
+        assert_eq!(
+            after(
+                3.5,
+                Around {
+                    luminance: 0.45,
+                    ..DAY
+                },
+                0.1
+            ),
+            1.0
+        );
+        // heavy rain makes it darker
+        let storm = Around {
+            luminance: 1.0,
+            overcast: 1.8,
+            hour: 12,
+        };
+        assert_eq!(after(3.0, storm, 0.1), 1.0);
+    }
+
+    #[test]
+    fn the_parts_of_a_light_change_places() {
+        let mut model = Model::default();
+        let on = model.add(None, Submodel::new("Light_On00", Kind::Group));
+        model.add(Some(on), Submodel::new("bulb", Kind::Light(Light::default())));
+        model.add(None, Submodel::new("Light_Off00", Kind::Group));
+        let info = ModelInfo::of(&model);
+        let mut lights = Lights::default();
+        let states = |lights: &Lights| {
+            let mut states = Vec::new();
+            lights.states(&info, &[Some([1.0, 0.0, 0.0])], &mut states);
+            states
+        };
+        lights.step(&[1.0], 1, true, DAY, 0.0);
+        let lit = states(&lights);
+        assert_eq!((lit[0].submodel, lit[0].visible), (0, Some(true)));
+        let bulb = lit.iter().find(|state| state.submodel == 1).expect("the bulb");
+        assert_eq!((bulb.emission, bulb.colour), (Some(1.0), Some(Vec3::X)));
+        assert_eq!(
+            lit.last().map(|state| (state.submodel, state.visible)),
+            Some((2, Some(false)))
+        );
+        lights.step(&[0.0], 1, false, DAY, 0.0);
+        let dark = states(&lights);
+        assert_eq!((dark[0].visible, dark[1].visible), (Some(false), Some(true)));
+    }
+
+    #[test]
+    fn nonsense_is_dark() {
+        assert_eq!(after(9.0, DAY, 0.2), 0.0);
+        assert_eq!(after(f32::NAN, DAY, 0.2), 0.0);
+    }
+}

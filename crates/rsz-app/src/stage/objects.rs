@@ -1,0 +1,662 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): model/AnimModel.cpp (RaPrepare, on_season_update), rendering/common/scenewalk.cpp (Render_text)
+//! The models of the scenery. Those which never change stand in sections of the renderer; those with lights, clocks, displays or
+//! parts somebody moved are put into every frame anew.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+
+use rsz_core::InstanceId;
+use rsz_core::glam::{DMat4, DVec3, Mat4};
+use rsz_model::{ClockTime, Kind, Motion, SubmodelId, Surroundings};
+use rsz_render::frame::{Instance, SubmodelState};
+use rsz_render::{MaterialId, ModelId, Renderer, Scenery, SectionId};
+use rsz_weather::Season;
+
+use crate::content::Content;
+use crate::content::models::ModelInfo;
+use crate::content::places::ModelPlace;
+use crate::stage::land::{CELL, Cell, cell_distance, cell_of};
+use crate::stage::lights::{Around, Lights};
+use crate::stage::{SLACK, Source, ids, scenery_wires};
+use crate::world::scene::{ModelChange, Scene};
+
+/// Clocks and the like go on their way within this distance, metres.
+const CLOCKS: f64 = 400.0;
+/// Texts on displays are put together within this distance, metres.
+const TEXTS: f64 = 350.0;
+/// The most letters on a display.
+const LETTERS: usize = 100;
+/// Models which reach farther than this from their place are looked at by their own size and not by their square, metres.
+pub const WIDE: f32 = 250.0;
+
+/// A skin as a scenery gives it: the folder it is looked for in, and its name.
+pub type SkinKey = (Arc<str>, Arc<str>);
+type Skins = [Option<MaterialId>; 4];
+
+/// What a model which changes is like now.
+struct Lively {
+    place: usize,
+    model: ModelId,
+    skins: Skins,
+    lights: Lights,
+    states: Arc<[SubmodelState]>,
+    pose: Option<Arc<[Mat4]>>,
+    season: Option<Season>,
+    /// The change its pose was made of.
+    change: Option<ModelChange>,
+    letters: Vec<Instance>,
+    text: Option<Arc<str>>,
+}
+
+#[derive(Default)]
+struct Square {
+    /// The sections with the ranges they are seen in, metres.
+    sections: Vec<(f32, f32, Vec<Instance>, Option<SectionId>)>,
+    lively: Vec<Lively>,
+    /// It has to be put together anew.
+    stale: bool,
+    built: bool,
+}
+
+/// All models of the scenery.
+pub struct Objects {
+    /// By the squares of their places.
+    sorted: HashMap<Cell, Vec<usize>>,
+    /// Those which reach far.
+    wide: Vec<usize>,
+    squares: HashMap<Cell, Square>,
+    skins: HashMap<SkinKey, Option<Skins>>,
+    lively: HashSet<ModelId>,
+    models: HashMap<Arc<str>, ModelId>,
+    changed: Arc<BTreeMap<InstanceId, ModelChange>>,
+    lines: Option<SectionId>,
+}
+
+/// The square of the models which reach far: no real one is there.
+const FAR_SQUARE: Cell = (i32::MIN, i32::MIN);
+
+/// What a round of [`Objects::update`] needs of the stage.
+pub(super) struct View<'v> {
+    pub content: &'v Content,
+    pub infos: &'v HashMap<ModelId, Arc<ModelInfo>>,
+    pub sources: &'v mut HashMap<ModelId, Source>,
+    pub scene: &'v Scene,
+    pub eye: DVec3,
+    pub around: Around,
+    pub dt: f32,
+}
+
+impl Objects {
+    /// Sorts the models of a scenery.
+    pub fn new(content: &Content) -> Self {
+        let mut sorted: HashMap<Cell, Vec<usize>> = HashMap::new();
+        let mut wide = Vec::new();
+        for (number, model) in content.places.models.iter().enumerate() {
+            let place = model.transform.w_axis.truncate();
+            if model.path.is_none() || !model.transform.is_finite() {
+                continue;
+            }
+            if model.reach > WIDE || model.terrain {
+                wide.push(number);
+            } else {
+                sorted.entry(cell_of(place)).or_default().push(number);
+            }
+        }
+        let mut squares = HashMap::new();
+        if !wide.is_empty() {
+            squares.insert(
+                FAR_SQUARE,
+                Square {
+                    stale: true,
+                    ..Square::default()
+                },
+            );
+        }
+        Self {
+            sorted,
+            wide,
+            squares,
+            skins: HashMap::new(),
+            lively: HashSet::new(),
+            models: HashMap::new(),
+            changed: Arc::default(),
+            lines: None,
+        }
+    }
+
+    /// Decides which squares there are around a place. What is dropped leaves with the next update.
+    pub fn keep(&mut self, eye: DVec3, reach: f64) {
+        for (cell, square) in &mut self.squares {
+            if *cell != FAR_SQUARE && cell_distance(*cell, eye) > reach * SLACK {
+                square.built = false;
+                square.stale = false;
+            }
+        }
+        for cell in self.sorted.keys() {
+            if cell_distance(*cell, eye) <= reach {
+                let square = self.squares.entry(*cell).or_default();
+                square.stale |= !square.built;
+            }
+        }
+    }
+
+    /// The materials of a skin are known.
+    pub fn set_skin(&mut self, key: SkinKey, skins: Skins) {
+        self.skins.insert(key, Some(skins));
+    }
+
+    /// A model which was taken for one that stands still has lights or the like: its squares are put together anew.
+    pub fn is_lively(&mut self, _: &mut Scenery, model: ModelId) {
+        if !self.lively.insert(model) {
+            return;
+        }
+        for square in self.squares.values_mut().filter(|square| square.built) {
+            let has = square
+                .sections
+                .iter()
+                .any(|(_, _, instances, _)| instances.iter().any(|instance| instance.model == model));
+            square.stale |= has;
+        }
+    }
+
+    /// Takes over which models the world has changed.
+    fn follow(&mut self, scene: &Scene, content: &Content) {
+        if Arc::ptr_eq(&self.changed, &scene.models) {
+            return;
+        }
+        let before = std::mem::replace(&mut self.changed, Arc::clone(&scene.models));
+        let (before, after): (HashSet<_>, HashSet<_>) =
+            (before.keys().collect(), self.changed.keys().collect());
+        // those which had no change are in the sections still
+        for id in after.symmetric_difference(&before) {
+            if let Some(model) = content.places.models.get(id.index()) {
+                let cell = if model.reach > WIDE || model.terrain {
+                    FAR_SQUARE
+                } else {
+                    cell_of(model.transform.w_axis.truncate())
+                };
+                if let Some(square) = self.squares.get_mut(&cell) {
+                    square.stale |= square.built;
+                }
+            }
+        }
+    }
+
+    fn skins_of(&mut self, place: &ModelPlace, asked: &mut Vec<SkinKey>) -> Option<Skins> {
+        let Some(skin) = &place.skin else {
+            return Some([None; 4]);
+        };
+        let key = (Arc::clone(&place.folder), Arc::clone(skin));
+        match self.skins.get(&key) {
+            Some(known) => *known,
+            None => {
+                asked.push(key.clone());
+                self.skins.insert(key, None);
+                None
+            }
+        }
+    }
+
+    fn model_of(
+        &mut self,
+        renderer: &mut Renderer,
+        view: &mut View<'_>,
+        place: &ModelPlace,
+    ) -> Option<ModelId> {
+        let path = place.path.as_ref()?;
+        if let Some(known) = self.models.get(path) {
+            return Some(*known);
+        }
+        let id = renderer.resources.model(path);
+        view.sources
+            .entry(id)
+            .or_insert_with(|| Source::Scenery(Arc::clone(path), Arc::clone(&place.folder)));
+        self.models.insert(Arc::clone(path), id);
+        Some(id)
+    }
+
+    /// Puts a square together, if the skins in it are known. False: they aren't yet.
+    fn build(
+        &mut self,
+        renderer: &mut Renderer,
+        view: &mut View<'_>,
+        cell: Cell,
+        asked: &mut Vec<SkinKey>,
+    ) -> bool {
+        let numbers = if cell == FAR_SQUARE {
+            self.wide.clone()
+        } else {
+            self.sorted.get(&cell).cloned().unwrap_or_default()
+        };
+        let mut skins = Vec::with_capacity(numbers.len());
+        let mut whole = true;
+        for number in &numbers {
+            let known = self.skins_of(&view.content.places.models[*number], asked);
+            whole &= known.is_some();
+            skins.push(known.unwrap_or_default());
+        }
+        if !whole {
+            return false;
+        }
+        let mut old: HashMap<usize, Lively> = match self.squares.get_mut(&cell) {
+            Some(square) => square
+                .lively
+                .drain(..)
+                .map(|lively| (lively.place, lively))
+                .collect(),
+            None => return true,
+        };
+        let mut sections: BTreeMap<(u32, u32), Vec<Instance>> = BTreeMap::new();
+        let mut lively = Vec::new();
+        for (number, skins) in numbers.into_iter().zip(skins) {
+            let place = &view.content.places.models[number];
+            let Some(model) = self.model_of(renderer, view, place) else {
+                continue;
+            };
+            let changes = self.changed.contains_key(&InstanceId::from(number));
+            if changes || place.text.is_some() || self.lively.contains(&model) || place.nearest > 0.0 {
+                lively.push(
+                    old.remove(&number)
+                        .unwrap_or_else(|| Lively::new(number, model, skins)),
+                );
+            } else {
+                let key = (place.nearest.to_bits(), place.farthest.to_bits());
+                sections.entry(key).or_default().push(Instance {
+                    skins,
+                    ..Instance::new(0, model, place.transform)
+                });
+            }
+        }
+        if let Some(square) = self.squares.get_mut(&cell) {
+            for (.., section) in square.sections.drain(..) {
+                section
+                    .iter()
+                    .for_each(|section| renderer.scenery.remove(*section));
+            }
+            square.sections = sections
+                .into_iter()
+                .map(|((near, far), instances)| (f32::from_bits(near), f32::from_bits(far), instances, None))
+                .collect();
+            square.lively = lively;
+            (square.stale, square.built) = (false, true);
+        }
+        true
+    }
+
+    /// Brings the models to the scene and adds those which change to `instances`. Returns the skins to look for.
+    pub(super) fn update(
+        &mut self,
+        renderer: &mut Renderer,
+        mut view: View<'_>,
+        instances: &mut Vec<Instance>,
+    ) -> Vec<SkinKey> {
+        self.follow(view.scene, view.content);
+        let gpu = renderer.gpu.clone();
+        if self.lines.is_none() && !view.content.lines.is_empty() {
+            let mut wires = Vec::new();
+            for lines in &view.content.lines {
+                scenery_wires(lines, &mut wires);
+            }
+            self.lines = Some(renderer.scenery.add(&gpu, Vec::new(), &wires));
+        }
+        let mut asked = Vec::new();
+        let mut stale: Vec<(f64, Cell)> = self
+            .squares
+            .iter()
+            .filter(|(_, square)| square.stale)
+            .map(|(cell, _)| {
+                (
+                    if *cell == FAR_SQUARE {
+                        0.0
+                    } else {
+                        cell_distance(*cell, view.eye)
+                    },
+                    *cell,
+                )
+            })
+            .collect();
+        stale.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // a few at a time, so that no picture waits for a whole town
+        let mut left = 4000_usize;
+        for (_, cell) in stale {
+            let size = self.sorted.get(&cell).map_or(self.wide.len(), Vec::len);
+            if self.build(renderer, &mut view, cell, &mut asked) {
+                left = left.saturating_sub(size + 10);
+            }
+            if left == 0 {
+                break;
+            }
+        }
+        self.squares.retain(|_, square| {
+            let stays = square.built || square.stale;
+            if !stays {
+                for (.., section) in &square.sections {
+                    section
+                        .iter()
+                        .for_each(|section| renderer.scenery.remove(*section));
+                }
+            }
+            stays
+        });
+        for (cell, square) in &mut self.squares {
+            let away = if *cell == FAR_SQUARE {
+                0.0
+            } else {
+                cell_distance(*cell, view.eye)
+            };
+            for (_, farthest, models, section) in &mut square.sections {
+                let seen = away <= f64::from(*farthest);
+                match (seen, *section) {
+                    (true, None) => *section = Some(renderer.scenery.add(&gpu, models.clone(), &[])),
+                    (false, Some(old)) => {
+                        renderer.scenery.remove(old);
+                        *section = None;
+                    }
+                    _ => {}
+                }
+            }
+            for lively in &mut square.lively {
+                let Some(place) = view.content.places.models.get(lively.place) else {
+                    continue;
+                };
+                let change = self.changed.get(&InstanceId::from(lively.place));
+                lively.add(&view, place, change, instances);
+            }
+        }
+        asked
+    }
+
+    /// How many squares wait for their skins.
+    pub fn waiting(&self) -> usize {
+        self.squares.values().filter(|square| square.stale).count()
+    }
+
+    /// The model of a path, if it stands somewhere near.
+    pub fn model(&self, path: &str) -> Option<ModelId> {
+        self.models.get(path).copied()
+    }
+
+    /// The numbers of the models whose places are within some metres of a point, for looking at them.
+    pub fn near(&self, point: DVec3, reach: f64) -> impl Iterator<Item = usize> {
+        let (low, high) = (cell_of(point - reach), cell_of(point + reach));
+        debug_assert!(reach < 10.0 * CELL);
+        (low.0..=high.0)
+            .flat_map(move |x| (low.1..=high.1).map(move |z| (x, z)))
+            .filter_map(|cell| self.sorted.get(&cell))
+            .flatten()
+            .copied()
+    }
+}
+
+/// The time as the clocks show it.
+pub fn surroundings(scene: &Scene) -> Surroundings {
+    Surroundings {
+        time: ClockTime::from_seconds(scene.weather.seconds),
+        latitude_degrees: scene.weather.place.y,
+    }
+}
+
+impl Lively {
+    fn new(place: usize, model: ModelId, skins: Skins) -> Self {
+        Self {
+            place,
+            model,
+            skins,
+            lights: Lights::default(),
+            states: Arc::from([]),
+            pose: None,
+            season: None,
+            change: None,
+            letters: Vec::new(),
+            text: None,
+        }
+    }
+
+    fn add(
+        &mut self,
+        view: &View<'_>,
+        place: &ModelPlace,
+        change: Option<&ModelChange>,
+        out: &mut Vec<Instance>,
+    ) {
+        if change.is_some_and(|change| change.hidden) {
+            return;
+        }
+        let away = place.transform.w_axis.truncate().distance(view.eye);
+        if away < f64::from(place.nearest) || away > f64::from(place.farthest) {
+            return;
+        }
+        let id = ids::OBJECT | self.place as u64;
+        if let Some(info) = view.infos.get(&self.model) {
+            self.follow(view, place, change, info, away);
+        }
+        out.push(Instance {
+            id,
+            pose: self.pose.clone(),
+            skins: self.skins,
+            states: Arc::clone(&self.states),
+            ..Instance::new(id, self.model, place.transform)
+        });
+        if away < TEXTS {
+            out.extend(self.letters.iter().cloned());
+        }
+    }
+
+    fn follow(
+        &mut self,
+        view: &View<'_>,
+        place: &ModelPlace,
+        change: Option<&ModelChange>,
+        info: &ModelInfo,
+        away: f64,
+    ) {
+        let season = view.scene.weather.season;
+        let mut anew = self.season != Some(season);
+        self.season = Some(season);
+        let states = change
+            .and_then(|change| change.lights.as_deref())
+            .unwrap_or(&place.lights);
+        anew |= info.light_count > 0
+            && self
+                .lights
+                .step(states, info.light_count, place.gradual, view.around, view.dt);
+        let text = change
+            .and_then(|change| change.text.as_ref())
+            .or(place.text.as_ref());
+        if self.text.as_ref() != text {
+            self.text = text.cloned();
+            anew = true;
+        }
+        if anew {
+            let mut states = Vec::new();
+            self.lights.states(info, &place.colours, &mut states);
+            seasons(info, season, &mut states);
+            for display in &info.displays {
+                states.extend(children(info, *display).map(|child| hidden(child, true)));
+            }
+            self.states = states.into();
+            let row = letters(place, info, self.text.as_deref());
+            let letter = |(number, (transform, states)): (usize, (DMat4, Vec<SubmodelState>))| {
+                let id = ids::LETTER | (self.place as u64) << 8 | number as u64 & 255;
+                Instance {
+                    skins: self.skins,
+                    states: states.into(),
+                    ..Instance::new(id, self.model, transform)
+                }
+            };
+            self.letters = row.into_iter().enumerate().map(letter).collect();
+        }
+        let moved = self.change.as_ref() != change;
+        if moved {
+            self.change = change.cloned();
+        }
+        if moved || (info.has_clock && away < CLOCKS) {
+            let motions = change.map(|change| change.motions.as_slice()).unwrap_or_default();
+            let mut by_id: HashMap<SubmodelId, Motion> = HashMap::new();
+            for (name, motion) in motions {
+                // the first of the name moves, as in the original
+                by_id.extend(info.tree.find(name).map(|id| (id, *motion)));
+            }
+            let pose = info.tree.pose(&surroundings(view.scene), |id| {
+                by_id.get(&id).copied().unwrap_or_default()
+            });
+            self.pose = Some(pose.into());
+        }
+    }
+}
+
+fn hidden(submodel: SubmodelId, hidden: bool) -> SubmodelState {
+    SubmodelState {
+        submodel: submodel.index() as u32,
+        visible: Some(!hidden),
+        ..SubmodelState::default()
+    }
+}
+
+fn children(info: &ModelInfo, of: SubmodelId) -> impl Iterator<Item = SubmodelId> {
+    info.tree
+        .get(of)
+        .into_iter()
+        .flat_map(|submodel| submodel.children().iter().copied())
+}
+
+/// The parts for the other seasons are hidden.
+fn seasons(info: &ModelInfo, season: Season, states: &mut Vec<SubmodelState>) {
+    let order = [Season::Winter, Season::Spring, Season::Summer, Season::Autumn];
+    for (part, of) in info.seasons.iter().zip(order) {
+        if let Some(submodel) = part {
+            states.push(SubmodelState {
+                submodel: *submodel,
+                visible: Some(of == season),
+                ..SubmodelState::default()
+            });
+        }
+    }
+}
+
+/// The letters of the displays: each is the whole model with everything hidden but the letter, moved to its place in the row.
+fn letters(place: &ModelPlace, info: &ModelInfo, text: Option<&str>) -> Vec<(DMat4, Vec<SubmodelState>)> {
+    let mut all = Vec::new();
+    // the star which marks a text isn't a part of it; the display then leaves out the first letter
+    let Some(text) = text.map(|text| text.strip_prefix('*').unwrap_or(text)) else {
+        return all;
+    };
+    let rest = info.tree.rest_transforms();
+    for display in &info.displays {
+        if !info
+            .tree
+            .get(*display)
+            .is_some_and(|submodel| submodel.kind == Kind::Text)
+        {
+            continue;
+        }
+        let Some(at) = rest.get(display.index()).filter(|at| at.determinant() != 0.0) else {
+            continue;
+        };
+        let mut row = Mat4::IDENTITY;
+        for letter in info.tree.letters(*display, text).into_iter().take(LETTERS) {
+            let moved = (*at * row * at.inverse()).as_dmat4();
+            all.push((place.transform * moved, only(info, letter)));
+            if let Some(submodel) = info.tree.get(letter) {
+                row *= submodel.transform;
+            }
+        }
+    }
+    all
+}
+
+/// Hides everything but a submodel and what hangs on it.
+fn only(info: &ModelInfo, shown: SubmodelId) -> Vec<SubmodelState> {
+    let mut above = HashSet::from([shown]);
+    let mut at = info.tree.get(shown).and_then(|submodel| submodel.parent());
+    while let Some(id) = at {
+        above.insert(id);
+        at = info.tree.get(id).and_then(|submodel| submodel.parent());
+    }
+    let beside = info.tree.iter().filter(|(id, submodel)| {
+        let hangs_on_the_way = submodel
+            .parent()
+            .is_none_or(|parent| parent != shown && above.contains(&parent));
+        hangs_on_the_way && !above.contains(id)
+    });
+    let mut states: Vec<_> = beside.map(|(id, _)| hidden(id, true)).collect();
+    states.push(hidden(shown, false));
+    states
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rsz_model::{Model, Submodel};
+
+    fn display() -> ModelInfo {
+        let mut model = Model::default();
+        let root = model.add(None, Submodel::new("board", Kind::Group));
+        let text = model.add(
+            Some(root),
+            Submodel {
+                transform: Mat4::from_translation(rsz_core::glam::Vec3::new(0.0, 2.0, 0.0)),
+                ..Submodel::new("text", Kind::Text)
+            },
+        );
+        for (name, width) in [("a", 1.0), ("b", 2.0)] {
+            model.add(
+                Some(text),
+                Submodel {
+                    transform: Mat4::from_translation(rsz_core::glam::Vec3::new(width, 0.0, 0.0)),
+                    ..Submodel::new(name, Kind::Group)
+                },
+            );
+        }
+        ModelInfo::of(&model)
+    }
+
+    fn place() -> ModelPlace {
+        ModelPlace {
+            name: None,
+            path: None,
+            folder: "".into(),
+            skin: None,
+            text: Some("*-ab".into()),
+            transform: DMat4::from_translation(DVec3::new(100.0, 0.0, 0.0)),
+            nearest: 0.0,
+            farthest: f32::INFINITY,
+            lights: Arc::from([]),
+            colours: Arc::from([]),
+            gradual: true,
+            terrain: false,
+            reach: 0.0,
+        }
+    }
+
+    #[test]
+    fn a_row_of_letters_goes_on_by_the_width_of_each() {
+        let info = display();
+        let row = letters(&place(), &info, Some("*-ab"));
+        let at: Vec<f64> = row.iter().map(|letter| letter.0.w_axis.x).collect();
+        assert_eq!(at, [100.0, 101.0]);
+        // the second letter hides the first one and shows itself
+        let hidden: Vec<_> = row[1]
+            .1
+            .iter()
+            .map(|state| (state.submodel, state.visible))
+            .collect();
+        assert_eq!(hidden, [(2, Some(false)), (3, Some(true))]);
+    }
+
+    #[test]
+    fn a_season_shows_its_own_part() {
+        let mut model = Model::default();
+        for name in ["winter_variant", "summer_variant"] {
+            model.add(None, Submodel::new(name, Kind::Group));
+        }
+        let mut states = Vec::new();
+        seasons(&ModelInfo::of(&model), Season::Winter, &mut states);
+        let shown: Vec<_> = states
+            .iter()
+            .map(|state| (state.submodel, state.visible))
+            .collect();
+        assert_eq!(shown, [(0, Some(true)), (1, Some(false))]);
+    }
+}

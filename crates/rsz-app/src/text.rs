@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The texts of the game, by keys, in English and Polish. They are messages of `rsz-launcher-core`, so that both programs speak
+//! alike.
+
+use rsz_launcher_core::text::Message;
+
+/// The message of a key. One without a text shows its key.
+pub fn say(key: &str) -> Message {
+    say_with(key, &[])
+}
+
+/// The message of a key with values in the places named `{so}`.
+pub fn say_with(key: &str, values: &[(&str, &str)]) -> Message {
+    let found = TEXTS.iter().find(|(own, ..)| *own == key);
+    debug_assert!(found.is_some(), "no text for the key {key}");
+    let (en, pl) = found.map_or((key, key), |(_, en, pl)| (*en, *pl));
+    let fill = |text: &str| {
+        values.iter().fold(text.to_owned(), |text, (name, value)| {
+            text.replace(&format!("{{{name}}}"), value)
+        })
+    };
+    Message {
+        key: key.to_owned(),
+        pl: fill(pl),
+        en: fill(en),
+    }
+}
+
+/// A text which is the same in both languages: a name.
+pub fn plain(text: impl Into<String>) -> Message {
+    Message::plain(text)
+}
+
+/// Key, English, Polish.
+const TEXTS: &[(&str, &str, &str)] = &[
+    ("menu.back", "Back", "Wstecz"),
+    // loading
+    ("loading.files", "Listing the files", "Przeglądanie plików"),
+    ("loading.scenery", "Reading the scenery", "Wczytywanie scenerii"),
+    (
+        "loading.tracks",
+        "Joining tracks and wires",
+        "Łączenie torów i sieci",
+    ),
+    (
+        "loading.materials",
+        "Looking for materials",
+        "Wyszukiwanie materiałów",
+    ),
+    ("loading.vehicles", "Reading the vehicles", "Wczytywanie pojazdów"),
+    (
+        "loading.world",
+        "Putting the trains on the tracks",
+        "Ustawianie pociągów na torach",
+    ),
+    (
+        "loading.surroundings",
+        "Building the surroundings",
+        "Budowanie najbliższej okolicy",
+    ),
+    ("loading.cancel", "Cancel", "Przerwij"),
+    (
+        "loading.advice_1",
+        "Press E at the door of a coach to open it. A train may be walked through from end to end.",
+        "Naciśnij E przy drzwiach wagonu, żeby je otworzyć. Przez pociąg można przejść od końca do końca.",
+    ),
+    (
+        "loading.advice_2",
+        "F5 goes through the views: your eyes, behind you, around the train, from above, from the trackside.",
+        "F5 zmienia widok: z Twoich oczu, zza pleców, wokół pociągu, z góry i znad toru.",
+    ),
+    (
+        "loading.advice_3",
+        "F6 lets the camera free, F12 takes a picture. With Shift the picture has no interface in it.",
+        "F6 uwalnia kamerę, a F12 robi zdjęcie. Z klawiszem Shift zdjęcie nie ma na sobie interfejsu.",
+    ),
+    (
+        "loading.advice_4",
+        "Hold Space in front of an edge to climb it. Platforms are no obstacle.",
+        "Przytrzymaj spację przed krawędzią, żeby się na nią wspiąć. Peron nie jest przeszkodą.",
+    ),
+    (
+        "loading.advice_5",
+        "F7 opens time and weather: a blizzard in June is a matter of one click.",
+        "F7 otwiera czas i pogodę: śnieżyca w czerwcu to kwestia jednego kliknięcia.",
+    ),
+    (
+        "loading.advice_6",
+        "Never cross the tracks right before a train. In here it only ends with a dark screen.",
+        "Nie przechodź przez tory tuż przed pociągiem. Tutaj skończy się to tylko ciemnym ekranem.",
+    ),
+    // pause
+    ("pause.title", "Pause", "Pauza"),
+    ("pause.resume", "Back to the game", "Wróć do gry"),
+    ("pause.weather", "Time and weather", "Czas i pogoda"),
+    ("pause.settings", "Settings", "Ustawienia"),
+    ("pause.keys", "Keys", "Klawisze"),
+    ("pause.credits", "About the game", "O grze"),
+    ("pause.quit", "Leave the game", "Wyjdź z gry"),
+    ("quit.title", "Leave the game?", "Wyjść z gry?"),
+    (
+        "quit.text",
+        "What happened in this scenery isn't saved.",
+        "To, co wydarzyło się w tej scenerii, nie zostanie zapisane.",
+    ),
+    ("quit.stay", "Stay", "Zostań"),
+    ("quit.leave", "Leave", "Wyjdź"),
+    // settings
+    ("settings.title", "Settings", "Ustawienia"),
+    ("settings.search", "Search the settings", "Szukaj w ustawieniach"),
+    ("settings.reset", "All as at first", "Przywróć domyślne"),
+    ("settings.advanced", "Advanced", "Zaawansowane"),
+    ("settings.by_quality", "by quality", "wg jakości"),
+    ("settings.on", "Yes", "Tak"),
+    ("settings.off", "No", "Nie"),
+    // keys
+    ("keys.title", "Keys", "Klawisze"),
+    ("keys.walking", "On foot", "Pieszo"),
+    ("keys.driving", "At the controls", "Za pulpitem"),
+    (
+        "keys.search",
+        "Search for an action or a key",
+        "Szukaj czynności lub klawisza",
+    ),
+    ("keys.layout", "Layout", "Układ"),
+    ("keys.press", "Press a key…", "Naciśnij klawisz…"),
+    (
+        "keys.nothing",
+        "There is no such action.",
+        "Nie ma takiej czynności.",
+    ),
+    ("keys.taken_title", "This key is taken", "Ten klawisz jest zajęty"),
+    (
+        "keys.taken",
+        "{key} already does: {actions}. What should happen?",
+        "{key} służy już do: {actions}. Co zrobić?",
+    ),
+    ("keys.take", "Take it", "Zabierz"),
+    ("keys.share", "For both", "Dla obu"),
+    ("keys.leave", "Leave it", "Zostaw"),
+    // credits
+    ("credits.title", "About the game", "O grze"),
+    (
+        "credits.what",
+        "A free railway simulator. Its source code is under the Mozilla Public License 2.0.",
+        "Darmowy symulator kolei. Jego kod źródłowy jest na licencji Mozilla Public License 2.0.",
+    ),
+    (
+        "credits.engine",
+        "The engine is a port of the engine of MaSzyna, the work of many people over more than twenty years. RuSzyna is a work \
+         of its own and isn't affiliated with the MaSzyna team.",
+        "Silnik jest przeniesieniem silnika MaSzyny, dzieła wielu osób z ponad dwudziestu lat. RuSzyna jest osobnym projektem, \
+         niezwiązanym z zespołem MaSzyny.",
+    ),
+    (
+        "credits.content",
+        "Sceneries, vehicles and sounds of an installation of MaSzyna belong to their authors. RuSzyna reads them and changes \
+         nothing.",
+        "Scenerie, pojazdy i dźwięki z instalacji MaSzyny należą do ich autorów. RuSzyna tylko je odczytuje i niczego w nich nie \
+         zmienia.",
+    ),
+    (
+        "credits.own_world",
+        "Testowo, its vehicles and the sounds of steps, wind and rain were made for RuSzyna.",
+        "Testowo, jego pojazdy oraz odgłosy kroków, wiatru i deszczu powstały dla RuSzyny.",
+    ),
+    ("credits.climate", "Climate", "Klimat"),
+    ("credits.live", "Live weather", "Pogoda na żywo"),
+    ("credits.stars", "Stars", "Gwiazdy"),
+    (
+        "credits.stars_text",
+        "The Yale Bright Star Catalogue, 5th revised edition (D. Hoffleit, W. H. Warren Jr., 1991).",
+        "Katalog jasnych gwiazd Yale, wydanie 5. poprawione (D. Hoffleit, W. H. Warren Jr., 1991).",
+    ),
+    ("credits.font", "Letters", "Czcionka"),
+    (
+        "credits.font_text",
+        "Fira Sans, SIL Open Font License 1.1. The licence is below.",
+        "Fira Sans, licencja SIL Open Font License 1.1. Treść licencji znajduje się poniżej.",
+    ),
+    ("credits.libraries", "Libraries", "Biblioteki"),
+    (
+        "credits.libraries_text",
+        "The libraries the program is built with and their licences are listed in THIRD-PARTY.txt beside it.",
+        "Biblioteki, z których zbudowano program, i ich licencje wymienia plik THIRD-PARTY.txt obok niego.",
+    ),
+    // time and weather
+    ("weather.title", "Time and weather", "Czas i pogoda"),
+    ("weather.speed", "Speed of time", "Szybkość czasu"),
+    ("weather.change", "The change takes", "Zmiana potrwa"),
+    ("weather.at_once", "no time", "wcale"),
+    ("weather.minute", "a minute", "minutę"),
+    ("weather.ten_minutes", "10 minutes", "10 minut"),
+    ("weather.hour", "an hour", "godzinę"),
+    ("weather.temperature", "Temperature", "Temperatura"),
+    ("weather.report", "A METAR report", "Depesza METAR"),
+    ("weather.set", "Set", "Ustaw"),
+    (
+        "weather.now",
+        "Now: wind {wind} m/s, clouds {clouds} %, sight {sight} km, snow {snow} cm.",
+        "Teraz: wiatr {wind} m/s, zachmurzenie {clouds} %, widoczność {sight} km, śnieg {snow} cm.",
+    ),
+    (
+        "weather.not_understood",
+        "This isn't a weather report.",
+        "To nie jest opis pogody.",
+    ),
+    (
+        "weather.half_understood",
+        "Some words of the report mean nothing and were passed over.",
+        "Niektóre słowa depeszy nic nie znaczą i zostały pominięte.",
+    ),
+    ("weather.preset.typical", "Average", "Przeciętna"),
+    ("weather.preset.fair", "Fair", "Pogodnie"),
+    ("weather.preset.overcast", "Overcast", "Pochmurno"),
+    ("weather.preset.precipitation", "Rain or snow", "Opady"),
+    ("weather.preset.showers", "Showers", "Przelotne opady"),
+    ("weather.preset.storm", "Thunderstorm", "Burza"),
+    ("weather.preset.fog", "Fog", "Mgła"),
+    ("weather.preset.frost", "Frost", "Mróz"),
+    ("weather.preset.thaw", "Thaw", "Odwilż"),
+    ("weather.preset.blizzard", "Blizzard", "Śnieżyca"),
+    ("weather.preset.gale", "Gale", "Wichura"),
+    ("weather.preset.heat", "Heat", "Upał"),
+    // over the picture
+    ("use.sit", "Sit down", "Usiądź"),
+    ("use.stand", "Stand up", "Wstań"),
+    ("use.open", "Open", "Otwórz"),
+    ("use.close", "Close", "Zamknij"),
+    ("hint.menu", "Menu", "Menu"),
+    ("hint.view", "View", "Widok"),
+    ("hint.free", "Free camera", "Wolna kamera"),
+    ("hint.torch", "Torch", "Latarka"),
+    ("hint.vehicle", "Vehicle", "Pojazd"),
+    ("hint.fast", "Fast", "Szybko"),
+    ("hint.picture", "Picture", "Zdjęcie"),
+    ("view.eyes", "From your eyes", "Z Twoich oczu"),
+    ("view.behind", "From behind you", "Zza pleców"),
+    ("view.orbit", "Around the vehicle", "Wokół pojazdu"),
+    ("view.above", "From above", "Z góry"),
+    ("view.coupling", "At the coupling", "Przy sprzęgu"),
+    ("view.trackside", "From the trackside", "Znad toru"),
+    ("view.free", "Free camera", "Wolna kamera"),
+    ("say.picture", "Saved: {file}", "Zapisano: {file}"),
+    (
+        "say.no_picture",
+        "The picture can't be saved: {reason}",
+        "Nie można zapisać zdjęcia: {reason}",
+    ),
+    (
+        "say.place_kept",
+        "Place {number} is kept.",
+        "Zapamiętano miejsce {number}.",
+    ),
+    (
+        "say.card_lost",
+        "The graphics card stopped and was started again.",
+        "Karta graficzna przestała odpowiadać i została uruchomiona ponownie.",
+    ),
+    // what is looked at
+    ("look.track", "Track", "Tor"),
+    (
+        "look.limit",
+        "Speed limit {speed} km/h",
+        "Ograniczenie {speed} km/h",
+    ),
+    ("look.switch_main", "Set straight", "Ustawiona na wprost"),
+    ("look.switch_branch", "Set aside", "Ustawiona na bok"),
+    ("look.door", "Door", "Drzwi"),
+    ("look.door_open", "Open", "Otwarte"),
+    ("look.door_closed", "Closed", "Zamknięte"),
+    (
+        "look.lamps",
+        "Lamps lit: {lit} of {all}",
+        "Zapalone światła: {lit} z {all}",
+    ),
+    ("look.type", "Type {type}", "Typ {type}"),
+    ("look.measures", "{length} m, {mass} t", "{length} m, {mass} t"),
+    ("look.top_speed", "Up to {speed} km/h", "Do {speed} km/h"),
+    ("look.load", "Load: {load}, {count}", "Ładunek: {load}, {count}"),
+    (
+        "look.in_train",
+        "Vehicle {place} of {all}",
+        "Pojazd {place} z {all}",
+    ),
+    // faults
+    ("fault.title", "This can't be played", "Nie da się zagrać"),
+    (
+        "fault.help",
+        "The launcher shows the log of the last run under Help.",
+        "Dziennik ostatniego uruchomienia pokaże launcher w dziale Pomoc.",
+    ),
+    ("fault.close", "Close", "Zamknij"),
+    (
+        "fault.scenery",
+        "The scenery can't be read: {reason}.",
+        "Nie można wczytać scenerii: {reason}.",
+    ),
+    (
+        "fault.files",
+        "The files in {folder} can't be used: {reason}.",
+        "Nie można użyć plików z {folder}: {reason}.",
+    ),
+    (
+        "fault.broken",
+        "Something in the program went wrong. The log has more about it.",
+        "W programie wystąpił błąd. Więcej jest w dzienniku.",
+    ),
+    (
+        "fault.no_world",
+        "Neither an installation of MaSzyna nor the small world of RuSzyna was found.",
+        "Nie znaleziono ani instalacji MaSzyny, ani małego świata RuSzyny.",
+    ),
+    (
+        "fault.no_scenery",
+        "No scenery was named.",
+        "Nie podano scenerii.",
+    ),
+    (
+        "fault.no_session",
+        "Playing with others isn't possible yet.",
+        "Gra z innymi jeszcze nie działa.",
+    ),
+    (
+        "fault.world_stopped",
+        "The world stopped because of an error in the program.",
+        "Świat się zatrzymał z powodu błędu w programie.",
+    ),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn sources(folder: &std::path::Path, all: &mut String) {
+        for entry in std::fs::read_dir(folder).expect("the sources").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, all);
+            } else if path.extension().is_some_and(|extension| extension == "rs")
+                && !path.ends_with("text.rs")
+            {
+                all.push_str(&std::fs::read_to_string(&path).expect("a source"));
+            }
+        }
+    }
+
+    #[test]
+    fn every_key_has_a_text_once_and_every_text_a_use() {
+        let mut all = String::new();
+        sources(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut all,
+        );
+        let mut seen = BTreeMap::new();
+        for (key, en, pl) in TEXTS {
+            assert!(!en.trim().is_empty() && !pl.trim().is_empty(), "{key}");
+            assert!(seen.insert(*key, ()).is_none(), "{key} is there twice");
+            // some keys are put together of parts
+            let made = ["loading.advice_", "weather.preset."]
+                .iter()
+                .any(|start| key.starts_with(start));
+            assert!(made || all.contains(&format!("\"{key}\"")), "nobody uses {key}");
+        }
+        for kind in rsz_weather::Kind::ALL {
+            assert!(seen.contains_key(format!("weather.preset.{}", kind.name()).as_str()));
+        }
+        let groups: BTreeSet<&str> = TEXTS
+            .iter()
+            .filter_map(|(key, ..)| key.split('.').next())
+            .collect();
+        for word in all.split('"') {
+            let is_key = word.split_once('.').is_some_and(|(group, rest)| {
+                groups.contains(group) && !rest.contains(['.', '/', ' ', '{']) && !rest.is_empty()
+            });
+            let is_file = [".t3d", ".rs", ".scn", ".png"]
+                .iter()
+                .any(|end| word.ends_with(end));
+            let is_setting = word.starts_with("settings.toml");
+            if is_key && !is_file && !is_setting && word.is_ascii() {
+                assert!(seen.contains_key(word), "{word} has no text");
+            }
+        }
+    }
+
+    #[test]
+    fn both_languages_have_the_same_places() {
+        let places = |text: &str| -> BTreeSet<String> {
+            text.split('{')
+                .skip(1)
+                .filter_map(|part| Some(part.split_once('}')?.0.to_owned()))
+                .collect()
+        };
+        for (key, en, pl) in TEXTS {
+            assert_eq!(places(en), places(pl), "{key}");
+        }
+    }
+
+    #[test]
+    fn values_go_into_their_places() {
+        let message = say_with("look.lamps", &[("lit", "2"), ("all", "5")]);
+        assert_eq!(message.en, "Lamps lit: 2 of 5");
+        assert_eq!(message.pl, "Zapalone światła: 2 z 5");
+    }
+}

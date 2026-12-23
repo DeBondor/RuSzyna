@@ -1,0 +1,611 @@
+// SPDX-License-Identifier: MPL-2.0
+//! A scenery which is played: the world behind the line, what of it is on the card, the camera, and the player's hands.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use rsz_core::glam::{DVec2, DVec3, Vec3};
+use rsz_core::{Frame, Pose};
+use rsz_input::{Action, Command, InputEvent, Phase, PlayerAction};
+use rsz_render::avatar::Avatar;
+use rsz_render::frame::{Frame as Picture, Lamp, LampShape, Shade};
+use rsz_render::{Camera, Overlay, Renderer, Stats, Target};
+use rsz_vfs::UserDir;
+
+use crate::camera::{Bookmark, CameraMan, Moves, Shot, View};
+use crate::content::footing::Floor;
+use crate::content::places::camera_view;
+use crate::loader::Loaded;
+use crate::sound::Sound;
+use crate::stage::lights::Around;
+use crate::stage::pick::{Picked, into_box};
+use crate::stage::{Reach, Stage, people, sky};
+use crate::world::runner::{Happened, Order, Runner};
+use crate::world::scene::{Looked, Scene};
+use crate::world::thread::WorldThread;
+use crate::world::walking::Controls;
+use crate::world::{Act, News, Pace, Thing, WorldSound};
+
+/// Radians for a pixel of the mouse, as in the original.
+const TURN: f64 = 0.0025;
+/// The thing under the cursor is looked for so often, seconds.
+const LOOK_EVERY: f64 = 0.12;
+/// Things farther than this aren't used by hand, metres.
+const HAND: f64 = 3.0;
+/// Pressing twice within this time is no other press for the loading of the surroundings, seconds.
+const LONGEST_SURROUNDINGS: f64 = 40.0;
+/// The shade in a vehicle: how much of the sky there is for what is outside doesn't change.
+const OPEN: Shade = Shade { sun: 1.0, sky: 1.0 };
+
+/// Who steps the world.
+enum Driver {
+    /// A thread of its own, on the clock on the wall.
+    Thread(WorldThread),
+    /// Whoever draws: before the start, and for pictures without a window.
+    Direct(Box<Runner>, Arc<Scene>),
+}
+
+/// Something the interface tells the player.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Told {
+    /// Of the world.
+    News(News),
+    /// The way of looking changed.
+    View(View),
+}
+
+/// A scenery which is played.
+pub struct Play {
+    /// What is on the card.
+    pub stage: Stage,
+    /// The camera.
+    pub camera: CameraMan,
+    driver: Option<Driver>,
+    world_sound: Option<Box<dyn WorldSound>>,
+    scene: Arc<Scene>,
+    shot: Shot,
+    controls: Controls,
+    /// The keys for the cameras, and those of the views which don't walk.
+    walk: [f64; 2],
+    turn: DVec2,
+    zoomed: bool,
+    pace: Pace,
+    cut: bool,
+    cuts: u32,
+    time: f64,
+    luminance: f32,
+    picked: Option<Picked>,
+    look_in: f64,
+    asked: Option<Thing>,
+    bookmarks: [Option<Bookmark>; 10],
+    told: Vec<Told>,
+    waited: f64,
+    outfit: u32,
+    avatars: Vec<Avatar>,
+    lamps: Vec<Lamp>,
+    walked: Vec<rsz_walk::WalkEvent>,
+}
+
+impl Play {
+    /// Begins a scenery which was loaded. The time stands still until [`Play::begin`].
+    pub fn new(loaded: Loaded, renderer: &mut Renderer, reach: Reach, form_cache: Option<UserDir>) -> Self {
+        let Loaded { content, made } = loaded;
+        let mut bookmarks = [None; 10];
+        for (number, camera) in content.cameras() {
+            if let Some(slot) = bookmarks.get_mut(number)
+                && camera.position != DVec3::ZERO
+            {
+                let (position, yaw, pitch) = camera_view(&camera);
+                *slot = Some(Bookmark { position, yaw, pitch });
+            }
+        }
+        let runner = Runner::new(made.world, made.start);
+        let scene = Arc::clone(runner.scene());
+        Self {
+            stage: Stage::new(content, renderer, reach, form_cache),
+            camera: CameraMan::default(),
+            driver: Some(Driver::Direct(Box::new(runner), Arc::clone(&scene))),
+            world_sound: made.sound,
+            shot: Shot {
+                position: DVec3::ZERO,
+                rotation: rsz_core::glam::DQuat::IDENTITY,
+                inside: None,
+                view: View::Eyes,
+            },
+            scene,
+            controls: Controls::default(),
+            walk: [0.0; 2],
+            turn: DVec2::ZERO,
+            zoomed: false,
+            pace: Pace::default(),
+            cut: true,
+            cuts: 0,
+            time: 0.0,
+            luminance: 1.0,
+            picked: None,
+            look_in: 0.0,
+            asked: None,
+            bookmarks,
+            told: Vec::new(),
+            waited: 0.0,
+            outfit: 0,
+            avatars: Vec::new(),
+            lamps: Vec::new(),
+            walked: Vec::new(),
+        }
+    }
+
+    /// Puts everything on another card, after the last one was lost.
+    pub fn restage(&mut self, renderer: &mut Renderer, reach: Reach, form_cache: Option<UserDir>) {
+        self.stage = Stage::new(Arc::clone(self.stage.content()), renderer, reach, form_cache);
+        self.cut = true;
+    }
+
+    /// Lets the time go, on a thread of its own if `threaded`.
+    pub fn begin(&mut self, threaded: bool) {
+        self.cut = true;
+        if !threaded {
+            return;
+        }
+        if let Some(Driver::Direct(runner, scene)) = self.driver.take() {
+            match WorldThread::start(*runner) {
+                Ok(thread) => self.driver = Some(Driver::Thread(thread)),
+                Err(error) => {
+                    tracing::error!(%error, "there is no thread for the world, it stands still");
+                    self.scene = scene;
+                }
+            }
+        }
+    }
+
+    /// Whether the world still goes.
+    pub fn is_running(&self) -> bool {
+        match &self.driver {
+            Some(Driver::Thread(thread)) => thread.is_running(),
+            Some(Driver::Direct(..)) => true,
+            None => false,
+        }
+    }
+
+    /// Seconds a step of the world takes.
+    pub fn step_cost(&self) -> f64 {
+        match &self.driver {
+            Some(Driver::Thread(thread)) => thread.cost(),
+            _ => 0.0,
+        }
+    }
+
+    fn order(&mut self, order: Order) {
+        match &mut self.driver {
+            Some(Driver::Thread(thread)) => thread.order(order),
+            Some(Driver::Direct(runner, _)) => runner.order(order),
+            None => {}
+        }
+    }
+
+    /// The player does something to the world.
+    pub fn act(&mut self, act: Act) {
+        self.order(Order::Act(act));
+    }
+
+    /// The last scene drawn.
+    pub fn scene(&self) -> &Arc<Scene> {
+        &self.scene
+    }
+
+    /// Where the last picture was taken from.
+    pub fn shot(&self) -> &Shot {
+        &self.shot
+    }
+
+    /// What the player looks at, with what the world says of it.
+    pub fn looked(&self) -> Option<&Looked> {
+        let picked = self.picked.as_ref()?;
+        self.scene
+            .looked
+            .as_deref()
+            .filter(|looked| looked.thing == picked.thing)
+    }
+
+    /// How fast the time goes.
+    pub fn set_pace(&mut self, pace: Pace) {
+        if pace != self.pace {
+            self.pace = pace;
+            self.order(Order::Pace(pace));
+        }
+    }
+
+    /// The pace the player wants.
+    pub fn pace(&self) -> Pace {
+        self.pace
+    }
+
+    /// The middle button is held.
+    pub fn set_zoomed(&mut self, zoomed: bool) {
+        self.zoomed = zoomed;
+    }
+
+    /// Everything held is let go: a menu opened, or the window lost the keyboard.
+    pub fn let_go(&mut self) {
+        self.controls = Controls {
+            turned: self.controls.turned,
+            uses: self.controls.uses,
+            torch: self.controls.torch,
+            ..Controls::default()
+        };
+        self.walk = [0.0; 2];
+        self.zoomed = false;
+        self.order(Order::Controls(self.controls));
+    }
+
+    /// Something the player did. False when it means nothing here.
+    pub fn input(&mut self, event: &InputEvent) -> bool {
+        let on = event.phase != Phase::Release;
+        let pressed = event.phase == Phase::Press;
+        match event.action {
+            Action::Player(action) => match action {
+                PlayerAction::Walk => self.walk = event.value,
+                PlayerAction::Look => {
+                    // the view turns slower when it is magnified
+                    let turn = DVec2::from(event.value) * TURN / f64::from(self.camera.zoom());
+                    // to the right and down on the screen is less to the left and up
+                    self.turn -= turn;
+                }
+                PlayerAction::Run => self.controls.run = on,
+                PlayerAction::Jump => self.controls.jump = on,
+                PlayerAction::Crouch => self.controls.crouch = on,
+                PlayerAction::Use | PlayerAction::Sit if pressed => self.use_something(),
+                PlayerAction::ChangeView if pressed => {
+                    self.camera.next_view(&Arc::clone(&self.scene));
+                    self.changed_view();
+                }
+                _ => match action.scenery_event() {
+                    Some(number) if pressed => self.act(Act::SceneryEvent(number)),
+                    _ => return false,
+                },
+            },
+            Action::Command(Command::FlashlightToggle) => {
+                self.controls.torch ^= pressed;
+            }
+            // at the controls these turn and move the camera
+            Action::Command(Command::ViewTurn) => {
+                self.turn -= DVec2::from(event.value) * TURN / f64::from(self.camera.zoom());
+            }
+            Action::Command(Command::MoveHorizontal | Command::MoveHorizontalFast)
+                if !self.camera.view().walks() =>
+            {
+                self.walk = event.value;
+            }
+            Action::Command(_) => self.act(Act::Input(*event)),
+        }
+        true
+    }
+
+    fn use_something(&mut self) {
+        let usable = self.scene.player.is_some_and(|player| player.usable.is_some());
+        if usable {
+            self.controls.uses = self.controls.uses.wrapping_add(1);
+        } else if let Some(picked) = self.picked.as_ref().filter(|picked| picked.distance < HAND) {
+            let thing = picked.thing.clone();
+            self.act(Act::Use(thing));
+        }
+    }
+
+    fn changed_view(&mut self) {
+        self.cut = true;
+        self.told.push(Told::View(self.camera.view()));
+    }
+
+    /// Into the free camera and out of it.
+    pub fn toggle_free_camera(&mut self) {
+        self.camera.toggle_free();
+        self.changed_view();
+    }
+
+    /// The next vehicle of the train, or the one before.
+    pub fn step_vehicle(&mut self, by: i32) {
+        self.camera.step(by);
+        self.cut = true;
+    }
+
+    /// Goes to a kept place of the free camera, or keeps this one if there is none under the number.
+    pub fn bookmark(&mut self, number: usize) {
+        let here = self.camera.here();
+        match self.bookmarks.get_mut(number) {
+            Some(Some(place)) => {
+                let place = *place;
+                self.camera.go_to(place);
+                self.changed_view();
+            }
+            Some(slot) => {
+                // so that an author can put it into a scenery
+                let angles = (
+                    (here.yaw - std::f64::consts::PI).to_degrees(),
+                    here.pitch.to_degrees(),
+                );
+                let DVec3 { x, y, z } = here.position;
+                tracing::info!(
+                    "camera {x:.3} {y:.3} {z:.3} {:.2} {:.2} 0 {number} endcamera",
+                    angles.1,
+                    angles.0
+                );
+                *slot = Some(here);
+            }
+            None => {}
+        }
+    }
+
+    /// Looks from a place with the free camera.
+    pub fn look_from(&mut self, place: Bookmark) {
+        self.camera.go_to(place);
+        self.cut = true;
+    }
+
+    /// What there is to tell the player since this was asked last.
+    pub fn take_told(&mut self) -> Vec<Told> {
+        std::mem::take(&mut self.told)
+    }
+
+    /// Goes on by some seconds of the clock on the wall. `patient` is for what is hidden behind a loading screen, or has no window.
+    pub fn update(&mut self, renderer: &mut Renderer, seconds: f64, patient: bool) {
+        let free = !self.camera.view().walks();
+        self.controls.forward = if free { 0.0 } else { self.walk[1] as f32 };
+        self.controls.right = if free { 0.0 } else { self.walk[0] as f32 };
+        let held = |held: bool| if held { 1.0 } else { 0.0 };
+        let moves = Moves {
+            keys: DVec3::new(
+                self.walk[0],
+                held(self.controls.jump) - held(self.controls.crouch),
+                -self.walk[1],
+            ),
+            fast: self.controls.run,
+            turn: self.turn,
+        };
+        let mut controls = self.controls;
+        if free {
+            (controls.jump, controls.crouch, controls.run) = (false, false, false);
+        } else {
+            self.controls.turned += self.turn;
+            controls.turned = self.controls.turned;
+        }
+        self.turn = DVec2::ZERO;
+        self.order(Order::Controls(controls));
+        for order in self.stage.take_orders() {
+            self.order(order);
+        }
+        let last = self.scene.time;
+        self.advance(seconds);
+        let passed = (self.scene.time - last).clamp(0.0, 10.0);
+        self.time += if self.scene.pace.paused { 0.0 } else { seconds };
+        if self.cuts != self.scene.weather.cuts {
+            self.cuts = self.scene.weather.cuts;
+            self.cut = true;
+        }
+
+        let scene = Arc::clone(&self.scene);
+        let rest = scene
+            .player
+            .map_or(DVec2::ZERO, |player| self.controls.turned - player.turned);
+        let stage = &self.stage;
+        let clear = |from: DVec3, way: DVec3| clear_way(stage, &scene, from, way);
+        self.shot = self
+            .camera
+            .shoot(&scene, &moves, rest, self.zoomed, seconds, &clear);
+        self.stage.update(
+            renderer,
+            &scene,
+            self.shot.position,
+            Around {
+                luminance: self.luminance,
+                overcast: scene.weather.overcast,
+                hour: (scene.weather.seconds / 3600.0) as u8,
+            },
+            passed as f32,
+            patient,
+        );
+        self.look(&scene, seconds);
+    }
+
+    fn advance(&mut self, seconds: f64) {
+        let happened = match &mut self.driver {
+            Some(Driver::Thread(thread)) => {
+                self.scene = thread.scene(Instant::now());
+                thread.take_happened()
+            }
+            Some(Driver::Direct(runner, last)) => {
+                let mut scenes = Vec::new();
+                runner.advance(seconds, &mut scenes);
+                if let Some(scene) = scenes.pop() {
+                    *last = scene;
+                }
+                self.scene = Arc::clone(last);
+                runner.take_happened()
+            }
+            None => Vec::new(),
+        };
+        for happened in happened {
+            match happened {
+                Happened::Jumped => self.cut = true,
+                Happened::News(news) => self.told.push(Told::News(news)),
+                Happened::Walk(event) => self.walked.push(event),
+            }
+        }
+    }
+
+    fn look(&mut self, scene: &Scene, seconds: f64) {
+        self.look_in -= seconds;
+        if self.look_in > 0.0 {
+            return;
+        }
+        self.look_in = LOOK_EVERY;
+        let far = matches!(
+            self.shot.view,
+            View::Above | View::Trackside | View::Coupling | View::Orbit
+        );
+        self.picked = if far {
+            None
+        } else {
+            self.stage
+                .pick(scene, self.shot.position, self.shot.ahead(), self.shot.inside)
+        };
+        let thing = self.picked.as_ref().map(|picked| picked.thing.clone());
+        if thing != self.asked {
+            self.asked.clone_from(&thing);
+            self.act(Act::Look(thing));
+        }
+    }
+
+    /// The floor the player stands on.
+    pub fn floor(&self) -> Option<Floor> {
+        let player = self.scene.player?;
+        let feet = self.scene.pose(player.frame)?.to_parent(player.feet);
+        self.stage.floor(feet)
+    }
+
+    /// Goes on with the sound. `seconds` are those of the clock on the wall.
+    pub fn sound(&mut self, sound: &mut Sound, seconds: f64) {
+        let floor = self.floor();
+        for event in std::mem::take(&mut self.walked) {
+            sound.of_walk(&event, floor);
+        }
+        let dt = if self.scene.pace.paused { 0.0 } else { seconds };
+        sound.update(
+            &self.scene,
+            &self.shot,
+            floor,
+            self.world_sound.as_mut(),
+            dt,
+            seconds,
+        );
+    }
+
+    /// Draws the last scene.
+    pub fn draw(
+        &mut self,
+        renderer: &mut Renderer,
+        target: &Target<'_>,
+        field_of_view: f32,
+        overlay: Option<&Overlay>,
+        seconds: f64,
+    ) -> Stats {
+        let scene = Arc::clone(&self.scene);
+        self.avatars.clear();
+        self.avatars.extend(people::others(&scene));
+        let shows_me = self.shot.view != View::Eyes;
+        if let Some(player) = scene.player.filter(|_| shows_me) {
+            self.avatars.extend(people::player(&scene, &player, self.outfit));
+        }
+        self.lamps.clear();
+        self.lamps.extend_from_slice(self.stage.lamps());
+        self.lamps.extend(torch(&scene, &self.controls));
+        let zoom = self.camera.zoom();
+        let half = (field_of_view * 0.5).tan() / zoom;
+        let weather = sky::weather(&scene.weather, self.stage.shelters());
+        let picture = Picture {
+            camera: Camera {
+                position: self.shot.position,
+                rotation: self.shot.rotation,
+                fov: 2.0 * half.atan(),
+                near: if self.shot.inside.is_some() { 0.05 } else { 0.12 },
+            },
+            time: self.time,
+            elapsed: seconds as f32,
+            sky: sky::sky(&scene.weather),
+            fog: sky::fog(&scene.weather),
+            weather,
+            shade: OPEN,
+            instances: self.stage.instances(),
+            lamps: &self.lamps,
+            avatars: &self.avatars,
+            overlay,
+            cut: std::mem::take(&mut self.cut),
+            ..Picture::default()
+        };
+        let stats = renderer.render(&picture, target);
+        self.luminance = stats.luminance;
+        stats
+    }
+
+    /// Lets some seconds of the world pass without a picture, when no thread steps it.
+    pub fn pass(&mut self, seconds: f64) {
+        self.advance(seconds);
+    }
+
+    /// How far the surroundings of the player are, 0 to 1, and whether one can begin. It doesn't wait for ever.
+    pub fn surroundings(&mut self, renderer: &Renderer, seconds: f64) -> (f64, bool) {
+        self.waited += seconds;
+        let (share, waiting) = self.stage.progress();
+        let busy = renderer.resources.holdings().busy;
+        let waits_for_seat = matches!(&self.driver, Some(Driver::Direct(runner, _)) if runner.is_waiting());
+        // the last things in the distance may come while one plays
+        let done =
+            waiting <= 4 && !busy && self.stage.is_ready_to_walk() && !waits_for_seat && self.waited > 0.3;
+        (share, done || self.waited > LONGEST_SURROUNDINGS)
+    }
+
+    /// How dark it is before the eyes of the player, 0 to 1.
+    pub fn blackout(&self) -> f32 {
+        self.scene.player.map_or(0.0, |player| player.blackout)
+    }
+}
+
+/// The torch in the hand of the player.
+fn torch(scene: &Scene, controls: &Controls) -> Option<Lamp> {
+    let player = scene.player.filter(|_| controls.torch)?;
+    let of: Pose = scene.pose(player.frame)?;
+    let ahead = of.rotation * player.eyes.rotation * DVec3::Z;
+    let right = ahead.cross(DVec3::Y).normalize_or(DVec3::X);
+    Some(Lamp {
+        position: of.to_parent(player.eyes.position) + right * 0.22 - DVec3::Y * 0.35 + ahead * 0.25,
+        colour: Vec3::new(1.0, 0.95, 0.85) * 5.0,
+        radius: 0.03,
+        range: 45.0,
+        shape: LampShape::Cone {
+            direction: ahead.as_vec3(),
+            inner: 0.10,
+            outer: 0.36,
+        },
+        shadows: true,
+        beam: 0.25,
+    })
+}
+
+/// How far a ray goes before it comes to a wall of a vehicle or to the ground, metres.
+fn clear_way(stage: &Stage, scene: &Scene, from: DVec3, way: DVec3) -> f64 {
+    const FAR: f64 = 4.0;
+    let mut free = FAR;
+    let riding = scene.player.map(|player| player.frame);
+    for vehicle in &scene.vehicles {
+        let pose = vehicle.motion.pose;
+        if pose.position.distance(from) > 60.0 {
+            continue;
+        }
+        let (origin, own) = (pose.to_local(from), pose.rotation.inverse() * way);
+        let (width, height) = vehicle.kind.cross();
+        let half = DVec3::new(width * 0.5, 0.0, vehicle.kind.length() * 0.5);
+        if riding == Some(Frame::Vehicle(vehicle.id)) {
+            // from inside to the walls, which are a hand thick
+            for axis in [0, 2] {
+                let wall = half[axis] - 0.18;
+                if own[axis].abs() > 1e-6 {
+                    let to = (wall * own[axis].signum() - origin[axis]) / own[axis];
+                    free = free.min(to.max(0.3));
+                }
+            }
+        } else if let Some(distance) = into_box(origin, own, -half, half + DVec3::Y * height) {
+            free = free.min(distance);
+        }
+    }
+    let steps = 16;
+    for step in 1..=steps {
+        let distance = FAR * f64::from(step) / f64::from(steps);
+        let point = from + way * distance;
+        if stage
+            .floor_height(point + DVec3::Y * 0.4)
+            .is_some_and(|height| height + 0.15 > point.y)
+        {
+            return free.min(distance);
+        }
+    }
+    free
+}

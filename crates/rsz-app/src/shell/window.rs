@@ -1,0 +1,508 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The window: it passes on what happens, holds the pointer, keeps the beat of the pictures, and gets the graphics card back when it is
+//! lost.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use rsz_core::glam::Vec2;
+use rsz_input::{GilrsPads, Key, PadSource};
+use rsz_launcher_core::folders::Folders;
+use rsz_launcher_core::run::Phase;
+use rsz_launcher_core::settings::{Settings, WindowMode};
+use rsz_launcher_core::text::Message;
+use rsz_render::{Gpu, GpuOptions, Target};
+use winit::application::ApplicationHandler;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::PhysicalKey;
+use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
+
+use crate::game::{Event, Game, Progress};
+use crate::pace::{FramePacer, frame_time};
+use crate::shell::args::Args;
+use crate::shell::start::{self, Mark};
+use crate::text::plain;
+
+/// The timer of the system wakes up late by as much as this: the rest is waited for awake.
+const EARLY: Duration = Duration::from_micros(1200);
+/// Pictures behind other windows, or in one which is folded up, come this seldom.
+const HIDDEN: Duration = Duration::from_millis(100);
+/// A lost card is asked for again so many times.
+const MOST_LOSSES: u32 = 5;
+
+/// What draws into the window.
+struct Screen {
+    gpu: Gpu,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    lost: Arc<AtomicBool>,
+}
+
+impl Screen {
+    fn open(window: &Arc<Window>, settings: &Settings) -> Result<Self, Message> {
+        let (gpu, surface) = Gpu::for_window(Arc::clone(window), &GpuOptions::default())
+            .map_err(|error| plain(error.to_string()))?;
+        let size = window.inner_size();
+        let capabilities = surface.get_capabilities(&gpu.adapter);
+        let mut config = surface
+            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .ok_or_else(|| plain("the window can't be drawn into"))?;
+        if let Some(format) = capabilities.formats.iter().find(|format| format.is_srgb()) {
+            config.format = *format;
+        }
+        config.present_mode = present_mode(settings);
+        config.desired_maximum_frame_latency = 2;
+        let lost = Arc::new(AtomicBool::new(false));
+        let told = Arc::clone(&lost);
+        gpu.device.set_device_lost_callback(move |reason, message| {
+            // one which was given back on purpose is no loss
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                tracing::error!("the graphics card is lost: {message}");
+                told.store(true, Ordering::Relaxed);
+            }
+        });
+        surface.configure(&gpu.device, &config);
+        Ok(Self {
+            gpu,
+            surface,
+            config,
+            lost,
+        })
+    }
+
+    fn resize(&mut self, size: PhysicalSize<u32>) {
+        if size.width > 0 && size.height > 0 {
+            (self.config.width, self.config.height) = (size.width, size.height);
+            self.surface.configure(&self.gpu.device, &self.config);
+        }
+    }
+}
+
+fn present_mode(settings: &Settings) -> wgpu::PresentMode {
+    if settings.graphics.vsync {
+        wgpu::PresentMode::AutoVsync
+    } else {
+        wgpu::PresentMode::AutoNoVsync
+    }
+}
+
+struct Shell<'a> {
+    args: &'a Args,
+    folders: Option<&'a Folders>,
+    mark: Option<Mark>,
+    window: Option<Arc<Window>>,
+    screen: Option<Screen>,
+    game: Option<Game>,
+    pads: Option<GilrsPads>,
+    pacer: FramePacer,
+    next: Option<Instant>,
+    last: Instant,
+    begun: Instant,
+    held: bool,
+    full: bool,
+    focused: bool,
+    hidden: bool,
+    losses: u32,
+    failure: Option<Message>,
+}
+
+/// Opens the window and plays until it is closed.
+pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result<(), Message> {
+    let events = EventLoop::new().map_err(|error| plain(error.to_string()))?;
+    let now = Instant::now();
+    let mut shell = Shell {
+        args,
+        folders,
+        mark,
+        window: None,
+        screen: None,
+        game: None,
+        pads: None,
+        pacer: FramePacer::default(),
+        next: None,
+        last: now,
+        begun: now,
+        held: false,
+        full: false,
+        focused: true,
+        hidden: false,
+        losses: 0,
+        failure: None,
+    };
+    events
+        .run_app(&mut shell)
+        .map_err(|error| plain(error.to_string()))?;
+    // the card and the window go before the mark: a crash in there should be known
+    let (failure, mark) = (shell.failure.take(), shell.mark.take());
+    drop(shell);
+    if let Some(mark) = mark {
+        mark.end();
+    }
+    failure.map_or(Ok(()), Err)
+}
+
+impl Shell<'_> {
+    fn begin(&mut self, events: &ActiveEventLoop) -> Result<(), Message> {
+        let mut setup = start::setup(&self.args.game, self.folders);
+        setup.sound = !self.args.mute;
+        let settings = crate::settings::safe(setup.settings.clone(), setup.safe_mode);
+        let attributes = Window::default_attributes()
+            .with_title("RuSzyna")
+            .with_inner_size(window_size(&settings))
+            .with_min_inner_size(PhysicalSize::new(640, 360))
+            .with_visible(false);
+        let window = events
+            .create_window(attributes)
+            .map_err(|error| plain(error.to_string()))?;
+        let window = Arc::new(window);
+        self.full = settings.graphics.window != WindowMode::Windowed;
+        window.set_fullscreen(full_screen(&window, &settings, self.full));
+        window.set_ime_allowed(false);
+        if let Some(mark) = &mut self.mark {
+            mark.enter(Phase::Graphics);
+        }
+        let screen = Screen::open(&window, &settings)?;
+        tracing::info!("drawn by {}", screen.gpu.name());
+        if let Some(mark) = &mut self.mark {
+            mark.renderer(&screen.gpu.name());
+            mark.enter(Phase::Loading);
+        }
+        let mut game = Game::new(&screen.gpu, setup, start::begin(&self.args.game, self.folders)?)?;
+        if let Some(sound) = game.sound() {
+            sound.open();
+        }
+        self.pads = GilrsPads::new()
+            .inspect_err(|error| tracing::warn!("gamepads can't be used: {error}"))
+            .ok();
+        (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
+        self.last = Instant::now();
+        Ok(())
+    }
+
+    fn fail(&mut self, events: &ActiveEventLoop, message: Message) {
+        self.failure = Some(message);
+        events.exit();
+    }
+
+    fn draw(&mut self, events: &ActiveEventLoop) {
+        if self
+            .screen
+            .as_ref()
+            .is_some_and(|screen| screen.lost.load(Ordering::Relaxed))
+        {
+            self.recover(events);
+            return;
+        }
+        let (Some(window), Some(screen), Some(game)) = (&self.window, &mut self.screen, &mut self.game)
+        else {
+            return;
+        };
+        let now = Instant::now();
+        let seconds = (now - self.last).as_secs_f64();
+        self.last = now;
+        let size = window.inner_size();
+        self.hidden = size.width == 0 || size.height == 0;
+        let texture = if self.hidden {
+            None
+        } else {
+            use wgpu::CurrentSurfaceTexture as T;
+            match screen.surface.get_current_texture() {
+                T::Success(texture) => Some(texture),
+                T::Suboptimal(texture) => {
+                    drop(texture);
+                    screen.resize(size);
+                    None
+                }
+                T::Outdated | T::Validation => {
+                    screen.resize(size);
+                    None
+                }
+                T::Lost => {
+                    screen.lost.store(true, Ordering::Relaxed);
+                    None
+                }
+                T::Occluded => {
+                    self.hidden = true;
+                    None
+                }
+                T::Timeout => None,
+            }
+        };
+        let Some(texture) = texture else {
+            // the world goes on also when nobody looks; the time isn't lost
+            self.last = now
+                .checked_sub(Duration::from_secs_f64(seconds.min(0.2)))
+                .unwrap_or(now);
+            return;
+        };
+        let pads = self.pads.as_mut().map(PadSource::pads).unwrap_or_default();
+        let view = texture
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let target = Target {
+            view: &view,
+            format: screen.config.format,
+            size: (screen.config.width, screen.config.height),
+        };
+        game.frame(&target, seconds, &pads);
+        window.pre_present_notify();
+        screen.gpu.queue.present(texture);
+        if game.progress() == Some(Progress::Playing)
+            && let Some(mark) = &mut self.mark
+        {
+            mark.enter(Phase::Running);
+        }
+        self.obey(events);
+    }
+
+    /// Does what the game wants of the window.
+    fn obey(&mut self, events: &ActiveEventLoop) {
+        let (Some(window), Some(game)) = (&self.window, &mut self.game) else {
+            return;
+        };
+        let wants = game.take_wants();
+        let over = self
+            .args
+            .quit_after
+            .is_some_and(|seconds| self.begun.elapsed().as_secs_f64() > seconds);
+        if wants.quit || over {
+            events.exit();
+            return;
+        }
+        if wants.toggle_full_screen {
+            self.full = !self.full;
+            window.set_fullscreen(full_screen(window, game.settings(), self.full));
+        }
+        if wants.window {
+            let settings = game.settings().clone();
+            self.full = settings.graphics.window != WindowMode::Windowed;
+            window.set_fullscreen(full_screen(window, &settings, self.full));
+            if !self.full {
+                // the system may give another size; it is told of as a change
+                let _ = window.request_inner_size(window_size(&settings));
+            }
+            if let Some(screen) = &mut self.screen {
+                screen.config.present_mode = present_mode(&settings);
+                screen.surface.configure(&screen.gpu.device, &screen.config);
+            }
+        }
+        self.hold(wants.grab);
+    }
+
+    fn hold(&mut self, held: bool) {
+        let Some(window) = &self.window else { return };
+        if held == self.held {
+            return;
+        }
+        self.held = held;
+        let mode = if held {
+            CursorGrabMode::Locked
+        } else {
+            CursorGrabMode::None
+        };
+        let done = window.set_cursor_grab(mode).or_else(|_| {
+            // Windows can't lock it: it is kept in the window and put back to the middle
+            window.set_cursor_grab(if held {
+                CursorGrabMode::Confined
+            } else {
+                CursorGrabMode::None
+            })
+        });
+        if let Err(error) = done {
+            tracing::warn!("the pointer can't be held: {error}");
+        }
+        window.set_cursor_visible(!held);
+        self.centre();
+    }
+
+    /// Puts the pointer into the middle, so that it neither leaves the window nor shows somewhere odd afterwards.
+    fn centre(&self) {
+        if let Some(window) = &self.window {
+            let size = window.inner_size();
+            let middle = PhysicalPosition::new(size.width / 2, size.height / 2);
+            // where it isn't possible nothing depends on it
+            let _ = window.set_cursor_position(middle);
+        }
+    }
+
+    /// Gets a new card after the old one was lost, and brings everything there again.
+    fn recover(&mut self, events: &ActiveEventLoop) {
+        self.losses += 1;
+        let (Some(window), Some(game)) = (&self.window, &mut self.game) else {
+            return;
+        };
+        if self.losses > MOST_LOSSES {
+            self.fail(events, plain("the graphics card is lost again and again"));
+            return;
+        }
+        // the old surface has to be gone before the window gets another one
+        self.screen = None;
+        match Screen::open(window, game.settings()) {
+            Ok(screen) => {
+                game.rebuild(&screen.gpu);
+                self.screen = Some(screen);
+            }
+            Err(message) => {
+                tracing::warn!("the graphics card isn't back yet: {message}");
+                std::thread::sleep(Duration::from_millis(500));
+                if self.losses == MOST_LOSSES {
+                    self.fail(events, message);
+                }
+            }
+        }
+    }
+}
+
+fn window_size(settings: &Settings) -> PhysicalSize<u32> {
+    let side = |own: u32, usual: u32| if own == 0 { usual } else { own };
+    PhysicalSize::new(
+        side(settings.graphics.width, 1280),
+        side(settings.graphics.height, 720),
+    )
+}
+
+fn full_screen(window: &Window, settings: &Settings, full: bool) -> Option<Fullscreen> {
+    if !full {
+        return None;
+    }
+    let monitor = window.current_monitor().or_else(|| window.primary_monitor());
+    if settings.graphics.window != WindowMode::Fullscreen {
+        return Some(Fullscreen::Borderless(monitor));
+    }
+    // the size the player wants, or the largest there is, as often a second as can be
+    let wanted = (settings.graphics.width, settings.graphics.height);
+    let modes = monitor
+        .as_ref()
+        .map(|monitor| monitor.video_modes().collect::<Vec<_>>());
+    let best = modes.unwrap_or_default().into_iter().max_by_key(|mode| {
+        let size = mode.size();
+        (
+            (size.width, size.height) == wanted,
+            u64::from(size.width) * u64::from(size.height),
+            mode.bit_depth(),
+            mode.refresh_rate_millihertz(),
+        )
+    });
+    Some(best.map_or(Fullscreen::Borderless(monitor), Fullscreen::Exclusive))
+}
+
+impl ApplicationHandler for Shell<'_> {
+    fn resumed(&mut self, events: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        if let Err(message) = self.begin(events) {
+            self.fail(events, message);
+            return;
+        }
+        self.draw(events);
+        if let Some(window) = &self.window {
+            // it is shown with its first picture, so nothing flashes
+            window.set_visible(true);
+            window.focus_window();
+        }
+    }
+
+    fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(game) = &mut self.game else { return };
+        match event {
+            WindowEvent::CloseRequested => game.event(Event::Close),
+            WindowEvent::Destroyed => events.exit(),
+            WindowEvent::Resized(size) => {
+                if let Some(screen) = &mut self.screen {
+                    screen.resize(size);
+                }
+            }
+            WindowEvent::Focused(focused) => {
+                self.focused = focused;
+                game.event(Event::Focus(focused));
+                self.obey(events);
+            }
+            WindowEvent::KeyboardInput {
+                event, is_synthetic, ..
+            } => {
+                let pressed = event.state == ElementState::Pressed;
+                // keys which were held before the window had the keyboard mean nothing here
+                if is_synthetic && pressed {
+                    return;
+                }
+                if let PhysicalKey::Code(code) = event.physical_key
+                    && let Some(key) = Key::from_code(&format!("{code:?}"))
+                {
+                    game.event(Event::Key(key, pressed));
+                }
+                if let Some(text) = event.text.filter(|_| pressed) {
+                    let letters: String = text.chars().filter(|letter| !letter.is_control()).collect();
+                    if !letters.is_empty() {
+                        game.event(Event::Text(letters));
+                    }
+                }
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                let key = match button {
+                    MouseButton::Left => Key::MouseLeft,
+                    MouseButton::Right => Key::MouseRight,
+                    MouseButton::Middle => Key::MouseMiddle,
+                    MouseButton::Back => Key::MouseBack,
+                    MouseButton::Forward => Key::MouseForward,
+                    MouseButton::Other(_) => return,
+                };
+                game.event(Event::Key(key, state == ElementState::Pressed));
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let notches = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(at) => at.y as f32 / 100.0,
+                };
+                game.event(Event::Wheel(notches));
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                if !self.held {
+                    game.event(Event::Pointer(Vec2::new(position.x as f32, position.y as f32)));
+                }
+            }
+            WindowEvent::CursorLeft { .. } => game.event(Event::PointerGone),
+            WindowEvent::RedrawRequested => self.draw(events),
+            _ => {}
+        }
+    }
+
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta: (x, y) } = event
+            && self.held
+            && self.focused
+        {
+            if let Some(game) = &mut self.game {
+                game.event(Event::Mouse(x, y));
+            }
+            self.centre();
+        }
+    }
+
+    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        let now = Instant::now();
+        if let Some(next) = self.next {
+            if now + EARLY < next {
+                events.set_control_flow(ControlFlow::WaitUntil(next - EARLY));
+                return;
+            }
+            while Instant::now() < next {
+                std::hint::spin_loop();
+            }
+        }
+        self.draw(events);
+        let limit = self
+            .game
+            .as_ref()
+            .map_or(0, |game| game.settings().graphics.max_fps);
+        let frame = if self.hidden { HIDDEN } else { frame_time(limit) };
+        self.next = self.pacer.next_frame(Instant::now(), frame);
+        events.set_control_flow(match self.next {
+            Some(next) => ControlFlow::WaitUntil(next - EARLY),
+            None => ControlFlow::Poll,
+        });
+    }
+}

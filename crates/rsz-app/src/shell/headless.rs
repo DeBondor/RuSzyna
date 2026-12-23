@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Pictures without a window, from places given on the command line. Every frame is a sixtieth of a second, so the pictures come out
+//! the same each time.
+
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use rsz_launcher_core::folders::Folders;
+use rsz_launcher_core::text::Message;
+use rsz_render::capture::Offscreen;
+use rsz_render::{Gpu, GpuOptions};
+
+use crate::game::{Event, Game, Progress};
+use crate::shell::args::{Args, ScreenArg};
+use crate::shell::start;
+use crate::text::{plain, say};
+
+const FRAME: f64 = 1.0 / 60.0;
+/// A loading which takes longer than this is given up, seconds.
+const LONGEST: f64 = 900.0;
+/// Frames drawn at most while the surroundings of a camera come.
+const MOST_FRAMES: u32 = 4000;
+
+/// The file for the picture of a camera.
+fn file_for(path: &Path, number: usize, count: usize) -> PathBuf {
+    if count <= 1 {
+        return path.to_owned();
+    }
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let ending = path.extension().unwrap_or("png".as_ref()).to_string_lossy();
+    path.with_file_name(format!("{stem}-{}.{ending}", number + 1))
+}
+
+fn save(gpu: &Gpu, target: &Offscreen, path: &Path) -> Result<(), Message> {
+    let image = target.read(gpu).map_err(|error| plain(error.to_string()))?;
+    let png = image.to_png().map_err(|error| plain(error.to_string()))?;
+    std::fs::write(path, png).map_err(|error| plain(format!("{}: {error}", path.display())))?;
+    println!("{}", path.display());
+    Ok(())
+}
+
+/// Draws the pictures.
+pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
+    let frames = args.headless_frames.unwrap_or(1).clamp(1, 100_000);
+    let path = args.screenshot.clone().ok_or_else(|| plain("--screenshot"))?;
+    let gpu = Gpu::headless(&GpuOptions::default()).map_err(|error| plain(error.to_string()))?;
+    println!("{}", gpu.name());
+    let mut setup = start::setup(&args.game, folders);
+    (setup.sound, setup.threaded, setup.settings_dir) = (false, false, None);
+    for (id, value) in [
+        ("graphics.quality", &args.quality),
+        ("general.language", &args.language),
+    ] {
+        if let Some(value) = value {
+            let set = setup.settings.set(id, &value.as_str().into());
+            set.map_err(|failure| failure.message)?;
+        }
+    }
+    let begun = Instant::now();
+    let mut game = Game::new(&gpu, setup, start::begin(&args.game, folders)?)?;
+    let target = Offscreen::new(&gpu, args.size.0, args.size.1);
+    let shows = args.interface || args.screen.is_some();
+    while game.progress() == Some(Progress::Loading) {
+        game.frame(&target.target(), FRAME, &[]);
+        if args.screen == Some(ScreenArg::Loading) && begun.elapsed().as_secs_f64() > args.advance {
+            return save(&gpu, &target, &path);
+        }
+        if begun.elapsed().as_secs_f64() > LONGEST {
+            return Err(plain("the loading takes too long"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    if game.progress().is_none() {
+        return Err(game.fault().cloned().unwrap_or_else(|| say("fault.broken")));
+    }
+    println!("loaded in {:.2} s", begun.elapsed().as_secs_f64());
+    if let Some(play) = game.play() {
+        for (stage, seconds) in &play.stage.content().report.seconds {
+            println!("  {stage:?}: {seconds:.2} s");
+        }
+        if let Some(view) = args.view {
+            play.camera.set_view(view.into());
+        }
+    }
+    if args.torch {
+        game.event(Event::Key(rsz_input::Key::F, true));
+        game.event(Event::Key(rsz_input::Key::F, false));
+    }
+    let mut left = args.advance.clamp(0.0, 36_000.0);
+    while left > 0.0 {
+        if let Some(play) = game.play() {
+            play.pass(left.min(0.2));
+        }
+        left -= 0.2;
+    }
+    if let Some(menu) = args.screen.and_then(ScreenArg::menu) {
+        game.open(menu);
+    }
+    game.renderer().measure(true);
+    let count = args.camera.len().max(1);
+    for number in 0..count {
+        if let Some(camera) = args.camera.get(number)
+            && let Some(play) = game.play()
+        {
+            play.look_from(camera.0);
+        }
+        settle(&mut game, &target);
+        let mut times = Vec::new();
+        for _ in 0..frames {
+            let start = Instant::now();
+            game.frame(&target.target(), FRAME, &[]);
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        // the last frame comes again, with the interface or without it
+        game.picture_into(&target, shows);
+        save(&gpu, &target, &file_for(&path, number, count))?;
+        tell(&mut game, &mut times);
+    }
+    Ok(())
+}
+
+/// Draws until everything the camera sees is there.
+fn settle(game: &mut Game, target: &Offscreen) {
+    let mut calm = 0;
+    for _ in 0..MOST_FRAMES {
+        game.frame(&target.target(), FRAME, &[]);
+        let waiting = game.play().map_or(0, |play| play.stage.progress().1);
+        let busy = game.renderer().resources.holdings().busy || game.stats().uploaded > 0;
+        calm = if waiting == 0 && !busy { calm + 1 } else { 0 };
+        if calm > 12 {
+            return;
+        }
+        if waiting > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+    println!("the surroundings weren't there in time");
+}
+
+fn tell(game: &mut Game, times: &mut [f64]) {
+    times.sort_by(f64::total_cmp);
+    let median = times.get(times.len() / 2).copied().unwrap_or_default();
+    let worst = times.last().copied().unwrap_or_default();
+    let holdings = game.renderer().resources.holdings();
+    let card = game.renderer().times().map_or(0.0, |times| times.whole);
+    let counts = game.stats().counts;
+    println!(
+        "  processor {median:.1} ms (worst {worst:.1}), card {card:.1} ms, {} things, {} draws, {:.1} M triangles, {} MB on the card",
+        counts.seen,
+        counts.draws,
+        counts.triangles as f64 / 1e6,
+        (holdings.texture_bytes + holdings.model_bytes) >> 20
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_camera_has_a_file_of_its_own() {
+        let path = Path::new("out/walk.png");
+        assert_eq!(file_for(path, 0, 1), path);
+        assert_eq!(file_for(path, 1, 3), Path::new("out/walk-2.png"));
+        assert_eq!(file_for(Path::new("walk"), 0, 2), Path::new("walk-1.png"));
+    }
+}

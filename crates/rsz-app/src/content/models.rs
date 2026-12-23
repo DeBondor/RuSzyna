@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): model/MdlMngr.cpp in where models are looked for, model/Model3d.cpp (instance_parts)
+//! The models: found, read on any thread, and what the game has to know of them once their triangles are on the card.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use rsz_core::glam::Vec3;
+use rsz_model::{Aabb, Animation, Kind, LoadOptions, Model, Submodel, SubmodelId, Surface};
+use rsz_render::PreparedModel;
+use rsz_render::material::ModelMaterials;
+use rsz_render::mesh::PrepareOptions;
+use rsz_text::Diagnostics;
+use rsz_vfs::Vfs;
+
+use crate::content::materials::{MaterialSpec, Materials};
+
+/// How many lights a model of the scenery can have.
+pub const LIGHTS: usize = 8;
+/// Models kept for whoever asks for their triangles again, by the bytes of these.
+const KEPT_BYTES: usize = 256 << 20;
+
+/// Where the file of a model of the scenery is, without its extension: the binary one goes first, wherever it is.
+pub fn model_file(files: &Vfs, name: &str) -> Option<String> {
+    let name = name.replace('\\', "/").to_lowercase();
+    let name = name.trim_start_matches('/');
+    let stem = name
+        .strip_suffix(".t3d")
+        .or_else(|| name.strip_suffix(".e3d"))
+        .unwrap_or(name);
+    if stem.is_empty() || stem == "notload" || stem == "none" {
+        return None;
+    }
+    for extension in ["e3d", "t3d"] {
+        for path in [stem.to_owned(), format!("models/{stem}")] {
+            if files.find(&format!("{path}.{extension}")).is_some() {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// The folder the materials of a model of the scenery are looked for in: that of its name, among the textures.
+pub fn material_folder(name: &str) -> String {
+    let name = name.replace('\\', "/").to_lowercase();
+    let name = name.trim_start_matches('/');
+    match name.rfind('/') {
+        Some(slash) => format!("textures/{}", &name[..=slash]),
+        None => "textures/".to_owned(),
+    }
+}
+
+/// What the game knows of a model without its triangles.
+#[derive(Clone, Debug)]
+pub struct ModelInfo {
+    /// The tree of the submodels, with the same numbers, but without triangles.
+    pub tree: Model,
+    /// The lit part and the dark part of each light.
+    pub lights: [[Option<u32>; 2]; LIGHTS],
+    /// How many lights it has, counting up to the last one.
+    pub light_count: usize,
+    /// The parts for winter, spring, summer and autumn.
+    pub seasons: [Option<u32>; 4],
+    /// The displays of texts.
+    pub displays: Vec<SubmodelId>,
+    /// Something in it moves with the time of the day.
+    pub has_clock: bool,
+    /// The box around it at rest.
+    pub bounds: Option<Aabb>,
+}
+
+fn moves_by_time(animation: Animation) -> bool {
+    !matches!(animation, Animation::None | Animation::Billboard)
+}
+
+impl ModelInfo {
+    /// Of a model.
+    pub fn of(model: &Model) -> Self {
+        let find = |name: &str| model.find(name).map(|id| id.index() as u32);
+        let mut lights = [[None; 2]; LIGHTS];
+        for (number, light) in lights.iter_mut().enumerate() {
+            *light = [
+                find(&format!("Light_On{number:02}")),
+                find(&format!("Light_Off{number:02}")),
+            ];
+        }
+        let count = lights.iter().rposition(|light| light.iter().any(Option::is_some));
+        let mut tree = Model::default();
+        let mut ids: Vec<SubmodelId> = Vec::with_capacity(model.len());
+        for (_, submodel) in model.iter() {
+            let kind = match &submodel.kind {
+                Kind::Mesh(_) | Kind::Stars(_) => Kind::Group,
+                other => other.clone(),
+            };
+            // a parent comes before what hangs on it
+            let parent = submodel
+                .parent()
+                .and_then(|parent| ids.get(parent.index()).copied());
+            ids.push(tree.add(
+                parent,
+                Submodel {
+                    animation: submodel.animation,
+                    animated: submodel.animated,
+                    transform: submodel.transform,
+                    visible: submodel.visible,
+                    ..Submodel::new(submodel.name.clone(), kind)
+                },
+            ));
+        }
+        Self {
+            lights,
+            light_count: count.map_or(0, |last| last + 1),
+            seasons: [
+                "winter_variant",
+                "spring_variant",
+                "summer_variant",
+                "autumn_variant",
+            ]
+            .map(find),
+            displays: tree
+                .iter()
+                .filter(|(_, submodel)| submodel.kind == Kind::Text)
+                .map(|(id, _)| id)
+                .collect(),
+            has_clock: tree.iter().any(|(_, submodel)| moves_by_time(submodel.animation)),
+            bounds: model.bounds(),
+            tree,
+        }
+    }
+
+    /// Whether nothing the game does changes how it looks, so that it is drawn with the scenery which stands still.
+    pub fn is_still(&self) -> bool {
+        self.light_count == 0
+            && self.displays.is_empty()
+            && !self.has_clock
+            && self.seasons.iter().all(Option::is_none)
+    }
+
+    /// The submodels the game shows, hides or lights.
+    fn alone(&self) -> HashSet<u32> {
+        let mut alone: HashSet<u32> = self.lights.iter().flatten().flatten().copied().collect();
+        alone.extend(self.seasons.iter().flatten());
+        for display in &self.displays {
+            alone.extend(self.tree.branch(*display).map(|id| id.index() as u32));
+        }
+        alone
+    }
+}
+
+/// A model read, with the files of its materials.
+#[derive(Clone)]
+pub struct LoadedModel {
+    /// With its triangles.
+    pub model: Arc<Model>,
+    /// Without them.
+    pub info: Arc<ModelInfo>,
+    /// What the names of the materials in it stand for.
+    pub materials: Vec<(String, Option<Arc<MaterialSpec>>)>,
+}
+
+/// How a model is read.
+#[derive(Clone, Copy)]
+pub enum Purpose<'p> {
+    /// It stands in the scenery.
+    Scenery,
+    /// It is of a vehicle, which moves the submodels of these names.
+    Vehicle(&'p (dyn Fn(&str) -> bool + Sync)),
+}
+
+/// Reads a model and finds its materials.
+pub fn load(
+    files: &Vfs,
+    materials: &Materials,
+    path: &str,
+    folder: &str,
+    purpose: Purpose<'_>,
+    diagnostics: &Diagnostics,
+) -> Result<LoadedModel, rsz_model::LoadError> {
+    let options = match purpose {
+        Purpose::Scenery => LoadOptions::scenery(),
+        Purpose::Vehicle(moves) => LoadOptions::vehicle(moves),
+    };
+    let model = Model::load(files, path, &options, diagnostics)?;
+    let mut seen = HashSet::new();
+    let names = model.iter().filter_map(|(_, submodel)| match &submodel.surface {
+        Surface::Material(name) => Some(name),
+        _ => None,
+    });
+    let found = names
+        .filter(|name| seen.insert((*name).clone()))
+        .map(|name| (name.clone(), materials.find(folder, name)))
+        .collect();
+    Ok(LoadedModel {
+        info: Arc::new(ModelInfo::of(&model)),
+        model: Arc::new(model),
+        materials: found,
+    })
+}
+
+/// Makes a model ready for the card. `alone` tells the submodels something else moves or lights: they aren't joined with others.
+pub fn prepare(
+    loaded: &LoadedModel,
+    named: &ModelMaterials,
+    alone: &(dyn Fn(&str) -> bool + Sync),
+) -> PreparedModel {
+    let own = loaded.info.alone();
+    let stays =
+        |id: SubmodelId, submodel: &Submodel| own.contains(&(id.index() as u32)) || alone(&submodel.name);
+    PreparedModel::new(&loaded.model, named, &PrepareOptions { join: Some(&stays) })
+}
+
+/// Triangles one can stand on or bump into, in the frame of a model. What has holes, turns to the camera or is hidden is left out.
+pub fn solid_triangles(
+    loaded: &LoadedModel,
+    materials: &Materials,
+) -> Vec<([Vec3; 3], Option<Arc<MaterialSpec>>)> {
+    let specs: HashMap<&str, &Option<Arc<MaterialSpec>>> = loaded
+        .materials
+        .iter()
+        .map(|(name, spec)| (name.as_str(), spec))
+        .collect();
+    let keep = |submodel: &Submodel| {
+        submodel.visible && submodel.drawn_at(0.0) && submodel.animation != Animation::Billboard
+    };
+    let mut triangles = Vec::new();
+    for part in loaded.model.parts(keep) {
+        let spec = match part.surface() {
+            Surface::Material(name) => specs.get(name.as_str()).copied().cloned().flatten(),
+            _ => None,
+        };
+        if spec.as_ref().is_some_and(|spec| materials.has_holes(spec)) {
+            continue;
+        }
+        triangles.extend(part.triangles().map(|triangle| (triangle, spec.clone())));
+    }
+    triangles
+}
+
+struct Shelf {
+    models: HashMap<String, LoadedModel>,
+    order: VecDeque<(String, usize)>,
+    bytes: usize,
+}
+
+/// The last models read, so that who needs the triangles for walking doesn't read a file the card has just had.
+pub struct ModelShelf(Mutex<Shelf>);
+
+impl Default for ModelShelf {
+    fn default() -> Self {
+        Self(Mutex::new(Shelf {
+            models: HashMap::new(),
+            order: VecDeque::new(),
+            bytes: 0,
+        }))
+    }
+}
+
+impl ModelShelf {
+    /// A model from the shelf.
+    pub fn get(&self, path: &str) -> Option<LoadedModel> {
+        self.lock().models.get(path).cloned()
+    }
+
+    /// Puts a model on the shelf; the oldest ones make room.
+    pub fn put(&self, path: &str, model: &LoadedModel) {
+        let bytes = model
+            .model
+            .iter()
+            .filter_map(|(_, submodel)| submodel.geometry())
+            .map(|geometry| geometry.vertices().len() * 48 + geometry.indices().len() * 4)
+            .sum::<usize>()
+            + 1024;
+        let mut shelf = self.lock();
+        if shelf.models.insert(path.to_owned(), model.clone()).is_some() {
+            return;
+        }
+        shelf.order.push_back((path.to_owned(), bytes));
+        shelf.bytes += bytes;
+        while shelf.bytes > KEPT_BYTES && shelf.order.len() > 1 {
+            if let Some((oldest, bytes)) = shelf.order.pop_front() {
+                shelf.models.remove(&oldest);
+                shelf.bytes -= bytes;
+            }
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Shelf> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_of_materials() {
+        assert_eq!(material_folder("bud\\Dom.t3d"), "textures/bud/");
+        assert_eq!(material_folder("/dom.t3d"), "textures/");
+    }
+
+    #[test]
+    fn lights_are_found_by_their_numbers() {
+        let mut model = Model::default();
+        let root = model.add(None, Submodel::new("lamp", Kind::Group));
+        model.add(Some(root), Submodel::new("Light_On00", Kind::Group));
+        model.add(Some(root), Submodel::new("Light_Off02", Kind::Group));
+        let info = ModelInfo::of(&model);
+        assert_eq!(info.light_count, 3);
+        assert_eq!(info.lights[0], [Some(1), None]);
+        assert_eq!(info.lights[2], [None, Some(2)]);
+        assert!(!info.is_still());
+        assert_eq!(info.tree.len(), model.len());
+        assert_eq!(info.alone().len(), 2);
+    }
+
+    #[test]
+    fn a_plain_model_stands_still() {
+        let mut model = Model::default();
+        model.add(None, Submodel::new("house", Kind::Group));
+        assert!(ModelInfo::of(&model).is_still());
+    }
+}

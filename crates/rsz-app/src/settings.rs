@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: MPL-2.0
+//! What the settings of the player mean for the renderer, the window and the sound.
+
+use rsz_launcher_core::run::SafeMode;
+use rsz_launcher_core::settings::{AntiAliasing, Quality, Settings};
+
+use crate::sound::Volumes;
+use crate::stage::Reach;
+
+/// The level of quality of the renderer.
+pub fn quality(settings: &Settings) -> rsz_render::Quality {
+    match settings.graphics.quality {
+        Quality::Low => rsz_render::Quality::Low,
+        Quality::Medium => rsz_render::Quality::Medium,
+        Quality::High => rsz_render::Quality::High,
+        Quality::Ultra => rsz_render::Quality::Ultra,
+    }
+}
+
+/// The settings of the renderer: those of the quality, and over them what the player chose by itself.
+pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
+    let own = &settings.graphics;
+    let mut made = rsz_render::Settings::of(quality(settings));
+    if let Some(aliasing) = own.anti_aliasing {
+        made.anti_aliasing = match aliasing {
+            AntiAliasing::None => rsz_render::AntiAliasing::None,
+            AntiAliasing::Samples2 => rsz_render::AntiAliasing::Samples(2),
+            AntiAliasing::Samples4 => rsz_render::AntiAliasing::Samples(4),
+            AntiAliasing::Samples8 => rsz_render::AntiAliasing::Samples(8),
+            AntiAliasing::Temporal => rsz_render::AntiAliasing::Temporal,
+        };
+    }
+    if let Some(scale) = own.render_scale {
+        made.render_scale = scale as f32;
+    }
+    if let Some(distance) = own.shadow_distance {
+        if distance == 0 {
+            made.shadow_cascades = 0;
+        } else {
+            made.shadow_cascades = made.shadow_cascades.max(1);
+            made.shadow_distance = distance as f32;
+        }
+    }
+    made.lamp_shadows = own.lamp_shadows.unwrap_or(made.lamp_shadows);
+    made.reflections = own.reflections.unwrap_or(made.reflections);
+    made.clouds = own.clouds.unwrap_or(made.clouds);
+    made.beams = own.beams.unwrap_or(made.beams);
+    made.bloom = own.bloom.unwrap_or(made.bloom);
+    if let Some(detail) = own.detail_distance {
+        made.detail_distance = detail as f32;
+    }
+    if let Some(samples) = own.anisotropy {
+        made.anisotropy = samples.min(16) as u16;
+    }
+    if let Some(memory) = own.memory {
+        made.memory_budget = u64::from(memory) << 20;
+    }
+    made
+}
+
+/// How far the scenery is kept.
+pub fn reach(settings: &Settings) -> Reach {
+    let detail = settings.graphics.detail_distance.unwrap_or(1.0) as f32;
+    Reach::of(quality(settings), detail)
+}
+
+/// The volumes.
+pub fn volumes(settings: &Settings) -> Volumes {
+    let sound = &settings.sound;
+    Volumes {
+        enabled: sound.enabled,
+        master: sound.master as f32,
+        // in the order of the buses
+        buses: [
+            sound.vehicle,
+            sound.environment,
+            sound.ambient,
+            sound.radio,
+            sound.voice,
+            sound.interface,
+        ]
+        .map(|volume| volume as f32),
+    }
+}
+
+/// Leaves out what may keep the game from starting. The settings the player has stay as they are.
+pub fn safe(mut settings: Settings, mode: SafeMode) -> Settings {
+    if mode == SafeMode::Off {
+        return settings;
+    }
+    let graphics = &mut settings.graphics;
+    *graphics = rsz_launcher_core::settings::Graphics {
+        quality: Quality::Low,
+        window: graphics.window,
+        field_of_view: graphics.field_of_view,
+        ..Default::default()
+    };
+    if mode >= SafeMode::Lowest {
+        graphics.render_scale = Some(0.5);
+        graphics.window = rsz_launcher_core::settings::WindowMode::Windowed;
+        (graphics.width, graphics.height) = (1280, 720);
+        graphics.lamp_shadows = Some(0);
+        graphics.shadow_distance = Some(0);
+    }
+    settings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_quality_holds_where_nothing_else_is_chosen() {
+        let mut settings = Settings::default();
+        settings.graphics.quality = Quality::Medium;
+        assert_eq!(
+            of_renderer(&settings),
+            rsz_render::Settings::of(rsz_render::Quality::Medium)
+        );
+        settings.graphics.bloom = Some(false);
+        settings.graphics.shadow_distance = Some(0);
+        settings.graphics.anti_aliasing = Some(AntiAliasing::Temporal);
+        let made = of_renderer(&settings);
+        assert_eq!((made.bloom, made.shadow_cascades), (false, 0));
+        assert_eq!(made.anti_aliasing, rsz_render::AntiAliasing::Temporal);
+    }
+
+    #[test]
+    fn the_safe_mode_does_less() {
+        let settings = safe(Settings::default(), SafeMode::Low);
+        assert_eq!(settings.graphics.quality, Quality::Low);
+        let lowest = safe(Settings::default(), SafeMode::Lowest);
+        assert_eq!(of_renderer(&lowest).shadow_cascades, 0);
+        assert_eq!(safe(Settings::default(), SafeMode::Off), Settings::default());
+    }
+
+    #[test]
+    fn a_wider_detail_keeps_more_of_the_scenery() {
+        let mut settings = Settings::default();
+        let usual = reach(&settings);
+        settings.graphics.detail_distance = Some(2.0);
+        assert!(reach(&settings).objects > usual.objects);
+    }
+}

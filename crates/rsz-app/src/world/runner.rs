@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Steps a world, with the player walking in it.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use rsz_core::glam::DVec3;
+use rsz_core::{Frame, PHYSICS_DT, VehicleId};
+use rsz_walk::ground::{ChunkId, GroundChunk};
+use rsz_walk::{VehicleWalk, WalkEvent};
+
+use crate::content::vehicle::VehicleKind;
+use crate::world::walking::{Asked, Controls, Walking};
+use crate::world::{Act, News, Pace, Scene, Start, World};
+
+/// The most time a call makes up for, seconds of the world at the usual speed. What is more is lost: the world goes slower
+/// rather than the pictures stopping for good.
+const MOST_OWED: f64 = 0.25;
+
+/// What the game asks of the runner.
+#[derive(Clone, Debug)]
+pub enum Order {
+    /// The keys and the mouse.
+    Controls(Controls),
+    /// The player does something to the world.
+    Act(Act),
+    /// How fast the time is to go.
+    Pace(Pace),
+    /// A piece of the ground came.
+    Ground(ChunkId, Arc<GroundChunk>),
+    /// A piece of the ground is no longer needed.
+    DropGround(ChunkId),
+    /// The walkable form of a kind of vehicles is known.
+    Form(Arc<VehicleKind>, Arc<VehicleWalk>),
+    /// The player is put somewhere.
+    Place {
+        /// What the place is in.
+        frame: Frame,
+        /// The feet.
+        position: DVec3,
+        /// Where they look.
+        yaw: f64,
+    },
+}
+
+/// Something which happened, for the game.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Happened {
+    /// In the world.
+    News(News),
+    /// To the player.
+    Walk(WalkEvent),
+    /// The view jumped, so the picture before has nothing to do with the next one.
+    Jumped,
+}
+
+/// A world with its clock and the player.
+pub struct Runner {
+    world: Box<dyn World>,
+    walking: Walking,
+    wanted: Pace,
+    time: f64,
+    /// Seconds of the world not stepped yet.
+    owed: f64,
+    /// The seat the player is to be put on once the form of the vehicle is known.
+    seat: Option<(VehicleId, u8)>,
+    happened: VecDeque<Happened>,
+    last: Arc<Scene>,
+}
+
+impl Runner {
+    /// The world as it was made, before its first step.
+    pub fn new(world: Box<dyn World>, start: Start) -> Self {
+        let (position, yaw, seat) = match start {
+            Start::OnFoot { position, yaw } => (position, yaw, None),
+            Start::Cab(vehicle, cab) => (DVec3::ZERO, 0.0, Some((vehicle, cab))),
+        };
+        let mut runner = Self {
+            world,
+            walking: Walking::new(position, yaw),
+            wanted: Pace::default(),
+            time: 0.0,
+            owed: 0.0,
+            seat,
+            happened: VecDeque::new(),
+            last: Arc::new(Scene::default()),
+        };
+        runner.take_seat();
+        runner.last = runner.show(0.0);
+        runner
+    }
+
+    /// Takes an order. It holds from the next step on.
+    pub fn order(&mut self, order: Order) {
+        match order {
+            Order::Controls(controls) => self.walking.set_controls(controls),
+            Order::Act(act) => self.world.act(act),
+            Order::Pace(pace) => self.wanted = pace,
+            Order::Ground(id, chunk) => self.walking.add_ground(id, chunk),
+            Order::DropGround(id) => self.walking.drop_ground(id),
+            Order::Form(kind, form) => {
+                self.world.know_form(&kind, &form);
+                self.walking.add_form(&kind, form);
+                self.walking.follow(&self.last);
+                self.take_seat();
+            }
+            Order::Place { frame, position, yaw } => {
+                self.walking.place(frame, position, yaw);
+                self.happened.push_back(Happened::Jumped);
+            }
+        }
+    }
+
+    /// The pace there is.
+    pub fn pace(&self) -> Pace {
+        let pace = self.world.pace(self.wanted);
+        Pace {
+            speed: if pace.speed.is_finite() {
+                pace.speed.clamp(0.0, Pace::FASTEST)
+            } else {
+                1.0
+            },
+            ..pace
+        }
+    }
+
+    /// The player sits down where they are to begin, once the vehicle can be walked in. Until then they wait at its middle.
+    fn take_seat(&mut self) {
+        let Some((vehicle, cab)) = self.seat else { return };
+        if self.walking.has_form(vehicle) {
+            self.seat = None;
+            if !self.walking.take_seat(vehicle, cab)
+                && let Some(place) = self
+                    .walking
+                    .world()
+                    .vehicle(vehicle)
+                    .and_then(|v| v.walk().place_for(0))
+            {
+                self.walking.place(Frame::Vehicle(vehicle), place, 0.0);
+            }
+            self.happened.push_back(Happened::Jumped);
+        } else if let Some(known) = self.last.vehicle(vehicle) {
+            // beside it, so that the scenery around is there in time
+            let pose = known.motion.pose;
+            self.walking
+                .place(Frame::World, pose.to_parent(DVec3::new(4.0, 1.0, 0.0)), 0.0);
+        }
+    }
+
+    /// Whether the player still waits for their seat.
+    pub fn is_waiting(&self) -> bool {
+        self.seat.is_some()
+    }
+
+    /// The last scene.
+    pub fn scene(&self) -> &Arc<Scene> {
+        &self.last
+    }
+
+    /// What happened since this was asked last.
+    pub fn take_happened(&mut self) -> Vec<Happened> {
+        self.happened.drain(..).collect()
+    }
+
+    /// Lets so many seconds of the clock on the wall pass. The scenes of the steps made are added to `scenes`.
+    pub fn advance(&mut self, seconds: f64, scenes: &mut Vec<Arc<Scene>>) {
+        let pace = self.pace();
+        if pace.paused || pace.speed == 0.0 {
+            self.owed = 0.0;
+            // what the player changes in a pause is seen at once
+            self.last = self.show(0.0);
+            scenes.push(Arc::clone(&self.last));
+            return;
+        }
+        let most = MOST_OWED * pace.speed.max(1.0);
+        self.owed = (self.owed + seconds.max(0.0) * pace.speed).min(most);
+        // a hair under a whole step counts as one, or the rounding of the sums would lose steps
+        while self.owed >= PHYSICS_DT - 1e-9 {
+            self.owed = (self.owed - PHYSICS_DT).max(0.0);
+            self.step();
+            scenes.push(Arc::clone(&self.last));
+        }
+    }
+
+    /// Seconds of the clock on the wall until the next step.
+    pub fn next_step(&self) -> f64 {
+        let pace = self.pace();
+        if pace.paused || pace.speed <= 0.0 {
+            0.05
+        } else {
+            ((PHYSICS_DT - self.owed) / pace.speed).max(0.0)
+        }
+    }
+
+    /// Goes on by one step.
+    pub fn step(&mut self) {
+        let me = self.walking.me();
+        self.world.step(PHYSICS_DT, &me);
+        self.time += PHYSICS_DT;
+        for news in self.world.take_news() {
+            if let News::Place { frame, position, yaw } = &news {
+                self.walking.place(*frame, *position, *yaw);
+                self.happened.push_back(Happened::Jumped);
+            }
+            self.happened.push_back(Happened::News(news));
+        }
+        self.last = self.show(PHYSICS_DT);
+        self.take_seat();
+    }
+
+    fn show(&mut self, dt: f64) -> Arc<Scene> {
+        let mut scene = Scene {
+            time: self.time,
+            pace: self.pace(),
+            ..Scene::default()
+        };
+        self.world.show(&mut scene);
+        self.walking.follow(&scene);
+        if dt > 0.0 && self.seat.is_none() {
+            for asked in self.walking.step(dt, &scene) {
+                match asked {
+                    Asked::Use(thing) => self.world.act(Act::Use(thing)),
+                    Asked::Jumped => self.happened.push_back(Happened::Jumped),
+                }
+            }
+            let events = self.walking.take_events();
+            self.happened.extend(events.into_iter().map(Happened::Walk));
+        }
+        scene.player = self.walking.show(dt);
+        Arc::new(scene)
+    }
+}

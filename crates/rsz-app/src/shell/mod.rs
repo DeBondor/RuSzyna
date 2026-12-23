@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: MPL-2.0
+//! What is around the game: the command line, the log, the window, and the mode without one.
+
+pub mod args;
+pub mod headless;
+pub mod log;
+pub mod start;
+pub mod window;

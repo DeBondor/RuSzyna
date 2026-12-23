@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The line between the game and what runs behind it.
+//!
+//! The game draws a [`Scene`], hears it, lets the player walk in it, and passes on what the player does as an [`Act`]. Behind the
+//! line there is a [`World`]: a scenery at rest ([`still::StillWorld`]), or a simulation. Nothing else of it is known here, and
+//! it knows nothing of windows, keys or graphics.
+//!
+//! A [`runner::Runner`] steps the world by [`PHYSICS_DT`](rsz_core::PHYSICS_DT) and moves the player on foot after each step, as the player's own
+//! computer decides about their person. [`thread::WorldThread`] does that on a thread of its own and keeps the last scenes, so
+//! that a picture is drawn between two of them.
+//!
+//! To put a simulation here: implement [`World`] and [`WorldMaker`], and give the maker to
+//! [`Session::new`](crate::session::Session::new). The maker runs on the thread of the loading and gets all that was read.
+
+pub mod blend;
+pub mod runner;
+pub mod scene;
+pub mod standing;
+pub mod still;
+pub mod thread;
+pub mod walking;
+
+use std::sync::Arc;
+
+use rsz_audio::Audio;
+use rsz_core::glam::DVec3;
+use rsz_core::{Frame, InstanceId, TrackId, VehicleId, WalkerId};
+use rsz_input::InputEvent;
+use rsz_launcher_core::text::Message;
+use rsz_scenery::Name;
+use rsz_walk::{VehicleWalk, WalkState};
+
+use crate::content::vehicle::VehicleKind;
+use crate::content::{Content, Watch};
+pub use scene::*;
+
+/// How fast the time goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pace {
+    /// Nothing moves, not even the player.
+    pub paused: bool,
+    /// How many seconds of the world go by in a second, 1 to [`Pace::FASTEST`].
+    pub speed: f64,
+}
+
+impl Pace {
+    /// The fastest there is, as in the original.
+    pub const FASTEST: f64 = 60.0;
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self {
+            paused: false,
+            speed: 1.0,
+        }
+    }
+}
+
+/// What the player's own person does, for a world which tells others of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Me {
+    /// Where they are, and how they stand.
+    pub state: WalkState,
+    /// The seat of a driver they sit on, as the vehicle and the number of the cab.
+    pub driving: Option<(VehicleId, u8)>,
+}
+
+/// Something the player looks at or points at.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Thing {
+    /// A vehicle.
+    Vehicle(VehicleId),
+    /// A door of a vehicle, by its number among the openings of its [`VehicleWalk`](rsz_walk::VehicleWalk).
+    Door(VehicleId, usize),
+    /// A submodel of a cab, by its name: a lever, a button.
+    Control(VehicleId, Name),
+    /// A model of the scenery: a signal, a barrier, a house.
+    Model(InstanceId),
+    /// A track.
+    Track(TrackId),
+    /// Somebody else.
+    Person(WalkerId),
+}
+
+/// What the player does to the world. Whether anything comes of it is for the world to say.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    /// The use key on something.
+    Use(Thing),
+    /// A key, a button or an axis with a command for the vehicle or an action which isn't the game's own.
+    Input(InputEvent),
+    /// The event of the scenery under a number, 0 to 9.
+    SceneryEvent(u8),
+    /// The panel of the weather.
+    Weather(rsz_weather::Command),
+    /// The player looks at something and wants to know its name and state: [`Scene::looked`] answers.
+    Look(Option<Thing>),
+}
+
+/// What happened, told once.
+#[derive(Clone, Debug, PartialEq)]
+pub enum News {
+    /// A word to the player.
+    Say(Message),
+    /// Something spoken: an announcement, the radio.
+    Caption(String),
+    /// The player is put somewhere else at once: after an accident, into a vehicle.
+    Place {
+        /// The frame of the place.
+        frame: Frame,
+        /// The feet.
+        position: DVec3,
+        /// Where they look, as in [`rsz_walk::Walker::yaw`].
+        yaw: f64,
+    },
+    /// The session is over, and why.
+    Over(Message),
+}
+
+/// What runs behind the game. It lives on the thread of the simulation.
+pub trait World: Send {
+    /// Goes on by one step of `dt` seconds.
+    fn step(&mut self, dt: f64, me: &Me);
+
+    /// The player does something. It may come while the time stands still.
+    fn act(&mut self, act: Act);
+
+    /// How one walks in a kind of vehicles is known now: where its doors are, and by which numbers [`Act::Use`] calls them. It comes
+    /// some time after the start, and again for every kind which comes later.
+    fn know_form(&mut self, kind: &Arc<VehicleKind>, form: &Arc<VehicleWalk>) {
+        let _ = (kind, form);
+    }
+
+    /// Fills in all that is seen of the world but the player's own person. `scene` is empty.
+    fn show(&mut self, scene: &mut Scene);
+
+    /// What happened since this was asked last.
+    fn take_news(&mut self) -> Vec<News> {
+        Vec::new()
+    }
+
+    /// The pace there is when the player wants this one: in a session the host decides.
+    fn pace(&self, wanted: Pace) -> Pace {
+        wanted
+    }
+}
+
+/// The sounds of a world, played by the game. It lives on the thread of the game, where the [`Audio`] is.
+pub trait WorldSound: Send {
+    /// Called for every picture with the scene which is drawn. `dt` is the time of the world which has passed.
+    fn update(&mut self, audio: &mut Audio, scene: &Scene, dt: f64);
+}
+
+/// A world just made.
+pub struct Made {
+    /// The world.
+    pub world: Box<dyn World>,
+    /// Its sounds, if it has any but those the game makes itself.
+    pub sound: Option<Box<dyn WorldSound>>,
+    /// Where the player begins.
+    pub start: Start,
+}
+
+/// Where the player begins.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Start {
+    /// On foot. The feet look for the ground under the place.
+    OnFoot {
+        /// In the world, at the height of the eyes or above it.
+        position: DVec3,
+        /// As in [`rsz_walk::Walker::yaw`].
+        yaw: f64,
+    },
+    /// On the seat of the driver of a cab.
+    Cab(VehicleId, u8),
+}
+
+/// Makes a world of what was read, on the thread of the loading.
+pub trait WorldMaker: Send {
+    /// Makes it. An error is told to the player.
+    fn make(self: Box<Self>, content: &Arc<Content>, watch: &Watch) -> Result<Made, Message>;
+}

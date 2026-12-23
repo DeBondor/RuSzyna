@@ -27,7 +27,8 @@ rsz-weather.workspace = true
 rsz-audio.workspace = true
 rsz-input.workspace = true
 rsz-render.workspace = true
-rsz-launcher-core.workspace = true
+rsz-launcher-core = { path = "../rsz-launcher-core" }
+rsz-addon.workspace = true
 ab_glyph = "0.2.33"
 bytemuck.workspace = true
 clap.workspace = true

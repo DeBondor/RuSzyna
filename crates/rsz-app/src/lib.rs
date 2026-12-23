@@ -1,2 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The game window.
+//! The game: its window and its loop, the loading of a scenery, what of it is drawn and heard, the player on foot, the cameras and the
+//! interface.
+//!
+//! [`world`] is the line between all of this and what runs behind it. Read its documentation first to put a simulation there.
+#![warn(missing_docs)]
+
+pub mod camera;
+pub mod content;
+pub mod game;
+pub mod loader;
+pub mod pace;
+pub mod play;
+pub mod screens;
+pub mod settings;
+pub mod shell;
+pub mod sound;
+pub mod stage;
+pub mod text;
+pub mod ui;
+pub mod world;
