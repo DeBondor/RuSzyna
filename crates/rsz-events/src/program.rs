@@ -64,6 +64,8 @@ pub(crate) enum Act {
         /// The event, and whether it runs when the test fails.
         children: Vec<(EventId, bool)>,
         test: Test,
+        /// Something may run when the test fails: the number of the `else` words is odd.
+        has_else: bool,
     },
     Switch {
         tracks: Vec<TrackId>,
@@ -130,6 +132,8 @@ pub(crate) struct CellPlace {
     /// The event `<name>:sent`, set off when a driver took the command.
     pub sent: Option<EventId>,
     pub initial: Cell,
+    /// The scenery doesn't have it.
+    pub made: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -296,6 +300,15 @@ impl fmt::Display for Fault {
     }
 }
 
+/// An event which a `multiple` event sets off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChildEvent {
+    /// The event.
+    pub event: EventId,
+    /// It stands after an `else`: it is set off when the condition doesn't hold.
+    pub otherwise: bool,
+}
+
 /// The events, the memory cells, the launchers and the insulated sections of a scenery.
 #[derive(Debug, Default)]
 pub struct Program {
@@ -340,6 +353,15 @@ impl Program {
         self.events.get(event.index())?.next
     }
 
+    /// The events a `multiple` sets off, in the order of the text. None for an event of another type.
+    pub fn children(&self, event: EventId) -> impl Iterator<Item = ChildEvent> + '_ {
+        let children = match self.events.get(event.index()).map(|event| &event.act) {
+            Some(Act::Multiple { children, .. }) => children.as_slice(),
+            _ => &[],
+        };
+        children.iter().map(|&(event, otherwise)| ChildEvent { event, otherwise })
+    }
+
     /// Drivers read the event ahead, and it never runs: a signal, a speed limit, a place to stop at.
     pub fn is_passive(&self, event: EventId) -> bool {
         self.events.get(event.index()).is_some_and(|event| event.passive)
@@ -364,6 +386,12 @@ impl Program {
     /// Where a memory cell is.
     pub fn cell_position(&self, cell: MemCellId) -> Option<DVec3> {
         self.cells.get(cell.index()).map(|cell| cell.position)
+    }
+
+    /// Whether the scenery has no such cell and it was made for something which needs one: for the weather and the time, for an
+    /// insulated section, for a level crossing. Who writes a scenery down leaves these out.
+    pub fn is_made(&self, cell: MemCellId) -> bool {
+        self.cells.get(cell.index()).is_some_and(|cell| cell.made)
     }
 
     /// How many memory cells there are, with those made for the insulated sections.

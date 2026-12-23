@@ -205,7 +205,7 @@ fn the_name_none_begins_an_event_which_never_runs_but_a_multiple_does() {
     );
     assert_eq!(runs(&program, "none_a"), [false]);
     assert_eq!(runs(&program, "none_b"), [true]);
-    let Act::Multiple { children, test } = &program.events[1].act else {
+    let Act::Multiple { children, test, .. } = &program.events[1].act else {
         panic!("it is a multiple");
     };
     // a child of such a name is left out as well
@@ -217,7 +217,7 @@ fn a_multiple_does_without_what_is_missing() {
     let base = cell("c") + &track("t", "") + "event x message 0 none x endevent ";
     let of = |event: &str| {
         let program = link(&format!("{base}event m multiple 0 {event} endevent"));
-        let Act::Multiple { children, test } = &program.events[1].act else {
+        let Act::Multiple { children, test, .. } = &program.events[1].act else {
             panic!("it is a multiple");
         };
         let said = problems(&program);
@@ -392,4 +392,49 @@ fn a_program_is_told_from_another_one() {
     let other = link(&(cell("c") + "event e updatevalues 1 c x * * endevent"));
     assert_eq!(one.fingerprint(), same.fingerprint());
     assert_ne!(one.fingerprint(), other.fingerprint());
+}
+
+#[test]
+fn the_children_of_a_multiple_can_be_listed() {
+    let program = link(
+        "event a message 0 none a endevent
+         event b message 0 none b endevent
+         event m multiple 0 none b else a missing endevent",
+    );
+    let children = |name: &str| -> Vec<_> {
+        let event = program.event(name).unwrap();
+        let children = program.children(event);
+        children.map(|child| (child.event, child.otherwise)).collect()
+    };
+    assert_eq!(children("m"), [(EventId(1), false), (EventId(0), true)]);
+    assert_eq!(children("a"), []);
+    assert_eq!(program.children(EventId(99)).count(), 0);
+}
+
+#[test]
+fn a_level_crossing_without_a_cell_gets_one() {
+    let program = link(
+        &(cell("given")
+            + "event close updatevalues 0 gate:block * 1 * endevent
+               origin 100 0 0
+               node -1 0 Gate crossing 1 2 3 warning 900 endcrossing
+               node -1 0 other crossing 5 6 7 memcell Given endcrossing
+               node -1 0 third crossing 5 6 7 memcell Made endcrossing
+               node -1 0 none crossing 5 6 7 endcrossing
+               node -1 0 fourth crossing 5 6 7 endcrossing
+               endorigin "
+            + &cell("fourth:block")),
+    );
+    assert_eq!(problems(&program), [""; 0]);
+    let place = |name: &str| {
+        let cell = program.cell(name).unwrap();
+        (program.cell_position(cell).unwrap(), program.is_made(cell))
+    };
+    assert_eq!(place("gate:block"), (DVec3::new(101.0, 2.0, 3.0), true));
+    assert_eq!(place("made"), (DVec3::new(105.0, 6.0, 7.0), true));
+    assert_eq!(place("given"), (DVec3::ZERO, false));
+    assert_eq!(place("fourth:block"), (DVec3::ZERO, false));
+    assert_eq!(program.cell("other:block"), None);
+    assert_eq!(program.cell_count(), BUILT_IN.len() + 4);
+    assert!(program.is_made(program.cell(BUILT_IN[0]).unwrap()));
 }

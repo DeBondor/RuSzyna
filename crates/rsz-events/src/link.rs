@@ -90,6 +90,8 @@ pub struct Linker {
     cells: Vec<(Location, Option<Name>)>,
     launchers: Vec<(Location, Launcher)>,
     sections: Vec<SectionDraft>,
+    /// The level crossings of roads: the names of their cells, and the places.
+    crossings: Vec<(Location, Name, DVec3)>,
     part_ids: HashMap<(InstanceId, Name), PartId>,
 }
 
@@ -194,6 +196,19 @@ impl Linker {
                 }
             }
             Item::Config(words) => self.configure(words),
+            Item::Other {
+                kind,
+                node,
+                place,
+                words,
+            } if &**kind == "crossing" => {
+                if let Some(name) = cell_of_crossing(node.name.as_deref(), words) {
+                    let mut numbers = words.iter().map(|word| word.parse().unwrap_or(0.0));
+                    let position = DVec3::from([(); 3].map(|()| numbers.next().unwrap_or(0.0)));
+                    self.crossings
+                        .push((entry.at.clone(), name, place.moved(position)));
+                }
+            }
             _ => {}
         }
     }
@@ -247,6 +262,7 @@ impl Linker {
                 // the original doesn't look for a command in a cell it makes itself
                 false => Cell::default(),
             },
+            made: !written,
         });
         self.cells.push((at, cell.track.clone()));
         if let Some(name) = &cell.node.name {
@@ -310,6 +326,7 @@ impl Linker {
 
     /// Resolves the names.
     pub fn finish(mut self, has_submodel: &HasSubmodel<'_>) -> Program {
+        self.make_cells_of_crossings();
         self.link_tracks();
         self.link_sections();
         self.link_events(has_submodel);
@@ -317,6 +334,24 @@ impl Linker {
         self.link_cells();
         self.program.make_fingerprint();
         self.program
+    }
+
+    /// Makes the memory cells of the level crossings which have none in the scenery, for its events to close them by and to
+    /// learn whether they are closed.
+    fn make_cells_of_crossings(&mut self) {
+        for (at, name, position) in std::mem::take(&mut self.crossings) {
+            if self.program.cell(&name).is_none() {
+                let cell = MemoryCell {
+                    node: rsz_scenery::Node {
+                        name: Some(name),
+                        ..Default::default()
+                    },
+                    position,
+                    ..MemoryCell::default()
+                };
+                self.add_cell(at, &cell, false);
+            }
+        }
     }
 
     fn event_named(&self, name: &str) -> Option<EventId> {
@@ -464,6 +499,20 @@ impl Linker {
             (cell.sent, cell.track) = (sent, found);
         }
     }
+}
+
+/// The name of the memory cell a level crossing is told by: the one it gives, or `<crossing>:block`.
+fn cell_of_crossing(crossing: Option<&str>, words: &[String]) -> Option<Name> {
+    let given = words
+        .iter()
+        .skip(3)
+        .skip_while(|word| !word.eq_ignore_ascii_case("memcell"))
+        .nth(1)
+        .map(|name| name.to_lowercase())
+        .filter(|name| name != "none");
+    given
+        .or_else(|| crossing.map(|name| format!("{name}:block")))
+        .map(Into::into)
 }
 
 fn missing(wanted: Wanted, name: &Name) -> Problem {

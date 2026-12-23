@@ -285,6 +285,14 @@ fn a_multiple_sets_off_one_branch_or_the_other() {
         let expected = if holds { "ab" } else { "c" };
         assert_eq!(messages(&mut world, &event), expected, "{condition}");
     }
+    // what stands between two "else" words never runs, and what stands outside of them only when the condition holds
+    for (condition, set_off) in [
+        ("condition memcompare text * *", "ac"),
+        ("condition memcompare other * *", ""),
+    ] {
+        let event = format!("multiple 0 c child_a else child_b else child_c {condition}");
+        assert_eq!(messages(&mut world, &event), set_off, "{condition}");
+    }
     let both = "multiple 0 c|d child_a else child_c condition memcompare text * *";
     assert_eq!(messages(&mut world, both), "c");
 }

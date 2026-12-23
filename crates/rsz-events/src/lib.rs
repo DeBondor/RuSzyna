@@ -70,7 +70,7 @@ pub use ids::{LauncherId, PartId, PowerSourceId, SectionId, SoundId};
 pub use launcher::{Observer, TrainPlace};
 pub use link::{HasSubmodel, Linker, Options};
 pub use motion::MovedPart;
-pub use program::{Fault, Passage, Problem, Program, Subject, Wanted};
+pub use program::{ChildEvent, Fault, Passage, Problem, Program, Subject, Wanted};
 pub use run::Question;
 pub use section::delay_behind;
 pub use standing::Standing;

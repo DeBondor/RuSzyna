@@ -210,10 +210,16 @@ impl Events {
                     self.tell_cell(world, *cell);
                 }
             }
-            Act::Multiple { children, test } => {
+            Act::Multiple {
+                children,
+                test,
+                has_else,
+            } => {
                 let holds = self.tested(world, id, test);
+                // with two "else" words nothing runs at all when the test fails
+                let any = holds || *has_else;
                 for (child, otherwise) in children {
-                    if *otherwise == holds {
+                    if *otherwise == holds || !any {
                         continue;
                     }
                     // one which sets itself off has to leave some time in between

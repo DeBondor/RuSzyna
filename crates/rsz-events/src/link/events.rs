@@ -162,7 +162,18 @@ impl Linker {
                 cells: draft.targets(program, Wanted::MemoryCell, cell),
             },
             Action::LogValues => Act::Log(draft.targets(program, Wanted::MemoryCell, cell)),
-            Action::Multiple { children, condition } => self.link_multiple(draft, children, condition, leads),
+            Action::Multiple {
+                children,
+                condition,
+                has_else,
+            } => {
+                let (children, test) = self.link_multiple(draft, children, condition, leads);
+                Act::Multiple {
+                    children,
+                    test,
+                    has_else: *has_else,
+                }
+            }
             Action::Switch { state, speed, lag } => Act::Switch {
                 tracks: draft.targets(program, Wanted::Track, by_name(&self.track_names)),
                 state: *state,
@@ -276,7 +287,7 @@ impl Linker {
         children: &[Child],
         condition: &Condition,
         leads: bool,
-    ) -> Act {
+    ) -> (Vec<(EventId, bool)>, Test) {
         let mut cells = Vec::new();
         let compares = !condition.cells.is_empty();
         let mut absent = false;
@@ -310,8 +321,7 @@ impl Linker {
             }
             Some((event?, child.otherwise))
         });
-        let children: Vec<(EventId, bool)> = children.collect();
-        Act::Multiple { children, test }
+        (children.collect(), test)
     }
 
     /// The submodels which a turn or a shift moves.
