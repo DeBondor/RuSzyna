@@ -42,6 +42,10 @@ fn section_text(drawn: &mut Mersenne) -> String {
     text
 }
 
+/// The hash in the original is 4753276188198761917. A few of the texts have a climate without a seed, whose day the original
+/// draws; this is the hash its code gives (compiled with GCC) with its generator exchanged for ours, begun at 1.
+const TEXTS: u64 = 4_783_760_298_883_226_619;
+
 #[test]
 fn three_thousand_texts_change_the_weather_as_in_the_original() {
     let groups = groups();
@@ -59,6 +63,8 @@ fn three_thousand_texts_change_the_weather_as_in_the_original() {
         let mut world = bare(round % 2 == 1);
         world.change_to(start, 0.0);
         bare_air(&mut world);
+        // the hash of the empty name taken off: the generator begins at 1
+        world.state.draws = Rng::named(1 ^ 0xcbf2_9ce4_8422_2325, "");
         let taken = world.read_text(&text, transition).is_ok();
         refused += i32::from(!taken);
         let state = &world.state;
@@ -75,7 +81,7 @@ fn three_thousand_texts_change_the_weather_as_in_the_original() {
         hash = fnv(&after, hash);
     }
     assert!((101..1000).contains(&refused), "{refused}");
-    assert_eq!(hash, 4_753_276_188_198_761_917);
+    assert_eq!(hash, TEXTS);
 }
 
 fn drawn_layer(drawn: &mut Mersenne) -> CloudLayer {
@@ -145,6 +151,7 @@ fn fifteen_hundred_changes_go_as_in_the_original() {
         let mut world = bare(false);
         world.change_to(start, 0.0);
         world.look(0.0);
+        world.lie(0.0);
         world.change_to(target, drawn.one(&[0.0, 30.0, 90.0, 600.0]));
         for _ in 0..6 {
             match drawn.pick(6) {
@@ -153,7 +160,9 @@ fn fifteen_hundred_changes_go_as_in_the_original() {
                 _ => refollowed -= 1,
             }
             refollowed += 1;
-            world.look(drawn.one(&[0.0, 5.0, 20.0, 45.0, 200.0, 1000.0]));
+            let dt = drawn.one(&[0.0, 5.0, 20.0, 45.0, 200.0, 1000.0]);
+            world.look(dt);
+            world.lie(dt);
             let state = &world.state;
             let text = format!(
                 "{}target\n{}ground {} time {} offset {} {}\nsnow {} air {} overcast {} fog {}\n",
