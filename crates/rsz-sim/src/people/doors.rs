@@ -40,6 +40,11 @@ impl Doors {
         self.0.entry((vehicle, opening)).or_default().open = open;
     }
 
+    /// How far a door by hand is open, 0 to 1.
+    pub fn openness(&self, vehicle: VehicleId, opening: u16) -> f64 {
+        self.0.get(&(vehicle, opening)).map_or(0.0, |door| door.openness)
+    }
+
     /// Whether a door by hand is to be open.
     pub fn is_open(&self, vehicle: VehicleId, opening: u16) -> bool {
         self.0.get(&(vehicle, opening)).is_some_and(|door| door.open)

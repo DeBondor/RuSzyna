@@ -82,14 +82,15 @@ impl Game {
             let usable = scene
                 .player
                 .and_then(|player| player.usable)
-                .filter(|_| view.walks());
+                // the way up from the seat of a driver is among the keys below
+                .filter(|_| view.walks() && !scene.drives);
             let hud = hud::Hud {
                 view,
                 pointer: self.input.is_cursor_shown(),
                 usable: usable.and_then(|usable| Some((usable, key(PlayerAction::Use.into())?))),
                 looked: play.looked().filter(|_| menu.is_none()),
                 hints: if self.settings.interface.hints && menu.is_none() {
-                    hints(view, &key)
+                    hints(view, scene.drives, &key)
                 } else {
                     Vec::new()
                 },
@@ -98,6 +99,14 @@ impl Game {
                 } else {
                     Vec::new()
                 },
+                driving: scene.driving.as_deref().map(|panel| hud::Driving {
+                    panel,
+                    key: panel
+                        .advice
+                        .as_ref()
+                        .and_then(|advice| key(advice.command?.0.into())),
+                    advises: self.settings.interface.hints && menu.is_none(),
+                }),
             };
             hud::show(&mut self.ui, &hud, &self.toasts);
         }
@@ -215,10 +224,14 @@ impl Game {
     }
 }
 
-fn hints(view: View, key: &dyn Fn(Action) -> Option<String>) -> Vec<(String, &'static str)> {
+fn hints(view: View, drives: bool, key: &dyn Fn(Action) -> Option<String>) -> Vec<(String, &'static str)> {
     let mut hints = Vec::new();
     let mut add = |key: Option<String>, text: &'static str| hints.extend(key.map(|key| (key, text)));
     add(key(Command::PauseToggle.into()), "hint.menu");
+    if drives {
+        add(key(PlayerAction::Sit.into()), "use.stand");
+        add(key(Command::HornLowActivate.into()), "hint.horn");
+    }
     add(key(PlayerAction::ChangeView.into()), "hint.view");
     add(Some("F6".into()), "hint.free");
     match view {

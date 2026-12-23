@@ -9,9 +9,7 @@ use rsz_core::VehicleId;
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
-use rsz_scenery::TrackKind;
 use rsz_track::Network;
-use rsz_vehicle_def::cab::Shows;
 use rsz_vehicle_def::fiz::DoorKind;
 use rsz_walk::vehicle::{OpeningKind, Side};
 use rsz_walk::{VehicleMotion, VehicleWalk};
@@ -19,7 +17,8 @@ use rsz_walk::{VehicleMotion, VehicleWalk};
 use crate::content::footing::{self, Cell, Footing, ModelGrid, cell_of};
 use crate::content::vehicle::VehicleKind;
 use crate::content::{Content, Watch};
-use crate::text::{plain, say, say_with};
+use crate::text::{plain, say};
+use crate::world::looks::{self, Stand};
 use crate::world::scene::{Looked, PartState, Scene, SceneLamp, VehicleModel, VehicleScene};
 use crate::world::standing::{Standing, place_all};
 use crate::world::weather::{begin_weather, weather_scene};
@@ -122,7 +121,10 @@ impl StillWorld {
                 .zip(sides)
                 .map(|(standing, platform)| {
                     let mut kept = Kept {
-                        lamps: headlights(&standing),
+                        lamps: standing.heads.map_or_else(
+                            || Arc::from([]),
+                            |end| looks::headlights(&standing.kind, end, 1.0).into(),
+                        ),
                         standing,
                         platform,
                         doors: None,
@@ -142,52 +144,17 @@ impl StillWorld {
         }
     }
 
-    /// Where the player begins: in the cab they asked for, or on foot where the scenery has its first camera, or beside the first
-    /// train.
+    /// Where the player begins: see [`looks::start`].
     pub fn start(&self, vehicle: Option<&str>, on_foot: bool) -> Start {
-        if let Some(name) = vehicle.filter(|_| !on_foot) {
-            let found = self
-                .vehicles
-                .iter()
-                .find(|kept| kept.standing.name.eq_ignore_ascii_case(name));
-            if let Some(kept) = found {
-                return Start::Cab(kept.standing.id, kept.standing.driver.unwrap_or(1));
-            }
-            tracing::warn!("there is no vehicle {name} to begin in");
-        }
-        if let Some(camera) = self.content.cameras().into_values().next()
-            && camera.position != DVec3::ZERO
-        {
-            let (position, yaw, _) = crate::content::places::camera_view(&camera);
-            return Start::OnFoot { position, yaw };
-        }
-        let driven = self.vehicles.iter().find(|kept| kept.standing.driver.is_some());
-        if let Some(kept) = driven.or(self.vehicles.first()) {
-            let pose = kept.standing.pose;
-            // beside its head, looking along it, not at a wall
-            let kind = &kept.standing.kind;
-            let ahead = if kept.standing.driver == Some(2) {
-                -1.0
-            } else {
-                1.0
-            };
-            let corner = DVec3::new(kind.cross().0 * 0.5, 0.0, ahead * kind.length() * 0.5);
-            let position = pose.to_parent(corner + DVec3::new(2.6, 1.7, ahead * 3.0));
-            let ahead = pose.position - position;
-            return Start::OnFoot {
-                position,
-                yaw: ahead.x.atan2(ahead.z),
-            };
-        }
-        let place = self
-            .network
-            .tracks()
-            .first()
-            .map_or(DVec3::ZERO, |track| track.middle);
-        Start::OnFoot {
-            position: place + DVec3::new(4.0, 1.7, 0.0),
-            yaw: 0.0,
-        }
+        let stands = self.vehicles.iter().map(|kept| Stand {
+            id: kept.standing.id,
+            name: &kept.standing.name,
+            kind: &kept.standing.kind,
+            pose: kept.standing.pose,
+            driver: kept.standing.driver,
+        });
+        let stands: Vec<_> = stands.collect();
+        looks::start(&self.content, &stands, vehicle, on_foot)
     }
 
     fn plan(&mut self, kind: &Arc<VehicleKind>, form: &VehicleWalk) -> Arc<DoorPlan> {
@@ -236,48 +203,11 @@ impl StillWorld {
                 };
                 (say("look.door"), vec![say(state)])
             }
-            Thing::Track(id) => {
-                let track = self.network.track(*id)?;
-                let name = match &track.name {
-                    Some(name) => plain(&**name),
-                    None => say("look.track"),
-                };
-                let mut facts = Vec::new();
-                let speed = self.network.velocity(*id);
-                if speed > 0.0 {
-                    facts.push(say_with("look.limit", &[("speed", &format!("{speed:.0}"))]));
-                }
-                if track.kind == TrackKind::Switch {
-                    let set = self.network.state(*id).set & 1;
-                    facts.push(say(if set == 0 {
-                        "look.switch_main"
-                    } else {
-                        "look.switch_branch"
-                    }));
-                }
-                (name, facts)
-            }
-            Thing::Model(id) => {
-                let place = self.content.places.models.get(id.index())?;
-                let name = match &place.name {
-                    Some(name) => plain(&**name),
-                    None => plain(place.path.as_deref()?.rsplit('/').next().unwrap_or_default()),
-                };
-                let facts = if place.lights.is_empty() {
-                    Vec::new()
-                } else {
-                    let lit = place.lights.iter().filter(|state| state.abs() >= 1.0).count();
-                    let all = place.lights.len();
-                    vec![say_with(
-                        "look.lamps",
-                        &[("lit", &lit.to_string()), ("all", &all.to_string())],
-                    )]
-                };
-                (name, facts)
-            }
+            Thing::Track(id) => looks::track(&self.network, *id)?,
+            Thing::Model(id) => looks::model(&self.content, *id, None)?,
             Thing::Control(id, submodel) => {
                 let kind = &self.vehicles.get(id.index())?.standing.kind;
-                (control_name(kind, submodel)?, Vec::new())
+                (looks::control(kind, submodel)?, Vec::new())
             }
             Thing::Person(_) => return None,
         };
@@ -285,25 +215,7 @@ impl StillWorld {
     }
 
     fn about_vehicle(&self, standing: &Standing) -> Vec<Message> {
-        let kind = &standing.kind;
-        let body = &kind.def.fiz.body;
-        let mut facts = vec![say_with("look.type", &[("type", &kind.type_name.to_uppercase())])];
-        let measures = [
-            ("length", format!("{:.1}", kind.length())),
-            ("mass", format!("{:.0}", body.empty_mass / 1000.0)),
-        ];
-        let measures = measures.each_ref().map(|(name, value)| (*name, value.as_str()));
-        facts.push(say_with("look.measures", &measures));
-        if body.max_speed > 0.0 {
-            facts.push(say_with(
-                "look.top_speed",
-                &[("speed", &format!("{:.0}", body.max_speed))],
-            ));
-        }
-        if let Some(load) = &kind.load {
-            let count = load.count.to_string();
-            facts.push(say_with("look.load", &[("load", &load.kind), ("count", &count)]));
-        }
+        let mut facts = looks::vehicle(&standing.kind);
         let (place, train) = standing.train;
         let all = self
             .content
@@ -311,10 +223,7 @@ impl StillWorld {
             .get(train)
             .map_or(1, |train| train.vehicles.len());
         if all > 1 {
-            facts.push(say_with(
-                "look.in_train",
-                &[("place", &(place + 1).to_string()), ("all", &all.to_string())],
-            ));
+            facts.push(looks::place_in_train(place, all));
         }
         facts
     }
@@ -375,45 +284,6 @@ fn plan_doors(content: &Content, kind: &VehicleKind, form: &VehicleWalk) -> Door
         });
     }
     plan
-}
-
-/// What a control does, by the command a click on it gives. A needle has none, and only a cab in use can tell of it.
-fn control_name(kind: &VehicleKind, submodel: &str) -> Option<Message> {
-    let Shows::Control(control) = kind.control_at(submodel)? else {
-        return None;
-    };
-    let [left, right] = rsz_input::cab_control(&control.key())?;
-    let command = left.or(right)?;
-    // "the train brake: its place" is the train brake
-    let text = |language| {
-        let name = command.text(language).name;
-        name.split(':').next().unwrap_or(name).to_owned()
-    };
-    Some(Message {
-        pl: text(rsz_input::Language::Polish),
-        en: text(rsz_input::Language::English),
-        ..plain("")
-    })
-}
-
-/// The light of the lamps at the head of a train: two low ones and one high up.
-fn headlights(standing: &Standing) -> Arc<[SceneLamp]> {
-    let Some(end) = standing.heads else {
-        return Arc::from([]);
-    };
-    let sign = end.sign();
-    let along = standing.kind.length() * 0.5 + 0.1;
-    let places = [(0.85, 1.7), (-0.85, 1.7), (0.0, 3.6)];
-    places
-        .map(|(x, y)| SceneLamp {
-            position: DVec3::new(x, y, along * sign),
-            direction: Some(Vec3::new(0.0, -0.025, sign as f32)),
-            colour: Vec3::new(1.0, 0.86, 0.62) * 0.45,
-            range: 250.0,
-            angle: 0.32,
-            beam: true,
-        })
-        .into()
 }
 
 /// How a wing stands with its door open so far, 0 to 1.
@@ -507,9 +377,8 @@ impl Kept {
             [("on", on), ("off", !on)].map(|(ending, visible)| PartState {
                 model,
                 submodel: format!("{name}_{ending}").into(),
-                motion: Motion::None,
                 visible: Some(visible),
-                emission: None,
+                ..PartState::default()
             })
         });
         let Some(doors) = &self.doors else {
@@ -523,8 +392,7 @@ impl Kept {
                 model,
                 submodel: Arc::clone(&wing.submodel),
                 motion,
-                visible: None,
-                emission: None,
+                ..PartState::default()
             })
         });
         let parts = figures.chain(wings).collect();

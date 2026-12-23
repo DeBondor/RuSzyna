@@ -6,10 +6,11 @@ use rsz_core::glam::{Vec2, Vec4};
 use rsz_launcher_core::text::Message;
 
 use crate::camera::View;
+use crate::text::{say, say_with};
 use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::font::Weight;
 use crate::ui::{SMALL, TEXT, Ui, palette};
-use crate::world::scene::{Looked, Usable};
+use crate::world::scene::{DrivingScene, Looked, Usable};
 
 /// Seconds a word stays.
 const TOAST: f64 = 5.0;
@@ -83,6 +84,18 @@ pub struct Hud<'h> {
     pub hints: Vec<(String, &'static str)>,
     /// Lines of numbers in the corner.
     pub numbers: Vec<String>,
+    /// The panel of who drives.
+    pub driving: Option<Driving<'h>>,
+}
+
+/// The panel of who drives.
+pub struct Driving<'h> {
+    /// The numbers and the advice.
+    pub panel: &'h DrivingScene,
+    /// The key for what is to be done next.
+    pub key: Option<String>,
+    /// The advice is shown.
+    pub advises: bool,
 }
 
 /// A row of text with a shadow, readable over anything.
@@ -156,12 +169,185 @@ pub fn show(ui: &mut Ui, hud: &Hud<'_>, toasts: &Toasts) {
         let at = Vec2::new(x, whole.max.y - margin - ui.px(24.0));
         x += ui.key_hint(at, keys, &text) + ui.px(18.0);
     }
+    if let Some(driving) = &hud.driving {
+        panel(ui, driving.panel);
+        if driving.advises {
+            advice(ui, driving);
+        }
+    }
     let size = ui.px(SMALL);
     for (number, line) in hud.numbers.iter().enumerate() {
         let at = Vec2::new(whole.max.x - margin, margin + size * (1.0 + 1.35 * number as f32));
         bright(ui, at, size, Weight::Regular, palette::INK, Align::Right, line);
     }
     words(ui, toasts);
+}
+
+/// The lines of the panel under the speed, the first of them the most important one.
+fn lines_of(driving: &DrivingScene) -> Vec<Message> {
+    let mut lines = Vec::new();
+    match driving.limit {
+        Some(limit) if limit < 1.0 => lines.push(say("drive.stop")),
+        Some(limit) => lines.push(say_with("drive.limit", &[("speed", &format!("{limit:.0}"))])),
+        None => {}
+    }
+    if let Some((speed, distance)) = driving.next {
+        // to the nearest 10 m, or the number would never stand still
+        let distance = format!("{:.0}", (distance / 10.0).round() * 10.0);
+        lines.push(if speed < 1.0 {
+            say_with("drive.stop_in", &[("distance", &distance)])
+        } else {
+            let speed = format!("{speed:.0}");
+            say_with("drive.next", &[("speed", &speed), ("distance", &distance)])
+        });
+    }
+    lines.push(say(match driving.direction {
+        1.. => "drive.forward",
+        0 => "drive.neutral",
+        _ => "drive.backward",
+    }));
+    let [main, second] = driving.throttle.map(|number| number.to_string());
+    lines.push(say_with(
+        "drive.throttle",
+        &[("main", &main), ("second", &second)],
+    ));
+    lines.push(say_with(
+        "drive.brake",
+        &[("brake", &format!("{:.1}", driving.brake))],
+    ));
+    if let Some(brake) = driving.independent_brake {
+        lines.push(say_with(
+            "drive.independent",
+            &[("brake", &format!("{brake:.0}"))],
+        ));
+    }
+    let pressure = |pressure: f64| format!("{pressure:.1}");
+    lines.push(say_with(
+        "drive.pipe",
+        &[("pressure", &pressure(driving.pressures[0]))],
+    ));
+    lines.push(say_with(
+        "drive.cylinder",
+        &[("pressure", &pressure(driving.pressures[1]))],
+    ));
+    lines
+}
+
+/// The numbers a driver goes by, in the lower right corner.
+fn panel(ui: &mut Ui, driving: &DrivingScene) {
+    let whole = ui.canvas.whole();
+    let (margin, pad) = (ui.px(18.0), ui.px(14.0));
+    let (big, small) = (ui.px(TEXT) * 2.4, ui.px(SMALL));
+    let lines: Vec<String> = lines_of(driving)
+        .iter()
+        .map(|line| ui.say(line).to_owned())
+        .collect();
+    let step = small * 1.45;
+    let height = big + step * lines.len() as f32 + pad * 2.0;
+    let width = ui.px(250.0);
+    let corner = Vec2::new(whole.max.x - margin - width, whole.max.y - margin - height);
+    ui.canvas.rect(
+        Rect::new(corner.x, corner.y, width, height),
+        ui.px(8.0),
+        colour(palette::PAPER, 0.62),
+    );
+    let speed = format!("{:.0}", driving.speed);
+    let foot = corner.y + pad + big * 0.8;
+    let left = corner.x + pad;
+    let wide = bright(
+        ui,
+        Vec2::new(left, foot),
+        big,
+        Weight::Bold,
+        palette::INK,
+        Align::Left,
+        &speed,
+    );
+    let unit = ui.tr("drive.unit");
+    bright(
+        ui,
+        Vec2::new(left + wide + ui.px(8.0), foot),
+        small,
+        Weight::Regular,
+        palette::INK,
+        Align::Left,
+        &unit,
+    );
+    for (number, line) in lines.iter().enumerate() {
+        let at = Vec2::new(left, corner.y + pad + big + step * (number as f32 + 0.85));
+        bright(ui, at, small, Weight::Regular, palette::INK, Align::Left, line);
+    }
+}
+
+/// What to do next and the key for it, in the upper left corner.
+fn advice(ui: &mut Ui, driving: &Driving<'_>) {
+    let Some(advice) = &driving.panel.advice else {
+        return;
+    };
+    let whole = ui.canvas.whole();
+    let (margin, pad) = (ui.px(18.0), ui.px(14.0));
+    let (size, small) = (ui.px(TEXT), ui.px(SMALL));
+    let widest = ui.px(330.0);
+    let title = ui.tr("drive.next_step");
+    let name = ui.say(&advice.name).to_owned();
+    let mut rest = vec![ui.say(&advice.why).to_owned()];
+    rest.extend(
+        advice
+            .obstacles
+            .iter()
+            .map(|obstacle| ui.say(obstacle).to_owned()),
+    );
+    let names = ui.canvas.fonts.wrap(&name, size, Weight::Bold, widest);
+    let rows: Vec<String> = rest
+        .iter()
+        .flat_map(|text| ui.canvas.fonts.wrap(text, small, Weight::Regular, widest))
+        .collect();
+    let (step, row) = (size * 1.35, small * 1.45);
+    let hint = ui.px(34.0);
+    let height = row + step * names.len() as f32 + row * rows.len() as f32 + hint + pad * 2.0;
+    let ground = Rect::new(margin, margin, widest + pad * 2.0, height);
+    ui.canvas.rect(ground, ui.px(8.0), colour(palette::PAPER, 0.72));
+    let mark = Rect::new(margin, margin + pad, ui.px(3.0), height - pad * 2.0);
+    ui.canvas.rect(mark, ui.px(1.5), colour(palette::ACCENT, 1.0));
+    let left = margin + pad;
+    let mut y = margin + pad + small * 0.85;
+    let mut write = |ui: &mut Ui, step: f32, size: f32, weight, code, text: &str| {
+        ui.canvas.text(
+            Vec2::new(left, y),
+            size,
+            weight,
+            colour(code, 1.0),
+            Align::Left,
+            text,
+        );
+        y += step;
+    };
+    write(ui, step, small, Weight::Regular, palette::ACCENT, &title);
+    for text in &names {
+        write(ui, step, size, Weight::Bold, palette::INK, text);
+    }
+    for text in &rows {
+        write(ui, row, small, Weight::Regular, palette::INK, text);
+    }
+    let at = Vec2::new(left, whole.min.y + margin + height - pad - ui.px(24.0));
+    match (&driving.key, advice.command) {
+        (Some(key), Some((_, held))) => {
+            let what = ui.tr(if held { "drive.hold" } else { "drive.press" });
+            ui.key_hint(at, key, &what);
+        }
+        _ => {
+            let wait = ui.tr("drive.wait");
+            let at = at + Vec2::new(0.0, small * 1.2);
+            ui.canvas.text(
+                at,
+                small,
+                Weight::Regular,
+                colour(palette::INK, 0.8),
+                Align::Left,
+                &wait,
+            );
+        }
+    }
 }
 
 fn words(ui: &mut Ui, toasts: &Toasts) {
@@ -232,6 +418,24 @@ mod tests {
         }
         assert_eq!(toasts.0.len(), TOASTS);
         assert_eq!(toasts.0[0].text.en, "15");
+    }
+
+    #[test]
+    fn a_driver_reads_of_the_limits() {
+        let mut driving = DrivingScene {
+            limit: Some(40.0),
+            next: Some((0.0, 1234.0)),
+            ..DrivingScene::default()
+        };
+        let read = |driving: &DrivingScene| -> Vec<String> {
+            lines_of(driving).into_iter().map(|line| line.pl).collect()
+        };
+        let lines = read(&driving);
+        assert_eq!(lines[..3], ["Dozwolone 40", "Stój za 1230 m", "Bez kierunku"]);
+        (driving.limit, driving.next) = (Some(0.0), None);
+        assert_eq!(read(&driving)[0], "Stój: nie ma zgody na jazdę");
+        driving.limit = None;
+        assert_eq!(read(&driving)[0], "Bez kierunku");
     }
 
     #[test]

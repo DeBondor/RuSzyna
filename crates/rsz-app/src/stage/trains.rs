@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use rsz_core::glam::{DVec3, Mat4, Vec3};
 use rsz_core::{Frame, Pose, VehicleId};
-use rsz_model::{Motion, SubmodelId};
+use rsz_model::{Model, Motion, Submodel, SubmodelId};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter, SubmodelState, Surrounding};
 use rsz_render::{MaterialId, ModelId, Renderer};
 use rsz_vfs::UserDir;
@@ -20,7 +20,7 @@ use crate::content::vehicle::VehicleKind;
 use crate::stage::book::Book;
 use crate::stage::objects::surroundings;
 use crate::stage::{Source, cone, ids};
-use crate::world::scene::{PartState, Scene, SceneLamp, VehicleModel, VehicleScene};
+use crate::world::scene::{Below, PartState, Scene, SceneLamp, VehicleModel, VehicleScene};
 
 /// Vehicles are drawn this near, metres.
 const SEEN: f64 = 5000.0;
@@ -212,6 +212,7 @@ fn look_of(
             if part.motion != Motion::None {
                 motions.insert(id, part.motion);
             }
+            move_below(&info.tree, id, &part.below, &mut motions);
             if part.visible.is_none() && part.emission.is_none() {
                 continue;
             }
@@ -247,6 +248,33 @@ fn look_of(
     let mut states: Vec<_> = states.into_values().collect();
     states.sort_by_key(|state| state.submodel);
     (pose, states)
+}
+
+/// Turns the submodels below one which have no names to be called by.
+fn move_below(tree: &Model, id: SubmodelId, below: &Below, motions: &mut HashMap<SubmodelId, Motion>) {
+    let turn = |turns: f32| Motion::Rotate {
+        axis: Vec3::Y,
+        degrees: turns * 360.0,
+    };
+    let children = |id| tree.get(id).map(Submodel::children).unwrap_or_default();
+    match below {
+        Below::Nothing => {}
+        Below::Wiper(turns) => {
+            let arm = children(id).first().copied();
+            let blade = arm.and_then(|arm| children(arm).first().copied());
+            motions.extend([arm, blade].into_iter().flatten().map(|id| (id, turn(*turns))));
+        }
+        Below::Drums(turns) => {
+            for child in children(id) {
+                let digit = tree
+                    .get(*child)
+                    .and_then(|drum| drum.name.chars().next()?.to_digit(10));
+                if let Some(turns) = digit.and_then(|digit| turns.get(digit as usize)) {
+                    motions.insert(*child, turn(*turns));
+                }
+            }
+        }
+    }
 }
 
 /// A lamp of the scene for the renderer. Nothing for one without light.

@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_ai::{Clock, Driver, Drivers, Told};
+use rsz_cab::guide::{Advice, Goal};
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PHYSICS_DT, PlayerId, Pose, VehicleId, WalkerId};
 use rsz_events::{Events, Observer, Passage, TrainPlace};
@@ -28,7 +29,7 @@ use rsz_track::buckle::rail_temperature;
 use rsz_track::{Buckling, Network, Turn};
 use rsz_vehicle::world::{Surroundings, VehicleWorld};
 use rsz_vehicle_def::load::{LOAD_WEIGHTS_FILE, read_load_weights};
-use rsz_walk::WalkInput;
+use rsz_walk::{WalkInput, WalkState};
 use rsz_weather::{Stations, World as Weather};
 
 pub use acts::MOST_ORDER_TEXT;
@@ -648,6 +649,18 @@ impl Simulation {
     pub fn place_person(&mut self, id: WalkerId, frame: Frame, position: DVec3, yaw: f64) {
         self.folk.place(id, frame, position, yaw);
         self.folk.follow(&self.content, &mut self.rail.vehicles, 0.0);
+    }
+
+    /// Where the person of a player is, for a game which walks them itself. It is believed.
+    pub fn show_person(&mut self, player: PlayerId, state: &WalkState) {
+        self.folk.show_own(walker_of(player), state);
+    }
+
+    /// The next thing a player at a desk has to do to get the train ready or moving. None on foot.
+    pub fn advise(&mut self, player: PlayerId, goal: Goal) -> Option<Advice> {
+        let vehicle = self.desks.of_player(player)?;
+        let desk = self.desks.get_mut(vehicle)?;
+        desk.cab.advise(goal, self.rail.vehicles.fleet_mut())
     }
 
     /// Puts a person down at the desk of a cab at once, without a question. They still have to take it.

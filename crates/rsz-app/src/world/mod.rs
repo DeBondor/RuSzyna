@@ -2,19 +2,21 @@
 //! The line between the game and what runs behind it.
 //!
 //! The game draws a [`Scene`], hears it, lets the player walk in it, and passes on what the player does as an [`Act`]. Behind the
-//! line there is a [`World`]: a scenery at rest ([`still::StillWorld`]), or a simulation. Nothing else of it is known here, and
-//! it knows nothing of windows, keys or graphics.
+//! line there is a [`World`]: a simulation ([`running::RunningWorld`]), or a scenery at rest ([`still::StillWorld`]). Nothing else of
+//! it is known here, and it knows nothing of windows, keys or graphics.
 //!
 //! A [`runner::Runner`] steps the world by [`PHYSICS_DT`](rsz_core::PHYSICS_DT) and moves the player on foot after each step, as the player's own
 //! computer decides about their person. [`thread::WorldThread`] does that on a thread of its own and keeps the last scenes, so
 //! that a picture is drawn between two of them.
 //!
-//! To put a simulation here: implement [`World`] and [`WorldMaker`], and give the maker to the game as
+//! To put another world here: implement [`World`] and [`WorldMaker`], and give the maker to the game as
 //! [`Begin::maker`](crate::game::Begin::maker), which [`shell::start::begin`](crate::shell::start::begin) fills in. The maker runs on
 //! the thread of the loading and gets all that was read.
 
 pub mod blend;
+pub mod looks;
 pub mod runner;
+pub mod running;
 pub mod scene;
 pub mod standing;
 pub mod still;

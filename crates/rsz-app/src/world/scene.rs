@@ -42,6 +42,8 @@ pub struct Scene {
     pub drives: bool,
     /// The cab the player drives in, for the devices on their own desk.
     pub cab: Option<Arc<CabScene>>,
+    /// The numbers a driver goes by, and what to do next.
+    pub driving: Option<Arc<DrivingScene>>,
     /// The player's own person; the runner fills it in.
     pub player: Option<PlayerScene>,
 }
@@ -55,6 +57,42 @@ pub struct CabScene {
     pub desk: Option<rsz_input::DeskState>,
     /// How the vehicle moves, for a seat on a moving platform. Its time is that of the scene.
     pub motion: Option<rsz_input::MotionState>,
+}
+
+/// What the panel of the driver shows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DrivingScene {
+    /// km/h.
+    pub speed: f64,
+    /// The speed allowed now by signals, signs and the track, km/h. Nothing when there is no limit.
+    pub limit: Option<f64>,
+    /// The next limit when it is lower, km/h, and how far it is, metres.
+    pub next: Option<(f64, f64)>,
+    /// Pressure in the brake pipe, in the brake cylinders and in the main reservoir, bar.
+    pub pressures: [f64; 3],
+    /// The numbers of the throttle.
+    pub throttle: [i32; 2],
+    /// The handle of the train brake.
+    pub brake: f64,
+    /// The brake of the locomotive, 0 to 10, where there is one.
+    pub independent_brake: Option<f64>,
+    /// 1 forwards, -1 backwards, 0 neither.
+    pub direction: i32,
+    /// What to do next to get moving.
+    pub advice: Option<AdviceScene>,
+}
+
+/// The next thing to do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdviceScene {
+    /// The step in a few words.
+    pub name: Message,
+    /// Why.
+    pub why: Message,
+    /// The command which does it, and whether its key is held. Nothing: one waits.
+    pub command: Option<(rsz_input::Command, bool)>,
+    /// What stands in the way, or is waited for.
+    pub obstacles: Vec<Message>,
 }
 
 /// A vehicle.
@@ -80,9 +118,10 @@ pub struct VehicleScene {
 }
 
 /// Which model of a vehicle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum VehicleModel {
     /// The one seen from outside.
+    #[default]
     Main,
     /// The simple interior.
     Interior,
@@ -107,6 +146,33 @@ pub struct PartState {
     pub visible: Option<bool>,
     /// How strongly it shines, 0 to 1.
     pub emission: Option<f32>,
+    /// What those below it do on their own.
+    pub below: Below,
+}
+
+impl Default for PartState {
+    fn default() -> Self {
+        Self {
+            model: VehicleModel::Main,
+            submodel: "".into(),
+            motion: Motion::None,
+            visible: None,
+            emission: None,
+            below: Below::Nothing,
+        }
+    }
+}
+
+/// What the submodels below one do, which have no names of their own to be called by.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Below {
+    /// Nothing but to go with it.
+    #[default]
+    Nothing,
+    /// A wiper: the first one below it is turned round its `y` axis by so many turns, and so is the first one below that.
+    Wiper(f32),
+    /// The drums of a number: the one whose name begins with a digit is turned round its `y` axis by the turns at the place of the digit.
+    Drums([f32; 10]),
 }
 
 /// A lamp, with its place and direction in the frame of what it belongs to.

@@ -322,6 +322,71 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Vehicle {place} of {all}",
         "Pojazd {place} z {all}",
     ),
+    ("look.speed", "Goes {speed} km/h", "Jedzie {speed} km/h"),
+    ("look.driven_by_person", "Driven by a player", "Prowadzi gracz"),
+    (
+        "look.driven_by_computer",
+        "Driven by the computer",
+        "Prowadzi komputer",
+    ),
+    // driving
+    (
+        "say.cab_taken",
+        "You drive this train now.",
+        "Teraz ty prowadzisz ten pociąg.",
+    ),
+    (
+        "say.cab_left",
+        "You left the controls. The train stays as you left it.",
+        "Odchodzisz od pulpitu. Pociąg zostaje tak, jak go zostawiasz.",
+    ),
+    (
+        "say.no_controls",
+        "There are no controls at this seat.",
+        "Przy tym miejscu nie ma pulpitu.",
+    ),
+    ("hint.horn", "Horn", "Syrena"),
+    ("drive.unit", "km/h", "km/h"),
+    ("drive.limit", "Allowed {speed}", "Dozwolone {speed}"),
+    (
+        "drive.stop",
+        "Stop: no leave to go",
+        "Stój: nie ma zgody na jazdę",
+    ),
+    (
+        "drive.next",
+        "{speed} km/h in {distance} m",
+        "{speed} km/h za {distance} m",
+    ),
+    ("drive.stop_in", "Stop in {distance} m", "Stój za {distance} m"),
+    (
+        "drive.throttle",
+        "Controller {main} / {second}",
+        "Nastawnik {main} / {second}",
+    ),
+    ("drive.brake", "Train brake {brake}", "Hamulec pociągu {brake}"),
+    (
+        "drive.independent",
+        "Locomotive brake {brake}",
+        "Hamulec lokomotywy {brake}",
+    ),
+    (
+        "drive.pipe",
+        "Brake pipe {pressure} bar",
+        "Przewód główny {pressure} bar",
+    ),
+    (
+        "drive.cylinder",
+        "Brake cylinders {pressure} bar",
+        "Cylindry hamulcowe {pressure} bar",
+    ),
+    ("drive.forward", "Forwards", "Do przodu"),
+    ("drive.backward", "Backwards", "Do tyłu"),
+    ("drive.neutral", "No direction", "Bez kierunku"),
+    ("drive.next_step", "What to do now", "Co teraz zrobić"),
+    ("drive.press", "press", "naciśnij"),
+    ("drive.hold", "hold", "przytrzymaj"),
+    ("drive.wait", "Wait a moment", "Poczekaj chwilę"),
     // faults
     ("fault.title", "This can't be played", "Nie da się zagrać"),
     (

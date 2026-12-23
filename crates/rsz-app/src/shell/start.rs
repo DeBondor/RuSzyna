@@ -19,7 +19,7 @@ use crate::game::{Begin, Setup};
 use crate::shell::args::Args;
 use crate::shell::{headless, log, window};
 use crate::text::say;
-use crate::world::still::StillMaker;
+use crate::world::running::RunningMaker;
 
 /// The version, for the marks of a run.
 pub const BUILD: &str = env!("CARGO_PKG_VERSION");
@@ -137,9 +137,11 @@ pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Messag
     tracing::info!("the scenery {scenery} from {}", game.display());
     let addons = args.safe_mode.unwrap_or_default() < SafeMode::WithoutAddons;
     let (overlay, own_folders) = (args.overlay.clone(), folders.cloned());
-    let maker = StillMaker {
+    let maker = RunningMaker {
         vehicle: args.vehicle.clone(),
         on_foot: args.on_foot,
+        player: args.player.clone(),
+        cache: folders.map(|folders| folders.cache.clone()),
     };
     Ok(Begin {
         files: Box::new(move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons)),

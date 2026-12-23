@@ -5,8 +5,8 @@ A free railway simulator in Rust. Drive a train, leave the cab and walk through 
 [Status](#status) · [Coverage](#coverage) · [Physics](#physics) · [Speed](#speed) · [Cost](#cost) · [Build](#build) · [Plan](docs/PLAN.md)
 
 > [!NOTE]
-> Early development. The game opens, loads a scenery and lets you walk around in it. Trains stand still in its window until the
-> simulation is joined.
+> Early development. The game opens, loads a scenery, and trains drive in it by their timetables. You can walk around, sit down in a
+> cab and drive; a panel names the next thing to do and its key. The trains make no sound yet.
 
 RuSzyna's engine is a port of the [MaSzyna](https://github.com/MaSzyna-EU07/maszyna) engine (C++, MPL-2.0). The name, the launcher,
 the vehicles and the test line in this repository are its own. It can also play the content of a MaSzyna installation you already

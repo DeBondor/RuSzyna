@@ -1,8 +1,8 @@
 # rsz-app
 
 The game: `ruszyna-game`. Its window and its loop, the reading of a scenery, what of it is on the graphics card, the player on foot,
-the cameras, the interface, the weather and the sounds of the player. What a railway does is behind a narrow line, `world::World`; at
-present a scenery at rest stands there, and the simulation (rsz-sim) takes its place.
+the cameras, the interface, the weather and the sounds of the player. What a railway does is behind a narrow line, `world::World`:
+the simulation of `rsz-sim`, or for tests of the picture alone a scenery at rest.
 
 ```
  shell ─ window or pictures without one, command line, log
@@ -10,7 +10,7 @@ present a scenery at rest stands there, and the simulation (rsz-sim) takes its p
  game ─ states, menus, settings, sound, interface (ui, screens)
    │
  play ─ camera, hands of the player ──► Order ──► world::thread ─ world::runner ─ 100 steps a second
-   │                                   ◄── Arc<Scene> ──┘          ├─ World     (still::StillWorld, or a simulation)
+   │                                   ◄── Arc<Scene> ──┘          ├─ World     (running::RunningWorld over rsz-sim, or still::StillWorld)
  stage ─ what is near is on the card                               └─ Walking   (rsz-walk, the player on foot)
    │
  content ─ a scenery read: files, terrain, models, tracks, vehicles
@@ -57,16 +57,23 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
 | `shell` | window, pacing of the frames, a lost card, the log, `--headless-frames`. |
 
-`tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),
+`tests/running.rs` sits down in a locomotive and drives it off by nothing but the keys the panel names; with `-- --ignored` it does the same
+in four vehicles of an installation. `tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),
 `tests/installation.rs` reads sceneries of an installation (`-- --ignored`; `RSZ_SCENERY` names others, `RSZ_SCRATCH` a folder for the
 temporary files).
 
-## Putting the simulation behind the line
+## The simulation behind the line
 
-1. Implement `world::World` (`step`, `act`, `know_form`, `show`, `take_news`, `pace`) and `world::WorldMaker::make(content, watch)`,
-   which gives a `Made { world, sound, start }`. `still.rs` is the example, `standing::place_all` puts the trains on the tracks,
-   `weather::begin_weather` and `weather::weather_scene` do the weather.
-2. Give the maker in `shell::start::begin` in the place of `StillMaker`. Nothing else in this crate has to know.
+`world::running` has it. The simulation reads the scenery for itself, since it keeps other things of it than the picture does, and gets
+the weather and the forms people walk in from the game. One of its frames is two steps of the runner; the step between shows the trains
+half way. The runner walks the player, and the simulation is only shown where they are. Who sits down on the seat of a driver takes the
+cab, who gets up leaves it. `Scene::driving` is the panel of the driver, with the advice of `rsz_cab::Cab::advise`.
+
+Rules of the line, for whoever changes it or puts another world there (`shell::start::begin` chooses the maker):
+
+1. A world implements `world::World` (`step`, `act`, `know_form`, `show`, `take_news`, `pace`) and `world::WorldMaker::make(content, watch)`,
+   which gives a `Made { world, sound, start }`. `still.rs` is the simplest example.
+2. Nothing else in this crate has to know what runs there.
 3. `Content` has what a simulation needs: `entries` (events, memory cells, launchers in the order of the text), `network` with their
    numbers, `roads`, `wires`, `trains` with the definitions read (`VehicleKind::def`), `weather`, `places.models`, `seed`. The models
    have as `InstanceId` their place among the models of the scenery, the events and cells the one `content::names` gives.
@@ -101,9 +108,13 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
 
 ## Missing
 
-- **The simulation**: trains stand, signals and switches stay as the scenery has them, events don't run. Doors open by hand.
-- Driving aid, timetable window with the card of the SKSRJ, task and texts of a scenario, hints of the next step, taking over another train,
-  map, list of stations, difficulty: they show or change what only the simulation has.
+- **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): the trains, the cabs and the events of
+  the scenery make no sounds yet, and nobody speaks. The blades of switches are drawn as they lay at the start. The screens in cabs are
+  dark, their compartments and cabs aren't lit inside. The animals are left out, since they aren't drawn. Models which are animated
+  by a file of their own (`.vmd`) stand still.
+- Saving a drive, the difficulty (it is the usual one), the driving log at the end, coupling by keys other than those of the original.
+- Timetable window with the card of the SKSRJ, task and texts of a scenario, map, list of stations: they show what only the simulation
+  has.
 - Playing together: `--host` and `--join` are refused with a word to the player.
 - Captions come from files spoken through the sound of the world; the game itself says nothing yet.
 - Not drawn: overhead lines by types (`rsz_track::catenary`) and the new shapes of rails and switches (`rsz_track::look`), which were being

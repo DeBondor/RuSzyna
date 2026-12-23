@@ -65,6 +65,8 @@ pub struct Person {
     accident: Option<f64>,
     /// Put into the world, and there is no ground yet: they don't fall.
     waits: bool,
+    /// The game of the player walks them on its own ground: they need none here.
+    shown: bool,
     checker: Option<Checker>,
     animator: Animator,
     avatar: Avatar,
@@ -127,6 +129,7 @@ impl Folk {
                 home: (position, yaw),
                 accident: None,
                 waits: true,
+                shown: false,
                 checker: player.remote.then(|| Checker::new(walker.state())),
                 animator: Animator::new(),
                 avatar: Avatar::default(),
@@ -233,6 +236,7 @@ impl Folk {
         let state = walker.state();
         if let Some(person) = self.persons.get_mut(&id) {
             person.waits = frame == Frame::World;
+            person.shown = false;
             person.animator = Animator::new();
             if frame == Frame::World {
                 person.home = (position, yaw);
@@ -296,6 +300,11 @@ impl Folk {
         }
     }
 
+    /// The doors opened by hand.
+    pub fn doors(&self) -> &Doors {
+        &self.doors
+    }
+
     /// Where the feet of somebody are in the world.
     pub fn feet(&self, id: WalkerId) -> Option<DVec3> {
         self.people.get(id)?.feet_in_world(&self.world)
@@ -313,6 +322,14 @@ impl Folk {
         person.waits = false;
         self.people.set_guest(id, state);
         Ok(())
+    }
+
+    /// Where the game which walks the person of its player itself has them. They walk on its ground, so none is made here for them.
+    pub fn show_own(&mut self, id: WalkerId, state: &WalkState) {
+        self.show_unchecked(id, state);
+        if let Some(person) = self.persons.get_mut(&id) {
+            person.shown = true;
+        }
     }
 
     /// Where another machine has a person, without a question: on the machine of another player, who is told by the host.
@@ -446,12 +463,16 @@ impl Folk {
             }
         }
         // ground for those who stand on it, or who could step down onto it
-        let on_foot = self.people.iter().filter(|(_, walker)| match walker.frame {
-            Frame::World => true,
-            Frame::Vehicle(id) => vehicles
-                .fleet()
-                .vehicle(id)
-                .is_some_and(|body| body.state.body.velocity.abs() < 12.0),
+        let on_foot = self.people.iter().filter(|(id, walker)| {
+            let is_shown = self.persons.get(id).is_some_and(|person| person.shown);
+            let is_near = match walker.frame {
+                Frame::World => true,
+                Frame::Vehicle(id) => vehicles
+                    .fleet()
+                    .vehicle(id)
+                    .is_some_and(|body| body.state.body.velocity.abs() < 12.0),
+            };
+            is_near && !is_shown
         });
         let feet: Vec<DVec3> = on_foot
             .filter_map(|(_, walker)| walker.feet_in_world(&self.world))
