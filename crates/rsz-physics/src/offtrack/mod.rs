@@ -2,16 +2,27 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/derailmotion.h, vehicle/derailmotion.cpp
 //! A vehicle on the ground beside the track. **Part E.**
 //!
-//! What is to be ported into this directory is `vehicle/derailmotion.*`: the motion of the body (`derail_motion::body`, whose
-//! numbers are in [`state`]), its departure from the track, the contacts of two bodies, the ground as a mesh of triangles and
-//! the bed of a track. The scenery side of it (`vehicle/dynamic/offtrack.cpp`: which triangles, which neighbours) belongs to
-//! `rsz-vehicle`, which gives the ground as a [`Ground`] and calls [`step`] through [`crate::Fleet::with_turn`] once a frame,
+//! - [`body`]: the motion of the body, whose numbers are in [`state`],
+//! - [`departure`]: how it leaves the track, the scatter between one vehicle and the next, how far it slides,
+//! - [`contact`]: the contacts of two bodies, by their buffers and by their sides,
+//! - [`ground`]: the ground as a mesh of triangles, and the bed of a track.
+//!
+//! The scenery side of it (`vehicle/dynamic/offtrack.cpp`: which triangles, which neighbours) belongs to `rsz-vehicle`, which
+//! gives the ground as a [`Ground`] and calls [`begin`] and [`step`] through [`crate::Fleet::with_turn`], [`step`] once a frame
 //! after the vehicles moved.
 
+pub mod body;
+pub mod contact;
+pub mod departure;
+pub mod ground;
 pub mod state;
+mod vector;
 
 use glam::DVec3;
+use rsz_core::End;
 
+use crate::fleet::Turn;
+use crate::state::VehicleState;
 use crate::unported::unported;
 pub use state::LeavingCause;
 use state::{BodyShape, OffTrackState, Scatter};
@@ -63,19 +74,45 @@ pub(crate) fn initial() -> OffTrackState {
     OffTrackState::default()
 }
 
+/// The friction along the way it goes, of its weight, for [`crate::step::compute_total_force`]. Only asked of a vehicle off its
+/// track.
+pub fn friction(turn: &mut Turn<'_, '_>) -> f64 {
+    turn.state().off_track.friction()
+}
+
+/// The vehicle leaves the rails ([`OffTrackState::begin`]), with the ends it crushed already.
+pub fn begin(
+    turn: &mut Turn<'_, '_>,
+    start: &Start,
+    shape: &BodyShape,
+    ground: &dyn Ground,
+    scatter: &Scatter,
+) {
+    let state = turn.state_mut();
+    state.off_track.begin(start, shape, ground, scatter);
+    show_crush(state);
+}
+
+/// The step of a vehicle on the ground: it went a distance \[m\] along the way it goes and has the speed \[m/s\] at the end
+/// ([`OffTrackState::step`]). The forces of its couplings are given before by [`OffTrackState::load_ends`].
+pub fn step(turn: &mut Turn<'_, '_>, dt: f64, distance: f64, speed: f64, ground: &dyn Ground) {
+    turn.state_mut().off_track.step(dt, distance, speed, ground);
+}
+
+/// The body is as much shorter as its ends are crushed.
+pub(crate) fn show_crush(state: &mut VehicleState) {
+    let crush = |end| state.couplers[end].crush;
+    let (front, rear) = (crush(End::Front), crush(End::Rear));
+    state.off_track.set_crushed(front, rear);
+}
+
 unported! {
-    steps {
-        /// The friction along the way it goes, of its weight, for [`crate::step::compute_total_force`]. Only asked of a vehicle
-        /// off its track.
-        "derailmotion.cpp: friction" fn friction() -> f64 = 0.0;
-        /// The vehicle leaves the rails.
-        "derailmotion.cpp: begin" fn begin(start: &Start, shape: &BodyShape, ground: &dyn Ground, scatter: &Scatter) -> () = ();
-        /// The step of a vehicle on the ground: it went a distance \[m\] along the way it goes and has the speed \[m/s\] at the end.
-        /// The forces of its couplings are in [`OffTrackState::ends`].
-        "derailmotion.cpp: step" fn step(dt: f64, distance: f64, speed: f64, ground: &dyn Ground) -> () = ();
-    }
+    steps {}
     commands {}
 }
+
+#[cfg(test)]
+mod motion_tests;
 
 #[cfg(test)]
 mod tests {

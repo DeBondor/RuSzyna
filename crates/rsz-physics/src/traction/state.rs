@@ -156,6 +156,14 @@ state! {
         pub resistor_fan_revolutions: f64,
         /// The fans of the resistors are switched on by hand (`rventForceOn`).
         pub resistor_fans_forced: bool,
+        /// How long the current of a series motor has been over the threshold of the overload relay \[s\] (`Vhyp`). The
+        /// original keeps it in a field of the diesels, which starts from 1: a motor overloaded in its very first step trips at
+        /// once.
+        pub overload_time: f64 = 1.0,
+        /// The current of the excitation of the ED brake of series motors \[A\] (`Vadd`), which starts from 1 as well.
+        pub brake_excitation: f64 = 1.0,
+        /// How much of the energy of the ED brake of induction motors goes to the resistors, 0 to 1 and over (`Vadd`).
+        pub resistor_share: f64 = 1.0,
         /// The regulator of the ED brake.
         pub tuhex: Tuhex,
         /// The blowers of the motors, of the front and of the rear bogie (`MotorBlowers`).

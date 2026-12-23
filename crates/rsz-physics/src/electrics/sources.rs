@@ -7,6 +7,7 @@ use rsz_vehicle_def::fiz::SourceKind;
 use super::train_line::trainset_high_voltage;
 use crate::fleet::Turn;
 use crate::state::VehicleState;
+use crate::traction::num::max;
 use crate::types::TractionMode;
 
 /// The traction selector of a dual-mode vehicle is on the generator set (`GensetSelected`).
@@ -26,7 +27,7 @@ pub fn traction_source_voltage(state: &VehicleState) -> f64 {
 
 /// The voltage the traction gets, from the source of the vehicle or through the train \[V\] (`TractionSupplyVoltage`).
 pub fn traction_supply_voltage(turn: &Turn<'_, '_>) -> f64 {
-    trainset_high_voltage(turn).max(traction_source_voltage(turn.state()))
+    max(trainset_high_voltage(turn), traction_source_voltage(turn.state()))
 }
 
 /// The voltage under which the line breaker opens \[V\] (`TractionSupplyMinVoltage`).

@@ -38,6 +38,8 @@ mod revolutions;
 pub mod rows;
 pub mod state;
 pub mod steam;
+#[cfg(test)]
+mod tests;
 
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;

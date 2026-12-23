@@ -15,6 +15,7 @@ use crate::definition::VehicleDefinition;
 use crate::fleet::{Own, Turn};
 use crate::state::VehicleState;
 use crate::traction;
+use crate::traction::num::max;
 use crate::traction::state::LineBreaker;
 use crate::types::{Damage, Faults, Scope};
 
@@ -60,8 +61,8 @@ pub fn mains_check(turn: &mut Turn<'_, '_>, dt: f64) {
         electrics.genset.voltage
     } else {
         match definition.fiz.power.engine.kind {
-            SourceKind::CurrentCollector => electrics.pantograph_circuit.supply_voltage.max(0.0),
-            SourceKind::Accumulator => electrics.low_voltage.voltage_24v.max(0.0),
+            SourceKind::CurrentCollector => max(0.0, electrics.pantograph_circuit.supply_voltage),
+            SourceKind::Accumulator => max(0.0, electrics.low_voltage.voltage_24v),
             _ => 0.0,
         }
     };

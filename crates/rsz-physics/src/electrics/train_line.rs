@@ -13,6 +13,7 @@ use super::sources::{induction_braking_factor, main_circuit_powered, traction_so
 use crate::couplers::state::{PowerCoupling, PowerLine};
 use crate::fleet::Turn;
 use crate::state::VehicleState;
+use crate::traction::num::max;
 use crate::types::CouplingSet;
 
 /// The voltage from which a vehicle counts as a source \[V\].
@@ -73,7 +74,7 @@ fn own_high_voltage(turn: &Turn<'_, '_>) -> f64 {
         };
     }
     if definition.has_collectors() {
-        voltage = voltage.max(traction_source_voltage(state));
+        voltage = max(voltage, traction_source_voltage(state));
     }
     voltage
 }
@@ -109,11 +110,11 @@ fn pass_voltage(turn: &mut Turn<'_, '_>, line: PowerLine, own: f64, source: bool
         power.live = false;
         power.local = source;
         if let Some(received) = received {
-            power.voltage = power.voltage.max(received - drop);
+            power.voltage = max(power.voltage, received - drop);
             power.live = received > LIVE && present;
         }
         if source {
-            power.voltage = power.voltage.max(own - drop);
+            power.voltage = max(power.voltage, own - drop);
             power.live |= own > LIVE && fed;
         }
     }
@@ -189,7 +190,7 @@ pub fn trainset_voltage(turn: &Turn<'_, '_>, kinds: Couplings) -> f64 {
             0.0
         }
     };
-    at(End::Front).max(at(End::Rear))
+    max(at(End::Front), at(End::Rear))
 }
 
 /// The voltage the train gives through the cables of the high voltage, and with the heating switched on through those of the
@@ -200,7 +201,7 @@ pub fn trainset_high_voltage(turn: &Turn<'_, '_>) -> f64 {
     } else {
         0.0
     };
-    trainset_voltage(turn, Couplings::HIGH_VOLTAGE).max(heating)
+    max(trainset_voltage(turn, Couplings::HIGH_VOLTAGE), heating)
 }
 
 /// Whether the heating is fed by the electricity of the train (`HeatingPowerSource.PowerType` of a power cable).

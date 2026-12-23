@@ -10,6 +10,7 @@ use crate::commands::relay::send_ctrl_to_next;
 use crate::commands::{CommandError, CommandResult, WireCommand};
 use crate::definition::VehicleDefinition;
 use crate::fleet::{Own, Turn};
+use crate::traction::num::{clamp, max, min};
 use crate::state::VehicleState;
 
 /// The speed control in the frame, into [`super::state::SpeedControlState::limit`] (`CheckSpeedCtrl`).
@@ -22,7 +23,7 @@ pub fn check_speed_ctrl(turn: &mut Turn<'_, '_>, dt: f64) {
     let speed_control = &mut state.controllers.speed_control;
     if kind == EimController::Direct {
         // the controller chooses the power it may use
-        speed_control.desired_power = state.controllers.integrated.demand.max(0.0);
+        speed_control.desired_power = max(state.controllers.integrated.demand, 0.0);
     }
     let mut most_power = speed_control.desired_power;
     if matches!(kind, EimController::Elf | EimController::List) {
@@ -92,9 +93,9 @@ fn regulate(definition: &VehicleDefinition, state: &mut VehicleState, dt: f64, m
     if control.manual_override && *demand > 0.0009 {
         *demand = 1.0;
     }
-    let error = (control.speed + config.offset).max(0.0) - velocity;
+    let error = max(control.speed + config.offset, 0.0) - velocity;
     let gain = if error > 0.0 { config.gain_p_drive } else { config.gain_p_brake };
-    let mut proportional = (gain * error).clamp(-1.2, 1.0);
+    let mut proportional = clamp(gain * error, -1.2, 1.0);
     // a retarder brakes well only at speed
     let retarder_rests =
         definition.engine() != EngineKind::DieselEngine || velocity < config.brake_intervention_velocity;
@@ -125,7 +126,7 @@ fn regulate(definition: &VehicleDefinition, state: &mut VehicleState, dt: f64, m
         control.limit + config.power_up_speed * dt,
     );
     if velocity < config.full_power_velocity {
-        control.limit = control.limit.min(config.initial_power);
+        control.limit = min(control.limit, config.initial_power);
     }
     if velocity < config.start_velocity && controllers.main < definition.fiz.control.main_positions {
         control.limit = 0.0;
@@ -206,7 +207,7 @@ pub fn speed_ctrl_inc(turn: &mut Turn<'_, '_>) -> CommandResult {
     let config = &turn.definition().fiz.control.speed_control;
     let highest = config.max_velocity;
     Ok(set_speed(turn, |speed, step| {
-        (((speed / step).floor() + 1.0) * step).min(highest)
+        min(((speed / step).floor() + 1.0) * step, highest)
     }))
 }
 
@@ -215,7 +216,7 @@ pub fn speed_ctrl_dec(turn: &mut Turn<'_, '_>) -> CommandResult {
     let config = &turn.definition().fiz.control.speed_control;
     let lowest = config.min_velocity;
     Ok(set_speed(turn, |speed, step| {
-        (((speed / step).ceil() - 1.0) * step).max(lowest)
+        max(((speed / step).ceil() - 1.0) * step, lowest)
     }))
 }
 
@@ -242,7 +243,7 @@ pub fn speed_ctrl_power_inc(turn: &mut Turn<'_, '_>) -> CommandResult {
     if *power == config.max_power {
         return Ok(false);
     }
-    *power = (*power + config.power_step).min(config.max_power);
+    *power = min(*power + config.power_step, config.max_power);
     Ok(true)
 }
 
@@ -257,6 +258,6 @@ pub fn speed_ctrl_power_dec(turn: &mut Turn<'_, '_>) -> CommandResult {
     if *power == config.min_power {
         return Ok(false);
     }
-    *power = (*power - config.power_step).max(config.min_power);
+    *power = max(*power - config.power_step, config.min_power);
     Ok(true)
 }

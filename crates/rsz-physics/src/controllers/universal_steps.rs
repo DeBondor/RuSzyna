@@ -4,6 +4,8 @@
 
 use rsz_vehicle_def::fiz::UniversalPosition;
 
+use crate::traction::num::{clamp, max, min};
+
 /// How near two demands are the same.
 const SAME: f64 = 1e-9;
 
@@ -11,9 +13,9 @@ const SAME: f64 = 1e-9;
 fn next_step(value: f64, limit: f64, step: f64) -> f64 {
     const EPSILON: f64 = 1e-6;
     if limit > value {
-        (((value / step + EPSILON).floor() + 1.0) * step).min(limit)
+        min(((value / step + EPSILON).floor() + 1.0) * step, limit)
     } else {
-        (((value / step - EPSILON).ceil() - 1.0) * step).max(limit)
+        max(((value / step - EPSILON).ceil() - 1.0) * step, limit)
     }
 }
 
@@ -68,5 +70,5 @@ pub fn stepped(
     } else {
         (position.min, position.max)
     };
-    value.max(lowest).min(highest)
+    clamp(value, lowest, highest)
 }

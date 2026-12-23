@@ -16,6 +16,7 @@ use crate::air::levers::local_brake_ratio;
 use crate::electrics;
 use crate::fleet::{Own, Turn};
 use crate::traction;
+use crate::traction::num::{clamp, max, min};
 use crate::types::{INDEPENDENT_BRAKE_STEPS, Side};
 
 /// How fast the positions of [`EimController::Pace`] move the demand \[1/s\].
@@ -44,7 +45,7 @@ pub fn check_eimic(turn: &mut Turn<'_, '_>, dt: f64) {
 
 /// A value within two bounds. Of bounds which cross, as those of a definition may, the upper one counts (`safe_clamp`).
 pub(super) fn within(value: f64, low: f64, high: f64) -> f64 {
-    value.max(low).min(high)
+    min(max(value, low), high)
 }
 
 /// How hard the levers of the brakes ask to brake, 0 to 1. A lever of the ED brake of its own fades with the speed, as the
@@ -57,7 +58,7 @@ fn brake_demand(turn: &mut Turn<'_, '_>) -> f64 {
     let braking = &turn.definition().fiz.induction.braking;
     let (off, full) = (braking.off_speed, braking.full_speed);
     if full > off + 0.001 {
-        demand * ((turn.state().body.speed - off) / (full - off)).clamp(0.0, 1.0)
+        demand * clamp((turn.state().body.speed - off) / (full - off), 0.0, 1.0)
     } else {
         demand
     }
@@ -93,7 +94,7 @@ fn from_position(turn: &mut Turn<'_, '_>, braking: f64) {
         }
     }
     if demand > 0.001 && controllers.speed_control.active {
-        demand = demand.max(control.speed_control.min_power);
+        demand = max(demand, control.speed_control.min_power);
     }
     integrated.demand = demand;
 }
@@ -287,12 +288,12 @@ fn traxx_brake(turn: &mut Turn<'_, '_>, dt: f64) {
     }
     if lever > 0.6 {
         *brake += dt * TRAXX_BRAKE_PACE;
-        *brake = brake.max(brakes.cylinder_pressure / highest);
+        *brake = max(*brake, brakes.cylinder_pressure / highest);
     } else if *brake < brakes.distributor.electrodynamic_pressure() / highest {
         // the lever holds what there is, unless the train brake has more
         *brake = 0.0;
     }
-    *brake = brake.clamp(0.0, 1.0);
+    *brake = clamp(*brake, 0.0, 1.0);
     if *brake > 0.04 && integrated.demand > 0.0 {
         integrated.demand = 0.0;
     }
@@ -325,6 +326,6 @@ fn limit(turn: &mut Turn<'_, '_>) {
     *demand = within(*demand, -1.0, if power { highest } else { 0.0 });
     // the train protection takes the traction away, the brake stays
     if state.security.protection.atp.demand().traction_cut_off {
-        *demand = demand.min(0.0);
+        *demand = min(*demand, 0.0);
     }
 }
