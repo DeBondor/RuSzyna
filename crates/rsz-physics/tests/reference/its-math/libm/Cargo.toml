@@ -1,0 +1,10 @@
+[package]
+name = "libm"
+version = "0.2.16"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[features]
+default = ["arch"]
+arch = []

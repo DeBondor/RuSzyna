@@ -8,8 +8,8 @@ The models which stand alone are in other crates (`rsz-dynamics`, `rsz-brakes`, 
 become a vehicle. It knows no scenery, no files, no clock and no sound: the world gives plain values and gets distances and
 events back.
 
-The layout, the frame, the body, the couplers and the parts A to E below are written. What is missing says so, see
-[Missing](#missing).
+All of the original is written, but for what [Missing](#missing) lists, and gives the same bits as the original where both use the
+same math functions: see [Comparing with the original](#comparing-with-the-original).
 
 ## How to use it
 
@@ -90,25 +90,24 @@ in one call, after 256 vehicles in the next step.
 **Events.** Bits of sounds and flags polled by others are `Event`s here: a sound to start, a coupler which broke, a derailment,
 a message with the key of its text. An event which already waits isn't added again, as a bit can be set only once.
 
-## Who writes what
+## Where what is
 
-Each part has its own files. Nobody edits a file of another part; what is needed there is reported.
-
-| Part | Files | From the C++ |
+| Files | What | From the C++ |
 |---|---|---|
-| **A** traction and motors | `src/traction/` | `traction.cpp`, `drive.*`, `seriesmotor.h`, `inductionmotor.h`, `maincircuit.h`, `excitationprotection.h`, `shunt*relay.h`, `dieselelectriccircuits.cpp`, `dieselelectricmaincircuit.h`, `groupedmotors/`, `sm41/`, `sp32/`, `st43/`, `st44/` |
-| **B** controllers and electrics | `src/controllers/`, `src/electrics/` | `controllers.cpp`, `electrics.cpp`, `lowvoltage.h`, `pantographs.h`, `motordisconnector.h`, `vehicle/fieldshunting.*` |
-| **C** diesel and steam | `src/diesel/` | `diesel.cpp`, `selective.cpp`, `dieselengine.h`, `dieselgenerator.*`, `dieselgovernor.*`; links `rsz_dynamics::diesel_cooling` and `rsz-steam` |
-| **D** air and brakes | `src/air/` | `pneumatics.cpp`, `airsupply.h`, `braking.h`, `hosetrains.h`; links `rsz-brakes` with its `ConsistBlending` |
-| **E** the rest | `src/doors/`, `src/cab/`, `src/commands/run.rs`, `src/collisions/`, `src/security/`, `src/load/`, `src/road/`, `src/offtrack/` | `doors.cpp`, `cab.cpp`, `wipers.*`, `commands.cpp`, `collisions.cpp`, `bufferstops.cpp`, `securitysystem.cpp`, `atp.cpp`, `roadsimple.cpp`, `vehicle/derailmotion.*` |
-| the layout, done | everything else in `src/`: `types/`, `definition/`, `state.rs`, `vehicle.rs`, `fleet/`, `step.rs`, `input.rs`, `event.rs`, `settings.rs`, `rig.rs`, `unported.rs`, `body/`, `couplers/`, `commands/{mod,entry,relay,wire}.rs`; `tests/support/`, `README.md`, `Cargo.toml` | `vehicle.h`, `vehicletypes.h`, `vehiclecommand.h`, `setup.cpp`, `body.cpp`, `couplers.cpp`, the frame of `vehicletable.cpp` and `update.cpp` |
+| `src/traction/` | the circuits, the motors, the gauges | `traction.cpp`, `drive.*`, `seriesmotor.h`, `inductionmotor.h`, `maincircuit.h`, `excitationprotection.h`, `shunt*relay.h`, `dieselelectriccircuits.cpp`, `dieselelectricmaincircuit.h`, `groupedmotors/`, `sm41/`, `sp32/`, `st43/`, `st44/` |
+| `src/controllers/`, `src/electrics/` | the controllers, the speed control, the supply, the lights | `controllers.cpp`, `electrics.cpp`, `lowvoltage.h`, `pantographs.h`, `motordisconnector.h`, `vehicle/fieldshunting.*` |
+| `src/diesel/` | the engines which burn something, their heat, their protections | `diesel.cpp`, `selective.cpp`, `dieselengine.h`, `dieselgenerator.*`, `dieselgovernor.*`; links `rsz_dynamics::diesel_cooling` and `rsz-steam` |
+| `src/air/` | the compressor, the pipes, the hoses, the brakes | `pneumatics.cpp`, `airsupply.h`, `braking.h`, `hosetrains.h`; links `rsz-brakes` with its `ConsistBlending` |
+| `src/doors/`, `src/cab/`, `src/collisions/`, `src/security/`, `src/load/`, `src/road/`, `src/offtrack/` | the rest of the vehicle | `doors.cpp`, `cab.cpp`, `wipers.*`, `collisions.cpp`, `bufferstops.cpp`, `securitysystem.cpp`, `atp.cpp`, `roadsimple.cpp`, `vehicle/derailmotion.*` |
+| `src/commands/` | what can be done to a vehicle, and the control cable | `commands.cpp`, `vehiclecommand.h` |
+| `src/body/`, `src/couplers/` | the body on its wheels, the couplers | `body.cpp`, `couplers.cpp` |
+| `src/step.rs`, `src/fleet/`, `src/vehicle.rs`, `src/definition/` | the order of a step and of a frame, a vehicle put down | `vehicle.h`, `setup.cpp`, the frame of `vehicletable.cpp` and `update.cpp` |
+| `src/numbers.rs` | the arithmetic of the C++ library, to the bit | `internal.h`, `utilities.h` |
 
-`selective.cpp` is in part C, although its name says little: what it has is the protections, the starter and the cooling of the
-diesel engines.
-
-The first lines of each `mod.rs` list the C++ functions of that part, and what of it is done already: the positions of the
-controllers (`controllers/positions.rs`), the levers and the setting by the load (`air/levers.rs`, `air/load_setting.rs`), a
-vehicle repaired (`collisions/repair.rs`), the kinds of load.
+`state.rs` in a folder has everything of it that changes, with the names of the C++; the first lines of each `mod.rs` list the
+C++ functions of that part. A method of the C++ called on a neighbour is `turn.on(id, |turn| ...)`, a look at one is
+`turn.coupled(end)`; a write to a neighbour stays where the original has it, or the numbers change. `Random()` is `turn.random()`,
+`FuzzyLogic` is `turn.chance()`, a log or a hint is `turn.message()` with the key of a text.
 
 ### The traction and the motors
 
@@ -160,7 +159,7 @@ assert!((current.unwrap() - 3000.0 / 10.6).abs() < 1.0);
 A diesel-electric with a circuit by its parts is asked through `circuits::CircuitView::in_charge(definition, state)`, which gives
 nothing for the others.
 
-`tests/traction.rs` compares ten scenarios `tests/reference/traction_*.txt` with the original: series motors, relays, the
+Ten scenarios `tests/reference/traction_*.txt` are compared with the original: series motors, relays, the
 electrodynamic brake, units, inverters, the speed control, generators, the circuits of the SM41, SP32 and ST43, shafts and the
 emergency excitation of the SM31. The tests in `src/traction/tests/` drive the locomotives of the tests of the original; they need its
 sources in `RSZ_CPP_DIR` and are ignored like those which need the installation.
@@ -196,7 +195,7 @@ How a long train brakes comes of the order in which the air goes from vehicle to
 3. once a frame, before the steps, the average pressure of the pipe for the driver's valve, and in a train of induction motor
    vehicles the blending of the electrodynamic and the electropneumatic brake.
 
-`tests/air_reference.rs` compares all of it with the original in 15 scenarios `tests/reference/air_*.txt`.
+Fifteen scenarios `tests/reference/air_*.txt` compare all of it with the original.
 
 ### The controllers and the electrics
 
@@ -257,8 +256,8 @@ A voltage goes along the train by a vehicle in a step: each end of a vehicle sho
 from its own sources, and its neighbour takes it from there. Whoever knows the wire calls `electrics::count_energy` once a frame,
 after the voltages of the pantographs, for the energy meter and the current each pantograph draws.
 
-`tests/electrics.rs` compares five scenarios `tests/reference/electrics_*.txt` with the original and drives the locomotives and
-units of its tests. `controllers/differential.rs` puts 268 trains into random states and gives them one step or command after
+Five scenarios `tests/reference/electrics_*.txt` are compared with the original, and `tests/electrics.rs` drives the locomotives
+and units of its tests. `controllers/differential.rs` puts 268 trains into random states and gives them one step or command after
 another; `differential.cpp` beside it does the same with the original, and both leave the same bits in every field.
 
 ### The diesel and the steam engines
@@ -320,7 +319,7 @@ let locomotive = rig.add("steam", locomotive, &Default::default(), 0.0, false);
 assert!(rig.state(locomotive).diesel.steam.is_some());
 ```
 
-`tests/diesel.rs` compares four scenarios `tests/reference/diesel_*.txt` with the original: the engines with gears and converters,
+Four scenarios `tests/reference/diesel_*.txt` are compared with the original: the engines with gears and converters,
 the diesel-electrics from cold air to full power, the engines in frost and too hot, and those with circuits of their own parts.
 The tests in `src/diesel/tests/` are those of the original for the SM31, the ST44, the transmissions and the heat; the ones which
 need vehicles of an installation are ignored.
@@ -373,43 +372,84 @@ rig.fleet.command(running, C::Rerail).unwrap();
 The caller gives a vehicle what the physics can't know: the buffer stop ahead for the frame (`track_ends[end].installation`), the
 ground for `offtrack::step`, the shape of the track for `check_derailment`, and the telegrams of the line for the protection.
 
-`tests/rest.rs` has the tests of the original for all this on trains of an installation, and compares 15 scenarios
-`tests/reference/others_*.txt` with the original: cabs, doors, vigilance, hits and derailments with the old, the new and the
+`tests/rest.rs` has the tests of the original for all this on trains of an installation, and 15 scenarios
+`tests/reference/others_*.txt` are compared with the original: cabs, doors, vigilance, hits and derailments with the old, the new and the
 monitored models, the road.
 
-### Writing a part
+## Comparing with the original
 
-1. What the step and the commands call is declared in `mod.rs` within `unported! { steps {...} commands {...} }`. Such a
-   function notes its name and gives back a value which changes nothing; a command gives `CommandError::Unported`. Write the
-   function with the same signature in a file of your part, take it out of the macro, and re-export it with `pub use`. The
-   name leaves the list by itself. Some of them are there for the other parts to ask, not for the step (the drive of A calls
-   the revolutions of C), so that all parts can be written at the same time.
-2. The fields are in `state.rs` of your part, with the names of the C++. If one is missing, add it there. Read the state of other
-   parts by its fields.
-3. A method of the C++ called on a neighbour is `turn.on(id, |turn| ...)`; a look at one is `turn.coupled(end)`. A write
-   to a neighbour stays where the original has it, or the numbers change.
-4. `Global` is `turn.settings()`, `Random()` is `turn.random()`, `FuzzyLogic` is `turn.chance()`, `SoundFlag()` is
-   `turn.sound()`, a log or a hint is `turn.message()` with the key of a text.
-5. Tests in files of your own, `tests/<part>_*.rs`.
-
-### Comparing with the original
-
-`tools/cpp-reference` is the physics of the original as a program. A scenario in `tests/reference/` is run through it, and then
-done again here by `support::replay`, frame by frame, with the same operations at the same frames:
+`tools/cpp-reference` is the physics of the original as a program. A scenario is run through it, and then done again here by
+`tests/support/replay.rs`, frame by frame, with the same vehicles of the installation, the same operations at the same frames
+and the same order of calls (`Rig::step_in_turn`). Everything `tests/support/columns` has a value for is compared, up to 670
+values of a vehicle in a row:
 
 ```text
-sh crates/rsz-physics/tests/reference/run.sh air_hoses     # or without a name: all of them, and `params`
-RSZ_REF_PHYSICS=D:/ruszyna-target/rsz-physics/reference cargo test -p rsz-physics --test air_reference \
-    --target-dir D:/ruszyna-target/rsz-physics -- --ignored
+sh crates/rsz-physics/tests/reference/run.sh               # or with the names of scenarios; about a minute
+RSZ_REF_PHYSICS=D:/ruszyna-target/rsz-physics/reference \
+    cargo test -p rsz-physics --test reference --target-dir D:/ruszyna-target/rsz-physics -- --ignored
 ```
 
-A scenario named `<part>_<what>.txt` is compared by the columns of `columns.txt` and of `<part>.columns`, a file of the part's
-own. `tests/rolling_reference.rs` shows how a test names what it compares. The dice of the original are others: `prepare` of
-`replay` gets each vehicle with the first row of the original, and `Vehicle::renew` puts it down again as the individual the
-original drew. `support::operations` knows all operations of the program.
+These are the 62 scenarios of `tests/reference`, one for each thing, the 31 whole trains of `tools/cpp-reference/scenarios`, and
+`params`: every vehicle of the installation as it is put down. Without `RSZ_MASZYNA_DIR` or `RSZ_REF_PHYSICS` nothing can be
+compared: the comparisons then count as ignored, and the last line says how many weren't done.
 
-`tests/installation.rs` loads every `.fiz` of a real installation, compares each vehicle as it is put down with the original
-(with the `params` of `run.sh`), and steps them all.
+Where a value is apart, the example `compare` tells when, in which vehicle and by how much, the first ones first; with `--dump` it
+prints values of ours in every frame, and `RSZ_REF_EVERY=1` has the original write every frame too:
+
+```text
+cargo run -p rsz-physics --example compare --release -- \
+    --exact crates/rsz-physics/tests/reference/air_steps.txt
+```
+
+**The math functions.** The original calls `exp` and `pow` of the C library, which differ from system to system in the last bit;
+ours are those of `rsz_core::math`, the same everywhere. `tests/reference/its-math` builds `compare` with the functions of the C
+library instead. With them all 93 scenarios have the same bits in every value, 221 million of them, but for what the dice decide
+(whether an old hit breaks a coupler, whether a slip wears the wheels). So whatever is apart with ours is the last bit of a power,
+and what a train makes of it: at most 2e-11 of the largest value of a column in 88 scenarios, and up to 4.3e-7 in five in which a
+train is jerked or comes to a stand. The bounds of `tests/reference.rs` are set by that, at 1e-10 and 2e-6.
+
+**By the dice.** A scenario shows what somebody thought of. `compare --write-random <folder> <seed> <seconds>` writes one for every
+vehicle of the installation, in a train with others, with loads, slopes and weather, and with a driver who works all switches at
+random; `run.sh <folder>` has the original run them, and `compare --results <folder>/results <folder>/*.txt` compares:
+
+| | trains | the same to the last bit | apart |
+|---|---|---|---|
+| every vehicle, 12 s | 1482 | 1438 | 27 by the dice, 8 with a hand trolley, 3 without numbers in the original, 6 see below |
+| the definitions the original proposes (ST44, SM41, SP32, ST43, SM31), 40 s each | 200 | 193 | 6 by the dice, 1 with a hand trolley |
+| every vehicle with some of its figures changed, some with a generator set, a dynamic brake or a list for the compressor | 1478 | 1407 | 32 by the dice, 7 with a hand trolley, 20 without numbers in the original, 12 see below |
+
+The rest: a car without power takes its controller from the vehicle `FindPowered` finds, as in the game, where the program takes the
+first one of the train; a crane on a gauge of 24 m is derailed by the dice in another step; definitions without the revolutions
+of their engine, for which the original crashed twice and once never came to an end.
+
+`tests/installation.rs` steps every vehicle of a real installation, first all of them on one line, then each in two trains made by
+the same dice for 10 s, and looks at every number: `RSZ_RANDOM_SEEDS=30` makes that 44 000 trains.
+
+## What is different on purpose
+
+- A hand trolley. The couplers of the original throw a vehicle of 150 kg between two wagons to and fro, farther each time, until
+  both go at a million km/h. The forces and the hits of a pair as light as that are held within what a step can take
+  (`couplers::force::light_pair`); every other pair has those of the original.
+- Where the original divides by nothing and its numbers are lost for the whole train: a definition without the revolutions of its
+  engine, without the figures of its motors or without the power of its generator gives no force, a vehicle without brake blocks
+  gives nothing to the blending of its train.
+- A command goes along at most 256 vehicles in a call, and from there on in the next step.
+- The switch of a compressor the engine drives does nothing. The original learns in its first step that it is one, and until then
+  the switch still works.
+- The releaser is on or off; the original takes a number, and one over 1 sets other bits of the state of the brake.
+
+## How fast it is
+
+`cargo run -p rsz-physics --example speed --release` measures how many vehicles one core steps in real time, 100 steps a second. On
+a machine others were working on too:
+
+| | a step of a vehicle | vehicles on one core |
+|---|---|---|
+| an ET22 with 29 wagons at 60 km/h | 0.5 us | 18 000 |
+| the same with physical couplers | 0.7 us | 15 000 |
+| an EU07 with 8 coaches under power | 0.6 us | 16 000 |
+| an Impuls of four cars | 0.9 us | 11 000 |
+| an ST44 with 20 wagons | 0.5 us | 19 000 |
 
 ## What stays as it was
 
@@ -524,17 +564,9 @@ The keys of the messages and of the state of a vehicle, for the translations:
 
 ## Missing
 
-- `rsz_physics::unported()` lists the functions of the original which are declared and not written, by file and name, and can't
-  go out of date; `Fleet::take_unported()` tells which of them a run asked for.
-- The sentence of the caller about why a vehicle derailed: the original logs it, a `Message` has no place for it.
-- Of the traction nothing of the original. A chopper isn't there because the original has none; it has the `TUHEX` regulator of
-  the brake of the EW58. Two of its ignored tests fail as long as `body/adhesion.rs` gives the wheelsets the shares of the force
-  otherwise than the original does: `the_main_circuits_of_sm41_sp32_and_st43` (a part of the power of the SM41) and
-  `at_the_limit_of_adhesion_...` of the ST44.
 - Of the diesel and the steam engines:
   - the figures of a steam engine in the files of the game: there is no format for them, `diesel::steam::with_engine` takes them
     from code. The coal and the water it burns don't lighten its vehicle, and the air around it always has the same pressure;
-  - the message of the original in its log that the stages of `ShuntResistanceOn` of a definition are out of order;
   - the switch which starts the engine of another locomotive of the train (`vehicle/enginestart.h`) and the smoke
     (`vehicle/smoke.h`): they belong to the vehicle around the physics.
 - Of the air and the brakes: the log of the blending the original writes to `MEDLOGS/`, if there is such a folder (its figures

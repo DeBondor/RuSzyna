@@ -128,7 +128,7 @@ fn a_hit(
     messages: &[&str],
 ) {
     let Some(definition) = real(vehicle) else {
-        println!("RSZ_MASZYNA_DIR isn't set");
+        eprintln!("SKIPPED: RSZ_MASZYNA_DIR isn't set");
         return;
     };
     let mut train = Train::with(settings);

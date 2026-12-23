@@ -35,7 +35,6 @@ use crate::types::{
 };
 
 pub use relay::PendingCommand;
-pub use run::UNPORTED;
 pub use wire::{WireCommand, parse_wire_command};
 
 /// Why a command wasn't even tried.
@@ -44,9 +43,6 @@ pub enum CommandError {
     /// No vehicle has this id, or it was removed.
     #[error("there is no vehicle {}", .0.index())]
     NoVehicle(VehicleId),
-    /// The part of the original which does it isn't written yet; its C++ file and function.
-    #[error("not written yet: {0}")]
-    Unported(Cow<'static, str>),
     /// A number which isn't finite, or an index past the end. What it is.
     #[error("the {0} is out of range")]
     OutOfRange(Cow<'static, str>),

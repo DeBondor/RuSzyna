@@ -67,6 +67,3 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> TractionState {
     state.tuhex.sum = series.tuhex.sum;
     state
 }
-
-/// The parts of the traction which aren't written yet: none.
-pub const UNPORTED: &[&str] = &[];

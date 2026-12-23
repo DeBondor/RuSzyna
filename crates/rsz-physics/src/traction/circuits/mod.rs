@@ -182,9 +182,7 @@ pub(crate) mod testing {
 
     /// A definition below `docs`; none without the sources.
     pub fn proposed(folder: &str, name: &str) -> Option<Arc<VehicleDefinition>> {
-        let sources = std::env::var_os("RSZ_CPP_DIR")
-            .map(PathBuf::from)
-            .filter(|path| path.is_dir())?;
+        let sources = crate::sources::sources()?;
         let faults = Diagnostics::default();
         let fiz = read_fiz(
             &Disk(sources),
@@ -202,9 +200,7 @@ pub(crate) mod testing {
         name: &str,
         changes: &[(&str, &str)],
     ) -> Option<Arc<VehicleDefinition>> {
-        let sources = std::env::var_os("RSZ_CPP_DIR")
-            .map(PathBuf::from)
-            .filter(|path| path.is_dir())?;
+        let sources = crate::sources::sources()?;
         let (folder, file) = (format!("docs/{folder}/"), file_of(name));
         let bytes = std::fs::read(sources.join(&folder).join(&file)).expect("the file of the original");
         let mut text = String::from_utf8_lossy(&bytes).replace('\r', "");

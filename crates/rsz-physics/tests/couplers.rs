@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_couplers.cpp, tests/unit/test_couplers_trains.cpp
-//! Vehicles meeting, joining and parting. What of the original's tests needs the collisions is with those.
+//! Vehicles meeting, joining and parting.
+
+#[path = "couplers/hits.rs"]
+mod hits;
 
 use rsz_core::{End, VehicleId};
 use rsz_dynamics::coupler::CouplerType;

@@ -13,7 +13,6 @@ pub mod wipers;
 
 use crate::definition::VehicleDefinition;
 use crate::types::{CabActions, Horns};
-use crate::unported::unported;
 use crate::vehicle::Placement;
 use state::{CabState, WIPER_SWITCHES, WiperState};
 
@@ -40,9 +39,4 @@ pub(crate) fn initial(definition: &VehicleDefinition, placement: &Placement) -> 
         },
         ..CabState::default()
     }
-}
-
-unported! {
-    steps {}
-    commands {}
 }

@@ -226,6 +226,9 @@ impl<'a> Row<'a> {
     }
 }
 
+/// Something which looks at the vehicles before a frame, given its number.
+pub type Watch<'a> = &'a dyn Fn(u64, &Rig);
+
 /// What a replay is told besides its scenario.
 pub struct Options<'a> {
     /// The installation the vehicles are read from.
@@ -233,7 +236,7 @@ pub struct Options<'a> {
     /// Differences up to this share of the largest value of a column aren't [`Difference::first_over`].
     pub share: f64,
     /// Looks at the vehicles before every frame, after the operations.
-    pub watch: Option<&'a dyn Fn(u64, &Rig)>,
+    pub watch: Option<Watch<'a>>,
 }
 
 /// Does a scenario again. `scenario` is its text, `results` the path of what the original made of it, without `.csv`.
@@ -305,12 +308,6 @@ pub fn replay(scenario: &Path, results: &Path, options: &Options<'_>) -> Result<
         if frame < frames {
             rig.step_in_turn(scenario.frame);
         }
-    }
-    let unported = rig.fleet.take_unported();
-    if !unported.is_empty() {
-        outcome
-            .other_results
-            .push(format!("asked for and not written: {unported:?}"));
     }
     Ok(outcome)
 }

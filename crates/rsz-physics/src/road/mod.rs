@@ -11,7 +11,6 @@ pub mod state;
 use rsz_dynamics::road_motion::Limits;
 
 use crate::definition::VehicleDefinition;
-use crate::unported::unported;
 use state::RoadState;
 
 pub use motion::{set_road_demand, set_road_simple, simple_forces, simple_movement};
@@ -23,9 +22,4 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> RoadState {
         limits: Limits::new(body.empty_mass + body.rotating_mass, body.max_speed),
         ..RoadState::default()
     }
-}
-
-unported! {
-    steps {}
-    commands {}
 }

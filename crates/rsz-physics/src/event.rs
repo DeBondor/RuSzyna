@@ -7,7 +7,6 @@
 //! bit can be set only once, an event which is already waiting isn't added again.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
 
 use rsz_core::{End, VehicleId};
 use rsz_dynamics::bufferstop::StopNotice;
@@ -159,7 +158,6 @@ pub struct VehicleEvent {
 #[derive(Clone, Debug, Default)]
 pub struct Outbox {
     events: Vec<Event>,
-    unported: BTreeSet<&'static str>,
 }
 
 impl PartialEq for Outbox {
@@ -179,11 +177,6 @@ impl Outbox {
         }
     }
 
-    /// Notes that a part of the original which isn't written yet was asked for.
-    pub fn unported(&mut self, part: &'static str) {
-        self.unported.insert(part);
-    }
-
     /// What waits.
     pub fn events(&self) -> &[Event] {
         &self.events
@@ -192,11 +185,6 @@ impl Outbox {
     /// Takes the events out.
     pub fn take_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
-    }
-
-    /// Takes the names of the parts out which were asked for and aren't written.
-    pub fn take_unported(&mut self) -> BTreeSet<&'static str> {
-        std::mem::take(&mut self.unported)
     }
 }
 
@@ -234,11 +222,7 @@ mod tests {
     #[test]
     fn what_waits_is_no_part_of_the_state() {
         let mut outbox = Outbox::default();
-        outbox.unported("body.cpp: something");
+        outbox.emit(Event::OutOfTheOrdinary);
         assert_eq!(outbox, Outbox::default());
-        assert_eq!(
-            outbox.take_unported().into_iter().collect::<Vec<_>>(),
-            ["body.cpp: something"]
-        );
     }
 }

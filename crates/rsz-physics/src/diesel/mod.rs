@@ -59,9 +59,6 @@ pub use pumps::{
 pub use revolutions::electric_target_revolutions;
 pub use steam::steam_traction_force;
 
-/// The parts of the diesel engine which aren't written yet: none.
-pub const UNPORTED: &[&str] = &[];
-
 /// The engine of a vehicle as it is put down: warm and ready to start.
 pub(crate) fn initial(definition: &VehicleDefinition, _settings: &Settings) -> DieselState {
     let mut state = DieselState {

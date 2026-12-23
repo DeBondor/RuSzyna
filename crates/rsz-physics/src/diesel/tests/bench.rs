@@ -90,7 +90,7 @@ impl Fiz {
     /// A definition the original proposes for one of its locomotives, below `docs` of its sources in `RSZ_CPP_DIR`; none
     /// without them.
     pub fn proposed(path: &str) -> Option<Self> {
-        let sources = std::env::var_os("RSZ_CPP_DIR").map(std::path::PathBuf::from)?;
+        let sources = crate::sources::sources()?;
         let text = std::fs::read(sources.join("docs").join(path)).ok()?;
         Some(Self::of(&String::from_utf8_lossy(&text)))
     }

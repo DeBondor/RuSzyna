@@ -1,0 +1,34 @@
+# The comparison built with the math functions of the C library the original is built with (mingw-w64), in place of those of
+# `rsz_core::math`: whatever is apart then is a fault of the port and not the last bit of a power. See "Comparing with the
+# original" in the README.md of rsz-physics. A workspace of its own, which nothing else builds.
+#
+#   cargo run --release --manifest-path crates/rsz-physics/tests/reference/its-math/Cargo.toml \
+#       --target-dir D:/ruszyna-target/rsz-physics/its-math -- --exact <scenario.txt>...
+[package]
+name = "compare-with-its-math"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "compare-with-its-math"
+path = "../../../examples/compare.rs"
+
+[dependencies]
+rsz-physics = { path = "../../.." }
+rsz-core = { path = "../../../../rsz-core" }
+rsz-brakes = { path = "../../../../rsz-brakes" }
+rsz-dynamics = { path = "../../../../rsz-dynamics" }
+rsz-text = { path = "../../../../rsz-text" }
+rsz-vehicle-def = { path = "../../../../rsz-vehicle-def" }
+glam = "0.34.4"
+rayon = "1.12.0"
+
+[patch.crates-io]
+libm = { path = "libm" }
+
+[profile.release]
+opt-level = 2

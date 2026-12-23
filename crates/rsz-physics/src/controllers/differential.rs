@@ -214,7 +214,7 @@ fn ask_electrics(turn: &mut Turn<'_, '_>, text: &mut Text) {
 
 /// The vehicles of the unit tests of the original.
 fn vehicles() -> Option<Vec<Original>> {
-    let folder = PathBuf::from(std::env::var_os("RSZ_CPP_DIR")?).join("tests/unit/data");
+    let folder = crate::sources::sources()?.join("tests/unit/data");
     let mut names = Vec::new();
     let mut folders = vec![folder.join("fiz")];
     while let Some(folder) = folders.pop() {

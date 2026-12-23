@@ -11,7 +11,6 @@ pub mod state;
 use rsz_protection::TrainProtection;
 
 use crate::definition::VehicleDefinition;
-use crate::unported::unported;
 use state::SecurityState;
 
 pub use devices::{
@@ -25,9 +24,4 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> SecurityState {
         protection: TrainProtection::new(&definition.protection),
         ..SecurityState::default()
     }
-}
-
-unported! {
-    steps {}
-    commands {}
 }

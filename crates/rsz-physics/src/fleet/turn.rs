@@ -236,11 +236,6 @@ impl<'t, 'v> Turn<'t, 'v> {
         }));
     }
 
-    /// Notes that a part of the original which isn't written yet was asked for, by its C++ file and function.
-    pub fn unported(&mut self, part: &'static str) {
-        self.state_mut().outbox.unported(part);
-    }
-
     /// A number from 0 up to 1 (`Random()`).
     pub fn random(&mut self) -> f64 {
         self.state_mut().rng.unit()

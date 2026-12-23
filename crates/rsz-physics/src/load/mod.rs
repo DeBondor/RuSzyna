@@ -18,7 +18,6 @@ use crate::fleet::Turn;
 use crate::settings::Settings;
 use crate::state::VehicleState;
 use crate::types::{LoadExchange, Operation, Scope};
-use crate::unported::unported;
 use state::LoadState;
 
 pub use exchange::{exchange_by_command, loading_done};
@@ -107,7 +106,7 @@ fn preset_pantographs(turn: &mut Turn<'_, '_>, amount: f32) -> bool {
     for (bit, end) in [(1, End::Front), (2, End::Rear)] {
         if bits & bit != 0 {
             let end = if turned_round { end.other() } else { end };
-            // whether it could be raised is told by the event of an unported part, or by the state of the pantograph
+            // whether it could be raised is told by the state of the pantograph
             let _ = electrics::operate_pantograph_valve(turn, end, Operation::Enable, Scope::Local);
         }
     }
@@ -131,9 +130,4 @@ pub(crate) fn exchange_step(
         load.amount = (load.amount - amount).max(0.0);
     }
     mass::compute_mass(definition, state, settings);
-}
-
-unported! {
-    steps {}
-    commands {}
 }

@@ -37,7 +37,6 @@ use rsz_vehicle_def::fiz::{HandleKind, TrainKind};
 
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
-use crate::unported::unported;
 pub use blending::distribute_induction_braking;
 pub use compressor::{change_compressor_preset, compressor_check, compressor_switch};
 pub use controls::{
@@ -131,9 +130,4 @@ pub fn update_main_reservoir_pressure(turn: &mut Turn<'_, '_>) {
 /// Whether the vehicle has a handle for the train brake, without which a command to it does nothing.
 pub fn has_handle(definition: &VehicleDefinition) -> bool {
     definition.fiz.brakes.handle != HandleKind::NoHandle
-}
-
-unported! {
-    steps {}
-    commands {}
 }

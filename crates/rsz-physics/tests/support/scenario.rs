@@ -20,6 +20,9 @@ use rsz_vehicle_def::fiz::{Couplings, LocalBrakeKind};
 use super::drawn::individual;
 use super::operations::operate;
 
+/// What a vehicle of the original has at the start, by its place in the scenario and the name of the value.
+pub type First<'a> = &'a dyn Fn(usize, &str) -> Option<f64>;
+
 /// A vehicle of a scenario.
 pub struct Order {
     pub path: String,
@@ -274,7 +277,7 @@ impl Scenario {
     pub fn rig(
         &mut self,
         installation: &Path,
-        first: Option<&dyn Fn(usize, &str) -> Option<f64>>,
+        first: Option<First<'_>>,
     ) -> Result<(Rig, Vec<(String, VehicleId)>), String> {
         self.settings.load_weights = load_weights(installation)?;
         let mut rig = Rig::with(self.settings.clone(), 1);

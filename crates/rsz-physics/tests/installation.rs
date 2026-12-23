@@ -25,7 +25,7 @@ fn no_vehicle(error: &str) -> bool {
 #[ignore = "needs a MaSzyna installation"]
 fn every_definition_can_be_stepped() {
     let Some(installation) = folder("RSZ_MASZYNA_DIR") else {
-        println!("RSZ_MASZYNA_DIR isn't set");
+        eprintln!("SKIPPED: RSZ_MASZYNA_DIR isn't set");
         return;
     };
     let paths = all_definitions(&installation);
@@ -91,10 +91,6 @@ fn every_definition_can_be_stepped() {
     println!(
         "  {FRAMES} frames of 2 steps of {count} vehicles in {took:.2} s on {} threads",
         rayon::current_num_threads()
-    );
-    println!(
-        "  asked for and not written yet: {}",
-        rig.fleet.take_unported().len()
     );
     for vehicle in rig.fleet.vehicles() {
         let body = &vehicle.state.body;

@@ -51,9 +51,6 @@ pub use speed_control::{
     speed_ctrl_power_inc, speed_ctrl_switch,
 };
 
-/// The parts of the controllers which aren't written yet: none.
-pub const UNPORTED: &[&str] = &[];
-
 /// The controllers of a vehicle as it is put down: the master controller where it gives no power.
 pub(crate) fn initial(definition: &VehicleDefinition) -> ControllerState {
     let control = &definition.fiz.control;

@@ -372,15 +372,3 @@ fn a_train_far_from_everybody_goes_by_its_speed() {
     assert_eq!(ways, [4.0, -4.0, 4.0]);
     assert_eq!(rig.state(ids[2]).body.distance, 0.004);
 }
-
-#[test]
-fn what_is_not_written_yet_says_so() {
-    let mut rig = Rig::new();
-    let id = rig.wagon("wagon");
-    rig.push(1.0);
-    rig.run(0.02);
-    let asked = rig.fleet.take_unported();
-    let all: std::collections::BTreeSet<&str> = rsz_physics::unported().into_iter().collect();
-    assert!(asked.is_subset(&all));
-    assert!(rig.fleet.vehicle(id).is_some());
-}

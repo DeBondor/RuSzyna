@@ -37,7 +37,7 @@ fn all_vehicles() -> Vec<String> {
             }
         }
     }
-    let Some(sources) = std::env::var_os("RSZ_CPP_DIR") else {
+    let Some(sources) = crate::sources::sources() else {
         return Vec::new();
     };
     let root = Path::new(&sources).join("tests/unit/data/fiz");

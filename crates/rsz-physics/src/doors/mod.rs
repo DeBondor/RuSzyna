@@ -14,7 +14,6 @@ pub mod step;
 pub mod switches;
 
 use crate::definition::VehicleDefinition;
-use crate::unported::unported;
 use state::DoorState;
 
 pub use switches::{
@@ -29,9 +28,4 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> DoorState {
         permit_preset: definition.fiz.doors.permit_preset,
         ..DoorState::default()
     }
-}
-
-unported! {
-    steps {}
-    commands {}
 }

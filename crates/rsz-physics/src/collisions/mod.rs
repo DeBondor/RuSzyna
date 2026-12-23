@@ -31,7 +31,6 @@ use rsz_core::End;
 
 use crate::couplers::state::CouplerState;
 use crate::types::pull_sign;
-use crate::unported::unported;
 use state::DerailmentState;
 
 pub use bufferstops::buffer_stop_contact;
@@ -52,9 +51,4 @@ pub(crate) fn initial() -> DerailmentState {
 /// The force pressing an end together \[N\], 0 for one which is pulled (`compression_at`).
 pub fn compression_at(coupler: &CouplerState, end: End) -> f64 {
     (pull_sign(end) * coupler.force).max(0.0)
-}
-
-unported! {
-    steps {}
-    commands {}
 }

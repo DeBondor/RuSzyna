@@ -23,7 +23,6 @@ use rsz_core::End;
 
 use crate::fleet::Turn;
 use crate::state::VehicleState;
-use crate::unported::unported;
 pub use state::LeavingCause;
 use state::{BodyShape, OffTrackState, Scatter};
 
@@ -104,11 +103,6 @@ pub(crate) fn show_crush(state: &mut VehicleState) {
     let crush = |end| state.couplers[end].crush;
     let (front, rear) = (crush(End::Front), crush(End::Rear));
     state.off_track.set_crushed(front, rear);
-}
-
-unported! {
-    steps {}
-    commands {}
 }
 
 #[cfg(test)]

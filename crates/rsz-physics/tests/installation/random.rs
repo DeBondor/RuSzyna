@@ -71,7 +71,7 @@ fn run(text: &str, installation: &std::path::Path, columns: &[Column]) -> Result
 
 fn every_vehicle(seeds: u64) {
     let Some(installation) = folder("RSZ_MASZYNA_DIR") else {
-        println!("SKIPPED: RSZ_MASZYNA_DIR isn't set");
+        eprintln!("SKIPPED: RSZ_MASZYNA_DIR isn't set");
         return;
     };
     let kinds = vehicles(&installation);

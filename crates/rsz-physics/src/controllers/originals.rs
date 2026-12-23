@@ -3,7 +3,6 @@
 //! The vehicles the unit tests of the original are made with. The definitions of real ones are read from the sources of the
 //! original in `RSZ_CPP_DIR` and never copied here: without them there are none. The others are made up of [`Original::wagon`].
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use rsz_core::VehicleId;
@@ -13,6 +12,7 @@ use rsz_vehicle_def::fiz::read_fiz_text;
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
 use crate::rig::Rig;
+use crate::sources::sources;
 use crate::state::VehicleState;
 use crate::vehicle::Placement;
 
@@ -160,7 +160,7 @@ impl Original {
     }
 
     fn read(path: &str, name: &str) -> Option<Self> {
-        let sources = std::env::var_os("RSZ_CPP_DIR").map(PathBuf::from)?;
+        let sources = sources()?;
         let file = sources.join("tests/unit/data").join(format!("{path}.json"));
         let text =
             std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));

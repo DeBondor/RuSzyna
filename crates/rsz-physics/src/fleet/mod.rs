@@ -36,7 +36,6 @@ mod prepare;
 mod snapshot;
 mod turn;
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rayon::prelude::*;
@@ -513,15 +512,6 @@ impl Fleet {
             events.extend(own.into_iter().map(|event| VehicleEvent { vehicle: id, event }));
         }
         events
-    }
-
-    /// Takes the names of the parts of the original which were asked for since the last time and aren't written yet.
-    pub fn take_unported(&mut self) -> BTreeSet<&'static str> {
-        self.vehicles
-            .iter_mut()
-            .flatten()
-            .flat_map(|vehicle| vehicle.state.outbox.take_unported())
-            .collect()
     }
 
     /// Whether two vehicles hang together by any couplings.

@@ -23,7 +23,6 @@ use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
 use crate::state::VehicleState;
 use crate::types::{Damage, Operation, Relays, Scope, Side, TractionMode};
-use crate::unported::unported;
 use crate::{air, body, doors, electrics, load, security, traction};
 
 /// Does a command of the control cable in this vehicle, and sends it on along the couplings (`RunCommand`). The second value is
@@ -579,9 +578,4 @@ fn set_damage(turn: &mut Turn<'_, '_>, value1: f64, value2: f64) -> bool {
         rerail(turn);
     }
     changed
-}
-
-unported! {
-    steps {}
-    commands {}
 }

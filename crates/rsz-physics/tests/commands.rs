@@ -77,33 +77,6 @@ fn numbers_out_of_range_are_refused() {
 }
 
 #[test]
-fn what_is_not_written_yet_is_an_error_with_its_name() {
-    let (mut rig, ids) = train(1);
-    let all = rsz_physics::unported();
-    for command in [
-        C::IncMainCtrl { speed: 1 },
-        C::BatterySwitch {
-            on: true,
-            scope: Scope::Local,
-        },
-        C::FuelPumpSwitch {
-            on: true,
-            scope: Scope::Local,
-        },
-        C::BrakeLevelSet { position: 1.0 },
-        C::DirectionForward,
-    ] {
-        if let Err(error) = rig.fleet.command(ids[0], command) {
-            let CommandError::Unported(name) = &error else {
-                panic!("{error}")
-            };
-            assert!(all.contains(&name.as_ref()), "{name}");
-            assert!(error.to_string().contains(".cpp: "), "{error}");
-        }
-    }
-}
-
-#[test]
 fn loads_come_and_go() {
     let (mut rig, ids) = train(1);
     let mass = |rig: &Rig| rig.state(ids[0]).body.mass.total;
@@ -188,7 +161,6 @@ fn a_command_goes_along_the_cable_in_the_step_it_is_given_in() {
         let state = &mut rig.vehicle_mut(*id).state;
         state.controllers.direction = 1;
     }
-    let ported = !rsz_physics::unported().contains(&"commands.cpp: RunCabCommand");
     // out of the rear end, away from an active front cab; the original hands this command on, unlike that of the sand
     let send = |direction: f64| C::SendCtrlToNext {
         command: WireCommand::MotorBlowersFrontSwitch,
@@ -196,30 +168,15 @@ fn a_command_goes_along_the_cable_in_the_step_it_is_given_in() {
         direction,
         couplings: Couplings::CONTROL,
     };
-    let done = rig.fleet.command(ids[0], send(1.0));
-    let second = &rig.state(ids[1]).pending_command;
-    if ported {
-        assert!(rig.state(ids[2]).traction.blowers[End::Front].enabled);
-        // the train is longer than a call goes: whoever waits for its end tries again in the next steps
-        for _ in 0..3 {
-            rig.step(FrameTime::of_steps(1));
-        }
-        assert!(
-            ids[1..]
-                .iter()
-                .all(|id| rig.state(*id).traction.blowers[End::Front].enabled)
-        );
-        assert!(
-            ids.iter()
-                .all(|id| rig.state(*id).pending_command.command.is_none())
-        );
-    } else {
-        // what wasn't done waits in the next vehicle, which stands the other way round
-        assert_eq!(done, Ok(false));
-        assert_eq!(
-            (second.command, second.value1, second.value2),
-            (Some(WireCommand::MotorBlowersFrontSwitch), 1.0, -1.0)
-        );
+    assert_eq!(rig.fleet.command(ids[0], send(1.0)), Ok(true));
+    assert!(rig.state(ids[2]).traction.blowers[End::Front].enabled);
+    // the train is longer than a call goes: whoever waits for its end tries again in the next steps
+    for _ in 0..3 {
+        rig.step(FrameTime::of_steps(1));
+    }
+    for id in &ids[1..] {
+        assert!(rig.state(*id).traction.blowers[End::Front].enabled);
+        assert!(rig.state(*id).pending_command.command.is_none());
     }
     assert!(!rig.state(ids[0]).traction.blowers[End::Front].enabled);
     // nobody is there out of the front end, nor by a coupling which isn't joined

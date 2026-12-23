@@ -58,9 +58,6 @@ pub use sources::{
 };
 pub use train_line::{power_couplers_check, trainset_high_voltage, trainset_voltage};
 
-/// The functions of this module which aren't written yet: none.
-pub const UNPORTED: &[&str] = &[];
-
 /// The electric equipment of a vehicle as it is put down.
 pub(crate) fn initial(definition: &VehicleDefinition) -> ElectricState {
     let fiz = &definition.fiz;
