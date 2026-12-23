@@ -43,8 +43,8 @@ Where it differs from the original:
 - Only formats every card can write; no half precision; the filter of the history is always the exact one.
 - The outermost row and column of the history are used.
 
-The bias of the textures is `log2(ratio)`, not AMD's `log2(ratio) - 1`, for all methods: with the latter every scene below was 0.4 to
-4 dB worse and flickered more.
+The bias of the textures is `log2(ratio)`, not AMD's `log2(ratio) - 1`, for all methods. With the latter Fsr was 0.4 to 4 dB worse in
+every scene below and flickered more; with Blend that was not tried.
 
 ## The size that follows the load
 

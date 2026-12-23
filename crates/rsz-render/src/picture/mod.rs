@@ -93,7 +93,7 @@ impl PictureSettings {
             occlusion_radius: 1.5,
             occlusion_strength: 1.0,
             occlusion_inside: 0.5,
-            reflection_steps: by_level([0, 0, 64, 128]),
+            reflection_steps: by_level([0, 0, 96, 160]),
             reflection_range: 1000.0,
             reflection_roughness: 0.6,
             motion_blur: 0.0,
@@ -404,7 +404,11 @@ mod tests {
         for quality in [Quality::Low, Quality::Medium, Quality::High, Quality::Ultra] {
             let settings = PictureSettings::of(quality);
             assert_eq!(settings.clone().checked(), settings);
-            assert_eq!((settings.motion_blur, settings.fringes), (0.0, 0.0), "they are a choice");
+            assert_eq!(
+                (settings.motion_blur, settings.fringes),
+                (0.0, 0.0),
+                "they are a choice"
+            );
         }
         let low = PictureSettings::of(Quality::Low);
         assert!(!low.occlusion() && !low.reflections() && !low.lens());
@@ -431,8 +435,14 @@ mod tests {
         }
         .checked();
         assert_eq!((settings.occlusion_directions, settings.occlusion_steps), (8, 1));
-        assert_eq!((settings.occlusion_radius, settings.reflection_range), (1.5, 1000.0));
-        assert_eq!((settings.reflection_steps, settings.motion_blur_samples), (256, 2));
+        assert_eq!(
+            (settings.occlusion_radius, settings.reflection_range),
+            (1.5, 1000.0)
+        );
+        assert_eq!(
+            (settings.reflection_steps, settings.motion_blur_samples),
+            (256, 2)
+        );
         assert_eq!((settings.motion_blur, settings.fringes), (0.0, 0.1));
         assert_eq!((settings.white.temperature, settings.white.tint), (4000.0, 0.0));
         assert_eq!(settings.clone().checked(), settings);

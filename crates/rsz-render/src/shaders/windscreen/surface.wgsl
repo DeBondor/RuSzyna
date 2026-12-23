@@ -190,13 +190,19 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     }
     // frost: feathers of ice which scatter what comes through
     // seen from far away the patterns are too fine for the picture, and only their shares count
-    let feathers = smoothstep(1.0 - cover.b * 1.2, 1.8 - cover.b * 1.2, mix(pattern.a, other.a, 0.35)) * step(0.01, cover.b);
+    let feathers = smoothstep(0.95 - cover.b * 0.9, 1.35 - cover.b * 0.65, mix(pattern.a, other.a, 0.35)) * step(0.01, cover.b);
     let frost = mix(cover.b * 0.8, feathers, near);
     if (frost > 0.002) {
         layers = laid_over(layers, vec3f(0.5), lights * vec3f(0.27, 0.285, 0.31) + through_mist(pixel, 1.0, front) * 0.42, frost * 0.95);
     }
     // snow: lumps which come one after the other
-    let level = cover.g * 1.06;
+    // A flake lands in one cell of the cover. What is around counts too, or the snow would lie in squares
+    let around = 6.0 * 0.25 / size;
+    let level = 1.06 * (0.28 * cover.g
+        + 0.18 * (textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(1.0, 0.4), 1, 0.0).g
+            + textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(-0.4, 1.0), 1, 0.0).g
+            + textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(-1.0, -0.4), 1, 0.0).g
+            + textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(0.4, -1.0), 1, 0.0).g));
     let first = min(pattern.r, other.r + 0.12);
     let snow = mix(smoothstep(0.0, 0.8, level), smoothstep(first - 0.03, first + 0.05, level) * step(0.004, level), near);
     if (snow > 0.002) {

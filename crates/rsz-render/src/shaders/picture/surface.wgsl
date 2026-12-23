@@ -150,6 +150,8 @@ fn traced_reflection(place: vec3f, normal: vec3f, direction: vec3f, roughness: f
     var t = 0.0;
     var hit = -1.0;
     for (var index = 0; index < steps && t < stop; index++) {
+        // when the steps run out, a coarse answer is better than none: without one the sky would shine through in speckles
+        let least = max(index * 8 / steps - 4, 0);
         let here = from_ + way * t;
         var size = full;
         if (level > 0) {
@@ -166,6 +168,10 @@ fn traced_reflection(place: vec3f, normal: vec3f, direction: vec3f, roughness: f
             let there = textureLoad(scene_pyramid, vec2i(cell), level - 1).rg;
             let behind = there.r > 0.0 && near / nearest > near / there.r + surface_thickness(near / there.r);
             if (farthest <= there.g && !behind) {
+                if (level <= least) {
+                    hit = clamp((there.g - from_.z) / way.z, t, out);
+                    break;
+                }
                 // up to where the ray gets as far as the nearest thing nothing can stop it
                 if (here.z > there.g) {
                     t = clamp((there.g - from_.z) / way.z, t, out);

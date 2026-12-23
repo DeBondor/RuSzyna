@@ -317,15 +317,12 @@ impl Cache {
             if !(tile.corner.is_finite() && tile.size.is_finite() && tile.size > 0.0) {
                 continue;
             }
-            match self.tiles.get_mut(&tile.id) {
-                Some(kept) => {
-                    kept.seen = frame;
-                    // what changed is drawn as it was until the new one is there
-                    if kept.version == tile.version {
-                        continue;
-                    }
+            if let Some(kept) = self.tiles.get_mut(&tile.id) {
+                kept.seen = frame;
+                // what changed is drawn as it was until the new one is there
+                if kept.version == tile.version {
+                    continue;
                 }
-                None => {}
             }
             let place = DVec2::new(camera.x, camera.z);
             let nearest = place.clamp(tile.corner, tile.corner + tile.size);

@@ -5,14 +5,16 @@ mod common;
 #[allow(dead_code, reason = "the example `view-model` takes the rest")]
 #[path = "../examples/support/installation.rs"]
 mod installation;
+#[path = "ground/real.rs"]
+mod real;
 #[path = "ground/scene.rs"]
 mod scene;
 
 use common::*;
-use glam::{DVec3, Vec2, Vec3};
+use glam::{DVec3, Vec2};
 use rsz_render::frame::{Instance, Weather};
 use rsz_render::ground::*;
-use rsz_render::mesh::MeshVertex;
+use rsz_render::material::{Features, MaterialDesc, Role};
 use rsz_render::*;
 use scene::*;
 
@@ -55,8 +57,15 @@ fn more_snow_covers_more_of_the_ground() {
 
 /// Plain settings with these effects as the best cards have them.
 fn settings() -> Settings {
+    let low = Settings::of(Quality::Low);
     Settings {
         ground: GroundSettings::default(),
+        // the others move by themselves
+        sky_volume: low.sky_volume,
+        particles: low.particles,
+        nature: low.nature,
+        lamp_effects: low.lamp_effects,
+        windscreen: low.windscreen,
         ..plain_settings()
     }
 }
@@ -283,6 +292,56 @@ fn feet_leave_marks() {
     let with = shoot(&marks);
     let changed = without.changed(&with, 25);
     assert!(changed > 500, "{changed} pixels");
+}
+
+#[test]
+fn leaves_hold_snow_on_their_upper_edges_and_signs_do_not() {
+    let Some(mut stage) = Stage::new((160, 160), settings()) else {
+        return;
+    };
+    // tufts of leaves with holes between them, in a texture of 4 m; a sign has none
+    let mut plane = |name: &str, holes: bool, features: Features| {
+        let texels = (0..256 * 256_usize)
+            .flat_map(|texel| {
+                let hole = holes && (texel % 256 / 32 + texel / 256 / 32) % 2 == 0;
+                [40, 80, 30, if hole { 0 } else { 255 }]
+            })
+            .collect();
+        let texture = stage.renderer.resources.texture(name, Role::Diffuse);
+        let made = PreparedTexture::of_rgba(256, 256, texels).expect("a texture");
+        stage.renderer.resources.supply_texture(texture, made);
+        let material = stage.renderer.resources.material(MaterialDesc {
+            features,
+            opacity: Some(0.5),
+            ..MaterialDesc::of_texture(texture)
+        });
+        stage.model(name, plate(Vec2::splat(2.0)), material)
+    };
+    let kinds = [
+        ("leaves", true, Features::MATTE),
+        ("leaves without sun", true, Features::SUNLESS),
+        ("sign", false, Features::MATTE),
+    ];
+    let models = kinds.map(|(name, holes, features)| plane(name, holes, features));
+    let white = models.map(|model| {
+        let place = HERE + DVec3::new(0.0, 0.0, 6.0);
+        let mut shoot = |ground| {
+            stage.shoot(&Frame {
+                camera: from_to([0.0, 0.0, 0.0], [0.0, 0.0, 6.0]),
+                sky: winter(),
+                instances: &[thing(1, model, at(place.x, place.y, place.z))],
+                ground,
+                ..Frame::default()
+            })
+        };
+        let (bare, snowy) = (shoot(even(0.0)), shoot(even(0.15)));
+        // the middle, where nothing but the plane is
+        (50..110)
+            .flat_map(|y| (50..110).map(move |x| (x, y)))
+            .filter(|&(x, y)| snowy.brightness(x, y) > bare.brightness(x, y) + 40)
+            .count()
+    });
+    assert!(white[0] > 300 && white[1] > 300 && white[2] == 0, "{white:?}");
 }
 
 fn wet(film: f32, standing: f32) -> GroundInput<'static> {
@@ -517,6 +576,34 @@ fn it_is_not_seen_that_the_effects_are_there_when_nobody_asks() {
 }
 
 #[test]
+fn marks_are_no_holes_in_the_picture_when_the_depth_is_drawn_first() {
+    let Some(mut stage) = Stage::new((320, 180), settings()) else {
+        return;
+    };
+    let yard = yard(&mut stage);
+    let marks = marks_in_the_yard();
+    // the occlusion of corners asks for the early depth
+    let pictures = [Quality::Low, Quality::High].map(|quality| {
+        stage.renderer.set_settings(Settings {
+            picture: Settings::of(quality).picture,
+            ..settings()
+        });
+        stage.shoot(&Frame {
+            camera: from_to([-3.4, 1.6, -3.2], [-3.4, 0.1, -0.6]),
+            sky: winter(),
+            ground: GroundInput {
+                ways: &yard.ways,
+                marks: &marks,
+                ..even(0.18)
+            },
+            ..Frame::default()
+        })
+    });
+    let far = pictures[0].changed(&pictures[1], 60);
+    assert!(far < 150, "{far} pixels are quite different");
+}
+
+#[test]
 fn everything_works_with_every_level_and_kind_of_anti_aliasing() {
     let Some(mut stage) = Stage::new((160, 90), settings()) else {
         return;
@@ -729,234 +816,4 @@ fn pictures_of_a_lake() {
         };
         shoot(&format!("lake {name}"), wind(2.0), ground, winter());
     }
-}
-
-/// How long the card works on it, at 1920x1080, by the level of quality. Best with `--release` and nothing else running:
-/// `cargo test -p rsz-render --test ground -- --ignored --nocapture how_long`.
-#[test]
-#[ignore = "it measures and checks nothing"]
-fn how_long_it_takes() {
-    let Some(mut stage) = Stage::new((1920, 1080), settings()) else {
-        return;
-    };
-    let gpu = stage.renderer.gpu.clone();
-    let yard = yard(&mut stage);
-    let marks = marks_in_the_yard();
-    let snowy = GroundInput {
-        ways: &yard.ways,
-        ..lying(drifted(0.25))
-    };
-    let rainy = GroundInput {
-        ways: &yard.ways,
-        ..wet(1.0, 0.8)
-    };
-    let rain = Weather {
-        rain: 0.7,
-        ..Weather::default()
-    };
-    let pond = lake(&mut stage);
-    for (scene, ground, weather, instances) in [
-        (
-            "nothing",
-            GroundInput::default(),
-            Weather::default(),
-            &[] as &[Instance],
-        ),
-        ("snow", snowy, Weather::default(), &[]),
-        ("rain", rainy, rain, &[]),
-        (
-            "lake",
-            GroundInput::default(),
-            Weather::default(),
-            std::slice::from_ref(&pond),
-        ),
-    ] {
-        let levels = [
-            ("off", GroundSettings::nothing()),
-            ("medium", GroundSettings::of(Quality::Medium)),
-            ("high", GroundSettings::of(Quality::High)),
-            ("ultra", GroundSettings::of(Quality::Ultra)),
-        ];
-        for (name, own) in levels {
-            stage.renderer.set_settings(Settings {
-                ground: own,
-                precipitation: 0,
-                upload_bytes: 1 << 30,
-                ..Settings::default()
-            });
-            stage.renderer.measure(true);
-            let mut all: Vec<Times> = Vec::new();
-            for number in 0..150_u32 {
-                // 130 km/h, so that the map follows
-                let mut camera = over_the_yard();
-                camera.position.z += f64::from(number) * 0.6 - 45.0;
-                stage.draw(&Frame {
-                    camera,
-                    sky: winter(),
-                    weather,
-                    instances,
-                    cut: number == 0,
-                    ground: GroundInput {
-                        marks: if number == 0 { &marks } else { &[] },
-                        ..ground
-                    },
-                    ..Frame::default()
-                });
-                gpu.device
-                    .poll(wgpu::PollType::wait_indefinitely())
-                    .expect("the card answers");
-                if let Some(times) = stage.renderer.times()
-                    && number > 20
-                    && all.last().is_none_or(|last| last.frame < times.frame)
-                {
-                    all.push(times.clone());
-                }
-            }
-            let of = |what: &dyn Fn(&Times) -> f32| {
-                let mut found: Vec<f32> = all.iter().map(what).collect();
-                found.sort_by(f32::total_cmp);
-                let last = found.last().copied().unwrap_or(0.0);
-                (found.get(found.len() / 2).copied().unwrap_or(0.0), last)
-            };
-            let whole = of(&|times| times.whole);
-            let own = of(&|times| times.of("ground"));
-            let map = of(&|times| times.of("ground: map"));
-            let models = of(&|times| times.of("models"));
-            println!(
-                "{scene}, {name}: frame {:.2} ms, models {:.2}, transparent {:.2}, ground {:.2}, at most {:.2}, of it the map at most {:.2}",
-                whole.0,
-                models.0,
-                of(&|times| times.of("transparent")).0,
-                own.0,
-                own.1,
-                map.1
-            );
-        }
-    }
-}
-
-/// Real things in the snow: a vehicle, and the trees and the water of the installation.
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn real_things_hold_snow_and_water() {
-    let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR") else {
-        println!("RSZ_MASZYNA_DIR isn't set, nothing is checked");
-        return;
-    };
-    let folder = std::path::PathBuf::from(&root);
-    let Some(mut stage) = Stage::new((1280, 720), settings()) else {
-        return;
-    };
-    let mut loader = installation::Loader::new(&root);
-    let mut yard = yard(&mut stage);
-    let mut put = |stage: &mut Stage, path: &str, materials: &str, x: f64, y: f64, z: f64| {
-        let found = loader.model(&mut stage.renderer.resources, path, materials);
-        let Ok((model, _)) = found else {
-            return false;
-        };
-        let place = HERE + DVec3::new(x, y, z);
-        yard.instances.push(thing(
-            1000 + yard.instances.len() as u64,
-            model,
-            at(place.x, place.y, place.z),
-        ));
-        true
-    };
-    // the first models of each kind there are
-    let first = |from: &str, count: usize| -> Vec<String> {
-        let mut names: Vec<_> = std::fs::read_dir(folder.join(from))
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .filter(|entry| entry.path().extension().is_some_and(|it| it == "e3d"))
-            .map(|entry| {
-                format!(
-                    "{from}/{}",
-                    entry.path().file_stem().unwrap_or_default().to_string_lossy()
-                )
-            })
-            .collect();
-        names.sort();
-        names.truncate(count);
-        names
-    };
-    let mut there = 0;
-    there += usize::from(put(&mut stage, "models/forest/logs_10m", "", 7.0, 0.0, 26.0));
-    there += usize::from(put(&mut stage, "models/bud/dom1tynk01", "", -24.0, 0.0, 14.0));
-    let vehicle = std::fs::read_dir(folder.join("dynamic/pkp"))
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("ep09"))
-        .map(|entry| format!("dynamic/pkp/{}", entry.file_name().to_string_lossy()))
-        .min();
-    if let Some(from) = vehicle {
-        for model in first(&from, 1) {
-            there += usize::from(put(&mut stage, &model, &format!("{from}/"), 0.0, 0.43, 16.0));
-        }
-    }
-    // trees as the sceneries have them: a texture on two planes which cross
-    for (number, letter) in ["a", "b", "c", "d"].into_iter().enumerate() {
-        let name = format!("l61_plants/drzewo1024{letter}");
-        let Some(material) = loader.material(&mut stage.renderer.resources, "textures/", &name) else {
-            continue;
-        };
-        let mut cross = plate(Vec2::splat(4.0));
-        for corner in cross.0.clone() {
-            let turned = |v: Vec3| Vec3::new(v.z, v.y, -v.x);
-            cross.0.push(MeshVertex {
-                position: turned(corner.position),
-                normal: turned(corner.normal),
-                ..corner
-            });
-        }
-        cross.1.extend([4, 5, 6, 4, 6, 7]);
-        let model = stage.model(&name, cross, material);
-        let place = HERE + DVec3::new(7.5, 3.9, 5.0 + number as f64 * 5.0);
-        yard.instances
-            .push(thing(2000 + number as u64, model, at(place.x, place.y, place.z)));
-        there += 1;
-    }
-    let pond = loader.material(&mut stage.renderer.resources, "textures/", "@water03");
-    if let Some(material) = pond {
-        let model = stage.model("pond", floor(1.8), material);
-        yard.instances
-            .push(thing(5000, model, at(HERE.x + 9.0, HERE.y - 0.25, HERE.z)));
-        there += 1;
-    }
-    println!("{there} things are there");
-    assert!(there > 0);
-    let mut shoot = |name: &str, camera: Camera, weather: Weather<'_>, ground: GroundInput<'_>| {
-        let frame = Frame {
-            camera,
-            sky: winter(),
-            weather,
-            instances: &yard.instances,
-            ground: GroundInput {
-                ways: &yard.ways,
-                ..ground
-            },
-            ..Frame::default()
-        };
-        for _ in 0..4 {
-            stage.draw(&frame);
-            loader.serve(&mut stage.renderer.resources);
-        }
-        let picture = stage.shoot(&frame);
-        picture.save(name);
-        picture
-    };
-    let camera = from_to([3.6, 3.0, -8.0], [1.0, 2.0, 12.0]);
-    let bare = shoot("real bare", camera, Weather::default(), GroundInput::default());
-    let snow = shoot("real snow", camera, Weather::default(), lying(drifted(0.15)));
-    let rain = Weather {
-        rain: 0.5,
-        ..Weather::default()
-    };
-    let soaked = shoot("real rain", camera, rain, wet(1.0, 0.8));
-    let (white, dull) = (snow.changed(&bare, 40), soaked.changed(&bare, 8));
-    println!("of 921600 pixels {white} change with snow, {dull} with rain");
-    assert!(white > 200_000 && dull > 100_000);
-    let over = from_to([6.4, 1.6, -4.5], [9.0, -0.4, 0.5]);
-    shoot("real pond", over, Weather::default(), GroundInput::default());
 }

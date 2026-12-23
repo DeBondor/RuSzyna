@@ -180,11 +180,7 @@ fn walk(anti_aliasing: AntiAliasing, waits: bool) {
         for number in 0..24_u32 {
             let side = if number % 2 == 0 { 9.0 } else { -9.0 };
             let along = f64::from(number / 2) * 10.5;
-            instances.push(thing(
-                10 + u64::from(number),
-                house,
-                at(side, 3.0, along),
-            ));
+            instances.push(thing(10 + u64::from(number), house, at(side, 3.0, along)));
             instances.push(thing(
                 100 + u64::from(number),
                 mast,
@@ -230,7 +226,10 @@ fn walk(anti_aliasing: AntiAliasing, waits: bool) {
             a.save("walk all");
             b.save("walk some");
         }
-        assert!(wrong == 0, "{anti_aliasing:?}, step {step}: {wrong} pixels differ");
+        assert!(
+            wrong == 0,
+            "{anti_aliasing:?}, step {step}: {wrong} pixels differ"
+        );
     }
     println!("{anti_aliasing:?}: {least} to {most} % of the things in the view are drawn");
     assert!(least < 60, "it hides things: {least} %");
@@ -302,7 +301,10 @@ fn corner(settings: Settings, block: bool, moved: DVec3) -> Option<Picture> {
     if block {
         instances.push(thing(2, cube, place(0.0, 1.0, 8.0)));
     }
-    let camera = Camera::looking_at(DVec3::new(0.0, 3.0, 0.0) + moved, DVec3::new(0.0, 0.5, 8.0) + moved);
+    let camera = Camera::looking_at(
+        DVec3::new(0.0, 3.0, 0.0) + moved,
+        DVec3::new(0.0, 0.5, 8.0) + moved,
+    );
     let mut picture = stage.shoot(&Frame {
         camera,
         sky: dull(),
@@ -346,15 +348,24 @@ fn the_ground_is_darker_where_a_block_meets_it_and_nowhere_else() {
         on.save(&format!("corner {anti_aliasing:?}"));
         // the lowest row of the block in the middle column
         let x = SIZE.0 as usize / 2;
-        let share = |row: usize| on.average(x - 20..x + 20, row..row + 1) / off.average(x - 20..x + 20, row..row + 1);
+        let share =
+            |row: usize| on.average(x - 20..x + 20, row..row + 1) / off.average(x - 20..x + 20, row..row + 1);
         let darkest = (60..179).map(share).fold(1.0, f32::min);
         assert!(darkest < 0.9, "{anti_aliasing:?}: {darkest}");
-        assert!(share(175) > 0.985, "{anti_aliasing:?}, far from it: {}", share(175));
+        assert!(
+            share(175) > 0.985,
+            "{anti_aliasing:?}, far from it: {}",
+            share(175)
+        );
         // level ground alone keeps all of its light
         let (Some(off), Some(on)) = (shoot(0, false, DVec3::ZERO), shoot(3, false, DVec3::ZERO)) else {
             return;
         };
-        assert!(on.difference(&off) <= 6, "{anti_aliasing:?}: {}", on.difference(&off));
+        assert!(
+            on.difference(&off) <= 6,
+            "{anti_aliasing:?}: {}",
+            on.difference(&off)
+        );
     }
 }
 
@@ -559,7 +570,10 @@ fn a_reflection_goes_along_with_a_vehicle() {
         let red: Vec<usize> = (0..SIZE.0 as usize)
             .filter(|&x| redness(picture.pixel(x, row)) > 12)
             .collect();
-        (red.first().copied().unwrap_or(0), red.last().copied().unwrap_or(0))
+        (
+            red.first().copied().unwrap_or(0),
+            red.last().copied().unwrap_or(0),
+        )
     };
     let (at_rest, told, not_told) = (edges(&rest), edges(&told), edges(&not_told));
     assert!(at_rest.1 > at_rest.0 + 10, "{at_rest:?}");
@@ -619,7 +633,11 @@ fn movement_is_smeared_only_while_something_moves() {
         let black = stage.plate(Vec2::splat(40.0), [10, 10, 10, 255]);
         for step in 0..4_u32 {
             let instances = [
-                thing(1, white, at(f64::from(step) * speed / 60.0 - 3.0 * speed / 60.0, 0.0, 10.0)),
+                thing(
+                    1,
+                    white,
+                    at(f64::from(step) * speed / 60.0 - 3.0 * speed / 60.0, 0.0, 10.0),
+                ),
                 thing(2, black, at(0.0, 0.0, 30.0)),
             ];
             stage.draw(&Frame {
@@ -654,7 +672,11 @@ fn movement_is_smeared_only_while_something_moves() {
         return;
     };
     smeared.save("smeared");
-    assert!(still.difference(&rest) <= 1, "what rests is sharp: {}", still.difference(&rest));
+    assert!(
+        still.difference(&rest) <= 1,
+        "what rests is sharp: {}",
+        still.difference(&rest)
+    );
     // a third of a metre at 10 m is 7 pixels
     let (sharp, smeared) = (soft(&sharp), soft(&smeared));
     assert!(sharp <= 2 && (4..=16).contains(&smeared), "{sharp} {smeared}");
@@ -663,10 +685,7 @@ fn movement_is_smeared_only_while_something_moves() {
 #[test]
 fn a_lens_parts_the_colours_in_the_corners_alone() {
     let shoot = |fringes: f32| {
-        let settings = with(PictureSettings {
-            fringes,
-            ..nothing()
-        });
+        let settings = with(PictureSettings { fringes, ..nothing() });
         let mut stage = Stage::new(SIZE, settings)?;
         let white = stage.plate(Vec2::new(0.4, 0.4), [230, 230, 230, 255]);
         let black = stage.plate(Vec2::splat(40.0), [10, 10, 10, 255]);
@@ -697,7 +716,12 @@ fn a_lens_parts_the_colours_in_the_corners_alone() {
     };
     assert!(colour(&parted, 0..60, 0..60) > colour(&plain, 0..60, 0..60) + 25);
     let middle = |picture| colour(picture, 140..180, 70..110);
-    assert!(middle(&parted) <= middle(&plain) + 6, "{} {}", middle(&parted), middle(&plain));
+    assert!(
+        middle(&parted) <= middle(&plain) + 6,
+        "{} {}",
+        middle(&parted),
+        middle(&plain)
+    );
 }
 
 #[test]
@@ -717,7 +741,10 @@ fn a_white_balance_warms_the_picture() {
         )
     };
     if let (Some(plain), Some(warm)) = (shoot(WhiteBalance::NEUTRAL), shoot(WhiteBalance::WARM)) {
-        assert!(warm[0] > plain[0] + 2 && warm[2] < plain[2] - 4, "{plain:?} {warm:?}");
+        assert!(
+            warm[0] > plain[0] + 2 && warm[2] < plain[2] - 4,
+            "{plain:?} {warm:?}"
+        );
         assert!((warm[1] - plain[1]).abs() <= 3, "{plain:?} {warm:?}");
     }
 }
@@ -740,7 +767,8 @@ fn everything_together_on_every_kind_of_card() {
         let stone = polished(&mut stage, [90, 90, 90, 255]);
         let floor = stage.model("floor", floor(60.0), stone);
         let red = stage.model("cube", cube(Vec3::ONE), stone);
-        let turned = DMat4::from_rotation_translation(DQuat::from_rotation_y(0.4), DVec3::new(0.0, 1.0, 12.0));
+        let turned =
+            DMat4::from_rotation_translation(DQuat::from_rotation_y(0.4), DVec3::new(0.0, 1.0, 12.0));
         let instances = [thing(1, floor, at(0.0, 0.0, 0.0)), thing(2, red, turned)];
         let frame = Frame {
             camera: Camera::looking_at(DVec3::Y * 2.0, DVec3::new(0.0, 1.0, 12.0)),
@@ -773,7 +801,10 @@ fn everything_together_on_every_kind_of_card() {
                 all.save(&format!("everything {modest} {number} {render_scale}"));
                 let light = |picture: &Picture| picture.average(0..SIZE.0 as usize, 0..SIZE.1 as usize);
                 let share = light(&all) / light(&plain);
-                assert!((0.75..1.2).contains(&share), "{modest} {anti_aliasing:?} {render_scale}: {share}");
+                assert!(
+                    (0.75..1.2).contains(&share),
+                    "{modest} {anti_aliasing:?} {render_scale}: {share}"
+                );
             }
         }
         // and off again, nothing of it stays
@@ -939,7 +970,11 @@ fn street(stage: &mut Stage) -> Vec<Instance> {
     }
     for number in 0..3000_u32 {
         let side = if number % 2 == 0 { 1.0 } else { -1.0 };
-        let near = if number % 40 < 2 { 4.0 } else { 15.0 + f64::from(number / 2 % 10) * 3.0 };
+        let near = if number % 40 < 2 {
+            4.0
+        } else {
+            15.0 + f64::from(number / 2 % 10) * 3.0
+        };
         instances.push(thing(
             1000 + u64::from(number),
             kinds[number as usize % 3],
@@ -949,21 +984,92 @@ fn street(stage: &mut Stage) -> Vec<Instance> {
     instances
 }
 
-#[test]
-#[ignore = "temporary"]
-fn zz_dark_probe() {
-    for dark in [false, true] {
-        let mut settings = with(nothing());
-        if dark { settings.lamp_effects = Settings::of(Quality::High).lamp_effects; }
-        let Some(mut stage) = Stage::new(SIZE, settings) else { return };
-        let grey = stage.colour([128, 128, 128, 255]);
-        let floor = stage.model("f", floor(200.0), grey);
-        let instances = [thing(1, floor, at(0.0, -2.0, 0.0))];
-        let mut seen = Vec::new();
-        for step in 0..8 {
-            stage.draw(&Frame { camera: north(), sky: dull(), instances: &instances, cut: step == 0, ..Frame::default() });
-            seen.push(stage.read().pixel(160, 160));
+/// A ball of so many rings, with 2 * rings * sides triangles.
+fn ball(rings: u32, sides: u32) -> (Vec<MeshVertex>, Vec<u32>) {
+    let mut vertices = Vec::new();
+    for ring in 0..=rings {
+        for side in 0..=sides {
+            let (down, around) = (
+                ring as f32 / rings as f32 * std::f32::consts::PI,
+                side as f32 / sides as f32 * std::f32::consts::TAU,
+            );
+            let normal = Vec3::new(down.sin() * around.cos(), down.cos(), down.sin() * around.sin());
+            vertices.push(MeshVertex {
+                position: normal * 0.7,
+                normal,
+                uv: Vec2::new(around, down),
+            });
         }
-        println!("dark places {dark}: {seen:?}");
+    }
+    let quads = (0..rings).flat_map(|ring| (0..sides).map(move |side| ring * (sides + 1) + side));
+    let indices = quads
+        .flat_map(|a| [a, a + 1, a + sides + 2, a, a + sides + 2, a + sides + 1])
+        .collect();
+    (vertices, indices)
+}
+
+/// Prints what leaving hidden things out saves: the same street, but the yards are full of 200 kinds of things of 4000 triangles.
+#[test]
+#[ignore = "it measures for some seconds: cargo test --release -p rsz-render --test picture -- --ignored --nocapture"]
+fn what_hiding_saves() {
+    let Some(gpu) = gpu() else { return };
+    let mut stages = Vec::new();
+    for hide_covered in [false, true] {
+        let mut stage = Stage {
+            renderer: Renderer::new(
+                &gpu,
+                Settings {
+                    upload_bytes: 1 << 30,
+                    ..with(PictureSettings {
+                        hide_covered,
+                        ..nothing()
+                    })
+                },
+            ),
+            target: rsz_render::capture::Offscreen::new(&gpu, 1920, 1080),
+            time: 0.0,
+        };
+        assert!(stage.renderer.measure(true), "the card has a clock");
+        let mut instances = street(&mut stage);
+        let kinds: Vec<ModelId> = (0..200_u32)
+            .map(|kind| {
+                let paint = stage.colour([(kind + 40) as u8, 120, (250 - kind) as u8, 255]);
+                stage.model(&format!("ball {kind}"), ball(40, 50), paint)
+            })
+            .collect();
+        for (number, instance) in instances.iter_mut().skip(61).enumerate() {
+            instance.model = kinds[number % kinds.len()];
+        }
+        stages.push((stage, instances, Vec::new(), Vec::new(), Stats::default()));
+    }
+    for step in 0..160_u32 {
+        for (stage, instances, card, processor, stats) in &mut stages {
+            let eye = DVec3::new(0.5, 0.0, 10.0 + f64::from(step) * 0.2);
+            let start = std::time::Instant::now();
+            *stats = stage.draw(&Frame {
+                camera: Camera::looking_at(eye, eye + DVec3::new(0.1, -0.05, 1.0)),
+                sky: noon(),
+                instances,
+                cut: step == 0,
+                ..Frame::default()
+            });
+            if step > 30 {
+                processor.push(start.elapsed().as_secs_f64() * 1000.0);
+                card.extend(stage.renderer.times().map(|times| f64::from(times.whole)));
+            }
+            wait(stage);
+        }
+    }
+    for (name, (_, _, card, processor, stats)) in
+        ["everything", "hidden things left out"].iter().zip(&mut stages)
+    {
+        card.sort_by(f64::total_cmp);
+        processor.sort_by(f64::total_cmp);
+        println!(
+            "{name}: card {:.2} ms, processor {:.2} ms, {:?}",
+            card[card.len() / 2],
+            processor[processor.len() / 2],
+            stats.counts
+        );
     }
 }

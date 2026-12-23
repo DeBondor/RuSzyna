@@ -42,6 +42,11 @@ const WAY_ROAD = 2.0;
 
 @group(1) @binding(3) var<uniform> ground: GroundData;
 
+// What the functions of lake.wgsl leave for `ground_cover`: share of a leaf covered with snow, and of a water covered with ice which
+// holds snow. So the snow is laid in one place only: a second one took the compiler of DirectX 12 twice as long
+var<private> snow_on_leaf: f32;
+var<private> ice_for_snow: f32;
+
 // ---- noise. The place of the camera is known within a box of 1024 m, so all of it repeats within that
 
 fn ground_noise(p: vec2f, side: f32, spot: Spot) -> vec3f {
@@ -345,16 +350,6 @@ fn ice_border(p: vec2f, cells: f32) -> f32 {
     return (second - first) * 0.5 * 1024.0 / cells;
 }
 
-// cracks in ice, 0 to 1: long ones which meet at corners, and hair cracks between some of them
-fn ice_cracks(p: vec2f, spot: Spot) -> f32 {
-    let pixel = length(spot.place_dx.xz) + length(spot.place_dy.xz);
-    let noise = ground_noise(p, 8.0, spot);
-    let bent = p + (noise.rg - 0.5) * 1.2;
-    let long = 1.0 - smoothstep(0.01, 0.035 + pixel, ice_border(bent, 128.0));
-    let hair = (1.0 - smoothstep(0.002, 0.012 + pixel, ice_border(bent + 3.0, 512.0))) * smoothstep(0.45, 0.65, noise.g);
-    return max(long, hair * 0.7) * (1.0 - smoothstep(0.03, 0.25, pixel));
-}
-
 fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, spot: Spot) -> Surface {
     var s = shining(given);
     let film = ground.water.x;
@@ -411,7 +406,8 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
         var smoothness = 0.05;
         if (frozen > 0.0) {
             // the last water to freeze has pressed white stripes into the ice
-            let white = smoothstep(0.55, 0.85, small.r) * 0.5 + ice_cracks(stable.xz, spot) * 0.6;
+            let hair = 1.0 - smoothstep(0.002, 0.01 + pixel, ice_border(stable.xz + (wide.rg - 0.5) * 1.5, 1024.0));
+            let white = smoothstep(0.55, 0.85, small.r) * 0.5 + hair * 0.6 * (1.0 - smoothstep(0.01, 0.06, pixel));
             s.albedo = mix(s.albedo, vec3f(0.42, 0.47, 0.50), clamp(white, 0.0, 1.0) * frozen * puddle);
             smoothness = mix(smoothness, 0.14, frozen);
         }
@@ -432,11 +428,14 @@ fn ground_cover(given: Surface, spot: Spot) -> Surface {
     if ((ground.flags.x & GROUND_COVER) == 0u) {
         return plain_cover(given, spot);
     }
-    if (given.inside || given.sunless || (spot.features & (WATER | WIPED)) != 0u) {
+    let on_ice = (spot.features & WATER) != 0u;
+    // what has no sun is the inside of a cab, unless it is a tree of crossed planes
+    if (given.inside || (given.sunless && snow_on_leaf <= 0.0) || (spot.features & WIPED) != 0u
+        || (on_ice && ice_for_snow <= 0.0)) {
         return given;
     }
     let snowy = ground.snow.x > 0.0005 || ground.wind.w > 0.01;
-    let wet = max(max(ground.water.x, ground.water.y), ground.water.z) > 0.005;
+    let wet = !on_ice && !given.sunless && max(max(ground.water.x, ground.water.y), ground.water.z) > 0.005;
     if (!snowy && !wet) {
         return given;
     }
@@ -452,7 +451,8 @@ fn ground_cover(given: Surface, spot: Spot) -> Surface {
     var s = given;
     var cover = 0.0;
     if (snowy) {
-        cover = max(there.cover, snow_stuck(given.normal, stable, spot) * (1.0 - there.roofed));
+        cover = max(max(there.cover, snow_on_leaf), snow_stuck(given.normal, stable, spot) * (1.0 - there.roofed));
+        cover *= select(1.0, ice_for_snow, on_ice);
         if (cover > 0.001) {
             s = snow_look(s, cover, there.exposure, there.tracked, pixel, stable, spot);
         }

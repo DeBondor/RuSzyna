@@ -19,7 +19,7 @@ let frame = Frame { picture: PictureInput { carried: &carried }, ..frame };
 | --- | --- | --- | --- | --- |
 | Hidden things left out (`hide_covered`) | on | on | on | on |
 | Occlusion: directions x steps to each side | off | 2 x 3 | 3 x 4 | 4 x 6 |
-| Reflections of the scene: steps of a ray | off | off | 64 | 128 |
+| Reflections of the scene: steps of a ray | off | off | 96 | 160 |
 | Motion blur, fringes, white balance | off | off | off | off |
 
 ## How

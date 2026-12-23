@@ -10,7 +10,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use glam::{Mat4, Vec2, Vec3};
-use rsz_model::{Model, Submodel, SubmodelId, Surface};
+use rsz_model::{Model, Passes, Skin, Submodel, SubmodelId, Surface};
 
 use crate::ids::TextureId;
 
@@ -87,7 +87,10 @@ pub fn is_glass(submodel: &Submodel) -> bool {
     const WORDS: [&str; 8] = [
         "szyb", "szkl", "glass", "window", "okno", "okna", "windshield", "windscreen",
     ];
-    const NOT: [&str; 6] = ["reflektor", "zegar", "manometr", "gauge", "lamp", "monitor"];
+    // of headlights, gauges and screens
+    const NOT: [&str; 7] = [
+        "reflektor", "zegar", "manometr", "gauge", "lamp", "monitor", "ekran",
+    ];
     let has = |name: &str, words: &[&str]| {
         let name = name.to_ascii_lowercase();
         words.iter().any(|word| name.contains(word))
@@ -99,7 +102,33 @@ pub fn is_glass(submodel: &Submodel) -> bool {
         }
         _ => String::new(),
     };
-    (has(&submodel.name, &WORDS) || has(&material, &WORDS)) && !has(&submodel.name, &NOT)
+    (has(&submodel.name, &WORDS) || has(&material, &WORDS))
+        && !has(&submodel.name, &NOT)
+        && !has(&material, &NOT)
+}
+
+/// Gives the panes of glass of the body of a vehicle which are covered with a replaceable skin a material of their own, since the skin covers the
+/// painted walls too, and those don't get wet like glass. Returns the skins and the names of the new materials: each is that of its skin made
+/// [`with_weather`](crate::material::MaterialDesc::with_weather). For the vehicle whose cab it is, before it is made ready to be drawn.
+pub fn split_glass(model: &mut Model) -> Vec<(Skin, String)> {
+    let glass: Vec<(SubmodelId, Skin)> = model
+        .iter()
+        .filter(|(_, submodel)| is_glass(submodel))
+        .filter_map(|(id, submodel)| match submodel.surface {
+            Surface::Skin(skin) => Some((id, skin)),
+            _ => None,
+        })
+        .collect();
+    let mut names = Vec::new();
+    for (id, skin) in glass {
+        let name = format!("glass of skin {}", skin.index() + 1);
+        model[id].surface = Surface::Material(name.clone());
+        model[id].passes = Passes::Translucent;
+        if !names.contains(&(skin, name.clone())) {
+            names.push((skin, name));
+        }
+    }
+    names
 }
 
 impl Panes {
@@ -271,6 +300,10 @@ fn pane_of(members: &[&Triangle], sum: Vec3) -> Option<Pane> {
         return None;
     }
     let out = sum.try_normalize()?;
+    // a window doesn't look at the ground: that is the glass over a desk or a screen
+    if out.y < -0.3 {
+        return None;
+    }
     let upwards = if out.y.abs() > 0.97 { Vec3::Z } else { Vec3::Y };
     let up = (upwards - out * upwards.dot(out)).try_normalize()?;
     let right = up.cross(out);
@@ -476,6 +509,21 @@ mod tests {
         assert!(is_glass(&submodel));
         submodel.name = "manometr_szybka".into();
         assert!(!is_glass(&submodel));
+    }
+
+    #[test]
+    fn the_glass_of_a_body_gets_a_material_of_its_own() {
+        let skin = Skin::numbered(1).expect("the first");
+        let mut model = Model::default();
+        for name in ["pudlo", "okna_typ1", "Szyba"] {
+            let mut part = Submodel::new(name, rsz_model::Kind::Group);
+            part.surface = Surface::Skin(skin);
+            model.add(None, part);
+        }
+        assert_eq!(split_glass(&mut model), [(skin, "glass of skin 1".to_owned())]);
+        let surfaces: Vec<String> = model.iter().map(|(_, part)| part.surface.to_string()).collect();
+        assert_eq!(surfaces, ["-1", "glass of skin 1", "glass of skin 1"]);
+        assert!(split_glass(&mut model).is_empty(), "there is nothing left to do");
     }
 
     proptest! {

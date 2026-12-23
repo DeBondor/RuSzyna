@@ -154,22 +154,27 @@ impl Depth {
             (at.x as usize, at.y as usize)
         };
         let (low, high) = (square(low), square(high));
-        let mut both = [1.0_f32, 0.0_f32];
-        for (shift, level) in self.levels.iter().enumerate() {
-            let (left, right) = (low.0 >> shift, high.0 >> shift);
-            let (top, bottom) = (low.1 >> shift, high.1 >> shift);
-            if right - left > 3 || bottom - top > 3 {
-                continue;
-            }
-            for row in top..=bottom.min(level.rows - 1) {
-                for column in left..=right.min(level.columns - 1) {
-                    let square = level.squares[row * level.columns + column];
-                    both = [both[0].min(square[0]), both[1].max(square[1])];
-                }
-            }
-            return both;
+        let long = (high.0 - low.0).max(high.1 - low.1);
+        let mut shift = (long / 3).checked_ilog2().unwrap_or(0) as usize;
+        while (high.0 >> shift) - (low.0 >> shift) > 3 || (high.1 >> shift) - (low.1 >> shift) > 3 {
+            shift += 1;
         }
-        [0.0, 1.0]
+        let Some(level) = self.levels.get(shift) else {
+            return [0.0, 1.0];
+        };
+        let (left, right) = (low.0 >> shift, (high.0 >> shift).min(level.columns - 1));
+        let mut both = [1.0_f32, 0.0_f32];
+        for row in level
+            .squares
+            .chunks_exact(level.columns)
+            .take((high.1 >> shift) + 1)
+            .skip(low.1 >> shift)
+        {
+            for square in &row[left..=right] {
+                both = [both[0].min(square[0]), both[1].max(square[1])];
+            }
+        }
+        both
     }
 }
 
@@ -235,8 +240,7 @@ impl Depth {
         let across = if shift.moved == Vec3::ZERO {
             0.0
         } else {
-            shift.moved.cross(from_there).length() / long
-                + shift.moved.length() * (radius / long).min(1.0)
+            shift.moved.cross(from_there).length() / long + shift.moved.length() * (radius / long).min(1.0)
         };
         let steepest = Vec2::new(x.abs().max_element(), y.abs().max_element());
         // a step of the camera moves near things so many pixels, if they are 1 m away
@@ -259,27 +263,19 @@ impl Depth {
         let (first, last) = (to_pixels(low.x, high.y), to_pixels(high.x, low.y));
 
         // the nearer the things are which hide it, the more the camera sees past them
-        let mut nearest = 0.0;
+        let mut wider = 1.5;
         for _ in 0..4 {
-            let wider = 1.0 + pixels * nearest / seen.near;
-            let found = self.between(first - wider, last + wider);
-            let [farthest, nearest_there] = found;
-            if farthest <= 0.0 {
+            let [farthest, nearest] = self.between(first - wider, last + wider);
+            if farthest <= 0.0 || seen.near / farthest * 1.002 + 0.05 > far - radius {
                 return false;
             }
-            let hidden_by = seen.near / farthest;
-            if hidden_by * 1.002 + 0.05 > far - radius {
-                return false;
-            }
-            if pixels == 0.0 {
-                return true;
-            }
-            if nearest_there <= nearest * 1.02 {
+            let needed = 1.0 + pixels * nearest / seen.near;
+            if needed <= wider {
                 // between the near and the far of what hides it there may be a strip nobody has seen
-                return pixels * (nearest_there - farthest) / seen.near < STRIP
-                    && seen.near / nearest_there > 2.0 * shift.moved.length();
+                return pixels * (nearest - farthest) / seen.near < STRIP
+                    && seen.near / nearest > 2.0 * shift.moved.length();
             }
-            nearest = nearest_there;
+            wider = needed * 1.05;
         }
         false
     }
@@ -435,8 +431,7 @@ impl Maker {
             size: [seen.size.0, seen.size.1, seen.side, columns],
             jitter: [seen.jitter.x, seen.jitter.y, STILL, 0.0],
         };
-        gpu.queue
-            .write_buffer(&self.way, 0, bytemuck::bytes_of(&way));
+        gpu.queue.write_buffer(&self.way, 0, bytemuck::bytes_of(&way));
         let view = |binding, view| wgpu::BindGroupEntry {
             binding,
             resource: wgpu::BindingResource::TextureView(view),
@@ -605,9 +600,15 @@ mod tests {
         let wall = depth(view, |x, _| if x < 0.0 { 10.0 } else { f32::INFINITY });
         let place = |x: f64, z: f64| from + DVec3::new(x, 0.0, z);
         assert!(asks(&wall, &view, place(3.0, 20.0), 1.0));
-        assert!(!asks(&wall, &view, place(3.0, 10.5), 1.0), "it stands out of the wall");
+        assert!(
+            !asks(&wall, &view, place(3.0, 10.5), 1.0),
+            "it stands out of the wall"
+        );
         assert!(!asks(&wall, &view, place(3.0, 5.0), 1.0), "it stands before it");
-        assert!(!asks(&wall, &view, place(0.5, 20.0), 1.0), "it looks out beside it");
+        assert!(
+            !asks(&wall, &view, place(0.5, 20.0), 1.0),
+            "it looks out beside it"
+        );
         assert!(!asks(&wall, &view, place(-3.0, 20.0), 1.0));
         assert!(!asks(&wall, &view, place(3.0, 2.0), 5.0), "the camera is in it");
         assert!(!asks(&wall, &view, place(3.0, f64::NAN), 1.0));
@@ -620,7 +621,11 @@ mod tests {
         let view = seen(DVec3::ZERO, DVec3::Z);
         let wall = depth(view, |x, y| {
             let place = Vec2::new(x, y) / view.scale * 10.0;
-            if place.abs().max_element() < 4.0 { 10.0 } else { f32::INFINITY }
+            if place.abs().max_element() < 4.0 {
+                10.0
+            } else {
+                f32::INFINITY
+            }
         });
         for number in 0..100_u32 {
             let (x, y) = (f64::from(number % 10) - 4.5, f64::from(number / 10) - 4.5);
@@ -653,9 +658,19 @@ mod tests {
         assert!(asks(&wall, &old, behind, 1.0));
         // a metre to the right shows two metres more at 30 m
         assert!(!asks(&wall, &seen(DVec3::X * -1.0, DVec3::Z), behind, 1.0));
-        assert!(asks(&wall, &seen(DVec3::X * 1.0, DVec3::Z), DVec3::new(9.0, 0.0, 30.0), 1.0));
+        assert!(asks(
+            &wall,
+            &seen(DVec3::X * 1.0, DVec3::Z),
+            DVec3::new(9.0, 0.0, 30.0),
+            1.0
+        ));
         // straight on, what is ahead moves little
-        assert!(asks(&wall, &seen(DVec3::Z * 0.5, DVec3::Z), DVec3::new(4.5, 0.0, 30.0), 1.0));
+        assert!(asks(
+            &wall,
+            &seen(DVec3::Z * 0.5, DVec3::Z),
+            DVec3::new(4.5, 0.0, 30.0),
+            1.0
+        ));
     }
 
     /// Something thin before a wall hides a strip of it, which may be a door.
@@ -666,7 +681,12 @@ mod tests {
         let behind = DVec3::new(0.0, 0.0, 100.0);
         assert!(asks(&mast, &old, behind, 2.0));
         assert!(!asks(&mast, &seen(DVec3::X * 0.3, DVec3::Z), behind, 2.0));
-        assert!(asks(&mast, &seen(DVec3::X * 0.3, DVec3::Z), DVec3::new(20.0, 0.0, 100.0), 2.0));
+        assert!(asks(
+            &mast,
+            &seen(DVec3::X * 0.3, DVec3::Z),
+            DVec3::new(20.0, 0.0, 100.0),
+            2.0
+        ));
         assert!(Shift::new(&old, &seen(DVec3::X * 100.0, DVec3::Z)).is_none());
     }
 
@@ -728,5 +748,24 @@ mod tests {
             // the corners of the rectangle around a ball are a part of what is asked, and of the squares there some more
             assert!(covering.hides(&shift, centre, 0.75), "{centre}");
         }
+    }
+
+    #[test]
+    #[ignore = "it prints times"]
+    fn what_a_question_costs() {
+        let view = seen(DVec3::ZERO, DVec3::Z);
+        let now = seen(DVec3::X * 0.05, DVec3::new(0.02, 0.0, 1.0));
+        let start = std::time::Instant::now();
+        let wall = depth(view, |_, _| 10.0);
+        println!("to make a pyramid: {:?}", start.elapsed());
+        let shift = Shift::new(&view, &now).expect("it is near");
+        let start = std::time::Instant::now();
+        let hidden = (0..1_000_000_u32)
+            .filter(|number| {
+                let x = (number % 1000) as f32 * 0.01 - 5.0;
+                wall.hides(&shift, std::hint::black_box(Vec3::new(x, 0.5, 40.0)), 1.0)
+            })
+            .count();
+        println!("a million questions: {:?}, {hidden} hidden", start.elapsed());
     }
 }

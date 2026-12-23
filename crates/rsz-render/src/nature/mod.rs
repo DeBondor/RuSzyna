@@ -9,6 +9,7 @@ mod meadow;
 mod press;
 mod relief;
 mod shelf;
+mod sowing;
 #[cfg(test)]
 mod tests;
 mod tiles;
@@ -35,10 +36,11 @@ use crate::settings::{Quality, Settings};
 use crate::shaders::Program;
 use cache::Cache;
 use kinds::Reach;
-use meadow::{Meadow, Sorts, Weather};
+use meadow::{Meadow, Weather};
 use press::Press;
 use relief::{FarGrass, Relief};
 use shelf::Shelf;
+use sowing::Sorts;
 use tracks::TrackData;
 use wind::Wind;
 
@@ -323,7 +325,7 @@ impl Effect for Nature {
                 more: settings.grass_density,
                 crops: settings.crops,
             };
-            reaches = meadow::within(&self.cache, &sorts, camera, settings.grass_blades);
+            reaches = sowing::within(&self.cache, &sorts, camera, settings.grass_blades);
         }
         if let Some(relief) = &mut self.relief {
             let mark = work.timers.start(work.encoder, "nature: ground");

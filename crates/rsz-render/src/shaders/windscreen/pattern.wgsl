@@ -52,7 +52,9 @@ fn snow_at(p: vec2f) -> vec3f {
             }
         }
     }
-    return vec3f(first, tilt);
+    // A layer covers about a third of the glass, so the first ones would hide most of it. Bent like this, the share of the glass with snow
+    // is about the number it is asked with
+    return vec3f((1.0 - exp(-6.7 * first)) / (1.0 - exp(-6.7)), tilt);
 }
 
 // feathers of ice: ridges which branch

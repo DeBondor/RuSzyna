@@ -55,6 +55,11 @@ impl Switches {
         self.0 & other.0 == other.0
     }
 
+    /// These without `other`.
+    pub fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
+    }
+
     /// The constants to make a pipeline of the scene with.
     pub fn constants(self) -> Vec<(&'static str, f64)> {
         Self::NAMES

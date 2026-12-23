@@ -65,15 +65,6 @@ fn drops_stand_on_the_glass_only_when_it_rains() {
             })
         };
         let pane = thing(2, glass, at(0.0, 0.0, 1.2));
-        let first = shoot(std::slice::from_ref(&behind), 0.0);
-        let again = shoot(std::slice::from_ref(&behind), 0.0);
-        first.save("board first");
-        again.save("board again");
-        println!(
-            "water {water}: without the glass {} pixels change by up to {} from the first picture to the second",
-            first.changed(&again, 1),
-            first.difference(&again)
-        );
         let (without, without_in_rain) = (
             shoot(std::slice::from_ref(&behind), 0.0),
             shoot(std::slice::from_ref(&behind), 1.0),
@@ -510,6 +501,8 @@ fn broken_numbers_do_no_harm() {
 
 // ---- the cabs of an installation
 
+type Skins = [Option<MaterialId>; 4];
+
 /// A cab of the installation in `RSZ_MASZYNA_DIR` with everything the water needs.
 struct RealCab {
     stage: Stage,
@@ -529,88 +522,8 @@ impl rsz_text::Files for Disk {
 impl RealCab {
     /// `path`: the model without its ending, `folder`: where its materials are looked for.
     fn load(root: &std::path::Path, path: &str, folder: &str, size: (u32, u32), settings: Settings) -> Option<Self> {
-        use rsz_model::{MaterialFile, MaterialName, Surface, material_name, search_paths};
-        use rsz_render::windscreen::{Glass, is_glass};
         let mut stage = Stage::new(size, settings)?;
-        let disk = Disk(root.to_owned());
-        let diagnostics = rsz_text::Diagnostics::default();
-        let model = rsz_model::Model::load(
-            &disk,
-            path,
-            &rsz_model::LoadOptions::vehicle(&|_| false),
-            &diagnostics,
-        );
-        let model = match model {
-            Ok(model) => model,
-            Err(error) => {
-                println!("{path}: {error}");
-                return None;
-            }
-        };
-        let resources = &mut stage.renderer.resources;
-        let conditions = rsz_model::Conditions {
-            snow_textures: false,
-            ..rsz_model::Conditions::default()
-        };
-        let mut materials = rsz_render::material::ModelMaterials::default();
-        let mut wet = std::collections::HashMap::new();
-        for (_, submodel) in model.iter() {
-            let Surface::Material(name) = &submodel.surface else {
-                continue;
-            };
-            if materials.named.contains_key(name) {
-                continue;
-            }
-            let MaterialName::File(file) = material_name(name) else {
-                continue;
-            };
-            let texture_file = |name: &str| {
-                let name = rsz_texture::TextureName::parse(name)?.path.replace('\\', "/");
-                let MaterialName::File(name) = material_name(&name) else {
-                    return None;
-                };
-                let endings = rsz_model::TEXTURE_EXTENSIONS;
-                search_paths(folder, &name)
-                    .iter()
-                    .flat_map(|path| endings.iter().map(move |ending| format!("{path}.{ending}")))
-                    .find(|path| root.join(path).is_file())
-            };
-            let material = match MaterialFile::find(&disk, folder, &file, &diagnostics) {
-                Ok(Some((_, file))) => file.resolve(&conditions, None),
-                _ => match texture_file(&file) {
-                    Some(file) => rsz_model::Material::of_texture(file),
-                    None => continue,
-                },
-            };
-            let desc = MaterialDesc::from_file(&material, 0, |name, role| {
-                Some(resources.texture(&texture_file(name)?, role))
-            });
-            let Ok(mut desc) = desc else { continue };
-            // the materials made for windscreens, and all other glass by what it is
-            let made_for_it = desc.features.has(Features::WIPED);
-            if made_for_it || is_glass(submodel) {
-                desc = desc.with_weather();
-                wet.insert(
-                    name.clone(),
-                    Glass {
-                        mask: desc.textures[Role::Mask as usize],
-                    },
-                );
-            }
-            materials.named.insert(name.clone(), resources.material(desc));
-        }
-        let panes = Panes::find(&model, |_, submodel| match &submodel.surface {
-            Surface::Material(name) => wet.get(name).copied(),
-            _ => None,
-        });
-        let prepared = PreparedModel::new(
-            &model,
-            &materials,
-            &rsz_render::mesh::PrepareOptions {
-                join: Some(&|_, _| false),
-            },
-        );
-        let cab = stage.supply("cab", prepared);
+        let (cab, panes, _) = Self::model(&mut stage, root, path, folder)?;
         let mut instances = vec![Instance {
             place: Surrounding::Inside,
             ..thing(1, cab, DMat4::IDENTITY)
@@ -639,6 +552,106 @@ impl RealCab {
             panes,
             instances,
         })
+    }
+
+    /// A model with its materials, all of its glass being such that gets wet, and the panes of it.
+    fn model(stage: &mut Stage, root: &std::path::Path, path: &str, folder: &str) -> Option<(ModelId, Panes, Skins)> {
+        use rsz_model::{MaterialFile, MaterialName, Surface, material_name, search_paths};
+        use rsz_render::windscreen::{Glass, is_glass};
+        let disk = Disk(root.to_owned());
+        let diagnostics = rsz_text::Diagnostics::default();
+        let model = rsz_model::Model::load(
+            &disk,
+            path,
+            &rsz_model::LoadOptions::vehicle(&|_| false),
+            &diagnostics,
+        );
+        let mut model = match model {
+            Ok(model) => model,
+            Err(error) => {
+                println!("{path}: {error}");
+                return None;
+            }
+        };
+        let resources = &mut stage.renderer.resources;
+        let conditions = rsz_model::Conditions {
+            snow_textures: false,
+            ..rsz_model::Conditions::default()
+        };
+        let mut materials = rsz_render::material::ModelMaterials::default();
+        let mut wet = std::collections::HashMap::new();
+        // the livery of a body: `name,1` and so on, the glass in it apart
+        let livery = path.rsplit('/').next().unwrap_or(path).to_owned();
+        let mut wanted: Vec<(String, String, bool, Option<usize>)> = rsz_render::windscreen::split_glass(&mut model)
+            .into_iter()
+            .map(|(skin, name)| (name, format!("{livery},{}", skin.index() + 1), true, None))
+            .collect();
+        wanted.extend((0..4).map(|skin| (String::new(), format!("{livery},{}", skin + 1), false, Some(skin))));
+        for (_, submodel) in model.iter() {
+            if let Surface::Material(name) = &submodel.surface
+                && !wanted.iter().any(|(known, ..)| known == name)
+            {
+                wanted.push((name.clone(), name.clone(), is_glass(submodel), None));
+            }
+        }
+        let mut skins: Skins = [None; 4];
+        for (name, file, glass, skin) in wanted {
+            let MaterialName::File(file) = material_name(&file) else {
+                continue;
+            };
+            let texture_file = |name: &str| {
+                let name = rsz_texture::TextureName::parse(name)?.path.replace('\\', "/");
+                let MaterialName::File(name) = material_name(&name) else {
+                    return None;
+                };
+                let endings = rsz_model::TEXTURE_EXTENSIONS;
+                search_paths(folder, &name)
+                    .iter()
+                    .flat_map(|path| endings.iter().map(move |ending| format!("{path}.{ending}")))
+                    .find(|path| root.join(path).is_file())
+            };
+            let material = match MaterialFile::find(&disk, folder, &file, &diagnostics) {
+                Ok(Some((_, file))) => file.resolve(&conditions, None),
+                _ => match texture_file(&file) {
+                    Some(file) => rsz_model::Material::of_texture(file),
+                    None => continue,
+                },
+            };
+            let desc = MaterialDesc::from_file(&material, 0, |name, role| {
+                Some(resources.texture(&texture_file(name)?, role))
+            });
+            let Ok(mut desc) = desc else { continue };
+            // the materials made for windscreens, and all other glass by what it is
+            let made_for_it = desc.features.has(Features::WIPED);
+            if made_for_it || glass {
+                desc = desc.with_weather();
+                wet.insert(
+                    name.clone(),
+                    Glass {
+                        mask: desc.textures[Role::Mask as usize],
+                    },
+                );
+            }
+            let material = resources.material(desc);
+            match skin {
+                Some(skin) => skins[skin] = Some(material),
+                None => {
+                    materials.named.insert(name, material);
+                }
+            }
+        }
+        let panes = Panes::find(&model, |_, submodel| match &submodel.surface {
+            Surface::Material(name) => wet.get(name).copied(),
+            _ => None,
+        });
+        let prepared = PreparedModel::new(
+            &model,
+            &materials,
+            &rsz_render::mesh::PrepareOptions {
+                join: Some(&|_, _| false),
+            },
+        );
+        Some((stage.supply(path, prepared), panes, skins))
     }
 
     /// Frames of a 30th of a second; `wipe`: how fast the wipers go, turns a second.
@@ -676,11 +689,11 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
     let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR").map(std::path::PathBuf::from) else {
         return;
     };
-    // the first five have materials for windscreens, the others plain glass
+    // some have materials for windscreens, the others plain glass
     let cabs = [
         ("dynamic/pkp/ep09_v1/104ec/104ec_kab_a", "dynamic/pkp/ep09_v1/", true),
         ("dynamic/pkp/vectron_v1/cab/kabina1_wysoka", "dynamic/pkp/vectron_v1/", true),
-        ("dynamic/pkp/e186_v2/kabina_a", "dynamic/pkp/e186_v2/", true),
+        ("dynamic/pkp/e186_v2/kabina_a", "dynamic/pkp/e186_v2/", false),
         ("dynamic/pkp/impuls_v1/kabina_a_pr_poznan_ed78", "dynamic/pkp/impuls_v1/", true),
         ("dynamic/cd/810_v2/cab/kabina_810", "dynamic/cd/810_v2/", true),
         ("dynamic/pkp/ep09_v1/kabina-ep09_klim-a", "dynamic/pkp/ep09_v1/", false),
@@ -713,6 +726,7 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
             .cloned()
         else {
             println!("    no windscreen");
+            assert_ne!(name, "104ec_kab_a", "this one has one");
             continue;
         };
         seen += 1;
@@ -746,7 +760,19 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
         };
         let dry = cab.go(inside, 1.0, Weather::default(), 0.0, still);
         let wet = cab.go(inside, 12.0, rain, 0.0, still);
-        let wet_outside = cab.go(outside, 0.1, rain, 0.0, still);
+        // from outside the body of the vehicle is seen, whose glass is no part of the cab
+        let bodies = [("dynamic/pkp/ep09_v1/104ec/104ec_kab_a", "dynamic/pkp/ep09_v1/104e-012'06")];
+        let body = bodies.iter().find(|(cab, _)| *cab == path);
+        let body = body.and_then(|(_, body)| RealCab::model(&mut cab.stage, &root, body, folder));
+        if let Some((body, glass, skins)) = body {
+            println!("    the body has {} panes of its own", glass.list().len());
+            cab.instances.push(Instance {
+                skins,
+                ..thing(50, body, DMat4::IDENTITY)
+            });
+        }
+        let wet_outside = cab.go(outside, 1.0, rain, 0.0, still);
+        cab.instances.retain(|instance| instance.id != 50);
         let wiped = cab.go(inside, 6.0, rain, 0.8, still);
         let fast = cab.go(inside, 5.0, rain, 0.0, running);
         for (what, picture) in [
@@ -758,7 +784,7 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
         ] {
             picture.save(&format!("real {name} {what}"));
         }
-        let all = |picture: &Picture| change(picture, &dry, 0..960, 0..540);
+        let all = |picture: &Picture| change(picture, &dry, 0..320, 0..180);
         println!(
             "    changed by the rain {:.1}, after the wipers {:.1}, at speed {:.1}",
             all(&wet),
@@ -771,4 +797,55 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
         }
     }
     assert!(seen >= 1, "none of the cabs is there");
+}
+
+#[test]
+#[ignore = "measures for some seconds; run it alone, with --release"]
+fn what_the_windscreen_costs() {
+    let panes = Panes::default();
+    for quality in [Quality::Low, Quality::Medium, Quality::High, Quality::Ultra] {
+        for water in [false, true] {
+            let mut settings = Settings::of(quality);
+            settings.upload_bytes = 1 << 30;
+            settings.windscreen.water &= water;
+            let Some(mut cab) = Cab::new(settings, true) else {
+                return;
+            };
+            cab.stage.target = capture::Offscreen::new(&cab.stage.renderer.gpu, 1920, 1080);
+            if !cab.stage.renderer.measure(true) {
+                println!("SKIPPED, the card has no clock");
+                return;
+            }
+            // the glass fills the whole picture, it pours, the wipers go and the train too: the most it can cost
+            let going = Going {
+                rain: 1.0,
+                wipe: 1.0,
+                by_mask: true,
+                seconds: 5.0,
+                change: WetCab {
+                    velocity: Vec3::Z * 25.0,
+                    ..WetCab::new(DMat4::IDENTITY, &panes)
+                },
+                ..quiet(&panes)
+            };
+            cab.go(&going);
+            let names = ["all", "windscreen", "copy", "transparent", "scene"];
+            let mut sums = [0.0; 5];
+            let count = 80;
+            for _ in 0..count {
+                // a single frame, which reads its picture back and so waits for the card
+                cab.go(&Going { seconds: 0.0, ..going });
+                let times = cab.stage.renderer.times().expect("the clock is there");
+                for (sum, name) in sums.iter_mut().zip(names) {
+                    *sum += if name == "all" { times.whole } else { times.of(name) };
+                }
+            }
+            let line: Vec<_> = names
+                .iter()
+                .zip(sums)
+                .map(|(name, sum)| format!("{name} {:.3}", sum / count as f32))
+                .collect();
+            println!("{quality:?} {}: {}", if water { "with" } else { "without" }, line.join(", "));
+        }
+    }
 }

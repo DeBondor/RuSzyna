@@ -429,7 +429,6 @@ impl Darkness {
         let mut open = Vec::new();
         for seen in &self.seen {
             self.tiles[seen.slot].laid = true;
-            self.tiles[seen.slot].emptied = false;
         }
         for seen in &self.seen {
             let at = self.tiles[seen.slot].at;
@@ -455,10 +454,11 @@ impl Darkness {
         let emptied = search.iter().filter(|(_, emptied)| *emptied).count();
         search.truncate(emptied + if look.cut { COUNT } else { 3 });
         for &(slot, emptied) in &search {
-            self.tiles[slot].emptied = false;
-            // an empty tile is worked out once it is known
-            self.tiles[slot].dirty = false;
-            debug_assert!(emptied || self.tiles[slot].laid);
+            let tile = &mut self.tiles[slot];
+            // Emptied it is as light as in the open until its turn comes. One which was laid in this very frame has to be emptied all the same: the
+            // pictures begin as zeros, and those mean that no light gets there
+            tile.dirty = emptied && tile.laid;
+            tile.emptied = false;
         }
 
         let sun = self.sun;

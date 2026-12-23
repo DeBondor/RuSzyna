@@ -92,12 +92,7 @@ impl Blur {
             .draw(work, &self.shutter, &[(2, &layers.motion)], tiles);
         self.around.draw(work, &self.shutter, &[(5, tiles)], around);
         let (from, to) = picture.step(gpu);
-        let pictures = [
-            (1, from),
-            (2, &layers.motion),
-            (3, &layers.depth),
-            (5, around),
-        ];
+        let pictures = [(1, from), (2, &layers.motion), (3, &layers.depth), (5, around)];
         self.blur.draw(work, &self.shutter, &pictures, to);
         work.timers.stop(work.encoder, mark);
     }
@@ -224,7 +219,10 @@ mod tests {
             (7504.0, 0.29902, 0.31485),
         ] {
             let found = daylight(kelvins);
-            assert!((found - DVec2::new(x, y)).abs().max_element() < 4e-4, "{kelvins}: {found}");
+            assert!(
+                (found - DVec2::new(x, y)).abs().max_element() < 4e-4,
+                "{kelvins}: {found}"
+            );
         }
         let there = DVec2::new(0.31, 0.33);
         assert!((uv_to_xy(xy_to_uv(there)) - there).length() < 1e-12);

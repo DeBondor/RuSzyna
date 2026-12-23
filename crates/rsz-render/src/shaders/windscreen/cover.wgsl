@@ -22,8 +22,7 @@
 // water in a mm of snow, mm: fresh flakes and those pressed by a blade
 const FRESH = 0.1;
 const PACKED = 0.4;
-const FLAKE_LEAST = 0.3;
-const FLAKE_MOST = 2.5;
+const FLAKE_MEAN: f32 = 1.03;
 // snow comes at a glass turned away from it too, m/s; the most of the speed that counts
 const EDDIES = 0.6;
 const FACING_MOST = 6.0;
@@ -242,21 +241,21 @@ fn cover_step(@builtin(global_invocation_id) id: vec3u) {
     // what lands
     let area = cell_size() * cell_size();
     var density = mix(FRESH, PACKED, c.packing);
-    let random = chance(index, pane, rules.more.x, 0x5e0du);
     if (rules.step.w > 0.5 && falls > 0.0) {
         let wet = c.water / (c.water + c.snow * density + 1e-4);
         let dry = (1.0 - smoothstep(0.1, 0.4, wet)) * (1.0 - smoothstep(-3.0, 0.0, rules.air.x)) * (1.0 - smoothstep(0.05, 0.3, c.snow));
         let facing = min(max(rules.panes[pane].flow.w, 0.0), FACING_MOST) + EDDIES;
         let landings = rules.rain.z * FALL_SHARE / max(rules.rain.w, 0.1) * facing * area * seconds
             * (1.0 - 0.15 * smoothstep(5.0, 25.0, speed) * dry);
-        let count = min(floor(landings) + select(0.0, 1.0, random.x < fract(landings)), 4.0);
-        if (count > 0.0) {
-            let volume = count * mix(FLAKE_LEAST, FLAKE_MOST, random.y * random.y);
+        // The original lets whole flakes land in single cells, which its sprites hide. The lumps of the pattern take their place here, so
+        // the snow comes evenly, only thicker in some spots than in others
+        if (landings > 0.0) {
+            let thicker = 0.5 + value_noise(edge_place / 0.021, 0x5e1u + pane);
+            let volume = landings * FLAKE_MEAN * thicker;
             let melting = 0.5 * smoothstep(-4.0, 0.5, rules.air.x);
             let added = volume * (1.0 - melting) / FRESH / (area * 1e6);
             c.water += volume * melting / (area * 1e6);
             c.packing *= c.snow / (c.snow + added);
-            c.shape = select(c.shape, random.z, c.snow < 0.3);
             c.snow += added;
         }
     }

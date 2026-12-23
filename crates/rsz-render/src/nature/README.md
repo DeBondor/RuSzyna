@@ -11,7 +11,7 @@ shaders, and there is no picture in it. The parts:
 | `classic.rs` | grass for old sceneries of plain triangles, and for their crossed pictures of grass |
 | `cache.rs`, `shelf.rs` | the squares on the card; the textures of their materials side by side in arrays |
 | `relief.rs`, `ground.wgsl` | draws the ground |
-| `meadow.rs`, `sow.wgsl`, `blade.wgsl` | sows and draws the plants |
+| `sowing.rs`, `meadow.rs`, `sow.wgsl`, `blade.wgsl` | which plants to look at, sowing and drawing them |
 | `press.rs`, `press.wgsl` | grass bent by trains, wheels and feet |
 | `wind.rs`, `gust.wgsl`, `surface.wgsl` | gusts, swaying trees |
 | `tracks.rs`, `surface.wgsl` | a track passing into its neighbours |
@@ -90,3 +90,51 @@ with it.
 A track passes into its neighbours where `rsz-track` says so: the material of its ballast gets a number with `MaterialDesc::passing`, and
 `TrackPassing` tells what is at its ends in the same frame, made by hand or from the values of `Ballast::passing` with
 `TrackPassing::of_values`. The nearest 64 are drawn so.
+
+## Settings and what they cost
+
+`NatureSettings::of` has a value for each level of quality. At Low there are no blades: the ground shows its grass alone, and trees still
+sway, which costs next to nothing. What is off is not made at all, and trees and tracks without the bits in their materials cost one
+comparison.
+
+Milliseconds of the card (Radeon RX 9070 XT, Vulkan) at 1920x1080, in a frame with the effects of the whole crate, from the height of
+a standing person between a meadow and a field of wheat, 144 squares of 125 x 125 cells with three materials around, a train passing
+and wind; medians, while other programs ran. The first column is what the ground costs more than one flat plate in its place.
+
+| Quality | Ground of heights | Grass and crops on it | Of it sowing |
+| --- | --- | --- | --- |
+| Low | 0.1 | 0.3 (no blades: the look from afar) | |
+| Medium | 0.3 | 0.5 | 0.11 |
+| High | 0.4 | 0.8 | 0.15 |
+| Ultra | 1.4, of it 0.9 for shadows | 2.1 | 0.37 |
+
+A square of 125 x 125 cells with 251 x 251 samples of four materials and of grass takes about 0.8 MB on the card. The textures of the
+materials take 7 MB each at Medium and High, 2 MB at Low and 29 MB at Ultra. For blades and stalks 72 bytes each are kept.
+
+`cargo test -p rsz-render --test nature` checks pictures by numbers. The ignored tests of the same file draw pictures to look at into
+`RSZ_RENDER_PICTURES`, measure the times above, and draw the terrains of an installation.
+
+## Differences from the original
+
+- Plants are worked out once a frame by a compute pass, not again for each corner, and only those which are seen.
+- When more plants would be drawn than `grass_blades`, they thin out nearer to the camera. In the original those past a limit were missing.
+- The ground takes over as many leaves as the blades lose with the distance, and the ground among blades lies in their shade. The original
+  mixed the colour in only where the blades end.
+- Meshes slide from one level to the next. The original changed them at once behind skirts.
+- Trees of any origin sway, by the height of a corner. The original swayed only trees it had generated, by numbers in their corners.
+- Grass is pressed down and bent by what passes. The original had nothing of the kind.
+- On old ground the blades take the colour of the texture they stand on, not fixed colours by its name.
+- Where two tracks pass into each other the place of each pixel decides, not numbers in the corners.
+
+## Missing
+
+- **Who calls it.** `rsz-app` does not hand anything over yet: squares of heights, old ground gathered around the camera, which materials
+  are on trees, passings of ballast, pushers.
+- Trees made by code (TreeGenX of the original), and with them the tint of each tree and branches with a swing of their own.
+- Far land beyond the squares that are given. A square may be of any size, so coarse ones of some kilometres would do; nobody makes them.
+- The grass of the scenery's own models in shades by their place (`plant_shade.glsl`).
+- Butterflies and flies over the meadow.
+- Only the first three neighbours' colours and normals pass into a track; its gloss and holes stay its own.
+- Shadows of blades fall only near the camera and only at Ultra. The ground casts none from lamps.
+- The most a tree sways is not added to the ball it is left out by, so a crown at the very edge of the picture may be missing in a storm.
+- Not seen on Metal (the shaders are written for it in the tests), nor measured on integrated graphics.

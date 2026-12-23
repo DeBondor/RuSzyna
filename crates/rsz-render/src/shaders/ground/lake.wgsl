@@ -66,6 +66,16 @@ fn lake_depth(pixel: vec2f, spot: Spot, down: f32) -> vec2f {
     return vec2f(ray, ray * down);
 }
 
+// cracks in ice, 0 to 1: long ones which meet at corners, and hair cracks between some of them
+fn ice_cracks(p: vec2f, spot: Spot) -> f32 {
+    let pixel = length(spot.place_dx.xz) + length(spot.place_dy.xz);
+    let noise = ground_noise(p, 8.0, spot);
+    let bent = p + (noise.rg - 0.5) * 1.2;
+    let long = 1.0 - smoothstep(0.01, 0.035 + pixel, ice_border(bent, 128.0));
+    let hair = (1.0 - smoothstep(0.002, 0.012 + pixel, ice_border(bent + 3.0, 512.0))) * smoothstep(0.45, 0.65, noise.g);
+    return max(long, hair * 0.7) * (1.0 - smoothstep(0.03, 0.25, pixel));
+}
+
 // the surface of the water and its opacity, before it is lit; `alpha` is that of its texture
 fn lake(given: Surface, spot: Spot, alpha: f32) -> Covered {
     if ((ground.flags.x & GROUND_LAKES) == 0u) {
@@ -149,16 +159,8 @@ fn lake(given: Surface, spot: Spot, alpha: f32) -> Covered {
             frost.normal = normalize(s.flat_normal + vec3f(wide.b - 0.5, 0.0, wide.g - 0.5) * 0.04);
             frost.albedo = mix(vec3f(0.16, 0.22, 0.25), vec3f(0.55, 0.62, 0.66), clamp(cloudy + cracks * 0.6, 0.0, 1.0));
             frost.roughness = 0.12 + 0.2 * cloudy;
-            if ((ground.flags.x & GROUND_COVER) != 0u && ground.snow.x > 0.0005) {
-                let noise = ground_noise(stable.xz, 16.0, spot);
-                let there = ground_at(frost.place, frost.flat_normal, noise.b);
-                // the wind sweeps it off here and there
-                let swept = smoothstep(0.55, 0.75, wide.r) * ground.drift.z;
-                let cover = there.cover * (1.0 - swept);
-                if (cover > 0.001) {
-                    frost = snow_look(frost, cover, there.exposure, 0.0, pixel, stable, spot);
-                }
-            }
+            // the wind sweeps the snow off it here and there
+            ice_for_snow = frozen * (1.0 - smoothstep(0.55, 0.75, wide.r) * ground.drift.z);
             s.albedo = mix(s.albedo, frost.albedo, frozen);
             s.normal = normalize(mix(s.normal, frost.normal, frozen));
             s.roughness = mix(s.roughness, frost.roughness, frozen);
@@ -205,7 +207,8 @@ fn lake_light(colour: vec4f, s: Surface, spot: Spot) -> vec4f {
 }
 
 // Snow on leaves drawn on planes. Their normals lie level on planes which stand upright, so it can't be laid on them by the slope: it
-// lies on the upper edges of the clumps, where the texture is clear a little higher, and in flakes over the rest
+// lies on the upper edges of the clumps, where the texture is clear a little higher, and in flakes over the rest. `ground_cover`
+// draws it
 fn snowy_leaves(given: Surface, spot: Spot) -> Surface {
     if ((ground.flags.x & GROUND_COVER) == 0u || ground.snow.x <= 0.0005 || given.inside
         || (spot.features & (WATER | WIPED)) != 0u) {
@@ -244,8 +247,6 @@ fn snowy_leaves(given: Surface, spot: Spot) -> Surface {
     let flakes = smoothstep(0.55, 0.75, ground_noise(stable.xz + stable.y * 0.8, 4.0, spot).b);
     let fallen = smoothstep(0.0, 0.04, ground.snow.x) * (1.0 - ground.snow.z * 0.6);
     let cover = clamp(cap * 0.85 + flakes * 0.55, 0.0, 1.0) * fallen;
-    if (cover <= 0.001) {
-        return given;
-    }
-    return snow_look(given, cover, 0.0, 0.0, 1.0, stable, spot);
+    snow_on_leaf = cover;
+    return given;
 }

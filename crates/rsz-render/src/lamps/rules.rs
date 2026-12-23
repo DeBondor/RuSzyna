@@ -24,7 +24,7 @@ pub struct LampRules {
     /// Submodels made of glowing points whose points light the ground, by their names in small letters.
     pub stars: Vec<String>,
     /// Materials and textures of painted light, in small letters, without the folder `textures` and the ending. What is covered with them is
-    /// not drawn.
+    /// not drawn in a model that has a lamp over the ground. Most models with painted light have none, and would be dark without it.
     pub painted: Vec<String>,
     /// Half of the angle the cone of a lamp over the ground has at least, degrees; 0 leaves all as they are.
     pub least_cone: f32,
@@ -57,7 +57,14 @@ impl Default for LampRules {
 }
 
 const STARS: &[&str] = &["lamp"];
-const PAINTED: &[&str] = &[];
+const PAINTED: &[&str] = &[
+    "elektryczne/light1",
+    "elektryczne/light2",
+    "elektryczne/poswiata",
+    "isdr/light53",
+    "lampa_parkowa01_poswiata",
+    "peronowe/lampa_parkowa01_poswiata",
+];
 
 /// The name of a material as the list has it.
 fn plain_name(name: &str) -> String {
@@ -100,6 +107,7 @@ impl LampRules {
         let least_cone = if self.least_cone.is_finite() { self.least_cone.clamp(0.0, 89.0) } else { 0.0 };
         let mut places: Vec<Mat4> = Vec::with_capacity(model.len());
         let mut added: Vec<(SubmodelId, Submodel)> = Vec::new();
+        let mut lights_ground = false;
         for (id, submodel) in model.iter() {
             let above = submodel
                 .parent()
@@ -110,6 +118,7 @@ impl LampRules {
             let Some(turn) = turn_of(&place) else { continue };
             match &submodel.kind {
                 Kind::Stars(stars) if self.is_lamp(&submodel.name) => {
+                    lights_ground |= !stars.is_empty();
                     // the way down of the model in the frame of the points
                     let down = Quat::from_rotation_arc(Vec3::NEG_Z, turn.inverse() * Vec3::NEG_Y);
                     for star in stars {
@@ -140,6 +149,7 @@ impl LampRules {
                 Kind::Light(light) if (turn * Vec3::NEG_Z).y <= -DOWN && !light.unseen => {
                     let outer = least_cone.to_radians().cos();
                     let widens = least_cone > 0.0 && outer < light.cos_falloff;
+                    lights_ground = true;
                     if !widens && gain == 1.0 {
                         continue;
                     }
@@ -169,6 +179,7 @@ impl LampRules {
         }
         let painted: Vec<SubmodelId> = model
             .iter()
+            .filter(|_| lights_ground)
             .filter(|(_, submodel)| match &submodel.surface {
                 Surface::Material(name) => {
                     let name = plain_name(name);
@@ -265,6 +276,17 @@ mod tests {
         assert!((down - Vec3::NEG_Y).length() < 1e-5, "{down}");
         assert!((place.transform_point3(Vec3::ZERO) - Vec3::new(0.5, 6.0, 0.0)).length() < 1e-5);
         assert_eq!(model.iter().nth(2).map(|(_, pool)| pool.passes), Some(Passes::None));
+    }
+
+    #[test]
+    fn painted_light_stays_where_there_is_no_other() {
+        let mut model = street_lamp();
+        let rules = LampRules {
+            stars: Vec::new(),
+            ..rules()
+        };
+        assert_eq!(rules.apply(&mut model), LampChanges::default());
+        assert_eq!(model, street_lamp());
     }
 
     #[test]

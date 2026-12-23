@@ -110,10 +110,7 @@ impl Surroundings {
         self.past = Some(Past {
             camera: look.camera.position,
             clip: look.view.clip,
-            carried: carried
-                .iter()
-                .map(|thing| (thing.id, thing.transform))
-                .collect(),
+            carried: carried.iter().map(|thing| (thing.id, thing.transform)).collect(),
         });
     }
 
@@ -189,7 +186,10 @@ mod tests {
         let same = View::new(&look(now), 1.5, Vec2::ZERO).clip;
         assert!((clip(data.back) - clip(same)).length() < 1e-3);
         let inner = data.to_box.transform_point3(corner);
-        assert!((inner - Vec3::new(1.0 / 2.0, 1.0 / 2.5, -2.0 / 8.5)).length() < 1e-3, "{inner}");
+        assert!(
+            (inner - Vec3::new(1.0 / 2.0, 1.0 / 2.5, -2.0 / 8.5)).length() < 1e-3,
+            "{inner}"
+        );
     }
 
     #[test]
@@ -200,7 +200,9 @@ mod tests {
             centre: Vec3::ZERO,
             half: Vec3::ONE,
         };
-        let mut all: Vec<_> = (0..20_u32).map(|id| thing(u64::from(id), 100.0 - f64::from(id))).collect();
+        let mut all: Vec<_> = (0..20_u32)
+            .map(|id| thing(u64::from(id), 100.0 - f64::from(id)))
+            .collect();
         all.push(thing(77, f64::NAN));
         all.push(Carried {
             transform: DMat4::ZERO,

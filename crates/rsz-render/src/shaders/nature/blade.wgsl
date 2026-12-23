@@ -251,7 +251,7 @@ fn vs_blade(sown: Sown, @builtin(vertex_index) index: u32) -> Shoot {
     var albedo = mix(bottom.rgb * bottom.rgb, top.rgb * top.rgb, bit.t);
     var out: Shoot;
     // the blades hide much of the sky from each other, the more the deeper down
-    out.canopy = vec4f(bottom.a, top.a, mix(0.35, 1.0, bit.t), 1.0);
+    out.canopy = vec4f(bottom.a, top.a, mix(0.5, 1.0, bit.t), 1.0);
     if (whole.plant != BLADE) {
         let shade = f32(sown.look.w >> 24u) / 255.0;
         let head = growing.kinds[whole.kind].head.rgb * ((0.9 + 0.2 * shade) * select(1.0, 1.12, bit.head > 1.0));

@@ -57,7 +57,22 @@ the drops come from, slanted as they are. A drop under something is left out, an
 | Splashes | no | 600 | 2000 | 5000 |
 | Drops or flakes in the hardest fall | 6000 | 20 000 | 48 000 | 99 000 |
 
-COST_TABLE
+What it takes of the card, milliseconds at 1920x1080 on a Radeon RX 9070 XT under Vulkan (medians; other programs were running, and between
+runs the numbers differ by up to a half; `what_it_costs` in `tests/particles` measures them, the other effects doing nothing):
+
+| | Low (1536x864) | Medium | High | Ultra |
+| --- | --- | --- | --- | --- |
+| Nothing in the air | 0 | 0 | 0 | 0 |
+| An engine and a chimney | 0.07 | 0.19 | 0.33 | 0.70 |
+| 30 engines and 30 chimneys | 0.13 | 0.57 | 0.80 to 1.4 | 1.9 |
+| Snow, leaves and an arc of a train of 8 coaches | 0.12 | 0.41 | 0.43 to 0.63 | 0.90 |
+| The hardest rain | 0.01 | 0.04 | 0.05 to 0.09 | 0.12 |
+
+The picture from above comes to it in every sixth frame while something falls: below 0.02 ms in the empty scene of the test, 0.4 (Medium) to 0.6 ms
+(High, Ultra) among the 17.8 M triangles of `examples/frame-time.rs`. Soft edges need the depth of the opaque things, for which the scene is
+drawn in two passes; the README of the crate tells what that costs.
+
+Looking at it: `RSZ_RENDER_PICTURES=<folder> cargo test -p rsz-render --test particles -- --ignored pictures_to_look_at`.
 
 ## Differences from the original
 

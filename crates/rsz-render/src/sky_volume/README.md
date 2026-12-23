@@ -34,7 +34,14 @@ If some effect asks for the pyramid of the depth, clouds and cells behind the sc
 
 | Level | Clouds | Fog | Cost at 1920x1080, few to many clouds, Radeon RX 9070 XT |
 | --- | --- | --- | --- |
-COSTS
+| Low | flat | formula | nothing |
+| Medium | quarter size, 32 samples | 112 x 63 x 48 | 0.15 to 0.55 ms |
+| High | half size, 64 samples | 160 x 90 x 64 | 0.3 to 1.3 ms |
+| Ultra | half size, 96 samples | 240 x 135 x 128 | 0.7 to 3.1 ms |
+
+The first number is a sky with few clouds on a calm card; the second is that of `what_it_costs` (three layers, 60 lamps, patchy fog)
+in its slowest run, with other programs on the card. The same run in a calmer moment took 0.33, 0.63 and 1.0 ms.
+
 At Low both are off, with the flat clouds and the formula for the fog of before.
 
 ## Differences from the original

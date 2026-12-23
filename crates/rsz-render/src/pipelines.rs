@@ -334,7 +334,15 @@ impl Pipelines {
             buffers: &corners,
             ..Kind::opaque("solid", &of_surface, &surface)
         };
-        let main = |kind: Kind<'_>| make(device, shape, &kind);
+        // water is never among the opaque things, and compilers take long over what it brings
+        let of_opaque = Shape {
+            switches: shape.switches.without(Switches::LAKE),
+            ..shape
+        };
+        let main = |kind: Kind<'_>| match kind.stage {
+            Stage::Opaque => make(device, of_opaque, &kind),
+            Stage::Transparent => make(device, shape, &kind),
+        };
         let holes = |cull| Kind {
             label: "holes",
             fragment: &names[1],

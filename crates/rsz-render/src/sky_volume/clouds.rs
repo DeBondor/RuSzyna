@@ -49,7 +49,8 @@ struct Pictures {
     far: wgpu::TextureView,
     blended: [wgpu::TextureView; 2],
     current: usize,
-    history: bool,
+    /// Frames blended into them.
+    history: u32,
 }
 
 /// What a frame gives to the clouds of the view.
@@ -74,7 +75,7 @@ impl Pictures {
                 .create_view(&wgpu::TextureViewDescriptor::default()),
             blended: ["clouds", "last clouds"].map(|label| light(gpu, label, whole, false)),
             current: 0,
-            history: false,
+            history: 0,
         }
     }
 }
@@ -108,14 +109,14 @@ impl Clouds {
     pub fn view(&self) -> Option<&wgpu::TextureView> {
         self.view
             .as_ref()
-            .filter(|view| view.history)
+            .filter(|view| view.history > 0)
             .map(|view| &view.blended[view.current])
     }
 
     /// There were none in the last frame.
     pub fn forget(&mut self) {
         if let Some(view) = &mut self.view {
-            view.history = false;
+            view.history = 0;
         }
         self.map_made = false;
         self.shade.shown = None;
@@ -151,14 +152,19 @@ impl Clouds {
             self.view = None;
         }
         let view = self.view.get_or_insert_with(|| Pictures::new(to.gpu, size));
-        let blended = view.history && !now.cut;
+        if now.cut {
+            view.history = 0;
+        }
+        let blended = view.history > 0;
         let mut task = now.task;
         task.size = UVec4::new(size.0, size.1, 1, (now.number % 4096) as u32);
-        // a quarter of the pixels in a frame, but not where most of the picture is new
-        let (stride, turn, share) = if settings.cloud_interleave && blended && !now.turned {
+        // a quarter of the pixels in a frame, but not where most of the picture is new. The first frames after a cut count alike, or
+        // the grain of the very first one would be seen for long
+        let first = 1.0 / (view.history + 1) as f32;
+        let (stride, turn, share) = if settings.cloud_interleave && first < BLENDED && !now.turned {
             (2, TURNS[(now.number % 4) as usize], BLENDED_OF_FOUR)
         } else {
-            (1, (0, 0), if blended { BLENDED } else { 1.0 })
+            (1, (0, 0), first.max(BLENDED))
         };
         // what is hidden is only left out when there is something to keep in its place
         let level = now.pyramid.filter(|_| blended).map_or(0, |pyramid| {
@@ -187,7 +193,7 @@ impl Clouds {
             groups(size.0, size.1),
         );
         view.current = next;
-        view.history = true;
+        view.history = (view.history + 1).min(1000);
     }
 }
 
