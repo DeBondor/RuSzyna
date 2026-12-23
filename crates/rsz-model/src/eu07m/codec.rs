@@ -40,6 +40,7 @@ pub(super) fn unzstd(packed: &[u8], limit: usize) -> Option<Vec<u8>> {
     let decoder = decoder.into_frame_decoder();
     let whole = read.is_ok() && unpacked.len() == size && decoder.is_finished();
     let sum = decoder.get_checksum_from_data();
+    let whole = whole && source.is_empty();
     (whole && (sum.is_none() || sum == decoder.get_calculated_checksum())).then_some(unpacked)
 }
 

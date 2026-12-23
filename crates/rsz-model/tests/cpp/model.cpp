@@ -141,9 +141,9 @@ void move(std::string const &Path, std::size_t const Clip, double const Time, st
 			auto const &joint{model.skin_joints[skin.joint_first + idx]};
 			joints.push_back(transforms[joint.node]);
 			glm::mat4 bind{1.f};
-			for (int row = 0; row < 3; ++row)
-				for (int column = 0; column < 4; ++column)
-					bind[column][row] = joint.inverse_bind[row * 4 + column];
+			for (int column = 0; column < 4; ++column)
+				for (int row = 0; row < 3; ++row)
+					bind[column][row] = joint.inverse_bind[column * 3 + row];
 			binds.push_back(bind);
 		}
 		auto const palette{skinning::palette(transforms[primitive.node], joints, binds)};
@@ -154,7 +154,7 @@ void move(std::string const &Path, std::size_t const Clip, double const Time, st
 			gfx::basic_vertex vertex;
 			vertex.position = {model.positions[idx][0], model.positions[idx][1], model.positions[idx][2]};
 			vertex.normal = {frame.normal[0], frame.normal[1], frame.normal[2]};
-			vertex.tangent = {frame.tangent[0], frame.tangent[1], frame.tangent[2], frame.tangent[3]};
+			vertex.tangent = {frame.tangent[0], frame.tangent[1], frame.tangent[2], frame.handedness};
 			rest.push_back(vertex);
 			auto const &weight{model.weights[idx]};
 			weights.push_back(skinning::unpack(std::array<std::uint16_t, 4>{weight.joints[0], weight.joints[1], weight.joints[2], weight.joints[3]}, weight.weights));

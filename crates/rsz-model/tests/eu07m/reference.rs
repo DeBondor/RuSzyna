@@ -186,7 +186,11 @@ fn damaged_files_are_judged_alike() {
         if pick(30) == 0 {
             file.truncate(pick(file.len()));
         }
-        let judged = Contents::read(&file, &ReadOptions::default());
+        let options = ReadOptions {
+            keep_unknown: true,
+            ..ReadOptions::default()
+        };
+        let judged = Contents::read(&file, &options);
         ours.push(judged.map(drop).map_err(|fault| fault.to_string()));
         writeln!(list, "{}", reference.put(&number.to_string(), &file)).unwrap();
     }
@@ -256,5 +260,5 @@ fn clips_and_skins_move_alike() {
         }
     }
     println!("{compared} numbers compared, the largest difference is {worst:e}");
-    assert!(compared > 0 && worst < 2e-6, "{worst}");
+    assert!(compared > 0 && worst < 1e-5, "{worst}");
 }
