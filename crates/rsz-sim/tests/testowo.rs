@@ -135,6 +135,17 @@ fn two_runs_are_the_same_to_the_bit_on_one_thread_and_on_several() {
     assert!(one == begin(4), "a run on four threads differs");
 }
 
+/// Takes both on together, and stops at the first frame after which they differ.
+fn stay_together(first: &mut Simulation, second: &mut Simulation, frames: u64, live: impl Fn(&mut Simulation)) {
+    for frame in 0..frames {
+        live(first);
+        live(second);
+        let states = [&mut *first, &mut *second].map(|simulation| simulation.save().expect("it can be saved"));
+        let apart = states[0].differences(&states[1]);
+        assert!(apart.is_empty(), "apart after {} frames: {apart:?}", frame + 1);
+    }
+}
+
 #[test]
 fn a_run_goes_on_from_a_saved_state_to_the_bit() {
     let mut first = begun(DRIVE);
@@ -144,6 +155,7 @@ fn a_run_goes_on_from_a_saved_state_to_the_bit() {
     let saved = Saved::from_bytes(&kept).expect("it can be read again");
     let mut second = Simulation::restore(&content(DRIVE), &saved).expect("and gone on from");
     assert!(bytes(&mut second) == kept, "the state put back is another one");
+    stay_together(&mut first, &mut second, 100, |simulation| live(simulation, 1));
     live(&mut first, 1700);
     live(&mut second, 1700);
     assert!(bytes(&mut first) == bytes(&mut second), "the runs went apart");
@@ -196,6 +208,7 @@ fn a_run_with_somebody_in_the_cab_goes_on_to_the_bit() {
     let saved = Saved::from_bytes(&kept).expect("it can be read again");
     let mut second = Simulation::restore(&content(DRIVE), &saved).expect("and gone on from");
     assert_eq!(second.desks().of_player(me), Some(engine));
+    stay_together(&mut first, &mut second, 50, Simulation::step);
     for simulation in [&mut first, &mut second] {
         run(simulation, 2.0);
         let _ = simulation.act(me, &Action::cab(Command::HornLowActivate, Phase::Release));

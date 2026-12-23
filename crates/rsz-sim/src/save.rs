@@ -109,6 +109,38 @@ pub enum SaveError {
 }
 
 impl Saved {
+    /// The parts in which two states differ, for whoever looks for the reason two machines went apart.
+    pub fn differences(&self, other: &Self) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut look = |name: &str, same: bool| {
+            if !same {
+                found.push(name.to_owned());
+            }
+        };
+        look("frame", self.frame == other.frame);
+        look("weather", self.weather == other.weather);
+        look("events", self.events == other.events);
+        look("what the events did", self.standing == other.standing);
+        look("tracks", self.tracks == other.tracks);
+        look("power", self.power == other.power);
+        look("drivers", self.drivers == other.drivers);
+        look("traffic", self.traffic == other.traffic);
+        look("scripts", self.scripts == other.scripts);
+        look("people", self.people == other.people);
+        look("doors", self.doors == other.doors);
+        look("desks", self.desks == other.desks);
+        look("animals", self.animals == other.animals);
+        look("vehicles", self.vehicles == other.vehicles);
+        for (one, other) in self.vehicles.vehicles.iter().zip(&other.vehicles.vehicles) {
+            if let Some((identity, state)) = one
+                && other.as_ref().is_none_or(|(_, other)| other != state)
+            {
+                look(&format!("the vehicle {}", identity.name), false);
+            }
+        }
+        found
+    }
+
     /// As bytes, for a file. They aren't packed: whoever stores or sends them does that.
     pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
         let mut bytes = MAGIC.to_vec();
