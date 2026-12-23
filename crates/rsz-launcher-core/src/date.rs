@@ -100,7 +100,7 @@ mod tests {
     fn days_there_and_back() {
         assert_eq!(stamp(0), "1970-01-01 00:00");
         assert_eq!(stamp(951_782_400), "2000-02-29 00:00");
-        assert_eq!(stamp(1_797_962_700), "2026-12-22 14:05");
+        assert_eq!(stamp(1_797_948_300), "2026-12-22 14:05");
         for day in (0..60_000).step_by(7) {
             assert_eq!(Date::of(day * 86_400).days(), day as i64);
         }

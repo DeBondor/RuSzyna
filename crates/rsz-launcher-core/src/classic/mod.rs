@@ -145,7 +145,7 @@ impl Classic {
                 }
                 None => plan.added += 1,
             }
-            if is_merged(path) && layers.len() > 1 && plan.merged.len() < SHOWN {
+            if is_merged(&path) && layers.len() > 1 && plan.merged.len() < SHOWN {
                 plan.merged.push(path.to_string());
             }
             if path.extension().is_some_and(|extension| SCRIPTS.contains(&extension)) && plan.scripts.len() < SHOWN {

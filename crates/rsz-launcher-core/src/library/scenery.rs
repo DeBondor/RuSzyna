@@ -250,7 +250,7 @@ fn with_timetable(mut train: Train, name: &str) -> Train {
 
 fn from_vehicle(vehicle: &Vehicle) -> Car {
     Car {
-        name: vehicle.node.name.to_string(),
+        name: vehicle.node.name.as_deref().unwrap_or_default().to_owned(),
         folder: vehicle.folder.to_string(),
         skin: vehicle.skin.as_ref().map(|skin| skin.to_string()),
         model: vehicle.definition.to_string(),

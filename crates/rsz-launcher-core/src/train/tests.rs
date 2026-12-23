@@ -219,7 +219,7 @@ fn a_changed_train_is_read_as_it_was_meant() {
     let read: Vec<_> = trainset
         .vehicles
         .iter()
-        .map(|one| (one.node.name.to_string(), one.offset, one.turned, one.coupling, one.driver.to_string()))
+        .map(|one| (one.node.name.as_deref().unwrap_or_default().to_owned(), one.offset, one.turned, one.coupling, one.driver.to_string()))
         .collect();
     let row = |name: &str, turned, coupling, driver: &str| (name.to_owned(), 0.0, turned, coupling, driver.to_owned());
     let expected = [

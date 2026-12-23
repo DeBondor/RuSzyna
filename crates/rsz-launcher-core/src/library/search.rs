@@ -89,7 +89,7 @@ mod tests {
         for yes in ["", "  ", "EP07", "ep07 warsaw", "!et22", "<2000 >1990", "|et22 |ep07", "d:warsaw", "ep07 |a |4", "<", "!"] {
             assert!(fits(yes), "{yes}");
         }
-        for no in ["et22", "ep07 lublin", "!ep07", ">2000", "<1990", "|et22 |et41", "ep07 |a |x"] {
+        for no in ["et22", "ep07 lublin", "!ep07", ">2000", "<1990", "|et22 |et41", "ep07 |q |x"] {
             assert!(!fits(no), "{no}");
         }
         // without a year neither fits

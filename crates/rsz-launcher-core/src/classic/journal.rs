@@ -5,7 +5,8 @@
 //! a copy of the one it replaces is kept and a line of the journal is on the disk; whatever happens after that, a loss of
 //! power included, [`Journal::undo`] can put everything back.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,17 @@ const UNFINISHED: &str = ".ruszyna-unfinished";
 pub struct Consent {
     /// The folder of the game which may be written to.
     pub write_to: PathBuf,
+}
+
+impl Consent {
+    /// An error unless it is for this folder.
+    pub(super) fn allows(&self, game: &Path) -> Result<()> {
+        let real = |path: &Path| fs::canonicalize(path).map_err(io_failure(path));
+        if self.write_to.as_os_str().is_empty() || real(game)? != real(&self.write_to)? {
+            return Err(say!("classic.no_consent", path = game.display()).into());
+        }
+        Ok(())
+    }
 }
 
 /// One line of the journal.
@@ -134,10 +146,7 @@ impl Journal {
         files: &[(VfsPath, Box<dyn Source + '_>)],
         go_on: &mut dyn FnMut(usize, &str) -> bool,
     ) -> Result<()> {
-        let real = |path: &Path| fs::canonicalize(path).map_err(io_failure(path));
-        if real(game)? != real(&consent.write_to)? {
-            return Err(say!("classic.no_consent", path = game.display()).into());
-        }
+        consent.allows(game)?;
         let _lock = self.lock()?;
         self.undo_locked()?;
         let result = self.write_all(game, fingerprint, files, go_on);
@@ -156,9 +165,15 @@ impl Journal {
     }
 
     fn lock(&self) -> Result<fs::File> {
-        let file = self.dir.append("lock")?;
-        file.try_lock().map_err(|_| Failure::from(say!("classic.busy")))?;
-        Ok(file)
+        self.dir.create_folder("")?;
+        let path = self.dir.disk_path("lock")?;
+        let open = fs::File::options().read(true).write(true).create(true).truncate(false).open(&path);
+        let file = open.map_err(io_failure(&path))?;
+        match file.try_lock() {
+            Ok(()) => Ok(file),
+            Err(fs::TryLockError::WouldBlock) => Err(say!("classic.busy").into()),
+            Err(fs::TryLockError::Error(error)) => Err(io_failure(&path)(error)),
+        }
     }
 
     fn read(&self) -> Result<Vec<Line>> {
@@ -205,11 +220,12 @@ impl Journal {
             at: crate::date::now(),
         })?;
         let mut made = HashSet::new();
+        let mut places = Places::new(game);
         for (number, (path, source)) in files.iter().enumerate() {
             if !go_on(number, path.as_str()) {
                 return Err(say!("error.cancelled").into());
             }
-            let target = place_in(game, path)?;
+            let target = places.of(path)?;
             let content = source.content()?;
             let after = blake3::hash(&content).to_hex().to_string();
             let old = match fs::File::open(&target) {
@@ -264,13 +280,14 @@ impl Journal {
             return Err(say!("classic.game_gone", path = game.display()).into());
         }
         let mut folders = BTreeSet::new();
+        let mut places = Places::new(game);
         for line in lines.iter().rev() {
             match line {
                 Line::File { path, saved, before, after, modified } => {
                     let Ok(name) = VfsPath::parse(path) else {
                         continue;
                     };
-                    let target = place_in(game, &name)?;
+                    let target = places.of(&name)?;
                     let _ = fs::remove_file(unfinished(&target));
                     let now = match fs::File::open(&target) {
                         Ok(file) => Some(blake3::hash(&read_whole(file, &target)?.0).to_hex().to_string()),
@@ -313,7 +330,7 @@ impl Journal {
         }
         // the deepest first; one with something of somebody else's in it stays
         for folder in folders.iter().rev() {
-            let _ = fs::remove_dir(place_in(game, folder)?);
+            let _ = fs::remove_dir(places.of(folder)?);
         }
         self.forget()?;
         undone.left.sort();
@@ -381,29 +398,41 @@ fn replace(target: &Path, content: &[u8], modified: Option<SystemTime>) -> Resul
     })
 }
 
-/// Where a path of the game is on the disk: its parts as they are named there in any case, those missing as given. Links
-/// aren't followed: they may lead anywhere.
-fn place_in(game: &Path, path: &VfsPath) -> Result<PathBuf> {
-    let mut place = game.to_owned();
-    for part in path.as_str().split('/').filter(|part| !part.is_empty()) {
-        let folder = place.clone();
-        place.push(part);
-        let mut data = fs::symlink_metadata(&place).ok();
-        if data.is_none()
-            && let Ok(entries) = fs::read_dir(&folder)
-        {
-            let wanted = part.to_lowercase();
-            let same = entries.flatten().find(|entry| entry.file_name().to_string_lossy().to_lowercase() == wanted);
-            if let Some(same) = same {
-                place = same.path();
-                data = fs::symlink_metadata(&place).ok();
+/// Where the paths of the game are on the disk. Each part is spelled as it is there, in whatever case it was asked for, so
+/// that replacing a file doesn't rename it; those missing are spelled as they were asked for the first time.
+struct Places<'g> {
+    game: &'g Path,
+    /// By the folder and the name in lower case: how it is spelled, and whether it is a link.
+    folders: HashMap<PathBuf, HashMap<String, (OsString, bool)>>,
+}
+
+impl<'g> Places<'g> {
+    fn new(game: &'g Path) -> Self {
+        Self { game, folders: HashMap::new() }
+    }
+
+    /// Links aren't followed: they may lead anywhere.
+    fn of(&mut self, path: &VfsPath) -> Result<PathBuf> {
+        let mut place = self.game.to_owned();
+        for part in path.as_str().split('/').filter(|part| !part.is_empty()) {
+            let folder = self.folders.entry(place.clone()).or_insert_with(|| list(&place));
+            let (name, is_link) = folder.entry(part.to_lowercase()).or_insert_with(|| (part.into(), false));
+            place.push(name);
+            if *is_link {
+                return Err(say!("classic.link", path = place.display()).into());
             }
         }
-        if data.is_some_and(|data| data.is_symlink()) {
-            return Err(say!("classic.link", path = place.display()).into());
-        }
+        Ok(place)
     }
-    Ok(place)
+}
+
+fn list(folder: &Path) -> HashMap<String, (OsString, bool)> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let named = entries.map(|entry| {
+        let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+        (entry.file_name().to_string_lossy().to_lowercase(), (entry.file_name(), is_link))
+    });
+    named.collect()
 }
 
 #[cfg(test)]
@@ -539,12 +568,12 @@ mod tests {
                         _ => {}
                     }
                 }
-                let mut text = kept.join("\n") + "\n";
+                let mut text: String = kept.iter().flat_map(|line| [line, "\n"]).collect();
                 if cut {
                     // the change of the last whole line hadn't been made, and another line was begun
                     text.push_str("{\"file\":{\"pa");
                 }
-                fs::write(&place, if lines == 0 && !cut { String::new() } else { text }).unwrap();
+                fs::write(&place, text).unwrap();
                 journal.undo().unwrap();
                 assert_eq!(picture(&game), before, "{lines} lines, cut: {cut}");
             }
@@ -559,7 +588,7 @@ mod tests {
         fs::write(game.join("Scenery/td.scn"), "from an update").unwrap();
         fs::write(game.join("a/b"), "mine").unwrap();
         let undone = journal.undo().unwrap();
-        assert_eq!(undone.left, ["Scenery/td.scn", "a/b"]);
+        assert_eq!(undone.left, ["Scenery/td.scn", "a/b"], "spelled as they were");
         assert_eq!(undone.removed, 1);
         assert_eq!(fs::read(game.join("Scenery/td.scn")).unwrap(), b"from an update");
         let left = undone.left_folder.clone().unwrap();

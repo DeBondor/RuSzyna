@@ -212,7 +212,7 @@ fn fill(template: &str, values: &[(&str, Value)], language: Language) -> String 
     while let Some((before, after)) = rest.split_once('{') {
         text.push_str(before);
         let Some((name, after)) = after.split_once('}') else {
-            break;
+            return text;
         };
         if let Some((_, value)) = values.iter().find(|(known, _)| *known == name) {
             text.push_str(&value.text(language));
@@ -322,9 +322,9 @@ mod tests {
         read_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut code, &mut tables);
         let known: BTreeSet<&str> = TABLES.iter().flat_map(|table| table.iter()).map(|text| text.0).collect();
         let mut used = BTreeSet::new();
-        for piece in code.split("say!(").skip(1) {
+        for piece in code.split(concat!("say!", "(")).skip(1) {
             if let Some(key) = piece.trim_start().strip_prefix('"').and_then(|rest| rest.split('"').next()) {
-                assert!(known.contains(key), "say!(\"{key}\") has no text");
+                assert!(known.contains(key), "the key {key} has no text");
                 used.insert(key);
             }
         }
@@ -347,7 +347,7 @@ mod tests {
             } else {
                 let text = std::fs::read_to_string(&path).expect("a source is a text");
                 let is_table = folder.ends_with("text") && !path.ends_with("mod.rs");
-                if is_table { tables } else { &mut *code }.push_str(&text);
+                if is_table { &mut *tables } else { &mut *code }.push_str(&text);
             }
         }
     }

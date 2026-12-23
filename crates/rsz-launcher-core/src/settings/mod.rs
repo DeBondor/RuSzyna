@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The settings of the player.
+//!
+//! The file `settings.toml` holds only what differs from the usual, so that better defaults of a later version reach
+//! everybody who hasn't chosen otherwise. A wrong entry is left out with a word on it, and the rest counts. The keys are in a
+//! file of their own, `keys.toml`: see [`keys`].
+
+mod import;
+mod info;
+pub mod keys;
+mod presets;
+
+use rsz_vfs::UserDir;
+use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
+
+pub use import::{Imported, import, read_ini};
+pub use info::{Choice, Setting, SettingKind, Section, is_valid, search, sections};
+pub use presets::{Realism, realism, set_realism, suggested_quality};
+
+use crate::store::read_or_set_aside;
+use crate::text::{Language, Level, Notice, Result, say};
+
+/// The file of the settings.
+const FILE: &str = "settings.toml";
+
+/// How well the player knows the game, as they said at the first start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Experience {
+    /// Never drove here. Easy rules, hints, and a lesson first.
+    #[default]
+    FirstTime,
+    /// Knows the beginning.
+    PlayedALittle,
+    /// Needs no help.
+    KnowMyWay,
+}
+
+/// The language of the program.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LanguageChoice {
+    /// That of the system.
+    #[default]
+    Auto,
+    /// Polish.
+    Pl,
+    /// English.
+    En,
+}
+
+/// How much the graphics card has to do. The same levels as in the renderer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(missing_docs)] // the names say it
+pub enum Quality {
+    Low,
+    Medium,
+    #[default]
+    High,
+    Ultra,
+}
+
+/// How the game stands on the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowMode {
+    /// In a window.
+    Windowed,
+    /// Over the whole screen, and other programs come to the front at once.
+    #[default]
+    Borderless,
+    /// The screen belongs to the game.
+    Fullscreen,
+}
+
+/// Against the stairs on edges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AntiAliasing {
+    /// Nothing.
+    None,
+    /// Two samples a pixel.
+    Samples2,
+    /// Four.
+    Samples4,
+    /// Eight.
+    Samples8,
+    /// The last pictures help.
+    Temporal,
+}
+
+macro_rules! sections {
+    ($($(#[$doc:meta])* $name:ident { $($(#[$field_doc:meta])* $field:ident: $kind:ty = $default:expr,)* })*) => {$(
+        $(#[$doc])*
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[serde(default)]
+        pub struct $name { $($(#[$field_doc])* pub $field: $kind,)* }
+
+        impl Default for $name {
+            fn default() -> Self {
+                Self { $($field: $default,)* }
+            }
+        }
+    )*};
+}
+
+sections! {
+    /// What fits nowhere else.
+    General {
+        /// The language of the program.
+        language: LanguageChoice = LanguageChoice::Auto,
+        /// How well the player knows the game.
+        experience: Experience = Experience::FirstTime,
+        /// Whether the add-ons may run their programs, which draw the screens of vehicles.
+        scripts: bool = true,
+    }
+    /// The picture. A detail without a value goes by the quality.
+    Graphics {
+        /// The level all details go by.
+        quality: Quality = Quality::High,
+        /// How the game stands on the screen.
+        window: WindowMode = WindowMode::Borderless,
+        /// The width of the picture, 0 for that of the screen.
+        width: u32 = 0,
+        /// The height of the picture, 0 for that of the screen.
+        height: u32 = 0,
+        /// A picture waits for the screen, so that it isn't torn.
+        vsync: bool = true,
+        /// The most pictures a second, 0 for no limit.
+        max_fps: u32 = 0,
+        /// How wide the player sees, degrees from the top to the bottom.
+        field_of_view: f64 = 45.0,
+        /// Against the stairs on edges.
+        anti_aliasing: Option<AntiAliasing> = None,
+        /// The side of the picture the scene is drawn in, against that of the screen.
+        render_scale: Option<f64> = None,
+        /// How far shadows of the sun reach, metres; 0 for none.
+        shadow_distance: Option<u32> = None,
+        /// How many lamps cast shadows at a time.
+        lamp_shadows: Option<u32> = None,
+        /// Smooth things mirror the sky.
+        reflections: Option<bool> = None,
+        /// Clouds with light and shade.
+        clouds: Option<bool> = None,
+        /// Beams of headlights in fog.
+        beams: Option<bool> = None,
+        /// Bright things glow.
+        bloom: Option<bool> = None,
+        /// The distances at which models get simpler are multiplied by this.
+        detail_distance: Option<f64> = None,
+        /// Samples along a texture seen at an angle.
+        anisotropy: Option<u32> = None,
+        /// The memory of the card for textures and models, MiB.
+        memory: Option<u32> = None,
+    }
+    /// The sound. The volumes are from 0 to 1.
+    Sound {
+        /// Whether there is any.
+        enabled: bool = true,
+        /// The volume of everything.
+        master: f64 = 1.0,
+        /// Of vehicles.
+        vehicle: f64 = 1.0,
+        /// Of things in the scenery.
+        environment: f64 = 1.0,
+        /// Of what is heard everywhere.
+        ambient: f64 = 1.0,
+        /// Of the radio.
+        radio: f64 = 1.0,
+        /// Of the other players.
+        voice: f64 = 1.0,
+        /// Of the menus.
+        interface: f64 = 1.0,
+        /// What is said is shown as a text.
+        captions: bool = false,
+        /// The game is heard when another program is in front.
+        in_background: bool = true,
+    }
+    /// What is drawn over the picture.
+    Interface {
+        /// The size of everything.
+        scale: f64 = 1.0,
+        /// How dark the ground of the panels is, from 0 to 1.
+        background: f64 = 0.65,
+        /// The keys are shown beside the things they work.
+        hints: bool = true,
+        /// The game stops when another program is in front.
+        pause_in_background: bool = false,
+    }
+    /// The rules of the drive. In a common session the host chooses.
+    Rules {
+        /// An electric engine runs only under a live wire.
+        wire_power: bool = true,
+        /// A pantograph breaks where the wire ends.
+        pantographs_break: bool = true,
+        /// How well wheels hold the rails, against the usual.
+        friction: f64 = 1.0,
+        /// Couplers tear when driven badly.
+        couplers_break: bool = false,
+        /// A crash and too much speed do harm.
+        crash_damage: bool = true,
+    }
+}
+
+/// All settings.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// What fits nowhere else.
+    pub general: General,
+    /// The picture.
+    pub graphics: Graphics,
+    /// The sound.
+    pub sound: Sound,
+    /// What is drawn over the picture.
+    pub interface: Interface,
+    /// The rules of the drive.
+    pub realism: Rules,
+}
+
+impl Settings {
+    /// Reads the settings from the player's folder, with a word on each entry which is wrong.
+    pub fn load(dir: &UserDir) -> Result<(Self, Vec<Notice>)> {
+        let mut notices = Vec::new();
+        let ((settings, wrong), damaged) = read_or_set_aside(dir, FILE, Self::read)?;
+        notices.extend(damaged);
+        notices.extend(wrong);
+        Ok((settings, notices))
+    }
+
+    /// Reads a file of settings. An error only when it isn't TOML at all.
+    fn read(text: &str) -> Result<(Self, Vec<Notice>), String> {
+        let table: toml::Table = toml::from_str(text).map_err(|error| error.message().to_owned())?;
+        let values = serde_json::to_value(table).map_err(|error| error.to_string())?;
+        let mut settings = Self::default();
+        let mut notices = Vec::new();
+        for setting in info::SETTINGS {
+            let Some(value) = values.pointer(&setting.pointer()) else {
+                continue;
+            };
+            if let Err(failure) = settings.set(setting.id, value) {
+                notices.push(Notice { level: Level::Warning, message: failure.message });
+            }
+        }
+        Ok((settings, notices))
+    }
+
+    /// Writes the settings into the player's folder.
+    pub fn save(&self, dir: &UserDir) -> Result<()> {
+        Ok(dir.write(FILE, self.to_toml().as_bytes())?)
+    }
+
+    /// What differs from the usual, as TOML.
+    pub fn to_toml(&self) -> String {
+        let (own, usual) = (self.values(), Self::default().values());
+        let mut text = String::new();
+        let mut section = "";
+        for setting in info::SETTINGS {
+            let place = setting.pointer();
+            let value = own.pointer(&place).unwrap_or(&Json::Null);
+            if value.is_null() || Some(value) == usual.pointer(&place) {
+                continue;
+            }
+            let (name, field) = setting.id.split_once('.').unwrap_or(("", setting.id));
+            if name != section {
+                text.push_str(if text.is_empty() { "" } else { "\n" });
+                text.push_str(&format!("[{name}]\n"));
+                section = name;
+            }
+            // the words, the numbers and yes or no are written the same in both languages
+            text.push_str(&format!("{field} = {value}\n"));
+        }
+        text
+    }
+
+    fn values(&self) -> Json {
+        serde_json::to_value(self).unwrap_or_default()
+    }
+
+    /// The value of a setting, null for one which goes by the quality. `None` when there is no such setting.
+    pub fn get(&self, id: &str) -> Option<Json> {
+        let setting = info::find(id)?;
+        Some(self.values().pointer(&setting.pointer()).cloned().unwrap_or_default())
+    }
+
+    /// Changes a setting. Numbers are brought into their range; anything else which doesn't fit is refused.
+    pub fn set(&mut self, id: &str, value: &Json) -> Result<()> {
+        let setting = info::find(id).ok_or_else(|| say!("settings.unknown", id = id))?;
+        let wrong = || say!("settings.wrong", id = id, value = value.to_string());
+        let value = setting.checked(value).ok_or_else(wrong)?;
+        let mut values = self.values();
+        *values.pointer_mut(&setting.pointer()).ok_or_else(wrong)? = value;
+        *self = serde_json::from_value(values).map_err(|_| wrong())?;
+        Ok(())
+    }
+
+    /// Brings a setting, or with `None` all of them, back to what is usual.
+    pub fn reset(&mut self, id: Option<&str>) -> Result<()> {
+        let usual = Self::default();
+        match id {
+            None => *self = usual,
+            Some(id) => {
+                let value = usual.get(id).ok_or_else(|| say!("settings.unknown", id = id))?;
+                self.set(id, &value)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The language to show. `system` is the one of the system, as `pl_PL`.
+    pub fn language(&self, system: Option<&str>) -> Language {
+        match self.general.language {
+            LanguageChoice::Pl => Language::Polish,
+            LanguageChoice::En => Language::English,
+            // whoever speaks neither will rather read English
+            LanguageChoice::Auto => system.map_or(Language::Polish, |code| {
+                Language::from_code(code).unwrap_or(Language::English)
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
