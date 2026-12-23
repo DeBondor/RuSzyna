@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/light_common.glsl, shaders/ogl46/common.glsl
+// How surfaces are lit. The units are those of the ambient light: a white matt surface lit by 1 shows 1.
+
+struct Lamp {
+    // place from the camera, distance the light ends at
+    place_range: vec4f,
+    // colour times strength, radius of the shining ball
+    colour_radius: vec4f,
+    // the way it shines, and its kind: 0 all around, 1 a cone, 2 a beam
+    direction_kind: vec4f,
+    // cosines of the outer and the inner cone, number of its shadow map or -1, how well the beam is seen
+    cone: vec4f,
+}
+
+@group(0) @binding(2) var<storage, read> lamps: array<Lamp>;
+// for each cluster the first of its lamps * 256 + their count, then the numbers of the lamps
+@group(0) @binding(3) var<storage, read> clusters: array<u32>;
+
+const CLUSTERS = vec3u(16u, 9u, 24u);
+
+struct Surface {
+    // from the camera, metres
+    place: vec3f,
+    // of the triangle, on the side which is seen
+    flat_normal: vec3f,
+    normal: vec3f,
+    albedo: vec3f,
+    // share of the surroundings reflected
+    reflectivity: f32,
+    // 0.5 is a reflectance of 4 %
+    specularity: f32,
+    metal: f32,
+    roughness: f32,
+    // scale of the highlights of the sun and the lamps
+    highlight: f32,
+    occlusion: f32,
+    emission: vec3f,
+    // share of the sun let through from behind
+    leaves: f32,
+    matte_surface: bool,
+    // the reflection is that of a varnish over a rough surface
+    varnish: bool,
+    // physically based: no tricks
+    physical: bool,
+    sunless: bool,
+    shadowless: bool,
+    inside: bool,
+    varnish_weight: f32,
+    varnish_roughness: f32,
+}
+
+fn sky_light(n: vec3f) -> vec3f {
+    let more = frame.ambient[1].rgb * (0.488603 * n.y) + frame.ambient[2].rgb * (0.488603 * n.z)
+        + frame.ambient[3].rgb * (0.488603 * n.x) + frame.ambient[4].rgb * (1.092548 * n.x * n.y)
+        + frame.ambient[5].rgb * (1.092548 * n.y * n.z) + frame.ambient[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0))
+        + frame.ambient[7].rgb * (1.092548 * n.x * n.z) + frame.ambient[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y));
+    return max(frame.ambient[0].rgb + more, vec3f(0.0));
+}
+
+fn reflectance(f0: vec3f, roughness: f32, facing: f32) -> vec3f {
+    // Karis' fit of the reflection of an even surrounding
+    let r = roughness * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.040, -0.040);
+    let a = min(r.x * r.x, exp2(-9.28 * facing)) * r.x + r.y;
+    let scale = vec2f(-1.04, 1.04) * a + r.zw;
+    return f0 * scale.x + scale.y;
+}
+
+// highlight of a light, in the units of the diffuse light: pi times the microfacet brdf times the cosine
+fn highlight(light: vec3f, normal: vec3f, view: vec3f, f0: vec3f, roughness: f32, most: f32) -> vec3f {
+    let nl = dot(normal, light);
+    if (nl <= 0.0) {
+        return vec3f(0.0);
+    }
+    let h = normalize(light + view);
+    let nv = max(dot(normal, view), 1e-4);
+    let nh = max(dot(normal, h), 0.0);
+    let vh = max(dot(view, h), 0.0);
+    let a = roughness * roughness;
+    let a2 = a * a;
+    let d = nh * nh * (a2 - 1.0) + 1.0;
+    let spread = a2 / (PI * d * d);
+    let k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+    let hidden = 1.0 / ((nv * (1.0 - k) + k) * (nl * (1.0 - k) + k));
+    let brdf = spread * hidden / 4.0;
+    let fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+    return fresnel * (min(brdf, most) * nl * PI);
+}
+
+// ---- shadows
+
+// share of the light which passes, 9 bilinear lookups in 4 gathers
+fn shadow_lookup(place: vec3f, layer: i32) -> f32 {
+    let size = frame.misc.y;
+    let texel = frame.misc.z;
+    if ((frame.flags.x & FLAG_SOFT_SHADOWS) == 0u) {
+        return textureSampleCompareLevel(shadow_maps, shadow_sampler, place.xy, layer, place.z);
+    }
+    let uv = place.xy * size - 0.5;
+    let base = floor(uv);
+    let f = uv - base;
+    let g00 = textureGatherCompare(shadow_maps, shadow_sampler, base * texel, layer, place.z);
+    let g10 = textureGatherCompare(shadow_maps, shadow_sampler, (base + vec2f(2.0, 0.0)) * texel, layer, place.z);
+    let g01 = textureGatherCompare(shadow_maps, shadow_sampler, (base + vec2f(0.0, 2.0)) * texel, layer, place.z);
+    let g11 = textureGatherCompare(shadow_maps, shadow_sampler, (base + vec2f(2.0, 2.0)) * texel, layer, place.z);
+    let sum = dot(g00, vec4f(1.0 - f.x, 1.0, 1.0 - f.y, (1.0 - f.x) * (1.0 - f.y)))
+        + dot(g10, vec4f(1.0, f.x, f.x * (1.0 - f.y), 1.0 - f.y))
+        + dot(g01, vec4f((1.0 - f.x) * f.y, f.y, 1.0, 1.0 - f.x))
+        + dot(g11, vec4f(f.y, f.x * f.y, f.x, 1.0));
+    return sum / 9.0;
+}
+
+fn sun_passes(place: vec3f, normal: vec3f) -> f32 {
+    let count = frame.flags.y;
+    let distance2 = dot(place, place);
+    let facing = clamp(dot(normal, frame.key_direction.xyz), 0.0, 1.0);
+    for (var cascade = 0u; cascade < count; cascade++) {
+        if (distance2 > frame.cascade_far[cascade]) {
+            continue;
+        }
+        // moved off the surface by about a texel, so that it does not shade itself
+        let moved = place + normal * (frame.cascade_texel[cascade] * (0.4 + 1.5 * (1.0 - facing)));
+        let spot = (frame.cascades[cascade] * vec4f(moved, 1.0)).xyz;
+        let edge = 3.0 * frame.misc.z;
+        if (all(spot.xy > vec2f(edge)) && all(spot.xy < vec2f(1.0 - edge)) && spot.z < 1.0) {
+            let passes = shadow_lookup(vec3f(spot.xy, max(spot.z, 0.0)), i32(cascade));
+            // the last map ends softly
+            if (cascade + 1u == count) {
+                return mix(passes, 1.0, smoothstep(0.8, 1.0, sqrt(distance2 / frame.cascade_far[cascade])));
+            }
+            return passes;
+        }
+    }
+    return 1.0;
+}
+
+fn lamp_passes(map: i32, place: vec3f, normal: vec3f) -> f32 {
+    let clip = frame.lamp_maps[map] * vec4f(place + normal * (0.02 + 0.002 * length(place)), 1.0);
+    if (clip.w <= 0.05) {
+        return 1.0;
+    }
+    let spot = clip.xyz / clip.w;
+    if (any(spot.xy < vec2f(0.0)) || any(spot.xy > vec2f(1.0)) || spot.z > 1.0) {
+        return 1.0;
+    }
+    return shadow_lookup(vec3f(spot.xy, spot.z - 0.00002), map + i32(frame.flags.w));
+}
+
+// ---- lamps
+
+// light on a surface from a ball of even brightness, in the units a point gives n.l / d^2 in
+fn ball_light(nl: f32, distance2: f32, radius: f32) -> f32 {
+    let radius2 = radius * radius;
+    if (distance2 <= radius2) {
+        return 1.0 / radius2;
+    }
+    let sin2 = radius2 / distance2;
+    if (nl * nl > sin2) {
+        return max(nl, 0.0) / distance2;
+    }
+    // a part of the ball is under the horizon of the surface
+    let sine = sqrt(max(1.0 - nl * nl, 1e-8));
+    let x = sqrt(max(1.0 / sin2 - 1.0, 1e-8));
+    let y = clamp(-x * nl / sine, -1.0, 1.0);
+    let root = sine * sqrt(max(1.0 - y * y, 0.0));
+    let form = (nl * acos(y) - x * root) * sin2 + atan(root / x);
+    return max(form, 0.0) / (PI * radius2);
+}
+
+fn cluster_of(pixel: vec2f, distance: f32) -> u32 {
+    let tile = min(vec2u(pixel * frame.clusters.xy), CLUSTERS.xy - 1u);
+    let slice = clamp(i32(floor(log(max(distance, 1e-4)) * frame.clusters.z + frame.clusters.w)), 0, i32(CLUSTERS.z) - 1);
+    return tile.x + CLUSTERS.x * (tile.y + CLUSTERS.y * u32(slice));
+}
+
+struct Lit {
+    diffuse: vec3f,
+    specular: vec3f,
+    varnish: vec3f,
+}
+
+fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -> Lit {
+    var lit = Lit(vec3f(0.0), vec3f(0.0), vec3f(0.0));
+    let entry = clusters[cluster_of(pixel, distance)];
+    let first = entry >> 8u;
+    let count = entry & 255u;
+    for (var index = 0u; index < count; index++) {
+        let lamp = lamps[clusters[first + index]];
+        let way = lamp.place_range.xyz - s.place;
+        let distance2 = dot(way, way);
+        let far = sqrt(max(distance2, 1e-8));
+        let light = way / far;
+        // smoothly to nothing where the light ends
+        let edge = clamp(1.0 - pow(far / lamp.place_range.w, 4.0), 0.0, 1.0);
+        var strength = edge * edge;
+        let kind = lamp.direction_kind.w;
+        let along = dot(-light, lamp.direction_kind.xyz);
+        if (kind > 0.5) {
+            strength *= smoothstep(lamp.cone.x, lamp.cone.y, along);
+        }
+        if (strength <= 0.0) {
+            continue;
+        }
+        let radius = lamp.colour_radius.w;
+        let nl = dot(s.normal, light);
+        var falloff = 1.0 / max(distance2, max(radius * radius, 0.01));
+        var diffuse = 0.0;
+        if (kind > 1.5) {
+            // a headlight: the beam is gathered, so it falls off slowly; the hot spot lies in its middle
+            falloff = 1.0 / (1.0 + 0.02 * far + 0.0007 * distance2);
+            strength *= 0.35 + 0.65 * smoothstep(lamp.cone.x, 1.0, along);
+            diffuse = clamp(nl + 0.10, 0.0, 1.0) * falloff;
+        } else {
+            diffuse = ball_light(nl, distance2, max(radius, 0.01));
+        }
+        if (strength * max(diffuse, falloff * 0.05) < 1e-5) {
+            continue;
+        }
+        if (lamp.cone.z >= 0.0) {
+            strength *= lamp_passes(i32(lamp.cone.z), s.place, s.flat_normal);
+        }
+        let colour = lamp.colour_radius.rgb * strength;
+        lit.diffuse += colour * diffuse;
+        if (!s.matte_surface) {
+            // the highlight of a ball lies at its point nearest to the reflected ray
+            let mirrored = reflect(-view, s.normal);
+            let to_ray = dot(way, mirrored) * mirrored - way;
+            let nearest = way + to_ray * clamp(radius * inverseSqrt(max(dot(to_ray, to_ray), 1e-8)), 0.0, 1.0);
+            let alpha = s.roughness * s.roughness;
+            let wide = clamp(alpha + 0.5 * radius / far, 1e-4, 1.0);
+            let energy = (alpha / wide) * (alpha / wide);
+            lit.specular += colour * (falloff * energy * s.highlight)
+                * highlight(normalize(nearest), s.normal, view, f0, s.roughness, 16.0);
+            if (s.varnish_weight > 0.0) {
+                lit.varnish += colour * falloff * highlight(light, s.normal, view, vec3f(0.04), s.varnish_roughness, 16.0);
+            }
+        }
+    }
+    return lit;
+}
+
+// ---- the surroundings
+
+fn sky_map_uv(direction: vec3f) -> vec2f {
+    // the upper half of the sky: around along x, up along y
+    return vec2f(atan2(direction.x, direction.z) / (2.0 * PI) + 0.5, sqrt(clamp(asin(clamp(direction.y, 0.0, 1.0)) / (0.5 * PI), 0.0, 1.0)));
+}
+
+fn surroundings(direction: vec3f, roughness: f32) -> vec3f {
+    let raised = normalize(vec3f(direction.x, max(direction.y, 0.0), direction.z) + vec3f(0.0, 1e-4, 0.0));
+    var sky = horizon_colour(raised);
+    if ((frame.flags.x & FLAG_REFLECTIONS) != 0u) {
+        sky = textureSampleLevel(sky_map, sky_sampler, sky_map_uv(raised), roughness * (frame.misc.w - 2.0)).rgb;
+    } else {
+        sky = mix(sky, sky_light(vec3f(0.0, 1.0, 0.0)), clamp(raised.y * 2.0, 0.0, 1.0));
+    }
+    let spread = roughness * roughness;
+    let below = smoothstep(-spread * 0.5, 0.25, -direction.y);
+    if (below <= 0.0) {
+        return sky;
+    }
+    let ground = (sky_light(vec3f(0.0, 1.0, 0.0)) * AMBIENT_SCALE
+        + frame.key_colour.rgb * (SUN_SCALE * max(frame.key_direction.y, 0.0))) * GROUND_ALBEDO;
+    return mix(sky, ground, below);
+}
+
+// roughness where the normal changes much from a pixel to the next, so that highlights smaller than a pixel don't flicker
+// (Kaplanyan and Tokuyoshi 2019)
+fn steady_roughness(dx: vec3f, dy: vec3f, roughness: f32) -> f32 {
+    let variance = 0.25 * (dot(dx, dx) + dot(dy, dy));
+    let a2 = pow(roughness, 4.0);
+    return max(sqrt(sqrt(clamp(a2 + min(2.0 * variance, 0.18), 0.0, 1.0))), 0.045);
+}
+
+// all the light a surface sends to the camera. `s.roughness` is already steady
+fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
+    let view = normalize(-s.place);
+    let facing = max(dot(s.normal, view), 1e-4);
+    var ambient = frame.ambient[0].rgb;
+    if (s.sunless) {
+        ambient *= 0.80;
+    } else {
+        if (!s.inside) {
+            ambient = sky_light(s.normal);
+        }
+        ambient *= AMBIENT_SCALE;
+    }
+    ambient *= frame.shade.y;
+
+    let f0 = mix(vec3f(0.08 * s.specularity), s.albedo, s.metal);
+    var reflected = reflectance(f0, s.roughness, facing);
+    var from_map = reflected;
+    var map_share = max(s.reflectivity, 0.0);
+    var even_share = clamp(1.0 - s.reflectivity, 0.0, 1.0);
+    if (s.matte_surface) {
+        reflected = vec3f(0.0);
+        map_share = 0.0;
+    }
+    var albedo = s.albedo * (1.0 - s.metal) * (1.0 - reflected);
+    var bounces = vec3f(1.0);
+    var map_roughness = s.roughness;
+    if (s.physical) {
+        bounces = 1.0 + f0 * (1.0 / (1.0 - 0.55 * s.roughness) - 1.0);
+        reflected *= bounces;
+        from_map = reflected;
+    } else if (s.varnish) {
+        map_roughness = 0.045;
+        from_map = reflectance(mix(vec3f(0.04), s.albedo, s.metal), map_roughness, facing);
+        even_share = 1.0;
+        albedo *= 1.0 - from_map * min(map_share, 1.0);
+    }
+
+    let sun_way = frame.key_direction.xyz;
+    let nl = max(dot(s.normal, sun_way), 0.0);
+    var sun_nl = nl;
+    if (!s.physical) {
+        // a sharper edge between the lit and the dark side
+        sun_nl = pow(nl, 1.25);
+    }
+    let sun = frame.key_colour.rgb * (SUN_SCALE * frame.shade.x * frame.key_direction.w * cloud_shadow(s.place));
+    var passes = 1.0;
+    if (!s.shadowless && frame.key_direction.w > 0.0 && (nl > 0.0 || s.leaves > 0.0)) {
+        passes = sun_passes(s.place, s.flat_normal);
+    }
+
+    var around = vec3f(0.0);
+    if (map_share > 0.0) {
+        around = surroundings(reflect(-view, s.normal), map_roughness) * frame.shade.y;
+        if (s.inside || s.sunless) {
+            // the walls around are not in the map
+            around = mix(around, ambient, 0.7);
+        }
+    }
+    let map_light = 1.0 - (1.0 - passes) * 0.5;
+    var result = ambient * reflected * even_share * s.occlusion + around * from_map * (map_share * map_light * s.occlusion);
+
+    var diffuse = ambient * s.occlusion;
+    if (s.sunless) {
+        // the sun adds no light of its own: it raises that of the cab where it falls
+        diffuse *= 1.0 + clamp(sun_nl * passes * luminance(sun) / SUN_SCALE, 0.0, 1.0) * 2.0;
+    } else {
+        diffuse += sun * sun_nl * passes;
+        if (s.leaves > 0.0) {
+            let behind = max(dot(-view, sun_way), 0.0);
+            diffuse += sun * (s.leaves * behind * behind * (0.5 + 0.5 * passes));
+        }
+        if (!s.matte_surface) {
+            result += sun * highlight(sun_way, s.normal, view, f0, s.roughness, 1e6) * (passes * s.highlight) * bounces;
+        }
+    }
+    if (s.inside || s.sunless) {
+        // the sun coming in through the windows
+        diffuse += sun * 0.1 * max(sun_way.y, 0.1);
+    }
+
+    let lamp = lamp_light(s, view, f0, pixel, distance);
+    diffuse += lamp.diffuse;
+    result += lamp.specular * bounces + diffuse * albedo + s.emission;
+
+    if (s.varnish_weight > 0.0) {
+        let coat = reflectance(vec3f(0.04), s.varnish_roughness, facing) * s.varnish_weight;
+        let through = 1.0 - s.varnish_weight * (0.04 + 0.96 * pow(1.0 - facing, 5.0));
+        let mirrored = surroundings(reflect(-view, s.normal), s.varnish_roughness) * frame.shade.y;
+        let shine = sun * highlight(sun_way, s.normal, view, vec3f(0.04), s.varnish_roughness, 1e6) * passes;
+        result = result * through + mirrored * coat * map_light + (shine + lamp.varnish) * s.varnish_weight;
+    }
+    return result;
+}

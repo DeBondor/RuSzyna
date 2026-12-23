@@ -203,7 +203,7 @@ impl Shader {
             "water" | "water_specgloss" => (
                 F::NORMAL | F::WATER,
                 1.0,
-                &[(0, "normalmap", Role::Normal), (1, "dudvmap", Role::Extra), (2, "diffuse", Role::Diffuse)] as &[_],
+                &[(0u8, "normalmap", Role::Normal), (1, "dudvmap", Role::Extra), (2, "diffuse", Role::Diffuse)] as &[_],
             ),
             "rain_windscreen" | "snow_windscreen" | "bugs_windscreen" => (F::WIPED, 1.0, glass),
             "vat" => (

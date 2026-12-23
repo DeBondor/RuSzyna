@@ -379,8 +379,13 @@ mod tests {
         Kind::Mesh(Geometry::new(vertices, None).expect("a triangle"))
     }
 
+    fn with(mut submodel: Submodel, change: impl FnOnce(&mut Submodel)) -> Submodel {
+        change(&mut submodel);
+        submodel
+    }
+
     fn mesh(name: &str, at: Vec3) -> Submodel {
-        Submodel { passes: Passes::Opaque, max_distance_squared: 1e6, ..Submodel::new(name, triangle(at)) }
+        with(Submodel::new(name, triangle(at)), |s| (s.passes, s.max_distance_squared) = (Passes::Opaque, 1e6))
     }
 
     const JOIN_ALL: PrepareOptions<'static> = PrepareOptions { join: Some(&|_, _| false) };
@@ -413,9 +418,9 @@ mod tests {
     #[test]
     fn a_child_is_drawn_no_farther_than_its_parent() {
         let mut model = Model::default();
-        let near = Submodel { max_distance_squared: 100.0, ..Submodel::new("near", Kind::Group) };
+        let near = with(Submodel::new("near", Kind::Group), |s| s.max_distance_squared = 100.0);
         let near = model.add(None, near);
-        let child = Submodel { min_distance_squared: 25.0, ..mesh("child", Vec3::ZERO) };
+        let child = with(mesh("child", Vec3::ZERO), |s| s.min_distance_squared = 25.0);
         model.add(Some(near), child);
         let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &PrepareOptions::default());
         assert_eq!((prepared.parts[0].nearest, prepared.parts[0].farthest), (25.0, 100.0));
@@ -425,8 +430,8 @@ mod tests {
     fn different_looks_stay_apart() {
         let mut model = Model::default();
         model.add(None, mesh("a", Vec3::ZERO));
-        model.add(None, Submodel { diffuse: vec3(1.0, 0.0, 0.0), ..mesh("b", Vec3::ZERO) });
-        let hidden = Submodel { visible: false, ..mesh("light_on", Vec3::ZERO) };
+        model.add(None, with(mesh("b", Vec3::ZERO), |s| s.diffuse = vec3(1.0, 0.0, 0.0)));
+        let hidden = with(mesh("light_on", Vec3::ZERO), |s| s.visible = false);
         model.add(None, hidden);
         let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &JOIN_ALL);
         assert_eq!(prepared.parts.len(), 3);
