@@ -174,7 +174,7 @@ impl<'e> Scan<'e> {
         &self,
         cell: &ScanCell<'e>,
         start: &str,
-        pick: impl Fn(&Names<'e>) -> &[(&'e str, usize)],
+        pick: impl for<'n> Fn(&'n Names<'e>) -> &'n [(&'e str, usize)],
     ) -> Vec<usize> {
         let groups = cell
             .belongs

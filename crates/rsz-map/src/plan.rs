@@ -39,6 +39,12 @@ pub struct Rect {
     pub max: DVec2,
 }
 
+impl Default for Rect {
+    fn default() -> Self {
+        Self::EMPTY
+    }
+}
+
 impl Rect {
     /// With nothing in it: what is joined to it makes it.
     pub const EMPTY: Rect = Rect {

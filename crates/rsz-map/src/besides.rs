@@ -57,7 +57,7 @@ impl Place {
 }
 
 /// What stands at a place. The numbers are places in the lists of the map.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum What {
     Signal(u32),
     /// A station and a stop of it.
