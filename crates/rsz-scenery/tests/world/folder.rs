@@ -214,3 +214,13 @@ pub fn yard() -> Folder {
     add("tpl/empty.inc", b"// nothing\n");
     folder
 }
+
+/// The two have the same content. Shows the first difference.
+#[track_caller]
+pub fn assert_same(one: &Scenery, other: &Scenery) {
+    let (one, other) = (content(one), content(other));
+    for (one, other) in one.iter().zip(&other) {
+        assert_eq!(one, other);
+    }
+    assert_eq!(one.len(), other.len());
+}

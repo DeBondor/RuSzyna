@@ -249,7 +249,7 @@ pub fn read_packaged(
     visitor: &mut dyn Visitor,
 ) -> Result<Summary, Error> {
     let files = StoredFiles::new(files);
-    let plan = Plan::new(&files, name, packages).map_err(|source| Error::Open {
+    let plan = Plan::new(&files, name, packages, diagnostics).map_err(|source| Error::Open {
         file: format!("{}{name}", load::ROOT),
         source,
     })?;

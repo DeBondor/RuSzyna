@@ -112,7 +112,12 @@ pub(crate) struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     /// Looks for the packages of the scenario.
-    pub fn new(files: &'a StoredFiles<'a>, name: &str, packages: &Packages<'a>) -> io::Result<Self> {
+    pub fn new(
+        files: &'a StoredFiles<'a>,
+        name: &str,
+        packages: &Packages<'a>,
+        diagnostics: &Diagnostics,
+    ) -> io::Result<Self> {
         let path = format!("{ROOT}{name}").replace('\\', "/");
         let mut plan = Self {
             files,
@@ -135,7 +140,7 @@ impl<'a> Plan<'a> {
         for (first, directive) in directives.iter().enumerate() {
             let candidates = known
                 .entry(&directive.file)
-                .or_insert_with(|| candidates(plan.files, plan.listing, &directive.file));
+                .or_insert_with(|| candidates(plan.files, plan.listing, &directive.file, diagnostics));
             for candidate in candidates {
                 let Some(count) = standing(text.as_slice(), &directives[first..], &candidate.header) else {
                     continue;
@@ -331,7 +336,7 @@ fn check_transformations(header: &Header, around: &Around) -> Result<(), Refusal
     Ok(())
 }
 
-/// The include directives of the text itself, one after another.
+/// The include directives of the text itself, one after another, up to one which has another inside.
 fn directives(text: &FileBytes) -> Vec<Directive> {
     let nothing = Diagnostics::default();
     let mut found: Vec<Directive> = Vec::new();
@@ -359,9 +364,15 @@ fn directives(text: &FileBytes) -> Vec<Directive> {
         let Some(name) = reader.token_cased().map(|name| name.text.replace('\\', "/")) else {
             break;
         };
+        let mut nested = name == "include";
         let mut closed = false;
         while !closed && let Some(token) = reader.token_cased() {
             closed = token.text == "end";
+            nested |= token.text == "include";
+        }
+        if nested {
+            // the files give the words of the directive then, and nobody knows from here where it ends
+            break;
         }
         // a directive which isn't written plainly can be no part of a package, but has to be counted
         let end = end_of(&reader, END).filter(|_| closed);
@@ -425,7 +436,12 @@ fn prefix_length(text: &[u8], prefix: &[u8]) -> Option<usize> {
 
 /// The packages of maps which begin with the file, those which stand for the most text first. Of other scenarios too: they
 /// include the map with other directives.
-fn candidates(files: &dyn Files, listing: &dyn Listing, file: &str) -> Vec<Rc<Candidate>> {
+fn candidates(
+    files: &dyn Files,
+    listing: &dyn Listing,
+    file: &str,
+    diagnostics: &Diagnostics,
+) -> Vec<Rc<Candidate>> {
     let Some(file) = in_sceneries(&format!("{ROOT}{file}")) else {
         return Vec::new();
     };
@@ -442,9 +458,15 @@ fn candidates(files: &dyn Files, listing: &dyn Listing, file: &str) -> Vec<Rc<Ca
     let mut found: Vec<(usize, Rc<Candidate>)> = Vec::new();
     for folder in folders {
         let folder = format!("{parent}/{folder}");
-        // a broken one is of no use to anybody, and there may be another
-        let Ok(header) = Header::read(files, &folder) else {
-            continue;
+        let header = match Header::read(files, &folder) {
+            Ok(header) => header,
+            // a folder with that name, but no package
+            Err(fault) if fault.is_missing() => continue,
+            Err(fault) => {
+                let at = Location::new(folder, 0);
+                diagnostics.report(Severity::Error, at, format!("the package can't be read: {fault}"));
+                continue;
+            }
         };
         if header.stands_for.is_empty() {
             continue;
