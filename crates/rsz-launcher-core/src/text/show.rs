@@ -176,6 +176,22 @@ pub(super) const TEXTS: super::Table = &[
         "Nothing was written. If you agree: ruszyna classic apply --write-to \"{path}\"",
         "Niczego nie zapisano. Jeśli się zgadzasz: ruszyna classic apply --write-to \"{path}\"",
     ),
+    (
+        "show.recordings",
+        "Recordings: {count}, {size}. Kept are at most {most}, {most_size} together.",
+        "Nagrania: {count}, {size}. Zachowywanych jest najwyżej {most}, łącznie {most_size}.",
+    ),
+    (
+        "show.drive",
+        "{km} km, {minutes} min on the move, {speed} km/h at most",
+        "{km} km, {minutes} min jazdy, najwyżej {speed} km/h",
+    ),
+    ("show.mark", "Mark: {score}", "Ocena: {score}"),
+    (
+        "show.no_mark",
+        "The drive was too short for a mark.",
+        "Jazda była za krótka na ocenę.",
+    ),
     ("show.by_quality", "by quality", "wg jakości"),
     (
         "show.series",

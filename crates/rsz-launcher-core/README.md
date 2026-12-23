@@ -14,8 +14,10 @@ add-ons, starts RuSzyna or the original game, keeps the settings and the driving
 - **Starting** (`play`): the command line of RuSzyna is defined here. The original can be started too. `classic` puts the add-ons
   into its folder only with consent, writes a journal, and puts everything back exactly.
 - **Sessions of friends** (`sessions`): invitations, a comparison of the files before joining, a list of servers of the player's own.
-- **Settings and keys** (`settings`), **player and driving log** (`profile`), **hardware** (`system`), **crashes, safe mode and logs**
-  (`run`), **diagnosis with repairs and a report without personal data** (`diagnosis`).
+- **Settings and keys** (`settings`), **hardware** (`system`), **diagnosis with repairs and a report without personal data** (`diagnosis`).
+- **Player and driving log** (`profile`): marks by the rules of `rsz-record`, details of a drive, a report as a page or as tables.
+  **Recordings** of the black box (`recordings`): listed, read, and pruned to the limits of the settings.
+- **Crashes, safe mode and logs** (`run`): a report of every crash, with an id to quote and without personal data. It is sent nowhere.
 
 All texts are messages with a key, in Polish and in English (`text`). A test fails when a key has no translation, or a text no use.
 The folder of the game is never written to but by `classic`, whatever path a request names.
@@ -50,6 +52,9 @@ ruszyna join CODE                               # with --look only compares the 
 ruszyna addon inspect trains.zip                # then: addon install trains.zip
 ruszyna classic plan                            # then: classic apply --write-to FOLDER, classic play, classic undo
 ruszyna diagnose                                # and: ruszyna report report.txt
+ruszyna crashes                                 # then: crashes show ID, crashes save ID crash.txt
+ruszyna recordings                              # and: recordings show NAME, recordings prune
+ruszyna profile report ID drive.html            # or a table: drive.csv --table stops
 ```
 
 `ruszyna help` lists the rest. `--home FOLDER` keeps all files of the player elsewhere, `--game FOLDER` uses another installation,
@@ -88,7 +93,18 @@ The password of a session comes in the variable `RUSZYNA_PASSWORD`, as other pro
 - Prepare what a driver may crash on with `run::DriverGuard`, in the folder of logs.
 - As a host, give `rsz-net` the manifest of `sessions::offer`, and call `sessions::announce` when the code or the link is known and
   `sessions::withdraw` at the end. As a guest, answer with the manifest of `sessions::answer`.
-- After a drive `profile::Drives::open(folders.profile()?).add(&drive)`, with the kilometres, stops and mistakes.
+- Tell `RunMark::set_renderer` the name of the graphics card in use; the diagnosis then warns when a laptop took the weak one.
+  `Hardware::drawn_by` says the same at once, and `Hardware::lines` is for the head of the log.
+- With `general.recordings` record into `folders.recordings()` with `rsz_record::blackbox::BlackBox`, and call `recordings::prune` at the end.
+- After a drive, with the `DriveLog` of the recorder and the vehicle with its `Library::series`:
+
+  ```rust,ignore
+  let drive = Drive { mode, recording, ..Drive::of_log(&log, began, vehicle) };
+  Drives::open(folders.profile()?).add_watched(&drive, &log)?;
+  ```
+- Take the new settings: `sound.output` by its word for `rsz_audio::OutputMode`, `sound.head_radius` in millimetres, `sound.voices`, and the levels
+  `graphics.shadows`, `picture`, `air`, `particles`, `nature`, `snow_and_water`, `lamp_light` and `windscreen`, each for the part of `rsz_render::Settings`
+  it is named after. Without a value they go by `graphics.quality`.
 
 ## The interface for a window
 
@@ -232,6 +248,39 @@ it is less than 6 minutes late.
 {"id":32,"request":{"do":"export_drives","to":"D:\\drives.html","format":"html","with_name":false}}
 ```
 
+### Drives, recordings and crashes
+
+What stays of a drive or a crash has requests of its own. A line has `record` in the place of `request`, and the answer too; a window in Rust calls
+`Launcher::records` with a `RecordRequest`. Everything else is as above.
+
+```json
+{"id":40,"record":{"do":"drive","id":"0123456789ab"}}
+{"id":41,"record":{"do":"drive_report","id":"0123456789ab","to":"D:\\drive.html","form":"page","signature_lines":true}}
+{"id":42,"record":{"do":"drive_report","recording":"td_2026-12-23_07-15-09.blackbox","to":"D:\\stops.csv","form":"stops"}}
+{"id":43,"record":{"do":"recordings"}}
+{"id":43,"record":{"is":"recordings","data":{"recordings":[{"name":"td_2026-12-23_07-15-09.blackbox","scenery":"td","began":"2026-12-23 07:15","bytes":1048576,"drive":"0123456789ab"}],"bytes":1048576,"most":50,"most_bytes":2147483648,"enabled":true}}}
+{"id":44,"record":{"do":"crashes"}}
+{"id":45,"record":{"do":"save_crash","id":"RSZ-7K3FQ-9QX2M","to":"D:\\crash.txt"}}
+{"id":45,"record":{"is":"file","data":"D:\\crash.txt"}}
+```
+
+| Request | Answer |
+|---|---|
+| `drive`, `recording` | `drive`: the line of the log, the mark, where the points went, what happened, the whole `DriveLog` |
+| `rules` | `rules`: what the mark is made by, in words |
+| `drive_report` with `form` `page`, `summary`, `stops`, `events` or `speed`; `save_crash` | `file` |
+| `recordings`, `prune_recordings`, `remove_recording` | `recordings` |
+| `crashes`, `remove_crash` | `crashes` |
+| `crash` | `text`: all of the report, as it would be given on |
+
+A drive watched by the black box has the mark of `rsz_record::drive::Score`. Older lines of the log know nothing of jolts, hard brakings and
+brakings of the train protection, and keep the mark they had. The whole log of a drive is kept beside its line, so a report can be made when the
+recording is long gone.
+
+A crash is reported when the launcher sees the game end badly, or at the next start when it finds the mark of a run which is gone. The report has the
+version, how far the run got, the graphics card, the computer, the settings, the last 200 lines of the log and what the program wrote down itself;
+of a crash in a driver there is only the number the process ended with. The `signature` is the same for the same crash. The last 20 are kept.
+
 ### When something is wrong
 
 `diagnose` gives findings, some with a `repair` which can be sent back as it is. `report` makes the text for whoever helps: names of the user, of
@@ -283,9 +332,10 @@ Events: `progress`, `started`, `invitation`, `host_asked`. The fields of all are
 In the usual places of the system, or under `--home` in the folders `data`, `settings` and `cache`:
 
 - `data/addons`, `data/trains`
-- `data/profile`: `player.json`, `drives.jsonl` (one drive in each line), `avatar.png`, `servers.json`
+- `data/profile`: `player.json`, `drives.jsonl` (one drive in each line), `drives/ID.json` (the whole log of a drive), `avatar.png`, `servers.json`
+- `data/recordings`: what the black box has recorded
 - `data/classic`: the journal of the changes in the folder of the original, with the files it has replaced
-- `data/logs`: `game.log` and older ones, `run.json` (the mark of a running game), `failed_runs.json`, `session.json`, `crash.json` (the last crash), `driver_*.txt` (what the
+- `data/logs`: `game.log` and older ones, `run.json` (the mark of a running game), `failed_runs.json`, `session.json`, `crash.json` (the last crash), `crashes` (the reports), `renderer.txt` (what drew last), `driver_*.txt` (what the
   graphics driver crashed on)
 - `settings`: `settings.toml`, `keys.toml`, `launcher.json`
 - `cache`: lists of files, `library.bin`, `pictures`, `overlay` (changed scenarios). It can be deleted at any time.
@@ -305,8 +355,12 @@ With `RSZ_MASZYNA_DIR` set, `-- --ignored --nocapture` measures the real one, wh
 
 ## Missing
 
-- **The game itself**: `rsz-app` doesn't read this command line yet, so sessions, the driving log and the marks of a run were tried with a program
-  that stands for it.
+- **The game itself**: `rsz-app` reads this command line and leaves the marks of a run, but has no sessions, recordings and driving log yet: they were
+  tried with a program that stands for it.
+- **What the new settings do**: the levels of effects, the output of the sound, the size of the head and the number of voices are kept and shown, but `rsz-app`
+  doesn't hand them on yet. The upscaler has no setting, as `rsz-render` has only one so far.
+- **A crash in a driver** has no stack in its report: a minidump needs `unsafe` or a second program to write it.
+- **A session on a scenario kept beside world packages** compares the texts which are kept, not the packages with the maps.
 - **A joined session with a changed train**: the guest has the scenery but not the change. It isn't a difference; the game of the host has to send the state.
 - **Looking at a session is a visit**: the host sees it, and one who wants to be asked is asked twice, for the look and for the joining.
 - **Missing add-ons aren't fetched**, only named: there is no catalogue to fetch them from.

@@ -164,6 +164,52 @@ fn sceneries_and_their_trains() {
     );
 }
 
+/// A file as it is kept beside the packages when the file itself is gone: a head, then a frame of zstd which packs nothing.
+pub(crate) fn kept(name: &str, content: &str) -> Vec<u8> {
+    let mut fields = Vec::new();
+    for text in [name.as_bytes(), content.as_bytes()] {
+        fields.extend((text.len() as u64).to_le_bytes());
+        fields.extend(text);
+    }
+    let mut file = b"EU07ESFL".to_vec();
+    file.extend(6_u32.to_le_bytes());
+    file.extend(0_u32.to_le_bytes());
+    file.extend((fields.len() as u64).to_le_bytes());
+    // one segment with its size in four bytes, and one last block as it is
+    file.extend([0x28, 0xB5, 0x2F, 0xFD, 0xA0]);
+    file.extend((fields.len() as u32).to_le_bytes());
+    file.extend(&((fields.len() as u32) << 3 | 1).to_le_bytes()[..3]);
+    file.extend(fields);
+    file
+}
+
+#[test]
+fn scenarios_kept_beside_the_packages() {
+    let setup = Setup::new();
+    let root = setup.folder.path().join("game/scenery/source/files");
+    fs::create_dir_all(root.join("maps")).unwrap();
+    let scenario = "//$n Kept\ninclude maps/kept.scm end\nFirstInit\ntrainset none t 0 0\n\
+        node -1 0 one dynamic made/fox fox-1 fox 0 headdriver 0 0 enddynamic\nendtrainset\n";
+    fs::write(root.join("Kept.scn.eu07"), kept("Kept.scn", scenario)).unwrap();
+    fs::write(root.join("maps/kept.scm.eu07"), kept("maps/kept.scm", CONSISTS)).unwrap();
+    // its file is there as well, so what is kept of it isn't looked at
+    fs::write(root.join("test.scn.eu07"), "damaged").unwrap();
+    // of this one nothing can be read
+    fs::write(root.join("lost.scn.eu07"), "damaged").unwrap();
+    let vfs = setup.vfs();
+    let library = Library::load(&vfs, &setup.cache);
+    let files: Vec<_> = library.sceneries.iter().map(|scenery| &*scenery.file).collect();
+    assert_eq!(files, ["Kept.scn", "packed.scn", "test.scn", "Zażółć.scn"]);
+    let kept = library.scenery("kept").unwrap();
+    assert_eq!(kept.title.text(Language::Polish), "Kept");
+    let trains: Vec<_> = kept.trains.iter().map(|train| (&*train.file, train.lines, train.drivable)).collect();
+    assert_eq!(trains, [("Kept.scn", (4, 6), true), ("maps/kept.scm", (2, 6), false)]);
+    // its texts can be had for a changed train
+    let text = stored::read_included(&vfs, "Kept.scn", "maps\\KEPT.scm", 1 << 20).unwrap();
+    assert_eq!(text, CONSISTS.as_bytes());
+    assert_eq!(stored::read(&vfs, "Kept.scn", 10), None);
+}
+
 #[test]
 fn vehicles_with_their_figures() {
     let setup = Setup::new();

@@ -25,6 +25,9 @@ pub struct FaultPlace {
     pub line: u32,
     /// More about it, in English: what the parser says.
     pub detail: String,
+    /// The same in both languages, as far as it is known.
+    #[serde(default)]
+    pub said: Message,
     /// What needs it: a few vehicles and sceneries.
     pub users: Vec<String>,
 }
@@ -165,21 +168,21 @@ pub fn check(
         let kind = group.kind.key();
         let places = group.faults.iter().take(PLACES).map(|fault| {
             // of a group which shares its target the title says it already
-            let own = if fault.target == first.target {
-                ""
-            } else {
-                fault.target.as_str()
+            let is_own = fault.target != first.target;
+            let joined = |own: &str, detail: &str| {
+                let own = if is_own { own } else { "" };
+                let texts = [own, detail].into_iter().filter(|text| !text.is_empty());
+                texts.collect::<Vec<_>>().join("; ")
             };
-            let detail = [own, &fault.detail]
-                .iter()
-                .filter(|text| !text.is_empty())
-                .copied()
-                .collect::<Vec<_>>()
-                .join("; ");
+            let said = |language| {
+                let own = rsz_check::texts::target_of(fault, language);
+                joined(&own, &rsz_check::texts::detail_of(fault, language))
+            };
             FaultPlace {
                 file: fault.at.file.to_string(),
                 line: fault.at.line,
-                detail,
+                detail: joined(&fault.target, &fault.detail),
+                said: both(said, format!("check.{kind}.detail")),
                 users: fault.users.clone(),
             }
         });
@@ -187,7 +190,7 @@ pub fn check(
             level: level(group.severity),
             kind: kind.to_owned(),
             title: both(
-                |language| rsz_check::texts::title(group.kind, &first.target, language),
+                |language| rsz_check::texts::title_of(first, language),
                 format!("check.{kind}.title"),
             ),
             repair: both(

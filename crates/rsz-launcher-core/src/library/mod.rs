@@ -6,11 +6,11 @@
 //! its lists at once from the second start on.
 
 mod cache;
-mod index;
 mod local;
 mod pictures;
 mod scenery;
 mod search;
+pub(crate) mod stored;
 mod vehicles;
 
 use std::collections::BTreeMap;
@@ -31,7 +31,7 @@ pub use vehicles::{
 };
 
 /// Changed with every change of what is kept, together with the version of the crate.
-const MAGIC: &str = concat!("RSZLIB 1 ", env!("CARGO_PKG_VERSION"), "\n");
+const MAGIC: &str = concat!("RSZLIB 2 ", env!("CARGO_PKG_VERSION"), "\n");
 
 /// What is kept for the next start.
 #[derive(Debug, Default, Serialize, Deserialize)]

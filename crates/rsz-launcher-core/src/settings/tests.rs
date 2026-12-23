@@ -105,6 +105,40 @@ fn only_what_differs_is_written_and_read_again() {
     assert_eq!(settings, Settings::default());
 }
 
+/// The game takes its own by these words.
+#[test]
+fn the_modes_of_the_sound_are_those_of_the_mixer() {
+    let own: Vec<&str> = SoundOutput::ALL.iter().map(|mode| mode.word()).collect();
+    let mixer: Vec<&str> = rsz_audio::OutputMode::ALL.iter().map(|mode| mode.name()).collect();
+    assert_eq!(own, mixer);
+    for mode in SoundOutput::ALL {
+        assert_eq!(serde_json::to_value(mode).unwrap(), json!(mode.word()));
+        let mut settings = Settings::default();
+        settings.set("sound.output", &json!(mode.word())).unwrap();
+        assert_eq!(settings.sound.output, mode);
+        assert_eq!(Settings::read(&settings.to_toml()).unwrap(), (settings, vec![]));
+    }
+    let radius = Settings::default().sound.head_radius / 1000.0;
+    assert!((radius - f64::from(rsz_audio::AudioOptions::default().head_radius)).abs() < 1e-6);
+    assert_eq!(Settings::default().sound.voices, rsz_audio::AudioOptions::default().max_voices);
+}
+
+#[test]
+fn each_kind_of_effects_has_a_level_of_its_own() {
+    let mut settings = Settings::default();
+    assert_eq!(settings.graphics.nature, None);
+    settings.set("graphics.nature", &json!("low")).unwrap();
+    settings.set("graphics.shadows", &json!("ultra")).unwrap();
+    assert_eq!(settings.graphics.nature, Some(Quality::Low));
+    assert_eq!(
+        settings.to_toml(),
+        "[graphics]\nshadows = \"ultra\"\nnature = \"low\"\n"
+    );
+    assert!(settings.set("graphics.nature", &json!("best")).is_err());
+    settings.set("graphics.nature", &json!(null)).unwrap();
+    assert_eq!(settings.graphics.nature, None);
+}
+
 #[test]
 fn a_wrong_entry_spoils_nothing_else() {
     let text = "[graphics]\nquality = \"best\"\nvsync = false\nfield_of_view = 500\n[sound]\nmaster = \"loud\"\n[new]\nx = 1\n";
@@ -205,7 +239,7 @@ fn a_quality_for_every_computer() {
 fn the_ini_of_the_original() {
     let folder = tempfile::tempdir().unwrap();
     let ini = "width 800\nfullscreen no\t// a comment\nVSYNC no\nfieldofview 90\nmultisampling 2\nfriction 0.8 ;\n\
-        sound.volume 1.5\nsound.volume.radio 0.6\nlivetraction yes\nloadtraction no\ncouplerphysics all\nlang cz\n\
+        sound.volume 1.5\nsound.volume.radio 0.6\nsound.outputmode 5.1\nlivetraction yes\nloadtraction no\ncouplerphysics all\nlang cz\n\
         mousescale 3 -0.5\nvsync yes\nfriction\n// lang pl\n";
     fs::write(folder.path().join("eu07.ini"), ini).unwrap();
     fs::write(
@@ -225,6 +259,7 @@ fn the_ini_of_the_original() {
         (75.0, Some(AntiAliasing::Samples4))
     );
     assert_eq!((settings.sound.master, settings.sound.radio), (1.0, 0.6));
+    assert_eq!(settings.sound.output, SoundOutput::Surround51);
     // the last line counts even when nothing stands in it
     assert_eq!(settings.realism.friction, 1.0);
     assert!(!settings.realism.wire_power && settings.realism.couplers_break && settings.realism.crash_damage);

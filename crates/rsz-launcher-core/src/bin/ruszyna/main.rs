@@ -13,11 +13,11 @@ use rsz_launcher_core::addons::{Archive, ScriptChoice};
 use rsz_launcher_core::classic::Consent;
 use rsz_launcher_core::diagnosis::Repair;
 use rsz_launcher_core::launcher::{
-    Asker, Cancel, Event, FromLauncher, Launcher, Options, Request, Response, Told, bad_request, serve, show,
-    show_event,
+    Asker, Cancel, Event, FromLauncher, Launcher, Options, RecordRequest, Request, Response, Told, bad_request,
+    serve, show, show_event, show_record,
 };
 use rsz_launcher_core::library::VehicleQuery;
-use rsz_launcher_core::profile::ExportFormat;
+use rsz_launcher_core::profile::{ExportFormat, ReportForm};
 use rsz_launcher_core::sessions::Server;
 use rsz_launcher_core::settings::keys::{KeyChange, Place};
 use rsz_launcher_core::text::{Failure, Language, Level, Result};
@@ -65,6 +65,19 @@ impl Program {
             .handle(request, Asker::new(&Cancel::default(), &|event| self.tell(event)))
     }
 
+    /// Does a request about drives, recordings or crashes, and writes the outcome.
+    fn record(&self, request: Result<RecordRequest>) -> ExitCode {
+        let cancel = Cancel::default();
+        let tell = |event| self.tell(event);
+        let done = request.and_then(|request| self.launcher.records(request, Asker::new(&cancel, &tell)));
+        match done {
+            Ok(response) if self.json => self.line(Told::Record(Box::new(response))),
+            Ok(response) => write_out(&show_record(&response, self.language)),
+            Err(failure) => return self.finish(Err(failure)),
+        }
+        ExitCode::SUCCESS
+    }
+
     /// Writes the outcome, and says whether it is a good one.
     fn finish(&self, outcome: Result<Response>) -> ExitCode {
         let good = match &outcome {
@@ -87,6 +100,54 @@ impl Program {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The requests about what stays of drives and crashes. Gives the command back when it is about something else.
+fn record(command: Command) -> std::result::Result<Result<RecordRequest>, Box<Command>> {
+    let report = |id, recording, to: ReportFile| {
+        let is_table = to
+            .file
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("csv"));
+        let form = match &to.table {
+            Some(table) => word(table).map_err(wrong)?,
+            None if is_table => ReportForm::Summary,
+            None => ReportForm::Page,
+        };
+        Ok(RecordRequest::DriveReport {
+            id,
+            recording,
+            to: to.file,
+            form,
+            signature_lines: to.signature_lines,
+        })
+    };
+    Ok(match command {
+        Command::Profile {
+            command: Some(ProfileCommand::Drive { id }),
+        } => Ok(RecordRequest::Drive { id }),
+        Command::Profile {
+            command: Some(ProfileCommand::Report { id, file }),
+        } => report(Some(id), None, file),
+        Command::Profile {
+            command: Some(ProfileCommand::Rules),
+        } => Ok(RecordRequest::Rules {}),
+        Command::Recordings { command } => match command {
+            None => Ok(RecordRequest::Recordings {}),
+            Some(RecordingsCommand::Show { name }) => Ok(RecordRequest::Recording { name }),
+            Some(RecordingsCommand::Report { name, file }) => report(None, Some(name), file),
+            Some(RecordingsCommand::Prune) => Ok(RecordRequest::PruneRecordings {}),
+            Some(RecordingsCommand::Remove { name }) => Ok(RecordRequest::RemoveRecording { name }),
+        },
+        Command::Crashes { command } => Ok(match command {
+            None => RecordRequest::Crashes {},
+            Some(CrashesCommand::Show { id }) => RecordRequest::Crash { id },
+            Some(CrashesCommand::Save { id, file }) => RecordRequest::SaveCrash { id, to: file },
+            // without an id only when all were asked for
+            Some(CrashesCommand::Forget { id, .. }) => RecordRequest::RemoveCrash { id },
+        }),
+        other => return Err(Box::new(other)),
+    })
 }
 
 /// A word which isn't one of those there are.
@@ -226,6 +287,10 @@ fn request(command: Command) -> Result<Request> {
             }
             // without an id only when all were asked for
             Some(ProfileCommand::Forget { id, .. }) => Request::RemoveDrive { id },
+            // done before
+            Some(ProfileCommand::Drive { .. } | ProfileCommand::Report { .. } | ProfileCommand::Rules) => {
+                Request::Profile {}
+            }
         },
         Command::Servers { command } => match command {
             None => Request::Servers {},
@@ -256,6 +321,8 @@ fn request(command: Command) -> Result<Request> {
         | Command::Play(_)
         | Command::Join { .. }
         | Command::Classic(_)
+        | Command::Recordings { .. }
+        | Command::Crashes { .. }
         | Command::Serve => Request::State {},
     })
 }
@@ -290,7 +357,11 @@ fn main() -> ExitCode {
         launcher,
         json: cli.json,
     };
-    let outcome = match cli.command {
+    let command = match record(cli.command) {
+        Ok(request) => return program.record(request),
+        Err(command) => *command,
+    };
+    let outcome = match command {
         Command::Serve => {
             return match serve(&program.launcher, std::io::stdin().lock(), std::io::stdout()) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -354,6 +425,16 @@ mod tests {
             read("ruszyna profile forget --all").unwrap(),
             Request::RemoveDrive { id: None }
         );
+        let about = |line: &str| record(Cli::try_parse_from(line.split_whitespace()).unwrap().command);
+        assert_eq!(about("ruszyna recordings").unwrap(), Ok(RecordRequest::Recordings {}));
+        let report = about("ruszyna profile report 12ab a.csv --table stops").unwrap().unwrap();
+        assert!(matches!(
+            &report,
+            RecordRequest::DriveReport { id: Some(id), form: ReportForm::Stops, .. } if id == "12ab"
+        ));
+        assert!(about("ruszyna profile report 12ab a.csv --table all").unwrap().is_err());
+        assert!(about("ruszyna profile name x").is_err());
+        assert!(Cli::try_parse_from(["ruszyna", "crashes", "forget"]).is_err());
         // all drives go only when that is said
         assert!(Cli::try_parse_from(["ruszyna", "profile", "forget"]).is_err());
         assert!(Cli::try_parse_from(["ruszyna", "classic", "apply"]).is_err());

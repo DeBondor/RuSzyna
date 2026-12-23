@@ -119,6 +119,14 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     take("sound.environment", number("sound.volume.positional"));
     take("sound.ambient", number("sound.volume.ambient"));
     take("sound.radio", number("sound.volume.radio"));
+    // `uhj` and `stereo-basic` have no counterpart, and the two kinds of stereo come to the same
+    let output = ini.word("sound.outputmode").map(|word| match &*word.to_lowercase() {
+        "stereo-basic" | "uhj" => "stereo".to_owned(),
+        // the original has a switch of its own for it
+        "auto" if ini.word("sound.hrtf").is_some_and(|word| word.eq_ignore_ascii_case("on")) => "headphones".to_owned(),
+        word => word.to_owned(),
+    });
+    take("sound.output", output.map(Json::from));
 
     take("interface.scale", number("ui.scale"));
     take("interface.background", number("ui.bg.opacity"));

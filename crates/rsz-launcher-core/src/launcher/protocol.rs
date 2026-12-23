@@ -8,6 +8,7 @@ use rsz_scenery::timetable::Timetable;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
+use super::records::{RecordRequest, RecordResponse};
 use crate::addons::{AddonCheck, AddonsView, Archive, PlanView, ScriptChoice};
 use crate::classic::{ClassicPlan, Consent, Undone};
 use crate::diagnosis::{Diagnosis, Repair};
@@ -654,6 +655,8 @@ pub struct ToLauncher {
 pub enum Asked {
     /// To do this.
     Request(Box<Request>),
+    /// To do this with what is kept of drives and crashes.
+    Record(Box<RecordRequest>),
     /// To stop doing what was asked with this number.
     Cancel(bool),
 }
@@ -676,6 +679,8 @@ pub enum Told {
     Event(Event),
     /// It is done.
     Response(Box<Response>),
+    /// It is done, of a `record`.
+    Record(Box<RecordResponse>),
     /// It can't be done.
     Failure(Failure),
 }

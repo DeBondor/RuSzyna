@@ -79,10 +79,13 @@ impl Launcher {
             }
             asker.go_on()
         })?;
-        if ended.is_some() {
-            withdraw(&logs);
-        }
-        Ok(Response::Ended(ended.map(Box::new)))
+        let Some(mut ended) = ended else {
+            return Ok(Response::Ended(None));
+        };
+        withdraw(&logs);
+        self.report_ended(Program::Ruszyna, &mut ended)?;
+        self.tidy_recordings();
+        Ok(Response::Ended(Some(Box::new(ended))))
     }
 
     pub(super) fn classic_play(&self, start: &ClassicStart, asker: Asker<'_>) -> Result<Response> {
@@ -122,12 +125,13 @@ impl Launcher {
             notices: prepared.notices,
         });
         let ended = running.wait(&self.folders, Some(game), &mut || asker.go_on())?;
-        let Some(ended) = ended else {
+        let Some(mut ended) = ended else {
             // the scenario stays for the game, and is taken away before the next one
             return Ok(Response::Ended(None));
         };
         classic.remove_scenario()?;
         self.note_classic_drive(start, &ended)?;
+        self.report_ended(Program::Classic, &mut ended)?;
         Ok(Response::Ended(Some(Box::new(ended))))
     }
 
@@ -289,7 +293,9 @@ impl Launcher {
 
     pub(super) fn diagnose(&self) -> Result<Response> {
         // a game which died without a launcher leaves a mark
-        crate::run::review(&self.folders.logs()?)?;
+        if let Some(died) = crate::run::review(&self.folders.logs()?)? {
+            self.report_found(&died)?;
+        }
         Ok(Response::Diagnosis(Box::new(self.look(diagnose)?)))
     }
 

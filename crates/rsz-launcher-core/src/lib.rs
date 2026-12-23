@@ -12,6 +12,7 @@ pub mod launcher;
 pub mod library;
 pub mod play;
 pub mod profile;
+pub mod recordings;
 pub mod run;
 pub mod sessions;
 pub mod settings;

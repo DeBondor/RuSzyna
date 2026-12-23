@@ -91,6 +91,64 @@ pub enum AntiAliasing {
     Temporal,
 }
 
+/// What the sound is mixed for. The words are those of `rsz_audio::OutputMode::name`, by which the game finds its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SoundOutput {
+    /// What suits the device: stereo, or the speakers around if it has more channels.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    /// Everything from all sides alike.
+    #[serde(rename = "mono")]
+    Mono,
+    /// Two speakers.
+    #[serde(rename = "stereo")]
+    Stereo,
+    /// Headphones, with the sound as it goes around a head.
+    #[serde(rename = "headphones")]
+    Headphones,
+    /// Four speakers in the corners.
+    #[serde(rename = "quad")]
+    Quad,
+    /// Speakers around, 5.1.
+    #[serde(rename = "5.1")]
+    Surround51,
+    /// Speakers around, 6.1.
+    #[serde(rename = "6.1")]
+    Surround61,
+    /// Speakers around, 7.1.
+    #[serde(rename = "7.1")]
+    Surround71,
+}
+
+impl SoundOutput {
+    /// All of them, in the order they are shown.
+    pub const ALL: [Self; 8] = [
+        Self::Auto,
+        Self::Mono,
+        Self::Stereo,
+        Self::Headphones,
+        Self::Quad,
+        Self::Surround51,
+        Self::Surround61,
+        Self::Surround71,
+    ];
+
+    /// The word for it in the file of the settings.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Mono => "mono",
+            Self::Stereo => "stereo",
+            Self::Headphones => "headphones",
+            Self::Quad => "quad",
+            Self::Surround51 => "5.1",
+            Self::Surround61 => "6.1",
+            Self::Surround71 => "7.1",
+        }
+    }
+}
+
 macro_rules! sections {
     ($($(#[$doc:meta])* $name:ident { $($(#[$field_doc:meta])* $field:ident: $kind:ty = $default:expr,)* })*) => {$(
         $(#[$doc])*
@@ -115,6 +173,12 @@ sections! {
         experience: Experience = Experience::FirstTime,
         /// Whether the add-ons may run their programs, which draw the screens of vehicles.
         scripts: bool = true,
+        /// The drives of the player are recorded by the black box.
+        recordings: bool = true,
+        /// How many recordings are kept, the newest ones.
+        recordings_kept: u32 = 50,
+        /// How much room they may take together, MiB.
+        recordings_size: u32 = 2048,
     }
     /// The picture. A detail without a value goes by the quality.
     Graphics {
@@ -154,6 +218,22 @@ sections! {
         anisotropy: Option<u32> = None,
         /// The memory of the card for textures and models, MiB.
         memory: Option<u32> = None,
+        /// The level of the shadows: how sharp and how many maps of them. Their distance is a setting of its own.
+        shadows: Option<Quality> = None,
+        /// The level of what is worked out from the picture: shade in corners, reflections of the scene, motion blur.
+        picture: Option<Quality> = None,
+        /// The level of clouds, fog and shafts of light in depth.
+        air: Option<Quality> = None,
+        /// The level of smoke, steam, dust and sparks.
+        particles: Option<Quality> = None,
+        /// The level of grass, trees and terrain.
+        nature: Option<Quality> = None,
+        /// The level of snow, puddles, lakes and rivers.
+        snow_and_water: Option<Quality> = None,
+        /// The level of glare and of the light of lamps in dark places.
+        lamp_light: Option<Quality> = None,
+        /// The level of rain, snow and dirt on the glass of a cab.
+        windscreen: Option<Quality> = None,
     }
     /// The sound. The volumes are from 0 to 1.
     Sound {
@@ -177,6 +257,12 @@ sections! {
         captions: bool = false,
         /// The game is heard when another program is in front.
         in_background: bool = true,
+        /// What it is mixed for.
+        output: SoundOutput = SoundOutput::Auto,
+        /// The radius of the head of the player for headphones, millimetres: the larger, the later a sound comes to the far ear.
+        head_radius: f64 = 87.5,
+        /// The most sounds heard at a time; the quieter ones wait.
+        voices: u32 = 96,
     }
     /// What is drawn over the picture.
     Interface {

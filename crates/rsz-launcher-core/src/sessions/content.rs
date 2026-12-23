@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use rayon::prelude::*;
 use rsz_net::bounded::{Line, List};
 use rsz_net::content::{MAX_PARTS, Manifest, Part, PartKind, fingerprint};
-use rsz_vfs::{Vfs, VfsFile, VfsPath};
+use rsz_vfs::{Vfs, VfsFile};
 
 use crate::library::Scenery;
 use crate::text::{Result, say};
@@ -61,8 +61,8 @@ fn includes(text: &[u8]) -> Vec<String> {
 
 /// The fingerprint of a scenery with everything it includes, and the add-ons its files come from.
 fn scenery_hash(vfs: &Vfs, file: &str) -> Option<([u8; 16], BTreeSet<String>)> {
-    let folder = VfsPath::parse("scenery").ok()?;
-    let first = vfs.find(folder.resolve(file).ok()?.as_str())?;
+    // of a scenario whose files are gone, what is kept beside the packages
+    let first = crate::library::stored::find(vfs, file)?;
     let mut addons = BTreeSet::new();
     let mut seen = BTreeSet::from([first.path().key().to_owned()]);
     let mut level = vec![first];
@@ -71,7 +71,14 @@ fn scenery_hash(vfs: &Vfs, file: &str) -> Option<([u8; 16], BTreeSet<String>)> {
         let read = |file: &VfsFile| {
             let path = file.path().key().to_owned();
             match file.read_limited(WHOLE) {
-                Ok(bytes) => (path, *blake3::hash(&bytes).as_bytes(), includes(&bytes)),
+                Ok(bytes) => {
+                    let text = path
+                        .strip_prefix("scenery/source/files/")
+                        .and_then(|name| name.strip_suffix(".eu07"))
+                        .and_then(|name| crate::library::stored::read(vfs, name, WHOLE));
+                    let hash = *blake3::hash(&bytes).as_bytes();
+                    (path, hash, includes(text.as_deref().unwrap_or(&bytes)))
+                }
                 Err(_) => (
                     path,
                     *blake3::hash(&file.indexed_size().to_le_bytes()).as_bytes(),
@@ -87,7 +94,7 @@ fn scenery_hash(vfs: &Vfs, file: &str) -> Option<([u8; 16], BTreeSet<String>)> {
         }
         level = names
             .iter()
-            .filter_map(|name| vfs.find(folder.resolve(name).ok()?.as_str()))
+            .filter_map(|name| crate::library::stored::find(vfs, name))
             .filter(|file| seen.len() < MOST_FILES && seen.insert(file.path().key().to_owned()))
             .collect();
     }

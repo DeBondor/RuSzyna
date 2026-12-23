@@ -54,5 +54,31 @@ pub(super) const TEXTS: super::Table = &[
         "hard couplings: {count}",
         "twarde sprzęganie: {count}",
     ),
+    (
+        "export.protection",
+        "brakings of the train protection: {count}",
+        "hamowania od czuwaka lub SHP: {count}",
+    ),
+    ("export.jolts", "jolts: {count}", "szarpnięcia: {count}"),
+    (
+        "export.hard_brakings",
+        "hard brakings: {count}",
+        "gwałtowne hamowania: {count}",
+    ),
     ("profile.nameless", "Driver", "Maszynista"),
+    (
+        "profile.no_log",
+        "Of the drive {id} only its line in the log is known, so there are no details to show.",
+        "O jeździe {id} wiadomo tylko tyle, ile jest w dzienniku, więc nie ma szczegółów do pokazania.",
+    ),
+    (
+        "recordings.none",
+        "There is no recording {name}.",
+        "Nie ma nagrania {name}.",
+    ),
+    (
+        "recordings.broken",
+        "The recording {name} can't be read: {reason}",
+        "Nie można odczytać nagrania {name}: {reason}",
+    ),
 ];

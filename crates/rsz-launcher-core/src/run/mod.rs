@@ -6,10 +6,14 @@ mod crash;
 mod guard;
 mod log;
 mod mark;
+mod report;
 mod scrub;
 
 pub use crash::{CrashNote, install_crash_hook, last_crash};
 pub use guard::{DriverGuard, Outcome};
 pub use log::{LastLog, LogFile, last_classic_log, last_log};
-pub use mark::{FailedRun, Phase, RunMark, SafeMode, failed_runs, forget_failures, review, safe_mode};
+pub use mark::{
+    FailedRun, Phase, RunMark, SafeMode, failed_runs, forget_failures, last_renderer, review, safe_mode,
+};
+pub use report::{CrashReport, crash_report, crash_reports, remove_crash_reports};
 pub use scrub::Scrubber;

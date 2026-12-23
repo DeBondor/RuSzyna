@@ -66,8 +66,8 @@ pub fn serve(launcher: &Launcher, mut input: impl BufRead, output: impl Write + 
                     continue;
                 }
             };
-            let request = match what {
-                Asked::Request(request) => *request,
+            let asked = match what {
+                Asked::Request(_) | Asked::Record(_) => what,
                 Asked::Cancel(_) => {
                     if let Some(cancel) = lock(&running).get(&id) {
                         cancel.cancel();
@@ -94,15 +94,19 @@ pub fn serve(launcher: &Launcher, mut input: impl BufRead, output: impl Write + 
             let (running, say_to) = (&running, &say_to);
             threads.spawn(move || {
                 let tell = |event: Event| say_to(id, Told::Event(event));
-                let done = launcher.handle(request, Asker::new(&cancel, &tell));
+                let asker = Asker::new(&cancel, &tell);
+                let done = match asked {
+                    Asked::Request(request) => {
+                        (launcher.handle(*request, asker)).map(|done| Told::Response(Box::new(done)))
+                    }
+                    Asked::Record(request) => {
+                        (launcher.records(*request, asker)).map(|done| Told::Record(Box::new(done)))
+                    }
+                    // it was done before
+                    Asked::Cancel(_) => return,
+                };
                 lock(running).remove(&id);
-                say_to(
-                    id,
-                    match done {
-                        Ok(response) => Told::Response(Box::new(response)),
-                        Err(failure) => Told::Failure(failure),
-                    },
-                );
+                say_to(id, done.unwrap_or_else(Told::Failure));
             });
         };
         lock(&running).values().for_each(Cancel::cancel);

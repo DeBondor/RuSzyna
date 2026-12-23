@@ -9,6 +9,7 @@ mod content;
 mod player;
 mod playing;
 mod protocol;
+mod records;
 mod serve;
 mod show;
 mod store;
@@ -21,9 +22,10 @@ use rsz_vfs::Vfs;
 use serde::{Deserialize, Serialize};
 
 pub use protocol::*;
+pub use records::{DriveView, RecordRequest, RecordResponse};
 pub use rsz_addon::Cancel;
 pub use serve::{bad_request, serve};
-pub use show::{show, show_event};
+pub use show::{show, show_event, show_record};
 
 use crate::classic::Classic;
 use crate::find::{self, Check, Found, Places, Source};
@@ -348,6 +350,10 @@ impl Launcher {
         let logs = self.folders.logs()?;
         // a game which died while no launcher was there
         let died = crate::run::review(&logs)?;
+        if let Some(died) = &died {
+            let notice = self.report_found(died)?;
+            lock(&self.notices).push(notice);
+        }
         let found = self.found()?;
         let applied = |found: &Found| -> Result<usize> {
             Ok(self

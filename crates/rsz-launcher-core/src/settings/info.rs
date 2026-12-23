@@ -58,6 +58,8 @@ const fn detail(id: &'static str, kind: Kind) -> Entry {
     }
 }
 
+/// The levels of quality, for the whole and for each kind of effects.
+const LEVELS: Kind = Kind::Choice(&["low", "medium", "high", "ultra"]);
 const VOLUME: Kind = Kind::Number(0.0, 1.0, 0.05);
 
 /// All settings, in the order they are shown and written in.
@@ -68,10 +70,10 @@ pub(super) const SETTINGS: &[Entry] = &[
         Kind::Choice(&["first_time", "played_a_little", "know_my_way"]),
     ),
     advanced("general.scripts", Kind::Switch),
-    simple(
-        "graphics.quality",
-        Kind::Choice(&["low", "medium", "high", "ultra"]),
-    ),
+    advanced("general.recordings", Kind::Switch),
+    advanced("general.recordings_kept", Kind::Whole(1, 1000, 10)),
+    advanced("general.recordings_size", Kind::Whole(64, 65_536, 256)),
+    simple("graphics.quality", LEVELS),
     simple(
         "graphics.window",
         Kind::Choice(&["windowed", "borderless", "fullscreen"]),
@@ -95,7 +97,28 @@ pub(super) const SETTINGS: &[Entry] = &[
     detail("graphics.detail_distance", Kind::Number(0.3, 3.0, 0.1)),
     detail("graphics.anisotropy", Kind::Whole(1, 16, 1)),
     detail("graphics.memory", Kind::Whole(512, 32_768, 256)),
+    detail("graphics.shadows", LEVELS),
+    detail("graphics.picture", LEVELS),
+    detail("graphics.air", LEVELS),
+    detail("graphics.particles", LEVELS),
+    detail("graphics.nature", LEVELS),
+    detail("graphics.snow_and_water", LEVELS),
+    detail("graphics.lamp_light", LEVELS),
+    detail("graphics.windscreen", LEVELS),
     simple("sound.enabled", Kind::Switch),
+    simple(
+        "sound.output",
+        Kind::Choice(&[
+            "auto",
+            "mono",
+            "stereo",
+            "headphones",
+            "quad",
+            "5.1",
+            "6.1",
+            "7.1",
+        ]),
+    ),
     simple("sound.master", VOLUME),
     simple("sound.vehicle", VOLUME),
     simple("sound.environment", VOLUME),
@@ -105,6 +128,8 @@ pub(super) const SETTINGS: &[Entry] = &[
     simple("sound.interface", VOLUME),
     simple("sound.captions", Kind::Switch),
     advanced("sound.in_background", Kind::Switch),
+    advanced("sound.head_radius", Kind::Number(60.0, 120.0, 0.5)),
+    advanced("sound.voices", Kind::Whole(16, 512, 16)),
     simple("interface.scale", Kind::Number(0.75, 2.5, 0.05)),
     advanced("interface.background", Kind::Number(0.0, 1.0, 0.05)),
     simple("interface.hints", Kind::Switch),
@@ -246,7 +271,11 @@ pub fn sections(settings: &super::Settings) -> Vec<Section> {
                     .iter()
                     .map(|choice| Choice {
                         value: (*choice).to_owned(),
-                        name: say!(&format!("setting.{}.{choice}", entry.id)),
+                        // a level is called the same wherever it stands
+                        name: match entry.kind == LEVELS {
+                            true => say!(&format!("setting.graphics.quality.{choice}")),
+                            false => say!(&format!("setting.{}.{choice}", entry.id)),
+                        },
                     })
                     .collect(),
             },

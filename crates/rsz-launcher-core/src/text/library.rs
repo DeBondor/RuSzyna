@@ -115,6 +115,8 @@ pub(super) const TEXTS: super::Table = &[
         "Checking sceneries",
         "Sprawdzanie scenerii",
     ),
+    ("work.checking_tracks", "Checking tracks", "Sprawdzanie torów"),
+    ("work.recording", "Reading the recording", "Odczytywanie nagrania"),
     (
         "work.checking_materials",
         "Checking materials",

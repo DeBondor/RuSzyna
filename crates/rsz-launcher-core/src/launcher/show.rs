@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Responses as text, for the command line and for logs.
 
-use super::{Event, ProfileView, Response, SceneryView, SettingsView, State, TrainView};
+use super::{
+    DriveView, Event, ProfileView, RecordResponse, Response, SceneryView, SettingsView, State, TrainView,
+};
 use crate::addons::{AddonCheck, AddonsView, PlanView, RelationKind};
 use crate::classic::ClassicPlan;
 use crate::diagnosis::Diagnosis;
@@ -273,6 +275,86 @@ pub fn show(response: &Response, language: Language) -> String {
         }
     }
     page.text
+}
+
+/// The answer to a request about drives, recordings or crashes, as text.
+pub fn show_record(response: &RecordResponse, language: Language) -> String {
+    let mut page = Page {
+        language,
+        text: String::new(),
+    };
+    let out = &mut page;
+    match response {
+        RecordResponse::Drive(drive) => show_drive(drive, out),
+        RecordResponse::Rules(rules) => {
+            for (number, rule) in rules.iter().enumerate() {
+                out.line(format!("{:>2}. {}", number + 1, rule.text(language)));
+            }
+        }
+        RecordResponse::File(path) => out.line(path.display().to_string()),
+        RecordResponse::Recordings(view) => {
+            out.if_none(&view.recordings);
+            for one in &view.recordings {
+                let drive = one.drive.as_deref().unwrap_or("-");
+                out.line(format!(
+                    "  {}  {:>9}  {drive:<12}  {}",
+                    one.began,
+                    size(one.bytes),
+                    one.name
+                ));
+            }
+            out.say(say!(
+                "show.recordings",
+                count = view.recordings.len(),
+                size = size(view.bytes),
+                most = view.most,
+                most_size = size(view.most_bytes)
+            ));
+        }
+        RecordResponse::Crashes(crashes) => {
+            out.if_none(crashes);
+            for one in crashes {
+                let what = match (&one.note, one.code) {
+                    (Some(note), _) => note.message.lines().next().unwrap_or_default().to_owned(),
+                    (None, Some(code)) => format!("0x{:08X}", code as u32),
+                    (None, None) => format!("{:?}", one.mark.phase),
+                };
+                out.line(format!("  {}  {}  {what}", one.id, crate::date::stamp(one.at)));
+            }
+        }
+        RecordResponse::Text(text) => out.line(text),
+    }
+    page.text
+}
+
+fn show_drive(drive: &DriveView, out: &mut Page) {
+    let log = &drive.details.log;
+    out.line(format!("{}  {}", log.scenery, log.trains.join(", ")));
+    let km = Value::Decimal(log.kilometres, 1);
+    let speed = Value::Decimal(log.top_speed_kmh.into(), 0);
+    let minutes = (log.moving_seconds / 60.0).round() as u64;
+    out.say(say!("show.drive", km = km, minutes = minutes, speed = speed));
+    match drive.details.score {
+        Some(score) => out.say(say!("show.mark", score = Value::Decimal(score, 0))),
+        None => out.say(say!("show.no_mark")),
+    }
+    let language = out.language;
+    for lost in &drive.details.lost {
+        let points = say!("plain", text = Value::Decimal(-lost.points, 1));
+        out.line(format!("  {:>6}  {}", points.text(language), lost.rule.text(language)));
+    }
+    for event in &drive.details.events {
+        let second = event.second_of_day.rem_euclid(86_400.0) as u32;
+        let km = say!("plain", text = Value::Decimal(event.km, 1));
+        out.line(format!(
+            "  {:02}:{:02}:{:02}  {:>7} km  {}",
+            second / 3600,
+            second / 60 % 60,
+            second % 60,
+            km.text(language),
+            event.text.text(language)
+        ));
+    }
 }
 
 /// An event in a line.
@@ -558,10 +640,9 @@ fn show_check(check: &AddonCheck, out: &mut Page) {
             },
         );
         for place in group.places.iter().take(3) {
-            let detail = if place.detail.is_empty() {
-                String::new()
-            } else {
-                format!(" [{}]", place.detail)
+            let detail = match out.of(&place.said) {
+                detail if detail.is_empty() => detail,
+                detail => format!(" [{detail}]"),
             };
             let line = if place.line > 0 {
                 format!(":{}", place.line)

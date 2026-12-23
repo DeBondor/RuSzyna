@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Drive, Mistakes};
+use super::{Drive, FurtherMistakes, Mistakes};
 
 /// A train not later than this, in seconds, is on time: as the railways of Poland count it, below six minutes.
 const ON_TIME: i32 = 359;
@@ -77,16 +77,19 @@ pub struct Statistics {
 }
 
 impl Mistakes {
-    /// The mark of a drive with these mistakes, 0 to 100. The numbers are our own.
-    fn score(&self) -> f64 {
-        if self.crashed {
-            return 0.0;
-        }
-        let lost = f64::from(self.signals_passed) * 40.0
+    /// The points they cost. The numbers are our own, and those of `rsz_record::drive::Score`.
+    fn cost(&self) -> f64 {
+        f64::from(self.signals_passed) * 40.0
             + (self.speeding / 10.0).min(40.0)
             + f64::from(self.emergency_brakings) * 5.0
-            + f64::from(self.hard_couplings) * 5.0;
-        (100.0 - lost).max(0.0)
+            + f64::from(self.hard_couplings) * 5.0
+    }
+}
+
+impl FurtherMistakes {
+    fn cost(&self) -> f64 {
+        let comfort = f64::from(self.jolts) + f64::from(self.hard_brakings);
+        f64::from(self.protection_brakings) * 5.0 + comfort.min(10.0)
     }
 }
 
@@ -99,6 +102,9 @@ impl Drive {
     /// The mark, 0 to 100. Nothing for a drive the game didn't watch: one of the original, or one which went nowhere.
     pub fn score(&self) -> Option<f64> {
         self.kilometres.filter(|length| *length > 0.1)?;
+        if self.mistakes.crashed {
+            return Some(0.0);
+        }
         let late = self.stops.len() - self.on_time();
         // the timetable makes up to a fifth of the mark: often it is somebody else's fault
         let lost = if self.stops.is_empty() {
@@ -106,7 +112,8 @@ impl Drive {
         } else {
             20.0 * late as f64 / self.stops.len() as f64
         };
-        Some((self.mistakes.score() - lost).max(0.0))
+        let lost = lost + self.mistakes.cost() + self.further.cost();
+        Some((100.0 - lost).max(0.0))
     }
 }
 

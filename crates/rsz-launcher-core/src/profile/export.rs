@@ -51,7 +51,7 @@ fn number(value: f64, digits: usize, language: Language) -> String {
 }
 
 fn cells(drive: &Drive, language: Language) -> [String; 9] {
-    let mistakes = &drive.mistakes;
+    let (mistakes, further) = (&drive.mistakes, &drive.further);
     let said = [
         (mistakes.crashed, say!("export.crashed")),
         (
@@ -69,6 +69,15 @@ fn cells(drive: &Drive, language: Language) -> [String; 9] {
         (
             mistakes.hard_couplings > 0,
             say!("export.couplings", count = mistakes.hard_couplings),
+        ),
+        (
+            further.protection_brakings > 0,
+            say!("export.protection", count = further.protection_brakings),
+        ),
+        (further.jolts > 0, say!("export.jolts", count = further.jolts)),
+        (
+            further.hard_brakings > 0,
+            say!("export.hard_brakings", count = further.hard_brakings),
         ),
     ];
     let said = said

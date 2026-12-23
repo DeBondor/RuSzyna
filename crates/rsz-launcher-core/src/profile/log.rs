@@ -3,13 +3,16 @@
 
 use std::io::Write;
 
+use rsz_record::drive::DriveLog;
 use rsz_vfs::UserDir;
 use serde::{Deserialize, Serialize};
 
-use crate::store::read_text;
+use crate::store::{read_json, read_text};
 use crate::text::{Result, io_failure, say};
 
 const FILE: &str = "drives.jsonl";
+/// The folder of the whole logs of the drives, each in a file by the id of its drive.
+const LOGS: &str = "drives";
 
 /// Which game it was.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +78,23 @@ pub struct Mistakes {
     pub crashed: bool,
 }
 
+/// Mistakes which are known of drives the black box has watched. Those of older logs are 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FurtherMistakes {
+    /// Brakings of the train protection, for it wasn't acknowledged in time. The emergency brakings of the other mistakes are
+    /// without these.
+    pub protection_brakings: u32,
+    /// Jolts, which passengers feel.
+    pub jolts: u32,
+    /// Hard brakings.
+    pub hard_brakings: u32,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
 /// A drive.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -101,6 +121,12 @@ pub struct Drive {
     pub stops: Vec<Stop>,
     /// What went wrong.
     pub mistakes: Mistakes,
+    /// What else went wrong.
+    #[serde(skip_serializing_if = "is_default")]
+    pub further: FurtherMistakes,
+    /// The file of its recording, which may be gone by now: see [`recordings`](crate::recordings).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recording: Option<String>,
 }
 
 /// All drives, the oldest first.
@@ -146,8 +172,32 @@ impl Drives {
         Ok(id)
     }
 
+    /// Adds a drive with its whole log, from which a report can be made later on, also when its recording is gone.
+    /// See [`Drive::of_log`].
+    pub fn add_watched(&self, drive: &Drive, log: &DriveLog) -> Result<String> {
+        let id = self.add(drive)?;
+        let text = serde_json::to_vec(log).unwrap_or_default();
+        self.dir.subfolder(LOGS)?.write(&format!("{id}.json"), &text)?;
+        Ok(id)
+    }
+
+    /// The whole log of a drive, if it was kept.
+    pub fn log(&self, id: &str) -> Result<Option<DriveLog>> {
+        // the ids are given here, so anything else can only lead astray
+        if id.is_empty() || !id.bytes().all(|letter| letter.is_ascii_alphanumeric()) {
+            return Ok(None);
+        }
+        read_json(&self.dir.subfolder(LOGS)?, &format!("{id}.json"))
+    }
+
     /// Forgets one drive, or with `None` all of them.
     pub fn remove(&self, id: Option<&str>) -> Result<()> {
+        let logs = self.dir.subfolder(LOGS)?;
+        for entry in logs.list("")? {
+            if id.is_none_or(|id| entry.name.strip_suffix(".json") == Some(id)) && !entry.is_folder {
+                logs.remove_file(&entry.name)?;
+            }
+        }
         let Some(text) = read_text(&self.dir, FILE)? else {
             return Ok(());
         };

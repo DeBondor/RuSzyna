@@ -23,6 +23,17 @@ pub(super) const TEXTS: super::Table = &[
         "Są dwie karty graficzne. Gra powinna używać {strong}; jeśli działa wolno, sprawdź w ustawieniach systemu, czy nie używa {weak}.",
     ),
     (
+        "hardware.weak_in_use",
+        "The game was drawn by {weak}, though the computer has {strong}. Choose high performance for the game in the graphics settings of the system, and connect the screen to the stronger card.",
+        "Grę rysowała karta {weak}, choć w komputerze jest {strong}. W ustawieniach grafiki systemu wybierz dla gry wysoką wydajność i podłącz ekran do mocniejszej karty.",
+    ),
+    (
+        "crash.kept",
+        "A report of the crash was kept under the id {id}. There is no personal data in it, and it is sent nowhere: you may read it and give it to whoever helps you.",
+        "Raport o awarii zachowano pod numerem {id}. Nie ma w nim danych osobowych i nigdzie nie jest wysyłany: możesz go przeczytać i dać temu, kto ci pomaga.",
+    ),
+    ("crash.none", "There is no crash report {id}.", "Nie ma raportu o awarii {id}."),
+    (
         "hardware.weak_card",
         "{card} is a part of the processor and shares its memory. Low settings suit it best.",
         "{card} jest częścią procesora i dzieli z nim pamięć. Najlepsze będą dla niej niskie ustawienia.",

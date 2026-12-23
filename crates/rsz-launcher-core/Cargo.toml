@@ -29,6 +29,7 @@ rsz-texture.workspace = true
 rsz-input.workspace = true
 rsz-net.workspace = true
 rsz-check.workspace = true
+rsz-record.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
@@ -47,6 +48,8 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 windows-registry = "0.101"
 
 [dev-dependencies]
+# its modes of output have to be those of the settings
+rsz-audio.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 zip.workspace = true

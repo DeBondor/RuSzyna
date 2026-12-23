@@ -139,6 +139,16 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<ProfileCommand>,
     },
+    /// The recordings of the black box; without a command all of them
+    Recordings {
+        #[command(subcommand)]
+        command: Option<RecordingsCommand>,
+    },
+    /// The reports of crashes; without a command all of them. Nothing is sent anywhere
+    Crashes {
+        #[command(subcommand)]
+        command: Option<CrashesCommand>,
+    },
     /// The servers of the player
     Servers {
         #[command(subcommand)]
@@ -392,11 +402,66 @@ pub enum ProfileCommand {
         #[arg(long)]
         with_name: bool,
     },
+    /// Show a drive with its mark and what happened, by its id
+    Drive { id: String },
+    /// Write the report of a drive into a file, without anybody's name
+    Report {
+        id: String,
+        #[command(flatten)]
+        file: ReportFile,
+    },
+    /// Say what the mark of a drive is made by
+    Rules,
     /// Forget a drive by its id
     Forget {
         #[arg(required_unless_present = "all")]
         id: Option<String>,
         /// Forget all drives
+        #[arg(long, conflicts_with = "id")]
+        all: bool,
+    },
+}
+
+/// A file for the report of a drive.
+#[derive(Debug, Args)]
+pub struct ReportFile {
+    /// The file: a table for .csv, else a page
+    pub file: PathBuf,
+    /// Which table: summary, stops, events or speed
+    #[arg(long, value_name = "TABLE")]
+    pub table: Option<String>,
+    /// Leave lines on the page for names and remarks, to be filled in by hand
+    #[arg(long, conflicts_with = "table")]
+    pub signature_lines: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RecordingsCommand {
+    /// Show what the player did in a recording, by the name of its file
+    Show { name: String },
+    /// Write a report of it into a file
+    Report {
+        name: String,
+        #[command(flatten)]
+        file: ReportFile,
+    },
+    /// Remove the oldest until the rest is within the limits of the settings
+    Prune,
+    /// Remove a recording
+    Remove { name: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CrashesCommand {
+    /// Show the whole report, by its id
+    Show { id: String },
+    /// Write it into a file, to give to whoever helps
+    Save { id: String, file: PathBuf },
+    /// Delete a report
+    Forget {
+        #[arg(required_unless_present = "all")]
+        id: Option<String>,
+        /// Delete all of them
         #[arg(long, conflicts_with = "id")]
         all: bool,
     },

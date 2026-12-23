@@ -2,20 +2,24 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): launcher/scenery_scanner.cpp, launcher/scenery_list.cpp
 //! The sceneries with their scenarios: what a player reads and chooses from.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use rsz_scenery::{Header, Time, Trainset, Vehicle, read_header};
+use rayon::prelude::*;
+use rsz_scenery::world::stored_scenarios;
+use rsz_scenery::{Header, ScenarioIndex, Time, Trainset, Vehicle, read_header};
 use rsz_text::Diagnostics;
 use rsz_vfs::{Vfs, VfsFile, VfsPath, split_extension};
 use serde::{Deserialize, Serialize};
 
 use super::cache::{Kept, Work, bring_up_to_date};
-use super::index::{Index, IndexTrainset, parse};
 use super::local::{LocalText, Translations, read_translation};
+use super::stored;
 use crate::train::{Car, Cargo, Crew};
 
 /// The largest file looked into for trainsets. Those of terrain are larger and have none.
 const INCLUDE_LIMIT: u64 = 32 << 20;
+/// How the names of the indexes end.
+const INDEX: &str = ".scenario.eu07";
 
 /// A document which comes with a scenery.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -384,111 +388,55 @@ fn finished(part: &PartTrain, translations: &Translations) -> Train {
     train
 }
 
-/// The scenarios whose files are packed, known by their indexes only.
+/// The scenarios whose files are gone: known by an index beside the world packages, or by the text which is kept there.
 fn packed(
     vfs: &Vfs,
     own: &HashMap<String, VfsFile>,
     translations: &HashMap<String, Translations>,
 ) -> Vec<Scenery> {
-    let mut sceneries = Vec::new();
-    for file in vfs.files_in("scenery/source").into_iter().flatten() {
-        let path = file.path();
-        let Some(name) = path
-            .key()
-            .strip_prefix("scenery/source/")
-            .and_then(|name| name.strip_suffix(".scenario.eu07"))
-        else {
-            continue;
-        };
-        // the index of a scenario which is there unpacked as well says nothing new
-        if own.contains_key(&format!("scenery/{name}.scn")) {
-            continue;
-        }
-        let Some(index) = file
-            .read_limited(256 << 20)
-            .ok()
-            .and_then(|bytes| parse(&bytes).ok())
-        else {
-            continue;
-        };
-        let file_name = format!("{}.scn", path.file_name().get(..name.len()).unwrap_or(name));
-        let part = from_index(&index);
-        sceneries.push(put_together(
-            vfs,
-            &file_name,
-            addon_of(&file),
-            &part,
-            std::iter::empty(),
-            translations,
-        ));
-    }
-    sceneries
-}
-
-/// The marks and the statements are put back into the text they came from, so that they are read in one place only.
-fn from_index(index: &Index) -> Part {
-    let mut text = String::new();
-    let marks = index
-        .marks
-        .iter()
-        .map(|(line, mark)| (*line, format!("//${mark}")));
-    let statements = index
-        .statements
-        .iter()
-        .map(|(line, statement)| (*line, statement.clone()));
-    let mut lines: Vec<(u32, String)> = marks.chain(statements).collect();
-    lines.sort_by_key(|(line, _)| *line);
-    for (_, line) in lines {
-        text.push_str(line.trim_end_matches('\r'));
-        text.push('\n');
-    }
-    let mut part = read_part(text.as_bytes(), &index.scenario);
-    part.trains = index.trainsets.iter().map(from_index_trainset).collect();
-    part
-}
-
-fn from_index_trainset(trainset: &IndexTrainset) -> PartTrain {
-    let some = |text: &str| (!text.is_empty() && text != "none").then(|| text.to_owned());
-    let cars = trainset.vehicles.iter().map(|vehicle| Car {
-        name: vehicle.name.clone(),
-        folder: vehicle.folder.replace('\\', "/"),
-        skin: some(&vehicle.skin),
-        model: vehicle.definition.clone(),
-        gap: if vehicle.offset == -1.0 {
-            0.0
-        } else {
-            f64::from(vehicle.offset)
-        },
-        turned: vehicle.offset == -1.0,
-        crew: Crew::from_word(&vehicle.driver),
-        coupling: Car::coupling_from_number(vehicle.coupling),
-        parameters: some(&vehicle.parameters),
-        load: some(&vehicle.load_kind)
-            .filter(|_| vehicle.load_count > 0)
-            .map(|kind| Cargo {
-                kind,
-                count: vehicle.load_count,
-            }),
-        destination: None,
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    let indexes = vfs.files_in("scenery/source").into_iter().flatten();
+    let of_indexes = indexes.filter_map(|file| {
+        let name = file.path().file_name();
+        let at = name.len().checked_sub(INDEX.len())?;
+        let is_index = name.get(at..)?.eq_ignore_ascii_case(INDEX);
+        Some(format!("{}.scn", name.get(..at)?)).filter(|_| is_index)
     });
-    let train = Train {
-        file: trainset.file.replace('\\', "/"),
-        lines: trainset.lines,
-        track: trainset.track.clone(),
-        offset: trainset.offset,
-        velocity: trainset.velocity,
-        reversed: trainset.reversed,
-        cars: cars.collect(),
-        ..Train::default()
-    };
-    PartTrain {
-        train: with_timetable(train, &trainset.name),
-        description: trainset
-            .description
-            .as_ref()
-            .map(|text| text.trim_end_matches('\r').to_owned()),
-        tasks: Vec::new(),
+    for name in of_indexes.chain(stored_scenarios(vfs)) {
+        // what is there unpacked as well was listed already
+        if !own.contains_key(&format!("scenery/{}", name.to_lowercase())) {
+            names.entry(name.to_lowercase()).or_insert(name);
+        }
     }
+    let names: Vec<String> = names.into_values().collect();
+    names
+        .par_iter()
+        .filter_map(|name| {
+            let index = stored::index(vfs, name, INCLUDE_LIMIT)?;
+            let file = stored::find(vfs, name).or_else(|| vfs.find(&ScenarioIndex::path(name)));
+            let addon = file.as_ref().and_then(addon_of);
+            let part = from_index(&index);
+            Some(put_together(
+                vfs,
+                name,
+                addon,
+                &part,
+                std::iter::empty(),
+                translations,
+            ))
+        })
+        .collect()
+}
+
+fn from_index(index: &ScenarioIndex) -> Part {
+    let mut part = from_header(index.header(&Diagnostics::default()), &index.scenario);
+    // the header has only those of the scenario itself
+    part.trains = index
+        .trainsets
+        .iter()
+        .map(|one| from_trainset(&one.trainset, &one.file.replace('\\', "/")))
+        .collect();
+    part
 }
 
 impl Scenery {

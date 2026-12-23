@@ -7,7 +7,7 @@ use std::fmt::Write;
 use super::{Diagnosis, Subject};
 use crate::addons::AddonsView;
 use crate::find;
-use crate::run::{LastLog, Scrubber, failed_runs, last_classic_log, last_log};
+use crate::run::{LastLog, Scrubber, crash_reports, failed_runs, last_classic_log, last_log};
 use crate::settings::Settings;
 use crate::text::{Language, Level, Result};
 
@@ -121,6 +121,19 @@ pub fn report(
                 mark.renderer,
                 mark.scenery,
                 mark.safe_mode.word()
+            );
+        }
+    }
+    let crashes = crash_reports(&logs)?;
+    if !crashes.is_empty() {
+        head(&mut out, "Crash reports which are kept");
+        for one in &crashes {
+            let _ = writeln!(
+                out,
+                "{} {} signature {}",
+                one.id,
+                crate::date::stamp(one.at),
+                one.signature
             );
         }
     }

@@ -16,6 +16,7 @@ use crate::text::Result;
 
 const MARK: &str = "run.json";
 const FAILED: &str = "failed_runs.json";
+const RENDERER: &str = "renderer.txt";
 /// How many failed runs are remembered.
 const REMEMBERED: usize = 20;
 
@@ -134,9 +135,10 @@ impl RunMark {
         write_json(logs, MARK, self)
     }
 
-    /// Notes what draws the pictures.
+    /// Notes what draws the pictures. It is remembered beyond the run: see [`last_renderer`].
     pub fn set_renderer(&mut self, logs: &UserDir, renderer: &str) -> Result<()> {
         self.renderer = renderer.to_owned();
+        logs.write(RENDERER, renderer.as_bytes())?;
         write_json(logs, MARK, self)
     }
 
@@ -164,6 +166,12 @@ impl FailedRun {
     pub fn failed_to_start(&self) -> bool {
         self.mark.phase < Phase::FirstFrame
     }
+}
+
+/// What drew the pictures of the last run, as [`RunMark::set_renderer`] was told.
+pub fn last_renderer(logs: &UserDir) -> Option<String> {
+    let text = crate::store::read_text(logs, RENDERER).ok()??;
+    Some(text.trim().to_owned()).filter(|text| !text.is_empty())
 }
 
 /// Looks for the mark of a run which is gone. It is put to the failed ones and given. Nothing while the game still runs.
@@ -237,6 +245,8 @@ mod tests {
         assert_eq!(read(), Some(mark.clone()));
         mark.enter(&logs, Phase::Loading).unwrap();
         assert_eq!(read().unwrap().phase, Phase::Loading);
+        assert_eq!(last_renderer(&logs), None);
+        mark.set_renderer(&logs, "a card (Vulkan)").unwrap();
         mark.enter(&logs, Phase::Running).unwrap();
         mark.enter(&logs, Phase::FirstFrame).unwrap();
         assert_eq!(read().unwrap().phase, Phase::Running);
@@ -244,6 +254,7 @@ mod tests {
         assert_eq!(review(&logs).unwrap(), None);
         mark.end(&logs).unwrap();
         assert_eq!((read(), review(&logs).unwrap()), (None, None));
+        assert_eq!(last_renderer(&logs).as_deref(), Some("a card (Vulkan)"));
         assert_eq!(safe_mode(&logs), SafeMode::Off);
     }
 

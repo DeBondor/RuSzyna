@@ -27,6 +27,7 @@ fn check_name(stage: &str) -> Message {
         "vehicles" => say!("work.checking_vehicles"),
         "models" => say!("work.checking_models"),
         "sceneries" => say!("work.checking_sceneries"),
+        "tracks" => say!("work.checking_tracks"),
         "materials" => say!("work.checking_materials"),
         "textures" => say!("work.checking_textures"),
         _ => say!("work.verifying"),

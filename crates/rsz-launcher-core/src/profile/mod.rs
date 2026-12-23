@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The player: a name, a picture, and the log of their drives. All of it stays on this computer.
 
+mod details;
 mod export;
 mod log;
 mod statistics;
@@ -10,8 +11,9 @@ use std::path::{Path, PathBuf};
 use rsz_vfs::UserDir;
 use serde::{Deserialize, Serialize};
 
+pub use details::{DriveDetails, DriveEvent, LostPoints, ReportForm, drive_report, rules};
 pub use export::{ExportFormat, export};
-pub use log::{Drive, Drives, Mistakes, Mode, Program, Stop, Vehicle};
+pub use log::{Drive, Drives, FurtherMistakes, Mistakes, Mode, Program, Stop, Vehicle};
 pub use statistics::{Level as Qualification, Series, Statistics, statistics};
 
 use crate::store::{read_or_set_aside, write_json};

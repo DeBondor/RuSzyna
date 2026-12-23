@@ -14,7 +14,7 @@ use super::args::{ClockTime, GameArgs, Reach, Weather};
 use crate::classic::{Classic, Consent};
 use crate::date::Date;
 use crate::folders::Folders;
-use crate::library::{Library, Scenery, Train};
+use crate::library::{Library, Scenery, Train, stored};
 use crate::run::SafeMode;
 use crate::text::{Level, Message, Notice, Result, say};
 use crate::train::{Car, TrainPlace, name_all, names_in, train_text, with_train};
@@ -215,9 +215,12 @@ fn choose<'c>(
 
 fn changed_scenario(vfs: &Vfs, scenery: &Scenery, train: &Train, cars: &[Car]) -> Result<Vec<u8>> {
     let read = |file: &str| -> Result<Vec<u8>> {
-        let path = format!("scenery/{file}");
-        let found = vfs.find(&path).ok_or_else(|| say!("play.packed", file = file))?;
-        Ok(found.read_limited(LARGEST)?)
+        // a file which is there says itself why it can't be read; of one which is gone a copy may be kept
+        if let Some(found) = vfs.find(&format!("scenery/{file}")) {
+            return Ok(found.read_limited(LARGEST)?);
+        }
+        let kept = stored::read_included(vfs, &scenery.file, file, LARGEST);
+        Ok(kept.ok_or_else(|| say!("play.packed", file = file))?)
     };
     let place = TrainPlace {
         file: train.file.clone(),

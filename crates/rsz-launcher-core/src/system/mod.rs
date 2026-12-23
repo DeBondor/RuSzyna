@@ -136,6 +136,35 @@ impl Hardware {
         lines
     }
 
+    /// A word on the card the game draws with, `renderer` being what the game calls it, when the computer has a better one: on a
+    /// laptop the system often picks the weak one.
+    pub fn drawn_by(&self, renderer: &str) -> Option<Notice> {
+        let simple = |text: &str| -> String {
+            let text = text.to_lowercase().replace("(r)", "").replace("(tm)", "");
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let drawn = simple(renderer);
+        let cards = || self.cards.iter().filter(|card| !simple(&card.name).is_empty());
+        // of two names of which one holds the other the longer one is meant
+        let own = cards()
+            .filter(|card| drawn.contains(&simple(&card.name)))
+            .max_by_key(|card| card.name.len());
+        let kind = own.map_or_else(|| gpu::classify(0, renderer), |card| card.kind);
+        let weak = own.map_or(renderer, |card| &card.name);
+        let strong = cards().find(|card| card.kind == CardKind::Discrete);
+        match (kind, strong) {
+            (CardKind::Software | CardKind::Integrated, Some(strong)) => Some(Notice {
+                level: Level::Warning,
+                message: say!("hardware.weak_in_use", strong = &strong.name, weak = weak),
+            }),
+            (CardKind::Software, None) => Some(Notice {
+                level: Level::Fault,
+                message: say!("hardware.no_driver"),
+            }),
+            _ => None,
+        }
+    }
+
     /// What of the computer may trouble the game, `today` being the day it is.
     pub fn notices(&self, today: Date) -> Vec<Notice> {
         let mut notices = Vec::new();
@@ -318,6 +347,30 @@ mod tests {
         let notices = hardware.notices(Date::parse("2026-12-22").unwrap());
         assert_eq!(notices[0].message.key, "hardware.little_memory");
         assert!(hardware.lines().iter().all(|line| line.starts_with("hardware: ")));
+    }
+
+    /// tests/unit/test_hardware_info.cpp: the warnings of the graphics card in use
+    #[test]
+    fn the_card_which_draws() {
+        let intel = card("Intel(R) UHD Graphics 630", 0x8086);
+        let nvidia = card("NVIDIA GeForce GTX 1650", 0x10de);
+        let key = |cards: &[&Card], renderer: &str| {
+            let hardware = Hardware {
+                cards: cards.iter().map(|card| (*card).clone()).collect(),
+                ..Hardware::default()
+            };
+            hardware.drawn_by(renderer).map(|notice| notice.message.key)
+        };
+        let weak = Some("hardware.weak_in_use".to_owned());
+        assert_eq!(key(&[&intel, &nvidia], "Intel(R)  UHD Graphics 630 (Vulkan)"), weak);
+        assert_eq!(key(&[&intel, &nvidia], "NVIDIA GeForce GTX 1650, Dx12"), None);
+        assert_eq!(key(&[&intel], "Intel UHD Graphics 630"), None);
+        assert_eq!(key(&[&nvidia], "Microsoft Basic Render Driver"), weak);
+        assert_eq!(
+            key(&[], "llvmpipe (LLVM 15.0.7, 256 bits)").as_deref(),
+            Some("hardware.no_driver")
+        );
+        assert_eq!(key(&[&nvidia], ""), None);
     }
 
     #[test]

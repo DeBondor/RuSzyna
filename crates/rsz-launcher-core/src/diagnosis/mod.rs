@@ -148,6 +148,10 @@ pub fn diagnose(subject: &Subject<'_>) -> Result<Diagnosis> {
     for notice in subject.hardware.notices(subject.today) {
         found.notice(notice, None);
     }
+    let drawn = crate::run::last_renderer(&logs);
+    if let Some(notice) = drawn.and_then(|renderer| subject.hardware.drawn_by(&renderer)) {
+        found.notice(notice, None);
+    }
     look_at_room(subject.folders, &mut found);
     match subject.store {
         Some(store) => look_at_addons(store, &mut found)?,

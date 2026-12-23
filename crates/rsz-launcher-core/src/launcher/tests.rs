@@ -477,6 +477,118 @@ fn the_player_and_the_servers() {
     );
 }
 
+impl Setup {
+    #[track_caller]
+    fn record(&self, request: Json) -> Json {
+        self.try_record(request).unwrap_or_else(|failure| panic!("{failure}"))
+    }
+
+    fn try_record(&self, request: Json) -> Result<Json> {
+        let request = serde_json::from_value(request).unwrap();
+        let done = (self.launcher).records(request, Asker::new(&Cancel::default(), &|_| {}))?;
+        Ok(serde_json::to_value(done).unwrap()["data"].take())
+    }
+}
+
+#[test]
+fn recordings_and_reports_of_drives() {
+    let setup = Setup::chosen();
+    let folders = setup.launcher.folders();
+    let dir = folders.recordings().unwrap();
+    let name = crate::recordings::write_one(&dir, 60);
+    let log = crate::recordings::read(&dir, &name).unwrap();
+    let drives = Drives::open(folders.profile().unwrap());
+    let drive = Drive {
+        recording: Some(name.clone()),
+        ..Drive::of_log(&log, 1_797_948_300, None)
+    };
+    let id = drives.add_watched(&drive, &log).unwrap();
+    let only_recorded = drives.add(&drive).unwrap();
+    let unknown = drives.add(&Drive::default()).unwrap();
+
+    let listed = setup.record(json!({"do": "recordings"}));
+    assert_eq!(listed["recordings"][0]["name"], json!(name));
+    assert_eq!(
+        (&listed["recordings"][0]["drive"], &listed["recordings"][0]["began"], &listed["most"]),
+        (&json!(id), &json!("2026-12-23 07:15"), &json!(50))
+    );
+    let shown = setup.record(json!({"do": "drive", "id": id}));
+    assert_eq!(shown["row"]["id"], json!(id));
+    assert_eq!(shown["details"]["log"]["scenery"], "td.scn");
+    assert_eq!(shown["details"]["score"], shown["row"]["score"]);
+    // the recording tells of a drive whose log wasn't kept, and of one nobody wrote down
+    assert_eq!(setup.record(json!({"do": "drive", "id": only_recorded}))["details"], shown["details"]);
+    assert_eq!(setup.record(json!({"do": "recording", "name": name}))["details"], shown["details"]);
+    let refused = |request: Json| setup.try_record(request).unwrap_err().message.key;
+    assert_eq!(refused(json!({"do": "drive", "id": unknown})), "profile.no_log");
+    assert_eq!(refused(json!({"do": "drive", "id": "x"})), "profile.no_drive");
+
+    let to = setup.folder.path().join("drive.html");
+    setup.record(json!({"do": "drive_report", "id": id, "to": to, "signature_lines": true}));
+    // the day is that of the player's clock
+    let page = fs::read_to_string(&to).unwrap();
+    assert!(page.contains("2026-12-23") && page.contains("td.scn"), "{page}");
+    let to = setup.folder.path().join("speed.csv");
+    setup.record(json!({"do": "drive_report", "recording": name, "to": to, "form": "speed"}));
+    assert!(fs::read_to_string(&to).unwrap().contains("72.0"));
+    let inside = setup.folder.path().join("game/a.html");
+    assert_eq!(refused(json!({"do": "drive_report", "id": id, "to": inside})), "error.in_game");
+    assert_eq!(refused(json!({"do": "drive_report", "to": to})), "error.bad_request");
+    assert_eq!(setup.record(json!({"do": "rules"})).as_array().unwrap().len(), 10);
+
+    // only so many are kept as the settings say
+    dir.write("td_2026-12-01_07-15-09.blackbox", b"old").unwrap();
+    assert_eq!(setup.record(json!({"do": "recordings"}))["recordings"].as_array().unwrap().len(), 2);
+    setup.ask(Request::ChangeSetting {
+        id: "general.recordings_kept".to_owned(),
+        value: json!(1),
+    });
+    let left = setup.record(json!({"do": "prune_recordings"}));
+    assert_eq!(left["recordings"].as_array().unwrap().len(), 1);
+    assert_eq!(left["recordings"][0]["name"], json!(name));
+    setup.record(json!({"do": "remove_recording", "name": name}));
+    // the log of the drive stays
+    assert_eq!(setup.record(json!({"do": "drive", "id": id})), shown);
+    assert_eq!(refused(json!({"do": "drive", "id": only_recorded})), "profile.no_log");
+}
+
+/// A game which died while no launcher was there leaves only its mark, its log and its note.
+#[test]
+fn a_crash_becomes_a_report() {
+    let setup = Setup::chosen();
+    setup.ask(Request::SetName {
+        name: "Maszynista_7".to_owned(),
+    });
+    let logs = setup.launcher.folders().logs().unwrap();
+    let mut mark = crate::run::RunMark::begin(&logs, "0.1", "a.scn", crate::run::SafeMode::Off).unwrap();
+    mark.enter(&logs, crate::run::Phase::Loading).unwrap();
+    mark.process = 0;
+    write_json(&logs, "run.json", &mark).unwrap();
+    logs.write("game.log", b"INFO Maszynista_7 begins\nERROR no texture\n").unwrap();
+    let state = data(&setup.ask(Request::State {}));
+    assert_eq!(state["safe_mode"], "low");
+    let notices = state["notices"].as_array().unwrap();
+    assert!(notices.iter().any(|one| one["message"]["key"] == "crash.kept"), "{notices:?}");
+    // it is told once
+    assert_eq!(data(&setup.ask(Request::State {}))["notices"], json!([]));
+
+    let crashes = setup.record(json!({"do": "crashes"}));
+    let id = crashes[0]["id"].clone();
+    assert_eq!(crashes.as_array().unwrap().len(), 1);
+    let text = setup.record(json!({"do": "crash", "id": id}));
+    let text = text.as_str().unwrap();
+    for there in ["reached Loading", "scenery: a.scn", "ERROR no texture", "hardware: cpu"] {
+        assert!(text.contains(there), "{there} isn't in {text}");
+    }
+    assert!(!text.contains("Maszynista_7"), "{text}");
+    let to = setup.folder.path().join("crash.txt");
+    setup.record(json!({"do": "save_crash", "id": id, "to": to}));
+    assert_eq!(fs::read_to_string(&to).unwrap(), text);
+    let report = data(&setup.ask(Request::Report { to: None }));
+    assert!(report.as_str().unwrap().contains(id.as_str().unwrap()));
+    assert_eq!(setup.record(json!({"do": "remove_crash", "id": id})), json!([]));
+}
+
 /// Of a drive in the original only what the launcher itself knows gets into the log.
 #[test]
 fn a_drive_in_the_original_is_noted() {
@@ -663,7 +775,9 @@ fn the_examples_of_the_readme_are_true() {
     for line in blocks.flat_map(str::lines).filter(|line| !line.trim().is_empty()) {
         count += 1;
         let as_written: Json = serde_json::from_str(line).unwrap_or_else(|error| panic!("{error}: {line}"));
-        if as_written.get("request").is_some() || as_written.get("cancel").is_some() {
+        // a `record` is asked with `do` and answered with `is`
+        let asks = as_written.pointer("/record/do").is_some();
+        if asks || as_written.get("request").is_some() || as_written.get("cancel").is_some() {
             serde_json::from_str::<ToLauncher>(line).unwrap_or_else(|error| panic!("{error}: {line}"));
         } else {
             let read: FromLauncher =

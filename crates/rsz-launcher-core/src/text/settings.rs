@@ -111,6 +111,36 @@ pub(super) const TEXTS: super::Table = &[
         "Add-ons draw the screens in cabs with programs of their own. Without them the screens stay dark.",
         "Dodatki rysują ekrany w kabinach własnymi programami. Bez nich ekrany pozostaną ciemne.",
     ),
+    (
+        "setting.general.recordings",
+        "Record drives",
+        "Nagrywanie jazd",
+    ),
+    (
+        "setting.general.recordings.help",
+        "The black box notes the whole drive on this computer: for your driving log and for finding faults.",
+        "Czarna skrzynka zapisuje całą jazdę na tym komputerze: do dziennika jazd i do szukania błędów.",
+    ),
+    (
+        "setting.general.recordings_kept",
+        "Recordings kept",
+        "Zachowywane nagrania",
+    ),
+    (
+        "setting.general.recordings_kept.help",
+        "When there are more, the oldest are deleted. The driving log stays.",
+        "Gdy jest ich więcej, najstarsze są usuwane. Dziennik jazd pozostaje.",
+    ),
+    (
+        "setting.general.recordings_size",
+        "Room for recordings",
+        "Miejsce na nagrania",
+    ),
+    (
+        "setting.general.recordings_size.help",
+        "How much room all recordings may take together, in MiB.",
+        "Ile miejsca mogą zająć wszystkie nagrania razem, w MiB.",
+    ),
     // graphics
     ("setting.graphics.quality", "Quality", "Jakość"),
     (
@@ -268,6 +298,86 @@ pub(super) const TEXTS: super::Table = &[
         "How much the game may use for textures and models, in MiB. Less than the card has.",
         "Ile gra może zająć na tekstury i modele, w MiB. Mniej, niż ma karta.",
     ),
+    (
+        "setting.graphics.shadows",
+        "Quality of shadows",
+        "Jakość cieni",
+    ),
+    (
+        "setting.graphics.shadows.help",
+        "How sharp the shadows of the sun are and how smooth their edges. How far they reach is set apart.",
+        "Jak ostre są cienie słońca i jak gładkie ich krawędzie. Ich zasięg ustawia się osobno.",
+    ),
+    (
+        "setting.graphics.picture",
+        "Reflections and shade",
+        "Odbicia i zacienienie",
+    ),
+    (
+        "setting.graphics.picture.help",
+        "Shade in corners and under vehicles, reflections of the scenery in wet and smooth things, motion blur.",
+        "Cień w zakamarkach i pod pojazdami, odbicia otoczenia w mokrych i gładkich rzeczach, rozmycie ruchu.",
+    ),
+    (
+        "setting.graphics.air",
+        "Clouds and fog in depth",
+        "Chmury i mgła z głębią",
+    ),
+    (
+        "setting.graphics.air.help",
+        "How finely clouds, fog and shafts of light are worked out.",
+        "Jak dokładnie liczone są chmury, mgła i smugi światła.",
+    ),
+    (
+        "setting.graphics.particles",
+        "Smoke, steam and dust",
+        "Dym, para i pył",
+    ),
+    (
+        "setting.graphics.particles.help",
+        "How much smoke, steam, dust and sparks fly through the air.",
+        "Ile dymu, pary, pyłu i iskier unosi się w powietrzu.",
+    ),
+    (
+        "setting.graphics.nature",
+        "Grass, trees and terrain",
+        "Trawa, drzewa i teren",
+    ),
+    (
+        "setting.graphics.nature.help",
+        "How dense the grass is, and how trees and the ground are drawn.",
+        "Jak gęsta jest trawa oraz jak rysowane są drzewa i ziemia.",
+    ),
+    (
+        "setting.graphics.snow_and_water",
+        "Snow and water",
+        "Śnieg i woda",
+    ),
+    (
+        "setting.graphics.snow_and_water.help",
+        "Snow with tracks in it, puddles, lakes and rivers.",
+        "Śnieg ze śladami, kałuże, jeziora i rzeki.",
+    ),
+    (
+        "setting.graphics.lamp_light",
+        "Light of lamps",
+        "Światło lamp",
+    ),
+    (
+        "setting.graphics.lamp_light.help",
+        "Glare of headlights, and light in tunnels, halls and cabs.",
+        "Blask reflektorów oraz światło w tunelach, halach i kabinach.",
+    ),
+    (
+        "setting.graphics.windscreen",
+        "Windscreen",
+        "Szyba kabiny",
+    ),
+    (
+        "setting.graphics.windscreen.help",
+        "Drops, streaks, snow and dirt on the glass, and the work of the wipers.",
+        "Krople, zacieki, śnieg i brud na szybie oraz praca wycieraczek.",
+    ),
     // sound
     ("setting.sound.enabled", "Sound", "Dźwięk"),
     (
@@ -340,6 +450,76 @@ pub(super) const TEXTS: super::Table = &[
         "setting.sound.in_background.help",
         "The game is heard also when another program is in front.",
         "Grę słychać też wtedy, gdy na wierzchu jest inny program.",
+    ),
+    (
+        "setting.sound.output",
+        "Headphones or speakers",
+        "Słuchawki lub głośniki",
+    ),
+    (
+        "setting.sound.output.help",
+        "What the sound is made for. Choose headphones to hear from which side something comes.",
+        "Do czego dopasować dźwięk. Wybierz słuchawki, żeby słyszeć, z której strony coś nadchodzi.",
+    ),
+    (
+        "setting.sound.output.auto",
+        "As the device",
+        "Według urządzenia",
+    ),
+    (
+        "setting.sound.output.mono",
+        "Mono",
+        "Mono",
+    ),
+    (
+        "setting.sound.output.stereo",
+        "Stereo speakers",
+        "Głośniki stereo",
+    ),
+    (
+        "setting.sound.output.headphones",
+        "Headphones",
+        "Słuchawki",
+    ),
+    (
+        "setting.sound.output.quad",
+        "Four speakers",
+        "Cztery głośniki",
+    ),
+    (
+        "setting.sound.output.5.1",
+        "Speakers 5.1",
+        "Głośniki 5.1",
+    ),
+    (
+        "setting.sound.output.6.1",
+        "Speakers 6.1",
+        "Głośniki 6.1",
+    ),
+    (
+        "setting.sound.output.7.1",
+        "Speakers 7.1",
+        "Głośniki 7.1",
+    ),
+    (
+        "setting.sound.head_radius",
+        "Size of the head",
+        "Rozmiar głowy",
+    ),
+    (
+        "setting.sound.head_radius.help",
+        "For headphones: half the distance between your ears, in millimetres. It decides how well directions are heard.",
+        "Dla słuchawek: połowa odległości między uszami, w milimetrach. Od niej zależy, jak dobrze słychać kierunki.",
+    ),
+    (
+        "setting.sound.voices",
+        "Sounds at a time",
+        "Liczba dźwięków naraz",
+    ),
+    (
+        "setting.sound.voices.help",
+        "The quietest sounds above this number aren't heard. Fewer is easier for the processor.",
+        "Najcichszych dźwięków powyżej tej liczby nie słychać. Mniej to lżejsza praca procesora.",
     ),
     // interface
     (
