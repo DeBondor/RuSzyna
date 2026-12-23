@@ -328,10 +328,11 @@ impl Builder<'_> {
                 continue;
             }
             // past a section insulator it is of another section
-            for end in 0..if span.gap().is_some() { 1 } else { 2 } {
+            let ends = if span.gap().is_some() { 1 } else { 2 };
+            for (end, at) in span.ends.iter().take(ends).enumerate() {
                 let item = 2 * index + end;
                 let part = if supplier.cabin { root(&mut parts, item) } else { 0 };
-                let gap = span.ends[end].distance(supplier.at);
+                let gap = at.distance(supplier.at);
                 let nearest = self.nearest.entry((which, part)).or_insert((gap, item));
                 if gap < nearest.0 {
                     *nearest = (gap, item);

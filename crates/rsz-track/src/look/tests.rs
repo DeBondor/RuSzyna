@@ -127,9 +127,6 @@ fn the_blades_of_a_slip_end_before_its_crossings() {
     let track = |name: &str| world.index[&network.find(name).expect("a track")];
     for name in ["a-out", "b-out", "c-out", "d-out"] {
         let found = world.crossings(track(name), false);
-        let t = track(name);
-        println!("{t} cut {} near {:?} low {:?} high {:?} links {:?}", world.rails[t].cut, world.near(t, 1.0), world.rails[t].low, world.rails[t].high, world.rails[t].links);
-        for o in world.near(t, 1.0) { println!("  {o} {:?} cut {} {:?} {:?}", world.rails[o].name, world.rails[o].cut, world.rails[o].low, world.rails[o].high); }
         assert_eq!(found.len(), 1, "{name}: {found:?}");
         // the acute frog, 12.97 m from the middle
         assert!((found[0].at - 2.45).abs() < 0.02 && found[0].facing < 0.0, "{found:?}");

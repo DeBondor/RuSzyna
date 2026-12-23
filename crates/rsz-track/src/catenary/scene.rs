@@ -127,6 +127,9 @@ pub struct Catenary {
     entries: Vec<Entry>,
 }
 
+/// The number of what has a name in a file.
+type Names = HashMap<(usize, String), usize>;
+
 /// Takes the entries of all files. A name which is there twice in one file is told, and the second entry left out: the file may be
 /// included twice.
 fn gather<T>(
@@ -135,7 +138,7 @@ fn gather<T>(
     take: impl Fn(&mut Plan) -> Vec<T>,
     name: impl Fn(&T) -> &str,
     diagnostics: &Diagnostics,
-) -> (Vec<(usize, T)>, HashMap<(usize, String), usize>) {
+) -> (Vec<(usize, T)>, Names) {
     let (mut all, mut names) = (Vec::new(), HashMap::new());
     for (file, (file_name, plan)) in plans.iter_mut().enumerate() {
         for item in take(plan) {

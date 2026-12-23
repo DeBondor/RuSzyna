@@ -13,6 +13,9 @@ use crate::segment::Segment;
 /// The sides of a track: the rail on the left, and that on the right.
 pub(super) const SIDES: [f64; 2] = [-1.0, 1.0];
 
+/// How far apart the boxes around the middles of two tracks may be while their rails cross.
+const RAILS_OUT: f64 = 3.2;
+
 /// Where a rail of a track crosses a rail of another one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Crossing {
@@ -68,7 +71,7 @@ impl World {
         }
         let own = self.memo[track].own.get_or_init(|| {
             let mut found = Vec::new();
-            for other in self.near(track, 1.0) {
+            for other in self.near(track, RAILS_OUT) {
                 if self.rails[other].cut {
                     self.meet_track(track, other, true, &mut found);
                 }
@@ -88,7 +91,7 @@ impl World {
     /// Those with the blades of the switches left out of the account; `whole`: also with tracks whose rails aren't cut.
     fn unbladed(&self, track: usize, whole: bool) -> Vec<Crossing> {
         let mut found = Vec::new();
-        for other in self.near(track, 1.0) {
+        for other in self.near(track, RAILS_OUT) {
             let rail = &self.rails[other];
             if if whole { rail.visible } else { rail.cut } {
                 self.meet_track(track, other, false, &mut found);

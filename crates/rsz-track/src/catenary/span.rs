@@ -538,7 +538,7 @@ impl Builder<'_> {
         // to the one contact wire and to the other in turn
         let shift = match self.line.contacts {
             0 | 1 => 0.0,
-            _ if index % 2 == 0 => -self.offset,
+            _ if index.is_multiple_of(2) => -self.offset,
             _ => self.offset,
         };
         let end = usize::from(hanger.x >= 0.5 * self.solved.length);

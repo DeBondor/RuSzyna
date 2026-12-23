@@ -437,10 +437,10 @@ impl<'a> TypeReader<'a> {
         line.stitch = self.wire("y_wire").unwrap_or_default();
         let text = self.values.get("y_length").copied().unwrap_or_default();
         let numbers: Vec<f64> = text.split_whitespace().map_while(number).collect();
-        if numbers.is_empty() || numbers.len() % 2 != 0 {
+        if numbers.is_empty() || !numbers.len().is_multiple_of(2) {
             self.fail("entry \"y_length\" needs pairs of numbers: minimum span and Y length");
         }
-        let pairs = numbers.chunks_exact(2).map(|pair| (pair[0], pair[1]));
+        let pairs = numbers.as_chunks().0.iter().map(|&[span, length]| (span, length));
         line.stitch_lengths = pairs.collect();
         line.stitch_lengths.sort_by(|a, b| b.0.total_cmp(&a.0));
         if line.stitch_tension >= line.messenger_tension {
