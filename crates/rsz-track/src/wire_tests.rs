@@ -149,6 +149,7 @@ impl Line {
             template: None,
             group: None,
             item,
+            from: rsz_scenery::Includes::default(),
         });
     }
 

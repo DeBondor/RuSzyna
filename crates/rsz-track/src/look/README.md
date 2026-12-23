@@ -86,7 +86,7 @@ On an installation (`RSZ_SCENERY` names another scenery):
 cargo test --release -p rsz-track --test look -- --ignored --nocapture --test-threads 1
 ```
 
-It builds everything within 600 m of the place with the most switches (Ryzen processor shared with other programs; memory without the shapes
+It builds everything within 600 m of the place with the most switches (Core i7-13700F shared with other programs; memory without the shapes
 themselves):
 
 | | zwierzyniec_sm42 | calkowo_v2_osoba_jar_dzien | Galicja_poludnie |
@@ -102,12 +102,9 @@ themselves):
 | rails a flange goes along within 400 m, those with steel in its way | 512, 1 | 1684, 2 | 2200, 6 |
 | rails within 600 m with more than 1 m without a beam | 7 | 0 | 7 |
 
-The rails with something in the way are at kinks of tracks laid by hand, beside switches 2.8 m long, and where two slips touch each other.
-The beams are missing in one place of each of the two sceneries, where tracks too close for sleepers of their own lie at two heights (10 cm apart in
-zwierzyniec) or run together at three.
-
-The original has no unit tests of this part, only checks in its editor which need the running game, so no numbers of it could be ported, and
-the meshes were not compared with its own.
+Steel in the way was found at switches 2.8 m long, at the ends of two plain tracks which meet in one place, and in zwierzyniec where a slip
+and the tracks beside it lie 10 cm apart in height; why each of them fails was not looked into further. The beams are missing in one place of each
+of the two sceneries: that of zwierzyniec is the same one, that of Galicja has a switch and two tracks running together.
 
 ## Differences from the original
 

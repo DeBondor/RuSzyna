@@ -28,6 +28,7 @@ fn wires(spans: &[[DVec3; 2]]) -> Wires {
             contact: *contact,
             ..Traction::default()
         })),
+        from: rsz_scenery::Includes::default(),
     };
     let entries: Vec<_> = spans.iter().map(entry).collect();
     Wires::new(&entries, &Diagnostics::default())
