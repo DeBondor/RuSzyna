@@ -5,8 +5,13 @@
 use rsz_core::End;
 use rsz_vehicle_def::fiz::{LineContactorsInterlock, Start};
 
+use super::connectors::{
+    held_by_local_converter_switch, is_under_line_contactors_position, line_contactors_lamp_lit,
+    louvres_closed, main_circuit_lamps_enabled,
+};
 use super::originals::{Bench, Original};
 use super::*;
+use crate::state::VehicleState;
 use crate::types::Faults;
 
 /// The starting resistances of the Skoda 181 (cd/181_v2): 6 motors in series up to position 22, then two branches of 3 up to
@@ -369,7 +374,11 @@ fn the_lamps_and_the_louvres_tell_what_holds_the_start() {
     assert!(!ask(&mut bench, main_circuit_lamps_enabled));
     // the louvres open at 5 bar unless the definition says otherwise
     for (key, closed, open) in [("", 4.9, 5.0), ("LouvresOpenPressure=4", 3.9, 4.5)] {
-        let mut bench = Bench::new(&Original::wagon().keys("Cntrl", key), 0);
+        let definition = match key {
+            "" => Original::wagon(),
+            key => Original::wagon().keys("Cntrl", key),
+        };
+        let mut bench = Bench::new(&definition, 0);
         for (pressure, wanted) in [(closed, true), (open, false)] {
             bench.state().air.supply.main_reservoir_pressure = pressure;
             assert_eq!(ask(&mut bench, louvres_closed), wanted, "{pressure}");

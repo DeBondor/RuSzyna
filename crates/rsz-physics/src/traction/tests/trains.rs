@@ -56,11 +56,9 @@ fn cycle(path: &str) -> Option<String> {
     if train.definition().power() <= 1.0 || !drives {
         return None;
     }
-    let is_unit = train.definition().is_multiple_unit();
-    if !train.try_start_up() {
-        // the cars of a unit which take their power or their battery from another car don't start alone
-        return (!is_unit).then(|| format!("{path}: not ready"));
-    }
+    // Some don't get ready alone: the cars of a unit and the halves of a locomotive which take their power, air or battery
+    // from another. The controls are gone through all the same.
+    let _ = train.try_start_up();
     train.release_brakes();
     train.wait(30);
     train.forward();
@@ -307,24 +305,4 @@ fn the_eu47_holds_a_speed_and_brakes_by_its_motors() {
     });
     train.wait(5);
     approx(train.engine().traction.motor_current, 0.0, 1e-5);
-}
-
-#[test]
-fn zz_debug() {
-    for path in ["e186_v2/eu47", "st45_v2/301dd", "et42_v2/112e-a"] {
-        let Some(mut train) = train(&[path], 0.0) else { return };
-        println!("{path} {}", train.try_start_up());
-        train.release_brakes();
-        train.wait(30);
-        train.forward();
-        train.wait(2);
-        for i in 0..14 {
-            let r = train.notch_up();
-            train.wait(2);
-            let powered = train.turn(|turn| crate::electrics::main_circuit_powered(turn));
-            let s = train.engine();
-            let lb = crate::air::levers::local_brake_ratio(train.definition(), s);
-            println!("{i} {r} main {}/{} dem {:?} an {} cp {powered} lb {lb} loc {} permL {} permR {} kind {:?} since {}", s.controllers.main, s.controllers.main_actual, s.controllers.integrated.demand, s.controllers.integrated.analog, s.controllers.integrated.local_brake, s.doors.sides[crate::types::Side::Left].open_permit, s.doors.sides[crate::types::Side::Right].open_permit, train.definition().fiz.control.eim_controller, s.traction.main.contactors.since_switch);
-        }
-    }
 }

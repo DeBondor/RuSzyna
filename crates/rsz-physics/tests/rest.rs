@@ -9,8 +9,15 @@ mod support;
 #[path = "air/train.rs"]
 mod train;
 
+// and the driver who makes them ready
+#[allow(dead_code)]
+#[path = "air/driven.rs"]
+mod driven;
+
 #[path = "rest/bufferstops.rs"]
 mod bufferstops;
+#[path = "rest/cabs.rs"]
+mod cabs;
 #[path = "rest/collisions.rs"]
 mod collisions;
 #[path = "rest/common.rs"]
@@ -19,6 +26,8 @@ mod common;
 mod commands;
 #[path = "rest/derailments.rs"]
 mod derailments;
+#[path = "rest/doors.rs"]
+mod doors;
 #[path = "rest/loads.rs"]
 mod loads;
 #[path = "rest/reference.rs"]

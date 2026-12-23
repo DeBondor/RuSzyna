@@ -388,3 +388,26 @@ fn a_wagon_rolls_down_the_line_into_the_stop_of_its_track() {
         .collect();
     assert_eq!(notices, [(id, End::Front, "test0 held stub".to_owned())]);
 }
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(48))]
+
+    /// Whatever gap and number of a stop the world gives, the vehicle goes on.
+    #[test]
+    fn no_place_of_a_stop_stops_the_program(
+        gap in proptest::prelude::any::<f64>(),
+        near in -5.0..5.0_f64,
+        index in 0..3_usize,
+        speed in -200.0..200.0_f64,
+    ) {
+        let mut train = Train::with(marked());
+        train.add(Text::wagon().read(), 0, Default::default(), speed);
+        train.rig.fleet.set_buffer_stops(vec![*stop_of(StopKind::Buffered)]);
+        let id = train.ids[0];
+        for gap in [near, gap, near] {
+            train.rig.fleet.set_track_end(id, End::Front, Some((index, gap)));
+            train.step();
+        }
+        proptest::prop_assert!(train.speed(0).is_finite());
+    }
+}

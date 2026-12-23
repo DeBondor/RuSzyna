@@ -10,10 +10,9 @@ use rsz_physics::commands::relay::{put_command, run_internal_command, set_intern
 use rsz_physics::commands::run::run_command;
 use rsz_physics::commands::{WireCommand, parse_wire_command};
 use rsz_physics::types::{Operation, Scope, Side};
-use rsz_physics::{VehicleCommand as C, VehicleInput};
+use rsz_physics::VehicleCommand as C;
 use rsz_vehicle_def::fiz::Couplings;
 
-use crate::common::step_with;
 use crate::train::{FULL_COUPLING, HOOK_AND_BRAKE_HOSE, Text, Train, assert_near, real};
 
 const WHOLE: Scope = Scope::Consist;
@@ -243,13 +242,5 @@ proptest! {
             let amount = train.state(0).load.amount;
             prop_assert!((0.0..=20.0).contains(&amount), "{amount}");
         }
-    }
-
-    /// Nor does what the world tells of the hits.
-    #[test]
-    fn no_place_of_a_buffer_stop_stops_the_program(place in any_number(), speed in -200.0..200.0_f64) {
-        let mut train = Train::running(Text::wagon().read(), speed);
-        step_with(&mut train, 0, |input: &mut VehicleInput| input.position.z = if place.is_finite() { place % 1e7 } else { 0.0 });
-        prop_assert!(train.speed(0).is_finite());
     }
 }

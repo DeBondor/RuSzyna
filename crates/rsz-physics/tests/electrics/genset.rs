@@ -10,10 +10,10 @@ use rsz_physics::commands::WireCommand;
 use rsz_physics::controllers::positions;
 use rsz_physics::electrics::state::{Genset, GensetFault};
 use rsz_physics::electrics::{self, sources};
-use rsz_physics::state::VehicleState;
 use rsz_physics::types::{Relays, Scope, TractionMode};
 use rsz_vehicle_def::fiz::{Couplings, Genset as GensetDefinition};
 
+use crate::common::{WIRE, attend, closed, state, to_zero};
 use crate::driven::Driven;
 use crate::train::{FULL_COUPLING, assert_near, changed};
 
@@ -32,8 +32,6 @@ const TANK: (&str, &str, &str) = ("Power:", "GensetFuelCapacity", "50");
 const JOINS: (&str, &str, &str) = ("BuffCoupl.", "AllowedFlag", "47");
 /// What the traction may take from it at full revolutions \[kW\].
 const TRACTION_POWER: f64 = 520.0 * 0.85;
-/// The voltage of the wire \[V\].
-const WIRE: f64 = 3000.0;
 
 type Changes = [(&'static str, &'static str, &'static str)];
 
@@ -45,20 +43,12 @@ fn dragon(changes: &Changes, wire: f64) -> Option<Driven> {
     Some(dragon)
 }
 
-fn state(dragon: &Driven) -> &VehicleState {
-    dragon.train.state(0)
-}
-
 fn genset(dragon: &Driven) -> &Genset {
     &state(dragon).electrics.genset
 }
 
 fn fitted(dragon: &Driven) -> GensetDefinition {
     dragon.train.vehicle(0).definition().fiz.power.genset.clone().expect("a genset")
-}
-
-fn closed(dragon: &Driven) -> bool {
-    state(dragon).traction.main.line_breaker.closed
 }
 
 fn select(dragon: &mut Driven, mode: TractionMode) -> bool {
@@ -127,10 +117,6 @@ fn notch_up(dragon: &mut Driven) {
     }
 }
 
-fn to_zero(dragon: &mut Driven) {
-    while dragon.cab(C::DecMainCtrl { speed: 2 }) {}
-}
-
 /// Steps with the driver attending to the vigilance device once a second, until `done` or so many steps. Returns how many.
 fn steps(dragon: &mut Driven, most: u32, mut done: impl FnMut(&Driven) -> bool) -> u32 {
     for step in 0..most {
@@ -143,15 +129,6 @@ fn steps(dragon: &mut Driven, most: u32, mut done: impl FnMut(&Driven) -> bool) 
         dragon.train.step();
     }
     most
-}
-
-fn attend(dragon: &mut Driven) {
-    if state(dragon).security.protection.security.is_cab_signal_lit() {
-        dragon.cab(C::CabSignalReset);
-    }
-    if state(dragon).security.protection.security.is_blinking() {
-        dragon.cab(C::SecuritySystemReset);
-    }
 }
 
 fn limit(dragon: &mut Driven) -> f64 {
@@ -180,8 +157,9 @@ fn without_the_keys_it_stays_on_the_wire() {
 #[ignore = "needs a MaSzyna installation"]
 fn vehicles_without_induction_motors_ignore_the_keys() {
     for path in ["pkp/4e_v1/4e", "pkp/br285_v1/br285"] {
-        let section = if path.ends_with("4e") { "Power:" } else { "Power" };
-        let Some(other) = changed(path, &[(section, "GensetPower", "520")]) else { return };
+        // the diesel has no such section
+        let changes: &[_] = if path.ends_with("4e") { &[SET[0]] } else { &[] };
+        let Some(other) = changed(path, changes) else { return };
         assert!(other.fiz.power.genset.is_none(), "{path}");
         assert!(!select(&mut Driven::alone(other), TractionMode::Genset), "{path}");
     }

@@ -15,7 +15,7 @@ use crate::definition::VehicleDefinition;
 use crate::electrics::train_line::trainset_high_voltage;
 use crate::fleet::{FrameTime, Turn};
 use crate::rig::Rig;
-use crate::state::VehicleState;
+use crate::state::{Driver, VehicleState};
 use crate::types::{HAND_BRAKE_NOTCHES, Operation, Relays, Scope};
 use crate::vehicle::Placement;
 
@@ -64,6 +64,11 @@ impl Train {
             ids.push(rig.add(&format!("vehicle {index}"), Arc::clone(definition), &placement, 0.0, false));
             assert!(index == 0 || rig.join_last(FULL_COUPLING), "the vehicles are joined");
         }
+        // the integrated controller is worked in the vehicle of the driver
+        rig.vehicle_mut(ids[0]).state.driver = Some(Driver {
+            person: true,
+            primary: true,
+        });
         let first = |found: &dyn Fn(&VehicleDefinition) -> bool| {
             definitions.iter().position(|definition| found(definition)).unwrap_or(0)
         };
