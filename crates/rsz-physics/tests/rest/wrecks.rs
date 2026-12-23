@@ -10,8 +10,8 @@ use rsz_physics::settings::CouplerModel;
 use rsz_physics::types::{CouplingSet as _, DerailReason};
 use rsz_physics::{FrameTime, Movement, Settings, VehicleCommand};
 
-use crate::common::{APART, crush, crush_between, is_derailed, load, on_the_line};
 use crate::collisions::{KMH, coach, eu07, heated_coach, with_couplers};
+use crate::common::{APART, crush, crush_between, is_derailed, load, on_the_line};
 use crate::train::{FULL_COUPLING, Train, real};
 
 /// A locomotive with 12 mixed wagons running into the rear of 8 of them standing braked in emergency: the vehicles off the rails
