@@ -185,8 +185,7 @@ fn turn_starter(turn: &mut Turn<'_, '_>, set_revolutions: f64, dt: f64) {
         .governor
         .prime(governor, set_revolutions, revolutions, dt);
     if protections.starter_flux_a <= 0.0 || protections.cranking_moment <= 0.0 {
-        state.traction.revolutions =
-            EngineMap::new(governor, &state.diesel.governor).crank(revolutions, dt);
+        state.traction.revolutions = EngineMap::new(governor, &state.diesel.governor).crank(revolutions, dt);
         return;
     }
     state.diesel.guard.cranking_time += dt;
@@ -225,9 +224,8 @@ fn generator_load(definition: &VehicleDefinition, state: &VehicleState) -> f64 {
             0.001 * circuit.shaft_power() * efficiency
         };
     } else if !super::generator::has_tables(&config.generator) {
-        load -= rows::engine_rpm_ratio(definition, state)
-            * AUXILIARY_SHARE
-            * rows::top(definition, state).power;
+        load -=
+            rows::engine_rpm_ratio(definition, state) * AUXILIARY_SHARE * rows::top(definition, state).power;
     }
     load = max(load, 0.0);
     if state.electrics.heating.on {

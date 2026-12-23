@@ -11,8 +11,8 @@ use rsz_core::{ByEnd, End, Rng, VehicleId};
 use rsz_vehicle_def::fiz::{Couplings, HandleKind, LocalBrakeKind, Start};
 use serde::{Deserialize, Serialize};
 
-use crate::air::state::{BrakeState, PipeKind};
 use crate::air::controls::table_pressure;
+use crate::air::state::{BrakeState, PipeKind};
 use crate::air::{levers, load_setting};
 use crate::body::mass;
 use crate::cab::plc::{Plc, PlcSlot};

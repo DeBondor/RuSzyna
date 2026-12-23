@@ -12,6 +12,7 @@ use rsz_brakes::{PIPE_SECTION, Reservoir};
 use rsz_core::{End, VehicleId};
 use rsz_vehicle_def::fiz::Couplings;
 
+use super::pipe_section;
 use super::state::PipeKind;
 use crate::body::sleep;
 use crate::fleet::Turn;
@@ -36,7 +37,7 @@ fn hose_section(vehicle: &Vehicle, kind: PipeKind) -> f64 {
     match kind {
         PipeKind::Brake => {
             let definition = vehicle.definition();
-            let section = definition.fiz.brakes.pipe_section;
+            let section = pipe_section(definition);
             section / (1.0 + 0.015 / section * definition.length())
         }
         PipeKind::Main => PIPE_SECTION * 0.75,
@@ -106,10 +107,7 @@ fn trains(vehicles: &[&mut Vehicle], list: &[usize], kind: PipeKind) -> Vec<Vec<
             listed[place] = Some(index);
         }
     }
-    let joints: Vec<Joined> = list
-        .iter()
-        .map(|&place| joined(vehicles, place, kind))
-        .collect();
+    let joints: Vec<Joined> = list.iter().map(|&place| joined(vehicles, place, kind)).collect();
     let mut train_of: Vec<Option<usize>> = vec![None; list.len()];
     let mut trains: Vec<Vec<Member>> = Vec::new();
     let mut open = Vec::new();
@@ -264,11 +262,7 @@ pub fn exchange_through_hoses(turn: &mut Turn<'_, '_>, dt: f64) {
 /// which was just put down, along the train. Ids which aren't in the group are left out.
 pub fn exchange_through_hoses_along(turn: &mut Turn<'_, '_>, line: &[VehicleId], dt: f64) {
     let vehicles = &*turn.group_mut();
-    let place = |id: &VehicleId| {
-        vehicles
-            .binary_search_by_key(id, |vehicle| vehicle.id())
-            .ok()
-    };
+    let place = |id: &VehicleId| vehicles.binary_search_by_key(id, |vehicle| vehicle.id()).ok();
     let list: Vec<usize> = line.iter().filter_map(place).collect();
     exchange_pipe(turn, &list, PipeKind::Brake, dt);
     exchange_pipe(turn, &list, PipeKind::Main, dt);

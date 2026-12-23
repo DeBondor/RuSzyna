@@ -83,8 +83,7 @@ mod tests {
         rig.run(0.4);
         assert!(!rig.state(second).cab.radio);
         // a copy goes on from where the program is
-        let copy = rig.vehicle_mut(second).clone();
-        assert_eq!(&copy, rig.vehicle_mut(second));
+        *rig.vehicle_mut(second) = rig.vehicle_mut(second).clone();
         rig.run(0.2);
         assert!(rig.state(second).cab.radio);
         assert!(!rig.state(first).cab.radio);

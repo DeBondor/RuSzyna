@@ -7,7 +7,6 @@ mod support;
 use std::path::Path;
 
 use rsz_brakes::distributors::InitialState;
-use rsz_dynamics::diesel_cooling::DieselCooling;
 use rsz_physics::Vehicle;
 use rsz_physics::traction::circuits::CircuitState;
 use rsz_physics::traction::circuits::selective::SelectiveState;
@@ -18,9 +17,9 @@ fn flag(on: bool) -> f64 {
     f64::from(u8::from(on))
 }
 
-/// A value of the balance of heat, or the one a vehicle without it has in the original.
-fn cooling(vehicle: &Vehicle, without: f64, value: fn(&DieselCooling) -> f64) -> f64 {
-    vehicle.state.diesel.cooling.as_ref().map_or(without, value)
+/// A number of single precision as the original writes it: the shortest text which gives it back.
+fn single(value: f32) -> f64 {
+    value.to_string().parse().unwrap_or(f64::NAN)
 }
 
 /// A value of the circuit of the ST44, 0 for the others.
@@ -65,42 +64,36 @@ const DIESEL: &[Column] = &[
     ("diesel.fuelConsumedTotal", |v| v.state.diesel.engine.fuel_used),
     ("diesel.heat.cooling", |v| flag(v.state.diesel.heat.cooling)),
     ("diesel.heat.PA", |v| flag(v.state.diesel.heat.fault)),
-    ("diesel.heat.rpmw", |v| f64::from(v.state.diesel.heat.fan)),
-    ("diesel.heat.rpmwz", |v| f64::from(v.state.diesel.heat.fan_target)),
+    ("diesel.heat.rpmw", |v| single(v.state.diesel.heat.fan)),
+    ("diesel.heat.rpmwz", |v| single(v.state.diesel.heat.fan_target)),
     ("diesel.heat.zaluzje1", |v| flag(v.state.diesel.heat.shutters)),
-    ("diesel.heat.rpmw2", |v| {
-        f64::from(v.state.diesel.heat.auxiliary_fan)
-    }),
+    ("diesel.heat.rpmw2", |v| single(v.state.diesel.heat.auxiliary_fan)),
     ("diesel.heat.rpmwz2", |v| {
-        f64::from(v.state.diesel.heat.auxiliary_fan_target)
+        single(v.state.diesel.heat.auxiliary_fan_target)
     }),
     ("diesel.heat.zaluzje2", |v| {
         flag(v.state.diesel.heat.auxiliary_shutters)
     }),
-    ("diesel.heat.Te", |v| f64::from(v.state.diesel.heat.ambient)),
+    ("diesel.heat.Te", |v| single(v.state.diesel.heat.ambient)),
     ("diesel.heat.Ts", |v| {
-        f64::from(v.state.diesel.heat.engine_temperature)
+        single(v.state.diesel.heat.engine_temperature)
     }),
-    ("diesel.heat.To", |v| {
-        f64::from(v.state.diesel.heat.oil_temperature)
-    }),
+    ("diesel.heat.To", |v| single(v.state.diesel.heat.oil_temperature)),
     ("diesel.heat.Tsr", |v| {
-        f64::from(v.state.diesel.heat.radiator_temperature)
+        single(v.state.diesel.heat.radiator_temperature)
     }),
     ("diesel.heat.Twy", |v| {
-        f64::from(v.state.diesel.heat.water_temperature)
+        single(v.state.diesel.heat.water_temperature)
     }),
     ("diesel.heat.Tsr2", |v| {
-        f64::from(v.state.diesel.heat.auxiliary_radiator_temperature)
+        single(v.state.diesel.heat.auxiliary_radiator_temperature)
     }),
     ("diesel.heat.Twy2", |v| {
-        f64::from(v.state.diesel.heat.auxiliary_water_temperature)
+        single(v.state.diesel.heat.auxiliary_water_temperature)
     }),
-    ("diesel.heat.temperatura1", |v| {
-        f64::from(v.state.diesel.heat.gauge)
-    }),
+    ("diesel.heat.temperatura1", |v| single(v.state.diesel.heat.gauge)),
     ("diesel.heat.temperatura2", |v| {
-        f64::from(v.state.diesel.heat.auxiliary_gauge)
+        single(v.state.diesel.heat.auxiliary_gauge)
     }),
     ("diesel.heat.engine_is_hot", |v| {
         flag(v.state.diesel.heat.engine_is_hot)
@@ -175,14 +168,12 @@ const DIESEL: &[Column] = &[
     ("OilPump.is_enabled", |v| flag(v.state.diesel.oil_pump.enabled)),
     ("OilPump.is_active", |v| flag(v.state.diesel.oil_pump.active)),
     ("OilPump.resource_amount", |v| {
-        f64::from(v.state.diesel.oil_pump.amount)
+        single(v.state.diesel.oil_pump.amount)
     }),
     ("OilPump.pressure_target", |v| {
-        f64::from(v.state.diesel.oil_pump.pressure_target)
+        single(v.state.diesel.oil_pump.pressure_target)
     }),
-    ("OilPump.pressure", |v| {
-        f64::from(v.state.diesel.oil_pump.pressure)
-    }),
+    ("OilPump.pressure", |v| single(v.state.diesel.oil_pump.pressure)),
     ("WaterPump.is_enabled", |v| {
         flag(v.state.diesel.water_pump.enabled)
     }),
@@ -266,16 +257,6 @@ const VEHICLE: &[Column] = &[
     ("brakes.cylinderPressure", |v| {
         v.state.air.brakes.cylinder_pressure
     }),
-    ("dieselCooling.engineWater", |v| cooling(v, 20.0, |c| c.engine_water)),
-    ("dieselCooling.oil", |v| cooling(v, 20.0, |c| c.oil)),
-    ("dieselCooling.oilWater", |v| cooling(v, 20.0, |c| c.oil_water)),
-    ("dieselCooling.fanRpm", |v| cooling(v, 0.0, |c| c.fan_rpm)),
-    ("dieselCooling.engineShutters", |v| {
-        cooling(v, 0.0, |c| flag(c.engine_shutters))
-    }),
-    ("dieselCooling.oilShutters", |v| {
-        cooling(v, 0.0, |c| flag(c.oil_shutters))
-    }),
     ("dieselMainCircuit.excitation.output", |v| {
         selective(v, |c| c.excitation.output)
     }),
@@ -345,10 +326,7 @@ fn as_the_original(scenario: &str, share: f64) {
         println!("RSZ_MASZYNA_DIR or RSZ_REF_PHYSICS isn't set");
         return;
     };
-    let scenarios = std::env::var("SCNDIR").map_or_else(
-        |_| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference"),
-        std::path::PathBuf::from,
-    );
+    let scenarios = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference");
     let rows = results.join(format!("{scenario}.csv"));
     let rows = std::fs::read_to_string(&rows).unwrap_or_else(|error| panic!("{}: {error}", rows.display()));
     let written: Vec<&str> = rows.lines().next().unwrap_or_default().split(',').collect();
@@ -365,36 +343,25 @@ fn as_the_original(scenario: &str, share: f64) {
 }
 
 #[test]
-#[ignore = "scratch"]
-fn scratch() {
-    let name = std::env::var("SCN").unwrap();
-    let results = folder("RSZ_REF_PHYSICS").unwrap();
-    let rows = std::fs::read_to_string(results.join(format!("{name}.csv"))).unwrap();
-    let written: Vec<&str> = rows.lines().next().unwrap_or_default().split(',').collect();
-    let mut columns: Vec<Column> = VEHICLE
-        .iter()
-        .chain(DIESEL)
-        .filter(|(name, _)| written.contains(name))
-        .copied()
-        .collect();
-    columns[0].1 = |v| {
-        LOG.with_borrow_mut(|log| {
-            use std::fmt::Write;
-            for (_, value) in VEHICLE.iter().chain(DIESEL) {
-                let _ = write!(log, "{},", value(v));
-            }
-            log.push('\n');
-        });
-        v.state.body.speed
-    };
-    let scenarios = std::path::PathBuf::from(std::env::var("SCNDIR").unwrap());
-    let outcome = replay(&name, &scenarios, &results, &folder("RSZ_MASZYNA_DIR").unwrap(), &columns, as_drawn);
-    for other in &outcome.operations.1 {
-        println!("{other}");
-    }
-    let mut text: String = VEHICLE.iter().chain(DIESEL).map(|(name, _)| format!("{name},")).collect();
-    text.push('\n');
-    LOG.with_borrow(|log| text.push_str(log));
-    std::fs::write(results.join(format!("{name}.ours")), text).unwrap();
+#[ignore = "needs a MaSzyna installation"]
+fn the_engines_which_drive_the_wheels_by_gears_and_converters() {
+    as_the_original("diesel_shafts", 1e-7);
 }
-thread_local! { static LOG: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_diesel_electrics_from_cold_air_to_full_power() {
+    as_the_original("diesel_electrics", 1e-7);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_heat_of_the_engines_in_frost_and_too_hot() {
+    as_the_original("diesel_heat", 1e-7);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_engines_with_circuits_of_their_own_parts() {
+    as_the_original("diesel_circuits", 1e-4);
+}

@@ -53,7 +53,11 @@ pub(super) fn moment(
     retarder.revolutions = if !config.has_clutch || (retarder.clutch && config.clutch_speed == 0.0) {
         shaft * 60.0
     } else if retarder.clutch {
-        sign(shaft) * min((retarder.revolutions + config.clutch_speed * dt).abs(), (shaft * 60.0).abs())
+        sign(shaft)
+            * min(
+                (retarder.revolutions + config.clutch_speed * dt).abs(),
+                (shaft * 60.0).abs(),
+            )
     } else {
         0.0
     };

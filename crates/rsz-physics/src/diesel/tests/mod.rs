@@ -7,6 +7,7 @@ mod engine;
 mod generator;
 mod governor;
 mod heat;
+mod installed;
 mod proposed;
 mod runs;
 mod sm31;

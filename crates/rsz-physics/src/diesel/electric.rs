@@ -232,7 +232,8 @@ fn hyperbola(
     let most = definition.fiz.engine.max_force;
     if speed < config.hyperbola_speed * line_power / top {
         let at_hyperbola = 1000.0 * top / (config.hyperbola_speed + config.added_speed);
-        return (most - (most - at_hyperbola) * (speed / config.hyperbola_speed) / config.power_factor) * ratio;
+        return (most - (most - at_hyperbola) * (speed / config.hyperbola_speed) / config.power_factor)
+            * ratio;
     }
     // the ratio of the power is in the power itself
     1000.0 * hyperbola_power / (speed + config.added_speed) / config.power_factor
@@ -242,8 +243,7 @@ fn hyperbola(
 /// (`dieselDriveGenerator`).
 fn drive_generator(definition: &VehicleDefinition, state: &mut VehicleState, demand: &Demand) {
     // the excitation at its minimum while a stage of the relays waits to go up is taken as none
-    let unexcited =
-        state.traction.fuse_blown || is_excitation_at_minimum(state) || is_excitation_cut(state);
+    let unexcited = state.traction.fuse_blown || is_excitation_at_minimum(state) || is_excitation_cut(state);
     let force = if unexcited {
         0.0
     } else {
@@ -290,7 +290,10 @@ fn limit_generator(definition: &VehicleDefinition, state: &mut VehicleState, dem
             let (position, last) = if digital {
                 // max(1, demand), not min: a controller of a hundred positions always on its last one, which leaves the
                 // ellipse alone. The voltages of the digital diesel-electrics have been this for years
-                (1.0 + 99.0 * max(1.0, state.controllers.integrated.effective), 100.0)
+                (
+                    1.0 + 99.0 * max(1.0, state.controllers.integrated.effective),
+                    100.0,
+                )
             } else {
                 (
                     f64::from(state.controllers.main),
@@ -300,8 +303,11 @@ fn limit_generator(definition: &VehicleDefinition, state: &mut VehicleState, dem
             let most = demand.max_voltage;
             let share = current / demand.max_current;
             // an ellipse at the last position, a straight line at the first
-            let ellipse = (square(most) - square(most * current / demand.max_current)).abs().sqrt();
-            let voltage = (ellipse * (position - 1.0) + (1.0 - share) * most * (last - position)) / (last - 1.0);
+            let ellipse = (square(most) - square(most * current / demand.max_current))
+                .abs()
+                .sqrt();
+            let voltage =
+                (ellipse * (position - 1.0) + (1.0 - share) * most * (last - position)) / (last - 1.0);
             // a controller of one position has no line between its first and its last
             let voltage = if voltage.is_nan() { by_power } else { voltage };
             safe_clamp(voltage, current * 0.05, by_power)

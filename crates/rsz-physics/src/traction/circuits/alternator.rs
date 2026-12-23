@@ -47,8 +47,11 @@ state! {
     }
 }
 
+/// A row of the limiting characteristic: a current \[A\] and its voltage \[V\].
+type LimitPoint = (f64, f64);
+
 /// The two points of the limiting characteristic around the current; one of them alone past its ends.
-fn limit_piece(config: &fiz::Alternator, current: f64) -> (Option<&(f64, f64)>, Option<&(f64, f64)>) {
+fn limit_piece(config: &fiz::Alternator, current: f64) -> (Option<&LimitPoint>, Option<&LimitPoint>) {
     let next = config
         .limit
         .iter()

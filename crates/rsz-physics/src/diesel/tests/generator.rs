@@ -9,8 +9,8 @@ use crate::diesel::electric;
 use crate::diesel::generator::{
     self, Balance, BalanceInput, GeneratorInput, balance_current, motor_moment, table_voltage,
 };
-use crate::diesel::state::GeneratorState;
 use crate::diesel::rows;
+use crate::diesel::state::GeneratorState;
 
 const WHEEL: f64 = 1.1;
 const RATIO: f64 = 75.0 / 16.0;
@@ -62,7 +62,13 @@ fn the_moment_of_a_motor_is_the_inverse_of_its_current() {
 #[test]
 fn the_voltage_of_the_table_is_linear_between_its_points_and_held_past_its_ends() {
     let table = [(0.0, 100.0), (100.0, 80.0), (200.0, 40.0)];
-    for (current, voltage) in [(-5.0, 100.0), (0.0, 100.0), (50.0, 90.0), (150.0, 60.0), (300.0, 40.0)] {
+    for (current, voltage) in [
+        (-5.0, 100.0),
+        (0.0, 100.0),
+        (50.0, 90.0),
+        (150.0, 60.0),
+        (300.0, 40.0),
+    ] {
         near(table_voltage(&table, current), voltage, 1e-12);
     }
     assert_eq!(table_voltage(&[], 50.0), 0.0);
@@ -87,7 +93,10 @@ fn rolling_back_against_the_reverser_the_motors_take_no_less_current_than_standi
     let forward = balance(&table, 0, omega(5.0)).current;
     let standing = balance(&table, 0, 0.0).current;
     let back = balance(&table, 0, -omega(5.0)).current;
-    assert!(forward < standing && standing <= back, "{forward} {standing} {back}");
+    assert!(
+        forward < standing && standing <= back,
+        "{forward} {standing} {back}"
+    );
 }
 
 #[test]
@@ -176,7 +185,12 @@ fn the_field_lags_behind_the_exciter_and_dies_out_without_it() {
         currents.push(state.update(config, &input(11, &motor)).current);
     }
     // it hasn't built up a tenth of a second after the exciter is switched on
-    assert!(currents[0] < 1000.0 && currents[10] < 2700.0, "{} {}", currents[0], currents[10]);
+    assert!(
+        currents[0] < 1000.0 && currents[10] < 2700.0,
+        "{} {}",
+        currents[0],
+        currents[10]
+    );
     assert!(currents[599] > 3000.0);
     assert!(currents.is_sorted());
     // the excitation taken away: the current dies out in a few seconds

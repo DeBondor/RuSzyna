@@ -8,6 +8,7 @@ use std::sync::Arc;
 use rsz_vehicle_def::fiz::{AutoRelay, FizDef, MotorCurve, Retarder, TorqueConverter};
 
 use super::bench::{Bench, DIESEL_SHUNTER, Fiz, STEP, near};
+use crate::commands::VehicleCommand;
 use crate::definition::VehicleDefinition;
 use crate::diesel::{converter, gearbox, retarder};
 use crate::settings::Settings;
@@ -72,7 +73,11 @@ fn made(change: impl FnOnce(&mut FizDef)) -> Arc<VehicleDefinition> {
 }
 
 /// The definition and a running vehicle of it at a speed \[km/h\] on a position.
-fn running(change: impl FnOnce(&mut FizDef), speed: f64, position: i32) -> (Arc<VehicleDefinition>, VehicleState) {
+fn running(
+    change: impl FnOnce(&mut FizDef),
+    speed: f64,
+    position: i32,
+) -> (Arc<VehicleDefinition>, VehicleState) {
     let definition = made(change);
     let mut state = Bench::put(Settings::default(), definition.clone(), 0.0)
         .state()
@@ -293,45 +298,72 @@ fn a_retarder_before_the_converter_needs_the_engine_at_its_least_speed() {
     assert!((0..3).all(|place| retarder::at(&shunter, place).is_none()));
 }
 
+/// The made-up shunter alone in tools/cpp-reference: put down ready, `Prepare` at 0 s, the brakes released at 30 s and what
+/// the test does after that, on rails with a friction of 0.15 and with a step in a frame. The time \[s\], the gear, the
+/// revolutions a minute, the force \[N\] and the speed of the wheels \[km/h\], which in the first gear slip to and fro.
+const SHUNTER_RUN: [(u32, i32, f64, f64, f64); 17] = [
+    (42, 1, 982.436, -39800.49, 3.71318),
+    (45, 1, 1140.288, -65825.65, 4.39745),
+    (48, 1, 1798.385, -79795.74, 4.10899),
+    (51, 1, 1473.498, -79795.74, 3.01262),
+    (54, 1, 1528.723, -79795.74, 3.19947),
+    (57, 1, 1515.965, -79795.74, 3.15623),
+    (60, 1, 1528.700, -79795.74, 3.19933),
+    (63, 1, 1507.804, -79795.74, 3.12849),
+    (66, 1, 1438.626, -79795.74, 2.89533),
+    (69, 1, 882.778, 0.00, 3.32261),
+    (72, 3, 1011.159, 5038.41, 6.25351),
+    (75, 3, 1221.848, 5636.60, 7.55651),
+    (78, 3, 1500.085, 4568.62, 9.27727),
+    (81, 3, 1505.705, 2281.44, 9.31203),
+    (84, 3, 1495.084, 2270.12, 9.24634),
+    (87, 3, 1507.500, 3273.78, 9.32313),
+    (90, 3, 1511.155, 2119.42, 9.34573),
+];
+
 #[test]
-fn the_shunter_drives_off_by_its_clutch_and_its_gears() {
-    let mut bench = Bench::started(&Fiz::of(DIESEL_SHUNTER), 0.0);
-    bench.drive(20);
-    assert!(bench.is_running() && bench.rpm() > 800.0, "{}", bench.rpm());
-    // it has no driver's valve (BCN=1), so its train brake is released from outside
-    bench.brake_pipe = Some(5.0);
-    for _ in 0..40 {
-        if bench.state().air.brakes.cylinder_pressure < 0.05 {
-            break;
+fn the_shunter_drives_off_by_its_clutch_and_its_gears_as_in_the_original() {
+    let mut bench = Bench::ready(&Fiz::of(DIESEL_SHUNTER));
+    let friction = f64::from(0.15_f32);
+    bench.rig.track.friction = friction;
+    bench.rig.track.friction_dry = friction;
+    // an attempt a second, as the driver of that program makes them
+    let running = (0..30).find(|_| {
+        let running = bench.is_running();
+        if !running {
+            bench.start_up(1);
         }
-        bench.drive(5);
+        running
+    });
+    assert_eq!(running, Some(11));
+    bench.drive(30 - 11);
+    bench.release_brakes();
+    bench.drive(5);
+    bench.forward();
+    bench.drive(5);
+    let mut wanted = SHUNTER_RUN.iter().peekable();
+    // half a second at a time: when the levers are moved
+    for half in 80..=180 {
+        let (second, whole) = (half / 2, half % 2 == 0);
+        if let Some((_, gear_wanted, rpm, force, speed)) = wanted.next_if(|row| whole && row.0 == second) {
+            assert_eq!(gear(bench.state()), *gear_wanted, "{second} s");
+            near(bench.rpm(), *rpm, 1e-5);
+            near(bench.state().traction.force, *force, 1e-5);
+            near(bench.state().body.speed, *speed, 1e-5);
+        }
+        match half {
+            80 | 138 | 139 => {
+                assert!(bench.command(VehicleCommand::IncScndCtrl { speed: 1 }));
+            }
+            84 | 88 | 92 | 96 | 100 | 140 | 144 | 148 | 152 | 156 | 160 | 164 | 168 => {
+                bench.notch(1);
+            }
+            128..=134 => {
+                bench.notch(-1);
+            }
+            _ => {}
+        }
+        bench.rig.run(0.5);
     }
-    assert!(bench.state().air.brakes.cylinder_pressure < 0.05);
-    let second = |bench: &mut Bench, up: i32| {
-        bench.command(crate::VehicleCommand::IncScndCtrl { speed: up })
-    };
-    assert!(second(&mut bench, 1));
-    for _ in 0..5 {
-        bench.notch(1);
-        bench.drive(1);eprintln!("DBG main {} gear {} rpm {} kmh {} cyl {} N {} clutch {} fill {}", bench.state().controllers.main, bench.state().controllers.second_actual, bench.rpm(), bench.speed(), bench.state().air.brakes.cylinder_pressure, bench.state().traction.force, bench.state().diesel.engine.clutch_pressure, bench.state().diesel.engine.fill);
-        bench.drive(1);eprintln!("DBG main {} gear {} rpm {} kmh {} cyl {} N {} clutch {} fill {}", bench.state().controllers.main, bench.state().controllers.second_actual, bench.rpm(), bench.speed(), bench.state().air.brakes.cylinder_pressure, bench.state().traction.force, bench.state().diesel.engine.clutch_pressure, bench.state().diesel.engine.fill);
-    }
-    for _ in 0..10 { bench.drive(1);eprintln!("DBG main {} gear {} rpm {} kmh {} cyl {} N {} clutch {} fill {}", bench.state().controllers.main, bench.state().controllers.second_actual, bench.rpm(), bench.speed(), bench.state().air.brakes.cylinder_pressure, bench.state().traction.force, bench.state().diesel.engine.clutch_pressure, bench.state().diesel.engine.fill); }
-    let first = bench.speed();
-    assert!(first > 3.0 && bench.state().traction.force > 0.0, "{first} km/h");
-    assert_eq!(gear(bench.state()), 1);
-    // to the third gear by hand, with the power off
-    while bench.state().controllers.main > 0 {
-        bench.notch(-1);
-    }
-    bench.drive(2);
-    assert!(second(&mut bench, 1) && second(&mut bench, 1));
-    bench.drive(1);
-    assert_eq!(gear(bench.state()), 3);
-    for _ in 0..7 {
-        bench.notch(1);
-        bench.drive(2);
-    }
-    bench.drive(20);
-    assert!(bench.speed() > first + 2.0, "{} km/h", bench.speed());
+    assert!(wanted.next().is_none());
 }

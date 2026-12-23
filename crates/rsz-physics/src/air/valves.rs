@@ -86,7 +86,11 @@ fn main_valve_supply(definition: &VehicleDefinition, state: &mut VehicleState) -
     let pipe = state.air.brake_pipe.pressure;
     let brakes = &mut state.air.brakes;
     let lock = &mut brakes.pipe_lock;
-    let threshold = if lock.locked { config.pipe_lock.off_pressure } else { config.pipe_lock.on_pressure };
+    let threshold = if lock.locked {
+        config.pipe_lock.off_pressure
+    } else {
+        config.pipe_lock.on_pressure
+    };
     lock.locked = pipe < threshold;
     let locked = (lock.locked
         && !lock.unlock_pressed
@@ -100,7 +104,11 @@ fn main_valve_supply(definition: &VehicleDefinition, state: &mut VehicleState) -
         && definition.brakes.subsystem == BrakeSubsystem::LSt
         && definition.train_kind() != TrainKind::Emu
         && !lock.unlock_pressed;
-    if locked || locked_by_kind { pipe + 0.00001 } else { state.air.main_pipe.pressure }
+    if locked || locked_by_kind {
+        pipe + 0.00001
+    } else {
+        state.air.main_pipe.pressure
+    }
 }
 
 /// Whether the driver's valve stands in the position of the emergency brake.
@@ -149,7 +157,11 @@ fn main_valve_working_position(definition: &VehicleDefinition, state: &VehicleSt
                 definition.brakes.handle,
                 HandleKind::MHZ_EN57 | HandleKind::MHZ_K8P
             );
-        return Some(if electropneumatic { 0.0 } else { main_valve_handle_position(state) });
+        return Some(if electropneumatic {
+            0.0
+        } else {
+            main_valve_handle_position(state)
+        });
     }
     in_emergency(state).then_some(brakes.levers.handle_real)
 }
@@ -310,7 +322,11 @@ pub(super) fn update_ep_brake(turn: &mut Turn<'_, '_>) {
     let too_fast = limits.ep_max_speed > 0.001 && state.body.speed > limits.ep_max_speed;
     let enough_current =
         limits.ep_min_current > 0.001 && state.traction.motor_current.abs() > limits.ep_min_current;
-    let intensity = if works && (too_fast || enough_current) { 0.0 } else { force };
+    let intensity = if works && (too_fast || enough_current) {
+        0.0
+    } else {
+        force
+    };
     brakes.distributor.set_ep(intensity);
 
     let tuhex = &mut state.traction.tuhex;

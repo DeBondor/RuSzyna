@@ -105,10 +105,7 @@ fn slipping(shafts: &mut Shafts<'_>, moments: Moments, revolutions: f64) -> (f64
 
 /// The moment the clutches pass on to the gearbox, and the revolutions of the engine after the step (`clutchedMoment`).
 fn clutched(shafts: &mut Shafts<'_>, moments: Moments, revolutions: f64) -> (f64, f64) {
-    let held = min(
-        moments.clutch,
-        moments.lockup + shafts.converter.torque_in.abs(),
-    );
+    let held = min(moments.clutch, moments.lockup + shafts.converter.torque_in.abs());
     let apart = (shafts.engine.previous_revolutions - revolutions).abs() > 0.1;
     if moments.engine.abs() > held || apart {
         return slipping(shafts, moments, revolutions);

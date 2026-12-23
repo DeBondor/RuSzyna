@@ -8,7 +8,9 @@
 
 use std::sync::Arc;
 
-use rsz_steam::{Ambient, Environment, Locomotive, LocomotiveOutput, ParameterError, Parameters, SteamTables};
+use rsz_steam::{
+    Ambient, Environment, Locomotive, LocomotiveOutput, ParameterError, Parameters, SteamTables,
+};
 use rsz_vehicle_def::fiz::EngineKind;
 use serde::{Deserialize, Serialize};
 

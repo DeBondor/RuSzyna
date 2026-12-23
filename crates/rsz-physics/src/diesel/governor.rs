@@ -399,13 +399,7 @@ impl GovernorState {
 
     /// The governor takes over at the revolutions \[1/s\] with the load \[kW\], its rack where it holds them; the revolutions
     /// set are those given, or without them those of the engine (`Engage`).
-    pub fn engage(
-        &mut self,
-        governor: &Governor,
-        revolutions: f64,
-        load: f64,
-        set_revolutions: Option<f64>,
-    ) {
+    pub fn engage(&mut self, governor: &Governor, revolutions: f64, load: f64, set_revolutions: Option<f64>) {
         let map = EngineMap::new(governor, self);
         self.engaged = true;
         self.set_revolutions = set_revolutions.filter(|set| *set >= 0.0).unwrap_or(revolutions);
@@ -488,10 +482,7 @@ impl GovernorState {
             } else {
                 0.0
             };
-            revolutions = max(
-                revolutions + balance / (governor.inertia * TWO_PI) * step,
-                0.0,
-            );
+            revolutions = max(revolutions + balance / (governor.inertia * TWO_PI) * step, 0.0);
         }
         revolutions
     }

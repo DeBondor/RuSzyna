@@ -66,7 +66,11 @@ pub fn compressor_check(turn: &mut Turn<'_, '_>, dt: f64) {
 
     let valve = &own.definition.fiz.brakes.emergency_valve;
     let open = &mut own.state.air.brakes.emergency_valve.open;
-    let threshold = if *open { valve.off_pressure } else { valve.on_pressure };
+    let threshold = if *open {
+        valve.off_pressure
+    } else {
+        valve.on_pressure
+    };
     *open = supply.main_reservoir_pressure > threshold;
     if *open {
         // in single precision, as the original has it
@@ -167,7 +171,11 @@ fn update(config: &fiz::Air, supply: &mut AirSupply, inputs: &Inputs, dt: f64) -
         compressor.allowed = inputs.converter_allowed;
     }
 
-    compressor.power_time = if inputs.power { compressor.power_time + dt } else { 0.0 };
+    compressor.power_time = if inputs.power {
+        compressor.power_time + dt
+    } else {
+        0.0
+    };
     let ready = inputs.power && compressor.power_time >= config.start_delay;
     let enabled = compressor.allowed_locally && (start(config) == Start::Automatic || compressor.allowed);
 

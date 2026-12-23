@@ -1,0 +1,30 @@
+title Diesels in frost and too hot: the water heaters, the circuits joined, the shutters and the fans, an engine which has to wait
+duration 280
+every 20
+weather temperature=-18
+vehicle pkp/sm42_v1/6d1 name=sm42 cab=1 ready=1
+vehicle pkp/su46_v2/303d name=su46 cab=1 gap=20000 ready=1
+vehicle pkp/tem2_v2/tem2-001a name=tem2 cab=1 gap=20000 ready=1
+vehicle pkp/st44_v2/m62-1151 name=m62 cab=1 gap=20000 ready=1
+vehicle pkp/st44_v2/m62-1151 name=hot cab=1 gap=20000 ready=1
+vehicle pkp/br285_v1/br285 name=br285 cab=1 gap=20000 ready=1
+vehicle pkp/21xm_v1/214ma name=214m cab=1 gap=20000 ready=1
+vehicle cd/810_v2/810 name=810 cab=1 gap=20000 ready=1
+0 su46 dizel_HeatSet 90
+0 hot dizel_HeatSet 96
+0 br285 dizel_HeatSet 88
+0 sm42 dizel_HeatSet 5
+0 tem2 dizel_HeatSet 10
+0 * Prepare
+2 tem2 WaterCircuitsLinkSwitch on
+2 m62 WaterCircuitsLinkSwitch on
+60 * ReleaseBrakes
+80..108/2 * IncMainCtrl 1
+170 tem2 WaterCircuitsLinkSwitch off
+170 m62 WaterHeaterSwitch off
+171 m62 WaterHeaterBreakerSwitch off
+172 sm42 WaterPumpSwitch off
+174 su46 WaterPumpBreakerSwitch off
+176 214m OilPumpSwitch off
+220..228/0.5 * DecMainCtrl 1
+250 * MainSwitch off

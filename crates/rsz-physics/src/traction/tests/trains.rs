@@ -185,7 +185,7 @@ fn the_et42_at_the_high_current_setting_and_its_switched_electrodynamic_brake() 
         train.get_going();
         let threshold = train.definition().fiz.series.max_current_high;
         assert_eq!(train.engine().traction.max_current == threshold, high);
-        assert_eq!(train.turn(|turn| overload_relay_high_threshold(turn)), high);
+        assert_eq!(train.turn(overload_relay_high_threshold), high);
         train.full_power(60);
         // At the high setting the controller stops at the last series position: the motors of the halves stay in series, at
         // half the voltage each, for a heavy start, and the train crawls.
@@ -342,7 +342,7 @@ fn the_eu47_holds_a_speed_and_brakes_by_its_motors() {
         train.wait(6);
         assert!(train.engine().air.brakes.electrodynamic.on);
         assert!(train.engine().traction.motor_current < -100.0);
-        assert_eq!(train.engine().traction.brake_excitation > 1.0, voltage > highest);
+        assert_eq!(train.engine().traction.resistor_share > 1.0, voltage > highest);
         train.handle_to(HandlePosition::Running);
         train.wait(6);
     }

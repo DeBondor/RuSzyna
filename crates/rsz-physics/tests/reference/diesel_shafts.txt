@@ -1,0 +1,46 @@
+title Diesels which drive the wheels: a mechanical gearbox, a torque converter with its lock-up clutch and gears, the retarder, the speed control; two cars started together, an engine stalled
+duration 120
+every 5
+vehicle pkp/sm03_v1/sm03 name=sm03 cab=1 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon coupling=3 brake=G load=sand:10 ready=1
+vehicle pkp/sn61_v2/sn61 name=sn61 cab=1 gap=3000 ready=1
+vehicle cd/810_v2/810 name=810 cab=1 gap=3000 ready=1
+vehicle pkp/sa134_v1/218md_a name=sa134a cab=1 gap=3000 ready=1
+vehicle pkp/sa134_v1/218md_b name=sa134b coupling=183 ready=1
+vehicle pkp/21xm_v1/214ma name=214m cab=1 gap=3000 ready=1
+vehicle pkp/21xm_v1/214ma name=held cab=1 gap=3000 ready=1
+0 * Prepare
+12 * ReleaseBrakes
+14 sm03 IncScndCtrl 1
+14 sn61 IncScndCtrl 1
+16..24/2 sm03 IncMainCtrl 1
+16..24/2 sn61 IncMainCtrl 1
+16..30/2 810 IncMainCtrl 1
+16..20/1 sa134a IncMainCtrl 1
+16..20/1 214m IncMainCtrl 1
+16..20/1 held IncMainCtrl 1
+# the speed control: the speed of the moment, then those of its buttons, up and down
+30 held IncScndCtrl 1
+34 held SpeedCtrlButton 4
+40..60/10 810 IncScndCtrl 1
+40..44/0.5 sm03 DecMainCtrl 1
+40..44/0.5 sn61 DecMainCtrl 1
+45..45.5/0.5 sm03 IncScndCtrl 1
+45 sn61 IncScndCtrl 1
+46..54/2 sm03 IncMainCtrl 1
+46..54/2 sn61 IncMainCtrl 1
+70 held SpeedCtrlButton 1
+# from the power through neutral into the retarder, then the air
+70..73/1 214m DecMainCtrl 1
+70..79/3 sa134a DecMainCtrl 1
+80..84/0.5 sm03 DecMainCtrl 1
+80..84/0.5 sn61 DecMainCtrl 1
+80..88/1 810 DecMainCtrl 1
+90 214m DecMainCtrl 1
+# stalled in gear by its brake
+92 sn61 IncMainCtrl 2
+93 sn61 BrakeLevelSet bh_FB
+95 sa134a MainSwitch off
+100 sa134a MainSwitch on
+110 810 FuelPumpSwitch off
+110 810 MainSwitch off

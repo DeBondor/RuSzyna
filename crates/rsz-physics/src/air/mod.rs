@@ -50,13 +50,27 @@ pub use pipes::{update_brake_pressure, update_pipe_pressure, update_scnd_pipe_pr
 pub use spring::{spring_brake_activate, spring_brake_release, spring_brake_shut_off};
 use state::{AirState, AirSupply, BrakeState, Compressor, ElectrodynamicBrake, SpringBrake, TrainPipe};
 
+/// The section of the pipes of a vehicle whose definition gives none, that of the narrow pipe.
+const NARROW_PIPE: f64 = 0.507;
+
+/// The section of the pipes along the train. Every vehicle read from a file has one, as in the original, but a definition made
+/// in code may lack it, and a pipe without room has no pressure: 0 of 0 isn't a number, and spreads.
+fn pipe_section(definition: &VehicleDefinition) -> f64 {
+    let section = definition.fiz.brakes.pipe_section;
+    if section > 0.0 { section } else { NARROW_PIPE }
+}
+
 /// The air and the brakes of a vehicle before it is filled (`CreateBrakeValve`, `CreateBrakeHandles`, `CreateBrakePipes`);
 /// [`crate::Vehicle::new`] fills it.
 pub(crate) fn initial(definition: &VehicleDefinition) -> AirState {
     let fiz = &definition.fiz;
     let compressor = &fiz.air.compressor;
     let pipe = || TrainPipe {
-        reservoir: definition.brakes.make_pipe(),
+        reservoir: if fiz.brakes.pipe_section > 0.0 {
+            definition.brakes.make_pipe()
+        } else {
+            Reservoir::new((definition.length().max(14.0) + 0.5) * NARROW_PIPE)
+        },
         ..TrainPipe::default()
     };
     AirState {

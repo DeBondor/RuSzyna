@@ -1,0 +1,35 @@
+title Diesel-electrics from cold air to full power and stopped again: their revolutions, generators, heat and pumps
+duration 135
+every 5
+vehicle pkp/sm42_v1/6d1 name=sm42 cab=1 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon1 coupling=3 brake=G load=coal:20 ready=1
+vehicle pkp/sm31_v1/411d name=sm31 cab=1 gap=3000 ready=1
+vehicle pkp/sp45_v1/301db name=sp45 cab=1 gap=3000 ready=1
+vehicle pkp/su46_v2/303d name=su46 cab=1 gap=3000 ready=1
+vehicle pkp/bhp_v1/bhp-cd name=coach4 coupling=67 brake=P ready=1
+vehicle pkp/su45_v2/301d name=su45 cab=1 gap=3000 ready=1
+vehicle pkp/tem2_v2/tem2-001a name=tem2 cab=1 gap=3000 ready=1
+vehicle pkp/st44_v2/m62-1151 name=m62 cab=1 gap=3000 ready=0
+vehicle pkp/br285_v1/br285 name=br285 cab=1 gap=3000 ready=1
+vehicle cd/754_v1/754 name=754 cab=1 gap=3000 ready=0
+0 * Prepare
+40 * ReleaseBrakes
+42 su46 HeatingSwitch on
+44..72/2 * IncMainCtrl 1
+90 su45 MainSwitch off
+90..104/1 sm42 DecMainCtrl 1
+90..104/1 sm31 DecMainCtrl 1
+90..104/1 sp45 DecMainCtrl 1
+90..104/1 su46 DecMainCtrl 1
+90..104/1 tem2 DecMainCtrl 1
+90..104/1 m62 DecMainCtrl 1
+90..104/2.5 br285 DecMainCtrl 1
+94 754 FuelPumpSwitch off
+98 su45 FuelPumpSwitch off
+106 sm42 DirectionBackward
+108..112/2 sm42 IncMainCtrl 1
+114 sm31 OilPumpSwitch off
+114 sm31 MainSwitch off
+118 tem2 MainSwitch off
+122 tem2 MainSwitch on
+124 su46 HeatingSwitch off

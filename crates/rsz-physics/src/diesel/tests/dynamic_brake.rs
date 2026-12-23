@@ -84,11 +84,7 @@ fn the_lever_brakes_with_the_power_off_and_the_engine_running() {
 
     // half the lever, on the rising part of the force
     bench.command(VehicleCommand::DecDynamicBrakeLevel { speed: 4.0 });
-    near(
-        bench.state().air.brakes.electrodynamic.controller,
-        0.5,
-        1e-9,
-    );
+    near(bench.state().air.brakes.electrodynamic.controller, 0.5, 1e-9);
     bench.hold(20.0, 10.0);
     near(-force(&bench), 0.25 * FORCE, 0.01);
 
@@ -130,11 +126,7 @@ fn blended_the_train_brake_of_the_locomotive_lets_off() {
         assert_eq!(level(&bench), 1.0);
         assert!(bench.state().air.brake_pipe.pressure < 4.6);
         let cylinders = bench.state().air.brakes.cylinder_pressure;
-        assert_eq!(
-            cylinders < 0.2,
-            blending,
-            "{cylinders} bar, blending {blending}"
-        );
+        assert_eq!(cylinders < 0.2, blending, "{cylinders} bar, blending {blending}");
     }
 }
 

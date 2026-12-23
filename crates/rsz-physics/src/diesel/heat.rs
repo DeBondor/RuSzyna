@@ -76,8 +76,7 @@ fn over(temperature: f32, limit: f32, was: bool, hysteresis: f32) -> bool {
 
 /// A fluid too cold or too hot for the engine, each with the hysteresis of its thermostat.
 fn flag_fluid(flags: &mut FluidCircuit, limits: &HeatCircuit, temperature: f32, running: bool) {
-    flags.cold =
-        limits.min > 0.0 && temperature < limits.min - if running { COLD_HYSTERESIS } else { 0.0 };
+    flags.cold = limits.min > 0.0 && temperature < limits.min - if running { COLD_HYSTERESIS } else { 0.0 };
     flags.hot = over(temperature, limits.max, flags.hot, HOT_HYSTERESIS);
 }
 
@@ -141,8 +140,8 @@ fn auxiliary_circuit(heat: &mut EngineHeat, limits: &Heat, step: &Step, flow: f6
     let from_oil = limits.kfo2 * f64::from(heat.oil_temperature - radiator) / (flow * WATER_HEAT);
     // with the cock between the circuits open the small one is warmed by the large one: for the water heater, and in winter
     let link = if linked { 80.0_f32 } else { 0.0 };
-    let given_off =
-        -exchange * f64::from(radiator - heat.ambient) + f64::from(link * (heat.water_temperature - radiator));
+    let given_off = -exchange * f64::from(radiator - heat.ambient)
+        + f64::from(link * (heat.water_temperature - radiator));
     let cooled = given_off / (flow * WATER_HEAT);
 
     // the primary circuit reads nothing of this one, so it can be finished first
@@ -171,8 +170,9 @@ fn primary_circuit(heat: &mut EngineHeat, limits: &Heat, step: &Step, flow: f64,
     heat.fan_target = (one(warm) * full_fan(limits, step.rpm)) as f32;
     heat.shutters = !circuit.shutters || warm;
 
-    let exchange =
-        one(heat.water.flowing) * (radiator_exchange(limits, heat.shutters, heat.fan, step.speed) + 3.0) + 2.0;
+    let exchange = one(heat.water.flowing)
+        * (radiator_exchange(limits, heat.shutters, heat.fan, step.speed) + 3.0)
+        + 2.0;
     let radiator = heat.radiator_temperature;
     let from_engine = limits.kfs * f64::from(heat.engine_temperature - radiator);
     // without a circuit of its own the oil is cooled here
@@ -258,7 +258,8 @@ pub(super) fn update(definition: &VehicleDefinition, state: &mut VehicleState, s
         heat.radiator_temperature
     };
     let oil = heat.oil_temperature;
-    let warmed = limits.kfo * f64::from(heat.engine_temperature - oil) - limits.kfo2 * f64::from(oil - cooled_by);
+    let warmed =
+        limits.kfo * f64::from(heat.engine_temperature - oil) - limits.kfo2 * f64::from(oil - cooled_by);
     heat.oil_temperature += (warmed / (oil_flow * OIL_HEAT) * dt) as f32;
 
     let heater = if heater && heat.water_temperature < 60.0 && heat.auxiliary_water_temperature < 60.0 {

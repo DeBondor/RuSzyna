@@ -50,7 +50,11 @@ fn line(turn: &Turn<'_, '_>, first: VehicleId, end: End, couplings: Couplings) -
 /// The vehicles which are braked together, joined by the control cable: from the end of the train at the occupied cab to the
 /// other one.
 fn consist(turn: &Turn<'_, '_>) -> Vec<VehicleId> {
-    let ahead = if turn.state().cab.occupied < 0 { End::Rear } else { End::Front };
+    let ahead = if turn.state().cab.occupied < 0 {
+        End::Rear
+    } else {
+        End::Front
+    };
     let (vehicles, out) = line(turn, turn.id(), ahead, Couplings::CONTROL);
     let first = vehicles.last().copied().unwrap_or(turn.id());
     line(turn, first, out.other(), Couplings::CONTROL).0
@@ -68,9 +72,12 @@ fn powered(turn: &Turn<'_, '_>) -> Option<VehicleId> {
     } else {
         Couplings::CONTROL
     };
-    [End::Rear, End::Front]
-        .into_iter()
-        .find_map(|end| line(turn, turn.id(), end, couplings).0.into_iter().find(has_power))
+    [End::Rear, End::Front].into_iter().find_map(|end| {
+        line(turn, turn.id(), end, couplings)
+            .0
+            .into_iter()
+            .find(has_power)
+    })
 }
 
 /// A vehicle without an engine drives by the controller of the one it drives: takes over its position and its speed control.
@@ -82,7 +89,11 @@ fn follow_powered(turn: &mut Turn<'_, '_>) {
         return;
     };
     let theirs = &owner.state.controllers;
-    let (main, speed, active) = (theirs.main, theirs.speed_control.speed, theirs.speed_control.active);
+    let (main, speed, active) = (
+        theirs.main,
+        theirs.speed_control.speed,
+        theirs.speed_control.active,
+    );
     let positions = owner.definition().fiz.control.main_positions;
     let own = turn.own();
     let controllers = &mut own.state.controllers;

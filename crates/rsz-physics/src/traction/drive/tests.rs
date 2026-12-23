@@ -233,11 +233,10 @@ fn the_fans_of_the_resistors_run_by_hand_or_by_the_current() {
         (120.0, 20.0 * 0.5 * 120.0 / 400.0),
         (900.0, 20.0 * 600.0 / 400.0),
     ] {
-        let mut bench_change = |state: &mut VehicleState| {
+        let found = fans(ResistorFans::Automatic, |state: &mut VehicleState| {
             state.traction.motor_current = -current;
             state.traction.total_current = -current;
-        };
-        let found = fans(ResistorFans::Automatic, &mut bench_change);
+        });
         assert!((found - towards(target)).abs() < 1e-12, "{current} A: {found}");
     }
     assert_eq!(

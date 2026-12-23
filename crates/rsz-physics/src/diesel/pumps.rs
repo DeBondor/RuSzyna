@@ -72,12 +72,7 @@ pub(super) fn check_fuel_pump(definition: &VehicleDefinition, state: &mut Vehicl
     let pump = &mut state.diesel.fuel_pump;
     pump.active = powered
         && !pump.disabled
-        && (pump.active
-            || demanded(
-                definition.fiz.control.starts.fuel_pump,
-                pump.enabled,
-                asked,
-            ));
+        && (pump.active || demanded(definition.fiz.control.starts.fuel_pump, pump.enabled, asked));
 }
 
 /// The oil pump in the step, and the pressure of the oil, which the running engine makes by itself (`OilPumpCheck`).
@@ -176,13 +171,9 @@ pub fn oil_pump_switch_off(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> C
 
 /// [`crate::VehicleCommand::WaterPumpBreakerSwitch`].
 pub fn water_pump_breaker_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> CommandResult {
-    throw(
-        turn,
-        on,
-        scope,
-        WireCommand::WaterPumpBreakerSwitch,
-        |state| &mut state.diesel.water_pump_breaker,
-    )
+    throw(turn, on, scope, WireCommand::WaterPumpBreakerSwitch, |state| {
+        &mut state.diesel.water_pump_breaker
+    })
 }
 
 /// [`crate::VehicleCommand::WaterPumpSwitch`]. A pump started by the battery ignores its switches.
@@ -207,13 +198,9 @@ pub fn water_pump_switch_off(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) ->
 
 /// [`crate::VehicleCommand::WaterHeaterBreakerSwitch`].
 pub fn water_heater_breaker_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> CommandResult {
-    throw(
-        turn,
-        on,
-        scope,
-        WireCommand::WaterHeaterBreakerSwitch,
-        |state| &mut state.diesel.water_heater.breaker,
-    )
+    throw(turn, on, scope, WireCommand::WaterHeaterBreakerSwitch, |state| {
+        &mut state.diesel.water_heater.breaker
+    })
 }
 
 /// [`crate::VehicleCommand::WaterHeaterSwitch`].
@@ -228,11 +215,7 @@ pub fn water_circuits_link_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scop
     if !turn.definition().fiz.diesel.heat.auxiliary_circuit {
         return Ok(false);
     }
-    throw(
-        turn,
-        on,
-        scope,
-        WireCommand::WaterCircuitsLinkSwitch,
-        |state| &mut state.diesel.water_circuits_link,
-    )
+    throw(turn, on, scope, WireCommand::WaterCircuitsLinkSwitch, |state| {
+        &mut state.diesel.water_circuits_link
+    })
 }

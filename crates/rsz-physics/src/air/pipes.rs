@@ -9,7 +9,7 @@ use rsz_vehicle_def::fiz::AntiSlipBrake;
 
 use super::controls::{ep_brake_control_powered, switch_ep_brake};
 use super::state::TrainPipe;
-use super::{spring, valves};
+use super::{pipe_section, spring, valves};
 use crate::fleet::Turn;
 
 /// Below nothing there is no air \[bar over the air around\].
@@ -84,7 +84,7 @@ pub fn update_pipe_pressure(turn: &mut Turn<'_, '_>, dt: f64) {
     let pipe = &mut air.brake_pipe;
     pipe.reservoir.flow(-air.brakes.handle_flow);
     pipe.reservoir.flow(-pipe.pressure * 0.001 * dt);
-    air.brakes.handle_flow /= definition.length() * definition.fiz.brakes.pipe_section * 20.0;
+    air.brakes.handle_flow /= definition.length() * pipe_section(definition) * 20.0;
     air.brakes.control_reservoir_pressure = air.brakes.distributor.base().chamber_pressure();
 
     valves::update_distributor_settings(turn);
@@ -97,11 +97,7 @@ pub fn update_pipe_pressure(turn: &mut Turn<'_, '_>, dt: f64) {
     let air = &mut own.state.air;
     let (pipe, brakes) = (&mut air.brake_pipe, &mut air.brakes);
     pipe.settle();
-    let cut_out = brakes
-        .distributor
-        .base()
-        .status
-        .contains(BrakeStatus::CUT_OUT);
+    let cut_out = brakes.distributor.base().status.contains(BrakeStatus::CUT_OUT);
     let joined = if cut_out { 0.0 } else { 1.0 };
     let flow = brakes.distributor.step(&DistributorInput {
         pipe: joined * pipe.pressure,
@@ -132,9 +128,7 @@ fn work_ep_brake(turn: &mut Turn<'_, '_>) {
     }
     match turn.definition().brakes.handle {
         HandleKind::FVel6 | HandleKind::FVE408 => valves::update_ep_brake(turn),
-        HandleKind::St113
-            if state.air.brakes.ep_force.abs() > 0.001 && !ep_brake_control_powered(state) =>
-        {
+        HandleKind::St113 if state.air.brakes.ep_force.abs() > 0.001 && !ep_brake_control_powered(state) => {
             // the one switched on with a button drops out with the supply of its control
             let _ = switch_ep_brake(turn, false);
         }
@@ -166,11 +160,7 @@ pub fn update_scnd_pipe_pressure(turn: &mut Turn<'_, '_>, dt: f64) {
         .flow(air.brakes.distributor.main_pipe_flow(pipe.pressure, dt));
     if config.main_reservoir_volume > 0.0 {
         // both ways: a locomotive hauled cold is filled through the pipe
-        let volume = pf(
-            air.supply.main_reservoir_pressure,
-            pipe.pressure,
-            PIPE_SECTION,
-        ) * dt;
+        let volume = pf(air.supply.main_reservoir_pressure, pipe.pressure, PIPE_SECTION) * dt;
         air.supply.compressed_volume += volume / 1000.0;
         pipe.reservoir.flow(-volume);
     }

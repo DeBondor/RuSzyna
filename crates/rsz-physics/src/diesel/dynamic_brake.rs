@@ -14,9 +14,7 @@ use crate::traction;
 /// How hard the driver asks it to brake, 0 to 1 (`dieselelectric_dynamic_brake_demand`).
 fn demand(turn: &mut Turn<'_, '_>, control: DynamicBrakeControl) -> f64 {
     match control {
-        DynamicBrakeControl::Controller => {
-            clamp(-turn.state().controllers.integrated.effective, 0.0, 1.0)
-        }
+        DynamicBrakeControl::Controller => clamp(-turn.state().controllers.integrated.effective, 0.0, 1.0),
         DynamicBrakeControl::Lever => traction::dynamic_brake_ratio(turn),
         DynamicBrakeControl::None => 0.0,
     }

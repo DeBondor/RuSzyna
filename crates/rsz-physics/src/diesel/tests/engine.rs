@@ -65,20 +65,12 @@ fn the_oil_pump_makes_its_pressure_slowly_and_loses_it_at_half_the_speed() {
         oil_pump(&mut bench);
     }
     // 0.035 MPa/s
-    near(
-        f64::from(bench.state().diesel.oil_pump.pressure),
-        0.035,
-        1e-4,
-    );
+    near(f64::from(bench.state().diesel.oil_pump.pressure), 0.035, 1e-4);
     for _ in 0..2000 {
         oil_pump(&mut bench);
     }
     // the least pressure, 0.15 without one in the definition, and a margin to start the engine
-    near(
-        f64::from(bench.state().diesel.oil_pump.pressure),
-        0.25,
-        1e-6,
-    );
+    near(f64::from(bench.state().diesel.oil_pump.pressure), 0.25, 1e-6);
     bench.state_mut().diesel.oil_pump.disabled = true;
     for _ in 0..100 {
         oil_pump(&mut bench);
@@ -100,9 +92,15 @@ fn press_joint_switch(bench: &mut Bench) {
     let (on, off) = (!enabled, enabled);
     for command in [
         VehicleCommand::FuelPumpSwitch { on, scope: SCOPE },
-        VehicleCommand::FuelPumpSwitchOff { on: off, scope: SCOPE },
+        VehicleCommand::FuelPumpSwitchOff {
+            on: off,
+            scope: SCOPE,
+        },
         VehicleCommand::OilPumpSwitch { on, scope: SCOPE },
-        VehicleCommand::OilPumpSwitchOff { on: off, scope: SCOPE },
+        VehicleCommand::OilPumpSwitchOff {
+            on: off,
+            scope: SCOPE,
+        },
     ] {
         bench.command(command);
     }
@@ -167,7 +165,10 @@ fn a_water_heater_works_with_water_flowing_only_or_burns_out() {
     state.diesel.water_heater.breaker = true;
     assert!(!check(&mut bench, 50.0), "warm enough not to start");
     assert!(check(&mut bench, 40.0));
-    assert!(check(&mut bench, 50.0), "it goes on up to its highest temperature");
+    assert!(
+        check(&mut bench, 50.0),
+        "it goes on up to its highest temperature"
+    );
     assert!(!check(&mut bench, 58.0));
     assert!(!bench.state().diesel.water_heater.damaged);
     // without the pump the water stands
@@ -357,14 +358,8 @@ fn the_range_of_the_revolutions_is_that_of_the_positions() {
     );
     // of no vehicle without a diesel
     let wagon = Bench::new(&Fiz::of(WAGON), 0.0);
-    assert_eq!(
-        rows::engine_rpm_ratio(wagon.definition(), wagon.state()),
-        1.0
-    );
-    assert_eq!(
-        rows::engine_idle_rpm(wagon.definition(), wagon.state()),
-        f64::MAX
-    );
+    assert_eq!(rows::engine_rpm_ratio(wagon.definition(), wagon.state()), 1.0);
+    assert_eq!(rows::engine_idle_rpm(wagon.definition(), wagon.state()), f64::MAX);
 }
 
 #[test]

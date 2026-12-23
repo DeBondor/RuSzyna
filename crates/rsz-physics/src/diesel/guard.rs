@@ -52,8 +52,7 @@ pub(super) fn auxiliary_power(definition: &VehicleDefinition, state: &VehicleSta
         return 0.0;
     }
     let ratio = rpm / rated;
-    let mut power =
-        1000.0 * (guard.auxiliary_cubic * ratio * ratio * ratio + guard.auxiliary_linear * ratio);
+    let mut power = 1000.0 * (guard.auxiliary_cubic * ratio * ratio * ratio + guard.auxiliary_linear * ratio);
     // the compressor turns with the engine whenever it runs: loaded while it pumps, running light with its suction valves
     // lifted once its governor has cut it out at the top pressure
     let compressor = &state.air.supply.compressor;

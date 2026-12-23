@@ -3,9 +3,7 @@
 //! The SM31 (Fablok 411D) of its book started and driven, against the physics model the definition comes from: the
 //! generator and its excitation, the relays of the field shunting, the governor, running on three motors.
 
-use super::bench::{
-    Bench, Fiz, SM31_BOOK, STEP, WAGON, near, sm31_driven, sm31_generator, sm31_regulated,
-};
+use super::bench::{Bench, Fiz, SM31_BOOK, STEP, WAGON, near, sm31_driven, sm31_generator, sm31_regulated};
 use crate::commands::VehicleCommand;
 use crate::diesel::rows;
 use crate::traction;
@@ -240,7 +238,10 @@ fn over_80_km_h_the_force_goes_with_the_line_contactors_until_the_controller_was
 #[test]
 fn coasting_in_neutral_the_overspeed_relay_stays_picked_up() {
     // the traction, the relay with it, isn't worked out with the reverser in neutral
-    let mut bench = at_full_power(&sm31_regulated().set("Engine", "OverspeedExcitationOff", 80), 70.0);
+    let mut bench = at_full_power(
+        &sm31_regulated().set("Engine", "OverspeedExcitationOff", 80),
+        70.0,
+    );
     bench.hold(81.0, 5.0);
     while bench.state().controllers.main > 0 {
         bench.notch(-1);
@@ -271,7 +272,10 @@ fn the_overspeed_relay_works_by_the_hyperbola_too() {
 
 #[test]
 fn the_braking_of_the_vigilance_takes_the_force_with_its_key() {
-    let mut bench = at_full_power(&sm31_regulated().set("Engine", "SecurityExcitationOff", "Yes"), 40.0);
+    let mut bench = at_full_power(
+        &sm31_regulated().set("Engine", "SecurityExcitationOff", "Yes"),
+        40.0,
+    );
     bench.hold(40.0, 5.0);
     assert!(bench.state().traction.force > 10_000.0);
     // left unacknowledged until it brakes, then a few seconds more for the exciter to die out

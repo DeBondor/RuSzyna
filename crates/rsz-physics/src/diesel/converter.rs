@@ -68,7 +68,8 @@ pub(super) fn torques(config: &TorqueConverter, curve: &[(f64, f64)], state: &mu
         state.torque_out = hydraulic * state.fill * state.torque_ratio;
         state.torque_in = hydraulic * state.fill * min(1.0, state.torque_ratio);
     } else if slip < config.coupling_point {
-        state.torque_ratio = 1.0 + (config.max_torque_ratio - 1.0) * square(1.0 - slip / config.coupling_point);
+        state.torque_ratio =
+            1.0 + (config.max_torque_ratio - 1.0) * square(1.0 - slip / config.coupling_point);
         state.torque_in = hydraulic * state.fill;
         state.torque_out = hydraulic * state.fill * state.torque_ratio;
     } else {

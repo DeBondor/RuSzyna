@@ -57,7 +57,11 @@ pub fn brake_level_set(turn: &mut Turn<'_, '_>, position: f64) -> CommandResult 
         }
         levers.handle += 1;
     }
-    let cut_off = if own.definition.brakes.handle == HandleKind::FV4a { -2 } else { -1 };
+    let cut_off = if own.definition.brakes.handle == HandleKind::FV4a {
+        -2
+    } else {
+        -1
+    };
     while target < levers.handle && positions > 0 && levers.handle > cut_off {
         levers.handle -= 1;
     }

@@ -296,10 +296,7 @@ impl GeneratorState {
             return;
         }
         if self.position >= 0 && (self.position != input.position || self.emergency != input.emergency) {
-            let before = table_voltage(
-                table_of(generator, self.position, self.emergency),
-                self.current,
-            );
+            let before = table_voltage(table_of(generator, self.position, self.emergency), self.current);
             let after = table_voltage(table, self.current);
             self.field = if after > 0.0 {
                 self.field * before / after

@@ -31,7 +31,10 @@ fn pipe_after(train: &mut Train, position: f64, seconds: f64) -> f64 {
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
-#[expect(clippy::excessive_precision, reason = "the numbers as the tests of the original have them")]
+#[expect(
+    clippy::excessive_precision,
+    reason = "the numbers as the tests of the original have them"
+)]
 fn the_pressures_of_a_knorr_st113_over_an_application_and_a_release() {
     use HandlePosition as P;
     // the control chamber of the handle, the brake pipe, the cylinder, the electropneumatic brake it asks for: after each

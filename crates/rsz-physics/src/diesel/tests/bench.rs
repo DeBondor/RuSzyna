@@ -197,6 +197,15 @@ impl Bench {
     }
 
     pub fn put(settings: Settings, definition: Arc<VehicleDefinition>, speed: f64) -> Self {
+        Self::place(settings, definition, speed, speed != 0.0)
+    }
+
+    /// Standing, with its air in and its brakes released.
+    pub fn ready(fiz: &Fiz) -> Self {
+        Self::place(Settings::default(), fiz.build(), 0.0, true)
+    }
+
+    fn place(settings: Settings, definition: Arc<VehicleDefinition>, speed: f64, ready: bool) -> Self {
         let mut rig = Rig::with(settings, 1);
         rig.track.friction = 0.15;
         let id = rig.add(
@@ -205,7 +214,7 @@ impl Bench {
             &Placement {
                 velocity: speed / 3.6,
                 cab: 1,
-                ready: speed != 0.0,
+                ready,
                 ..Placement::default()
             },
             0.0,
@@ -229,10 +238,7 @@ impl Bench {
                 0.0,
                 false,
             );
-            assert!(
-                self.rig
-                    .join_last(TRAIN)
-            );
+            assert!(self.rig.join_last(TRAIN));
         }
     }
 
@@ -292,13 +298,7 @@ impl Bench {
     pub fn drive(&mut self, seconds: u32) {
         for _ in 0..seconds {
             self.attend();
-            if self.brake_pipe.is_some() {
-                for _ in 0..100 {
-                    self.step();
-                }
-            } else {
-                self.rig.run(1.0);
-            }
+            self.rig.run(1.0);
         }
     }
 
@@ -328,22 +328,17 @@ impl Bench {
     }
 
     pub fn release_brakes(&mut self) {
-        let position = self
-            .state()
-            .air
-            .brakes
-            .handle
-            .position(HandlePosition::Running);
+        let position = self.state().air.brakes.handle.position(HandlePosition::Running);
         self.command(VehicleCommand::BrakeLevelSet { position });
         self.command(VehicleCommand::DecLocalBrakeLevel { speed: 10.0 });
         self.command(VehicleCommand::SpringBrakeActivate { on: false });
         for id in self.rig.fleet.ids() {
-            let _ = self
-                .rig
-                .fleet
-                .command(id, VehicleCommand::DecManualBrakeLevel {
+            let _ = self.rig.fleet.command(
+                id,
+                VehicleCommand::DecManualBrakeLevel {
                     speed: HAND_BRAKE_NOTCHES,
-                });
+                },
+            );
         }
     }
 

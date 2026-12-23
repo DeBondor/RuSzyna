@@ -11,11 +11,31 @@ use rsz_physics::Settings;
 use rsz_physics::air::hoses::pipe_couplers_substeps;
 use rsz_physics::air::state::PipeKind;
 use rsz_physics::air::{exchange_through_hoses, exchange_through_hoses_along};
+use rsz_physics::rig::Rig;
 use rsz_vehicle_def::fiz::Couplings;
 
 use crate::train::{FULL_COUPLING, HOOK_AND_BRAKE_HOSE, Text, Train, assert_near, real};
 
 const STEP: f64 = 0.01;
+
+#[test]
+fn a_vehicle_made_in_code_without_a_pipe_section_still_has_a_pipe() {
+    let mut rig = Rig::new();
+    let wagons = [(); 3].map(|()| rig.wagon("wagon"));
+    assert_eq!(
+        rig.vehicle_mut(wagons[0]).definition().fiz.brakes.pipe_section,
+        0.0
+    );
+    rig.join_all(HOOK_AND_BRAKE_HOSE);
+    rig.push(10.0);
+    rig.run(1.0);
+    for id in wagons {
+        let state = rig.state(id);
+        assert!((4.5..5.5).contains(&state.air.brake_pipe.pressure));
+        // something which isn't a number doesn't equal itself
+        assert_eq!(state.air, state.air.clone());
+    }
+}
 
 fn freight_wagon() -> Text {
     Text::wagon()

@@ -1,0 +1,22 @@
+title Diesel-electrics with the main circuits of their own parts, of the definitions of the sources: started, every position, the engines and their governors under a load which comes and goes
+duration 110
+every 5
+vehicle cpp:docs/sm41_v1/sm41 name=sm41 cab=1 ready=1
+vehicles 2 pkp/11xa_v2/111a_okr name=coacha coupling=3 brake=P ready=1
+vehicle cpp:docs/sp32_v1/sp32 name=sp32 cab=1 gap=3000 ready=1
+vehicles 2 pkp/11xa_v2/111a_okr name=coachb coupling=3 brake=P ready=1
+vehicle cpp:docs/st43_v1/st43 name=st43 cab=1 gap=3000 ready=1
+vehicles 2 pkp/11xa_v2/111a_okr name=coachc coupling=3 brake=P ready=1
+vehicle cpp:docs/sm31_v1/411d name=sm31 cab=1 gap=3000 ready=1
+vehicles 2 pkp/11xa_v2/111a_okr name=coache coupling=3 brake=P ready=1
+0 * Prepare
+8 * ReleaseBrakes
+20..34/1 * IncMainCtrl 1
+50..53/1 * DecMainCtrl 2
+56..62/1 * IncMainCtrl 1
+80 sm31 BrakeLevelSet bh_FB
+80 sm41 MainSwitch off
+84 st43 FuelPumpSwitch off
+90..98/0.5 sp32 DecMainCtrl 1
+90..98/0.5 sm31 DecMainCtrl 1
+100 sm41 MainSwitch on

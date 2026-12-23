@@ -9,8 +9,8 @@ become a vehicle. It knows no scenery, no files, no clock and no sound: the worl
 events back.
 
 **Not everything is written yet.** What is here: the layout, the frame, the body, the couplers, the commands as types.
-The parts A to E below are being filled in; D, the air and the brakes, is done. What is missing says so, see
-[Missing](#missing).
+The parts A to E below are being filled in; A, the traction and the motors, B, the controllers and the electrics, D, the air
+and the brakes, and E, the rest, are done. What is missing says so, see [Missing](#missing).
 
 ## How to use it
 
@@ -116,11 +116,11 @@ vehicle repaired (`collisions/repair.rs`), the kinds of load.
 `src/traction/` makes the force of the step from the position of the controllers, for every kind of engine the original has:
 
 - **series motors** (`series`): the rows of `RList:` with their resistors, groups and branches, the field shunting, the
-  electrodynamic brake with or without its own excitation, choppers, flashovers and motors which burn out; the camshaft of the
-  ET22, the pairs of the EP09, the two sections of the ET42;
-- **induction motors** with their inverters (`induction`), the speed control by the position, the blending of their brake;
-- **a generator with motors** by the table of `WWList:` (`drive`, `field_shunting`: the relays of the types 1 to 4 and those of the
-  SM42), or by the parts of its real circuit (`circuits`): the exciter and the pile regulator of the SM41, the compound
+  electrodynamic brake with or without its own excitation, flashovers and motors which burn out; the camshaft of the ET22, the
+  pairs of the EP09, the two sections of the ET42;
+- **induction motors** with their inverters (`induction`), the speed control by the second controller, the force of their brake;
+- **a generator with motors** by the table of `WWList:` (`drive`, `field_shunting`: the relays of `RelayType` 0 to 4, 41, 45 and
+  46), or by the parts of its real circuit (`circuits`): the exciter and the pile regulator of the SM41, the compound
   generator of the ST43, the alternator of the SP32, the amplistat of the ST44 with a branch for each motor;
 - a dumb diesel, a diesel with gears, a rail bicycle; the steam engine is that of `rsz-steam`, through `src/diesel/`.
 
@@ -135,6 +135,7 @@ use rsz_vehicle_def::fiz::{EngineKind, MotorCurve, ResistorPosition};
 
 let mut rig = Rig::new();
 let engine = rig.add_with("engine", |fiz| {
+    fiz.body.power = 2000.0; // [kW]
     fiz.engine.kind = EngineKind::ElectricSeriesMotor;
     fiz.control.main_positions = 1;
     let series = &mut fiz.series;
@@ -161,8 +162,8 @@ A diesel-electric with a circuit by its parts is asked through `circuits::Circui
 nothing for the others.
 
 `tests/traction.rs` compares ten scenarios `tests/reference/traction_*.txt` with the original: series motors, relays, the
-electrodynamic brake, units, inverters, the speed control, generators, the circuits of the SM41, SP32 and ST43, shafts and the emergency
-excitation of the SM31. The tests in `src/traction/tests/` drive the locomotives of the tests of the original; they need its
+electrodynamic brake, units, inverters, the speed control, generators, the circuits of the SM41, SP32 and ST43, shafts and the
+emergency excitation of the SM31. The tests in `src/traction/tests/` drive the locomotives of the tests of the original; they need its
 sources in `RSZ_CPP_DIR` and are ignored like those which need the installation.
 
 ### The air and the brakes
@@ -177,8 +178,7 @@ use rsz_physics::{VehicleCommand, rig::Rig};
 use rsz_vehicle_def::fiz::Couplings;
 
 let mut rig = Rig::new();
-// the wagon of the rig has no brake: a pipe is all it gets here
-let wagons = [(); 3].map(|()| rig.add_with("wagon", |fiz| fiz.brakes.pipe_section = 0.507));
+let wagons = [(); 3].map(|()| rig.wagon("wagon")); // they have no brakes, but a pipe
 rig.join_all(Couplings::COUPLER.with(Couplings::BRAKE_HOSE));
 rig.push(20.0);
 rig.fleet.command(wagons[0], VehicleCommand::AlarmChainSwitch { on: true }).unwrap();
@@ -219,13 +219,14 @@ and the devices:
 use rsz_core::End;
 use rsz_physics::types::{Operation, Scope};
 use rsz_physics::{VehicleCommand as C, rig::Rig};
-use rsz_vehicle_def::fiz::{CurrentCollector, EngineKind, SourceDetails, SourceKind};
+use rsz_vehicle_def::fiz::{CurrentCollector, EngineKind, SourceDetails, SourceKind, Start};
 
 let mut rig = Rig::new();
 rig.voltage = 3000.0; // of the wire
 let engine = rig.add_with("engine", |fiz| {
     fiz.engine.kind = EngineKind::ElectricSeriesMotor;
     fiz.control.main_positions = 1;
+    fiz.control.starts.ground_relay = Start::Automatic; // no need to reset it
     fiz.power.battery_voltage = 110.0;
     let (count, layout) = (2, 3);
     let (min_voltage, max_voltage) = (2000.0, 3600.0);
@@ -260,6 +261,58 @@ after the voltages of the pantographs, for the energy meter and the current each
 `tests/electrics.rs` compares five scenarios `tests/reference/electrics_*.txt` with the original and drives the locomotives and
 units of its tests. `controllers/differential.rs` puts 268 trains into random states and gives them one step or command after
 another; `differential.cpp` beside it does the same with the original, and both leave the same bits in every field.
+
+### The rest: doors, cabs, hits, derailments, the road
+
+- `src/doors/`: the doors in a step, folding ones with their rocking too, the steps, the locks, the permits by the driver and the
+  preset, the departure signal, the lamp of the closed doors;
+- `src/cab/`: which cab drives (`cab_activisation` and its automatic one), the reverser, a unit hauled dead, the horns, the
+  mirrors, the wipers (`update_wipers`, once a frame by the caller), the odometer, and a program of a controller (`plc`);
+- `src/commands/run.rs`: what a vehicle does with a command of the control cable, `SendCtrlToNext` having brought it;
+- `src/collisions/`: the hit of two vehicles as the original has it (`hit`) and past the buffers, with ends which crush, tear off
+  the draw gear and climb (`crush_hit`), a vehicle pushed off the track (`pushed`), all ways off the rails and the criteria for them
+  (`derail`), the buffer stops, and a vehicle put back and repaired (`rerail`, `repair_damage`);
+- `src/offtrack/`: the motion of a vehicle on the ground beside the track, and the contacts of two such bodies;
+- `src/security/`: the devices of `rsz-protection` in a vehicle: vigilance, SHP, radio-stop, train protection;
+- `src/load/`: the kinds of load, a step of its exchange (`loading_done`), the exchange a scenery asks for;
+- `src/road/`: road vehicles by the light model.
+
+```rust
+use rsz_core::End;
+use rsz_physics::cab::plc::Plc;
+use rsz_physics::fleet::Own;
+use rsz_physics::{Event, VehicleCommand as C, rig::Rig};
+
+/// A program which counts its cycles while the radio is on.
+#[derive(Clone, Debug, Default)]
+struct Counter(u32);
+impl Plc for Counter {
+    fn update(&mut self, vehicle: Own<'_>, _dt: f64) {
+        self.0 += u32::from(vehicle.state.cab.radio);
+    }
+    fn duplicate(&self) -> Box<dyn Plc> {
+        Box::new(self.clone())
+    }
+}
+
+let mut rig = Rig::new();
+let [standing, running] = ["standing", "running"].map(|name| rig.wagon(name));
+rig.vehicle_mut(standing).set_plc(Some(Box::new(Counter::default())));
+rig.vehicle_mut(running).state.body.velocity = 25.0; // 90 km/h into the one ahead
+rig.run(2.0);
+assert!(rig.state(running).couplers[End::Front].crush > 0.1);
+let events = rig.fleet.take_events();
+assert!(events.iter().any(|told| matches!(told.event, Event::Crushed { .. })));
+// the crane has been
+rig.fleet.command(running, C::Rerail).unwrap();
+```
+
+The caller gives a vehicle what the physics can't know: the buffer stop ahead for the frame (`track_ends[end].installation`), the
+ground for `offtrack::step`, the shape of the track for `check_derailment`, and the telegrams of the line for the protection.
+
+`tests/rest.rs` has the tests of the original for all this on trains of an installation, and compares 15 scenarios
+`tests/reference/others_*.txt` with the original: cabs, doors, vigilance, hits and derailments with the old, the new and the
+monitored models, the road.
 
 ### Writing a part
 
@@ -312,7 +365,16 @@ These look like mistakes and are kept, because trains and sceneries go by them:
 - The governor of a compressor stops those of the vehicles coupled next to its own too, but not of the whole unit.
 - `SwitchEPBrake` always tells that nothing changed, and the releaser works from the universal buttons only if all three have it.
 - The horns take no air, they only need some.
+- The current which comes to the last vehicle of a train through the cables is counted nowhere, and the voltages it is shared by
+  are cut to whole volts.
+- A battery switched off falls at once to the voltage of a run down one and stays there; that of a mechanical diesel is always
+  full.
+- The valves of the pantographs always tell that they were moved, and the master controller of series motors that it wasn't when
+  it goes up to the next position without resistors at once.
 - A command of the control cable no vehicle knows stays with the vehicle, waiting.
+- During an exchange of load asked for by a command, the status "loading" and "unloading" stand the wrong way round, and both
+  go at `LoadSpeed`. An overloaded wagon unloaded only in part is left with no more than its capacity.
+- The reverser of a rail bicycle turns its driver round too, and set back it doesn't stop at the rear cab.
 
 ## For whoever moves the vehicles
 
@@ -352,16 +414,63 @@ The keys of the messages and of the state of a vehicle, for the translations:
 | `physics.couplers.repaired` | a coupler was repaired | naprawiono sprzęg |
 | `physics.couplers.no_shared_control` | the vehicles can't be controlled together | pojazdy nie mogą pracować w ukrotnieniu |
 | `physics.electrics.lost_power` | no voltage for {0} s | brak napięcia od {0} s |
+| `physics.electrics.genset_running` | the generator set is running | agregat pracuje |
+| `physics.electrics.genset_stopped` | the generator set has stopped | agregat zatrzymany |
+| `physics.electrics.genset_out_of_fuel` | the generator set is out of fuel | brak paliwa w agregacie |
+| `physics.collision.collided` | hit another vehicle, {0} km/h apart in speed | zderzenie z innym pojazdem przy różnicy prędkości {0} km/h |
+| `physics.collision.inside` | put down {0} m inside another vehicle, not a hit | pojazd stoi {0} m wewnątrz innego, to nie zderzenie |
+| `physics.collision.crushed` | its end crushed at {0} km/h, {1} m deep, by {2} kN | zgnieciona czołownica przy {0} km/h, na {1} m, siłą {2} kN |
+| `physics.collision.crushed_on_road` | its end crushed {0} m deep on the road | zgnieciony na drodze na {0} m |
+| `physics.collision.rode_up` | rode up onto another vehicle at {0} km/h, the ends crushed by {1} m, buffers at {2} m and {3} m | wspiął się na inny pojazd przy {0} km/h, czoła zgniecione o {1} m, zderzaki na {2} m i {3} m |
+| `physics.collision.body_torn` | the body torn off its bogie at {0} km/h, crushed by {1} m of {2} m | nadwozie zerwane z wózka przy {0} km/h, zgniecione o {1} m z {2} m |
+| `physics.collision.pushed_off` | pushed off the track by {0} kN at {1} km/h, radius {2} m, Y/Q {3} | wypchnięty z toru siłą {0} kN przy {1} km/h, promień {2} m, Y/Q {3} |
+| `physics.collision.lifted_off` | lifted off the track by {0} kN at {1} km/h, radius {2} m, Y/Q {3} | uniesiony z toru siłą {0} kN przy {1} km/h, promień {2} m, Y/Q {3} |
+| `physics.collision.monitor_both_stay` | a hit at {0} km/h would crush the ends by {1} m and {2} m, {3} kN; both stay on the rails | zderzenie przy {0} km/h zgniotłoby czoła o {1} m i {2} m, {3} kN; oba zostają na szynach |
+| `physics.collision.monitor_rides_up` | a hit at {0} km/h would crush the ends by {1} m and {2} m, {3} kN; this one rides up | zderzenie przy {0} km/h zgniotłoby czoła o {1} m i {2} m, {3} kN; ten się wspina |
+| `physics.collision.monitor_ridden_over` | a hit at {0} km/h would crush the ends by {1} m and {2} m, {3} kN; the other one rides up | zderzenie przy {0} km/h zgniotłoby czoła o {1} m i {2} m, {3} kN; wspina się drugi |
+| `physics.collision.monitor_both_leave` | a hit at {0} km/h would crush the ends by {1} m and {2} m, {3} kN; both leave the rails | zderzenie przy {0} km/h zgniotłoby czoła o {1} m i {2} m, {3} kN; oba się wykolejają |
+| `physics.bufferstop.held` | hit a buffer stop at {0} km/h, it held: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | uderzenie w kozioł oporowy przy {0} km/h, wytrzymał: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.damaged` | damaged a buffer stop at {0} km/h: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | uszkodzony kozioł oporowy przy {0} km/h: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.rode_up` | rode up onto a buffer stop at {0} km/h: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | wjazd na kozioł oporowy przy {0} km/h: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.demolished` | demolished a buffer stop at {0} km/h: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | zniszczony kozioł oporowy przy {0} km/h: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.overrun` | pushed a buffer stop off the end of the track at {0} km/h: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | kozioł oporowy zepchnięty z końca toru przy {0} km/h: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.monitor_held` | a buffer stop hit at {0} km/h, it would hold: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | uderzenie w kozioł oporowy przy {0} km/h, wytrzymałby: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.monitor_damaged` | a buffer stop hit at {0} km/h, it would be damaged: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | uderzenie w kozioł oporowy przy {0} km/h, byłby uszkodzony: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.monitor_rode_up` | a buffer stop hit at {0} km/h, the vehicle would ride up onto it: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | uderzenie w kozioł oporowy przy {0} km/h, pojazd by na niego wjechał: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.monitor_demolished` | a buffer stop hit at {0} km/h, it would be demolished: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | uderzenie w kozioł oporowy przy {0} km/h, byłby zniszczony: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.monitor_overrun` | a buffer stop hit at {0} km/h, it would be pushed off the end of the track: crushed {1} m, {2} kN, slid {3} m, the vehicle crushed {4} m | uderzenie w kozioł oporowy przy {0} km/h, byłby zepchnięty z końca toru: ugięcie {1} m, {2} kN, przesunięcie {3} m, zgniot pojazdu {4} m |
+| `physics.bufferstop.crushed` | its end crushed by a buffer stop at {0} km/h, {1} m deep | czoło zgniecione o kozioł oporowy przy {0} km/h, na {1} m |
+| `physics.derailment.end_of_track` | ran off the end of the track at {0} km/h | zjechał z końca toru przy {0} km/h |
+| `physics.derailment.too_fast` | derailed by its speed, {0} km/h | wykolejony przez nadmierną prędkość, {0} km/h |
+| `physics.derailment.wrong_gauge` | derailed, the gauge of the track is another one, {0} km/h | wykolejony, niezgodny rozstaw szyn, {0} km/h |
+| `physics.derailment.wrong_track` | derailed, the track is of another kind, {0} km/h | wykolejony, niewłaściwy rodzaj toru, {0} km/h |
+| `physics.derailment.collision` | derailed in a collision, {0} km/h | wykolejony w zderzeniu, {0} km/h |
+| `physics.derailment.trailed_switch` | derailed on a switch run through, {0} km/h | wykolejony na rozprutej zwrotnicy, {0} km/h |
+| `physics.derailment.forked` | ran forked on a switch and derailed, {0} km/h | rozjechał się na zwrotnicy i wykoleił, {0} km/h |
+| `physics.derailment.at_switch` | derailed at a switch, {0} km/h | wykolejony na zwrotnicy, {0} km/h |
+| `physics.derailment.flank` | derailed by a hit from the side, {0} km/h | wykolejony uderzeniem z boku, {0} km/h |
+| `physics.derailment.pulled_off` | pulled off the track by a derailed vehicle | ściągnięty z toru przez wykolejony pojazd |
+| `physics.derailment.road_wreck` | wrecked on the road, {0} km/h | rozbity na drodze, {0} km/h |
+| `physics.derailment.off_rails` | the wheels climbed the rail: {0} km/h, radius {1} m, cant {2} mm, {3} m/s2, unloading {4}, Y/Q {5} | koła wspięły się na szynę: {0} km/h, promień {1} m, przechyłka {2} mm, {3} m/s2, odciążenie {4}, Y/Q {5} |
+| `physics.derailment.overturned` | overturned: {0} km/h, radius {1} m, cant {2} mm, {3} m/s2, unloading {4}, Y/Q {5} | przewrócony: {0} km/h, promień {1} m, przechyłka {2} mm, {3} m/s2, odciążenie {4}, Y/Q {5} |
+| `physics.derailment.monitor_off_rails` | its wheels would climb the rail, with the numbers of `off_rails` | koła wspięłyby się na szynę, z liczbami jak w `off_rails` |
+| `physics.derailment.monitor_overturned` | it would overturn, with the numbers of `off_rails` | przewróciłby się, z liczbami jak w `off_rails` |
+| `physics.derailment.held_back` | it would derail, but goes within the limit of its track, with the numbers of `off_rails` | wykoleiłby się, ale jedzie w granicach prędkości toru, z liczbami jak w `off_rails` |
+| `physics.derailment.buckled_with_curve` | derailed by a buckled track, a bend of {0} m with the curve | wykolejony na wyboczonym torze, wygięcie {0} m zgodne z łukiem |
+| `physics.derailment.buckled_against_curve` | derailed by a buckled track, a bend of {0} m against the curve | wykolejony na wyboczonym torze, wygięcie {0} m przeciwne do łuku |
 
 ## Missing
 
 - The parts A to E, 185 functions of the original at the time of writing. `rsz_physics::unported()` lists them by file and
   name, and can't go out of date; `Fleet::take_unported()` tells which of them a run asked for. Until they are written:
-  - A, B, C: no vehicle moves by its own power, no circuit, battery, pantograph or engine works;
-  - E: no doors, cabs, horns or wipers; vehicles which meet push each other by their buffers, but nothing breaks or derails by
-    a hit; no buffer stops, no vigilance device, no motion off the track.
-- The commands of the control cable are sent and wait, but vehicles don't do them before `commands/run.rs` is written.
+  - C: the diesel and the steam engines are being finished;
+- The sentence of the caller about why a vehicle derailed: the original logs it, a `Message` has no place for it.
+- Of the traction nothing of the original. A chopper isn't there because the original has none; it has the `TUHEX` regulator of
+  the brake of the EW58. Two of its ignored tests fail as long as `body/adhesion.rs` gives the wheelsets the shares of the force
+  otherwise than the original does: `the_main_circuits_of_sm41_sp32_and_st43` (a part of the power of the SM41) and
+  `at_the_limit_of_adhesion_...` of the ST44.
 - Of the air and the brakes: the log of the blending the original writes to `MEDLOGS/`, if there is such a folder (its figures
   are in `air.brakes.consist_blending`).
-- The programmable controller of a vehicle (`m_plc`): the original has the field, but nothing ever gives it a program.
+- A program for the programmable controller of a vehicle (`m_plc`): `Vehicle::set_plc` takes one through the trait `cab::plc::Plc`,
+  but nothing gives it any, as in the original, and a snapshot doesn't contain it.
 - A difference between two snapshots, for the network. A snapshot is whole, about 5 kB a vehicle.

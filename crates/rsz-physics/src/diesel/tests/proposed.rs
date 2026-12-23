@@ -195,9 +195,17 @@ fn from_a_dark_cab_to_the_first_position_which_moves_it() {
         }
         seconds
     };
-    assert!(until(&mut bench, 60, &|bench| bench.state().diesel.oil_pump.pressure >= least) < 15);
+    assert!(
+        until(&mut bench, 60, &|bench| bench.state().diesel.oil_pump.pressure
+            >= least)
+            < 15
+    );
     bench.main_switch(true);
-    assert!(until(&mut bench, 60, &|bench| bench.is_running() && bench.rpm() >= 490.0) < 15);
+    assert!(
+        until(&mut bench, 60, &|bench| bench.is_running()
+            && bench.rpm() >= 490.0)
+            < 15
+    );
     bench.drive(10);
     assert!(bench.state().diesel.governor.engaged);
     near(bench.rpm(), 496.0, 0.01);
@@ -212,13 +220,29 @@ fn from_a_dark_cab_to_the_first_position_which_moves_it() {
 
     // the pressure switch keeps the line contactors open over 2 bar in the cylinders
     bench.release_brakes();
-    assert!(until(&mut bench, 300, &|bench| bench.state().air.brakes.cylinder_pressure < 2.0) < 60);
+    assert!(
+        until(&mut bench, 300, &|bench| bench
+            .state()
+            .air
+            .brakes
+            .cylinder_pressure
+            < 2.0)
+            < 60
+    );
     bench.forward();
     bench.drive(30);
 
     // position 1: the contactors close, and there is no power yet
     bench.notch(1);
-    assert!(until(&mut bench, 30, &|bench| bench.state().traction.main.contactors.closed) <= 2);
+    assert!(
+        until(&mut bench, 30, &|bench| bench
+            .state()
+            .traction
+            .main
+            .contactors
+            .closed)
+            <= 2
+    );
     bench.drive(3);
     assert_eq!(bench.state().traction.force, 0.0);
     near(bench.speed(), 0.0, 1e-5);

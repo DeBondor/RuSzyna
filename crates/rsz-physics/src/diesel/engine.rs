@@ -300,9 +300,7 @@ fn governor_fill(definition: &VehicleDefinition, state: &VehicleState, fill: f64
         fill = 0.0;
     }
     // under the idle revolutions, with some fill on the position: all of it
-    if revolutions < engine.governor_min
-        && resistors(definition, state.controllers.main).resistance > 0.001
-    {
+    if revolutions < engine.governor_min && resistors(definition, state.controllers.main).resistance > 0.001 {
         fill = 1.0;
     }
     fill
@@ -371,19 +369,12 @@ pub fn electric_fuel(turn: &mut Turn<'_, '_>, dt: f64) {
     let own = turn.own();
     let (definition, state) = (own.definition, own.state);
     let engine = &definition.fiz.diesel;
-    let map = EngineMap::new(
-        &definition.fiz.diesel_electric.governor,
-        &state.diesel.governor,
-    );
+    let map = EngineMap::new(&definition.fiz.diesel_electric.governor, &state.diesel.governor);
     let governed = state.diesel.governor.engaged && state.traction.main.line_breaker.closed;
     // [l/s]
     let rate = if governed && map.has_fuel_map() {
         // by the map of the engine, at its rack and revolutions
-        map.fuel_rate(
-            state.diesel.governor.rack,
-            60.0 * state.traction.revolutions,
-        ) / 3600.0
-            / FUEL_DENSITY
+        map.fuel_rate(state.diesel.governor.rack, 60.0 * state.traction.revolutions) / 3600.0 / FUEL_DENSITY
     } else if governed {
         // with the balance of the moments the engine's own power is known; idling is the least it burns running
         max(

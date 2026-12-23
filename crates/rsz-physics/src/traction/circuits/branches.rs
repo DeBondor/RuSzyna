@@ -218,11 +218,10 @@ impl TractionCircuitState {
             return;
         }
         let mut bridge = 0.0;
-        let pairs = self
-            .currents
-            .chunks_exact(2)
-            .zip(self.temperatures.chunks_exact(2));
-        for ((currents, temperatures), closed) in pairs.zip(closed.chunks_exact(2)) {
+        let (currents, _) = self.currents.as_chunks::<2>();
+        let (temperatures, _) = self.temperatures.as_chunks::<2>();
+        let (closed, _) = closed.as_chunks::<2>();
+        for ((currents, temperatures), closed) in currents.iter().zip(temperatures).zip(closed) {
             // a pair with a branch open, running on part of the motors, has no bridge
             if closed.contains(&false) {
                 continue;

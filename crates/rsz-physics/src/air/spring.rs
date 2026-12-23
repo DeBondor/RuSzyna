@@ -22,13 +22,21 @@ pub(super) fn update_spring_brake(
     main_pipe: &mut TrainPipe,
 ) {
     // a bypass holds the spring back by the pressure of the cylinders, so that both don't brake at once
-    let bypass = if config.valve_pneumatic_area > 0.0 { brakes.cylinder_pressure } else { 0.0 };
+    let bypass = if config.valve_pneumatic_area > 0.0 {
+        brakes.cylinder_pressure
+    } else {
+        0.0
+    };
     let spring = &mut brakes.spring;
     if spring.activate {
         let flow = pf(bypass, spring.pressure, config.valve_on_area);
         spring.cylinder.flow(-flow);
     } else {
-        let set = if spring.connected { config.max_set_pressure } else { 0.0 };
+        let set = if spring.connected {
+            config.max_set_pressure
+        } else {
+            0.0
+        };
         let wanted = min(max(set, bypass), main_pipe.reservoir.pressure());
         let flow = pf(wanted, spring.pressure, config.valve_off_area);
         spring.cylinder.flow(-flow);
@@ -39,7 +47,11 @@ pub(super) fn update_spring_brake(
     if spring.pressure > config.reset_pressure {
         spring.ready = true;
     }
-    let threshold = if spring.active { config.pressure_off } else { config.pressure_on };
+    let threshold = if spring.active {
+        config.pressure_off
+    } else {
+        config.pressure_on
+    };
     spring.active = spring.pressure < threshold;
     spring.release = false;
     spring.cylinder.act();

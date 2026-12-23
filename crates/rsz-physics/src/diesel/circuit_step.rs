@@ -23,7 +23,11 @@ use crate::types::TWO_PI;
 
 /// The angular speed of each motor \[rad/s\] in the direction it drives in: with the adhesion of each wheelset that of its
 /// own one, else that of the wheels together (`dieselCircuitMotorSpeeds`).
-fn motor_speeds(definition: &VehicleDefinition, state: &VehicleState, circuit: &CircuitView<'_>) -> [f64; MAX_MOTORS] {
+fn motor_speeds(
+    definition: &VehicleDefinition,
+    state: &VehicleState,
+    circuit: &CircuitView<'_>,
+) -> [f64; MAX_MOTORS] {
     let mut omega = [0.0; MAX_MOTORS];
     // rolling against the reverser the motors turn backwards; with the reverser in neutral they take no current anyway
     let direction = match state.controllers.direction_absolute {
@@ -134,10 +138,7 @@ pub fn electric_circuit_step(turn: &mut Turn<'_, '_>, dt: f64) {
         *rpm = rows::generator(definition, state, position).rpm;
     }
     let engine = EngineView {
-        map: EngineMap::new(
-            &definition.fiz.diesel_electric.governor,
-            &state.diesel.governor,
-        ),
+        map: EngineMap::new(&definition.fiz.diesel_electric.governor, &state.diesel.governor),
         governor: &state.diesel.governor,
         position_revolutions: &position_revolutions[..=last],
     };
@@ -164,10 +165,7 @@ pub fn electric_circuit_step(turn: &mut Turn<'_, '_>, dt: f64) {
     let tripped = view.is_overcurrent_tripped();
     let (shares, force) = wheelset_forces(definition, &view, &motor_omega);
     let mut shares_given = shares;
-    let divisor = view.share_force(
-        &mut shares_given,
-        state.controllers.disconnector.powered_axles,
-    );
+    let divisor = view.share_force(&mut shares_given, state.controllers.disconnector.powered_axles);
 
     state.traction.motor_current = current;
     state.traction.engine_voltage = voltage;
@@ -177,7 +175,8 @@ pub fn electric_circuit_step(turn: &mut Turn<'_, '_>, dt: f64) {
     // an overcurrent relay of the circuit shows as the fuse; it drops out with the controller back at 0, and takes the fuse
     // with it only when it was the one which blew it
     if tripped {
-        state.traction.fuse_blown_by_circuit = state.traction.fuse_blown_by_circuit || !state.traction.fuse_blown;
+        state.traction.fuse_blown_by_circuit =
+            state.traction.fuse_blown_by_circuit || !state.traction.fuse_blown;
         traction::fuse_off(turn);
     } else if was_tripped && state.traction.fuse_blown_by_circuit {
         state.traction.fuse_blown = false;

@@ -53,9 +53,9 @@ pub use engine::{electric_fuel, engine_traction_force, update, update_engine_rev
 pub use guard::emergency_excitation_switch;
 pub use heat::{cooling_switch, heat_set};
 pub use pumps::{
-    fuel_pump_switch, fuel_pump_switch_off, oil_pump_switch, oil_pump_switch_off,
-    water_circuits_link_switch, water_heater_breaker_switch, water_heater_switch, water_pump_breaker_switch,
-    water_pump_switch, water_pump_switch_off,
+    fuel_pump_switch, fuel_pump_switch_off, oil_pump_switch, oil_pump_switch_off, water_circuits_link_switch,
+    water_heater_breaker_switch, water_heater_switch, water_pump_breaker_switch, water_pump_switch,
+    water_pump_switch_off,
 };
 pub use revolutions::electric_target_revolutions;
 pub use steam::steam_traction_force;

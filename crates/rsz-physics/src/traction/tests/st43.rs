@@ -318,7 +318,7 @@ fn a_fuse_blown_by_something_else_than_the_overcurrent_relays_stays_blown() {
     let Some(mut train) = locomotive() else { return };
     train.hold(0.0, 1.0);
     assert!(!train.engine().traction.fuse_blown);
-    train.turn(|turn| fuse_off(turn));
+    train.turn(fuse_off);
     train.hold(0.0, 1.0);
     assert!(train.engine().traction.fuse_blown);
     assert!(!groups(train.engine()).groups.is_any_tripped());

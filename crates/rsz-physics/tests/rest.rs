@@ -20,10 +20,10 @@ mod bufferstops;
 mod cabs;
 #[path = "rest/collisions.rs"]
 mod collisions;
-#[path = "rest/common.rs"]
-mod common;
 #[path = "rest/commands.rs"]
 mod commands;
+#[path = "rest/common.rs"]
+mod common;
 #[path = "rest/derailments.rs"]
 mod derailments;
 #[path = "rest/doors.rs"]
