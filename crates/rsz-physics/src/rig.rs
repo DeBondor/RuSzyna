@@ -133,21 +133,27 @@ impl Rig {
 
     /// Joins all vehicles which stand next to each other. Returns how many pairs were joined.
     pub fn join_all(&mut self, couplings: Couplings) -> usize {
-        let pairs: Vec<(Place, Place)> = self.places.windows(2).map(|pair| (pair[0], pair[1])).collect();
-        pairs
-            .into_iter()
-            .filter(|(ahead, behind)| {
-                let joining = Joining {
-                    end: ahead.end(false),
-                    other: behind.vehicle,
-                    other_end: behind.end(true),
-                    couplings,
-                    enforce: true,
-                    audible: false,
-                };
-                self.fleet.join(ahead.vehicle, &joining)
-            })
-            .count()
+        (1..self.places.len()).filter(|behind| self.join_at(*behind, couplings)).count()
+    }
+
+    /// Joins the last vehicle with the one before it.
+    pub fn join_last(&mut self, couplings: Couplings) -> bool {
+        self.join_at(self.places.len().saturating_sub(1), couplings)
+    }
+
+    /// Joins the vehicle at a place of the line with the one ahead of it.
+    fn join_at(&mut self, behind: usize, couplings: Couplings) -> bool {
+        let ahead = behind.checked_sub(1).and_then(|ahead| self.places.get(ahead));
+        let (Some(ahead), Some(behind)) = (ahead, self.places.get(behind)) else { return false };
+        let joining = Joining {
+            end: ahead.end(false),
+            other: behind.vehicle,
+            other_end: behind.end(true),
+            couplings,
+            enforce: true,
+            audible: false,
+        };
+        self.fleet.join(ahead.vehicle, &joining)
     }
 
     /// Gives all vehicles a speed forwards \[m/s\].

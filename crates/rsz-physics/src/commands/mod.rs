@@ -115,6 +115,8 @@ pub enum VehicleCommand {
     UniversalResetButton { button: u8, scope: Scope },
     /// Damaged motors taken out.
     CutOffEngine,
+    /// The line contactors held open, by the switch of the line breaker held in its off position (`lineContactors.ForceOpen`).
+    ForceLineContactorsOpen { on: bool },
     /// A part of the motors taken out by its switch.
     EmergencyMotorsSwitch { on: bool },
     /// Where a dual-mode vehicle takes its power from.
@@ -145,8 +147,12 @@ pub enum VehicleCommand {
     ConverterSwitch { on: bool, scope: Scope },
     /// The switch of the converter in the vehicle itself, of a converter which has one.
     ConverterLocalSwitch { on: bool },
+    /// The overload relay of the converter tripped (`converter.Overload()`); [`Self::RelayReset`] lets it in again.
+    ConverterOverload,
     /// The heating of the train.
     HeatingSwitch { on: bool, scope: Scope },
+    /// The heating of this vehicle allowed, without its switch (`trainHeating.Allow()`).
+    AllowHeating { on: bool },
     /// The generator set.
     GensetSwitch { on: bool, scope: Scope },
     /// The fuel in the tank of the generator set \[l\].
@@ -159,6 +165,9 @@ pub enum VehicleCommand {
     DropAllPantographs { on: bool, scope: Scope },
     /// The small compressor which fills the reservoir of the pantographs.
     PantographCompressorSwitch { on: bool },
+    /// The cock of the reservoir of the pantographs: to the main reservoir, or to the small compressor
+    /// (`ConnectToMainReservoir`).
+    PantographsToMainReservoir { on: bool },
     /// The lights of the compartments.
     CompartmentLightsSwitch { on: bool, scope: Scope },
     /// The off button of the lights of the compartments.
@@ -250,6 +259,10 @@ pub enum VehicleCommand {
     SpringBrakeShutOff { on: bool },
     /// The spring brake released by hand.
     SpringBrakeRelease,
+    /// The spring brake switched off whatever holds it, as the driver of the program does (`ReleaseSpringBrake`).
+    ReleaseSpringBrake,
+    /// The main reservoir filled to a pressure \[bar\], a help of the debug mode (`fillcompressor`).
+    FillMainReservoir { pressure: f64 },
     /// The compressor.
     CompressorSwitch { on: bool, scope: Scope },
     /// The switch of the compressor in the vehicle itself.

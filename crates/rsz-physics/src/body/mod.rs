@@ -7,7 +7,7 @@
 //! - [`braking`]: the force of the shoes at the wheels,
 //! - [`adhesion`]: what the rails take of the forces, and the slip,
 //! - [`sleep`]: a vehicle at rest is not stepped,
-//! - [`sand`], [`damage`], [`kinematic`].
+//! - [`sand`], [`damage`], [`kinematic`], [`pulse`].
 //!
 //! The order all of this is called in is in [`crate::step`].
 
@@ -16,6 +16,7 @@ pub mod braking;
 pub mod damage;
 pub mod kinematic;
 pub mod mass;
+pub mod pulse;
 pub mod resistance;
 pub mod sand;
 pub mod sleep;

@@ -11,6 +11,7 @@ use rsz_core::{ByEnd, End, Rng, VehicleId};
 use rsz_vehicle_def::fiz::{Couplings, HandleKind, LocalBrakeKind, Start};
 use serde::{Deserialize, Serialize};
 
+use crate::air::state::PipeKind;
 use crate::air::{levers, load_setting};
 use crate::body::mass;
 use crate::commands::PendingCommand;
@@ -33,6 +34,9 @@ pub struct Individual {
     pub pipe_high_pressure: f64,
     /// The pressure of the full service brake \[bar\] (`PipeLowPressure`).
     pub pipe_low_pressure: f64,
+    /// The ratio of the levers of the brake rigging with the load setting on empty and on loaded (`BrakeCylMult[1]`, `[2]`):
+    /// of the definition, unless the scenery puts a wagon down with worn ones.
+    pub lever_ratios: [f64; 2],
 }
 
 impl Individual {
@@ -45,6 +49,7 @@ impl Individual {
             brake_delay_factors: [1.0; 4],
             pipe_high_pressure: if brakes.pipe_pressure_given { brakes.pipe_high_pressure } else { drawn },
             pipe_low_pressure: brakes.pipe_low_pressure,
+            lever_ratios: [brakes.cylinders.lever_ratio[1], brakes.cylinders.lever_ratio[2]],
         }
     }
 
@@ -171,6 +176,25 @@ impl Vehicle {
     /// The definition it shares with the others of its kind.
     pub fn definition(&self) -> &Arc<VehicleDefinition> {
         &self.definition
+    }
+
+    /// The air let out of the distributor and out of the pipes, as a scenery puts down a wagon which stood for long
+    /// (`E` of its brake settings); with `reservoirs` that of the main reservoir and of the pantographs too (`Q`).
+    pub fn drain(&mut self, reservoirs: bool) {
+        self.state.air.brakes.distributor.empty();
+        for pipe in [PipeKind::Brake, PipeKind::Main] {
+            let pipe = self.state.air.pipe_mut(pipe);
+            pipe.reservoir.fill(0.0);
+            if reservoirs {
+                pipe.pressure = 0.0;
+            }
+        }
+        if reservoirs {
+            let pantographs = &mut self.state.electrics.pantograph_air;
+            pantographs.volume = 0.1;
+            pantographs.pressure = 0.0;
+            self.state.air.supply.compressed_volume = 0.0;
+        }
     }
 
     /// The definition and the state at once.

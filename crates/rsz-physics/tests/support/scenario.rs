@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The scenarios of tools/cpp-reference (its README.md has the format), as far as they are read before the run: the operations
+//! come from the `.ops.csv` the run wrote.
+
+use std::path::Path;
+
+use rsz_core::VehicleId;
+use rsz_dynamics::derailment::TrackDamage;
+use rsz_dynamics::weather::plain_friction;
+use rsz_physics::rig::Rig;
+use rsz_physics::settings::{CollisionModel, CouplerModel, DerailmentModel, Settings};
+use rsz_physics::{Driver, FrameTime, Placement};
+use rsz_vehicle_def::fiz::Couplings;
+
+/// A vehicle of a scenario.
+pub struct Order {
+    pub path: String,
+    pub name: String,
+    keys: Vec<(String, String)>,
+}
+
+impl Order {
+    fn key(&self, wanted: &str) -> Option<&str> {
+        self.keys.iter().find(|(key, _)| key == wanted).map(|(_, value)| value.as_str())
+    }
+
+    fn number(&self, wanted: &str) -> f64 {
+        self.key(wanted).map_or(0.0, number)
+    }
+}
+
+/// A scenario.
+pub struct Scenario {
+    pub frame: FrameTime,
+    pub duration: f64,
+    pub every: u64,
+    pub settings: Settings,
+    pub orders: Vec<Order>,
+    around: Vec<(String, Vec<String>)>,
+    friction: Friction,
+}
+
+/// Of the rails.
+#[derive(Clone, Copy)]
+pub struct Friction {
+    /// Of the track.
+    pub track: f32,
+    /// By the weather, without `physics.weather`.
+    pub weather: f32,
+}
+
+/// A number, or a word for one.
+pub fn number(word: &str) -> f64 {
+    match word {
+        "on" | "yes" => 1.0,
+        "off" | "no" => 0.0,
+        word => word.parse().unwrap_or_else(|_| panic!("not a number: {word}")),
+    }
+}
+
+fn pair(word: &str) -> (String, String) {
+    // a key alone is one which is on
+    let (key, value) = word.split_once('=').unwrap_or((word, "1"));
+    (key.to_owned(), value.to_owned())
+}
+
+impl Scenario {
+    pub fn read(path: &Path) -> Self {
+        let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let mut scenario = Self {
+            frame: FrameTime { dt: 0.01, steps: 2 },
+            duration: 60.0,
+            every: 5,
+            settings: Settings::default(),
+            orders: Vec::new(),
+            around: Vec::new(),
+            friction: Friction { track: 0.25, weather: 1.0 },
+        };
+        for line in text.lines() {
+            let line = line.split('#').next().unwrap_or_default();
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let Some((first, rest)) = words.split_first() else { continue };
+            match *first {
+                "step" => scenario.frame.dt = number(rest[0]),
+                "iterations" => scenario.frame.steps = number(rest[0]) as u32,
+                "duration" => scenario.duration = number(rest[0]),
+                "every" => scenario.every = number(rest[0]) as u64,
+                "setting" => scenario.setting(&pair(rest[0])),
+                "track" | "voltage" | "weather" => {
+                    scenario.around.push(((*first).to_owned(), rest.iter().map(|word| (*word).to_owned()).collect()));
+                }
+                "vehicle" => scenario.order(rest, None),
+                "vehicles" => {
+                    for count in 1..=number(rest[0]) as usize {
+                        scenario.order(&rest[1..], Some(count));
+                    }
+                }
+                // the dice of the original aren't ours, and the operations come from the run
+                _ => {}
+            }
+        }
+        scenario
+    }
+
+    fn order(&mut self, words: &[&str], count: Option<usize>) {
+        let keys: Vec<(String, String)> = words[1..].iter().map(|word| pair(word)).collect();
+        let place = self.orders.len() + 1;
+        let mut order = Order { path: words[0].to_owned(), name: String::new(), keys };
+        let name = order.key("name").map_or_else(|| format!("v{place}"), str::to_owned);
+        order.name = count.map_or(name.clone(), |count| format!("{name}{count}"));
+        self.orders.push(order);
+    }
+
+    fn setting(&mut self, (key, value): &(String, String)) {
+        let on = matches!(value.as_str(), "yes" | "1" | "on");
+        let settings = &mut self.settings;
+        match key.as_str() {
+            "physics.collisions" => {
+                settings.collisions = match value.as_str() {
+                    "old" => CollisionModel::Old,
+                    "monitor" => CollisionModel::Monitor,
+                    _ => CollisionModel::Physical,
+                }
+            }
+            "physics.derailment" => {
+                settings.derailment = match value.as_str() {
+                    "off" => DerailmentModel::Off,
+                    "old" => DerailmentModel::Old,
+                    "monitor" => DerailmentModel::Monitor,
+                    _ => DerailmentModel::Physical,
+                }
+            }
+            "couplerphysics" => settings.couplers = if on { CouplerModel::All } else { CouplerModel::Linear },
+            "physics.weather" => settings.weather.enabled = on,
+            "physics.sleepheld" => settings.rest_when_held = on,
+            "physics.pipewake" => settings.pipe_wake = number(value),
+            "crashdamage" => settings.crash_damage = on,
+            key => panic!("no setting {key} here"),
+        }
+    }
+
+    /// The vehicles of the scenario on a line, with the names of theirs.
+    pub fn rig(&mut self, installation: &Path) -> (Rig, Vec<(String, VehicleId)>) {
+        let mut rig = Rig::with(self.settings.clone(), 1);
+        for (what, words) in std::mem::take(&mut self.around) {
+            self.change(&mut rig, &what, &words);
+        }
+        self.friction_of(&mut rig);
+        let mut names = Vec::new();
+        for order in &self.orders {
+            let definition = super::definition(installation, &order.path).unwrap_or_else(|error| panic!("{error}"));
+            let turned = order.key("reversed").is_some_and(|word| number(word) != 0.0);
+            let speed = order.number("speed") / 3.6;
+            let (load, amount) = order.key("load").and_then(|load| load.split_once(':')).unwrap_or(("", "0"));
+            let ready = order.key("ready").map_or(speed != 0.0, |word| number(word) != 0.0);
+            let cab = order.number("cab") as i32;
+            let placement = Placement {
+                velocity: if turned { -speed } else { speed },
+                cab,
+                ready,
+                load: load.to_owned(),
+                amount: number(amount) as f32,
+                ..Placement::default()
+            };
+            let id = rig.add(&order.name, definition, &placement, order.number("gap"), turned);
+            let driver = (cab != 0).then_some(Driver { person: true, primary: true });
+            rig.fleet.set_driver(id, driver);
+            let couplings = Couplings(order.number("coupling") as u32);
+            if couplings != Couplings(0) {
+                rig.join_last(couplings);
+            }
+            names.push((order.name.clone(), id));
+        }
+        (rig, names)
+    }
+
+    fn friction_of(&self, rig: &mut Rig) {
+        rig.track.friction_dry = f64::from(self.friction.track);
+        rig.track.friction = plain_friction(self.friction.track, 1.0, self.friction.weather);
+    }
+
+    /// A line `track`, `voltage` or `weather`, before the run or in it.
+    pub fn change(&mut self, rig: &mut Rig, what: &str, words: &[String]) {
+        if what == "voltage" {
+            rig.voltage = number(&words[0]);
+            return;
+        }
+        for word in words {
+            let (key, value) = pair(word);
+            let value = number(&value);
+            match format!("{what}.{key}").as_str() {
+                "track.friction" => self.friction.track = value as f32,
+                "track.dHtrack" => rig.shape.slope = value,
+                "track.R" => rig.shape.radius = value,
+                "track.dHrail" => rig.shape.superelevation = value,
+                "track.Width" => rig.track.width = value,
+                "track.Velmax" => rig.track.max_speed = value,
+                "track.QualityFlag" => rig.track.quality = value as i32,
+                "track.DamageFlag" => rig.track.damage = TrackDamage(value as i32),
+                "track.snow" => rig.track.snow = value,
+                "track.snow_density" => rig.track.snow_density = value,
+                "weather.temperature" => {
+                    rig.weather.temperature = value;
+                    rig.fleet.settings_mut().air_temperature = value as f32;
+                }
+                "weather.factor" => self.friction.weather = value as f32,
+                "weather.rain" => rig.weather.rain = value,
+                "weather.snow" => rig.weather.snow = value,
+                "weather.wind_along" => rig.weather.wind_along = value,
+                "weather.wind_across" => rig.weather.wind_across = value,
+                key => panic!("{key} isn't here yet"),
+            }
+        }
+        self.friction_of(rig);
+    }
+}

@@ -101,6 +101,9 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
             traction::universal_reset_button(turn, index(button, UNIVERSAL_BUTTONS, "reset button")?, scope)
         }
         C::CutOffEngine => traction::cut_off_engine(turn),
+        C::ForceLineContactorsOpen { on } => {
+            set(&mut turn.state_mut().traction.main.contactors.forced_open, on)
+        }
         C::EmergencyMotorsSwitch { on } => traction::emergency_motors_switch(turn, on),
         C::TractionModeSwitch { mode, scope } => traction::traction_mode_switch(turn, mode, scope),
         C::DynamicBrakeSwitch { on } => traction::dynamic_brake_switch(turn, on),
@@ -126,7 +129,9 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::MainSwitch { on, scope } => electrics::main_switch(turn, on, scope),
         C::ConverterSwitch { on, scope } => electrics::converter_switch(turn, on, scope),
         C::ConverterLocalSwitch { on } => set(&mut turn.state_mut().electrics.converter.allowed_locally, on),
+        C::ConverterOverload => set(&mut turn.state_mut().electrics.converter.overloaded, true),
         C::HeatingSwitch { on, scope } => electrics::heating_switch(turn, on, scope),
+        C::AllowHeating { on } => set(&mut turn.state_mut().electrics.heating.allowed, on),
         C::GensetSwitch { on, scope } => electrics::genset_switch(turn, on, scope),
         C::GensetFuel { litres } => electrics::genset_fuel(turn, finite(litres, "fuel")?),
         C::OperatePantographValve { end, operation, scope } => {
@@ -138,6 +143,9 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::DropAllPantographs { on, scope } => electrics::drop_all_pantographs(turn, on, scope),
         C::PantographCompressorSwitch { on } => {
             set(&mut turn.state_mut().electrics.pantograph_air.compressor_running, on)
+        }
+        C::PantographsToMainReservoir { on } => {
+            set(&mut turn.state_mut().electrics.pantograph_air.connected_to_main, on)
         }
         C::CompartmentLightsSwitch { on, scope } => electrics::compartment_lights_switch(turn, on, scope),
         C::CompartmentLightsSwitchOff { on, scope } => electrics::compartment_lights_switch_off(turn, on, scope),
@@ -213,6 +221,12 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::SpringBrakeActivate { on } => air::spring_brake_activate(turn, on),
         C::SpringBrakeShutOff { on } => air::spring_brake_shut_off(turn, on),
         C::SpringBrakeRelease => air::spring_brake_release(turn),
+        C::ReleaseSpringBrake => set(&mut turn.state_mut().air.brakes.spring.activate, false),
+        C::FillMainReservoir { pressure } => {
+            let volume = turn.definition().fiz.air.main_reservoir_volume;
+            let pressure = finite(pressure, "pressure of the reservoir")?.clamp(0.0, 20.0);
+            set(&mut turn.state_mut().air.supply.compressed_volume, pressure * volume)
+        }
         C::CompressorSwitch { on, scope } => air::compressor_switch(turn, on, scope),
         C::CompressorLocalSwitch { on } => set(&mut turn.state_mut().air.supply.compressor.allowed_locally, on),
         C::ChangeCompressorPreset { change, scope } => air::change_compressor_preset(turn, change, scope),
@@ -275,7 +289,13 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
             turn.emit(Event::LoadExchanged);
             Ok(true)
         }
-        C::AcknowledgeLoadExchange => set(&mut turn.state_mut().load.exchange, LoadExchange::NONE),
+        C::AcknowledgeLoadExchange => {
+            // the exchange itself goes on
+            let exchange = &mut turn.state_mut().load.exchange;
+            let was = exchange.has(LoadExchange::FINISHED);
+            exchange.remove(LoadExchange::FINISHED);
+            Ok(was)
+        }
 
         // the cab
         C::CabActivisation { enforce } => cab::cab_activisation(turn, enforce),

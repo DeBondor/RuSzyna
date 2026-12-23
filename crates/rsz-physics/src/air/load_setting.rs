@@ -19,7 +19,7 @@ pub fn inc_brake_mult(definition: &VehicleDefinition, state: &mut VehicleState) 
     let has_medium = definition.fiz.brakes.max_cylinder_pressure.medium > 0.0;
     brakes.load_setting = if has_medium && brakes.load_setting == 1 { 2 } else { 3 };
     // the ratio of the loaded setting comes with the half loaded one already, as in the original
-    let loaded = definition.fiz.brakes.cylinders.lever_ratio[2];
+    let loaded = state.individual.lever_ratios[1];
     if loaded > 0.0 {
         brakes.lever_ratio = loaded;
     }
@@ -34,7 +34,7 @@ pub fn dec_brake_mult(definition: &VehicleDefinition, state: &mut VehicleState) 
     }
     let has_medium = definition.fiz.brakes.max_cylinder_pressure.medium > 0.0;
     brakes.load_setting = if has_medium && brakes.load_setting == 3 { 2 } else { 1 };
-    let empty = definition.fiz.brakes.cylinders.lever_ratio[1];
+    let empty = state.individual.lever_ratios[0];
     if empty > 0.0 {
         brakes.lever_ratio = empty;
     }
