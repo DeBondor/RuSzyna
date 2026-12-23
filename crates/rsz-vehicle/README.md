@@ -17,6 +17,10 @@ the caller carries it out. The only file it reads and writes is that of the odom
   names of the submodels, and which couplers, hoses, lamps and boards are shown. A renderer and the people who get in use the same.
 - `load`, `destination`, `lights`, `odometer`, `smoke`, `snow_wake`, `joints`, `shake`, `driver_figure` and `universal_drag` are
   the small models beside it.
+- The antennas of the train protection go along under every vehicle which has one: they give its protection what the points beside
+  the line say (`rsz_track::wayside`), set off the events of those points, and ask the radio block centre of an ETCS every 2 s.
+- Vehicles on the lanes of the newer roads keep to the middle of them; `road_users` shows them to `rsz_track::road::Roads`, and those
+  of a spawn point are put on the road and taken off it by turns.
 - `world::network` gives the place, the levels and the switches of a vehicle in few numbers, shows a train another machine moves,
   and hands a whole train over. `snapshot` and `restore` keep the whole world.
 
@@ -36,7 +40,7 @@ let placed = world.place_trainset(&mut network, trainset, &mut stock, &mut odome
 
 // a frame
 wires.update(dt, &mut opened);
-let mut around = Surroundings::of(&mut network, &mut wires); // and the weather, the ground, who watches
+let mut around = Surroundings::of(&mut network, &mut wires); // and the weather, the ground, the track points, who watches
 world.begin(&mut around, frame);
 for id in world.ids() {
     if let Some(time) = world.prepare(id, around.network, frame) {
@@ -56,6 +60,12 @@ What the caller has to do with it:
   may have for it (`<vehicle>:derailed`, `<track>:bufferstop`, `__simulation.derailment`), `Notice::content` what the cell gets.
 - **At the start** the events of the tracks under standing vehicles are launched for each of `world.on_tracks()`, with the most
   delay of -1 (`Events::launch_of_track(.., Some(-1.0))`).
+- **Protection**: `Surroundings::points` has the `TrackPoints` of the scenery, `Surroundings::signs` what its signs and signals show.
+  Without points nothing is read.
+- **Roads with lanes**: `place` the vehicles `Traffic::new` lists, give them to `Traffic::keep` and call `wait_off_road` for each. Before
+  the drivers act, `Roads::update` with `world.road_users(&cells)`; `RoadEffect::Put` is `put_on_road` and the order `Timetable:` for the
+  driver, `RoadEffect::Remove` is `wait_off_road` for one the traffic keeps and `remove` for any other. What waits
+  (`WorldState::waiting`) isn't to be drawn. The other machines are to be told of both, as of a vehicle added or taken away.
 - **Definitions** without the models, as on a server, are fine: every part they name is taken to be there.
 - After `set_crew`, and whenever `Report::trains_changed` says so, `take_train` gives a driver the vehicles of his train, and
   `leave_train` takes them from him.
@@ -88,6 +98,9 @@ the program down or hang it: that is tested with states spoilt at random.
 - A frame moves a vehicle by 300 m at most, and a speed which is no number moves it by nothing: a spoilt state would otherwise lay
   tracks for the one who ran off the rails without end.
 - Vehicles with the same name are all kept; `find` gives the first.
+- The antennas go once a frame by all the vehicle went in it, right after its axles, and a state put back has them where they were.
+- A replica sets off the events of the track points, those only for a train which read the point too, but its protection isn't told: it
+  is on the machine which moves the vehicle.
 
 ## Tests
 
@@ -125,7 +138,8 @@ two buses on one road ran into each other, having no drivers.
 
 - **The sounds of vehicles** (`vehicle/dynamic/sounds.cpp`, P14). What sets them off is there: `Report::events` and `Report::signs`,
   the clatter of each wheel over each joint among them.
-- **Track-side points of protection and ETCS** (L07): `rsz-track` has no track points, so the antennas under a vehicle read nothing.
+- **Track points, ETCS and roads with lanes in a real scenery** (L07): no scenery of the installation has any, so they were tried on
+  small layouts only.
 - **The haze of the snow** a train throws up (L10): `snow_wake` gives how much and where, drawing it is for `rsz-render`.
 - Of the parsing of `.mmd` files nothing is here, it is in `rsz-vehicle-def`; the cab (`Train.h`) is for `rsz-cab`, the driver
   for `rsz-ai`, with the speed limits and the obstacles he sees.

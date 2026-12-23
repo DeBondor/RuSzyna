@@ -41,7 +41,7 @@ fn street() -> (Scene, Roads) {
         &mut layout,
         "road",
         "street",
-        "0 0 0 0 0 0 0 0 0 0 0 400 0 0 lanes 1 0",
+        "0 0 0 0 0 0 0 0 0 0 0 0 400 0 0 lanes 1 0",
     );
     let car = "node -1 0 none dynamic cars red small none 0 headdriver 50 0 enddynamic";
     let spawn = format!("0 0 1 interval 10 variation 0 velocity 36 count 2 {car}");
