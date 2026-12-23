@@ -4,8 +4,9 @@
 use crate::fleet::Fleet;
 use crate::motion::{Playout, ShownTrain, ShownWalker, TrainBuffer, WalkerBuffer};
 use crate::packet::{TrainMotion, WalkerMotion};
+use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PlayerId, VehicleId, WalkerId};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// A connection of the host, by a number of the transport.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -112,7 +113,13 @@ pub struct Replicas {
     trains: HashMap<VehicleId, TrainBuffer>,
     walkers: HashMap<WalkerId, WalkerBuffer>,
     playout: Playout,
+    /// Shown at the present because a train of this machine is near.
+    near: HashSet<VehicleId>,
+    near_at: f64,
 }
+
+/// Trains of others nearer than this to an own one are shown where they are now and not where they were: the two may meet, m.
+const NEAR: f64 = 300.0;
 
 impl Replicas {
     pub(crate) fn new(playout: Playout) -> Self {
@@ -120,6 +127,8 @@ impl Replicas {
             trains: HashMap::new(),
             walkers: HashMap::new(),
             playout,
+            near: HashSet::new(),
+            near_at: f64::NEG_INFINITY,
         }
     }
 
@@ -132,25 +141,27 @@ impl Replicas {
             .add(motion, world);
     }
 
-    pub(crate) fn walker_came(&mut self, motion: WalkerMotion, world: f64) {
+    /// `session`: the time of the session now, by which people go.
+    pub(crate) fn walker_came(&mut self, motion: WalkerMotion, session: f64) {
         let playout = self.playout;
         self.walkers
             .entry(motion.walker)
             .or_insert_with(|| WalkerBuffer::new(playout))
-            .add(motion, world);
+            .add(motion, session);
     }
 
-    /// Everything goes on to this moment of the world. Once a frame, before anything is shown.
-    pub(crate) fn advance(&mut self, world: f64) {
+    /// Everything goes on to this moment of the world and of the session. Once a frame, before anything is shown.
+    pub(crate) fn advance(&mut self, world: f64, session: f64) {
         for train in self.trains.values_mut() {
             train.advance(world);
         }
         for walker in self.walkers.values_mut() {
-            walker.advance(world);
+            walker.advance(session);
         }
     }
 
     pub(crate) fn forget_train(&mut self, train: VehicleId) {
+        self.near.remove(&train);
         self.trains.remove(&train);
     }
 
@@ -165,12 +176,13 @@ impl Replicas {
         buffer.add(motion, world);
         buffer.advance(world);
         buffer.set_playout(self.playout);
+        self.near.remove(&motion.train);
         self.trains.insert(motion.train, buffer);
     }
 
     /// Forgets what isn't there any more. A report which came a moment ago may be of something of which only the next message
     /// tells: datagrams overtake messages.
-    pub(crate) fn follow(&mut self, fleet: &Fleet, world: f64) {
+    pub(crate) fn follow(&mut self, fleet: &Fleet, world: f64, session: f64) {
         self.trains.retain(|train, buffer| {
             fleet.train_of(*train) == Some(*train)
                 || buffer
@@ -180,7 +192,7 @@ impl Replicas {
         self.walkers.retain(
             |_, walker| match walker.latest().map(|latest| (latest.frame, latest.time)) {
                 Some((Frame::Vehicle(vehicle), time)) => {
-                    fleet.get(vehicle).is_some() || time > world - MOST_EARLY
+                    fleet.get(vehicle).is_some() || time > session - MOST_EARLY
                 }
                 _ => true,
             },
@@ -211,7 +223,35 @@ impl Replicas {
             .filter_map(|(walker, buffer)| Some((*walker, buffer.shown()?)))
     }
 
-    /// Another way of showing a train: `Playout::Present` for one which is near to be coupled to.
+    /// Shows the trains which are near one of this machine (`own`: their places and lengths) at the present, and the others as usual again.
+    pub(crate) fn see_near(&mut self, own: &[(DVec3, f64)], fleet: &Fleet, session: f64) {
+        if (0.0..0.25).contains(&(session - self.near_at)) {
+            return;
+        }
+        self.near_at = session;
+        for (train, buffer) in &mut self.trains {
+            let Some(place) = buffer.latest().map(|latest| latest.position) else {
+                continue;
+            };
+            let length = fleet.length(*train);
+            let was_near = self.near.contains(train);
+            // so that one at the edge doesn't change all the time
+            let spare = if was_near { 1.5 * NEAR } else { NEAR };
+            let is_near = own
+                .iter()
+                .any(|(there, other)| there.distance(place) < length + other + spare);
+            if is_near && !was_near {
+                buffer.set_playout(Playout::Present);
+                self.near.insert(*train);
+            } else if was_near && !is_near {
+                buffer.set_playout(self.playout);
+                self.near.remove(train);
+            }
+        }
+        self.near.retain(|train| self.trains.contains_key(train));
+    }
+
+    /// Another way of showing a train. One which is near a train of this machine is shown at the present anyway.
     pub fn set_playout(&mut self, train: VehicleId, playout: Playout) {
         if let Some(buffer) = self.trains.get_mut(&train) {
             buffer.set_playout(playout);

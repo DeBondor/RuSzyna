@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/replica_stream.cpp (what is told how often)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/replica_stream.cpp (the multiplayer branch: what is told how often)
 //! What of the moving things goes to a machine, and when: by the time and not by the frames; what is near often, what is far
 //! away seldom, what stands not at all; and less of it all when the line doesn't keep up.
 //!
 //! Snapshots may be lost. The other side tells which ones have come, and what was in a lost one and wasn't told anew since
 //! goes out once more. So the last word on a thing always arrives, and nothing has to be repeated to make sure.
 
+use crate::bounded::Bytes;
+use crate::channel::{ChannelId, MAX_PIECE, Piece, piece_interval};
 use crate::fleet::Fleet;
 use crate::packet::{Ack, Levels, MAX_LEVELS, Record, SnapshotWriter, TrainMotion, WalkerMotion};
 use crate::rate::RateLimit;
@@ -49,12 +51,26 @@ struct WalkerEntry {
     stands: bool,
 }
 
+struct PieceEntry {
+    piece: Piece,
+    place: Option<DVec3>,
+    /// Since when it isn't there any more, s of the session: the others have to hear of it.
+    gone: Option<f64>,
+    revision: u64,
+}
+
+/// So long it's told that a piece is gone, s.
+const GONE_KEPT: f64 = 60.0;
+/// The most pieces of all channels together.
+const MOST_PIECES: usize = 20_000;
+
 /// The newest of everything which moves, whoever told it.
 #[derive(Default)]
 pub struct Board {
     trains: HashMap<VehicleId, TrainEntry>,
     levels: HashMap<VehicleId, LevelsEntry>,
     walkers: HashMap<WalkerId, WalkerEntry>,
+    pieces: HashMap<(ChannelId, u32), PieceEntry>,
     /// Grows with every change.
     revision: u64,
 }
@@ -147,9 +163,92 @@ impl Board {
         );
     }
 
+    /// The newest of something of a channel, on the machine which has it. None: it's gone. False if there are too many.
+    pub(crate) fn show_piece(
+        &mut self,
+        channel: ChannelId,
+        key: u32,
+        place: Option<DVec3>,
+        data: Option<Bytes<MAX_PIECE>>,
+        now: f64,
+    ) -> bool {
+        let known = self.pieces.contains_key(&(channel, key));
+        if !known && (data.is_none() || self.pieces.len() >= MOST_PIECES) {
+            return data.is_none();
+        }
+        self.revision += 1;
+        let entry = PieceEntry {
+            gone: data.is_none().then_some(now),
+            piece: Piece {
+                channel,
+                key,
+                count: self.revision as u32,
+                data,
+            },
+            place,
+            revision: self.revision,
+        };
+        match self.pieces.get_mut(&(channel, key)) {
+            Some(known) if known.piece.data == entry.piece.data => {
+                known.place = place;
+                return true;
+            }
+            Some(known) => *known = entry,
+            None => {
+                self.pieces.insert((channel, key), entry);
+            }
+        }
+        true
+    }
+
+    /// Forgets the pieces which are gone, once everybody has heard of it.
+    pub(crate) fn expire_pieces(&mut self, now: f64) {
+        self.pieces
+            .retain(|_, one| one.gone.is_none_or(|gone| now - gone < GONE_KEPT));
+    }
+
+    /// A piece has come from the host. False if a newer one is known.
+    pub(crate) fn piece_came(&mut self, piece: Piece, now: f64) -> bool {
+        let key = (piece.channel, piece.key);
+        match self.pieces.get(&key) {
+            Some(known) if piece.count.wrapping_sub(known.piece.count) as i32 <= 0 => return false,
+            None if self.pieces.len() >= MOST_PIECES => return false,
+            _ => {}
+        }
+        let entry = PieceEntry {
+            gone: piece.data.is_none().then_some(now),
+            piece,
+            place: None,
+            revision: 0,
+        };
+        self.pieces.insert(key, entry);
+        true
+    }
+
+    /// The state of the world has all of them anew.
+    pub(crate) fn forget_pieces(&mut self) {
+        self.pieces.clear();
+    }
+
     /// How a train moves as of the newest report.
     pub fn train(&self, train: VehicleId) -> Option<&TrainMotion> {
         self.trains.get(&train).map(|entry| &entry.motion)
+    }
+
+    /// The time of the newest report of a train, if it's by this player.
+    pub(crate) fn told_by(&self, train: VehicleId, player: PlayerId) -> Option<f64> {
+        self.trains
+            .get(&train)
+            .filter(|entry| entry.source == player)
+            .map(|entry| entry.motion.time)
+    }
+
+    /// The newest reports of the trains which this player tells of.
+    pub(crate) fn trains_of(&self, player: PlayerId) -> impl Iterator<Item = &TrainMotion> {
+        self.trains
+            .values()
+            .filter(move |entry| entry.source == player)
+            .map(|entry| &entry.motion)
     }
 
     /// Where a person is as of the newest report.
@@ -201,6 +300,7 @@ enum Key {
     Train(VehicleId),
     Levels(VehicleId),
     Walker(WalkerId),
+    Piece(ChannelId, u32),
 }
 
 #[derive(Default)]
@@ -227,8 +327,9 @@ struct Candidate {
 /// For whom, and how things are.
 pub struct StreamRequest<'a> {
     pub now: f64,
-    /// The time of the world, for the stamps.
+    /// The times of the world and of the session, for the stamps.
     pub world: f64,
+    pub session: f64,
     /// What comes from this player isn't told to them.
     pub peer: PlayerId,
     /// What the player looks from. None: everything counts as near.
@@ -313,7 +414,7 @@ impl PeerStream {
         let mut waiting = candidates.into_iter().peekable();
         while waiting.peek().is_some() && packets.len() < MOST_PACKETS && self.budget.left(now) > 0.0 {
             self.number = self.number.wrapping_add(1);
-            let mut writer = SnapshotWriter::new(self.number, request.world);
+            let mut writer = SnapshotWriter::new(self.number, request.world, request.session);
             let mut flight = Flight {
                 number: self.number,
                 at: now,
@@ -446,11 +547,24 @@ impl PeerStream {
                 distance,
             );
         }
-        if self.known.len() > 2 * (distances.len() + board.levels.len() + board.walkers.len()) + 64 {
+        for ((channel, number), entry) in &board.pieces {
+            let key = Key::Piece(*channel, *number);
+            let known = self.known.get(&key);
+            // of one which is gone nobody has to hear who has never heard of it
+            if known.is_none() && entry.gone.is_some() {
+                continue;
+            }
+            let distance = entry.place.map_or(0.0, |place| nearest(place, 0.0));
+            let interval = piece_interval(entry.place, distance);
+            consider(key, known, entry.revision, interval, false, distance);
+        }
+        let all = distances.len() + board.levels.len() + board.walkers.len() + board.pieces.len();
+        if self.known.len() > 2 * all + 64 {
             self.known.retain(|key, _| match key {
                 Key::Train(train) => board.trains.contains_key(train),
                 Key::Levels(vehicle) => board.levels.contains_key(vehicle),
                 Key::Walker(walker) => board.walkers.contains_key(walker),
+                Key::Piece(channel, number) => board.pieces.contains_key(&(*channel, *number)),
             });
         }
         found
@@ -473,6 +587,10 @@ impl PeerStream {
             Key::Walker(walker) => {
                 let entry = board.walkers.get(&walker)?;
                 (Record::Walker(entry.motion), entry.revision, None)
+            }
+            Key::Piece(channel, number) => {
+                let entry = board.pieces.get(&(channel, number))?;
+                (Record::Piece(entry.piece.clone()), entry.revision, None)
             }
             Key::Levels(vehicle) => {
                 let entry = board.levels.get(&vehicle)?;

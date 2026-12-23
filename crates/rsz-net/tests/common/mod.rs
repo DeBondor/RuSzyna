@@ -5,6 +5,7 @@
 use rsz_core::glam::DVec3;
 use rsz_core::{ByEnd, End, PlayerId, TrackId, VehicleId};
 use rsz_net::bounded::Line;
+use rsz_net::channel::ChannelId;
 use rsz_net::client::{ClientConfig, ClientEvent, ClientSession, ClientStage};
 use rsz_net::content::{Manifest, Part, PartKind};
 use rsz_net::crew::HOST;
@@ -13,7 +14,10 @@ use rsz_net::host::{HostConfig, HostEvent, HostSession};
 use rsz_net::message::*;
 use rsz_net::packet::TrainMotion;
 use rsz_net::session::Replicas;
+use rsz_net::state::WorldState;
 use rsz_net::virtual_net::{LineQuality, VirtualNet};
+use rsz_net::weather::{WeatherKeeper, WeatherNews, step_at};
+use rsz_weather::{Setup, Stations};
 use std::collections::BTreeMap;
 
 pub fn manifest(version: &str) -> Manifest {
@@ -72,13 +76,22 @@ pub struct Game {
     pub switches: BTreeMap<u32, u8>,
     /// Trains without a driver at the controls are braked, m/s2.
     pub braking: f64,
+    /// Bytes of the state which nothing is made of.
+    pub ballast: Vec<u8>,
+    pub weather: Option<WeatherKeeper>,
+    /// The newest of the pieces of the channels.
+    pub shown: BTreeMap<(ChannelId, u32), Vec<u8>>,
+    /// The notes of the channels, all of them one after another: the state of who joins has those of before.
+    pub notes: BTreeMap<ChannelId, Vec<u8>>,
 }
 
 impl Game {
     fn step(&mut self, step: f64) {
         for (place, speed) in self.vehicles.values_mut() {
             *place += *speed * step;
-            *speed = (*speed - self.braking * step).max(0.0);
+            if self.braking > 0.0 {
+                *speed = (*speed - self.braking * step).max(0.0);
+            }
         }
     }
 
@@ -132,19 +145,34 @@ impl Game {
         }
     }
 
-    fn state_of_world(&self) -> Vec<u8> {
-        self.switches
+    fn state_of_world(&self) -> WorldState {
+        let switches: Vec<u8> = self
+            .switches
             .iter()
             .flat_map(|(track, position)| {
                 let mut one = track.to_le_bytes().to_vec();
                 one.push(*position);
                 one
             })
-            .collect()
+            .collect();
+        let mut state = WorldState::from(switches).with(ChannelId(40), 1, self.ballast.clone());
+        for (channel, notes) in &self.notes {
+            state = state.with(*channel, 1, notes.clone());
+        }
+        state
     }
 
-    fn set_world(&mut self, state: &[u8]) {
+    fn set_world(&mut self, state: &WorldState) {
         self.vehicles.clear();
+        self.shown.clear();
+        self.notes = state
+            .sections
+            .iter()
+            .filter(|section| section.version == 1 && section.channel != ChannelId(40))
+            .map(|section| (section.channel, section.data.clone()))
+            .collect();
+        self.ballast = state.section(ChannelId(40), 1).unwrap().to_vec();
+        let state = state.section(ChannelId::WORLD, 0).unwrap();
         self.switches = state
             .as_chunks::<5>()
             .0
@@ -160,6 +188,23 @@ impl Game {
     }
 }
 
+impl Game {
+    fn take_weather(&mut self, news: &WeatherNews) {
+        if let WeatherNews::Setup(setup) = news {
+            self.weather = Some(WeatherKeeper::of(setup, Stations::builtin()));
+        }
+        if let Some(weather) = &mut self.weather {
+            weather.take(news.clone());
+        }
+    }
+
+    fn go_on(&mut self, world: f64) {
+        if let Some(weather) = &mut self.weather {
+            weather.advance_to(step_at(world));
+        }
+    }
+}
+
 /// The virtual session with a game on each machine.
 pub struct Play {
     pub net: VirtualNet,
@@ -169,11 +214,13 @@ pub struct Play {
     pub logs: Vec<Vec<ClientEvent>>,
     /// The state of the world is packed for this long, s.
     pub packing: f64,
-    packed: Option<(f64, Vec<u8>)>,
+    packed: Option<(f64, WorldState)>,
     /// How often a client had to begin without the state of a train.
     pub empty_states: usize,
     /// Trains aren't given away.
     pub refuses: bool,
+    /// The games of these clients hang: the lines live on.
+    pub hanging: Vec<usize>,
 }
 
 pub fn identity(number: u8) -> [u8; 32] {
@@ -222,7 +269,16 @@ impl Play {
             packed: None,
             empty_states: 0,
             refuses: false,
+            hanging: Vec::new(),
         }
+    }
+
+    /// Everybody gets the same weather from now on.
+    pub fn with_weather(mut self, setup: Setup) -> Self {
+        let keeper = WeatherKeeper::of(&setup, Stations::builtin());
+        assert!(self.net.host.set_weather(setup, keeper.state()));
+        self.host.weather = Some(keeper);
+        self
     }
 
     pub fn join(&mut self, config: ClientConfig, line: LineQuality) -> usize {
@@ -276,8 +332,14 @@ impl Play {
     pub fn step(&mut self) {
         const STEP: f64 = 0.01;
         self.net.step(STEP);
-        self.host.step(STEP);
+        self.host.step(STEP * self.net.host.world_clock().rate());
         self.host_events();
+        self.host.go_on(self.net.host.world_time());
+        if self.net.host.wants_weather()
+            && let Some(weather) = &self.host.weather
+        {
+            self.net.host.keep_weather(weather.state());
+        }
         report(
             &self.host,
             self.net.host.fleet().clone(),
@@ -285,9 +347,14 @@ impl Play {
             |motion| self.net.host.report_train(motion),
         );
         for index in 0..self.games.len() {
-            self.games[index].step(STEP);
+            if self.hanging.contains(&index) {
+                continue;
+            }
+            let rate = self.net.clients[index].session.world_clock().rate();
+            self.games[index].step(STEP * rate);
             self.client_events(index);
             let session = &mut self.net.clients[index].session;
+            self.games[index].go_on(session.world_time());
             let (fleet, time) = (session.fleet().clone(), session.world_time());
             report(&self.games[index], fleet, time, |motion| {
                 session.report_train(motion)
@@ -334,6 +401,8 @@ impl Play {
                     self.host.take(&state.state, host.world_time() - state.at);
                 }
                 HostEvent::Changed { change, .. } => self.host.change(change),
+                HostEvent::Weather(news) => self.host.take_weather(news),
+                HostEvent::Struck { own: Some(own), .. } => push(&mut self.host, own, host.fleet()),
                 HostEvent::Asked { change, .. } if host.publish(change.clone()) => self.host.change(change),
                 _ => {}
             }
@@ -354,6 +423,17 @@ impl Play {
             match &event {
                 ClientEvent::Welcome(_) => session.ready(manifest("1")),
                 ClientEvent::World(state) => game.set_world(state),
+                ClientEvent::Weather(news) => game.take_weather(news),
+                ClientEvent::Shown { channel, key, data } => {
+                    match data {
+                        Some(data) => game.shown.insert((*channel, *key), data.clone()),
+                        None => game.shown.remove(&(*channel, *key)),
+                    };
+                }
+                ClientEvent::Note { channel, data } => {
+                    game.notes.entry(*channel).or_default().extend(data)
+                }
+                ClientEvent::Struck { own: Some(own), .. } => push(game, own, session.fleet()),
                 ClientEvent::ConnectionLost => game.vehicles.clear(),
                 ClientEvent::TrainGranted {
                     vehicles,
@@ -426,6 +506,20 @@ fn give_from_host(host: &mut HostSession, game: &mut Game, vehicles: &[VehicleId
     host.grant_train(vehicles, motion, state.clone());
     // what has stayed; the rest is dropped by keep_own()
     game.take(&state, 0.0);
+}
+
+/// The mass of every vehicle in these tests, kg.
+pub const MASS: f64 = 50_000.0;
+
+/// The whole train is pushed away from the end of a vehicle; all of them look forwards.
+pub fn push(game: &mut Game, struck: &rsz_net::contact::Struck, fleet: &Fleet) {
+    let members = fleet.members(struck.vehicle);
+    let change = -struck.end.sign() * struck.left / (MASS * members.len() as f64);
+    for vehicle in members {
+        if let Some((_, speed)) = game.vehicles.get_mut(vehicle) {
+            *speed += change;
+        }
+    }
 }
 
 /// Drops what has gone over to somebody else.

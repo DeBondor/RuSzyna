@@ -13,7 +13,7 @@ use rsz_net::client::{ClientEvent, ClientStage, Ended};
 use rsz_net::code::Invitation;
 use rsz_net::host::{HostConfig, HostEvent};
 use rsz_net::message::*;
-use rsz_net::net::{Client, Host, JoinConfig, Listing, NetConfig, Reach};
+use rsz_net::net::{Client, Host, JoinConfig, Listing, NetConfig, PORTS, Reach, Search};
 use rsz_net::packet::{TrainMotion, Voice, VoiceWay};
 use rsz_net::radio::{RadioKind, RadioSet};
 use std::collections::HashMap;
@@ -136,7 +136,7 @@ fn play_with_forty_trains(radius: f64, most: f64) {
         for client in &clients {
             worlds += follow(client)
                 .iter()
-                .filter(|event| **event == ClientEvent::World(world.clone()))
+                .filter(|event| **event == ClientEvent::World(world.clone().into()))
                 .count();
         }
         clients
@@ -551,4 +551,74 @@ fn a_host_is_found_by_its_code() {
         gives_up(other.code().unwrap()),
         Some(ClientEvent::Ended(Ended::NoDirectory))
     );
+}
+
+#[test]
+fn a_game_is_found_in_the_local_network_once_it_may_be() {
+    let config = HostConfig {
+        scenario: "C:/Users/Somebody/scenery/line.scn".into(),
+        password: Some("tor".into()),
+        player: Some("Somebody".into()),
+        ..host_config()
+    };
+    let host = Host::open(config, here()).unwrap();
+    // only this computer is asked, and nobody answers before the player says so
+    let mut search = Search::begin(Reach::Localhost).unwrap();
+    let own = |search: &mut Search, host: &Host| {
+        let Invitation::Direct { host: key, .. } = host.invitation() else {
+            panic!()
+        };
+        search.look().into_iter().find(|found| found.host == key)
+    };
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(2000) {
+        assert!(own(&mut search, &host).is_none());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!host.is_findable());
+    host.set_findable(true).unwrap();
+    host.set_findable(true).unwrap();
+    assert!(host.is_findable());
+    // another game on the same computer
+    let second = Host::open(host_config(), here()).unwrap();
+    second.set_findable(true).unwrap();
+    let mut found = None;
+    wait(5, "both are found", || {
+        found = own(&mut search, &host);
+        found.is_some() && own(&mut search, &second).is_some()
+    });
+    let found = found.unwrap();
+    assert!(found.is_compatible() && found.password && !found.asks);
+    // without the folder, and with no name of anybody
+    assert_eq!(found.scenario, "line.scn");
+    assert_eq!((found.players, found.most), (1, 16));
+    // it's the way in
+    let client = Client::join(JoinConfig {
+        password: Some("tor".into()),
+        net: here(),
+        ..JoinConfig::new(found.invitation(), "Guest")
+    })
+    .unwrap();
+    wait(10, "the guest plays", || {
+        serve(&host, b"world");
+        follow(&client);
+        client.lock().stage() == ClientStage::Playing
+    });
+    wait(5, "there are two now", || {
+        own(&mut search, &host).is_some_and(|found| found.players == 2)
+    });
+    // whatever else comes there is no question
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_millis(200)))
+        .unwrap();
+    for port in PORTS {
+        for bytes in [&b"RSZ?"[..], &[0; 1400], &b"M-SEARCH * HTTP/1.1"[..]] {
+            socket.send_to(bytes, ("127.0.0.1", port)).unwrap();
+        }
+    }
+    let mut bytes = [0; 2000];
+    assert!((0..4).all(|_| socket.recv_from(&mut bytes).is_err()));
+    host.set_findable(false).unwrap();
+    wait(10, "it isn't shown any more", || own(&mut search, &host).is_none());
 }

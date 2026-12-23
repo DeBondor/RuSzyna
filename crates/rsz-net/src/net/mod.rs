@@ -8,9 +8,11 @@ mod client;
 mod directory;
 mod host;
 mod line;
+mod nearby;
 
 pub use client::{Client, JoinConfig};
 pub use host::{Host, Listing, Traffic};
+pub use nearby::{Found, Nearby, NearbyError, PORTS, Search};
 
 use crate::text::Sentence;
 use iroh::endpoint::{Endpoint, IdleTimeout, PortmapperConfig, QuicTransportConfig, VarInt, presets};

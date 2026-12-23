@@ -2,11 +2,14 @@
 //! What a session is opened with, and what it tells the game and the transport.
 
 use super::{Ban, JoinRequest};
+use crate::channel::{ChannelId, ChannelRule};
+use crate::contact::{Contact, Struck, Verdict};
 use crate::content::Manifest;
 use crate::message::*;
 use crate::motion::Playout;
 use crate::roles::Role;
 use crate::session::{CloseReason, ConnId};
+use crate::weather::WeatherNews;
 use rsz_core::glam::DVec3;
 use rsz_core::{PlayerId, VehicleId};
 
@@ -46,6 +49,10 @@ pub struct HostConfig {
     pub state_rate: f64,
     pub playout: Playout,
     pub bans: Vec<Ban>,
+    /// The channels of other crates, and who may send on them.
+    pub channels: Vec<ChannelRule>,
+    /// Trains of two machines can run into each other. Better not on a server for everybody.
+    pub collisions: bool,
 }
 
 impl Default for HostConfig {
@@ -70,6 +77,8 @@ impl Default for HostConfig {
             state_rate: 1536.0 * 1024.0,
             playout: Playout::default(),
             bans: Vec::new(),
+            channels: ChannelRule::usual(),
+            collisions: true,
         }
     }
 }
@@ -96,6 +105,11 @@ pub enum HostEvent {
         player: PlayerId,
     },
     PlayerReturned {
+        player: PlayerId,
+    },
+    /// Nothing has come from a driver for some seconds, or their game hangs: `DriverLost` follows, though the connection is still
+    /// there. When they are heard again they get the train back, mostly with the state of their own machine: `TrainMoved`.
+    PlayerFalters {
         player: PlayerId,
     },
     PlayerLeft {
@@ -145,7 +159,8 @@ pub enum HostEvent {
         by: PlayerId,
         change: WorldChange,
     },
-    /// A wish somebody is allowed to have, or an event their train has set off. If it's carried out, it has to be published.
+    /// A wish somebody is allowed to have, or an event their train has set off. If it's carried out, it has to be published; if not,
+    /// `HostSession::refuse_order()` tells them why. The permission is checked, what stands on the switch isn't.
     Asked {
         by: PlayerId,
         change: WorldChange,
@@ -176,6 +191,32 @@ pub enum HostEvent {
     Offered {
         vehicle: VehicleId,
         by: PlayerId,
+    },
+    /// Somebody wants to couple on to the train of the host's own player: `HostSession::allow_coupling()`.
+    CouplingAsked {
+        by: PlayerId,
+        vehicle: VehicleId,
+        other: VehicleId,
+    },
+    /// A command of the weather, with the step it holds from: for the host's own `WeatherKeeper`.
+    Weather(WeatherNews),
+    /// Bytes of a channel from a player who may send on it. From the network: they are to be checked.
+    Note {
+        by: PlayerId,
+        channel: ChannelId,
+        data: Vec<u8>,
+    },
+    /// Two trains have run into each other, as far as places and speeds tell. How hard it was is to be said at once:
+    /// `HostSession::decide_contact()`.
+    Contact {
+        number: u32,
+        by: PlayerId,
+        contact: Contact,
+    },
+    /// ... and this is how it was. `own`: what is still to be done to the train simulated here, if one of them is.
+    Struck {
+        verdict: Verdict,
+        own: Option<Struck>,
     },
 }
 

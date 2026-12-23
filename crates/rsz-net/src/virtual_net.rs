@@ -46,6 +46,8 @@ struct Way {
     free: f64,
     last: f64,
     sent: usize,
+    /// Datagrams.
+    count: usize,
 }
 
 impl Way {
@@ -56,6 +58,7 @@ impl Way {
             free: 0.0,
             last: 0.0,
             sent: 0,
+            count: 0,
         }
     }
 
@@ -73,6 +76,7 @@ impl Way {
 
     fn send_packet(&mut self, bytes: Vec<u8>, now: f64, line: &LineQuality, rng: &mut Rng) {
         self.sent += bytes.len();
+        self.count += 1;
         if rng.unit() < line.loss {
             return;
         }
@@ -178,6 +182,14 @@ impl VirtualNet {
             .wire
             .as_ref()
             .map_or((0, 0), |wire| (wire.down.sent, wire.up.sent))
+    }
+
+    /// Datagrams the host has sent to a client, and the client to the host, over the present connection: each has the overhead of the line.
+    pub fn packets(&self, client: usize) -> (usize, usize) {
+        self.clients[client]
+            .wire
+            .as_ref()
+            .map_or((0, 0), |wire| (wire.down.count, wire.up.count))
     }
 
     /// Everything goes on by `step` seconds.

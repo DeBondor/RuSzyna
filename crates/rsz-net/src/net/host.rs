@@ -3,6 +3,7 @@
 
 use super::directory::Directory;
 use super::line::{self, Line};
+use super::nearby::{self, Nearby, NearbyError};
 use super::*;
 use crate::code::{Invitation, SessionCode};
 use crate::host::{HostConfig, HostOutput, HostSession};
@@ -59,6 +60,8 @@ pub struct Host {
     key: SecretKey,
     code: Option<SessionCode>,
     listing: Arc<AtomicU8>,
+    reach: Reach,
+    nearby: Mutex<Option<Nearby>>,
     runtime: Option<Runtime>,
 }
 
@@ -94,6 +97,8 @@ impl Host {
             key,
             code,
             listing,
+            reach: net.reach,
+            nearby: Mutex::new(None),
             runtime: Some(runtime),
         })
     }
@@ -142,6 +147,31 @@ impl Host {
             host: *self.key.public().as_bytes(),
             addresses: self.addresses(),
         }
+    }
+
+    /// Lets the game be found in the local network (`Search`), or not any more. It can't be until the player says so. What it tells of itself
+    /// then is in the documentation of `Search`; Windows may ask whether the program is let through its firewall.
+    pub fn set_findable(&self, findable: bool) -> Result<(), NearbyError> {
+        let mut nearby = self.nearby.lock().unwrap_or_else(PoisonError::into_inner);
+        if !findable {
+            *nearby = None;
+        } else if nearby.is_none() {
+            let (Some(runtime), Some(port)) = (&self.runtime, nearby::session_port(&self.endpoint)) else {
+                return Err(OpenError::of("the session is reached by IPv6 only").into());
+            };
+            let _inside = runtime.enter();
+            let key = *self.key.public().as_bytes();
+            *nearby = Some(Nearby::open(self.reach, self.shared.clone(), key, port)?);
+        }
+        Ok(())
+    }
+
+    /// Whether the game can be found in the local network at the moment.
+    pub fn is_findable(&self) -> bool {
+        self.nearby
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
     }
 
     /// What has gone to each player and come from them over the present connections.

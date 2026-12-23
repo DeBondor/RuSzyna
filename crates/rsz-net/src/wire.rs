@@ -104,6 +104,7 @@ impl ClientMessage {
             ClientMessage::Change(change) => change.check(),
             ClientMessage::Operate(operation) => check(operation.value.is_finite(), "value"),
             ClientMessage::BlobBegin(begin) => begin.check(),
+            ClientMessage::Contact(contact) => contact.check(),
             _ => Ok(()),
         }
     }
@@ -132,11 +133,13 @@ impl HostMessage {
                 check((0.0..=86_400.0).contains(&welcome.kept_for), "time")?;
                 check(welcome.world.is_sound(), "clock")
             }
-            HostMessage::Change { change, .. } => change.check(),
+            HostMessage::Change { change, .. } | HostMessage::OrderRefused { change, .. } => change.check(),
             HostMessage::Operate { operation, .. } => check(operation.value.is_finite(), "value"),
-            HostMessage::State { world, weather } => {
-                check(world.is_sound(), "clock")?;
-                check(weather.is_sound(), "weather")
+            HostMessage::Clock(world) => check(world.is_sound(), "clock"),
+            HostMessage::Weather(news) => news.check(),
+            HostMessage::Struck { verdict, felt } => {
+                verdict.check()?;
+                check(felt.is_finite(), "impulse")
             }
             HostMessage::Fleet { vehicles, .. } => {
                 check(vehicles.iter().all(|one| one.is_sound()), "vehicle")
@@ -174,7 +177,8 @@ impl WorldChange {
                 check(is_rotation(*rotation), "rotation")
             }
             WorldChange::Added { vehicle, .. } => check(vehicle.is_sound(), "vehicle"),
-            WorldChange::Weather(weather) => check(weather.is_sound(), "weather"),
+            WorldChange::Weather(command) => crate::weather::check_command(command),
+            WorldChange::Moved { along, .. } => check((0.0..=1e7).contains(along), "along"),
             WorldChange::Clock(clock) => check(clock.is_sound(), "clock"),
             _ => Ok(()),
         }
@@ -197,7 +201,6 @@ impl TrainPlace {
 impl BlobBegin {
     fn check(&self) -> Result<(), WireError> {
         match &self.kind {
-            BlobKind::World => Ok(()),
             BlobKind::TrainGranted { at, motion, .. } => {
                 time(*at)?;
                 motion.as_ref().map_or(Ok(()), TrainPlace::check)
@@ -293,10 +296,16 @@ mod tests {
                 rotation: DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
                 rests: true,
             },
-            WorldChange::Weather(Weather {
-                wind: f32::NAN,
-                ..Weather::default()
+            WorldChange::Weather(rsz_weather::Command::Text {
+                text: "x".repeat(20_000),
+                seconds: 0.0,
             }),
+            WorldChange::Moved {
+                vehicle: VehicleId(1),
+                track: rsz_core::TrackId(1),
+                along: f64::INFINITY,
+                reversed: false,
+            },
             WorldChange::Clock(WorldClock {
                 speed: 1e9,
                 ..WorldClock::default()
@@ -352,7 +361,7 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(2000))]
         #[test]
-        fn garbage_is_read_without_a_panic(kind in 0_u8..24, inner in 0_u8..14, bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
+        fn garbage_is_read_without_a_panic(kind in 0_u8..32, inner in 0_u8..18, bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
             let mut message = vec![kind, inner];
             message.extend_from_slice(&bytes);
             for bytes in [&bytes, &message] {
@@ -364,7 +373,7 @@ mod tests {
                 if let Ok(read) = HostMessage::decode(bytes, false) {
                     prop_assert!(HostMessage::decode(&read.encode(false), false).is_ok());
                 }
-                let mut first = b"RSZN\x01\0\0\0".to_vec();
+                let mut first = b"RSZN\x02\0\0\0".to_vec();
                 first.extend_from_slice(bytes);
                 let _ = ClientMessage::decode(&first, true);
                 let _ = HostMessage::decode(&first, true);

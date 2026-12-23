@@ -6,6 +6,7 @@
 //! a train takes about 30 bytes, a person 16. Rounding again changes nothing, so the host passes on what it was told.
 
 use crate::bounded::{Bytes, List};
+use crate::channel::Piece;
 use crate::wire::{WireError, check, whole};
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PlayerId, TrackId, VehicleId, WalkerId};
@@ -67,7 +68,7 @@ pub struct Levels {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WalkerMotion {
     pub walker: WalkerId,
-    /// The time of the world it was so at, s.
+    /// The time of the session it was so at, s: people walk on while the world stands in a pause.
     pub time: f64,
     pub frame: Frame,
     /// The feet, m.
@@ -87,6 +88,8 @@ pub enum Record {
     Train(TrainMotion),
     Levels(Levels),
     Walker(WalkerMotion),
+    /// Only from the host.
+    Piece(Piece),
 }
 
 /// Records which go together.
@@ -110,6 +113,8 @@ pub struct Ack {
 pub enum VoiceWay {
     /// Through the air, to those who stand near.
     Near,
+    /// To everybody aboard the same train.
+    Train,
     Radio {
         channel: u8,
     },
@@ -215,6 +220,7 @@ const VOICE: u8 = 5;
 const TRAIN: u8 = 1;
 const LEVELS: u8 = 2;
 const WALKER: u8 = 3;
+const PIECE: u8 = 4;
 
 fn append<T: Serialize>(bytes: &mut Vec<u8>, value: &T) {
     let taken = std::mem::take(bytes);
@@ -226,20 +232,23 @@ fn append<T: Serialize>(bytes: &mut Vec<u8>, value: &T) {
 pub struct SnapshotWriter {
     bytes: Vec<u8>,
     base: u64,
+    session: u64,
     start: usize,
     scratch: Vec<u8>,
 }
 
 impl SnapshotWriter {
-    /// `time`: of the world, about that of the records.
-    pub fn new(number: u32, time: f64) -> Self {
-        let base = ticks(time);
+    /// `world` and `session`: the times about those of the records.
+    pub fn new(number: u32, world: f64, session: f64) -> Self {
+        let (base, session) = (ticks(world), ticks(session));
         let mut bytes = vec![SNAPSHOT];
-        append(&mut bytes, &(number, base));
+        // mostly both go on together
+        append(&mut bytes, &(number, base, session.wrapping_sub(base) as i64));
         Self {
             start: bytes.len(),
             bytes,
             base,
+            session,
             scratch: Vec::new(),
         }
     }
@@ -247,9 +256,10 @@ impl SnapshotWriter {
     /// Adds a record. Returns how many bytes it took, or none if it doesn't fit in any more.
     pub fn add(&mut self, record: &Record) -> Option<usize> {
         self.scratch.clear();
-        let late = |time: f64| {
-            (self.base as i64 - ticks(time) as i64).clamp(-i64::from(i32::MAX), i64::from(i32::MAX)) as i32
+        let since = |base: u64, time: f64| {
+            (base as i64).saturating_sub(ticks(time) as i64).clamp(-i64::from(i32::MAX), i64::from(i32::MAX)) as i32
         };
+        let late = |time: f64| since(self.base, time);
         match record {
             Record::Train(one) => {
                 self.scratch.push(TRAIN);
@@ -287,7 +297,7 @@ impl SnapshotWriter {
                     &mut self.scratch,
                     &WalkerWire {
                         walker: one.walker,
-                        late: late(one.time),
+                        late: since(self.session, one.time),
                         frame: match one.frame {
                             Frame::World => 0,
                             Frame::Vehicle(vehicle) => u64::from(vehicle.0) + 1,
@@ -299,6 +309,10 @@ impl SnapshotWriter {
                         action: one.action,
                     },
                 );
+            }
+            Record::Piece(one) => {
+                self.scratch.push(PIECE);
+                append(&mut self.scratch, one);
             }
         }
         if self.bytes.len() + self.scratch.len() > MAX_PACKET {
@@ -325,8 +339,15 @@ impl Packet {
         let mut bytes = Vec::new();
         match self {
             Packet::Snapshot(snapshot) => {
-                let time = snapshot.records.iter().map(Record::time).fold(0.0, f64::max);
-                let mut writer = SnapshotWriter::new(snapshot.number, time);
+                let newest = |of_walkers: bool| {
+                    snapshot
+                        .records
+                        .iter()
+                        .filter(|one| matches!(one, Record::Walker(_)) == of_walkers)
+                        .map(Record::time)
+                        .fold(0.0, f64::max)
+                };
+                let mut writer = SnapshotWriter::new(snapshot.number, newest(false), newest(true));
                 for record in &snapshot.records {
                     writer.add(record);
                 }
@@ -383,7 +404,8 @@ impl Packet {
     }
 
     fn snapshot(bytes: &[u8]) -> Result<Self, WireError> {
-        let ((number, base), mut rest): ((u32, u64), _) = postcard::take_from_bytes(bytes)?;
+        let ((number, base, ahead), mut rest): ((u32, u64, i64), _) = postcard::take_from_bytes(bytes)?;
+        let session = base.wrapping_add(ahead as u64);
         // the length of the packet bounds the records
         let mut records = Vec::new();
         while let Some((kind, body)) = rest.split_first() {
@@ -405,7 +427,11 @@ impl Packet {
                 }
                 WALKER => {
                     let (wire, rest): (WalkerWire, _) = postcard::take_from_bytes(body)?;
-                    (Record::Walker(wire.read(base)?), rest)
+                    (Record::Walker(wire.read(session)?), rest)
+                }
+                PIECE => {
+                    let (piece, rest): (Piece, _) = postcard::take_from_bytes(body)?;
+                    (Record::Piece(piece), rest)
                 }
                 other => return Err(WireError::Kind(u32::from(other))),
             };
@@ -416,12 +442,13 @@ impl Packet {
 }
 
 impl Record {
-    /// The time of the world the record is of.
+    /// The time the record is of: of the world, for a person of the session. A piece has none.
     pub fn time(&self) -> f64 {
         match self {
             Record::Train(one) => one.time,
             Record::Levels(one) => one.time,
             Record::Walker(one) => one.time,
+            Record::Piece(_) => 0.0,
         }
     }
 }
@@ -495,7 +522,7 @@ mod tests {
     fn walker(frame: Frame) -> WalkerMotion {
         WalkerMotion {
             walker: WalkerId(7),
-            time: 100.0,
+            time: 699.98,
             frame,
             position: DVec3::new(1.25, 0.9, -8.0),
             yaw: std::f64::consts::PI,
@@ -507,7 +534,7 @@ mod tests {
 
     #[test]
     fn a_snapshot_is_short_and_comes_as_it_went() {
-        let mut writer = SnapshotWriter::new(70_000, 100.0);
+        let mut writer = SnapshotWriter::new(70_000, 100.0, 700.0);
         let sizes = [
             writer.add(&Record::Train(train(300, 99.95))).unwrap(),
             writer
@@ -531,7 +558,7 @@ mod tests {
 
     #[test]
     fn a_packet_is_never_too_long() {
-        let mut writer = SnapshotWriter::new(1, 5.0);
+        let mut writer = SnapshotWriter::new(1, 5.0, 5.0);
         let count = (0..1000)
             .take_while(|i| writer.add(&Record::Train(train(*i, 5.0))).is_some())
             .count();

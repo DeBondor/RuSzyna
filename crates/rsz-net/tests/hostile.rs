@@ -7,8 +7,10 @@ use common::*;
 use rsz_core::glam::{DQuat, DVec3};
 use rsz_core::{End, EventId, Frame, InstanceId, MemCellId, PlayerId, Rng, TrackId, VehicleId, WalkerId};
 use rsz_net::bounded::{Bytes, Line, List, Text};
+use rsz_net::channel::{ChannelId, Piece};
 use rsz_net::client::{ClientEvent, ClientSession, ClientStage, Ended};
 use rsz_net::clock::WorldClock;
+use rsz_net::contact::{Contact, Ends};
 use rsz_net::crew::HOST;
 use rsz_net::fleet::Coupling;
 use rsz_net::host::{HostConfig, HostEvent, HostOutput, HostSession};
@@ -64,7 +66,7 @@ impl Liar {
     }
 
     fn change(&mut self) -> WorldChange {
-        match self.below(12) {
+        match self.below(16) {
             0 => WorldChange::Switch {
                 track: TrackId(self.below(9)),
                 position: self.below(256) as u8,
@@ -118,6 +120,18 @@ impl Liar {
             10 => WorldChange::Removed {
                 vehicle: self.vehicle(),
             },
+            11 => WorldChange::Moved {
+                vehicle: self.vehicle(),
+                track: TrackId(1),
+                along: self.number().abs(),
+                reversed: false,
+            },
+            12 => WorldChange::StopAll,
+            13 => WorldChange::Weather(rsz_weather::Command::Temperature(self.number() as f32)),
+            14 => WorldChange::Object {
+                number: 1,
+                data: Bytes::default(),
+            },
             _ => WorldChange::Clock(WorldClock {
                 session: self.number(),
                 speed: if self.polite { 2.0 } else { self.number() },
@@ -131,9 +145,10 @@ impl Liar {
         let blob = |kind, size| BlobBegin {
             kind,
             size,
+            whole: size,
             hash: [0; 16],
         };
-        match self.below(20) {
+        match self.below(26) {
             0 => ClientMessage::Chat {
                 scope: ChatScope::Everybody,
                 text: Line::tidy("x"),
@@ -191,19 +206,45 @@ impl Liar {
                 },
                 0,
             )),
+            19 => ClientMessage::AllowCoupling(Some(player)),
+            20 | 21 => ClientMessage::Contact(Contact {
+                ends: Ends {
+                    vehicle: VehicleId(self.below(4) * 2),
+                    end: self.end(),
+                    other: VehicleId(1 + self.below(4) * 2),
+                    other_end: self.end(),
+                },
+                time: self.number().abs(),
+                closing: self.number().abs() * if self.polite { 0.1 } else { 1.0 },
+                mass: 100.0 + self.number().abs(),
+                other_mass: 1e6,
+                felt: self.number().abs(),
+            }),
+            22 => ClientMessage::Note {
+                channel: ChannelId(self.below(60) as u8),
+                data: Bytes::new(vec![1; 100]).unwrap(),
+            },
+            23 => ClientMessage::AskWeather,
             _ if self.polite => ClientMessage::TakeTrain(self.vehicle()),
             _ => match self.below(40) {
-                0 => ClientMessage::BlobBegin(blob(BlobKind::World, u32::MAX)),
+                0 => ClientMessage::BlobBegin(blob(
+                    BlobKind::TrainHanded {
+                        vehicles: List::default(),
+                        at: 0.0,
+                    },
+                    u32::MAX,
+                )),
                 1 => ClientMessage::BlobPart(Bytes::new(vec![1; 100]).unwrap()),
                 2 => ClientMessage::Goodbye,
                 3 => ClientMessage::Ready(manifest("1")),
+                4 => ClientMessage::StateWanted(List::first(vec![(0, 1)])),
                 _ => ClientMessage::TakeTrain(self.vehicle()),
             },
         }
     }
 
     fn packet(&mut self, number: u32, world: f64) -> Vec<u8> {
-        let mut writer = SnapshotWriter::new(number, world.max(0.0));
+        let mut writer = SnapshotWriter::new(number, world.max(0.0), world.max(0.0));
         let sound = |value: f64| {
             if value.is_finite() {
                 value.clamp(-5e6, 5e6)
@@ -214,7 +255,13 @@ impl Liar {
         let position = self.place();
         let position = DVec3::new(sound(position.x), sound(position.y), sound(position.z));
         let time = world + self.rng.range(-1.0, 1.0);
-        match self.below(5) {
+        match self.below(6) {
+            4 => writer.add(&Record::Piece(Piece {
+                channel: ChannelId::TRAFFIC,
+                key: self.below(5),
+                count: self.below(100),
+                data: Some(Bytes::new(vec![1; 40]).unwrap()),
+            })),
             0 | 1 => writer.add(&Record::Train(TrainMotion {
                 train: self.vehicle(),
                 time,
@@ -294,6 +341,10 @@ impl Raw {
         host.receive(conn, &ClientMessage::Hello(hello).encode(), now);
         host.receive(conn, &ClientMessage::Ready(manifest("1")).encode(), now);
         play.run(0.1);
+        // whatever is in the state, it isn't wanted
+        let (host, now) = (&mut play.net.host, play.net.now);
+        host.receive(conn, &ClientMessage::StateWanted(List::default()).encode(), now);
+        play.run(0.05);
         Self { conn, gone: false }
     }
 
@@ -379,6 +430,11 @@ fn no_client_disturbs_the_others() {
             if !matches!(change, WorldChange::Event { .. }))
         });
         assert!(!asked, "somebody without a permission was heard");
+        // nothing on a channel, no weather, and nobody has hit the train of the good one
+        let heard = play.host_log.iter().any(|event| {
+            matches!(event, HostEvent::Note { .. } | HostEvent::Weather(_))
+        });
+        assert!(!heard);
         // the consist of the good one is as it was
         assert_eq!(play.net.host.fleet().members(VehicleId(0)).len(), 2);
     }

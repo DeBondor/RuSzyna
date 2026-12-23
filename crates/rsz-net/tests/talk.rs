@@ -346,17 +346,4 @@ fn the_time_is_the_same_everywhere() {
     play.run(5.0);
     assert_eq!(play.session(two).world_time(), stands);
     assert_eq!(play.net.host.world_time(), stands);
-    // the weather goes with it
-    let weather = Weather {
-        clouds: 0.5,
-        visibility: 300.0,
-        ..Weather::default()
-    };
-    assert!(play.net.host.publish(WorldChange::Weather(weather)));
-    assert!(!play.net.host.publish(WorldChange::Weather(Weather {
-        clouds: f32::NAN,
-        ..weather
-    })));
-    play.run(1.0);
-    assert_eq!(play.session(one).weather(), weather);
 }

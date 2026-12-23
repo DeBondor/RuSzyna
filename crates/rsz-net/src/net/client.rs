@@ -5,6 +5,7 @@ use super::directory::{Directory, LookupError};
 use super::line::{self, Line};
 use super::*;
 use crate::client::{ClientConfig, ClientOutput, ClientSession, Ended};
+use crate::channel::ChannelRule;
 use crate::code::Invitation;
 use crate::motion::Playout;
 use crate::wire::MAX_HOST_MESSAGE;
@@ -20,19 +21,27 @@ pub struct JoinConfig {
     pub name: String,
     pub password: Option<String>,
     pub playout: Playout,
+    /// The channels this build of the game knows.
+    pub channels: Vec<ChannelRule>,
     pub net: NetConfig,
 }
 
 impl JoinConfig {
     /// Joins by an invitation with everything else as it usually is.
     pub fn new(invitation: Invitation, name: &str) -> Self {
-        let ClientConfig { build, playout, .. } = ClientConfig::default();
+        let ClientConfig {
+            build,
+            playout,
+            channels,
+            ..
+        } = ClientConfig::default();
         Self {
             invitation,
             build,
             name: name.to_owned(),
             password: None,
             playout,
+            channels,
             net: NetConfig::default(),
         }
     }
@@ -76,6 +85,7 @@ impl Client {
                 password: config.password,
                 identity: *key.public().as_bytes(),
                 playout: config.playout,
+                channels: config.channels,
                 ..ClientConfig::default()
             },
             0.0,

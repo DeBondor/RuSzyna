@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/client_session.cpp (what the host says)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/client_session.cpp (the multiplayer branch: what the host says)
 //! What comes from the host.
 
 use super::*;
@@ -68,12 +68,22 @@ impl ClientSession {
             HostMessage::Offered { vehicle, by } => self.events.add(ClientEvent::Offered { vehicle, by }),
             HostMessage::Change { by, change } => self.on_change(by, change),
             HostMessage::Operate { by, operation } => self.events.add(ClientEvent::Operate { by, operation }),
-            HostMessage::State { world, weather } => {
-                self.world = world;
-                self.weather = weather;
+            HostMessage::Clock(world) => self.world = world,
+            HostMessage::Weather(news) => self.events.add(ClientEvent::Weather(news)),
+            HostMessage::Note { channel, data } => self.on_note(channel, data),
+            HostMessage::StateOffer(offer) => self.on_offer(offer)?,
+            HostMessage::StatePart(part) => self.on_part(part)?,
+            HostMessage::OrderRefused { change, why } => {
+                self.events.add(ClientEvent::OrderRefused { change, why });
             }
+            HostMessage::CouplingAsked { by, vehicle, other } => {
+                self.events.add(ClientEvent::CouplingAsked { by, vehicle, other });
+            }
+            HostMessage::Struck { verdict, felt } => self.on_struck(verdict, felt),
             HostMessage::Chat { from, scope, text } => {
-                self.events.add(ClientEvent::Chat { from, scope, text })
+                if !self.ignores(from) {
+                    self.events.add(ClientEvent::Chat { from, scope, text });
+                }
             }
             HostMessage::RadioSignal {
                 from,
@@ -171,11 +181,6 @@ impl ClientSession {
 
     fn on_blob(&mut self, kind: BlobKind, state: Vec<u8>) -> Option<()> {
         match kind {
-            BlobKind::World if self.stage == ClientStage::Receiving => {
-                self.stage = ClientStage::Playing;
-                self.settle();
-                self.events.add(ClientEvent::World(state));
-            }
             BlobKind::TrainGranted { vehicles, at, motion } => {
                 let (own, others): (Vec<VehicleId>, Vec<VehicleId>) = vehicles
                     .into_vec()
@@ -190,7 +195,7 @@ impl ClientSession {
                         vehicles: List::first(others),
                         at,
                     };
-                    line.outgoing.add(kind, state.as_slice().into());
+                    line.outgoing.add(kind, &state);
                 }
                 if !own.is_empty() {
                     self.begin_with(own, at, motion.map(TrainMotion::from), state);
@@ -252,10 +257,10 @@ impl ClientSession {
     }
 
     /// After a change of the seats or of the consists.
-    fn settle(&mut self) {
+    pub(super) fn settle(&mut self) {
         let world = self.world_time();
         self.board.follow(&self.fleet);
-        self.replicas.follow(&self.fleet, world);
+        self.replicas.follow(&self.fleet, world, self.clock.time());
         let lost: Vec<VehicleId> = self
             .own
             .iter()
@@ -321,7 +326,11 @@ impl ClientSession {
                     self.on_record(record, world);
                 }
             }
-            Packet::Voice(voice) if self.stage == ClientStage::Playing => self.voices.add(voice),
+            Packet::Voice(voice) if self.stage == ClientStage::Playing => {
+                if !self.ignores(voice.from) {
+                    self.voices.add(voice);
+                }
+            }
             Packet::Snapshot(_) | Packet::Voice(_) | Packet::Ping { .. } => {}
         }
     }
@@ -341,10 +350,11 @@ impl ClientSession {
                         .set_levels(levels.vehicle, levels.time, &levels.values, HOST);
                 }
             }
+            Record::Piece(piece) => self.on_piece(piece),
             Record::Walker(motion) => {
                 if motion.walker != walker_of(self.player()) {
                     self.board.set_walker(motion, HOST);
-                    self.replicas.walker_came(motion, world);
+                    self.replicas.walker_came(motion, self.clock.time());
                 }
             }
         }

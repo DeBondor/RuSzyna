@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/client_session.cpp (what the game says)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/client_session.cpp (the multiplayer branch: what the game says)
 //! What the game of a client tells the host, and asks it for.
 
 use super::*;
@@ -15,6 +15,12 @@ impl ClientSession {
     /// says what differs.
     pub fn ready(&mut self, manifest: Manifest) {
         self.manifest = Some(manifest.clone());
+        if let Some(welcome) = &self.welcome
+            && let Some(channel) = crate::channel::misfit(&self.config.channels, &welcome.channels)
+        {
+            let build = welcome.build.clone();
+            return self.end(Ended::AnotherChannel { channel, build });
+        }
         if self.stage == ClientStage::Loading && self.line.is_some() {
             self.stage = ClientStage::Receiving;
             self.send(ClientMessage::Ready(manifest));
@@ -27,7 +33,7 @@ impl ClientSession {
         self.end(Ended::Left);
     }
 
-    fn send_playing(&mut self, message: ClientMessage) -> bool {
+    pub(super) fn send_playing(&mut self, message: ClientMessage) -> bool {
         let playing = self.stage == ClientStage::Playing;
         if playing {
             self.send(message);
@@ -77,7 +83,7 @@ impl ClientSession {
         let Some(line) = &mut self.line else {
             return false;
         };
-        let gone = line.outgoing.add(kind, state.into());
+        let gone = line.outgoing.add(kind, &state);
         if gone {
             self.go_on_without(vehicles);
         }
@@ -100,7 +106,7 @@ impl ClientSession {
         self.checkpoint_at = self.now;
         self.line.as_mut().is_some_and(|line| {
             line.outgoing
-                .add(BlobKind::Checkpoint { vehicles, at }, state.into())
+                .add(BlobKind::Checkpoint { vehicles, at }, &state)
         })
     }
 
@@ -112,6 +118,11 @@ impl ClientSession {
     /// Lets one player take the train over, or nobody any more.
     pub fn offer_train(&mut self, to: Option<PlayerId>) -> bool {
         self.send_playing(ClientMessage::OfferTrain(to))
+    }
+
+    /// Lets one player couple on to the own train once, or nobody any more. The older seat has both trains then.
+    pub fn allow_coupling(&mut self, to: Option<PlayerId>) -> bool {
+        self.send_playing(ClientMessage::AllowCoupling(to))
     }
 
     /// How the own train moves. To be told in every step of the simulation, or some twenty times in a second; what of it goes out is
@@ -135,12 +146,13 @@ impl ClientSession {
         is_own
     }
 
-    /// Where the player's person is. The walker is filled in here.
+    /// Where the player's person is. The walker and the time are filled in here: people walk while the world stands, too.
     pub fn report_walker(&mut self, motion: WalkerMotion) -> bool {
         let playing = self.stage == ClientStage::Playing;
         if playing {
             let motion = WalkerMotion {
                 walker: walker_of(self.player()),
+                time: self.clock.time(),
                 ..motion
             };
             self.board.set_walker(motion, self.player());
@@ -156,7 +168,7 @@ impl ClientSession {
     // --- the world -------------------------------------------------------------------------------------------------
 
     /// Something has changed in the own train, or is wished to change in the world. A wish comes back as `Changed` if it's
-    /// granted; nothing comes if it isn't. False if it can't be sent, or isn't one a player can tell.
+    /// granted (the weather as `Weather`), and as `OrderRefused` if it isn't. False if it can't be sent, or isn't one a player can tell.
     pub fn change(&mut self, change: WorldChange) -> bool {
         let fits = match &change {
             WorldChange::Vehicle { vehicle, .. } | WorldChange::OffTrack { vehicle, .. } => {

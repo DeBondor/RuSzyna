@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/session_clock.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/session_clock.cpp, network/session_clock.h (the multiplayer branch)
 //! The time of the session, the same on all machines to within some milliseconds, and the time of the world by it.
+//!
+//! `SessionClock` is the original's. `WorldClock` isn't: there each machine tells how its own simulation goes.
 //!
 //! `now` is everywhere the steady clock of this machine in seconds, from whatever moment it counts.
 
@@ -17,6 +19,12 @@ const SLEW_RATE: f64 = 0.05;
 const SLEW_TIME: f64 = 2.0;
 /// An error made up for at once, s: the slewing would take too long.
 const JUMP: f64 = 0.5;
+/// ... and one which is no more than a guess put right, before the first good answer, s.
+const JUMP_OF_GUESS: f64 = 0.03;
+/// An answer is a good one when it leaves no more than this open, s.
+const GOOD_ANSWER: f64 = 0.15;
+/// A welcome isn't on its way for longer than this, or the clock of the host isn't the one it was before the connection was lost, s.
+const LONGEST_WELCOME: f64 = 15.0;
 
 #[derive(Clone, Copy, Debug)]
 struct Answer {
@@ -38,11 +46,22 @@ pub struct SessionClock {
     time: f64,
     last: f64,
     running: bool,
+    /// No good answer has come so far.
+    guess: bool,
 }
 
 impl SessionClock {
-    /// The host, and a client with the time from the welcome: the session time is `session` at the moment `now`.
+    /// The host, and a client with the time from the welcome: the session time is `session` at the moment `now`, or a little more. What
+    /// is known already is kept if it goes with that.
     pub fn start(&mut self, session: f64, now: f64) {
+        self.last = now;
+        // started again after a lost connection: the welcome was on its way for a while, so it knows less than what was found out before.
+        // Both clocks have gone on since
+        let behind = self.offset - (session - now);
+        if !self.answers.is_empty() && behind > -ANSWER_SLACK && behind < LONGEST_WELCOME {
+            return;
+        }
+        self.guess = true;
         self.answers.clear();
         self.offset = session - now;
         self.target = self.offset;
@@ -53,7 +72,6 @@ impl SessionClock {
             session
         };
         self.running = true;
-        self.last = now;
     }
 
     /// A client: the clock of the host said `session` at some moment between `sent` and `now`.
@@ -97,13 +115,16 @@ impl SessionClock {
         let elapsed = (now - self.last).max(0.0);
         self.last = now;
         let error = self.target - self.offset;
-        if error.abs() > JUMP {
+        if error.abs() > if self.guess { JUMP_OF_GUESS } else { JUMP } {
             self.offset = self.target;
         } else {
             let most = SLEW_RATE * elapsed;
             self.offset += (error * (elapsed / SLEW_TIME).min(1.0)).clamp(-most, most);
         }
         self.time = self.time.max(now + self.offset);
+        if self.guess && !self.answers.is_empty() {
+            self.guess = self.most() - self.least() > GOOD_ANSWER;
+        }
     }
 
     /// The session time as of the last `advance()`.
@@ -248,6 +269,42 @@ mod tests {
         // an answer from the future of this clock says nothing
         clock.sample(5.0, 0.0, 4.0);
         assert!((clock.round_trip().unwrap() - 0.02).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_connection_made_again_keeps_what_is_known() {
+        let mut clock = SessionClock::default();
+        clock.start(0.0, 1000.0);
+        for ping in 0..20 {
+            let sent = 1001.0 + f64::from(ping);
+            clock.sample(sent, sent - 1000.0 + 0.02, sent + 0.04);
+            clock.advance(sent + 0.04);
+        }
+        assert!((clock.time() - 20.04).abs() < 0.003);
+        // the welcome was on its way for two seconds
+        clock.start(28.0, 1030.0);
+        clock.advance(1030.0);
+        assert!((clock.time() - 30.0).abs() < 0.003, "{}", clock.time());
+        // the clock of another session is another one
+        clock.start(500.0, 1031.0);
+        clock.advance(1031.0);
+        assert!((clock.time() - 500.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_guess_is_put_right_at_once() {
+        let mut clock = SessionClock::default();
+        // the welcome took 0.2 s
+        clock.start(5.0, 0.2);
+        clock.advance(0.2);
+        clock.sample(0.3, 5.32, 0.34);
+        clock.advance(0.34);
+        assert!((clock.time() - 5.34).abs() < 0.001, "{}", clock.time());
+        // and from then on it only goes a little faster
+        clock.sample(0.5, 5.62, 0.54);
+        let before = clock.time();
+        clock.advance(0.54);
+        assert!(clock.time() - before < 0.2 * 1.06);
     }
 
     #[test]

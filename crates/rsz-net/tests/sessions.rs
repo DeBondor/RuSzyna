@@ -598,14 +598,15 @@ fn a_server_has_no_player_and_keeps_its_line_free() {
     });
     assert_eq!(told, Some((HOST, "restart at ten".into())));
     // 1 MB for the next one takes its ten seconds, and nobody else notices it
-    play.host.switches = (0..200_000).map(|track| (track, 1)).collect();
+    let mut rng = Rng::named(1, "ballast");
+    play.host.ballast = (0..1_000_000).map(|_| rng.next_u64() as u8).collect();
     let two = play.join(client(2), LineQuality::GOOD);
     play.run(5.0);
-    let part = play.session(two).progress().unwrap();
+    let part = play.session(two).progress().unwrap().share();
     assert!((0.4..0.6).contains(&part), "{part}");
     assert!(play.net.traffic(one).0 < 60_000);
     assert!(play.run_until(7.0, |play| play.session(two).stage() == ClientStage::Playing));
-    assert_eq!(play.games[two].switches.len(), 200_000);
+    assert_eq!(play.games[two].ballast, play.host.ballast);
 }
 
 #[test]

@@ -2,20 +2,25 @@
 //! The messages which come in their order and are never lost, and what is in them.
 
 use crate::bounded::{Bytes, Line, List, Text};
+use crate::channel::{ChannelId, Note, Versions};
 use crate::clock::WorldClock;
+use crate::contact::{Contact, Verdict};
 use crate::content::{Differences, Manifest};
 use crate::crew::Seat;
 use crate::fleet::{Coupling, FleetVehicle};
 use crate::packet::TrainMotion;
 use crate::radio::RadioSet;
 use crate::roles::{Permissions, Role};
+use crate::state::{Ranges, StateOffer, StatePart};
 use crate::text::{Language, Sentence};
+use crate::weather::WeatherNews;
 use rsz_core::glam::{DQuat, DVec3};
 use rsz_core::{End, EventId, InstanceId, MemCellId, PlayerId, TrackId, VehicleId};
+use rsz_weather::Command;
 use serde::{Deserialize, Serialize};
 
 /// Raised with every change of what is sent, the packets included.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 /// The most players of a session, the host among them.
 pub const MAX_PLAYERS: usize = 64;
 /// The most vehicles in one message about the fleet.
@@ -65,6 +70,10 @@ pub struct Welcome {
     /// Settings of the session for the game, opaque here.
     pub settings: Bytes<8192>,
     pub content: Manifest,
+    /// The channels the host speaks, each with its version.
+    pub channels: Versions,
+    /// Trains of two machines can run into each other. If not, they go through one another.
+    pub collisions: bool,
 }
 
 /// Why somebody isn't let in, or is sent out.
@@ -128,6 +137,8 @@ pub enum Presence {
     /// Loads the scenery or waits for the world.
     Loading,
     Playing,
+    /// Plays, but nothing has come from them for some seconds: their train goes on as it did for now.
+    Faltering,
     /// The connection is lost, the place is kept.
     Away,
 }
@@ -227,31 +238,30 @@ impl CouplingChange {
     }
 }
 
-/// The weather. Every machine lets it change smoothly to what is told.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Weather {
-    /// 0 to 1.
-    pub clouds: f32,
-    /// How far one sees, m.
-    pub visibility: f32,
-    /// mm/h, as rain or as snow by the temperature.
-    pub precipitation: f32,
-    /// Degrees Celsius.
-    pub temperature: f32,
-    /// m/s, and where it blows from, radians.
-    pub wind: f32,
-    pub wind_direction: f32,
+/// Why the host didn't do what a player asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OrderRefusal {
+    /// The role doesn't let them.
+    NotAllowed,
+    TooOften,
+    /// A vehicle stands on the switch, or the signals are locked.
+    Occupied,
+    /// There is no such thing, or it can't be brought into that state.
+    Impossible,
+    /// Somebody else has the train.
+    Taken,
 }
 
-impl Weather {
-    /// Whether the numbers can be those of a weather.
-    pub fn is_sound(&self) -> bool {
-        (0.0..=1.0).contains(&self.clouds)
-            && (0.0..=1e6).contains(&self.visibility)
-            && (0.0..=1000.0).contains(&self.precipitation)
-            && (-100.0..=100.0).contains(&self.temperature)
-            && (0.0..=150.0).contains(&self.wind)
-            && self.wind_direction.abs() <= 10.0
+impl OrderRefusal {
+    /// What to say to the player.
+    pub fn sentence(self) -> Sentence {
+        Sentence::new(match self {
+            OrderRefusal::NotAllowed => "net.order.not_allowed",
+            OrderRefusal::TooOften => "net.order.too_often",
+            OrderRefusal::Occupied => "net.order.occupied",
+            OrderRefusal::Impossible => "net.order.impossible",
+            OrderRefusal::Taken => "net.order.taken",
+        })
     }
 }
 
@@ -303,7 +313,22 @@ pub enum WorldChange {
     Removed {
         vehicle: VehicleId,
     },
-    Weather(Weather),
+    /// A train nobody else drives is put somewhere else: the middle of this vehicle comes so far from the beginning of the track, m.
+    Moved {
+        vehicle: VehicleId,
+        track: TrackId,
+        along: f64,
+        reversed: bool,
+    },
+    /// Something is put into the scenery, or changed, or taken away: `data` is empty then. The numbers are of the simulation.
+    Object {
+        number: u32,
+        data: Bytes<4096>,
+    },
+    /// Every train brakes, wherever it is.
+    StopAll,
+    /// Only as a wish, or for `HostSession::publish()`. It's told to all as `WeatherNews`, with the step it holds from.
+    Weather(Command),
     Clock(WorldClock),
     /// Anything else of the simulation: from the host only.
     Other {
@@ -383,8 +408,6 @@ pub enum Moderation {
 /// What a large thing is, which comes in parts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum BlobKind {
-    /// The state of the whole world, for somebody who joins or is back.
-    World,
     /// Vehicles which are the player's from now on, with their state at the time `at` of the world. It may be empty.
     /// `motion`: how the train moved then.
     TrainGranted {
@@ -481,7 +504,10 @@ impl From<TrainPlace> for TrainMotion {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BlobBegin {
     pub kind: BlobKind,
+    /// On the line, and unpacked; if both are the same it isn't packed.
     pub size: u32,
+    pub whole: u32,
+    /// Of what is on the line.
     pub hash: [u8; 16],
 }
 
@@ -509,6 +535,19 @@ pub enum ClientMessage {
     Radio(RadioSet),
     RadioSignal(RadioSignal),
     Moderate(Moderation),
+    /// Lets one player couple on to the own train, or nobody any more.
+    AllowCoupling(Option<PlayerId>),
+    /// The own train has run into another one.
+    Contact(Contact),
+    /// Bytes for the game of the host.
+    Note {
+        channel: ChannelId,
+        data: Note,
+    },
+    /// The weather here isn't that of the host any more: its state is asked for.
+    AskWeather,
+    /// The chunks of the offered state which aren't here.
+    StateWanted(Ranges),
     BlobBegin(BlobBegin),
     BlobPart(Bytes<BLOB_PART>),
 }
@@ -553,11 +592,33 @@ pub enum HostMessage {
         by: PlayerId,
         operation: Operation,
     },
-    /// The clock and the weather, with every change and once in a while.
-    State {
-        world: WorldClock,
-        weather: Weather,
+    /// What the player has asked for isn't done.
+    OrderRefused {
+        change: WorldChange,
+        why: OrderRefusal,
     },
+    /// Somebody wants to couple on to the player's train and may not yet: `ClientMessage::AllowCoupling`.
+    CouplingAsked {
+        by: PlayerId,
+        vehicle: VehicleId,
+        other: VehicleId,
+    },
+    /// Two trains have run into each other. `felt`: what this machine has done to its own train already, N s.
+    Struck {
+        verdict: Verdict,
+        felt: f64,
+    },
+    /// The clock, with every change and once in a while.
+    Clock(WorldClock),
+    Weather(WeatherNews),
+    /// Bytes for the game, in their order.
+    Note {
+        channel: ChannelId,
+        data: Note,
+    },
+    /// What there is of the state of the world.
+    StateOffer(StateOffer),
+    StatePart(StatePart),
     Chat {
         from: PlayerId,
         scope: ChatScope,

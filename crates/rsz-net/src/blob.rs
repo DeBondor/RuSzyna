@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Large things (the state of the world, of a train) in parts, so that the rest of the talk isn't held up behind them.
+//! Large things (the state of a train) in parts, so that the rest of the talk isn't held up behind them. They are packed on the way.
+//! The state of the whole world has a way of its own: [`crate::state`].
 
 use crate::bounded::Bytes;
 use crate::message::{BLOB_PART, BlobBegin, BlobKind};
+use crate::state::{pack, unpack};
 use std::collections::VecDeque;
-use std::sync::Arc;
 
-/// The state of the world is this large at most.
-pub const MAX_WORLD: usize = 64 * 1024 * 1024;
 /// The state of a train is this large at most.
 pub const MAX_TRAIN: usize = 1024 * 1024;
 /// More large things don't wait for one connection.
@@ -28,7 +27,10 @@ pub enum BlobPiece {
 
 struct Outgoing {
     kind: BlobKind,
-    bytes: Arc<[u8]>,
+    /// Packed.
+    bytes: Vec<u8>,
+    /// The size unpacked.
+    whole: u32,
     /// None until the beginning went out.
     sent: Option<usize>,
 }
@@ -41,19 +43,20 @@ pub struct BlobSender {
 
 impl BlobSender {
     /// Returns false if too much waits already, or it's larger than it may be.
-    pub fn add(&mut self, kind: BlobKind, bytes: Arc<[u8]>) -> bool {
+    pub fn add(&mut self, kind: BlobKind, bytes: &[u8]) -> bool {
         let is_checkpoint = |kind: &BlobKind| matches!(kind, BlobKind::Checkpoint { .. });
         if is_checkpoint(&kind) {
             // the newer one says it all
             self.waiting
                 .retain(|one| one.sent.is_some() || !is_checkpoint(&one.kind));
         }
-        if self.waiting.len() >= MOST_WAITING || bytes.len() > most(&kind) {
+        if self.waiting.len() >= MOST_WAITING || bytes.len() > MAX_TRAIN {
             return false;
         }
         self.waiting.push_back(Outgoing {
             kind,
-            bytes,
+            bytes: pack(bytes),
+            whole: bytes.len() as u32,
             sent: None,
         });
         true
@@ -64,13 +67,6 @@ impl BlobSender {
         self.waiting.is_empty()
     }
 
-    /// Whether the next piece is one of the state of the world, which is the large one.
-    pub fn is_at_world(&self) -> bool {
-        self.waiting
-            .front()
-            .is_some_and(|first| first.kind == BlobKind::World)
-    }
-
     /// The next message to send. None if nothing waits.
     pub fn next_piece(&mut self) -> Option<BlobPiece> {
         let first = self.waiting.front_mut()?;
@@ -79,6 +75,7 @@ impl BlobSender {
             let begin = BlobBegin {
                 kind: first.kind.clone(),
                 size: first.bytes.len() as u32,
+                whole: first.whole,
                 hash: hash(&first.bytes),
             };
             if first.bytes.is_empty() {
@@ -96,13 +93,6 @@ impl BlobSender {
     }
 }
 
-fn most(kind: &BlobKind) -> usize {
-    match kind {
-        BlobKind::World => MAX_WORLD,
-        _ => MAX_TRAIN,
-    }
-}
-
 /// Puts the parts together again.
 #[derive(Default)]
 pub struct BlobReceiver {
@@ -116,11 +106,14 @@ pub struct BlobError;
 impl BlobReceiver {
     /// The beginning of a large thing. An empty one is there at once.
     pub fn begin(&mut self, begin: BlobBegin) -> Result<Option<(BlobKind, Vec<u8>)>, BlobError> {
-        if self.coming.is_some() || begin.size as usize > most(&begin.kind) {
+        if self.coming.is_some() || begin.whole as usize > MAX_TRAIN || begin.size > begin.whole {
             return Err(BlobError);
         }
-        if begin.size == 0 {
+        if begin.whole == 0 {
             return Ok(Some((begin.kind, Vec::new())));
+        }
+        if begin.size == 0 {
+            return Err(BlobError);
         }
         // the memory grows with what comes, not with what was announced
         self.coming = Some((begin, Vec::new()));
@@ -142,18 +135,13 @@ impl BlobReceiver {
         if hash(&bytes) != begin.hash {
             return Err(BlobError);
         }
-        Ok(Some((begin.kind, bytes)))
+        let whole = unpack(bytes, begin.whole as usize).ok_or(BlobError)?;
+        Ok(Some((begin.kind, whole)))
     }
 
     /// Whether something is on its way.
     pub fn is_busy(&self) -> bool {
         self.coming.is_some()
-    }
-
-    /// How much of the state of the world has come, 0 to 1. None if it isn't on its way.
-    pub fn world_progress(&self) -> Option<f32> {
-        let (begin, bytes) = self.coming.as_ref()?;
-        (begin.kind == BlobKind::World).then(|| bytes.len() as f32 / begin.size as f32)
     }
 }
 
@@ -174,30 +162,40 @@ mod tests {
         }
     }
 
+    fn checkpoint(at: f64) -> BlobKind {
+        BlobKind::Checkpoint {
+            vehicles: List::first(vec![VehicleId(1)]),
+            at,
+        }
+    }
+
     #[test]
     fn large_things_come_whole_and_in_their_order() {
-        let world: Arc<[u8]> = (0..100_000_u32).map(|i| (i * 7) as u8).collect();
+        let state: Vec<u8> = (0..100_000_u32).map(|i| (i * i >> 9) as u8).collect();
         let left = BlobKind::TrainLeft {
             vehicles: List::first(vec![VehicleId(4)]),
             at: 5.0,
             mode: LeaveMode::Braked,
         };
         let mut sender = BlobSender::default();
-        assert!(sender.add(BlobKind::World, world.clone()));
-        assert!(sender.add(left.clone(), Arc::from([])));
+        assert!(sender.add(checkpoint(1.0), &state));
+        assert!(sender.add(left.clone(), &[]));
         let mut receiver = BlobReceiver::default();
-        let mut come = Vec::new();
+        let (mut come, mut parts) = (Vec::new(), 0);
         while let Some(piece) = sender.next_piece() {
+            parts += usize::from(matches!(piece, BlobPiece::Part(_)));
             come.extend(deliver(&mut receiver, piece).unwrap());
         }
-        assert_eq!(come, [(BlobKind::World, world.to_vec()), (left, Vec::new())]);
+        assert_eq!(come, [(checkpoint(1.0), state), (left, Vec::new())]);
+        assert!((1..7).contains(&parts), "{parts}");
     }
 
     #[test]
     fn what_was_not_announced_is_refused() {
         let begin = BlobBegin {
-            kind: BlobKind::World,
+            kind: checkpoint(0.0),
             size: 4,
+            whole: 4,
             hash: hash(b"abcd"),
         };
         let mut receiver = BlobReceiver::default();
@@ -206,43 +204,30 @@ mod tests {
         assert_eq!(receiver.begin(begin.clone()), Err(BlobError));
         assert_eq!(receiver.part(b""), Err(BlobError));
         assert_eq!(receiver.part(b"ab"), Ok(None));
-        assert_eq!(receiver.world_progress(), Some(0.5));
         assert_eq!(receiver.part(b"cde"), Err(BlobError));
         assert_eq!(receiver.part(b"cx"), Err(BlobError));
-        // a train of 60 MB is none
-        let kind = BlobKind::Checkpoint {
-            vehicles: List::first(vec![VehicleId(1)]),
-            at: 0.0,
-        };
-        assert_eq!(
-            BlobReceiver::default().begin(BlobBegin {
-                kind,
-                size: 60 << 20,
-                hash: [0; 16]
-            }),
-            Err(BlobError)
-        );
+        // a train of 60 MB is none, and nothing gets longer by being packed
+        for (size, whole) in [(4, 60 << 20), (5, 4), (0, 9)] {
+            let begin = BlobBegin {
+                size,
+                whole,
+                ..begin.clone()
+            };
+            assert_eq!(BlobReceiver::default().begin(begin), Err(BlobError));
+        }
+        // four bytes which aren't nine
+        let mut receiver = BlobReceiver::default();
+        receiver.begin(BlobBegin { whole: 9, ..begin }).unwrap();
+        assert_eq!(receiver.part(b"abcd"), Err(BlobError));
     }
 
     #[test]
     fn only_the_newest_checkpoint_waits() {
         let mut sender = BlobSender::default();
         for i in 0..100 {
-            assert!(sender.add(
-                BlobKind::Checkpoint {
-                    vehicles: List::first(vec![VehicleId(1)]),
-                    at: f64::from(i)
-                },
-                Arc::from([1, 2, 3])
-            ));
+            assert!(sender.add(checkpoint(f64::from(i)), &[1, 2, 3]));
         }
         assert_eq!(sender.waiting.len(), 1);
-        assert!(!sender.add(
-            BlobKind::Checkpoint {
-                vehicles: List::first(vec![VehicleId(1)]),
-                at: 0.0
-            },
-            vec![0; MAX_TRAIN + 1].into()
-        ));
+        assert!(!sender.add(checkpoint(0.0), &vec![0; MAX_TRAIN + 1]));
     }
 }

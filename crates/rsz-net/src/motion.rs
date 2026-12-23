@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/replica_motion.cpp (the going on without news, the wearing off of errors)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/replica_motion.cpp, network/replica_motion.h (the multiplayer branch)
 //! How a train and a person of another machine move here.
 //!
 //! What came is shown a moment in the past, between two reports, so that nothing has to be guessed; the moment is as short
@@ -7,7 +7,12 @@
 //! for three seconds, and then slows down to a stop. What turns out wrong is made up for bit by bit: neither the place nor
 //! the speed ever jumps, and only a big error puts the train where it belongs at once.
 //!
-//! All the times are those of the world (`WorldClock`): they stand in a pause and run faster with the time sped up.
+//! From the original are the going on without news (`carried_on`), the wearing off of errors (`ErrorWear`) and the train which has hit
+//! something. Not from there: the view of the past between two reports, the delay by the line, the people on foot. Its
+//! `machine_clock` isn't needed here: all machines share the time of the world ([`crate::clock`]).
+//!
+//! All the times of trains are those of the world (`WorldClock`): they stand in a pause and run faster with the time sped up.
+//! Those of people are of the session.
 
 use crate::packet::{TrainMotion, WalkerMotion};
 use rsz_core::Frame;
@@ -37,6 +42,11 @@ const WEAR_STEP: f64 = 0.02;
 /// A train which stands stays where it is with an error of this size, m: it's known to within less, and trembles.
 const WEAR_SLACK: f64 = 0.005;
 const NOTHING: f64 = 0.0005;
+/// No train brakes nor pulls like that between two reports: its speed is another one by this, m/s, and by this for every second between
+/// them, m/s2. It hit something, or was hit. What was shown had gone on by as much as the news is old, and rebounds in about that time, s.
+const STRUCK_SPEED: f64 = 1.5;
+const STRUCK_ACCELERATION: f64 = 5.0;
+const STRUCK_WEAR: f64 = 0.3;
 
 /// How far in the past the others are shown.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -125,6 +135,7 @@ impl JitterDelay {
 pub struct ErrorWear {
     error: f64,
     speed: f64,
+    struck: bool,
 }
 
 impl ErrorWear {
@@ -144,6 +155,12 @@ impl ErrorWear {
         self.speed
     }
 
+    /// It hit something: it stands or goes as it does now at once, and what it went too far it rebounds.
+    pub fn strike(&mut self) {
+        self.speed = 0.0;
+        self.struck = true;
+    }
+
     /// Forgets the error: from now on it's shown as it is.
     pub fn clear(&mut self) {
         *self = Self::default();
@@ -151,6 +168,18 @@ impl ErrorWear {
 
     /// Goes on by `dt` seconds. `speed`: of the train meanwhile, which is never turned back by the correction.
     pub fn step(&mut self, dt: f64, train_speed: f64) {
+        if self.struck {
+            if dt > 0.0 {
+                let left = self.error * rsz_core::math::exp(-dt / STRUCK_WEAR);
+                self.speed = (left - self.error) / dt;
+                self.error = left;
+                if left.abs() < WEAR_SLACK {
+                    self.speed = 0.0;
+                    self.struck = false;
+                }
+            }
+            return;
+        }
         let speed = train_speed.abs();
         let stands = speed <= STANDING;
         if self.speed == 0.0 && self.error.abs() <= if stands { WEAR_SLACK } else { 0.0 } {
@@ -305,12 +334,23 @@ impl TrainBuffer {
             return false;
         }
         let before = self.evaluate(self.time);
+        // only where it has been guessed already: between two reports a hit is seen as it was
+        let struck = self.reports.back().is_some_and(|last| {
+            let passed = report.time - last.time;
+            self.time > last.time
+                && (0.0..=MOST_AHEAD).contains(&passed)
+                && (report.speed - carried_on(last, report.time).speed).abs()
+                    > STRUCK_SPEED + STRUCK_ACCELERATION * passed
+        });
         self.reports.insert(place, report);
         if self.reports.len() > KEPT {
             self.reports.pop_front();
         }
         if self.shown.is_some() {
             self.follow(before);
+            if struck {
+                self.wear.strike();
+            }
         }
         true
     }

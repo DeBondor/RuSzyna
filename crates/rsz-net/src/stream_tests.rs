@@ -23,6 +23,7 @@ fn request(now: f64, points: &[DVec3], limit: f64) -> StreamRequest<'_> {
     StreamRequest {
         now,
         world: now,
+        session: now,
         peer: PlayerId(1),
         points,
         backlog: 0,
@@ -36,6 +37,7 @@ struct Side {
     keeper: AckKeeper,
     trains: HashMap<VehicleId, (TrainMotion, u32)>,
     levels: HashMap<(VehicleId, u8), i32>,
+    pieces: HashMap<(ChannelId, u32), Piece>,
     bytes: usize,
 }
 
@@ -45,6 +47,7 @@ impl Side {
             keeper: AckKeeper::default(),
             trains: HashMap::new(),
             levels: HashMap::new(),
+            pieces: HashMap::new(),
             bytes: 0,
         }
     }
@@ -69,6 +72,9 @@ impl Side {
                     );
                 }
                 Record::Walker(_) => {}
+                Record::Piece(one) => {
+                    self.pieces.insert((one.channel, one.key), one);
+                }
             }
         }
     }
@@ -231,4 +237,53 @@ fn acks_name_what_came_and_doubles_are_noticed() {
         view: None,
     });
     assert_eq!(stream.lost(), 0);
+}
+
+#[test]
+fn the_newest_of_a_piece_arrives_whatever_is_lost() {
+    let fleet = fleet(1);
+    let (mut board, mut stream, mut side) = (Board::default(), PeerStream::default(), Side::new());
+    let mut rng = Rng::named(4, "pieces");
+    let show = |board: &mut Board, key: u32, value: Option<u8>, now: f64| {
+        let data = value.map(|value| Bytes::new(vec![value; 30]).unwrap());
+        let place = Some(DVec3::new(f64::from(key) * 100.0, 0.0, 0.0));
+        assert!(board.show_piece(ChannelId::TRAFFIC, key, place, data, now));
+    };
+    let here = [DVec3::ZERO];
+    for step in 0..3000_u32 {
+        let now = f64::from(step) * 0.01;
+        if step < 2000 {
+            for key in 0..40 {
+                show(&mut board, key, Some((step / 7) as u8), now);
+            }
+        } else if step == 2000 {
+            // half of them go, the others stand
+            (0..20).for_each(|key| show(&mut board, key, None, now));
+        }
+        for packet in stream.take(&request(now, &here, 20_000.0), &board, &fleet) {
+            if rng.unit() < 0.7 {
+                side.take(&packet);
+            }
+        }
+        if let Some(ack) = side.keeper.take(None).filter(|_| rng.unit() < 0.7) {
+            stream.acknowledge(&ack);
+        }
+    }
+    assert_eq!(side.pieces.len(), 40);
+    for ((_, key), piece) in &side.pieces {
+        let right = (*key >= 20).then(|| Bytes::new(vec![(1999 / 7) as u8; 30]).unwrap());
+        assert_eq!(piece.data, right, "{key}");
+    }
+    assert!(side.bytes < 30 * 21_000, "{}", side.bytes);
+    // once everybody has heard of it, it's forgotten; and who comes later never hears of it
+    let (mut late, mut other) = (PeerStream::default(), Side::new());
+    for packet in late.take(&request(30.0, &here, 1e6), &board, &fleet) {
+        other.take(&packet);
+    }
+    assert_eq!(other.pieces.len(), 20);
+    board.expire_pieces(200.0);
+    assert_eq!(board.pieces.len(), 20);
+    // what is gone is no reason to begin
+    assert!(board.show_piece(ChannelId::TRAFFIC, 1, None, None, 200.0));
+    assert_eq!(board.pieces.len(), 20);
 }

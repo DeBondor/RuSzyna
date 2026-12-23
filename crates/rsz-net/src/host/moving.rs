@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/host_session.cpp (snapshots, plausibility, voices)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch: snapshots, plausibility, voices)
 //! What moves, and what is said: everything which comes and goes in datagrams.
 
 use super::*;
@@ -105,9 +105,14 @@ impl HostSession {
     }
 
     fn on_record(&mut self, player: PlayerId, record: Record) {
-        let world = self.world_time();
+        let (world, session) = (self.world_time(), self.clock.time());
         let speed = self.world.rate().max(1.0);
-        if !(world - LATE * speed..=world + EARLY * speed).contains(&record.time()) {
+        let is_timely = if matches!(record, Record::Walker(_)) {
+            (session - LATE..=session + EARLY).contains(&record.time())
+        } else {
+            (world - LATE * speed..=world + EARLY * speed).contains(&record.time())
+        };
+        if !is_timely {
             return;
         }
         match record {
@@ -121,7 +126,9 @@ impl HostSession {
                     self.board.set_levels(vehicle, time, &values, player);
                 }
             }
-            Record::Walker(motion) => self.on_walker(player, motion, world),
+            Record::Walker(motion) => self.on_walker(player, motion, session),
+            // the host alone tells of those
+            Record::Piece(_) => {}
         }
     }
 
@@ -152,7 +159,7 @@ impl HostSession {
         self.replicas.train_came(motion, world);
     }
 
-    fn on_walker(&mut self, player: PlayerId, motion: WalkerMotion, world: f64) {
+    fn on_walker(&mut self, player: PlayerId, motion: WalkerMotion, session: f64) {
         let now = self.now;
         if player_of(motion.walker) != Some(player) {
             return;
@@ -184,7 +191,8 @@ impl HostSession {
                 Frame::World => 0.0,
             };
             let (length, rode) = was_riding.unwrap_or_default();
-            let fastest = WALKER_SPEED + 1.5 * speed.max(rode);
+            // who rides goes with the time of the world, which may be faster than that of the session
+            let fastest = WALKER_SPEED + 1.5 * speed.max(rode) * self.world.rate().max(1.0);
             let Some(member) = self.member_mut(player) else {
                 return;
             };
@@ -198,10 +206,10 @@ impl HostSession {
             }
         }
         self.board.set_walker(motion, player);
-        self.replicas.walker_came(motion, world);
+        self.replicas.walker_came(motion, session);
     }
 
-    fn speed_of(&self, vehicle: VehicleId) -> f64 {
+    pub(super) fn speed_of(&self, vehicle: VehicleId) -> f64 {
         self.fleet
             .train_of(vehicle)
             .and_then(|train| self.board.train(train))
@@ -233,11 +241,13 @@ impl HostSession {
         is_own
     }
 
-    /// The host's own person, or one of those nobody plays (`WalkerId`s above 65535).
+    /// The host's own person, or one of those nobody plays (`WalkerId`s above 65535). The time is filled in here: they walk while the
+    /// world stands, too.
     pub fn report_walker(&mut self, motion: WalkerMotion) -> bool {
         let is_own = player_of(motion.walker).is_none_or(|player| player == HOST);
         if is_own {
-            self.board.set_walker(motion, HOST);
+            let time = self.clock.time();
+            self.board.set_walker(WalkerMotion { time, ..motion }, HOST);
         }
         is_own
     }
@@ -262,7 +272,7 @@ impl HostSession {
             .config
             .player_rate
             .min(self.config.upload_rate / playing.len().max(1) as f64);
-        let world = self.world_time();
+        let (world, session) = (self.world_time(), self.clock.time());
         for (conn, player) in playing {
             let mut points: Vec<DVec3> = [self.place_of(player), self.place_of_seat(player)]
                 .into_iter()
@@ -275,6 +285,7 @@ impl HostSession {
             let request = StreamRequest {
                 now: self.now,
                 world,
+                session,
                 peer: player,
                 points: &points,
                 backlog: connection.backlog,
@@ -382,6 +393,26 @@ impl HostSession {
         })
     }
 
+    /// The vehicle a player is in: as a person, or else by the seat.
+    fn vehicle_of(&self, player: PlayerId) -> Option<VehicleId> {
+        match self.board.walker(walker_of(player)).map(|motion| motion.frame) {
+            Some(Frame::Vehicle(vehicle)) => Some(vehicle),
+            Some(Frame::World) => None,
+            None => self.crew.seat_of(player).map(|seat| seat.vehicle),
+        }
+    }
+
+    /// Everybody else aboard the same train, wherever in it.
+    fn fellow_travellers(&self, player: PlayerId) -> Vec<(PlayerId, f64)> {
+        let Some(vehicle) = self.vehicle_of(player) else {
+            return Vec::new();
+        };
+        self.audience(player, |other| {
+            let is_aboard = self.fleet.are_together(self.vehicle_of(other)?, vehicle);
+            is_aboard.then_some(0.0)
+        })
+    }
+
     fn audience(&self, player: PlayerId, distance: impl Fn(PlayerId) -> Option<f64>) -> Vec<(PlayerId, f64)> {
         self.members
             .iter()
@@ -399,6 +430,7 @@ impl HostSession {
         }
         let to = match voice.way {
             VoiceWay::Near => self.neighbours(player, VOICE_NEAR),
+            VoiceWay::Train => self.fellow_travellers(player),
             VoiceWay::Radio { channel } => {
                 if self
                     .radio_of(player)

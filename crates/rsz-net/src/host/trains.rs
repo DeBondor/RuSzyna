@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/host_session.cpp (claims, crews, handing over)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch: claims, crews, handing over)
 //! Whose a train is: taking it, leaving it, handing it over, losing the driver.
 //!
 //! The seats say who simulates what (`Crew`). A seat is given only when the state of the train is there, so between two
@@ -19,7 +19,7 @@ const MOVED_KEPT: f64 = 60.0;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Wanted {
     player: PlayerId,
-    vehicle: VehicleId,
+    pub(super) vehicle: VehicleId,
     /// Whose machine has the state.
     from: PlayerId,
     since: f64,
@@ -185,7 +185,11 @@ impl HostSession {
             .iter()
             .filter(|vehicle| self.fleet.get(**vehicle).is_some())
         {
-            parts.entry(self.simulator(*vehicle)).or_default().push(*vehicle);
+            let to = self.simulator(*vehicle);
+            // whoever has brought the state of their train back themselves doesn't want an older one
+            if from != HOST || !self.is_brought(*vehicle, to) {
+                parts.entry(to).or_default().push(*vehicle);
+            }
         }
         parts.remove(&from);
         let goes = !parts.is_empty();
@@ -202,7 +206,7 @@ impl HostSession {
         goes
     }
 
-    fn send_state(
+    pub(super) fn send_state(
         &mut self,
         player: PlayerId,
         vehicles: Vec<VehicleId>,
@@ -226,7 +230,7 @@ impl HostSession {
         else {
             return;
         };
-        if !connection.outgoing.add(kind, state.state.as_slice().into()) {
+        if !connection.outgoing.add(kind, &state.state) {
             tracing::error!(player = player.0, "the state of a train can't be sent");
         }
     }
@@ -255,7 +259,7 @@ impl HostSession {
     /// The state of a train has come from a player. None if it's something a player has no business to send.
     pub(super) fn on_blob(&mut self, player: PlayerId, kind: BlobKind, state: Vec<u8>) -> Option<()> {
         match kind {
-            BlobKind::World | BlobKind::TrainGranted { .. } => return None,
+            BlobKind::TrainGranted { .. } => return None,
             BlobKind::TrainLeft { vehicles, at, mode } => {
                 self.on_left(player, &vehicles, mode, TrainState { at, state })
             }
@@ -285,6 +289,9 @@ impl HostSession {
 
     fn on_handed(&mut self, player: PlayerId, vehicles: &[VehicleId], state: TrainState) {
         let vehicles = self.had(player, vehicles);
+        if self.brings_back(player, &vehicles, &state) {
+            return;
+        }
         let own: Vec<VehicleId> = vehicles
             .iter()
             .copied()
@@ -338,6 +345,8 @@ impl HostSession {
         self.crew.leave(player);
         if let Some(member) = self.member_mut(player) {
             member.offer = None;
+            member.coupling = None;
+            member.away = None;
         }
         self.settle_simulators();
         if !was_theirs {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/host_session.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch)
 //! The host's side of a session, as a machine of states without sockets, threads and clocks: bytes and the time go in,
 //! bytes and events come out.
 //!
@@ -8,14 +8,18 @@
 //! that the one who tells it is the one who has it.
 
 mod api;
+mod channels;
+mod contacts;
 mod joining;
 mod moving;
 mod trains;
+mod watch;
 mod world;
 
 use crate::blob::{BlobPiece, BlobReceiver, BlobSender};
 use crate::bounded::{Bytes, Line, List, Text};
 use crate::clock::{SessionClock, WorldClock};
+use crate::contact::Contacts;
 use crate::content::Manifest;
 use crate::crew::{Crew, HOST, Seat};
 use crate::fleet::{Fleet, FleetVehicle};
@@ -25,12 +29,16 @@ use crate::radio::RadioSet;
 use crate::rate::RateLimit;
 use crate::roles::{Permission, Permissions, Role};
 use crate::session::{CloseReason, ConnId, Inbox, PeerAddress, Replicas};
+use crate::state::{PackedState, StateSender};
 use crate::stream::{AckKeeper, Board, PeerStream};
+use crate::weather::WeatherLog;
 use rsz_core::glam::DVec3;
-use rsz_core::{PlayerId, VehicleId};
+use rsz_core::{EventId, PlayerId, VehicleId};
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::Arc;
 
 pub use api::{HostConfig, HostEvent, HostOutput, TrainState};
+pub(crate) use contacts::struck;
 pub use joining::{Ban, JoinRequest};
 
 /// More than this waiting to be sent to one player, and the connection is given up, bytes.
@@ -57,9 +65,18 @@ enum Stage {
     Waiting,
     /// The world of a certain moment is being packed for them; what changes after it is kept.
     Packing,
-    /// ... and is on its way.
+    /// They have the list of what there is, and are to say what they need.
+    Offered,
+    /// ... and that is on its way.
     Receiving,
     Playing,
+}
+
+impl Stage {
+    /// What changes now is kept for them until the state is there.
+    fn is_behind(self) -> bool {
+        matches!(self, Stage::Packing | Stage::Offered | Stage::Receiving)
+    }
 }
 
 struct Connection {
@@ -72,6 +89,9 @@ struct Connection {
     player: Option<PlayerId>,
     greeted: bool,
     outgoing: BlobSender,
+    /// The state of the world which was offered, and what of it is on its way.
+    offered: Option<Arc<PackedState>>,
+    state: Option<StateSender>,
     incoming: BlobReceiver,
     held: Vec<HostMessage>,
     stream: PeerStream,
@@ -94,6 +114,8 @@ struct Limits {
     operations: RateLimit,
     signals: RateLimit,
     voices: RateLimit,
+    contacts: RateLimit,
+    notes: RateLimit,
 }
 
 impl Limits {
@@ -109,6 +131,8 @@ impl Limits {
             // a second one right after the first is somebody who isn't sure, more of them stop nobody who isn't stopped already
             signals: RateLimit::new(0.2, 3.0),
             voices: RateLimit::new(60.0, 120.0),
+            contacts: RateLimit::new(5.0, 20.0),
+            notes: RateLimit::new(50.0, 300.0),
         }
     }
 }
@@ -123,6 +147,8 @@ struct Member {
     conn: Option<ConnId>,
     /// Has been in the world.
     played: bool,
+    /// The state of the world was on its way to them already: what has come is worth keeping their place for.
+    offered: bool,
     lost_at: Option<f64>,
     ping: u16,
     radio: RadioSet,
@@ -130,6 +156,10 @@ struct Member {
     held: Vec<Operation>,
     /// Whom the train is offered to.
     offer: Option<PlayerId>,
+    /// Who may couple on to their train.
+    coupling: Option<PlayerId>,
+    /// The train was taken over because nothing came from them, while the connection is still there.
+    away: Option<watch::Away>,
     checkpoint: Option<(Vec<VehicleId>, TrainState)>,
     train_guard: moving::Guard,
     walker_guard: moving::Guard,
@@ -142,7 +172,7 @@ pub struct HostSession {
     now: f64,
     clock: SessionClock,
     world: WorldClock,
-    weather: Weather,
+    weather: WeatherLog,
     fleet: Fleet,
     crew: Crew,
     board: Board,
@@ -164,6 +194,15 @@ pub struct HostSession {
     moved: Vec<trains::Moved>,
     /// Who simulates the vehicles which aren't simulated here.
     simulators: HashMap<VehicleId, PlayerId>,
+    /// Vehicles a driver has brought back with their state a moment ago: the state of this machine isn't wanted.
+    brought: Vec<(VehicleId, PlayerId, f64)>,
+    contacts: Contacts,
+    cases: Vec<contacts::Case>,
+    case_number: u32,
+    /// Events which need another permission than the others.
+    event_rights: HashMap<EventId, Option<Permission>>,
+    faltering: Vec<PlayerId>,
+    watched_at: f64,
     told_seats: Vec<Seat>,
     told_players: Vec<Player>,
     players_at: f64,
@@ -184,11 +223,7 @@ impl HostSession {
                 calendar_ms: config.calendar_ms,
                 ..WorldClock::default()
             },
-            weather: Weather {
-                visibility: 20_000.0,
-                temperature: 15.0,
-                ..Weather::default()
-            },
+            weather: WeatherLog::default(),
             fleet: Fleet::default(),
             crew: Crew::default(),
             board: Board::default(),
@@ -202,7 +237,8 @@ impl HostSession {
             requests: 0,
             state_limit: RateLimit::new(
                 config.state_rate,
-                (0.1 * config.state_rate).max(2.0 * BLOB_PART as f64),
+                // a chunk of the state has to fit in
+                (0.1 * config.state_rate).max(4.0 * BLOB_PART as f64),
             ),
             bans: std::mem::take(&mut config.bans),
             strikes: joining::Tries::default(),
@@ -211,6 +247,13 @@ impl HostSession {
             wanted: Vec::new(),
             moved: Vec::new(),
             simulators: HashMap::new(),
+            brought: Vec::new(),
+            contacts: Contacts::default(),
+            cases: Vec::new(),
+            case_number: 0,
+            event_rights: HashMap::new(),
+            faltering: Vec::new(),
+            watched_at: now,
             told_seats: Vec::new(),
             told_players: Vec::new(),
             players_at: now,
@@ -343,14 +386,19 @@ impl HostSession {
         if self.closed {
             return;
         }
-        self.replicas.advance(self.world.world_at(self.clock.time()));
+        let session = self.clock.time();
+        self.replicas.advance(self.world.world_at(session), session);
+        self.see_near();
         self.update_joining();
+        self.watch();
         self.update_wanted();
+        self.update_contacts();
         if now - self.players_at >= PLAYERS_EVERY {
             self.publish_players(true);
         }
         if now - self.state_at >= STATE_EVERY {
-            self.publish_state();
+            self.publish_clock();
+            self.board.expire_pieces(now);
         }
         self.send_parts();
         self.send_snapshots();
@@ -378,6 +426,11 @@ impl HostSession {
         self.events.dropped()
     }
 
+    /// What the session was opened with, and what has been changed since.
+    pub fn config(&self) -> &HostConfig {
+        &self.config
+    }
+
     /// The time of the session, s.
     pub fn time(&self) -> f64 {
         self.clock.time()
@@ -391,11 +444,6 @@ impl HostSession {
     /// How the time of the world goes.
     pub fn world_clock(&self) -> WorldClock {
         self.world
-    }
-
-    /// The weather as the host has it.
-    pub fn weather(&self) -> Weather {
-        self.weather
     }
 
     /// The vehicles and the consists.
@@ -450,7 +498,13 @@ impl HostSession {
         }
         match member.conn.and_then(|conn| self.connections.get(&conn)) {
             None => Presence::Away,
-            Some(connection) if connection.stage == Stage::Playing => Presence::Playing,
+            Some(connection) if connection.stage == Stage::Playing => {
+                if self.now - connection.heard > watch::FALTERING || member.away.is_some() {
+                    Presence::Faltering
+                } else {
+                    Presence::Playing
+                }
+            }
             Some(_) => Presence::Loading,
         }
     }
@@ -476,16 +530,16 @@ impl HostSession {
         let Some(connection) = self.connections.get_mut(&conn) else {
             return;
         };
-        let holds = matches!(connection.stage, Stage::Packing | Stage::Receiving);
+        let holds = connection.stage.is_behind();
         // these say nothing of the world
         let is_free = matches!(
             message,
             HostMessage::Players(_)
                 | HostMessage::Chat { .. }
                 | HostMessage::Refused(_)
-                | HostMessage::State { .. }
-                | HostMessage::BlobBegin(_)
-                | HostMessage::BlobPart(_)
+                | HostMessage::Clock(_)
+                | HostMessage::StateOffer(_)
+                | HostMessage::StatePart(_)
         );
         if holds && !is_free {
             if connection.held.len() < MOST_HELD {
@@ -511,7 +565,7 @@ impl HostSession {
         let to: Vec<ConnId> = self
             .connections
             .iter()
-            .filter(|(_, one)| matches!(one.stage, Stage::Packing | Stage::Receiving | Stage::Playing))
+            .filter(|(_, one)| one.stage.is_behind() || one.stage == Stage::Playing)
             .filter(|(_, one)| except.is_none() || one.player != except)
             .map(|(conn, _)| *conn)
             .collect();
@@ -551,13 +605,9 @@ impl HostSession {
         self.broadcast_to_all(&HostMessage::Players(List::first(players)));
     }
 
-    fn publish_state(&mut self) {
+    fn publish_clock(&mut self) {
         self.state_at = self.now;
-        let state = HostMessage::State {
-            world: self.world,
-            weather: self.weather,
-        };
-        self.broadcast(&state, None);
+        self.broadcast(&HostMessage::Clock(self.world), None);
     }
 
     fn publish_seats(&mut self) {
@@ -576,21 +626,31 @@ impl HostSession {
             let mut room = PART_BACKLOG.saturating_sub(connection.backlog);
             let mut pieces = Vec::new();
             while room > 0 {
-                if connection.outgoing.is_at_world() && !self.state_limit.take(self.now, BLOB_PART as f64) {
-                    break;
-                }
-                let Some(piece) = connection.outgoing.next_piece() else {
+                // the state of a train doesn't wait for that of the world; both at once are never on their way to somebody
+                let (piece, size) = if let Some(piece) = connection.outgoing.next_piece() {
+                    match piece {
+                        BlobPiece::Begin(begin) => (HostMessage::BlobBegin(begin), 100),
+                        BlobPiece::Part(part) => {
+                            let size = part.len();
+                            (HostMessage::BlobPart(part), size)
+                        }
+                    }
+                } else if let Some(state) = &mut connection.state
+                    && let Some(size) = state.next_size()
+                    && self.state_limit.take(self.now, size as f64)
+                    && let Some(part) = state.next_part()
+                {
+                    (HostMessage::StatePart(part), size)
+                } else {
                     break;
                 };
-                room = room.saturating_sub(BLOB_PART);
-                pieces.push(match piece {
-                    BlobPiece::Begin(begin) => HostMessage::BlobBegin(begin),
-                    BlobPiece::Part(part) => HostMessage::BlobPart(part),
-                });
+                room = room.saturating_sub(size);
+                // so that the next call doesn't take the same room again before the transport has told how the line is
+                connection.backlog += size;
+                pieces.push(piece);
             }
-            let arrived = connection.stage == Stage::Receiving && connection.outgoing.is_empty();
-            // so that the next call doesn't take the same room again before the transport has told how the line is
-            connection.backlog += pieces.len() * BLOB_PART;
+            let arrived = connection.stage == Stage::Receiving
+                && connection.state.as_ref().is_none_or(StateSender::is_done);
             for piece in pieces {
                 self.send(conn, piece);
             }
@@ -616,8 +676,9 @@ impl HostSession {
     }
 
     fn is_playing(&self, player: PlayerId) -> bool {
-        self.member(player)
-            .is_some_and(|member| self.presence(member) == Presence::Playing)
+        self.member(player).is_some_and(|member| {
+            matches!(self.presence(member), Presence::Playing | Presence::Faltering)
+        })
     }
 
     /// Asks one of the limits of a player.
@@ -653,6 +714,7 @@ impl HostSession {
             ClientMessage::Chat { scope, text } => self.on_chat(player, scope, text),
             ClientMessage::Ready(manifest) if stage == Stage::Loading => self.on_ready(conn, &manifest),
             ClientMessage::Ready(_) => return None,
+            ClientMessage::StateWanted(ranges) => self.on_state_wanted(conn, &ranges)?,
             _ if !playing => return None,
             ClientMessage::TakeTrain(vehicle) => self.take(player, vehicle),
             ClientMessage::LeaveSeat(mode) => self.leave(player, mode),
@@ -663,10 +725,11 @@ impl HostSession {
             ClientMessage::Radio(set) => self.on_radio(player, set),
             ClientMessage::RadioSignal(signal) => self.on_radio_signal(player, signal),
             ClientMessage::Moderate(wish) => self.on_moderation(player, wish),
+            ClientMessage::AllowCoupling(to) => self.allow(player, to),
+            ClientMessage::Contact(contact) => self.on_contact(player, contact),
+            ClientMessage::Note { channel, data } => self.on_note(player, channel, data),
+            ClientMessage::AskWeather => self.on_ask_weather(conn, player),
             ClientMessage::BlobBegin(begin) => {
-                if begin.kind == BlobKind::World {
-                    return None;
-                }
                 let whole = self.connections.get_mut(&conn)?.incoming.begin(begin).ok()?;
                 if let Some((kind, bytes)) = whole {
                     self.on_blob(player, kind, bytes)?;
@@ -694,6 +757,8 @@ impl Connection {
             player: None,
             greeted: false,
             outgoing: BlobSender::default(),
+            offered: None,
+            state: None,
             incoming: BlobReceiver::default(),
             held: Vec::new(),
             stream: PeerStream::default(),
@@ -720,11 +785,14 @@ impl Member {
             muted: false,
             conn: None,
             played: false,
+            offered: false,
             lost_at: None,
             ping: 0,
             radio: RadioSet::default(),
             held: Vec::new(),
             offer: None,
+            coupling: None,
+            away: None,
             checkpoint: None,
             train_guard: moving::Guard::default(),
             walker_guard: moving::Guard::default(),

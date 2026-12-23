@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/host_session.cpp (changes, orders, commands)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch: changes, orders, commands)
 //! What changes in the world, who may change it, and who works which control.
 
 use super::*;
@@ -7,7 +7,7 @@ use super::*;
 /// Controls somebody holds at the same time, at most: they have two hands and a few feet.
 const MOST_HELD_CONTROLS: usize = 8;
 /// Couplers of two trains are taken to touch if the trains are this much further apart than they are long, m.
-const COUPLING_SPARE: f64 = 50.0;
+pub(super) const COUPLING_SPARE: f64 = 50.0;
 
 impl HostSession {
     // --- from the game of the host -----------------------------------------------------------------------------------
@@ -51,10 +51,11 @@ impl HostSession {
                     return false;
                 }
             }
-            WorldChange::Weather(weather) => {
-                self.weather = *weather;
-                self.publish_state();
-                return true;
+            WorldChange::Weather(command) => return self.change_weather(command.clone()),
+            WorldChange::Moved { vehicle, .. } => {
+                if self.fleet.get(*vehicle).is_none() || self.simulator(*vehicle) != HOST {
+                    return false;
+                }
             }
             WorldChange::Clock(clock) => {
                 self.set_clock(clock.speed, clock.paused, Some(clock.calendar_ms));
@@ -85,7 +86,7 @@ impl HostSession {
         if clock.is_sound() {
             self.world = clock;
         }
-        self.publish_state();
+        self.publish_clock();
     }
 
     /// After a change of the vehicles or of what is coupled to what.
@@ -94,7 +95,8 @@ impl HostSession {
             self.release_controls(seat.player);
         }
         self.board.follow(&self.fleet);
-        self.replicas.follow(&self.fleet, self.world_time());
+        self.replicas
+            .follow(&self.fleet, self.world_time(), self.clock.time());
         self.settle_simulators();
     }
 
@@ -112,11 +114,44 @@ impl HostSession {
                 let coupling = *coupling;
                 self.on_coupling(player, coupling);
             }
-            _ => {
-                if self.within(player, |limits| &mut limits.asked) && self.may_ask(player, &change) {
-                    self.events.add(HostEvent::Asked { by: player, change });
-                }
+            _ => self.on_order(player, change),
+        }
+    }
+
+    /// A wish: it comes to the game of the host only if the player may have it.
+    fn on_order(&mut self, player: PlayerId, mut change: WorldChange) {
+        if !self.within(player, |limits| &mut limits.asked) {
+            return self.refuse_order(player, change, OrderRefusal::TooOften);
+        }
+        if let WorldChange::Event {
+            activator, choice, ..
+        } = &mut change
+        {
+            // what is left to chance the host draws, and nobody sets off an event in the name of somebody else's train
+            *choice = 0;
+            if activator.is_some_and(|vehicle| self.simulator(vehicle) != player) {
+                return self.refuse_order(player, change, OrderRefusal::Taken);
             }
+        }
+        match self.may_ask(player, &change) {
+            Ok(()) => self.events.add(HostEvent::Asked { by: player, change }),
+            Err(why) => self.refuse_order(player, change, why),
+        }
+    }
+
+    /// A wish of a player (`HostEvent::Asked`) isn't carried out: they are told why.
+    pub fn refuse_order(&mut self, player: PlayerId, change: WorldChange, why: OrderRefusal) {
+        self.send_to(player, HostMessage::OrderRefused { change, why });
+    }
+
+    /// Who may set off an event besides a train. As long as nothing else is said it needs `Permission::Events`, which a dispatcher has.
+    /// An event which throws one switch and does nothing else should need `Permission::Switches`: then a shunter can work the switches
+    /// of a scenery the way it's made for, and its cells know of it. `None`: everybody who plays, for what stands about for everybody.
+    pub fn set_event_right(&mut self, event: EventId, needs: Option<Permission>) {
+        if needs == Some(Permission::Events) {
+            self.event_rights.remove(&event);
+        } else {
+            self.event_rights.insert(event, needs);
         }
     }
 
@@ -137,43 +172,54 @@ impl HostSession {
         self.events.add(HostEvent::Changed { by: player, change });
     }
 
-    fn may_ask(&self, player: PlayerId, change: &WorldChange) -> bool {
+    fn may_ask(&self, player: PlayerId, change: &WorldChange) -> Result<(), OrderRefusal> {
         let needs = match change {
             WorldChange::Switch { .. } => Permission::Switches,
             WorldChange::Signal { .. } => Permission::Signals,
             WorldChange::MemCell { .. } => Permission::Events,
-            WorldChange::Event { activator, .. } => {
+            WorldChange::Event {
+                event, activator, ..
+            } => {
                 // what the own train sets off as it goes: a train which has just turned up from nowhere sets off nothing
-                if let Some(vehicle) = activator
-                    && self.simulator(*vehicle) == player
+                if activator.is_some()
                     && self
                         .member(player)
                         .is_some_and(|member| !member.train_guard.is_doubted(self.now))
                 {
-                    return true;
+                    return Ok(());
                 }
-                Permission::Events
+                match self.event_rights.get(event) {
+                    None => Permission::Events,
+                    Some(Some(needs)) => *needs,
+                    Some(None) => return Ok(()),
+                }
             }
             WorldChange::Weather(_) => Permission::Weather,
             WorldChange::Clock(_) => Permission::Time,
-            WorldChange::Added { .. } => Permission::Spawn,
-            WorldChange::Removed { vehicle } => {
+            WorldChange::Added { .. } | WorldChange::Object { .. } => Permission::Spawn,
+            WorldChange::Removed { vehicle } | WorldChange::Moved { vehicle, .. } => {
                 let is_used = self
                     .crew
                     .driver(&self.fleet, *vehicle)
                     .is_some_and(|seat| seat.player != player);
                 if is_used {
-                    return false;
+                    return Err(OrderRefusal::Taken);
                 }
                 Permission::Spawn
             }
-            // only the simulation of the host knows what it is
-            WorldChange::Other { .. } => return false,
-            WorldChange::Vehicle { .. } | WorldChange::OffTrack { .. } | WorldChange::Coupling(_) => {
-                return false;
-            }
+            // it stops the trains of everybody
+            WorldChange::StopAll => Permission::Kick,
+            // only the simulation of the host knows what it is, or of whoever has the vehicle
+            WorldChange::Other { .. }
+            | WorldChange::Vehicle { .. }
+            | WorldChange::OffTrack { .. }
+            | WorldChange::Coupling(_) => return Err(OrderRefusal::NotAllowed),
         };
-        self.may(player, needs)
+        if self.may(player, needs) {
+            Ok(())
+        } else {
+            Err(OrderRefusal::NotAllowed)
+        }
     }
 
     fn on_coupling(&mut self, player: PlayerId, change: CouplingChange) {
@@ -206,10 +252,12 @@ impl HostSession {
                 CouplingChange::Parted { .. } => true,
             };
         if allowed && self.fleet.couple(&change) {
+            self.coupling_used(player, &change);
             self.pass_on(player, WorldChange::Coupling(change));
             self.fleet_changed();
             return;
         }
+        self.ask_for_coupling(player, &change);
         // their machine has done it already: it's told how it really is
         if let Some(vehicle) = self.fleet.get(change.vehicle()) {
             let (id, end) = match change {
@@ -243,25 +291,72 @@ impl HostSession {
         let Some(member) = self.member(player) else {
             return false;
         };
-        let places = (
-            self.board.place_of_vehicle(&self.fleet, vehicle),
-            self.board.place_of_vehicle(&self.fleet, other),
-        );
-        // the places are those of one vehicle in each train, which may be the furthest one
-        let reach = self.fleet.length(vehicle) + self.fleet.length(other) + COUPLING_SPARE;
-        let (Some(own), Some(there)) = places else {
-            return false;
-        };
-        if own.distance(there) > reach || member.train_guard.is_doubted(self.now) {
+        if !self.are_near(vehicle, other) || member.train_guard.is_doubted(self.now) {
             return false;
         }
         // the older seat would have both trains then: nobody loses or gets one against their will
         match self.crew.driver(&self.fleet, other) {
             Some(seat) if seat.player != player => {
-                (seat.open && !seat.absent) || member.permissions.has(Permission::Couple)
+                (seat.open && !seat.absent)
+                    || member.permissions.has(Permission::Couple)
+                    || self
+                        .member(seat.player)
+                        .is_some_and(|other| other.coupling == Some(player))
             }
             _ => true,
         }
+    }
+
+    /// The one whose train it is may let them.
+    fn ask_for_coupling(&mut self, player: PlayerId, change: &CouplingChange) {
+        let CouplingChange::Joined { vehicle, with, .. } = *change else {
+            return;
+        };
+        let other = with.other;
+        let is_free = |at: VehicleId, end| self.fleet.get(at).is_some_and(|known| known.ends[end].is_none());
+        if self.simulator(vehicle) != player || !self.are_near(vehicle, other) || !is_free(other, with.other_end) {
+            return;
+        }
+        match self.crew.driver(&self.fleet, other).map(|seat| seat.player) {
+            Some(HOST) => self.events.add(HostEvent::CouplingAsked {
+                by: player,
+                vehicle,
+                other,
+            }),
+            Some(driver) if driver != player => self.send_to(
+                driver,
+                HostMessage::CouplingAsked {
+                    by: player,
+                    vehicle,
+                    other,
+                },
+            ),
+            _ => {}
+        }
+    }
+
+    /// Once is once.
+    fn coupling_used(&mut self, player: PlayerId, change: &CouplingChange) {
+        if matches!(change, CouplingChange::Joined { .. }) {
+            for member in &mut self.members {
+                if member.coupling == Some(player) {
+                    member.coupling = None;
+                }
+            }
+        }
+    }
+
+    pub(super) fn allow(&mut self, player: PlayerId, to: Option<PlayerId>) {
+        if self.within(player, |limits| &mut limits.orders)
+            && let Some(member) = self.member_mut(player)
+        {
+            member.coupling = to.filter(|to| *to != player);
+        }
+    }
+
+    /// Lets a player couple on to the train of the host's own player once, or nobody any more. The older seat has both then.
+    pub fn allow_coupling(&mut self, to: Option<PlayerId>) {
+        self.allow(HOST, to);
     }
 
     // --- controls ----------------------------------------------------------------------------------------------------

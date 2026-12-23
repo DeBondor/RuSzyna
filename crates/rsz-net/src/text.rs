@@ -238,6 +238,36 @@ pub const SENTENCES: &[(&str, &str, &str)] = &[
         "Pociągu nie udało się przekazać. Spróbuj jeszcze raz.",
         "The train couldn't be handed over. Try again.",
     ),
+    (
+        "net.order.not_allowed",
+        "Twoja rola na to nie pozwala.",
+        "Your role doesn't allow that.",
+    ),
+    (
+        "net.order.too_often",
+        "Za dużo poleceń naraz. Spróbuj za chwilę.",
+        "Too many orders at once. Try again in a moment.",
+    ),
+    (
+        "net.order.occupied",
+        "Nie można: stoi tam pojazd albo droga przebiegu jest utwierdzona.",
+        "Not possible: a vehicle stands there, or the route is locked.",
+    ),
+    (
+        "net.order.impossible",
+        "Tego nie da się zrobić.",
+        "That can't be done.",
+    ),
+    (
+        "net.order.taken",
+        "Tym pociągiem jedzie ktoś inny.",
+        "Somebody else drives that train.",
+    ),
+    (
+        "net.ended.channel",
+        "Gospodarz ma inną wersję gry ({host_build}), a Ty {own_build}. Wszyscy muszą mieć tę samą.",
+        "The host has another version of the game ({host_build}), yours is {own_build}. Everybody needs the same one.",
+    ),
 ];
 
 #[cfg(test)]

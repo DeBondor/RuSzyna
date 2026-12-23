@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): radiophone/airwaves.h
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): radiophone/airwaves.h (the multiplayer branch)
 //! How well one radio hears another, and the order in a voice which came over the network. The sound itself is opaque here.
 
 use crate::packet::Voice;
@@ -111,6 +111,8 @@ struct Talk {
 /// Puts the frames of the voices in order, waits a little for the ones which are late, and gives them at an even pace.
 pub struct VoiceBuffer {
     talks: HashMap<PlayerId, Talk>,
+    /// The last talk of each which is over, and since when: a late frame of it, or its end told once more, doesn't begin it again.
+    over: HashMap<PlayerId, (u16, f64)>,
     frame: f64,
     delay: f64,
 }
@@ -120,12 +122,15 @@ const MOST_TALKS: usize = 32;
 const MOST_FRAMES: usize = 64;
 /// After this long without a frame a talk is over though its end didn't come, s.
 const TALK_LOST: f64 = 0.5;
+/// So long after a talk its number may be used again, s.
+const OVER_FOR: f64 = 2.0;
 
 impl VoiceBuffer {
     /// `frame`: how long one frame sounds, s. `delay`: how long a talk waits before it begins, s; 0.08 on a good line.
     pub fn new(frame: f64, delay: f64) -> Self {
         Self {
             talks: HashMap::new(),
+            over: HashMap::new(),
             frame: frame.max(0.001),
             delay,
         }
@@ -133,6 +138,14 @@ impl VoiceBuffer {
 
     /// A frame has come. A frame of a new talk ends the one before.
     pub fn add(&mut self, voice: Voice, now: f64) {
+        self.over.retain(|_, (_, since)| now - *since < OVER_FOR);
+        if self
+            .over
+            .get(&voice.from)
+            .is_some_and(|(talk, _)| *talk == voice.talk)
+        {
+            return;
+        }
         let known = self.talks.get(&voice.from);
         // half of the numbers are after the one at hand, and half before
         let is_after = |a: u16, b: u16| a != b && a.wrapping_sub(b) < 0x8000;
@@ -184,6 +197,7 @@ impl VoiceBuffer {
         }
         if talk.waiting.is_empty() {
             if now - talk.last_came > TALK_LOST {
+                self.over.insert(from, (talk.number, now));
                 self.talks.remove(&from);
                 return Playback::End;
             }
@@ -201,6 +215,7 @@ impl VoiceBuffer {
         match talk.waiting.remove(&number) {
             Some(voice) => {
                 if voice.last {
+                    self.over.insert(from, (voice.talk, now));
                     self.talks.remove(&from);
                     if voice.data.is_empty() {
                         return Playback::End;
@@ -220,6 +235,7 @@ impl VoiceBuffer {
     /// The player is gone, or isn't to be heard any more.
     pub fn forget(&mut self, player: PlayerId) {
         self.talks.remove(&player);
+        self.over.remove(&player);
     }
 }
 
@@ -271,6 +287,9 @@ mod tests {
         }
         assert_eq!(heard, [Some(0), Some(1), None, Some(3), Some(4), Some(5)]);
         assert!((now - 0.18).abs() < 0.011, "{now}");
+        // the end of it comes once more
+        buffer.add(frame(1, 6, true), now);
+        assert_eq!(buffer.speakers().count(), 0);
         // a talk without its end is over after a while
         buffer.add(frame(2, 0, false), 1.0);
         assert!(matches!(buffer.next(PlayerId(3), 1.1), Playback::Frame(_)));

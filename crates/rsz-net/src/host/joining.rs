@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/host_session.cpp (hello, refusals, the state for newcomers)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch: hello, refusals, the state for newcomers)
 //! Coming in, coming back, leaving and being sent out.
 
 use super::*;
 use crate::content::Differences;
 use crate::radio::RadioSet;
-use std::sync::Arc;
+use crate::state::Ranges;
 
 /// Connections which haven't said who they are, at most.
 const MOST_STRANGERS: usize = 8;
@@ -216,7 +216,7 @@ impl HostSession {
             });
             self.lose(player);
             if self.member(player).is_none() {
-                // they hadn't got into the world yet: begin anew
+                // they hadn't got as far as the world yet: begin anew
                 return self.admit(conn);
             }
         }
@@ -247,6 +247,8 @@ impl HostSession {
             scenario: Text::new(&config.scenario).unwrap_or_default(),
             settings: Bytes::new(config.settings.clone()).unwrap_or_default(),
             content: config.content.clone(),
+            channels: crate::channel::versions(&config.channels),
+            collisions: config.collisions,
         };
         self.send(conn, HostMessage::Welcome(Box::new(welcome)));
         self.told_players.clear();
@@ -335,10 +337,12 @@ impl HostSession {
         self.world_packing
     }
 
-    /// The state of the moment of `begin_world()`, packed: opaque here, `MAX_WORLD` bytes at most.
-    pub fn finish_world(&mut self, state: Vec<u8>) {
+    /// The state of the moment of `begin_world()`: a section for each channel, opaque here. It's better packed (`WorldState::pack()`)
+    /// before the session is locked for this. What was told with `show()` and the weather needn't be in it.
+    pub fn finish_world(&mut self, state: impl Into<PackedState>) {
         self.world_packing = false;
-        let state: Arc<[u8]> = state.into();
+        let state = Arc::new(state.into());
+        let offer = state.offer();
         let waiting: Vec<ConnId> = self
             .connections
             .iter()
@@ -349,16 +353,34 @@ impl HostSession {
             let Some(connection) = self.connections.get_mut(&conn) else {
                 continue;
             };
-            connection.stage = Stage::Receiving;
-            if !connection.outgoing.add(BlobKind::World, state.clone()) {
-                tracing::error!(
-                    bytes = state.len(),
-                    "the state of the world is too large to be sent"
-                );
+            connection.stage = Stage::Offered;
+            connection.since = self.now;
+            connection.offered = Some(state.clone());
+            if state.is_sendable() {
+                for message in &offer {
+                    self.send(conn, HostMessage::StateOffer(message.clone()));
+                }
+            } else {
+                tracing::error!(bytes = state.size(), "the state of the world is too large to be sent");
                 self.refuse(conn, Refusal::Unavailable);
             }
         }
         self.ask_for_world();
+    }
+
+    /// They say what they haven't got of it. None if that can't have been meant.
+    pub(super) fn on_state_wanted(&mut self, conn: ConnId, ranges: &Ranges) -> Option<()> {
+        let connection = self.connections.get_mut(&conn)?;
+        // once only: the same state again and again would fill the line
+        let state = connection.offered.take()?;
+        connection.state = Some(StateSender::new(state, ranges)?);
+        connection.stage = Stage::Receiving;
+        connection.since = self.now;
+        let player = connection.player?;
+        if let Some(member) = self.member_mut(player) {
+            member.offered = true;
+        }
+        Some(())
     }
 
     /// The whole world is on its way to them: what has changed since follows, and they are in.
@@ -367,6 +389,7 @@ impl HostSession {
             return;
         };
         connection.stage = Stage::Playing;
+        connection.state = None;
         let held = std::mem::take(&mut connection.held);
         let Some(player) = connection.player else {
             return;
@@ -374,13 +397,7 @@ impl HostSession {
         for message in held {
             self.send(conn, message);
         }
-        self.send(
-            conn,
-            HostMessage::State {
-                world: self.world,
-                weather: self.weather,
-            },
-        );
+        self.send(conn, HostMessage::Clock(self.world));
         let returned = self
             .member_mut(player)
             .is_some_and(|member| std::mem::replace(&mut member.played, true));
@@ -401,13 +418,8 @@ impl HostSession {
             self.send(conn, message);
         }
         self.send(conn, HostMessage::Seats(List::first(self.crew.seats().to_vec())));
-        self.send(
-            conn,
-            HostMessage::State {
-                world: self.world,
-                weather: self.weather,
-            },
-        );
+        self.send(conn, HostMessage::Clock(self.world));
+        self.send_weather(conn, true);
     }
 
     pub(super) fn update_joining(&mut self) {
@@ -420,7 +432,7 @@ impl HostSession {
                 Stage::Hello if waited > HELLO_WITHIN => None,
                 Stage::Asking { .. } if waited > ANSWER_WITHIN => Some(Refusal::Declined),
                 Stage::Loading if waited > LOAD_WITHIN => Some(Refusal::Unavailable),
-                Stage::Waiting | Stage::Packing if waited > WORLD_WITHIN => Some(Refusal::Unavailable),
+                Stage::Waiting | Stage::Packing | Stage::Offered if waited > WORLD_WITHIN => Some(Refusal::Unavailable),
                 _ => continue,
             };
             late.push((*conn, refusal));
@@ -500,12 +512,18 @@ impl HostSession {
             return;
         };
         member.conn = None;
-        if !member.played {
+        if !member.played && !member.offered {
             return self.remove(player);
         }
         member.lost_at = Some(now);
         member.radio = RadioSet::default();
         member.offer = None;
+        member.coupling = None;
+        member.away = None;
+        if !member.played {
+            // they have nothing in the world yet which somebody would have to look after
+            return self.publish_players(false);
+        }
         self.board.remove_walker(crate::session::walker_of(player));
         self.replicas.forget_walker(crate::session::walker_of(player));
         self.release_controls(player);
@@ -528,6 +546,9 @@ impl HostSession {
         for other in &mut self.members {
             if other.offer == Some(player) {
                 other.offer = None;
+            }
+            if other.coupling == Some(player) {
+                other.coupling = None;
             }
         }
         if member.played {

@@ -328,3 +328,46 @@ fn a_person_turns_the_short_way() {
     let yaw = buffer.shown().unwrap().yaw;
     assert!(yaw.abs() < 1e-9, "{yaw}");
 }
+
+#[test]
+fn a_train_which_hit_something_stops_at_once() {
+    let mut buffer = TrainBuffer::new(Playout::Present);
+    let mut now = 0.0;
+    let mut frame = |buffer: &mut TrainBuffer, report: Option<TrainMotion>| {
+        now += 0.02;
+        if let Some(report) = report {
+            buffer.add(report, now);
+        }
+        buffer.advance(now);
+        buffer.shown().unwrap()
+    };
+    for step in 0..50 {
+        let time = f64::from(step) * 0.02;
+        frame(&mut buffer, Some(report(time, 20.0 * time, 20.0, 0.0)));
+    }
+    // it stands since 0.98 s, and the news of it takes 0.2 s
+    for _ in 0..10 {
+        frame(&mut buffer, None);
+    }
+    let shown = frame(&mut buffer, Some(report(1.0, 19.6, 0.0, 0.0)));
+    assert!((3.0..5.0).contains(&(shown.travelled - 19.6)), "{}", shown.travelled);
+    // it goes back to where it stands, quickly, slower and slower, and not beyond
+    let (mut last, mut seconds) = (shown, 0.0);
+    while (last.travelled - 19.6).abs() > 0.006 {
+        let shown = frame(&mut buffer, None);
+        assert!(shown.travelled <= last.travelled && shown.travelled >= 19.6);
+        assert!(shown.speed <= 0.0 && shown.speed >= last.speed.min(-14.0));
+        last = shown;
+        seconds += 0.02;
+        assert!(seconds < 2.5);
+    }
+    let shown = (0..5).map(|_| frame(&mut buffer, None)).last().unwrap();
+    assert_eq!(shown.speed, 0.0);
+    // hard braking isn't a hit
+    let mut buffer = TrainBuffer::new(Playout::Present);
+    buffer.add(report(0.0, 0.0, 20.0, 0.0), 0.0);
+    buffer.advance(0.5);
+    buffer.add(report(0.5, 9.6, 18.5, -3.0), 0.5);
+    buffer.advance(0.52);
+    assert!(buffer.shown().unwrap().speed > 15.0);
+}

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from the multiplayer branch of MaSzyna (MPL-2.0): network/client_session.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/client_session.cpp (the multiplayer branch)
 //! The client's side of a session, as a machine of states without sockets, threads and clocks: bytes and the time go in,
 //! bytes and events come out. It also comes back by itself after the connection was lost.
 
 mod receiving;
+mod telling;
 mod wishes;
 
 use crate::blob::{BlobPiece, BlobReceiver, BlobSender};
 use crate::bounded::Line;
+use crate::channel::{ChannelId, ChannelRule};
 use crate::clock::{SessionClock, WorldClock};
+use crate::contact::{Contacts, Struck, Verdict};
 use crate::content::Manifest;
 use crate::crew::{Crew, HOST, Seat};
 use crate::fleet::Fleet;
@@ -16,8 +19,10 @@ use crate::message::*;
 use crate::motion::Playout;
 use crate::packet::{Packet, TrainMotion, Voice};
 use crate::session::{CloseReason, Inbox, Replicas, walker_of};
+use crate::state::{StateProgress, StateReceiver, WorldState};
 use crate::stream::{AckKeeper, Board, PeerStream, StreamRequest};
 use crate::text::{Language, Sentence};
+use crate::weather::WeatherNews;
 use rsz_core::glam::DVec3;
 use rsz_core::{PlayerId, VehicleId};
 use std::collections::{BTreeSet, VecDeque};
@@ -50,6 +55,8 @@ pub struct ClientConfig {
     pub playout: Playout,
     /// Bytes in a second of what moves, to the host.
     pub upload_rate: f64,
+    /// The channels this build of the game knows.
+    pub channels: Vec<ChannelRule>,
 }
 
 impl Default for ClientConfig {
@@ -62,6 +69,7 @@ impl Default for ClientConfig {
             host: [0; 32],
             playout: Playout::default(),
             upload_rate: 32.0 * 1024.0,
+            channels: ChannelRule::usual(),
         }
     }
 }
@@ -84,6 +92,11 @@ pub enum Ended {
     Lost,
     /// At the same address there is another session by now.
     AnotherSession,
+    /// The host speaks a channel in another version which the game can't do without: `build` is its version.
+    AnotherChannel {
+        channel: ChannelId,
+        build: Line<64>,
+    },
 }
 
 impl Ended {
@@ -98,6 +111,13 @@ impl Ended {
             Ended::NoDirectory => "net.ended.no_directory",
             Ended::Lost => "net.ended.lost",
             Ended::AnotherSession => "net.ended.another_session",
+            Ended::AnotherChannel { build, .. } => {
+                return Some(
+                    Sentence::new("net.ended.channel")
+                        .with("host_build", build)
+                        .with("own_build", own_build),
+                );
+            }
         }))
     }
 }
@@ -109,8 +129,9 @@ pub enum ClientEvent {
     Asking,
     /// Let in: this is what is played. When the scenery is loaded, `ClientSession::ready()`.
     Welcome(Box<Welcome>),
-    /// The state of the world: everything which was there before is replaced by it. The changes since follow as events.
-    World(Vec<u8>),
+    /// The state of the world: everything which was there before is replaced by it, also what was `Shown`. The changes since follow as
+    /// events. The weather has come right before it.
+    World(WorldState),
     /// The connection is lost, and is being made again. The train of the player is simulated by the host meanwhile.
     ConnectionLost,
     /// Back again, and the state of the world is coming anew. `kept`: with the place in the session, and the train comes too.
@@ -135,6 +156,27 @@ pub enum ClientEvent {
     TrainLost { vehicles: Vec<VehicleId>, to: PlayerId },
     /// Somebody lets the player take their train: `take_train()`.
     Offered { vehicle: VehicleId, by: PlayerId },
+    /// The host hasn't done what was asked for with `ClientSession::change()`.
+    OrderRefused { change: WorldChange, why: OrderRefusal },
+    /// Somebody wants to couple on to the player's train and may not: `ClientSession::allow_coupling()` lets them, and they try again.
+    CouplingAsked {
+        by: PlayerId,
+        /// Theirs, and the player's.
+        vehicle: VehicleId,
+        other: VehicleId,
+    },
+    /// Two trains of two machines have run into each other. `own`: what is still to be done to the own train, if it's one of them.
+    Struck { verdict: Verdict, own: Option<Struck> },
+    /// The weather: for a `WeatherKeeper`. With a setup a new one is to be made.
+    Weather(WeatherNews),
+    /// Bytes of a channel, in the order of everything else.
+    Note { channel: ChannelId, data: Vec<u8> },
+    /// The newest of something of a channel. None: it isn't there any more.
+    Shown {
+        channel: ChannelId,
+        key: u32,
+        data: Option<Vec<u8>>,
+    },
     /// Something has changed in the world. One by the host itself about the own train says how it really is.
     Changed { by: PlayerId, change: WorldChange },
     /// Somebody works a control of a train which is simulated here.
@@ -227,7 +269,11 @@ pub struct ClientSession {
     next_try: Option<f64>,
     clock: SessionClock,
     world: WorldClock,
-    weather: Weather,
+    /// Keeps what has come of a state over a lost connection.
+    state: StateReceiver,
+    contacts: Contacts,
+    /// Whom the player doesn't want to hear or read.
+    ignored: BTreeSet<PlayerId>,
     players: Vec<Player>,
     fleet: Fleet,
     crew: Crew,
@@ -260,7 +306,9 @@ impl ClientSession {
             next_try: None,
             clock: SessionClock::default(),
             world: WorldClock::default(),
-            weather: Weather::default(),
+            state: StateReceiver::default(),
+            contacts: Contacts::default(),
+            ignored: BTreeSet::new(),
             players: Vec::new(),
             fleet: Fleet::default(),
             crew: Crew::default(),
@@ -388,7 +436,8 @@ impl ClientSession {
     pub fn update(&mut self, now: f64) {
         self.set_now(now);
         let world = self.world_time();
-        self.replicas.advance(world);
+        self.replicas.advance(world, self.clock.time());
+        self.see_near();
         if self.stage == ClientStage::Reconnecting {
             let kept = self.welcome.as_ref().map_or(0.0, |welcome| welcome.kept_for);
             // the host may have noticed the loss some seconds later than this side
@@ -424,6 +473,7 @@ impl ClientSession {
             // it had never got so far
             return self.end(Ended::NoAnswer);
         }
+        self.state.interrupted();
         if self.stage != ClientStage::Reconnecting {
             self.stage = ClientStage::Reconnecting;
             self.lost_at = Some(self.now);
@@ -464,7 +514,7 @@ impl ClientSession {
 
     fn send_all(&mut self) {
         let now = self.now;
-        let world = self.world_time();
+        let (world, session) = (self.world_time(), self.clock.time());
         let playing = self.stage == ClientStage::Playing;
         let Some(line) = &mut self.line else {
             return;
@@ -497,6 +547,7 @@ impl ClientSession {
         let request = StreamRequest {
             now,
             world,
+            session,
             peer: HOST,
             points: &[],
             backlog: line.backlog,
@@ -548,9 +599,14 @@ impl ClientSession {
         self.welcome.as_ref()
     }
 
-    /// How much of the state of the world has come, 0 to 1.
-    pub fn progress(&self) -> Option<f32> {
-        self.line.as_ref()?.incoming.world_progress()
+    /// How much of the state of the world has come. None as long as it isn't known how much there is.
+    pub fn progress(&self) -> Option<StateProgress> {
+        self.state.progress()
+    }
+
+    /// For how long nothing has come from the host, s: from two or three on the player should see that the line falters.
+    pub fn silence(&self) -> Option<f64> {
+        self.line.as_ref().map(|line| self.now - line.heard)
     }
 
     /// The time of the session, s.
@@ -571,11 +627,6 @@ impl ClientSession {
     /// How the time of the world goes.
     pub fn world_clock(&self) -> WorldClock {
         self.world
-    }
-
-    /// The weather as the host has it.
-    pub fn weather(&self) -> Weather {
-        self.weather
     }
 
     /// The players, as the host has told them.
