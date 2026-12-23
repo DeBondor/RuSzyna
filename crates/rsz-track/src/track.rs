@@ -163,6 +163,11 @@ pub struct Track {
     pub portal: bool,
     /// Made while the simulation runs, for a vehicle which ran off the end of a track.
     pub made: bool,
+    /// A path of a road or a junction of newer sceneries: gone along one way, from its start to its end, and a vehicle keeps to its
+    /// middle.
+    pub lane: bool,
+    /// How readily the drivers take each way over a crossing: to the left, to the right, straight on. All 0: as readily as any other.
+    pub route_weights: [f32; 3],
     /// It is drawn with another profile at its end: that of the next track.
     pub widens: bool,
     /// The state of the welded rail.
@@ -226,6 +231,8 @@ impl Track {
             sections: Vec::new(),
             portal: false,
             made: false,
+            lane: false,
+            route_weights: [0.0; 3],
             widens: false,
             welded: source.welded.unwrap_or_default(),
             uneven: source.uneven,
@@ -282,6 +289,8 @@ impl Track {
             sections: Vec::new(),
             portal: false,
             made: true,
+            lane: false,
+            route_weights: [0.0; 3],
             widens: false,
             welded: WeldedRail::default(),
             uneven: None,

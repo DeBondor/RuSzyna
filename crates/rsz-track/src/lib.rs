@@ -42,19 +42,24 @@
 //! let saved: rsz_track::State = network.save();
 //! ```
 
+mod across;
 pub mod buckle;
 mod cells;
+pub mod check;
 mod connect;
+mod coverage;
 mod effect;
 mod follower;
 pub mod fork;
 mod ground;
 mod heat;
+mod map;
 pub mod mesh;
 mod network;
 mod num;
 mod pantograph;
 mod power;
+pub mod road;
 mod section;
 mod segment;
 mod settings;
@@ -62,15 +67,19 @@ mod state;
 mod switch;
 mod track;
 mod uneven;
+pub mod wayside;
 mod wire;
+mod words;
 
 #[cfg(test)]
 mod tests;
 
 pub use connect::{Over, Turning};
+pub use coverage::{STOP_MARGIN, STOP_STEP, STOP_WALK_BACK, StopSearch, WireAhead, wire_shortfall};
 pub use effect::Effect;
 pub use follower::{Follower, Passage, Position, Run};
 pub use heat::Heat;
+pub use map::{MapLine, MapMarks, MapPath};
 pub use network::{Network, Spot};
 pub use pantograph::{Contact, Slide, Touch, still};
 pub use power::{Source, SourceId, SourceState};
@@ -82,6 +91,7 @@ pub use switch::{Thrown, Train};
 pub use track::{Events, SpeedEntries, Table, Track};
 pub use uneven::{Amounts, Field, SIDE_PER_MM, UP_PER_MM, amounts_along};
 pub use wire::{Opened, PowerState, Wire, Wires};
+pub use words::Described;
 
 /// Whether a value is the one expected, as the tests of the original compare them (`doctest::Approx`).
 #[cfg(test)]

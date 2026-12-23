@@ -63,13 +63,22 @@ impl Network {
     ///
     /// The original makes a memory cell for each insulated section without one of its name; so has the caller to do, before,
     /// if the cells are to be found by [`Names::cell`].
+    ///
+    /// The roads, the junctions and the level crossings of newer sceneries come with [`Network::with_roads`].
     pub fn new<'a>(
         entries: impl IntoIterator<Item = &'a Entry>,
         names: &dyn Names,
         settings: Settings,
         diagnostics: &Diagnostics,
     ) -> Self {
-        let mut network = Self {
+        let mut network = Self::empty(settings);
+        network.build(entries, &[], names, diagnostics);
+        network.base = network.live.clone();
+        network
+    }
+
+    pub(crate) fn empty(settings: Settings) -> Self {
+        Self {
             settings,
             tracks: Vec::new(),
             live: Vec::new(),
@@ -85,8 +94,19 @@ impl Network {
             time: 0.0,
             ground: Ground::default(),
             heat: Heat::default(),
-        };
-        let mut sources = Vec::new();
+        }
+    }
+
+    /// Takes the tracks of the entries, and after them others, and joins them all. Returns how many are of the entries.
+    pub(crate) fn build<'b, 'a: 'b>(
+        &mut self,
+        entries: impl IntoIterator<Item = &'a Entry>,
+        others: &[(&'b rsz_scenery::Track, Option<Location>)],
+        names: &dyn Names,
+        diagnostics: &Diagnostics,
+    ) -> usize {
+        let network = self;
+        let mut sources: Vec<&'b rsz_scenery::Track> = Vec::new();
         let mut known = HashMap::new();
         for entry in entries {
             match &entry.item {
@@ -128,16 +148,21 @@ impl Network {
                 _ => {}
             }
         }
+        let count = network.tracks.len();
+        for (source, at) in others {
+            let at = at.clone().unwrap_or_else(|| Location::new("", 0));
+            network.add_track(source, at, &mut known, diagnostics);
+            sources.push(source);
+        }
         network.join(&sources, names, diagnostics);
         for section in &mut network.sections {
             section.bind(names);
         }
         network.relink();
-        network.base = network.live.clone();
-        network
+        count
     }
 
-    fn add_track(
+    pub(crate) fn add_track(
         &mut self,
         source: &rsz_scenery::Track,
         at: Location,

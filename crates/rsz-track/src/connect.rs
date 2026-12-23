@@ -249,6 +249,32 @@ impl Network {
         Over::from_number(way[entry])
     }
 
+    /// Picks a way over a crossing for a driver who comes to it, by [`Track::route_weights`]. `unit` draws a number of 0 to 1.
+    pub fn draw_way(&self, crossing: TrackId, unit: &mut dyn FnMut() -> f64) -> Option<Turning> {
+        let track = self
+            .track(crossing)
+            .filter(|track| track.kind == TrackKind::Cross)?;
+        let ways = [Turning::Left, Turning::Right, Turning::Straight];
+        // over a crossing of three roads the drivers of the original only go to the left and to the right of it
+        let ways = &ways[..track.roads() - 1];
+        let odds = |way: usize| f64::from(track.route_weights[way].max(0.0));
+        let total: f64 = (0..ways.len()).map(odds).sum();
+        if total <= 0.0 {
+            let way = (unit() * ways.len() as f64) as usize;
+            return Some(ways[way.min(ways.len() - 1)]);
+        }
+        let mut draw = unit() * total;
+        let mut last = None;
+        for way in (0..ways.len()).filter(|way| odds(*way) > 0.0) {
+            last = Some(ways[way]);
+            draw -= odds(way);
+            if draw < 0.0 {
+                break;
+            }
+        }
+        last
+    }
+
     /// Adds a track past the end of a path which leads nowhere: one on which a vehicle derails, or a loop which brings a car
     /// or a boat back. Returns the link onto it.
     pub(crate) fn run_off(&mut self, track: TrackId, path: u8, end: u8) -> Option<Link> {

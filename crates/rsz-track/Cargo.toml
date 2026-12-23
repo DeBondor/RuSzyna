@@ -1,6 +1,6 @@
 [package]
 name = "rsz-track"
-description = "Track geometry, switches, followers, overhead wire and its power"
+description = "Track geometry, switches, followers, overhead wire and its power, points beside the line, roads"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 rsz-core.workspace = true
+rsz-dynamics.workspace = true
+rsz-protection.workspace = true
 rsz-scenery.workspace = true
 rsz-text.workspace = true
 serde.workspace = true
@@ -18,4 +20,5 @@ serde.workspace = true
 [dev-dependencies]
 postcard.workspace = true
 proptest.workspace = true
+rsz-events.workspace = true
 rsz-vfs.workspace = true

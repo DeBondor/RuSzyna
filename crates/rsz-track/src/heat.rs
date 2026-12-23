@@ -65,12 +65,13 @@ impl Network {
         if length < buckle::room(values.length.map_or(0.0, f64::from)) {
             return false;
         }
+        // a track lying across holds it. The original knows those only with the setting for cut rails
         buckle::weak_spot(
             track.buckle_key(),
             self.settings.seed,
             length,
             track.welded.worked,
-        )
+        ) && self.rails_across(TrackId::from(index)).is_empty()
     }
 
     fn limits(&self, index: usize) -> Limits {
