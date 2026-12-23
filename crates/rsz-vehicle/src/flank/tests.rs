@@ -3,7 +3,8 @@
 use rsz_core::math;
 
 use super::*;
-use crate::contact::{Lying, collide};
+use rsz_physics::offtrack::contact::{collide, footprint_of};
+use rsz_physics::offtrack::state::BodyPose;
 use crate::num::near;
 
 const KMH: f64 = 1.0 / 3.6;
@@ -24,14 +25,15 @@ struct Runner {
 
 impl Runner {
     fn print(&self) -> Footprint {
-        let lying = Lying {
+        let pose = BodyPose {
             position: self.start + self.way * self.travelled,
             front: self.way,
             left: left_of(self.way),
             up: DVec3::Y,
-            crushed: [0.0; 2],
+            crushed_front: 0.0,
+            crushed_rear: 0.0,
         };
-        Footprint::of(&lying, self.size[0], self.size[1], self.size[2])
+        footprint_of(&pose, self.size[0], self.size[1], self.size[2])
     }
 
     fn now(&self) -> Body {
@@ -47,7 +49,15 @@ fn runner(size: [f64; 3], mass: f64, wheel_mass: f64, pivots: f64) -> Runner {
         speed: 0.0,
         braking: 0.0,
         size,
-        body: Body { mass, wheel_mass, axles: 4, pivots, ..Body::default() },
+        body: Body {
+            mass,
+            wheel_mass,
+            axles: 4,
+            pivots,
+            print: footprint_of(&BodyPose::default(), size[0], size[1], size[2]),
+            guide: DVec3::Z,
+            speed: 0.0,
+        },
         climb: Climb::default(),
     }
 }

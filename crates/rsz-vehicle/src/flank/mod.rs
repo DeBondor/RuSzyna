@@ -23,8 +23,9 @@ use rsz_core::glam::DVec3;
 use rsz_dynamics::derailment::{CLIMBING_LIMIT, Stretch, WINDOW};
 use serde::{Deserialize, Serialize};
 
-use crate::contact::{Contact, FRICTION, Footprint, left_of};
-use crate::num::{lerp, level_unit};
+use rsz_physics::offtrack::contact::{CONTACT_FRICTION, Contact, Footprint};
+
+use crate::num::{left_of, lerp, level_unit};
 
 /// How far the ends of two vehicles in line go into each other and are still ends meeting \[m\].
 pub const END_REACH: f64 = 2.0;
@@ -81,7 +82,7 @@ pub fn passes_by(path: Option<u8>, other_path: Option<u8>, first: &Placed, secon
 }
 
 /// A vehicle on the rails in a contact.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Body {
     /// All of it \[kg\], for the force along its rails.
     pub mass: f64,
@@ -207,7 +208,7 @@ pub fn respond(contact: &Contact, first: &Body, second: &Body, dt: f64) -> Respo
     if slide > 1e-6 {
         let way = sliding / slide;
         let inverse = first.inverse_mass(way) + second.inverse_mass(way);
-        let mut friction = FRICTION * force;
+        let mut friction = CONTACT_FRICTION * force;
         if inverse > 0.0 {
             friction = friction.min(slide / (inverse * dt));
         }

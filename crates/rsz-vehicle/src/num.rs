@@ -1,26 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Small helpers of arithmetic: single precision through [`rsz_core::math`], so that every machine gets the same bits.
+//! Small helpers of arithmetic.
 
 use rsz_core::glam::{DVec2, DVec3};
-use rsz_core::math;
-
-/// The exponential of a single precision number.
-pub(crate) fn exp32(x: f32) -> f32 {
-    math::exp(f64::from(x)) as f32
-}
-
-/// The square root of a single precision number.
-pub(crate) fn sqrt32(x: f32) -> f32 {
-    x.sqrt()
-}
 
 /// From `a` to `b` by a share (`std::lerp`).
 pub(crate) fn lerp(a: f64, b: f64, share: f64) -> f64 {
-    a + (b - a) * share
-}
-
-/// [`lerp`] in single precision.
-pub(crate) fn lerp32(a: f32, b: f32, share: f32) -> f32 {
     a + (b - a) * share
 }
 
@@ -41,20 +25,14 @@ pub(crate) fn keep(value: f64, low: f64, high: f64) -> f64 {
     }
 }
 
-/// 1 for a positive number, -1 for a negative one, 0 for none (`sign`).
-pub(crate) fn sign(value: f64) -> f64 {
-    if value > 0.0 {
-        1.0
-    } else if value < 0.0 {
-        -1.0
-    } else {
-        0.0
-    }
-}
-
 /// A vector seen from above: `x` and `z`.
 pub(crate) fn plan(v: DVec3) -> DVec2 {
     DVec2::new(v.x, v.z)
+}
+
+/// To the left of a level direction.
+pub(crate) fn left_of(way: DVec3) -> DVec3 {
+    DVec3::new(way.z, 0.0, -way.x)
 }
 
 /// A vector laid level, of unit length, or the other one if there is nothing left of it.

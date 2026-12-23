@@ -10,6 +10,7 @@ publish = false
 workspace = true
 
 [dependencies]
+rsz-brakes.workspace = true
 rsz-core.workspace = true
 rsz-dynamics.workspace = true
 rsz-model.workspace = true

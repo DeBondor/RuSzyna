@@ -67,7 +67,7 @@ fn half_width(track: &Track) -> f64 {
     if !is_road(track) {
         return RAIL_HALF_WIDTH;
     }
-    let width = track.total_width().abs();
+    let width = super::full_width(track);
     if width > 1.0 { 0.5 * width } else { LANE_HALF_WIDTH }
 }
 
@@ -367,9 +367,10 @@ mod tests {
         assert!(zones.of_track(id("side")).is_empty() && zones.of_track(id("far")).is_empty());
         let (number, found) = zones.crossings_of(id("road")).next().expect("it crosses the rails");
         assert_eq!((number, found.rail), (0, id("rails")));
-        assert!((found.point - at(0.0, 10.0)).length() < 1e-6);
-        // 1.7 m of the rails and 3.5 m of the road to each side, rounded out to the points a metre apart
-        for (value, expected) in found.on_rail.iter().chain(&found.on_road).zip([104.0, 116.0, 34.0, 46.0]) {
+        assert!(plan(found.point - at(0.0, 10.0)).length() < 1e-6, "{found:?}");
+        // 1.7 m of the rails and 3.5 m of the road with its shoulder of 0.9 m to each side, rounded out to the points a
+        // metre apart
+        for (value, expected) in found.on_rail.iter().chain(&found.on_road).zip([103.0, 117.0, 33.0, 47.0]) {
             assert!(near_eps(*value, expected, 0.01), "{found:?}");
         }
         assert!(zones.crossings_of(id("rails")).next().is_none());

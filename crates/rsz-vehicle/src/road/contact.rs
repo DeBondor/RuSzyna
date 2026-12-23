@@ -14,7 +14,9 @@
 use rsz_core::End;
 use rsz_core::glam::DVec3;
 
-use crate::contact::{Contact, Footprint, Moving, impulse, left_of};
+use rsz_physics::offtrack::contact::{Contact, ContactBody, Footprint, contact_impulse};
+
+use crate::num::left_of;
 
 /// Two road vehicles closing in slower only bump, faster they are wrecks \[m/s\]: 15 km/h, about twice the speed of the hit a
 /// car takes with no crush left. An assumption of the original.
@@ -179,13 +181,13 @@ impl Body {
     }
 
     /// As the impulse takes it: a rail vehicle and a car staying on its lane along their guides, a wreck free.
-    fn moving(&self, free: bool) -> Moving {
+    fn moving(&self, free: bool) -> ContactBody {
         let (velocity, yaw_rate) = match self.motion {
             Motion::Guided(speed) => (self.guide * speed, 0.0),
             Motion::Loose { velocity, yaw_rate } => (velocity, yaw_rate),
         };
         let (length, width) = (2.0 * self.print.half_length, 2.0 * self.print.half_width);
-        Moving {
+        ContactBody {
             mass: self.mass,
             base: self.print.centre,
             velocity,
@@ -220,7 +222,7 @@ impl Body {
 }
 
 /// The energy of the motion of a body \[J\].
-fn energy_of(body: &Moving) -> f64 {
+fn energy_of(body: &ContactBody) -> f64 {
     let turning = if body.guide.is_some() { 0.0 } else { body.gyration * body.yaw_rate * body.yaw_rate };
     0.5 * body.mass * (body.velocity.length_squared() + turning)
 }
@@ -244,10 +246,10 @@ pub fn respond(contact: &Contact, first: &Body, second: &Body) -> Outcome {
     let wrecked = [wrecks(first, second, second_in), wrecks(second, first, first_in)];
     let one = first.moving(first.is_loose() || wrecked[0]);
     let two = second.moving(second.is_loose() || wrecked[1]);
-    let push = impulse(contact, &one, &two, RESTITUTION);
-    let (velocity1, yaw1) = one.change(-push, contact.point);
-    let (velocity2, yaw2) = two.change(push, contact.point);
-    let after = |body: &Moving, velocity: DVec3, yaw_rate: f64| Moving {
+    let push = contact_impulse(contact, &one, &two, RESTITUTION);
+    let (velocity1, yaw1) = one.impulse_change(-push, contact.point);
+    let (velocity2, yaw2) = two.impulse_change(push, contact.point);
+    let after = |body: &ContactBody, velocity: DVec3, yaw_rate: f64| ContactBody {
         velocity: body.velocity + velocity,
         yaw_rate: body.yaw_rate + yaw_rate,
         ..*body
@@ -290,20 +292,21 @@ pub fn respond(contact: &Contact, first: &Body, second: &Body) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contact::{BUFFER_LENGTH, Lying, collide};
+    use rsz_physics::offtrack::contact::{BUFFER_LENGTH, collide, footprint_of};
+    use rsz_physics::offtrack::state::BodyPose;
+
     use crate::num::{near, near_eps};
 
     const KMH: f64 = 1.0 / 3.6;
 
     /// A vehicle where it stands: a length over its buffers (a car: its own length, with the buffers the footprint takes off).
     fn body(rail: bool, mass: f64, position: DVec3, way: DVec3, speed: f64, size: [f64; 2]) -> Body {
-        let lying =
-            Lying { position, front: way, left: left_of(way), up: DVec3::Y, crushed: [0.0; 2] };
+        let lying = BodyPose { position, front: way, left: left_of(way), ..BodyPose::default() };
         let length = if rail { size[0] } else { size[0] + 2.0 * BUFFER_LENGTH };
         Body {
             rail: rail.then_some([0.0; 2]),
             mass,
-            print: Footprint::of(&lying, length, size[1], if rail { 4.0 } else { 1.5 }),
+            print: footprint_of(&lying, length, size[1], if rail { 4.0 } else { 1.5 }),
             guide: way,
             motion: Motion::Guided(speed),
         }
