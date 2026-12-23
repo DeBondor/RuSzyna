@@ -101,6 +101,8 @@ impl Shell {
 
     fn hear(&mut self, _: &Entity<Desk>, news: &News, window: &mut Window, cx: &mut Context<Self>) {
         match news {
+            // the questions of the first start come first; the file can be dropped again
+            News::Dropped(_) if self.desk.read(cx).is_first_start() => {}
             News::Dropped(paths) => {
                 let addons = place!(self, addons, Addons, window, cx);
                 addons.update(cx, |addons, cx| addons.take(paths, cx));
