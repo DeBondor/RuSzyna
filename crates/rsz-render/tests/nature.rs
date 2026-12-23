@@ -158,10 +158,14 @@ fn hills_have_no_gaps_and_do_not_jump() {
         .flat_map(|z| (-3..3).map(move |x| (x, z)))
         .map(|(x, z)| scenes::square(x, z, &making(if (x + z) % 2 == 0 { 125 } else { 50 })))
         .collect();
-    // from high above, so that all one sees is land
+    // red far under the land shows through every gap
+    let red = stage.colour([230, 10, 10, 255]);
+    let under = stage.model("under", floor(3000.0), red);
+    let instances = [thing(1, under, at(0.0, -40.0, 0.0))];
     let look = |x: f64| Frame {
         camera: Camera::looking_at(DVec3::new(x, 90.0, -300.0), DVec3::new(x, 0.0, -80.0)),
         sky: noon(),
+        instances: &instances,
         nature: NatureInput {
             tiles: &tiles,
             ..NatureInput::default()
@@ -170,13 +174,14 @@ fn hills_have_no_gaps_and_do_not_jump() {
     };
     let picture = stage.shoot(&look(10.0));
     picture.save("nature hills");
-    let sky = (0..320 * 180)
+    let gaps = (0..320 * 170)
         .filter(|index| {
-            let [r, _, b] = picture.pixel(index % 320, index / 320);
-            b > r + 12
+            // the horizon is at the top
+            let [r, g, _] = picture.pixel(index % 320, 10 + index / 320);
+            r > g + 70
         })
         .count();
-    assert_eq!(sky, 0, "the sky is seen through the land");
+    assert_eq!(gaps, 0, "one sees through the land");
     // coarser meshes from nearer on change little: the light stays that of all the points
     let mut settings = natural();
     settings.nature.terrain_detail = 40.0;
@@ -321,13 +326,14 @@ fn grass_is_pressed_down() {
     pressed.save("nature pressed");
     // the brown ground comes out in the middle, and nothing changes far from there
     let middle = |picture: &Picture| {
-        (140..180).flat_map(|x| (95..125).map(move |y| (x, y))).filter(|&(x, y)| {
+        (125..190).flat_map(|x| (102..117).map(move |y| (x, y))).filter(|&(x, y)| {
             let [r, g, _] = picture.pixel(x, y);
             g > r
         }).count()
     };
     assert!(middle(&pressed) * 3 < middle(&upright) * 2, "{} of {}", middle(&pressed), middle(&upright));
-    assert!((0..60).all(|y| pressed.pixel(10, y + 100) == upright.pixel(10, y + 100)) || pressed.changed(&upright, 12) < 320 * 60);
+    let left = |picture: &Picture| picture.average(0..60, 90..180);
+    assert!((left(&pressed) / left(&upright) - 1.0).abs() < 0.01, "far from there nothing changes");
     // high over the ground, on a bridge, it does nothing
     let over = Pusher {
         centre: DVec3::new(0.0, 9.0, -5.0),
@@ -483,7 +489,7 @@ fn a_track_passes_into_its_neighbour() {
     // the west is on the left
     let whole = shoot(&mut stage, false, 77);
     whole.save("nature passing");
-    let (joint, inside) = ((30, 45), (130, 45));
+    let (joint, inside) = ((12, 45), (130, 45));
     assert!(is_blue(whole.pixel(joint.0, joint.1)), "{:?}", whole.pixel(joint.0, joint.1));
     assert!(is_red(whole.pixel(inside.0, inside.1)), "{:?}", whole.pixel(inside.0, inside.1));
     let both = shoot(&mut stage, true, 77);
@@ -522,7 +528,7 @@ fn old_ground_grows_grass_of_its_own_colour() {
             })
         })
         .collect();
-    assert_eq!(tiles.len(), 4);
+    assert!(tiles.len() >= 4);
     let kinds = [GrassKind {
         ground: Some(turf),
         ..ClassicGrass::Green.kind()

@@ -417,7 +417,7 @@ pub(super) mod tests {
         // level where nobody knows better
         let alone = Ground::new(16.0, 8, &[3.0; 81], &|_, _| None).expect("sound ground");
         assert!(alone.normals.iter().all(|normal| *normal == Vec2::ZERO));
-        assert_eq!((alone.low, alone.high, alone.skirts.len()), (3.0, 3.0, 2));
+        assert_eq!((alone.low, alone.high, alone.skirts.len()), (3.0, 3.0, 3));
     }
 
     #[test]

@@ -104,6 +104,19 @@ impl PictureSettings {
         }
     }
 
+    /// All of it off, whatever the level.
+    pub fn nothing() -> Self {
+        Self {
+            occlusion_directions: 0,
+            reflection_steps: 0,
+            motion_blur: 0.0,
+            fringes: 0.0,
+            white: WhiteBalance::NEUTRAL,
+            hide_covered: false,
+            ..Self::of(Quality::default())
+        }
+    }
+
     /// With each number in the range the effects take.
     pub(crate) fn checked(self) -> Self {
         let number = |value: f32, otherwise: f32, least: f32, most: f32| {

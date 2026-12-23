@@ -168,7 +168,7 @@ fn ground_at(place: vec3f, normal: vec3f, spots: f32) -> Ground {
         let surface = soil + depth;
         let way = shape.x < NO_CEILING;
         // under a roof, a bridge, in a tunnel; also under a roof which has no lower side
-        let roofed = (snow.z < NO_CEILING && height < snow.z - 0.1) || height < soil - 2.5;
+        let roofed = (snow.z < NO_CEILING && height < max(snow.z - 0.1, soil - 0.05)) || height < soil - 2.5;
         // the heads of the rails, which the wheels keep clean
         let head = way && shape.w == WAY_RAILS && height > shape.x + 0.01 && height < shape.x + 0.06;
         var cover = 0.0;
@@ -178,7 +178,7 @@ fn ground_at(place: vec3f, normal: vec3f, spots: f32) -> Ground {
             if (depth > 0.005) {
                 inside = 1.0 - smoothstep(surface - 0.05, surface + 0.005, height);
                 // what faces up is covered as far as the snow on it goes: the map knows the height of a slope only roughly
-                inside *= 1.0 - smoothstep(0.5, 0.9, normal.y);
+                inside *= (1.0 - smoothstep(0.5, 0.9, normal.y)) * smoothstep(-0.6, -0.3, normal.y);
             }
             let on = snow_lying(depth, normal.y, spots);
             cover = max(inside, mix(on, open, smoothstep(0.3, 1.0, height - surface)));
@@ -248,7 +248,7 @@ fn snow_look(given: Surface, cover: f32, exposure: f32, tracked: f32, pixel: f32
     if (near > 0.0 && ground.drift.z > 0.05) {
         let along = ground.drift.xy;
         let phase = dot(stable.xz, along) * 50.0 + wide.b * 9.0;
-        let slope = cos(phase) * 0.18 * ground.drift.z * (0.4 + 0.6 * crust) * near;
+        let slope = cos(phase) * 0.12 * smoothstep(0.25, 0.6, wide.g) * ground.drift.z * (0.4 + 0.6 * crust) * near;
         rippled = normalize(vec3f(along.x * slope, 1.0, along.y * slope));
     }
     // snow smooths what is under it, the more of it there is
@@ -329,14 +329,14 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
     // unevenness of the ground, metres: what the map knows, and what no scenery has, some centimetres over some metres
     let wide = ground_noise(stable.xz, 32.0, spot);
     let small = ground_noise(stable.zx + 7.0, 8.0, spot);
-    let bump = clamp(there.relief, -0.08, 0.08) + (wide.g - 0.5) * 0.055 + (wide.b - 0.5) * 0.016 + (small.b - 0.5) * 0.005;
+    let bump = clamp(there.relief * 0.6, -0.05, 0.05) + (wide.g - 0.5) * 0.055 + (wide.b - 0.5) * 0.016 + (small.b - 0.5) * 0.005;
     // water runs off slopes and seeps into ballast; on soil a part of it does
     let holds = level * (1.0 - there.rails) * (1.0 - smoothstep(0.02, 0.07, there.slope));
-    let brim = mix(-0.032, mix(-0.004, 0.003, there.road), sqrt(standing)) - (1.0 - holds) * 0.2;
+    let brim = mix(-0.032, mix(-0.012, 0.003, there.road), sqrt(standing)) - (1.0 - holds) * 0.2;
     let deep = brim - bump;
     let pool = smoothstep(0.0, 0.0035, deep) * smoothstep(0.0, 0.03, standing);
     // high spots dry first and hollows last; the ground at the edge of a pool stays wet
-    let height = clamp(bump / 0.05 + 0.5 + (small.g - 0.5) * 0.3, 0.0, 1.0);
+    let height = mix(0.5, clamp(bump / 0.05 + 0.5 + (small.g - 0.5) * 0.3, 0.0, 1.0), smoothstep(0.4, 0.8, s.flat_normal.y));
     var damp = smoothstep(height * 0.75, height * 0.75 + 0.25, film);
     damp = max(damp, smoothstep(-0.007, 0.0, deep) * smoothstep(0.0, 0.03, standing));
 
@@ -351,10 +351,12 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
     let porous = 1.0 - clamp(s.metal, 0.0, 1.0);
     s.albedo *= mix(1.0, 0.62, wet * porous * 0.8);
     s.albedo = mix(s.albedo, s.albedo * 0.85 + vec3f(0.06, 0.07, 0.08), glazed * 0.5);
-    s.roughness = mix(s.roughness, min(s.roughness, 0.25), wet * 0.85);
+    // on soil, grass and ballast it does not close to a film
+    let closed = mix(0.55, 1.0, max(there.road, 1.0 - up));
+    s.roughness = mix(s.roughness, min(s.roughness, 0.25), wet * 0.85 * closed);
     s.roughness = mix(s.roughness, min(s.roughness, 0.12), glazed * 0.95);
     s.specularity = mix(s.specularity, max(s.specularity, 0.5), covered);
-    s.reflectivity = mix(s.reflectivity, max(s.reflectivity, 0.25), covered * 0.8);
+    s.reflectivity = mix(s.reflectivity, max(s.reflectivity, 0.25), max(wet * closed, glazed) * 0.8);
     s.highlight = max(s.highlight, covered);
 
     if (puddle > 0.001) {
@@ -406,7 +408,8 @@ fn ground_cover(given: Surface, spot: Spot) -> Surface {
     var spots = 0.0;
     if (snowy) {
         let noise = ground_noise(stable.xz, 16.0, spot);
-        spots = clamp(noise.b * 0.65 + noise.g * 0.45 - 0.05, 0.0, 1.0);
+        let fine = ground_noise(stable.zx, 4.0, spot);
+        spots = clamp(noise.b * 0.5 + noise.g * 0.35 + (fine.b - 0.5) * 0.45 + 0.08, 0.0, 1.0);
     }
     let there = ground_at(given.place, given.normal, spots);
     var s = given;

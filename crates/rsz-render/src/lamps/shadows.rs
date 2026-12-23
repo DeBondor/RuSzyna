@@ -661,16 +661,20 @@ impl LampShadows {
                     continue;
                 }
             }
-            let (sides, attachment): (_, fn(&wgpu::TextureView) -> _) = match draw.task {
-                Task::Still => (&maps.still_sides, |view| depth_attachment(view, 1.0)),
-                Task::Moving => (&maps.shown_sides, kept_depth),
-                Task::Whole => (&maps.shown_sides, |view| depth_attachment(view, 1.0)),
+            let sides = if draw.task == Task::Still {
+                &maps.still_sides
+            } else {
+                &maps.shown_sides
             };
             let Some(side) = sides.get(layer) else { continue };
             {
                 let mut pass = work.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("shadows of a lamp"),
-                    depth_stencil_attachment: Some(attachment(side)),
+                    depth_stencil_attachment: Some(if draw.task == Task::Moving {
+                        kept_depth(side)
+                    } else {
+                        depth_attachment(side, 1.0)
+                    }),
                     ..wgpu::RenderPassDescriptor::default()
                 });
                 work.scene.bind(&mut pass);
@@ -847,7 +851,7 @@ pub(super) fn look_from(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use glam::{DMat4, DQuat, Vec4Swizzles};
+    use glam::{DMat4, DQuat, Vec3Swizzles, Vec4Swizzles};
 
     fn lamp(position: DVec3) -> Placed {
         Placed {

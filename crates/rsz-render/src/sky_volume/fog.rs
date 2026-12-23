@@ -187,10 +187,6 @@ impl Fog {
         self.history = true;
     }
 
-    /// The effect was not on: what is in the cells is old.
-    pub fn forget(&mut self) {
-        self.history = false;
-    }
 }
 
 #[cfg(test)]

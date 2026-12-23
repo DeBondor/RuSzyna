@@ -334,4 +334,169 @@ fn pictures() {
     shoot(&mut stage, "road drying", road, still, water(0.5, 0.7, 0.0));
     shoot(&mut stage, "road nearly dry", road, still, water(0.1, 0.4, 0.0));
     shoot(&mut stage, "road ice", road, still, water(0.1, 0.8, 1.0));
+
+    // marks, seen before and after more snow has fallen
+    let marks = marks_in_the_yard();
+    let mut lying = Snow {
+        depth: 0.18,
+        ..Snow::default()
+    };
+    let marked = |lying| GroundInput {
+        marks: &marks,
+        ..snow(lying)
+    };
+    let feet = from_to([-3.4, 1.6, -3.2], [-3.4, 0.1, -0.6]);
+    shoot(&mut stage, "marks feet", feet, still, marked(lying));
+    let near = from_to([-2.9, 1.7, -6.0], [-4.0, 0.0, 3.0]);
+    shoot(&mut stage, "marks", near, still, marked(lying));
+    lying.brought += 0.1;
+    shoot(&mut stage, "marks filled", near, still, snow(lying));
+}
+
+/// Steps between the track and the road, a car over the grass and onto the road, and a plough on the road.
+fn marks_in_the_yard() -> Vec<Mark> {
+    let place = |x: f64, z: f64| HERE + DVec3::new(x, 0.0, z);
+    let mut marks: Vec<Mark> = (0..24)
+        .map(|step| {
+            let left = step % 2 == 0;
+            let (x, z) = (
+                if left { -3.3 } else { -3.5 },
+                f64::from(step) * 0.7 - 4.0,
+            );
+            Mark {
+                from: place(x, z),
+                to: place(x, z + 0.17),
+                half_width: 0.055,
+                kind: if left {
+                    MarkKind::LeftFoot
+                } else {
+                    MarkKind::RightFoot
+                },
+            }
+        })
+        .collect();
+    for wheel in [0.0, 1.5] {
+        let path = |step: i32| {
+            let z = f64::from(step) * 0.25;
+            place(-3.8 - wheel - 1.6 * (1.0 + (z * 0.12).tanh()), z)
+        };
+        marks.extend((-80..160).map(|step| Mark {
+            from: path(step),
+            to: path(step + 1),
+            half_width: 0.1,
+            kind: MarkKind::Tyre,
+        }));
+    }
+    marks.push(Mark {
+        from: place(-8.6, -20.0),
+        to: place(-8.6, 25.0),
+        half_width: 1.2,
+        kind: MarkKind::Plough,
+    });
+    marks
+}
+
+/// A lake with a sloping bank and stones on its bottom.
+#[test]
+fn pictures_of_a_lake() {
+    if std::env::var_os("RSZ_RENDER_PICTURES").is_none() {
+        return;
+    }
+    let settings = Settings {
+        upload_bytes: 1 << 30,
+        ..Settings::default()
+    };
+    let Some(mut stage) = Stage::new((1280, 720), settings) else {
+        return;
+    };
+    let water = lake(&mut stage);
+    let camera = from_to([2.0, 1.8, -9.0], [-4.0, -0.5, 10.0]);
+    let mut shoot = |name: &str, weather: Weather<'_>, ground: GroundInput<'_>, sky| {
+        let frame = Frame {
+            camera,
+            sky,
+            instances: std::slice::from_ref(&water),
+            weather,
+            ground,
+            ..Frame::default()
+        };
+        stage.shoot(&frame).save(name);
+    };
+    let wind = |speed| Weather {
+        wind: Vec2::new(speed, 0.0),
+        ..Weather::default()
+    };
+    shoot("lake calm", wind(0.0), GroundInput::default(), noon());
+    shoot("lake wind", wind(12.0), GroundInput::default(), noon());
+    let rain = Weather {
+        rain: 0.8,
+        ..wind(3.0)
+    };
+    shoot("lake rain", rain, GroundInput::default(), noon());
+    for (name, ice, depth) in [("half", 0.5, 0.0), ("ice", 1.0, 0.0), ("snow", 1.0, 0.1)] {
+        let ground = GroundInput {
+            lakes: Lakes {
+                ice,
+                ..Lakes::default()
+            },
+            snow: Some(Snow {
+                depth,
+                drift: 0.6,
+                ..Snow::default()
+            }),
+            ..GroundInput::default()
+        };
+        shoot(&format!("lake {name}"), wind(2.0), ground, winter());
+    }
+}
+
+fn lake(stage: &mut Stage) -> Instance {
+    let sand = grains(stage, "sand", [168.0, 150.0, 112.0], 0.4, 2);
+    let stone = grains(stage, "stone", [120.0, 116.0, 110.0], 0.5, 4);
+    let bottom = land(120.0, 1.0, |x, z| {
+        let far = (x * x + (z - 45.0) * (z - 45.0)).sqrt();
+        ((far - 50.0) * 0.09).clamp(-3.5, 1.5) + 0.08 * (x * 0.8).sin() * (z * 0.6).sin()
+    });
+    let stones: Vec<_> = (0..60)
+        .map(|number| {
+            let place = Vec3::new(
+                chance(number) * 24.0 - 14.0,
+                0.0,
+                chance(number + 500) * 22.0 - 6.0,
+            );
+            let far = (place.x * place.x + (place.z - 45.0).powi(2)).sqrt();
+            let size = 0.15 + 0.35 * chance(number + 900);
+            let middle = place + Vec3::Y * ((far - 50.0) * 0.09).clamp(-3.5, 1.5);
+            (middle - size, middle + size)
+        })
+        .collect();
+    let models = [
+        stage.model("bottom", bottom, sand),
+        stage.model("stones in the lake", blocks(&stones), stone),
+    ];
+    let still = models
+        .map(|model| thing(0, model, at(HERE.x, HERE.y, HERE.z)))
+        .to_vec();
+    let gpu = stage.renderer.gpu.clone();
+    stage.renderer.scenery.add(&gpu, still, &[]);
+    let green = stage
+        .renderer
+        .resources
+        .texture("green", Role::Diffuse);
+    stage
+        .renderer
+        .resources
+        .supply_texture(green, PreparedTexture::plain([255, 255, 255, 255]));
+    let desc = MaterialDesc {
+        features: Features::WATER,
+        colour: Some(glam::Vec4::new(0.25, 0.36, 0.32, 0.4)),
+        effects: Vec3::new(1.4, 0.0, 0.0),
+        reflection: 0.9,
+        glossiness: 3500.0,
+        specular: Some(350.0),
+        ..MaterialDesc::of_texture(green)
+    };
+    let material = stage.renderer.resources.material(desc);
+    let model = stage.model("water", floor(70.0), material);
+    thing(77, model, at(HERE.x, HERE.y, HERE.z + 45.0))
 }

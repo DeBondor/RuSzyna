@@ -11,13 +11,15 @@ use crate::effects::{Steps, Work};
 use crate::gpu::Gpu;
 use crate::layouts::{EXACT, SMOOTH};
 use crate::shaders::{Base, Program, wgsl};
-use crate::targets::COLOUR;
+use crate::targets::{COLOUR, picture as new_picture};
 
 pub(super) const BLUR: Program = Program::new("blur", Base::None, &[wgsl!("picture/blur")]);
 pub(super) const LENS: Program = Program::new("lens", Base::None, &[wgsl!("picture/lens")]);
 
-/// The longest smear, in heights of the picture.
+/// The longest smear, in heights of the picture. Tiles are half as large.
 const LONGEST: f32 = 0.06;
+/// Half of a smear in pixels.
+const SMEAR: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -33,9 +35,77 @@ struct Colours {
     fringes: [f32; 4],
 }
 
+#[derive(Debug)]
+struct Blur {
+    tiles: Filling,
+    around: Filling,
+    blur: Filling,
+    shutter: wgpu::Buffer,
+    /// The size of the scene, and the two pictures of its tiles.
+    pictures: Option<((u32, u32), [wgpu::TextureView; 2])>,
+}
+
+impl Blur {
+    fn new(gpu: &Gpu) -> Self {
+        let filling = |fragment, pictures: &[_], sampler, target| {
+            Filling::new(gpu, &BLUR, fragment, pictures, sampler, target)
+        };
+        let depth = wgpu::TextureSampleType::Depth;
+        let all = [(1, SMOOTH), (2, EXACT), (3, depth), (5, EXACT)];
+        Self {
+            tiles: filling("fs_tiles", &[(2, EXACT)], None, SMEAR),
+            around: filling("fs_around", &[(5, EXACT)], None, SMEAR),
+            blur: filling("fs_blur", &all, Some(4), COLOUR),
+            shutter: numbers::<Shutter>(gpu, "blur"),
+            pictures: None,
+        }
+    }
+
+    fn draw(&mut self, work: &mut Work<'_, '_>, picture: &mut Steps<'_>, settings: &PictureSettings) {
+        let look = work.scene.look;
+        let gpu = look.gpu;
+        let drawn = look.drawn;
+        let side = ((drawn.1 as f32 * LONGEST * 0.5) as u32).max(4);
+        let [tiles, around] = match &mut self.pictures {
+            Some((size, pictures)) if *size == drawn => &*pictures,
+            pictures => {
+                let size = (drawn.0.div_ceil(side), drawn.1.div_ceil(side));
+                let made = ["tiles", "around"].map(|label| new_picture(&gpu.device, label, size, SMEAR, 1));
+                &pictures.insert((drawn, made)).1
+            }
+        };
+        // a short frame at a high rate shows less movement than the open shutter sees
+        let share = (settings.motion_blur / look.elapsed).min(4.0);
+        let shutter = Shutter {
+            open: [
+                share,
+                look.camera.near,
+                side as f32,
+                settings.motion_blur_samples as f32,
+            ],
+        };
+        gpu.queue
+            .write_buffer(&self.shutter, 0, bytemuck::bytes_of(&shutter));
+        let mark = work.timers.start(work.encoder, "motion blur");
+        let layers = work.layers;
+        self.tiles
+            .draw(work, &self.shutter, &[(2, &layers.motion)], tiles);
+        self.around.draw(work, &self.shutter, &[(5, tiles)], around);
+        let (from, to) = picture.step(gpu);
+        let pictures = [
+            (1, from),
+            (2, &layers.motion),
+            (3, &layers.depth),
+            (5, around),
+        ];
+        self.blur.draw(work, &self.shutter, &pictures, to);
+        work.timers.stop(work.encoder, mark);
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Lens {
-    blur: Option<(Filling, wgpu::Buffer)>,
+    blur: Option<Blur>,
     lens: Option<(Filling, wgpu::Buffer)>,
 }
 
@@ -44,9 +114,7 @@ impl Lens {
         if settings.motion_blur <= 0.0 {
             self.blur = None;
         } else if self.blur.is_none() {
-            let pictures = [(1, SMOOTH), (2, EXACT), (3, wgpu::TextureSampleType::Depth)];
-            let filling = Filling::new(gpu, &BLUR, "fs_blur", &pictures, Some(4), COLOUR);
-            self.blur = Some((filling, numbers::<Shutter>(gpu, "blur")));
+            self.blur = Some(Blur::new(gpu));
         }
         if !settings.lens() {
             self.lens = None;
@@ -60,30 +128,14 @@ impl Lens {
         self.blur.is_some() || self.lens.is_some()
     }
 
-    pub fn draw(&self, work: &mut Work<'_, '_>, picture: &mut Steps<'_>, settings: &PictureSettings) {
+    pub fn draw(&mut self, work: &mut Work<'_, '_>, picture: &mut Steps<'_>, settings: &PictureSettings) {
         let look = work.scene.look;
         let gpu = look.gpu;
-        if let Some((filling, buffer)) = &self.blur
+        if let Some(blur) = &mut self.blur
             && !look.cut
             && look.elapsed > 0.0
         {
-            // a short frame at a high rate shows less movement than the open shutter sees
-            let share = (settings.motion_blur / look.elapsed).min(4.0);
-            let shutter = Shutter {
-                open: [
-                    share,
-                    look.camera.near,
-                    LONGEST,
-                    settings.motion_blur_samples as f32,
-                ],
-            };
-            gpu.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&shutter));
-            let mark = work.timers.start(work.encoder, "motion blur");
-            let layers = work.layers;
-            let (from, to) = picture.step(gpu);
-            let pictures = [(1, from), (2, &layers.motion), (3, &layers.depth)];
-            filling.draw(work, buffer, &pictures, to);
-            work.timers.stop(work.encoder, mark);
+            blur.draw(work, picture, settings);
         }
         if let Some((filling, buffer)) = &self.lens {
             let matrix = white_matrix(settings.white).transpose();

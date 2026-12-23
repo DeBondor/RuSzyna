@@ -294,6 +294,8 @@ fn settle(@builtin(global_invocation_id) id: vec3u) {
         textureStore(cells, texel, 1, vec4f(NO_CEILING, 0.0, 0.0, 0.0));
         return;
     }
+    // thin snow lies on both sides of a step, deep snow smooths it
+    let step = clamp(own.x * 1.5, 0.03, STEP);
     var sum = 0.0;
     var weights = 0.0;
     var uneven = 0.0;
@@ -305,7 +307,7 @@ fn settle(@builtin(global_invocation_id) id: vec3u) {
             let other = inside(texel + vec2i(dx, dz));
             let top = textureLoad(tops, other, 0).x;
             let there = textureLoad(drifted, other, 0);
-            if (top < NONE || there.x < 0.0 || abs(top - here.x) > STEP) {
+            if (top < NONE || there.x < 0.0 || abs(top - here.x) > step) {
                 continue;
             }
             let w = exp(-sharpness * f32(dx * dx + dz * dz));

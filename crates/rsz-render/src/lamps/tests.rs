@@ -74,7 +74,7 @@ fn read(gpu: &Gpu, buffer: &wgpu::Buffer) -> Vec<f32> {
     gpu.device
         .poll(wgpu::PollType::wait_indefinitely())
         .expect("the card goes on");
-    let bytes = copy.slice(..).get_mapped_range();
+    let bytes = copy.slice(..).get_mapped_range().expect("it is there");
     bytes
         .as_chunks::<4>()
         .0

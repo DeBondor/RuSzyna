@@ -100,11 +100,11 @@ fn fs_puff(in: PuffShown) -> Mixed {
     var normal: vec3f;
     var alpha: f32;
     var albedo = in.colour.rgb;
+    let edge = max(fwidth(in.at.y), 0.02);
     let leaf = in.shape.w > 0.5;
     if (leaf) {
         // pointed at both ends, with a paler rib
         let half = 0.56 * pow(max(1.0 - in.at.x * in.at.x, 0.0), 0.75) * (1.0 - 0.2 * in.at.x);
-        let edge = max(fwidth(in.at.y), 0.02);
         alpha = in.colour.a * smoothstep(half + edge, half - edge, abs(in.at.y));
         albedo *= 0.8 + 0.45 * smoothstep(0.10 + edge, 0.02, abs(in.at.y)) + 0.3 * (texel.a - 0.5);
         normal = in.normal;

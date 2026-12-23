@@ -96,13 +96,15 @@ fn the_glare_goes_by_how_much_of_the_lamp_is_hidden_and_slowly() {
     let wall = stage.plate(Vec2::splat(1.0), [0, 0, 0, 255]);
     // 6 m away the lens of 0.1 m is 6 pixels wide
     let lamp = lit(1, signal, at(0.0, 0.0, 6.0));
-    let frame = |instances| Frame {
-        camera: north(),
-        sky: night(),
-        instances,
-        elapsed: 0.05,
-        ..Frame::default()
-    };
+    fn frame(instances: &[Instance]) -> Frame<'_> {
+        Frame {
+            camera: north(),
+            sky: night(),
+            instances,
+            elapsed: 0.05,
+            ..Frame::default()
+        }
+    }
     let glow = |picture: &Picture| {
         // above the lamp, where the wall beside it never is
         picture.average(70..90, 40..70)
@@ -184,13 +186,13 @@ impl Yard {
         }
         self.stage.read()
     }
+}
 
-    /// Where a place on the floor is in the picture.
-    fn pixel(&self, x: f64, z: f64) -> (usize, usize) {
-        let view = self.camera.rotation.inverse() * (DVec3::new(x, 0.0, z) - self.camera.position);
-        let scale = 80.0 / f64::from(self.camera.fov * 0.5).tan() / -view.z;
-        ((80.0 + view.x * scale) as usize, (80.0 - view.y * scale) as usize)
-    }
+/// Where a place on the floor is in the picture of the yard.
+fn pixel(camera: &Camera, x: f64, z: f64) -> (usize, usize) {
+    let view = camera.rotation.inverse() * (DVec3::new(x, 0.0, z) - camera.position);
+    let scale = 80.0 / f64::from(camera.fov * 0.5).tan() / -view.z;
+    ((80.0 + view.x * scale) as usize, (80.0 - view.y * scale) as usize)
 }
 
 fn bulb() -> Lamp {
@@ -235,8 +237,9 @@ fn things_cast_shadows_in_the_light_of_any_lamp() {
         let without = yard.shoot(lamp, &[]);
         let with = yard.shoot(lamp, std::slice::from_ref(&thing));
         with.save(&format!("shadow of a lamp {name}"));
+        let camera = yard.camera;
         let bright = |picture: &Picture, x, z| {
-            let (x, y) = yard.pixel(x, z);
+            let (x, y) = pixel(&camera, x, z);
             picture.average(x - 1..x + 2, y - 1..y + 2)
         };
         let (dark, light) = (bright(&with, 2.2, 10.0), bright(&without, 2.2, 10.0));

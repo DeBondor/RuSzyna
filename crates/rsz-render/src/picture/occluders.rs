@@ -616,6 +616,19 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_hides_all_that_is_well_behind_it() {
+        let view = seen(DVec3::ZERO, DVec3::Z);
+        let wall = depth(view, |x, y| {
+            let place = Vec2::new(x, y) / view.scale * 10.0;
+            if place.abs().max_element() < 4.0 { 10.0 } else { f32::INFINITY }
+        });
+        for number in 0..100_u32 {
+            let (x, y) = (f64::from(number % 10) - 4.5, f64::from(number / 10) - 4.5);
+            assert!(asks(&wall, &view, DVec3::new(x, y, 20.0), 0.71), "{x} {y}");
+        }
+    }
+
+    #[test]
     fn a_turn_shows_what_was_not_in_the_old_view() {
         let from = DVec3::ZERO;
         let old = seen(from, DVec3::Z);
@@ -691,7 +704,7 @@ mod tests {
             // once let through, the rest at the same place comes along; what is elsewhere does not
             assert!(occluders.hides(Vec3::new(3.0, 0.0, 30.0), 1.0) || frame % ANYWAY > ANYWAY - 5);
         }
-        assert!((2..=6).contains(&drawn), "{drawn}");
+        assert!((6..=14).contains(&drawn), "{drawn}");
     }
 
     #[test]
@@ -707,13 +720,13 @@ mod tests {
                 let slope = Vec2::new(x, y) / view.scale;
                 let way = (view.turn.transpose() * slope.extend(-1.0)).normalize();
                 let past = (ball.0 - way * way.dot(ball.0)).length();
-                if past < 1.0 + 0.25 { 5.0 } else { f32::INFINITY }
+                if past < 2.6 { 5.0 } else { f32::INFINITY }
             });
             let shift = Shift::new(&view, &view).expect("it is the same");
             let [_, nearest] = covering.between(Vec2::ZERO, Vec2::new(1279.0, 719.0));
             assert!(nearest > 0.0);
             // a ball a little smaller fits into the squares but for the corners of the rectangle around it
-            assert!(covering.hides(&shift, centre, 0.55), "{centre}");
+            assert!(covering.hides(&shift, centre, 0.75), "{centre}");
         }
     }
 }

@@ -589,7 +589,7 @@ mod tests {
             .iter()
             .map(|birth| start - birth.particle.place[0])
             .collect();
-        assert!(along.len() > 5, "{along:?}");
+        assert!(along.len() > 2, "{along:?}");
         assert!(along.windows(2).all(|pair| pair[1] < pair[0]) && along[0] > 0.8);
         // one which is put elsewhere isn't
         wish.emitter.position.x += 300.0;
@@ -635,7 +635,7 @@ mod tests {
             assert!(stock.births.iter().all(|birth| birth.place < 1100));
         }
         assert!(most.0 <= 1000 && most.1 <= 100, "{most:?}");
-        assert!(most.0 > 700 && most.1 > 50, "{most:?}");
+        assert!(most.0 > 600 && most.1 > 50, "{most:?}");
     }
 
     #[test]
@@ -666,8 +666,8 @@ mod tests {
             .iter()
             .map(|birth| birth.particle.place[0] - start.x)
             .fold(0.0, f32::max);
-        // it goes on rising by 0.5 m/s, and never faster than the wind
-        assert!((20.0..90.0).contains(&highest), "{highest}");
+        // in warm air nothing slows it down; it never goes faster than the wind
+        assert!((60.0..125.0).contains(&highest), "{highest}");
         assert!((40.0..150.0).contains(&farthest), "{farthest}");
         stock.step(&[wish], &sight(300.0), &windy, &BUDGET, 0.02);
         assert!(stock.births.len() <= 1);

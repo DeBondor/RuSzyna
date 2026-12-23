@@ -579,8 +579,7 @@ impl Reading {
             }
             Trip::Mapping => return false,
             Trip::There => {
-                {
-                    let bytes = self.buffer.slice(..).get_mapped_range();
+                if let Ok(bytes) = self.buffer.slice(..).get_mapped_range() {
                     let answers: Vec<LightLevel> = bytes
                         .as_chunks::<16>()
                         .0

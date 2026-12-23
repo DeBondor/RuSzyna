@@ -42,6 +42,7 @@ pub fn plain_settings() -> Settings {
         bloom: false,
         upload_bytes: 1 << 30,
         anti_aliasing: AntiAliasing::None,
+        picture: rsz_render::picture::PictureSettings::nothing(),
         ..Settings::default()
     }
 }

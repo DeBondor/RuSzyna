@@ -384,7 +384,6 @@ struct Lists {
 pub(super) struct Meadow {
     frame_layout: wgpu::BindGroupLayout,
     square_layout: wgpu::BindGroupLayout,
-    own_layout: wgpu::BindGroupLayout,
     of_sowing: wgpu::PipelineLayout,
     of_scene: wgpu::PipelineLayout,
     of_casts: wgpu::PipelineLayout,
@@ -511,7 +510,6 @@ impl Meadow {
                 .scene(gpu, "shadows of blades", Some(&own_layout), true),
             frame_layout,
             square_layout,
-            own_layout,
             shape: setup.shape,
             pipelines: None,
             lists: None,
@@ -969,8 +967,8 @@ mod tests {
             plan(cache.tiles.iter().map(|(id, tile)| (*id, tile)), &sorts(more), camera, frustum)
         };
         let near = from(6.0, 1.0, &all());
-        // 90 plants on a square metre, thinned out from 6 m on: some 26 000 up to 40 m, and what the patches have too much
-        assert!((20_000..80_000).contains(&near.looked_at), "{}", near.looked_at);
+        // 90 plants on a square metre, thinned out from 6 m on: some 65 000 up to 40 m, and what the patches have too much
+        assert!((65_000..130_000).contains(&near.looked_at), "{}", near.looked_at);
         assert_eq!(near.squares.len(), 1);
         let sown: u32 = near.patches.iter().map(|patch| patch.count).sum();
         assert_eq!(sown, near.looked_at);

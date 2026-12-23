@@ -164,8 +164,6 @@ pub(super) struct GroundMap {
     since: f32,
     held: (u64, u64),
     holdings: (u64, u64),
-    /// Counts the maps, for the tests.
-    pub count: u64,
 }
 
 impl GroundMap {
@@ -314,7 +312,6 @@ impl GroundMap {
         self.front = 1 - self.front;
         self.place = Some(self.next);
         self.step = Step::Rest;
-        self.count += 1;
     }
 }
 

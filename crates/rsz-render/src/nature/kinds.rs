@@ -363,7 +363,8 @@ mod tests {
             ..meadow()
         };
         let reach = Reach::of(&crop, grass, 1.0);
-        assert_eq!((reach.thins, reach.fades, reach.ends), (54.0, 180.0, 200.0));
+        assert!((reach.thins - 54.0).abs() < 1e-4);
+        assert_eq!((reach.fades, reach.ends), (180.0, 200.0));
         assert_eq!(Reach::of(&meadow(), grass, 1.0), grass);
         assert!(crop.is_drawn(1.0) && !crop.is_drawn(0.0) && meadow().is_drawn(0.0));
         assert!((meadow().thickness(1.0) - 1.0).abs() < 1e-6);

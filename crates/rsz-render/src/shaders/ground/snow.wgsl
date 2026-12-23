@@ -3,6 +3,9 @@
 // The surface of the snow around the camera: a grid with a corner in the middle of each cell of the map. Where the snow gets thin it
 // gives way in patches to the ground, which has the same snow painted on. The bottoms of the marks are found by a search along the view.
 
+// set for the early depth of a picture with several samples; what is cut off here goes by whole pixels
+override EDGE_SAMPLES: bool = false;
+
 @group(3) @binding(0) var drift_cells: texture_2d_array<f32>;
 
 struct Block {

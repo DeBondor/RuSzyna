@@ -75,11 +75,14 @@ impl Glasshouse {
         })
     }
 
-    /// So many frames of a 30th of a second.
-    fn go(&mut self, frames: u32, rain: f32, change: impl Fn(u32, &mut WetCab<'_>)) {
+    /// So many frames of a 30th of a second, at a speed, with the places of a blade in each of them, if there is one.
+    fn go(&mut self, frames: u32, rain: f32, speed: f32, blades: &[[Blade; 1]]) {
         for number in 0..frames {
-            let mut cab = WetCab::new(DMat4::IDENTITY, &self.panes);
-            change(number, &mut cab);
+            let cab = WetCab {
+                velocity: Vec3::Z * speed,
+                blades: blades.get(number as usize).map_or(&[], |blade| blade),
+                ..WetCab::new(DMat4::IDENTITY, &self.panes)
+            };
             self.stage.renderer.render(
                 &Frame {
                     camera: Camera::looking_at(DVec3::ZERO, DVec3::Z),
@@ -117,7 +120,7 @@ impl Glasshouse {
             .device
             .poll(wgpu::PollType::wait_indefinitely())
             .expect("the card goes on");
-        let bytes = copy.slice(..).get_mapped_range();
+        let bytes = copy.slice(..).get_mapped_range().expect("it is there");
         let numbers: Vec<f32> = bytes
             .as_chunks::<4>()
             .0
@@ -152,11 +155,11 @@ fn drops_land_grow_and_run_down() {
     let Some(mut house) = Glasshouse::new() else {
         return;
     };
-    house.go(3, 0.0, |_, _| {});
+    house.go(3, 0.0, 0.0, &[]);
     assert!(house.drops().is_empty(), "it is dry");
-    house.go(90, 1.0, |_, _| {});
+    house.go(90, 1.0, 0.0, &[]);
     let early = house.drops();
-    house.go(400, 1.0, |_, _| {});
+    house.go(400, 1.0, 0.0, &[]);
     let late = house.drops();
     let largest = |drops: &[Drop]| drops.iter().map(|drop| drop.volume).fold(0.0, f32::max);
     println!(
@@ -190,10 +193,10 @@ fn no_water_is_lost_when_drops_flow_together() {
         return;
     };
     // so little that nothing runs over the edge yet
-    house.go(100, 0.4, |_, _| {});
-    house.go(1, 0.0, |_, _| {});
+    house.go(100, 0.4, 0.0, &[]);
+    house.go(1, 0.0, 0.0, &[]);
     let before = house.drops();
-    house.go(60, 0.0, |_, _| {});
+    house.go(60, 0.0, 0.0, &[]);
     let after = house.drops();
     // drops of a few mm lose about 0.01 mm3 a second
     let dried = before.len() as f32 * 0.01 * 2.0;
@@ -207,9 +210,9 @@ fn the_wind_of_the_speed_drives_the_water_up() {
         return;
     };
     // it gets wet standing, then the train goes ahead with 45 m/s
-    house.go(250, 1.0, |_, _| {});
+    house.go(250, 1.0, 0.0, &[]);
     let standing = flow(&house.drops());
-    house.go(30, 1.0, |_, cab| cab.velocity = Vec3::Z * 45.0);
+    house.go(30, 1.0, 45.0, &[]);
     let fast = flow(&house.drops());
     println!("standing {standing:.1}, at 160 km/h {fast:.1} mm3 m/s");
     assert!(standing < 0.0 && fast > standing.abs(), "{standing} {fast}");
@@ -220,7 +223,7 @@ fn a_blade_takes_the_drops_along() {
     let Some(mut house) = Glasshouse::new() else {
         return;
     };
-    house.go(200, 1.0, |_, _| {});
+    house.go(200, 1.0, 0.0, &[]);
     let before = house.drops();
     // an upright blade over the middle half of the height, from the left edge to the middle, as seen from outside
     let pane = house.panes.list()[0].clone();
@@ -233,10 +236,7 @@ fn a_blade_takes_the_drops_along() {
         }
     };
     let blades: Vec<[Blade; 1]> = (0..=20).map(|step| [blade(step as f32 / 20.0)]).collect();
-    house.go(21, 0.0, |number, cab| {
-        cab.blades = &blades[number as usize][..];
-        // a blade stays valid only as long as the frame
-    });
+    house.go(21, 0.0, 0.0, &blades);
     let after = house.drops();
     let gap = 8.0 / 1000.0;
     let within = |drops: &[Drop], x: std::ops::Range<f32>| {

@@ -206,7 +206,7 @@ fn vs_splash(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index:
     let part = clock - turn;
     state ^= u32(turn) * 0x9E3779B1u;
     // the denser the nearer
-    let side = fall.square.w * array<f32, 4>(1.0, 0.5, 0.5, 0.25)[index & 3u];
+    let side = fall.square.w * select(select(0.25, 0.5, (index & 3u) < 3u), 1.0, (index & 3u) == 0u);
     let spread = vec2f(next(&state), next(&state)) * side;
     let flat_place = fract((spread - fall.square.xz) / side) * side - 0.5 * side;
     let start = vec3f(flat_place.x, 0.0, flat_place.y);
@@ -258,7 +258,7 @@ fn fs_splash(in: SplashShown) -> Mixed {
     for (var index = 0; index < 5; index++) {
         let way = (f32(index) - 2.0) * 0.42 + (fract(in.state.y * (7.1 + f32(index) * 3.7)) - 0.5) * 0.3;
         let high = (0.9 - 0.45 * abs(way)) * 4.0 * part * (1.0 - part);
-        let off = (in.at - vec2f(way * (0.2 + 0.8 * part), high)) * vec2f(1.0, 1.0);
+        let off = (in.at - vec2f(way * (0.2 + 0.8 * part), high));
         cover = max(cover, 1.0 - smoothstep(0.05, 0.15, length(off)));
     }
     let ring = abs(length(in.at * vec2f(1.0, 3.5)) - 0.2 - 0.75 * part);

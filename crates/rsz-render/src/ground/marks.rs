@@ -122,7 +122,6 @@ struct Made {
     texel: f32,
     view: wgpu::TextureView,
     array: wgpu::TextureView,
-    rules: wgpu::Buffer,
     group: wgpu::BindGroup,
     clear: wgpu::RenderPipeline,
     fill: wgpu::RenderPipeline,
@@ -409,11 +408,6 @@ impl Marks {
         }
         made.draw(work, &clears, &fills, &strokes);
     }
-
-    #[cfg(test)]
-    pub fn remembered(&self) -> usize {
-        self.kept.len()
-    }
 }
 
 impl Made {
@@ -514,7 +508,6 @@ impl Made {
             ),
             strokes: Growing::new(gpu, "strokes", wgpu::BufferUsages::VERTEX),
             patches: Growing::new(gpu, "patches", wgpu::BufferUsages::VERTEX),
-            rules,
             group,
         }
     }

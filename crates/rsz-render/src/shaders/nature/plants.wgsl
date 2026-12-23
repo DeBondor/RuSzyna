@@ -51,8 +51,8 @@ const RAPE = 4u;
 const STUBBLE = 5u;
 const STRAW = 6u;
 
-fn grass_hash(from: u32) -> u32 {
-    var x = from;
+fn grass_hash(value: u32) -> u32 {
+    var x = value;
     x ^= x >> 16u;
     x *= 0x7feb352du;
     x ^= x >> 15u;

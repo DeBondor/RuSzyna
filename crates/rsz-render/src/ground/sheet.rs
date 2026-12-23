@@ -177,12 +177,6 @@ impl Sheet {
         pass.set_index_buffer(made.corners.slice(..), wgpu::IndexFormat::Uint16);
         pass.draw_indexed(0..made.count, 0, 0..self.blocks);
     }
-
-    /// Triangles drawn in this frame, at most.
-    #[cfg(test)]
-    pub fn triangles(&self) -> u32 {
-        self.made.as_ref().map_or(0, |made| made.count / 3) * self.blocks
-    }
 }
 
 impl Made {

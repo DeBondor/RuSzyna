@@ -17,7 +17,7 @@ use crate::layouts::{OWN, uniform_entry};
 use crate::pipelines::{Kind, Mix, make, module};
 use crate::settings::Settings;
 use crate::shaders::{Base, Program, wgsl};
-use crate::shadows::ShadowMap;
+use crate::shadows::{Casts, ShadowMap};
 use crate::targets::{DEPTH, depth_attachment, picture};
 
 pub(super) const RAIN: Program = Program {
@@ -140,6 +140,7 @@ fn from_above(slant: Vec2, side: u32) -> ShadowMap {
         volume: Frustum::of(&clip),
         texel: 2.0 * COVER / side as f32,
         far: COVER,
+        casts: Casts::All,
     }
 }
 

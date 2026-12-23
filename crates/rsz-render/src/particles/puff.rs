@@ -53,7 +53,7 @@ fn thickness(place: Vec2, seed: f32) -> f32 {
     );
     let r = (place + bend * 0.45).length() / 0.86;
     let ball = (1.0 - r * r).max(0.0).sqrt();
-    let edge = (1.0 - place.length()).max(0.0) * 6.0;
+    let edge = (0.985 - place.length()).max(0.0) * 5.0;
     ((ball * 1.25 - 0.62 * (1.0 - billows(place, seed))).max(0.0) * 1.15).min(edge).min(1.0)
 }
 

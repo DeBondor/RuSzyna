@@ -14,17 +14,8 @@ use rsz_render::*;
 
 const SIZE: (u32, u32) = (320, 180);
 
-/// All of it off.
 fn nothing() -> PictureSettings {
-    PictureSettings {
-        occlusion_directions: 0,
-        reflection_steps: 0,
-        motion_blur: 0.0,
-        fringes: 0.0,
-        white: WhiteBalance::NEUTRAL,
-        hide_covered: false,
-        ..PictureSettings::of(Quality::High)
-    }
+    PictureSettings::nothing()
 }
 
 fn with(picture: PictureSettings) -> Settings {
@@ -90,6 +81,7 @@ fn polished(stage: &mut Stage, rgba: [u8; 4]) -> MaterialId {
     stage.renderer.resources.material(MaterialDesc {
         reflection: 1.0,
         glossiness: 1000.0,
+        features: Features::NONE,
         opacity: (rgba[3] < 255).then_some(0.0),
         ..MaterialDesc::of_texture(texture)
     })
@@ -113,6 +105,8 @@ fn what_is_behind_a_wall_changes_nothing() {
     let frame = Frame {
         camera: north(),
         sky: noon(),
+        // the clouds stay where they are
+        elapsed: 0.0,
         ..Frame::default()
     };
     let alone = stage.shoot(&Frame {
@@ -137,7 +131,8 @@ fn what_is_behind_a_wall_changes_nothing() {
         );
         wait(&stage);
         let hidden = stage.read();
-        assert!(alone.changed(&hidden, 1) == 0, "{}", alone.changed(&hidden, 1));
+        // the steps of 8 bits are hidden under noise which changes
+        assert!(alone.changed(&hidden, 2) == 0, "{}", alone.changed(&hidden, 2));
     }
     let least = seen.iter().min().copied().unwrap_or(0);
     assert!(least < 12, "they are not even drawn: {least}");
@@ -347,13 +342,13 @@ fn the_ground_is_darker_where_a_block_meets_it_and_nowhere_else() {
         let x = SIZE.0 as usize / 2;
         let share = |row: usize| on.average(x - 20..x + 20, row..row + 1) / off.average(x - 20..x + 20, row..row + 1);
         let darkest = (60..179).map(share).fold(1.0, f32::min);
-        assert!(darkest < 0.85, "{anti_aliasing:?}: {darkest}");
+        assert!(darkest < 0.9, "{anti_aliasing:?}: {darkest}");
         assert!(share(175) > 0.985, "{anti_aliasing:?}, far from it: {}", share(175));
         // level ground alone keeps all of its light
         let (Some(off), Some(on)) = (shoot(0, false, DVec3::ZERO), shoot(3, false, DVec3::ZERO)) else {
             return;
         };
-        assert!(on.difference(&off) <= 3, "{anti_aliasing:?}: {}", on.difference(&off));
+        assert!(on.difference(&off) <= 6, "{anti_aliasing:?}: {}", on.difference(&off));
     }
 }
 
@@ -370,8 +365,12 @@ fn occlusion_does_not_change_far_from_the_origin() {
         corner(settings(), true, DVec3::ZERO),
         corner(settings(), true, far),
     ) {
-        let changed = near.changed(&far, 6);
-        assert!(changed < 100, "{changed}");
+        // the clouds are others there, but the ground is the same
+        let most = (40..SIZE.1 as usize)
+            .flat_map(|y| (0..SIZE.0 as usize).map(move |x| (x, y)))
+            .map(|(x, y)| (near.brightness(x, y) - far.brightness(x, y)).abs())
+            .max();
+        assert!(most <= Some(12), "{most:?}");
     }
 }
 

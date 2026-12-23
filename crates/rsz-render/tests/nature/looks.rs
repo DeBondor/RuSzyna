@@ -67,7 +67,7 @@ fn eye(place: DVec3, target: DVec3) -> Camera {
     }
 }
 
-fn evening(day: u32, month: u32, hours: f64) -> Sky {
+fn evening(day: i32, month: i32, hours: f64) -> Sky {
     Sky {
         moment: Moment {
             year: 2024,
