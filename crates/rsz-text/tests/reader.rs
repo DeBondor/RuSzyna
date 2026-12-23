@@ -3,7 +3,8 @@
 // tests/unit/test_parser_include_characterisation.cpp
 
 use rsz_text::{
-    Breaks, Case, Diagnostics, FileBytes, IncludeAction, MemoryFiles, NoFiles, RandomSource, Reader, Severity,
+    Breaks, Case, Diagnostics, FileBytes, IncludeAction, MemoryFiles, Message, NoFiles, RandomSource, Reader,
+    Severity,
 };
 
 /// The tokens left in the reader, joined with `|`.
@@ -184,7 +185,7 @@ fn values_and_faults_of_values() {
         [
             "t:1: warning: expected a whole number for the count, only a part of \"3.9\" is one",
             "t:2: warning: expected a number for the width, only a part of \"1,5\" is one",
-            "t:2: error: expected a number for the height, found \"word\"",
+            "t:2: warning: expected a number for the height, found \"word\"",
             "t:3: warning: expected yes or no for the lamp, only a part of \"maybe\" is one",
             "t:3: error: expected a whole number for the age, but the text ends here",
             "t:3: error: expected text for the name, but the text ends here",
@@ -209,7 +210,7 @@ fn vectors() {
     assert_eq!(rest(&mut reader), "after");
     assert_eq!(
         faults(&diagnostics),
-        ["t:1: error: expected a number for p, found \"x\""]
+        ["t:1: warning: expected a number for p, found \"x\""]
     );
 }
 
@@ -378,7 +379,7 @@ fn faults_of_includes() {
         expanded(&list, "include open.inc 1 2"),
         (
             "q".into(),
-            vec!["text:1: error: the include has no \"end\"".into()]
+            vec!["text:1: warning: the include has no \"end\"".into()]
         )
     );
     assert_eq!(expanded(&list, "a include").1.len(), 2);
@@ -470,10 +471,66 @@ fn line_by_line() {
     assert_eq!(
         faults(&diagnostics),
         [
-            "t:2: error: the include has no \"end\"",
+            "t:2: warning: the include has no \"end\"",
             "t:2: error: cannot include \"d\": there is no such file"
         ]
     );
+}
+
+#[test]
+fn read_by_lines_the_end_of_an_include_may_stand_on_the_next_line() {
+    let list = [("a.inc", "first (p1)\nsecond")];
+    let read = |text: &str| {
+        let (files, diagnostics) = (files(&list), Diagnostics::default());
+        let mut reader = Reader::from_text(&files, "dir/", "t", text, &diagnostics);
+        let lines = rest_with(&mut reader, &Breaks::LINES, Case::Kept);
+        (lines, faults(&diagnostics))
+    };
+    // the end stays for the one who reads the lines, as in the original
+    for end in ["\nend", "\r\n\r\n  end \r\ntail", "\nend// x\ntail"] {
+        let (lines, faults) = read(&format!("include a.inc 5{end}"));
+        assert!(
+            lines.replace([' ', '|'], "").starts_with("first5secondend"),
+            "{lines}"
+        );
+        assert!(faults.is_empty(), "{end:?}: {faults:?}");
+    }
+    for no_end in ["", "\nendL", "\nend of it", "\ntail\nend"] {
+        let (_, faults) = read(&format!("include a.inc 5{no_end}"));
+        assert_eq!(faults, ["t:1: warning: the include has no \"end\""], "{no_end:?}");
+    }
+}
+
+#[test]
+fn messages_tell_what_they_were_made_of() {
+    let diagnostics = Diagnostics::default();
+    let mut files = MemoryFiles::default();
+    files.insert("a.inc", "{ x");
+    let mut reader = Reader::from_text(&files, "", "t", "include a.inc end b", &diagnostics);
+    reader.token();
+    let start = reader.place();
+    assert_eq!(reader.read::<f64>("the height"), None);
+    reader.token();
+    let open = Message::new("test.open", "the {what} is open").with("what", "block");
+    reader.tell_at(&start, Severity::Error, open);
+    reader.report_at(&start, Severity::Info, "just so");
+    assert_eq!(
+        faults(&diagnostics),
+        [
+            "a.inc:1: warning: expected a number for the height, found \"x\" (included from t:1)",
+            "a.inc:1: error: the block is open (included from t:1)",
+            "a.inc:1: info: just so (included from t:1)",
+        ]
+    );
+    let phrases: Vec<_> = diagnostics.list().into_iter().map(|fault| fault.phrase).collect();
+    let phrase = phrases[0].as_ref().unwrap();
+    assert_eq!(phrase.key, "text.not-a-value");
+    assert_eq!(
+        ["expected", "what", "found"].map(|name| phrase.arg(name).unwrap()),
+        ["a number", "the height", "x"]
+    );
+    assert_eq!(phrases[1].as_ref().unwrap().key, "test.open");
+    assert_eq!(phrases[2], None);
 }
 
 #[test]

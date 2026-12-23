@@ -4,6 +4,7 @@
 
 use super::Reader;
 use crate::diagnostics::Severity;
+use crate::message::Message;
 use crate::scan::{Breaks, Case};
 
 /// How many names a set in brackets may have.
@@ -68,14 +69,14 @@ impl Reader<'_> {
 
     /// The names up to the closing bracket.
     fn set(&mut self, base: usize, breaks: &Breaks, depth: usize) -> Vec<String> {
-        let start = self.location();
+        let start = self.place();
         let mut names = Vec::new();
         let mut left_out = false;
         loop {
             let name = match self.name(base, breaks) {
                 None => {
-                    self.diagnostics
-                        .report(Severity::Error, start, "the set has no closing \"]\"");
+                    let message = Message::new("text.set-open", "the set has no closing \"]\"");
+                    self.tell_at(&start, Severity::Error, message);
                     break;
                 }
                 Some(name) if name == "]" => break,
@@ -93,7 +94,9 @@ impl Reader<'_> {
                 names.push(name);
             } else if !left_out {
                 left_out = true;
-                self.report(Severity::Error, format!("the set has more than {MAX_SET} names"));
+                let message = Message::new("text.set-too-long", "the set has more than {most} names")
+                    .with("most", MAX_SET);
+                self.tell(Severity::Error, message);
             }
         }
         names

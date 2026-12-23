@@ -24,12 +24,18 @@ while let Some(token) = reader.token() {                // in lower case; token_
 
 - **Typed reads** (`read::<T>`, `vec3`, `text`, `expect`) report a fault themselves and give `None`; the token is taken, so the
   caller puts its default there and goes on. A keyword enumeration becomes readable by implementing `FromToken`.
+- **Messages**: a fault is told with `report(severity, text)`, or with `tell(severity, Message)` when it is to be shown in other
+  languages: `Message::new("vehicle.unknown-key", "{section} {key} is unknown here").with("section", ..).with("key", ..)`. The
+  `Diagnostic` then has, beside the English text, a `Phrase`: the key, which never changes, and the arguments. The key is the
+  crate and the fault. The Polish texts are in one table in `rsz-check` (its README tells how to add one).
+- **Places**: `place()` remembers where a thing begins, with the files around it, and `report_at` or `tell_at` tell of it
+  later, when the reader has gone on.
 - **Lines**: `.fiz` files are read with `line()`. Other separators go to `token_with` and `read_with`.
 - **Looking ahead**: `peek()`, `put_back()`, and `insert_text()` for text to be read before the rest.
 - **Includes**: `on_include` is asked about every directive and may leave the file out or give other bytes. That is how a caller
   skips the overhead line (`Include::is_traction`) or takes the terrain (`Include::is_terrain`) to read it elsewhere.
-- **Vehicles**: an `.mmd` file is read through `Reader::from_text(files, folder, name, "include x.mmd p1 p2 p3 end", ..)` with
-  `with_random_includes()`, as in the original.
+- **Vehicles**: an `.mmd` file is read with `Reader::open(files, folder, name, ..)?.with_parameters([p1, p2, p3])` and
+  `with_random_includes()`; the original does it with a text which includes the file, and its faults then name that text.
 - **Large files**: give `FileBytes::new` a memory map. `rest()`, `Rest::split_at()` and `Reader::from_rest()` split one file among
   threads; each thread has its own `Diagnostics`, put together with `merge`.
 
@@ -44,6 +50,10 @@ The tokens are the same; `src/scan_tests.rs` has the checksum of the C++ test ov
 - an empty set inside of a set, `[ a [ ] b ]`, does not end the outer one;
 - an included file which is empty is no fault;
 - there are limits on the depth and the number of includes, the number and size of parameters, and the size of sets.
+
+Of the severities: an error means that something is lost. What the original takes without a word is a warning at most, such as a
+word in the place of a number (it is a 0 there) or an include without its `end`, which takes its parameters up to the end of the
+text and works. In a text read by lines that `end` may stand on the next line, and nothing is told.
 
 Kept, for content may rely on it: empty quotes give no token; `1,5` is 1 and `12abc` is 12 (with a warning); a missing parameter is
 `none`, and so is anything like `(part)` in a file included with parameters; a file included without parameters gets those of the

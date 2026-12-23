@@ -55,9 +55,7 @@ impl Message {
     pub fn with(mut self, name: &'static str, value: impl Display) -> Self {
         let mut value = value.to_string();
         if value.len() > MAX_ARGUMENT {
-            let end = (0..=MAX_ARGUMENT)
-                .rev()
-                .find(|end| value.is_char_boundary(*end));
+            let end = (0..=MAX_ARGUMENT).rev().find(|end| value.is_char_boundary(*end));
             value.truncate(end.unwrap_or_default());
             value.push_str("...");
         }

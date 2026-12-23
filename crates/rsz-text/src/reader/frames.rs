@@ -9,6 +9,7 @@ use super::{Current, Reader};
 use crate::diagnostics::{Location, Severity};
 use crate::encoding::{decode, decode_marked};
 use crate::files::FileBytes;
+use crate::message::Message;
 use crate::scan::{Breaks, Case, Cursor, End, Piece};
 
 const BYTE_ORDER_MARK: &[u8] = b"\xEF\xBB\xBF";
@@ -107,12 +108,12 @@ impl Reader<'_> {
             }
             match scan.end {
                 End::OpenQuote { line } => {
-                    let message = "the quotes opened here are not closed".to_owned();
-                    self.report_line(top, line, Severity::Error, message);
+                    let message = Message::new("text.quotes-open", "the quotes opened here are not closed");
+                    self.tell_line(top, line, Severity::Error, message);
                 }
                 End::OpenComment { line, block: true } => {
-                    let message = "the comment opened here is not closed".to_owned();
-                    self.report_line(top, line, Severity::Warning, message);
+                    let message = Message::new("text.comment-open", "the comment opened here is not closed");
+                    self.tell_line(top, line, Severity::Warning, message);
                 }
                 _ => {}
             }

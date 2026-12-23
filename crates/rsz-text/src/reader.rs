@@ -10,6 +10,7 @@ use rsz_core::glam::DVec3;
 
 use crate::diagnostics::{Diagnostic, Diagnostics, Location, Severity};
 use crate::files::{FileBytes, Files};
+use crate::message::{Message, Phrase};
 use crate::scan::{Breaks, Case, Cursor, Piece};
 use crate::value::{FromToken, Parsed};
 
@@ -57,6 +58,15 @@ pub struct Template<'t> {
     pub number: u32,
     /// The name of the file, its folder included.
     pub file: &'t str,
+}
+
+/// Where something began, kept for a fault which shows only later. See [`Reader::place`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// The file and the line.
+    pub at: Location,
+    /// The include directives which led to the file, the nearest first.
+    pub included_from: Vec<Location>,
 }
 
 /// What follows the last token in the file being read, for those who take the text apart on their own.
@@ -305,21 +315,23 @@ impl<'a> Reader<'a> {
             Parsed::Exact(value) => Some(value),
             Parsed::Loose(value) => {
                 let found = shown(token.text);
-                self.report(
-                    Severity::Warning,
-                    format!(
-                        "expected {} for {what}, only a part of \"{found}\" is one",
-                        T::EXPECTED
-                    ),
-                );
+                let english = "expected {expected} for {what}, only a part of \"{found}\" is one";
+                let message = Message::new("text.partly", english)
+                    .with("expected", T::EXPECTED)
+                    .with("what", what)
+                    .with("found", found);
+                self.tell(Severity::Warning, message);
                 Some(value)
             }
             Parsed::Bad => {
                 let found = shown(token.text);
-                self.report(
-                    Severity::Error,
-                    format!("expected {} for {what}, found \"{found}\"", T::EXPECTED),
-                );
+                let english = "expected {expected} for {what}, found \"{found}\"";
+                let message = Message::new("text.not-a-value", english)
+                    .with("expected", T::EXPECTED)
+                    .with("what", what)
+                    .with("found", found);
+                // the original takes a 0 there without a word
+                self.tell(Severity::Warning, message);
                 None
             }
         }
@@ -349,15 +361,16 @@ impl<'a> Reader<'a> {
         {
             Some((true, _)) => return true,
             Some((false, found)) => {
-                self.report(
-                    Severity::Error,
-                    format!("expected \"{expected}\", found \"{found}\""),
-                );
+                let message = Message::new("text.other-word", "expected \"{expected}\", found \"{found}\"")
+                    .with("expected", expected)
+                    .with("found", found);
+                self.tell(Severity::Error, message);
             }
-            None => self.report(
-                Severity::Error,
-                format!("expected \"{expected}\", but the text ends here"),
-            ),
+            None => {
+                let english = "expected \"{expected}\", but the text ends here";
+                let message = Message::new("text.ends-for-word", english).with("expected", expected);
+                self.tell(Severity::Error, message);
+            }
         }
         false
     }
@@ -365,16 +378,17 @@ impl<'a> Reader<'a> {
     /// Passes over everything up to the token `mark`, and over it. If the text ends first, that is reported at the place the
     /// skipping began, and the answer is false.
     pub fn skip_until(&mut self, mark: &str) -> bool {
-        let start = self.location();
+        let start = self.place();
         while self.advance(&Breaks::WORDS, Case::Lower) {
             if self.current_bytes() == mark.as_bytes() {
                 return true;
             }
         }
-        self.diagnostics.report(
+        let english = "the text ends before the \"{mark}\" which belongs here";
+        self.tell_at(
+            &start,
             Severity::Error,
-            start,
-            format!("the text ends before the \"{mark}\" which belongs here"),
+            Message::new("text.ends-before", english).with("mark", mark),
         );
         false
     }
@@ -452,34 +466,65 @@ impl<'a> Reader<'a> {
         self.diagnostics
     }
 
-    /// Reports a fault at the last token, along with the includes which led there.
-    pub fn report(&self, severity: Severity, message: impl Into<String>) {
-        self.report_line(self.current.level, self.current.line, severity, message.into());
+    /// The place of the last token along with the includes which led there, for a fault which may show later.
+    pub fn place(&self) -> Place {
+        self.place_of(self.current.level, self.current.line)
     }
 
-    fn report_line(&self, level: usize, line: u32, severity: Severity, message: String) {
+    fn place_of(&self, level: usize, line: u32) -> Place {
         let frames = self.frames.get(..=level).unwrap_or(&self.frames);
         let file = frames
             .last()
             .map_or_else(|| "".into(), |frame| Arc::clone(&frame.name));
+        let includes = frames.iter().rev();
+        Place {
+            at: Location { file, line },
+            included_from: includes.filter_map(|frame| frame.included_at.clone()).collect(),
+        }
+    }
+
+    /// Reports a fault at the last token, along with the includes which led there.
+    pub fn report(&self, severity: Severity, message: impl Into<String>) {
+        self.report_at(&self.place(), severity, message);
+    }
+
+    /// Reports a fault at a place met before.
+    pub fn report_at(&self, place: &Place, severity: Severity, message: impl Into<String>) {
+        self.push(place.clone(), severity, message.into(), None);
+    }
+
+    /// Reports a fault at the last token by a message which can be shown in other languages.
+    pub fn tell(&self, severity: Severity, message: Message) {
+        self.tell_at(&self.place(), severity, message);
+    }
+
+    /// The same at a place met before.
+    pub fn tell_at(&self, place: &Place, severity: Severity, message: Message) {
+        let text = message.to_string();
+        self.push(place.clone(), severity, text, Some(message.into_phrase()));
+    }
+
+    fn tell_line(&self, level: usize, line: u32, severity: Severity, message: Message) {
+        self.tell_at(&self.place_of(level, line), severity, message);
+    }
+
+    fn push(&self, place: Place, severity: Severity, message: String, phrase: Option<Phrase>) {
         self.diagnostics.push(Diagnostic {
             severity,
-            at: Location { file, line },
+            at: place.at,
             message,
-            included_from: frames
-                .iter()
-                .rev()
-                .filter_map(|frame| frame.included_at.clone())
-                .collect(),
+            phrase,
+            included_from: place.included_from,
             count: 1,
         });
     }
 
     fn report_end(&self, expected: &str, what: &str) {
-        self.report(
-            Severity::Error,
-            format!("expected {expected} for {what}, but the text ends here"),
-        );
+        let english = "expected {expected} for {what}, but the text ends here";
+        let message = Message::new("text.ends-for-value", english)
+            .with("expected", expected)
+            .with("what", what);
+        self.tell(Severity::Error, message);
     }
 
     fn current_frame(&self) -> &Frame {

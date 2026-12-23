@@ -27,6 +27,7 @@
 mod diagnostics;
 mod encoding;
 mod files;
+mod message;
 mod reader;
 mod scan;
 mod value;
@@ -34,6 +35,7 @@ mod value;
 pub use diagnostics::{Diagnostic, Diagnostics, Location, Severity};
 pub use encoding::{decode, decode_1250, encode_1250};
 pub use files::{FileBytes, Files, MemoryFiles, NoFiles};
-pub use reader::{Include, IncludeAction, RandomSource, Reader, Rest, Template, Token};
+pub use message::{Message, Phrase};
+pub use reader::{Include, IncludeAction, Place, RandomSource, Reader, Rest, Template, Token};
 pub use scan::{Breaks, Case};
 pub use value::{FromToken, Parsed, leading_f64, leading_i64};

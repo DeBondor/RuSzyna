@@ -7,6 +7,8 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::message::{Message, Phrase};
+
 /// How bad a fault is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -64,8 +66,10 @@ pub struct Diagnostic {
     pub severity: Severity,
     /// The file and the line it is in.
     pub at: Location,
-    /// What was found and what was expected.
+    /// What was found and what was expected, in English.
     pub message: String,
+    /// What the message was made of, for those who show it in another language. Not every parser tells.
+    pub phrase: Option<Phrase>,
     /// The include directives which led to the file, the nearest first. Those of the first occurrence, if there are more.
     pub included_from: Vec<Location>,
     /// How many times the same was reported: a fault of a template shows wherever the template is used.
@@ -116,6 +120,19 @@ impl Diagnostics {
             severity,
             at,
             message: message.into(),
+            phrase: None,
+            included_from: Vec::new(),
+            count: 1,
+        });
+    }
+
+    /// The same with a message which can be shown in other languages.
+    pub fn tell(&self, severity: Severity, at: Location, message: Message) {
+        self.push(Diagnostic {
+            severity,
+            at,
+            message: message.to_string(),
+            phrase: Some(message.into_phrase()),
             included_from: Vec::new(),
             count: 1,
         });
@@ -208,7 +225,13 @@ mod tests {
             ]
         );
         assert!(diagnostics.has_errors());
-        assert_eq!(diagnostics.take().len(), 3);
+        let last = Message::new("t.odd", "{what}").with("what", "odd");
+        diagnostics.tell(Severity::Info, Location::new("a.inc", 4), last.clone());
+        let list = diagnostics.list();
+        assert_eq!(list[3].message, "odd");
+        assert_eq!(list[3].phrase.as_ref(), Some(last.phrase()));
+        assert_eq!(list[0].phrase, None);
+        assert_eq!(diagnostics.take().len(), 4);
         assert!(diagnostics.is_empty() && !diagnostics.has_errors());
     }
 

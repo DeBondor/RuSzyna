@@ -10,6 +10,7 @@ use super::Reader;
 use super::frames::{Frame, is_template};
 use crate::diagnostics::{Location, Severity};
 use crate::files::{FileBytes, Files};
+use crate::message::Message;
 use crate::scan::{Breaks, Case};
 
 /// How deep files may include each other. The original has no limit and runs out of stack.
@@ -109,10 +110,8 @@ impl Reader<'_> {
             return false;
         }
         if self.directives >= MAX_NESTED_DIRECTIVES {
-            self.report(
-                Severity::Error,
-                "too many include directives inside of each other",
-            );
+            let english = "too many include directives inside of each other";
+            self.tell(Severity::Error, Message::new("text.include-nested", english));
             return false;
         }
         self.directives += 1;
@@ -146,52 +145,65 @@ impl Reader<'_> {
             let found = self.read_token(base, &Breaks::WORDS, case);
             found.then(|| self.current_text().replace('\\', "/"))
         };
-        let parameters = self.read_parameters(base, &at);
+        let (parameters, ended) = self.read_parameters(level, base, &at);
+        if !(ended || (!whole && self.has_end_on_next_line(level))) {
+            // the file is read all the same, with whatever stood there as its parameters
+            let message = Message::new("text.include-open", "the include has no \"end\"");
+            self.tell_line(level, at.line, Severity::Warning, message);
+        }
         // whatever was still open inside of the frame ends with the directive
         while self.frames.len() > level + 1 {
             self.pop_frame();
         }
         let Some(name) = name else {
-            self.report_line(
-                level,
-                at.line,
-                Severity::Error,
-                "the include names no file".to_owned(),
-            );
+            let message = Message::new("text.include-nameless", "the include names no file");
+            self.tell_line(level, at.line, Severity::Error, message);
             return;
         };
-        if let Err(message) = self.open_include(level, &name, parameters, &at) {
-            self.report_line(
-                level,
-                at.line,
-                Severity::Error,
-                format!("cannot include \"{name}\": {message}"),
-            );
+        if let Err(reason) = self.open_include(level, &name, parameters, &at) {
+            let message = Message::new("text.include-failed", "cannot include \"{name}\": {reason}")
+                .with("name", &name)
+                .with("reason", reason);
+            self.tell_line(level, at.line, Severity::Error, message);
         }
     }
 
-    /// The tokens up to `end`, as they are written.
-    fn read_parameters(&mut self, base: usize, at: &Location) -> Vec<String> {
+    /// Read line by line, a directive ends with its line, so an `end` on the next one closes it only for the eye. It stays in
+    /// the text, as in the original.
+    fn has_end_on_next_line(&self, level: usize) -> bool {
+        let Some(frame) = self.frames.get(level) else {
+            return false;
+        };
+        let rest = frame.bytes.as_slice().get(frame.cursor.pos..).unwrap_or_default();
+        let next = rest.trim_ascii_start();
+        next.strip_prefix(b"end").is_some_and(|after| {
+            let line = after.split(|byte| matches!(byte, b'\n' | b'\r')).next();
+            let line = line.unwrap_or_default().trim_ascii();
+            line.is_empty() || line.starts_with(b"//")
+        })
+    }
+
+    /// The tokens up to `end`, as they are written, and whether it came before the text ended.
+    fn read_parameters(&mut self, level: usize, base: usize, at: &Location) -> (Vec<String>, bool) {
         let mut parameters = Vec::new();
         let mut bytes = 0;
         let mut left_out = false;
         loop {
             if !self.read_token(base, &Breaks::WORDS, Case::Kept) {
-                let message = "the include has no \"end\"";
-                self.diagnostics.report(Severity::Error, at.clone(), message);
-                return parameters;
+                return (parameters, false);
             }
             let parameter = self.current_text();
             if parameter == "end" {
-                return parameters;
+                return (parameters, true);
             }
             bytes += parameter.len();
             if parameters.len() < MAX_PARAMETERS && bytes <= MAX_PARAMETER_BYTES {
                 parameters.push(parameter.to_owned());
             } else if !left_out {
                 left_out = true;
-                let message = "the include has too many parameters, probably it lacks its \"end\"";
-                self.diagnostics.report(Severity::Error, at.clone(), message);
+                let english = "the include has too many parameters, probably it lacks its \"end\"";
+                let message = Message::new("text.include-too-long", english);
+                self.tell_line(level, at.line, Severity::Error, message);
             }
         }
     }
