@@ -13,6 +13,8 @@ and what it has to know of them is asked of a `World`.
 - `sign` is what a driver reads from an event ahead: a signal, a limit, a place to stop at.
 - `crew` decides about `Crew:` commands, `write_environment` and `environment_changes` join the cells `__simulation.*` with the
   weather and the time, `moved_parts` tells how the submodels stand which events turn and shift.
+- `Program::children` lists the events a `multiple` sets off. `Program::is_made` tells the memory cells the scenery doesn't have: those of
+  the weather, of insulated sections, and `<crossing>:block` of each level crossing (`node ... crossing`) which names no cell that is there.
 - `signalling` has signals as objects: what an aspect tells a train, the aspects of the Polish instruction Ie-1, and a
   network of signals which work out their aspects from the next one. Sceneries don't use it yet; it understands the events of
   their templates and gives the same memory cells and lamps.
@@ -65,6 +67,7 @@ All 161 sceneries of the installation link and run their first minute.
 - An ignored event which came to its turn can never be set off again.
 - A test of a track which isn't one passes, a missing cell turns the comparison of a `multiple` off, and a missing target of
   another event turns the event off.
+- With an even number of `else` words in a `multiple` nothing runs when the condition fails, not even what stands between two of them.
 - A mask of `whois` with +56 asks what +40 asks. A part turned beyond 360 degrees turns for ever, unless its speed is negative.
 - A launcher without a radius for a train goes off only while the train moves forward.
 
@@ -100,8 +103,6 @@ The order of the events was checked against the C++ by reading, not by running b
 
 ## Missing
 
-- A second `else` in one `multiple`. In the original nothing runs then when the condition fails; `rsz-scenery` doesn't tell how
-  many there were.
 - Sceneries loaded by regions (`world.regions`): all events have to be there from the start.
 - Lua scripts, which can make events of their own and set off those of the scenery. For the second there is `launch_named`.
 - The messages to an external dispatcher program (`WyslijEvent`, `WyslijString`), and writing events back as text.

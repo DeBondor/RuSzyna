@@ -359,7 +359,9 @@ impl Program {
             Some(Act::Multiple { children, .. }) => children.as_slice(),
             _ => &[],
         };
-        children.iter().map(|&(event, otherwise)| ChildEvent { event, otherwise })
+        children
+            .iter()
+            .map(|&(event, otherwise)| ChildEvent { event, otherwise })
     }
 
     /// Drivers read the event ahead, and it never runs: a signal, a speed limit, a place to stop at.
