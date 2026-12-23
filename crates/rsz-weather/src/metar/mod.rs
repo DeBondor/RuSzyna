@@ -409,4 +409,4 @@ fn report_clouds(reading: &Reading) -> Vec<CloudLayer> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

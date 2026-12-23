@@ -203,6 +203,13 @@ impl Conditions {
         self.cloud_wind_speed = clamp(self.cloud_wind_speed, 0.0, 100.0);
     }
 
+    /// Whether every number is one; what comes from another machine may hold any.
+    pub(crate) fn is_sound(&self) -> bool {
+        let mut mended = self.clone();
+        mended.drop_nonsense();
+        self.clouds.len() <= Self::MOST_LAYERS && mended == *self
+    }
+
     fn drop_nonsense(&mut self) {
         let ordinary = Conditions::default();
         self.clouds.retain(|l| [l.coverage, l.base, l.top, l.density].iter().all(|n| n.is_finite()));

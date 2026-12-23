@@ -53,11 +53,11 @@ impl Stations {
             };
             let mut words = line.split_ascii_whitespace();
             let Some(keyword) = words.next().filter(|word| !word.starts_with('#')) else { continue };
+            if keyword == "station" && list.len() >= MOST_STATIONS {
+                fault(format!("more than {MOST_STATIONS} stations, the rest is left out"));
+                break;
+            }
             match (keyword, list.last_mut()) {
-                ("station", _) if list.len() >= MOST_STATIONS => {
-                    fault(format!("more than {MOST_STATIONS} stations, the rest is left out"));
-                    break;
-                }
                 ("station", _) => match read_station(words, &stand_in) {
                     Some(station) => list.push(station),
                     None => fault("expected: station name latitude longitude elevation".into()),

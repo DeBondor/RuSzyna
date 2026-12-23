@@ -299,7 +299,8 @@ mod tests {
         for (latitude, longitude) in [(49.2, 14.3), (52.23, 21.01), (54.7, 23.9), (50.06, 19.94)] {
             let (east, north) = to_puwg(Observer { latitude, longitude });
             let back = to_degrees(east, north);
-            assert!((back.latitude - latitude).abs() < 1e-8 && (back.longitude - longitude).abs() < 1e-8);
+            let off = ((back.latitude - latitude).abs(), (back.longitude - longitude).abs());
+            assert!(off.0 < 1e-8 && off.1 < 1e-8, "{latitude} {longitude}: {off:?}");
         }
         // a kilometre to the west of the origin is a kilometre along the x of the world
         let origin = Origin { east: 500_000.0, north: 500_000.0 };

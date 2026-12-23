@@ -39,6 +39,12 @@ fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 }
 
 impl Light {
+    /// No light yet.
+    pub(crate) fn dark() -> Self {
+        let none = Vec3::ZERO;
+        Self { moonlit: false, direction: Vec3::Y, key: none, ambient: none, fog: none, level: 0.0 }
+    }
+
     /// The light of the bodies and the sky under a cover of clouds (0..1, past it something falls). `described`: the weather is
     /// described in full, and what falls takes more of the light away (a blizzard is dark, a drizzle hardly).
     pub fn new(sun: &Sun, moon: &Moon, dome: &Dome, overcast: f32, described: bool) -> Self {
