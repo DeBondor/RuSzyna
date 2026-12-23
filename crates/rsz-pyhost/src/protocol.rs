@@ -44,7 +44,7 @@ pub(crate) enum Report {
     /// The process is confined and the interpreter runs.
     Ready { python: String, pillow: String },
     /// It can't run.
-    Unable(String),
+    Unable { confined: bool, reason: String },
     /// Asks for a file.
     Read(String),
     /// Asks what is under a path.
@@ -63,12 +63,16 @@ pub(crate) enum Report {
     Log { fault: bool, text: String },
 }
 
-/// Why a file isn't given.
+/// Why a file isn't given to a script.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Refusal {
+pub enum Refusal {
+    /// There is no such file or folder.
     Missing,
+    /// It isn't content of the game.
     Forbidden,
+    /// It is larger than any file a screen needs.
     TooLarge,
+    /// The disk doesn't give it.
     Unreadable,
 }
 

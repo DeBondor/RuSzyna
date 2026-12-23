@@ -38,36 +38,43 @@ impl SharedMemory {
         offset.checked_add(size).is_some_and(|end| end <= self.len)
     }
 
+    /// The place, and how many bytes from there it takes to a word.
+    fn at(&self, offset: usize, size: usize) -> (*mut u8, usize) {
+        assert!(self.holds(offset, size), "a picture outside of the shared memory");
+        // SAFETY: inside of the mapping, as just checked.
+        let place = unsafe { self.base.as_ptr().add(offset) };
+        (place, place.addr().wrapping_neg() % 8)
+    }
+
     /// Copies out what is there. The place must have been [`provide`](Self::provide)d by this process; the one which owns
     /// the memory keeps account of that.
     ///
     /// # Panics
     /// When the place isn't inside: the offsets are ours, never of the other process.
     pub fn read(&self, offset: usize, into: &mut [u8]) {
-        assert!(self.holds(offset, into.len()), "a picture outside of the shared memory");
-        // SAFETY: inside of the mapping, as just checked.
-        let mut from = unsafe { self.base.as_ptr().add(offset) };
-        let mut words = into.chunks_exact_mut(8);
-        if from.addr().is_multiple_of(8) {
-            for word in &mut words {
-                // SAFETY: inside and aligned; atomic, since the other process may be writing.
-                let value = unsafe { AtomicU64::from_ptr(from.cast()) }.load(Ordering::Relaxed);
-                word.copy_from_slice(&value.to_ne_bytes());
-                // SAFETY: at most one past the end.
-                from = unsafe { from.add(8) };
+        let (mut from, odd) = self.at(offset, into.len());
+        let (odd, rest) = into.split_at_mut(odd.min(into.len()));
+        for byte in odd {
+            // SAFETY: inside, as the parts together are as long as the whole; atomic, since the other process may be writing.
+            // After the last byte the pointer is at most one past the end.
+            unsafe {
+                *byte = AtomicU8::from_ptr(from).load(Ordering::Relaxed);
+                from = from.add(1);
             }
-            for byte in words.into_remainder() {
-                // SAFETY: as above.
-                *byte = unsafe { AtomicU8::from_ptr(from) }.load(Ordering::Relaxed);
-                // SAFETY: as above.
-                from = unsafe { from.add(1) };
+        }
+        let mut words = rest.chunks_exact_mut(8);
+        for word in &mut words {
+            // SAFETY: as above, and aligned after the odd bytes.
+            unsafe {
+                word.copy_from_slice(&AtomicU64::from_ptr(from.cast()).load(Ordering::Relaxed).to_ne_bytes());
+                from = from.add(8);
             }
-        } else {
-            for byte in into {
-                // SAFETY: as above.
-                *byte = unsafe { AtomicU8::from_ptr(from) }.load(Ordering::Relaxed);
-                // SAFETY: as above.
-                from = unsafe { from.add(1) };
+        }
+        for byte in words.into_remainder() {
+            // SAFETY: as above.
+            unsafe {
+                *byte = AtomicU8::from_ptr(from).load(Ordering::Relaxed);
+                from = from.add(1);
             }
         }
     }
@@ -77,23 +84,30 @@ impl SharedMemory {
         if !self.holds(offset, bytes.len()) {
             return false;
         }
-        // SAFETY: inside of the mapping, as just checked.
-        let mut to = unsafe { self.base.as_ptr().add(offset) };
-        let mut rest = bytes;
-        if to.addr().is_multiple_of(8) {
-            while let Some((word, more)) = rest.split_first_chunk::<8>() {
-                // SAFETY: inside and aligned; atomic, since the other process may be reading.
-                unsafe { AtomicU64::from_ptr(to.cast()) }.store(u64::from_ne_bytes(*word), Ordering::Relaxed);
-                // SAFETY: at most one past the end.
-                to = unsafe { to.add(8) };
-                rest = more;
+        let (mut to, odd) = self.at(offset, bytes.len());
+        let (odd, mut rest) = bytes.split_at(odd.min(bytes.len()));
+        for &byte in odd {
+            // SAFETY: inside, as just checked; atomic, since the other process may be reading. After the last byte the pointer
+            // is at most one past the end.
+            unsafe {
+                AtomicU8::from_ptr(to).store(byte, Ordering::Relaxed);
+                to = to.add(1);
             }
+        }
+        while let Some((word, more)) = rest.split_first_chunk::<8>() {
+            // SAFETY: as above, and aligned after the odd bytes.
+            unsafe {
+                AtomicU64::from_ptr(to.cast()).store(u64::from_ne_bytes(*word), Ordering::Relaxed);
+                to = to.add(8);
+            }
+            rest = more;
         }
         for &byte in rest {
             // SAFETY: as above.
-            unsafe { AtomicU8::from_ptr(to) }.store(byte, Ordering::Relaxed);
-            // SAFETY: as above.
-            to = unsafe { to.add(1) };
+            unsafe {
+                AtomicU8::from_ptr(to).store(byte, Ordering::Relaxed);
+                to = to.add(1);
+            }
         }
         true
     }

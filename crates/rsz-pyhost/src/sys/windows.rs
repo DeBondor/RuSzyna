@@ -5,8 +5,12 @@
 //!   sees what is granted to its own identity, which is the folder of the interpreter ([`open_to_sandbox`]), and what
 //!   Windows grants to every process of this kind: the system's own libraries.
 //! - The job allows one process, so much memory, so much processor time, and ends the process with the game.
-//! - The policies of the process take away the windows (`win32k`), other processes, plug-ins of the system and libraries
-//!   from the network.
+//! - The policies of the process take away other processes, plug-ins of the system, code made while running and libraries from the
+//!   network.
+//!
+//! One thing more would be possible: to take away the part of the kernel for windows (`win32k`). Pillow's library is linked with
+//! `user32` and `gdi32`, which don't load without it, and Windows refuses to take it away afterwards. So a script can call it;
+//! the job keeps it from the clipboard, the desktop and the windows of others.
 
 use std::ffi::{OsStr, c_void};
 use std::fs::File;
@@ -31,7 +35,7 @@ use windows_sys::Win32::Security::{
     ACL, CONTAINER_INHERIT_ACE, CreateRestrictedToken, CreateWellKnownSid, DACL_SECURITY_INFORMATION,
     DISABLE_MAX_PRIVILEGE, FreeSid, GetTokenInformation, OBJECT_INHERIT_ACE, PSID, SECURITY_MAX_SID_SIZE,
     SID_AND_ATTRIBUTES, TOKEN_ALL_ACCESS, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_QUERY,
-    TokenCapabilities, TokenIsAppContainer, TokenIsLessPrivilegedAppContainer, WinBuiltinAdministratorsSid,
+    TokenCapabilities, TokenIsAppContainer, WinBuiltinAdministratorsSid,
 };
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::JobObjects::{
@@ -80,7 +84,6 @@ const MITIGATIONS: u64 = 1 // no execution of data
     | 1 << 16 // addresses at random, from the bottom
     | 1 << 20 // and with many bits
     | 1 << 24 // a wrong handle ends the process
-    | 1 << 28 // no calls of win32k: no windows, nothing of the screen
     | 1 << 32 // no plug-ins of the system
     | 1 << 36 // no code made while running
     | 1 << 48 // no other fonts than those of the system
@@ -434,6 +437,12 @@ pub(super) fn unmap(base: NonNull<u8>, _size: usize) {
 }
 
 impl SharedMemory {
+    /// Memory only this process sees.
+    #[cfg(test)]
+    pub(crate) fn private(size: usize) -> Result<Self, SandboxError> {
+        Ok(new_mapping(size)?.1)
+    }
+
     /// Puts memory behind that place, for both processes.
     pub(crate) fn provide(&self, offset: usize, size: usize) -> io::Result<()> {
         if !self.holds(offset, size) {
@@ -505,19 +514,15 @@ pub(crate) fn start(
     let token = identity.token()?;
     let handles = [handle(&their_input), handle(&their_output), handle(&section)];
     let jobs = [handle(&job)];
-    let mitigations = std::env::var("TRIAL_MIT").map_or(MITIGATIONS, |t| {
-        t.split(',').filter(|t| !t.is_empty()).fold(0, |m, b| m | 1 << b.parse::<u32>().unwrap())
-    });
+    let mitigations = MITIGATIONS;
     let mut attributes = Attributes::new(5)?;
     // SAFETY: all the values live until the end of this function, and the process is made in it.
     unsafe {
-        if std::env::var_os("TRIAL_NOLPAC").is_none() {
         attributes.set(
             PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,
             &LESS_PRIVILEGED,
             "the smaller AppContainer",
         )?;
-        }
         attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &handles, "the handles of the process")?;
         attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, &jobs, "the job of the process")?;
         attributes.set(PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, &mitigations, "the policies of the process")?;
@@ -604,18 +609,6 @@ fn token_is_confined(process: HANDLE) -> Result<(), SandboxError> {
     if contained == 0 {
         return Err(SandboxError::Leaky("it isn't in an AppContainer".to_owned()));
     }
-    let mut smaller = 0_u32;
-    // SAFETY: as above.
-    let result = unsafe {
-        GetTokenInformation(
-            handle(&token),
-            TokenIsLessPrivilegedAppContainer,
-            (&raw mut smaller).cast(),
-            4,
-            &mut size,
-        )
-    };
-    println!("LPAC {result} {smaller}");
     let mut groups = [0_u64; 256];
     // SAFETY: a buffer aligned to 8 of the size given.
     let result = unsafe {
@@ -656,9 +649,9 @@ impl Process {
         unsafe { TerminateJobObject(handle(&self.job), 1) };
     }
 
-    /// Gives it so much processor time from now on.
-    pub fn allow_time(&self, more: Duration) -> Result<(), SandboxError> {
-        let limits = ProcessLimits { time: self.usage().time + more, ..self.limits };
+    /// Gives it so much processor time beyond what it has used.
+    pub fn allow_time(&self, more: Duration, used: Usage) -> Result<(), SandboxError> {
+        let limits = ProcessLimits { time: used.time + more, ..self.limits };
         set_limits(&self.job, &limits)
     }
 
@@ -752,6 +745,21 @@ pub(crate) fn inherit(arguments: &mut dyn Iterator<Item = String>) -> Result<Inh
     })
 }
 
+/// Libraries may name others by a manifest. The lookup asks for more than the sandbox has, and the interpreter's names only
+/// those for windows, so the loader is told not to look.
+fn without_manifests() {
+    type SetProber = unsafe extern "system" fn(*const c_void, *const c_void, *const c_void);
+    // SAFETY: a library every process has, and names ending with 0.
+    let function = unsafe {
+        GetProcAddress(GetModuleHandleW(wide("ntdll.dll").as_ptr()), c"LdrSetDllManifestProber".as_ptr().cast())
+    };
+    // without it the interpreter doesn't load, and that is told
+    if let Some(function) = function {
+        // SAFETY: the function of that name has this type, and takes nothing for no lookup; no other thread runs yet.
+        unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, SetProber>(function)(null(), null(), null()) };
+    }
+}
+
 /// In the process, before anything of a stranger is read: makes sure that it is confined.
 pub(crate) fn seal(canary: Canary, _runtime: &Path) -> Result<(), SandboxError> {
     // SAFETY: a handle which stands for this process.
@@ -773,7 +781,10 @@ pub(crate) fn seal(canary: Canary, _runtime: &Path) -> Result<(), SandboxError> 
         return Err(SandboxError::Leaky("the job has no limits".to_owned()));
     }
     match File::open(canary) {
-        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => Ok(()),
+        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
+            without_manifests();
+            Ok(())
+        }
         Err(error) => Err(SandboxError::system("trying a file it must not read", error)),
         Ok(_) => Err(SandboxError::Leaky("it can read a file which it must not".to_owned())),
     }

@@ -274,19 +274,11 @@ pub fn run() -> i32 {
         channel: RefCell::new((inherited.input, inherited.output)),
         pictures: inherited.pictures,
     }));
+    let mut confined = false;
     let host = place(&mut arguments).ok_or_else(|| "it wasn't told where the interpreter is".to_owned()).and_then(
         |place| {
             sys::seal(&place.canary, &place.home).map_err(|error| error.to_string())?;
-            let mut t = String::new();
-            t += &format!("open lib {:?}\n", std::fs::File::open(&place.library).map(|_| ()));
-            t += &format!("list home {:?}\n", std::fs::read_dir(&place.home).map(|d| d.count()));
-            use libloading::os::windows::Library as L;
-            for f in [0x8u32, 0x100|0x800, 0x1000, 0x800, 0x100, 0] {
-                t += &format!("vcr {f:#x} {:?}\n", unsafe { L::load_with_flags(place.home.join("vcruntime140_1.dll"), f) }.map(std::mem::forget));
-                t += &format!("py {f:#x} {:?}\n", unsafe { L::load_with_flags(&place.library, f) }.map(std::mem::forget));
-            }
-            t += &format!("{:?} {:?}", place.library, place.home);
-            let _ = game.report(&Report::Unable(t));
+            confined = true;
             Host::start(game, &place)
         },
     );
@@ -296,7 +288,7 @@ pub fn run() -> i32 {
             Err(_) => 3,
         },
         Err(reason) => {
-            let _ = game.report(&Report::Unable(reason));
+            let _ = game.report(&Report::Unable { confined, reason });
             4
         }
     }
