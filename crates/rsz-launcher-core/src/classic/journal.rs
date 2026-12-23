@@ -57,7 +57,7 @@ enum Line {
 
 /// What the folder of the game is to have.
 pub(super) trait Source {
-    /// The bytes, or `None` when they are the ones the game has already.
+    /// The bytes.
     fn content(&self) -> Result<Vec<u8>>;
 }
 

@@ -14,8 +14,10 @@ name = "ruszyna"
 path = "src/bin/ruszyna/main.rs"
 
 [dependencies]
+rsz-core.workspace = true
 rsz-text.workspace = true
 rsz-vfs.workspace = true
+rsz-vehicle-def.workspace = true
 rsz-addon.workspace = true
 rsz-scenery.workspace = true
 rsz-texture.workspace = true
@@ -25,7 +27,6 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 postcard.workspace = true
-thiserror.workspace = true
 clap.workspace = true
 rayon.workspace = true
 blake3.workspace = true

@@ -40,6 +40,7 @@ pub(super) const TEXTS: super::Table = &[
         "{file} is damaged: {reason}. It was put aside as {aside}, and a new one was begun.",
         "Plik {file} jest uszkodzony: {reason}. Odłożono go jako {aside} i zaczęto nowy.",
     ),
+    ("error.bad_file", "{file} can't be used: {reason}", "Nie można użyć pliku {file}: {reason}"),
     (
         "find.not_a_game",
         "There is no MaSzyna in {path}. Choose the folder which has the folders \"scenery\" and \"dynamic\" in it.",

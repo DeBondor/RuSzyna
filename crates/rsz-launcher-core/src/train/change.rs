@@ -27,9 +27,11 @@ pub struct TrainPlace {
 /// One word of a scenery: without anything which would end it.
 pub(super) fn word(text: &str) -> String {
     let end = |letter: char| letter.is_whitespace() || letter.is_control() || matches!(letter, ';' | '"');
-    let word: String = text.trim().chars().map(|letter| if end(letter) { '_' } else { letter }).collect();
+    let mut word: String = text.trim().chars().map(|letter| if end(letter) { '_' } else { letter }).collect();
     // two slashes begin a comment
-    let word = word.replace("//", "/");
+    while word.contains("//") {
+        word = word.replace("//", "/");
+    }
     if word.is_empty() { "none".to_owned() } else { word }
 }
 
