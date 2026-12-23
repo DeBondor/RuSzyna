@@ -12,12 +12,12 @@ pub enum Stage {
     Vehicles,
     /// The models.
     Models,
+    /// The sceneries and all they name.
+    Sceneries,
     /// The materials.
     Materials,
     /// The textures.
     Textures,
-    /// The sceneries and all they name.
-    Sceneries,
 }
 
 impl Stage {
@@ -25,9 +25,9 @@ impl Stage {
     pub const ALL: [Self; 5] = [
         Self::Vehicles,
         Self::Models,
+        Self::Sceneries,
         Self::Materials,
         Self::Textures,
-        Self::Sceneries,
     ];
 
     /// Its name in JSON and on the command line.

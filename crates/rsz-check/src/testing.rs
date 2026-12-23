@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
+use crate::{Fault, Options, Stage, Watch, check};
+
 pub struct Game(tempfile::TempDir);
 
 fn write(root: &Path, files: &[(&str, &str)]) {
@@ -40,4 +42,30 @@ impl Game {
         let layers = sources.into_iter().map(|source| Arc::new(Layer::scan(source).unwrap()));
         Vfs::new(layers.collect()).unwrap()
     }
+}
+
+/// What a check of these stages finds.
+pub fn faults_of(game: &Game, stages: &[Stage]) -> Vec<Fault> {
+    let options = Options {
+        stages: stages.to_vec(),
+        threads: 2,
+        ..Options::default()
+    };
+    check(&game.vfs(), &options, &Watch::default()).unwrap().faults
+}
+
+/// A model of the text format with a submodel for each pair of a name and a material.
+pub fn model(submodels: &[(&str, &str)]) -> String {
+    submodels
+        .iter()
+        .map(|(name, material)| {
+            format!(
+                "Parent: none Type: Mesh Name: {name} Anim: false
+                 Ambient: 255 255 255 Diffuse: 255 255 255 Specular: 0 0 0 SelfIllum: false
+                 Wire: false WireSize: 1 Opacity: 100 Map: {material} MaxDistance: 500 MinDistance: 0
+                 Transform: 1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1
+                 NumVerts: 3  1  0 0 0  0 0   1 0 0  1 0   0 1 0  0 1\n"
+            )
+        })
+        .collect()
 }

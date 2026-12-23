@@ -23,23 +23,12 @@ pub(crate) struct Recorder<'v> {
 
 impl Files for Recorder<'_> {
     fn open(&self, path: &str) -> io::Result<FileBytes> {
-        let bytes = self.vfs.open_bytes(path)?;
+        let bytes = Files::open(self.vfs, path)?;
         let mut opened = lock(&self.opened);
         if !opened.iter().any(|(known, _)| **known == *path) {
             opened.push((path.into(), bytes.clone()));
         }
         Ok(bytes)
-    }
-}
-
-/// [`Files::open`], whose name [`Vfs::open`] has too.
-trait OpenBytes {
-    fn open_bytes(&self, path: &str) -> io::Result<FileBytes>;
-}
-
-impl OpenBytes for Vfs {
-    fn open_bytes(&self, path: &str) -> io::Result<FileBytes> {
-        Files::open(self, path)
     }
 }
 

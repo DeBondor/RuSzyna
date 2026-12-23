@@ -78,6 +78,11 @@ impl<'v> Collector<'v> {
 
     /// The faults a parser told of.
     pub fn add_text(&self, diagnostics: Vec<Diagnostic>, user: &str) {
+        self.add_text_of(&"".into(), diagnostics, user);
+    }
+
+    /// The same for a file of a layer another one hides.
+    pub fn add_text_of(&self, layer: &Arc<str>, diagnostics: Vec<Diagnostic>, user: &str) {
         for Diagnostic {
             severity,
             at,
@@ -90,13 +95,17 @@ impl<'v> Collector<'v> {
                 Some((name, detail)) => Fault::new(Kind::MissingInclude, at, name).detail(detail),
                 None => Fault::new(Kind::Text, at, message).severity(severity),
             };
+            fault.layer = layer.clone();
             fault.included_from = included_from;
             fault.count = count;
-            self.add(fault.user(user));
+            if !user.is_empty() {
+                fault.users = vec![user.to_owned()];
+            }
+            self.add(fault);
         }
     }
 
-    /// The kinds, the names and the files of all that is missing, for hints.
+    /// All that was found.
     pub fn finish(self, checked: BTreeMap<Stage, usize>, complete: bool) -> Report {
         let layers = self.vfs.layers().iter().map(|layer| LayerInfo {
             id: layer.id().into(),

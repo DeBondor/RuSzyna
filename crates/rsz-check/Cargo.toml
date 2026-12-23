@@ -19,7 +19,7 @@ rsz-scenery.workspace = true
 rsz-events.workspace = true
 rsz-texture.workspace = true
 rsz-addon.workspace = true
-clap.workspace = true
+clap = { workspace = true, features = ["env"] }
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true

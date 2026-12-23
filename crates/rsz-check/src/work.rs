@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use rayon::prelude::*;
 use rsz_model::LoadError;
-use rsz_text::{Diagnostics, Location, RandomSource, Severity};
+use rsz_text::{Diagnostics, Location, RandomSource};
 use rsz_vehicle_def::read_fiz;
 use rsz_vfs::VfsFile;
 
@@ -79,6 +79,8 @@ pub(crate) struct Work<'a> {
     pub materials: Seen<(Arc<str>, String)>,
     /// The materials something asked for, whatever its folder.
     pub asked_for: Seen<Arc<str>>,
+    /// The models something asked for, their paths in lower case and without the extension.
+    pub models_asked_for: Seen<String>,
     told: Seen<Arc<str>>,
     vehicles: Mutex<std::collections::HashMap<String, Loads>>,
 }
@@ -93,6 +95,7 @@ impl<'a> Work<'a> {
             models: Seen::default(),
             materials: Seen::default(),
             asked_for: Seen::default(),
+            models_asked_for: Seen::default(),
             told: Seen::default(),
             vehicles: Mutex::default(),
         }
@@ -139,7 +142,10 @@ impl<'a> Work<'a> {
         {
             let (file, kind, what) = match error {
                 LoadError::NotFound { path } => (path.clone(), Kind::Unreadable, error.to_string()),
-                LoadError::Io { path, source } => (path.clone(), Kind::Unreadable, source.to_string()),
+                LoadError::Io { path, source } => {
+                    self.unreadable(path, source);
+                    return loaded;
+                }
                 LoadError::Binary { path, source } => (path.clone(), Kind::BrokenModel, source.to_string()),
                 LoadError::Empty { path } => {
                     (path.clone(), Kind::BrokenModel, "there are no submodels".to_owned())
@@ -153,6 +159,7 @@ impl<'a> Work<'a> {
     /// Reads a model and checks its materials, looked for from the folder.
     pub fn check_model(&self, path: &str, folder: &str, user: &str) -> Arc<Loaded> {
         let loaded = self.read_model(path);
+        self.models_asked_for.is_new(path.to_lowercase());
         if let Some(info) = &loaded.info
             && self.models.is_new((path.to_lowercase(), folder.to_lowercase()))
         {
@@ -215,9 +222,15 @@ impl<'a> Work<'a> {
     }
 
     pub fn unreadable(&self, file: &str, reason: impl ToString) {
+        let reason = reason.to_string();
+        // the path on the disk is left out: it may tell who the user is
+        let mut roots = self.finder.vfs.layers().iter().map(|layer| layer.root().to_string_lossy());
+        let reason = match reason.rsplit_once(": ") {
+            Some((path, why)) if roots.any(|root| path.contains(&*root)) => why,
+            _ => &reason,
+        };
         let at = Location::new(file, 0);
-        self.faults
-            .add(Fault::new(Kind::Unreadable, at, reason.to_string()).severity(Severity::Error));
+        self.faults.add(Fault::new(Kind::Unreadable, at, reason));
     }
 }
 

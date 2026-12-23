@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn slips_are_found_and_other_numbers_are_not() {
         let known = ["semafor_a", "semafor_b1", "peron"];
-        assert_eq!(nearest("semafor_a1", known), None);
+        assert_eq!(nearest("semafor_a2", known), None);
         assert_eq!(nearest("semafr_a", known), Some("semafor_a"));
         assert_eq!(nearest("SEMAFOR-A", known), Some("semafor_a"));
         assert_eq!(nearest("per", known), None);

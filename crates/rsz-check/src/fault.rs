@@ -177,7 +177,10 @@ impl Fault {
 
     /// With what needs it.
     pub fn user(mut self, user: impl Into<String>) -> Self {
-        self.users = vec![user.into()];
+        let user = user.into();
+        if !user.is_empty() {
+            self.users = vec![user];
+        }
         self
     }
 
