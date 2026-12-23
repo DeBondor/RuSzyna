@@ -333,7 +333,6 @@ impl Effect for Nature {
                 reaches: &reaches,
                 more: if settings.grass { settings.grass_density } else { 1.0 },
                 crops: settings.crops,
-                blades: settings.grass,
             };
             relief.prepare(work, &mut self.cache, &far);
             work.timers.stop(work.encoder, mark);

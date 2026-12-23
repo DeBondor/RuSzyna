@@ -6,7 +6,9 @@ mod common;
 use common::*;
 use glam::{DVec3, Vec2, Vec3};
 use rsz_render::frame::{Instance, Lamp, Weather};
-use rsz_render::particles::{ElectricArc, Emitter, EmitterTemplate, ParticleInput, ParticleSettings, Passing};
+use rsz_render::particles::{
+    ElectricArc, Emitter, EmitterTemplate, ParticleInput, ParticleSettings, Passing,
+};
 use rsz_render::*;
 
 const STEP: f32 = 1.0 / 30.0;
@@ -27,6 +29,16 @@ fn run(stage: &mut Stage, frame: &Frame<'_>, seconds: f32) -> Picture {
         ..*frame
     });
     go_on(stage, frame, seconds)
+}
+
+/// Leaves nothing in the air of what was there: the camera goes far away for a frame.
+fn blow_away(stage: &mut Stage, frame: &Frame<'_>) {
+    stage.draw(&Frame {
+        camera: Camera::looking_at(DVec3::X * 1e5, DVec3::ZERO),
+        particles: ParticleInput::default(),
+        cut: true,
+        ..*frame
+    });
 }
 
 fn go_on(stage: &mut Stage, frame: &Frame<'_>, seconds: f32) -> Picture {
@@ -130,7 +142,11 @@ fn drops_mark_the_reactive_mask() {
 
 #[test]
 fn smoke_rises_and_is_gone_after_a_while() {
-    for anti_aliasing in [AntiAliasing::None, AntiAliasing::Samples(4), AntiAliasing::Temporal] {
+    for anti_aliasing in [
+        AntiAliasing::None,
+        AntiAliasing::Samples(4),
+        AntiAliasing::Temporal,
+    ] {
         let Some(mut stage) = Stage::new(
             (160, 160),
             Settings {
@@ -142,7 +158,11 @@ fn smoke_rises_and_is_gone_after_a_while() {
         };
         let wall = stage.plate(Vec2::splat(60.0), [40, 40, 40, 255]);
         let instances = [thing(1, wall, at(0.0, 0.0, 40.0))];
-        let emitters = [Emitter::new(1, &EmitterTemplate::STEAM, north_at(0.0, -4.0, 20.0))];
+        let emitters = [Emitter::new(
+            1,
+            &EmitterTemplate::STEAM,
+            north_at(0.0, -4.0, 20.0),
+        )];
         let frame = Frame {
             camera: north(),
             sky: noon(),
@@ -163,7 +183,11 @@ fn smoke_rises_and_is_gone_after_a_while() {
         assert!((late.0.x - 80.0).abs() < 12.0, "{late:?}");
         // the valve is closed: the last puff is gone after 4 s
         let after = go_on(&mut stage, &frame, 4.3);
-        assert!(change(&after, &clean, 6).1 < 20, "{:?}", change(&after, &clean, 6));
+        assert!(
+            change(&after, &clean, 6).1 < 20,
+            "{:?}",
+            change(&after, &clean, 6)
+        );
     }
 }
 
@@ -172,7 +196,10 @@ fn the_nearer_smoke_hides_the_farther_whoever_is_told_of_first() {
     let Some(mut stage) = Stage::new((96, 96), airy()) else {
         return;
     };
-    let (red, blue) = (kept(still(Vec3::new(0.9, 0.05, 0.05))), kept(still(Vec3::new(0.05, 0.05, 0.9))));
+    let (red, blue) = (
+        kept(still(Vec3::new(0.9, 0.05, 0.05))),
+        kept(still(Vec3::new(0.05, 0.05, 0.9))),
+    );
     let mut middle = |first: (&'static EmitterTemplate, f64), second: (&'static EmitterTemplate, f64)| {
         let emitters = [
             Emitter::new(1, first.0, north_at(0.0, 0.0, first.1)),
@@ -196,7 +223,11 @@ fn a_pause_stands_still() {
     let Some(mut stage) = Stage::new((96, 96), airy()) else {
         return;
     };
-    let emitters = [Emitter::new(1, &EmitterTemplate::STEAM, north_at(0.0, -3.0, 12.0))];
+    let emitters = [Emitter::new(
+        1,
+        &EmitterTemplate::STEAM,
+        north_at(0.0, -3.0, 12.0),
+    )];
     let frame = Frame {
         camera: north(),
         sky: noon(),
@@ -220,7 +251,10 @@ fn a_pause_stands_still() {
         (stage.layer(pictures.colour, 8), stage.layer(pictures.reactive, 1))
     };
     let first = paused();
-    assert!(first.1.iter().filter(|share| **share > 10).count() > 100, "there is smoke");
+    assert!(
+        first.1.iter().filter(|share| **share > 10).count() > 100,
+        "there is smoke"
+    );
     for _ in 0..5 {
         assert!(paused() == first, "neither the places nor the order change");
     }
@@ -361,8 +395,14 @@ fn it_fades_where_it_meets_things() {
         return;
     };
     println!("on the wall and beside it: cut {hard:?}, soft {soft:?}");
-    assert!(soft.0 < hard.0 * 0.85, "the wall comes through: {soft:?} {hard:?}");
-    assert!((soft.1 - hard.1).abs() < 12.0, "far before what is behind nothing changes");
+    assert!(
+        soft.0 < hard.0 * 0.85,
+        "the wall comes through: {soft:?} {hard:?}"
+    );
+    assert!(
+        (soft.1 - hard.1).abs() < 12.0,
+        "far before what is behind nothing changes"
+    );
 }
 
 #[test]
@@ -453,7 +493,9 @@ fn a_roof_keeps_the_rain_out_and_drops_splash_beside_it() {
         wet.save(&format!("rain cover {cover} roof {roofed} splashes {splashes}"));
         Some(change(&wet, &dry, 5).1)
     };
-    let Some(open) = changed(512, false, 0) else { return };
+    let Some(open) = changed(512, false, 0) else {
+        return;
+    };
     let (under, through) = (changed(512, true, 0), changed(0, true, 0));
     let (splashes, none) = (changed(512, false, 20_000), changed(512, true, 20_000));
     println!("open {open}, under a roof {under:?}, without the picture from above {through:?}");
@@ -615,7 +657,11 @@ fn a_card_which_takes_few_textures_draws_it_too() {
         target: capture::Offscreen::new(&gpu, 96, 96),
         time: 5.0,
     };
-    let emitters = [Emitter::new(1, kept(still(Vec3::splat(0.9))), north_at(0.0, 0.0, 6.0))];
+    let emitters = [Emitter::new(
+        1,
+        kept(still(Vec3::splat(0.9))),
+        north_at(0.0, 0.0, 6.0),
+    )];
     let frame = Frame {
         camera: north(),
         sky: noon(),

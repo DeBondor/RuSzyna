@@ -12,8 +12,16 @@ use rsz_render::*;
 
 const SIZE: (u32, u32) = (160, 90);
 
+/// The plain settings with clouds and fog in depth.
+fn deep() -> Settings {
+    Settings {
+        sky_volume: SkyVolumeSettings::default(),
+        ..plain_settings()
+    }
+}
+
 fn with(change: impl FnOnce(&mut SkyVolumeSettings)) -> Settings {
-    let mut settings = plain_settings();
+    let mut settings = deep();
     change(&mut settings.sky_volume);
     settings
 }
@@ -124,7 +132,7 @@ fn without_layers_the_sky_stays_flat() {
 
 #[test]
 fn the_clouds_take_the_share_of_the_sky_they_cover() {
-    let Some(mut stage) = Stage::new(SIZE, plain_settings()) else {
+    let Some(mut stage) = Stage::new(SIZE, deep()) else {
         return;
     };
     let mut share = |cover: f32| {
@@ -166,7 +174,7 @@ fn the_clouds_take_the_share_of_the_sky_they_cover() {
 
 #[test]
 fn a_thicker_layer_is_darker_from_below() {
-    let Some(mut stage) = Stage::new(SIZE, plain_settings()) else {
+    let Some(mut stage) = Stage::new(SIZE, deep()) else {
         return;
     };
     let mut under = |thickness: f32| {
@@ -245,7 +253,7 @@ fn deviation(picture: &Picture) -> f32 {
 
 #[test]
 fn the_clouds_shade_the_land_and_the_shade_goes_with_the_wind() {
-    let Some(mut stage) = Stage::new(SIZE, plain_settings()) else {
+    let Some(mut stage) = Stage::new(SIZE, deep()) else {
         return;
     };
     let still = field(&mut stage, DVec2::ZERO, 20);
@@ -312,7 +320,7 @@ fn in_the_open_the_volume_is_as_bright_as_the_formula() {
             },
         ),
     ] {
-        let Some(volume) = picture(plain_settings(), fog) else {
+        let Some(volume) = picture(deep(), fog) else {
             return;
         };
         let formula = picture(off(), fog).expect("there is a card");
@@ -397,7 +405,7 @@ fn hall(stage: &mut Stage, dust: f32) -> Picture {
 
 #[test]
 fn dust_shows_the_sun_coming_in_through_a_window() {
-    let Some(mut stage) = Stage::new(SIZE, plain_settings()) else {
+    let Some(mut stage) = Stage::new(SIZE, deep()) else {
         return;
     };
     let (clean, dusty) = (hall(&mut stage, 0.0), hall(&mut stage, 0.05));
@@ -419,7 +427,7 @@ fn dust_shows_the_sun_coming_in_through_a_window() {
 
 #[test]
 fn a_wall_shades_the_fog_behind_it() {
-    let Some(mut stage) = Stage::new(SIZE, plain_settings()) else {
+    let Some(mut stage) = Stage::new(SIZE, deep()) else {
         return;
     };
     // to the south, against the sun; the wall hangs above the picture and its shadow falls through it
@@ -457,7 +465,7 @@ fn a_wall_shades_the_fog_behind_it() {
 
 #[test]
 fn a_lamp_has_a_halo_in_the_fog_but_not_in_a_cab() {
-    let Some(mut stage) = Stage::new(SIZE, plain_settings()) else {
+    let Some(mut stage) = Stage::new(SIZE, deep()) else {
         return;
     };
     let lamp = [Lamp {
@@ -507,7 +515,7 @@ fn a_lamp_has_a_halo_in_the_fog_but_not_in_a_cab() {
 
 #[test]
 fn the_fog_lies_on_transparent_things_too() {
-    let Some(mut stage) = Stage::new(SIZE, plain_settings()) else {
+    let Some(mut stage) = Stage::new(SIZE, deep()) else {
         return;
     };
     let pane = stage.plate(Vec2::new(30.0, 30.0), [250, 0, 0, 200]);
@@ -535,7 +543,7 @@ fn the_fog_lies_on_transparent_things_too() {
 
 #[test]
 fn a_still_picture_comes_to_rest() {
-    let Some(mut stage) = Stage::new(SIZE, plain_settings()) else {
+    let Some(mut stage) = Stage::new(SIZE, deep()) else {
         return;
     };
     let layers = layers_of(0.5);
@@ -591,10 +599,7 @@ fn nothing_of_the_last_frames_is_left_after_a_cut() {
         ..day
     };
     // the stars twinkle
-    let settings = Settings {
-        stars: 0,
-        ..plain_settings()
-    };
+    let settings = Settings { stars: 0, ..deep() };
     let Some(mut stage) = Stage::new(SIZE, settings) else {
         return;
     };
@@ -631,7 +636,7 @@ fn a_card_with_few_textures_keeps_the_plain_sky() {
         ..Frame::default()
     };
     let mut stage = Stage {
-        renderer: Renderer::new(&modest, plain_settings()),
+        renderer: Renderer::new(&modest, deep()),
         target: rsz_render::capture::Offscreen::new(&modest, SIZE.0, SIZE.1),
         time: 50.0,
     };

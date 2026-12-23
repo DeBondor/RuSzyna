@@ -127,8 +127,6 @@ pub(super) struct FarGrass<'a> {
     /// So many times more blades are drawn than the kinds say.
     pub more: f32,
     pub crops: f32,
-    /// There are blades near the camera.
-    pub blades: bool,
 }
 
 fn entries() -> Vec<wgpu::BindGroupLayoutEntry> {
@@ -516,10 +514,9 @@ fn fields(data: &mut TileData, tile: &KeptTile, grass: &FarGrass<'_>) {
         if !kind.is_drawn(grass.crops) || kind.ground.is_some() {
             continue;
         }
-        data.fields[slot] = kind.far_colour(grass.season).extend(1.0);
-        let near = if grass.blades { kind.leaves(grass.more, reach, 0.0) } else { 0.0 };
-        let far = kind.leaves(grass.more, reach, if grass.blades { reach.fades } else { 0.0 });
-        data.reaches[slot] = Vec4::new(reach.fades, reach.ends, far, near);
+        data.fields[slot] = kind.far_colour(grass.season).extend(reach.thins.max(0.1));
+        let power = 1.5 * (1.0 - reach.widens);
+        data.reaches[slot] = Vec4::new(reach.fades, reach.ends, kind.leaves(grass.more), power);
     }
 }
 

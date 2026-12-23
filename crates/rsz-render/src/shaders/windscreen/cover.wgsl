@@ -280,7 +280,8 @@ fn cover_step(@builtin(global_invocation_id) id: vec3u) {
     }
 
     // the finest droplets: in any rain they fill the glass, in a light one more slowly. Streams wash them away
-    let facing_rain = clamp(rules.panes[pane].flow.w / 7.0, 0.05, 6.0);
+    // It takes 12 s of the heaviest rain while the train stands, whichever way the glass looks, and less the faster rain comes at it
+    let facing_rain = clamp(1.0 + rules.panes[pane].flow.w / 7.0, 0.3, 6.0);
     c.mist = min(c.mist + rains * facing_rain * seconds / 12.0 * mix(0.7, 1.3, c.shape), 1.0);
     if (rains <= 0.0) {
         c.mist = max(c.mist - seconds * (0.012 + 0.0015 * max(glass, 0.0)), 0.0);

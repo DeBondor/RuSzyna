@@ -2,6 +2,9 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/taa_resolve.glsl
 // The last pictures blended into this one, at the size of the output. Thin things far away, like rails and wires, are hit by some of
 // the offsets only: a pixel where a line was seen keeps its history for some pictures.
+//
+// Unlike the original it takes the range the history is kept in from samples weighted by their distance, and lets it be wider: compared
+// with 16 samples a pixel that is up to 4 dB nearer (tests/upscaling.rs).
 
 struct Way {
     // from the clip space of this picture, without the jitter, to that of the last one
@@ -96,20 +99,27 @@ fn fs_temporal(in: Whole) -> @location(0) vec4f {
     let pixel = clamp(vec2i(floor(spot)), vec2i(0), vec2i(drawn) - 1);
     var m1 = vec3f(0.0);
     var m2 = vec3f(0.0);
+    var shares = 0.0;
     var luma: array<f32, 9>;
     var nearest = -1.0;
     var nearest_pixel = pixel;
     var sum = vec3f(0.0);
     var weights = 0.0;
     var reactive = 0.0;
+    // the samples reach a little less far when there are enough of them
+    let narrow = mix(3.5, 2.29, saturate((shown.x / drawn.x - 1.0) * 2.0));
     // how much the samples of this picture say about this very pixel: little, when they are few and far
     var trust = 0.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let p = clamp(pixel + vec2i(x, y), vec2i(0), vec2i(drawn) - 1);
             let c = ycocg(squeeze(clean(textureLoad(colour_map, p, 0).rgb)));
-            m1 += c;
-            m2 += c * c;
+            // the range of the colours goes by the samples near the place: what is a pixel away says little about it
+            let near = vec2f(p) + 0.5 - spot;
+            let share = exp(-2.3 * dot(near, near));
+            m1 += c * share;
+            m2 += c * c * share;
+            shares += share;
             luma[(y + 1) * 3 + x + 1] = c.x;
             let depth = textureLoad(depth_map, p, 0);
             if (depth > nearest) {
@@ -118,7 +128,7 @@ fn fs_temporal(in: Whole) -> @location(0) vec4f {
             }
             reactive = max(reactive, textureLoad(reactive_map, p, 0).r);
             let away = (vec2f(p) + 0.5 - spot) * (shown / drawn);
-            let weight = exp(-2.29 * dot(away, away)) + 1e-5;
+            let weight = exp(-narrow * dot(away, away)) + 1e-5;
             sum += c * weight;
             weights += weight;
             trust = max(trust, weight);
@@ -153,9 +163,9 @@ fn fs_temporal(in: Whole) -> @location(0) vec4f {
     }
     lock *= select(0.0, 1.0, still) * (1.0 - smoothstep(2.0, 6.0, speed)) * smoothstep(20.0, 40.0, far) * (1.0 - reactive);
 
-    let mean = m1 / 9.0;
-    let deviation = sqrt(max(m2 / 9.0 - mean * mean, vec3f(0.0)));
-    let extent = max(deviation * mix(1.5, 1.0, clamp(speed / 8.0, 0.0, 1.0)), vec3f(1.0 / 65504.0));
+    let mean = m1 / shares;
+    let deviation = sqrt(max(m2 / shares - mean * mean, vec3f(0.0)));
+    let extent = max(deviation * mix(2.5, 1.0, clamp(speed / 8.0, 0.0, 1.0)), vec3f(1.0 / 65504.0));
     let offset = past - mean;
     let units = abs(offset / extent);
     let largest = max(units.x, max(units.y, units.z));

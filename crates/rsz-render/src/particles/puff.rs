@@ -56,7 +56,9 @@ fn thickness(place: Vec2, seed: f32) -> f32 {
     let ball = (1.0 - r * r).max(0.0);
     let gaps = 1.0 - billows(place, seed);
     let edge = (0.985 - place.length()).max(0.0) * 4.0;
-    (ball * 1.45 - gaps * (0.95 - 0.35 * ball)).clamp(0.0, 1.0).min(edge)
+    (ball * 1.45 - gaps * (0.95 - 0.35 * ball))
+        .clamp(0.0, 1.0)
+        .min(edge)
 }
 
 /// The texels: the normal (0 to 1 for -1 to 1), how opaque it is, the noise which eats it up.
@@ -176,7 +178,10 @@ mod tests {
             for y in 0..TILE {
                 for x in 0..TILE {
                     let texel = at(x, y);
-                    assert!(texel.iter().all(|value| (0.0..=1.001).contains(value)), "{texel:?}");
+                    assert!(
+                        texel.iter().all(|value| (0.0..=1.001).contains(value)),
+                        "{texel:?}"
+                    );
                     let edge = x.min(y).min(TILE - 1 - x).min(TILE - 1 - y);
                     if edge == 0 {
                         assert!(texel[2] < 0.12, "nothing is cut off at the edge: {texel:?}");

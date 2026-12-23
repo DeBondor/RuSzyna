@@ -537,7 +537,14 @@ mod tests {
 
     #[test]
     fn the_layout_is_that_of_the_shader() {
-        assert_eq!((size_of::<ParticleData>(), size_of::<BirthData>(), size_of::<StyleData>()), (64, 80, 64));
+        assert_eq!(
+            (
+                size_of::<ParticleData>(),
+                size_of::<BirthData>(),
+                size_of::<StyleData>()
+            ),
+            (64, 80, 64)
+        );
         assert!(STYLES * size_of::<StyleData>() <= 16384);
     }
 

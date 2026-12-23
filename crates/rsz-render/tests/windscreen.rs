@@ -65,6 +65,15 @@ fn drops_stand_on_the_glass_only_when_it_rains() {
             })
         };
         let pane = thing(2, glass, at(0.0, 0.0, 1.2));
+        let first = shoot(std::slice::from_ref(&behind), 0.0);
+        let again = shoot(std::slice::from_ref(&behind), 0.0);
+        first.save("board first");
+        again.save("board again");
+        println!(
+            "water {water}: without the glass {} pixels change by up to {} from the first picture to the second",
+            first.changed(&again, 1),
+            first.difference(&again)
+        );
         let (without, without_in_rain) = (
             shoot(std::slice::from_ref(&behind), 0.0),
             shoot(std::slice::from_ref(&behind), 1.0),
@@ -91,6 +100,9 @@ fn drops_stand_on_the_glass_only_when_it_rains() {
 /// Half of the width and height of the windscreen of the tests, metres, and how far before the driver it is.
 const HALF: Vec2 = Vec2::new(0.8, 0.45);
 const AHEAD: f64 = 1.0;
+/// A pixel is less than 2 mm of the glass, as it is for a driver: from farther away drops are too small to be told apart. The parts of a picture
+/// are given for one of 320 x 180.
+const SIZE: (u32, u32) = (960, 540);
 
 /// A cab which is nothing but a windscreen, before a board with bright and dark squares.
 struct Cab {
@@ -115,7 +127,7 @@ struct Going<'a> {
 
 impl Cab {
     fn new(settings: Settings, mask: bool) -> Option<Self> {
-        let mut stage = Stage::new((320, 180), settings)?;
+        let mut stage = Stage::new(SIZE, settings)?;
         let resources = &mut stage.renderer.resources;
         // squares of 0.5 m, 10 m away
         let squares = resources.texture("squares", Role::Diffuse);
@@ -154,7 +166,8 @@ impl Cab {
             PreparedTexture::of_rgba(256, rows as u32, texels).expect("the numbers fit"),
         );
         let mut desc = MaterialDesc {
-            features: Features::WIPED,
+            // it is looked at from both sides
+            features: Features::WIPED | Features::TWO_SIDED,
             opacity: Some(0.0),
             special: Vec4::new(200.0, 1.0, 0.0, 0.0),
             ..MaterialDesc::of_texture(clear)
@@ -259,6 +272,8 @@ fn settings() -> Settings {
 
 /// Average difference of two pictures in a part, in all channels.
 fn change(a: &Picture, b: &Picture, x: std::ops::Range<usize>, y: std::ops::Range<usize>) -> f32 {
+    let scale = a.width / 320;
+    let (x, y) = (x.start * scale..x.end * scale, y.start * scale..y.end * scale);
     let count = (x.len() * y.len()) as f32;
     y.flat_map(|y| x.clone().map(move |x| (x, y)))
         .map(|(x, y)| {
@@ -267,6 +282,17 @@ fn change(a: &Picture, b: &Picture, x: std::ops::Range<usize>, y: std::ops::Rang
         })
         .sum::<f32>()
         / count
+}
+
+/// How much squares of 15 pixels differ from each other in their brightness: the standard deviation.
+fn contrast(picture: &Picture) -> f32 {
+    let blocks: Vec<f32> = (4..picture.height / 15 - 4)
+        .flat_map(|y| (4..picture.width / 15 - 4).map(move |x| (x * 15, y * 15)))
+        .map(|(x, y)| picture.average(x..x + 15, y..y + 15))
+        .collect();
+    let mean = blocks.iter().sum::<f32>() / blocks.len() as f32;
+    let sum: f32 = blocks.iter().map(|block| (block - mean).powi(2)).sum();
+    (sum / blocks.len() as f32).sqrt()
 }
 
 #[test]
@@ -325,9 +351,10 @@ fn snow_covers_the_glass_and_melts() {
         ..quiet(&panes)
     };
     let dry = cab.go(&going);
+    // 0.14 mm in a second at this speed: glass is closed by 2 to 3 mm
     let flakes = cab.go(&Going {
         snow: 1.0,
-        seconds: 8.0,
+        seconds: 3.0,
         ..going
     });
     let thick = cab.go(&Going {
@@ -349,7 +376,8 @@ fn snow_covers_the_glass_and_melts() {
     assert!(covered(&thick) > 1.3 * covered(&flakes) && covered(&flakes) > 5.0, "{} {}", covered(&flakes), covered(&thick));
     assert!(covered(&wiped) < 0.4 * covered(&thick), "{} of {}", covered(&wiped), covered(&thick));
     // what is behind thick snow is no longer told apart: its bright and dark squares were
-    assert!(edges(&thick, 90) * 3 < edges(&dry, 90), "{} {}", edges(&thick, 90), edges(&dry, 90));
+    let (hidden, clear) = (contrast(&thick), contrast(&dry));
+    assert!(hidden * 5.0 < clear, "{hidden} of {clear}");
     // in a warm cab, in mild air it goes
     let warm = WetCab {
         temperature: 8.0,
@@ -469,7 +497,7 @@ fn broken_numbers_do_no_harm() {
         change: broken,
         ..quiet(&panes)
     });
-    assert!(picture.average(0..320, 0..180) > 60.0, "the board is still seen");
+    assert!(picture.average(0..960, 0..540) > 60.0, "the board is still seen");
     cab.go(&Going {
         rain: 1.0,
         change: WetCab {

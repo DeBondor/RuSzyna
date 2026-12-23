@@ -203,7 +203,11 @@ fn pictures_to_look_at() {
     let steam = |way: f64| {
         let side = |x: f64, id| Emitter {
             axis: Vec3::new(x as f32, 0.05, 0.3),
-            ..Emitter::new(id, &EmitterTemplate::STEAM_JET, DVec3::new(x * 1.4, 0.8, way + 9.0))
+            ..Emitter::new(
+                id,
+                &EmitterTemplate::STEAM_JET,
+                DVec3::new(x * 1.4, 0.8, way + 9.0),
+            )
         };
         let top = DVec3::new(0.0, 4.3, way + 7.0);
         let emitters = vec![
@@ -293,7 +297,11 @@ fn pictures_to_look_at() {
             ground: Some(-0.2),
             ..Emitter::new(id, &EmitterTemplate::WHEEL_SPARKS, DVec3::new(0.8, 0.02, way + z))
         };
-        (vec![wheel(1, 7.0), wheel(2, 4.5), wheel(3, -6.0)], vec![], vec![arc])
+        (
+            vec![wheel(1, 7.0), wheel(2, 4.5), wheel(3, -6.0)],
+            vec![],
+            vec![arc],
+        )
     };
     yard.scene(&Frame { lamps: &[], ..dark }, 20.0, true, 2.0, sparks)
         .save("9 arc and sparks at night");
@@ -380,7 +388,11 @@ fn what_it_costs() {
                 ..Emitter::new(
                     index,
                     &EmitterTemplate::COAL_SMOKE,
-                    DVec3::new((index % 5) as f64 * -9.0, 4.2, way + 5.0 - (index / 5) as f64 * 21.0),
+                    DVec3::new(
+                        (index % 5) as f64 * -9.0,
+                        4.2,
+                        way + 5.0 - (index / 5) as f64 * 21.0,
+                    ),
                 )
             });
             let far = (0..count as u64).map(|index| Emitter {
@@ -432,12 +444,32 @@ fn what_it_costs() {
         let mut measure = |name: &str, frame: &Frame<'_>, speed, which: u32| {
             let mut times: Vec<[f32; 3]> = Vec::new();
             yard.begin(frame, speed, 0.0);
-            for _ in 0..12 {
+            for turn in 0..14 {
+                // the picture from above is taken in every sixth frame
+                let rain = f64::from(6 + turn % 7) / 60.0;
                 match which {
-                    0 => yard.roll(frame, speed, false, 7.1 / 60.0, |_| (vec![], vec![], vec![])),
-                    1 => yard.roll(frame, speed, false, if times.is_empty() { 5.0 } else { 0.35 }, smoke(1)),
-                    2 => yard.roll(frame, speed, false, if times.is_empty() { 5.0 } else { 0.35 }, smoke(30)),
-                    _ => yard.roll(frame, speed, true, if times.is_empty() { 4.0 } else { 0.35 }, wake),
+                    0 => yard.roll(frame, speed, false, rain + 0.001, |_| (vec![], vec![], vec![])),
+                    1 => yard.roll(
+                        frame,
+                        speed,
+                        false,
+                        if times.is_empty() { 5.0 } else { 0.35 },
+                        smoke(1),
+                    ),
+                    2 => yard.roll(
+                        frame,
+                        speed,
+                        false,
+                        if times.is_empty() { 5.0 } else { 0.35 },
+                        smoke(30),
+                    ),
+                    _ => yard.roll(
+                        frame,
+                        speed,
+                        true,
+                        if times.is_empty() { 4.0 } else { 0.35 },
+                        wake,
+                    ),
                 };
                 if let Some(last) = yard.stage.renderer.times() {
                     times.push([last.whole, last.of("particles"), last.of("rain from above")]);

@@ -335,9 +335,7 @@ impl Smoke {
             return;
         }
         let gpu = setup.gpu;
-        let layout = setup
-            .layouts
-            .scene(gpu, "puffs", Some(&self.puff_layout), false);
+        let layout = setup.layouts.scene(gpu, "puffs", Some(&self.puff_layout), false);
         let module = module(gpu, &PUFFS);
         let buffers = [per_instance(size_of::<ShownData>(), &SHOWN)];
         let kind = Kind {

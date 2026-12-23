@@ -135,7 +135,11 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     s.varnish = true;
     s.reflectivity = max(s.reflectivity, 0.5);
     if (glass_data.more.y <= 0.0 && glass_data.more.x <= 0.0) {
-        return Covered(s, max(alpha, 0.02));
+        let whole = max(alpha, 0.125);
+        s.albedo *= alpha / whole;
+        s.reflectivity = clamp(given.reflectivity, 0.5, 1.0) / whole;
+        s.highlight /= whole;
+        return Covered(s, whole);
     }
     let size = glass_data.size.xy;
     let water = textureSampleLevel(glass_maps, edge_sampler, on.uv, 0, 0.0);
@@ -186,10 +190,10 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     }
     // frost: feathers of ice which scatter what comes through
     // seen from far away the patterns are too fine for the picture, and only their shares count
-    let feathers = smoothstep(1.0 - cover.b * 1.15, 1.25 - cover.b * 1.15, mix(pattern.a, other.a, 0.4)) * step(0.01, cover.b);
+    let feathers = smoothstep(1.0 - cover.b * 1.2, 1.8 - cover.b * 1.2, mix(pattern.a, other.a, 0.35)) * step(0.01, cover.b);
     let frost = mix(cover.b * 0.8, feathers, near);
     if (frost > 0.002) {
-        layers = laid_over(layers, vec3f(0.5), lights * vec3f(0.36, 0.38, 0.41) + through_mist(pixel, 1.0, front) * 0.3, frost * 0.85);
+        layers = laid_over(layers, vec3f(0.5), lights * vec3f(0.27, 0.285, 0.31) + through_mist(pixel, 1.0, front) * 0.42, frost * 0.95);
     }
     // snow: lumps which come one after the other
     let level = cover.g * 1.06;
@@ -207,14 +211,15 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     let outside = dot(s.flat_normal, on.out) > 0.0;
     let bent_normal = on.right * tilt.x + on.up * tilt.y;
     s.normal = normalize(s.normal + bent_normal);
-    let whole = max(layers.alpha, 1e-3);
+    // What clear glass mirrors is added to what is seen through it. The picture is mixed by the opacity, so it is made that much stronger
+    let whole = max(layers.alpha, 0.125);
     s.albedo = layers.albedo / whole;
     let share = select(1.0, 0.25, outside);
     s.emission += mix(layers.emission, layers.emission * share, snow) / whole;
     let rough = max(snow, max(frost * 0.7, dirt * 0.6));
     s.roughness = mix(s.roughness, 0.9, rough);
     s.varnish = rough < 0.5;
-    s.reflectivity *= 1.0 - rough;
-    s.highlight *= 1.0 - 0.8 * rough;
-    return Covered(s, max(layers.alpha, 0.02));
+    s.reflectivity = clamp(given.reflectivity, 0.5, 1.0) * (1.0 - rough) / whole;
+    s.highlight *= (1.0 - 0.8 * rough) / whole;
+    return Covered(s, whole);
 }

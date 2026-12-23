@@ -125,6 +125,15 @@ impl SkyVolumeSettings {
         }
     }
 
+    /// None of it: flat clouds and the formula for the fog.
+    pub fn nothing() -> Self {
+        Self {
+            clouds: false,
+            fog: false,
+            ..Self::of(Quality::Low)
+        }
+    }
+
     /// With each number in the range the effects take.
     pub(crate) fn checked(self) -> Self {
         let [x, y, z] = self.fog_cells;
@@ -370,15 +379,14 @@ impl Effect for SkyVolume {
                     pass: &mut pass,
                 };
                 if settings.cloud_shade > 0 && lit && sun.y > 0.02 {
-                    self.air.shade_place = clouds.shade.work(
-                        &mut to,
-                        &task,
+                    let above = clouds::Above {
                         sun,
-                        look.camera.position,
-                        finite(look.frame.sky_volume.carried),
-                        settings.cloud_shade_range,
-                        broken(look),
-                    );
+                        camera: look.camera.position,
+                        carried: finite(look.frame.sky_volume.carried),
+                        range: settings.cloud_shade_range,
+                        cut: broken(look),
+                    };
+                    self.air.shade_place = clouds.shade.work(&mut to, &task, &above);
                 }
                 if look.settings.reflections {
                     clouds.look_around(&mut to, task, look.number, look.cut);

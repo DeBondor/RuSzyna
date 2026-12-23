@@ -221,9 +221,7 @@ impl Effect for Particles {
         if settings.precipitation == 0 {
             self.falling = None;
         } else {
-            self.falling
-                .get_or_insert_with(|| Falling::new(gpu))
-                .shape(setup);
+            self.falling.get_or_insert_with(|| Falling::new(gpu)).shape(setup);
         }
     }
 

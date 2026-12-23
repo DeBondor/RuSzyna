@@ -189,9 +189,7 @@ impl Falling {
         if !setup.anew && self.drop.is_some() {
             return;
         }
-        let layout = setup
-            .layouts
-            .scene(setup.gpu, "rain", Some(&self.layout), false);
+        let layout = setup.layouts.scene(setup.gpu, "rain", Some(&self.layout), false);
         let module = module(setup.gpu, &RAIN);
         let kind = Kind {
             vertex: "vs_drop",
@@ -237,7 +235,11 @@ impl Falling {
         let Some(cover) = &mut self.cover else { return };
         cover.now = None;
         let weather = &look.frame.weather;
-        let fall = if weather.rain >= weather.snow { FALL[0] } else { FALL[1] };
+        let fall = if weather.rain >= weather.snow {
+            FALL[0]
+        } else {
+            FALL[1]
+        };
         let wind = sound(weather.wind) * WIND_SHARE as f32;
         // flakes in a storm fly nearly level: the picture leans by 45 degrees at most
         let slant = (wind / fall as f32).clamp_length_max(1.0);
@@ -410,9 +412,15 @@ mod tests {
         let slant = Vec2::new(0.4, -0.2);
         let map = from_above(slant, 512);
         let start = Vec3::new(5.0, 20.0, -7.0);
-        let spot = |fallen: f32| map.lookup.transform_point3(start + Vec3::new(slant.x, -1.0, slant.y) * fallen);
+        let spot = |fallen: f32| {
+            map.lookup
+                .transform_point3(start + Vec3::new(slant.x, -1.0, slant.y) * fallen)
+        };
         let (above, below) = (spot(0.0), spot(25.0));
-        assert!((above.truncate() - below.truncate()).length() < 1e-5, "{above} {below}");
+        assert!(
+            (above.truncate() - below.truncate()).length() < 1e-5,
+            "{above} {below}"
+        );
         assert!((below.z - above.z - 25.0 / (COVER_UP + COVER_DOWN)).abs() < 1e-5);
         assert!(above.cmpgt(Vec3::ZERO).all() && below.cmplt(Vec3::ONE).all());
         assert!(map.volume.sees(start, 0.1) && !map.volume.sees(Vec3::X * 60.0, 1.0));

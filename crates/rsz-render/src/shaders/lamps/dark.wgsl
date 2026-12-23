@@ -262,10 +262,21 @@ fn search(@builtin(global_invocation_id) id: vec3u) {
     write_out(place, texel);
 }
 
+// The height below which the sun shines in, as it is shown. The way to a high sun leaves the space under a ceiling before the first step of
+// `sun_under`, which then finds the open sky over a thin roof. There the sun is held back: what of it comes in near the edge is for the maps
+// of the shadows to tell
+fn sun_limit(place: u32) -> f32 {
+    if (rules.way.z * max(2.0, 1.5 * rules.scale.x) > NEAR_CEILING && has_ceiling(results[place][0].y)) {
+        return -NOTHING_UP;
+    }
+    return results[place][0].z;
+}
+
 fn write_out(place: u32, texel: vec2i) {
     let at = wrapped(texel, side());
     let limit = vec4f(9000.0);
-    let heights = results[place][0];
+    var heights = results[place][0];
+    heights.z = sun_limit(place);
     // what is not there stays as far away as it can
     let shown = select(heights - rules.scale.w, clamp(heights, -limit, limit), abs(heights) > vec4f(0.5 * NOTHING_UP));
     textureStore(dark_out, at, 0, shown);
@@ -308,7 +319,7 @@ fn measure(@builtin(global_invocation_id) id: vec3u) {
                 cover = 0.0;
             }
             let up = clamp((place.y - heights.w) / max(heights.y - NEAR_CEILING - heights.w, 1e-3), 0.0, 1.0);
-            let sun = smoothstep(-0.6, 0.6, heights.z - place.y);
+            let sun = smoothstep(-0.6, 0.6, sun_limit(place_of(texel)) - place.y);
             light = vec2f(mix(shares.x, mix(shares.z, shares.y, up), cover), mix(1.0, sun, cover));
         }
         let share = mix(vec2f(1.0) - f, f, vec2f(step));

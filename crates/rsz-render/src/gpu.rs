@@ -19,6 +19,10 @@ pub struct GpuOptions {
     pub validation: bool,
     /// Ask for no more than every card gives, to see on a strong card how the renderer does on a weak one.
     pub modest: bool,
+    /// Make the device so that DLSS can work on it, if the card has it. That leaves Vulkan as the only interface, unless there is no
+    /// DLSS. [`Method::available`](crate::upscaling::Method::available) tells what came of it.
+    #[cfg(feature = "dlss")]
+    pub dlss: bool,
 }
 
 impl Default for GpuOptions {
@@ -30,6 +34,8 @@ impl Default for GpuOptions {
             wanted: wgpu::Features::empty(),
             validation: false,
             modest: false,
+            #[cfg(feature = "dlss")]
+            dlss: false,
         }
     }
 }
@@ -68,11 +74,18 @@ pub struct Gpu {
     pub device: wgpu::Device,
     /// Takes the work.
     pub queue: wgpu::Queue,
+    /// The device was made for DLSS.
+    #[cfg(feature = "dlss")]
+    pub(crate) dlss: Option<crate::upscaling::dlss::Access>,
 }
 
 impl Gpu {
     /// A device which draws into textures only.
     pub fn headless(options: &GpuOptions) -> Result<Self, GpuError> {
+        #[cfg(feature = "dlss")]
+        if let Some(gpu) = Self::for_dlss(options) {
+            return Ok(gpu);
+        }
         Self::make(Self::instance(options), None, options)
     }
 
@@ -81,12 +94,37 @@ impl Gpu {
         window: impl Into<wgpu::SurfaceTarget<'static>>,
         options: &GpuOptions,
     ) -> Result<(Self, wgpu::Surface<'static>), GpuError> {
+        let window = window.into();
+        #[cfg(feature = "dlss")]
+        if options.dlss
+            && let Some((instance, making)) = crate::upscaling::dlss::instance(&Self::entrance(options))
+        {
+            // a window has one surface at a time, and the surface belongs to its instance: from here on there is no other one
+            let surface = instance.create_surface(window)?;
+            let gpu = Self::make_with(instance, Some(&surface), options, Some(making))?;
+            return Ok((gpu, surface));
+        }
         let instance = Self::instance(options);
         let surface = instance.create_surface(window)?;
         Ok((Self::make(instance, Some(&surface), options)?, surface))
     }
 
+    /// The device made for DLSS, if there is DLSS.
+    #[cfg(feature = "dlss")]
+    fn for_dlss(options: &GpuOptions) -> Option<Self> {
+        if !options.dlss {
+            return None;
+        }
+        let (instance, making) = crate::upscaling::dlss::instance(&Self::entrance(options))?;
+        let made = Self::make_with(instance, None, options, Some(making));
+        made.ok().filter(|gpu| gpu.dlss.is_some())
+    }
+
     fn instance(options: &GpuOptions) -> wgpu::Instance {
+        wgpu::Instance::new(Self::entrance(options))
+    }
+
+    fn entrance(options: &GpuOptions) -> wgpu::InstanceDescriptor {
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
         descriptor.backends = options.backends;
         descriptor.flags = if options.validation {
@@ -94,15 +132,67 @@ impl Gpu {
         } else {
             wgpu::InstanceFlags::empty()
         };
-        wgpu::Instance::new(descriptor.with_env())
+        descriptor.with_env()
     }
 
+    #[cfg(feature = "dlss")]
     fn make(
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
         options: &GpuOptions,
     ) -> Result<Self, GpuError> {
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        Self::make_with(instance, surface, options, None)
+    }
+
+    #[cfg(feature = "dlss")]
+    fn make_with(
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+        options: &GpuOptions,
+        making: Option<crate::upscaling::dlss::Making>,
+    ) -> Result<Self, GpuError> {
+        let adapter = Self::adapter(&instance, surface, options)?;
+        let descriptor = Self::wishes(&adapter, options)?;
+        let special = making.and_then(|making| crate::upscaling::dlss::device(&adapter, &descriptor, making));
+        let (device, queue, dlss) = match special {
+            Some((device, queue, access)) => (device, queue, Some(access)),
+            None => {
+                let (device, queue) = Self::device(&adapter, descriptor, options)?;
+                (device, queue, None)
+            }
+        };
+        Ok(Self {
+            instance,
+            adapter,
+            device,
+            queue,
+            dlss,
+        })
+    }
+
+    #[cfg(not(feature = "dlss"))]
+    fn make(
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+        options: &GpuOptions,
+    ) -> Result<Self, GpuError> {
+        let adapter = Self::adapter(&instance, surface, options)?;
+        let descriptor = Self::wishes(&adapter, options)?;
+        let (device, queue) = Self::device(&adapter, descriptor, options)?;
+        Ok(Self {
+            instance,
+            adapter,
+            device,
+            queue,
+        })
+    }
+
+    fn adapter(
+        instance: &wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+        options: &GpuOptions,
+    ) -> Result<wgpu::Adapter, GpuError> {
+        let request = instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: if options.low_power {
                 wgpu::PowerPreference::LowPower
             } else {
@@ -111,7 +201,15 @@ impl Gpu {
             force_fallback_adapter: options.software,
             compatible_surface: surface,
             ..Default::default()
-        }))?;
+        });
+        Ok(pollster::block_on(request)?)
+    }
+
+    /// What is asked of the card, within what it offers.
+    fn wishes(
+        adapter: &wgpu::Adapter,
+        options: &GpuOptions,
+    ) -> Result<wgpu::DeviceDescriptor<'static>, GpuError> {
         let offered = adapter.limits();
         if offered.max_storage_buffers_in_vertex_stage < 5 || offered.max_storage_buffers_per_shader_stage < 5
         {
@@ -139,28 +237,29 @@ impl Gpu {
         } else {
             wanted & adapter.features()
         };
-        let mut descriptor = wgpu::DeviceDescriptor {
+        Ok(wgpu::DeviceDescriptor {
             label: Some("rsz-render"),
             required_features: features,
             required_limits: limits,
             ..Default::default()
-        };
+        })
+    }
+
+    fn device(
+        adapter: &wgpu::Adapter,
+        mut descriptor: wgpu::DeviceDescriptor<'static>,
+        options: &GpuOptions,
+    ) -> Result<(wgpu::Device, wgpu::Queue), GpuError> {
         let made = pollster::block_on(adapter.request_device(&descriptor));
-        let (device, queue) = match made {
-            Ok(made) => made,
+        match made {
+            Ok(made) => Ok(made),
             Err(error) if !options.wanted.is_empty() => {
                 tracing::warn!(%error, "the graphics device is made without the extra features");
-                descriptor.required_features = features - options.wanted;
-                pollster::block_on(adapter.request_device(&descriptor))?
+                descriptor.required_features = descriptor.required_features - options.wanted;
+                Ok(pollster::block_on(adapter.request_device(&descriptor))?)
             }
-            Err(error) => return Err(error.into()),
-        };
-        Ok(Self {
-            instance,
-            adapter,
-            device,
-            queue,
-        })
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// The name of the card and the interface, for the log.

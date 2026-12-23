@@ -170,7 +170,12 @@ fn darkness(place: vec3f, normal: vec3f) -> vec2f {
     let sky = mix(open, mix(skydeep, skynear, up), cover);
     let below = smoothstep(vec4f(-DARK_SUN_SOFTNESS), vec4f(DARK_SUN_SOFTNESS), sunny - height);
     let sun = mix(vec4f(1.0), below, cover);
-    return mix(vec2f(dot(sky, weights), dot(sun, weights)), vec2f(1.0), fade);
+    // A texel which is solid at this height, such as the wall of the hall, tells nothing of a place beside it, as long as another one does. The
+    // original takes it for open, which leaves bright dots at the foot of each wall
+    var shares = weights * (1.0 - (depth - cover));
+    let sum = dot(shares, vec4f(1.0));
+    shares = select(weights, shares / max(sum, 1e-4), sum > 0.02);
+    return mix(vec2f(dot(sky, shares), dot(sun, shares)), vec2f(1.0), fade);
 }
 
 // ---- the light in a cab

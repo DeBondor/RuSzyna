@@ -2,6 +2,11 @@
 //! What grows and what it grows on: src/nature.
 
 mod common;
+#[allow(dead_code, reason = "the example `view-model` takes the rest")]
+#[path = "../examples/support/installation.rs"]
+mod installation;
+#[path = "nature/installed.rs"]
+mod installed;
 #[path = "nature/looks.rs"]
 mod looks;
 #[path = "nature/scenes.rs"]

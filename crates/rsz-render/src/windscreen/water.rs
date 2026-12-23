@@ -30,6 +30,9 @@ const SNOW_FALL: f32 = 1.1;
 const WIND_SHARE: f32 = 0.5;
 /// The smallest drop of rain which lands as one of its own, mm; the rest is mist.
 const LEAST_DROP: f32 = 0.5;
+/// Eddies bring rain to glass which is turned away from it too: as much as if it came at it so fast, m/s. The original has them for the snow alone,
+/// and with it an upright window of a standing train stays dry in a downpour.
+const EDDIES: f32 = 0.6;
 /// Water a flake brings, mm3.
 const FLAKE_WATER: f32 = 1.4;
 /// The most landings tried in a step.
@@ -558,7 +561,7 @@ impl Water {
             let (weight_rise, flow, splash) = forces(pane, up, air, &fall);
             let mut count = 0;
             if falls && !fall.snow {
-                let coming = fall.count * here / fall.speed * flow[3].max(0.0) * size.x * size.y * seconds;
+                let coming = fall.count * here / fall.speed * (flow[3].max(0.0) + EDDIES) * size.x * size.y * seconds;
                 self.landings[index] += coming;
                 count = (self.landings[index].floor() as u32).min(MOST_LANDINGS - landings);
                 self.landings[index] = self.landings[index].fract();

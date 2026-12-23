@@ -19,9 +19,9 @@ struct LandTile {
     // for each material: its number, 1 / metres it repeats at, 1 with normals, 1 with gloss or 2 with occlusion, roughness and metal;
     // then: how much it reflects, cosine and sine of its turn, roughness
     layers: array<vec4f, 16>,
-    // colour of a field of each kind of grass; 1 when it is drawn
+    // colour of a field of each kind of grass; the distance its blades thin out from, 0 when it is not drawn
     fields: array<vec4f, 4>,
-    // the distances between which the blades end; square metres of leaves on one of ground there, and at the camera
+    // the distances between which the blades end; square metres of leaves on one of ground; the power of the distance their share falls by
     reaches: array<vec4f, 4>,
 }
 
@@ -189,20 +189,23 @@ fn land_field(grown: vec4f, at: vec2f, far: f32, footprint: f32, elevation: f32)
     var under = 0.0;
     var root = vec3f(0.0);
     for (var kind = 0; kind < 4; kind++) {
-        if (land_tile.fields[kind].a < 0.5) {
+        let thins = land_tile.fields[kind].a;
+        if (thins <= 0.0) {
             continue;
         }
         let reach = land_tile.reaches[kind];
-        let taken = smoothstep(reach.x, reach.y, far);
-        let share = grown[kind] * reach.z * taken;
+        // the share of the leaves which is there as blades; the rest is laid on the ground, so that nothing is lost as they thin out
+        let blades = pow(min(thins / max(far, 1e-3), 1.0), reach.w) * (1.0 - smoothstep(reach.x, reach.y, far));
+        let share = grown[kind] * reach.z * (1.0 - blades);
         colour += land_tile.fields[kind].rgb * share;
         cover += share;
-        let near = grown[kind] * reach.w * (1.0 - taken);
+        let near = grown[kind] * reach.z * blades;
         under += near;
         root += land_tile.fields[kind].rgb * near;
     }
     root /= max(under, 1e-4);
-    under = 1.0 - exp(-3.0 * under);
+    // what the snow buries shades nothing
+    under = (1.0 - exp(-3.0 * under)) * (1.0 - min(frame.weather.w * 1.5, 1.0));
     if (cover < 0.0005) {
         return LandField(vec3f(0.0), 0.0, under, root);
     }
@@ -211,6 +214,11 @@ fn land_field(grown: vec4f, at: vec2f, far: f32, footprint: f32, elevation: f32)
     let fine = (land_clump_noise(at, 4.0) - 0.5) * (1.0 - smoothstep(0.5, 1.5, footprint));
     let coarse = land_clump_noise(at, 16.0) - 0.5;
     colour *= 1.0 + 0.3 * fine + 0.2 * coarse;
+    if (footprint < 0.12) {
+        // near the camera the tops of the blades, where there are none to be seen
+        let tops = land_clump_noise(at, 0.125) * 0.6 + land_clump_noise(at.yx, 0.5) * 0.4 - 0.5;
+        colour *= 1.0 + 0.9 * tops * (1.0 - smoothstep(0.02, 0.12, footprint));
+    }
     // the lower one looks, the more of the ground the blades hide
     let up = max(elevation, 0.02);
     let hidden = 1.0 - exp(-cover * (0.9 * sqrt(1.0 - min(up * up, 1.0)) / up + 0.35) * (1.0 + 0.6 * coarse));

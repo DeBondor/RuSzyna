@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/temporalaa.h, rendering/common/temporalaa.cpp
-//! From the size the scene is drawn at to the size it is shown at. DLSS, FSR and their like will be further kinds of [`Upscaler`].
+//! From the size the scene is drawn at to the size it is shown at. FSR and DLSS, in [`upscaling`](crate::upscaling), are further kinds
+//! of [`Upscaler`].
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2};
@@ -11,6 +12,7 @@ use crate::layouts::{EXACT, SMOOTH, picture_entry, sampler_entry, uniform_entry}
 use crate::pipelines::{module, whole};
 use crate::shaders;
 use crate::targets::{COLOUR, picture};
+use crate::upscaling::finish::Finish;
 
 /// What an upscaler gets. All pictures but the exposure are of the size the scene was drawn at.
 #[derive(Clone, Copy, Debug)]
@@ -54,6 +56,14 @@ pub trait Upscaler: std::fmt::Debug + Send {
 
     /// Whether it does anything when both sizes are the same.
     fn always(&self) -> bool;
+
+    /// The scale nearest to `scale` it can work with: sides of the scene against those of the output.
+    fn fitting(&self, scale: f32) -> f32 {
+        scale
+    }
+
+    /// Another sharpness from the next frame on, 0 to 1, if it has any.
+    fn set_sharpness(&mut self, _gpu: &Gpu, _sharpness: f32) {}
 
     /// Records the work. `output` is a picture of the size [`UpscaleInputs::shown`] in the format of the colour.
     fn upscale(
@@ -104,7 +114,7 @@ pub(crate) struct Filter {
     pub sampler: wgpu::Sampler,
     pub module: wgpu::ShaderModule,
     pub pipeline_layout: wgpu::PipelineLayout,
-    copy: wgpu::RenderPipeline,
+    pub copy: wgpu::RenderPipeline,
 }
 
 impl Filter {
@@ -234,7 +244,7 @@ struct WayBack {
 pub struct TemporalAa {
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
-    copy: Filter,
+    finish: Finish,
     sampler: wgpu::Sampler,
     history: Option<[wgpu::TextureView; 2]>,
     size: (u32, u32),
@@ -245,6 +255,11 @@ pub struct TemporalAa {
 impl TemporalAa {
     /// With an empty history.
     pub fn new(gpu: &Gpu) -> Self {
+        Self::sharpened(gpu, 0.0)
+    }
+
+    /// The same with a sharpness from 0 to 1.
+    pub fn sharpened(gpu: &Gpu, sharpness: f32) -> Self {
         let device = &gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("temporal"),
@@ -277,7 +292,7 @@ impl TemporalAa {
         Self {
             layout,
             pipeline,
-            copy: Filter::new(gpu),
+            finish: Finish::new(gpu, sharpness),
             sampler: smooth(device),
             history: None,
             size: (0, 0),
@@ -295,6 +310,10 @@ impl Upscaler for TemporalAa {
 
     fn always(&self) -> bool {
         true
+    }
+
+    fn set_sharpness(&mut self, gpu: &Gpu, sharpness: f32) {
+        self.finish.set(gpu, sharpness);
     }
 
     fn upscale(
@@ -358,14 +377,8 @@ impl Upscaler for TemporalAa {
             &history[to],
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         );
-        let copied = self.copy.group(gpu, &history[to]);
-        fill(
-            encoder,
-            &self.copy.copy,
-            &copied,
-            output,
-            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-        );
+        self.finish
+            .draw(gpu, encoder, &history[to], inputs.exposure, output);
         self.last = Some(to);
     }
 }

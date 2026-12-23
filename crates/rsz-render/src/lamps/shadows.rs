@@ -578,7 +578,9 @@ impl LampShadows {
             let steady = self.remembered.iter().any(|other| other.placed.same(&placed));
             candidates.push(Candidate {
                 weight: weight(&placed, Vec3::from_slice(&lamp.colour_radius)),
-                moves: !steady,
+                // a torch may stand still for a while; its single map is drawn in every frame, or its shadows would go and come again
+                // whenever it stops
+                moves: !steady || placed.narrow(),
                 placed,
                 place: None,
             });

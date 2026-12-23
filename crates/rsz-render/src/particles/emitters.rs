@@ -173,7 +173,13 @@ pub(crate) fn wishes<'a>(
         beside: [0.0; 2],
         arc: None,
     };
-    wishes.extend(emitters.iter().filter(|emitter| emitter.is_sound()).copied().map(plain));
+    wishes.extend(
+        emitters
+            .iter()
+            .filter(|emitter| emitter.is_sound())
+            .copied()
+            .map(plain),
+    );
     for arc in arcs.iter().filter(|arc| arc.is_sound()) {
         let strength = arc.strength.min(1.0);
         wishes.push(Wish {
@@ -199,7 +205,13 @@ pub(crate) fn wishes<'a>(
         let velocity = front * vehicle.speed;
         let length = (vehicle.size.x - 1.0).clamp(1.0, 200.0);
         let half = 0.5 * vehicle.size.y.clamp(1.0, 5.0);
-        let share = |value: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
+        let share = |value: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
         // hardly anything at a walking pace, all of it from 60 to 90 km/h on
         let wind = smoothstep(5.0, 22.0, speed);
         let by_length = length / 20.0;
@@ -280,13 +292,7 @@ mod tests {
         Passing {
             snow: 1.0,
             leaves: 1.0,
-            ..Passing::new(
-                1,
-                DVec3::ZERO,
-                Vec3::Z,
-                speed,
-                Vec3::new(21.0, 3.0, 4.0),
-            )
+            ..Passing::new(1, DVec3::ZERO, Vec3::Z, speed, Vec3::new(21.0, 3.0, 4.0))
         }
     }
 

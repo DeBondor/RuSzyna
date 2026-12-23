@@ -121,16 +121,14 @@ impl GrassKind {
         sane(self.density, 60.0).clamp(0.0, 4000.0) * if self.is_crop() { more.min(1.0) } else { more }
     }
 
-    /// Square metres of leaves on a square metre of a field drawn from a distance.
-    pub(crate) fn leaves(&self, more: f32, reach: &Reach, distance: f32) -> f32 {
+    /// Square metres of leaves on a square metre of a field.
+    pub(crate) fn leaves(&self, more: f32) -> f32 {
         let size = |value: f32, most: f32| sane(value, 0.0).clamp(0.0, most);
-        let thinned = reach.thinned(distance);
-        let wider = thinned.powf(-reach.widens);
         // a blade narrows to its tip
         let taper = if self.plant == Plant::Blade { 0.6 } else { 0.85 };
         let stalk = size(self.width, 0.5) * size(self.height, 5.0) * taper;
         let head = size(self.head_length, 1.0) * size(self.head_width, 0.5);
-        self.drawn_density(more) * thinned * wider * (stalk + head)
+        self.drawn_density(more) * (stalk + head)
     }
 
     /// The highest a plant can get.
@@ -385,14 +383,11 @@ mod tests {
         assert_eq!((reach.fades, reach.ends), (180.0, 200.0));
         assert_eq!(Reach::of(&meadow(), grass, 1.0), grass);
         assert!(crop.is_drawn(1.0) && !crop.is_drawn(0.0) && meadow().is_drawn(0.0));
-        let leaves = |kind: &GrassKind, more| kind.leaves(more, &grass, 0.0);
+        let leaves = |kind: &GrassKind, more| kind.leaves(more);
         assert!((leaves(&meadow(), 1.0) - 60.0 * 0.02 * 0.25 * 0.6).abs() < 1e-6);
         assert!((leaves(&meadow(), 3.0) / leaves(&meadow(), 1.0) - 3.0).abs() < 1e-5);
         assert_eq!(leaves(&crop, 3.0), leaves(&crop, 1.0), "of a crop there are never more");
         assert!((leaves(&crop, 0.5) / leaves(&crop, 1.0) - 0.5).abs() < 1e-6);
-        // fewer blades which are wider: at four times the distance a half is left
-        let ratio = meadow().leaves(1.0, &grass, 48.0) / leaves(&meadow(), 1.0);
-        assert!((ratio - 0.125_f32.sqrt()).abs() < 1e-5, "{ratio}");
         assert!((grass.fewer(0.125).thins - 3.0).abs() < 1e-5);
     }
 

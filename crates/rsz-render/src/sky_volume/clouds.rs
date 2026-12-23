@@ -191,6 +191,21 @@ impl Clouds {
     }
 }
 
+/// What the shade of a frame goes by.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Above {
+    /// Towards the sun or the moon.
+    pub sun: Vec3,
+    /// Place of the camera in the world.
+    pub camera: DVec3,
+    /// How far the wind has carried the clouds.
+    pub carried: DVec2,
+    /// Width of the land the map holds.
+    pub range: f32,
+    /// The clouds of the last frame were others.
+    pub cut: bool,
+}
+
 /// Where a map of the shade lies.
 #[derive(Clone, Copy, Debug)]
 struct Place {
@@ -262,16 +277,14 @@ impl Shade {
     }
 
     /// Goes on with the map, with `task` holding the sky of this frame. Returns where the one in use lies.
-    pub fn work(
-        &mut self,
-        to: &mut Doing<'_, '_>,
-        task: &Task,
-        sun: Vec3,
-        camera: DVec3,
-        carried: DVec2,
-        range: f32,
-        cut: bool,
-    ) -> Vec4 {
+    pub fn work(&mut self, to: &mut Doing<'_, '_>, task: &Task, above: &Above) -> Vec4 {
+        let Above {
+            sun,
+            camera,
+            carried,
+            range,
+            cut,
+        } = *above;
         let known = self.place(camera, carried, range).filter(|_| !cut);
         let whole = known.is_none();
         let rows = self.side.div_ceil(BANDS * 8) * 8;

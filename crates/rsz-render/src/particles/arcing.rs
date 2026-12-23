@@ -339,10 +339,7 @@ fn slide(
     }
     if ice > 0.45 && current > 5.0 {
         let level = (ice - 0.45) / 0.55;
-        let (load, pace) = (
-            (current / 1000.0).clamp(0.1, 1.0),
-            (speed / 25.0).clamp(0.2, 1.0),
-        );
+        let (load, pace) = ((current / 1000.0).clamp(0.1, 1.0), (speed / 25.0).clamp(0.2, 1.0));
         state.lasting = (level * (load * pace).sqrt()).clamp(0.0, 1.0);
     }
     if ice > 0.0 {
@@ -436,7 +433,9 @@ mod tests {
             current: 0.0,
             ..on_wire(0, 0.0)
         };
-        let struck: Vec<_> = (0..10).flat_map(|step| arcing.step(&[up(step)], 0.0, DT)).collect();
+        let struck: Vec<_> = (0..10)
+            .flat_map(|step| arcing.step(&[up(step)], 0.0, DT))
+            .collect();
         assert_eq!(struck.len(), 1);
         assert!((struck[0].strength - 0.08).abs() < 1e-6);
         let mut arcing = Arcing::new(3);
@@ -445,7 +444,12 @@ mod tests {
             current: 0.0,
             ..on_wire(step, 0.0)
         };
-        assert_eq!((0..10).map(|step| arcing.step(&[iced(step)], 0.0, DT).len()).sum::<usize>(), 0);
+        assert_eq!(
+            (0..10)
+                .map(|step| arcing.step(&[iced(step)], 0.0, DT).len())
+                .sum::<usize>(),
+            0
+        );
         // whoever is no longer there is forgotten
         arcing.step(&[], 0.0, DT);
         assert!(arcing.states.is_empty());
@@ -479,7 +483,9 @@ mod tests {
     fn it_flickers_thirty_times_a_second() {
         let level = |time: f64| flicker(5, time);
         assert_eq!(level(1.001), level(1.03));
-        let mut levels: Vec<f32> = (0..60).map(|tick| level((f64::from(tick) + 0.5) / 30.0)).collect();
+        let mut levels: Vec<f32> = (0..60)
+            .map(|tick| level((f64::from(tick) + 0.5) / 30.0))
+            .collect();
         assert!(levels.iter().all(|level| (0.55..=1.0).contains(level)));
         levels.sort_by(f32::total_cmp);
         levels.dedup();

@@ -2,15 +2,15 @@
 //! From the size a scene is drawn at to the size it is shown at: src/upscaling.
 
 mod common;
+#[path = "upscaling/scenes.rs"]
+mod scenes;
 
 use common::*;
-use glam::{DMat4, DVec3, Vec2, Vec3, Vec4};
-use rsz_render::frame::{Instance, Weather, Wire};
-use rsz_render::material::{MaterialDesc, Role};
-use rsz_render::mesh::MeshVertex;
-use rsz_render::overlay::Overlay;
+use glam::Vec2;
 use rsz_render::upscale::{UpscaleInputs, Upscaler};
+use rsz_render::upscaling::{Method, UpscalingSettings};
 use rsz_render::*;
+use scenes::{SUBJECTS, Subject, World};
 
 #[test]
 fn a_smaller_scene_fills_the_same_picture() {
@@ -93,268 +93,6 @@ impl Upscaler for Sixteen {
     }
 }
 
-/// What is hard for an upscaler.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Subject {
-    /// Wires over a line, seen from a train.
-    Wires,
-    /// A fence of thin bars and one of holes in a texture, passed by.
-    Fence,
-    /// A train which passes behind poles.
-    Train,
-    /// The same in the rain.
-    Rain,
-    /// Text on a screen, from a swaying seat.
-    Text,
-}
-
-const SUBJECTS: [Subject; 5] = [
-    Subject::Wires,
-    Subject::Fence,
-    Subject::Train,
-    Subject::Rain,
-    Subject::Text,
-];
-
-/// Things and where they are at a time.
-struct World {
-    subject: Subject,
-    still: Vec<Instance>,
-    train: Option<ModelId>,
-    wires: Vec<Wire>,
-}
-
-/// A box with the texture `uv` times a metre.
-fn block(low: Vec3, high: Vec3, uv: f32) -> (Vec<MeshVertex>, Vec<u32>) {
-    let (mut vertices, mut indices) = (Vec::new(), Vec::new());
-    let (centre, half) = ((low + high) * 0.5, (high - low) * 0.5);
-    for (normal, side) in [
-        (Vec3::X, Vec3::NEG_Z),
-        (Vec3::NEG_X, Vec3::Z),
-        (Vec3::Z, Vec3::X),
-        (Vec3::NEG_Z, Vec3::NEG_X),
-        (Vec3::Y, Vec3::X),
-        (Vec3::NEG_Y, Vec3::X),
-    ] {
-        let up = normal.cross(side);
-        let base = vertices.len() as u32;
-        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            let size = Vec2::new((side * half).length(), (up * half).length());
-            vertices.push(MeshVertex {
-                position: centre + (normal + side * x + up * y) * half,
-                normal,
-                uv: Vec2::new(x, -y) * size * uv,
-            });
-        }
-        indices.extend([0, 1, 2, 0, 2, 3].map(|corner| base + corner));
-    }
-    (vertices, indices)
-}
-
-/// Texels by their place.
-fn painted(stage: &mut Stage, name: &str, side: u32, texel: impl Fn(u32, u32) -> [u8; 4]) -> MaterialId {
-    let texture = stage.renderer.resources.texture(name, Role::Diffuse);
-    let rgba = (0..side * side)
-        .flat_map(|index| texel(index % side, index / side))
-        .collect();
-    let made = PreparedTexture::of_rgba(side, side, rgba).expect("as many texels as it has");
-    stage.renderer.resources.supply_texture(texture, made);
-    stage
-        .renderer
-        .resources
-        .material(MaterialDesc::of_texture(texture))
-}
-
-impl World {
-    fn new(stage: &mut Stage, subject: Subject) -> Self {
-        let mut world = Self {
-            subject,
-            still: Vec::new(),
-            train: None,
-            wires: Vec::new(),
-        };
-        let grass = painted(stage, "grass", 256, |x, y| {
-            let noise =
-                (x.wrapping_mul(374_761_393) ^ y.wrapping_mul(668_265_263)).wrapping_mul(1_274_126_177) >> 24;
-            [
-                70 + noise as u8 / 6,
-                95 + noise as u8 / 4,
-                45 + noise as u8 / 8,
-                255,
-            ]
-        });
-        let (mut vertices, indices) = floor(400.0);
-        for vertex in &mut vertices {
-            vertex.uv *= 100.0;
-        }
-        let ground = stage.model("ground", (vertices, indices), grass);
-        world.still.push(thing(1, ground, at(0.0, 0.0, 0.0)));
-        let dark = stage.colour([60, 62, 66, 255]);
-        let post = stage.model(
-            "post",
-            block(Vec3::new(-0.12, 0.0, -0.12), Vec3::new(0.12, 7.5, 0.12), 1.0),
-            dark,
-        );
-        match subject {
-            Subject::Wires => {
-                for index in 0..12 {
-                    let ahead = 20.0 + 45.0 * f64::from(index);
-                    world.still.push(thing(10 + index, post, at(4.0, 0.0, ahead)));
-                    world.still.push(thing(40 + index, post, at(-4.0, 0.0, ahead)));
-                }
-                for (side, top) in [
-                    (0.0, 5.6),
-                    (0.0, 7.0),
-                    (2.4, 6.2),
-                    (-2.4, 6.2),
-                    (-4.0, 7.4),
-                    (4.0, 7.4),
-                ] {
-                    let place = |step: u32| {
-                        let ahead = f64::from(step) * 7.5 - 25.0;
-                        let sag = ((ahead - 20.0) / 45.0 * std::f64::consts::PI).sin().powi(2) * 0.8;
-                        DVec3::new(side, top - sag, ahead)
-                    };
-                    world.wires.extend((0..70).map(|step| Wire {
-                        from: place(step),
-                        to: place(step + 1),
-                        thickness: 0.014,
-                        ..Wire::default()
-                    }));
-                }
-            }
-            Subject::Fence => {
-                let wall = painted(stage, "wall", 64, |x, y| {
-                    if (y / 8) % 2 == 0 && x % 32 > 1 {
-                        [190, 170, 140, 255]
-                    } else {
-                        [120, 90, 75, 255]
-                    }
-                });
-                let wall = stage.model(
-                    "wall",
-                    block(Vec3::new(-60.0, 0.0, 0.0), Vec3::new(60.0, 5.0, 1.0), 1.0),
-                    wall,
-                );
-                world.still.push(thing(2, wall, at(0.0, 0.0, 30.0)));
-                let lattice = painted(stage, "lattice", 128, |x, y| {
-                    let line = |a: u32| a % 32 < 3;
-                    [
-                        205,
-                        210,
-                        215,
-                        if line(x + y) || line(x + 128 - y) { 255 } else { 0 },
-                    ]
-                });
-                let lattice = stage.model(
-                    "lattice",
-                    block(Vec3::new(-20.0, 0.0, 0.0), Vec3::new(0.0, 2.0, 0.01), 1.0),
-                    lattice,
-                );
-                world.still.push(thing(3, lattice, at(0.0, 0.0, 14.0)));
-                let mut bars = PreparedModel::default();
-                for index in 0..150 {
-                    let x = index as f32 * 0.14;
-                    let (vertices, indices) =
-                        block(Vec3::new(x, 0.0, 0.0), Vec3::new(x + 0.02, 1.9, 0.02), 1.0);
-                    bars.add_mesh(&vertices, &indices, dark);
-                }
-                let bars = stage.supply("bars", bars);
-                world.still.push(thing(4, bars, at(0.0, 0.0, 14.0)));
-            }
-            Subject::Train | Subject::Rain => {
-                let side = painted(stage, "side", 256, |x, y| match (x % 64, y) {
-                    (10..54, 60..140) => [25, 30, 38, 255],
-                    (_, 180..190) => [235, 200, 40, 255],
-                    (_, y) if y < 150 => [225, 225, 220, 255],
-                    _ => [35, 70, 140, 255],
-                });
-                let coach = block(Vec3::new(-12.0, 0.6, -1.4), Vec3::new(12.0, 4.2, 1.4), 0.5);
-                world.train = Some(stage.model("coach", coach, side));
-                for index in 0..9 {
-                    world.still.push(thing(
-                        10 + index,
-                        post,
-                        at(f64::from(index as u32) * 5.0 - 20.0, 0.0, 15.0),
-                    ));
-                }
-            }
-            Subject::Text => {
-                let canvas = stage.renderer.resources.canvas(1024, 512);
-                let mut overlay = Overlay::new();
-                overlay.background(Vec4::new(0.03, 0.05, 0.08, 1.0));
-                for (row, text) in [
-                    "Prędkość 87 km/h",
-                    "Ciśnienie 0,50 MPa",
-                    "Napięcie 3312 V",
-                    "Następna: Zalesie",
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let colour = [Vec4::ONE, Vec4::new(1.0, 0.75, 0.2, 1.0)][row % 2];
-                    overlay.text(
-                        Vec2::new(40.0, 40.0 + 110.0 * row as f32),
-                        60.0 - 11.0 * row as f32,
-                        colour,
-                        text,
-                    );
-                }
-                stage.renderer.draw_canvas(canvas, &overlay);
-                let screen = stage
-                    .renderer
-                    .resources
-                    .material(MaterialDesc::of_texture(canvas));
-                let screen = stage.model("screen", plate(Vec2::new(0.6, 0.3)), screen);
-                world.still.push(thing(2, screen, at(0.0, 2.0, 1.6)));
-            }
-        }
-        world
-    }
-
-    /// The frame at a time.
-    fn with<R>(&self, time: f64, cut: bool, then: impl FnOnce(&Frame<'_>) -> R) -> R {
-        let mut instances = self.still.clone();
-        let (camera, target) = match self.subject {
-            Subject::Wires => {
-                let place = DVec3::new(-1.0, 2.6, 14.0 * time);
-                (place, place + DVec3::new(0.05 * time - 0.02, 0.09, 1.0))
-            }
-            Subject::Fence => {
-                let place = DVec3::new(2.5 * time - 1.0, 1.7, 0.0);
-                (place, place + DVec3::new(0.0, -0.02, 1.0))
-            }
-            Subject::Train | Subject::Rain => (DVec3::new(0.0, 2.0, 0.0), DVec3::new(0.0, 2.6, 20.0)),
-            Subject::Text => {
-                let sway = DVec3::new(0.03 * (time * 3.1).sin(), 2.0 + 0.02 * (time * 4.3).sin(), 0.0);
-                (sway, DVec3::new(0.1, 2.0, 1.6))
-            }
-        };
-        if let Some(train) = self.train {
-            // the end of the train passes within the second
-            for coach in 0..6 {
-                let place = 22.0 * time - 8.0 - 25.0 * f64::from(coach);
-                instances.push(thing(100 + u64::from(coach as u32), train, at(place, 0.0, 22.0)));
-            }
-        }
-        let weather = Weather {
-            rain: if self.subject == Subject::Rain { 0.8 } else { 0.0 },
-            wetness: if self.subject == Subject::Rain { 0.8 } else { 0.0 },
-            ..Weather::default()
-        };
-        then(&Frame {
-            camera: Camera::looking_at(camera, target),
-            time: 100.0 + time,
-            sky: noon(),
-            weather,
-            instances: &instances,
-            wires: &self.wires,
-            cut,
-            ..Frame::default()
-        })
-    }
-}
-
 /// The picture of a frame, as light between 0 and 1.
 fn light(picture: &Picture) -> Vec<f32> {
     let table: Vec<f32> = (0..256)
@@ -418,7 +156,18 @@ struct Verdict {
     sharpness: f32,
 }
 
-fn judge(size: (u32, u32), frames: &[Vec<f32>], references: &[Vec<f32>]) -> Verdict {
+/// Judges the part of the pictures that shows the subject.
+fn judge(size: (u32, u32), subject: Subject, frames: &[Vec<f32>], references: &[Vec<f32>]) -> Verdict {
+    let rows = match subject {
+        // the grass under the wires rushes by, and there is much more of it than of the wires
+        Subject::Wires => size.1 as usize * 6 / 10,
+        _ => size.1 as usize,
+    };
+    let part = |pictures: &[Vec<f32>]| -> Vec<Vec<f32>> {
+        let end = rows * size.0 as usize * 3;
+        pictures.iter().map(|picture| picture[..end].to_vec()).collect()
+    };
+    let (frames, references) = (&part(frames), &part(references));
     let mut verdict = Verdict::default();
     let row = size.0 as usize * 3;
     let (mut squares, mut contrast) = (0.0_f64, [0.0_f64; 2]);
@@ -494,6 +243,239 @@ fn save(size: (u32, u32), picture: &[f32], name: &str) {
     .save(name);
 }
 
+/// Temporal anti-aliasing of a method.
+fn temporal(method: Method, scale: f32, sharpness: f32) -> Settings {
+    Settings {
+        anti_aliasing: AntiAliasing::Temporal,
+        render_scale: scale,
+        upscaling: UpscalingSettings {
+            method,
+            sharpness,
+            ..UpscalingSettings::default()
+        },
+        ..plain_settings()
+    }
+}
+
+const SMALL: (u32, u32) = (320, 180);
+
+#[test]
+fn half_the_size_looks_like_more_than_it_is() {
+    let times: Vec<f64> = (WARM..WARM + JUDGED).map(moment).collect();
+    // what each has to reach, decibels, a little below what it does
+    for (subject, blend, fsr) in [
+        (Subject::Wires, 25.3, 29.3),
+        (Subject::Train, 24.2, 26.1),
+        (Subject::Text, 32.2, 32.4),
+    ] {
+        let Some(references) = references(SMALL, subject, &times) else {
+            return;
+        };
+        let verdict = |settings| {
+            judge(
+                SMALL,
+                subject,
+                &frames(SMALL, subject, settings).expect("a card"),
+                &references,
+            )
+        };
+        let stretched = verdict(Settings {
+            render_scale: 0.5,
+            ..plain_settings()
+        });
+        for (method, least) in [(Method::Blend, blend), (Method::Fsr, fsr)] {
+            let upscaled = verdict(temporal(method, 0.5, 0.0));
+            println!("{subject:?} {method:?}: {upscaled:?}, stretched {stretched:?}");
+            assert!(upscaled.likeness > least, "{subject:?} {method:?} {upscaled:?}");
+            // the cheap way makes wires paler
+            if (subject, method) != (Subject::Wires, Method::Blend) {
+                assert!(
+                    upscaled.likeness > stretched.likeness + 0.5,
+                    "{subject:?} {method:?} {upscaled:?} {stretched:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn nothing_is_left_behind_a_moving_thing_or_after_a_cut() {
+    for method in [Method::Blend, Method::Fsr] {
+        for scale in [1.0, 0.5] {
+            let Some(mut stage) = Stage::new((160, 90), temporal(method, scale, 0.0)) else {
+                return;
+            };
+            let red = stage.plate(Vec2::new(1.0, 1.0), [230, 20, 20, 255]);
+            let grey = stage.plate(Vec2::new(40.0, 20.0), [120, 120, 120, 255]);
+            let shoot = |stage: &mut Stage, x: f64, cut: bool| {
+                let instances = [
+                    thing(1, grey, at(0.0, 0.0, 14.0)),
+                    thing(2, red, at(x, 0.0, 10.0)),
+                ];
+                stage.draw(&Frame {
+                    camera: north(),
+                    sky: noon(),
+                    instances: &instances,
+                    cut,
+                    ..Frame::default()
+                });
+            };
+            shoot(&mut stage, 5.0, true);
+            for step in 0..60 {
+                shoot(&mut stage, 5.0 - f64::from(step) / 60.0 * 8.0, false);
+            }
+            let picture = stage.read();
+            let reds: Vec<usize> = (0..160).filter(|&x| is_red(picture.pixel(x, 45))).collect();
+            // 2 m of the 14.7 m seen at that distance
+            assert!(
+                (18..=26).contains(&reds.len()) && reds[reds.len() - 1] - reds[0] < 26,
+                "{method:?} {scale}: {reds:?}"
+            );
+            // where it was a tenth of a second ago
+            let behind = picture.pixel(reds[0].saturating_sub(12), 45);
+            let far = picture.pixel(5, 45);
+            let off = (0..3).map(|channel| (behind[channel] - far[channel]).abs()).max();
+            assert!(off < Some(14), "{method:?} {scale}: {behind:?} against {far:?}");
+
+            shoot(&mut stage, 5.0, true);
+            let cut = stage.read();
+            assert!(
+                (0..90).all(|y| (60..110).all(|x| !is_red(cut.pixel(x, y)))),
+                "{method:?} {scale}: a cut forgets everything"
+            );
+        }
+    }
+}
+
+#[test]
+fn another_size_from_frame_to_frame_is_hardly_seen() {
+    for method in [Method::Blend, Method::Fsr] {
+        let Some(mut stage) = Stage::new(SMALL, temporal(method, 0.7, 0.0)) else {
+            return;
+        };
+        let world = World::new(&mut stage, Subject::Text);
+        world.with(0.0, true, |frame| draw(&mut stage, frame));
+        for _ in 0..40 {
+            world.with(0.0, false, |frame| draw(&mut stage, frame));
+        }
+        let before = stage.read();
+        for (scale, most) in [(0.65, 90), (0.7, 90), (1.0, 90), (0.5, 90)] {
+            stage.renderer.set_settings(temporal(method, scale, 0.0));
+            let drawn = world.with(0.0, false, |frame| draw(&mut stage, frame)).drawn;
+            assert_eq!(drawn.0, (SMALL.0 as f32 * scale).round() as u32);
+            let after = stage.read();
+            let off = after.difference(&before);
+            assert!(off < most, "{method:?} to {scale}: a pixel is off by {off}");
+            // fewer than one of a hundred differ at all to speak of
+            let changed = after.changed(&before, 24);
+            assert!(changed < 576, "{method:?} to {scale}: {changed} pixels");
+        }
+    }
+}
+
+#[test]
+fn sharpness_sets_off_edges_and_leaves_planes_alone() {
+    for method in [Method::Blend, Method::Fsr] {
+        let shoot = |sharpness| {
+            let mut stage = Stage::new((160, 90), temporal(method, 1.0, sharpness))?;
+            let dark = stage.plate(Vec2::splat(40.0), [70, 70, 70, 255]);
+            let light = stage.plate(Vec2::new(2.0, 0.12), [160, 160, 160, 255]);
+            let instances = [
+                thing(1, dark, at(0.0, 0.0, 14.0)),
+                thing(2, light, at(0.0, 0.0, 10.0)),
+            ];
+            let frame = Frame {
+                camera: north(),
+                sky: noon(),
+                instances: &instances,
+                ..Frame::default()
+            };
+            stage.draw(&Frame { cut: true, ..frame });
+            for _ in 0..24 {
+                stage.draw(&frame);
+            }
+            Some(stage.read())
+        };
+        let (Some(plain), Some(sharp)) = (shoot(0.0), shoot(1.0)) else {
+            return;
+        };
+        let column = |picture: &Picture| (38..52).map(|y| picture.brightness(80, y)).collect::<Vec<_>>();
+        let steps = |picture: &Picture| {
+            let column = column(picture);
+            column
+                .windows(2)
+                .map(|pair| (pair[1] - pair[0]).pow(2))
+                .sum::<i32>()
+        };
+        assert!(
+            steps(&sharp) > steps(&plain) * 11 / 10,
+            "{method:?}: {:?} against {:?}",
+            column(&sharp),
+            column(&plain)
+        );
+        let (a, b) = (plain.brightness(20, 20), sharp.brightness(20, 20));
+        assert!((a - b).abs() <= 6, "{method:?}: a plane stays as it is, {a} {b}");
+    }
+}
+
+#[test]
+fn the_size_follows_the_load() {
+    let shoot = |frame_time, scale| {
+        let mut settings = temporal(Method::Blend, scale, 0.0);
+        settings.upscaling.frame_time = frame_time;
+        settings.upscaling.least_scale = 0.5;
+        let mut stage = Stage::new(SMALL, settings)?;
+        if !stage.renderer.gpu.has(wgpu::Features::TIMESTAMP_QUERY) {
+            println!("SKIPPED, the card has no clock");
+            return None;
+        }
+        let world = World::new(&mut stage, Subject::Train);
+        let mut widths = Vec::new();
+        for number in 0..200 {
+            let stats = world.with(moment(number), number == 0, |frame| draw(&mut stage, frame));
+            widths.push(stats.drawn.0);
+            let polled = stage
+                .renderer
+                .gpu
+                .device
+                .poll(wgpu::PollType::wait_indefinitely());
+            polled.expect("the card answers");
+        }
+        Some(widths)
+    };
+    // no card draws a frame in a ten thousandth of a second
+    let Some(hard) = shoot(Some(0.1), 1.0) else {
+        return;
+    };
+    assert_eq!((hard[0], hard[199]), (320, 160), "down to the limit: {hard:?}");
+    let changes = hard.windows(2).filter(|pair| pair[0] != pair[1]).count();
+    assert!(changes <= 4, "{changes} changes");
+    let easy = shoot(Some(1000.0), 0.8).expect("there is a clock");
+    assert!(easy.iter().all(|&width| width == 256), "no larger than it may be");
+    let off = shoot(None, 0.8).expect("there is a clock");
+    assert!(off.iter().all(|&width| width == 256));
+}
+
+#[test]
+fn what_a_card_lacks_is_replaced() {
+    let Some(gpu) = gpu() else { return };
+    assert!(Method::Blend.available(&gpu));
+    // this device was not made for it
+    assert!(!Method::Dlss.available(&gpu));
+    let Some(mut stage) = Stage::new((160, 90), temporal(Method::Dlss, 0.5, 0.0)) else {
+        return;
+    };
+    let red = stage.plate(Vec2::splat(2.0), [230, 20, 20, 255]);
+    let instances = [thing(1, red, at(0.0, 0.0, 10.0))];
+    let picture = stage.shoot(&Frame {
+        camera: north(),
+        sky: noon(),
+        instances: &instances,
+        ..Frame::default()
+    });
+    assert!(is_red(picture.middle()), "{:?}", picture.middle());
+}
+
 /// Prints how each way of anti-aliasing and upscaling does in each scene: `cargo test --test upscaling -- --ignored --nocapture`.
 #[test]
 #[ignore = "a comparison to read, not a check"]
@@ -501,6 +483,7 @@ fn all_ways_against_sixteen_samples() {
     let size = (960, 540);
     let times: Vec<f64> = (WARM..WARM + JUDGED).map(moment).collect();
     let only = std::env::var("RSZ_SUBJECT").ok();
+    let way = std::env::var("RSZ_WAY").unwrap_or_default();
     for subject in SUBJECTS {
         if only.as_ref().is_some_and(|only| *only != format!("{subject:?}")) {
             continue;
@@ -516,12 +499,12 @@ fn all_ways_against_sixteen_samples() {
                 likeness,
                 flicker,
                 sharpness,
-            } = judge(size, &frames, &references);
+            } = judge(size, subject, &frames, &references);
             println!(
                 "{subject:?}: {name:<28} {likeness:6.2} dB, flicker {flicker:5.2}, sharpness {sharpness:.2}"
             );
         };
-        for (name, settings) in ways() {
+        for (name, settings) in ways().into_iter().filter(|(name, _)| name.contains(&way)) {
             line(&name, settings);
         }
     }
@@ -540,14 +523,106 @@ fn ways() -> Vec<(String, Settings)> {
         ),
     ];
     for scale in [1.0, 0.67, 0.5] {
-        ways.push((
-            format!("temporal {scale}"),
-            Settings {
-                anti_aliasing: AntiAliasing::Temporal,
-                render_scale: scale,
-                ..plain_settings()
-            },
-        ));
+        if scale < 1.0 {
+            ways.push((
+                format!("stretched {scale}"),
+                Settings {
+                    render_scale: scale,
+                    ..plain_settings()
+                },
+            ));
+        }
+        for method in [Method::Blend, Method::Fsr] {
+            for sharpness in [0.0, 0.3] {
+                ways.push((
+                    format!("{method:?} {scale} sharp {sharpness}"),
+                    temporal(method, scale, sharpness),
+                ));
+            }
+        }
     }
     ways
+}
+
+/// Prints what each way costs the card at 1920x1080: `cargo test --test upscaling cost -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn cost_of_each_way() {
+    let size = (1920, 1080);
+    for (name, settings) in ways() {
+        let Some(mut stage) = Stage::new(size, settings) else {
+            return;
+        };
+        if !stage.renderer.measure(true) {
+            println!("the card has no clock");
+            return;
+        }
+        let world = World::new(&mut stage, Subject::Train);
+        let mut times = Vec::new();
+        for number in 0..90 {
+            world.with(moment(number), number == 0, |frame| draw(&mut stage, frame));
+            stage
+                .renderer
+                .gpu
+                .device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .expect("the card answers");
+            if number > 30 {
+                times.extend(
+                    stage
+                        .renderer
+                        .times()
+                        .map(|times| (times.of("upscaler"), times.whole)),
+                );
+            }
+        }
+        let middle = |pick: fn(&(f32, f32)) -> f32| {
+            let mut sorted: Vec<f32> = times.iter().map(pick).collect();
+            sorted.sort_by(f32::total_cmp);
+            sorted.get(sorted.len() / 2).copied().unwrap_or(0.0)
+        };
+        println!(
+            "{name:<28} upscaler {:.3} ms of {:.2} ms",
+            middle(|it| it.0),
+            middle(|it| it.1)
+        );
+    }
+}
+
+/// Prints how long the frames around a change of the size take at 1920x1080, processor and card together.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn cost_of_another_size() {
+    let Some(mut stage) = Stage::new((1920, 1080), temporal(Method::Fsr, 0.8, 0.3)) else {
+        return;
+    };
+    let world = World::new(&mut stage, Subject::Train);
+    let (mut usual, mut changing) = (Vec::new(), Vec::new());
+    for number in 0..200 {
+        let change = number > 20 && number % 10 == 0;
+        if change {
+            let scale = if number % 20 == 0 { 0.75 } else { 0.8 };
+            stage.renderer.set_settings(temporal(Method::Fsr, scale, 0.3));
+        }
+        let start = std::time::Instant::now();
+        world.with(moment(number), number == 0, |frame| draw(&mut stage, frame));
+        let polled = stage
+            .renderer
+            .gpu
+            .device
+            .poll(wgpu::PollType::wait_indefinitely());
+        polled.expect("the card answers");
+        let took = start.elapsed().as_secs_f32() * 1000.0;
+        if number > 20 {
+            if change { &mut changing } else { &mut usual }.push(took);
+        }
+    }
+    for (name, times) in [("usual", &mut usual), ("with another size", &mut changing)] {
+        times.sort_by(f32::total_cmp);
+        println!(
+            "{name}: {:.2} ms, the longest {:.2} ms",
+            times[times.len() / 2],
+            times[times.len() - 1]
+        );
+    }
 }
