@@ -1,6 +1,6 @@
 [package]
 name = "rsz-model"
-description = "3D models: .e3d and .t3d as plain data"
+description = "3D models: .e3d, .t3d and .ng3d as plain data, and what makes them move"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,6 +15,8 @@ rsz-text.workspace = true
 thiserror.workspace = true
 bytemuck.workspace = true
 serde.workspace = true
+# unpacks the sections of .ng3d files; the only decoder of zstd without C
+ruzstd = "0.9.1"
 
 [dev-dependencies]
 proptest.workspace = true

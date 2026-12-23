@@ -134,7 +134,7 @@ impl Model {
 }
 
 /// Tells a file which isn't there from one which can't be opened.
-fn open<T>(path: &str, opened: io::Result<T>) -> Result<Option<T>, LoadError> {
+pub(crate) fn open<T>(path: &str, opened: io::Result<T>) -> Result<Option<T>, LoadError> {
     match opened {
         Ok(file) => Ok(Some(file)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),

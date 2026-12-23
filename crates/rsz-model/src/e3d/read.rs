@@ -36,7 +36,7 @@ pub fn read(
         indices: 0,
     };
     let model = file.model()?;
-    file.odd.report(&file);
+    file.odd.report(name, diagnostics);
     Ok(model)
 }
 
@@ -293,27 +293,26 @@ pub(crate) fn light_cones(falloff: f32, hotspot: f32) -> (f32, f32) {
 
 /// Counts what is odd, so that one line can tell about all submodels it was seen in.
 #[derive(Default)]
-struct Odd {
+pub(crate) struct Odd {
     list: Vec<(Severity, &'static str, String, usize)>,
 }
 
 impl Odd {
-    fn note(&mut self, severity: Severity, what: &'static str, submodel: &str) {
+    pub(crate) fn note(&mut self, severity: Severity, what: &'static str, submodel: &str) {
         match self.list.iter_mut().find(|(_, known, ..)| *known == what) {
             Some((.., count)) => *count += 1,
             None => self.list.push((severity, what, submodel.to_owned(), 1)),
         }
     }
 
-    fn report(&self, file: &File<'_>) {
+    pub(crate) fn report(&self, file: &str, diagnostics: &Diagnostics) {
         for (severity, what, first, count) in &self.list {
             let others = match count - 1 {
                 0 => String::new(),
                 others => format!(" (and {others} more)"),
             };
             let message = format!("submodel \"{first}\"{others}: {what}");
-            file.diagnostics
-                .report(*severity, Location::new(file.name, 0), message);
+            diagnostics.report(*severity, Location::new(file, 0), message);
         }
     }
 }
@@ -408,9 +407,6 @@ impl File<'_> {
                 .note(Severity::Info, "normals aren't of unit length", &name);
             normals = Normals::Normalize;
         }
-        let vehicle = self.options.role == Role::Vehicle;
-        // the lit part of a lamp lies where the dark one does
-        let lit = name.starts_with("Light_On") || (vehicle && name.ends_with("_on"));
         let mut submodel = Submodel::new(name, kind);
         submodel.animation = Animation::from_code(record.animation());
         submodel.animated = animated || (self.options.moves)(&submodel.name);
@@ -420,11 +416,7 @@ impl File<'_> {
         submodel.passes = passes;
         submodel.ambient = record.ambient().truncate();
         submodel.diffuse = record.diffuse().truncate();
-        submodel.specular = record.specular().truncate().clamp(Vec3::ZERO, Vec3::ONE);
-        if submodel.name == "cien" {
-            // the flat shadows of old models must not shine
-            submodel.specular = Vec3::ZERO;
-        }
+        submodel.specular = record.specular().truncate();
         if matches!(submodel.kind, Kind::Light(_)) {
             submodel.diffuse /= record.power().1;
         }
@@ -432,7 +424,7 @@ impl File<'_> {
         submodel.light_level = record.emission().w;
         submodel.min_distance_squared = record.min_distance_squared();
         submodel.max_distance_squared = record.max_distance_squared();
-        submodel.visible = !lit;
+        follow_name(&mut submodel, self.options.role);
         Ok(submodel)
     }
 
@@ -521,25 +513,12 @@ impl File<'_> {
                 }
             },
         };
-        let by_skin = (0..Skin::COUNT as u32).find(|skin| flags & flag::SKIN << skin != 0);
-        let passes = match (flags & flag::OPAQUE != 0, flags & flag::TRANSLUCENT != 0) {
-            (true, true) => Passes::Both,
-            (true, false) => Passes::Opaque,
-            (false, true) => Passes::Translucent,
-            (false, false) => match (by_skin.and_then(|skin| Skin::numbered(skin + 1)), &surface) {
-                (Some(skin), _) => Passes::BySkin(skin),
-                (None, Surface::Material(_)) => Passes::ByMaterial,
-                (None, Surface::Colour) if record.texture() > 0 => Passes::Opaque,
-                (None, _) => Passes::None,
-            },
-        };
-        match kind {
-            Kind::Group | Kind::Text => (surface, Passes::None),
-            Kind::Stars(_) => (Surface::Material("stars".into()), Passes::Opaque),
-            // the glare of a light is translucent, which files older than the glare don't know
-            Kind::Light(_) if passes == Passes::Opaque => (surface, Passes::Both),
-            Kind::Light(_) | Kind::Mesh(_) => (surface, passes),
-        }
+        let passes = passes_of(flags).unwrap_or(match &surface {
+            Surface::Material(_) => Passes::ByMaterial,
+            Surface::Colour if record.texture() > 0 => Passes::Opaque,
+            Surface::Colour | Surface::Skin(_) => Passes::None,
+        });
+        look_of(kind, surface, passes)
     }
 
     fn kind(&mut self, number: usize, record: Record<'_>, name: &str) -> Result<Kind, Error> {
@@ -701,6 +680,39 @@ impl File<'_> {
     }
 }
 
+/// In which passes a submodel with these flags is drawn, `None` if they don't say.
+pub(crate) fn passes_of(flags: u32) -> Option<Passes> {
+    let by_skin = (0..Skin::COUNT as u32).find(|skin| flags & flag::SKIN << skin != 0);
+    match (flags & flag::OPAQUE != 0, flags & flag::TRANSLUCENT != 0) {
+        (true, true) => Some(Passes::Both),
+        (true, false) => Some(Passes::Opaque),
+        (false, true) => Some(Passes::Translucent),
+        (false, false) => Some(Passes::BySkin(Skin::numbered(by_skin? + 1)?)),
+    }
+}
+
+/// What a submodel of the kind is covered with and when it is drawn, whatever the file says.
+pub(crate) fn look_of(kind: &Kind, surface: Surface, passes: Passes) -> (Surface, Passes) {
+    match kind {
+        Kind::Group | Kind::Text => (surface, Passes::None),
+        Kind::Stars(_) => (Surface::Material("stars".into()), Passes::Opaque),
+        // the glare of a light is translucent, which files older than the glare don't know
+        Kind::Light(_) if passes == Passes::Opaque => (surface, Passes::Both),
+        Kind::Light(_) | Kind::Mesh(_) => (surface, passes),
+    }
+}
+
+/// What the name of a submodel says of it.
+pub(crate) fn follow_name(submodel: &mut Submodel, role: Role) {
+    let name = submodel.name.as_str();
+    // the lit part of a lamp lies where the dark one does
+    let lit = name.starts_with("Light_On") || (role == Role::Vehicle && name.ends_with("_on"));
+    submodel.visible = !lit;
+    // the flat shadows of old models must not shine
+    let shines = if name == "cien" { 0.0 } else { 1.0 };
+    submodel.specular = submodel.specular.clamp(Vec3::ZERO, Vec3::ONE) * shines;
+}
+
 /// What a submodel refers to, checked to be there.
 fn range(
     submodel: usize,
@@ -733,7 +745,7 @@ fn check_total(what: &'static str, total: usize, available: usize) -> Result<(),
 }
 
 /// The triangles of a strip or a fan.
-fn triangles_of(primitive: i32, indices: &[u32]) -> Vec<u32> {
+pub(crate) fn triangles_of(primitive: i32, indices: &[u32]) -> Vec<u32> {
     let mut triangles = Vec::with_capacity(indices.len().saturating_mul(3));
     for (at, window) in indices.windows(3).enumerate() {
         triangles.extend(match primitive {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The 3D models of MaSzyna as plain data: binary `.e3d` and text `.t3d` files give a [`Model`], a tree of [`Submodel`]s;
-//! `.mat` files give a [`MaterialFile`]. Nothing here draws, and nothing touches the disk but through [`rsz_text::Files`].
+//! `.mat` files give a [`MaterialFile`]. The `.ng3d` files of the development version of the original give a model with what
+//! moves it, see [`eu07m`] and [`rig`]. Nothing here draws, and nothing touches the disk but through [`rsz_text::Files`].
 //!
 //! ```
 //! use rsz_model::{LoadOptions, Model};
@@ -30,11 +31,13 @@
 mod animation;
 mod bounds;
 pub mod e3d;
+pub mod eu07m;
 mod geometry;
 mod load;
 mod material;
 mod model;
 mod parts;
+pub mod rig;
 pub mod t3d;
 mod tree;
 

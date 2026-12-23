@@ -27,7 +27,7 @@ mod write;
 mod tests;
 
 pub use read::read;
-pub(crate) use read::{affine, light_cones, scale_of};
+pub(crate) use read::{Odd, affine, follow_name, light_cones, look_of, passes_of, scale_of, triangles_of};
 pub use write::{Precision, WriteError, write};
 
 use thiserror::Error;
@@ -136,7 +136,7 @@ mod kind {
 }
 
 /// The flags of a submodel which matter. The others are worked out as the model is loaded.
-mod flag {
+pub(crate) mod flag {
     /// The first of four: drawn by the alpha channel of a skin.
     pub const SKIN: u32 = 0x1;
     pub const OPAQUE: u32 = 0x10;
