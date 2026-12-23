@@ -3,6 +3,8 @@
 
 mod details;
 
+use self::details::document_name;
+
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
