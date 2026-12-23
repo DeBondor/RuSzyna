@@ -2,7 +2,8 @@
 
 The tracks, roads, rivers and overhead wires of a scenery, joined into one world, and the movement along them. Ported from
 `world/Segment.cpp`, `Track.cpp`, `TrkFoll.cpp`, `TrackUneven.cpp`, `TrackBuckle.cpp`, `Traction.cpp` and `TractionPower.cpp`
-of MaSzyna. The crate has no hidden state, runs no events and reads no files.
+of MaSzyna, with what stands beside the line (`TrackPoint*.cpp`, `EtcsBalise.cpp`, `vehicle/etcsroute.cpp`, `etcstrackside.cpp`)
+and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, runs no events and reads no files.
 
 - `Network` joins the tracks of a scenery by the places of their ends: plain tracks, switches, crossings, turntables, roads and
   water. It finds tracks by name and by place, throws switches with their blades, counts axles on insulated sections and
@@ -17,6 +18,13 @@ of MaSzyna. The crate has no hidden state, runs no events and reads no files.
 - `mesh` gives what is drawn as plain vertices: rails, blades, ballast, roads, shoulders and banks along the curve, wires as
   lines, and the places of the sleeper models.
 - `fork` and `buckle` have the formulas for vehicles on two ways of a switch and for rails in the heat.
+- `wayside`: the points of the train protection on their tracks (`TrackPoints`), the antennas of a vehicle which pass over them
+  (`Antennas`), and what a balise group or the radio block centre of the ETCS tells a train by the route set ahead (`Trackside`).
+- `road`: pieces of roads with lanes, junctions with priorities, level crossings, points where vehicles appear and vanish.
+  `Network::with_roads` lays the lanes as tracks after those of the scenery; `Roads::update` moves the `Traffic` on, and
+  `Roads::orders` is what a driver sees on a lane.
+- `check` finds suspicious tracks, `rails_across` those which lie across another one and hold it in the heat, `wire_shortfall` and
+  `WireAhead` how much short of a stop a train stays under the wire, `map_lines` and `map_marks` are the lines of the map.
 
 Geometry never changes, but for a turntable, a buckle and a track made for who ran off the rails. What changes is small and can
 be sent over a network: `Network::save` gives the tracks which differ from the scenery, `State::since` and `apply` a difference
@@ -39,6 +47,36 @@ wires.update(dt, &mut opened); // breakers of the substations
 
 `src/lib.rs` has a whole example which is compiled as a test. A `TrackId` is the number of a track among the tracks of the
 entries, and a `WireId` that of a wire among the wires.
+
+### Points and the ETCS
+
+```rust
+let points = TrackPoints::new(&network, wayside::track_points(&entries, &diagnostics), &names, &diagnostics);
+
+// after the axles have moved; `cab` is the one driven from
+for pass in antennas.follow(&network, &points, &front_axle, axles, reach, metres, cab, &mut run) {
+    let place = antennas.place(cab)?;
+    let ask = Ask { ahead: antenna_location, ..Ask::default() };
+    let side = Trackside { network: &network, points: &points, signs: &signs };
+    let point = &points.points()[pass.point];
+    let read = point.is_read(pass.along) && side.telegram(pass, place, &ask).is_some_and(|told| protection.read(&told));
+    events.extend(point.events(pass.along, read));
+}
+```
+
+`Signs` tells what the events ahead say at the moment; `rsz_events::Events::sign` has it. `Radio::poll` tells when the radio block
+centre sends something, `Trackside::radio_message` what.
+
+### Roads
+
+```rust
+let plan = RoadPlan::read(&entries, &diagnostics);
+let (mut network, roads) = Network::with_roads(&entries, &plan, &names, Settings::default(), &diagnostics);
+let (mut traffic, wanted) = Traffic::new(&roads, seed); // `wanted`: vehicles to be made for the spawn points
+
+roads.update(&mut traffic, &network, &vehicles, dt, &mut effects); // before the drivers decide
+let stop = roads.orders(&traffic, lane).any(|order| order.stop);
+```
 
 ## Order of a step
 
@@ -75,6 +113,29 @@ An axle with a search of the wire makes 2 to 8 million moves a second; a wire ou
 names another scenery for the test `named`. None of these sceneries has a crossing of roads, a turntable or models of sleepers:
 those are only tested on small layouts.
 
+What stands beside the lines is counted by a test of its own (`RSZ_SCENERY=all` with `RSZ_PART` 0 to 3 takes a quarter of all sceneries,
+about 3 minutes with the four side by side):
+
+```
+cargo test --release -p rsz-track --test wayside -- --ignored --nocapture
+```
+
+| | Galicja_poludnie | all 161 sceneries |
+| --- | --- | --- |
+| points of the train protection, new roads, junctions, points on roads | 0 | 0 |
+| rail tracks | 17 445 | 975 177 |
+| roads of the older kind | | 711 595, of which 786 crossings |
+| rail tracks with others lying across | 441, looked for in 1.6 s | 19 250 |
+| tracks the check finds suspicious | 381 | 6216: cant on a straight 4050, overturning 2037, cant too high 129, tight curve 5 |
+| curves without a speed limit it tells of, not defects | | 28 716 |
+| lines of the map | 18 687 with 78 036 points, 6 ms | 1 034 339 |
+| routes asked for, those which end at a signal at stop | 3256, 1401, in 41 ms | 183 148, 82 168 |
+
+As no scenery of the installation has points of the train protection or roads of the new kind, those are only tested on small layouts:
+cars drive for ten minutes each over a crossroads with and without priorities and around a small roundabout, with their middles never nearer than
+1.9 m (their bodies are not checked). The data of balise groups is compared with the original by the hash of what it writes.
+The ETCS was not run beside the original on a scenery.
+
 ## Kept from the original
 
 - The way along a curve is found from intervals of about 2 to 10 m. On a short track with unusual control points it is stretched
@@ -96,21 +157,25 @@ those are only tested on small layouts.
 - A broken pantograph ends the search for a wire at once. After 30 spans in one step a wire is looked for around it, where the
   original keeps the one reached with the height of the old one.
 
+- A track lying across a buckling one always holds it. The original knows such tracks only with its setting for cut rails.
+- An antenna past the end of the tracks waits there and comes back in time; that of the original loses the way it couldn't go.
+- A spawn point draws by a generator of its own from the seed of the session, so that every player has the same traffic.
+
 ## Missing
 
-- A scenery on a curved body (`world_geometry`): the ground is a plane.
+- A scenery on a curved body (`world_geometry`): the ground is a plane, for roads and points as well.
 - The new shapes of switches: blades by a table of shapes, cut rails, frogs, check rails, the shape of a movable nose
   (`RailCarve`, `RailPlan`, `RailLayer`, `RailCrossings`). Switches are drawn the older way. The state of a movable nose is there.
-- Sleepers made of parts with fastenings, buffer stops, blending of the ballast of two tracks (`TrackBlend`), and the checks of
-  tracks for the editor (`TrackCheck`).
+- Sleepers made of parts with fastenings, buffer stops, and blending of the ballast of two tracks (`TrackBlend`).
 - Catenary by types (`catenary_types`, `catenary_spans`, `catenary_power`). Wires which name a type are taken and drawn as plain
   ones. The colours of wires for the switched-off and the live ones.
-- The wind on wires is up to the caller, who gives `sway`; the formula is in rsz-dynamics.
-- `wire_shortfall` and `stops_under_wire` of `aiwire`: they are of the driver, and `is_covered` is what they need from here.
+- The wind on wires is up to the caller, who gives `sway`; the formula is in rsz-dynamics. `WireAhead` looks at still wires.
+- `stops_under_wire` of `aiwire`, which stops keep the pantograph under the wire: it is of the driver.
 - Loading and dropping parts of a world on the way: all tracks are joined at once.
-- Points of the train protection on a track (`TrackPoint`: SHP resonators and the like).
-- Junctions of roads with their lights and priorities, and the points road vehicles appear at (`Road.cpp`): roads here are what a
-  vehicle goes along.
-- Tracks lying across a buckling one don't hold it.
-- The picture of the way over a crossing a driver picks, and the lines of the map.
+- What is drawn of the new roads: surfaces, kerbs, markings, banks, the rails and posts of barriers, stop lines, crosswalks. All of it
+  has its data here (`RoadDefinition`, `JunctionDefinition::outline`, `Roads::barriers`, `StopLine`, `rough_lift`).
+- Traffic lights at junctions of roads: the original has none, only priorities.
+- What the editor of the original does with roads and points: laying them out, writing them back as text. Points of the train
+  protection, balise groups and barriers can be written.
+- The picture of the way over a crossing a driver picks, and the signs of the map (signals, switches, launchers).
 - Messages for the old multiplayer, the radio stop and sounds of switches: `Effect` and `Blades::moving` tell when.
