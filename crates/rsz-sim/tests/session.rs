@@ -247,7 +247,7 @@ fn a_train_changes_hands_without_a_jump() {
     }
     assert_eq!((changes, was_there), (2, false));
     // at 10 m/s a frame takes it 0.2 m
-    assert!(leap < 1.0, "it jumped by {leap} m");
+    assert!(leap < 0.35, "it jumped by {leap} m");
     assert!(
         play.simulation
             .driver(engine)
@@ -277,7 +277,9 @@ fn eight_people_and_four_trains_over_a_bad_line() {
         let cab = if index == 1 { 2 } else { 1 };
         play.take(index, engine, cab);
     }
-    // a fourth one sits down beside the first driver, and works the horn there
+    // the first driver lets others in, a fourth player sits down beside the first driver, and works the horn there
+    assert!(play.net.clients[0].session.open_train(true));
+    play.run(1.0);
     play.take(3, engines[0], 1);
     let horn = |phase| Action::cab(Command::HornLowActivate, phase);
     let blows = |simulation: &Simulation| {

@@ -126,7 +126,10 @@ impl Saved {
         look("drivers", self.drivers == other.drivers);
         look("traffic", self.traffic == other.traffic);
         look("scripts", self.scripts == other.scripts);
-        look("people", self.people == other.people);
+        for (one, other) in self.people.iter().zip(&other.people) {
+            look(&format!("a person: {one:?} and {other:?}"), one == other);
+        }
+        look("people", self.people.len() == other.people.len());
         look("doors", self.doors == other.doors);
         look("desks", self.desks == other.desks);
         look("animals", self.animals == other.animals);

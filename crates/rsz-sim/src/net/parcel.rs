@@ -219,9 +219,9 @@ impl Parcel {
         is_sound.then_some(parcel)
     }
 
-    /// The train goes on by so long as it did when it was sent \[s\]: it has been on its way.
-    pub fn go_on(&mut self, seconds: f64) {
-        let place = &mut self.train.place;
+    /// How far the train went by itself in so long since it was sent \[m\]: it has been on its way.
+    pub fn way_since(&self, seconds: f64) -> f64 {
+        let place = &self.train.place;
         // brakes don't bring it backwards
         let speed = place.speed;
         let time = if place.acceleration * speed < 0.0 {
@@ -229,7 +229,12 @@ impl Parcel {
         } else {
             seconds
         };
-        let way = time * (speed + 0.5 * place.acceleration * time);
+        time * (speed + 0.5 * place.acceleration * time)
+    }
+
+    /// The whole train is farther by this \[m\], as its first vehicle looks.
+    pub fn go_on(&mut self, way: f64) {
+        let place = &mut self.train.place;
         if !way.is_finite() || way == 0.0 {
             return;
         }

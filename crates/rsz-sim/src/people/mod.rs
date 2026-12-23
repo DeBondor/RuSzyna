@@ -359,6 +359,21 @@ impl Folk {
         if self.persons.is_empty() {
             return;
         }
+        // where somebody in a vehicle is depends on where that is now, also when nothing is known of it yet
+        let carrying: BTreeSet<VehicleId> = self
+            .people
+            .iter()
+            .filter_map(|(_, walker)| match walker.frame {
+                Frame::Vehicle(id) => Some(id),
+                Frame::World => None,
+            })
+            .collect();
+        for id in carrying {
+            self.give_vehicle(id, content, vehicles);
+            if let Some(motion) = motion_of(vehicles, id) {
+                self.world.set_motion(id, motion);
+            }
+        }
         let places = self.places();
         let mut near = BTreeSet::new();
         for vehicle in vehicles.vehicles() {

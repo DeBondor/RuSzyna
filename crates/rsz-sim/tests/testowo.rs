@@ -447,7 +447,7 @@ fn a_drive_is_logged_and_scored() {
     let mut simulation = begun(DRIVE);
     walker(&mut simulation);
     let engine = drive(&mut simulation);
-    let folder = tempfile::tempdir().expect("a folder");
+    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a folder");
     let begin = rsz_sim::record::Begin {
         player: PlayerId(0),
         folder: Some(folder.path().to_owned()),

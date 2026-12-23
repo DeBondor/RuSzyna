@@ -383,6 +383,27 @@ pub(super) fn pack(simulation: &Simulation, vehicle: VehicleId, at: f64) -> Opti
     Some(Parcel { at, train, drivers })
 }
 
+fn since(parcel: &Parcel, now: f64) -> f64 {
+    (now - parcel.at).clamp(0.0, 10.0)
+}
+
+/// How far a train of another machine is seen here ahead of the place in its parcel \[m\]. None if it isn't shown here, or somewhere else
+/// altogether.
+fn seen_ahead(simulation: &Simulation, parcel: &Parcel, now: f64) -> Option<f64> {
+    /// So old is what is shown at most, or a little more \[s\].
+    const OLDEST: f64 = 2.0;
+    let (id, _, sent) = parcel.train.vehicles.first()?;
+    let here = simulation.vehicles().vehicle(*id)?;
+    if !here.is_replica() {
+        return None;
+    }
+    // so short a way is as good as straight
+    let way = here.state.frame.position - sent.frame.position;
+    let seen = way.length().copysign(way.dot(sent.frame.front));
+    let wrong = (seen - parcel.way_since(since(parcel, now))).abs();
+    (wrong < 0.5 + OLDEST * parcel.train.place.speed.abs()).then_some(seen)
+}
+
 /// These vehicles move elsewhere from now on.
 pub(super) fn give_up(simulation: &mut Simulation, vehicles: &[VehicleId], told: &mut Told) {
     for id in vehicles {
@@ -393,6 +414,10 @@ pub(super) fn give_up(simulation: &mut Simulation, vehicles: &[VehicleId], told:
 
 /// A train goes on here from the state it had elsewhere `now - at` seconds ago. Without a state which makes sense it goes on as it was
 /// shown. Only these vehicles are taken of it.
+///
+/// What is shown of a train of another machine is a moment old, so that nothing about it has to be guessed. Taken over where it is by
+/// now it would leap ahead by that moment under the feet of those who ride in it. So it goes on from where it was seen here, and the
+/// other machines, which see it a little farther, make up for the difference bit by bit as for any other.
 pub(super) fn take(
     simulation: &mut Simulation,
     vehicles: &[VehicleId],
@@ -400,13 +425,16 @@ pub(super) fn take(
     now: f64,
     told: &mut Told,
 ) {
+    let seen = parcel
+        .as_ref()
+        .and_then(|parcel| seen_ahead(simulation, parcel, now));
     for id in vehicles {
         told.forget(*id);
         // one which moves here already takes the state all the same: it is of the machine which had it last
         simulation.rail.vehicles.set_replica(*id, true);
     }
     if let Some(mut parcel) = parcel {
-        parcel.go_on((now - parcel.at).clamp(0.0, 10.0));
+        parcel.go_on(seen.unwrap_or_else(|| parcel.way_since(since(&parcel, now))));
         let rail = &mut simulation.rail;
         let others: Vec<VehicleId> = parcel
             .train
