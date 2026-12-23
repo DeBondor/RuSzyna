@@ -13,17 +13,17 @@ use rsz_vehicle_def::fiz::TrainKind;
 use crate::support::folder;
 use crate::support::replay::{Column, replay};
 
-fn flag(on: bool) -> f64 {
+pub fn flag(on: bool) -> f64 {
     f64::from(u8::from(on))
 }
 
 /// A number in single precision as its shortest text reads, which is how the original wrote it down.
-fn single(number: f32) -> f64 {
+pub fn single(number: f32) -> f64 {
     number.to_string().parse().unwrap_or(f64::NAN)
 }
 
 /// All that part of a vehicle keeps, and the movement.
-const COLUMNS: &[Column] = &[
+pub const COLUMNS: &[Column] = &[
     ("Vel", |v| v.state.body.speed),
     ("travelSpeed", |v| v.state.body.velocity),
     ("accS", |v| v.state.body.acceleration),
@@ -167,7 +167,7 @@ const CHANCES: &[&str] = &["Couplers.0.broken", "Couplers.1.broken", "DamageFlag
 
 /// Gives a vehicle what the dice of the original gave it, the pressures of the released and of the fully braked pipe, and the
 /// air which comes of them.
-fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
+pub fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
     let of = |name: &str| value(name).unwrap_or_else(|| panic!("no {name}"));
     let definition = vehicle.definition().clone();
     let mut distributor = definition.brakes.make_distributor();
@@ -282,7 +282,8 @@ fn the_monitor_of_the_derailments() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn doors_of_every_kind() {
-    as_the_original("others_doors", 1e-9);
+    // of the numbers in single precision, two texts are as short now and then
+    as_the_original("others_doors", 1e-7);
 }
 
 #[test]
@@ -296,58 +297,26 @@ fn cabs_and_the_cable() {
 fn the_vigilance_devices() {
     as_the_original("others_vigilance", 1e-9);
 }
-// TMP
 #[test]
-#[ignore]
-fn tmp_values() {
-    let installation = folder("RSZ_MASZYNA_DIR").unwrap();
-    let results = folder("RSZ_REF_PHYSICS").unwrap();
-    let name = std::env::var("S").unwrap();
-    let who = std::env::var("W").unwrap();
-    let want = std::env::var("C").unwrap();
-    let from: f64 = std::env::var("F").unwrap().parse().unwrap();
-    let to: f64 = std::env::var("T").unwrap().parse().unwrap();
-    let mut scenario = crate::support::scenario::Scenario::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/reference/{name}.txt")));
-    let (mut rig, names) = scenario.rig(&installation);
-    let text = std::fs::read_to_string(results.join(format!("{name}.csv"))).unwrap();
-    let mut lines = text.lines();
-    let header: Vec<&str> = lines.next().unwrap().split(',').collect();
-    let id = names.iter().find(|n| n.0 == who).unwrap().1;
-    let rows: Vec<Vec<&str>> = lines.map(|l| l.split(',').collect::<Vec<_>>()).collect();
-    for row in rows.iter().take(names.len()) {
-        let v = names.iter().find(|n| n.0 == row[2]).unwrap().1;
-        as_drawn(rig.vehicle_mut(v), &|c| row[header.iter().position(|h| *h == c)?].parse().ok());
-    }
-    let ops = std::fs::read_to_string(results.join(format!("{name}.ops.csv"))).unwrap();
-    let ops: Vec<Vec<&str>> = ops.lines().skip(1 + scenario.done_before()).map(|l| l.split(',').collect()).collect();
-    let mut at = 0;
-    for frame in 0..=((to / scenario.frame.total()) as u64) {
-        for row in rows.iter().filter(|r| r[0].parse() == Ok(frame) && r[2] == who) {
-            let t: f64 = row[1].parse().unwrap();
-            if t < from { continue; }
-            print!("{t:.2}");
-            for c in want.split(',') {
-                let theirs = row[header.iter().position(|h| *h == c).unwrap()];
-                let ours = COLUMNS.iter().find(|x| x.0 == c).map(|x| (x.1)(rig.fleet.vehicle(id).unwrap()));
-                print!("  {c} {theirs} / {}", ours.unwrap_or(f64::NAN));
-            }
-            println!();
-        }
-        while at < ops.len() && ops[at][0].parse() == Ok(frame) {
-            let o = &ops[at];
-            at += 1;
-            let words: Vec<&str> = o[4].split_whitespace().collect();
-            if o[3] == "set" {
-                let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
-                scenario.change(&mut rig, o[2], &words);
-                continue;
-            }
-            let Some(v) = names.iter().find(|n| n.0 == o[2]) else { continue };
-            let r = crate::support::operations::operate(&mut rig, v.1, o[3], &words);
-            if o[2] == who { println!("{} {} {} -> {} / {r:?}", o[1], o[3], o[4], o[5]); }
-        }
-        rig.step(scenario.frame);
-    }
-    println!("{:?}", rig.fleet.take_unported());
-    if std::env::var("D").is_ok() { println!("{:#?}", rig.state(id)); }
+#[ignore = "needs a MaSzyna installation"]
+fn road_vehicles_make_wrecks_of_each_other() {
+    as_the_original("others_road", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn road_vehicles_with_the_old_collisions() {
+    compare("others_road_old", 1e-9, CHANCES);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn trains_push_each_other_off_the_track() {
+    as_the_original("others_pushed", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_same_with_the_physical_couplers() {
+    as_the_original("others_pushed_couplers", 1e-9);
 }

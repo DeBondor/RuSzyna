@@ -12,6 +12,7 @@ use rsz_vehicle_def::fiz::{Couplings, HandleKind, LocalBrakeKind, Start};
 use serde::{Deserialize, Serialize};
 
 use crate::air::state::{BrakeState, PipeKind};
+use crate::air::controls::table_pressure;
 use crate::air::{levers, load_setting};
 use crate::body::mass;
 use crate::commands::PendingCommand;
@@ -248,7 +249,7 @@ fn put_down(
     mass::compute_constants(definition, &mut state, None);
     load_setting::by_load(definition, &mut state);
     prepare_distributor(definition, &mut state);
-    place_handle(&mut state.air.brakes);
+    place_handle(definition, &mut state.air.brakes);
     // the driver of the original lets the independent brake go as the vehicle is put down
     state.air.brakes.levers.independent = 0.0;
     state
@@ -256,7 +257,7 @@ fn put_down(
 
 /// The handle of the driver's valve comes to where it was put, within its positions, as the original ends putting a vehicle down
 /// (`BrakeLevelSet`).
-fn place_handle(brakes: &mut BrakeState) {
+fn place_handle(definition: &VehicleDefinition, brakes: &mut BrakeState) {
     let wanted = f64::from(brakes.levers.handle);
     if brakes.levers.handle_smooth == wanted {
         return;
@@ -271,6 +272,7 @@ fn place_handle(brakes: &mut BrakeState) {
     levers.handle_smooth = placed;
     levers.handle_real = placed;
     levers.handle = placed.floor() as i32;
+    levers.table_pressure = table_pressure(definition, levers.handle);
 }
 
 fn coupler(definition: &VehicleDefinition, name: &str, end: End) -> CouplerState {

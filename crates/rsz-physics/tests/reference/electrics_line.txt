@@ -1,0 +1,50 @@
+title Power along the train: coaches heated by an electric and a diesel locomotive, units with their converters, and the wire dead, low and back
+duration 90
+every 5
+voltage 3300
+vehicle pkp/4e_v1/4e name=eu07 cab=1 ready=1
+vehicles 3 pkp/bdhpumn_v3/bdhpumn name=coach coupling=115 brake=P ready=1
+vehicle pkp/su45_v2/301d name=su45 cab=1 gap=3000 ready=1
+vehicles 2 pkp/bdhpumn_v3/bdhpumn name=car coupling=115 brake=P ready=1
+vehicle pkp/en57_v1/6baiv name=ra cab=1 gap=3000 ready=1
+vehicle pkp/en57_v1/6bsiii name=s coupling=1015 ready=1
+vehicle pkp/en57_v1/6bbiv name=rb coupling=1015 ready=1
+vehicle pkp/et41_v2/203e-a name=eta cab=1 gap=3000 ready=1
+vehicle pkp/et41_v2/203e-b name=etb coupling=183 ready=1
+vehicle pkp/impuls_v1/31we-a_pr name=impa cab=1 gap=3000 ready=1
+vehicle pkp/impuls_v1/31we-b_pr name=impb coupling=255 ready=1
+vehicle pkp/impuls_v1/31we-c_pr name=impc coupling=255 ready=1
+vehicle pkp/impuls_v1/31we-d_pr name=impd coupling=255 ready=1
+0 * Prepare
+14 eu07 HeatingSwitch on
+14 su45 HeatingSwitch on
+15 ra HeatingSwitch on
+15 impa HeatingSwitch on
+16 ra CompartmentLightsSwitch on
+16 impa CompartmentLightsSwitch on
+18..24/1 su45 IncMainCtrl 1
+26 voltage 0
+27 voltage 3300
+32 eu07 MainSwitch on
+32 eta MainSwitch on
+32 ra MainSwitch on
+32 impa MainSwitch on
+33 * ConverterSwitch on
+36 voltage 1850
+40 voltage 3900
+44 voltage 3300
+46 * Prepare
+56 coach2 HeatingSwitch off
+58 eu07 Dettach rear
+60..66/1 su45 DecMainCtrl 1
+62 ra OperatePantographsValve disable
+62 impa ConverterSwitch off
+66 eta BatterySwitch off
+68 eta BatterySwitch on
+70 ra OperatePantographsValve enable
+72 impa ConverterSwitch on
+74 su45 MainSwitch off
+76 eu07 RelayReset 255
+78 eu07 MainSwitch off local
+80 impa MainSwitch off local
+82 etb MainSwitch off local

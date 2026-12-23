@@ -13,6 +13,7 @@ use rsz_dynamics::induction_motor::InductionMotor;
 use rsz_physics::Vehicle;
 use rsz_physics::traction::circuits::CircuitState;
 use rsz_physics::traction::circuits::grouped::GroupedState;
+use rsz_vehicle_def::fiz::TrainKind;
 use support::folder;
 use support::replay::{Column, Outcome, replay};
 
@@ -246,6 +247,17 @@ pub fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
     pipe.reservoir.fill(pipe.pressure);
 }
 
+/// The same, and the valve of the independent brake which the original gives a diesel unit: only that of an electric one is
+/// faster there, and the air part makes it fast for both (see "Missing" in the README.md).
+fn with_the_valve_of_the_original(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
+    as_drawn(vehicle, value);
+    let definition = vehicle.definition();
+    let electric = definition.train_kind() == TrainKind::Emu;
+    let highest = definition.fiz.brakes.max_cylinder_pressure.local;
+    let valve = definition.brakes.make_independent_handle(highest, electric);
+    *vehicle.state.air.brakes.independent_handle = valve;
+}
+
 /// Does a scenario again and compares what the run wrote.
 fn against_the_original(scenario: &str) -> Option<Outcome> {
     let (Some(installation), Some(results)) = (folder("RSZ_MASZYNA_DIR"), folder("RSZ_REF_PHYSICS")) else {
@@ -262,7 +274,7 @@ fn against_the_original(scenario: &str) -> Option<Outcome> {
         .filter(|(name, _)| written.contains(name))
         .copied()
         .collect();
-    let outcome = replay(scenario, &scenarios, &results, &installation, &columns, as_drawn);
+    let outcome = replay(scenario, &scenarios, &results, &installation, &columns, with_the_valve_of_the_original);
     outcome.print(scenario);
     Some(outcome)
 }
@@ -313,6 +325,12 @@ fn generators_with_every_relay_of_the_shunting() {
 #[ignore = "needs a MaSzyna installation"]
 fn the_main_circuits_of_sm41_sp32_and_st43() {
     as_the_original("traction_circuits", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn an_sm31_on_part_of_its_motors_and_with_the_emergency_excitation() {
+    as_the_original("traction_emergency", 1e-9);
 }
 
 #[test]

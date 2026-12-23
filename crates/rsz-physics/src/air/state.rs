@@ -123,6 +123,9 @@ state! {
         pub handle_cap: f64,
         /// The position the driver's valve is heading for smoothly (`BrakeCtrlPosR`).
         pub handle_smooth: f64 = -2.0,
+        /// The pressure of the pipe the table of the definition has for the position of the handle, as it was last moved \[bar\]
+        /// (`actualPressure`): 0 of a handle still cut off as the vehicle was put down, whatever the table says.
+        pub table_pressure: f64,
         /// The independent brake, 0 to 1 (`LocalBrakePosA`).
         pub independent: f64,
         /// The independent brake asked for through the electropneumatic one of a unit, 0 to 1 (`LocalBrakePosAEIM`).

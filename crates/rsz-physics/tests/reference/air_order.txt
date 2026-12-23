@@ -1,0 +1,25 @@
+title The order of the vehicles: the locomotive in the middle and turned round, wagons turned round, another at the end, long steps
+step 0.025
+iterations 1
+duration 66
+every 10
+track friction=0.25
+vehicle pkp/437w_v1/437w_orion name=a1 brake=G speed=50 ready=1
+vehicle pkp/437w_v1/437w_orion name=a2 coupling=3 reversed=1 brake=G speed=50 ready=1
+vehicle pkp/11xa_v2/111a_okr name=a3 coupling=3 reversed=1 brake=P speed=50 ready=1
+vehicle pkp/et22_v3/201e name=loco coupling=3 cab=1 reversed=1 speed=50 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicle pkp/111arow_v1/111arow_v name=b1 coupling=35 brake=R speed=50 ready=1
+vehicle pkp/z1_v2/152a name=b2 coupling=35 reversed=1 brake=R speed=50 ready=1
+vehicles 4 db/rlmmp_v1/rlmmp name=c coupling=3 reversed=1 brake=G speed=50 ready=1
+vehicles 4 pkp/413s_v1/413s name=d coupling=3 brake=G speed=50 ready=1
+vehicle pkp/303e_v1/303e name=tail coupling=3 cab=0 speed=50 reservoir=9 mainpipe=9 pipe=5 ready=1
+0 loco BrakeLevelSet bh_RP
+8 loco BrakeLevelSet bh_MB
+16 loco BrakeLevelSet 3
+24 loco BrakeLevelSet bh_FS
+28 loco BrakeLevelSet bh_RP
+40 d2 AlarmChainSwitch on
+44 d2 AlarmChainSwitch off
+50 loco BrakeLevelSet bh_EB
+56 loco BrakeLevelSet bh_FS
+60 loco BrakeLevelSet bh_RP

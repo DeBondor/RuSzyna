@@ -28,6 +28,8 @@ pub mod relays;
 pub mod series;
 pub mod state;
 pub mod switches;
+#[cfg(test)]
+mod tests;
 
 use rsz_dynamics::induction_motor::InductionMotor;
 

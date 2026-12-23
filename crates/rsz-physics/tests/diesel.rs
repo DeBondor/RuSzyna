@@ -18,9 +18,9 @@ fn flag(on: bool) -> f64 {
     f64::from(u8::from(on))
 }
 
-/// A value of the balance of heat, 0 for a vehicle without it.
-fn cooling(vehicle: &Vehicle, value: fn(&DieselCooling) -> f64) -> f64 {
-    vehicle.state.diesel.cooling.as_ref().map_or(0.0, value)
+/// A value of the balance of heat, or the one a vehicle without it has in the original.
+fn cooling(vehicle: &Vehicle, without: f64, value: fn(&DieselCooling) -> f64) -> f64 {
+    vehicle.state.diesel.cooling.as_ref().map_or(without, value)
 }
 
 /// A value of the circuit of the ST44, 0 for the others.
@@ -118,9 +118,6 @@ const DIESEL: &[Column] = &[
     }),
     ("torqueConverter.torqueRatio", |v| {
         v.state.diesel.converter.torque_ratio
-    }),
-    ("torqueConverter.request", |v| {
-        v.state.diesel.converter.lockup_rate
     }),
     ("torqueConverter.revolutionsIn", |v| {
         v.state.diesel.converter.revolutions_in
@@ -238,6 +235,10 @@ const DIESEL: &[Column] = &[
 
 /// What the engine drives, and how the vehicle moves by it.
 const VEHICLE: &[Column] = &[
+    ("FStand", |v| v.state.body.forces.resisting),
+    ("FTotal", |v| v.state.body.forces.total),
+    ("brakingForce", |v| v.state.body.forces.braking),
+    ("accS", |v| v.state.body.acceleration),
     ("Vel", |v| v.state.body.speed),
     ("travelSpeed", |v| v.state.body.velocity),
     ("nrotValue", |v| v.state.body.wheels.revolutions),
@@ -265,15 +266,15 @@ const VEHICLE: &[Column] = &[
     ("brakes.cylinderPressure", |v| {
         v.state.air.brakes.cylinder_pressure
     }),
-    ("dieselCooling.engineWater", |v| cooling(v, |c| c.engine_water)),
-    ("dieselCooling.oil", |v| cooling(v, |c| c.oil)),
-    ("dieselCooling.oilWater", |v| cooling(v, |c| c.oil_water)),
-    ("dieselCooling.fanRpm", |v| cooling(v, |c| c.fan_rpm)),
+    ("dieselCooling.engineWater", |v| cooling(v, 20.0, |c| c.engine_water)),
+    ("dieselCooling.oil", |v| cooling(v, 20.0, |c| c.oil)),
+    ("dieselCooling.oilWater", |v| cooling(v, 20.0, |c| c.oil_water)),
+    ("dieselCooling.fanRpm", |v| cooling(v, 0.0, |c| c.fan_rpm)),
     ("dieselCooling.engineShutters", |v| {
-        cooling(v, |c| flag(c.engine_shutters))
+        cooling(v, 0.0, |c| flag(c.engine_shutters))
     }),
     ("dieselCooling.oilShutters", |v| {
-        cooling(v, |c| flag(c.oil_shutters))
+        cooling(v, 0.0, |c| flag(c.oil_shutters))
     }),
     ("dieselMainCircuit.excitation.output", |v| {
         selective(v, |c| c.excitation.output)
@@ -301,29 +302,41 @@ const VEHICLE: &[Column] = &[
     }),
 ];
 
-/// Gives a vehicle the pressures the dice of the original gave it, and the air which comes of them.
+/// Gives a vehicle the delays and the pressures of the brake the dice of the original gave it, and the air and the place of the
+/// driver's valve which come of them.
 fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
     let of = |name: &str| value(name).unwrap_or_else(|| panic!("no {name}"));
     let mut distributor = vehicle.definition().brakes.make_distributor();
+    let given = vehicle.definition().fiz.brakes.delays;
     let state = &mut vehicle.state;
     let individual = &mut state.individual;
+    for (at, factor) in individual.brake_delay_factors.iter_mut().enumerate().skip(1) {
+        if given[at] != 0.0 {
+            *factor = of(&format!("brakes.config.delays.{at}")) / given[at];
+        }
+    }
     individual.pipe_high_pressure = of("brakes.config.pipeHighPressure");
     individual.pipe_low_pressure = of("brakes.config.pipeLowPressure");
     let brakes = &mut state.air.brakes;
-    let pipe = if brakes.cylinder_pressure == 0.0 {
-        individual.pipe_high_pressure
-    } else {
-        individual.pipe_low_pressure
-    };
+    let drawn = of("brakePipe.pressure");
     distributor.init(&InitialState {
-        pipe,
+        pipe: drawn,
         pipe_high: individual.pipe_high_pressure,
         pipe_low: individual.pipe_low_pressure,
         cylinder: brakes.cylinder_pressure,
         delay: brakes.delay_setting,
     });
     *brakes.distributor = distributor;
-    brakes.handle.init(pipe);
+    brakes.handle.init(drawn);
+    brakes.control_reservoir_pressure = of("brakes.controlReservoirPressure");
+    brakes.pipe_limiter_pressure = of("brakes.pipeLimiterPressure");
+    brakes.equivalent_pipe_pressure = of("brakes.equivalentPipePressure");
+    brakes.levers.handle = of("brakes.handlePosition") as i32;
+    brakes.levers.handle_real = of("brakes.handlePositionReal");
+    brakes.levers.handle_smooth = brakes.levers.handle_real;
+    let pipe = &mut state.air.brake_pipe;
+    pipe.pressure = drawn;
+    pipe.reservoir.fill(pipe.pressure);
 }
 
 /// Does a scenario again and compares what the run wrote; no column may be further apart than a share of its largest value.

@@ -1,0 +1,59 @@
+title Controllers: series motors with the resistive lock, camshafts of the section locomotives, integrated controllers of the units, taps and a universal controller
+duration 100
+every 5
+voltage 3300
+vehicle pkp/et22_v3/201e-rn name=et22 cab=1 ready=1
+vehicle pkp/437w_v1/437w_orion name=wagon coupling=3 brake=G load=coal:55 ready=1
+vehicle pkp/ep09_v2/104e name=ep09 cab=1 gap=3000 ready=1
+vehicle pkp/ep05_v2/ep05 name=ep05 cab=1 gap=3000 ready=1
+vehicle pkp/et42_v2/112e-a name=e42a cab=1 gap=3000 ready=1
+vehicle pkp/et42_v2/112e-b name=e42b coupling=183 ready=1
+vehicle pkp/en57_v1/6baiv name=ra cab=1 gap=3000 ready=1
+vehicle pkp/en57_v1/6bsiii name=s coupling=1015 ready=1
+vehicle pkp/en57_v1/6bbiv name=rb coupling=1015 ready=1
+vehicle pkp/elf_v1/21we-a name=elfa cab=1 gap=3000 ready=1
+vehicle pkp/elf_v1/21we-b name=elfb coupling=255 ready=1
+vehicle pkp/elf_v1/21we-c name=elfc coupling=255 ready=1
+vehicle pkp/21xm_v1/214ma name=dmu cab=1 gap=3000 ready=1
+vehicle pkp/6dg_v1/6dg name=s6dg cab=1 gap=3000 ready=1
+0 * Prepare
+10 * ReleaseBrakes
+18 * IncMainCtrl 1
+19 * IncScndCtrl 1
+20..52/0.6 et22 IncMainCtrl 1
+20..52/0.6 ep09 IncMainCtrl 1
+20..52/0.6 e42a IncMainCtrl 1
+20..52/0.9 ep05 IncMainCtrl 1
+22 ra IncMainCtrl 1
+30 ra IncMainCtrl 1
+22..26/1 elfa IncMainCtrl 1
+22..26/1 dmu IncMainCtrl 1
+22..30/1 s6dg IncMainCtrl 1
+40..44/1 * IncScndCtrl 1
+46 et22 DecMainCtrl 1
+47 ep09 DecMainCtrl 2
+50 * IncScndCtrl 2
+54..58/1 * DecScndCtrl 1
+58 et22 DecMainCtrl 2
+58.5 ep09 DecMainCtrl 1
+58.7 ep09 IncMainCtrl 1
+60 * DirectionBackward
+60..62/0.5 elfa DecMainCtrl 1
+60..64/1 dmu DecMainCtrl 1
+61..64/1 s6dg DecMainCtrl 1
+62 ra DecMainCtrl 1
+64..80/0.2 et22 DecMainCtrl 1
+64..80/0.2 ep09 DecMainCtrl 1
+64..80/0.2 e42a DecMainCtrl 1
+64 ep05 DecMainCtrl 2
+66 elfa DecMainCtrl 1
+70 elfa DecMainCtrl 1
+74 ra DecMainCtrl 2
+82 * AutoRelaySwitch off
+84 ra IncMainCtrl 1
+84 ep05 IncMainCtrl 1
+86 * AutoRelaySwitch on
+88 * CutOffEngine
+90 * IncMainCtrl 1
+94 * MainSwitch off
+95 * DecMainCtrl 2

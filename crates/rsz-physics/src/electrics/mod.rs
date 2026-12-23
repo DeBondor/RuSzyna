@@ -21,6 +21,8 @@ pub mod battery;
 pub mod converter;
 pub mod energy;
 pub mod genset;
+#[cfg(test)]
+mod genset_tests;
 pub mod heating;
 pub mod lights;
 #[cfg(test)]

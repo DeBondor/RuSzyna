@@ -9,7 +9,7 @@ use std::sync::Arc;
 use rsz_brakes::HandlePosition;
 use rsz_core::VehicleId;
 use rsz_text::{Diagnostics, FileBytes, Files};
-use rsz_vehicle_def::fiz::{Couplings, EngineKind, Start, read_fiz};
+use rsz_vehicle_def::fiz::{Couplings, EngineKind, FizDef, Start, read_fiz};
 
 use crate::commands::VehicleCommand;
 use crate::controllers::{positions, rows};
@@ -139,8 +139,14 @@ impl Fiz {
     }
 
     pub fn build(&self) -> Arc<VehicleDefinition> {
+        self.build_with(|_| {})
+    }
+
+    /// With something changed the text can't say in short.
+    pub fn build_with(&self, change: impl FnOnce(&mut FizDef)) -> Arc<VehicleDefinition> {
         let files = OneFile(self.0.join("\r\n").into_bytes());
-        let fiz = read_fiz(&files, "", "test.fiz", &Diagnostics::default()).unwrap();
+        let mut fiz = read_fiz(&files, "", "test.fiz", &Diagnostics::default()).unwrap();
+        change(&mut fiz);
         VehicleDefinition::new("test", fiz).unwrap()
     }
 }
@@ -187,11 +193,15 @@ impl Bench {
     }
 
     pub fn with(settings: Settings, fiz: &Fiz, speed: f64) -> Self {
+        Self::put(settings, fiz.build(), speed)
+    }
+
+    pub fn put(settings: Settings, definition: Arc<VehicleDefinition>, speed: f64) -> Self {
         let mut rig = Rig::with(settings, 1);
         rig.track.friction = 0.15;
         let id = rig.add(
             "engine",
-            fiz.build(),
+            definition,
             &Placement {
                 velocity: speed / 3.6,
                 cab: 1,

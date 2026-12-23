@@ -501,7 +501,8 @@ fn the_cock_gives_the_pantographs_the_air_of_the_main_pipe() {
     assert_near(bench.state().electrics.pantograph_air.pressure, 4.5, 1e-3);
     bench.state().air.main_pipe.pressure = 1.0;
     wait(&mut bench, 1.0, update_pantograph_volume);
-    assert_near(bench.state().electrics.pantograph_air.pressure, 4.5, 1e-3);
+    // but for the leak
+    assert_near(bench.state().electrics.pantograph_air.pressure, 4.5 - 10.0 * 0.000_3 * 2.25, 1e-4);
     // the gauge of a vehicle without pantographs shows the control reservoir
     let mut bench = Bench::new(&carriage(), 0);
     bench.state().air.brakes.control_reservoir_pressure = 4.3;

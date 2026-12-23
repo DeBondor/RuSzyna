@@ -33,7 +33,7 @@ pub mod state;
 mod valves;
 
 use rsz_brakes::Reservoir;
-use rsz_vehicle_def::fiz::HandleKind;
+use rsz_vehicle_def::fiz::{HandleKind, TrainKind};
 
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
@@ -80,7 +80,8 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> AirState {
             handle: Box::new(definition.brakes.make_handle()),
             independent_handle: Box::new(definition.brakes.make_independent_handle(
                 fiz.brakes.max_cylinder_pressure.local,
-                definition.is_multiple_unit(),
+                // that of an electric one only: a railcar has the slow valve of a locomotive
+                definition.train_kind() == TrainKind::Emu,
             )),
             load_setting: i32::from(fiz.brakes.load_dependent),
             lever_ratio: fiz.brakes.cylinders.lever_ratio[0],

@@ -1,0 +1,50 @@
+title Speed control of every kind: a shunting electric and a diesel by hand, diesels by the lever, units and TRAXX by the integrated controller
+duration 100
+every 5
+voltage 3300
+vehicle pkp/4e_v1/4e name=eu07 cab=1 ready=1
+vehicle pkp/sm42_v1/6d1 name=sm42 cab=1 gap=3000 ready=1
+vehicle pkp/su45_v2/301d name=su45 cab=1 gap=3000 ready=1
+vehicle pkp/6dg_v1/6dg name=s6dg cab=1 gap=3000 ready=1
+vehicle pkp/st45_v2/301dd name=st45 cab=1 gap=3000 ready=1
+vehicle pkp/21xm_v1/214ma name=dmu cab=1 gap=3000 ready=1
+vehicle pkp/e186_v2/eu47 name=traxx cab=1 gap=3000 ready=1
+vehicle pkp/impuls_v1/31we-a_pr name=impa cab=1 gap=3000 ready=1
+vehicle pkp/impuls_v1/31we-b_pr name=impb coupling=255 ready=1
+vehicle pkp/impuls_v1/31we-c_pr name=impc coupling=255 ready=1
+vehicle pkp/impuls_v1/31we-d_pr name=impd coupling=255 ready=1
+0 * Prepare
+10 * ReleaseBrakes
+18 * SpeedCtrlSwitch on
+19 * SpeedCtrlButton 3
+20 * SpeedCtrlInc
+20..27/1 eu07 IncMainCtrl 1
+20..25/1 sm42 IncMainCtrl 1
+20..25/1 su45 IncMainCtrl 1
+20..25/1 s6dg IncMainCtrl 1
+20..25/1 st45 IncMainCtrl 1
+20..25/1 dmu IncMainCtrl 1
+22..24/1 dmu IncScndCtrl 1
+20..23/1 traxx IncScndCtrl 1
+20..25/1 traxx IncMainCtrl 1
+20..25/1 impa IncMainCtrl 1
+34 * SpeedCtrlPowerDec
+35 * SpeedCtrlPowerDec
+38 * SpeedCtrlPowerInc
+40 * SpeedCtrlInc
+41 * SpeedCtrlInc
+44 * SpeedCtrlButton 1
+50 * SpeedCtrlDec
+54 s6dg DecMainCtrl 1
+56 st45 DecMainCtrl 1
+58 impa DecMainCtrl 1
+60 traxx DecScndCtrl 1
+62 dmu DecScndCtrl 1
+64 * SpeedCtrlSwitch off
+66 * SpeedCtrlSwitch on
+68 * SpeedCtrlButton 2
+72 impa BrakeLevelSet 2
+76 traxx BrakeLevelSet 2
+80 * SpeedCtrlButton 0
+84..95/1 * DecMainCtrl 1
+96..99/1 * DecScndCtrl 1

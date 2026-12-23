@@ -1,4 +1,4 @@
-title The electropneumatic brake by wire: ED72 and EW58 by their switch and their valve, EN57 by the St113, EN57AKL by its MHZ
+title The electropneumatic brake by wire: ED72 (FVel6), EW58 (FVE408, its motors by the TUHEX), EN57 by its St113, EN57AKL by its MHZ
 duration 130
 every 20
 voltage 3300
@@ -6,40 +6,54 @@ vehicle pkp/ed72_v1/5bs-ra name=eda cab=1 speed=70 ready=1
 vehicle pkp/ed72_v1/6bs-sa name=edb coupling=255 speed=70 ready=1
 vehicle pkp/ed72_v1/6bs-sb name=edc coupling=255 speed=70 ready=1
 vehicle pkp/ed72_v1/5bs-rb name=edd coupling=255 speed=70 ready=1
-vehicle pkp/ew58_v1/ew58-sa name=ewa cab=1 speed=70 gap=3000 ready=1
-vehicle pkp/ew58_v1/ew58-d name=ewb coupling=255 speed=70 ready=1
-vehicle pkp/ew58_v1/ew58-sb name=ewc coupling=255 speed=70 ready=1
+vehicle pkp/ew58_v1/ew58-sa name=ewa cab=1 speed=90 gap=3000 ready=1
+vehicle pkp/ew58_v1/ew58-d name=ewb coupling=255 speed=90 ready=1
+vehicle pkp/ew58_v1/ew58-sb name=ewc coupling=255 speed=90 ready=1
 vehicle pkp/en57_v1/6bai name=ena cab=1 speed=70 gap=3000 ready=1
 vehicle pkp/en57_v1/5bgb name=enb coupling=255 speed=70 ready=1
 vehicle pkp/en57akl_v1/akl_ra name=akla cab=1 speed=70 gap=3000 ready=1
 vehicle pkp/en57akl_v1/akl_s name=aklb coupling=255 speed=70 ready=1
 vehicle pkp/en57akl_v1/akl_rb name=aklc coupling=255 speed=70 ready=1
 0 * Prepare
+16 * ReleaseBrakes
 20 * EpFuseSwitch on
 24 eda SwitchEPBrake 1
 24 ewa SwitchEPBrake 1
-30 eda BrakeLevelSet 7
-30 ewa BrakeLevelSet 7
-30 ena BrakeLevelSet 8
-30 akla BrakeLevelSet 2
-36 eda BrakeLevelSet 8
-36 ewa BrakeLevelSet 8
-36 ena BrakeLevelSet 6
-36 akla BrakeLevelSet 1
-42 eda BrakeLevelSet 9
-42 ewa BrakeLevelSet 9
-42 ena BrakeLevelSet 8
-42 akla BrakeLevelSet 3
-48 eda BrakeLevelSet 8
-48 ewa BrakeLevelSet 6
-52 eda SwitchEPBrake 0
-52 ewa SwitchEPBrake 0
-52 ena EpFuseSwitch off
-56 eda BrakeLevelSet 7
-56 akla BrakeLevelSet bh_RP
-64 eda SwitchEPBrake 1
-70 * BrakeLevelSet bh_RP
-80 ena EpFuseSwitch on
-84 * BrakeLevelSet bh_FB
-96 * BrakeLevelSet bh_RP
+# the ED72: -1 releases, 0 holds, 1 brakes
+26 eda BrakeLevelSet 1
+29 eda BrakeLevelSet 0
+33 eda BrakeLevelSet 0.5
+36 eda BrakeLevelSet -1
+42 eda BrakeLevelSet 1
+48 eda SwitchEPBrake 0
+52 eda EpFuseSwitch off
+56 eda EpFuseSwitch on
+58 eda BrakeLevelSet -1
+# the EW58 by the angle of its handle
+26 ewa BrakeLevelSet 1
+30 ewa BrakeLevelSet 3
+36 ewa BrakeLevelSet 5
+46 ewa BrakeLevelSet 2
+54 ewa BrakeLevelSet 0
+# the EN57 while its driver holds the button
+26 ena BrakeLevelSet 1
+26 ena SwitchEPBrake 1
+30 ena SwitchEPBrake 0
+31 ena BrakeLevelSet 0
+31 ena SwitchEPBrake 1
+33 ena SwitchEPBrake 0
+34 ena BrakeLevelSet 1
+34 ena SwitchEPBrake 1
+38 ena EpFuseSwitch off
+42 ena EpFuseSwitch on
+44 ena SwitchEPBrake 1
+48 ena BrakeLevelSet 0
+48 ena SwitchEPBrake 1
+26 akla BrakeLevelSet 2
+36 akla BrakeLevelSet 4
+46 akla BrakeLevelSet bh_RP
+# the pipe over the wire
+70 * BrakeLevelSet bh_MB
+78 * BrakeLevelSet bh_FB
+90 * BrakeLevelSet bh_RP
 112 * BrakeLevelSet bh_EB

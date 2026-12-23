@@ -1,0 +1,73 @@
+title What the other scenarios leave alone: the switches off of the blowers and the pantographs, valves with springs, the main
+# reservoir short of air, motors cut out, the range of the switches
+duration 90
+every 10
+# see electrics_cold.txt
+iterations 1
+voltage 3300
+vehicle pkp/ep08_v1/102e name=ep08 cab=1 ready=1
+vehicle pkp/et41_v2/203e-a name=eta cab=1 gap=3000 ready=1
+vehicle pkp/et41_v2/203e-b name=etb coupling=183 ready=1
+vehicle pkp/en57_v1/6baiv name=ra cab=1 gap=3000 ready=1
+vehicle pkp/en57_v1/6bsiii name=s coupling=1015 ready=1
+vehicle pkp/en57_v1/6bbiv name=rb coupling=1015 ready=1
+vehicle cpp:docs/sm31_v1/411d name=sm31 cab=1 gap=3000 ready=1
+vehicle pkp/e186_v2/f140ms name=traxx cab=1 gap=3000 ready=1
+vehicle pkp/303e_v1/303e name=eu07 cab=1 gap=3000 ready=1
+vehicle pkp/303e_v1/303e name=eu07b coupling=7 ready=1 reversed
+0 * Prepare
+10 * ReleaseBrakes
+14 * MotorBlowersSwitchOff on front
+16 * MotorBlowersSwitchOff on rear unit
+18 * MotorBlowersSwitchOff off front
+18 * MotorBlowersSwitchOff off rear unit
+18..24/1 sm31 IncMainCtrl 1
+18..24/1 traxx IncMainCtrl 1
+18..24/1 eu07 IncMainCtrl 1
+20 ra IncMainCtrl 1
+26 sm31 EmergencyMotorsSwitch on
+26 eta CutOffEngine
+26 eu07 CutOffEngine
+27..33/1 sm31 DecMainCtrl 1
+34 sm31 EmergencyMotorsSwitch on
+35..43/1 sm31 IncMainCtrl 1
+50..58/1 sm31 DecMainCtrl 1
+30 ra PantographsToMainReservoir off
+30 s PantographsToMainReservoir off
+30 rb PantographsToMainReservoir off
+30..60/0.5 s FillMainReservoir 2
+30..60/0.5 ra FillMainReservoir 2
+31 s PantographsToMainReservoir on
+31 ra PantographsToMainReservoir on
+34 ep08 OperatePantographValve front disable
+36 ep08 OperatePantographsValve disable
+38 ep08 OperatePantographsValve enable
+40 ep08 OperatePantographValve front enable
+40 eta OperatePantographValve rear disable unit
+44 eta OperatePantographValve rear enable unit
+46 eta DropAllPantographs on local
+48 eta DropAllPantographs off local
+50 traxx TractionModeSwitch genset
+51 traxx MainSwitch off
+52 traxx TractionModeSwitch genset
+53 traxx MainSwitch on
+54 traxx GensetSwitch on
+56 traxx TractionModeSwitch catenary
+58 traxx MainSwitch on
+60 ra PantographCompressor on
+60 s PantographCompressor on
+62 * MainSwitch on
+63 * ConverterSwitch on
+64 s FillMainReservoir 7
+60 sm31 EmergencyMotorsSwitch off
+61..66/1 sm31 IncMainCtrl 1
+68 eu07 ConverterSwitch off local
+70 eu07 ConverterSwitch on local
+72 eta MainSwitch off local
+74 eta MainSwitch on unit
+76 ra HeatingSwitch on local
+78 ra BatterySwitch off local
+80 ra CompartmentLightsSwitch on local
+82 eu07 DropAllPantographs on
+86 eu07 PulleeModeSwitch on
+88 eu07b CabActivisation 1

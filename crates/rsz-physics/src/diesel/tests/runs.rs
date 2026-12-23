@@ -7,6 +7,14 @@
 use super::bench::{Bench, Fiz, SM31_BOOK, sm31_regulated};
 use crate::commands::VehicleCommand;
 
+/// What the dice of the original give the delays of the brake, which decide how the air leaves it.
+const DELAYS: [f64; 4] = [
+    1.0,
+    (2.5 + 0.025_624_889_554_461_3) / 3.0,
+    (2.5 + 0.199_808_103_093_054_7) / 3.0,
+    (2.5 + 0.047_217_795_259_633_8) / 3.0,
+];
+
 struct Run {
     bench: Bench,
     log: String,
@@ -41,6 +49,7 @@ impl Run {
             bench: Bench::new(fiz, 0.0),
             log: String::new(),
         };
+        run.bench.state_mut().individual.brake_delay_factors = DELAYS;
         // a second at a time, with the engine seen cranking and firing
         for _ in 0..300 {
             let ready = run.bench.start_up(1);
@@ -129,9 +138,35 @@ fn an_engine_by_the_characteristic_of_its_generator_runs_as_in_the_original() {
     );
 }
 
+/// The run of the ST44 as the original writes it, a second on a line: the revolutions a minute, kW, A, V, 10 N and 0.1 km/h.
+const ST44_RUN: &str = include_str!("../fixtures/st44_run.txt");
+
 #[test]
 fn the_st44_with_the_main_circuit_of_its_own_runs_as_in_the_original() {
-    if let Some(fiz) = Fiz::proposed("st44_v2/st44.fiz.inc") {
-        check(&fiz, 4695, 1_028_033_130_438_417_650);
+    let original = ST44_RUN.replace(['\r', '\n'], "");
+    assert_eq!(
+        (original.len(), fnv(&original)),
+        (4695, 1_028_033_130_438_417_650)
+    );
+    let Some(fiz) = Fiz::proposed("st44_v2/st44.fiz.inc") else {
+        return;
+    };
+    let ours = Run::whole(&fiz);
+    let seconds = |text: &str| -> Vec<Vec<f64>> {
+        text.split_terminator(';')
+            .map(|second| second.split(' ').map(|value| value.parse().unwrap()).collect())
+            .collect()
+    };
+    let (ours, original) = (seconds(&ours), seconds(&original));
+    assert_eq!(ours.len(), original.len());
+    // not to the last digit: a power of ours can differ from that of its library in the last bit, and then the locomotive may
+    // break away from its brakes a step earlier
+    for (second, (ours, original)) in (1..).zip(ours.iter().zip(&original)) {
+        for (ours, original) in ours.iter().zip(original) {
+            assert!(
+                (ours - original).abs() <= 1.0 + 2e-4 * original.abs(),
+                "{second} s: {ours}, not {original}"
+            );
+        }
     }
 }

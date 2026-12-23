@@ -1,0 +1,27 @@
+title SM31 of the definition of the sources on two thirds of its motors and with the emergency excitation: on from the start, on under way, off under way
+duration 100
+every 5
+vehicle cpp:docs/sm31_v1/411d name=motors cab=1 ready=1
+vehicles 3 pkp/bhp_v1/bhp-cd name=coacha coupling=67 brake=P ready=1
+vehicle cpp:docs/sm31_v1/411d name=excitation cab=1 gap=3000 ready=1
+vehicles 3 pkp/bhp_v1/bhp-cd name=coachb coupling=67 brake=P ready=1
+vehicle cpp:docs/sm31_v1/411d name=underway cab=1 gap=3000 ready=1
+vehicles 3 pkp/bhp_v1/bhp-cd name=coachc coupling=67 brake=P ready=1
+0 * Prepare
+5 motors EmergencyMotorsSwitch on
+5 excitation EmergencyExcitationSwitch on
+8 motors ReleaseBrakes
+8 excitation ReleaseBrakes
+8 underway ReleaseBrakes
+15 * MotorBlowersSwitch on front
+15 * MotorBlowersSwitch on rear
+30..58/2 motors IncMainCtrl 1
+30..58/2 excitation IncMainCtrl 1
+30..58/2 underway IncMainCtrl 1
+60 underway EmergencyExcitationSwitch on
+66 motors EmergencyMotorsSwitch off
+70 weather factor=0.25
+74 weather factor=1
+80..88/0.5 motors DecMainCtrl 1
+80..88/0.5 excitation DecMainCtrl 1
+80..88/0.5 underway DecMainCtrl 1

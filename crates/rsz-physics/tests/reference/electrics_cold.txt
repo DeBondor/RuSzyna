@@ -1,0 +1,59 @@
+title Vehicles started from nothing: battery, small compressor, pantographs, line breaker, converter, heating, each by its own switch and in the wrong order too
+duration 90
+# in frames of one step: the original looks for the wire between the steps of a frame, we before them, so a pantograph which
+# has just been raised is at the wire a frame later here
+iterations 1
+every 10
+voltage 3300
+vehicle pkp/4e_v1/4e name=eu07 cab=1 ready=0
+vehicle pkp/ep09_v2/104e name=ep09 cab=1 gap=3000 ready=0
+vehicle pkp/elf_v1/21we-a name=elfa cab=1 gap=3000 ready=0
+vehicle pkp/elf_v1/21we-b name=elfb coupling=255 ready=0
+vehicle pkp/elf_v1/21we-c name=elfc coupling=255 ready=0
+vehicle pkp/e6act_v2/e6acta name=dragon cab=1 gap=3000 ready=0
+vehicle pkp/en57_v1/6baiv name=ra cab=1 gap=3000 ready=0
+vehicle pkp/en57_v1/6bsiii name=s coupling=1015 ready=0
+vehicle pkp/en57_v1/6bbiv name=rb coupling=1015 ready=0
+vehicle pkp/su45_v2/301d name=su45 cab=1 gap=3000 ready=0
+vehicle pkp/sm42_v1/6d1 name=sm42 cab=1 gap=3000 ready=0
+vehicle pkp/21xm_v1/214ma name=dmu cab=1 gap=3000 ready=0
+0.5 * MainSwitch on
+1 * ConverterSwitch on
+1.5 * FillMainReservoir 1.5
+2 * BatterySwitch on
+3 * CabActivisation
+3.5 * MainSwitch on
+4 * PantographsToMainReservoir off
+4.5 * PantographCompressor on
+5 * OperatePantographsValve enable
+5.5 * OperatePantographValve front enable
+6 * OperatePantographValve rear enable
+8 * FuelPumpSwitch on
+8 * OilPumpSwitch on
+8 * WaterPumpBreakerSwitch on
+8 * WaterPumpSwitch on
+9 * CompartmentLightsSwitch on
+20..40/4 * MainSwitch on
+21..41/4 * ConverterSwitch on
+22 * CompressorSwitch on
+26 * FuseOn
+27 * RelayReset 255
+28 * MotorBlowersSwitch on front
+28 * MotorBlowersSwitch on rear
+30 * PantographsToMainReservoir on
+31 * PantographCompressor off
+36 * HeatingSwitch on
+44 * OperatePantographValve front disable
+48 * OperatePantographValve rear disable
+52 * OperatePantographValve front enable
+52 * OperatePantographValve rear enable
+60 * DropAllPantographs on
+64 * DropAllPantographs off
+68 * MainSwitch on
+70 * CompartmentLightsSwitch off
+72 * HeatingSwitch off
+74 * ConverterSwitch off
+76 * MainSwitch off
+78 * CabDeactivisation
+80 * BatterySwitch off
+85 * BatterySwitch on

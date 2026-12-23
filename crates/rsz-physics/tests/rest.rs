@@ -4,5 +4,26 @@
 
 mod support;
 
+// the trains of the original's tests, which the tests of the air have too
+#[allow(dead_code)]
+#[path = "air/train.rs"]
+mod train;
+
+#[path = "rest/bufferstops.rs"]
+mod bufferstops;
+#[path = "rest/collisions.rs"]
+mod collisions;
+#[path = "rest/common.rs"]
+mod common;
+#[path = "rest/commands.rs"]
+mod commands;
+#[path = "rest/derailments.rs"]
+mod derailments;
+#[path = "rest/loads.rs"]
+mod loads;
 #[path = "rest/reference.rs"]
 mod reference;
+#[path = "rest/road.rs"]
+mod road;
+#[path = "rest/tmp.rs"]
+mod tmp;

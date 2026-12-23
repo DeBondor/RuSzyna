@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/electrics.cpp (MainsCheck, MainSwitch, MainSwitch_, MainSwitchCheck, MainCtrlLetsMainSwitchClose), physics/components/maincircuit.h (LineBreaker), physics/vehicle.h (EmergencyBrakeHoldsMainOff)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/electrics.cpp (MainsCheck, MainSwitch, MainSwitch_, MainSwitchCheck, MainCtrlLetsMainSwitchClose), physics/components/maincircuit.h (LineBreaker), physics/vehicle.h (EmergencyBrakeHoldsMainOff, MainSwitchRange)
 //! The line breaker: its switch, what has to be right for it to close, and what opens it. The same switch starts and stops a
 //! diesel engine.
 
@@ -29,6 +29,16 @@ pub fn emergency_brake_holds_main_off(definition: &VehicleDefinition, state: &Ve
     pressure > 0.0
         && state.air.brake_pipe.pressure < pressure
         && !positions::is_no_power(definition, state)
+}
+
+/// The vehicles the switch of the line breaker or of the engine works: the whole train, or with `JointEngineStart=No` this one
+/// alone (`MainSwitchRange`).
+pub fn main_switch_scope(definition: &VehicleDefinition) -> Scope {
+    if definition.fiz.engine.joint_start {
+        Scope::Consist
+    } else {
+        Scope::Local
+    }
 }
 
 /// The main circuit has got ready, for the line breaker to close (`IsInitialised`).

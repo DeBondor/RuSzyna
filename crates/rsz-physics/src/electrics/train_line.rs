@@ -131,6 +131,9 @@ fn drawn_mut(state: &mut VehicleState, line: PowerLine) -> &mut f64 {
 
 /// The currents through the couplers: of a vehicle without a source shared by their voltages, of one with a source added to
 /// what it draws itself (`PowerCouplersCurrent`).
+///
+/// The voltage of an end is what came from the other one, so the current of a vehicle goes through the end away from the
+/// source. What the last vehicle of a train draws is lost by that, as in the original.
 fn pass_current(turn: &mut Turn<'_, '_>, line: PowerLine, source: bool) {
     let state = turn.state();
     let at = |end: End| state.couplers[end].power.line(line).voltage;

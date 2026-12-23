@@ -16,6 +16,7 @@ use rsz_vehicle_def::fiz::{AutoRelay, Couplings, DoorControl, EngineKind, Start,
 use super::CommandResult;
 use super::relay::send_ctrl_to_next;
 use super::wire::WireCommand;
+use crate::air::controls::table_pressure;
 use crate::collisions::repair::rerail;
 use crate::controllers::positions;
 use crate::definition::VehicleDefinition;
@@ -211,8 +212,8 @@ fn run_brake_command(
             brakes.distributor.set_ep(if kept_off { 0.0 } else { value1 });
             state.traction.tuhex.stage = value1 as i32;
             state.traction.tuhex.active = state.traction.tuhex.stage > 0;
-            // the pressures of the position of the driver's valve, which the original takes again here, are those of the
-            // position at any time
+            // the original takes the pressures of the position of the driver's valve again here
+            brakes.levers.table_pressure = table_pressure(own.definition, brakes.levers.handle);
             Some(send_ctrl_to_next(turn, command, value1, value2, couplings))
         }
         // passes itself on

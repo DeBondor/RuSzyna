@@ -2,10 +2,14 @@
 //! The tests of the diesel engines: the parts by themselves, and whole vehicles with their driver.
 
 mod bench;
+mod dynamic_brake;
+mod engine;
 mod generator;
 mod governor;
-mod sm31;
-mod engine;
-mod runs;
+mod heat;
 mod proposed;
+mod runs;
+mod sm31;
 mod st44;
+mod steam;
+mod transmission;

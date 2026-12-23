@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/controllers.cpp (MotorConnectorsCheck, LineContactorsInterlockReleased), physics/components/maincircuit.h (ProtectionRelays::UpdatePressureSwitch)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/controllers.cpp (MotorConnectorsCheck, LineContactorsInterlockReleased), physics/components/maincircuit.h (ProtectionRelays::UpdatePressureSwitch), physics/vehicle.h (MainCircuitLampsEnabled, LineContactorsLampLit, LouvresClosed, LineContactorsHeldByLocalConverterSwitch, IsUnderLineContactorsPosition)
 //! What lets the line contactors of the traction motors close.
 
 use rsz_core::End;
-use rsz_vehicle_def::fiz::{LineContactorsInterlock, PressureSwitch, Start};
+use rsz_vehicle_def::fiz::{EngineKind, LineContactorsInterlock, PressureSwitch, Start};
 
+use super::positions;
+use crate::definition::VehicleDefinition;
 use crate::fleet::{Own, Turn};
-use crate::traction::state::ProtectionRelays;
+use crate::state::VehicleState;
 use crate::traction;
+use crate::traction::drive::line_contactors_position;
+use crate::traction::state::ProtectionRelays;
 
 /// The pressure in the brake cylinders over which the pressure switch cuts the traction off \[bar\].
 const CYLINDER_LIMIT: f64 = 2.0;
@@ -53,6 +57,41 @@ fn update_pressure_switch(
     relays.pipe_tripped = switch.present && (pipe_low || held);
     relays.pressure_switch = switch.present
         && ((switch.watches_cylinders && cylinder_pressure > CYLINDER_LIMIT) || relays.pipe_tripped);
+}
+
+/// Whether the lamps of the main circuit (the line contactors, the relays of the ground and of the motors) can light: the
+/// pressure switch puts them out with the start it cuts off, without one they go out once the brakes are applied
+/// (`MainCircuitLampsEnabled`).
+pub fn main_circuit_lamps_enabled(definition: &VehicleDefinition, state: &VehicleState) -> bool {
+    !state.traction.main.relays.pressure_switch
+        && (definition.fiz.engine.pressure_switch.present || state.air.brakes.cylinder_pressure < 1.0)
+}
+
+/// Whether the lamp of the open line contactors is lit (`LineContactorsLampLit`). On an electric locomotive it tells that the
+/// start can be made, so it goes out with the start cut off; on a diesel-electric one it only tells that they are open.
+pub fn line_contactors_lamp_lit(definition: &VehicleDefinition, state: &VehicleState) -> bool {
+    let open = !state.traction.main.contactors.closed;
+    open && (definition.engine() == EngineKind::DieselElectric || main_circuit_lamps_enabled(definition, state))
+}
+
+/// Whether the pneumatic louvres of the motor fans are still closed, the main reservoir short of the air which opens them
+/// (`LouvresClosed`).
+pub fn louvres_closed(definition: &VehicleDefinition, state: &VehicleState) -> bool {
+    state.air.supply.main_reservoir_pressure < definition.fiz.control.starts.louvres_pressure
+}
+
+/// Whether the line contactors wait for the converter of the vehicle, which its local switch keeps off
+/// (`LineContactorsHeldByLocalConverterSwitch`). A driver doesn't leave it so: with the converters of the other vehicles
+/// running they would wait for good.
+pub fn held_by_local_converter_switch(definition: &VehicleDefinition, state: &VehicleState) -> bool {
+    definition.fiz.control.starts.line_contactors_interlock == LineContactorsInterlock::Converter
+        && !state.electrics.converter.allowed_locally
+}
+
+/// Whether the master controller is under the position on which the line contactors close: they aren't asked for yet
+/// (`IsUnderLineContactorsPosition`).
+pub fn is_under_line_contactors_position(definition: &VehicleDefinition, state: &VehicleState) -> bool {
+    positions::power_position(definition, state) < line_contactors_position(definition, state)
 }
 
 /// `LineContactorsInterlockReleased`

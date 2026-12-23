@@ -157,7 +157,7 @@ pub(crate) mod testing {
     use std::sync::Arc;
 
     use rsz_text::{Diagnostics, FileBytes, Files};
-    use rsz_vehicle_def::fiz::read_fiz;
+    use rsz_vehicle_def::fiz::{read_fiz, read_fiz_text};
 
     use crate::definition::VehicleDefinition;
 
@@ -175,6 +175,24 @@ pub(crate) mod testing {
         let faults = Diagnostics::default();
         let fiz = read_fiz(&Disk(sources), &format!("docs/{folder}/"), &format!("{name}.fiz"), &faults)
             .expect("the definition of the original");
+        Some(VehicleDefinition::new(name, fiz).expect("a whole definition"))
+    }
+
+    /// The same with texts of it changed, as (from, to); none without the sources.
+    pub fn proposed_changed(
+        folder: &str,
+        name: &str,
+        changes: &[(&str, &str)],
+    ) -> Option<Arc<VehicleDefinition>> {
+        let sources = std::env::var_os("RSZ_CPP_DIR").map(PathBuf::from).filter(|path| path.is_dir())?;
+        let (folder, file) = (format!("docs/{folder}/"), format!("{name}.fiz"));
+        let bytes = std::fs::read(sources.join(&folder).join(&file)).expect("the file of the original");
+        let mut text = String::from_utf8_lossy(&bytes).replace('\r', "");
+        for (from, to) in changes {
+            assert!(text.contains(from), "{from} is in the file");
+            text = text.replacen(from, to, 1);
+        }
+        let fiz = read_fiz_text(&Disk(sources), &folder, &file, &text, &Diagnostics::default());
         Some(VehicleDefinition::new(name, fiz).expect("a whole definition"))
     }
 

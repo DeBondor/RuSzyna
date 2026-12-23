@@ -5,6 +5,7 @@
 mod support;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use rsz_brakes::distributors::InitialState;
 use rsz_core::End;
@@ -166,10 +167,12 @@ const COLUMNS: &[Column] = &[
 ];
 
 /// Gives a vehicle what the dice of the original gave it, the pressures of the released and of the fully braked pipe, and the
-/// air which comes of them; and the driver's valve where the original put it: see "needed elsewhere" of the crate's README.
+/// air which comes of them; and the driver's valve where the original put it: in the running position
+/// for a cab with a driver, which `Vehicle::new` doesn't do yet.
 fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
     let of = |name: &str| value(name).unwrap_or_else(|| panic!("no {name}"));
-    let mut distributor = vehicle.definition().brakes.make_distributor();
+    let definition = Arc::clone(vehicle.definition());
+    let mut distributor = definition.brakes.make_distributor();
     let state = &mut vehicle.state;
     let individual = &mut state.individual;
     individual.pipe_high_pressure = of("brakes.config.pipeHighPressure");
@@ -199,18 +202,27 @@ fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
     brakes.levers.handle = of("brakes.handlePosition") as i32;
     brakes.levers.handle_real = of("brakes.handlePositionReal");
     brakes.levers.handle_smooth = brakes.levers.handle_real;
+    let table = &definition.fiz.brakes.pressure_table;
+    let entry = table.get(&brakes.levers.handle);
+    // a handle put down cut off isn't moved: see BrakeLevers::table_pressure
+    let moved = brakes.levers.handle_real != -2.0;
+    brakes.levers.table_pressure = entry.filter(|_| moved).map_or(0.0, |entry| entry.pipe);
     let pipe = &mut state.air.brake_pipe;
     pipe.pressure = of("brakePipe.pressure");
     pipe.reservoir.fill(pipe.pressure);
 }
 
 fn as_the_original(scenario: &str, share: f64) {
+    as_the_original_in(scenario, share, COLUMNS);
+}
+
+fn as_the_original_in(scenario: &str, share: f64, columns: &[Column]) {
     let (Some(installation), Some(results)) = (folder("RSZ_MASZYNA_DIR"), folder("RSZ_REF_PHYSICS")) else {
         println!("RSZ_MASZYNA_DIR or RSZ_REF_PHYSICS isn't set");
         return;
     };
     let scenarios = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/reference");
-    let outcome = replay(scenario, &scenarios, &results, &installation, COLUMNS, as_drawn);
+    let outcome = replay(scenario, &scenarios, &results, &installation, columns, as_drawn);
     outcome.print(scenario);
     outcome.assert_within(share);
 }
@@ -297,4 +309,14 @@ fn wheels_which_slide_and_slip() {
 #[ignore = "needs a MaSzyna installation"]
 fn the_shared_independent_brake_and_the_settings() {
     as_the_original("air_shared", LONG_TRAIN);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn a_train_with_its_locomotive_in_the_middle_in_long_steps() {
+    // the average pressure of the pipe is worked out for all drivers before any vehicle moves, as the game does it with
+    // physics.parallelupdate; the program of the reference takes it as the vehicles before that of the driver have moved
+    let average = "brakes.equivalentPipePressure";
+    let columns: Vec<Column> = COLUMNS.iter().filter(|(name, _)| *name != average).copied().collect();
+    as_the_original_in("air_order", LONG_TRAIN, &columns);
 }

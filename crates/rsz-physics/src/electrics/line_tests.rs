@@ -16,7 +16,7 @@ use crate::types::{CouplingSet, Scope};
 #[test]
 fn the_compartment_lights_need_the_low_voltage_and_the_switch() {
     let mut bench = Bench::new(&carriage().set("Cntrl", "CompartmentLightsStart", "Manual"), 1);
-    let mut look = |bench: &mut Bench, volts_24: f64, volts_110: bool| {
+    let look = |bench: &mut Bench, volts_24: f64, volts_110: bool| {
         set_supply(&mut bench.state().electrics.low_voltage, volts_24, volts_110);
         wait(bench, STEP, lights_check);
         let lights = &bench.state().electrics.lights;
@@ -171,8 +171,9 @@ fn the_high_voltage_goes_along_the_train_and_the_current_comes_back() {
     pass(&mut rig, &ids, &[10.0, 100.0, 50.0], Couplings::HIGH_VOLTAGE);
     let seen = |rig: &mut Rig| ids.map(|id| rig.fleet.with_turn(id, |turn| trainset_high_voltage(turn)).unwrap());
     assert_eq!(seen(&mut rig), [0.0, WIRE, WIRE]);
-    assert_near(rig.state(ids[0]).traction.line_current, 160.0, 1e-9);
-    assert_near(rig.state(ids[1]).couplers[End::Rear].power.high.current, 150.0, 1e-9);
+    // but for that of the last one, which has the voltage at its free end
+    assert_near(rig.state(ids[0]).traction.line_current, 110.0, 1e-9);
+    assert_near(rig.state(ids[1]).couplers[End::Rear].power.high.current, 100.0, 1e-9);
     // the pantographs down, all of it is gone
     rig.vehicle_mut(ids[0]).state.electrics.pantograph_circuit.supply_voltage = 0.0;
     pass(&mut rig, &ids, &[0.0; 3], Couplings::HIGH_VOLTAGE);
@@ -232,9 +233,9 @@ fn the_carriages_are_heated_by_the_locomotive() {
         }
     }
     assert!(ids.iter().all(|id| rig.state(*id).electrics.heating.on));
-    // 30 kW of 3000 V each
+    // 30 kW of 3000 V each, that of the last one lost on the way
     assert_near(rig.state(ids[2]).traction.line_current, 10.0, 1e-9);
-    assert_near(rig.state(ids[0]).traction.line_current, 20.0, 1e-9);
+    assert_near(rig.state(ids[0]).traction.line_current, 10.0, 1e-9);
     // off at once
     let switched = rig.fleet.with_turn(ids[0], |turn| heating_switch(turn, false, Scope::Consist));
     assert_eq!(switched, Some(Ok(true)));

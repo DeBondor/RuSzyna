@@ -334,6 +334,55 @@ fn an_interlock_on_the_converter_asks_for_the_vehicles_own() {
 }
 
 #[test]
+fn the_lamps_and_the_louvres_tell_what_holds_the_start() {
+    let ask = |bench: &mut Bench, what: fn(&VehicleDefinition, &VehicleState) -> bool| {
+        let definition = bench.definition().clone();
+        what(&definition, bench.state())
+    };
+    // held by the local switch of the converter only where they wait for that converter
+    for (interlock, held) in [("Converter", true), ("MotorBlowers", false), ("", false)] {
+        let mut bench = ready(interlock);
+        assert!(!ask(&mut bench, held_by_local_converter_switch));
+        bench.state().electrics.converter.allowed_locally = false;
+        assert_eq!(ask(&mut bench, held_by_local_converter_switch), held);
+    }
+    // the lamps go out with the start cut off: by the pressure switch, or by the brakes without one
+    for (present, cylinder, switch, lit) in [
+        ("No", 0.9, false, true),
+        ("No", 1.0, false, false),
+        ("Yes", 3.8, false, true),
+        ("Yes", 0.0, true, false),
+    ] {
+        let mut bench = ready_of(&Original::wagon().set("Engine", "PressureSwitch", present));
+        bench.state().air.brakes.cylinder_pressure = cylinder;
+        bench.state().traction.main.relays.pressure_switch = switch;
+        assert_eq!(ask(&mut bench, main_circuit_lamps_enabled), lit, "{present} {cylinder} {switch}");
+        assert_eq!(ask(&mut bench, line_contactors_lamp_lit), lit);
+        bench.state().traction.main.contactors.closed = true;
+        assert!(!ask(&mut bench, line_contactors_lamp_lit));
+    }
+    // of a diesel-electric it tells only that they are open
+    let diesel = Original::wagon().keys("Engine", "EngineType=DieselElectric PressureSwitch=Yes");
+    let mut bench = ready_of(&diesel);
+    bench.state().traction.main.relays.pressure_switch = true;
+    assert!(ask(&mut bench, line_contactors_lamp_lit));
+    assert!(!ask(&mut bench, main_circuit_lamps_enabled));
+    // the louvres open at 5 bar unless the definition says otherwise
+    for (key, closed, open) in [("", 4.9, 5.0), ("LouvresOpenPressure=4", 3.9, 4.5)] {
+        let mut bench = Bench::new(&Original::wagon().keys("Cntrl", key), 0);
+        for (pressure, wanted) in [(closed, true), (open, false)] {
+            bench.state().air.supply.main_reservoir_pressure = pressure;
+            assert_eq!(ask(&mut bench, louvres_closed), wanted, "{pressure}");
+        }
+    }
+    // the contactors of any but a few diesels are asked for from the first position on
+    let mut bench = Bench::new(&skoda(), 1);
+    assert!(ask(&mut bench, is_under_line_contactors_position));
+    bench.state().controllers.main = 1;
+    assert!(!ask(&mut bench, is_under_line_contactors_position));
+}
+
+#[test]
 fn an_interlock_on_the_blowers_asks_for_all_of_them() {
     let mut bench = ready("MotorBlowers");
     bench.state().traction.blowers[End::Front].active = true;

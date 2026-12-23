@@ -17,7 +17,7 @@ use crate::state::VehicleState;
 use crate::types::INDEPENDENT_BRAKE_STEPS;
 
 /// The pressure of the brake pipe the definition gives a position of the driver's valve \[bar\]; 0 for one it doesn't give.
-fn table_pressure(definition: &VehicleDefinition, position: i32) -> f64 {
+pub(crate) fn table_pressure(definition: &VehicleDefinition, position: i32) -> f64 {
     let table = &definition.fiz.brakes.pressure_table;
     table.get(&position).map_or(0.0, |entry| entry.pipe)
 }
@@ -48,8 +48,8 @@ pub fn brake_level_set(turn: &mut Turn<'_, '_>, position: f64) -> CommandResult 
     let target = position.floor() as i32; // cut off and not rounded, for the positions between
 
     let positions = own.definition.fiz.brakes.handle_positions;
-    // the pressure of the position at the start holds for the whole movement: `actualPressure` is set after it
-    let pressure_before = table_pressure(own.definition, levers.handle);
+    // that of the position at the start for the whole movement
+    let pressure_before = levers.table_pressure;
     while target > levers.handle && positions > 0 && levers.handle < positions {
         // the stabiliser takes over the pressure of the pipe as the handle leaves the filling positions
         if pressure_before < 0.0 && table_pressure(own.definition, levers.handle) > 0.0 {
@@ -61,6 +61,7 @@ pub fn brake_level_set(turn: &mut Turn<'_, '_>, position: f64) -> CommandResult 
     while target < levers.handle && positions > 0 && levers.handle > cut_off {
         levers.handle -= 1;
     }
+    levers.table_pressure = table_pressure(own.definition, levers.handle);
     Ok(true)
 }
 
