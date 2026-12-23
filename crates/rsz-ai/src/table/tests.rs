@@ -33,6 +33,8 @@ fn runs(yard: &mut Yard, id: VehicleId, orders: Orders) {
         driver.assignment.list.go_to(1);
         driver.assignment.list.set_current(orders);
         driver.flags.stop_here = false;
+        // the way is free
+        driver.speeds.signal = -1.0;
     });
 }
 
