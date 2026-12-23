@@ -1,6 +1,6 @@
 [package]
 name = "rsz-app"
-description = "The game window"
+description = "The game: its window, its loop, what is drawn of a world and what the player does in it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,16 +9,38 @@ publish = false
 [lints]
 workspace = true
 
+[[bin]]
+name = "ruszyna-game"
+path = "src/main.rs"
+
 [dependencies]
 rsz-core.workspace = true
-rsz-sim.workspace = true
-rsz-render.workspace = true
+rsz-text.workspace = true
+rsz-vfs.workspace = true
+rsz-scenery.workspace = true
+rsz-model.workspace = true
+rsz-texture.workspace = true
+rsz-track.workspace = true
+rsz-vehicle-def.workspace = true
+rsz-walk.workspace = true
+rsz-weather.workspace = true
 rsz-audio.workspace = true
 rsz-input.workspace = true
-rsz-net.workspace = true
-rsz-vfs.workspace = true
-winit.workspace = true
-pollster.workspace = true
+rsz-render.workspace = true
+rsz-launcher-core.workspace = true
+ab_glyph = "0.2.33"
+bytemuck.workspace = true
 clap.workspace = true
+postcard.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

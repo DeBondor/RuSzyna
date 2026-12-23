@@ -1,4 +1,4 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The game window.
+//! The game.
 
 fn main() {}
