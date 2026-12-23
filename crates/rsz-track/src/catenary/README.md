@@ -13,9 +13,9 @@ that part of the original (`world/catenary_*.cpp`, `powerline_*.cpp`), without i
   `traction_supports.txt` and `traction_cantilevers.txt` or by the number of the type.
 - `cable`, `span`, `crossing`: how a span hangs: the messenger under the droppers, stitch wires joined over a support, two messengers,
   spacers, and the wire which keeps crossing wires together over a switch.
-- `scene`, `overlap`, `tension`: the chains put together: brackets which turn with the temperature, pull-offs, second nets, section
+- `plans`, `scene`, `places`, `moor`, `strung`, `overlap`, `tension`: the chains put together: brackets which turn with the temperature, pull-offs, second nets, section
   insulators, insulated overlaps, weights by the temperature and with some of them gone, and which spans run beside each other.
-- `circuit`, `wiring`, `supply`: the direct current.
+- `circuit`, `factors`, `wiring`, `supply`: the direct current.
 - `shape`: the wire a pantograph follows.
 - `solid`, `poles`, `bracket`, `look`, `ropes`: what is drawn, made in code. There are no model files.
 - `powerline`: poles with lamps, and conductors, beside the railway.
@@ -98,7 +98,27 @@ Tests with its own cases and numbers:
   millimetre, as do the entries and the messages of four files of nodes;
 - the change of state equation, the curves, the fixings, the lamps and the entries of power lines by its cases.
 
-NUMBERS
+The spans of the original's own trial scene, and the width of the gaps at its supports, come out the same too (this needs `RSZ_CPP_DIR`).
+With an installation: every one of the 137 poles of its `powerline_catalog.txt` which stands bare is made without a remark (131 with a
+bracket, 133 with a crossarm).
+
+100 km of double track, YC120-2C, in release on the owner's computer (`tests/measure.rs`: 3864 supports, 4048 spans, 368 anchors, 0.6 MB of
+text):
+
+| What | Time | Size |
+|---|---|---|
+| read and put together | 22 ms | |
+| circuit made: 3692 nodes, 4060 branches | 2 ms | |
+| a step of the current with 40 trains | 0.043 ms (the older way, one step: 0.009 ms) | |
+| shape of the wires for a weather | 0.4 ms | |
+| all wires as lines | 35 ms | 250600 lines, 8.0 MB |
+| 0.12 km of the line, `Near` | 3 ms | 12552 triangles, 0.5 MB |
+| 0.5 km, `Middle` | 3 ms | 20432 triangles, 0.8 MB |
+| 4 km, `Far` | 5 ms | 35224 triangles, 1.8 MB |
+| all 100 km, `Far` | 69 ms | 855520 triangles, 44.6 MB |
+
+Poles are instances of one model of 0.08 MB; their triangles are counted, their memory isn't in the sizes. Looks were checked with pictures
+drawn by `rsz-render` without a window: a line with overlaps and weights, and a yard with a portal, drops and power lines.
 
 ## Differences from the original
 

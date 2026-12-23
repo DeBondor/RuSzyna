@@ -719,7 +719,12 @@ fn a_large_station() {
 fn wheels_in_a_large_station() {
     let Some(files) = files() else { return };
     let name = std::env::var("RSZ_SCENERY").unwrap_or_else(|_| "zwierzyniec_sm42.scn".to_owned());
-    let read = Scenery::read(&files, &name, &rsz_scenery::Options::default(), &Diagnostics::default());
+    let read = Scenery::read(
+        &files,
+        &name,
+        &rsz_scenery::Options::default(),
+        &Diagnostics::default(),
+    );
     let entries = read.expect("the scenery can be read").entries;
     let mut network = Network::new(&entries, &NoNames, Settings::default(), &Diagnostics::default());
     let options = Options {
@@ -752,7 +757,8 @@ fn wheels_in_a_large_station() {
             let chunk = look.build(*id, Level::Near);
             let mut add = |mesh: &Mesh| {
                 for triangle in mesh.indices.as_chunks::<3>().0 {
-                    triangles.push(triangle.map(|i| chunk.origin + mesh.vertices[i as usize].position.as_dvec3()));
+                    triangles
+                        .push(triangle.map(|i| chunk.origin + mesh.vertices[i as usize].position.as_dvec3()));
                 }
             };
             chunk.batches.iter().for_each(|(_, mesh)| add(mesh));
@@ -775,27 +781,47 @@ fn wheels_in_a_large_station() {
                 let mut mine = Vec::new();
                 while let Some(index) = wanted.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let track = &network.tracks()[*index];
-                    let path = if track.kind == TrackKind::Switch { set as u8 } else { 0 };
+                    let path = if track.kind == TrackKind::Switch {
+                        set as u8
+                    } else {
+                        0
+                    };
                     for side in [-1.0, 1.0] {
-                        mine.push((*index, side, flange_meets(&network, &triangles, TrackId::from(*index), path, side)));
+                        mine.push((
+                            *index,
+                            side,
+                            flange_meets(&network, &triangles, TrackId::from(*index), path, side),
+                        ));
                     }
                 }
                 mine
             };
             let threads: Vec<_> = (0..6).map(|_| scope.spawn(work)).collect();
-            threads.into_iter().flat_map(|thread| thread.join().expect("a thread")).collect()
+            threads
+                .into_iter()
+                .flat_map(|thread| thread.join().expect("a thread"))
+                .collect()
         });
         for (index, side, met) in found {
             let track = &network.tracks()[index];
             paths += 1;
             length += track.path(set as u8).length();
             // the open blade of a double switch may lie in a plain track, which nobody comes to then: it counts if both blades do
-            if track.kind == TrackKind::Plain && !met.is_empty() && (set == 0 || !open.contains(&(index, side > 0.0))) {
+            if track.kind == TrackKind::Plain
+                && !met.is_empty()
+                && (set == 0 || !open.contains(&(index, side > 0.0)))
+            {
                 open.insert((index, side > 0.0));
                 continue;
             }
             if let (Some(first), Some(last)) = (met.first(), met.last()) {
-                let at = track.path(if track.kind == TrackKind::Switch { set as u8 } else { 0 }).point_at(*first);
+                let at = track
+                    .path(if track.kind == TrackKind::Switch {
+                        set as u8
+                    } else {
+                        0
+                    })
+                    .point_at(*first);
                 told.push(format!(
                     "  {} {:?} set to {set}, side {side}: {} places from {first:.2} to {last:.2} m of {:.1}, at {at:.1}",
                     track.name.as_deref().unwrap_or("none"),
@@ -806,7 +832,11 @@ fn wheels_in_a_large_station() {
             }
         }
     }
-    println!("{name}: {} of {paths} rails with something in the way of a flange, {:.1} km", told.len(), length / 1000.0);
+    println!(
+        "{name}: {} of {paths} rails with something in the way of a flange, {:.1} km",
+        told.len(),
+        length / 1000.0
+    );
     told.sort();
     told.iter().take(60).for_each(|line| println!("{line}"));
 }
