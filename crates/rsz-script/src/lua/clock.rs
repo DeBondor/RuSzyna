@@ -8,7 +8,15 @@ use super::number;
 use crate::world::SimulationTime;
 
 const DAY: i64 = 86_400;
-const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -59,7 +67,8 @@ impl Date {
     fn of(time: i64) -> Self {
         let days = time.div_euclid(DAY);
         let second = time.rem_euclid(DAY);
-        let mut year = 1970 + days.div_euclid(366);
+        // not after the year it is
+        let mut year = 1970 + days.div_euclid(if days < 0 { 365 } else { 366 });
         while days_to(year + 1, 1) <= days {
             year += 1;
         }
@@ -81,7 +90,11 @@ impl Date {
     }
 
     fn name(names: &[&'static str], index: i64) -> &'static str {
-        usize::try_from(index).ok().and_then(|index| names.get(index)).copied().unwrap_or_default()
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| names.get(index))
+            .copied()
+            .unwrap_or_default()
     }
 
     /// One conversion of `strftime`.
@@ -113,7 +126,12 @@ impl Date {
             'U' => format!("{:02}", (self.yearday + 7 - self.weekday) / 7),
             'w' => self.weekday.to_string(),
             'W' => format!("{:02}", (self.yearday + 7 - (self.weekday + 6) % 7) / 7),
-            'x' => format!("{:02}/{:02}/{:02}", self.month, self.day, self.year.rem_euclid(100)),
+            'x' => format!(
+                "{:02}/{:02}/{:02}",
+                self.month,
+                self.day,
+                self.year.rem_euclid(100)
+            ),
             'X' => format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second),
             'y' => format!("{:02}", self.year.rem_euclid(100)),
             'Y' => self.year.to_string(),
@@ -192,7 +210,9 @@ pub fn time(now: SimulationTime, table: Option<&Table>) -> mlua::Result<Result<f
             _ => None,
         };
         Ok(match value {
-            Some(value) => whole(value).ok_or_else(|| format!("field '{name}' is out of range in date table")),
+            Some(value) => {
+                whole(value).ok_or_else(|| format!("field '{name}' is out of range in date table"))
+            }
             None => default.ok_or_else(|| format!("field '{name}' missing in date table")),
         })
     };
@@ -217,7 +237,8 @@ pub fn time(now: SimulationTime, table: Option<&Table>) -> mlua::Result<Result<f
         return Ok(Err("os.time: the time is out of range".into()));
     }
     let days = i128::from(days_to(year, month)) + i128::from(day) - 1;
-    let seconds = days * i128::from(DAY) + i128::from(hour) * 3600 + i128::from(minute) * 60 + i128::from(second);
+    let seconds =
+        days * i128::from(DAY) + i128::from(hour) * 3600 + i128::from(minute) * 60 + i128::from(second);
     Ok(Ok(seconds as f64))
 }
 
@@ -235,14 +256,23 @@ mod tests {
         let leap = Date::of(days_to(2000, 3) * DAY - 1);
         assert_eq!((leap.month, leap.day, leap.hour), (2, 29, 23));
         let before = Date::of(-1);
-        assert_eq!((before.year, before.month, before.day, before.weekday), (1969, 12, 31, 3));
+        assert_eq!(
+            (before.year, before.month, before.day, before.weekday),
+            (1969, 12, 31, 3)
+        );
         assert_eq!(days_to(2025, 14), days_to(2026, 2));
         assert_eq!(days_to(2025, -1), days_to(2024, 11));
         for time in (-FARTHEST..FARTHEST).step_by(7_777_777_777) {
             let date = Date::of(time);
             let days = days_to(date.year, date.month) + date.day - 1;
-            assert_eq!(days * DAY + date.hour * 3600 + date.minute * 60 + date.second, time);
-            assert!((0..366).contains(&date.yearday) && (1..=31).contains(&date.day), "{date:?}");
+            assert_eq!(
+                days * DAY + date.hour * 3600 + date.minute * 60 + date.second,
+                time
+            );
+            assert!(
+                (0..366).contains(&date.yearday) && (1..=31).contains(&date.day),
+                "{date:?}"
+            );
         }
     }
 

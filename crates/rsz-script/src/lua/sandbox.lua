@@ -9,7 +9,7 @@
 -- host: the functions of host.rs
 local host = ...
 
-local error, type, select, tostring, getmetatable = error, type, select, tostring, getmetatable
+local error, type, select = error, type, select
 local raw_pcall, raw_collect, raw_tostring, raw_tonumber = pcall, collectgarbage, tostring, tonumber
 local floor, substring, raw_gsub, raw_find = math.floor, string.sub, string.gsub, string.find
 local charge, stopped, message_of, host_log = host.charge, host.stopped, host.message_of, host.log
@@ -188,6 +188,15 @@ coroutine = {
 	end,
 }
 
+-- what the game gives a script keeps its metatable to itself
+local raw_metatable = getmetatable
+function getmetatable(...)
+	if type((...)) == "userdata" then
+		return false
+	end
+	return raw_metatable(...)
+end
+
 -- numbers and texts --------------------------------------------------------------------------------------------------
 
 local number_text, raw_format = host.number_text, string.format
@@ -278,8 +287,8 @@ local function power(value, exponent)
 			if type(result) ~= "string" or not raw_find(result, "^attempt to perform arithmetic on") then
 				error(result, 0)
 			end
-			local wrong = type(base) ~= "number" and value or exponent
-			error("attempt to perform arithmetic on a " .. type(wrong) .. " value", 2)
+			local wrong = type(base) ~= "number" and type(value) or type(exponent)
+			error("attempt to perform arithmetic on a " .. wrong .. " value", 2)
 		end
 		value, exponent = base, other
 	end
@@ -465,16 +474,18 @@ for name, operation in pairs(host.bit) do
 	end
 end
 
-local function write_log(...)
+local function joined(...)
 	local text = ""
 	for index = 1, select("#", ...) do
 		local value = text_of((select(index, ...)))
 		text = index == 1 and value or text .. " " .. value
 	end
 	charged(20 + #text / 16)
-	host_log(text)
+	return text
 end
-print = write_log
+function print(...)
+	host_log(joined(...))
+end
 
 -- both give the text of the error, if there was one
 local function run(call, ...)
@@ -492,5 +503,5 @@ return {
 	stopped = stopped,
 	run = run,
 	power = power,
-	write_log = write_log,
+	joined = joined,
 }

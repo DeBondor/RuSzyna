@@ -19,6 +19,7 @@ fn small() -> Limits {
         load: budget,
         event: budget,
         memory: 8 * 1024 * 1024,
+        ..Limits::default()
     }
 }
 
@@ -423,6 +424,9 @@ fn events_and_depth_are_limited() {
     // the yard looks through all its events for each: only the count matters here
     struct Counts(u32);
     impl rsz_script::World for Counts {
+        fn time(&self) -> rsz_script::SimulationTime {
+            rsz_script::SimulationTime::default()
+        }
         fn find_event(&self, _: &str) -> Option<rsz_core::EventId> {
             None
         }
@@ -524,5 +528,83 @@ proptest::proptest! {
     ) {
         let mut scene = Scene::with(Folders::default(), small());
         let _ = scene.run(&format!("eu07.events.{function}({})", arguments.join(", ")));
+    }
+}
+
+#[test]
+fn a_script_which_takes_the_globals_away_harms_only_itself() {
+    let mut scene = Scene::new();
+    // the functions keep working, whatever is in the tables they came from, and whatever is around them
+    let code = "local keep, raw = { print = print, pcall = pcall, xpcall = xpcall, tostring = tostring, tonumber = tonumber,
+            rep = string.rep, format = string.format, find = string.find, gsub = string.gsub, concat = table.concat,
+            insert = table.insert, remove = table.remove, sort = table.sort, random = math.random, sin = math.sin,
+            wrap = coroutine.wrap, yield = coroutine.yield, band = bit.band, date = os.date, time = os.time,
+            collect = collectgarbage, find_cell = eu07.events.memcell_find, read = eu07.events.memcell_read_n,
+            update = eu07.events.memcell_update_n, create = eu07.events.event_create, call = eu07.events.event_dispatch_n },
+            setfenv
+        for _, value in pairs(keep) do raw(value, {}) end
+        for _, library in ipairs({ string, table, math, coroutine, bit, os, eu07.events, eu07, _G }) do
+            for name in pairs(library) do library[name] = nil end
+        end
+        local out = {}
+        local function add(value) out[#out + 1] = keep.tostring(value) end
+        add(keep.pcall(function() error() end))
+        add(keep.xpcall(function() return 1 end, 1))
+        add(keep.tonumber('0x1F') ^ 1.5 > 172)
+        add(keep.rep('ab', 2, 1.5)) add(keep.format('%s|%5.1f|%s', nil, 2.25, {})) add(keep.find('abc', 'b'))
+        add((keep.gsub('abc', '%w', function(c) return c .. '.' end)))
+        local t = { 3, 1, 2 } keep.sort(t, function(a, b) return a < b end) keep.insert(t, 1, 0) keep.remove(t, 1)
+        add(keep.concat(t, ',')) add(keep.random(1, 1)) add(keep.sin(0)) add(keep.band(7, 3))
+        add(keep.wrap(function() keep.pcall(keep.yield, 5) end)())
+        add(keep.date('%Y')) add(keep.time()) add(keep.collect()) add(keep.read('km').str)
+        keep.update('km', { str = 'new' }) add(keep.find_cell('km') ~= nil)
+        keep.create('now', 0, 0, function() add('ran') end) keep.call('now')
+        keep.print(keep.concat(out, ' '))";
+    scene.run(code).unwrap();
+    assert_eq!(
+        scene.log()[0].text,
+        "false true true ab1.5ab nil|  2.2|table: 0x00000001 2 a.b.c. 1,2,3 1 0 3 5 1970 0 0 SetVelocity true ran"
+    );
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(300))]
+
+    /// Any function with any arguments: an error at most, never a panic, and the scripts stay usable.
+    #[test]
+    fn no_call_is_any_harm(calls in proptest::collection::vec((
+        proptest::sample::select(vec![
+            "ev.event_create", "ev.event_find", "ev.event_exists", "ev.event_getname", "ev.event_dispatch", "ev.event_dispatch_n",
+            "ev.track_find", "ev.track_isoccupied", "ev.track_isoccupied_n", "ev.isolated_find", "ev.isolated_isoccupied",
+            "ev.isolated_isoccupied_n", "ev.isolated_getlength", "ev.train_getname", "ev.dynobj_getname", "ev.dynobj_putvalues",
+            "ev.dynobj_getnextisolated", "ev.spawn_trainset", "ev.memcell_find", "ev.memcell_read", "ev.memcell_read_n",
+            "ev.memcell_update", "ev.memcell_update_n", "ev.random", "ev.writelog", "ev.writeerrorlog", "eu07.read_file",
+            "eu07.read_data_file", "eu07.write_file", "os.time", "os.clock", "os.date", "os.difftime", "tostring", "tonumber",
+            "print", "pcall", "xpcall", "coroutine.create", "coroutine.resume", "coroutine.wrap", "coroutine.yield",
+            "coroutine.status", "coroutine.running", "string.format", "string.rep", "string.find", "string.gsub", "string.gmatch",
+            "string.byte", "string.char", "string.sub", "table.concat", "table.sort", "table.insert", "table.remove", "unpack",
+            "select", "setmetatable", "getmetatable", "rawset", "rawget", "next", "ipairs", "setfenv", "getfenv", "math.random",
+            "math.randomseed", "math.log", "math.pow", "math.atan2", "math.fmod", "math.ldexp", "bit.tohex", "bit.lshift",
+            "collectgarbage", "error", "assert",
+        ]),
+        proptest::collection::vec(proptest::sample::select(vec![
+            "cell", "event", "track", "nil", "true", "0", "-1", "2", "1e300", "0/0", "1/0", "''", "'km'", "'semafor_s1'", "'a\\0\\255'",
+            "'%d%s%q%5.2f'", "'%b()'", "{}", "{ str = 'x', num1 = 1 }", "{ 3, 1, 2 }", "print", "error", "function(...) return ... end",
+            "coroutine.create(function() coroutine.yield(1) end)", "setmetatable({}, { __index = error, __tostring = error })",
+        ]), 0..5),
+    ), 1..15)) {
+        let mut scene = Scene::with(Folders::default(), small());
+        let mut code = "local ev = eu07.events local pcall, print, error = pcall, print, error
+            local cell, event, track = ev.memcell_find('km'), ev.event_find('semafor_s1'), ev.track_find('tor1')\n".to_owned();
+        for (function, arguments) in calls {
+            code += &format!("pcall(function() last = {function}({}) end)\n", arguments.join(", "));
+        }
+        let result = scene.run(&code);
+        proptest::prop_assert!(matches!(result, Ok(()) | Err(ScriptError::Stopped { .. })), "{:?}", result);
+        scene.log();
+        proptest::prop_assert!(scene.run("local x = 1").is_ok());
+        let saved = scene.scripts.save().unwrap();
+        let back = rsz_script::SceneryScripts::restore(Folders::default(), small(), &saved);
+        proptest::prop_assert!(back.is_ok(), "{:?}", back.err());
     }
 }

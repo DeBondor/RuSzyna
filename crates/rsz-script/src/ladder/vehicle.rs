@@ -128,7 +128,11 @@ use Work::{Horn, Press, Switch as On};
 
 fn pantograph(end: End, on: bool, scope: Scope) -> VehicleCommand {
     let operation = if on { Operation::Enable } else { Operation::Disable };
-    C::OperatePantographValve { end, operation, scope }
+    C::OperatePantographValve {
+        end,
+        operation,
+        scope,
+    }
 }
 
 switches! {
@@ -164,7 +168,7 @@ switches! {
     "backward" "a step backward" Press(|_| C::DirectionBackward);
     "fusereset" "the overload relay in again" Press(|scope| C::FuseOn { scope });
     "converterreset" "that of the converter" Press(|scope| C::RelayReset {
-        relays: Relays::CONVERTER_PRIMARY | Relays::CONVERTER_SECONDARY,
+        relays: Relays::CONVERTER_PRIMARY.with(Relays::CONVERTER_SECONDARY),
         scope,
     });
     "releaser" "the releaser of the brake" On(|on, _| C::BrakeReleaser { on });
@@ -218,10 +222,14 @@ pub enum BindError {
     #[error(transparent)]
     Program(#[from] LoadError),
     /// The vehicle has nothing of this name.
-    #[error("\"{0}\": a vehicle has no such value; expected one of the names of `ladder::vehicle::READINGS`, perhaps compared with a number")]
+    #[error(
+        "\"{0}\": a vehicle has no such value; expected one of the names of `ladder::vehicle::READINGS`, perhaps compared with a number"
+    )]
     UnknownReading(String),
     /// Nor a switch.
-    #[error("\"{0}\": a vehicle has no such switch; expected one of the names of `ladder::vehicle::SWITCHES`, perhaps with `.local`")]
+    #[error(
+        "\"{0}\": a vehicle has no such switch; expected one of the names of `ladder::vehicle::SWITCHES`, perhaps with `.local`"
+    )]
     UnknownSwitch(String),
 }
 
@@ -293,9 +301,11 @@ impl VehicleLadder {
                 continue;
             };
             if let Some(reading) = name.strip_prefix("in.") {
-                inputs.push(input(element, reading).ok_or_else(|| BindError::UnknownReading(name.to_owned()))?);
+                inputs
+                    .push(input(element, reading).ok_or_else(|| BindError::UnknownReading(name.to_owned()))?);
             } else if let Some(switch) = name.strip_prefix("out.") {
-                outputs.push(output(element, switch).ok_or_else(|| BindError::UnknownSwitch(name.to_owned()))?);
+                outputs
+                    .push(output(element, switch).ok_or_else(|| BindError::UnknownSwitch(name.to_owned()))?);
             }
         }
         let ladder = Self {
@@ -313,7 +323,12 @@ impl VehicleLadder {
 
     /// One cycle: reads the vehicle, runs the program, and gives what it wants done, in the order the program names the
     /// switches.
-    pub fn cycle(&mut self, definition: &VehicleDefinition, state: &VehicleState, dt: f64) -> Vec<VehicleCommand> {
+    pub fn cycle(
+        &mut self,
+        definition: &VehicleDefinition,
+        state: &VehicleState,
+        dt: f64,
+    ) -> Vec<VehicleCommand> {
         for input in &self.inputs {
             let value = (input.reader)(definition, state);
             let is_on = match input.limit {
@@ -345,7 +360,7 @@ impl VehicleLadder {
             let mut horns = Horns::default();
             for output in &self.outputs {
                 if let (Horn(horn), true) = (output.work, output.is_on) {
-                    horns = horns | horn;
+                    horns = horns.with(horn);
                 }
             }
             commands.push(C::SetWarningSignal { horns });
@@ -363,7 +378,9 @@ impl VehicleLadder {
         let names = self.controller.names();
         let is_on = |name: &&str| {
             let element = self.controller.find(name);
-            self.outputs.iter().any(|output| output.is_on && Some(output.element) == element)
+            self.outputs
+                .iter()
+                .any(|output| output.is_on && Some(output.element) == element)
         };
         LadderState {
             controller: self.controller.state(),

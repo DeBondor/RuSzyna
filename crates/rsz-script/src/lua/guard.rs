@@ -99,8 +99,9 @@ impl Drop for Held {
 }
 
 impl Guard {
-    /// Nothing runs yet; the scripts may hold so many bytes.
-    pub fn new(memory: usize) -> Self {
+    /// Nothing runs yet; the scripts may hold so many bytes. Whoever runs them sets `called_off` to have the call in progress and
+    /// all later ones stopped.
+    pub fn new(memory: usize, called_off: Arc<AtomicBool>) -> Self {
         Self {
             state: Arc::new(Mutex::new(State {
                 left: 0,
@@ -113,7 +114,7 @@ impl Guard {
             })),
             memory,
             objects: Arc::default(),
-            called_off: Arc::default(),
+            called_off,
         }
     }
 
@@ -137,9 +138,9 @@ impl Guard {
         self.state().replay = Some(stop);
     }
 
-    /// Whoever runs the script sets this to have the call in progress and all later ones stopped.
-    pub fn called_off(&self) -> Arc<AtomicBool> {
-        self.called_off.clone()
+    /// Bytes the objects outside of Lua hold.
+    pub fn objects(&self) -> usize {
+        self.objects.load(Ordering::Relaxed)
     }
 
     /// Why the call in progress is being stopped, if it is.

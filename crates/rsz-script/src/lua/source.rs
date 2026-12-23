@@ -39,8 +39,8 @@ struct NotLua;
 type Parsed<T = ()> = Result<T, NotLua>;
 
 const KEYWORDS: [&str; 21] = [
-    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil", "not",
-    "or", "repeat", "return", "then", "true", "until", "while",
+    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil",
+    "not", "or", "repeat", "return", "then", "true", "until", "while",
 ];
 
 fn is_name_byte(byte: u8) -> bool {
@@ -49,17 +49,27 @@ fn is_name_byte(byte: u8) -> bool {
 
 /// The end of a long bracket which starts at `at` (`[[`, `[=[`), or nothing when there is none.
 fn long_bracket(bytes: &[u8], at: usize) -> Option<Parsed<usize>> {
-    let level = bytes.get(at + 1..)?.iter().take_while(|byte| **byte == b'=').count();
+    let level = bytes
+        .get(at + 1..)?
+        .iter()
+        .take_while(|byte| **byte == b'=')
+        .count();
     if bytes.get(at) != Some(&b'[') || bytes.get(at + 1 + level) != Some(&b'[') {
         return None;
     }
     let mut from = at + 2 + level;
     loop {
-        let Some(found) = bytes.get(from..).and_then(|rest| rest.iter().position(|byte| *byte == b']')) else {
+        let Some(found) = bytes
+            .get(from..)
+            .and_then(|rest| rest.iter().position(|byte| *byte == b']'))
+        else {
             return Some(Err(NotLua));
         };
         let close = from + found;
-        let equals = bytes[close + 1..].iter().take_while(|byte| **byte == b'=').count();
+        let equals = bytes[close + 1..]
+            .iter()
+            .take_while(|byte| **byte == b'=')
+            .count();
         if equals == level && bytes.get(close + 1 + level) == Some(&b']') {
             return Some(Ok(close + level + 2));
         }
@@ -409,7 +419,9 @@ impl Parser<'_> {
 
     fn simple(&mut self) -> Parsed<usize> {
         match (self.token().kind, self.text()) {
-            (Kind::Number | Kind::Quoted | Kind::Long, _) | (_, "nil" | "true" | "false" | "...") => self.step(),
+            (Kind::Number | Kind::Quoted | Kind::Long, _) | (_, "nil" | "true" | "false" | "...") => {
+                self.step()
+            }
             (_, "{") => self.table()?,
             (_, "function") => {
                 self.step();
@@ -484,7 +496,10 @@ impl Parser<'_> {
                 self.need("=")?;
             } else if self.token().kind == Kind::Name
                 && !self.is_keyword()
-                && self.tokens.get(self.at + 1).is_some_and(|next| &self.text[next.start..next.end] == "=")
+                && self
+                    .tokens
+                    .get(self.at + 1)
+                    .is_some_and(|next| &self.text[next.start..next.end] == "=")
             {
                 self.at += 2;
             }
@@ -565,9 +580,10 @@ pub fn portable(text: &str) -> (Cow<'_, str>, bool) {
     // the end of the text replaced, what comes in its place; the closing parentheses of a place before the opening ones
     let mut edits: Vec<(usize, u8, usize, Cow<str>)> = Vec::new();
     for power in &parser.powers {
-        edits.push((power.left, 1, power.left, format!("{name}(").into()));
+        // in parentheses of its own: `return f()` would take the place of the script's function in the errors
+        edits.push((power.left, 1, power.left, format!("({name}(").into()));
         edits.push((power.mark, 1, power.mark + 1, ",".into()));
-        edits.push((power.right_end, 0, power.right_end, ")".into()));
+        edits.push((power.right_end, 0, power.right_end, "))".into()));
     }
     for token in &parser.tokens {
         let word = &text[token.start..token.end];
@@ -613,8 +629,14 @@ mod tests {
         if !called {
             return changed.into_owned();
         }
-        let inner = changed.strip_prefix("local rsz_pow=... return function(...) ").unwrap();
-        inner.strip_suffix("\nend").unwrap().replace("rsz_pow", "P")
+        let inner = changed
+            .strip_prefix("local rsz_pow=... return function(...) ")
+            .unwrap();
+        inner
+            .strip_suffix("\nend")
+            .unwrap()
+            .replace("(rsz_pow", "P")
+            .replace("))", ")")
     }
 
     #[test]
@@ -624,17 +646,29 @@ mod tests {
             ("return 2^3^2", "return P(2,P(3,2))"),
             ("return -x^2", "return -P(x,2)"),
             ("return 2^-3^2 * 4", "return P(2,-P(3,2)) * 4"),
-            ("x = a.b[c^2]:d(1) ^ (e + 1)^-1 + 1", "x = P(a.b[P(c,2)]:d(1) , P((e + 1),-1)) + 1"),
-            ("return ('a' .. 1 ^ #t) .. {} ^ 2", "return ('a' .. P(1 , #t)) .. P({} , 2)"),
-            ("return function() return 1 end ^ 2 .. ''", "return P(function() return 1 end , 2) .. ''"),
+            (
+                "x = a.b[c^2]:d(1) ^ (e + 1)^-1 + 1",
+                "x = P(a.b[P(c,2)]:d(1) , P((e + 1),-1)) + 1",
+            ),
+            (
+                "return ('a' .. 1 ^ #t) .. {} ^ 2",
+                "return ('a' .. P(1 , #t)) .. P({} , 2)",
+            ),
+            (
+                "return function() return 1 end ^ 2 .. ''",
+                "return P(function() return 1 end , 2) .. ''",
+            ),
             ("return not a ^ b == c", "return not P(a , b) == c"),
             ("return a --[[^\n]] ^ --x\n b", "return P(a --[[^\n]] , --x\n b)"),
-            ("return '^' .. [[2^3]] .. [==[ ]]^ ]==]", "return '^' .. [[2^3]] .. [==[ ]]^ ]==]"),
+            (
+                "return '^' .. [[2^3]] .. [==[ ]]^ ]==]",
+                "return '^' .. [[2^3]] .. [==[ ]]^ ]==]",
+            ),
             ("f'x'^2 {}", "f'x'^2 {}"),
         ] {
             assert_eq!(body(text), expected, "{text}");
         }
-        assert!(portable("return rsz_pow ^ 2").0.contains("rsz_pow_(rsz_pow ,"));
+        assert!(portable("return rsz_pow ^ 2").0.contains("(rsz_pow_(rsz_pow ,"));
     }
 
     #[test]
@@ -654,10 +688,13 @@ mod tests {
     #[test]
     fn numbers_and_escapes_are_those_of_luajit() {
         for (text, expected) in [
-            ("return 0xFF + 0x1p4 + 0xffffffffff", "return 255.0 + 16.0 + 1099511627775.0"),
+            (
+                "return 0xFF + 0x1p4 + 0xffffffffff",
+                "return 255.0 + 16.0 + 1099511627775.0",
+            ),
             ("return 0x", "return 0x"),
             (r"return '\x41\u{142}\n\\x'", r"return '\065\197\130\n\\x'"),
-            ("return 'a\\z \n  b'\nx = 1", "return 'ab'\n\nx = 1"),
+            ("y = 'a\\z \n  b'\nx = 1", "y = 'ab'\n\nx = 1"),
             (r"return '\xg1'", r"return '\xg1'"),
             ("return 'żółw' .. 1e5", "return 'żółw' .. 1e5"),
         ] {
@@ -668,7 +705,17 @@ mod tests {
     #[test]
     fn what_is_not_lua_stays() {
         let deep = format!("return {}1{}^2", "(".repeat(5000), ")".repeat(5000));
-        for text in ["return 2^", "x = = 2^3", "goto a ::a:: x = 2^2", "return 'a\n^'", "[[", "--[[", "'", "\\", &deep] {
+        for text in [
+            "return 2^",
+            "x = = 2^3",
+            "goto a ::a:: x = 2^2",
+            "return 'a\n^'",
+            "[[",
+            "--[[",
+            "'",
+            "\\",
+            &deep,
+        ] {
             assert_eq!(portable(text), (text.into(), false));
         }
     }

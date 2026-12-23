@@ -26,7 +26,10 @@ pub fn parse(text: &[u8]) -> Option<f64> {
 
 fn hexadecimal(text: &str) -> Option<f64> {
     let (mantissa, exponent) = match text.find(['p', 'P']) {
-        Some(at) => (&text[..at], text[at + 1..].parse::<i32>().ok()?.clamp(-5000, 5000)),
+        Some(at) => (
+            &text[..at],
+            text[at + 1..].parse::<i32>().ok()?.clamp(-5000, 5000),
+        ),
         None => (text, 0),
     };
     let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
@@ -51,22 +54,27 @@ fn hexadecimal(text: &str) -> Option<f64> {
 
 /// A whole number in a base of 2 to 36, as `tonumber` with a base reads it.
 pub fn parse_in_base(text: &[u8], base: u32) -> Option<f64> {
-    let text = std::str::from_utf8(text).ok()?.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
+    let text = std::str::from_utf8(text)
+        .ok()?
+        .trim_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
     let (is_negative, digits) = match text.strip_prefix('-') {
         Some(digits) => (true, digits),
         None => (false, text),
     };
     let digits = if base == 16 {
-        digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X")).unwrap_or(digits)
+        digits
+            .strip_prefix("0x")
+            .or_else(|| digits.strip_prefix("0X"))
+            .unwrap_or(digits)
     } else {
         digits
     };
     if digits.is_empty() {
         return None;
     }
-    let value = digits
-        .chars()
-        .try_fold(0.0, |value, digit| Some(value * f64::from(base) + f64::from(digit.to_digit(base)?)))?;
+    let value = digits.chars().try_fold(0.0, |value, digit| {
+        Some(value * f64::from(base) + f64::from(digit.to_digit(base)?))
+    })?;
     Some(if is_negative { -value } else { value })
 }
 
@@ -125,32 +133,49 @@ impl Spec {
             Some(exponent) => ('-', exponent),
             None => ('+', exponent),
         };
-        let point = if self.alternate && !digits.contains('.') { "." } else { "" };
+        let point = if self.alternate && !digits.contains('.') {
+            "."
+        } else {
+            ""
+        };
         format!("{digits}{point}e{sign}{exponent:0>2}")
     }
 
     fn fixed(&self, value: f64) -> String {
         let text = format!("{:.*}", self.precision.unwrap_or(6), value.abs());
-        if self.alternate && !text.contains('.') { text + "." } else { text }
+        if self.alternate && !text.contains('.') {
+            text + "."
+        } else {
+            text
+        }
     }
 
     /// `%g`, with the sign when it isn't left to somebody else.
     fn shortest(&self, value: f64, unsigned: bool) -> String {
-        let sign = if value.is_sign_negative() && !value.is_nan() && !unsigned { "-" } else { "" };
+        let sign = if value.is_sign_negative() && !value.is_nan() && !unsigned {
+            "-"
+        } else {
+            ""
+        };
         if !value.is_finite() {
             return format!("{sign}{}", if value.is_nan() { "nan" } else { "inf" });
         }
         let precision = self.precision.unwrap_or(6).max(1);
         let rounded = format!("{:.*e}", precision - 1, value.abs());
-        let exponent: i32 = rounded.split_once('e').and_then(|(_, exponent)| exponent.parse().ok()).unwrap_or(0);
+        let exponent: i32 = rounded
+            .split_once('e')
+            .and_then(|(_, exponent)| exponent.parse().ok())
+            .unwrap_or(0);
         let precision = i32::try_from(precision).unwrap_or(i32::MAX);
         let inner = Spec {
-            precision: Some(usize::try_from(if exponent < -4 || exponent >= precision {
-                precision - 1
-            } else {
-                precision - 1 - exponent
-            })
-            .unwrap_or(0)),
+            precision: Some(
+                usize::try_from(if exponent < -4 || exponent >= precision {
+                    precision - 1
+                } else {
+                    precision - 1 - exponent
+                })
+                .unwrap_or(0),
+            ),
             alternate: self.alternate,
             ..Spec::default()
         };
@@ -181,7 +206,12 @@ impl Spec {
             None => digits,
         };
         let sign = format!("{sign}{prefix}");
-        self.pad(result, &sign, digits.as_bytes(), self.zero && self.precision.is_none());
+        self.pad(
+            result,
+            &sign,
+            digits.as_bytes(),
+            self.zero && self.precision.is_none(),
+        );
     }
 }
 
@@ -292,7 +322,11 @@ pub fn format(format: &[u8], arguments: &[Argument], limit: usize) -> Result<Vec
             },
         }
     }
-    if result.len() > limit { Err(too_long(limit).into()) } else { Ok(result) }
+    if result.len() > limit {
+        Err(too_long(limit).into())
+    } else {
+        Ok(result)
+    }
 }
 
 fn too_long(limit: usize) -> String {
@@ -341,7 +375,11 @@ impl Spec {
             }
             b'u' | b'o' | b'x' | b'X' => {
                 // a negative number shows its bits
-                let bits = if value < 0.0 { value as i64 as u64 } else { value as u64 };
+                let bits = if value < 0.0 {
+                    value as i64 as u64
+                } else {
+                    value as u64
+                };
                 let (digits, prefix) = match conversion {
                     b'o' => (format!("{bits:o}"), "0"),
                     b'x' => (format!("{bits:x}"), "0x"),
@@ -359,7 +397,11 @@ impl Spec {
                     b'f' => self.fixed(value),
                     _ => self.shortest(value, true),
                 };
-                let text = if conversion.is_ascii_uppercase() { text.to_ascii_uppercase() } else { text };
+                let text = if conversion.is_ascii_uppercase() {
+                    text.to_ascii_uppercase()
+                } else {
+                    text
+                };
                 self.pad(result, sign, text.as_bytes(), self.zero && value.is_finite());
             }
         }
@@ -480,8 +522,8 @@ mod tests {
             // a half goes to the even digit, as in the libraries of Linux
             ("%.0f", Number(0.5), "0"),
             ("%.0f", Number(1.5), "2"),
-            ("%8.3f", Number(-3.14159), "  -3.142"),
-            ("%08.3f", Number(-3.14159), "-003.142"),
+            ("%8.3f", Number(-3.1417), "  -3.142"),
+            ("%08.3f", Number(-3.1417), "-003.142"),
             ("%f", Number(1e15), "1000000000000000.000000"),
             ("%e", Number(12345.678), "1.234568e+04"),
             ("%.0e", Number(0.0), "0e+00"),
@@ -497,13 +539,29 @@ mod tests {
             ("%s", Number(0.5), "0.5"),
             ("%q", Text(b"a\"b\\\n\0"), "\"a\\\"b\\\\\\\n\\000\""),
             ("100%%", Missing, "100%"),
-            ("%d", Text(b"x"), "error: bad argument #2 to 'format' (number expected, got string)"),
-            ("%s", Missing, "error: bad argument #2 to 'format' (string expected, got no value)"),
+            (
+                "%d",
+                Text(b"x"),
+                "error: bad argument #2 to 'format' (number expected, got string)",
+            ),
+            (
+                "%s",
+                Missing,
+                "error: bad argument #2 to 'format' (string expected, got no value)",
+            ),
             ("%s", Other("nil"), "not a text: 1"),
-            ("%q", Other("nil"), "error: bad argument #2 to 'format' (string expected, got nil)"),
+            (
+                "%q",
+                Other("nil"),
+                "error: bad argument #2 to 'format' (string expected, got nil)",
+            ),
             ("%y", Number(1.0), "error: invalid option '%y' to 'format'"),
             ("%", Number(1.0), "error: invalid conversion '%' to 'format'"),
-            ("%100d", Number(1.0), "error: invalid format (width or precision too long)"),
+            (
+                "%100d",
+                Number(1.0),
+                "error: invalid format (width or precision too long)",
+            ),
         ] {
             assert_eq!(formatted(text, &[argument]), expected, "{text}");
         }

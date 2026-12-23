@@ -169,9 +169,17 @@ fn number_functions(lua: &Lua, host: &Table, memory: usize) -> mlua::Result<()> 
         table.raw_set(name, make(lua, move |_, value: f64| Ok(function(value)))?)?;
     }
     host.raw_set("math", table)?;
-    host.raw_set("power", make(lua, |_, (value, exponent): (f64, f64)| Ok(math::pow(value, exponent)))?)?;
+    host.raw_set(
+        "power",
+        make(lua, |_, (value, exponent): (f64, f64)| {
+            Ok(math::pow(value, exponent))
+        })?,
+    )?;
     host.raw_set("atan2", make(lua, |_, (y, x): (f64, f64)| Ok(math::atan2(y, x)))?)?;
-    host.raw_set("number_text", make(lua, |_, value: f64| Ok(number::text_of(value)))?)?;
+    host.raw_set(
+        "number_text",
+        make(lua, |_, value: f64| Ok(number::text_of(value)))?,
+    )?;
     host.raw_set(
         "read_number",
         make(lua, |_, (text, base): (mlua::LuaString, Option<u32>)| {
@@ -182,11 +190,20 @@ fn number_functions(lua: &Lua, host: &Table, memory: usize) -> mlua::Result<()> 
             })
         })?,
     )?;
-    host.raw_set("format", make(lua, move |lua, arguments: MultiValue| format(lua, &arguments, memory))?)
+    host.raw_set(
+        "format",
+        make(lua, move |lua, arguments: MultiValue| {
+            format(lua, &arguments, memory)
+        })?,
+    )
 }
 
 /// `string.format`: what is wrong, or nil and the text, or two nils and which argument has to be made a text first.
-fn format(lua: &Lua, arguments: &MultiValue, memory: usize) -> mlua::Result<(Option<String>, Value, Option<usize>)> {
+fn format(
+    lua: &Lua,
+    arguments: &MultiValue,
+    memory: usize,
+) -> mlua::Result<(Option<String>, Value, Option<usize>)> {
     let mut texts = Vec::with_capacity(arguments.len());
     for value in arguments {
         texts.push(match value {

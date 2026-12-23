@@ -5,17 +5,16 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use mlua::{IntoLua, LightUserData, Lua, MultiValue, Table, Value};
+use mlua::{IntoLua, LightUserData, Lua, MultiValue, Value};
 use rsz_core::{End, EventId, MemCellId, Rng, TrackId, VehicleId};
 
+use super::arguments::{Answer, Arguments, Failure, results};
 use super::guard::Guard;
-use super::host::{decode, type_name};
+use super::host::decode;
 use super::journal::Outside;
-use super::{Level, Log, clock, number};
+use super::{Level, Log, clock};
 use crate::world::{CellValues, CircuitId, HandlerCall, HandlerId, NewEvent};
 
-/// The longest text a script gives to the simulation: a name, the text of a memory cell, a definition of trainsets.
-pub const MAX_TEXT: usize = 64 * 1024;
 /// How many events all the scripts of a scenery make; the memory limit doesn't see them.
 pub const MAX_EVENTS: u32 = 65_536;
 
@@ -110,93 +109,16 @@ impl HandleKind {
     }
 }
 
-/// Why an operation didn't work: the script's fault, or Lua's (out of memory).
-enum Failure {
-    Script(String),
-    Lua(mlua::Error),
-}
-
-impl From<mlua::Error> for Failure {
-    fn from(error: mlua::Error) -> Self {
-        Failure::Lua(error)
-    }
-}
-
-/// The results. An object which isn't there is a nil; the original gives no value at all, of which `tostring` and the like
-/// make an error.
-type Answer = Result<Vec<Value>, Failure>;
-
-/// The arguments of an operation, checked as the functions of the original check them.
-struct Arguments<'a> {
-    lua: &'a Lua,
-    name: &'static str,
-    values: Vec<Value>,
-}
-
+/// The arguments which are objects of the simulation.
 impl Arguments<'_> {
-    fn value(&self, index: usize) -> Value {
-        self.values.get(index - 1).cloned().unwrap_or(Value::Nil)
-    }
-
-    fn bad(&self, index: usize, problem: &str) -> Failure {
-        Failure::Script(format!("bad argument #{index} to '{}' ({problem})", self.name))
-    }
-
-    fn expected(&self, index: usize, what: &str) -> Failure {
-        let got = match self.values.get(index - 1) {
-            None => "no value",
-            Some(value) => type_name(value),
-        };
-        self.bad(index, &format!("{what} expected, got {got}"))
-    }
-
-    /// The bytes of a string, or of the text of a number.
-    fn bytes(&self, index: usize) -> Result<mlua::LuaString, Failure> {
-        match self.value(index) {
-            Value::String(text) => Ok(text),
-            Value::Integer(value) => Ok(self.lua.create_string(number::text_of(value as f64))?),
-            Value::Number(value) => Ok(self.lua.create_string(number::text_of(value))?),
-            _ => Err(self.expected(index, "string")),
-        }
-    }
-
-    fn text(&self, index: usize) -> Result<String, Failure> {
-        let text = self.bytes(index)?;
-        let text = text.as_bytes();
-        if text.len() > MAX_TEXT {
-            return Err(self.bad(index, &format!("longer than {MAX_TEXT} bytes")));
-        }
-        Ok(decode(&text))
-    }
-
-    /// As `lua_tonumber`: 0 for what isn't a number.
-    fn number(&self, index: usize) -> f64 {
-        self.maybe_number(index).unwrap_or(0.0)
-    }
-
-    fn maybe_number(&self, index: usize) -> Option<f64> {
-        match self.value(index) {
-            Value::Integer(value) => Some(value as f64),
-            Value::Number(value) => Some(value),
-            Value::String(text) => number::parse(&text.as_bytes()),
-            _ => None,
-        }
-    }
-
-    fn seconds(&self, index: usize) -> Result<f64, Failure> {
-        let seconds = self.number(index);
-        if seconds.is_finite() {
-            Ok(seconds)
-        } else {
-            Err(self.bad(index, "finite number expected"))
-        }
-    }
-
     /// The id of the object: `None` for nil or nothing, what the find functions give for a missing object.
     fn handle(&self, index: usize, kind: HandleKind) -> Result<Option<u32>, Failure> {
         match self.value(index) {
             Value::Nil => Ok(None),
-            value => kind.take(&value).map(Some).ok_or_else(|| self.expected(index, kind.name())),
+            value => kind
+                .take(&value)
+                .map(Some)
+                .ok_or_else(|| self.expected(index, kind.name())),
         }
     }
 
@@ -251,7 +173,10 @@ impl Api {
     /// The handles an event's function is called with.
     pub fn handler_arguments(call: &HandlerCall) -> (Value, Value) {
         let activator = call.activator.map(|vehicle| HandleKind::Vehicle.give(vehicle.0));
-        (HandleKind::Event.give(call.event.0), activator.unwrap_or(Value::Nil))
+        (
+            HandleKind::Event.give(call.event.0),
+            activator.unwrap_or(Value::Nil),
+        )
     }
 
     /// Does the operation: nil and its results, or what is wrong.
@@ -266,16 +191,8 @@ impl Api {
         else {
             return Err(mlua::Error::runtime("no such operation"));
         };
-        let arguments = Arguments {
-            lua,
-            name,
-            values: arguments.into_iter().collect(),
-        };
-        match self.perform(lua, world, operation, &arguments) {
-            Ok(results) => Ok(std::iter::once(Value::Nil).chain(results).collect()),
-            Err(Failure::Script(problem)) => Ok([problem.into_lua(lua)?].into_iter().collect()),
-            Err(Failure::Lua(error)) => Err(error),
-        }
+        let arguments = Arguments::new(lua, name, arguments);
+        results(lua, self.perform(lua, world, operation, &arguments))
     }
 
     fn perform(
@@ -491,14 +408,18 @@ impl Api {
                 };
                 let time = match arguments.value(2) {
                     Value::Nil => world.time().date as f64,
-                    _ => arguments.maybe_number(2).ok_or_else(|| arguments.expected(2, "number"))?,
+                    _ => arguments
+                        .maybe_number(2)
+                        .ok_or_else(|| arguments.expected(2, "number"))?,
                 };
                 let format = format.as_ref().map(|format| format.as_bytes());
                 let date = clock::date(lua, format.as_deref().unwrap_or(b"%c"), time)?;
                 date.map(|date| vec![date]).map_err(Failure::Script)
             }
             Operation::TimeBetween => {
-                let later = arguments.maybe_number(1).ok_or_else(|| arguments.expected(1, "number"))?;
+                let later = arguments
+                    .maybe_number(1)
+                    .ok_or_else(|| arguments.expected(1, "number"))?;
                 Ok(vec![Value::Number(later - arguments.number(2))])
             }
         }

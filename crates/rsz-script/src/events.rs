@@ -88,9 +88,18 @@ impl TryFrom<Saved> for ScriptEvents {
         let is_there = |index: u32| (index as usize) < saved.made.len();
         // the next one of a name comes after it, so that no chain goes round
         let chained = (0..).zip(&saved.made);
-        let sound = chained.into_iter().all(|(index, made)| made.next.is_none_or(|next| next > index && is_there(next)))
-            && saved.queue.iter().all(|queued| is_there(queued.index) && !queued.time.is_nan())
-            && saved.queue.iter().zip(saved.queue.iter().skip(1)).all(|(one, other)| one.time <= other.time);
+        let sound = chained
+            .into_iter()
+            .all(|(index, made)| made.next.is_none_or(|next| next > index && is_there(next)))
+            && saved
+                .queue
+                .iter()
+                .all(|queued| is_there(queued.index) && !queued.time.is_nan())
+            && saved
+                .queue
+                .iter()
+                .zip(saved.queue.iter().skip(1))
+                .all(|(one, other)| one.time <= other.time);
         if !sound {
             return Err("the events of the scripts don't fit together");
         }
@@ -111,7 +120,10 @@ impl TryFrom<Saved> for ScriptEvents {
 
 /// Whether of events of this name only the first is kept, and the later ones are refused.
 fn keeps_first_only(name: &str) -> bool {
-    name.starts_with('#') || ["lineinfo:", "_warning", "_shp"].iter().any(|end| name.ends_with(end))
+    name.starts_with('#')
+        || ["lineinfo:", "_warning", "_shp"]
+            .iter()
+            .any(|end| name.ends_with(end))
 }
 
 fn is_instant(event: &NewEvent) -> bool {
@@ -133,7 +145,10 @@ impl ScriptEvents {
     }
 
     fn index(&self, event: EventId) -> Option<u32> {
-        event.0.checked_sub(self.first).filter(|index| (*index as usize) < self.made.len())
+        event
+            .0
+            .checked_sub(self.first)
+            .filter(|index| (*index as usize) < self.made.len())
     }
 
     fn id(&self, index: u32) -> EventId {
@@ -272,7 +287,10 @@ impl ScriptEvents {
         if let Some(next) = made.next
             && !std::mem::replace(&mut self.made[next as usize].waits, true)
         {
-            self.queue.push_front(Queued { index: next, ..queued });
+            self.queue.push_front(Queued {
+                index: next,
+                ..queued
+            });
         }
         Some(self.call(queued.index, queued.activator))
     }
@@ -302,7 +320,9 @@ mod tests {
     }
 
     fn due(events: &mut ScriptEvents, time: f64) -> Vec<u32> {
-        std::iter::from_fn(|| events.due(time)).map(|call| call.handler.0).collect()
+        std::iter::from_fn(|| events.due(time))
+            .map(|call| call.handler.0)
+            .collect()
     }
 
     #[test]
@@ -313,7 +333,10 @@ mod tests {
         let soon = events.create(event("soon", -1.0, 0.0, 2), 0.0, &mut now).unwrap();
         let other = events.create(event("other", 1.0, 0.0, 3), 0.0, &mut now).unwrap();
         assert_eq!((late, soon), (EventId(10), EventId(11)));
-        assert_eq!((events.find("soon"), events.name(soon)), (Some(soon), Some("soon")));
+        assert_eq!(
+            (events.find("soon"), events.name(soon)),
+            (Some(soon), Some("soon"))
+        );
         assert_eq!((events.find("x"), events.name(EventId(9))), (None, None));
         for id in [late, soon, other, late] {
             events.dispatch(id, Some(VehicleId(4)), 0.0, 5.0, &mut now);
@@ -321,7 +344,7 @@ mod tests {
         assert!(now.is_empty());
         assert_eq!(events.waiting(), 3);
         // at its time an event doesn't run yet
-        assert_eq!(due(&mut events, 6.0), []);
+        assert!(due(&mut events, 6.0).is_empty());
         assert_eq!(due(&mut events, 9.0), [2, 3, 1]);
         events.dispatch(late, None, -100.0, 5.0, &mut now);
         assert_eq!(due(&mut events, 0.1), [1]);
@@ -359,15 +382,25 @@ mod tests {
         let mut events = ScriptEvents::new(0, 1);
         let mut now = Vec::new();
         for handler in 1..=3 {
-            events.create(event("same", 0.0, 0.0, handler), 0.0, &mut now).unwrap();
+            events
+                .create(event("same", 0.0, 0.0, handler), 0.0, &mut now)
+                .unwrap();
         }
         let first = events.find("same").unwrap();
         assert_eq!(first, EventId(0));
         events.dispatch(first, None, 0.0, 0.0, &mut now);
         assert!(now.is_empty());
         assert_eq!(due(&mut events, 1.0), [2, 3]);
-        assert!(events.create(event("a_shp", 0.0, 0.0, 4), 0.0, &mut now).is_some());
-        assert!(events.create(event("a_shp", 0.0, 0.0, 5), 0.0, &mut now).is_none());
+        assert!(
+            events
+                .create(event("a_shp", 0.0, 0.0, 4), 0.0, &mut now)
+                .is_some()
+        );
+        assert!(
+            events
+                .create(event("a_shp", 0.0, 0.0, 5), 0.0, &mut now)
+                .is_none()
+        );
     }
 
     #[test]
@@ -390,7 +423,9 @@ mod tests {
         let mut events = ScriptEvents::new(5, 1);
         let mut now = Vec::new();
         for handler in 1..=3 {
-            let id = events.create(event("same", 1.0, 3.0, handler), 0.0, &mut now).unwrap();
+            let id = events
+                .create(event("same", 1.0, 3.0, handler), 0.0, &mut now)
+                .unwrap();
             events.dispatch(id, Some(VehicleId(1)), 0.0, 0.0, &mut now);
         }
         let saved = postcard::to_stdvec(&events).unwrap();

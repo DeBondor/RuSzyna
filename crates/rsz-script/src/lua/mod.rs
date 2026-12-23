@@ -6,6 +6,7 @@
 //! events, whose functions the owner of the simulation calls when the events run.
 
 mod api;
+pub(crate) mod arguments;
 mod clock;
 pub(crate) mod guard;
 pub(crate) mod host;
@@ -20,7 +21,8 @@ use mlua::chunk::ChunkMode;
 use mlua::{Function, IntoLuaMulti, Lua, LuaOptions, MultiValue, StdLib, Table, Value};
 use rsz_core::Rng;
 
-pub use api::{MAX_EVENTS, MAX_TEXT};
+pub use api::MAX_EVENTS;
+pub use arguments::MAX_TEXT;
 pub use guard::{Budget, HOOK_INTERVAL, StopReason};
 pub use journal::{RestoreError, SaveError};
 
@@ -136,7 +138,12 @@ impl Log {
 }
 
 /// The text of a script as Lua is to get it, made into a function.
-pub(crate) fn compile(lua: &Lua, power: &Function, name: &str, source: &[u8]) -> Result<Function, ScriptError> {
+pub(crate) fn compile(
+    lua: &Lua,
+    power: &Function,
+    name: &str,
+    source: &[u8],
+) -> Result<Function, ScriptError> {
     if source.first() == Some(&0x1b) {
         return Err(ScriptError::Precompiled(name.to_owned()));
     }
@@ -170,9 +177,15 @@ pub(crate) fn sandbox(
     rng: &Arc<Mutex<Rng>>,
     memory: usize,
 ) -> mlua::Result<(Lua, Table)> {
-    let lua = Lua::new_with(StdLib::TABLE | StdLib::STRING | StdLib::MATH, LuaOptions::default())?;
+    let lua = Lua::new_with(
+        StdLib::TABLE | StdLib::STRING | StdLib::MATH,
+        LuaOptions::default(),
+    )?;
     let host = host::functions(&lua, guard, log, rng, memory)?;
-    let kit = lua.load(include_str!("sandbox.lua")).set_name("=eu07").call(host)?;
+    let kit = lua
+        .load(include_str!("sandbox.lua"))
+        .set_name("=eu07")
+        .call(host)?;
     Ok((lua, kit))
 }
 
@@ -204,7 +217,7 @@ impl SceneryScripts {
     }
 
     fn start(folders: Folders, limits: Limits, seed: u64) -> mlua::Result<Self> {
-        let guard = Guard::new(limits.memory);
+        let guard = Guard::new(limits.memory, Arc::default());
         let log = Arc::new(Mutex::new(Log::default()));
         let rng = Arc::new(Mutex::new(Rng::named(seed, "lua math.random")));
         // the prelude counts some of its own work already
