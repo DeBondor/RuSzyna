@@ -14,8 +14,9 @@ use rsz_scenery::{Options, ScenarioIndex, Scenery};
 use rsz_text::{Diagnostics, FileBytes, Files};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
-use crate::folder::{assert_same, said};
+use crate::folder::{Folder, assert_same, said};
 use crate::reference::Reference;
+use crate::{plain_package, put_package};
 
 fn open_folder(folder: &Path) -> Vfs {
     let layer = Layer::scan(LayerSource::installation(folder)).expect("the folder can be read");
@@ -152,4 +153,80 @@ fn read_again(folder: &Vfs, name: &str, plain: &Scenery, faults: &[String], pack
     assert_eq!(used > 0, packages_expected);
     assert_same(&packaged, plain);
     assert!(StoredFiles::new(folder).open(&format!("scenery/{name}")).is_ok());
+}
+
+/// How many triangles there are, and a sum over what they are which doesn't mind their order.
+fn sum_of(scenery: &Scenery) -> (usize, u64) {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    let mut found = (0, 0_u64);
+    for chunk in &scenery.triangles {
+        let look = format!("{:?} {:?}", chunk.surface, chunk.origin);
+        for corners in chunk.vertices.chunks(3) {
+            let mut hasher = DefaultHasher::new();
+            look.hash(&mut hasher);
+            for corner in corners {
+                let numbers = corner.position.iter().chain(&corner.normal).chain(&corner.uv);
+                numbers.for_each(|number| number.to_bits().hash(&mut hasher));
+            }
+            found = (found.0 + 1, found.1.wrapping_add(hasher.finish()));
+        }
+    }
+    found
+}
+
+/// The start of a real file of terrain in a package written here, `RSZ_TERRAIN_MB` of it.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn real_terrain_of_a_package_is_read_by_many_threads() {
+    let Some(installation) = std::env::var_os("RSZ_MASZYNA_DIR") else {
+        return;
+    };
+    let name = std::env::var("RSZ_TERRAIN").unwrap_or_else(|_| "lk197/lk197_zboze.scm".to_owned());
+    let size = std::env::var("RSZ_TERRAIN_MB")
+        .ok()
+        .and_then(|size| size.parse::<usize>().ok())
+        .unwrap_or(40);
+    let game = open_folder(Path::new(&installation));
+    let bytes = Files::open(&game, &format!("scenery/{name}")).unwrap();
+    let text = &bytes.as_slice()[..bytes.len().min(size << 20)];
+    // a run begins every 50 lines which end a node, as if they were of different regions
+    let mut map = b"node 200 0 m model 1 2 3 0 a.t3d none endmodel\n".to_vec();
+    let mut nodes = 0;
+    let mut whole = 0;
+    for line in text.split_inclusive(|byte| *byte == b'\n') {
+        if nodes % 50 == 0 && line.starts_with(b"node ") {
+            map.extend(b"rotate 0 0 0\n");
+        }
+        map.extend(line);
+        if line.trim_ascii_end().ends_with(b"endtri") {
+            nodes += 1;
+            whole = map.len();
+        }
+    }
+    map.truncate(whole);
+    let mut folder = Folder::default();
+    folder.put("scenery/big.scn", "include big/map.scm end\n");
+    folder.put("scenery/big/map.scm", &map);
+    let package = plain_package(&folder, "big/map.scm");
+    put_package(&package, &mut folder, "scenery/source/big/map.0123abcd.eu07", 6);
+    let read = |parallel: bool| {
+        let options = Options {
+            parallel,
+            ..Options::default()
+        };
+        let start = Instant::now();
+        let (scenery, said) = folder.read_with("big.scn", When::Current, &options);
+        let time = start.elapsed();
+        let threads = if parallel { "many threads" } else { "one thread" };
+        println!(
+            "{name}: {} MB, {nodes} nodes, {threads}: {time:.2?}, {} remarks",
+            map.len() >> 20,
+            said.len()
+        );
+        (sum_of(&scenery), said.len())
+    };
+    let alone = read(false);
+    assert!(alone.0.0 > 0);
+    assert_eq!(read(true), alone);
 }
