@@ -208,7 +208,7 @@ fn events_which_set_each_other_off_without_end_are_stopped() {
 const TOWN: &str = "node -1 0 log memcell 0 0 0 - 0 0 none endmemcell
     node -1 0 gate model 0 0 0 0 gate.t3d none endmodel
     node -1 0 t track normal 10 1 1 1 0 0 flat unvis 0 0 0 0 0 0 0 0 0 0 0 0 10 0 0 0 0 isolated s endtrack
-    event tick multiple 5 none tick maybe down else log1 condition probability 0.5 endevent
+    event tick multiple 5 none tick maybe down else log1 tick condition probability 0.5 endevent
     event onstart_tick multiple 0 none tick endevent
     event maybe updatevalues 1 log maybe * * randomdelay 3 endevent
     event log1 addvalues 0 log a 1 * endevent
@@ -249,7 +249,7 @@ fn a_state_goes_on_as_the_run_it_was_taken_from() {
     assert_eq!((&world.cells, &world.effects), (&other.cells, &other.effects));
     assert_eq!(world.launched, other.launched);
     assert_eq!(world.texts_of("log").iter().filter(|text| **text == "busy").count(), 1);
-    assert!(world.launched.len() > 60, "{:?} {:?}", world.launched, first.state());
+    assert!(world.launched.len() > 60);
 }
 
 #[test]
