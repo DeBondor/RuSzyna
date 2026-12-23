@@ -2,6 +2,7 @@
 //! The library for the game: the screens, who draws them, and what came of it.
 
 mod board;
+mod growth;
 mod text;
 mod watchdog;
 mod worker;

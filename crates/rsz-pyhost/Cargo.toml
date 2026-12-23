@@ -50,6 +50,8 @@ libc = "0.2.192"
 
 [dev-dependencies]
 rsz-text.workspace = true
+rayon.workspace = true
+walkdir.workspace = true
 image.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

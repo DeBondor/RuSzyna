@@ -256,15 +256,27 @@ impl Board {
         self.next
     }
 
+    /// The host for a script which isn't loaded for that owner yet.
+    fn host_for(&self, owner: &str) -> usize {
+        // Scripts of one cab use functions of each other: `rozklad_macrosystem_pomorze` one of `newag_lusterka`. The original has
+        // all the scripts in one place, so nobody has noticed.
+        if !owner.is_empty()
+            && let Some(neighbour) = self.screens.values().find(|screen| screen.request.owner == owner)
+        {
+            return neighbour.host;
+        }
+        let load = |host: usize| {
+            self.screens.values().filter(|screen| screen.host == host).map(Screen::load).sum::<f64>()
+        };
+        let hosts = (0..self.dark.len()).map(|host| (self.has_given_up(host), load(host), host));
+        hosts.min_by(|one, other| one.0.cmp(&other.0).then(one.1.total_cmp(&other.1))).map_or(0, |(.., host)| host)
+    }
+
     pub fn add(&mut self, request: ScreenRequest) -> ScreenId {
-        let hosts = self.forgotten.len();
         let key = (request.script.clone(), request.owner.clone());
         let number = self.number();
         if !self.renderers.contains_key(&key) {
-            let load = |host: usize| {
-                self.screens.values().filter(|screen| screen.host == host).map(Screen::load).sum::<f64>()
-            };
-            let host = (0..hosts).min_by(|&one, &other| load(one).total_cmp(&load(other))).unwrap_or(0);
+            let host = self.host_for(&request.owner);
             self.renderers.insert(key.clone(), Renderer { number, host, screens: 0 });
         }
         let (renderer, host) = match self.renderers.get_mut(&key) {
@@ -383,6 +395,10 @@ impl Board {
         // it may have been removed meanwhile
         let Some(screen) = self.screens.get_mut(&id.0) else { return };
         screen.is_drawing = false;
+        if screen.is_dark() {
+            // it was struck off for what this picture has cost
+            return;
+        }
         match outcome {
             Outcome::Drawn { picture, commands } => {
                 screen.picture = Some(picture);
@@ -418,22 +434,26 @@ impl Board {
                     self.log(LogLine { script, fault: true, text: reason });
                 }
             }
-            Outcome::Lost(darkness) => {
-                if screen.last_strike.is_none_or(|last| now.saturating_duration_since(last) > FORGIVEN) {
-                    screen.strikes = 0;
-                }
-                screen.strikes += 1;
-                screen.last_strike = Some(now);
-                let line = LogLine { script: screen.request.script.clone(), fault: true, text: darkness.detail.clone() };
-                if screen.strikes >= MOST_STRIKES {
-                    screen.waiting = None;
-                    screen.state = ScreenState::Dark(darkness);
-                } else {
-                    screen.state = ScreenState::Failing(darkness.detail);
-                }
-                self.log(line);
-            }
+            Outcome::Lost(darkness) => self.strike(id, darkness, now),
         }
+    }
+
+    /// The process was lost through this screen. The second time soon after the first it is off.
+    pub fn strike(&mut self, id: ScreenId, darkness: Darkness, now: Instant) {
+        let Some(screen) = self.screens.get_mut(&id.0) else { return };
+        if screen.last_strike.is_none_or(|last| now.saturating_duration_since(last) > FORGIVEN) {
+            screen.strikes = 0;
+        }
+        screen.strikes += 1;
+        screen.last_strike = Some(now);
+        let line = LogLine { script: screen.request.script.clone(), fault: true, text: darkness.detail.clone() };
+        if screen.strikes >= MOST_STRIKES {
+            screen.waiting = None;
+            screen.state = ScreenState::Dark(darkness);
+        } else {
+            screen.state = ScreenState::Failing(darkness.detail);
+        }
+        self.log(line);
     }
 
     /// The host draws no more, for this reason; its screens are dark.

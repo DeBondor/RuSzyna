@@ -253,3 +253,38 @@ fn a_flood_of_lines_pushes_the_old_ones_out() {
     let lines = board.take_log();
     assert_eq!((lines.len(), lines[0].text.as_str()), (MOST_LINES, "3"));
 }
+
+#[test]
+fn the_screens_of_a_cab_stay_together_and_others_go_where_there_is_least_to_do() {
+    let mut board = Board::new(3, 8);
+    let host = |board: &Board, id: ScreenId| board.screens[&id.0].host;
+    let cab: Vec<ScreenId> = ["a", "b", "c"].map(|script| board.add(request(script, "ep09", 1.0))).to_vec();
+    assert!(cab.iter().all(|&id| host(&board, id) == host(&board, cab[0])));
+    let signs = ["d", "e"].map(|script| board.add(request(script, "", 1.0)));
+    assert!(signs.iter().all(|&id| host(&board, id) != host(&board, cab[0])));
+    assert_ne!(host(&board, signs[0]), host(&board, signs[1]));
+    let mut board = Board::new(2, 8);
+    board.give_up(0, Darkness::new(Cause::Host, "it doesn't start"));
+    for script in ["a", "b", "c"] {
+        let id = board.add(request(script, "", 1.0));
+        assert_eq!(host(&board, id), 1);
+    }
+}
+
+#[test]
+fn a_screen_struck_off_while_it_is_drawn_stays_off() {
+    let mut board = Board::new(1, 8);
+    let now = Instant::now();
+    let (greedy, good) = (board.add(request("greedy", "", 1.0)), board.add(request("good", "", 0.5)));
+    for id in [good, greedy] {
+        board.submit(id, nothing(), now).unwrap();
+    }
+    for id in [greedy, good] {
+        assert_eq!(board.pick(0, now).unwrap().screen, id);
+        board.strike(greedy, Darkness::new(Cause::Crash, "too much memory"), now);
+        board.finish(id, drawn(&[]), Duration::from_millis(5), now);
+    }
+    assert!(matches!(board.state(greedy), Some(ScreenState::Dark(_))));
+    assert_eq!(board.state(good), Some(ScreenState::Live));
+    assert!(board.picture(greedy).is_some(), "it keeps the picture it had");
+}

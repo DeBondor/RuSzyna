@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::board::{Job, LogLine, Outcome};
+use super::growth::Growth;
 use super::text::{Cause, Darkness};
 use super::{HostState, Shared};
 use crate::pictures::{Pictures, Region};
@@ -16,7 +17,7 @@ use crate::protocol::{LONGEST_ORDER, LONGEST_REPORT, Order, Report, receive, sen
 use crate::sys::{self, Process, ProcessLimits};
 
 /// The memory pictures can have; it is only used as far as there are pictures.
-const PICTURES: usize = 256 << 20;
+const PICTURES: usize = 512 << 20;
 /// A host without a screen is ended after so long.
 const IDLE: Duration = Duration::from_secs(30);
 /// The time between two writings of the files of the scripts to the disk.
@@ -36,6 +37,7 @@ struct Running {
     process: Arc<Process>,
     /// The renderers it has made.
     loaded: HashSet<u32>,
+    growth: Growth,
 }
 
 enum Task {
@@ -212,6 +214,7 @@ impl Worker {
                         input: started.input,
                         output: started.output,
                         pictures: Arc::new(Pictures::new(started.pictures)),
+                        growth: Growth::from(process.usage().memory),
                         process,
                         loaded: HashSet::new(),
                     });
@@ -246,7 +249,7 @@ impl Worker {
             return Outcome::Failed { loading: false, reason: "there is no process".to_owned() };
         };
         let time = if running.loaded.insert(job.renderer) { limits.load } else { limits.draw };
-        let script = job.script.clone();
+        let (script, screen, renderer) = (job.script.clone(), job.screen, job.renderer);
         shared.watchdog.watch(self.host, &running.process, time);
         let result = running.converse(&shared, job, self.host);
         let is_late = shared.watchdog.release(self.host);
@@ -254,20 +257,17 @@ impl Worker {
             Ok(outcome) if !is_late => {
                 let usage = running.process.usage();
                 shared.set_usage(self.host, usage);
-                let has_room = usage.memory < limits.memory / 10 * 9;
-                let reason = if !has_room {
-                    format!("the process used {} MiB after a picture of {script}", usage.memory >> 20)
+                running.growth.count(renderer, screen, usage.memory);
+                if usage.memory >= limits.memory / 10 * 9 {
+                    let reason = format!("the process had {} MiB, most of it for this script", usage.memory >> 20);
+                    let largest = running.growth.largest().unwrap_or(screen);
+                    self.lose("it had no memory left");
+                    shared.board().strike(largest, Darkness::new(Cause::Crash, reason), Instant::now());
                 } else if let Err(error) = running.process.allow_time(limits.load, usage) {
-                    error.to_string()
-                } else {
-                    return outcome;
-                };
-                self.lose(&reason);
-                // one which has given its picture but leaves no memory behind isn't better than one which crashes
-                if has_room {
-                    return outcome;
+                    self.lose(&error.to_string());
                 }
-                (Cause::Crash, reason)
+                // the picture is there all the same
+                return outcome;
             }
             Ok(_) | Err(_) if is_late => {
                 (Cause::Hang, format!("{script} gave no picture in {} s", time.as_secs_f32()))
@@ -292,6 +292,7 @@ impl Running {
         if !forgotten.is_empty() {
             for renderer in &forgotten {
                 self.loaded.remove(renderer);
+                self.growth.forget(*renderer);
             }
             send(&mut self.input, &Order::Forget(forgotten), LONGEST_ORDER)?;
         }
