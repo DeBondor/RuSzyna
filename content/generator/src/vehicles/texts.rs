@@ -65,7 +65,7 @@ fn loco_fiz() -> String {
          Param. Category=train M=80000 Mred=14000 Vmax=125 PWR=2000 SandCap=400 HeatingP=400 LightP=1\n\
          Dimensions: L={length} H=4.25 W=2.90 Cx=0.45 CoGH=1.75 Floor=1.45\n\
          Wheels: D=1.250 Tw=1.435 AIM=1800 Axle=Bo'Bo' BearingType=Roll Ad={base} Bd={pivots} Rmin=90\n\
-         Brake: BrakeValve=ESt3 Size=16 NBpA=4 MBF=80 MaxBP=3.9 MaxLBP=3.8 MaxASBP=1.2 BCN=8 BCR=0.11 BCD=0.06 BCM=5.4 BCS=1.1 \
+         Brake: BrakeValve=LSt Size=16 NBpA=4 MBF=80 MaxBP=3.9 MaxLBP=3.8 MaxASBP=1.2 BCN=8 BCR=0.11 BCD=0.06 BCM=5.4 BCS=1.1 \
          BSA=0.5 BRE=0.9 BM=P10-Bg Vv=0.80 MinCP=7.2 MaxCP=8.8 CompressorSpeed=0.055 HiPP=5.0 LoPP=3.4\n\
          Doors: OpenCtrl=Passenger CloseCtrl=Passenger OpenSpeed=70 CloseSpeed=60 DoorMaxShiftL=80 DoorMaxShiftR=80 \
          DoorOpenMethod=Rotate\n\
