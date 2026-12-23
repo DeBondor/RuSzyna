@@ -92,13 +92,13 @@ fn write_group(out: &mut String, group: &Group<'_>, options: &TextOptions) {
     let Some(first) = group.faults.first() else { return };
     let _ = writeln!(
         out,
-        "[{}] {}  ({} {}, {} {})",
+        "[{}] {}  ({}: {}, {}: {})",
         severity(group.severity, language),
         title(group.kind, &first.target, language),
-        group.faults.len(),
         word("places", language),
-        group.files,
+        group.faults.len(),
         word("files", language),
+        group.files,
     );
     for fault in group.faults.iter().take(options.places) {
         let _ = write!(out, "    {}", fault.at);
