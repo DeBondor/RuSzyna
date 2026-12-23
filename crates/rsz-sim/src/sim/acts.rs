@@ -1,0 +1,559 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): simulation/simulation.cpp (process_commands), vehicle/cab/couplingcommands.cpp
+//! Carrying out what players do, after a check of what each may do and can reach.
+
+use rsz_cab::CabInput;
+use rsz_core::{End, PlayerId, VehicleId, WalkerId};
+use rsz_events::Contents;
+use rsz_input::{Command, Phase};
+use rsz_physics::VehicleCommand;
+use rsz_physics::types::Scope;
+use rsz_vehicle::world::CouplingError;
+use rsz_vehicle::world::network::check_command;
+use rsz_vehicle_def::fiz::Couplings;
+use rsz_walk::vehicle::OpeningKind;
+
+use super::{Simulation, desks, placing};
+use crate::action::{Action, Refusal, Right};
+use crate::happening::Happening;
+use crate::people::doors::physical;
+use crate::people::reach::Reach;
+use crate::people::walker_of;
+
+/// The text of an order for a driver is at most so long.
+pub const MOST_ORDER_TEXT: usize = 256;
+/// Faster than this a vehicle counts as moving for somebody who works at it \[m/s\].
+const STANDING: f64 = 0.1;
+/// The most keys held for the launchers.
+const MOST_KEYS: usize = 16;
+/// More notches of a hand brake at once than anybody turns.
+const MOST_NOTCHES: i8 = 20;
+
+impl From<CouplingError> for Refusal {
+    fn from(error: CouplingError) -> Self {
+        match error {
+            CouplingError::NoVehicle => Self::NoSuchThing,
+            CouplingError::NobodyThere => Self::NobodyThere,
+            CouplingError::NothingToJoin | CouplingError::NoRoom => Self::NothingToJoin,
+            CouplingError::Stretched => Self::Stretched,
+            CouplingError::Permanent => Self::Permanent,
+            CouplingError::NoAdapterNeeded | CouplingError::NoAdapter => Self::NothingToDo,
+        }
+    }
+}
+
+impl Simulation {
+    /// Does what a player asks for, if they may and can. An error says why not, and nothing changed then.
+    pub fn act(&mut self, player: PlayerId, action: &Action) -> Result<(), Refusal> {
+        self.may(player, action)?;
+        self.can_reach(player, action)?;
+        self.carry_out(player, action)
+    }
+
+    /// The same without asking what is within reach: for the keys which spare who plays alone the way there, and for a machine whose
+    /// player was checked by another one.
+    pub fn act_from_afar(&mut self, player: PlayerId, action: &Action) -> Result<(), Refusal> {
+        self.may(player, action)?;
+        self.carry_out(player, action)
+    }
+
+    /// Whether a player has the right for something.
+    pub fn may(&self, player: PlayerId, action: &Action) -> Result<(), Refusal> {
+        let known = self.folk.player(player).ok_or(Refusal::NoPlayer)?;
+        // whoever drives a train may work at its vehicles
+        let own = self.desks.of_player(player);
+        let is_crew = |vehicle: VehicleId| own.is_some_and(|own| self.rail.vehicles.same_train(own, vehicle));
+        let at = match action {
+            Action::Couple { vehicle, .. }
+            | Action::Uncouple { vehicle, .. }
+            | Action::Disconnect { vehicle, .. }
+            | Action::Adapter { vehicle, .. }
+            | Action::HandBrake { vehicle, .. }
+            | Action::Releaser { vehicle, .. }
+            | Action::CutOutBrake { vehicle, .. }
+            | Action::BrakeSetting { vehicle, .. }
+            | Action::Lamps { vehicle, .. } => Some(*vehicle),
+            _ => None,
+        };
+        match action.right() {
+            Some(right) if !known.rights.has(right) && !at.is_some_and(is_crew) => Err(Refusal::NotAllowed),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether a player's person can reach what they want to touch.
+    pub fn can_reach(&self, player: PlayerId, action: &Action) -> Result<(), Refusal> {
+        let reach = Reach {
+            folk: &self.folk,
+            vehicles: &self.rail.vehicles,
+            who: walker_of(player),
+        };
+        match action {
+            Action::TakeCab { vehicle, cab } => reach.desk(*vehicle, *cab),
+            Action::Door { vehicle, opening, .. } => reach.door(*vehicle, *opening),
+            Action::Couple { vehicle, end }
+            | Action::Uncouple { vehicle, end }
+            | Action::Disconnect { vehicle, end, .. }
+            | Action::Adapter { vehicle, end, .. }
+            | Action::Lamps { vehicle, end, .. } => reach.coupler(*vehicle, *end),
+            Action::HandBrake { vehicle, .. }
+            | Action::Releaser { vehicle, .. }
+            | Action::CutOutBrake { vehicle, .. }
+            | Action::BrakeSetting { vehicle, .. } => reach.side(*vehicle),
+            Action::AlarmChain { vehicle, .. } if !reach.is_aboard(*vehicle) => Err(Refusal::TooFar),
+            Action::Switch { track, .. } | Action::MendSwitch(track) => {
+                reach.switch(&self.rail.network, *track)
+            }
+            Action::Click { model, .. } => {
+                let place = self.content.places.models.get(model.index());
+                let place = place.ok_or(Refusal::NoSuchThing)?;
+                reach.thing(place.transform.w_axis.truncate())
+            }
+            // the seat is asked about when it is taken, and orders go by the right alone
+            _ => Ok(()),
+        }
+    }
+
+    /// The vehicle, if it is here and moved by this machine.
+    fn own(&self, vehicle: VehicleId) -> Result<VehicleId, Refusal> {
+        let known = self.rail.vehicles.vehicle(vehicle).ok_or(Refusal::NoSuchThing)?;
+        if known.is_replica() {
+            Err(Refusal::Elsewhere)
+        } else {
+            Ok(vehicle)
+        }
+    }
+
+    fn standing(&self, vehicle: VehicleId) -> Result<VehicleId, Refusal> {
+        let vehicle = self.own(vehicle)?;
+        let body = self.rail.vehicles.fleet().vehicle(vehicle);
+        if body.is_some_and(|body| body.state.body.velocity.abs() > STANDING) {
+            Err(Refusal::Moving)
+        } else {
+            Ok(vehicle)
+        }
+    }
+
+    fn command(&mut self, vehicle: VehicleId, command: VehicleCommand) -> Result<(), Refusal> {
+        check_command(&command).map_err(|_| Refusal::Impossible)?;
+        match self.rail.vehicles.command(vehicle, command) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Refusal::NothingToDo),
+            Err(_) => Err(Refusal::Impossible),
+        }
+    }
+
+    fn carry_out(&mut self, player: PlayerId, action: &Action) -> Result<(), Refusal> {
+        match action {
+            Action::TakeCab { vehicle, cab } => self.take_cab(player, *vehicle, *cab),
+            Action::LeaveCab(leaving) => {
+                let vehicle = self.desks.of_player(player).ok_or(Refusal::NoCab)?;
+                self.desks
+                    .leave(player, vehicle, *leaving, &mut self.rail, &mut self.events);
+                Ok(())
+            }
+            Action::Cab {
+                command,
+                phase,
+                value,
+            } => self.work_cab(player, *command, *phase, *value),
+            Action::Door {
+                vehicle,
+                opening,
+                open,
+            } => self.use_door(*vehicle, *opening, *open),
+            Action::Couple { vehicle, end } => {
+                let vehicle = self.standing(*vehicle)?;
+                self.neighbour_is_own(vehicle, *end)?;
+                self.rail.vehicles.couple(vehicle, *end)?;
+                self.look_over(vehicle);
+                Ok(())
+            }
+            Action::Uncouple { vehicle, end } => {
+                let vehicle = self.standing(*vehicle)?;
+                let other = self.rail.vehicles.joined(vehicle, *end, Couplings::COUPLER);
+                self.rail.vehicles.uncouple(vehicle, *end)?;
+                self.look_over(vehicle);
+                if let Some(other) = other {
+                    self.look_over(other.vehicle);
+                }
+                Ok(())
+            }
+            Action::Disconnect { vehicle, end, what } => self.disconnect(*vehicle, *end, *what),
+            Action::Adapter {
+                vehicle,
+                end,
+                attach,
+            } => {
+                let vehicle = self.standing(*vehicle)?;
+                if *attach {
+                    self.rail.vehicles.attach_adapter(vehicle, *end, false)?;
+                } else {
+                    self.rail.vehicles.remove_adapter(vehicle, *end)?;
+                }
+                Ok(())
+            }
+            Action::HandBrake { vehicle, notches } => {
+                let vehicle = self.own(*vehicle)?;
+                let speed = i32::from((*notches).clamp(-MOST_NOTCHES, MOST_NOTCHES)).abs();
+                self.command(
+                    vehicle,
+                    if *notches > 0 {
+                        VehicleCommand::IncManualBrakeLevel { speed }
+                    } else {
+                        VehicleCommand::DecManualBrakeLevel { speed }
+                    },
+                )
+            }
+            Action::Releaser { vehicle, pull } => {
+                let vehicle = self.own(*vehicle)?;
+                self.command(vehicle, VehicleCommand::BrakeReleaser { on: *pull })
+            }
+            Action::CutOutBrake { vehicle, out } => {
+                let vehicle = self.own(*vehicle)?;
+                let order = VehicleCommand::CutOutBrake {
+                    on: *out,
+                    by_inspector: false,
+                };
+                self.command(vehicle, order)
+            }
+            Action::BrakeSetting { vehicle, setting } => {
+                let vehicle = self.standing(*vehicle)?;
+                self.command(vehicle, VehicleCommand::BrakeDelaySwitch { setting: *setting })
+            }
+            Action::Lamps {
+                vehicle,
+                end,
+                lamps,
+            } => {
+                let vehicle = self.own(*vehicle)?;
+                self.command(
+                    vehicle,
+                    VehicleCommand::SetLitLights {
+                        end: *end,
+                        lamps: *lamps,
+                    },
+                )
+            }
+            Action::AlarmChain { vehicle, pull } => {
+                let vehicle = self.own(*vehicle)?;
+                self.command(vehicle, VehicleCommand::AlarmChainSwitch { on: *pull })
+            }
+            Action::Switch { track, path } => self.throw_switch(*track, *path),
+            Action::MendSwitch(track) => {
+                if !self.rail.network.state(*track).run_through {
+                    return Err(Refusal::NothingToDo);
+                }
+                self.rail.network.mend(*track);
+                Ok(())
+            }
+            Action::Click { model, shift } => {
+                self.events.click(&mut self.rail, *model, *shift);
+                self.settle_events();
+                Ok(())
+            }
+            Action::Keys { keys, shift } => {
+                let known = self.folk.player_mut(player).ok_or(Refusal::NoPlayer)?;
+                known.keys = (keys.iter().copied().take(MOST_KEYS).collect(), *shift);
+                Ok(())
+            }
+            Action::Event(event) => {
+                if self.content.program.event_name(*event).is_none() {
+                    return Err(Refusal::NoSuchThing);
+                }
+                self.events.launch(&mut self.rail, *event, None);
+                self.settle_events();
+                Ok(())
+            }
+            Action::Order {
+                vehicle,
+                text,
+                values,
+            } => self.order_driver(*vehicle, text, *values),
+            Action::Weather(command) => {
+                if self.sky.is_of_session() {
+                    self.rail
+                        .out
+                        .push(Happening::WeatherAsked((**command).clone()));
+                    return Ok(());
+                }
+                self.sky.apply(command).map_err(|_| Refusal::Impossible)?;
+                let environment = self.sky.environment();
+                self.events.write_environment(&environment);
+                Ok(())
+            }
+            Action::Spawn(text) => {
+                let content = std::sync::Arc::clone(&self.content);
+                placing::put_text(&content, &mut self.rail, &mut self.events, text).map(drop)
+            }
+            Action::Remove(vehicle) => {
+                let vehicle = self.own(*vehicle)?;
+                if self.has_people_at_desks(vehicle) {
+                    return Err(Refusal::Taken);
+                }
+                placing::remove_train(&mut self.rail, vehicle)
+            }
+            Action::Move {
+                vehicle,
+                track,
+                offset,
+            } => {
+                let vehicle = self.own(*vehicle)?;
+                placing::move_train(&mut self.rail, vehicle, *track, *offset)
+            }
+            Action::Repair(vehicle) => {
+                let vehicle = self.own(*vehicle)?;
+                if self.rail.vehicles.repair_train(vehicle) {
+                    Ok(())
+                } else {
+                    Err(Refusal::NothingToDo)
+                }
+            }
+            Action::RadioStop(position) => {
+                if !position.is_finite() {
+                    return Err(Refusal::Impossible);
+                }
+                self.rail.radio_stop(&mut self.events, *position);
+                Ok(())
+            }
+        }
+    }
+
+    /// The trains of a joint which was made or parted are looked over by their drivers.
+    fn look_over(&mut self, vehicle: VehicleId) {
+        for (id, _) in placing::train_of(&self.rail, vehicle) {
+            if self.rail.drivers.get(id).is_some_and(|driver| driver.flags.primary) {
+                self.rail.with_drivers(&mut self.events, |drivers, around| {
+                    drivers.look_over(around, id, rsz_ai::Orders::WAIT);
+                });
+            }
+        }
+    }
+
+    fn has_people_at_desks(&self, vehicle: VehicleId) -> bool {
+        self.desks
+            .iter()
+            .any(|(id, _)| self.rail.vehicles.same_train(id, vehicle))
+    }
+
+    /// A train another machine moves can't be coupled on to here.
+    fn neighbour_is_own(&self, vehicle: VehicleId, end: End) -> Result<(), Refusal> {
+        let body = self.rail.vehicles.fleet().vehicle(vehicle);
+        let neighbour = body.and_then(|body| body.state.neighbours[end]);
+        match neighbour {
+            Some(neighbour) => self.own(neighbour.vehicle).map(drop),
+            None => Err(Refusal::NobodyThere),
+        }
+    }
+
+    fn take_cab(&mut self, player: PlayerId, vehicle: VehicleId, cab: u8) -> Result<(), Refusal> {
+        let own = self.rail.vehicles.vehicle(vehicle).ok_or(Refusal::NoSuchThing)?;
+        let kind = self
+            .content
+            .depot
+            .of_stock(&own.stock)
+            .ok_or(Refusal::NoSuchThing)?;
+        if !desks::has_cab(&kind, cab) {
+            return Err(Refusal::NoSuchThing);
+        }
+        self.desks.take(
+            player,
+            vehicle,
+            cab,
+            &kind,
+            &mut self.rail,
+            &mut self.events,
+        )
+    }
+
+    fn work_cab(
+        &mut self,
+        player: PlayerId,
+        command: Command,
+        phase: Phase,
+        value: [f64; 2],
+    ) -> Result<(), Refusal> {
+        let input = CabInput {
+            value,
+            ..CabInput::new(command, phase)
+        };
+        let vehicle = self.desks.of_player(player);
+        if phase != Phase::Repeat {
+            self.records
+                .command(player, vehicle, command.name(), phase == Phase::Press, value);
+        }
+        if let Some(vehicle) = vehicle {
+            return self.desks.receive(player, vehicle, &input, &mut self.rail);
+        }
+        // on foot the keys for the couplers and the brakes work at the vehicle one stands beside
+        let who = walker_of(player);
+        let action = self
+            .beside(who)
+            .and_then(|(vehicle, end)| on_foot(command, vehicle, end));
+        match action.filter(|_| phase == Phase::Press) {
+            Some(action) => {
+                self.may(player, &action)?;
+                self.can_reach(player, &action)?;
+                self.carry_out(player, &action)
+            }
+            None if phase == Phase::Press => Err(Refusal::NoCab),
+            None => Ok(()),
+        }
+    }
+
+    /// The vehicle somebody on the ground stands nearest to, and its end nearer to them.
+    pub fn beside(&self, who: WalkerId) -> Option<(VehicleId, End)> {
+        let feet = self.folk.feet(who)?;
+        let near = self.folk.world().vehicles().filter_map(|(id, vehicle)| {
+            let local = vehicle.motion().pose.to_local(feet);
+            let half = 0.5 * self.rail.vehicles.vehicle(id)?.stock.definition.length();
+            let along = (local.z.abs() - half).max(0.0);
+            let away = local.x.hypot(along);
+            let end = if local.z >= 0.0 { End::Front } else { End::Rear };
+            Some((away, id, end))
+        });
+        let nearest = near.min_by(|one, other| one.0.total_cmp(&other.0))?;
+        (nearest.0 < 5.0).then_some((nearest.1, nearest.2))
+    }
+
+    fn use_door(&mut self, vehicle: VehicleId, opening: u16, open: bool) -> Result<(), Refusal> {
+        let known = self.folk.world().vehicle(vehicle).ok_or(Refusal::NoSuchThing)?;
+        let door = known
+            .walk()
+            .openings
+            .get(usize::from(opening))
+            .ok_or(Refusal::NoSuchThing)?;
+        match door.kind {
+            OpeningKind::Manual => {
+                self.folk.doors.set(vehicle, opening, open);
+                Ok(())
+            }
+            OpeningKind::Side(side) => {
+                let vehicle = self.own(vehicle)?;
+                let side = physical(side);
+                let doors = self.rail.vehicles.doors(vehicle, side);
+                if (doors.openness > 0.5) == open {
+                    return Err(Refusal::NothingToDo);
+                }
+                if open && !doors.permitted {
+                    return Err(Refusal::Locked);
+                }
+                let order = VehicleCommand::OperateDoors {
+                    side,
+                    open,
+                    scope: Scope::Local,
+                };
+                self.command(vehicle, order).map_err(|_| Refusal::Locked)
+            }
+            OpeningKind::Interior | OpeningKind::Gangway(_) => Err(Refusal::NothingToDo),
+        }
+    }
+
+    fn disconnect(&mut self, vehicle: VehicleId, end: End, what: Couplings) -> Result<(), Refusal> {
+        let vehicle = self.standing(vehicle)?;
+        let body = self
+            .rail
+            .vehicles
+            .fleet()
+            .vehicle(vehicle)
+            .ok_or(Refusal::NoSuchThing)?;
+        let coupler = &body.state.couplers[end];
+        let other = coupler
+            .coupled
+            .filter(|_| coupler.couplings.0 != 0)
+            .ok_or(Refusal::NobodyThere)?;
+        let single = [
+            Couplings::BRAKE_HOSE,
+            Couplings::MAIN_HOSE,
+            Couplings::CONTROL,
+            Couplings::GANGWAY,
+            Couplings::HEATING,
+            Couplings::HIGH_VOLTAGE,
+        ];
+        if !single.contains(&what) || !coupler.couplings.has(what) {
+            return Err(Refusal::NothingToDo);
+        }
+        if coupler.couplings.has(Couplings::PERMANENT) {
+            return Err(Refusal::Permanent);
+        }
+        self.own(other.vehicle)?;
+        let left = Couplings(coupler.couplings.0 & !what.0);
+        let order = VehicleCommand::Attach {
+            end,
+            other: other.vehicle,
+            other_end: other.end,
+            couplings: left,
+            enforce: true,
+            audible: true,
+        };
+        // the two are joined anew by what is left; the coupler itself holds meanwhile
+        self.command(vehicle, order)
+    }
+
+    fn throw_switch(&mut self, track: rsz_core::TrackId, path: u8) -> Result<(), Refusal> {
+        let known = self.rail.network.track(track).ok_or(Refusal::NoSuchThing)?;
+        if known.kind != rsz_scenery::TrackKind::Switch || path > 1 {
+            return Err(Refusal::NothingToDo);
+        }
+        let state = self.rail.network.state(track);
+        if !state.vehicles.is_empty() {
+            return Err(Refusal::Occupied);
+        }
+        if state.set == path {
+            return Err(Refusal::NothingToDo);
+        }
+        self.rail.throw(track, path.into(), None, None);
+        self.settle_events();
+        if self.rail.network.state(track).set == path {
+            Ok(())
+        } else {
+            Err(Refusal::Damaged)
+        }
+    }
+
+    fn order_driver(&mut self, vehicle: VehicleId, text: &str, values: [f64; 2]) -> Result<(), Refusal> {
+        if text.len() > MOST_ORDER_TEXT || values.iter().any(|value| !value.is_finite()) {
+            return Err(Refusal::Impossible);
+        }
+        let vehicle = self.own(vehicle)?;
+        let position = self
+            .rail
+            .vehicles
+            .vehicle(vehicle)
+            .map(|vehicle| vehicle.state.frame.position)
+            .unwrap_or_default();
+        let command = Contents::new(text, values);
+        self.rail
+            .command_driver(&mut self.events, vehicle, &command, position);
+        self.settle_events();
+        Ok(())
+    }
+
+    /// Whether a player has a right.
+    pub fn has_right(&self, player: PlayerId, right: Right) -> bool {
+        self.folk
+            .player(player)
+            .is_some_and(|player| player.rights.has(right))
+    }
+}
+
+/// What a key for a cab does for somebody who stands beside a vehicle.
+fn on_foot(command: Command, vehicle: VehicleId, end: End) -> Option<Action> {
+    Some(match command {
+        Command::NearestCarCouplingIncrease => Action::Couple { vehicle, end },
+        Command::NearestCarCouplingDisconnect => Action::Uncouple { vehicle, end },
+        Command::NearestCarCouplerAdapterAttach => Action::Adapter {
+            vehicle,
+            end,
+            attach: true,
+        },
+        Command::NearestCarCouplerAdapterRemove => Action::Adapter {
+            vehicle,
+            end,
+            attach: false,
+        },
+        Command::ManualBrakeIncrease => Action::HandBrake { vehicle, notches: 1 },
+        Command::ManualBrakeDecrease => Action::HandBrake { vehicle, notches: -1 },
+        _ => return None,
+    })
+}

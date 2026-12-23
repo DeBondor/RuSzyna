@@ -1,0 +1,459 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): simulation/simulation.cpp (report_derailment, report_buffer_stop, report_run_through), world/Event.cpp in what events do to the world
+//! The tracks, the wires, the vehicles and their drivers together, as the events see them and act on them.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use rsz_ai::{Around, Clock, Drivers, EventSigns, Settings as DriverSettings};
+use rsz_core::glam::DVec3;
+use rsz_core::{MemCellId, TrackId, VehicleId};
+use rsz_events::{Contents, Effect, Events, Note, SceneNode, TrainFacts, VehicleFacts, World};
+use rsz_physics::VehicleCommand;
+use rsz_scenery::Animation;
+use rsz_track::road::Traffic;
+use rsz_track::wayside::{CellContent, Told as SignTold};
+use rsz_track::{Network, SourceId, Wires};
+use rsz_vehicle::world::{Notice, Report, VehicleWorld};
+
+use super::timetables::Files;
+use crate::happening::Happening;
+use crate::load::Content;
+use crate::objects::Objects;
+
+/// The bits of the second number of the cell of an insulated section which tell whether it is taken.
+const TAKEN_BITS: i32 = 0xff;
+/// The radio-stop is heard so far \[m\].
+pub const RADIO_STOP_REACH: f64 = 2000.0;
+
+/// What the drivers have to know of a frame besides the world.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Outlook {
+    pub clock: Clock,
+    pub brightness: f64,
+    pub grip: f64,
+}
+
+impl Default for Outlook {
+    fn default() -> Self {
+        Self {
+            clock: Clock::default(),
+            brightness: 1.0,
+            grip: 1.0,
+        }
+    }
+}
+
+/// What is done after the events of a step, since the drivers read the events while they do it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Later {
+    Command {
+        vehicle: VehicleId,
+        command: Contents,
+        position: DVec3,
+    },
+    Crew {
+        request: rsz_events::crew::Request,
+        activator: Option<VehicleId>,
+    },
+}
+
+/// All of the railway but its events.
+pub(crate) struct Railway {
+    pub content: Arc<Content>,
+    pub network: Network,
+    pub wires: Wires,
+    pub vehicles: VehicleWorld,
+    pub drivers: Drivers,
+    pub driver_settings: DriverSettings,
+    pub traffic: Traffic,
+    pub objects: Objects,
+    pub outlook: Outlook,
+    /// Vehicles players sit in.
+    pub manned: BTreeSet<VehicleId>,
+    /// This machine leads the scenery: it runs the events. Else only what moves here is its own.
+    pub leads: bool,
+    pub later: Vec<Later>,
+    /// Effects of the tracks which came of the events.
+    pub launched: Vec<rsz_track::Effect>,
+    pub out: Vec<Happening>,
+    /// What the events did, for the other machines.
+    pub told: Option<Vec<Effect>>,
+}
+
+impl World for Railway {
+    fn vehicles_on(&self, track: TrackId) -> Vec<VehicleId> {
+        self.network.state(track).vehicles.clone()
+    }
+
+    fn has_driver(&self, vehicle: VehicleId) -> bool {
+        self.vehicles.has_driver(vehicle)
+    }
+
+    fn driver_in_charge(&self, vehicle: VehicleId) -> Option<VehicleId> {
+        self.vehicles.driver_in_charge(vehicle)
+    }
+
+    fn vehicle(&self, vehicle: VehicleId) -> VehicleFacts {
+        let Some(facts) = self.vehicles.facts(vehicle) else {
+            return VehicleFacts::default();
+        };
+        VehicleFacts {
+            name: facts.name.into(),
+            kind: facts.type_name.into(),
+            load: facts.load.into(),
+            load_amount: facts.load_amount.into(),
+            load_limit: facts.load_limit.into(),
+            destination: facts.destination.into(),
+            direction: if facts.along { 1 } else { -1 },
+            power: facts.power,
+        }
+    }
+
+    fn train(&self, driver: VehicleId) -> Option<TrainFacts> {
+        self.drivers.train_facts(driver)
+    }
+
+    fn seconds_until_departure(&self, driver: VehicleId, hour: i32, minute: f64) -> f64 {
+        self.drivers.seconds_until_departure(driver, hour, minute)
+    }
+
+    fn same_train(&self, one: VehicleId, other: VehicleId) -> bool {
+        self.vehicles.same_train(one, other)
+    }
+
+    fn apply(&mut self, effect: Effect) {
+        if let Some(told) = &mut self.told {
+            told.push(effect.clone());
+        }
+        self.carry_out(effect);
+    }
+
+    fn note(&mut self, note: Note<'_>) {
+        if let Note::TooManyEvents = note {
+            tracing::warn!("too many events run in one step, the rest waits for the next one");
+        }
+    }
+}
+
+impl Railway {
+    /// Does what an event asks for. What it does to drivers waits till all events of the step ran.
+    pub fn carry_out(&mut self, effect: Effect) {
+        self.objects.record(&effect);
+        match effect {
+            Effect::DriverCommand {
+                vehicle,
+                command,
+                position,
+            } => self.later.push(Later::Command {
+                vehicle,
+                command,
+                position,
+            }),
+            Effect::VehicleCommand {
+                vehicle,
+                command,
+                position,
+            } => put_command(&mut self.vehicles, vehicle, &command, position),
+            Effect::Crew { request, activator } => self.later.push(Later::Crew { request, activator }),
+            Effect::Switch {
+                track,
+                state,
+                speed,
+                lag,
+            } => self.throw(track, state, speed, lag),
+            Effect::TrackVelocity { track, velocity } => self.network.set_velocity(track, velocity),
+            Effect::TrackBuckle { track, buckle } => {
+                // where the track has no word of the place, it is drawn by the seed of the session: the same everywhere
+                self.network.buckle(track, &buckle, &mut self.launched);
+            }
+            Effect::Disconnector { name, state } => self.out.push(Happening::Disconnector { name, state }),
+            Effect::Sound { sound, play } => self.out.push(Happening::Sound { sound, play }),
+            Effect::Skin { model, .. } | Effect::Lights { model, .. } => {
+                self.out.push(Happening::Model(model));
+            }
+            Effect::Animate { model, animation } => self.out.push(match animation {
+                Animation::Rotate { .. } | Animation::Translate { .. } => Happening::Model(model),
+                animation => Happening::Clip { model, animation },
+            }),
+            Effect::Voltage { source, voltage } => {
+                self.wires.set_voltage(SourceId(source.0), voltage.into());
+            }
+            Effect::Visible {
+                node: SceneNode::Model(model),
+                ..
+            } => self.out.push(Happening::Model(model)),
+            Effect::Visible { .. } => {}
+            Effect::Friction(friction) => {
+                let mut settings = self.vehicles.settings().clone();
+                settings.friction = friction;
+                self.vehicles.set_settings(settings);
+            }
+            Effect::Message(text) => self.out.push(Happening::Message(text)),
+        }
+    }
+
+    /// Throws a switch, or locks and releases a turntable, as an event does.
+    pub fn throw(&mut self, track: TrackId, state: i32, speed: Option<f32>, lag: Option<f32>) {
+        let rules = self.vehicles.run_through_rules();
+        let before = self.network.state(track).set;
+        // 0 and below 0: as before
+        let (speed, lag) = (speed.unwrap_or(0.0), lag.unwrap_or(-1.0));
+        self.network
+            .throw_by(track, state, speed, lag, &rules, &mut self.launched);
+        let path = self.network.state(track).set;
+        if path != before {
+            self.out.push(Happening::Switch { track, path });
+        }
+    }
+
+    /// Lets drivers do something, with all they look at around them.
+    pub fn with_drivers<R>(
+        &mut self,
+        events: &mut Events,
+        work: impl FnOnce(&mut Drivers, &mut Around<'_>) -> R,
+    ) -> R {
+        let mut signs = EventSigns::new(events).with_roads(&self.content.roads, &self.traffic);
+        let timetables = Files {
+            files: &self.content.files,
+            minutes_later: (self.content.hours_later * 60.0).round() as i32,
+        };
+        let Outlook {
+            clock,
+            brightness,
+            grip,
+        } = self.outlook;
+        let mut around = Around {
+            vehicles: &mut self.vehicles,
+            network: &self.network,
+            signs: &mut signs,
+            timetables: &timetables,
+            settings: self.driver_settings,
+            clock,
+            brightness,
+            grip,
+        };
+        let result = work(&mut self.drivers, &mut around);
+        for effect in std::mem::take(&mut signs.effects) {
+            self.apply(effect);
+        }
+        result
+    }
+
+    /// Does what waited for the end of the events, in its order.
+    pub fn catch_up(&mut self, events: &mut Events) {
+        // what a driver does with a command may set off another one; there are only so many cells to be read
+        for _ in 0..16 {
+            if self.later.is_empty() {
+                return;
+            }
+            for later in std::mem::take(&mut self.later) {
+                self.do_later(events, later);
+            }
+        }
+        tracing::warn!("commands of events set off each other without end, the rest is dropped");
+        self.later.clear();
+    }
+
+    fn do_later(&mut self, events: &mut Events, later: Later) {
+        match later {
+            Later::Command {
+                vehicle,
+                command,
+                position,
+            } => self.command_driver(events, vehicle, &command, position),
+            Later::Crew { request, activator } => {
+                let manned = std::mem::take(&mut self.manned);
+                let decision = self.with_drivers(events, |drivers, around| {
+                    drivers.change_crew(around, &request, activator, &manned)
+                });
+                self.manned = manned;
+                tracing::debug!(?decision, "a command of an event about a driver");
+            }
+        }
+    }
+
+    /// A command for the driver of a vehicle, or for the vehicle itself where nobody drives.
+    pub fn command_driver(
+        &mut self,
+        events: &mut Events,
+        vehicle: VehicleId,
+        command: &Contents,
+        position: DVec3,
+    ) {
+        let taken = self.with_drivers(events, |drivers, around| {
+            drivers.command(around, vehicle, command, Some(position))
+        });
+        if !taken {
+            put_command(&mut self.vehicles, vehicle, command, position);
+        }
+    }
+
+    /// Carries out what came of the movement of the vehicles and of the tracks: the effects first, then the events, then the
+    /// notices.
+    pub fn take_report(&mut self, events: &mut Events, report: Report) {
+        for effect in report.effects {
+            self.take_effect(events, effect);
+        }
+        for event in report.events {
+            self.out.push(Happening::Vehicle(event));
+        }
+        for notice in report.notices {
+            self.announce(events, notice);
+        }
+        for (vehicle, sign) in report.signs {
+            self.out.push(Happening::Sign(vehicle, sign));
+        }
+        for vehicle in report.removed {
+            self.out.push(Happening::Removed(vehicle));
+        }
+    }
+
+    /// Carries out the effects of the tracks which came of the events themselves.
+    pub fn take_launched(&mut self, events: &mut Events) {
+        for _ in 0..16 {
+            if self.launched.is_empty() {
+                return;
+            }
+            for effect in std::mem::take(&mut self.launched) {
+                self.take_effect(events, effect);
+            }
+        }
+    }
+
+    fn take_effect(&mut self, events: &mut Events, effect: rsz_track::Effect) {
+        match effect {
+            rsz_track::Effect::Event {
+                event,
+                vehicle,
+                behind,
+            } if self.leads => {
+                let now = events.state().moment().now;
+                let waiting = behind.and_then(|behind| events.queued_time(behind));
+                let delay = waiting.map_or(0.0, |time| rsz_events::delay_behind(time, now));
+                events.launch_later(self, event, vehicle, delay);
+            }
+            rsz_track::Effect::Section { section, busy } => {
+                let cell = self.network.sections().get(section.index());
+                if let Some(cell) = cell.and_then(|section| section.cell) {
+                    mark_section(events, cell, busy);
+                }
+            }
+            rsz_track::Effect::Moved { track } => {
+                self.put_back(track);
+                self.out.push(Happening::TrackMoved(track));
+            }
+            // the vehicles have seen to the switches they ran through, the drivers look at the current by themselves, and the
+            // machine which leads the scenery sees to its events
+            rsz_track::Effect::Event { .. }
+            | rsz_track::Effect::Overhead { .. }
+            | rsz_track::Effect::RunThrough { .. }
+            | rsz_track::Effect::Derailed { .. } => {}
+        }
+    }
+
+    /// What stands on a turntable turns with it.
+    fn put_back(&mut self, track: TrackId) {
+        if self.network.track(track).is_none_or(|track| track.table.is_none()) {
+            return;
+        }
+        for id in self.network.state(track).vehicles.clone() {
+            let Some(place) = self.vehicles.train_place(id, &self.network) else {
+                continue;
+            };
+            let half = self
+                .vehicles
+                .vehicle(id)
+                .map_or(0.0, |vehicle| 0.5 * vehicle.stock.definition.length());
+            if place.track == track {
+                let end = place.along + half;
+                self.vehicles
+                    .move_to(&mut self.network, id, track, end, place.reversed);
+            }
+        }
+    }
+
+    fn announce(&mut self, events: &mut Events, notice: Notice) {
+        if self.leads {
+            let content = notice.content();
+            let contents = Contents::new(content.text, content.values);
+            for name in notice.names() {
+                events.announce(self, &name, &contents, Some(notice.vehicle()));
+            }
+        }
+        self.out.push(Happening::Accident(notice));
+    }
+
+    /// The radio-stop reaches every train within 2 km whose radio is on (`basic_region::RadioStop`).
+    pub fn radio_stop(&mut self, events: &mut Events, position: DVec3) {
+        let near: Vec<VehicleId> = self
+            .vehicles
+            .own_vehicles()
+            .filter(|vehicle| vehicle.state.frame.position.distance(position) <= RADIO_STOP_REACH)
+            .map(|vehicle| vehicle.id())
+            .collect();
+        for id in near {
+            self.with_drivers(events, |drivers, around| drivers.radio_stop(around, id));
+        }
+        self.out.push(Happening::RadioStop { position });
+    }
+}
+
+/// The second number of the cell of an insulated section tells whether it is taken.
+fn mark_section(events: &mut Events, cell: MemCellId, busy: bool) {
+    let value = events.cell(cell).map_or(0.0, |cell| cell.values[1]) as i32;
+    let value = if busy { value | 1 } else { value & !TAKEN_BITS };
+    events.write_cell(cell, None, [None, Some(f64::from(value))]);
+}
+
+/// A command by its name for a vehicle itself.
+pub(crate) fn put_command(vehicles: &mut VehicleWorld, vehicle: VehicleId, command: &Contents, position: DVec3) {
+    let [value1, value2] = command.values;
+    let command = VehicleCommand::PutCommand {
+        text: command.text.to_string(),
+        value1,
+        value2,
+        location: position,
+    };
+    if let Err(error) = vehicles.command(vehicle, command) {
+        tracing::debug!("{error}");
+    }
+}
+
+/// The signs of the scenery as the track side of the train protection reads them.
+pub(crate) struct Trackside<'a>(pub &'a Events);
+
+impl rsz_track::wayside::Signs for Trackside<'_> {
+    fn sign(&self, event: rsz_core::EventId) -> Option<SignTold<'_>> {
+        let sign = self.0.sign(event)?;
+        Some(SignTold {
+            command: (&**sign.command).into(),
+            values: sign.values,
+            position: sign.position,
+            from_cell: sign.cell.is_some(),
+        })
+    }
+
+    fn children(&self, event: rsz_core::EventId) -> Vec<rsz_core::EventId> {
+        self.0.program().children(event).map(|child| child.event).collect()
+    }
+
+    fn cell_named(&self, name: &str) -> Option<SignTold<'_>> {
+        let cell = self.0.program().cell(name)?;
+        let contents = self.0.cell(cell)?;
+        Some(SignTold {
+            command: (&*contents.text).into(),
+            values: contents.values,
+            position: self.0.program().cell_position(cell)?,
+            from_cell: true,
+        })
+    }
+
+    fn cell(&self, cell: MemCellId) -> Option<CellContent> {
+        let contents = self.0.cell(cell)?;
+        Some(CellContent {
+            text: contents.text.to_string(),
+            values: contents.values,
+        })
+    }
+}

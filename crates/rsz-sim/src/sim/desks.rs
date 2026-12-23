@@ -1,0 +1,521 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): simulation/simulation.cpp (process_commands: entervehicle), vehicle/cab/train.cpp (Init)
+//! The cabs people drive from. Several may be at one desk: a control is let go when the last hand leaves it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use rsz_ai::Orders;
+use rsz_cab::{Cab, CabInput, CabRequest, CabSettings, Crew, RadioCall, Surroundings, carry_out};
+use rsz_core::{PlayerId, VehicleId};
+use rsz_events::Events;
+use rsz_input::{Command, Phase};
+use rsz_physics::VehicleCommand;
+use rsz_vehicle::world::placing::Seat;
+use rsz_vehicle_def::cab::CabPlace;
+use serde::{Deserialize, Serialize};
+
+use super::railway::Railway;
+use super::sky::Sky;
+use crate::action::{Leaving, Refusal};
+use crate::happening::Happening;
+use crate::load::kind::Kind;
+
+/// The dirt road is of quality 20: the usual track.
+const USUAL_QUALITY: i32 = 20;
+
+/// A cab with somebody in it.
+#[derive(Clone, Debug)]
+pub struct Desk {
+    /// Its controls, lamps, screens and sounds.
+    pub cab: Cab,
+    /// Its number: 1 the front one, 2 the rear one, 0 the one between them.
+    pub place: u8,
+    /// Who is there. The first one drives.
+    pub crew: Vec<PlayerId>,
+    /// Who holds what.
+    held: BTreeMap<Command, BTreeSet<PlayerId>>,
+    /// How far the vehicle had gone when the cab was told last \[m\].
+    travelled: f64,
+}
+
+/// What of a desk is saved. The timers behind its buttons begin anew: see [`crate::Simulation::settle`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeskState {
+    vehicle: VehicleId,
+    place: u8,
+    crew: Vec<PlayerId>,
+    held: Vec<(u16, Vec<PlayerId>)>,
+    channel: i32,
+    volume: f32,
+    travelled: f64,
+}
+
+/// The cabs with people in them, by their vehicles.
+#[derive(Clone, Debug, Default)]
+pub struct Desks {
+    by_vehicle: BTreeMap<VehicleId, Desk>,
+    /// The settings a cab begins with.
+    pub settings: CabSettings,
+}
+
+/// The number the physics has for a cab.
+fn occupied(cab: u8) -> i32 {
+    match cab {
+        0 => 0,
+        2 => -1,
+        _ => 1,
+    }
+}
+
+fn place_of(cab: u8) -> CabPlace {
+    CabPlace::from_number(occupied(cab))
+}
+
+impl Desks {
+    /// The desk in a vehicle.
+    pub fn get(&self, vehicle: VehicleId) -> Option<&Desk> {
+        self.by_vehicle.get(&vehicle)
+    }
+
+    /// The same, to take its sounds and screens.
+    pub fn get_mut(&mut self, vehicle: VehicleId) -> Option<&mut Desk> {
+        self.by_vehicle.get_mut(&vehicle)
+    }
+
+    /// All of them, by their vehicles.
+    pub fn iter(&self) -> impl Iterator<Item = (VehicleId, &Desk)> {
+        self.by_vehicle.iter().map(|(id, desk)| (*id, desk))
+    }
+
+    /// The vehicle whose desk a player is at.
+    pub fn of_player(&self, player: PlayerId) -> Option<VehicleId> {
+        let mut desks = self.by_vehicle.iter();
+        desks
+            .find(|(_, desk)| desk.crew.contains(&player))
+            .map(|(id, _)| *id)
+    }
+
+    /// The vehicles there is somebody in.
+    pub(crate) fn vehicles(&self) -> BTreeSet<VehicleId> {
+        self.by_vehicle.keys().copied().collect()
+    }
+
+    /// Somebody sits down at a desk.
+    pub(crate) fn take(
+        &mut self,
+        player: PlayerId,
+        vehicle: VehicleId,
+        cab: u8,
+        kind: &Kind,
+        rail: &mut Railway,
+        events: &mut Events,
+    ) -> Result<(), Refusal> {
+        let own = rail.vehicles.vehicle(vehicle).ok_or(Refusal::NoSuchThing)?;
+        if own.is_replica() {
+            return Err(Refusal::Elsewhere);
+        }
+        if !own.stock.definition.has_cab() && own.stock.definition.category_flag() == 1 {
+            return Err(Refusal::NothingToDo);
+        }
+        let before = self.of_player(player);
+        if let Some(desk) = self.by_vehicle.get_mut(&vehicle) {
+            if desk.place != cab && desk.crew != [player] {
+                return Err(Refusal::Taken);
+            }
+            if desk.place == cab {
+                if !desk.crew.contains(&player) {
+                    desk.crew.push(player);
+                    if let Some(before) = before {
+                        self.step_away(player, before, rail, events);
+                    }
+                    rail.out.push(Happening::CabTaken { player, vehicle });
+                }
+                return Ok(());
+            }
+        }
+        // whose train it is: a person who sits elsewhere in it keeps it, the program gives it up
+        let leader = rail.vehicles.driver_in_charge(vehicle).or_else(|| {
+            let train = rail
+                .vehicles
+                .train(vehicle, rsz_core::End::Front, rsz_vehicle_def::fiz::Couplings::COUPLER);
+            let leads = |id: &VehicleId| rail.drivers.get(*id).is_some_and(|driver| driver.flags.primary);
+            train.into_iter().map(|(id, _)| id).find(leads)
+        });
+        let led_by_person = leader
+            .filter(|leader| Some(*leader) != before)
+            .and_then(|leader| rail.drivers.get(leader))
+            .is_some_and(|driver| driver.person && driver.vehicle != vehicle);
+        let alone = before.is_some_and(|before| {
+            self.by_vehicle
+                .get(&before)
+                .is_some_and(|desk| desk.crew == [player])
+        });
+        let same_train = before.is_some_and(|before| rail.vehicles.same_train(before, vehicle));
+        if let Some(before) = before.filter(|_| alone && same_train) {
+            // the driver goes to another cab of his train, and takes his duties with him
+            let mut desk = self.by_vehicle.remove(&before).ok_or(Refusal::NoCab)?;
+            desk.let_go(rail);
+            desk.cab.move_to(
+                rail.vehicles.fleet_mut(),
+                vehicle,
+                occupied(cab),
+                Arc::clone(kind.cabs()),
+            );
+            desk.place = cab;
+            desk.travelled = travelled(rail, vehicle);
+            if before != vehicle {
+                rail.with_drivers(events, |drivers, around| drivers.move_to(around, before, vehicle));
+            }
+            self.by_vehicle.insert(vehicle, desk);
+            rail.out.push(Happening::CabTaken { player, vehicle });
+            return Ok(());
+        }
+        if let Some(before) = before {
+            self.step_away(player, before, rail, events);
+        }
+        let order = VehicleCommand::SetCabOccupied { cab: occupied(cab) };
+        let _ = rail.vehicles.command(vehicle, order);
+        let was_driven = rail.drivers.get(vehicle).is_some_and(|driver| !driver.person);
+        if let Some(leader) = leader.filter(|leader| *leader != vehicle && !led_by_person) {
+            // the program drove from another cab: the person has the train from here on
+            rail.with_drivers(events, |drivers, around| drivers.move_to(around, leader, vehicle));
+        }
+        if rail.drivers.get(vehicle).is_none() {
+            let seat = match (led_by_person, cab) {
+                (true, _) => Seat::Rider,
+                (false, 2) => Seat::RearCab,
+                (false, _) => Seat::HeadCab,
+            };
+            rail.with_drivers(events, |drivers, around| drivers.seat(around, vehicle, seat, true));
+        } else {
+            rail.with_drivers(events, |drivers, around| {
+                drivers.take_control(around, vehicle, false, false)
+            });
+        }
+        let settings = self.settings.clone();
+        let cabs = Arc::clone(kind.cabs());
+        let mut entered = Cab::enter(rail.vehicles.fleet_mut(), vehicle, cabs, Crew::Person, settings)
+            .ok_or(Refusal::NoSuchThing)?;
+        if was_driven {
+            let end = if cab == 2 { rsz_core::End::Rear } else { rsz_core::End::Front };
+            let lamps = rail
+                .vehicles
+                .vehicle(vehicle)
+                .map(|vehicle| vehicle.stock.look.lamps(end));
+            entered.take_over(rail.vehicles.fleet_mut(), lamps.unwrap_or_default());
+        }
+        rail.with_drivers(events, |drivers, around| {
+            drivers.look_over(around, vehicle, Orders::WAIT);
+        });
+        self.by_vehicle.insert(
+            vehicle,
+            Desk {
+                cab: entered,
+                place: cab,
+                crew: vec![player],
+                held: BTreeMap::new(),
+                travelled: travelled(rail, vehicle),
+            },
+        );
+        rail.out.push(Happening::CabTaken { player, vehicle });
+        Ok(())
+    }
+
+    /// One of several at a desk goes, or the only one, who leaves the train standing as it is.
+    fn step_away(&mut self, player: PlayerId, vehicle: VehicleId, rail: &mut Railway, events: &mut Events) {
+        self.leave(player, vehicle, Leaving::Braked, rail, events);
+    }
+
+    /// Somebody gives a cab up. The train goes to the program, or is left braked, once nobody is at the desk any more.
+    pub(crate) fn leave(
+        &mut self,
+        player: PlayerId,
+        vehicle: VehicleId,
+        leaving: Leaving,
+        rail: &mut Railway,
+        events: &mut Events,
+    ) -> bool {
+        let Some(desk) = self.by_vehicle.get_mut(&vehicle) else {
+            return false;
+        };
+        let Some(at) = desk.crew.iter().position(|other| *other == player) else {
+            return false;
+        };
+        desk.crew.remove(at);
+        desk.release_all(player, rail);
+        rail.out.push(Happening::CabLeft { player, vehicle });
+        if !desk.crew.is_empty() {
+            return true;
+        }
+        if let Some(mut desk) = self.by_vehicle.remove(&vehicle) {
+            desk.cab.give_away(rail.vehicles.fleet_mut());
+        }
+        match leaving {
+            Leaving::ToComputer => {
+                rail.with_drivers(events, |drivers, around| {
+                    drivers.take_control(around, vehicle, true, true)
+                });
+            }
+            Leaving::Braked => {
+                rail.with_drivers(events, |drivers, around| drivers.remove_driver(around, vehicle));
+            }
+        }
+        true
+    }
+
+    /// The desk goes with the train to another machine, or is gone with its vehicle.
+    pub(crate) fn drop_desk(&mut self, vehicle: VehicleId) -> Option<Desk> {
+        self.by_vehicle.remove(&vehicle)
+    }
+
+    /// A command from somebody at a desk.
+    pub(crate) fn receive(
+        &mut self,
+        player: PlayerId,
+        vehicle: VehicleId,
+        input: &CabInput,
+        rail: &mut Railway,
+    ) -> Result<(), Refusal> {
+        let desk = self.by_vehicle.get_mut(&vehicle).ok_or(Refusal::NoCab)?;
+        if !desk.crew.contains(&player) {
+            return Err(Refusal::NoCab);
+        }
+        if input.value.iter().any(|value| !value.is_finite()) {
+            return Err(Refusal::Impossible);
+        }
+        desk.receive(player, input, rail);
+        Ok(())
+    }
+
+    /// All cabs go on by a frame, after the vehicles.
+    pub(crate) fn step(&mut self, rail: &mut Railway, events: &mut Events, sky: &Sky, dt: f64) {
+        let ids: Vec<VehicleId> = self.by_vehicle.keys().copied().collect();
+        for id in ids {
+            let Some(desk) = self.by_vehicle.get_mut(&id) else {
+                continue;
+            };
+            if rail.vehicles.vehicle(id).is_none() {
+                self.by_vehicle.remove(&id);
+                continue;
+            }
+            let around = surroundings(rail, sky, id);
+            let now = travelled(rail, id);
+            desk.cab.add_distance(now - desk.travelled, rail.vehicles.fleet());
+            desk.travelled = now;
+            desk.cab.update(rail.vehicles.fleet_mut(), &around, dt);
+            // the vehicles have them already; another machine repeats them by the commands
+            desk.cab.take_orders();
+            for fault in desk.cab.take_faults() {
+                tracing::debug!("a command of the cab: {fault}");
+            }
+            let requests = desk.cab.take_requests();
+            for request in requests {
+                self.see_to(request, id, rail, events);
+            }
+        }
+    }
+
+    fn see_to(&mut self, request: CabRequest, desk: VehicleId, rail: &mut Railway, events: &mut Events) {
+        let Some(rest) = carry_out(request, &mut rail.vehicles) else {
+            return;
+        };
+        let position = rail
+            .vehicles
+            .vehicle(desk)
+            .map(|vehicle| vehicle.state.frame.position)
+            .unwrap_or_default();
+        match rest {
+            CabRequest::CustomLamps(vehicle, lamps) => {
+                rail.vehicles.set_custom_lamps(vehicle, lamps);
+                rail.vehicles.set_lamps(vehicle);
+            }
+            CabRequest::DirectionChanged(vehicle) => {
+                rail.with_drivers(events, |drivers, around| drivers.direction_changed(around, vehicle));
+            }
+            CabRequest::RadioStop(_) => rail.radio_stop(events, position),
+            CabRequest::RadioStopTest(vehicle) => {
+                rail.with_drivers(events, |drivers, around| drivers.radio_stop(around, vehicle));
+            }
+            CabRequest::RadioCall(from, call, channel) => {
+                let call = match call {
+                    RadioCall::One => 1,
+                    RadioCall::Three => 3,
+                };
+                rail.out.push(Happening::RadioCall { from, channel, call });
+                if rail.leads {
+                    events.radio(rail, -i32::from(call), position);
+                }
+            }
+            CabRequest::ComputerDrives(vehicle, on) => {
+                rail.with_drivers(events, |drivers, around| {
+                    drivers.take_control(around, vehicle, on, true)
+                });
+                if let Some(desk) = self.by_vehicle.get_mut(&vehicle) {
+                    if on {
+                        desk.cab.give_away(rail.vehicles.fleet_mut());
+                    } else {
+                        let end = if desk.place == 2 { rsz_core::End::Rear } else { rsz_core::End::Front };
+                        let lamps = rail
+                            .vehicles
+                            .vehicle(vehicle)
+                            .map(|vehicle| vehicle.stock.look.lamps(end));
+                        let fleet = rail.vehicles.fleet_mut();
+                        desk.cab.take_over(fleet, lamps.unwrap_or_default());
+                    }
+                }
+            }
+            // whoever goes to another vehicle walks there, and takes its cab
+            CabRequest::MoveTo(..) | CabRequest::MoveAlong(..) => {}
+            other => tracing::debug!(?other, "nobody does what the cab asks for"),
+        }
+    }
+
+    pub(crate) fn save(&self) -> Vec<DeskState> {
+        self.by_vehicle
+            .iter()
+            .map(|(vehicle, desk)| DeskState {
+                vehicle: *vehicle,
+                place: desk.place,
+                crew: desk.crew.clone(),
+                held: desk
+                    .held
+                    .iter()
+                    .map(|(command, who)| (command.id(), who.iter().copied().collect()))
+                    .collect(),
+                channel: desk.cab.radio_channel(),
+                volume: desk.cab.radio_volume(),
+                travelled: desk.travelled,
+            })
+            .collect()
+    }
+
+    /// Sits everybody down again as they were. The vehicles stay to the bit as they are: whatever sitting down does to them was done
+    /// before they were saved.
+    pub(crate) fn restore(
+        &mut self,
+        states: &[DeskState],
+        rail: &mut Railway,
+        kind_of: impl Fn(&Railway, VehicleId) -> Option<Arc<Kind>>,
+    ) {
+        self.by_vehicle.clear();
+        for state in states {
+            let Some(kind) = kind_of(rail, state.vehicle) else {
+                continue;
+            };
+            let before = rail.vehicles.fleet().snapshot();
+            let settings = CabSettings {
+                radio_volume: state.volume,
+                ..self.settings.clone()
+            };
+            let cabs = Arc::clone(kind.cabs());
+            let fleet = rail.vehicles.fleet_mut();
+            let Some(mut cab) = Cab::enter(fleet, state.vehicle, cabs, Crew::Person, settings) else {
+                continue;
+            };
+            let channel = f64::from(state.channel);
+            cab.receive(&CabInput::with(Command::RadioChannelSet, channel), fleet);
+            cab.receive(&CabInput::new(Command::RadioChannelSet, Phase::Release), fleet);
+            let mut held = BTreeMap::new();
+            for (command, who) in &state.held {
+                if let Some(command) = Command::from_id(*command) {
+                    cab.receive(&CabInput::new(command, Phase::Press), fleet);
+                    held.insert(command, who.iter().copied().collect());
+                }
+            }
+            cab.take_requests();
+            cab.take_orders();
+            cab.noise_mut().take_cues();
+            if let Err(error) = fleet.restore(&before) {
+                tracing::error!("{error}");
+            }
+            self.by_vehicle.insert(
+                state.vehicle,
+                Desk {
+                    cab,
+                    place: state.place,
+                    crew: state.crew.clone(),
+                    held,
+                    travelled: state.travelled,
+                },
+            );
+        }
+    }
+}
+
+fn travelled(rail: &Railway, id: VehicleId) -> f64 {
+    rail.vehicles.vehicle(id).map_or(0.0, |vehicle| vehicle.state.travelled)
+}
+
+/// What the cab has to know of the world outside.
+fn surroundings(rail: &Railway, sky: &Sky, id: VehicleId) -> Surroundings {
+    let time = sky.time();
+    let vehicle = rail.vehicles.vehicle(id);
+    let track = vehicle.and_then(|vehicle| rail.network.track(vehicle.track()?));
+    let world = sky.world();
+    Surroundings {
+        hour: time.hour,
+        minute: time.minute,
+        second: time.second as u8,
+        part_of_second: time.second.fract(),
+        rain: if world.falling().is_snow() {
+            0.0
+        } else {
+            world.falling_intensity().into()
+        },
+        overcast: world.overcast().into(),
+        track_quality: track.map_or(USUAL_QUALITY, |track| track.quality),
+        ..Surroundings::default()
+    }
+}
+
+impl Desk {
+    fn receive(&mut self, player: PlayerId, input: &CabInput, rail: &mut Railway) {
+        let command = input.command;
+        match input.phase {
+            Phase::Press => {
+                let hands = self.held.entry(command).or_default();
+                let is_first = hands.is_empty();
+                hands.insert(player);
+                // a second hand on a button changes nothing; a lever takes the value of whoever moves it
+                if !is_first && input.value == [0.0; 2] {
+                    return;
+                }
+            }
+            Phase::Repeat => {}
+            Phase::Release => {
+                if let Some(hands) = self.held.get_mut(&command) {
+                    hands.remove(&player);
+                    if !hands.is_empty() {
+                        return;
+                    }
+                }
+                self.held.remove(&command);
+            }
+        }
+        self.cab.receive(input, rail.vehicles.fleet_mut());
+    }
+
+    /// A player is gone: whatever only they held is let go.
+    fn release_all(&mut self, player: PlayerId, rail: &mut Railway) {
+        let own: Vec<Command> = self
+            .held
+            .iter()
+            .filter(|(_, hands)| hands.contains(&player))
+            .map(|(command, _)| *command)
+            .collect();
+        for command in own {
+            self.receive(player, &CabInput::new(command, Phase::Release), rail);
+        }
+    }
+
+    fn let_go(&mut self, rail: &mut Railway) {
+        self.held.clear();
+        self.cab.let_go(rail.vehicles.fleet_mut());
+    }
+}
+
+/// Whether a vehicle has a cab of a number.
+pub(crate) fn has_cab(kind: &Kind, cab: u8) -> bool {
+    kind.stock.mmd.cabs.get(place_of(cab)).is_some()
+}

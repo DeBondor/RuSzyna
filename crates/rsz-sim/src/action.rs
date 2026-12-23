@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: MPL-2.0
+//! What a player can do to the world, as typed orders. Each is checked for whether the player may do it and whether their person
+//! can reach it, so a server takes them from anybody.
+
+use rsz_core::glam::DVec3;
+use rsz_core::{End, EventId, InstanceId, TrackId, VehicleId};
+use rsz_input::{Command, Phase};
+use rsz_physics::types::LampSet;
+use rsz_vehicle_def::fiz::{BrakeDelays, Couplings};
+use serde::{Deserialize, Serialize};
+
+/// Something a player may have to be allowed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Right {
+    /// To take a train.
+    Drive,
+    /// To work the doors of the crew.
+    Doors,
+    /// To couple and uncouple, and to work the brakes from outside.
+    Couple,
+    /// To throw switches by hand.
+    Switches,
+    /// To set off events of the scenery, and to give orders to the drivers of the program.
+    Events,
+    /// To set the clock.
+    Time,
+    /// To change the weather.
+    Weather,
+    /// To put vehicles on the tracks, to move and mend them and to take them away.
+    Spawn,
+}
+
+/// What a player is allowed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rights(pub u32);
+
+impl Rights {
+    /// Nothing but to walk and to ride.
+    pub const NONE: Self = Self(0);
+    /// Everything: a player alone.
+    pub const ALL: Self = Self(u32::MAX);
+
+    /// This one besides.
+    pub const fn with(self, right: Right) -> Self {
+        Self(self.0 | 1 << right as u8)
+    }
+
+    /// Whether it is among them.
+    pub const fn has(self, right: Right) -> bool {
+        self.0 & (1 << right as u8) != 0
+    }
+}
+
+/// What the train of a driver who leaves is left to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Leaving {
+    /// The program drives on.
+    ToComputer,
+    /// It is stopped and stays braked.
+    Braked,
+}
+
+/// Something a player does. What a person does with their hands needs them to be there; what a session is ruled by needs only the
+/// right.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Action {
+    /// Sits down at the desk of a cab, or takes a place beside who sits there: 1 the front cab, 2 the rear one, 0 the one between
+    /// them.
+    TakeCab {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// The number of the cab.
+        cab: u8,
+    },
+    /// Gives the cab up.
+    LeaveCab(Leaving),
+    /// A command for the cab the player has taken: a key, a click, a lever of a desk.
+    Cab {
+        /// What is to be done.
+        command: Command,
+        /// Whether the key goes down, is held or let go.
+        phase: Phase,
+        /// Its parameters.
+        value: [f64; 2],
+    },
+    /// Opens or closes a door, by its place in [`rsz_walk::VehicleWalk::openings`]. One for the passengers opens only if the crew
+    /// lets it, one with a handle always.
+    Door {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// Which door.
+        opening: u16,
+        /// To open it, not to close it.
+        open: bool,
+    },
+    /// Joins an end with the vehicle there by the next of the couplings both have: the coupler first, then the hoses and the cables.
+    Couple {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// Its end.
+        end: End,
+    },
+    /// Parts an end from the vehicle there altogether.
+    Uncouple {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// Its end.
+        end: End,
+    },
+    /// Parts a single hose or cable, with its cocks closed.
+    Disconnect {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// Its end.
+        end: End,
+        /// Which one. The coupler itself goes by [`Action::Uncouple`].
+        what: Couplings,
+    },
+    /// Puts an adapter on the coupler, or takes it off.
+    Adapter {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// Its end.
+        end: End,
+        /// To put it on.
+        attach: bool,
+    },
+    /// Turns the hand brake by so many notches, on with more than 0.
+    HandBrake {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// How far.
+        notches: i8,
+    },
+    /// Pulls the releaser of the brake, or lets it go.
+    Releaser {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// To pull it.
+        pull: bool,
+    },
+    /// Cuts the brake of a vehicle out by its cock, or in again.
+    CutOutBrake {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// To cut it out.
+        out: bool,
+    },
+    /// Sets the lever of the kind of train: goods, passengers, fast.
+    BrakeSetting {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// The setting.
+        setting: BrakeDelays,
+    },
+    /// Lights the lamps of an end, or puts its boards up.
+    Lamps {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// Its end.
+        end: End,
+        /// Which.
+        lamps: LampSet,
+    },
+    /// Pulls the chain of the emergency brake in a compartment, or puts it back.
+    AlarmChain {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// To pull it.
+        pull: bool,
+    },
+    /// Throws a switch by its lever.
+    Switch {
+        /// The switch.
+        track: TrackId,
+        /// The path: 0 straight on, 1 aside.
+        path: u8,
+    },
+    /// Mends a switch which was run through.
+    MendSwitch(TrackId),
+    /// Works a thing of the scenery with a launcher of its own, with shift or without.
+    Click {
+        /// The model.
+        model: InstanceId,
+        /// With shift.
+        shift: bool,
+    },
+    /// The keys held for the launchers of the scenery: the codes of capital letters and digits.
+    Keys {
+        /// Which.
+        keys: Vec<u8>,
+        /// Shift is held.
+        shift: bool,
+    },
+
+    /// Sets off an event.
+    Event(EventId),
+    /// An order for the driver of a vehicle, by the names the sceneries use.
+    Order {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// The command.
+        text: String,
+        /// Its numbers.
+        values: [f64; 2],
+    },
+    /// Changes the weather or the clock.
+    Weather(Box<rsz_weather::Command>),
+    /// Puts trainsets on the tracks, written as in a scenery.
+    Spawn(String),
+    /// Takes a train away with all its vehicles.
+    Remove(VehicleId),
+    /// Puts a whole train somewhere else: the front of its first vehicle so far from the start of a track \[m\].
+    Move {
+        /// A vehicle of it.
+        vehicle: VehicleId,
+        /// The track.
+        track: TrackId,
+        /// Where.
+        offset: f64,
+    },
+    /// Mends a whole train and puts it back on the rails.
+    Repair(VehicleId),
+    /// The radio-stop for all within 2 km of a place.
+    RadioStop(DVec3),
+}
+
+impl Action {
+    /// A command for the cab.
+    pub fn cab(command: Command, phase: Phase) -> Self {
+        Self::Cab {
+            command,
+            phase,
+            value: [0.0; 2],
+        }
+    }
+
+    /// The right it needs, if any.
+    pub fn right(&self) -> Option<Right> {
+        match self {
+            Self::TakeCab { .. } => Some(Right::Drive),
+            Self::Couple { .. }
+            | Self::Uncouple { .. }
+            | Self::Disconnect { .. }
+            | Self::Adapter { .. }
+            | Self::HandBrake { .. }
+            | Self::Releaser { .. }
+            | Self::CutOutBrake { .. }
+            | Self::BrakeSetting { .. }
+            | Self::Lamps { .. } => Some(Right::Couple),
+            Self::Switch { .. } | Self::MendSwitch(_) => Some(Right::Switches),
+            Self::Event(_) | Self::Order { .. } | Self::RadioStop(_) => Some(Right::Events),
+            Self::Weather(command) => Some(match &**command {
+                rsz_weather::Command::Clock { .. } => Right::Time,
+                _ => Right::Weather,
+            }),
+            Self::Spawn(_) | Self::Remove(_) | Self::Move { .. } | Self::Repair(_) => Some(Right::Spawn),
+            // everybody who is there may do these
+            Self::LeaveCab(_)
+            | Self::Cab { .. }
+            | Self::Door { .. }
+            | Self::AlarmChain { .. }
+            | Self::Click { .. }
+            | Self::Keys { .. } => None,
+        }
+    }
+}
+
+/// Why something a player asked for isn't done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Refusal {
+    /// There is no such player here.
+    NoPlayer,
+    /// They aren't allowed to.
+    NotAllowed,
+    /// It isn't there, or not any more.
+    NoSuchThing,
+    /// It is too far away for the person.
+    TooFar,
+    /// They sit at no desk.
+    NoCab,
+    /// Somebody else has the cab, or another one of the vehicle.
+    Taken,
+    /// Another driver leads the train.
+    DrivenByAnother,
+    /// It is locked, or the crew hasn't let it.
+    Locked,
+    /// The vehicle moves too fast for it.
+    Moving,
+    /// A vehicle stands on it.
+    Occupied,
+    /// The switch is damaged and has to be mended first.
+    Damaged,
+    /// Nobody stands at that end.
+    NobodyThere,
+    /// Nothing more can be joined there.
+    NothingToJoin,
+    /// The coupler is stretched: the buffers have to be pressed together first.
+    Stretched,
+    /// The vehicles are parts of one unit.
+    Permanent,
+    /// The vehicle hasn't got it, or it is as asked for already.
+    NothingToDo,
+    /// It makes no sense.
+    Impossible,
+    /// Another machine moves the vehicle: it has to be asked there.
+    Elsewhere,
+}
+
+impl Refusal {
+    /// All of them.
+    pub const ALL: [Self; 18] = [
+        Self::NoPlayer,
+        Self::NotAllowed,
+        Self::NoSuchThing,
+        Self::TooFar,
+        Self::NoCab,
+        Self::Taken,
+        Self::DrivenByAnother,
+        Self::Locked,
+        Self::Moving,
+        Self::Occupied,
+        Self::Damaged,
+        Self::NobodyThere,
+        Self::NothingToJoin,
+        Self::Stretched,
+        Self::Permanent,
+        Self::NothingToDo,
+        Self::Impossible,
+        Self::Elsewhere,
+    ];
+
+    /// The key of its text.
+    pub fn key(self) -> &'static str {
+        self.texts().0
+    }
+
+    /// In English and in Polish, for the player to read.
+    pub fn text(self) -> [&'static str; 2] {
+        let (_, english, polish) = self.texts();
+        [english, polish]
+    }
+
+    fn texts(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::NoPlayer => ("sim.refused.no_player", "This player isn't here.", "Tego gracza tu nie ma."),
+            Self::NotAllowed => (
+                "sim.refused.not_allowed",
+                "Your role doesn't allow it.",
+                "Twoja rola na to nie pozwala.",
+            ),
+            Self::NoSuchThing => ("sim.refused.no_such_thing", "It isn't there.", "Tego tu nie ma."),
+            Self::TooFar => ("sim.refused.too_far", "It is too far away.", "To jest za daleko."),
+            Self::NoCab => (
+                "sim.refused.no_cab",
+                "You aren't at the desk of a cab.",
+                "Nie siedzisz przy pulpicie.",
+            ),
+            Self::Taken => ("sim.refused.taken", "The cab is taken.", "Kabina jest zajęta."),
+            Self::DrivenByAnother => (
+                "sim.refused.driven_by_another",
+                "Somebody else drives this train.",
+                "Ten pociąg prowadzi ktoś inny.",
+            ),
+            Self::Locked => ("sim.refused.locked", "It is locked.", "To jest zablokowane."),
+            Self::Moving => (
+                "sim.refused.moving",
+                "The vehicle has to stand first.",
+                "Pojazd musi najpierw stanąć.",
+            ),
+            Self::Occupied => (
+                "sim.refused.occupied",
+                "A vehicle stands on it.",
+                "Stoi na tym pojazd.",
+            ),
+            Self::Damaged => (
+                "sim.refused.damaged",
+                "It is damaged and has to be repaired.",
+                "To jest uszkodzone i wymaga naprawy.",
+            ),
+            Self::NobodyThere => (
+                "sim.refused.nobody_there",
+                "There is no vehicle at that end.",
+                "Przy tym końcu nie ma pojazdu.",
+            ),
+            Self::NothingToJoin => (
+                "sim.refused.nothing_to_join",
+                "There is nothing more to connect here.",
+                "Nie ma tu już nic do połączenia.",
+            ),
+            Self::Stretched => (
+                "sim.refused.stretched",
+                "The coupler is under tension: push the vehicles together first.",
+                "Sprzęg jest naprężony: najpierw dopchnij pojazdy.",
+            ),
+            Self::Permanent => (
+                "sim.refused.permanent",
+                "These vehicles belong together and can't be parted.",
+                "Te pojazdy tworzą całość i nie można ich rozłączyć.",
+            ),
+            Self::NothingToDo => (
+                "sim.refused.nothing_to_do",
+                "There is nothing to be done here.",
+                "Nie ma tu nic do zrobienia.",
+            ),
+            Self::Impossible => (
+                "sim.refused.impossible",
+                "That isn't possible.",
+                "To niemożliwe.",
+            ),
+            Self::Elsewhere => (
+                "sim.refused.elsewhere",
+                "The computer of the driver has to do that.",
+                "Musi to wykonać komputer maszynisty.",
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn every_refusal_has_texts_of_its_own() {
+        let keys: BTreeSet<_> = Refusal::ALL.iter().map(|refusal| refusal.key()).collect();
+        assert_eq!(keys.len(), Refusal::ALL.len());
+        for refusal in Refusal::ALL {
+            let [english, polish] = refusal.text();
+            assert!(!english.is_empty() && !polish.is_empty() && english != polish, "{refusal:?}");
+        }
+    }
+
+    #[test]
+    fn rights_are_counted_one_by_one() {
+        let rights = Rights::NONE.with(Right::Drive).with(Right::Spawn);
+        assert!(rights.has(Right::Drive) && rights.has(Right::Spawn) && !rights.has(Right::Doors));
+        assert!(Rights::ALL.has(Right::Weather));
+        let clock = rsz_weather::Command::Overcast(1.0);
+        assert_eq!(Action::Weather(Box::new(clock)).right(), Some(Right::Weather));
+        assert_eq!(Action::LeaveCab(Leaving::Braked).right(), None);
+    }
+
+    #[test]
+    fn a_command_goes_over_the_line_by_its_number() {
+        let action = Action::cab(Command::BatteryToggle, Phase::Release);
+        let bytes = postcard::to_allocvec(&action).expect("it can be written");
+        assert_eq!(postcard::from_bytes::<Action>(&bytes).expect("and read"), action);
+    }
+}

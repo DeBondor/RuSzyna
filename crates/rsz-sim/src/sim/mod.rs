@@ -1,0 +1,632 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): simulation/simulation.cpp (state_manager::update, update_scripting_interface), application/drivermode.cpp (update_simulation)
+//! A running simulation, and the order of its frame.
+
+mod acts;
+pub mod desks;
+pub(crate) mod placing;
+pub(crate) mod railway;
+pub(crate) mod roads;
+mod scripts;
+pub mod sky;
+pub(crate) mod timetables;
+mod wildlife;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use rsz_ai::{Clock, Driver, Drivers, Told};
+use rsz_core::glam::DVec3;
+use rsz_core::{Frame, PHYSICS_DT, PlayerId, Pose, VehicleId, WalkerId};
+use rsz_events::{Events, Observer, Passage, TrainPlace};
+use rsz_physics::FrameTime;
+use rsz_script::ladder::vehicle::Ladders;
+use rsz_text::Diagnostics;
+use rsz_track::buckle::rail_temperature;
+use rsz_track::{Buckling, Network, Turn};
+use rsz_vehicle::world::{Surroundings, VehicleWorld};
+use rsz_vehicle_def::load::{LOAD_WEIGHTS_FILE, read_load_weights};
+use rsz_walk::WalkInput;
+use rsz_weather::{Stations, World as Weather};
+
+pub use acts::MOST_ORDER_TEXT;
+use desks::Desks;
+use railway::{Outlook, Railway, Trackside};
+use scripts::Scripts;
+use sky::{Sky, Sway, command_of};
+use wildlife::Wildlife;
+
+use crate::action::Rights;
+use crate::happening::Happening;
+use crate::load::Content;
+use crate::objects::Objects;
+use crate::people::{Folk, Player, walker_of};
+use crate::record::Records;
+use crate::rules::Rules;
+
+/// Steps of the physics in a frame.
+pub const STEPS: u32 = 2;
+/// How long a frame is \[s\]: the drivers, the events, the cabs and the people act once in it.
+pub const FRAME: f64 = STEPS as f64 * PHYSICS_DT;
+/// The memory cells of the weather and the time are written once in so many frames: the weather has steps of a tenth of a second.
+const CELLS_EVERY: u64 = 5;
+
+/// The temperature of the rails is found once in so many frames.
+const HEAT_EVERY: u64 = 50;
+
+/// A running simulation.
+pub struct Simulation {
+    pub(crate) content: Arc<Content>,
+    pub(crate) rules: Rules,
+    /// The frames done.
+    pub(crate) frame: u64,
+    pub(crate) rail: Railway,
+    pub(crate) events: Events,
+    pub(crate) sky: Sky,
+    pub(crate) scripts: Option<Scripts>,
+    pub(crate) ladders: Ladders,
+    /// Trainsets to be put on the tracks at the beginning of the next frame.
+    pub(crate) spawns: Vec<String>,
+    pub(crate) folk: Folk,
+    pub(crate) desks: Desks,
+    pub(crate) wildlife: Wildlife,
+    pub(crate) records: Records,
+    /// Where the vehicles were before the last frame.
+    pub(crate) before: BTreeMap<VehicleId, Pose>,
+    /// Things the players look at, or trains they watch: what is near them isn't simplified either.
+    pub(crate) watched: Vec<DVec3>,
+}
+
+impl std::fmt::Debug for Simulation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Simulation")
+            .field("scenery", &self.content.scenery)
+            .field("frame", &self.frame)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Simulation {
+    /// Begins a scenery: the trains are on their tracks, their drivers have their orders, and no time has passed.
+    pub fn new(content: &Arc<Content>, rules: Rules) -> Self {
+        let mut simulation = Self::bare(content, rules);
+        simulation.begin();
+        simulation
+    }
+
+    /// The tracks, the wires and the events, without any vehicle.
+    pub(crate) fn bare(content: &Arc<Content>, rules: Rules) -> Self {
+        let network = content.network.clone();
+        let mut physics = rules.physics.clone();
+        if physics.load_weights.is_empty() {
+            let weights = read_load_weights(&content.files, LOAD_WEIGHTS_FILE, &Diagnostics::default());
+            physics.load_weights = weights
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(name, weight)| (name.to_lowercase(), weight))
+                .collect();
+        }
+        let vehicle_settings = rsz_vehicle::world::Settings {
+            friction: rules.vehicles.friction * content.friction,
+            ..rules.vehicles
+        };
+        let mut vehicles = VehicleWorld::new(&network, physics, vehicle_settings, content.seed);
+        vehicles.set_threads(rules.threads);
+        vehicles.install_buffer_stops(&network, &content.stops, &Diagnostics::default());
+        let (weather, faults) = Weather::new(&content.weather, Stations::builtin());
+        for fault in faults {
+            tracing::warn!("the weather of the scenery: {fault:?}");
+        }
+        let (traffic, _) = rsz_track::road::Traffic::new(&content.roads, content.seed);
+        Self {
+            events: Events::new(Arc::clone(&content.program), content.seed),
+            rail: Railway {
+                content: Arc::clone(content),
+                network,
+                wires: content.wires.clone(),
+                vehicles,
+                drivers: Drivers::new(content.seed),
+                driver_settings: rules.drivers,
+                traffic,
+                objects: Objects::default(),
+                outlook: Outlook::default(),
+                manned: Default::default(),
+                leads: true,
+                later: Vec::new(),
+                launched: Vec::new(),
+                out: Vec::new(),
+                told: None,
+            },
+            frame: 0,
+            sky: Sky::new(weather, 0),
+            scripts: None,
+            ladders: Ladders::default(),
+            spawns: Vec::new(),
+            folk: Folk::default(),
+            desks: Desks::default(),
+            wildlife: Wildlife::new(content.seed, &rules),
+            records: Records::default(),
+            before: BTreeMap::new(),
+            watched: Vec::new(),
+            content: Arc::clone(content),
+            rules,
+        }
+    }
+
+    /// Everything before the first step.
+    fn begin(&mut self) {
+        let content = Arc::clone(&self.content);
+        for effect in content.program.setup() {
+            self.rail.carry_out(effect.clone());
+        }
+        self.look_out();
+        let environment = self.sky.environment();
+        self.events.write_environment(&environment);
+        let faults = Diagnostics::default();
+        placing::put_all(&content, &mut self.rail, &mut self.events, &content.trains, &faults);
+        roads::begin(&content, &mut self.rail, &mut self.events);
+        // the events of the tracks under vehicles which stand there at the start
+        let standing: Vec<_> = self.rail.vehicles.on_tracks().collect();
+        for (vehicle, track) in standing {
+            for driven in [true, false] {
+                self.events.launch_of_track(
+                    &mut self.rail,
+                    track,
+                    Passage::Standing,
+                    driven,
+                    vehicle,
+                    Some(-1.0),
+                );
+            }
+        }
+        self.scripts = Scripts::begin(
+            &content,
+            &mut self.rail,
+            &mut self.events,
+            &self.sky,
+            &mut self.spawns,
+        );
+        self.settle_events();
+    }
+
+    /// Goes on by a frame of [`FRAME`] seconds, in the order of the original.
+    pub fn step(&mut self) {
+        self.frame += 1;
+        let now = self.time();
+        self.remember_places();
+
+        // the clock and the weather, with what the events asked of it in the frame before
+        self.follow_weather();
+        let moment = self.sky.moment(now, FRAME);
+        self.look_out();
+
+        // trains given while the simulation runs
+        for text in std::mem::take(&mut self.spawns) {
+            let content = Arc::clone(&self.content);
+            if let Err(why) = placing::put_text(&content, &mut self.rail, &mut self.events, &text) {
+                tracing::warn!("no train was put on the tracks: {why:?}");
+            }
+        }
+
+        // the parts of models which move, for a gate or a turntable may stand elsewhere now
+        if self.rail.leads {
+            self.events.begin_step(&mut self.rail, moment);
+        }
+        self.rail.objects.follow(&self.events);
+        self.turn_tables();
+
+        self.rail.wires.update(FRAME, &mut Vec::new());
+        if self.rail.leads {
+            let content = Arc::clone(&self.content);
+            roads::step(&content, &mut self.rail, &mut self.events, FRAME);
+        }
+        self.rail.take_launched(&mut self.events);
+        for (vehicle, error) in self.ladders.step(self.rail.vehicles.fleet_mut(), FRAME) {
+            tracing::debug!(vehicle = vehicle.0, "a program of a vehicle: {error}");
+        }
+
+        self.watch_couplers();
+        self.step_vehicles();
+        self.rail.network.update(FRAME, &mut self.rail.launched);
+        self.rail.take_launched(&mut self.events);
+
+        self.desks
+            .step(&mut self.rail, &mut self.events, &self.sky, FRAME);
+
+        if self.rail.leads {
+            let observers = self.observers();
+            self.events.finish_step(&mut self.rail, &observers);
+            if let Some(scripts) = &mut self.scripts {
+                scripts.step(
+                    &mut self.rail,
+                    &mut self.events,
+                    &self.sky,
+                    now,
+                    &mut self.spawns,
+                );
+            }
+        }
+        self.settle_events();
+
+        self.folk.follow(&self.content, &mut self.rail.vehicles, FRAME);
+        self.folk.step(FRAME, &mut self.rail.out);
+        self.wildlife
+            .step(now, FRAME, &self.rail, &self.folk, &self.desks, &self.sky, &self.content);
+        self.listen_to_drivers();
+        self.records.step(
+            FRAME,
+            &self.rail,
+            &self.events,
+            &self.sky,
+            &self.folk,
+            &self.desks,
+        );
+    }
+
+    fn remember_places(&mut self) {
+        self.before.clear();
+        for vehicle in self.rail.vehicles.vehicles() {
+            self.before.insert(vehicle.id(), vehicle.state.frame.pose());
+        }
+    }
+
+    fn follow_weather(&mut self) {
+        if self.rail.leads {
+            for change in self.events.environment_changes() {
+                let command = command_of(change);
+                if self.sky.is_of_session() {
+                    // the host tells it to all, itself among them
+                    self.rail.out.push(Happening::WeatherAsked(command));
+                } else if let Err(error) = self.sky.apply(&command) {
+                    tracing::warn!("an event changed the weather: {error}");
+                }
+            }
+        }
+        self.sky.advance_to(self.steps());
+        if self.rail.leads && (self.frame % CELLS_EVERY == 1 || !self.events.environment_changes().is_empty()) {
+            let environment = self.sky.environment();
+            self.events.write_environment(&environment);
+        }
+        let world = self.sky.world();
+        let physics = self.rail.vehicles.fleet_mut().settings_mut();
+        physics.air_temperature = world.temperature();
+        let network = &mut self.rail.network;
+        // a rail in the sun takes its time to warm up: once in a while is enough
+        if network.settings().buckling == Buckling::Automatic && self.frame.is_multiple_of(HEAT_EVERY) {
+            let heat = rail_temperature(
+                world.temperature().into(),
+                world.view().sun.height.into(),
+                world.overcast().into(),
+            );
+            network.set_rail_temperature(heat);
+        }
+    }
+
+    /// What the drivers see of the time, the light and the weather.
+    fn look_out(&mut self) {
+        let time = self.sky.time();
+        let world = self.sky.world();
+        self.rail.outlook = Outlook {
+            clock: Clock {
+                hour: time.hour.into(),
+                minute: time.minute.into(),
+                second: time.second,
+            },
+            brightness: world.light().level.into(),
+            grip: world.friction(&self.rail.vehicles.fleet().settings().weather).into(),
+        };
+        self.rail.manned = self.desks.vehicles();
+    }
+
+    fn step_vehicles(&mut self) {
+        let frame = FrameTime::of_steps(STEPS);
+        let content = Arc::clone(&self.content);
+        let physics = self.rail.vehicles.fleet().settings().weather;
+        let weather = self.sky.around(&physics);
+        let sway = Sway::new(&self.sky, &physics);
+        let sway = |wire: &rsz_track::Wire, along: f64| sway.at(wire, along);
+        let mut observers = self.folk.places();
+        observers.extend(&self.watched);
+
+        // a macro, for each borrow lasts only as long as the call it is for
+        macro_rules! around {
+            ($rail:ident, $events:ident, $cells:ident, $signs:ident) => {
+                Surroundings {
+                    network: &mut $rail.network,
+                    wires: &mut $rail.wires,
+                    weather,
+                    terrain: &content.ground,
+                    sway: &sway,
+                    cells: &$cells,
+                    points: Some(&content.points),
+                    signs: &$signs,
+                    observers: &observers,
+                }
+            };
+        }
+        {
+            let (rail, events) = (&mut self.rail, &self.events);
+            let cells = |cell| events.cell(cell).map(|contents| contents.values);
+            let signs = Trackside(events);
+            let mut around = around!(rail, events, cells, signs);
+            rail.vehicles.begin(&mut around, frame);
+        }
+        for id in self.rail.vehicles.ids() {
+            let rail = &mut self.rail;
+            if let Some(time) = rail.vehicles.prepare(id, &rail.network, frame)
+                && rail.drivers.get(id).is_some()
+            {
+                rail.with_drivers(&mut self.events, |drivers, around| {
+                    drivers.update(around, id, time);
+                });
+            }
+        }
+        let report = {
+            let (rail, events) = (&mut self.rail, &self.events);
+            let cells = |cell| events.cell(cell).map(|contents| contents.values);
+            let signs = Trackside(events);
+            let mut around = around!(rail, events, cells, signs);
+            rail.vehicles.finish(&mut around, frame)
+        };
+        let removed = !report.removed.is_empty();
+        for id in &report.removed {
+            self.desks.drop_desk(*id);
+            self.ladders.remove(*id);
+        }
+        self.rail.take_report(&mut self.events, report);
+        if removed {
+            self.rail
+                .with_drivers(&mut self.events, |drivers, around| drivers.forget_gone(around));
+        }
+    }
+
+    /// The turntables stand as their models do.
+    fn turn_tables(&mut self) {
+        let network = &mut self.rail.network;
+        for (track, model) in &self.content.tables {
+            if network.state(*track).set == 0 {
+                continue;
+            }
+            let Some(place) = self.content.places.models.get(model.index()) else {
+                continue;
+            };
+            let part = self
+                .rail
+                .objects
+                .get(*model)
+                .and_then(|state| state.parts.first());
+            // the turn about the upright axis is the third one of an event, and its shift has its axes in the order of a model
+            let turn = Turn {
+                angle: place.angles.y + part.map_or(0.0, |part| part.angles.z),
+                shift: part.map_or(DVec3::ZERO, |part| DVec3::new(-part.shift.x, part.shift.z, part.shift.y)),
+            };
+            network.turn(*track, turn, &mut self.rail.launched);
+        }
+    }
+
+    /// Does what waited for the events, and the effects of the tracks which came of them.
+    fn settle_events(&mut self) {
+        self.rail.catch_up(&mut self.events);
+        self.rail.take_launched(&mut self.events);
+    }
+
+    /// Who sets launchers off by being near them, with the keys they hold.
+    fn observers(&self) -> Vec<Observer> {
+        let mut observers = Vec::new();
+        for player in self.folk.players() {
+            let Some(position) = self.folk.feet(walker_of(player.id)) else {
+                continue;
+            };
+            let train = self.desks.of_player(player.id).and_then(|id| {
+                let vehicle = self.rail.vehicles.vehicle(id)?;
+                let body = self.rail.vehicles.fleet().vehicle(id)?;
+                Some(TrainPlace {
+                    head: vehicle.end(rsz_core::End::Front),
+                    velocity: body.state.body.velocity * 3.6,
+                })
+            });
+            observers.push(Observer {
+                position,
+                train,
+                keys: player.keys.0.clone(),
+                shift: player.keys.1,
+            });
+        }
+        observers
+    }
+
+    /// Carries out what the drivers tell, and passes it on.
+    fn listen_to_drivers(&mut self) {
+        for telling in self.rail.drivers.take_told() {
+            match &telling.what {
+                Told::Destination {
+                    vehicles,
+                    station,
+                    train,
+                } => {
+                    let all = || placing::train_of(&self.rail, telling.by).into_iter().map(|(id, _)| id);
+                    for id in vehicles.clone().unwrap_or_else(|| all().collect()) {
+                        self.rail.vehicles.set_destination(id, station, train);
+                    }
+                }
+                Told::DestinationOver => {
+                    for (id, _) in placing::train_of(&self.rail, telling.by) {
+                        self.rail.vehicles.clear_destination(id);
+                    }
+                }
+                Told::HornRequested { .. } => self.wildlife.hear(telling.by),
+                _ => {}
+            }
+            self.records.hear(&telling, &self.rail, &self.events);
+            self.rail.out.push(Happening::Driver(telling));
+        }
+    }
+
+    /// The steps of the physics done so far.
+    pub fn steps(&self) -> u64 {
+        self.frame * u64::from(STEPS)
+    }
+
+    /// The frames done so far.
+    pub fn frames(&self) -> u64 {
+        self.frame
+    }
+
+    /// The time since the start \[s\].
+    pub fn time(&self) -> f64 {
+        self.frame as f64 * FRAME
+    }
+
+    /// The scenery.
+    pub fn content(&self) -> &Arc<Content> {
+        &self.content
+    }
+
+    /// The rules it was begun with.
+    pub fn rules(&self) -> &Rules {
+        &self.rules
+    }
+
+    /// The vehicles.
+    pub fn vehicles(&self) -> &VehicleWorld {
+        &self.rail.vehicles
+    }
+
+    /// The tracks.
+    pub fn network(&self) -> &Network {
+        &self.rail.network
+    }
+
+    /// The driver in a vehicle, a person's or the program's: his timetable, his hints and what he sees ahead.
+    pub fn driver(&self, vehicle: VehicleId) -> Option<&Driver> {
+        self.rail.drivers.get(vehicle)
+    }
+
+    /// All drivers.
+    pub fn drivers(&self) -> &Drivers {
+        &self.rail.drivers
+    }
+
+    /// The events with the memory cells.
+    pub fn events(&self) -> &Events {
+        &self.events
+    }
+
+    /// The models of the scenery which changed.
+    pub fn objects(&self) -> &Objects {
+        &self.rail.objects
+    }
+
+    /// The weather and the clock.
+    pub fn sky(&self) -> &Sky {
+        &self.sky
+    }
+
+    /// The people, with the ground and the vehicles around them.
+    pub fn folk(&self) -> &Folk {
+        &self.folk
+    }
+
+    /// The cabs with people in them.
+    pub fn desks(&self) -> &Desks {
+        &self.desks
+    }
+
+    /// The same, to take the sounds of a cab, to touch its screens and to set how the keys work.
+    pub fn desks_mut(&mut self) -> &mut Desks {
+        &mut self.desks
+    }
+
+    /// The animals beside the line.
+    pub fn wildlife(&self) -> &Wildlife {
+        &self.wildlife
+    }
+
+    /// The black box and the driving log.
+    pub fn records(&self) -> &Records {
+        &self.records
+    }
+
+    /// The same, to begin and to end a recording.
+    pub fn records_mut(&mut self) -> &mut Records {
+        &mut self.records
+    }
+
+    /// The programs of the controllers of the vehicles. Whoever puts a vehicle down gives it one here.
+    pub fn ladders_mut(&mut self) -> &mut Ladders {
+        &mut self.ladders
+    }
+
+    /// What happened since this was asked last, in the order it did.
+    pub fn take_happenings(&mut self) -> Vec<Happening> {
+        std::mem::take(&mut self.rail.out)
+    }
+
+    /// Places somebody looks at from afar: the vehicles near them aren't simplified.
+    pub fn watch(&mut self, places: Vec<DVec3>) {
+        self.watched = places;
+    }
+
+    /// Somebody comes to play, on foot at a place in the world. Their feet look for the ground below it.
+    pub fn enter(&mut self, player: Player, position: DVec3, yaw: f64) {
+        self.folk.enter(player, position, yaw);
+        self.folk.follow(&self.content, &mut self.rail.vehicles, 0.0);
+    }
+
+    /// Somebody who plays alone, and may do everything.
+    pub fn enter_alone(&mut self, name: &str, position: DVec3, yaw: f64) -> PlayerId {
+        let id = PlayerId(0);
+        let player = Player {
+            id,
+            name: name.to_owned(),
+            rights: Rights::ALL,
+            outfit: 0,
+            remote: false,
+            keys: Default::default(),
+        };
+        self.enter(player, position, yaw);
+        id
+    }
+
+    /// Somebody leaves. Their train is stopped and braked.
+    pub fn leave(&mut self, player: PlayerId) -> bool {
+        if let Some(vehicle) = self.desks.of_player(player) {
+            self.desks.leave(
+                player,
+                vehicle,
+                crate::action::Leaving::Braked,
+                &mut self.rail,
+                &mut self.events,
+            );
+        }
+        self.folk.leave(player)
+    }
+
+    /// Changes the name or the rights of a player.
+    pub fn player_mut(&mut self, id: PlayerId) -> Option<&mut Player> {
+        self.folk.player_mut(id)
+    }
+
+    /// What the keys of a player ask of their person from now on.
+    pub fn walk(&mut self, player: PlayerId, input: WalkInput) -> bool {
+        self.folk.walk(player, input)
+    }
+
+    /// Puts a person somewhere at once, without a question: at the start, or by the host.
+    pub fn place_person(&mut self, id: WalkerId, frame: Frame, position: DVec3, yaw: f64) {
+        self.folk.place(id, frame, position, yaw);
+        self.folk.follow(&self.content, &mut self.rail.vehicles, 0.0);
+    }
+
+    /// Puts a person down at the desk of a cab at once, without a question. They still have to take it.
+    pub fn seat_person(&mut self, id: WalkerId, vehicle: VehicleId, cab: u8) -> bool {
+        self.folk
+            .seat_at_desk(id, vehicle, cab, &self.content, &self.rail.vehicles)
+    }
+
+    /// Whom the trains near players are to be reckoned with the physical model of the couplers for, beside those of the players.
+    pub(crate) fn watch_couplers(&mut self) {
+        let manned = self.desks.vehicles().into_iter().collect();
+        self.rail.vehicles.watch_trains(manned);
+    }
+}

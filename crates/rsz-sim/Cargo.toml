@@ -37,6 +37,8 @@ rsz-wildlife = { workspace = true, features = ["track"] }
 # the names of the commands; its devices aren't used
 rsz-input.workspace = true
 rsz-net = { workspace = true, optional = true }
+# whether one can walk through leaves and wire fences
+rsz-texture.workspace = true
 rayon.workspace = true
 serde.workspace = true
 postcard.workspace = true
