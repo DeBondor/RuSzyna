@@ -164,20 +164,37 @@ small imitation in the test.
 **16 players, 8 of them driving 8 vehicles each**, on `VirtualNet`: 150 to 180 ms each way, 5 % of the packets lost. With 60 cars, the
 weather, animals, switches, two voices half of the time, and people walking. Bytes with 50 for the overhead of each datagram, over 20 s:
 
-@CROWD@
+| | trains 3 km apart | all in one station |
+|---|---|---|
+| to each player | 3.1-10.9 KiB/s | 14.4-18.6 KiB/s |
+| from each player | 2.6-3.7 KiB/s, with a voice up to 6.9 | 2.7-3.7 KiB/s, with a voice up to 6.3 |
+| from the host to all | 105 KiB/s | 268 KiB/s |
+| error of the place of a train, worst | 6 mm | 5 mm |
+| a walker is seen behind by, at 1.4 m/s | 0.66 m | 0.67 m |
 
 In the end all had the same weather to the bit, the same switches, notes and cars, and nobody was taken for silent.
 
 **A host and 8 clients on real sockets**, 40 trains of 5 vehicles, all moving at a constant speed, one voice on the radio, 3 MB of world for
 each who joins. UDP payload with the overhead of QUIC:
 
-@LOCAL@
+| | trains on a circle of 3 km radius | of 400 m radius |
+|---|---|---|
+| to each player | 10-14 KiB/s | 37-41 KiB/s |
+| from the host to all | 105 KiB/s | 323 KiB/s |
+| from each player | 3-7 KiB/s | 3-7 KiB/s |
+| shown in the past, median / 95 % | 286 / 452 ms | 130 / 193 ms |
+| error of the place shown, worst | 2 mm | 5 mm |
 
 The errors are this small because the speeds are constant.
 
 | Measured on `VirtualNet` | |
 |---|---|
-@MEET@
+| two trains meet at 12 to 15 m/s, 150 ms each way | one verdict; they were 5 to 8 cm into each other at most; the momentum kept to 1e-9 |
+| coupling on to another player's train, 150 ms each way | the state of its vehicles was there after 0.83 s |
+| a driver whose line is cut | noticed after 6.1 s; had the train back 0.2 s after the line |
+| a line with 20 % loss and a gap of 5 s in every minute, 15 minutes | no train taken |
+| a state of 2 MB, the line broken at 60 % | 1.29 MB before, 0.82 MB after it; 2.6 KB for one who is back a moment later |
+| 200 random sessions with couplings, handovers and broken lines | all machines agreed; of 9605 changes of the simulating machine 7 came without a state, because nobody had one any more |
 
 ## Missing
 
