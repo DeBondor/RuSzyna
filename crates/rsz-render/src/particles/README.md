@@ -25,7 +25,8 @@ renderer.render(&Frame { particles, ..frame }, &target);
 - An emitter which gives nothing may stay in the list with a rate of 0 or be left out. Its id must stay its own.
 - `Passing` whirls up snow, leaves, dust and water by itself, and pushes all that floats near it. Vehicles which stand may stay in the list.
 - Arcs light what is around; the application adds no lamp for them.
-- Rain and snow follow `Frame::weather`, how many drops there are is `Settings::precipitation`. The boxes of `Weather::dry` keep them, and
+- Rain and snow follow `Frame::weather`, how many drops there are is `Settings::precipitation` times
+  `ParticleSettings::drops`. The boxes of `Weather::dry` keep them, and
   the smoke, out of a cab that moves.
 
 ## How it works
@@ -54,6 +55,7 @@ the drops come from, slanted as they are. A drop under something is left out, an
 | Soft where they meet things | no | yes | yes | yes |
 | Picture from above | no | 512 | 1024 | 1024 |
 | Splashes | no | 600 | 2000 | 5000 |
+| Drops or flakes in the hardest fall | 6000 | 20 000 | 48 000 | 99 000 |
 
 COST_TABLE
 

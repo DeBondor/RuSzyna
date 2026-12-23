@@ -110,7 +110,7 @@ fn fs_puff(in: PuffShown) -> Mixed {
         normal = in.normal;
     } else {
         // the older the more the noise eats out of it, so that it goes in wisps
-        let eaten = 0.75 * in.shape.z * (1.0 - texel.a);
+        let eaten = 0.9 * in.shape.z * (1.0 - texel.a);
         alpha = in.colour.a * clamp((texel.b - eaten) / (1.0 - 0.6 * eaten), 0.0, 1.0);
         let n = texel.rg * 2.0 - 1.0;
         let turned = vec2f(in.shape.x * n.x - in.shape.y * n.y, in.shape.y * n.x + in.shape.x * n.y);
@@ -206,12 +206,13 @@ fn fs_spark(in: SparkShown) -> Mixed {
     if (in.colour.a > 0.5) {
         let r = length(in.at);
         let halo = max(1.0 - r, 0.0);
-        share = smoothstep(0.16, 0.05, r) + 0.25 * halo * halo * halo;
+        // as the lens and the damp air spread it, gone before the edge
+        share = smoothstep(0.1, 0.02, r) + 0.02 * halo * halo / (0.02 + r * r);
     } else {
         // the head is bright, the tail dies away
         share = (1.0 - in.at.x * in.at.x) * smoothstep(-1.0, 0.4, in.at.y);
     }
-    if (share < 0.01) {
+    if (share < 0.001) {
         discard;
     }
     return Mixed(vec4f(in.colour.rgb * share, 0.0), clamp(share * 2.0, 0.0, 1.0));

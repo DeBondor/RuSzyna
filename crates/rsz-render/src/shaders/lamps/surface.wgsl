@@ -85,11 +85,11 @@ fn lamp_shade(lamp: u32, place: vec3f, normal: vec3f) -> f32 {
         return 1.0;
     }
     let number = found - 1u;
-    let from = place - lamps_data.places[number].place_layer.xyz;
+    let away_from = place - lamps_data.places[number].place_layer.xyz;
     let x = lamps_data.places[number].x_wide.xyz;
     let y = lamps_data.places[number].y_depth.xyz;
     let z = lamps_data.places[number].z_depth.xyz;
-    var to = vec3f(dot(x, from), dot(y, from), dot(z, from));
+    var to = vec3f(dot(x, away_from), dot(y, away_from), dot(z, away_from));
     let own = vec3f(dot(x, normal), dot(y, normal), dot(z, normal));
     let more = lamps_data.places[number].texel_near;
     let far = length(to);
@@ -127,11 +127,11 @@ fn lamp_shade(lamp: u32, place: vec3f, normal: vec3f) -> f32 {
 
 // a place this far under the top of what stands over it is under it, wholly so this much farther; the share of the sky near a ceiling is
 // that so far below it; half of the height the edge of the sun is soft over
-const COVER_START = 0.75;
-const COVER_SPAN = 1.0;
-const BELOW_CEILING = 2.5;
-const SUN_SOFTNESS = 0.6;
-const NO_CEILING = 5000.0;
+const DARK_START = 0.75;
+const DARK_SPAN = 1.0;
+const DARK_BELOW_CEILING = 2.5;
+const DARK_SUN_SOFTNESS = 0.6;
+const DARK_NO_CEILING = 5000.0;
 
 // share of the light of the sky and of the sun which gets into a tunnel or a hall
 fn darkness(place: vec3f, normal: vec3f) -> vec2f {
@@ -155,7 +155,7 @@ fn darkness(place: vec3f, normal: vec3f) -> vec2f {
     let tops = textureGather(0, dark_maps, round_sampler, uv, 0);
     let height = vec4f(point.y + lamps_data.dark_height.x);
     let open = textureGather(0, dark_maps, round_sampler, uv, 1);
-    let depth = clamp((tops - height - COVER_START) / COVER_SPAN, vec4f(0.0), vec4f(1.0));
+    let depth = clamp((tops - height - DARK_START) / DARK_SPAN, vec4f(0.0), vec4f(1.0));
     if (all(depth <= vec4f(0.0))) {
         return vec2f(mix(dot(open, weights), 1.0, fade), 1.0);
     }
@@ -165,10 +165,10 @@ fn darkness(place: vec3f, normal: vec3f) -> vec2f {
     let skynear = textureGather(1, dark_maps, round_sampler, uv, 1);
     let skydeep = textureGather(2, dark_maps, round_sampler, uv, 1);
     // under something only where a ceiling is over the place; without one it is taken as at the top, in the open
-    let cover = depth * step(ceilings, vec4f(NO_CEILING)) * clamp(ceilings - height + 1.0, vec4f(0.0), vec4f(1.0));
-    let up = clamp((height - deeps) / max(ceilings - BELOW_CEILING - deeps, vec4f(1e-3)), vec4f(0.0), vec4f(1.0));
+    let cover = depth * step(ceilings, vec4f(DARK_NO_CEILING)) * clamp(ceilings - height + 1.0, vec4f(0.0), vec4f(1.0));
+    let up = clamp((height - deeps) / max(ceilings - DARK_BELOW_CEILING - deeps, vec4f(1e-3)), vec4f(0.0), vec4f(1.0));
     let sky = mix(open, mix(skydeep, skynear, up), cover);
-    let below = smoothstep(vec4f(-SUN_SOFTNESS), vec4f(SUN_SOFTNESS), sunny - height);
+    let below = smoothstep(vec4f(-DARK_SUN_SOFTNESS), vec4f(DARK_SUN_SOFTNESS), sunny - height);
     let sun = mix(vec4f(1.0), below, cover);
     return mix(vec2f(dot(sky, weights), dot(sun, weights)), vec2f(1.0), fade);
 }

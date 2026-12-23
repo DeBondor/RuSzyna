@@ -72,7 +72,10 @@ fn nonsense_is_brought_into_range() {
         ..GroundInput::default()
     };
     let (snow, water) = cover_of(&input, &Weather::default()).expect("something was given");
-    assert_eq!((snow.depth, snow.wetness, snow.brought, snow.fresh), (0.0, 0.0, 0.0, 1.0));
+    assert_eq!(
+        (snow.depth, snow.wetness, snow.brought, snow.fresh),
+        (0.0, 0.0, 0.0, 1.0)
+    );
     assert_eq!(snow.drift_wind, Vec2::ZERO);
     assert_eq!((water.film, water.standing, water.ice), (0.0, Some(1.0), 0.0));
 

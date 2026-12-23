@@ -130,7 +130,12 @@ impl Sheet {
     }
 
     /// Which blocks are seen, or none.
-    pub fn prepare(&mut self, look: &Look<'_>, cells: Option<(&wgpu::TextureView, Place)>, settings: &GroundSettings) {
+    pub fn prepare(
+        &mut self,
+        look: &Look<'_>,
+        cells: Option<(&wgpu::TextureView, Place)>,
+        settings: &GroundSettings,
+    ) {
         self.blocks = 0;
         self.group = None;
         let (Some(made), Some((cells, place))) = (&mut self.made, cells) else {
@@ -167,7 +172,11 @@ impl Sheet {
         let (Some(made), Some(group)) = (&self.made, &self.group) else {
             return;
         };
-        let pipeline = if early { made.early.as_ref() } else { Some(&made.seen) };
+        let pipeline = if early {
+            made.early.as_ref()
+        } else {
+            Some(&made.seen)
+        };
         let Some(pipeline) = pipeline.filter(|_| self.blocks > 0) else {
             return;
         };

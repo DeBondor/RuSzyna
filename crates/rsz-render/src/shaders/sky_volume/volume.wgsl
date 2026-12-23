@@ -104,7 +104,12 @@ fn volume_clouds(direction: vec3f, pixel: vec2f, behind: vec3f) -> vec4f {
         let half_texel = 0.5 / f32(textureDimensions(cloud_map).y);
         uv.y = clamp(uv.y, half_texel, 1.0 - half_texel);
     }
-    var cloud = textureSampleLevel(cloud_map, round_sampler, uv, 0.0);
+    var cloud = vec4f(0.0);
+    if (pixel.x < 0.0) {
+        cloud = textureSampleLevel(cloud_map, round_sampler, uv, 0.0);
+    } else {
+        cloud = textureSampleLevel(cloud_map, edge_sampler, uv, 0.0);
+    }
     // the sky behind is evened out as if a flat sheet covered it; these clouds do that themselves, so it is taken back
     let covered = 0.75 * frame.sun_disc.w;
     let even = vec3f(frame.clouds.z * (0.75 + 0.5 * direction.y));

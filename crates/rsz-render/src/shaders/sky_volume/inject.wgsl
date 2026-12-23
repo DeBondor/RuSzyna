@@ -10,6 +10,9 @@
 @group(3) @binding(9) var air_last: texture_3d<f32>;
 @group(3) @binding(10) var air_out: texture_storage_3d<rgba16float, write>;
 
+// how strongly the air glows against the sun, by eye
+const AGAINST_SUN = 0.5;
+
 fn slice_depth(slice: f32) -> f32 {
     return (task.air.fog.y + AIR_BIAS) * exp(slice / task.air.fog.z) - AIR_BIAS;
 }
@@ -71,6 +74,27 @@ fn sun_part(direction: vec3f) -> f32 {
     // drops send the sun on ahead: shafts of light are the clearest against it, also when it is low
     let ahead = sun * SUN_SCALE * 0.25 * lobe(dot(direction, frame.key_direction.xyz), 0.6);
     return max(fallen / (fallen + sky), ahead / (ahead + sky));
+}
+
+// light the sun sends through the air towards a camera which looks against it, past what fog_light has: for a unit of extinction. In a
+// deep fog nothing of the sun itself is left
+fn against_sun(direction: vec3f, height: f32) -> vec3f {
+    let sun = frame.key_direction;
+    let ahead = max(lobe(dot(direction, sun.xyz), 0.6) - 1.0, 0.0);
+    let haze = frame.fog.x * exp(-frame.fog.y * max(height, 0.0)) / frame.fog.y;
+    let over = height - frame.fog_more.x;
+    let ground = frame.fog.z * (max(-over, 0.0) + exp(-frame.fog.w * max(over, 0.0)) / frame.fog.w);
+    let left = exp(-(haze + ground) / max(sun.y, 0.05));
+    return frame.key_colour.rgb * (sun.w * frame.shade.x * SUN_SCALE * 0.25 * AGAINST_SUN * ahead * left);
+}
+
+fn in_dry_box(place: vec3f) -> bool {
+    for (var index = 0u; index < frame.flags.z; index++) {
+        if (all(abs((frame.shelters[index] * vec4f(place, 1.0)).xyz) < vec3f(1.0))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 fn beam_open(map: i32, place: vec3f) -> f32 {
@@ -205,6 +229,13 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
     }
     let share = sun_part(direction);
     var light = fog_light(direction, (ground + clouds) / max(extinction, 1e-9), extinction) * ((1.0 - share) + share * min(open, 3.0)) * extinction;
+
+    light += against_sun(direction, height) * (extinction * min(open, 3.0));
+    // dust in halls and cabs is seen only where the sun falls on it
+    if (task.air.shade.z > 0.0 && in_dry_box(place)) {
+        light += frame.key_colour.rgb * (frame.key_direction.w * frame.shade.x * SUN_SCALE * 0.25 * task.air.shade.z * open
+            * lobe(dot(direction, frame.key_direction.xyz), 0.5));
+    }
 
     // the lamps, by the clusters the cell goes through
     if (task.air.fog_more.w > 0.0) {

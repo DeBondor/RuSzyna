@@ -146,7 +146,7 @@ impl Depth {
         Some(Self { seen, levels })
     }
 
-    /// The farthest and the nearest depth between two pixels, from the level where it takes at most 3 by 3 squares.
+    /// The farthest and the nearest depth between two pixels, from the level where it takes at most 4 by 4 squares.
     fn between(&self, low: Vec2, high: Vec2) -> [f32; 2] {
         let most = Vec2::new(self.seen.size.0 as f32, self.seen.size.1 as f32) - 1.0;
         let square = |at: Vec2| {
@@ -158,7 +158,7 @@ impl Depth {
         for (shift, level) in self.levels.iter().enumerate() {
             let (left, right) = (low.0 >> shift, high.0 >> shift);
             let (top, bottom) = (low.1 >> shift, high.1 >> shift);
-            if right - left > 2 || bottom - top > 2 {
+            if right - left > 3 || bottom - top > 3 {
                 continue;
             }
             for row in top..=bottom.min(level.rows - 1) {
@@ -725,7 +725,7 @@ mod tests {
             let shift = Shift::new(&view, &view).expect("it is the same");
             let [_, nearest] = covering.between(Vec2::ZERO, Vec2::new(1279.0, 719.0));
             assert!(nearest > 0.0);
-            // a ball a little smaller fits into the squares but for the corners of the rectangle around it
+            // the corners of the rectangle around a ball are a part of what is asked, and of the squares there some more
             assert!(covering.hides(&shift, centre, 0.75), "{centre}");
         }
     }

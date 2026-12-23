@@ -35,7 +35,7 @@ use falling::Falling;
 /// The most sparks any settings may ask for.
 const SPARK_LIMIT: u32 = 4096;
 
-/// How much flies through the air. How many drops and flakes there are is in [`Settings::precipitation`].
+/// How much flies through the air. Drops and flakes go by [`Settings::precipitation`] too.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParticleSettings {
     /// Puffs of smoke, steam and dust, and leaves, at a time, whatever the scenery asks for. 0: no smoke, no sparks and no arcs.
@@ -55,6 +55,8 @@ pub struct ParticleSettings {
     pub cover: u32,
     /// Splashes at a time in the strongest rain.
     pub splashes: u32,
+    /// Drops and flakes for each one of [`Settings::precipitation`], 0 to 8: the three boxes they fall in hold more than the one before.
+    pub drops: f32,
 }
 
 impl ParticleSettings {
@@ -70,6 +72,7 @@ impl ParticleSettings {
                 wake_distance: 60.0,
                 cover: 0,
                 splashes: 0,
+                drops: 2.0,
             },
             Quality::Medium => Self {
                 puffs: 4000,
@@ -80,6 +83,7 @@ impl ParticleSettings {
                 wake_distance: 110.0,
                 cover: 512,
                 splashes: 600,
+                drops: 2.5,
             },
             Quality::High => Self {
                 puffs: 12_000,
@@ -90,6 +94,7 @@ impl ParticleSettings {
                 wake_distance: 150.0,
                 cover: 1024,
                 splashes: 2000,
+                drops: 3.0,
             },
             Quality::Ultra => Self {
                 puffs: 32_000,
@@ -100,7 +105,20 @@ impl ParticleSettings {
                 wake_distance: 200.0,
                 cover: 1024,
                 splashes: 5000,
+                drops: 3.3,
             },
+        }
+    }
+
+    /// Without any smoke, sparks or splashes; rain and snow fall through roofs.
+    pub fn nothing() -> Self {
+        Self {
+            puffs: 0,
+            sparks: 0,
+            soft: 0.0,
+            cover: 0,
+            splashes: 0,
+            ..Self::of(Quality::Low)
         }
     }
 
@@ -121,6 +139,7 @@ impl ParticleSettings {
         self.wake_distance = sane(self.wake_distance, 0.0, 1000.0);
         self.cover = self.cover.min(4096);
         self.splashes = self.splashes.min(50_000);
+        self.drops = sane(self.drops, 0.0, 8.0);
         self
     }
 }

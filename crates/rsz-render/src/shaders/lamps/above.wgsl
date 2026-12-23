@@ -27,7 +27,7 @@ fn vs_ceiling(corner: Corner, @builtin(instance_index) index: u32) -> Above {
 fn fs_ceiling(in: Above, @builtin(front_facing) front: bool) {
     // the side it is seen from is that of its normals; where those lie flat, the order of its corners tells
     let n = in.normal;
-    let down = select(!front, n.y < 0.0, abs(n.y) > 0.034 * length(n));
+    let down = select(!front, (n.y < 0.0), (abs(n.y) > 0.034 * length(n)));
     if (!down || in.fade < 0.5) {
         discard;
     }

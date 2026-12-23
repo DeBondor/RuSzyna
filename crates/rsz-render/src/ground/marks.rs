@@ -199,10 +199,7 @@ impl Area {
                 vec![(first, side), (0.0, first + long - side)]
             }
         };
-        let (along_x, along_z) = (
-            pieces(self.low.x, self.high.x),
-            pieces(self.low.y, self.high.y),
-        );
+        let (along_x, along_z) = (pieces(self.low.x, self.high.x), pieces(self.low.y, self.high.y));
         along_x
             .iter()
             .flat_map(|x| {
@@ -346,8 +343,8 @@ impl Marks {
                 },
                 left,
                 pushed,
-                // the snow may lie deeper there than in the open, up to where a wall still gets to the top
-                deep: (snow.depth * 2.0).min(snow.depth + 0.5),
+                // more may fall around it before it is full
+                deep: (snow.depth * 1.5).min(snow.depth + 0.3),
                 brought: snow.brought,
             });
         }
@@ -571,10 +568,7 @@ mod tests {
             area(&strips(old, old + DVec2::new(-4.0, 2.0), side)),
             320.0 + 160.0
         );
-        assert_eq!(
-            area(&strips(old, old + DVec2::splat(500.0), side)),
-            side * side
-        );
+        assert_eq!(area(&strips(old, old + DVec2::splat(500.0), side)), side * side);
     }
 
     #[test]
@@ -586,10 +580,7 @@ mod tests {
         let pieces = strip.wrapped(80.0);
         assert_eq!(
             pieces,
-            [
-                Vec4::new(78.0, 10.0, 80.0, 20.0),
-                Vec4::new(0.0, 10.0, 3.0, 20.0)
-            ]
+            [Vec4::new(78.0, 10.0, 80.0, 20.0), Vec4::new(0.0, 10.0, 3.0, 20.0)]
         );
         let below_zero = Area {
             low: DVec2::splat(-90.0),
@@ -620,7 +611,10 @@ mod tests {
         step(DVec3::new(1010.0, 5.0, 1003.0)).strokes(middle, side, 2.0, &mut strokes);
         assert_eq!(strokes.len(), 1);
         let place = strokes[0].from_to[0] + strokes[0].shift[0];
-        assert!((f64::from(place) - 1010.0_f64.rem_euclid(side)).abs() < 1e-3, "{place}");
+        assert!(
+            (f64::from(place) - 1010.0_f64.rem_euclid(side)).abs() < 1e-3,
+            "{place}"
+        );
 
         // over the edge, which is at 1040 (a whole number of sides): on both ends of the box
         strokes.clear();

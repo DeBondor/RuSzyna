@@ -51,10 +51,12 @@ fn thickness(place: Vec2, seed: f32) -> f32 {
         noise((place * 1.7).extend(seed * 9.1)) - 0.5,
         noise((place * 1.7).extend(seed * 9.1 + 40.0)) - 0.5,
     );
-    let r = (place + bend * 0.45).length() / 0.86;
-    let ball = (1.0 - r * r).max(0.0).sqrt();
-    let edge = (0.985 - place.length()).max(0.0) * 5.0;
-    ((ball * 1.25 - 0.62 * (1.0 - billows(place, seed))).max(0.0) * 1.15).min(edge).min(1.0)
+    let r = (place + bend * 0.55).length() / 0.9;
+    // thin at its edge, where the gaps between the balls eat deep into it
+    let ball = (1.0 - r * r).max(0.0);
+    let gaps = 1.0 - billows(place, seed);
+    let edge = (0.985 - place.length()).max(0.0) * 4.0;
+    (ball * 1.45 - gaps * (0.95 - 0.35 * ball)).clamp(0.0, 1.0).min(edge)
 }
 
 /// The texels: the normal (0 to 1 for -1 to 1), how opaque it is, the noise which eats it up.
@@ -91,7 +93,7 @@ fn texels() -> Vec<[f32; 4]> {
             result.push([
                 normal.x * 0.5 + 0.5,
                 normal.y * 0.5 + 0.5,
-                (1.0 - (-3.2 * thick).exp()) / 0.96,
+                (1.0 - (-2.4 * thick).exp()) / 0.91,
                 detail[y * SIDE + x],
             ]);
         }
@@ -183,7 +185,7 @@ mod tests {
                 }
             }
             let average = sum / (TILE * TILE) as f32;
-            assert!((0.25..0.6).contains(&average), "puff {tile}: {average}");
+            assert!((0.2..0.5).contains(&average), "puff {tile}: {average}");
             assert!(at(TILE / 2, TILE / 2)[2] > 0.5);
         }
         let small = halved(&texels, SIDE);

@@ -107,7 +107,7 @@ pub(super) struct Falling {
 /// Drops and flakes in the air: none in dry weather, a few in a drizzle.
 pub(super) fn drops(settings: &Settings, falling: f32) -> u32 {
     if falling > 0.0 {
-        (settings.precipitation as f32 * (0.15 + 0.85 * falling.min(1.0))) as u32
+        (settings.precipitation as f32 * settings.particles.drops * (0.15 + 0.85 * falling.min(1.0))) as u32
     } else {
         0
     }
@@ -421,7 +421,11 @@ mod tests {
     #[test]
     fn it_rains_as_the_weather_says() {
         let settings = Settings {
-            precipitation: 1000,
+            precipitation: 500,
+            particles: ParticleSettings {
+                drops: 2.0,
+                ..ParticleSettings::default()
+            },
             ..Settings::default()
         };
         let falling = |strength| drops(&settings, strength);

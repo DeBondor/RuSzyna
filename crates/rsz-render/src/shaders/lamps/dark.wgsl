@@ -6,7 +6,7 @@
 
 struct DarkRules {
     // texels along a tile, tiles along the map, directions the sky is looked for in, steps in each
-    layout: vec4u,
+    sizes: vec4u,
     // steps towards the sun, 1: the sun is up
     sun: vec4u,
     // metres of a texel, how far the sky is looked for, how far the sun is, height the pictures count from
@@ -55,7 +55,7 @@ fn wrapped(value: vec2i, size: i32) -> vec2i {
 }
 
 fn side() -> i32 {
-    return i32(rules.layout.x * rules.layout.y);
+    return i32(rules.sizes.x * rules.sizes.y);
 }
 
 fn place_of(texel: vec2i) -> u32 {
@@ -65,10 +65,10 @@ fn place_of(texel: vec2i) -> u32 {
 
 // whether the tile of a texel of the world is in the map and known
 fn known(texel: vec2i) -> bool {
-    let size = i32(rules.layout.x);
+    let size = i32(rules.sizes.x);
     let tile = vec2i(floor(vec2f(texel) / f32(size)));
-    let slot = wrapped(tile, i32(rules.layout.y));
-    let entry = rules.tiles[u32(slot.y) * rules.layout.y + u32(slot.x)];
+    let slot = wrapped(tile, i32(rules.sizes.y));
+    let entry = rules.tiles[u32(slot.y) * rules.sizes.y + u32(slot.x)];
     return entry.z != 0 && all(entry.xy == tile);
 }
 
@@ -82,13 +82,13 @@ fn raw_at(texel: vec2i) -> vec2f {
 // texel of the world a kernel works on
 fn texel_of(id: vec3u) -> vec2i {
     let slot = rules.jobs[id.z].x;
-    return rules.tiles[slot].xy * i32(rules.layout.x) + vec2i(id.xy);
+    return rules.tiles[slot].xy * i32(rules.sizes.x) + vec2i(id.xy);
 }
 
 // the pictures from above into the map
 @compute @workgroup_size(8, 8, 1)
 fn lay(@builtin(global_invocation_id) id: vec3u) {
-    if (any(id.xy >= vec2u(rules.layout.x))) {
+    if (any(id.xy >= vec2u(rules.sizes.x))) {
         return;
     }
     let layer = i32(rules.jobs[id.z].y);
@@ -108,7 +108,7 @@ fn lay(@builtin(global_invocation_id) id: vec3u) {
 // round for the ceilings
 @compute @workgroup_size(8, 8, 1)
 fn open(@builtin(global_invocation_id) id: vec3u) {
-    if (any(id.xy >= vec2u(rules.layout.x))) {
+    if (any(id.xy >= vec2u(rules.sizes.x))) {
         return;
     }
     let texel = texel_of(id);
@@ -172,8 +172,8 @@ fn sky_share(tangent: f32) -> f32 {
 
 // x: share of the sky seen from a height over a texel, y: the lowest top without a ceiling met below it
 fn sky_from(texel: vec2i, origin: f32) -> vec2f {
-    let directions = rules.layout.z;
-    let steps = rules.layout.w;
+    let directions = rules.sizes.z;
+    let steps = rules.sizes.w;
     var sum = 0.0;
     var ground = 3.0e38;
     for (var a = 0u; a < directions; a++) {
@@ -223,7 +223,7 @@ fn sun_under(texel: vec2i, ceiling: f32) -> f32 {
 
 @compute @workgroup_size(8, 8, 1)
 fn search(@builtin(global_invocation_id) id: vec3u) {
-    if (any(id.xy >= vec2u(rules.layout.x))) {
+    if (any(id.xy >= vec2u(rules.sizes.x))) {
         return;
     }
     let texel = texel_of(id);

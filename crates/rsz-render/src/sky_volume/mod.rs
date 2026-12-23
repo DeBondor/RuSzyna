@@ -78,7 +78,7 @@ impl SkyVolumeSettings {
         let high = Self {
             clouds: true,
             cloud_divisor: 2,
-            cloud_steps: 48,
+            cloud_steps: 64,
             cloud_light_steps: 4,
             cloud_detail: true,
             cloud_interleave: true,
@@ -164,6 +164,9 @@ pub struct SkyVolumeInput<'a> {
     pub seed: u32,
     /// How patchy the fog on the ground is, 0 to 1.
     pub patchiness: f32,
+    /// Dust in the boxes of [`Weather::dry`](crate::frame::Weather::dry), which shows the sun coming in through windows: the share of
+    /// the light it sends aside in a metre, 0 to 1. A cab has 0.005, an old hall 0.03.
+    pub dust: f32,
 }
 
 /// The effects.
@@ -242,6 +245,7 @@ impl SkyVolume {
             }
         }
         if let Some(fog) = &self.fog {
+            air.shade.z = number(input.dust, 0.0, 0.0, 1.0);
             let patchiness = number(input.patchiness, 0.0, 0.0, 1.0);
             fog.describe(&mut air, settings, camera, carried, patchiness);
         }

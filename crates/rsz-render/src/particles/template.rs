@@ -209,7 +209,7 @@ impl EmitterTemplate {
     pub const WHEEL_SPARKS: Self = SPARK;
     /// Leaves whirled up from the track.
     pub const LEAVES: Self = Self {
-        spawn_rate: 14.0,
+        spawn_rate: 45.0,
         inclination: [15.0, 70.0],
         velocity: [1.0, 3.2],
         size: [0.05, 0.09],
@@ -230,7 +230,7 @@ impl EmitterTemplate {
         inclination: [55.0, 85.0],
         velocity: [0.4, 1.4],
         size: [0.5, 1.0],
-        opacity: [0.03, 0.09],
+        opacity: [0.05, 0.14],
         colour: Vec3::new(0.46, 0.39, 0.30),
         size_change: change(0.7, 0.05, 4.0),
         opacity_change: change(-0.02, 0.0, 1.0),

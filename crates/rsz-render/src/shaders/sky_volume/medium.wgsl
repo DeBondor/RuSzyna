@@ -204,9 +204,11 @@ fn layer_density(index: u32, place: vec3f, height: f32, detail: bool, wide: f32)
     if (gradient <= 0.0) {
         return 0.0;
     }
-    let base = mix(1.0, stretched(shape.r, (1.0 - cells) * 0.35, 1.0), max(heap, 0.25));
-    // the lumps are cut out of the cloud, the more the nearer its edge; a sheet which closes up keeps them whole
-    let fill = cover.mask * mix(mix(FILL_EDGE, FILL_CORE, cover.depth), 1.0, smoothstep(0.5, 1.0, layer.shape.x));
+    // a layer which closes up becomes a sheet: heaps with gaps between them would leave half of a covered sky open
+    let closing = smoothstep(0.75, 1.0, layer.shape.x);
+    let base = mix(1.0, stretched(shape.r, (1.0 - cells) * 0.35, 1.0), mix(max(heap, 0.25), 0.25, closing));
+    // the lumps are cut out of the cloud, the more the nearer its edge
+    let fill = cover.mask * mix(mix(FILL_EDGE, FILL_CORE, cover.depth), 1.0, closing);
     var density = stretched(base * gradient, 1.0 - fill, 1.0) * cover.mask;
     if (detail && density > 0.0 && layer.shape.w > 0.0) {
         let finer = spot * DETAIL_SCALE;
@@ -216,13 +218,14 @@ fn layer_density(index: u32, place: vec3f, height: f32, detail: bool, wide: f32)
         // the thin outer part gets a finer octave, pushed about by the coarser one: torn bits instead of round ones
         let fine_share = (1.0 - smoothstep(FINE_BELOW * 0.5, FINE_BELOW, density)) * (1.0 - smoothstep(1.0, 3.0, detail_level));
         if (fine_share > 0.0) {
+            let fine_level = log2(max(wide * layer.shape.z * DETAIL_SCALE * DETAIL_SIZE * FINE_SCALE, 1.0));
             let pushed = finer * FINE_SCALE + (small.gbr - 0.5) * FINE_PUSH;
-            let fine = cells_of(textureSampleLevel(detail_noise, tile_sampler, pushed, detail_level + log2(FINE_SCALE)).rgb);
+            let fine = cells_of(textureSampleLevel(detail_noise, tile_sampler, pushed, fine_level).rgb);
             eaten = mix(eaten, eaten * 0.65 + fine * 0.35, fine_share);
         }
         // wisps at the base, billows at the top
         let erosion = mix(eaten, 1.0 - eaten, clamp(h * 4.0, 0.0, 1.0));
-        density = stretched(density, erosion * layer.shape.w * EROSION * task.air.wind.z, 1.0);
+        density = stretched(density, erosion * layer.shape.w * EROSION * task.air.wind.z * mix(1.0, 0.4, closing), 1.0);
     }
     return min(density * EDGE_SHARPNESS, 1.0) * layer.shape.y;
 }

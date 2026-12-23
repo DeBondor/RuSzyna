@@ -155,6 +155,18 @@ fn sheet(in: Sheet) -> Shaded {
         let hole = smoothstep(0.0, 0.12, down);
         s.albedo *= 1.0 - 0.12 * hole;
         s.occlusion = 1.0 - 0.35 * hole;
+        // the sun doesn't shine into holes: with its part of the normal gone it adds nothing
+        let sun = frame.key_direction.xyz;
+        if (sun.y > 0.02 && frame.key_direction.w > 0.0 && spot.far < 25.0) {
+            var hidden = 0.0;
+            for (var index = 1; index <= 6; index++) {
+                let up = down * f32(index) / 6.0;
+                let there = place.xz + sun.xz * (min(up / sun.y, 1.0));
+                hidden = max(hidden, (down - up) - sunk(there, depth));
+            }
+            let shaded = smoothstep(0.004, 0.02, hidden) * (1.0 - smoothstep(18.0, 25.0, spot.far));
+            s.normal = normalize(s.normal - sun * (max(dot(s.normal, sun), 0.0) * shaded));
+        }
     }
     if (ground.water.z > 0.01 || ground.water.x > 0.3) {
         // rain and glaze on old snow

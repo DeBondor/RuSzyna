@@ -417,7 +417,7 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     }
     // water and snow on what is in the open
     if (WITH_GROUND) {
-        if (way == HOLES) {
+        if (way != SOLID) {
             s = snowy_leaves(s, spot);
         }
         s = ground_cover(s, spot);

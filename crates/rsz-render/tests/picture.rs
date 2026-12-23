@@ -135,10 +135,10 @@ fn what_is_behind_a_wall_changes_nothing() {
         assert!(alone.changed(&hidden, 2) == 0, "{}", alone.changed(&hidden, 2));
     }
     let least = seen.iter().min().copied().unwrap_or(0);
-    assert!(least < 12, "they are not even drawn: {least}");
+    assert!(least < 5, "they are not even drawn: {least}");
     // each is drawn all the same once in a while, so that its textures stay
-    let sum: u32 = seen[5..66].iter().map(|seen| seen - least).sum();
-    assert!((80..260).contains(&sum), "{sum}");
+    let sum: u32 = seen[5..66].iter().map(|seen| seen - 1).sum();
+    assert_eq!(sum, 100, "{seen:?}");
     instances.push(thing(500, thing_behind, at(-10.0, 0.0, 20.0)));
     let beside = stage.shoot(&Frame {
         instances: &instances,

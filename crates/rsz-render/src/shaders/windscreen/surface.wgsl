@@ -70,11 +70,11 @@ fn on_pane(place: vec3f, normal: vec3f) -> OnGlass {
     var best = 0u;
     let count = min(u32(glass_data.size.w), 16u);
     for (var index = 0u; index < count; index++) {
-        let from = at - glass_data.panes[index].centre_bent.xyz;
+        let away_from = at - glass_data.panes[index].centre_bent.xyz;
         let out = glass_data.panes[index].out.xyz;
-        let off = abs(dot(from, out));
-        let x = dot(from, glass_data.panes[index].right_half.xyz);
-        let y = dot(from, glass_data.panes[index].up_half.xyz);
+        let off = abs(dot(away_from, out));
+        let x = dot(away_from, glass_data.panes[index].right_half.xyz);
+        let y = dot(away_from, glass_data.panes[index].up_half.xyz);
         // the glass of the body stands a little before that of the cab
         if (off < glass_data.panes[index].centre_bent.w + 0.12 && off < nearest && abs(dot(n, out)) > 0.5
             && abs(x) <= glass_data.panes[index].right_half.w + 0.01 && abs(y) <= glass_data.panes[index].up_half.w + 0.01) {
@@ -86,10 +86,10 @@ fn on_pane(place: vec3f, normal: vec3f) -> OnGlass {
     if (!result.found) {
         return result;
     }
-    let from = at - glass_data.panes[best].centre_bent.xyz;
+    let away_from = at - glass_data.panes[best].centre_bent.xyz;
     let right = glass_data.panes[best].right_half;
     let up = glass_data.panes[best].up_half;
-    result.place = vec2f(dot(from, right.xyz) + right.w, dot(from, up.xyz) + up.w);
+    result.place = vec2f(dot(away_from, right.xyz) + right.w, dot(away_from, up.xyz) + up.w);
     result.uv = (glass_data.panes[best].corner.xy + result.place * glass_data.size.z) / glass_data.size.xy;
     // back to the world: the rows are the axes of the cab
     let back = mat3x3f(glass_data.rows[0].xyz, glass_data.rows[1].xyz, glass_data.rows[2].xyz);

@@ -24,7 +24,8 @@ struct AirData {
     wind: vec4f,
     // middle of the map of the shade from the camera, 1 / its size, 1 when it is there
     shade_place: vec4f,
-    // share of the sun all clouds let through on average, the whole sun against the one of the frame, which is dimmed by the cover
+    // share of the sun all clouds let through on average, the whole sun against the one of the frame, which is dimmed by the cover;
+    // light the dust in dry boxes sends aside in a metre
     shade: vec4f,
     // 1 when there is fog in depth; near end, slices per unit of the logarithm, slices
     fog: vec4f,

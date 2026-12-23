@@ -141,7 +141,8 @@ fn march(direction: vec3f, shift: f32, scene: f32, spread: f32) -> Marched {
         let layer = task.air.layers[index];
         let span = part.y - part.x;
         let thickness = layer.heights.y - layer.heights.x;
-        let steps = clamp(u32(f32(most) * span / (thickness * 4.0)), 8u, most);
+        // few steps upright through a layer would leave stripes at the edges of the clouds overhead
+        let steps = clamp(u32(f32(most) * span / (thickness * 4.0)), max(most / 2u, 8u), most);
         let step = span / f32(steps);
         let top = bounds_of(layer).y;
         let column = layer.shape.y * layer.shape.x;
@@ -239,8 +240,9 @@ fn march_view(@builtin(global_invocation_id) id: vec3u) {
     let stretch = length(ray);
     let spread = length(ray_of(uv + vec2f(0.0, 1.0 / size.y)) - ray) / stretch;
     let direction = ray / stretch;
-    // the pixels of a block share the place of their samples, so that over the frames each gets them evenly
-    let shift = fract(sieve(vec2f(id.xy)) + f32(task.size.w) * 0.618034);
+    // each pixel gets its samples evenly over the frames it is made in, and the pixels of a block share the gaps between them
+    let turns = stride * stride;
+    let shift = fract(sieve(vec2f(id.xy)) + f32(task.size.w / turns) * 0.618034 + f32(task.size.w % turns) / f32(turns));
     let scene = scene_reach(direction, 1) * stretch;
     let marched = march(direction, shift, scene, spread);
     textureStore(clouds_out, texel, marched.light);

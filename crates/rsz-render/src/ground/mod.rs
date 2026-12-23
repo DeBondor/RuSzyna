@@ -59,6 +59,11 @@ pub struct GroundSettings {
 }
 
 impl GroundSettings {
+    /// Nothing but the plain cover and the plain water.
+    pub fn nothing() -> Self {
+        Self::of(Quality::Low)
+    }
+
     /// Those of a level of quality.
     pub fn of(quality: Quality) -> Self {
         let high = Self {
@@ -187,7 +192,13 @@ impl Snow {
     }
 
     fn checked(self) -> Self {
-        let share = |value: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
+        let share = |value: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
         let wind = |wind: Vec2| {
             if wind.is_finite() {
                 wind.clamp_length_max(60.0)
@@ -241,7 +252,10 @@ pub struct Lakes {
 
 impl Default for Lakes {
     fn default() -> Self {
-        Self { ice: 0.0, waves: None }
+        Self {
+            ice: 0.0,
+            waves: None,
+        }
     }
 }
 
@@ -314,7 +328,13 @@ fn cover_of(input: &GroundInput<'_>, weather: &Weather<'_>) -> Option<(Snow, Sur
     if input.snow.is_none() && input.water.is_none() {
         return None;
     }
-    let share = |value: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
+    let share = |value: f32| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
     let snow = input
         .snow
         .unwrap_or_else(|| Snow::of_cover(share(weather.snow_cover)))
@@ -361,7 +381,11 @@ impl Ground {
             data.wind = Vec4::new(wind.x, wind.y, snow.blowing, snow.plaster);
             data.plaster = turned(snow.plaster_wind).extend(0.0).extend(0.0);
             let rain = if settings.rings { frame.weather.rain } else { 0.0 };
-            let rain = if rain.is_finite() { rain.clamp(0.0, 1.0) } else { 0.0 };
+            let rain = if rain.is_finite() {
+                rain.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             data.water = Vec4::new(water.film, water.standing.unwrap_or(0.0), water.ice, rain);
             data.marks = self.marks.numbers(camera);
             data.marks_more = Vec4::new(settings.marks_texel, settings.marks_relief as f32, 0.0, 0.0);
@@ -379,7 +403,11 @@ impl Ground {
             // the waves of the materials are those of a light breeze
             let speed = wind.length();
             let waves = input.lakes.waves.unwrap_or((0.45 + speed * 0.11).min(2.0));
-            let waves = if waves.is_finite() { waves.clamp(0.0, 4.0) } else { 1.0 };
+            let waves = if waves.is_finite() {
+                waves.clamp(0.0, 4.0)
+            } else {
+                1.0
+            };
             let foam = (0.25 + 0.07 * speed).min(1.0) * waves.min(1.0);
             data.lakes = Vec4::new(ice, waves, foam, if settings.lake_bend { 1.0 } else { 0.0 });
         }
@@ -466,9 +494,7 @@ impl Effect for Ground {
         }
         if let Some(buffer) = &self.buffer {
             let data = self.numbers(look, &settings);
-            look.gpu
-                .queue
-                .write_buffer(buffer, 0, bytemuck::bytes_of(&data));
+            look.gpu.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&data));
         }
     }
 
@@ -495,10 +521,4 @@ impl Effect for Ground {
 
 /// The programs of this effect, for the tests which check them all.
 #[cfg(test)]
-pub(crate) const PROGRAMS: &[Program] = &[
-    map::ABOVE,
-    map::WAYS,
-    map::DRIFTS,
-    marks::MARKS,
-    sheet::SHEET,
-];
+pub(crate) const PROGRAMS: &[Program] = &[map::ABOVE, map::WAYS, map::DRIFTS, marks::MARKS, sheet::SHEET];

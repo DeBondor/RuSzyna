@@ -211,6 +211,16 @@ pub(super) struct Sky {
     pub time: f64,
 }
 
+/// The share of the sky the areas of the clouds take for a cover: heaps leave gaps in their areas, so these are larger.
+fn area(cover: f32, shape: &CloudShape) -> f32 {
+    let heaps = if shape.flat {
+        0.0
+    } else {
+        (shape.erosion * 2.5).min(1.0)
+    };
+    cover.powf(1.0 - 0.45 * heaps)
+}
+
 /// Single clouds in a tile of the shape, and areas in a tile of the cover.
 const CELLS: f64 = 4.0;
 
@@ -244,7 +254,7 @@ pub(super) fn fill(layers: &[CloudLayer], sky: &Sky) -> (Vec<LayerData>, f32) {
         filled.push(LayerData {
             heights: Vec4::new(base, top, (deep * 0.07).min(100.0), (deep * 0.15).min(400.0)),
             shape: Vec4::new(
-                cover,
+                area(cover, &shape),
                 shape.extinction * density,
                 (1.0 / tile) as f32,
                 shape.erosion,

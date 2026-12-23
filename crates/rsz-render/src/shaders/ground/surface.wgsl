@@ -78,8 +78,10 @@ fn snow_marks(place: vec2f) -> vec2f {
     return vec2f(kept.x + end * 4.0, max(-kept.y, 0.0) * (1.0 - end));
 }
 
+// marks are as deep in a drift as in the open: who walks over it does not sink to the ground
 fn marked_depth(depth: f32, marks: vec2f) -> f32 {
-    return min(depth + marks.y, marks.x);
+    let sunk = min(depth, ground.snow.x * 1.1) - marks.x;
+    return select(depth + marks.y, depth - sunk, sunk > -marks.y);
 }
 
 // ---- what lies where
@@ -213,9 +215,24 @@ fn ground_at(place: vec3f, normal: vec3f, spots: f32) -> Ground {
 
 // ---- how snow looks
 
+// a matt surface as one which may shine but does not yet, so that what lies on it begins without an edge
+fn shining(given: Surface) -> Surface {
+    var s = given;
+    if (s.matte_surface) {
+        s.matte_surface = false;
+        s.varnish = false;
+        s.roughness = 1.0;
+        s.specularity = 0.0;
+        s.reflectivity = 0.0;
+        s.highlight = 0.0;
+        s.metal = 0.0;
+    }
+    return s;
+}
+
 // `cover`: how much of the surface it takes. `pixel`: size of a pixel there, metres
 fn snow_look(given: Surface, cover: f32, exposure: f32, tracked: f32, pixel: f32, stable: vec3f, spot: Spot) -> Surface {
-    var s = given;
+    var s = shining(given);
     let fresh = ground.snow.y;
     let wet = ground.snow.z;
     // white when new and dry, greyer when old and wet, and soiled by trains and cars
@@ -259,11 +276,12 @@ fn snow_look(given: Surface, cover: f32, exposure: f32, tracked: f32, pixel: f32
     // rough and dull but for the glints of the crystals; wet snow shines
     var glint = 0.0;
     if (pixel < 0.02 && (ground.flags.x & GROUND_GLINTS) != 0u) {
-        // one crystal in a few dozen, a centimetre or less, each tilted its own way
+        // a crystal of a centimetre or less in each cell, tilted its own way. Only the few which send the sun to the eye are seen
         let chance = ground_hash(vec3i(floor(stable * 128.0)));
-        glint = step(0.97, chance.x) * (1.0 - smoothstep(0.004, 0.02, pixel)) * (1.0 - wet);
-        let tilt = vec3f(chance.y - 0.5, 0.0, chance.z - 0.5) * (0.9 * glint);
-        s.normal = normalize(mix(s.normal, normalize(s.normal + tilt), cover));
+        let crystal = normalize(s.normal + (chance - 0.5) * vec3f(2.0, 0.3, 2.0));
+        let between = normalize(frame.key_direction.xyz - normalize(s.place));
+        glint = smoothstep(0.985, 0.995, dot(crystal, between)) * (1.0 - smoothstep(0.004, 0.02, pixel)) * (1.0 - wet);
+        s.normal = normalize(mix(s.normal, crystal, glint * cover));
     }
     s.roughness = mix(s.roughness, mix(mix(0.62, 0.30, max(wet, crust * 0.4)), 0.08, glint), cover);
     s.specularity = mix(s.specularity, mix(0.25, 0.45, max(wet, glint)), cover);
@@ -273,7 +291,6 @@ fn snow_look(given: Surface, cover: f32, exposure: f32, tracked: f32, pixel: f32
     s.leaves *= 1.0 - 0.7 * cover;
     s.varnish_weight *= 1.0 - cover;
     s.varnish = s.varnish && cover < 0.5;
-    s.matte_surface = s.matte_surface && cover < 0.5;
     return s;
 }
 
@@ -308,17 +325,38 @@ fn rain_rings(p: vec2f, rain: f32) -> vec2f {
     return slope;
 }
 
-// fine cracks in ice, 0 to 1
+// how near a place is to a border between cells of ice, metres. `cells`: how many of them there are along 1024 m
+fn ice_border(p: vec2f, cells: f32) -> f32 {
+    let q = p * (cells / 1024.0);
+    let cell = floor(q);
+    var first = 9.0;
+    var second = 9.0;
+    for (var index = 0; index < 9; index++) {
+        let other = cell + vec2f(f32(index % 3 - 1), f32(index / 3 - 1));
+        let wrapped = vec2i(other - cells * floor(other / cells));
+        let far = length(other + ground_hash(vec3i(wrapped, i32(cells))).xy - q);
+        if (far < first) {
+            second = first;
+            first = far;
+        } else if (far < second) {
+            second = far;
+        }
+    }
+    return (second - first) * 0.5 * 1024.0 / cells;
+}
+
+// cracks in ice, 0 to 1: long ones which meet at corners, and hair cracks between some of them
 fn ice_cracks(p: vec2f, spot: Spot) -> f32 {
-    let wide = ground_noise(p, 64.0, spot).r;
-    let fine = ground_noise(p + 13.0, 16.0, spot).g;
     let pixel = length(spot.place_dx.xz) + length(spot.place_dy.xz);
-    let line = min(abs(fract(wide * 9.0) - 0.5), abs(fract(fine * 4.0) - 0.5) * 1.6);
-    return (1.0 - smoothstep(0.0, 0.02, line)) * (1.0 - smoothstep(0.01, 0.1, pixel));
+    let noise = ground_noise(p, 8.0, spot);
+    let bent = p + (noise.rg - 0.5) * 1.2;
+    let long = 1.0 - smoothstep(0.01, 0.035 + pixel, ice_border(bent, 128.0));
+    let hair = (1.0 - smoothstep(0.002, 0.012 + pixel, ice_border(bent + 3.0, 512.0))) * smoothstep(0.45, 0.65, noise.g);
+    return max(long, hair * 0.7) * (1.0 - smoothstep(0.03, 0.25, pixel));
 }
 
 fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, spot: Spot) -> Surface {
-    var s = given;
+    var s = shining(given);
     let film = ground.water.x;
     let standing = ground.water.y;
     let ice = ground.water.z;
@@ -345,7 +383,7 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
     let glazed = ice * dry * mix(0.5, 1.0, up);
     let covered = max(wet, glazed);
     if (max(covered, puddle) <= 0.001) {
-        return s;
+        return given;
     }
     // water soaks into what isn't metal and darkens it; a glaze lightens it a little
     let porous = 1.0 - clamp(s.metal, 0.0, 1.0);
@@ -386,7 +424,6 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
         s.highlight = mix(s.highlight, 1.0, puddle);
         s.varnish = s.varnish && puddle < 0.5;
     }
-    s.matte_surface = s.matte_surface && max(covered, puddle) < 0.05;
     return s;
 }
 

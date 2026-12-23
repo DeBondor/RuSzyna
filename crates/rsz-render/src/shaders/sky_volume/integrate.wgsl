@@ -12,13 +12,13 @@ fn slice_depth(slice: f32) -> f32 {
     return (task.air.fog.y + AIR_BIAS) * exp(slice / task.air.fog.z) - AIR_BIAS;
 }
 
-// how much light a cell of this length adds for each unit it sends in a metre
-fn gathered(extinction: f32, span: f32) -> f32 {
+// share of the light behind it a cell of this length takes, and gives of its own
+fn taken(extinction: f32, span: f32) -> f32 {
     let depth = extinction * span;
     if (depth < 0.001) {
-        return span * (1.0 - 0.5 * depth);
+        return depth * (1.0 - 0.5 * depth);
     }
-    return (1.0 - exp(-depth)) / extinction;
+    return 1.0 - exp(-depth);
 }
 
 @compute @workgroup_size(8, 8)
@@ -49,7 +49,9 @@ fn integrate(@builtin(global_invocation_id) id: vec3u) {
             + textureSampleLevel(air_cells, clamp_sampler, vec3f(uv + vec2f(0.5, -0.5) * texel, w), 0.0)
             + textureSampleLevel(air_cells, clamp_sampler, vec3f(uv + vec2f(-0.5, 0.5) * texel, w), 0.0)
             + textureSampleLevel(air_cells, clamp_sampler, vec3f(uv + vec2f(0.5, 0.5) * texel, w), 0.0));
-        light += soft.rgb * (through * gathered(extinction, span));
+        // the light for its share of the way, not for a metre: thin air next to thick fog must not send the light of the fog
+        let source = soft.rgb / max(soft.a, 1e-9);
+        light += source * (through * taken(extinction, span));
         through *= exp(-extinction * span);
         textureStore(air_out, vec3u(id.xy, slice), vec4f(light, through));
         if (cloudy) {
@@ -61,7 +63,7 @@ fn integrate(@builtin(global_invocation_id) id: vec3u) {
                 ground *= fog_patch(place);
             }
             let clear = min(frame.fog.x * exp(-frame.fog.y * max(height, 0.0)) + ground, extinction);
-            clear_light += soft.rgb * (clear / max(soft.a, 1e-9) * clear_through * gathered(clear, span));
+            clear_light += source * (clear_through * taken(clear, span));
             clear_through *= exp(-clear * span);
         }
     }

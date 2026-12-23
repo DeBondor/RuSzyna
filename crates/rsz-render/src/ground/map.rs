@@ -315,13 +315,7 @@ impl GroundMap {
     }
 }
 
-fn texture(
-    gpu: &Gpu,
-    label: &str,
-    side: u32,
-    layers: u32,
-    format: wgpu::TextureFormat,
-) -> wgpu::TextureView {
+fn texture(gpu: &Gpu, label: &str, side: u32, layers: u32, format: wgpu::TextureFormat) -> wgpu::TextureView {
     let whole = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
@@ -473,8 +467,7 @@ impl Made {
             snow: [key.depth, 0.0, 0.0, 0.0],
             drift: [way.x, way.y, key.drift, blew],
         };
-        gpu.queue
-            .write_buffer(&self.rules, 0, bytemuck::bytes_of(&rules));
+        gpu.queue.write_buffer(&self.rules, 0, bytemuck::bytes_of(&rules));
     }
 
     /// Runs a kernel over so many rows: 0 gathers, 1 drifts, 2 and 4 smooth into the first or the second cells.

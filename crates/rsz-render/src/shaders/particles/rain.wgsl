@@ -113,8 +113,9 @@ fn vs_drop(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u
     var tail = -move_ * select(0.025, 0.01, snow);
     var longest = 3.0;
     if (snow) {
-        // drawn as long as its way in the time of a streak, every flake of a storm would be a stripe
-        longest = min(min(0.08, 0.03 * far), 3.0 * width);
+        // drawn as long as its way in the time of a streak, every flake of a storm would be a stripe;
+        // near the camera, where its shape is seen, it is hardly longer than wide
+        longest = min(min(0.08, 0.03 * far), mix(0.4, 3.0, smoothstep(1.0, 8.0, far)) * width);
     }
     var span = length(tail);
     if (span > longest) {
@@ -233,13 +234,13 @@ fn vs_splash(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index:
         return out;
     }
     let number = next(&state);
-    let natural = mix(0.03, 0.055, number);
+    let natural = mix(0.018, 0.045, number);
     let wide = max(natural, 1.2 * pixel_size(clip.w));
     let corner = vec2f(f32(vertex & 1u) * 2.0 - 1.0, f32(vertex >> 1u));
     let right = normalize(vec3f(frame.view[0].x, 0.0, frame.view[2].x) + vec3f(1e-5, 0.0, 0.0));
     let at = place + right * (corner.x * wide) + vec3f(0.0, corner.y * wide * 1.1 + 0.004, 0.0);
     let edge = 1.0 - smoothstep(0.35, 0.5, max(abs(flat_place.x), abs(flat_place.y)) / side);
-    let alpha = 0.55 * edge * (1.0 - part * part) * clamp(natural / wide, 0.1, 1.0);
+    let alpha = 0.4 * edge * (1.0 - part) * clamp(natural / wide, 0.1, 1.0);
     if (alpha < 0.01) {
         return out;
     }
@@ -259,10 +260,10 @@ fn fs_splash(in: SplashShown) -> Mixed {
         let way = (f32(index) - 2.0) * 0.42 + (fract(in.state.y * (7.1 + f32(index) * 3.7)) - 0.5) * 0.3;
         let high = (0.9 - 0.45 * abs(way)) * 4.0 * part * (1.0 - part);
         let off = (in.at - vec2f(way * (0.2 + 0.8 * part), high));
-        cover = max(cover, 1.0 - smoothstep(0.05, 0.15, length(off)));
+        cover = max(cover, 1.0 - smoothstep(0.02, 0.13, length(off)));
     }
     let ring = abs(length(in.at * vec2f(1.0, 3.5)) - 0.2 - 0.75 * part);
-    cover = max(cover, 0.6 * (1.0 - smoothstep(0.02, 0.14, ring)));
+    cover = max(cover, 0.8 * (1.0 - smoothstep(0.0, 0.2, ring)));
     let alpha = in.colour.a * cover;
     if (alpha < 0.004) {
         discard;

@@ -446,9 +446,13 @@ fn what_it_costs() {
             times.remove(0);
             times.sort_by(|a, b| a[1].total_cmp(&b[1]));
             let middle = times[times.len() / 2];
+            // it is taken only now and then
+            let above = times.iter().map(|time| time[2]).fold(0.0, f32::max);
             line += &format!(
                 " {name} {:.2} of {:.2} (from above {:.2});",
-                middle[1], middle[0], middle[2]
+                middle[1] + 0.0,
+                middle[0],
+                above
             );
         };
         measure("nothing", &frame, 0.0, 0);
