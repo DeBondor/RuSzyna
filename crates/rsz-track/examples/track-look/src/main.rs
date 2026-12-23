@@ -3,6 +3,7 @@
 //! `--scenery <name.scn>,<x>,<y>,<z>,<tx>,<ty>,<tz>` draws a place of a scenery of the installation in RSZ_MASZYNA_DIR instead, seen
 //! from one point towards another. Those pictures show the work of others and never go into the repository.
 
+#[allow(dead_code, reason = "it loads vehicles as well")]
 #[path = "../../../../rsz-render/examples/support/installation.rs"]
 mod installation;
 mod scenes;
@@ -17,7 +18,9 @@ use rsz_render::frame::Instance;
 use rsz_render::material::{Features, MaterialDesc, Role};
 use rsz_render::mesh::{MeshVertex, PreparedModel};
 use rsz_render::sky::{Moment, Sky};
-use rsz_render::{Camera, Frame, Gpu, GpuOptions, MaterialId, ModelId, PreparedTexture, Quality, Renderer, Settings};
+use rsz_render::{
+    Camera, Frame, Gpu, GpuOptions, MaterialId, ModelId, PreparedTexture, Quality, Renderer, Settings,
+};
 use rsz_scenery::Entry;
 use rsz_text::Diagnostics;
 use rsz_track::look::{Chunk, ChunkId, Level, Look, Mesh, Options, Shape, Surface};
@@ -56,10 +59,17 @@ impl Stage {
         })
     }
 
-    fn texture(&mut self, name: &str, role: Role, size: (u32, u32), texels: Vec<u8>) -> Result<rsz_render::TextureId, Failure> {
+    fn texture(
+        &mut self,
+        name: &str,
+        role: Role,
+        size: (u32, u32),
+        texels: Vec<u8>,
+    ) -> Result<rsz_render::TextureId, Failure> {
         let resources = &mut self.renderer.resources;
         let id = resources.texture(name, role);
-        let texture = PreparedTexture::of_rgba(size.0, size.1, texels).ok_or("a picture of the wrong size")?;
+        let texture =
+            PreparedTexture::of_rgba(size.0, size.1, texels).ok_or("a picture of the wrong size")?;
         resources.supply_texture(id, texture);
         Ok(id)
     }
@@ -79,7 +89,10 @@ impl Stage {
             glossiness: 1.0,
             ..MaterialDesc::default()
         };
-        let id = self.renderer.resources.material(desc.with(Role::Diffuse, colour).with(Role::Gloss, gloss));
+        let id = self
+            .renderer
+            .resources
+            .material(desc.with(Role::Diffuse, colour).with(Role::Gloss, gloss));
         self.surfaces.insert(surface, id);
         Ok(id)
     }
@@ -145,13 +158,20 @@ impl Stage {
                     model
                 }
             };
-            instances.extend(places.at.iter().map(|at| Instance::new(0, model, place * at.as_dmat4())));
+            instances.extend(
+                places
+                    .at
+                    .iter()
+                    .map(|at| Instance::new(0, model, place * at.as_dmat4())),
+            );
         }
         Ok(())
     }
 
     fn ground(&mut self, height: f64) -> Result<Instance, Failure> {
-        let texels = (0..64 * 64).flat_map(|i| [70 + noise(i % 64, i / 64) / 8, 88, 52, 255]).collect();
+        let texels = (0..64 * 64)
+            .flat_map(|i| [70 + noise(i % 64, i / 64) / 8, 88, 52, 255])
+            .collect();
         let grass = self.texture("grass", Role::Diffuse, (64, 64), texels)?;
         let material = self.renderer.resources.material(MaterialDesc::of_texture(grass));
         let corner = |x: f32, z: f32| rsz_track::mesh::Vertex {
@@ -160,11 +180,20 @@ impl Stage {
             uv: Vec2::new(x, z),
         };
         let mesh = Mesh {
-            vertices: vec![corner(-400.0, -400.0), corner(-400.0, 400.0), corner(400.0, 400.0), corner(400.0, -400.0)],
+            vertices: vec![
+                corner(-400.0, -400.0),
+                corner(-400.0, 400.0),
+                corner(400.0, 400.0),
+                corner(400.0, -400.0),
+            ],
             indices: vec![0, 1, 2, 0, 2, 3],
         };
         let model = self.model(&[(material, &mesh)]);
-        Ok(Instance::new(0, model, DMat4::from_translation(DVec3::new(0.0, height, 0.0))))
+        Ok(Instance::new(
+            0,
+            model,
+            DMat4::from_translation(DVec3::new(0.0, height, 0.0)),
+        ))
     }
 
     fn picture(&mut self, instances: &[Instance], camera: Camera, path: &PathBuf) -> Result<(), Failure> {
@@ -194,7 +223,13 @@ impl Stage {
             self.renderer.render(&frame, &target.target());
         }
         let picture = target.read(&self.gpu)?;
-        image::save_buffer(path, &picture.rgba, width, height, image::ExtendedColorType::Rgba8)?;
+        image::save_buffer(
+            path,
+            &picture.rgba,
+            width,
+            height,
+            image::ExtendedColorType::Rgba8,
+        )?;
         println!("{}", path.display());
         Ok(())
     }
@@ -212,7 +247,13 @@ fn info() -> TextureInfo {
 type View = (&'static str, [f64; 3], [f64; 3]);
 
 /// The chunks around a place as instances, with the switches thrown to a path.
-fn build(stage: &mut Stage, look: &Look, network: &Network, at: DVec3, level: Option<Level>) -> Result<Vec<Instance>, Failure> {
+fn build(
+    stage: &mut Stage,
+    look: &Look,
+    network: &Network,
+    at: DVec3,
+    level: Option<Level>,
+) -> Result<Vec<Instance>, Failure> {
     let mut instances = Vec::new();
     for (index, chunk) in look.chunks().iter().enumerate() {
         let distance = chunk.centre.distance(at) - chunk.radius;
@@ -236,7 +277,13 @@ fn build(stage: &mut Stage, look: &Look, network: &Network, at: DVec3, level: Op
     Ok(instances)
 }
 
-fn draw(stage: &mut Stage, folder: &std::path::Path, name: &str, scene: &scenes::Scene, views: &[View]) -> Result<(), Failure> {
+fn draw(
+    stage: &mut Stage,
+    folder: &std::path::Path,
+    name: &str,
+    scene: &scenes::Scene,
+    views: &[View],
+) -> Result<(), Failure> {
     let mut network = scene.network();
     let look = Look::new(&network, &scene.entries, &|_| info(), Options::default());
     let switches: Vec<_> = (0..network.tracks().len())
@@ -256,7 +303,11 @@ fn draw(stage: &mut Stage, folder: &std::path::Path, name: &str, scene: &scenes:
             instances.push(ground.clone());
             let mut camera = Camera::looking_at(DVec3::from(*from), DVec3::from(*to));
             camera.near = 0.05;
-            stage.picture(&instances, camera, &folder.join(format!("{name}-{view}-{set}.png")))?;
+            stage.picture(
+                &instances,
+                camera,
+                &folder.join(format!("{name}-{view}-{set}.png")),
+            )?;
         }
     }
     Ok(())
@@ -272,10 +323,25 @@ fn scenery(folder: &std::path::Path, what: &str) -> Result<(), Failure> {
     };
     let layer = Layer::scan(LayerSource::installation(&root))?;
     let files = Vfs::new(vec![Arc::new(layer)])?;
-    let read = rsz_scenery::Scenery::read(&files, name, &rsz_scenery::Options::default(), &Diagnostics::default())?;
+    let read = rsz_scenery::Scenery::read(
+        &files,
+        name,
+        &rsz_scenery::Options::default(),
+        &Diagnostics::default(),
+    )?;
     let entries: Vec<Entry> = read.entries;
-    let network = Network::new(&entries, &NoNames, rsz_track::Settings::default(), &Diagnostics::default());
-    let look = Look::new(&network, &entries, &|_| TextureInfo::default(), Options::default());
+    let network = Network::new(
+        &entries,
+        &NoNames,
+        rsz_track::Settings::default(),
+        &Diagnostics::default(),
+    );
+    let look = Look::new(
+        &network,
+        &entries,
+        &|_| TextureInfo::default(),
+        Options::default(),
+    );
     let mut stage = Stage::new(Some(installation::Loader::new(root)))?;
     let (from, to) = (DVec3::new(x, y, z), DVec3::new(tx, ty, tz));
     let instances = build(&mut stage, &look, &network, from, None)?;
@@ -296,39 +362,75 @@ fn main() -> Result<(), Failure> {
     }
     let mut stage = Stage::new(None)?;
     let all: [(&str, fn() -> scenes::Scene, &[View]); 9] = [
-        ("straight", scenes::straight, &[
-            ("low", [1.6, 1.4, 20.0], [0.0, 0.0, 26.0]),
-            ("joint", [-0.1, 0.55, 23.9], [-0.75, 0.05, 25.05]),
-            ("stop", [-1.5, 2.2, 9.0], [-3.0, 0.8, 0.0]),
-        ]),
-        ("curve", scenes::curve, &[
-            ("ahead", [0.0, 2.8, 30.0], [3.0, 0.0, 70.0]),
-            ("across", [1.6, 1.0, 38.0], [0.8, 0.1, 46.0]),
-        ]),
-        ("switch", scenes::switch, &[
-            ("blades", [0.6, 1.3, 18.6], [0.1, 0.15, 21.5]),
-            ("frog", [2.4, 1.3, 36.5], [0.85, 0.15, 39.8]),
-            ("nose", [1.0, 2.2, 42.3], [0.86, 0.0, 43.6]),
-            ("above", [0.9, 22.0, 33.0], [0.9, 0.0, 33.1]),
-            ("tip", [0.35, 0.45, 19.6], [-0.7, 0.15, 21.2]),
-        ]),
-        ("movable", scenes::movable, &[("frog", [1.0, 2.2, 41.3], [0.8, 0.0, 42.6])]),
-        ("crossover", scenes::crossover, &[("above", [2.4, 30.0, 46.0], [2.4, 0.0, 46.1])]),
-        ("slip", scenes::double_slip, &[
-            ("above", [0.0, 20.0, 34.0], [0.0, 0.0, 34.1]),
-            ("obtuse", [2.2, 1.6, 37.0], [0.0, 0.1, 40.2]),
-            ("acute", [0.3, 1.8, 25.6], [0.0, 0.0, 27.0]),
-        ]),
-        ("diamond", || scenes::crossing(6.34), &[
-            ("obtuse", [1.9, 1.2, 38.2], [0.3, 0.1, 40.2]),
-            ("acute", [0.3, 1.8, 25.6], [0.0, 0.0, 27.0]),
-            ("above", [0.0, 24.0, 40.0], [0.0, 0.0, 40.1]),
-        ]),
-        ("middle", || scenes::crossing(35.0), &[("above", [2.2, 3.0, 37.5], [0.0, 0.0, 40.1])]),
-        ("wide", || scenes::crossing(75.0), &[
-            ("low", [2.4, 2.0, 38.0], [0.0, 0.0, 40.1]),
-            ("above", [0.0, 8.0, 40.0], [0.0, 0.0, 40.05]),
-        ]),
+        (
+            "straight",
+            scenes::straight,
+            &[
+                ("low", [1.6, 1.4, 20.0], [0.0, 0.0, 26.0]),
+                ("joint", [-0.1, 0.55, 23.9], [-0.75, 0.05, 25.05]),
+                ("stop", [-1.5, 2.2, 9.0], [-3.0, 0.8, 0.0]),
+            ],
+        ),
+        (
+            "curve",
+            scenes::curve,
+            &[
+                ("ahead", [0.0, 2.8, 30.0], [3.0, 0.0, 70.0]),
+                ("across", [1.6, 1.0, 38.0], [0.8, 0.1, 46.0]),
+            ],
+        ),
+        (
+            "switch",
+            scenes::switch,
+            &[
+                ("blades", [0.6, 1.3, 18.6], [0.1, 0.15, 21.5]),
+                ("frog", [2.4, 1.3, 36.5], [0.85, 0.15, 39.8]),
+                ("nose", [1.0, 2.2, 42.3], [0.86, 0.0, 43.6]),
+                ("above", [0.9, 22.0, 33.0], [0.9, 0.0, 33.1]),
+                ("tip", [0.35, 0.45, 19.6], [-0.7, 0.15, 21.2]),
+            ],
+        ),
+        (
+            "movable",
+            scenes::movable,
+            &[("frog", [1.0, 2.2, 41.3], [0.8, 0.0, 42.6])],
+        ),
+        (
+            "crossover",
+            scenes::crossover,
+            &[("above", [2.4, 30.0, 46.0], [2.4, 0.0, 46.1])],
+        ),
+        (
+            "slip",
+            scenes::double_slip,
+            &[
+                ("above", [0.0, 20.0, 34.0], [0.0, 0.0, 34.1]),
+                ("obtuse", [2.2, 1.6, 37.0], [0.0, 0.1, 40.2]),
+                ("acute", [0.3, 1.8, 25.6], [0.0, 0.0, 27.0]),
+            ],
+        ),
+        (
+            "diamond",
+            || scenes::crossing(6.34),
+            &[
+                ("obtuse", [1.9, 1.2, 38.2], [0.3, 0.1, 40.2]),
+                ("acute", [0.3, 1.8, 25.6], [0.0, 0.0, 27.0]),
+                ("above", [0.0, 24.0, 40.0], [0.0, 0.0, 40.1]),
+            ],
+        ),
+        (
+            "middle",
+            || scenes::crossing(35.0),
+            &[("above", [2.2, 3.0, 37.5], [0.0, 0.0, 40.1])],
+        ),
+        (
+            "wide",
+            || scenes::crossing(75.0),
+            &[
+                ("low", [2.4, 2.0, 38.0], [0.0, 0.0, 40.1]),
+                ("above", [0.0, 8.0, 40.0], [0.0, 0.0, 40.05]),
+            ],
+        ),
     ];
     for (name, scene, views) in all {
         if wanted.is_empty() || wanted.iter().any(|one| one == name) {
