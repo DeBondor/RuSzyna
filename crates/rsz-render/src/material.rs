@@ -3,7 +3,7 @@
 // and the parameters and textures declared in shaders/ogl46/mat_*.frag
 //! What the shaders and the parameters of a `.mat` file mean.
 
-use glam::Vec4;
+use glam::{Vec3, Vec4};
 use rsz_model::Slot;
 
 use crate::ids::{MaterialId, TextureId};
@@ -121,6 +121,8 @@ pub struct MaterialDesc {
     /// Strength and speed of the waves of [`Features::WATER`]; roughness, emission, varnish and its roughness of [`Features::PBR`];
     /// the cells of the drops of [`Features::WIPED`]; the speed and the phase of [`Features::VERTEX_ANIMATION`].
     pub special: Vec4,
+    /// Three more numbers for the effects, `material.effect_a` to `effect_c` in the shaders. Nothing uses them yet.
+    pub effects: Vec3,
     /// Pixels below this opacity are left out. `None`: by the texture.
     pub opacity: Option<f32>,
     /// The surface shines when the light around is below this. `None`: by the submodel.
@@ -139,6 +141,7 @@ impl Default for MaterialDesc {
             glossiness: 10.0,
             relief: Vec4::new(1.0, 1.0, 0.0, 0.0),
             special: Vec4::new(1.0, 1.0, 0.0, 0.0),
+            effects: Vec3::ZERO,
             opacity: None,
             self_illumination: None,
         }

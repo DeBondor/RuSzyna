@@ -33,9 +33,10 @@ struct Material {
     relief: vec4f,
     special: vec4f,
     glossiness: f32,
-    unused_a: f32,
-    unused_b: f32,
-    unused_c: f32,
+    // for the effects: `MaterialDesc::effects`
+    effect_a: f32,
+    effect_b: f32,
+    effect_c: f32,
 }
 
 @group(0) @binding(1) var<storage, read> instances: array<Instance>;

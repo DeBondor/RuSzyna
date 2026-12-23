@@ -5,8 +5,13 @@
 //! least to the one which changes the most, for when a group changes, wgpu binds all groups after it again: with the material
 //! before the effects a frame of many materials took 4 % longer.
 
+use glam::{Mat4, Vec4};
+
+use crate::collect::Record;
 use crate::effects::slots;
 use crate::gpu::Gpu;
+use crate::lights::LampData;
+use crate::uniforms::FrameData;
 
 /// The number of the group with the frame, the lamps, the sky and the maps of the shadows. It stays bound through a whole pass.
 pub(crate) const FRAME: u32 = 0;
@@ -45,14 +50,16 @@ pub(crate) fn sampler_entry(binding: u32, ty: wgpu::SamplerBindingType) -> wgpu:
     }
 }
 
-pub(crate) fn uniform_entry(binding: u32, moving: bool) -> wgpu::BindGroupLayoutEntry {
+/// A uniform buffer of so many bytes, which is the size of the structure in the shader; 0: not known beforehand. wgpu looks at
+/// each buffer whose size it does not know again for every draw, so the groups of the scene name them all.
+pub(crate) fn uniform_entry(binding: u32, moving: bool, bytes: usize) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
         ty: wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Uniform,
             has_dynamic_offset: moving,
-            min_binding_size: None,
+            min_binding_size: wgpu::BufferSize::new(bytes as u64),
         },
         count: None,
     }
@@ -72,13 +79,14 @@ pub(crate) struct Layouts {
 }
 
 fn frame_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
-    let storage = |binding, visibility| wgpu::BindGroupLayoutEntry {
+    // `bytes` are those of one thing in the list
+    let storage = |binding, visibility, bytes: usize| wgpu::BindGroupLayoutEntry {
         binding,
         visibility,
         ty: wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Storage { read_only: true },
             has_dynamic_offset: false,
-            min_binding_size: None,
+            min_binding_size: wgpu::BufferSize::new(bytes as u64),
         },
         count: None,
     };
@@ -93,20 +101,20 @@ fn frame_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
     let (vertex, both) = (wgpu::ShaderStages::VERTEX, wgpu::ShaderStages::VERTEX_FRAGMENT);
     let filtering = wgpu::SamplerBindingType::Filtering;
     vec![
-        uniform_entry(0, false),
-        storage(1, vertex),
-        storage(2, both),
-        storage(3, both),
+        uniform_entry(0, false, size_of::<FrameData>()),
+        storage(1, vertex, size_of::<Record>()),
+        storage(2, both, size_of::<LampData>()),
+        storage(3, both, size_of::<u32>()),
         array(4, wgpu::TextureSampleType::Depth),
         sampler_entry(5, wgpu::SamplerBindingType::Comparison),
         picture_entry(6, SMOOTH),
         sampler_entry(7, filtering),
-        storage(8, vertex),
+        storage(8, vertex, size_of::<Vec4>()),
         picture_entry(9, EXACT),
         picture_entry(10, SMOOTH),
         sampler_entry(11, filtering),
         array(12, SMOOTH),
-        storage(13, vertex),
+        storage(13, vertex, size_of::<u32>()),
     ]
 }
 
@@ -128,7 +136,7 @@ impl Layouts {
             frame: layout("frame", &frame_entries()),
             material: material.clone(),
             effects: layout("effects", &effects),
-            pass: layout("pass", &[uniform_entry(0, true)]),
+            pass: layout("pass", &[uniform_entry(0, true, size_of::<Mat4>())]),
         }
     }
 
@@ -189,8 +197,17 @@ mod tests {
         let limits = wgpu::Limits::defaults();
         let material = crate::resources::material_entries();
         let frame = frame_entries();
-        let pass = [uniform_entry(0, true)];
+        let pass = [uniform_entry(0, true, size_of::<Mat4>())];
         let effects = slots::entries();
+        for entry in [&frame[..], &material, &effects, &pass].into_iter().flatten() {
+            if let BindingType::Buffer { min_binding_size, .. } = entry.ty {
+                assert!(
+                    min_binding_size.is_some(),
+                    "binding {}: it slows every draw down",
+                    entry.binding
+                );
+            }
+        }
         for stage in [ShaderStages::VERTEX, ShaderStages::FRAGMENT] {
             let sum = |groups: &[&[wgpu::BindGroupLayoutEntry]]| {
                 groups.iter().fold([0; 4], |sum, group| {

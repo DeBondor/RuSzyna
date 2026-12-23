@@ -173,7 +173,7 @@ impl Kind {
 
 /// The entries of the layout.
 pub(crate) fn entries() -> Vec<wgpu::BindGroupLayoutEntry> {
-    let uniforms = (0..UNIFORMS as u32).map(|binding| uniform_entry(binding, false));
+    let uniforms = (0..UNIFORMS as u32).map(|binding| uniform_entry(binding, false, BYTES));
     let pictures = KINDS
         .iter()
         .zip(FIRST as u32..)
@@ -182,12 +182,17 @@ pub(crate) fn entries() -> Vec<wgpu::BindGroupLayoutEntry> {
     uniforms.chain(pictures).chain(samplers).collect()
 }
 
-/// A buffer for [`Slots::uniform`], to be filled with `queue.write_buffer`. It is full of zeros at first.
+/// Bytes of the buffer of each effect. The structure in the shader may be smaller. Every card takes so many.
+const BYTES: usize = 16384;
+
+/// A buffer for [`Slots::uniform`], to be filled with `queue.write_buffer`. It is full of zeros at first. `T` is at most 16 KB large;
+/// it goes to the beginning of the buffer.
 #[cfg_attr(not(test), allow(dead_code, reason = "no effect has a buffer yet"))]
 pub(crate) fn uniform_buffer<T: bytemuck::Pod>(gpu: &Gpu, label: &str) -> wgpu::Buffer {
+    const { assert!(size_of::<T>() <= BYTES, "too large for a buffer of an effect") };
     gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
-        size: size_of::<T>() as u64,
+        size: BYTES as u64,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
@@ -201,7 +206,7 @@ pub(crate) struct Slots<'a> {
 }
 
 impl<'a> Slots<'a> {
-    /// Gives a buffer. It holds the whole structure the shaders declare.
+    /// Gives a buffer made with [`uniform_buffer`].
     #[cfg_attr(not(test), allow(dead_code, reason = "no effect has a buffer yet"))]
     pub fn uniform(&mut self, which: Uniform, buffer: &'a wgpu::Buffer) {
         self.uniforms[which as usize] = Some(buffer);
@@ -242,9 +247,6 @@ struct Rest {
     samplers: [wgpu::Sampler; 2],
 }
 
-/// Bytes of the buffer of zeros: the most a uniform buffer has everywhere.
-const ZEROS: u64 = 65536;
-
 impl Binder {
     pub fn new(gpu: &Gpu, layout: &wgpu::BindGroupLayout) -> Self {
         let device = &gpu.device;
@@ -264,7 +266,7 @@ impl Binder {
             Rest {
                 zeros: device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("nothing"),
-                    size: ZEROS.min(device.limits().max_uniform_buffer_binding_size),
+                    size: BYTES as u64,
                     usage: wgpu::BufferUsages::UNIFORM,
                     mapped_at_creation: false,
                 }),

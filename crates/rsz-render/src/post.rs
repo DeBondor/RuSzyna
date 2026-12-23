@@ -109,7 +109,7 @@ impl Post {
                 },
                 wgpu::BindGroupLayoutEntry {
                     visibility: compute,
-                    ..uniform_entry(4, false)
+                    ..uniform_entry(4, false, 0)
                 },
             ],
         );
@@ -154,7 +154,7 @@ impl Post {
                 sampler_entry(1, wgpu::SamplerBindingType::Filtering),
                 picture_entry(2, SMOOTH),
                 picture_entry(3, EXACT),
-                uniform_entry(4, false),
+                uniform_entry(4, false, 0),
             ],
         );
         let filter = Filter::new(gpu);

@@ -255,7 +255,7 @@ impl TemporalAa {
                 picture_entry(3, wgpu::TextureSampleType::Depth),
                 picture_entry(4, SMOOTH),
                 sampler_entry(5, wgpu::SamplerBindingType::Filtering),
-                uniform_entry(6, false),
+                uniform_entry(6, false, 0),
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

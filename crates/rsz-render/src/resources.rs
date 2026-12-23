@@ -46,7 +46,7 @@ struct MaterialData {
     relief: [f32; 4],
     special: [f32; 4],
     glossiness: f32,
-    unused: [f32; 3],
+    effects: [f32; 3],
 }
 
 /// How a material is drawn, known once its texture is.
@@ -179,7 +179,7 @@ pub(crate) fn material_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
         ty: wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Uniform,
             has_dynamic_offset: false,
-            min_binding_size: None,
+            min_binding_size: wgpu::BufferSize::new(size_of::<MaterialData>() as u64),
         },
         count: None,
     }];
@@ -512,7 +512,7 @@ impl Resources {
             relief: desc.relief.to_array(),
             special: desc.special.to_array(),
             glossiness: desc.glossiness,
-            unused: [0.0; 3],
+            effects: desc.effects.to_array(),
         };
         self.gpu
             .queue
