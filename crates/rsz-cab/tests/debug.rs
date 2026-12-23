@@ -4,7 +4,7 @@ use rsz_vehicle_def::fiz::Couplings;
 use support::*;
 #[test]
 fn dbg() {
-    for path in ["pkp/elf_v1/21we-a","pkp/21xm_v1/214m","pkp/dl2_v2/dl2","pkp/en57al_v1/al-alc_s"] {
+    for path in ["pkp/en57akm_2013_v1/akm_2013_ra_duze_okna","pkp/en57_v1/6bsii","pkp/dr2_v1/dr2","pkp/6dg_v1/6dg-s","pkp/en57akl_v1/akl_s"] {
         let disk = Disk(PathBuf::from("D:/SteamLibrary/steamapps/common/MaSzyna"));
         let def = vehicle(&disk, path).unwrap();
         let kit = kit(&disk, &def, &mut Models::new());
@@ -15,7 +15,7 @@ fn dbg() {
         let s = trip.rig.state(trip.vehicles[0]);
         let t = &s.traction;
         print!("{}", trip.story());
-        println!("    0.0 {:?}", s.controllers);
+        println!("    0.0 {:?}", s.controllers); println!("    0.0 {:?} cab {:?} starts {:?}", s.electrics.low_voltage, s.cab.active, trip.rig.fleet.vehicle(trip.vehicles[0]).unwrap().definition().fiz.control.starts); println!("    0.0 V {} obst {:?} ", trip.rig.fleet.vehicle(trip.vehicles[0]).unwrap().definition().fiz.power.battery_voltage, trip.cab.kit().cabs.middle.is_some());
         println!("    0.0 {:?} lock {:?} chain {} spring {:?} pc {} max {}", t.main, s.air.brakes.pipe_lock, s.air.brakes.alarm_chain, s.air.brakes.spring, s.air.brakes.emergency_valve.open, t.main_voltage_dbg());
         println!("    0.0 ind {:?}", t.induction.as_ref().map(|m| &m.state));
         println!("    0.0 sec {:?}", s.security.protection.security);
