@@ -223,11 +223,13 @@ impl Replicas {
             .filter_map(|(walker, buffer)| Some((*walker, buffer.shown()?)))
     }
 
+    /// Whether it's time for `see_near()`: some times in a second are enough.
+    pub(crate) fn wants_to_see_near(&self, session: f64) -> bool {
+        !self.trains.is_empty() && !(0.0..0.25).contains(&(session - self.near_at))
+    }
+
     /// Shows the trains which are near one of this machine (`own`: their places and lengths) at the present, and the others as usual again.
     pub(crate) fn see_near(&mut self, own: &[(DVec3, f64)], fleet: &Fleet, session: f64) {
-        if (0.0..0.25).contains(&(session - self.near_at)) {
-            return;
-        }
         self.near_at = session;
         for (train, buffer) in &mut self.trains {
             let Some(place) = buffer.latest().map(|latest| latest.position) else {

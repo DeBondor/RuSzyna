@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/session_clock.cpp, network/session_clock.h (the multiplayer branch)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/session_clock.cpp, network/session_clock.h
 //! The time of the session, the same on all machines to within some milliseconds, and the time of the world by it.
 //!
 //! `SessionClock` is the original's. `WorldClock` isn't: there each machine tells how its own simulation goes.

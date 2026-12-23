@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/session.cpp (the multiplayer branch: crew_registry)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/session.cpp (crew_registry)
 //! Who sits where. The host decides, a client has a copy.
 //!
 //! Everything about a train follows from the seats and from what is coupled together, so coupling and uncoupling need no

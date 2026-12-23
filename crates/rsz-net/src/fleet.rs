@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/entities.cpp (the multiplayer branch)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/entities.cpp
 //! The vehicles of the session and what is coupled to what: enough to say whose a train is and how long it is.
 
 use crate::bounded::Line;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/replica_stream.cpp (the multiplayer branch: what is told how often)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/replica_stream.cpp (what is told how often)
 //! What of the moving things goes to a machine, and when: by the time and not by the frames; what is near often, what is far
 //! away seldom, what stands not at all; and less of it all when the line doesn't keep up.
 //!

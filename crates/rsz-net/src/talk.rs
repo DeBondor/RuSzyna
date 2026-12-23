@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): radiophone/talk.h (the multiplayer branch)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): radiophone/talk.h
 //! The key of a voice: whether it goes out now and why not, and the numbers of its frames.
 //!
 //! Nothing here records or encodes: whoever has the microphone opens it while `wants_microphone()` says so, and gives each frame of

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/host_session.cpp
 //! The host's side of a session, as a machine of states without sockets, threads and clocks: bytes and the time go in,
 //! bytes and events come out.
 //!
@@ -11,6 +11,7 @@ mod api;
 mod channels;
 mod contacts;
 mod joining;
+mod limits;
 mod moving;
 mod trains;
 mod watch;
@@ -40,6 +41,7 @@ use std::sync::Arc;
 pub use api::{HostConfig, HostEvent, HostOutput, TrainState};
 pub(crate) use contacts::struck;
 pub use joining::{Ban, JoinRequest};
+use limits::Limits;
 
 /// More than this waiting to be sent to one player, and the connection is given up, bytes.
 const MOST_BACKLOG: usize = 16 * 1024 * 1024;
@@ -102,39 +104,6 @@ struct Connection {
     messages: RateLimit,
     bytes: RateLimit,
     packets: RateLimit,
-}
-
-struct Limits {
-    chat: RateLimit,
-    takes: RateLimit,
-    orders: RateLimit,
-    changes: RateLimit,
-    couplings: RateLimit,
-    asked: RateLimit,
-    operations: RateLimit,
-    signals: RateLimit,
-    voices: RateLimit,
-    contacts: RateLimit,
-    notes: RateLimit,
-}
-
-impl Limits {
-    fn new() -> Self {
-        Self {
-            chat: RateLimit::new(1.0, 5.0),
-            takes: RateLimit::new(1.0, 4.0),
-            orders: RateLimit::new(5.0, 20.0),
-            changes: RateLimit::new(100.0, 500.0),
-            couplings: RateLimit::new(5.0, 60.0),
-            asked: RateLimit::new(50.0, 300.0),
-            operations: RateLimit::new(30.0, 100.0),
-            // a second one right after the first is somebody who isn't sure, more of them stop nobody who isn't stopped already
-            signals: RateLimit::new(0.2, 3.0),
-            voices: RateLimit::new(60.0, 120.0),
-            contacts: RateLimit::new(5.0, 20.0),
-            notes: RateLimit::new(50.0, 300.0),
-        }
-    }
 }
 
 struct Member {

@@ -322,6 +322,9 @@ fn a_state_goes_on_where_the_line_broke() {
     play.net.clients[one].cut = false;
     assert!(play.run_until(10.0, |play| play.session(one).stage() == ClientStage::Playing));
     let again = play.net.traffic(one).0;
+    println!(
+        "a state of 2 MB: {before} bytes until the line broke, {after} after it, {again} for one who is back"
+    );
     assert!(again < 60_000, "{again}");
     assert_eq!(play.games[one].ballast, play.host.ballast);
 }

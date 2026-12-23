@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch: claims, crews, handing over)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/host_session.cpp (claims, crews, handing over)
 //! Whose a train is: taking it, leaving it, handing it over, losing the driver.
 //!
 //! The seats say who simulates what (`Crew`). A seat is given only when the state of the train is there, so between two

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/client_session.cpp (the multiplayer branch: what the game says)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/client_session.cpp (what the game says)
 //! What the game of a client tells the host, and asks it for.
 
 use super::*;

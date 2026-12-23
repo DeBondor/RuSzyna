@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/client_session.cpp (the multiplayer branch)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/client_session.cpp
 //! The client's side of a session, as a machine of states without sockets, threads and clocks: bytes and the time go in,
 //! bytes and events come out. It also comes back by itself after the connection was lost.
 

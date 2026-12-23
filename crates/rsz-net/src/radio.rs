@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): radiophone/airwaves.h (the multiplayer branch)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): radiophone/airwaves.h
 //! How well one radio hears another, and the order in a voice which came over the network. The sound itself is opaque here.
 
 use crate::packet::Voice;

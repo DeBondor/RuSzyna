@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/replica_motion.cpp, network/replica_motion.h (the multiplayer branch)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/replica_motion.cpp, network/replica_motion.h
 //! How a train and a person of another machine move here.
 //!
 //! What came is shown a moment in the past, between two reports, so that nothing has to be guessed; the moment is as short

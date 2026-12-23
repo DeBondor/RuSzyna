@@ -218,12 +218,16 @@ impl HostSession {
 
     /// Trains near those of this machine are shown at the present.
     pub(super) fn see_near(&mut self) {
+        let session = self.clock.time();
+        if !self.replicas.wants_to_see_near(session) {
+            return;
+        }
         let own: Vec<(DVec3, f64)> = self
             .board
             .trains_of(HOST)
             .map(|motion| (motion.position, self.fleet.length(motion.train)))
             .collect();
-        self.replicas.see_near(&own, &self.fleet, self.clock.time());
+        self.replicas.see_near(&own, &self.fleet, session);
     }
 }
 

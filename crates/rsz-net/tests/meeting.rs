@@ -302,6 +302,7 @@ fn a_driver_is_asked_before_somebody_couples_on() {
         assert!(play.session(viewer).replicas().train(VehicleId(0)).is_some());
     }
     assert!(play.games[one].vehicles.len() == 4 && play.games[two].vehicles.is_empty());
+    println!("coupled: the state of the other half came after {without:.2} s");
     assert!(without < 1.2, "{without}");
     for index in [one, two, viewer] {
         assert_eq!(play.session(index).fleet().members(VehicleId(0)).len(), 4);
@@ -378,6 +379,7 @@ fn a_silent_driver_is_noticed_and_drives_on() {
     let start = play.net.now;
     assert!(play.run_until(15.0, |play| play.net.host.simulator(VehicleId(0)) == HOST));
     let noticed = play.net.now - start;
+    println!("a silent driver was noticed after {noticed:.1} s");
     assert!((5.5..6.7).contains(&noticed), "{noticed}");
     play.run(4.0);
     assert!(play.host.vehicles[&VehicleId(0)].1 < 19.0);
@@ -390,6 +392,7 @@ fn a_silent_driver_is_noticed_and_drives_on() {
     let passed = play.net.now - start - noticed - 4.0;
     assert!((place - truth - 20.0 * passed).abs() < 3.0, "{place} {truth}");
     assert_eq!(speed, 20.0);
+    println!("the train was back {:.2} s after the line", passed - 3.0);
     assert!(!play.logs[one].contains(&ClientEvent::ConnectionLost));
     assert!(!play.host.vehicles.contains_key(&VehicleId(0)));
     let shown = play.session(viewer).replicas().train(VehicleId(0)).unwrap();

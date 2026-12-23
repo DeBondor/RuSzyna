@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch: hello, refusals, the state for newcomers)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/host_session.cpp (hello, refusals, the state for newcomers)
 //! Coming in, coming back, leaving and being sent out.
 
 use super::*;

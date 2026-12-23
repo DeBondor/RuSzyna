@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): network/host_session.cpp (the multiplayer branch: snapshots, plausibility, voices)
+// Ported from the multiplayer branch of MaSzyna (MPL-2.0, not in its repository yet): network/host_session.cpp (snapshots, plausibility, voices)
 //! What moves, and what is said: everything which comes and goes in datagrams.
 
 use super::*;

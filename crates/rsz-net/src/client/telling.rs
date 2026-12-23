@@ -108,7 +108,8 @@ impl ClientSession {
 
     /// Trains near the own one are shown at the present.
     pub(super) fn see_near(&mut self) {
-        if self.stage != ClientStage::Playing {
+        let session = self.clock.time();
+        if self.stage != ClientStage::Playing || !self.replicas.wants_to_see_near(session) {
             return;
         }
         let own: Vec<(DVec3, f64)> = self
@@ -117,7 +118,7 @@ impl ClientSession {
             .filter_map(|vehicle| self.board.train(*vehicle))
             .map(|motion| (motion.position, self.fleet.length(motion.train)))
             .collect();
-        self.replicas.see_near(&own, &self.fleet, self.clock.time());
+        self.replicas.see_near(&own, &self.fleet, session);
     }
 
     // --- whom one doesn't want to hear ---------------------------------------------------------------------------------
