@@ -317,7 +317,7 @@ fn plan_doors(content: &Content, kind: &VehicleKind, form: &VehicleWalk) -> Door
         can_open: form
             .openings
             .iter()
-            .map(|opening| matches!(opening.kind, OpeningKind::Side | OpeningKind::Manual))
+            .map(|opening| matches!(opening.kind, OpeningKind::Side(_) | OpeningKind::Manual))
             .collect(),
         wings: Vec::new(),
     };

@@ -425,7 +425,7 @@ fn take_wires(entries: &mut Vec<Entry>) -> Vec<Traction> {
 fn setup(wish: &Wish, header: &Header, entries: &[Entry]) -> Setup {
     let mut setup = Setup {
         seed: wish.seed,
-        place: header.georeference.and_then(rsz_weather::World::place_of),
+        place: header.georeference.and_then(Setup::place_of),
         ..Setup::default()
     };
     setup.date = wish.date.unwrap_or(Date {

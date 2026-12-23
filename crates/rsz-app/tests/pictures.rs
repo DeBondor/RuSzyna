@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The whole game without its window, drawn on a real card. Without one the tests pass with a word. `RSZ_APP_PICTURES` names a folder
+//! which gets the pictures.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use rsz_app::camera::View;
+use rsz_app::content::files::{OWN_SCENERY, mount, own_world};
+use rsz_app::content::{Watch, Wish};
+use rsz_app::game::{Begin, Event, Game, Progress, Setup};
+use rsz_app::screens::Menu;
+use rsz_app::world::still::StillMaker;
+use rsz_core::Frame;
+use rsz_input::{InputConfig, Key};
+use rsz_launcher_core::folders::Folders;
+use rsz_launcher_core::run::SafeMode;
+use rsz_launcher_core::settings::{Quality, Settings};
+use rsz_render::capture::Offscreen;
+use rsz_render::{Gpu, GpuOptions};
+use rsz_texture::Image;
+
+const SIZE: (u32, u32) = (640, 360);
+
+/// One game at a time, or they fight for the card.
+fn turn() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+struct Fixture {
+    gpu: Gpu,
+    game: Game,
+    target: Offscreen,
+    _home: tempfile::TempDir,
+}
+
+fn wish() -> Wish {
+    Wish {
+        scenery: OWN_SCENERY.into(),
+        time: Some((10, 5)),
+        ..Wish::default()
+    }
+}
+
+fn begin(wish: Wish) -> Option<Fixture> {
+    let gpu = match Gpu::headless(&GpuOptions::default()) {
+        Ok(gpu) => gpu,
+        Err(error) => {
+            eprintln!("nothing is drawn: {error}");
+            return None;
+        }
+    };
+    let home = tempfile::tempdir().expect("a folder");
+    let folders = Folders::at(home.path()).expect("the folders of a player");
+    let mut settings = Settings::default();
+    settings.graphics.quality = Quality::Medium;
+    let setup = Setup {
+        settings,
+        settings_dir: Some(folders.settings.clone()),
+        keys: InputConfig::default(),
+        safe_mode: SafeMode::Off,
+        cache: Some(folders.cache.clone()),
+        pictures: Some(folders.data.clone()),
+        system_language: Some("en_GB".into()),
+        sound: false,
+        threaded: false,
+    };
+    let world = own_world().expect("our own world");
+    let begin = Begin {
+        files: Box::new(move || mount(&world, None, None, false)),
+        wish,
+        maker: Box::new(StillMaker::default()),
+    };
+    let game = Game::new(&gpu, setup, begin).expect("a game");
+    let target = Offscreen::new(&gpu, SIZE.0, SIZE.1);
+    Some(Fixture {
+        gpu,
+        game,
+        target,
+        _home: home,
+    })
+}
+
+impl Fixture {
+    fn frames(&mut self, count: u32) {
+        for _ in 0..count {
+            self.game.frame(&self.target.target(), 1.0 / 60.0, &[]);
+        }
+    }
+
+    fn load(mut self) -> Self {
+        let start = std::time::Instant::now();
+        while self.game.progress() == Some(Progress::Loading) {
+            self.frames(1);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            assert!(start.elapsed().as_secs() < 240, "the loading never ends");
+        }
+        assert_eq!(self.game.progress(), Some(Progress::Playing), "{:?}", self.game.fault());
+        // the textures go to the card over some frames
+        self.settle();
+        self
+    }
+
+    fn settle(&mut self) {
+        let mut calm = 0;
+        for _ in 0..2000 {
+            self.frames(1);
+            let waiting = self.game.play().map_or(0, |play| play.stage.progress().1);
+            let busy = self.game.renderer().resources.holdings().busy;
+            calm = if waiting == 0 && !busy { calm + 1 } else { 0 };
+            if calm > 20 {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        panic!("the surroundings never come");
+    }
+
+    fn press(&mut self, key: Key) {
+        self.game.event(Event::Key(key, true));
+        self.frames(1);
+        self.game.event(Event::Key(key, false));
+        self.frames(1);
+    }
+
+    fn picture(&mut self, name: &str, interface: bool) -> Image {
+        self.frames(1);
+        self.game.picture_into(&self.target, interface);
+        let image = self.target.read(&self.gpu).expect("the picture");
+        if let Ok(folder) = std::env::var("RSZ_APP_PICTURES") {
+            let png = image.to_png().expect("a png");
+            std::fs::write(std::path::Path::new(&folder).join(format!("{name}.png")), png).expect("a file");
+        }
+        image
+    }
+}
+
+/// Mean brightness, 0 to 255, and how far the pixels are from it.
+fn brightness(image: &Image) -> (f64, f64) {
+    let texels = image.rgba.as_chunks::<4>().0;
+    let bright = |texel: &[u8; 4]| (f64::from(texel[0]) + f64::from(texel[1]) + f64::from(texel[2])) / 3.0;
+    let mean = texels.iter().map(bright).sum::<f64>() / texels.len() as f64;
+    let spread = texels.iter().map(|texel| (bright(texel) - mean).powi(2)).sum::<f64>() / texels.len() as f64;
+    (mean, spread.sqrt())
+}
+
+/// The share of pixels which differ clearly.
+fn difference(a: &Image, b: &Image) -> f64 {
+    let pairs = a.rgba.as_chunks::<4>().0.iter().zip(b.rgba.as_chunks::<4>().0);
+    let changed = pairs
+        .filter(|(a, b)| (0..3).any(|part| a[part].abs_diff(b[part]) > 24))
+        .count();
+    changed as f64 / f64::from(a.width * a.height)
+}
+
+#[test]
+fn a_day_a_night_and_the_views() {
+    let _turn = turn();
+    let Some(fixture) = begin(wish()) else { return };
+    let mut fixture = fixture.load();
+    let day = fixture.picture("day", false);
+    let (mean, spread) = brightness(&day);
+    assert!((60.0..220.0).contains(&mean) && spread > 20.0, "a day: {mean} {spread}");
+    assert!(fixture.game.stats().counts.triangles > 5000);
+
+    // the interface lies over it, and the menu opens and closes
+    let plain = fixture.picture("interface", true);
+    fixture.press(Key::Escape);
+    let menu = fixture.picture("pause", true);
+    assert!(difference(&plain, &menu) > 0.1);
+    fixture.press(Key::Escape);
+    let after = fixture.picture("after", true);
+    assert!(difference(&plain, &after) < 0.1, "{}", difference(&plain, &after));
+
+    // other views show other things, and the player themselves
+    fixture.press(Key::F5);
+    assert_eq!(fixture.game.play().expect("it goes on").camera.view(), View::Behind);
+    let behind = fixture.picture("behind", false);
+    assert!(difference(&day, &behind) > 0.05);
+    fixture.press(Key::F5);
+    assert_eq!(fixture.game.play().expect("it goes on").camera.view(), View::Orbit);
+    fixture.settle();
+    fixture.picture("orbit", false);
+    fixture.press(Key::F6);
+    assert_eq!(fixture.game.play().expect("it goes on").camera.view(), View::Free);
+
+    // the night comes by the panel
+    let play = fixture.game.play().expect("it goes on");
+    let date = play.scene().weather.date;
+    play.act(rsz_app::world::Act::Weather(rsz_weather::Command::Clock { date, seconds: 3600.0 }));
+    fixture.settle();
+    let (night, _) = brightness(&fixture.picture("night", false));
+    assert!(night < mean * 0.5, "{night} at night, {mean} by day");
+}
+
+#[test]
+fn walking_moves_the_player_and_every_screen_can_be_drawn() {
+    let _turn = turn();
+    let Some(fixture) = begin(wish()) else { return };
+    let mut fixture = fixture.load();
+    let feet = |fixture: &mut Fixture| {
+        let player = fixture.game.play().expect("it goes on").scene().player.expect("the player");
+        (player.frame, player.feet)
+    };
+    let (frame, start) = feet(&mut fixture);
+    assert_eq!(frame, Frame::World);
+    fixture.game.event(Event::Key(Key::S, true));
+    fixture.frames(60);
+    fixture.game.event(Event::Key(Key::S, false));
+    let (_, there) = feet(&mut fixture);
+    assert!(start.distance(there) > 1.0, "{start} to {there}");
+    // a window which lost the keyboard lets everything go
+    fixture.game.event(Event::Key(Key::W, true));
+    fixture.frames(2);
+    fixture.game.event(Event::Focus(false));
+    fixture.frames(60);
+    let (_, at) = feet(&mut fixture);
+    fixture.frames(30);
+    assert!(feet(&mut fixture).1.distance(at) < 0.01);
+    fixture.game.event(Event::Focus(true));
+
+    for (menu, name) in [
+        (Menu::Settings, "settings"),
+        (Menu::Keys, "keys"),
+        (Menu::Credits, "credits"),
+        (Menu::Weather, "weather"),
+        (Menu::Quit, "quit"),
+    ] {
+        let before = fixture.picture("before", true);
+        fixture.game.open(menu);
+        fixture.frames(2);
+        let with = fixture.picture(name, true);
+        assert!(difference(&before, &with) > 0.05, "{name}");
+        fixture.press(Key::Escape);
+    }
+    assert!(!fixture.game.take_wants().quit);
+    fixture.game.open(Menu::Quit);
+    fixture.frames(1);
+    fixture.game.event(Event::Close);
+    assert!(fixture.game.take_wants().quit);
+}
+
+#[test]
+fn a_lost_card_is_made_up_for_and_a_picture_is_saved() {
+    let _turn = turn();
+    let Some(fixture) = begin(wish()) else { return };
+    let mut fixture = fixture.load();
+    let before = fixture.picture("card", false);
+    let gpu = Gpu::headless(&GpuOptions::default()).expect("another card");
+    fixture.game.rebuild(&gpu);
+    fixture.target = Offscreen::new(&gpu, SIZE.0, SIZE.1);
+    fixture.gpu = gpu;
+    fixture.settle();
+    let after = fixture.picture("card-again", false);
+    assert!(difference(&before, &after) < 0.1, "{}", difference(&before, &after));
+
+    fixture.press(Key::F12);
+    let folder = fixture._home.path().join("data");
+    let pictures = || {
+        let files = std::fs::read_dir(&folder).expect("the folder").flatten();
+        files.filter(|file| file.file_name().to_string_lossy().ends_with(".png")).count()
+    };
+    let start = std::time::Instant::now();
+    while pictures() == 0 && start.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(pictures(), 1);
+}
+
+#[test]
+fn a_scenery_which_is_not_there_is_told_on_the_screen() {
+    let _turn = turn();
+    let wish = Wish {
+        scenery: "nowhere.scn".into(),
+        ..wish()
+    };
+    let Some(mut fixture) = begin(wish) else { return };
+    while fixture.game.progress().is_some() {
+        fixture.frames(1);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(fixture.game.fault().is_some_and(|fault| fault.en.contains("nowhere.scn")));
+    fixture.picture("fault", true);
+    fixture.press(Key::Enter);
+    fixture.press(Key::Escape);
+    assert!(fixture.game.take_wants().quit);
+    drop(Watch::default());
+}

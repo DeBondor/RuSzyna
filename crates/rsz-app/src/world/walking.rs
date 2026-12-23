@@ -287,7 +287,7 @@ impl Walking {
             }
             let local = motion.pose.to_local(feet);
             for (number, opening) in vehicle.walk().openings.iter().enumerate() {
-                let by_hand = matches!(opening.kind, OpeningKind::Side | OpeningKind::Manual);
+                let by_hand = matches!(opening.kind, OpeningKind::Side(_) | OpeningKind::Manual);
                 if !by_hand || opening.distance(local) > REACH || (local.y - opening.center.y).abs() > 1.8 {
                     continue;
                 }
