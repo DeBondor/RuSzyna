@@ -83,9 +83,13 @@ fn every_definition_can_be_stepped() {
         .for_each(|text| println!("  {text}"));
     let begin = std::time::Instant::now();
     const FRAMES: u32 = 200;
-    for _ in 0..FRAMES {
-        rig.step(FrameTime::of_steps(2));
-    }
+    // on threads of their own, not to wait for those of the other test
+    let pool = rayon::ThreadPoolBuilder::new().build().expect("some threads");
+    pool.install(|| {
+        for _ in 0..FRAMES {
+            rig.step(FrameTime::of_steps(2));
+        }
+    });
     let took = begin.elapsed().as_secs_f64();
     let count = rig.fleet.ids().len();
     println!(

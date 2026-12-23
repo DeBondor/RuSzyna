@@ -171,6 +171,9 @@ pub enum VehicleCommand {
     /// The cock of the reservoir of the pantographs: to the main reservoir, or to the small compressor
     /// (`ConnectToMainReservoir`).
     PantographsToMainReservoir { on: bool },
+    /// The preset of the pantographs chosen in the cab of an end, by its place in the `PantographPresets` of the definition.
+    /// Only the choice: the valves are worked by commands of their own.
+    SetPantographPreset { end: End, preset: i32 },
     /// The lights of the compartments.
     CompartmentLightsSwitch { on: bool, scope: Scope },
     /// The off button of the lights of the compartments.

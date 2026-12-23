@@ -414,13 +414,16 @@ random; `run.sh <folder>` has the original run them, and `compare --results <fol
 
 | | trains | the same to the last bit | apart |
 |---|---|---|---|
-| every vehicle, 12 s | 1482 | 1438 | 27 by the dice, 8 with a hand trolley, 3 without numbers in the original, 6 see below |
-| the definitions the original proposes (ST44, SM41, SP32, ST43, SM31), 40 s each | 200 | 193 | 6 by the dice, 1 with a hand trolley |
-| every vehicle with some of its figures changed, some with a generator set, a dynamic brake or a list for the compressor | 1478 | 1407 | 32 by the dice, 7 with a hand trolley, 20 without numbers in the original, 12 see below |
+| every vehicle, 12 s | 1482 | 1438 | 27 by the dice, 8 with a light pair, 3 without numbers in the original, 6 see below |
+| the definitions the original proposes (ST44, SM41, SP32, ST43, SM31), 40 s each | 200 | 193 | 6 by the dice, 1 with a light pair |
+| every vehicle with some of its figures changed, some with a generator set, a dynamic brake or a list for the compressor | 1475 | 1404 | 32 by the dice, 7 with a light pair, 20 without numbers in the original, 12 see below |
 
-The rest: a car without power takes its controller from the vehicle `FindPowered` finds, as in the game, where the program takes the
-first one of the train; a crane on a gauge of 24 m is derailed by the dice in another step; definitions without the revolutions
-of their engine, for which the original crashed twice and once never came to an end.
+They were sorted by what else is apart in them, not each by hand: by the dice means that a coupler broke or the wheels wore out in
+one of the two and not in the other, a light pair is one of a hand trolley or of two cars (see below). The rest: a car without
+power takes its controller from the vehicle `FindPowered` finds, as in the game, where the program takes the first one of the train;
+a crane on a gauge of 24 m is derailed by the dice in another step; and changed definitions which make no sense any more, such as
+an electric unit with a diesel engine. Three more of those are not in the table: the original crashed on two and never came to
+an end with one.
 
 `tests/installation.rs` steps every vehicle of a real installation, first all of them on one line, then each in two trains made by
 the same dice for 10 s, and looks at every number: `RSZ_RANDOM_SEEDS=30` makes that 44 000 trains.
@@ -429,7 +432,7 @@ the same dice for 10 s, and looks at every number: `RSZ_RANDOM_SEEDS=30` makes t
 
 - A hand trolley. The couplers of the original throw a vehicle of 150 kg between two wagons to and fro, farther each time, until
   both go at a million km/h. The forces and the hits of a pair as light as that are held within what a step can take
-  (`couplers::force::light_pair`); every other pair has those of the original.
+  (`light_pair` in `src/couplers/force.rs`), and those of cars coupled with each other; every other pair has those of the original.
 - Where the original divides by nothing and its numbers are lost for the whole train: a definition without the revolutions of its
   engine, without the figures of its motors or without the power of its generator gives no force, a vehicle without brake blocks
   gives nothing to the blending of its train.
@@ -445,11 +448,12 @@ a machine others were working on too:
 
 | | a step of a vehicle | vehicles on one core |
 |---|---|---|
-| an ET22 with 29 wagons at 60 km/h | 0.5 us | 18 000 |
+| an ET22 with 29 wagons at 60 km/h | 0.5 us | 19 000 |
 | the same with physical couplers | 0.7 us | 15 000 |
 | an EU07 with 8 coaches under power | 0.6 us | 16 000 |
-| an Impuls of four cars | 0.9 us | 11 000 |
-| an ST44 with 20 wagons | 0.5 us | 19 000 |
+| an Impuls of four cars | 1.0 us | 10 000 |
+| an ST44 with 20 wagons | 0.5 us | 20 000 |
+| wagons at rest, but not asleep | 0.5 us | 21 000 |
 
 ## What stays as it was
 

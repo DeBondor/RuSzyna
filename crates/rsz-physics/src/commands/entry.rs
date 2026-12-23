@@ -182,6 +182,17 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
             &mut turn.state_mut().electrics.pantograph_air.connected_to_main,
             on,
         ),
+        C::SetPantographPreset { end, preset } => {
+            let presets = &turn.definition().fiz.control.switches.pantograph_presets;
+            let given = usize::try_from(preset).is_ok_and(|preset| preset < presets.chars().count());
+            if !given {
+                return Err(CommandError::OutOfRange("preset of the pantographs".into()));
+            }
+            set(
+                &mut turn.state_mut().electrics.pantograph_circuit.presets[end],
+                preset,
+            )
+        }
         C::CompartmentLightsSwitch { on, scope } => electrics::compartment_lights_switch(turn, on, scope),
         C::CompartmentLightsSwitchOff { on, scope } => {
             electrics::compartment_lights_switch_off(turn, on, scope)

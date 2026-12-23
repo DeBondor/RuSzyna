@@ -238,3 +238,18 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn the_preset_of_the_pantographs_is_kept_for_each_cab() {
+    let (mut rig, ids) = train(1);
+    let choose = |end, preset| C::SetPantographPreset { end, preset };
+    // four of them without any in the definition: 0, 1, 3 and 2
+    assert_eq!(rig.fleet.command(ids[0], choose(End::Rear, 3)), Ok(true));
+    assert_eq!(rig.fleet.command(ids[0], choose(End::Rear, 3)), Ok(false));
+    for preset in [4, -1] {
+        let refused = rig.fleet.command(ids[0], choose(End::Front, preset));
+        assert!(matches!(refused, Err(CommandError::OutOfRange(_))), "{preset}");
+    }
+    let presets = &rig.state(ids[0]).electrics.pantograph_circuit.presets;
+    assert_eq!((presets[End::Front], presets[End::Rear]), (0, 3));
+}
