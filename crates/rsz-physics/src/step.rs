@@ -26,7 +26,7 @@ use crate::fleet::Turn;
 use crate::settings::DerailmentModel;
 use crate::state::VehicleState;
 use crate::types::{Damage, DerailReason, pull_sign, sign};
-use crate::{air, collisions, doors, electrics, offtrack, road, security, traction};
+use crate::{air, cab, collisions, doors, electrics, offtrack, road, security, traction};
 
 /// The forces on a vehicle for the next movement (`ComputeTotalForce`). A vehicle at rest gets none and is not to be moved:
 /// see [`crate::body::state::BodyState::awake`].
@@ -449,7 +449,7 @@ pub fn compute_movement_shared(turn: &mut Turn<'_, '_>, dt: f64) {
     }
     brakes.anti_slip_timer += dt;
     doors::update_doors(turn, dt);
-    // the original steps an interpreter of a controller's program here, which no vehicle gives one
+    cab::plc::update_plc(turn, dt);
 
     for line in [
         Couplings::HIGH_VOLTAGE,

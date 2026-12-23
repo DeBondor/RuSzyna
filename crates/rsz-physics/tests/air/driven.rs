@@ -102,12 +102,22 @@ impl Driven {
         let air = &state.electrics.pantograph_air;
         let emu = self.train.vehicle(at).definition().train_kind() == TrainKind::Emu;
         if air.pressure < if emu { 2.6 } else { 3.6 } {
-            if !self.train.vehicle(at).definition().fiz.control.starts.pantograph_auto_valve {
-                self.train.command(at, C::PantographsToMainReservoir { on: false });
+            if !self
+                .train
+                .vehicle(at)
+                .definition()
+                .fiz
+                .control
+                .starts
+                .pantograph_auto_valve
+            {
+                self.train
+                    .command(at, C::PantographsToMainReservoir { on: false });
             }
             self.train.command(at, C::PantographCompressorSwitch { on: true });
         } else if !air.connected_to_main || air.pressure <= state.air.main_pipe.pressure {
-            self.train.command(at, C::PantographCompressorSwitch { on: false });
+            self.train
+                .command(at, C::PantographCompressorSwitch { on: false });
         }
         self.cab(C::OperatePantographsValve {
             operation: Operation::Enable,
@@ -155,7 +165,14 @@ impl Driven {
                 scope: WHOLE,
             });
             self.cab(C::CabActivisation { enforce: false });
-            let blocked = self.train.vehicle(self.engine).definition().fiz.control.starts.pantographs_require_line_breaker;
+            let blocked = self
+                .train
+                .vehicle(self.engine)
+                .definition()
+                .fiz
+                .control
+                .starts
+                .pantographs_require_line_breaker;
             if blocked && !self.train.state(self.engine).traction.main.line_breaker.closed {
                 // they rise only through the closed line breaker, which closes without their voltage
                 self.forward();
@@ -164,10 +181,25 @@ impl Driven {
             if collector {
                 self.raise_pantographs();
             }
-            let least = self.train.vehicle(self.engine).definition().fiz.power.engine.collector();
+            let least = self
+                .train
+                .vehicle(self.engine)
+                .definition()
+                .fiz
+                .power
+                .engine
+                .collector();
             let least = least.map_or(0.0, |collector| collector.min_voltage);
-            let own = self.train.state(self.engine).electrics.pantograph_circuit.supply_voltage;
-            let supply = self.train.turn(self.engine, |turn| trainset_high_voltage(turn)).max(own);
+            let own = self
+                .train
+                .state(self.engine)
+                .electrics
+                .pantograph_circuit
+                .supply_voltage;
+            let supply = self
+                .train
+                .turn(self.engine, |turn| trainset_high_voltage(turn))
+                .max(own);
             if !collector || supply > least {
                 self.forward();
                 if self.train.state(self.engine).traction.main.line_breaker.closed {
@@ -190,7 +222,11 @@ impl Driven {
             }
         }
         let main = &self.train.state(self.engine).traction.main;
-        panic!("it didn't get ready: {main:?} {:#?} pipe {}", self.train.state(self.pantographs).electrics, self.train.air(self.engine).main_pipe.pressure);
+        panic!(
+            "it didn't get ready: {main:?} {:#?} pipe {}",
+            self.train.state(self.pantographs).electrics,
+            self.train.air(self.engine).main_pipe.pressure
+        );
     }
 
     /// Lets every brake go the driver has a hand on, and those of the vehicles behind him.

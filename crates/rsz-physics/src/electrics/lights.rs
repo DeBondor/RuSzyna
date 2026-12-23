@@ -15,7 +15,9 @@ use crate::types::Scope;
 
 /// The lights of the compartments.
 pub fn lights_check(turn: &mut Turn<'_, '_>, _dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let electrics = &mut state.electrics;
     let low_voltage = &electrics.low_voltage;
     let lights = &mut electrics.lights;
@@ -82,7 +84,9 @@ pub fn dimmer_position(definition: &VehicleDefinition, state: &VehicleState) -> 
 
 /// [`crate::VehicleCommand::StepDimmerPosition`]. Past its ends a dimmer which goes round comes to the other one.
 pub fn step_dimmer_position(turn: &mut Turn<'_, '_>, step: i32) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let Some(last) = last_dimmer(definition) else {
         return Ok(false);
     };

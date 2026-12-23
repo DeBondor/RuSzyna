@@ -64,7 +64,9 @@ fn the_voltage_goes_by_the_limiting_characteristic_the_revolutions_and_the_excit
 #[test]
 #[ignore = "needs the C++ sources"]
 fn the_groups_on_the_alternator_are_those_of_the_physics_model() {
-    let Some(definition) = proposed("sp32_v1", "sp32") else { return };
+    let Some(definition) = proposed("sp32_v1", "sp32") else {
+        return;
+    };
     let config = circuit(&definition);
     // the share of the excitation, the speed [km/h], the stage, the revolutions of the engine; then what the model gives,
     // steady: the current of a motor [A], the voltage of the alternator [V] and the moment of a motor [N m]
@@ -96,7 +98,12 @@ fn the_groups_on_the_alternator_are_those_of_the_physics_model() {
             rpm,
             excitation,
         };
-        let result = state.update(&config.motors.groups, &motor_of(&config.motors.motor), &input, &source);
+        let result = state.update(
+            &config.motors.groups,
+            &motor_of(&config.motors.motor),
+            &input,
+            &source,
+        );
         approx(state.currents[0], current, 0.005);
         approx(state.currents[1], state.currents[0], 1.2e-5);
         approx(result.current, 2.0 * current, 0.005);

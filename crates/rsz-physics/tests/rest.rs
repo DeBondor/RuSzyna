@@ -30,9 +30,11 @@ mod derailments;
 mod doors;
 #[path = "rest/loads.rs"]
 mod loads;
+#[path = "rest/pushing.rs"]
+mod pushing;
 #[path = "rest/reference.rs"]
 mod reference;
 #[path = "rest/road.rs"]
 mod road;
-#[path = "rest/tmp.rs"]
-mod tmp;
+#[path = "rest/wrecks.rs"]
+mod wrecks;

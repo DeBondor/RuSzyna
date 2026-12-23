@@ -58,7 +58,9 @@ fn the_lamp_is_lit_for_locked_doors_blinks_for_released_ones_and_is_dark_for_ope
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_unit_with_permits_is_locked_released_and_open_in_any_of_its_cars() {
-    let Some(mut unit) = started(&["elf_v1/21we-a", "elf_v1/21we-b", "elf_v1/21we-c"]) else { return };
+    let Some(mut unit) = started(&["elf_v1/21we-a", "elf_v1/21we-b", "elf_v1/21we-c"]) else {
+        return;
+    };
     // closed with no permit: no door can be opened
     for index in 0..3 {
         assert_eq!(closure(&unit.train, index), DoorClosure::Locked);
@@ -91,7 +93,17 @@ fn a_unit_with_permits_is_locked_released_and_open_in_any_of_its_cars() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_doors_of_a_unit_without_permits_are_released_at_a_standstill() {
-    let Some(mut unit) = started(&["en57_v1/5bgaiii_led_spot", "en57_v1/6ba_840", "en57_v1/5bgb"]) else { return };
+    let cars = ["en57_v1/5bgaiii_led_spot", "en57_v1/6ba_840", "en57_v1/5bgb"];
+    let Some(mut unit) = Driven::new(&cars, 0.0) else {
+        return;
+    };
+    // its doors need no more than the battery and a cab, and these three cars make no unit which could run
+    unit.cab(C::BatterySwitch {
+        on: true,
+        scope: Scope::Consist,
+    });
+    assert!(unit.cab(C::CabActivisation { enforce: false }));
+    unit.drive(5);
     let needs = |unit: &Driven, index: usize| unit.train.vehicle(index).definition().fiz.doors.permit_needed;
     assert!(!needs(&unit, 0) && needs(&unit, 1));
     // the door lock engages only once the train runs, till then the end cars' doors can be opened
@@ -109,7 +121,9 @@ fn the_doors_of_a_unit_without_permits_are_released_at_a_standstill() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_locomotive_has_no_doors_to_signal_its_coach_does() {
-    let Some(mut train) = started(&["4e_v1/4e", "bdhpumn_v3/bdhpumn"]) else { return };
+    let Some(mut train) = started(&["4e_v1/4e", "bdhpumn_v3/bdhpumn"]) else {
+        return;
+    };
     assert_eq!(closure(&train.train, 0), DoorClosure::None);
     train.cab(permit(Side::Right, true));
     train.cab(operate(Side::Right, true, Scope::Consist));
@@ -131,9 +145,20 @@ fn without_the_signalling_the_lamp_shows_the_lock_of_the_vehicles_own_doors() {
         let mut state = train.state(0).clone();
         for locked in [true, false] {
             state.doors.locked = locked;
-            for (consist, lit) in STATES.into_iter().flat_map(|state| [(state, true), (state, false)]) {
-                let wanted = if signalled { door_closure_lamp(consist, lit) } else { locked };
-                assert_eq!(door_closure_lamp_lit(definition, &state, consist, lit), wanted, "{consist:?}");
+            for (consist, lit) in STATES
+                .into_iter()
+                .flat_map(|state| [(state, true), (state, false)])
+            {
+                let wanted = if signalled {
+                    door_closure_lamp(consist, lit)
+                } else {
+                    locked
+                };
+                assert_eq!(
+                    door_closure_lamp_lit(definition, &state, consist, lit),
+                    wanted,
+                    "{consist:?}"
+                );
             }
         }
     }

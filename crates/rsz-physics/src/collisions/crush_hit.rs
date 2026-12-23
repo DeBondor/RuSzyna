@@ -74,8 +74,7 @@ impl Side {
 /// Off the rails it sits lower, unless it got off them climbing onto another vehicle: then this end of it is up there or still on
 /// its bogie on the rails.
 fn sits_lower(state: &VehicleState) -> bool {
-    state.body.damage.has(Damage::DERAILED)
-        && state.derailment.collision != DerailReason::CollisionOverride
+    state.body.damage.has(Damage::DERAILED) && state.derailment.collision != DerailReason::CollisionOverride
 }
 
 /// The steel parts of both ends in series \[N/m\] (`steel_stiffness`).
@@ -284,7 +283,10 @@ pub(super) fn crush_hit(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> bool {
     let Some(result) = result else {
         // the steel takes it, the hit of the original follows; its peak, under the force an end gives at, for the push off the
         // track
-        let weaker = first.curve.force(first.crush).min(second.curve.force(second.crush));
+        let weaker = first
+            .curve
+            .force(first.crush)
+            .min(second.curve.force(second.crush));
         let peak = (springs + impact_force(closing, input.stiffness, mass, other_mass)).min(weaker);
         let duration = dt.min((1.0 + input.restitution) * (reduced / input.stiffness).sqrt());
         both(turn, end, pair, |coupler| record_hit(coupler, peak, duration));
@@ -318,9 +320,7 @@ pub(super) fn crush_hit(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> bool {
     };
     let crush1 = deepen(turn, &own, result.crush1, &hit, far.id);
     let crush2 = turn
-        .on(far.id, |other| {
-            deepen(other, &far, result.crush2, &hit, own.id)
-        })
+        .on(far.id, |other| deepen(other, &far, result.crush2, &hit, own.id))
         .unwrap_or(far.crush);
     tear_draw_gear(turn, end, &far, crush1, crush2);
 

@@ -37,7 +37,9 @@ impl Drive {
 
 /// The pantographs go up and down with their valves.
 pub fn pantographs_check(turn: &mut Turn<'_, '_>, _dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let starts = &definition.fiz.control.starts;
     let electrics = &mut state.electrics;
     let low_voltage = electrics.low_voltage.is_available();
@@ -95,7 +97,9 @@ pub fn operate_pantographs_valve(
     operation: Operation,
     scope: Scope,
 ) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     if has_pantographs(definition) {
         operate(&mut state.electrics.pantograph_air.valve, operation);
     }
@@ -111,7 +115,9 @@ pub fn operate_pantograph_valve(
     operation: Operation,
     scope: Scope,
 ) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     if has_pantographs(definition) {
         operate(&mut state.electrics.pantographs[end].valve, operation);
     }
@@ -127,6 +133,11 @@ pub fn operate_pantograph_valve(
 pub fn drop_all_pantographs(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> CommandResult {
     let circuit = &mut turn.state_mut().electrics.pantograph_circuit;
     let before = std::mem::replace(&mut circuit.all_down, on);
-    notify(turn, scope, WireCommand::PantographsAllDown, f64::from(u8::from(on)));
+    notify(
+        turn,
+        scope,
+        WireCommand::PantographsAllDown,
+        f64::from(u8::from(on)),
+    );
     Ok(on != before)
 }

@@ -83,8 +83,7 @@ fn rated_emf(config: &CompoundGenerator, excitation: f64) -> f64 {
         return max(curve_value(curve, max(excitation, 0.0)) + turned, 0.0);
     }
     let magnitude = excitation.abs();
-    let rise =
-        config.emf_saturation * math::tanh(magnitude / config.emf_knee) + config.emf_slope * magnitude;
+    let rise = config.emf_saturation * math::tanh(magnitude / config.emf_knee) + config.emf_slope * magnitude;
     // the series winding stronger than the others turns the field round against the residual one
     if excitation >= 0.0 {
         config.emf_residual + rise
@@ -109,7 +108,10 @@ fn constant_loss(config: &CompoundGenerator, generator_rpm: f64) -> f64 {
 }
 
 fn speed_share_of_losses(config: &CompoundGenerator, generator_rpm: f64) -> f64 {
-    math::pow(max(generator_rpm, 0.0) / config.rated_speed, CONSTANT_LOSS_EXPONENT)
+    math::pow(
+        max(generator_rpm, 0.0) / config.rated_speed,
+        CONSTANT_LOSS_EXPONENT,
+    )
 }
 
 impl CompoundGeneratorState {
@@ -135,7 +137,13 @@ impl CompoundGeneratorState {
         };
         let winding = config.shunt_winding_resistance * (COPPER_ZERO + temperature)
             / (COPPER_ZERO + REFERENCE_TEMPERATURE);
-        config.shunt_resistance + winding + if excited { 0.0 } else { config.shunt_open_resistance }
+        config.shunt_resistance
+            + winding
+            + if excited {
+                0.0
+            } else {
+                config.shunt_open_resistance
+            }
     }
 
     /// The resistance of the series winding \[ohm\] at its temperature now.
@@ -147,8 +155,8 @@ impl CompoundGeneratorState {
     fn update_shunt(&mut self, config: &CompoundGenerator, excited: bool, terminal_voltage: f64, dt: f64) {
         let shunt = self.shunt_circuit_resistance(config, excited);
         if shunt > 0.0 {
-            self.shunt_current += (max(terminal_voltage, 0.0) / shunt - self.shunt_current) * dt
-                / (config.shunt_time + dt);
+            self.shunt_current +=
+                (max(terminal_voltage, 0.0) / shunt - self.shunt_current) * dt / (config.shunt_time + dt);
         }
     }
 
@@ -168,7 +176,12 @@ impl CompoundGeneratorState {
                 1e-6,
             );
             // implicit: the winding and its damping resistor together behind the external resistance
-            let conductance = 1.0 / external + if damped { 1.0 / config.damping_resistance } else { 0.0 };
+            let conductance = 1.0 / external
+                + if damped {
+                    1.0 / config.damping_resistance
+                } else {
+                    0.0
+                };
             (inductance / dt * self.field_current + input.supply_voltage / external / conductance)
                 / (inductance / dt + winding + 1.0 / conductance)
         } else if damped {
@@ -196,8 +209,8 @@ impl CompoundGeneratorState {
         let winding = self.field_winding_resistance(config);
         // implicit, steady with any step; the time of the winding stays as its resistance grows with the temperature
         let inductance = config.field_time * winding;
-        self.field_current = (inductance / dt * self.field_current + max(exciter_voltage, 0.0))
-            / (inductance / dt + winding);
+        self.field_current =
+            (inductance / dt * self.field_current + max(exciter_voltage, 0.0)) / (inductance / dt + winding);
         self.update_shunt(config, excited, terminal_voltage, dt);
     }
 
@@ -238,7 +251,11 @@ impl CompoundGeneratorState {
     ) -> f64 {
         self.emf(config, generator_rpm, armature_current)
             - self.armature_resistance(config) * armature_current
-            - if armature_current > 0.0 { config.brush_drop } else { 0.0 }
+            - if armature_current > 0.0 {
+                config.brush_drop
+            } else {
+                0.0
+            }
     }
 
     /// The losses of the iron and the bearings \[W\] by the electromotive force, `GeneratorIronLoss:`.
@@ -247,8 +264,10 @@ impl CompoundGeneratorState {
         if curve.len() < 2 {
             return 0.0;
         }
-        curve_value(curve, rated_emf(config, self.excitation(config, armature_current)))
-            * speed_share_of_losses(config, generator_rpm)
+        curve_value(
+            curve,
+            rated_emf(config, self.excitation(config, armature_current)),
+        ) * speed_share_of_losses(config, generator_rpm)
     }
 
     /// The power the generator takes from the shaft of the engine \[W\], giving the current at the revolutions of the
@@ -273,10 +292,12 @@ impl CompoundGeneratorState {
         // the winding which heats the armature: with HeatRes its own, growing with its temperature, the continuous rating
         // reaching TempRise over the air of 20 deg C
         let (heating, rated) = if config.heat_resistance > 0.0 {
-            let at = |temperature: f64| {
-                config.heat_resistance * (COPPER_ZERO + temperature) / (COPPER_ZERO + REFERENCE_TEMPERATURE)
-            };
-            (at(self.temperature), at(REFERENCE_TEMPERATURE + config.temperature_rise))
+            // the sums in the order of the original, or the last bit differs
+            let reference = COPPER_ZERO + REFERENCE_TEMPERATURE;
+            (
+                config.heat_resistance * (COPPER_ZERO + self.temperature) / reference,
+                config.heat_resistance * (reference + config.temperature_rise) / reference,
+            )
         } else {
             (config.armature_resistance, config.armature_resistance)
         };
@@ -344,8 +365,16 @@ mod tests {
     #[test]
     fn the_first_positions_leave_their_resistors_in() {
         let config = config();
-        for (position, all_groups, resistance) in [(1, true, 57.0), (2, true, 27.0), (3, true, 12.0), (3, false, 19.0)] {
-            assert_eq!(external_resistance(&config, 10.0, position, all_groups), resistance);
+        for (position, all_groups, resistance) in [
+            (1, true, 57.0),
+            (2, true, 27.0),
+            (3, true, 12.0),
+            (3, false, 19.0),
+        ] {
+            assert_eq!(
+                external_resistance(&config, 10.0, position, all_groups),
+                resistance
+            );
         }
         assert_eq!(supply_voltage(&config, 250.0), 85.0);
         assert_eq!(supply_voltage(&config, 900.0), 170.0);
@@ -395,7 +424,9 @@ mod tests {
             generator: &state,
             rpm: 900.0,
         };
-        assert!(source.voltage(2000.0) < source.voltage(1000.0) && source.voltage(1000.0) < source.open_voltage());
+        assert!(
+            source.voltage(2000.0) < source.voltage(1000.0) && source.voltage(1000.0) < source.open_voltage()
+        );
         for current in [500.0, 1500.0, 2500.0] {
             let slope = (source.voltage(current + 0.5) - source.voltage(current - 0.5)) / 1.0;
             assert!((slope - source.slope(current)).abs() < 1e-5, "at {current} A");

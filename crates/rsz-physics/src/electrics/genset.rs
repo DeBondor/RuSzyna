@@ -188,7 +188,9 @@ impl Genset {
 
 /// The generator set of a dual-mode vehicle.
 pub fn genset_check(turn: &mut Turn<'_, '_>, dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let Some(fitted) = definition
         .fiz
         .power
@@ -237,7 +239,12 @@ pub fn genset_check(turn: &mut Turn<'_, '_>, dt: f64) {
 
     // at the most one of the two: the set which lost its fuel doesn't run on to burn any
     if lost_fuel || ran_dry {
-        turn.message(MessageKind::Fault, "physics.electrics.genset_out_of_fuel", &[], None);
+        turn.message(
+            MessageKind::Fault,
+            "physics.electrics.genset_out_of_fuel",
+            &[],
+            None,
+        );
     }
     if active != was_active {
         let key = if active {
@@ -252,7 +259,9 @@ pub fn genset_check(turn: &mut Turn<'_, '_>, dt: f64) {
 /// [`crate::VehicleCommand::GensetSwitch`]. One which starts by itself ignores it, but the command goes on to the vehicles
 /// behind.
 pub fn genset_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let genset = &mut state.electrics.genset;
     let before = genset.enabled;
     if definition.fiz.control.starts.genset != Start::Automatic {
@@ -264,7 +273,9 @@ pub fn genset_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> Command
 
 /// [`crate::VehicleCommand::GensetFuel`]: the fuel in the tank, as a scenery sets it. False without a tank.
 pub fn genset_fuel(turn: &mut Turn<'_, '_>, litres: f64) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let capacity = definition
         .fiz
         .power

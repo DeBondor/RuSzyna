@@ -49,7 +49,14 @@ fn motor() -> SeriesMotor {
 }
 
 /// One case of the grid: 8 steps, each printed.
-fn run_case(config: &fiz::MotorGroups, closed: usize, stage: i32, speed: f64, blowers: bool, print: &mut Fingerprint) {
+fn run_case(
+    config: &fiz::MotorGroups,
+    closed: usize,
+    stage: i32,
+    speed: f64,
+    blowers: bool,
+    print: &mut Fingerprint,
+) {
     let motor = motor();
     let mut input = MotorGroupsInputs {
         closed: std::array::from_fn(|group| (closed >> group) & 1 != 0),
@@ -75,7 +82,10 @@ fn run_case(config: &fiz::MotorGroups, closed: usize, stage: i32, speed: f64, bl
             print.add(state.slip_voltages[group]);
             print.add_flag(state.tripped[group]);
         }
-        state.temperatures.iter().for_each(|temperature| print.add(*temperature));
+        state
+            .temperatures
+            .iter()
+            .for_each(|temperature| print.add(*temperature));
         print.add(state.voltage);
     }
 }
@@ -128,9 +138,15 @@ fn no_groups_or_no_time_does_nothing() {
         in_series: 2,
         ..Default::default()
     };
-    assert_eq!(state.update(&none, &motor(), &input, &LinearSource), MotorGroupsResult::default());
+    assert_eq!(
+        state.update(&none, &motor(), &input, &LinearSource),
+        MotorGroupsResult::default()
+    );
     let still = MotorGroupsInputs { dt: 0.0, ..input };
-    assert_eq!(state.update(&two, &motor(), &still, &LinearSource), MotorGroupsResult::default());
+    assert_eq!(
+        state.update(&two, &motor(), &still, &LinearSource),
+        MotorGroupsResult::default()
+    );
     assert_eq!(state, MotorGroupsState::default());
 }
 
@@ -205,9 +221,14 @@ fn the_groups_take_a_motor_of_each_bogie_in_turn_unless_told_otherwise() {
         field_shares: vec![1.0, 0.6, 0.4],
         ..Default::default()
     };
-    let all = |config: &fiz::MotorGroups| [0, 1, 2].map(|group| [0, 1].map(|place| motor_index(config, group, place)));
+    let all = |config: &fiz::MotorGroups| {
+        [0, 1, 2].map(|group| [0, 1].map(|place| motor_index(config, group, place)))
+    };
     assert_eq!(all(&config), [[0, 3], [1, 4], [2, 5]]);
     config.by_bogie = true;
     assert_eq!(all(&config), [[0, 1], [2, 3], [4, 5]]);
-    assert_eq!([-1, 0, 1, 2, 5].map(|stage| field_share(&config, stage)), [1.0, 1.0, 0.6, 0.4, 0.4]);
+    assert_eq!(
+        [-1, 0, 1, 2, 5].map(|stage| field_share(&config, stage)),
+        [1.0, 1.0, 0.6, 0.4, 0.4]
+    );
 }

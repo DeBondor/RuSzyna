@@ -21,7 +21,11 @@ fn text(delay: f64) -> Text {
         .set("Brake:", "CompressorSpeed", 0.01)
         .set("Brake:", "CompressorPower", "Main")
         .set("Cntrl.", "CompressorStart", "Automatic");
-    if delay > 0.0 { text.set("Brake:", "CompressorStartDelay", delay) } else { text }
+    if delay > 0.0 {
+        text.set("Brake:", "CompressorStartDelay", delay)
+    } else {
+        text
+    }
 }
 
 fn put_down(text: &Text) -> Train {

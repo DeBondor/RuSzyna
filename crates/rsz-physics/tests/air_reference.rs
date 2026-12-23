@@ -74,7 +74,9 @@ const COLUMNS: &[Column] = &[
     ("brakes.distributor.UniversalFlag", |v| {
         f64::from(v.state.air.brakes.distributor.base().buttons.bits())
     }),
-    ("brakes.cylinderPressure", |v| v.state.air.brakes.cylinder_pressure),
+    ("brakes.cylinderPressure", |v| {
+        v.state.air.brakes.cylinder_pressure
+    }),
     ("brakes.cylinderPressureRate", |v| {
         v.state.air.brakes.cylinder_pressure_rate
     }),
@@ -317,6 +319,10 @@ fn a_train_with_its_locomotive_in_the_middle_in_long_steps() {
     // the average pressure of the pipe is worked out for all drivers before any vehicle moves, as the game does it with
     // physics.parallelupdate; the program of the reference takes it as the vehicles before that of the driver have moved
     let average = "brakes.equivalentPipePressure";
-    let columns: Vec<Column> = COLUMNS.iter().filter(|(name, _)| *name != average).copied().collect();
+    let columns: Vec<Column> = COLUMNS
+        .iter()
+        .filter(|(name, _)| *name != average)
+        .copied()
+        .collect();
     as_the_original_in("air_order", LONG_TRAIN, &columns);
 }

@@ -112,6 +112,8 @@ unported! {
 }
 
 #[cfg(test)]
+mod ground_tests;
+#[cfg(test)]
 mod meeting_tests;
 #[cfg(test)]
 mod motion_tests;

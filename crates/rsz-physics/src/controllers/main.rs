@@ -58,7 +58,9 @@ pub(super) fn increase(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
     send_positions(turn);
     // The time of the contactors starts anew only when it had run out: holding the key down would otherwise keep them where
     // they are.
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let delays = positions::delays(definition, state);
     let contactors = &mut state.traction.main.contactors;
     let restart = if state.controllers.waits_on_first {
@@ -98,7 +100,9 @@ pub(super) fn decrease(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
         return false;
     }
     send_positions(turn);
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let delays = positions::delays(definition, state);
     let contactors = &mut state.traction.main.contactors;
     let restart = if state.controllers.waits_on_first {
@@ -116,7 +120,9 @@ pub(super) fn decrease(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
 pub(super) fn send_positions(turn: &mut Turn<'_, '_>) {
     // The field is let go where the master controller locks it, such as from the last position in series on to the first
     // ones in parallel, which have resistors.
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     positions::check_second_lock(definition, state);
     send_both(turn);
 }
@@ -134,7 +140,9 @@ pub(super) fn send_both(turn: &mut Turn<'_, '_>) {
 }
 
 fn push(turn: &mut Turn<'_, '_>, strength: i32) -> bool {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     add_pulse_force(definition, state, strength)
 }
 
@@ -232,7 +240,9 @@ fn increase_series(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
         while on_resistors(turn) && increase(turn, 1) {}
         // the original tells it as no move, though each of its notches was one
     } else {
-        let Own { definition, state, .. } = turn.own();
+        let Own {
+            definition, state, ..
+        } = turn.own();
         state.controllers.main += 1;
         moved = true;
         // with the high threshold of the overload relay an ET42 doesn't go over to the parallel connection
@@ -286,7 +296,9 @@ fn increase_diesel(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
     } else {
         turn.state_mut().controllers.main += 1;
     }
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     state.air.supply.compressor.allowed = positions::power_position(definition, state) > 0;
     true
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_traction.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_traction.cpp, tests/unit/test_cab.cpp
 //! The locomotives and the units of the game with their trains, by their definitions in the tests of the original.
 
 use std::path::Path;
@@ -11,7 +11,8 @@ use super::approx;
 use super::train::{Train, WIRE};
 use crate::commands::VehicleCommand as C;
 use crate::controllers::originals::Original;
-use crate::traction::overload_relay_high_threshold;
+use crate::traction::switches::dynamic_brake_available;
+use crate::traction::{dynamic_brake_ratio, overload_relay_high_threshold};
 
 /// A coach of 48 t.
 const COACH: &str = "bdhpumn_v3/bdhpumn";
@@ -36,7 +37,9 @@ fn all_vehicles() -> Vec<String> {
             }
         }
     }
-    let Some(sources) = std::env::var_os("RSZ_CPP_DIR") else { return Vec::new() };
+    let Some(sources) = std::env::var_os("RSZ_CPP_DIR") else {
+        return Vec::new();
+    };
     let root = Path::new(&sources).join("tests/unit/data/fiz");
     let mut found = Vec::new();
     add(&root, &root, &mut found);
@@ -117,7 +120,10 @@ fn every_vehicle_with_a_drive_starts_goes_to_full_power_and_is_braked_to_a_stop(
             .chunks(share)
             .map(|paths| scope.spawn(|| paths.iter().filter_map(|path| cycle(path)).collect::<Vec<_>>()))
             .collect();
-        workers.into_iter().flat_map(|worker| worker.join().expect("a run")).collect()
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().expect("a run"))
+            .collect()
     });
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -132,7 +138,9 @@ fn the_line_breaker_opens_with_the_wire_lost_and_with_too_high_a_voltage() {
         vec!["et42_v2/112e-a", "et42_v2/112e-b", COACH],
         vec!["e186_v2/eu47", COACH],
     ] {
-        let Some(mut train) = train(&paths, 0.0) else { return };
+        let Some(mut train) = train(&paths, 0.0) else {
+            return;
+        };
         train.start_up();
         train.get_going();
         train.full_power(10);
@@ -146,11 +154,18 @@ fn the_line_breaker_opens_with_the_wire_lost_and_with_too_high_a_voltage() {
         train.notch_back(0);
         train.start_up();
         train.full_power(5);
-        let collector = train.definition().fiz.power.engine.collector().expect("a collector").clone();
+        let collector = train
+            .definition()
+            .fiz
+            .power
+            .engine
+            .collector()
+            .expect("a collector")
+            .clone();
         train.rig.voltage = collector.max_voltage + 300.0;
         train.wait(5);
-        let holds = train.definition().engine() == EngineKind::ElectricSeriesMotor
-            && !collector.overvoltage_relay;
+        let holds =
+            train.definition().engine() == EngineKind::ElectricSeriesMotor && !collector.overvoltage_relay;
         assert_eq!(closed(&train), holds, "{paths:?}");
     }
 }
@@ -161,7 +176,9 @@ fn the_et42_at_the_high_current_setting_and_its_switched_electrodynamic_brake() 
     for high in [false, true] {
         let wagon = "3wl_v2/3wl";
         let paths = ["et42_v2/112e-a", "et42_v2/112e-b", wagon, wagon, wagon];
-        let Some(mut train) = train(&paths, 0.0) else { return };
+        let Some(mut train) = train(&paths, 0.0) else {
+            return;
+        };
         train.start_up();
         assert_eq!(train.command(C::CurrentSwitch { on: high }), high);
         // the relay takes the setting at the next step, with the controller at zero
@@ -175,7 +192,14 @@ fn the_et42_at_the_high_current_setting_and_its_switched_electrodynamic_brake() 
         let row = &train.definition().fiz.series.resistors[train.engine().controllers.main as usize];
         assert_eq!(row.branches > 1, !high);
         let speed = train.engine().body.speed;
-        assert!(if high { speed > 30.0 && speed < 50.0 } else { speed > 90.0 && speed < 110.0 }, "{speed}");
+        assert!(
+            if high {
+                speed > 30.0 && speed < 50.0
+            } else {
+                speed > 90.0 && speed < 110.0
+            },
+            "{speed}"
+        );
         while train.command(C::DecMainCtrl { speed: 2 }) {}
         train.wait(2);
         assert!(train.command(C::DynamicBrakeSwitch { on: true }));
@@ -185,7 +209,12 @@ fn the_et42_at_the_high_current_setting_and_its_switched_electrodynamic_brake() 
         // over 300 A at the first position and the overload relay trips, leaving the train to roll; from that of the high one,
         // under 40 km/h, the brake stops the train.
         assert_eq!(train.engine().traction.fuse_blown, !high);
-        assert_eq!(train.engine().body.speed < 1e-5, high, "{}", train.engine().body.speed);
+        assert_eq!(
+            train.engine().body.speed < 1e-5,
+            high,
+            "{}",
+            train.engine().body.speed
+        );
     }
 }
 
@@ -202,12 +231,18 @@ fn the_relays_of_field_shunting_at_full_power_and_notched_back() {
         ("su45_v2/301d", 45, [3, 2, 0, 0]),
         ("su46_v2/303d", 46, [4, 2, 0, 0]),
     ] {
-        let Some(mut train) = train(&[path, COACH], 0.0) else { return };
+        let Some(mut train) = train(&[path, COACH], 0.0) else {
+            return;
+        };
         train.start_up();
         assert_eq!(train.definition().fiz.diesel_electric.relay_type, kind);
         train.get_going();
         train.full_power(120);
-        assert_eq!(train.engine().controllers.second, train.definition().fiz.control.second_positions, "{path}");
+        assert_eq!(
+            train.engine().controllers.second,
+            train.definition().fiz.control.second_positions,
+            "{path}"
+        );
         for (position, stage) in [11, 10, 7, 3].into_iter().zip(stages) {
             train.notch_back(position);
             train.wait(15);
@@ -222,7 +257,9 @@ fn the_stages_of_the_electrodynamic_brake_of_the_ew58_by_the_positions_of_its_ha
     // The positions 1 to 5 of the FVE408 give the strength of the ep brake, whose whole part is the stage of the brake of the
     // motors: 1, 1, 2, 3, 3; over 100 km/h the motors brake at the first stage alone.
     let paths = ["ew58_v1/ew58-sa", "ew58_v1/ew58-d", "ew58_v1/ew58-sb"];
-    let Some(mut train) = train(&paths, 115.0) else { return };
+    let Some(mut train) = train(&paths, 115.0) else {
+        return;
+    };
     train.start_up();
     for (position, stage) in [(1, 1), (3, 2), (4, 3), (2, 1), (5, 3)] {
         train.cab(C::BrakeLevelSet {
@@ -243,7 +280,11 @@ fn the_stages_of_the_electrodynamic_brake_of_the_ew58_by_the_positions_of_its_ha
 #[test]
 #[ignore = "needs the C++ sources"]
 fn the_eu47_holds_a_speed_and_brakes_by_its_motors() {
-    let Some(mut train) = train(&["e186_v2/eu47", COACH, COACH], 0.0) else { return };
+    let Some(mut train) = train(&["e186_v2/eu47", COACH, COACH], 0.0) else {
+        return;
+    };
+    // With the blending, as in the game, the motors would brake the train down to a lower speed: the scenario `traction_speed`.
+    train.blended = false;
     train.start_up();
     train.get_going();
     // the second controller sets the speed to hold: position 2 keeps the one set, 3 raises it by 10 km/h every SpeedCtrlDelay,
@@ -261,8 +302,8 @@ fn the_eu47_holds_a_speed_and_brakes_by_its_motors() {
     train.wait(60);
     approx(train.engine().body.speed, 60.0, 0.01);
     train.command(C::DecScndCtrl { speed: 1 });
-    train.wait(1);
-    train.run_on(0.5);
+    // the original asks for 1.5 s and gets whole seconds, 2 of them
+    train.wait(2);
     train.command(C::IncScndCtrl { speed: 1 });
     train.wait(1);
     approx(held(&train), 20.0, 1e-5);
@@ -287,7 +328,14 @@ fn the_eu47_holds_a_speed_and_brakes_by_its_motors() {
     train.wait(10);
     // braking back into the wire: at its usual voltage, and at its highest, over MaxV of the drive, where it lets less of the
     // current go back
-    let highest = train.definition().fiz.power.engine.collector().expect("a collector").max_voltage;
+    let highest = train
+        .definition()
+        .fiz
+        .power
+        .engine
+        .collector()
+        .expect("a collector")
+        .max_voltage;
     for voltage in [WIRE, highest + 100.0] {
         train.rig.voltage = voltage;
         train.handle_to(HandlePosition::FullService);
@@ -305,4 +353,47 @@ fn the_eu47_holds_a_speed_and_brakes_by_its_motors() {
     });
     train.wait(5);
     approx(train.engine().traction.motor_current, 0.0, 1e-5);
+}
+
+#[test]
+#[ignore = "needs the C++ sources"]
+fn an_electrodynamic_brake_with_a_lever_of_its_own_leaves_the_local_brake_to_the_air() {
+    // none of the vehicles of the game has one yet (SplitEDPneumaticBrake)
+    let Some(eu47) = Original::fiz("e186_v2/eu47") else {
+        return;
+    };
+    let coach = Original::fiz(COACH).expect("the coach").definition();
+    let mut train = Train::new(&[eu47.definition(), coach.clone()], 100.0);
+    assert!(!train.command(C::IncDynamicBrakeLevel { speed: 1.0 }));
+    assert_eq!(train.turn(dynamic_brake_ratio), 0.0);
+
+    let split = eu47.set("Cntrl", "SplitEDPneumaticBrake", "Yes").definition();
+    assert!(split.fiz.brakes.dynamic.split_from_pneumatic);
+    let mut train = Train::new(&[split, coach], 100.0);
+    train.start_up();
+    assert_eq!(train.definition().fiz.brakes.dynamic.controller_positions, 10);
+    assert!(dynamic_brake_available(train.definition(), train.engine()));
+    for _ in 0..5 {
+        assert!(train.command(C::IncDynamicBrakeLevel { speed: 1.0 }));
+    }
+    approx(train.turn(dynamic_brake_ratio), 0.5, 1e-5);
+    train.wait(10);
+    assert!(train.engine().air.brakes.electrodynamic.on);
+    let current = train.engine().traction.motor_current;
+    assert!(current < -50.0, "{current}");
+    assert!(train.engine().air.brakes.cylinder_pressure < 0.1);
+    assert!(train.command(C::DynamicBrakeLevelSet { position: 2.0 }));
+    assert_eq!(train.turn(dynamic_brake_ratio), 1.0);
+    assert!(!train.command(C::IncDynamicBrakeLevel { speed: 1.0 }));
+    train.wait(10);
+    for _ in 0..20 {
+        if !train.command(C::DecDynamicBrakeLevel { speed: 1.0 }) {
+            break;
+        }
+    }
+    approx(train.turn(dynamic_brake_ratio), 0.0, 1e-5);
+    // the local brake no longer brings the motors in
+    train.command(C::IncLocalBrakeLevel { speed: 10.0 });
+    train.wait(5);
+    assert!(train.engine().air.brakes.cylinder_pressure > 1.0);
 }

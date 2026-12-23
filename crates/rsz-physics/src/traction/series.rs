@@ -45,7 +45,9 @@ fn shunt_stage(definition: &VehicleDefinition, state: &VehicleState) -> i32 {
 /// go the electrodynamic brake switched on and off, the power, and what too high a current or a speed breaks.
 pub fn current(turn: &mut Turn<'_, '_>, revolutions: f64, voltage: f64) -> f64 {
     let powered = electrics::main_circuit_powered(turn);
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     update_dynamic_brake_flag(definition, state);
 
     let dynamic = &definition.fiz.brakes.dynamic;
@@ -81,12 +83,20 @@ pub fn current(turn: &mut Turn<'_, '_>, revolutions: f64, voltage: f64) -> f64 {
         // the brake of an EP09 with its own excitation
         let curve = motor(definition, 0);
         let excitation = state.traction.brake_excitation;
-        let flux = curve.fi * (excitation / (excitation + curve.isat) - curve.fi0);
+        let flux = curve.fi * (saturation(excitation, curve.isat) - curve.fi0);
         -max(flux, 0.0) * revolutions * 2.0 / state.air.brakes.electrodynamic.resistance
     } else if row.branches == 0 || !state.traction.main.contactors.closed {
         0.0
     } else {
-        connected_current(definition, state, powered, revolutions, voltage, resistance, motors)
+        connected_current(
+            definition,
+            state,
+            powered,
+            revolutions,
+            voltage,
+            resistance,
+            motors,
+        )
     };
 
     // the brakes on, a brake switched by hand gives nothing
@@ -129,7 +139,11 @@ fn update_dynamic_brake_flag(definition: &VehicleDefinition, state: &mut Vehicle
             brake.on = brake.on && powered;
         }
     }
-    let share = if brake.on { (traction.motor_current / 350.0).abs() } else { 0.0 };
+    let share = if brake.on {
+        (traction.motor_current / 350.0).abs()
+    } else {
+        0.0
+    };
     brakes.distributor.set_electrodynamic(share);
 }
 
@@ -151,7 +165,15 @@ fn connected_current(
     let winding = definition.fiz.series.winding_resistance;
     if !state.air.brakes.electrodynamic.on {
         let resistance = motors * winding + resistance;
-        return driving_current(definition, powered, revolutions, voltage, resistance, motors, stage);
+        return driving_current(
+            definition,
+            powered,
+            revolutions,
+            voltage,
+            resistance,
+            motors,
+            stage,
+        );
     }
     // only an ET42 brakes on its starting resistors; elsewhere the current is cut off
     if definition.fiz.brakes.dynamic.kind == DynamicBrakeKind::Switch
@@ -179,15 +201,24 @@ fn driving_current(
     }
     let curve = motor(definition, stage);
     let corrected = voltage + motors * revolutions * curve.fi0 * curve.fi;
-    let saturation = sign(corrected) * curve.isat;
-    let sum = saturation * resistance + motors * curve.fi * revolutions - corrected;
-    let root = (sum * sum + 4.0 * corrected * saturation * resistance).sqrt();
-    let rest = corrected - saturation * resistance - motors * curve.fi * revolutions;
-    if voltage > 0.0 {
+    let isat = sign(corrected) * curve.isat;
+    let sum = isat * resistance + motors * curve.fi * revolutions - corrected;
+    let root = (sum * sum + 4.0 * corrected * isat * resistance).sqrt();
+    let rest = corrected - isat * resistance - motors * curve.fi * revolutions;
+    let current = if voltage > 0.0 {
         (rest + root) / (2.0 * resistance)
     } else {
         (rest - root) / (2.0 * resistance)
-    }
+    };
+    // a circuit without any resistance is a mistake in the definition, whose endless current the original takes on
+    if current.is_finite() { current } else { 0.0 }
+}
+
+/// The flux of a motor at a current, of that at an endless one. A definition may leave out the curve of its motors: the
+/// original then divides 0 by 0 without a current, and the whole train is lost in it. Here there is no flux.
+fn saturation(current: f64, isat: f64) -> f64 {
+    let sum = current + isat;
+    if sum == 0.0 { 0.0 } else { current / sum }
 }
 
 /// The line breaker opens, and the motors break, by too high revolutions or too much current (`MotorFailuresCheck`).
@@ -227,14 +258,14 @@ fn open_line_breaker(turn: &mut Turn<'_, '_>) -> bool {
 /// The moment of a motor \[N m\] at a current \[A\] (`Momentum`).
 pub fn momentum(definition: &VehicleDefinition, state: &VehicleState, current: f64) -> f64 {
     let curve = motor(definition, shunt_stage(definition, state));
-    curve.mfi * current * (current.abs() / (current.abs() + curve.m_isat) - curve.mfi0)
+    curve.mfi * current * (saturation(current.abs(), curve.m_isat) - curve.mfi0)
 }
 
 /// The moment of a motor \[N m\] at a current \[A\] with its excitation set apart \[A\], on a stage of field shunting
 /// (`MomentumF`).
 pub fn momentum_excited(definition: &VehicleDefinition, current: f64, excitation: f64, stage: i32) -> f64 {
     let curve = motor(definition, stage);
-    let flux = excitation.abs() / (excitation.abs() + curve.m_isat) - curve.mfi0;
+    let flux = saturation(excitation.abs(), curve.m_isat) - curve.mfi0;
     curve.mfi * current * max(flux, 0.0)
 }
 
@@ -249,7 +280,9 @@ pub(super) fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) {
     let on_motors = if in_series { voltage / 2.0 } else { voltage };
     let motor_current = current(turn, revolutions, on_motors);
 
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     state.traction.engine_voltage = if in_series { on_motors * 2.0 } else { on_motors };
     state.traction.motor_moment = momentum(definition, state, motor_current);
     if definition.train_kind() == TrainKind::Et42
@@ -258,7 +291,9 @@ pub(super) fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) {
     {
         fuse_off(turn);
     }
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let kind = definition.fiz.brakes.dynamic.kind;
     if kind == DynamicBrakeKind::Automatic && state.air.brakes.electrodynamic.on {
         regulate_dynamic_brake(definition, state, dt);
@@ -282,7 +317,9 @@ pub(super) fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) {
         fuse_off(turn);
     }
 
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let braking = state.air.brakes.electrodynamic.on
         && matches!(kind, DynamicBrakeKind::Automatic | DynamicBrakeKind::Switch);
     let circuits = if braking {

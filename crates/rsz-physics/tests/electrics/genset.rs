@@ -13,7 +13,7 @@ use rsz_physics::electrics::{self, sources};
 use rsz_physics::types::{Relays, Scope, TractionMode};
 use rsz_vehicle_def::fiz::{Couplings, Genset as GensetDefinition};
 
-use crate::common::{WIRE, attend, closed, state, to_zero};
+use crate::common::{WIRE, attend, closed, start_up, state, to_zero};
 use crate::driven::Driven;
 use crate::train::{FULL_COUPLING, assert_near, changed};
 
@@ -48,7 +48,15 @@ fn genset(dragon: &Driven) -> &Genset {
 }
 
 fn fitted(dragon: &Driven) -> GensetDefinition {
-    dragon.train.vehicle(0).definition().fiz.power.genset.clone().expect("a genset")
+    dragon
+        .train
+        .vehicle(0)
+        .definition()
+        .fiz
+        .power
+        .genset
+        .clone()
+        .expect("a genset")
 }
 
 fn select(dragon: &mut Driven, mode: TractionMode) -> bool {
@@ -132,18 +140,22 @@ fn steps(dragon: &mut Driven, most: u32, mut done: impl FnMut(&Driven) -> bool) 
 }
 
 fn limit(dragon: &mut Driven) -> f64 {
-    dragon.train.turn(0, |turn| sources::genset_traction_power_limit(turn))
+    dragon
+        .train
+        .turn(0, |turn| sources::genset_traction_power_limit(turn))
 }
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn without_the_keys_it_stays_on_the_wire() {
-    let Some(plain) = changed("pkp/e6act_v2/e6acta", &[]) else { return };
+    let Some(plain) = changed("pkp/e6act_v2/e6acta", &[]) else {
+        return;
+    };
     let mut plain = Driven::alone(plain);
     plain.train.rig.voltage = WIRE;
     assert!(plain.train.vehicle(0).definition().fiz.power.genset.is_none());
     assert!(!select(&mut plain, TractionMode::Genset));
-    plain.start_up();
+    start_up(&mut plain);
     assert!(state(&plain).electrics.pantograph_circuit.supply_voltage > 2900.0);
     assert_eq!(limit(&mut plain), f64::MAX);
     switch(&mut plain, true);
@@ -156,10 +168,10 @@ fn without_the_keys_it_stays_on_the_wire() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn vehicles_without_induction_motors_ignore_the_keys() {
-    for path in ["pkp/4e_v1/4e", "pkp/br285_v1/br285"] {
-        // the diesel has no such section
-        let changes: &[_] = if path.ends_with("4e") { &[SET[0]] } else { &[] };
-        let Some(other) = changed(path, changes) else { return };
+    for path in ["pkp/4e_v1/4e", "pkp/ep09_v2/104e"] {
+        let Some(other) = changed(path, &SET[..1]) else {
+            return;
+        };
         assert!(other.fiz.power.genset.is_none(), "{path}");
         assert!(!select(&mut Driven::alone(other), TractionMode::Genset), "{path}");
     }
@@ -170,14 +182,19 @@ fn vehicles_without_induction_motors_ignore_the_keys() {
     assert_near(genset.voltage, 0.65 * 4600.0, 1e-9);
     assert_near(genset.idle_revolutions, 10.0, 1e-9);
     assert_near(genset.max_revolutions, 30.0, 1e-9);
-    assert_eq!((genset.start_time, genset.spin_up_time, genset.traction_share), (8.0, 3.0, 1.0));
+    assert_eq!(
+        (genset.start_time, genset.spin_up_time, genset.traction_share),
+        (8.0, 3.0, 1.0)
+    );
 }
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_selector_moves_only_with_the_line_breaker_open() {
-    let Some(mut dragon) = dragon(&[], WIRE) else { return };
-    dragon.start_up();
+    let Some(mut dragon) = dragon(&[], WIRE) else {
+        return;
+    };
+    start_up(&mut dragon);
     assert!(!select(&mut dragon, TractionMode::Genset));
     dragon.drive(2);
     assert!(closed(&dragon));
@@ -194,7 +211,9 @@ fn the_selector_moves_only_with_the_line_breaker_open() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn started_it_closes_the_line_breaker_without_a_wire() {
-    let Some(mut dragon) = dragon(&[], 0.0) else { return };
+    let Some(mut dragon) = dragon(&[], 0.0) else {
+        return;
+    };
     wake(&mut dragon);
     assert!(select(&mut dragon, TractionMode::Genset));
     switch(&mut dragon, true);
@@ -226,7 +245,9 @@ fn started_it_closes_the_line_breaker_without_a_wire() {
 #[ignore = "needs a MaSzyna installation"]
 fn the_source_which_is_not_selected_feeds_nothing() {
     // the genset runs, the selector is on the wire, which is dead
-    let Some(mut on_wire) = dragon(&[], 0.0) else { return };
+    let Some(mut on_wire) = dragon(&[], 0.0) else {
+        return;
+    };
     wake(&mut on_wire);
     switch(&mut on_wire, true);
     on_wire.drive(20);
@@ -235,7 +256,12 @@ fn the_source_which_is_not_selected_feeds_nothing() {
     assert!(!closed(&on_wire));
     on_wire.train.step();
     assert_eq!(state(&on_wire).traction.engine_voltage, 0.0);
-    assert_eq!(on_wire.train.turn(0, |turn| sources::traction_supply_voltage(turn)), 0.0);
+    assert_eq!(
+        on_wire
+            .train
+            .turn(0, |turn| sources::traction_supply_voltage(turn)),
+        0.0
+    );
     // the pantographs are up, the selector is on the genset, which stands
     let mut on_genset = dragon(&[], WIRE).unwrap();
     wake(&mut on_genset);
@@ -253,7 +279,9 @@ fn the_source_which_is_not_selected_feeds_nothing() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_power_at_the_wheels_stays_within_the_gensets() {
-    let Some(mut dragon) = dragon(&[], 0.0) else { return };
+    let Some(mut dragon) = dragon(&[], 0.0) else {
+        return;
+    };
     start_on_genset(&mut dragon);
     notch_up(&mut dragon);
     let (mut peak, mut revolutions) = (0.0_f64, 0.0_f64);
@@ -263,7 +291,10 @@ fn the_power_at_the_wheels_stays_within_the_gensets() {
         revolutions = revolutions.max(state.electrics.genset.revolutions);
         state.body.speed >= 80.0 || !state.traction.main.line_breaker.closed
     });
-    println!("80 km/h after {:.2} s, {peak:.1} kW at the most", f64::from(taken) * 0.01);
+    println!(
+        "80 km/h after {:.2} s, {peak:.1} kW at the most",
+        f64::from(taken) * 0.01
+    );
     assert!(closed(&dragon));
     assert!(state(&dragon).body.speed >= 80.0);
     assert!(peak <= TRACTION_POWER * 1.02, "{peak} kW");
@@ -274,13 +305,22 @@ fn the_power_at_the_wheels_stays_within_the_gensets() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_revolutions_follow_the_demand() {
-    let Some(mut dragon) = dragon(&[], 0.0) else { return };
+    let Some(mut dragon) = dragon(&[], 0.0) else {
+        return;
+    };
     start_on_genset(&mut dragon);
     let set = fitted(&dragon);
     assert_near(genset(&dragon).revolutions, set.idle_revolutions, 1e-5);
     assert_near(limit(&mut dragon), TRACTION_POWER * 700.0 / 1800.0, 0.001);
     notch_up(&mut dragon);
-    let share = |dragon: &Driven| state(dragon).traction.induction.as_ref().expect("a motor").force_share;
+    let share = |dragon: &Driven| {
+        state(dragon)
+            .traction
+            .induction
+            .as_ref()
+            .expect("a motor")
+            .force_share
+    };
     steps(&mut dragon, 3000, |dragon| share(dragon) >= 0.99);
     assert!(share(&dragon) >= 0.99);
     dragon.drive(3);
@@ -298,7 +338,7 @@ fn the_revolutions_follow_the_demand() {
 #[ignore = "needs a MaSzyna installation"]
 fn on_the_wire_it_runs_as_without_the_keys() {
     let run = |mut dragon: Driven| {
-        dragon.start_up();
+        start_up(&mut dragon);
         dragon.release_brakes();
         notch_up(&mut dragon);
         let mut values = Vec::new();
@@ -313,14 +353,26 @@ fn on_the_wire_it_runs_as_without_the_keys() {
                 dragon.train.step();
                 let state = state(&dragon);
                 assert_eq!(state.diesel.engine.fill, 0.0);
-                assert_eq!((state.electrics.genset.fuel_used, state.electrics.genset.output), (0.0, 0.0));
+                assert_eq!(
+                    (state.electrics.genset.fuel_used, state.electrics.genset.output),
+                    (0.0, 0.0)
+                );
                 let traction = &state.traction;
                 let share = traction.induction.as_ref().expect("a motor").force_share;
-                let of = [traction.force, state.body.velocity, traction.engine_voltage, traction.total_current, share];
+                let of = [
+                    traction.force,
+                    state.body.velocity,
+                    traction.engine_voltage,
+                    traction.total_current,
+                    share,
+                ];
                 values.push(of.map(f64::to_bits));
             }
         }
-        let fastest = values.iter().map(|value| f64::from_bits(value[1])).fold(0.0, f64::max);
+        let fastest = values
+            .iter()
+            .map(|value| f64::from_bits(value[1]))
+            .fold(0.0, f64::max);
         assert!(fastest > 10.0, "{fastest} m/s");
         values
     };
@@ -333,7 +385,9 @@ fn on_the_wire_it_runs_as_without_the_keys() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn stopped_it_opens_the_line_breaker() {
-    let Some(mut dragon) = dragon(&[], 0.0) else { return };
+    let Some(mut dragon) = dragon(&[], 0.0) else {
+        return;
+    };
     start_on_genset(&mut dragon);
     switch(&mut dragon, false);
     let seconds = f64::from(steps(&mut dragon, 1000, |dragon| !closed(dragon))) * 0.01;
@@ -355,14 +409,18 @@ fn the_pressure_switch_of_the_pantographs_leaves_its_line_breaker_alone() {
     let no_air = |dragon: &mut Driven| {
         let air = &mut dragon.train.vehicle_mut(0).state.electrics.pantograph_air;
         (air.pressure, air.pressure_switch) = (0.0, true);
-        dragon.train.turn(0, electrics::pantograph_air::pantograph_pressure_switch_check);
+        dragon
+            .train
+            .turn(0, electrics::pantograph_air::pantograph_pressure_switch_check);
     };
-    let Some(mut on_genset) = dragon(&[], 0.0) else { return };
+    let Some(mut on_genset) = dragon(&[], 0.0) else {
+        return;
+    };
     start_on_genset(&mut on_genset);
     no_air(&mut on_genset);
     assert!(closed(&on_genset));
     let mut on_wire = dragon(&[], WIRE).unwrap();
-    on_wire.start_up();
+    start_up(&mut on_wire);
     no_air(&mut on_wire);
     assert!(!closed(&on_wire));
 }
@@ -393,7 +451,9 @@ fn brake_from_60(dragon: &mut Driven) -> (f64, f64) {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn braking_on_it_sends_nothing_back() {
-    let Some(mut on_genset) = dragon(&[], 0.0) else { return };
+    let Some(mut on_genset) = dragon(&[], 0.0) else {
+        return;
+    };
     start_on_genset(&mut on_genset);
     let (lowest, lost) = brake_from_60(&mut on_genset);
     assert!(lowest >= -1e-6, "{lowest} A");
@@ -401,7 +461,7 @@ fn braking_on_it_sends_nothing_back() {
     assert!(closed(&on_genset));
     // the same braking under the wire feeds it
     let mut on_wire = dragon(&[], WIRE).unwrap();
-    on_wire.start_up();
+    start_up(&mut on_wire);
     on_wire.release_brakes();
     on_wire.drive(5);
     let (lowest, lost) = brake_from_60(&mut on_wire);
@@ -413,7 +473,8 @@ fn braking_on_it_sends_nothing_back() {
 fn pair(first: &Changes, second: &[(&str, &str, &str)], couplings: Couplings) -> Option<Driven> {
     let first = changed("pkp/e6act_v2/e6acta", &[&SET[..], first].concat())?;
     let mut pair = Driven::alone(first);
-    pair.train.add(changed("pkp/e6act_v2/e6acta", second)?, 0, couplings, 0.0);
+    pair.train
+        .add(changed("pkp/e6act_v2/e6acta", second)?, 0, couplings, 0.0);
     pair.train.rig.voltage = 0.0;
     Some(pair)
 }
@@ -421,7 +482,9 @@ fn pair(first: &Changes, second: &[(&str, &str, &str)], couplings: Couplings) ->
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn one_genset_feeds_the_next_car() {
-    let Some(mut pair) = pair(&[JOINS], &[JOINS], FULL_COUPLING) else { return };
+    let Some(mut pair) = pair(&[JOINS], &[JOINS], FULL_COUPLING) else {
+        return;
+    };
     let line = |pair: &mut Driven| pair.train.turn(1, |turn| electrics::trainset_high_voltage(turn));
     wake(&mut pair);
     assert!(select(&mut pair, TractionMode::Genset));
@@ -431,7 +494,10 @@ fn one_genset_feeds_the_next_car() {
     pair.train.run(10.0);
     assert!(genset(&pair).active);
     assert!(line(&mut pair) > 2900.0);
-    assert_eq!(pair.train.state(1).electrics.pantograph_circuit.supply_voltage, 0.0);
+    assert_eq!(
+        pair.train.state(1).electrics.pantograph_circuit.supply_voltage,
+        0.0
+    );
     // the second one, on the wire with its pantographs down, takes it as the wire's
     let scope = Scope::Consist;
     pair.train.command(1, C::BatterySwitch { on: true, scope });
@@ -458,8 +524,12 @@ const MULTIPLE: Couplings = Couplings::COUPLER
 #[ignore = "needs a MaSzyna installation"]
 fn the_selector_and_the_start_go_along_the_train() {
     let both = [&SET[..], &[JOINS]].concat();
-    let Some(mut pair) = pair(&[JOINS], &both, MULTIPLE) else { return };
-    let selected = |pair: &Driven| [0, 1].map(|index| pair.train.state(index).electrics.traction_mode == TractionMode::Genset);
+    let Some(mut pair) = pair(&[JOINS], &both, MULTIPLE) else {
+        return;
+    };
+    let selected = |pair: &Driven| {
+        [0, 1].map(|index| pair.train.state(index).electrics.traction_mode == TractionMode::Genset)
+    };
     let enabled = |pair: &Driven| [0, 1].map(|index| pair.train.state(index).electrics.genset.enabled);
     wake(&mut pair);
     pair.train.run(1.0);
@@ -489,10 +559,14 @@ fn the_selector_and_the_start_go_along_the_train() {
 #[ignore = "needs a MaSzyna installation"]
 fn a_selector_refused_in_the_lead_is_not_passed_on() {
     let both = [&SET[..], &[JOINS]].concat();
-    let Some(mut pair) = pair(&[JOINS], &both, MULTIPLE) else { return };
-    let selected = |pair: &Driven| [0, 1].map(|index| pair.train.state(index).electrics.traction_mode == TractionMode::Genset);
+    let Some(mut pair) = pair(&[JOINS], &both, MULTIPLE) else {
+        return;
+    };
+    let selected = |pair: &Driven| {
+        [0, 1].map(|index| pair.train.state(index).electrics.traction_mode == TractionMode::Genset)
+    };
     pair.train.rig.voltage = WIRE;
-    pair.start_up();
+    start_up(&mut pair);
     let open = C::MainSwitch {
         on: false,
         scope: Scope::Local,
@@ -509,7 +583,9 @@ fn a_selector_refused_in_the_lead_is_not_passed_on() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn on_it_the_pantographs_carry_no_traction_current() {
-    let Some(mut on_genset) = dragon(&[], 0.0) else { return };
+    let Some(mut on_genset) = dragon(&[], 0.0) else {
+        return;
+    };
     let current = |dragon: &mut Driven| dragon.train.turn(0, |turn| sources::catenary_current(turn));
     start_on_genset(&mut on_genset);
     notch_up(&mut on_genset);
@@ -518,7 +594,7 @@ fn on_it_the_pantographs_carry_no_traction_current() {
     assert_eq!(current(&mut on_genset), 0.0);
 
     let mut on_wire = dragon(&[], WIRE).unwrap();
-    on_wire.start_up();
+    start_up(&mut on_wire);
     on_wire.release_brakes();
     on_wire.drive(5);
     notch_up(&mut on_wire);
@@ -545,7 +621,9 @@ fn put(dragon: &mut Driven, command: WireCommand, value: f64) {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn events_of_a_scenery_reach_the_selector_the_start_and_the_tank() {
-    let Some(mut dragon) = dragon(&[("Power:", "GensetFuelCapacity", "100")], 0.0) else { return };
+    let Some(mut dragon) = dragon(&[("Power:", "GensetFuelCapacity", "100")], 0.0) else {
+        return;
+    };
     wake(&mut dragon);
     put(&mut dragon, WireCommand::TractionMode, 1.0);
     assert_eq!(state(&dragon).electrics.traction_mode, TractionMode::Genset);
@@ -564,14 +642,20 @@ fn events_of_a_scenery_reach_the_selector_the_start_and_the_tank() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn it_burns_fuel_by_what_the_traction_takes() {
-    let Some(mut dragon) = dragon(&[], 0.0) else { return };
+    let Some(mut dragon) = dragon(&[], 0.0) else {
+        return;
+    };
     let set = fitted(&dragon);
     start_on_genset(&mut dragon);
     dragon.drive(5);
     // what the inverters draw at a stand
     let output = genset(&dragon).output;
     let traction = &state(&dragon).traction;
-    assert_near(output, 0.001 * traction.engine_voltage * traction.total_current, 0.001);
+    assert_near(
+        output,
+        0.001 * traction.engine_voltage * traction.total_current,
+        0.001,
+    );
     assert!(output < 0.15 * 520.0);
     let idle = 0.08 * genset(&dragon).available_power(&set);
     assert_near(genset(&dragon).fuel_flow, 250.0 * output.max(idle) / 850.0, 1e-5);
@@ -595,7 +679,10 @@ fn it_burns_fuel_by_what_the_traction_takes() {
         }
         speed >= 60.0
     });
-    println!("{peak:.1} kW at the most, {:.4} l up to 60 km/h", genset(&dragon).fuel_used - before);
+    println!(
+        "{peak:.1} kW at the most, {:.4} l up to 60 km/h",
+        genset(&dragon).fuel_used - before
+    );
     // 442 kW at the wheels, more at the genset
     assert!((TRACTION_POWER..=520.0).contains(&peak), "{peak} kW");
     assert!(genset(&dragon).fuel_flow > 0.9 * 250.0 * TRACTION_POWER / 850.0);
@@ -618,7 +705,9 @@ fn run_dry(dragon: &mut Driven) {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn out_of_fuel_the_line_breaker_opens_and_stays_so() {
-    let Some(mut dragon) = dragon(&[TANK], 0.0) else { return };
+    let Some(mut dragon) = dragon(&[TANK], 0.0) else {
+        return;
+    };
     start_on_genset(&mut dragon);
     run_dry(&mut dragon);
     assert_eq!(genset(&dragon).fuel_level, 0.0);
@@ -634,13 +723,18 @@ fn out_of_fuel_the_line_breaker_opens_and_stays_so() {
     }
     assert!(genset(&dragon).enabled && !genset(&dragon).active);
     assert!(!closed(&dragon));
-    assert_eq!((genset(&dragon).fuel_flow, state(&dragon).diesel.engine.fill), (0.0, 0.0));
+    assert_eq!(
+        (genset(&dragon).fuel_flow, state(&dragon).diesel.engine.fill),
+        (0.0, 0.0)
+    );
 }
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn refuelled_and_switched_off_and_on_it_starts_again() {
-    let Some(mut by_switch) = dragon(&[TANK], 0.0) else { return };
+    let Some(mut by_switch) = dragon(&[TANK], 0.0) else {
+        return;
+    };
     start_on_genset(&mut by_switch);
     run_dry(&mut by_switch);
     to_zero(&mut by_switch);
@@ -677,7 +771,9 @@ fn refuelled_and_switched_off_and_on_it_starts_again() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_snapshot_keeps_the_fuel_and_the_fault() {
-    let Some(mut first) = dragon(&[TANK], 0.0) else { return };
+    let Some(mut first) = dragon(&[TANK], 0.0) else {
+        return;
+    };
     start_on_genset(&mut first);
     run_dry(&mut first);
     to_zero(&mut first);
@@ -694,7 +790,9 @@ fn a_snapshot_keeps_the_fuel_and_the_fault() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn its_smoke_follows_the_load() {
-    let Some(mut dragon) = dragon(&[], 0.0) else { return };
+    let Some(mut dragon) = dragon(&[], 0.0) else {
+        return;
+    };
     let fill = |dragon: &Driven| state(dragon).diesel.engine.fill;
     wake(&mut dragon);
     assert!(select(&mut dragon, TractionMode::Genset));

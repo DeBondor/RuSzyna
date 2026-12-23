@@ -22,7 +22,11 @@ pub struct CircuitView<'a> {
 #[derive(Clone, Copy)]
 enum Model<'a> {
     /// The motors in groups; with the circuit of the exciter, which asks for more.
-    Grouped(&'a GroupedMotors, &'a GroupedState, Option<(&'a ExciterCircuit, &'a ExciterState)>),
+    Grouped(
+        &'a GroupedMotors,
+        &'a GroupedState,
+        Option<(&'a ExciterCircuit, &'a ExciterState)>,
+    ),
     /// A branch for each of so many motors.
     Selective(&'a SelectiveCircuit, &'a SelectiveState, usize),
 }
@@ -35,15 +39,18 @@ impl<'a> CircuitView<'a> {
                 Model::Grouped(&config.motors, &state.shared, Some((config, state))),
                 i32::from(state.shunting.is_any_closed()),
             ),
-            (Circuit::Compound(config), CircuitState::Compound(state)) => {
-                (Model::Grouped(&config.motors, &state.shared, None), state.weakening.stage)
-            }
-            (Circuit::Alternator(config), CircuitState::Alternator(state)) => {
-                (Model::Grouped(&config.motors, &state.shared, None), state.voltage_relays.stage)
-            }
-            (Circuit::Selective(config), CircuitState::Selective(state)) => {
-                (Model::Selective(config, state, selective_motors(definition)), state.stage)
-            }
+            (Circuit::Compound(config), CircuitState::Compound(state)) => (
+                Model::Grouped(&config.motors, &state.shared, None),
+                state.weakening.stage,
+            ),
+            (Circuit::Alternator(config), CircuitState::Alternator(state)) => (
+                Model::Grouped(&config.motors, &state.shared, None),
+                state.voltage_relays.stage,
+            ),
+            (Circuit::Selective(config), CircuitState::Selective(state)) => (
+                Model::Selective(config, state, selective_motors(definition)),
+                state.stage,
+            ),
             _ => return None,
         };
         Some(Self { model, stage })
@@ -100,7 +107,9 @@ impl<'a> CircuitView<'a> {
     pub fn ammeter_current(&self, ammeter: i32) -> f64 {
         let group = match self.model {
             Model::Grouped(config, state, _) if ammeter > 0 && ammeter <= config.groups.groups => {
-                usize::try_from(ammeter - 1).ok().and_then(|group| state.groups.currents.get(group))
+                usize::try_from(ammeter - 1)
+                    .ok()
+                    .and_then(|group| state.groups.currents.get(group))
             }
             _ => None,
         };
@@ -281,7 +290,14 @@ mod tests {
             motors: grouped(),
             ..Default::default()
         })));
-        let state = CircuitState::new(definition.fiz.diesel_electric.circuit.as_ref().expect("a circuit"));
+        let state = CircuitState::new(
+            definition
+                .fiz
+                .diesel_electric
+                .circuit
+                .as_ref()
+                .expect("a circuit"),
+        );
         let view = CircuitView::new(&definition, &state).expect("the circuit");
         let mut forces = [1000.0, 3000.0];
         assert_eq!((view.share_force(&mut forces, 2), forces), (1.0, [0.25, 0.75]));
@@ -295,10 +311,20 @@ mod tests {
     #[test]
     fn with_a_branch_for_each_motor_only_the_powered_wheelsets_share() {
         let definition = definition(Circuit::Selective(Box::default()));
-        let state = CircuitState::new(definition.fiz.diesel_electric.circuit.as_ref().expect("a circuit"));
+        let state = CircuitState::new(
+            definition
+                .fiz
+                .diesel_electric
+                .circuit
+                .as_ref()
+                .expect("a circuit"),
+        );
         let view = CircuitView::new(&definition, &state).expect("the circuit");
         let mut forces = [10.0, -30.0, 5.0, 7.0];
-        assert_eq!((view.share_force(&mut forces, 3), forces), (-15.0, [10.0, -30.0, 5.0, 0.0]));
+        assert_eq!(
+            (view.share_force(&mut forces, 3), forces),
+            (-15.0, [10.0, -30.0, 5.0, 0.0])
+        );
         for (axles, forces) in [(0, [1.0, 2.0]), (3, [1.0, 2.0]), (2, [1.0, -1.0])] {
             let mut forces = forces;
             assert_eq!(view.share_force(&mut forces, axles), 0.0);
@@ -313,7 +339,14 @@ mod tests {
             motors: grouped(),
             ..Default::default()
         })));
-        let mut state = CircuitState::new(definition.fiz.diesel_electric.circuit.as_ref().expect("a circuit"));
+        let mut state = CircuitState::new(
+            definition
+                .fiz
+                .diesel_electric
+                .circuit
+                .as_ref()
+                .expect("a circuit"),
+        );
         if let CircuitState::Compound(state) = &mut state {
             state.shared.groups.currents = [-300.0, 420.0, 0.0, 0.0];
             state.shared.last.current = 720.0;
@@ -321,6 +354,9 @@ mod tests {
         let view = CircuitView::new(&definition, &state).expect("the circuit");
         let shown = [0, 1, 2, 3].map(|ammeter| view.ammeter_current(ammeter));
         assert_eq!(shown, [720.0, 300.0, 420.0, 720.0]);
-        assert_eq!((view.vehicle_current(), view.greatest_motor_current()), (420.0, 420.0));
+        assert_eq!(
+            (view.vehicle_current(), view.greatest_motor_current()),
+            (420.0, 420.0)
+        );
     }
 }

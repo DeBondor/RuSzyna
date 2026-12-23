@@ -45,7 +45,10 @@ state! {
 
 fn engine_blown(engine_rpm: f64, rated_rpm: f64) -> f64 {
     if rated_rpm > 0.0 {
-        max(math::pow(max(engine_rpm, 0.0) / rated_rpm, COOLING_EXPONENT), LEAST_COOLING)
+        max(
+            math::pow(max(engine_rpm, 0.0) / rated_rpm, COOLING_EXPONENT),
+            LEAST_COOLING,
+        )
     } else {
         1.0
     }
@@ -68,7 +71,9 @@ impl ExciterState {
     /// The first position of the controller which closes the line contactors; 1 without steps.
     pub fn contactors_position(config: &fiz::ExciterCircuit) -> i32 {
         let first = config.exciter.steps.iter().position(|step| step.contactors);
-        first.and_then(|position| i32::try_from(position).ok()).unwrap_or(1)
+        first
+            .and_then(|position| i32::try_from(position).ok())
+            .unwrap_or(1)
     }
 
     /// The position of the controller the engine's governor goes by: under that of the controller while the field shunting
@@ -83,7 +88,11 @@ impl ExciterState {
 
     /// The stop of the rack of the engine the circuit sets: with a group of motors out.
     pub fn rack_limit(&self, config: &fiz::ExciterCircuit) -> f64 {
-        if self.one_group { config.one_group_rack } else { 1.0 }
+        if self.one_group {
+            config.one_group_rack
+        } else {
+            1.0
+        }
     }
 
     /// A step by what the vehicle gives.
@@ -183,9 +192,14 @@ impl ExciterState {
             &circuit,
             &source,
         );
-        self.generator.heat(&config.generator, last.current, input.ambient, input.dt, cooling);
-        self.shared.shaft_power = self.generator.shaft_power(&config.generator, generator_rpm, last.current)
-            + self.excitation.shaft_power(&config.exciter, self.generator.field_current);
+        self.generator
+            .heat(&config.generator, last.current, input.ambient, input.dt, cooling);
+        self.shared.shaft_power = self
+            .generator
+            .shaft_power(&config.generator, generator_rpm, last.current)
+            + self
+                .excitation
+                .shaft_power(&config.exciter, self.generator.field_current);
         self.shared.last = last;
     }
 }

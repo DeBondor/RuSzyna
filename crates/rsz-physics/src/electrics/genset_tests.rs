@@ -20,7 +20,9 @@ const SET: &str = "GensetPower=520 GensetVoltage=3000 GensetIdleRPM=700 GensetMa
 const IDLE_FLOW: f64 = 250.0 * 0.08 * 520.0 * 700.0 / 1800.0 / 850.0;
 
 fn dual() -> Original {
-    electric().set("Engine", "EngineType", "ElectricInductionMotor").keys("Power", SET)
+    electric()
+        .set("Engine", "EngineType", "ElectricInductionMotor")
+        .keys("Power", SET)
 }
 
 /// On the genset, nothing in the wire, the battery on.
@@ -61,14 +63,23 @@ fn started(definition: &Original) -> Bench {
 fn the_keys_of_the_genset_reach_the_vehicle() {
     let bench = Bench::new(&dual(), 0);
     let set = fitted(&bench);
-    assert_eq!((set.power, set.voltage, set.start_time, set.spin_up_time), (520.0, 3000.0, 8.0, 3.0));
+    assert_eq!(
+        (set.power, set.voltage, set.start_time, set.spin_up_time),
+        (520.0, 3000.0, 8.0, 3.0)
+    );
     assert_near(set.idle_revolutions, 700.0 / 60.0, 1e-12);
     assert_near(set.max_revolutions, 30.0, 1e-12);
-    assert_eq!((set.traction_share, set.fuel_rate, set.fuel_capacity), (0.85, 250.0, 0.0));
+    assert_eq!(
+        (set.traction_share, set.fuel_rate, set.fuel_capacity),
+        (0.85, 250.0, 0.0)
+    );
     assert_eq!(bench.definition().fiz.control.starts.genset, Start::Manual);
 
     // one with a tank starts full
-    let mut bench = Bench::new(&dual().keys("Power", "GensetFuelCapacity=800 GensetNomFuelConsRate=220"), 0);
+    let mut bench = Bench::new(
+        &dual().keys("Power", "GensetFuelCapacity=800 GensetNomFuelConsRate=220"),
+        0,
+    );
     assert_eq!(fitted(&bench).fuel_rate, 220.0);
     assert_eq!(genset(&mut bench).fuel_level, 800.0);
 
@@ -78,7 +89,10 @@ fn the_keys_of_the_genset_reach_the_vehicle() {
     assert!(bench.definition().fiz.power.genset.is_none());
     switch(&mut bench, true);
     wait(&mut bench, 20.0, genset_check);
-    assert_eq!((genset(&mut bench).active, genset(&mut bench).voltage), (false, 0.0));
+    assert_eq!(
+        (genset(&mut bench).active, genset(&mut bench).voltage),
+        (false, 0.0)
+    );
 }
 
 #[test]
@@ -125,7 +139,13 @@ fn the_selector_picks_one_source_and_cuts_the_other_off() {
     assert_eq!(bench.turn(|turn| genset_traction_power_limit(turn)), f64::MAX);
     // running isolated, at idle
     bench.state().traction.main.line_breaker.closed = true;
-    bench.state().traction.induction.as_mut().expect("a motor").force_share = 1.0;
+    bench
+        .state()
+        .traction
+        .induction
+        .as_mut()
+        .expect("a motor")
+        .force_share = 1.0;
     wait(&mut bench, 5.0, genset_check);
     assert_eq!(genset(&mut bench).revolutions, 700.0 / 60.0);
 
@@ -149,7 +169,13 @@ fn the_revolutions_follow_the_demand() {
     let limit = |bench: &mut Bench| bench.turn(|turn| genset_traction_power_limit(turn));
     assert_near(limit(&mut bench), 520.0 * 0.85 * 700.0 / 1800.0, 1e-9);
     bench.state().traction.main.line_breaker.closed = true;
-    bench.state().traction.induction.as_mut().expect("a motor").force_share = 1.0;
+    bench
+        .state()
+        .traction
+        .induction
+        .as_mut()
+        .expect("a motor")
+        .force_share = 1.0;
     wait(&mut bench, 3.0, genset_check);
     // first order: 1 - exp(-1) of the way from idle to full in the time constant
     let set = fitted(&bench);
@@ -160,7 +186,13 @@ fn the_revolutions_follow_the_demand() {
     let power = genset(&mut bench).available_power(&set);
     assert!(power > 520.0 * 0.95);
     assert_near(limit(&mut bench), power * 0.85, 1e-9);
-    bench.state().traction.induction.as_mut().expect("a motor").force_share = -0.5;
+    bench
+        .state()
+        .traction
+        .induction
+        .as_mut()
+        .expect("a motor")
+        .force_share = -0.5;
     wait(&mut bench, 20.0, genset_check);
     assert_near(genset(&mut bench).revolutions, set.idle_revolutions, 0.01);
 }
@@ -177,7 +209,10 @@ fn stopped_it_coasts_down_and_its_voltage_with_it() {
     // to the half of it, the undervoltage limit, in the time constant by ln 2
     assert_near(f64::from(steps) * STEP, 3.0 * 2.0_f64.ln(), 0.02);
     wait(&mut bench, 30.0, genset_check);
-    assert_eq!((genset(&mut bench).revolutions, genset(&mut bench).voltage), (0.0, 0.0));
+    assert_eq!(
+        (genset(&mut bench).revolutions, genset(&mut bench).voltage),
+        (0.0, 0.0)
+    );
 }
 
 #[test]
@@ -206,7 +241,10 @@ fn it_needs_the_low_voltage_and_no_stop_button() {
     switch(&mut bench, true);
     set_supply(&mut bench.state().electrics.low_voltage, 0.0, false);
     wait(&mut bench, 20.0, genset_check);
-    assert_eq!((genset(&mut bench).cranking, genset(&mut bench).revolutions), (false, 0.0));
+    assert_eq!(
+        (genset(&mut bench).cranking, genset(&mut bench).revolutions),
+        (false, 0.0)
+    );
     set_supply(&mut bench.state().electrics.low_voltage, 110.0, false);
     wait(&mut bench, 8.5, genset_check);
     assert!(genset(&mut bench).active);
@@ -235,7 +273,11 @@ fn it_burns_fuel_by_its_output() {
         let output = genset(&mut bench).output;
         assert_near(output, wanted, 1e-9);
         let idle = 0.08 * genset(&mut bench).available_power(&set);
-        assert_near(genset(&mut bench).fuel_flow, 250.0 * output.max(idle) / 850.0, 1e-9);
+        assert_near(
+            genset(&mut bench).fuel_flow,
+            250.0 * output.max(idle) / 850.0,
+            1e-9,
+        );
     }
 }
 
@@ -332,7 +374,10 @@ fn its_sound_and_its_smoke_follow_the_revolutions_and_the_load() {
     assert_near(state.sound_rpm(), 1800.0, 1e-9);
     assert_near(state.sound_share(&set), 1.0, 1e-9);
     // no smoke unless it runs
-    assert_eq!((state.smoke_fill(&set), state.smoke_load(&set), state.rise(&set)), (0.0, 0.0, 0.0));
+    assert_eq!(
+        (state.smoke_fill(&set), state.smoke_load(&set), state.rise(&set)),
+        (0.0, 0.0, 0.0)
+    );
     state.active = true;
     assert_near(state.smoke_fill(&set), 0.7, 1e-9);
     assert_near(state.smoke_load(&set), 1.0, 1e-9);
@@ -358,12 +403,14 @@ fn a_genset_which_starts_by_itself_passes_the_switch_on() {
     assert!(rig.join_last(super::tests::EVERYTHING));
     rig.vehicle_mut(first).state.cab.active = 1;
     let mut give = |on: bool, wanted: bool| {
-        let done = rig.fleet.with_turn(first, |turn| genset_switch(turn, on, Scope::Consist));
+        let done = rig
+            .fleet
+            .with_turn(first, |turn| genset_switch(turn, on, Scope::Consist));
         assert_eq!(done, Some(Ok(false)));
         assert!(!rig.state(first).electrics.genset.enabled);
         assert_eq!(rig.state(second).electrics.genset.enabled, wanted);
     };
     give(true, true);
     give(false, false);
-    assert_eq!(rig.state(second).couplers[End::Front].coupled.is_some(), true);
+    assert!(rig.state(second).couplers[End::Front].coupled.is_some());
 }

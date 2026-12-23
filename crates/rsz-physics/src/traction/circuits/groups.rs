@@ -182,7 +182,10 @@ pub fn field_share(config: &fiz::MotorGroups, stage: i32) -> f64 {
 impl MotorGroupsState {
     /// The greatest current of a group \[A\].
     pub fn greatest_current(&self) -> f64 {
-        self.currents.iter().skip(1).fold(self.currents[0], |most, current| max(most, *current))
+        self.currents
+            .iter()
+            .skip(1)
+            .fold(self.currents[0], |most, current| max(most, *current))
     }
 
     /// An overcurrent relay is tripped.
@@ -211,9 +214,16 @@ impl MotorGroupsState {
         }
         let (groups, in_series) = sizes(config);
         let field_share = field_share(config, input.stage);
-        let mut balance = CircuitBalance { groups: [None; MAX_GROUPS], source };
+        let mut balance = CircuitBalance {
+            groups: [None; MAX_GROUPS],
+            source,
+        };
         for (group, slot) in balance.groups.iter_mut().enumerate().take(groups) {
-            let previous = if input.closed[group] { self.currents[group] } else { 0.0 };
+            let previous = if input.closed[group] {
+                self.currents[group]
+            } else {
+                0.0
+            };
             let (mut resistance, mut omega) = (0.0, 0.0);
             for index in (0..in_series).map(|place| motor_index(config, group, place)) {
                 resistance += motor.resistance(field_share, self.temperatures[index]);
@@ -266,7 +276,9 @@ impl MotorGroupsState {
             let voltage = motor.flux(current, field_share) * input.omega[index]
                 + motor.resistance(field_share, self.temperatures[index]) * current
                 + motor.brush_drop(current);
-            range = Some(range.map_or((voltage, voltage), |(least, most)| (min(least, voltage), max(most, voltage))));
+            range = Some(range.map_or((voltage, voltage), |(least, most)| {
+                (min(least, voltage), max(most, voltage))
+            }));
             result.moments[index] = motor.moment(current, input.omega[index], field_share);
             self.temperatures[index] = motor.heat(
                 self.temperatures[index],
@@ -278,7 +290,11 @@ impl MotorGroupsState {
             );
         }
         let (least, most) = range.unwrap_or_default();
-        self.slip_voltages[group] = if input.closed[group] { 0.5 * (most - least) } else { 0.0 };
+        self.slip_voltages[group] = if input.closed[group] {
+            0.5 * (most - least)
+        } else {
+            0.0
+        };
         self.slipping |= config.slip_voltage > 0.0 && self.slip_voltages[group] > config.slip_voltage;
         if input.closed[group] && config.overcurrent > 0.0 && current.abs() > config.overcurrent {
             self.tripped[group] = true;
@@ -298,7 +314,11 @@ impl MotorGroupsState {
             motor,
             source,
             in_series: f64::from(config.in_series),
-            bridge_resistance: if input.bridge_in { config.bridge_resistance } else { 0.0 },
+            bridge_resistance: if input.bridge_in {
+                config.bridge_resistance
+            } else {
+                0.0
+            },
             groups: [FieldsAheadGroup::default(); 2],
             bridge: if input.bridge_in { self.bridge_current } else { 0.0 },
         };
@@ -326,7 +346,10 @@ impl MotorGroupsState {
         let mut result = MotorGroupsResult::default();
         let rated = motor.rated_current * motor.rated_current;
         let armature_rise = motor.temperature_rise;
-        let field_rise = motor.field_temperature_rise.filter(|rise| *rise > 0.0).unwrap_or(armature_rise);
+        let field_rise = motor
+            .field_temperature_rise
+            .filter(|rise| *rise > 0.0)
+            .unwrap_or(armature_rise);
         for (number, group) in balance.groups.iter().enumerate() {
             let armature = balance.armature_current(number, group.current, balance.bridge);
             let field = group.field_share * group.current;

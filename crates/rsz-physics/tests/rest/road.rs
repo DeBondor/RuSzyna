@@ -22,7 +22,12 @@ fn speed_up(kmh: f64) -> Demand {
 /// The bus at a speed \[km/h\], going by the light model.
 fn bus(speed: f64, demand: Demand, way: i32) -> Option<Train> {
     let mut train = Train::new();
-    train.add(changed("road/man/nl293", &[])?, 1, rsz_vehicle_def::fiz::Couplings::default(), speed);
+    train.add(
+        changed("road/man/nl293", &[])?,
+        1,
+        rsz_vehicle_def::fiz::Couplings::default(),
+        speed,
+    );
     assert!(train.command(0, C::SetRoadSimple { on: true }));
     assert!(train.state(0).road.simple);
     train.command(0, C::SetRoadDemand { demand, way });
@@ -32,7 +37,9 @@ fn bus(speed: f64, demand: Demand, way: i32) -> Option<Train> {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_bus_speeds_up_to_the_speed_its_driver_allows_and_no_further() {
-    let Some(mut train) = bus(0.0, speed_up(40.0), 1) else { return };
+    let Some(mut train) = bus(0.0, speed_up(40.0), 1) else {
+        return;
+    };
     let cylinder = train.cylinder(0);
     let power = train.state(0).traction.engine_power;
     let mut fastest: f64 = 0.0;
@@ -53,7 +60,9 @@ fn a_bus_speeds_up_to_the_speed_its_driver_allows_and_no_further() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_bus_speeds_up_as_a_bus_can() {
-    let Some(mut train) = bus(0.0, speed_up(50.0), 1) else { return };
+    let Some(mut train) = bus(0.0, speed_up(50.0), 1) else {
+        return;
+    };
     train.run(1.0);
     let state = train.state(0);
     let limits = &state.road.limits;
@@ -65,7 +74,9 @@ fn a_bus_speeds_up_as_a_bus_can() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_steps_of_a_frame_but_the_last_go_by_the_light_model_too() {
-    let Some(mut train) = bus(0.0, speed_up(30.0), 1) else { return };
+    let Some(mut train) = bus(0.0, speed_up(30.0), 1) else {
+        return;
+    };
     let before = train.state(0).body.distance;
     for _ in 0..200 {
         train.rig.step(FrameTime::of_steps(10));
@@ -85,7 +96,9 @@ fn its_driver_brakes_it_to_a_stand_and_it_stays_standing() {
         acceleration: -3.0,
         power: false,
     };
-    let Some(mut train) = bus(40.0, braking, 1) else { return };
+    let Some(mut train) = bus(40.0, braking, 1) else {
+        return;
+    };
     let before = train.state(0).body.distance;
     train.run(10.0);
     assert_eq!(train.speed(0), 0.0);
@@ -98,7 +111,9 @@ fn its_driver_brakes_it_to_a_stand_and_it_stays_standing() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn it_goes_the_other_way_along_its_axis() {
-    let Some(mut train) = bus(0.0, speed_up(30.0), -1) else { return };
+    let Some(mut train) = bus(0.0, speed_up(30.0), -1) else {
+        return;
+    };
     train.run(20.0);
     assert_near(train.speed(0), -30.0, APPROX);
     assert_near(train.state(0).body.speed, 30.0, APPROX);
@@ -107,7 +122,9 @@ fn it_goes_the_other_way_along_its_axis() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn back_to_its_forces_it_goes_on_from_the_speed_it_had() {
-    let Some(mut train) = bus(0.0, speed_up(40.0), 1) else { return };
+    let Some(mut train) = bus(0.0, speed_up(40.0), 1) else {
+        return;
+    };
     train.run(20.0);
     assert_near(train.speed(0), 40.0, APPROX);
     assert!(train.command(0, C::SetRoadSimple { on: false }));
@@ -121,12 +138,16 @@ fn back_to_its_forces_it_goes_on_from_the_speed_it_had() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn up_a_gentle_hill_a_bus_holds_its_speed_and_up_a_steep_one_it_slows_down() {
-    let Some(mut train) = bus(40.0, speed_up(40.0), 1) else { return };
+    let Some(mut train) = bus(40.0, speed_up(40.0), 1) else {
+        return;
+    };
     train.rig.shape.slope = -0.04;
     train.run(20.0);
     assert_near(train.speed(0), 40.0, APPROX);
 
-    let Some(mut train) = bus(40.0, speed_up(40.0), 1) else { return };
+    let Some(mut train) = bus(40.0, speed_up(40.0), 1) else {
+        return;
+    };
     train.rig.shape.slope = -0.12;
     train.run(60.0);
     // 12 W/kg hold 1.18 m/s² of the slope and the resistance at about 36 km/h
@@ -137,7 +158,9 @@ fn up_a_gentle_hill_a_bus_holds_its_speed_and_up_a_steep_one_it_slows_down() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_other_way_along_its_axis_the_same_grade_is_down_the_hill() {
-    let Some(mut train) = bus(0.0, speed_up(30.0), -1) else { return };
+    let Some(mut train) = bus(0.0, speed_up(30.0), -1) else {
+        return;
+    };
     train.rig.shape.slope = -0.06;
     train.run(30.0);
     assert!(train.speed(0) < 0.0);
@@ -156,7 +179,9 @@ fn the_other_way_along_its_axis_the_same_grade_is_down_the_hill() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn standing_on_a_slope_its_brakes_hold_it() {
-    let Some(mut train) = bus(0.0, Demand::default(), 1) else { return };
+    let Some(mut train) = bus(0.0, Demand::default(), 1) else {
+        return;
+    };
     train.rig.shape.slope = 0.08;
     train.run(10.0);
     assert_eq!(train.speed(0), 0.0);

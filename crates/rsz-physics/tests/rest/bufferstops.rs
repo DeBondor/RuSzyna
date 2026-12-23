@@ -205,7 +205,11 @@ fn a_wagon_too_fast_for_a_hydraulic_stop_crushes_its_end_on_it() {
             "v -0.407, touching true, reported true, speed 35.0, worst held, crushed 0.253, pending stub|held|35.0; stop: absorber 0.600, slid 0.000, crush 0.000, demolished false, overrun false, climbed false, peak 3000 kN; end: crush 0.253, broken true, derailed false",
             "v -1.251, touching false, reported false, speed 35.0, worst none, crushed 0.000, pending stub|held|35.0; stop: absorber 0.000, slid 0.000, crush 0.000, demolished false, overrun false, climbed false, peak 3000 kN; end: crush 0.253, broken true, derailed false",
         ],
-        &["physics.bufferstop.crushed", "physics.couplers.broke", "physics.bufferstop.held"],
+        &[
+            "physics.bufferstop.crushed",
+            "physics.couplers.broke",
+            "physics.bufferstop.held",
+        ],
     );
     // the rear end at 60 km/h, the stop wrecked as well
     let wrecked = "v -6.253, touching true, reported true, speed 60.0, worst demolished, crushed 0.457, pending stub|demolished|60.0; stop: absorber 0.600, slid 0.000, crush 0.400, demolished true, overrun false, climbed true, peak 3000 kN; end: crush 0.457, broken true, derailed true";
@@ -215,7 +219,11 @@ fn a_wagon_too_fast_for_a_hydraulic_stop_crushes_its_end_on_it() {
         (StopKind::Hydraulic, End::Rear),
         (60.0, 0.02),
         [wrecked, wrecked],
-        &["physics.bufferstop.crushed", "physics.couplers.broke", "physics.bufferstop.demolished"],
+        &[
+            "physics.bufferstop.crushed",
+            "physics.couplers.broke",
+            "physics.bufferstop.demolished",
+        ],
     );
 }
 
@@ -305,7 +313,12 @@ fn off_the_stop_the_hit_is_forgotten_and_at_it_the_stop_recovers() {
     assert_eq!((there.worst, there.vehicle_crush), (StopOutcome::None, 0.0));
     // a stop which holds nothing any more is left as it is
     let mut train = under_way();
-    contact(&mut train, End::Front).installation.as_mut().unwrap().now.demolished = true;
+    contact(&mut train, End::Front)
+        .installation
+        .as_mut()
+        .unwrap()
+        .now
+        .demolished = true;
     train.vehicle_mut(0).state.body.velocity = 2.0;
     act(&mut train, -0.5, 0.0);
     let there = contact(&mut train, End::Front).clone();
@@ -317,7 +330,10 @@ fn off_the_stop_the_hit_is_forgotten_and_at_it_the_stop_recovers() {
 
 #[test]
 fn the_monitor_tells_what_the_hit_would_be_once_and_changes_nothing() {
-    let mut train = wagon_before(StopKind::Rigid, settings(BufferStops::Marked, CollisionModel::Monitor));
+    let mut train = wagon_before(
+        StopKind::Rigid,
+        settings(BufferStops::Marked, CollisionModel::Monitor),
+    );
     let mut at = |velocity: f64| {
         contact(&mut train, End::Front).gap = -0.01;
         train.vehicle_mut(0).state.body.velocity = velocity;
@@ -367,7 +383,10 @@ fn a_wagon_rolls_down_the_line_into_the_stop_of_its_track() {
     // the whole way through the fleet: the stop lent and given back, the vehicle carried on by the rig
     let mut train = Train::with(marked());
     train.add(Text::wagon().read(), 0, Default::default(), 6.0);
-    train.rig.fleet.set_buffer_stops(vec![*stop_of(StopKind::Buffered)]);
+    train
+        .rig
+        .fleet
+        .set_buffer_stops(vec![*stop_of(StopKind::Buffered)]);
     let end = 13.4 + 2.0;
     let id = train.ids[0];
     for _ in 0..500 {

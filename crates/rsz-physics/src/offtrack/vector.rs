@@ -93,7 +93,10 @@ mod tests {
     #[test]
     fn a_vertical_vector_has_no_direction_in_the_plan() {
         assert_eq!(level(DVec3::Y, DVec3::Z), DVec3::Z);
-        assert_eq!(level(DVec3::new(3.0, 7.0, 4.0), DVec3::Z), DVec3::new(0.6, 0.0, 0.8));
+        assert_eq!(
+            level(DVec3::new(3.0, 7.0, 4.0), DVec3::Z),
+            DVec3::new(0.6, 0.0, 0.8)
+        );
     }
 
     #[test]

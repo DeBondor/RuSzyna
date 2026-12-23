@@ -43,9 +43,8 @@ pub fn step(
         // the way of the original to tell the vehicles with doors
         return;
     }
-    let local = |control| {
-        !doors.remote_only && matches!(control, DoorControl::Passenger | DoorControl::Mixed)
-    };
+    let local =
+        |control| !doors.remote_only && matches!(control, DoorControl::Passenger | DoorControl::Mixed);
     let controls = Controls {
         local_open: local(config.open_control),
         remote_open: config.open_control.is_remote(),

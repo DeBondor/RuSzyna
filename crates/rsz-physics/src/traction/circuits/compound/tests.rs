@@ -23,7 +23,9 @@ fn circuit(definition: &Arc<VehicleDefinition>) -> &fiz::CompoundCircuit {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn the_groups_on_the_generator_are_those_of_the_physics_model() {
-    let Some(definition) = proposed("st43_v1", "st43") else { return };
+    let Some(definition) = proposed("st43_v1", "st43") else {
+        return;
+    };
     let config = circuit(&definition);
     // the currents of the separate and the shunt winding, the speed, the stage; then what the model (its main circuit,
     // steady) gives: the current of the first group, the voltage and the moment of the first motor. The motors of the
@@ -52,7 +54,13 @@ fn the_groups_on_the_generator_are_those_of_the_physics_model() {
             ..MotorGroupsState::default()
         };
         let input = MotorGroupsInputs {
-            omega: std::array::from_fn(|k| if k < 6 { omega(speed) * (1.0 + 0.01 * k as f64) } else { 0.0 }),
+            omega: std::array::from_fn(|k| {
+                if k < 6 {
+                    omega(speed) * (1.0 + 0.01 * k as f64)
+                } else {
+                    0.0
+                }
+            }),
             closed: [true, true, true, false],
             stage,
             dt: 1e9, // steady: no inductance
@@ -71,7 +79,9 @@ fn the_groups_on_the_generator_are_those_of_the_physics_model() {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn a_wheelset_spinning_picks_its_slip_relay_up() {
-    let Some(definition) = proposed("st43_v1", "st43") else { return };
+    let Some(definition) = proposed("st43_v1", "st43") else {
+        return;
+    };
     let config = circuit(&definition);
     let generator = CompoundGeneratorState {
         field_current: 20.0,
@@ -107,7 +117,9 @@ fn a_wheelset_spinning_picks_its_slip_relay_up() {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn the_generator_bends_its_voltage_down_to_the_short_circuit() {
-    let Some(definition) = proposed("st43_v1", "st43") else { return };
+    let Some(definition) = proposed("st43_v1", "st43") else {
+        return;
+    };
     let config = &circuit(&definition).generator;
     // the separate winding at its most when warm, 23.6 A, the shunt one at what the voltage gives it (book, fig. 3-7)
     let mut generator = CompoundGeneratorState {
@@ -116,17 +128,21 @@ fn the_generator_bends_its_voltage_down_to_the_short_circuit() {
         temperature: 75.0,
     };
     approx(generator.terminal_voltage(config, 1080.0, 0.0), 987.0, 0.03);
-    let shorted = (0..150).map(|step| 3000.0 + 10.0 * f64::from(step)).find(|current| {
-        generator.shunt_current = max(generator.terminal_voltage(config, 1080.0, *current), 0.0) / 266.76;
-        generator.terminal_voltage(config, 1080.0, *current) <= 0.0
-    });
+    let shorted = (0..150)
+        .map(|step| 3000.0 + 10.0 * f64::from(step))
+        .find(|current| {
+            generator.shunt_current = max(generator.terminal_voltage(config, 1080.0, *current), 0.0) / 266.76;
+            generator.terminal_voltage(config, 1080.0, *current) <= 0.0
+        });
     approx(shorted.expect("a short circuit"), 3880.0, 0.02);
 }
 
 #[test]
 #[ignore = "needs the C++ sources"]
 fn the_vehicles_own_protection_takes_the_excitation_off_as_long_as_it_acts() {
-    let Some(definition) = proposed("st43_v1", "st43") else { return };
+    let Some(definition) = proposed("st43_v1", "st43") else {
+        return;
+    };
     let config = circuit(&definition);
     let mut state = CompoundState::default();
     let mut input = GroupedInputs {
@@ -235,15 +251,59 @@ fn the_regulator_goes_by_the_rack_against_its_schedule() {
     approx(from(5.0, RegulatorInputs { rack: 0.2, ..still }), 4.9, 1e-12);
     // and only as far as the pilot valve opens
     let opening = (0.1 - config.rack_dead_band) / config.rack_band;
-    approx(from(3.0, RegulatorInputs { rack: 0.6, ..still }), 3.0 + 0.1 * opening, 1e-12);
+    approx(
+        from(3.0, RegulatorInputs { rack: 0.6, ..still }),
+        3.0 + 0.1 * opening,
+        1e-12,
+    );
     // within its dead band it stays
     assert_eq!(from(3.0, RegulatorInputs { rack: 0.507, ..still }), 3.0);
     // the boost protection, and faster the slip relay, drive it to the least excitation
-    approx(from(3.0, RegulatorInputs { rack: 0.0, towards_minimum: true, ..still }), 3.1, 1e-12);
-    approx(from(3.0, RegulatorInputs { rack: 0.0, slipping: true, ..still }), 3.16, 1e-12);
-    approx(from(3.0, RegulatorInputs { rack: 0.0, regulating: false, ..still }), 3.1, 1e-12);
+    approx(
+        from(
+            3.0,
+            RegulatorInputs {
+                rack: 0.0,
+                towards_minimum: true,
+                ..still
+            },
+        ),
+        3.1,
+        1e-12,
+    );
+    approx(
+        from(
+            3.0,
+            RegulatorInputs {
+                rack: 0.0,
+                slipping: true,
+                ..still
+            },
+        ),
+        3.16,
+        1e-12,
+    );
+    approx(
+        from(
+            3.0,
+            RegulatorInputs {
+                rack: 0.0,
+                regulating: false,
+                ..still
+            },
+        ),
+        3.1,
+        1e-12,
+    );
     // between two contacts the resistance goes from the one to the other
-    for (contact, resistance) in [(0.0, 15.0), (1.0, 0.0), (2.5, 2.0), (4.25, 9.0), (5.0, 15.0), (9.0, 15.0)] {
+    for (contact, resistance) in [
+        (0.0, 15.0),
+        (1.0, 0.0),
+        (2.5, 2.0),
+        (4.25, 9.0),
+        (5.0, 15.0),
+        (9.0, 15.0),
+    ] {
         assert_eq!(rheostat(&config, contact), resistance);
     }
 }

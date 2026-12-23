@@ -77,7 +77,9 @@ pub fn converter_check(turn: &mut Turn<'_, '_>, dt: f64) {
     } else {
         trainset_high_voltage(turn) > 0.0
     };
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let supply = ConverterSupply {
         line_breaker_closed: state.traction.main.line_breaker.closed,
         low_voltage_24v: state.electrics.low_voltage.power_24v,
@@ -92,7 +94,9 @@ pub fn converter_check(turn: &mut Turn<'_, '_>, dt: f64) {
 
 /// [`crate::VehicleCommand::ConverterSwitch`]. A converter which starts by itself ignores it.
 pub fn converter_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let converter = &mut state.electrics.converter;
     let before = converter.allowed;
     if definition.fiz.control.starts.converter == Start::Manual {

@@ -11,8 +11,8 @@ use rsz_core::{End, math};
 use rsz_dynamics::adhesion::WheelsetAdhesion;
 use rsz_dynamics::collision::CARRIED_CLOSING;
 use rsz_dynamics::derailment::{
-    self, Outcome, Reason, TrackState, VehicleClass, Verdict, default_centre_of_gravity,
-    limit_answers_for, limited_verdict, line_curvature, loaded_centre_of_gravity,
+    self, Outcome, Reason, TrackState, VehicleClass, Verdict, default_centre_of_gravity, limit_answers_for,
+    limited_verdict, line_curvature, loaded_centre_of_gravity,
 };
 use rsz_vehicle_def::fiz::{Couplings, EngineKind};
 
@@ -450,18 +450,14 @@ pub fn check_derailment(turn: &mut Turn<'_, '_>, shape: &TrackShape, track: &Tra
     };
     let state = turn.state_mut();
     let velocity = state.body.velocity;
-    let verdict = state
-        .derailment
-        .monitor
-        .update(&vehicle, &on, velocity, distance);
+    let verdict = state.derailment.monitor.update(&vehicle, &on, velocity, distance);
     if verdict.outcome == Outcome::None {
         return;
     }
     let physical = settings.derailment == DerailmentModel::Physical;
     // on a track whose limit the curve alone doesn't take, a defect of the scenery, the curve and the couplings derail nothing
     // under its trusted speed
-    let trusted = physical
-        && is_trusted(settings, &verdict, &vehicle, &on, velocity, track.max_speed);
+    let trusted = physical && is_trusted(settings, &verdict, &vehicle, &on, velocity, track.max_speed);
     if physical && !trusted {
         derail_by(turn, &verdict, &on);
         return;

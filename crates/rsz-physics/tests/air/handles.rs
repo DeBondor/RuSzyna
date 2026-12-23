@@ -31,6 +31,7 @@ fn pipe_after(train: &mut Train, position: f64, seconds: f64) -> f64 {
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
+#[expect(clippy::excessive_precision, reason = "the numbers as the tests of the original have them")]
 fn the_pressures_of_a_knorr_st113_over_an_application_and_a_release() {
     use HandlePosition as P;
     // the control chamber of the handle, the brake pipe, the cylinder, the electropneumatic brake it asks for: after each
@@ -50,7 +51,12 @@ fn the_pressures_of_a_knorr_st113_over_an_application_and_a_release() {
         [4.9983349224059745, 4.9983802579817755, 0.096548127644583259, -1.0],
         [4.9984201641741199, 4.9984655050733862, 0.062980447840665657, -1.0],
         [4.9987011353434028, 4.998746490639209, 0.0, -1.0],
-        [0.005419548331438478, 0.0049542946616295885, 2.0688047473966584, 0.0],
+        [
+            0.005419548331438478,
+            0.0049542946616295885,
+            2.0688047473966584,
+            0.0,
+        ],
         [0.0, 0.0, 2.5210994451474482, 0.0],
         [7.9894372542519436, 7.9895176172361353, 1.9107481967960043, 0.0],
         [7.9894891501326404, 7.9895615214846529, 0.36406880055594204, 0.0],
@@ -68,7 +74,9 @@ fn the_pressures_of_a_knorr_st113_over_an_application_and_a_release() {
         (P::Running, &[10.0]),
         (P::Running, &[60.0]),
     ];
-    let Some(definition) = real("en57_v1/6bai") else { return };
+    let Some(definition) = real("en57_v1/6bai") else {
+        return;
+    };
     assert_eq!(definition.brakes.handle, HandleKind::St113);
     let mut train = Train::of(definition);
     with_reservoir(&mut train);
@@ -103,18 +111,32 @@ fn the_pressures_of_a_knorr_st113_over_an_application_and_a_release() {
 fn the_positions_of_a_knorr_d2() {
     use HandlePosition as P;
     let changes = [("Cntrl.", "BrakeHandle", "D2")];
-    let Some(definition) = changed("pkp/4e_v1/4e", &changes) else { return };
+    let Some(definition) = changed("pkp/4e_v1/4e", &changes) else {
+        return;
+    };
     let mut train = Train::of(definition);
     train.hold_reservoir(0, 8.0);
     let at = |position: P| Train::position(&train, 0, position);
-    let positions = [P::FillingStroke, P::Running, P::CutOff, P::FirstStep, P::FullService, P::Emergency].map(at);
+    let positions = [
+        P::FillingStroke,
+        P::Running,
+        P::CutOff,
+        P::FirstStep,
+        P::FullService,
+        P::Emergency,
+    ]
+    .map(at);
     assert_eq!(positions, [-1.0, 0.0, 1.0, 2.0, 10.0, 11.0]);
     let [filling, running, cut_off, first, _, emergency] = positions;
 
     assert_near(pipe_after(&mut train, running, 90.0), 5.0, 0.005);
     for step in 0..9 {
         let step = f64::from(step);
-        assert_near(pipe_after(&mut train, first + step, 20.0), 4.6 - 0.15 * step, 0.01);
+        assert_near(
+            pipe_after(&mut train, first + step, 20.0),
+            4.6 - 0.15 * step,
+            0.01,
+        );
     }
     assert!(train.cylinder(0) > 1.0);
     // with the pipe cut off nothing makes up its leaks any more
@@ -190,7 +212,9 @@ fn every_position(name: &str, train: &mut Train) {
 fn every_position_of_the_valve_of_every_vehicle() {
     let mut tried = 0;
     for path in VEHICLES {
-        let Some(definition) = changed(path, &[]) else { return };
+        let Some(definition) = changed(path, &[]) else {
+            return;
+        };
         if definition.fiz.brakes.handle_positions <= 1 {
             continue;
         }
@@ -211,9 +235,18 @@ fn every_position_of_the_valve_of_every_vehicle() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_valves_no_vehicle_of_the_game_has() {
-    for name in ["test", "D2", "Westinghouse", "MHZ_EN57", "St113", "no such handle"] {
+    for name in [
+        "test",
+        "D2",
+        "Westinghouse",
+        "MHZ_EN57",
+        "St113",
+        "no such handle",
+    ] {
         let changes = [("Cntrl.", "BrakeHandle", name)];
-        let Some(definition) = changed("pkp/4e_v1/4e", &changes) else { return };
+        let Some(definition) = changed("pkp/4e_v1/4e", &changes) else {
+            return;
+        };
         every_position(name, &mut Train::of(definition));
     }
 }
@@ -221,14 +254,17 @@ fn the_valves_no_vehicle_of_the_game_has() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_buttons_of_the_mhz_valves_overcharge_the_pipe() {
-    let trains: [(&str, &[(&str, &str, &str)]); 3] = [
-        ("pkp/e186_v2/eu47", &[]),
+    // the EU07's own unit doesn't charge the pipe alone
+    let with_mhz = [("Cntrl.", "BrakeHandle", "MHZ_EN57")];
+    let trains = [
+        ("pkp/e186_v2/eu47", &[][..]),
         ("pkp/e6act_v2/e6acta", &[]),
-        // its own unit doesn't charge the pipe alone
-        ("pkp/4e_v1/4e", &[("Cntrl.", "BrakeHandle", "MHZ_EN57")]),
+        ("pkp/4e_v1/4e", &with_mhz),
     ];
     for (path, changes) in trains {
-        let Some(definition) = changed(path, changes) else { return };
+        let Some(definition) = changed(path, changes) else {
+            return;
+        };
         let mut driven = Driven::alone(definition);
         driven.cab(VehicleCommand::BatterySwitch {
             on: true,
@@ -236,15 +272,26 @@ fn the_buttons_of_the_mhz_valves_overcharge_the_pipe() {
         });
         driven.cab(VehicleCommand::CabActivisation { enforce: false });
         with_reservoir(&mut driven.train);
-        let after = |driven: &mut Driven, buttons: UniversalButtons, position: HandlePosition, seconds: u32| {
-            set_buttons(&mut driven.train, buttons);
-            driven.brake(position, seconds);
-            driven.train.pipe(0)
-        };
+        let after =
+            |driven: &mut Driven, buttons: UniversalButtons, position: HandlePosition, seconds: u32| {
+                set_buttons(&mut driven.train, buttons);
+                driven.brake(position, seconds);
+                driven.train.pipe(0)
+            };
         let running = after(&mut driven, UniversalButtons::NONE, HandlePosition::Running, 60);
-        let overloaded = after(&mut driven, UniversalButtons::OVERLOAD, HandlePosition::Running, 30);
+        let overloaded = after(
+            &mut driven,
+            UniversalButtons::OVERLOAD,
+            HandlePosition::Running,
+            30,
+        );
         let decayed = after(&mut driven, UniversalButtons::NONE, HandlePosition::Running, 240);
-        let filled = after(&mut driven, UniversalButtons::HIGH_PRESSURE, HandlePosition::FillingStroke, 10);
+        let filled = after(
+            &mut driven,
+            UniversalButtons::HIGH_PRESSURE,
+            HandlePosition::FillingStroke,
+            10,
+        );
         after(&mut driven, UniversalButtons::NONE, HandlePosition::Running, 120);
         assert_near(running, 5.0, 0.01);
         assert!(overloaded > running + 0.3, "{path}: {overloaded}");
@@ -258,7 +305,9 @@ fn the_buttons_of_the_mhz_valves_overcharge_the_pipe() {
 fn the_independent_brake_of_every_locomotive() {
     let (mut tried, mut braked) = (0, 0);
     for path in VEHICLES {
-        let Some(definition) = changed(path, &[]) else { return };
+        let Some(definition) = changed(path, &[]) else {
+            return;
+        };
         if definition.fiz.brakes.handle_positions <= 1 {
             continue;
         }
@@ -276,7 +325,10 @@ fn the_independent_brake_of_every_locomotive() {
         println!("{path}: {pressures:.2?}");
         if has_one && pressures[2] > 0.5 {
             braked += 1;
-            assert!(pressures[0] <= pressures[1] + 0.05 && pressures[1] <= pressures[2] + 0.05, "{path}");
+            assert!(
+                pressures[0] <= pressures[1] + 0.05 && pressures[1] <= pressures[2] + 0.05,
+                "{path}"
+            );
             assert!(pressures[4] < 0.2, "{path}");
         }
         tried += 1;
@@ -319,7 +371,14 @@ fn the_positions_of_the_electropneumatic_brake_of_a_st113() {
     let Some(mut train) = ready_knorr() else { return };
     let middle = f64::from(train.vehicle(0).definition().fiz.brakes.handle_positions / 2);
     let [full, release, brake] = [P::FullService, P::EpRelease, P::EpBrake].map(|at| train.position(0, at));
-    for (position, wanted) in [(0.0, -1.0), (1.0, 1.0), (middle, 0.0), (full, 0.0), (release, -1.0), (brake, 1.0)] {
+    for (position, wanted) in [
+        (0.0, -1.0),
+        (1.0, 1.0),
+        (middle, 0.0),
+        (full, 0.0),
+        (release, -1.0),
+        (brake, 1.0),
+    ] {
         train.handle(0, position);
         train.run(0.1);
         assert_eq!(train.brakes(0).handle.ep(), wanted, "{position}");
@@ -402,7 +461,10 @@ fn a_valve_feeds_the_pipe_and_lets_it_out() {
 #[test]
 fn a_handle_goes_no_further_than_its_ends() {
     let mut train = Train::of(valve_wagon("FV4a").read());
-    let (lowest, highest) = (train.position(0, HandlePosition::Min), train.position(0, HandlePosition::Max));
+    let (lowest, highest) = (
+        train.position(0, HandlePosition::Min),
+        train.position(0, HandlePosition::Max),
+    );
     train.handle(0, 100.0);
     assert_eq!(train.brakes(0).levers.handle_real, highest);
     assert!(train.command(0, VehicleCommand::BrakeLevelAdd { delta: -0.5 }));
@@ -459,7 +521,11 @@ fn the_independent_brake_works_without_the_pipe() {
     };
     // a position a tenth of the way
     assert!(train.command(0, step(true, 1.0)));
-    assert_near(train.brakes(0).levers.independent, 1.0 / f64::from(LOCAL_BRAKE_POSITIONS), 1e-6);
+    assert_near(
+        train.brakes(0).levers.independent,
+        1.0 / f64::from(LOCAL_BRAKE_POSITIONS),
+        1e-6,
+    );
     assert!(train.command(0, step(true, 100.0)));
     assert!(!train.command(0, step(true, 1.0)));
     train.run(10.0);
@@ -479,5 +545,8 @@ fn a_lone_wagon_without_a_valve_keeps_its_pipe() {
     train.handle(0, 3.0);
     train.run(10.0);
     assert!(train.pipe(0) > before - 0.1 && train.pipe(0) < before);
-    assert_eq!(train.vehicle(0).definition().fiz.couplers[rsz_core::End::Front].allowed, Couplings(115));
+    assert_eq!(
+        train.vehicle(0).definition().fiz.couplers[rsz_core::End::Front].allowed,
+        Couplings(115)
+    );
 }

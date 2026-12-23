@@ -41,7 +41,14 @@ fn motors(speed: f64, faster: f64) -> [f64; 8] {
 }
 
 /// The circuit alone on a position, the engine and the motors held at their speeds.
-fn run(config: &fiz::ExciterCircuit, state: &mut ExciterState, position: i32, rpm: f64, omega: [f64; 8], seconds: f64) {
+fn run(
+    config: &fiz::ExciterCircuit,
+    state: &mut ExciterState,
+    position: i32,
+    rpm: f64,
+    omega: [f64; 8],
+    seconds: f64,
+) {
     run_without(config, state, position, rpm, omega, seconds, [false; MAX_GROUPS]);
 }
 
@@ -82,7 +89,10 @@ fn the_steps_of_the_positions_and_the_limits_are_those_of_the_file() {
     assert!(step_of(&config.exciter, POSITION_1A).excited);
     approx(standing_current(&config.shunting, false), 1441.3, 0.001);
     let mut state = ExciterState::default();
-    assert_eq!((state.engine_position(&config, 20), state.rack_limit(&config)), (20, 1.0));
+    assert_eq!(
+        (state.engine_position(&config, 20), state.rack_limit(&config)),
+        (20, 1.0)
+    );
     state.shunting.running = true;
     state.one_group = true;
     assert_eq!(state.engine_position(&config, 20), POSITION_1D);
@@ -137,12 +147,22 @@ fn a_bogie_spinning_drives_a_current_through_the_bridge_and_picks_the_slip_relay
     // the relay holds its resistor in the circuit of the exciter after the slip is over: standing again, the current is about
     // two thirds of what it was (the book: 1000-1350 A against 2000-2200 A; the physics model 1480 A)
     for step in (1..=40).rev() {
-        run(&config, &mut state, POSITION_7G, 1100.0, motors(0.25 * f64::from(step), 0.0), 0.25);
+        run(
+            &config,
+            &mut state,
+            POSITION_7G,
+            1100.0,
+            motors(0.25 * f64::from(step), 0.0),
+            0.25,
+        );
     }
     run(&config, &mut state, POSITION_7G, 1180.0, motors(0.0, 0.0), 15.0);
     assert!(!state.shared.groups.slipping && state.slip_latched);
     let current = state.shared.last.current;
-    assert!(current < 0.8 * before && current > 0.5 * before, "{current} A after {before} A");
+    assert!(
+        current < 0.8 * before && current > 0.5 * before,
+        "{current} A after {before} A"
+    );
     // until the controller is back under position 2
     run(&config, &mut state, POSITION_1D, 860.0, motors(10.0, 0.0), 0.1);
     assert!(!state.slip_latched);
@@ -177,7 +197,15 @@ fn with_a_group_out_the_other_one_carries_the_resistor_of_the_slip_relay() {
     run(&config, &mut both, POSITION_7G, 1100.0, motors(10.0, 0.0), 15.0);
     let mut state = warm(60.0);
     let out = [false, true, false, false];
-    run_without(&config, &mut state, POSITION_7G, 1100.0, motors(10.0, 0.0), 15.0, out);
+    run_without(
+        &config,
+        &mut state,
+        POSITION_7G,
+        1100.0,
+        motors(10.0, 0.0),
+        15.0,
+        out,
+    );
     assert!(state.one_group && !state.slip_latched);
     assert_eq!(state.shared.groups.currents[1], 0.0);
     assert_eq!(state.shared.groups.bridge_current, 0.0);
@@ -227,22 +255,30 @@ fn the_shunting_comes_in_after_its_delay_and_the_thermal_relay_takes_it_out() {
     let input = excited(16.5, 700.0);
     state.update(&config, &input);
     assert!(state.is_valve_cut());
-    let first = until(&config, &mut state, &input, 300, |state| state.closed[0]).expect("the first contactor");
+    let first =
+        until(&config, &mut state, &input, 300, |state| state.closed[0]).expect("the first contactor");
     approx(first + STEP, 1.25, 0.02);
-    let second = until(&config, &mut state, &input, 300, |state| state.closed[1]).expect("the second contactor");
+    let second =
+        until(&config, &mut state, &input, 300, |state| state.closed[1]).expect("the second contactor");
     approx(second, 0.2, 0.1);
     // the current of the field falls with the shunting in: Sr drops out, the valve gets its air back, the contactors stay
     state.update(&config, &excited(5.0, 700.0));
     assert!(!state.is_valve_cut() && state.is_any_closed());
     // 1441 A it stands for good
-    assert_eq!(until(&config, &mut state, &excited(5.0, 1430.0), 6000, |state| !state.is_any_closed()), None);
+    assert_eq!(
+        until(&config, &mut state, &excited(5.0, 1430.0), 6000, |state| !state
+            .is_any_closed()),
+        None
+    );
     // 1550 A take it out in 10 s
     let closed = FieldShuntState {
         closed: [true; 2],
         ..FieldShuntState::default()
     };
     state = closed.clone();
-    let tripped = until(&config, &mut state, &excited(5.0, 1550.0), 2000, |state| state.tripped);
+    let tripped = until(&config, &mut state, &excited(5.0, 1550.0), 2000, |state| {
+        state.tripped
+    });
     approx(tripped.expect("a trip"), 10.0, 0.02);
     assert!(!state.is_any_closed());
     // and it doesn't let the shunting in again while it is hot
@@ -302,7 +338,13 @@ fn the_button_of_the_driver_closes_both_contactors_with_the_excitation_on() {
     };
     state.update(&config, &pressed);
     assert_eq!(state.closed, [true; 2]);
-    state.update(&config, &ShuntingInputs { excited: false, ..pressed });
+    state.update(
+        &config,
+        &ShuntingInputs {
+            excited: false,
+            ..pressed
+        },
+    );
     assert_eq!(state.closed, [false; 2]);
 }
 

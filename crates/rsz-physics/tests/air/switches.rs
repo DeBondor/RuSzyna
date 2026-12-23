@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use rsz_brakes::{HandlePosition, UniversalButtons};
+use rsz_brakes::{BrakeStatus, HandlePosition, UniversalButtons};
 use rsz_physics::types::Scope;
 use rsz_physics::{VehicleCommand, VehicleDefinition};
 use rsz_vehicle_def::fiz::{
@@ -30,23 +30,27 @@ fn pair(definition: &Arc<VehicleDefinition>, couplings: Couplings) -> Train {
     train
 }
 
+/// The battery of all vehicles, whose voltage lasts till the next step.
 fn voltage(train: &mut Train, on: bool) {
-    train.vehicle_mut(0).state.electrics.low_voltage.power_24v = on;
+    for index in 0..train.ids.len() {
+        train.vehicle_mut(index).state.electrics.low_voltage.power_24v = on;
+    }
 }
 
 fn sprung() -> Arc<VehicleDefinition> {
     with(|fiz| {
         let spring = &mut fiz.brakes.spring;
         spring.present = true;
-        spring.volume = 5.0;
-        spring.max_force = 40.0;
+        spring.volume = 10.0;
+        spring.max_force = 4.0;
         spring.max_set_pressure = 5.0;
         spring.reset_pressure = 4.8;
         spring.min_force_pressure = 4.5;
         spring.pressure_on = 3.5;
         spring.pressure_off = 4.0;
-        spring.valve_off_area = 0.5;
-        spring.valve_on_area = 0.5;
+        // the flow isn't multiplied by the time of the step: more than this overshoots
+        spring.valve_off_area = 0.0005;
+        spring.valve_on_area = 0.0005;
         spring.control_couplings = Couplings::CONTROL.0.cast_signed();
         fiz.brakes.max_force = 0.0;
     })
@@ -80,20 +84,33 @@ fn the_spring_brake_is_switched_along_the_train_with_a_voltage_only() {
         assert!(!train.command(0, activate(true)));
         assert!(train.brakes(1).spring.activate);
     }
+    // one without its voltage neither does it nor passes it on
+    let mut train = pair(&sprung(), FULL_COUPLING);
+    train.add(sprung(), 0, FULL_COUPLING, 0.0);
+    voltage(&mut train, true);
+    train.vehicle_mut(1).state.electrics.low_voltage.power_24v = false;
+    assert!(train.command(0, activate(false)));
+    let on = [0, 1, 2].map(|index| train.brakes(index).spring.activate);
+    assert_eq!(on, [false, true, true]);
 }
 
 #[test]
 fn the_spring_brakes_without_its_air_until_its_rod_is_pulled() {
     let mut train = Train::of(sprung());
+    // the other brakes released, so that the force is that of the spring alone
     train.release_hand_brake(0);
+    train.hold_pipe(0, 5.0);
     voltage(&mut train, true);
     train.command(0, VehicleCommand::SpringBrakeActivate { on: false });
-    run_fed(&mut train, 10.0);
+    run_fed(&mut train, 60.0);
     let released = train.brakes(0).spring.clone();
     assert!(released.ready && !released.active);
     assert_near(released.pressure, 5.0, 0.01);
     assert_eq!(train.force(0), 0.0);
-    assert!(!train.command(0, VehicleCommand::SpringBrakeRelease), "it has its air");
+    assert!(
+        !train.command(0, VehicleCommand::SpringBrakeRelease),
+        "it has its air"
+    );
 
     voltage(&mut train, true);
     assert!(train.command(0, VehicleCommand::SpringBrakeActivate { on: true }));
@@ -174,7 +191,10 @@ fn the_programmer_of_the_compressors_works_them_along_the_unit() {
             train.turn(0, |turn| rsz_physics::air::compressor_check(turn, 0.01));
         }
     };
-    let on = VehicleCommand::CompressorSwitch { on: true, scope: Scope::Local };
+    let on = VehicleCommand::CompressorSwitch {
+        on: true,
+        scope: Scope::Local,
+    };
     assert!(train.command(0, on));
     run(&mut train, 5.0);
     assert!(!train.air(0).supply.compressor.running);
@@ -182,7 +202,11 @@ fn the_programmer_of_the_compressors_works_them_along_the_unit() {
     run(&mut train, 60.0);
     let supply = &train.air(0).supply;
     assert!(supply.compressor.governor_locked && !supply.compressor.running);
-    assert!((3.5..4.01).contains(&supply.main_reservoir_pressure), "{}", supply.main_reservoir_pressure);
+    assert!(
+        (3.5..4.01).contains(&supply.main_reservoir_pressure),
+        "{}",
+        supply.main_reservoir_pressure
+    );
 }
 
 #[test]
@@ -220,10 +244,11 @@ fn the_universal_buttons_ask_for_what_the_definition_gives_them() {
     assert_eq!(asked(&train), UniversalButtons::RELEASE);
     let releases = |train: &Train| {
         let status = train.brakes(0).distributor.base().status;
-        status.contains(rsz_brakes::BrakeStatus::RELEASER)
+        status.contains(BrakeStatus::RELEASER)
     };
     assert!(!releases(&train), "only one of the three has it");
-    press(&mut train, 9, true); // none of the buttons
+    let none = VehicleCommand::UniversalBrakeButton { button: 3, on: true };
+    assert!(train.rig.fleet.command(train.ids[0], none).is_err());
 
     // all three have it: each of them pulls the releaser
     let mut train = Train::of(buttons([1, 3, 1]));
@@ -250,6 +275,12 @@ fn the_stabiliser_takes_the_pressure_over_as_the_handle_passes_the_filling_posit
     let put_down = train.brakes(0).pipe_limiter_pressure;
     let marked = 4.25;
     train.vehicle_mut(0).state.air.brake_pipe.pressure = marked;
+    // put down cut off and not moved, it hasn't looked at the table yet, and so the first time nothing is taken over
+    train.handle(0, -2.0);
+    assert_eq!(train.brakes(0).levers.table_pressure, 0.0);
+    train.handle(0, 1.0);
+    assert_eq!(train.brakes(0).pipe_limiter_pressure, put_down);
+    assert_eq!(train.brakes(0).levers.table_pressure, 4.6);
     train.handle(0, -2.0);
     assert_eq!(train.brakes(0).levers.table_pressure, -1.0);
     // out of the cut off position to the filling one: the position left has no pressure
@@ -297,10 +328,23 @@ fn the_independent_valve_of_an_electric_unit_is_the_quick_one() {
 }
 
 #[test]
-fn a_vehicle_sends_what_it_switches_to_nobody_without_a_cab() {
+fn without_an_active_cab_some_switches_still_reach_the_vehicle_behind() {
+    // 0 as a direction is that of the front cab: out of the rear end
     let mut train = pair(&sprung(), FULL_COUPLING);
     train.vehicle_mut(0).state.cab.active = 0;
     voltage(&mut train, true);
     assert!(train.command(0, VehicleCommand::SpringBrakeActivate { on: false }));
-    assert!(train.brakes(1).spring.activate);
+    assert!(!train.brakes(1).spring.activate);
+    // the releaser and the delay ask for a cab
+    let releases = |train: &Train, index| {
+        let status = train.brakes(index).distributor.base().status;
+        status.contains(BrakeStatus::RELEASER)
+    };
+    let release = |on| VehicleCommand::BrakeReleaser { on };
+    assert!(train.command(0, release(true)));
+    assert_eq!([0, 1].map(|index| releases(&train, index)), [true, false]);
+    assert!(train.command(0, release(false)));
+    train.vehicle_mut(0).state.cab.active = 1;
+    assert!(train.command(0, release(true)));
+    assert_eq!([0, 1].map(|index| releases(&train, index)), [true, true]);
 }

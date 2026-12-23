@@ -104,7 +104,9 @@ fn assert_cycle(name: &str, vehicle: &mut Train) {
 #[ignore = "needs a MaSzyna installation"]
 fn every_vehicle_goes_through_the_cycle_of_its_brakes() {
     for path in VEHICLES {
-        let Some(definition) = changed(path, &[]) else { return };
+        let Some(definition) = changed(path, &[]) else {
+            return;
+        };
         assert_cycle(path, &mut Train::of(definition));
     }
 }
@@ -122,7 +124,9 @@ fn every_delay_of_a_vehicle_brakes_in_half_a_minute_and_releases_in_one() {
     let mut tried = 0;
     for path in VEHICLES {
         for setting in settings {
-            let Some(definition) = changed(path, &[]) else { return };
+            let Some(definition) = changed(path, &[]) else {
+                return;
+            };
             let available = definition.brakes.available_delays.contains(setting);
             let mut vehicle = Train::of(definition);
             if !available || vehicle.brakes(0).delay_setting == setting {
@@ -132,7 +136,10 @@ fn every_delay_of_a_vehicle_brakes_in_half_a_minute_and_releases_in_one() {
             stage(&mut vehicle, 5.0, 90.0);
             let full = stage(&mut vehicle, 3.5, 30.0);
             let released = stage(&mut vehicle, 5.0, 60.0);
-            assert!(full > 1.0 && released < 0.3, "{path} {setting:?}: {full} {released}");
+            assert!(
+                full > 1.0 && released < 0.3,
+                "{path} {setting:?}: {full} {released}"
+            );
             tried += 1;
         }
     }
@@ -144,11 +151,32 @@ fn every_delay_of_a_vehicle_brakes_in_half_a_minute_and_releases_in_one() {
 #[ignore = "needs a MaSzyna installation"]
 fn the_valves_no_vehicle_of_the_game_has_brake_a_wagon() {
     for name in [
-        "W_Lu_L", "W_Lu_XR", "W_Lu_VI", "Kg", "Kp", "Kss", "Kkg", "Kkp", "Kks", "Hikp1", "Hikss", "Hikg1", "SW", "NESt3", "M483",
-        "CV1", "CV1_L_TR", "CV1_R", "ESt4-ED", "ESt4AL2", "no_such_valve",
+        "W_Lu_L",
+        "W_Lu_XR",
+        "W_Lu_VI",
+        "Kg",
+        "Kp",
+        "Kss",
+        "Kkg",
+        "Kkp",
+        "Kks",
+        "Hikp1",
+        "Hikss",
+        "Hikg1",
+        "SW",
+        "NESt3",
+        "M483",
+        "CV1",
+        "CV1_L_TR",
+        "CV1_R",
+        "ESt4-ED",
+        "ESt4AL2",
+        "no_such_valve",
     ] {
         let changes = [("Brake:", "BrakeValve", name)];
-        let Some(definition) = changed("pkp/3wl_v2/3wl", &changes) else { return };
+        let Some(definition) = changed("pkp/3wl_v2/3wl", &changes) else {
+            return;
+        };
         let kind = definition.brakes.distributor;
         let mut wagon = Train::of(definition);
         // some of these names have no model: such a valve does nothing, and the original only records that
@@ -160,7 +188,11 @@ fn the_valves_no_vehicle_of_the_game_has_brake_a_wagon() {
         }
         stage(&mut wagon, 5.0, 90.0);
         println!("{name} ({kind:?}): {:.3} bar", stage(&mut wagon, 3.5, 20.0));
-        assert!((0.0..4.5).contains(&wagon.cylinder(0)), "{name}: {}", wagon.cylinder(0));
+        assert!(
+            (0.0..4.5).contains(&wagon.cylinder(0)),
+            "{name}: {}",
+            wagon.cylinder(0)
+        );
     }
 }
 
@@ -205,16 +237,32 @@ fn the_rapid_setting_gives_more_at_speed_and_the_releaser_lets_it_out() {
 #[ignore = "needs a MaSzyna installation"]
 fn every_material_of_the_shoes_slows_a_wagon_down() {
     for material in [
-        "P10-Bg", "P10-Bgu", "FR513", "FR510", "Cosid", "P10yBg", "P10yBgu", "Disk1", "Disk1+Mg", "Disk2", "no_such_material",
+        "P10-Bg",
+        "P10-Bgu",
+        "FR513",
+        "FR510",
+        "Cosid",
+        "P10yBg",
+        "P10yBgu",
+        "Disk1",
+        "Disk1+Mg",
+        "Disk2",
+        "no_such_material",
     ] {
         let changes = [("Brake:", "BM", material)];
-        let Some(definition) = changed("pkp/3wl_v2/3wl", &changes) else { return };
+        let Some(definition) = changed("pkp/3wl_v2/3wl", &changes) else {
+            return;
+        };
         let mut wagon = Train::running(definition, 100.0);
         wagon.release_hand_brake(0);
         stage(&mut wagon, 5.0, 30.0);
         let speed = wagon.speed(0);
         stage(&mut wagon, 3.5, 20.0);
-        assert!(wagon.speed(0) < speed - 10.0, "{material}: {speed}, then {}", wagon.speed(0));
+        assert!(
+            wagon.speed(0) < speed - 10.0,
+            "{material}: {speed}, then {}",
+            wagon.speed(0)
+        );
         assert!(wagon.force(0) > 0.0);
         stage(&mut wagon, 0.0, 60.0);
         assert!(wagon.speed(0) < 1.0, "{material}: {}", wagon.speed(0));

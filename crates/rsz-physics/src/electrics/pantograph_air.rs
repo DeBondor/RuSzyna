@@ -131,7 +131,9 @@ impl PantographAir {
 
 /// The air of the pantographs.
 pub fn update_pantograph_volume(turn: &mut Turn<'_, '_>, dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let supply = PantographAirSupply::now(definition, state);
     let air = &mut state.electrics.pantograph_air;
     if air.update(&definition.fiz.control.starts, supply, dt) {
@@ -141,7 +143,9 @@ pub fn update_pantograph_volume(turn: &mut Turn<'_, '_>, dt: f64) {
 
 /// The pressure switch of the pantographs by itself, without the rest of a step (`PantPressureSwitchCheck`).
 pub fn pantograph_pressure_switch_check(turn: &mut Turn<'_, '_>) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let supply = PantographAirSupply::now(definition, state);
     if state.electrics.pantograph_air.update_pressure_switch(supply) {
         trip(turn);

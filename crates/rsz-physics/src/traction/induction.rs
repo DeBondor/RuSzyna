@@ -4,7 +4,7 @@
 //! vehicle asks of them: the controller and the speed control, the electrodynamic brake with its share of the pneumatic one,
 //! and the force taken off a slipping wheel.
 
-use rsz_dynamics::induction_motor::{DriveInput, InductionMotor, InductionMotorConfig};
+use rsz_dynamics::induction_motor::{DriveInput, DriveState, InductionMotor, InductionMotorConfig};
 use rsz_vehicle_def::fiz::SourceKind;
 
 use super::num::{clamp, max, min};
@@ -29,10 +29,11 @@ pub(super) fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) {
         switch_off(state);
         return;
     }
-    let genset_power = genset_selected(turn.state())
-        .then(|| electrics::genset_traction_power_limit(turn));
+    let genset_power = genset_selected(turn.state()).then(|| electrics::genset_traction_power_limit(turn));
 
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     speed_control(definition, state, dt);
     let share = blend_brakes(definition, state);
     let slipping = state.body.wheels.slipping;
@@ -40,7 +41,9 @@ pub(super) fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) {
     // the sand by itself while the wheels slip, along the whole unit
     sand::sandbox_auto(turn, slipping, Scope::Unit);
 
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     if let (Some(config), Some(motor)) = (&definition.induction, &mut state.traction.induction) {
         motor.follow(config, share, braking, slipping, dt);
     }
@@ -142,7 +145,11 @@ fn speed_by_time(definition: &VehicleDefinition, state: &mut VehicleState, dt: f
 fn blend_brakes(definition: &VehicleDefinition, state: &mut VehicleState) -> f64 {
     let (Some(config), Some(active)) = (
         &definition.induction,
-        state.traction.induction.as_ref().map(InductionMotor::active_inverters),
+        state
+            .traction
+            .induction
+            .as_ref()
+            .map(InductionMotor::active_inverters),
     ) else {
         return 0.0;
     };
@@ -275,6 +282,13 @@ fn drive(definition: &VehicleDefinition, state: &mut VehicleState, genset_power:
             genset_power_limit: genset_power,
         },
     );
+    // A definition may leave the figures of its motors out: the original divides by them, and the whole train is lost in it.
+    // Here such a drive gives nothing.
+    if !(output.force.is_finite() && output.motor_current.is_finite() && output.engine_power.is_finite()) {
+        motor.state = DriveState::default();
+        switch_off(state);
+        return;
+    }
     traction.motor_current = output.motor_current;
     let source = &definition.fiz.power.engine;
     let most_voltage = source

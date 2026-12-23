@@ -78,7 +78,10 @@ fn on_s_the_engine_runs_up_without_the_contactors_and_on_x_they_close_without_ex
     assert!((868.0..905.0).contains(&train.rpm()), "{}", train.rpm());
     assert!(!train.engine().traction.main.contactors.closed);
     // who drives goes on from S though the contactors are open: they close on X
-    assert_eq!(line_contactors_position(train.definition(), train.engine()), POSITION_X);
+    assert_eq!(
+        line_contactors_position(train.definition(), train.engine()),
+        POSITION_X
+    );
     approx(current(&train), 0.0, 1e-5);
     // X: the line contactors closed, no excitation: the residual field alone
     train.notch_up_held(POSITION_X, 0.0);
@@ -164,7 +167,10 @@ fn each_step_of_the_fill_holds_its_revolutions_and_its_power() {
         // off: 30 to 45 kW less for the generator than there
         let last = &groups(train.engine()).last;
         let power = 0.001 * last.voltage * last.current;
-        assert!(power > least - 48.0 && power < most - 20.0, "position {position}: {power} kW");
+        assert!(
+            power > least - 48.0 && power < most - 20.0,
+            "position {position}: {power} kW"
+        );
     }
 }
 
@@ -205,7 +211,9 @@ fn running_up_on_7i_the_field_is_shunted_once_with_the_engine_on_its_first_step_
     }
     assert!(last);
     // the model: 31-34 km/h; the curves of the books show the step at 24-25 km/h
-    let [at] = shunted_at[..] else { panic!("{shunted_at:?}") };
+    let [at] = shunted_at[..] else {
+        panic!("{shunted_at:?}")
+    };
     assert!((28.0..36.0).contains(&at), "{at}");
     // the valve M cut: the engine slows towards the 800-900 rpm of its first step (A p. 116)
     assert!((780.0..1000.0).contains(&least), "{least}");
@@ -217,7 +225,9 @@ fn running_up_on_7i_the_field_is_shunted_once_with_the_engine_on_its_first_step_
 fn the_overcurrent_relay_of_a_group_takes_the_excitation_off_until_the_controller_is_at_0() {
     // relays set lower than those of the locomotive, to trip them standing
     let changes = [("Overcurrent=1350", "Overcurrent=800")];
-    let Some(definition) = proposed_changed("sm41_v1", "sm41", &changes) else { return };
+    let Some(definition) = proposed_changed("sm41_v1", "sm41", &changes) else {
+        return;
+    };
     let mut train = Train::alone(&definition);
     train.make_ready();
     train.notch_up_held(POSITION_7I, 0.0);
@@ -280,7 +290,9 @@ fn the_line_contactors_opened_over_x_wait_for_the_controller_back_on_x() {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn put_into_the_state_of_another_one_with_its_field_shunted_it_goes_on_as_that_one() {
-    let Some(definition) = proposed("sm41_v1", "sm41") else { return };
+    let Some(definition) = proposed("sm41_v1", "sm41") else {
+        return;
+    };
     let Some(mut train) = cold() else { return };
     train.notch_up_held(POSITION_7I, 45.0);
     train.hold(45.0, 30.0);

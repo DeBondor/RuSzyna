@@ -17,7 +17,9 @@ use crate::types::RESISTOR_ROWS;
 pub fn auto_relay_check(turn: &mut Turn<'_, '_>) -> bool {
     let connectors_off = !motor_connectors_check(turn);
 
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let control = &definition.fiz.control;
     let no_power = if control.camshaft {
         positions::is_actual_no_power(definition, state)
@@ -305,7 +307,9 @@ fn camshaft_run_down(turn: &mut Turn<'_, '_>) -> bool {
 /// (`CamshaftRunDownEMU`).
 fn camshaft_run_down_emu(turn: &mut Turn<'_, '_>) -> bool {
     let ready = since_switch(turn) > delays(turn).down;
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let controllers = &mut state.controllers;
     if controllers.main_actual == 1 {
         controllers.main_actual = 0;

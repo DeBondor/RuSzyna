@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/electrics.cpp (TractionSourceVoltage, TractionSupplyVoltage, TractionSupplyMinVoltage, GensetTractionPowerLimit, EnginePowerSourceVoltage, MainCircuitPowered, CatenaryCurrent, WiperSupplyNow), physics/vehicle.h (GensetSelected, IsVehicleEIMBrakingFactor)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/electrics.cpp (TractionSourceVoltage, TractionSupplyVoltage, TractionSupplyMinVoltage, GensetTractionPowerLimit, EnginePowerSourceVoltage, MainCircuitPowered, CatenaryCurrent), physics/vehicle.h (GensetSelected, IsVehicleEIMBrakingFactor)
 //! Where the traction and the main circuit take their voltage from, and what they draw from the wire.
 
 use rsz_vehicle_def::fiz::SourceKind;
@@ -36,7 +36,10 @@ pub fn traction_supply_min_voltage(turn: &Turn<'_, '_>) -> f64 {
     if genset_selected(turn.state()) {
         0.5 * power.genset.as_ref().map_or(0.0, |genset| genset.voltage)
     } else {
-        power.engine.collector().map_or(0.0, |collector| collector.min_voltage)
+        power
+            .engine
+            .collector()
+            .map_or(0.0, |collector| collector.min_voltage)
     }
 }
 
@@ -66,7 +69,12 @@ pub fn main_circuit_powered(turn: &Turn<'_, '_>) -> bool {
     if !turn.state().traction.main.line_breaker.closed {
         return false;
     }
-    if !turn.definition().fiz.control.starts.pantographs_require_line_breaker
+    if !turn
+        .definition()
+        .fiz
+        .control
+        .starts
+        .pantographs_require_line_breaker
         || !turn.definition().has_collectors()
     {
         // the closed breaker says it all: it opens without the voltage, and an engine which runs is its own supply
@@ -106,24 +114,4 @@ pub fn catenary_current(turn: &Turn<'_, '_>) -> f64 {
         traction.total_current.abs() * induction_braking_factor(state)
     };
     drawn + traction.line_current
-}
-
-/// What the wipers depend on in the step (`WiperSupply`).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct WiperSupply {
-    /// The active cab, 1 the front one, -1 the rear one, 0 none.
-    pub cab_active: i32,
-    /// The battery is on.
-    pub battery_on: bool,
-    /// The pressure in the main reservoir \[bar\].
-    pub main_reservoir_pressure: f64,
-}
-
-/// What the wipers depend on now (`WiperSupplyNow`).
-pub fn wiper_supply(state: &VehicleState) -> WiperSupply {
-    WiperSupply {
-        cab_active: state.cab.active,
-        battery_on: state.electrics.low_voltage.battery_on,
-        main_reservoir_pressure: state.air.supply.main_reservoir_pressure,
-    }
 }

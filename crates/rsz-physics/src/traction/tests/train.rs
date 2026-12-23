@@ -45,6 +45,9 @@ pub struct Train {
     engine: usize,
     /// The one with the pantographs.
     pantographs: usize,
+    /// The game blends the brakes of a train of induction motor vehicles in every frame; most tests of the original step them
+    /// without it.
+    pub blended: bool,
 }
 
 impl Train {
@@ -61,8 +64,17 @@ impl Train {
                 ready: speed != 0.0,
                 ..Placement::default()
             };
-            ids.push(rig.add(&format!("vehicle {index}"), Arc::clone(definition), &placement, 0.0, false));
-            assert!(index == 0 || rig.join_last(FULL_COUPLING), "the vehicles are joined");
+            ids.push(rig.add(
+                &format!("vehicle {index}"),
+                Arc::clone(definition),
+                &placement,
+                0.0,
+                false,
+            ));
+            assert!(
+                index == 0 || rig.join_last(FULL_COUPLING),
+                "the vehicles are joined"
+            );
         }
         // the integrated controller is worked in the vehicle of the driver
         rig.vehicle_mut(ids[0]).state.driver = Some(Driver {
@@ -70,7 +82,10 @@ impl Train {
             primary: true,
         });
         let first = |found: &dyn Fn(&VehicleDefinition) -> bool| {
-            definitions.iter().position(|definition| found(definition)).unwrap_or(0)
+            definitions
+                .iter()
+                .position(|definition| found(definition))
+                .unwrap_or(0)
         };
         Self {
             engine: first(&|definition| {
@@ -78,6 +93,7 @@ impl Train {
                 definition.power() > 1.0 && drives
             }),
             pantographs: first(&VehicleDefinition::has_collectors),
+            blended: true,
             rig,
             ids,
         }
@@ -98,16 +114,26 @@ impl Train {
     }
 
     pub fn definition(&self) -> &VehicleDefinition {
-        self.rig.fleet.vehicle(self.ids[self.engine]).expect("the engine").definition()
+        self.rig
+            .fleet
+            .vehicle(self.ids[self.engine])
+            .expect("the engine")
+            .definition()
     }
 
     /// Works on the vehicle with the engine as in its turn of a step.
     pub fn turn<R>(&mut self, work: impl FnOnce(&mut Turn<'_, '_>) -> R) -> R {
-        self.rig.fleet.with_turn(self.ids[self.engine], work).expect("the engine")
+        self.rig
+            .fleet
+            .with_turn(self.ids[self.engine], work)
+            .expect("the engine")
     }
 
     fn command_to(&mut self, index: usize, command: C) -> bool {
-        self.rig.fleet.command(self.ids[index], command).expect("a command which can be done")
+        self.rig
+            .fleet
+            .command(self.ids[index], command)
+            .expect("a command which can be done")
     }
 
     /// Works a control of the cab; returns whether it changed anything.
@@ -137,43 +163,69 @@ impl Train {
         positions::is_max_power(self.definition(), self.engine())
     }
 
-    fn attend(&mut self) {
+    pub fn attend(&mut self) {
         let security = &self.rig.state(self.ids[0]).security.protection.security;
         if security.is_cab_signal_lit() && security.config().separate_acknowledge {
             self.cab(C::CabSignalReset);
         }
-        if self.rig.state(self.ids[0]).security.protection.security.is_blinking() {
+        if self
+            .rig
+            .state(self.ids[0])
+            .security
+            .protection
+            .security
+            .is_blinking()
+        {
             self.cab(C::SecuritySystemReset);
         }
     }
 
     /// Goes on for whole seconds, the driver attending to the vigilance.
     pub fn wait(&mut self, seconds: u32) {
-        for _ in 0..seconds {
-            self.attend();
-            self.rig.run(1.0);
-        }
+        self.wait_with(seconds, |_| {});
     }
 
     /// The pumps and the heater of the water of a diesel engine.
     fn prepare_diesel(&mut self) {
-        self.cab(C::OilPumpSwitch { on: true, scope: WHOLE });
+        self.cab(C::OilPumpSwitch {
+            on: true,
+            scope: WHOLE,
+        });
         for command in [
-            C::WaterPumpBreakerSwitch { on: true, scope: WHOLE },
-            C::WaterPumpSwitch { on: true, scope: WHOLE },
-            C::WaterHeaterBreakerSwitch { on: true, scope: WHOLE },
-            C::WaterHeaterSwitch { on: true, scope: WHOLE },
+            C::WaterPumpBreakerSwitch {
+                on: true,
+                scope: WHOLE,
+            },
+            C::WaterPumpSwitch {
+                on: true,
+                scope: WHOLE,
+            },
+            C::WaterHeaterBreakerSwitch {
+                on: true,
+                scope: WHOLE,
+            },
+            C::WaterHeaterSwitch {
+                on: true,
+                scope: WHOLE,
+            },
         ] {
             self.command(command);
         }
-        self.cab(C::FuelPumpSwitch { on: true, scope: WHOLE });
+        self.cab(C::FuelPumpSwitch {
+            on: true,
+            scope: WHOLE,
+        });
     }
 
     fn raise_pantographs(&mut self) {
         let at = self.pantographs;
         let vehicle = self.rig.fleet.vehicle(self.ids[at]).expect("the pantographs");
         let auto_valve = vehicle.definition().fiz.control.starts.pantograph_auto_valve;
-        let enough = if vehicle.definition().train_kind() == TrainKind::Emu { 2.6 } else { 3.6 };
+        let enough = if vehicle.definition().train_kind() == TrainKind::Emu {
+            2.6
+        } else {
+            3.6
+        };
         let air = &vehicle.state.electrics.pantograph_air;
         if air.pressure < enough {
             if !auto_valve {
@@ -184,8 +236,15 @@ impl Train {
             self.command_to(at, C::PantographCompressorSwitch { on: false });
         }
         let operation = Operation::Enable;
-        self.cab(C::OperatePantographsValve { operation, scope: WHOLE });
-        self.cab(C::OperatePantographValve { end: End::Rear, operation, scope: WHOLE });
+        self.cab(C::OperatePantographsValve {
+            operation,
+            scope: WHOLE,
+        });
+        self.cab(C::OperatePantographValve {
+            end: End::Rear,
+            operation,
+            scope: WHOLE,
+        });
     }
 
     pub fn forward(&mut self) {
@@ -210,12 +269,21 @@ impl Train {
                 && self.notch_up()
             {}
         }
-        self.cab(C::MainSwitch { on: true, scope: WHOLE });
+        self.cab(C::MainSwitch {
+            on: true,
+            scope: WHOLE,
+        });
     }
 
     fn switch_auxiliaries_on(&mut self) {
-        self.cab(C::ConverterSwitch { on: true, scope: WHOLE });
-        self.cab(C::CompressorSwitch { on: true, scope: WHOLE });
+        self.cab(C::ConverterSwitch {
+            on: true,
+            scope: WHOLE,
+        });
+        self.cab(C::CompressorSwitch {
+            on: true,
+            scope: WHOLE,
+        });
         self.switch_blowers(true);
     }
 
@@ -226,8 +294,16 @@ impl Train {
             return;
         }
         for end in End::BOTH {
-            self.cab(C::MotorBlowersSwitchOff { on: !on, end, scope: WHOLE });
-            self.cab(C::MotorBlowersSwitch { on, end, scope: WHOLE });
+            self.cab(C::MotorBlowersSwitchOff {
+                on: !on,
+                end,
+                scope: WHOLE,
+            });
+            self.cab(C::MotorBlowersSwitch {
+                on,
+                end,
+                scope: WHOLE,
+            });
         }
     }
 
@@ -238,9 +314,21 @@ impl Train {
         state.traction.main.line_breaker.closed && air && converter
     }
 
-    /// Goes on for a part of a second.
-    pub fn run_on(&mut self, seconds: f64) {
-        self.rig.run(seconds);
+    /// Goes on for whole seconds as well; `each` sees the train after every step.
+    pub fn wait_with(&mut self, seconds: u32, mut each: impl FnMut(&Self)) {
+        for step in 0..seconds * 100 {
+            if step % 100 == 0 {
+                self.attend();
+            }
+            self.rig.step(FrameTime::of_steps(1));
+            if !self.blended {
+                // what the blending asks of the motors in the next step
+                for id in &self.ids {
+                    self.rig.vehicle_mut(*id).state.controllers.analog = 0.0;
+                }
+            }
+            each(self);
+        }
     }
 
     /// Makes the train ready to run.
@@ -255,12 +343,29 @@ impl Train {
             .fleet
             .vehicle(self.ids[self.pantographs])
             .is_some_and(|vehicle| vehicle.definition().has_collectors());
-        let diesel = matches!(self.definition().engine(), EngineKind::DieselEngine | EngineKind::DieselElectric);
-        let first_breaker = self.definition().fiz.control.starts.pantographs_require_line_breaker;
-        let least = self.definition().fiz.power.engine.collector().map_or(0.0, |wire| wire.min_voltage);
+        let diesel = matches!(
+            self.definition().engine(),
+            EngineKind::DieselEngine | EngineKind::DieselElectric
+        );
+        let first_breaker = self
+            .definition()
+            .fiz
+            .control
+            .starts
+            .pantographs_require_line_breaker;
+        let least = self
+            .definition()
+            .fiz
+            .power
+            .engine
+            .collector()
+            .map_or(0.0, |wire| wire.min_voltage);
         let mut auxiliaries = false;
         for _ in 0..300 {
-            self.cab(C::BatterySwitch { on: true, scope: WHOLE });
+            self.cab(C::BatterySwitch {
+                on: true,
+                scope: WHOLE,
+            });
             self.cab(C::CabActivisation { enforce: false });
             if diesel {
                 self.prepare_diesel();
@@ -303,10 +408,19 @@ impl Train {
         self.cab(C::DecLocalBrakeLevel { speed: 10.0 });
         self.cab(C::SpringBrakeActivate { on: false });
         for index in 0..self.ids.len() {
-            self.command_to(index, C::DecManualBrakeLevel {
-                speed: HAND_BRAKE_NOTCHES,
-            });
-            self.rig.vehicle_mut(self.ids[index]).state.air.brakes.spring.activate = false;
+            self.command_to(
+                index,
+                C::DecManualBrakeLevel {
+                    speed: HAND_BRAKE_NOTCHES,
+                },
+            );
+            self.rig
+                .vehicle_mut(self.ids[index])
+                .state
+                .air
+                .brakes
+                .spring
+                .activate = false;
         }
     }
 
@@ -362,7 +476,7 @@ impl Train {
         }
     }
 
-    fn set_speed(&mut self, speed: f64) {
+    pub fn set_speed(&mut self, speed: f64) {
         let around = std::f64::consts::PI * self.definition().wheel_diameter();
         let body = &mut self.engine_mut().body;
         body.velocity = speed / 3.6;

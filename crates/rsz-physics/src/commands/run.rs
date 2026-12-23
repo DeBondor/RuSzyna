@@ -218,9 +218,7 @@ fn run_brake_command(
         }
         // passes itself on
         WireCommand::BrakeReleaser => Some(done(air::brake_releaser(turn, (value1 + 0.5) as i64 != 0))),
-        WireCommand::EmergencyBrake => {
-            Some(done(security::radiostop_switch(turn, value1.floor() == 1.0)))
-        }
+        WireCommand::EmergencyBrake => Some(done(security::radiostop_switch(turn, value1.floor() == 1.0))),
         _ => None,
     }
 }
@@ -392,7 +390,12 @@ const PANTOGRAPH_FRONT_CAB: i32 = 0x40;
 
 /// The end a command to a valve of a pantograph is meant for, with the order of the ends in the train taken into account
 /// (`pantographValveEnd`).
-fn pantograph_valve_end(definition: &VehicleDefinition, state: &VehicleState, bits: i32, direction: f64) -> End {
+fn pantograph_valve_end(
+    definition: &VehicleDefinition,
+    state: &VehicleState,
+    bits: i32,
+    direction: f64,
+) -> End {
     let rear = bits & PANTOGRAPH_REAR != 0;
     let from_front_cab = bits & PANTOGRAPH_FRONT_CAB != 0;
     let keeps = matches!(definition.train_kind(), TrainKind::Emu | TrainKind::Et41);
@@ -416,18 +419,31 @@ fn run_power_command(
     match command {
         WireCommand::MainSwitch => electrics::main_switch_local(turn, value1 > 0.0),
         WireCommand::RelayReset => {
-            done(traction::relay_reset(turn, Relays((number & 0xff) as u8), Scope::Local));
+            done(traction::relay_reset(
+                turn,
+                Relays((number & 0xff) as u8),
+                Scope::Local,
+            ));
         }
         WireCommand::PantographValve => {
             let end = pantograph_valve_end(turn.definition(), turn.state(), number, value2);
             let operation = number & !(PANTOGRAPH_REAR | PANTOGRAPH_FRONT_CAB);
             if let Some(operation) = Operation::from_number(operation) {
-                done(electrics::operate_pantograph_valve(turn, end, operation, Scope::Local));
+                done(electrics::operate_pantograph_valve(
+                    turn,
+                    end,
+                    operation,
+                    Scope::Local,
+                ));
             }
         }
         WireCommand::PantographsValve => {
             if let Some(operation) = Operation::from_number(number) {
-                done(electrics::operate_pantographs_valve(turn, operation, Scope::Local));
+                done(electrics::operate_pantographs_valve(
+                    turn,
+                    operation,
+                    Scope::Local,
+                ));
             }
         }
         WireCommand::PantographsAllDown => {
@@ -492,8 +508,15 @@ fn run_doors_command(
 fn remote_doors(turn: &mut Turn<'_, '_>, open: bool, value1: f64, value2: f64) {
     let own = turn.own();
     let doors = &own.definition.fiz.doors;
-    let control = if open { doors.open_control } else { doors.close_control };
-    let remote = matches!(control, DoorControl::Conductor | DoorControl::Driver | DoorControl::Mixed);
+    let control = if open {
+        doors.open_control
+    } else {
+        doors.close_control
+    };
+    let remote = matches!(
+        control,
+        DoorControl::Conductor | DoorControl::Driver | DoorControl::Mixed
+    );
     if !remote || !has_low_voltage(own.state) {
         return;
     }
@@ -514,9 +537,12 @@ fn run_load_command(
     argument: &str,
 ) -> Option<bool> {
     match command {
-        WireCommand::Load | WireCommand::Unload => {
-            Some(load::exchange_by_command(turn, command == WireCommand::Load, value2, argument))
-        }
+        WireCommand::Load | WireCommand::Unload => Some(load::exchange_by_command(
+            turn,
+            command == WireCommand::Load,
+            value2,
+            argument,
+        )),
         WireCommand::SetDamage => Some(set_damage(turn, value1, value2)),
         _ => None,
     }

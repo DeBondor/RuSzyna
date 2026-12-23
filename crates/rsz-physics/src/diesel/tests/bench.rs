@@ -292,7 +292,13 @@ impl Bench {
     pub fn drive(&mut self, seconds: u32) {
         for _ in 0..seconds {
             self.attend();
-            self.rig.run(1.0);
+            if self.brake_pipe.is_some() {
+                for _ in 0..100 {
+                    self.step();
+                }
+            } else {
+                self.rig.run(1.0);
+            }
         }
     }
 

@@ -6,7 +6,9 @@
 
 use rsz_vehicle_def::fiz;
 
-use super::groups::{MAX_GROUPS, MotorGroupsInputs, MotorGroupsResult, MotorGroupsState, VoltageSource, motor_of};
+use super::groups::{
+    MAX_GROUPS, MotorGroupsInputs, MotorGroupsResult, MotorGroupsState, VoltageSource, motor_of,
+};
 use super::{CircuitInputs, EngineView, MAX_MOTORS};
 use crate::traction::num::clamp;
 use crate::types::TWO_PI;
@@ -153,7 +155,11 @@ impl GroupedInputs {
     ) -> Self {
         Self {
             rack: engine.governor.rack,
-            rack_schedule: rack_schedule(engine, input.engine_revolutions, schedule(config, scheduled_position)),
+            rack_schedule: rack_schedule(
+                engine,
+                input.engine_revolutions,
+                schedule(config, scheduled_position),
+            ),
             boost_limited: boost_limited(engine, input.engine_revolutions),
             ..Self::shared(config, input)
         }
@@ -278,7 +284,9 @@ impl GroupedState {
             dt: input.dt,
             ..MotorGroupsInputs::default()
         };
-        self.last = self.groups.update(&config.groups, &motor_of(&config.motor), &inputs, source);
+        self.last = self
+            .groups
+            .update(&config.groups, &motor_of(&config.motor), &inputs, source);
     }
 }
 
@@ -317,9 +325,17 @@ mod tests {
         assert_eq!(schedule(&fiz::GroupedMotors::default(), 1), 0.0);
     }
 
-    fn step(config: &fiz::GroupedMotors, state: &mut GroupedState, input: &GroupedInputs) -> (bool, bool, bool) {
+    fn step(
+        config: &fiz::GroupedMotors,
+        state: &mut GroupedState,
+        input: &GroupedInputs,
+    ) -> (bool, bool, bool) {
         state.begin_step(config, input, 4);
-        (state.excited, state.is_idle_forced(), state.is_engine_held_idling())
+        (
+            state.excited,
+            state.is_idle_forced(),
+            state.is_engine_held_idling(),
+        )
     }
 
     #[test]
@@ -342,7 +358,10 @@ mod tests {
         assert_eq!(step(&config, &mut state, &hot), (false, true, true));
         // the cause gone, it holds
         assert_eq!(step(&config, &mut state, &running), (false, true, true));
-        let zero = GroupedInputs { position: 0, ..running };
+        let zero = GroupedInputs {
+            position: 0,
+            ..running
+        };
         assert_eq!(step(&config, &mut state, &zero), (false, false, false));
         assert_eq!(step(&config, &mut state, &running), (true, false, false));
         // so does an overcurrent relay of a group, which drops out with it
@@ -350,7 +369,17 @@ mod tests {
         assert_eq!(step(&config, &mut state, &running), (false, true, true));
         step(&config, &mut state, &zero);
         assert_eq!(state.groups.tripped, [false; MAX_GROUPS]);
-        assert_eq!(step(&config, &mut state, &GroupedInputs { excitation_cut: true, ..running }), (false, false, false));
+        assert_eq!(
+            step(
+                &config,
+                &mut state,
+                &GroupedInputs {
+                    excitation_cut: true,
+                    ..running
+                }
+            ),
+            (false, false, false)
+        );
     }
 
     #[test]

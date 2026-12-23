@@ -7,10 +7,10 @@ use std::sync::Arc;
 
 use rsz_brakes::{BrakeDelays, BrakeStatus};
 use rsz_core::End;
+use rsz_physics::Settings;
 use rsz_physics::air::hoses::pipe_couplers_substeps;
 use rsz_physics::air::state::PipeKind;
 use rsz_physics::air::{exchange_through_hoses, exchange_through_hoses_along};
-use rsz_physics::Settings;
 use rsz_vehicle_def::fiz::Couplings;
 
 use crate::train::{FULL_COUPLING, HOOK_AND_BRAKE_HOSE, Text, Train, assert_near, real};
@@ -265,7 +265,9 @@ fn the_distributors_of_a_standing_freight_train_see_the_pressure_of_the_pipe() {
 #[ignore = "needs a MaSzyna installation"]
 fn a_brake_application_reaches_the_end_of_a_freight_train_as_with_short_steps() {
     for pressure in [4.0, 3.5] {
-        let Some(short) = application_time(freight_train, pressure, 0.001) else { return };
+        let Some(short) = application_time(freight_train, pressure, 0.001) else {
+            return;
+        };
         let usual = application_time(freight_train, pressure, STEP).unwrap();
         println!("to {pressure} bar: {short} s, in the usual steps {usual} s");
         assert!(short < 60.0);
@@ -290,7 +292,11 @@ fn a_passenger_train_brakes_as_with_short_steps() {
 fn units() -> Option<Train> {
     let mut train = Train::new();
     for index in 0..9 {
-        let path = if index % 3 == 1 { "en57_v1/6ba_840" } else { "en57_v1/5bgb" };
+        let path = if index % 3 == 1 {
+            "en57_v1/6ba_840"
+        } else {
+            "en57_v1/5bgb"
+        };
         let definition = real(path)?;
         train.add(definition, i32::from(index == 0), FULL_COUPLING, 0.0);
     }
@@ -350,7 +356,8 @@ fn evened_out(step: f64) -> Option<(f64, f64)> {
     for index in 0..9 {
         fill_main(&mut train, index, if index == 0 { 7.0 } else { 6.0 });
     }
-    let pipes = |train: &Train| -> [f64; 9] { std::array::from_fn(|index| train.air(index).main_pipe.pressure) };
+    let pipes =
+        |train: &Train| -> [f64; 9] { std::array::from_fn(|index| train.air(index).main_pipe.pressure) };
     let mut before = pipes(&train);
     let mut change = [0.0_f64; 9];
     let (mut time, mut zigzag) = (0.0, 0.0_f64);
@@ -379,7 +386,10 @@ fn evened_out(step: f64) -> Option<(f64, f64)> {
 fn the_main_reservoirs_of_a_unit_even_out_as_with_short_steps() {
     let Some(short) = evened_out(0.001) else { return };
     let usual = evened_out(STEP).unwrap();
-    println!("{} s, in the usual steps {} s, to and fro {} bar", short.0, usual.0, usual.1);
+    println!(
+        "{} s, in the usual steps {} s, to and fro {} bar",
+        short.0, usual.0, usual.1
+    );
     assert!(short.0 < 60.0);
     assert_near(usual.0, short.0, 0.1);
     assert!(usual.1 < 0.05);
@@ -391,7 +401,10 @@ fn charging_time(step: f64) -> Option<f64> {
     train.dt = step;
     train.hold_reservoir(0, 9.0);
     for index in 1..11 {
-        assert_eq!(train.vehicle(index).definition().fiz.air.main_reservoir_volume, 0.0);
+        assert_eq!(
+            train.vehicle(index).definition().fiz.air.main_reservoir_volume,
+            0.0
+        );
         fill_main(&mut train, index, 0.0);
     }
     let pipe = |train: &Train, index: usize| train.air(index).main_pipe.pressure;

@@ -15,8 +15,8 @@ use crate::unported::unported;
 use state::SecurityState;
 
 pub use devices::{
-    acknowledge, atp_dmi, atp_radio, atp_read, cab_signal_reset, radiostop_switch, security_system_check, security_system_reset,
-    set_cab_signal_lock, shp_event,
+    acknowledge, atp_dmi, atp_radio, atp_read, cab_signal_reset, radiostop_switch, security_system_check,
+    security_system_reset, set_cab_signal_lock, shp_event,
 };
 
 /// The protection of a vehicle as it is put down.

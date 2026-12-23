@@ -15,7 +15,9 @@ use crate::types::Scope;
 /// The blowers in the step (`MotorBlowersCheck`).
 pub fn motor_blowers_check(turn: &mut Turn<'_, '_>, dt: f64) {
     let powered = End::BOTH.map(|end| motor_blower_power_available(turn, end));
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let config = &definition.fiz.engine.motor_blowers;
     let by_hand = definition.fiz.control.starts.motor_blowers == Start::Manual;
     let (speed, current) = (state.body.speed, state.traction.motor_current.abs());

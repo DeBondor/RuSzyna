@@ -34,14 +34,19 @@ fn hauled(definition: Arc<VehicleDefinition>, speed: f64, prepared: bool) -> Opt
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_dead_en57_is_charged_through_the_brake_hose_alone() {
-    let Some(locomotive) = real("sm42_v1/6d1") else { return };
+    let Some(locomotive) = real("sm42_v1/6d1") else {
+        return;
+    };
     let mut train = Train::new();
     train.add(locomotive, 0, FULL_COUPLING, 0.0);
     train.add(real("en57_v1/5bgb").unwrap(), 0, HOOK_AND_BRAKE_HOSE, 0.0);
     train.add(real("en57_v1/6ba_840").unwrap(), 0, FULL_COUPLING, 0.0);
     train.add(real("en57_v1/5bgaiii_led_spot").unwrap(), 0, FULL_COUPLING, 0.0);
     for index in 1..4 {
-        assert_eq!(train.vehicle(index).definition().brakes.distributor, DistributorKind::EP2);
+        assert_eq!(
+            train.vehicle(index).definition().brakes.distributor,
+            DistributorKind::EP2
+        );
         train.empty(index);
     }
     train.hold_pipe(0, 5.0);
@@ -49,7 +54,11 @@ fn a_dead_en57_is_charged_through_the_brake_hose_alone() {
     for index in 1..4 {
         assert!(train.air(index).main_pipe.pressure < 0.1);
         let distributor = train.brakes(index).distributor.base();
-        assert!(distributor.auxiliary_pressure() > 4.8, "{index}: {}", distributor.auxiliary_pressure());
+        assert!(
+            distributor.auxiliary_pressure() > 4.8,
+            "{index}: {}",
+            distributor.auxiliary_pressure()
+        );
         let control = train.brakes(index).distributor.control_pressure();
         assert!(control > 4.8, "{index}: {control}");
         assert!(train.cylinder(index) < 0.1, "{index}: {}", train.cylinder(index));
@@ -73,7 +82,13 @@ fn a_dead_vectron_empties_the_pipe_of_its_train_unless_made_ready() {
     for prepared in [false, true] {
         let Some(definition) = real(VECTRON) else { return };
         let mut train = hauled(definition, 60.0, prepared).unwrap();
-        assert!(train.state(1).cab.inactive_actions.has(CabActions::EMERGENCY_BRAKE));
+        assert!(
+            train
+                .state(1)
+                .cab
+                .inactive_actions
+                .has(CabActions::EMERGENCY_BRAKE)
+        );
         train.run(120.0);
         let flow = train.brakes(1).emergency_valve.flow;
         if prepared {
@@ -116,7 +131,9 @@ fn the_spring_brake_of_a_dead_locomotive_without_air_stops_the_train_unless_made
 #[ignore = "needs a MaSzyna installation"]
 fn a_dead_eu47_drags_once_its_reservoir_has_leaked_down_unless_made_ready() {
     for prepared in [false, true] {
-        let Some(definition) = real("e186_v2/eu47") else { return };
+        let Some(definition) = real("e186_v2/eu47") else {
+            return;
+        };
         let least = definition.fiz.brakes.spring.min_force_pressure;
         let mut train = hauled(definition, 0.0, prepared).unwrap();
         // what the driver of the train does before it leaves
@@ -163,7 +180,9 @@ fn a_vehicle_made_ready_brakes_and_releases_with_the_train() {
 fn the_spring_brake_of_a_hauled_impuls_calls_the_emergency_brake_unless_made_ready() {
     let changes = [("Cntrl.", "InactiveCabFlag", "0")];
     for prepared in [false, true] {
-        let Some(definition) = changed("pkp/impuls_v1/31we-a_pr", &changes) else { return };
+        let Some(definition) = changed("pkp/impuls_v1/31we-a_pr", &changes) else {
+            return;
+        };
         assert_eq!(definition.fiz.brakes.spring.drive_emergency_speed, 2.0);
         let mut train = hauled(definition, 60.0, prepared).unwrap();
         train.empty_main(1);
@@ -189,9 +208,17 @@ fn driven(path: &str, prepared: bool) -> Option<Train> {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_valves_in_the_cab_of_a_vehicle_made_ready_move_no_air() {
-    for path in ["elf_v1/21we-a", "e186_v2/eu47", VECTRON, "ep09_v2/104e", "4e_v1/4e"] {
+    for path in [
+        "elf_v1/21we-a",
+        "e186_v2/eu47",
+        VECTRON,
+        "ep09_v2/104e",
+        "4e_v1/4e",
+    ] {
         for prepared in [false, true] {
-            let Some(mut train) = driven(path, prepared) else { return };
+            let Some(mut train) = driven(path, prepared) else {
+                return;
+            };
             train.command(0, VehicleCommand::DecLocalBrakeLevel { speed: FULL_LEVER });
             train.run(20.0);
             assert!(train.cylinder(0) < 0.1);
@@ -223,14 +250,19 @@ fn the_valves_in_the_cab_of_a_vehicle_made_ready_move_no_air() {
 fn the_independent_brake_of_a_vehicle_made_ready_stays_released() {
     for path in [VECTRON, "4e_v1/4e", "ep09_v2/104e"] {
         for prepared in [false, true] {
-            let Some(mut train) = driven(path, prepared) else { return };
+            let Some(mut train) = driven(path, prepared) else {
+                return;
+            };
             train.hold_pipe(0, 5.0);
             // by its lever and by the blending
             train.command(0, VehicleCommand::IncLocalBrakeLevel { speed: FULL_LEVER });
             train.vehicle_mut(0).state.air.brakes.levers.independent_eim = 1.0;
             train.run(20.0);
             let braked = train.cylinder(0);
-            assert!(if prepared { braked < 0.1 } else { braked > 1.0 }, "{path}: {braked}");
+            assert!(
+                if prepared { braked < 0.1 } else { braked > 1.0 },
+                "{path}: {braked}"
+            );
         }
     }
 }
@@ -267,9 +299,15 @@ fn a_cab_on_a_dead_battery_calls_the_emergency_brake_unless_made_ready() {
         if prepared {
             assert!(prepare(&mut train, 0));
         }
-        assert_eq!(train.command(0, VehicleCommand::CabActivisation { enforce: false }), !prepared);
+        assert_eq!(
+            train.command(0, VehicleCommand::CabActivisation { enforce: false }),
+            !prepared
+        );
         train.run(0.5);
-        assert_eq!(train.state(0).security.protection.security.is_braking(), !prepared);
+        assert_eq!(
+            train.state(0).security.protection.security.is_braking(),
+            !prepared
+        );
         assert_eq!(train.brakes(0).emergency_valve.flow > 0.0, !prepared);
     }
 }
@@ -283,7 +321,9 @@ fn has_couplers(definition: &VehicleDefinition) -> bool {
 #[ignore = "needs a MaSzyna installation"]
 fn every_vehicle_made_ready_runs_free_without_air_of_its_own() {
     for path in VEHICLES {
-        let Some(definition) = changed(path, &[]) else { return };
+        let Some(definition) = changed(path, &[]) else {
+            return;
+        };
         if !definition.is_rail() || !has_couplers(&definition) {
             continue;
         }
@@ -302,7 +342,9 @@ fn every_vehicle_made_ready_runs_free_without_air_of_its_own() {
 #[ignore = "needs a MaSzyna installation"]
 fn every_vehicle_standing_braked_releases_once_made_ready_and_charged() {
     for path in VEHICLES {
-        let Some(definition) = changed(path, &[]) else { return };
+        let Some(definition) = changed(path, &[]) else {
+            return;
+        };
         if !definition.is_rail() || !has_couplers(&definition) {
             continue;
         }

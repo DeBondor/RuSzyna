@@ -6,22 +6,18 @@
 use std::sync::Arc;
 
 use rsz_core::End;
-use rsz_dynamics::collision::{
-    CRUSH_MARK, DRAW_GEAR_CRUSH, OVERRIDE_CRUSH, PushedEnd, PushedVehicle, buffer_capacity, pushed_ratio,
-};
-use rsz_dynamics::derailment::{CLIMBING_LIMIT, Outcome, Reason, TrackDamage};
+use rsz_dynamics::collision::{DRAW_GEAR_CRUSH, OVERRIDE_CRUSH, buffer_capacity};
+use rsz_dynamics::derailment::{Outcome, Reason};
 use rsz_physics::collisions::{collision_kind, crush_curve_at, derail, is_road_wreck};
 use rsz_physics::couplers::collision_speed;
 use rsz_physics::settings::{CollisionModel, CouplerModel, DerailmentModel};
 use rsz_physics::types::{CouplingSet as _, Damage, DerailReason, SAFE_COLLISION_SPEED};
-use rsz_physics::{FrameTime, Movement, Settings, VehicleCommand, VehicleDefinition};
-use rsz_vehicle_def::fiz::Couplings;
+use rsz_physics::{Settings, VehicleCommand, VehicleDefinition};
 
-use crate::common::{crush, crush_between, is_derailed, load};
+use crate::common::{APART, crush, crush_between, is_derailed, load, on_the_line};
 use crate::train::{FULL_COUPLING, Text, Train, changed, real};
 
-const KMH: f64 = 1.0 / 3.6;
-const APART: Couplings = Couplings(0);
+pub const KMH: f64 = 1.0 / 3.6;
 
 fn with(collisions: CollisionModel) -> Settings {
     Settings {
@@ -30,29 +26,24 @@ fn with(collisions: CollisionModel) -> Settings {
     }
 }
 
-fn with_couplers(couplers: CouplerModel) -> Settings {
+pub fn with_couplers(couplers: CouplerModel) -> Settings {
     Settings {
         couplers,
         ..Settings::default()
     }
 }
 
-/// The track of the original's tests: no limit of the speed, 0.15 of friction.
-fn on_the_line(settings: Settings) -> Train {
-    let mut train = Train::with(settings);
-    train.rig.track.friction = 0.15;
-    train.rig.track.max_speed = -1.0;
-    train
-}
-
 /// The wagon of the original's tests with another mass \[t\], without the rotating ones.
-fn coach(mass: f64) -> Arc<VehicleDefinition> {
+pub fn coach(mass: f64) -> Arc<VehicleDefinition> {
     Text::wagon().set("Param.", "M", mass * 1000.0).read()
 }
 
 /// A coach with heating of the installation, of the given mass with its load \[t\].
-fn heated_coach(mass: f64) -> Option<Arc<VehicleDefinition>> {
-    changed("pkp/11xa_v2/93a", &[("Param.", "M", &format!("{}", mass * 1000.0))])
+pub fn heated_coach(mass: f64) -> Option<Arc<VehicleDefinition>> {
+    changed(
+        "pkp/11xa_v2/93a",
+        &[("Param.", "M", &format!("{}", mass * 1000.0))],
+    )
 }
 
 /// A coal wagon loaded to 80 t, with the buffers of a category.
@@ -62,7 +53,7 @@ fn heavy_wagon(buffers: Option<&str>) -> Option<Arc<VehicleDefinition>> {
     changed("pkp/430w_v2/430w", &changes)
 }
 
-fn eu07() -> Option<Arc<VehicleDefinition>> {
+pub fn eu07() -> Option<Arc<VehicleDefinition>> {
     real("4e_v1/4e")
 }
 
@@ -192,7 +183,11 @@ fn automatic_couplers_hit_too_fast_do_not_catch_and_the_ends_crush() {
         // the two alike: neither climbs onto the other until the structure of an end is used up, then both do
         assert_eq!(is_derailed(&train, 0), is_derailed(&train, 1));
         let zone = crush_curve_at(&automatic, End::Front).densify;
-        assert_eq!(is_derailed(&train, 0), deepest >= zone, "{speed} km/h: {deepest} m");
+        assert_eq!(
+            is_derailed(&train, 0),
+            deepest >= zone,
+            "{speed} km/h: {deepest} m"
+        );
     }
 }
 
@@ -202,7 +197,11 @@ fn units(anticlimbers: bool, speed: f64, offset: f64) -> (f64, usize, bool) {
     let unit = |height: f64| {
         Text::wagon()
             .set("BuffCoupl.", "CrashZone", "Yes")
-            .set("BuffCoupl.", "AntiClimber", if anticlimbers { "Yes" } else { "No" })
+            .set(
+                "BuffCoupl.",
+                "AntiClimber",
+                if anticlimbers { "Yes" } else { "No" },
+            )
             .set("BuffCoupl.", "BufferHeight", height)
             .read()
     };
@@ -261,14 +260,19 @@ fn the_repair_of_a_coupler_rebuilds_its_end() {
     assert!(train.command(0, VehicleCommand::RepairCoupler { end: End::Rear }));
     let state = train.state(0);
     let coupler = &state.couplers[End::Rear];
-    assert_eq!((coupler.crush, coupler.hit_force, coupler.broken), (0.0, 0.0, false));
+    assert_eq!(
+        (coupler.crush, coupler.hit_force, coupler.broken),
+        (0.0, 0.0, false)
+    );
     assert!(!state.body.damage.has(Damage::COUPLING));
 }
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_repaired_vehicle_has_its_ends_rebuilt_and_is_back_on_the_rails() {
-    let (Some(wagon), Some(locomotive)) = (real("430w_v2/430w"), eu07()) else { return };
+    let (Some(wagon), Some(locomotive)) = (real("430w_v2/430w"), eu07()) else {
+        return;
+    };
     let mut train = on_the_line(Settings::default());
     train.add(wagon, 0, APART, 0.0);
     load(&mut train, 0, "coal", 59.5);
@@ -287,7 +291,10 @@ fn a_repaired_vehicle_has_its_ends_rebuilt_and_is_back_on_the_rails() {
         for end in End::BOTH {
             let coupler = &state.couplers[end];
             assert_eq!((coupler.crush, coupler.hit_force), (0.0, 0.0));
-            assert_eq!((coupler.contact.absorbed(), coupler.contact.crush_work()), (0.0, 0.0));
+            assert_eq!(
+                (coupler.contact.absorbed(), coupler.contact.crush_work()),
+                (0.0, 0.0)
+            );
             assert!(!coupler.hit_handled && !coupler.crush_monitored && !coupler.inside_reported);
         }
     }
@@ -296,7 +303,9 @@ fn a_repaired_vehicle_has_its_ends_rebuilt_and_is_back_on_the_rails() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_old_rule_and_the_crush() {
-    let (Some(wagon), Some(locomotive)) = (real("3wl_v2/3wl"), eu07()) else { return };
+    let (Some(wagon), Some(locomotive)) = (real("3wl_v2/3wl"), eu07()) else {
+        return;
+    };
     // the ones off the rails by the old rule and by the crush. the old rule weighs the hit over 15 km/h by the ratio of the masses;
     // past the buffers the light wagon is crushed deep and climbs onto the locomotive at 60 km/h, and two locomotives at 25 km/h
     // crush their ends and stay on the rails
@@ -306,14 +315,20 @@ fn the_old_rule_and_the_crush() {
         (&locomotive, 50.0, [true, true], [true, true]),
     ];
     for (front, speed, by_the_old, by_the_crush) in cases {
-        for model in [CollisionModel::Old, CollisionModel::Physical, CollisionModel::Monitor] {
+        for model in [
+            CollisionModel::Old,
+            CollisionModel::Physical,
+            CollisionModel::Monitor,
+        ] {
             let mut train = on_the_line(with(model));
             train.add(front.clone(), 0, APART, 0.0);
             train.add_apart(locomotive.clone(), 0, APART, speed, 20.0);
             train.run(10.0);
             let derailed = [is_derailed(&train, 0), is_derailed(&train, 1)];
             let deep = crush_between(&train, 0);
-            let reports: i32 = (0..2).map(|index| train.state(index).derailment.crush_reports).sum();
+            let reports: i32 = (0..2)
+                .map(|index| train.state(index).derailment.crush_reports)
+                .sum();
             if model == CollisionModel::Physical {
                 assert_eq!(derailed, by_the_crush, "{speed} km/h");
                 assert!(deep > 0.05);
@@ -322,7 +337,11 @@ fn the_old_rule_and_the_crush() {
                 assert_eq!(deep, 0.0);
             }
             // the monitor tells of each hit once
-            assert_eq!(reports, i32::from(model == CollisionModel::Monitor), "{speed} km/h, {model:?}");
+            assert_eq!(
+                reports,
+                i32::from(model == CollisionModel::Monitor),
+                "{speed} km/h, {model:?}"
+            );
         }
     }
 }
@@ -340,7 +359,10 @@ fn the_model_of_the_collisions_goes_apart_from_the_one_of_the_derailment() {
             train.add(locomotive.clone(), 0, APART, 0.0);
             train.add_apart(locomotive.clone(), 0, APART, 25.0, 20.0);
             train.run(10.0);
-            assert_eq!(crush_between(&train, 0) > 0.05, collisions == CollisionModel::Physical);
+            assert_eq!(
+                crush_between(&train, 0) > 0.05,
+                collisions == CollisionModel::Physical
+            );
         }
     }
 }
@@ -359,7 +381,8 @@ fn locomotive_into_wagon(couplers: CouplerModel, speed: f64, dt: f64) -> Option<
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_crush_does_not_depend_on_the_step_nor_on_the_model_of_the_coupling() {
-    let near = |value: f64, wanted: f64, share: f64| (value - wanted).abs() < share * (1.0 + value.max(wanted));
+    let near =
+        |value: f64, wanted: f64, share: f64| (value - wanted).abs() < share * (1.0 + value.max(wanted));
     let crush = |couplers, speed, dt| locomotive_into_wagon(couplers, speed, dt);
     if crush(CouplerModel::Linear, 5.0, 0.01).is_none() {
         return;
@@ -373,7 +396,11 @@ fn the_crush_does_not_depend_on_the_step_nor_on_the_model_of_the_coupling() {
         assert!(near(coarse, fine, 0.5));
     }
     // the models of the coupling differ in their buffers, not past them
-    assert!(near(at_30(CouplerModel::All, 0.01), at_30(CouplerModel::Linear, 0.01), 0.3));
+    assert!(near(
+        at_30(CouplerModel::All, 0.01),
+        at_30(CouplerModel::Linear, 0.01),
+        0.3
+    ));
     // slow enough, the buffers take it all
     assert_eq!(crush(CouplerModel::Linear, 5.0, 0.01), Some(0.0));
 }
@@ -381,7 +408,9 @@ fn the_crush_does_not_depend_on_the_step_nor_on_the_model_of_the_coupling() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn road_vehicles_keep_the_old_rule_or_make_wrecks() {
-    let Some(car) = changed("road/man/nl293", &[]) else { return };
+    let Some(car) = changed("road/man/nl293", &[]) else {
+        return;
+    };
     let meet = |settings: Settings, speed: f64, gap: f64, count: usize| {
         let mut road = on_the_line(settings);
         road.add(car.clone(), 0, APART, 0.0);
@@ -391,12 +420,18 @@ fn road_vehicles_keep_the_old_rule_or_make_wrecks() {
         road.run(5.0);
         road
     };
-    for model in [CollisionModel::Old, CollisionModel::Physical, CollisionModel::Monitor] {
+    for model in [
+        CollisionModel::Old,
+        CollisionModel::Physical,
+        CollisionModel::Monitor,
+    ] {
         let road = meet(with(model), 40.0, 5.0, 2);
         assert!(is_derailed(&road, 0) && is_derailed(&road, 1), "{model:?}");
         assert_eq!(crush(&road, 0, End::Rear), 0.0);
         assert_eq!(road.state(1).derailment.collision, DerailReason::None);
-        let reports: i32 = (0..2).map(|index| road.state(index).derailment.crush_reports).sum();
+        let reports: i32 = (0..2)
+            .map(|index| road.state(index).derailment.crush_reports)
+            .sum();
         assert_eq!(reports, 0);
     }
     // at 10 km/h they bump and stay on the road
@@ -422,13 +457,22 @@ fn road_vehicles_keep_the_old_rule_or_make_wrecks() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn two_locomotives_at_walking_speed_do_not_crush() {
-    let (Some(shunter), Some(line)) = (real("sm42_v1/6d1"), real("su45_v2/301d")) else { return };
+    let (Some(shunter), Some(line)) = (real("sm42_v1/6d1"), real("su45_v2/301d")) else {
+        return;
+    };
     let pair = [&shunter, &line];
     for couplers in [CouplerModel::Linear, CouplerModel::All] {
         for speed in [5.0, 5.8, 6.0] {
             assert_whole(&contact(with_couplers(couplers), pair, speed, 1.0, 5.0, 0.01));
             for overlap in [0.1, 0.4, 1.0] {
-                assert_whole(&contact(with_couplers(couplers), pair, speed, -overlap, 10.0, 0.01));
+                assert_whole(&contact(
+                    with_couplers(couplers),
+                    pair,
+                    speed,
+                    -overlap,
+                    10.0,
+                    0.01,
+                ));
             }
         }
     }
@@ -461,7 +505,9 @@ fn two_locomotives_at_walking_speed_do_not_crush() {
 
 /// The crush of the pair at each speed is within the energy of the hit past the buffers.
 fn within_the_energy(front: Option<Arc<VehicleDefinition>>, back: Option<Arc<VehicleDefinition>>) {
-    let (Some(front), Some(back)) = (front, back) else { return };
+    let (Some(front), Some(back)) = (front, back) else {
+        return;
+    };
     for speed in [2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0] {
         for dt in [0.001, 0.01, 0.03] {
             // with steps so long the movement past the stop gives the hit energy of its own
@@ -504,7 +550,9 @@ fn a_locomotive_and_a_wagon_do_too() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_vehicle_off_the_rails_stays_in_the_chain_of_forces() {
-    let (Some(wagon), Some(locomotive)) = (real("430w_v2/430w"), eu07()) else { return };
+    let (Some(wagon), Some(locomotive)) = (real("430w_v2/430w"), eu07()) else {
+        return;
+    };
     let mut train = on_the_line(Settings::default());
     train.add(wagon, 0, APART, 0.0);
     train.add_apart(locomotive, 0, APART, 10.0, 0.5);
@@ -534,7 +582,9 @@ fn a_vehicle_off_the_rails_stays_in_the_chain_of_forces() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_bands_of_the_accident_reports() {
-    let (Some(coach), Some(wagon), Some(better)) = (heated_coach(45.0), heavy_wagon(None), heavy_wagon(Some("C"))) else {
+    let (Some(coach), Some(wagon), Some(better)) =
+        (heated_coach(45.0), heavy_wagon(None), heavy_wagon(Some("C")))
+    else {
         return;
     };
     let locomotive = eu07().unwrap();
@@ -561,318 +611,12 @@ fn the_bands_of_the_accident_reports() {
     for back in [&real("sm40_v1/sm40").unwrap(), &steam] {
         for speed in [15.0, 20.0] {
             let result = hit([&wagon, back], speed, 0.5);
-            assert!(result.crush > 0.0 && result.crush < 0.5, "{speed} km/h: {} m", result.crush);
+            assert!(
+                result.crush > 0.0 && result.crush < 0.5,
+                "{speed} km/h: {} m",
+                result.crush
+            );
             assert!(!result.derailed);
         }
     }
-}
-
-/// Y / Q of the leading wheel of a vehicle at the end pressed in by its coupling, as the check of the push takes it.
-fn ratio(train: &Train, index: usize, end: End, other_length: f64, radius: f64) -> f64 {
-    let (definition, state) = (train.vehicle(index).definition(), train.state(index));
-    let wheels = &definition.fiz.wheels;
-    let coupler = &state.couplers[end];
-    let pushed = PushedVehicle {
-        mass: state.body.mass.total - definition.fiz.body.rotating_mass,
-        axles: u32::try_from(wheels.axles).unwrap(),
-        length: definition.length(),
-        pivots: wheels.bogie_distance,
-        axle_base: if wheels.bogie_axle_distance > 0.0 {
-            wheels.bogie_axle_distance
-        } else {
-            wheels.bogie_distance
-        },
-        ..PushedVehicle::default()
-    };
-    let end = PushedEnd {
-        force: (-end.sign() * coupler.force).max(0.0),
-        other_length,
-        crush: coupler.crush,
-    };
-    pushed_ratio(&pushed, &end, radius)
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn the_peak_of_the_springs_does_not_push_an_empty_wagon_off() {
-    let (Some(empty), Some(locomotive)) = (real("3wl_v2/3wl"), eu07()) else { return };
-    let mut train = on_the_line(Settings::default());
-    train.rig.shape.radius = 150.0;
-    let length = locomotive.length();
-    train.add(empty, 0, APART, 0.0);
-    train.add_apart(locomotive, 0, APART, 9.0, 0.5);
-    let mut over = 0;
-    for _ in 0..500 {
-        train.step();
-        over += i32::from(ratio(&train, 0, End::Rear, length, 150.0) >= CLIMBING_LIMIT);
-    }
-    println!("{over} steps past the limit, the wagon at {:.1} km/h", train.speed(0));
-    // past the climbing limit for some 0.06 s, while the wagon rolls a few centimetres
-    assert!(over >= 5);
-    assert!(!is_derailed(&train, 0) && !is_derailed(&train, 1));
-}
-
-/// Adds a coal wagon with its full load.
-fn add_loaded(train: &mut Train, couplings: Couplings, speed: f64) -> usize {
-    let index = train.add(real("430w_v2/430w").unwrap(), 0, couplings, speed);
-    load(train, index, "coal", 59.5);
-    index
-}
-
-/// Four loaded coal wagons braked in emergency once their brakes are charged.
-fn braked_rake(train: &mut Train) {
-    for _ in 0..4 {
-        let index = add_loaded(train, FULL_COUPLING, 0.0);
-        train.hold_pipe(index, 5.0);
-    }
-    train.run(90.0);
-    for index in 0..4 {
-        train.hold_pipe(index, 0.0);
-    }
-    train.run(30.0);
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn a_train_propelling_an_empty_wagon_into_a_braked_one_pushes_it_off() {
-    let Some(empty) = real("3wl_v2/3wl") else { return };
-    let mut train = on_the_line(Settings::default());
-    train.rig.shape.radius = 150.0;
-    braked_rake(&mut train);
-    let light = train.add_apart(empty, 0, APART, 15.0, 1.0);
-    train.add(eu07().unwrap(), 0, FULL_COUPLING, 15.0);
-    for _ in 0..6 {
-        add_loaded(&mut train, FULL_COUPLING, 15.0);
-    }
-    train.run(10.0);
-    assert_eq!(train.state(light).derailment.collision, DerailReason::CollisionPushedOff);
-}
-
-/// A locomotive with 12 mixed wagons running into the rear of 8 of them standing braked in emergency: the vehicles off the rails
-/// and the ends crushed.
-fn freight_crash(speed: f64, radius: f64) -> Option<(usize, usize)> {
-    let (light, heavy, locomotive) = (real("3wl_v2/3wl")?, real("430w_v2/430w")?, eu07()?);
-    let mut train = on_the_line(Settings::default());
-    train.rig.shape.radius = radius;
-    // every third wagon is an empty one of two axles, the others are loaded full
-    let add = |train: &mut Train, place: usize, speed: f64| {
-        let empty = place % 3 == 1;
-        let definition = if empty { &light } else { &heavy };
-        let index = train.add(definition.clone(), 0, FULL_COUPLING, speed);
-        if !empty {
-            load(train, index, "coal", 59.5);
-        }
-        index
-    };
-    for place in (0..8).rev() {
-        let index = add(&mut train, place, 0.0);
-        train.hold_pipe(index, 5.0);
-    }
-    train.run(90.0);
-    for index in 0..8 {
-        train.hold_pipe(index, 0.0);
-    }
-    train.run(30.0);
-    train.add_apart(locomotive, 0, APART, speed, 1.0);
-    for place in 0..12 {
-        add(&mut train, place, speed);
-    }
-    train.run(12.0);
-    let vehicles = 0..train.ids.len();
-    let derailed = vehicles.clone().filter(|index| is_derailed(&train, *index)).count();
-    let crushed = vehicles
-        .flat_map(|index| End::BOTH.map(|end| (index, end)))
-        .filter(|(index, end)| crush(&train, *index, *end) >= CRUSH_MARK)
-        .count();
-    println!("{speed} km/h, R {radius}: {derailed} off the rails, {crushed} ends crushed");
-    Some((derailed, crushed))
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn a_freight_train_into_a_standing_one_at_10_kmh_is_taken_by_the_buffers() {
-    assert!(matches!(freight_crash(10.0, 0.0), None | Some((0, 0))));
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn a_freight_train_into_a_standing_one_at_40_kmh_is_a_wreck() {
-    if let Some((derailed, crushed)) = freight_crash(40.0, 190.0) {
-        assert!(derailed > 0 && crushed > 0);
-    }
-}
-
-/// A train derailed as in the original comes to a stop with its first vehicle, and nothing in it runs into anything.
-#[track_caller]
-fn assert_no_hit(train: &Train) {
-    for index in 0..train.ids.len() {
-        let state = train.state(index);
-        for end in End::BOTH {
-            assert!(state.couplers[end].crush < CRUSH_MARK, "vehicle {index}");
-        }
-        assert_eq!(state.derailment.collision, DerailReason::None);
-        assert!(index + 1 == train.ids.len() || !state.couplers[End::Rear].broken);
-        assert_eq!(is_derailed(train, index), index == 0);
-    }
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn the_speed_lost_in_a_derailment_of_the_original_is_no_hit_inside_the_train() {
-    let (Some(diesel), Some(electric)) = (real("su46_v2/303d"), eu07()) else { return };
-    for couplers in [CouplerModel::Linear, CouplerModel::All] {
-        for (locomotive, speed) in [(&diesel, 95.0), (&electric, 48.0)] {
-            for reason in [DerailReason::TooFast, DerailReason::EndOfTrack] {
-                let mut train = on_the_line(with_couplers(couplers));
-                train.add(locomotive.clone(), 0, APART, speed);
-                for _ in 0..3 {
-                    train.add(coach(41.0), 0, FULL_COUPLING, speed);
-                }
-                train.run(2.0);
-                train.turn(0, |turn| derail(turn, reason));
-                train.step();
-                assert!(is_derailed(&train, 0));
-                for index in 1..4 {
-                    let (own, first) = (train.speed(index), train.speed(0));
-                    assert!((own - first).abs() < 0.03 * (1.0 + first), "{own} of {first} km/h");
-                }
-                train.run(15.0);
-                assert_no_hit(&train);
-            }
-        }
-    }
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn the_train_behind_a_vehicle_off_the_end_of_the_track_does_not_crush_into_it() {
-    let (Some(pulling), Some(pushing)) = (real("st44_v2/m62-1151"), real("sm42_v1/6d1")) else { return };
-    let wagon = real("430w_v2/430w").unwrap();
-    for couplers in [CouplerModel::Linear, CouplerModel::All] {
-        for pushed in [false, true] {
-            let speed = if pushed { 33.0 } else { 30.0 };
-            let mut train = on_the_line(with_couplers(couplers));
-            if !pushed {
-                train.add(pulling.clone(), 0, APART, speed);
-            }
-            for _ in 0..6 {
-                let index = train.add(wagon.clone(), 0, FULL_COUPLING, speed);
-                if pushed {
-                    load(&mut train, index, "coal", 12.0);
-                }
-            }
-            if pushed {
-                train.add(pushing.clone(), 0, FULL_COUPLING, speed);
-            }
-            train.run(2.0);
-            crate::common::step_with(&mut train, 0, |input| {
-                input.track.damage = TrackDamage::NO_RAIL;
-            });
-            train.run(20.0);
-            assert_no_hit(&train);
-        }
-    }
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn a_pair_parting_at_the_start_of_the_step_is_not_crushed() {
-    let Some(wagon) = real("430w_v2/430w") else { return };
-    for parting in [true, false] {
-        let mut train = on_the_line(Settings::default());
-        train.add(wagon.clone(), 0, APART, 0.0);
-        // with the buffers pressed to their stop, moving back away from it, or standing
-        train.add_apart(wagon.clone(), 0, APART, if parting { -3.0 } else { 0.0 }, -0.3);
-        let time = FrameTime::of_steps(1);
-        train.rig.look_around();
-        let fleet = &mut train.rig.fleet;
-        fleet.begin_frame();
-        fleet.run_steps(time);
-        for id in fleet.ids() {
-            fleet.prepare_movement(id, time);
-        }
-        assert_eq!(train.state(0).couplers[End::Rear].closing < 0.0, parting);
-        // knocked forwards between the forces and the movement, as by a hit of another vehicle in the step
-        train.vehicle_mut(1).state.body.velocity = 25.0 * KMH;
-        train.rig.fleet.finish_frame(time);
-        if parting {
-            assert_eq!(crush_between(&train, 0), 0.0);
-            // the collision of the original pushed them apart
-            assert!(train.state(1).body.velocity < 25.0 * KMH);
-        } else {
-            // closing in from a stand, the knock is a hit past the energy of the buffers
-            assert!(crush_between(&train, 0) > 0.0);
-        }
-    }
-}
-
-/// Moves a vehicle along the line between two steps, as a frame of the game which let it run on unchecked does.
-fn shift(train: &mut Train, index: usize, distance: f64) {
-    let vehicle = train.ids[index];
-    train.rig.carry(&[Movement { vehicle, distance }]);
-    // the distances are taken from where the vehicles were in their last step
-    train.vehicle_mut(index).state.body.location.z += distance;
-}
-
-fn inside(train: &Train) -> bool {
-    train.state(0).couplers[End::Rear].inside_reported || train.state(1).couplers[End::Front].inside_reported
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn vehicles_which_ran_into_each_other_are_not_put_down_inside_each_other() {
-    let Some(coach) = heated_coach(44.0) else { return };
-    let pair = |speed: f64, gap: f64| {
-        let mut train = on_the_line(Settings::default());
-        train.add(coach.clone(), 0, APART, 0.0);
-        train.add_apart(coach.clone(), 0, APART, speed, gap);
-        train.run(0.1);
-        train
-    };
-    // seen apart, closing in; then a frame takes the coach behind on into the one ahead, with no crush to tell of a hit
-    let mut train = pair(6.0, 0.2);
-    shift(&mut train, 1, 1.5);
-    train.run(0.1);
-    assert!(!inside(&train));
-    // put down inside each other
-    assert!(inside(&pair(3.0, -1.6)));
-    // the repair rebuilds the ends of one vehicle alone, the other one still remembers the pair meeting: it was put down all the
-    // same, whichever of the two looks at the pair first
-    for repaired in 0..2 {
-        let mut train = pair(30.0, 1.5);
-        train.command(repaired, VehicleCommand::RepairDamage);
-        shift(&mut train, 1, 2.5);
-        train.run(0.1);
-        assert!(inside(&train), "{repaired}");
-        assert_eq!(crush_between(&train, 0), 0.0);
-    }
-}
-
-#[test]
-#[ignore = "needs a MaSzyna installation"]
-fn the_locomotives_of_a_head_on_collision_crush_for_metres_and_the_last_coaches_stay_on_the_rails() {
-    // Szczekociny 2012: two trains on one track at 98 and 40 km/h, both unbraked here
-    let (Some(first), Some(second)) = (real("et22_v3/201e-w"), real("ep09_v2/104e")) else { return };
-    let mut train = on_the_line(Settings::default());
-    // the slower one from its last coach to its locomotive, running backwards towards the other one behind it
-    for _ in 0..4 {
-        train.add(heated_coach(45.0).unwrap(), 0, FULL_COUPLING, -40.0);
-    }
-    train.add(first, 0, FULL_COUPLING, -40.0);
-    train.add_apart(second, 0, APART, 98.0, 1.0);
-    for _ in 0..7 {
-        train.add(heated_coach(44.0).unwrap(), 0, FULL_COUPLING, 98.0);
-    }
-    train.run(10.0);
-    assert!(crush_between(&train, 4) > 2.0);
-    let derailed: Vec<bool> = (0..13).map(|index| is_derailed(&train, index)).collect();
-    println!("{derailed:?}");
-    // both locomotives, the first coach of the slower train and the first two of the faster one
-    assert!([3, 4, 5, 6, 7].iter().all(|index| derailed[*index]));
-    // the last three of either train stay on the rails
-    assert!([0, 1, 2, 10, 11, 12].iter().all(|index| !derailed[*index]));
-    // those of the slower one hardly crush past their buffers
-    assert!((0..3).all(|index| crush(&train, index, End::Rear) < 0.1));
-    // and the last five of the faster one stay coupled
-    assert!((8..12).all(|index| !train.state(index).couplers[End::Rear].couplings.is_none()));
 }

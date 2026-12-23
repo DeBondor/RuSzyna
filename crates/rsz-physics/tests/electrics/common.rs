@@ -1,19 +1,46 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/scenario.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/scenario.cpp, tests/unit/drive.cpp
 //! What the tests on driven trains share.
 
+use std::sync::Arc;
+
 use rsz_core::End;
-use rsz_physics::VehicleCommand as C;
-use rsz_physics::controllers::positions;
+use rsz_physics::controllers::{field_shunting, positions, rows};
+use rsz_physics::electrics::train_line::trainset_high_voltage;
 use rsz_physics::state::VehicleState;
 use rsz_physics::traction::state::MainCircuit;
-use rsz_physics::types::{Operation, Scope};
+use rsz_physics::types::{Operation, Relays, Scope};
+use rsz_physics::{VehicleCommand as C, VehicleDefinition};
+use rsz_vehicle_def::fiz::EngineKind;
 
 use crate::driven::Driven;
+use crate::train::{FULL_COUPLING, Train};
 
 /// The voltage of the wire \[V\].
 pub const WIRE: f64 = 3000.0;
 pub const WHOLE: Scope = Scope::Consist;
+
+/// Vehicles joined by everything there is, standing under the wire, the driver in the first one.
+pub fn train_of(definitions: Vec<Arc<VehicleDefinition>>) -> Driven {
+    let first = |found: &dyn Fn(&VehicleDefinition) -> bool| {
+        definitions
+            .iter()
+            .position(|definition| found(definition))
+            .unwrap_or(0)
+    };
+    let engine = first(&|definition| definition.power() > 1.0);
+    let pantographs = first(&|definition| definition.has_collectors());
+    let mut train = Train::new();
+    train.rig.voltage = WIRE;
+    for (index, definition) in definitions.into_iter().enumerate() {
+        train.add(definition, i32::from(index == 0), FULL_COUPLING, 0.0);
+    }
+    Driven {
+        train,
+        engine,
+        pantographs,
+    }
+}
 
 /// The vehicle with the driver in it, which has the engine too unless the test says otherwise.
 pub fn state(driven: &Driven) -> &VehicleState {
@@ -64,6 +91,135 @@ pub fn move_to(driven: &mut Driven, position: i32) {
     assert_eq!(state(driven).controllers.main, position);
 }
 
+/// The line breaker closed: with the controllers at zero, the relays reset first; a mechanical diesel started on the first
+/// position which gives it fuel.
+fn close_line_breaker(driven: &mut Driven) {
+    let engine = driven.engine;
+    while driven.train.command(engine, C::DecMainCtrl { speed: 2 }) {}
+    driven.train.command(engine, C::DecScndCtrl { speed: 2 });
+    let relays = Relays(Relays::MAIN_GROUND.0 | Relays::MOTOR_OVERLOAD.0 | Relays::CONVERTER_PRIMARY.0);
+    driven.cab(C::RelayReset { relays, scope: WHOLE });
+    let definition = driven.train.vehicle(engine).definition().clone();
+    if definition.engine() == EngineKind::DieselEngine {
+        let has_fuel = |driven: &Driven| {
+            rows::resistors(&definition, driven.train.state(engine).controllers.main).motors != 0
+        };
+        while !has_fuel(driven) && driven.train.command(engine, C::IncMainCtrl { speed: 1 }) {}
+    }
+    main_switch(driven, true);
+}
+
+/// The pumps and the heater of the water of a diesel, and the pumps of its oil and fuel.
+fn prepare_diesel(driven: &mut Driven) {
+    let (on, scope) = (true, WHOLE);
+    let engine = driven.engine;
+    driven.cab(C::OilPumpSwitch { on, scope });
+    for command in [
+        C::WaterPumpBreakerSwitch { on, scope },
+        C::WaterPumpSwitch { on, scope },
+        C::WaterHeaterBreakerSwitch { on, scope },
+        C::WaterHeaterSwitch { on, scope },
+    ] {
+        driven.train.command(engine, command);
+    }
+    driven.cab(C::FuelPumpSwitch { on, scope });
+}
+
+/// What runs behind the closed line breaker, and the switch of the field shunting of a diesel-electric which has one.
+fn switch_auxiliaries_on(driven: &mut Driven) {
+    let scope = WHOLE;
+    driven.cab(C::ConverterSwitch { on: true, scope });
+    driven.cab(C::CompressorSwitch { on: true, scope });
+    let definition = driven.train.vehicle(0).definition().clone();
+    if definition.fiz.engine.motor_blowers.speed != 0.0 {
+        for end in End::BOTH {
+            driven.cab(C::MotorBlowersSwitchOff {
+                on: false,
+                end,
+                scope,
+            });
+            driven.cab(C::MotorBlowersSwitch { on: true, end, scope });
+        }
+    }
+    if definition.engine() == EngineKind::DieselElectric && field_shunting::has_switch(&definition) {
+        driven.cab(C::AutoRelaySwitch { on: true });
+    }
+}
+
+/// Makes a train of any kind ready to run, an action a second as the driver of the computer does, for so many seconds at most.
+/// Whether it got ready.
+pub fn try_to_start(driven: &mut Driven, seconds: u32) -> bool {
+    let engine = driven.engine;
+    let definition = driven.train.vehicle(engine).definition().clone();
+    let diesel = matches!(
+        definition.engine(),
+        EngineKind::DieselEngine | EngineKind::DieselElectric
+    );
+    let collector = driven
+        .train
+        .vehicle(driven.pantographs)
+        .definition()
+        .has_collectors();
+    let least = definition
+        .fiz
+        .power
+        .engine
+        .collector()
+        .map_or(0.0, |collector| collector.min_voltage);
+    let is_closed = |driven: &Driven| driven.train.state(engine).traction.main.line_breaker.closed;
+    let mut auxiliaries = false;
+    for _ in 0..seconds {
+        driven.cab(C::BatterySwitch {
+            on: true,
+            scope: WHOLE,
+        });
+        driven.cab(C::CabActivisation { enforce: false });
+        if diesel {
+            prepare_diesel(driven);
+        }
+        if definition.fiz.control.starts.pantographs_require_line_breaker && !is_closed(driven) {
+            driven.forward();
+            close_line_breaker(driven);
+        }
+        if collector {
+            driven.raise_pantographs();
+        }
+        let own = driven
+            .train
+            .state(engine)
+            .electrics
+            .pantograph_circuit
+            .supply_voltage;
+        let voltage = driven
+            .train
+            .turn(engine, |turn| trainset_high_voltage(turn))
+            .max(own);
+        if !collector || voltage > least {
+            // a direction first: the relays are reset only with one set
+            driven.forward();
+            if is_closed(driven) {
+                switch_auxiliaries_on(driven);
+                auxiliaries = true;
+            } else {
+                close_line_breaker(driven);
+            }
+        }
+        driven.drive(1);
+        if auxiliaries && driven.is_ready() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Makes a train ready to run.
+#[track_caller]
+pub fn start_up(driven: &mut Driven) {
+    let ready = try_to_start(driven, 300);
+    let main = &driven.train.state(driven.engine).traction.main;
+    assert!(ready, "it didn't get ready: {main:?}");
+}
+
 /// The driver attends to the vigilance device and the cab signal.
 pub fn attend(driven: &mut Driven) {
     if state(driven).security.protection.security.is_cab_signal_lit() {
@@ -100,7 +256,9 @@ pub fn full_power(driven: &mut Driven, seconds: u32) {
     });
     let engine = driven.engine;
     driven.train.command(engine, C::IncMainCtrl { speed: 1 });
-    wait_for(driven, 90, |driven| driven.train.state(engine).traction.main.contactors.closed);
+    wait_for(driven, 90, |driven| {
+        driven.train.state(engine).traction.main.contactors.closed
+    });
     for _ in 0..60 {
         let vehicle = driven.train.vehicle(engine);
         if positions::is_max_power(vehicle.definition(), &vehicle.state) {

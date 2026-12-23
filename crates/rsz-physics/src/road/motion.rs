@@ -144,8 +144,13 @@ pub fn set_road_simple(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult {
 
 /// [`crate::VehicleCommand::SetRoadDemand`].
 pub fn set_road_demand(turn: &mut Turn<'_, '_>, demand: Demand, way: i32) -> CommandResult {
-    if ![demand.speed, demand.acceleration].into_iter().all(f64::is_finite) {
-        return Err(crate::commands::CommandError::OutOfRange("demand of the driver".into()));
+    if ![demand.speed, demand.acceleration]
+        .into_iter()
+        .all(f64::is_finite)
+    {
+        return Err(crate::commands::CommandError::OutOfRange(
+            "demand of the driver".into(),
+        ));
     }
     let road = &mut turn.state_mut().road;
     let way = way.signum();

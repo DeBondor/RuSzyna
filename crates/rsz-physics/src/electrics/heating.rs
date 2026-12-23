@@ -27,9 +27,13 @@ impl Heating {
         } else if speed < generator.min_revolutions {
             generator.min_voltage * speed / generator.min_revolutions
         } else {
-            let share = (speed - generator.min_revolutions)
-                / (generator.max_revolutions - generator.min_revolutions);
-            lerp(generator.min_voltage, generator.max_voltage, clamp(share, 0.0, 1.0))
+            let share =
+                (speed - generator.min_revolutions) / (generator.max_revolutions - generator.min_revolutions);
+            lerp(
+                generator.min_voltage,
+                generator.max_voltage,
+                clamp(share, 0.0, 1.0),
+            )
         };
         // 0 of an engine which stands
         let sign = if revolutions > 0.0 {
@@ -45,7 +49,9 @@ impl Heating {
 
 /// The heating of the train.
 pub fn heating_check(turn: &mut Turn<'_, '_>, _dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let source = &definition.fiz.power.heating;
     if let SourceDetails::Generator(generator) = &source.details
         && generator.on_main_engine

@@ -14,7 +14,12 @@ fn assign(train: &mut Train, name: &str, amount: f32) -> bool {
 }
 
 fn kind(train: &Train) -> &str {
-    train.state(0).load.kind.as_ref().map_or("", |kind| kind.name.as_str())
+    train
+        .state(0)
+        .load
+        .kind
+        .as_ref()
+        .map_or("", |kind| kind.name.as_str())
 }
 
 /// Whether the kind changed since the last time.
@@ -36,13 +41,23 @@ fn the_pantographs_are_set_up_by_the_amount_of_the_pantstate_load() {
         (5, false, true),
         (6, true, false),
     ] {
-        let Some(definition) = real("et42_v2/112e-a") else { return };
+        let Some(definition) = real("et42_v2/112e-a") else {
+            return;
+        };
         let mut train = Train::of(definition);
         assert!(assign(&mut train, "pantstate", amount.into()));
         let state = train.state(0);
         assert_eq!(state.electrics.pantograph_circuit.turned_round, amount & 4 != 0);
-        assert_eq!(state.electrics.pantographs[End::Front].valve.enabled, front, "{amount}");
-        assert_eq!(state.electrics.pantographs[End::Rear].valve.enabled, rear, "{amount}");
+        assert_eq!(
+            state.electrics.pantographs[End::Front].valve.enabled,
+            front,
+            "{amount}"
+        );
+        assert_eq!(
+            state.electrics.pantographs[End::Rear].valve.enabled,
+            rear,
+            "{amount}"
+        );
         // the load itself stays as it was
         assert_eq!(state.load.amount, 0.0);
     }
@@ -54,7 +69,9 @@ fn the_pantographs_are_set_up_by_the_amount_of_the_pantstate_load() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_load_is_of_one_kind_at_a_time_up_to_the_capacity() {
-    let Some(definition) = real("3wl_v2/3wl") else { return };
+    let Some(definition) = real("3wl_v2/3wl") else {
+        return;
+    };
     let mut train = Train::of(definition);
     let empty = train.state(0).body.mass.total;
     kind_changed(&mut train);
@@ -67,7 +84,7 @@ fn a_load_is_of_one_kind_at_a_time_up_to_the_capacity() {
     assert!(!kind_changed(&mut train));
     assert_eq!(train.state(0).load.amount, train.state(0).load.capacity);
     // another kind can't be added to a load, nor can an unknown one be loaded
-    assert!(!assign(&mut train, "ruda", 5.0));
+    assert!(!assign(&mut train, "sand", 5.0));
     assert_eq!(kind(&train), "coal");
     // emptied, with no name
     assert!(assign(&mut train, "", 0.0));
@@ -75,7 +92,7 @@ fn a_load_is_of_one_kind_at_a_time_up_to_the_capacity() {
     assert_eq!(train.state(0).load.amount, 0.0);
     assert_eq!(kind(&train), "");
     assert!(!assign(&mut train, "unknown", 5.0));
-    assert!(assign(&mut train, "ruda", 5.0));
+    assert!(assign(&mut train, "sand", 5.0));
 }
 
 /// A wagon with 10 t of coal which may be overloaded, as most of the game's may.
@@ -115,7 +132,7 @@ fn an_exchange_of_no_load_or_another_one_is_done_when_it_was() {
     let Some(mut train) = loaded() else { return };
     train.vehicle_mut(0).state.load.exchange = LoadExchange::UNLOADING;
     assert!(!exchange(&mut train, None, 0.0, 1.0, ""));
-    assert!(!exchange(&mut train, None, 0.0, 1.0, "ruda"));
+    assert!(!exchange(&mut train, None, 0.0, 1.0, "sand"));
     train.vehicle_mut(0).state.load.exchange = LoadExchange::FINISHED;
     assert!(exchange(&mut train, None, 0.0, 1.0, ""));
 }

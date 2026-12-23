@@ -77,8 +77,18 @@ mod tests {
     #[test]
     fn a_curve_goes_on_past_its_ends() {
         let curve = [(0.0, 1.0), (10.0, 21.0), (20.0, 31.0)];
-        for (x, value, slope) in [(-1.0, -1.0, 2.0), (5.0, 11.0, 2.0), (10.0, 21.0, 2.0), (15.0, 26.0, 1.0), (30.0, 41.0, 1.0)] {
-            assert_eq!((curve_value(&curve, x), curve_slope(&curve, x)), (value, slope), "at {x}");
+        for (x, value, slope) in [
+            (-1.0, -1.0, 2.0),
+            (5.0, 11.0, 2.0),
+            (10.0, 21.0, 2.0),
+            (15.0, 26.0, 1.0),
+            (30.0, 41.0, 1.0),
+        ] {
+            assert_eq!(
+                (curve_value(&curve, x), curve_slope(&curve, x)),
+                (value, slope),
+                "at {x}"
+            );
         }
         assert_eq!((curve_value(&curve[..1], 3.0), curve_slope(&[], 3.0)), (0.0, 0.0));
     }

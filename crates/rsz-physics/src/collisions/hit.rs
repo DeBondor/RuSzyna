@@ -68,25 +68,11 @@ pub fn collision_detect(turn: &mut Turn<'_, '_>, end: End, dt: f64) {
     let coupled = !own.couplers[end].couplings.is_none();
     let (after, other_after, impulse) = match end {
         End::Front => {
-            let hit = elastic_hit(
-                own_velocity,
-                other_velocity,
-                own_mass,
-                other_mass,
-                loss,
-                !coupled,
-            );
+            let hit = elastic_hit(own_velocity, other_velocity, own_mass, other_mass, loss, !coupled);
             (hit.velocity1, hit.velocity2, hit.impulse)
         }
         End::Rear => {
-            let hit = elastic_hit(
-                other_velocity,
-                own_velocity,
-                other_mass,
-                own_mass,
-                loss,
-                !coupled,
-            );
+            let hit = elastic_hit(other_velocity, own_velocity, other_mass, own_mass, loss, !coupled);
             (hit.velocity2, hit.velocity1, hit.impulse)
         }
     };

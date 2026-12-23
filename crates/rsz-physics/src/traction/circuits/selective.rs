@@ -105,8 +105,15 @@ pub(super) fn setting(
     };
     if position < config.setting_from_position {
         // the first positions have no regulating winding: their setting goes with the speed of the engine alone
-        let low = circuit.settings.get(row).map_or(0.0, |setting| setting.low_setting);
-        return if position_rpm > 0.0 { low * engine_rpm / position_rpm } else { 0.0 };
+        let low = circuit
+            .settings
+            .get(row)
+            .map_or(0.0, |setting| setting.low_setting);
+        return if position_rpm > 0.0 {
+            low * engine_rpm / position_rpm
+        } else {
+            0.0
+        };
     }
     let tachometric = max(0.0, config.setting_a + config.setting_b * engine_rpm);
     let regulated = if position >= config.regulator_from_position {
@@ -189,19 +196,28 @@ impl SelectiveExcitationState {
         let inductance = config.field_time * config.field_resistance;
         let exciter_rpm = input.engine_rpm * config.exciter_ratio;
         self.setting = if input.excited {
-            setting(circuit, input.position, input.engine_rpm, input.position_rpm, self.core)
+            setting(
+                circuit,
+                input.position,
+                input.engine_rpm,
+                input.position_rpm,
+                self.core,
+            )
         } else {
             0.0
         };
         let as_voltage = config.current_ratio * input.current;
-        self.signal =
-            max(max(input.voltage, as_voltage), config.slope * (input.voltage + as_voltage));
+        self.signal = max(
+            max(input.voltage, as_voltage),
+            config.slope * (input.voltage + as_voltage),
+        );
         for _ in 0..steps as usize {
             let target = if input.excited && input.emergency {
                 emergency_output(config, input.position)
             } else if input.excited && self.setting > 0.0 {
-                let asked = config.output_min + config.output_bias + config.gain * (self.setting - self.signal)
-                    - config.stabilising_gain * self.stabilising;
+                let asked =
+                    config.output_min + config.output_bias + config.gain * (self.setting - self.signal)
+                        - config.stabilising_gain * self.stabilising;
                 clamp(asked, config.output_min, config.output_max)
             } else {
                 0.0
@@ -269,16 +285,15 @@ impl SelectiveState {
         // what takes the excitation away: the overspeed relay or the security system, the slip relays, and what the vehicle
         // holds it off by: the pressure switch of the brake pipe (RDW), the oil pressure (RDM2), the load taken off by the
         // temperatures
-        let excited = input.line_contactors
-            && !input.excitation_cut
-            && !self.motors.slipping
-            && !input.excitation_held;
+        let excited =
+            input.line_contactors && !input.excitation_cut && !self.motors.slipping && !input.excitation_held;
         // the rack the plunger of the load regulator is set to: that holding the set shaft power at the revolutions of the
         // position, the engine's own needs in it, with GeneratorEff=1 and AuxiliaryPower=0 as the ST44 takes them
         let set_rack = (engine.governor.engaged && position > 0 && position_rpm > 0.0).then(|| {
             engine.map.steady_rack(
                 position_rpm / 60.0,
-                set_power(circuit, position, input.part_motors) * engine.map.definition().generator_efficiency,
+                set_power(circuit, position, input.part_motors)
+                    * engine.map.definition().generator_efficiency,
             )
         });
         let emf = self.excitation.update(
@@ -332,7 +347,11 @@ impl SelectiveState {
     /// What both take from the shaft at the revolutions of the last step \[W\].
     pub fn shaft_power(&self, circuit: &fiz::SelectiveCircuit) -> f64 {
         self.shaft_power_at(circuit, self.revolutions)
-            + if self.revolutions > 0.0 { self.exciter_power() } else { 0.0 }
+            + if self.revolutions > 0.0 {
+                self.exciter_power()
+            } else {
+                0.0
+            }
     }
 }
 

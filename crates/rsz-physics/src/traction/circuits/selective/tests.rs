@@ -12,7 +12,13 @@ fn motors_at(speed: f64) -> [f64; 6] {
 }
 
 /// 3 s of the motors at an electromotive force of the generator of 340 V.
-fn run(config: &fiz::BranchedMotors, state: &mut TractionCircuitState, closed: [bool; 6], omega: [f64; 6], steps: usize) {
+fn run(
+    config: &fiz::BranchedMotors,
+    state: &mut TractionCircuitState,
+    closed: [bool; 6],
+    omega: [f64; 6],
+    steps: usize,
+) {
     for _ in 0..steps {
         let input = BranchInputs {
             emf: 340.0,
@@ -38,7 +44,11 @@ fn held_steady_the_selective_node_gives_the_setting_of_its_position() {
     // the first positions go with the speed of the engine alone
     circuit.settings = vec![fiz::ExcitationSetting::default(); 2];
     circuit.settings[1].low_setting = 147.5;
-    approx(setting(&circuit, 1, 380.0, 400.0, 0.0), 147.5 * 380.0 / 400.0, 1e-12);
+    approx(
+        setting(&circuit, 1, 380.0, 400.0, 0.0),
+        147.5 * 380.0 / 400.0,
+        1e-12,
+    );
     for position in [-1, 0, 2, 33] {
         assert_eq!(setting(&circuit, position, 400.0, 400.0, 1.0), 0.0);
     }
@@ -68,7 +78,13 @@ fn on_five_motors_the_relay_of_the_pair_with_the_sixth_left_out_stays_down() {
         ..Default::default()
     };
     let mut state = TractionCircuitState::default();
-    run(&config, &mut state, [true, true, true, true, true, false], motors_at(20.0), 300);
+    run(
+        &config,
+        &mut state,
+        [true, true, true, true, true, false],
+        motors_at(20.0),
+        300,
+    );
     assert!(state.currents[4] > 500.0);
     assert_eq!(state.currents[5], 0.0);
     assert!(!state.slipping);
@@ -156,19 +172,41 @@ fn the_amplistat_goes_by_the_greatest_of_the_signals_of_its_node() {
         (100.0, 6500.0, r * 6500.0),
         (400.0, 4000.0, c * (400.0 + r * 4000.0)),
     ] {
-        approx(settle(&circuit, excitation(voltage, current)).signal, signal, 1e-12);
+        approx(
+            settle(&circuit, excitation(voltage, current)).signal,
+            signal,
+            1e-12,
+        );
     }
     // under the setting the output is at its most, over it at its least, in between by the gain
     let open = settle(&circuit, excitation(300.0, 0.0));
     approx(open.output, config.output_max, 1e-9);
-    approx(settle(&circuit, excitation(700.0, 0.0)).output, config.output_min, 1e-9);
+    approx(
+        settle(&circuit, excitation(700.0, 0.0)).output,
+        config.output_min,
+        1e-9,
+    );
     let near = settle(&circuit, excitation(open.setting + 5.0, 0.0));
-    approx(near.output, config.output_min + config.output_bias - 5.0 * config.gain, 1e-6);
+    approx(
+        near.output,
+        config.output_min + config.output_bias - 5.0 * config.gain,
+        1e-6,
+    );
     // the field settles at what the exciter gives over its resistances
-    approx(open.exciter_voltage, config.field_resistance * open.field_current, 1e-9);
+    approx(
+        open.exciter_voltage,
+        config.field_resistance * open.field_current,
+        1e-9,
+    );
     approx(open.emf, generator_emf(config, open.field_current, 750.0), 1e-12);
     // with no excitation the demagnetising winding drives the field to nothing, not under it
-    let off = settle(&circuit, ExcitationInputs { excited: false, ..excitation(0.0, 0.0) });
+    let off = settle(
+        &circuit,
+        ExcitationInputs {
+            excited: false,
+            ..excitation(0.0, 0.0)
+        },
+    );
     assert_eq!(off.field_current, 0.0);
     assert!(off.exciter_voltage < 0.0);
 }
@@ -229,7 +267,10 @@ fn the_power_of_a_position_is_its_own_on_part_of_the_motors() {
         ..Default::default()
     };
     let power = |position| [false, true].map(|part| set_power(&circuit, position, part));
-    assert_eq!([0, 1, 2, 3].map(power), [[0.0; 2], [100.0; 2], [300.0, 200.0], [0.0; 2]]);
+    assert_eq!(
+        [0, 1, 2, 3].map(power),
+        [[0.0; 2], [100.0; 2], [300.0, 200.0], [0.0; 2]]
+    );
 }
 
 #[test]
@@ -243,7 +284,11 @@ fn the_shaft_carries_the_generator_its_losses_and_the_exciter() {
     state.motors.current = 2000.0;
     state.revolutions = 12.5;
     // 1 MW, the losses at 750 rpm and 500 V whole, 0.5 % of the power given
-    approx(state.shaft_power_at(&circuit, 12.5), 1e6 + 30000.0 + 0.005 * 960_000.0, 1e-9);
+    approx(
+        state.shaft_power_at(&circuit, 12.5),
+        1e6 + 30000.0 + 0.005 * 960_000.0,
+        1e-9,
+    );
     state.excitation.exciter_voltage = 85.0;
     state.excitation.field_current = 100.0;
     approx(state.shaft_power(&circuit), 1_034_800.0 + 10_400.0, 1e-9);

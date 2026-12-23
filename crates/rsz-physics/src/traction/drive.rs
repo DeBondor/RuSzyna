@@ -136,7 +136,9 @@ pub fn line_contactors_position(definition: &VehicleDefinition, state: &VehicleS
 fn update_ventilators(turn: &mut Turn<'_, '_>, dt: f64) {
     let kind = turn.definition().engine();
     let powered = kind == EngineKind::ElectricSeriesMotor && electrics::main_circuit_powered(turn);
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let speed = definition.fiz.series.fan_acceleration;
     match kind {
         EngineKind::ElectricSeriesMotor => {
@@ -220,7 +222,9 @@ fn update_radiator_fans(state: &mut VehicleState, dt: f64) {
 /// The power of a dumb engine or of a diesel one which drives the wheels. Returns the share of the power a dumb one is set to
 /// (`UpdateEnginePower`).
 fn update_engine_power(turn: &mut Turn<'_, '_>) -> f64 {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     match definition.engine() {
         EngineKind::Dumb => {
             let control = &definition.fiz.control;
@@ -263,8 +267,11 @@ fn before_electric_force(turn: &mut Turn<'_, '_>, dt: f64) {
 /// A rough share of the power of a diesel-electric for its friction and the like. Not with the characteristic of the generator
 /// (`DEGenUI:`), whose power is that of the generator itself, the losses of the engine being in the fuel it burns idling.
 fn add_own_losses(turn: &mut Turn<'_, '_>) {
-    let Own { definition, state, .. } = turn.own();
-    let own_parts = CircuitView::in_charge(definition, state).is_some_and(|circuit| !circuit.in_vehicle_drive());
+    let Own {
+        definition, state, ..
+    } = turn.own();
+    let own_parts =
+        CircuitView::in_charge(definition, state).is_some_and(|circuit| !circuit.in_vehicle_drive());
     if own_parts || diesel::generator::has_tables(&definition.fiz.diesel_electric.generator) {
         return;
     }
@@ -275,7 +282,9 @@ fn add_own_losses(turn: &mut Turn<'_, '_>) {
 
 /// The force of an engine without a model of its own: a share of its power (`DumbTractionForce`).
 fn dumb_force(turn: &mut Turn<'_, '_>, position_ratio: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let most = definition.fiz.engine.max_force;
     state.traction.force = if state.traction.main.line_breaker.closed && state.cab.active != 0 {
         let force = if state.body.speed > 0.1 {
@@ -291,11 +300,15 @@ fn dumb_force(turn: &mut Turn<'_, '_>, position_ratio: f64) {
 
 /// The force of the hands of the crew on the crank of a rail bicycle (`WheelsDrivenTractionForce`).
 fn hand_force(turn: &mut Turn<'_, '_>, dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let delay = positions::delays(definition, state).up;
     let source = &definition.fiz.power.engine;
     let traction = &mut state.traction;
-    if source.kind == SourceKind::Internal && matches!(source.details, SourceDetails::Internal(PowerKind::Bio)) {
+    if source.kind == SourceKind::Internal
+        && matches!(source.details, SourceDetails::Internal(PowerKind::Bio))
+    {
         traction.force = sign(math::sin(traction.crank_angle))
             * traction.pulse.force
             * definition.fiz.engine.transmission.ratio;
@@ -312,3 +325,6 @@ fn hand_force(turn: &mut Turn<'_, '_>, dt: f64) {
     }
     traction.engine_power = traction.force * (1.0 + state.body.speed);
 }
+
+#[cfg(test)]
+mod tests;

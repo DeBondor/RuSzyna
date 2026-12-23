@@ -26,9 +26,7 @@ const SUPPLIED: f64 = 0.1;
 /// under the pressure taken for one, with the master controller on a position of power (`EmergencyBrakeHoldsMainOff`).
 pub fn emergency_brake_holds_main_off(definition: &VehicleDefinition, state: &VehicleState) -> bool {
     let pressure = definition.fiz.control.starts.emergency_brake_main_off;
-    pressure > 0.0
-        && state.air.brake_pipe.pressure < pressure
-        && !positions::is_no_power(definition, state)
+    pressure > 0.0 && state.air.brake_pipe.pressure < pressure && !positions::is_no_power(definition, state)
 }
 
 /// The vehicles the switch of the line breaker or of the engine works: the whole train, or with `JointEngineStart=No` this one
@@ -64,7 +62,9 @@ fn update_initialisation(breaker: &mut LineBreaker, time: f64, supplied: bool, d
 /// The line breaker with everything which opens it.
 pub fn mains_check(turn: &mut Turn<'_, '_>, dt: f64) {
     let train = trainset_high_voltage(turn);
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let electrics = &state.electrics;
     let own = if genset_selected(state) {
         // the selector on the generator set cuts the pantographs off
@@ -122,7 +122,9 @@ pub fn main_switch_local(turn: &mut Turn<'_, '_>, on: bool) {
     if on && !main_switch_check(turn) {
         return;
     }
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let breaker = &mut state.traction.main.line_breaker;
     if on {
         if matches!(

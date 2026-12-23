@@ -19,7 +19,9 @@ use crate::types::{Damage, Scope, TractionMode};
 /// [`crate::VehicleCommand::CurrentSwitch`]: the high or the low current of the start. Of a diesel with a shunt mode it sets
 /// that mode alone, as it has no such threshold.
 pub fn current_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let kind = definition.engine();
     if state.controllers.shunt_mode_allowed
         && matches!(kind, EngineKind::DieselEngine | EngineKind::DieselElectric)
@@ -51,13 +53,20 @@ pub fn max_current_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> Co
     let asked = &mut turn.state_mut().traction.high_overload_threshold;
     let before = *asked;
     *asked = on;
-    notify(turn, scope, WireCommand::MaxCurrentSwitch, f64::from(u8::from(on)));
+    notify(
+        turn,
+        scope,
+        WireCommand::MaxCurrentSwitch,
+        f64::from(u8::from(on)),
+    );
     Ok(on != before)
 }
 
 /// [`crate::VehicleCommand::MinCurrentSwitch`]: the current under which the automatic start steps on.
 pub fn min_current_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let series = &definition.fiz.series;
     let (low, high) = (series.min_current_low, series.min_current_high);
     let kind = definition.engine();
@@ -85,7 +94,9 @@ pub fn min_current_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult {
 /// [`crate::VehicleCommand::TractionModeSwitch`]: the source of a dual-mode vehicle, chosen only with the line breaker open, or
 /// it isn't passed on either, so the train stays on one source.
 pub fn traction_mode_switch(turn: &mut Turn<'_, '_>, mode: TractionMode, scope: Scope) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     if state.traction.main.line_breaker.closed {
         return Ok(false);
     }
@@ -108,7 +119,9 @@ fn dynamic_brake_positions(definition: &VehicleDefinition) -> Option<f64> {
 
 /// [`crate::VehicleCommand::IncDynamicBrakeLevel`].
 pub fn inc_dynamic_brake_level(turn: &mut Turn<'_, '_>, speed: f32) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let Some(positions) = dynamic_brake_positions(definition) else {
         return Ok(false);
     };
@@ -122,7 +135,9 @@ pub fn inc_dynamic_brake_level(turn: &mut Turn<'_, '_>, speed: f32) -> CommandRe
 
 /// [`crate::VehicleCommand::DecDynamicBrakeLevel`].
 pub fn dec_dynamic_brake_level(turn: &mut Turn<'_, '_>, speed: f32) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let Some(positions) = dynamic_brake_positions(definition) else {
         return Ok(false);
     };
@@ -136,7 +151,9 @@ pub fn dec_dynamic_brake_level(turn: &mut Turn<'_, '_>, speed: f32) -> CommandRe
 
 /// [`crate::VehicleCommand::DynamicBrakeLevelSet`].
 pub fn dynamic_brake_level_set(turn: &mut Turn<'_, '_>, position: f64) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     if !definition.fiz.brakes.dynamic.split_from_pneumatic {
         return Ok(false);
     }
@@ -178,7 +195,9 @@ pub fn dynamic_brake_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult 
     turn.state_mut().air.brakes.electrodynamic.on = on;
     for end in End::BOTH {
         let coupler = &turn.state().couplers[end];
-        let next = coupler.coupled.filter(|_| coupler.couplings.has(Couplings::CONTROL));
+        let next = coupler
+            .coupled
+            .filter(|_| coupler.couplings.has(Couplings::CONTROL));
         if let Some(next) = next {
             turn.on(next.vehicle, |other| {
                 other.state_mut().air.brakes.electrodynamic.on = on;
@@ -190,7 +209,9 @@ pub fn dynamic_brake_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult 
 
 /// [`crate::VehicleCommand::CutOffEngine`]: the damaged motors taken out, with half of the powered axles.
 pub fn cut_off_engine(turn: &mut Turn<'_, '_>) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let axles = &mut state.controllers.disconnector.powered_axles;
     if *axles > 0
         && state.cab.active == 0
@@ -206,7 +227,9 @@ pub fn cut_off_engine(turn: &mut Turn<'_, '_>) -> CommandResult {
 /// [`crate::VehicleCommand::EmergencyMotorsSwitch`]: a diesel-electric on a part of its motors, switched only with the master
 /// controller at 0. Its positions take the rows of `WWListEmergency:` meanwhile, and the field isn't shunted.
 pub fn emergency_motors_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     if !disconnector::is_available(definition)
         || on == state.controllers.disconnector.on
         || !positions::is_no_power(definition, state)
@@ -225,12 +248,20 @@ pub fn generator_position(turn: &mut Turn<'_, '_>) -> i32 {
     if diesel::generator::has_emergency_tables(&definition.fiz.diesel_electric.generator) {
         return position;
     }
-    state.controllers.disconnector.generator_position(definition, position)
+    state
+        .controllers
+        .disconnector
+        .generator_position(definition, position)
 }
 
 /// [`crate::VehicleCommand::SwitchInverter`]: an inverter of the induction motors switched on or off by the driver.
 pub fn switch_inverter(turn: &mut Turn<'_, '_>, index: usize, on: bool) -> CommandResult {
-    let inverters = turn.state_mut().traction.induction.as_mut().map(|motor| &mut motor.inverters);
+    let inverters = turn
+        .state_mut()
+        .traction
+        .induction
+        .as_mut()
+        .map(|motor| &mut motor.inverters);
     let Some(inverter) = inverters.and_then(|inverters| inverters.get_mut(index)) else {
         return Ok(false);
     };

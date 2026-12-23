@@ -117,7 +117,10 @@ fn without_a_step_the_universal_controller_moves_its_demand_smoothly() {
 /// A car with the controller of the Elf: 0 and 1 brake, 2 lowers the power to 0, 3 is neutral and lets the brake go, 4 drives.
 fn elf(emergency: bool) -> Original {
     let car = Original::wagon()
-        .keys("Cntrl", "EIMCtrlType=2 MCPN=4 DirChangeMaxPos=3 IniCDelay=1 SCDelay=0.25")
+        .keys(
+            "Cntrl",
+            "EIMCtrlType=2 MCPN=4 DirChangeMaxPos=3 IniCDelay=1 SCDelay=0.25",
+        )
         .set("BuffCoupl", "AllowedFlag", "255");
     if emergency {
         car.set("Cntrl", "EIMCtrlMainEmergency", "Yes")
@@ -145,7 +148,10 @@ fn the_emergency_position_shifts_the_others_up() {
     let mut bench = going(&elf(true));
     // with the MCPN and the DirChangeMaxPos of the files without it
     let control = &bench.definition().fiz.control;
-    assert_eq!((control.main_positions, control.max_direction_change_position), (5, 4));
+    assert_eq!(
+        (control.main_positions, control.max_direction_change_position),
+        (5, 4)
+    );
     assert_eq!(positions::no_power(bench.definition()), 4);
     assert_eq!(bench.state().controllers.main, 4);
     on(&mut bench, 4, 500, |value| assert_eq!(value, 0.0));
@@ -184,10 +190,18 @@ fn units_with_and_without_the_emergency_position_drive_each_other() {
         let neutral = |has: bool| if has { 4 } else { 3 };
         let mut goes = |up: bool, wanted: i32| {
             let moved = rig.fleet.with_turn(lead, |turn| {
-                if up { inc_main_ctrl(turn, 1) } else { dec_main_ctrl(turn, 1) }
+                if up {
+                    inc_main_ctrl(turn, 1)
+                } else {
+                    dec_main_ctrl(turn, 1)
+                }
             });
             assert_eq!(moved, Some(Ok(true)));
-            assert_eq!(rig.state(other).controllers.main, wanted, "{lead_has} {other_has}");
+            assert_eq!(
+                rig.state(other).controllers.main,
+                wanted,
+                "{lead_has} {other_has}"
+            );
         };
         goes(true, neutral(other_has) + 1);
         for below in 0..=3 {
@@ -238,7 +252,11 @@ fn who_has_a_switch_of_the_speed_control_of_its_own() {
         ("ElectricSeriesMotor", "0", true),
     ] {
         let mut bench = Bench::new(&with_speed_control(engine, second), 1);
-        assert_eq!(speed_control::is_separate(bench.definition()), separate, "{engine} {second}");
+        assert_eq!(
+            speed_control::is_separate(bench.definition()),
+            separate,
+            "{engine} {second}"
+        );
         let state = bench.state().clone();
         assert!(!speed_control::is_engaged(bench.definition(), &state));
         // without a speed control there is nothing to switch

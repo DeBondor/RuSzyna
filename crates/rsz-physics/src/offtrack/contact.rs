@@ -185,10 +185,7 @@ pub fn footprint_of(pose: &BodyPose, length: f64, width: f64, height: f64) -> Fo
     let flat = max(math::hypot(pose.front.x, pose.front.z), 0.1);
     let crushed_front = max(pose.crushed_front, 0.0);
     let crushed_rear = max(pose.crushed_rear, 0.0);
-    let half_length = max(
-        0.5 * (length - crushed_front - crushed_rear) - BUFFER_LENGTH,
-        0.5,
-    ) * flat;
+    let half_length = max(0.5 * (length - crushed_front - crushed_rear) - BUFFER_LENGTH, 0.5) * flat;
     // the corners of its cross section, from the rails to the roof, as it is rolled
     let (mut low, mut high) = (f64::MAX, f64::MIN);
     let (mut most_left, mut most_right) = (f64::MIN, f64::MAX);
@@ -265,12 +262,7 @@ pub fn collide(first: &Footprint, second: &Footprint) -> Option<Contact> {
     );
     let mut depth = f64::MAX;
     let mut normal = DVec3::X;
-    for axis in [
-        first.axis,
-        left_of(first.axis),
-        second.axis,
-        left_of(second.axis),
-    ] {
+    for axis in [first.axis, left_of(first.axis), second.axis, left_of(second.axis)] {
         let [(low1, high1), (low2, high2)] = corners.map(|corners| {
             corners.iter().fold((f64::MAX, f64::MIN), |(low, high), corner| {
                 let along = corner.dot(axis);
@@ -304,11 +296,7 @@ pub fn collide(first: &Footprint, second: &Footprint) -> Option<Contact> {
         0.5 * (first.centre + second.centre)
     };
     point.y = 0.0;
-    Some(Contact {
-        depth,
-        normal,
-        point,
-    })
+    Some(Contact { depth, normal, point })
 }
 
 /// A body in a contact, for the impulse (`contact_body`).
@@ -405,8 +393,7 @@ pub fn contact_impulse(
         // parting already
         return DVec3::ZERO;
     }
-    let inverse =
-        first.inverse_mass(contact.point, normal) + second.inverse_mass(contact.point, normal);
+    let inverse = first.inverse_mass(contact.point, normal) + second.inverse_mass(contact.point, normal);
     if inverse <= 0.0 {
         return DVec3::ZERO;
     }

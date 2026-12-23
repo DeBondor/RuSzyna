@@ -13,7 +13,6 @@ use rsz_dynamics::induction_motor::InductionMotor;
 use rsz_physics::Vehicle;
 use rsz_physics::traction::circuits::CircuitState;
 use rsz_physics::traction::circuits::grouped::GroupedState;
-use rsz_vehicle_def::fiz::TrainKind;
 use support::folder;
 use support::replay::{Column, Outcome, replay};
 
@@ -53,7 +52,9 @@ pub const COLUMNS: &[Column] = &[
     ("travelSpeed", |v| v.state.body.velocity),
     ("FStand", |v| v.state.body.forces.resisting),
     ("brakingForce", |v| v.state.body.forces.braking),
-    ("brakes.handBrakePosition", |v| f64::from(v.state.air.brakes.levers.hand_brake)),
+    ("brakes.handBrakePosition", |v| {
+        f64::from(v.state.air.brakes.levers.hand_brake)
+    }),
     ("wheelsetAdhesion.slip.0", |v| wheelset(v, 0, |w| w.slip)),
     ("wheelsetAdhesion.slip.1", |v| wheelset(v, 1, |w| w.slip)),
     ("wheelsetAdhesion.loads.0", |v| wheelset(v, 0, |w| w.load)),
@@ -87,17 +88,23 @@ pub const COLUMNS: &[Column] = &[
         f64::from(v.state.controllers.second_actual)
     }),
     ("DirActive", |v| f64::from(v.state.controllers.direction)),
-    ("DirAbsolute", |v| f64::from(v.state.controllers.direction_absolute)),
+    ("DirAbsolute", |v| {
+        f64::from(v.state.controllers.direction_absolute)
+    }),
     ("autoRelayFlag", |v| flag(v.state.controllers.auto_relay)),
     ("eimic", |v| v.state.controllers.integrated.demand),
     ("eimicReal", |v| v.state.controllers.integrated.effective),
     ("eim_localbrake", |v| v.state.controllers.integrated.local_brake),
     ("anPos", |v| v.state.controllers.analog),
-    ("lineBreaker.closed", |v| flag(v.state.traction.main.line_breaker.closed)),
+    ("lineBreaker.closed", |v| {
+        flag(v.state.traction.main.line_breaker.closed)
+    }),
     ("lineBreaker.initCountdown", |v| {
         v.state.traction.main.line_breaker.init_countdown
     }),
-    ("lineContactors.closed", |v| flag(v.state.traction.main.contactors.closed)),
+    ("lineContactors.closed", |v| {
+        flag(v.state.traction.main.contactors.closed)
+    }),
     ("lineContactors.lastSwitchTime", |v| {
         v.state.traction.main.contactors.since_switch
     }),
@@ -107,14 +114,22 @@ pub const COLUMNS: &[Column] = &[
     ("protection.overvoltage", |v| {
         flag(v.state.traction.main.relays.overvoltage_holds)
     }),
-    ("protection.ground", |v| flag(v.state.traction.main.relays.ground_holds)),
+    ("protection.ground", |v| {
+        flag(v.state.traction.main.relays.ground_holds)
+    }),
     ("protection.pressureSwitch", |v| {
         flag(v.state.traction.main.relays.pressure_switch)
     }),
     ("converter.running", |v| flag(v.state.electrics.converter.running)),
-    ("wheelsetForceShared", |v| flag(v.state.traction.force_shares.given)),
-    ("wheelsetForceShares.0", |v| v.state.traction.force_shares.shares[0]),
-    ("wheelsetForceShares.3", |v| v.state.traction.force_shares.shares[3]),
+    ("wheelsetForceShared", |v| {
+        flag(v.state.traction.force_shares.given)
+    }),
+    ("wheelsetForceShares.0", |v| {
+        v.state.traction.force_shares.shares[0]
+    }),
+    ("wheelsetForceShares.3", |v| {
+        v.state.traction.force_shares.shares[3]
+    }),
     ("MotorBlowers.0.is_active", |v| {
         flag(v.state.traction.blowers[End::Front].active)
     }),
@@ -142,11 +157,15 @@ pub const COLUMNS: &[Column] = &[
     ("brakes.electrodynamic.resistorFansTimer", |v| {
         v.state.air.brakes.electrodynamic.resistor_fans_timer
     }),
-    ("brakes.cylinderPressure", |v| v.state.air.brakes.cylinder_pressure),
+    ("brakes.cylinderPressure", |v| {
+        v.state.air.brakes.cylinder_pressure
+    }),
     ("brakes.independentCylinderPressure", |v| {
         v.state.air.brakes.independent_cylinder_pressure
     }),
-    ("brakes.independentValveFlow", |v| v.state.air.brakes.independent_flow),
+    ("brakes.independentValveFlow", |v| {
+        v.state.air.brakes.independent_flow
+    }),
     ("brakes.unitForce", |v| v.state.air.brakes.unit_force),
     ("EpForce", |v| v.state.air.brakes.ep_force),
     ("RunningTraction.TractionVoltage", |v| {
@@ -155,19 +174,25 @@ pub const COLUMNS: &[Column] = &[
     ("EnergyMeter.first", |v| v.state.electrics.energy.drawn),
     ("EnergyMeter.second", |v| v.state.electrics.energy.returned),
     ("inductionMotor.state.force", |v| motor(v, |m| m.state.force)),
-    ("inductionMotor.state.linkVoltage", |v| motor(v, |m| m.state.link_voltage)),
+    ("inductionMotor.state.linkVoltage", |v| {
+        motor(v, |m| m.state.link_voltage)
+    }),
     ("inductionMotor.state.supplyFrequency", |v| {
         motor(v, |m| m.state.supply_frequency)
     }),
     ("inductionMotor.state.powerLimit", |v| {
         motor(v, |m| m.state.power_limit)
     }),
-    ("inductionMotor.state.lineCurrent", |v| motor(v, |m| m.state.line_current)),
+    ("inductionMotor.state.lineCurrent", |v| {
+        motor(v, |m| m.state.line_current)
+    }),
     ("shuntRelay.blocked", |v| {
         flag(v.state.traction.shunt_current_relay.blocked)
     }),
     ("shuntRelay.timer", |v| v.state.traction.shunt_current_relay.timer),
-    ("shuntResistanceRelay.timer", |v| v.state.traction.shunt_resistance_timer),
+    ("shuntResistanceRelay.timer", |v| {
+        v.state.traction.shunt_resistance_timer
+    }),
     ("diesel.fill", |v| v.state.diesel.engine.fill),
     ("diesel.power", |v| v.state.diesel.engine.power),
     ("diesel.torque", |v| v.state.diesel.engine.torque),
@@ -176,8 +201,12 @@ pub const COLUMNS: &[Column] = &[
         v.state.diesel.generator.load_regulator
     }),
     ("dieselGovernor.rack", |v| v.state.diesel.governor.rack),
-    ("dieselGovernor.shaftPower", |v| v.state.diesel.governor.shaft_power),
-    ("dieselMainCircuit.circuit.excited", |v| groups(v, |g| flag(g.excited))),
+    ("dieselGovernor.shaftPower", |v| {
+        v.state.diesel.governor.shaft_power
+    }),
+    ("dieselMainCircuit.circuit.excited", |v| {
+        groups(v, |g| flag(g.excited))
+    }),
     ("dieselMainCircuit.circuit.shaftPower", |v| {
         groups(v, |g| g.shaft_power)
     }),
@@ -247,17 +276,6 @@ pub fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
     pipe.reservoir.fill(pipe.pressure);
 }
 
-/// The same, and the valve of the independent brake which the original gives a diesel unit: only that of an electric one is
-/// faster there, and the air part makes it fast for both (see "Missing" in the README.md).
-fn with_the_valve_of_the_original(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
-    as_drawn(vehicle, value);
-    let definition = vehicle.definition();
-    let electric = definition.train_kind() == TrainKind::Emu;
-    let highest = definition.fiz.brakes.max_cylinder_pressure.local;
-    let valve = definition.brakes.make_independent_handle(highest, electric);
-    *vehicle.state.air.brakes.independent_handle = valve;
-}
-
 /// Does a scenario again and compares what the run wrote.
 fn against_the_original(scenario: &str) -> Option<Outcome> {
     let (Some(installation), Some(results)) = (folder("RSZ_MASZYNA_DIR"), folder("RSZ_REF_PHYSICS")) else {
@@ -274,7 +292,7 @@ fn against_the_original(scenario: &str) -> Option<Outcome> {
         .filter(|(name, _)| written.contains(name))
         .copied()
         .collect();
-    let outcome = replay(scenario, &scenarios, &results, &installation, &columns, with_the_valve_of_the_original);
+    let outcome = replay(scenario, &scenarios, &results, &installation, &columns, as_drawn);
     outcome.print(scenario);
     Some(outcome)
 }
@@ -313,6 +331,12 @@ fn units_start_by_themselves() {
 #[ignore = "needs a MaSzyna installation"]
 fn induction_motors_drive_and_brake() {
     as_the_original("traction_inverters", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn induction_motors_hold_a_speed_and_brake_down_to_a_lower_one() {
+    as_the_original("traction_speed", 1e-9);
 }
 
 #[test]

@@ -21,6 +21,8 @@ fn locomotive() -> Arc<VehicleDefinition> {
     Fiz::of(CAB_VEHICLE).build_with(|fiz| {
         fiz.engine.kind = EngineKind::SteamEngine;
         fiz.body.empty_mass = 80_000.0;
+        // a vehicle without a power in its definition isn't asked for a force
+        fiz.body.power = 1000.0;
     })
 }
 
@@ -50,7 +52,6 @@ fn its_cylinders_drive_it_and_the_reverser_turns_it_round() {
         near(bench.state().body.velocity, 0.0, 0.05);
         levers(&mut bench, 0.6, 0.7 * way);
         bench.rig.run(4.0);
-        eprintln!("{} {} {}", bench.state().body.awake, bench.state().cab.active, bench.state().controllers.direction);
         let state = bench.state();
         assert!(state.traction.force * way > 1000.0, "{} N", state.traction.force);
         assert!(state.body.velocity * way > 0.05, "{} m/s", state.body.velocity);

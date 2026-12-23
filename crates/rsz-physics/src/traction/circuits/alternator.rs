@@ -49,8 +49,15 @@ state! {
 
 /// The two points of the limiting characteristic around the current; one of them alone past its ends.
 fn limit_piece(config: &fiz::Alternator, current: f64) -> (Option<&(f64, f64)>, Option<&(f64, f64)>) {
-    let next = config.limit.iter().position(|(limit, _)| *limit > current).unwrap_or(config.limit.len());
-    (next.checked_sub(1).and_then(|before| config.limit.get(before)), config.limit.get(next))
+    let next = config
+        .limit
+        .iter()
+        .position(|(limit, _)| *limit > current)
+        .unwrap_or(config.limit.len());
+    (
+        next.checked_sub(1).and_then(|before| config.limit.get(before)),
+        config.limit.get(next),
+    )
 }
 
 /// The voltage of the limiting characteristic \[V\] at the current \[A\]: linear between its rows, held past its ends.
@@ -96,7 +103,11 @@ impl VoltageSource for AlternatorSource<'_> {
             return self.voltage(0.0) - BLOCKING_RESISTANCE * current;
         }
         let unlimited = self.scale() * limit_voltage(self.config, current);
-        if self.is_capped(unlimited) { self.config.max_voltage } else { unlimited }
+        if self.is_capped(unlimited) {
+            self.config.max_voltage
+        } else {
+            unlimited
+        }
     }
 
     fn slope(&self, current: f64) -> f64 {
@@ -138,7 +149,11 @@ struct RegulatorInputs {
 
 /// The contact the brush is on, from 1 (the most excitation) to the number of contacts (the least).
 fn contact(config: &fiz::FieldRegulator, saved: f64) -> f64 {
-    if saved > 0.0 { saved } else { f64::from(config.plates) }
+    if saved > 0.0 {
+        saved
+    } else {
+        f64::from(config.plates)
+    }
 }
 
 /// The contact after a step.
@@ -166,7 +181,8 @@ fn regulate(config: &fiz::FieldRegulator, saved: f64, input: &RegulatorInputs) -
         // the nearer the limit, the slower towards the most excitation; over it, back towards the least
         speed = max(
             speed,
-            -(last - 1.0) * CURRENT_LIMIT_GAIN * (config.current_limit - input.current) / config.current_limit,
+            -(last - 1.0) * CURRENT_LIMIT_GAIN * (config.current_limit - input.current)
+                / config.current_limit,
         );
     }
     clamp(contact(config, saved) + speed * input.dt, 1.0, last)
@@ -185,7 +201,11 @@ impl FieldVoltageState {
             *self = Self::default();
             return;
         }
-        self.low_time = if voltage < config.off_voltage { self.low_time + dt } else { 0.0 };
+        self.low_time = if voltage < config.off_voltage {
+            self.low_time + dt
+        } else {
+            0.0
+        };
         if self.stage > 0 {
             self.since_change += dt;
         }
@@ -208,7 +228,11 @@ impl FieldVoltageState {
 
 /// The position whose power the regulator holds: under the first position it holds the load at, that of this position; with
 /// the train heating raising the revolutions (`HeatingRPM`), that of the first position which has them.
-fn scheduled_position(config: &fiz::AlternatorCircuit, input: &CircuitInputs, engine: &EngineView<'_>) -> i32 {
+fn scheduled_position(
+    config: &fiz::AlternatorCircuit,
+    input: &CircuitInputs,
+    engine: &EngineView<'_>,
+) -> i32 {
     let mut scheduled = input.position.max(config.regulator.first_position);
     if input.heating_revolutions > 0.0 {
         let last = i32::try_from(engine.position_revolutions.len()).unwrap_or(i32::MAX) - 1;
@@ -250,7 +274,12 @@ impl AlternatorState {
     /// A step by what the vehicle gives: the field regulator holds the load of the engine at the position through the
     /// excitation of the alternator, the groups of motors take their currents from its rectifier each at the speeds of its
     /// own wheelsets.
-    pub fn update(&mut self, config: &fiz::AlternatorCircuit, input: &CircuitInputs, engine: &EngineView<'_>) {
+    pub fn update(
+        &mut self,
+        config: &fiz::AlternatorCircuit,
+        input: &CircuitInputs,
+        engine: &EngineView<'_>,
+    ) {
         let scheduled = scheduled_position(config, input, engine);
         let inputs = GroupedInputs {
             revolutions_shortfall: revolutions_shortfall(input, engine),
@@ -288,13 +317,15 @@ impl AlternatorState {
             rpm: 60.0 * input.engine_revolutions * config.alternator.gear_ratio,
             excitation: if excited { self.excitation(config) } else { 0.0 },
         };
-        self.shared.step_groups(&config.motors, input, self.voltage_relays.stage, &source);
+        self.shared
+            .step_groups(&config.motors, input, self.voltage_relays.stage, &source);
         let last = &self.shared.last;
         let voltage = last.voltage;
         self.shared.shaft_power = max(voltage * last.current, 0.0) / config.alternator.efficiency;
         if config.weakening.on_voltage > 0.0 {
             let stages = input.stages.min(groups::stages(&config.motors.groups));
-            self.voltage_relays.update(&config.weakening, voltage, excited, stages, input.dt);
+            self.voltage_relays
+                .update(&config.weakening, voltage, excited, stages, input.dt);
         }
     }
 }

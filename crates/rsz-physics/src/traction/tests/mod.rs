@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Whole vehicles under power, driven as the tests of the original drive them.
 
+pub(super) mod bench;
+mod sm31;
 mod sm41;
 mod sp32;
 mod st43;
+mod st44;
 mod train;
 mod trains;
 

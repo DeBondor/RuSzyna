@@ -139,8 +139,8 @@ impl ExciterRegulationState {
             return;
         }
         let bias = step_of(config, input.position).bias_current;
-        self.coil_current = tacho_current(config, input.engine_rpm)
-            + bias * input.battery_voltage / config.battery_voltage;
+        self.coil_current =
+            tacho_current(config, input.engine_rpm) + bias * input.battery_voltage / config.battery_voltage;
         let off_balance = self.coil_current - config.balance_current;
         self.stroke = clamp(
             self.stroke + off_balance / max(config.travel_time, 1e-3) * input.dt,
@@ -164,7 +164,11 @@ impl ExciterRegulationState {
         };
 
         // the shunt winding with its pile across it, behind its two resistors
-        let open_resistor = if input.excited { 0.0 } else { config.shunt_open_resistor };
+        let open_resistor = if input.excited {
+            0.0
+        } else {
+            config.shunt_open_resistor
+        };
         let shunt_winding = config.shunt_resistance + open_resistor;
         let shunt_branch =
             parallel(shunt_winding, pile) + config.shunt_series_resistor + config.feedback_resistor;
@@ -173,11 +177,18 @@ impl ExciterRegulationState {
         // through its rectifier where that is the higher
         let step = step_of(config, input.position);
         let tap = clamp(step.tap_resistance, 0.0, config.potentiometer);
-        let tap_voltage =
-            if input.excited { input.battery_voltage * tap / config.potentiometer } else { 0.0 };
+        let tap_voltage = if input.excited {
+            input.battery_voltage * tap / config.potentiometer
+        } else {
+            0.0
+        };
         let tap_source = tap * (config.potentiometer - tap) / config.potentiometer;
-        let feed =
-            config.separate_series_resistor + if input.slip_resistor { config.slip_resistor } else { 0.0 };
+        let feed = config.separate_series_resistor
+            + if input.slip_resistor {
+                config.slip_resistor
+            } else {
+                0.0
+            };
         let separate_branch = parallel(config.separate_resistance, pile);
         let mut feed_current = tap_voltage / (tap_source + feed + separate_branch);
         if input.excited
@@ -186,14 +197,13 @@ impl ExciterRegulationState {
             feed_current = (self.feedback_voltage - config.rectifier_drop) / (feed + separate_branch);
         }
         self.separate_current = feed_current * pile / (pile + config.separate_resistance);
-        self.series_excitation =
-            max(input.generator_current * input.series_winding_resistance - config.rectifier_drop, 0.0)
-                * config.series_conductance;
+        self.series_excitation = max(
+            input.generator_current * input.series_winding_resistance - config.rectifier_drop,
+            0.0,
+        ) * config.series_conductance;
 
-        let target =
-            self.separate_current + config.shunt_turns * self.shunt_current - self.series_excitation;
-        self.excitation +=
-            (target - self.excitation) * min(input.dt / max(config.field_time, 1e-6), 1.0);
+        let target = self.separate_current + config.shunt_turns * self.shunt_current - self.series_excitation;
+        self.excitation += (target - self.excitation) * min(input.dt / max(config.field_time, 1e-6), 1.0);
         let curve = config.magnetisation.points();
         let rated_emf = if self.excitation >= 0.0 {
             curve_value(curve, self.excitation)

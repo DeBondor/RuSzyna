@@ -40,7 +40,9 @@ fn open_line_breaker(turn: &mut Turn<'_, '_>) -> bool {
 
 fn check_series_relays(turn: &mut Turn<'_, '_>) {
     let train = electrics::trainset_high_voltage(turn);
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let voltage = train.max(state.electrics.pantograph_circuit.supply_voltage);
     let ahead_of_pantographs = definition.fiz.control.starts.pantographs_require_line_breaker;
     // Where the line breaker holds without a voltage, closed ahead of the pantographs, the undervoltage relay opens the line
@@ -72,7 +74,11 @@ fn check_induction_voltage(turn: &mut Turn<'_, '_>) {
     let voltage = electrics::traction_supply_voltage(turn);
     let least = electrics::traction_supply_min_voltage(turn);
     let fiz = &turn.definition().fiz;
-    let most = fiz.power.engine.collector().map_or(0.0, |collector| collector.max_voltage);
+    let most = fiz
+        .power
+        .engine
+        .collector()
+        .map_or(0.0, |collector| collector.max_voltage);
     let too_low = voltage < least && !fiz.control.starts.pantographs_require_line_breaker;
     if too_low || voltage > most + INDUCTION_OVERVOLTAGE {
         open_line_breaker(turn);
@@ -82,7 +88,9 @@ fn check_induction_voltage(turn: &mut Turn<'_, '_>) {
 /// The line contactors of a diesel-electric. They close only on the position which closes them, and stay closed over it; the
 /// overspeed relay holding its cut keeps them open.
 fn check_generator_contactors(turn: &mut Turn<'_, '_>) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let closing = line_contactors_position(definition, state);
     let position = positions::power_position(definition, state);
     let main = &mut state.traction.main;
@@ -146,7 +154,9 @@ fn may_reset_main_circuit(definition: &VehicleDefinition, state: &VehicleState) 
 
 /// [`crate::VehicleCommand::RelayReset`].
 pub fn relay_reset(turn: &mut Turn<'_, '_>, relays: Relays, scope: Scope) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let powered = state.electrics.low_voltage.is_available();
     let main_circuit = may_reset_main_circuit(definition, state);
     let starts = &definition.fiz.control.starts;

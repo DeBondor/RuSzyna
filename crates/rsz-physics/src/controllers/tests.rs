@@ -18,13 +18,19 @@ use crate::types::Faults;
 /// 34, then three branches of 2 up to 43; columns: position, resistance, branches, motors in a branch, automatic switching.
 fn skoda_resistors() -> Vec<String> {
     let series = [
-        15.87, 12.32, 10.03, 8.54, 6.98, 5.84, 5.35, 4.87, 3.88, 2.92, 2.68, 2.43, 2.19, 1.95, 1.70, 1.46, 1.22,
-        0.97, 0.49, 0.24, 0.00,
+        15.87, 12.32, 10.03, 8.54, 6.98, 5.84, 5.35, 4.87, 3.88, 2.92, 2.68, 2.43, 2.19, 1.95, 1.70, 1.46,
+        1.22, 0.97, 0.49, 0.24, 0.00,
     ];
-    let series_parallel = [4.50, 3.63, 3.11, 2.42, 2.08, 1.73, 1.38, 1.04, 0.69, 0.35, 0.17, 0.00];
+    let series_parallel = [
+        4.50, 3.63, 3.11, 2.42, 2.08, 1.73, 1.38, 1.04, 0.69, 0.35, 0.17, 0.00,
+    ];
     let parallel = [2.78, 2.29, 1.80, 1.41, 1.02, 0.73, 0.44, 0.24, 0.00];
     let mut rows = vec!["0 0 0 0 0".to_owned(), "1 999999 1 6 0".to_owned()];
-    for (resistances, group) in [(&series[..], "1 6"), (&series_parallel, "2 3"), (&parallel, "3 2")] {
+    for (resistances, group) in [
+        (&series[..], "1 6"),
+        (&series_parallel, "2 3"),
+        (&parallel, "3 2"),
+    ] {
         for resistance in resistances {
             rows.push(format!("{} {resistance} {group} 0", rows.len()));
         }
@@ -44,9 +50,18 @@ fn skoda() -> Original {
         .keys("Param", "M=124200 Vmax=90")
         .keys("Dimensions", "L=18.8")
         .keys("Wheels", "D=1.25 Axle=Co'Co'")
-        .keys("Engine", "EngineType=ElectricSeriesMotor Volt=967 Trans=21:89 WindingRes=0.084 nmax=1870")
-        .keys("Circuit", "CircuitRes=0.01 ImaxLo=550 ImaxHi=550 IminLo=307 IminHi=332")
-        .keys("Cntrl", "MCPN=43 SCPN=3 CoupledCtrl=No IniCDelay=0.2 SCDelay=0.18 SCDDelay=0.18 Camshaft=Yes")
+        .keys(
+            "Engine",
+            "EngineType=ElectricSeriesMotor Volt=967 Trans=21:89 WindingRes=0.084 nmax=1870",
+        )
+        .keys(
+            "Circuit",
+            "CircuitRes=0.01 ImaxLo=550 ImaxHi=550 IminLo=307 IminHi=332",
+        )
+        .keys(
+            "Cntrl",
+            "MCPN=43 SCPN=3 CoupledCtrl=No IniCDelay=0.2 SCDelay=0.18 SCDDelay=0.18 Camshaft=Yes",
+        )
         .rows("MotorParamTable0", &motors.map(str::to_owned))
         .rows("RList", &skoda_resistors())
         // the number of the positions, not that of the rows
@@ -142,7 +157,13 @@ fn the_automatic_start_waits_for_the_current_to_fall() {
     let rows: Vec<String> = skoda_resistors()
         .iter()
         .enumerate()
-        .map(|(at, row)| if at >= 2 { format!("{}1", &row[..row.len() - 1]) } else { row.clone() })
+        .map(|(at, row)| {
+            if at >= 2 {
+                format!("{}1", &row[..row.len() - 1])
+            } else {
+                row.clone()
+            }
+        })
         .collect();
     let definition = skoda()
         .rows("RList", &rows)
@@ -177,13 +198,25 @@ fn controllers_at(definition: &Original, main: i32, second: i32) -> Bench {
 
 fn main_ctrl(bench: &mut Bench, up: bool) -> bool {
     bench
-        .turn(|turn| if up { inc_main_ctrl(turn, 1) } else { dec_main_ctrl(turn, 1) })
+        .turn(|turn| {
+            if up {
+                inc_main_ctrl(turn, 1)
+            } else {
+                dec_main_ctrl(turn, 1)
+            }
+        })
         .unwrap()
 }
 
 fn second_ctrl(bench: &mut Bench, up: bool, speed: i32) -> bool {
     bench
-        .turn(|turn| if up { inc_scnd_ctrl(turn, speed) } else { dec_scnd_ctrl(turn, speed) })
+        .turn(|turn| {
+            if up {
+                inc_scnd_ctrl(turn, speed)
+            } else {
+                dec_scnd_ctrl(turn, speed)
+            }
+        })
         .unwrap()
 }
 
@@ -198,7 +231,11 @@ fn the_lock_keeps_the_shunting_off_at_zero_and_on_the_resistors() {
         let mut bench = controllers_at(&locked, position, 0);
         let opens = [22, 34, 43].contains(&position);
         assert_eq!(second_ctrl(&mut bench, true, 1), opens, "position {position}");
-        assert_eq!(bench.state().controllers.second, i32::from(opens), "position {position}");
+        assert_eq!(
+            bench.state().controllers.second,
+            i32::from(opens),
+            "position {position}"
+        );
         // without the lock the field shunting engages on any position, as before
         assert!(second_ctrl(&mut controllers_at(&skoda(), position, 0), true, 1));
     }
@@ -218,7 +255,9 @@ fn the_lock_keeps_the_shunting_off_at_zero_and_on_the_resistors() {
 #[test]
 fn the_master_controller_taken_off_a_shunted_position_drops_the_shunting() {
     for (kind, turns) in [("ep09", true), ("et22", false)] {
-        let locked = skoda().set("Cntrl", "ScndCtrlResistiveLock", "Yes").set("Param", "Type", kind);
+        let locked = skoda()
+            .set("Cntrl", "ScndCtrlResistiveLock", "Yes")
+            .set("Param", "Type", kind);
         // back onto the last resistor
         let mut bench = controllers_at(&locked, 22, 1);
         if !turns {
@@ -228,7 +267,10 @@ fn the_master_controller_taken_off_a_shunted_position_drops_the_shunting() {
             assert!(second_ctrl(&mut bench, false, 1));
         }
         assert!(main_ctrl(&mut bench, false));
-        assert_eq!((bench.state().controllers.main, bench.state().controllers.second), (21, 0));
+        assert_eq!(
+            (bench.state().controllers.main, bench.state().controllers.second),
+            (21, 0)
+        );
         // and the master controller goes on down to zero, nothing left locked
         while main_ctrl(&mut bench, false) {}
         assert_eq!(bench.state().controllers.main, 0);
@@ -238,12 +280,18 @@ fn the_master_controller_taken_off_a_shunted_position_drops_the_shunting() {
         bench.state().controllers.direction = 1;
         assert_eq!(main_ctrl(&mut bench, true), turns);
         let controllers = &bench.state().controllers;
-        assert_eq!((controllers.main, controllers.second), if turns { (23, 0) } else { (22, 1) });
+        assert_eq!(
+            (controllers.main, controllers.second),
+            if turns { (23, 0) } else { (22, 1) }
+        );
 
         // set directly, as by the train or the program, in the next update
         let mut bench = controllers_at(&locked, 21, 1);
         bench.rig.run(0.01);
-        assert_eq!((bench.state().controllers.main, bench.state().controllers.second), (21, 0));
+        assert_eq!(
+            (bench.state().controllers.main, bench.state().controllers.second),
+            (21, 0)
+        );
     }
 }
 
@@ -323,7 +371,15 @@ fn an_interlock_on_the_converter_asks_for_the_vehicles_own() {
         ("MotorBlowers", LineContactorsInterlock::MotorBlowers),
         ("Something", LineContactorsInterlock::None),
     ] {
-        assert_eq!(ready(word).definition().fiz.control.starts.line_contactors_interlock, interlock);
+        assert_eq!(
+            ready(word)
+                .definition()
+                .fiz
+                .control
+                .starts
+                .line_contactors_interlock,
+            interlock
+        );
     }
     // without one the converter and the blowers don't matter
     assert!(may_close(&mut ready("")));
@@ -361,7 +417,11 @@ fn the_lamps_and_the_louvres_tell_what_holds_the_start() {
         let mut bench = ready_of(&Original::wagon().set("Engine", "PressureSwitch", present));
         bench.state().air.brakes.cylinder_pressure = cylinder;
         bench.state().traction.main.relays.pressure_switch = switch;
-        assert_eq!(ask(&mut bench, main_circuit_lamps_enabled), lit, "{present} {cylinder} {switch}");
+        assert_eq!(
+            ask(&mut bench, main_circuit_lamps_enabled),
+            lit,
+            "{present} {cylinder} {switch}"
+        );
         assert_eq!(ask(&mut bench, line_contactors_lamp_lit), lit);
         bench.state().traction.main.contactors.closed = true;
         assert!(!ask(&mut bench, line_contactors_lamp_lit));
@@ -467,7 +527,10 @@ fn the_controllers_go_from_end_to_end_with_somebody_in_the_cab() {
     assert_eq!(bench.state().controllers.second, 2);
     assert!(second_ctrl(&mut bench, false, 2));
     while main_ctrl(&mut bench, false) {}
-    assert_eq!((bench.state().controllers.main, bench.state().controllers.second), (0, 0));
+    assert_eq!(
+        (bench.state().controllers.main, bench.state().controllers.second),
+        (0, 0)
+    );
 
     bench.state().cab.active = 0;
     assert!(!main_ctrl(&mut bench, true));
@@ -477,7 +540,11 @@ fn the_controllers_go_from_end_to_end_with_somebody_in_the_cab() {
 #[test]
 fn only_an_optional_automatic_start_has_a_switch() {
     let switch = |bench: &mut Bench, on| bench.turn(|turn| auto_relay_switch(turn, on)).unwrap();
-    for (kind, starts_on, has_switch) in [("No", false, false), ("Yes", true, false), ("Optional", false, true)] {
+    for (kind, starts_on, has_switch) in [
+        ("No", false, false),
+        ("Yes", true, false),
+        ("Optional", false, true),
+    ] {
         let mut bench = Bench::new(&skoda().set("Cntrl", "AutoRelay", kind), 1);
         assert_eq!(bench.state().controllers.auto_relay, starts_on);
         assert_eq!(switch(&mut bench, true), has_switch);

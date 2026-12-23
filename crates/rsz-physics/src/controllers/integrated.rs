@@ -66,7 +66,9 @@ fn brake_demand(turn: &mut Turn<'_, '_>) -> f64 {
 
 /// The position itself is the demand (`EIMICFromController`), or the analogue lever, or the brake asked for.
 fn from_position(turn: &mut Turn<'_, '_>, braking: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let control = &definition.fiz.control;
     let zero = if control.eim_additional_zeros { 1.0 } else { 0.0 };
     let last = f64::from(control.main_positions);
@@ -130,7 +132,9 @@ fn at_a_pace(turn: &mut Turn<'_, '_>, dt: f64) {
 /// on one for the delay of the controller, a little at once as it comes onto it. The position of the emergency brake under
 /// them brakes in full right away.
 fn from_four_positions(turn: &mut Turn<'_, '_>, dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let delays = positions::delays(definition, state);
     let emergency = positions::is_emergency(definition, state);
     let since_switch = state.traction.main.contactors.since_switch;
@@ -194,7 +198,9 @@ fn from_list(turn: &mut Turn<'_, '_>, dt: f64, braking: f64) {
     if turn.definition().fiz.control.universal.integrated_pneumatic_brake {
         train_brake(turn);
     }
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let universal = &definition.fiz.control.universal;
     let delays = positions::delays(definition, state);
     let since_switch = state.traction.main.contactors.since_switch;
@@ -229,7 +235,9 @@ fn from_list(turn: &mut Turn<'_, '_>, dt: f64, braking: f64) {
     }
     follow_controller(turn, dt);
 
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let universal = &definition.fiz.control.universal;
     let demand = &mut state.controllers.integrated.demand;
     let pneumatic = state.air.brakes.distributor.electrodynamic_pressure();
@@ -277,7 +285,9 @@ fn train_brake(turn: &mut Turn<'_, '_>) {
 /// The independent brake of the Traxx goes on and off by the time its lever is held (`EIMICTraxxLocalBrake`). It takes the
 /// drive away.
 fn traxx_brake(turn: &mut Turn<'_, '_>, dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let lever = local_brake_ratio(definition, state);
     let highest = definition.fiz.brakes.max_cylinder_pressure.local;
     let brakes = &state.air.brakes;
@@ -303,7 +313,9 @@ fn traxx_brake(turn: &mut Turn<'_, '_>, dt: f64) {
 /// pipe locked, without a direction or with the doors permitted to open.
 fn limit(turn: &mut Turn<'_, '_>) {
     let powered = electrics::main_circuit_powered(turn);
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let spring = &definition.fiz.brakes.spring;
     let brakes = &state.air.brakes;
     let power = (powered || definition.power() == 0.0)

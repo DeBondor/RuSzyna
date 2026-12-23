@@ -82,7 +82,11 @@ fn after_controls(turn: &Turn<'_, '_>, moved: bool) -> String {
     let controllers = &state.controllers;
     let time = state.traction.main.contactors.since_switch;
     // the short form of the original, which here only meets these
-    let time = if time == 1e-6 { "1e-06".to_owned() } else { time.to_string() };
+    let time = if time == 1e-6 {
+        "1e-06".to_owned()
+    } else {
+        time.to_string()
+    };
     format!(
         "{moved} {} {} {time} {} {:.3} {} {:.3}\n",
         controllers.main,
@@ -139,21 +143,21 @@ fn assert_trace(trace: Option<String>, length: usize, hash: u64) {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn the_master_controller_moves_down_as_it_did() {
-    let trace = controller_trace(|turn, speed| dec_main_ctrl(turn, speed));
+    let trace = controller_trace(dec_main_ctrl);
     assert_trace(trace, 1_787_028, 0xba22_9837_a3f9_e1ba);
 }
 
 #[test]
 #[ignore = "needs the C++ sources"]
 fn the_shunt_controller_moves_up_as_it_did() {
-    let trace = controller_trace(|turn, speed| inc_scnd_ctrl(turn, speed));
+    let trace = controller_trace(inc_scnd_ctrl);
     assert_trace(trace, 1_781_004, 0x7a64_6721_278b_e482);
 }
 
 #[test]
 #[ignore = "needs the C++ sources"]
 fn the_shunt_controller_moves_down_as_it_did() {
-    let trace = controller_trace(|turn, speed| dec_scnd_ctrl(turn, speed));
+    let trace = controller_trace(dec_scnd_ctrl);
     assert_trace(trace, 1_778_368, 0x815f_cf41_a38d_c97e);
 }
 
@@ -232,7 +236,9 @@ fn the_speed_control_is_checked_as_it_was() {
         "e6act_v2/e6acta",
         "br285_v1/br285",
     ] {
-        let Some(original) = Original::fiz(path) else { return };
+        let Some(original) = Original::fiz(path) else {
+            return;
+        };
         speed_states(&original, &mut trace);
     }
     assert_trace(Some(trace), 293_170, 0xddc3_ea1b_34e4_1b58);

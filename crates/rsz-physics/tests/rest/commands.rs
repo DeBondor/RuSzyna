@@ -6,11 +6,11 @@
 use glam::DVec3;
 use proptest::prelude::*;
 use rsz_core::End;
+use rsz_physics::VehicleCommand as C;
 use rsz_physics::commands::relay::{put_command, run_internal_command, set_internal_command};
 use rsz_physics::commands::run::run_command;
 use rsz_physics::commands::{WireCommand, parse_wire_command};
 use rsz_physics::types::{Operation, Scope, Side};
-use rsz_physics::VehicleCommand as C;
 use rsz_vehicle_def::fiz::Couplings;
 
 use crate::train::{FULL_COUPLING, HOOK_AND_BRAKE_HOSE, Text, Train, assert_near, real};
@@ -18,8 +18,16 @@ use crate::train::{FULL_COUPLING, HOOK_AND_BRAKE_HOSE, Text, Train, assert_near,
 const WHOLE: Scope = Scope::Consist;
 
 /// A command as one which comes along the cable.
-fn run(train: &mut Train, index: usize, command: WireCommand, values: (f64, f64), couplings: Couplings) -> bool {
-    train.turn(index, |turn| run_command(turn, command, values.0, values.1, couplings, ""))
+fn run(
+    train: &mut Train,
+    index: usize,
+    command: WireCommand,
+    values: (f64, f64),
+    couplings: Couplings,
+) -> bool {
+    train.turn(index, |turn| {
+        run_command(turn, command, values.0, values.1, couplings, "")
+    })
 }
 
 /// Three locomotives, the middle one facing backwards, as a train made up of whatever came to hand: the commands of the front
@@ -67,11 +75,17 @@ fn the_cab_goes_along_the_train_turned_round_for_a_vehicle_facing_backwards() {
 #[ignore = "needs a MaSzyna installation"]
 fn the_right_side_of_the_sender_is_the_left_one_of_a_vehicle_facing_backwards() {
     let Some(mut train) = driven() else { return };
-    let permits = |train: &Train| [0, 1, 2].map(|index| {
-        let sides = &train.state(index).doors.sides;
-        (sides[Side::Left].open_permit, sides[Side::Right].open_permit)
-    });
-    let permit = |on| C::PermitDoors { side: Side::Right, on, scope: WHOLE };
+    let permits = |train: &Train| {
+        [0, 1, 2].map(|index| {
+            let sides = &train.state(index).doors.sides;
+            (sides[Side::Left].open_permit, sides[Side::Right].open_permit)
+        })
+    };
+    let permit = |on| C::PermitDoors {
+        side: Side::Right,
+        on,
+        scope: WHOLE,
+    };
     train.command(0, permit(true));
     assert_eq!(permits(&train), [(false, true), (true, false), (false, true)]);
     train.command(0, permit(false));
@@ -82,13 +96,19 @@ fn the_right_side_of_the_sender_is_the_left_one_of_a_vehicle_facing_backwards() 
 #[ignore = "needs a MaSzyna installation"]
 fn the_vehicles_past_one_on_the_control_cable_take_the_other_pantograph() {
     let Some(mut train) = driven() else { return };
-    train.command(0, C::OperatePantographValve {
-        end: End::Front,
-        operation: Operation::Enable,
-        scope: WHOLE,
-    });
+    train.command(
+        0,
+        C::OperatePantographValve {
+            end: End::Front,
+            operation: Operation::Enable,
+            scope: WHOLE,
+        },
+    );
     for (index, end) in [(0, End::Front), (1, End::Front), (2, End::Rear)] {
-        assert!(train.state(index).electrics.pantographs[end].valve.enabled, "{index}");
+        assert!(
+            train.state(index).electrics.pantographs[end].valve.enabled,
+            "{index}"
+        );
     }
 }
 
@@ -97,7 +117,13 @@ fn the_vehicles_past_one_on_the_control_cable_take_the_other_pantograph() {
 fn sent_backwards_a_command_goes_no_further_than_the_sender() {
     let Some(mut train) = driven() else { return };
     // nothing is coupled at its front
-    run(&mut train, 0, WireCommand::DoorLock, (0.0, -1.0), Couplings::CONTROL);
+    run(
+        &mut train,
+        0,
+        WireCommand::DoorLock,
+        (0.0, -1.0),
+        Couplings::CONTROL,
+    );
     assert!(!train.state(0).doors.lock_enabled);
     assert!(train.state(1).doors.lock_enabled);
 }
@@ -107,23 +133,39 @@ fn sent_backwards_a_command_goes_no_further_than_the_sender() {
 fn the_same_command_isnt_taken_a_second_time() {
     let Some(mut train) = driven() else { return };
     let mut give = || {
-        train.turn(1, |turn| set_internal_command(turn, WireCommand::DoorStep, 0.0, 1.0, Couplings::CONTROL))
+        train.turn(1, |turn| {
+            set_internal_command(turn, WireCommand::DoorStep, 0.0, 1.0, Couplings::CONTROL)
+        })
     };
     assert!(give());
     assert!(!give());
     // nothing to run
-    assert!(!train.turn(0, |turn| run_internal_command(turn)));
+    assert!(!train.turn(0, run_internal_command));
 }
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_command_doesnt_pass_a_coupling_without_its_cable() {
-    let Some(mut train) = three(HOOK_AND_BRAKE_HOSE) else { return };
-    run(&mut train, 0, WireCommand::DoorLock, (0.0, 1.0), Couplings::CONTROL);
+    let Some(mut train) = three(HOOK_AND_BRAKE_HOSE) else {
+        return;
+    };
+    run(
+        &mut train,
+        0,
+        WireCommand::DoorLock,
+        (0.0, 1.0),
+        Couplings::CONTROL,
+    );
     assert!(!train.state(0).doors.lock_enabled);
     assert!(train.state(1).doors.lock_enabled);
     // one of another coupling goes through it
-    run(&mut train, 0, WireCommand::DoorStep, (0.0, 1.0), Couplings::BRAKE_HOSE);
+    run(
+        &mut train,
+        0,
+        WireCommand::DoorStep,
+        (0.0, 1.0),
+        Couplings::BRAKE_HOSE,
+    );
     assert!(!train.state(1).doors.step_enabled);
 }
 
@@ -131,7 +173,14 @@ fn a_command_doesnt_pass_a_coupling_without_its_cable() {
 #[ignore = "needs a MaSzyna installation"]
 fn a_position_of_a_controller_out_of_its_range_isnt_taken() {
     // the positions are indices of the tables of the controllers, and an event of a scenery can send any number
-    for path in ["4e_v1/4e", "et42_v2/112e-a", "su45_v2/301d", "sm42_v1/6d1", "21xm_v1/214ma", "3wl_v2/3wl"] {
+    for path in [
+        "4e_v1/4e",
+        "et42_v2/112e-a",
+        "su45_v2/301d",
+        "sm42_v1/6d1",
+        "21xm_v1/214ma",
+        "3wl_v2/3wl",
+    ] {
         let Some(definition) = real(path) else { return };
         let mut train = Train::new();
         train.add(definition, 1, Couplings::default(), 0.0);
@@ -141,7 +190,11 @@ fn a_position_of_a_controller_out_of_its_range_isnt_taken() {
                 run(&mut train, 0, command, (value, 1.0), Couplings::CONTROL);
             }
             let now = &train.state(0).controllers;
-            assert_eq!((now.main, now.second), (before.main, before.second), "{path} {value}");
+            assert_eq!(
+                (now.main, now.second),
+                (before.main, before.second),
+                "{path} {value}"
+            );
         }
     }
 }
@@ -164,10 +217,15 @@ fn give(train: &mut Train, text: &str, amount: f64, reach: f64, away: f64) {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_wagon_is_loaded_and_unloaded_by_commands_which_repeat_until_done() {
-    let Some(mut train) = loading("Load=Coal", 12.0, 0.0, 0.0) else { return };
+    let Some(mut train) = loading("Load=Coal", 12.0, 0.0, 0.0) else {
+        return;
+    };
     train.run(30.0);
     assert_near(train.state(0).load.amount.into(), 12.0, 0.1);
-    assert_eq!(train.state(0).load.kind.as_ref().map(|kind| kind.name.as_str()), Some("coal"));
+    assert_eq!(
+        train.state(0).load.kind.as_ref().map(|kind| kind.name.as_str()),
+        Some("coal")
+    );
     assert_eq!(train.state(0).pending_command.command, None);
 
     give(&mut train, "UnLoad=Coal", 20.0, 0.0, 0.0);
@@ -179,7 +237,9 @@ fn a_wagon_is_loaded_and_unloaded_by_commands_which_repeat_until_done() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_load_the_wagon_doesnt_take_stays_a_command() {
-    let Some(mut train) = loading("Load=passengers", 12.0, 0.0, 0.0) else { return };
+    let Some(mut train) = loading("Load=passengers", 12.0, 0.0, 0.0) else {
+        return;
+    };
     train.run(10.0);
     assert_eq!(train.state(0).load.amount, 0.0);
     assert_eq!(train.state(0).pending_command.command, Some(WireCommand::Load));
@@ -188,7 +248,9 @@ fn a_load_the_wagon_doesnt_take_stays_a_command() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn away_from_the_place_of_the_command_nothing_is_loaded() {
-    let Some(mut train) = loading("Load=Coal", 12.0, 5.0, 100.0) else { return };
+    let Some(mut train) = loading("Load=Coal", 12.0, 5.0, 100.0) else {
+        return;
+    };
     train.run(10.0);
     assert_eq!(train.state(0).load.amount, 0.0);
     assert_eq!(train.state(0).load.since_change, 0.0);
@@ -197,7 +259,9 @@ fn away_from_the_place_of_the_command_nothing_is_loaded() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn unloading_an_empty_wagon_isnt_done() {
-    let Some(mut train) = loading("UnLoad=Coal", 12.0, 0.0, 0.0) else { return };
+    let Some(mut train) = loading("UnLoad=Coal", 12.0, 0.0, 0.0) else {
+        return;
+    };
     train.run(10.0);
     assert_eq!(train.state(0).pending_command.command, Some(WireCommand::Unload));
 }

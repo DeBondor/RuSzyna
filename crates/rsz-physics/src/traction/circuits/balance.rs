@@ -180,7 +180,11 @@ pub(super) struct FieldsAheadBalance<'a> {
 impl FieldsAheadBalance<'_> {
     /// The current of the armatures of a group with that of its fields and of the bridge given \[A\].
     pub fn armature_current(&self, group: usize, current: f64, bridge: f64) -> f64 {
-        if group == 0 { current - bridge } else { current + bridge }
+        if group == 0 {
+            current - bridge
+        } else {
+            current + bridge
+        }
     }
 
     /// The voltage on the armatures of a group \[V\].

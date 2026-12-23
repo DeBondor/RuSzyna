@@ -13,17 +13,17 @@ use rsz_vehicle_def::fiz::TrainKind;
 use crate::support::folder;
 use crate::support::replay::{Column, replay};
 
-pub fn flag(on: bool) -> f64 {
+fn flag(on: bool) -> f64 {
     f64::from(u8::from(on))
 }
 
 /// A number in single precision as its shortest text reads, which is how the original wrote it down.
-pub fn single(number: f32) -> f64 {
+fn single(number: f32) -> f64 {
     number.to_string().parse().unwrap_or(f64::NAN)
 }
 
 /// All that part of a vehicle keeps, and the movement.
-pub const COLUMNS: &[Column] = &[
+const COLUMNS: &[Column] = &[
     ("Vel", |v| v.state.body.speed),
     ("travelSpeed", |v| v.state.body.velocity),
     ("accS", |v| v.state.body.acceleration),
@@ -46,7 +46,9 @@ pub const COLUMNS: &[Column] = &[
     ("CabActive", |v| f64::from(v.state.cab.active)),
     ("cabOccupied", |v| f64::from(v.state.cab.occupied)),
     ("cabMaster", |v| flag(v.state.cab.master)),
-    ("AutomaticCabActivation", |v| flag(v.state.cab.automatic_activation)),
+    ("AutomaticCabActivation", |v| {
+        flag(v.state.cab.automatic_activation)
+    }),
     ("pulleeMode", |v| flag(v.state.cab.pullee_mode)),
     ("departureSignalOn", |v| flag(v.state.cab.departure_signal)),
     ("signalling", |v| flag(v.state.cab.brake_signalling)),
@@ -54,11 +56,15 @@ pub const COLUMNS: &[Column] = &[
     ("mirrorForbidden", |v| flag(v.state.cab.mirrors_forbidden)),
     ("InactiveCabFlag", |v| f64::from(v.state.cab.inactive_actions.0)),
     ("warningSignal", |v| f64::from(v.state.cab.horns.0)),
-    ("EmergencyBrakeWarningSignal", |v| f64::from(v.state.cab.emergency_horns.0)),
+    ("EmergencyBrakeWarningSignal", |v| {
+        f64::from(v.state.cab.emergency_horns.0)
+    }),
     ("Odometer.km", |v| v.state.cab.odometer.km),
     ("Odometer.start", |v| v.state.cab.odometer.start),
     ("DirActive", |v| f64::from(v.state.controllers.direction)),
-    ("DirAbsolute", |v| f64::from(v.state.controllers.direction_absolute)),
+    ("DirAbsolute", |v| {
+        f64::from(v.state.controllers.direction_absolute)
+    }),
     ("mainCtrlPos", |v| f64::from(v.state.controllers.main)),
     ("scndCtrlPos", |v| f64::from(v.state.controllers.second)),
     ("eimic", |v| v.state.controllers.integrated.demand),
@@ -67,99 +73,241 @@ pub const COLUMNS: &[Column] = &[
     ("Doors.is_locked", |v| flag(v.state.doors.locked)),
     ("Doors.lock_enabled", |v| flag(v.state.doors.lock_enabled)),
     ("Doors.step_enabled", |v| flag(v.state.doors.step_enabled)),
-    ("Doors.instances.0.open_permit", |v| flag(v.state.doors.sides[Side::Right].open_permit)),
-    ("Doors.instances.0.local_open", |v| flag(v.state.doors.sides[Side::Right].local_open)),
-    ("Doors.instances.0.local_close", |v| flag(v.state.doors.sides[Side::Right].local_close)),
-    ("Doors.instances.0.remote_open", |v| flag(v.state.doors.sides[Side::Right].remote_open)),
-    ("Doors.instances.0.remote_close", |v| flag(v.state.doors.sides[Side::Right].remote_close)),
-    ("Doors.instances.0.auto_timer", |v| single(v.state.doors.sides[Side::Right].auto_timer)),
-    ("Doors.instances.0.close_delay", |v| single(v.state.doors.sides[Side::Right].close_delay)),
-    ("Doors.instances.0.open_delay", |v| single(v.state.doors.sides[Side::Right].open_delay)),
-    ("Doors.instances.0.position", |v| single(v.state.doors.sides[Side::Right].position)),
-    ("Doors.instances.0.step_position", |v| single(v.state.doors.sides[Side::Right].step_position)),
-    ("Doors.instances.0.is_closed", |v| flag(v.state.doors.sides[Side::Right].closed)),
-    ("Doors.instances.0.is_closing", |v| flag(v.state.doors.sides[Side::Right].closing)),
-    ("Doors.instances.0.is_opening", |v| flag(v.state.doors.sides[Side::Right].opening)),
-    ("Doors.instances.0.is_open", |v| flag(v.state.doors.sides[Side::Right].open)),
-    ("Doors.instances.0.is_door_closed", |v| flag(v.state.doors.sides[Side::Right].door_closed)),
-    ("Doors.instances.1.open_permit", |v| flag(v.state.doors.sides[Side::Left].open_permit)),
-    ("Doors.instances.1.local_open", |v| flag(v.state.doors.sides[Side::Left].local_open)),
-    ("Doors.instances.1.local_close", |v| flag(v.state.doors.sides[Side::Left].local_close)),
-    ("Doors.instances.1.remote_open", |v| flag(v.state.doors.sides[Side::Left].remote_open)),
-    ("Doors.instances.1.remote_close", |v| flag(v.state.doors.sides[Side::Left].remote_close)),
-    ("Doors.instances.1.auto_timer", |v| single(v.state.doors.sides[Side::Left].auto_timer)),
-    ("Doors.instances.1.close_delay", |v| single(v.state.doors.sides[Side::Left].close_delay)),
-    ("Doors.instances.1.open_delay", |v| single(v.state.doors.sides[Side::Left].open_delay)),
-    ("Doors.instances.1.position", |v| single(v.state.doors.sides[Side::Left].position)),
-    ("Doors.instances.1.step_position", |v| single(v.state.doors.sides[Side::Left].step_position)),
-    ("Doors.instances.1.is_closed", |v| flag(v.state.doors.sides[Side::Left].closed)),
-    ("Doors.instances.1.is_closing", |v| flag(v.state.doors.sides[Side::Left].closing)),
-    ("Doors.instances.1.is_opening", |v| flag(v.state.doors.sides[Side::Left].opening)),
-    ("Doors.instances.1.is_open", |v| flag(v.state.doors.sides[Side::Left].open)),
-    ("Doors.instances.1.is_door_closed", |v| flag(v.state.doors.sides[Side::Left].door_closed)),
+    ("Doors.instances.0.open_permit", |v| {
+        flag(v.state.doors.sides[Side::Right].open_permit)
+    }),
+    ("Doors.instances.0.local_open", |v| {
+        flag(v.state.doors.sides[Side::Right].local_open)
+    }),
+    ("Doors.instances.0.local_close", |v| {
+        flag(v.state.doors.sides[Side::Right].local_close)
+    }),
+    ("Doors.instances.0.remote_open", |v| {
+        flag(v.state.doors.sides[Side::Right].remote_open)
+    }),
+    ("Doors.instances.0.remote_close", |v| {
+        flag(v.state.doors.sides[Side::Right].remote_close)
+    }),
+    ("Doors.instances.0.auto_timer", |v| {
+        single(v.state.doors.sides[Side::Right].auto_timer)
+    }),
+    ("Doors.instances.0.close_delay", |v| {
+        single(v.state.doors.sides[Side::Right].close_delay)
+    }),
+    ("Doors.instances.0.open_delay", |v| {
+        single(v.state.doors.sides[Side::Right].open_delay)
+    }),
+    ("Doors.instances.0.position", |v| {
+        single(v.state.doors.sides[Side::Right].position)
+    }),
+    ("Doors.instances.0.step_position", |v| {
+        single(v.state.doors.sides[Side::Right].step_position)
+    }),
+    ("Doors.instances.0.is_closed", |v| {
+        flag(v.state.doors.sides[Side::Right].closed)
+    }),
+    ("Doors.instances.0.is_closing", |v| {
+        flag(v.state.doors.sides[Side::Right].closing)
+    }),
+    ("Doors.instances.0.is_opening", |v| {
+        flag(v.state.doors.sides[Side::Right].opening)
+    }),
+    ("Doors.instances.0.is_open", |v| {
+        flag(v.state.doors.sides[Side::Right].open)
+    }),
+    ("Doors.instances.0.is_door_closed", |v| {
+        flag(v.state.doors.sides[Side::Right].door_closed)
+    }),
+    ("Doors.instances.1.open_permit", |v| {
+        flag(v.state.doors.sides[Side::Left].open_permit)
+    }),
+    ("Doors.instances.1.local_open", |v| {
+        flag(v.state.doors.sides[Side::Left].local_open)
+    }),
+    ("Doors.instances.1.local_close", |v| {
+        flag(v.state.doors.sides[Side::Left].local_close)
+    }),
+    ("Doors.instances.1.remote_open", |v| {
+        flag(v.state.doors.sides[Side::Left].remote_open)
+    }),
+    ("Doors.instances.1.remote_close", |v| {
+        flag(v.state.doors.sides[Side::Left].remote_close)
+    }),
+    ("Doors.instances.1.auto_timer", |v| {
+        single(v.state.doors.sides[Side::Left].auto_timer)
+    }),
+    ("Doors.instances.1.close_delay", |v| {
+        single(v.state.doors.sides[Side::Left].close_delay)
+    }),
+    ("Doors.instances.1.open_delay", |v| {
+        single(v.state.doors.sides[Side::Left].open_delay)
+    }),
+    ("Doors.instances.1.position", |v| {
+        single(v.state.doors.sides[Side::Left].position)
+    }),
+    ("Doors.instances.1.step_position", |v| {
+        single(v.state.doors.sides[Side::Left].step_position)
+    }),
+    ("Doors.instances.1.is_closed", |v| {
+        flag(v.state.doors.sides[Side::Left].closed)
+    }),
+    ("Doors.instances.1.is_closing", |v| {
+        flag(v.state.doors.sides[Side::Left].closing)
+    }),
+    ("Doors.instances.1.is_opening", |v| {
+        flag(v.state.doors.sides[Side::Left].opening)
+    }),
+    ("Doors.instances.1.is_open", |v| {
+        flag(v.state.doors.sides[Side::Left].open)
+    }),
+    ("Doors.instances.1.is_door_closed", |v| {
+        flag(v.state.doors.sides[Side::Left].door_closed)
+    }),
     ("derailOutcome", |v| f64::from(v.state.derailment.outcome as u8)),
     ("derailedBy", |v| f64::from(v.state.derailment.reason as u8)),
     ("derailVelocity", |v| v.state.derailment.speed),
     ("derailCause", |v| f64::from(v.state.derailment.cause as u8)),
     ("derailAcceleration", |v| v.state.derailment.acceleration),
     ("derailSide", |v| f64::from(v.state.derailment.side)),
-    ("collisionDerail", |v| f64::from(v.state.derailment.collision as u8)),
+    ("collisionDerail", |v| {
+        f64::from(v.state.derailment.collision as u8)
+    }),
     ("derailmentDistance", |v| v.state.derailment.distance),
-    ("derailmentreportsValue", |v| f64::from(v.state.derailment.reports)),
-    ("crushreportsValue", |v| f64::from(v.state.derailment.crush_reports)),
+    ("derailmentreportsValue", |v| {
+        f64::from(v.state.derailment.reports)
+    }),
+    ("crushreportsValue", |v| {
+        f64::from(v.state.derailment.crush_reports)
+    }),
     ("Couplers.0.CForce", |v| v.state.couplers[End::Front].force),
     ("Couplers.0.Dist", |v| v.state.couplers[End::Front].deflection),
-    ("Couplers.0.CouplingFlag", |v| f64::from(v.state.couplers[End::Front].couplings.0)),
-    ("Couplers.0.AutomaticCouplingAllowed", |v| flag(v.state.couplers[End::Front].automatic_allowed)),
+    ("Couplers.0.CouplingFlag", |v| {
+        f64::from(v.state.couplers[End::Front].couplings.0)
+    }),
+    ("Couplers.0.AutomaticCouplingAllowed", |v| {
+        flag(v.state.couplers[End::Front].automatic_allowed)
+    }),
     ("Couplers.0.closing", |v| v.state.couplers[End::Front].closing),
-    ("Couplers.0.CheckCollision", |v| flag(v.state.couplers[End::Front].collides)),
+    ("Couplers.0.CheckCollision", |v| {
+        flag(v.state.couplers[End::Front].collides)
+    }),
     ("Couplers.0.broken", |v| flag(v.state.couplers[End::Front].broken)),
     ("Couplers.0.crush", |v| v.state.couplers[End::Front].crush),
-    ("Couplers.0.crush_monitored", |v| flag(v.state.couplers[End::Front].crush_monitored)),
+    ("Couplers.0.crush_monitored", |v| {
+        flag(v.state.couplers[End::Front].crush_monitored)
+    }),
     ("Couplers.0.hit_force", |v| v.state.couplers[End::Front].hit_force),
-    ("Couplers.0.hit_duration", |v| v.state.couplers[End::Front].hit_duration),
-    ("Couplers.0.hit_handled", |v| flag(v.state.couplers[End::Front].hit_handled)),
-    ("Couplers.0.inside_reported", |v| flag(v.state.couplers[End::Front].inside_reported)),
-    ("Couplers.0.contact.m_absorbed", |v| v.state.couplers[End::Front].contact.absorbed()),
-    ("Couplers.0.contact.m_crushed", |v| v.state.couplers[End::Front].contact.crush_work()),
+    ("Couplers.0.hit_duration", |v| {
+        v.state.couplers[End::Front].hit_duration
+    }),
+    ("Couplers.0.hit_handled", |v| {
+        flag(v.state.couplers[End::Front].hit_handled)
+    }),
+    ("Couplers.0.inside_reported", |v| {
+        flag(v.state.couplers[End::Front].inside_reported)
+    }),
+    ("Couplers.0.contact.m_absorbed", |v| {
+        v.state.couplers[End::Front].contact.absorbed()
+    }),
+    ("Couplers.0.contact.m_crushed", |v| {
+        v.state.couplers[End::Front].contact.crush_work()
+    }),
     ("Couplers.1.CForce", |v| v.state.couplers[End::Rear].force),
     ("Couplers.1.Dist", |v| v.state.couplers[End::Rear].deflection),
-    ("Couplers.1.CouplingFlag", |v| f64::from(v.state.couplers[End::Rear].couplings.0)),
-    ("Couplers.1.AutomaticCouplingAllowed", |v| flag(v.state.couplers[End::Rear].automatic_allowed)),
+    ("Couplers.1.CouplingFlag", |v| {
+        f64::from(v.state.couplers[End::Rear].couplings.0)
+    }),
+    ("Couplers.1.AutomaticCouplingAllowed", |v| {
+        flag(v.state.couplers[End::Rear].automatic_allowed)
+    }),
     ("Couplers.1.closing", |v| v.state.couplers[End::Rear].closing),
-    ("Couplers.1.CheckCollision", |v| flag(v.state.couplers[End::Rear].collides)),
+    ("Couplers.1.CheckCollision", |v| {
+        flag(v.state.couplers[End::Rear].collides)
+    }),
     ("Couplers.1.broken", |v| flag(v.state.couplers[End::Rear].broken)),
     ("Couplers.1.crush", |v| v.state.couplers[End::Rear].crush),
-    ("Couplers.1.crush_monitored", |v| flag(v.state.couplers[End::Rear].crush_monitored)),
+    ("Couplers.1.crush_monitored", |v| {
+        flag(v.state.couplers[End::Rear].crush_monitored)
+    }),
     ("Couplers.1.hit_force", |v| v.state.couplers[End::Rear].hit_force),
-    ("Couplers.1.hit_duration", |v| v.state.couplers[End::Rear].hit_duration),
-    ("Couplers.1.hit_handled", |v| flag(v.state.couplers[End::Rear].hit_handled)),
-    ("Couplers.1.inside_reported", |v| flag(v.state.couplers[End::Rear].inside_reported)),
-    ("Couplers.1.contact.m_absorbed", |v| v.state.couplers[End::Rear].contact.absorbed()),
-    ("Couplers.1.contact.m_crushed", |v| v.state.couplers[End::Rear].contact.crush_work()),
-    ("SecuritySystem.vigilance_timer", |v| v.state.security.protection.security.snapshot()[0]),
-    ("SecuritySystem.alert_timer", |v| v.state.security.protection.security.snapshot()[1]),
-    ("SecuritySystem.press_timer", |v| v.state.security.protection.security.snapshot()[2]),
-    ("SecuritySystem.velocity", |v| v.state.security.protection.security.snapshot()[3]),
-    ("SecuritySystem.cabsignal_active", |v| v.state.security.protection.security.snapshot()[4]),
-    ("SecuritySystem.pressed", |v| v.state.security.protection.security.snapshot()[5]),
-    ("SecuritySystem.enabled", |v| v.state.security.protection.security.snapshot()[6]),
-    ("SecuritySystem.cabsignal_lock", |v| v.state.security.protection.security.snapshot()[7]),
-    ("SecuritySystem.vigilance_suspended", |v| v.state.security.protection.security.snapshot()[8]),
-    ("SecuritySystem.power", |v| v.state.security.protection.security.snapshot()[9]),
-    ("radioStopFlag", |v| flag(v.state.security.protection.radio_stop_state().is_braking())),
+    ("Couplers.1.hit_duration", |v| {
+        v.state.couplers[End::Rear].hit_duration
+    }),
+    ("Couplers.1.hit_handled", |v| {
+        flag(v.state.couplers[End::Rear].hit_handled)
+    }),
+    ("Couplers.1.inside_reported", |v| {
+        flag(v.state.couplers[End::Rear].inside_reported)
+    }),
+    ("Couplers.1.contact.m_absorbed", |v| {
+        v.state.couplers[End::Rear].contact.absorbed()
+    }),
+    ("Couplers.1.contact.m_crushed", |v| {
+        v.state.couplers[End::Rear].contact.crush_work()
+    }),
+    ("SecuritySystem.vigilance_timer", |v| {
+        v.state.security.protection.security.snapshot()[0]
+    }),
+    ("SecuritySystem.alert_timer", |v| {
+        v.state.security.protection.security.snapshot()[1]
+    }),
+    ("SecuritySystem.press_timer", |v| {
+        v.state.security.protection.security.snapshot()[2]
+    }),
+    ("SecuritySystem.velocity", |v| {
+        v.state.security.protection.security.snapshot()[3]
+    }),
+    ("SecuritySystem.cabsignal_active", |v| {
+        v.state.security.protection.security.snapshot()[4]
+    }),
+    ("SecuritySystem.pressed", |v| {
+        v.state.security.protection.security.snapshot()[5]
+    }),
+    ("SecuritySystem.enabled", |v| {
+        v.state.security.protection.security.snapshot()[6]
+    }),
+    ("SecuritySystem.cabsignal_lock", |v| {
+        v.state.security.protection.security.snapshot()[7]
+    }),
+    ("SecuritySystem.vigilance_suspended", |v| {
+        v.state.security.protection.security.snapshot()[8]
+    }),
+    ("SecuritySystem.power", |v| {
+        v.state.security.protection.security.snapshot()[9]
+    }),
+    ("radioStopFlag", |v| {
+        flag(v.state.security.protection.radio_stop_state().is_braking())
+    }),
     ("brakePipe.pressure", |v| v.state.air.brake_pipe.pressure),
-    ("brakes.cylinderPressure", |v| v.state.air.brakes.cylinder_pressure),
+    ("brakes.cylinderPressure", |v| {
+        v.state.air.brakes.cylinder_pressure
+    }),
     ("brakes.alarmChain", |v| flag(v.state.air.brakes.alarm_chain)),
     ("epFuse", |v| flag(v.state.air.brakes.ep_fuse)),
-    ("brakes.spring.activate", |v| flag(v.state.air.brakes.spring.activate)),
-    ("brakes.spring.shutOff", |v| flag(!v.state.air.brakes.spring.connected)),
-    ("brakes.handBrakePosition", |v| f64::from(v.state.air.brakes.levers.hand_brake)),
-    ("air.compressor.allow", |v| flag(v.state.air.supply.compressor.allowed)),
-    ("lowVoltage.power24vAvailable", |v| flag(v.state.electrics.low_voltage.power_24v)),
-    ("lowVoltage.batteryOn", |v| flag(v.state.electrics.low_voltage.battery_on)),
-    ("CompartmentLights.is_enabled", |v| flag(v.state.electrics.lights.compartments.enabled)),
-    ("CompartmentLights.is_active", |v| flag(v.state.electrics.lights.compartments.active)),
+    ("brakes.spring.activate", |v| {
+        flag(v.state.air.brakes.spring.activate)
+    }),
+    ("brakes.spring.shutOff", |v| {
+        flag(!v.state.air.brakes.spring.connected)
+    }),
+    ("brakes.handBrakePosition", |v| {
+        f64::from(v.state.air.brakes.levers.hand_brake)
+    }),
+    ("air.compressor.allow", |v| {
+        flag(v.state.air.supply.compressor.allowed)
+    }),
+    ("lowVoltage.power24vAvailable", |v| {
+        flag(v.state.electrics.low_voltage.power_24v)
+    }),
+    ("lowVoltage.batteryOn", |v| {
+        flag(v.state.electrics.low_voltage.battery_on)
+    }),
+    ("CompartmentLights.is_enabled", |v| {
+        flag(v.state.electrics.lights.compartments.enabled)
+    }),
+    ("CompartmentLights.is_active", |v| {
+        flag(v.state.electrics.lights.compartments.active)
+    }),
 ];
 
 /// Whether the hits of the original smash a coupler, by chance.
@@ -167,7 +315,7 @@ const CHANCES: &[&str] = &["Couplers.0.broken", "Couplers.1.broken", "DamageFlag
 
 /// Gives a vehicle what the dice of the original gave it, the pressures of the released and of the fully braked pipe, and the
 /// air which comes of them.
-pub fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
+fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
     let of = |name: &str| value(name).unwrap_or_else(|| panic!("no {name}"));
     let definition = vehicle.definition().clone();
     let mut distributor = definition.brakes.make_distributor();
@@ -196,9 +344,15 @@ pub fn as_drawn(vehicle: &mut Vehicle, value: &dyn Fn(&str) -> Option<f64>) {
         *brakes.independent_handle = definition.brakes.make_independent_handle(most, false);
     }
     for (name, value) in [
-        ("brakes.controlReservoirPressure", &mut brakes.control_reservoir_pressure),
+        (
+            "brakes.controlReservoirPressure",
+            &mut brakes.control_reservoir_pressure,
+        ),
         ("brakes.pipeLimiterPressure", &mut brakes.pipe_limiter_pressure),
-        ("brakes.equivalentPipePressure", &mut brakes.equivalent_pipe_pressure),
+        (
+            "brakes.equivalentPipePressure",
+            &mut brakes.equivalent_pipe_pressure,
+        ),
     ] {
         *value = of(name);
     }

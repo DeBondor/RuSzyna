@@ -26,8 +26,7 @@ use rsz_dynamics::derailment::OVERTURNED_FRICTION;
 
 use super::contact::EndForce;
 use super::departure::{
-    GUIDED_FRICTION, LATERAL_FRICTION, SOIL_TRIP_FRICTION, TYRE_FRICTION, departure_angle,
-    sliding_friction,
+    GUIDED_FRICTION, LATERAL_FRICTION, SOIL_TRIP_FRICTION, TYRE_FRICTION, departure_angle, sliding_friction,
 };
 use super::state::{BodyPose, BodyShape, EndLoad, LeavingCause, OffTrackState, Scatter};
 use super::vector::{angle_between, clamp, left_of, lerp, level, max, min, sign_of, turned};
@@ -90,9 +89,8 @@ impl OffTrackState {
         let front = level(start.front, DVec3::Z);
         // out of the curve, the way it travels
         let direction = if start.speed < 0.0 { -1.0 } else { 1.0 };
-        let mut turn = side(start.outward)
-            * direction
-            * departure_angle(start.reason, start.speed, start.acceleration);
+        let mut turn =
+            side(start.outward) * direction * departure_angle(start.reason, start.speed, start.acceleration);
         if !start.reason.goes_straight_on() {
             turn += scatter.departure;
         }
@@ -191,8 +189,7 @@ impl OffTrackState {
         let foot = self.find_footing(ground);
         self.pitch = foot.grade;
         // along the way it goes: of the slope along the body and across it
-        self.grade =
-            foot.grade * self.heading.dot(self.axis) + foot.cross * self.heading.dot(self.left());
+        self.grade = foot.grade * self.heading.dot(self.axis) + foot.cross * self.heading.dot(self.left());
         self.cross = foot.cross;
         self.firm = ground.is_firm(self.position.x, self.position.z);
         self.fall(dt, foot.level, travelled);
@@ -215,11 +212,7 @@ impl OffTrackState {
         let sample = |point: DVec3| {
             let reach = math::hypot(point.x - self.position.x, point.z - self.position.z);
             ground
-                .height(
-                    point.x,
-                    point.z,
-                    self.position.y + STEP_UP + STEEPEST * reach,
-                )
+                .height(point.x, point.z, self.position.y + STEP_UP + STEEPEST * reach)
                 .filter(|height| height.is_finite())
                 .unwrap_or(self.position.y)
         };

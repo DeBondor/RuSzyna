@@ -34,9 +34,15 @@ pub(super) fn carriage() -> Original {
 pub(super) fn electric() -> Original {
     carriage()
         .keys("Param", "PWR=2000")
-        .keys("Engine", "EngineType=ElectricSeriesMotor Volt=3000 nmax=1500 Trans=21:89 WindingRes=0.1")
+        .keys(
+            "Engine",
+            "EngineType=ElectricSeriesMotor Volt=3000 nmax=1500 Trans=21:89 WindingRes=0.1",
+        )
         .keys("Cntrl", "MCPN=4 SCPN=2 SCDelay=0.5 MainInitTime=1")
-        .keys("Power", "EnginePower=CurrentCollector CollectorsNo=2 MaxVoltage=3600 MinV=2000 MinPress=3.5 MaxPress=5")
+        .keys(
+            "Power",
+            "EnginePower=CurrentCollector CollectorsNo=2 MaxVoltage=3600 MinV=2000 MinPress=3.5 MaxPress=5",
+        )
 }
 
 /// Under the wire with the pantographs up, everything ready for the line breaker to close.
@@ -112,7 +118,13 @@ fn a_battery_too_low_opens_the_line_breaker() {
     wait(&mut bench, 1.0, update_battery_voltage);
     assert!(!closed(&mut bench));
     let events = bench.state().outbox.take_events();
-    assert_eq!(events.iter().filter(|event| matches!(event, Event::OutOfTheOrdinary)).count(), 1);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(event, Event::OutOfTheOrdinary))
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -131,7 +143,9 @@ fn the_switch_of_the_battery_goes_both_ways_along_the_train() {
     rig.vehicle_mut(ids[0]).state.cab.pullee_mode = true;
     let on = |rig: &Rig| ids.map(|id| rig.state(id).electrics.low_voltage.battery_on);
     let switch = |rig: &mut Rig, on, scope| {
-        let switched = rig.fleet.with_turn(ids[1], |turn| battery_switch(turn, on, scope));
+        let switched = rig
+            .fleet
+            .with_turn(ids[1], |turn| battery_switch(turn, on, scope));
         switched.unwrap().unwrap()
     };
     // no cab is active yet; the battery of a vehicle prepared for hauling stays off
@@ -142,7 +156,10 @@ fn the_switch_of_the_battery_goes_both_ways_along_the_train() {
     assert_eq!(on(&rig), [false, false, true]);
     // one which is switched by itself isn't by hand
     let mut bench = Bench::new(&electric().set("Cntrl", "BatteryStart", "Automatic"), 1);
-    assert_eq!(bench.turn(|turn| battery_switch(turn, true, Scope::Local)), Ok(false));
+    assert_eq!(
+        bench.turn(|turn| battery_switch(turn, true, Scope::Local)),
+        Ok(false)
+    );
 }
 
 #[test]
@@ -150,7 +167,10 @@ fn the_ground_relay_drops_without_the_low_voltage() {
     for (kind, returns) in [("ep", false), ("ezt", true)] {
         let mut bench = Bench::new(&electric().set("Param", "Type", kind), 0);
         let starts = &bench.definition().fiz.control.starts;
-        assert_eq!(starts.ground_relay, if returns { Start::Automatic } else { Start::Manual });
+        assert_eq!(
+            starts.ground_relay,
+            if returns { Start::Automatic } else { Start::Manual }
+        );
         assert_eq!(
             starts.converter_overload_relay,
             if returns { Start::Converter } else { Start::Manual }
@@ -183,7 +203,10 @@ fn the_line_breaker_closes_once_the_main_circuit_is_ready() {
     assert_eq!(bench.state().body.since_switching, 0.0);
     // closed already
     assert!(!close(&mut bench));
-    assert_eq!(bench.turn(|turn| main_switch(turn, false, Scope::Local)), Ok(true));
+    assert_eq!(
+        bench.turn(|turn| main_switch(turn, false, Scope::Local)),
+        Ok(true)
+    );
 }
 
 #[test]
@@ -203,16 +226,30 @@ fn a_line_breaker_which_starts_by_itself_closes_with_the_voltage() {
 fn whatever_holds_the_line_breaker_open() {
     type Change = fn(&mut crate::state::VehicleState);
     let holds: [(&str, Change); 11] = [
-        ("too low a voltage", |state| state.electrics.pantograph_circuit.supply_voltage = 1800.0),
+        ("too low a voltage", |state| {
+            state.electrics.pantograph_circuit.supply_voltage = 1800.0
+        }),
         ("the second controller", |state| state.controllers.second = 1),
-        ("the converter overloaded", |state| state.electrics.converter.overloaded = true),
-        ("the ground relay", |state| state.traction.main.relays.ground_holds = false),
-        ("the undervoltage relay", |state| state.traction.main.relays.undervoltage_holds = false),
-        ("the overvoltage relay", |state| state.traction.main.relays.overvoltage_holds = false),
+        ("the converter overloaded", |state| {
+            state.electrics.converter.overloaded = true
+        }),
+        ("the ground relay", |state| {
+            state.traction.main.relays.ground_holds = false
+        }),
+        ("the undervoltage relay", |state| {
+            state.traction.main.relays.undervoltage_holds = false
+        }),
+        ("the overvoltage relay", |state| {
+            state.traction.main.relays.overvoltage_holds = false
+        }),
         ("switched a moment ago", |state| state.body.since_switching = 0.5),
         ("off the rails", |state| state.body.damage = Damage::DERAILED),
-        ("the differential relay", |state| state.body.faults = Faults::DIFFERENTIAL_RELAY),
-        ("not ready", |state| state.traction.main.line_breaker.init_countdown = 0.1),
+        ("the differential relay", |state| {
+            state.body.faults = Faults::DIFFERENTIAL_RELAY
+        }),
+        ("not ready", |state| {
+            state.traction.main.line_breaker.init_countdown = 0.1
+        }),
         ("nothing wrong with the wire but cut off", |state| {
             state.electrics.pantograph_circuit.supply_voltage = 0.0;
         }),
@@ -278,7 +315,10 @@ fn an_emergency_brake_under_power_opens_the_line_breaker() {
 
 #[test]
 fn the_line_breaker_of_a_diesel_is_its_engine() {
-    let diesel = electric().set("Engine", "EngineType", "DieselElectric").set("Power", "EnginePower", "Internal");
+    let diesel =
+        electric()
+            .set("Engine", "EngineType", "DieselElectric")
+            .set("Power", "EnginePower", "Internal");
     let mut bench = supplied(&diesel);
     assert!(close(&mut bench));
     assert!(!closed(&mut bench));
@@ -289,7 +329,10 @@ fn the_line_breaker_of_a_diesel_is_its_engine() {
     state.diesel.engine.startup_requested = false;
     (state.diesel.water_pump.active, state.diesel.water_pump.enabled) = (true, true);
     (state.diesel.fuel_pump.active, state.diesel.fuel_pump.enabled) = (true, false);
-    assert_eq!(bench.turn(|turn| main_switch(turn, false, Scope::Local)), Ok(true));
+    assert_eq!(
+        bench.turn(|turn| main_switch(turn, false, Scope::Local)),
+        Ok(true)
+    );
     assert!(!closed(&mut bench));
     assert!(bench.state().diesel.water_pump.active);
     assert!(!bench.state().diesel.fuel_pump.active);
@@ -305,7 +348,11 @@ fn converter(bench: &mut Bench) -> bool {
 fn the_converter_starts_after_its_delay_and_goes_with_the_main_circuit() {
     let mut bench = supplied(&electric().set("Cntrl", "ConverterStartDelay", "1"));
     wait(&mut bench, STEP, converter_check);
-    assert!(bench.turn(|turn| converter_switch(turn, true, Scope::Local)).unwrap());
+    assert!(
+        bench
+            .turn(|turn| converter_switch(turn, true, Scope::Local))
+            .unwrap()
+    );
     wait(&mut bench, 2.0, converter_check);
     assert!(!converter(&mut bench));
     assert!(close(&mut bench));
@@ -338,7 +385,9 @@ fn how_a_converter_starts() {
         let mut bench = supplied(&electric().set("Cntrl", "ConverterStart", start));
         assert!(close(&mut bench));
         // only one started by hand has the switch
-        let switched = bench.turn(|turn| converter_switch(turn, true, Scope::Local)).unwrap();
+        let switched = bench
+            .turn(|turn| converter_switch(turn, true, Scope::Local))
+            .unwrap();
         assert_eq!(switched, start == "Manual", "{start}");
         wait(&mut bench, 0.1, converter_check);
         let standing = converter(&mut bench);
@@ -405,10 +454,16 @@ fn a_pantograph_goes_up_and_down_with_its_valve() {
     assert_eq!(raised(&mut bench), [true, true]);
     operate(&mut bench, End::Rear, Operation::Disable);
     assert_eq!(raised(&mut bench), [true, false]);
-    assert_eq!(bench.turn(|turn| drop_all_pantographs(turn, true, Scope::Local)), Ok(true));
+    assert_eq!(
+        bench.turn(|turn| drop_all_pantographs(turn, true, Scope::Local)),
+        Ok(true)
+    );
     wait(&mut bench, STEP, pantographs_check);
     assert_eq!(raised(&mut bench), [false, false]);
-    assert_eq!(bench.turn(|turn| drop_all_pantographs(turn, false, Scope::Local)), Ok(true));
+    assert_eq!(
+        bench.turn(|turn| drop_all_pantographs(turn, false, Scope::Local)),
+        Ok(true)
+    );
     wait(&mut bench, STEP, pantographs_check);
     // the switch of the front one is still on
     assert_eq!(raised(&mut bench), [true, false]);
@@ -502,7 +557,11 @@ fn the_cock_gives_the_pantographs_the_air_of_the_main_pipe() {
     bench.state().air.main_pipe.pressure = 1.0;
     wait(&mut bench, 1.0, update_pantograph_volume);
     // but for the leak
-    assert_near(bench.state().electrics.pantograph_air.pressure, 4.5 - 10.0 * 0.000_3 * 2.25, 1e-4);
+    assert_near(
+        bench.state().electrics.pantograph_air.pressure,
+        4.5 - 10.0 * 0.000_3 * 2.25,
+        1e-4,
+    );
     // the gauge of a vehicle without pantographs shows the control reservoir
     let mut bench = Bench::new(&carriage(), 0);
     bench.state().air.brakes.control_reservoir_pressure = 4.3;
@@ -513,7 +572,11 @@ fn the_cock_gives_the_pantographs_the_air_of_the_main_pipe() {
 #[test]
 fn too_little_air_in_the_pantographs_opens_the_line_breaker_once() {
     for unit in [false, true] {
-        let definition = if unit { electric().set("Param", "Type", "ezt") } else { electric() };
+        let definition = if unit {
+            electric().set("Param", "Type", "ezt")
+        } else {
+            electric()
+        };
         let mut bench = supplied(&definition);
         assert!(close(&mut bench));
         let electrics = &mut bench.state().electrics;

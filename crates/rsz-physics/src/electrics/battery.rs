@@ -55,7 +55,9 @@ pub fn nominal_battery_voltage(definition: &VehicleDefinition) -> f64 {
 /// The ground relay of the vehicles with series motors drops without the low voltage. One which isn't reset by hand comes
 /// back with it.
 pub fn low_voltage_power_check(turn: &mut Turn<'_, '_>, _dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     if definition.engine() != EngineKind::ElectricSeriesMotor {
         return;
     }
@@ -69,7 +71,9 @@ pub fn low_voltage_power_check(turn: &mut Turn<'_, '_>, _dt: f64) {
 
 /// The battery is drained and charged. One run down too far opens the line breaker.
 pub fn update_battery_voltage(turn: &mut Turn<'_, '_>, dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let nominal = nominal_battery_voltage(definition);
     let engine = definition.engine();
     let by_diesel = matches!(engine, EngineKind::DieselEngine | EngineKind::WheelsDriven);
@@ -82,7 +86,9 @@ pub fn update_battery_voltage(turn: &mut Turn<'_, '_>, dt: f64) {
     let charged = state.electrics.low_voltage.power_110v
         || (engine == EngineKind::DieselElectric && state.traction.main.line_breaker.closed);
     let volts = battery_drain(state, nominal, dt, charged);
-    if state.electrics.low_voltage.drain(nominal, volts) && main_switch(turn, false, Scope::Consist) == Ok(true) {
+    if state.electrics.low_voltage.drain(nominal, volts)
+        && main_switch(turn, false, Scope::Consist) == Ok(true)
+    {
         turn.emit(Event::OutOfTheOrdinary);
     }
 }
@@ -128,7 +134,9 @@ fn battery_drain(state: &VehicleState, nominal: f64, dt: f64, charged: bool) -> 
 /// [`crate::VehicleCommand::BatterySwitch`]. The battery of a vehicle prepared for hauling stays off. The command goes both
 /// ways along the train, as it needs no active cab.
 pub fn battery_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> CommandResult {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     if state.cab.pullee_mode && on {
         return Ok(false);
     }

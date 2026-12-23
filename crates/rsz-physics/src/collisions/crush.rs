@@ -23,9 +23,8 @@ pub fn collision_kind(definition: &VehicleDefinition) -> VehicleKind {
         .iter()
         .any(|load| load.name.to_ascii_lowercase().starts_with("passenger"));
     // a coach heats its compartments; the crash zone is a matter of each end
-    let passenger = definition.is_multiple_unit()
-        || passengers
-        || (!powered && definition.fiz.heating.power > 0.0);
+    let passenger =
+        definition.is_multiple_unit() || passengers || (!powered && definition.fiz.heating.power > 0.0);
     VehicleKind::of(powered, passenger, false)
 }
 
@@ -42,11 +41,7 @@ pub fn buffer_height_at(definition: &VehicleDefinition, state: &VehicleState, en
     } else {
         0.0
     };
-    buffer_height(
-        &definition.couplers[end].crush,
-        collision_kind(definition),
-        share,
-    )
+    buffer_height(&definition.couplers[end].crush, collision_kind(definition), share)
 }
 
 /// The force an end gives at now \[N\] (`EndGivesAt`).

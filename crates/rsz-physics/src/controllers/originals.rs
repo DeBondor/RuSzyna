@@ -162,7 +162,8 @@ impl Original {
     fn read(path: &str, name: &str) -> Option<Self> {
         let sources = std::env::var_os("RSZ_CPP_DIR").map(PathBuf::from)?;
         let file = sources.join("tests/unit/data").join(format!("{path}.json"));
-        let text = std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+        let text =
+            std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
         let Json::Map(mut sections) = Reader(text.chars().peekable()).value() else {
             panic!("{path} isn't a definition");
         };

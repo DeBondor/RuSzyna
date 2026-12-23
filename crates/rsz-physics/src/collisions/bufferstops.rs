@@ -230,7 +230,9 @@ fn take_hit(turn: &mut Turn<'_, '_>, end: End, stop: &Installation, result: &Con
 /// The buffer stops ahead of the ends press back, crush and stop the vehicle (`buffer_stop_contact`).
 pub fn buffer_stop_contact(turn: &mut Turn<'_, '_>, dt: f64) {
     let settings = turn.settings();
-    if settings.buffer_stops == BufferStops::Off || settings.collisions == CollisionModel::Old || !turn.definition().is_rail()
+    if settings.buffer_stops == BufferStops::Off
+        || settings.collisions == CollisionModel::Old
+        || !turn.definition().is_rail()
     {
         return;
     }

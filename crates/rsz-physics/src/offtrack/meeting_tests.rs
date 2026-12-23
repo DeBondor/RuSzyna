@@ -121,10 +121,7 @@ fn ends_side_by_side_are_drawn_hook_to_hook() {
     near(back.pull.z, -meeting.pull.z);
     // 150 kN in the coupling: a coach of 40 t on 4 axles stays on the rails; the line between the beams put nearly all of it
     // across, over the climbing limit
-    near(
-        force_on(&meeting, -150e3).force.x.abs(),
-        150e3 * angle.sin(),
-    );
+    near(force_on(&meeting, -150e3).force.x.abs(), 150e3 * angle.sin());
     assert!(pull_ratio(150e3, angle, 40e3, 4) < CLIMBING_LIMIT);
     assert!(pull_ratio(150e3, 0.4_f64.atan2(0.05), 40e3, 4) > CLIMBING_LIMIT);
     // in line the hooks change nothing: the pull straight along the axes
@@ -237,8 +234,7 @@ fn overturning_train(seed: Option<u32>) -> Vec<(Start, Scatter)> {
             );
             // one after the other along the way they leave the track
             let angle = departure_angle(start.reason, start.speed, start.acceleration);
-            start.position =
-                -f64::from(index) * coach().length * DVec3::new(angle.sin(), 0.0, angle.cos());
+            start.position = -f64::from(index) * coach().length * DVec3::new(angle.sin(), 0.0, angle.cos());
             let mut scatter = seed.map_or_else(Scatter::default, |seed| {
                 draw_scatter(seed_of(seed, format!("coach{index}").as_bytes()))
             });
@@ -322,12 +318,7 @@ fn a_scattered_vehicle_goes_as_the_original_to_the_bit() {
     ];
     for (seed, expected) in (1..).zip(original) {
         let body = &run_train(&overturning_train(Some(seed))[..1], &coach(), 0.01)[0].body;
-        let found = [
-            body.travelled,
-            body.across(),
-            body.yaw(),
-            body.friction(),
-        ];
+        let found = [body.travelled, body.across(), body.yaw(), body.friction()];
         assert_eq!(found, expected, "seed {seed}");
     }
 }
@@ -549,7 +540,10 @@ fn an_impulse_never_adds_energy() {
             body.yaw_rate += yaw_rate;
         }
         let after = energy_of(&first) + energy_of(&second);
-        assert!(after <= before * (1.0 + 1e-9) + 1e-6, "{index}: {after} > {before}");
+        assert!(
+            after <= before * (1.0 + 1e-9) + 1e-6,
+            "{index}: {after} > {before}"
+        );
     }
 }
 

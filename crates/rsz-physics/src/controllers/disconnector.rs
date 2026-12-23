@@ -149,7 +149,10 @@ mod tests {
         assert_eq!(switch.generator_position(&definition, 2), 1);
         assert_eq!(switch.generator_position(&definition, 0), 0);
         switch.switch(&definition, false);
-        assert_eq!((switch.powered_axles, switch.row(&definition, 3).power), (6, 400.0));
+        assert_eq!(
+            (switch.powered_axles, switch.row(&definition, 3).power),
+            (6, 400.0)
+        );
     }
 
     #[test]

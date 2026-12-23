@@ -105,7 +105,11 @@ fn below_the_overturning_speed_it_runs_on() {
 fn over_it_it_falls_over_and_slides_to_a_stop_on_its_side() {
     let mut train = locomotive(Settings::default(), critical() + 5.0);
     let vehicle = train.vehicle(0);
-    assert_near(centre_of_gravity(vehicle.definition(), &vehicle.state), height(), 1e-6);
+    assert_near(
+        centre_of_gravity(vehicle.definition(), &vehicle.state),
+        height(),
+        1e-6,
+    );
     // 2 m at 113 km/h is 0.07 s
     steps(&mut train, 10);
     assert!(is_derailed(&train, 0));
@@ -143,12 +147,18 @@ fn it_overturns_at_the_same_speed_with_any_step() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn real_vehicles_have_their_centres_of_gravity() {
-    let (Some(locomotive), Some(wagon)) = (real("4e_v1/4e"), real("430w_v2/430w")) else { return };
+    let (Some(locomotive), Some(wagon)) = (real("4e_v1/4e"), real("430w_v2/430w")) else {
+        return;
+    };
     let of = |train: &Train| centre_of_gravity(train.vehicle(0).definition(), train.state(0));
     assert_near(of(&Train::of(locomotive.clone())), height(), 1e-5);
     let mut train = Train::of(wagon);
     let empty = of(&train);
-    assert_near(empty, default_centre_of_gravity(3.235, VehicleClass::Unpowered), 1e-5);
+    assert_near(
+        empty,
+        default_centre_of_gravity(3.235, VehicleClass::Unpowered),
+        1e-5,
+    );
     load(&mut train, 0, "coal", 59.5);
     assert!(of(&train) > empty + 0.5);
     // the real locomotive opens its line breaker as it falls over
@@ -272,7 +282,14 @@ fn the_damage_taken_off_by_a_scenery_puts_it_back_on_the_rails() {
     let set = |train: &mut Train, damage: Damage, way: f64| {
         let number = f64::from(damage.0);
         train.turn(0, |turn| {
-            run_command(turn, WireCommand::SetDamage, number, way, Couplings::default(), "")
+            run_command(
+                turn,
+                WireCommand::SetDamage,
+                number,
+                way,
+                Couplings::default(),
+                "",
+            )
         })
     };
     let mut train = locomotive(Settings::default(), 150.0);
@@ -295,7 +312,10 @@ fn the_damage_taken_off_by_a_scenery_puts_it_back_on_the_rails() {
     assert_eq!(train.state(0).derailment.reason, Reason::FlankCollision);
     set(&mut train, Damage::DERAILED, -1.0);
     let derailment = &train.state(0).derailment;
-    assert_eq!((derailment.outcome, derailment.reason), (Outcome::None, Reason::None));
+    assert_eq!(
+        (derailment.outcome, derailment.reason),
+        (Outcome::None, Reason::None)
+    );
     assert_eq!(derailment.collision, DerailReason::None);
 }
 
@@ -307,10 +327,7 @@ fn the_monitor_tells_once_on_a_track_what_the_criteria_would_do() {
     steps(&mut train, 100);
     assert!(!is_derailed(&train, 0));
     assert_eq!((outcome(&train), reports(&train)), (Outcome::None, 1));
-    assert_eq!(
-        train.state(0).derailment.reported_track,
-        Some(Some(TrackId(1)))
-    );
+    assert_eq!(train.state(0).derailment.reported_track, Some(Some(TrackId(1))));
     assert_eq!(told(&mut train.rig), ["physics.derailment.monitor_overturned"]);
     // and once more on the next one
     train.rig.track.id = Some(TrackId(2));
@@ -433,7 +450,12 @@ fn a_coupling_pulls_it_off_upright_to_its_side() {
     assert!(train.command(0, pull()));
     let derailment = &train.state(0).derailment;
     assert_eq!(
-        (derailment.outcome, derailment.cause, derailment.side, derailment.acceleration),
+        (
+            derailment.outcome,
+            derailment.cause,
+            derailment.side,
+            derailment.acceleration
+        ),
         (Outcome::OffRails, LeavingCause::PulledOff, -1, 5.0)
     );
     assert!(train.turn(0, |turn| leaves_track(turn)));
@@ -442,7 +464,12 @@ fn a_coupling_pulls_it_off_upright_to_its_side() {
     train.command(0, VehicleCommand::Rerail);
     let derailment = &train.state(0).derailment;
     assert_eq!(
-        (derailment.outcome, derailment.cause, derailment.side, derailment.acceleration),
+        (
+            derailment.outcome,
+            derailment.cause,
+            derailment.side,
+            derailment.acceleration
+        ),
         (Outcome::None, LeavingCause::OffRails, 0, 0.0)
     );
 }

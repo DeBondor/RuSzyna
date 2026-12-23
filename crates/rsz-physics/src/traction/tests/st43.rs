@@ -53,7 +53,9 @@ fn ammeter(train: &mut Train, number: i32) -> f64 {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn started_the_engine_idles_at_350_rpm_and_the_generator_gives_nothing() {
-    let Some(definition) = proposed("st43_v1", "st43") else { return };
+    let Some(definition) = proposed("st43_v1", "st43") else {
+        return;
+    };
     let mut train = Train::alone(&definition);
     train.start_up();
     train.wait(20);
@@ -195,7 +197,9 @@ fn the_overcurrent_relay_of_a_group_takes_the_engine_to_idling_until_the_control
             break;
         }
         train.notch_up();
-        train.hold_with(3.0, 0.5, |train| most = most.max(groups(train.engine()).groups.greatest_current()));
+        train.hold_with(3.0, 0.5, |train| {
+            most = most.max(groups(train.engine()).groups.greatest_current())
+        });
     }
     assert!(is_idle_forced(&train));
     assert!(most > 1250.0, "{most}");
@@ -328,7 +332,9 @@ fn running_on_part_of_the_motors_the_disconnector_takes_a_group_out() {
         "EngineType=DieselElectric",
         "EngineType=DieselElectric PoweredAxlesEmergency=4",
     )];
-    let Some(definition) = proposed_changed("st43_v1", "st43", &changes) else { return };
+    let Some(definition) = proposed_changed("st43_v1", "st43", &changes) else {
+        return;
+    };
     let mut train = Train::alone(&definition);
     train.make_ready();
     assert!(train.command(C::EmergencyMotorsSwitch { on: true }));
@@ -346,7 +352,9 @@ fn running_on_part_of_the_motors_the_disconnector_takes_a_group_out() {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn put_into_the_state_of_another_one_under_full_power_it_goes_on_as_that_one() {
-    let Some(definition) = proposed("st43_v1", "st43") else { return };
+    let Some(definition) = proposed("st43_v1", "st43") else {
+        return;
+    };
     let Some(mut train) = locomotive() else { return };
     train.notch_up_held(24, 40.0);
     train.hold(40.0, 30.0);

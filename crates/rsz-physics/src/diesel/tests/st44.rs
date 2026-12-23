@@ -248,7 +248,6 @@ fn with_a_train_of_1500_t_the_relays_shunt_the_field_at_the_speeds_of_the_book()
             }
         }
     }
-    eprintln!("shunting at {} and {} km/h", shunted[0], shunted[1]);
     near(shunted[0], 35.0, 0.10);
     assert!((50.0..=57.0).contains(&shunted[1]), "{shunted:?}");
 }

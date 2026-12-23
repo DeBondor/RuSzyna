@@ -146,7 +146,9 @@ pub fn update(
 
 /// The motors of the circuit with a branch for each: one on every wheelset, powered or not.
 fn selective_motors(definition: &VehicleDefinition) -> usize {
-    usize::try_from(definition.fiz.wheels.axles).unwrap_or(0).min(MAX_MOTORS)
+    usize::try_from(definition.fiz.wheels.axles)
+        .unwrap_or(0)
+        .min(MAX_MOTORS)
 }
 
 #[cfg(test)]
@@ -169,12 +171,28 @@ pub(crate) mod testing {
         }
     }
 
+    /// The file of a definition, whose name may have its extension already.
+    fn file_of(name: &str) -> String {
+        if name.contains('.') {
+            name.to_owned()
+        } else {
+            format!("{name}.fiz")
+        }
+    }
+
     /// A definition below `docs`; none without the sources.
     pub fn proposed(folder: &str, name: &str) -> Option<Arc<VehicleDefinition>> {
-        let sources = std::env::var_os("RSZ_CPP_DIR").map(PathBuf::from).filter(|path| path.is_dir())?;
+        let sources = std::env::var_os("RSZ_CPP_DIR")
+            .map(PathBuf::from)
+            .filter(|path| path.is_dir())?;
         let faults = Diagnostics::default();
-        let fiz = read_fiz(&Disk(sources), &format!("docs/{folder}/"), &format!("{name}.fiz"), &faults)
-            .expect("the definition of the original");
+        let fiz = read_fiz(
+            &Disk(sources),
+            &format!("docs/{folder}/"),
+            &file_of(name),
+            &faults,
+        )
+        .expect("the definition of the original");
         Some(VehicleDefinition::new(name, fiz).expect("a whole definition"))
     }
 
@@ -184,8 +202,10 @@ pub(crate) mod testing {
         name: &str,
         changes: &[(&str, &str)],
     ) -> Option<Arc<VehicleDefinition>> {
-        let sources = std::env::var_os("RSZ_CPP_DIR").map(PathBuf::from).filter(|path| path.is_dir())?;
-        let (folder, file) = (format!("docs/{folder}/"), format!("{name}.fiz"));
+        let sources = std::env::var_os("RSZ_CPP_DIR")
+            .map(PathBuf::from)
+            .filter(|path| path.is_dir())?;
+        let (folder, file) = (format!("docs/{folder}/"), file_of(name));
         let bytes = std::fs::read(sources.join(&folder).join(&file)).expect("the file of the original");
         let mut text = String::from_utf8_lossy(&bytes).replace('\r', "");
         for (from, to) in changes {

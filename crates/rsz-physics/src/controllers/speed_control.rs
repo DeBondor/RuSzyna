@@ -10,12 +10,14 @@ use crate::commands::relay::send_ctrl_to_next;
 use crate::commands::{CommandError, CommandResult, WireCommand};
 use crate::definition::VehicleDefinition;
 use crate::fleet::{Own, Turn};
-use crate::traction::num::{clamp, max, min};
 use crate::state::VehicleState;
+use crate::traction::num::{clamp, max, min};
 
 /// The speed control in the frame, into [`super::state::SpeedControlState::limit`] (`CheckSpeedCtrl`).
 pub fn check_speed_ctrl(turn: &mut Turn<'_, '_>, dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let control = &definition.fiz.control;
     let kind = control.eim_controller;
     let pneumatic = state.air.brakes.distributor.electrodynamic_pressure();
@@ -34,8 +36,8 @@ pub fn check_speed_ctrl(turn: &mut Turn<'_, '_>, dt: f64) {
         } else if main > last.saturating_sub(1) {
             speed_control.standby = false;
         }
-        let braked = pneumatic > 0.4
-            || state.air.brake_pipe.pressure < definition.fiz.brakes.pipe_high_pressure - 0.2;
+        let braked =
+            pneumatic > 0.4 || state.air.brake_pipe.pressure < definition.fiz.brakes.pipe_high_pressure - 0.2;
         if !speed_control.brake_intervention && braked {
             speed_control.standby = true;
         }
@@ -94,7 +96,11 @@ fn regulate(definition: &VehicleDefinition, state: &mut VehicleState, dt: f64, m
         *demand = 1.0;
     }
     let error = max(control.speed + config.offset, 0.0) - velocity;
-    let gain = if error > 0.0 { config.gain_p_drive } else { config.gain_p_brake };
+    let gain = if error > 0.0 {
+        config.gain_p_drive
+    } else {
+        config.gain_p_brake
+    };
     let mut proportional = clamp(gain * error, -1.2, 1.0);
     // a retarder brakes well only at speed
     let retarder_rests =
@@ -119,7 +125,11 @@ fn regulate(definition: &VehicleDefinition, state: &mut VehicleState, dt: f64, m
     } else {
         control.integral = 0.0;
     }
-    let wanted = within(control.integral + proportional, -control.desired_power, most_power);
+    let wanted = within(
+        control.integral + proportional,
+        -control.desired_power,
+        most_power,
+    );
     control.limit = within(
         wanted,
         control.limit - config.power_down_speed * dt,
@@ -237,7 +247,9 @@ pub fn speed_ctrl_power_inc(turn: &mut Turn<'_, '_>) -> CommandResult {
     if !works(turn) {
         return Ok(false);
     }
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let config = &definition.fiz.control.speed_control;
     let power = &mut state.controllers.speed_control.desired_power;
     if *power == config.max_power {
@@ -252,7 +264,9 @@ pub fn speed_ctrl_power_dec(turn: &mut Turn<'_, '_>) -> CommandResult {
     if !works(turn) {
         return Ok(false);
     }
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let config = &definition.fiz.control.speed_control;
     let power = &mut state.controllers.speed_control.desired_power;
     if *power == config.min_power {

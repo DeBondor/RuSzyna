@@ -65,7 +65,11 @@ mod tests {
             let (definition, state) = rig.vehicle_mut(id).parts();
             state.controllers.auto_relay = relay_on;
             assert_eq!(has_switch(definition), has);
-            assert_eq!(of_diesel_electric(definition, state), who, "{auto_relay:?} {switch} {relay_on}");
+            assert_eq!(
+                of_diesel_electric(definition, state),
+                who,
+                "{auto_relay:?} {switch} {relay_on}"
+            );
         }
     }
 }

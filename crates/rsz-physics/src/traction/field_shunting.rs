@@ -26,10 +26,21 @@ fn relay(definition: &VehicleDefinition, stage: i32) -> ShuntRelay {
 
 /// The shunt relays of a diesel-electric (`ShuntFieldRelaysCheck`): they move the second controller by the speed of the rims
 /// \[m/s\], the share of the power of the position and the power the engine gives \[kW\].
-pub fn shunt_field_relays_check(turn: &mut Turn<'_, '_>, speed: f64, position_ratio: f64, power: f64, dt: f64) {
-    let Own { definition, state, .. } = turn.own();
+pub fn shunt_field_relays_check(
+    turn: &mut Turn<'_, '_>,
+    speed: f64,
+    position_ratio: f64,
+    power: f64,
+    dt: f64,
+) {
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let electric = &definition.fiz.diesel_electric;
-    let by_resistance = electric.resistance_relay.as_ref().filter(|relay| relay.pick_up[0] > 0.0);
+    let by_resistance = electric
+        .resistance_relay
+        .as_ref()
+        .filter(|relay| relay.pick_up[0] > 0.0);
     let by_current = Some(&electric.current_relay).filter(|relay| relay.block > 0.0);
     let before = state.controllers.second;
     match electric.relay_type {
@@ -260,7 +271,10 @@ fn update_resistance_relay(
 ) -> i32 {
     // the relay which takes a stage in is the one of that stage, and the one which lets it go that of the stage before
     let of_stage = |values: &[f64; 2], stage: i32| {
-        usize::try_from(stage).ok().and_then(|stage| values.get(stage)).copied()
+        usize::try_from(stage)
+            .ok()
+            .and_then(|stage| values.get(stage))
+            .copied()
     };
     let mut target = input.stage;
     if input.current >= config.least_current {

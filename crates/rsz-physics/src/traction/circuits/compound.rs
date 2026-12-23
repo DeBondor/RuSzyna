@@ -69,7 +69,11 @@ struct RegulatorInputs {
 
 /// The contact the brush is on, from 1 (the most excitation) to the number of contacts (the least).
 pub(super) fn contact(config: &fiz::FieldRegulator, saved: f64) -> f64 {
-    if saved > 0.0 { saved } else { config.steps.len() as f64 }
+    if saved > 0.0 {
+        saved
+    } else {
+        config.steps.len() as f64
+    }
 }
 
 /// The contact after a step.
@@ -127,7 +131,13 @@ impl FieldWeakeningState {
         let over_current = config.drop_current > 0.0 && input.generator_current >= config.drop_current;
         if over_current && self.stage > 0 {
             self.timer += input.dt;
-            if self.timer >= if self.first_drop { FIRST_DROP_DELAY } else { config.drop_delay } {
+            if self.timer
+                >= if self.first_drop {
+                    FIRST_DROP_DELAY
+                } else {
+                    config.drop_delay
+                }
+            {
                 self.stage -= 1;
                 self.timer = 0.0;
                 self.first_drop = false;
@@ -145,7 +155,9 @@ impl FieldWeakeningState {
         if self.held && input.generator_current < return_current {
             self.held = false;
         }
-        let next_contact = usize::try_from(self.stage).ok().and_then(|stage| input.stage_contacts.get(stage));
+        let next_contact = usize::try_from(self.stage)
+            .ok()
+            .and_then(|stage| input.stage_contacts.get(stage));
         if !self.held
             && self.stage < input.stages
             && next_contact == Some(&true)
@@ -214,10 +226,14 @@ impl CompoundState {
             generator: &self.generator,
             rpm: generator_rpm,
         };
-        self.shared.step_groups(&config.motors, input, self.weakening.stage, &source);
+        self.shared
+            .step_groups(&config.motors, input, self.weakening.stage, &source);
         let current = self.shared.last.current;
-        self.generator.heat(&config.generator, current, input.ambient, input.dt, 1.0);
-        self.shared.shaft_power = self.generator.shaft_power(&config.generator, generator_rpm, current);
+        self.generator
+            .heat(&config.generator, current, input.ambient, input.dt, 1.0);
+        self.shared.shaft_power = self
+            .generator
+            .shaft_power(&config.generator, generator_rpm, current);
 
         let closed = |plate: i32| contact(&config.regulator, self.regulator) <= f64::from(plate) + 0.5;
         let weakening = &config.weakening;

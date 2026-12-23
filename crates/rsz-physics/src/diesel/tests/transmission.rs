@@ -298,24 +298,32 @@ fn the_shunter_drives_off_by_its_clutch_and_its_gears() {
     let mut bench = Bench::started(&Fiz::of(DIESEL_SHUNTER), 0.0);
     bench.drive(20);
     assert!(bench.is_running() && bench.rpm() > 800.0, "{}", bench.rpm());
+    // it has no driver's valve (BCN=1), so its train brake is released from outside
+    bench.brake_pipe = Some(5.0);
+    for _ in 0..40 {
+        if bench.state().air.brakes.cylinder_pressure < 0.05 {
+            break;
+        }
+        bench.drive(5);
+    }
+    assert!(bench.state().air.brakes.cylinder_pressure < 0.05);
     let second = |bench: &mut Bench, up: i32| {
         bench.command(crate::VehicleCommand::IncScndCtrl { speed: up })
     };
     assert!(second(&mut bench, 1));
     for _ in 0..5 {
         bench.notch(1);
-        bench.drive(2);
+        bench.drive(1);eprintln!("DBG main {} gear {} rpm {} kmh {} cyl {} N {} clutch {} fill {}", bench.state().controllers.main, bench.state().controllers.second_actual, bench.rpm(), bench.speed(), bench.state().air.brakes.cylinder_pressure, bench.state().traction.force, bench.state().diesel.engine.clutch_pressure, bench.state().diesel.engine.fill);
+        bench.drive(1);eprintln!("DBG main {} gear {} rpm {} kmh {} cyl {} N {} clutch {} fill {}", bench.state().controllers.main, bench.state().controllers.second_actual, bench.rpm(), bench.speed(), bench.state().air.brakes.cylinder_pressure, bench.state().traction.force, bench.state().diesel.engine.clutch_pressure, bench.state().diesel.engine.fill);
     }
-    bench.drive(10);
+    for _ in 0..10 { bench.drive(1);eprintln!("DBG main {} gear {} rpm {} kmh {} cyl {} N {} clutch {} fill {}", bench.state().controllers.main, bench.state().controllers.second_actual, bench.rpm(), bench.speed(), bench.state().air.brakes.cylinder_pressure, bench.state().traction.force, bench.state().diesel.engine.clutch_pressure, bench.state().diesel.engine.fill); }
     let first = bench.speed();
-    for _ in 0..40 { bench.rig.run(0.25); eprintln!("a {:?} {} {} {} {:?} {} {} {} {} {}", bench.state().air.brakes.levers, bench.state().air.brake_pipe.pressure, bench.state().air.supply.main_reservoir_pressure, bench.state().air.brakes.independent_cylinder_pressure, bench.state().air.supply.compressor, bench.state().controllers.main, bench.rpm(), bench.speed(), bench.state().air.brakes.cylinder_pressure, bench.state().traction.force);}
     assert!(first > 3.0 && bench.state().traction.force > 0.0, "{first} km/h");
     assert_eq!(gear(bench.state()), 1);
     // to the third gear by hand, with the power off
     while bench.state().controllers.main > 0 {
         bench.notch(-1);
     }
-    for _ in 0..12 { bench.rig.run(0.25); eprintln!("b {} {} {} {} {}", bench.state().controllers.main, bench.rpm(), bench.speed(), bench.state().air.brakes.cylinder_pressure, bench.state().traction.force);}
     bench.drive(2);
     assert!(second(&mut bench, 1) && second(&mut bench, 1));
     bench.drive(1);
@@ -323,7 +331,6 @@ fn the_shunter_drives_off_by_its_clutch_and_its_gears() {
     for _ in 0..7 {
         bench.notch(1);
         bench.drive(2);
-        eprintln!("{} {} {} {:?} {}", bench.state().controllers.main, bench.rpm(), bench.speed(), bench.is_running(), bench.state().diesel.engine.clutch_pressure);
     }
     bench.drive(20);
     assert!(bench.speed() > first + 2.0, "{} km/h", bench.speed());

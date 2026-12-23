@@ -85,7 +85,9 @@ fn gather(train: &mut Train, speed: f64) -> f64 {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn started_the_engine_idles_at_750_rpm_and_the_alternator_gives_nothing() {
-    let Some(definition) = proposed("sp32_v1", "sp32") else { return };
+    let Some(definition) = proposed("sp32_v1", "sp32") else {
+        return;
+    };
     let mut train = Train::alone(&definition);
     train.start_up();
     train.wait(20);
@@ -124,7 +126,10 @@ fn on_the_last_position_the_tractive_effort_is_that_of_the_model_and_of_the_manu
         // with a shunted field the motor loses less here than in the model: up to 60 km/h the force is the model's, over it up
         // to 9 % more, which is no further from the manual than the model is
         let most = if speed <= 60.0 { 1.035 } else { 1.09 };
-        assert!((model * 0.97..=model * most).contains(&force), "{speed} km/h: {force} kN");
+        assert!(
+            (model * 0.97..=model * most).contains(&force),
+            "{speed} km/h: {force} kN"
+        );
         approx(force, manual, 0.05);
         approx(train.rpm(), 1500.0, 0.02);
         assert!(shared.last.current <= LIMIT * 1.01);
@@ -186,7 +191,11 @@ fn each_position_has_its_revolutions_and_no_more_than_its_power() {
         assert!(high - low < 5.0, "from {low} to {high}");
         let at = position as usize;
         let schedule = config(&train).motors.schedule[at];
-        approx(train.rpm(), train.definition().fiz.diesel_electric.positions[at].rpm, 0.01);
+        approx(
+            train.rpm(),
+            train.definition().fiz.diesel_electric.positions[at].rpm,
+            0.01,
+        );
         assert!(shaft <= schedule * 1.02, "{shaft} of {schedule}");
         if excitation(&train) < 0.999 {
             // the regulator holds the engine on its schedule wherever the alternator can take that much
@@ -215,7 +224,9 @@ fn the_stages_of_field_shunting_come_in_near_49_and_71_km_h() {
         }
     }
     // no hunting: each stage came in once
-    let [(1, first), (2, second)] = came_in[..] else { panic!("{came_in:?}") };
+    let [(1, first), (2, second)] = came_in[..] else {
+        panic!("{came_in:?}")
+    };
     approx(first, 48.9, 0.04);
     approx(second, 71.2, 0.04);
 }
@@ -229,7 +240,9 @@ fn standing_on_the_last_position_the_current_stays_at_the_limit_of_the_regulator
         if step % 2 == 0 && train.power_position() < 16 {
             train.notch_up();
         }
-        train.hold_with(0.5, 0.25, |train| greatest = greatest.max(groups(train.engine()).last.current));
+        train.hold_with(0.5, 0.25, |train| {
+            greatest = greatest.max(groups(train.engine()).last.current)
+        });
     }
     approx(groups(train.engine()).last.current, LIMIT, 0.03);
     assert!(greatest < LIMIT * 1.08, "{greatest}");
@@ -299,7 +312,8 @@ fn the_water_too_hot_picks_the_fault_relay_up() {
 #[ignore = "needs the C++ sources"]
 fn the_blowers_of_the_motors_run_with_the_drive_and_stop_after_it() {
     let Some(mut train) = locomotive() else { return };
-    let blowers = |train: &Train| End::BOTH.map(|end| f64::from(train.engine().traction.blowers[end].revolutions));
+    let blowers =
+        |train: &Train| End::BOTH.map(|end| f64::from(train.engine().traction.blowers[end].revolutions));
     train.hold(0.0, 30.0);
     approx(blowers(&train)[0], 0.0, 1e-5);
     train.notch_up_held(4, 20.0);
@@ -316,7 +330,9 @@ fn the_blowers_of_the_motors_run_with_the_drive_and_stop_after_it() {
 #[test]
 #[ignore = "needs the C++ sources"]
 fn put_into_the_state_of_another_one_with_its_field_shunted_it_goes_on_as_that_one() {
-    let Some(definition) = proposed("sp32_v1", "sp32") else { return };
+    let Some(definition) = proposed("sp32_v1", "sp32") else {
+        return;
+    };
     let mut train = ready(&definition);
     train.notch_up_held(16, 40.0);
     train.hold(40.0, 15.0);
@@ -325,6 +341,9 @@ fn put_into_the_state_of_another_one_with_its_field_shunted_it_goes_on_as_that_o
     }
     train.hold(60.0, 4.0);
     assert_eq!(stage(&train), 1);
-    assert_eq!(CircuitView::in_charge(train.definition(), train.engine()).map(|view| view.stage()), Some(1));
+    assert_eq!(
+        CircuitView::in_charge(train.definition(), train.engine()).map(|view| view.stage()),
+        Some(1)
+    );
     goes_on_alike(&mut train, &definition, 60.0);
 }

@@ -15,10 +15,12 @@ use crate::air::state::{BrakeState, PipeKind};
 use crate::air::controls::table_pressure;
 use crate::air::{levers, load_setting};
 use crate::body::mass;
+use crate::cab::plc::{Plc, PlcSlot};
 use crate::commands::PendingCommand;
 use crate::couplers::state::CouplerState;
 use crate::definition::VehicleDefinition;
 use crate::event::Outbox;
+use crate::fleet::Own;
 use crate::input::{Catenary, VehicleInput};
 use crate::settings::Settings;
 use crate::state::{Detail, VehicleState};
@@ -124,6 +126,8 @@ pub struct Vehicle {
     pub(crate) supply: Catenary,
     /// It has its movement of the last step of the frame still to do.
     pub(crate) prepared: bool,
+    /// The program of its controller, which few have. It isn't a part of the state: a snapshot doesn't have it.
+    plc: PlcSlot,
 }
 
 impl Vehicle {
@@ -152,6 +156,7 @@ impl Vehicle {
             },
             supply: Catenary::default(),
             prepared: false,
+            plc: PlcSlot::default(),
         }
     }
 
@@ -197,6 +202,28 @@ impl Vehicle {
             pantographs.volume = 0.1;
             pantographs.pressure = 0.0;
             self.state.air.supply.compressed_volume = 0.0;
+        }
+    }
+
+    /// Gives the vehicle a program to run in every step, or takes it away.
+    pub fn set_plc(&mut self, plc: Option<Box<dyn Plc>>) {
+        self.plc = PlcSlot(plc);
+    }
+
+    /// Whether it runs a program.
+    pub fn has_plc(&self) -> bool {
+        self.plc.0.is_some()
+    }
+
+    /// One cycle of its program.
+    pub(crate) fn run_plc(&mut self, settings: &Settings, dt: f64) {
+        if let Some(plc) = &mut self.plc.0 {
+            let own = Own {
+                definition: &self.definition,
+                state: &mut self.state,
+                settings,
+            };
+            plc.update(own, dt);
         }
     }
 

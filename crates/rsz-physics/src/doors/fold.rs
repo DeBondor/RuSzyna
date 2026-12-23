@@ -225,7 +225,10 @@ mod tests {
     }
 
     fn near(value: f32, wanted: f32, epsilon: f32) {
-        assert!((value - wanted).abs() <= epsilon * (1.0 + wanted), "{value} isn't {wanted}");
+        assert!(
+            (value - wanted).abs() <= epsilon * (1.0 + wanted),
+            "{value} isn't {wanted}"
+        );
     }
 
     fn move_time(position: f32, opening: bool, step: f32) -> f32 {
@@ -264,7 +267,10 @@ mod tests {
         }
 
         fn held(&self) -> usize {
-            self.positions.iter().filter(|at| (*at - HOLD).abs() < 1e-4).count()
+            self.positions
+                .iter()
+                .filter(|at| (*at - HOLD).abs() < 1e-4)
+                .count()
         }
 
         fn deepest_rock(&self) -> f32 {
@@ -378,7 +384,14 @@ mod tests {
         }
         near(time, 88.0 / 38.0, 0.02);
         // no speed in the definition: it stays
-        begin(&mut fold, 0.0, 80.0, true, &FoldTimes::of(80.0, 0.0, 0.0, 0.0), &rocking);
+        begin(
+            &mut fold,
+            0.0,
+            80.0,
+            true,
+            &FoldTimes::of(80.0, 0.0, 0.0, 0.0),
+            &rocking,
+        );
         assert_eq!(advance(&mut fold, 0.0, 80.0, 1.0), 0.0);
     }
 }

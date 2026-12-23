@@ -15,7 +15,9 @@ const FREIGHT: [&str; 3] = ["4e_v1/4e", "bdhpumn_v3/bdhpumn", "3wl_v2/3wl"];
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_alarm_chain_and_the_radio_stop_a_train() {
-    let Some(mut driven) = Driven::ready(&FREIGHT, 0.0) else { return };
+    let Some(mut driven) = Driven::ready(&FREIGHT, 0.0) else {
+        return;
+    };
     // it doesn't need its motors to get to its speed here
     driven.train.rig.push(15.0);
     driven.drive(5);
@@ -46,7 +48,9 @@ fn the_alarm_chain_and_the_radio_stop_a_train() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_releaser_of_the_cab_works_along_the_train_and_a_wagons_on_the_wagon() {
-    let Some(mut driven) = Driven::ready(&FREIGHT, 0.0) else { return };
+    let Some(mut driven) = Driven::ready(&FREIGHT, 0.0) else {
+        return;
+    };
     driven.brake(HandlePosition::FullService, 20);
     assert!(driven.cylinder(0) > 1.0);
     assert!(driven.cylinder(2) > 1.0);
@@ -81,11 +85,18 @@ fn the_releaser_of_the_cab_works_along_the_train_and_a_wagons_on_the_wagon() {
 fn the_electropneumatic_brake_works_every_car_by_wire() {
     use HandlePosition as P;
     let trains: [&[&str]; 2] = [
-        &["ed72_v1/5bs-ra", "ed72_v1/6bs-sa", "ed72_v1/6bs-sb", "ed72_v1/5bs-rb"],
+        &[
+            "ed72_v1/5bs-ra",
+            "ed72_v1/6bs-sa",
+            "ed72_v1/6bs-sb",
+            "ed72_v1/5bs-rb",
+        ],
         &["ew58_v1/ew58-sa", "ew58_v1/ew58-d", "ew58_v1/ew58-sb"],
     ];
     for paths in trains {
-        let Some(mut driven) = Driven::ready(paths, 0.0) else { return };
+        let Some(mut driven) = Driven::ready(paths, 0.0) else {
+            return;
+        };
         driven.cab(C::SwitchEpBrake { on: true });
         driven.drive(5);
         driven.brake(P::EpBrake, 15);
@@ -122,7 +133,12 @@ fn set_controller(driven: &mut Driven, position: i32) {
 /// The figures of the blending: the mass \[t\], the deceleration \[m/s2\], the demand \[kN\], the vehicles which take no more.
 fn figures(driven: &Driven) -> [f64; 4] {
     let figures = driven.train.brakes(0).consist_blending.figures();
-    [figures.mass, figures.max_deceleration, figures.demand, f64::from(figures.saturated)]
+    [
+        figures.mass,
+        figures.max_deceleration,
+        figures.demand,
+        f64::from(figures.saturated),
+    ]
 }
 
 #[test]
@@ -132,9 +148,18 @@ fn the_full_braking_position_asks_for_the_most_deceleration_of_the_whole_train()
     set_controller(&mut driven, 0);
     driven.train.run(2.0);
     let [mass, most, demand, _] = figures(&driven);
-    let highest = driven.train.vehicle(0).definition().fiz.brakes.blending.max_deceleration;
+    let highest = driven
+        .train
+        .vehicle(0)
+        .definition()
+        .fiz
+        .brakes
+        .blending
+        .max_deceleration;
     assert!(most > 0.0 && most <= highest);
-    let tonnes: f64 = (0..3).map(|index| driven.train.state(index).body.mass.total * 0.001).sum();
+    let tonnes: f64 = (0..3)
+        .map(|index| driven.train.state(index).body.mass.total * 0.001)
+        .sum();
     assert_near(mass, tonnes, 1e-5);
     assert_near(demand, most * tonnes, 1e-5);
     let shunting = driven.train.state(0).controllers.shunt_mode;
@@ -170,8 +195,10 @@ fn limited(most: [f64; 3]) -> Option<([f64; 3], f64)> {
         let definition = real(&format!("elf_v1/21we-{letter}"))?;
         let mut fiz = definition.fiz.clone();
         fiz.induction.braking.max_ep_deceleration = most[index];
-        let definition = rsz_physics::VehicleDefinition::new(&format!("21we-{letter}"), fiz).unwrap();
-        train.train.add(definition, i32::from(index == 0), FULL_COUPLING, 0.0);
+        let definition = rsz_physics::VehicleDefinition::new(format!("21we-{letter}"), fiz).unwrap();
+        train
+            .train
+            .add(definition, i32::from(index == 0), FULL_COUPLING, 0.0);
     }
     let mut driven = Driven {
         engine: (0..3)
@@ -230,7 +257,9 @@ fn charged_freight_train() -> Option<Train> {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_train_settled_at_once_has_its_brakes_as_after_a_minute_and_a_half() {
-    let (Some(mut train), Some(mut forces)) = (charged_freight_train(), charged_freight_train()) else { return };
+    let (Some(mut train), Some(mut forces)) = (charged_freight_train(), charged_freight_train()) else {
+        return;
+    };
     for index in 0..6 {
         assert!(train.cylinder(index) < 0.1);
     }

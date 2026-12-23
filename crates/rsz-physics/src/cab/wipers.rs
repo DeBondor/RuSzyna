@@ -50,7 +50,11 @@ pub fn angle(config: &Wipers, wiper: usize) -> f64 {
         return *angle;
     }
     // every other one turned the other way
-    if wiper % 2 == 1 { -config.angle } else { config.angle }
+    if wiper % 2 == 1 {
+        -config.angle
+    } else {
+        config.angle
+    }
 }
 
 /// Moves a switch within the rows of the definition. Returns whether it moved.
@@ -187,7 +191,14 @@ impl WiperArm {
     fn driven(&mut self, config: &Wipers, selector: i32, active: bool, dt: f64) -> WiperMotion {
         let pneumatic = config.drive == WiperDrive::Pneumatic;
         // an electric wiper finishes a stroke by the position it started it in, the air follows the switch at once
-        let scheme = scheme(config, if pneumatic { selector } else { self.working_position });
+        let scheme = scheme(
+            config,
+            if pneumatic {
+                selector
+            } else {
+                self.working_position
+            },
+        );
         let mut motion = WiperMotion::default();
         self.out_timer += dt;
         self.park_timer += dt;
@@ -347,7 +358,10 @@ mod tests {
             angles: [Some(50.0), None, Some(-40.0), None],
             ..Wipers::default()
         };
-        assert_eq!([0, 1, 2, 3, 4].map(|wiper| angle(&config, wiper)), [50.0, -58.0, -40.0, -58.0, 58.0]);
+        assert_eq!(
+            [0, 1, 2, 3, 4].map(|wiper| angle(&config, wiper)),
+            [50.0, -58.0, -40.0, -58.0, 58.0]
+        );
     }
 
     /// The steps of the wipers of `TDynamicObject` before they became a part of the vehicle, line by line.
@@ -428,7 +442,11 @@ mod tests {
             };
             state.update(&config, &supply, dt);
             for wiper in 0..4 {
-                assert_eq!(state.position(wiper), legacy.position[wiper], "step {step}, wiper {wiper}");
+                assert_eq!(
+                    state.position(wiper),
+                    legacy.position[wiper],
+                    "step {step}, wiper {wiper}"
+                );
                 assert_eq!(state.is_returning(wiper), legacy.returning[wiper]);
             }
         }
@@ -478,7 +496,10 @@ mod tests {
 
     #[test]
     fn a_pneumatic_wiper_takes_a_new_speed_at_once_an_electric_one_parked() {
-        for (drive, seconds, stroke) in [(WiperDrive::Pneumatic, 0.8, 0.5), (WiperDrive::Electric, 0.5, 0.7)] {
+        for (drive, seconds, stroke) in [
+            (WiperDrive::Pneumatic, 0.8, 0.5),
+            (WiperDrive::Electric, 0.5, 0.7),
+        ] {
             let (config, mut state) = common(drive);
             state.step_selector(&config, None, 2); // 0.6 s a stroke, after 0.7 s parked
             // the pneumatic one waits the 0.7 s of its row, the electric one starts by the row it found parked, at once
@@ -487,7 +508,10 @@ mod tests {
             state.step_selector(&config, None, 1); // 0.5 s a stroke
             let before = state.position(2);
             state.update(&config, &FRONT, 0.02);
-            assert!((state.position(2) - before - 0.02 / stroke).abs() < 1e-7, "{drive:?}");
+            assert!(
+                (state.position(2) - before - 0.02 / stroke).abs() < 1e-7,
+                "{drive:?}"
+            );
         }
     }
 
@@ -495,7 +519,10 @@ mod tests {
     fn wipers_of_their_own_switches_work_each_by_its_switch() {
         let (config, mut state) = wipers(WiperDrive::Pneumatic, WiperControl::Single);
         state.step_selector(&config, Some(0), 2);
-        assert_eq!((state.selector_of(&config, 0), state.selector_of(&config, 1)), (2, 0));
+        assert_eq!(
+            (state.selector_of(&config, 0), state.selector_of(&config, 1)),
+            (2, 0)
+        );
         let nobody = WiperSupply {
             cab: 0,
             battery_on: false,
@@ -548,7 +575,11 @@ mod tests {
             state.step_selector(&config, None, -3);
             state.cut_off[1] = false;
             run(&config, &mut state, &FRONT, 3.0, 0.02);
-            let parked = if drive == WiperDrive::Pneumatic { stopped } else { 0.0 };
+            let parked = if drive == WiperDrive::Pneumatic {
+                stopped
+            } else {
+                0.0
+            };
             assert_eq!(state.position(1), parked);
         }
     }

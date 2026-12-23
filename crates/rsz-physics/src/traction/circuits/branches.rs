@@ -100,7 +100,9 @@ fn solve_voltage(emf: f64, brush_drop: f64, resistance: f64, a: &mut [f64], b: &
 
 /// The share of the current in the field at the stage, with the field at the temperature.
 fn share(config: &BranchedMotors, stage: i32, temperature: f64) -> f64 {
-    let stage = usize::try_from(stage).unwrap_or(0).min(config.field_share.len() - 1);
+    let stage = usize::try_from(stage)
+        .unwrap_or(0)
+        .min(config.field_share.len() - 1);
     let shunt = config.shunt_resistance[stage];
     if stage > 0 && shunt > 0.0 {
         // the shunt (fechral, its resistance all but steady with the heat) and the copper of the field in parallel
@@ -154,8 +156,7 @@ impl TractionCircuitState {
         if dt <= 0.0 {
             return;
         }
-        let generator_resistance =
-            copper(config.generator_resistance, 20.0, self.generator_temperature);
+        let generator_resistance = copper(config.generator_resistance, 20.0, self.generator_temperature);
         // each closed branch: I_new = a U + b, its electromotive force linearised in the current
         let (mut a, mut b) = ([0.0; MAX_MOTORS], [0.0; MAX_MOTORS]);
         for motor in 0..count {
@@ -217,7 +218,10 @@ impl TractionCircuitState {
             return;
         }
         let mut bridge = 0.0;
-        let pairs = self.currents.chunks_exact(2).zip(self.temperatures.chunks_exact(2));
+        let pairs = self
+            .currents
+            .chunks_exact(2)
+            .zip(self.temperatures.chunks_exact(2));
         for ((currents, temperatures), closed) in pairs.zip(closed.chunks_exact(2)) {
             // a pair with a branch open, running on part of the motors, has no bridge
             if closed.contains(&false) {
@@ -262,7 +266,11 @@ impl TractionCircuitState {
             return 0.0;
         }
         let rpm = omega * 60.0 / TWO_PI;
-        let ratio = if config.generator_rpm > 0.0 { rpm / config.generator_rpm } else { 0.0 };
+        let ratio = if config.generator_rpm > 0.0 {
+            rpm / config.generator_rpm
+        } else {
+            0.0
+        };
         let force = self.emf / 500.0;
         let constant = config.generator_constant_loss * math::pow(ratio, 1.5) * (0.4 + 0.6 * force * force)
             + 0.005 * max(self.voltage * self.current, 0.0);

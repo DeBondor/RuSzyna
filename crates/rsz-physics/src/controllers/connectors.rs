@@ -19,7 +19,9 @@ const CYLINDER_LIMIT: f64 = 2.0;
 /// Whether the line contactors may be closed (`MotorConnectorsCheck`): the brakes are off, the line breaker is closed, no relay
 /// tripped, the reverser is set and the interlock of the definition is released.
 pub fn motor_connectors_check(turn: &mut Turn<'_, '_>) -> bool {
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let switch = &definition.fiz.engine.pressure_switch;
     let relays = &mut state.traction.main.relays;
     update_pressure_switch(
@@ -71,7 +73,8 @@ pub fn main_circuit_lamps_enabled(definition: &VehicleDefinition, state: &Vehicl
 /// start can be made, so it goes out with the start cut off; on a diesel-electric one it only tells that they are open.
 pub fn line_contactors_lamp_lit(definition: &VehicleDefinition, state: &VehicleState) -> bool {
     let open = !state.traction.main.contactors.closed;
-    open && (definition.engine() == EngineKind::DieselElectric || main_circuit_lamps_enabled(definition, state))
+    open && (definition.engine() == EngineKind::DieselElectric
+        || main_circuit_lamps_enabled(definition, state))
 }
 
 /// Whether the pneumatic louvres of the motor fans are still closed, the main reservoir short of the air which opens them

@@ -51,50 +51,92 @@ macro_rules! ends {
 /// What the controllers and the speed control keep.
 const CONTROLLERS: &[Column] = &[
     ("mainCtrlPos", |v| f64::from(v.state.controllers.main)),
-    ("MainCtrlActualPos", |v| f64::from(v.state.controllers.main_actual)),
+    ("MainCtrlActualPos", |v| {
+        f64::from(v.state.controllers.main_actual)
+    }),
     ("scndCtrlPos", |v| f64::from(v.state.controllers.second)),
-    ("ScndCtrlActualPos", |v| f64::from(v.state.controllers.second_actual)),
+    ("ScndCtrlActualPos", |v| {
+        f64::from(v.state.controllers.second_actual)
+    }),
     ("DirActive", |v| f64::from(v.state.controllers.direction)),
-    ("DirAbsolute", |v| f64::from(v.state.controllers.direction_absolute)),
+    ("DirAbsolute", |v| {
+        f64::from(v.state.controllers.direction_absolute)
+    }),
     ("delayCtrlFlag", |v| flag(v.state.controllers.waits_on_first)),
     ("autoRelayFlag", |v| flag(v.state.controllers.auto_relay)),
     ("anPos", |v| v.state.controllers.analog),
     ("eimic", |v| v.state.controllers.integrated.demand),
     ("eimicReal", |v| v.state.controllers.integrated.effective),
     ("eimicAnalog", |v| v.state.controllers.integrated.analog),
-    ("eimic_step_progress", |v| v.state.controllers.integrated.step_progress),
+    ("eimic_step_progress", |v| {
+        v.state.controllers.integrated.step_progress
+    }),
     ("eim_localbrake", |v| v.state.controllers.integrated.local_brake),
     ("eimicSpeedCtrlValue", |v| v.state.controllers.speed_control.limit),
-    ("eimicSpeedCtrlIntegral", |v| v.state.controllers.speed_control.integral),
+    ("eimicSpeedCtrlIntegral", |v| {
+        v.state.controllers.speed_control.integral
+    }),
     ("SpeedCtrlValue", |v| v.state.controllers.speed_control.speed),
     ("SpeedCtrlTimer", |v| v.state.controllers.speed_control.timer),
     ("newSpeed", |v| v.state.controllers.speed_control.new_speed),
-    ("SpeedCtrlUnit.IsActive", |v| flag(v.state.controllers.speed_control.active)),
-    ("SpeedCtrlUnit.Start", |v| flag(v.state.controllers.speed_control.starting)),
-    ("SpeedCtrlUnit.ManualStateOverride", |v| flag(v.state.controllers.speed_control.manual_override)),
+    ("SpeedCtrlUnit.IsActive", |v| {
+        flag(v.state.controllers.speed_control.active)
+    }),
+    ("SpeedCtrlUnit.Start", |v| {
+        flag(v.state.controllers.speed_control.starting)
+    }),
+    ("SpeedCtrlUnit.ManualStateOverride", |v| {
+        flag(v.state.controllers.speed_control.manual_override)
+    }),
     ("SpeedCtrlUnit.BrakeInterventionBraking", |v| {
         flag(v.state.controllers.speed_control.intervention_braking)
     }),
     ("SpeedCtrlUnit.BrakeInterventionUnbraking", |v| {
         flag(v.state.controllers.speed_control.intervention_releasing)
     }),
-    ("SpeedCtrlUnit.Standby", |v| flag(v.state.controllers.speed_control.standby)),
-    ("SpeedCtrlUnit.Parking", |v| flag(v.state.controllers.speed_control.parking)),
-    ("SpeedCtrlUnit.DesiredVelocity", |v| v.state.controllers.speed_control.desired_speed),
-    ("SpeedCtrlUnit.DesiredPower", |v| v.state.controllers.speed_control.desired_power),
-    ("motorDisconnector.on", |v| flag(v.state.controllers.disconnector.on)),
+    ("SpeedCtrlUnit.Standby", |v| {
+        flag(v.state.controllers.speed_control.standby)
+    }),
+    ("SpeedCtrlUnit.Parking", |v| {
+        flag(v.state.controllers.speed_control.parking)
+    }),
+    ("SpeedCtrlUnit.DesiredVelocity", |v| {
+        v.state.controllers.speed_control.desired_speed
+    }),
+    ("SpeedCtrlUnit.DesiredPower", |v| {
+        v.state.controllers.speed_control.desired_power
+    }),
+    ("motorDisconnector.on", |v| {
+        flag(v.state.controllers.disconnector.on)
+    }),
 ];
 
 /// The main circuit, and what the traction makes of it.
 const MAIN_CIRCUIT: &[Column] = &[
-    ("lineBreaker.closed", |v| flag(v.state.traction.main.line_breaker.closed)),
-    ("lineBreaker.initCountdown", |v| v.state.traction.main.line_breaker.init_countdown),
-    ("lineContactors.closed", |v| flag(v.state.traction.main.contactors.closed)),
-    ("lineContactors.lastSwitchTime", |v| v.state.traction.main.contactors.since_switch),
-    ("protection.noVoltage", |v| flag(v.state.traction.main.relays.undervoltage_holds)),
-    ("protection.overvoltage", |v| flag(v.state.traction.main.relays.overvoltage_holds)),
-    ("protection.ground", |v| flag(v.state.traction.main.relays.ground_holds)),
-    ("protection.pressureSwitch", |v| flag(v.state.traction.main.relays.pressure_switch)),
+    ("lineBreaker.closed", |v| {
+        flag(v.state.traction.main.line_breaker.closed)
+    }),
+    ("lineBreaker.initCountdown", |v| {
+        v.state.traction.main.line_breaker.init_countdown
+    }),
+    ("lineContactors.closed", |v| {
+        flag(v.state.traction.main.contactors.closed)
+    }),
+    ("lineContactors.lastSwitchTime", |v| {
+        v.state.traction.main.contactors.since_switch
+    }),
+    ("protection.noVoltage", |v| {
+        flag(v.state.traction.main.relays.undervoltage_holds)
+    }),
+    ("protection.overvoltage", |v| {
+        flag(v.state.traction.main.relays.overvoltage_holds)
+    }),
+    ("protection.ground", |v| {
+        flag(v.state.traction.main.relays.ground_holds)
+    }),
+    ("protection.pressureSwitch", |v| {
+        flag(v.state.traction.main.relays.pressure_switch)
+    }),
     ("Itot", |v| v.state.traction.total_current),
     ("TotalCurrent", |v| v.state.traction.line_current),
     ("Im", |v| v.state.traction.motor_current),
@@ -102,54 +144,128 @@ const MAIN_CIRCUIT: &[Column] = &[
     ("EngineVoltage", |v| v.state.traction.engine_voltage),
     ("enrot", |v| v.state.traction.revolutions),
     ("Vel", |v| v.state.body.speed),
-    ("brakes.cylinderPressure", |v| v.state.air.brakes.cylinder_pressure),
-    ("brakes.handBrakePosition", |v| f64::from(v.state.air.brakes.levers.hand_brake)),
+    ("brakes.cylinderPressure", |v| {
+        v.state.air.brakes.cylinder_pressure
+    }),
+    ("brakes.handBrakePosition", |v| {
+        f64::from(v.state.air.brakes.levers.hand_brake)
+    }),
 ];
 
 /// The low voltage, the converter, the pantographs, the heating and the lights.
 const ELECTRICS: &[Column] = &[
-    ("lowVoltage.batteryOn", |v| flag(v.state.electrics.low_voltage.battery_on)),
-    ("lowVoltage.batteryVoltage", |v| v.state.electrics.low_voltage.battery_voltage),
-    ("lowVoltage.power110vAvailable", |v| flag(v.state.electrics.low_voltage.power_110v)),
-    ("lowVoltage.power24vAvailable", |v| flag(v.state.electrics.low_voltage.power_24v)),
-    ("lowVoltage.power24vVoltage", |v| v.state.electrics.low_voltage.voltage_24v),
+    ("lowVoltage.batteryOn", |v| {
+        flag(v.state.electrics.low_voltage.battery_on)
+    }),
+    ("lowVoltage.batteryVoltage", |v| {
+        v.state.electrics.low_voltage.battery_voltage
+    }),
+    ("lowVoltage.power110vAvailable", |v| {
+        flag(v.state.electrics.low_voltage.power_110v)
+    }),
+    ("lowVoltage.power24vAvailable", |v| {
+        flag(v.state.electrics.low_voltage.power_24v)
+    }),
+    ("lowVoltage.power24vVoltage", |v| {
+        v.state.electrics.low_voltage.voltage_24v
+    }),
     ("trainHeating.on", |v| flag(v.state.electrics.heating.on)),
     ("trainHeating.allow", |v| flag(v.state.electrics.heating.allowed)),
     ("converter.allow", |v| flag(v.state.electrics.converter.allowed)),
-    ("converter.allowLocal", |v| flag(v.state.electrics.converter.allowed_locally)),
+    ("converter.allowLocal", |v| {
+        flag(v.state.electrics.converter.allowed_locally)
+    }),
     ("converter.running", |v| flag(v.state.electrics.converter.running)),
-    ("converter.overloaded", |v| flag(v.state.electrics.converter.overloaded)),
-    ("converter.startDelayTimer", |v| v.state.electrics.converter.start_delay),
-    ("pantographCircuit.frontVoltage", |v| v.state.electrics.pantograph_circuit.voltage[End::Front]),
-    ("pantographCircuit.rearVoltage", |v| v.state.electrics.pantograph_circuit.voltage[End::Rear]),
-    ("pantographCircuit.supplyVoltage", |v| v.state.electrics.pantograph_circuit.supply_voltage),
-    ("pantographCircuit.allDown", |v| flag(v.state.electrics.pantograph_circuit.all_down)),
-    ("pantographAir.valve.is_enabled", |v| flag(v.state.electrics.pantograph_air.valve.enabled)),
-    ("pantographAir.valve.is_disabled", |v| flag(v.state.electrics.pantograph_air.valve.disabled)),
-    ("pantographAir.valve.is_active", |v| flag(v.state.electrics.pantograph_air.valve.active)),
-    ("pantographAir.volume", |v| v.state.electrics.pantograph_air.volume),
-    ("pantographAir.pressure", |v| v.state.electrics.pantograph_air.pressure),
-    ("pantographAir.compressorRunning", |v| flag(v.state.electrics.pantograph_air.compressor_running)),
+    ("converter.overloaded", |v| {
+        flag(v.state.electrics.converter.overloaded)
+    }),
+    ("converter.startDelayTimer", |v| {
+        v.state.electrics.converter.start_delay
+    }),
+    ("pantographCircuit.frontVoltage", |v| {
+        v.state.electrics.pantograph_circuit.voltage[End::Front]
+    }),
+    ("pantographCircuit.rearVoltage", |v| {
+        v.state.electrics.pantograph_circuit.voltage[End::Rear]
+    }),
+    ("pantographCircuit.supplyVoltage", |v| {
+        v.state.electrics.pantograph_circuit.supply_voltage
+    }),
+    ("pantographCircuit.allDown", |v| {
+        flag(v.state.electrics.pantograph_circuit.all_down)
+    }),
+    ("pantographAir.valve.is_enabled", |v| {
+        flag(v.state.electrics.pantograph_air.valve.enabled)
+    }),
+    ("pantographAir.valve.is_disabled", |v| {
+        flag(v.state.electrics.pantograph_air.valve.disabled)
+    }),
+    ("pantographAir.valve.is_active", |v| {
+        flag(v.state.electrics.pantograph_air.valve.active)
+    }),
+    ("pantographAir.volume", |v| {
+        v.state.electrics.pantograph_air.volume
+    }),
+    ("pantographAir.pressure", |v| {
+        v.state.electrics.pantograph_air.pressure
+    }),
+    ("pantographAir.compressorRunning", |v| {
+        flag(v.state.electrics.pantograph_air.compressor_running)
+    }),
     ("pantographAir.connectedToMainReservoir", |v| {
         flag(v.state.electrics.pantograph_air.connected_to_main)
     }),
-    ("pantographAir.pressureSwitchActive", |v| flag(v.state.electrics.pantograph_air.pressure_switch)),
-    ("pantographAir.pressureLockActive", |v| flag(v.state.electrics.pantograph_air.pressure_lock)),
-    ("PowerCircuits.0.first", |v| circuit(v, |v| &v.state.electrics.circuits.v24).0),
-    ("PowerCircuits.0.second", |v| circuit(v, |v| &v.state.electrics.circuits.v24).1),
-    ("PowerCircuits.1.first", |v| circuit(v, |v| &v.state.electrics.circuits.v110).0),
-    ("PowerCircuits.1.second", |v| circuit(v, |v| &v.state.electrics.circuits.v110).1),
-    ("PowerCircuits.2.first", |v| circuit(v, |v| &v.state.electrics.circuits.v3x400).0),
-    ("PowerCircuits.2.second", |v| circuit(v, |v| &v.state.electrics.circuits.v3x400).1),
-    ("PowerCircuits.3.first", |v| circuit(v, |v| &v.state.electrics.circuits.high).0),
-    ("PowerCircuits.3.second", |v| circuit(v, |v| &v.state.electrics.circuits.high).1),
-    ("CompartmentLights.is_enabled", |v| flag(v.state.electrics.lights.compartments.enabled)),
-    ("CompartmentLights.is_disabled", |v| flag(v.state.electrics.lights.compartments.disabled)),
-    ("CompartmentLights.is_active", |v| flag(v.state.electrics.lights.compartments.active)),
-    ("CompartmentLights.dimming", |v| single(v.state.electrics.lights.compartment_dimming)),
-    ("CompartmentLights.intensity", |v| single(v.state.electrics.lights.compartment_intensity)),
-    ("modernDimmerPosition", |v| f64::from(v.state.electrics.lights.dimmer)),
-    ("air.compressor.running", |v| flag(v.state.air.supply.compressor.running)),
+    ("pantographAir.pressureSwitchActive", |v| {
+        flag(v.state.electrics.pantograph_air.pressure_switch)
+    }),
+    ("pantographAir.pressureLockActive", |v| {
+        flag(v.state.electrics.pantograph_air.pressure_lock)
+    }),
+    ("PowerCircuits.0.first", |v| {
+        circuit(v, |v| &v.state.electrics.circuits.v24).0
+    }),
+    ("PowerCircuits.0.second", |v| {
+        circuit(v, |v| &v.state.electrics.circuits.v24).1
+    }),
+    ("PowerCircuits.1.first", |v| {
+        circuit(v, |v| &v.state.electrics.circuits.v110).0
+    }),
+    ("PowerCircuits.1.second", |v| {
+        circuit(v, |v| &v.state.electrics.circuits.v110).1
+    }),
+    ("PowerCircuits.2.first", |v| {
+        circuit(v, |v| &v.state.electrics.circuits.v3x400).0
+    }),
+    ("PowerCircuits.2.second", |v| {
+        circuit(v, |v| &v.state.electrics.circuits.v3x400).1
+    }),
+    ("PowerCircuits.3.first", |v| {
+        circuit(v, |v| &v.state.electrics.circuits.high).0
+    }),
+    ("PowerCircuits.3.second", |v| {
+        circuit(v, |v| &v.state.electrics.circuits.high).1
+    }),
+    ("CompartmentLights.is_enabled", |v| {
+        flag(v.state.electrics.lights.compartments.enabled)
+    }),
+    ("CompartmentLights.is_disabled", |v| {
+        flag(v.state.electrics.lights.compartments.disabled)
+    }),
+    ("CompartmentLights.is_active", |v| {
+        flag(v.state.electrics.lights.compartments.active)
+    }),
+    ("CompartmentLights.dimming", |v| {
+        single(v.state.electrics.lights.compartment_dimming)
+    }),
+    ("CompartmentLights.intensity", |v| {
+        single(v.state.electrics.lights.compartment_intensity)
+    }),
+    ("modernDimmerPosition", |v| {
+        f64::from(v.state.electrics.lights.dimmer)
+    }),
+    ("air.compressor.running", |v| {
+        flag(v.state.air.supply.compressor.running)
+    }),
 ];
 
 /// What every vehicle has at both ends.

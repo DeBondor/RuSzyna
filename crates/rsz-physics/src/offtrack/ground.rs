@@ -50,7 +50,11 @@ fn height_in(triangle: &Triangle, x: f64, z: f64) -> Option<f64> {
 
 /// The index of the cell a place lies in, held within them.
 fn index_of(place: f64, from: f64, cell: f64, count: usize) -> usize {
-    clamp(((place - from) / cell).floor(), 0.0, count.saturating_sub(1) as f64) as usize
+    clamp(
+        ((place - from) / cell).floor(),
+        0.0,
+        count.saturating_sub(1) as f64,
+    ) as usize
 }
 
 impl MeshGround {
@@ -113,7 +117,10 @@ impl MeshGround {
     }
 
     /// The columns and the rows of the cells a triangle reaches into.
-    fn reach(&self, corners: &Triangle) -> (std::ops::RangeInclusive<usize>, std::ops::RangeInclusive<usize>) {
+    fn reach(
+        &self,
+        corners: &Triangle,
+    ) -> (std::ops::RangeInclusive<usize>, std::ops::RangeInclusive<usize>) {
         let (least, most) = bounds(corners);
         let column = |x| index_of(x, self.min.x, self.cell, self.columns);
         let row = |z| index_of(z, self.min.y, self.cell, self.rows);

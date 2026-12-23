@@ -15,14 +15,17 @@ use crate::traction::circuits::CircuitView;
 const WITH_MOTORS: f64 = 0.01;
 
 fn vehicle<'t>(turn: &'t Turn<'_, '_>, id: VehicleId) -> Option<(&'t VehicleDefinition, &'t VehicleState)> {
-    turn.other(id).map(|vehicle| (&**vehicle.definition(), &vehicle.state))
+    turn.other(id)
+        .map(|vehicle| (&**vehicle.definition(), &vehicle.state))
 }
 
 /// The vehicle with motors joined with an end of another one by the control cable.
 fn powered_neighbour(turn: &Turn<'_, '_>, of: VehicleId, end: End) -> Option<VehicleId> {
     let (_, state) = vehicle(turn, of)?;
     let coupler = &state.couplers[end];
-    let next = coupler.coupled.filter(|_| coupler.couplings.has(Couplings::CONTROL))?;
+    let next = coupler
+        .coupled
+        .filter(|_| coupler.couplings.has(Couplings::CONTROL))?;
     let (definition, _) = vehicle(turn, next.vehicle)?;
     (definition.power() > WITH_MOTORS).then_some(next.vehicle)
 }
@@ -99,9 +102,7 @@ fn branch_current(definition: &VehicleDefinition, state: &VehicleState, ammeter:
 /// The revolutions of the engine a tachometer of the cab shows \[1/s\]: 1 of this vehicle, 2 of the next one, 3 of the one
 /// behind it (`ShowEngineRotation`).
 pub fn show_engine_rotation(turn: &Turn<'_, '_>, tachometer: i32) -> f64 {
-    let revolutions = |id: VehicleId| {
-        vehicle(turn, id).map(|(_, state)| state.traction.revolutions.abs())
-    };
+    let revolutions = |id: VehicleId| vehicle(turn, id).map(|(_, state)| state.traction.revolutions.abs());
     let id = turn.id();
     let found = match tachometer {
         1 => revolutions(id),

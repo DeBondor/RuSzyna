@@ -12,7 +12,9 @@ use rsz_brakes::{BrakeDelays, HandlePosition};
 use rsz_core::{End, VehicleId};
 use rsz_physics::air::state::{AirState, BrakeState};
 use rsz_physics::rig::Rig;
-use rsz_physics::{Driver, FrameTime, Placement, Settings, Turn, Vehicle, VehicleCommand, VehicleDefinition, VehicleState};
+use rsz_physics::{
+    Driver, FrameTime, Placement, Settings, Turn, Vehicle, VehicleCommand, VehicleDefinition, VehicleState,
+};
 use rsz_text::{Diagnostics, FileBytes, Files};
 use rsz_vehicle_def::fiz::{Couplings, LocalBrakeKind, read_fiz};
 
@@ -55,7 +57,11 @@ impl Text {
             let mut words = line.split_whitespace();
             let name = words.next().unwrap_or_default().to_owned();
             let keys = words.filter_map(|word| word.split_once('='));
-            (name, keys.map(|(key, value)| (key.to_owned(), value.to_owned())).collect())
+            (
+                name,
+                keys.map(|(key, value)| (key.to_owned(), value.to_owned()))
+                    .collect(),
+            )
         };
         Self(lines.iter().map(section).collect())
     }
@@ -123,13 +129,22 @@ impl Files for Changed<'_> {
         for line in &mut lines {
             for (section, key, value) in self.changes {
                 if line.trim_start().starts_with(section) {
-                    let words = line.split_whitespace().filter(|word| !word.starts_with(&format!("{key}=")));
-                    *line = words.chain([format!("{key}={value}").as_str()]).collect::<Vec<_>>().join(" ");
+                    let words = line
+                        .split_whitespace()
+                        .filter(|word| !word.starts_with(&format!("{key}=")));
+                    *line = words
+                        .chain([format!("{key}={value}").as_str()])
+                        .collect::<Vec<_>>()
+                        .join(" ");
                     self.done.set(self.done.get() + 1);
                 }
             }
         }
-        let bytes = lines.join("\n").chars().map(|letter| letter as u8).collect::<Vec<u8>>();
+        let bytes = lines
+            .join("\n")
+            .chars()
+            .map(|letter| letter as u8)
+            .collect::<Vec<u8>>();
         Ok(FileBytes::new(bytes))
     }
 }
@@ -192,7 +207,13 @@ impl Train {
 
     /// Puts a vehicle down behind the last one and joins it, with a driver in a cab (1 the front one) or nobody (0). One with a
     /// speed is ready to depart, and a driver keeps one on standby on its independent brake.
-    pub fn add(&mut self, definition: Arc<VehicleDefinition>, cab: i32, couplings: Couplings, speed: f64) -> usize {
+    pub fn add(
+        &mut self,
+        definition: Arc<VehicleDefinition>,
+        cab: i32,
+        couplings: Couplings,
+        speed: f64,
+    ) -> usize {
         self.add_apart(definition, cab, couplings, speed, 0.0)
     }
 
@@ -213,7 +234,9 @@ impl Train {
             ready,
             ..Placement::default()
         };
-        let id = self.rig.add(&format!("test{index}"), definition, &placement, gap, false);
+        let id = self
+            .rig
+            .add(&format!("test{index}"), definition, &placement, gap, false);
         self.ids.push(id);
         if cab != 0 {
             let driver = Driver {
@@ -226,7 +249,11 @@ impl Train {
             assert!(self.rig.join_last(couplings));
         }
         // what comes after the vehicle is put down in the original (TDynamicObject::Init)
-        let position = if ready && cab != 0 { HandlePosition::Running } else { HandlePosition::CutOff };
+        let position = if ready && cab != 0 {
+            HandlePosition::Running
+        } else {
+            HandlePosition::CutOff
+        };
         let position = self.position(index, position).floor();
         let driven = ready && cab != 0 && speed < 1.0;
         let local = self.vehicle(index).definition().fiz.brakes.local;
@@ -258,7 +285,13 @@ impl Train {
 
     pub fn step(&mut self) {
         for (&index, &pressure) in &self.pipes {
-            self.rig.vehicle_mut(self.ids[index]).state.air.brake_pipe.reservoir.fill(pressure);
+            self.rig
+                .vehicle_mut(self.ids[index])
+                .state
+                .air
+                .brake_pipe
+                .reservoir
+                .fill(pressure);
         }
         for (&index, &pressure) in &self.reservoirs {
             let vehicle = self.rig.vehicle_mut(self.ids[index]);

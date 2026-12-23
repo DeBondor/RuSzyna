@@ -61,8 +61,7 @@ pub(super) fn increase(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
         moved = traction::dynamic_brake_switch(turn, false) == Ok(true);
     } else if control.second_positions > 0
         && cab
-        && !(et42
-            && (high_threshold || (braking && positions::power_position(definition, state) > 0)))
+        && !(et42 && (high_threshold || (braking && positions::power_position(definition, state) > 0)))
         && second < control.second_positions
         && !control.coupled
         && !positions::is_second_locked(definition, state)
@@ -86,7 +85,9 @@ pub(super) fn increase(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
         return false;
     }
 
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let control = &definition.fiz.control;
     let delays = positions::delays(definition, state);
     let contactors = &mut state.traction.main.contactors;
@@ -152,7 +153,9 @@ pub(super) fn decrease(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
         return false;
     }
 
-    let Own { definition, state, .. } = turn.own();
+    let Own {
+        definition, state, ..
+    } = turn.own();
     let control = &definition.fiz.control;
     let delays = positions::delays(definition, state);
     let contactors = &mut state.traction.main.contactors;

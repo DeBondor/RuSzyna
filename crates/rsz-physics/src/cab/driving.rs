@@ -7,10 +7,10 @@ use rsz_core::End;
 use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, EngineKind, HornSupply, TrainKind};
 
 use crate::air::{self, levers};
+use crate::commands::CommandResult;
 use crate::commands::relay::send_ctrl_to_next;
 use crate::commands::run::done;
 use crate::commands::wire::WireCommand;
-use crate::commands::CommandResult;
 use crate::controllers::positions;
 use crate::definition::VehicleDefinition;
 use crate::doors;
@@ -176,7 +176,13 @@ pub fn cab_deactivisation(turn: &mut Turn<'_, '_>, enforce: bool) -> CommandResu
     state.security.protection.security.set_enabled(false);
     // no cab is active any more: away from the crew
     let occupied = f64::from(state.cab.occupied);
-    send_ctrl_to_next(turn, WireCommand::CabActivation, 0.0, occupied, Couplings::CONTROL);
+    send_ctrl_to_next(
+        turn,
+        WireCommand::CabActivation,
+        0.0,
+        occupied,
+        Couplings::CONTROL,
+    );
     Ok(true)
 }
 
@@ -237,8 +243,9 @@ pub fn horns_supplied(definition: &VehicleDefinition, state: &VehicleState, aske
         }
         // a vehicle without a main reservoir of its own takes the air from the main pipe, one without either (a road vehicle,
         // say) has no air to check
-        let has_main_pipe =
-            End::BOTH.into_iter().any(|end| definition.fiz.couplers[end].allowed.has(Couplings::MAIN_HOSE));
+        let has_main_pipe = End::BOTH
+            .into_iter()
+            .any(|end| definition.fiz.couplers[end].allowed.has(Couplings::MAIN_HOSE));
         !has_main_pipe || state.air.main_pipe.pressure >= HORN_MIN_PRESSURE
     };
     let control = &definition.fiz.control;
