@@ -2,8 +2,9 @@
 //! Reads the files of a real installation, whose folder is in `RSZ_MASZYNA_DIR`.
 
 use rsz_input::{
-    AxisBinding, ButtonBinding, Context, InputConfig, KeyboardIni, PadConfig, PadMap, read_desk_settings,
-    read_gamepad_ini, read_mouse_ini, read_uart_ini,
+    AxisBinding, ButtonBinding, Command, Context, InputConfig, KeyLayout, KeyboardFile, KeyboardIni,
+    PadConfig, PadMap, read_desk_settings, read_gamepad_ini, read_head_settings, read_motion_settings,
+    read_mouse_ini, read_uart_ini,
 };
 use std::path::PathBuf;
 
@@ -56,6 +57,56 @@ fn the_keyboard_file_is_read_whole() {
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
+fn the_keyboard_file_is_changed_in_place() {
+    let Some(bytes) = file("eu07_input-keyboard.ini") else {
+        return;
+    };
+    let lines = |bytes: &[u8]| -> Vec<Vec<u8>> { bytes.split(|b| *b == b'\n').map(<[u8]>::to_vec).collect() };
+    let mut file = KeyboardFile::read(&bytes).unwrap();
+    assert_eq!(file.to_bytes(), bytes);
+    let before = lines(&bytes);
+
+    file.set(Command::BatteryToggle, Some("ctrl+shift+f11".parse().unwrap()))
+        .unwrap();
+    let after = lines(&file.to_bytes());
+    let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert_eq!((after.len(), changed), (before.len(), 1));
+
+    // the keys of the player as RuSzyna has them, then those for a laptop
+    let mut config = InputConfig::default();
+    KeyboardIni::read(&bytes).apply(config.keys_mut(Context::Driving));
+    for (name, map) in [
+        ("own", config.keys(Context::Driving).clone()),
+        ("laptop", KeyLayout::Laptop.keys(Context::Driving)),
+    ] {
+        let mut file = KeyboardFile::read(&bytes).unwrap();
+        let warnings = file.update(&map);
+        let after = lines(&file.to_bytes());
+        let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+        eprintln!(
+            "{name}: {changed} of {} lines changed, {} added, {} warnings",
+            before.len(),
+            after.len() - before.len(),
+            warnings.len()
+        );
+        let mut back = InputConfig::default();
+        file.bindings().apply(back.keys_mut(Context::Driving));
+        let keys = back.keys(Context::Driving);
+        for command in Command::ALL {
+            let wheel = |c: &&rsz_input::Chord| !c.key.is_wheel();
+            let (mine, theirs) = (map.chords(*command), keys.chords(*command));
+            assert_eq!(
+                mine.iter().find(wheel),
+                theirs.iter().find(wheel),
+                "{name}: {}",
+                command.name()
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
 fn the_files_of_the_other_devices_are_read() {
     let mut config = InputConfig::default();
     if let Some(bytes) = file("eu07_input-mouse.ini") {
@@ -87,6 +138,16 @@ fn the_files_of_the_other_devices_are_read() {
         eprintln!("desk enabled: {}", desk.enabled);
         assert_eq!(warnings, []);
         config.desk = desk;
+        let (head, warnings) = read_head_settings(&bytes);
+        assert_eq!(warnings, []);
+        let (motion, warnings) = read_motion_settings(&bytes);
+        assert_eq!(warnings, []);
+        eprintln!(
+            "head tracking: {}, motion platform at \"{}\"",
+            head.enabled, motion.address
+        );
+        assert!(!motion.enabled);
+        (config.head, config.motion) = (head, motion);
     }
     if let Some(bytes) = file("eu07_input-uart.ini") {
         let (pins, warnings) = read_uart_ini(&bytes);

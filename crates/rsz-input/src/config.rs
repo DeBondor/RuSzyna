@@ -2,6 +2,8 @@
 //! Everything the player can set about the devices, and the TOML file it is kept in.
 //!
 //! ```toml
+//! layout = "laptop"             # the keys to start from; "standard" if left out
+//!
 //! [common.keys]                 # at the controls and on foot
 //! map = "f9"
 //!
@@ -39,20 +41,40 @@
 //! [[desk.switch]]
 //! pin = 7
 //! impulse = "alerteracknowledge"
+//!
+//! [head_tracking]
+//! enabled = true
+//! source = "opentrack"          # or "joystick", with `device`, `movement_axes` and `rotation_axes`
+//! port = 4242
+//! from_network = false          # hears only this computer
+//! smoothing = 0.05
+//! rotation_scale = [1.5, 1, 1]  # yaw, pitch and roll
+//!
+//! [motion]                      # a moving seat
+//! enabled = true
+//! protocol = "udp"
+//! address = "192.168.1.7"
+//! port = 4123
 //! ```
 //!
 //! The file has only what differs from the defaults. A key given in it is taken away from the defaults which have it.
 
+mod extra;
 mod read;
+mod update;
 mod write;
+
+pub use update::UpdateError;
 
 use crate::action::Context;
 use crate::bindings::{KeyMap, Overlap, overlaps};
 use crate::cab_controls::cab_control;
 use crate::command::Command;
-use crate::defaults::default_keys;
 use crate::desk::DeskSettings;
 use crate::gamepad::PadConfig;
+use crate::head::HeadSettings;
+use crate::layout::KeyLayout;
+use crate::motion::MotionSettings;
 use crate::warning::Warning;
 use std::collections::BTreeMap;
 
@@ -80,6 +102,7 @@ impl Default for MouseSettings {
 /// Everything the player can set about the devices.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InputConfig {
+    layout: KeyLayout,
     driving: KeyMap,
     walking: KeyMap,
     /// The mouse.
@@ -90,17 +113,25 @@ pub struct InputConfig {
     pub pads: Vec<PadConfig>,
     /// The desk on a serial port.
     pub desk: DeskSettings,
+    /// Moving the view with the head.
+    pub head: HeadSettings,
+    /// The motion platform.
+    pub motion: MotionSettings,
 }
 
 impl Default for InputConfig {
     fn default() -> Self {
+        let layout = KeyLayout::default();
         Self {
-            driving: default_keys(Context::Driving),
-            walking: default_keys(Context::Walking),
+            layout,
+            driving: layout.keys(Context::Driving),
+            walking: layout.keys(Context::Walking),
             mouse: MouseSettings::default(),
             cab_controls: BTreeMap::new(),
             pads: Vec::new(),
             desk: DeskSettings::default(),
+            head: HeadSettings::default(),
+            motion: MotionSettings::default(),
         }
     }
 }
@@ -114,6 +145,25 @@ impl InputConfig {
     /// The file for these settings. Reading it gives the same settings again.
     pub fn to_toml(&self) -> String {
         write::write(self)
+    }
+
+    /// These settings written into the player's file, which keeps its comments, its order and all entries which still hold.
+    /// Reading the result gives these settings again. A comment is lost only where what it is about goes: inside a list of keys
+    /// which is written anew, or in a `[[pad]]` or `[[desk.switch]]` when those lists change.
+    pub fn update_toml(&self, file: &str) -> Result<String, UpdateError> {
+        update::update(self, file)
+    }
+
+    /// The layout the keys started from.
+    pub fn layout(&self) -> KeyLayout {
+        self.layout
+    }
+
+    /// Starts from another layout: all keys become those of the layout.
+    pub fn set_layout(&mut self, layout: KeyLayout) {
+        self.layout = layout;
+        self.driving = layout.keys(Context::Driving);
+        self.walking = layout.keys(Context::Walking);
     }
 
     /// The keys of a context.

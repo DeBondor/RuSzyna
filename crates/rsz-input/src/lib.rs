@@ -22,7 +22,9 @@
 //! ```
 //!
 //! Nothing here opens a file, a window or a device by itself. Gamepads come from a [`PadSource`] ([`GilrsPads`]) and desks are
-//! reached through [`DeskPorts`] ([`SerialPorts`]), so tests do without either.
+//! reached through [`DeskPorts`] ([`SerialPorts`]), so tests do without either. The network is used only by [`HeadTracking`],
+//! which listens to this computer alone unless told otherwise, and by [`MotionPlatform`], which sends to the address the player
+//! typed. Both are off until the player switches them on.
 
 mod action;
 mod axis;
@@ -40,12 +42,19 @@ mod device_ini;
 mod drag;
 mod event;
 mod gamepad;
+mod head;
 mod input;
 mod key;
+mod key_mapper;
 mod keyboard;
+mod keyboard_file;
 mod keyboard_ini;
+mod layout;
+mod motion;
+mod motion_link;
 mod mouse;
 mod movement;
+mod opentrack;
 mod pads;
 mod scroll;
 mod serial;
@@ -59,23 +68,35 @@ pub use cab::{CabState, UniversalControl};
 pub use cab_controls::{cab_control, cab_control_names};
 pub use capture::{Captured, KeyCapture, PadCapture, PadControl};
 pub use command::{Command, CommandInfo, Group, Mode, Response, Target};
-pub use config::{InputConfig, MouseSettings};
+pub use config::{InputConfig, MouseSettings, UpdateError};
 pub use defaults::{MASZYNA_KEYS, default_keys, default_pad};
 pub use desk::{
     DeskNotice, DeskPort, DeskPorts, DeskSettings, DeskState, DeskTime, GaugeScale, Lamps, MasterLever,
     OUTPUT_FRAME, PinBinding, Range,
 };
 pub use detent::{KeyDetent, LAP_POSITION, MouseDetent};
-pub use device_ini::{read_desk_settings, read_gamepad_ini, read_mouse_ini, read_uart_ini};
+pub use device_ini::{
+    read_desk_settings, read_gamepad_ini, read_head_settings, read_motion_settings, read_mouse_ini,
+    read_uart_ini,
+};
 pub use drag::{DragDirection, toggled};
 pub use event::{ContinuousCommands, InputEvent, Phase};
 pub use gamepad::{
     AxisBinding, AxisLayer, ButtonBinding, PadAxis, PadButton, PadConfig, PadMap, PadSource, PadState,
 };
+pub use head::{HeadAxes, HeadPose, HeadSettings, HeadSource, HeadTracker, HeadTracking};
 pub use input::{Input, Tick};
 pub use key::{Chord, Key, Modifiers, UnknownKey};
+pub use key_mapper::{Answer, KeyChange, KeyMapper, KeyRow, Mapped};
+pub use keyboard_file::{KeyboardFile, KeyboardFileError};
 pub use keyboard_ini::{IniBinding, KeyboardIni};
+pub use layout::KeyLayout;
+pub use motion::{
+    MOTION_PACKET, MotionCalculator, MotionFault, MotionPacket, MotionProtocol, MotionSettings, MotionState,
+};
+pub use motion_link::{MotionError, MotionLink, MotionPlatform, MotionStatus};
 pub use mouse::{MouseButton, PickRequest};
+pub use opentrack::{OPENTRACK_PORT, OpenTrack, decode_opentrack};
 pub use pads::{GilrsPads, PadError};
 pub use serial::{BAUD_RATES, SerialPorts};
 pub use text::{Language, Text};

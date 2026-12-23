@@ -14,7 +14,16 @@ RuSzyna, ported from the input of [MaSzyna](https://github.com/MaSzyna-EU07/masz
 - The mouse on the controls of a cab: clicking, holding, dragging handles.
 - Gamepads by `gilrs`: dead zones, curves, calibration, buttons which change what the sticks do.
 - Desks on a serial port with the protocol of MaSzyna.
-- "Press a key to bind" for the launcher: `KeyCapture`, `PadCapture`, `CalibrationRecorder`.
+- "Press a key to bind" for the launcher: `KeyCapture`, `PadCapture`, `CalibrationRecorder`, and `KeyMapper`, the whole window
+  for changing keys without its picture: the list, the clashes, the question when a key is taken.
+- Named layouts to choose from at the first start: `KeyLayout::ALL`. `Laptop` does without a number pad and has no key twice.
+- Changing files without losing what the player wrote in them: `InputConfig::update_toml` for the settings, `KeyboardFile` for
+  `eu07_input-keyboard.ini`. The latter also takes keys from RuSzyna to MaSzyna.
+- Head tracking from OpenTrack ("UDP over network", port 4242) or a joystick, with smoothing, a dead zone, limits and a middle
+  to set. When the packets stop the view goes back to the middle and returns without a jump. Hears this computer only, unless
+  `from_network` is set.
+- Motion platforms with the packet of MaSzyna, by UDP or TCP, sent from a thread of its own. Off until the player switches it on
+  and types an address.
 
 ## Use
 
@@ -39,6 +48,31 @@ for event in input.poll(tick, &pads.pads(), &cab, desk_state) {
 }
 ```
 
+Beside that, for each picture:
+
+```rust
+let mut head = HeadTracking::new(config.head.clone());
+let pose = head.poll(real_dt, &pads.pads());
+// camera.position += camera.axes * pose.offset; view = pose.rotation().inverse() * view
+
+if config.motion.enabled {
+    let mut platform = MotionPlatform::start(config.motion.clone())?;   // once
+    platform.update(tick, vehicle.as_ref());                            // a MotionState
+}
+```
+
+In the launcher:
+
+```rust
+config.set_layout(KeyLayout::Laptop);
+let mut mapper = KeyMapper::new(config);
+mapper.start(Context::Driving, Command::BatteryToggle, KeyChange::Replace)?;
+if let Some(Mapped::Taken { chord, holders }) = mapper.key(key, pressed) {
+    mapper.answer(Answer::Take);            // or Share, or Leave
+}
+let text = mapper.config().update_toml(&old_text)?;
+```
+
 The application hides the cursor and holds it in place while `is_cursor_grabbed()`, calls `set_context()` when the player sits
 down or stands up, `set_suspended()` while a menu or the chat is open, and `focus_lost()` when the window loses the focus.
 Whoever runs the simulation passes the commands of each player through a `ContinuousCommands`, which keeps brakes moving
@@ -52,10 +86,42 @@ between the press and the release of a key.
 - `alarmchainoff` switches the alarm chain off; there it switches it on.
 - Brake levers of a desk beyond their range count as its end. Pins above 127 are refused.
 
+- The first two packets for a motion platform have no accelerations from positions. There the vehicle seems to come from the
+  origin of the world, which throws the seat about. Packets with a NaN aren't sent. A lost connection is tried again.
+- A motion platform taken over from `eu07.ini` stays off until the player confirms its address.
+
+## The laptop layout
+
+Whatever isn't listed is where it is in MaSzyna: the reverser on D and R, SHP on the space bar, doors on `,` and `.`, lights on Y,
+U and I.
+
+| Keys | |
+|---|---|
+| 1 2 3 4 5 6 | train brake: charging, release, first service, service, full service, emergency |
+| 7 8 | train brake step by step: less, more |
+| 9 0 | independent brake: less, more; quickly with Ctrl+Shift+A and Ctrl+A |
+| - = | controller: less, more; with Ctrl the second controller, with Shift quickly |
+| Backspace | bail off; with Shift the wheel spin brake, with Ctrl the brake handle off |
+| \\ | dynamic brake: more; with Ctrl less, with Shift quickly |
+| K | couple; Shift uncouple, Ctrl and Ctrl+Shift the coupler adapter |
+| Shift+J, Ctrl+J | hand brake: more, less |
+| Ctrl+Shift+N, Ctrl+Shift+M | cab behind, cab in front |
+| Ctrl+, Ctrl+. | radio channel: down, up |
+
+## Kept from MaSzyna although it is wrong
+
+A packet for a motion platform takes the time of one picture for the time since the last packet. With an `interval` longer than a
+picture, accelerations from positions come out several times too large, so the interval is 0 unless the player sets one.
+When the vehicle turns past the south one packet has a huge speed of the yaw.
+
 ## Tests
 
 `cargo test -p rsz-input` opens no device. `cargo test -p rsz-input --test installation -- --ignored --nocapture` reads the
-files of the installation in `RSZ_MASZYNA_DIR`.
+files of the installation in `RSZ_MASZYNA_DIR`. Sockets are only opened on this computer, on ports the system gives.
+
+`tests/reference.rs` compares with `motiontelemetry.cpp` and `headtrack.cpp`, compiled unchanged with stand-ins for the rest of the
+game: the packets to the bit, the head to 1e-6. `tests/reference/generate.cpp` says how to make the numbers. The GLM library is
+not in the sources, so its few functions are written out in `surroundings.h`.
 
 ## Missing
 
@@ -64,7 +130,11 @@ files of the installation in `RSZ_MASZYNA_DIR`.
 - Controllers for virtual reality.
 - The keys and the mouse of the scenery editor, and the keys MaSzyna handles outside its bindings: windows on F1 to F12, camera
   places on Ctrl with a digit, going along the train with `[` and `]`.
-- Writing `eu07_input-*.ini`. Settings are written as TOML only.
+- Writing `eu07_input-mouse.ini`, `-gamepad.ini` and `-uart.ini`.
+- Head tracking with a real OpenTrack and a motion platform with a real seat haven't been tried. The directions of OpenTrack are taken
+  as right, up, back, left, up, left; if one is wrong, a negative number in `movement_scale` or `rotation_scale` turns it.
+- The texts of `HeadTracking::fault` and `MotionStatus::Failed` are in English or in the language of the system.
+- The interface for other programs in place of window messages and ZeroMQ.
 - `include` in the ini files.
 - The repeat rate and delay of the keyboard set in Windows. `mouse.repeat_interval` is set by hand; the delay is 0.25 s.
 - `uartdebug`, the log of all bytes.

@@ -1,25 +1,36 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Writing what differs from the defaults as TOML.
 
-use super::{InputConfig, MouseSettings};
+use super::{InputConfig, MouseSettings, extra};
 use crate::action::{Action, Context};
 use crate::axis::{AxisSettings, Curve, Param};
 use crate::bindings::KeyMap;
 use crate::command::Command;
-use crate::defaults::default_keys;
 use crate::desk::{DeskSettings, GaugeScale, MasterLever, PinBinding, Range};
 use crate::gamepad::{AxisBinding, ButtonBinding, PadConfig, PadMap};
+use crate::head::HeadSettings;
+use crate::key::Chord;
+use crate::layout::KeyLayout;
+use crate::motion::MotionSettings;
 use toml::{Table, Value};
 
 pub(super) fn write(config: &InputConfig) -> String {
+    sections(config, false).to_string()
+}
+
+/// The whole file. With `whole` the settings are there which have their usual values as well, apart from keys and pads.
+pub(super) fn sections(config: &InputConfig, whole: bool) -> Table {
     let mut file = Table::new();
+    if config.layout != KeyLayout::default() || whole {
+        file.insert("layout".into(), config.layout.name().into());
+    }
     for context in Context::ALL {
-        let keys = keys(config.keys(context));
+        let keys = keys(config.keys(context), config.layout);
         if !keys.is_empty() {
             file.insert(context.name().into(), table([("keys", keys.into())]));
         }
     }
-    let mouse = mouse(&config.mouse);
+    let mouse = mouse(&config.mouse, whole);
     if !mouse.is_empty() {
         file.insert("mouse".into(), mouse.into());
     }
@@ -33,18 +44,24 @@ pub(super) fn write(config: &InputConfig) -> String {
     if !config.pads.is_empty() {
         file.insert("pad".into(), list(config.pads.iter().map(pad)));
     }
-    let desk = desk(&config.desk);
+    let desk = desk(&config.desk, whole);
     if !desk.is_empty() {
         file.insert("desk".into(), desk.into());
     }
-    file.to_string()
+    if config.head != HeadSettings::default() || whole {
+        file.insert("head_tracking".into(), extra::write_head(&config.head));
+    }
+    if config.motion != MotionSettings::default() || whole {
+        file.insert("motion".into(), extra::write_motion(&config.motion));
+    }
+    file
 }
 
-fn table<'a>(entries: impl IntoIterator<Item = (&'a str, Value)>) -> Value {
+pub(super) fn table<'a>(entries: impl IntoIterator<Item = (&'a str, Value)>) -> Value {
     Table::from_iter(entries.into_iter().map(|(key, value)| (key.to_owned(), value))).into()
 }
 
-fn list(values: impl IntoIterator<Item = Value>) -> Value {
+pub(super) fn list(values: impl IntoIterator<Item = Value>) -> Value {
     Value::Array(values.into_iter().collect())
 }
 
@@ -56,35 +73,39 @@ fn action(action: Option<Action>) -> Value {
     action.map_or("none", Action::name).into()
 }
 
-fn keys(map: &KeyMap) -> Table {
-    let default = default_keys(map.context());
+/// The value for the keys of an action.
+pub(super) fn chords(chords: &[Chord]) -> Value {
+    match chords {
+        [one] => one.to_string().into(),
+        several => list(several.iter().map(|c| c.to_string().into())),
+    }
+}
+
+fn keys(map: &KeyMap, layout: KeyLayout) -> Table {
+    let default = layout.keys(map.context());
     let mut table = Table::new();
     for action in Action::all() {
-        let chords = map.chords(action);
+        let own = map.chords(action);
         // A key two actions share would be taken from the one not in the file when it is read.
-        let is_shared = chords.iter().any(|chord| map.holders(*chord).len() > 1);
-        if chords == default.chords(action) && !is_shared {
+        let is_shared = own.iter().any(|chord| map.holders(*chord).len() > 1);
+        if own == default.chords(action) && !is_shared {
             continue;
         }
-        let value = match chords {
-            [one] => one.to_string().into(),
-            several => list(several.iter().map(|c| c.to_string().into())),
-        };
-        table.insert(action.name().into(), value);
+        table.insert(action.name().into(), chords(own));
     }
     table
 }
 
-fn mouse(settings: &MouseSettings) -> Table {
+fn mouse(settings: &MouseSettings, whole: bool) -> Table {
     let default = MouseSettings::default();
     let mut table = Table::new();
-    if settings.sensitivity != default.sensitivity {
+    if whole || settings.sensitivity != default.sensitivity {
         table.insert("sensitivity".into(), settings.sensitivity.into());
     }
-    if settings.invert_y != default.invert_y {
+    if whole || settings.invert_y != default.invert_y {
         table.insert("invert_y".into(), settings.invert_y.into());
     }
-    if settings.repeat_interval != default.repeat_interval {
+    if whole || settings.repeat_interval != default.repeat_interval {
         table.insert("repeat_interval".into(), settings.repeat_interval.into());
     }
     table
@@ -184,8 +205,8 @@ fn axis_binding(binding: &AxisBinding) -> Value {
     }
 }
 
-fn desk(settings: &DeskSettings) -> Table {
-    if *settings == DeskSettings::default() {
+fn desk(settings: &DeskSettings, whole: bool) -> Table {
+    if !whole && *settings == DeskSettings::default() {
         return Table::new();
     }
     let s = settings;

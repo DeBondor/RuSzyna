@@ -18,7 +18,7 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 type Key<'a> = Spanned<Cow<'a, str>>;
-type Value<'a> = Spanned<DeValue<'a>>;
+pub(super) type Value<'a> = Spanned<DeValue<'a>>;
 
 /// The largest file read. Written files have a few KiB.
 const LARGEST_FILE: usize = 1 << 20;
@@ -43,6 +43,9 @@ pub(super) fn read(text: &str) -> (InputConfig, Vec<Warning>) {
         reader.warnings.add(line, fault.message());
     }
     let table = table.get_ref();
+    if let Some((_, value)) = find(table, "layout") {
+        reader.layout(value, &mut config);
+    }
     // the keys of one context are put over those of both
     let mut explicit = [Vec::new(), Vec::new()];
     if let Some((_, common)) = find(table, "common") {
@@ -59,7 +62,7 @@ pub(super) fn read(text: &str) -> (InputConfig, Vec<Warning>) {
     let [driving_keys, walking_keys] = &mut explicit;
     for (key, value) in table {
         match key.get_ref().as_ref() {
-            "common" => {}
+            "common" | "layout" => {}
             "driving" => reader.context(value, |reader, keys| {
                 reader.keys(keys, &mut config.driving, driving_keys, true);
             }),
@@ -83,6 +86,8 @@ pub(super) fn read(text: &str) -> (InputConfig, Vec<Warning>) {
                 }
             }
             "desk" => reader.desk(value, &mut config.desk),
+            "head_tracking" => reader.head(value, &mut config.head),
+            "motion" => reader.motion(value, &mut config.motion),
             _ => reader.unknown(key),
         }
     }
@@ -146,7 +151,7 @@ enum Bound {
     None,
 }
 
-struct Reader<'t> {
+pub(super) struct Reader<'t> {
     text: &'t str,
     warnings: Warnings,
 }
@@ -161,7 +166,7 @@ impl Reader<'_> {
         before.iter().filter(|b| **b == b'\n').count() + 1
     }
 
-    fn unexpected(&mut self, value: &Value<'_>, expected: &str) {
+    pub(super) fn unexpected(&mut self, value: &Value<'_>, expected: &str) {
         let line = self.line(&value.span());
         let found = describe(value.get_ref());
         self.warnings
@@ -175,7 +180,7 @@ impl Reader<'_> {
     }
 
     /// Goes through the entries of a table. `read` returns false for a name it doesn't know.
-    fn fields<'t, 'a>(
+    pub(super) fn fields<'t, 'a>(
         &mut self,
         value: &'t Value<'a>,
         mut read: impl FnMut(&mut Self, &str, &'t Value<'a>) -> bool,
@@ -204,7 +209,7 @@ impl Reader<'_> {
 
     // These return whether the name of the entry was known, which it was once they are called.
 
-    fn number(&mut self, value: &Value<'_>, range: RangeInclusive<f64>, to: &mut f64) -> bool {
+    pub(super) fn number(&mut self, value: &Value<'_>, range: RangeInclusive<f64>, to: &mut f64) -> bool {
         match as_number(value.get_ref()).filter(|n| range.contains(n)) {
             Some(number) => *to = number,
             None => self.unexpected(
@@ -215,7 +220,7 @@ impl Reader<'_> {
         true
     }
 
-    fn flag(&mut self, value: &Value<'_>, to: &mut bool) -> bool {
+    pub(super) fn flag(&mut self, value: &Value<'_>, to: &mut bool) -> bool {
         match value.get_ref().as_bool() {
             Some(flag) => *to = flag,
             None => self.unexpected(value, "true or false"),
@@ -223,7 +228,7 @@ impl Reader<'_> {
         true
     }
 
-    fn string(&mut self, value: &Value<'_>, to: &mut String) -> bool {
+    pub(super) fn string(&mut self, value: &Value<'_>, to: &mut String) -> bool {
         match value.get_ref().as_str().filter(|s| s.len() <= 1024) {
             Some(text) => text.clone_into(to),
             None => self.unexpected(value, "a text"),
@@ -231,7 +236,7 @@ impl Reader<'_> {
         true
     }
 
-    fn numbers<const N: usize>(&mut self, value: &Value<'_>) -> Option<[f64; N]> {
+    pub(super) fn numbers<const N: usize>(&mut self, value: &Value<'_>) -> Option<[f64; N]> {
         let array = value.get_ref().as_array();
         let numbers: Option<Vec<f64>> =
             array.and_then(|a| a.iter().map(|v| as_number(v.get_ref())).collect());

@@ -57,7 +57,7 @@ pub(crate) fn excerpt(text: &str) -> String {
 }
 
 /// The largest file read. The real ones have a few KiB.
-const LARGEST_FILE: usize = 1 << 20;
+pub(crate) const LARGEST_FILE: usize = 1 << 20;
 
 /// The text of a file, with whatever isn't UTF-8 replaced.
 pub(crate) fn decode(bytes: &[u8], warnings: &mut Warnings) -> String {

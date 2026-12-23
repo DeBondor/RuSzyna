@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): input/drivermouseinput.cpp (recall_bindings), input/gamepadinput.cpp (recall_bindings), utilities/uart.cpp (recall_bindings), utilities/Globals.cpp (uart)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): input/drivermouseinput.cpp (recall_bindings), input/gamepadinput.cpp (recall_bindings), utilities/uart.cpp (recall_bindings), utilities/Globals.cpp (uart, headtrack, motiontelemetry)
 //! The player's files for the mouse, the gamepad and the desk: `eu07_input-mouse.ini`, `eu07_input-gamepad.ini`,
-//! `eu07_input-uart.ini` and the `uart…` entries of `eu07.ini`.
+//! `eu07_input-uart.ini` and the `uart…`, `headtrack` and `motiontelemetry` entries of `eu07.ini`.
 
 use crate::action::{Action, Context};
 use crate::axis::Param;
@@ -9,8 +9,10 @@ use crate::bindings::KeyMap;
 use crate::command::Command;
 use crate::desk::{DeskSettings, GaugeScale, MasterLever, PinBinding, Range};
 use crate::gamepad::{AxisBinding, ButtonBinding, PadAxis, PadButton, PadMap, works_as_key};
+use crate::head::{HeadAxes, HeadSettings, HeadSource};
 use crate::key::{Chord, Key};
 use crate::keyboard_ini::numbered_lines;
+use crate::motion::{MotionProtocol, MotionSettings};
 use crate::warning::{Warning, Warnings, decode, excerpt};
 use std::str::FromStr;
 
@@ -255,6 +257,27 @@ pub fn read_uart_ini(bytes: &[u8]) -> (Vec<(u8, PinBinding)>, Vec<Warning>) {
     (pins, warnings.finish())
 }
 
+/// The words of a line of `eu07.ini`. Between quotes a word may have anything in it.
+fn quoted_words(line: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let mut rest = line;
+    loop {
+        rest = rest.trim_start_matches([' ', '\t', ';', ',']);
+        if let Some(quoted) = rest.strip_prefix('"') {
+            let (word, after) = quoted.split_once('"').unwrap_or((quoted, ""));
+            words.push(word);
+            rest = after;
+        } else if rest.is_empty() {
+            return words;
+        } else {
+            let end = rest.find([' ', '\t', ';', ',']).unwrap_or(rest.len());
+            let (word, after) = rest.split_at(end);
+            words.push(word);
+            rest = after;
+        }
+    }
+}
+
 /// The words of `eu07.ini` with their lines.
 struct Tokens<'a> {
     words: std::iter::Peekable<Box<dyn Iterator<Item = (usize, &'a str)> + 'a>>,
@@ -264,10 +287,8 @@ struct Tokens<'a> {
 
 impl<'a> Tokens<'a> {
     fn new(text: &'a str, warnings: Warnings) -> Self {
-        let words = numbered_lines(text).flat_map(|(line, content)| {
-            let words = content.split([' ', '\t', ';', ',']).filter(|w| !w.is_empty());
-            words.map(move |word| (line, word))
-        });
+        let words = numbered_lines(text)
+            .flat_map(|(line, content)| quoted_words(content).into_iter().map(move |word| (line, word)));
         let words: Box<dyn Iterator<Item = (usize, &'a str)> + 'a> = Box::new(words);
         Self {
             words: words.peekable(),
@@ -310,6 +331,22 @@ impl<'a> Tokens<'a> {
     fn scale(&mut self, to: &mut GaugeScale) {
         self.number(&mut to.max);
         self.number(&mut to.output);
+    }
+
+    /// Three axes. A negative number means none.
+    fn axes(&mut self) -> [Option<PadAxis>; 3] {
+        [(); 3].map(|()| {
+            let mut number = -1;
+            self.read::<i32>(&mut number, "the number of an axis");
+            u8::try_from(number).ok().map(PadAxis)
+        })
+    }
+
+    fn factors(&mut self, to: &mut [f64; 3]) {
+        for factor in to {
+            self.number(factor);
+            *factor = factor.clamp(-1e3, 1e3);
+        }
     }
 
     fn flag(&mut self) -> bool {
@@ -373,6 +410,70 @@ pub fn read_desk_settings(bytes: &[u8]) -> (DeskSettings, Vec<Warning>) {
     (settings, tokens.warnings.finish())
 }
 
+/// Reads the joystick for head tracking from `eu07.ini`: its name, whether the screen is a window, and an axis and a factor for
+/// each movement and turn. Without a `headtrack` entry head tracking is off. What MaSzyna doesn't have, such as smoothing and
+/// limits, stays as usual.
+pub fn read_head_settings(bytes: &[u8]) -> (HeadSettings, Vec<Warning>) {
+    let mut settings = HeadSettings::default();
+    let mut warnings = Warnings::default();
+    let text = without_comments(&decode(bytes, &mut warnings));
+    let mut tokens = Tokens::new(&text, warnings);
+    while let Some(word) = tokens.next() {
+        if !word.eq_ignore_ascii_case("headtrack") {
+            continue;
+        }
+        let mut axes = HeadAxes {
+            device: tokens.next().unwrap_or_default().to_owned(),
+            ..HeadAxes::default()
+        };
+        settings.window = tokens.flag();
+        axes.movement = tokens.axes();
+        tokens.factors(&mut settings.movement_scale);
+        // there in the order of pitch, roll and yaw
+        let [pitch, roll, yaw] = tokens.axes();
+        axes.rotation = [yaw, pitch, roll];
+        let mut factors = [1.0; 3];
+        tokens.factors(&mut factors);
+        let [pitch, roll, yaw] = factors;
+        settings.rotation_scale = [yaw, pitch, roll];
+        settings.enabled = !axes.device.is_empty();
+        settings.source = HeadSource::Joystick(axes);
+    }
+    (settings, tokens.warnings.finish())
+}
+
+/// Reads the motion platform from `eu07.ini`. The settings stay switched off, whatever the file says: sending to an address
+/// needs the word of the player, who sees it here for the first time.
+pub fn read_motion_settings(bytes: &[u8]) -> (MotionSettings, Vec<Warning>) {
+    let mut settings = MotionSettings::default();
+    let mut warnings = Warnings::default();
+    let text = without_comments(&decode(bytes, &mut warnings));
+    let mut tokens = Tokens::new(&text, warnings);
+    while let Some(word) = tokens.next() {
+        if !word.eq_ignore_ascii_case("motiontelemetry") {
+            continue;
+        }
+        // anything but "tcp" is UDP there
+        settings.protocol = match tokens.next() {
+            Some("tcp") => MotionProtocol::Tcp,
+            _ => MotionProtocol::Udp,
+        };
+        tokens
+            .next()
+            .unwrap_or_default()
+            .clone_into(&mut settings.address);
+        tokens.read(&mut settings.port, "a port");
+        tokens.number(&mut settings.interval);
+        settings.interval = settings.interval.clamp(0.0, 10.0);
+        settings.gravity = tokens.flag();
+        settings.forward_from_position = tokens.flag();
+        settings.sideways_from_position = tokens.flag();
+        tokens.number(&mut settings.bump_scale);
+        settings.bump_scale = settings.bump_scale.clamp(-1e3, 1e3);
+    }
+    (settings, tokens.warnings.finish())
+}
+
 /// Reads which levers a desk has: names joined by `|`, or in older files four times yes or no. Returns whether it has a
 /// master controller.
 fn read_features(tokens: &mut Tokens<'_>, settings: &mut DeskSettings) -> bool {
@@ -419,6 +520,7 @@ fn read_features(tokens: &mut Tokens<'_>, settings: &mut DeskSettings) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::InputConfig;
     use crate::defaults::default_keys;
     use Command as C;
     use proptest::prelude::*;
@@ -557,12 +659,55 @@ mod tests {
         assert!(!read_desk_settings(b"fullscreen yes").0.enabled);
     }
 
+    #[test]
+    fn head_tracking_of_maszyna_is_read() {
+        let (settings, warnings) = read_head_settings(
+            b"width 1\nheadtrack \"vJoy Device\" yes 0 1 -1 0.5 -0.25 1 4 5 3 1.5 1 2.5 // mine\nheight 2\n",
+        );
+        assert_eq!(warnings, []);
+        assert!(settings.enabled && settings.window);
+        let axis = |number| Some(PadAxis(number));
+        let axes = HeadAxes {
+            device: "vJoy Device".into(),
+            movement: [axis(0), axis(1), None],
+            rotation: [axis(3), axis(4), axis(5)],
+        };
+        assert_eq!(settings.source, HeadSource::Joystick(axes));
+        assert_eq!(settings.movement_scale, [0.5, -0.25, 1.0]);
+        assert_eq!(settings.rotation_scale, [2.5, 1.5, 1.0]);
+        assert_eq!(read_head_settings(b"width 1"), (HeadSettings::default(), vec![]));
+        let (_, warnings) = read_head_settings(b"\nheadtrack joy yes x");
+        assert_eq!(warnings[0].line, Some(2));
+    }
+
+    #[test]
+    fn a_motion_platform_of_maszyna_is_read_but_not_switched_on() {
+        let (settings, warnings) =
+            read_motion_settings(b"motiontelemetry tcp 127.0.0.1 4123 0.02 yes no yes 0.5\npause yes");
+        assert_eq!(warnings, []);
+        let expected = MotionSettings {
+            enabled: false,
+            protocol: MotionProtocol::Tcp,
+            address: "127.0.0.1".into(),
+            port: 4123,
+            interval: 0.02,
+            gravity: true,
+            forward_from_position: false,
+            sideways_from_position: true,
+            bump_scale: 0.5,
+        };
+        assert_eq!(settings, expected);
+        let (_, warnings) = read_motion_settings(b"motiontelemetry udp here 99999");
+        assert!(warnings[0].text.contains("99999"), "{warnings:?}");
+    }
+
     proptest! {
         #[test]
         fn any_words_are_taken(words in proptest::collection::vec(prop_oneof![
             Just("axis1"), Just("mode"), Just("mode3"), Just("3state"), Just("value"), Just("button4"), Just("\n"), Just("/*"),
             Just("//"), Just("*/"), Just("wheel"), Just("hornlowactivate"), Just("trainbrakeset"), Just("7"), Just("toggle"),
-            Just("uart"), Just("uarttune"), Just("uartfeature"), Just("|"), Just("ż"), Just("nan"),
+            Just("uart"), Just("uarttune"), Just("uartfeature"), Just("|"),
+            Just("headtrack"), Just("motiontelemetry"), Just("\""), Just("1e300"), Just("-1"), Just("ż"), Just("nan"),
         ], 0..80)) {
             let bytes = words.join(" ").into_bytes();
             let mut map = default_keys(Context::Driving);
@@ -570,6 +715,10 @@ mod tests {
             prop_assert_eq!(read_gamepad_ini(&bytes).0.faults(Context::Driving), vec![]);
             read_uart_ini(&bytes);
             read_desk_settings(&bytes);
+            let mut config = InputConfig::default();
+            config.head = read_head_settings(&bytes).0;
+            config.motion = read_motion_settings(&bytes).0;
+            prop_assert_eq!(InputConfig::from_toml(&config.to_toml()), (config, vec![]));
         }
     }
 }
