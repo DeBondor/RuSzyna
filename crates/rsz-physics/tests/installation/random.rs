@@ -4,13 +4,13 @@
 
 use std::collections::BTreeMap;
 
-use rayon::prelude::*;
-use rsz_physics::Vehicle;
-use rsz_physics::rig::Rig;
 use crate::support::columns::{self, Column, Number};
 use crate::support::random::scenario;
 use crate::support::scenario::Scenario;
 use crate::support::{folder, vehicles};
+use rayon::prelude::*;
+use rsz_physics::Vehicle;
+use rsz_physics::rig::Rig;
 
 /// How long each train goes \[s\].
 const SECONDS: f64 = 10.0;
@@ -85,9 +85,9 @@ fn every_vehicle(seeds: u64) {
         .map(|(seed, first)| {
             let text = scenario(&kinds, *first, *seed, SECONDS, true);
             let result = run(&text, &installation, &columns);
-            result.map(|rig| rig.fleet.vehicles().count()).map_err(|error| {
-                format!("{error}: seed {seed}, vehicle {first} ({})", kinds[*first].0)
-            })
+            result
+                .map(|rig| rig.fleet.vehicles().count())
+                .map_err(|error| format!("{error}: seed {seed}, vehicle {first} ({})", kinds[*first].0))
         })
         .collect();
     let mut wrong: BTreeMap<String, (usize, String)> = BTreeMap::new();
@@ -96,7 +96,11 @@ fn every_vehicle(seeds: u64) {
         match result {
             Ok(count) => stepped += count,
             Err(error) => {
-                let kind = error.split(", of a vehicle").next().unwrap_or_default().to_owned();
+                let kind = error
+                    .split(", of a vehicle")
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
                 wrong.entry(kind).or_insert_with(|| (0, error.clone())).0 += 1;
             }
         }
@@ -118,6 +122,8 @@ fn every_vehicle(seeds: u64) {
 #[ignore = "needs a MaSzyna installation"]
 fn every_vehicle_with_its_switches_worked_at_random() {
     // more of them for a longer look: RSZ_RANDOM_SEEDS=100
-    let seeds = std::env::var("RSZ_RANDOM_SEEDS").ok().and_then(|count| count.parse().ok());
+    let seeds = std::env::var("RSZ_RANDOM_SEEDS")
+        .ok()
+        .and_then(|count| count.parse().ok());
     every_vehicle(seeds.unwrap_or(2));
 }

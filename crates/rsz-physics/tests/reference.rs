@@ -68,11 +68,20 @@ fn scenarios() -> BTreeMap<String, PathBuf> {
         own.join("../../tools/cpp-reference/scenarios"),
     ];
     let mut found = BTreeMap::new();
-    for path in folders.iter().filter_map(|folder| folder.read_dir().ok()).flatten() {
+    for path in folders
+        .iter()
+        .filter_map(|folder| folder.read_dir().ok())
+        .flatten()
+    {
         let path = path.expect("a folder which can be read").path();
-        let name = path.file_stem().and_then(|name| name.to_str()).unwrap_or_default();
+        let name = path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
         // the steam locomotive runs without a vehicle there: rsz-steam compares it
-        if path.extension().is_some_and(|ending| ending == "txt") && !["columns", "steam_pt31"].contains(&name) {
+        if path.extension().is_some_and(|ending| ending == "txt")
+            && !["columns", "steam_pt31"].contains(&name)
+        {
             found.insert(name.to_owned(), path.clone());
         }
     }
@@ -187,10 +196,15 @@ fn main() -> ExitCode {
         .map(|(name, path)| Trial::ignorable_test(name.clone(), move || compare(&name, &path)))
         .collect();
     trials.push(Trial::ignorable_test("params", put_down));
-    let trials = trials.into_iter().map(|trial| trial.with_ignored_flag(true)).collect();
+    let trials = trials
+        .into_iter()
+        .map(|trial| trial.with_ignored_flag(true))
+        .collect();
     let conclusion = libtest_mimic::run(&arguments, trials);
     if conclusion.num_ignored > 0 && !arguments.list {
-        let why = places().err().unwrap_or_else(|| "they weren't asked for (-- --ignored)".to_owned());
+        let why = places()
+            .err()
+            .unwrap_or_else(|| "they weren't asked for (-- --ignored)".to_owned());
         eprintln!(
             "\nSKIPPED: {} comparisons with the original were NOT done: {why}\n",
             conclusion.num_ignored

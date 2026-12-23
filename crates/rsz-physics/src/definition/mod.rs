@@ -20,7 +20,9 @@ use rsz_dynamics::adhesion::AdhesionConfig;
 use rsz_dynamics::diesel_cooling::CoolingConfig;
 use rsz_dynamics::induction_motor::InductionMotorConfig;
 use rsz_protection::ProtectionConfig;
-use rsz_vehicle_def::fiz::{self, BrakeSubsystem, BrakeSystem, CurrentCollector, EngineKind, FizDef, SourceKind, TrainKind};
+use rsz_vehicle_def::fiz::{
+    self, BrakeSubsystem, BrakeSystem, CurrentCollector, EngineKind, FizDef, SourceKind, TrainKind,
+};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -178,7 +180,11 @@ impl VehicleDefinition {
     /// The pantographs it takes its power through. A vehicle without a power has none, even where its definition gives the
     /// figures of some: many cars of multiple units copy them from the motor car.
     pub fn collector(&self) -> Option<&CurrentCollector> {
-        self.fiz.power.engine.collector().filter(|_| self.has_collectors())
+        self.fiz
+            .power
+            .engine
+            .collector()
+            .filter(|_| self.has_collectors())
     }
 
     /// Whether it has a cab: the driver's brake valve, which wagons and the cars without a cab don't have

@@ -12,8 +12,8 @@
 
 use rsz_vehicle_def::fiz::{DieselGenerator, MotorCurve};
 
-use super::numbers::{clamp, lerp, max, min};
 use super::state::GeneratorState;
+use crate::numbers::{clamp, lerp, max, min};
 
 /// How many positions of the controller there are at most.
 pub const POSITIONS: usize = 33;

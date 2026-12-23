@@ -3,7 +3,10 @@
 
 use rsz_core::End;
 
-use super::{Column, alternator, compound, compound_generator, exciter, groups, inverter, motor, regulator, selective, shared_with_diesels, columns, places};
+use super::{
+    Column, alternator, columns, compound, compound_generator, exciter, groups, inverter, motor, places,
+    regulator, selective, shared_with_diesels,
+};
 
 pub const ALONE: &[Column] = columns! {
     "anPos" => |v| v.state.controllers.analog;

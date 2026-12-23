@@ -15,8 +15,8 @@
 
 use rsz_vehicle_def::fiz::{FillStep, FullLoadPoint, Governor, PartLoadPoint};
 
-use super::numbers::{clamp, lerp, max, min};
 use super::state::GovernorState;
+use crate::numbers::{clamp, lerp, max, min};
 use crate::types::TWO_PI;
 
 /// The share of the greatest power of `WWList:` the engine's own needs take at the greatest revolutions, without

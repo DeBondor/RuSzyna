@@ -6,7 +6,7 @@ use rsz_core::math;
 use rsz_dynamics::series_motor::{BRUSH_CURRENT, SeriesMotor};
 
 use super::groups::{LEAST_CURRENT, MAX_GROUPS, MOST_CURRENT, VoltageSource};
-use crate::traction::num::{clamp, max};
+use crate::numbers::{clamp, max};
 
 const ITERATIONS: usize = 40;
 /// Of the balance of a group \[V\].

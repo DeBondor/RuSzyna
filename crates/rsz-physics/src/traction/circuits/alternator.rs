@@ -13,7 +13,7 @@ use rsz_vehicle_def::fiz;
 use super::grouped::{GroupedInputs, GroupedState};
 use super::groups::{self, VoltageSource};
 use super::{CircuitInputs, EngineView};
-use crate::traction::num::{clamp, lerp, max, min};
+use crate::numbers::{clamp, lerp, max, min};
 use crate::types::state_macro::state;
 
 /// What the rectifier takes the place of for a current the other way \[ohm\]: it lets next to none through.

@@ -23,7 +23,6 @@ pub mod drive;
 pub mod field_shunting;
 pub mod gauges;
 pub mod induction;
-pub(crate) mod num;
 pub mod relays;
 pub mod series;
 pub mod state;

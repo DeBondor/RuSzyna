@@ -64,7 +64,7 @@ pub(super) fn running_gear_crush(definition: &VehicleDefinition, end: End) -> Op
 }
 
 /// [`crate::VehicleCommand::CrushEnd`]: the end of a car crushed deeper in a road collision (`CrushEnd`).
-pub fn crush_end(turn: &mut Turn<'_, '_>, end: End, depth: f64, _why: &str) -> CommandResult {
+pub fn crush_end(turn: &mut Turn<'_, '_>, end: End, depth: f64, why: &str) -> CommandResult {
     if !depth.is_finite() {
         return Err(CommandError::OutOfRange("depth of the crush".into()));
     }
@@ -80,11 +80,12 @@ pub fn crush_end(turn: &mut Turn<'_, '_>, end: End, depth: f64, _why: &str) -> C
         depth: crushed,
         other: None,
     });
-    turn.message(
+    turn.message_because(
         MessageKind::BadDriving,
         "physics.collision.crushed_on_road",
         &[crushed],
         None,
+        why,
     );
     Ok(true)
 }

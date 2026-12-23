@@ -65,8 +65,14 @@ impl<'a> Shown<'a> {
     }
 }
 
-/// Where the vehicle of an id is in a group sorted by them.
-pub(super) fn place_of(vehicles: &[&mut Vehicle], id: VehicleId) -> Option<usize> {
+/// Where the vehicle of an id is in a group sorted by them. A train put down in one go has its vehicles side by side there, so
+/// it is looked for as far from the one at `near` as its id is, before the whole group is searched.
+pub(crate) fn place_of(vehicles: &[&mut Vehicle], near: usize, id: VehicleId) -> Option<usize> {
+    let here = vehicles.get(near)?.id().index();
+    let place = (near + id.index()).wrapping_sub(here);
+    if vehicles.get(place).is_some_and(|vehicle| vehicle.id() == id) {
+        return Some(place);
+    }
     vehicles.binary_search_by(|vehicle| vehicle.id().cmp(&id)).ok()
 }
 
@@ -134,7 +140,7 @@ impl<'t, 'v> Turn<'t, 'v> {
 
     /// Another vehicle of the group, or this one. None for one which isn't in it, such as a removed one.
     pub fn other(&self, id: VehicleId) -> Option<&Vehicle> {
-        place_of(self.vehicles, id).map(|place| &*self.vehicles[place])
+        place_of(self.vehicles, self.me, id).map(|place| &*self.vehicles[place])
     }
 
     /// The vehicle joined with an end, as it is now (`Couplers[end].Connected`). Also one which only stands against it,
@@ -165,7 +171,7 @@ impl<'t, 'v> Turn<'t, 'v> {
     /// Gives the turn to another vehicle of the group for the time of a function: how the original calls a method of a
     /// neighbour. None, with the function not called, for a vehicle which isn't in the group.
     pub fn on<R>(&mut self, id: VehicleId, work: impl FnOnce(&mut Turn<'_, 'v>) -> R) -> Option<R> {
-        let me = place_of(self.vehicles, id)?;
+        let me = place_of(self.vehicles, self.me, id)?;
         let mut turn = Turn {
             vehicles: &mut *self.vehicles,
             me,
@@ -177,7 +183,7 @@ impl<'t, 'v> Turn<'t, 'v> {
 
     /// This vehicle and another one, both to be changed. None for a vehicle which isn't in the group, or this one itself.
     pub fn pair(&mut self, id: VehicleId) -> Option<(&mut Vehicle, &mut Vehicle)> {
-        let place = place_of(self.vehicles, id)?;
+        let place = place_of(self.vehicles, self.me, id)?;
         match place.cmp(&self.me) {
             Ordering::Equal => None,
             Ordering::Less => {
@@ -209,11 +215,24 @@ impl<'t, 'v> Turn<'t, 'v> {
         numbers: &[f64],
         other: Option<VehicleId>,
     ) {
+        self.message_because(kind, key, numbers, other, "");
+    }
+
+    /// The same with the words of whoever caused it, of which 200 letters are kept: they may come over the network.
+    pub fn message_because(
+        &mut self,
+        kind: MessageKind,
+        key: &'static str,
+        numbers: &[f64],
+        other: Option<VehicleId>,
+        why: &str,
+    ) {
         self.emit(Event::Message(Message {
             kind,
             key: key.into(),
             numbers: numbers.to_vec(),
             other,
+            why: why.chars().take(200).collect(),
         }));
     }
 

@@ -22,7 +22,7 @@ use rsz_vehicle_def::fiz;
 
 use super::branches::{BranchInputs, TractionCircuitState};
 use super::{CircuitInputs, EngineView, MAX_MOTORS};
-use crate::traction::num::{clamp, max, min};
+use crate::numbers::{clamp, max, min};
 use crate::types::TWO_PI;
 use crate::types::state_macro::state;
 

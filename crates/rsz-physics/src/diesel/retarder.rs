@@ -8,9 +8,9 @@ use std::f64::consts::PI;
 use rsz_vehicle_def::fiz::Retarder;
 
 use super::momentum::sign;
-use super::numbers::{max, min};
 use crate::air::levers;
 use crate::definition::VehicleDefinition;
+use crate::numbers::{max, min};
 use crate::state::VehicleState;
 
 /// The retarder of a definition, which only one with a torque converter has, if it stands at a place: 0 behind the gears,

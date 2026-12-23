@@ -13,9 +13,9 @@ use crate::commands::wire::WireCommand;
 use crate::controllers::positions;
 use crate::definition::VehicleDefinition;
 use crate::fleet::{Own, Turn};
+use crate::numbers::max;
 use crate::state::VehicleState;
 use crate::traction;
-use crate::traction::num::max;
 use crate::traction::state::LineBreaker;
 use crate::types::{Damage, Faults, Scope};
 

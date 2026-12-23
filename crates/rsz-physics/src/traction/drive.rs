@@ -8,13 +8,13 @@ use rsz_vehicle_def::fiz::{
     DynamicBrakeControl, DynamicBrakeKind, EngineKind, PowerKind, ResistorFans, SourceDetails, SourceKind,
 };
 
-use super::num::{clamp, max, min};
 use super::{induction, relays, series};
 use crate::controllers::{self, positions};
 use crate::definition::VehicleDefinition;
 use crate::diesel;
 use crate::electrics;
 use crate::fleet::{Own, Turn};
+use crate::numbers::{clamp, max, min};
 use crate::state::VehicleState;
 use crate::traction::circuits::CircuitView;
 use crate::types::{TWO_PI, sign};

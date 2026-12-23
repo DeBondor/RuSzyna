@@ -5,9 +5,9 @@
 use rsz_vehicle_def::fiz::{EngineKind, GeneratorPosition, ShuntModeGenerator};
 
 use super::generator::POSITIONS;
-use super::numbers::clamp;
 use crate::controllers::positions;
 use crate::definition::VehicleDefinition;
+use crate::numbers::clamp;
 use crate::state::VehicleState;
 
 static NO_POSITION: GeneratorPosition = GeneratorPosition {

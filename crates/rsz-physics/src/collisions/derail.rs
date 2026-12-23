@@ -186,15 +186,15 @@ pub(super) fn derail_in_collision(turn: &mut Turn<'_, '_>, reason: DerailReason)
 }
 
 /// [`crate::VehicleCommand::DerailForked`]: it runs forked on a switch, its ends on two tracks (`derail_forked`).
-pub fn derail_forked(turn: &mut Turn<'_, '_>, side: i32, _why: &str) -> CommandResult {
-    at_switch(turn, side, None, "physics.derailment.forked")
+pub fn derail_forked(turn: &mut Turn<'_, '_>, side: i32, why: &str) -> CommandResult {
+    at_switch(turn, side, None, "physics.derailment.forked", why)
 }
 
 /// [`crate::VehicleCommand::DerailAtSwitch`]: it leaves the track to the side the other way of the switch lies on
 /// (`derail_at_switch`).
-pub fn derail_at_switch(turn: &mut Turn<'_, '_>, side: i32, reason: Reason, _why: &str) -> CommandResult {
+pub fn derail_at_switch(turn: &mut Turn<'_, '_>, side: i32, reason: Reason, why: &str) -> CommandResult {
     let reason = (reason != Reason::None).then_some(reason);
-    at_switch(turn, side, reason, "physics.derailment.at_switch")
+    at_switch(turn, side, reason, "physics.derailment.at_switch", why)
 }
 
 fn at_switch(
@@ -202,6 +202,7 @@ fn at_switch(
     side: i32,
     reason: Option<Reason>,
     text: &'static str,
+    why: &str,
 ) -> CommandResult {
     let left = leave(
         turn,
@@ -213,13 +214,13 @@ fn at_switch(
     );
     if left {
         let speed = turn.state().body.speed;
-        turn.message(MessageKind::BadDriving, text, &[speed], None);
+        turn.message_because(MessageKind::BadDriving, text, &[speed], None, why);
     }
     Ok(left)
 }
 
 /// [`crate::VehicleCommand::DerailFlank`]: hit from the side it is pushed over the rail to that side (`DerailFlank`).
-pub fn derail_flank(turn: &mut Turn<'_, '_>, side: i32, acceleration: f64, _why: &str) -> CommandResult {
+pub fn derail_flank(turn: &mut Turn<'_, '_>, side: i32, acceleration: f64, why: &str) -> CommandResult {
     let left = leave(
         turn,
         &Leaving {
@@ -233,11 +234,12 @@ pub fn derail_flank(turn: &mut Turn<'_, '_>, side: i32, acceleration: f64, _why:
     );
     if left {
         let speed = turn.state().body.speed;
-        turn.message(
+        turn.message_because(
             MessageKind::BadDriving,
             "physics.derailment.flank",
             &[speed],
             None,
+            why,
         );
     }
     Ok(left)
@@ -245,7 +247,7 @@ pub fn derail_flank(turn: &mut Turn<'_, '_>, side: i32, acceleration: f64, _why:
 
 /// [`crate::VehicleCommand::PullOff`]: the coupling of a vehicle off the track pulls it over the rail, with
 /// `physics.derailment new` only (`pull_off`).
-pub fn pull_off(turn: &mut Turn<'_, '_>, side: i32, acceleration: f64, _why: &str) -> CommandResult {
+pub fn pull_off(turn: &mut Turn<'_, '_>, side: i32, acceleration: f64, why: &str) -> CommandResult {
     if turn.settings().derailment != DerailmentModel::Physical {
         return Ok(false);
     }
@@ -261,11 +263,12 @@ pub fn pull_off(turn: &mut Turn<'_, '_>, side: i32, acceleration: f64, _why: &st
         },
     );
     if left {
-        turn.message(
+        turn.message_because(
             MessageKind::BadDriving,
             "physics.derailment.pulled_off",
             &[],
             None,
+            why,
         );
     }
     Ok(left)
@@ -273,7 +276,7 @@ pub fn pull_off(turn: &mut Turn<'_, '_>, side: i32, acceleration: f64, _why: &st
 
 /// [`crate::VehicleCommand::WreckOnRoad`]: a car hit another one harder than its bumpers take (`WreckOnRoad`). It leaves its lane
 /// with `physics.derailment new`, and stops in it otherwise.
-pub fn wreck_on_road(turn: &mut Turn<'_, '_>, _why: &str) -> CommandResult {
+pub fn wreck_on_road(turn: &mut Turn<'_, '_>, why: &str) -> CommandResult {
     let physical = turn.settings().derailment == DerailmentModel::Physical;
     let before = &turn.state().derailment;
     let (outcome, cause) = if physical {
@@ -295,11 +298,12 @@ pub fn wreck_on_road(turn: &mut Turn<'_, '_>, _why: &str) -> CommandResult {
     );
     if left {
         let speed = turn.state().derailment.speed;
-        turn.message(
+        turn.message_because(
             MessageKind::BadDriving,
             "physics.derailment.road_wreck",
             &[speed],
             None,
+            why,
         );
     }
     Ok(left)

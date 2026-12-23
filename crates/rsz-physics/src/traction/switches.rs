@@ -6,13 +6,13 @@
 use rsz_core::End;
 use rsz_vehicle_def::fiz::{Couplings, DynamicBrakeKind, EngineKind, TrainKind};
 
-use super::num::{clamp, max, min};
 use crate::commands::relay::{notify, send_ctrl_to_next};
 use crate::commands::{CommandResult, WireCommand};
 use crate::controllers::{disconnector, positions};
 use crate::definition::VehicleDefinition;
 use crate::diesel;
 use crate::fleet::{Own, Turn};
+use crate::numbers::{clamp, max, min};
 use crate::state::VehicleState;
 use crate::types::{Damage, Scope, TractionMode};
 

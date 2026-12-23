@@ -14,7 +14,7 @@ use rsz_vehicle_def::fiz;
 use super::generator::{CompoundGeneratorState, FieldInputs, GeneratorSource};
 use super::grouped::{GroupedInputs, GroupedState};
 use super::{CircuitInputs, EngineView, groups};
-use crate::traction::num::{clamp, lerp, max};
+use crate::numbers::{clamp, lerp, max};
 use crate::types::state_macro::state;
 
 /// The most stages of field shunting.

@@ -81,7 +81,10 @@ const OPERATIONS: &[(&str, &[Given])] = &[
     ("DirectionForward", &[]),
     ("DirectionForward", &[]),
     ("DirectionBackward", &[]),
-    ("BrakeLevelSet", &[Of(&["bh_FS", "bh_RP", "bh_NP", "bh_MB", "bh_FB", "bh_EB"])]),
+    (
+        "BrakeLevelSet",
+        &[Of(&["bh_FS", "bh_RP", "bh_NP", "bh_MB", "bh_FB", "bh_EB"])],
+    ),
     ("BrakeLevelSet", &[Real(-2.0, 10.0)]),
     ("BrakeLevelAdd", &[Real(-2.0, 2.0)]),
     ("IncLocalBrakeLevel", &[Real(0.0, 4.0)]),
@@ -201,7 +204,10 @@ const MORE: &[(&str, &[Given])] = &[
     ("SetIndependentPosition", &[Real(0.0, 1.0)]),
     ("acknowledge_press", &[]),
     ("acknowledge_release", &[]),
-    ("AssignLoad", &[Of(&["coal", "passengers", "pantstate"]), Real(0.0, 80.0)]),
+    (
+        "AssignLoad",
+        &[Of(&["coal", "passengers", "pantstate"]), Real(0.0, 80.0)],
+    ),
     ("LoadStep", &[Real(0.0, 5.0)]),
 ];
 
@@ -312,16 +318,23 @@ pub fn scenario(kinds: &[Kind], first: usize, seed: u64, duration: f64, more: bo
         line(format_args!("setting couplerphysics=yes"));
     }
     if dice.chance(0.2) {
-        line(format_args!("setting physics.sleepheld=yes physics.pipewake=0.05"));
+        line(format_args!(
+            "setting physics.sleepheld=yes physics.pipewake=0.05"
+        ));
     }
     if dice.chance(0.3) {
         line(format_args!("setting physics.weather=on"));
         let water = dice.range(0.0, 1.0);
         let (rain, wind) = (dice.range(0.0, 1.0), dice.range(-20.0, 20.0));
-        line(format_args!("weather water={water} rain={rain} wind_along={wind}"));
+        line(format_args!(
+            "weather water={water} rain={rain} wind_along={wind}"
+        ));
         line(format_args!("weather temperature={}", dice.range(-25.0, 35.0)));
     }
-    line(format_args!("voltage {}", dice.pick(&[3300.0, 3000.0, 3600.0, 2500.0])));
+    line(format_args!(
+        "voltage {}",
+        dice.pick(&[3300.0, 3000.0, 3600.0, 2500.0])
+    ));
     line(format_args!(
         "track friction={} dHtrack={} R={} dHrail={}",
         dice.range(0.05, 0.4),
@@ -358,7 +371,10 @@ pub fn scenario(kinds: &[Kind], first: usize, seed: u64, duration: f64, more: bo
             let load = &accepted[dice.below(accepted.len())].name;
             let amount = dice.range(0.0, f64::from(other.fiz.load.max.max(1.0)));
             // a name with a space or another sign of its own can't be told
-            if load.chars().all(|sign| sign.is_ascii_alphanumeric() || sign == '_') {
+            if load
+                .chars()
+                .all(|sign| sign.is_ascii_alphanumeric() || sign == '_')
+            {
                 let _ = write!(keys, " load={load}:{amount}");
             }
         }
@@ -409,7 +425,10 @@ pub fn scenario(kinds: &[Kind], first: usize, seed: u64, duration: f64, more: bo
     }
     if dice.chance(0.3) {
         let time = dice.range(3.0, duration);
-        line(format_args!("{time} voltage {}", dice.pick(&[0.0, 4100.0, 1500.0])));
+        line(format_args!(
+            "{time} voltage {}",
+            dice.pick(&[0.0, 4100.0, 1500.0])
+        ));
         line(format_args!("{} voltage 3300", time + 0.7));
     }
     text

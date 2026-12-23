@@ -10,8 +10,8 @@ use crate::commands::relay::send_ctrl_to_next;
 use crate::commands::{CommandError, CommandResult, WireCommand};
 use crate::definition::VehicleDefinition;
 use crate::fleet::{Own, Turn};
+use crate::numbers::{clamp, max, min};
 use crate::state::VehicleState;
-use crate::traction::num::{clamp, max, min};
 
 /// The speed control in the frame, into [`super::state::SpeedControlState::limit`] (`CheckSpeedCtrl`).
 pub fn check_speed_ctrl(turn: &mut Turn<'_, '_>, dt: f64) {

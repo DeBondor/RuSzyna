@@ -5,7 +5,6 @@
 
 use rsz_vehicle_def::fiz::{DynamicBrakeKind, TrainKind};
 
-use super::num::{max, min};
 use super::relays::fuse_off;
 use crate::controllers::positions;
 use crate::controllers::rows::{motor, resistors};
@@ -13,6 +12,7 @@ use crate::definition::VehicleDefinition;
 use crate::electrics;
 use crate::event::Event;
 use crate::fleet::{Own, Turn};
+use crate::numbers::{max, min};
 use crate::state::VehicleState;
 use crate::types::{Damage, Scope, chance, sign};
 

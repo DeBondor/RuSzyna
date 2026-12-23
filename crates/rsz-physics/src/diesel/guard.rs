@@ -6,11 +6,11 @@
 use rsz_core::math;
 use rsz_vehicle_def::fiz::Circuit;
 
-use super::numbers::{clamp, max};
 use super::{engine, rows};
 use crate::commands::CommandResult;
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
+use crate::numbers::{clamp, max};
 use crate::state::VehicleState;
 use crate::traction::circuits::CircuitView;
 use crate::types::{Scope, TWO_PI};

@@ -71,6 +71,8 @@ pub struct Message {
     pub numbers: Vec<f64>,
     /// The vehicle the text also speaks of.
     pub other: Option<VehicleId>,
+    /// What whoever gave the command said of it, as it came: why a vehicle derailed. No key, and mostly empty.
+    pub why: String,
 }
 
 /// Something that happened to a vehicle in a step.

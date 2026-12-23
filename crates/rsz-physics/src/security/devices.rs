@@ -4,7 +4,7 @@
 
 use rsz_core::End;
 use rsz_protection::etcs::{DriverRequest, EtcsMessage};
-use rsz_protection::{ProtectionInputs, Telegram, TrainProtection};
+use rsz_protection::{ProtectionInputs, Telegram};
 use rsz_vehicle_def::fiz::TrainKind;
 
 use crate::commands::CommandResult;
@@ -12,9 +12,6 @@ use crate::commands::run::done;
 use crate::electrics;
 use crate::fleet::Turn;
 use crate::types::Scope;
-
-/// The speed under which the radio-stop lets its brake go \[m/s\].
-const STANDSTILL: f64 = 0.1;
 
 /// The devices in a frame, and what they order. Called once a frame, at the end of the full step, with the time of the whole
 /// frame.
@@ -53,32 +50,9 @@ pub fn security_system_check(turn: &mut Turn<'_, '_>, frame: f64) {
 /// [`crate::VehicleCommand::RadiostopSwitch`]: the emergency brake the radio puts on, or an event of a scenery whatever the
 /// vehicle has. It goes off only standing.
 pub fn radiostop_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult {
-    let own = turn.own();
-    let mut config = own.definition.protection;
-    let protection = &mut own.state.security.protection;
-    let braking = protection.radio_stop_state().is_braking();
-    let changes = if on {
-        !braking
-    } else {
-        own.state.body.velocity.abs() < STANDSTILL
-    };
-    // there is no emergency brake without a train brake
-    if !config.train_brake || !changes {
-        return Ok(false);
-    }
-    if on != braking {
-        // the devices take a call only over a radio which is on in a vehicle which has the radio-stop, and forget it only in
-        // their step. So the switch is a new set of them, set as asked, with the other devices as they are
-        config.security.radio_stop = true;
-        let mut switched = TrainProtection::new(&config);
-        if on {
-            switched.radio_stop(true);
-        }
-        std::mem::swap(&mut switched.security, &mut protection.security);
-        std::mem::swap(&mut switched.atp, &mut protection.atp);
-        *protection = switched;
-    }
-    Ok(true)
+    let state = turn.state_mut();
+    let speed = state.body.velocity;
+    Ok(state.security.protection.switch_radio_stop(on, speed))
 }
 
 /// [`crate::VehicleCommand::SecuritySystemReset`]: all of it answered at once, as the driver of the program does.

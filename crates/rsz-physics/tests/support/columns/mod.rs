@@ -233,6 +233,9 @@ fn standing(vehicle: &Vehicle, place: usize) -> Number {
 
 /// The fields the original has for the hyperbola of a diesel-electric and uses for series and induction motors too.
 fn shared_with_diesels(vehicle: &Vehicle, value: f64) -> Number {
-    let electric = [EngineKind::ElectricSeriesMotor, EngineKind::ElectricInductionMotor];
+    let electric = [
+        EngineKind::ElectricSeriesMotor,
+        EngineKind::ElectricInductionMotor,
+    ];
     known(electric.contains(&vehicle.definition().engine()).then_some(value))
 }

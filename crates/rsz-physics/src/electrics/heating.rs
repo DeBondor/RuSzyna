@@ -11,7 +11,7 @@ use crate::commands::CommandResult;
 use crate::commands::relay::notify;
 use crate::commands::wire::WireCommand;
 use crate::fleet::{Own, Turn};
-use crate::traction::num::{clamp, lerp};
+use crate::numbers::{clamp, lerp};
 use crate::types::Scope;
 
 /// The voltage from which the heating works \[V\].

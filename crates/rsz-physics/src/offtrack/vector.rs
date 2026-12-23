@@ -1,46 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/derailmotion.cpp
-//! Directions in the plan, and the small functions of the C++ library the motion is written with.
+//! Directions in the plan, beside the small functions of the C++ library the motion is written with.
 
 use glam::DVec3;
 use rsz_core::math;
 
-/// `std::max(a, b)`.
-pub(super) fn max(a: f64, b: f64) -> f64 {
-    if a < b { b } else { a }
-}
-
-/// `std::min(a, b)`.
-pub(super) fn min(a: f64, b: f64) -> f64 {
-    if b < a { b } else { a }
-}
-
-/// `std::clamp(value, low, high)`.
-pub(super) fn clamp(value: f64, low: f64, high: f64) -> f64 {
-    if value < low {
-        low
-    } else if high < value {
-        high
-    } else {
-        value
-    }
-}
-
-/// `std::lerp(from, to, share)`, to the bit.
-pub(super) fn lerp(from: f64, to: f64, share: f64) -> f64 {
-    if (from <= 0.0 && to >= 0.0) || (from >= 0.0 && to <= 0.0) {
-        return share * to + (1.0 - share) * from;
-    }
-    if share == 1.0 {
-        return to;
-    }
-    let between = from + share * (to - from);
-    if (share > 1.0) == (to > from) {
-        max(to, between)
-    } else {
-        min(to, between)
-    }
-}
+pub(super) use crate::numbers::{clamp, lerp, max, min};
 
 /// The sign of a number, 0 for none.
 pub(super) fn sign_of(value: f64) -> f64 {

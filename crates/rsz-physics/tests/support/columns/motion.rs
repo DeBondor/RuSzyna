@@ -3,7 +3,7 @@
 
 use rsz_core::End;
 
-use super::{Column, known, number_of, stop, wheelset, columns, places};
+use super::{Column, columns, known, number_of, places, stop, wheelset};
 
 pub const ALONE: &[Column] = columns! {
     "accN" => |v| v.state.body.lateral;

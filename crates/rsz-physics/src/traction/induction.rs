@@ -7,7 +7,6 @@
 use rsz_dynamics::induction_motor::{DriveInput, DriveState, InductionMotor, InductionMotorConfig};
 use rsz_vehicle_def::fiz::SourceKind;
 
-use super::num::{clamp, max, min};
 use super::switches::{dynamic_brake_available, lever_ratio};
 use crate::air::levers::local_brake_ratio;
 use crate::body::sand;
@@ -15,6 +14,7 @@ use crate::definition::VehicleDefinition;
 use crate::electrics;
 use crate::electrics::sources::genset_selected;
 use crate::fleet::{Own, Turn};
+use crate::numbers::{clamp, max, min};
 use crate::state::VehicleState;
 use crate::types::{Scope, Side, sign};
 

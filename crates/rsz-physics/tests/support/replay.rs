@@ -139,7 +139,11 @@ impl Outcome {
     pub fn partings(&self, over: bool) -> Vec<(&'static str, &Apart)> {
         let mut partings = Vec::new();
         for (name, difference) in &self.columns {
-            let first = if over { &difference.first_over } else { &difference.first };
+            let first = if over {
+                &difference.first_over
+            } else {
+                &difference.first
+            };
             partings.extend(first.as_ref().map(|apart| (*name, apart)));
         }
         partings.sort_by_key(|(_, apart)| apart.frame);
@@ -240,7 +244,10 @@ pub fn replay(scenario: &Path, results: &Path, options: &Options<'_>) -> Result<
     let done = operations(&done);
     let mut lines = rows.lines();
     let header: Vec<&str> = lines.next().unwrap_or_default().split(',').skip(4).collect();
-    let known: HashMap<&str, Column> = columns::all().into_iter().map(|column| (column.0, column)).collect();
+    let known: HashMap<&str, Column> = columns::all()
+        .into_iter()
+        .map(|column| (column.0, column))
+        .collect();
     let compared: Vec<Option<Column>> = header.iter().map(|name| known.get(name).copied()).collect();
     let mut outcome = Outcome {
         not_compared: header

@@ -9,8 +9,8 @@ use super::grouped::GroupedState;
 use super::selective::SelectiveState;
 use super::{CircuitState, LEAST_SHARED_FORCE, selective_motors};
 use crate::definition::VehicleDefinition;
+use crate::numbers::max;
 use crate::state::VehicleState;
-use crate::traction::num::max;
 
 /// The circuit of a vehicle, its definition with its state.
 #[derive(Clone, Copy)]

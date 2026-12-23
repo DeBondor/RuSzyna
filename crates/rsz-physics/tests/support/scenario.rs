@@ -81,7 +81,11 @@ impl Event {
     fn is_due(&self, frame: u64, length: f64) -> bool {
         let frames = |seconds: f64| (seconds / length).round() as u64;
         let (first, last) = (frames(self.from), frames(self.until));
-        let every = if self.every > 0.0 { frames(self.every).max(1) } else { 1 };
+        let every = if self.every > 0.0 {
+            frames(self.every).max(1)
+        } else {
+            1
+        };
         (first..=last).contains(&frame) && (frame - first).is_multiple_of(every)
     }
 }
@@ -342,7 +346,10 @@ impl Scenario {
                 operate(&mut rig, *id, operation, &[pressure]);
             }
         }
-        self.friction.road = rig.fleet.vehicles().all(|vehicle| !vehicle.definition().is_rail());
+        self.friction.road = rig
+            .fleet
+            .vehicles()
+            .all(|vehicle| !vehicle.definition().is_rail());
         self.friction_of(&mut rig);
         // the original looks around as it puts them down
         rig.look_around();
@@ -487,10 +494,14 @@ fn load_weights(installation: &Path) -> Result<BTreeMap<String, f32>, String> {
     let path = installation.join("data/load_weights.txt");
     let text = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     let text = String::from_utf8_lossy(&text);
-    let mut words = text.split(|c: char| c.is_whitespace() || "{},;".contains(c)).filter(|word| !word.is_empty());
+    let mut words = text
+        .split(|c: char| c.is_whitespace() || "{},;".contains(c))
+        .filter(|word| !word.is_empty());
     let mut weights = BTreeMap::new();
     while let (Some(name), Some(mass)) = (words.next(), words.next()) {
-        let mass = mass.parse().map_err(|_| format!("{}: {name} {mass}", path.display()))?;
+        let mass = mass
+            .parse()
+            .map_err(|_| format!("{}: {name} {mass}", path.display()))?;
         weights.insert(name.trim_end_matches(':').to_lowercase(), mass);
     }
     Ok(weights)

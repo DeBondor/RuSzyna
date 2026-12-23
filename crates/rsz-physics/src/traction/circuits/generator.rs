@@ -11,7 +11,7 @@ use rsz_core::math;
 use rsz_vehicle_def::fiz::CompoundGenerator;
 
 use super::groups::VoltageSource;
-use crate::traction::num::{clamp, curve_slope, curve_value, max, min};
+use crate::numbers::{clamp, curve_slope, curve_value, max, min};
 use crate::types::state_macro::state;
 
 /// The temperature coefficient of copper: the resistance goes with 235 + t.

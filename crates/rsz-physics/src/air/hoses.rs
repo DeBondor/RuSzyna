@@ -15,7 +15,7 @@ use rsz_vehicle_def::fiz::Couplings;
 use super::pipe_section;
 use super::state::PipeKind;
 use crate::body::sleep;
-use crate::fleet::Turn;
+use crate::fleet::{Turn, place_of};
 use crate::types::WakeCause;
 use crate::vehicle::Vehicle;
 
@@ -52,21 +52,19 @@ fn joined(vehicles: &[&mut Vehicle], place: usize, kind: PipeKind) -> Joined {
     End::BOTH.map(|end| {
         let coupler = &state.couplers[end];
         let other = coupler.coupled.filter(|_| coupler.couplings.has(hose(kind)))?;
-        vehicles
-            .binary_search_by_key(&other.vehicle, |vehicle| vehicle.id())
-            .ok()
+        place_of(vehicles, place, other.vehicle)
     })
 }
 
 /// The parts of a step of `dt` the exchange through the hoses of a vehicle needs, so that in one the air a hose carries stays
 /// below what evens out the pipes at its ends. In one part of 0.01 s the pipes of two wagons overshoot each other in turns,
 /// and the distributors see a pressure up to 0.28 bar off (`hose_substeps`).
-fn hose_substeps(vehicles: &[&mut Vehicle], place: usize, joined: &Joined, kind: PipeKind, dt: f64) -> i32 {
-    let area = hose_section(vehicles[place], kind);
-    let pipe = vehicles[place].state.air.pipe(kind);
+fn hose_substeps(vehicles: &[&mut Vehicle], member: &Member, kind: PipeKind, dt: f64) -> i32 {
+    let area = member.section;
+    let pipe = vehicles[member.place].state.air.pipe(kind);
     let capacity = pipe.reservoir.capacity();
     let mut substeps = 1;
-    for &other in joined.iter().flatten() {
+    for &other in member.joined.iter().flatten() {
         let other = vehicles[other].state.air.pipe(kind);
         // the flow for a bar of difference at small differences, where it is the largest
         let pressure = rsz_brakes::flow::max(pipe.pressure, other.pressure);
@@ -86,59 +84,99 @@ pub fn pipe_couplers_substeps(turn: &mut Turn<'_, '_>, kind: PipeKind, dt: f64) 
     vehicles
         .binary_search_by_key(&id, |vehicle| vehicle.id())
         .map_or(1, |place| {
-            hose_substeps(vehicles, place, &joined(vehicles, place, kind), kind, dt)
+            hose_substeps(vehicles, &Member::new(vehicles, place, kind), kind, dt)
         })
 }
 
 /// A vehicle which takes part in the exchange.
+#[derive(Clone, Copy)]
 struct Member {
     place: usize,
     joined: Joined,
+    /// Of its pipe, for the air of its hoses.
+    section: f64,
+}
+
+impl Member {
+    fn new(vehicles: &[&mut Vehicle], place: usize, kind: PipeKind) -> Self {
+        Self {
+            place,
+            joined: joined(vehicles, place, kind),
+            section: hose_section(vehicles[place], kind),
+        }
+    }
+}
+
+/// The trains of a pipe: their vehicles one train after another, and where each train ends among them.
+struct Trains {
+    members: Vec<Member>,
+    ends: Vec<usize>,
+}
+
+impl Trains {
+    fn iter(&self) -> impl Iterator<Item = &[Member]> {
+        let starts = std::iter::once(0).chain(self.ends.iter().copied());
+        starts
+            .zip(&self.ends)
+            .filter_map(|(start, &end)| self.members.get(start..end))
+    }
 }
 
 /// The trains of a pipe: the vehicles of the list which stepped it, those which its hoses join together, each train in the
 /// order of the list and the trains in the order of their first vehicles (`hose_trains`, `lay_out_trains`). One which didn't
 /// step the pipe, as it sleeps, takes the air it is sent and doesn't pass it on, so it ends a train.
-fn trains(vehicles: &[&mut Vehicle], list: &[usize], kind: PipeKind) -> Vec<Vec<Member>> {
+fn trains(vehicles: &[&mut Vehicle], list: &[usize], kind: PipeKind) -> Trains {
+    const NONE: usize = usize::MAX;
     // where each vehicle of the group is in the list, with those left out which didn't step the pipe
-    let mut listed = vec![None; vehicles.len()];
+    let mut listed = vec![NONE; vehicles.len()];
     for (index, &place) in list.iter().enumerate() {
         if vehicles[place].state.air.pipe(kind).couplers_pending {
-            listed[place] = Some(index);
+            listed[place] = index;
         }
     }
-    let joints: Vec<Joined> = list.iter().map(|&place| joined(vehicles, place, kind)).collect();
-    let mut train_of: Vec<Option<usize>> = vec![None; list.len()];
-    let mut trains: Vec<Vec<Member>> = Vec::new();
-    let mut open = Vec::new();
-    for first in 0..list.len() {
-        if listed[list[first]] != Some(first) {
+    let all: Vec<Member> = list
+        .iter()
+        .map(|&place| Member::new(vehicles, place, kind))
+        .collect();
+    // the train of each, and how many each has
+    let mut train_of = vec![NONE; list.len()];
+    let mut ends: Vec<usize> = Vec::with_capacity(list.len());
+    let mut open = Vec::with_capacity(list.len());
+    for (first, member) in all.iter().enumerate() {
+        if listed[member.place] != first || train_of[first] != NONE {
             continue;
         }
-        let train = match train_of[first] {
-            Some(train) => train,
-            None => {
-                let train = trains.len();
-                trains.push(Vec::new());
-                train_of[first] = Some(train);
-                open.push(first);
-                while let Some(index) = open.pop() {
-                    for other in joints[index].iter().flatten().filter_map(|&place| listed[place]) {
-                        if train_of[other].is_none() {
-                            train_of[other] = Some(train);
-                            open.push(other);
-                        }
-                    }
+        let train = ends.len();
+        ends.push(0);
+        train_of[first] = train;
+        open.push(first);
+        while let Some(index) = open.pop() {
+            ends[train] += 1;
+            for &place in all[index].joined.iter().flatten() {
+                let other = listed[place];
+                if other != NONE && train_of[other] == NONE {
+                    train_of[other] = train;
+                    open.push(other);
                 }
-                train
             }
-        };
-        trains[train].push(Member {
-            place: list[first],
-            joined: joints[first],
-        });
+        }
     }
-    trains
+    let mut sum = 0;
+    for end in &mut ends {
+        sum += *end;
+        *end = sum;
+    }
+    // from the last one on, each goes before those of its train which are there already
+    let mut free = ends.clone();
+    let mut members = all.clone();
+    members.truncate(sum);
+    for (member, &train) in all.iter().zip(&train_of).rev() {
+        if train != NONE {
+            free[train] -= 1;
+            members[free[train]] = *member;
+        }
+    }
+    Trains { members, ends }
 }
 
 /// The pressure of the pipe of a neighbour the flow to it goes by. That of one asleep is of its last step, and with the
@@ -176,7 +214,7 @@ fn exchange(
     dt: f64,
 ) -> (f64, [Option<VehicleId>; 2]) {
     let pressure = vehicles[member.place].state.air.pipe(kind).pressure;
-    let section = hose_section(vehicles[member.place], kind);
+    let section = member.section;
     let mut own_share = [0.0; 2];
     let mut woken = [None; 2];
     for (end, other) in member.joined.iter().enumerate() {
@@ -236,7 +274,7 @@ fn exchange_pipe(turn: &mut Turn<'_, '_>, list: &[usize], kind: PipeKind, dt: f6
         .map(|train| {
             train
                 .iter()
-                .map(|member| hose_substeps(vehicles, member.place, &member.joined, kind, dt))
+                .map(|member| hose_substeps(vehicles, member, kind, dt))
                 .fold(1, i32::max)
         })
         .collect();

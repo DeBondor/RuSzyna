@@ -254,8 +254,13 @@ impl Rig {
                 continue;
             }
             let electrics = &mut state.electrics;
-            electrics.pantograph_circuit.voltage =
-                ByEnd(electrics.pantographs.0.each_ref().map(|one| if one.active { volts } else { 0.0 }));
+            electrics.pantograph_circuit.voltage = ByEnd(
+                electrics
+                    .pantographs
+                    .0
+                    .each_ref()
+                    .map(|one| if one.active { volts } else { 0.0 }),
+            );
         }
         let moves = self.fleet.finish_frame_in_turn(frame);
         self.carry(&moves);
@@ -369,6 +374,7 @@ pub fn wagon() -> FizDef {
     fiz.wheels.bogie_axle_distance = 1.8;
     fiz.wheels.bogie_distance = 8.0;
     fiz.brakes.hand_brake = true;
+    fiz.brakes.pipe_section = 0.507; // the narrow pipe a definition has which gives none
     for coupler in &mut fiz.couplers.0 {
         coupler.kind = CouplerKind::Screw;
         coupler.buffer_stiffness = 11.0e6;

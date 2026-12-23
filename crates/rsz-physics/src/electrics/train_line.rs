@@ -12,8 +12,8 @@ use super::battery::nominal_battery_voltage;
 use super::sources::{induction_braking_factor, main_circuit_powered, traction_source_voltage};
 use crate::couplers::state::{PowerCoupling, PowerLine};
 use crate::fleet::Turn;
+use crate::numbers::max;
 use crate::state::VehicleState;
-use crate::traction::num::max;
 use crate::types::CouplingSet;
 
 /// The voltage from which a vehicle counts as a source \[V\].

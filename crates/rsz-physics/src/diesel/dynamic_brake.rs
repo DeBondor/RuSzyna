@@ -5,9 +5,9 @@
 use rsz_vehicle_def::fiz::{DieselDynamicBrake, DynamicBrakeControl};
 
 use super::electric::{motor_current, set_force};
-use super::numbers::{clamp, min};
 use crate::controllers::positions;
 use crate::fleet::Turn;
+use crate::numbers::{clamp, min};
 use crate::state::VehicleState;
 use crate::traction;
 

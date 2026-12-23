@@ -7,10 +7,10 @@
 //! (the last column of `DList:`) or with the integrated controller, and out for a change of the gear.
 
 use super::engine::is_digital;
-use super::numbers::max;
 use crate::controllers::positions;
 use crate::controllers::rows::{motor, resistors};
 use crate::definition::VehicleDefinition;
+use crate::numbers::max;
 use crate::state::VehicleState;
 
 /// Asks the clutch to go so far in, 0 to 1 (`dizel_EngageSwitch`).

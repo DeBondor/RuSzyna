@@ -3,7 +3,7 @@
 
 use rsz_physics::types::Side;
 
-use super::{Column, standing, columns, places};
+use super::{Column, columns, places, standing};
 
 pub const ALONE: &[Column] = columns! {
     "atpPersonDriving" => |v| v.state.security.person_driving;

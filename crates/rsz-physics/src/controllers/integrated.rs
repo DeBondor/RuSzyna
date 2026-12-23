@@ -15,8 +15,8 @@ use crate::air;
 use crate::air::levers::local_brake_ratio;
 use crate::electrics;
 use crate::fleet::{Own, Turn};
+use crate::numbers::{clamp, max, min};
 use crate::traction;
-use crate::traction::num::{clamp, max, min};
 use crate::types::{INDEPENDENT_BRAKE_STEPS, Side};
 
 /// How fast the positions of [`EimController::Pace`] move the demand \[1/s\].

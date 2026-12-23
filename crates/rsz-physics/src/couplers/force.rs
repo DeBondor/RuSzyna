@@ -12,6 +12,7 @@ use super::{TOUCHING, fitted, gap_change, physical_at, velocity_difference};
 
 use crate::event::{CouplerSound, Event};
 use crate::fleet::Turn;
+use crate::numbers::safe_clamp;
 use crate::settings::CollisionModel;
 use crate::types::{CouplingSet, facing_sign, pull_sign};
 
@@ -118,7 +119,7 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     let mut pressed = false;
     if coupled || neighbour.distance < 0.0 {
         let most_in = if this.adapter { 0.0 } else { -this.buffer_travel };
-        coupler.deflection = clamp(gap, most_in, this.draw_travel);
+        coupler.deflection = safe_clamp(gap, most_in, this.draw_travel);
         // the damping: of this coupler alone without a coupling, otherwise the mean of the two
         let (beta, scale) = if coupled {
             let scale = this.draw_force + this.buffer_force + other.draw_force + other.buffer_force;
@@ -161,11 +162,6 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     }
     give_to_other(turn, end, force);
     force
-}
-
-/// A value held between two bounds; the upper one wins if a definition has them the wrong way round (`safe_clamp`).
-fn clamp(value: f64, low: f64, high: f64) -> f64 {
-    value.max(low).min(high)
 }
 
 /// The mass a pair moves apart and together with \[kg\], of a pair too light for the original; none for any other.

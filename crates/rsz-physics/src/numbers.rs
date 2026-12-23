@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/internal.h (square), physics/components/traction.cpp (TableInterpolation), utilities/utilities.h (safe_clamp)
-//! The arithmetic of the C++ library the engines depend on, to the bit: unlike the methods of `f64` it lets a NaN in the
+//! The arithmetic of the C++ library the physics depends on, to the bit: unlike the methods of `f64` it lets a NaN in the
 //! first argument through, keeps the first of two equal values, and never panics.
 
 /// `std::min(a, b)`.
@@ -98,9 +98,59 @@ pub(crate) fn interpolate(points: &[(f64, f64)], at: f64) -> f64 {
     low.1 + (at - low.0) * ratio
 }
 
+/// The value of a curve given point by point, linear between its points and past its ends (`CurveValue`). 0 for a curve of
+/// less than two points: the reader of the definition doesn't let one into a circuit.
+pub(crate) fn curve_value(points: &[(f64, f64)], x: f64) -> f64 {
+    piece(points, x).map_or(0.0, |(from, to)| {
+        let slope = (to.1 - from.1) / (to.0 - from.0);
+        from.1 + slope * (x - from.0)
+    })
+}
+
+/// The slope of such a curve at x (`CurveSlope`).
+pub(crate) fn curve_slope(points: &[(f64, f64)], x: f64) -> f64 {
+    piece(points, x).map_or(0.0, |(from, to)| (to.1 - from.1) / (to.0 - from.0))
+}
+
+type Point = (f64, f64);
+
+fn piece(points: &[Point], x: f64) -> Option<(Point, Point)> {
+    let mut upper = 1;
+    while upper + 1 < points.len() && points[upper].0 < x {
+        upper += 1;
+    }
+    Some((*points.get(upper - 1)?, *points.get(upper)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nan_goes_through_the_first_argument_only() {
+        assert!(min(f64::NAN, 1.0).is_nan() && max(f64::NAN, 1.0).is_nan());
+        assert_eq!((min(1.0, f64::NAN), max(1.0, f64::NAN)), (1.0, 1.0));
+        assert_eq!(clamp(0.5, 1.0, 0.0), 1.0);
+    }
+
+    #[test]
+    fn a_curve_goes_on_past_its_ends() {
+        let curve = [(0.0, 1.0), (10.0, 21.0), (20.0, 31.0)];
+        for (x, value, slope) in [
+            (-1.0, -1.0, 2.0),
+            (5.0, 11.0, 2.0),
+            (10.0, 21.0, 2.0),
+            (15.0, 26.0, 1.0),
+            (30.0, 41.0, 1.0),
+        ] {
+            assert_eq!(
+                (curve_value(&curve, x), curve_slope(&curve, x)),
+                (value, slope),
+                "at {x}"
+            );
+        }
+        assert_eq!((curve_value(&curve[..1], 3.0), curve_slope(&[], 3.0)), (0.0, 0.0));
+    }
 
     #[test]
     fn a_table_goes_on_past_its_ends() {

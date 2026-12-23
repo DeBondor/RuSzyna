@@ -16,7 +16,7 @@ use super::generator::{CompoundGeneratorState, GeneratorSource};
 use super::grouped::{GroupedInputs, GroupedState};
 use super::groups::{MotorGroupsInputs, motor_of};
 use super::shunting::{FieldShuntState, ShuntingInputs};
-use crate::traction::num::max;
+use crate::numbers::max;
 use crate::types::state_macro::state;
 
 /// How the machines the engine blows cool at its revolutions, of their continuous rating: the heat taken goes with the flow

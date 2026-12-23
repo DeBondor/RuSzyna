@@ -5,10 +5,10 @@
 use rsz_vehicle_def::fiz::TorqueConverter;
 
 use super::engine::is_digital;
-use super::numbers::{clamp, interpolate, max, min, square};
 use super::state::TorqueConverterState;
 use crate::controllers::positions;
 use crate::definition::VehicleDefinition;
+use crate::numbers::{clamp, interpolate, max, min, square};
 use crate::state::VehicleState;
 
 /// The converter fills and empties, and its lock-up clutch goes in and out, by the power and the speed

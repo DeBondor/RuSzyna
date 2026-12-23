@@ -340,7 +340,8 @@ fn prepare_air(definition: &VehicleDefinition, state: &mut VehicleState, placeme
     };
     state.air.supply.compressed_volume = filled;
     let main_pipe = initial_main_pipe_pressure(definition, state, from_hose);
-    let handle_position = |state: &VehicleState, position| state.air.brakes.handle.position(position).floor() as i32;
+    let handle_position =
+        |state: &VehicleState, position| state.air.brakes.handle.position(position).floor() as i32;
     if ready {
         // no cab is active yet: the one the crew was put into decides, as in `TDynamicObject::Init`
         let position = if placement.cab == 0 {

@@ -7,11 +7,11 @@ use rsz_vehicle_def::fiz::{SourceDetails, SourceKind};
 
 use super::engine::is_digital;
 use super::governor::{self, AUXILIARY_SHARE, COMPRESSOR_LEAST_LOAD, EngineMap, GovernorInput};
-use super::numbers::{clamp, lerp, max, min, safe_clamp};
 use super::{engine, guard, rows};
 use crate::controllers::positions;
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
+use crate::numbers::{clamp, lerp, max, min, safe_clamp};
 use crate::state::VehicleState;
 use crate::traction::circuits::CircuitView;
 use crate::types::{Scope, TWO_PI};

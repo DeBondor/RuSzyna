@@ -4,13 +4,13 @@
 
 use rsz_vehicle_def::fiz::Start;
 
-use super::numbers::lerp32;
 use super::rows::engine_rpm_ratio;
 use crate::commands::CommandResult;
 use crate::commands::relay::notify;
 use crate::commands::wire::WireCommand;
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
+use crate::numbers::lerp32;
 use crate::state::VehicleState;
 use crate::types::Scope;
 

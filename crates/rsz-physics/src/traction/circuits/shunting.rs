@@ -12,7 +12,7 @@
 use rsz_core::math;
 use rsz_vehicle_def::fiz::FieldShunting;
 
-use crate::traction::num::min;
+use crate::numbers::min;
 use crate::types::state_macro::state;
 
 state! {

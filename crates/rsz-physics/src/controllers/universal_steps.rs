@@ -4,7 +4,7 @@
 
 use rsz_vehicle_def::fiz::UniversalPosition;
 
-use crate::traction::num::{clamp, max, min};
+use crate::numbers::{clamp, max, min};
 
 /// How near two demands are the same.
 const SAME: f64 = 1e-9;

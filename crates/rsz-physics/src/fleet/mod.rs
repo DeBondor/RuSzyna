@@ -46,6 +46,7 @@ use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 
 pub use snapshot::{FleetSnapshot, RestoreError};
+pub(crate) use turn::place_of;
 pub use turn::{Own, Shown, Turn};
 
 use crate::body::{kinematic, mass};

@@ -68,7 +68,11 @@ fn arguments() -> Result<Arguments, String> {
             "--exact" => read.exact = true,
             "--not-compared" => read.not_compared = true,
             "--write-random" => {
-                let mut next = || words.next().ok_or("--write-random needs a folder, a seed and seconds");
+                let mut next = || {
+                    words
+                        .next()
+                        .ok_or("--write-random needs a folder, a seed and seconds")
+                };
                 let (folder, seed, seconds) = (next()?.into(), next()?, next()?);
                 let seed = seed.parse().map_err(|_| format!("not a seed: {seed}"))?;
                 let seconds = seconds.parse().map_err(|_| format!("not a time: {seconds}"))?;
@@ -148,7 +152,10 @@ fn tell(scenario: &Path, given: &Arguments, outcome: &Outcome) {
     if given.exact {
         tell_partings("first apart at all:", false);
     }
-    tell_partings(&format!("first apart by more than {:e} of the largest:", given.share), true);
+    tell_partings(
+        &format!("first apart by more than {:e} of the largest:", given.share),
+        true,
+    );
     let mut columns: Vec<_> = outcome
         .columns
         .iter()
@@ -170,7 +177,10 @@ fn tell(scenario: &Path, given: &Arguments, outcome: &Outcome) {
             difference.share(),
             worst.map_or(0.0, support::replay::Apart::by),
             difference.largest,
-            worst.map_or_else(String::new, |apart| format!("{:.2} s {}", apart.time, apart.vehicle)),
+            worst.map_or_else(String::new, |apart| format!(
+                "{:.2} s {}",
+                apart.time, apart.vehicle
+            )),
         );
     }
     if given.not_compared {
@@ -179,7 +189,13 @@ fn tell(scenario: &Path, given: &Arguments, outcome: &Outcome) {
 }
 
 /// Writes a scenario for every vehicle there is, named by its place in the list.
-fn write_random(installation: &Path, folder: &Path, seed: u64, seconds: f64, given: &Arguments) -> std::io::Result<()> {
+fn write_random(
+    installation: &Path,
+    folder: &Path,
+    seed: u64,
+    seconds: f64,
+    given: &Arguments,
+) -> std::io::Result<()> {
     let more = given.more;
     let mut kinds = vehicles(installation);
     let begin = if given.sources { kinds.len() } else { 0 };
@@ -241,5 +257,9 @@ fn main() -> ExitCode {
             }
         }
     }
-    if well { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    if well {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }

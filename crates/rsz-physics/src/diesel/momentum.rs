@@ -7,12 +7,12 @@ use std::f64::consts::PI;
 
 use rsz_vehicle_def::fiz::Diesel;
 
-use super::numbers::{interpolate, max, min, safe_clamp, square};
 use super::state::{DieselEngine, TorqueConverterState};
 use super::{converter, engine, retarder};
 use crate::controllers::rows::motor;
 use crate::electrics::main_switch::main_switch_scope;
 use crate::fleet::Turn;
+use crate::numbers::{interpolate, max, min, safe_clamp, square};
 
 /// `sign(x)`: 0 for 0, unlike that of `f64`.
 pub(super) fn sign(value: f64) -> f64 {

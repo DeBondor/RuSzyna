@@ -12,8 +12,8 @@ use super::state::PantographAir;
 use super::train_line::trainset_high_voltage;
 use crate::definition::VehicleDefinition;
 use crate::fleet::{Own, Turn};
+use crate::numbers::{max, min};
 use crate::state::VehicleState;
-use crate::traction::num::{max, min};
 use crate::types::Scope;
 
 /// The pressure under which a small compressor with an automatic start begins \[bar\].
@@ -56,7 +56,9 @@ impl PantographAirSupply {
         Self {
             any_active: End::BOTH.iter().any(|end| electrics.pantographs[*end].active),
             low_voltage: electrics.low_voltage.is_available(),
-            collectors: definition.collector().is_some_and(|collector| collector.count > 0),
+            collectors: definition
+                .collector()
+                .is_some_and(|collector| collector.count > 0),
             multiple_unit: definition.train_kind() == TrainKind::Emu,
             main_reservoir: state.air.main_pipe.pressure,
             control_reservoir: state.air.brakes.control_reservoir_pressure,

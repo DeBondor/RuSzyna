@@ -157,7 +157,12 @@ mod tests {
     #[test]
     fn a_table_of_frequencies_has_the_row_behind_its_size() {
         let point = |speed, frequency| FrequencyPoint { speed, frequency };
-        let table = [point(0.0, 300.0), point(10.0, 500.0), point(20.0, 900.0), point(30.0, 1.0)];
+        let table = [
+            point(0.0, 300.0),
+            point(10.0, 500.0),
+            point(20.0, 900.0),
+            point(30.0, 1.0),
+        ];
         let given = |size| -> Vec<(f64, f64)> {
             let rows = super::switching(&table, size);
             rows.iter().map(|row| (row.supply, row.switching)).collect()

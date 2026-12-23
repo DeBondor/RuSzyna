@@ -13,7 +13,7 @@ use crate::commands::relay::notify;
 use crate::commands::wire::WireCommand;
 use crate::event::MessageKind;
 use crate::fleet::{Own, Turn};
-use crate::traction::num::{clamp, max, min};
+use crate::numbers::{clamp, max, min};
 use crate::types::Scope;
 
 /// The share of its power at the present revolutions it burns fuel for idling.

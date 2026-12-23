@@ -13,12 +13,12 @@ use rsz_vehicle_def::fiz::{Heat, HeatCircuit};
 
 use super::engine::{FUEL_DENSITY, fuel_rate};
 use super::guard::nominal_battery_voltage;
-use super::numbers::lerp;
 use super::rows;
 use super::state::{EngineHeat, FluidCircuit};
 use crate::commands::CommandResult;
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
+use crate::numbers::lerp;
 use crate::settings::Settings;
 use crate::state::VehicleState;
 use crate::types::CoolingSwitchKind;

@@ -18,7 +18,7 @@ use rsz_core::math;
 use rsz_vehicle_def::fiz::BranchedMotors;
 
 use super::MAX_MOTORS;
-use crate::traction::num::{max, min};
+use crate::numbers::{max, min};
 use crate::types::TWO_PI;
 use crate::types::state_macro::state;
 

@@ -10,7 +10,7 @@ use super::groups::{
     MAX_GROUPS, MotorGroupsInputs, MotorGroupsResult, MotorGroupsState, VoltageSource, motor_of,
 };
 use super::{CircuitInputs, EngineView, MAX_MOTORS};
-use crate::traction::num::clamp;
+use crate::numbers::clamp;
 use crate::types::TWO_PI;
 use crate::types::state_macro::state;
 

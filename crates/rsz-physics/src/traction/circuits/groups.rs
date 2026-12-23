@@ -15,7 +15,7 @@ use rsz_vehicle_def::fiz;
 
 use super::MAX_MOTORS;
 use super::balance::{CircuitBalance, FieldsAheadBalance, FieldsAheadGroup, GroupBalance};
-use crate::traction::num::{max, min};
+use crate::numbers::{max, min};
 use crate::types::state_macro::state;
 
 /// The most groups of motors (`SeriesMotorGroups::maxGroups`).

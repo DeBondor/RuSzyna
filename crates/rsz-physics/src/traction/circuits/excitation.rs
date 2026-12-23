@@ -15,7 +15,7 @@
 use rsz_core::math;
 use rsz_vehicle_def::fiz::{ExcitationStep, Exciter};
 
-use crate::traction::num::{clamp, curve_value, max, min};
+use crate::numbers::{clamp, curve_value, max, min};
 use crate::types::state_macro::state;
 
 /// The resistance of an open circuit \[ohm\].

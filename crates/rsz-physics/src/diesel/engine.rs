@@ -5,13 +5,13 @@
 use rsz_vehicle_def::fiz::{EimController, EngineKind, Start};
 
 use super::governor::EngineMap;
-use super::numbers::{clamp, interpolate, max, min};
 use super::{Transmission, gearbox, guard, heat, momentum, pumps, retarder, revolutions, rows};
 use crate::controllers::positions;
 use crate::controllers::rows::{motor, resistors};
 use crate::definition::VehicleDefinition;
 use crate::electrics::{self, main_switch::main_switch_scope};
 use crate::fleet::Turn;
+use crate::numbers::{clamp, interpolate, max, min};
 use crate::state::VehicleState;
 use crate::types::Scope;
 

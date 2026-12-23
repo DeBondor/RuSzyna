@@ -23,6 +23,7 @@ use crate::couplers::{gap_change, velocity_difference};
 use crate::definition::VehicleDefinition;
 use crate::event::VehicleSound;
 use crate::fleet::Turn;
+use crate::numbers::lerp;
 use crate::settings::DerailmentModel;
 use crate::state::VehicleState;
 use crate::types::{Damage, DerailReason, pull_sign, sign};
@@ -217,24 +218,6 @@ impl Advance {
     /// The distance of the step \[m\].
     fn distance(&self, turn: &Turn<'_, '_>, dt: f64) -> f64 {
         (3.0 * turn.state().body.velocity - self.before) * dt / 2.0
-    }
-}
-
-/// Between two numbers, exactly as `std::lerp` of the library the original is built with.
-fn lerp(from: f64, to: f64, share: f64) -> f64 {
-    if (from <= 0.0 && to >= 0.0) || (from >= 0.0 && to <= 0.0) {
-        return share * to + (1.0 - share) * from;
-    }
-    if share == 1.0 {
-        return to;
-    }
-    let between = from + share * (to - from);
-    if (share > 1.0) == (to > from) {
-        if between < to { to } else { between }
-    } else if to < between {
-        to
-    } else {
-        between
     }
 }
 
