@@ -115,15 +115,6 @@ impl Car {
         }
     }
 
-    /// The bits of a coupling given as a number in a scenery: a negative one is that of a unit.
-    pub(crate) fn coupling_from_number(number: i32) -> u32 {
-        if number < 0 {
-            number.unsigned_abs() | rsz_scenery::PERMANENT_COUPLING
-        } else {
-            number.unsigned_abs()
-        }
-    }
-
     /// How it is prepared.
     pub fn settings(&self) -> CarSettings {
         self.parameters
