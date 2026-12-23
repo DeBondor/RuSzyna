@@ -233,6 +233,20 @@ const WORDS: &[(&str, Pair)] = &[
 /// Advice for what the parsers say, by a part of the message; the first which fits counts.
 const ADVICE: &[(&str, Pair)] = &[
     (
+        "it has no length",
+        (
+            "Give both ends of the track their own coordinates, or take the track out.",
+            "Podaj różne współrzędne obu końców toru albo usuń tor.",
+        ),
+    ),
+    (
+        "its points aren't numbers",
+        (
+            "Write the coordinates of the track as numbers; the decimal separator is a dot.",
+            "Wpisz współrzędne toru jako liczby; część dziesiętną oddziela kropka.",
+        ),
+    ),
+    (
         "includes itself",
         (
             "The file includes itself, directly or through another one. Take one of the includes out.",
@@ -884,6 +898,10 @@ mod tests {
             ),
             ("no texture is given for \"texture1:\"", "Compare this line"),
             ("the include has no \"end\"", "Look for the \"end\""),
+            (
+                "track \"t1\": it has no length; expected two different ends",
+                "Give both ends",
+            ),
             (
                 "the sound which begins here has no `}` after it, so it takes the rest of the text",
                 "Write }",
