@@ -63,7 +63,7 @@ pub struct Part {
     pub first_index: u32,
     /// How many indices.
     pub index_count: u32,
-    /// The submodel whose transform moves the part. `None`: it is fixed to the model.
+    /// The submodel whose transform moves the part: its own, or one it is fixed to. `None`: it is fixed to the model.
     pub submodel: Option<u32>,
     /// The first submodel it was made of: it goes by the state the application gives to that one.
     pub origin: u32,
@@ -156,8 +156,9 @@ pub struct PreparedModel {
 /// How a model is made ready.
 #[derive(Clone, Copy, Default)]
 pub struct PrepareOptions<'a> {
-    /// Submodels which stay on their own although nothing moves them: the ones the application hides, lights or gives a picture.
-    /// All others that can't move are joined by their materials, so they are drawn together. `None`: nothing is joined.
+    /// Submodels which stay on their own although nothing in the file says that they move: the ones the application moves, hides,
+    /// lights or gives a picture. All others are joined by their materials with what they are fixed to, so they are drawn together.
+    /// `None`: nothing is joined.
     pub join: Option<&'a (dyn Fn(SubmodelId, &Submodel) -> bool + Sync)>,
 }
 
@@ -181,6 +182,7 @@ pub struct MeshVertex {
 /// Parts which may be drawn as one.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Likeness {
+    anchor: Option<u32>,
     surface: PartSurface,
     passes: Passes,
     numbers: [u32; 8],
@@ -193,7 +195,8 @@ impl PreparedModel {
         let rest = model.rest_transforms();
         // the ranges of distance of a submodel hold for all under it
         let mut ranges: Vec<(f32, f32)> = Vec::with_capacity(model.len());
-        let mut fixed: Vec<bool> = Vec::with_capacity(model.len());
+        // the submodel each one moves with: itself, or the nearest one above it which can move; `None` is the model
+        let mut anchors: Vec<Option<u32>> = Vec::with_capacity(model.len());
         let mut joined: HashMap<Likeness, (Part, Vec<GpuVertex>, Vec<u32>)> = HashMap::new();
         let mut order: Vec<Likeness> = Vec::new();
 
@@ -208,14 +211,20 @@ impl PreparedModel {
             let billboard =
                 if submodel.animation == Animation::Billboard { Some(index) } else { turned };
             prepared.any_billboard |= billboard.is_some();
-            let still = !submodel.animated
-                && submodel.animation == Animation::None
-                && billboard.is_none()
-                && submodel.visible
-                && options.join.is_some_and(|alone| !alone(id, submodel))
-                && parent.is_none_or(|parent| fixed.get(parent).copied().unwrap_or(false));
-            fixed.push(still);
             let transform = rest.get(id.index()).copied().unwrap_or(Mat4::IDENTITY);
+            let above = parent.and_then(|parent| anchors.get(parent).copied()).flatten();
+            let from_anchor = match above.and_then(|anchor| prepared.joints.get(anchor as usize)) {
+                Some(joint) => joint.rest.inverse() * transform,
+                None => transform,
+            };
+            let alone = options.join.is_none_or(|alone| alone(id, submodel));
+            let still = !alone
+                && !submodel.animated
+                && submodel.animation == Animation::None
+                && submodel.visible
+                && from_anchor.is_finite();
+            let anchor = if still { above } else { Some(index) };
+            anchors.push(anchor);
             prepared.any_hidden |= !submodel.visible;
             prepared.joints.push(Joint {
                 parent: parent.map(|parent| parent as u32),
@@ -228,23 +237,24 @@ impl PreparedModel {
                     if submodel.passes == Passes::None || geometry.indices().is_empty() {
                         continue;
                     }
-                    let part = part_of(submodel, index, range, materials, still);
+                    let part = part_of(submodel, index, range, materials, anchor);
                     let corner = |vertex: &rsz_model::Vertex| {
                         GpuVertex::new(vertex.position, vertex.uv.to_array(), vertex.normal, vertex.tangent)
                     };
-                    if still {
+                    if !alone {
+                        let from_anchor = if still { from_anchor } else { Mat4::IDENTITY };
                         let likeness = likeness(&part);
                         let (_, vertices, indices) = joined.entry(likeness.clone()).or_insert_with(|| {
                             order.push(likeness);
                             (part, Vec::new(), Vec::new())
                         });
                         let base = vertices.len() as u32;
-                        let turned = Mat3::from_mat4(transform);
+                        let turned = Mat3::from_mat4(from_anchor);
                         let normals = turned.inverse().transpose();
                         let normals = if normals.is_finite() { normals } else { turned };
                         vertices.extend(geometry.vertices().iter().map(|vertex| {
                             GpuVertex::new(
-                                transform.transform_point3(vertex.position),
+                                from_anchor.transform_point3(vertex.position),
                                 vertex.uv.to_array(),
                                 normals * vertex.normal,
                                 (turned * vertex.tangent.truncate()).extend(vertex.tangent.w),
@@ -399,7 +409,7 @@ pub(crate) fn scale_of(transform: &Mat4) -> f32 {
     axes.iter().map(|axis| axis.truncate().length_squared()).fold(0.0, f32::max).sqrt()
 }
 
-fn part_of(submodel: &Submodel, index: u32, range: (f32, f32), materials: &ModelMaterials, fixed: bool) -> Part {
+fn part_of(submodel: &Submodel, index: u32, range: (f32, f32), materials: &ModelMaterials, anchor: Option<u32>) -> Part {
     let surface = match &submodel.surface {
         Surface::Colour => PartSurface::Colour,
         Surface::Skin(skin) => PartSurface::Skin(skin.index() as u8),
@@ -410,7 +420,7 @@ fn part_of(submodel: &Submodel, index: u32, range: (f32, f32), materials: &Model
     Part {
         first_index: 0,
         index_count: 0,
-        submodel: (!fixed).then_some(index),
+        submodel: anchor,
         origin: index,
         surface,
         passes: submodel.passes,
@@ -436,7 +446,7 @@ fn likeness(part: &Part) -> Likeness {
         part.nearest,
         part.farthest,
     ];
-    Likeness { surface: part.surface, passes: part.passes, numbers: numbers.map(f32::to_bits) }
+    Likeness { anchor: part.submodel, surface: part.surface, passes: part.passes, numbers: numbers.map(f32::to_bits) }
 }
 
 #[cfg(test)]
@@ -481,7 +491,8 @@ mod tests {
         model.add(Some(wheel), mesh("spoke", Vec3::ZERO));
 
         let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &JOIN_ALL);
-        assert_eq!(prepared.parts.len(), 3);
+        assert_eq!(prepared.parts.len(), 2, "the body, and the wheel with its spoke");
+        assert!(prepared.parts.iter().any(|part| part.submodel == Some(wheel.index() as u32) && part.index_count == 6));
         let joined = prepared.parts.iter().find(|part| part.submodel.is_none()).expect("a joined part");
         assert_eq!(joined.index_count, 6);
         assert!((joined.centre.y - 3.0).abs() < 1e-5, "moved to the frame of the model: {}", joined.centre);
@@ -490,6 +501,36 @@ mod tests {
         let apart = PreparedModel::new(&model, &ModelMaterials::default(), &PrepareOptions::default());
         assert_eq!(apart.parts.len(), 4);
         assert!((prepared.radius - apart.radius).abs() < 1.5);
+    }
+
+    #[test]
+    fn what_the_application_changes_stays_alone() {
+        let mut model = Model::default();
+        let screen = model.add(None, mesh("screen", Vec3::ZERO));
+        model.add(Some(screen), mesh("frame", vec3(0.0, 1.0, 0.0)));
+        model.add(None, mesh("desk", Vec3::ZERO));
+        let options = PrepareOptions { join: Some(&|_, submodel: &Submodel| submodel.name == "screen") };
+        let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &options);
+        // the frame goes with the screen, but doesn't show its picture
+        let of_screen: Vec<_> = prepared.parts.iter().map(|part| (part.submodel, part.origin)).collect();
+        assert_eq!(prepared.parts.len(), 3);
+        for expected in [(Some(0), 0), (Some(0), 1), (None, 2)] {
+            assert!(of_screen.contains(&expected), "{of_screen:?}");
+        }
+    }
+
+    #[test]
+    fn a_mesh_made_in_code_leaves_wrong_triangles_out() {
+        let corner = |x: f32, y: f32| MeshVertex { position: vec3(x, y, 0.0), normal: Vec3::Z, uv: Vec2::new(x, -y) };
+        let vertices = [corner(0.0, 0.0), corner(2.0, 0.0), corner(0.0, 2.0)];
+        let mut model = PreparedModel::default();
+        model.add_mesh(&vertices, &[0, 1, 2, 0, 1, 3, 0], MaterialId(7));
+        assert_eq!((model.triangles(), model.parts.len(), model.joints.len()), (1, 1, 1));
+        assert_eq!(model.vertices[0].tangent, [127, 0, 0, 0], "the texture runs along x");
+        assert_eq!(model.vertices[0].normal[3], -32767, "and is mirrored");
+        assert!((model.radius - 2_f32.sqrt()).abs() < 1e-5 && model.centre.distance(vec3(1.0, 1.0, 0.0)) < 1e-5);
+        model.add_mesh(&vertices, &[0, 1, 2], MaterialId(8));
+        assert_eq!(model.indices, [0, 1, 2, 3, 4, 5]);
     }
 
     #[test]

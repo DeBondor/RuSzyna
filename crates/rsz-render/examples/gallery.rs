@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Draws scenes made in code into PNG files, to look at: `cargo run --example gallery -- <folder> [name...]`.
+//! Draws scenes made in code into PNG files, to look at: `cargo run --example gallery -- <folder> [name...]`, with
+//! `--low`, `--temporal` and `--scale <0.25..1>` to try other settings.
 
 use std::sync::Arc;
 
@@ -260,11 +261,20 @@ fn yard(stage: &mut Stage) -> (Vec<Instance>, Vec<Avatar>, Vec<Wire>) {
 fn main() -> Result<(), Failure> {
     let mut arguments = std::env::args().skip(1);
     let folder = std::path::PathBuf::from(arguments.next().ok_or("give a folder")?);
-    let names: Vec<String> = arguments.collect();
+    let mut names = Vec::new();
+    let mut settings = Settings::default();
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--low" => settings = Settings::of(Quality::Low),
+            "--temporal" => settings.anti_aliasing = AntiAliasing::Temporal,
+            "--scale" => settings.render_scale = arguments.next().ok_or("--scale needs a number")?.parse()?,
+            _ => names.push(argument),
+        }
+    }
     std::fs::create_dir_all(&folder)?;
     let gpu = Gpu::headless(&GpuOptions::default())?;
     println!("{}", gpu.name());
-    let renderer = Renderer::new(&gpu, Settings { upload_bytes: 1 << 30, ..Settings::default() });
+    let renderer = Renderer::new(&gpu, Settings { upload_bytes: 1 << 30, ..settings });
     let mut stage = Stage { gpu, renderer };
     let (instances, avatars, wires) = yard(&mut stage);
     let canvas = stage.renderer.resources.canvas(512, 256);

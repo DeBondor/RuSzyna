@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use glam::Vec3;
 
 use atmosphere::{Aerosol, Air, AirTables, ClearSky};
-use bodies::{Bodies, Moment, Place};
+pub use bodies::{Bodies, Moment, Place};
 use light::SkyLight;
 
 /// The sky over the scene, as the application describes it.

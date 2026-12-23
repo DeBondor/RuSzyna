@@ -331,7 +331,8 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
             around = mix(around, ambient, 0.7);
         }
     }
-    let map_light = 1.0 - (1.0 - passes) * 0.5;
+    // less is mirrored where something hides the sun, but not at once behind the edge of the lit side
+    let map_light = 1.0 - (1.0 - passes) * 0.5 * smoothstep(0.0, 0.3, nl);
     var result = ambient * reflected * even_share * s.occlusion + around * from_map * (map_share * map_light * s.occlusion);
 
     var diffuse = ambient * s.occlusion;

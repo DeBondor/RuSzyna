@@ -32,6 +32,9 @@ const NIGHT_SKY: Vec3 = Vec3::new(0.55 / 0.7043, 0.72 / 0.7043, 1.0 / 0.7043);
 const NIGHT_HORIZON_GAIN: f32 = 1.917;
 /// Irradiance over pi of the bands of the harmonics.
 const BANDS: [f32; 9] = [1.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 0.25, 0.25, 0.25, 0.25, 0.25];
+/// How grey the light in the shade is made on a clear day. The original leaves it the pure blue of the air, which the contrast of
+/// the tone curve then deepens; real shade gets light from everything around it too.
+const SHADE_GREYNESS: f32 = 0.4;
 /// Average radiance of the clear sky, log10, by the elevation of the sun: every 2 degrees from -20 to 20.
 const AVERAGE: [f32; 21] = [
     -10.27, -9.69, -8.84, -7.93, -6.91, -6.13, -5.18, -4.45, -3.55, -2.92, -2.39, -2.10, -1.93, -1.83, -1.76, -1.71,
@@ -127,13 +130,14 @@ impl SkyLight {
         let sunlight = clear.sun_transmittance * white * (SUN_SCALE * sun_share * gain);
         let ambient_scale = AMBIENT_SCALE * gain * share;
         let night = NIGHT_SKY * NIGHT_RADIANCE + MOON_SKY * moon_radiance;
+        let shade_greyness = greyness.max(SHADE_GREYNESS);
         let ambient =
-            desaturate((clear.harmonics[0] * harmonics(Vec3::Y)[0] * white + night) * ambient_scale, greyness);
+            desaturate((clear.harmonics[0] * harmonics(Vec3::Y)[0] * white + night) * ambient_scale, shade_greyness);
         let evenness = 1.0 - 0.75 * covered;
         let mut directional = [Vec3::ZERO; 9];
         for (index, target) in directional.iter_mut().enumerate().skip(1) {
             let light = clear.harmonics[index] * white * (BANDS[index] * ambient_scale * evenness);
-            *target = desaturate(light, greyness);
+            *target = desaturate(light, shade_greyness);
         }
 
         // which body is the key light: the moon only once the twilight has ended

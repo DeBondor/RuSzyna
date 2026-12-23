@@ -173,7 +173,13 @@ fn fog_along(direction: vec3f, far: f32, haze: f32) -> vec4f {
     let depth = fog_depth(direction.y, far, haze, frame.fog.z);
     let total = depth.x + depth.y;
     let through = exp(-total);
-    let light = fog_light(direction, depth.y / max(total, 1e-6), total / max(far, 1e-3));
+    // The colour is that of the near part of the way, where most of the light which gets here comes from. So the sky at the
+    // horizon and the land before it end in the same colour, though the sky is much farther away.
+    let here = fog_depth(0.0, 1.0, frame.fog.x, frame.fog.z);
+    let reach = min(far, 3.0 / max(here.x + here.y, 1e-6));
+    let near = fog_depth(direction.y, reach, frame.fog.x, frame.fog.z);
+    let sum = near.x + near.y;
+    let light = fog_light(direction, near.y / max(sum, 1e-6), sum / max(reach, 1e-3));
     return vec4f(light * (1.0 - through), through);
 }
 

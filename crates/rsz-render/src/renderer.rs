@@ -6,7 +6,7 @@ use wgpu::util::DeviceExt;
 
 use crate::avatar::body::Body;
 use crate::buffers::Growing;
-use crate::camera::{Camera, View, jitter};
+use crate::camera::{View, jitter};
 use crate::collect::{Batch, Collector, Counts, Eye, Way};
 use crate::frame::Frame;
 use crate::gpu::Gpu;
@@ -854,6 +854,7 @@ fn depth_attachment(view: &wgpu::TextureView, far: f32) -> wgpu::RenderPassDepth
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::Camera;
 
     #[test]
     fn the_way_back_finds_where_a_point_was() {
