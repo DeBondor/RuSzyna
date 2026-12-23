@@ -97,7 +97,10 @@ fn a_scenery_may_ask_not_to_take_events_by_the_names_of_tracks() {
     assert_eq!(events(&text), 1);
     // wherever it is written, for the tracks look for their events at the end
     assert_eq!(events(&(text.clone() + "config hiddenevents 0 endconfig")), 0);
-    assert_eq!(events(&(text + "config hiddenevents 0 hiddenevents 1 endconfig")), 1);
+    assert_eq!(
+        events(&(text + "config hiddenevents 0 hiddenevents 1 endconfig")),
+        1
+    );
 }
 
 #[test]
