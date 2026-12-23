@@ -34,7 +34,7 @@ fn bus(speed: f64, demand: Demand, way: i32) -> Option<Train> {
 fn a_bus_speeds_up_to_the_speed_its_driver_allows_and_no_further() {
     let Some(mut train) = bus(0.0, speed_up(40.0), 1) else { return };
     let cylinder = train.cylinder(0);
-    let power = train.state(0).traction.motors.power;
+    let power = train.state(0).traction.engine_power;
     let mut fastest: f64 = 0.0;
     for _ in 0..30 {
         train.run(1.0);
@@ -47,7 +47,7 @@ fn a_bus_speeds_up_to_the_speed_its_driver_allows_and_no_further() {
     assert_near(state.body.smooth_acceleration, 0.0, APPROX);
     // without its engine and its brakes stepped
     assert_eq!(train.cylinder(0), cylinder);
-    assert_eq!(state.traction.motors.power, power);
+    assert_eq!(state.traction.engine_power, power);
 }
 
 #[test]

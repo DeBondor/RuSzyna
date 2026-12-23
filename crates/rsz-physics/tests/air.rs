@@ -20,6 +20,8 @@ mod hoses;
 mod motors;
 #[path = "air/real.rs"]
 mod real;
+#[path = "air/switches.rs"]
+mod switches;
 #[path = "air/train.rs"]
 mod train;
 #[path = "air/wagon.rs"]

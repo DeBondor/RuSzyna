@@ -10,7 +10,7 @@ use rsz_physics::cab::driving::{HORN_MIN_PRESSURE, horns_supplied, mirrors_fold}
 use rsz_physics::cab::state::{Odometer, OdometerSource};
 use rsz_physics::types::{CabActions, Horns, Scope};
 use rsz_physics::{VehicleCommand as C, VehicleDefinition};
-use rsz_protection::{CellContent, Security, Telegram};
+use rsz_protection::{CellContent, SecuritySystem, Telegram};
 use rsz_text::{Diagnostics, FileBytes, Files};
 use rsz_vehicle_def::fiz::{Couplings, HornSupply, read_fiz};
 
@@ -121,7 +121,7 @@ fn sounding(definition: &Arc<VehicleDefinition>, reservoir: f64, pipe: f64, v24:
 #[test]
 fn a_pneumatic_horn_sounds_on_the_air_of_the_main_reservoir_only() {
     let wagon = horn_wagon().read();
-    assert_eq!(wagon.fiz.control.horn, HornSupply::Air);
+    assert_eq!(wagon.fiz.control.horn, HornSupply::Pneumatic);
     assert_eq!(sounding(&wagon, 6.5, 0.0, false, false, ALL_HORNS), ALL_HORNS);
     assert_eq!(sounding(&wagon, 0.0, 5.0, true, true, ALL_HORNS), Horns::NONE);
     // from the threshold up
@@ -153,12 +153,12 @@ fn an_electric_horn_sounds_on_the_low_voltage() {
 #[test]
 fn the_third_horn_can_have_a_supply_of_its_own() {
     let wagon = horn_wagon().set("Cntrl.", "Horn3Type", "Electric").read();
-    assert_eq!((wagon.fiz.control.horn, wagon.fiz.control.horn3), (HornSupply::Air, HornSupply::Electric));
+    assert_eq!((wagon.fiz.control.horn, wagon.fiz.control.horn3), (HornSupply::Pneumatic, HornSupply::Electric));
     assert_eq!(sounding(&wagon, 0.0, 0.0, true, false, ALL_HORNS), Horns::THIRD);
     assert_eq!(sounding(&wagon, 6.5, 0.0, false, false, ALL_HORNS), Horns::LOW.with(Horns::HIGH));
 }
 
-fn devices(train: &Train) -> &Security {
+fn devices(train: &Train) -> &SecuritySystem {
     &train.state(0).security.protection.security
 }
 

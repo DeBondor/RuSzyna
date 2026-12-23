@@ -18,8 +18,8 @@ use crate::unported::unported;
 use state::DoorState;
 
 pub use switches::{
-    change_door_control_mode, change_door_permit_preset, door_closure, lock_doors, operate_doors, permit_door_step, permit_doors,
-    permit_doors_local, signal_departure, update_doors,
+    change_door_control_mode, change_door_permit_preset, closure_of, door_closure, door_closure_lamp, door_closure_lamp_lit,
+    lock_doors, operate_doors, permit_door_step, permit_doors, permit_doors_local, signal_departure, update_doors,
 };
 
 /// The doors of a vehicle as it is put down: closed.
