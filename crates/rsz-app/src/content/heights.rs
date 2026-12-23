@@ -2,7 +2,7 @@
 //! The ground given as a grid of heights, as meshes beside the triangles of the text. The heights stay on the disk; a square of the ground
 //! is made of them when it is needed.
 
-use rsz_core::glam::{DVec2, Vec2, Vec3};
+use rsz_core::glam::{DVec2, DVec3, Vec2, Vec3};
 use rsz_render::mesh::MeshVertex;
 use rsz_scenery::heightmap::{Heightmap, Mesh, TILE, Tile, TileKey, max_stride, water_triangles};
 use rsz_scenery::{CELL, Name, Surface, Triangles};
@@ -65,9 +65,11 @@ impl Heights {
         })
     }
 
-    /// The ground of a square of a kilometre.
+    /// The ground of a square of a kilometre, counted from its middle at height 0 as the triangles of the text are.
     pub fn read(&self, square: Square) -> Vec<GroundMesh> {
         let corner = DVec2::new(f64::from(square.0), f64::from(square.1)) * CELL;
+        let middle = corner + DVec2::splat(CELL * 0.5);
+        let origin = DVec3::new(middle.x, 0.0, middle.y);
         let count = (CELL / TILE).round() as i32;
         let mut meshes = Vec::new();
         for (x, z) in (0..count).flat_map(|x| (0..count).map(move |z| (x, z))) {
@@ -77,14 +79,15 @@ impl Heights {
             };
             for (far, spacing) in [(0, FINE), (1, COARSE)] {
                 let mesh = self.map.mesh(&tile, stride(&tile, spacing));
-                self.split(&tile, &mesh, far, &mut meshes);
+                self.split(&tile, &mesh, far, origin, &mut meshes);
             }
         }
         meshes
     }
 
     /// Splits a mesh by the material there is most of under each triangle.
-    fn split(&self, tile: &Tile, mesh: &Mesh, far: u32, out: &mut Vec<GroundMesh>) {
+    fn split(&self, tile: &Tile, mesh: &Mesh, far: u32, origin: DVec3, out: &mut Vec<GroundMesh>) {
+        let moved = (mesh.origin - origin).as_vec3();
         let middle = DVec2::new(mesh.origin.x, mesh.origin.z);
         let mut parts: Vec<(u16, GroundMesh, Vec<u32>)> = Vec::new();
         for corners in mesh.indices.as_chunks::<3>().0 {
@@ -110,7 +113,7 @@ impl Heights {
                 let surface = self.first + u32::from(layer) * 2 + far;
                 let made = GroundMesh {
                     surface,
-                    origin: mesh.origin,
+                    origin,
                     vertices: Vec::new(),
                     indices: Vec::new(),
                 };
@@ -124,7 +127,7 @@ impl Heights {
                 if *number == u32::MAX {
                     *number = part.vertices.len() as u32;
                     part.vertices.push(MeshVertex {
-                        position: point.position.into(),
+                        position: Vec3::from(point.position) + moved,
                         normal: Vec3::from(point.normal),
                         uv: turn.rotate(point.uv.into()),
                     });
@@ -134,25 +137,25 @@ impl Heights {
         }
         out.extend(parts.into_iter().map(|(_, part, _)| part));
     }
+}
 
-    /// The waters on it, as triangles of a scenery.
-    pub fn waters(&self) -> impl Iterator<Item = Triangles> {
-        let manifest = self.map.manifest();
-        manifest.water.iter().map(|water| {
-            let size = water.size.filter(|size| *size > 0.0).unwrap_or(USUAL_SIZE);
-            let (origin, vertices) = water_triangles(water, size.into());
-            let material = water.material.as_ref().unwrap_or(&manifest.water_material);
-            Triangles {
-                surface: Surface {
-                    material: Some(Name::from(material.as_str())),
-                    ..Surface::default()
-                },
-                origin,
-                vertices,
-                at: rsz_text::Location::new(format!("terrain/{}", self.map.name()), 0),
-            }
-        })
-    }
+/// The waters on a terrain, as triangles of a scenery.
+pub fn waters(map: &Heightmap) -> impl Iterator<Item = Triangles> {
+    let manifest = map.manifest();
+    manifest.water.iter().map(|water| {
+        let size = water.size.filter(|size| *size > 0.0).unwrap_or(USUAL_SIZE);
+        let (origin, vertices) = water_triangles(water, size.into());
+        let material = water.material.as_ref().unwrap_or(&manifest.water_material);
+        Triangles {
+            surface: Surface {
+                material: Some(Name::from(material.as_str())),
+                ..Surface::default()
+            },
+            origin,
+            vertices,
+            at: rsz_text::Location::new(format!("terrain/{}", map.name()), 0),
+        }
+    })
 }
 
 /// Every so many-th point is taken, so that they lie `spacing` metres apart or a little closer.
@@ -199,9 +202,11 @@ mod tests {
         assert!(surfaces[1].nearest > surfaces[0].farthest);
         let tile = Tile::flat(TileKey::at(DVec2::ZERO), 5.0, 7.0);
         let mut meshes = Vec::new();
-        heights.split(&tile, &tile.mesh(1, &|_| None), 1, &mut meshes);
+        heights.split(&tile, &tile.mesh(1, &|_| None), 1, DVec3::new(500.0, 0.0, 500.0), &mut meshes);
         assert_eq!(meshes.len(), 1);
         let mesh = &meshes[0];
+        let corner = mesh.vertices[mesh.indices[0] as usize].position;
+        assert!(corner.x < -240.0 && corner.z < -240.0, "from the middle of the square: {corner}");
         assert_eq!(mesh.surface, 1);
         // the cells and the skirts around them
         assert!(mesh.indices.len() >= 50 * 50 * 6, "{}", mesh.indices.len());

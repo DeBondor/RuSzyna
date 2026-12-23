@@ -2,7 +2,7 @@
 //! The triangles written into a scenery, packed. A large scenery has forty million of them, four gigabytes as they are read. Here
 //! equal corners are kept once, in 24 bytes, and what is over a limit of memory goes to a file which is gone with the program.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
@@ -12,7 +12,10 @@ use bytemuck::{Pod, Zeroable};
 use rayon::prelude::*;
 use rsz_core::glam::{DVec3, Vec2, Vec3};
 use rsz_render::mesh::MeshVertex;
+use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{CELL, Name, Surface, Triangles};
+
+use crate::content::heights::Heights;
 
 /// A square of a kilometre, by its number to the west and to the north.
 pub type Square = (i32, i32);
@@ -130,6 +133,10 @@ pub struct GroundStore {
     file: Option<File>,
     on_disk: u64,
     open: Mutex<VecDeque<(Square, Arc<Vec<GroundMesh>>)>>,
+    /// The ground which is given as heights.
+    heights: Vec<Heights>,
+    /// The squares there is any of it in.
+    high: BTreeSet<Square>,
 }
 
 struct Raw {
@@ -370,13 +377,21 @@ impl GroundStore {
 
     /// The squares there is something in.
     pub fn squares(&self) -> impl Iterator<Item = Square> {
-        self.squares.keys().copied()
+        let high = self.high.iter().filter(|square| !self.squares.contains_key(square));
+        self.squares.keys().chain(high).copied()
+    }
+
+    /// Adds ground which is given as heights.
+    pub fn add_heights(&mut self, map: Heightmap) {
+        let heights = Heights::new(map, &mut self.surfaces);
+        self.high.extend(heights.squares());
+        self.heights.push(heights);
     }
 
     /// The triangles of a square, unpacked.
     pub fn read(&self, square: Square) -> Vec<GroundMesh> {
         let blobs = self.squares.get(&square).map(Vec::as_slice).unwrap_or_default();
-        blobs
+        let written = blobs
             .iter()
             .filter_map(|blob| match &blob.place {
                 Place::Memory(bytes) => Some(unpack(blob, bytes)),
@@ -391,8 +406,9 @@ impl GroundStore {
                         }
                     }
                 }
-            })
-            .collect()
+            });
+        let heights = self.heights.iter().flat_map(|heights| heights.read(square));
+        written.chain(heights).collect()
     }
 
     /// The same, kept for the next one who asks: for looking at the ground.
@@ -417,7 +433,7 @@ impl GroundStore {
         let (from, to) = (square_of(low - REACH), square_of(high + REACH));
         for x in from.0..=to.0 {
             for z in from.1..=to.1 {
-                if !self.squares.contains_key(&(x, z)) {
+                if !self.squares.contains_key(&(x, z)) && !self.high.contains(&(x, z)) {
                     continue;
                 }
                 for mesh in self.open((x, z)).iter() {

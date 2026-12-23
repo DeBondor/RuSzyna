@@ -7,6 +7,7 @@
 pub mod files;
 pub mod footing;
 pub mod ground;
+pub mod heights;
 pub mod materials;
 pub mod models;
 pub mod names;
@@ -24,6 +25,7 @@ use rayon::prelude::*;
 use rsz_core::Rng;
 use rsz_launcher_core::text::Message;
 use rsz_model::Conditions;
+use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Name, Options, Traction, Triangles, Visitor};
 use rsz_text::{Diagnostics, Severity};
 use rsz_track::Network;
@@ -223,11 +225,24 @@ impl Content {
         })?;
         let Collector {
             mut entries,
-            ground,
+            mut ground,
             lines,
             ..
         } = collector;
-        let ground = ground.finish();
+        let maps: Vec<Heightmap> = entries
+            .iter()
+            .filter_map(|entry| match &entry.item {
+                Item::HeightMap(name) => Some(Heightmap::open(&files, &files, &files, name, &diagnostics)),
+                _ => None,
+            })
+            .collect();
+        for water in maps.iter().flat_map(heights::waters) {
+            ground.add(water);
+        }
+        let mut ground = ground.finish();
+        for map in maps {
+            ground.add_heights(map);
+        }
         clock.note(Stage::Scenery);
 
         watch.at(Stage::Tracks, 0.0);
@@ -330,10 +345,6 @@ impl Content {
         let kinds = |pick: fn(&Item) -> bool| self.entries.iter().filter(|entry| pick(&entry.item)).count();
         let unknown = [
             ("terrain", kinds(|item| matches!(item, Item::BinaryTerrain(_)))),
-            (
-                "heightmap_terrain",
-                kinds(|item| matches!(item, Item::HeightMap(_))),
-            ),
             ("catenary", kinds(|item| matches!(item, Item::Catenary { .. }))),
         ];
         for (kind, count) in unknown.iter().filter(|(_, count)| *count > 0) {
