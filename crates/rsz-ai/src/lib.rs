@@ -21,6 +21,9 @@
 //!   be written, see [`unported()`] and the README.
 
 pub mod brake_charge;
+pub mod brake_releaser;
+pub mod brake_setting;
+pub mod braking_curve;
 pub mod command;
 pub mod consist;
 pub mod controls;
@@ -32,6 +35,7 @@ pub mod force;
 pub mod handover;
 pub mod hints;
 mod math;
+pub mod light_engine_brake;
 pub mod notching;
 pub mod obstacles;
 pub mod orders;
@@ -47,6 +51,8 @@ pub mod state;
 pub mod table;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod tests;
 pub mod told;
 pub mod track_end;
 mod unported;

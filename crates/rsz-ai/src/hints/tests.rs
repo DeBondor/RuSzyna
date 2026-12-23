@@ -9,8 +9,8 @@ use rsz_brakes::{BrakeStatus, HandlePosition};
 use rsz_core::{End, VehicleId};
 use rsz_dynamics::coupler::CouplerType;
 use rsz_physics::VehicleState;
-use rsz_physics::couplers::Adapter;
-use rsz_physics::types::{Device, HAND_BRAKE_NOTCHES, Horns, LampSet, Side};
+use rsz_physics::couplers::state::Adapter;
+use rsz_physics::types::{HAND_BRAKE_NOTCHES, Horns, LampSet, Side};
 use rsz_vehicle::lights::{END_OF_TRAIN, HEAD_OF_TRAIN};
 use rsz_vehicle_def::fiz::{
     AntiSlipBrake, BrakeSystem, CouplerKind, DoorControl, EimController, EngineKind, FizDef, HandleKind,
@@ -102,22 +102,24 @@ fn definition(fiz: &mut FizDef, on: bool, state: &str) {
     change_definition(state, fiz);
 }
 
-fn device(device: &mut Device, enabled: bool, disabled: bool, active: bool) {
-    *device = Device { enabled, disabled, active };
+/// Sets whether a device, of whatever kind, is asked to work, asked to stop, and works.
+macro_rules! device {
+    ($device:expr, $enabled:expr, $disabled:expr, $active:expr) => {
+        ($device.enabled, $device.disabled, $device.active) = ($enabled, $disabled, $active)
+    };
 }
 
 /// The settings all states begin with, of one vehicle.
 fn base_vehicle(state: &mut VehicleState, on: bool) {
-    let pump = |pump: &mut Device| device(pump, on, !on, on);
     let diesel = &mut state.diesel;
-    pump(&mut diesel.oil_pump);
-    pump(&mut diesel.fuel_pump);
-    pump(&mut diesel.water_pump);
+    device!(diesel.oil_pump, on, !on, on);
+    device!(diesel.fuel_pump, on, !on, on);
+    device!(diesel.water_pump, on, !on, on);
     diesel.water_pump_breaker = on;
     (diesel.water_heater.enabled, diesel.water_heater.breaker) = (on, on);
     diesel.water_circuits_link = on;
     let electrics = &mut state.electrics;
-    pump(&mut electrics.lights.compartments);
+    device!(electrics.lights.compartments, on, !on, on);
     (electrics.low_voltage.power_24v, electrics.low_voltage.power_110v) = (on, on);
     electrics.converter.overloaded = !on;
     electrics.heating.allowed = on;
@@ -126,7 +128,7 @@ fn base_vehicle(state: &mut VehicleState, on: bool) {
     (air.pressure, air.pressure_lock) = (if on { 5.0 } else { 2.0 }, false);
     for end in End::BOTH {
         electrics.pantographs[end].valve.active = on;
-        pump(&mut state.traction.blowers[end]);
+        device!(state.traction.blowers[end], on, !on, on);
         state.couplers[end].adapter = None;
     }
     let traction = &mut state.traction;
@@ -275,13 +277,13 @@ fn change_vehicle(state: &str, own: &mut VehicleState) -> bool {
         "occupied.oil pump enabled" | "occupied.oil pump active" | "occupied.oil pump off" => {
             traction.main.line_breaker.closed = false;
             let (enabled, active) = (state.ends_with("enabled"), state.ends_with("active"));
-            device(&mut diesel.oil_pump, enabled, !enabled && !active, active);
+            device!(diesel.oil_pump, enabled, !enabled && !active, active);
         }
         "occupied.mains on" | "controlled.mains on" => traction.main.line_breaker.closed = true,
         "occupied.mains off" | "controlled.mains off" => traction.main.line_breaker.closed = false,
-        "occupied.fuel pump enabled" => device(&mut diesel.fuel_pump, true, false, false),
-        "occupied.fuel pump active" => device(&mut diesel.fuel_pump, false, false, true),
-        "occupied.fuel pump off" => device(&mut diesel.fuel_pump, false, true, false),
+        "occupied.fuel pump enabled" => device!(diesel.fuel_pump, true, false, false),
+        "occupied.fuel pump active" => device!(diesel.fuel_pump, false, false, true),
+        "occupied.fuel pump off" => device!(diesel.fuel_pump, false, true, false),
         "pantographs.air from the main reservoir" => roof.connected_to_main = true,
         "pantographs.own air" => roof.connected_to_main = false,
         "pantographs.compressor on" => roof.compressor_running = true,
@@ -305,12 +307,12 @@ fn change_vehicle(state: &str, own: &mut VehicleState) -> bool {
         "occupied.ground relay dropped" => traction.main.relays.ground_holds = false,
         "occupied.fuse blown" => traction.fuse_blown = true,
         "occupied.fuse whole" => traction.fuse_blown = false,
-        "occupied.front blowers on" => device(&mut traction.blowers[End::Front], true, false, false),
-        "occupied.front blowers on and off" => device(&mut traction.blowers[End::Front], true, true, false),
-        "occupied.front blowers neither" => device(&mut traction.blowers[End::Front], false, false, false),
-        "occupied.rear blowers on" => device(&mut traction.blowers[End::Rear], true, false, false),
-        "occupied.rear blowers on and off" => device(&mut traction.blowers[End::Rear], true, true, false),
-        "occupied.rear blowers neither" => device(&mut traction.blowers[End::Rear], false, false, false),
+        "occupied.front blowers on" => device!(traction.blowers[End::Front], true, false, false),
+        "occupied.front blowers on and off" => device!(traction.blowers[End::Front], true, true, false),
+        "occupied.front blowers neither" => device!(traction.blowers[End::Front], false, false, false),
+        "occupied.rear blowers on" => device!(traction.blowers[End::Rear], true, false, false),
+        "occupied.rear blowers on and off" => device!(traction.blowers[End::Rear], true, true, false),
+        "occupied.rear blowers neither" => device!(traction.blowers[End::Rear], false, false, false),
         "occupied.spring brake on" => brakes.spring.activate = true,
         "occupied.spring brake off" => brakes.spring.activate = false,
         "occupied.hand brake 0" => levers.hand_brake = 0,
@@ -327,10 +329,10 @@ fn change_vehicle(state: &str, own: &mut VehicleState) -> bool {
         "not ready, shunt mode" => controllers.shunt_mode = true,
         "joint controller 0.9" => controllers.integrated.effective = 0.9,
         "joint controller 1" => controllers.integrated.effective = 1.0,
-        "controlled.water pump enabled" => device(&mut diesel.water_pump, true, false, false),
-        "controlled.water pump enabled and disabled" => device(&mut diesel.water_pump, true, true, false),
-        "controlled.water pump active" => device(&mut diesel.water_pump, false, true, true),
-        "controlled.water pump off" => device(&mut diesel.water_pump, false, false, false),
+        "controlled.water pump enabled" => device!(diesel.water_pump, true, false, false),
+        "controlled.water pump enabled and disabled" => device!(diesel.water_pump, true, true, false),
+        "controlled.water pump active" => device!(diesel.water_pump, false, true, true),
+        "controlled.water pump off" => device!(diesel.water_pump, false, false, false),
         "controlled.water pump breaker on" => diesel.water_pump_breaker = true,
         "controlled.water pump breaker off" => diesel.water_pump_breaker = false,
         "controlled.water heater on" => diesel.water_heater.enabled = true,
@@ -383,10 +385,10 @@ fn change_vehicle(state: &str, own: &mut VehicleState) -> bool {
         "occupied.departure signal off" => cab.departure_signal = false,
         "occupied.doorsteps on" => own.doors.step_enabled = true,
         "occupied.doorsteps off" => own.doors.step_enabled = false,
-        "dusk, lights enabled" => device(lights, true, false, false),
-        "dusk, lights enabled and disabled" => device(lights, true, true, false),
-        "dusk, lights active" => device(lights, false, true, true),
-        "dusk, lights off" => device(lights, false, false, false),
+        "dusk, lights enabled" => device!(lights, true, false, false),
+        "dusk, lights enabled and disabled" => device!(lights, true, true, false),
+        "dusk, lights active" => device!(lights, false, true, true),
+        "dusk, lights off" => device!(lights, false, false, false),
         "occupied.heating on" => electrics.heating.allowed = true,
         "occupied.heating off" => electrics.heating.allowed = false,
         "occupied.vigilance alone" => security(own, [999.0, 1.0, 0.0, 0.0, 0.0]),
