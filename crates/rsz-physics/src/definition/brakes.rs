@@ -70,8 +70,7 @@ fn distributor(kind: fiz::DistributorKind) -> DistributorKind {
 
 fn handle(kind: fiz::HandleKind) -> HandleKind {
     same_names!(kind, HandleKind => HandleKind:
-        NoHandle West FV4a M394 M254 FVE408 FVel6 D2 Knorr FD1 BS2 Test St113 MHZ_P MHZ_T MHZ_EN57 MHZ_K5P MHZ_K8P
-        MHZ_6P)
+        NoHandle West FV4a M394 FVE408 FVel6 D2 Knorr FD1 Test St113 MHZ_EN57 MHZ_K5P MHZ_K8P MHZ_6P)
 }
 
 fn local(kind: fiz::LocalBrakeKind) -> LocalBrakeKind {
@@ -88,7 +87,7 @@ impl BrakeDefinition {
     pub fn new(fiz: &FizDef) -> Self {
         let brakes = &fiz.brakes;
         let friction = FrictionPair::from_id(brakes.friction_pair.id()).map_or(FrictionPair::default(), |(pair, _)| pair);
-        let available_delays = BrakeDelays::from_bits(bits(brakes.available_delays.flags()));
+        let available_delays = BrakeDelays::from_bits(bits(brakes.available_delays.flags())).unwrap_or_default();
         let settings = &brakes.handle_settings;
         Self {
             system: system(brakes.system),
@@ -129,7 +128,7 @@ impl BrakeDefinition {
             local: local(brakes.local),
             friction,
             available_delays,
-            available_modes: OperatingModes::from_bits(bits(brakes.available_modes.flags())),
+            available_modes: OperatingModes::from_bits(bits(brakes.available_modes.flags())).unwrap_or_default(),
             pipe_capacity: (fiz.body.length.max(LEAST_PIPE_LENGTH) + 0.5) * brakes.pipe_section,
         }
     }
@@ -158,7 +157,7 @@ impl BrakeDefinition {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::definition::tests::wagon;
+    use crate::rig::wagon;
 
     #[test]
     fn a_brake_comes_out_as_the_definition_has_it() {

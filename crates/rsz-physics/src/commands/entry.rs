@@ -3,7 +3,6 @@
 //! Which function does which command.
 
 use rsz_brakes::BrakeStatus;
-use rsz_brakes::distributors::Distributor;
 
 use super::relay::{put_command, send_ctrl_to_next};
 use super::run::run_command;

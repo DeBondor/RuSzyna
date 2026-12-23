@@ -296,25 +296,31 @@ impl Fleet {
         done.unwrap_or(Err(CommandError::NoVehicle(id)))
     }
 
-    /// Joins the rear end of each vehicle with the front end of the next one, as a scenery starts with its trains. All of them
-    /// have to face the same way. Returns how many couplings were made.
-    pub fn couple_line(&mut self, train: &[VehicleId], couplings: Couplings) -> usize {
-        let mut made = 0;
-        for pair in train.windows(2) {
-            let &[ahead, behind] = pair else { continue };
-            let joining = Joining {
-                end: End::Rear,
-                other: behind,
-                other_end: End::Front,
-                couplings,
-                enforce: true,
-                audible: false,
-            };
-            let joined = self.turn_among(ahead, pair, |turn| coupling::attach(turn, &joining));
-            made += usize::from(joined == Some(true));
-        }
+    /// Joins two vehicles as a scenery starts with them, whatever is between them. In play they are joined by
+    /// [`VehicleCommand::Attach`]. False if their couplers don't fit.
+    pub fn join(&mut self, id: VehicleId, joining: &Joining) -> bool {
+        let done = self.turn_among(id, &[id, joining.other], |turn| coupling::attach(turn, joining));
         self.groups = None;
-        made
+        done.unwrap_or(false)
+    }
+
+    /// Joins the rear end of each vehicle with the front end of the next one, for a train whose vehicles all face the same way.
+    /// Returns how many pairs were joined.
+    pub fn join_line(&mut self, train: &[VehicleId], couplings: Couplings) -> usize {
+        train
+            .windows(2)
+            .filter(|pair| {
+                let joining = Joining {
+                    end: End::Rear,
+                    other: pair[1],
+                    other_end: End::Front,
+                    couplings,
+                    enforce: true,
+                    audible: false,
+                };
+                self.join(pair[0], &joining)
+            })
+            .count()
     }
 
     /// The beginning of a frame, after the caller gave the vehicles their inputs and neighbours.

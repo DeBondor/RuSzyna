@@ -25,7 +25,7 @@ use crate::event::VehicleSound;
 use crate::fleet::Turn;
 use crate::settings::DerailmentModel;
 use crate::state::VehicleState;
-use crate::types::{CouplingSet, Damage, DerailReason, pull_sign, sign};
+use crate::types::{Damage, DerailReason, pull_sign, sign};
 use crate::{air, collisions, doors, electrics, offtrack, road, security, traction};
 
 /// The forces on a vehicle for the next movement (`ComputeTotalForce`). A vehicle at rest gets none and is not to be moved:
@@ -33,7 +33,7 @@ use crate::{air, collisions, doors, electrics, offtrack, road, security, tractio
 pub fn compute_total_force(turn: &mut Turn<'_, '_>, dt: f64) {
     let body = &mut turn.state_mut().body;
     body.speed = body.velocity.abs() * 3.6;
-    if turn.state().road.active {
+    if turn.state().road.simple {
         road::simple_forces(turn, dt);
         return;
     }
@@ -224,7 +224,7 @@ pub fn compute_movement(turn: &mut Turn<'_, '_>, dt: f64, frame: f64) -> f64 {
     let vehicle = turn.vehicle();
     let (input, supply) = (vehicle.input, vehicle.supply);
     take_track(turn, &input.shape, &input.track, supply);
-    if turn.state().road.active {
+    if turn.state().road.simple {
         return road::simple_movement(turn, dt, input.position);
     }
     offset_from_track(turn);
@@ -262,7 +262,7 @@ pub fn compute_movement(turn: &mut Turn<'_, '_>, dt: f64, frame: f64) -> f64 {
 /// the derailments and the security system to the last one.
 pub fn fast_compute_movement(turn: &mut Turn<'_, '_>, dt: f64) -> f64 {
     let position = turn.vehicle().input.position;
-    if turn.state().road.active {
+    if turn.state().road.simple {
         return road::simple_movement(turn, dt, position);
     }
     turn.state_mut().body.location = position;
@@ -405,7 +405,7 @@ pub fn compute_movement_shared(turn: &mut Turn<'_, '_>, dt: f64) {
     let anti_slip = turn.definition().fiz.brakes.anti_slip != AntiSlipBrake::Present;
     let brakes = &mut turn.state_mut().air.brakes;
     if brakes.anti_slip_timer > 0.8 && anti_slip {
-        brakes.distributor.set_anti_slip(false, false);
+        brakes.distributor.base_mut().set_anti_slip(false, false);
     }
     brakes.anti_slip_timer += dt;
     doors::update_doors(turn, dt);

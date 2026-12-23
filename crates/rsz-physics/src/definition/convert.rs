@@ -137,7 +137,7 @@ mod tests {
     use rsz_vehicle_def::fiz::EngineKind;
 
     use crate::definition::VehicleDefinition;
-    use crate::definition::tests::wagon;
+    use crate::rig::wagon;
 
     #[test]
     fn the_models_get_the_numbers_of_the_definition() {

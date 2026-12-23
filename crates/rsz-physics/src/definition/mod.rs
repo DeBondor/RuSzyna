@@ -216,37 +216,9 @@ fn warnings(fiz: &FizDef) -> Vec<DefinitionWarning> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-
-    /// A wagon as the tests have it: 20 t, two bogies, roller bearings.
-    pub fn wagon() -> FizDef {
-        let mut fiz = FizDef::default();
-        fiz.body.empty_mass = 20_000.0;
-        fiz.body.rotating_mass = 1_200.0;
-        fiz.body.length = 14.0;
-        fiz.body.width = 2.9;
-        fiz.body.height = 4.0;
-        fiz.body.drag = 0.8;
-        fiz.body.max_speed = 100.0;
-        fiz.wheels.diameter = 0.92;
-        fiz.wheels.axles = 4;
-        fiz.wheels.inertia = 500.0;
-        fiz.wheels.bogie_axle_distance = 1.8;
-        fiz.wheels.bogie_distance = 8.0;
-        for coupler in &mut fiz.couplers.0 {
-            coupler.kind = fiz::CouplerKind::Screw;
-            coupler.buffer_stiffness = 11.0e6;
-            coupler.buffer_travel = 0.105;
-            coupler.buffer_force = 1.0e6;
-            coupler.draw_stiffness = 11.0e6;
-            coupler.draw_travel = 0.08;
-            coupler.draw_force = 850.0e3;
-            coupler.beta = 0.5;
-            coupler.allowed = fiz::Couplings::from_number(255);
-        }
-        fiz
-    }
+    use crate::rig::wagon;
 
     #[test]
     fn a_vehicle_without_mass_is_refused() {

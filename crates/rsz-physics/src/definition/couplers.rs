@@ -104,7 +104,7 @@ impl CouplerDefinition {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::definition::tests::wagon;
+    use crate::rig::wagon;
 
     #[test]
     fn each_coupling_is_a_little_stronger_than_rated() {

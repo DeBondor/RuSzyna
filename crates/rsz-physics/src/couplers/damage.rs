@@ -11,7 +11,7 @@ use super::{kind, physical_at};
 use crate::event::{Event, MessageKind};
 use crate::fleet::Turn;
 use crate::state::VehicleState;
-use crate::types::{CouplingSet, Damage};
+use crate::types::{Damage};
 
 /// Breaks the coupler of an end and everything joined there (`damage_coupler`). An articulated one never breaks.
 pub fn damage_coupler(turn: &mut Turn<'_, '_>, end: End) {

@@ -92,6 +92,9 @@ pub struct Settings {
     pub air_temperature: f32,
     /// The effects of the weather (`physics.weather`).
     pub weather: weather::Settings,
+    /// Whether the scenery lies on a curved body: the vertical isn't the y of the world, and the distances between vehicles are
+    /// taken in all three axes, not in the plan.
+    pub curved_world: bool,
     /// Whether the player is in debug mode: no failures by chance, and no vigilance device (`DebugModeFlag`).
     pub debug: bool,
     /// The mass of a piece of each kind of load \[kg\], by its name in small letters (`simulation::Weights`).
@@ -116,6 +119,7 @@ impl Default for Settings {
             simple_road_vehicles: false,
             air_temperature: 15.0,
             weather: weather::Settings::default(),
+            curved_world: false,
             debug: false,
             load_weights: BTreeMap::new(),
         }

@@ -64,7 +64,7 @@ pub fn attach(turn: &mut Turn<'_, '_>, joining: &Joining) -> bool {
         let distance = distance_between(this, other, settings) - (adapters[0] + adapters[1]);
         let kinds = [(&*this, end), (&*other, other_end)]
             .map(|(vehicle, end)| kind(vehicle.definition(), &vehicle.state.couplers[end], end));
-        if distance > TOUCHING || kinds[0] == CouplerType::NoCoupler || kinds[0] != kinds[1] {
+        if distance > TOUCHING || kinds[0] == CouplerType::None || kinds[0] != kinds[1] {
             return false;
         }
     }

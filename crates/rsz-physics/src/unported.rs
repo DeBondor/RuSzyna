@@ -2,7 +2,7 @@
 //! The parts of the original which aren't written yet, so that none is missing in silence.
 //!
 //! The modules of the colleagues declare what the step and the commands call with the `unported!` macro. Such a function
-//! does nothing but note its name: [`crate::Fleet::take_unported`] gives the names met while stepping, [`unported`] all of
+//! does nothing but note its name: [`crate::Fleet::take_unported`] gives the names met while stepping, [`list`] all of
 //! them. Whoever writes a part moves its function out of the macro, with the same signature, and the name disappears from
 //! both lists by itself.
 //!
@@ -52,7 +52,7 @@ macro_rules! unported {
 pub(crate) use unported;
 
 /// Every part of the original this crate knows of and doesn't do yet, by the C++ file and function.
-pub fn unported() -> Vec<&'static str> {
+pub fn list() -> Vec<&'static str> {
     [
         crate::traction::UNPORTED,
         crate::controllers::UNPORTED,
@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn every_unported_part_names_its_source_once() {
-        let parts = super::unported();
+        let parts = super::list();
         let names: BTreeSet<_> = parts.iter().collect();
         assert_eq!(names.len(), parts.len(), "a part is listed twice");
         for part in parts {
