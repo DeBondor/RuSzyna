@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
+use rsz_scenery::config::{Config, Setting};
 use rsz_scenery::{
     Comparison, Entry, Event, Item, Launcher, MemoryCell, Name, Operator, Timing, Track, TrackEvents, Trigger,
 };
@@ -215,14 +216,11 @@ impl Linker {
 
     /// Takes over the settings of a scenery which are about events.
     fn configure(&mut self, words: &[String]) {
-        let mut words = words.iter();
-        while let Some(word) = words.next() {
-            if word.eq_ignore_ascii_case("joinduplicatedevents") {
-                let value = words.next().map(String::as_str);
-                self.options.join_repeated_names = matches!(value, Some("true" | "yes" | "1"));
-            } else if word.eq_ignore_ascii_case("hiddenevents") {
-                let value = words.next().and_then(|value| value.parse::<i32>().ok());
-                self.options.events_by_track_name = value.unwrap_or_default() & 1 == 1;
+        for setting in Config::read(words).settings {
+            match setting {
+                Setting::JoinRepeatedEvents(join) => self.options.join_repeated_names = join,
+                Setting::EventsByTrackName(yes) => self.options.events_by_track_name = yes,
+                _ => {}
             }
         }
     }
