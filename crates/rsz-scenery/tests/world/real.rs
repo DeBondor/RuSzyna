@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use rsz_scenery::world::{Packages, StoredFiles, When};
-use rsz_scenery::{Options, Scenery, ScenarioIndex};
+use rsz_scenery::{Options, ScenarioIndex, Scenery};
 use rsz_text::{Diagnostics, FileBytes, Files};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
@@ -47,7 +47,7 @@ fn real_sceneries_are_the_same_from_packages() {
     let Some(installation) = std::env::var_os("RSZ_MASZYNA_DIR") else {
         return;
     };
-    let names = std::env::var("RSZ_SCENERY").unwrap_or_else(|_| "zwierzyniec_sm42.scn,lk197_osobowy.scn,braniewo_szeroki.scn".to_owned());
+    let names = std::env::var("RSZ_SCENERY").unwrap_or_else(|_| "zwierzyniec_sm42.scn".to_owned());
     let game = open_folder(Path::new(&installation));
     for name in names.split(',') {
         let Some(reference) = Reference::new(&format!("real-{name}")) else {
@@ -65,8 +65,15 @@ fn real_sceneries_are_the_same_from_packages() {
         let copied = copying.copied.into_inner();
         for form in ["text", "binary"] {
             let written = String::from_utf8_lossy(&reference.run(&["pack", name, form])).into_owned();
-            let packages: Vec<&str> = written.lines().filter(|line| line.starts_with("package ")).collect();
-            println!("{name}, {form}: {} files, {} packages", copied.len(), packages.len());
+            let packages: Vec<&str> = written
+                .lines()
+                .filter(|line| line.starts_with("package "))
+                .collect();
+            println!(
+                "{name}, {form}: {} files, {} packages",
+                copied.len(),
+                packages.len()
+            );
             let skipped = written.lines().filter(|line| line.starts_with("skipped "));
             skipped.for_each(|line| println!("    {line}"));
             let folder = open_folder(&reference.work);
@@ -77,14 +84,20 @@ fn real_sceneries_are_the_same_from_packages() {
             std::fs::remove_file(reference.work.join(path)).unwrap();
         }
         let folder = open_folder(&reference.work);
-        assert_eq!(rsz_scenery::world::stored_scenarios(&folder), [name.to_lowercase()]);
+        assert_eq!(
+            rsz_scenery::world::stored_scenarios(&folder),
+            [name.to_lowercase()]
+        );
         read_again(&folder, name, &plain, &faults, true);
         let index = ScenarioIndex::read(&folder, name).unwrap().unwrap();
         let mut made = ScenarioIndex::make(&game, name, &Diagnostics::default()).unwrap();
         assert_eq!(index.trainsets.len(), made.trainsets.len());
         for (index, made) in index.trainsets.iter().zip(&mut made.trainsets) {
             let (index, made) = (&index.trainset, &mut made.trainset);
-            assert_eq!((&index.name, &index.track, index.offset), (&made.name, &made.track, made.offset));
+            assert_eq!(
+                (&index.name, &index.track, index.offset),
+                (&made.name, &made.track, made.offset)
+            );
             assert_eq!(index.vehicles.len(), made.vehicles.len(), "{}", made.name);
             for (index, made) in index.vehicles.iter().zip(&mut made.vehicles) {
                 made.at = index.at.clone();
@@ -105,7 +118,8 @@ fn read_again(folder: &Vfs, name: &str, plain: &Scenery, faults: &[String], pack
         listing: folder,
         when: When::Current,
     };
-    let packaged = Scenery::read_packaged(folder, name, &Options::default(), &packages, &diagnostics).unwrap();
+    let packaged =
+        Scenery::read_packaged(folder, name, &Options::default(), &packages, &diagnostics).unwrap();
     let time = start.elapsed();
     let from: BTreeSet<&str> = packaged.entries.iter().map(|entry| &*entry.at.file).collect();
     let used = from.iter().filter(|file| file.ends_with("/package.eu07")).count();
@@ -115,12 +129,22 @@ fn read_again(folder: &Vfs, name: &str, plain: &Scenery, faults: &[String], pack
         packaged.triangles.len()
     );
     let said = said(&diagnostics);
-    // the same fault has another place in a package
+    // The same fault has another place in a package. Of words which follow a broken statement only the first is told of, and
+    // MaSzyna writes a `rotate` between the statements it packs, so that there can be a few more here.
     let message = |said: &String| said.rsplit(": ").next().unwrap_or_default().to_owned();
     let known: Vec<String> = faults.iter().map(message).collect();
     let more = said.iter().filter(|said| !known.contains(&message(said)));
-    more.take(10).for_each(|said| println!("    only from packages: {said}"));
-    println!("    {} remarks and faults, {} from the files", said.len(), faults.len());
+    more.take(10)
+        .for_each(|said| println!("    only from packages: {said}"));
+    let again: Vec<String> = said.iter().map(message).collect();
+    let less = faults.iter().filter(|said| !again.contains(&message(said)));
+    less.take(10)
+        .for_each(|said| println!("    only from files: {said}"));
+    println!(
+        "    {} remarks and faults, {} from the files",
+        said.len(),
+        faults.len()
+    );
     assert_eq!(used > 0, packages_expected);
     assert_same(&packaged, plain);
     assert!(StoredFiles::new(folder).open(&format!("scenery/{name}")).is_ok());

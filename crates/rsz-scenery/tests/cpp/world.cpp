@@ -74,7 +74,7 @@ struct transformations {
 };
 
 // what the loader does with the statements, as much as matters to packages: the transformations hold, a few are a word or the head of
-// a trainset, and the others end at a word which begins with "end", but shapes have such words inside
+// a trainset, triangles are read vertex by vertex, and the others end at a word which begins with "end"
 struct reading {
 	std::vector<std::string> transcript;
 	world_logic_cache::statement_table table;
@@ -113,15 +113,33 @@ world_source::statement_surroundings read_statement(cParser &input, std::string 
 	std::vector<std::string> tokens;
 	auto const whole{keyword == "firstinit" || keyword == "endtrainset"};
 	auto const head{keyword == "trainset"};
-	while (false == whole && (false == head || tokens.size() < 4)) {
+	auto const take{[&]() -> std::string {
 		auto const token{input.getToken<std::string>()};
-		if (token.empty())
+		if (false == token.empty()) {
+			line += " " + token;
+			tokens.push_back(token);
+		}
+		return token;
+	}};
+	while (false == whole && (false == head || tokens.size() < 4)) {
+		auto token{take()};
+		if (token.empty() || token.starts_with("end"))
 			break;
-		line += " " + token;
-		tokens.push_back(token);
-		auto const shape{tokens.size() > 4 && tokens[3].starts_with("triangle")};
-		if (shape ? token.starts_with("endtri") : token.starts_with("end"))
-			break;
+		if (keyword != "node" || tokens.size() != 4 || false == token.starts_with("triangle"))
+			continue;
+		// as shape_node::import_from() does: eight words for a vertex, whatever they are, and one after it. some sceneries have nodes
+		// with too few words or without their end, which take the nodes after them along
+		if (token = take(); token == "material") {
+			while (false == token.empty() && token != "endmaterial")
+				token = take();
+			take();
+		}
+		do {
+			for (int word{0}; word < 8; ++word)
+				take();
+			token = take();
+		} while (false == token.empty() && token != "endtri");
+		break;
 	}
 	auto const context{location.context()};
 	transcript.push_back(std::format("{} | {} {} {} | {} {} {} | {} {} {}", line, context.offset_x, context.offset_y, context.offset_z, context.scale_x, context.scale_y,

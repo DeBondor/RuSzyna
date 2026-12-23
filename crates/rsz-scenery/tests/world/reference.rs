@@ -75,7 +75,10 @@ impl Reference {
         let faults = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{words:?}: {faults}");
         // a file which is missing in a real scenery is only a remark, for both
-        let missing = ["error: Failed to open file ", "error: Bad include: can't open file "];
+        let missing = [
+            "error: Failed to open file ",
+            "error: Bad include: can't open file ",
+        ];
         let faulty = |line: &&str| {
             line.contains("error: ") && !missing.iter().any(|missing| line.starts_with(missing))
         };

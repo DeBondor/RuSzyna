@@ -196,3 +196,24 @@ fn two_definitions_of_one_template_are_told_of() {
     });
     assert!(models.all(|file| file != "other.t3d"));
 }
+
+#[test]
+fn small_stored_scenario_can_not_make_a_huge_text() {
+    let mut folder = yard();
+    let mut package = first_package(&folder);
+    package.header.stands_for = vec![b' '; 1 << 20];
+    put_package(&package, &mut folder, FIRST, 5);
+    folder.remove("scenery/yard.scn");
+    for (count, fits) in [(64, true), (66, false)] {
+        let parts = vec![Err("source/map/a.0123abcd.eu07"); count];
+        folder.put(
+            "scenery/source/files/yard.scn.eu07",
+            stored_scenario("yard.scn", &parts),
+        );
+        let text = StoredFiles::new(&folder).open("scenery/yard.scn");
+        assert_eq!(
+            text.map(|text| text.as_slice().len()).ok(),
+            fits.then_some(64 << 20)
+        );
+    }
+}

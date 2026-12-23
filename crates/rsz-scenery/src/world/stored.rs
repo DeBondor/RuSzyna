@@ -98,9 +98,10 @@ impl<'a> StoredFiles<'a> {
             return Err(Error::Misplaced);
         }
         let mut text = Vec::new();
-        // one package stands for little, but could be named any number of times
+        // one package stands for little, but could be named any number of times: a scenario has a few hundred kB
         let mut standing: HashMap<String, Vec<u8>> = HashMap::new();
-        const LARGEST: usize = 1 << 30;
+        const MOST_ADDED: usize = 1 << 26;
+        let largest = fields.0.len() + MOST_ADDED;
         for _ in 0..fields.u64()? {
             match fields.u8()? {
                 0 => text.extend(fields.text()?),
@@ -117,7 +118,7 @@ impl<'a> StoredFiles<'a> {
                 }
                 _ => return Err(Error::Fields),
             }
-            if text.len() > LARGEST {
+            if text.len() > largest {
                 return Err(Error::Fields);
             }
         }
