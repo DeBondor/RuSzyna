@@ -244,7 +244,7 @@ state! {
 
     /// The engine with all its machinery.
     pub struct DieselState {
-        /// The engine. Its revolutions are [`crate::traction::TractionState::revolutions`].
+        /// The engine. Its revolutions are [`crate::traction::state::TractionState::revolutions`].
         pub engine: DieselEngine,
         /// Its temperatures.
         pub heat: EngineHeat,

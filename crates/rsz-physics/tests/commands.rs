@@ -145,8 +145,8 @@ fn loads_come_and_go() {
         told(&mut rig, C::FinishLoadExchange),
         (true, vec![Event::LoadExchanged])
     );
-    assert_eq!(told(&mut rig, C::AcknowledgeLoadExchange).0, true);
-    assert_eq!(told(&mut rig, C::AcknowledgeLoadExchange).0, false);
+    assert!(told(&mut rig, C::AcknowledgeLoadExchange).0);
+    assert!(!told(&mut rig, C::AcknowledgeLoadExchange).0);
 }
 
 #[test]

@@ -28,65 +28,165 @@ const SET_UP: &[Column] = &[
     ("mainCtrlPos", |v| f64::from(v.state.controllers.main)),
     ("scndCtrlPos", |v| f64::from(v.state.controllers.second)),
     ("autoRelayFlag", |v| flag(v.state.controllers.auto_relay)),
-    ("SpeedCtrlUnit.ManualStateOverride", |v| flag(v.state.controllers.speed_control.manual_override)),
-    ("SpeedCtrlUnit.BrakeIntervention", |v| flag(v.state.controllers.speed_control.brake_intervention)),
-    ("SpeedCtrlUnit.DesiredPower", |v| v.state.controllers.speed_control.desired_power),
-    ("lowVoltage.batteryOn", |v| flag(v.state.electrics.low_voltage.battery_on)),
-    ("lowVoltage.batteryVoltage", |v| v.state.electrics.low_voltage.battery_voltage),
-    ("pantographAir.volume", |v| v.state.electrics.pantograph_air.volume),
-    ("pantographAir.connectedToMainReservoir", |v| flag(v.state.electrics.pantograph_air.connected_to_main)),
+    ("SpeedCtrlUnit.ManualStateOverride", |v| {
+        flag(v.state.controllers.speed_control.manual_override)
+    }),
+    ("SpeedCtrlUnit.BrakeIntervention", |v| {
+        flag(v.state.controllers.speed_control.brake_intervention)
+    }),
+    ("SpeedCtrlUnit.DesiredPower", |v| {
+        v.state.controllers.speed_control.desired_power
+    }),
+    ("lowVoltage.batteryOn", |v| {
+        flag(v.state.electrics.low_voltage.battery_on)
+    }),
+    ("lowVoltage.batteryVoltage", |v| {
+        v.state.electrics.low_voltage.battery_voltage
+    }),
+    ("pantographAir.volume", |v| {
+        v.state.electrics.pantograph_air.volume
+    }),
+    ("pantographAir.connectedToMainReservoir", |v| {
+        flag(v.state.electrics.pantograph_air.connected_to_main)
+    }),
     ("lightsPos", |v| f64::from(v.state.electrics.lights.position)),
-    ("modernDimmerPosition", |v| f64::from(v.state.electrics.lights.dimmer)),
+    ("modernDimmerPosition", |v| {
+        f64::from(v.state.electrics.lights.dimmer)
+    }),
     ("Genset.fuel_level", |v| v.state.electrics.genset.fuel_level),
     ("air.compressedVolume", |v| v.state.air.supply.compressed_volume),
     ("brakePipe.pressure", |v| v.state.air.brake_pipe.pressure),
-    ("brakePipe.reservoir.Cap", |v| v.state.air.brake_pipe.reservoir.capacity()),
-    ("brakePipe.reservoir.Vol", |v| v.state.air.brake_pipe.reservoir.volume()),
+    ("brakePipe.reservoir.Cap", |v| {
+        v.state.air.brake_pipe.reservoir.capacity()
+    }),
+    ("brakePipe.reservoir.Vol", |v| {
+        v.state.air.brake_pipe.reservoir.volume()
+    }),
     ("mainPipe.pressure", |v| v.state.air.main_pipe.pressure),
-    ("mainPipe.reservoir.Cap", |v| v.state.air.main_pipe.reservoir.capacity()),
-    ("mainPipe.reservoir.Vol", |v| v.state.air.main_pipe.reservoir.volume()),
-    ("brakes.controlReservoirPressure", |v| v.state.air.brakes.control_reservoir_pressure),
-    ("brakes.equivalentPipePressure", |v| v.state.air.brakes.equivalent_pipe_pressure),
-    ("brakes.pipeLimiterPressure", |v| v.state.air.brakes.pipe_limiter_pressure),
-    ("brakes.cylinderPressure", |v| v.state.air.brakes.cylinder_pressure),
-    ("brakes.delaySetting", |v| f64::from(v.state.air.brakes.delay_setting.bits())),
-    ("brakes.operatingMode", |v| f64::from(v.state.air.brakes.operating_mode.bits())),
-    ("brakes.loadSetting", |v| f64::from(v.state.air.brakes.load_setting)),
-    ("brakes.cylinderPressureRate", |v| v.state.air.brakes.cylinder_pressure_rate),
+    ("mainPipe.reservoir.Cap", |v| {
+        v.state.air.main_pipe.reservoir.capacity()
+    }),
+    ("mainPipe.reservoir.Vol", |v| {
+        v.state.air.main_pipe.reservoir.volume()
+    }),
+    ("brakes.controlReservoirPressure", |v| {
+        v.state.air.brakes.control_reservoir_pressure
+    }),
+    ("brakes.equivalentPipePressure", |v| {
+        v.state.air.brakes.equivalent_pipe_pressure
+    }),
+    ("brakes.pipeLimiterPressure", |v| {
+        v.state.air.brakes.pipe_limiter_pressure
+    }),
+    ("brakes.cylinderPressure", |v| {
+        v.state.air.brakes.cylinder_pressure
+    }),
+    ("brakes.delaySetting", |v| {
+        f64::from(v.state.air.brakes.delay_setting.bits())
+    }),
+    ("brakes.operatingMode", |v| {
+        f64::from(v.state.air.brakes.operating_mode.bits())
+    }),
+    ("brakes.loadSetting", |v| {
+        f64::from(v.state.air.brakes.load_setting)
+    }),
+    ("brakes.cylinderPressureRate", |v| {
+        v.state.air.brakes.cylinder_pressure_rate
+    }),
     ("brakes.reservoirAir", |v| v.state.air.brakes.reservoir_air),
-    ("brakes.pipeCylinderPressure", |v| v.state.air.brakes.pipe_cylinder_pressure),
-    ("brakes.handlePosition", |v| f64::from(v.state.air.brakes.levers.handle)),
-    ("brakes.handlePositionReal", |v| v.state.air.brakes.levers.handle_real),
-    ("brakes.handlePositionSmooth", |v| v.state.air.brakes.levers.handle_smooth),
-    ("brakes.independentPosition", |v| v.state.air.brakes.levers.independent),
-    ("brakes.handBrakePosition", |v| f64::from(v.state.air.brakes.levers.hand_brake)),
-    ("brakes.electrodynamic.resistance", |v| v.state.air.brakes.electrodynamic.resistance),
+    ("brakes.pipeCylinderPressure", |v| {
+        v.state.air.brakes.pipe_cylinder_pressure
+    }),
+    ("brakes.handlePosition", |v| {
+        f64::from(v.state.air.brakes.levers.handle)
+    }),
+    ("brakes.handlePositionReal", |v| {
+        v.state.air.brakes.levers.handle_real
+    }),
+    ("brakes.handlePositionSmooth", |v| {
+        v.state.air.brakes.levers.handle_smooth
+    }),
+    ("brakes.independentPosition", |v| {
+        v.state.air.brakes.levers.independent
+    }),
+    ("brakes.handBrakePosition", |v| {
+        f64::from(v.state.air.brakes.levers.hand_brake)
+    }),
+    ("brakes.electrodynamic.resistance", |v| {
+        v.state.air.brakes.electrodynamic.resistance
+    }),
     ("brakes.spring.isReady", |v| flag(v.state.air.brakes.spring.ready)),
-    ("brakes.spring.shutOff", |v| flag(!v.state.air.brakes.spring.connected)),
-    ("brakes.spring.activate", |v| flag(v.state.air.brakes.spring.activate)),
-    ("brakes.spring.cylinder.Cap", |v| v.state.air.brakes.spring.cylinder.capacity()),
-    ("brakes.distributor.BrakeCyl.Cap", |v| v.state.air.brakes.distributor.base().cylinder.air.capacity()),
-    ("brakes.distributor.BrakeRes.Cap", |v| v.state.air.brakes.distributor.base().auxiliary.capacity()),
-    ("brakes.distributor.BrakeRes.Vol", |v| v.state.air.brakes.distributor.base().auxiliary.volume()),
-    ("brakes.distributor.ValveRes.Vol", |v| v.state.air.brakes.distributor.base().chamber.volume()),
-    ("brakes.distributor.BrakeDelayFlag", |v| f64::from(v.state.air.brakes.distributor.base().delay.bits())),
-    ("brakes.distributor.BCA", |v| v.state.air.brakes.distributor.base().piston_area),
-    ("brakes.distributor.SizeBR", |v| v.state.air.brakes.distributor.base().auxiliary_size),
-    ("brakes.distributor.SizeBC", |v| v.state.air.brakes.distributor.base().cylinder_size),
-    ("brakes.distributor.MaxBP", |v| v.state.air.brakes.distributor.base().max_pressure),
-    ("Couplers.0.AutomaticCouplingAllowed", |v| flag(v.state.couplers[End::Front].automatic_allowed)),
-    ("Couplers.0.physics.buffers.stiffness", |v| v.state.couplers[End::Front].parameters.buffers.stiffness),
-    ("Couplers.0.physics.buffers.travel", |v| v.state.couplers[End::Front].parameters.buffers.travel),
-    ("Couplers.1.physics.draw_gear.stiffness", |v| v.state.couplers[End::Rear].parameters.draw_gear.stiffness),
-    ("Couplers.1.physics.draw_gear.progression", |v| v.state.couplers[End::Rear].parameters.draw_gear.progression),
-    ("Couplers.0.physics.link.yield", |v| v.state.couplers[End::Front].parameters.link.yield_force),
-    ("Couplers.1.physics.link.ultimate", |v| v.state.couplers[End::Rear].parameters.link.ultimate),
-    ("Couplers.0.physics.slack", |v| v.state.couplers[End::Front].parameters.slack),
-    ("Couplers.0.physics.damping", |v| v.state.couplers[End::Front].parameters.damping),
-    ("Couplers.0.physics.crush_force", |v| v.state.couplers[End::Front].parameters.crush_force),
+    ("brakes.spring.shutOff", |v| {
+        flag(!v.state.air.brakes.spring.connected)
+    }),
+    ("brakes.spring.activate", |v| {
+        flag(v.state.air.brakes.spring.activate)
+    }),
+    ("brakes.spring.cylinder.Cap", |v| {
+        v.state.air.brakes.spring.cylinder.capacity()
+    }),
+    ("brakes.distributor.BrakeCyl.Cap", |v| {
+        v.state.air.brakes.distributor.base().cylinder.air.capacity()
+    }),
+    ("brakes.distributor.BrakeRes.Cap", |v| {
+        v.state.air.brakes.distributor.base().auxiliary.capacity()
+    }),
+    ("brakes.distributor.BrakeRes.Vol", |v| {
+        v.state.air.brakes.distributor.base().auxiliary.volume()
+    }),
+    ("brakes.distributor.ValveRes.Vol", |v| {
+        v.state.air.brakes.distributor.base().chamber.volume()
+    }),
+    ("brakes.distributor.BrakeDelayFlag", |v| {
+        f64::from(v.state.air.brakes.distributor.base().delay.bits())
+    }),
+    ("brakes.distributor.BCA", |v| {
+        v.state.air.brakes.distributor.base().piston_area
+    }),
+    ("brakes.distributor.SizeBR", |v| {
+        v.state.air.brakes.distributor.base().auxiliary_size
+    }),
+    ("brakes.distributor.SizeBC", |v| {
+        v.state.air.brakes.distributor.base().cylinder_size
+    }),
+    ("brakes.distributor.MaxBP", |v| {
+        v.state.air.brakes.distributor.base().max_pressure
+    }),
+    ("Couplers.0.AutomaticCouplingAllowed", |v| {
+        flag(v.state.couplers[End::Front].automatic_allowed)
+    }),
+    ("Couplers.0.physics.buffers.stiffness", |v| {
+        v.state.couplers[End::Front].parameters.buffers.stiffness
+    }),
+    ("Couplers.0.physics.buffers.travel", |v| {
+        v.state.couplers[End::Front].parameters.buffers.travel
+    }),
+    ("Couplers.1.physics.draw_gear.stiffness", |v| {
+        v.state.couplers[End::Rear].parameters.draw_gear.stiffness
+    }),
+    ("Couplers.1.physics.draw_gear.progression", |v| {
+        v.state.couplers[End::Rear].parameters.draw_gear.progression
+    }),
+    ("Couplers.0.physics.link.yield", |v| {
+        v.state.couplers[End::Front].parameters.link.yield_force
+    }),
+    ("Couplers.1.physics.link.ultimate", |v| {
+        v.state.couplers[End::Rear].parameters.link.ultimate
+    }),
+    ("Couplers.0.physics.slack", |v| {
+        v.state.couplers[End::Front].parameters.slack
+    }),
+    ("Couplers.0.physics.damping", |v| {
+        v.state.couplers[End::Front].parameters.damping
+    }),
+    ("Couplers.0.physics.crush_force", |v| {
+        v.state.couplers[End::Front].parameters.crush_force
+    }),
     ("epFuse", |v| flag(v.state.air.brakes.ep_fuse)),
     ("radioFuse", |v| flag(v.state.cab.radio_fuse)),
-    ("AutomaticCabActivation", |v| flag(v.state.cab.automatic_activation)),
+    ("AutomaticCabActivation", |v| {
+        flag(v.state.cab.automatic_activation)
+    }),
     ("physicActivation", |v| flag(v.state.body.awake)),
 ];
 
@@ -105,7 +205,10 @@ fn values(path: &Path) -> Option<HashMap<String, f64>> {
     // the names of the files in it aren't always UTF-8
     let text = std::fs::read(path).ok()?;
     let text = String::from_utf8_lossy(&text);
-    let value = |line: &str| line.split_once('=').and_then(|(name, value)| Some((name.to_owned(), value.parse().ok()?)));
+    let value = |line: &str| {
+        line.split_once('=')
+            .and_then(|(name, value)| Some((name.to_owned(), value.parse().ok()?)))
+    };
     Some(text.lines().filter_map(value).collect())
 }
 
@@ -125,6 +228,9 @@ fn drawn(definition: &VehicleDefinition, values: &HashMap<String, f64>) -> Indiv
     }
 }
 
+/// The columns of a vehicle: the name, our value, the one of the original.
+type Compared = Vec<(&'static str, f64, f64)>;
+
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn every_definition_is_put_down_as_by_the_original() {
@@ -134,18 +240,22 @@ fn every_definition_is_put_down_as_by_the_original() {
     };
     let paths = all_definitions(&installation);
     let settings = Settings::default();
-    let compared: Vec<Result<Vec<(&str, f64, f64)>, String>> = paths
+    let compared: Vec<Result<Compared, String>> = paths
         .par_iter()
         .map(|path| {
             let definition = definition(&installation, path)?;
             let file = results.join("params").join(format!("{path}.txt"));
             let values = values(&file).ok_or_else(|| format!("{path}: no {}", file.display()))?;
-            let place = Placement { ready: true, ..Placement::default() };
+            let place = Placement {
+                ready: true,
+                ..Placement::default()
+            };
             let name = definition.type_name.clone();
             let individual = drawn(&definition, &values);
             let mut vehicle = Vehicle::new(VehicleId(0), name, definition, &place, &settings, 1);
             vehicle.renew(individual, &place, &settings);
-            let pair = |(name, ours): &Column| values.get(*name).map(|theirs| (*name, ours(&vehicle), *theirs));
+            let pair =
+                |(name, ours): &Column| values.get(*name).map(|theirs| (*name, ours(&vehicle), *theirs));
             Ok(SET_UP.iter().filter_map(pair).collect())
         })
         .collect();
@@ -164,16 +274,26 @@ fn every_definition_is_put_down_as_by_the_original() {
                     } else if (ours - theirs).abs() <= 1e-9 * theirs.abs() {
                         near += 1;
                     } else {
-                        let entry = other.entry(name).or_insert_with(|| (0, format!("{path}: {ours}, not {theirs}")));
+                        let entry = other
+                            .entry(name)
+                            .or_insert_with(|| (0, format!("{path}: {ours}, not {theirs}")));
                         entry.0 += 1;
                     }
                 }
             }
         }
     }
-    println!("{} definitions, {} not loaded; {exact} values the same, {near} within 1e-9", paths.len(), errors.len());
+    println!(
+        "{} definitions, {} not loaded; {exact} values the same, {near} within 1e-9",
+        paths.len(),
+        errors.len()
+    );
     errors.iter().take(20).for_each(|error| println!("  {error}"));
-    let missing: Vec<_> = seen.iter().filter(|(_, count)| **count == 0).map(|(name, _)| *name).collect();
+    let missing: Vec<_> = seen
+        .iter()
+        .filter(|(_, count)| **count == 0)
+        .map(|(name, _)| *name)
+        .collect();
     println!("  not among the values of the original: {missing:?}");
     for (name, (count, first)) in &other {
         println!("  {name}: {count} other values, the first {first}");
@@ -189,8 +309,17 @@ fn every_definition_can_be_stepped() {
         return;
     };
     let paths = all_definitions(&installation);
-    let loaded: Vec<_> = paths.par_iter().map(|path| (path, definition(&installation, path))).collect();
-    let mut rig = Rig::with(Settings { couplers: CouplerModel::All, ..Settings::default() }, 1);
+    let loaded: Vec<_> = paths
+        .par_iter()
+        .map(|path| (path, definition(&installation, path)))
+        .collect();
+    let mut rig = Rig::with(
+        Settings {
+            couplers: CouplerModel::All,
+            ..Settings::default()
+        },
+        1,
+    );
     let (mut errors, mut warnings, mut kinds) = (Vec::new(), Vec::new(), BTreeMap::new());
     for (at, (path, definition)) in loaded.into_iter().enumerate() {
         let definition = match definition {
@@ -200,7 +329,12 @@ fn every_definition_can_be_stepped() {
                 continue;
             }
         };
-        warnings.extend(definition.warnings.iter().map(|warning| format!("{path}: {warning}")));
+        warnings.extend(
+            definition
+                .warnings
+                .iter()
+                .map(|warning| format!("{path}: {warning}")),
+        );
         *kinds.entry(format!("{:?}", definition.engine())).or_insert(0) += 1;
         // half of them roll, the others stand braked; five in a row are near enough to meet
         let place = Placement {
@@ -208,10 +342,25 @@ fn every_definition_can_be_stepped() {
             ready: at % 2 == 0,
             ..Placement::default()
         };
-        rig.add(path, definition, &place, if at % 5 == 0 { 300.0 } else { 0.5 }, at % 3 == 0);
+        rig.add(
+            path,
+            definition,
+            &place,
+            if at % 5 == 0 { 300.0 } else { 0.5 },
+            at % 3 == 0,
+        );
     }
-    println!("{} definitions, {} not loaded, {} warnings: {kinds:?}", paths.len(), errors.len(), warnings.len());
-    errors.iter().chain(&warnings).take(30).for_each(|text| println!("  {text}"));
+    println!(
+        "{} definitions, {} not loaded, {} warnings: {kinds:?}",
+        paths.len(),
+        errors.len(),
+        warnings.len()
+    );
+    errors
+        .iter()
+        .chain(&warnings)
+        .take(30)
+        .for_each(|text| println!("  {text}"));
     let begin = std::time::Instant::now();
     const FRAMES: u32 = 200;
     for _ in 0..FRAMES {
@@ -219,18 +368,43 @@ fn every_definition_can_be_stepped() {
     }
     let took = begin.elapsed().as_secs_f64();
     let count = rig.fleet.ids().len();
-    println!("  {FRAMES} frames of 2 steps of {count} vehicles in {took:.2} s on {} threads", rayon::current_num_threads());
-    println!("  asked for and not written yet: {}", rig.fleet.take_unported().len());
+    println!(
+        "  {FRAMES} frames of 2 steps of {count} vehicles in {took:.2} s on {} threads",
+        rayon::current_num_threads()
+    );
+    println!(
+        "  asked for and not written yet: {}",
+        rig.fleet.take_unported().len()
+    );
     for vehicle in rig.fleet.vehicles() {
         let body = &vehicle.state.body;
-        let numbers = [body.velocity, body.acceleration, body.distance, body.forces.total, body.wheels.revolutions];
-        assert!(numbers.iter().all(|number| number.is_finite()), "{}: {numbers:?}", vehicle.name());
-        assert!(body.velocity.abs() < 30.0, "{}: {} m/s", vehicle.name(), body.velocity);
+        let numbers = [
+            body.velocity,
+            body.acceleration,
+            body.distance,
+            body.forces.total,
+            body.wheels.revolutions,
+        ];
+        assert!(
+            numbers.iter().all(|number| number.is_finite()),
+            "{}: {numbers:?}",
+            vehicle.name()
+        );
+        assert!(
+            body.velocity.abs() < 30.0,
+            "{}: {} m/s",
+            vehicle.name(),
+            body.velocity
+        );
     }
     // a snapshot of all of them, there and back
     let snapshot = rig.fleet.snapshot();
     let bytes = postcard::to_stdvec(&snapshot).unwrap();
-    println!("  a snapshot of {} bytes, {} for a vehicle", bytes.len(), bytes.len() / count.max(1));
+    println!(
+        "  a snapshot of {} bytes, {} for a vehicle",
+        bytes.len(),
+        bytes.len() / count.max(1)
+    );
     assert!(postcard::from_bytes::<rsz_physics::FleetSnapshot>(&bytes).unwrap() == snapshot);
     assert!(errors.iter().all(|error| no_vehicle(error)) && warnings.is_empty());
 }

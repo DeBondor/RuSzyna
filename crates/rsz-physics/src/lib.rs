@@ -46,3 +46,8 @@ pub use settings::Settings;
 pub use state::{Detail, Driver, VehicleState};
 pub use unported::list as unported;
 pub use vehicle::{Placement, Vehicle};
+
+/// Keeps the example of the README working.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct Readme;

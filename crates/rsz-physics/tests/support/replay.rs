@@ -162,8 +162,15 @@ pub fn replay(
     let mut scenario = Scenario::read(&scenarios.join(format!("{name}.txt")));
     let rows = Rows::read(&results.join(format!("{name}.csv")));
     let done = read_operations(&results.join(format!("{name}.ops.csv")));
-    let unknown: Vec<_> = columns.iter().map(|(name, _)| *name).filter(|name| !rows.header.contains_key(*name)).collect();
-    assert!(unknown.is_empty(), "{name}.csv has no {unknown:?}: name them in the columns.txt of the run");
+    let unknown: Vec<_> = columns
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !rows.header.contains_key(*name))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "{name}.csv has no {unknown:?}: name them in the columns.txt of the run"
+    );
     let (mut rig, names) = scenario.rig(installation);
     let mut outcome = Outcome::default();
     let mut lines = rows.lines.iter().peekable();
@@ -175,7 +182,7 @@ pub fn replay(
         }
     }
     let frames = (scenario.duration / scenario.frame.total()).round() as u64;
-    let mut waiting = done.iter().peekable();
+    let mut waiting = done.iter().skip(scenario.done_before()).peekable();
     for frame in 0..=frames {
         while let Some(line) = lines.next_if(|line| line[0].parse() == Ok(frame)) {
             if let Some(id) = of(&line[2]) {

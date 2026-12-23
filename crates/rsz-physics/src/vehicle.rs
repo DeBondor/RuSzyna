@@ -262,7 +262,11 @@ fn place_handle(brakes: &mut BrakeState) {
         return;
     }
     let limits = [HandlePosition::Min, HandlePosition::Max].map(|limit| brakes.handle.position(limit));
-    let placed = if wanted < limits[0] { limits[0] } else { wanted.min(limits[1]) };
+    let placed = if wanted < limits[0] {
+        limits[0]
+    } else {
+        wanted.min(limits[1])
+    };
     let levers = &mut brakes.levers;
     levers.handle_smooth = placed;
     levers.handle_real = placed;

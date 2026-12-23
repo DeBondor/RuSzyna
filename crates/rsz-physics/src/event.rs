@@ -151,6 +151,9 @@ pub struct VehicleEvent {
 
 /// The events of a vehicle no one took yet. Not a part of its state: two vehicles are alike whatever waits here, and a
 /// snapshot is taken between frames, after the events were given out.
+///
+/// At most [`Outbox::MOST_EVENTS`] of them wait. Who takes the events after every frame never comes near it; who doesn't take
+/// them at all doesn't run out of memory.
 #[derive(Clone, Debug, Default)]
 pub struct Outbox {
     events: Vec<Event>,
@@ -164,9 +167,12 @@ impl PartialEq for Outbox {
 }
 
 impl Outbox {
+    /// How many events may wait. Those after them are lost.
+    pub const MOST_EVENTS: usize = 256;
+
     /// Adds an event, unless the same one waits already.
     pub fn emit(&mut self, event: Event) {
-        if !self.events.contains(&event) {
+        if self.events.len() < Self::MOST_EVENTS && !self.events.contains(&event) {
             self.events.push(event);
         }
     }
@@ -208,6 +214,19 @@ mod tests {
         assert_eq!(outbox.events().len(), 2);
         assert_eq!(outbox.take_events()[0], Event::OutOfTheOrdinary);
         assert!(outbox.events().is_empty());
+    }
+
+    #[test]
+    fn events_nobody_takes_dont_pile_up() {
+        let mut outbox = Outbox::default();
+        for depth in 0..2 * Outbox::MOST_EVENTS {
+            outbox.emit(Event::Crushed {
+                end: End::Front,
+                depth: depth as f64,
+                other: None,
+            });
+        }
+        assert_eq!(outbox.events().len(), Outbox::MOST_EVENTS);
     }
 
     #[test]

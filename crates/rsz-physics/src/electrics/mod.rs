@@ -39,7 +39,11 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> ElectricState {
     if fiz.lights.preset_positions > 0 {
         state.lights.position = fiz.lights.default_preset;
     }
-    state.lights.dimmer = fiz.lights.default_dimmer;
+    // Behind a dimmer switch of its own (`ModernDimmer`) the vehicle starts at the first position; its cab sets the default
+    // one when the driver comes in.
+    if !fiz.control.switches.modern_dimmer {
+        state.lights.dimmer = fiz.lights.default_dimmer;
+    }
     state
 }
 

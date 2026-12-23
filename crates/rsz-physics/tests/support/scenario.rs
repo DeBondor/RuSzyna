@@ -4,13 +4,16 @@
 
 use std::path::Path;
 
+use rsz_brakes::{BrakeDelays, LOCAL_BRAKE_POSITIONS};
 use rsz_core::VehicleId;
 use rsz_dynamics::derailment::TrackDamage;
 use rsz_dynamics::weather::{Railhead, adhesion_factor, air_density, plain_friction};
 use rsz_physics::rig::Rig;
 use rsz_physics::settings::{CollisionModel, CouplerModel, DerailmentModel, Settings};
-use rsz_physics::{Driver, FrameTime, Placement};
-use rsz_vehicle_def::fiz::Couplings;
+use rsz_physics::{Driver, FrameTime, Placement, VehicleCommand};
+use rsz_vehicle_def::fiz::{Couplings, LocalBrakeKind};
+
+use super::operations::operate;
 
 /// A vehicle of a scenario.
 pub struct Order {
@@ -29,6 +32,19 @@ impl Order {
 
     fn number(&self, wanted: &str) -> f64 {
         self.key(wanted).map_or(0.0, number)
+    }
+
+    /// The pressures it starts with, as operations: what the run writes down first, before the first row.
+    fn pressures(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        self.keys.iter().filter_map(|(key, value)| {
+            let operation = match key.as_str() {
+                "pipe" => "FillPipe",
+                "mainpipe" => "FillMainPipe",
+                "reservoir" => "FillMainReservoir",
+                _ => return None,
+            };
+            Some((operation, value.as_str()))
+        })
     }
 }
 
@@ -113,7 +129,7 @@ impl Scenario {
                         scenario.order(&rest[1..], Some(count));
                     }
                 }
-                // the dice of the original aren't ours, and the operations come from the run
+                // the dice of the original aren't ours, and the operations come from the run, those of its driver too
                 _ => {}
             }
         }
@@ -122,6 +138,24 @@ impl Scenario {
 
     fn order(&mut self, words: &[&str], count: Option<usize>) {
         let keys: Vec<(String, String)> = words[1..].iter().map(|word| pair(word)).collect();
+        const KNOWN: &[&str] = &[
+            "name",
+            "cab",
+            "reversed",
+            "ready",
+            "speed",
+            "load",
+            "brake",
+            "coupling",
+            "gap",
+            "pipe",
+            "mainpipe",
+            "reservoir",
+            "permissive",
+        ];
+        for (key, _) in &keys {
+            assert!(KNOWN.contains(&key.as_str()), "no key {key} of a vehicle here");
+        }
         let place = self.orders.len() + 1;
         let mut order = Order {
             path: words[0].to_owned(),
@@ -184,8 +218,7 @@ impl Scenario {
             let speed = order.number("speed") / 3.6;
             let (load, amount) = order
                 .key("load")
-                .and_then(|load| load.split_once(':'))
-                .unwrap_or(("", "0"));
+                .map_or(("", "0"), |load| load.split_once(':').unwrap_or((load, "1")));
             let ready = order
                 .key("ready")
                 .map_or(speed != 0.0, |word| number(word) != 0.0);
@@ -204,13 +237,57 @@ impl Scenario {
                 primary: true,
             });
             rig.fleet.set_driver(id, driver);
+            self.brakes_of(&mut rig, id, order, ready && cab != 0 && speed < 1.0);
             let couplings = Couplings(order.number("coupling") as u32);
             if couplings != Couplings(0) {
                 rig.join_last(couplings);
             }
             names.push((order.name.clone(), id));
         }
+        for (order, (_, id)) in self.orders.iter().zip(&names) {
+            for (operation, pressure) in order.pressures() {
+                operate(&mut rig, *id, operation, &[pressure]);
+            }
+        }
         (rig, names)
+    }
+
+    /// How many operations the run wrote down before its first row: `rig` did them already.
+    pub fn done_before(&self) -> usize {
+        self.orders.iter().map(|order| order.pressures().count()).sum()
+    }
+
+    /// What whoever puts a vehicle down does with its brakes: the independent one of a vehicle on standby, and the setting.
+    /// What of it isn't written yet is among the unported parts of the outcome.
+    fn brakes_of(&self, rig: &mut Rig, id: VehicleId, order: &Order, standby: bool) {
+        let definition = rig.vehicle_mut(id).definition().clone();
+        let mut commands = Vec::new();
+        if standby && definition.fiz.brakes.local != LocalBrakeKind::Manual {
+            commands.push(VehicleCommand::IncLocalBrakeLevel {
+                speed: LOCAL_BRAKE_POSITIONS as f32,
+            });
+            if definition.fiz.control.eim_emergency {
+                commands.push(VehicleCommand::DecLocalBrakeLevel { speed: 1.0 });
+            }
+        }
+        for setting in order.key("brake").unwrap_or_default().chars() {
+            let settings: &[BrakeDelays] = match setting {
+                'G' => &[BrakeDelays::G],
+                'P' => &[BrakeDelays::P],
+                'R' => &[BrakeDelays::R],
+                'M' => &[BrakeDelays::R, BrakeDelays::R | BrakeDelays::M],
+                _ => panic!("no setting {setting} of a brake"),
+            };
+            commands.extend(
+                settings
+                    .iter()
+                    .map(|setting| VehicleCommand::BrakeDelaySwitch { setting: *setting }),
+            );
+        }
+        for command in commands {
+            // the original looks at no result either
+            let _ = rig.fleet.command(id, command);
+        }
     }
 
     fn friction_of(&self, rig: &mut Rig) {

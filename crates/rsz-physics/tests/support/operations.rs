@@ -3,9 +3,10 @@
 
 use rsz_brakes::{BrakeDelays, BrakeStatus, HandlePosition, OperatingModes};
 use rsz_core::{End, VehicleId};
+use rsz_physics::body::{pulse, sand};
 use rsz_physics::rig::Rig;
 use rsz_physics::types::{Horns, Operation, Relays, Scope, Side, TractionMode};
-use rsz_physics::{CommandResult, VehicleCommand};
+use rsz_physics::{CommandResult, Turn, VehicleCommand};
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::scenario::number;
@@ -353,6 +354,16 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
             pipe.reservoir.fill(given.number(0));
             pipe.pressure = given.number(0);
             return None;
+        }
+        // these two are no commands: the vehicle does them to itself
+        "SandboxAuto" => {
+            let (on, scope) = (given.on(0), given.scope(1));
+            let work = |turn: &mut Turn<'_, '_>| sand::sandbox_auto(turn, on, scope);
+            return rig.fleet.with_turn(vehicle, work).map(Ok);
+        }
+        "AddPulseForce" => {
+            let (definition, state) = rig.vehicle_mut(vehicle).parts();
+            return Some(Ok(pulse::add_pulse_force(definition, state, given.whole(0))));
         }
         "ForceEmptiness" => {
             rig.vehicle_mut(vehicle).state.air.brakes.distributor.empty();

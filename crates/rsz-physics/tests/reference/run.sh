@@ -20,7 +20,10 @@ for scenario in "$@"; do
 		echo "params: $out/params"
 		continue
 	fi
-	"$ref/bin/cpp-reference.exe" run "$here/$scenario.txt" --columns "$here/columns.txt" --out "$out" > "$out/$scenario.log" 2>&1 ||
+	# what is compared of every scenario, and what the part a scenario is named after compares besides: `air_hoses.txt` has
+	# the columns of `air.columns` too
+	cat "$here/columns.txt" $(ls "$here/${scenario%%_*}.columns" 2>/dev/null) > "$out/$scenario.columns"
+	"$ref/bin/cpp-reference.exe" run "$here/$scenario.txt" --columns "$out/$scenario.columns" --out "$out" > "$out/$scenario.log" 2>&1 ||
 		{ echo "$scenario: FAILED, see $out/$scenario.log" >&2; exit 1; }
 	echo "$scenario: $out/$scenario.csv"
 done

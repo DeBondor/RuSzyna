@@ -51,6 +51,9 @@ pub enum DefinitionError {
 }
 
 /// What is odd about a definition which can be driven all the same.
+///
+/// The original refuses such a vehicle (`CheckLocomotiveParameters`, "Parameters mismatch"). Here it is for the caller to
+/// decide: none of the vehicles which come with the game has any of it.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DefinitionWarning {
     /// The motors of the first position of `RList` aren't as many as the powered axles.
