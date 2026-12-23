@@ -129,6 +129,24 @@ pub fn date(date: Date, language: Language) -> String {
     }
 }
 
+/// A moment written as `2026-12-23 07:15`, with the day as it is written elsewhere. Anything else stays as it is.
+pub fn moment(written: &str, language: Language) -> String {
+    let parts = || {
+        let (day, time) = written.split_once(' ')?;
+        let mut numbers = day.split('-');
+        let day = Date {
+            year: numbers.next()?.parse().ok()?,
+            month: numbers.next()?.parse().ok()?,
+            day: numbers.next()?.parse().ok()?,
+        };
+        numbers
+            .next()
+            .is_none()
+            .then(|| format!("{}, {time}", date(day, language)))
+    };
+    parts().unwrap_or_else(|| written.to_owned())
+}
+
 /// The day of a moment, or "today" and "yesterday". `today` and `yesterday` are the words for them.
 pub fn day(at: u64, now: u64, language: Language, today: &str, yesterday: &str) -> String {
     let (day, this) = (Date::of(at), Date::of(now));
@@ -204,5 +222,15 @@ mod tests {
             "20 Dec 2025"
         );
         assert_eq!(day(noon + 86_400, noon, EN, "today", "yesterday"), "21 Dec 2025");
+    }
+
+    #[test]
+    fn moments_of_recordings() {
+        let written = "2026-12-03 07:15";
+        assert_eq!(moment(written, Language::Polish), "03.12.2026, 07:15");
+        assert_eq!(moment(written, Language::English), "3 Dec 2026, 07:15");
+        for odd in ["", "2026-12 07:15", "2026-12-03-04 07:15", "x"] {
+            assert_eq!(moment(odd, Language::Polish), odd);
+        }
     }
 }

@@ -134,6 +134,25 @@ pub fn scenery_title(file: &str, title: &LocalText, language: Language) -> Strin
     }
 }
 
+/// What tells a scenery from the others of the list, below its title: its group, or its file when the title says that already or
+/// belongs to several.
+pub fn scenery_group(row: &SceneryRow, all: &[SceneryRow], language: Language) -> String {
+    let title = scenery_title(&row.file, &row.title, language);
+    let group = row.category.text(language).trim();
+    let same = |other: &&SceneryRow| other.title.text(language).trim() == title;
+    let stem = row.file.rsplit_once('.').map_or(&*row.file, |(name, _)| name);
+    if group.is_empty() || group == title || all.iter().filter(same).count() > 1 {
+        // a title which is the file needs no second one
+        if stem == title {
+            String::new()
+        } else {
+            stem.to_owned()
+        }
+    } else {
+        group.to_owned()
+    }
+}
+
 /// What a train is: what its author wrote, or the vehicle at its head.
 pub fn train_title(train: &TrainRow, language: Language) -> String {
     let written = train
@@ -431,5 +450,27 @@ mod tests {
             read_date(&text);
             read_temperature(&text);
         }
+    }
+
+    #[test]
+    fn sceneries_of_one_title_are_told_apart() {
+        let row = |file: &str, title: &str, group: &str| SceneryRow {
+            file: file.to_owned(),
+            title: LocalText::plain(title),
+            category: LocalText::plain(group),
+            ..SceneryRow::default()
+        };
+        let all = [
+            row("sea_1.scn", "The sea", "Coast"),
+            row("sea_2.scn", "The sea", "Coast"),
+            row("hills.scn", "The hills", "South"),
+            row("south.scn", "South", "South"),
+            row("bare.scn", "", ""),
+        ];
+        let below: Vec<_> = all
+            .iter()
+            .map(|row| scenery_group(row, &all, Language::English))
+            .collect();
+        assert_eq!(below, ["sea_1", "sea_2", "South", "south", ""]);
     }
 }

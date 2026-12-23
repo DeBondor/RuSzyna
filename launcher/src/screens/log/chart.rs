@@ -72,7 +72,7 @@ pub fn show(chart: Chart, cx: &App) -> Div {
     );
     let (speed_ink, ground, limit_ink, rule) = (ink(p.ink), ink(p.raised), ink(p.stop), ink(p.rule));
     let top = format!("{:.0} km/h", chart.top);
-    let thick = look.scale;
+    let (thick, has_limits) = (look.scale, !chart.limits.is_empty());
     let picture = canvas(
         |_, _, _| (),
         move |bounds, (), window, _| {
@@ -112,7 +112,7 @@ pub fn show(chart: Chart, cx: &App) -> Div {
                 .gap(u(14.0))
                 .child(number(top).flex_1())
                 .child(key(speed_ink, "log.chart.speed"))
-                .child(key(limit_ink, "log.chart.limit")),
+                .when(has_limits, |this| this.child(key(limit_ink, "log.chart.limit"))),
         )
         .child(
             div()

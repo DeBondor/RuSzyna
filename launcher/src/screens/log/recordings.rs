@@ -97,7 +97,13 @@ impl Log {
                             .truncate()
                             .child(text(one.scenery.clone())),
                     )
-                    .child(faint(format!("{} · {}", one.began, tr(cx, known)), cx).truncate()),
+                    .child(
+                        faint(
+                            format!("{} · {}", format::moment(&one.began, language), tr(cx, known)),
+                            cx,
+                        )
+                        .truncate(),
+                    ),
             )
             .child(
                 div()
@@ -213,7 +219,7 @@ impl Log {
             .flex_col()
             .gap(u(12.0))
             .child(title(scenery_name(&scenery), cx))
-            .child(faint(began, cx));
+            .child(faint(format::moment(&began, language), cx));
         let frame = match &self.details {
             Load::Waiting => frame.child(bar(tr(cx, "log.recording.reading"), None, cx)),
             Load::Failed(message) => frame.child(notice(Level::Fault, message.text(language).to_owned(), cx)),

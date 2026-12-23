@@ -151,11 +151,12 @@ impl Train {
         let mut below = vec![hit.model.clone()];
         if let Some(info) = &hit.skin.info {
             let location = info.location.trim();
-            if !location.is_empty() {
+            // some authors write a question mark for what they do not know
+            if !matches!(location, "" | "?" | "-") {
                 below.push(location.to_owned());
             }
             let author = info.texture_author.trim();
-            if !author.is_empty() {
+            if !matches!(author, "" | "?" | "-") {
                 below.push(trf(cx, "train.texture", &[("author", author)]).to_string());
             }
         } else {

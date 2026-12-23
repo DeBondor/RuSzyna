@@ -23,7 +23,8 @@ use crate::desk::{Desk, Dialog, News, Screen};
 use crate::format;
 use crate::load::{Load, Turn};
 use crate::logic::drive::{
-    ChosenTrain, categories, documents, in_category, scenery_title, train_title, trains_to_drive,
+    ChosenTrain, categories, documents, in_category, scenery_group, scenery_title, train_title,
+    trains_to_drive,
 };
 use crate::pictures::{Album, album};
 use crate::screens::ticket::Ticket;
@@ -437,6 +438,8 @@ impl Drive {
             .as_ref()
             .and_then(|path| pictures.update(cx, |pictures, cx| pictures.get(path, SIDES.0, cx)));
         let trains = trn(cx, "count.trains", row.drivable);
+        let all = self.rows.ready().map(|rows| &rows[..]).unwrap_or_default();
+        let below = scenery_group(&row, all, look.language);
         any(div()
             .flex()
             .items_center()
@@ -464,7 +467,7 @@ impl Drive {
                             .line_height(u(18.0))
                             .text_color(ink(p.faint))
                             .truncate()
-                            .child(text(match row.category.text(look.language).trim() {
+                            .child(text(match &*below {
                                 "" => trains,
                                 group => format!("{group} · {trains}").into(),
                             })),
