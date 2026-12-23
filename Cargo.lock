@@ -4229,12 +4229,19 @@ dependencies = [
 name = "rsz-ai"
 version = "0.1.0"
 dependencies = [
+ "postcard",
  "proptest",
+ "rsz-brakes",
  "rsz-core",
+ "rsz-dynamics",
  "rsz-events",
  "rsz-physics",
  "rsz-scenery",
+ "rsz-text",
  "rsz-track",
+ "rsz-vehicle",
+ "rsz-vehicle-def",
+ "rsz-vfs",
  "serde",
  "tempfile",
 ]
