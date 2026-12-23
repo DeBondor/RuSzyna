@@ -2,20 +2,15 @@
 //! The squares of ground, the cells of tracks and the blades of the switches: which are kept, and how they get to the card.
 
 use super::*;
+use crate::content::heights::FAR;
 
 impl Stage {
     pub(super) fn keep_ground(&mut self, renderer: &mut Renderer, eye: DVec3) {
-        let away = |square: Square| {
-            let side = rsz_scenery::CELL;
-            distance_to(
-                (f64::from(square.0) * side, f64::from(square.1) * side),
-                side,
-                eye,
-            )
-        };
-        let far = self.reach.ground * SLACK;
-        self.ground.retain(|square, kept| {
-            let stays = away(*square) < far;
+        let reach = self.reach.ground;
+        let reach = |plot: &Plot| if plot.fine { reach.min(FAR) } else { reach };
+        let away = |plot: &Plot| ground_distance(*plot, eye);
+        self.ground.retain(|plot, kept| {
+            let stays = away(plot) < reach(plot) * SLACK;
             if !stays && let Kept::There(ground) = kept {
                 for (.., section) in &ground.parts {
                     section
@@ -25,33 +20,31 @@ impl Stage {
             }
             stays || matches!(kept, Kept::Asked)
         });
-        let wanted: Vec<(Square, f64)> = self
+        let wanted: Vec<(Plot, f64)> = self
             .ground_squares
             .iter()
-            .map(|square| (*square, away(*square)))
-            .filter(|(square, away)| *away < self.reach.ground && !self.ground.contains_key(square))
+            .map(|plot| (*plot, away(plot)))
+            .filter(|(plot, away)| *away < reach(plot) && !self.ground.contains_key(plot))
             .collect();
-        for (square, away) in wanted {
-            self.ground.insert(square, Kept::Asked);
-            self.ask_ground(square, away as f32);
+        for (plot, away) in wanted {
+            self.ground.insert(plot, Kept::Asked);
+            self.ask_ground(plot, away as f32);
         }
         // what is only seen from some distances comes and goes with the camera
         let gpu = renderer.gpu.clone();
-        for (square, kept) in &mut self.ground {
+        for (plot, kept) in &mut self.ground {
             if let Kept::There(ground) = kept {
-                show_ranges(&gpu, renderer, ground, away(*square));
+                show_ranges(&gpu, renderer, ground, away(plot));
             }
         }
     }
 
-    pub(super) fn take_ground(&mut self, renderer: &mut Renderer, square: Square, parts: Vec<GroundPart>) {
+    pub(super) fn take_ground(&mut self, renderer: &mut Renderer, plot: Plot, parts: Vec<GroundPart>) {
         let mut ground = GroundSquare { parts: Vec::new() };
-        let old = self.ground.remove(&square);
+        let old = self.ground.remove(&plot);
         for (number, part) in parts.into_iter().enumerate() {
-            let id = renderer
-                .resources
-                .model(&format!("ground/{}/{}/{number}", square.0, square.1));
-            self.sources.insert(id, Source::Ground(square));
+            let id = renderer.resources.model(&format!("ground/{plot:?}/{number}"));
+            self.sources.insert(id, Source::Ground(plot));
             renderer.resources.supply_model(id, part.model);
             // one which was only thrown out of the card's memory still stands in the scenery
             let section = match &old {
@@ -62,12 +55,10 @@ impl Stage {
                 .parts
                 .push((id, part.origin, part.nearest, part.farthest, section));
         }
-        let side = rsz_scenery::CELL;
-        let corner = (f64::from(square.0) * side, f64::from(square.1) * side);
         let eye = self.looked_from.unwrap_or_default();
         let gpu = renderer.gpu.clone();
-        show_ranges(&gpu, renderer, &mut ground, distance_to(corner, side, eye));
-        self.ground.insert(square, Kept::There(ground));
+        show_ranges(&gpu, renderer, &mut ground, ground_distance(plot, eye));
+        self.ground.insert(plot, Kept::There(ground));
     }
 
     pub(super) fn keep_tracks(&mut self, renderer: &mut Renderer, eye: DVec3) {
@@ -227,6 +218,13 @@ impl Stage {
             });
         }
     }
+}
+
+/// How far a square of the ground is from a place, metres.
+fn ground_distance(plot: Plot, eye: DVec3) -> f64 {
+    let side = rsz_scenery::CELL;
+    let corner = (f64::from(plot.square.0) * side, f64::from(plot.square.1) * side);
+    distance_to(corner, side, eye)
 }
 
 fn show_ranges(gpu: &Gpu, renderer: &mut Renderer, ground: &mut GroundSquare, away: f64) {

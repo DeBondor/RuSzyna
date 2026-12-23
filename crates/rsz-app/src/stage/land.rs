@@ -56,10 +56,24 @@ pub struct GroundPart {
     pub farthest: f32,
 }
 
+/// A square of the ground, and whether it is the finer one for places nearby.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Plot {
+    /// The square of a kilometre.
+    pub square: Square,
+    /// Only where the ground is given as heights.
+    pub fine: bool,
+}
+
 /// Makes the models of a square of the ground: one for each range it is seen in.
-pub fn ground_parts(content: &Content, materials: &[MaterialId], square: Square) -> Vec<GroundPart> {
+pub fn ground_parts(content: &Content, materials: &[MaterialId], plot: Plot) -> Vec<GroundPart> {
     let mut parts: BTreeMap<(u32, u32), GroundPart> = BTreeMap::new();
-    for mesh in content.ground.read(square) {
+    let meshes = if plot.fine {
+        content.ground.read_fine(plot.square)
+    } else {
+        content.ground.read(plot.square)
+    };
+    for mesh in meshes {
         let (Some(surface), Some(material)) = (
             content.ground.surfaces.get(mesh.surface as usize),
             materials.get(mesh.surface as usize),

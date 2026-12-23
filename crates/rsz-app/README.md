@@ -27,7 +27,7 @@ ruszyna-game --headless-frames 20 --screenshot walk.png --camera 0,3,40,180,-5 -
 
 The options are those of `rsz_launcher_core::play::GameArgs` and, for pictures without a window, `shell::args::Args`:
 `--headless-frames`, `--screenshot`, `--camera x,y,z,yaw,pitch`, `--size`, `--view`, `--advance`, `--fly`, `--screen`,
-`--interface`, `--quality`, `--language`, `--torch`; besides `--mute`. The loading takes every other path from the launcher. `--help` has them all.
+`--interface`, `--quality`, `--language`, `--torch`; besides `--mute`. `--help` has them all.
 
 Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the views), and these of the game itself:
 
@@ -91,7 +91,7 @@ read before. The build had this crate at `opt-level = 1`. Loading counts from th
 | zwierzyniec_sm42 | 2.5 s | 786 MB | 2.4 ms | 1.7 ms | 716 MB |
 | calkowo_noc | 3.5 s | 618 MB | 4.4 ms | 2.7 ms | 503 MB |
 | baltyk_skm1 | 4.7 s | 760 MB | 3.2 ms | 1.6 ms | 749 MB |
-| braniewo_szeroki (240,000 entries) | 2.5 s | 1430 MB | 4.2 ms | 2.9 ms | 1293 MB |
+| braniewo_szeroki (240,000 entries, ground as heights) | 2.8 s | 1873 MB | 8.3 ms | 3.8 ms | 1541 MB |
 | l053_noc | 9.4 s | 1405 MB | 5.9 ms | 2.5 ms | 1267 MB |
 | Galicja_poludnie (41 million triangles) | 42 s | 2030 MB | 4.9 ms | 2.3 ms | 332 MB |
 
@@ -106,8 +106,9 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
   map, list of stations, difficulty: they show or change what only the simulation has.
 - Playing together: `--host` and `--join` are refused with a word to the player.
 - Captions come from files spoken through the sound of the world; the game itself says nothing yet.
-- Not drawn: terrain in binary squares and as height maps, overhead lines by types, the new roads (their lanes are tracks and one can
-  walk where triangles are), the wind in the wires.
+- Not drawn: overhead lines by types (`rsz_track::catenary`) and the new shapes of rails and switches (`rsz_track::look`), which were being
+  written beside this; the new roads (their lanes are tracks), the wind in the wires. Ground given as heights has under each triangle the
+  material there is most of, without blending, and neither its patches nor its grass.
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
 - Head tracking as through a window moves the eyes but doesn't skew the picture: `rsz_render::Camera` has no way to.
 - Real desks on a serial port aren't opened, `run::DriverGuard` isn't used, `Ctrl+Shift` may change the language of the keyboard.

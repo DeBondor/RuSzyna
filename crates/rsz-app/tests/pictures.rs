@@ -242,8 +242,10 @@ fn the_controls_of_the_desk_have_names() {
         let way = if row % 2 == 0 { 1.0 } else { -1.0 };
         for _ in 0..24 {
             fixture.game.event(Event::Mouse(way * 40.0, 0.0));
-            // the thing under the cursor is looked for eight times a second
-            fixture.frames(9);
+            // the thing under the cursor is looked for eight times a second, and the answer comes with a step of the world
+            for _ in 0..2 {
+                fixture.game.frame(&fixture.target.target(), 0.13, &[]);
+            }
             let looked = fixture.game.play().expect("it goes on").looked().cloned();
             if let Some(looked) = looked
                 && let Thing::Control(_, submodel) = &looked.thing
@@ -317,9 +319,9 @@ fn a_click_on_a_button_of_the_desk_is_its_command() {
     fixture.picture("desk", true);
     // the pointer goes over the picture until it is over a button
     let mut found = None;
-    'search: for y in 0..24 {
+    'search: for y in 0..15 {
         for x in 0..53 {
-            let pointer = Vec2::new(x as f32 * 12.0 + 6.0, y as f32 * 9.0 + 140.0);
+            let pointer = Vec2::new(x as f32 * 12.0 + 6.0, y as f32 * 9.0 + 205.0);
             fixture.game.event(Event::Pointer(pointer));
             fixture.frames(1);
             let control = fixture.game.play().expect("it goes on").control();

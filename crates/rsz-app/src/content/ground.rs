@@ -192,14 +192,18 @@ fn pack(surface: u32, triangles: &Triangles) -> Raw {
 fn unpack(blob: &Blob, bytes: &[u8]) -> GroundMesh {
     let middle = blob.vertices as usize * size_of::<Packed>();
     let (corners, indices) = bytes.split_at_checked(middle).unwrap_or((&[], &[]));
-    let vertices = corners.as_chunks::<{ size_of::<Packed>() }>().0.iter().map(|bytes| {
-        let packed: Packed = bytemuck::pod_read_unaligned(bytes);
-        MeshVertex {
-            position: packed.position.map(f32::from_bits).into(),
-            normal: unpack_normal(packed.normal),
-            uv: packed.uv.map(f32::from_bits).into(),
-        }
-    });
+    let vertices = corners
+        .as_chunks::<{ size_of::<Packed>() }>()
+        .0
+        .iter()
+        .map(|bytes| {
+            let packed: Packed = bytemuck::pod_read_unaligned(bytes);
+            MeshVertex {
+                position: packed.position.map(f32::from_bits).into(),
+                normal: unpack_normal(packed.normal),
+                uv: packed.uv.map(f32::from_bits).into(),
+            }
+        });
     GroundMesh {
         surface: blob.surface,
         origin: blob.origin,
@@ -377,7 +381,10 @@ impl GroundStore {
 
     /// The squares there is something in.
     pub fn squares(&self) -> impl Iterator<Item = Square> {
-        let high = self.high.iter().filter(|square| !self.squares.contains_key(square));
+        let high = self
+            .high
+            .iter()
+            .filter(|square| !self.squares.contains_key(square));
         self.squares.keys().chain(high).copied()
     }
 
@@ -388,36 +395,49 @@ impl GroundStore {
         self.heights.push(heights);
     }
 
-    /// The triangles of a square, unpacked.
-    pub fn read(&self, square: Square) -> Vec<GroundMesh> {
-        let blobs = self.squares.get(&square).map(Vec::as_slice).unwrap_or_default();
-        let written = blobs
-            .iter()
-            .filter_map(|blob| match &blob.place {
-                Place::Memory(bytes) => Some(unpack(blob, bytes)),
-                Place::Disk(offset) => {
-                    let size = blob.vertices as usize * size_of::<Packed>() + blob.indices as usize * 2;
-                    let mut bytes = vec![0; size];
-                    match read_at(self.file.as_ref()?, *offset, &mut bytes) {
-                        Ok(()) => Some(unpack(blob, &bytes)),
-                        Err(error) => {
-                            tracing::error!(%error, "a piece of the ground can't be read back");
-                            None
-                        }
-                    }
-                }
-            });
-        let heights = self.heights.iter().flat_map(|heights| heights.read(square));
-        written.chain(heights).collect()
+    /// The squares which have finer ground for those nearby.
+    pub fn fine_squares(&self) -> impl Iterator<Item = Square> {
+        self.high.iter().copied()
     }
 
-    /// The same, kept for the next one who asks: for looking at the ground.
+    /// The finer ground of a square, for places nearer than [`FAR`](crate::content::heights::FAR).
+    pub fn read_fine(&self, square: Square) -> Vec<GroundMesh> {
+        let heights = self.heights.iter();
+        heights.flat_map(|heights| heights.read(square, true)).collect()
+    }
+
+    /// The triangles of a square, unpacked, with the ground given as heights as it is seen from afar.
+    pub fn read(&self, square: Square) -> Vec<GroundMesh> {
+        let blobs = self.squares.get(&square).map(Vec::as_slice).unwrap_or_default();
+        let written = blobs.iter().filter_map(|blob| match &blob.place {
+            Place::Memory(bytes) => Some(unpack(blob, bytes)),
+            Place::Disk(offset) => {
+                let size = blob.vertices as usize * size_of::<Packed>() + blob.indices as usize * 2;
+                let mut bytes = vec![0; size];
+                match read_at(self.file.as_ref()?, *offset, &mut bytes) {
+                    Ok(()) => Some(unpack(blob, &bytes)),
+                    Err(error) => {
+                        tracing::error!(%error, "a piece of the ground can't be read back");
+                        None
+                    }
+                }
+            }
+        });
+        let heights = self.heights.iter();
+        written
+            .chain(heights.flat_map(|heights| heights.read(square, false)))
+            .collect()
+    }
+
+    /// All of it, the finer ground too, kept for the next one who asks: for looking at the ground.
     pub fn open(&self, square: Square) -> Arc<Vec<GroundMesh>> {
         let lock = || self.open.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, known)) = lock().iter().find(|(other, _)| *other == square) {
             return Arc::clone(known);
         }
-        let meshes = Arc::new(self.read(square));
+        let mut meshes = self.read(square);
+        meshes.extend(self.read_fine(square));
+        let meshes = Arc::new(meshes);
         let mut open = lock();
         if open.len() >= OPEN {
             open.pop_front();

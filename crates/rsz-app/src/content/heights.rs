@@ -14,7 +14,7 @@ const FINE: f64 = 2.0;
 /// The same for the ground far away.
 const COARSE: f64 = 20.0;
 /// Squares farther away than this are the coarse ones, metres.
-const FAR: f64 = 1500.0;
+pub const FAR: f64 = 1500.0;
 /// The size of a texture which says none, metres.
 const USUAL_SIZE: f32 = 8.0;
 
@@ -66,7 +66,9 @@ impl Heights {
     }
 
     /// The ground of a square of a kilometre, counted from its middle at height 0 as the triangles of the text are.
-    pub fn read(&self, square: Square) -> Vec<GroundMesh> {
+    /// `fine` is that for places nearer than [`FAR`], the coarse one is for the others.
+    pub fn read(&self, square: Square, fine: bool) -> Vec<GroundMesh> {
+        let (far, spacing) = if fine { (0, FINE) } else { (1, COARSE) };
         let corner = DVec2::new(f64::from(square.0), f64::from(square.1)) * CELL;
         let middle = corner + DVec2::splat(CELL * 0.5);
         let origin = DVec3::new(middle.x, 0.0, middle.y);
@@ -77,10 +79,8 @@ impl Heights {
             let Some(tile) = self.map.tile(TileKey::at(place)) else {
                 continue;
             };
-            for (far, spacing) in [(0, FINE), (1, COARSE)] {
-                let mesh = self.map.mesh(&tile, stride(&tile, spacing));
-                self.split(&tile, &mesh, far, origin, &mut meshes);
-            }
+            let mesh = self.map.mesh(&tile, stride(&tile, spacing));
+            self.split(&tile, &mesh, far, origin, &mut meshes);
         }
         meshes
     }
@@ -108,18 +108,25 @@ impl Heights {
                 continue;
             }
             let layer = tile.layer_at(centre);
-            let layer = if usize::from(layer) < self.turns.len() { layer } else { 0 };
-            let at = parts.iter().position(|(own, ..)| *own == layer).unwrap_or_else(|| {
-                let surface = self.first + u32::from(layer) * 2 + far;
-                let made = GroundMesh {
-                    surface,
-                    origin,
-                    vertices: Vec::new(),
-                    indices: Vec::new(),
-                };
-                parts.push((layer, made, vec![u32::MAX; mesh.vertices.len()]));
-                parts.len() - 1
-            });
+            let layer = if usize::from(layer) < self.turns.len() {
+                layer
+            } else {
+                0
+            };
+            let at = parts
+                .iter()
+                .position(|(own, ..)| *own == layer)
+                .unwrap_or_else(|| {
+                    let surface = self.first + u32::from(layer) * 2 + far;
+                    let made = GroundMesh {
+                        surface,
+                        origin,
+                        vertices: Vec::new(),
+                        indices: Vec::new(),
+                    };
+                    parts.push((layer, made, vec![u32::MAX; mesh.vertices.len()]));
+                    parts.len() - 1
+                });
             let (_, part, known) = &mut parts[at];
             let turn = self.turns.get(usize::from(layer)).copied().unwrap_or(Vec2::X);
             for (corner, point) in corners.iter().zip(points) {
@@ -176,7 +183,10 @@ mod tests {
     #[test]
     fn points_lie_as_close_as_asked() {
         let tile = |spacing: f32| Tile::flat(TileKey::at(DVec2::ZERO), spacing, 1.0);
-        assert_eq!([0.5, 1.0, 2.0, 5.0].map(|spacing| stride(&tile(spacing), FINE)), [4, 2, 1, 1]);
+        assert_eq!(
+            [0.5, 1.0, 2.0, 5.0].map(|spacing| stride(&tile(spacing), FINE)),
+            [4, 2, 1, 1]
+        );
         assert_eq!(stride(&tile(5.0), COARSE), 4);
     }
 
@@ -202,15 +212,28 @@ mod tests {
         assert!(surfaces[1].nearest > surfaces[0].farthest);
         let tile = Tile::flat(TileKey::at(DVec2::ZERO), 5.0, 7.0);
         let mut meshes = Vec::new();
-        heights.split(&tile, &tile.mesh(1, &|_| None), 1, DVec3::new(500.0, 0.0, 500.0), &mut meshes);
+        heights.split(
+            &tile,
+            &tile.mesh(1, &|_| None),
+            1,
+            DVec3::new(500.0, 0.0, 500.0),
+            &mut meshes,
+        );
         assert_eq!(meshes.len(), 1);
         let mesh = &meshes[0];
         let corner = mesh.vertices[mesh.indices[0] as usize].position;
-        assert!(corner.x < -240.0 && corner.z < -240.0, "from the middle of the square: {corner}");
+        assert!(
+            corner.x < -240.0 && corner.z < -240.0,
+            "from the middle of the square: {corner}"
+        );
         assert_eq!(mesh.surface, 1);
         // the cells and the skirts around them
         assert!(mesh.indices.len() >= 50 * 50 * 6, "{}", mesh.indices.len());
-        assert!(mesh.indices.iter().all(|index| (*index as usize) < mesh.vertices.len()));
-        assert!(heights.read((5, 5)).is_empty());
+        assert!(
+            mesh.indices
+                .iter()
+                .all(|index| (*index as usize) < mesh.vertices.len())
+        );
+        assert!(heights.read((5, 5), true).is_empty());
     }
 }

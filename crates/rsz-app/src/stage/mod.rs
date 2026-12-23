@@ -34,7 +34,6 @@ use rsz_walk::VehicleWalk;
 
 use crate::content::Content;
 use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
-use crate::content::ground::Square;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::{LoadedModel, ModelInfo, Purpose, load, prepare};
 use crate::content::vehicle::VehicleKind;
@@ -43,7 +42,7 @@ use crate::world::scene::{Scene, VehicleModel};
 use book::Book;
 use controls::Controls;
 use jobs::Jobs;
-use land::{Cell, GroundPart, Lines, TrackMaterials, TrackPart, cell_distance, distance_to};
+use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
 use objects::{Objects, SkinKey};
 use trains::Trains;
@@ -97,7 +96,7 @@ enum Source {
     Scenery(Arc<str>, Arc<str>),
     /// One of a vehicle.
     Vehicle(Arc<VehicleKind>, Arc<str>),
-    Ground(Square),
+    Ground(Plot),
     Tracks(Cell),
     Blades(TrackId),
 }
@@ -109,7 +108,7 @@ enum Answer {
     Ready(ModelId, PreparedModel),
     NoModel(ModelId),
     Texture(TextureId, Option<PreparedTexture>),
-    Ground(Square, Vec<GroundPart>),
+    Ground(Plot, Vec<GroundPart>),
     Tracks(Cell, Box<TrackPart>),
     Blades(TrackId, u32, Option<(PreparedModel, DVec3)>),
     Skins(Vec<(SkinKey, [Option<Arc<MaterialSpec>>; 4])>),
@@ -159,8 +158,8 @@ pub struct Stage {
     grid: Arc<ModelGrid>,
     sources: HashMap<ModelId, Source>,
     infos: HashMap<ModelId, Arc<ModelInfo>>,
-    ground: HashMap<Square, Kept<GroundSquare>>,
-    ground_squares: Vec<Square>,
+    ground: HashMap<Plot, Kept<GroundSquare>>,
+    ground_squares: Vec<Plot>,
     tracks: HashMap<Cell, Kept<TrackCell>>,
     objects: Objects,
     trains: Trains,
@@ -220,7 +219,13 @@ impl Stage {
             sources: HashMap::new(),
             infos: HashMap::new(),
             ground: HashMap::new(),
-            ground_squares: content.ground.squares().collect(),
+            ground_squares: {
+                let plots = |fine| move |square| Plot { square, fine };
+                let coarse = content.ground.squares().map(plots(false));
+                coarse
+                    .chain(content.ground.fine_squares().map(plots(true)))
+                    .collect()
+            },
             tracks: HashMap::new(),
             objects: Objects::new(&content),
             trains: Trains::default(),
@@ -420,7 +425,7 @@ impl Stage {
                 })
             }),
             // thrown out of the memory of the card and seen again: the whole square is made anew
-            Source::Ground(square) => self.ask_ground(square, rank),
+            Source::Ground(plot) => self.ask_ground(plot, rank),
             Source::Tracks(cell) => self.ask_tracks(cell, rank),
             Source::Blades(track) => {
                 if let Some(switch) = self.switches.get_mut(&track) {
@@ -445,13 +450,11 @@ impl Stage {
         }
     }
 
-    fn ask_ground(&mut self, square: Square, rank: f32) {
+    fn ask_ground(&mut self, plot: Plot, rank: f32) {
         let (content, materials) = (Arc::clone(&self.content), Arc::clone(&self.ground_materials));
         self.jobs.give(rank, move || {
-            Some(Answer::Ground(
-                square,
-                land::ground_parts(&content, &materials, square),
-            ))
+            let parts = land::ground_parts(&content, &materials, plot);
+            Some(Answer::Ground(plot, parts))
         });
     }
 
@@ -517,7 +520,7 @@ impl Stage {
             Answer::NoModel(id) => resources.model_missing(id),
             Answer::Texture(id, Some(texture)) => resources.supply_texture(id, texture),
             Answer::Texture(id, None) => resources.texture_missing(id),
-            Answer::Ground(square, parts) => self.take_ground(renderer, square, parts),
+            Answer::Ground(plot, parts) => self.take_ground(renderer, plot, parts),
             Answer::Tracks(cell, part) => self.take_tracks(renderer, cell, *part),
             Answer::Blades(track, version, made) => {
                 let Some(switch) = self.switches.get_mut(&track) else {
