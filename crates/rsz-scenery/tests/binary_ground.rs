@@ -149,3 +149,34 @@ fn binary_files_have_the_ground_of_the_texts() {
         }
     }
 }
+
+/// The one `.sbt` file which a scenery names. Its text is there too, so it is read only when asked for as the original does.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn a_binary_file_named_by_a_scenery() {
+    let Some(files) = files() else { return };
+    let name = "linia_107_poludnie.scn";
+    for binary_ground in [
+        BinaryGround::WhereTextIsGone,
+        BinaryGround::Never,
+        BinaryGround::AsTheOriginal,
+    ] {
+        let options = Options {
+            binary_ground,
+            ..Options::default()
+        };
+        let (diagnostics, mut areas, start) = (Diagnostics::default(), Areas::default(), Instant::now());
+        read_from(&Sources::of_vfs(&files), name, &options, &diagnostics, &mut areas).expect("it is there");
+        println!(
+            "{binary_ground:?}: {:.1} s, {} triangles, {:.3} km2",
+            start.elapsed().as_secs_f64(),
+            areas.triangles,
+            areas.whole() / 1e6
+        );
+        for fault in diagnostics.list() {
+            if fault.message.contains("sbt") || fault.message.contains("the terrain") {
+                println!("  {fault}");
+            }
+        }
+    }
+}

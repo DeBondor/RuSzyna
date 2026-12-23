@@ -57,7 +57,7 @@ fn every_installed_terrain() {
             count(&|tile| tile.grass.is_some()),
         );
         // the weights at a place add up to 255, the materials are in the palette, and the edges are those of the neighbours
-        let (mut apart, mut shared) = (0.0_f64, 0);
+        let (mut apart, mut shared, mut wide) = (0.0_f64, 0, 0);
         for tile in &tiles {
             assert!(max_stride(tile.cells) >= 16);
             for layer in &tile.layers {
@@ -76,9 +76,10 @@ fn every_installed_terrain() {
             if let Some(other) = other {
                 shared += 1;
                 apart = apart.max((own - other).abs());
+                wide += usize::from((own - other).abs() > 0.02);
             }
         }
-        println!("  {shared} pairs of neighbours, their heights at the middle of the edge at most {apart:.3} m apart");
+        println!("  {shared} pairs of neighbours, their heights at the middle of the edge at most {apart:.3} m apart, more than 2 cm in {wide} pairs");
         // somebody walks through it
         let start = Instant::now();
         let first = map.tiles()[map.tiles().len() / 2].corner();
