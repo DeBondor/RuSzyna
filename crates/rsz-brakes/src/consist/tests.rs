@@ -576,7 +576,11 @@ fn an_empty_consist_and_an_empty_definition_do_no_harm() {
     });
     let (_, outputs, figures) = one_step(&lead, &units);
     assert!(alone.demand > 0.0 && figures.demand >= alone.demand);
-    assert!(outputs.iter().all(|output| output.ed_position.is_finite() && output.ep_force.is_finite()));
+    assert!(
+        outputs
+            .iter()
+            .all(|output| output.ed_position.is_finite() && output.ep_force.is_finite())
+    );
     assert!(outputs[0].ep_position > 0.0);
     // the sums of such a consist are no numbers, as in the original, but nothing of it reaches the valves
     let (_, outputs, _) = one_step(&lead, &[UnitInput::default(); 2]);
