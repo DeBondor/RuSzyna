@@ -20,16 +20,10 @@ const UNIT: [&str; 3] = [
 
 fn trip(folder: PathBuf, train: &[&str]) -> Trip {
     let disk = Disk(folder);
-    let mut cars: Vec<_> = train
+    let cars: Vec<_> = train
         .iter()
         .map(|path| vehicle(&disk, path).expect("the vehicle can be read"))
         .collect();
-    for car in &mut cars {
-        // our own vehicles don't say yet how big their distributor is, and then it moves no air
-        if car.folder.contains("testowo") && car.fiz.brakes.distributor_size == 0 {
-            car.fiz.brakes.distributor_size = 16;
-        }
-    }
     let cabs = kit(&disk, &cars[0], &mut Models::new());
     let definitions: Vec<_> = cars
         .into_iter()
