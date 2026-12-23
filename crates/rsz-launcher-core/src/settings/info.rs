@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
-use crate::text::{Message, say};
+use crate::text::{Message, plain, say};
 
 /// What a setting takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -302,20 +302,4 @@ pub fn search(settings: &super::Settings, text: &str) -> Vec<Setting> {
         .flat_map(|section| section.settings)
         .filter(fits)
         .collect()
-}
-
-/// In lower case and without the marks of Polish letters.
-fn plain(text: &str) -> String {
-    let simple = |letter| match letter {
-        'ą' => 'a',
-        'ć' => 'c',
-        'ę' => 'e',
-        'ł' => 'l',
-        'ń' => 'n',
-        'ó' => 'o',
-        'ś' => 's',
-        'ź' | 'ż' => 'z',
-        letter => letter,
-    };
-    text.to_lowercase().chars().map(simple).collect()
 }

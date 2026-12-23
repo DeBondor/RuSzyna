@@ -57,9 +57,7 @@ fn the_log_survives_a_cut_line() {
     let drives = Drives::open(dir.clone());
     assert!(drives.list().unwrap().is_empty());
     let first = drives.add(&drive("EP07", 10.0)).unwrap();
-    dir.append("drives.jsonl")
-        .and_then(|mut file| Ok(std::io::Write::write_all(&mut file, b"{\"id\":").unwrap()))
-        .unwrap();
+    std::io::Write::write_all(&mut dir.append("drives.jsonl").unwrap(), b"{\"id\":").unwrap();
     let second = drives.add(&drive("ET22", f64::NAN)).unwrap();
     let list = drives.list().unwrap();
     assert_eq!(

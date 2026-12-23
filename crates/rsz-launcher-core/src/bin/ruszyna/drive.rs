@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use rsz_launcher_core::classic::Consent;
 use rsz_launcher_core::launcher::{Request, Response, bad_request};
 use rsz_launcher_core::play::{ClassicStart, Host, Join, PASSWORD_VARIABLE, Password, Session, Start};
-use rsz_launcher_core::text::Result;
+use rsz_launcher_core::text::{Result, plain};
 use rsz_launcher_core::train::{Car, SavedTrain, TrainPlace};
 
 use super::Program;
@@ -32,7 +32,7 @@ impl Program {
         let Response::SavedTrains(trains) = self.ask(Request::SavedTrains {})? else {
             return Err(bad_request(id));
         };
-        let wanted = |train: &SavedTrain| train.id == id || train.name.eq_ignore_ascii_case(id);
+        let wanted = |train: &SavedTrain| train.id == id || plain(&train.name) == plain(id);
         trains
             .into_iter()
             .find(wanted)

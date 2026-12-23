@@ -15,7 +15,7 @@ use super::{
     SceneryView, TrainRow, TrainView, lock,
 };
 use crate::library::{Library, Scenery, VehicleKind, picture};
-use crate::text::{Level, Message, Notice, Result, say};
+use crate::text::{Level, Message, Notice, Result, plain, say};
 use crate::train::{self, Car, Compositions};
 
 /// The largest text shown.
@@ -112,11 +112,7 @@ impl Launcher {
 
     pub(super) fn sceneries(&self, search: &str, drivable: bool) -> Result<Response> {
         let content = self.content(false)?;
-        let words: Vec<String> = search
-            .to_lowercase()
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
+        let words: Vec<String> = plain(search).split_whitespace().map(str::to_owned).collect();
         let rows = content
             .library
             .sceneries
@@ -318,7 +314,7 @@ fn fits(scenery: &Scenery, words: &[String]) -> bool {
     let texts: Vec<String> = own
         .chain([&scenery.file])
         .chain(of_trains)
-        .map(|text| text.to_lowercase())
+        .map(|text| plain(text))
         .collect();
     words
         .iter()

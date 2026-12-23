@@ -164,7 +164,7 @@ fn sceneries_vehicles_and_documents() {
     let count = |json: Json| data(&setup.ask(request(json))).as_array().unwrap().len();
     assert_eq!(count(json!({"do": "sceneries"})), 2);
     assert_eq!(count(json!({"do": "sceneries", "drivable": true})), 1);
-    assert_eq!(count(json!({"do": "sceneries", "search": "GOODS fox"})), 1);
+    assert_eq!(count(json!({"do": "sceneries", "search": "GÓODŚ fox"})), 1);
     assert_eq!(count(json!({"do": "sceneries", "search": "goods passenger"})), 0);
 
     let scenery = data(&setup.ask(Request::Scenery { file: "A".to_owned() }));

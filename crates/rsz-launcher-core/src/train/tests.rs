@@ -387,7 +387,7 @@ fn kept_trains() {
     assert!(kept.list().is_empty());
     let first = kept.save("Zażółć 1", &some_cars()).unwrap();
     let second = kept.save("zażółć 2", &some_cars()[..1]).unwrap();
-    assert_ne!(first.id, second.id);
+    assert_eq!([&first.id, &second.id], ["train-zazolc-1", "train-zazolc-2"]);
     assert_eq!(kept.get(&first.id).unwrap().cars, some_cars());
     // the same name again replaces it
     assert_eq!(kept.save(" ZAŻÓŁĆ 1", &[]).unwrap().id, first.id);

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::cache::{Kept, Work, bring_up_to_date};
 use super::scenery::addon_of;
 use super::search::Search;
+use crate::text::plain;
 
 /// What stands at one end of a vehicle.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -354,13 +355,14 @@ pub(super) fn find(types: &BTreeMap<String, VehicleType>, query: &VehicleQuery) 
         })
         .filter(|(vehicle, skin)| {
             let about = skin.info.as_ref();
-            let group = skin.group.to_lowercase();
             let texts = [
                 skin.name.as_str(),
                 &vehicle.id,
-                &group,
+                &skin.group,
                 about.map_or("", |info| &info.search),
-            ];
+            ]
+            .map(plain);
+            let texts = texts.each_ref().map(String::as_str);
             search.fits(&texts, about.and_then(|info| info.revision_year))
         })
         .collect();

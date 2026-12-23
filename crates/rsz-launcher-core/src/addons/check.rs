@@ -208,6 +208,12 @@ pub fn check(
         message(say!("addons.check_stopped"), Level::Note)
     } else if wrong > 0 {
         message(say!("addons.check_files", count = wrong), Level::Fault)
+    } else if found.addon.is_none() && faults + warnings > 0 {
+        // whether the files of the game are whole, only Steam knows
+        message(
+            say!("addons.check_game", faults = faults, warnings = warnings),
+            Level::Warning,
+        )
     } else if faults > 0 {
         message(
             say!("addons.check_faults", faults = faults, warnings = warnings),

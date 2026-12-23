@@ -49,7 +49,7 @@ impl Search {
                 // a sign without a year: the player is still typing
                 (true, _, _) | (_, true, _) => return None,
                 _ if rest.is_empty() => return None,
-                _ => What::Text(rest.to_lowercase()),
+                _ => What::Text(crate::text::plain(rest)),
             };
             Some(Term {
                 alternative,
@@ -62,7 +62,7 @@ impl Search {
         }
     }
 
-    /// Whether something fits: it has these texts, in lower case, and this year if any is known.
+    /// Whether something fits: it has these texts, made [plain](crate::text::plain), and this year if any is known.
     pub fn fits(&self, texts: &[&str], year: Option<i32>) -> bool {
         let mut alternatives = false;
         let mut one_fits = false;

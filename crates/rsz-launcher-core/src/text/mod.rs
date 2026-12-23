@@ -212,6 +212,28 @@ fn find(key: &str) -> Option<(&'static str, &'static str)> {
         .map(|(_, en, pl)| (*en, *pl))
 }
 
+/// A text to search in or for: in lower case, and with the plain letters in the place of those with marks.
+pub fn plain(text: &str) -> String {
+    let simple = |letter| match letter {
+        'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' | 'ą' => 'a',
+        'ć' | 'č' | 'ç' => 'c',
+        'ď' => 'd',
+        'é' | 'è' | 'ê' | 'ë' | 'ę' | 'ě' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ł' | 'ĺ' | 'ľ' => 'l',
+        'ń' | 'ň' | 'ñ' => 'n',
+        'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ő' | 'ø' => 'o',
+        'ŕ' | 'ř' => 'r',
+        'ś' | 'š' => 's',
+        'ť' => 't',
+        'ú' | 'ù' | 'û' | 'ü' | 'ů' | 'ű' => 'u',
+        'ý' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        letter => letter,
+    };
+    text.to_lowercase().chars().map(simple).collect()
+}
+
 /// Every text of this crate with its places unfilled, for a window which wants to name things itself.
 pub fn all() -> impl Iterator<Item = Message> {
     TABLES

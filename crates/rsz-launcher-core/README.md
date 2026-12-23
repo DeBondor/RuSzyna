@@ -122,8 +122,8 @@ offer. `find_games` gives a list of what `state` has in `game`; `choose_game` ta
 
 ### Library
 
-`search` finds words anywhere, without regard to accents. `!word` must not be there, `|word` is one of several, `<1990` and `>1990` are
-years. A text of a scenery has an entry for each language, or one without a language. Other requests: `timetable`, `document`, `vehicle`,
+`search` finds words anywhere, without regard to accents. For `vehicles`, `!word` must not be there, `|word` is one of several, `<1990` and
+`>1990` are years. A text of a scenery has an entry for each language, or one without a language. Other requests: `timetable`, `document`, `vehicle`,
 `picture` (makes a small PNG from any texture and gives its path).
 
 ```json
@@ -297,7 +297,8 @@ A damaged file is put aside with another name and told of, never overwritten in 
 On an installation of December 2026 with 137 sceneries, 7429 trains, 1454 types of vehicles and 3758 skins (i7-13700F, optimised
 build with debug information): the first start took between 0.4 and 1.4 s in several runs, the next ones about 0.2 s, from the start of the
 program to the lists of sceneries and vehicles. 3 vehicles have no definition. Finding the installation takes 6 to 33 ms. For the comparison of
-a session the host needs 38 ms for `td.scn` and 1.1 s for a scenery with 364 trains (218 parts), the guest 4 and 222 ms.
+a session the host needs 38 ms for `td.scn` and 1.1 s for a scenery with 364 trains (218 parts), the guest 4 and 222 ms. Checking
+the whole game took 268 s beside other work; `cancel` stops it.
 
 `cargo test -p rsz-launcher-core` needs no game: it makes small ones, and its own program stands for both games.
 With `RSZ_MASZYNA_DIR` set, `-- --ignored --nocapture` measures the real one, which is only read.

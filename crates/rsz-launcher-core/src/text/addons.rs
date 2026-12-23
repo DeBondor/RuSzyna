@@ -63,6 +63,11 @@ pub(super) const TEXTS: super::Table = &[
         "Pliki są nienaruszone, ale są w nich błędy: {faults} i ostrzeżenia: {warnings}. Może je naprawić autor.",
     ),
     (
+        "addons.check_game",
+        "Faults in the files of the game: {faults}, warnings: {warnings}. Some are usual even in a whole installation.",
+        "Błędy w plikach gry: {faults}, ostrzeżenia: {warnings}. Część z nich jest zwykła nawet w pełnej instalacji.",
+    ),
+    (
         "addons.check_warnings",
         "The files are whole. Small things which could be better: {warnings}.",
         "Pliki są nienaruszone. Drobne rzeczy do poprawy: {warnings}.",

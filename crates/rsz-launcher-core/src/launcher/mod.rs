@@ -134,10 +134,10 @@ impl Pace<'_> {
         let Ok(mut last) = self.last.try_lock() else {
             return;
         };
-        if let Some((at, _, told)) = last.as_ref().filter(|(_, key, _)| *key == text.key) {
-            if *told == done || (at.elapsed() < PACE && done < total) {
-                return;
-            }
+        if let Some((at, _, told)) = last.as_ref().filter(|(_, key, _)| *key == text.key)
+            && (*told == done || (at.elapsed() < PACE && done < total))
+        {
+            return;
         }
         *last = Some((Instant::now(), text.key.clone(), done));
         (self.asker.tell)(Event::Progress {
@@ -349,7 +349,7 @@ impl Launcher {
         // a game which died while no launcher was there
         let died = crate::run::review(&logs)?;
         let found = self.found()?;
-        let applied = |found: &Found| {
+        let applied = |found: &Found| -> Result<usize> {
             Ok(self
                 .classic(&found.root)?
                 .applied()?
@@ -359,7 +359,7 @@ impl Launcher {
             Some(found) => Some(GameState {
                 version: found.check.version.line(),
                 // a journal which can't be read is a matter for the diagnosis
-                applied: applied(&found).unwrap_or_else(|_: crate::text::Failure| 0),
+                applied: applied(&found).unwrap_or(0),
                 found,
             }),
             None => None,

@@ -507,7 +507,7 @@ fn other_programs_and_links() {
     let done = setup.run(["--json", "request", r#"{"do":"scenery","file":"a"}"#]);
     let asked = done.data();
     assert_eq!(
-        asked["title"]["any"].as_str().or(asked["title"]["en"].as_str()),
+        asked["title"][""].as_str(),
         Some("The line"),
         "{}{}",
         done.out,
@@ -524,9 +524,16 @@ fn other_programs_and_links() {
     let done = Setup::done(link);
     assert!(!done.good && !done.err.is_empty() && !setup.folder.path().join("home/logs/game.log").exists());
     // both languages
-    let mut polish = setup.command();
-    polish.args(["--lang", "pl", "scenery", "none"]);
-    assert_ne!(Setup::done(polish).err, setup.words("scenery none").err);
+    let mut polish = Command::new(env!("CARGO_BIN_EXE_ruszyna"));
+    polish
+        .args(["--lang", "pl", "scenery", "none", "--home"])
+        .arg(setup.folder.path().join("home"));
+    polish.arg("--game").arg(setup.game());
+    assert_eq!(Setup::done(polish).err.trim(), "Nie ma scenerii none.");
+    assert_eq!(
+        setup.words("scenery none").err.trim(),
+        "There is no scenery none."
+    );
 }
 
 fn main() -> ExitCode {

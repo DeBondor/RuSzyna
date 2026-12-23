@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Car;
 use crate::store::{read_json, write_json};
-use crate::text::{Result, say};
+use crate::text::{Result, plain, say};
 
 /// The most vehicles of a kept train: more than any game would bear.
 const MOST_CARS: usize = 2000;
@@ -70,12 +70,12 @@ impl Compositions {
             None => {
                 let simple = |letter: char| {
                     if letter.is_ascii_alphanumeric() {
-                        letter.to_ascii_lowercase()
+                        letter
                     } else {
                         '-'
                     }
                 };
-                let short: String = name.chars().take(40).map(simple).collect();
+                let short: String = plain(name).chars().take(40).map(simple).collect();
                 let short = format!("train-{}", short.trim_matches('-'));
                 let taken = known.into_iter().map(|train| train.id).collect();
                 super::free_name(&short, &taken)

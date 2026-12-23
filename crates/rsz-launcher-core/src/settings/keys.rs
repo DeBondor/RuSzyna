@@ -10,7 +10,7 @@ use rsz_vfs::UserDir;
 use serde::{Deserialize, Serialize};
 
 use crate::store::read_text;
-use crate::text::{Failure, Level, Message, Notice, Result, say};
+use crate::text::{Failure, Level, Message, Notice, Result, plain, say};
 
 /// The file of the keys.
 const FILE: &str = "keys.toml";
@@ -154,7 +154,7 @@ pub fn keys(config: &InputConfig, place: Place, search: &str) -> Keys {
     let context = Context::from(place);
     let map = config.keys(context);
     let usual = config.layout().keys(context);
-    let search = search.to_lowercase();
+    let search = plain(search);
     let mut actions: Vec<Action> = Action::all()
         .filter(|action| map.check(*action).is_ok())
         .collect();
@@ -177,7 +177,7 @@ pub fn keys(config: &InputConfig, place: Place, search: &str) -> Keys {
             .map(|key| format!("{} {} {}", key.chord, key.label.pl, key.label.en));
         let keys: Vec<String> = keys.collect();
         let all = [&row.action, &row.name.pl, &row.name.en, &keys.join(" ")]
-            .map(|text| text.to_lowercase())
+            .map(|text| plain(text))
             .join(" ");
         search.split_whitespace().all(|word| all.contains(word))
     };
