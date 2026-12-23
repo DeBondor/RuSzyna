@@ -11,13 +11,21 @@ workspace = true
 
 [dependencies]
 rsz-core.workspace = true
+rsz-brakes.workspace = true
+rsz-protection.workspace = true
 rsz-physics.workspace = true
 rsz-vehicle.workspace = true
 rsz-vehicle-def.workspace = true
+# the submodels of a cab, by name
+rsz-model.workspace = true
+# the names of the commands and of their keys; its devices aren't used
 rsz-input.workspace = true
-serde.workspace = true
-thiserror.workspace = true
+# what the screens are told (`state::CabState`)
+rsz-pyhost.workspace = true
 
 [dev-dependencies]
+rsz-text.workspace = true
+rsz-vfs.workspace = true
+rayon.workspace = true
 proptest.workspace = true
-tempfile.workspace = true
+walkdir.workspace = true
