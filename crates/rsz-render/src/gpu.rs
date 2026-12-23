@@ -17,6 +17,8 @@ pub struct GpuOptions {
     pub wanted: wgpu::Features,
     /// Messages of the driver's own checks, slow.
     pub validation: bool,
+    /// Ask for no more than every card gives, to see on a strong card how the renderer does on a weak one.
+    pub modest: bool,
 }
 
 impl Default for GpuOptions {
@@ -27,6 +29,7 @@ impl Default for GpuOptions {
             software: false,
             wanted: wgpu::Features::empty(),
             validation: false,
+            modest: false,
         }
     }
 }
@@ -47,6 +50,12 @@ pub enum GpuError {
     #[error("the graphics card can't do what the renderer needs: {0}")]
     TooWeak(&'static str),
 }
+
+/// Textures a program may read when the pictures of the effects are among them: the frame has 5, a material 6, the effects 15, and
+/// a few are left for programs with a group of their own.
+pub(crate) const EFFECT_TEXTURES: u32 = 32;
+/// Asked for where there are more.
+const TEXTURES: u32 = 48;
 
 /// The graphics device with its queue.
 #[derive(Debug, Clone)]
@@ -111,15 +120,25 @@ impl Gpu {
         let wanted = options.wanted
             | wgpu::Features::TEXTURE_COMPRESSION_BC
             | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
-            | wgpu::Features::TIMESTAMP_QUERY;
+            | CLOCK;
+        let least = wgpu::Limits::defaults().or_worse_values_from(&offered);
         // a whole scenery needs more than the least a browser promises
         let limits = wgpu::Limits {
             max_texture_dimension_2d: offered.max_texture_dimension_2d.min(16384),
             max_buffer_size: offered.max_buffer_size.min(1 << 30),
             max_storage_buffer_binding_size: offered.max_storage_buffer_binding_size.min(1 << 30),
-            ..wgpu::Limits::defaults().or_worse_values_from(&offered)
+            max_sampled_textures_per_shader_stage: if options.modest {
+                least.max_sampled_textures_per_shader_stage
+            } else {
+                offered.max_sampled_textures_per_shader_stage.min(TEXTURES)
+            },
+            ..least
         };
-        let features = wanted & adapter.features();
+        let features = if options.modest {
+            wanted & adapter.features() - CLOCK
+        } else {
+            wanted & adapter.features()
+        };
         let mut descriptor = wgpu::DeviceDescriptor {
             label: Some("rsz-render"),
             required_features: features,
@@ -155,11 +174,18 @@ impl Gpu {
         self.device.features().contains(features)
     }
 
+    /// Whether programs may read enough textures for the pictures of the effects. If not, the surfaces of the scene are drawn without
+    /// what the effects add to them; the effects which work on the whole picture are there all the same.
+    pub fn takes_effects(&self) -> bool {
+        self.device.limits().max_sampled_textures_per_shader_stage >= EFFECT_TEXTURES
+    }
+
     /// The most samples per pixel, up to `wanted`, which all targets of the renderer take.
     pub fn samples(&self, wanted: u32) -> u32 {
-        use crate::targets::{COLOUR, DEPTH, MOTION, REACTIVE};
+        use crate::targets::{ALBEDO, COLOUR, DEPTH, MOTION, NORMAL, REACTIVE};
         let can = |count: u32| {
-            [COLOUR, DEPTH, MOTION, REACTIVE].iter().all(|&format| {
+            let formats = [COLOUR, DEPTH, MOTION, REACTIVE, NORMAL, ALBEDO];
+            formats.iter().all(|&format| {
                 self.adapter
                     .get_texture_format_features(format)
                     .flags
@@ -178,3 +204,7 @@ impl Gpu {
 }
 
 const ADAPTER_FORMATS: wgpu::Features = wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
+/// For the times of the passes.
+const CLOCK: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY
+    .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
+    .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES);

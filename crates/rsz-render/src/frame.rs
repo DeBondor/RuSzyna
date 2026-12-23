@@ -7,9 +7,17 @@ use glam::{DMat4, DQuat, DVec3, Mat4, Vec2, Vec3};
 
 use crate::avatar::Avatar;
 use crate::camera::Camera;
+use crate::ground::GroundInput;
 use crate::ids::{MaterialId, ModelId, TextureId};
+use crate::lamps::LampEffectInput;
+use crate::nature::NatureInput;
 use crate::overlay::Overlay;
+use crate::particles::ParticleInput;
+use crate::picture::PictureInput;
 use crate::sky::Sky;
+use crate::sky_volume::SkyVolumeInput;
+use crate::upscaling::UpscalingInput;
+use crate::windscreen::WindscreenInput;
 
 /// One picture.
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +51,22 @@ pub struct Frame<'a> {
     pub cut: bool,
     /// Correction of the exposure, in steps of twice the light.
     pub exposure: f32,
+    /// For ambient occlusion, reflections, motion blur.
+    pub picture: PictureInput<'a>,
+    /// For the upscaler.
+    pub upscaling: UpscalingInput<'a>,
+    /// For clouds, fog and shafts of light.
+    pub sky_volume: SkyVolumeInput<'a>,
+    /// For smoke, steam, dust, sparks.
+    pub particles: ParticleInput<'a>,
+    /// For grass, terrain, trees.
+    pub nature: NatureInput<'a>,
+    /// For snow, puddles, lakes.
+    pub ground: GroundInput<'a>,
+    /// For glare, shadows of lamps, dark places.
+    pub lamp_effects: LampEffectInput<'a>,
+    /// For the glass of a cab.
+    pub windscreen: WindscreenInput<'a>,
 }
 
 impl Default for Frame<'_> {
@@ -62,6 +86,14 @@ impl Default for Frame<'_> {
             overlay: None,
             cut: false,
             exposure: 0.0,
+            picture: PictureInput::default(),
+            upscaling: UpscalingInput::default(),
+            sky_volume: SkyVolumeInput::default(),
+            particles: ParticleInput::default(),
+            nature: NatureInput::default(),
+            ground: GroundInput::default(),
+            lamp_effects: LampEffectInput::default(),
+            windscreen: WindscreenInput::default(),
         }
     }
 }

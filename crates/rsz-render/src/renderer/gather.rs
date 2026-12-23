@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: MPL-2.0
+//! What is seen in a frame, what casts shadows into which map, and the buffers all of it goes to the card in.
+
+use crate::buffers::Growing;
+use crate::collect::{Collector, Eye};
+use crate::effects::{Effects, Look};
+use crate::frame::Frame;
+use crate::gpu::Gpu;
+use crate::lights::{self, Clusters, LampData};
+use crate::resources::Resources;
+use crate::scenery::{Scenery, WireData};
+use crate::settings::Settings;
+use crate::shadows::{self, ShadowMap};
+use crate::sky::light::SkyLight;
+use crate::uniforms::FrameData;
+
+use super::painter::PASS;
+use super::passes::Wires;
+
+/// The maps of the shadows in the order of their numbers: of the sun, of lamps, and what the effects ask for.
+#[derive(Debug, Default)]
+pub(super) struct Maps {
+    pub all: Vec<ShadowMap>,
+    pub of_sun: usize,
+    pub of_lamps: usize,
+}
+
+impl Maps {
+    /// Those the renderer draws itself.
+    pub fn own(&self) -> usize {
+        self.of_sun + self.of_lamps
+    }
+
+    pub fn sun(&self) -> &[ShadowMap] {
+        &self.all[..self.of_sun]
+    }
+
+    pub fn lamps(&self) -> &[ShadowMap] {
+        &self.all[self.of_sun..self.own()]
+    }
+}
+
+/// The most maps in a frame: a thing remembers in 64 bits which ones it casts shadows into.
+const MOST: usize = 64;
+
+/// The lamps of the application and the maps of the shadows of a frame.
+pub(super) fn maps(
+    look: &Look<'_>,
+    light: &SkyLight,
+    sun_share: f32,
+    effects: &mut Effects,
+) -> (Maps, Vec<LampData>) {
+    let settings = look.settings;
+    let mut maps = Maps::default();
+    if light.key_colour.max_element() * sun_share > 0.004 {
+        let aspect = look.drawn.0 as f32 / look.drawn.1 as f32;
+        maps.all = shadows::cascades(&look.camera, aspect, light.key_direction, settings);
+    }
+    maps.of_sun = maps.all.len();
+    let mut lamps: Vec<LampData> = Vec::new();
+    let mut casting: Vec<(f32, usize)> = Vec::new();
+    for lamp in look.frame.lamps {
+        if let Some(data) = LampData::of(lamp, &look.camera) {
+            if lamp.shadows && data.is_cone() {
+                casting.push((data.weight(), lamps.len()));
+            }
+            lamps.push(data);
+        }
+    }
+    casting.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for &(_, index) in casting.iter().take(settings.lamp_shadows as usize) {
+        let lamp = &mut lamps[index];
+        let map = shadows::of_lamp(
+            lamp.place(),
+            lamp.direction(),
+            lamp.cone[0],
+            lamp.range().min(300.0),
+            settings.shadow_size,
+        );
+        if let Some(map) = map {
+            lamp.cone[2] = maps.of_lamps as f32;
+            maps.of_lamps += 1;
+            maps.all.push(map);
+        }
+    }
+    for effect in effects.each_mut() {
+        effect.views(look, &lamps, &mut maps.all);
+    }
+    maps.all.truncate(MOST);
+    (maps, lamps)
+}
+
+/// Puts what is seen and what casts shadows into the lists of the collector.
+pub(super) fn collect(
+    collector: &mut Collector,
+    resources: &mut Resources,
+    scenery: &Scenery,
+    frame: &Frame<'_>,
+    eye: &Eye<'_>,
+    mut lamps: Vec<LampData>,
+    settings: &Settings,
+) {
+    collector.begin(eye.shadows.len());
+    for section in scenery.sections() {
+        let centre = (section.origin - eye.camera.position).as_vec3();
+        let radius = section.ball();
+        let distance = (centre.length() - radius).max(0.0);
+        let near = distance * eye.nearness;
+        let lit = distance < eye.lamp_distance;
+        let seen = lit
+            || eye.frustum.sees(centre, radius)
+            || eye.shadows.iter().any(|map| map.volume.sees(centre, radius));
+        if near * near <= section.farthest && seen {
+            for instance in &section.instances {
+                collector.add_still(eye, resources, instance);
+            }
+        }
+    }
+    for instance in frame.instances {
+        collector.add(eye, resources, instance);
+    }
+    let (number, plain) = (resources.frame(), resources.plain);
+    resources.see_material(plain, 0.0);
+    for avatar in frame.avatars {
+        collector.person(eye, number, plain, avatar);
+    }
+    collector.end(resources);
+    lamps.append(&mut collector.lamps);
+    lights::choose(&mut lamps, settings.lamps);
+    collector.lamps = lamps;
+}
+
+/// The buffers of groups 0 and 3.
+#[derive(Debug)]
+pub(super) struct Buffers {
+    pub frame: Growing,
+    pub instances: Growing,
+    pub order: Growing,
+    pub lamps: Growing,
+    pub clusters: Growing,
+    pub bones: Growing,
+    passes: Growing,
+    wires: Growing,
+}
+
+impl Buffers {
+    pub fn new(gpu: &Gpu) -> Self {
+        let growing = |label, usage| Growing::new(gpu, label, usage);
+        let storage = wgpu::BufferUsages::STORAGE;
+        Self {
+            frame: growing("frame", wgpu::BufferUsages::UNIFORM),
+            instances: growing("instances", storage),
+            order: growing("order", storage),
+            lamps: growing("lamps", storage),
+            clusters: growing("clusters", storage),
+            bones: growing("bones", storage),
+            passes: growing("passes", wgpu::BufferUsages::UNIFORM),
+            wires: growing("wires", wgpu::BufferUsages::VERTEX),
+        }
+    }
+
+    /// Writes the buffers. Returns the wires to draw.
+    pub fn send(
+        &mut self,
+        look: &Look<'_>,
+        data: &FrameData,
+        maps: &[ShadowMap],
+        scenery: &Scenery,
+        collector: &Collector,
+        clusters: &Clusters,
+    ) -> Vec<Wires> {
+        let gpu = look.gpu;
+        let mut passes: Vec<[u8; PASS]> = Vec::new();
+        let mut pass = |bytes: &[u8]| {
+            let mut slot = [0; PASS];
+            slot[..bytes.len()].copy_from_slice(bytes);
+            passes.push(slot);
+            (passes.len() - 1) as u32
+        };
+        for map in maps {
+            pass(bytemuck::bytes_of(&map.clip));
+        }
+        let position = look.camera.position;
+        let frustum = look.view.frustum();
+        let mut wires = Vec::new();
+        for section in scenery.sections() {
+            let centre = (section.origin - position).as_vec3();
+            if let Some(buffer) = &section.wires
+                && frustum.sees(centre, section.ball())
+            {
+                let place = pass(bytemuck::bytes_of(&centre.extend(0.0)));
+                wires.push(Wires {
+                    buffer: buffer.clone(),
+                    count: section.wire_count,
+                    place,
+                });
+            }
+        }
+        let moving: Vec<_> = look
+            .frame
+            .wires
+            .iter()
+            .filter_map(|wire| WireData::new(wire, position))
+            .collect();
+        if !moving.is_empty() {
+            self.wires.write(gpu, &moving);
+            let place = pass(bytemuck::bytes_of(&[0.0_f32; 4]));
+            wires.push(Wires {
+                buffer: self.wires.buffer.clone(),
+                count: moving.len() as u32,
+                place,
+            });
+        }
+        self.frame.write(gpu, std::slice::from_ref(data));
+        self.instances.write(gpu, &collector.records);
+        self.order.write(gpu, &collector.order);
+        self.lamps.write(gpu, &collector.lamps);
+        self.clusters.write(gpu, &clusters.data);
+        self.bones.write(gpu, &collector.bones);
+        self.passes.write(gpu, &passes);
+        wires
+    }
+
+    /// Group 3.
+    pub fn pass_group(&self, gpu: &Gpu, layout: &wgpu::BindGroupLayout) -> wgpu::BindGroup {
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("pass"),
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &self.passes.buffer,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(64),
+                }),
+            }],
+        })
+    }
+}

@@ -1,36 +1,46 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Puts a frame together: collects what is seen, sends it to the card, and records the passes one after another.
 
+mod canvases;
+mod gather;
+pub(crate) mod painter;
 mod passes;
 
-use glam::{DVec3, Mat4, Vec2, Vec3};
+use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};
 use wgpu::util::DeviceExt;
 
 use crate::avatar::body::Body;
 use crate::buffers::Growing;
 use crate::camera::{View, jitter};
 use crate::collect::{Collector, Counts, Eye};
+use crate::effects::slots::Binder;
+use crate::effects::{Effects, Look, Needs, Scene, Setup};
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::ids::TextureId;
-use crate::lights::{self, Clusters, Darkness, LampData};
+use crate::kept::Kept;
+use crate::layouts::Layouts;
+use crate::lights::{self, Clusters, Darkness};
 use crate::overlay::{Overlay, OverlayPainter};
-use crate::pipelines::{Layouts, Pipelines, Shape};
+use crate::pipelines::{Pipelines, Shape, Surfaces};
 use crate::post::{BLOOM_SHARE, ExposureRules, Post};
+use crate::resolve::Resolve;
 use crate::resources::Resources;
-use crate::scenery::{Scenery, WireData};
+use crate::scenery::Scenery;
 use crate::settings::{AntiAliasing, Settings};
-use crate::shadows::{self, ShadowMap};
 use crate::sky::SkyKeeper;
+use crate::sky::bodies::Bodies;
 use crate::sky::light::{SkyLight, fixed_exposure};
 use crate::skyview::{MAP_LEVELS, SkyPictures};
-use crate::targets::{
-    COLOUR, Layers, ShadowTexture, colour_attachment, depth_attachment, picture, shadow_texture,
-};
+use crate::targets::{ShadowTexture, shadow_texture};
+use crate::timers::{Timers, Times};
 use crate::uniforms::{self, FrameData};
-use crate::upscale::{PlainScale, TemporalAa, UpscaleInputs, Upscaler};
+use crate::upscale::Upscaler;
 
-use passes::{UpscaleRest, Wires};
+use canvases::Canvases;
+use gather::{Buffers, Maps};
+use painter::Painter;
+use passes::Recorder;
 
 /// Where a frame is drawn to.
 #[derive(Clone, Copy, Debug)]
@@ -73,19 +83,15 @@ pub struct Pictures<'a> {
     pub albedo: Option<&'a wgpu::TextureView>,
     /// One texel.
     pub exposure: &'a wgpu::TextureView,
-}
-
-/// The pictures which go with the sizes.
-#[derive(Debug)]
-struct Canvases {
-    drawn: (u32, u32),
-    shown: (u32, u32),
-    shape: Shape,
-    /// With several samples a pixel, if there are.
-    many: Option<Layers>,
-    one: Layers,
-    /// What the upscaler makes, if it is used.
-    scaled: Option<wgpu::TextureView>,
+    /// The colour before the transparent things, if an effect needs it.
+    pub before_transparent: Option<&'a wgpu::TextureView>,
+    /// The depth before the transparent things, if an effect needs it.
+    pub depth_before_transparent: Option<&'a wgpu::TextureView>,
+    /// The pyramid of the depth, if an effect needs it: red is the farthest depth of a square of pixels, green the nearest. Its
+    /// first level has half of the size of the depth.
+    pub pyramid: Option<&'a wgpu::TextureView>,
+    /// That of the frame before, if this frame goes on from it.
+    pub last_pyramid: Option<&'a wgpu::TextureView>,
 }
 
 /// What is remembered of the last frame.
@@ -94,22 +100,6 @@ struct Past {
     position: DVec3,
     steady_clip: Mat4,
 }
-
-#[derive(Debug)]
-struct Buffers {
-    frame: Growing,
-    instances: Growing,
-    order: Growing,
-    lamps: Growing,
-    clusters: Growing,
-    bones: Growing,
-    passes: Growing,
-    glows: Growing,
-    wires: Growing,
-}
-
-/// Bytes between the views of two passes.
-const PASS: usize = 256;
 
 /// Draws the frames.
 #[derive(Debug)]
@@ -121,14 +111,19 @@ pub struct Renderer {
     /// What stands still.
     pub scenery: Scenery,
     settings: Settings,
+    effects: Effects,
+    needs: Needs,
     layouts: Layouts,
+    binder: Binder,
     pipelines: Pipelines,
+    resolve: Option<Resolve>,
     post: Post,
     painter: OverlayPainter,
-    upscaler: Box<dyn Upscaler>,
-    /// The application has put it in, so the settings don't change it.
-    own_upscaler: bool,
+    timers: Timers,
+    /// The application wants the times of the passes.
+    measuring: bool,
     canvases: Option<Canvases>,
+    kept: Kept,
     shadow_texture: ShadowTexture,
     no_shadows: wgpu::TextureView,
     shadow_sampler: wgpu::Sampler,
@@ -146,33 +141,52 @@ pub struct Renderer {
 impl Renderer {
     /// A renderer with nothing in it. The pipelines are made here, which can take a second.
     pub fn new(gpu: &Gpu, settings: Settings) -> Self {
+        Self::with(gpu, settings, Effects::default())
+    }
+
+    pub(crate) fn with(gpu: &Gpu, settings: Settings, mut effects: Effects) -> Self {
         let settings = settings.checked();
         let device = &gpu.device;
-        let layouts = Layouts::new(device);
         let resources = Resources::new(gpu);
-        let shape = shape_of(gpu, &settings);
+        let layouts = Layouts::new(gpu, &resources.layout);
+        let needs = effects.needs(gpu, &settings);
+        let shape = shape_of(gpu, &settings, &needs);
+        for effect in effects.each_mut() {
+            effect.set(&Setup {
+                gpu,
+                settings: &settings,
+                shape,
+                layouts: &layouts,
+                anew: true,
+            });
+        }
         let body = Body::person();
-        let of_body = |label, contents, usage| {
+        let of_body = |contents, usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
+                label: Some("person"),
                 contents,
                 usage,
             })
         };
-        let growing = |label, usage| Growing::new(gpu, label, usage);
-        let (storage, vertex) = (wgpu::BufferUsages::STORAGE, wgpu::BufferUsages::VERTEX);
+        let mut timers = Timers::default();
+        timers.switch(gpu, needs.times);
         Self {
-            pipelines: Pipelines::new(gpu, &layouts, &resources.layout, shape),
+            pipelines: Pipelines::new(gpu, &layouts, shape),
+            resolve: resolve_for(gpu, shape),
+            binder: Binder::new(gpu, &layouts.effects),
+            effects,
+            needs,
             layouts,
             resources,
             scenery: Scenery::default(),
             post: Post::new(gpu),
             painter: OverlayPainter::new(gpu),
-            upscaler: upscaler_of(gpu, &settings),
-            own_upscaler: false,
+            timers,
+            measuring: false,
             canvases: None,
-            shadow_texture: shadow_texture(&gpu.device, 16, 1),
-            no_shadows: shadow_texture(&gpu.device, 1, 1).all,
+            kept: Kept::default(),
+            shadow_texture: shadow_texture(device, 16, 1),
+            no_shadows: shadow_texture(device, 1, 1).all,
             shadow_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("shadows"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -184,21 +198,13 @@ impl Renderer {
             keeper: SkyKeeper::default(),
             collector: Collector::new(body.indices.len() as u32),
             clusters: Clusters::default(),
-            buffers: Buffers {
-                frame: growing("frame", wgpu::BufferUsages::UNIFORM),
-                instances: growing("instances", storage),
-                order: growing("order", storage),
-                lamps: growing("lamps", storage),
-                clusters: growing("clusters", storage),
-                bones: growing("bones", storage),
-                passes: growing("passes", wgpu::BufferUsages::UNIFORM),
-                glows: growing("glows", vertex),
-                wires: growing("wires", vertex),
-            },
+            buffers: Buffers::new(gpu),
             body: [
-                of_body("person", bytemuck::cast_slice(&body.vertices), vertex),
                 of_body(
-                    "person",
+                    bytemuck::cast_slice(&body.vertices),
+                    wgpu::BufferUsages::VERTEX,
+                ),
+                of_body(
                     bytemuck::cast_slice(&body.indices),
                     wgpu::BufferUsages::INDEX,
                 ),
@@ -216,27 +222,52 @@ impl Renderer {
         &self.settings
     }
 
-    /// Other settings from the next frame on. A change of the anti-aliasing makes the pipelines anew, the rest costs nothing.
+    /// Other settings from the next frame on. A change of the anti-aliasing, or an effect which is switched on or off, makes the
+    /// pipelines anew; the rest costs nothing.
     pub fn set_settings(&mut self, settings: Settings) {
         let settings = settings.checked();
-        if settings.anti_aliasing != self.settings.anti_aliasing && !self.own_upscaler {
-            self.upscaler = upscaler_of(&self.gpu, &settings);
+        self.needs = self.effects.needs(&self.gpu, &settings);
+        let shape = shape_of(&self.gpu, &settings, &self.needs);
+        let anew = shape != self.pipelines.shape;
+        if anew {
+            self.pipelines = Pipelines::new(&self.gpu, &self.layouts, shape);
+            self.resolve = resolve_for(&self.gpu, shape);
         }
-        let shape = shape_of(&self.gpu, &settings);
-        if shape != self.pipelines.shape {
-            self.pipelines = Pipelines::new(&self.gpu, &self.layouts, &self.resources.layout, shape);
+        for effect in self.effects.each_mut() {
+            effect.set(&Setup {
+                gpu: &self.gpu,
+                settings: &settings,
+                shape,
+                layouts: &self.layouts,
+                anew,
+            });
         }
+        self.timers
+            .switch(&self.gpu, self.measuring || self.needs.times);
         self.settings = settings;
     }
 
     /// Takes another upscaler in place of the one the settings ask for. `None` goes back to that.
     pub fn set_upscaler(&mut self, upscaler: Option<Box<dyn Upscaler>>) {
-        self.own_upscaler = upscaler.is_some();
-        self.upscaler = upscaler.unwrap_or_else(|| upscaler_of(&self.gpu, &self.settings));
+        self.effects
+            .upscaling
+            .replace(&self.gpu, &self.settings, upscaler);
+    }
+
+    /// Measures from now on how long the card works on each pass, or stops it. Returns whether the card can. It costs a little.
+    pub fn measure(&mut self, on: bool) -> bool {
+        self.measuring = on;
+        self.timers.switch(&self.gpu, on || self.needs.times)
+    }
+
+    /// The times of the last frame which are known: they come some frames later.
+    pub fn times(&self) -> Option<&Times> {
+        self.timers.times()
     }
 
     /// The pictures of the last frame.
     pub fn pictures(&self) -> Option<Pictures<'_>> {
+        let [pyramid, last_pyramid] = self.kept.pyramids();
         self.canvases.as_ref().map(|canvases| Pictures {
             colour: &canvases.one.colour,
             depth: &canvases.one.depth,
@@ -245,6 +276,10 @@ impl Renderer {
             normal: canvases.one.normal.as_ref(),
             albedo: canvases.one.albedo.as_ref(),
             exposure: &self.post.exposure,
+            before_transparent: self.kept.copy().map(|copy| &copy.whole),
+            depth_before_transparent: self.kept.depth(),
+            pyramid: pyramid.map(|pyramid| &pyramid.whole),
+            last_pyramid: last_pyramid.map(|pyramid| &pyramid.whole),
         })
     }
 
@@ -279,9 +314,17 @@ impl Renderer {
     /// Draws a frame and hands it to the card.
     pub fn render(&mut self, frame: &Frame<'_>, target: &Target<'_>) -> Stats {
         self.number += 1;
+        self.timers.begin(self.number);
+        let gpu = self.gpu.clone();
         let settings = self.settings.clone();
+        let shape = self.pipelines.shape;
         let shown = (target.size.0.max(1), target.size.1.max(1));
-        let scaled = |side: u32| ((side as f32 * settings.render_scale).round() as u32).max(1);
+        let scale = self
+            .effects
+            .upscaling
+            .scale(&settings, self.timers.times())
+            .clamp(0.1, 1.0);
+        let scaled = |side: u32| ((side as f32 * scale).round() as u32).max(1);
         let drawn = (scaled(shown.0), scaled(shown.1));
         self.size_canvases(drawn, shown);
         let uploaded = self.resources.begin(&settings);
@@ -290,7 +333,7 @@ impl Renderer {
         // the view
         let camera = frame.camera.checked();
         let past = self.past.filter(|_| !frame.cut);
-        let steps = self.upscaler.jitter_length(drawn, shown);
+        let steps = self.effects.upscaling.jitter_length(drawn, shown);
         let offset = if steps == 0 {
             Vec2::ZERO
         } else {
@@ -308,19 +351,36 @@ impl Renderer {
         });
         if past.is_none() {
             self.collector.forget();
+            self.kept.forget();
         }
+        let look = Look {
+            gpu: &gpu,
+            settings: &settings,
+            frame,
+            camera,
+            jitter: offset,
+            last_clip,
+            moved,
+            back: back(&view, &last_clip, moved),
+            view,
+            drawn,
+            shown,
+            number: self.number,
+            elapsed: if frame.elapsed.is_finite() {
+                frame.elapsed.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+            cut: past.is_none(),
+            shape,
+        };
 
         // the sky
-        let elapsed = if frame.elapsed.is_finite() {
-            frame.elapsed.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
         let bodies = frame.sky.bodies();
-        let clear = self.keeper.update(&frame.sky, &bodies, past.is_none());
+        let clear = self.keeper.update(&frame.sky, &bodies, look.cut);
         let light = SkyLight::new(&clear, &bodies, frame.sky.overcast);
         self.sky
-            .update(&self.gpu, &clear, &light, self.keeper.generation());
+            .update(&gpu, &clear, &light, self.keeper.generation());
         let share = |value: f32| {
             if value.is_finite() {
                 value.clamp(0.0, 1.0)
@@ -329,55 +389,11 @@ impl Renderer {
             }
         };
         let (sun_share, sky_share) = (share(frame.shade.sun), share(frame.shade.sky));
-        let wind = if frame.weather.wind.is_finite() {
-            frame.weather.wind.clamp_length_max(40.0)
-        } else {
-            Vec2::ZERO
-        };
-        self.cloud_drift -= DVec3::new(f64::from(wind.x) * 1.5 + 4.0, 0.0, f64::from(wind.y) * 1.5 + 2.0)
-            * f64::from(elapsed);
 
-        // the maps of the shadows
-        let bright = light.key_colour.max_element() * sun_share > 0.004;
-        let sun_maps = if bright {
-            shadows::cascades(&camera, aspect, light.key_direction, &settings)
-        } else {
-            Vec::new()
-        };
-        let mut lamps: Vec<LampData> = Vec::new();
-        let mut casting: Vec<(f32, usize)> = Vec::new();
-        for lamp in frame.lamps {
-            if let Some(data) = LampData::of(lamp, &camera) {
-                if lamp.shadows && data.is_cone() {
-                    casting.push((data.weight(), lamps.len()));
-                }
-                lamps.push(data);
-            }
-        }
-        casting.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut maps = sun_maps.clone();
-        for &(_, index) in casting.iter().take(settings.lamp_shadows as usize) {
-            let lamp = &mut lamps[index];
-            let map = shadows::of_lamp(
-                lamp.place(),
-                lamp.direction(),
-                lamp.cone[0],
-                lamp.range().min(300.0),
-                settings.shadow_size,
-            );
-            if let Some(map) = map {
-                lamp.cone[2] = (maps.len() - sun_maps.len()) as f32;
-                maps.push(map);
-            }
-        }
-        self.size_shadows(maps.len() as u32, settings.shadow_size);
-
-        // what is seen
+        // the maps of the shadows and what is seen
+        let (maps, lamps) = gather::maps(&look, &light, sun_share, &mut self.effects);
+        self.size_shadows(maps.own() as u32, settings.shadow_size);
         let zoom = (camera.fov * 0.5).tan() / 22.5_f32.to_radians().tan();
-        let darkness = Darkness {
-            luminance: light.luminance,
-            overcast: frame.sky.overcast,
-        };
         let eye = Eye {
             camera,
             last: past.map(|past| past.position),
@@ -385,69 +401,93 @@ impl Renderer {
             frustum: view.frustum(),
             nearness: zoom.min(1.0) / settings.detail_distance,
             smallest: settings.smallest * (camera.fov * 0.5).tan() / height,
-            darkness,
+            darkness: Darkness {
+                luminance: light.luminance,
+                overcast: frame.sky.overcast,
+            },
             lamp_distance: settings.lamp_distance,
-            shadows: &maps,
+            shadows: &maps.all,
+            occluders: self.effects.picture.occluders(),
         };
-        self.collect(frame, &eye, lamps, &settings, &view, aspect);
+        gather::collect(
+            &mut self.collector,
+            &mut self.resources,
+            &self.scenery,
+            frame,
+            &eye,
+            lamps,
+            &settings,
+        );
+        let half = (camera.fov * 0.5).tan();
+        self.clusters
+            .fill(&self.collector.lamps, &view.view, [half * aspect, half]);
 
-        // what the shaders know about the frame
-        let mut data: FrameData = bytemuck::Zeroable::zeroed();
-        data.look(&view, &last_clip, moved, drawn);
-        data.weather(frame, camera.position, self.cloud_drift, 18.0);
-        data.sky(&light, &clear, &bodies, frame.sky.overcast);
-        data.shadows(&sun_maps, &maps[sun_maps.len()..], settings.shadow_size);
-        let bias = if steps > 0 {
-            (width / shown.0 as f32).log2()
-        } else {
-            0.0
-        };
-        data.time = glam::Vec4::new(
-            frame.time.rem_euclid(4096.0) as f32,
-            elapsed,
-            (self.number % 4096) as f32,
-            bias,
+        let mut data = self.numbers(&look, &light, &clear, &bodies, &maps);
+        data.shade.x = sun_share;
+        data.shade.y = sky_share;
+        let wires = self.buffers.send(
+            &look,
+            &data,
+            &maps.all,
+            &self.scenery,
+            &self.collector,
+            &self.clusters,
         );
-        data.shade = glam::Vec4::new(
-            sun_share,
-            sky_share,
-            1.0,
-            if settings.bloom { BLOOM_SHARE } else { 0.0 },
-        );
-        let beams = self
-            .collector
-            .lamps
-            .iter()
-            .take_while(|lamp| lamp.has_beam())
-            .count()
-            .min(8);
-        let hazy = data.fog.x + data.fog.z > 0.0008 || data.weather.x + data.weather.y > 0.05;
-        let beams = if settings.beams && hazy { beams } else { 0 };
-        data.clouds.w = beams as f32;
-        let (slice_scale, slice_offset) = lights::slices();
-        let [columns, rows, _] = lights::CLUSTERS;
-        data.clusters = glam::Vec4::new(
-            columns as f32 / width,
-            rows as f32 / height,
-            slice_scale,
-            slice_offset,
-        );
-        data.misc.x = camera.near;
-        data.misc.w = MAP_LEVELS as f32;
-        for (on, flag) in [
-            (settings.reflections, uniforms::FLAG_REFLECTIONS),
-            (settings.parallax, uniforms::FLAG_PARALLAX),
-            (settings.clouds, uniforms::FLAG_CLOUDS),
-            (settings.auto_exposure, uniforms::FLAG_AUTO_EXPOSURE),
-            (settings.soft_shadows, uniforms::FLAG_SOFT_SHADOWS),
-        ] {
-            data.flags[0] |= if on { flag } else { 0 };
-        }
-        let sections = self.send(frame, &data, &maps, &eye);
 
         // the passes
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+        let stale = std::mem::take(&mut self.resources.textures.stale);
+        for canvas in stale {
+            if let Some(texture) = self.resources.textures.canvas_of(canvas) {
+                self.post.mips(&gpu, &mut encoder, texture);
+            }
+        }
+        let early_group = self.frame_group(&self.no_shadows, &self.sky.no_map);
+        let group = self.frame_group(&self.shadow_texture.all, &self.sky.map);
+        let passes = self.buffers.pass_group(&gpu, &self.layouts.pass);
+        let Some(canvases) = &mut self.canvases else {
+            return Stats::default();
+        };
+        let mut recorder = Recorder {
+            on: self.effects.each().map(|effect| effect.on(&look)).collect(),
+            scene: Scene {
+                look: &look,
+                data: &data,
+                painter: Painter {
+                    pipelines: &self.pipelines,
+                    resources: &self.resources,
+                    lists: &self.collector,
+                    body: &self.body,
+                    passes: &passes,
+                },
+                first_view: maps.own(),
+                group: early_group,
+                effects: self.binder.nothing(),
+            },
+            encoder,
+            timers: &self.timers,
+            needs: self.needs,
+            effects: &mut self.effects,
+            binder: &self.binder,
+            kept: &mut self.kept,
+            canvases,
+            post: &mut self.post,
+            resolve: self.resolve.as_ref(),
+        };
+        let map = settings.reflections && (look.cut || look.number.is_multiple_of(8));
+        recorder.prepare(&self.sky, map);
+        recorder.shadows(&self.shadow_texture, maps.own());
+        recorder.scene.group = group;
+        let stars = if data.sky_more.z > 0.0 {
+            self.sky.star_count.min(settings.stars)
+        } else {
+            0
+        };
+        recorder.draw(&wires, (&self.sky.stars, stars));
         let exposure = ExposureRules {
-            elapsed,
+            elapsed: look.elapsed,
             correction: if frame.exposure.is_finite() {
                 frame.exposure
             } else {
@@ -455,56 +495,15 @@ impl Renderer {
             },
             // under a roof the eye opens wider
             range: (-1.0, 0.5 + 1.5 * (1.0 - sky_share)),
-            at_once: past.is_none(),
+            at_once: look.cut,
             fixed: (!settings.auto_exposure).then(|| fixed_exposure(&light, sun_share, sky_share)),
         };
-        let rainy = frame.weather.rain.max(frame.weather.snow);
-        let drops = if rainy > 0.0 {
-            (settings.precipitation as f32 * rainy.clamp(0.0, 1.0)) as u32
-        } else {
-            0
-        };
-        let stars = if data.sky_more.z > 0.0 {
-            self.sky.star_count.min(settings.stars)
-        } else {
-            0
-        };
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
-        let stale = std::mem::take(&mut self.resources.textures.stale);
-        for canvas in stale {
-            if let Some(texture) = self.resources.textures.canvas_of(canvas) {
-                self.post.mips(&self.gpu, &mut encoder, texture);
-            }
-        }
-        let first = self.frame_group(&self.no_shadows, &self.sky.no_map);
-        if settings.reflections && (past.is_none() || self.number.is_multiple_of(8)) {
-            self.draw_sky_map(&mut encoder, &first);
-        }
-        self.draw_shadows(&mut encoder, &first, maps.len());
-        let group = self.frame_group(&self.shadow_texture.all, &self.sky.map);
-        self.draw_scene(&mut encoder, &group, &sections, stars, drops);
-        self.finish(
-            &mut encoder,
-            &group,
-            target,
-            &settings,
-            frame,
-            exposure,
-            beams > 0,
-            UpscaleRest {
-                shown,
-                jitter: offset,
-                back: back(&view, &last_clip, moved),
-                near: camera.near,
-                fov: camera.fov,
-                elapsed,
-                reset: past.is_none(),
-            },
-        );
-        self.gpu.queue.submit([encoder.finish()]);
+        recorder.finish(target, exposure, settings.bloom);
+        recorder.interface(&mut self.painter, target);
+        let mut encoder = recorder.encoder;
+        self.timers.end(&mut encoder);
+        gpu.queue.submit([encoder.finish()]);
+        self.timers.sent();
         let mut counts = self.collector.counts;
         counts.lamps = self.collector.lamps.len() as u32;
         Stats {
@@ -515,26 +514,76 @@ impl Renderer {
         }
     }
 
+    /// What the shaders know about the frame, but for the shares of the light which gets under a roof.
+    fn numbers(
+        &mut self,
+        look: &Look<'_>,
+        light: &SkyLight,
+        clear: &crate::sky::atmosphere::ClearSky,
+        bodies: &Bodies,
+        maps: &Maps,
+    ) -> FrameData {
+        let (frame, settings) = (look.frame, look.settings);
+        let wind = if frame.weather.wind.is_finite() {
+            frame.weather.wind.clamp_length_max(40.0)
+        } else {
+            Vec2::ZERO
+        };
+        self.cloud_drift -= DVec3::new(f64::from(wind.x) * 1.5 + 4.0, 0.0, f64::from(wind.y) * 1.5 + 2.0)
+            * f64::from(look.elapsed);
+
+        let mut data: FrameData = bytemuck::Zeroable::zeroed();
+        data.look(&look.view, &look.last_clip, look.moved, look.drawn);
+        data.weather(frame, look.camera.position, self.cloud_drift, 18.0);
+        data.sky(light, clear, bodies, frame.sky.overcast);
+        data.shadows(maps.sun(), maps.lamps(), settings.shadow_size);
+        let (width, height) = (look.drawn.0 as f32, look.drawn.1 as f32);
+        let bias = if self.effects.upscaling.jitter_length(look.drawn, look.shown) > 0 {
+            (width / look.shown.0 as f32).log2()
+        } else {
+            0.0
+        };
+        data.time = Vec4::new(
+            frame.time.rem_euclid(4096.0) as f32,
+            look.elapsed,
+            (look.number % 4096) as f32,
+            bias,
+        );
+        data.shade.z = 1.0;
+        data.shade.w = if settings.bloom { BLOOM_SHARE } else { 0.0 };
+        data.clouds.w = crate::sky_volume::beams(settings, &data, &self.collector.lamps) as f32;
+        let (slice_scale, slice_offset) = lights::slices();
+        let [columns, rows, _] = lights::CLUSTERS;
+        data.clusters = Vec4::new(
+            columns as f32 / width,
+            rows as f32 / height,
+            slice_scale,
+            slice_offset,
+        );
+        data.misc.x = look.camera.near;
+        data.misc.w = MAP_LEVELS as f32;
+        for (on, flag) in [
+            (settings.reflections, uniforms::FLAG_REFLECTIONS),
+            (settings.parallax, uniforms::FLAG_PARALLAX),
+            (settings.clouds, uniforms::FLAG_CLOUDS),
+            (settings.auto_exposure, uniforms::FLAG_AUTO_EXPOSURE),
+            (settings.soft_shadows, uniforms::FLAG_SOFT_SHADOWS),
+        ] {
+            data.flags[0] |= if on { flag } else { 0 };
+        }
+        data
+    }
+
     fn size_canvases(&mut self, drawn: (u32, u32), shown: (u32, u32)) {
         let shape = self.pipelines.shape;
-        let scaled = drawn != shown || self.upscaler.always();
-        let fits = self.canvases.as_ref().is_some_and(|canvases| {
-            canvases.drawn == drawn
-                && canvases.shown == shown
-                && canvases.shape == shape
-                && canvases.scaled.is_some() == scaled
-        });
-        if !fits {
-            let device = &self.gpu.device;
-            self.canvases = Some(Canvases {
-                drawn,
-                shown,
-                shape,
-                many: (shape.samples > 1).then(|| Layers::new(device, drawn, shape.samples, false)),
-                one: Layers::new(device, drawn, 1, shape.surfaces),
-                scaled: scaled.then(|| picture(device, "scaled", shown, COLOUR, 1)),
-            });
+        let scaled = self.effects.upscaling.works(drawn, shown);
+        let fits = |canvases: &Canvases| canvases.fit(drawn, shown, shape, scaled);
+        if !self.canvases.as_ref().is_some_and(fits) {
+            // the old ones go first
+            self.canvases = None;
+            self.canvases = Some(Canvases::new(&self.gpu, drawn, shown, shape, scaled));
         }
+        self.kept.size(&self.gpu, drawn, &self.needs);
     }
 
     fn size_shadows(&mut self, layers: u32, size: u32) {
@@ -544,102 +593,6 @@ impl Renderer {
             self.shadow_texture = shadow_texture(&self.gpu.device, 16, 1);
             self.shadow_texture = shadow_texture(&self.gpu.device, size, layers);
         }
-    }
-
-    fn collect(
-        &mut self,
-        frame: &Frame<'_>,
-        eye: &Eye<'_>,
-        mut lamps: Vec<LampData>,
-        settings: &Settings,
-        view: &View,
-        aspect: f32,
-    ) {
-        let (collector, resources) = (&mut self.collector, &mut self.resources);
-        collector.begin(eye.shadows.len());
-        for section in self.scenery.sections() {
-            let centre = (section.origin - eye.camera.position).as_vec3();
-            let radius = section.ball();
-            let distance = (centre.length() - radius).max(0.0);
-            let near = distance * eye.nearness;
-            let lit = distance < eye.lamp_distance;
-            let seen = lit
-                || eye.frustum.sees(centre, radius)
-                || eye.shadows.iter().any(|map| map.volume.sees(centre, radius));
-            if near * near <= section.farthest && seen {
-                for instance in &section.instances {
-                    collector.add_still(eye, resources, instance);
-                }
-            }
-        }
-        for instance in frame.instances {
-            collector.add(eye, resources, instance);
-        }
-        let (number, plain) = (resources.frame(), resources.plain);
-        resources.see_material(plain, 0.0);
-        for avatar in frame.avatars {
-            collector.person(eye, number, plain, avatar);
-        }
-        collector.end(resources);
-        lamps.append(&mut collector.lamps);
-        lights::choose(&mut lamps, settings.lamps);
-        collector.lamps = lamps;
-        let half = (eye.camera.fov * 0.5).tan();
-        self.clusters
-            .fill(&collector.lamps, &view.view, [half * aspect, half]);
-    }
-
-    /// Writes the buffers. Returns the wires to draw: which buffer, how many, and the place of their offset.
-    fn send(&mut self, frame: &Frame<'_>, data: &FrameData, maps: &[ShadowMap], eye: &Eye<'_>) -> Vec<Wires> {
-        let gpu = &self.gpu;
-        let mut passes: Vec<[u8; PASS]> = Vec::new();
-        let mut pass = |bytes: &[u8]| {
-            let mut slot = [0; PASS];
-            slot[..bytes.len()].copy_from_slice(bytes);
-            passes.push(slot);
-            (passes.len() - 1) as u32
-        };
-        for map in maps {
-            pass(bytemuck::bytes_of(&map.clip));
-        }
-        let mut wires = Vec::new();
-        for section in self.scenery.sections() {
-            let centre = (section.origin - eye.camera.position).as_vec3();
-            if let Some(buffer) = &section.wires
-                && eye.frustum.sees(centre, section.ball())
-            {
-                let offset = pass(bytemuck::bytes_of(&centre.extend(0.0)));
-                wires.push(Wires {
-                    buffer: buffer.clone(),
-                    count: section.wire_count,
-                    offset,
-                });
-            }
-        }
-        let moving: Vec<_> = frame
-            .wires
-            .iter()
-            .filter_map(|wire| WireData::new(wire, eye.camera.position))
-            .collect();
-        if !moving.is_empty() {
-            self.buffers.wires.write(gpu, &moving);
-            let offset = pass(bytemuck::bytes_of(&[0.0_f32; 4]));
-            wires.push(Wires {
-                buffer: self.buffers.wires.buffer.clone(),
-                count: moving.len() as u32,
-                offset,
-            });
-        }
-        let buffers = &mut self.buffers;
-        buffers.frame.write(gpu, std::slice::from_ref(data));
-        buffers.instances.write(gpu, &self.collector.records);
-        buffers.order.write(gpu, &self.collector.order);
-        buffers.lamps.write(gpu, &self.collector.lamps);
-        buffers.clusters.write(gpu, &self.clusters.data);
-        buffers.bones.write(gpu, &self.collector.bones);
-        buffers.passes.write(gpu, &passes);
-        buffers.glows.write(gpu, &self.collector.glows);
-        wires
     }
 
     fn frame_group(&self, shadows: &wgpu::TextureView, sky_map: &wgpu::TextureView) -> wgpu::BindGroup {
@@ -678,21 +631,6 @@ impl Renderer {
             ],
         })
     }
-
-    fn pass_group(&self) -> wgpu::BindGroup {
-        self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pass"),
-            layout: &self.layouts.pass,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &self.buffers.passes.buffer,
-                    offset: 0,
-                    size: wgpu::BufferSize::new(64),
-                }),
-            }],
-        })
-    }
 }
 
 /// From the clip space of this frame to that of the last one, for what stands still.
@@ -700,22 +638,25 @@ fn back(view: &View, last_clip: &Mat4, moved: Vec3) -> Mat4 {
     *last_clip * Mat4::from_translation(moved) * view.steady_clip.inverse()
 }
 
-fn shape_of(gpu: &Gpu, settings: &Settings) -> Shape {
-    let samples = match settings.anti_aliasing {
-        AntiAliasing::Samples(wanted) if !settings.surface_targets => gpu.samples(wanted),
-        _ => 1,
-    };
+fn shape_of(gpu: &Gpu, settings: &Settings, needs: &Needs) -> Shape {
     Shape {
-        samples,
-        surfaces: settings.surface_targets,
+        samples: match settings.anti_aliasing {
+            AntiAliasing::Samples(wanted) => gpu.samples(wanted),
+            AntiAliasing::None | AntiAliasing::Temporal => 1,
+        },
+        surfaces: if settings.surface_targets {
+            Surfaces::All
+        } else {
+            needs.surfaces()
+        },
+        split: needs.split(),
+        early_depth: needs.early_depth,
+        switches: needs.switches,
     }
 }
 
-fn upscaler_of(gpu: &Gpu, settings: &Settings) -> Box<dyn Upscaler> {
-    match settings.anti_aliasing {
-        AntiAliasing::Temporal => Box::new(TemporalAa::new(gpu)),
-        _ => Box::new(PlainScale::new(gpu)),
-    }
+fn resolve_for(gpu: &Gpu, shape: Shape) -> Option<Resolve> {
+    (shape.samples > 1).then(|| Resolve::new(gpu, shape.surfaces))
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ use crate::frame::{Instance, SubmodelState, Surrounding};
 use crate::ids::MaterialId;
 use crate::lights::{self, Darkness, GlowData, LampData};
 use crate::mesh::{Part, PartSurface, scale_of};
+use crate::picture::Occluders;
 use crate::resources::{MaterialLook, Resources};
 use crate::shadows::ShadowMap;
 
@@ -58,7 +59,17 @@ pub(crate) struct Eye<'a> {
     pub smallest: f32,
     pub darkness: Darkness,
     pub lamp_distance: f32,
+    /// At most 64.
     pub shadows: &'a [ShadowMap],
+    /// What hides other things.
+    pub occluders: &'a Occluders,
+}
+
+impl Eye<'_> {
+    /// Whether something in a ball is in the view and not behind everything else.
+    fn sees(&self, centre: Vec3, radius: f32) -> bool {
+        self.frustum.sees(centre, radius) && !self.occluders.hides(centre, radius)
+    }
 }
 
 /// Where something was in the last frame.
@@ -223,10 +234,10 @@ impl Collector {
         if radius < eye.smallest * (distance - radius) {
             return;
         }
-        let seen = eye.frustum.sees(centre, radius);
-        let mut casts = 0_u32;
+        let seen = eye.sees(centre, radius);
+        let mut casts = 0_u64;
         if instance.shadows {
-            for (index, map) in eye.shadows.iter().enumerate() {
+            for (index, map) in eye.shadows.iter().enumerate().take(64) {
                 // what is smaller than a texel leaves no mark
                 if radius > map.texel * 0.7 && map.volume.sees(centre, radius) {
                     casts |= 1 << index;
@@ -378,7 +389,7 @@ impl Collector {
         part: &Part,
         number: u32,
         seen: bool,
-        casts: u32,
+        casts: u64,
     ) {
         let instance = placed.instance;
         let joint = part.submodel.and_then(|index| {
@@ -399,7 +410,7 @@ impl Collector {
             now = *correction * now;
         }
         let (centre, radius) = (now.transform_point3(part.centre), part.radius * scale_of(&now));
-        let seen = seen && eye.frustum.sees(centre, radius);
+        let seen = seen && eye.sees(centre, radius);
         if !seen && casts == 0 {
             return;
         }
@@ -532,7 +543,7 @@ impl Collector {
         (opaque, blended): (bool, bool),
         fading: bool,
         seen: bool,
-        casts: u32,
+        casts: u64,
         (centre, radius): (Vec3, f32),
     ) {
         let way = if look.holes || fading {
@@ -553,7 +564,7 @@ impl Collector {
         if !opaque {
             return;
         }
-        for (index, map) in eye.shadows.iter().enumerate() {
+        for (index, map) in eye.shadows.iter().enumerate().take(64) {
             if casts >> index & 1 != 0 && radius > map.texel * 0.7 && map.volume.sees(centre, radius) {
                 // without holes the material doesn't matter unless it moves the corners, so more things go together
                 let material = if way == Way::Holes || look.moves {
@@ -635,7 +646,7 @@ impl Collector {
         if radius < eye.smallest * (centre.length() - radius) {
             return;
         }
-        let seen = eye.frustum.sees(centre, radius);
+        let seen = eye.sees(centre, radius);
         let casts = |map: &ShadowMap| radius > map.texel * 0.7 && map.volume.sees(centre, radius);
         if !seen && !eye.shadows.iter().any(casts) {
             return;

@@ -181,6 +181,17 @@ pub(crate) fn entries() -> Vec<wgpu::BindGroupLayoutEntry> {
     uniforms.chain(pictures).chain(samplers).collect()
 }
 
+/// A buffer for [`Slots::uniform`], to be filled with `queue.write_buffer`. It is full of zeros at first.
+#[cfg_attr(not(test), allow(dead_code, reason = "no effect has a buffer yet"))]
+pub(crate) fn uniform_buffer<T: bytemuck::Pod>(gpu: &Gpu, label: &str) -> wgpu::Buffer {
+    gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: size_of::<T>() as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
 /// What the effects put into the group for a pass. What nobody puts there is nothing.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Slots<'a> {
@@ -265,6 +276,11 @@ impl Binder {
             layout: layout.clone(),
             rest,
         }
+    }
+
+    /// The group with nothing in it.
+    pub fn nothing(&self) -> wgpu::BindGroup {
+        self.nothing.clone()
     }
 
     pub fn group(&self, gpu: &Gpu, slots: &Slots<'_>) -> wgpu::BindGroup {

@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 //! How much work the renderer may give to the graphics card.
 
+use crate::ground::GroundSettings;
+use crate::lamps::LampEffectSettings;
+use crate::nature::NatureSettings;
+use crate::particles::ParticleSettings;
+use crate::picture::PictureSettings;
+use crate::sky_volume::SkyVolumeSettings;
+use crate::upscaling::UpscalingSettings;
+use crate::windscreen::WindscreenSettings;
+
 /// The levels of quality a player picks from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Quality {
@@ -73,8 +82,25 @@ pub struct Settings {
     pub upload_bytes: u64,
     /// Bytes of textures and meshes kept on the card. What was not seen for the longest goes first.
     pub memory_budget: u64,
-    /// The normals, the roughness and the albedo of the opaque scene go to textures of their own. There is one sample a pixel then.
+    /// The normals, the roughness and the albedo of the opaque scene go to textures of their own. With several samples a pixel they are
+    /// those of the nearest one.
     pub surface_targets: bool,
+    /// Ambient occlusion, reflections, motion blur.
+    pub picture: PictureSettings,
+    /// The upscaler.
+    pub upscaling: UpscalingSettings,
+    /// Clouds, fog and shafts of light in depth.
+    pub sky_volume: SkyVolumeSettings,
+    /// Smoke, steam, dust, sparks.
+    pub particles: ParticleSettings,
+    /// Grass, terrain, trees.
+    pub nature: NatureSettings,
+    /// Snow, puddles, lakes.
+    pub ground: GroundSettings,
+    /// Glare, shadows of all lamps, dark places.
+    pub lamp_effects: LampEffectSettings,
+    /// The glass of a cab.
+    pub windscreen: WindscreenSettings,
 }
 
 impl Default for Settings {
@@ -112,6 +138,14 @@ impl Settings {
             upload_bytes: 24 * MB,
             memory_budget: 3072 * MB,
             surface_targets: false,
+            picture: PictureSettings::of(quality),
+            upscaling: UpscalingSettings::of(quality),
+            sky_volume: SkyVolumeSettings::of(quality),
+            particles: ParticleSettings::of(quality),
+            nature: NatureSettings::of(quality),
+            ground: GroundSettings::of(quality),
+            lamp_effects: LampEffectSettings::of(quality),
+            windscreen: WindscreenSettings::of(quality),
         };
         match quality {
             Quality::Low => Self {
@@ -189,6 +223,14 @@ impl Settings {
         self.smallest = finite(self.smallest, 1.0).clamp(0.0, 100.0);
         self.precipitation = self.precipitation.min(200_000);
         self.upload_bytes = self.upload_bytes.max(256 << 10);
+        self.picture = self.picture.checked();
+        self.upscaling = self.upscaling.checked();
+        self.sky_volume = self.sky_volume.checked();
+        self.particles = self.particles.checked();
+        self.nature = self.nature.checked();
+        self.ground = self.ground.checked();
+        self.lamp_effects = self.lamp_effects.checked();
+        self.windscreen = self.windscreen.checked();
         self
     }
 }

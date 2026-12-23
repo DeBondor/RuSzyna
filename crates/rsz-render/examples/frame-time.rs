@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Measures the time of a frame with many things in view, drawn into a texture:
-//! `cargo run --release -p rsz-render --example frame-time -- [instances] [WxH] [--low-power | --software]`.
+//! Measures the time of a frame with many things in view, drawn into a texture, and of each of its passes on the card:
+//! `cargo run --release -p rsz-render --example frame-time -- [instances] [WxH] [--low-power | --software] [--only=<level>]`.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -44,11 +45,66 @@ fn tube(kind: usize, part: usize) -> (Vec<MeshVertex>, Vec<u32>) {
     (vertices, indices)
 }
 
+/// Frames without the clock, and with it.
+const FRAMES: u32 = 230;
+const TIMED: u32 = 60;
+
+/// The times of the passes on the card, in the order they come in.
+#[derive(Default)]
+struct Passes {
+    last: u64,
+    whole: Vec<f32>,
+    names: Vec<(&'static str, bool)>,
+    times: BTreeMap<(&'static str, bool), Vec<f32>>,
+}
+
+impl Passes {
+    fn add(&mut self, times: Option<&Times>) {
+        let Some(times) = times.filter(|times| times.frame > self.last) else {
+            return;
+        };
+        self.last = times.frame;
+        self.whole.push(times.whole);
+        for pass in &times.passes {
+            let key = (pass.name, pass.within);
+            if !self.names.contains(&key) {
+                self.names.push(key);
+            }
+            self.times.entry(key).or_default().push(pass.milliseconds);
+        }
+    }
+
+    fn print(mut self) {
+        let median = |times: &mut Vec<f32>| {
+            times.sort_by(f32::total_cmp);
+            times.get(times.len() / 2).copied().unwrap_or(0.0)
+        };
+        let whole = median(&mut self.whole);
+        if whole == 0.0 {
+            println!("    the card has no clock");
+            return;
+        }
+        let mut line = format!("    the card alone {whole:.2} ms:");
+        for key in self.names {
+            let time = self.times.get_mut(&key).map_or(0.0, median);
+            // parts of the pass before them are in brackets
+            if time >= 0.005 {
+                line += &match key {
+                    (name, true) => format!(" ({name} {time:.2})"),
+                    (name, false) => format!(" {name} {time:.2}"),
+                };
+            }
+        }
+        println!("{line}");
+    }
+}
+
 fn main() -> Result<(), Failure> {
     let (switches, arguments): (Vec<String>, Vec<String>) = std::env::args()
         .skip(1)
         .partition(|argument| argument.starts_with("--"));
     let given = |switch: &str| switches.iter().any(|other| other == switch);
+    let only = switches.iter().find_map(|switch| switch.strip_prefix("--only="));
     let mut arguments = arguments.into_iter();
     let count: usize = arguments.next().map_or(Ok(2000), |text| text.parse())?;
     let size = arguments.next().unwrap_or_else(|| "1920x1080".into());
@@ -77,6 +133,9 @@ fn main() -> Result<(), Failure> {
             },
         ),
     ] {
+        if only.is_some_and(|only| only != name) {
+            continue;
+        }
         let mut renderer = Renderer::new(
             &gpu,
             Settings {
@@ -177,7 +236,12 @@ fn main() -> Result<(), Failure> {
         let target = Offscreen::new(&gpu, width, height);
         let (mut cpu, mut whole) = (Vec::new(), Vec::new());
         let mut stats = Stats::default();
-        for number in 0..230 {
+        let mut passes = Passes::default();
+        for number in 0..FRAMES + TIMED {
+            if number == FRAMES {
+                // the clock costs a little, so it goes only after the other times are taken
+                renderer.measure(true);
+            }
             let time = f64::from(number) / 60.0;
             // everything moves, as the vehicles do
             for (index, instance) in instances.iter_mut().enumerate() {
@@ -214,10 +278,11 @@ fn main() -> Result<(), Failure> {
             stats = renderer.render(&frame, &target.target());
             let handed_over = start.elapsed();
             gpu.device.poll(wgpu::PollType::wait_indefinitely())?;
-            if number >= 30 {
+            if (30..FRAMES).contains(&number) {
                 cpu.push(handed_over);
                 whole.push(start.elapsed());
             }
+            passes.add(renderer.times());
         }
         let numbers = |times: &mut Vec<Duration>| {
             times.sort();
@@ -230,6 +295,7 @@ fn main() -> Result<(), Failure> {
             numbers(&mut whole)
         );
         println!("    {:?}, drawn at {:?}", stats.counts, stats.drawn);
+        passes.print();
         if let Some(path) = std::env::var_os("RSZ_RENDER_PICTURES") {
             let path = std::path::Path::new(&path).join(format!("frame-time {name}.png"));
             std::fs::write(path, target.read(&gpu)?.to_png()?)?;

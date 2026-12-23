@@ -9,6 +9,7 @@ use wgpu::util::DeviceExt;
 use crate::font::Font;
 use crate::gpu::Gpu;
 use crate::ids::TextureId;
+use crate::pipelines::module;
 use crate::resources::Resources;
 use crate::shaders;
 
@@ -373,10 +374,7 @@ impl OverlayPainter {
         });
         Self {
             pipelines: Vec::new(),
-            module: device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("overlay"),
-                source: wgpu::ShaderSource::Wgsl(shaders::OVERLAY.into()),
-            }),
+            module: module(gpu, &shaders::OVERLAY),
             layout: device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("overlay"),
                 bind_group_layouts: &[Some(&frame_layout), Some(&picture_layout)],

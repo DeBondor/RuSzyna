@@ -43,35 +43,52 @@
 //! The world: metres, `x` to the west, `y` up, `z` to the north, in `f64`; on the card everything is relative to the camera. The
 //! depth is reversed, light before the tone mapping is linear.
 
+// the tests in the crate share the scenes of those outside of it
+#[cfg(test)]
+extern crate self as rsz_render;
+
 pub mod avatar;
 mod batches;
 mod buffers;
 pub mod camera;
 pub mod capture;
 mod collect;
+mod effects;
 mod font;
 pub mod frame;
 pub mod gpu;
+pub mod ground;
 mod ids;
+mod kept;
+pub mod lamps;
+mod layouts;
 mod lights;
 pub mod material;
 pub mod mesh;
+pub mod nature;
 pub mod overlay;
+pub mod particles;
+pub mod picture;
 mod pipelines;
 mod post;
 mod renderer;
+mod resolve;
 mod resources;
 mod scenery;
 mod settings;
 mod shaders;
 mod shadows;
 pub mod sky;
+pub mod sky_volume;
 mod skyview;
 pub mod targets;
 pub mod terrain;
 mod textures;
+mod timers;
 mod uniforms;
 pub mod upscale;
+pub mod upscaling;
+pub mod windscreen;
 
 pub use camera::Camera;
 pub use collect::Counts;
@@ -85,3 +102,4 @@ pub use resources::{Holdings, Request, Resources, Wanted};
 pub use scenery::Scenery;
 pub use settings::{AntiAliasing, Quality, Settings};
 pub use textures::{BadTexture, PreparedTexture};
+pub use timers::{PassTime, Times};

@@ -10,11 +10,10 @@ mod switches;
 #[cfg(test)]
 mod tests;
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 
 use crate::batches::Batch;
 use crate::camera::{Camera, View};
-use crate::collect::Collector;
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::ground::Ground;
@@ -119,10 +118,14 @@ pub(crate) struct Look<'a> {
     /// With numbers a picture can be made with.
     pub camera: Camera,
     pub view: View,
+    /// How far the picture is moved for this frame, in pixels of the drawn size, `y` down.
+    pub jitter: Vec2,
     /// The clip space of the last frame, without the jitter, for places from the camera of that time.
     pub last_clip: Mat4,
     /// How far the camera went since.
     pub moved: Vec3,
+    /// From the clip space of this frame to that of the last one, for what stands still, both without the jitter.
+    pub back: Mat4,
     /// Size the scene is drawn at.
     pub drawn: (u32, u32),
     /// Size of the output.
@@ -134,31 +137,38 @@ pub(crate) struct Look<'a> {
     /// The frame has nothing to do with the last one.
     pub cut: bool,
     /// Which pipelines the passes take.
+    #[allow(dead_code, reason = "for the effects to come")]
     pub shape: Shape,
 }
 
-/// Everything about the frame that no longer changes while its passes are recorded.
-#[derive(Clone, Copy, Debug)]
+/// Everything about the frame that no longer changes while its passes are recorded, and what is bound for all of them.
+#[derive(Clone, Debug)]
 pub(crate) struct Scene<'a> {
     pub look: &'a Look<'a>,
     /// What the shaders know about the frame.
     pub data: &'a FrameData,
     /// Draws lists of things.
     pub painter: Painter<'a>,
-    /// Group 0 without the maps of the shadows, for passes which draw them.
-    pub early_group: &'a wgpu::BindGroup,
-    /// Group 0 with everything.
-    pub group: &'a wgpu::BindGroup,
-    /// Group 2 with the buffers of the effects and without their pictures, for the same passes.
-    pub early_effects: &'a wgpu::BindGroup,
     /// Views asked for in [`Effect::views`] begin with this number.
+    #[allow(dead_code, reason = "for the shadows of all lamps, which are to come")]
     pub first_view: usize,
+    /// Group 0. Until the maps of the shadows are drawn it holds nothing in their place.
+    pub group: wgpu::BindGroup,
+    /// Group 2. Outside of the passes of the scene, and in those of the shadows and the early depth, it holds the buffers of the
+    /// effects but not their pictures, which may just be drawn.
+    pub effects: wgpu::BindGroup,
 }
 
 #[allow(dead_code, reason = "each is there for an effect to come")]
 impl<'a> Scene<'a> {
     pub fn gpu(&self) -> &'a Gpu {
         self.look.gpu
+    }
+
+    /// Binds the groups 0 and 2 for a program with the base `Air` or `Lit`.
+    pub fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_bind_group(0, &self.group, &[]);
+        pass.set_bind_group(2, &self.effects, &[]);
     }
 
     /// The lamps lit, in the order of the shaders: first those with beams, then the strongest.
@@ -193,6 +203,7 @@ pub(crate) struct Steps<'a> {
     now: &'a mut wgpu::TextureView,
     spare: &'a mut Option<wgpu::TextureView>,
     size: (u32, u32),
+    stepped: bool,
 }
 
 #[allow(dead_code, reason = "there for the effects to come")]
@@ -202,7 +213,12 @@ impl<'a> Steps<'a> {
         spare: &'a mut Option<wgpu::TextureView>,
         size: (u32, u32),
     ) -> Self {
-        Self { now, spare, size }
+        Self {
+            now,
+            spare,
+            size,
+            stepped: false,
+        }
     }
 
     /// The picture as it is.
@@ -212,6 +228,7 @@ impl<'a> Steps<'a> {
 
     /// The picture as it was in the first place and a target in the second: what is drawn there is the picture from now on.
     pub fn step(&mut self, gpu: &Gpu) -> (&wgpu::TextureView, &wgpu::TextureView) {
+        self.stepped = true;
         let next = self
             .spare
             .take()
@@ -219,12 +236,21 @@ impl<'a> Steps<'a> {
         let before = std::mem::replace(self.now, next);
         (self.spare.insert(before), self.now)
     }
+
+    /// The end of the steps: the second picture goes if nobody used it.
+    pub fn end(self) {
+        if !self.stepped {
+            *self.spare = None;
+        }
+    }
 }
 
 /// What the passes outside of the scene are recorded with.
 pub(crate) struct Work<'w, 'a> {
     pub scene: &'w Scene<'a>,
     pub encoder: &'w mut wgpu::CommandEncoder,
+    /// Each place of an effect is measured under its name. For passes of their own names use this.
+    #[allow(dead_code, reason = "for the effects to come")]
     pub timers: &'w Timers,
     /// The pictures of the scene with one sample a pixel: depth, movement, reactive mask, and what else was asked for. They hold
     /// this frame from [`Effect::after_opaque`] on, the depth from [`Effect::before_opaque`] on if it is drawn early.
@@ -255,7 +281,7 @@ pub(crate) trait Effect: std::fmt::Debug + Send {
     /// is switched off is thrown away.
     fn set(&mut self, setup: &Setup<'_>) {}
 
-    /// Whether it does anything in this frame. If not, none of the places below is visited.
+    /// Whether it does anything in this frame. If not, none of the places below is visited, except [`Effect::views`].
     fn on(&self, look: &Look<'_>) -> bool {
         false
     }
@@ -265,7 +291,8 @@ pub(crate) trait Effect: std::fmt::Debug + Send {
     /// [`Frame::lamps`]: the lamps of the models are not known yet.
     fn views(&mut self, look: &Look<'_>, lamps: &[LampData], views: &mut Vec<ShadowMap>) {}
 
-    /// Before anything is drawn: buffers are filled, and what depends on nothing drawn in this frame is worked out.
+    /// Before anything is drawn: buffers are filled, and what depends on nothing drawn in this frame is worked out. The maps of the
+    /// shadows are not there yet.
     fn prepare(&mut self, work: &mut Work<'_, '_>) {}
 
     /// In the pass of a map of the shadows of the sun or a lamp: `view` is its number. Group 3 is bound to its view.
@@ -274,10 +301,12 @@ pub(crate) trait Effect: std::fmt::Debug + Send {
     /// In the pass of the early depth.
     fn depth(&self, scene: &Scene<'_>, pass: &mut wgpu::RenderPass<'_>) {}
 
-    /// After it, before the opaque things.
+    /// After the maps of the shadows and the early depth, if it is drawn, and before the opaque things.
     fn before_opaque(&mut self, work: &mut Work<'_, '_>) {}
 
-    /// What the shaders of the scene get, asked for before each of its passes.
+    /// What the shaders of the scene get. It is asked for before anything is drawn and again before each pass of the scene, so a
+    /// buffer has to be there with all of its bytes since [`Effect::set`]; what is in it may be written in [`Effect::prepare`].
+    /// Zeros in the buffer of an effect mean that it does nothing, and there are zeros when it is not on.
     fn bind<'a>(&'a self, slots: &mut Slots<'a>) {}
 
     /// In the pass of the opaque things, after the models and before the sky. The groups 0 and 2 are bound and must stay.

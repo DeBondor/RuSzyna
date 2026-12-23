@@ -1,250 +1,423 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The passes of a frame, as they are recorded.
+//! The passes of a frame, as they are recorded, and the places of the effects between and in them.
 
-use crate::batches::{Batch, Way};
+use crate::effects::slots::{Binder, Slot};
+use crate::effects::{Effect, Effects, Needs, Scene, Slots, Steps, Work};
+use crate::kept::Kept;
+use crate::overlay::OverlayPainter;
+use crate::post::{ExposureRules, Post};
+use crate::resolve::Resolve;
+use crate::skyview::SkyPictures;
+use crate::targets::{
+    Layers, ShadowTexture, colour_attachment, depth_attachment, kept_attachment, kept_depth,
+};
+use crate::timers::Timers;
 
-use super::*;
+use super::Target;
+use super::canvases::Canvases;
 
 /// Wires of a section.
+#[derive(Debug)]
 pub(super) struct Wires {
     pub buffer: wgpu::Buffer,
     pub count: u32,
-    pub offset: u32,
+    /// Number of the place of the section in group 3.
+    pub place: u32,
 }
 
-/// What the upscaler gets besides the pictures.
-pub(super) struct UpscaleRest {
-    pub shown: (u32, u32),
-    pub jitter: Vec2,
-    pub back: Mat4,
-    pub near: f32,
-    pub fov: f32,
-    pub elapsed: f32,
-    pub reset: bool,
+/// What a frame is recorded with.
+pub(super) struct Recorder<'r, 'a> {
+    pub scene: Scene<'a>,
+    pub encoder: wgpu::CommandEncoder,
+    pub timers: &'r Timers,
+    pub needs: Needs,
+    pub effects: &'r mut Effects,
+    /// Which of them do something in this frame, in their order.
+    pub on: Vec<bool>,
+    pub binder: &'r Binder,
+    pub kept: &'r mut Kept,
+    pub canvases: &'r mut Canvases,
+    pub post: &'r mut Post,
+    /// Only with several samples a pixel.
+    pub resolve: Option<&'r Resolve>,
 }
 
-impl Renderer {
-    pub(super) fn draw_sky_map(&self, encoder: &mut wgpu::CommandEncoder, group: &wgpu::BindGroup) {
-        let levels = &self.sky.map_levels;
-        if let Some(first) = levels.first() {
-            crate::upscale::fill(
-                encoder,
-                &self.pipelines.sky_map,
-                group,
-                first,
-                wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-            );
-        }
-        self.post.soften(&self.gpu, encoder, levels);
-    }
+/// What group 2 holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bound {
+    /// The buffers of the effects: while their pictures are made.
+    Buffers,
+    /// Everything, for the opaque things.
+    Opaque,
+    /// Everything, for the transparent things.
+    Transparent,
+}
 
-    pub(super) fn draw_shadows(
+/// The effects as they are visited in a pass.
+#[derive(Clone, Copy)]
+struct Within<'r> {
+    effects: &'r Effects,
+    on: &'r [bool],
+    timers: &'r Timers,
+}
+
+impl Within<'_> {
+    fn visit(
         &self,
-        encoder: &mut wgpu::CommandEncoder,
-        group: &wgpu::BindGroup,
-        count: usize,
-    ) {
-        let passes = self.pass_group();
-        for (index, layer) in self.shadow_texture.layers.iter().enumerate().take(count) {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("shadows"),
-                depth_stencil_attachment: Some(depth_attachment(layer, 1.0)),
-                ..wgpu::RenderPassDescriptor::default()
-            });
-            pass.set_bind_group(0, group, &[]);
-            pass.set_bind_group(2, &passes, &[(index * PASS) as u32]);
-            if let Some(batches) = self.collector.casters.get(index) {
-                self.draw_batches(&mut pass, batches, |way, _| self.pipelines.casting(way));
-            }
-        }
-    }
-
-    pub(super) fn draw_batches<'a>(
-        &'a self,
         pass: &mut wgpu::RenderPass<'_>,
-        batches: &[Batch],
-        pipeline: impl Fn(Way, bool) -> &'a wgpu::RenderPipeline,
+        place: impl Fn(&dyn Effect, &mut wgpu::RenderPass<'_>),
     ) {
-        let (mut last_way, mut last_material, mut last_model) = (None, None, None);
-        for batch in batches {
-            if last_way != Some((batch.way, batch.two_sided)) {
-                last_way = Some((batch.way, batch.two_sided));
-                pass.set_pipeline(pipeline(batch.way, batch.two_sided));
-            }
-            if last_material != Some(batch.material) {
-                let slot = self.resources.materials.get(batch.material.index());
-                let Some(group) = slot.and_then(|slot| slot.group.as_ref()) else {
-                    continue;
-                };
-                last_material = Some(batch.material);
-                pass.set_bind_group(1, group, &[]);
-            }
-            if last_model != Some(batch.model) {
-                let buffers = if batch.way == Way::Person {
-                    Some((&self.body[0], &self.body[1]))
-                } else {
-                    let slot = self.resources.models.get(batch.model as usize);
-                    slot.and_then(|slot| slot.buffers())
-                        .map(|buffers| (&buffers.vertices, &buffers.indices))
-                };
-                let Some((vertices, indices)) = buffers else {
-                    continue;
-                };
-                last_model = Some(batch.model);
-                pass.set_vertex_buffer(0, vertices.slice(..));
-                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-            }
-            let indices = batch.first_index..batch.first_index + batch.index_count;
-            pass.draw_indexed(indices, 0, batch.first..batch.first + batch.count);
+        for (effect, _) in self.effects.each().zip(self.on).filter(|(_, on)| **on) {
+            let mark = self.timers.start_within(pass, effect.name());
+            place(effect, pass);
+            self.timers.stop_within(pass, mark);
         }
     }
 
-    pub(super) fn draw_scene(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        group: &wgpu::BindGroup,
-        wires: &[Wires],
-        stars: u32,
-        drops: u32,
-    ) {
-        let Some(canvases) = &self.canvases else { return };
-        let layers = canvases.many.as_ref().unwrap_or(&canvases.one);
-        let mut targets = vec![
-            colour_attachment(&layers.colour),
-            colour_attachment(&layers.motion),
-            colour_attachment(&layers.reactive),
-        ];
-        if let (Some(normal), Some(albedo)) = (&layers.normal, &layers.albedo) {
-            targets.extend([colour_attachment(normal), colour_attachment(albedo)]);
-        }
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("scene"),
-            color_attachments: &targets,
-            depth_stencil_attachment: Some(depth_attachment(&layers.depth, 0.0)),
-            ..wgpu::RenderPassDescriptor::default()
-        });
-        pass.set_bind_group(0, group, &[]);
-        self.draw_batches(&mut pass, &self.collector.opaque, |way, sides| {
-            self.pipelines.of(way, sides)
-        });
-        pass.set_pipeline(&self.pipelines.sky);
-        pass.draw(0..3, 0..1);
-        if stars > 0 {
-            pass.set_pipeline(&self.pipelines.star);
-            pass.set_vertex_buffer(0, self.sky.stars.slice(..));
-            pass.draw(0..4, 0..stars);
-        }
+    /// Everything transparent.
+    fn transparent(&self, scene: &Scene<'_>, wires: &[Wires], pass: &mut wgpu::RenderPass<'_>) {
+        let painter = &scene.painter;
+        self.visit(pass, |effect, pass| effect.over_opaque(scene, pass));
         if !wires.is_empty() {
-            let passes = self.pass_group();
-            pass.set_pipeline(&self.pipelines.wire);
+            pass.set_pipeline(&painter.pipelines.wire);
             for section in wires {
-                pass.set_bind_group(1, &passes, &[section.offset * PASS as u32]);
+                painter.view(pass, section.place);
                 pass.set_vertex_buffer(0, section.buffer.slice(..));
                 pass.draw(0..4, 0..section.count);
             }
         }
-        self.draw_batches(&mut pass, &self.collector.blended, |way, sides| {
-            self.pipelines.of(way, sides)
+        painter.batches(pass, &painter.lists.blended, |way, sides| {
+            Some(painter.pipelines.of(way, sides))
         });
-        if !self.collector.glows.is_empty() {
-            pass.set_pipeline(&self.pipelines.glow);
-            pass.set_vertex_buffer(0, self.buffers.glows.buffer.slice(..));
-            pass.draw(0..4, 0..self.collector.glows.len() as u32);
-        }
-        if drops > 0 {
-            pass.set_pipeline(&self.pipelines.drop);
-            pass.draw(0..4, 0..drops);
+        self.visit(pass, |effect, pass| effect.transparent(scene, pass));
+    }
+}
+
+impl<'a> Recorder<'_, 'a> {
+    /// Visits a place outside of the passes.
+    fn visit(&mut self, mut place: impl FnMut(&mut dyn Effect, &mut Work<'_, 'a>)) {
+        for (effect, _) in self.effects.each_mut().zip(&self.on).filter(|(_, on)| **on) {
+            let mark = self.timers.start(&mut self.encoder, effect.name());
+            let mut work = Work {
+                scene: &self.scene,
+                encoder: &mut self.encoder,
+                timers: self.timers,
+                layers: &self.canvases.one,
+                kept: self.kept,
+                exposure: &self.post.exposure,
+            };
+            place(effect, &mut work);
+            self.timers.stop(&mut self.encoder, mark);
         }
     }
 
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the end of `render`, on its own for its length"
-    )]
-    pub(super) fn finish(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-        group: &wgpu::BindGroup,
-        target: &Target<'_>,
-        settings: &Settings,
-        frame: &Frame<'_>,
-        exposure: ExposureRules,
-        beams: bool,
-        rest: UpscaleRest,
-    ) {
-        let Some(canvases) = &self.canvases else { return };
-        if let Some(many) = &canvases.many {
-            self.post.resolve(&self.gpu, encoder, many, &canvases.one);
+    /// Asks the effects for group 2.
+    fn bind(&mut self, bound: Bound) {
+        let mut slots = Slots::default();
+        for (effect, _) in self.effects.each().zip(&self.on).filter(|(_, on)| **on) {
+            effect.bind(&mut slots);
         }
-        let one = &canvases.one;
-        if beams {
-            let depth = self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("depth"),
-                layout: &self.layouts.depth,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&one.depth),
-                }],
-            });
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("beams"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &one.colour,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
+        if bound == Bound::Buffers {
+            slots = slots.without_pictures();
+        } else {
+            // before the opaque things are drawn the only depth of this frame is the early one
+            let depth = self
+                .kept
+                .depth()
+                .filter(|_| bound == Bound::Transparent || self.needs.early_depth);
+            let copy = self.kept.copy().map(|copy| &copy.whole);
+            let pyramid = self.kept.pyramids()[0].map(|pyramid| &pyramid.whole);
+            for (slot, view) in [
+                (Slot::SceneDepth, depth),
+                (Slot::SceneCopy, copy),
+                (Slot::ScenePyramid, pyramid),
+            ] {
+                if let Some(view) = view {
+                    slots.picture(slot, view);
+                }
+            }
+        }
+        self.scene.effects = self.binder.group(self.scene.gpu(), &slots);
+    }
+
+    /// Everything before the first pass, and the map of the sky if `map` says so.
+    pub fn prepare(&mut self, sky: &SkyPictures, map: bool) {
+        self.bind(Bound::Buffers);
+        self.visit(|effect, work| effect.prepare(work));
+        if !map {
+            return;
+        }
+        self.bind(Bound::Opaque);
+        let mark = self.timers.start(&mut self.encoder, "sky map");
+        if let Some(first) = sky.map_levels.first() {
+            let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("sky map"),
+                color_attachments: &[colour_attachment(first)],
                 ..wgpu::RenderPassDescriptor::default()
             });
-            pass.set_pipeline(&self.pipelines.beam);
-            pass.set_bind_group(0, group, &[]);
-            pass.set_bind_group(1, &depth, &[]);
+            pass.set_pipeline(&self.scene.pipelines().sky_map);
+            self.scene.bind(&mut pass);
             pass.draw(0..3, 0..1);
         }
-        let source = match &canvases.scaled {
-            Some(scaled) => {
-                let inputs = UpscaleInputs {
-                    colour: &one.colour,
-                    depth: &one.depth,
-                    motion: &one.motion,
-                    reactive: &one.reactive,
-                    exposure: &self.post.exposure,
-                    surfaces: one.normal.as_ref().zip(one.albedo.as_ref()),
-                    drawn: canvases.drawn,
-                    shown: rest.shown,
-                    jitter: rest.jitter,
-                    back: rest.back,
-                    near: rest.near,
-                    fov: rest.fov,
-                    elapsed: rest.elapsed,
-                    reset: rest.reset,
-                };
-                self.upscaler.upscale(&self.gpu, encoder, &inputs, scaled);
-                scaled
-            }
-            None => &one.colour,
-        };
-        self.post.expose(&self.gpu, encoder, source, rest.shown, exposure);
-        if settings.bloom {
-            self.post.glow(&self.gpu, encoder, source, rest.shown);
+        self.post
+            .soften(self.scene.gpu(), &mut self.encoder, &sky.map_levels);
+        self.timers.stop(&mut self.encoder, mark);
+        self.bind(Bound::Buffers);
+    }
+
+    /// The maps of the shadows of the sun and the first lamps, so many of them.
+    pub fn shadows(&mut self, maps: &ShadowTexture, count: usize) {
+        if count == 0 {
+            return;
         }
+        let mark = self.timers.start(&mut self.encoder, "shadows");
+        for (index, layer) in maps.layers.iter().enumerate().take(count) {
+            let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("shadows"),
+                depth_stencil_attachment: Some(depth_attachment(layer, 1.0)),
+                ..wgpu::RenderPassDescriptor::default()
+            });
+            self.scene.bind(&mut pass);
+            self.scene.painter.casters(&mut pass, index);
+            for (effect, _) in self.effects.each().zip(&self.on).filter(|(_, on)| **on) {
+                effect.cast(&self.scene, index, &mut pass);
+            }
+        }
+        self.timers.stop(&mut self.encoder, mark);
+    }
+
+    /// The scene, up to a picture with one sample a pixel. `stars` with their number.
+    pub fn draw(&mut self, wires: &[Wires], stars: (&wgpu::Buffer, u32)) {
+        self.early_depth();
+        self.visit(|effect, work| effect.before_opaque(work));
+        self.bind(Bound::Opaque);
+        let split = self.needs.split();
+        let mark = self
+            .timers
+            .start(&mut self.encoder, if split { "opaque" } else { "scene" });
+        {
+            let within = Within {
+                effects: self.effects,
+                on: &self.on,
+                timers: self.timers,
+            };
+            let layers = self.canvases.many.as_ref().unwrap_or(&self.canvases.one);
+            let targets: Vec<_> = pictures(layers)
+                .chain(layers.normal.iter().chain(&layers.albedo))
+                .map(colour_attachment)
+                .collect();
+            let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(if split { "opaque" } else { "scene" }),
+                color_attachments: &targets,
+                depth_stencil_attachment: Some(if self.needs.early_depth {
+                    kept_depth(&layers.depth)
+                } else {
+                    depth_attachment(&layers.depth, 0.0)
+                }),
+                ..wgpu::RenderPassDescriptor::default()
+            });
+            let scene = &self.scene;
+            let painter = &scene.painter;
+            scene.bind(&mut pass);
+            let part = self.timers.start_within(&mut pass, "models");
+            painter.batches(&mut pass, &painter.lists.opaque, |way, sides| {
+                Some(painter.pipelines.of(way, sides))
+            });
+            self.timers.stop_within(&mut pass, part);
+            within.visit(&mut pass, |effect, pass| effect.opaque(scene, pass));
+            let part = self.timers.start_within(&mut pass, "sky");
+            pass.set_pipeline(&painter.pipelines.sky);
+            pass.draw(0..3, 0..1);
+            if stars.1 > 0 {
+                pass.set_pipeline(&painter.pipelines.star);
+                pass.set_vertex_buffer(0, stars.0.slice(..));
+                pass.draw(0..4, 0..stars.1);
+            }
+            self.timers.stop_within(&mut pass, part);
+            if !split {
+                within.transparent(scene, wires, &mut pass);
+            }
+        }
+        self.timers.stop(&mut self.encoder, mark);
+        if split {
+            self.between();
+            self.transparent(wires);
+        }
+        self.resolve(!split);
+    }
+
+    fn early_depth(&mut self) {
+        if !self.needs.early_depth {
+            return;
+        }
+        let mark = self.timers.start(&mut self.encoder, "early depth");
+        let one = &self.canvases.one;
+        {
+            let within = Within {
+                effects: self.effects,
+                on: &self.on,
+                timers: self.timers,
+            };
+            let layers = self.canvases.many.as_ref().unwrap_or(one);
+            let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("early depth"),
+                depth_stencil_attachment: Some(depth_attachment(&layers.depth, 0.0)),
+                ..wgpu::RenderPassDescriptor::default()
+            });
+            let scene = &self.scene;
+            let painter = &scene.painter;
+            scene.bind(&mut pass);
+            painter.batches(&mut pass, &painter.lists.opaque, |way, sides| {
+                painter.pipelines.early(way, sides)
+            });
+            within.visit(&mut pass, |effect, pass| effect.depth(scene, pass));
+        }
+        if let (Some(resolve), Some(many)) = (self.resolve, &self.canvases.many) {
+            resolve.depth(self.scene.gpu(), &mut self.encoder, &many.depth, &one.depth);
+        }
+        self.kept.take_depth(&mut self.encoder, &one.depth);
+        self.timers.stop(&mut self.encoder, mark);
+        self.pyramid();
+    }
+
+    fn pyramid(&mut self) {
+        if self.needs.pyramid {
+            let mark = self.timers.start(&mut self.encoder, "pyramid");
+            self.kept.make_pyramid(
+                self.scene.gpu(),
+                &mut self.encoder,
+                &self.canvases.one.depth,
+            );
+            self.timers.stop(&mut self.encoder, mark);
+        }
+    }
+
+    fn resolve(&mut self, surfaces: bool) {
+        if let (Some(resolve), Some(many)) = (self.resolve, &self.canvases.many) {
+            let mark = self.timers.start(&mut self.encoder, "resolve");
+            let one = &self.canvases.one;
+            resolve.all(self.scene.gpu(), &mut self.encoder, many, one, surfaces);
+            self.timers.stop(&mut self.encoder, mark);
+        }
+    }
+
+    /// Between the opaque and the transparent things.
+    fn between(&mut self) {
+        self.resolve(true);
+        if self.needs.depth || self.needs.copy || self.needs.copy_levels {
+            let mark = self.timers.start(&mut self.encoder, "copy");
+            let one = &self.canvases.one;
+            self.kept.take_depth(&mut self.encoder, &one.depth);
+            self.kept
+                .take_copy(self.scene.gpu(), &mut self.encoder, self.post, &one.colour);
+            self.timers.stop(&mut self.encoder, mark);
+        }
+        if !self.needs.early_depth {
+            self.pyramid();
+        }
+        self.bind(Bound::Buffers);
+        self.visit(|effect, work| effect.after_opaque(work));
+    }
+
+    fn transparent(&mut self, wires: &[Wires]) {
+        self.bind(Bound::Transparent);
+        let mark = self.timers.start(&mut self.encoder, "transparent");
+        let within = Within {
+            effects: self.effects,
+            on: &self.on,
+            timers: self.timers,
+        };
+        let layers = self.canvases.many.as_ref().unwrap_or(&self.canvases.one);
+        let targets: Vec<_> = pictures(layers).map(kept_attachment).collect();
+        let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("transparent"),
+            color_attachments: &targets,
+            depth_stencil_attachment: Some(kept_depth(&layers.depth)),
+            ..wgpu::RenderPassDescriptor::default()
+        });
+        self.scene.bind(&mut pass);
+        within.transparent(&self.scene, wires, &mut pass);
+        drop(pass);
+        self.timers.stop(&mut self.encoder, mark);
+    }
+
+    /// From the scene to the picture on the screen. `bloom`: bright things glow.
+    pub fn finish(&mut self, target: &Target<'_>, exposure: ExposureRules, bloom: bool) {
+        self.bind(Bound::Buffers);
+        let look = self.scene.look;
+        let gpu = look.gpu;
+
+        let (mut colour, mut spare) = (self.canvases.one.colour.clone(), self.canvases.spare.take());
+        let mut steps = Steps::new(&mut colour, &mut spare, look.drawn);
+        self.visit(|effect, work| effect.before_upscaler(work, &mut steps));
+        steps.end();
+        self.canvases.spare = spare;
+
+        let (mut source, mut spare) = match self.canvases.scaled.clone() {
+            Some(scaled) => {
+                let mark = self.timers.start(&mut self.encoder, "upscaler");
+                let mut work = Work {
+                    scene: &self.scene,
+                    encoder: &mut self.encoder,
+                    timers: self.timers,
+                    layers: &self.canvases.one,
+                    kept: self.kept,
+                    exposure: &self.post.exposure,
+                };
+                self.effects.upscaling.upscale(&mut work, &colour, &scaled);
+                self.timers.stop(&mut self.encoder, mark);
+                self.canvases.one.colour = colour;
+                (scaled, self.canvases.scaled_spare.take())
+            }
+            None => (colour, self.canvases.scaled_spare.take()),
+        };
+        let mut steps = Steps::new(&mut source, &mut spare, look.shown);
+        self.visit(|effect, work| effect.after_upscaler(work, &mut steps));
+        steps.end();
+        self.canvases.scaled_spare = spare;
+        if self.canvases.scaled.is_some() {
+            self.canvases.scaled = Some(source.clone());
+        } else {
+            self.canvases.one.colour = source.clone();
+        }
+
+        let mark = self.timers.start(&mut self.encoder, "exposure");
+        self.post
+            .expose(gpu, &mut self.encoder, &source, look.shown, exposure);
+        self.timers.stop(&mut self.encoder, mark);
+        if bloom {
+            let mark = self.timers.start(&mut self.encoder, "glow");
+            self.post.glow(gpu, &mut self.encoder, &source, look.shown);
+            self.timers.stop(&mut self.encoder, mark);
+        }
+        let mark = self.timers.start(&mut self.encoder, "tone");
         let output = (target.view, target.format);
         self.post
-            .tone(&self.gpu, encoder, source, output, settings.bloom, self.number);
-        if let Some(overlay) = frame.overlay.filter(|overlay| !overlay.is_empty()) {
-            self.painter.draw(
-                &self.gpu,
-                encoder,
-                &self.resources,
+            .tone(gpu, &mut self.encoder, &source, output, bloom, look.number);
+        self.timers.stop(&mut self.encoder, mark);
+    }
+
+    /// What is drawn over the picture.
+    pub fn interface(&mut self, painter: &mut OverlayPainter, target: &Target<'_>) {
+        let look = self.scene.look;
+        if let Some(overlay) = look.frame.overlay.filter(|overlay| !overlay.is_empty()) {
+            let mark = self.timers.start(&mut self.encoder, "interface");
+            painter.draw(
+                look.gpu,
+                &mut self.encoder,
+                self.scene.resources(),
                 overlay,
                 target.view,
                 target.format,
                 target.size,
                 false,
             );
+            self.timers.stop(&mut self.encoder, mark);
         }
     }
+}
+
+/// The pictures all passes of the scene draw into.
+fn pictures(layers: &Layers) -> impl Iterator<Item = &wgpu::TextureView> {
+    [&layers.colour, &layers.motion, &layers.reactive].into_iter()
 }

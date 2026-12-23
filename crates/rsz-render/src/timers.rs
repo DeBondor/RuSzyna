@@ -25,21 +25,21 @@ pub struct PassTime {
     pub name: &'static str,
     /// Milliseconds.
     pub milliseconds: f32,
-    /// It is a part of the pass before it, whose time holds it already. The card works on several things of a pass at a time, so
-    /// these times say less than the others.
+    /// It is a part of another one, whose time holds it already. The card works on several things of a pass at a time, so these times
+    /// say less than the others.
     pub within: bool,
 }
 
 impl Times {
-    /// Milliseconds of the passes of a name; 0 if there were none.
+    /// Milliseconds of all passes of a name with its shares of other passes; 0 if there were none.
     pub fn of(&self, name: &str) -> f32 {
-        let pass = self.passes.iter().find(|pass| pass.name == name);
-        pass.map_or(0.0, |pass| pass.milliseconds)
+        let named = self.passes.iter().filter(|pass| pass.name == name);
+        named.map(|pass| pass.milliseconds).sum()
     }
 }
 
 /// The most passes measured in a frame.
-const SPANS: usize = 128;
+const SPANS: usize = 256;
 /// Frames on their way through the card at a time.
 const FRAMES: usize = 4;
 /// Bytes of a time.
@@ -181,12 +181,13 @@ impl Timers {
         }
     }
 
-    fn open(&self, name: &'static str, within: bool) -> Option<(usize, u32)> {
+    fn open(&self, name: &'static str) -> Option<(usize, u32)> {
         let mut spans = self.spans.borrow_mut();
         let spans = spans.as_mut()?;
         if spans.len() >= SPANS {
             return None;
         }
+        let within = spans.iter().any(|span| span.last.is_none());
         let first = spans.len() as u32 * 2;
         spans.push(Span {
             name,
@@ -204,10 +205,10 @@ impl Timers {
         span.last
     }
 
-    /// Begins to measure what is recorded from here on, outside of a pass.
+    /// Begins to measure what is recorded from here on, outside of a pass. What is begun before another one has ended is a part of it.
     pub fn start(&self, encoder: &mut wgpu::CommandEncoder, name: &'static str) -> Mark {
         let Some(clock) = &self.clock else { return Mark(None) };
-        let Some((span, query)) = self.open(name, false) else {
+        let Some((span, query)) = self.open(name) else {
             return Mark(None);
         };
         clock.read(encoder, query);
@@ -226,7 +227,7 @@ impl Timers {
         let Some(clock) = self.clock.as_ref().filter(|clock| clock.within) else {
             return Mark(None);
         };
-        let Some((span, query)) = self.open(name, true) else {
+        let Some((span, query)) = self.open(name) else {
             return Mark(None);
         };
         pass.write_timestamp(&clock.set, query);
