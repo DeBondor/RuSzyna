@@ -18,7 +18,8 @@ const FAR: f64 = 1e9;
 /// What covers more cells than that is looked at wherever one looks.
 const MOST_CELLS: i64 = 4096;
 
-type Key = (i64, i64);
+/// A cell: its column and its row.
+pub(crate) type Key = (i64, i64);
 
 fn cell(x: f64) -> i64 {
     let section = (x / SECTION + HALF_WORLD).floor();
@@ -33,6 +34,24 @@ pub(crate) fn is_place(point: DVec3) -> bool {
     point.x.abs() < FAR && point.z.abs() < FAR
 }
 
+/// The cell of a point which is a place.
+pub(crate) fn key(point: DVec3) -> Key {
+    (cell(point.x), cell(point.z))
+}
+
+/// The cells of the section a point is in, in the order of the original, and where their middles are.
+pub(crate) fn of_section(point: DVec3) -> impl Iterator<Item = (Key, DVec3)> {
+    let first = |key: i64| key.div_euclid(4) * 4;
+    let middle = |key: i64| (key as f64 / 4.0 - HALF_WORLD) * SECTION + CELL / 2.0;
+    let place = is_place(point).then(|| (first(cell(point.x)), first(cell(point.z))));
+    place.into_iter().flat_map(move |(column, row)| {
+        (row..row + 4).flat_map(move |row| {
+            (column..column + 4)
+                .map(move |column| ((column, row), DVec3::new(middle(column), 0.0, middle(row))))
+        })
+    })
+}
+
 /// Numbers of things by the cells they are in.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Cells {
@@ -44,7 +63,7 @@ impl Cells {
     /// Puts a thing into the cell of a point. One put there twice in a row is there once.
     pub fn insert(&mut self, item: u32, point: DVec3) {
         if is_place(point) {
-            let cell = self.cells.entry((cell(point.x), cell(point.z))).or_default();
+            let cell = self.cells.entry(key(point)).or_default();
             if cell.last() != Some(&item) {
                 cell.push(item);
             }
@@ -96,7 +115,12 @@ impl Cells {
         if !is_place(point) {
             return &[];
         }
-        (self.cells.get(&(cell(point.x), cell(point.z)))).map_or(&[], Vec::as_slice)
+        self.of(key(point))
+    }
+
+    /// What is in a cell, in the order it was put there.
+    pub fn of(&self, cell: Key) -> &[u32] {
+        self.cells.get(&cell).map_or(&[], Vec::as_slice)
     }
 
     /// What is in the cells within a distance of a point, each once, in the order of the numbers.
@@ -148,6 +172,17 @@ mod tests {
         }
         // so near zero that it rounds into the section on the other side
         assert_eq!(cell(-1e-15), 1000);
+    }
+
+    #[test]
+    fn the_cells_of_a_section() {
+        let point = DVec3::new(-10.0, 300.0, 1400.0);
+        let cells: Vec<_> = of_section(point).collect();
+        assert_eq!(cells.len(), 16);
+        assert_eq!(cells[0], ((996, 1004), DVec3::new(-875.0, 0.0, 1125.0)));
+        assert_eq!(cells[1].0, (997, 1004));
+        assert_eq!(cells[7], (key(point), DVec3::new(-125.0, 0.0, 1375.0)));
+        assert_eq!(of_section(DVec3::NAN).count(), 0);
     }
 
     #[test]
