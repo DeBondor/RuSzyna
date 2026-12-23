@@ -5,6 +5,13 @@ the content of a MaSzyna installation the player already has. It has its own nam
 Read `docs/PLAN.md` for what it is to become, and the documentation at the top of `crates/rsz-core/src/lib.rs` for units
 and frames.
 
+## Interrupted work: read this first
+
+On 23 December 2026 at 03:20 all agents were cut off. If `D:/ruszyna-target/handover/` has a file with the name of your task, somebody
+worked on exactly your task for one or two hours and most of it is done. Read that file first, all of it, then `git log` and the files
+you own. **Go on from there; do not start again and do not read again what the summary already tells.** Compile, run the tests, compare
+with your task, finish what is missing, and report on the whole of the work, not only on your part of it.
+
 ## Sources and licences
 
 - The C++ to port from is in `$RSZ_CPP_DIR` (`D:\maszyna-rust-plan\research\maszyna-staging`), **read only**. Paths in this
