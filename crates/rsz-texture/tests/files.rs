@@ -682,11 +682,11 @@ proptest! {
     fn headers_of_the_others(
         head in prop::collection::vec(any::<u8>(), 18),
         kind in prop::sample::select(vec![1u8, 2, 3, 9, 10, 11]),
-        bits in prop::sample::select(vec![8u8, 15, 16, 24, 32]),
+        bits in prop::sample::select(vec![4u8, 8, 8, 15, 16, 24, 32]),
         size in (0u8..40, 0u8..40),
         bitmap in any::<bool>(),
         header in prop::sample::select(vec![12u32, 40, 56, 108, 124]),
-        compression in prop::sample::select(vec![0u32, 0, 3]),
+        compression in prop::sample::select(vec![0u32, 0, 1, 2, 3]),
         data in prop::collection::vec(any::<u8>(), 0..6000),
         options in options(),
     ) {

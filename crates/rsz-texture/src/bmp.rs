@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Bitmaps, read as stb_image does it (stb/stb_image.h, which the original uses): most of the bmp files of the game are
-//! the small pictures of vehicles, and other readers treat the alpha of 32 bit files in another way.
+//! the small pictures of vehicles, and other readers treat the alpha of 32 bit files in another way. Run length encoding,
+//! which it doesn't know, is read too.
 
 use crate::error::{Error, Warning};
 use crate::format::Container;
@@ -28,6 +29,8 @@ pub(crate) struct Header {
 enum Texels {
     /// Indices of 1, 4 or 8 bits.
     Palette(u32),
+    /// Indices of 4 or 8 bits, packed by run length.
+    Packed(u32),
     Direct(Layout, u32),
 }
 
@@ -78,7 +81,7 @@ impl Header {
         }
         let mut header_end = 14 + size;
         let masks = match (compression, bits) {
-            (0, 1 | 4 | 8) => None,
+            (0, 1 | 4 | 8) | (1, 8) | (2, 4) => None,
             (0, 16) => Some([0x7c00, 0x3e0, 0x1f, 0]),
             (0, 24) => Some([0xff_0000, 0xff00, 0xff, 0]),
             (0, 32) => Some([0xff_0000, 0xff00, 0xff, 0xff00_0000]),
@@ -89,8 +92,7 @@ impl Header {
                 let alpha = if size >= 56 { long(66)? } else { 0 };
                 Some([long(54)?, long(58)?, long(62)?, alpha])
             }
-            (1 | 2, _) => return Err(unsupported("run length encoding")),
-            (0 | 3, _) => return Err(broken(format!("{bits} bits a texel"))),
+            (0..=3, _) => return Err(broken(format!("{bits} bits a texel"))),
             (other, _) => return Err(unsupported(&format!("compression {other}"))),
         };
         if offset < header_end {
@@ -99,6 +101,7 @@ impl Header {
             )));
         }
         let texels = match masks {
+            None if compression != 0 => Texels::Packed(bits),
             None => Texels::Palette(bits),
             Some(masks) => Texels::Direct(Layout::new(bits, masks).map_err(broken)?, bits),
         };
@@ -112,6 +115,21 @@ impl Header {
         })
     }
 
+    fn palette(&self, file: &[u8], bits: u32) -> Result<Vec<[u8; 4]>, Error> {
+        let (start, entry) = self.palette;
+        let palette: Vec<[u8; 4]> = file
+            .get(start..self.offset)
+            .unwrap_or_default()
+            .chunks_exact(entry)
+            .take(1 << bits)
+            .map(|entry| [entry[2], entry[1], entry[0], 255])
+            .collect();
+        if palette.is_empty() {
+            return Err(broken("no palette"));
+        }
+        Ok(palette)
+    }
+
     pub fn info(&self) -> PlainInfo {
         let has_alpha = matches!(&self.texels, Texels::Direct(layout, _) if layout.has_alpha());
         PlainInfo {
@@ -122,12 +140,103 @@ impl Header {
     }
 }
 
+fn colour(palette: &[[u8; 4]], index: u32) -> [u8; 4] {
+    palette.get(index as usize).copied().unwrap_or([0, 0, 0, 255])
+}
+
+/// Reads texels packed by run length. What is jumped over has the first colour of the palette, as on the screens of old.
+fn read_packed(file: &[u8], header: &Header, bits: u32, warnings: &mut Vec<Warning>) -> Result<Image, Error> {
+    let palette = header.palette(file, bits)?;
+    let mut data = file.get(header.offset..).unwrap_or_default();
+    let (width, height) = (header.width as usize, header.height as usize);
+    let count = u64::from(header.width) * u64::from(header.height);
+    // two bytes make 255 texels at the most
+    check_held(
+        header.width,
+        header.height,
+        count,
+        (data.len() as u64 / 2).saturating_mul(255),
+    )?;
+    let mut rgba = colour(&palette, 0).repeat(width * height);
+    let (mut x, mut y) = (0usize, 0usize);
+    let mut ended = false;
+    // rows and columns beyond the picture are passed over
+    let mut put = |x: usize, y: usize, index: u8| {
+        if x < width && y < height {
+            let at = (y * width + x) * 4;
+            rgba[at..at + 4].copy_from_slice(&colour(&palette, index.into()));
+        }
+    };
+    let half = |bytes: &[u8], at: usize| {
+        if bits == 8 {
+            bytes[at]
+        } else {
+            // the first texel in the higher half of the byte
+            bytes[at / 2] >> (4 * (1 - at % 2)) & 15
+        }
+    };
+    while y < height
+        && let Some((&[run, value], rest)) = data.split_first_chunk::<2>()
+    {
+        data = rest;
+        match (run, value) {
+            (0, 0) => (x, y) = (0, y + 1),
+            (0, 1) => {
+                ended = true;
+                break;
+            }
+            (0, 2) => {
+                let Some((&[right, up], rest)) = data.split_first_chunk::<2>() else {
+                    break;
+                };
+                data = rest;
+                (x, y) = (x + usize::from(right), y + usize::from(up));
+            }
+            (0, length) => {
+                // texels as they are, filled up to a whole word
+                let length = usize::from(length);
+                let bytes = (length * bits as usize).div_ceil(8);
+                let Some(texels) = data.get(..bytes) else {
+                    break;
+                };
+                for at in 0..length {
+                    put(x + at, y, half(texels, at));
+                }
+                x += length;
+                data = data.get(bytes.next_multiple_of(2)..).unwrap_or_default();
+            }
+            (run, value) => {
+                let pair = [value];
+                for at in 0..usize::from(run) {
+                    put(x + at, y, if bits == 8 { value } else { half(&pair, at % 2) });
+                }
+                x += usize::from(run);
+            }
+        }
+    }
+    if !ended && y < height && !(y + 1 == height && x >= width) {
+        warnings.push(Warning::TexelsMissing {
+            needed: count,
+            found: (y * width + x.min(width)) as u64,
+        });
+    }
+    if header.top_first {
+        flip_rows(&mut rgba, width * 4);
+    }
+    Ok(Image {
+        width: header.width,
+        height: header.height,
+        rgba,
+    })
+}
+
 /// Reads the texels, the bottom row first. The size has been checked against the limits.
 pub(crate) fn read(file: &[u8], warnings: &mut Vec<Warning>) -> Result<Image, Error> {
     let header = Header::parse(file)?;
     let (width, height) = (header.width, header.height);
     let bits = match &header.texels {
         Texels::Palette(bits) | Texels::Direct(_, bits) => *bits,
+        Texels::Packed(bits) => return read_packed(file, &header, *bits, warnings),
     };
     let row = (u64::from(width) * u64::from(bits)).div_ceil(8);
     // rows are padded to four bytes, though not always the last one
@@ -157,17 +266,7 @@ pub(crate) fn read(file: &[u8], warnings: &mut Vec<Warning>) -> Result<Image, Er
             }
         }
         Texels::Palette(bits) => {
-            let (start, entry) = header.palette;
-            let palette: Vec<[u8; 4]> = file
-                .get(start..header.offset)
-                .unwrap_or_default()
-                .chunks_exact(entry)
-                .take(1 << bits)
-                .map(|entry| [entry[2], entry[1], entry[0], 255])
-                .collect();
-            if palette.is_empty() {
-                return Err(broken("no palette"));
-            }
+            let palette = header.palette(file, *bits)?;
             for (index, line) in rows.enumerate() {
                 let indices = line.iter().flat_map(|&byte| {
                     // the first texel in the highest bits
@@ -175,11 +274,13 @@ pub(crate) fn read(file: &[u8], warnings: &mut Vec<Warning>) -> Result<Image, Er
                         .map(move |texel| u32::from(byte) >> (8 - bits * (texel + 1)) & ((1 << bits) - 1))
                 });
                 for index in indices.take(width as usize) {
-                    rgba.extend(palette.get(index as usize).copied().unwrap_or([0, 0, 0, 255]));
+                    rgba.extend(colour(&palette, index));
                 }
                 rgba.resize((index + 1) * width as usize * 4, 0);
             }
         }
+        // read above
+        Texels::Packed(_) => {}
     }
     rgba.resize(size, 0);
     if (data.len() as u64) < needed {
@@ -283,6 +384,25 @@ mod tests {
     }
 
     #[test]
+    fn run_lengths() {
+        let palette = [10, 20, 30, 0, 40, 50, 60, 0];
+        let (a, b) = ([30, 20, 10, 255], [60, 50, 40, 255]);
+        // three of b; the next row: a, b, a as they are, with a byte to fill up; the end
+        let data = [3, 1, 0, 0, 0, 3, 0, 1, 0, 0, 0, 1];
+        assert_eq!(texels(&file(3, 2, 8, 1, &palette, &data)), [b, b, b, a, b, a]);
+        // one to the right and one up, then more than the row holds
+        let data = [0, 2, 1, 1, 9, 1, 0, 0];
+        assert_eq!(texels(&file(3, 2, 8, 1, &palette, &data)), [a, a, a, a, b, b]);
+        // halves of bytes, in turn
+        let data = [3, 0x10, 0, 0, 0, 3, 0x01, 0x10, 0, 1];
+        assert_eq!(texels(&file(3, 2, 4, 2, &palette, &data)), [b, a, b, a, b, b]);
+        let mut warnings = Vec::new();
+        read(&file(4, 4, 8, 1, &palette, &[4, 1, 0, 0]), &mut warnings).unwrap();
+        assert_eq!(warnings, [Warning::TexelsMissing { needed: 16, found: 4 }]);
+        assert!(read(&file(9999, 9999, 8, 1, &palette, &[4, 1, 0, 0]), &mut warnings).is_err());
+    }
+
+    #[test]
     fn the_old_header() {
         let mut old = b"BM".to_vec();
         old.extend([0; 8]);
@@ -298,7 +418,7 @@ mod tests {
     #[test]
     fn faults() {
         let parse = |file: &[u8]| Header::parse(file).map(|_| ()).unwrap_err().to_string();
-        assert!(parse(&file(1, 1, 8, 1, &[], &[])).contains("run length"));
+        assert!(parse(&file(1, 1, 8, 2, &[], &[])).contains("8 bits"));
         assert!(parse(&file(1, 1, 24, 3, &[0; 12], &[])).contains("24 bits"));
         assert!(parse(&file(0, 1, 24, 0, &[], &[])).contains("0x1"));
         assert!(parse(&file(i32::MIN, i32::MIN, 24, 0, &[], &[])).contains("2147483648"));

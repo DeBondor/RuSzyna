@@ -287,7 +287,7 @@ fn files_which_cannot_be_taken() {
     assert!(broken(|file| file.depth = 4).contains("volume"));
     assert!(broken(|file| file.height = 0).contains("16x0"));
     assert!(broken(|file| file.shift = 1000).contains("past the end"));
-    assert!(broken(|file| file.shift = u64::MAX - 100).contains("past the end"));
+    assert!(broken(|file| file.shift = u64::MAX - 1000).contains("past the end"));
     assert!(broken(|file| file.levels[1].truncate(32)).contains("need 64 bytes"));
     // a packed level of another size than that of its texels
     assert!(broken(|file| (file.scheme, file.unpacked) = (2, vec![256, 64, 32])).contains("need 16 bytes"));
