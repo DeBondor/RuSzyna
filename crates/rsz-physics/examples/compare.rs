@@ -11,6 +11,7 @@
 //!   --not-compared       the columns of the original nobody here has a value for
 //!   --write-random <folder> <seed> <seconds>
 //!                        writes a scenario made by dice for every vehicle of the installation there, and does nothing else
+//!   --alone              without the original, by the text of the scenarios alone: to look at the values of --dump
 //!   --more               with the operations tools/cpp-reference hasn't got too
 //!   --dump <column>...   these values of ours in every frame, as a table; the last option before `--` and the scenarios
 //! ```
@@ -27,6 +28,7 @@ use rayon::prelude::*;
 use rsz_physics::rig::Rig;
 use support::columns::{self, Column};
 use support::replay::{Options, Outcome, replay};
+use support::scenario::Scenario;
 use support::{folder, random, summary, vehicles};
 
 /// How many partings are told.
@@ -42,6 +44,7 @@ struct Arguments {
     dump: Vec<String>,
     random: Option<(PathBuf, u64, f64)>,
     more: bool,
+    alone: bool,
     scenarios: Vec<PathBuf>,
 }
 
@@ -70,6 +73,7 @@ fn arguments() -> Result<Arguments, String> {
                 read.random = Some((folder, seed, seconds));
             }
             "--more" => read.more = true,
+            "--alone" => read.alone = true,
             "--dump" => {
                 while let Some(column) = words.next_if(|word| !word.starts_with("--")) {
                     read.dump.push(column);
@@ -85,21 +89,37 @@ fn arguments() -> Result<Arguments, String> {
     Ok(read)
 }
 
+/// The columns named, in the order they are named in.
+fn wanted(given: &Arguments) -> Vec<Column> {
+    let all = columns::all();
+    let column = |wanted: &String| all.iter().find(|(name, _)| name == wanted).copied();
+    given.dump.iter().filter_map(column).collect()
+}
+
+/// Prints the values of every vehicle.
+fn dump(frame: u64, rig: &Rig, wanted: &[Column]) {
+    for vehicle in rig.fleet.vehicles() {
+        let values: Vec<String> = wanted
+            .iter()
+            .map(|(_, value)| value(vehicle).double().to_string())
+            .collect();
+        println!("{frame},{},{}", vehicle.name(), values.join(","));
+    }
+}
+
+fn run_alone(scenario: &Path, given: &Arguments, installation: &Path) -> Result<(), String> {
+    let wanted = wanted(given);
+    let look = |frame: u64, rig: &mut Rig| {
+        dump(frame, rig, &wanted);
+        Ok(())
+    };
+    Scenario::read(scenario)?.run(installation, look).map(|_| ())
+}
+
 fn run(scenario: &Path, given: &Arguments, installation: &Path, results: &Path) -> Result<Outcome, String> {
     let name = scenario.file_stem().ok_or("a scenario without a name")?;
-    let wanted: Vec<Column> = columns::all()
-        .into_iter()
-        .filter(|(name, _)| given.dump.iter().any(|wanted| wanted == name))
-        .collect();
-    let watch = |frame: u64, rig: &Rig| {
-        for vehicle in rig.fleet.vehicles() {
-            let values: Vec<String> = wanted
-                .iter()
-                .map(|(_, value)| value(vehicle).double().to_string())
-                .collect();
-            println!("{frame},{},{}", vehicle.name(), values.join(","));
-        }
-    };
+    let wanted = wanted(given);
+    let watch = |frame: u64, rig: &Rig| dump(frame, rig, &wanted);
     let options = Options {
         installation,
         share: given.share,
@@ -183,6 +203,15 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if let (Some(installation), true) = (folder("RSZ_MASZYNA_DIR"), given.alone) {
+        for scenario in &given.scenarios {
+            if let Err(error) = run_alone(scenario, &given, &installation) {
+                eprintln!("{}: {error}", scenario.display());
+                return ExitCode::FAILURE;
+            }
+        }
+        return ExitCode::SUCCESS;
     }
     let (Some(installation), Some(results)) = (folder("RSZ_MASZYNA_DIR"), given.results.clone()) else {
         eprintln!("nothing to compare with: set RSZ_MASZYNA_DIR, and RSZ_REF_PHYSICS or --results");

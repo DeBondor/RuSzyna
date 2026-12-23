@@ -71,7 +71,7 @@ fn run(text: &str, installation: &std::path::Path, columns: &[Column]) -> Result
     Scenario::parse(text)?.run(installation, look)
 }
 
-fn every_vehicle(seeds: std::ops::Range<u64>) {
+fn every_vehicle(seeds: u64) {
     let Some(installation) = folder("RSZ_MASZYNA_DIR") else {
         println!("SKIPPED: RSZ_MASZYNA_DIR isn't set");
         return;
@@ -79,7 +79,7 @@ fn every_vehicle(seeds: std::ops::Range<u64>) {
     let kinds = vehicles(&installation);
     assert!(kinds.len() > 100, "only {} vehicles", kinds.len());
     let columns = columns::all();
-    let runs: Vec<(u64, usize)> = seeds
+    let runs: Vec<(u64, usize)> = (1..=seeds)
         .flat_map(|seed| (0..kinds.len()).map(move |first| (seed, first)))
         .collect();
     let results: Vec<_> = runs
@@ -111,11 +111,15 @@ fn every_vehicle(seeds: std::ops::Range<u64>) {
     for (count, first) in wrong.values() {
         println!("  {count} times: {first}");
     }
+    let all = results.iter().filter_map(|result| result.as_ref().err());
+    all.take(40).for_each(|error| println!("    {error}"));
     assert!(wrong.is_empty(), "{} kinds of faults", wrong.len());
 }
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn every_vehicle_with_its_switches_worked_at_random() {
-    every_vehicle(1..3);
+    // more of them for a longer look: RSZ_RANDOM_SEEDS=100
+    let seeds = std::env::var("RSZ_RANDOM_SEEDS").ok().and_then(|count| count.parse().ok());
+    every_vehicle(seeds.unwrap_or(2));
 }
