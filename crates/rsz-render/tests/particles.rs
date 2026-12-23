@@ -13,10 +13,15 @@ use rsz_render::*;
 
 const STEP: f32 = 1.0 / 30.0;
 
-/// Plain settings with all that flies.
+/// Plain settings with all that flies, the other effects doing as little as they can.
 fn airy() -> Settings {
+    let low = Settings::of(Quality::Low);
     Settings {
         particles: ParticleSettings::default(),
+        sky_volume: low.sky_volume,
+        nature: low.nature,
+        lamp_effects: low.lamp_effects,
+        windscreen: low.windscreen,
         ..plain_settings()
     }
 }

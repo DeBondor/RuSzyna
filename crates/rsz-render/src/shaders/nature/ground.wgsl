@@ -327,7 +327,8 @@ fn land(in: Land, cuts: bool) -> Shaded {
     s.normal = normalize(mix(s.normal, up, field.cover));
     s.albedo = albedo;
     s.highlight = 1.0 - field.cover;
-    s.occlusion = 1.0 - 0.45 * field.under;
+    // the blades of a field shade each other, seen from afar too
+    s.occlusion = (1.0 - 0.45 * field.under) * (1.0 - 0.2 * field.cover);
     s.reflectivity = reflectivity / total * (1.0 - field.cover);
     s.specularity = mix(specularity / total, 0.2, field.cover);
     s.roughness = clamp(mix(roughness / total, 0.8, field.cover), 0.0, 1.0);

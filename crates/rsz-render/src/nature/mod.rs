@@ -21,9 +21,7 @@ use glam::Vec4;
 pub use classic::{CLASSIC_SIDE, ClassicGrass, ClassicSquare, ClassicTriangle, Clumps, clump_of};
 pub use kinds::{GrassKind, Plant, Season};
 pub use press::Pusher;
-pub use tiles::{
-    BadGround, Ground, GroundLayer, GroundTile, MOST_CELLS, MOST_KINDS, MOST_LAYERS, Strip,
-};
+pub use tiles::{BadGround, Ground, GroundLayer, GroundTile, MOST_CELLS, MOST_KINDS, MOST_LAYERS, Strip};
 pub use tracks::{MOST_PASSINGS, PassingEnd, TrackPassing};
 pub use wind::{Sway, is_tree};
 
@@ -302,7 +300,9 @@ impl Effect for Nature {
         self.wind.step(look.frame.weather.wind, look.elapsed, look.cut);
         self.cache.update(gpu, input.tiles, camera, look.number, look.cut);
 
-        let season = input.season.unwrap_or_else(|| Season::of(look.frame.sky.moment.year_day() as f32));
+        let season = input
+            .season
+            .unwrap_or_else(|| Season::of(look.frame.sky.moment.year_day() as f32));
         let grass = Reach::of_grass(settings.grass_distance, settings.grass_reach);
         // without blades the ground shows its grass from the camera on
         let grass = if settings.grass {
@@ -331,19 +331,19 @@ impl Effect for Nature {
                 kinds: input.kinds,
                 season,
                 reaches: &reaches,
-                more: if settings.grass { settings.grass_density } else { 1.0 },
+                more: if settings.grass {
+                    settings.grass_density
+                } else {
+                    1.0
+                },
                 crops: settings.crops,
             };
             relief.prepare(work, &mut self.cache, &far);
             work.timers.stop(work.encoder, mark);
         }
         if let Some(meadow) = &mut self.meadow {
-            let grows = !input.kinds.is_empty()
-                && self
-                    .cache
-                    .tiles
-                    .values()
-                    .any(|tile| !tile.patches.is_empty());
+            let grows =
+                !input.kinds.is_empty() && self.cache.tiles.values().any(|tile| !tile.patches.is_empty());
             if grows {
                 if settings.pressing && (self.press.is_some() || !input.pushers.is_empty()) {
                     let mark = work.timers.start(work.encoder, "nature: press");
@@ -372,12 +372,19 @@ impl Effect for Nature {
         }
         if let Some(shared) = &mut self.shared {
             let [(wind, turns), (last_wind, last_turns)] = self.wind.of_trees();
-            let passings = if settings.track_passing { input.passings } else { &[] };
+            let passings = if settings.track_passing {
+                input.passings
+            } else {
+                &[]
+            };
             if !passings.is_empty() && shared.tracks.is_none() {
                 shared.tracks = Some(tracks::shelf(gpu, settings.layer_side.min(1024)));
             }
             let tracks = tracks::numbers(passings, camera, |material| {
-                let place = shared.tracks.as_mut().map_or(0, |shelf| shelf.place(gpu, material));
+                let place = shared
+                    .tracks
+                    .as_mut()
+                    .map_or(0, |shelf| shelf.place(gpu, material));
                 place * 2
             });
             if let Some(shelf) = &mut shared.tracks {

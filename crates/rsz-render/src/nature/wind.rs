@@ -47,7 +47,11 @@ impl MaterialDesc {
     #[must_use]
     pub fn swaying(mut self, sway: &Sway) -> Self {
         let sane = |value: f32, low: f32, high: f32| {
-            if value.is_finite() { value.clamp(low, high) } else { low }
+            if value.is_finite() {
+                value.clamp(low, high)
+            } else {
+                low
+            }
         };
         let height = sane(sway.height, 1.0, 60.0);
         let stiff = sane(sway.stiffness, 0.2, 10.0);
@@ -66,12 +70,19 @@ impl MaterialDesc {
 /// says it otherwise.
 pub fn is_tree(name: &str) -> bool {
     const WORDS: [&str; 20] = [
-        "tree", "trees", "drzew", "forest", "treegenx", "brzoz", "sosn", "swierk", "dab", "deby", "topol", "wierzb", "lipa", "klon", "bush",
-        "krzak", "krzew", "jodl", "buk", "olch",
+        "tree", "trees", "drzew", "forest", "treegenx", "brzoz", "sosn", "swierk", "dab", "deby", "topol",
+        "wierzb", "lipa", "klon", "bush", "krzak", "krzew", "jodl", "buk", "olch",
     ];
     let name = name.to_lowercase();
-    name.split(|c: char| !c.is_alphabetic())
-        .any(|word| WORDS.iter().any(|stem| if stem.len() < 5 { word == *stem } else { word.starts_with(stem) }))
+    name.split(|c: char| !c.is_alphabetic()).any(|word| {
+        WORDS.iter().any(|stem| {
+            if stem.len() < 5 {
+                word == *stem
+            } else {
+                word.starts_with(stem)
+            }
+        })
+    })
 }
 
 /// The wind as it is now and was in the last frame.
@@ -174,7 +185,10 @@ mod tests {
             wind.step(Vec2::new(5.0, -3.0), 0.1, false);
         }
         let carried = wind.carried();
-        assert!((carried.x - 50.0).abs() < 1e-3 && (carried.y - (256.0 - 30.0)).abs() < 1e-3, "{carried}");
+        assert!(
+            (carried.x - 50.0).abs() < 1e-3 && (carried.y - (256.0 - 30.0)).abs() < 1e-3,
+            "{carried}"
+        );
         assert!((carried.z - 49.5).abs() < 1e-3);
         assert!((wind.seconds() - 10.0).abs() < 1e-3 && (wind.last_seconds() - 9.9).abs() < 1e-3);
         wind.step(Vec2::new(5.0, -3.0), 0.1, true);
@@ -186,13 +200,19 @@ mod tests {
     fn a_storm_has_limits_and_calm_air_does_nothing() {
         let mut wind = Wind::default();
         wind.step(Vec2::NAN, 0.1, false);
-        assert_eq!((wind.of_trees()[0].0.z, wind.of_trees()[0].0.w, wind.of_grass().z), (0.0, 0.0, 0.0));
+        assert_eq!(
+            (wind.of_trees()[0].0.z, wind.of_trees()[0].0.w, wind.of_grass().z),
+            (0.0, 0.0, 0.0)
+        );
         wind.step(Vec2::new(0.0, 10.0), 0.1, false);
         let trees = wind.of_trees();
         assert_eq!(trees[0].0, Vec4::new(0.0, 1.0, 1.0, 1.25));
         assert_eq!(trees[1].0.z, 0.0, "it was calm before");
         wind.step(Vec2::new(0.0, 100.0), 0.1, false);
-        assert_eq!((wind.of_trees()[0].0.z, wind.of_trees()[0].0.w), (MOST_BEND, MOST_FLUTTER));
+        assert_eq!(
+            (wind.of_trees()[0].0.z, wind.of_trees()[0].0.w),
+            (MOST_BEND, MOST_FLUTTER)
+        );
     }
 
     #[test]
@@ -225,7 +245,14 @@ mod tests {
         ] {
             assert!(is_tree(name), "{name}");
         }
-        for name in ["models/tory/rozjazd_l60", "dynamic/pkp/et42_v2/112e-a", "street_lamp", "budka", "", "dabrowa_stacja"] {
+        for name in [
+            "models/tory/rozjazd_l60",
+            "dynamic/pkp/et42_v2/112e-a",
+            "street_lamp",
+            "budka",
+            "",
+            "dabrowa_stacja",
+        ] {
             assert!(!is_tree(name), "{name}");
         }
     }

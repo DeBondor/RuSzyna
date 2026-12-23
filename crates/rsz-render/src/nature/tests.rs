@@ -46,7 +46,12 @@ fn higher_levels_do_not_do_less() {
     }
     .checked();
     assert_eq!(
-        (broken.grass_distance, broken.grass_density, broken.layer_side, broken.grass_blades),
+        (
+            broken.grass_distance,
+            broken.grass_density,
+            broken.layer_side,
+            broken.grass_blades
+        ),
         (60.0, 0.0, 1024, 1_000_000)
     );
 }
@@ -57,6 +62,9 @@ fn the_bits_of_the_materials_are_those_of_the_shader() {
     use crate::material::Features;
     let text = crate::shaders::wgsl!("nature/surface");
     for (name, feature) in [("SWAYS", Features::SWAYS), ("PASSES", Features::PASSES)] {
-        assert!(text.contains(&format!("const {name} = {}u;", feature.0)), "{name}");
+        assert!(
+            text.contains(&format!("const {name} = {}u;", feature.0)),
+            "{name}"
+        );
     }
 }

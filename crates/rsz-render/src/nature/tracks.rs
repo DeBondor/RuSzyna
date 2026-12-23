@@ -78,7 +78,9 @@ impl TrackPassing {
         let back = spread.inverse();
         let ends = [0, 1, 2].map(|end| {
             let neighbour = neighbours[end]?;
-            let values = corners.clone().map(|(place, values)| (place, f64::from(values[end])));
+            let values = corners
+                .clone()
+                .map(|(place, values)| (place, f64::from(values[end])));
             let first = values.clone().next()?.1;
             if first > 9_000.0 || !first.is_finite() {
                 return None;
@@ -86,7 +88,9 @@ impl TrackPassing {
             let mutual = first > -50.0;
             let into = |value: f64| if mutual { value } else { -100.0 - value };
             let middle = values.clone().map(|(_, value)| into(value)).sum::<f64>() / count;
-            let slope: DVec3 = values.map(|(place, value)| (place - mean) * (into(value) - middle)).sum();
+            let slope: DVec3 = values
+                .map(|(place, value)| (place - mean) * (into(value) - middle))
+                .sum();
             let way = back * slope;
             let steep = way.length();
             if !steep.is_finite() || steep < 1e-6 {
@@ -107,13 +111,17 @@ impl TrackPassing {
     fn is_sound(&self) -> bool {
         self.number < MOST_PASSINGS
             && self.ends.iter().flatten().all(|end| {
-                end.point.is_finite() && end.inward.is_finite() && end.inward.length_squared() > 1e-12 && end.length > 1e-3
+                end.point.is_finite()
+                    && end.inward.is_finite()
+                    && end.inward.length_squared() > 1e-12
+                    && end.length > 1e-3
             })
     }
 
     fn distance(&self, camera: DVec3) -> f64 {
         let ends = self.ends.iter().flatten();
-        ends.map(|end| end.point.distance(camera)).fold(f64::INFINITY, f64::min)
+        ends.map(|end| end.point.distance(camera))
+            .fold(f64::INFINITY, f64::min)
     }
 
     /// The materials of the neighbours, with how far they are from the camera.
@@ -188,9 +196,7 @@ pub(super) fn numbers(
             Some(end) => {
                 let way = end.inward.normalize() / end.length;
                 EndData {
-                    into: way
-                        .as_vec3()
-                        .extend((camera - end.point).dot(way) as f32),
+                    into: way.as_vec3().extend((camera - end.point).dot(way) as f32),
                     neighbour: Vec4::new(
                         place(end.neighbour) as f32,
                         if end.mutual { 0.0 } else { 1.0 },
@@ -233,7 +239,16 @@ mod tests {
         let camera = DVec3::new(-1.0, 2.0, 103.0);
         let data = numbers(&passings, camera, |material| material.index());
         let place = |number: usize| (data.places[number >> 4][(number >> 2) & 3] >> ((number & 3) * 8)) & 255;
-        assert_eq!((place(4095), place(4094), place(4095 - 63), place(4095 - 64), place(0)), (1, 2, 64, 0, 0));
+        assert_eq!(
+            (
+                place(4095),
+                place(4094),
+                place(4095 - 63),
+                place(4095 - 64),
+                place(0)
+            ),
+            (1, 2, 64, 0, 0)
+        );
         // 3 m into a passing of 5 m at the camera, and nothing at the other ends
         let [first, second, _] = data.passings[0];
         assert!((first.into.w - 0.6).abs() < 1e-6 && (first.into.z - 0.2).abs() < 1e-6);
@@ -251,8 +266,17 @@ mod tests {
         let all = [
             of(1, broken),
             of(5000, end(0.0)),
-            of(2, PassingEnd { length: f64::NAN, ..end(0.0) }),
-            TrackPassing { number: 3, ends: [None; 3] },
+            of(
+                2,
+                PassingEnd {
+                    length: f64::NAN,
+                    ..end(0.0)
+                },
+            ),
+            TrackPassing {
+                number: 3,
+                ends: [None; 3],
+            },
         ];
         let data = numbers(&all, DVec3::ZERO, |_| 0);
         assert!(data.places.iter().flatten().all(|word| *word == 0));
@@ -268,18 +292,23 @@ mod tests {
         let corners: Vec<(DVec3, [f32; 3])> = (0..10)
             .flat_map(|step| {
                 [-2.0, -1.5, 1.5, 2.0].map(|side: f64| {
-                    let place = point + inward * f64::from(step) * 3.0 + across * side - DVec3::Y * (side.abs() - 1.5) * 0.4;
+                    let place = point + inward * f64::from(step) * 3.0 + across * side
+                        - DVec3::Y * (side.abs() - 1.5) * 0.4;
                     let into = (place - point).dot(inward) as f32;
                     (place, [into / 6.0, -100.0 - into / 4.0, 10_000.0])
                 })
             })
             .collect();
         let neighbours = [Some(MaterialId(1)), Some(MaterialId(2)), Some(MaterialId(3))];
-        let found = TrackPassing::of_values(9, corners.iter().copied(), neighbours).expect("it passes at two ends");
+        let found =
+            TrackPassing::of_values(9, corners.iter().copied(), neighbours).expect("it passes at two ends");
         let [Some(first), Some(second), None] = found.ends else {
             panic!("{found:?}")
         };
-        assert!((first.length - 6.0).abs() < 1e-3 && (second.length - 4.0).abs() < 1e-3, "{found:?}");
+        assert!(
+            (first.length - 6.0).abs() < 1e-3 && (second.length - 4.0).abs() < 1e-3,
+            "{found:?}"
+        );
         assert!(first.mutual && !second.mutual);
         for (place, values) in &corners {
             let into = (*place - first.point).dot(first.inward) / first.length;

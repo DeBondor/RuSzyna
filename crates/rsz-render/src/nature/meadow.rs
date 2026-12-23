@@ -32,8 +32,11 @@ pub(super) const SOW: Program = Program::new(
     Base::None,
     &[wgsl!("nature/gust"), wgsl!("nature/plants"), wgsl!("nature/sow")],
 );
-pub(super) const BLADES: Program =
-    Program::new("blades", Base::Lit, &[wgsl!("nature/plants"), wgsl!("nature/blade")]);
+pub(super) const BLADES: Program = Program::new(
+    "blades",
+    Base::Lit,
+    &[wgsl!("nature/plants"), wgsl!("nature/blade")],
+);
 
 /// The most kinds of plants in a scenery.
 pub(super) const KINDS: usize = 64;
@@ -286,7 +289,11 @@ pub(super) fn within(cache: &Cache, sorts: &Sorts<'_>, camera: DVec3, most: u32)
     }
     let shares = around.map(|sectors| {
         let seen = (0..SECTORS)
-            .map(|first| (0..IN_VIEW).map(|next| sectors[(first + next) % SECTORS]).sum::<f32>())
+            .map(|first| {
+                (0..IN_VIEW)
+                    .map(|next| sectors[(first + next) % SECTORS])
+                    .sum::<f32>()
+            })
             .fold(0.0, f32::max);
         (most as f32 / seen.max(1.0)).min(1.0)
     });
@@ -370,8 +377,11 @@ fn plan<'t>(
             continue;
         }
         patches.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let kinds: [u32; MOST_KINDS] =
-            std::array::from_fn(|slot| tile.kinds.get(slot).map_or(0, |&kind| u32::from(kind).min(KINDS as u32 - 1)));
+        let kinds: [u32; MOST_KINDS] = std::array::from_fn(|slot| {
+            tile.kinds
+                .get(slot)
+                .map_or(0, |&kind| u32::from(kind).min(KINDS as u32 - 1))
+        });
         let bound = mixture.bound;
         let data = SquareData {
             corner,
@@ -454,7 +464,10 @@ fn rooms(plants: u32, listed: &[f32; LISTS]) -> [[u32; 2]; LISTS] {
     let share = ((plants - SPARE * LISTS as u32) as f32 / wanted).min(1.0);
     let mut first = 0;
     listed.map(|plants| {
-        let room = [first, (plants * share) as u32 + if plants > 0.0 { SPARE } else { 0 }];
+        let room = [
+            first,
+            (plants * share) as u32 + if plants > 0.0 { SPARE } else { 0 },
+        ];
         first += room[1];
         room
     })
@@ -704,7 +717,13 @@ impl Meadow {
     }
 
     /// Sows the grass of the frame.
-    pub fn sow(&mut self, work: &mut Work<'_, '_>, cache: &mut Cache, sorts: &Sorts<'_>, weather: &Weather<'_>) {
+    pub fn sow(
+        &mut self,
+        work: &mut Work<'_, '_>,
+        cache: &mut Cache,
+        sorts: &Sorts<'_>,
+        weather: &Weather<'_>,
+    ) {
         self.sown = false;
         let look = work.scene.look;
         let (gpu, camera) = (look.gpu, look.camera.position);
@@ -775,8 +794,8 @@ impl Meadow {
         let [now, last] = [0, 1].map(|index| maps.map_or(&self.no_press, |maps| maps[index]));
         fn whole(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
             wgpu::BindGroupEntry {
-            binding,
-            resource: buffer.as_entire_binding(),
+                binding,
+                resource: buffer.as_entire_binding(),
             }
         }
         let frame_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -807,7 +826,10 @@ impl Meadow {
         pass.set_pipeline(&pipelines.sow);
         pass.set_bind_group(0, &frame_group, &[]);
         for (index, square) in plan.squares.iter().enumerate() {
-            let group = cache.tiles.get(&square.id).and_then(|tile| tile.grass_group.as_ref());
+            let group = cache
+                .tiles
+                .get(&square.id)
+                .and_then(|tile| tile.grass_group.as_ref());
             if let Some((_, group)) = group {
                 pass.set_bind_group(1, group, &[(index * SLOT) as u32]);
                 pass.dispatch_workgroups(square.jobs as u32, 1, 1);
@@ -870,7 +892,9 @@ impl Meadow {
                 },
             ];
             let views = grounds.iter().zip(5..);
-            entries.extend(views.map(|(ground, binding)| picture(binding, ground.map_or(&self.grey, |it| it.1))));
+            entries.extend(
+                views.map(|(ground, binding)| picture(binding, ground.map_or(&self.grey, |it| it.1))),
+            );
             let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("square of grass"),
                 layout: &self.square_layout,
@@ -906,7 +930,11 @@ impl Meadow {
 
     /// The same into the early depth.
     pub fn depth(&self, pass: &mut wgpu::RenderPass<'_>) {
-        if let Some(early) = self.pipelines.as_ref().and_then(|pipelines| pipelines.early.as_ref()) {
+        if let Some(early) = self
+            .pipelines
+            .as_ref()
+            .and_then(|pipelines| pipelines.early.as_ref())
+        {
             self.draw(pass, early, &[0, 3, 5, 1, 4, 6, 2]);
         }
     }
@@ -1018,7 +1046,10 @@ mod tests {
         assert_eq!([0, 1, 2].map(corners), [Some(7), Some(5), Some(3)]);
         // the stalk, the ear in pairs, a pair for the awns, and the tip; or five cards of four corners
         assert_eq!([3, 5].map(corners), [Some(8 + 9), Some(8 + 20)]);
-        assert_eq!(ranges.iter().map(|range| range.1).sum::<u32>() as usize, indices.len());
+        assert_eq!(
+            ranges.iter().map(|range| range.1).sum::<u32>() as usize,
+            indices.len()
+        );
     }
 
     #[test]
@@ -1068,7 +1099,12 @@ mod tests {
         };
         let from = |height: f64, more: f32, frustum: &Frustum| {
             let camera = DVec3::new(0.0, height, 0.0);
-            plan(cache.tiles.iter().map(|(id, tile)| (*id, tile)), &sorts(more), camera, frustum)
+            plan(
+                cache.tiles.iter().map(|(id, tile)| (*id, tile)),
+                &sorts(more),
+                camera,
+                frustum,
+            )
         };
         let near = from(6.0, 1.0, &all());
         // 90 plants on a square metre, thinned out from 6 m on: some 65 000 up to 40 m, and what the patches have too much
@@ -1076,15 +1112,27 @@ mod tests {
         assert_eq!(near.squares.len(), 1);
         let sown: u32 = near.patches.iter().map(|patch| patch.count).sum();
         assert_eq!(sown, near.looked_at);
-        assert_eq!(near.jobs.len() as u32, near.patches.iter().map(|patch| patch.count.div_ceil(64)).sum::<u32>());
+        assert_eq!(
+            near.jobs.len() as u32,
+            near.patches
+                .iter()
+                .map(|patch| patch.count.div_ceil(64))
+                .sum::<u32>()
+        );
         let twice = from(6.0, 2.0, &all()).looked_at as f32 / near.looked_at as f32;
         assert!((1.95..2.05).contains(&twice), "{twice}");
-        assert_eq!(from(100.0, 1.0, &all()), Plan::default(), "from high above there is none");
+        assert_eq!(
+            from(100.0, 1.0, &all()),
+            Plan::default(),
+            "from high above there is none"
+        );
         // half of it is behind the camera
         let ahead = crate::camera::View::new(&crate::Camera::default(), 1.0, Vec2::ZERO).frustum();
         assert!(from(6.0, 1.0, &ahead).looked_at < near.looked_at / 2);
         // never more than the card is given at a time
         let most = from(6.0, 44.0, &all());
-        assert!(most.looked_at <= MOST_LOOKED_AT && most.squares.iter().all(|square| square.jobs <= MOST_GROUPS));
+        assert!(
+            most.looked_at <= MOST_LOOKED_AT && most.squares.iter().all(|square| square.jobs <= MOST_GROUPS)
+        );
     }
 }

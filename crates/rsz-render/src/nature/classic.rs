@@ -42,7 +42,8 @@ impl ClassicGrass {
             return Some(Self::Field);
         }
         const NONE: [&str; 11] = [
-            "snow", "snieg", "zima", "winter", "plate", "platform", "peron", "kostka", "field", "plowed", "orane",
+            "snow", "snieg", "zima", "winter", "plate", "platform", "peron", "kostka", "field", "plowed",
+            "orane",
         ];
         // a word of the name, between what isn't a letter
         let is_grass = |word: &str| {
@@ -137,7 +138,11 @@ impl ClassicTriangle {
             let first = ((low - from) / step - INSIDE).ceil().max(0.0);
             let last = ((high - from) / step + INSIDE).floor();
             // a number too large becomes the largest
-            (first as usize)..if last < 0.0 { 0 } else { (last as usize).saturating_add(1).min(side) }
+            (first as usize)..if last < 0.0 {
+                0
+            } else {
+                (last as usize).saturating_add(1).min(side)
+            }
         };
         for z in range(low.z, high.z, corner.y) {
             for x in range(low.x, high.x, corner.x) {
@@ -177,7 +182,11 @@ impl ClassicSquare {
 
     /// Those nearer to a place than the distance, which is 1 km at most, the nearest first.
     pub fn near(place: DVec2, distance: f64) -> Vec<Self> {
-        let reach = if distance.is_finite() { distance.clamp(0.0, 1000.0) } else { 0.0 };
+        let reach = if distance.is_finite() {
+            distance.clamp(0.0, 1000.0)
+        } else {
+            0.0
+        };
         let (low, high) = (Self::at(place - reach), Self::at(place + reach));
         let mut found: Vec<(f64, Self)> = (low.z..=high.z)
             .flat_map(|z| (low.x..=high.x).map(move |x| Self { x, z }))
@@ -271,7 +280,9 @@ impl ClassicSquare {
 /// Gives the points of a grid nobody knows the height of the mean of their neighbours, ring after ring, so that the blades at the edge of the
 /// grass stand on the ground and not on a slope down to nothing.
 fn fill(heights: &mut [f64], side: usize) {
-    let mut open: Vec<usize> = (0..heights.len()).filter(|&index| heights[index] == UNKNOWN).collect();
+    let mut open: Vec<usize> = (0..heights.len())
+        .filter(|&index| heights[index] == UNKNOWN)
+        .collect();
     while !open.is_empty() {
         let mut found = Vec::new();
         open.retain(|&index| {
@@ -317,7 +328,10 @@ pub fn clump_of(points: [DVec3; 3]) -> Option<DVec3> {
         return None;
     }
     let (low, high) = (a.min(b).min(c), a.max(b).max(c));
-    let (height, across) = (high.y - low.y, DVec2::new(high.x - low.x, high.z - low.z).length());
+    let (height, across) = (
+        high.y - low.y,
+        DVec2::new(high.x - low.x, high.z - low.z).length(),
+    );
     // a little over 3 m: high above the zero the corners are rounded
     ((0.3..=3.05).contains(&height) && across <= 4.05)
         .then(|| DVec3::new((low.x + high.x) * 0.5, low.y, (low.z + high.z) * 0.5))
@@ -373,7 +387,9 @@ impl Clumps {
         let around = (-1..=1).flat_map(|x| (-1..=1).map(move |z| (metre.0 + x, metre.1 + z)));
         let is_there = |near: (i64, i64)| {
             let others = self.places.get(&near).into_iter().flatten();
-            others.into_iter().any(|other| DVec2::new(other.x, other.z).distance(place) < SAME)
+            others
+                .into_iter()
+                .any(|other| DVec2::new(other.x, other.z).distance(place) < SAME)
         };
         if around.into_iter().any(is_there) {
             return false;
@@ -386,7 +402,10 @@ impl Clumps {
         );
         for z in low.z..=high.z {
             for x in low.x..=high.x {
-                self.squares.entry(ClassicSquare { x, z }).or_default().push((foot, kind));
+                self.squares
+                    .entry(ClassicSquare { x, z })
+                    .or_default()
+                    .push((foot, kind));
             }
         }
         true
@@ -450,7 +469,9 @@ impl Clumps {
         // the kinds of a place add up to all of it at most
         let plane = side * side;
         for index in 0..plane {
-            let sum: u32 = (0..kinds.len()).map(|kind| u32::from(density[kind * plane + index])).sum();
+            let sum: u32 = (0..kinds.len())
+                .map(|kind| u32::from(density[kind * plane + index]))
+                .sum();
             if sum > 255 {
                 for kind in 0..kinds.len() {
                     let sample = &mut density[kind * plane + index];
@@ -492,7 +513,10 @@ mod tests {
     }
 
     fn height(ground: &Option<Ground>, x: f64, z: f64) -> f32 {
-        ground.as_ref().expect("something grows").height(DVec2::new(x, z), CLASSIC_SIDE)
+        ground
+            .as_ref()
+            .expect("something grows")
+            .height(DVec2::new(x, z), CLASSIC_SIDE)
     }
 
     // the cases of tests/unit/test_grass_ground.cpp
@@ -526,7 +550,10 @@ mod tests {
     #[test]
     fn level_grass_grows_blades_at_its_height() {
         let ground = SQUARE.ground(&whole(Some(1), 7.5), &[]);
-        assert_eq!((density(&ground, 1, 10.0, 10.0), density(&ground, 0, 10.0, 10.0)), (255, 0));
+        assert_eq!(
+            (density(&ground, 1, 10.0, 10.0), density(&ground, 0, 10.0, 10.0)),
+            (255, 0)
+        );
         assert_eq!(height(&ground, 32.0, 32.0), 7.5);
     }
 
@@ -553,7 +580,10 @@ mod tests {
     fn blades_stand_on_the_topmost_grass_but_not_under_a_road() {
         let terrace = [whole(Some(0), 0.0), rectangle(Some(0), 2.0, -1.0, 20.0)].concat();
         let ground = SQUARE.ground(&terrace, &[]);
-        assert_eq!((height(&ground, 10.0, 32.0), height(&ground, 40.0, 32.0)), (2.0, 0.0));
+        assert_eq!(
+            (height(&ground, 10.0, 32.0), height(&ground, 40.0, 32.0)),
+            (2.0, 0.0)
+        );
         let covered = [
             whole(Some(0), 0.0),
             rectangle(None, 0.1, -1.0, 20.0),
@@ -562,13 +592,19 @@ mod tests {
         ]
         .concat();
         let ground = SQUARE.ground(&covered, &[]);
-        assert_eq!((density(&ground, 0, 10.0, 32.0), density(&ground, 0, 50.0, 32.0)), (0, 255));
+        assert_eq!(
+            (density(&ground, 0, 10.0, 32.0), density(&ground, 0, 50.0, 32.0)),
+            (0, 255)
+        );
     }
 
     #[test]
     fn ground_beyond_the_grass_is_as_high_as_at_its_edge() {
         let ground = SQUARE.ground(&rectangle(Some(0), 3.0, -1.0, 20.0), &[]);
-        assert_eq!((height(&ground, 30.0, 32.0), height(&ground, 64.0, 64.0)), (3.0, 3.0));
+        assert_eq!(
+            (height(&ground, 30.0, 32.0), height(&ground, 64.0, 64.0)),
+            (3.0, 3.0)
+        );
         assert_eq!(density(&ground, 0, 30.0, 32.0), 0);
     }
 
@@ -577,7 +613,12 @@ mod tests {
         let stripes: Vec<ClassicTriangle> = (0..6_u16)
             .flat_map(|kind| {
                 let from = f64::from(kind) * 8.0;
-                rectangle(Some(10 + kind), 0.0, from, if kind == 5 { 65.0 } else { from + 8.0 })
+                rectangle(
+                    Some(10 + kind),
+                    0.0,
+                    from,
+                    if kind == 5 { 65.0 } else { from + 8.0 },
+                )
             })
             .collect();
         let ground = SQUARE.ground(&stripes, &[]).expect("something grows");
@@ -616,9 +657,15 @@ mod tests {
             assert!((found - foot).length() < 1e-9, "{found}");
         }
         let at = |x: f64, y: f64, z: f64| DVec3::new(x, y, z);
-        assert_eq!(clump_of([at(0.0, 0.0, 0.0), at(10.0, 0.0, 0.0), at(0.0, 0.0, 10.0)]), None);
+        assert_eq!(
+            clump_of([at(0.0, 0.0, 0.0), at(10.0, 0.0, 0.0), at(0.0, 0.0, 10.0)]),
+            None
+        );
         assert!(clump_of([at(1.5, 123.45, 0.0), at(1.5, 126.45, 0.0), at(-1.5, 126.45, 0.0)]).is_some());
-        assert_eq!(clump_of([at(0.0, 0.0, 0.0), at(0.0, 10.0, 0.0), at(3.0, 0.0, 0.0)]), None);
+        assert_eq!(
+            clump_of([at(0.0, 0.0, 0.0), at(0.0, 10.0, 0.0), at(3.0, 0.0, 0.0)]),
+            None
+        );
         assert_eq!(clump_of([DVec3::NAN; 3]), None);
     }
 

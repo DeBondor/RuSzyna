@@ -386,7 +386,11 @@ mod tests {
         let leaves = |kind: &GrassKind, more| kind.leaves(more);
         assert!((leaves(&meadow(), 1.0) - 60.0 * 0.02 * 0.25 * 0.6).abs() < 1e-6);
         assert!((leaves(&meadow(), 3.0) / leaves(&meadow(), 1.0) - 3.0).abs() < 1e-5);
-        assert_eq!(leaves(&crop, 3.0), leaves(&crop, 1.0), "of a crop there are never more");
+        assert_eq!(
+            leaves(&crop, 3.0),
+            leaves(&crop, 1.0),
+            "of a crop there are never more"
+        );
         assert!((leaves(&crop, 0.5) / leaves(&crop, 1.0) - 0.5).abs() < 1e-6);
         assert!((grass.fewer(0.125).thins - 3.0).abs() < 1e-5);
     }
@@ -405,7 +409,10 @@ mod tests {
         let mut last = Season::of(366.0);
         for day in 1..=366 {
             let now = Season::of(day as f32);
-            assert!((now.dry - last.dry).abs() < 0.03 && (now.grown - last.grown).abs() < 0.03, "{day}");
+            assert!(
+                (now.dry - last.dry).abs() < 0.03 && (now.grown - last.grown).abs() < 0.03,
+                "{day}"
+            );
             last = now;
         }
         assert_eq!(Season::of(f32::NAN), Season::of(170.0));
@@ -422,7 +429,11 @@ mod tests {
             ..GrassKind::default()
         };
         let data = KindData::new(&broken, Reach::of(&broken, Reach::of_grass(60.0, 70.0), 1.0));
-        assert!(bytemuck::cast_slice::<_, f32>(&[data]).iter().all(|value| value.is_finite()));
+        assert!(
+            bytemuck::cast_slice::<_, f32>(&[data])
+                .iter()
+                .all(|value| value.is_finite())
+        );
         assert!(broken.tallest().is_finite());
     }
 }

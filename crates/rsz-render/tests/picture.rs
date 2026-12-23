@@ -18,9 +18,15 @@ fn nothing() -> PictureSettings {
     PictureSettings::nothing()
 }
 
+/// With the other effects as they are at the lowest level, so that what is seen is our own work.
 fn with(picture: PictureSettings) -> Settings {
+    let low = Settings::of(Quality::Low);
     Settings {
         picture,
+        sky_volume: low.sky_volume,
+        nature: low.nature,
+        lamp_effects: low.lamp_effects,
+        windscreen: low.windscreen,
         ..plain_settings()
     }
 }
@@ -941,4 +947,23 @@ fn street(stage: &mut Stage) -> Vec<Instance> {
         ));
     }
     instances
+}
+
+#[test]
+#[ignore = "temporary"]
+fn zz_dark_probe() {
+    for dark in [false, true] {
+        let mut settings = with(nothing());
+        if dark { settings.lamp_effects = Settings::of(Quality::High).lamp_effects; }
+        let Some(mut stage) = Stage::new(SIZE, settings) else { return };
+        let grey = stage.colour([128, 128, 128, 255]);
+        let floor = stage.model("f", floor(200.0), grey);
+        let instances = [thing(1, floor, at(0.0, -2.0, 0.0))];
+        let mut seen = Vec::new();
+        for step in 0..8 {
+            stage.draw(&Frame { camera: north(), sky: dull(), instances: &instances, cut: step == 0, ..Frame::default() });
+            seen.push(stage.read().pixel(160, 160));
+        }
+        println!("dark places {dark}: {seen:?}");
+    }
 }

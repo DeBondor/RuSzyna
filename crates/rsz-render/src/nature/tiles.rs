@@ -152,7 +152,8 @@ impl Ground {
         let mut normals = Vec::with_capacity(side * side);
         for z in 1..=side {
             for x in 1..=side {
-                let slope = Vec2::new(at(x + 1, z) - at(x - 1, z), at(x, z + 1) - at(x, z - 1)) / (2.0 * spacing);
+                let slope =
+                    Vec2::new(at(x + 1, z) - at(x - 1, z), at(x, z + 1) - at(x, z - 1)) / (2.0 * spacing);
                 normals.push(-slope / (1.0 + slope.length_squared()).sqrt());
             }
         }
@@ -205,7 +206,10 @@ impl Ground {
         self.paint = if layers.len() == 1 {
             Vec::new()
         } else {
-            planes.chunks(4).map(|four| Samples::of_planes(side, four)).collect()
+            planes
+                .chunks(4)
+                .map(|four| Samples::of_planes(side, four))
+                .collect()
         };
         self.layers = layers;
         Ok(self)
@@ -289,11 +293,7 @@ impl Ground {
     pub(crate) fn bytes(&self) -> u64 {
         let of = |samples: &Samples| samples.texels.len() * 4;
         let paint: usize = self.paint.iter().map(of).sum();
-        let rest: usize = [&self.holes, &self.density]
-            .into_iter()
-            .flatten()
-            .map(of)
-            .sum();
+        let rest: usize = [&self.holes, &self.density].into_iter().flatten().map(of).sum();
         ((self.heights.len() + self.normals.len()) * 4 + (paint + rest) * 4 / 3) as u64
     }
 }
@@ -353,7 +353,11 @@ impl Strip {
         let low = ((from.min(to) - reach - corner) / step).ceil().max(DVec2::ZERO);
         let high = ((from.max(to) + reach - corner) / step).floor();
         let range = |low: f64, high: f64| {
-            let end = if high < 0.0 { 0 } else { (high as usize).saturating_add(1).min(side) };
+            let end = if high < 0.0 {
+                0
+            } else {
+                (high as usize).saturating_add(1).min(side)
+            };
             (low as usize).min(end)..end
         };
         let along = range(low.x, high.x);
@@ -449,7 +453,9 @@ pub(super) mod tests {
         assert_eq!(ground.paint[0].texels[1], [1, 5, 9, 13]);
         assert_eq!(ground.paint[1].texels[3], [19, 0, 0, 0]);
         // one material needs no weights, and nothing cut no holes
-        let plain = hills(4).painted(vec![layer(3)], 2, &[255; 4]).expect("sound paint");
+        let plain = hills(4)
+            .painted(vec![layer(3)], 2, &[255; 4])
+            .expect("sound paint");
         assert!(plain.paint.is_empty());
         assert!(plain.cut(2, &[0; 4]).expect("sound holes").holes.is_none());
     }
@@ -473,13 +479,27 @@ pub(super) mod tests {
             let density = ground.density.as_ref().expect("grass is left");
             density.texels[(z * 2.0) as usize * 129 + (x * 2.0) as usize][0]
         };
-        assert_eq!((at(&ground, 32.0, 32.0), at(&ground, 34.0, 32.0), at(&ground, 40.0, 32.0)), (0, 0, 255));
+        assert_eq!(
+            (
+                at(&ground, 32.0, 32.0),
+                at(&ground, 34.0, 32.0),
+                at(&ground, 40.0, 32.0)
+            ),
+            (0, 0, 255)
+        );
         assert!((1..255).contains(&at(&ground, 35.0, 32.0)));
         let mut under = grown();
         under.keep_away(corner, 64.0, &[strip(8.0)]);
         assert_eq!(at(&under, 32.0, 32.0), 255, "a bridge leaves it");
         let mut nonsense = grown();
-        nonsense.keep_away(corner, 64.0, &[Strip { half_width: f64::NAN, ..strip(0.0) }]);
+        nonsense.keep_away(
+            corner,
+            64.0,
+            &[Strip {
+                half_width: f64::NAN,
+                ..strip(0.0)
+            }],
+        );
         assert_eq!(nonsense, grown());
     }
 }

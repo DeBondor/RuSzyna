@@ -74,7 +74,12 @@ fn half(value: f32) -> u16 {
 }
 
 /// Smaller levels of a picture whose texels are the points of a grid. Those at the edges stay where they are, so that neighbours fit.
-fn levels<T: Copy>(side: usize, texels: Vec<T>, count: u32, mean: impl Fn([T; 4]) -> T) -> Vec<(usize, Vec<T>)> {
+fn levels<T: Copy>(
+    side: usize,
+    texels: Vec<T>,
+    count: u32,
+    mean: impl Fn([T; 4]) -> T,
+) -> Vec<(usize, Vec<T>)> {
     let mut levels = vec![(side, texels)];
     for _ in 1..count {
         let Some((side, last)) = levels.last() else { break };
@@ -149,7 +154,9 @@ fn mean_of_bytes(four: [[u8; 4]; 4]) -> [u8; 4] {
 
 fn views(gpu: &Gpu, ground: &Ground) -> TileViews {
     let bytes = |samples: Option<&Samples>| {
-        let (side, texels) = samples.map_or((1, vec![[0; 4]]), |samples| (samples.side, samples.texels.clone()));
+        let (side, texels) = samples.map_or((1, vec![[0; 4]]), |samples| {
+            (samples.side, samples.texels.clone())
+        });
         levels(side, texels, level_count(side), mean_of_bytes)
     };
     let weights: Vec<_> = if ground.paint.is_empty() {
@@ -158,17 +165,31 @@ fn views(gpu: &Gpu, ground: &Ground) -> TileViews {
         ground.paint.iter().map(|samples| bytes(Some(samples))).collect()
     };
     let side = ground.cells + 1;
-    let normals = levels(side, ground.normals.clone(), level_count(side), |four: [Vec2; 4]| {
-        four.into_iter().sum::<Vec2>() * 0.25
-    });
+    let normals = levels(
+        side,
+        ground.normals.clone(),
+        level_count(side),
+        |four: [Vec2; 4]| four.into_iter().sum::<Vec2>() * 0.25,
+    );
     let normals: Vec<(usize, Vec<[u16; 2]>)> = normals
         .into_iter()
-        .map(|(side, texels)| (side, texels.into_iter().map(|normal| [half(normal.x), half(normal.y)]).collect()))
+        .map(|(side, texels)| {
+            (
+                side,
+                texels
+                    .into_iter()
+                    .map(|normal| [half(normal.x), half(normal.y)])
+                    .collect(),
+            )
+        })
         .collect();
     // the edges of a hole are led between its samples: no smaller levels
     let holes = ground.holes.as_ref();
     let holes: Vec<(usize, Vec<u8>)> = vec![holes.map_or((1, vec![0]), |samples| {
-        (samples.side, samples.texels.iter().map(|texel| texel[0]).collect())
+        (
+            samples.side,
+            samples.texels.iter().map(|texel| texel[0]).collect(),
+        )
     })];
     let heights = vec![(ground.cells + 3, ground.heights.clone())];
     use wgpu::TextureFormat as F;
@@ -177,7 +198,13 @@ fn views(gpu: &Gpu, ground: &Ground) -> TileViews {
         normals: picture(gpu, "normals of the ground", F::Rg16Float, &[normals], false),
         weights: picture(gpu, "paint of the ground", F::Rgba8Unorm, &weights, true),
         holes: picture(gpu, "holes in the ground", F::R8Unorm, &[holes], false),
-        density: picture(gpu, "grass", F::Rgba8Unorm, &[bytes(ground.density.as_ref())], false),
+        density: picture(
+            gpu,
+            "grass",
+            F::Rgba8Unorm,
+            &[bytes(ground.density.as_ref())],
+            false,
+        ),
     }
 }
 
@@ -189,7 +216,8 @@ fn patches(ground: &Ground, size: f64) -> (usize, Vec<Patch>) {
     let count = ((size / PATCH).round() as usize).clamp(1, 32);
     let last = density.side - 1;
     // the points of a grid of `cells` cells which touch a part
-    let range = |index: usize, cells: usize| index * cells / count..=((index + 1) * cells).div_ceil(count).min(cells);
+    let range =
+        |index: usize, cells: usize| index * cells / count..=((index + 1) * cells).div_ceil(count).min(cells);
     let mut patches = Vec::with_capacity(count * count);
     for z in 0..count {
         for x in 0..count {
@@ -276,7 +304,14 @@ pub(super) struct Cache {
 impl Cache {
     /// Sends the squares which are new or have changed, the nearest first, and drops those which are no longer given. `at_once`: all of
     /// them, however long it takes.
-    pub fn update(&mut self, gpu: &Gpu, tiles: &[GroundTile], camera: glam::DVec3, frame: u64, at_once: bool) {
+    pub fn update(
+        &mut self,
+        gpu: &Gpu,
+        tiles: &[GroundTile],
+        camera: glam::DVec3,
+        frame: u64,
+        at_once: bool,
+    ) {
         let mut waiting: Vec<(f64, &GroundTile)> = Vec::new();
         for tile in tiles {
             if !(tile.corner.is_finite() && tile.size.is_finite() && tile.size > 0.0) {
@@ -347,7 +382,13 @@ mod tests {
         let side = 17;
         // only in the corner of the lowest x and z
         let density: Vec<u8> = (0..side * side)
-            .map(|index| if index % side < 3 && index / side < 3 { 128 } else { 0 })
+            .map(|index| {
+                if index % side < 3 && index / side < 3 {
+                    128
+                } else {
+                    0
+                }
+            })
             .collect();
         let ground = hills(16).grown(vec![5], side, &density).expect("sound grass");
         let (count, parts) = patches(&ground, 32.0);

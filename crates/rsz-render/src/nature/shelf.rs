@@ -113,7 +113,9 @@ impl Shelf {
         let layers = device.limits().max_texture_array_layers as usize / sheets.max(1);
         let mut shelf = Self {
             kinds,
-            side: side.clamp(16, device.limits().max_texture_dimension_2d).next_power_of_two(),
+            side: side
+                .clamp(16, device.limits().max_texture_dimension_2d)
+                .next_power_of_two(),
             most: most.min(layers).max(1),
             entries: Vec::new(),
             room: 0,
@@ -219,7 +221,10 @@ impl Shelf {
                 break;
             }
             let entry = &self.entries[index];
-            let desc = resources.materials.get(entry.material.index()).map(|slot| &slot.desc);
+            let desc = resources
+                .materials
+                .get(entry.material.index())
+                .map(|slot| &slot.desc);
             let sources: Vec<Vec<Option<(u32, &wgpu::TextureView)>>> = self
                 .kinds
                 .iter()
@@ -239,7 +244,14 @@ impl Shelf {
             for (number, kind) in self.kinds.iter().enumerate() {
                 for (sheet, look) in kind.sheets.iter().enumerate() {
                     let layer = (index * kind.sheets.len() + sheet) as u32;
-                    self.draw(gpu, encoder, number, layer, look, sources[number][sheet].map(|(_, view)| view));
+                    self.draw(
+                        gpu,
+                        encoder,
+                        number,
+                        layer,
+                        look,
+                        sources[number][sheet].map(|(_, view)| view),
+                    );
                 }
             }
             self.entries[index].copied = Some(stamps);
@@ -320,12 +332,18 @@ impl Shelf {
 }
 
 /// The texture of a material for a role, with its generation, if the material takes one and it is there.
-fn source<'r>(resources: &'r Resources, desc: &MaterialDesc, role: Role) -> Option<(u32, &'r wgpu::TextureView)> {
+fn source<'r>(
+    resources: &'r Resources,
+    desc: &MaterialDesc,
+    role: Role,
+) -> Option<(u32, &'r wgpu::TextureView)> {
     let takes = match role {
         Role::Normal => desc.features.has(Features::NORMAL),
         Role::Gloss => desc.features.has(Features::GLOSS) || desc.features.has(Features::PBR),
         _ => true,
     };
-    let texture = resources.textures.get(desc.textures[role as usize].filter(|_| takes)?)?;
+    let texture = resources
+        .textures
+        .get(desc.textures[role as usize].filter(|_| takes)?)?;
     Some((texture.generation, texture.view()?))
 }

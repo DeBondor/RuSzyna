@@ -24,7 +24,11 @@ use crate::pipelines::{Deep, Kind, Shape, deep, make, module};
 use crate::resources::Resources;
 use crate::shaders::{Base, Program, wgsl};
 
-pub(super) const LAND: Program = Program::new("ground", Base::Lit, &[wgsl!("nature/plants"), wgsl!("nature/ground")]);
+pub(super) const LAND: Program = Program::new(
+    "ground",
+    Base::Lit,
+    &[wgsl!("nature/plants"), wgsl!("nature/ground")],
+);
 
 /// `LandTile` in shaders/nature/ground.wgsl.
 #[repr(C)]
@@ -223,7 +227,9 @@ impl Relief {
             });
         Self {
             of_scene: setup.layouts.scene(gpu, "ground", Some(&layout), false),
-            of_casts: setup.layouts.scene(gpu, "shadow of the ground", Some(&layout), true),
+            of_casts: setup
+                .layouts
+                .scene(gpu, "shadow of the ground", Some(&layout), true),
             layout,
             shape: setup.shape,
             pipelines: None,
@@ -349,7 +355,12 @@ impl Relief {
             let mut data = TileData {
                 corner: low,
                 grid: Vec4::new(tile.cells as f32, stride as f32, count as f32, skirt),
-                sides: Vec4::new(tile.sides[0] as f32, tile.sides[1] as f32, tile.sides[2] as f32, 0.0),
+                sides: Vec4::new(
+                    tile.sides[0] as f32,
+                    tile.sides[1] as f32,
+                    tile.sides[2] as f32,
+                    0.0,
+                ),
                 start: Vec4::new(
                     tile.corner.x.rem_euclid(PERIOD) as f32,
                     tile.corner.y.rem_euclid(PERIOD) as f32,
@@ -388,9 +399,19 @@ impl Relief {
         shelf.update(gpu, work.encoder, resources, look.cut);
         let generation = (arrays, self.generation);
         for tile in cache.tiles.values_mut() {
-            let is_old = tile.ground_group.as_ref().is_none_or(|(made, _)| *made != generation);
+            let is_old = tile
+                .ground_group
+                .as_ref()
+                .is_none_or(|(made, _)| *made != generation);
             if is_old && !tile.layers.is_empty() {
-                let group = group(gpu, &self.layout, &self.numbers.buffer, &tile.views, shelf, &self.samplers);
+                let group = group(
+                    gpu,
+                    &self.layout,
+                    &self.numbers.buffer,
+                    &tile.views,
+                    shelf,
+                    &self.samplers,
+                );
                 tile.ground_group = Some((generation, group));
             }
         }
@@ -406,7 +427,10 @@ impl Relief {
         let mut last = None;
         let mut mesh = None;
         for draw in self.draws.iter().filter(|draw| is_seen(draw)) {
-            let group = cache.tiles.get(&draw.id).and_then(|tile| tile.ground_group.as_ref());
+            let group = cache
+                .tiles
+                .get(&draw.id)
+                .and_then(|tile| tile.ground_group.as_ref());
             let (Some((_, group)), Some((indices, length))) = (group, self.indices.get(&draw.count)) else {
                 continue;
             };
@@ -427,13 +451,19 @@ impl Relief {
     pub fn opaque(&self, scene: &Scene<'_>, cache: &Cache, pass: &mut wgpu::RenderPass<'_>) {
         if let Some(pipelines) = &self.pipelines {
             let frustum = scene.look.view.frustum();
-            self.draw(pass, cache, &pipelines.seen, |draw| frustum.sees(draw.centre, draw.radius));
+            self.draw(pass, cache, &pipelines.seen, |draw| {
+                frustum.sees(draw.centre, draw.radius)
+            });
         }
     }
 
     /// The same into the early depth.
     pub fn depth(&self, scene: &Scene<'_>, cache: &Cache, pass: &mut wgpu::RenderPass<'_>) {
-        if let Some(early) = self.pipelines.as_ref().and_then(|pipelines| pipelines.early.as_ref()) {
+        if let Some(early) = self
+            .pipelines
+            .as_ref()
+            .and_then(|pipelines| pipelines.early.as_ref())
+        {
             let frustum = scene.look.view.frustum();
             self.draw(pass, cache, early, |draw| frustum.sees(draw.centre, draw.radius));
         }
@@ -446,7 +476,9 @@ impl Relief {
             return;
         };
         let frustum = volume(lookup);
-        self.draw(pass, cache, &pipelines.casts, |draw| frustum.sees(draw.centre, draw.radius));
+        self.draw(pass, cache, &pipelines.casts, |draw| {
+            frustum.sees(draw.centre, draw.radius)
+        });
     }
 }
 
@@ -464,7 +496,11 @@ pub(super) fn volume(lookup: &Mat4) -> Frustum {
 /// The materials of a square.
 fn lay(data: &mut TileData, tile: &KeptTile, shelf: &mut Shelf, gpu: &Gpu, resources: &Resources) {
     for (index, layer) in tile.layers.iter().enumerate().take(MOST_LAYERS) {
-        let Some(desc) = resources.materials.get(layer.material.index()).map(|slot| &slot.desc) else {
+        let Some(desc) = resources
+            .materials
+            .get(layer.material.index())
+            .map(|slot| &slot.desc)
+        else {
             continue;
         };
         let has = |feature| desc.features.has(feature);
@@ -490,7 +526,10 @@ fn lay(data: &mut TileData, tile: &KeptTile, shelf: &mut Shelf, gpu: &Gpu, resou
         };
         // The exponent of the old highlight, as a roughness. No ground is smooth of which nobody says so: the sky would shine on turf
         // seen at a low angle
-        let roughness = (2.0 / (desc.glossiness.abs().min(1e6) + 2.0)).sqrt().sqrt().max(0.95);
+        let roughness = (2.0 / (desc.glossiness.abs().min(1e6) + 2.0))
+            .sqrt()
+            .sqrt()
+            .max(0.95);
         data.layers[MOST_LAYERS + index] = Vec4::new(
             desc.reflection.clamp(0.0, 1.0),
             turn.cos(),
@@ -548,10 +587,15 @@ fn group(
         binding,
         resource: wgpu::BindingResource::TextureView(view),
     }));
-    entries.extend(samplers.iter().zip(9..).map(|(sampler, binding)| wgpu::BindGroupEntry {
-        binding,
-        resource: wgpu::BindingResource::Sampler(sampler),
-    }));
+    entries.extend(
+        samplers
+            .iter()
+            .zip(9..)
+            .map(|(sampler, binding)| wgpu::BindGroupEntry {
+                binding,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            }),
+    );
     gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("ground"),
         layout,
@@ -604,7 +648,12 @@ mod tests {
         let settings = crate::Settings::default();
         let map = crate::shadows::cascades(&camera, 1.5, Vec3::new(0.3, 0.8, 0.1), &settings)[1];
         let found = volume(&map.lookup);
-        for place in [Vec3::ZERO, Vec3::new(0.0, 0.0, -20.0), Vec3::new(200.0, 0.0, 0.0), Vec3::Y * 90.0] {
+        for place in [
+            Vec3::ZERO,
+            Vec3::new(0.0, 0.0, -20.0),
+            Vec3::new(200.0, 0.0, 0.0),
+            Vec3::Y * 90.0,
+        ] {
             assert_eq!(found.sees(place, 0.5), map.volume.sees(place, 0.5), "{place}");
         }
     }

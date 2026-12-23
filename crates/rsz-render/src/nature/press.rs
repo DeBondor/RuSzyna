@@ -118,7 +118,11 @@ fn gather(pushers: &[Pusher], camera: DVec3, corner: [i64; 2]) -> Vec<PusherData
 }
 
 fn share(value: f32) -> f32 {
-    if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 }
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// The cell in the corner of the map for a camera.
@@ -314,7 +318,11 @@ mod tests {
         let near = |speed| gather(&[train(100_003.0, speed)], camera, corner)[0];
         let (slow, fast) = (near(5.0), near(40.0));
         assert!(slow.ahead.w < 0.05 && fast.ahead.w > 1.0);
-        assert!((fast.middle.x - 34.75).abs() < 0.3 && (fast.middle.y - 37.0).abs() < 0.3, "{}", fast.middle);
+        assert!(
+            (fast.middle.x - 34.75).abs() < 0.3 && (fast.middle.y - 37.0).abs() < 0.3,
+            "{}",
+            fast.middle
+        );
         assert_eq!((fast.middle.z, fast.middle.w), (0.5, 10.0));
         assert_eq!(fast.moves, Vec4::new(0.0, 1.0, 0.0, 0.0));
     }
@@ -333,11 +341,17 @@ mod tests {
     #[test]
     fn the_map_goes_with_the_camera_in_whole_cells() {
         assert_eq!(corner_of(DVec3::new(0.1, 0.0, -0.1)), [-128, -129]);
-        assert_eq!(corner_of(DVec3::new(0.24, 0.0, 0.0)), corner_of(DVec3::new(0.01, 0.0, 0.2)));
+        assert_eq!(
+            corner_of(DVec3::new(0.24, 0.0, 0.0)),
+            corner_of(DVec3::new(0.01, 0.0, 0.2))
+        );
     }
 
     #[test]
     fn the_numbers_are_those_of_the_shader() {
-        assert_eq!(super::super::tests::struct_size(&PRESS, "Pressing"), size_of::<Numbers>());
+        assert_eq!(
+            super::super::tests::struct_size(&PRESS, "Pressing"),
+            size_of::<Numbers>()
+        );
     }
 }

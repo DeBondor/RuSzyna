@@ -6,7 +6,7 @@ use std::sync::Arc;
 use glam::{DVec2, DVec3, Vec2, Vec3};
 use rsz_render::material::{Features, MaterialDesc, Role};
 use rsz_render::mesh::MeshVertex;
-use rsz_render::nature::{Ground, GroundLayer, GroundTile, GrassKind, Plant, Strip};
+use rsz_render::nature::{GrassKind, Ground, GroundLayer, GroundTile, Plant, Strip};
 use rsz_render::*;
 
 use crate::common::*;
@@ -51,7 +51,8 @@ fn soil(low: [f32; 3], high: [f32; 3], seed: u32, grain: f64) -> PreparedTexture
             let (x, y) = (f64::from(index % TEXELS), f64::from(index / TEXELS));
             let mix = rough(x * grain, y * grain, (256.0 * grain) as i32, seed);
             let own = 0.9 + 0.2 * hash(x as i32, y as i32, seed + 9);
-            let channel = |at: usize| ((low[at] + (high[at] - low[at]) * mix) * own * 255.0).clamp(0.0, 255.0) as u8;
+            let channel =
+                |at: usize| ((low[at] + (high[at] - low[at]) * mix) * own * 255.0).clamp(0.0, 255.0) as u8;
             [channel(0), channel(1), channel(2), 255]
         })
         .collect();
@@ -197,7 +198,11 @@ pub fn square(x: i32, z: i32, making: &Making) -> GroundTile {
     };
     let mut ground = Ground::new(SIDE, cells, &heights, &|x, z| Some(height(at(x, z))))
         .and_then(|ground| {
-            ground.painted(vec![layer(0, 5.0), layer(1, 8.0), layer(2, 4.0)], SAMPLES, &weights)
+            ground.painted(
+                vec![layer(0, 5.0), layer(1, 8.0), layer(2, 4.0)],
+                SAMPLES,
+                &weights,
+            )
         })
         .expect("sound ground");
     if making.grass {
@@ -289,10 +294,16 @@ pub fn tree(stage: &mut Stage, sway: Option<nature::Sway>) -> ModelId {
         .flat_map(|index| {
             let (x, y) = (index % TEXELS, index / TEXELS);
             let place = Vec2::new(x as f32, y as f32) / TEXELS as f32 * 2.0 - 1.0;
-            let leaves = noise(f64::from(x) / 6.0, f64::from(y) / 6.0, 4096, 3) + 0.55 - place.length() * 0.75;
+            let leaves =
+                noise(f64::from(x) / 6.0, f64::from(y) / 6.0, 4096, 3) + 0.55 - place.length() * 0.75;
             let light = 0.7 + 0.6 * noise(f64::from(x) / 3.0, f64::from(y) / 3.0, 4096, 4);
             let own = |value: f32| (value * light).min(255.0) as u8;
-            [own(58.0), own(92.0), own(34.0), if leaves > 0.45 { 255 } else { 0 }]
+            [
+                own(58.0),
+                own(92.0),
+                own(34.0),
+                if leaves > 0.45 { 255 } else { 0 },
+            ]
         })
         .collect();
     let resources = &mut stage.renderer.resources;
@@ -349,5 +360,12 @@ pub fn tree(stage: &mut Stage, sway: Option<nature::Sway>) -> ModelId {
             .collect();
         model.add_mesh(&grid, &indices, leaves);
     }
-    stage.supply(if sway.is_some() { "swaying tree" } else { "still tree" }, model)
+    stage.supply(
+        if sway.is_some() {
+            "swaying tree"
+        } else {
+            "still tree"
+        },
+        model,
+    )
 }

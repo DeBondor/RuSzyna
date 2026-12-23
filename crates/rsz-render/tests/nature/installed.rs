@@ -119,7 +119,8 @@ fn installed_terrains_are_drawn() {
         let (mut tiles, mut grown, mut bytes) = (Vec::new(), 0, 0);
         for key in &near {
             let tile = map.read(*key).expect("a sound square");
-            let ground = ground_of(&map, &tile, &layers).unwrap_or_else(|error| panic!("{name} {key:?}: {error}"));
+            let ground =
+                ground_of(&map, &tile, &layers).unwrap_or_else(|error| panic!("{name} {key:?}: {error}"));
             grown += usize::from(tile.grass.is_some());
             bytes += tile.heights.len() * 4;
             tiles.push(GroundTile {

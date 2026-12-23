@@ -193,7 +193,13 @@ fn times_of_the_land() {
         let ways = [
             ("a flat plate in its place", &plain, &bare, &[][..], &[][..]),
             ("ground", &land.instances, &land.tiles, &[][..], &[][..]),
-            ("ground and grass", &land.instances, &land.tiles, kinds, &pusher[..]),
+            (
+                "ground and grass",
+                &land.instances,
+                &land.tiles,
+                kinds,
+                &pusher[..],
+            ),
         ];
         let mut all = ways.map(|_| Vec::new());
         // in turns, for the card changes its clock
@@ -239,7 +245,16 @@ fn times_of_the_land() {
                 values.get(values.len() / 2).copied().unwrap_or(0.0)
             };
             let mut line = format!("{quality:?}, {name}: {:.2} ms", median(&|times| times.whole));
-            for part in ["nature: ground", "nature: press", "nature: sow", "shadows", "scene", "opaque", "early depth", "nature"] {
+            for part in [
+                "nature: ground",
+                "nature: press",
+                "nature: sow",
+                "shadows",
+                "scene",
+                "opaque",
+                "early depth",
+                "nature",
+            ] {
                 let time = median(&|times| times.of(part));
                 if time >= 0.005 {
                     line += &format!(", {part} {time:.2}");
