@@ -288,9 +288,16 @@ impl Emitter {
                         }
                         Sample::Long(long) => {
                             loudness = loudness.max(long.loudness);
+                            // of a file which doesn't tell its length, from the start
+                            let skip = match long.duration {
+                                Some(duration) if index == last => {
+                                    f64::from(start.clamp(0.0, 1.0)) * duration
+                                }
+                                _ => 0.0,
+                            };
                             Input::Stream(StreamInput {
                                 rate: long.rate,
-                                ring: streamer.play(long, 0.0, looping && index == last),
+                                ring: streamer.play(long, skip, looping && index == last),
                                 reserve: LONG_RESERVE,
                                 most: usize::MAX,
                             })

@@ -5,6 +5,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{DeviceType, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 
 use crate::layout::ChannelOrder;
+use crate::microphone::{InputBackend, Microphone, MicrophoneLink, OpenMicrophone};
 use crate::mixer::MixerHandle;
 use crate::output::{OpenStream, Output, OutputBackend, OutputError, StreamLink};
 
@@ -130,6 +131,84 @@ impl OutputBackend for SystemBackend {
             headphones: is_worn(&device),
             keep: Box::new(stream),
         })
+    }
+}
+
+fn build_input<T: SizedSample + Send + 'static>(
+    device: &cpal::Device,
+    config: StreamConfig,
+    link: MicrophoneLink,
+) -> Result<cpal::Stream, cpal::Error>
+where
+    f32: FromSample<T>,
+{
+    let channels = usize::from(config.channels.max(1));
+    let errors = link.clone();
+    device.build_input_stream(
+        config,
+        move |frames: &[T], _: &cpal::InputCallbackInfo| {
+            link.push(frames.iter().map(|s| f32::from_sample_(*s)), channels);
+        },
+        move |error: cpal::Error| match error.kind() {
+            ErrorKind::Xrun | ErrorKind::RealtimeDenied | ErrorKind::DeviceChanged => {}
+            _ => errors.report_lost(),
+        },
+        None,
+    )
+}
+
+impl InputBackend for SystemBackend {
+    fn microphones(&mut self) -> Vec<String> {
+        self.0
+            .input_devices()
+            .map(|devices| devices.map(|d| name_of(&d)).collect())
+            .unwrap_or_default()
+    }
+
+    fn open_microphone(
+        &mut self,
+        device: Option<&str>,
+        link: MicrophoneLink,
+    ) -> Result<OpenMicrophone, OutputError> {
+        let device = match device {
+            Some(name) => self
+                .0
+                .input_devices()
+                .map_err(refused)?
+                .find(|d| name_of(d) == name),
+            None => self.0.default_input_device(),
+        }
+        .ok_or(OutputError::NoDevice)?;
+        let supported = device.default_input_config().map_err(refused)?;
+        let config = supported.config();
+        let stream = match supported.sample_format() {
+            SampleFormat::F32 => build_input::<f32>(&device, config, link),
+            SampleFormat::F64 => build_input::<f64>(&device, config, link),
+            SampleFormat::I16 => build_input::<i16>(&device, config, link),
+            SampleFormat::I32 => build_input::<i32>(&device, config, link),
+            SampleFormat::I24 => build_input::<cpal::I24>(&device, config, link),
+            SampleFormat::U16 => build_input::<u16>(&device, config, link),
+            SampleFormat::U8 => build_input::<u8>(&device, config, link),
+            other => {
+                return Err(OutputError::Device(format!(
+                    "expected a known sample format, the microphone has {other}"
+                )));
+            }
+        }
+        .map_err(refused)?;
+        stream.play().map_err(refused)?;
+        Ok(OpenMicrophone {
+            device: name_of(&device),
+            rate: supported.sample_rate(),
+            keep: Box::new(stream),
+        })
+    }
+}
+
+impl Microphone {
+    /// Opens a microphone of the system, or the default one, and listens to it until dropped.
+    pub fn open(device: Option<&str>) -> Result<Self, OutputError> {
+        Self::with_backend(&mut SystemBackend::new(), device)
     }
 }
 

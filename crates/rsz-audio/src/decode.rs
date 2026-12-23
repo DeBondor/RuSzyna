@@ -6,12 +6,16 @@ use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
+use symphonia::core::codecs::audio::well_known::CODEC_ID_OPUS;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::probe::Hint;
-use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
+use symphonia::core::units::{Time, TimeBase};
+
+use crate::opus::OpusTrack;
 
 /// Why a sound can't be played.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -20,7 +24,7 @@ pub enum SoundError {
     #[error("the file can't be read: {0}")]
     Read(String),
     /// Not a sound file known here.
-    #[error("not a sound the decoder knows (wav, ogg vorbis, flac, mp3): {0}")]
+    #[error("not a sound the decoder knows (wav, ogg vorbis, opus, flac, mp3): {0}")]
     Format(String),
     /// The file holds no track of sound.
     #[error("expected a sound track in the file, there is none")]
@@ -96,11 +100,19 @@ pub fn start_sample(start: f32, length: usize) -> usize {
     ((f64::from(start.min(1.0)) * length as f64) as usize).min(length - 1)
 }
 
+enum Codec {
+    Symphonia(Box<dyn AudioDecoder>),
+    Opus(Box<OpusTrack>),
+}
+
 /// A sound file being decoded, piece by piece, mixed down to mono.
 pub(crate) struct Decoder {
     format: Box<dyn FormatReader>,
-    decoder: Box<dyn AudioDecoder>,
+    codec: Codec,
     track: u32,
+    time_base: Option<TimeBase>,
+    /// The length by the header, in units of the time base.
+    length: Option<u64>,
     rate: u32,
     damaged: u32,
     interleaved: Vec<f32>,
@@ -108,11 +120,16 @@ pub(crate) struct Decoder {
 
 impl Decoder {
     pub fn new(bytes: Arc<[u8]>, extension: &str) -> Result<Self, SoundError> {
-        guarded(|| Self::open(bytes, extension))
+        Self::of_source(Box::new(Cursor::new(bytes)), extension)
     }
 
-    fn open(bytes: Arc<[u8]>, extension: &str) -> Result<Self, SoundError> {
-        let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
+    /// Of anything which can be read, such as a stream which never ends.
+    pub fn of_source(source: Box<dyn MediaSource>, extension: &str) -> Result<Self, SoundError> {
+        guarded(|| Self::open(source, extension))
+    }
+
+    fn open(source: Box<dyn MediaSource>, extension: &str) -> Result<Self, SoundError> {
+        let stream = MediaSourceStream::new(source, Default::default());
         let mut hint = Hint::new();
         hint.with_extension(extension);
         let format = symphonia::default::get_probe()
@@ -131,12 +148,20 @@ impl Decoder {
             .as_ref()
             .and_then(|p| p.audio())
             .ok_or(SoundError::NoTrack)?;
-        let decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(params, &AudioDecoderOptions::default())
-            .map_err(|e| SoundError::Format(e.to_string()))?;
+        let codec = if params.codec == CODEC_ID_OPUS {
+            let head = params.extra_data.as_deref().unwrap_or_default();
+            Codec::Opus(Box::new(OpusTrack::new(head)?))
+        } else {
+            let decoder = symphonia::default::get_codecs()
+                .make_audio_decoder(params, &AudioDecoderOptions::default())
+                .map_err(|e| SoundError::Format(e.to_string()))?;
+            Codec::Symphonia(decoder)
+        };
         Ok(Self {
             track: track.id,
-            decoder,
+            time_base: track.time_base,
+            length: track.num_frames.or(track.duration.map(|d| d.get())),
+            codec,
             format,
             rate: 0,
             damaged: 0,
@@ -147,6 +172,36 @@ impl Decoder {
     /// Hz; known once the first piece is decoded.
     pub fn rate(&self) -> u32 {
         self.rate
+    }
+
+    /// Seconds, as far as the file tells.
+    pub fn duration(&self) -> Option<f64> {
+        let base = self.time_base?;
+        Some(self.length? as f64 * f64::from(base.numer.get()) / f64::from(base.denom.get()))
+    }
+
+    /// Moves on to `seconds` from the start. Returns how many seconds before that place the next piece begins; None if the
+    /// file can't be moved in, and is to be read from where it was.
+    pub fn seek(&mut self, seconds: f64) -> Option<f64> {
+        guarded(|| {
+            let time = Time::try_from_secs_f64(seconds).ok_or(SoundError::Empty)?;
+            let to = SeekTo::Time {
+                time,
+                track_id: Some(self.track),
+            };
+            let reached = self
+                .format
+                .seek(SeekMode::Accurate, to)
+                .map_err(|e| SoundError::Decoder(e.to_string()))?;
+            match &mut self.codec {
+                Codec::Symphonia(decoder) => decoder.reset(),
+                Codec::Opus(track) => track.reset(false)?,
+            }
+            let base = self.time_base.ok_or(SoundError::Empty)?;
+            let at = |ts| base.calc_time_saturating(ts).as_secs_f64();
+            Ok((at(reached.required_ts) - at(reached.actual_ts)).max(0.0))
+        })
+        .ok()
     }
 
     /// Decodes the next piece onto the end of `out`. False at the end of the file.
@@ -170,7 +225,22 @@ impl Decoder {
             if packet.track_id != self.track {
                 continue;
             }
-            let buffer = match self.decoder.decode(&packet) {
+            let decoder = match &mut self.codec {
+                Codec::Symphonia(decoder) => decoder,
+                Codec::Opus(track) => {
+                    match track.decode(&packet.data, out) {
+                        Ok(()) => self.damaged = 0,
+                        Err(_) if self.damaged < MAX_DAMAGED => {
+                            self.damaged += 1;
+                            continue;
+                        }
+                        Err(e) => return Err(e),
+                    }
+                    self.rate = track.rate();
+                    return Ok(true);
+                }
+            };
+            let buffer = match decoder.decode(&packet) {
                 Ok(buffer) => buffer,
                 Err(SymphoniaError::DecodeError(_)) if self.damaged < MAX_DAMAGED => {
                     self.damaged += 1;
@@ -207,7 +277,7 @@ impl Decoder {
 }
 
 /// A decoder which panics on a damaged file must not take the game with it.
-fn guarded<T>(work: impl FnOnce() -> Result<T, SoundError>) -> Result<T, SoundError> {
+pub(crate) fn guarded<T>(work: impl FnOnce() -> Result<T, SoundError>) -> Result<T, SoundError> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err(SoundError::Decoder("it panicked".into())))
 }
 
@@ -220,6 +290,8 @@ pub struct LongSound {
     pub rate: u32,
     /// As [`Pcm::loudness`], of the part decoded to find out how long the sound is.
     pub loudness: f32,
+    /// Seconds, as far as the file tells.
+    pub(crate) duration: Option<f64>,
 }
 
 /// A sound ready to be played.
@@ -274,6 +346,7 @@ pub fn decode(bytes: Vec<u8>, extension: &str, long: f64) -> Result<Sample, Soun
                 extension: extension.to_owned(),
                 rate: decoder.rate(),
                 loudness: loudness(&samples, decoder.rate()),
+                duration: decoder.duration(),
             })));
         }
     }

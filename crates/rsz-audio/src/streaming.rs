@@ -50,6 +50,13 @@ impl Job {
         if self.decoder.is_none() {
             self.decoder = Decoder::new(self.sound.bytes.clone(), &self.sound.extension).ok();
             self.gave = false;
+            // a long way is jumped over, so that the other sounds needn't wait for it to be decoded
+            if let Some(decoder) = &mut self.decoder
+                && self.skip > self.sound.rate as usize
+                && let Some(before) = decoder.seek(self.skip as f64 / f64::from(self.sound.rate))
+            {
+                self.skip = (before * f64::from(self.sound.rate)).round() as usize;
+            }
         }
         let Some(decoder) = &mut self.decoder else {
             return false;
@@ -172,22 +179,26 @@ mod tests {
 
     #[test]
     fn a_long_sound_comes_whole_from_where_it_starts() {
-        let streamer = Streamer::new(false);
-        let ring = streamer.play(long(100_000), 1.0, false);
-        let mut count = 8000;
-        loop {
-            streamer.pump();
-            if ring.len() == 0 {
-                break;
+        assert_eq!(long(100_000).duration, Some(12.5));
+        // half a second is decoded and left out, more is jumped over
+        for (skip, first) in [(0.0, 0), (0.5, 4000), (1.0, 8000), (7.25, 58_000)] {
+            let streamer = Streamer::new(false);
+            let ring = streamer.play(long(100_000), skip, false);
+            let mut count = first;
+            loop {
+                streamer.pump();
+                if ring.len() == 0 {
+                    break;
+                }
+                while let Some(sample) = ring.pop() {
+                    assert_eq!(value(sample), count % 30_000, "{skip}");
+                    count += 1;
+                }
             }
-            while let Some(sample) = ring.pop() {
-                assert_eq!(value(sample), count % 30_000);
-                count += 1;
-            }
+            assert_eq!(count, 100_000);
+            assert!(ring.is_finished());
+            assert!(lock(&streamer.jobs).is_empty());
         }
-        assert_eq!(count, 100_000);
-        assert!(ring.is_finished());
-        assert!(lock(&streamer.jobs).is_empty());
     }
 
     #[test]

@@ -24,7 +24,7 @@ impl SoundFiles for Files {
     }
 }
 
-/// Seconds of sound rendered in a second, with so many voices heard of so many playing, and the longest block.
+/// Microseconds for 10 ms of sound, with so many voices heard of so many playing: the quickest tenth, and the middle.
 fn run(heard: u32, playing: usize, muffling: bool, output: OutputMode) -> (f64, f64) {
     let noise: Vec<i16> = (0..44_100_u32)
         .map(|i| (i.wrapping_mul(2_654_435_761) >> 18) as i16)
@@ -54,28 +54,29 @@ fn run(heard: u32, playing: usize, muffling: bool, output: OutputMode) -> (f64, 
     audio.bank().wait();
     // 10 ms at a time, as the outputs ask for it
     let mut out = vec![0.0; 480 * channels];
-    let mut longest = 0.0_f64;
+    let mut times = Vec::new();
     let begun = Instant::now();
-    let mut seconds = 0.0;
-    while begun.elapsed().as_secs_f64() < 2.0 {
+    while begun.elapsed().as_secs_f64() < 1.5 {
         audio.update(0.01);
         let block = Instant::now();
         audio.render(&mut out);
-        longest = longest.max(block.elapsed().as_secs_f64());
-        seconds += 0.01;
+        times.push(block.elapsed().as_secs_f64() * 1e6);
     }
+    times.sort_by(f64::total_cmp);
     assert_eq!(audio.meters().heard as usize, playing.min(heard as usize));
-    (seconds / begun.elapsed().as_secs_f64(), longest * 1000.0)
+    // other programs take the processor away in the middle of a block: the quick ones show what a block takes
+    (times[times.len() / 10], times[times.len() / 2])
 }
 
 fn main() {
-    println!("output      heard playing muffled   x real time   us for a 10 ms block   longest");
-    let mut row = |heard: u32, playing, muffling, output: OutputMode| {
-        let (speed, longest) = run(heard, playing, muffling, output);
+    println!("us for 10 ms of sound:");
+    println!("output      heard playing muffled   quickest tenth     middle   share of one core");
+    let row = |heard: u32, playing, muffling, output: OutputMode| {
+        let (quick, middle) = run(heard, playing, muffling, output);
         println!(
-            "{:10} {heard:6} {playing:7} {muffling:7} {speed:13.0} {:22.0} {longest:8.2} ms",
+            "{:10} {heard:6} {playing:7} {muffling:7} {quick:16.0} {middle:10.0} {:18.2} %",
             output.name(),
-            10_000.0 / speed
+            quick / 100.0
         );
     };
     for (heard, playing, muffling) in [

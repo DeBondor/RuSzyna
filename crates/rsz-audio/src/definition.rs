@@ -212,6 +212,103 @@ impl SoundDef {
     }
 }
 
+/// A name as [`SoundDef::read`] takes it, in quotes where it has to be.
+fn written(name: &str) -> String {
+    if name.chars().all(|c| c.is_alphanumeric() || "._/|-".contains(c)) && !name.contains("//") {
+        return name.to_owned();
+    }
+    format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+impl std::fmt::Display for Choice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            // the way to write no name at all
+            Choice::One(name) if name.is_empty() => f.write_str("[ ]"),
+            Choice::One(name) => f.write_str(&written(name)),
+            Choice::Any(choices) => {
+                f.write_str("[ ")?;
+                for choice in choices {
+                    write!(f, "{choice} ")?;
+                }
+                f.write_str("]")
+            }
+        }
+    }
+}
+
+/// Writes the definition as the block [`SoundDef::read`] takes. [`SoundDef::chunk_range`] and
+/// [`Placement::ExternalAmbient`] have no place in it: these come from whoever owns the sound.
+impl std::fmt::Display for SoundDef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("{ ")?;
+        for (key, choice) in [
+            // first, since it takes the place of the others
+            ("soundset", &self.set),
+            ("soundbegin", &self.begin),
+            ("soundmain", &self.main),
+            ("soundend", &self.end),
+        ] {
+            if let Some(choice) = choice {
+                write!(f, "{key}: {choice} ")?;
+            }
+        }
+        for ChunkDef {
+            threshold,
+            file,
+            pitch,
+        } in &self.chunks
+        {
+            write!(f, "sound{threshold}: {file} pitch{threshold}: {pitch} ")?;
+        }
+        if self.crossfade != 0 {
+            write!(f, "crossfade: {} ", self.crossfade)?;
+        }
+        let placement = self.placement.and_then(|placement| match placement {
+            Placement::Internal => Some("internal"),
+            Placement::Engine => Some("engine"),
+            Placement::External => Some("external"),
+            Placement::Custom => Some("custom"),
+            Placement::General => Some("general"),
+            Placement::ExternalAmbient => None,
+        });
+        if let Some(placement) = placement {
+            write!(f, "placement: {placement} ")?;
+        }
+        if let Some(DVec3 { x, y, z }) = self.offset {
+            write!(f, "offset: [ {x} {y} {z} ] ")?;
+        }
+        if let Some(factors) = &self.soundproofing {
+            f.write_str("soundproofing: [ ")?;
+            for factor in factors {
+                // the text has shares of the power
+                let power = if *factor < 0.0 { -1.0 } else { factor * factor };
+                write!(f, "{power} ")?;
+            }
+            f.write_str("] ")?;
+        }
+        for (key, value) in [
+            ("range", self.range),
+            ("pitchvariation", self.pitch_variation),
+            ("startoffset", self.start_offset),
+        ] {
+            if let Some(value) = value {
+                write!(f, "{key}: {value} ")?;
+            }
+        }
+        for (name, formula) in [("amplitude", self.amplitude), ("frequency", self.frequency)] {
+            if formula != Formula::default() {
+                let Formula { factor, offset } = formula;
+                write!(f, "{name}factor: {factor} {name}offset: {offset} ")?;
+            }
+        }
+        if let Some(inside) = &self.inside {
+            write!(f, "inside: {inside} ")?;
+        }
+        f.write_str("}")
+    }
+}
+
 struct Reader<'a> {
     input: &'a mut dyn TokenSource,
     warnings: &'a mut Vec<String>,
@@ -581,6 +678,23 @@ mod tests {
         let mut rng = Rng::named(1, "sets");
         let a = (0..4000).filter(|_| choice.pick(&mut rng) == "a").count();
         assert!((1850..2150).contains(&a), "{a}");
+    }
+
+    #[test]
+    fn a_definition_is_written_and_read_again() {
+        for text in [
+            "{ soundbegin: on.wav soundmain: [ a/x.wav [ b.ogg \"with a space.ogg\" ] ] soundend: off.wav placement: engine \
+             range: 120 offset: [ 1.5, 2.5, -3 ] soundproofing: [ 0.25 1 0 -1 4 0 ] pitchvariation: 0.1 startoffset: 1 \
+             amplitudefactor: 0.5 amplitudeoffset: 0.1 frequencyfactor: 2 inside: { soundmain: cab.wav range: 9 } }",
+            "{ soundset: [ a|b|c d|e|f ] soundend: g.wav range: -1 }",
+            "{ sound-5: a.wav pitch-5: 0.7 sound50: [ ] sound100: \"x // y{\" crossfade: 25 }",
+            "{ }",
+        ] {
+            let (def, warnings) = read(text);
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let written = def.to_string();
+            assert_eq!(read(&written), (def, vec![]), "{written}");
+        }
     }
 
     #[test]

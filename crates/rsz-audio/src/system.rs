@@ -192,6 +192,11 @@ impl Audio {
         }
     }
 
+    /// Whether the sound is on, see [`Audio::set_enabled`].
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// Where the listener is from the next update on.
     pub fn set_listener(&mut self, listener: Listener) {
         self.scene.listener = listener;
