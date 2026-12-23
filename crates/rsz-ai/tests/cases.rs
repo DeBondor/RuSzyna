@@ -77,8 +77,8 @@ const CASES: &[&str] = &[
     "test_mode_standing_4m_past_signal",
 ];
 
-/// Two locomotives in multiple with shunting orders: whether they stand before the red signal goes by the dice of their driver, so
-/// they are told and not judged. See "Kept as it was" in the README.
+/// Two locomotives in multiple which crawl up to a red signal in shunting: whether they stand before it goes by small things, as the
+/// speed they begin with or the length of a frame. They are told, and not asserted. See "Not settled" in the README.
 const BY_CHANCE: &[&str] = &[
     "eu04x2_td_control_coupled_red_signal",
     "eu07x2_td_control_coupled_red_signal",
@@ -303,9 +303,14 @@ fn the_scenario_tests_of_the_original() {
     let results = results.into_inner().expect("nobody panicked");
     let bad: Vec<_> = results
         .iter()
-        .filter(|(name, good)| !**good && !BY_CHANCE.contains(name))
+        .filter(|(_, good)| !**good)
         .map(|(name, _)| *name)
         .collect();
-    println!("{} of {} good", results.len() - bad.len(), results.len());
-    assert_eq!(bad, [""; 0]);
+    println!(
+        "{} of {} good; bad: {bad:?}",
+        results.len() - bad.len(),
+        results.len()
+    );
+    let unexpected: Vec<_> = bad.iter().filter(|name| !BY_CHANCE.contains(name)).collect();
+    assert!(unexpected.is_empty(), "{unexpected:?}");
 }

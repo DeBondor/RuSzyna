@@ -518,3 +518,55 @@ fn a_powered_vehicle_nobody_works_is_hauled_dead() {
     assert_eq!(look(shunter, works(false, false, false)), (true, true));
     assert_eq!(look(wagon, false), (false, false));
 }
+
+/// The bits of R and of the magnetic brake together: the valves go by that of R, not by the whole setting, so the high stage of R
+/// stays on.
+#[test]
+fn the_magnetic_brake_keeps_the_high_stage_of_r() {
+    use rsz_brakes::{
+        AnyDistributor, BrakeDelays as D, DistributorConfig, DistributorInput, DistributorKind,
+        DistributorSetup, FrictionPair, InitialState,
+    };
+    let service = |delay| {
+        let setup = DistributorSetup {
+            config: DistributorConfig {
+                max_pressure: 4.0,
+                cylinder_radius: 0.1143,
+                cylinder_stroke: 0.05,
+                auxiliary_volume: 125.0,
+                cylinder_count: 8,
+                delays: D::G | D::P | D::R | D::M,
+                friction: FrictionPair::P10,
+            },
+            size: 16,
+            parameters: "LSt".to_owned(),
+            rapid_ratio: 0.635,
+            rapid_speed: 55.0,
+            ..DistributorSetup::default()
+        };
+        let mut valve = AnyDistributor::new(DistributorKind::from_fiz("LSt"), &setup);
+        valve.init(&InitialState {
+            pipe: 5.0,
+            pipe_high: 5.0,
+            pipe_low: 3.5,
+            cylinder: 0.0,
+            delay,
+        });
+        for (pipe, steps) in [(5.0, 6000), (3.5, 1000)] {
+            for _ in 0..steps {
+                valve.step(&DistributorInput {
+                    pipe,
+                    dt: 0.01,
+                    speed: 120.0,
+                });
+            }
+        }
+        valve.base().cylinder_pressure()
+    };
+    let rapid = service(D::R);
+    assert!(
+        (service(D::R | D::M) - rapid).abs() < 0.01 * (1.0 + rapid),
+        "{rapid}"
+    );
+    assert!(service(D::P) < rapid - 1.0, "{} {rapid}", service(D::P));
+}

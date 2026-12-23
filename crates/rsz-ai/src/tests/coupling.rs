@@ -12,7 +12,7 @@ fn state(yard: &Yard, id: VehicleId) -> &rsz_physics::VehicleState {
     &yard.vehicles.fleet().vehicle(id).expect("there").state
 }
 
-/// The driver turned the reverser, which the second half of the crate does for him.
+/// The reverser is turned: only this step of the turn is looked at here.
 fn turn(yard: &mut Yard, id: VehicleId, direction: i32) {
     let own = &mut yard.vehicles.fleet_mut().vehicle_mut(id).expect("there").state;
     (own.controllers.direction, own.controllers.direction_absolute) = (direction, direction);

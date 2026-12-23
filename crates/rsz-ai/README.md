@@ -1,11 +1,12 @@
 # rsz-ai
 
-The computer driver: what lies ahead of a train, its orders, its timetable, the steps a person is told, and who sits where.
-Ported from `TController` (`vehicle/Driver.h`, `vehicle/ai/`) of MaSzyna and the small modules of `vehicle/` it uses, function by
-function, with the numbers and the order of the calculations kept.
+The computer driver: what lies ahead of a train, its orders, its timetable, driving it, the steps a person is told, and who sits
+where. Ported from `TController` (`vehicle/Driver.h`, `vehicle/ai/`) of MaSzyna and the small modules of `vehicle/` it uses, function
+by function, with the numbers and the order of the calculations kept.
 
-**This is the first half: he knows everything and moves nothing yet.** The parts which move the controls are declared, and do
-nothing but note their names; see "The second half".
+He drives every kind of vehicle there is: electric, diesel-electric and diesel engines, multiple units, induction motors with one
+lever, universal controllers, cars. He starts them cold, raises the pantographs, charges the brakes, starts uphill, keeps to limits
+and signals, stops at platforms by the timetable, couples and uncouples, turns round, and switches everything off again.
 
 - `Drivers` has all drivers of a simulation, by their vehicles. It can be saved, compared and cloned. The same seed and the same
   calls give the same drivers.
@@ -68,37 +69,22 @@ What the caller has to do with it:
 | `hints` | the 109 steps: what each does, takes back, and when it is done | `application/driverhints.cpp` |
 | `handover` | what changes as a person takes over | `handover.cpp` |
 | `signal_passing`, `track_end` | passing a signal, the end of the line | `signalpassing.cpp`, `trackend.h` |
-| `consist`, `speed`, `controls`, `doors` | in part, see below | `ai/consist.cpp` and others |
+| `consist`, `turning`, `inspection`, `condition` | the train: who leads it, the reverser and the cabs, the inspector of the brakes, how it stands now | `ai/consist.cpp` |
+| `speed`, `approach`, `brake_test` | how fast to go and how hard to pull or to brake | `ai/speed.cpp` |
+| `force`, `braking`, `brake_pipe` | power, brakes, relays, the start uphill, the brake pipe and the releaser | `ai/force.cpp` |
+| `controls`, `throttle`, `timed_levers` | the levers of every kind of vehicle | `ai/controls.cpp` |
+| `engine`, `doors` | starting and stopping every engine, pantographs; doors, passengers, departure | `ai/engine.cpp`, `ai/doors.cpp` |
+| `brake_setting`, `brake_charge`, `brake_releaser`, `braking_curve`, `light_engine_brake`, `uphill_start`, `notching`, `power_stall` | the rules those go by, without a vehicle | the headers of the same names in `vehicle/`, `ainotching.h`, `aipower.h` |
+| `physics_log` | a line of the state of a train every 0.05 s (`Settings::physics_log`), as `rsz-record` reads it | `ai/physicslog.cpp` |
 
-The turn (`Driver::update`) is that of the original: the clocks; then, once in the time of his reaction, the hints, the train, the
-braking distance and the margins, the table, the obstacles, the devices, the orders, the speed, the force, the levers.
+The turn (`Driver::update`) is that of the original: the clocks and the log; then, once in the time of his reaction, the hints, the
+train, the braking distance and the margins, the table, the obstacles, the devices, the orders, the brakes left to be cut out, the
+speed, the force, the levers.
 
-## The second half
-
-`rsz_ai::unported()` lists the functions, `Drivers::take_unported()` those which were called. They are declared with the macro
-`unported!` with the signatures their callers use; whoever writes one takes it out of the macro, and it goes from both lists.
-
-| Module | To be written | From |
-|---|---|---|
-| `consist` | `activation`, `auto_rewident`, `reinspect_brakes`, `determine_consist_state`, `order_direction_change`, `zero_direction`, `direction_forward`, `sync_consist_reversers` | `ai/consist.cpp` |
-| `speed` | the steps of `pick_optimal_speed` which make a speed and an acceleration of what the table says: for uncoupling, obstacles, limits, the target, the speed of now, the brake test, uphill | `ai/speed.cpp` |
-| `controls` | the levers: `inc_brake` to `set_time_controllers` | `ai/controls.cpp` |
-| `engine` | `prepare_engine`, `release_engine` | `ai/engine.cpp` |
-| `force` | `control_tractive_and_braking_force` (which calls `control_handles` of `situation`), `hand_road_demand` | `ai/force.cpp` |
-| `doors` | `control_doors`, `guard_opens_door`, `check_departure`, `check_load_exchange` | `ai/doors.cpp` |
-| `physics_log` | `update_logs` | `ai/physicslog.cpp` |
-| `brake_setting`, `brake_charge`, `brake_releaser`, `braking_curve`, `light_engine_brake`, `uphill_start`, `notching`, `power_stall` | the types and what he keeps of them are there, the functions are listed with their signatures at the top of each | the headers of the same names in `vehicle/` |
-
-Until then the state these functions keep has its first values: `train.ready`, `train.braked`, `power.engine_active` and
-`flags.active` stay false, so a driver of a game looks at nothing, for the original looks ahead only once the engine runs.
-
-Already elsewhere, so not to be written again: field shunting (`rsz_physics::controllers::field_shunting`), the wire over the
-pantographs (`aiwire`, in `rsz-track`; the driver never asks for it), following and yielding of cars
+Already elsewhere: field shunting (`rsz_physics::controllers::field_shunting`), following and yielding of cars
 (`rsz_vehicle::road::following`, `crossing_yield`), starting the engine by the cab's button (`enginestart`, only the cab does), the
-driving aid (`drivingaid`, in `rsz-cab`).
-
-The tests for it: `test_ai_notching`, `test_ai_power`, `test_brake_setting`, `test_brake_releaser`, `test_braking_curve`,
-`test_light_engine_brake`, `test_brake_charge`, and those of the tests of `tests/scenarios` with a computer driver.
+driving aid (`drivingaid`, in `rsz-cab`), the wire a stop is to be under (`rsz_track::coverage`; no driver asks for it, neither here
+nor in the original).
 
 ## Kept as it was
 
@@ -106,6 +92,9 @@ The tests for it: `test_ai_notching`, `test_ai_power`, `test_brake_setting`, `te
 - `PantographAirFromCompressor` takes back the hint for the compressor, and not the one for the main reservoir.
 - The end of the line is a stop from as far as it is known, also beyond the range of the look.
 - A signal is read ahead only if its memory cell held a command for the speed when the scenery was loaded.
+- To let the electropneumatic brake go by a button he presses the one which applies it.
+- A goods train doesn't wait for its departure, and leaves as soon as it is ready and the signal is clear.
+- Approaching a signal at stop in shunting he takes power again under 10 km/h, up to 10 km/h and more, until 7 to 12 m before it.
 - An order put in the place of the current one doesn't reset the lamps asked for by `SetLights`; the next one does.
 
 ## Otherwise than the original
@@ -120,36 +109,87 @@ The tests for it: `test_ai_notching`, `test_ai_power`, `test_brake_setting`, `te
 
 ## Tests
 
-`cargo test -p rsz-ai` puts trains on small sceneries written as text. The cases of `test_signal_passing`, `test_handover`,
-`test_crew`, `test_timetable` (the flags) and the end of the track of the original are ported, and its table of the hints
+`cargo test -p rsz-ai` puts trains on small sceneries written as text, and drives three of RuSzyna's own scenarios (`tests/driving.rs`)
+in about two seconds. The cases of `test_signal_passing`, `test_handover`, `test_crew`, `test_timetable` (the flags),
+`test_ai_notching`, `test_ai_power`, `test_brake_setting`, `test_brake_releaser`, `test_braking_curve`, `test_light_engine_brake`,
+`test_brake_charge` and the end of the track of the original are ported, and its table of the hints
 (`test_driver_hints_characterisation`, the part of the EU07): 109 hints in 207 states, on and off. Not from the table: the lamps
 in the "on" half, where the original's bench shows all signals at once, and the blowers switched by themselves one by one.
 
-On an installation (`RSZ_MASZYNA_DIR`) the trains of real sceneries are pushed along at the speed their drivers' tables allow, with
-the events of the scenery running; none passed a signal at stop:
+On an installation (`RSZ_MASZYNA_DIR`), all of them with `-- --ignored --nocapture`; `RSZ_TRACE=2` tells every two seconds what the
+driver does:
 
 ```
-cargo test --release -p rsz-ai --test installation -- --ignored --nocapture --test-threads 1
+cargo test --release -p rsz-ai --test driving       # trains on td.scn, on testowo, on mini.scn
+cargo test --release -p rsz-ai --test cases         # the scenario tests of the original, with RSZ_CPP_DIR
+cargo test --release -p rsz-ai --test installation  # whole sceneries: RSZ_SCENERY=a.scn,b.scn RSZ_SECONDS=600
+cargo test --release -p rsz-ai --test left          # trains left on the way
 ```
 
-| | td | zwierzyniec_sm42 | calkowo_osobowy | l053_poranek | drawinowo | lk197_osobowy | linia61_osobowy1 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| vehicles, drivers | 4, 1 | 103, 7 | 153, 72 | 486, 73 | 446, 13 | 79, 75 | 74, 21 |
-| time \[s\] | 120 | 120 | 120 | 120 | 240 | 240 | 240 |
-| trains (and cars) which ran, km together | 0 | 3, 0.5 | 65, 89.8 | 46, 55.7 | 3, 7.1 | 73, 197.4 | 11, 26.8 |
-| signs seen, most places in a table | 1, 2 | 6, 6 | 40, 20 | 74, 32 | 44, 34 | 13, 11 | 30, 36 |
-| time of all drivers together | 1 ms | 0.12 s | 0.83 s | 1.5 s | 0.98 s | 1.05 s | 0.60 s |
-| a saved state of a driver | 1.4 kB | 1.4 kB | 1.8 kB | 1.7 kB | 2.7 kB | 1.4 kB | 2.2 kB |
+### Single trains
 
-`--test left` takes the driver off real vehicles on the way at 40 km/h, as `test_crew` does: an EU07 climbing by 2 % stands after 10 s with
-4.0 bar in its cylinders and stays, one with two coaches stands after 11 s, a bus after 3 s.
+`td.scn` from Stacja1 by the timetable `td/rozklad` (the exit signal clears at 10:34, the departure is at 10:35), and
+`content/testowo` from Testowo to Próbowice, whose entry signal is held at stop for a minute. The window at a signal at stop is 8 to
+15 m, the place is where the head should stand at a platform.
 
-The times are of a machine busy with other work. Most trains there wait for a signal or for the hour, and a scenery starts others only
-when a player drives his. `RSZ_SCENERY` names other sceneries, `RSZ_SECONDS` another time; without them the first three go for 60 s.
+| | EU07, 4 coaches, 289 t | EN57, 143 t | SM42, 6 wagons, 444 t | ET22, 24 wagons, 2058 t |
+| --- | --- | --- | --- | --- |
+| td: moves at \[s after 10:32\] | 188 | 192 | 20 (goods trains don't wait) | 27 |
+| highest speed \[km/h\], over the limit | 118, 0 | 109, 0 | 58, 0 | 35, 0 |
+| Przystanek after 1.4 km, short of the place \[m\] | 6.4 | 6.6 | 16.1 | 16.5 |
+| Stacja2 after 2.6 km \[m\] | 3.8 | 6.7 | 16.2 | 14.0 |
+| red signal after 5.8 km, before it \[m\] | 11.6 | 11.5 | 9.8 | not driven so far |
+| testowo: highest speed \[km/h\], over the limit of the track | 71, 1.0 | 73, 0.1 | 39, 0 | 40, 0 |
+| red signal after 2.47 km, before it \[m\] | 11.5 | 11.7 | 11.5 | 9.4 |
+| Próbowice, short of the place \[m\] | 2.9 | 6.7 | 16.9 | 14.0 |
+
+Goods trains keep 10 m more than others. None passed a signal at stop, broke a coupler or ran into something. RuSzyna's own train 101
+leaves at 10:05:05, runs at up to 71 km/h and stands 4.8 m short of its board after 3005 m at 10:08:54; the goods train 602 comes back
+the other way driven from its rear cab. A locomotive couples three wagons at 4 km/h, turns round, pulls them off, leaves two and goes
+on with one. On the 100 m of `mini.scn` a train with nowhere to go stays.
+
+Two things of `content/testowo` are put right in the tests: the train 602 has a speed of 0.1 with its driver in the rear cab, which is
+towards the wagons and away from Testowo (-0.1 is meant), and the TEK4 has the distributor of a wagon (ESt3), on which the
+independent brake does nothing (LSt is that of a locomotive).
+
+### The scenario tests of the original
+
+51 of its cases with a computer driver, judged by its own rules (`rsz_record::trial`): 49 pass. An EU07 stands 758 m on before a red
+signal, as the original did; with three coaches it stops at Przystanek after 1402 m (1380 to 1420 are allowed), the EN57 after 1401 m.
+A goods train of 45 wagons with steel goes down 6 km of 12 per mille, an EU07A with eight coaches up 5.5 km of 10 per mille, an ET41 with
+1670 t starts on a slope of 10 per mille with slippery rails. What needs the log of the program isn't looked at, and told. The other two
+are under "Not settled".
+
+### Whole sceneries
+
+| | zwierzyniec_sm42 | calkowo_osobowy | l053_poranek | drawinowo | lk197_osobowy | linia61_osobowy1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| vehicles, drivers | 103, 7 | 153, 72 | 486, 73 | 446, 13 | 79, 75 | 74, 21 |
+| time \[s\] | 300 | 900 | 240 | 900 | 240 | 1800 |
+| trains (and cars) which ran, km together | 3, 0.6 | 68, 751 | 61, 116 | 11, 138 | 74, 186 | 18, 294 |
+| highest speed \[km/h\] | 19 | 106 | 104 | 140 | 100 | 104 |
+| signals passed, at stop | 0, 0 | 13, 0 | 22, 0 | 125, 0 | 0, 0 | 27, 0 |
+| time of all drivers together \[s\] | 1.1 | 4.5 | 1.6 | 2.1 | 1.0 | 3.2 |
+| a saved state of a driver | 1.5 kB | 1.9 kB | 1.7 kB | 3.0 kB | 1.4 kB | 2.1 kB |
+
+No train passed a signal at stop, derailed, crushed a vehicle or broke a coupler. Trains which came to a platform on their way stood 5.6 to
+8.1 m short of the place, a goods train 16 m, and left at the minute of their timetables. `--test left` takes the driver off real
+vehicles at 40 km/h, as `test_crew` does:
+an EU07 climbing by 2 % stands after 10 s with 4.0 bar in its cylinders and stays, one with two coaches stands after 11 s, a bus after 3 s.
+All these figures are of the dev profile, on a machine busy with other work.
+
+## Not settled
+
+Two locomotives in multiple which shunt up to a red signal (`eu07x2_` and `eu04x2_td_control_coupled_red_signal`) stand before it or not
+by small things. The EU07 do in 6 of 12 runs with other dice, then after 756 m as in the original, and with frames of 0.03 to 0.05 s;
+the EU04 never from the 60 km/h of the case, and in 9 of 14 runs from other speeds. They crawl on with the power taken again
+under 10 km/h, and the train brake, or the independent one after several applications, comes too late. The rules and the distributor
+were compared with the original line by line without finding a difference; the original couldn't be run here to see how often it passes.
 
 ## Missing
 
-- **Driving** (P23) and all else of "The second half": with it the brake inspector (P25), the doors and the exchange of passengers,
-  and road traffic (P42), whose drivers see the car ahead and the closed crossing, but don't act on it.
+- When he goes to the other end of a train a person sits in, the cab the person sees has to follow (`Driver::vehicle` after
+  `Drivers::update`); the original moved its `TTrain` along.
 - **A track set by an event to let nobody pass** isn't told from others by `Signs::changes_speed`, which knows the events only.
 - The black box and the log of the drivers' tables are for who gets the tellings.
+- `Bank` is an order without rules of its own, as in the original.
