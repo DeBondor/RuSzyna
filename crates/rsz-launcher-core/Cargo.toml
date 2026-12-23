@@ -13,6 +13,11 @@ workspace = true
 name = "ruszyna"
 path = "src/bin/ruszyna/main.rs"
 
+# its own program stands for both games, so it needs its own `main`
+[[test]]
+name = "playing"
+harness = false
+
 [dependencies]
 rsz-core.workspace = true
 rsz-text.workspace = true

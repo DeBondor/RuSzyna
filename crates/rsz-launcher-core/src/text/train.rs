@@ -121,7 +121,7 @@ pub(super) const TEXTS: super::Table = &[
         "The train at line {line} of {file} isn't there any more. The scenery has changed; choose the train again.",
         "Pociągu z wiersza {line} pliku {file} już tam nie ma. Sceneria się zmieniła; wybierz pociąg ponownie.",
     ),
-    ("train.too_long", "A train can have at most {most} vehicles.", "Skład może mieć najwyżej {most} pojazdów."),
+    ("train.too_many_cars", "A train can have at most {most} vehicles.", "Skład może mieć najwyżej {most} pojazdów."),
     (
         "train.no_such_car",
         "The train has {count} vehicles, so there are none from {first} to {last}.",

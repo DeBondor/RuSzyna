@@ -10,6 +10,7 @@ mod player;
 mod playing;
 mod protocol;
 mod serve;
+mod show;
 mod store;
 
 use std::path::{Path, PathBuf};
@@ -21,7 +22,8 @@ use serde::{Deserialize, Serialize};
 
 pub use protocol::*;
 pub use rsz_addon::Cancel;
-pub use serve::serve;
+pub use serve::{bad_request, serve};
+pub use show::{show, show_event};
 
 use crate::classic::Classic;
 use crate::find::{self, Check, Found, Places, Source};
@@ -48,10 +50,12 @@ pub struct Options {
     pub game: Option<PathBuf>,
     /// The program of RuSzyna's game. Without it, the one beside this program.
     pub program: Option<PathBuf>,
-    /// The language of the system, as `pl_PL`, for a player who hasn't chosen one.
+    /// The language of the system, as `pl_PL`, for a player who hasn't chosen one. Without it, the system is asked.
     pub system_language: Option<String>,
     /// Where to look for installations. Without it, everywhere they usually are.
     pub places: Option<Places>,
+    /// How far to look for a session. Without it, the whole internet; tests stay on this computer.
+    pub reach: Option<rsz_net::Reach>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -119,7 +123,7 @@ impl<'a> Asker<'a> {
 /// Lets no more of the progress through than anybody can see.
 struct Pace<'a> {
     asker: Asker<'a>,
-    last: Mutex<Option<(Instant, String)>>,
+    last: Mutex<Option<(Instant, String, u64)>>,
 }
 
 impl Pace<'_> {
@@ -127,18 +131,20 @@ impl Pace<'_> {
         let Ok(mut last) = self.last.try_lock() else {
             return;
         };
-        let soon = last.as_ref().is_some_and(|(at, key)| at.elapsed() < PACE && *key == text.key);
-        if soon && done < total {
-            return;
+        if let Some((at, _, told)) = last.as_ref().filter(|(_, key, _)| *key == text.key) {
+            if *told == done || (at.elapsed() < PACE && done < total) {
+                return;
+            }
         }
-        *last = Some((Instant::now(), text.key.clone()));
+        *last = Some((Instant::now(), text.key.clone(), done));
         (self.asker.tell)(Event::Progress { text, done, total, item: item.to_owned() });
     }
 }
 
 impl Launcher {
     /// Opens the folders of the player. Nothing else is looked at yet.
-    pub fn open(options: Options) -> Result<Self> {
+    pub fn open(mut options: Options) -> Result<Self> {
+        options.system_language = options.system_language.or_else(crate::system::language);
         let folders = match &options.home {
             Some(home) => Folders::at(home)?,
             None => Folders::of_player()?,

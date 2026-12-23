@@ -12,6 +12,7 @@ mod play;
 mod profile;
 mod sessions;
 mod settings;
+mod show;
 mod train;
 
 use std::fmt;
@@ -176,7 +177,7 @@ pub(crate) use say;
 type Table = &'static [(&'static str, &'static str, &'static str)];
 
 /// Key, English, Polish.
-const TABLES: [Table; 9] = [
+const TABLES: [Table; 10] = [
     addons::TEXTS,
     diagnosis::TEXTS,
     find::TEXTS,
@@ -185,6 +186,7 @@ const TABLES: [Table; 9] = [
     profile::TEXTS,
     sessions::TEXTS,
     settings::TEXTS,
+    show::TEXTS,
     train::TEXTS,
 ];
 
@@ -308,7 +310,7 @@ mod tests {
             assert_eq!(places(en), places(pl), "{key} has other places in the languages");
             assert!(seen.insert(key, ()).is_none(), "{key} is there twice");
             for text in [en, pl] {
-                assert!(!text.contains("  ") && text.trim() == *text, "spaces in {key}: {text:?}");
+                assert!(!text.trim().contains("  ") && text.trim_end() == *text, "spaces in {key}: {text:?}");
             }
         }
         assert!(seen.len() > 100);

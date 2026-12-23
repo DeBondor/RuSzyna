@@ -173,7 +173,7 @@ impl Launcher {
                 let known = found.skins.iter().find(|known| known.name.eq_ignore_ascii_case(&skin));
                 let known = known.ok_or_else(|| say!("library.no_skin", skin = &skin, id = &vehicle))?;
                 if cars.len() >= MOST_CARS {
-                    return Err(say!("train.too_long", most = MOST_CARS).into());
+                    return Err(say!("train.too_many_cars", most = MOST_CARS).into());
                 }
                 let taken: HashSet<String> = cars.iter().map(|car| car.name.to_lowercase()).collect();
                 let place = place.unwrap_or(cars.len()).min(cars.len());

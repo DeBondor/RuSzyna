@@ -205,3 +205,34 @@ proptest! {
         read_list(&format!("ruszyna://join/{text}\n{text} {text}"));
     }
 }
+
+/// How long a host waits until its session can be opened, and a player at the door.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_content_of_real_sceneries() {
+    let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR") else {
+        return;
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let cache = UserDir::open(folder.path(), &[Path::new(&root)]).unwrap();
+    let (layer, _) = rsz_vfs::open_cached(LayerSource::installation(&root), &cache).unwrap();
+    let vfs = Vfs::new(vec![Arc::new(layer)]).unwrap();
+    let library = Library::load(&vfs, &cache);
+    let most = library.sceneries.iter().max_by_key(|scenery| scenery.trains.len()).unwrap();
+    for scenery in [library.scenery("td").unwrap(), most] {
+        let start = std::time::Instant::now();
+        let host = offer(&vfs, scenery, &[], "build", &[]).unwrap();
+        let offered = start.elapsed();
+        let start = std::time::Instant::now();
+        let own = answer(&host, &vfs, "another", &[]);
+        println!(
+            "{} with {} trains: {} parts, offered in {:.0} ms, answered in {:.0} ms",
+            scenery.file,
+            scenery.trains.len(),
+            host.parts.len(),
+            offered.as_secs_f64() * 1000.0,
+            start.elapsed().as_secs_f64() * 1000.0,
+        );
+        assert!(host == own && host.parts.len() > 2);
+    }
+}

@@ -163,11 +163,27 @@ impl Hardware {
     }
 }
 
+/// The language of the system, as `pl_PL` or `en-US`, if it says.
+pub fn language() -> Option<String> {
+    #[cfg(windows)]
+    {
+        let place = windows_registry::CURRENT_USER.open(r"Control Panel\International").ok()?;
+        place.get_string("LocaleName").ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let set = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+        set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG"))
+    }
+}
+
 /// A size for a person to read: `512 MiB`, `7.9 GiB`.
 pub fn size(bytes: u64) -> String {
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
-    if bytes < GIB {
+    if bytes < MIB {
+        format!("{} KiB", bytes.div_ceil(1 << 10))
+    } else if bytes < GIB {
         format!("{} MiB", (bytes + MIB / 2) / MIB)
     } else {
         format!("{:.1} GiB", bytes as f64 / GIB as f64)
@@ -236,8 +252,8 @@ mod tests {
 
     #[test]
     fn sizes_and_names() {
-        let sizes = [0, 128 << 20, 1023 << 20, 1 << 30, 12 << 30, 17_058_000_000].map(size);
-        assert_eq!(sizes, ["0 MiB", "128 MiB", "1023 MiB", "1.0 GiB", "12.0 GiB", "15.9 GiB"]);
+        let sizes = [0, 1500, 128 << 20, 1023 << 20, 1 << 30, 12 << 30, 17_058_000_000].map(size);
+        assert_eq!(sizes, ["0 KiB", "2 KiB", "128 MiB", "1023 MiB", "1.0 GiB", "12.0 GiB", "15.9 GiB"]);
         assert_eq!(tidy("       Intel(R) Core(TM) i5-4430 CPU @ 3.00GHz"), "Intel(R) Core(TM) i5-4430 CPU @ 3.00GHz");
         assert_eq!(tidy("AMD Ryzen 5 5600X 6-Core Processor             \0x"), "AMD Ryzen 5 5600X 6-Core Processor");
         assert_eq!(tidy(""), "");

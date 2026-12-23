@@ -13,6 +13,11 @@ const LONGEST: u64 = 16 << 20;
 /// The most requests at a time.
 const MOST: usize = 64;
 
+/// The failure of a request which makes no sense, with the reason in English.
+pub fn bad_request(reason: &str) -> crate::text::Failure {
+    say!("error.bad_request", reason = reason).into()
+}
+
 /// Only the number of a request, for one which can't be read otherwise.
 #[derive(serde::Deserialize)]
 struct Number {

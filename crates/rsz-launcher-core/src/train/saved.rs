@@ -47,8 +47,7 @@ impl Compositions {
 
     /// One of them.
     pub fn get(&self, id: &str) -> Result<SavedTrain> {
-        let missing = || say!("train.not_saved", id = id);
-        let mut train: SavedTrain = read_json(&self.dir, &file(id))?.ok_or_else(missing)?;
+        let mut train: SavedTrain = read_json(&self.dir, &file(id))?.ok_or_else(|| not_saved(id))?;
         train.id = id.to_owned();
         train.cars.truncate(MOST_CARS);
         Ok(train)
@@ -84,10 +83,15 @@ impl Compositions {
     /// Forgets one.
     pub fn remove(&self, id: &str) -> Result<()> {
         if !self.dir.exists(&file(id)) {
-            return Err(say!("train.not_saved", id = id).into());
+            return Err(not_saved(id));
         }
         Ok(self.dir.remove_file(&file(id))?)
     }
+}
+
+/// The failure of asking for a train which isn't kept.
+pub fn not_saved(id: &str) -> crate::text::Failure {
+    say!("train.not_saved", id = id).into()
 }
 
 /// An id is a name of a file: anything which would lead elsewhere is no id of ours.

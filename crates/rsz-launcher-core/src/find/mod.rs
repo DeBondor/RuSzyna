@@ -78,7 +78,8 @@ pub fn chosen(path: &Path) -> Option<Found> {
 /// The installation in this folder, or in the only folder in it: archives are often unpacked into a folder of their own.
 fn root_near(folder: &Path) -> Option<PathBuf> {
     if check::looks_right(folder) {
-        return Some(folder.to_owned());
+        // Steam writes some of its paths with the other slash
+        return Some(folder.components().collect());
     }
     let inside = std::fs::read_dir(folder).ok()?.flatten().take(200);
     inside

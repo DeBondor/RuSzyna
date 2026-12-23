@@ -11,7 +11,7 @@ use rsz_addon::{InspectOptions, InstallOptions, Plan, Scripts, Store, Watch};
 use rsz_vfs::{Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 
-pub use check::{AddonCheck, check};
+pub use check::{AddonCheck, FaultGroup, FaultPlace, check};
 pub use view::{
     AddonView, AddonsView, ConflictView, OtherVersion, OverlapView, PlanView, RelationKind, ScriptView, label, labels,
 };

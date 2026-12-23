@@ -107,7 +107,7 @@ impl Launcher {
     }
 
     /// Of a drive in the original only the time is known.
-    fn note_classic_drive(&self, start: &ClassicStart, ended: &Ended) -> Result<()> {
+    pub(super) fn note_classic_drive(&self, start: &ClassicStart, ended: &Ended) -> Result<()> {
         if ended.seconds < SHORTEST_DRIVE {
             return Ok(());
         }
@@ -187,7 +187,7 @@ impl Launcher {
         let (player, _) = crate::profile::load(&self.folders.profile()?)?;
         let nameless = say!("profile.nameless");
         let name = if player.name.is_empty() { nameless.text(self.language()) } else { &player.name };
-        let net = rsz_net::NetConfig { reach: self.reach(), ..rsz_net::NetConfig::default() };
+        let net = rsz_net::NetConfig { reach: self.options.reach.unwrap_or(rsz_net::Reach::Internet), ..rsz_net::NetConfig::default() };
         let mut asked = false;
         let seen = peek(invitation, name, password.map(|password| password.0), net, &mut |asking| {
             if asking && !asked {
@@ -202,11 +202,6 @@ impl Launcher {
         Ok(Response::Session { comparison, message })
     }
 
-    /// Tests stay on this computer.
-    fn reach(&self) -> rsz_net::Reach {
-        if cfg!(test) { rsz_net::Reach::Localhost } else { rsz_net::Reach::Internet }
-    }
-
     fn look<T>(&self, then: impl FnOnce(&Subject<'_>) -> Result<T>) -> Result<T> {
         let game = self.found()?.map(|found| found.root);
         let program = self.program();
@@ -218,7 +213,7 @@ impl Launcher {
                 store,
                 program: program.as_deref(),
                 hardware: self.hardware(),
-                today: crate::date::Date::of_seconds(crate::date::now()),
+                today: crate::date::Date::of(crate::date::now()),
             };
             match then.take() {
                 Some(then) => then(&subject),

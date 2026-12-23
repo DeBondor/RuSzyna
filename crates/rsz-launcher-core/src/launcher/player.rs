@@ -122,7 +122,7 @@ impl Launcher {
     pub(super) fn hardware_view(&self) -> Response {
         let hardware = self.hardware().clone();
         let (suggested, reason) = suggested_quality(&hardware);
-        let notices = hardware.notices(Date::of_seconds(crate::date::now()));
+        let notices = hardware.notices(Date::of(crate::date::now()));
         Response::Hardware(Box::new(HardwareView { hardware, notices, suggested, reason }))
     }
 }
