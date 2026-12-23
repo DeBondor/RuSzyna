@@ -11,6 +11,7 @@ use super::numbers::{interpolate, max, min, safe_clamp, square};
 use super::state::{DieselEngine, TorqueConverterState};
 use super::{converter, engine, retarder};
 use crate::controllers::rows::motor;
+use crate::electrics::main_switch::main_switch_scope;
 use crate::fleet::Turn;
 
 /// `sign(x)`: 0 for 0, unlike that of `f64`.
@@ -201,7 +202,7 @@ pub(super) fn momentum(turn: &mut Turn<'_, '_>, fill: f64, shaft: f64, dt: f64) 
         // an engine stalling stops those started together with it, once. One already stopped, or not started at all, has
         // nothing to stop: it stays quiet, rather than stop the engines started on their own every step
         if running {
-            let scope = engine::main_switch_scope(definition);
+            let scope = main_switch_scope(definition);
             engine::stop(turn, scope);
         }
         turn.state_mut().traction.revolutions = 0.0;

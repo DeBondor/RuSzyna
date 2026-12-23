@@ -8,9 +8,8 @@ The models which stand alone are in other crates (`rsz-dynamics`, `rsz-brakes`, 
 become a vehicle. It knows no scenery, no files, no clock and no sound: the world gives plain values and gets distances and
 events back.
 
-**Not everything is written yet.** What is here: the layout, the frame, the body, the couplers, the commands as types.
-The parts A to E below are being filled in; A, the traction and the motors, B, the controllers and the electrics, D, the air
-and the brakes, and E, the rest, are done. What is missing says so, see [Missing](#missing).
+The layout, the frame, the body, the couplers and the parts A to E below are written. What is missing says so, see
+[Missing](#missing).
 
 ## How to use it
 
@@ -262,6 +261,70 @@ after the voltages of the pantographs, for the energy meter and the current each
 units of its tests. `controllers/differential.rs` puts 268 trains into random states and gives them one step or command after
 another; `differential.cpp` beside it does the same with the original, and both leave the same bits in every field.
 
+### The diesel and the steam engines
+
+`src/diesel/` has the engines which burn something, from their pumps to the force on the wheels:
+
+- **starting, running and stopping** (`engine`, `pumps`): the pumps of the fuel, the oil and the water with their switches, the
+  start with its delays, the fill the governor gives, the fuel burnt. A running engine is a closed line breaker, as in the
+  original, and its revolutions are `state.traction.revolutions` \[1/s\];
+- **an engine which drives the wheels** (`momentum`, `gearbox`, `converter`, `retarder`): the clutch, the gears which change by the
+  speed, the hydraulic torque converter with its lock-up clutch, the retarder at each of its three places;
+- **a diesel-electric**: its revolutions by a ramp or by the balance of its moments with a governor (`governor`, for
+  `DieselTorqueModel=Yes`), its force by the hyperbola of its power (`electric`) or by the characteristic of its generator with
+  the exciter and the load regulator (`generator`, for `DEGenUI:`), and its dynamic brake. A main circuit by its real parts is in
+  `src/traction/circuits`; here is the step which feeds it;
+- **the heat** (`heat`): the engine, the oil and the two water circuits with their fans and shutters, by the model of the original
+  or by the heat balance of `rsz_dynamics::diesel_cooling` (`CoolingModel=HeatBalance`), and the protections which go by them
+  (`guard`);
+- **a steam locomotive** (`steam`): `rsz-steam` as the engine of a vehicle, once its definition is given the figures of one.
+
+```rust
+use std::sync::Arc;
+
+use rsz_physics::diesel::steam::{SteamEngine, with_engine};
+use rsz_physics::types::Scope;
+use rsz_physics::{VehicleCommand as C, VehicleDefinition, rig::{self, Rig}};
+use rsz_steam::{Parameters, SteamTables};
+use rsz_vehicle_def::fiz::{EngineKind, GeneratorPosition, Start};
+
+let mut rig = Rig::new();
+let engine = rig.add_with("engine", |fiz| {
+    fiz.body.power = 1400.0; // [kW]
+    fiz.power.battery_voltage = 110.0;
+    fiz.engine.kind = EngineKind::DieselElectric;
+    fiz.control.main_positions = 1;
+    let starts = &mut fiz.control.starts;
+    // the pumps start with the engine, and no relay waits to be reset
+    (starts.fuel_pump, starts.oil_pump, starts.ground_relay) = (Start::Automatic, Start::Automatic, Start::Automatic);
+    let position = |rpm, power| GeneratorPosition { rpm, power, ..Default::default() };
+    fiz.diesel_electric.positions = vec![position(600.0, 0.0), position(1500.0, 1400.0)];
+});
+let (on, scope) = (true, Scope::Local);
+for command in [C::BatterySwitch { on, scope }, C::MainSwitch { on, scope }] {
+    rig.fleet.command(engine, command).unwrap();
+    rig.run(10.0);
+}
+let state = rig.state(engine);
+assert!(state.traction.main.line_breaker.closed);
+assert!((60.0 * state.traction.revolutions - 600.0).abs() < 1.0); // it idles
+
+// no file of the game has the figures of a steam engine, so a definition is given them
+let mut fiz = rig::wagon();
+fiz.engine.kind = EngineKind::SteamEngine;
+fiz.body.power = 1500.0; // without a power the step asks a vehicle for no force
+let figures = SteamEngine::new(Parameters::default(), Arc::new(SteamTables::new())).unwrap();
+let locomotive = with_engine(VehicleDefinition::new("a steam locomotive", fiz).unwrap(), figures);
+let locomotive = rig.add("steam", locomotive, &Default::default(), 0.0, false);
+// its levers are `VehicleCommand::SteamControls`, what its boiler and its cylinders keep is in the state
+assert!(rig.state(locomotive).diesel.steam.is_some());
+```
+
+`tests/diesel.rs` compares four scenarios `tests/reference/diesel_*.txt` with the original: the engines with gears and converters,
+the diesel-electrics from cold air to full power, the engines in frost and too hot, and those with circuits of their own parts.
+The tests in `src/diesel/tests/` are those of the original for the SM31, the ST44, the transmissions and the heat; the ones which
+need vehicles of an installation are ignored.
+
 ### The rest: doors, cabs, hits, derailments, the road
 
 - `src/doors/`: the doors in a step, folding ones with their rocking too, the steps, the locks, the permits by the driver and the
@@ -461,14 +524,19 @@ The keys of the messages and of the state of a vehicle, for the translations:
 
 ## Missing
 
-- The parts A to E, 185 functions of the original at the time of writing. `rsz_physics::unported()` lists them by file and
-  name, and can't go out of date; `Fleet::take_unported()` tells which of them a run asked for. Until they are written:
-  - C: the diesel and the steam engines are being finished;
+- `rsz_physics::unported()` lists the functions of the original which are declared and not written, by file and name, and can't
+  go out of date; `Fleet::take_unported()` tells which of them a run asked for.
 - The sentence of the caller about why a vehicle derailed: the original logs it, a `Message` has no place for it.
 - Of the traction nothing of the original. A chopper isn't there because the original has none; it has the `TUHEX` regulator of
   the brake of the EW58. Two of its ignored tests fail as long as `body/adhesion.rs` gives the wheelsets the shares of the force
   otherwise than the original does: `the_main_circuits_of_sm41_sp32_and_st43` (a part of the power of the SM41) and
   `at_the_limit_of_adhesion_...` of the ST44.
+- Of the diesel and the steam engines:
+  - the figures of a steam engine in the files of the game: there is no format for them, `diesel::steam::with_engine` takes them
+    from code. The coal and the water it burns don't lighten its vehicle, and the air around it always has the same pressure;
+  - the message of the original in its log that the stages of `ShuntResistanceOn` of a definition are out of order;
+  - the switch which starts the engine of another locomotive of the train (`vehicle/enginestart.h`) and the smoke
+    (`vehicle/smoke.h`): they belong to the vehicle around the physics.
 - Of the air and the brakes: the log of the blending the original writes to `MEDLOGS/`, if there is such a folder (its figures
   are in `air.brakes.consist_blending`).
 - A program for the programmable controller of a vehicle (`m_plc`): `Vehicle::set_plc` takes one through the trait `cab::plc::Plc`,

@@ -10,7 +10,7 @@ use super::{Transmission, gearbox, guard, heat, momentum, pumps, retarder, revol
 use crate::controllers::positions;
 use crate::controllers::rows::{motor, resistors};
 use crate::definition::VehicleDefinition;
-use crate::electrics;
+use crate::electrics::{self, main_switch::main_switch_scope};
 use crate::fleet::Turn;
 use crate::state::VehicleState;
 use crate::types::Scope;
@@ -90,15 +90,6 @@ pub fn engine_traction_force(turn: &mut Turn<'_, '_>, dt: f64, transmission: Tra
     traction.wheel_moment = moment;
     traction.wheel_force = moment * 2.0 / definition.wheel_diameter() / axles;
     traction.force = traction.wheel_force * axles * f64::from(state.controllers.direction_absolute);
-}
-
-/// How far the vehicles go which stop with this one: those which were started with it (`MainSwitchRange`).
-pub(super) fn main_switch_scope(definition: &VehicleDefinition) -> Scope {
-    if definition.fiz.engine.joint_start {
-        Scope::Consist
-    } else {
-        Scope::Local
-    }
 }
 
 /// Stops the engine: the line breaker of a diesel is its running.

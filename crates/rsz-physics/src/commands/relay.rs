@@ -128,7 +128,9 @@ pub fn run_internal_command(turn: &mut Turn<'_, '_>) -> bool {
         return false;
     };
     if turn.depth() >= MOST_VEHICLES {
-        return false;
+        // it waits here and goes on from this vehicle in the next step; those before it have handed it on, and would
+        // otherwise send it again for ever
+        return true;
     }
     let (value1, value2, couplings) = (pending.value1, pending.value2, pending.couplings);
     let argument = pending.argument.clone();
