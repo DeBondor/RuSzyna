@@ -1,39 +1,28 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Software decoding of the block formats, for tools, thumbnails and graphics cards without them. Channels a format
-//! doesn't have come out as a graphics card gives them: 0 for colour, 255 for alpha.
+//! doesn't have come out as a graphics card gives them: 0 for colour, 255 for alpha. The colour of BC6H, which reaches far
+//! beyond white, is cut off there, or drawn in by [`tone_mapped`].
 
-use crate::bc7;
 use crate::error::Error;
-use crate::format::PixelFormat;
+use crate::format::{ColorSpace, PixelFormat};
+use crate::mip::linear_to_srgb;
+use crate::{bc6h, bc7};
 
 /// The 16 texels of a block, row by row in the order they are stored.
 pub(crate) type Block = [[u8; 4]; 16];
 
-fn decoder_of(format: PixelFormat) -> Result<fn(&[u8]) -> Block, Error> {
-    Ok(match format {
-        PixelFormat::Bc1 => bc1,
-        PixelFormat::Bc2 => bc2,
-        PixelFormat::Bc3 => bc3,
-        PixelFormat::Bc4 => |block| bc4(block, false),
-        PixelFormat::Bc4Signed => |block| bc4(block, true),
-        PixelFormat::Bc5 => |block| bc5(block, false),
-        PixelFormat::Bc5Signed => |block| bc5(block, true),
-        PixelFormat::Bc7 => bc7::decode,
-        PixelFormat::Rgba8 | PixelFormat::Bc6h | PixelFormat::Bc6hSigned => {
-            return Err(Error::NoDecoder(format));
-        }
-    })
+/// Linear light, 1 being white, as a byte of the given kind.
+pub(crate) fn encode_linear(value: f32, color: ColorSpace) -> u8 {
+    match color {
+        ColorSpace::Srgb => linear_to_srgb(value),
+        ColorSpace::Linear => (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u8,
+    }
 }
 
-/// Whether [`level`] takes the format.
-pub(crate) fn can_decode(format: PixelFormat) -> bool {
-    format == PixelFormat::Rgba8 || decoder_of(format).is_ok()
-}
-
-/// The texels of a level as RGBA8. `data` holds at least the bytes [`PixelFormat::level_bytes`] gives.
-pub(crate) fn level(format: PixelFormat, width: u32, height: u32, data: &[u8]) -> Result<Vec<u8>, Error> {
+/// The bytes of a level, cut to its size.
+fn blocks_of(format: PixelFormat, width: u32, height: u32, data: &[u8]) -> Result<&[u8], Error> {
     let needed = format.level_bytes(width, height);
-    let data = usize::try_from(needed)
+    usize::try_from(needed)
         .ok()
         .and_then(|needed| data.get(..needed))
         .ok_or(Error::DataCutShort {
@@ -41,23 +30,99 @@ pub(crate) fn level(format: PixelFormat, width: u32, height: u32, data: &[u8]) -
             height,
             needed,
             found: data.len() as u64,
-        })?;
-    if format == PixelFormat::Rgba8 {
-        return Ok(data.to_vec());
-    }
-    let decode = decoder_of(format)?;
-    let (width, height) = (width as usize, height as usize);
+        })
+}
+
+/// The texels of a level as RGBA8. `data` holds at least the bytes [`PixelFormat::level_bytes`] gives. `color` matters to
+/// the formats which hold linear light, BC6H: it says what the bytes are to be taken for afterwards.
+pub(crate) fn level(
+    format: PixelFormat,
+    width: u32,
+    height: u32,
+    data: &[u8],
+    color: ColorSpace,
+) -> Result<Vec<u8>, Error> {
+    let data = blocks_of(format, width, height, data)?;
+    let size = format.block_bytes();
+    let hdr = |signed: bool| {
+        paint(width, height, data, size, |block| {
+            bc6h::decode(block, signed).map(|[r, g, b]| {
+                let encode = |value| encode_linear(value, color);
+                [encode(r), encode(g), encode(b), 255]
+            })
+        })
+    };
+    let ldr = |decode: fn(&[u8]) -> Block| paint(width, height, data, size, decode);
+    Ok(match format {
+        PixelFormat::Rgba8 => data.to_vec(),
+        PixelFormat::Bc1 => ldr(bc1),
+        PixelFormat::Bc2 => ldr(bc2),
+        PixelFormat::Bc3 => ldr(bc3),
+        PixelFormat::Bc4 => ldr(|block| bc4(block, false)),
+        PixelFormat::Bc4Signed => ldr(|block| bc4(block, true)),
+        PixelFormat::Bc5 => ldr(|block| bc5(block, false)),
+        PixelFormat::Bc5Signed => ldr(|block| bc5(block, true)),
+        PixelFormat::Bc6h => hdr(false),
+        PixelFormat::Bc6hSigned => hdr(true),
+        PixelFormat::Bc7 => ldr(bc7::decode),
+    })
+}
+
+/// How bright a texel looks, of linear light.
+fn luminance([r, g, b]: [f32; 3]) -> f32 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// A level for people to look at: like [`level`] in sRGB, but with the brightness of BC6H drawn in, so that the brightest
+/// of the picture becomes white (the curve of Reinhard with a white point). A picture not brighter than white stays as it is.
+pub(crate) fn tone_mapped(
+    format: PixelFormat,
+    width: u32,
+    height: u32,
+    data: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let signed = match format {
+        PixelFormat::Bc6h => false,
+        PixelFormat::Bc6hSigned => true,
+        _ => return level(format, width, height, data, ColorSpace::Srgb),
+    };
+    let data = blocks_of(format, width, height, data)?;
+    let size = format.block_bytes();
+    let positive = |block: &[u8]| bc6h::decode(block, signed).map(|texel| texel.map(|value| value.max(0.0)));
+    let white = data
+        .chunks_exact(size as usize)
+        .flat_map(positive)
+        .map(luminance)
+        .fold(1.0, f32::max);
+    Ok(paint(width, height, data, size, |block| {
+        positive(block).map(|texel| {
+            let light = luminance(texel);
+            let gain = (1.0 + light / (white * white)) / (1.0 + light);
+            let [r, g, b] = texel.map(|value| linear_to_srgb(value * gain));
+            [r, g, b, 255]
+        })
+    }))
+}
+
+/// Puts a level together of its blocks of 4x4 texels, `size` bytes each. `data` holds all of them.
+pub(crate) fn paint(
+    width: u32,
+    height: u32,
+    data: &[u8],
+    size: u32,
+    decode: impl Fn(&[u8]) -> Block,
+) -> Vec<u8> {
+    let (width, height, size) = (width as usize, height as usize, size as usize);
     let row = width * 4;
     let mut out = vec![0; row * height];
     if out.is_empty() {
-        return Ok(out);
+        return out;
     }
-    let block_bytes = format.block_bytes() as usize;
     let rows = out
         .chunks_mut(row * 4)
-        .zip(data.chunks_exact(width.div_ceil(4) * block_bytes));
+        .zip(data.chunks_exact(width.div_ceil(4) * size));
     for (texels, blocks) in rows {
-        for (column, block) in blocks.chunks_exact(block_bytes).enumerate() {
+        for (column, block) in blocks.chunks_exact(size).enumerate() {
             let block = decode(block);
             let start = column * 16;
             let end = (start + 16).min(row);
@@ -66,7 +131,7 @@ pub(crate) fn level(format: PixelFormat, width: u32, height: u32, data: &[u8]) -
             }
         }
     }
-    Ok(out)
+    out
 }
 
 fn u16_at(block: &[u8], at: usize) -> u16 {
@@ -245,12 +310,38 @@ mod tests {
             let colour = if index == 3 { 0xffffu16 } else { 0 };
             block[..2].copy_from_slice(&colour.to_le_bytes());
         }
-        let texels = level(PixelFormat::Bc1, 6, 5, &data).unwrap();
+        let level = |format, data: &[u8]| level(format, 6, 5, data, ColorSpace::Srgb);
+        let texels = level(PixelFormat::Bc1, &data).unwrap();
         assert_eq!(texels.len(), 6 * 5 * 4);
         let white: Vec<usize> = (0..30).filter(|&i| texels[i * 4] == 255).collect();
         assert_eq!(white, [4 * 6 + 4, 4 * 6 + 5]);
-        assert!(level(PixelFormat::Bc1, 6, 5, &data[..31]).is_err());
-        assert!(level(PixelFormat::Bc6h, 4, 4, &[0; 16]).is_err());
+        assert!(level(PixelFormat::Bc1, &data[..31]).is_err());
+    }
+
+    /// A block of mode 11 with both ends of every channel at the given 10 bits.
+    fn flat_hdr(ends: [u128; 3]) -> [u8; 16] {
+        let bits = (0..6).fold(3u128, |bits, end| bits | ends[end % 3] << (5 + end * 10));
+        bits.to_le_bytes()
+    }
+
+    #[test]
+    fn hdr_colour_is_cut_off_or_drawn_in() {
+        // 495 is 1.0 of a half, and a half of that is 33 less: each step of the ten bits is 31 of the 1024 of an exponent
+        let half = flat_hdr([462, 462, 462]);
+        let texel = |data: &[u8], color| level(PixelFormat::Bc6h, 4, 4, data, color).unwrap()[..4].to_vec();
+        assert_eq!(texel(&half, ColorSpace::Linear), [128, 128, 128, 255]);
+        assert_eq!(texel(&half, ColorSpace::Srgb), [188, 188, 188, 255]);
+        let mapped = |data: &[u8], width| tone_mapped(PixelFormat::Bc6h, width, 4, data).unwrap();
+        assert_eq!(mapped(&half, 4)[..4], [188, 188, 188, 255]);
+        // beside a texel 64 times as bright as white
+        let bright = [half, flat_hdr([693, 693, 693])].concat();
+        assert_eq!(texel(&bright[16..], ColorSpace::Srgb), [255; 4]);
+        let mapped = mapped(&bright, 8);
+        assert_eq!(mapped[16..20], [255; 4]);
+        assert!((150..165).contains(&mapped[0]), "{}", mapped[0]);
+        // below black there is only black
+        let negative = tone_mapped(PixelFormat::Bc6hSigned, 4, 4, &flat_hdr([0x300; 3])).unwrap();
+        assert_eq!(negative[..4], [0, 0, 0, 255]);
     }
 
     /// Compares a decoder with that of the bcdec_rs crate on random blocks.

@@ -60,7 +60,7 @@ const MODES: [Mode; 8] = [
 
 /// Which of two subsets each texel belongs to: a bit each, the first texel the lowest.
 #[rustfmt::skip]
-const PARTITIONS_2: [u16; 64] = [
+pub(crate) const PARTITIONS_2: [u16; 64] = [
     0xcccc, 0x8888, 0xeeee, 0xecc8, 0xc880, 0xfeec, 0xfec8, 0xec80, 0xc800, 0xffec, 0xfe80, 0xe800, 0xffe8, 0xff00, 0xfff0, 0xf000,
     0xf710, 0x008e, 0x7100, 0x08ce, 0x008c, 0x7310, 0x3100, 0x8cce, 0x088c, 0x3110, 0x6666, 0x366c, 0x17e8, 0x0ff0, 0x718e, 0x399c,
     0xaaaa, 0xf0f0, 0x5a5a, 0x33cc, 0x3c3c, 0x55aa, 0x9696, 0xa55a, 0x73ce, 0x13c8, 0x324c, 0x3bdc, 0x6996, 0xc33c, 0x9966, 0x0660,
@@ -82,7 +82,7 @@ const PARTITIONS_3: [u32; 64] = [
 
 /// The texel of the second of two subsets whose index lacks its top bit.
 #[rustfmt::skip]
-const ANCHORS_2: [u8; 64] = [
+pub(crate) const ANCHORS_2: [u8; 64] = [
     15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
     15,  2,  8,  2,  2,  8,  8, 15,  2,  8,  2,  2,  8,  8,  2,  2,
     15, 15,  6,  8,  2,  8, 15, 15,  2,  8,  2,  2,  2, 15, 15,  6,
@@ -107,17 +107,22 @@ const ANCHORS_3: [[u8; 64]; 2] = [
 ];
 
 const WEIGHTS_2: [u16; 4] = [0, 21, 43, 64];
-const WEIGHTS_3: [u16; 8] = [0, 9, 18, 27, 37, 46, 55, 64];
-const WEIGHTS_4: [u16; 16] = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
+pub(crate) const WEIGHTS_3: [u16; 8] = [0, 9, 18, 27, 37, 46, 55, 64];
+pub(crate) const WEIGHTS_4: [u16; 16] = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
 
 /// The bits of a block, taken from the lowest on.
-struct Bits(u128);
+pub(crate) struct Bits(pub u128);
 
 impl Bits {
-    fn take(&mut self, count: u32) -> u8 {
+    pub fn take(&mut self, count: u32) -> u8 {
+        self.take_wide(count) as u8
+    }
+
+    /// For more than 8 bits, up to 16.
+    pub fn take_wide(&mut self, count: u32) -> u16 {
         let value = self.0 & ((1 << count) - 1);
         self.0 >>= count;
-        value as u8
+        value as u16
     }
 }
 

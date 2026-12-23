@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Texels of up to four bytes whose channels are given by bit masks, as in dds and bmp files.
+//! Plain texels: those of up to four bytes whose channels are given by bit masks, as in dds and bmp files, and those with
+//! more than 8 bits a channel.
+
+use crate::bc6h::from_half;
+use crate::decode::encode_linear;
+use crate::format::ColorSpace;
 
 /// A run of bits of a texel.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,9 +106,139 @@ impl Layout {
     }
 }
 
+/// Texels of more than 8 bits a channel, the number of the channels with them. They hold linear light, and what is
+/// brighter than white is cut off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Wide {
+    /// Whole numbers of 16 bits, 0 to 1. These are taken as they are, whatever they mean, like those of 8 bits.
+    Unsigned(usize),
+    /// Floating point numbers of 16 bits.
+    Half(usize),
+    /// Floating point numbers of 32 bits.
+    Float(usize),
+    /// Floating point numbers of 11, 11 and 10 bits.
+    Packed,
+    /// Nine bits a channel and an exponent they share.
+    SharedExponent,
+}
+
+impl Wide {
+    /// The bytes of a texel.
+    pub fn bytes(self) -> usize {
+        match self {
+            Self::Unsigned(channels) | Self::Half(channels) => channels * 2,
+            Self::Float(channels) => channels * 4,
+            Self::Packed | Self::SharedExponent => 4,
+        }
+    }
+
+    pub fn has_alpha(self) -> bool {
+        matches!(self, Self::Unsigned(4) | Self::Half(4) | Self::Float(4))
+    }
+
+    /// The texels as RGBA8, colour which isn't there being 0 and alpha 255.
+    pub fn convert(self, texels: &[u8], color: ColorSpace) -> Vec<u8> {
+        let mut out = Vec::with_capacity(texels.len() / self.bytes() * 4);
+        for texel in texels.chunks_exact(self.bytes()) {
+            let word = |at: usize| u16::from_le_bytes([texel[at], texel[at + 1]]);
+            let long = |at: usize| u32::from(word(at)) | u32::from(word(at + 2)) << 16;
+            let mut values = [0.0, 0.0, 0.0, 1.0];
+            match self {
+                Self::Unsigned(channels) => {
+                    let mut bytes = [0, 0, 0, 255];
+                    for (channel, byte) in bytes.iter_mut().enumerate().take(channels) {
+                        *byte = ((u32::from(word(channel * 2)) * 255 + 32767) / 65535) as u8;
+                    }
+                    out.extend(bytes);
+                    continue;
+                }
+                Self::Half(channels) => {
+                    for (channel, value) in values.iter_mut().enumerate().take(channels) {
+                        *value = from_half(word(channel * 2));
+                    }
+                }
+                Self::Float(channels) => {
+                    for (channel, value) in values.iter_mut().enumerate().take(channels) {
+                        *value = f32::from_bits(long(channel * 4));
+                    }
+                }
+                Self::Packed => {
+                    // like halves without the sign, the last bits of the mantissa missing
+                    let bits = long(0);
+                    values[0] = from_half((bits & 0x7ff) as u16 * 16);
+                    values[1] = from_half((bits >> 11 & 0x7ff) as u16 * 16);
+                    values[2] = from_half((bits >> 22) as u16 * 32);
+                }
+                Self::SharedExponent => {
+                    let bits = long(0);
+                    let scale = ((bits >> 27) as f32 - 24.0).exp2();
+                    for (channel, value) in values.iter_mut().enumerate().take(3) {
+                        *value = (bits >> (9 * channel) & 0x1ff) as f32 * scale;
+                    }
+                }
+            }
+            // what isn't a number is black
+            let [r, g, b, a] = values.map(|value| if value.is_nan() { 0.0 } else { value });
+            let colour = |value| encode_linear(value, color);
+            out.extend([
+                colour(r),
+                colour(g),
+                colour(b),
+                encode_linear(a, ColorSpace::Linear),
+            ]);
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wide_texels() {
+        let halves: Vec<u8> = [0x3c00u16, 0x3800, 0x7e00, 0x3400]
+            .iter()
+            .flat_map(|half| half.to_le_bytes())
+            .collect();
+        assert_eq!(
+            Wide::Half(4).convert(&halves, ColorSpace::Linear),
+            [255, 128, 0, 64]
+        );
+        // alpha isn't light
+        assert_eq!(
+            Wide::Half(4).convert(&halves, ColorSpace::Srgb),
+            [255, 188, 0, 64]
+        );
+        let floats: Vec<u8> = [0.5f32, 7.0, -1.0, f32::NAN]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+        assert_eq!(
+            Wide::Float(4).convert(&floats, ColorSpace::Linear),
+            [128, 255, 0, 0]
+        );
+        assert_eq!(
+            Wide::Float(1).convert(&floats[..4], ColorSpace::Linear),
+            [128, 0, 0, 255]
+        );
+        assert_eq!(
+            Wide::Unsigned(2).convert(&[255, 255, 0, 128], ColorSpace::Srgb),
+            [255, 128, 0, 255]
+        );
+        // 1, a half and a quarter: exponents 15, 14 and 13
+        let packed = 15u32 << 6 | 14 << 17 | 13 << 27;
+        assert_eq!(
+            Wide::Packed.convert(&packed.to_le_bytes(), ColorSpace::Linear),
+            [255, 128, 64, 255]
+        );
+        // 256 of 512 with the exponent 16 is 1
+        let shared = 256u32 | 128 << 9 | 64 << 18 | 16 << 27;
+        assert_eq!(
+            Wide::SharedExponent.convert(&shared.to_le_bytes(), ColorSpace::Linear),
+            [255, 128, 64, 255]
+        );
+    }
 
     fn convert(bits: u32, masks: [u32; 4], texels: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();

@@ -71,7 +71,7 @@ fn flip_channel(block: &mut [u8], rows: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{decode, testing::Noise};
+    use crate::{ColorSpace, decode, testing::Noise};
 
     #[test]
     fn flipping_blocks_flips_the_texels() {
@@ -89,10 +89,10 @@ mod tests {
             assert!(can_flip(format));
             for (width, height) in [(8, 8), (12, 4), (5, 2), (1, 1), (4, 3), (4, 12)] {
                 let mut data = noise.bytes(format.level_bytes(width, height) as usize);
-                let mut expected = decode::level(format, width, height, &data).unwrap();
+                let mut expected = decode::level(format, width, height, &data, ColorSpace::Srgb).unwrap();
                 flip_rows(&mut expected, width as usize * 4);
                 flip_level(format, &mut data, width, height);
-                let found = decode::level(format, width, height, &data).unwrap();
+                let found = decode::level(format, width, height, &data, ColorSpace::Srgb).unwrap();
                 assert!(found == expected, "{format} {width}x{height}");
             }
         }

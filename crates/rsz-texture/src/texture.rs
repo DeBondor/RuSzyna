@@ -208,15 +208,22 @@ impl Texture {
         })
     }
 
-    /// A level as RGBA8, its rows in the order of the data; nothing when there isn't such a level.
+    /// A level as RGBA8, its rows in the order of the data; nothing when there isn't such a level. Linear light (BC6H)
+    /// comes out as sRGB, what is brighter than white cut off.
     pub fn decode(&self, layer: u32, level: u32) -> Option<Result<Image, Error>> {
         let LevelView {
             width, height, data, ..
         } = self.level(layer, level)?;
-        Some(decode::level(self.info.format, width, height, data).map(|rgba| Image { width, height, rgba }))
+        Some(
+            decode::level(self.info.format, width, height, data, ColorSpace::Srgb).map(|rgba| Image {
+                width,
+                height,
+                rgba,
+            }),
+        )
     }
 
-    /// The same texture as RGBA8. Where there is only one level, the others are generated.
+    /// The same texture as RGBA8, `color` being what it is taken for afterwards. Where there is only one level, the others are generated.
     pub fn decoded(self, color: ColorSpace) -> Result<Self, Error> {
         if self.info.format == PixelFormat::Rgba8 {
             return Ok(self);
@@ -237,6 +244,7 @@ impl Texture {
                     level.width,
                     level.height,
                     &layer[level.bytes.clone()],
+                    color,
                 )?;
                 data.extend_from_slice(&texels);
             }

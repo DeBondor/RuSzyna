@@ -3,7 +3,7 @@
 
 /// The extensions a texture is looked for with, the first found wins. The names in the files of the game say nothing of
 /// what is on the disk: `skin.bmp` is mostly `skin.dds`.
-pub const EXTENSIONS: [&str; 7] = ["dds", "tga", "png", "bmp", "jpg", "jpeg", "tex"];
+pub const EXTENSIONS: [&str; 9] = ["dds", "ktx2", "tga", "ktx", "png", "bmp", "jpg", "jpeg", "tex"];
 
 /// What the letters after the colon of a texture's name ask for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

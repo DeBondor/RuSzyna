@@ -128,6 +128,8 @@ fn extended_formats() {
         (86, &[0, 0x7c], [255, 0, 0, 0]),
         (115, &[0x34, 0x12], [0x22, 0x33, 0x44, 0x11]),
         (24, &[0xff, 3, 0, 0], [255, 0, 0, 0]),
+        // halves: 1, 0.5 of linear light, 0, 1
+        (10, &[0, 0x3c, 0, 0x38, 0, 0, 0, 0x3c], [255, 188, 0, 255]),
     ] {
         let loaded = load_dds(&Dds::dxgi(number, 1, 1, 1).with(texel), &Options::default());
         assert_eq!(loaded.texture.data(), expected, "{number}");
@@ -137,7 +139,7 @@ fn extended_formats() {
             .unwrap_err()
             .to_string()
     };
-    assert!(refused(Dds::dxgi(2, 1, 1, 1)).contains("DXGI format 2"));
+    assert!(refused(Dds::dxgi(3, 1, 1, 1)).contains("DXGI format 3"));
     assert!(
         refused(Dds {
             extended: Some([98, 3, 0, 2, 0]),
@@ -518,15 +520,14 @@ fn thumbnails() {
             .width,
         64
     );
-    assert!(
-        thumbnail(
-            &Dds::dxgi(95, 4, 4, 1).with(&[0; 16]),
-            None,
-            32,
-            &Options::default()
-        )
-        .is_err()
+    // BC6H of a reserved mode is black
+    let hdr = thumbnail(
+        &Dds::dxgi(95, 4, 4, 1).with(&[0x13; 16]),
+        None,
+        32,
+        &Options::default(),
     );
+    assert_eq!(hdr.unwrap().rgba, [0, 0, 0, 255].repeat(16));
     let cube = Dds {
         faces: 0xfe00,
         ..Dds::code(b"DXT1", 4, 4, 1)

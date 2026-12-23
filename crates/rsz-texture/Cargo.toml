@@ -12,10 +12,13 @@ workspace = true
 [dependencies]
 thiserror.workspace = true
 image.workspace = true
+# zstd without C code; its encoder is used by the tests
+ruzstd = "0.9.1"
 
 [dev-dependencies]
 bcdec_rs = "0.2.1"
 proptest.workspace = true
 rayon.workspace = true
 tempfile.workspace = true
+texture2ddecoder = "0.1.2"
 walkdir.workspace = true

@@ -93,7 +93,7 @@ fn bc7_alpha_from(block: &[u8], limit: u8) -> bool {
 mod tests {
     // the cases of tests/unit/test_texture_alpha.cpp, and a comparison with the decoder
     use super::*;
-    use crate::{bc7, decode, testing::Noise};
+    use crate::{ColorSpace, bc7, decode, testing::Noise};
 
     /// A block of mode 6 with the given alpha ends (7 bits) and their lowest bits.
     fn mode_6(first: u128, second: u128, parity: u128) -> [u8; 16] {
@@ -183,7 +183,7 @@ mod tests {
                 );
             }
             if bc3_kept(&block) {
-                let texels = decode::level(PixelFormat::Bc3, 4, 4, &block).unwrap();
+                let texels = decode::level(PixelFormat::Bc3, 4, 4, &block, ColorSpace::Srgb).unwrap();
                 assert!(
                     texels
                         .as_chunks::<4>()

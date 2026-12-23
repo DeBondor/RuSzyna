@@ -10,7 +10,7 @@ use crate::flip;
 use crate::format::{Container, PixelFormat, Shape};
 use crate::load::{Options, check_size};
 use crate::mip::{extent, full_chain, halve};
-use crate::pixel::Layout;
+use crate::pixel::{Layout, Wide};
 use crate::texture::{Texture, TextureInfo, append_chain};
 
 /// The header with its extension.
@@ -21,6 +21,7 @@ pub(crate) const HEADER_BYTES: usize = 128 + 20;
 enum Source {
     Blocks(PixelFormat),
     Plain(Layout),
+    Wide(Wide),
 }
 
 impl Source {
@@ -28,6 +29,7 @@ impl Source {
         match self {
             Self::Blocks(format) => format.level_bytes(width, height),
             Self::Plain(layout) => layout.row_bytes(width).saturating_mul(height.into()),
+            Self::Wide(wide) => (u64::from(width) * u64::from(height)).saturating_mul(wide.bytes() as u64),
         }
     }
 }
@@ -52,6 +54,8 @@ pub(crate) struct Plan {
     layer_bytes: u64,
     levels: Vec<StoredLevel>,
     flip: bool,
+    /// The texture begins with the top row all the same: its blocks can't be turned over.
+    pub upside_down: bool,
     /// All the levels are too large: the last one is to be scaled down.
     shrink: bool,
 }
@@ -100,6 +104,14 @@ fn plain(bits: u32, masks: [u32; 4], srgb: bool) -> Result<Description, Error> {
     })
 }
 
+fn wide(wide: Wide) -> Description {
+    Description {
+        has_alpha: Some(wide.has_alpha()),
+        source: Source::Wide(wide),
+        srgb: false,
+    }
+}
+
 /// The format of the extended header, a number of DXGI_FORMAT.
 fn dxgi(format: u32) -> Result<Description, Error> {
     use PixelFormat::*;
@@ -107,6 +119,18 @@ fn dxgi(format: u32) -> Result<Description, Error> {
     let with_alpha = |[r, g, b]: [u32; 3], alpha: u32| [r, g, b, alpha];
     let bgr = [RGB[2], RGB[1], RGB[0]];
     match format {
+        2 => Ok(wide(Wide::Float(4))),
+        6 => Ok(wide(Wide::Float(3))),
+        10 => Ok(wide(Wide::Half(4))),
+        11 => Ok(wide(Wide::Unsigned(4))),
+        16 => Ok(wide(Wide::Float(2))),
+        26 => Ok(wide(Wide::Packed)),
+        34 => Ok(wide(Wide::Half(2))),
+        35 => Ok(wide(Wide::Unsigned(2))),
+        41 => Ok(wide(Wide::Float(1))),
+        54 => Ok(wide(Wide::Half(1))),
+        56 => Ok(wide(Wide::Unsigned(1))),
+        67 => Ok(wide(Wide::SharedExponent)),
         70 | 71 => Ok(blocks(Bc1, false)),
         72 => Ok(blocks(Bc1, true)),
         73 | 74 => Ok(blocks(Bc2, false)),
@@ -163,6 +187,17 @@ fn legacy(word: impl Fn(usize) -> u32) -> Result<Description, Error> {
         _ => {}
     }
     if flags & CODE != 0 {
+        // numbers of D3DFORMAT in place of letters
+        match u32::from_le_bytes(code) {
+            36 => return Ok(wide(Wide::Unsigned(4))),
+            111 => return Ok(wide(Wide::Half(1))),
+            112 => return Ok(wide(Wide::Half(2))),
+            113 => return Ok(wide(Wide::Half(4))),
+            114 => return Ok(wide(Wide::Float(1))),
+            115 => return Ok(wide(Wide::Float(2))),
+            116 => return Ok(wide(Wide::Float(4))),
+            _ => {}
+        }
         return Err(unsupported(format!("the format \"{}\"", code.escape_ascii())));
     }
     let (bits, [red, green, blue, alpha]) = (word(88), [92, 96, 100, 104].map(&word));
@@ -295,11 +330,6 @@ impl Plan {
             _ => PixelFormat::Rgba8,
         };
         if shrink {
-            if let Source::Blocks(format) = source
-                && !decode::can_decode(format)
-            {
-                return Err(Error::NoDecoder(format));
-            }
             warnings.push(Warning::ScaledDown {
                 width: first.width,
                 height: first.height,
@@ -314,13 +344,15 @@ impl Plan {
         let generated = format == PixelFormat::Rgba8 && levels.len() == 1 && options.generate_mips;
 
         let top_first = options.dds_top_first && !cube;
-        let flip = match source {
-            Source::Blocks(format) if top_first && !flip::can_flip(format) => {
-                warnings.push(Warning::CannotFlip(format));
-                false
-            }
-            _ => top_first,
-        };
+        let mut upside_down = false;
+        if let Source::Blocks(format) = source
+            && top_first
+            && !shrink
+            && !flip::can_flip(format)
+        {
+            warnings.push(Warning::CannotFlip(format));
+            upside_down = true;
+        }
 
         let mut alpha_probe = None;
         if has_alpha.is_none() {
@@ -356,7 +388,8 @@ impl Plan {
             start: start as u64,
             layer_bytes,
             levels,
-            flip,
+            flip: top_first && !upside_down,
+            upside_down,
             shrink,
         })
     }
@@ -393,7 +426,8 @@ impl Plan {
         let first = self.levels[0].bytes.start;
         let within =
             |level: &StoredLevel| (level.bytes.start - first) as usize..(level.bytes.end - first) as usize;
-        if let (Source::Blocks(format), true) = (&self.source, self.flip) {
+        // blocks to be decoded are turned over afterwards, which works with all of them
+        if let (Source::Blocks(format), true, false) = (&self.source, self.flip, self.shrink) {
             for layer in data.chunks_exact_mut(layer_bytes) {
                 for level in &self.levels {
                     flip::flip_level(*format, &mut layer[within(level)], level.width, level.height);
@@ -408,17 +442,19 @@ impl Plan {
             let start = texels.len();
             for level in &self.levels {
                 let (mut width, mut height) = (level.width, level.height);
+                let stored = &layer[within(level)];
                 let mut image = match &self.source {
-                    Source::Blocks(format) => decode::level(*format, width, height, &layer[within(level)])?,
+                    Source::Blocks(format) => decode::level(*format, width, height, stored, options.color)?,
                     Source::Plain(layout) => {
                         let mut image = Vec::new();
-                        layout.convert(&layer[within(level)], &mut image);
-                        if self.flip {
-                            flip::flip_level(PixelFormat::Rgba8, &mut image, width, height);
-                        }
+                        layout.convert(stored, &mut image);
                         image
                     }
+                    Source::Wide(wide) => wide.convert(stored, options.color),
                 };
+                if self.flip {
+                    flip::flip_level(PixelFormat::Rgba8, &mut image, width, height);
+                }
                 if self.shrink {
                     while (width, height) != (self.info.width, self.info.height) {
                         image = halve(&image, width, height, options.color);

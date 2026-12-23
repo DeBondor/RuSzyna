@@ -9,7 +9,9 @@ use crate::format::{Container, PixelFormat};
 #[non_exhaustive]
 pub enum Error {
     /// The content is none of the known kinds of files.
-    #[error("not a texture this program reads (dds, tga, png, jpg, bmp or tex): it begins with {0:02x?}")]
+    #[error(
+        "not a texture this program reads (dds, ktx2, ktx, tga, png, jpg, bmp or tex): it begins with {0:02x?}"
+    )]
     NotRecognised(Vec<u8>),
     /// The file ends before its header does.
     #[error("the {0} file ends within its header")]
@@ -42,9 +44,6 @@ pub enum Error {
         needed: u64,
         found: u64,
     },
-    /// There is no software decoder for the format.
-    #[error("{0} can't be decoded without a graphics card")]
-    NoDecoder(PixelFormat),
     /// The png or jpg data is broken.
     #[error("the {container} data is broken: {source}")]
     Coded {
@@ -74,7 +73,7 @@ pub enum Warning {
     TooManyLevels { declared: u32, possible: u32 },
     /// The file ends before the last texel; the rest is transparent black.
     TexelsMissing { needed: u64, found: u64 },
-    /// The blocks of the format can't be turned over, so [`crate::Options::dds_top_first`] had no effect.
+    /// The blocks of the format can't be turned over, so the texture begins with the top row.
     CannotFlip(PixelFormat),
     /// No stored level was small enough, so the smallest one was scaled down.
     ScaledDown { width: u32, height: u32 },
