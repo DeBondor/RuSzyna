@@ -160,14 +160,14 @@ fn unquantize(value: i32, bits: u32, signed: bool) -> i32 {
 /// The bits of the half float a mixed value stands for.
 fn half_of(value: i32, signed: bool) -> u16 {
     if signed {
-        let size = (value.abs() * 31 >> 5) as u16;
+        let size = ((value.abs() * 31) >> 5) as u16;
         if value < 0 && size != 0 {
             0x8000 | size
         } else {
             size
         }
     } else {
-        (value * 31 >> 6) as u16
+        ((value * 31) >> 6) as u16
     }
 }
 
