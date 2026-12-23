@@ -5,6 +5,14 @@ the content of a MaSzyna installation the player already has. It has its own nam
 Read `docs/PLAN.md` for what it is to become, and the documentation at the top of `crates/rsz-core/src/lib.rs` for units
 and frames.
 
+## Moved work: read this before anything else
+
+On 23 December 2026 at 03:55 the work that had not begun yet was moved to a second session. If your task is **to write `rsz-cab`**, **to compare
+the whole of `rsz-physics` with the C++ once its parts are written**, or **one of the effects of `rsz-render`** (clean picture, upscaling, clouds
+and fog, particles, grass and terrain, snow and water, lamps and windscreen, or joining them), and your task does not say that you work in
+the second session, then somebody else does it already: read nothing more, change nothing, and report at once that it was moved.
+Everybody else carries on.
+
 ## Interrupted work: read this first
 
 On 23 December 2026 at 03:20 all agents were cut off. If `D:/ruszyna-target/handover/` has a file with the name of your task, somebody
@@ -64,4 +72,8 @@ with your task, finish what is missing, and report on the whole of the work, not
 - Building: `source /d/ruszyna-toolchain/env.sh`, then always with your own target folder:
   `cargo test -p <crate> --target-dir /d/ruszyna-target/<crate>`. Never run a build of the whole workspace. Keep
   `CARGO_BUILD_JOBS` as the script sets it: others are building too, and the machine has little free memory.
+- **Memory is short** (32 GB for everybody, and the owner's own programs come first). A test or tool stays under 4 GB; large sceneries
+  run one after another, never several at once, and are dropped before the next. A guard stops programs under `D:\ruszyna-target` that
+  take more than 12 GB, or the largest one when memory runs out: if your program vanished, read `D:/ruszyna-target/memory-guard.log`,
+  and make it need less instead of starting it again.
 - Report faithfully: what is done, what was run with which result, what is missing, what you are unsure of. No claim without a run.
