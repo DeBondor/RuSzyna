@@ -85,6 +85,7 @@ impl Game {
                 .filter(|_| view.walks());
             let hud = hud::Hud {
                 view,
+                pointer: self.input.is_cursor_shown(),
                 usable: usable.and_then(|usable| Some((usable, key(PlayerAction::Use.into())?))),
                 looked: play.looked().filter(|_| menu.is_none()),
                 hints: if self.settings.interface.hints && menu.is_none() {

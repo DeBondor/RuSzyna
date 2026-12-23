@@ -75,6 +75,8 @@ pub struct Hud<'h> {
     pub view: View,
     /// What can be used now, with the keys for it.
     pub usable: Option<(Usable, String)>,
+    /// The pointer is there to click with, so the middle of the picture needs no mark.
+    pub pointer: bool,
     /// What is looked at.
     pub looked: Option<&'h Looked>,
     /// The keys which matter now, with the keys of their texts.
@@ -103,7 +105,7 @@ fn bright(ui: &mut Ui, at: Vec2, size: f32, weight: Weight, code: u32, align: Al
 pub fn show(ui: &mut Ui, hud: &Hud<'_>, toasts: &Toasts) {
     let whole = ui.canvas.whole();
     let centre = whole.centre();
-    if hud.view == View::Eyes {
+    if hud.view == View::Eyes && !hud.pointer {
         ui.canvas.disc(centre, ui.px(3.4), Vec4::new(0.0, 0.0, 0.0, 0.45));
         ui.canvas.disc(centre, ui.px(2.0), colour(palette::INK, 0.9));
     }

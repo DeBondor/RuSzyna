@@ -307,12 +307,17 @@ fn a_click_on_a_button_of_the_desk_is_its_command() {
         return;
     };
     let mut fixture = fixture.load();
+    // eyes on the desk: at the controls the pointer is there from the start, without it the mouse turns the view
     fixture.press(Key::LeftAlt);
-    // the pointer goes over the lower half of the picture until it is over a button
+    fixture.game.event(Event::Mouse(0.0, 200.0));
+    fixture.frames(3);
+    fixture.press(Key::LeftAlt);
+    fixture.picture("desk", true);
+    // the pointer goes over the picture until it is over a button
     let mut found = None;
-    'search: for y in 0..18 {
-        for x in 0..64 {
-            let pointer = Vec2::new(x as f32 * 10.0 + 5.0, 180.0 + y as f32 * 10.0);
+    'search: for y in 0..45 {
+        for x in 0..80 {
+            let pointer = Vec2::new(x as f32 * 8.0 + 4.0, y as f32 * 8.0 + 4.0);
             fixture.game.event(Event::Pointer(pointer));
             fixture.frames(1);
             let control = fixture.game.play().expect("it goes on").control();
