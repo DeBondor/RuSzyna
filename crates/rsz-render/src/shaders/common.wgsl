@@ -168,8 +168,17 @@ fn fog_light(direction: vec3f, ground: f32, extinction: f32) -> vec3f {
     return mix(colour, vec3f(luminance(colour)), share * frame.fog_more.z);
 }
 
-// rgb: light the fog adds on the way, a: what it lets through
+// rgb: light the air adds on a way from the camera, a: what it lets through. All that is seen through air asks for it, the
+// transparent things and the sky too
 fn fog_along(direction: vec3f, far: f32, haze: f32) -> vec4f {
+    if (WITH_AIR) {
+        return volume_fog(direction, far, haze);
+    }
+    return plain_fog(direction, far, haze);
+}
+
+// the same from a formula, for air which changes with the height alone
+fn plain_fog(direction: vec3f, far: f32, haze: f32) -> vec4f {
     let depth = fog_depth(direction.y, far, haze, frame.fog.z);
     let total = depth.x + depth.y;
     let through = exp(-total);
@@ -206,33 +215,6 @@ fn air_share(place: vec3f) -> f32 {
     let far = max(length(place), 1e-3);
     let depth = fog_depth(place.y / far, far, frame.fog.x, frame.fog.z);
     return exp(-(depth.x + depth.y));
-}
-
-// ---- clouds: a layer of drops in the noise, seen from below
-
-fn cloud_cover(place: vec2f) -> f32 {
-    let p = place + frame.clouds.xy;
-    let shape = textureSampleLevel(noise_map, noise_sampler, p / 9000.0, 0.0).r;
-    let detail = textureSampleLevel(noise_map, noise_sampler, p / 2300.0 + 0.37, 0.0).g;
-    let covered = frame.sun_disc.w;
-    // the noise lies between 0 and 1 with a middle of a half; more of it is cloud the more of the sky is covered
-    let level = mix(0.86, 0.10, covered);
-    return smoothstep(level, level + mix(0.28, 0.42, covered), shape * 0.72 + detail * 0.28);
-}
-
-const CLOUD_HEIGHT = 1500.0;
-
-// share of the sun the clouds let through to a place
-fn cloud_shadow(place: vec3f) -> f32 {
-    let covered = frame.sun_disc.w;
-    if ((frame.flags.x & FLAG_CLOUDS) == 0u || covered < 0.02 || frame.key_direction.y < 0.03) {
-        return 1.0;
-    }
-    let way = frame.key_direction.xz / frame.key_direction.y * CLOUD_HEIGHT;
-    // the light of the sun is already less by the cover on average: here only the difference
-    let cover = cloud_cover(place.xz + way);
-    let gap = 1.0 - smoothstep(0.75, 1.0, covered);
-    return mix(1.0, 1.35 * (1.0 - 0.85 * cover), gap * smoothstep(0.02, 0.2, covered));
 }
 
 // the light of a screen whose picture has to be seen as it was drawn, whatever the exposure

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/vertex.vert, shaders/ogl46/mat_*.frag,
 // shaders/ogl46/mat_*.glsl, shaders/ogl46/light_common.glsl
-// The surfaces of models and people: one shader for all kinds of materials, told apart by bits.
+// The surfaces of models and people: one shader for all kinds of materials, told apart by bits. What lies on them and changes the
+// light around them is in the files of the effects.
 
 // the opacity of cut out surfaces goes to the coverage of the samples
 override EDGE_SAMPLES: bool = false;
@@ -36,20 +37,6 @@ struct Material {
     unused_b: f32,
     unused_c: f32,
 }
-
-const MATTE = 1u;
-const COLOURED = 2u;
-const NORMAL = 4u;
-const GLOSS = 8u;
-const DETAIL = 16u;
-const PARALLAX = 32u;
-const SUNLESS = 64u;
-const SHADOWLESS = 128u;
-const WATER = 256u;
-const PBR = 512u;
-const LEAVES = 1024u;
-const REFLECTION = 2048u;
-const WIPED = 4096u;
 
 @group(0) @binding(1) var<storage, read> instances: array<Instance>;
 @group(0) @binding(13) var<storage, read> order: array<u32>;
@@ -103,11 +90,20 @@ fn turn_normal(rows: array<vec4f, 3>, n: vec3f) -> vec3f {
     return vec3f(dot(a, n), dot(b, n), dot(c, n)) * mirrored;
 }
 
+// where a corner is, now and in the last picture, before it goes from the model to the world
+fn corner_of(corner: Corner, instance: Instance) -> Moved {
+    let at = moved(corner, instance);
+    if (WITH_SWAY) {
+        return sway(at, corner, instance);
+    }
+    return at;
+}
+
 @vertex
 fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     let instance = instances[order[index]];
     var out: Shown;
-    let at = moved(corner, instance);
+    let at = corner_of(corner, instance);
     let place = move_point(instance.now, at.position);
     out.clip = frame.clip * vec4f(place, 1.0);
     out.place = place;
@@ -172,7 +168,7 @@ struct Pass {
     clip: mat4x4f,
 }
 
-@group(2) @binding(0) var<uniform> pass_view: Pass;
+@group(3) @binding(0) var<uniform> pass_view: Pass;
 
 struct Cast {
     @builtin(position) clip: vec4f,
@@ -189,7 +185,7 @@ fn pressed(clip: vec4f) -> vec4f {
 fn vs_cast(corner: Corner, @builtin(instance_index) index: u32) -> Cast {
     let instance = instances[order[index]];
     var out: Cast;
-    out.clip = pressed(pass_view.clip * vec4f(move_point(instance.now, moved(corner, instance).position), 1.0));
+    out.clip = pressed(pass_view.clip * vec4f(move_point(instance.now, corner_of(corner, instance).position), 1.0));
     out.uv = corner.uv;
     out.fade = instance.fade;
     return out;
@@ -216,28 +212,6 @@ fn fs_cast(in: Cast) {
 
 // ---- the surface
 
-struct Drawn {
-    @location(0) colour: vec4f,
-    @location(1) motion: vec2f,
-    @location(2) reactive: f32,
-}
-
-struct DrawnSurface {
-    @location(0) colour: vec4f,
-    @location(1) motion: vec2f,
-    @location(2) reactive: f32,
-    // normal, roughness
-    @location(3) normal: vec4f,
-    @location(4) albedo: vec4f,
-}
-
-struct Shaded {
-    colour: vec4f,
-    normal: vec3f,
-    roughness: f32,
-    albedo: vec3f,
-}
-
 fn parallax(uv: vec2f, view: vec3f, far: f32, dx: vec2f, dy: vec2f) -> vec2f {
     if (far > 100.0 || view.z <= 0.0) {
         return uv;
@@ -263,34 +237,6 @@ fn parallax(uv: vec2f, view: vec3f, far: f32, dx: vec2f, dy: vec2f) -> vec2f {
 fn map_normal(rg: vec2f) -> vec3f {
     let xy = rg * 2.0 - 1.0;
     return vec3f(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
-}
-
-// drops on the glass of a cab: each lives in a cell for a while, grows and falls. rg: tilt, b: how much of a drop is here
-fn drops(uv: vec2f, grid: f32) -> vec3f {
-    var result = vec3f(0.0);
-    let rain = clamp(frame.weather.x, 0.0, 1.0);
-    if (rain <= 0.0) {
-        return result;
-    }
-    for (var layer = 0u; layer < 2u; layer++) {
-        let p = uv * grid * (1.0 + f32(layer) * 1.3) + f32(layer) * 17.3;
-        let cell = floor(p);
-        let random = hash2(cell);
-        let life = frame.time.x * (0.10 + 0.15 * random.x) + random.y * 7.0;
-        let more = hash2(cell + floor(life) * 3.7);
-        if (more.x > rain * 0.85) {
-            continue;
-        }
-        let age = fract(life);
-        let radius = (0.18 + 0.24 * more.y) * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.85, 1.0, age));
-        let centre = 0.3 + 0.4 * hash2(cell + 9.1 + floor(life)) - vec2f(0.0, 0.15 * smoothstep(0.7, 1.0, age));
-        let offset = (fract(p) - centre) / max(radius, 1e-3);
-        let r2 = dot(offset, offset);
-        if (r2 < 1.0) {
-            result = vec3f(offset, smoothstep(1.0, 0.8, r2));
-        }
-    }
-    return result;
 }
 
 // ways of drawing: all of it, with holes, translucent
@@ -338,13 +284,8 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
             uv -= local.xy / max(local.z, 0.2) * (height * (material.relief.z - material.relief.w) * 0.2 * near);
         }
     }
-    var ripple = vec2f(0.0);
     if ((features & WATER) != 0u) {
-        let move_on = fract(frame.time.x * 0.02 * material.special.y);
-        let first = textureSample(extra_map, other_sampler, uv + vec2f(move_on, 0.0)).rg * 0.1;
-        ripple = (textureSample(extra_map, other_sampler, uv + first + vec2f(0.0, move_on)).rg * 2.0 - 1.0)
-            * 0.02 * material.special.x;
-        uv += ripple;
+        uv += plain_waves(uv);
     }
 
     var texel = vec4f(1.0);
@@ -365,7 +306,6 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
         pattern = textureSampleGrad(detail_map, other_sampler, uv * scale, uv_dx * scale * sharp, uv_dy * scale * sharp);
     }
 
-    var result: Shaded;
     var alpha = texel.a;
     let alpha_step = max(fwidth(texel.a), 1e-3);
     if (way == BLENDED) {
@@ -385,6 +325,7 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
         alpha = 1.0;
     }
 
+    let own_alpha = alpha;
     let albedo = texel.rgb * in.colour.rgb;
 
     if ((features & (NORMAL | DETAIL)) != 0u) {
@@ -399,6 +340,7 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     var s: Surface;
     s.place = in.place;
     s.flat_normal = flat_normal;
+    s.normal = normal;
     s.albedo = albedo;
     s.highlight = in.colour.a;
     s.occlusion = 1.0;
@@ -411,15 +353,14 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     s.leaves = select(0.0, 1.0, (features & LEAVES) != 0u);
     s.reflectivity = material.reflection;
     let exponent = abs(material.glossiness);
-    var roughness = 1.0;
     if ((features & GLOSS) != 0u && !s.physical) {
         s.specularity = gloss.r;
         s.metal = gloss.b;
-        roughness = clamp(1.0 - gloss.g * exponent / max(exponent, 1.0), 0.0, 1.0);
+        s.roughness = clamp(1.0 - gloss.g * exponent / max(exponent, 1.0), 0.0, 1.0);
     } else {
         // the exponent of the old highlight, as a roughness
         s.specularity = clamp((texel.r + texel.g + texel.b) * 0.5, 0.0, 1.0);
-        roughness = sqrt(sqrt(2.0 / (exponent + 2.0)));
+        s.roughness = sqrt(sqrt(2.0 / (exponent + 2.0)));
         s.varnish = !s.matte_surface;
     }
     if ((features & NORMAL) != 0u) {
@@ -433,7 +374,7 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     }
     if (s.physical) {
         s.occlusion = gloss.r;
-        roughness = clamp(gloss.g * material.special.x, 0.0, 1.0);
+        s.roughness = clamp(gloss.g * material.special.x, 0.0, 1.0);
         s.metal = gloss.b;
         s.specularity = 0.5;
         s.highlight = 1.0;
@@ -443,120 +384,113 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
         s.varnish_weight = clamp(material.special.z * textureSampleGrad(mask_map, other_sampler, uv, uv_dx, uv_dy).r, 0.0, 1.0);
         s.varnish_roughness = max(material.special.w, 0.045);
     }
-    if ((features & WATER) != 0u) {
-        s.specularity = 0.25;
-        s.varnish = false;
-        roughness = 0.08;
-    }
 
-    var glass_alpha = alpha;
-    if ((features & WIPED) != 0u) {
-        s.varnish = true;
-        s.reflectivity = max(s.reflectivity, 0.5);
-        let drop = drops(uv, max(material.special.x, 4.0));
-        if (drop.z > 0.0) {
-            let tilt = length(drop.xy);
-            normal = normalize(normal + (tangent * drop.x + across * drop.y) * 0.8);
-            // a bright rim round a clear middle, which shows the sky upside down
-            let rim = smoothstep(0.45, 0.95, tilt);
-            glass_alpha = max(glass_alpha, drop.z * mix(0.22, 0.75, rim));
-            s.albedo = mix(s.albedo, vec3f(0.35), drop.z);
-        }
-        glass_alpha = max(glass_alpha, 0.12 * clamp(frame.weather.x, 0.0, 1.0));
-    }
-
-    // water and snow on what is in the open
-    let open = !inside && !s.sunless && (features & (WATER | WIPED)) == 0u;
-    let wetness = frame.weather.z;
-    let snow = frame.weather.w;
-    if (open && (wetness > 0.01 || snow > 0.01)) {
-        let ground = in.place + frame.anchor.xyz;
-        let up = normal.y;
-        let spread = textureSampleGrad(noise_map, noise_sampler, ground.xz / 16.0, place_dx.xz / 16.0, place_dy.xz / 16.0);
-        var covered = 0.0;
-        if (snow > 0.01) {
-            let level = 1.0 - snow * 1.25;
-            covered = smoothstep(0.25, 0.6, up) * smoothstep(level - 0.15, level + 0.15, spread.r * 0.6 + spread.g * 0.4);
-            s.albedo = mix(s.albedo, vec3f(0.80, 0.84, 0.90), covered);
-            normal = normalize(mix(normal, flat_normal, covered * 0.7));
-            roughness = mix(roughness, 0.75, covered);
-            s.specularity = mix(s.specularity, 0.35, covered);
-            s.reflectivity *= 1.0 - covered;
-            s.metal *= 1.0 - covered;
-            s.highlight = mix(s.highlight, 0.5, covered);
-        }
-        let wet = wetness * (1.0 - covered) * mix(0.35, 1.0, smoothstep(-0.2, 0.6, up));
-        if (wet > 0.001) {
-            // the water soaks into what isn't metal and darkens it, and lies in the hollows of level ground
-            s.albedo *= mix(1.0, 0.62, wet * (1.0 - s.metal) * 0.8);
-            let puddle = smoothstep(0.97, 0.995, flat_normal.y) * smoothstep(0.62 - 0.2 * wetness, 0.72, spread.r) * wet;
-            normal = normalize(mix(normal, flat_normal, puddle));
-            roughness = mix(roughness, min(roughness, mix(0.25, 0.06, puddle)), wet * 0.85);
-            s.specularity = mix(s.specularity, max(s.specularity, 0.5), wet);
-            s.reflectivity = mix(s.reflectivity, max(s.reflectivity, mix(0.25, 0.9, puddle)), wet * 0.8);
-            s.highlight = max(s.highlight, wet * 0.5);
-            s.matte_surface = s.matte_surface && wet < 0.05;
-        }
-    }
-
-    s.normal = normal;
-    s.roughness = steady_roughness(dpdx(normal), dpdy(normal), roughness);
     let w = dot(vec3f(frame.steady_clip[0].w, frame.steady_clip[1].w, frame.steady_clip[2].w), in.place);
-    var colour = shade(s, in.clip.xy, w);
+    let spot = Spot(in.clip.xy, far, w, uv, uv_dx * sharp, uv_dy * sharp, place_dx, place_dy, tangent, across, features);
+    // the effects, each in a file of its own
     if ((features & WATER) != 0u) {
-        let facing = pow(max(dot(flat_normal, normalize(-in.place)), 0.0), 0.2);
-        glass_alpha = clamp(1.0 - facing + alpha, 0.0, 1.0);
+        s = plain_water(s);
+        var water = Covered(s, 0.0);
+        if (WITH_LAKE) {
+            water = lake(s, spot, alpha);
+        } else {
+            water.alpha = plain_water_alpha(s, alpha);
+        }
+        s = water.s;
+        alpha = water.alpha;
     }
-    result.colour = vec4f(through_air(colour, in.place), glass_alpha);
-    result.normal = normal;
-    result.roughness = s.roughness;
-    result.albedo = s.albedo;
+    if ((features & WIPED) != 0u) {
+        var pane = Covered(s, alpha);
+        if (WITH_GLASS) {
+            pane = glass(s, spot, alpha);
+        } else {
+            pane = plain_glass(s, spot, alpha);
+        }
+        s = pane.s;
+        alpha = pane.alpha;
+    }
+    if (WITH_TRACK) {
+        s = track_blend(s, spot);
+    }
+    // water and snow on what is in the open
+    if (WITH_GROUND) {
+        s = ground_cover(s, spot);
+    } else {
+        s = plain_cover(s, spot);
+    }
+    if (WITH_OCCLUSION) {
+        s.occlusion *= scene_occlusion(s, spot);
+    }
+    s.roughness = steady_roughness(dpdx(s.normal), dpdy(s.normal), s.roughness);
+    var colour = vec4f(shade(s, in.clip.xy, w), alpha);
+    if (WITH_LAKE && (features & WATER) != 0u) {
+        colour = lake_light(colour, s, spot);
+    }
+    var result = Shaded(vec4f(through_air(colour.rgb, in.place), colour.a), s.normal, s.roughness, s.albedo);
     if (screen) {
-        result.colour = vec4f(screen_light(albedo) * in.fade_emission.y, alpha);
+        result.colour = vec4f(screen_light(albedo) * in.fade_emission.y, own_alpha);
         result.roughness = 1.0;
     }
     return result;
 }
 
-fn drawn(in: Shown, shaded: Shaded) -> Drawn {
-    var out: Drawn;
-    out.colour = vec4f(min(shaded.colour.rgb, vec3f(60000.0)), shaded.colour.a);
-    out.motion = movement(frame.steady_clip * vec4f(in.place, 1.0), in.last);
+fn drawn_model(in: Shown, shaded: Shaded) -> Drawn {
     // the picture of a screen changes without anything moving
-    out.reactive = select(0.0, 0.8, (in.flags & INSTANCE_SCREEN) != 0u);
-    return out;
+    return drawn(shaded, in.place, in.last, select(0.0, 0.8, (in.flags & INSTANCE_SCREEN) != 0u));
 }
 
 @fragment
 fn fs_opaque(in: Shown, @builtin(front_facing) front: bool) -> Drawn {
-    return drawn(in, surface(in, front, SOLID));
+    return drawn_model(in, surface(in, front, SOLID));
 }
 
 @fragment
 fn fs_holes(in: Shown, @builtin(front_facing) front: bool) -> Drawn {
-    return drawn(in, surface(in, front, HOLES));
+    return drawn_model(in, surface(in, front, HOLES));
+}
+
+@fragment
+fn fs_opaque_normals(in: Shown, @builtin(front_facing) front: bool) -> DrawnNormals {
+    let shaded = surface(in, front, SOLID);
+    return with_normals(drawn_model(in, shaded), shaded);
+}
+
+@fragment
+fn fs_holes_normals(in: Shown, @builtin(front_facing) front: bool) -> DrawnNormals {
+    let shaded = surface(in, front, HOLES);
+    return with_normals(drawn_model(in, shaded), shaded);
 }
 
 @fragment
 fn fs_opaque_surface(in: Shown, @builtin(front_facing) front: bool) -> DrawnSurface {
-    return drawn_surface(in, surface(in, front, SOLID));
+    let shaded = surface(in, front, SOLID);
+    return with_surface(drawn_model(in, shaded), shaded);
 }
 
 @fragment
 fn fs_holes_surface(in: Shown, @builtin(front_facing) front: bool) -> DrawnSurface {
-    return drawn_surface(in, surface(in, front, HOLES));
-}
-
-fn drawn_surface(in: Shown, shaded: Shaded) -> DrawnSurface {
-    let plain = drawn(in, shaded);
-    return DrawnSurface(plain.colour, plain.motion, plain.reactive, vec4f(shaded.normal * 0.5 + 0.5, shaded.roughness),
-                        vec4f(shaded.albedo, 1.0));
+    let shaded = surface(in, front, HOLES);
+    return with_surface(drawn_model(in, shaded), shaded);
 }
 
 @fragment
 fn fs_blend(in: Shown, @builtin(front_facing) front: bool) -> Drawn {
     let shaded = surface(in, front, BLENDED);
-    var out = drawn(in, shaded);
+    var out = drawn_model(in, shaded);
     out.reactive = max(out.reactive, shaded.colour.a * 0.7);
     return out;
+}
+
+// ---- the early depth: the holes the picture will have. Pixels the picture may leave out in part are left to it whole
+
+@fragment
+fn fs_depth_holes(in: Shown) {
+    let sharp = exp2(frame.time.w);
+    let alpha = textureSampleGrad(diffuse_map, diffuse_sampler, in.uv, dpdx(in.uv) * sharp, dpdy(in.uv) * sharp).a;
+    let step = max(fwidth(alpha), 1e-3);
+    let cover = clamp((alpha - material.opaque_from) / step + 0.5, 0.0, 1.0);
+    let least = select(0.5, 0.999, EDGE_SAMPLES);
+    if (cover < least || sieve(in.clip.xy) >= in.fade_emission.x || (material.features & PARALLAX) != 0u) {
+        discard;
+    }
 }

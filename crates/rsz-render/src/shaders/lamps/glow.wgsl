@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/freespot.vert, shaders/ogl46/freespot.frag
+// Points of light.
+
+struct Glow {
+    // place from the camera, radius of the glow in pixels
+    @location(0) place_size: vec4f,
+    @location(1) colour: vec4f,
+}
+
+struct GlowShown {
+    @builtin(position) clip: vec4f,
+    @location(0) at: vec2f,
+    @location(1) @interpolate(flat) colour: vec4f,
+}
+
+@vertex
+fn vs_glow(glow: Glow, @builtin(vertex_index) index: u32) -> GlowShown {
+    var out: GlowShown;
+    let corner = vec2f(f32(index & 1u), f32(index >> 1u)) * 2.0 - 1.0;
+    // a little towards the camera, so that the lens it stands on doesn't cut it
+    let place = glow.place_size.xyz * (1.0 - min(0.02, 0.15 / max(length(glow.place_size.xyz), 0.2)));
+    let centre = frame.clip * vec4f(place, 1.0);
+    if (centre.w <= frame.misc.x) {
+        out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
+    out.clip = vec4f(centre.xy + corner * glow.place_size.w * 2.0 * frame.size.zw * centre.w, centre.zw);
+    out.at = corner;
+    out.colour = vec4f(glow.colour.rgb * mix(1.0, air_share(glow.place_size.xyz), 0.85), glow.colour.a);
+    return out;
+}
+
+@fragment
+fn fs_glow(in: GlowShown) -> @location(0) vec4f {
+    let r = length(in.at);
+    if (r >= 1.0) {
+        discard;
+    }
+    // a bright core with a weak halo
+    let core = smoothstep(in.colour.a, in.colour.a * 0.5, r);
+    let halo = (1.0 - r) * (1.0 - r);
+    return vec4f(in.colour.rgb * (core + 0.18 * halo), 0.0);
+}

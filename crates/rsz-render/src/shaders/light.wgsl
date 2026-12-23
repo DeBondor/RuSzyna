@@ -50,6 +50,47 @@ struct Surface {
     varnish_roughness: f32,
 }
 
+// kinds of materials, as bits. What is no model has none of them
+const MATTE = 1u;
+const COLOURED = 2u;
+const NORMAL = 4u;
+const GLOSS = 8u;
+const DETAIL = 16u;
+const PARALLAX = 32u;
+const SUNLESS = 64u;
+const SHADOWLESS = 128u;
+const WATER = 256u;
+const PBR = 512u;
+const LEAVES = 1024u;
+const REFLECTION = 2048u;
+const WIPED = 4096u;
+
+// what the effects get to know besides about the pixel a surface is drawn into
+struct Spot {
+    // in the picture
+    pixel: vec2f,
+    // the way to the surface and its part along the view, metres
+    far: f32,
+    depth: f32,
+    uv: vec2f,
+    // steps to the next pixels
+    uv_dx: vec2f,
+    uv_dy: vec2f,
+    place_dx: vec3f,
+    place_dy: vec3f,
+    // the axes of the texture on the surface
+    tangent: vec3f,
+    across: vec3f,
+    // bits of the material
+    features: u32,
+}
+
+// a surface with something on it, and its opacity
+struct Covered {
+    s: Surface,
+    alpha: f32,
+}
+
 fn sky_light(n: vec3f) -> vec3f {
     let more = frame.ambient[1].rgb * (0.488603 * n.y) + frame.ambient[2].rgb * (0.488603 * n.z)
         + frame.ambient[3].rgb * (0.488603 * n.x) + frame.ambient[4].rgb * (1.092548 * n.x * n.y)
@@ -219,6 +260,9 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
         if (lamp.cone.z >= 0.0) {
             strength *= lamp_passes(i32(lamp.cone.z), s.place, s.flat_normal);
         }
+        if (WITH_LAMP_SHADOWS) {
+            strength *= lamp_shade(clusters[first + index], s.place, s.flat_normal);
+        }
         let colour = lamp.colour_radius.rgb * strength;
         lit.diffuse += colour * diffuse;
         if (!s.matte_surface) {
@@ -285,7 +329,15 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
         }
         ambient *= AMBIENT_SCALE;
     }
-    ambient *= frame.shade.y;
+    // shares of the light of the sky and of the sun which get here
+    var open = frame.shade.yx;
+    if (WITH_DARKNESS) {
+        open *= darkness(s.place, s.flat_normal);
+    }
+    ambient *= open.x;
+    if (WITH_CAB_LIGHT && (s.inside || s.sunless)) {
+        ambient = cab_ambient(s, ambient);
+    }
 
     let f0 = mix(vec3f(0.08 * s.specularity), s.albedo, s.metal);
     var reflected = reflectance(f0, s.roughness, facing);
@@ -317,7 +369,7 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
         // a sharper edge between the lit and the dark side
         sun_nl = pow(nl, 1.25);
     }
-    let sun = frame.key_colour.rgb * (SUN_SCALE * frame.shade.x * frame.key_direction.w * cloud_shadow(s.place));
+    let sun = frame.key_colour.rgb * (SUN_SCALE * open.y * frame.key_direction.w * cloud_shadow(s.place));
     var passes = 1.0;
     if (!s.shadowless && frame.key_direction.w > 0.0 && (nl > 0.0 || s.leaves > 0.0)) {
         passes = sun_passes(s.place, s.flat_normal);
@@ -325,10 +377,19 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
 
     var around = vec3f(0.0);
     if (map_share > 0.0) {
-        around = surroundings(reflect(-view, s.normal), map_roughness) * frame.shade.y;
+        let mirrored = reflect(-view, s.normal);
+        around = surroundings(mirrored, map_roughness) * open.x;
         if (s.inside || s.sunless) {
             // the walls around are not in the map
             around = mix(around, ambient, 0.7);
+            if (WITH_CAB_LIGHT) {
+                let walls = cab_reflection(s, mirrored, map_roughness);
+                around = mix(around, walls.rgb, walls.a);
+            }
+        }
+        if (WITH_REFLECTIONS) {
+            let found = scene_reflection(s, pixel, mirrored, map_roughness);
+            around = mix(around, found.rgb, found.a);
         }
     }
     // less is mirrored where something hides the sun, but not at once behind the edge of the lit side
@@ -361,7 +422,7 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
     if (s.varnish_weight > 0.0) {
         let coat = reflectance(vec3f(0.04), s.varnish_roughness, facing) * s.varnish_weight;
         let through = 1.0 - s.varnish_weight * (0.04 + 0.96 * pow(1.0 - facing, 5.0));
-        let mirrored = surroundings(reflect(-view, s.normal), s.varnish_roughness) * frame.shade.y;
+        let mirrored = surroundings(reflect(-view, s.normal), s.varnish_roughness) * open.x;
         let shine = sun * highlight(sun_way, s.normal, view, vec3f(0.04), s.varnish_roughness, 1e6) * passes;
         result = result * through + mirrored * coat * map_light + (shine + lamp.varnish) * s.varnish_weight;
     }

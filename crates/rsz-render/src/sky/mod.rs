@@ -137,6 +137,8 @@ impl SkyKeeper {
                 return clear;
             }
         }
+        // what a thread still works on is for a sky from before the cut: it must not come after this one
+        self.pending = None;
         let (tables, clear) = work_out(self.tables.clone(), air, sun);
         self.take(tables, Arc::clone(&clear));
         clear
@@ -207,5 +209,24 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         panic!("the thread never answered");
+    }
+
+    #[test]
+    fn a_sky_from_before_a_cut_does_not_come_back() {
+        let mut keeper = SkyKeeper::default();
+        let at = |hours: f64| {
+            let mut sky = Sky::default();
+            sky.moment.hours = hours;
+            (sky, sky.bodies())
+        };
+        let (morning, noon, night) = (at(7.0), at(10.0), at(23.0));
+        keeper.update(&morning.0, &morning.1, true);
+        // a thread begins with noon, and the camera is cut to the night before it is done
+        keeper.update(&noon.0, &noon.1, false);
+        let exact = keeper.update(&night.0, &night.1, true);
+        for _ in 0..100 {
+            assert!(Arc::ptr_eq(&exact, &keeper.update(&night.0, &night.1, false)));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 }

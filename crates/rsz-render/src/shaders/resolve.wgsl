@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
-// From several samples a pixel to one, for the colour, the movement, the reactive mask and the depth at once.
+// From several samples a pixel to one, for all the pictures of the scene at once.
 
 @group(0) @binding(0) var colours: texture_multisampled_2d<f32>;
 @group(0) @binding(1) var motions: texture_multisampled_2d<f32>;
 @group(0) @binding(2) var reactives: texture_multisampled_2d<f32>;
 @group(0) @binding(3) var depths: texture_depth_multisampled_2d;
+// only when they are drawn
+@group(0) @binding(4) var normals: texture_multisampled_2d<f32>;
+@group(0) @binding(5) var albedos: texture_multisampled_2d<f32>;
 
 @vertex
 fn vs_whole(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
@@ -18,14 +21,36 @@ struct Resolved {
     @builtin(frag_depth) depth: f32,
 }
 
-@fragment
-fn fs_resolve(@builtin(position) clip: vec4f) -> Resolved {
-    let pixel = vec2i(clip.xy);
+struct ResolvedNormals {
+    @location(0) colour: vec4f,
+    @location(1) motion: vec2f,
+    @location(2) reactive: f32,
+    @location(3) normal: vec4f,
+    @builtin(frag_depth) depth: f32,
+}
+
+struct ResolvedSurface {
+    @location(0) colour: vec4f,
+    @location(1) motion: vec2f,
+    @location(2) reactive: f32,
+    @location(3) normal: vec4f,
+    @location(4) albedo: vec4f,
+    @builtin(frag_depth) depth: f32,
+}
+
+struct Nearest {
+    all: Resolved,
+    sample: i32,
+}
+
+// the colour is a mean; the rest is that of the nearest sample, for a mean of two depths or normals is nowhere in the scene
+fn resolved(pixel: vec2i) -> Nearest {
     let count = i32(textureNumSamples(colours));
     var out: Resolved;
     var sum = vec4f(0.0);
     var weights = 0.0;
     var nearest = -1.0;
+    var which = 0;
     for (var sample = 0; sample < count; sample++) {
         let colour = textureLoad(colours, pixel, sample);
         // a very bright sample must not take the whole pixel, or bright edges would have stairs after the tone mapping
@@ -36,10 +61,45 @@ fn fs_resolve(@builtin(position) clip: vec4f) -> Resolved {
         let depth = textureLoad(depths, pixel, sample);
         if (depth > nearest) {
             nearest = depth;
+            which = sample;
             out.motion = textureLoad(motions, pixel, sample).rg;
         }
     }
     out.colour = sum / weights;
     out.depth = max(nearest, 0.0);
-    return out;
+    return Nearest(out, which);
+}
+
+@fragment
+fn fs_resolve(@builtin(position) clip: vec4f) -> Resolved {
+    return resolved(vec2i(clip.xy)).all;
+}
+
+@fragment
+fn fs_resolve_normals(@builtin(position) clip: vec4f) -> ResolvedNormals {
+    let pixel = vec2i(clip.xy);
+    let found = resolved(pixel);
+    let all = found.all;
+    return ResolvedNormals(all.colour, all.motion, all.reactive, textureLoad(normals, pixel, found.sample), all.depth);
+}
+
+@fragment
+fn fs_resolve_surface(@builtin(position) clip: vec4f) -> ResolvedSurface {
+    let pixel = vec2i(clip.xy);
+    let found = resolved(pixel);
+    let all = found.all;
+    return ResolvedSurface(all.colour, all.motion, all.reactive, textureLoad(normals, pixel, found.sample),
+                           textureLoad(albedos, pixel, found.sample), all.depth);
+}
+
+// the early depth, before anything has a colour
+@group(0) @binding(6) var early: texture_depth_multisampled_2d;
+
+@fragment
+fn fs_resolve_depth(@builtin(position) clip: vec4f) -> @builtin(frag_depth) f32 {
+    var nearest = 0.0;
+    for (var sample = 0; sample < i32(textureNumSamples(early)); sample++) {
+        nearest = max(nearest, textureLoad(early, vec2i(clip.xy), sample));
+    }
+    return nearest;
 }

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MPL-2.0
+// Which effects the pipelines are made with (`Switches` in effects/switches.rs). They are constants of the pipeline, so what is
+// off is not in the program the card gets and costs nothing.
+
+// A: the light of all sides that corners and gaps keep out
+override WITH_OCCLUSION: bool = false;
+// A: the scene mirrored in its surfaces
+override WITH_REFLECTIONS: bool = false;
+// C: fog, haze and shafts of light from a volume in front of the camera
+override WITH_AIR: bool = false;
+// C: the shade of the volumetric clouds
+override WITH_CLOUD_SHADE: bool = false;
+// C: volumetric clouds in the sky
+override WITH_CLOUDS: bool = false;
+// E: trees sway
+override WITH_SWAY: bool = false;
+// E: the track passes into the ground
+override WITH_TRACK: bool = false;
+// F: snow, water and ice by a map of the ground
+override WITH_GROUND: bool = false;
+// F: lakes and rivers in which the bottom and the banks are seen
+override WITH_LAKE: bool = false;
+// G: lamps of all kinds cast shadows
+override WITH_LAMP_SHADOWS: bool = false;
+// G: tunnels and halls are dark
+override WITH_DARKNESS: bool = false;
+// G: light goes from wall to wall in a cab
+override WITH_CAB_LIGHT: bool = false;
+// G: drops run down the windscreen, wipers wipe, snow and dirt stay
+override WITH_GLASS: bool = false;

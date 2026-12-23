@@ -1,62 +1,194 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The programs of the graphics card.
+//! The programs of the graphics card, put together from the files in `shaders/`.
+//!
+//! An effect lists its own programs in its own module ([`Program`]) and adds the list to `ALL` below, so that the tests check them.
 
-macro_rules! programs {
-    ($($(#[$doc:meta])* $name:ident = [$($file:literal),+];)*) => {
-        $($(#[$doc])* pub(crate) const $name: &str = concat!($(include_str!(concat!("shaders/", $file, ".wgsl")), "\n"),+);)*
-
-        /// All of them, for the checks.
-        #[cfg(test)]
-        pub(crate) const ALL: &[(&str, &str)] = &[$((stringify!($name), $name)),*];
+/// The text of a file in `src/shaders`, by its name without the ending.
+macro_rules! wgsl {
+    ($file:literal) => {
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/shaders/", $file, ".wgsl"))
     };
 }
+pub(crate) use wgsl;
 
-programs! {
-    /// Models, people and their shadows.
-    SURFACE = ["common", "agx", "light", "surface", "moving"];
-    /// The sky and the stars.
-    SKY = ["common", "agx", "sky"];
-    /// Wires and points of light.
-    LINES = ["common", "agx", "lines"];
-    /// Rain and snow.
-    RAIN = ["common", "agx", "light", "rain"];
-    /// The beams of headlights.
-    BEAM = ["common", "agx", "light", "beam"];
-    /// Many samples to one.
-    RESOLVE = ["resolve"];
-    /// Copies, blurs, the glow.
-    FILTER = ["filter"];
-    /// Exposure.
-    EXPOSURE = ["exposure"];
-    /// Tone mapping.
-    TONE = ["agx", "tone"];
-    /// Temporal anti-aliasing.
-    TEMPORAL = ["temporal"];
-    /// Letters and rectangles.
-    OVERLAY = ["overlay"];
+/// What a program is built on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Base {
+    /// Nothing: a program of its own.
+    None,
+    /// The frame and the air: `Frame`, `through_air`, `movement`, the group of the effects.
+    Air,
+    /// The same with `Surface`, `shade` and what lies on surfaces: for whatever is lit like the rest of the scene.
+    Lit,
+}
+
+/// A program: its base and the files of its own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Program {
+    pub name: &'static str,
+    pub base: Base,
+    pub own: &'static [&'static str],
+    /// Files which use the group of the effects, and what stands in for them on cards which take too few textures.
+    pub effects: &'static [&'static str],
+    pub without: &'static [&'static str],
+}
+
+impl Program {
+    pub const fn new(name: &'static str, base: Base, own: &'static [&'static str]) -> Self {
+        Self {
+            name,
+            base,
+            own,
+            effects: &[],
+            without: &[],
+        }
+    }
+
+    /// Its text. `effects`: the card takes the textures of the effects ([`Gpu::takes_effects`](crate::Gpu::takes_effects)).
+    pub fn text(&self, effects: bool) -> String {
+        let mut files: Vec<&str> = Vec::new();
+        if self.base != Base::None {
+            files.extend(AIR);
+            files.extend(if effects { AIR_EFFECTS } else { AIR_WITHOUT });
+        }
+        if self.base == Base::Lit {
+            files.extend(LIT);
+            files.extend(if effects { LIT_EFFECTS } else { LIT_WITHOUT });
+        }
+        files.extend(if effects { self.effects } else { self.without });
+        files.extend(self.own);
+        files.join("\n")
+    }
+}
+
+const AIR: &[&str] = &[
+    wgsl!("switches"),
+    wgsl!("common"),
+    wgsl!("agx"),
+    wgsl!("sky_volume/clouds"),
+];
+const AIR_EFFECTS: &[&str] = &[wgsl!("effects"), wgsl!("sky_volume/volume")];
+const AIR_WITHOUT: &[&str] = &[wgsl!("nothing/air")];
+const LIT: &[&str] = &[wgsl!("light"), wgsl!("drawn"), wgsl!("ground/plain")];
+const LIT_EFFECTS: &[&str] = &[
+    wgsl!("picture/surface"),
+    wgsl!("ground/surface"),
+    wgsl!("lamps/surface"),
+];
+const LIT_WITHOUT: &[&str] = &[wgsl!("nothing/lit")];
+
+/// Models, people and their shadows.
+pub(crate) const SURFACE: Program = Program {
+    name: "surface",
+    base: Base::Lit,
+    own: &[
+        wgsl!("surface"),
+        wgsl!("moving"),
+        wgsl!("ground/water"),
+        wgsl!("windscreen/plain"),
+    ],
+    effects: &[
+        wgsl!("nature/surface"),
+        wgsl!("ground/lake"),
+        wgsl!("windscreen/surface"),
+    ],
+    without: &[wgsl!("nothing/surface")],
+};
+/// The sky and the stars.
+pub(crate) const SKY: Program = Program::new("sky", Base::Air, &[wgsl!("sky")]);
+/// Wires.
+pub(crate) const LINES: Program = Program::new("lines", Base::Air, &[wgsl!("lines")]);
+/// Many samples to one.
+pub(crate) const RESOLVE: Program = Program::new("resolve", Base::None, &[wgsl!("resolve")]);
+/// Copies, blurs, the glow.
+pub(crate) const FILTER: Program = Program::new("filter", Base::None, &[wgsl!("filter")]);
+/// Exposure.
+pub(crate) const EXPOSURE: Program = Program::new("exposure", Base::None, &[wgsl!("exposure")]);
+/// Tone mapping.
+pub(crate) const TONE: Program = Program::new("tone", Base::None, &[wgsl!("agx"), wgsl!("tone")]);
+/// Temporal anti-aliasing.
+pub(crate) const TEMPORAL: Program = Program::new("temporal", Base::None, &[wgsl!("temporal")]);
+/// Letters and rectangles.
+pub(crate) const OVERLAY: Program = Program::new("overlay", Base::None, &[wgsl!("overlay")]);
+/// The pyramid of the depth.
+pub(crate) const PYRAMID: Program = Program::new("pyramid", Base::None, &[wgsl!("pyramid")]);
+
+/// All of them, for the checks.
+#[cfg(test)]
+pub(crate) const ALL: &[&[Program]] = &[
+    &[
+        SURFACE, SKY, LINES, RESOLVE, FILTER, EXPOSURE, TONE, TEMPORAL, OVERLAY, PYRAMID,
+    ],
+    crate::picture::PROGRAMS,
+    crate::upscaling::PROGRAMS,
+    crate::sky_volume::PROGRAMS,
+    crate::particles::PROGRAMS,
+    crate::nature::PROGRAMS,
+    crate::ground::PROGRAMS,
+    crate::lamps::PROGRAMS,
+    crate::windscreen::PROGRAMS,
+];
+
+/// The program as naga reads it.
+#[cfg(test)]
+pub(crate) fn parsed(program: &Program, effects: bool) -> naga::Module {
+    let source = program.text(effects);
+    naga::front::wgsl::parse_str(&source)
+        .unwrap_or_else(|error| panic!("{}: {}", program.name, error.emit_to_string(&source)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     #[test]
     fn all_shaders_are_valid() {
-        for (name, source) in ALL {
-            let module = naga::front::wgsl::parse_str(source)
-                .unwrap_or_else(|error| panic!("{name}: {}", error.emit_to_string(source)));
-            let mut validator = naga::valid::Validator::new(
-                naga::valid::ValidationFlags::all(),
-                naga::valid::Capabilities::empty(),
-            );
-            let info = validator.validate(&module);
-            assert!(
-                info.is_ok(),
-                "{name}: {}",
-                info.err()
-                    .map(|error| error.emit_to_string(source))
-                    .unwrap_or_default()
-            );
+        for program in ALL.iter().copied().flatten() {
+            for effects in [true, false] {
+                let module = parsed(program, effects);
+                let mut validator = naga::valid::Validator::new(
+                    naga::valid::ValidationFlags::all(),
+                    naga::valid::Capabilities::empty(),
+                );
+                let info = validator.validate(&module);
+                assert!(
+                    info.is_ok(),
+                    "{}: {}",
+                    program.name,
+                    info.err()
+                        .map(|error| error.emit_to_string(&program.text(effects)))
+                        .unwrap_or_default()
+                );
+            }
+        }
+    }
+
+    /// The heads of all functions: names, kinds of the arguments and of the result.
+    fn heads(module: &naga::Module) -> BTreeMap<String, Vec<String>> {
+        let kind = |ty| {
+            let ty = &module.types[ty];
+            ty.name.clone().unwrap_or_else(|| format!("{:?}", ty.inner))
+        };
+        module
+            .functions
+            .iter()
+            .map(|(_, function)| {
+                let mut kinds: Vec<String> = function.arguments.iter().map(|it| kind(it.ty)).collect();
+                kinds.push(function.result.as_ref().map_or(String::new(), |it| kind(it.ty)));
+                (function.name.clone().unwrap_or_default(), kinds)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn what_stands_in_for_the_effects_has_the_same_functions() {
+        for program in ALL.iter().copied().flatten() {
+            let (with, without) = (parsed(program, true), parsed(program, false));
+            let (with, without) = (heads(&with), heads(&without));
+            for (name, kinds) in &without {
+                assert_eq!(with.get(name), Some(kinds), "{name} of {}", program.name);
+            }
         }
     }
 }
