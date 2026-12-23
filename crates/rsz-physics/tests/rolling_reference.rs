@@ -134,3 +134,29 @@ fn the_weather_holds_wagons_back() {
 fn wheels_lock_on_slippery_rails() {
     as_the_original("skid", 1e-9);
 }
+
+// Two steps in a frame, as the game runs: the way of the quick step counts for the couplers until the frame ends
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn a_chain_in_frames_of_two_steps() {
+    as_the_original("chain_steps", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn a_chain_with_physical_couplers_in_frames_of_two_steps() {
+    as_the_original("chain_physical_steps", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn wagons_meet_in_frames_of_two_steps() {
+    as_the_original("meet_steps", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn wagons_with_physical_couplers_meet_in_frames_of_two_steps() {
+    as_the_original("meet_physical_steps", 1e-9);
+}
