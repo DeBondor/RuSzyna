@@ -275,7 +275,11 @@ impl Solver<'_> {
         self.places = (0..count)
             .map(|index| {
                 let x = places[index];
-                let left = if index == 0 { 0.0 } else { 0.5 * (places[index - 1] + x) };
+                let left = if index == 0 {
+                    0.0
+                } else {
+                    0.5 * (places[index - 1] + x)
+                };
                 let right = match places.get(index + 1) {
                     Some(next) => 0.5 * (x + next),
                     None => self.input.length,
@@ -289,7 +293,8 @@ impl Solver<'_> {
         let typical = self.line.stitch_length(self.input.length);
         for end in 0..2 {
             let length = self.input.stitches[end].unwrap_or(typical);
-            let there = self.input.stitched[end] && length < self.input.length && self.line.stitch_tension > 0.0;
+            let there =
+                self.input.stitched[end] && length < self.input.length && self.line.stitch_tension > 0.0;
             self.reach[end] = if there { 0.5 * length } else { 0.0 };
         }
     }
@@ -351,7 +356,13 @@ impl Solver<'_> {
 
     /// The droppers on a stitch wire, from its support on.
     fn stitch_loads(&self, end: usize) -> Vec<(f64, f64)> {
-        let on = |x: f64| if end == 0 { self.on_start(x) } else { self.on_end(x) };
+        let on = |x: f64| {
+            if end == 0 {
+                self.on_start(x)
+            } else {
+                self.on_end(x)
+            }
+        };
         let places = self.places.iter().filter(|(x, _)| on(*x));
         places
             .map(|(x, load)| (if end == 0 { *x } else { self.input.length - x }, *load))
@@ -376,7 +387,8 @@ impl Solver<'_> {
             let (s0, s1) = (stations[index - 1], stations[index]);
             let carried = loads.iter().filter(|load| load.0 <= s0 + SAME);
             let carried: f64 = carried.fold(0.0, |sum, load| sum + load.1);
-            let rise = (0.5 * self.weight * (s1 * s1 - s0 * s0) + carried * (s1 - s0)) / self.line.stitch_tension;
+            let rise =
+                (0.5 * self.weight * (s1 * s1 - s0 * s0) + carried * (s1 - s0)) / self.line.stitch_tension;
             heights[index - 1] = heights[index] - rise;
         }
         along(end, length, stations.into_iter().zip(heights))
@@ -478,7 +490,12 @@ pub fn solve_span(line: &LineType, input: &SpanInput, step: f64) -> Result<Solve
 }
 
 /// Works out a span without droppers, that to an anchor: every wire hangs by itself.
-pub fn solve_free_span(line: &LineType, length: f64, heights: [f64; 2], step: f64) -> Result<Solved, SpanError> {
+pub fn solve_free_span(
+    line: &LineType,
+    length: f64,
+    heights: [f64; 2],
+    step: f64,
+) -> Result<Solved, SpanError> {
     if length <= 0.0 || !length.is_finite() {
         return Err(SpanError::Length);
     }
@@ -512,7 +529,12 @@ pub fn solve_free_span(line: &LineType, length: f64, heights: [f64; 2], step: f6
             line.contact.mass * GRAVITY * line.contacts as f64,
         );
         contact.solve();
-        solved.contact = places().map(|x| Point2 { x, y: contact.height(x) }).collect();
+        solved.contact = places()
+            .map(|x| Point2 {
+                x,
+                y: contact.height(x),
+            })
+            .collect();
     }
     Ok(solved)
 }

@@ -106,7 +106,9 @@ fn limiter(group: &[&Crossing]) -> Limiter {
             high = (at, crossing);
         }
     }
-    let gap = group.iter().fold(0.0, |gap: f64, crossing| gap.max(crossing.gap.abs()));
+    let gap = group
+        .iter()
+        .fold(0.0, |gap: f64, crossing| gap.max(crossing.gap.abs()));
     if high.0 - low.0 <= 2.0 {
         // two wires over one, a hand apart: one limiter in the middle
         let sum = group.iter().fold(DVec3::ZERO, |sum, crossing| sum + crossing.at);

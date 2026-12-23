@@ -375,7 +375,10 @@ impl Circuit {
 
     /// The first by name of the sources of the part a node is in: that doesn't change when another part does.
     pub fn feed_name(&self, node: usize) -> Option<&str> {
-        let names = self.feeds_of(node).filter(|feed| !feed.earth).map(|feed| &*feed.name);
+        let names = self
+            .feeds_of(node)
+            .filter(|feed| !feed.earth)
+            .map(|feed| &*feed.name);
         names.min()
     }
 
@@ -690,7 +693,8 @@ impl Circuit {
 
     /// It tries to close: the line behind it is tested first.
     fn step_open(&mut self, index: usize) -> bool {
-        if self.breakers[index].state.timer < self.breakers[index].tripping.wait(&self.breakers[index].state) {
+        if self.breakers[index].state.timer < self.breakers[index].tripping.wait(&self.breakers[index].state)
+        {
             return false;
         }
         let shorted = self.is_line_shorted(index);
@@ -710,10 +714,18 @@ impl Circuit {
     }
 
     fn is_line_shorted(&self, breaker: usize) -> bool {
-        let branches = self.branches.iter().filter(|branch| branch.breaker == Some(breaker));
+        let branches = self
+            .branches
+            .iter()
+            .filter(|branch| branch.breaker == Some(breaker));
         branches
             .filter_map(|branch| self.island(branch.ends[1]))
-            .any(|island| self.islands[island].feeds.iter().any(|feed| self.feeds[*feed].earth))
+            .any(|island| {
+                self.islands[island]
+                    .feeds
+                    .iter()
+                    .any(|feed| self.feeds[*feed].earth)
+            })
     }
 }
 

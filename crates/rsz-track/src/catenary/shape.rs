@@ -74,7 +74,15 @@ pub struct WireShape {
 
 /// The tension of a wire held fast at both ends, newtons: `then` at the temperature it was set at with a weight, now with another
 /// weight, newtons for a metre, and `warmer` by so many degrees.
-fn fixed_tension(wire: &WireData, count: usize, then: f64, weights: [f64; 2], span: f64, warmer: f64, alpha: f64) -> f64 {
+fn fixed_tension(
+    wire: &WireData,
+    count: usize,
+    then: f64,
+    weights: [f64; 2],
+    span: f64,
+    warmer: f64,
+    alpha: f64,
+) -> f64 {
     let stiffness = wire.area * wire.modulus * count as f64;
     if stiffness <= 0.0 || then <= 0.0 {
         return then;
@@ -110,14 +118,22 @@ impl WireShape {
     /// How much lower than the straight line a span is at a place along it, 0 to 1, metres.
     pub fn drop(&self, span: usize, along: f64) -> f64 {
         let along = along.clamp(0.0, 1.0);
-        self.spans.get(span).map_or(0.0, |slack| slack.drop * 4.0 * along * (1.0 - along))
+        self.spans
+            .get(span)
+            .map_or(0.0, |slack| slack.drop * 4.0 * along * (1.0 - along))
     }
 
     /// How much a pantograph lifts the wire where it presses with so many newtons, metres. At the supports it doesn't.
     pub fn lift(&self, span: usize, along: f64, force: f64) -> f64 {
         let along = along.clamp(0.0, 1.0);
-        let Some(slack) = self.spans.get(span) else { return 0.0 };
-        let held = if slack.free { slack.tension[1] } else { slack.tension.iter().sum() };
+        let Some(slack) = self.spans.get(span) else {
+            return 0.0;
+        };
+        let held = if slack.free {
+            slack.tension[1]
+        } else {
+            slack.tension.iter().sum()
+        };
         if held <= 0.0 {
             return 0.0;
         }
@@ -139,7 +155,11 @@ fn slack(line: &LineType, tension: [f64; 2], span: &rsz_scenery::Traction, weath
     let free = span.sections == 0;
     let square = length * length / 8.0;
     let drop = if free {
-        if tension[1] > 0.0 { contact * square / tension[1] } else { 0.0 }
+        if tension[1] > 0.0 {
+            contact * square / tension[1]
+        } else {
+            0.0
+        }
     } else {
         // the droppers were cut for the type with all its tension: what is over that both carry
         let own = line.weight();
@@ -162,7 +182,13 @@ impl Catenary {
         let is_fixed = |end: usize| devices[end].is_some_and(|device| device.tension.fixed);
         if !is_fixed(0) || !is_fixed(1) {
             let share = devices.iter().flatten().filter(|device| !device.tension.fixed);
-            let share = share.map(|device| if device.tension.grounded { 1.0 } else { device.tension.share });
+            let share = share.map(|device| {
+                if device.tension.grounded {
+                    1.0
+                } else {
+                    device.tension.share
+                }
+            });
             return full.map(|tension| tension * share.clone().fold(1.0, f64::min).max(LEAST));
         }
         let lengths = chain.spans.iter().flatten().map(|span| {
@@ -171,15 +197,35 @@ impl Catenary {
         });
         let (cubes, sum) = lengths.fold((0.0, 0.0), |(cubes, sum), a| (cubes + a * a * a, sum + a));
         let ruling = if sum > 0.0 { (cubes / sum).sqrt() } else { 50.0 };
-        let alpha = if chain.entry.material == "al" { ALUMINIUM } else { COPPER };
+        let alpha = if chain.entry.material == "al" {
+            ALUMINIUM
+        } else {
+            COPPER
+        };
         let warmer = weather.temperature - SET_AT;
         let own = line.weight();
         let ice = weather.weight(line.contact.width()) * line.contacts as f64
             + weather.weight(line.messenger.width()) * line.messengers as f64;
         [
-            fixed_tension(&line.messenger, line.messengers, full[0], [own, own + ice], ruling, warmer, alpha),
+            fixed_tension(
+                &line.messenger,
+                line.messengers,
+                full[0],
+                [own, own + ice],
+                ruling,
+                warmer,
+                alpha,
+            ),
             // level under its droppers, so only the temperature changes it
-            fixed_tension(&line.contact, line.contacts, full[1], [0.0; 2], ruling, warmer, alpha),
+            fixed_tension(
+                &line.contact,
+                line.contacts,
+                full[1],
+                [0.0; 2],
+                ruling,
+                warmer,
+                alpha,
+            ),
         ]
     }
 }

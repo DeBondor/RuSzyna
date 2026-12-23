@@ -87,7 +87,11 @@ impl Profile {
     /// The cut at a height over the butt.
     pub fn at(&self, height: f64) -> Section {
         let height = clamp(height, 0.0, self.length);
-        let share = if self.length > 0.0 { height / self.length } else { 0.0 };
+        let share = if self.length > 0.0 {
+            height / self.length
+        } else {
+            0.0
+        };
         let [butt, top] = self.ends;
         let round = |across: f64| Section {
             across,
@@ -100,7 +104,10 @@ impl Profile {
             None => Section {
                 across: lerp(butt[0], top[0], share),
                 along: lerp(butt[1], top[1], share),
-                open: self.openings.iter().any(|opening| height > opening[0] && height < opening[1]),
+                open: self
+                    .openings
+                    .iter()
+                    .any(|opening| height > opening[0] && height < opening[1]),
             },
         }
     }
@@ -109,7 +116,12 @@ impl Profile {
     pub fn breaks(&self) -> Vec<f64> {
         let step = self.step.map(|[step, ..]| step);
         let openings = self.openings.iter().flatten().copied();
-        [0.0].into_iter().chain(step).chain(openings).chain([self.length]).collect()
+        [0.0]
+            .into_iter()
+            .chain(step)
+            .chain(openings)
+            .chain([self.length])
+            .collect()
     }
 }
 
@@ -289,7 +301,10 @@ impl<'a> Entry<'a> {
         match number(text).filter(|value| *value > 0.0) {
             Some(value) => value * unit,
             None => {
-                self.fail(format!("{} {}: \"{key}\" isn't a number above 0: {text}", self.kind, self.code));
+                self.fail(format!(
+                    "{} {}: \"{key}\" isn't a number above 0: {text}",
+                    self.kind, self.code
+                ));
                 1.0
             }
         }
@@ -310,7 +325,10 @@ impl<'a> Entry<'a> {
         match number(text) {
             Some(value) => value * unit,
             None => {
-                self.fail(format!("{} {}: \"{key}\" isn't a number: {text}", self.kind, self.code));
+                self.fail(format!(
+                    "{} {}: \"{key}\" isn't a number: {text}",
+                    self.kind, self.code
+                ));
                 usual
             }
         }
@@ -385,7 +403,11 @@ impl Catalog {
             let Some(values) = split else {
                 let bad = pairs.iter().find(|pair| pair.find('=').is_none_or(|at| at == 0));
                 let bad = bad.map_or("", |bad| bad);
-                catalog.remark(line_number, format!("{kind} {code}: \"{bad}\" isn't a key=value"), true);
+                catalog.remark(
+                    line_number,
+                    format!("{kind} {code}: \"{bad}\" isn't a key=value"),
+                    true,
+                );
                 continue;
             };
             let mut entry = Entry {
@@ -411,7 +433,9 @@ impl Catalog {
                 named.pop();
                 continue;
             }
-            let Entry { fault, taken, values, .. } = entry;
+            let Entry {
+                fault, taken, values, ..
+            } = entry;
             if let Some(fault) = fault {
                 catalog.remark(line_number, fault, true);
             }
@@ -440,7 +464,12 @@ impl Catalog {
     fn entry(&mut self, entry: &mut Entry<'_>) -> bool {
         let code = entry.code.to_owned();
         /// Puts what was read into a list, unless it was wrong or is there already.
-        fn put<K: std::hash::Hash + Eq, V>(list: &mut HashMap<K, V>, key: K, value: V, entry: &mut Entry<'_>) {
+        fn put<K: std::hash::Hash + Eq, V>(
+            list: &mut HashMap<K, V>,
+            key: K,
+            value: V,
+            entry: &mut Entry<'_>,
+        ) {
             if entry.fault.is_none() && list.contains_key(&key) {
                 entry.fail(format!("{} {} is there twice", entry.kind, entry.code));
             }
@@ -602,7 +631,9 @@ fn spun(entry: &mut Entry<'_>) -> PoleBody {
     let taper = (base - top) / length;
     if (taper - 0.015).abs() > 0.001 {
         let told = taper * 1000.0;
-        entry.bad(&format!("it tapers {told:.1} mm/m, the spun poles 15 mm/m: misread?"));
+        entry.bad(&format!(
+            "it tapers {told:.1} mm/m, the spun poles 15 mm/m: misread?"
+        ));
     }
     PoleBody {
         profile: round(length, base, top),
@@ -635,7 +666,11 @@ fn zn(entry: &mut Entry<'_>) -> PoleBody {
             length,
             ends: [base, top],
             step: None,
-            openings: if opening > 0.0 { openings.collect() } else { Vec::new() },
+            openings: if opening > 0.0 {
+                openings.collect()
+            } else {
+                Vec::new()
+            },
         },
         mount: Mount::Usual,
     }
@@ -752,7 +787,9 @@ fn lamp(entry: &mut Entry<'_>) -> Lamp {
             let range = range.or_else(|| numbers(text, '-')?.try_into().ok());
             let good = range.filter(|[from, to]| *from >= 0.0 && *to <= STEEPEST && from <= to);
             if good.is_none() {
-                entry.bad(&format!("tilt is <degrees> or <from>-<to>, from 0 to {STEEPEST}: {text}"));
+                entry.bad(&format!(
+                    "tilt is <degrees> or <from>-<to>, from 0 to {STEEPEST}: {text}"
+                ));
             }
             good.unwrap_or_default()
         }
@@ -776,7 +813,9 @@ fn lamp(entry: &mut Entry<'_>) -> Lamp {
         entry.bad(&format!("lor is above 0 and up to 1, not {ratio}"));
     }
     let colour = entry.find("colour").and_then(|text| {
-        let hex = u32::from_str_radix(text, 16).ok().filter(|_| text.len() == 6 && !text.starts_with('+'));
+        let hex = u32::from_str_radix(text, 16)
+            .ok()
+            .filter(|_| text.len() == 6 && !text.starts_with('+'));
         if hex.is_none() {
             entry.bad(&format!("colour is RRGGBB in hex, not {text}"));
         }
@@ -790,7 +829,11 @@ fn lamp(entry: &mut Entry<'_>) -> Lamp {
         temperature: entry.positive("cct", 1.0),
         colour,
         tilt,
-        size: [entry.positive("length", MM), entry.positive("width", MM), entry.positive("height", MM)],
+        size: [
+            entry.positive("length", MM),
+            entry.positive("width", MM),
+            entry.positive("height", MM),
+        ],
         beam,
     }
 }
@@ -798,15 +841,21 @@ fn lamp(entry: &mut Entry<'_>) -> Lamp {
 fn crossarm(entry: &mut Entry<'_>) -> Crossarm {
     let length = entry.positive("length", 1.0);
     let positions = entry.text("positions");
-    let places = numbers(positions, '/').filter(|places| places.iter().all(|place| place.abs() <= 0.5 * length));
+    let places =
+        numbers(positions, '/').filter(|places| places.iter().all(|place| place.abs() <= 0.5 * length));
     if places.is_none() {
-        entry.bad(&format!("positions isn't a list of places on the arm, a/b/c: {positions}"));
+        entry.bad(&format!(
+            "positions isn't a list of places on the arm, a/b/c: {positions}"
+        ));
     }
     Crossarm {
         drop: entry.positive("drop", 1.0),
         length,
         section: entry.positive("section", MM),
         positions: places.unwrap_or_default(),
-        insulator: [entry.positive("insulator", MM), entry.positive("insulator_diameter", MM)],
+        insulator: [
+            entry.positive("insulator", MM),
+            entry.positive("insulator_diameter", MM),
+        ],
     }
 }

@@ -49,8 +49,9 @@ impl Mersenne {
 
 /// FNV-1a going on from a hash.
 pub fn fnv(text: &str, hash: u64) -> u64 {
-    text.bytes()
-        .fold(hash, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211))
+    text.bytes().fold(hash, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211)
+    })
 }
 
 /// Compares two texts line by line, so that the first difference is told.

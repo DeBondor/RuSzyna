@@ -9,9 +9,7 @@ use rsz_text::{Diagnostics, Location, MemoryFiles};
 use crate::Wires;
 use crate::catenary::entry::Switch;
 use crate::catenary::powerline::{Catalog, PowerLines};
-use crate::catenary::{
-    Catenary, Detail, Plans, Resistances, Supply, Supports, Types, Weather, WireShape,
-};
+use crate::catenary::{Catenary, Detail, Plans, Resistances, Supply, Supports, Types, Weather, WireShape};
 use crate::pantograph::{Slide, still};
 
 /// The files of a scenery made for a test: `net.txt` with the entries.
@@ -30,6 +28,7 @@ pub fn build_from(files: &MemoryFiles, temperature: f64) -> (Catenary, Diagnosti
     let diagnostics = Diagnostics::default();
     let entry = Entry {
         at: Location::new("test.scn", 1),
+        from: rsz_scenery::Includes::default(),
         template: None,
         group: None,
         item: Item::Catenary {
@@ -60,7 +59,11 @@ fn quiet(text: &str, temperature: f64) -> Catenary {
 pub fn supports(out: &mut String, name: &str, count: usize, x: f64, from: f64) {
     for index in 0..count {
         let z = from + 60.0 * index as f64;
-        let (at, card) = if index % 2 == 0 { (x + 0.2, 1124) } else { (x - 0.2, 1113) };
+        let (at, card) = if index % 2 == 0 {
+            (x + 0.2, 1124)
+        } else {
+            (x - 0.2, 1113)
+        };
         let _ = writeln!(
             out,
             "node -1 0 {name}{index} suspension scheme {card} 1 at {at} 5.6 {z} pole 1611-12 {} 0 {z} endsuspension",
@@ -98,14 +101,21 @@ fn a_line_is_put_together() {
     assert!(chain.spans.iter().all(Option::is_some));
     let span = &line.spans[1].traction;
     assert_eq!(span.node.name.as_deref(), Some("main_2"));
-    assert_eq!(span.contact, [DVec3::new(0.2, 5.6, 0.0), DVec3::new(-0.2, 5.6, 60.0)]);
+    assert_eq!(
+        span.contact,
+        [DVec3::new(0.2, 5.6, 0.0), DVec3::new(-0.2, 5.6, 60.0)]
+    );
     // over the contact wire by the height of the type
     assert_eq!(span.messenger[0], DVec3::new(0.2, 7.3, 0.0));
     assert!((span.resistivity - 0.075e-3).abs() < 1e-12);
     // the droppers end before an anchor
     assert_eq!((line.spans[0].traction.sections, span.sections), (0, 15));
     let wires = Wires::new(line.entries(), &Diagnostics::default());
-    assert!(wires.wires()[1..9].iter().all(|wire| wire.links.iter().all(Option::is_some)));
+    assert!(
+        wires.wires()[1..9]
+            .iter()
+            .all(|wire| wire.links.iter().all(Option::is_some))
+    );
     assert_eq!(line.span_of(line.wire_of(3).unwrap()), Some(3));
 }
 
@@ -146,17 +156,27 @@ fn a_line_short_of_weights_hangs_lower() {
     let line = quiet(&text, 10.0);
     let tension = line.anchors[0].device.unwrap().tension;
     assert_eq!(tension.weights, 16);
-    assert!(tension.shortening > 0.02 && tension.weights_at > 2.25, "{tension:?}");
+    assert!(
+        tension.shortening > 0.02 && tension.weights_at > 2.25,
+        "{tension:?}"
+    );
     let share = 16.0 / 26.0;
     // up to the middle, whole newtons of ten
-    assert_eq!(line.spans[2].traction.tension, [(1373.0_f64 * share).round(), (1434.0_f64 * share).round()]);
+    assert_eq!(
+        line.spans[2].traction.tension,
+        [(1373.0_f64 * share).round(), (1434.0_f64 * share).round()]
+    );
     assert_eq!(line.spans[7].traction.tension, [0.0; 2]);
     let shape = WireShape::new(&line, &Weather::default());
     // sag0 (H0 - H) / (H + Hc) of the original
     let weight = (1.06 + 2.0 * 0.89) * 9.80665;
     let sag = weight * 3600.0 / (8.0 * 13_730.0);
     let expected = sag * (13_730.0 * (1.0 - share)) / ((13_730.0 + 14_340.0) * share);
-    assert!((shape.drop(2, 0.5) - expected).abs() < 1e-3, "{} {expected}", shape.drop(2, 0.5));
+    assert!(
+        (shape.drop(2, 0.5) - expected).abs() < 1e-3,
+        "{} {expected}",
+        shape.drop(2, 0.5)
+    );
 }
 
 #[test]
@@ -170,9 +190,16 @@ fn ice_and_heat_change_the_wire_a_pantograph_follows() {
     };
     let iced = WireShape::new(&line, &iced);
     // 10 mm around three wires are some 17.5 N/m, carried by 28 kN
-    let load: f64 = [0.012, 0.012, 0.014].iter().map(|d| 900.0 * 9.80665 * std::f64::consts::PI * 0.01 * (d + 0.01)).sum();
+    let load: f64 = [0.012, 0.012, 0.014]
+        .iter()
+        .map(|d| 900.0 * 9.80665 * std::f64::consts::PI * 0.01 * (d + 0.01))
+        .sum();
     let expected = load * 3600.0 / 8.0 / 28_070.0;
-    assert!((iced.drop(3, 0.5) - expected).abs() < 1e-3, "{} {expected}", iced.drop(3, 0.5));
+    assert!(
+        (iced.drop(3, 0.5) - expected).abs() < 1e-3,
+        "{} {expected}",
+        iced.drop(3, 0.5)
+    );
     assert!((iced.drop(3, 0.25) / iced.drop(3, 0.5) - 0.75).abs() < 1e-9);
     // weights keep the tension at any temperature
     let hot = Weather {
@@ -186,14 +213,22 @@ fn ice_and_heat_change_the_wire_a_pantograph_follows() {
         ..Weather::default()
     };
     let (hot, cold) = (WireShape::new(&fixed, &hot), WireShape::new(&fixed, &frost));
-    assert!(hot.drop(3, 0.5) > 0.03 && cold.drop(3, 0.5) < -0.03, "{} {}", hot.drop(3, 0.5), cold.drop(3, 0.5));
+    assert!(
+        hot.drop(3, 0.5) > 0.03 && cold.drop(3, 0.5) < -0.03,
+        "{} {}",
+        hot.drop(3, 0.5),
+        cold.drop(3, 0.5)
+    );
     // 60 N in the middle of 60 m
     assert!((calm.lift(3, 0.5, 60.0) - 60.0 * 15.0 / 28_070.0).abs() < 1e-5);
     assert_eq!(calm.lift(3, 0.0, 60.0), 0.0);
     // what is drawn is as low as what the pantograph follows
     let middle = |shape: &WireShape| {
         let hung = line.hang(3, shape).unwrap();
-        hung.shape.point(&hung.points, crate::catenary::span::Element::Contact, 30.0).unwrap().y
+        hung.shape
+            .point(&hung.points, crate::catenary::span::Element::Contact, 30.0)
+            .unwrap()
+            .y
     };
     assert!((middle(&calm) - middle(&iced) - iced.drop(3, 0.5)).abs() < 1e-3);
 }
@@ -282,7 +317,14 @@ fn an_overlap_joins_two_chains() {
     assert!((3040.0..3090.0).contains(&volts), "{volts}");
     assert!((supply.feed("one").unwrap().current - 1000.0).abs() < 1.0);
     let wires = Wires::new(line.entries(), &Diagnostics::default());
-    assert!(wires.wires().iter().filter(|wire| wire.parallel.is_some()).count() >= 2);
+    assert!(
+        wires
+            .wires()
+            .iter()
+            .filter(|wire| wire.parallel.is_some())
+            .count()
+            >= 2
+    );
 }
 
 #[test]
@@ -341,9 +383,10 @@ fn a_line_nobody_feeds_has_its_nominal_voltage() {
 
 #[test]
 fn a_section_insulator_parts_a_chain() {
-    let text = whole_line(9)
-        .replace("suspensions s0", "insulator s3 resin other insulator s5 ceramic - at 20 suspensions s0")
-        + "node -1 0 pt substation at 3 0 0 endsubstation node -1 0 other substation at 3 0 290 voltage 3400 endsubstation";
+    let text = whole_line(9).replace(
+        "suspensions s0",
+        "insulator s3 resin other insulator s5 ceramic - at 20 suspensions s0",
+    ) + "node -1 0 pt substation at 3 0 0 endsubstation node -1 0 other substation at 3 0 290 voltage 3400 endsubstation";
     let line = quiet(&text, 10.0);
     let span = &line.spans[4].traction;
     let [from, to] = span.contact_gap.unwrap();
@@ -355,30 +398,52 @@ fn a_section_insulator_parts_a_chain() {
     for piece in &hung.shape.pieces {
         for end in piece.ends {
             let at = end.z - 180.0;
-            assert!(at <= from + 1e-3 || at >= to - 1e-3 || piece.element == crate::catenary::span::Element::Messenger);
+            assert!(
+                at <= from + 1e-3
+                    || at >= to - 1e-3
+                    || piece.element == crate::catenary::span::Element::Messenger
+            );
         }
     }
     let (mut supply, _) = supply(&line);
     supply.update(0.01);
     let at = |supply: &mut Supply, span: usize, along: f64| {
-        supply.voltage(line.wire_of(span).unwrap(), along, 0.0).unwrap().round()
+        supply
+            .voltage(line.wire_of(span).unwrap(), along, 0.0)
+            .unwrap()
+            .round()
     };
-    assert_eq!((at(&mut supply, 4, 0.2), at(&mut supply, 4, 0.8)), (3300.0, 3400.0));
+    assert_eq!(
+        (at(&mut supply, 4, 0.2), at(&mut supply, 4, 0.8)),
+        (3300.0, 3400.0)
+    );
     // its cable goes in between the two insulators, and past the other one there is nothing
     assert_eq!((at(&mut supply, 5, 0.5), at(&mut supply, 7, 0.5)), (3400.0, 0.0));
 }
 
 #[test]
 fn dismantled_lines_have_no_wire_for_a_pantograph() {
-    for (word, wired) in [("wires", false), ("looted", false), ("messenger_only", true), ("poles", false)] {
+    for (word, wired) in [
+        ("wires", false),
+        ("looted", false),
+        ("messenger_only", true),
+        ("poles", false),
+    ] {
         let text = whole_line(9).replace("suspensions s0", &format!("dismantled {word} suspensions s0"));
         let line = quiet(&text, 10.0);
         assert!(line.entries().is_empty(), "{word}");
         let shape = WireShape::new(&line, &Weather::default());
-        assert_eq!(line.span_lines(3, &shape, DVec3::ZERO).is_empty(), !wired, "{word}");
+        assert_eq!(
+            line.span_lines(3, &shape, DVec3::ZERO).is_empty(),
+            !wired,
+            "{word}"
+        );
         let brackets = (0..9).filter(|index| !line.bracket(*index, DVec3::ZERO, Detail::Far).is_empty());
         let count = brackets.count();
-        assert!(if word == "poles" { count == 0 } else { count > 2 }, "{word} {count}");
+        assert!(
+            if word == "poles" { count == 0 } else { count > 2 },
+            "{word} {count}"
+        );
         assert_eq!(line.poles().instances.len(), 11, "{word}");
     }
 }
@@ -407,21 +472,40 @@ fn shapes_are_whole() {
             parts.push((format!("pole {index}"), model.shapes[detail as usize].clone()));
         }
         for span in 0..line.spans.len() {
-            parts.push((format!("span {span}"), line.span_shape(span, &shape, near, detail)));
+            parts.push((
+                format!("span {span}"),
+                line.span_shape(span, &shape, near, detail),
+            ));
         }
         for held in 0..line.suspensions.len() {
             parts.push((format!("bracket {held}"), line.bracket(held, near, detail)));
-            parts.push((format!("fixtures {held}"), line.fixtures(held, &|_| Switch::Open, near, detail)));
+            parts.push((
+                format!("fixtures {held}"),
+                line.fixtures(held, &|_| Switch::Open, near, detail),
+            ));
             parts.push((format!("stays {held}"), line.guy_shape(held, near, detail)));
         }
         for anchor in 0..line.anchors.len() {
-            parts.push((format!("device {anchor}"), line.device_shape(anchor, near, detail)));
+            parts.push((
+                format!("device {anchor}"),
+                line.device_shape(anchor, near, detail),
+            ));
         }
         parts.push(("portal".to_owned(), line.gantry_shape(0, near, detail)));
         let ropes = line.ropes();
         assert_eq!((ropes.spans.len(), ropes.holders.len()), (8 + 9, 9 + 12));
-        parts.extend(ropes.spans.iter().map(|span| ("rope".to_owned(), span.shape(near, detail))));
-        parts.extend(ropes.holders.iter().map(|item| ("holder".to_owned(), item.shape(near, detail))));
+        parts.extend(
+            ropes
+                .spans
+                .iter()
+                .map(|span| ("rope".to_owned(), span.shape(near, detail))),
+        );
+        parts.extend(
+            ropes
+                .holders
+                .iter()
+                .map(|item| ("holder".to_owned(), item.shape(near, detail))),
+        );
     }
     for (name, shapes) in &parts {
         for shape in shapes {
@@ -429,7 +513,10 @@ fn shapes_are_whole() {
             for corners in shape.indices.chunks_exact(3) {
                 let corners = [0, 1, 2].map(|corner| shape.vertices[corners[corner] as usize]);
                 let [a, b, c] = corners.map(|corner| corner.position.as_dvec3());
-                assert!([a, b, c].iter().all(|at| at.is_finite() && at.length() < 1000.0), "{name}");
+                assert!(
+                    [a, b, c].iter().all(|at| at.is_finite() && at.length() < 1000.0),
+                    "{name}"
+                );
                 let face = (b - a).cross(c - a);
                 let normal: DVec3 = corners.iter().map(|corner| corner.normal.as_dvec3()).sum();
                 // single precision can't tell the side of the smallest ones
@@ -438,8 +525,15 @@ fn shapes_are_whole() {
                     turned += usize::from(face.dot(normal) <= 0.0);
                 }
             }
-            assert!(shape.indices.len() % 3 == 0 && !shape.indices.is_empty(), "{name}");
-            assert!(turned == 0, "{name} {:?}: {turned} of {count} turned", shape.material);
+            assert!(
+                shape.indices.len() % 3 == 0 && !shape.indices.is_empty(),
+                "{name}"
+            );
+            assert!(
+                turned == 0,
+                "{name} {:?}: {turned} of {count} turned",
+                shape.material
+            );
         }
     }
     assert!(parts.iter().filter(|(_, shapes)| !shapes.is_empty()).count() > 80);
@@ -457,7 +551,10 @@ fn wires_which_cross_are_held_together() {
     let line = quiet(&text, 10.0);
     let lower = line.chains[0].spans[0].unwrap();
     let upper = line.chains[1].spans[0].unwrap();
-    assert_eq!((line.spans[lower].beside, line.spans[upper].beside), (Some(upper), Some(lower)));
+    assert_eq!(
+        (line.spans[lower].beside, line.spans[upper].beside),
+        (Some(upper), Some(lower))
+    );
     let shape = WireShape::new(&line, &Weather::default());
     let triangles = |line: &Catenary, span| -> usize {
         let shapes = line.span_shape(span, &shape, DVec3::ZERO, Detail::Middle);
@@ -483,7 +580,10 @@ fn what_is_missing_is_told() {
     let told: Vec<String> = diagnostics.list().iter().map(|item| item.to_string()).collect();
     let has = |part: &str| told.iter().any(|text| text.contains(part));
     assert!(line.spans.is_empty(), "{told:#?}");
-    assert!(has("duplicate suspension name") && has("suspension \"s7\"") && has("no place"), "{told:#?}");
+    assert!(
+        has("duplicate suspension name") && has("suspension \"s7\"") && has("no place"),
+        "{told:#?}"
+    );
     assert!(has("disconnector \"d\" points at"), "{told:#?}");
     let (_, diagnostics) = {
         let text = "node -1 0 s0 suspension scheme 1110 1 at 0 5.6 0 pole p 3 0 0 endsuspension
@@ -499,6 +599,7 @@ fn nodes_of_a_scenery_make_a_line_too() {
     let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
     let node = |kind: &str, name: &str, text: &str| Entry {
         at: Location::new("a.scm", 3),
+        from: rsz_scenery::Includes::default(),
         template: None,
         group: None,
         item: Item::Other {

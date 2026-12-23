@@ -3,17 +3,12 @@
 //! Where the points of a chain are.
 
 use rsz_core::glam::DVec3;
-use rsz_core::math;
-use rsz_scenery::{Name, SpanEnd, Traction, WireMaterial};
-use rsz_text::{Diagnostics, Location, Severity};
 
 use super::cable::{SpanInput, solve_span};
-use super::entry::{Chain, Condition, Suspension};
-use super::overlap;
-use super::scene::{Catenary, Held, Moored, Place, Span, Strung};
+use super::scene::{Catenary, Place, Strung};
 use super::span::plan;
-use super::support::{HINGE, Kind};
-use super::tension::{ALUMINIUM, COPPER, Device, Ends, SET_AT, Tension, TensionInput, swing};
+use super::support::Kind;
+use super::types::LineType;
 use crate::num::{clamp, lerp};
 
 /// How far the second wire of a bracket for two lines is from the first one, metres.
@@ -121,7 +116,10 @@ impl Catenary {
     }
 
     pub(super) fn is_pull_off(&self, chain: &Strung, point: usize) -> bool {
-        let held = chain.entry.suspension_at(point).and_then(|name| self.suspension(chain.file, name));
+        let held = chain
+            .entry
+            .suspension_at(point)
+            .and_then(|name| self.suspension(chain.file, name));
         held.is_some_and(|held| Kind::of(held.entry.card) == Kind::PullOff)
     }
 

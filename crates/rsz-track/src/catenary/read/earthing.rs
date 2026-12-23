@@ -42,7 +42,10 @@ impl Reader<'_, '_> {
                 "wires" => {
                     let word = self.next().unwrap_or_default();
                     let states = ["new", "worn", "black", "tarnished"];
-                    entry.wires = states.iter().position(|state| *state == word).map(|state| state as u8);
+                    entry.wires = states
+                        .iter()
+                        .position(|state| *state == word)
+                        .map(|state| state as u8);
                     if entry.wires.is_none() {
                         let word = shown(word);
                         self.fail(&format!(

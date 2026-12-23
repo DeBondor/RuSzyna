@@ -115,7 +115,12 @@ pub(super) fn link(line: &mut Catenary) {
             continue;
         }
         let wire = &span.traction.contact;
-        let near = || cells(wire, 0.0).filter_map(|cell| grid.get(&cell)).flatten().copied();
+        let near = || {
+            cells(wire, 0.0)
+                .filter_map(|cell| grid.get(&cell))
+                .flatten()
+                .copied()
+        };
         let others = || near().filter(|other| line.spans[*other].chain != span.chain);
         let find = |test: fn(&Wire, &Wire) -> bool| {
             others().find(|other| test(wire, &line.spans[*other].traction.contact))

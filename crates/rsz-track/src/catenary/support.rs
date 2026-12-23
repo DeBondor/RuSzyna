@@ -200,7 +200,9 @@ impl Supports {
     }
 
     fn add(&mut self, text: &str) {
-        let lines = text.lines().map(|line| line.split("//").next().unwrap_or_default());
+        let lines = text
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or_default());
         let words: Vec<&str> = lines.flat_map(str::split_whitespace).take(MOST_WORDS).collect();
         let mut rest = &words[..];
         while let Some((kind, after)) = rest.split_first() {
@@ -265,13 +267,19 @@ impl Supports {
                     return;
                 };
                 let mount = |of: &str| {
-                    let place = entry.0.windows(3).find(|words| words[0] == "mount" && words[1] == of);
+                    let place = entry
+                        .0
+                        .windows(3)
+                        .find(|words| words[0] == "mount" && words[1] == of);
                     place.and_then(|words| number(words[2]))
                 };
                 let height = entry.number("height").unwrap_or(1.7);
                 let card_of = Card {
                     height,
-                    mounts: [mount("stay").unwrap_or(height + 0.2), mount("strut").unwrap_or(-0.1)],
+                    mounts: [
+                        mount("stay").unwrap_or(height + 0.2),
+                        mount("strut").unwrap_or(-0.1),
+                    ],
                 };
                 self.cards.insert((card as i32, execution as i32), card_of);
             }
@@ -280,7 +288,10 @@ impl Supports {
 
     /// The sizes of a type of a pole.
     pub fn pole(&self, kind: &str) -> PoleSize {
-        self.poles.get(kind).copied().unwrap_or_else(|| PoleSize::guess(kind))
+        self.poles
+            .get(kind)
+            .copied()
+            .unwrap_or_else(|| PoleSize::guess(kind))
     }
 
     /// The sizes of a type of a leg.
@@ -293,7 +304,9 @@ impl Supports {
         let told = self.beams.get(kind).copied();
         told.unwrap_or_else(|| {
             let digits: String = kind.chars().filter(char::is_ascii_digit).take(3).collect();
-            digits.parse::<f64>().map_or(3.0, |tenths| clamp(tenths * 0.1, 1.0, 60.0))
+            digits
+                .parse::<f64>()
+                .map_or(3.0, |tenths| clamp(tenths * 0.1, 1.0, 60.0))
         })
     }
 

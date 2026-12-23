@@ -4,22 +4,19 @@
 
 use std::collections::HashMap;
 
+use rsz_core::WireId;
 use rsz_core::glam::DVec3;
-use rsz_core::{WireId, math};
-use rsz_scenery::{Entry, Item, Name, Node, PowerSource, PowerSourceKind, SpanEnd, Traction, WireMaterial};
+use rsz_scenery::{Entry, Includes, Item, Node, PowerSource, PowerSourceKind, Traction};
 use rsz_text::{Diagnostics, Location, Severity};
 
-use super::cable::{SpanInput, solve_span};
 use super::entry::{
     Anchor, Chain, Condition, Disconnector, Earthing, Gantry, Plan, Substation, Suspension, Wreck,
 };
 use super::overlap;
-use super::span::plan;
-use super::support::{HINGE, Kind, Supports};
-use super::tension::{ALUMINIUM, COPPER, Device, Ends, SET_AT, Tension, TensionInput, swing};
+use super::plans::Plans;
+use super::support::Supports;
+use super::tension::Device;
 use super::types::{LineType, Types};
-use crate::num::{clamp, lerp};
-
 
 /// A suspension in its place.
 #[derive(Clone, Debug, PartialEq)]
@@ -90,7 +87,7 @@ pub(super) struct Place {
     pub rope: DVec3,
     pub anchored: bool,
     /// Something holds the contact wire, and the messenger, here. What nothing holds goes straight on to the next point.
-    known: [bool; 2],
+    pub known: [bool; 2],
 }
 
 /// The lines of a scenery made by types.
@@ -319,7 +316,8 @@ impl Catenary {
     }
 
     pub(super) fn suspension(&self, file: usize, name: &str) -> Option<&Held> {
-        self.suspension_index(file, name).map(|index| &self.suspensions[index])
+        self.suspension_index(file, name)
+            .map(|index| &self.suspensions[index])
     }
 
     pub(super) fn suspension_index(&self, file: usize, name: &str) -> Option<usize> {
@@ -367,8 +365,13 @@ impl Catenary {
             let entry = &held.entry;
             let Some(at) = entry.at else { continue };
             let height = || {
-                let card = self.supports.card(entry.card, entry.execution).map(|card| card.height);
-                let line = held.chain.and_then(|(chain, _)| self.line_type(&self.chains[chain].entry));
+                let card = self
+                    .supports
+                    .card(entry.card, entry.execution)
+                    .map(|card| card.height);
+                let line = held
+                    .chain
+                    .and_then(|(chain, _)| self.line_type(&self.chains[chain].entry));
                 card.or(line.map(|line| line.height)).unwrap_or(1.70)
             };
             let mut rope = entry.rope.unwrap_or_else(|| at + DVec3::Y * height());
@@ -385,7 +388,9 @@ impl Catenary {
 
     /// What is left of an anchor. None: it works.
     pub(super) fn wreck(&self, anchor: &Moored) -> Option<Wreck> {
-        let chain = anchor.chain.map(|(chain, _)| self.chains[chain].entry.condition)?;
+        let chain = anchor
+            .chain
+            .map(|(chain, _)| self.chains[chain].entry.condition)?;
         let own = anchor.entry.wreck;
         match (chain, own) {
             (Condition::Whole, _) | (_, Some(Wreck::Working)) => None,
@@ -403,6 +408,7 @@ impl Catenary {
     fn make_entries(&mut self) {
         let entry = |file: &str, item: Item| Entry {
             at: Location::new(file, 0),
+            from: Includes::default(),
             template: None,
             group: None,
             item,
@@ -440,14 +446,20 @@ impl Catenary {
                 position: station.at,
                 nominal_voltage: station.voltage,
                 internal_resistance: station.internal,
-                max_current: station.outlets.iter().map(|outlet| station.trip(outlet)).sum::<f64>().max(3000.0),
+                max_current: station
+                    .outlets
+                    .iter()
+                    .map(|outlet| station.trip(outlet))
+                    .sum::<f64>()
+                    .max(3000.0),
                 fast_breaker_time: 1.0,
                 fast_breaker_repeats: 3,
                 slow_breaker_time: 60.0,
                 kind,
                 ..PowerSource::default()
             };
-            self.entries.push(entry(&self.files[*file], Item::PowerSource(source)));
+            self.entries
+                .push(entry(&self.files[*file], Item::PowerSource(source)));
         }
     }
 }

@@ -25,7 +25,11 @@ impl PoleSize {
         let mut builder = Builder::new(DVec3::ZERO);
         let base = FOUNDATION[1] - 0.05;
         let half = |height: f64| {
-            let width = if self.width > 0.0 { self.width } else { self.depth_at(height) };
+            let width = if self.width > 0.0 {
+                self.width
+            } else {
+                self.depth_at(height)
+            };
             [DVec3::X * (0.5 * width), DVec3::Z * (0.5 * self.depth_at(height))]
         };
         match self.shape {
@@ -60,13 +64,7 @@ impl PoleSize {
     }
 
     /// Two branches of concrete joined by rungs, open between them.
-    fn branches(
-        &self,
-        builder: &mut Builder,
-        base: f64,
-        detail: Detail,
-        half: impl Fn(f64) -> [DVec3; 2],
-    ) {
+    fn branches(&self, builder: &mut Builder, base: f64, detail: Detail, half: impl Fn(f64) -> [DVec3; 2]) {
         let ends = [base, self.top];
         let foot = ends.map(|height| DVec3::Y * height);
         if detail == Detail::Far {
@@ -91,7 +89,11 @@ impl PoleSize {
         }
         // the head is whole
         let [x, z] = half(self.top);
-        builder.block(Material::Concrete, DVec3::Y * (self.top - 0.12), [x, DVec3::Y * 0.12, z]);
+        builder.block(
+            Material::Concrete,
+            DVec3::Y * (self.top - 0.12),
+            [x, DVec3::Y * 0.12, z],
+        );
     }
 
     /// A steel beam: two flanges and the web between them.
@@ -129,7 +131,10 @@ fn lattice(builder: &mut Builder, low: (f64, [DVec3; 2]), high: (f64, [DVec3; 2]
     let bar = if detail == Detail::Near { 0.05 } else { 0.06 };
     let inset = 0.9;
     for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-        let ends = [corner(0.0, x * inset, z * inset), corner(1.0, x * inset, z * inset)];
+        let ends = [
+            corner(0.0, x * inset, z * inset),
+            corner(1.0, x * inset, z * inset),
+        ];
         builder.bar(Material::PaintedSteel, ends[0], ends[1], bar);
     }
     let panels = (((high.0 - low.0) / PANEL).round() as u32).clamp(1, 40);
@@ -152,7 +157,13 @@ fn lattice(builder: &mut Builder, low: (f64, [DVec3; 2]), high: (f64, [DVec3; 2]
             if detail == Detail::Near {
                 builder.bar(Material::PaintedSteel, place(from, sign), place(to, -sign), 0.03);
             } else {
-                builder.tube(Material::PaintedSteel, place(from, sign), place(to, -sign), 0.02, 3);
+                builder.tube(
+                    Material::PaintedSteel,
+                    place(from, sign),
+                    place(to, -sign),
+                    0.02,
+                    3,
+                );
             }
         }
     }
@@ -166,7 +177,10 @@ pub(super) fn facing(way: DVec3) -> DQuat {
 /// The stays of a pole at a place: bars with a turnbuckle from the pole to a foundation in the ground.
 pub(super) fn guys(builder: &mut Builder, foot: DVec3, guys: &[Guy], detail: Detail) {
     for guy in guys {
-        let (sin, cos) = (math::sin(guy.heading.to_radians()), math::cos(guy.heading.to_radians()));
+        let (sin, cos) = (
+            math::sin(guy.heading.to_radians()),
+            math::cos(guy.heading.to_radians()),
+        );
         let way = DVec3::new(cos, 0.0, sin);
         let head = foot + way * (guy.distance + 0.15) + DVec3::Y * guy.height;
         let eye = foot + way * 0.15 + DVec3::Y * (guy.height + GUY_RISE);
@@ -212,7 +226,11 @@ fn leg(builder: &mut Builder, size: &LegSize, foot: DVec3, axes: [DVec3; 2], det
         box_girder(builder, [base, top], half, detail);
     }
     let foundation = FOUNDATION.map(|height| foot + DVec3::Y * height);
-    builder.post(Material::Concrete, foundation, [[axes[0] * 0.6, axes[1] * 0.5]; 2]);
+    builder.post(
+        Material::Concrete,
+        foundation,
+        [[axes[0] * 0.6, axes[1] * 0.5]; 2],
+    );
 }
 
 /// The beam, with its bottom between two places.
@@ -244,7 +262,11 @@ fn box_girder(builder: &mut Builder, ends: [DVec3; 2], half: [DVec3; 2], detail:
         let (c, d) = round[(side + 1) % 4];
         for panel in 0..panels {
             let [from, to] = [panel, panel + 1].map(|panel| f64::from(panel) / f64::from(panels));
-            let (first, second) = if panel % 2 == 0 { ((a, b), (c, d)) } else { ((c, d), (a, b)) };
+            let (first, second) = if panel % 2 == 0 {
+                ((a, b), (c, d))
+            } else {
+                ((c, d), (a, b))
+            };
             let ends = [corner(from, first.0, first.1), corner(to, second.0, second.1)];
             if detail == Detail::Near {
                 builder.bar(Material::PaintedSteel, ends[0], ends[1], 0.035);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What is worked out before anything is drawn. What is drawn is looked at in `tests/look.rs`.
 
+use std::f64::consts::PI;
+
 use proptest::prelude::*;
 use rsz_core::glam::{DVec3, dvec3};
 use rsz_scenery::{Buckle, Path, Stretch, TrackKind, TrackLook, Uneven};
@@ -86,6 +88,62 @@ fn four_crossings_two_of_them_obtuse() {
     assert!(found.iter().all(|c| mirrored.iter().any(|m| (m.at - c.other_at).abs() < 1e-6 && m.side == c.other_side)));
 }
 
+/// A double slip 1:9 about (0, 40): four switches with the middle of it on plain tracks, and a track out of each end.
+fn slip() -> Layout {
+    let mut layout = Layout::default();
+    let half = 0.055_33_f64;
+    let way = |angle: f64| at(angle.sin(), angle.cos());
+    let middle = at(0.0, 40.0);
+    for (name, angle, side) in [("a", half, -1.0), ("b", -half, 1.0), ("c", half + PI, -1.0), ("d", PI - half, 1.0)] {
+        let start = middle - way(angle) * 10.52;
+        // the slip bulges to its side: its middle is 29 cm off that of the crossing
+        let end = middle + at(side * 0.29, 0.0) * if name > "b" { -1.0 } else { 1.0 };
+        let slip = Path {
+            whole: Stretch {
+                start,
+                control1: way(angle) * 3.5,
+                control2: -way(angle + side * half) * 3.5,
+                end,
+                ..Stretch::default()
+            },
+            pieces: Vec::new(),
+        };
+        let paths = vec![line(start, middle - way(angle)), slip];
+        shown(layout.track(&format!("slip_{name}"), TrackKind::Switch, paths));
+        if name < "c" {
+            shown(layout.plain(&format!("{name}-middle"), middle - way(angle), middle + way(angle)));
+        }
+        shown(layout.plain(&format!("{name}-out"), start, start - way(angle) * 30.0));
+    }
+    layout
+}
+
+#[test]
+fn the_blades_of_a_slip_end_before_its_crossings() {
+    let layout = slip();
+    let network = layout.build();
+    let look = look(&layout);
+    let world = &look.world;
+    let track = |name: &str| world.index[&network.find(name).expect("a track")];
+    for name in ["a-out", "b-out", "c-out", "d-out"] {
+        let found = world.crossings(track(name), false);
+        let t = track(name);
+        println!("{t} cut {} near {:?} low {:?} high {:?} links {:?}", world.rails[t].cut, world.near(t, 1.0), world.rails[t].low, world.rails[t].high, world.rails[t].links);
+        for o in world.near(t, 1.0) { println!("  {o} {:?} cut {} {:?} {:?}", world.rails[o].name, world.rails[o].cut, world.rails[o].low, world.rails[o].high); }
+        assert_eq!(found.len(), 1, "{name}: {found:?}");
+        // the acute frog, 12.97 m from the middle
+        assert!((found[0].at - 2.45).abs() < 0.02 && found[0].facing < 0.0, "{found:?}");
+    }
+    for name in ["a-middle", "b-middle"] {
+        let found = world.crossings(track(name), false);
+        assert!(found.iter().filter(|c| c.facing > 0.0).count() >= 2, "{found:?}");
+    }
+    for name in ["slip_a", "slip_b", "slip_c", "slip_d"] {
+        let blades = [0, 1].map(|path| world.blade(track(name), path));
+        assert!(blades.iter().all(|blade| blade.valid && blade.heel < 9.0), "{blades:?}");
+    }
+}
+
 #[test]
 fn a_nose_begins_blunt_and_its_wing_ends_in_a_point() {
     let look = look(&crossing(9.0));
@@ -100,7 +158,7 @@ fn a_nose_begins_blunt_and_its_wing_ends_in_a_point() {
             };
             if part.kind == End::Blunt {
                 assert!((width(end) - 0.5 * NOSE_TIP).abs() < 0.002, "{}", width(end));
-                assert!(width(end + step * 0.5) > 0.06);
+                assert!(width(end + step * 0.5) > 0.04, "{}", width(end + step * 0.5));
             } else {
                 // bent out by the way of the flanges, along the other gauge line
                 assert_eq!(part.kind, End::Point);

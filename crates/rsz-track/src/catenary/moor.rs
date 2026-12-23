@@ -4,17 +4,14 @@
 
 use rsz_core::glam::DVec3;
 use rsz_core::math;
-use rsz_scenery::{Name, SpanEnd, Traction, WireMaterial};
 use rsz_text::{Diagnostics, Location, Severity};
 
-use super::cable::{SpanInput, solve_span};
-use super::entry::{Chain, Condition, Suspension};
-use super::overlap;
-use super::scene::{Catenary, Held, Moored, Place, Span, Strung};
+use super::entry::{Gantry, Suspension};
+use super::scene::{Catenary, Held, Strung};
 use super::span::plan;
 use super::support::{HINGE, Kind};
 use super::tension::{ALUMINIUM, COPPER, Device, Ends, SET_AT, Tension, TensionInput, swing};
-use crate::num::{clamp, lerp};
+use super::types::LineType;
 
 impl Catenary {
     /// The contact wires and the messenger of the support a chain begins or ends with, and the way there from its middle anchor.
@@ -28,7 +25,11 @@ impl Catenary {
 
     /// Metres along a chain between two of its suspensions, and on to a place.
     pub(super) fn way(&self, chain: &Strung, from: usize, to: usize, on: Option<DVec3>) -> Option<f64> {
-        let at = |place: usize| self.suspension(chain.file, &chain.entry.suspensions[place])?.entry.at;
+        let at = |place: usize| {
+            self.suspension(chain.file, &chain.entry.suspensions[place])?
+                .entry
+                .at
+        };
         let mut last = at(from)?;
         let mut sum = 0.0;
         let step: isize = if to >= from { 1 } else { -1 };
@@ -47,10 +48,16 @@ impl Catenary {
         let entry = &anchor.entry;
         let complain = |what: String| {
             let at = Location::new(self.files[anchor.file].as_str(), 0);
-            diagnostics.report(Severity::Error, at, format!("anchor \"{}\" {what}", entry.head.name));
+            diagnostics.report(
+                Severity::Error,
+                at,
+                format!("anchor \"{}\" {what}", entry.head.name),
+            );
         };
         let (kind, foot, own) = if !entry.on.is_empty() {
-            let found = self.suspension(anchor.file, &entry.on).and_then(|held| held.entry.pole.clone());
+            let found = self
+                .suspension(anchor.file, &entry.on)
+                .and_then(|held| held.entry.pole.clone());
             let Some(pole) = found else {
                 complain(format!(
                     "is on the pole of suspension \"{}\", which isn't in the file or has no pole",
@@ -85,10 +92,16 @@ impl Catenary {
             ..LineType::default()
         };
         let line = self.types.find(kind_of_line).unwrap_or(&usual);
-        let support = anchor.chain.and_then(|(chain, start)| self.last_support(chain, start));
+        let support = anchor
+            .chain
+            .and_then(|(chain, start)| self.last_support(chain, start));
         let toward = support.map_or(entry.toward, |support| support[0]);
         let run = (toward - foot).with_y(0.0);
-        let toward = if run.length() > 0.5 { run.normalize() } else { DVec3::Z };
+        let toward = if run.length() > 0.5 {
+            run.normalize()
+        } else {
+            DVec3::Z
+        };
         let card = entry.device.get(..4).unwrap_or_default();
         let fixed = ["0403", "0404", "0405", "0406", "0408", "0418", "0453", "0463"].contains(&card);
         let holds = match card {
@@ -101,7 +114,10 @@ impl Catenary {
                     let name = &entry.head.name;
                     let apart = !chain.entry.contact_anchors[end].is_empty();
                     let contact = chain.entry.contact_anchors[end] == *name;
-                    [!apart || !contact || chain.entry.anchors[end] == *name, !apart || contact]
+                    [
+                        !apart || !contact || chain.entry.anchors[end] == *name,
+                        !apart || contact,
+                    ]
                 }
                 None => [true; 2],
             },
@@ -109,7 +125,11 @@ impl Catenary {
         let count = chain.map_or(0, |(chain, _)| chain.entry.suspensions.len());
         let length = chain.and_then(|(chain, _)| self.way(chain, 0, count.checked_sub(1)?, None));
         let middle = chain.and_then(|(chain, start)| {
-            let middle = chain.entry.suspensions.iter().position(|name| *name == chain.entry.middle)?;
+            let middle = chain
+                .entry
+                .suspensions
+                .iter()
+                .position(|name| *name == chain.entry.middle)?;
             self.way(chain, middle, if start { 0 } else { count - 1 }, Some(foot))
         });
         let input = TensionInput {
@@ -125,7 +145,11 @@ impl Catenary {
             aluminium: chain.is_some_and(|(chain, _)| chain.entry.material == "al"),
         };
         let tension = Tension::new(line, &input);
-        let across = if size.width > 0.0 { size.width } else { size.depth_at(tension.height) };
+        let across = if size.width > 0.0 {
+            size.width
+        } else {
+            size.depth_at(tension.height)
+        };
         let rope_height = match (entry.rope_height > 0.0, support) {
             (true, _) => entry.rope_height,
             (false, Some(support)) if holds[1] => tension.height + (support[1].y - support[0].y),
@@ -208,12 +232,19 @@ impl Catenary {
         if run.length() < 1e-3 {
             return Some(DVec3::ZERO);
         }
-        let alpha = if chain.entry.material == "al" { ALUMINIUM } else { COPPER };
+        let alpha = if chain.entry.material == "al" {
+            ALUMINIUM
+        } else {
+            COPPER
+        };
         let mut shift = alpha * along * (self.temperature - SET_AT);
         // for want of weights the line is shorter on this side
         let end = usize::from(place > from);
-        let device = self.anchor(chain.file, &chain.entry.anchors[end]).and_then(|anchor| anchor.device);
-        if let Some(device) = device.filter(|device| !device.tension.grounded && device.tension.shortening > 1e-6)
+        let device = self
+            .anchor(chain.file, &chain.entry.anchors[end])
+            .and_then(|anchor| anchor.device);
+        if let Some(device) =
+            device.filter(|device| !device.tension.grounded && device.tension.shortening > 1e-6)
         {
             let last = if end == 1 { names.len() - 1 } else { 0 };
             let total = self.way(chain, from, last, Some(device.ends.messenger))?;

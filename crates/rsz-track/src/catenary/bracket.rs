@@ -58,7 +58,10 @@ impl Catenary {
         let card = self.supports.card(entry.card, entry.execution);
         let raised = (rope.y - wire.y).max(0.3);
         let [stay, strut] = card.map_or([raised + 0.2, -0.1], |card| card.mounts);
-        let mut mounts = [wire.y + stay + entry.stay_shift, wire.y + strut + entry.strut_shift];
+        let mut mounts = [
+            wire.y + stay + entry.stay_shift,
+            wire.y + strut + entry.strut_shift,
+        ];
         if let Some(pole) = &entry.pole {
             let size = self.supports.pole(&pole.kind);
             if size.shape == PoleShape::Drop {
@@ -101,12 +104,20 @@ impl Catenary {
             return Vec::new();
         }
         let mut builder = Builder::new(DVec3::ZERO);
-        let line = held.chain.and_then(|(chain, _)| self.line_type(&self.chains[chain].entry));
-        let wear = held.chain.map_or(Wear::New, |(chain, _)| Wear::of(self.chains[chain].entry.state));
+        let line = held
+            .chain
+            .and_then(|(chain, _)| self.line_type(&self.chains[chain].entry));
+        let wear = held
+            .chain
+            .map_or(Wear::New, |(chain, _)| Wear::of(self.chains[chain].entry.state));
         let wires = line.map_or(1, |line| line.contacts);
         let spacing = line.map_or(0.0, |line| line.contact_spacing);
         let aged = matches!(wear, Wear::Black | Wear::Tarnished) && held.entry.insulators.is_empty();
-        let skin = if aged { Material::Porcelain } else { Material::Silicone };
+        let skin = if aged {
+            Material::Porcelain
+        } else {
+            Material::Silicone
+        };
         let armless = looted || matches!(condition, Condition::Construction | Condition::MessengerOnly);
         let maker = Maker {
             frame: &frame,
@@ -183,14 +194,23 @@ impl Maker<'_> {
         builder.bar(Material::Galvanised, face, eye, 0.045);
         let plate = [self.frame.along * 0.11, DVec3::Y * 0.07, self.frame.out * 0.008];
         builder.block(Material::Galvanised, face, plate);
-        builder.tube(Material::Galvanised, eye - DVec3::Y * 0.06, eye + DVec3::Y * 0.06, 0.018, 6);
+        builder.tube(
+            Material::Galvanised,
+            eye - DVec3::Y * 0.06,
+            eye + DVec3::Y * 0.06,
+            0.018,
+            6,
+        );
     }
 
     /// The strut and the stay with the clamp of the messenger. Gives the line of the strut.
     fn carry(&self, builder: &mut Builder) -> [DVec3; 2] {
         let frame = self.frame;
         let sides = self.detail.sides(10, 6, 3);
-        let [stay, strut] = frame.mounts.map(|height| frame.hinge.with_y(height)).map(|eye| self.at(eye));
+        let [stay, strut] = frame
+            .mounts
+            .map(|height| frame.hinge.with_y(height))
+            .map(|eye| self.at(eye));
         let rope = self.at(frame.rope);
         let head = rope - DVec3::Y * UNDER;
         let way = (head - strut).normalize_or(frame.out);
@@ -227,7 +247,11 @@ impl Maker<'_> {
         let height = wire.y + STEADY;
         // where the strut is as high as the tube
         let rise = strut[1].y - strut[0].y;
-        let t = if rise > 0.1 { (height - strut[0].y) / rise } else { 0.3 };
+        let t = if rise > 0.1 {
+            (height - strut[0].y) / rise
+        } else {
+            0.3
+        };
         let root = strut[0].lerp(strut[1], t.clamp(0.12, 0.8));
         let reach = if away { ARM + 0.25 } else { 0.17 };
         let end = (wire + frame.out * reach).with_y(height);
@@ -239,17 +263,35 @@ impl Maker<'_> {
         // an arm holds its wire from the side it pulls to: wires which are pulled to the pole have it on that side
         let sign = if away { 1.0 } else { -1.0 };
         for index in 0..wires {
-            let place = if wires > 1 { spacing.max(0.04) * (index as f64 - 0.5) } else { 0.0 };
+            let place = if wires > 1 {
+                spacing.max(0.04) * (index as f64 - 0.5)
+            } else {
+                0.0
+            };
             // the clamps of two arms are one after the other along the track
-            let shift = frame.along * if wires > 1 { 0.13 * (2.0 * index as f64 - 1.0) } else { 0.0 };
+            let shift = frame.along
+                * if wires > 1 {
+                    0.13 * (2.0 * index as f64 - 1.0)
+                } else {
+                    0.0
+                };
             let clamp = wire + frame.out * place + shift;
             let hook = (wire + frame.out * (sign * ARM)).with_y(height - 0.06) + shift;
             let bend = clamp.lerp(hook, 0.25) + DVec3::Y * 0.10;
-            builder.rope(Material::Galvanised, &[hook, bend, clamp + DVec3::Y * 0.02], TUBES[2], sides);
+            builder.rope(
+                Material::Galvanised,
+                &[hook, bend, clamp + DVec3::Y * 0.02],
+                TUBES[2],
+                sides,
+            );
             if self.detail == Detail::Near {
                 builder.bar(Material::Galvanised, hook.with_y(height), hook, 0.03);
                 let block = [frame.along * 0.04, DVec3::Y * 0.02, frame.out * 0.012];
-                builder.block(Material::Fitting(Substance::Copper, wear), clamp + DVec3::Y * 0.015, block);
+                builder.block(
+                    Material::Fitting(Substance::Copper, wear),
+                    clamp + DVec3::Y * 0.015,
+                    block,
+                );
             }
         }
     }
@@ -262,7 +304,13 @@ impl Maker<'_> {
             let target = self.at(target);
             let way = (target - eye).normalize_or(frame.out);
             let from = self.insulator(builder, eye, way);
-            builder.tube(Material::SteelRope, from, target, 0.005, self.detail.sides(5, 3, 3));
+            builder.tube(
+                Material::SteelRope,
+                from,
+                target,
+                0.005,
+                self.detail.sides(5, 3, 3),
+            );
         }
     }
 }
@@ -293,15 +341,25 @@ impl Catenary {
     }
 
     fn contacts(&self, anchor: &Moored) -> [f64; 2] {
-        let line = anchor.chain.and_then(|(chain, _)| self.line_type(&self.chains[chain].entry));
+        let line = anchor
+            .chain
+            .and_then(|(chain, _)| self.line_type(&self.chains[chain].entry));
         let count = line.map_or(2, |line| line.contacts);
         let spacing = line.map_or(0.0, |line| line.contact_spacing);
         [count as f64, spacing.max(0.04)]
     }
 
     fn anchor_skin(&self, anchor: &Moored) -> [Material; 2] {
-        let state = anchor.chain.map_or(0, |(chain, _)| self.chains[chain].entry.state);
-        let old = |old: bool| if old { Material::Porcelain } else { Material::Silicone };
+        let state = anchor
+            .chain
+            .map_or(0, |(chain, _)| self.chains[chain].entry.state);
+        let old = |old: bool| {
+            if old {
+                Material::Porcelain
+            } else {
+                Material::Silicone
+            }
+        };
         match anchor.entry.insulators.as_str() {
             "new" => [old(false); 2],
             "old" => [old(true); 2],
@@ -334,7 +392,11 @@ impl Tensioner<'_> {
             if tension.fixed {
                 self.mount(builder, hole.y - device.foot.y);
             }
-            let end = if which == 0 { device.ends.messenger } else { device.ends.contact };
+            let end = if which == 0 {
+                device.ends.messenger
+            } else {
+                device.ends.contact
+            };
             self.chain(builder, hole, end, which);
         }
         if tension.fixed || self.wreck == Some(Wreck::Looted) {
@@ -362,7 +424,13 @@ impl Tensioner<'_> {
             let aside = axle * (0.022 * (2.0 * f64::from(strand) - 1.0));
             for up in [PULLEY, -PULLEY] {
                 let up = DVec3::Y * up;
-                builder.tube(Material::SteelRope, fixed + up + aside, moving + up + aside, 0.006, 3);
+                builder.tube(
+                    Material::SteelRope,
+                    fixed + up + aside,
+                    moving + up + aside,
+                    0.006,
+                    3,
+                );
             }
         }
         let cut = self.wreck == Some(Wreck::Cut);
@@ -371,7 +439,11 @@ impl Tensioner<'_> {
             return;
         }
         let drop = fixed - device.toward * PULLEY;
-        let bottom = if cut { anchor.entry.ground } else { tension.weights_at };
+        let bottom = if cut {
+            anchor.entry.ground
+        } else {
+            tension.weights_at
+        };
         let at = |height: f64| drop.with_y(device.foot.y + height);
         let top = bottom + tension.stack;
         if !cut {
@@ -439,7 +511,14 @@ impl Tensioner<'_> {
         if self.detail == Detail::Far {
             builder.tube(self.skin[which], place(0.08), place(0.5), 0.045, 4);
         } else {
-            builder.insulator(self.skin[which], place(0.08), place(0.5), 0.06, sheds, self.detail.sides(10, 6, 4));
+            builder.insulator(
+                self.skin[which],
+                place(0.08),
+                place(0.5),
+                0.06,
+                sheds,
+                self.detail.sides(10, 6, 4),
+            );
         }
         let split = which == 1 && self.contacts[0] > 1.0;
         let end = place(if split { 0.88 } else { 1.0 });
@@ -449,10 +528,17 @@ impl Tensioner<'_> {
         }
         if split {
             // the equaliser: a bar across with a clamp for each contact wire
-            let side = DVec3::Y.cross(way.with_y(0.0).normalize_or(self.device.toward)) * (0.5 * self.contacts[1]);
+            let side =
+                DVec3::Y.cross(way.with_y(0.0).normalize_or(self.device.toward)) * (0.5 * self.contacts[1]);
             builder.bar(Material::Galvanised, end - side * 1.4, end + side * 1.4, 0.025);
             for sign in [-1.0, 1.0] {
-                builder.tube(Material::Galvanised, end + side * sign, to + side * sign, 0.011, sides);
+                builder.tube(
+                    Material::Galvanised,
+                    end + side * sign,
+                    to + side * sign,
+                    0.011,
+                    sides,
+                );
             }
         }
     }

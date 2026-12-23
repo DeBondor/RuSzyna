@@ -111,8 +111,11 @@ impl Supply {
         let suppliers: Vec<Supplier> = (used.iter())
             .filter_map(|name| supplier(line, name).or_else(|| of_scenery(name, sources.get(*name)?)))
             .collect();
-        let numbers: HashMap<&str, usize> =
-            suppliers.iter().enumerate().map(|(index, item)| (&*item.feed.name, index)).collect();
+        let numbers: HashMap<&str, usize> = suppliers
+            .iter()
+            .enumerate()
+            .map(|(index, item)| (&*item.feed.name, index))
+            .collect();
         let place = |(file, item): &(usize, Disconnector)| {
             let place = if item.is_feeder() {
                 line.end_at(*file, &item.from).map(|from| {
@@ -235,7 +238,11 @@ impl Supply {
     /// Switches the disconnectors with a name, as an event does. Tells whether there is one.
     pub fn switch(&mut self, name: &str, state: Switch) -> bool {
         let mut found = false;
-        for item in self.switches.iter_mut().filter(|item| item.0.eq_ignore_ascii_case(name)) {
+        for item in self
+            .switches
+            .iter_mut()
+            .filter(|item| item.0.eq_ignore_ascii_case(name))
+        {
             self.stale |= item.1 != state;
             item.1 = state;
             found = true;
@@ -255,7 +262,11 @@ impl Supply {
 
     /// The breaker of an outlet, `substation.outlet`.
     pub fn breaker(&self, name: &str) -> Option<&Breaker> {
-        self.wiring.circuit.breakers().iter().find(|breaker| breaker.name == name)
+        self.wiring
+            .circuit
+            .breakers()
+            .iter()
+            .find(|breaker| breaker.name == name)
     }
 
     /// The circuit, for a look at it.
@@ -266,7 +277,8 @@ impl Supply {
     /// Whether a wire has the nominal voltage of its chain, as no substation feeds it.
     pub fn is_nominal(&self, wire: WireId) -> bool {
         let span = wire.index().checked_sub(self.first_wire);
-        span.and_then(|span| self.nominal.get(span)).is_some_and(Option::is_some)
+        span.and_then(|span| self.nominal.get(span))
+            .is_some_and(Option::is_some)
     }
 
     /// The name of the substation which feeds the part of the line a wire is in, and whether that part is joined to the rails.
@@ -309,7 +321,13 @@ impl Supply {
             item.1 = state.switches.get(&(index as u32)).copied().unwrap_or(*initial);
         }
         self.rewire();
-        for feed in self.wiring.circuit.feeds_mut().iter_mut().filter(|feed| !feed.earth) {
+        for feed in self
+            .wiring
+            .circuit
+            .feeds_mut()
+            .iter_mut()
+            .filter(|feed| !feed.earth)
+        {
             let kept = state.feeds.get(&feed.name).copied();
             (feed.breaker, feed.conducting) = kept.unwrap_or((Breaking::default(), true));
         }
@@ -322,7 +340,12 @@ impl Supply {
 
 /// The spans with contact wires as the circuit sees them, in the order of their wires.
 fn loads(line: &Catenary, resistances: &Resistances) -> Vec<SpanLoad> {
-    let electric = || line.spans.iter().enumerate().filter(|(_, span)| span.wire.is_some());
+    let electric = || {
+        line.spans
+            .iter()
+            .enumerate()
+            .filter(|(_, span)| span.wire.is_some())
+    };
     // the spans which are beside each other, all of those joined that way
     let mut parent: Vec<usize> = (0..line.spans.len()).collect();
     for (index, span) in electric() {
@@ -346,7 +369,9 @@ fn loads(line: &Catenary, resistances: &Resistances) -> Vec<SpanLoad> {
             };
             let before = wire(span.number.checked_sub(1)).map(|span| (span, 1));
             let after = wire(Some(span.number + 1)).map(|span| (span, 0));
-            let group = groups.get(&root(&mut parent, index)).map_or(&[][..], Vec::as_slice);
+            let group = groups
+                .get(&root(&mut parent, index))
+                .map_or(&[][..], Vec::as_slice);
             let beside = group
                 .iter()
                 .filter(|other| line.spans[**other].chain != span.chain && line.is_shorted(index, **other));
@@ -355,7 +380,10 @@ fn loads(line: &Catenary, resistances: &Resistances) -> Vec<SpanLoad> {
                 power: traction.supply.to_string(),
                 ends,
                 next: [before, after],
-                parallel: beside.take(MOST_BESIDE).filter_map(|other| line.spans[*other].wire).collect(),
+                parallel: beside
+                    .take(MOST_BESIDE)
+                    .filter_map(|other| line.spans[*other].wire)
+                    .collect(),
                 resistivity: resistivity(line, span.chain, traction, resistances),
                 gap: (traction.contact_gap.filter(|_| level > 1e-3))
                     .map(|gap| gap.map(|at| clamp(at / level, 0.0, 1.0))),
@@ -381,12 +409,19 @@ fn resistivity(
             return 1.0 / (contact + messenger);
         }
     }
-    if span.resistivity > 0.0 { span.resistivity } else { 0.075e-3 }
+    if span.resistivity > 0.0 {
+        span.resistivity
+    } else {
+        0.075e-3
+    }
 }
 
 /// A substation of the lines.
 fn supplier(line: &Catenary, name: &str) -> Option<Supplier> {
-    let (_, station) = line.substations.iter().find(|(_, station)| station.head.name == name)?;
+    let (_, station) = line
+        .substations
+        .iter()
+        .find(|(_, station)| station.head.name == name)?;
     let outlet = |outlet: &super::entry::Outlet| Breaker {
         name: format!("{name}.{}", outlet.name),
         tripping: Tripping {
@@ -409,7 +444,11 @@ fn supplier(line: &Catenary, name: &str) -> Option<Supplier> {
         cabin: station.cabin,
         entrances: Vec::new(),
         outlets: station.outlets.iter().map(outlet).collect(),
-        partners: station.outlets.iter().map(|outlet| outlet.partner.clone()).collect(),
+        partners: station
+            .outlets
+            .iter()
+            .map(|outlet| outlet.partner.clone())
+            .collect(),
     })
 }
 
@@ -479,8 +518,10 @@ fn nominal(
             groups.fed.extend(span.chain);
         }
     }
-    let fed: BTreeSet<usize> =
-        std::mem::take(&mut groups.fed).into_iter().map(|chain| root(&mut groups.parent, chain)).collect();
+    let fed: BTreeSet<usize> = std::mem::take(&mut groups.fed)
+        .into_iter()
+        .map(|chain| root(&mut groups.parent, chain))
+        .collect();
     let electric = line.spans.iter().filter(|span| span.wire.is_some());
     electric
         .map(|span| {
@@ -510,10 +551,17 @@ impl Catenary {
         let chain = &self.chains[*self.chain_names.get(&(file, item.from[0].clone()))?];
         let point = chain.entry.point_of(&item.from[1])?;
         let insulated = |number: &usize| {
-            let mut places = chain.entry.insulators.iter().map(|item| chain.entry.point_of(&item.after));
+            let mut places = chain
+                .entry
+                .insulators
+                .iter()
+                .map(|item| chain.entry.point_of(&item.after));
             places.any(|place| place == Some(*number))
         };
-        let number = [Some(point), point.checked_sub(1)].into_iter().flatten().find(insulated)?;
+        let number = [Some(point), point.checked_sub(1)]
+            .into_iter()
+            .flatten()
+            .find(insulated)?;
         let span = self.spans[(*chain.spans.get(number)?)?].wire?;
         Some([(span, 0), (span, 1)])
     }
@@ -525,7 +573,9 @@ impl Catenary {
         let run = (b - a).with_y(0.0);
         let length = run.length().max(1e-3);
         let along = (at - a).dot(run) / length;
-        let middle = traction.contact_gap.map_or(0.5 * length, |gap| 0.5 * (gap[0] + gap[1]));
+        let middle = traction
+            .contact_gap
+            .map_or(0.5 * length, |gap| 0.5 * (gap[0] + gap[1]));
         usize::from(along >= middle)
     }
 
@@ -546,10 +596,15 @@ impl Catenary {
                 let Some((here, at)) = self.connector_place(chain, connection) else {
                     continue;
                 };
-                let Some(wire) = self.spans[here].wire else { continue };
+                let Some(wire) = self.spans[here].wire else {
+                    continue;
+                };
                 let from = (wire, self.side_at(here, at));
                 if connection.feeder {
-                    feeders.entry((chain.file, &connection.other)).or_default().push(from);
+                    feeders
+                        .entry((chain.file, &connection.other))
+                        .or_default()
+                        .push(from);
                     continue;
                 }
                 let other = self.chain_names.get(&(chain.file, connection.other.clone()));
@@ -591,7 +646,10 @@ impl Catenary {
             let off = (at - (a + (b - a) * t)).with_y(0.0).length();
             ((0.0..=1.0).contains(&t) && off < REACH).then_some(off)
         };
-        let near = spans.iter().flatten().filter_map(|span| Some((across(*span)?, *span)));
+        let near = spans
+            .iter()
+            .flatten()
+            .filter_map(|span| Some((across(*span)?, *span)));
         near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, span)| span)
     }
 }

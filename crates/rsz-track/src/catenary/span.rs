@@ -5,7 +5,9 @@
 use rsz_core::glam::DVec3;
 use rsz_core::math;
 
-use super::cable::{HalfStitch, Point2, Solved, SpanError, SpanInput, join_stitch, solve_free_span, solve_span};
+use super::cable::{
+    HalfStitch, Point2, Solved, SpanError, SpanInput, join_stitch, solve_free_span, solve_span,
+};
 use super::types::LineType;
 use crate::num::clamp;
 
@@ -434,7 +436,12 @@ impl Builder<'_> {
 
     /// The messenger, the stitch wires, and the lower one of two messengers.
     fn ropes(&mut self) {
-        let points: Vec<DVec3> = self.solved.messenger.iter().map(|p| self.rope(p.x, p.y)).collect();
+        let points: Vec<DVec3> = self
+            .solved
+            .messenger
+            .iter()
+            .map(|p| self.rope(p.x, p.y))
+            .collect();
         self.polyline(&points, Element::Messenger);
         let stitches = [0, 1].map(|end| self.stitch(end));
         self.polyline(&stitches[0], Element::Stitch);
@@ -473,7 +480,8 @@ impl Builder<'_> {
         let [reach_start, reach_end] = [0, 1].map(|end: usize| self.solved.halves[end].reach);
         let length = self.solved.length;
         let at_support = |x: f64| {
-            (reach_start > 0.0 && x < reach_start + 1e-6) || (reach_end > 0.0 && x > length - reach_end - 1e-6)
+            (reach_start > 0.0 && x < reach_start + 1e-6)
+                || (reach_end > 0.0 && x > length - reach_end - 1e-6)
         };
         // the ends which are told apart move the rope the more the nearer to them
         let shift = |end: usize, point: Option<&Point2>| {
@@ -496,7 +504,11 @@ impl Builder<'_> {
     /// One in the middle, two in a span longer than 50 m, each halfway between two droppers.
     fn spacers(&mut self) {
         let length = self.solved.length;
-        let places: &[f64] = if length <= 50.0 { &[0.5] } else { &[1.0 / 3.0, 2.0 / 3.0] };
+        let places: &[f64] = if length <= 50.0 {
+            &[0.5]
+        } else {
+            &[1.0 / 3.0, 2.0 / 3.0]
+        };
         for place in places {
             let x = place * length;
             let (mut before, mut after) = (0.0_f64, length);
@@ -514,7 +526,11 @@ impl Builder<'_> {
 
     fn hanger(&mut self, index: usize) {
         let hanger = self.solved.hangers[index];
-        let drop = if hanger.on_stitch { self.line.stitch_hanger_drop } else { 0.0 };
+        let drop = if hanger.on_stitch {
+            self.line.stitch_hanger_drop
+        } else {
+            0.0
+        };
         let top = hanger.length + drop;
         if top <= 0.01 {
             return;
@@ -533,7 +549,14 @@ impl Builder<'_> {
         };
         let lower = self.contact(hanger.x, shift);
         self.polyline(&[upper, lower], Element::Hanger);
-        self.fitting(if hanger.on_stitch { Clamp::Stitch } else { Clamp::Rope }, upper);
+        self.fitting(
+            if hanger.on_stitch {
+                Clamp::Stitch
+            } else {
+                Clamp::Rope
+            },
+            upper,
+        );
         self.fitting(Clamp::Contact, lower);
         if self.line.messengers > 1 && !hanger.on_stitch && self.line.stack > 0.0 {
             let above = self.rope(hanger.x, top + self.line.stack);

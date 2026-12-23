@@ -8,8 +8,8 @@ use rsz_core::math;
 use crate::approx;
 use crate::catenary::Detail;
 use crate::catenary::powerline::{
-    Built, Catalog, Conductor, Family, Fitting, LampSpec, Line, PoleSpec, catenary_parameter, colour_of, mid_sag,
-    ruling_span, span_curve, stress_at,
+    Built, Catalog, Conductor, Family, Fitting, LampSpec, Line, PoleSpec, catenary_parameter, colour_of,
+    mid_sag, ruling_span, span_curve, stress_at,
 };
 use crate::catenary::solid::Material;
 use crate::words::Words;
@@ -66,8 +66,11 @@ clearance over height=6 src=s
 clearance open height=\"6
 clearance bad oops src=s
 clamp";
-    let told: Vec<(usize, bool)> =
-        Catalog::parse(text).remarks.iter().map(|remark| (remark.line, remark.is_fault)).collect();
+    let told: Vec<(usize, bool)> = Catalog::parse(text)
+        .remarks
+        .iter()
+        .map(|remark| (remark.line, remark.is_fault))
+        .collect();
     let expected = [
         (2, true),
         (3, true),
@@ -87,7 +90,8 @@ clamp";
 /// The left side of the change of state equation: the same in every state of a conductor in one span.
 fn state(wire: &Conductor, length: f64, stress: f64, temperature: f64, load: f64) -> f64 {
     let weight = wire.mass * 9.80665 * load / wire.loaded_area() * length;
-    stress - wire.modulus * weight * weight / (24.0 * stress * stress) + wire.expansion * wire.modulus * temperature
+    stress - wire.modulus * weight * weight / (24.0 * stress * stress)
+        + wire.expansion * wire.modulus * temperature
 }
 
 #[test]
@@ -129,7 +133,11 @@ fn a_curve_reaches_both_supports() {
         let curve = span_curve(45.0, rise, 300.0, 31);
         assert_eq!(curve.len(), 31);
         assert!(curve[0].up == 0.0 && curve[30].up == rise && near(curve[30].along, 45.0));
-        assert!(curve.iter().all(|point| point.up <= rise * point.along / 45.0 + 1e-9));
+        assert!(
+            curve
+                .iter()
+                .all(|point| point.up <= rise * point.along / 45.0 + 1e-9)
+        );
     }
     let level = span_curve(40.0, 0.0, 250.0, 41);
     assert!(near(level[20].up, -250.0 * (math::cosh(20.0 / 250.0) - 1.0)));
@@ -152,11 +160,17 @@ fn a_span_which_cannot_hang_has_no_curve() {
         [40.0, infinite, 300.0],
     ];
     for [length, rise, parameter] in cases {
-        assert!(span_curve(length, rise, parameter, 11).is_empty() && mid_sag(length, rise, parameter).is_none());
+        assert!(
+            span_curve(length, rise, parameter, 11).is_empty() && mid_sag(length, rise, parameter).is_none()
+        );
     }
     for rise in [1e6, -1e6, 1e154, 1e308, -1e308] {
         for parameter in [1.0, 300.0, 1e6] {
-            assert!(span_curve(40.0, rise, parameter, 11).iter().all(|point| point.up.is_finite()));
+            assert!(
+                span_curve(40.0, rise, parameter, 11)
+                    .iter()
+                    .all(|point| point.up.is_finite())
+            );
         }
     }
     for length in [0.5, 10.0, 120.0, 1000.0] {
@@ -171,7 +185,13 @@ fn a_span_which_cannot_hang_has_no_curve() {
 fn a_section_behaves_as_its_ruling_span() {
     assert_eq!(ruling_span(&[40.0]), Some(40.0));
     assert!(near(ruling_span(&[30.0, 40.0, 50.0]).unwrap(), 1800.0_f64.sqrt()));
-    for lengths in [&[][..], &[40.0, 0.0], &[40.0, -5.0], &[40.0, f64::NAN], &[40.0, f64::INFINITY]] {
+    for lengths in [
+        &[][..],
+        &[40.0, 0.0],
+        &[40.0, -5.0],
+        &[40.0, f64::NAN],
+        &[40.0, f64::INFINITY],
+    ] {
         assert_eq!(ruling_span(lengths), None);
     }
 }
@@ -185,23 +205,46 @@ fn read(text: &str) -> Result<Line, String> {
 
 #[test]
 fn a_line_is_read_as_it_is_written() {
-    let text = format!("{WIRE} colour 30 30 31 point 10 8.5 -4.25 pole s1 point 50 8.75 -4.25 pole S2 anchor point 70 8 0 Anchor point 88.5 8.2 2");
+    let text = format!(
+        "{WIRE} colour 30 30 31 point 10 8.5 -4.25 pole s1 point 50 8.75 -4.25 pole S2 anchor point 70 8 0 Anchor point 88.5 8.2 2"
+    );
     let line = read(&text).unwrap();
     assert!(near(line.wire.diameter, 0.0312) && near(line.wire.mass, 0.941) && near(line.wire.area, 70e-6));
     assert!(near(line.wire.modulus, 59e9) && near(line.wire.stress, 15.4e6));
-    assert_eq!((line.wire.cores, line.wire.reference_load, line.colour), (4, 1.0, [30, 30, 31]));
-    let points: Vec<(f64, &str, bool)> =
-        line.points.iter().map(|point| (point.at.x, &*point.pole, point.anchor)).collect();
-    assert_eq!(points, [(1010.0, "s1", false), (1050.0, "S2", true), (1070.0, "", true), (1088.5, "", false)]);
+    assert_eq!(
+        (line.wire.cores, line.wire.reference_load, line.colour),
+        (4, 1.0, [30, 30, 31])
+    );
+    let points: Vec<(f64, &str, bool)> = line
+        .points
+        .iter()
+        .map(|point| (point.at.x, &*point.pole, point.anchor))
+        .collect();
+    assert_eq!(
+        points,
+        [
+            (1010.0, "s1", false),
+            (1050.0, "S2", true),
+            (1070.0, "", true),
+            (1088.5, "", false)
+        ]
+    );
 }
 
 #[test]
 fn a_broken_line_is_told() {
-    let whole = "conductor x diameter 1 mass 1 cores 1 section 1 modulus 1 expansion 1 stress 1 temperature 0";
+    let whole =
+        "conductor x diameter 1 mass 1 cores 1 section 1 modulus 1 expansion 1 stress 1 temperature 0";
     let cases = [
         (format!("{whole} point 0 0 0"), "two points"),
-        (whole.replace("cores 1", "cores 2.5") + " point 0 0 0 point 1 0 0", "whole number"),
-        ("conductor x diameter 1 mass 1 cores 1 point 0 0 0 point 1 0 0".to_owned(), "incomplete"),
+        (
+            whole.replace("cores 1", "cores 2.5") + " point 0 0 0 point 1 0 0",
+            "whole number",
+        ),
+        (
+            "conductor x diameter 1 mass 1 cores 1 point 0 0 0 point 1 0 0".to_owned(),
+            "incomplete",
+        ),
         ("conductor x diameter 1 mass q".to_owned(), "isn't a number"),
         ("point 0 0 0 point 10 0 0".to_owned(), "conductor is missing"),
         (format!("{whole} tower 3 point 0 0 0"), "\"tower\""),
@@ -228,7 +271,12 @@ fn one_stress_from_anchor_to_anchor() {
     let of = |line: &Line, lengths: &[f64]| stress_at(&line.wire, ruling_span(lengths).unwrap(), 15.0, 1.0);
     let whole = line(&[(0.0, false), (30.0, false), (70.0, false), (120.0, false)]);
     let stresses = whole.stresses(15.0, 1.0);
-    assert!(stresses.len() == 3 && stresses.iter().all(|stress| near(*stress, of(&whole, &[30.0, 40.0, 50.0]))));
+    assert!(
+        stresses.len() == 3
+            && stresses
+                .iter()
+                .all(|stress| near(*stress, of(&whole, &[30.0, 40.0, 50.0])))
+    );
     let parted = line(&[(0.0, true), (30.0, true), (70.0, false), (120.0, true)]);
     let stresses = parted.stresses(15.0, 1.0);
     assert!(near(stresses[0], of(&parted, &[30.0])) && near(stresses[1], of(&parted, &[40.0, 50.0])));
@@ -243,9 +291,8 @@ fn one_stress_from_anchor_to_anchor() {
 #[test]
 fn a_line_crosses_a_track_in_plan() {
     let line = read(&format!("{WIRE} point -1000 7 0 point -960 7 0 point -960 7 40")).unwrap();
-    let crosses = |a: [f64; 2], b: [f64; 2]| {
-        line.crosses(DVec3::new(a[0], 5.8, a[1]), DVec3::new(b[0], 50.0, b[1]))
-    };
+    let crosses =
+        |a: [f64; 2], b: [f64; 2]| line.crosses(DVec3::new(a[0], 5.8, a[1]), DVec3::new(b[0], 50.0, b[1]));
     assert!(crosses([20.0, -10.0], [20.0, 10.0]) && crosses([30.0, 20.0], [50.0, 20.0]));
     assert!(!crosses([50.0, -10.0], [50.0, 10.0]) && !crosses([0.0, 3.0], [30.0, 3.0]));
 }
@@ -256,14 +303,22 @@ fn build(family: Family, code: &str) -> Built {
         code: code.to_owned(),
         ..PoleSpec::default()
     };
-    spec.build(&catalog(), Detail::Near).unwrap_or_else(|fault| panic!("{code}: {fault}"))
+    spec.build(&catalog(), Detail::Near)
+        .unwrap_or_else(|fault| panic!("{code}: {fault}"))
 }
 
 /// The lowest and the highest place of what is of a material.
 fn heights(built: &Built, material: Material) -> (f32, f32) {
-    let shape = built.shapes.iter().find(|shape| shape.material == material).unwrap();
+    let shape = built
+        .shapes
+        .iter()
+        .find(|shape| shape.material == material)
+        .unwrap();
     let heights = || shape.vertices.iter().map(|vertex| vertex.position.y);
-    (heights().fold(f32::MAX, f32::min), heights().fold(f32::MIN, f32::max))
+    (
+        heights().fold(f32::MAX, f32::min),
+        heights().fold(f32::MIN, f32::max),
+    )
 }
 
 #[test]
@@ -271,8 +326,13 @@ fn a_pole_is_as_high_as_its_length_less_what_is_in_the_ground() {
     let spun = build(Family::Spun, "E10,5/12");
     assert!(near(spun.height, 8.5));
     assert_eq!(heights(&spun, Material::Concrete), (-0.5, 8.5));
-    let top = spun.shapes[0].vertices.iter().filter(|vertex| vertex.position.y > 8.499);
-    let radius = top.map(|vertex| vertex.position.x.hypot(vertex.position.z)).fold(0.0, f32::max);
+    let top = spun.shapes[0]
+        .vertices
+        .iter()
+        .filter(|vertex| vertex.position.y > 8.499);
+    let radius = top
+        .map(|vertex| vertex.position.x.hypot(vertex.position.z))
+        .fold(0.0, f32::max);
     assert!((radius - 0.109).abs() < 1e-4);
     assert!(near(build(Family::Zn, "ZN10/200").height, 8.2));
     let flange = build(Family::Steel, "S-80");
@@ -304,7 +364,10 @@ fn a_pole_of_two_branches_is_open_between_them() {
         let corners = [0, 1, 2].map(|corner| shape.vertices[corners[corner] as usize].position);
         let range = |axis: usize| {
             let values = corners.map(|corner| f64::from(corner[axis]));
-            (values.iter().copied().fold(f64::MAX, f64::min), values.iter().copied().fold(f64::MIN, f64::max))
+            (
+                values.iter().copied().fold(f64::MAX, f64::min),
+                values.iter().copied().fold(f64::MIN, f64::max),
+            )
         };
         let ((low, high), (left, right)) = (range(1), range(0));
         low < opening && high > opening && left < -0.01 && right > 0.01
@@ -328,7 +391,9 @@ fn conductors_are_fixed_where_the_fittings_hold_them() {
     let built = bundle.build(&catalog, Detail::Near).unwrap();
     let [fixing] = built.fixings[..] else { panic!() };
     assert!(near(fixing.y, 10.0 - 0.30 - 0.12) && fixing.x == 0.0 && fixing.z > 0.22);
-    let phases = with(Fitting::Crossarm("SN".to_owned()), Vec::new()).build(&catalog, Detail::Near).unwrap();
+    let phases = with(Fitting::Crossarm("SN".to_owned()), Vec::new())
+        .build(&catalog, Detail::Near)
+        .unwrap();
     let places: Vec<f64> = phases.fixings.iter().map(|fixing| fixing.z).collect();
     assert_eq!(places, [-0.80, 0.35, 0.80]);
     assert!(near(phases.fixings[0].y, 10.0 - 0.25 + 0.08 + 0.21));
@@ -339,7 +404,11 @@ fn conductors_are_fixed_where_the_fittings_hold_them() {
     };
     let place = turned.nearest_fixing(&built, DVec3::ZERO).unwrap();
     assert!((place - DVec3::new(100.0 + fixing.z, 5.0 + fixing.y, 0.0)).length() < 1e-9);
-    assert!(with(Fitting::Clamp("no".to_owned()), Vec::new()).build(&catalog, Detail::Near).is_err());
+    assert!(
+        with(Fitting::Clamp("no".to_owned()), Vec::new())
+            .build(&catalog, Detail::Near)
+            .is_err()
+    );
 }
 
 fn lamp(arm: &str, lamp: &str, heading: f64) -> LampSpec {
@@ -363,14 +432,27 @@ fn lighting(lamps: Vec<LampSpec>) -> Result<Built, String> {
 
 #[test]
 fn a_lamp_shines_as_its_sheet_says() {
-    let pole = lighting(vec![lamp("W150/5", "LED110", 0.0), lamp("W150/5", "SON150", 180.0)]).unwrap();
-    let [first, second] = pole.lights[..] else { panic!() };
+    let pole = lighting(vec![
+        lamp("W150/5", "LED110", 0.0),
+        lamp("W150/5", "SON150", 180.0),
+    ])
+    .unwrap();
+    let [first, second] = pole.lights[..] else {
+        panic!()
+    };
     assert!(first.direction.y < -math::cos(0.1) && first.at.z > 1.0 && second.at.z < -1.0);
-    assert_eq!((first.cone.falloff, first.cone.hotspot, second.cone.falloff), (120.0, 60.0, 130.0));
+    assert_eq!(
+        (first.cone.falloff, first.cone.hotspot, second.cone.falloff),
+        (120.0, 60.0, 130.0)
+    );
     // 9680 lm over the cone of 120 degrees, pi steradians, against 3183 cd
     assert!(near(first.power, 100.0 * 9680.0 / std::f64::consts::PI / 3183.0));
     assert!(first.colour[0] == 255.0 && first.colour[2] < first.colour[1] && first.colour[2] > 150.0);
-    assert!(pole.feet.iter().all(|foot| near(foot.y, pole.height) && foot.x == 0.0 && foot.z == 0.0));
+    assert!(
+        pole.feet
+            .iter()
+            .all(|foot| near(foot.y, pole.height) && foot.x == 0.0 && foot.z == 0.0)
+    );
     // half of the light of its bulb comes out
     let solid = std::f64::consts::TAU * (1.0 - math::cos(65.0_f64.to_radians()));
     assert!(near(second.power, 100.0 * 8300.0 / solid / 3183.0));
@@ -408,8 +490,13 @@ fn a_lamp_is_tilted_and_mounted_within_limits() {
         assert!(set("W150/5", "SET", Some(wrong), 0.0, 0.0).is_err());
     }
     let rolled = set("W150/0", "LED110", None, 10.0, 0.0).unwrap().lights[0];
-    assert!(near(rolled.direction.x.abs(), math::sin(10.0_f64.to_radians())) && rolled.direction.z.abs() < 1e-9);
-    assert!(set("W150/0", "LED110", None, 10.6, 0.0).is_err() && set("W150/0", "LED110", None, 0.0, -12.0).is_err());
+    assert!(
+        near(rolled.direction.x.abs(), math::sin(10.0_f64.to_radians())) && rolled.direction.z.abs() < 1e-9
+    );
+    assert!(
+        set("W150/0", "LED110", None, 10.6, 0.0).is_err()
+            && set("W150/0", "LED110", None, 0.0, -12.0).is_err()
+    );
 }
 
 /// An arm stays clear under the conductors, and nothing is too low over the ground.
@@ -418,9 +505,17 @@ fn an_arm_stays_clear() {
     let catalog = catalog();
     let clamp = || Fitting::Clamp("ABC".to_owned());
     for arm in ["W150/0", "W150/20"] {
-        let built = with(clamp(), vec![lamp(arm, "SON150", 0.0)]).build(&catalog, Detail::Near).unwrap();
-        let of_lamp = built.shapes.iter().filter(|shape| shape.material == Material::PaintedSteel);
-        let top = of_lamp.flat_map(|shape| &shape.vertices).map(|vertex| vertex.position.y).fold(0.0, f32::max);
+        let built = with(clamp(), vec![lamp(arm, "SON150", 0.0)])
+            .build(&catalog, Detail::Near)
+            .unwrap();
+        let of_lamp = built
+            .shapes
+            .iter()
+            .filter(|shape| shape.material == Material::PaintedSteel);
+        let top = of_lamp
+            .flat_map(|shape| &shape.vertices)
+            .map(|vertex| vertex.position.y)
+            .fold(0.0, f32::max);
         assert!(f64::from(top) <= built.fixings[0].y - 0.6 + 1e-6, "{arm} {top}");
         assert!(built.feet[0].z > 0.1);
     }
@@ -428,7 +523,12 @@ fn an_arm_stays_clear() {
         depth: Some(8.5),
         ..with(clamp(), Vec::new())
     };
-    assert!(low.build(&catalog, Detail::Near).unwrap_err().0.contains("lower than 4"));
+    assert!(
+        low.build(&catalog, Detail::Near)
+            .unwrap_err()
+            .0
+            .contains("lower than 4")
+    );
 }
 
 #[test]
@@ -439,11 +539,24 @@ fn a_pole_is_read_as_it_is_written() {
     };
     let text = "1 2 3 45 model a.t3d family Lighting code EOP10,5 depth 1.7 fitting crossarm SN lamp W150/5 SET 90 tilt 5 roll -2 lamp W150/0 LED110 270 turn 3 material a\\b lean 1 -2 lights 1";
     let pole = read(text).unwrap();
-    assert_eq!((pole.at, pole.yaw, pole.family), (DVec3::new(1.0, 2.0, 3.0), 45.0, Family::Lighting));
-    assert_eq!((pole.depth, &pole.fitting), (Some(1.7), &Fitting::Crossarm("SN".to_owned())));
-    let lamps: Vec<_> = pole.lamps.iter().map(|lamp| (lamp.heading, lamp.tilt, lamp.roll, lamp.turn)).collect();
+    assert_eq!(
+        (pole.at, pole.yaw, pole.family),
+        (DVec3::new(1.0, 2.0, 3.0), 45.0, Family::Lighting)
+    );
+    assert_eq!(
+        (pole.depth, &pole.fitting),
+        (Some(1.7), &Fitting::Crossarm("SN".to_owned()))
+    );
+    let lamps: Vec<_> = pole
+        .lamps
+        .iter()
+        .map(|lamp| (lamp.heading, lamp.tilt, lamp.roll, lamp.turn))
+        .collect();
     assert_eq!(lamps, [(90.0, Some(5.0), -2.0, 0.0), (270.0, None, 0.0, 3.0)]);
-    assert_eq!((&*pole.material, pole.lean.to_array(), pole.lights), ("a/b", [1.0, -2.0], 1.0));
+    assert_eq!(
+        (&*pole.material, pole.lean.to_array(), pole.lights),
+        ("a/b", [1.0, -2.0], 1.0)
+    );
     for (text, reason) in [
         ("1 2 3", "four numbers"),
         ("1 2 3 4", "code is missing"),

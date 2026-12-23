@@ -36,7 +36,11 @@ struct Kind {
 impl Kind {
     /// By the name the scenery gives it. Those with `AFL6` are lines of three wires for the railway's own current.
     fn named(name: &str) -> Self {
-        let digits: String = name.trim_start_matches("AFL6").chars().filter(char::is_ascii_digit).collect();
+        let digits: String = name
+            .trim_start_matches("AFL6")
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
         let area = digits.parse::<f64>().unwrap_or(120.0).clamp(16.0, 400.0);
         let copper = name.starts_with('L');
         let radius = 0.5 * 1.5 * (4.0 * area / std::f64::consts::PI).sqrt() * 1e-3 * 0.82;
@@ -145,13 +149,22 @@ impl Catenary {
     }
 
     fn pole_of(&self, suspension: usize) -> Option<DVec3> {
-        self.suspensions[suspension].entry.pole.as_ref().map(|pole| pole.at)
+        self.suspensions[suspension]
+            .entry
+            .pole
+            .as_ref()
+            .map(|pole| pole.at)
     }
 
     fn graph(&self, file: usize) -> Graph {
         let mut owners: HashMap<(i64, i64), usize> = HashMap::new();
         let mut owner = HashMap::new();
-        for (index, held) in self.suspensions.iter().enumerate().filter(|(_, held)| held.file == file) {
+        for (index, held) in self
+            .suspensions
+            .iter()
+            .enumerate()
+            .filter(|(_, held)| held.file == file)
+        {
             let Some(at) = held.entry.pole.as_ref().map(|pole| pole.at) else {
                 continue;
             };
@@ -225,7 +238,14 @@ impl Catenary {
             _ => Wear::Worn,
         };
         let copper = earthing.line.starts_with('L');
-        let material = Material::Wire(if copper { Substance::Copper } else { Substance::Aluminium }, wear);
+        let material = Material::Wire(
+            if copper {
+                Substance::Copper
+            } else {
+                Substance::Aluminium
+            },
+            wear,
+        );
         for place in kind.places {
             let mut last: Option<DVec3> = None;
             for (number, suspension) in route.iter().enumerate() {
@@ -299,10 +319,21 @@ impl Catenary {
             let base = foot + DVec3::Y * height + track * (0.5 * size.depth_at(height));
             for (which, out) in [0.25, 0.65].into_iter().enumerate() {
                 let low = base + track * out;
-                builder.insulator(Material::Porcelain, low, low + DVec3::Y * 0.3, 0.05, detail.sides(5, 3, 2), sides);
+                builder.insulator(
+                    Material::Porcelain,
+                    low,
+                    low + DVec3::Y * 0.3,
+                    0.05,
+                    detail.sides(5, 3, 2),
+                    sides,
+                );
                 // the horns lean away from each other
                 let lean = track * if which == 0 { -0.18 } else { 0.18 };
-                let horn = [low + DVec3::Y * 0.3, low + DVec3::Y * 0.42 - lean * 0.6, low + DVec3::Y * 0.8 + lean];
+                let horn = [
+                    low + DVec3::Y * 0.3,
+                    low + DVec3::Y * 0.42 - lean * 0.6,
+                    low + DVec3::Y * 0.8 + lean,
+                ];
                 builder.rope(Material::Galvanised, &horn, 0.006, sides);
             }
             builder.bar(Material::Galvanised, base, base + track * 0.7, 0.05);
@@ -312,17 +343,32 @@ impl Catenary {
             }
         }
         for (number, (file, item)) in self.disconnectors.iter().enumerate() {
-            let on = if item.on.is_empty() { &item.from[1] } else { &item.on };
+            let on = if item.on.is_empty() {
+                &item.from[1]
+            } else {
+                &item.on
+            };
             if *file != held.file || item.card.is_empty() || *on != entry.head.name {
                 continue;
             }
-            let height = if item.height >= 0.0 { item.height } else { size.top + 0.45 };
+            let height = if item.height >= 0.0 {
+                item.height
+            } else {
+                size.top + 0.45
+            };
             let base = foot + DVec3::Y * (height - 0.35);
             let side = if item.other_side { -along } else { along };
             let posts = [-0.3, 0.3].map(|place| base + side * place);
             builder.bar(Material::Galvanised, base - side * 0.45, base + side * 0.45, 0.08);
             for post in posts {
-                builder.insulator(Material::Porcelain, post, post + DVec3::Y * 0.35, 0.07, detail.sides(5, 3, 2), sides);
+                builder.insulator(
+                    Material::Porcelain,
+                    post,
+                    post + DVec3::Y * 0.35,
+                    0.07,
+                    detail.sides(5, 3, 2),
+                    sides,
+                );
             }
             // the blade lies on both clamps, or stands up from the first one
             let from = posts[0] + DVec3::Y * 0.38;
@@ -371,7 +417,14 @@ impl RopeHolder {
         let root = self.top.with_y(self.top.y.min(arm.y) - 0.15);
         builder.bar(Material::Galvanised, root, arm, 0.05);
         if self.insulated {
-            builder.insulator(Material::Porcelain, arm, self.rope, 0.06, detail.sides(5, 3, 2), detail.sides(8, 5, 3));
+            builder.insulator(
+                Material::Porcelain,
+                arm,
+                self.rope,
+                0.06,
+                detail.sides(5, 3, 2),
+                detail.sides(8, 5, 3),
+            );
         } else {
             builder.level_block(Material::Galvanised, self.rope, DVec3::X, [0.08, 0.08, 0.06]);
         }

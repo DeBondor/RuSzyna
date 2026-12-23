@@ -646,7 +646,12 @@ impl Plan {
     /// Moves everything, as an `origin` block does.
     pub fn shift(&mut self, by: DVec3) {
         for entry in &mut self.suspensions {
-            let points = [&mut entry.at, &mut entry.rope, &mut entry.attach, &mut entry.spread];
+            let points = [
+                &mut entry.at,
+                &mut entry.rope,
+                &mut entry.attach,
+                &mut entry.spread,
+            ];
             for point in points.into_iter().flatten() {
                 *point += by;
             }

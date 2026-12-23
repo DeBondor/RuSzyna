@@ -103,7 +103,10 @@ impl Tension {
         let alpha = if input.aluminium { ALUMINIUM } else { COPPER };
         let stretched = input.distance * alpha * (input.temperature - SET_AT) + input.elongation;
         let held = [line.messenger_tension, line.contact_tension];
-        let full: f64 = (0..2).filter(|which| input.holds[*which]).map(|which| held[which]).sum();
+        let full: f64 = (0..2)
+            .filter(|which| input.holds[*which])
+            .map(|which| held[which])
+            .sum();
         let all = (full / (4.0 * GRAVITY * WEIGHT[0])).round().max(1.0) as u32;
         let weights = all.saturating_sub(input.missing);
         let share = f64::from(weights) / f64::from(all);
@@ -149,7 +152,10 @@ fn shortening(line: &LineType, input: &TensionInput, share: f64) -> f64 {
         let contact = sag * (full[0] - now[0]) / (now[0] + now[1]);
         // the length a curve is longer than its chord: 8 f^2 / 3 a for each span
         let each = length / input.span * 8.0 / (3.0 * input.span);
-        sags = [each * (messenger * messenger - sag * sag), each * contact * contact];
+        sags = [
+            each * (messenger * messenger - sag * sag),
+            each * contact * contact,
+        ];
     }
     let stiffness = [
         line.messenger.area * line.messenger.modulus * line.messengers as f64,
@@ -159,7 +165,11 @@ fn shortening(line: &LineType, input: &TensionInput, share: f64) -> f64 {
         .map(|which| {
             let part = full[which] / sum;
             let drop = full[which] - now[which];
-            let elastic = if stiffness[which] > 0.0 { drop * length / stiffness[which] } else { 0.0 };
+            let elastic = if stiffness[which] > 0.0 {
+                drop * length / stiffness[which]
+            } else {
+                0.0
+            };
             part * (elastic + sags[which])
         })
         .sum()
@@ -204,7 +214,10 @@ impl Device {
     /// The holes the messenger and the contact wires pull at: of the lever, or of the pole.
     pub fn holes(&self) -> [DVec3; 2] {
         if self.tension.fixed {
-            return [self.at(HINGE, self.rope_height), self.at(HINGE, self.tension.height)];
+            return [
+                self.at(HINGE, self.rope_height),
+                self.at(HINGE, self.tension.height),
+            ];
         }
         let out = self.tension.pulley + TO_LEVER;
         // with one kind of wires there is no lever

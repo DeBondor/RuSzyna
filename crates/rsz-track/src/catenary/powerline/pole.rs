@@ -229,8 +229,9 @@ impl PoleSpec {
                             "turn" => &mut lamp.turn,
                             _ => break word,
                         };
-                        *to = number(words.next_kept())
-                            .ok_or_else(|| format!("the {key} of the lamp {} isn't a number", shown(&lamp.lamp)))?;
+                        *to = number(words.next_kept()).ok_or_else(|| {
+                            format!("the {key} of the lamp {} isn't a number", shown(&lamp.lamp))
+                        })?;
                     };
                     if pole.lamps.len() < MOST_LAMPS {
                         pole.lamps.push(lamp);
@@ -276,7 +277,9 @@ impl PoleSpec {
         let depth = self.depth.map(|depth| (depth * 100.0).round() / 100.0);
         let depth = match body.mount {
             Mount::Flange { .. } if depth.is_some_and(|depth| depth.abs() >= 0.005) => {
-                return error(format!("the pole {code} stands on a flange: it isn't set in the ground"));
+                return error(format!(
+                    "the pole {code} stands on a flange: it isn't set in the ground"
+                ));
             }
             Mount::Flange { .. } => 0.0,
             mount => {
@@ -284,7 +287,9 @@ impl PoleSpec {
                     Mount::Buried(depth) => Some(depth),
                     _ => catalog.depth(self.family),
                 };
-                let depth = depth.or(usual).filter(|depth| *depth > 0.0 && *depth < body.profile.length);
+                let depth = depth
+                    .or(usual)
+                    .filter(|depth| *depth > 0.0 && *depth < body.profile.length);
                 let Some(depth) = depth else {
                     return error(format!("how deep the pole {code} is set isn't known"));
                 };
@@ -304,7 +309,11 @@ impl PoleSpec {
         maker.shaft(self.family);
         if let Mount::Flange { plinth, bolts } = body.mount {
             maker.block(Material::Concrete, plinth, [-BURIED, PROUD]);
-            maker.block(Material::Galvanised, bolts + 2.0 * PLATE[0], [PROUD, PROUD + PLATE[1]]);
+            maker.block(
+                Material::Galvanised,
+                bolts + 2.0 * PLATE[0],
+                [PROUD, PROUD + PLATE[1]],
+            );
         }
         maker.fitting(catalog, &self.fitting)?;
         maker.lamps(catalog, self)?;
@@ -368,14 +377,20 @@ impl Maker<'_> {
     /// A square block about the axis of the pole.
     fn block(&mut self, material: Material, side: f64, heights: [f64; 2]) {
         let half = [DVec3::X * (0.5 * side), DVec3::Z * (0.5 * side)];
-        self.builder.post(material, heights.map(|height| DVec3::Y * height), [half; 2]);
+        self.builder
+            .post(material, heights.map(|height| DVec3::Y * height), [half; 2]);
     }
 
     fn shaft(&mut self, family: Family) {
         let depth = self.built.depth;
         let lowest = depth - depth.min(BURIED);
         let mut breaks = vec![lowest];
-        breaks.extend(self.profile.breaks().into_iter().filter(|height| *height > lowest));
+        breaks.extend(
+            self.profile
+                .breaks()
+                .into_iter()
+                .filter(|height| *height > lowest),
+        );
         if self.detail == Detail::Far {
             breaks = vec![lowest, self.profile.length];
         }
@@ -390,14 +405,21 @@ impl Maker<'_> {
             let cuts = [from + 1e-6, to - 1e-6].map(|height| self.profile.at(height));
             let ends = [from, to].map(|height| DVec3::Y * (height - depth));
             if family != Family::Zn {
-                let material = if family == Family::Steel { Material::Galvanised } else { Material::Concrete };
+                let material = if family == Family::Steel {
+                    Material::Galvanised
+                } else {
+                    Material::Concrete
+                };
                 let radii = cuts.map(|cut| 0.5 * cut.across);
                 let shut = [false, index + 2 == count];
                 self.builder.frustum(material, ends, radii, sides, shut);
                 continue;
             }
             let part = |cut: Section, share: f64| {
-                [DVec3::X * (0.5 * cut.along * share), DVec3::Z * (0.5 * cut.across)]
+                [
+                    DVec3::X * (0.5 * cut.along * share),
+                    DVec3::Z * (0.5 * cut.across),
+                ]
             };
             if self.profile.at(0.5 * (from + to)).open && self.detail != Detail::Far {
                 for sign in [-1.0, 1.0] {
@@ -405,10 +427,12 @@ impl Maker<'_> {
                     for (foot, cut) in foot.iter_mut().zip(cuts) {
                         *foot += DVec3::X * (sign * 0.5 * cut.along * (1.0 - BRANCH));
                     }
-                    self.builder.post(Material::Concrete, foot, cuts.map(|cut| part(cut, BRANCH)));
+                    self.builder
+                        .post(Material::Concrete, foot, cuts.map(|cut| part(cut, BRANCH)));
                 }
             } else {
-                self.builder.post(Material::Concrete, ends, cuts.map(|cut| part(cut, 1.0)));
+                self.builder
+                    .post(Material::Concrete, ends, cuts.map(|cut| part(cut, 1.0)));
             }
         }
     }
@@ -429,7 +453,9 @@ impl Maker<'_> {
                     DVec3::Z * (0.5 * clamp.offset),
                 ];
                 self.builder.block(Material::Galvanised, middle, half);
-                self.built.fixings.push(DVec3::new(0.0, y - clamp.height, face + clamp.offset));
+                self.built
+                    .fixings
+                    .push(DVec3::new(0.0, y - clamp.height, face + clamp.offset));
             }
             Fitting::Crossarm(code) => {
                 let Some(arm) = catalog.crossarm(code) else {
@@ -441,14 +467,16 @@ impl Maker<'_> {
                     DVec3::Y * (0.5 * arm.section),
                     DVec3::Z * (0.5 * arm.length),
                 ];
-                self.builder.block(Material::Galvanised, DVec3::Y * (y + 0.5 * arm.section), half);
+                self.builder
+                    .block(Material::Galvanised, DVec3::Y * (y + 0.5 * arm.section), half);
                 let [height, diameter] = arm.insulator;
                 let sides = self.detail.sides(8, 5, 3);
                 for position in &arm.positions {
                     let foot = DVec3::new(0.0, y + arm.section, *position);
                     let top = foot + DVec3::Y * height;
                     let radii = [0.5 * diameter, 0.3 * diameter];
-                    self.builder.frustum(Material::Porcelain, [foot, top], radii, sides, [true; 2]);
+                    self.builder
+                        .frustum(Material::Porcelain, [foot, top], radii, sides, [true; 2]);
                     self.built.fixings.push(top);
                 }
             }
@@ -488,7 +516,11 @@ impl Maker<'_> {
             if let Some(limit) = limit {
                 y = y.min(limit - rise(arm, lamp, lamp_spec, tilt, out));
             }
-            let face = if on_head { 0.0 } else { face(self.profile.at(y + self.built.depth), out, spec.family) };
+            let face = if on_head {
+                0.0
+            } else {
+                face(self.profile.at(y + self.built.depth), out, spec.family)
+            };
             let foot = out * face + DVec3::Y * y;
             self.built.feet.push(foot);
             self.lamp(arm, lamp, lamp_spec, tilt, foot, out, intensity);
@@ -509,15 +541,24 @@ impl Maker<'_> {
     ) {
         let axis = arm_axis(arm, foot, out);
         let sides = self.detail.sides(8, 5, 3);
-        self.builder.rope(Material::Galvanised, &axis, 0.5 * arm.tube, sides);
+        self.builder
+            .rope(Material::Galvanised, &axis, 0.5 * arm.tube, sides);
         let seat = seat(arm, spec, tilt, axis[axis.len() - 1], out);
         let [length, width, height] = lamp.size;
         let middle = seat.end + seat.along * (0.5 * length) - seat.up * (0.5 * height);
-        let half = [seat.along * (0.5 * length), seat.up * (0.5 * height), seat.side * (0.5 * width)];
+        let half = [
+            seat.along * (0.5 * length),
+            seat.up * (0.5 * height),
+            seat.side * (0.5 * width),
+        ];
         self.builder.block(Material::PaintedSteel, middle, half);
         // the glass under it, a hair lower so that it isn't in the same plane
         let glass = middle - seat.up * (0.5 * height + 0.002);
-        let half = [seat.along * (0.4 * length), seat.up * 0.002, seat.side * (0.4 * width)];
+        let half = [
+            seat.along * (0.4 * length),
+            seat.up * 0.002,
+            seat.side * (0.4 * width),
+        ];
         let colour = match lamp.colour {
             Some(colour) => colour.map(f64::from),
             None => colour_of(lamp.temperature),
@@ -548,7 +589,12 @@ impl Maker<'_> {
             return Ok(());
         }
         let least = clearance(catalog, "fittings_ground")?;
-        if built.fixings.iter().chain(&built.feet).any(|place| place.y < least) {
+        if built
+            .fixings
+            .iter()
+            .chain(&built.feet)
+            .any(|place| place.y < least)
+        {
             return error(format!(
                 "the pole {} set {} m deep has its fittings lower than {least} m over the ground",
                 spec.code, built.depth
@@ -592,7 +638,11 @@ fn set_on_arm(arm: &Arm, lamp: &Lamp, spec: &LampSpec) -> Result<f64, PoleError>
 /// Tilted up by the arm and by itself, then turned aside about the upright and rolled about its own axis.
 fn seat(arm: &Arm, spec: &LampSpec, tilt: f64, end: DVec3, out: DVec3) -> Seat {
     let pitch = (arm.tilt + tilt).to_radians();
-    let along = turned(out * math::cos(pitch) + DVec3::Y * math::sin(pitch), DVec3::Y, spec.turn.round());
+    let along = turned(
+        out * math::cos(pitch) + DVec3::Y * math::sin(pitch),
+        DVec3::Y,
+        spec.turn.round(),
+    );
     let side = turned(DVec3::Y.cross(out), DVec3::Y, spec.turn.round());
     let side = turned(side, along, spec.roll.round());
     Seat {
@@ -608,7 +658,9 @@ fn rise(arm: &Arm, lamp: &Lamp, spec: &LampSpec, tilt: f64, out: DVec3) -> f64 {
     let axis = arm_axis(arm, DVec3::ZERO, out);
     let seat = seat(arm, spec, tilt, axis[axis.len() - 1], out);
     let [length, width, height] = lamp.size;
-    let mut top = axis.iter().fold(0.0, |top: f64, point| top.max(point.y + 0.5 * arm.tube));
+    let mut top = axis
+        .iter()
+        .fold(0.0, |top: f64, point| top.max(point.y + 0.5 * arm.tube));
     for corner in 0..8 {
         let on = |bit: i32| if corner & bit != 0 { 1.0 } else { 0.0 };
         let at = seat.end + seat.along * (length * on(1)) + seat.side * (width * (on(2) - 0.5))
@@ -623,7 +675,13 @@ fn face(cut: Section, out: DVec3, family: Family) -> f64 {
     if family != Family::Zn {
         return 0.5 * cut.across;
     }
-    let limit = |size: f64, part: f64| if part > 1e-9 { 0.5 * size / part } else { f64::INFINITY };
+    let limit = |size: f64, part: f64| {
+        if part > 1e-9 {
+            0.5 * size / part
+        } else {
+            f64::INFINITY
+        }
+    };
     limit(cut.along, out.x.abs()).min(limit(cut.across, out.z.abs()))
 }
 
@@ -637,7 +695,11 @@ pub fn colour_of(kelvins: f64) -> [f64; 3] {
             255.0,
         ]
     } else {
-        let blue = if t <= 19.0 { 0.0 } else { 138.517_731_223_1 * math::ln(t - 10.0) - 305.044_792_730_7 };
+        let blue = if t <= 19.0 {
+            0.0
+        } else {
+            138.517_731_223_1 * math::ln(t - 10.0) - 305.044_792_730_7
+        };
         [255.0, 99.470_802_586_1 * math::ln(t) - 161.119_568_166_1, blue]
     };
     colour.map(|part| part.clamp(0.0, 255.0))

@@ -184,7 +184,11 @@ fn breakers_their_partners_and_the_tests_of_the_line() {
     circuit.add_load(3, 4000.0, 0.5);
     circuit.add_load(5, 50.0, 0.5);
     step(&mut circuit, 1.0, &mut trace);
-    let open: Vec<bool> = circuit.breakers().iter().map(|breaker| breaker.state.open).collect();
+    let open: Vec<bool> = circuit
+        .breakers()
+        .iter()
+        .map(|breaker| breaker.state.open)
+        .collect();
     assert_eq!(open, [true, true, false]);
     circuit.add_load(5, 250.0, 0.5);
     for _ in 0..4 {
@@ -230,7 +234,11 @@ fn dense(circuit: &Circuit) -> Vec<f64> {
         matrix[a][count] -= branch.load - branch.load_end;
         matrix[b][count] -= branch.load_end;
     }
-    for feed in circuit.feeds().iter().filter(|feed| !feed.breaker.open && feed.conducting) {
+    for feed in circuit
+        .feeds()
+        .iter()
+        .filter(|feed| !feed.breaker.open && feed.conducting)
+    {
         matrix[feed.node][feed.node] += 1.0 / feed.internal;
         matrix[feed.node][count] += feed.voltage / feed.internal;
     }
@@ -315,10 +323,16 @@ fn a_part_keeps_its_source_when_another_one_is_cut_off() {
         });
     }
     circuit.settle();
-    assert_eq!((circuit.feed_name(0), circuit.feed_name(3)), (Some("A"), Some("A")));
+    assert_eq!(
+        (circuit.feed_name(0), circuit.feed_name(3)),
+        (Some("A"), Some("A"))
+    );
     circuit.breakers_mut()[disconnector].state.open = true;
     circuit.settle();
-    assert_eq!((circuit.feed_name(0), circuit.feed_name(3)), (Some("A"), Some("B")));
+    assert_eq!(
+        (circuit.feed_name(0), circuit.feed_name(3)),
+        (Some("A"), Some("B"))
+    );
     let mut circuit = with_nodes(2);
     circuit.add_feed(Feed {
         earth: true,

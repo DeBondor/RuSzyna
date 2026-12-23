@@ -49,13 +49,20 @@ fn least(without: &str) -> String {
         "height: 1.4\n",
         "hanger_table: T1\n",
     ];
-    let kept = lines.iter().filter(|line| line.split(':').next() != Some(without));
+    let kept = lines
+        .iter()
+        .filter(|line| line.split(':').next() != Some(without));
     kept.copied().collect()
 }
 
 fn dump_type(line: &LineType) -> String {
     let wire = |wire: &WireData| {
-        let values = [wire.mass, wire.diameter * 1e3, wire.area * 1e6, wire.modulus * 1e-9];
+        let values = [
+            wire.mass,
+            wire.diameter * 1e3,
+            wire.area * 1e6,
+            wire.modulus * 1e-9,
+        ];
         values.map(number).join("/")
     };
     let metal = match line.metal {
@@ -90,7 +97,9 @@ fn dump_type(line: &LineType) -> String {
     for (span, length) in &line.stitch_lengths {
         let _ = write!(out, " {}:{}", number(*span), number(*length));
     }
-    let wires = [&line.contact, &line.messenger, &line.stitch, &line.hanger].map(wire).join(" ");
+    let wires = [&line.contact, &line.messenger, &line.stitch, &line.hanger]
+        .map(wire)
+        .join(" ");
     let _ = write!(out, "\n  wires {wires} table={}\n", line.hangers);
     out
 }
@@ -103,17 +112,29 @@ fn types_as_the_original_reads_them() {
     let entries = [
         ("least", least("")),
         ("full", full.to_owned()),
-        ("bronze", least("") + "catenary_wire_metal: bronze\ny_tension: 0\ny_wire: nowhere\n"),
-        ("copper", least("") + "catenary_wire_metal: copper\nhanger_wire:\ntraction_code:\n"),
+        (
+            "bronze",
+            least("") + "catenary_wire_metal: bronze\ny_tension: 0\ny_wire: nowhere\n",
+        ),
+        (
+            "copper",
+            least("") + "catenary_wire_metal: copper\nhanger_wire:\ntraction_code:\n",
+        ),
         ("gold", least("") + "catenary_wire_metal: gold\n"),
         ("empty", String::new()),
         ("letters", letters.to_owned()),
         ("no_table", least("hanger_table")),
         ("counts", rest + "contact_wire_num: 3\ncatenary_wire_num: 0\n"),
         ("slack", least("catenary_tension") + "catenary_tension: 0\n"),
-        ("y_odd", least("") + "y_tension: 210\ny_wire: Bz35\ny_length: 55 14 65\n"),
+        (
+            "y_odd",
+            least("") + "y_tension: 210\ny_wire: Bz35\ny_length: 55 14 65\n",
+        ),
         ("y_bare", least("") + "y_tension: 210\n"),
-        ("y_tight", least("") + "y_tension: 1590\ny_wire: Bz35\ny_length: 55 14\n"),
+        (
+            "y_tight",
+            least("") + "y_tension: 1590\ny_wire: Bz35\ny_length: 55 14\n",
+        ),
         ("hanger", least("") + "hanger_wire: nowhere\n"),
     ];
     let mut files = MemoryFiles::default();
@@ -122,7 +143,10 @@ fn types_as_the_original_reads_them() {
         files.insert(&format!("<folder>/traction_{symbol}.txt"), text);
     }
     let mut out = String::new();
-    let symbols = entries.iter().map(|(symbol, _)| *symbol).chain(["missing", "missing"]);
+    let symbols = entries
+        .iter()
+        .map(|(symbol, _)| *symbol)
+        .chain(["missing", "missing"]);
     let mut seen = std::collections::HashSet::new();
     for (index, symbol) in symbols.enumerate() {
         let mut faults = Vec::new();
@@ -263,8 +287,20 @@ fn spans_without_stitch_wires() {
             &spread,
             false,
         ),
-        dump_span("two wires of another spread without hangers", &with_stitch(), &[], &free, false),
-        dump_span("the messenger wire at the contact wire", &plain(), &even, &low, false),
+        dump_span(
+            "two wires of another spread without hangers",
+            &with_stitch(),
+            &[],
+            &free,
+            false,
+        ),
+        dump_span(
+            "the messenger wire at the contact wire",
+            &plain(),
+            &even,
+            &low,
+            false,
+        ),
         dump_span("too short", &plain(), &[], &points(0.5), false),
     ];
     compare(&out.concat(), include_str!("golden/plain.txt"));
@@ -354,7 +390,12 @@ fn wires_over_a_switch() {
         let _ = writeln!(out, "== {name}");
         for crossing in &found {
             let gap = number(crossing.gap);
-            let _ = writeln!(out, "  point {} {} gap={gap}", place(crossing.at), place(crossing.along));
+            let _ = writeln!(
+                out,
+                "  point {} {} gap={gap}",
+                place(crossing.at),
+                place(crossing.along)
+            );
         }
         for limiter in limiters(&found) {
             let _ = writeln!(
@@ -407,12 +448,21 @@ fn a_support_can_have_a_stitch_wire_of_its_own_length() {
         stitched: [true; 2],
         stitches: [None; 2],
     };
-    let reach = |input: &SpanInput| solve_span(&yws(), input, 4.0).unwrap().halves.map(|half| half.reach);
+    let reach = |input: &SpanInput| {
+        solve_span(&yws(), input, 4.0)
+            .unwrap()
+            .halves
+            .map(|half| half.reach)
+    };
     assert_eq!(reach(&input), [8.0, 8.0]);
     input.stitches[0] = Some(7.0);
     assert_eq!(reach(&input), [3.5, 8.0]);
     let hung = solve_span(&yws(), &input, 4.0).unwrap().hangers;
-    let on = |first: bool| hung.iter().filter(|hanger| hanger.on_stitch && (hanger.x < 30.0) == first).count();
+    let on = |first: bool| {
+        hung.iter()
+            .filter(|hanger| hanger.on_stitch && (hanger.x < 30.0) == first)
+            .count()
+    };
     assert_eq!((on(true), on(false)), (1, 2));
     input.stitches[0] = Some(0.0);
     let none = solve_span(&yws(), &input, 4.0).unwrap();
@@ -438,7 +488,15 @@ fn droppers_chosen_for_another_length_are_fitted() {
 fn own_types_hang() {
     let types = Types::own();
     let symbols = [
-        "C95-C", "C95-2C", "C120-2C", "YC120-2C", "YwsC120-2C", "YC150-2C150", "2C120-2C", "KB70-C", "SKB70-C",
+        "C95-C",
+        "C95-2C",
+        "C120-2C",
+        "YC120-2C",
+        "YwsC120-2C",
+        "YC150-2C150",
+        "2C120-2C",
+        "KB70-C",
+        "SKB70-C",
     ];
     for symbol in symbols {
         let line = types.find(symbol).unwrap_or_else(|| panic!("{symbol}"));
@@ -453,7 +511,11 @@ fn own_types_hang() {
             let lowest = solved.messenger.iter().map(|point| point.y).fold(9.0, f64::min);
             assert!(lowest > 0.15, "{symbol} {length} {lowest}");
             assert_eq!(solved.hangers.len() + 1, gaps.len());
-            assert_eq!(solved.halves[0].reach > 0.0, line.stitch_tension > 0.0, "{symbol} {length}");
+            assert_eq!(
+                solved.halves[0].reach > 0.0,
+                line.stitch_tension > 0.0,
+                "{symbol} {length}"
+            );
         }
     }
 }

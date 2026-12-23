@@ -96,7 +96,10 @@ impl Standing {
     fn put(&mut self, kind: &str, size: &PoleSize, at: DVec3, way: DVec3, lean: f64) {
         let cell = |value: f64| (value / 2.0).round() as i64;
         let near = self.places.entry((cell(at.x), cell(at.z))).or_default();
-        if near.iter().any(|other| plan(*other, at) < 0.05 && (other.y - at.y).abs() < 3.5) {
+        if near
+            .iter()
+            .any(|other| plan(*other, at) < 0.05 && (other.y - at.y).abs() < 3.5)
+        {
             return;
         }
         near.push(at);
@@ -125,7 +128,11 @@ impl Catenary {
             for (kind, at) in gantry.masts.iter().zip(gantry.points) {
                 if !kind.is_empty() {
                     let cell = |value: f64| (value / 2.0).round() as i64;
-                    standing.places.entry((cell(at.x), cell(at.z))).or_default().push(at);
+                    standing
+                        .places
+                        .entry((cell(at.x), cell(at.z)))
+                        .or_default()
+                        .push(at);
                 }
             }
         }
@@ -167,7 +174,11 @@ impl Catenary {
 
     fn joined(&self, end: End) -> Option<End> {
         let span = self.spans.get(end.0)?;
-        let number = if end.1 == 0 { span.number.checked_sub(1)? } else { span.number + 1 };
+        let number = if end.1 == 0 {
+            span.number.checked_sub(1)?
+        } else {
+            span.number + 1
+        };
         let next = (*self.chains[span.chain].spans.get(number)?)?;
         Some((next, 1 - end.1))
     }
@@ -213,7 +224,11 @@ impl Catenary {
 
     fn substance(&self, span: &Span) -> (Substance, Wear) {
         let chain = &self.chains[span.chain].entry;
-        let substance = if chain.material == "al" { Substance::Aluminium } else { Substance::Copper };
+        let substance = if chain.material == "al" {
+            Substance::Aluminium
+        } else {
+            Substance::Copper
+        };
         (substance, Wear::of(chain.state))
     }
 
@@ -231,7 +246,11 @@ impl Catenary {
                 ends: ends.map(|end| (end - origin).as_vec3()),
             }
         };
-        hung.shape.pieces.iter().map(|piece| line(piece.element, piece.ends)).collect()
+        hung.shape
+            .pieces
+            .iter()
+            .map(|piece| line(piece.element, piece.ends))
+            .collect()
     }
 
     /// The wires of a span as tubes with their clamps, and what else hangs at them, against an origin. [`Detail::Far`] gives only
@@ -267,17 +286,33 @@ impl Catenary {
             return;
         };
         let sides = detail.sides(8, 6, 4);
-        let section = chain.entry.insulators.iter().any(|item| chain.entry.point_of(&item.after) == Some(span.number));
+        let section = chain
+            .entry
+            .insulators
+            .iter()
+            .any(|item| chain.entry.point_of(&item.after) == Some(span.number));
         let level = plan(traction.contact[0], traction.contact[1]).max(1e-3);
         let run = (traction.contact[1] - traction.contact[0]).with_y(0.0) / level;
         let side = DVec3::Y.cross(run);
-        for (which, gap) in [traction.contact_gap, traction.messenger_gap].into_iter().enumerate() {
+        for (which, gap) in [traction.contact_gap, traction.messenger_gap]
+            .into_iter()
+            .enumerate()
+        {
             let Some(gap) = gap else { continue };
-            let ends = if which == 0 { traction.contact } else { traction.messenger };
+            let ends = if which == 0 {
+                traction.contact
+            } else {
+                traction.messenger
+            };
             let mut places = gap.map(|at| ends[0].lerp(ends[1], at / level));
             if which == 1 {
                 // the messenger hangs, so its insulator is as low as the rope is there
-                let sag = self.sag_at(line, traction.messenger, traction.contact, 0.5 * (gap[0] + gap[1]) / level);
+                let sag = self.sag_at(
+                    line,
+                    traction.messenger,
+                    traction.contact,
+                    0.5 * (gap[0] + gap[1]) / level,
+                );
                 places = places.map(|place| place - DVec3::Y * sag);
             }
             if which == 0 && section {
@@ -287,11 +322,30 @@ impl Catenary {
                 let [a, b] = places;
                 for sign in [-1.0, 1.0] {
                     let aside = half * sign;
-                    builder.tube(Material::Galvanised, a.lerp(b, 0.12) + aside, a.lerp(b, 0.45) + aside, 0.008, sides);
-                    builder.tube(Material::Galvanised, a.lerp(b, 0.55) + aside, a.lerp(b, 0.88) + aside, 0.008, sides);
+                    builder.tube(
+                        Material::Galvanised,
+                        a.lerp(b, 0.12) + aside,
+                        a.lerp(b, 0.45) + aside,
+                        0.008,
+                        sides,
+                    );
+                    builder.tube(
+                        Material::Galvanised,
+                        a.lerp(b, 0.55) + aside,
+                        a.lerp(b, 0.88) + aside,
+                        0.008,
+                        sides,
+                    );
                 }
                 let up = DVec3::Y * 0.06;
-                builder.insulator(Material::Silicone, a.lerp(b, 0.1) + up, a.lerp(b, 0.9) + up, 0.03, sheds, sides);
+                builder.insulator(
+                    Material::Silicone,
+                    a.lerp(b, 0.1) + up,
+                    a.lerp(b, 0.9) + up,
+                    0.03,
+                    sheds,
+                    sides,
+                );
                 for t in [0.1, 0.9] {
                     let at = a.lerp(b, t) + 0.5 * up;
                     builder.level_block(Material::Galvanised, at, side, [0.36, 0.05, 0.08]);
@@ -301,7 +355,11 @@ impl Catenary {
                 }
                 continue;
             }
-            let count = if which == 0 { line.contacts } else { line.messengers };
+            let count = if which == 0 {
+                line.contacts
+            } else {
+                line.messengers
+            };
             for wire in 0..count {
                 let shift = match (which, count) {
                     (_, 1) => DVec3::ZERO,
@@ -333,7 +391,11 @@ impl Catenary {
     ) {
         for other in self.over(index) {
             let mut found = Vec::new();
-            let near = [Some(other), self.joined((other, 0)).map(|end| end.0), self.joined((other, 1)).map(|end| end.0)];
+            let near = [
+                Some(other),
+                self.joined((other, 0)).map(|end| end.0),
+                self.joined((other, 1)).map(|end| end.0),
+            ];
             for other in near.into_iter().flatten() {
                 if let Some(other) = self.hang(other, shape) {
                     crossings(&hung.shape, &other.shape, LIMITER_GAP, &mut found);
@@ -382,8 +444,15 @@ impl Catenary {
                 }
             }
         }
-        for connection in chain.entry.connections.iter().filter(|connection| !connection.feeder) {
-            let place = self.connector_place(chain, connection).filter(|(span, _)| *span == index);
+        for connection in chain
+            .entry
+            .connections
+            .iter()
+            .filter(|connection| !connection.feeder)
+        {
+            let place = self
+                .connector_place(chain, connection)
+                .filter(|(span, _)| *span == index);
             let other = self.chain_names.get(&(chain.file, connection.other.clone()));
             if let Some(((_, at), other)) = place.zip(other)
                 && let Some(there) = self.nearest_span(&self.chains[*other].spans, at)
@@ -394,16 +463,23 @@ impl Catenary {
         if places.is_empty() {
             return;
         }
-        let Some(mine) = self.hang(index, shape) else { return };
+        let Some(mine) = self.hang(index, shape) else {
+            return;
+        };
         let (substance, wear) = self.substance(span);
         let material = Material::Wire(substance, wear);
         let sides = detail.sides(6, 4, 3);
         for (other, at) in places {
-            let Some(theirs) = self.hang(other, shape) else { continue };
+            let Some(theirs) = self.hang(other, shape) else {
+                continue;
+            };
             let cut = |hung: &HungSpan| {
                 let place = along(&hung.points, at);
                 let contact = hung.shape.point(&hung.points, Element::Contact, place)?;
-                Some([contact, hung.shape.point(&hung.points, Element::Messenger, place)?])
+                Some([
+                    contact,
+                    hung.shape.point(&hung.points, Element::Messenger, place)?,
+                ])
             };
             let Some((a, b)) = cut(&mine).zip(cut(&theirs)) else {
                 continue;
@@ -416,7 +492,9 @@ impl Catenary {
                 });
                 parts.collect::<Vec<_>>()
             };
-            let run = (mine.points.contact[1] - mine.points.contact[0]).with_y(0.0).normalize_or_zero();
+            let run = (mine.points.contact[1] - mine.points.contact[0])
+                .with_y(0.0)
+                .normalize_or_zero();
             let mut cable = bow(a[0], a[1], run * 0.12);
             cable.extend(bow(a[1], b[1], DVec3::Y * 0.15));
             cable.extend(bow(b[1], b[0], run * -0.12));
@@ -436,7 +514,9 @@ impl Catenary {
             number if number == fast => 1,
             _ => return,
         };
-        let far = chain.entry.suspension_at(if end == 0 { fast - 1 } else { fast + 1 });
+        let far = chain
+            .entry
+            .suspension_at(if end == 0 { fast - 1 } else { fast + 1 });
         let Some(pole) = far.and_then(|name| self.suspension(chain.file, name)?.entry.pole.as_ref()) else {
             return;
         };
@@ -444,7 +524,11 @@ impl Catenary {
             return;
         }
         let rope = span.traction.messenger;
-        let (from, beyond) = if end == 0 { (rope[1], rope[0]) } else { (rope[0], rope[1]) };
+        let (from, beyond) = if end == 0 {
+            (rope[1], rope[0])
+        } else {
+            (rope[0], rope[1])
+        };
         let height = match chain.entry.middle_heights[end] {
             height if height > 0.0 => pole.at.y + height,
             _ => beyond.y,
@@ -506,7 +590,9 @@ fn wires(builder: &mut Builder, hung: &HungSpan, metal: (Substance, Wear), detai
                     builder.grooved(material, two[0], two[1], section);
                 }
             }
-            (Element::Hanger | Element::Link, _) => builder.rope(material, points, radius, detail.sides(4, 3, 3)),
+            (Element::Hanger | Element::Link, _) => {
+                builder.rope(material, points, radius, detail.sides(4, 3, 3))
+            }
             _ => builder.rope(material, points, radius, detail.sides(6, 3, 3)),
         }
     };
@@ -531,7 +617,9 @@ fn clamps(builder: &mut Builder, hung: &HungSpan, (substance, wear): (Substance,
         let (at, along) = (fitting.at, fitting.along);
         let up = |by: f64| at + DVec3::Y * by;
         match fitting.clamp {
-            Clamp::Rope | Clamp::Stitch => builder.level_block(material, up(-0.015), along, [0.05, 0.03, 0.06]),
+            Clamp::Rope | Clamp::Stitch => {
+                builder.level_block(material, up(-0.015), along, [0.05, 0.03, 0.06])
+            }
             Clamp::Contact => builder.level_block(material, up(0.015), along, [0.04, 0.025, 0.05]),
             Clamp::Junction => builder.level_block(material, at, along, [0.08, 0.035, 0.05]),
             Clamp::Link => builder.level_block(material, at, along, [0.05, 0.03, hung.line.stack + 0.04]),
@@ -547,7 +635,12 @@ fn clamps(builder: &mut Builder, hung: &HungSpan, (substance, wear): (Substance,
 }
 
 /// A piece of contact wire over the lower one of two which cross, the upper one going between them.
-fn hold_together(builder: &mut Builder, limiter: &Limiter, radius: f64, (substance, wear): (Substance, Wear)) {
+fn hold_together(
+    builder: &mut Builder,
+    limiter: &Limiter,
+    radius: f64,
+    (substance, wear): (Substance, Wear),
+) {
     let lift = LIMITER_GAP + 2.0 * radius;
     let along = limiter.along;
     let ends = [limiter.at, limiter.last.unwrap_or(limiter.at)];
@@ -555,7 +648,12 @@ fn hold_together(builder: &mut Builder, limiter: &Limiter, radius: f64, (substan
     builder.tube(Material::Wire(substance, wear), from, to, radius, 6);
     for at in [ends[0] - along * 0.9, ends[1] + along * 0.9] {
         let size = [0.08, 0.04, lift + 2.0 * radius];
-        builder.level_block(Material::Fitting(substance, wear), at + DVec3::Y * (0.5 * lift), along, size);
+        builder.level_block(
+            Material::Fitting(substance, wear),
+            at + DVec3::Y * (0.5 * lift),
+            along,
+            size,
+        );
     }
 }
 

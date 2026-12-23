@@ -122,7 +122,11 @@ impl Wiring {
             return Some((branches[0]?, along));
         };
         if along < 0.5 * (start + end) {
-            let place = if start > 1.0e-6 { (along / start).min(1.0) } else { 1.0 };
+            let place = if start > 1.0e-6 {
+                (along / start).min(1.0)
+            } else {
+                1.0
+            };
             Some((branches[0]?, place))
         } else {
             let place = if end < 1.0 - 1.0e-6 {
@@ -195,7 +199,9 @@ pub fn wire(
 
 impl Builder<'_> {
     fn is_cabin(&self, power: &str) -> bool {
-        self.names.get(power).is_some_and(|index| self.suppliers[*index].cabin)
+        self.names
+            .get(power)
+            .is_some_and(|index| self.suppliers[*index].cabin)
     }
 
     /// Whether spans which meet at an end are joined there.
@@ -225,8 +231,7 @@ impl Builder<'_> {
             }
             for other in span.parallel.iter().copied().filter(|other| *other < spans.len()) {
                 let beside = &spans[other];
-                let shorted =
-                    (span.chain.is_some() && beside.chain.is_some()) || span.power == beside.power;
+                let shorted = (span.chain.is_some() && beside.chain.is_some()) || span.power == beside.power;
                 if other != index && shorted {
                     self.join_beside(index, other);
                 }
@@ -257,7 +262,10 @@ impl Builder<'_> {
 
     fn node(&mut self, end: usize) -> usize {
         let top = root(&mut self.parent, end);
-        *self.nodes.entry(top).or_insert_with(|| self.wiring.circuit.add_node())
+        *self
+            .nodes
+            .entry(top)
+            .or_insert_with(|| self.wiring.circuit.add_node())
     }
 
     fn lay_spans(&mut self) -> Vec<[Option<usize>; 2]> {
@@ -276,11 +284,17 @@ impl Builder<'_> {
             let [before, after] = gap.map(|at| clamp(at, 0.0, 1.0));
             let edge = self.wiring.circuit.add_node();
             let start = self.node(2 * index);
-            let first = self.wiring.circuit.add_branch([start, edge], length * before * each, None);
+            let first = self
+                .wiring
+                .circuit
+                .add_branch([start, edge], length * before * each, None);
             let end = self.node(2 * index + 1);
             let edge = self.wiring.circuit.add_node();
             let rest = length * (1.0 - after) * each;
-            [Some(first), Some(self.wiring.circuit.add_branch([edge, end], rest, None))]
+            [
+                Some(first),
+                Some(self.wiring.circuit.add_branch([edge, end], rest, None)),
+            ]
         };
         spans.iter().enumerate().map(lay).collect()
     }
@@ -443,7 +457,8 @@ impl Builder<'_> {
         circuit.settle();
         for (kept, laid) in self.wiring.branches.iter_mut().zip(branches) {
             let [before, after] = *laid;
-            let is_powered = |branch: &usize, end: usize| circuit.is_powered(circuit.branches()[*branch].ends[end]);
+            let is_powered =
+                |branch: &usize, end: usize| circuit.is_powered(circuit.branches()[*branch].ends[end]);
             *kept = [
                 before.filter(|branch| is_powered(branch, 0)),
                 after.filter(|branch| is_powered(branch, 1)),

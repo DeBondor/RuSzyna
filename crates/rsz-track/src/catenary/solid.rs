@@ -225,7 +225,9 @@ impl Builder {
             let shape = self.shape(other.material);
             let first = shape.vertices.len() as u32;
             shape.vertices.extend(other.vertices);
-            shape.indices.extend(other.indices.iter().map(|index| first + index));
+            shape
+                .indices
+                .extend(other.indices.iter().map(|index| first + index));
         }
     }
 
@@ -247,11 +249,13 @@ impl Builder {
         let origin = self.origin;
         let shape = self.shape(material);
         let first = shape.vertices.len() as u32;
-        shape.vertices.extend(corners.into_iter().map(|(at, normal, uv)| Vertex {
-            position: (at - origin).as_vec3(),
-            normal: normal.as_vec3(),
-            uv,
-        }));
+        shape
+            .vertices
+            .extend(corners.into_iter().map(|(at, normal, uv)| Vertex {
+                position: (at - origin).as_vec3(),
+                normal: normal.as_vec3(),
+                uv,
+            }));
         for index in first + 2..shape.vertices.len() as u32 {
             shape.indices.extend([first, index - 1, index]);
         }
@@ -346,7 +350,9 @@ impl Builder {
         let mut frames = Vec::with_capacity(count);
         for (index, at) in line.iter().enumerate() {
             let axis = way(index);
-            u = (u - axis * u.dot(axis)).try_normalize().unwrap_or_else(|| across(axis)[0]);
+            u = (u - axis * u.dot(axis))
+                .try_normalize()
+                .unwrap_or_else(|| across(axis)[0]);
             let v = axis.cross(u);
             frames.push([u, v]);
             if index > 0 {
@@ -366,7 +372,9 @@ impl Builder {
         for ring in 0..count as u32 - 1 {
             for side in 0..sides as u32 {
                 let at = first + ring * step + side;
-                shape.indices.extend([at, at + 1, at + step, at + step, at + 1, at + step + 1]);
+                shape
+                    .indices
+                    .extend([at, at + 1, at + step, at + step, at + 1, at + step + 1]);
             }
         }
         for end in 0..2 {
@@ -375,7 +383,11 @@ impl Builder {
             let normal = if end == 0 { -u.cross(v) } else { u.cross(v) };
             let corners = (0..sides).map(|side| {
                 let turn = turn(if end == 1 { side } else { sides - 1 - side }, sides);
-                (line[index] + (u * turn.x + v * turn.y) * radius, normal, Vec2::ZERO)
+                (
+                    line[index] + (u * turn.x + v * turn.y) * radius,
+                    normal,
+                    Vec2::ZERO,
+                )
             });
             let corners: Vec<_> = corners.collect();
             self.face(material, corners);
@@ -404,7 +416,11 @@ impl Builder {
     /// A block along a level direction: its length, width and height.
     pub fn level_block(&mut self, material: Material, middle: DVec3, along: DVec3, size: [f64; 3]) {
         let side = DVec3::Y.cross(along);
-        let half = [along * (0.5 * size[0]), DVec3::Y * (0.5 * size[2]), side * (0.5 * size[1])];
+        let half = [
+            along * (0.5 * size[0]),
+            DVec3::Y * (0.5 * size[2]),
+            side * (0.5 * size[1]),
+        ];
         self.block(material, middle, half);
     }
 
@@ -415,7 +431,11 @@ impl Builder {
         };
         let [u, v] = across(axis);
         let half = 0.5 * width;
-        self.block(material, 0.5 * (from + to), [u * half, v * half, 0.5 * (to - from)]);
+        self.block(
+            material,
+            0.5 * (from + to),
+            [u * half, v * half, 0.5 * (to - from)],
+        );
     }
 
     /// A tapering post of a rectangular section: its foot and top, and half its size along two level directions at each.
@@ -433,9 +453,14 @@ impl Builder {
             if turned {
                 corners.reverse();
             }
-            let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or_zero();
+            let normal = (corners[1] - corners[0])
+                .cross(corners[2] - corners[0])
+                .normalize_or_zero();
             let uv = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y];
-            self.face(material, corners.into_iter().zip(uv).map(|(at, uv)| (at, normal, uv)));
+            self.face(
+                material,
+                corners.into_iter().zip(uv).map(|(at, uv)| (at, normal, uv)),
+            );
         }
         let mut top = high;
         if turned {
@@ -446,16 +471,36 @@ impl Builder {
     }
 
     /// An insulator between two places: a rod with sheds.
-    pub fn insulator(&mut self, material: Material, from: DVec3, to: DVec3, radius: f64, sheds: usize, sides: usize) {
+    pub fn insulator(
+        &mut self,
+        material: Material,
+        from: DVec3,
+        to: DVec3,
+        radius: f64,
+        sheds: usize,
+        sides: usize,
+    ) {
         let length = from.distance(to);
         if length < 0.02 {
             return;
         }
         let axis = (to - from) / length;
         let cap = (0.12 * length).min(0.05);
-        self.tube(Material::Galvanised, from, from + axis * cap, 0.45 * radius, sides);
+        self.tube(
+            Material::Galvanised,
+            from,
+            from + axis * cap,
+            0.45 * radius,
+            sides,
+        );
         self.tube(Material::Galvanised, to - axis * cap, to, 0.45 * radius, sides);
-        self.frustum(material, [from + axis * cap, to - axis * cap], [0.4 * radius; 2], sides, [false; 2]);
+        self.frustum(
+            material,
+            [from + axis * cap, to - axis * cap],
+            [0.4 * radius; 2],
+            sides,
+            [false; 2],
+        );
         let step = (length - 2.0 * cap) / sheds.max(1) as f64;
         for shed in 0..sheds {
             let at = from + axis * (cap + (shed as f64 + 0.25) * step);
@@ -480,7 +525,10 @@ pub fn contact_section(diameter: f64, wear: f64) -> Vec<Edge> {
     let angle = 27.0_f64.to_radians();
     let way = DVec2::new(math::cos(angle), -math::sin(angle));
     let b = neck.dot(way);
-    let t = -b + (b * b - (neck.length_squared() - radius * radius)).max(0.0).sqrt();
+    let t = -b
+        + (b * b - (neck.length_squared() - radius * radius))
+            .max(0.0)
+            .sqrt();
     let meet = neck + way * t;
     let bottom = -radius + wear.clamp(0.0, 0.4 * diameter);
     let worn = (radius * radius - bottom * bottom).max(0.0).sqrt();
@@ -507,10 +555,18 @@ pub fn contact_section(diameter: f64, wear: f64) -> Vec<Edge> {
     if worn > 1e-6 && bottom > -radius + 1e-6 {
         edges.push(([DVec2::new(-worn, bottom), DVec2::new(worn, bottom)], false));
     }
-    let right: Vec<Edge> = points.windows(2).map(|two| ([two[0].0, two[1].0], two[0].1)).collect();
+    let right: Vec<Edge> = points
+        .windows(2)
+        .map(|two| ([two[0].0, two[1].0], two[0].1))
+        .collect();
     edges.extend(&right);
     let mirrored = |at: DVec2| DVec2::new(-at.x, at.y);
-    edges.extend(right.iter().rev().map(|(ends, round)| ([mirrored(ends[1]), mirrored(ends[0])], *round)));
+    edges.extend(
+        right
+            .iter()
+            .rev()
+            .map(|(ends, round)| ([mirrored(ends[1]), mirrored(ends[0])], *round)),
+    );
     edges
 }
 

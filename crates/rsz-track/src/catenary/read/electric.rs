@@ -2,12 +2,9 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/catenary_suspension.cpp
 //! Reads the disconnectors and the substations.
 
-use std::collections::HashSet;
-
-use rsz_core::glam::DVec3;
-
 use super::{Reader, number, point};
-use crate::catenary::entry::{Chain, Condition, Connection, Disconnector, Head, Outlet, SectionInsulator, Substation, Suspension, Switch, Wreck};
+use crate::catenary::entry::{Disconnector, Head, Outlet, Substation, Switch};
+use crate::words::shown;
 
 impl Reader<'_, '_> {
     pub(super) fn disconnector(&mut self, head: Head) -> Disconnector {
@@ -58,9 +55,7 @@ impl Reader<'_, '_> {
             self.fail("a disconnector needs a name (events switch it by the name)");
         }
         if entry.from[0].is_empty() || entry.to[0].is_empty() {
-            self.fail(
-                "a disconnector needs \"from <chain> <suspension>\" and \"to <chain> <suspension>\"",
-            );
+            self.fail("a disconnector needs \"from <chain> <suspension>\" and \"to <chain> <suspension>\"");
         }
         entry
     }

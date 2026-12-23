@@ -6,7 +6,9 @@ use rsz_core::glam::DVec3;
 use rsz_text::{Diagnostics, MemoryFiles, decode};
 
 use super::scene::build_from;
-use crate::catenary::powerline::{Catalog, Family, Fitting, PoleSpec, mid_sag, catenary_parameter, stress_at};
+use crate::catenary::powerline::{
+    Catalog, Family, Fitting, PoleSpec, catenary_parameter, mid_sag, stress_at,
+};
 use crate::catenary::{Detail, Resistances, Supply, Weather, WireShape};
 
 #[test]
@@ -36,7 +38,11 @@ fn every_pole_of_the_catalogue_can_be_made() {
             };
             match spec.build(&catalog, Detail::Near) {
                 Ok(built) => {
-                    assert!(built.height > 2.0 && built.height < 20.0, "{code} {}", built.height);
+                    assert!(
+                        built.height > 2.0 && built.height < 20.0,
+                        "{code} {}",
+                        built.height
+                    );
                     poles[count] += 1;
                 }
                 // a low one can't carry conductors
@@ -51,8 +57,15 @@ fn every_pole_of_the_catalogue_can_be_made() {
             let stress = stress_at(wire, 45.0, temperature, 1.0);
             mid_sag(45.0, 0.0, catenary_parameter(wire, stress, 1.0)).unwrap()
         });
-        println!("{}: {:.2} {:.2} {:.2} m in 45 m at -25, 10 and 40 degrees", wire.code, sags[0], sags[1], sags[2]);
-        assert!(sags[0] < sags[1] && sags[1] < sags[2] && sags[2] < 2.0, "{}", wire.code);
+        println!(
+            "{}: {:.2} {:.2} {:.2} m in 45 m at -25, 10 and 40 degrees",
+            wire.code, sags[0], sags[1], sags[2]
+        );
+        assert!(
+            sags[0] < sags[1] && sags[1] < sags[2] && sags[2] < 2.0,
+            "{}",
+            wire.code
+        );
     }
 }
 
@@ -70,12 +83,19 @@ fn the_scene_of_the_original_is_put_together() {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         files.insert(&format!("data/{name}"), std::fs::read(&path).unwrap());
     }
-    files.insert("scenery/net.txt", std::fs::read(folder.join("scenes/mixed-3-bare-nodes.txt")).unwrap());
+    files.insert(
+        "scenery/net.txt",
+        std::fs::read(folder.join("scenes/mixed-3-bare-nodes.txt")).unwrap(),
+    );
     let (line, diagnostics) = build_from(&files, 10.0);
     for told in diagnostics.list() {
         println!("{told}");
     }
-    let spans: Vec<usize> = line.chains.iter().map(|chain| chain.spans.iter().flatten().count()).collect();
+    let spans: Vec<usize> = line
+        .chains
+        .iter()
+        .map(|chain| chain.spans.iter().flatten().count())
+        .collect();
     assert_eq!(spans, [5, 3, 3, 2]);
     // the gaps the original wrote down for the section insulators
     let gaps = |span: usize| {
@@ -83,20 +103,33 @@ fn the_scene_of_the_original_is_put_together() {
         [traction.contact_gap.unwrap(), traction.messenger_gap.unwrap()].concat()
     };
     let near = |found: Vec<f64>, expected: [f64; 4]| {
-        assert!(found.iter().zip(expected).all(|(a, b)| (a - b).abs() < 2e-3), "{found:?} {expected:?}");
+        assert!(
+            found.iter().zip(expected).all(|(a, b)| (a - b).abs() < 2e-3),
+            "{found:?} {expected:?}"
+        );
     };
     near(gaps(2), [7.947, 10.853, 8.926, 9.874]);
     // the ceramic one is in the middle; the original has a bracket there which hangs loose, so its span is longer
     let middle = 0.5 * (gaps(3)[0] + gaps(3)[1]);
-    near(gaps(3).iter().map(|at| at - middle).collect(), [-0.5, 0.5, -0.55, 0.55]);
+    near(
+        gaps(3).iter().map(|at| at - middle).collect(),
+        [-0.5, 0.5, -0.55, 0.55],
+    );
     // the droppers of its tables
     let shape = WireShape::new(&line, &Weather::default());
     let hung = line.hang(1, &shape).unwrap();
     let droppers = hung.shape.of(crate::catenary::span::Element::Hanger).count();
     assert!(droppers > 8, "{droppers}");
-    let mut supply = Supply::new(&line, line.entries(), Resistances::default(), &Diagnostics::default());
+    let mut supply = Supply::new(
+        &line,
+        line.entries(),
+        Resistances::default(),
+        &Diagnostics::default(),
+    );
     supply.update(0.01);
-    let volts: Vec<_> = (0..line.entries().len()).filter_map(|wire| supply.voltage((wire).into(), 0.5, 0.0)).collect();
+    let volts: Vec<_> = (0..line.entries().len())
+        .filter_map(|wire| supply.voltage((wire).into(), 0.5, 0.0))
+        .collect();
     println!("{volts:?}");
     let mut triangles = 0;
     for detail in Detail::ALL {

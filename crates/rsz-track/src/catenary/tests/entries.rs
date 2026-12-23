@@ -184,15 +184,27 @@ fn what_is_electric() {
     let [first, second] = &plan.disconnectors[..] else {
         panic!("{faults:?}");
     };
-    assert_eq!((first.state, first.leads, first.other_side), (Switch::Open, [2.5, -3.0], true));
-    assert_eq!((second.state, second.is_feeder(), second.leads), (Switch::Earthed, true, [1.5, 1.5]));
+    assert_eq!(
+        (first.state, first.leads, first.other_side),
+        (Switch::Open, [2.5, -3.0], true)
+    );
+    assert_eq!(
+        (second.state, second.is_feeder(), second.leads),
+        (Switch::Earthed, true, [1.5, 1.5])
+    );
     let [station, cabin] = &plan.substations[..] else {
         panic!("{faults:?}");
     };
-    assert_eq!((station.at, station.voltage, station.internal), (DVec3::new(1.0, 2.0, 3.0), 3600.0, 0.15));
+    assert_eq!(
+        (station.at, station.voltage, station.internal),
+        (DVec3::new(1.0, 2.0, 3.0), 3600.0, 0.15)
+    );
     let [o1, o2] = &station.outlets[..] else { panic!() };
     assert_eq!((&*o1.disconnector, &*o1.partner, o1.repeat), ("d1", "sub2.o1", 2));
-    assert_eq!((station.trip(o1), station.trip(o2), cabin.trip(&cabin.outlets[0])), (2800.0, 3000.0, 2400.0));
+    assert_eq!(
+        (station.trip(o1), station.trip(o2), cabin.trip(&cabin.outlets[0])),
+        (2800.0, 3000.0, 2400.0)
+    );
     let told = |of: &str| faults.iter().filter(|fault| fault.contains(of)).count();
     assert_eq!((told("\"d3\""), told("\"sub3\"")), (1, 6));
     assert!(told("needs a name") == 1, "{faults:#?}");
@@ -213,12 +225,25 @@ fn ends_and_insulators_of_a_chain() {
         hidden: true,
     };
     assert_eq!(chain.isolated, [Some(hidden), Some(Isolation::default())]);
-    let [first, second] = &chain.insulators[..] else { panic!() };
-    assert_eq!((first.at, &*first.name, &*first.power, first.ceramic), (Some(9.4), "izo1", "", false));
+    let [first, second] = &chain.insulators[..] else {
+        panic!()
+    };
+    assert_eq!(
+        (first.at, &*first.name, &*first.power, first.ceramic),
+        (Some(9.4), "izo1", "", false)
+    );
     assert_eq!((second.at, &*second.power, second.ceramic), (None, "other", true));
-    let [feeder, direct] = &chain.connections[..] else { panic!() };
-    assert_eq!((feeder.feeder, feeder.at, direct.feeder, direct.at), (true, Some(3.0), false, None));
-    assert_eq!(chain.shared, [("start".to_owned(), true), ("s1".to_owned(), false)]);
+    let [feeder, direct] = &chain.connections[..] else {
+        panic!()
+    };
+    assert_eq!(
+        (feeder.feeder, feeder.at, direct.feeder, direct.at),
+        (true, Some(3.0), false, None)
+    );
+    assert_eq!(
+        chain.shared,
+        [("start".to_owned(), true), ("s1".to_owned(), false)]
+    );
 }
 
 #[test]
@@ -229,10 +254,18 @@ fn ropes_along_the_poles() {
         node 500 0 e4 earthing from p1 endearthing
         node 500 0 e6 earthing from p1 to p2 poles p3 endearthing";
     let (plan, faults) = read(text);
-    let [first, second] = &plan.earthings[..] else { panic!("{faults:?}") };
-    assert_eq!((first.wires, &*first.kinds[0], &*first.kinds[1]), (Some(1), "anchor", ""));
+    let [first, second] = &plan.earthings[..] else {
+        panic!("{faults:?}")
+    };
+    assert_eq!(
+        (first.wires, &*first.kinds[0], &*first.kinds[1]),
+        (Some(1), "anchor", "")
+    );
     let holder = first.holder("p3");
-    assert_eq!((holder.arm, holder.away, holder.raise, holder.shift), (Some(true), true, 0.25, -0.125));
+    assert_eq!(
+        (holder.arm, holder.away, holder.raise, holder.shift),
+        (Some(true), true, 0.25, -0.125)
+    );
     assert!(first.holder("p4").bare && !first.holder("p5").bare);
     assert_eq!(second.poles.len(), 3);
     // the holder of a pole which isn't there is told, the rope is kept
@@ -250,8 +283,14 @@ fn an_origin_moves_every_point() {
     let entry = &plan.suspensions[0];
     assert_eq!((entry.at.unwrap().x, entry.rope.unwrap().x), (101.0, 101.0));
     assert_eq!((entry.pole.as_ref().unwrap().at.x, entry.attach), (105.0, None));
-    assert_eq!((plan.anchors[0].pole.at.x, plan.anchors[0].toward.x), (101.0, 109.0));
-    assert_eq!((plan.gantries[0].points[1].x, plan.substations[0].at.x), (102.0, 107.0));
+    assert_eq!(
+        (plan.anchors[0].pole.at.x, plan.anchors[0].toward.x),
+        (101.0, 109.0)
+    );
+    assert_eq!(
+        (plan.gantries[0].points[1].x, plan.substations[0].at.x),
+        (102.0, 107.0)
+    );
 }
 
 proptest! {

@@ -13,10 +13,7 @@ use std::fmt::Write as _;
 
 use rsz_core::glam::DVec3;
 
-use super::entry::{
-    Anchor, Chain, Condition, Connection, Disconnector, Gantry, Guy, Head, Outlet, Plan, Pole,
-    SectionInsulator, Substation, Suspension, Switch, Wreck,
-};
+use super::entry::{Anchor, Gantry, Guy, Head, Plan, Wreck};
 use crate::words::shown;
 
 mod chain;
@@ -277,7 +274,11 @@ impl Plan {
             source.fault(name, "visibility range isn't a number");
         }
         let head = Head {
-            name: if name == "none" { String::new() } else { name.to_owned() },
+            name: if name == "none" {
+                String::new()
+            } else {
+                name.to_owned()
+            },
             range_max: ranges[0].unwrap_or(0.0),
             range_min: ranges[1].unwrap_or(0.0),
         };
@@ -292,7 +293,10 @@ impl Plan {
             "substation" => "endsubstation",
             _ => {
                 let kind = shown(kind);
-                source.fault(name, &format!("node type \"{kind}\" isn't supported in a catenary file"));
+                source.fault(
+                    name,
+                    &format!("node type \"{kind}\" isn't supported in a catenary file"),
+                );
                 while source.peek().is_some_and(|word| word != "node") {
                     source.next += 1;
                 }
@@ -301,7 +305,11 @@ impl Plan {
         };
         let mut reader = Reader {
             // a suspension is called as it is written, the others not at all when they have no name
-            name: if kind == "suspension" { name.to_owned() } else { head.name.clone() },
+            name: if kind == "suspension" {
+                name.to_owned()
+            } else {
+                head.name.clone()
+            },
             source,
             end,
             key: "",
@@ -362,7 +370,10 @@ impl<'a> Reader<'_, 'a> {
                 }
                 "mast" => {
                     self.text(&mut gantry.masts[masts]);
-                    self.leg(&mut gantry.points[masts], "\"mast\" needs a type and three numbers");
+                    self.leg(
+                        &mut gantry.points[masts],
+                        "\"mast\" needs a type and three numbers",
+                    );
                     masts += 1;
                 }
                 "tip" if masts != 1 => {
@@ -461,9 +472,7 @@ impl<'a> Reader<'_, 'a> {
                 "dismantled" => {
                     anchor.wreck = self.value().and_then(Wreck::named);
                     if anchor.wreck.is_none() {
-                        self.fail(
-                            "\"dismantled\" takes intact, cut, looted, gone, construction or working",
-                        );
+                        self.fail("\"dismantled\" takes intact, cut, looted, gone, construction or working");
                     }
                 }
                 "dismantled_weights" => {

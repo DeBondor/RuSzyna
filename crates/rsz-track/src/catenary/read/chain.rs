@@ -2,12 +2,8 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/catenary_suspension.cpp
 //! Reads the chains.
 
-use std::collections::HashSet;
-
-use rsz_core::glam::DVec3;
-
-use super::{Reader, number, point};
-use crate::catenary::entry::{Chain, Condition, Connection, Disconnector, Head, Outlet, SectionInsulator, Substation, Suspension, Switch, Wreck};
+use super::{MOST_SAMPLES, Reader};
+use crate::catenary::entry::{Chain, Condition, Connection, Head, SectionInsulator, Wreck};
 
 impl<'a> Reader<'_, 'a> {
     pub(super) fn chain(&mut self, head: Head) -> Chain {
@@ -137,7 +133,11 @@ impl<'a> Reader<'_, 'a> {
         let mut insulator = SectionInsulator {
             after: after.to_owned(),
             ceramic: kind == "ceramic",
-            power: if power == "-" { String::new() } else { power.to_owned() },
+            power: if power == "-" {
+                String::new()
+            } else {
+                power.to_owned()
+            },
             at: None,
             name: String::new(),
         };

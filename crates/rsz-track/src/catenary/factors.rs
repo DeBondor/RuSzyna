@@ -31,8 +31,7 @@ impl Factors {
             for j in from..i {
                 let mut sum = self.value[self.at(i, j)];
                 for k in from.max(self.first[j])..j {
-                    sum -=
-                        self.value[self.at(i, k)] * self.value[self.at(j, k)] * self.value[self.at(k, k)];
+                    sum -= self.value[self.at(i, k)] * self.value[self.at(j, k)] * self.value[self.at(k, k)];
                 }
                 let at = self.at(i, j);
                 self.value[at] = sum / self.value[self.at(j, j)];

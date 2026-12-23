@@ -3,18 +3,13 @@
 //! Makes the spans of the chains.
 
 use rsz_core::glam::DVec3;
-use rsz_core::math;
-use rsz_scenery::{Name, SpanEnd, Traction, WireMaterial};
+use rsz_scenery::{Name, Node, SpanEnd, Traction, WireMaterial};
 use rsz_text::{Diagnostics, Location, Severity};
 
-use super::cable::{SpanInput, solve_span};
-use super::entry::{Chain, Condition, Suspension};
-use super::overlap;
-use super::scene::{Catenary, Held, Moored, Place, Span, Strung};
+use super::entry::Chain;
+use super::scene::{Catenary, Place, Span, Strung};
 use super::span::plan;
-use super::support::{HINGE, Kind};
-use super::tension::{ALUMINIUM, COPPER, Device, Ends, SET_AT, Tension, TensionInput, swing};
-use crate::num::{clamp, lerp};
+use crate::num::clamp;
 
 /// Half the length of a section insulator in the contact wires and in the messenger, metres: for one wire of resin, of ceramic.
 const RESIN: [f64; 2] = [1.453, 0.4742];
@@ -47,7 +42,11 @@ impl Catenary {
             let Some(device) = anchor.device.filter(|device| !device.tension.grounded) else {
                 continue;
             };
-            let reach = if end == 0 { middle } else { along[points - 1] - middle };
+            let reach = if end == 0 {
+                middle
+            } else {
+                along[points - 1] - middle
+            };
             if reach <= anchor.entry.distance && reach < best.0 {
                 best = (reach, device.tension.share);
             }
@@ -72,7 +71,11 @@ impl Catenary {
             let spans: Vec<Option<Traction>> = (0..count)
                 .map(|span| {
                     let ends = [places[span]?, places[span + 1]?];
-                    let share = if weighed { self.tension_share(chain, span) } else { None };
+                    let share = if weighed {
+                        self.tension_share(chain, span)
+                    } else {
+                        None
+                    };
                     Some(self.traction(chain, span, ends, share))
                 })
                 .collect();
@@ -100,7 +103,13 @@ impl Catenary {
     }
 
     /// A span as a node of the scenery says it.
-    pub(super) fn traction(&self, chain: &Strung, span: usize, ends: [Place; 2], share: Option<f64>) -> Traction {
+    pub(super) fn traction(
+        &self,
+        chain: &Strung,
+        span: usize,
+        ends: [Place; 2],
+        share: Option<f64>,
+    ) -> Traction {
         let entry = &chain.entry;
         let line = self.line_type(entry);
         // to the millimetre, as the original writes it
@@ -109,7 +118,11 @@ impl Catenary {
         let messenger = ends.map(|end| round(end.rope));
         let anchored = ends[0].anchored || ends[1].anchored;
         let mut power = &entry.power;
-        for insulator in entry.insulators.iter().filter(|insulator| !insulator.power.is_empty()) {
+        for insulator in entry
+            .insulators
+            .iter()
+            .filter(|insulator| !insulator.power.is_empty())
+        {
             if entry.point_of(&insulator.after).is_some_and(|point| point < span) {
                 power = &insulator.power;
             }
@@ -187,7 +200,10 @@ impl Catenary {
         let level = plan(ends[0], ends[1]);
         let length = ends[0].distance(ends[1]).max(1e-3);
         let gap = |middle: f64, half: f64| [middle - half * level / length, middle + half * level / length];
-        let insulator = entry.insulators.iter().find(|item| entry.point_of(&item.after) == Some(span));
+        let insulator = entry
+            .insulators
+            .iter()
+            .find(|item| entry.point_of(&item.after) == Some(span));
         if let Some(insulator) = insulator {
             let half = if insulator.ceramic { CERAMIC } else { RESIN };
             let margin = half[0].max(half[1]) / length;
@@ -206,7 +222,11 @@ impl Catenary {
                 continue;
             }
             let from = isolation.at.unwrap_or(OVERLAP[1]);
-            let t = clamp(from / length, (0.5 / length).min(0.5), (1.0 - 0.5 / length).max(0.5));
+            let t = clamp(
+                from / length,
+                (0.5 / length).min(0.5),
+                (1.0 - 0.5 / length).max(0.5),
+            );
             let middle = if end == 0 { 1.0 - t } else { t } * level;
             return Some([gap(middle, OVERLAP[0]); 2]);
         }

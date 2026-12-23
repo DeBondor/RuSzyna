@@ -262,7 +262,11 @@ impl Tables {
             let is_largest = |gap: f64| (gap - largest).abs() < 1e-6;
             let count = row.iter().filter(|gap| is_largest(**gap)).count();
             let part = (length - row.iter().sum::<f64>()) / count as f64;
-            return Some(row.iter().map(|gap| if is_largest(*gap) { gap + part } else { *gap }).collect());
+            return Some(
+                row.iter()
+                    .map(|gap| if is_largest(*gap) { gap + part } else { *gap })
+                    .collect(),
+            );
         }
         let below = rows.range(..span).next_back();
         let above = rows.range(span..).next();
@@ -305,7 +309,9 @@ struct TypeReader<'a> {
 
 impl<'a> TypeReader<'a> {
     fn new(lines: impl Iterator<Item = &'a str>, tables: &'a Tables) -> Self {
-        let pairs = lines.take(MOST_LINES).filter_map(|line| bare(line).split_once(':'));
+        let pairs = lines
+            .take(MOST_LINES)
+            .filter_map(|line| bare(line).split_once(':'));
         Self {
             values: pairs.map(|(key, value)| (key.trim(), value.trim())).collect(),
             tables,
@@ -386,7 +392,9 @@ impl<'a> TypeReader<'a> {
         if let Some(table) = self.value("hanger_table", true) {
             table.clone_into(&mut line.hangers);
             if !self.tables.knows(table) {
-                self.fail(format!("hanger table \"{table}\" isn't listed in traction_tables.txt"));
+                self.fail(format!(
+                    "hanger table \"{table}\" isn't listed in traction_tables.txt"
+                ));
             }
         }
         if self.good {
@@ -529,7 +537,10 @@ impl Types {
     /// The distances of the droppers in a span: from the axis of the support to the first one, between them, and from the last one
     /// to the other support.
     pub fn gaps(&self, table: &str, length: f64) -> Vec<f64> {
-        let gaps = self.tables.gaps(table, length).or_else(|| self.own.gaps(table, length));
+        let gaps = self
+            .tables
+            .gaps(table, length)
+            .or_else(|| self.own.gaps(table, length));
         gaps.unwrap_or_else(|| Rule { end: 2.0, most: 4.0 }.gaps(length))
     }
 }

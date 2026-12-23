@@ -40,7 +40,11 @@ fn draw_span(draw: &mut Mersenne, count: usize, chains: bool) -> SpanLoad {
     } else if draw.chance(5) {
         span.gap = Some([0.0, 1.0]);
     }
-    span.chain = if chains { draw.below(4).checked_sub(1) } else { None };
+    span.chain = if chains {
+        draw.below(4).checked_sub(1)
+    } else {
+        None
+    };
     span
 }
 
@@ -125,7 +129,13 @@ fn describe(wiring: &Wiring) -> String {
             feed.node,
             number(feed.voltage),
             number(feed.internal),
-            bits(&[state.open, state.locked, feed.conducting, feed.earth, feed.recuperation]),
+            bits(&[
+                state.open,
+                state.locked,
+                feed.conducting,
+                feed.earth,
+                feed.recuperation
+            ]),
             number(state.timer),
             state.trips
         );
@@ -148,7 +158,11 @@ fn describe(wiring: &Wiring) -> String {
             out,
             "island {}{}",
             signed(circuit.island(node)),
-            bits(&[circuit.is_powered(node), circuit.is_fed(node), circuit.is_earthed(node)])
+            bits(&[
+                circuit.is_powered(node),
+                circuit.is_fed(node),
+                circuit.is_earthed(node)
+            ])
         );
     }
     for [before, after] in &wiring.branches {
@@ -169,7 +183,9 @@ fn the_same_circuits_as_the_original() {
         let count = draw.below(13);
         let chains = draw.chance(50);
         let spans: Vec<_> = (0..count).map(|_| draw_span(&mut draw, count, chains)).collect();
-        let suppliers: Vec<_> = (0..draw.below(5)).map(|_| draw_supplier(&mut draw, count)).collect();
+        let suppliers: Vec<_> = (0..draw.below(5))
+            .map(|_| draw_supplier(&mut draw, count))
+            .collect();
         let bridges: Vec<_> = (0..draw.below(4))
             .rev()
             .map(|number| {
@@ -205,7 +221,11 @@ fn the_same_circuits_as_the_original() {
         }
         let wiring = wire(&spans, &suppliers, &bridges, Resistances::default(), &before);
         hash = fnv(&describe(&wiring), hash);
-        powered += wiring.branches.iter().filter(|branches| branches[0].is_some()).count();
+        powered += wiring
+            .branches
+            .iter()
+            .filter(|branches| branches[0].is_some())
+            .count();
         breakers += wiring.circuit.breakers().len();
     }
     assert!(powered > 3000 && breakers > 1000);

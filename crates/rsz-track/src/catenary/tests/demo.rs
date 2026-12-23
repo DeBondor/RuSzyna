@@ -72,12 +72,26 @@ impl Demo {
             // anchor is higher
             let opens = chain > 0 && support < first + COMMON;
             let closes = chain + 1 < chains && support + COMMON > last;
-            let shift = if opens { 0.2 } else if closes { -0.2 } else { 0.0 };
+            let shift = if opens {
+                0.2
+            } else if closes {
+                -0.2
+            } else {
+                0.0
+            };
             let ends = (opens && support == first) || (closes && support == last);
             let raised = if ends { 0.5 } else { 0.0 };
-            let zigzag = if opens || closes { 0.0 } else { [0.2, -0.2][support % 2] };
+            let zigzag = if opens || closes {
+                0.0
+            } else {
+                [0.2, -0.2][support % 2]
+            };
             // to the pole or away from it
-            let card = if zigzag * side > 0.0 || side * shift > 0.0 { 1113 } else { 1124 };
+            let card = if zigzag * side > 0.0 || side * shift > 0.0 {
+                1113
+            } else {
+                1124
+            };
             let along = z + 2.0 * shift;
             let _ = write!(
                 out,
@@ -89,7 +103,11 @@ impl Demo {
             if shift != 0.0 {
                 let _ = write!(out, " spread {pole} 0 {along:.3}");
             }
-            out.push_str(if opens { " shared_pole endsuspension\n" } else { " endsuspension\n" });
+            out.push_str(if opens {
+                " shared_pole endsuspension\n"
+            } else {
+                " endsuspension\n"
+            });
         }
         for (end, support) in [("a", first.checked_sub(1)), ("b", Some(last + 1))] {
             let z = support.map_or(-SPAN, |support| support as f64 * SPAN);

@@ -74,11 +74,15 @@ impl Line {
                         at: DVec3::new(x, y, z) + offset,
                         ..LinePoint::default()
                     };
-                    let is = |word: Option<&str>, key: &str| word.is_some_and(|word| word.eq_ignore_ascii_case(key));
+                    let is = |word: Option<&str>, key: &str| {
+                        word.is_some_and(|word| word.eq_ignore_ascii_case(key))
+                    };
                     let mut word = words.next_kept();
                     if is(word, "pole") {
                         let pole = words.next_kept();
-                        point.pole = pole.ok_or_else(|| format!("the pole of point {count} is missing"))?.to_owned();
+                        point.pole = pole
+                            .ok_or_else(|| format!("the pole of point {count} is missing"))?
+                            .to_owned();
                         word = words.next_kept();
                     }
                     if is(word, "anchor") {
@@ -116,8 +120,16 @@ impl Line {
         let code = words.next_kept().ok_or("the code of the conductor is missing")?;
         code.clone_into(&mut wire.code);
         let code = shown(code);
-        const KEYS: [&str; 8] =
-            ["diameter", "mass", "cores", "section", "modulus", "expansion", "stress", "temperature"];
+        const KEYS: [&str; 8] = [
+            "diameter",
+            "mass",
+            "cores",
+            "section",
+            "modulus",
+            "expansion",
+            "stress",
+            "temperature",
+        ];
         let mut given = 0_u32;
         let mut next = words.next_kept();
         while let Some(word) = next {
@@ -133,7 +145,13 @@ impl Line {
                 "diameter" => wire.diameter = value * 0.001,
                 "mass" => wire.mass = value * 0.001,
                 // 2.5 cores aren't rounded to a conductor
-                "cores" => wire.cores = if value == value.floor() { value.clamp(0.0, 1e6) as u32 } else { 0 },
+                "cores" => {
+                    wire.cores = if value == value.floor() {
+                        value.clamp(0.0, 1e6) as u32
+                    } else {
+                        0
+                    }
+                }
                 "section" => wire.area = value * 1.0e-6,
                 "modulus" => wire.modulus = value * 1.0e6,
                 "expansion" => wire.expansion = value,
@@ -164,8 +182,12 @@ impl Line {
         let mut stresses = Vec::with_capacity(count);
         while stresses.len() < count {
             let first = stresses.len();
-            let last = (first + 1..count).find(|point| points[*point].anchor).unwrap_or(count);
-            let lengths = points[first..=last].windows(2).map(|two| level(two[0].at, two[1].at));
+            let last = (first + 1..count)
+                .find(|point| points[*point].anchor)
+                .unwrap_or(count);
+            let lengths = points[first..=last]
+                .windows(2)
+                .map(|two| level(two[0].at, two[1].at));
             let lengths: Vec<f64> = lengths.filter(|length| *length >= SHORTEST).collect();
             let stress = ruling_span(&lengths).map(|ruling| stress_at(&self.wire, ruling, temperature, load));
             stresses.resize(last, stress.unwrap_or(0.0));
@@ -185,7 +207,9 @@ impl Line {
         }
         let way = DVec3::new(end.x - start.x, 0.0, end.z - start.z) / length;
         let curve = span_curve(length, end.y - start.y, parameter, samples);
-        let points = curve.into_iter().map(|point| start + way * point.along + DVec3::Y * point.up);
+        let points = curve
+            .into_iter()
+            .map(|point| start + way * point.along + DVec3::Y * point.up);
         points.collect()
     }
 
@@ -322,12 +346,24 @@ impl PowerLines {
     }
 
     /// The conductor of a span of a line as a tube against an origin.
-    pub fn span_shape(&self, line: usize, span: usize, stress: f64, origin: DVec3, detail: Detail) -> Vec<Shape> {
+    pub fn span_shape(
+        &self,
+        line: usize,
+        span: usize,
+        stress: f64,
+        origin: DVec3,
+        detail: Detail,
+    ) -> Vec<Shape> {
         let line = &self.lines[line].what;
         let mut builder = Builder::new(origin);
         let points = line.curve(span, stress, 1.0, detail.sides(24, 12, 8));
         let sides = detail.sides(8, 4, 3);
-        builder.rope(Material::Painted(line.colour), &points, 0.5 * line.wire.diameter, sides);
+        builder.rope(
+            Material::Painted(line.colour),
+            &points,
+            0.5 * line.wire.diameter,
+            sides,
+        );
         builder.finish()
     }
 
