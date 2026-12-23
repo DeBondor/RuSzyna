@@ -158,7 +158,13 @@ pub struct CloudLayer {
 impl CloudLayer {
     /// A layer of the typical depth and density of its genus.
     pub fn typical(genus: Genus, coverage: f32, base: f32) -> Self {
-        Self { genus, coverage, base, top: base + genus.look().thickness, density: 1.0 }
+        Self {
+            genus,
+            coverage,
+            base,
+            top: base + genus.look().thickness,
+            density: 1.0,
+        }
     }
 }
 
@@ -169,7 +175,13 @@ pub fn clouds_from_overcast(overcast: f32) -> Vec<CloudLayer> {
     let sky = min(overcast, 1.0);
     let mut clouds = Vec::new();
     let mut add = |genus, coverage, base, top, density| {
-        clouds.push(CloudLayer { genus, coverage, base, top, density });
+        clouds.push(CloudLayer {
+            genus,
+            coverage,
+            base,
+            top,
+            density,
+        });
     };
     // the high veil is there on most days, hidden once the low clouds close up
     if sky < 0.95 {
@@ -177,9 +189,21 @@ pub fn clouds_from_overcast(overcast: f32) -> Vec<CloudLayer> {
     }
     if sky <= 0.5 {
         // fair weather cumulus, growing taller with the cover
-        add(Genus::Cumulus, max(0.05, sky * 0.9), 1200.0, 2000.0 + 1600.0 * sky, 1.0);
+        add(
+            Genus::Cumulus,
+            max(0.05, sky * 0.9),
+            1200.0,
+            2000.0 + 1600.0 * sky,
+            1.0,
+        );
     } else if sky < 0.9 {
-        add(Genus::Stratocumulus, 0.45 + (sky - 0.5) * 1.2, 1000.0, 1700.0, 1.0);
+        add(
+            Genus::Stratocumulus,
+            0.45 + (sky - 0.5) * 1.2,
+            1000.0,
+            1700.0,
+            1.0,
+        );
         add(Genus::Altocumulus, 0.3, 3600.0, 4000.0, 1.0);
     } else if overcast <= 1.0 {
         add(Genus::Stratocumulus, 0.95 + (sky - 0.9) * 0.5, 700.0, 1500.0, 1.0);
@@ -187,9 +211,21 @@ pub fn clouds_from_overcast(overcast: f32) -> Vec<CloudLayer> {
     } else {
         // rain or snow: a thick, low sheet, lower and denser the heavier it falls, with storms in the heaviest
         let precipitation = overcast - 1.0;
-        add(Genus::Nimbostratus, 1.0, 600.0 - 300.0 * precipitation, 3500.0, 1.0 + 0.5 * precipitation);
+        add(
+            Genus::Nimbostratus,
+            1.0,
+            600.0 - 300.0 * precipitation,
+            3500.0,
+            1.0 + 0.5 * precipitation,
+        );
         if precipitation > 0.6 {
-            add(Genus::Cumulonimbus, 0.3 * (precipitation - 0.6) / 0.4, 600.0, 9000.0, 1.0);
+            add(
+                Genus::Cumulonimbus,
+                0.3 * (precipitation - 0.6) / 0.4,
+                600.0,
+                9000.0,
+                1.0,
+            );
         }
     }
     clouds
@@ -204,7 +240,10 @@ mod tests {
     fn a_genus_goes_by_its_name_and_its_abbreviation() {
         for genus in Genus::ALL {
             assert_eq!(Genus::from_name(genus.look().name), Some(genus));
-            assert_eq!(Genus::from_name(&genus.look().abbreviation.to_uppercase()), Some(genus));
+            assert_eq!(
+                Genus::from_name(&genus.look().abbreviation.to_uppercase()),
+                Some(genus)
+            );
         }
         assert_eq!(Genus::from_name("ToweringCumulus"), Some(Genus::ToweringCumulus));
         assert_eq!(Genus::from_name("fluff"), None);
@@ -212,9 +251,17 @@ mod tests {
 
     #[test]
     fn the_sky_closes_up_with_the_overcast() {
-        let genera = |overcast| clouds_from_overcast(overcast).iter().map(|l| l.genus).collect::<Vec<_>>();
+        let genera = |overcast| {
+            clouds_from_overcast(overcast)
+                .iter()
+                .map(|l| l.genus)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(genera(0.0), [Genus::Cirrus, Genus::Cumulus]);
-        assert_eq!(genera(0.7), [Genus::Cirrus, Genus::Stratocumulus, Genus::Altocumulus]);
+        assert_eq!(
+            genera(0.7),
+            [Genus::Cirrus, Genus::Stratocumulus, Genus::Altocumulus]
+        );
         assert_eq!(genera(1.0), [Genus::Stratocumulus, Genus::Altostratus]);
         assert_eq!(genera(1.4), [Genus::Nimbostratus]);
         let storm = clouds_from_overcast(7.0);

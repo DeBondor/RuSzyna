@@ -19,11 +19,19 @@ fn after(weather: &SurfaceWeather, hours: f64) -> SnowCover {
 
 fn air(temperature: f32) -> SurfaceWeather {
     let humidity = SurfaceWeather::default().humidity;
-    SurfaceWeather { temperature, wet_bulb: wet_bulb(temperature, humidity), ..SurfaceWeather::default() }
+    SurfaceWeather {
+        temperature,
+        wet_bulb: wet_bulb(temperature, humidity),
+        ..SurfaceWeather::default()
+    }
 }
 
 fn frost(snowfall: f32, x: f32, z: f32) -> SurfaceWeather {
-    SurfaceWeather { snowfall, wind: Vec2::new(x, z), ..air(-5.0) }
+    SurfaceWeather {
+        snowfall,
+        wind: Vec2::new(x, z),
+        ..air(-5.0)
+    }
 }
 
 fn lying(depth: f32, drift: f32, x: f32, z: f32, fresh: f32) -> SnowCover {
@@ -66,7 +74,10 @@ fn new_snow_falling_in_a_calm_evens_the_drifts_out() {
 fn a_thaw_melts_the_snow_and_wets_it_and_a_frost_lets_it_be() {
     let mut thaw = lying(0.2, 0.0, 0.0, 1.0, 0.0);
     run(&mut thaw, &air(5.0), 24.0);
-    assert!((0.05..0.2).contains(&thaw.depth) && thaw.wetness > 0.9, "{thaw:?}");
+    assert!(
+        (0.05..0.2).contains(&thaw.depth) && thaw.wetness > 0.9,
+        "{thaw:?}"
+    );
 
     let mut cold = lying(0.2, 0.0, 0.0, 1.0, 0.0);
     run(&mut cold, &frost(0.0, 0.0, 0.0), 24.0);
@@ -90,9 +101,19 @@ fn wet_snow_in_a_wind_sticks_to_the_faces_turned_to_it() {
 
 #[test]
 fn freezing_rain_glazes_the_wires_and_a_thaw_takes_the_ice_off() {
-    let mut snow = after(&SurfaceWeather { rainfall: 1.0, ..air(-2.0) }, 3.0);
+    let mut snow = after(
+        &SurfaceWeather {
+            rainfall: 1.0,
+            ..air(-2.0)
+        },
+        3.0,
+    );
     // about 1.3 mm an hour, less what sublimates
-    assert!((0.003..0.005).contains(&snow.wire_ice_total()), "{}", snow.wire_ice_total());
+    assert!(
+        (0.003..0.005).contains(&snow.wire_ice_total()),
+        "{}",
+        snow.wire_ice_total()
+    );
     approx(snow.wire_ice_density(), 900.0);
     assert!(snow.wire_ice_for_contact().glaze > 0.003);
     run(&mut snow, &air(4.0), 2.0);
@@ -102,7 +123,10 @@ fn freezing_rain_glazes_the_wires_and_a_thaw_takes_the_ice_off() {
 #[test]
 fn the_time_of_the_snow_can_go_faster_than_the_simulation() {
     let slow = after(&frost(1.0, 0.0, 0.0), 1.0);
-    let mut fast = SnowCover { time_scale: 60.0, ..SnowCover::default() };
+    let mut fast = SnowCover {
+        time_scale: 60.0,
+        ..SnowCover::default()
+    };
     fast.step(60.0, &frost(1.0, 0.0, 0.0));
     approx_eps(fast.depth.into(), slow.depth.into(), 0.02);
     fast.set(0.5, 0.7, Vec2::new(5.0, 0.0), 0.4, -1.0);
@@ -121,7 +145,14 @@ fn dry_air_takes_the_snow_off_the_windward_faces_sooner_than_moist_air() {
     };
     let left = |humidity| {
         let mut snow = after(&sticking, 2.0);
-        run(&mut snow, &SurfaceWeather { humidity, ..frost(0.0, 0.0, 6.0) }, 12.0);
+        run(
+            &mut snow,
+            &SurfaceWeather {
+                humidity,
+                ..frost(0.0, 0.0, 6.0)
+            },
+            12.0,
+        );
         snow.plaster
     };
     assert!(left(0.4) < left(0.98) * 0.8);
@@ -166,8 +197,17 @@ fn a_freezing_fog_lays_hard_rime_in_a_wind_and_the_soft_one_in_a_calm() {
 
 #[test]
 fn a_kind_of_ice_left_out_does_not_grow() {
-    let mut snow =
-        SnowCover { wire_ice_kinds: [false, true, true, true], ..SnowCover::default() };
-    run(&mut snow, &SurfaceWeather { rainfall: 1.0, ..air(-2.0) }, 3.0);
+    let mut snow = SnowCover {
+        wire_ice_kinds: [false, true, true, true],
+        ..SnowCover::default()
+    };
+    run(
+        &mut snow,
+        &SurfaceWeather {
+            rainfall: 1.0,
+            ..air(-2.0)
+        },
+        3.0,
+    );
     assert_eq!(snow.wire_ice_total(), 0.0);
 }

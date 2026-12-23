@@ -16,11 +16,18 @@ pub fn write(conditions: &Conditions, air_temperature: f32) -> String {
     let mut report = String::new();
     wind(&mut report, conditions);
     let fogged = conditions.groundfog_thickness > 0.0;
-    let visibility = if fogged { conditions.groundfog_visibility } else { conditions.visibility };
+    let visibility = if fogged {
+        conditions.groundfog_visibility
+    } else {
+        conditions.visibility
+    };
     if visibility >= 10000.0 {
         report.push_str("9999");
     } else {
-        add(&mut report, format_args!("{:0>4}", ((visibility / 50.0).round() * 50.0) as i32));
+        add(
+            &mut report,
+            format_args!("{:0>4}", ((visibility / 50.0).round() * 50.0) as i32),
+        );
     }
     if conditions.precipitation_intensity > 0.0 && conditions.precipitation != Precipitation::None {
         precipitation(&mut report, conditions, air_temperature);
@@ -73,7 +80,10 @@ fn precipitation(report: &mut String, conditions: &Conditions, air_temperature: 
         kind => Some(kind == Precipitation::Rain),
     };
     let wet_bulb = conditions.dew_point.map(|dew_point| {
-        psychrometry::wet_bulb(air_temperature, psychrometry::relative_humidity(air_temperature, dew_point))
+        psychrometry::wet_bulb(
+            air_temperature,
+            psychrometry::relative_humidity(air_temperature, dew_point),
+        )
     });
     let kind = match psychrometry::falling_kind(air_temperature, wet_bulb, rain) {
         Falling::FreezingRain => "FZRA",
@@ -87,7 +97,7 @@ fn precipitation(report: &mut String, conditions: &Conditions, air_temperature: 
 /// The layers of the clouds; "no significant clouds" without them.
 fn clouds(report: &mut String, conditions: &Conditions) {
     let mut any = false;
-    for layer in conditions.clouds.iter().filter(|layer| !(layer.coverage < 0.03)) {
+    for layer in conditions.clouds.iter().filter(|layer| layer.coverage >= 0.03) {
         let amount = match layer.coverage {
             few if few <= 0.25 => "FEW",
             scattered if scattered <= 0.5 => "SCT",
@@ -109,10 +119,15 @@ fn clouds(report: &mut String, conditions: &Conditions) {
 }
 
 fn temperature(report: &mut String, conditions: &Conditions) {
-    let Some(temperature) = conditions.temperature else { return };
+    let Some(temperature) = conditions.temperature else {
+        return;
+    };
     let degrees = |report: &mut String, value: f32| {
         let value = value.round() as i32;
-        add(report, format_args!("{}{:0>2}", if value < 0 { "M" } else { "" }, value.unsigned_abs()));
+        add(
+            report,
+            format_args!("{}{:0>2}", if value < 0 { "M" } else { "" }, value.unsigned_abs()),
+        );
     };
     report.push(' ');
     degrees(report, temperature);

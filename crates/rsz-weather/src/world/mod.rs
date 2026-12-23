@@ -12,6 +12,8 @@ mod setup;
 mod snapshot;
 mod view;
 
+use std::sync::OnceLock;
+
 use rsz_core::Rng;
 use rsz_core::glam::{DVec2, Vec2};
 use rsz_dynamics::weather::{Railhead, Settings, adhesion_factor};
@@ -26,7 +28,9 @@ use crate::change;
 use crate::climate::Stations;
 use crate::clock::Clock;
 use crate::clouds::clouds_from_overcast;
-use crate::conditions::{Conditions, Place, Precipitation, fog_range_from_visibility, visibility_from_fog_range};
+use crate::conditions::{
+    Conditions, Place, Precipitation, fog_range_from_visibility, visibility_from_fog_range,
+};
 use crate::num::{clamp, max, min, unit};
 use crate::psychrometry::{self, Falling};
 use crate::rails::{self, RailSurface};
@@ -53,9 +57,8 @@ const CLOUDS_PERIOD: f64 = 1024.0 * 1024.0;
 pub struct World {
     state: State,
     stations: Stations,
-    /// Worked out of the state.
-    light: Light,
-    dome: Dome,
+    /// Worked out of the state when somebody asks: it takes a tenth of a millisecond.
+    sky: OnceLock<(Light, Dome)>,
 }
 
 impl World {
@@ -86,14 +89,20 @@ impl World {
             temperature: setup.temperature,
             cloud_offset: DVec2::ZERO,
             wind: Wind::new(&mut wind_draws),
-            snow: SnowCover { wire_ice_kinds: setup.wire_ice_kinds(), ..SnowCover::default() },
+            snow: SnowCover {
+                wire_ice_kinds: setup.wire_ice_kinds(),
+                ..SnowCover::default()
+            },
             rails: RailSurface::default(),
             sky: SkyMoment::default(),
             draws: draws.clone(),
             wind_draws,
         };
-        let light = Light::dark();
-        let mut world = Self { state, stations, light, dome: Dome::default() };
+        let mut world = Self {
+            state,
+            stations,
+            sky: OnceLock::new(),
+        };
         world.start_atmosphere(setup.atmosphere.as_ref(), &mut draws);
         world.state.draws = draws;
         let faults = world.start_weather(setup);
@@ -107,7 +116,7 @@ impl World {
 
     /// `seconds` later, in whole steps; what is left is kept for the next time. A time which is none does nothing.
     pub fn advance(&mut self, seconds: f64) {
-        if !(seconds > 0.0) {
+        if seconds.is_nan() || seconds <= 0.0 {
             return;
         }
         self.state.pending += seconds.min(LONGEST_ADVANCE);
@@ -166,7 +175,8 @@ impl World {
         state.time += dt;
         let offset = state.cloud_offset + velocity * dt;
         state.cloud_offset = offset - (offset / CLOUDS_PERIOD).floor() * CLOUDS_PERIOD;
-        if let (Some(lowest), Some(highest)) = (state.current.temperature_min, state.current.temperature_max) {
+        if let (Some(lowest), Some(highest)) = (state.current.temperature_min, state.current.temperature_max)
+        {
             let (hour, minute, second) = state.clock.time();
             let hour = f32::from(hour) + f32::from(minute) / 60.0 + f32::from(second) / 3600.0;
             state.temperature = psychrometry::diurnal_temperature(lowest, highest, hour);
@@ -184,7 +194,9 @@ impl World {
 
     fn blow(&mut self, dt: f64) {
         let state = &mut self.state;
-        state.wind.step(dt as f32, &state.current.wind, &mut state.wind_draws);
+        state
+            .wind
+            .step(dt as f32, &state.current.wind, &mut state.wind_draws);
     }
 
     /// The light of the sky at this moment. The moment is kept in the state, so that a machine which gets the state has the
@@ -196,15 +208,24 @@ impl World {
             overcast: self.state.overcast,
             described: self.described_look(),
         };
-        self.light_up();
+        self.sky = OnceLock::new();
     }
 
-    fn light_up(&mut self) {
-        let SkyMoment { clock, temperature, overcast, described } = self.state.sky;
+    fn sky(&self) -> &(Light, Dome) {
+        self.sky.get_or_init(|| self.light_up())
+    }
+
+    fn light_up(&self) -> (Light, Dome) {
+        let SkyMoment {
+            clock,
+            temperature,
+            overcast,
+            described,
+        } = self.state.sky;
         let sun = Sun::at(&clock, self.state.observer, temperature);
         let moon = Moon::at(&clock, self.state.observer, temperature);
-        self.dome = Dome::new(sun.direction, sun.height, overcast);
-        self.light = Light::new(&sun, &moon, &self.dome, overcast, described);
+        let dome = Dome::new(sun.direction, sun.height, overcast);
+        (Light::new(&sun, &moon, &dome, overcast, described), dome)
     }
 
     /// The clouds and what falls made of the old overcast.
@@ -240,7 +261,11 @@ impl World {
             } else {
                 weather.visibility
             };
-            state.fog_range = clamp(fog_range_from_visibility(visibility, state.overcast), 10.0, 50000.0);
+            state.fog_range = clamp(
+                fog_range_from_visibility(visibility, state.overcast),
+                10.0,
+                50000.0,
+            );
         }
     }
 
@@ -261,18 +286,29 @@ impl World {
 
     /// How long the change of the weather still takes \[s\]; 0 when there is none.
     pub fn change_left(&self) -> f64 {
-        self.state.change.as_ref().map_or(0.0, |change| (f64::from(change.seconds) - change.done).max(0.0))
+        self.state
+            .change
+            .as_ref()
+            .map_or(0.0, |change| (f64::from(change.seconds) - change.done).max(0.0))
     }
 
     /// The temperature of the air \[degrees C\], within -90 to 60.
     pub fn temperature(&self) -> f32 {
         let temperature = self.state.temperature;
-        if temperature.is_finite() { clamp(temperature, -90.0, 60.0) } else { 15.0 }
+        if temperature.is_finite() {
+            clamp(temperature, -90.0, 60.0)
+        } else {
+            15.0
+        }
     }
 
     /// The dew point the weather gives, within the same limits.
     fn described_dew_point(&self) -> Option<f32> {
-        self.state.current.dew_point.filter(|dew| dew.is_finite()).map(|dew| clamp(dew, -90.0, 60.0))
+        self.state
+            .current
+            .dew_point
+            .filter(|dew| dew.is_finite())
+            .map(|dew| clamp(dew, -90.0, 60.0))
     }
 
     /// The relative humidity of the air, 0..1: of the dew point of the weather, or what such a weather is likely to have.
@@ -384,12 +420,12 @@ impl World {
 
     /// The light in the open. `level` is what the lamps and the drivers go by.
     pub fn light(&self) -> &Light {
-        &self.light
+        &self.sky().0
     }
 
     /// The mean colours of the sky.
     pub fn dome(&self) -> &Dome {
-        &self.dome
+        &self.sky().1
     }
 
     /// The place the sky is looked at from.
@@ -427,7 +463,11 @@ impl World {
     pub fn friction(&self, settings: &Settings) -> f32 {
         if settings.enabled && settings.adhesion {
             let factor = adhesion_factor(settings, self.railhead(), 0.0, None);
-            return if factor > 0.98 { 1.0 } else { clamp(factor as f32, 0.5, 1.0) };
+            return if factor > 0.98 {
+                1.0
+            } else {
+                clamp(factor as f32, 0.5, 1.0)
+            };
         }
         match self.falling() {
             Falling::Nothing => 1.0,

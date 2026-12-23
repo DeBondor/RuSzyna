@@ -36,7 +36,10 @@ impl Stations {
 
     /// The table built in ([`normals`]).
     pub fn builtin() -> Self {
-        Self { list: normals::stations(), stand_in: normals::stand_in() }
+        Self {
+            list: normals::stations(),
+            stand_in: normals::stand_in(),
+        }
     }
 
     /// Reads a table from a text: `station <name> <latitude> <longitude> <elevation>`, and after it for that station
@@ -52,9 +55,13 @@ impl Stations {
                 diagnostics.report(Severity::Warning, Location::new(file, row), message);
             };
             let mut words = line.split_ascii_whitespace();
-            let Some(keyword) = words.next().filter(|word| !word.starts_with('#')) else { continue };
+            let Some(keyword) = words.next().filter(|word| !word.starts_with('#')) else {
+                continue;
+            };
             if keyword == "station" && list.len() >= MOST_STATIONS {
-                fault(format!("more than {MOST_STATIONS} stations, the rest is left out"));
+                fault(format!(
+                    "more than {MOST_STATIONS} stations, the rest is left out"
+                ));
                 break;
             }
             match (keyword, list.last_mut()) {
@@ -94,7 +101,7 @@ impl Stations {
     pub fn nearest(&self, place: Place, reach: f32) -> &Station {
         let mut best = &self.stand_in;
         let mut best_distance = reach;
-        for station in self.list.iter().filter(|station| !(station.elevation > SUMMIT)) {
+        for station in self.list.iter().filter(|station| station.elevation <= SUMMIT) {
             // km, flat enough over a country
             let north = (station.latitude - place.latitude) * 111.2;
             let east = (station.longitude - place.longitude) * 111.2 * cos(place.latitude.to_radians());
@@ -123,7 +130,13 @@ fn numbers<'a, const N: usize>(mut words: impl Iterator<Item = &'a str>) -> Opti
 fn read_station<'a>(mut words: impl Iterator<Item = &'a str>, stand_in: &Station) -> Option<Station> {
     let name = words.next()?.to_owned();
     let [latitude, longitude, elevation] = numbers(words)?;
-    Some(Station { name, latitude, longitude, elevation, ..stand_in.clone() })
+    Some(Station {
+        name,
+        latitude,
+        longitude,
+        elevation,
+        ..stand_in.clone()
+    })
 }
 
 fn read_month<'a>(mut words: impl Iterator<Item = &'a str>, station: &mut Station) -> Option<()> {
@@ -135,7 +148,9 @@ fn read_month<'a>(mut words: impl Iterator<Item = &'a str>, station: &mut Statio
 
 fn read_rose<'a>(mut words: impl Iterator<Item = &'a str>, station: &mut Station) -> Option<()> {
     let season = words.next()?;
-    let index = ["winter", "spring", "summer", "autumn"].iter().position(|name| *name == season)?;
+    let index = ["winter", "spring", "summer", "autumn"]
+        .iter()
+        .position(|name| *name == season)?;
     *station.roses.get_mut(index)? = numbers(words)?;
     Some(())
 }

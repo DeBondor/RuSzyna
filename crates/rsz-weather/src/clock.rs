@@ -110,8 +110,15 @@ impl Date {
         let year = year.clamp(*Self::YEARS.start(), *Self::YEARS.end());
         let leap = is_leap(year);
         let number = year_day.clamp(1, 365 + u16::from(leap));
-        let month = (1..=12).rev().find(|month| days_before(*month, leap) < number).unwrap_or(1);
-        Self { year, month, day: (number - days_before(month, leap)) as u8 }
+        let month = (1..=12)
+            .rev()
+            .find(|month| days_before(*month, leap) < number)
+            .unwrap_or(1);
+        Self {
+            year,
+            month,
+            day: (number - days_before(month, leap)) as u8,
+        }
     }
 
     /// Its number in the year, 1 for 1 January.
@@ -145,21 +152,38 @@ impl Date {
     /// October, 1 in the rest of the year. The rule of today, whatever the year, as the original has it.
     pub fn zone(self) -> i8 {
         let last_sunday = |month| {
-            let last = Date { year: self.year, month, day: 31 }.number();
+            let last = Date {
+                year: self.year,
+                month,
+                day: 31,
+            }
+            .number();
             // 1 January 1970 was a Thursday
             last - (last + 4).rem_euclid(7)
         };
-        if (last_sunday(3)..last_sunday(10)).contains(&self.number()) { 2 } else { 1 }
+        if (last_sunday(3)..last_sunday(10)).contains(&self.number()) {
+            2
+        } else {
+            1
+        }
     }
 }
 
 impl Clock {
     /// A date and a time of it \[s since midnight\], in the zone of Poland; the time wraps round within the day.
     pub fn new(date: Date, seconds: f64) -> Self {
-        let seconds = if seconds.is_finite() { seconds.rem_euclid(DAY) } else { 0.0 };
+        let seconds = if seconds.is_finite() {
+            seconds.rem_euclid(DAY)
+        } else {
+            0.0
+        };
         // a tiny negative time wraps to the very end, which rounding makes the next day
         let seconds = if seconds >= DAY { 0.0 } else { seconds };
-        Self { day: date.number(), seconds, zone: date.zone() }
+        Self {
+            day: date.number(),
+            seconds,
+            zone: date.zone(),
+        }
     }
 
     /// The date.
@@ -212,7 +236,7 @@ impl Clock {
     pub(crate) fn is_sound(&self) -> bool {
         (0.0..DAY).contains(&self.seconds)
             && (-12..=14).contains(&self.zone)
-            && (-141_000..=2_932_000).contains(&self.day)
+            && (-142_000..=3_000_000).contains(&self.day)
     }
 
     /// The number of days the orbits of the sun and the moon are counted in: from 31 December 1999, 0 h universal time.
@@ -248,6 +272,17 @@ mod tests {
     }
 
     #[test]
+    fn every_day_a_date_can_have_is_sound() {
+        for day in [date(1583, 1, 1), date(9999, 12, 31)] {
+            let mut clock = Clock::new(day, 86399.0);
+            assert!(clock.is_sound() && clock.date() == day);
+            // a drive goes on over the end of the calendar
+            clock.advance(7.0 * DAY);
+            assert!(clock.is_sound());
+        }
+    }
+
+    #[test]
     fn the_day_of_the_year_goes_there_and_back() {
         for year in [2023, 2024] {
             for number in 1..=365 {
@@ -280,7 +315,13 @@ mod tests {
         assert_eq!(date(2023, 1, 20).year_day(), 20);
         let seasons = [65, 66, 158, 159, 252, 253, 341, 342].map(Season::of);
         use Season::{Autumn, Spring, Summer, Winter};
-        assert_eq!(seasons, [Winter, Spring, Spring, Summer, Summer, Autumn, Autumn, Winter]);
-        assert_eq!([31, 32, 350, 200].map(Season::without_winter), [Autumn, Spring, Autumn, Summer]);
+        assert_eq!(
+            seasons,
+            [Winter, Spring, Spring, Summer, Summer, Autumn, Autumn, Winter]
+        );
+        assert_eq!(
+            [31, 32, 350, 200].map(Season::without_winter),
+            [Autumn, Spring, Autumn, Summer]
+        );
     }
 }

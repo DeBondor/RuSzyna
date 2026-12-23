@@ -100,7 +100,11 @@ pub enum CommandError {
 }
 
 fn number(value: f32) -> Result<f32, CommandError> {
-    if value.is_finite() { Ok(value) } else { Err(CommandError::NoNumber) }
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(CommandError::NoNumber)
+    }
 }
 
 impl World {
@@ -111,7 +115,11 @@ impl World {
     pub fn apply(&mut self, command: &Command) -> Result<Vec<Fault>, CommandError> {
         let mut faults = Vec::new();
         match command {
-            Command::Weather { conditions, seconds, keep_place } => {
+            Command::Weather {
+                conditions,
+                seconds,
+                keep_place,
+            } => {
                 let mut conditions = conditions.clone();
                 if *keep_place {
                     conditions.place = self.state.target.place;
@@ -135,8 +143,18 @@ impl World {
                 }
                 self.state.temperature = temperature;
             }
-            Command::Snow { depth, drift, fresh, tracks } => {
-                let numbers = [number(*depth)?, number(*drift)?, number(*fresh)?, number(*tracks)?];
+            Command::Snow {
+                depth,
+                drift,
+                fresh,
+                tracks,
+            } => {
+                let numbers = [
+                    number(*depth)?,
+                    number(*drift)?,
+                    number(*fresh)?,
+                    number(*tracks)?,
+                ];
                 self.set_snow(numbers);
             }
             Command::SnowSpeed(scale) => self.state.snow.time_scale = clamp(number(*scale)?, 0.0, 600.0),
@@ -196,9 +214,17 @@ impl World {
         state.target.normalize();
         state.temperature = state.target.temperature.unwrap_or(state.temperature);
         (state.described_clouds, state.described_fog) = (true, true);
-        let seconds = if seconds.is_finite() { clamp(seconds, 0.0, LONGEST_CHANGE) } else { 0.0 };
+        let seconds = if seconds.is_finite() {
+            clamp(seconds, 0.0, LONGEST_CHANGE)
+        } else {
+            0.0
+        };
         state.change = if seconds > 0.0 {
-            Some(Change { from: state.current.clone(), seconds, done: 0.0 })
+            Some(Change {
+                from: state.current.clone(),
+                seconds,
+                done: 0.0,
+            })
         } else {
             state.current.clone_from(&state.target);
             None
@@ -209,16 +235,24 @@ impl World {
 
     /// Lays the snow a weather comes with, once; a later change of the weather keeps the snow as it lies then.
     pub(super) fn lay_snow(&mut self) {
-        let Some(depth) = self.state.target.snow.depth.take() else { return };
+        let Some(depth) = self.state.target.snow.depth.take() else {
+            return;
+        };
         self.state.current.snow.depth = None;
         let wind = self.ground_wind();
         let snow = self.state.target.snow;
-        self.state.snow.set(depth, snow.drift, wind, snow.fresh, snow.tracks);
+        self.state
+            .snow
+            .set(depth, snow.drift, wind, snow.fresh, snow.tracks);
     }
 
     fn set_snow(&mut self, [depth, drift, fresh, tracks]: [f32; 4]) {
         let wind = self.ground_wind();
-        let made_by = if speed(wind) > 0.5 { wind } else { self.state.snow.drift_wind };
+        let made_by = if speed(wind) > 0.5 {
+            wind
+        } else {
+            self.state.snow.drift_wind
+        };
         self.state.snow.set(depth, drift, made_by, fresh, tracks);
     }
 

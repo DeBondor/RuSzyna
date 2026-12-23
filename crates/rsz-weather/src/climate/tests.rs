@@ -76,7 +76,12 @@ fn a_january_blizzard_is_snow_in_a_gale_over_deep_drifting_snow() {
 fn a_july_storm_is_a_hot_day_with_heavy_rain_and_gusts() {
     let weather = make(&middle(), 7, Kind::Storm, 3);
     assert!(weather.temperature_max.unwrap() > 22.0);
-    assert!(weather.clouds.iter().any(|layer| layer.genus == Genus::Cumulonimbus));
+    assert!(
+        weather
+            .clouds
+            .iter()
+            .any(|layer| layer.genus == Genus::Cumulonimbus)
+    );
     assert_eq!(falls(&weather), Falling::Rain);
     assert!(weather.wind.gust > 2.0 * weather.wind.speed);
     assert_eq!(weather.snow.depth, Some(0.0));
@@ -109,7 +114,9 @@ fn the_same_seed_makes_the_same_day() {
     assert_eq!(day(42), day(42));
     assert_ne!(day(42).temperature_min, day(43).temperature_min);
     // the wind of the typical days comes mostly from the west and the south-west, as the rose has it
-    let westerly = (1..=400).filter(|seed| (200.0..295.0).contains(&day(*seed).wind.direction)).count();
+    let westerly = (1..=400)
+        .filter(|seed| (200.0..295.0).contains(&day(*seed).wind.direction))
+        .count();
     assert!((121..280).contains(&westerly), "{westerly}");
 }
 
@@ -144,7 +151,10 @@ fn a_table_is_read_and_the_nearest_station_found() {
     assert_eq!(faults.len(), 1);
     assert_eq!(faults[0].at.line, 7);
 
-    assert_eq!(Stations::parse("# nothing\n", "stations.txt", &Diagnostics::default()), None);
+    assert_eq!(
+        Stations::parse("# nothing\n", "stations.txt", &Diagnostics::default()),
+        None
+    );
 }
 
 #[test]

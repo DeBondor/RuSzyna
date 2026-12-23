@@ -91,7 +91,10 @@ impl Origin {
 
 impl From<Observer> for Place {
     fn from(place: Observer) -> Self {
-        Self { latitude: place.latitude as f32, longitude: place.longitude as f32 }
+        Self {
+            latitude: place.latitude as f32,
+            longitude: place.longitude as f32,
+        }
     }
 }
 
@@ -132,7 +135,10 @@ pub fn to_degrees(east: f64, north: f64) -> Observer {
     let longitude = (d - (1.0 + 2.0 * t + c) * pow(d, 3.0) / 6.0
         + (5.0 - 2.0 * c + 28.0 * t - 3.0 * c * c + 8.0 * EP2 + 24.0 * t * t) * pow(d, 5.0) / 120.0)
         / cosine;
-    Observer { latitude: latitude.to_degrees(), longitude: CENTRAL_MERIDIAN + longitude.to_degrees() }
+    Observer {
+        latitude: latitude.to_degrees(),
+        longitude: CENTRAL_MERIDIAN + longitude.to_degrees(),
+    }
 }
 
 /// The point in PUWG 1992 \[m\] (east, north) of a place.
@@ -206,7 +212,9 @@ impl IncludeScanner {
         let mut rest = line;
         while !rest.is_empty() {
             if self.in_block_comment {
-                let Some((_, after)) = rest.split_once("*/") else { break };
+                let Some((_, after)) = rest.split_once("*/") else {
+                    break;
+                };
                 (self.in_block_comment, rest) = (false, after);
                 continue;
             }
@@ -241,14 +249,22 @@ mod tests {
     fn a_plain_include_is_looked_into() {
         let mut scanner = IncludeScanner::default();
         assert_eq!(take(&mut scanner, "include a.inc end"), "a.inc");
-        assert_eq!(take(&mut scanner, "\t INCLUDE IRT\\irt_sceneria.inc end\r"), "IRT/irt_sceneria.inc");
+        assert_eq!(
+            take(&mut scanner, "\t INCLUDE IRT\\irt_sceneria.inc end\r"),
+            "IRT/irt_sceneria.inc"
+        );
         assert_eq!(take(&mut scanner, "node -1 0 none include b.inc"), "");
     }
 
     #[test]
     fn a_commented_out_include_is_not_looked_into() {
         let mut scanner = IncludeScanner::default();
-        for line in ["// include a.inc end", "/* include a.inc end */", "/* the old ones", "include a.inc end"] {
+        for line in [
+            "// include a.inc end",
+            "/* include a.inc end */",
+            "/* the old ones",
+            "include a.inc end",
+        ] {
             assert_eq!(take(&mut scanner, line), "");
         }
         assert_eq!(take(&mut scanner, "*/ include b.inc end"), "b.inc");
@@ -277,34 +293,61 @@ mod tests {
     fn the_mark_is_found_in_the_scenery_or_in_what_it_includes() {
         let find = |scenery: &str, included: &str| {
             let mut files = MemoryFiles::default();
-            files.insert("scenery/a.scn", scenery.to_owned());
-            files.insert("scenery/b.inc", included.to_owned());
+            files.insert("scenery/a.scn", scenery);
+            files.insert("scenery/b.inc", included);
             Origin::find(&files, "scenery/", "a.scn")
         };
-        let origin = Some(Origin { east: 488_000.0, north: 320_000.0 });
+        let origin = Some(Origin {
+            east: 488_000.0,
+            north: 320_000.0,
+        });
         assert_eq!(find("//$g PUWG1992 488 320", ""), origin);
-        assert_eq!(find("//$g EU07-424 514 441\ninclude b.inc end", "//$g PUWG1992 488000 320000\r\n"), origin);
-        assert_eq!(find("include missing.inc end\ninclude b.inc end", "//$g PUWG1992 488 320"), origin);
+        assert_eq!(
+            find(
+                "//$g EU07-424 514 441\ninclude b.inc end",
+                "//$g PUWG1992 488000 320000\r\n"
+            ),
+            origin
+        );
+        assert_eq!(
+            find(
+                "include missing.inc end\ninclude b.inc end",
+                "//$g PUWG1992 488 320"
+            ),
+            origin
+        );
         assert_eq!(find("//$g UTM34 488 320", ""), None);
         // out of Poland, and too far down
         assert_eq!(find("//$g PUWG1992 5 5", ""), None);
-        assert_eq!(find(&format!("{}//$g PUWG1992 488 320", "\n".repeat(200)), ""), None);
+        assert_eq!(
+            find(&format!("{}//$g PUWG1992 488 320", "\n".repeat(200)), ""),
+            None
+        );
     }
 
     #[test]
     fn places_go_to_the_map_and_back() {
         // the central meridian is 500 km east
-        let (east, _) = to_puwg(Observer { latitude: 52.0, longitude: 19.0 });
+        let (east, _) = to_puwg(Observer {
+            latitude: 52.0,
+            longitude: 19.0,
+        });
         assert!((east - 500_000.0).abs() < 1e-6);
         for (latitude, longitude) in [(49.2, 14.3), (52.23, 21.01), (54.7, 23.9), (50.06, 19.94)] {
             let (east, north) = to_puwg(Observer { latitude, longitude });
             let back = to_degrees(east, north);
-            let off = ((back.latitude - latitude).abs(), (back.longitude - longitude).abs());
+            let off = (
+                (back.latitude - latitude).abs(),
+                (back.longitude - longitude).abs(),
+            );
             // the series is cut off: a centimetre at the edges of the country
             assert!(off.0 < 2e-7 && off.1 < 2e-7, "{latitude} {longitude}: {off:?}");
         }
         // a kilometre to the west of the origin is a kilometre along the x of the world
-        let origin = Origin { east: 500_000.0, north: 500_000.0 };
+        let origin = Origin {
+            east: 500_000.0,
+            north: 500_000.0,
+        };
         let west = origin.place(DVec3::new(1000.0, 0.0, 0.0));
         assert!(west.longitude < 19.0);
         assert!(origin.place(DVec3::new(0.0, 0.0, 1000.0)).latitude > origin.place(DVec3::ZERO).latitude);

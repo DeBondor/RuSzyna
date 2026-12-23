@@ -26,7 +26,10 @@ pub struct RailSurface {
 
 impl Default for RailSurface {
     fn default() -> Self {
-        Self { state: Railhead::default(), time_scale: 1.0 }
+        Self {
+            state: Railhead::default(),
+            time_scale: 1.0,
+        }
     }
 }
 
@@ -72,7 +75,12 @@ fn advance(rail: &mut Railhead, dt: f64, weather: &SurfaceWeather, daylight: f32
         rail.dirt = approach(rail.dirt, 1.0, dt, 24.0 * HOUR);
     }
     if rain > 0.0 {
-        rail.dirt = approach(rail.dirt, 0.0, dt, 15.0 * MINUTE / (f64::from(rain * rain) + 0.02));
+        rail.dirt = approach(
+            rail.dirt,
+            0.0,
+            dt,
+            15.0 * MINUTE / (f64::from(rain * rain) + 0.02),
+        );
     }
     // the leaves fall in the autumn, sooner in a wind, and rot away out of it
     let leaves = clamp(leaves, 0.0, 2.0);
@@ -111,7 +119,11 @@ fn water(rail: &mut Railhead, dt: f64, weather: &SurfaceWeather, sunlight: f32) 
     };
     let target = max(wetting, dew);
     let time = if rail.water < target {
-        if wetting > dew { 2.0 * MINUTE / (0.2 + f64::from(rain)) } else { 0.5 * HOUR }
+        if wetting > dew {
+            2.0 * MINUTE / (0.2 + f64::from(rain))
+        } else {
+            0.5 * HOUR
+        }
     } else {
         // the steel dries in half an hour: faster in dry air, in the wind, in the sun and the warmth
         let evaporation = (0.2 + 2.0 * (1.0 - humidity))

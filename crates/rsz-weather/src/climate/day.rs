@@ -81,7 +81,13 @@ impl Draft {
     }
 
     fn thin_cloud(&mut self, genus: Genus, coverage: f32, base: f32, top: f32, density: f32) {
-        self.weather.clouds.push(CloudLayer { genus, coverage: unit(coverage), base, top, density });
+        self.weather.clouds.push(CloudLayer {
+            genus,
+            coverage: unit(coverage),
+            base,
+            top,
+            density,
+        });
     }
 
     fn falls(&mut self, kind: Precipitation, intensity: f32) {
@@ -267,7 +273,11 @@ pub fn make(station: &Station, month: u8, kind: Kind, seed: u32) -> Conditions {
         snow_share: 0.6,
         snow_drift: 0.3,
         snow_fresh: 0.3,
-        weather: Conditions { seed, precipitation: Precipitation::None, ..Conditions::default() },
+        weather: Conditions {
+            seed,
+            precipitation: Precipitation::None,
+            ..Conditions::default()
+        },
     };
     draft.shape(month, kind);
 

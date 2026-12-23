@@ -6,7 +6,6 @@ use crate::clock::Date;
 use crate::clouds::{CloudLayer, Genus};
 use crate::golden::{Mersenne, START, describe, describe_sky, fnv, number};
 use crate::metar;
-use crate::num::testing::approx;
 use crate::{Kind, Season};
 
 mod golden;
@@ -18,12 +17,21 @@ fn world(setup: &Setup) -> World {
 
 /// The world of the tests of the original: half past ten in January, 15 degrees, no overcast, a range of the fog of 2000 m.
 fn bare(full: bool) -> World {
-    let mut world = world(&Setup { full, seconds: 0.0, ground: 17.0, ..Setup::default() });
+    let mut world = world(&Setup {
+        full,
+        seconds: 0.0,
+        ground: 17.0,
+        ..Setup::default()
+    });
     world.state.clock = Clock::new(Date::new(2023, 1, 1).unwrap(), 10.5 * 3600.0);
     bare_air(&mut world);
     world
 }
 
 fn bare_air(world: &mut World) {
-    (world.state.temperature, world.state.overcast, world.state.fog_range) = (15.0, 0.0, 2000.0);
+    (
+        world.state.temperature,
+        world.state.overcast,
+        world.state.fog_range,
+    ) = (15.0, 0.0, 2000.0);
 }

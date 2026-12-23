@@ -120,14 +120,24 @@ impl Default for Conditions {
             precipitation_intensity: 0.0,
             cloud_wind_direction: 270.0,
             cloud_wind_speed: 8.0,
-            wind: GroundWind { described: false, direction: 270.0, speed: 0.0, gust: 0.0 },
+            wind: GroundWind {
+                described: false,
+                direction: 270.0,
+                speed: 0.0,
+                gust: 0.0,
+            },
             seed: 0,
             temperature: None,
             temperature_min: None,
             temperature_max: None,
             dew_point: None,
             place: None,
-            snow: LyingSnow { depth: None, drift: 0.5, fresh: 0.5, tracks: -1.0 },
+            snow: LyingSnow {
+                depth: None,
+                drift: 0.5,
+                fresh: 0.5,
+                tracks: -1.0,
+            },
         }
     }
 }
@@ -158,13 +168,22 @@ impl Conditions {
 
     /// How hard something falls, 0..1: nothing where the precipitation is off.
     pub fn falling_intensity(&self) -> f32 {
-        if self.precipitation == Precipitation::None { 0.0 } else { self.precipitation_intensity }
+        if self.precipitation == Precipitation::None {
+            0.0
+        } else {
+            self.precipitation_intensity
+        }
     }
 
     /// Sets the wind at the ground, with the wind at the clouds going the same way half as fast again. `direction` is where
     /// it blows from \[degrees\], the speeds are in m/s.
     pub fn describe_wind(&mut self, direction: f32, speed: f32, gust: f32) {
-        self.wind = GroundWind { described: true, direction, speed: max(speed, 0.0), gust: max(gust, 0.0) };
+        self.wind = GroundWind {
+            described: true,
+            direction,
+            speed: max(speed, 0.0),
+            gust: max(gust, 0.0),
+        };
         self.cloud_wind_direction = direction;
         self.cloud_wind_speed = max(self.wind.speed * 1.5, 2.0);
     }
@@ -189,10 +208,12 @@ impl Conditions {
         self.clouds.retain(|layer| layer.coverage > 0.0);
         if self.clouds.len() > Self::MOST_LAYERS {
             // the ones which cover the most are kept
-            self.clouds.sort_by(|left, right| right.coverage.total_cmp(&left.coverage));
+            self.clouds
+                .sort_by(|left, right| right.coverage.total_cmp(&left.coverage));
             self.clouds.truncate(Self::MOST_LAYERS);
         }
-        self.clouds.sort_by(|left, right| left.base.total_cmp(&right.base));
+        self.clouds
+            .sort_by(|left, right| left.base.total_cmp(&right.base));
         self.visibility = clamp(self.visibility, 10.0, 200_000.0);
         self.haze_height = clamp(self.haze_height, 10.0, 10000.0);
         self.groundfog_thickness = clamp(self.groundfog_thickness, 0.0, 2000.0);
@@ -212,13 +233,20 @@ impl Conditions {
 
     fn drop_nonsense(&mut self) {
         let ordinary = Conditions::default();
-        self.clouds.retain(|l| [l.coverage, l.base, l.top, l.density].iter().all(|n| n.is_finite()));
+        self.clouds.retain(|l| {
+            [l.coverage, l.base, l.top, l.density]
+                .iter()
+                .all(|n| n.is_finite())
+        });
         finite(&mut self.visibility, ordinary.visibility);
         finite(&mut self.haze_height, ordinary.haze_height);
         finite(&mut self.groundfog_thickness, ordinary.groundfog_thickness);
         finite(&mut self.groundfog_visibility, ordinary.groundfog_visibility);
         finite(&mut self.fog_noise, ordinary.fog_noise);
-        finite(&mut self.precipitation_intensity, ordinary.precipitation_intensity);
+        finite(
+            &mut self.precipitation_intensity,
+            ordinary.precipitation_intensity,
+        );
         finite(&mut self.cloud_wind_direction, ordinary.cloud_wind_direction);
         finite(&mut self.cloud_wind_speed, ordinary.cloud_wind_speed);
         finite(&mut self.wind.direction, ordinary.wind.direction);
@@ -236,7 +264,9 @@ impl Conditions {
         ] {
             *number = number.filter(|n| n.is_finite());
         }
-        self.place = self.place.filter(|p| p.latitude.is_finite() && p.longitude.is_finite());
+        self.place = self
+            .place
+            .filter(|p| p.latitude.is_finite() && p.longitude.is_finite());
     }
 }
 
@@ -261,7 +291,9 @@ mod tests {
     fn the_overcast_is_what_the_clouds_hold_back_or_what_falls() {
         let mut weather = Conditions::default();
         assert_eq!(weather.overcast(), 0.0);
-        weather.clouds.push(CloudLayer::typical(Genus::Stratus, 1.0, 300.0));
+        weather
+            .clouds
+            .push(CloudLayer::typical(Genus::Stratus, 1.0, 300.0));
         approx(weather.overcast(), 1.0);
         weather.precipitation_intensity = 0.4;
         approx(weather.overcast(), 1.4);
@@ -272,13 +304,25 @@ mod tests {
     #[test]
     fn limits_are_kept_and_the_layers_go_by_their_height() {
         let mut weather = Conditions::default();
-        for (coverage, base) in [(0.2, 9000.0), (0.9, 5000.0), (0.0, 100.0), (0.5, 300.0), (0.1, 700.0), (0.8, 1200.0)] {
-            weather.clouds.push(CloudLayer::typical(Genus::Cirrus, coverage, base));
+        for (coverage, base) in [
+            (0.2, 9000.0),
+            (0.9, 5000.0),
+            (0.0, 100.0),
+            (0.5, 300.0),
+            (0.1, 700.0),
+            (0.8, 1200.0),
+        ] {
+            weather
+                .clouds
+                .push(CloudLayer::typical(Genus::Cirrus, coverage, base));
         }
         weather.visibility = -4.0;
         weather.cloud_wind_direction = -90.0;
         weather.normalize();
-        assert_eq!(weather.clouds.iter().map(|l| l.base).collect::<Vec<_>>(), [300.0, 1200.0, 5000.0, 9000.0]);
+        assert_eq!(
+            weather.clouds.iter().map(|l| l.base).collect::<Vec<_>>(),
+            [300.0, 1200.0, 5000.0, 9000.0]
+        );
         approx(weather.visibility, 10.0);
         approx(weather.cloud_wind_direction, 270.0);
     }

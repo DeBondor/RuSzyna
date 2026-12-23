@@ -15,7 +15,9 @@ impl Mersenne {
         let mut state = [seed; 624];
         for i in 1..624 {
             let before = state[i - 1];
-            state[i] = 1_812_433_253_u32.wrapping_mul(before ^ (before >> 30)).wrapping_add(i as u32);
+            state[i] = 1_812_433_253_u32
+                .wrapping_mul(before ^ (before >> 30))
+                .wrapping_add(i as u32);
         }
         Self { state, next: 624 }
     }
@@ -51,7 +53,9 @@ pub const START: u64 = 14_695_981_039_346_656_037;
 
 /// FNV-1a.
 pub fn fnv(text: &str, hash: u64) -> u64 {
-    text.bytes().fold(hash, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211))
+    text.bytes().fold(hash, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211)
+    })
 }
 
 /// `{:.4g}`.
@@ -89,27 +93,48 @@ pub fn describe_sky(weather: &Conditions) -> String {
         let numbers = [l.coverage, l.base, l.top, l.density].map(number).join(" ");
         out += &format!("cloud {} {numbers}\n", l.genus as u8);
     }
-    let fog = [weather.groundfog_thickness, weather.groundfog_visibility, weather.fog_noise].map(number);
+    let fog = [
+        weather.groundfog_thickness,
+        weather.groundfog_visibility,
+        weather.fog_noise,
+    ]
+    .map(number);
     out += &format!(
         "visibility {} haze {} fog {}\n",
         number(weather.visibility),
         number(weather.haze_height),
         fog.join(" ")
     );
-    out +=
-        &format!("precipitation {} {}\n", weather.precipitation as u8, number(weather.precipitation_intensity));
-    out += &format!("cloudwind {} {}\n", number(weather.cloud_wind_direction), number(weather.cloud_wind_speed));
-    let wind = [weather.wind.direction, weather.wind.speed, weather.wind.gust].map(number).join(" ");
+    out += &format!(
+        "precipitation {} {}\n",
+        weather.precipitation as u8,
+        number(weather.precipitation_intensity)
+    );
+    out += &format!(
+        "cloudwind {} {}\n",
+        number(weather.cloud_wind_direction),
+        number(weather.cloud_wind_speed)
+    );
+    let wind = [weather.wind.direction, weather.wind.speed, weather.wind.gust]
+        .map(number)
+        .join(" ");
     out += &format!("wind {} {wind}\n", u8::from(weather.wind.described));
-    let air = [weather.temperature, weather.temperature_min, weather.temperature_max].map(maybe).join(" ");
+    let air = [
+        weather.temperature,
+        weather.temperature_min,
+        weather.temperature_max,
+    ]
+    .map(maybe)
+    .join(" ");
     out + &format!("temperature {air} dew {}\n", maybe(weather.dew_point))
 }
 
 /// All of the conditions.
 pub fn describe(weather: &Conditions) -> String {
     let snow = &weather.snow;
-    let place =
-        weather.place.map_or("-".to_owned(), |p| format!("{} {}", number(p.latitude), number(p.longitude)));
+    let place = weather.place.map_or("-".to_owned(), |p| {
+        format!("{} {}", number(p.latitude), number(p.longitude))
+    });
     describe_sky(weather)
         + &format!(
             "snow {} {} seed {}\nlocation {place}\n",
@@ -126,5 +151,17 @@ fn the_tools_are_those_of_the_standard_library() {
     // the value the C++ standard asks for
     assert_eq!(last, Some(4_123_659_995));
     let written = [0.1, 1234.5, 12345.0, 100_000.0, 0.000_012_3, -3.0, 0.5, 9999.6].map(number);
-    assert_eq!(written, ["0.1", "1234", "1.234e+04", "1e+05", "1.23e-05", "-3", "0.5", "1e+04"]);
+    assert_eq!(
+        written,
+        [
+            "0.1",
+            "1234",
+            "1.234e+04",
+            "1e+05",
+            "1.23e-05",
+            "-3",
+            "0.5",
+            "1e+04"
+        ]
+    );
 }

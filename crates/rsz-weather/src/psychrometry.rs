@@ -15,7 +15,11 @@ pub fn saturation_pressure(temperature: f32) -> f32 {
 
 /// The relative humidity, 0..1, of air at a temperature with a dew point \[degrees C\].
 pub fn relative_humidity(temperature: f32, dew_point: f32) -> f32 {
-    clamp(saturation_pressure(min(dew_point, temperature)) / saturation_pressure(temperature), 0.0, 1.0)
+    clamp(
+        saturation_pressure(min(dew_point, temperature)) / saturation_pressure(temperature),
+        0.0,
+        1.0,
+    )
 }
 
 /// The dew point \[degrees C\] of air at a temperature with a relative humidity, 0..1.
@@ -31,11 +35,10 @@ pub fn wet_bulb(temperature: f32, humidity: f32) -> f32 {
     if percent >= 99.0 {
         return temperature;
     }
-    let result =
-        temperature * atan(0.151_977 * (percent + 8.313_659).sqrt()) + atan(temperature + percent)
-            - atan(percent - 1.676_331)
-            + 0.003_918_38 * pow(percent, 1.5) * atan(0.023_101 * percent)
-            - 4.686_035;
+    let result = temperature * atan(0.151_977 * (percent + 8.313_659).sqrt()) + atan(temperature + percent)
+        - atan(percent - 1.676_331)
+        + 0.003_918_38 * pow(percent, 1.5) * atan(0.023_101 * percent)
+        - 4.686_035;
     min(result, temperature)
 }
 
@@ -52,7 +55,11 @@ pub fn diurnal_temperature(minimum: f32, maximum: f32, hour: f32) -> f32 {
     let warmth = if (COLDEST..=WARMEST).contains(&hour) {
         0.5 - 0.5 * cos(PI * (hour - COLDEST) / (WARMEST - COLDEST))
     } else {
-        let since = if hour > WARMEST { hour - WARMEST } else { hour + 24.0 - WARMEST };
+        let since = if hour > WARMEST {
+            hour - WARMEST
+        } else {
+            hour + 24.0 - WARMEST
+        };
         0.5 + 0.5 * cos(PI * since / (24.0 - WARMEST + COLDEST))
     };
     minimum + (maximum - minimum) * warmth
@@ -89,7 +96,11 @@ impl Falling {
 /// of 1 degree), wet above zero. `rain` is whether a description says rain (true) or snow (false) whatever the temperature.
 pub fn falling_kind(temperature: f32, wet_bulb: Option<f32>, rain: Option<bool>) -> Falling {
     let reference = wet_bulb.unwrap_or(temperature);
-    let snow = if reference > 0.0 { Falling::WetSnow } else { Falling::Snow };
+    let snow = if reference > 0.0 {
+        Falling::WetSnow
+    } else {
+        Falling::Snow
+    };
     match rain {
         Some(true) if temperature <= 0.0 => Falling::FreezingRain,
         Some(true) => Falling::Rain,
@@ -132,7 +143,10 @@ mod tests {
         approx(diurnal_temperature(2.0, 12.0, 15.0), 12.0);
         approx(diurnal_temperature(2.0, 12.0, 10.0), 7.0);
         approx(diurnal_temperature(2.0, 12.0, 22.0), 7.0);
-        approx(diurnal_temperature(2.0, 12.0, 24.0), diurnal_temperature(2.0, 12.0, 0.0).into());
+        approx(
+            diurnal_temperature(2.0, 12.0, 24.0),
+            diurnal_temperature(2.0, 12.0, 0.0).into(),
+        );
         approx(diurnal_temperature(2.0, 12.0, -2.0), 7.0);
     }
 

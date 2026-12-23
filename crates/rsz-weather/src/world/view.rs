@@ -32,26 +32,40 @@ pub struct Around {
 impl Around {
     /// The same inside a tunnel: no rain, no snow, no wind.
     pub fn in_tunnel(self) -> Self {
-        Self { rain: 0.0, snow: 0.0, wind: Vec2::ZERO, ..self }
+        Self {
+            rain: 0.0,
+            snow: 0.0,
+            wind: Vec2::ZERO,
+            ..self
+        }
     }
 
     /// The same with the snow the wheels throw up from a track with so much of it on the heads of the rails \[m\].
     pub fn on_snow(self, depth: f64) -> Self {
         let lying = (depth / 0.05).clamp(0.0, 1.0);
-        Self { snow: self.snow.max(lying), ..self }
+        Self {
+            snow: self.snow.max(lying),
+            ..self
+        }
     }
 
     /// The wind towards the front of a vehicle, and across it from either side \[m/s\]; `front` is the x and z of the
     /// direction of its front.
     pub fn along_and_across(&self, front: DVec2) -> (f64, f64) {
-        let Some(front) = front.try_normalize() else { return (0.0, 0.0) };
+        let Some(front) = front.try_normalize() else {
+            return (0.0, 0.0);
+        };
         let wind = self.wind.as_dvec2();
         (wind.dot(front), (wind.x * front.y - wind.y * front.x).abs())
     }
 
     /// What the brakes take of it.
     pub fn brakes(&self) -> BrakeWeather {
-        BrakeWeather { rain: self.rain, snow: self.snow, temperature: self.temperature }
+        BrakeWeather {
+            rain: self.rain,
+            snow: self.snow,
+            temperature: self.temperature,
+        }
     }
 }
 
@@ -205,8 +219,12 @@ impl World {
         clock.advance(past);
         let sun = Sun::at(&clock, state.observer, self.temperature());
         let moon = Moon::at(&clock, state.observer, self.temperature());
-        let mut light = self.light;
-        light.direction = if light.moonlit { moon.direction } else { sun.direction };
+        let (mut light, dome) = *self.sky();
+        light.direction = if light.moonlit {
+            moon.direction
+        } else {
+            sun.direction
+        };
         let cloud_velocity = self.cloud_velocity();
         View {
             conditions: &state.current,
@@ -224,7 +242,7 @@ impl World {
             sun,
             moon,
             light,
-            dome: self.dome,
+            dome,
         }
     }
 }

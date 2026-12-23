@@ -48,7 +48,11 @@ fn heading(azimuth: f32) -> Vec2 {
 
 /// A speed the simulation can blow with.
 fn bounded(speed: f32) -> f32 {
-    if speed.is_finite() { clamp(speed, 0.0, STRONGEST) } else { 0.0 }
+    if speed.is_finite() {
+        clamp(speed, 0.0, STRONGEST)
+    } else {
+        0.0
+    }
 }
 
 /// The vector of a wind given by where it blows from \[degrees\] and its speed \[m/s\], up to [`STRONGEST`].
@@ -96,7 +100,11 @@ impl Wind {
             self.velocity_change = draws.range(-0.2, 0.2) as f32;
             // the direction changes less often than the speed, and not for long
             let turning = draws.unit() < 0.05;
-            self.azimuth_change = if turning { draws.range(-5.0, 5.0) as f32 } else { 0.0 };
+            self.azimuth_change = if turning {
+                draws.range(-5.0, 5.0) as f32
+            } else {
+                0.0
+            };
         }
         self.azimuth = circular(self.azimuth + self.azimuth_change * dt);
         self.velocity = clamp(self.velocity + self.velocity_change * dt, -2.0, 4.0);
@@ -107,7 +115,12 @@ impl Wind {
     fn step_described(&mut self, dt: f32, described: &GroundWind, draws: &mut Rng) {
         let mean = bounded(described.speed);
         let gust = max(bounded(described.gust), mean * 1.5);
-        let direction = if described.direction.is_finite() { described.direction % 360.0 } else { 0.0 };
+        // a change going the shorter way round passes north and gives a little over 360
+        let direction = match described.direction {
+            near if near.abs() < 1000.0 => near,
+            far if far.is_finite() => far % 360.0,
+            _ => 0.0,
+        };
         self.change_time -= dt;
         if self.change_time < 0.0 {
             self.change_time = draws.range(3.0, 9.0) as f32;
@@ -123,7 +136,11 @@ impl Wind {
             self.azimuth_change = turn / self.change_time;
         }
         self.azimuth = circular(self.azimuth + self.azimuth_change * dt);
-        self.velocity = clamp(self.velocity + self.velocity_change * dt, 0.0, max(gust, 0.5) * 1.1);
+        self.velocity = clamp(
+            self.velocity + self.velocity_change * dt,
+            0.0,
+            max(gust, 0.5) * 1.1,
+        );
     }
 
     /// The wind now \[m/s\]: the one the vehicles, the snow and the rails feel.
@@ -145,7 +162,11 @@ impl Wind {
     /// How much of a gust blows at a place of the world (its x and z \[m\]), 0 a lull to 1 a gust.
     pub fn gust(&self, place: DVec2) -> f32 {
         // taken into the period first: a scenery may lie hundreds of kilometres from the origin
-        gust((place - self.carried).rem_euclid(DVec2::splat(GUST_PERIOD)).as_vec2())
+        gust(
+            (place - self.carried)
+                .rem_euclid(DVec2::splat(GUST_PERIOD))
+                .as_vec2(),
+        )
     }
 
     /// The wind at a place of the world (its x and z \[m\]) with the gusts which run over the land \[m/s\]: 0.8 to 1.5 times
@@ -187,7 +208,12 @@ mod tests {
     use super::*;
     use crate::num::testing::approx_eps;
 
-    const WEST: GroundWind = GroundWind { described: true, direction: 270.0, speed: 10.0, gust: 18.0 };
+    const WEST: GroundWind = GroundWind {
+        described: true,
+        direction: 270.0,
+        speed: 10.0,
+        gust: 18.0,
+    };
 
     fn blow(described: &GroundWind, seconds: u32) -> (Wind, Vec<Vec2>) {
         let mut draws = Rng::named(3, "wind");
@@ -215,7 +241,13 @@ mod tests {
 
     #[test]
     fn a_wind_nobody_described_is_light_and_has_quiet_spells() {
-        let (_, felt) = blow(&GroundWind { described: false, ..WEST }, 3600);
+        let (_, felt) = blow(
+            &GroundWind {
+                described: false,
+                ..WEST
+            },
+            3600,
+        );
         assert!(felt.iter().all(|wind| wind.length() <= 4.001));
         assert!(felt.contains(&Vec2::ZERO));
         assert!(felt.iter().any(|wind| wind.length() > 2.0));
@@ -223,7 +255,12 @@ mod tests {
 
     #[test]
     fn a_wind_of_a_storm_beyond_measure_is_held_back() {
-        let mad = GroundWind { described: true, direction: f32::MAX, speed: f32::INFINITY, gust: f32::MAX };
+        let mad = GroundWind {
+            described: true,
+            direction: f32::MAX,
+            speed: f32::INFINITY,
+            gust: f32::MAX,
+        };
         let (_, felt) = blow(&mad, 60);
         assert!(felt.iter().all(|wind| wind.length() <= 1.2 * STRONGEST));
     }
@@ -232,7 +269,11 @@ mod tests {
     fn the_gusts_go_with_the_wind_and_repeat() {
         let (wind, _) = blow(&WEST, 60);
         let place = DVec2::new(-271_828.0, 141_421.0);
-        approx_eps(wind.gust(place).into(), wind.gust(place + DVec2::new(256.0, -512.0)).into(), 1e-4);
+        approx_eps(
+            wind.gust(place).into(),
+            wind.gust(place + DVec2::new(256.0, -512.0)).into(),
+            1e-4,
+        );
         // what is here now is a little further along the wind in a while
         let mut later = wind;
         later.carried = wind.carried_after(3.0);
@@ -253,6 +294,9 @@ mod tests {
             }
         }
         assert!((0.97..1.10).contains(&sum), "{sum}");
-        assert!((0.799..0.81).contains(&least) && (1.45..1.501).contains(&most), "{least} {most}");
+        assert!(
+            (0.799..0.81).contains(&least) && (1.45..1.501).contains(&most),
+            "{least} {most}"
+        );
     }
 }

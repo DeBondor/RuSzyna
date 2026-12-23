@@ -68,7 +68,11 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             seed: 0,
-            date: Date { year: 2023, month: 6, day: 21 },
+            date: Date {
+                year: 2023,
+                month: 6,
+                day: 21,
+            },
             seconds: 10.5 * 3600.0,
             choice: Choice::Scenery,
             section: Vec::new(),
@@ -101,11 +105,20 @@ impl Setup {
 
     pub(super) fn leaves(&self) -> f32 {
         let leaves = self.physics.leaves;
-        if leaves.is_finite() { clamp(leaves, 0.0, 2.0) } else { 1.0 }
+        if leaves.is_finite() {
+            clamp(leaves, 0.0, 2.0)
+        } else {
+            1.0
+        }
     }
 
     pub(super) fn wire_ice_kinds(&self) -> [bool; 4] {
-        [self.physics.glaze, self.physics.rime_hard, self.physics.rime_soft, self.physics.wet_snow]
+        [
+            self.physics.glaze,
+            self.physics.rime_hard,
+            self.physics.rime_soft,
+            self.physics.wet_snow,
+        ]
     }
 
     /// The words the weather is described by at the start.
@@ -117,7 +130,10 @@ impl Setup {
             Choice::Manual(manual) => words.extend(manual.iter().cloned()),
             // rather the weather of the starter than the climate of a stand-in station
             Choice::Climate => {
-                let located = self.section.iter().any(|word| word.eq_ignore_ascii_case("location"));
+                let located = self
+                    .section
+                    .iter()
+                    .any(|word| word.eq_ignore_ascii_case("location"));
                 if located || self.place.is_some() {
                     add(&["climate", "random"]);
                 }

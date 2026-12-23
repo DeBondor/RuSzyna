@@ -39,12 +39,6 @@ fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 }
 
 impl Light {
-    /// No light yet.
-    pub(crate) fn dark() -> Self {
-        let none = Vec3::ZERO;
-        Self { moonlit: false, direction: Vec3::Y, key: none, ambient: none, fog: none, level: 0.0 }
-    }
-
     /// The light of the bodies and the sky under a cover of clouds (0..1, past it something falls). `described`: the weather is
     /// described in full, and what falls takes more of the light away (a blizzard is dark, a drizzle hardly).
     pub fn new(sun: &Sun, moon: &Moon, dome: &Dome, overcast: f32, described: bool) -> Self {
@@ -58,10 +52,24 @@ impl Light {
         let fade_in = unit((-18.0 - sun.height) / 2.0);
         // `floor`: the light of the night sky on top; the moon gives less of it in its thinner phases
         let (direction, height, mut key, mut colour, floor, twilight) = if moonlit {
-            (moon.direction, moon.height, moonlight, MOONLIGHT * fade_in, 0.05 * moon.brightness, 0.0)
+            (
+                moon.direction,
+                moon.height,
+                moonlight,
+                MOONLIGHT * fade_in,
+                0.05 * moon.brightness,
+                0.0,
+            )
         } else {
             let dusk = 1.25 - clamp(sun.height, 0.0, 18.0) / 18.0;
-            (sun.direction, sun.height, sunlight, mix(SUNLIGHT, GOLDEN, dusk), 0.05, sunset)
+            (
+                sun.direction,
+                sun.height,
+                sunlight,
+                mix(SUNLIGHT, GOLDEN, dusk),
+                0.05,
+                sunset,
+            )
         };
         let cover = min(1.0, overcast);
         let falling = unit(overcast - 1.0);
@@ -72,15 +80,19 @@ impl Light {
         }
 
         let brightness = dome.brightness();
-        let level = min(1.15 * (floor + key + brightness), 1.25)
-            * if described { 1.0 - 0.35 * falling } else { 1.0 };
+        let level =
+            min(1.15 * (floor + key + brightness), 1.25) * if described { 1.0 - 0.35 * falling } else { 1.0 };
         // the clouds leave less of the light coming from one side
         let direct = lerp(key, level * (1.0 - twilight), 1.0 - cover * 0.75);
 
         // the lower the sun, the more the colour of the sky tells
         let tone = unit(1.0 - height / 90.0);
         let night = 1.0 - 0.75 * sunset;
-        let mut ambient = dome.mean.to_array().map(|part| lerp(brightness, part, tone) * night).into();
+        let mut ambient = dome
+            .mean
+            .to_array()
+            .map(|part| lerp(brightness, part, tone) * night)
+            .into();
         if moonlit {
             ambient += MOONLIGHT * (0.25 * moonlight * fade_in);
         }

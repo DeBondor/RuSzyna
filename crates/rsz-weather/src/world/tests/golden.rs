@@ -95,7 +95,13 @@ fn drawn_layer(drawn: &mut Mersenne) -> CloudLayer {
     let coverage = drawn.one(&[0.0, 0.1, 0.3, 0.5, 0.7, 1.0]);
     let base = drawn.one(&[300.0, 800.0, 1500.0, 3000.0]);
     let top = base + drawn.one(&[200.0, 800.0, 2000.0]);
-    CloudLayer { genus, coverage, base, top, density: drawn.one(&[0.2, 0.5, 1.0]) }
+    CloudLayer {
+        genus,
+        coverage,
+        base,
+        top,
+        density: drawn.one(&[0.2, 0.5, 1.0]),
+    }
 }
 
 fn drawn_weather(drawn: &mut Mersenne) -> Conditions {

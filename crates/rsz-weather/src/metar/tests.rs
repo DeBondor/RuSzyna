@@ -25,7 +25,13 @@ pub(crate) fn groups() -> Vec<&'static str> {
 pub(crate) fn start(drawn: &mut Mersenne) -> Conditions {
     let mut start = Conditions::default();
     if drawn.pick(3) == 0 {
-        let layer = CloudLayer { genus: Genus::Stratus, coverage: 0.5, base: 400.0, top: 800.0, density: 1.0 };
+        let layer = CloudLayer {
+            genus: Genus::Stratus,
+            coverage: 0.5,
+            base: 400.0,
+            top: 800.0,
+            density: 1.0,
+        };
         start.clouds.push(layer);
         (start.temperature, start.temperature_min) = (Some(12.0), Some(8.0));
         (start.temperature_max, start.dew_point) = (Some(16.0), Some(4.0));
@@ -75,7 +81,13 @@ fn falling_things_are_marked_by_their_strength() {
 }
 
 fn mad() -> impl Strategy<Value = f32> {
-    prop_oneof![any::<f32>(), Just(f32::NAN), Just(f32::MAX), Just(f32::MIN), -100.0..100.0_f32]
+    prop_oneof![
+        any::<f32>(),
+        Just(f32::NAN),
+        Just(f32::MAX),
+        Just(f32::MIN),
+        -100.0..100.0_f32
+    ]
 }
 
 proptest! {
@@ -142,8 +154,9 @@ fn drawn_weather(drawn: &mut Mersenne) -> Conditions {
     weather.wind.speed = drawn.one(&[0.0, 1.0, 5.0, 10.0, 30.0, 60.0, 100.0]);
     weather.cloud_wind_speed = drawn.one(&[0.0, 3.0, 8.0, 15.0, 90.0, 300.0]);
     weather.wind.gust = drawn.one(&[0.0, 2.0, 8.0, 12.0, 20.0, 60.0, 120.0]);
-    weather.visibility =
-        drawn.one(&[100.0, 499.0, 800.0, 4999.0, 5000.0, 7000.0, 9999.0, 10000.0, 20000.0]);
+    weather.visibility = drawn.one(&[
+        100.0, 499.0, 800.0, 4999.0, 5000.0, 7000.0, 9999.0, 10000.0, 20000.0,
+    ]);
     weather.groundfog_thickness = drawn.one(&[0.0, 0.0, 10.0, 29.0, 30.0, 100.0]);
     weather.groundfog_visibility = drawn.one(&[50.0, 300.0, 999.0, 1000.0, 9000.0, 12000.0]);
     weather.precipitation = drawn.one(&[Automatic, None, Rain, Snow]);
@@ -182,7 +195,12 @@ fn a_few_weathers_are_written_as_the_original_does() {
     let mut weather = Conditions::default();
     // the wind of the clouds slowed down, 8 m/s over 1.5 is 10 knots
     assert_eq!(write(&weather, 10.0), "27010KT 9999 NSC");
-    weather.wind = GroundWind { described: true, direction: 123.0, speed: 5.0, gust: 12.0 };
+    weather.wind = GroundWind {
+        described: true,
+        direction: 123.0,
+        speed: 5.0,
+        gust: 12.0,
+    };
     weather.visibility = 4000.0;
     weather.clouds.push(CloudLayer {
         genus: Genus::Cumulonimbus,

@@ -39,7 +39,10 @@ impl Request {
         let sound = (-90.0..=90.0).contains(&latitude) && (-180.0..=180.0).contains(&longitude);
         // the sum turns a negative zero into a plain one
         let rounded = |degrees: f64| (degrees * 100.0).round() / 100.0 + 0.0;
-        sound.then(|| Self { latitude: rounded(latitude), longitude: rounded(longitude) })
+        sound.then(|| Self {
+            latitude: rounded(latitude),
+            longitude: rounded(longitude),
+        })
     }
 
     /// The place asked for, rounded: latitude and longitude \[degrees\].
@@ -140,7 +143,11 @@ impl Block<'_> {
             (true, 0.0) => 360.0,
             (true, heading) => heading,
         };
-        let gusts = if gust >= speed + 5.0 { format!("G{:02}", gust.round()) } else { String::new() };
+        let gusts = if gust >= speed + 5.0 {
+            format!("G{:02}", gust.round())
+        } else {
+            String::new()
+        };
         format!("{heading:03}{metres:02}{gusts}MPS")
     }
 
@@ -148,10 +155,14 @@ impl Block<'_> {
     /// clouds of the showers and the storms on the first of them; the total only where the layers are missing.
     fn clouds(&self, code: u8, low_base: f64, groups: &mut Vec<String>) {
         let before = groups.len();
-        for (name, base) in
-            [("cloud_cover_low", low_base), ("cloud_cover_mid", 3500.0), ("cloud_cover_high", 7500.0)]
-        {
-            let Some(mut text) = layer(self.number(name).unwrap_or(0.0), base) else { continue };
+        for (name, base) in [
+            ("cloud_cover_low", low_base),
+            ("cloud_cover_mid", 3500.0),
+            ("cloud_cover_high", 7500.0),
+        ] {
+            let Some(mut text) = layer(self.number(name).unwrap_or(0.0), base) else {
+                continue;
+            };
             if code >= 80 && groups.len() == before {
                 text.push_str(if code >= 95 { "CB" } else { "TCU" });
             }
@@ -192,12 +203,21 @@ pub fn read(answer: &str) -> Result<Report, AnswerError> {
         return Err(AnswerError::NotJson);
     }
     if let Some(reason) = answer.get("reason").and_then(Value::as_str) {
-        return Err(AnswerError::Refused(reason.chars().filter(|c| !c.is_control()).take(200).collect()));
+        return Err(AnswerError::Refused(
+            reason.chars().filter(|c| !c.is_control()).take(200).collect(),
+        ));
     }
-    let current = answer.get("current").filter(|c| c.is_object()).ok_or(AnswerError::Missing("current"))?;
+    let current = answer
+        .get("current")
+        .filter(|c| c.is_object())
+        .ok_or(AnswerError::Missing("current"))?;
     let block = Block(current);
     let temperature = |value| within(value, -90.0, 60.0);
-    let air = temperature(block.number("temperature_2m").ok_or(AnswerError::Missing("temperature_2m"))?);
+    let air = temperature(
+        block
+            .number("temperature_2m")
+            .ok_or(AnswerError::Missing("temperature_2m"))?,
+    );
     let dew = temperature(block.number("dew_point_2m").unwrap_or(air - 3.0));
 
     let visibility = within(block.number("visibility").unwrap_or(10000.0), 0.0, 9999.0);
@@ -212,8 +232,13 @@ pub fn read(answer: &str) -> Result<Report, AnswerError> {
     let low_base = (125.0 * (air - dew).max(0.0)).clamp(120.0, 1900.0);
     block.clouds(code, low_base, &mut groups);
     groups.push(format!("{}/{}", degrees(air), degrees(dew)));
-    let snow_depth = block.number("snow_depth").map(|depth| within(depth, 0.0, 10.0) as f32);
-    Ok(Report { metar: groups.join(" "), snow_depth })
+    let snow_depth = block
+        .number("snow_depth")
+        .map(|depth| within(depth, 0.0, 10.0) as f32);
+    Ok(Report {
+        metar: groups.join(" "),
+        snow_depth,
+    })
 }
 
 /// When the next question is due, by the real time \[s\], never by the time of the simulation: sped up sixty times it would
@@ -316,12 +341,7 @@ impl<S: Source> Live<S> {
     ///
     /// The first report comes with the snow lying there and goes at once; the next ones change the weather over two minutes
     /// and leave the snow as the simulation keeps it.
-    pub fn poll(
-        &mut self,
-        now: f64,
-        running: bool,
-        place: Option<crate::sky::Observer>,
-    ) -> Option<Command> {
+    pub fn poll(&mut self, now: f64, running: bool, place: Option<crate::sky::Observer>) -> Option<Command> {
         let mut command = None;
         if self.asking
             && let Some(answer) = self.source.take()
@@ -375,7 +395,11 @@ pub fn command(report: &Report, first: bool) -> Option<Command> {
     if first {
         conditions.snow.depth = report.snow_depth;
     }
-    Some(Command::Weather { conditions, seconds: if first { 0.0 } else { CHANGE }, keep_place: true })
+    Some(Command::Weather {
+        conditions,
+        seconds: if first { 0.0 } else { CHANGE },
+        keep_place: true,
+    })
 }
 
 impl Request {

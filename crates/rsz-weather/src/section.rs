@@ -99,7 +99,13 @@ pub fn read<S: AsRef<str>>(
     surroundings: &mut Surroundings,
     conditions: &mut Conditions,
 ) -> Extras {
-    let mut reader = Reader { words: section, next: 0, conditions, surroundings, extras: Extras::default() };
+    let mut reader = Reader {
+        words: section,
+        next: 0,
+        conditions,
+        surroundings,
+        extras: Extras::default(),
+    };
     while let Some(keyword) = reader.word() {
         reader.entry(&keyword.to_ascii_lowercase(), keyword);
     }
@@ -168,7 +174,11 @@ impl<'a, S: AsRef<str>> Reader<'a, '_, S> {
 
     /// The word just read isn't one.
     fn fault(&mut self, found: &str, expected: &'static str) {
-        self.extras.faults.push(Fault { word: self.next.saturating_sub(1), found: found.to_owned(), expected });
+        self.extras.faults.push(Fault {
+            word: self.next.saturating_sub(1),
+            found: found.to_owned(),
+            expected,
+        });
     }
 
     /// Puts the next number into its place; without one the place stays as it was.
@@ -242,7 +252,10 @@ impl<'a, S: AsRef<str>> Reader<'a, '_, S> {
                 }
             }
             "transition" => {
-                self.extras.transition = self.number().map(|time| max(time, 0.0)).or(self.extras.transition);
+                self.extras.transition = self
+                    .number()
+                    .map(|time| max(time, 0.0))
+                    .or(self.extras.transition);
             }
             _ => self.fault(written, "an entry of the weather"),
         }
@@ -255,7 +268,9 @@ impl<'a, S: AsRef<str>> Reader<'a, '_, S> {
             self.fault(name, "a genus of clouds");
             return;
         };
-        let amount = self.peek().and_then(|word| coverage_from_amount(&word.to_ascii_uppercase()));
+        let amount = self
+            .peek()
+            .and_then(|word| coverage_from_amount(&word.to_ascii_uppercase()));
         let coverage = if let Some(amount) = amount {
             self.next += 1;
             amount
@@ -286,7 +301,11 @@ impl<'a, S: AsRef<str>> Reader<'a, '_, S> {
             self.next += 1;
             self.conditions.precipitation = kind;
         }
-        let usual = if self.conditions.precipitation == Precipitation::None { 0.0 } else { 0.5 };
+        let usual = if self.conditions.precipitation == Precipitation::None {
+            0.0
+        } else {
+            0.5
+        };
         self.conditions.precipitation_intensity = self.number().unwrap_or(usual);
     }
 
@@ -302,16 +321,23 @@ impl<'a, S: AsRef<str>> Reader<'a, '_, S> {
     /// The relative humidity in percent, at the temperature given before it (or the one of the simulation).
     fn humidity(&mut self) {
         if let Some(humidity) = self.number() {
-            let temperature = self.conditions.temperature.unwrap_or(self.surroundings.temperature);
-            self.conditions.dew_point =
-                Some(psychrometry::dew_point(temperature, clamp(humidity / 100.0, 0.01, 1.0)));
+            let temperature = self
+                .conditions
+                .temperature
+                .unwrap_or(self.surroundings.temperature);
+            self.conditions.dew_point = Some(psychrometry::dew_point(
+                temperature,
+                clamp(humidity / 100.0, 0.01, 1.0),
+            ));
         }
     }
 
     /// `climate [kind]`: the weather the place has in this month; without a kind an average day, `random`: one drawn as often
     /// as each comes.
     fn climate(&mut self) {
-        let named = self.peek().filter(|word| !is_keyword(word) && number(word).is_none());
+        let named = self
+            .peek()
+            .filter(|word| !is_keyword(word) && number(word).is_none());
         self.next += usize::from(named.is_some());
         let word = named.unwrap_or("typical");
         // a seed of the description makes the same day each time, without one it's another day each time

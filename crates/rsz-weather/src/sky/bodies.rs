@@ -26,7 +26,10 @@ pub struct Observer {
 impl Default for Observer {
     /// The middle of Poland, where the original puts every scenery.
     fn default() -> Self {
-        Self { latitude: 52.0, longitude: 19.0 }
+        Self {
+            latitude: 52.0,
+            longitude: 19.0,
+        }
     }
 }
 
@@ -90,8 +93,10 @@ impl Observer {
     /// The local mean sidereal time \[degrees\]. The one at Greenwich is the mean longitude of the sun and 180 degrees, for the
     /// day number counted from 31 December 1999, 0 h (Schlyter).
     fn sidereal(self, clock: &Clock) -> f64 {
-        let greenwich =
-            circle(6.599_160_4 + 0.065_709_824_2 * clock.orbital_days() + clock.universal_hours(), 24.0);
+        let greenwich = circle(
+            6.599_160_4 + 0.065_709_824_2 * clock.orbital_days() + clock.universal_hours(),
+            24.0,
+        );
         turn(greenwich * 15.0 + self.longitude)
     }
 
@@ -112,7 +117,12 @@ impl Observer {
             return if height >= 0.0 { Vec3::Y } else { Vec3::NEG_Y };
         }
         let scale = cos_deg(height) / horizontal;
-        Vec3::new((west * scale) as f32, sin_deg(height) as f32, (north * scale) as f32).normalize()
+        Vec3::new(
+            (west * scale) as f32,
+            sin_deg(height) as f32,
+            (north * scale) as f32,
+        )
+        .normalize()
     }
 }
 
@@ -150,7 +160,11 @@ fn irradiance(year_day: u16, height: f64) -> f64 {
         + 0.001_280 * sin_deg(day)
         + (0.000_719 * cos_deg(2.0 * day) + 0.000_077 * sin_deg(2.0 * day));
     let share = cos_deg(90.0 - height);
-    if share > 0.0 { 1367.0 * distance * share } else { 0.0 }
+    if share > 0.0 {
+        1367.0 * distance * share
+    } else {
+        0.0
+    }
 }
 
 impl Sun {
@@ -161,12 +175,16 @@ impl Sun {
         let eccentricity = 0.016_709 - 1.151e-9 * days;
         let mean = turn(356.0470 + 0.985_600_258_5 * days);
         let obliquity = 23.4393 - 3.563e-7 * days;
-        let eccentric = mean + (eccentricity * sin_deg(mean) * (1.0 + eccentricity * cos_deg(mean))).to_degrees();
+        let eccentric =
+            mean + (eccentricity * sin_deg(mean) * (1.0 + eccentricity * cos_deg(mean))).to_degrees();
         let x = cos_deg(eccentric) - eccentricity;
         let y = sin_deg(eccentric) * (1.0 - eccentricity * eccentricity).sqrt();
         let longitude = turn(atan2_deg(y, x) + perihelion);
         let declination = asin(sin_deg(obliquity) * sin_deg(longitude)).to_degrees();
-        let right_ascension = turn(atan2_deg(cos_deg(obliquity) * sin_deg(longitude), cos_deg(longitude)));
+        let right_ascension = turn(atan2_deg(
+            cos_deg(obliquity) * sin_deg(longitude),
+            cos_deg(longitude),
+        ));
 
         let sidereal = observer.sidereal(clock);
         let hour_angle = hour_angle(sidereal, right_ascension);
@@ -199,7 +217,8 @@ fn moon_anomaly(mean: f64, eccentricity: f64) -> f64 {
     let better = |e: f64| {
         e - (e - (eccentricity * sin_deg(e)).to_degrees() - mean) / (1.0 - eccentricity * cos_deg(e))
     };
-    let mut before = mean + (eccentricity * sin_deg(mean) * (1.0 + eccentricity * cos_deg(mean))).to_degrees();
+    let mut before =
+        mean + (eccentricity * sin_deg(mean) * (1.0 + eccentricity * cos_deg(mean))).to_degrees();
     let mut anomaly = better(before);
     // two or three rounds do; the limit is for numbers which are none
     for _ in 0..20 {
@@ -277,7 +296,12 @@ struct Pull {
 
 impl Pull {
     fn longitude(&self) -> f64 {
-        let Self { mean, sun_mean: sun, elongation: d, latitude: f } = *self;
+        let Self {
+            mean,
+            sun_mean: sun,
+            elongation: d,
+            latitude: f,
+        } = *self;
         let evection = -1.274 * sin_deg(mean - 2.0 * d);
         let variation = 0.658 * sin_deg(2.0 * d);
         let yearly = -0.186 * sin_deg(sun);
@@ -293,7 +317,12 @@ impl Pull {
     }
 
     fn latitude(&self) -> f64 {
-        let Self { mean, elongation: d, latitude: f, .. } = *self;
+        let Self {
+            mean,
+            elongation: d,
+            latitude: f,
+            ..
+        } = *self;
         -0.173 * sin_deg(f - 2.0 * d)
             - 0.055 * sin_deg(mean - f - 2.0 * d)
             - 0.046 * sin_deg(mean + f - 2.0 * d)

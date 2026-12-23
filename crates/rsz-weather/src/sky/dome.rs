@@ -33,12 +33,27 @@ pub struct Dome {
 
 /// What the luminance and the two colour components of the model go by: five coefficients of the turbidity each, and the
 /// polynomial of the zenith.
-const LUMINANCE: [[f32; 2]; 5] =
-    [[0.17872, -1.66303], [-0.35540, 0.42750], [-0.02266, 5.32505], [0.12064, -2.57705], [-0.06696, 0.37027]];
-const X: [[f32; 2]; 5] =
-    [[-0.01925, -0.25922], [-0.06651, 0.00081], [-0.00041, 0.21247], [-0.06409, -0.89887], [-0.00325, 0.04517]];
-const Y: [[f32; 2]; 5] =
-    [[-0.01669, -0.26078], [-0.09495, 0.00921], [-0.00792, 0.21023], [-0.04405, -1.65369], [-0.01092, 0.05291]];
+const LUMINANCE: [[f32; 2]; 5] = [
+    [0.17872, -1.66303],
+    [-0.35540, 0.42750],
+    [-0.02266, 5.32505],
+    [0.12064, -2.57705],
+    [-0.06696, 0.37027],
+];
+const X: [[f32; 2]; 5] = [
+    [-0.01925, -0.25922],
+    [-0.06651, 0.00081],
+    [-0.00041, 0.21247],
+    [-0.06409, -0.89887],
+    [-0.00325, 0.04517],
+];
+const Y: [[f32; 2]; 5] = [
+    [-0.01669, -0.26078],
+    [-0.09495, 0.00921],
+    [-0.00792, 0.21023],
+    [-0.04405, -1.65369],
+    [-0.01092, 0.05291],
+];
 const ZENITH_X: [[f32; 4]; 3] = [
     [0.00165, -0.00375, 0.00209, 0.0],
     [-0.02903, 0.06377, -0.03202, 0.00394],
@@ -72,7 +87,11 @@ pub(super) fn lerp(a: f32, b: f32, t: f32) -> f32 {
         return b;
     }
     let x = a + t * (b - a);
-    if (t > 1.0) == (b > a) { max(b, x) } else { min(b, x) }
+    if (t > 1.0) == (b > a) {
+        max(b, x)
+    } else {
+        min(b, x)
+    }
 }
 
 fn zenith(matrix: &[[f32; 4]; 3], theta: f32, turbidity: f32) -> f32 {
@@ -93,7 +112,10 @@ impl Perez {
         let cosine = f64::from(cos(theta_sun));
         let round = f64::from(1.0 + c[2] * exp(c[3] * theta_sun)) + f64::from(c[4]) * (cosine * cosine);
         let value = (f64::from(1.0 + c[0] * exp(c[1])) * round) as f32;
-        Self { coefficients: c, zenith: zenith / value }
+        Self {
+            coefficients: c,
+            zenith: zenith / value,
+        }
     }
 
     /// `gamma` is the angle to the sun, `slant` one over the cosine of the angle to the zenith.
@@ -107,7 +129,7 @@ impl Perez {
 fn to_hsv(c: Vec3) -> Vec3 {
     let most = max(max(c.x, c.y), c.z);
     let delta = most - min(min(c.x, c.y), c.z);
-    // a value of nothing has no hue; the original gets a NaN there, which falls into its last branch below
+    // a grey has no hue
     if f64::from(delta) < 0.00001 || most <= 0.0 {
         return Vec3::new(0.0, 0.0, most);
     }
@@ -123,7 +145,11 @@ fn to_hsv(c: Vec3) -> Vec3 {
 }
 
 fn from_hsv(hsv: Vec3) -> Vec3 {
-    let Vec3 { x: hue, y: saturation, z: value } = hsv;
+    let Vec3 {
+        x: hue,
+        y: saturation,
+        z: value,
+    } = hsv;
     if saturation <= 0.0 {
         return Vec3::splat(value);
     }
@@ -180,7 +206,11 @@ impl Sky {
         let covered = max(0.01, self.luminance.zenith * (1.0 + 2.0 * height) / 3.0);
         let luminance = lerp(clear, covered, self.overcast);
 
-        let mut hsv = to_hsv(to_rgb(x / y * luminance, luminance, (1.0 - x - y) / y * luminance));
+        let mut hsv = to_hsv(to_rgb(
+            x / y * luminance,
+            luminance,
+            (1.0 - x - y) / y * luminance,
+        ));
         hsv.z = pow(max(hsv.z * (1.0 / 10.0), 0.0), self.gamma);
         hsv.y = unit(hsv.y * SATURATION);
         if hsv.y > 0.0 {
@@ -218,8 +248,8 @@ impl Dome {
         let theta_sun = math::acos(f64::from(clamp(sun.y, -1.0, 1.0))) as f32;
         let chi = (f64::from(4.0_f32 / 9.0 - turbidity / 120.0)
             * (std::f64::consts::PI - f64::from(2.0 * theta_sun))) as f32;
-        let luminance = (4.0453 * turbidity - 4.9710) * math::tan(f64::from(chi)) as f32 - 0.2155 * turbidity
-            + 2.4192;
+        let luminance =
+            (4.0453 * turbidity - 4.9710) * math::tan(f64::from(chi)) as f32 - 0.2155 * turbidity + 2.4192;
         let perez = |distribution, zenith| Perez::new(distribution, turbidity, theta_sun, zenith);
         let sky = Sky {
             sun,
@@ -239,12 +269,15 @@ impl Dome {
         let band = usize::from(ROUND) * 10 + 10;
         let (mut all, mut low) = (Vec3::ZERO, Vec3::ZERO);
         let mut left = points;
+        let around: Vec<(f32, f32)> = (0..=ROUND)
+            .map(|round| 2.0 * PI * f32::from(round) / f32::from(ROUND))
+            .map(|longitude| (cos(longitude), sin(longitude)))
+            .collect();
         for up in 0..=UP {
             let latitude = PI * (-0.5 + f32::from(up) / f32::from(UP) / 2.0);
             let (z, across) = (sin(latitude), cos(latitude));
-            for round in 0..=ROUND {
-                let longitude = 2.0 * PI * f32::from(round) / f32::from(ROUND);
-                let vertex = Vec3::new(-cos(longitude) * across, -z - 0.1, -sin(longitude) * across);
+            for &(cosine, sine) in &around {
+                let vertex = Vec3::new(-cosine * across, -z - 0.1, -sine * across);
                 let colour = sky.colour(vertex);
                 all += colour;
                 if left <= band {

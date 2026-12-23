@@ -22,7 +22,11 @@ pub fn mix(from: &Conditions, target: &Conditions, t: f32) -> Conditions {
     mixed.visibility = exp(blend(ln(from.visibility), ln(target.visibility), t));
     mixed.haze_height = blend(from.haze_height, target.haze_height, t);
     mixed.groundfog_thickness = blend(from.groundfog_thickness, target.groundfog_thickness, t);
-    mixed.groundfog_visibility = exp(blend(ln(from.groundfog_visibility), ln(target.groundfog_visibility), t));
+    mixed.groundfog_visibility = exp(blend(
+        ln(from.groundfog_visibility),
+        ln(target.groundfog_visibility),
+        t,
+    ));
     mixed.fog_noise = blend(from.fog_noise, target.fog_noise, t);
     mixed.precipitation_intensity = blend(from.falling_intensity(), target.falling_intensity(), t);
     if mixed.precipitation == Precipitation::None && mixed.precipitation_intensity > 0.0 {
@@ -59,7 +63,11 @@ fn mix_air(mixed: &mut Conditions, from: &Conditions, target: &Conditions, t: f3
 /// The same layers change their sizes; different ones fade out and in.
 fn mix_clouds(mixed: &mut Conditions, from: &Conditions, target: &Conditions, t: f32) {
     let same = from.clouds.len() == target.clouds.len()
-        && from.clouds.iter().zip(&target.clouds).all(|(left, right)| left.genus == right.genus);
+        && from
+            .clouds
+            .iter()
+            .zip(&target.clouds)
+            .all(|(left, right)| left.genus == right.genus);
     if same {
         for (layer, from) in mixed.clouds.iter_mut().zip(&from.clouds) {
             layer.coverage = blend(from.coverage, layer.coverage, t);
@@ -88,9 +96,17 @@ mod tests {
 
     #[test]
     fn a_change_goes_from_one_end_to_the_other() {
-        let mut from = Conditions { visibility: 100.0, cloud_wind_direction: 350.0, ..Conditions::default() };
+        let mut from = Conditions {
+            visibility: 100.0,
+            cloud_wind_direction: 350.0,
+            ..Conditions::default()
+        };
         from.clouds.push(CloudLayer::typical(Genus::Cumulus, 0.5, 1000.0));
-        let mut to = Conditions { visibility: 10000.0, cloud_wind_direction: 30.0, ..Conditions::default() };
+        let mut to = Conditions {
+            visibility: 10000.0,
+            cloud_wind_direction: 30.0,
+            ..Conditions::default()
+        };
         to.clouds.push(CloudLayer::typical(Genus::Stratus, 1.0, 300.0));
         let half = mix(&from, &to, 0.5);
         // the visibility changes by shares, the direction the shorter way
@@ -110,7 +126,10 @@ mod tests {
             precipitation_intensity: 0.8,
             ..Conditions::default()
         };
-        let to = Conditions { precipitation: Precipitation::None, ..Conditions::default() };
+        let to = Conditions {
+            precipitation: Precipitation::None,
+            ..Conditions::default()
+        };
         let half = mix(&from, &to, 0.5);
         assert_eq!(half.precipitation, Precipitation::Rain);
         approx(half.precipitation_intensity, 0.4);

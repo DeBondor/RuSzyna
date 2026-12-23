@@ -13,11 +13,19 @@ fn run(rails: &mut RailSurface, weather: &SurfaceWeather, hours: f64, leaves: f3
 }
 
 fn dry(temperature: f32) -> SurfaceWeather {
-    SurfaceWeather { temperature, humidity: 0.6, ..SurfaceWeather::default() }
+    SurfaceWeather {
+        temperature,
+        humidity: 0.6,
+        ..SurfaceWeather::default()
+    }
 }
 
 fn rain(rainfall: f32, temperature: f32) -> SurfaceWeather {
-    SurfaceWeather { rainfall, humidity: 0.95, ..dry(temperature) }
+    SurfaceWeather {
+        rainfall,
+        humidity: 0.95,
+        ..dry(temperature)
+    }
 }
 
 fn adhesion(rails: &RailSurface) -> f64 {
@@ -89,7 +97,11 @@ fn the_sun_dries_what_the_night_wets() {
     assert_eq!(daylight(-6.0), 0.0);
     assert_eq!(daylight(10.0), 1.0);
     // a calm saturated night above zero lays the dew
-    let night = SurfaceWeather { temperature: 8.0, humidity: 1.0, ..SurfaceWeather::default() };
+    let night = SurfaceWeather {
+        temperature: 8.0,
+        humidity: 1.0,
+        ..SurfaceWeather::default()
+    };
     let mut rails = RailSurface::default();
     rails.settle(&night, 0.0, 0.0);
     assert!(rails.state.water > 0.2);

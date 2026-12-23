@@ -46,7 +46,12 @@ pub enum IceKind {
 
 impl IceKind {
     /// All of them.
-    pub const ALL: [IceKind; 4] = [IceKind::Glaze, IceKind::RimeHard, IceKind::RimeSoft, IceKind::WetSnow];
+    pub const ALL: [IceKind; 4] = [
+        IceKind::Glaze,
+        IceKind::RimeHard,
+        IceKind::RimeSoft,
+        IceKind::WetSnow,
+    ];
 
     /// The density reckoned with \[kg/m3\].
     pub fn density(self) -> f32 {
@@ -176,7 +181,12 @@ impl SnowCover {
     /// The ice on the wires as the physics of the pantographs takes it.
     pub fn wire_ice_for_contact(&self) -> rsz_dynamics::weather::WireIce {
         let [glaze, rime_hard, rime_soft, wet_snow] = self.wire_ice.map(f64::from);
-        rsz_dynamics::weather::WireIce { glaze, rime_hard, rime_soft, wet_snow }
+        rsz_dynamics::weather::WireIce {
+            glaze,
+            rime_hard,
+            rime_soft,
+            wet_snow,
+        }
     }
 
     /// A step of `dt` seconds of the simulation in the weather given.
@@ -185,7 +195,9 @@ impl SnowCover {
             return;
         }
         self.wind = weather.wind;
-        let Some(dt) = scaled(dt, self.time_scale) else { return };
+        let Some(dt) = scaled(dt, self.time_scale) else {
+            return;
+        };
         self.fall(dt, weather);
         self.melt(dt, weather);
         self.carry(dt, weather);
@@ -237,7 +249,12 @@ impl SnowCover {
         // and it stops being loose: in a day in a hard frost, in a few hours near zero, at once when wet
         let looseness = (3.0 + 21.0 * f64::from(unit(-temperature / 15.0))) * HOUR;
         self.fresh = approach(self.fresh, 0.0, dt, looseness);
-        self.fresh = approach(self.fresh, 0.0, dt, 0.5 * HOUR / f64::from(max(self.wetness, 1e-3)));
+        self.fresh = approach(
+            self.fresh,
+            0.0,
+            dt,
+            0.5 * HOUR / f64::from(max(self.wetness, 1e-3)),
+        );
         // dry air and wind take a little of it straight off (a few tenths of a millimetre of water a day)
         let airing = 0.3 + f64::from(min(speed(self.wind), 10.0)) / 10.0;
         let sublimated = 0.4e-3 * (1.0 - f64::from(weather.humidity)) * airing / 86400.0 * dt;
@@ -247,8 +264,7 @@ impl SnowCover {
             return;
         }
         let warmth = f64::from(temperature);
-        let water =
-            (3.0e-3 * warmth / 86400.0 + 0.5e-3 * f64::from(weather.rainfall) * warmth / HOUR) * dt;
+        let water = (3.0e-3 * warmth / 86400.0 + 0.5e-3 * f64::from(weather.rainfall) * warmth / HOUR) * dt;
         self.density = approach(self.density, DENSEST_SNOW, dt, 6.0 * HOUR);
         self.depth = max(0.0, self.depth - water as f32 * WATER_DENSITY / self.density);
     }
@@ -258,7 +274,11 @@ impl SnowCover {
         let temperature = weather.temperature;
         let warmth = unit((temperature + 0.5) / 2.0);
         let rain = if temperature > -1.0 { weather.rainfall } else { 0.0 };
-        let wet_fall = if weather.snowfall > 0.0 { unit(weather.wet_bulb) } else { 0.0 };
+        let wet_fall = if weather.snowfall > 0.0 {
+            unit(weather.wet_bulb)
+        } else {
+            0.0
+        };
         let wet = max(max(warmth, rain), wet_fall);
         let hours = match wet > self.wetness {
             true => 0.5,
@@ -357,8 +377,7 @@ impl SnowCover {
                 *hard += fog * hard_share * min(speed, 10.0) / 10.0 * 0.3e-3 / 3600.0 * dt;
             }
             if soft_on {
-                *soft +=
-                    (fog * (1.0 - hard_share) * 0.25e-3 + saturated * 0.4 * 0.1e-3) / 3600.0 * dt;
+                *soft += (fog * (1.0 - hard_share) * 0.25e-3 + saturated * 0.4 * 0.1e-3) / 3600.0 * dt;
             }
         }
         // a sleeve of wet snow turning round the wire
@@ -373,7 +392,11 @@ impl SnowCover {
         let step = dt as f32;
         let [glaze, hard, soft, sleeve] = &mut self.wire_ice;
         let dry = 0.15e-3 * (1.0 - weather.humidity) / 3600.0;
-        let thaw = if temperature > 0.0 { 1.0e-3 * temperature / 3600.0 } else { 0.0 };
+        let thaw = if temperature > 0.0 {
+            1.0e-3 * temperature / 3600.0
+        } else {
+            0.0
+        };
         let worn = |over: f32, time: f64| math::exp(-dt * f64::from(speed - over) / time) as f32;
         // the glaze melts in the warmth and sublimates slowly in dry air
         *glaze = max(0.0, *glaze - (dry + 0.02e-3 / 3600.0 + thaw) * step);

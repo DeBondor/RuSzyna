@@ -29,12 +29,14 @@ const MILE: f32 = 1609.34;
 /// The words of a text: spaces, commas, semicolons and equals signs part them, since the text of a memory cell set by an event
 /// can't hold spaces.
 pub(crate) fn words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| c.is_ascii_whitespace() || matches!(c, '\u{b}' | ';' | '=' | ',')).filter(|w| !w.is_empty())
+    text.split(|c: char| c.is_ascii_whitespace() || matches!(c, '\u{b}' | ';' | '=' | ','))
+        .filter(|w| !w.is_empty())
 }
 
 /// A whole number of up to 9 digits.
 fn whole(text: &str) -> Option<u32> {
-    (!text.is_empty() && text.len() <= 9 && text.bytes().all(|b| b.is_ascii_digit())).then(|| text.parse().ok())?
+    (!text.is_empty() && text.len() <= 9 && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| text.parse().ok())?
 }
 
 fn whole_f32(text: &str) -> Option<f32> {
@@ -134,7 +136,9 @@ fn wind_group(token: &str, full: bool, conditions: &mut Conditions, reading: &mu
     };
     let (speed, gust) = speeds.split_once('G').unwrap_or((speeds, ""));
     let heading = whole_f32(direction);
-    let Some(speed) = whole_f32(speed).filter(|_| heading.is_some() || direction == "VRB") else { return false };
+    let Some(speed) = whole_f32(speed).filter(|_| heading.is_some() || direction == "VRB") else {
+        return false;
+    };
     let speed = speed * scale;
     let gust = whole_f32(gust).map_or(0.0, |gust| gust * scale);
     if full {
@@ -154,9 +158,9 @@ fn wind_group(token: &str, full: bool, conditions: &mut Conditions, reading: &mu
 fn is_range_or_pressure(token: &str) -> bool {
     let bytes = token.as_bytes();
     match bytes {
-        [_, _, _, b'V', _, _, _] => {
-            token.split_once('V').is_some_and(|(from, to)| whole(from).is_some() && whole(to).is_some())
-        }
+        [_, _, _, b'V', _, _, _] => token
+            .split_once('V')
+            .is_some_and(|(from, to)| whole(from).is_some() && whole(to).is_some()),
         [b'Q' | b'A', _, _, _, _] => token.get(1..).and_then(whole).is_some(),
         [b'R', _, ..] => token.contains('/'),
         _ => false,
@@ -170,7 +174,9 @@ fn is_station_or_time(token: &str, index: usize) -> bool {
 
 /// The visibility: CAVOK, metres, the lowest one in a direction, statute miles.
 fn visibility_group(tokens: &[&str], index: usize, reading: &mut Reading) -> bool {
-    let Some(&token) = tokens.get(index) else { return false };
+    let Some(&token) = tokens.get(index) else {
+        return false;
+    };
     if token == "CAVOK" {
         reading.visibility = Some(15000.0);
         reading.clouds_given = true;
@@ -179,7 +185,11 @@ fn visibility_group(tokens: &[&str], index: usize, reading: &mut Reading) -> boo
     }
     // in metres, 9999 being 10 km or more
     if let Some(value) = whole_f32(token).filter(|_| token.len() == 4) {
-        reading.visibility = Some(if value >= 9999.0 { 15000.0 } else { max(value, 50.0) });
+        reading.visibility = Some(if value >= 9999.0 {
+            15000.0
+        } else {
+            max(value, 50.0)
+        });
         reading.understood = true;
         return true;
     }
@@ -191,7 +201,14 @@ fn visibility_group(tokens: &[&str], index: usize, reading: &mut Reading) -> boo
         return true; // the lowest visibility in a direction
     }
     if let Some(body) = token.strip_suffix("SM") {
-        statute_miles(body, index.checked_sub(1).and_then(|before| tokens.get(before)).copied(), reading);
+        statute_miles(
+            body,
+            index
+                .checked_sub(1)
+                .and_then(|before| tokens.get(before))
+                .copied(),
+            reading,
+        );
         return true;
     }
     if let Some(miles) = whole_f32(token).filter(|_| token.len() <= 2)
@@ -244,7 +261,11 @@ fn cloud_group<'a>(token: &'a str, reading: &mut Reading<'a>) -> bool {
         if let Some((height, kind)) = rest.split_at_checked(3)
             && let Some(height) = whole_f32(height)
         {
-            reading.layers.push(Layer { coverage, base: height * 100.0 * FEET, kind });
+            reading.layers.push(Layer {
+                coverage,
+                base: height * 100.0 * FEET,
+                kind,
+            });
         }
         return true;
     }
@@ -261,12 +282,18 @@ fn cloud_group<'a>(token: &'a str, reading: &mut Reading<'a>) -> bool {
 /// The temperature or the dew point of a report: up to two digits, M before them below zero.
 fn degrees(text: &str) -> Option<f32> {
     let (text, sign) = text.strip_prefix('M').map_or((text, 1.0), |rest| (rest, -1.0));
-    whole_f32(text).filter(|_| text.len() <= 2).map(|value| value * sign)
+    whole_f32(text)
+        .filter(|_| text.len() <= 2)
+        .map(|value| value * sign)
 }
 
 fn temperature_group(token: &str, full: bool, conditions: &mut Conditions, reading: &mut Reading) -> bool {
-    let Some((temperature, dew_point)) = token.split_once('/') else { return false };
-    let Some(temperature) = degrees(temperature) else { return false };
+    let Some((temperature, dew_point)) = token.split_once('/') else {
+        return false;
+    };
+    let Some(temperature) = degrees(temperature) else {
+        return false;
+    };
     conditions.set_temperature(temperature);
     if full && let Some(dew_point) = degrees(dew_point) {
         conditions.dew_point = Some(dew_point);
@@ -289,7 +316,7 @@ fn present_weather(token: &str, reading: &mut Reading) {
         (0.6, token)
     };
     let (mut recognized, mut shallow, mut patches) = (false, false, false);
-    for code in body.as_bytes().chunks_exact(2) {
+    for code in body.as_bytes().as_chunks::<2>().0 {
         recognized = true;
         match code {
             b"MI" => shallow = true,
@@ -299,7 +326,10 @@ fn present_weather(token: &str, reading: &mut Reading) {
             b"FZ" | b"DR" | b"BL" => {}
             b"RA" | b"DZ" | b"UP" => {
                 reading.snow = reading.snow.or(Some(false));
-                reading.intensity = max(reading.intensity, strength * if code == b"DZ" { 0.4 } else { 1.0 });
+                reading.intensity = max(
+                    reading.intensity,
+                    strength * if code == b"DZ" { 0.4 } else { 1.0 },
+                );
             }
             b"SN" | b"SG" | b"PL" | b"IC" | b"GS" | b"GR" => {
                 reading.snow = Some(true);
@@ -343,13 +373,18 @@ fn apply_air(reading: &Reading, conditions: &mut Conditions) {
             _ => 0.3,
         };
     } else if reading.mist || reading.haze {
-        (conditions.haze_height, conditions.fog_noise) = if reading.mist { (300.0, 0.4) } else { (1200.0, 0.2) };
+        (conditions.haze_height, conditions.fog_noise) =
+            if reading.mist { (300.0, 0.4) } else { (1200.0, 0.2) };
     } else {
         conditions.haze_height = 800.0;
     }
     (conditions.precipitation, conditions.precipitation_intensity) = match reading.snow {
         Some(snow) => (
-            if snow { Precipitation::Snow } else { Precipitation::Rain },
+            if snow {
+                Precipitation::Snow
+            } else {
+                Precipitation::Rain
+            },
             clamp(reading.intensity, 0.1, 1.0),
         ),
         None => (Precipitation::None, 0.0),
@@ -371,7 +406,11 @@ fn report_genus(layer: &Layer, precipitation: bool, showers: bool) -> Genus {
                     _ => Genus::Stratocumulus,
                 }
             } else if coverage > 0.5 && !showers {
-                if base < 400.0 { Genus::Stratus } else { Genus::Stratocumulus }
+                if base < 400.0 {
+                    Genus::Stratus
+                } else {
+                    Genus::Stratocumulus
+                }
             } else {
                 Genus::Cumulus
             }

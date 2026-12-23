@@ -50,12 +50,16 @@ pub fn stations() -> Vec<Station> {
 
 /// The one which stands in for a place without a station near.
 pub fn stand_in() -> Station {
-    RECORDS.iter().find(|record| record.name == STAND_IN).unwrap_or(&RECORDS[0]).station()
+    RECORDS
+        .iter()
+        .find(|record| record.name == STAND_IN)
+        .unwrap_or(&RECORDS[0])
+        .station()
 }
 
 // tmin, tmax, humidity, wind, precipitation, its days, snow days, snow depth, fog days, storm days, cloudiness
 #[rustfmt::skip]
-const RECORDS: [Record; 57] = [
+static RECORDS: [Record; 57] = [
     Record { name: "Bialystok", place: [53.11, 23.16, 148.0], months: [
         [-5.4, -0.4, 88.0, 2.9, 34.0, 14.2, 19.6, 17.5, 5.7, 0.0, 6.5],
         [-4.9, 1.1, 85.0, 2.8, 31.0, 13.2, 17.8, 18.3, 4.5, 0.1, 6.1],

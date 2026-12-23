@@ -7,9 +7,8 @@
 
 use std::path::PathBuf;
 
-use rsz_weather::climate::{self, Station};
 use rsz_weather::{
-    Choice, Command, Conditions, Date, Falling, Kind, Setup, Stations, World, georeference, live, wind,
+    Choice, Command, Conditions, Date, Falling, Kind, Setup, Stations, World, climate, live, wind,
 };
 
 /// The step the year goes by \[s\].
@@ -48,7 +47,13 @@ fn add_conditions(row: &mut Row, weather: &Conditions) {
     for index in 0..4 {
         let layer = weather.clouds.get(index);
         let values = layer.map_or([0.0; 5], |l| {
-            [1.0 + f32::from(l.genus as u8), l.coverage, l.base, l.top, l.density]
+            [
+                1.0 + f32::from(l.genus as u8),
+                l.coverage,
+                l.base,
+                l.top,
+                l.density,
+            ]
         });
         row.all(&format!("cloud{index}"), values);
     }
@@ -61,7 +66,10 @@ fn add_conditions(row: &mut Row, weather: &Conditions) {
     row.add("precipitation_intensity", weather.precipitation_intensity);
     row.add("cloud_wind_direction", weather.cloud_wind_direction);
     row.add("cloud_wind_speed", weather.cloud_wind_speed);
-    row.all("described_wind", [weather.wind.direction, weather.wind.speed, weather.wind.gust]);
+    row.all(
+        "described_wind",
+        [weather.wind.direction, weather.wind.speed, weather.wind.gust],
+    );
     let air = [
         weather.temperature,
         weather.temperature_min,
@@ -70,7 +78,10 @@ fn add_conditions(row: &mut Row, weather: &Conditions) {
         weather.snow.depth,
     ];
     row.all("described_air", air.map(|value| value.unwrap_or(-999.0)));
-    row.all("described_snow", [weather.snow.drift, weather.snow.fresh, weather.snow.tracks]);
+    row.all(
+        "described_snow",
+        [weather.snow.drift, weather.snow.fresh, weather.snow.tracks],
+    );
     row.add("seed", weather.seed);
 }
 
@@ -99,7 +110,10 @@ fn row_of(world: &World, felt: rsz_core::glam::Vec2) -> Row {
     row.all("wind_felt", felt.to_array());
     row.all("wind", view.wind.to_array());
     row.all("gusts", view.gusts.to_array());
-    row.add("gust", wind::gust((rsz_core::glam::DVec2::new(33.0, 71.0) - view.gusts).as_vec2()));
+    row.add(
+        "gust",
+        wind::gust((rsz_core::glam::DVec2::new(33.0, 71.0) - view.gusts).as_vec2()),
+    );
     row.all("cloud_offset", view.cloud_offset.to_array());
     let snow = world.snow();
     row.add("snow_depth", snow.depth);
@@ -134,7 +148,10 @@ fn row_of(world: &World, felt: rsz_core::glam::Vec2) -> Row {
     row.all("ambient", view.light.ambient.to_array());
     row.all("fog_colour", view.light.fog.to_array());
     row.add("level", view.light.level);
-    let settings = rsz_dynamics::weather::Settings { enabled: true, ..Default::default() };
+    let settings = rsz_dynamics::weather::Settings {
+        enabled: true,
+        ..Default::default()
+    };
     row.add("friction", world.friction(&settings));
     add_conditions(&mut row, view.conditions);
     row
@@ -146,7 +163,11 @@ fn year(place: &str, seed: u64, days: u32, mut each: impl FnMut(u32, Row)) {
     let words = format!("{place} climate random elevation 100");
     let setup = Setup {
         seed,
-        date: Date { year: 2023, month: 1, day: 1 },
+        date: Date {
+            year: 2023,
+            month: 1,
+            day: 1,
+        },
         seconds: 0.0,
         section: words.split_whitespace().map(str::to_owned).collect(),
         full: true,
@@ -162,7 +183,10 @@ fn year(place: &str, seed: u64, days: u32, mut each: impl FnMut(u32, Row)) {
             let command = if k % 4 == 3 {
                 Command::Overcast((f64::from(k) * 0.37 % 2.0) as f32)
             } else {
-                Command::Preset { kind: None, seconds: 3600.0 }
+                Command::Preset {
+                    kind: None,
+                    seconds: 3600.0,
+                }
             };
             world.apply(&command).unwrap();
         }
@@ -174,7 +198,33 @@ fn year(place: &str, seed: u64, days: u32, mut each: impl FnMut(u32, Row)) {
     }
 }
 
-/// The largest difference of each number.
+/// How far a number may be from the one of the original. Most are the same to the bit.
+fn allowed(name: &str, hour: u32) -> f64 {
+    match name.split('.').next().unwrap_or(name) {
+        // the original takes the height of the sun with the temperature of the step before
+        "rails" | "friction" => 1e-5,
+        // the powers and the arc cosines of the two libraries differ in the last bit
+        "sky" | "horizon" | "key" | "ambient" | "fog_colour" | "level" => 1e-4,
+        // on the fourth of May the original has its joke instead of the age of the moon
+        "moon_age" if (123 * 24..124 * 24).contains(&hour) => 29.53,
+        _ => 0.0,
+    }
+}
+
+/// The difference of two numbers, the shorter way round where they go round.
+fn difference(name: &str, ours: f64, theirs: f64) -> f64 {
+    let off = (ours - theirs).abs();
+    let round = match name.split('.').next() {
+        Some("gusts") => 256.0,
+        Some("cloud_offset") => 1_048_576.0,
+        Some("sidereal") => 360.0,
+        Some("moon_age") => 29.53,
+        _ => return off,
+    };
+    off.min((round - off).abs())
+}
+
+/// The largest difference of each number, with its hour.
 #[derive(Default)]
 struct Worst(Vec<(String, f64, u32)>);
 
@@ -184,28 +234,58 @@ impl Worst {
         if self.0.is_empty() {
             self.0 = ours.names.iter().map(|name| (name.clone(), 0.0, 0)).collect();
         }
-        for ((worst, name), (ours, theirs)) in self.0.iter_mut().zip(&ours.names).zip(ours.values.iter().zip(theirs)) {
-            let mut off = (ours - theirs).abs();
-            // what goes round
-            let round = match name.split('.').next() {
-                Some("gusts") => 256.0,
-                Some("cloud_offset") => 1_048_576.0,
-                Some("sidereal") => 360.0,
-                Some("moon_age") => 29.53,
-                _ => f64::INFINITY,
-            };
-            off = off.min((round - off).abs());
-            if off > worst.1 || off.is_nan() {
-                (worst.1, worst.2) = (off, hour);
+        for ((name, worst, at), (&ours, &theirs)) in self.0.iter_mut().zip(ours.values.iter().zip(theirs)) {
+            let off = difference(name, ours, theirs);
+            assert!(
+                off <= allowed(name, hour),
+                "{name} in the hour {hour}: {ours}, expected {theirs}"
+            );
+            if off > *worst {
+                (*worst, *at) = (off, hour);
             }
         }
     }
 }
 
+const PLACES: [&str; 6] = [
+    "",
+    "location 52.2 21",
+    "location 49.3 19.95",
+    "location 54.4 18.6",
+    "location 51.1 17",
+    "location 54.1 22.9",
+];
+
+#[test]
+fn a_month_in_the_mountains() {
+    let mut rows = include_str!("reference/year.txt").lines();
+    year(PLACES[2], 9, 30, |hour, ours| {
+        if !hour.is_multiple_of(30) {
+            return;
+        }
+        let theirs: Vec<f64> = rows
+            .next()
+            .unwrap()
+            .split(' ')
+            .map(|word| word.parse().unwrap())
+            .collect();
+        assert_eq!(ours.values.len(), theirs.len());
+        for (name, (&ours, &theirs)) in ours.names.iter().zip(ours.values.iter().zip(&theirs)) {
+            // the numbers are written with nine digits
+            let allowed = allowed(name, hour) + 1e-8 * theirs.abs();
+            let off = difference(name, ours, theirs);
+            assert!(
+                off <= allowed,
+                "{name} in the hour {hour}: {ours}, expected {theirs}"
+            );
+        }
+    });
+    assert_eq!(rows.next(), None);
+}
+
 #[test]
 #[ignore = "needs the results of the C++ (tests/reference/build.sh)"]
 fn a_year_in_six_climates() {
-    let places = ["", "location 52.2 21", "location 49.3 19.95", "location 54.4 18.6", "location 51.1 17", "location 54.1 22.9"];
     let hours = 365 * 24;
     let compare = |(index, place): (usize, &str)| {
         let bytes = results(&format!("year{index}.bin"))?;
@@ -219,12 +299,115 @@ fn a_year_in_six_climates() {
         Some(worst)
     };
     let all: Vec<Option<Worst>> = std::thread::scope(|scope| {
-        let runs: Vec<_> = places.into_iter().enumerate().map(|one| scope.spawn(move || compare(one))).collect();
+        let runs: Vec<_> = PLACES
+            .into_iter()
+            .enumerate()
+            .map(|one| scope.spawn(move || compare(one)))
+            .collect();
         runs.into_iter().map(|run| run.join().unwrap()).collect()
     });
-    let Some(all) = all.into_iter().collect::<Option<Vec<Worst>>>() else { return };
-    for index in 0..all[0].0.len() {
-        let of = |worst: &Worst| format!("{:.2e}@{}", worst.0[index].1, worst.0[index].2);
-        println!("{:24} {}", all[0].0[index].0, all.iter().map(of).collect::<Vec<_>>().join("  "));
+    let Some(all) = all.into_iter().collect::<Option<Vec<Worst>>>() else {
+        return;
+    };
+    let mut same = 0;
+    for (index, (name, ..)) in all[0].0.iter().enumerate() {
+        if all.iter().all(|worst| worst.0[index].1 == 0.0) {
+            same += 1;
+            continue;
+        }
+        let of = |worst: &Worst| format!("{:.1e} in {:4}", worst.0[index].1, worst.0[index].2);
+        println!("{name:16} {}", all.iter().map(of).collect::<Vec<_>>().join("  "));
     }
+    println!(
+        "{same} of {} numbers are the same to the bit in {} hours",
+        all[0].0.len(),
+        hours * all.len()
+    );
+}
+
+#[test]
+#[ignore = "needs the results of the C++ (tests/reference/build.sh)"]
+fn every_weather_of_the_climate_table() {
+    let Some(bytes) = results("climate.bin") else {
+        return;
+    };
+    let mut theirs = numbers(&bytes);
+    let stations = Stations::builtin();
+    let mut made = 0;
+    let mut check = |what: &str, ours: &[f64]| {
+        for (index, ours) in ours.iter().enumerate() {
+            assert_eq!(Some(*ours), theirs.next(), "{what}, number {index}");
+        }
+    };
+    for station in std::iter::once(stations.stand_in()).chain(stations.list()) {
+        for month in 1..=12 {
+            for kind in Kind::ALL {
+                let what = format!("{} {month} {}", station.name, kind.name());
+                check(&what, &[climate::weight(station, month, kind).into()]);
+                for seed in [1, 77, 123_456] {
+                    let mut row = Row::default();
+                    add_conditions(&mut row, &climate::make(station, month, kind, seed));
+                    check(&what, &row.values);
+                    made += 1;
+                }
+            }
+            for twentieth in 0..=20_u8 {
+                let kind = climate::pick(station, month, f32::from(twentieth) / 20.0);
+                let index = Kind::ALL.iter().position(|&one| one == kind).unwrap();
+                check("the kind drawn", &[index as f64]);
+            }
+        }
+    }
+    assert_eq!(theirs.next(), None);
+    println!(
+        "{made} weathers of {} stations are the same to the bit",
+        stations.list().len() + 1
+    );
+}
+
+#[test]
+#[ignore = "needs the results of the C++ (tests/reference/build.sh)"]
+fn places_on_the_map() {
+    let Some(bytes) = results("map.bin") else { return };
+    let theirs: Vec<f64> = numbers(&bytes).collect();
+    let mut worst = 0.0_f64;
+    for &[east, north, latitude, longitude] in theirs.as_chunks().0 {
+        let place = rsz_weather::georeference::to_degrees(east, north);
+        worst = worst
+            .max((place.latitude - latitude).abs())
+            .max((place.longitude - longitude).abs());
+    }
+    println!("{} places, at most {worst:.1e} degrees apart", theirs.len() / 4);
+    assert!(worst < 1e-12);
+}
+
+#[test]
+#[ignore = "needs the results of the C++ (tests/reference/build.sh)"]
+fn answers_of_the_live_weather() {
+    let (Some(answers), Some(reports)) = (results("answers.txt"), results("reports.txt")) else {
+        return;
+    };
+    let (answers, reports) = (
+        String::from_utf8(answers).unwrap(),
+        String::from_utf8(reports).unwrap(),
+    );
+    let (mut read, mut refused) = (0, 0);
+    for (answer, report) in answers.lines().zip(reports.lines()) {
+        let ours = match live::read(answer) {
+            Ok(report) => {
+                read += 1;
+                let depth = report
+                    .snow_depth
+                    .map_or_else(|| "-".to_owned(), |depth| format!("{depth:.4}"));
+                format!("{}|{depth}", report.metar)
+            }
+            Err(_) => {
+                refused += 1;
+                "refused".to_owned()
+            }
+        };
+        assert_eq!(ours, report, "{answer}");
+    }
+    assert_eq!(read + refused, 20_000);
+    println!("{read} answers read the same, {refused} refused as there");
 }
