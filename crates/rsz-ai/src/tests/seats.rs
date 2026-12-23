@@ -58,8 +58,20 @@ fn what_the_computer_held_is_let_go() {
     for horns in [1, 2, 3] {
         let (mut yard, id) = engine();
         yard.command(id, C::SetWarningSignal { horns: Horns(horns) });
-        yard.command(id, C::Sandbox { on: true, scope: LOCAL });
-        yard.command(id, C::SignalDeparture { on: true, scope: LOCAL });
+        yard.command(
+            id,
+            C::Sandbox {
+                on: true,
+                scope: LOCAL,
+            },
+        );
+        yard.command(
+            id,
+            C::SignalDeparture {
+                on: true,
+                scope: LOCAL,
+            },
+        );
         yard.command(id, C::BrakeReleaser { on: true });
         let own = state(&yard, id);
         assert_eq!(own.cab.horns, Horns(horns));
@@ -74,7 +86,13 @@ fn what_the_computer_held_is_let_go() {
 #[test]
 fn the_sand_a_person_or_the_vehicle_strews_goes_on() {
     let (mut yard, id) = engine();
-    yard.command(id, C::SandboxManual { on: true, scope: LOCAL });
+    yard.command(
+        id,
+        C::SandboxManual {
+            on: true,
+            scope: LOCAL,
+        },
+    );
     assert!(state(&yard, id).body.sand.dosing);
     release(&mut yard, id);
     assert!(state(&yard, id).body.sand.dosing);
@@ -108,7 +126,11 @@ fn a_person_takes_over_and_gives_back() {
     yard.act(|around, drivers| drivers.take_control(around, id, true, false));
     let driver = yard.driver(id);
     assert!(!driver.person);
-    assert_eq!(driver.assignment.list.current(), Orders::OBEY_TRAIN, "he goes on with it");
+    assert_eq!(
+        driver.assignment.list.current(),
+        Orders::OBEY_TRAIN,
+        "he goes on with it"
+    );
     assert_eq!(driver.table.points.len(), 0);
     assert_eq!(yard.told(), [Told::DriverChanged { computer: true }]);
 }
@@ -169,7 +191,10 @@ fn a_scenery_puts_drivers_in_and_takes_them_off() {
     assert!(driver.flags.primary && !driver.person);
     assert_eq!(state(&yard, rider).cab.occupied, -1);
     assert_eq!(crew(&mut yard, "Crew:v", 1.0, &[]), Some(Decision::AddFront));
-    assert_eq!(yard.driver(id).assignment.list.all()[1..], [Orders::PREPARE_ENGINE, Orders::SHUNT]);
+    assert_eq!(
+        yard.driver(id).assignment.list.all()[1..],
+        [Orders::PREPARE_ENGINE, Orders::SHUNT]
+    );
 }
 
 #[test]
@@ -180,15 +205,25 @@ fn a_person_goes_from_cab_to_cab() {
     let go = |yard: &mut Yard, from, to| yard.act(|around, drivers| drivers.move_to(around, from, to));
     assert!(go(&mut yard, first, second));
     assert!(yard.drivers.get(first).is_none());
-    assert_eq!((yard.driver(second).person, yard.driver(second).vehicle), (true, second));
+    assert_eq!(
+        (yard.driver(second).person, yard.driver(second).vehicle),
+        (true, second)
+    );
     let crew = |yard: &Yard, id| yard.vehicles.vehicle(id).expect("there").state.crew.is_some();
     assert!(!crew(&yard, first) && crew(&yard, second));
     // the computer in his way leaves
-    yard.act(|around, drivers| assert!(drivers.seat(around, third, rsz_vehicle::world::placing::Seat::Rider, false)));
+    yard.act(|around, drivers| {
+        assert!(drivers.seat(around, third, rsz_vehicle::world::placing::Seat::Rider, false))
+    });
     assert!(go(&mut yard, second, third));
-    assert_eq!((yard.drivers.iter().count(), yard.driver(third).person), (1, true));
+    assert_eq!(
+        (yard.drivers.iter().count(), yard.driver(third).person),
+        (1, true)
+    );
     // but the computer who comes to a person goes away
-    yard.act(|around, drivers| drivers.seat(around, first, rsz_vehicle::world::placing::Seat::HeadCab, false));
+    yard.act(|around, drivers| {
+        drivers.seat(around, first, rsz_vehicle::world::placing::Seat::HeadCab, false)
+    });
     assert!(!go(&mut yard, first, third));
     assert!(yard.drivers.get(first).is_none() && yard.driver(third).person);
     assert!(!go(&mut yard, first, second), "nobody sits there");

@@ -34,7 +34,13 @@ fn the_vehicle_ahead_is_seen_the_way_the_train_goes() {
     // rolling back it is the one behind the train
     for name in ["t0", "t1"] {
         let own = yard.vehicles.find(name).expect("there");
-        let body = &mut yard.vehicles.fleet_mut().vehicle_mut(own).expect("there").state.body;
+        let body = &mut yard
+            .vehicles
+            .fleet_mut()
+            .vehicle_mut(own)
+            .expect("there")
+            .state
+            .body;
         (body.velocity, body.speed) = (-2.0, 7.2);
     }
     yard.look(id);
@@ -56,7 +62,10 @@ fn a_car_sees_a_crossing_a_train_keeps_closed() {
     yard.look(id);
     assert_eq!(yard.driver(id).closed_crossing, None);
     let wagon = yard.put("wagon", "line", 205.0, |_| {});
-    yard.step();
+    // the crossing is looked at now and then
+    for _ in 0..100 {
+        yard.step();
+    }
     yard.look(id);
     let distance = yard.driver(id).closed_crossing.expect("a train stands on it");
     assert!((40.0..50.0).contains(&distance), "{distance}");
@@ -96,12 +105,18 @@ fn a_signal_behind_lets_him_go_back() {
     // one at stop doesn't, nor one for trains
     for says in ["ShuntVelocity 0 0", "SetVelocity 60 0"] {
         let (mut yard, id) = signal_behind(says);
-        let expected = if says.starts_with("Set") { back } else { Orders::SHUNT };
+        let expected = if says.starts_with("Set") {
+            back
+        } else {
+            Orders::SHUNT
+        };
         assert_eq!(look(&mut yard, id, 0.0), expected, "{says}");
     }
     // nor for a train on the line
     let (mut yard, id) = signal_behind("ShuntVelocity 25 0");
-    yard.with(id, |driver, _| driver.assignment.list.set_current(Orders::OBEY_TRAIN));
+    yard.with(id, |driver, _| {
+        driver.assignment.list.set_current(Orders::OBEY_TRAIN)
+    });
     assert_eq!(look(&mut yard, id, 0.0), Orders::OBEY_TRAIN);
 }
 

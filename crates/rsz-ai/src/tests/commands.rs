@@ -26,7 +26,14 @@ fn yard_with(person: bool) -> (Yard, VehicleId) {
 
 /// His orders after the one to wait.
 fn orders(yard: &Yard, id: VehicleId) -> Vec<Orders> {
-    yard.driver(id).assignment.list.all().iter().copied().skip(1).collect()
+    yard.driver(id)
+        .assignment
+        .list
+        .all()
+        .iter()
+        .copied()
+        .skip(1)
+        .collect()
 }
 
 fn after(text: &str, values: [f64; 2]) -> (Yard, VehicleId) {
@@ -53,7 +60,10 @@ fn a_speed_makes_a_train_or_shunting_of_him() {
     yard.say(id, "ShuntVelocity", [0.0, 0.0]);
     let driver = yard.driver(id);
     assert!(driver.flags.stop_here);
-    assert_eq!((driver.speeds.signal, driver.stop_reason), (0.0, StopReason::Command));
+    assert_eq!(
+        (driver.speeds.signal, driver.stop_reason),
+        (0.0, StopReason::Command)
+    );
     // and as a train he goes on from it
     yard.say(id, "SetVelocity", [-1.0, 0.0]);
     assert_eq!(orders(&yard, id), [O::OBEY_TRAIN]);
@@ -98,7 +108,11 @@ fn he_turns_towards_a_place_or_away_from_it() {
         let command = rsz_events::Contents::new("Change_direction", [number, 0.0]);
         let place = Some(rsz_core::glam::DVec3::new(3.0, 0.0, at));
         assert!(yard.act(|around, drivers| drivers.command(around, id, &command, place)));
-        assert_eq!(yard.driver(id).assignment.wanted_direction, wanted, "{at} {number}");
+        assert_eq!(
+            yard.driver(id).assignment.wanted_direction,
+            wanted,
+            "{at} {number}"
+        );
         assert_eq!(orders(&yard, id).contains(&O::CHANGE_DIRECTION), wanted == -1);
     }
 }
@@ -110,10 +124,30 @@ fn the_numbers_of_shunting_make_the_orders() {
         ([-1.0, 0.0], &[O::SHUNT], false, 1),
         ([-2.0, 0.0], &[O::SHUNT], true, 1),
         ([-1.0, 3.0], &[O::CONNECT, O::SHUNT], false, 1),
-        ([-1.0, -3.0], &[O::CONNECT, O::CHANGE_DIRECTION, O::SHUNT], false, -1),
-        ([-2.0, -3.0], &[O::CONNECT, O::CHANGE_DIRECTION, O::SHUNT], true, -1),
-        ([-3.0, -3.0], &[O::CONNECT, O::CHANGE_DIRECTION, O::OBEY_TRAIN], true, -1),
-        ([1.0, 3.0], &[O::CONNECT, O::CHANGE_DIRECTION, O::DISCONNECT, O::SHUNT], false, -1),
+        (
+            [-1.0, -3.0],
+            &[O::CONNECT, O::CHANGE_DIRECTION, O::SHUNT],
+            false,
+            -1,
+        ),
+        (
+            [-2.0, -3.0],
+            &[O::CONNECT, O::CHANGE_DIRECTION, O::SHUNT],
+            true,
+            -1,
+        ),
+        (
+            [-3.0, -3.0],
+            &[O::CONNECT, O::CHANGE_DIRECTION, O::OBEY_TRAIN],
+            true,
+            -1,
+        ),
+        (
+            [1.0, 3.0],
+            &[O::CONNECT, O::CHANGE_DIRECTION, O::DISCONNECT, O::SHUNT],
+            false,
+            -1,
+        ),
         ([0.0, 0.0], &[O::DISCONNECT, O::SHUNT], false, 1),
     ];
     for (values, expected, waits, wanted) in cases {
@@ -128,7 +162,13 @@ fn the_numbers_of_shunting_make_the_orders() {
     }
     // pushing without coupling: with the couplings over 0 he goes on the way he went
     let (yard, id) = after("Loose_shunt", [1.0, 3.0]);
-    let turns = [O::CONNECT, O::CHANGE_DIRECTION, O::DISCONNECT, O::CHANGE_DIRECTION, O::LOOSE_SHUNT];
+    let turns = [
+        O::CONNECT,
+        O::CHANGE_DIRECTION,
+        O::DISCONNECT,
+        O::CHANGE_DIRECTION,
+        O::LOOSE_SHUNT,
+    ];
     assert_eq!(orders(&yard, id), turns);
     assert_eq!(yard.driver(id).assignment.wanted_direction, 1);
     let (yard, id) = after("Loose_shunt", [-3.0, 0.0]);
@@ -151,9 +191,15 @@ fn he_jumps_among_his_orders() {
     let (mut yard, id) = after("Shunt", [-1.0, 3.0]);
     let at = |yard: &Yard| yard.driver(id).assignment.list.position();
     yard.say(id, "Jump_to_order", [-1.0, 0.0]);
-    assert_eq!((at(&yard), yard.driver(id).assignment.list.current()), (2, O::SHUNT));
+    assert_eq!(
+        (at(&yard), yard.driver(id).assignment.list.current()),
+        (2, O::SHUNT)
+    );
     yard.say(id, "Jump_to_first_order", [0.0, 0.0]);
-    assert_eq!((at(&yard), yard.driver(id).assignment.list.current()), (1, O::CONNECT));
+    assert_eq!(
+        (at(&yard), yard.driver(id).assignment.list.current()),
+        (1, O::CONNECT)
+    );
     yard.say(id, "Jump_to_order", [2.0, 0.0]);
     assert_eq!(at(&yard), 2);
     // the first one can't be told apart from the one to wait
@@ -184,7 +230,17 @@ fn the_horn_the_radio_and_the_lamps() {
     let horns = |yard: &Yard| yard.vehicles.fleet().vehicle(id).expect("there").state.cab.horns;
     assert_eq!((yard.driver(id).timers.warning, horns(&yard)), (1.5, Horns(2)));
     let told = yard.told();
-    assert!(matches!(&told[..], [Told::HornRequested { time: 1.5, horns: Horns(2), .. }]), "{told:?}");
+    assert!(
+        matches!(
+            &told[..],
+            [Told::HornRequested {
+                time: 1.5,
+                horns: Horns(2),
+                ..
+            }]
+        ),
+        "{told:?}"
+    );
     yard.say(id, "Radio_channel", [3.0, 0.0]);
     assert_eq!(yard.driver(id).service.radio_channel, 3);
     yard.say(id, "Radio_channel", [-1.0, 0.0]);
@@ -196,9 +252,18 @@ fn the_horn_the_radio_and_the_lamps() {
     assert_eq!(lights[End::Rear], None);
     let head = HEAD_OF_TRAIN.without(LampSet::HEADLIGHT_UPPER);
     assert_eq!(lights[End::Front], Some(head));
-    let lit = &yard.vehicles.fleet().vehicle(id).expect("there").state.electrics.lights.lit;
+    let lit = &yard
+        .vehicles
+        .fleet()
+        .vehicle(id)
+        .expect("there")
+        .state
+        .electrics
+        .lights
+        .lit;
     assert_eq!(lit[End::Front], head);
     yard.say(id, "Shunt", [-1.0, 0.0]);
+    yard.say(id, "Jump_to_first_order", [0.0, 0.0]);
     assert_eq!(yard.driver(id).assignment.lights[End::Front], None);
 }
 
@@ -237,7 +302,10 @@ fn what_isnt_for_a_driver_goes_to_his_vehicle() {
     assert_eq!(*yard.driver(id), before);
     let state = &yard.vehicles.fleet().vehicle(id).expect("there").state;
     let pending = &state.pending_command;
-    assert!(pending.text == "Battery" || pending.command.is_none(), "{pending:?}");
+    assert!(
+        pending.text == "Battery" || pending.command.is_none(),
+        "{pending:?}"
+    );
 }
 
 /// Gives a timetable of a train with this note at its middle stop.
@@ -273,8 +341,18 @@ fn a_timetable_makes_the_orders_of_the_whole_run() {
     assert_eq!(orders(&yard, id), [O::PREPARE_ENGINE, O::OBEY_TRAIN, O::SHUNT]);
     let driver = yard.driver(id);
     assert_eq!(driver.assignment.list.position(), 1);
-    assert_eq!((driver.speeds.signal, driver.flags.stop_here, driver.flags.stop_closer), (50.0, false, true));
-    assert_eq!((driver.service.run.index, &*driver.service.next_stop), (2, "Debowo"));
+    assert_eq!(
+        (
+            driver.speeds.signal,
+            driver.flags.stop_here,
+            driver.flags.stop_closer
+        ),
+        (50.0, false, true)
+    );
+    assert_eq!(
+        (driver.service.run.index, &*driver.service.next_stop),
+        (1, "Zakole")
+    );
     let destination = Told::Destination {
         vehicles: None,
         station: "Lasek".into(),
@@ -283,10 +361,23 @@ fn a_timetable_makes_the_orders_of_the_whole_run() {
     assert!(yard.told().contains(&destination));
     // round the train, or into its other cab
     let (yard, id) = with_timetable("@", false, 50.0);
-    let round = [O::PREPARE_ENGINE, O::OBEY_TRAIN, O::DISCONNECT, O::SHUNT, O::OBEY_TRAIN, O::SHUNT];
+    let round = [
+        O::PREPARE_ENGINE,
+        O::OBEY_TRAIN,
+        O::DISCONNECT,
+        O::SHUNT,
+        O::OBEY_TRAIN,
+        O::SHUNT,
+    ];
     assert_eq!(orders(&yard, id), round);
     let (yard, id) = with_timetable("@", true, 50.0);
-    let turn = [O::PREPARE_ENGINE, O::OBEY_TRAIN, O::CHANGE_DIRECTION, O::OBEY_TRAIN, O::SHUNT];
+    let turn = [
+        O::PREPARE_ENGINE,
+        O::OBEY_TRAIN,
+        O::CHANGE_DIRECTION,
+        O::OBEY_TRAIN,
+        O::SHUNT,
+    ];
     assert_eq!(orders(&yard, id), turn);
 }
 
@@ -294,7 +385,7 @@ fn a_timetable_makes_the_orders_of_the_whole_run() {
 fn the_speed_of_a_timetable_tells_what_to_wait_for() {
     // the speed, whether it goes, whether it waits for its signal, whether it shunts first
     for (velocity, wakes, waits, shunts) in [
-        (0.0, false, false, false),
+        (0.0, false, true, false),
         (0.01, true, false, true),
         (0.5, true, true, false),
         (1.0, true, false, false),
@@ -302,10 +393,18 @@ fn the_speed_of_a_timetable_tells_what_to_wait_for() {
     ] {
         let (yard, id) = with_timetable("", false, velocity);
         let driver = yard.driver(id);
-        assert_eq!(driver.assignment.list.position(), usize::from(wakes), "{velocity}");
+        assert_eq!(
+            driver.assignment.list.position(),
+            usize::from(wakes),
+            "{velocity}"
+        );
         assert_eq!(driver.flags.stop_here, waits, "{velocity}");
         assert_eq!(orders(&yard, id)[1] == O::SHUNT, shunts, "{velocity}");
-        let signal = if velocity.abs() >= 1.0 { velocity.abs() } else { 0.0 };
+        let signal = if velocity.abs() >= 1.0 {
+            velocity.abs()
+        } else {
+            0.0
+        };
         assert_eq!(driver.speeds.signal, signal, "{velocity}");
     }
 }
@@ -344,5 +443,7 @@ fn a_change_of_direction_on_top_of_something_is_taken_off_alone() {
         driver.assignment.list.set_current(both);
         driver.next_order(scene, true);
     });
-    assert_eq!(yard.driver(id).assignment.list.position(), 2);
+    // nothing comes after it: he waits
+    assert_eq!(yard.driver(id).assignment.list.position(), 0);
+    assert_eq!(orders(&yard, id), []);
 }

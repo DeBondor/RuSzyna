@@ -7,7 +7,8 @@ use rsz_core::{End, VehicleId};
 use rsz_physics::VehicleState;
 use rsz_physics::types::Horns;
 use rsz_vehicle_def::fiz::{
-    AiHints, CurrentCollector, EimController, EngineKind, FizDef, SourceDetails, SourceKind, TrainKind,
+    AiHints, CurrentCollector, EimController, EngineKind, FizDef, HandleKind, SourceDetails, SourceKind,
+    TrainKind,
 };
 
 use crate::hints::{Hint, Hints};
@@ -187,7 +188,11 @@ fn he_runs_without_current_or_with_the_pantographs_down_where_the_line_wants_it(
     yard.say(id, "Overhead", [0.0, 0.0]);
     assert!(pantographs(&mut yard, id).contains(&Hint::ControllerToZero));
     yard.say(id, "Overhead", [0.0, 1.0]);
-    let down = [Hint::ControllerToZero, Hint::FrontPantographDown, Hint::RearPantographDown];
+    let down = [
+        Hint::ControllerToZero,
+        Hint::FrontPantographDown,
+        Hint::RearPantographDown,
+    ];
     assert_eq!(pantographs(&mut yard, id), down);
     yard.say(id, "Overhead", [0.0, -1.0]);
     assert_eq!(pantographs(&mut yard, id), [Hint::FrontPantographDown]);
@@ -214,7 +219,10 @@ fn he_sounds_the_horn_before_the_train_sets_off() {
     yard.say(id, "SetVelocity", [40.0, -1.0]);
     assert!(yard.driver(id).flags.start_horn_now);
     look(&mut yard);
-    assert!(own(&mut yard, id).cab.horns.is_none(), "not before he gives power");
+    assert!(
+        own(&mut yard, id).cab.horns.is_none(),
+        "not before he gives power"
+    );
     own(&mut yard, id).controllers.main = 1;
     look(&mut yard);
     assert_eq!(own(&mut yard, id).cab.horns, Horns(1));
@@ -260,23 +268,40 @@ fn he_acknowledges_what_asks_for_it() {
         fiz.control.security.cab_signal = true;
         fiz.control.security.separate_acknowledge = true;
     });
-    let look = |yard: &mut Yard| hints(yard, id, |driver, scene| driver.control_security_system(scene, DT));
+    let look = |yard: &mut Yard| {
+        hints(yard, id, |driver, scene| {
+            driver.control_security_system(scene, DT)
+        })
+    };
     assert!(!look(&mut yard).contains(&Hint::AcknowledgeAlerter));
     let state = own(&mut yard, id);
     let values = [999.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0];
     assert!(state.security.protection.security.restore(&values));
     let found = look(&mut yard);
-    assert!(found.contains(&Hint::AcknowledgeAlerter) && found.contains(&Hint::AcknowledgeCabSignal), "{found:?}");
-    // the reverser first, but not in an electric multiple unit
-    own(&mut yard, id).controllers.direction = 0;
-    assert_eq!(look(&mut yard)[0], Hint::DirectionForward);
-    let (mut yard, id) = person_in("", |fiz| fiz.body.kind = TrainKind::Emu);
-    assert!(yard.with(id, |driver, scene| driver.is_emu(scene)));
+    assert!(
+        found.contains(&Hint::AcknowledgeAlerter) && found.contains(&Hint::AcknowledgeCabSignal),
+        "{found:?}"
+    );
+    assert!(!found.contains(&Hint::DirectionForward));
+    // with the reverser in neutral it has to be moved, but not in an electric multiple unit
+    for (kind, moves) in [(TrainKind::Generic, true), (TrainKind::Emu, false)] {
+        let (mut yard, id) = person_in("", |fiz| fiz.body.kind = kind);
+        let state = own(&mut yard, id);
+        assert!(state.security.protection.security.restore(&values));
+        state.controllers.direction = 0;
+        let found = hints(&mut yard, id, |driver, scene| {
+            driver.control_security_system(scene, DT)
+        });
+        assert!(found.contains(&Hint::AcknowledgeAlerter), "{found:?}");
+        assert_eq!(found.contains(&Hint::DirectionForward), moves, "{kind:?}");
+    }
 }
 
 #[test]
 fn stopped_by_radio_he_waits_and_switches_it_off_and_on() {
     let (mut yard, id) = person_in("", |fiz| {
+        fiz.brakes.handle = HandleKind::FV4a;
+        fiz.brakes.handle_positions = 6;
         fiz.control.security.radio_stop = true;
         fiz.control.security.given = true;
     });
@@ -292,8 +317,14 @@ fn stopped_by_radio_he_waits_and_switches_it_off_and_on() {
     yard.step();
     let braking = |yard: &mut Yard| own(yard, id).security.protection.radio_stop_state().is_braking();
     assert!(braking(&mut yard));
-    let look = |yard: &mut Yard| hints(yard, id, |driver, scene| driver.control_security_system(scene, DT));
-    let waited = (0..20).take_while(|_| !look(&mut yard).contains(&Hint::RadioOff)).count();
+    let look = |yard: &mut Yard| {
+        hints(yard, id, |driver, scene| {
+            driver.control_security_system(scene, DT)
+        })
+    };
+    let waited = (0..20)
+        .take_while(|_| !look(&mut yard).contains(&Hint::RadioOff))
+        .count();
     assert_eq!(waited, 6);
 }
 
@@ -303,8 +334,14 @@ fn the_radio_is_switched_on_again_after_a_while() {
     let state = own(&mut yard, id);
     (state.cab.radio, state.cab.radio_fuse) = (false, false);
     yard.with(id, |driver, _| driver.timers.radio = 5.0);
-    let look = |yard: &mut Yard| hints(yard, id, |driver, scene| driver.control_security_system(scene, DT));
-    let waited = (0..20).take_while(|_| look(&mut yard) != [Hint::RadioFuseOn, Hint::RadioOn]).count();
+    let look = |yard: &mut Yard| {
+        hints(yard, id, |driver, scene| {
+            driver.control_security_system(scene, DT)
+        })
+    };
+    let waited = (0..20)
+        .take_while(|_| look(&mut yard) != [Hint::RadioFuseOn, Hint::RadioOn])
+        .count();
     assert_eq!(waited, 6);
 }
 
@@ -334,7 +371,10 @@ fn the_clocks_go_on_and_the_time_he_stands_with_them() {
         for _ in 0..4 {
             driver.update_timers(scene, 0.5);
         }
-        assert_eq!((driver.timers.stop, driver.timers.idle, driver.timers.elapsed), (-8.0, 2.0, 2.0));
+        assert_eq!(
+            (driver.timers.stop, driver.timers.idle, driver.timers.elapsed),
+            (-8.0, 2.0, 2.0)
+        );
     });
     own(&mut yard, id).body.speed = 10.0;
     yard.with(id, |driver, scene| {

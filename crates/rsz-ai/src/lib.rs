@@ -11,7 +11,7 @@
 //! Where the original has one class with 200 variables, a [`Driver`] is made of the groups of [`state`], and its methods are in
 //! the modules by what they are for:
 //!
-//! - [`reactions`]: the commands of the scenery and the orders, one after another;
+//! - [`reactions`], [`coupling`]: the commands of the scenery and the orders, one after another;
 //! - [`table`]: the speed table, from the tracks and the signs to the speed to go at;
 //! - [`obstacles`], [`situation`]: what is in the way, and all he sees to besides;
 //! - [`service`]: the timetable;
@@ -27,6 +27,7 @@ pub mod braking_curve;
 pub mod command;
 pub mod consist;
 pub mod controls;
+pub mod coupling;
 pub mod crews;
 pub mod doors;
 pub mod driver;
@@ -34,8 +35,8 @@ pub mod engine;
 pub mod force;
 pub mod handover;
 pub mod hints;
-mod math;
 pub mod light_engine_brake;
+mod math;
 pub mod notching;
 pub mod obstacles;
 pub mod orders;

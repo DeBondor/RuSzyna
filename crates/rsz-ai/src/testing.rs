@@ -311,7 +311,22 @@ impl Yard {
     }
 
     /// The same with something else every 5 m.
-    pub fn go_with(&mut self, vehicle: VehicleId, metres: f64, mut every: impl FnMut(&mut Self)) -> Report {
+    pub fn go_with(&mut self, vehicle: VehicleId, metres: f64, every: impl FnMut(&mut Self)) -> Report {
+        self.go_at(vehicle, metres, 10.0, every)
+    }
+
+    /// At walking pace, nobody looking round.
+    pub fn creep(&mut self, vehicle: VehicleId, metres: f64) {
+        self.go_at(vehicle, metres, 1.0, |_| {});
+    }
+
+    fn go_at(
+        &mut self,
+        vehicle: VehicleId,
+        metres: f64,
+        velocity: f64,
+        mut every: impl FnMut(&mut Self),
+    ) -> Report {
         let train = self
             .vehicles
             .train(vehicle, rsz_core::End::Front, Couplings::COUPLER);
@@ -319,7 +334,7 @@ impl Yard {
         let mut report = Report::default();
         let mut next = 5.0;
         for _ in 0..100_000 {
-            self.set_speed(&train, 10.0 * metres.signum());
+            self.set_speed(&train, velocity * metres.signum());
             report.effects.extend(self.step().effects);
             let gone = (self.vehicles.vehicle(vehicle).expect("there").state.travelled - start).abs();
             if gone >= next {

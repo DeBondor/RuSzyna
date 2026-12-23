@@ -158,7 +158,10 @@ impl<'f> Session<'f> {
             commands: 0,
         };
         for id in session.vehicles.ids() {
-            let crew = session.vehicles.vehicle(id).and_then(|vehicle| vehicle.state.crew.as_ref());
+            let crew = session
+                .vehicles
+                .vehicle(id)
+                .and_then(|vehicle| vehicle.state.crew.as_ref());
             let seat = match crew.map(|crew| crew.primary) {
                 Some(true) => Seat::HeadCab,
                 Some(false) => Seat::Rider,
@@ -239,7 +242,9 @@ impl<'f> Session<'f> {
     fn wake(&mut self) -> Vec<VehicleId> {
         let ids: Vec<_> = self.drivers.iter().map(|driver| driver.vehicle).collect();
         for id in &ids {
-            let Some(driver) = self.drivers.get_mut(*id) else { continue };
+            let Some(driver) = self.drivers.get_mut(*id) else {
+                continue;
+            };
             driver.power.engine_active = true;
             driver.flags.active = true;
             driver.train.ready = true;
@@ -250,10 +255,16 @@ impl<'f> Session<'f> {
 
     /// Pushes a train the way its driver goes at the speed his table allows, with 0.5 m/s2 to brake.
     fn push(&mut self, id: VehicleId) {
-        let Some(driver) = self.drivers.get(id).filter(|driver| driver.flags.primary) else { return };
+        let Some(driver) = self.drivers.get(id).filter(|driver| driver.flags.primary) else {
+            return;
+        };
         let (speeds, margins) = (&driver.speeds, driver.stopping_margin());
         let held = driver.flags.stop_here || driver.timers.stop < 0.0;
-        let mut wanted = if speeds.desired < 0.0 { 60.0 } else { speeds.desired.min(60.0) };
+        let mut wanted = if speeds.desired < 0.0 {
+            60.0
+        } else {
+            speeds.desired.min(60.0)
+        };
         if speeds.signal >= 0.0 {
             wanted = wanted.min(speeds.signal);
         }
@@ -269,7 +280,11 @@ impl<'f> Session<'f> {
         let direction = f64::from(driver.assignment.direction);
         let train = self.vehicles.train(id, End::Front, Couplings::COUPLER);
         let speed = if held { 0.0 } else { wanted / 3.6 * direction };
-        let now = self.vehicles.fleet().vehicle(id).map_or(0.0, |body| body.state.body.velocity);
+        let now = self
+            .vehicles
+            .fleet()
+            .vehicle(id)
+            .map_or(0.0, |body| body.state.body.velocity);
         let speed = speed.clamp(now - 1.5 * FRAME, now + 0.5 * FRAME);
         for (other, same_way) in train {
             if let Some(body) = self.vehicles.fleet_mut().vehicle_mut(other) {
@@ -312,7 +327,14 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
         for telling in session.drivers.take_told() {
             let kind = match &telling.what {
                 Told::PassedAtDanger { .. } => {
-                    dangers.push(format!("{}: {:?}", session.vehicles.vehicle(telling.by).map_or("", |vehicle| vehicle.name()), telling.what));
+                    dangers.push(format!(
+                        "{}: {:?}",
+                        session
+                            .vehicles
+                            .vehicle(telling.by)
+                            .map_or("", |vehicle| vehicle.name()),
+                        telling.what
+                    ));
                     "passed at danger"
                 }
                 Told::SignalPassed(_) => "passed",
@@ -328,25 +350,40 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
             for driver in session.drivers.iter() {
                 let points = &driver.table.points;
                 most = most.max(points.len());
-                for point in points.iter().filter(|point| matches!(point.source, Some(Source::Event(_)))) {
+                for point in points
+                    .iter()
+                    .filter(|point| matches!(point.source, Some(Source::Event(_))))
+                {
                     signals.insert(format!("{:?}", point.source));
                 }
             }
         }
     }
     let count = session.drivers.iter().count();
-    let ran: Vec<f64> = session.drivers.iter().filter_map(|driver| {
-        let vehicle = session.vehicles.vehicle(driver.vehicle)?;
-        Some((vehicle.state.travelled - before.get(&driver.vehicle)?).abs())
-    }).collect();
-    let trains = session.drivers.iter().filter(|driver| driver.assignment.list.current().any(Orders::OBEY_TRAIN)).count();
+    let ran: Vec<f64> = session
+        .drivers
+        .iter()
+        .filter_map(|driver| {
+            let vehicle = session.vehicles.vehicle(driver.vehicle)?;
+            Some((vehicle.state.travelled - before.get(&driver.vehicle)?).abs())
+        })
+        .collect();
+    let trains = session
+        .drivers
+        .iter()
+        .filter(|driver| driver.assignment.list.current().any(Orders::OBEY_TRAIN))
+        .count();
     println!(
         "{name}: {} vehicles, {lost} not placed, {count} drivers, {trains} with a train on the line, {} commands of events",
-        session.vehicles.ids().len(), session.commands,
+        session.vehicles.ids().len(),
+        session.commands,
     );
     println!(
         "    {seconds} s in {:.2?}; a turn took {:.1?} on average, {:.1?} at most; up to {most} places ahead, {} signs seen",
-        start.elapsed(), session.thinking.0 / session.thinking.1.max(1), session.longest, signals.len(),
+        start.elapsed(),
+        session.thinking.0 / session.thinking.1.max(1),
+        session.longest,
+        signals.len(),
     );
     println!(
         "    {} trains ran, {:.1} km together, {:.0} m the farthest; told: {told:?}",
@@ -364,8 +401,15 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
     let bytes = postcard::to_allocvec(&session.drivers).expect("they can be written");
     let read: Drivers = postcard::from_bytes(&bytes).expect("and read");
     session.drivers.take_unported();
-    assert!(read == session.drivers, "{name}: the drivers saved and read are others");
-    println!("    a state of {} bytes, {} a driver", bytes.len(), bytes.len() / count.max(1));
+    assert!(
+        read == session.drivers,
+        "{name}: the drivers saved and read are others"
+    );
+    println!(
+        "    a state of {} bytes, {} a driver",
+        bytes.len(),
+        bytes.len() / count.max(1)
+    );
     assert!(dangers.is_empty(), "{name}: passed at danger");
 }
 
@@ -374,7 +418,9 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
 fn drivers_of_sceneries_see_what_lies_ahead() {
     let Some(files) = files() else { return };
     let usual = "td.scn,zwierzyniec_sm42.scn,l053_poranek.scn,calkowo.scn".to_owned();
-    let seconds = std::env::var("RSZ_SECONDS").ok().and_then(|time| time.parse().ok());
+    let seconds = std::env::var("RSZ_SECONDS")
+        .ok()
+        .and_then(|time| time.parse().ok());
     for name in std::env::var("RSZ_SCENERY").unwrap_or(usual).split(',') {
         run(&files, name, seconds.unwrap_or(120.0));
     }

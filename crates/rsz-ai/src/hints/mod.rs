@@ -2,9 +2,10 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): application/driverhints_def.h, application/driverhints.cpp (hint, update_hints, remove_hint)
 //! The steps of a driver: each is a hint for a person until it is done, and the computer does it at once.
 //!
-//! What each of them does and when it is done is in [`cues`]. The texts for the player are asked for by [`Hint::text_key`].
+//! What each of them does is in [`cues`], when it is done in [`done`]. The texts for the player are asked for by [`Hint::text_key`].
 
 pub mod cues;
+pub mod done;
 #[cfg(test)]
 mod tests;
 

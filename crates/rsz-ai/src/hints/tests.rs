@@ -11,7 +11,7 @@ use rsz_dynamics::coupler::CouplerType;
 use rsz_physics::VehicleState;
 use rsz_physics::couplers::state::Adapter;
 use rsz_physics::types::{HAND_BRAKE_NOTCHES, Horns, LampSet, Side};
-use rsz_vehicle::lights::{END_OF_TRAIN, HEAD_OF_TRAIN};
+use rsz_vehicle::lights::{HEAD_OF_TRAIN, RED_LAMPS};
 use rsz_vehicle_def::fiz::{
     AntiSlipBrake, BrakeSystem, CouplerKind, DoorControl, EimController, EngineKind, FizDef, HandleKind,
     LineContactorsInterlock, LocalBrakeKind, ResistorPosition, SourceKind, Start,
@@ -35,12 +35,16 @@ fn hint(key: &str) -> Hint {
 }
 
 fn lines(first: &str) -> impl Iterator<Item = &str> {
-    TABLE.lines().filter_map(move |line| line.strip_prefix(first)?.strip_prefix(' '))
+    TABLE
+        .lines()
+        .filter_map(move |line| line.strip_prefix(first)?.strip_prefix(' '))
 }
 
 /// The states of the table, by their numbers.
 fn states() -> Vec<&'static str> {
-    lines("state").map(|line| line.split_once(": ").expect("a name").1).collect()
+    lines("state")
+        .map(|line| line.split_once(": ").expect("a name").1)
+        .collect()
 }
 
 /// What a state has another definition of the vehicles for.
@@ -55,7 +59,9 @@ fn change_definition(state: &str, fiz: &mut FizDef) -> bool {
         "occupied.ground relay automatic" => starts.ground_relay = auto,
         "controlled.water pump automatic" => starts.water_pump = auto,
         "dusk, lights automatic" => starts.compartment_lights = auto,
-        "line contactors interlocked" => starts.line_contactors_interlock = LineContactorsInterlock::Converter,
+        "line contactors interlocked" => {
+            starts.line_contactors_interlock = LineContactorsInterlock::Converter
+        }
         "occupied.no manual brake" => fiz.brakes.local = LocalBrakeKind::Pneumatic,
         "occupied.no hand brake" => fiz.brakes.hand_brake = false,
         "occupied.no pipe lock" => fiz.brakes.pipe_lock.unlock_position = -3.0,
@@ -83,7 +89,10 @@ fn definition(fiz: &mut FizDef, on: bool, state: &str) {
     fiz.power.engine.kind = SourceKind::CurrentCollector;
     fiz.control.automatic_cab_activation = false;
     (fiz.control.main_positions, fiz.control.second_positions) = (LAST_NOTCH, LAST_FIELD);
-    let row = ResistorPosition { branches: 2, ..ResistorPosition::default() };
+    let row = ResistorPosition {
+        branches: 2,
+        ..ResistorPosition::default()
+    };
     fiz.series.resistors = vec![row; LAST_NOTCH as usize + 1];
     fiz.series.resistors[0].branches = 1;
     fiz.series.resistors[4].motors = 2;
@@ -95,9 +104,17 @@ fn definition(fiz: &mut FizDef, on: bool, state: &str) {
     fiz.brakes.anti_slip = AntiSlipBrake::Manual;
     fiz.brakes.pipe_lock.unlock_position = -1.0;
     fiz.doors.open_control = DoorControl::Passenger;
-    (fiz.doors.has_lock, fiz.doors.has_warning, fiz.doors.has_auto_warning) = (true, true, false);
+    (
+        fiz.doors.has_lock,
+        fiz.doors.has_warning,
+        fiz.doors.has_auto_warning,
+    ) = (true, true, false);
     for end in End::BOTH {
-        fiz.couplers[end].kind = if on { CouplerKind::Automatic } else { CouplerKind::Screw };
+        fiz.couplers[end].kind = if on {
+            CouplerKind::Automatic
+        } else {
+            CouplerKind::Screw
+        };
     }
     change_definition(state, fiz);
 }
@@ -142,7 +159,11 @@ fn base_vehicle(state: &mut VehicleState, on: bool) {
     cab.horns = Horns(u8::from(on));
     let controllers = &mut state.controllers;
     (controllers.main, controllers.second) = if on { (0, 0) } else { (3, 1) };
-    (controllers.direction, controllers.direction_absolute, controllers.shunt_mode) = (1, 1, false);
+    (
+        controllers.direction,
+        controllers.direction_absolute,
+        controllers.shunt_mode,
+    ) = (1, 1, false);
     controllers.integrated.effective = 0.0;
     let brakes = &mut state.air.brakes;
     brakes.spring.activate = on;
@@ -150,7 +171,11 @@ fn base_vehicle(state: &mut VehicleState, on: bool) {
     brakes.distributor.base_mut().set_releaser(on);
     brakes.levers.hand_brake = if on { HAND_BRAKE_NOTCHES } else { 0 };
     brakes.levers.independent = if on { 0.0 } else { 0.5 };
-    brakes.levers.handle_smooth = if on { brakes.handle.position(HandlePosition::Running) } else { 2.5 };
+    brakes.levers.handle_smooth = if on {
+        brakes.handle.position(HandlePosition::Running)
+    } else {
+        2.5
+    };
     state.air.main_pipe.pressure = if on { 5.0 } else { 3.0 };
     state.individual.pipe_high_pressure = 50.0;
     (state.body.speed, state.body.velocity) = (0.0, 0.0);
@@ -164,7 +189,10 @@ fn base_vehicle(state: &mut VehicleState, on: bool) {
 /// The vigilance device and the cab signal: the time of the vigilance and of the alert, whether the signal is lit.
 fn security(state: &mut VehicleState, [vigilance, alert, press, velocity, lit]: [f64; 5]) {
     let rest = [0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
-    let values: Vec<f64> = [vigilance, alert, press, velocity, lit].into_iter().chain(rest).collect();
+    let values: Vec<f64> = [vigilance, alert, press, velocity, lit]
+        .into_iter()
+        .chain(rest)
+        .collect();
     assert!(state.security.protection.security.restore(&values));
 }
 
@@ -321,7 +349,9 @@ fn change_vehicle(state: &str, own: &mut VehicleState) -> bool {
         "controlled.notch 0, motors" => controllers.main = 0,
         "controlled.notch 1, series" | "controlled.notch 1, parallel" => controllers.main = 1,
         "controlled.top notch, field 0" => (controllers.main, controllers.second) = (LAST_NOTCH, 0),
-        "controlled.top notch, top field" => (controllers.main, controllers.second) = (LAST_NOTCH, LAST_FIELD),
+        "controlled.top notch, top field" => {
+            (controllers.main, controllers.second) = (LAST_NOTCH, LAST_FIELD)
+        }
         "controlled.notch 0, field 1" => (controllers.main, controllers.second) = (0, 1),
         "controlled.notch 0, field 0" => (controllers.main, controllers.second) = (0, 0),
         "controlled.force 0" => traction.force = 0.0,
@@ -395,8 +425,16 @@ fn change_vehicle(state: &str, own: &mut VehicleState) -> bool {
         "occupied.cab signal alone" => security(own, [0.0, 1.0, 0.0, 0.0, 1.0]),
         "occupied.both, no alert yet" => security(own, [999.0, 0.0, 0.0, 0.0, 1.0]),
         "front adapter" | "rear adapter" => {
-            let end = if state == "front adapter" { End::Front } else { End::Rear };
-            own.couplers[end].adapter = Some(Adapter { kind: CouplerType::Automatic, length: 0.3, height: 1.0 });
+            let end = if state == "front adapter" {
+                End::Front
+            } else {
+                End::Rear
+            };
+            own.couplers[end].adapter = Some(Adapter {
+                kind: CouplerType::Automatic,
+                length: 0.3,
+                height: 1.0,
+            });
         }
         "tb1, rear cab" => cab.active = -1,
         "tb1, backward" | "dark, backward" => controllers.direction = -1,
@@ -416,7 +454,7 @@ fn lamps(state: &str) -> Option<[[LampSet; 2]; 2]> {
         "nothing" => [[none, none], [none, none]],
         "pc1 alone" => [[HEAD_OF_TRAIN, none], [none, none]],
         "pc2 alone" => [[WRONG_TRACK, none], [none, none]],
-        "pc5 alone" => [[none, none], [none, END_OF_TRAIN]],
+        "pc5 alone" => [[none, none], [none, RED_LAMPS]],
         "tb1" => [[right, none], [none, left]],
         "tb1 at the front alone" => [[right, none], [none, none]],
         "tb1, rear cab" => [[none, right], [left, none]],
@@ -445,11 +483,12 @@ fn train_in(state: &str, on: bool) -> (Yard, VehicleId) {
         "daylight" | "daylight in the shade" => (yard.brightness, known) = (0.41, true),
         "night" => (yard.brightness, known) = (0.3, true),
         _ if state.starts_with("dusk") => (yard.brightness, known) = (0.37, true),
-        "trainman" | "trainman, train in control" => (yard.settings.trainman, known) = (true, true),
+        "trainman" | "trainman, train in control" => known = true,
         // whoever starts the blowers by himself has both of them
         "occupied.front blowers automatic" | "occupied.rear blowers automatic" => known = true,
         _ => {}
     }
+    yard.settings.trainman = state.starts_with("trainman");
     let lit = lamps(state);
     for (id, place) in [(first, 0), (last, 1)] {
         let own = &mut yard.vehicles.fleet_mut().vehicle_mut(id).expect("there").state;
@@ -501,11 +540,17 @@ fn a_step_takes_back_what_the_original_does() {
 
 /// Whether the table can be compared here: the lamps of the original's bench show all signals at once or none, and its assistant
 /// and its blowers are stood in for.
-fn compares(hint: Hint, state: &str, on: bool) -> bool {
+fn compares(hint: Hint, parameter: f32, state: &str, on: bool) -> bool {
     match hint {
-        Hint::HeadLampsPc1 | Hint::HeadLampsPc2 | Hint::TailLampsPc5 | Hint::ShuntLampsTb1 | Hint::LampsOff => {
-            !on && lamps(state).is_some()
-        }
+        // the original looks at the front coupler for both ends
+        Hint::AdapterAttach | Hint::AdapterRemove => parameter == 0.0,
+        // the assistant lights them here for good
+        Hint::TailLampsPc5 if state.starts_with("trainman") => false,
+        Hint::HeadLampsPc1
+        | Hint::HeadLampsPc2
+        | Hint::TailLampsPc5
+        | Hint::ShuntLampsTb1
+        | Hint::LampsOff => !on && lamps(state).is_some(),
         Hint::FrontBlowersOn | Hint::RearBlowersOn => !state.ends_with("blowers automatic"),
         _ => true,
     }
@@ -533,7 +578,7 @@ fn a_step_is_done_in_the_states_of_the_original() {
         for (number, state) in states.iter().enumerate() {
             let (mut yard, id) = train_in(state, on);
             for (hint, parameter, done) in &table {
-                if !compares(*hint, state, on) {
+                if !compares(*hint, *parameter, state, on) {
                     continue;
                 }
                 let is_done = yard.with(id, |driver, scene| {
@@ -543,13 +588,38 @@ fn a_step_is_done_in_the_states_of_the_original() {
                 });
                 compared += 1;
                 if is_done != done[&number] {
-                    faults.push(format!("{hint:?}({parameter}) in {state}, on {on}: done {is_done}"));
+                    faults.push(format!(
+                        "{hint:?}({parameter}) in {state}, on {on}: done {is_done}"
+                    ));
                 }
             }
         }
     }
-    assert!(faults.is_empty(), "{} of {compared}:\n{}", faults.len(), faults.join("\n"));
+    assert!(
+        faults.is_empty(),
+        "{} of {compared}:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
     assert!(compared > 45_000, "{compared}");
+}
+
+#[test]
+fn an_adapter_is_wanted_at_the_end_it_is_asked_for() {
+    for (parameter, own, other) in [
+        (0.0, "front adapter", "rear adapter"),
+        (1.0, "rear adapter", "front adapter"),
+    ] {
+        for (state, attached) in [(own, true), (other, false)] {
+            let (mut yard, id) = train_in(state, false);
+            let waits = yard.with(id, |driver, scene| {
+                driver.cue(scene, Hint::AdapterAttach, parameter);
+                driver.cue(scene, Hint::AdapterRemove, parameter);
+                [Hint::AdapterAttach, Hint::AdapterRemove].map(|hint| driver.hints.has(hint))
+            });
+            assert_eq!(waits, [!attached, attached], "{parameter} {state}");
+        }
+    }
 }
 
 #[test]
@@ -572,13 +642,14 @@ fn a_step_given_again_is_kept_once_with_the_last_number() {
 
 #[test]
 fn a_person_is_told_and_the_computer_does_it() {
-    let (mut yard, id) = train_in("nothing", false);
+    let (mut yard, id) = train_in("occupied.24v on", false);
     let radio = |yard: &Yard| yard.vehicles.fleet().vehicle(id).expect("there").state.cab.radio;
     yard.with(id, |driver, scene| driver.cue(scene, Hint::RadioOn, 0.0));
     assert!(yard.driver(id).hints.has(Hint::RadioOn) && !radio(&yard));
     yard.with(id, |driver, scene| {
         driver.person = false;
         driver.cue(scene, Hint::RadioOn, 0.0);
+        driver.update_hints(scene);
     });
     assert!(!yard.driver(id).hints.has(Hint::RadioOn) && radio(&yard));
 }

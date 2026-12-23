@@ -47,6 +47,7 @@ fn he_couples_with_what_stands_ahead() {
     acts(&mut yard, engine);
     assert_eq!(state(&yard, engine).couplers[End::Front].couplings, Couplings(0));
     yard.go(engine, 15.0);
+    yard.creep(engine, 1.05);
     acts(&mut yard, engine);
     assert_eq!(state(&yard, engine).couplers[End::Front].couplings, Couplings(3));
     let driver = yard.driver(engine);
@@ -59,22 +60,26 @@ fn he_couples_with_what_stands_ahead() {
 #[test]
 fn a_person_couples_by_himself_unless_his_assistant_does() {
     let (mut yard, engine, wagon) = engine_and_wagon(true);
+    yard.settings.trainman = false;
     yard.look(engine);
     acts(&mut yard, engine);
     yard.go(engine, 15.0);
+    yard.creep(engine, 1.05);
     acts(&mut yard, engine);
     assert_eq!(state(&yard, engine).couplers[End::Front].couplings, Couplings(0));
     assert_eq!(yard.driver(engine).assignment.list.current(), Orders::CONNECT);
     // he does, and the order is done
-    yard.vehicles.fleet_mut().join_line(&[wagon, engine], Couplings(3));
+    yard.vehicles
+        .fleet_mut()
+        .join_line(&[wagon, engine], Couplings(3));
     acts(&mut yard, engine);
     assert_eq!(yard.driver(engine).assignment.list.current(), Orders::SHUNT);
 
     let (mut yard, engine, _) = engine_and_wagon(true);
-    yard.settings.trainman = true;
     yard.look(engine);
     acts(&mut yard, engine);
     yard.go(engine, 15.0);
+    yard.creep(engine, 1.05);
     acts(&mut yard, engine);
     assert_eq!(state(&yard, engine).couplers[End::Front].couplings, Couplings(3));
 }
@@ -83,7 +88,8 @@ fn a_person_couples_by_himself_unless_his_assistant_does() {
 fn couplers_which_dont_fit_need_an_adapter() {
     let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
     let engine = yard.train("t", "line", 200.0, 1, true);
-    yard.put("w", "line", 216.0, |fiz| {
+    yard.settings.trainman = false;
+    yard.put("w", "line", 214.0, |fiz| {
         for coupler in &mut fiz.couplers.0 {
             coupler.kind = rsz_vehicle_def::fiz::CouplerKind::Automatic;
         }
@@ -109,13 +115,22 @@ fn he_brakes_the_train_presses_the_buffers_and_uncouples() {
     acts(&mut yard, engine);
     let driver = yard.driver(engine);
     assert!(driver.flags.press);
-    assert_eq!((driver.assignment.wanted_direction, driver.assignment.direction_before), (-1, Some(1)));
+    assert_eq!(
+        (
+            driver.assignment.wanted_direction,
+            driver.assignment.direction_before
+        ),
+        (-1, Some(1))
+    );
     turn(&mut yard, engine, -1);
     assert_eq!(yard.driver(engine).assignment.direction, -1);
     acts(&mut yard, engine);
     assert_eq!(state(&yard, engine).couplers[End::Rear].couplings, Couplings(0));
     let driver = yard.driver(engine);
-    assert_eq!((driver.train.vehicles, driver.assignment.keep_vehicles), (1, None));
+    assert_eq!(
+        (driver.train.vehicles, driver.assignment.keep_vehicles),
+        (1, None)
+    );
     // and back, and only then it is done
     assert_eq!(driver.assignment.wanted_direction, 1);
     assert_eq!(driver.assignment.list.current(), Orders::DISCONNECT);
@@ -142,6 +157,7 @@ fn he_takes_as_many_vehicles_as_he_is_told() {
 fn it_doesnt_matter_how_a_person_uncoupled() {
     let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
     let engine = yard.train("t", "line", 200.0, 3, true);
+    yard.settings.trainman = false;
     yard.say(engine, "Shunt", [1.0, 0.0]);
     acts(&mut yard, engine);
     assert_eq!(yard.driver(engine).assignment.keep_vehicles, Some(1));
@@ -160,9 +176,7 @@ fn he_lets_the_brakes_go_of_what_he_pushes() {
     let own = &mut yard.vehicles.fleet_mut().vehicle_mut(wagon).expect("there").state;
     own.air.brakes.cylinder_pressure = 1.5;
     yard.look(engine);
-    let releaser = |yard: &Yard| {
-        state(yard, wagon).air.brakes.distributor.base().releaser()
-    };
+    let releaser = |yard: &Yard| state(yard, wagon).air.brakes.distributor.base().releaser();
     yard.with(engine, |driver, _| driver.speeds.acceleration = 0.0);
     acts(&mut yard, engine);
     assert!(!releaser(&yard));

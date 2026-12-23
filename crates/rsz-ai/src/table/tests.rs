@@ -38,9 +38,8 @@ fn runs(yard: &mut Yard, id: VehicleId, orders: Orders) {
 
 #[test]
 fn a_limit_ahead_comes_nearer_and_holds_until_the_train_has_left_it() {
-    let text = track("a", 0.0, 500.0, "")
-        + &track("b", 500.0, 700.0, "velocity 40")
-        + &onward("c", 700.0, "");
+    let text =
+        track("a", 0.0, 500.0, "") + &track("b", 500.0, 700.0, "velocity 40") + &onward("c", 700.0, "");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 100.0, 3, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -436,7 +435,9 @@ fn station(person: bool, ware: &str) -> (Yard, VehicleId) {
     if ware == "@" {
         // a unit, driven from either end
         let train: Vec<_> = yard.vehicles.ids();
-        yard.vehicles.fleet_mut().join_line(&train, Couplings::COUPLER.with(Couplings::CONTROL));
+        yard.vehicles
+            .fleet_mut()
+            .join_line(&train, Couplings::COUPLER.with(Couplings::CONTROL));
         yard.with(id, |driver, scene| driver.check_vehicles(scene, Orders::WAIT));
     }
     let timetable = Timetable {
