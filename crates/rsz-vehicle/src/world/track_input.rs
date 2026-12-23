@@ -60,7 +60,11 @@ fn radius(front_heading: f64, rear_heading: f64, bogie_distance: f64) -> f64 {
     } else if turned < -PI {
         turned += TAU;
     }
-    if turned == 0.0 { 0.0 } else { -0.5 * bogie_distance / math::sin(turned * 0.5) }
+    if turned == 0.0 {
+        0.0
+    } else {
+        -0.5 * bogie_distance / math::sin(turned * 0.5)
+    }
 }
 
 impl WorldVehicle {
@@ -91,7 +95,9 @@ impl WorldVehicle {
     pub(super) fn uneven_underway(&self, network: &Network) -> rsz_track::Amounts {
         self.track().map_or_else(Default::default, |track| {
             let path = network.state(track).set & 1;
-            let length = network.track(track).map_or(0.0, |track| track.path(path).length());
+            let length = network
+                .track(track)
+                .map_or(0.0, |track| track.path(path).length());
             network.uneven_at(track, path, 0.5 * length)
         })
     }
@@ -110,14 +116,25 @@ impl WorldVehicle {
         let dry = f64::from(own * settings.friction);
         let rail = network.track(track).is_some_and(|track| track.way == Way::Rail);
         if !physics.enabled || !physics.adhesion || !rail {
-            return (dry, weather::plain_friction(own, settings.friction, around.weather.friction));
+            return (
+                dry,
+                weather::plain_friction(own, settings.friction, around.weather.friction),
+            );
         }
         let factor = on_rails(self.axles(), network)
             .map(|(track, _, distance)| {
                 // a tunnel keeps its rails dry and clean
                 let open = !is_tunnel(network, Some(track));
-                let snow = if open { network.snow_at(track, distance, SLACK, &around.weather.snowfall) } else { 0.0 };
-                let rails = if open { around.weather.rails } else { Railhead::default() };
+                let snow = if open {
+                    network.snow_at(track, distance, SLACK, &around.weather.snowfall)
+                } else {
+                    0.0
+                };
+                let rails = if open {
+                    around.weather.rails
+                } else {
+                    Railhead::default()
+                };
                 weather::adhesion_factor(physics, &rails, snow, network.since_wheels(track, distance))
             })
             // the worse of the two: the leading axle, on the rail no wheels went over lately
@@ -141,7 +158,11 @@ impl WorldVehicle {
         }
         let falling = around.falling.clamp(0.0, 1.0);
         let lying = (snow / FULL_SNOW).clamp(0.0, 1.0);
-        (weather.rain, weather.snow) = if around.snowing { (0.0, falling) } else { (falling, 0.0) };
+        (weather.rain, weather.snow) = if around.snowing {
+            (0.0, falling)
+        } else {
+            (falling, 0.0)
+        };
         // the snow around the running gear: falling, blown along the ground, thrown up from the track
         weather.snow = weather.snow.max(around.blowing).max(lying);
         let front = self.state.frame.front;
@@ -194,7 +215,9 @@ impl VehicleWorld {
             for &(track, path, distance) in &axles {
                 // to either side, without the slack of the passage: behind the axle it's cleared, before it not yet
                 for beside in [distance + SNOW_AHEAD, distance - SNOW_AHEAD] {
-                    under.ahead = under.ahead.max(around.network.snow_at(track, beside, 0.0, &snowfall));
+                    under.ahead = under
+                        .ahead
+                        .max(around.network.snow_at(track, beside, 0.0, &snowfall));
                 }
                 snow = snow.max(around.network.snow_at(track, distance, SLACK, &snowfall));
                 if moving {
@@ -203,7 +226,11 @@ impl VehicleWorld {
             }
             // the vehicles behind the first one go over the track it cleared, and still lift the snow beside it. None lies
             // beside a track in a tunnel
-            let beside = if is_tunnel(around.network, Some(track)) { 0.0 } else { snowfall.depth };
+            let beside = if is_tunnel(around.network, Some(track)) {
+                0.0
+            } else {
+                snowfall.depth
+            };
             under.lifted = snow_wake::lifted(under.ahead, beside);
             under.thrown = snow_wake::strength(&Conditions {
                 speed: velocity,
@@ -222,10 +249,16 @@ impl VehicleWorld {
             damage,
             max_speed: around.network.velocity(track),
             snow,
-            snow_density: if snow > 0.0 { around.weather.snow_density } else { 0.0 },
+            snow_density: if snow > 0.0 {
+                around.weather.snow_density
+            } else {
+                0.0
+            },
         };
         let weather = vehicle.weather(physics.enabled, &around.weather, snow, around.network);
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         vehicle.state.snow = under;
         let input = &mut vehicle.state.input;
         (input.shape, input.track, input.weather) = (shape, surface, weather);

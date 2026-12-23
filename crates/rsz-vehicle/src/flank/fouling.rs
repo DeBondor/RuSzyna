@@ -53,17 +53,29 @@ pub struct Nearest {
 
 /// The nearest point of a polyline; the point itself, very far away, for one of less than two points.
 pub fn nearest_on(line: &[DVec3], point: DVec3) -> Nearest {
-    let mut result = Nearest { point, distance: f64::MAX, segment: 0 };
+    let mut result = Nearest {
+        point,
+        distance: f64::MAX,
+        segment: 0,
+    };
     let from = plan(point);
     for (segment, ends) in line.windows(2).enumerate() {
         let &[start, end] = ends else { continue };
         let a = plan(start);
         let ab = plan(end) - a;
         let length2 = ab.length_squared();
-        let t = if length2 > 1e-12 { ((from - a).dot(ab) / length2).clamp(0.0, 1.0) } else { 0.0 };
+        let t = if length2 > 1e-12 {
+            ((from - a).dot(ab) / length2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let distance = (from - (a + ab * t)).length();
         if distance < result.distance {
-            result = Nearest { point: start.lerp(end, t), distance, segment };
+            result = Nearest {
+                point: start.lerp(end, t),
+                distance,
+                segment,
+            };
         }
     }
     result
@@ -74,7 +86,9 @@ fn reach(line: &[DVec3], index: usize, forward: bool, span: f64) -> (usize, f64)
     let (mut to, mut length) = (index, 0.0);
     while length < span {
         let next = if forward { to + 1 } else { to.wrapping_sub(1) };
-        let (Some(here), Some(there)) = (line.get(to), line.get(next)) else { break };
+        let (Some(here), Some(there)) = (line.get(to), line.get(next)) else {
+            break;
+        };
         length += (plan(*there) - plan(*here)).length();
         to = next;
     }
@@ -133,7 +147,12 @@ pub fn widening_at(line: &[DVec3], index: usize, other: DVec3, cant: f64) -> f64
     // positive on the left, as the cars lean with a positive cant
     let left = DVec2::new(-way.y, way.x);
     let towards = (plan(other) - plan(*here)).dot(left) * cant > 0.0;
-    curve + if towards { cant_widening(cant, LEAN_HEIGHT) } else { 0.0 }
+    curve
+        + if towards {
+            cant_widening(cant, LEAN_HEIGHT)
+        } else {
+            0.0
+        }
 }
 
 /// A fouling point.
@@ -196,14 +215,22 @@ pub fn find(main: Axis<'_>, branch: Axis<'_>, nominal: f64) -> Option<Fouling> {
             before = now;
             continue;
         }
-        let share = if before.0 < 0.0 { before.0 / (before.0 - now.0) } else { 1.0 };
+        let share = if before.0 < 0.0 {
+            before.0 / (before.0 - now.0)
+        } else {
+            1.0
+        };
         let (last, here) = (branch.points[index - 1], branch.points[index]);
         let at = last.lerp(here, share);
         let back = plan(last - here);
         return Some(Fouling {
             main: nearest_on(main.points, at).point,
             branch: at,
-            back: if back.length() > 1e-9 { back.normalize() } else { DVec2::Y },
+            back: if back.length() > 1e-9 {
+                back.normalize()
+            } else {
+                DVec2::Y
+            },
             spacing: lerp(before.1, now.1, share),
             cant: lerp(before.2, now.2, share),
         });
@@ -228,15 +255,30 @@ mod tests {
                     DVec3::new(along * slope, 0.0, along)
                 } else {
                     let r = radius.abs();
-                    DVec3::new(radius.signum() * r * (1.0 - math::cos(s / r)), 0.0, r * math::sin(s / r))
+                    DVec3::new(
+                        radius.signum() * r * (1.0 - math::cos(s / r)),
+                        0.0,
+                        r * math::sin(s / r),
+                    )
                 }
             })
             .collect()
     }
 
     fn found(main: &[DVec3], main_cant: &[f64], branch: &[DVec3], branch_cant: &[f64]) -> Fouling {
-        let main = Axis { points: main, cant: main_cant };
-        find(main, Axis { points: branch, cant: branch_cant }, NOMINAL).expect("they run apart")
+        let main = Axis {
+            points: main,
+            cant: main_cant,
+        };
+        find(
+            main,
+            Axis {
+                points: branch,
+                cant: branch_cant,
+            },
+            NOMINAL,
+        )
+        .expect("they run apart")
     }
 
     #[test]
@@ -261,7 +303,11 @@ mod tests {
         // in a curve of 300 m, which the gauge includes
         let place = found(&axis(0.0, 0.0), &[], &axis(300.0, 0.0), &[]);
         assert!(near(place.spacing, 3.5));
-        assert!(near_eps(place.main.z, (300.0f64 * 300.0 - 296.5 * 296.5).sqrt(), 0.002));
+        assert!(near_eps(
+            place.main.z,
+            (300.0f64 * 300.0 - 296.5 * 296.5).sqrt(),
+            0.002
+        ));
         assert!(find(axis(0.0, 0.0)[..].into(), axis(0.0, 0.01)[..].into(), NOMINAL).is_none());
     }
 

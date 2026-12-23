@@ -74,9 +74,15 @@ impl VehicleWorld {
         let driver = state.crew.as_ref().is_some_and(|crew| crew.primary);
         let intended = self.intended(vehicle);
         // only roads have crossings with ways to pick
-        let beside = if on_rails { Vec::new() } else { self.ways_beside(id, network) };
+        let beside = if on_rails {
+            Vec::new()
+        } else {
+            self.ways_beside(id, network)
+        };
 
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         let state = &mut vehicle.state;
         state.active_axle = active;
         state.travelled += distance;
@@ -117,7 +123,11 @@ impl VehicleWorld {
     fn intended(&self, vehicle: &WorldVehicle) -> Option<f64> {
         let owner = self.vehicle(vehicle.state.owner?)?;
         let direction = f64::from(owner.state.crew.as_ref()?.direction);
-        Some(if owner.state.along == vehicle.state.along { direction } else { -direction })
+        Some(if owner.state.along == vehicle.state.along {
+            direction
+        } else {
+            -direction
+        })
     }
 
     /// The ways the vehicles before and behind take over the crossings they are on.
@@ -141,7 +151,9 @@ impl VehicleWorld {
                     let reason = DerailReason::TrailedSwitch;
                     self.order(id, VehicleCommand::Derail { reason });
                 }
-                Effect::RunThrough { track, vehicle } if *vehicle == id => self.ran_through(id, *track, network),
+                Effect::RunThrough { track, vehicle } if *vehicle == id => {
+                    self.ran_through(id, *track, network)
+                }
                 _ => {}
             }
         }
@@ -179,9 +191,13 @@ impl VehicleWorld {
 
     /// Stands the body between the axles (`place_by_axles`).
     pub(super) fn place_by_axles(&mut self, id: VehicleId, network: &Network) {
-        let Some(body) = self.fleet.vehicle(id) else { return };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         let offset = [body.state.body.offset_across, body.state.body.offset_up];
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         let state = &mut vehicle.state;
         state.on_ground = false;
         let [front, rear] = &state.axles;
@@ -201,7 +217,11 @@ fn over_crossing(axle: &Follower, network: &Network) -> Option<(TrackId, u8)> {
 
 /// How much light a vehicle gets from the sky, between the surroundings of its axles.
 fn shade(front: &Follower, rear: &Follower, axle_distance: f64, now: f32, network: &Network) -> f32 {
-    let around = |axle: &Follower| axle.track().and_then(|track| network.track(track)).map(|track| track.surroundings);
+    let around = |axle: &Follower| {
+        axle.track()
+            .and_then(|track| network.track(track))
+            .map(|track| track.surroundings)
+    };
     let light = |around| match around {
         Surroundings::Canyon => Some(CANYON),
         Surroundings::Tunnel => Some(TUNNEL),

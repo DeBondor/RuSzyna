@@ -154,11 +154,20 @@ mod tests {
         let (front, rear) = (DVec3::new(-3.0, 1.0, 10.0), DVec3::new(4.0, 0.5, 2.0));
         let frame = Frame::on_axles(&axle(front, 0.2), &axle(rear, 0.1), [0.3, 0.0]).unwrap();
         let again = Frame::of_pose(&frame.pose());
-        for (one, other) in [(frame.front, again.front), (frame.left, again.left), (frame.up, again.up)] {
+        for (one, other) in [
+            (frame.front, again.front),
+            (frame.left, again.left),
+            (frame.up, again.up),
+        ] {
             assert!(one.distance(other) < 1e-9);
         }
         let inside = DVec3::new(1.0, 2.0, 3.0);
         assert!(frame.point(inside).distance(frame.pose().to_parent(inside)) < 1e-9);
-        assert!(frame.end(End::Rear, 20.0).distance(frame.position - 10.0 * frame.front) < 1e-9);
+        assert!(
+            frame
+                .end(End::Rear, 20.0)
+                .distance(frame.position - 10.0 * frame.front)
+                < 1e-9
+        );
     }
 }

@@ -27,8 +27,13 @@ impl Sign {
     pub fn find(model: &Model) -> Option<Self> {
         let fourth = Skin::numbered(4)?;
         // the original looks at the one after it before the ones below it, which only counts for a model with two signs
-        let (submodel, sign) = model.iter().find(|(_, submodel)| submodel.surface == Surface::Skin(fourth))?;
-        Some(Self { submodel, has_light: sign.self_illumination != -1.0 })
+        let (submodel, sign) = model
+            .iter()
+            .find(|(_, submodel)| submodel.surface == Surface::Skin(fourth))?;
+        Some(Self {
+            submodel,
+            has_light: sign.self_illumination != -1.0,
+        })
     }
 
     /// What it shows. `driven` is whether the vehicle is in a train with a driver.
@@ -65,7 +70,11 @@ pub struct Destination {
 impl Destination {
     /// Another train, or another station.
     pub fn set(&mut self, station: &str, train: &str) {
-        *self = Self { station: station.to_owned(), train: train.to_owned(), up: true };
+        *self = Self {
+            station: station.to_owned(),
+            train: train.to_owned(),
+            up: true,
+        };
     }
 
     /// The train is over. A board stays up till somebody changes it.
@@ -93,13 +102,22 @@ impl Destination {
 
     /// The script which draws the sign when there is no texture. `runs` tells which languages there is something to run with;
     /// one of its own is before that of the original. Nothing for a train without a timetable.
-    pub fn script<'s>(&self, signs: &'s DestinationSign, runs: impl Fn(Language) -> bool) -> Option<&'s SignScript> {
+    pub fn script<'s>(
+        &self,
+        signs: &'s DestinationSign,
+        runs: impl Fn(Language) -> bool,
+    ) -> Option<&'s SignScript> {
         if self.train == NO_TRAIN {
             return None;
         }
-        [Language::Lua, Language::Wasm, Language::Python].into_iter().find_map(|language| {
-            signs.scripts.iter().find(|script| script.language == language && runs(language))
-        })
+        [Language::Lua, Language::Wasm, Language::Python]
+            .into_iter()
+            .find_map(|language| {
+                signs
+                    .scripts
+                    .iter()
+                    .find(|script| script.language == language && runs(language))
+            })
     }
 }
 
@@ -201,7 +219,10 @@ mod tests {
 
     #[test]
     fn the_marks_of_the_letters_go() {
-        assert_eq!(plain_letters("Świętochłowice-Żabią Łódź"), "Swietochlowice-Zabia Lodz");
+        assert_eq!(
+            plain_letters("Świętochłowice-Żabią Łódź"),
+            "Swietochlowice-Zabia Lodz"
+        );
         assert_eq!(plain_letters("Český Těšín\tž"), "Cesky Tesin z");
         assert_eq!(PLAIN.iter().filter(|byte| !byte.is_ascii()).count(), 1);
         let mut destination = Destination::default();
@@ -256,20 +277,38 @@ mod tests {
             ..SignScript::default()
         };
         let signs = DestinationSign {
-            scripts: vec![script(Language::Python, Sharing::Type), script(Language::Lua, Sharing::None)],
+            scripts: vec![
+                script(Language::Python, Sharing::Type),
+                script(Language::Lua, Sharing::None),
+            ],
             background: None,
         };
         let mut destination = Destination::default();
         destination.set("Opole", "none");
         assert_eq!(destination.script(&signs, |_| true), None);
         destination.set("Opole", "4517");
-        let language = |runs: fn(Language) -> bool| destination.script(&signs, runs).map(|script| script.language);
+        let language =
+            |runs: fn(Language) -> bool| destination.script(&signs, runs).map(|script| script.language);
         assert_eq!(language(|_| true), Some(Language::Lua));
-        assert_eq!(language(|language| language == Language::Python), Some(Language::Python));
+        assert_eq!(
+            language(|language| language == Language::Python),
+            Some(Language::Python)
+        );
         assert_eq!(language(|_| false), None);
-        let drawn = Drawn { name: "coach 2", type_name: "111a", driver: "EP07-1", train: "4517" };
-        assert_eq!(request(&signs.scripts[1], &drawn), "$timetable=EP07-1&_id1=4517&_id2=coach 2&size=2");
-        assert_eq!(request(&signs.scripts[0], &drawn), "$timetable=EP07-1&_id1=4517&_id2=111a&size=2");
+        let drawn = Drawn {
+            name: "coach 2",
+            type_name: "111a",
+            driver: "EP07-1",
+            train: "4517",
+        };
+        assert_eq!(
+            request(&signs.scripts[1], &drawn),
+            "$timetable=EP07-1&_id1=4517&_id2=coach 2&size=2"
+        );
+        assert_eq!(
+            request(&signs.scripts[0], &drawn),
+            "$timetable=EP07-1&_id1=4517&_id2=111a&size=2"
+        );
     }
 
     #[test]
@@ -277,10 +316,22 @@ mod tests {
         use Announcement::{Approaching, Destination, Next};
         use Spoken::{Chime, StopOf, Text};
         let all = |_| true;
-        let full = [Chime, Text(Next), StopOf(Next), Text(Destination), StopOf(Destination)];
+        let full = [
+            Chime,
+            Text(Next),
+            StopOf(Next),
+            Text(Destination),
+            StopOf(Destination),
+        ];
         assert_eq!(announce(Next, true, all, all), full);
-        assert_eq!(announce(Next, true, |what| what != Next, all), [Chime, Text(Destination), StopOf(Destination)]);
-        assert_eq!(announce(Approaching, false, all, all), [Text(Approaching), StopOf(Approaching)]);
+        assert_eq!(
+            announce(Next, true, |what| what != Next, all),
+            [Chime, Text(Destination), StopOf(Destination)]
+        );
+        assert_eq!(
+            announce(Approaching, false, all, all),
+            [Text(Approaching), StopOf(Approaching)]
+        );
         assert_eq!(announce(Approaching, true, all, |_| false), []);
     }
 }

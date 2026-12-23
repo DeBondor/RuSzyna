@@ -65,7 +65,12 @@ impl Interior {
             for cab in 0..3 {
                 let name = format!("cab{cab}");
                 if let Some(submodel) = interior.find(&name) {
-                    found.sections.push(Section { name, submodel, kind: SectionKind::Cab(cab), load: None });
+                    found.sections.push(Section {
+                        name,
+                        submodel,
+                        kind: SectionKind::Cab(cab),
+                        load: None,
+                    });
                 }
             }
             for (prefix, kind) in [
@@ -93,7 +98,12 @@ impl Interior {
                 submodel.map(|submodel| (padded, submodel))
             });
             if let Some((name, submodel)) = found {
-                self.sections.push(Section { name, submodel, kind, load: None });
+                self.sections.push(Section {
+                    name,
+                    submodel,
+                    kind,
+                    load: None,
+                });
             } else if number >= 1 {
                 break;
             }
@@ -122,13 +132,18 @@ impl Interior {
         }
         let sections = &self.sections;
         // stable: the compartments keep their shuffled order, and so do the others after them
-        self.order.sort_by_key(|index| sections[usize::from(*index)].kind != SectionKind::Compartment);
+        self.order
+            .sort_by_key(|index| sections[usize::from(*index)].kind != SectionKind::Compartment);
     }
 
     /// How many pieces of its load each section shows: the first ones of its submodel.
     pub fn pieces_shown(&self, state: &VehicleState) -> Vec<usize> {
         let load = &state.load;
-        let share = if load.capacity == 0.0 { 0.0 } else { f64::from(load.amount / load.capacity) };
+        let share = if load.capacity == 0.0 {
+            0.0
+        } else {
+            f64::from(load.amount / load.capacity)
+        };
         let shown = (share * self.order.len() as f64 - f64::from(0.001_f32)).ceil();
         let mut pieces = vec![0; self.sections.len()];
         for index in self.order.iter().take(shown.max(0.0) as usize) {
@@ -179,11 +194,19 @@ impl SectionLights {
     }
 
     /// How strongly each section is lit now.
-    pub fn levels<'s>(&'s self, interior: &'s Interior, state: &'s VehicleState) -> impl Iterator<Item = f32> {
+    pub fn levels<'s>(
+        &'s self,
+        interior: &'s Interior,
+        state: &'s VehicleState,
+    ) -> impl Iterator<Item = f32> {
         let compartments = state.electrics.lights.compartment_intensity;
         interior.sections.iter().enumerate().map(move |(index, section)| {
             let level = self.levels.get(index).copied().unwrap_or_default();
-            if matches!(section.kind, SectionKind::Cab(_)) { level } else { level * compartments }
+            if matches!(section.kind, SectionKind::Cab(_)) {
+                level
+            } else {
+                level * compartments
+            }
         })
     }
 }
@@ -213,7 +236,15 @@ mod tests {
     }
 
     fn coach() -> Interior {
-        let names = ["cab1", "cab2", "corridor01", "compartment0", "compartment1", "compartment02", "compartment4"];
+        let names = [
+            "cab1",
+            "cab2",
+            "corridor01",
+            "compartment0",
+            "compartment1",
+            "compartment02",
+            "compartment4",
+        ];
         let interior = model(&names.map(|name| (name, 0)));
         Interior::find(Some(&interior), Some(&model(&[("external_load0", 0)])))
     }
@@ -229,9 +260,20 @@ mod tests {
     #[test]
     fn sections_are_numbered_from_0_or_1_without_a_gap() {
         let interior = coach();
-        let names: Vec<_> = interior.sections().iter().map(|section| section.name.as_str()).collect();
-        let expected =
-            ["cab1", "cab2", "corridor01", "compartment0", "compartment1", "compartment02", "external_load0"];
+        let names: Vec<_> = interior
+            .sections()
+            .iter()
+            .map(|section| section.name.as_str())
+            .collect();
+        let expected = [
+            "cab1",
+            "cab2",
+            "corridor01",
+            "compartment0",
+            "compartment1",
+            "compartment02",
+            "external_load0",
+        ];
         assert_eq!(names, expected);
         assert_eq!(Interior::find(None, None), Interior::default());
     }
@@ -239,7 +281,12 @@ mod tests {
     #[test]
     fn people_fill_the_compartments_before_the_corridor() {
         let mut interior = coach();
-        let load = model(&[("corridor01", 2), ("compartment0", 3), ("compartment1", 5), ("other", 7)]);
+        let load = model(&[
+            ("corridor01", 2),
+            ("compartment0", 3),
+            ("compartment1", 5),
+            ("other", 7),
+        ]);
         interior.set_load(Some(&load), &mut Rng::named(3, "coach"));
         let shown = |amount| {
             interior.pieces_shown(&state(|state| {
@@ -255,7 +302,10 @@ mod tests {
         let half = shown(40.0);
         assert!(half[3] > 0 && half[4] > 0, "{half:?}");
         interior.set_load(None, &mut Rng::named(3, "coach"));
-        assert_eq!(interior.pieces_shown(&state(|state| state.load.amount = 5.0)), [0; 7]);
+        assert_eq!(
+            interior.pieces_shown(&state(|state| state.load.amount = 5.0)),
+            [0; 7]
+        );
     }
 
     #[test]
@@ -272,8 +322,14 @@ mod tests {
         assert!(!lights.on);
         lights.follow(&interior, &on, true, &mut dice);
         let levels: Vec<_> = lights.levels(&interior, &on).collect();
-        assert_eq!((levels[0], levels[1], levels[2], levels[6]), (0.4, 0.0, 0.375, 0.0));
-        assert!(levels[3..6].iter().all(|level| [0.375, 0.05].contains(level)), "{levels:?}");
+        assert_eq!(
+            (levels[0], levels[1], levels[2], levels[6]),
+            (0.4, 0.0, 0.375, 0.0)
+        );
+        assert!(
+            levels[3..6].iter().all(|level| [0.375, 0.05].contains(level)),
+            "{levels:?}"
+        );
         let mut dim = 0;
         for _ in 0..1000 {
             lights.toggle(&interior, &mut dice);
@@ -282,7 +338,10 @@ mod tests {
         // a quarter of three compartments, on in every other round
         assert!((300..450).contains(&dim), "{dim}");
         lights.follow(&interior, &on, false, &mut dice);
-        assert_eq!(lights.levels(&interior, &on).collect::<Vec<_>>(), [0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            lights.levels(&interior, &on).collect::<Vec<_>>(),
+            [0.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        );
     }
 
     #[test]

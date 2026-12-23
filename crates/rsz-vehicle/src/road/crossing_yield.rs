@@ -33,8 +33,7 @@ pub struct Train {
 /// Whether the rail vehicles keep the crossing closed to the road.
 pub fn closed(trains: impl IntoIterator<Item = Train>) -> bool {
     trains.into_iter().any(|train| {
-        train.distance <= 0.0
-            || (train.closing > STANDING && train.distance / train.closing < WARNING_TIME)
+        train.distance <= 0.0 || (train.closing > STANDING && train.distance / train.closing < WARNING_TIME)
     })
 }
 
@@ -204,7 +203,10 @@ mod tests {
         let moved_up = approach(0.0, 20.0, 60.0, 2.0);
         assert!(!moved_up.went_on && moved_up.front < 10.0);
         assert!(near(stopping_gap(20.0) - STANDSTILL_GAP, 20.0 - STOP_SHORT));
-        assert_eq!(following::follow(0.0, 0.0, stopping_gap(STOP_SHORT)).velocity, 0.0);
+        assert_eq!(
+            following::follow(0.0, 0.0, stopping_gap(STOP_SHORT)).velocity,
+            0.0
+        );
     }
 
     #[test]
@@ -228,7 +230,13 @@ mod tests {
         let across = at(0.0, 10.0);
         assert!(near(across.closing, 0.0) && near(across.distance, -13.0));
         // the height doesn't count, nor does a motion across
-        let above = train_at(DVec3::ZERO, 3.0, DVec3::new(0.0, 8.0, 100.0), 20.0, DVec3::new(20.0, 0.0, -20.0));
+        let above = train_at(
+            DVec3::ZERO,
+            3.0,
+            DVec3::new(0.0, 8.0, 100.0),
+            20.0,
+            DVec3::new(20.0, 0.0, -20.0),
+        );
         assert!(near(above.distance, 87.0) && near(above.closing, 20.0));
     }
 

@@ -80,7 +80,13 @@ impl Drag {
     /// The button was pressed over a control set to a position.
     pub fn new(direction: Option<Direction>, position: f32) -> Self {
         let position = between_ends(f64::from(position));
-        Self { direction, position, start: position, cursor: None, travel: 0.0 }
+        Self {
+            direction,
+            position,
+            start: position,
+            cursor: None,
+            travel: 0.0,
+        }
     }
 
     /// The cursor is at `x`, `y` now. The first place is only where the drag starts from: a cursor hidden for the drag may be

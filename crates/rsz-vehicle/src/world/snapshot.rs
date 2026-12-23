@@ -76,7 +76,9 @@ impl WorldVehicle {
 /// Whether an axle is where one can be.
 fn is_on_tracks(axle: &Follower, network: &Network) -> bool {
     axle.position().is_none_or(|place| {
-        let known = network.track(place.track).is_some_and(|track| usize::from(place.path) < track.paths.len());
+        let known = network
+            .track(place.track)
+            .is_some_and(|track| usize::from(place.path) < track.paths.len());
         known && place.distance.is_finite() && axle.placement().position.is_finite()
     })
 }
@@ -85,7 +87,9 @@ impl VehicleWorld {
     /// The state of every vehicle. To be taken between two frames. What is to be reported yet isn't in it.
     pub fn snapshot(&self) -> WorldSnapshot {
         let saved = |vehicle: &Option<Box<WorldVehicle>>| {
-            vehicle.as_ref().map(|vehicle| (vehicle.identity(), vehicle.state.clone()))
+            vehicle
+                .as_ref()
+                .map(|vehicle| (vehicle.identity(), vehicle.state.clone()))
         };
         WorldSnapshot {
             vehicles: self.vehicles.iter().map(saved).collect(),
@@ -122,7 +126,9 @@ impl VehicleWorld {
             let known = self.vehicle(id).filter(|vehicle| {
                 vehicle.stock.type_name == identity.type_name && vehicle.stock.folder == identity.folder
             });
-            let stock = known.map(|vehicle| Arc::clone(&vehicle.stock)).or_else(|| stock(identity));
+            let stock = known
+                .map(|vehicle| Arc::clone(&vehicle.stock))
+                .or_else(|| stock(identity));
             let stock = stock.ok_or_else(|| RestoreError::NoStock {
                 name: identity.name.clone(),
                 type_name: identity.type_name.clone(),
@@ -142,14 +148,21 @@ impl VehicleWorld {
         if !self.has_the_same(&vehicles) {
             fleet = rsz_physics::Fleet::new(self.fleet.settings().clone(), self.seed);
             fleet.set_buffer_stops(self.fleet.buffer_stops().to_vec());
-            let Some(any) = vehicles.iter().flatten().next().map(|vehicle| Arc::clone(&vehicle.stock)) else {
+            let Some(any) = vehicles
+                .iter()
+                .flatten()
+                .next()
+                .map(|vehicle| Arc::clone(&vehicle.stock))
+            else {
                 // no vehicle at all, and the ids which were given are all that is lost
-                self.take_over(snapshot, vehicles, fleet);
+                self.put_back(snapshot, vehicles, fleet);
                 return Ok(());
             };
             for vehicle in &vehicles {
                 // one which was taken away leaves its number behind
-                let (name, stock) = vehicle.as_ref().map_or(("", &any), |vehicle| (&vehicle.name, &vehicle.stock));
+                let (name, stock) = vehicle
+                    .as_ref()
+                    .map_or(("", &any), |vehicle| (&vehicle.name, &vehicle.stock));
                 let id = fleet.add(name, Arc::clone(&stock.definition), &Placement::default());
                 if vehicle.is_none() {
                     fleet.remove(id);
@@ -157,21 +170,27 @@ impl VehicleWorld {
             }
         }
         fleet.restore(&snapshot.fleet)?;
-        self.take_over(snapshot, vehicles, fleet);
+        self.put_back(snapshot, vehicles, fleet);
         Ok(())
     }
 
     /// Whether these are the vehicles which are here, by their ids, their names and their types.
     fn has_the_same(&self, vehicles: &[Option<Box<WorldVehicle>>]) -> bool {
         self.vehicles.len() == vehicles.len()
-            && self.vehicles.iter().zip(vehicles).all(|(own, other)| match (own, other) {
-                (Some(own), Some(other)) => own.name == other.name && Arc::ptr_eq(&own.stock, &other.stock),
-                (None, None) => true,
-                _ => false,
-            })
+            && self
+                .vehicles
+                .iter()
+                .zip(vehicles)
+                .all(|(own, other)| match (own, other) {
+                    (Some(own), Some(other)) => {
+                        own.name == other.name && Arc::ptr_eq(&own.stock, &other.stock)
+                    }
+                    (None, None) => true,
+                    _ => false,
+                })
     }
 
-    fn take_over(
+    fn put_back(
         &mut self,
         snapshot: &WorldSnapshot,
         vehicles: Vec<Option<Box<WorldVehicle>>>,

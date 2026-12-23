@@ -90,10 +90,23 @@ pub fn crush_of(first: Face, second: Face, energy: f64) -> Crush {
         return Crush::default();
     }
     match (first, second) {
-        (Face::Road { stiffness: s1, width: w1 }, Face::Road { stiffness: s2, width: w2 }) => {
+        (
+            Face::Road {
+                stiffness: s1,
+                width: w1,
+            },
+            Face::Road {
+                stiffness: s2,
+                width: w2,
+            },
+        ) => {
             // the energies F^2 / 2wB of the two add up to it
             let force = (2.0 * energy / (1.0 / (w1 * s1.b) + 1.0 / (w2 * s2.b))).sqrt();
-            Crush { first: crush_at(s1, w1, force), second: crush_at(s2, w2, force), force }
+            Crush {
+                first: crush_at(s1, w1, force),
+                second: crush_at(s2, w2, force),
+                force,
+            }
         }
         (Face::Road { stiffness, width }, Face::Rail { gives_at }) => {
             let gives_at = gives_at.filter(|force| *force > 0.0).unwrap_or(f64::INFINITY);
@@ -101,7 +114,11 @@ pub fn crush_of(first: Face, second: Face, energy: f64) -> Crush {
             let taken = gives_at * gives_at / (2.0 * width * stiffness.b);
             if taken >= energy {
                 let force = (2.0 * energy * width * stiffness.b).sqrt();
-                Crush { first: crush_at(stiffness, width, force), second: 0.0, force }
+                Crush {
+                    first: crush_at(stiffness, width, force),
+                    second: 0.0,
+                    force,
+                }
             } else {
                 Crush {
                     first: crush_at(stiffness, width, gives_at),
@@ -112,7 +129,11 @@ pub fn crush_of(first: Face, second: Face, energy: f64) -> Crush {
         }
         (Face::Rail { .. }, Face::Road { .. }) => {
             let turned = crush_of(second, first, energy);
-            Crush { first: turned.second, second: turned.first, force: turned.force }
+            Crush {
+                first: turned.second,
+                second: turned.first,
+                force: turned.force,
+            }
         }
         // two rail vehicles meet by their buffers, not here
         (Face::Rail { .. }, Face::Rail { .. }) => Crush::default(),
@@ -203,27 +224,42 @@ impl Body {
             return None;
         }
         let offset = DVec3::new(point.x - self.print.centre.x, 0.0, point.z - self.print.centre.z);
-        Some(if offset.dot(self.print.axis) >= 0.0 { End::Front } else { End::Rear })
+        Some(if offset.dot(self.print.axis) >= 0.0 {
+            End::Front
+        } else {
+            End::Rear
+        })
     }
 
     /// How wide a face is \[m\]: an end across the body, a side along it.
     fn width(&self, end: Option<End>) -> f64 {
-        2.0 * if end.is_none() { self.print.half_length } else { self.print.half_width }
+        2.0 * if end.is_none() {
+            self.print.half_length
+        } else {
+            self.print.half_width
+        }
     }
 
     fn face(&self, end: Option<End>, width: f64) -> Face {
         match self.rail {
-            Some(gives_at) => Face::Rail { gives_at: end.map(|end| gives_at[end.index()]) },
-            None => {
-                Face::Road { stiffness: Stiffness::of(self.mass, end.is_some()), width: width.max(0.3) }
-            }
+            Some(gives_at) => Face::Rail {
+                gives_at: end.map(|end| gives_at[end.index()]),
+            },
+            None => Face::Road {
+                stiffness: Stiffness::of(self.mass, end.is_some()),
+                width: width.max(0.3),
+            },
         }
     }
 }
 
 /// The energy of the motion of a body \[J\].
 fn energy_of(body: &ContactBody) -> f64 {
-    let turning = if body.guide.is_some() { 0.0 } else { body.gyration * body.yaw_rate * body.yaw_rate };
+    let turning = if body.guide.is_some() {
+        0.0
+    } else {
+        body.gyration * body.yaw_rate * body.yaw_rate
+    };
     0.5 * body.mass * (body.velocity.length_squared() + turning)
 }
 
@@ -232,11 +268,20 @@ fn energy_of(body: &ContactBody) -> f64 {
 pub fn respond(contact: &Contact, first: &Body, second: &Body) -> Outcome {
     let normal = contact.normal;
     // how fast each runs into the other at the point
-    let first_in = first.moving(first.is_loose()).velocity_at(contact.point).dot(normal);
-    let second_in = -second.moving(second.is_loose()).velocity_at(contact.point).dot(normal);
+    let first_in = first
+        .moving(first.is_loose())
+        .velocity_at(contact.point)
+        .dot(normal);
+    let second_in = -second
+        .moving(second.is_loose())
+        .velocity_at(contact.point)
+        .dot(normal);
     let closing = first_in + second_in;
     if closing.is_nan() || closing < CLOSING_FLOOR {
-        return Outcome { closing, ..Outcome::default() };
+        return Outcome {
+            closing,
+            ..Outcome::default()
+        };
     }
     // on its lane a car can't give way to a train coming at it across the lane, which would stop on it as on a wall
     let wrecks = |body: &Body, other: &Body, other_in: f64| {
@@ -259,7 +304,10 @@ pub fn respond(contact: &Contact, first: &Body, second: &Body) -> Outcome {
         - energy_of(&after(&two, velocity2, yaw2)))
     .max(0.0);
     // the faces crushed by it
-    let ends = [first.end_at(normal, contact.point), second.end_at(-normal, contact.point)];
+    let ends = [
+        first.end_at(normal, contact.point),
+        second.end_at(-normal, contact.point),
+    ];
     let width = first.width(ends[0]).min(second.width(ends[1]));
     let crush = crush_of(first.face(ends[0], width), second.face(ends[1], width), energy);
     // the mean force across the guide of each, of the impulse over the time of the hit
@@ -301,8 +349,17 @@ mod tests {
 
     /// A vehicle where it stands: a length over its buffers (a car: its own length, with the buffers the footprint takes off).
     fn body(rail: bool, mass: f64, position: DVec3, way: DVec3, speed: f64, size: [f64; 2]) -> Body {
-        let lying = BodyPose { position, front: way, left: left_of(way), ..BodyPose::default() };
-        let length = if rail { size[0] } else { size[0] + 2.0 * BUFFER_LENGTH };
+        let lying = BodyPose {
+            position,
+            front: way,
+            left: left_of(way),
+            ..BodyPose::default()
+        };
+        let length = if rail {
+            size[0]
+        } else {
+            size[0] + 2.0 * BUFFER_LENGTH
+        };
         Body {
             rail: rail.then_some([0.0; 2]),
             mass,
@@ -315,7 +372,10 @@ mod tests {
     /// A locomotive pulling 100 t along +z, the front of its body at z = 0: the end gives at 4 MN.
     fn train(speed: f64, mass: f64) -> Body {
         let position = DVec3::new(0.0, 0.0, -8.0 + BUFFER_LENGTH);
-        Body { rail: Some([4.0e6; 2]), ..body(true, mass, position, DVec3::Z, speed, [16.0, 3.0]) }
+        Body {
+            rail: Some([4.0e6; 2]),
+            ..body(true, mass, position, DVec3::Z, speed, [16.0, 3.0])
+        }
     }
 
     /// A car crossing the rails along +x, its side against the front of the train.
@@ -324,26 +384,58 @@ mod tests {
     }
 
     fn hit(first: &Body, second: &Body) -> Outcome {
-        respond(&collide(&first.print, &second.print).expect("they are in each other"), first, second)
+        respond(
+            &collide(&first.print, &second.print).expect("they are in each other"),
+            first,
+            second,
+        )
     }
 
     #[test]
     fn a_car_takes_the_crush_under_the_yield_of_the_end_of_a_train_and_the_end_the_rest() {
         let side = Stiffness::of(1500.0, false);
-        let end = Face::Rail { gives_at: Some(4.0e6) };
-        let soft = crush_of(Face::Road { stiffness: side, width: 3.0 }, end, 300e3);
+        let end = Face::Rail {
+            gives_at: Some(4.0e6),
+        };
+        let soft = crush_of(
+            Face::Road {
+                stiffness: side,
+                width: 3.0,
+            },
+            end,
+            300e3,
+        );
         assert_eq!(soft.second, 0.0);
         assert!(near(soft.force, (2.0 * 300e3 * 3.0 * side.b).sqrt()));
         assert!(near(soft.first, (soft.force / 3.0 - side.a) / side.b));
         // a lorry is stiffer: its force reaches the yield of the end, which crushes at it
         let lorry = Stiffness::of(15e3, false);
-        let large = crush_of(end, Face::Road { stiffness: lorry, width: 3.0 }, 6.0e6);
+        let large = crush_of(
+            end,
+            Face::Road {
+                stiffness: lorry,
+                width: 3.0,
+            },
+            6.0e6,
+        );
         assert!(near(large.force, 4.0e6));
-        assert!(near(large.first, (6.0e6 - 4.0e6 * 4.0e6 / (2.0 * 3.0 * lorry.b)) / 4.0e6));
+        assert!(near(
+            large.first,
+            (6.0e6 - 4.0e6 * 4.0e6 / (2.0 * 3.0 * lorry.b)) / 4.0e6
+        ));
         assert!(near(large.second, (4.0e6 / 3.0 - lorry.a) / lorry.b));
         // two cars: the same force in both, the softer face crushes more
         let front = Stiffness::of(1500.0, true);
-        let faces = [Face::Road { stiffness: front, width: 1.8 }, Face::Road { stiffness: side, width: 3.0 }];
+        let faces = [
+            Face::Road {
+                stiffness: front,
+                width: 1.8,
+            },
+            Face::Road {
+                stiffness: side,
+                width: 3.0,
+            },
+        ];
         let cars = crush_of(faces[0], faces[1], 100e3);
         let energy = cars.force * cars.force / 2.0 * (1.0 / (1.8 * front.b) + 1.0 / (3.0 * side.b));
         assert!(near(energy, 100e3) && cars.second > cars.first);
@@ -362,7 +454,11 @@ mod tests {
         let (car_speed, train_speed) = (hit.second.velocity.z, speed + hit.first.velocity.z);
         assert!(car_speed >= train_speed && car_speed <= train_speed * 1.15);
         assert!(speed - train_speed < 1.5 * KMH && speed > train_speed);
-        assert!(near_eps(100e3 * train_speed + 1500.0 * car_speed, 100e3 * speed, 1e-6));
+        assert!(near_eps(
+            100e3 * train_speed + 1500.0 * car_speed,
+            100e3 * speed,
+            1e-6
+        ));
         // the side of the car crushes deep; the force stays under what the end of the locomotive gives at
         assert!(hit.second.crush > 0.3 && hit.second.crush < 1.5 && hit.first.crush == 0.0);
         assert!(hit.force < 4.0e6);
@@ -388,7 +484,14 @@ mod tests {
     #[test]
     fn two_cars_at_50_km_h_are_both_wrecks() {
         // one along +z into the middle of the side of the other, which goes along +x at 30 km/h
-        let striker = body(false, 1500.0, DVec3::Z * (-2.25 + 0.05), DVec3::Z, 50.0 * KMH, [4.5, 1.8]);
+        let striker = body(
+            false,
+            1500.0,
+            DVec3::Z * (-2.25 + 0.05),
+            DVec3::Z,
+            50.0 * KMH,
+            [4.5, 1.8],
+        );
         let struck = body(false, 1300.0, DVec3::Z * 0.9, DVec3::X, 30.0 * KMH, [4.2, 1.8]);
         let hit = hit(&striker, &struck);
         assert!(hit.first.wrecked && hit.second.wrecked);
@@ -404,12 +507,22 @@ mod tests {
     #[test]
     fn two_cars_bumping_slowly_stay_on_their_lanes_and_two_standing_do_not_hit() {
         let at = |position, speed| {
-            body(false, 1500.0, DVec3::Z * position, DVec3::Z, speed * KMH, [4.5, 1.8])
+            body(
+                false,
+                1500.0,
+                DVec3::Z * position,
+                DVec3::Z,
+                speed * KMH,
+                [4.5, 1.8],
+            )
         };
         let ahead = at(2.25, 10.0);
         let bump = hit(&at(-2.25 + 0.05, 20.0), &ahead);
         assert!(!bump.first.wrecked && !bump.second.wrecked);
-        assert_eq!((bump.first.end, bump.second.end), (Some(End::Front), Some(End::Rear)));
+        assert_eq!(
+            (bump.first.end, bump.second.end),
+            (Some(End::Front), Some(End::Rear))
+        );
         assert!(bump.second.velocity.z > 0.0 && bump.first.velocity.z < 0.0);
         assert!(hit(&at(-2.25 + 0.05, 40.0), &ahead).second.wrecked);
         let queue = hit(&at(-2.25 + 0.05, 0.0), &at(2.25, 0.0));
@@ -428,7 +541,11 @@ mod tests {
         // it hits the left side and pushes the train to its right; along the rails only the friction, little
         assert!(hard.first.across < 0.0 && hard.first.velocity.z.abs() < 1.0 * KMH);
         // the car bounces off with the restitution, and the friction carries it along with the train
-        assert!(near_eps(hard.second.velocity.x, (1.0 + RESTITUTION) * 70.0 * KMH, 0.01));
+        assert!(near_eps(
+            hard.second.velocity.x,
+            (1.0 + RESTITUTION) * 70.0 * KMH,
+            0.01
+        ));
         assert!(hard.second.velocity.z > 0.0);
         // waiting with its nose inside the outline of the train, whichever way the rounding goes, it isn't hit
         for off in [-1e-9, 0.0, 1e-9] {
@@ -439,7 +556,10 @@ mod tests {
             assert_eq!((hit.impulse, hit.first.velocity), (DVec3::ZERO, DVec3::ZERO));
         }
         // rolling into a standing train under the wreck speed it bumps and bounces back along its lane
-        let standing = Body { motion: Motion::Guided(0.0), ..passing };
+        let standing = Body {
+            motion: Motion::Guided(0.0),
+            ..passing
+        };
         let bump = hit(&standing, &striking(3.0));
         assert!(near(bump.closing, 3.0 * KMH) && !bump.second.wrecked);
         assert!(near(bump.second.velocity.x, (1.0 + RESTITUTION) * 3.0 * KMH));
@@ -453,8 +573,18 @@ mod tests {
     #[test]
     fn a_wreck_sliding_into_a_car_on_its_lane_wrecks_it_or_bumps_it_along() {
         let sliding = |speed: f64| Body {
-            motion: Motion::Loose { velocity: DVec3::Z * speed * KMH, yaw_rate: 0.0 },
-            ..body(false, 1300.0, DVec3::Z * (-2.25 + 0.05), DVec3::Z, 0.0, [4.5, 1.8])
+            motion: Motion::Loose {
+                velocity: DVec3::Z * speed * KMH,
+                yaw_rate: 0.0,
+            },
+            ..body(
+                false,
+                1300.0,
+                DVec3::Z * (-2.25 + 0.05),
+                DVec3::Z,
+                0.0,
+                [4.5, 1.8],
+            )
         };
         let on_lane = body(false, 1500.0, DVec3::Z * 0.9, DVec3::X, 0.0, [4.5, 1.8]);
         let hard = hit(&sliding(30.0), &on_lane);

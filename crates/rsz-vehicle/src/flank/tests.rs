@@ -3,9 +3,9 @@
 use rsz_core::math;
 
 use super::*;
+use crate::num::near;
 use rsz_physics::offtrack::contact::{collide, footprint_of};
 use rsz_physics::offtrack::state::BodyPose;
-use crate::num::near;
 
 const KMH: f64 = 1.0 / 3.6;
 
@@ -37,7 +37,12 @@ impl Runner {
     }
 
     fn now(&self) -> Body {
-        Body { print: self.print(), guide: self.way, speed: self.speed, ..self.body }
+        Body {
+            print: self.print(),
+            guide: self.way,
+            speed: self.speed,
+            ..self.body
+        }
     }
 }
 
@@ -152,7 +157,11 @@ fn on_a_switch_the_vehicles_on_its_two_ways_beside_each_other_are_not_neighbours
             length: 20.0,
         }
     };
-    let straight = Placed { position: DVec3::Z * 10.0, front: DVec3::Z, length: 20.0 };
+    let straight = Placed {
+        position: DVec3::Z * 10.0,
+        front: DVec3::Z,
+        length: 20.0,
+    };
     let other = curved(25.0);
     assert!(!ends_meet(&straight, &other));
     assert!(passes_by(Some(0), Some(1), &straight, &other));
@@ -168,8 +177,15 @@ fn on_a_switch_the_vehicles_on_its_two_ways_beside_each_other_are_not_neighbours
     assert!(ends_meet(&straight, &next));
     assert!(!passes_by(Some(0), Some(1), &straight, &next));
     // ends 1.8 m apart across still meet by a pair of buffers, 2.5 m apart only by their corners
-    let buffers = Placed { position: DVec3::new(1.8, 0.0, 30.5), ..straight };
-    let corners = Placed { position: DVec3::new(2.5, 0.0, 30.5), front: DVec3::NEG_Z, ..straight };
+    let buffers = Placed {
+        position: DVec3::new(1.8, 0.0, 30.5),
+        ..straight
+    };
+    let corners = Placed {
+        position: DVec3::new(2.5, 0.0, 30.5),
+        front: DVec3::NEG_Z,
+        ..straight
+    };
     assert!(ends_meet(&straight, &buffers) && ends_meet(&buffers, &straight));
     assert!(!ends_meet(&straight, &corners) && !ends_meet(&corners, &straight));
 }
@@ -180,7 +196,11 @@ fn the_side_of_a_body_gives_way_before_its_end_does_and_a_graze_pushes_little() 
     let mut struck = unit();
     struck.start = DVec3::new(2.0, 0.0, 5.0);
     let second = struck.now();
-    let hit = |normal, depth| Contact { depth, normal, point: DVec3::new(1.0, 0.0, 5.0) };
+    let hit = |normal, depth| Contact {
+        depth,
+        normal,
+        point: DVec3::new(1.0, 0.0, 5.0),
+    };
     // across the second one: its side
     let across = |depth| crush_force(&hit(DVec3::X, depth), &first, &second);
     assert!(near(across(0.2), SIDE_CRUSH));
@@ -190,7 +210,13 @@ fn the_side_of_a_body_gives_way_before_its_end_does_and_a_graze_pushes_little() 
     // along both: their ends
     assert!(near(crush_force(&hit(DVec3::Z, 0.2), &first, &second), END_CRUSH));
     // side by side on tracks too close together, neither closing in: no force
-    let (one, two) = (Body { speed: 10.0, ..first }, Body { speed: 20.0, ..second });
+    let (one, two) = (
+        Body { speed: 10.0, ..first },
+        Body {
+            speed: 20.0,
+            ..second
+        },
+    );
     let response = respond(&hit(DVec3::X, 0.2), &one, &two, 0.01);
     assert_eq!((response.force, response.first.ratio), (0.0, 0.0));
 }
@@ -223,17 +249,28 @@ fn it_is_the_same_with_a_step_of_1_3_and_5_hundredths() {
     let reference = skierniewice(0.01);
     for dt in [0.03, 0.05] {
         let result = skierniewice(dt);
-        assert_eq!((result.striker, result.struck), (reference.striker, reference.struck));
+        assert_eq!(
+            (result.striker, result.struck),
+            (reference.striker, reference.struck)
+        );
         // where it derails: within two steps of the striker, and the overlap by as much as it closes in over them
         let within = 2.0 * 25.0 * KMH * dt + 0.05;
-        assert!((result.at - reference.at).abs() < within, "{dt}: {result:?} {reference:?}");
+        assert!(
+            (result.at - reference.at).abs() < within,
+            "{dt}: {result:?} {reference:?}"
+        );
         assert!((result.depth - reference.depth).abs() < within / 9.0 + 0.01);
     }
 }
 
 #[test]
 fn the_climbing_of_the_wheels_goes_on_where_a_snapshot_left_it() {
-    let climbing = Load { along: 0.0, across: 1.0e5, ratio: CLIMBING_LIMIT * 1.1, corner: true };
+    let climbing = Load {
+        along: 0.0,
+        across: 1.0e5,
+        ratio: CLIMBING_LIMIT * 1.1,
+        corner: true,
+    };
     let mut climb = Climb::default();
     assert!(!climb.update(&climbing, 0.5));
     assert!(near(climb.distance(), 0.5));
@@ -243,10 +280,25 @@ fn the_climbing_of_the_wheels_goes_on_where_a_snapshot_left_it() {
     assert!(near(restored.distance(), WINDOW - 0.25));
     assert!(restored.update(&climbing, 0.5));
     // below the limit it starts over
-    assert!(!climb.update(&Load { ratio: 0.5, ..climbing }, 0.5));
+    assert!(!climb.update(
+        &Load {
+            ratio: 0.5,
+            ..climbing
+        },
+        0.5
+    ));
     assert_eq!(climb.distance(), 0.0);
     // hit along its side only three times the limit takes a vehicle off, at once
-    let aside = Load { corner: false, ..climbing };
+    let aside = Load {
+        corner: false,
+        ..climbing
+    };
     assert!(!climb.update(&aside, 10.0));
-    assert!(climb.update(&Load { ratio: 3.0 * CLIMBING_LIMIT, ..aside }, 0.0));
+    assert!(climb.update(
+        &Load {
+            ratio: 3.0 * CLIMBING_LIMIT,
+            ..aside
+        },
+        0.0
+    ));
 }

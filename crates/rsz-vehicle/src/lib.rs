@@ -14,6 +14,7 @@ mod num;
 pub mod odometer;
 pub mod parameters;
 pub mod road;
+pub mod sections;
 pub mod shake;
 pub mod smoke;
 pub mod snow_wake;

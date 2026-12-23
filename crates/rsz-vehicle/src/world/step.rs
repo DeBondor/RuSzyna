@@ -65,7 +65,10 @@ impl WorldVehicle {
             self.state.moves.bogies[end] = if self.state.on_ground {
                 0.0
             } else {
-                turned(heading, f64::from(self.state.axles[end.index()].placement().heading))
+                turned(
+                    heading,
+                    f64::from(self.state.axles[end.index()].placement().heading),
+                )
             };
         }
     }
@@ -92,9 +95,12 @@ impl VehicleWorld {
             .filter(|(_, pace)| *pace != Pace::Idle)
             .collect();
         let ids: Vec<VehicleId> = going.iter().map(|(id, _)| *id).collect();
-        let by_forces: Vec<VehicleId> =
-            going.iter().filter(|(_, pace)| *pace == Pace::Forces).map(|(id, _)| *id).collect();
-        for id in &by_forces {
+        let by_forces: Vec<VehicleId> = going
+            .iter()
+            .filter(|(_, pace)| *pace == Pace::Forces)
+            .map(|(id, _)| *id)
+            .collect();
+        for (id, _) in going.iter().filter(|(_, pace)| *pace != Pace::Tick) {
             self.touch_wires(*id, around.wires, around.sway);
         }
         self.update_all_neighbours(&ids, around.network);
@@ -116,6 +122,9 @@ impl VehicleWorld {
         self.update_flank_contacts(around.network, total);
         self.update_road_contacts(around.network, around.terrain);
 
+        for (id, _) in going.iter().filter(|(_, pace)| *pace == Pace::Shown) {
+            self.take_track(*id, around);
+        }
         for id in by_forces {
             // one which sleeps may be woken by a driver before its turn: it has the track from when it went to sleep then
             let fresh = |vehicle: &WorldVehicle| vehicle.state.input.track.id != vehicle.track();
@@ -129,14 +138,19 @@ impl VehicleWorld {
     /// How finely each vehicle is stepped: road vehicles far from everybody take the frame in one step.
     fn choose_details(&mut self, frame: FrameTime, observers: &[DVec3]) {
         let coarse = self.settings.coarse_roads && !self.settings.networked && frame.steps > 1;
-        let distant = |place: DVec3| observers.iter().all(|observer| place.distance_squared(*observer) > NEAR * NEAR);
+        let distant = |place: DVec3| {
+            observers
+                .iter()
+                .all(|observer| place.distance_squared(*observer) > NEAR * NEAR)
+        };
         let details: Vec<(VehicleId, Detail)> = self
             .vehicles()
             .map(|vehicle| {
                 let road = vehicle.stock.definition.category_flag() & ROAD != 0;
                 let detail = if self.pace(vehicle) != Pace::Forces {
                     Detail::Kinematic
-                } else if coarse && road && vehicle.state.riders == 0 && distant(vehicle.state.frame.position) {
+                } else if coarse && road && vehicle.state.riders == 0 && distant(vehicle.state.frame.position)
+                {
                     Detail::Coarse
                 } else {
                     Detail::Full
@@ -158,7 +172,7 @@ impl VehicleWorld {
         let vehicle = self.vehicle(id)?;
         let track = vehicle.track().filter(|_| vehicle.state.enabled)?;
         match self.pace(vehicle) {
-            Pace::Idle => None,
+            Pace::Idle | Pace::Shown => None,
             Pace::Tick => {
                 let time = vehicle.state.kinematics.time;
                 let vehicle = self.vehicle_mut(id)?;
@@ -181,10 +195,13 @@ impl VehicleWorld {
             let mut moves = self.fleet.finish_frame(frame).into_iter().peekable();
             let mut to_place = Vec::new();
             for id in self.ids() {
-                let distance = moves.next_if(|movement| movement.vehicle == id).map(|movement| movement.distance);
+                let distance = moves
+                    .next_if(|movement| movement.vehicle == id)
+                    .map(|movement| movement.distance);
                 let Some(vehicle) = self.vehicle(id) else { continue };
                 match (self.pace(vehicle), distance) {
                     (Pace::Idle, _) => {}
+                    (Pace::Shown, _) => self.follow_shown(id, total, around),
                     (Pace::Tick, _) => {
                         if self.go_without_forces(id, around) {
                             to_place.push(id);
@@ -206,7 +223,8 @@ impl VehicleWorld {
             self.erase_disabled(around.network);
         }
         let events = self.fleet.take_events();
-        let parted = |event: &Event| matches!(event, Event::ConsistChanged { .. } | Event::CouplerBroke { .. });
+        let parted =
+            |event: &Event| matches!(event, Event::ConsistChanged { .. } | Event::CouplerBroke { .. });
         self.report.trains_changed |= events.iter().any(|event| parted(&event.event));
         self.report.events.extend(events);
         std::mem::take(&mut self.report)
@@ -226,7 +244,9 @@ impl VehicleWorld {
         let on_road = |vehicle: &&WorldVehicle| vehicle.stock.definition.category_flag() & ROAD != 0;
         let ids: Vec<VehicleId> = self.vehicles().filter(on_road).map(WorldVehicle::id).collect();
         for id in ids {
-            let Some(state) = self.fleet.vehicle(id).map(|body| &body.state) else { continue };
+            let Some(state) = self.fleet.vehicle(id).map(|body| &body.state) else {
+                continue;
+            };
             let on = self.goes_simply(id);
             if is_stepped(state) && state.road.simple != on {
                 self.order(id, VehicleCommand::SetRoadSimple { on });
@@ -240,7 +260,11 @@ impl VehicleWorld {
             return false;
         };
         let state = &body.state;
-        let driven = vehicle.state.crew.as_ref().is_some_and(|crew| crew.on_road && !crew.person);
+        let driven = vehicle
+            .state
+            .crew
+            .as_ref()
+            .is_some_and(|crew| crew.on_road && !crew.person);
         let category = i32::from(state.body.track.category);
         let fit = vehicle.state.riders == 0
             && driven
@@ -257,7 +281,10 @@ impl VehicleWorld {
         let margin = if state.road.simple { 1.0 } else { TAKE_BACK };
         End::BOTH.into_iter().all(|end| {
             let clear = |neighbour: rsz_physics::Neighbour| {
-                let other = self.fleet.vehicle(neighbour.vehicle).map_or(0.0, |other| other.state.body.velocity);
+                let other = self
+                    .fleet
+                    .vehicle(neighbour.vehicle)
+                    .map_or(0.0, |other| other.state.body.velocity);
                 let closing = state.body.velocity.abs() + other.abs();
                 f64::from(neighbour.distance) >= margin * (NEAR_GAP + closing * NEAR_TIME)
             };
@@ -268,13 +295,20 @@ impl VehicleWorld {
     /// The turn of a vehicle whose train is taken on without its forces (`UpdateKinematic`). True: it is to be placed by its axles
     /// once all of them moved.
     fn go_without_forces(&mut self, id: VehicleId, around: &mut Surroundings<'_>) -> bool {
-        let Some(vehicle) = self.vehicle(id) else { return false };
+        let Some(vehicle) = self.vehicle(id) else {
+            return false;
+        };
         let time = vehicle.state.kinematics.time;
         if time <= 0.0 || vehicle.track().is_none() || !vehicle.state.enabled {
             return false;
         }
-        let Some(distance) = self.fleet.move_kinematically(id, time) else { return false };
-        let off_track = self.fleet.vehicle(id).is_some_and(|body| body.state.off_track.active);
+        let Some(distance) = self.fleet.move_kinematically(id, time) else {
+            return false;
+        };
+        let off_track = self
+            .fleet
+            .vehicle(id)
+            .is_some_and(|body| body.state.off_track.active);
         let mut place = false;
         if off_track {
             // not to go so off the track, but should it: on the ground
@@ -308,10 +342,17 @@ impl VehicleWorld {
     /// What follows the movement of a vehicle by its physics (`finishUpdate`).
     fn follow_movement(&mut self, id: VehicleId, distance: f64, total: f64, around: &mut Surroundings<'_>) {
         // derailed, it leaves the track and goes on the ground
-        if self.fleet.with_turn(id, |turn| leaves_track(turn)).unwrap_or(false) {
+        if self
+            .fleet
+            .with_turn(id, |turn| leaves_track(turn))
+            .unwrap_or(false)
+        {
             self.begin_off_track(id, around.network, around.terrain);
         }
-        let off_track = self.fleet.vehicle(id).is_some_and(|body| body.state.off_track.active);
+        let off_track = self
+            .fleet
+            .vehicle(id)
+            .is_some_and(|body| body.state.off_track.active);
         if off_track {
             self.move_off_track(id, distance, total, around.network, around.terrain);
         } else {
@@ -347,9 +388,11 @@ impl VehicleWorld {
     }
 
     /// The wheels over the joints of the rails, and the jolts of those on a damaged track (`updateAxleClatter`).
-    fn clatter(&mut self, id: VehicleId, distance: f64, network: &Network) {
+    pub(super) fn clatter(&mut self, id: VehicleId, distance: f64, network: &Network) {
         let same_way = self.follows_driver(id);
-        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else { return };
+        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
+            return;
+        };
         let Some(track) = vehicle.track() else { return };
         let (Some(source), Some(body)) = (network.track(track), self.fleet.vehicle(id)) else {
             return;
@@ -380,19 +423,31 @@ impl VehicleWorld {
         }
     }
 
-    fn turn_wheels(&mut self, id: VehicleId, total: f64) {
-        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else { return };
-        let Some(body) = self.fleet.vehicle(id).map(|body| &body.state.body) else { return };
+    pub(super) fn turn_wheels(&mut self, id: VehicleId, total: f64) {
+        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
+            return;
+        };
+        let Some(body) = self.fleet.vehicle(id).map(|body| &body.state.body) else {
+            return;
+        };
         vehicle.turn_bogies();
         if body.speed != 0.0 {
             let wheels = &vehicle.stock.definition.fiz.wheels;
-            vehicle.state.moves.wheels.turn(wheels, body.velocity, body.wheels.revolutions, total);
+            vehicle
+                .state
+                .moves
+                .wheels
+                .turn(wheels, body.velocity, body.wheels.revolutions, total);
         }
     }
 
-    fn fold_mirrors(&mut self, id: VehicleId, total: f64) {
-        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else { return };
-        let Some(body) = self.fleet.vehicle(id) else { return };
+    pub(super) fn fold_mirrors(&mut self, id: VehicleId, total: f64) {
+        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
+            return;
+        };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         let folds = mirrors_fold(body.definition(), &body.state);
         for side in [Side::Left, Side::Right] {
             let permitted = body.state.doors.sides[side].open_permit;
@@ -403,14 +458,20 @@ impl VehicleWorld {
     }
 
     /// The lamps of the compartments follow their switch; without anybody to drive the train they go off.
-    fn follow_compartments(&mut self, id: VehicleId) {
-        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else { return };
-        let Some(body) = self.fleet.vehicle(id) else { return };
+    pub(super) fn follow_compartments(&mut self, id: VehicleId) {
+        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
+            return;
+        };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         let stock = &vehicle.stock;
         let state = &mut vehicle.state;
-        let driven = state.owner.is_some() || state.crew.is_some();
+        let driven = state.is_driven();
         let before = state.section_lights.on;
-        state.section_lights.follow(&stock.interior, &body.state, driven, &mut state.dice);
+        state
+            .section_lights
+            .follow(&stock.interior, &body.state, driven, &mut state.dice);
         let on = state.section_lights.on;
         if on != before {
             self.report.signs.push((id, Sign::CompartmentLights(on)));
@@ -419,7 +480,11 @@ impl VehicleWorld {
 
     /// The pantographs which were up before the driver changed the cab go up again, in all the vehicles he controls (`pants_up`).
     fn raise_pantographs_again(&mut self, id: VehicleId) {
-        if self.fleet.vehicle(id).is_none_or(|body| !body.state.cab.inactive_pantographs_check) {
+        if self
+            .fleet
+            .vehicle(id)
+            .is_none_or(|body| !body.state.cab.inactive_pantographs_check)
+        {
             return;
         }
         let mut controlled = vec![id];
@@ -436,11 +501,19 @@ impl VehicleWorld {
             for other in controlled {
                 for end in End::BOTH {
                     let (operation, scope) = (Operation::Enable, Scope::Local);
-                    self.order(other, VehicleCommand::OperatePantographValve { end, operation, scope });
+                    self.order(
+                        other,
+                        VehicleCommand::OperatePantographValve {
+                            end,
+                            operation,
+                            scope,
+                        },
+                    );
                 }
             }
         }
-        self.fleet.with_turn(id, |turn| turn.state_mut().cab.inactive_pantographs_check = false);
+        self.fleet
+            .with_turn(id, |turn| turn.state_mut().cab.inactive_pantographs_check = false);
     }
 
     /// The exchange of the load at a stop goes on for so long \[s\] (`LoadUpdate`, `update_exchange`).
@@ -448,18 +521,31 @@ impl VehicleWorld {
     /// The original counts one step of a frame here, whatever their number, so its people hurry less the fewer pictures there are;
     /// here a second is a second.
     fn follow_load(&mut self, id: VehicleId, time: f64) {
-        if self.fleet.vehicle(id).is_some_and(|body| !body.state.load.exchange.is_none()) {
+        if self
+            .fleet
+            .vehicle(id)
+            .is_some_and(|body| !body.state.load.exchange.is_none())
+        {
             self.order(id, VehicleCommand::AcknowledgeLoadExchange);
         }
-        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else { return };
-        vehicle.state.exchange.step(&mut self.fleet, id, vehicle.state.along, time);
+        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
+            return;
+        };
+        vehicle
+            .state
+            .exchange
+            .step(&mut self.fleet, id, vehicle.state.along, time);
     }
 
     /// Shakes the head of whoever looks from a vehicle, for a time \[s\] (`update_shake`): to be called for the vehicle a view is
     /// attached to, `inside` for one in it. It is in [`super::WorldState::shake`].
     pub fn shake(&mut self, id: VehicleId, strength: Strength, inside: bool, network: &Network, time: f64) {
-        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else { return };
-        let Some(body) = self.fleet.vehicle(id) else { return };
+        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
+            return;
+        };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         let [front, rear] = vehicle.axles();
         let ride = Ride {
             bend: 0.5 * (front.uneven_bend(network) + rear.uneven_bend(network)),
@@ -471,7 +557,14 @@ impl VehicleWorld {
         let stock = &vehicle.stock;
         let state = &mut vehicle.state;
         let engine = stock.definition.engine();
-        state.shake.step(&stock.mmd.internal.shaking, engine, &body.state, &ride, &mut state.dice, time);
+        state.shake.step(
+            &stock.mmd.internal.shaking,
+            engine,
+            &body.state,
+            &ride,
+            &mut state.dice,
+            time,
+        );
     }
 }
 
@@ -483,7 +576,15 @@ mod tests {
     #[test]
     fn a_bogie_is_turned_by_the_short_way_round() {
         assert_eq!(turned(1.0, 1.0), 0.0);
-        assert!(near_eps(f64::from(turned(3.1, -3.1)), (6.2_f64).to_degrees() - 360.0, 1e-4));
-        assert!(near_eps(f64::from(turned(0.0, 0.1)), -(0.1_f64).to_degrees(), 1e-5));
+        assert!(near_eps(
+            f64::from(turned(3.1, -3.1)),
+            (6.2_f64).to_degrees() - 360.0,
+            1e-4
+        ));
+        assert!(near_eps(
+            f64::from(turned(0.0, 0.1)),
+            -(0.1_f64).to_degrees(),
+            1e-5
+        ));
     }
 }

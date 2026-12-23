@@ -52,11 +52,26 @@ enum Mover {
     Wheel(WheelKind),
     Lever(Box<SlottedLever>, WheelKind),
     Pendulum(f64),
-    Wing { number: usize, motion: WingMotion, piece: Piece },
-    Step { number: usize },
-    Mirror { side: Side, end: End },
-    Wiper { number: usize, blade: bool },
-    Arm { pantograph: usize, element: usize },
+    Wing {
+        number: usize,
+        motion: WingMotion,
+        piece: Piece,
+    },
+    Step {
+        number: usize,
+    },
+    Mirror {
+        side: Side,
+        end: End,
+    },
+    Wiper {
+        number: usize,
+        blade: bool,
+    },
+    Arm {
+        pantograph: usize,
+        element: usize,
+    },
     Bogie(End),
     Buffer(End),
 }
@@ -116,7 +131,11 @@ impl Finder<'_> {
 
     fn add(&mut self, name: String, mover: Mover) -> Option<SubmodelId> {
         let submodel = self.find(&name)?;
-        self.found.parts.push(Part { name, submodel, mover });
+        self.found.parts.push(Part {
+            name,
+            submodel,
+            mover,
+        });
         submodel
     }
 
@@ -125,7 +144,11 @@ impl Finder<'_> {
         let model = self.model?;
         let child = *model.get(parent?)?.children().first()?;
         let name = model.get(child)?.name.clone();
-        self.found.parts.push(Part { name, submodel: Some(child), mover });
+        self.found.parts.push(Part {
+            name,
+            submodel: Some(child),
+            mover,
+        });
         Some(child)
     }
 
@@ -146,18 +169,34 @@ impl Parts {
     /// Finds the parts of a vehicle: from the `models:` of its `.mmd`, its definition, and the model if there is one.
     pub fn find(models: &Models, definition: &VehicleDefinition, model: Option<&Model>) -> Self {
         let count = &models.animations;
-        let mut finder = Finder { model, found: Self::default() };
-        let kind = |axle: usize| models.wheel_kinds.get(axle).copied().unwrap_or(WheelKind::Driving);
-        finder.series(models.wheels.as_ref(), count.wheels, |number| Mover::Wheel(kind(number - 1)));
+        let mut finder = Finder {
+            model,
+            found: Self::default(),
+        };
+        let kind = |axle: usize| {
+            models
+                .wheel_kinds
+                .get(axle)
+                .copied()
+                .unwrap_or(WheelKind::Driving)
+        };
+        finder.series(models.wheels.as_ref(), count.wheels, |number| {
+            Mover::Wheel(kind(number - 1))
+        });
         for lever in &models.slotted_levers {
             let axle = usize::try_from(lever.axle).unwrap_or(0);
             if finder.find(&lever.name).is_none() {
                 finder.found.missing.push(lever.name.clone());
             }
-            finder.add(lever.name.clone(), Mover::Lever(Box::new(lever.clone()), kind(axle)));
+            finder.add(
+                lever.name.clone(),
+                Mover::Lever(Box::new(lever.clone()), kind(axle)),
+            );
         }
         if count.levers != 0 {
-            finder.series(models.pendulums.as_ref(), 4, |_| Mover::Pendulum(models.pendulum_amplitude));
+            finder.series(models.pendulums.as_ref(), 4, |_| {
+                Mover::Pendulum(models.pendulum_amplitude)
+            });
         }
         finder.doors(models, definition);
         finder.mirrors(models);
@@ -200,14 +239,19 @@ impl Parts {
             .zip(&moves.pantographs)
             .map(|(measures, arms)| measures.clip.is_none().then(|| arms.motions(measures)))
             .collect();
-        self.parts.iter().map(move |part| (part, motion(part, definition, state, moves, &arms)))
+        self.parts
+            .iter()
+            .map(move |part| (part, motion(part, definition, state, moves, &arms)))
     }
 
     /// The clips of the model which show pantographs, and how far along each is, 0 to 1.
     pub fn clips<'s>(&'s self, moves: &'s Moves) -> impl Iterator<Item = (&'s str, f32)> {
-        self.pantographs.iter().zip(&moves.pantographs).filter_map(|(measures, arms)| {
-            Some((measures.clip.as_ref()?.name.as_str(), arms.clip_share(measures)?))
-        })
+        self.pantographs
+            .iter()
+            .zip(&moves.pantographs)
+            .filter_map(|(measures, arms)| {
+                Some((measures.clip.as_ref()?.name.as_str(), arms.clip_share(measures)?))
+            })
     }
 }
 
@@ -216,7 +260,11 @@ impl Finder<'_> {
         if let Some(prefix) = &models.doors {
             for number in 1..=numbers(models.animations.doors) {
                 let motion = WingMotion::of(number, &definition.fiz.doors, &models.door_wings);
-                let of = |piece| Mover::Wing { number, motion, piece };
+                let of = |piece| Mover::Wing {
+                    number,
+                    motion,
+                    piece,
+                };
                 let wing = self.add(format!("{prefix}{number}"), of(Piece::Wing));
                 if motion.kind == DoorKind::Fold {
                     let larger = self.add_child(wing, of(Piece::Larger));
@@ -224,7 +272,11 @@ impl Finder<'_> {
                 }
             }
         }
-        self.series(models.door_steps.as_ref(), models.animations.door_steps, |number| Mover::Step { number });
+        self.series(
+            models.door_steps.as_ref(),
+            models.animations.door_steps,
+            |number| Mover::Step { number },
+        );
     }
 
     fn mirrors(&mut self, models: &Models) {
@@ -236,7 +288,9 @@ impl Finder<'_> {
             // those of the first cab come first, where no model tells
             let mut end = if number <= 2 { End::Front } else { End::Rear };
             if let Some(Some(submodel)) = self.find(&name) {
-                let ahead = places.get(submodel.index()).is_some_and(|place| place.w_axis.z > 0.0);
+                let ahead = places
+                    .get(submodel.index())
+                    .is_some_and(|place| place.w_axis.z > 0.0);
                 end = if ahead { End::Front } else { End::Rear };
             }
             self.add(name, Mover::Mirror { side, end });
@@ -246,7 +300,11 @@ impl Finder<'_> {
     fn wipers(&mut self, models: &Models) {
         self.found.wipers = models.wipers.len().min(MOST_PARTS as usize);
         for (number, wiper) in models.wipers.iter().take(MOST_PARTS as usize).enumerate() {
-            for (name, blade) in [(&wiper.arm, false), (&wiper.second_arm, false), (&wiper.blade, true)] {
+            for (name, blade) in [
+                (&wiper.arm, false),
+                (&wiper.second_arm, false),
+                (&wiper.blade, true),
+            ] {
                 if let Some(name) = name {
                     self.add(name.clone(), Mover::Wiper { number, blade });
                 }
@@ -255,10 +313,13 @@ impl Finder<'_> {
     }
 
     fn pantographs(&mut self, models: &Models, definition: &VehicleDefinition) {
-        let Some(collector) = definition.fiz.power.engine.collector() else { return };
+        let Some(collector) = definition.fiz.power.engine.collector() else {
+            return;
+        };
         let given = &models.pantographs;
         for index in 0..numbers(models.animations.pantographs) {
-            let name = |prefix: &Option<String>| prefix.as_ref().map(|prefix| format!("{prefix}{}", index + 1));
+            let name =
+                |prefix: &Option<String>| prefix.as_ref().map(|prefix| format!("{prefix}{}", index + 1));
             let names = [
                 name(&given.lower_arms[0]),
                 name(&given.lower_arms[1]),
@@ -269,13 +330,23 @@ impl Finder<'_> {
             let mut found = [None; 5];
             for (element, name) in names.into_iter().enumerate() {
                 if let Some(name) = name {
-                    found[element] = self.add(name, Mover::Arm { pantograph: index, element });
+                    found[element] = self.add(
+                        name,
+                        Mover::Arm {
+                            pantograph: index,
+                            element,
+                        },
+                    );
                 }
             }
             let mut measures = Measures::of(collector.kind);
             if let Some(model) = self.model {
                 let [first, second, upper, upper_second, shoe] = found;
-                let elements = Elements { lower: [first, second], upper: [upper, upper_second], shoe };
+                let elements = Elements {
+                    lower: [first, second],
+                    upper: [upper, upper_second],
+                    shoe,
+                };
                 if given.lower_arms.iter().any(Option::is_some) {
                     measures.measure(model, &elements);
                 }
@@ -285,15 +356,20 @@ impl Finder<'_> {
                 measures.complete(factors, index, collector.contact_width, body.height);
             }
             if collector.max_height > collector.min_height {
-                measures.clip = name(&given.clips)
-                    .map(|name| Clip { name, heights: [collector.min_height, collector.max_height] });
+                measures.clip = name(&given.clips).map(|name| Clip {
+                    name,
+                    heights: [collector.min_height, collector.max_height],
+                });
             }
             self.found.pantographs.push(measures);
         }
     }
 
     fn bogies(&mut self) {
-        for (end, names) in End::BOTH.into_iter().zip([["bogie1", "boogie01"], ["bogie2", "boogie02"]]) {
+        for (end, names) in End::BOTH
+            .into_iter()
+            .zip([["bogie1", "boogie01"], ["bogie2", "boogie02"]])
+        {
             for name in names {
                 if self.find(name).is_some() {
                     self.add(name.to_owned(), Mover::Bogie(end));
@@ -325,11 +401,18 @@ fn motion(
     let fiz = &definition.fiz;
     match &part.mover {
         Mover::Wheel(kind) => about(Vec3::X, moves.wheels.of(*kind) as f32),
-        Mover::Lever(lever, kind) => about(Vec3::X, slotted_lever_angle(lever, moves.wheels.of(*kind)) as f32),
-        Mover::Pendulum(amplitude) => {
-            about(Vec3::X, (amplitude * rsz_core::math::cos(state.traction.crank_angle)) as f32)
+        Mover::Lever(lever, kind) => {
+            about(Vec3::X, slotted_lever_angle(lever, moves.wheels.of(*kind)) as f32)
         }
-        Mover::Wing { number, motion, piece } => {
+        Mover::Pendulum(amplitude) => about(
+            Vec3::X,
+            (amplitude * rsz_core::math::cos(state.traction.crank_angle)) as f32,
+        ),
+        Mover::Wing {
+            number,
+            motion,
+            piece,
+        } => {
             let door = &state.doors.sides[side_of(*number)];
             match (motion.pose(door.position, door.fold.rock, fiz.doors.range), piece) {
                 (WingPose::Shifted(shift), _) => Motion::Translate(shift),
@@ -341,11 +424,21 @@ fn motion(
         }
         Mover::Step { number } => {
             let out = fiz.doors.step_range * state.doors.sides[side_of(*number)].step_position;
-            if fiz.doors.step_shifts { Motion::Translate(Vec3::X * out) } else { Motion::turn(out) }
+            if fiz.doors.step_shifts {
+                Motion::Translate(Vec3::X * out)
+            } else {
+                Motion::turn(out)
+            }
         }
         Mover::Mirror { side, end } => {
             let shift = fiz.mirrors.max_shift;
-            Motion::turn(mirrors::angle(&moves.mirrors, *side, *end, state.cab.occupied, shift))
+            Motion::turn(mirrors::angle(
+                &moves.mirrors,
+                *side,
+                *end,
+                state.cab.occupied,
+                shift,
+            ))
         }
         Mover::Wiper { number, blade } => {
             let angle = wipers::angle(&fiz.wipers, *number);

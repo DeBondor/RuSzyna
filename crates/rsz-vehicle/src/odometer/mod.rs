@@ -63,12 +63,15 @@ impl Day {
         let shifted = i64::from(self.0) + 719_468;
         let era = shifted.div_euclid(146_097);
         let day_of_era = shifted.rem_euclid(146_097);
-        let year_of_era =
-            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+        let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
         let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
         let from_march = (5 * day_of_year + 2) / 153;
         let day = day_of_year - (153 * from_march + 2) / 5 + 1;
-        let month = if from_march < 10 { from_march + 3 } else { from_march - 9 };
+        let month = if from_march < 10 {
+            from_march + 3
+        } else {
+            from_march - 9
+        };
         let year = year_of_era + era * 400 + i64::from(month <= 2);
         (year as i32, month as u32, day as u32)
     }
@@ -108,7 +111,11 @@ struct State {
 impl State {
     /// Whether this state is to replace another one of the same vehicle.
     fn is_newer_than(&self, other: &Self) -> bool {
-        if self.guessed == other.guessed { self.km > other.km } else { other.guessed }
+        if self.guessed == other.guessed {
+            self.km > other.km
+        } else {
+            other.guessed
+        }
     }
 }
 
@@ -162,7 +169,14 @@ impl Store {
             if name.is_empty() || name.len() > LONGEST_NAME || name.contains('\r') {
                 continue;
             }
-            self.states.insert(name.to_owned(), State { km, guessed, updated: stamp });
+            self.states.insert(
+                name.to_owned(),
+                State {
+                    km,
+                    guessed,
+                    updated: stamp,
+                },
+            );
             self.read_latest = Some(self.read_latest.map_or(stamp, |latest| latest.max(stamp)));
             count += 1;
         }
@@ -224,7 +238,11 @@ impl Store {
     /// Takes the state of a vehicle over when it is newer: known instead of made up, else the larger one. A vehicle not
     /// in the store gets in once it has run.
     pub fn record(&mut self, vehicle: &str, odometer: &Odometer, today: Day) {
-        if vehicle.is_empty() || vehicle.len() > LONGEST_NAME || vehicle.contains(['\n', '\r']) || !is_valid(odometer.km) {
+        if vehicle.is_empty()
+            || vehicle.len() > LONGEST_NAME
+            || vehicle.contains(['\n', '\r'])
+            || !is_valid(odometer.km)
+        {
             return;
         }
         let recorded = State {
@@ -244,7 +262,10 @@ impl Store {
                     return;
                 }
                 // a clock set back doesn't move the day back
-                *state = State { updated: state.updated.max(today), ..recorded };
+                *state = State {
+                    updated: state.updated.max(today),
+                    ..recorded
+                };
             }
         }
         self.modified = true;
@@ -277,14 +298,17 @@ impl Store {
         // not run in this session
         let since = self.read_latest.map_or(today, |latest| latest.min(today));
         let before = self.states.len();
-        self.states.retain(|_, state| i64::from(since.0) - i64::from(state.updated.0) <= i64::from(period));
+        self.states
+            .retain(|_, state| i64::from(since.0) - i64::from(state.updated.0) <= i64::from(period));
         before - self.states.len()
     }
 
     /// Whether this store has all states of the other one, the same or newer.
     fn holds(&self, other: &Self) -> bool {
         other.states.iter().all(|(name, theirs)| {
-            self.states.get(name).is_some_and(|mine| !theirs.is_newer_than(mine))
+            self.states
+                .get(name)
+                .is_some_and(|mine| !theirs.is_newer_than(mine))
         })
     }
 }
@@ -331,7 +355,13 @@ pub fn guessed_state(vehicle: &str) -> f64 {
 
 /// An odometer which starts the session at a state.
 pub fn started(km: f64, source: OdometerSource) -> Odometer {
-    Odometer { km, start: km, source, guess: km, shown: false }
+    Odometer {
+        km,
+        start: km,
+        source,
+        guess: km,
+        shown: false,
+    }
 }
 
 /// The odometer a vehicle starts the session with: as saved, else as the screens in Python kept it (`legacy`), else made

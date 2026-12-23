@@ -59,14 +59,19 @@ pub enum SaveError {
 /// Reads a store from a file; one that is missing gives an empty store.
 pub fn load(path: &Path, today: Day) -> Result<Store, SaveError> {
     let mut store = Store::default();
-    let failed = |source| SaveError::Read { path: path.to_owned(), source };
+    let failed = |source| SaveError::Read {
+        path: path.to_owned(),
+        source,
+    };
     let file = match fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(store),
         Err(error) => return Err(failed(error)),
     };
     let mut bytes = Vec::new();
-    file.take(LARGEST_FILE + 1).read_to_end(&mut bytes).map_err(failed)?;
+    file.take(LARGEST_FILE + 1)
+        .read_to_end(&mut bytes)
+        .map_err(failed)?;
     if bytes.len() as u64 > LARGEST_FILE {
         return Err(failed(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -108,13 +113,19 @@ pub fn save(store: &mut Store, path: &Path, today: Day, period: i32) -> Result<S
     let aside = PathBuf::from(aside);
     if let Err(source) = fs::write(&aside, store.write()) {
         let _ = fs::remove_file(&aside);
-        return Err(SaveError::Write { path: path.to_owned(), source });
+        return Err(SaveError::Write {
+            path: path.to_owned(),
+            source,
+        });
     }
     let mut attempt = 1;
     while let Err(source) = fs::rename(&aside, path) {
         if attempt == ATTEMPTS {
             let _ = fs::remove_file(&aside);
-            return Err(SaveError::Place { path: path.to_owned(), source });
+            return Err(SaveError::Place {
+                path: path.to_owned(),
+                source,
+            });
         }
         attempt += 1;
         std::thread::sleep(Duration::from_millis(20));
@@ -122,5 +133,9 @@ pub fn save(store: &mut Store, path: &Path, today: Day, period: i32) -> Result<S
     store.modified = false;
     // another simulation may still put its own file over it: the next save looks whether the states are there
     store.unconfirmed = true;
-    Ok(Saved { written: true, again, expired })
+    Ok(Saved {
+        written: true,
+        again,
+        expired,
+    })
 }

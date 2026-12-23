@@ -48,8 +48,16 @@ pub struct StockModels<'m> {
 impl Stock {
     /// Of the definition read from the files. Without the models, as on a server, every part the definition speaks of is taken to
     /// be there.
-    pub fn new(definition: VehicleDef, models: Option<StockModels<'_>>) -> Result<Arc<Self>, DefinitionError> {
-        let VehicleDef { folder, type_name, fiz, mmd } = definition;
+    pub fn new(
+        definition: VehicleDef,
+        models: Option<StockModels<'_>>,
+    ) -> Result<Arc<Self>, DefinitionError> {
+        let VehicleDef {
+            folder,
+            type_name,
+            fiz,
+            mmd,
+        } = definition;
         let definition = VehicleDefinition::new(&type_name, fiz)?;
         let main = models.map(|models| models.main);
         let interior = models.and_then(|models| models.interior);
@@ -67,6 +75,10 @@ impl Stock {
 
     /// Where the wheels clatter over the joints, along the vehicle from its middle \[m\].
     pub fn wheel_places(&self) -> impl Iterator<Item = f64> + '_ {
-        self.mmd.sounds.wheel_clatter.iter().map(|wheel| f64::from(wheel.along))
+        self.mmd
+            .sounds
+            .wheel_clatter
+            .iter()
+            .map(|wheel| f64::from(wheel.along))
     }
 }

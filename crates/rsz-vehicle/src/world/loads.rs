@@ -12,14 +12,26 @@ impl VehicleWorld {
     /// A train is at its stop: the passengers of each of its vehicles, from this one towards the rear, come out and in. Returns how
     /// long it takes \[s\]: the time of the slowest vehicle.
     pub fn arrive_at_stop(&mut self, first: VehicleId, stop: Stop) -> f32 {
-        let Some(rearward) = self.vehicle(first).map(WorldVehicle::rearward) else { return 0.0 };
+        let Some(rearward) = self.vehicle(first).map(WorldVehicle::rearward) else {
+            return 0.0;
+        };
         let mut time = 0.0_f32;
         let mut train = vec![first];
-        train.extend(super::trains::beyond(&self.fleet, first, rearward, Couplings(!0)).map(|joint| joint.vehicle));
+        train.extend(
+            super::trains::beyond(&self.fleet, first, rearward, Couplings(!0)).map(|joint| joint.vehicle),
+        );
         for id in train {
-            let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else { continue };
+            let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
+                continue;
+            };
             let state = &mut vehicle.state;
-            time = time.max(load::arrive(&mut self.fleet, id, &mut state.exchange, state.along, stop));
+            time = time.max(load::arrive(
+                &mut self.fleet,
+                id,
+                &mut state.exchange,
+                state.along,
+                stop,
+            ));
         }
         time
     }
@@ -31,7 +43,9 @@ impl VehicleWorld {
         if !sound(unload) || !sound(load) {
             return false;
         }
-        let Some(vehicle) = self.vehicle_mut(id) else { return false };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return false;
+        };
         vehicle.state.exchange.add(unload, load, platforms);
         true
     }
@@ -41,12 +55,18 @@ impl VehicleWorld {
         let (Some(vehicle), Some(body)) = (self.vehicle(id), self.fleet.vehicle(id)) else {
             return 0.0;
         };
-        vehicle.state.exchange.time_left(body.definition(), &body.state, vehicle.state.along)
+        vehicle
+            .state
+            .exchange
+            .time_left(body.definition(), &body.state, vehicle.state.along)
     }
 
     /// How long the exchange of a whole train still takes \[s\]: that of its slowest vehicle.
     pub fn train_exchange_time(&self, id: VehicleId) -> f32 {
         let train = super::trains::coupled(&self.fleet, id);
-        train.into_iter().map(|id| self.exchange_time(id)).fold(0.0, f32::max)
+        train
+            .into_iter()
+            .map(|id| self.exchange_time(id))
+            .fold(0.0, f32::max)
     }
 }

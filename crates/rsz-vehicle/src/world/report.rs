@@ -62,7 +62,10 @@ impl Notice {
     pub fn names(&self) -> Vec<String> {
         match self {
             Self::Derailed { notice, .. } => {
-                vec!["__simulation.derailment".to_owned(), derailed_name(&notice.vehicle)]
+                vec![
+                    "__simulation.derailment".to_owned(),
+                    derailed_name(&notice.vehicle),
+                ]
             }
             Self::BufferStop { notice, .. } => {
                 vec!["__simulation.bufferstop".to_owned(), cell_name(&notice.track)]
@@ -82,7 +85,13 @@ impl Notice {
                 text: notice.cell_text(),
                 values: [notice.velocity, f64::from(notice.outcome.code())],
             },
-            Self::RunThrough { name, switch, speed, set, .. } => CellContent {
+            Self::RunThrough {
+                name,
+                switch,
+                speed,
+                set,
+                ..
+            } => CellContent {
                 text: format!("{} {name}", if switch.is_empty() { "none" } else { switch }),
                 values: [*speed, f64::from(*set)],
             },
@@ -92,9 +101,9 @@ impl Notice {
     /// The vehicle it is about.
     pub fn vehicle(&self) -> VehicleId {
         match self {
-            Self::Derailed { vehicle, .. } | Self::BufferStop { vehicle, .. } | Self::RunThrough { vehicle, .. } => {
-                *vehicle
-            }
+            Self::Derailed { vehicle, .. }
+            | Self::BufferStop { vehicle, .. }
+            | Self::RunThrough { vehicle, .. } => *vehicle,
         }
     }
 }
@@ -154,7 +163,10 @@ mod tests {
         };
         assert_eq!(derailed.names(), ["__simulation.derailment", "wagon:derailed"]);
         let content = derailed.content();
-        assert_eq!((&*content.text, content.values), ("wagon end_of_track none", [40.0, 3.0]));
+        assert_eq!(
+            (&*content.text, content.values),
+            ("wagon end_of_track none", [40.0, 3.0])
+        );
 
         let stop = Notice::BufferStop {
             vehicle: VehicleId(3),

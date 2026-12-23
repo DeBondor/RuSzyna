@@ -98,14 +98,25 @@ pub struct Parameters {
 
 /// The number at the start of the text, and what follows it. None is 0; one past the range is the most.
 fn number(text: &str) -> (u32, &str) {
-    let end = text.find(|letter: char| !letter.is_ascii_digit()).unwrap_or(text.len());
+    let end = text
+        .find(|letter: char| !letter.is_ascii_digit())
+        .unwrap_or(text.len());
     let (digits, rest) = text.split_at(end);
-    let value = if digits.is_empty() { 0 } else { digits.parse().unwrap_or(u32::MAX) };
+    let value = if digits.is_empty() {
+        0
+    } else {
+        digits.parse().unwrap_or(u32::MAX)
+    };
     (value.min(1_000_000), rest)
 }
 
 fn wheels(mut text: &str) -> WheelSettings {
-    let mut wheels = WheelSettings { flat: 0, random_flat: 0, flat_chance: 100, hunting_chance: None };
+    let mut wheels = WheelSettings {
+        flat: 0,
+        random_flat: 0,
+        flat_chance: 100,
+        hunting_chance: None,
+    };
     while let Some(key) = text.chars().next() {
         text = &text[key.len_utf8()..];
         if matches!(key, 'F' | 'R' | 'P' | 'H') {
@@ -160,10 +171,18 @@ impl Parameters {
                     }
                     if draw(fleet, id, 100.0) <= f64::from(wheels.flat_chance) {
                         let flat = f64::from(wheels.flat) + draw(fleet, id, f64::from(wheels.random_flat));
-                        fleet.vehicle_mut(id).into_iter().for_each(|vehicle| vehicle.state.body.wheels.flat += flat);
+                        fleet
+                            .vehicle_mut(id)
+                            .into_iter()
+                            .for_each(|vehicle| vehicle.state.body.wheels.flat += flat);
                     }
                 }
-                Parameter::Cold => command(fleet, VehicleCommand::DieselHeatSet { value: air_temperature }),
+                Parameter::Cold => command(
+                    fleet,
+                    VehicleCommand::DieselHeatSet {
+                        value: air_temperature,
+                    },
+                ),
                 Parameter::MaxLoad(most) => {
                     if let Some(vehicle) = fleet.vehicle_mut(id) {
                         vehicle.state.load.capacity = *most as f32;
@@ -180,7 +199,9 @@ impl Parameters {
 
 /// A number from 0 to another by the dice of the vehicle.
 fn draw(fleet: &mut Fleet, id: VehicleId, most: f64) -> f64 {
-    fleet.vehicle_mut(id).map_or(0.0, |vehicle| vehicle.state.rng.range(0.0, most))
+    fleet
+        .vehicle_mut(id)
+        .map_or(0.0, |vehicle| vehicle.state.rng.range(0.0, most))
 }
 
 impl BrakeSettings {
@@ -199,12 +220,25 @@ impl BrakeSettings {
             }
         }
         let cut_out = |fleet: &mut Fleet| {
-            command(fleet, VehicleCommand::CutOutBrake { on: true, by_inspector: false });
+            command(
+                fleet,
+                VehicleCommand::CutOutBrake {
+                    on: true,
+                    by_inspector: false,
+                },
+            );
         };
         if self.cut_out
             && let Some(vehicle) = fleet.vehicle_mut(id)
         {
-            vehicle.state.air.brakes.distributor.base_mut().status.insert(BrakeStatus::CUT_OUT);
+            vehicle
+                .state
+                .air
+                .brakes
+                .distributor
+                .base_mut()
+                .status
+                .insert(BrakeStatus::CUT_OUT);
         }
         if self.cut_out_empty {
             cut_out(fleet);
@@ -292,8 +326,18 @@ mod tests {
     #[test]
     fn the_settings_are_told_by_their_letters() {
         let read = Parameters::read("bpx<>.wf20r5p50h30.TA.L45t.Z.W1.L.T.TX");
-        let brakes = BrakeSettings { passenger: true, worn: true, cut_out: true, ..BrakeSettings::default() };
-        let wheels = WheelSettings { flat: 20, random_flat: 5, flat_chance: 50, hunting_chance: Some(30) };
+        let brakes = BrakeSettings {
+            passenger: true,
+            worn: true,
+            cut_out: true,
+            ..BrakeSettings::default()
+        };
+        let wheels = WheelSettings {
+            flat: 20,
+            random_flat: 5,
+            flat_chance: 50,
+            hunting_chance: Some(30),
+        };
         assert_eq!(
             read.list,
             [
@@ -309,7 +353,15 @@ mod tests {
             [Parameter::Wheels(wheels)] => wheels,
             _ => panic!("{text}"),
         };
-        assert_eq!(only("WXFP"), WheelSettings { flat: 0, random_flat: 0, flat_chance: 0, hunting_chance: None });
+        assert_eq!(
+            only("WXFP"),
+            WheelSettings {
+                flat: 0,
+                random_flat: 0,
+                flat_chance: 0,
+                hunting_chance: None
+            }
+        );
         assert_eq!(only("WF99999999999").flat, 1_000_000);
     }
 
@@ -335,10 +387,26 @@ mod tests {
         assert_eq!(state.body.wheels.flat, 20.0);
         assert!(state.body.wheels.hunting);
         assert_eq!(state.air.brake_pipe.reservoir.pressure(), 0.0);
-        assert!(!state.air.brakes.distributor.base().status.contains(BrakeStatus::CUT_OUT));
+        assert!(
+            !state
+                .air
+                .brakes
+                .distributor
+                .base()
+                .status
+                .contains(BrakeStatus::CUT_OUT)
+        );
         let (rig, id) = put("B<>", |_| {});
         let state = rig.state(id);
-        assert!(state.air.brakes.distributor.base().status.contains(BrakeStatus::CUT_OUT));
+        assert!(
+            state
+                .air
+                .brakes
+                .distributor
+                .base()
+                .status
+                .contains(BrakeStatus::CUT_OUT)
+        );
         assert!(state.air.brake_pipe.reservoir.pressure() > 4.0);
         let (rig, id) = put("WF20P0.H", |_| {});
         assert_eq!(rig.state(id).body.wheels.flat, 0.0);

@@ -73,7 +73,9 @@ impl VehicleWorld {
     /// The way from an axle of a vehicle out of one of its ends, as the vehicle would go it now, at least so far \[m\]. The way ends
     /// where the tracks do.
     pub(super) fn way_ahead(&self, id: VehicleId, end: End, range: f64, network: &Network) -> Vec<Leg> {
-        let Some(vehicle) = self.vehicle(id) else { return Vec::new() };
+        let Some(vehicle) = self.vehicle(id) else {
+            return Vec::new();
+        };
         let mut axle = vehicle.axle().clone();
         if axle.track().is_none() {
             return Vec::new();
@@ -153,7 +155,8 @@ impl VehicleWorld {
         let mut nearest: Option<Found> = None;
         let mut reach = track.path(leg.path).length();
         for other_id in standing.iter().copied().filter(|other| *other != id) {
-            let (Some(other), Some(other_body)) = (self.vehicle(other_id), self.fleet.vehicle(other_id)) else {
+            let (Some(other), Some(other_body)) = (self.vehicle(other_id), self.fleet.vehicle(other_id))
+            else {
                 continue;
             };
             let off_track = body.state.off_track.active || other_body.state.off_track.active;
@@ -161,12 +164,21 @@ impl VehicleWorld {
                 continue;
             }
             if byway
-                && flank::passes_by(Some(leg.path), other.path_on(leg.track), &placed(vehicle), &placed(other))
+                && flank::passes_by(
+                    Some(leg.path),
+                    other.path_on(leg.track),
+                    &placed(vehicle),
+                    &placed(other),
+                )
             {
                 continue;
             }
             let there = other.axle().distance();
-            let ahead = if leg.forwards { there - leg.from } else { leg.from - there };
+            let ahead = if leg.forwards {
+                there - leg.from
+            } else {
+                leg.from - there
+            };
             if ahead <= 0.0 || ahead >= reach {
                 continue;
             }
@@ -196,9 +208,16 @@ impl VehicleWorld {
         if body.state.off_track.active || other_body.state.off_track.active {
             // off the track the bodies turn against each other: the ends meet where they are
             let (own, theirs) = (self.vehicle(id)?, self.vehicle(other)?);
-            let meeting = meet(&own.end_point(&body.state, end), &theirs.end_point(&other_body.state, other_end));
+            let meeting = meet(
+                &own.end_point(&body.state, end),
+                &theirs.end_point(&other_body.state, other_end),
+            );
             // pressed into each other the buffers give along the bisector of the bend, apart the coupling between the beams
-            let direction = if meeting.gap < 0.0 { meeting.push } else { meeting.pull };
+            let direction = if meeting.gap < 0.0 {
+                meeting.push
+            } else {
+                meeting.pull
+            };
             neighbour.distance = meeting.gap as f32;
             neighbour.off_track = true;
             neighbour.own_share = -direction.dot(own.state.frame.level_front());
@@ -259,7 +278,9 @@ impl VehicleWorld {
     /// takes the first one within 5 m.
     pub fn nearest_end(&self, point: DVec3, reach: f64) -> Option<(VehicleId, End)> {
         self.vehicles()
-            .flat_map(|vehicle| End::BOTH.map(|end| (vehicle.end(end).distance_squared(point), vehicle.id, end)))
+            .flat_map(|vehicle| {
+                End::BOTH.map(|end| (vehicle.end(end).distance_squared(point), vehicle.id, end))
+            })
             .filter(|(distance, ..)| *distance < reach * reach)
             .min_by(|one, other| one.0.total_cmp(&other.0))
             .map(|(_, id, end)| (id, end))

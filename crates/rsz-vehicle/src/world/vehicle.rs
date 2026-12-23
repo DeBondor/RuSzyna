@@ -7,15 +7,16 @@ use std::sync::Arc;
 use rsz_core::glam::DVec3;
 use rsz_core::{ByEnd, End, Rng, TrackId, VehicleId, WireId};
 use rsz_dynamics::derailment::{Notice, Stretch};
+use rsz_physics::VehicleInput;
 use rsz_physics::offtrack::ground::MeshGround;
 use rsz_physics::types::LampSet;
-use rsz_physics::VehicleInput;
 use rsz_track::Follower;
 use serde::{Deserialize, Serialize};
 
 use super::crew::Crew;
 use super::forks::Forks;
 use super::frame::Frame;
+use super::network::Replica;
 use super::stock::Stock;
 use crate::animation::Moves;
 use crate::animation::interior::SectionLights;
@@ -165,15 +166,6 @@ pub struct WorldState {
     pub(super) input: VehicleInput,
 }
 
-/// What a vehicle moved by another machine goes by here.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(super) struct Replica {
-    /// How far it went since the last frame \[m\].
-    pub moved: f64,
-    /// Where its doors and their steps are on that machine, 0 to 1 each.
-    pub doors: rsz_physics::types::BySide<DoorPlaces>,
-}
-
 /// The places of a door and of its step, from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct DoorPlaces {
@@ -242,7 +234,11 @@ impl WorldVehicle {
 
     /// The end which looks along the track, to its end or to its start.
     pub(super) fn end_towards(&self, forwards: bool) -> End {
-        if self.axle().forwards() == forwards { End::Front } else { End::Rear }
+        if self.axle().forwards() == forwards {
+            End::Front
+        } else {
+            End::Rear
+        }
     }
 
     /// The end towards the rear of its train.
@@ -252,7 +248,11 @@ impl WorldVehicle {
 
     /// The path of a switch it stands on. None with one axle on each, or none at all (`path_on`).
     pub(super) fn path_on(&self, switch: TrackId) -> Option<u8> {
-        let mut paths = self.axles().iter().filter(|axle| axle.track() == Some(switch)).map(Follower::path);
+        let mut paths = self
+            .axles()
+            .iter()
+            .filter(|axle| axle.track() == Some(switch))
+            .map(Follower::path);
         let first = paths.next()?;
         paths.all(|path| path == first).then_some(first)
     }

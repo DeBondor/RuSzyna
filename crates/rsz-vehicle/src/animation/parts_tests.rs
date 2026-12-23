@@ -36,7 +36,12 @@ impl Scene {
         let id = rig.add_with("wagon", change);
         let parts = Parts::find(models, rig.vehicle_mut(id).definition(), model);
         let moves = parts.at_rest();
-        Self { rig, id, parts, moves }
+        Self {
+            rig,
+            id,
+            parts,
+            moves,
+        }
     }
 
     fn state(&mut self) -> &mut VehicleState {
@@ -45,7 +50,9 @@ impl Scene {
 
     fn motion(&mut self, name: &str) -> Motion {
         let vehicle = self.rig.fleet.vehicle(self.id).expect("it was put down");
-        let mut motions = self.parts.motions(vehicle.definition(), &vehicle.state, &self.moves);
+        let mut motions = self
+            .parts
+            .motions(vehicle.definition(), &vehicle.state, &self.moves);
         motions.find(|(part, _)| part.name == name).expect(name).1
     }
 
@@ -75,13 +82,34 @@ fn a_folding_door_moves_the_wing_the_one_on_it_and_its_step() {
     assert_eq!(scene.names(), ["drzwi2", "", "stopien"]);
     let doors: Vec<_> = scene.parts.all().iter().filter_map(Part::door).collect();
     let of = |piece| (2, Side::Right, piece);
-    assert_eq!(doors, [of(Piece::Wing), of(Piece::Larger), of(Piece::FoldingStep)]);
+    assert_eq!(
+        doors,
+        [of(Piece::Wing), of(Piece::Larger), of(Piece::FoldingStep)]
+    );
     scene.state().doors.sides[Side::Left].position = 80.0;
     scene.state().doors.sides[Side::Right].position = 30.0;
     scene.state().doors.sides[Side::Right].fold.rock = 1.0;
-    assert_eq!(scene.motion("drzwi2"), Motion::Rotate { axis: Vec3::Z, degrees: 31.0 });
-    assert_eq!(scene.motion(""), Motion::Rotate { axis: Vec3::Z, degrees: -62.0 });
-    assert_eq!(scene.motion("stopien"), Motion::Rotate { axis: Vec3::Y, degrees: 31.0 });
+    assert_eq!(
+        scene.motion("drzwi2"),
+        Motion::Rotate {
+            axis: Vec3::Z,
+            degrees: 31.0
+        }
+    );
+    assert_eq!(
+        scene.motion(""),
+        Motion::Rotate {
+            axis: Vec3::Z,
+            degrees: -62.0
+        }
+    );
+    assert_eq!(
+        scene.motion("stopien"),
+        Motion::Rotate {
+            axis: Vec3::Y,
+            degrees: 31.0
+        }
+    );
 }
 
 #[test]
@@ -95,11 +123,18 @@ fn steps_come_out_or_turn_with_their_side() {
             fiz.doors.step_shifts = shifts;
         });
         scene.state().doors.sides[Side::Left].step_position = 0.5;
-        let expected =
-            if shifts { Motion::Translate(Vec3::new(0.2, 0.0, 0.0)) } else { Motion::turn(0.2) };
+        let expected = if shifts {
+            Motion::Translate(Vec3::new(0.2, 0.0, 0.0))
+        } else {
+            Motion::turn(0.2)
+        };
         assert_eq!(scene.motion("step1"), expected);
         assert_eq!(scene.parts.all()[1].door(), Some((2, Side::Right, Piece::Step)));
-        let still = if shifts { Motion::Translate(Vec3::ZERO) } else { Motion::turn(0.0) };
+        let still = if shifts {
+            Motion::Translate(Vec3::ZERO)
+        } else {
+            Motion::turn(0.0)
+        };
         assert_eq!(scene.motion("step2"), still);
     }
 }
@@ -155,14 +190,20 @@ fn a_wiper_eases_at_its_ends_and_the_blade_stays_upright() {
 fn buffers_go_in_unless_an_adapter_is_between_them() {
     let model = flat(&["buffer_left01", "buffer_right01", "buffer_left02"]);
     let mut scene = Scene::new(&models(), Some(&model), |_| {});
-    assert_eq!(scene.names(), ["buffer_left01", "buffer_right01", "buffer_left02"]);
+    assert_eq!(
+        scene.names(),
+        ["buffer_left01", "buffer_right01", "buffer_left02"]
+    );
     assert_eq!(scene.motion("buffer_left01"), Motion::None);
     scene.state().couplers[End::Front].deflection = -0.1;
     assert_eq!(scene.motion("buffer_right01"), Motion::Translate(Vec3::X * -0.05));
     assert_eq!(scene.motion("buffer_left02"), Motion::None);
     // no further than they go
     scene.state().couplers[End::Front].deflection = -1.0;
-    assert_eq!(scene.motion("buffer_right01"), Motion::Translate(Vec3::X * -0.105));
+    assert_eq!(
+        scene.motion("buffer_right01"),
+        Motion::Translate(Vec3::X * -0.105)
+    );
     // pulled apart they stay where they are
     scene.state().couplers[End::Front].deflection = 0.1;
     assert_eq!(scene.motion("buffer_right01"), Motion::None);
@@ -181,8 +222,14 @@ fn bogies_turn_only_when_there_are_two() {
     assert!(one.names().is_empty());
     let mut two = Scene::new(&models(), Some(&flat(&["bogie1", "boogie02"])), |_| {});
     two.moves.bogies = ByEnd([2.0, -3.0]);
-    let turned = |z| Motion::RotateXyz { degrees: Vec3::new(0.0, 0.0, z), offset: Vec3::ZERO };
-    assert_eq!((two.motion("bogie1"), two.motion("boogie02")), (turned(2.0), turned(-3.0)));
+    let turned = |z| Motion::RotateXyz {
+        degrees: Vec3::new(0.0, 0.0, z),
+        offset: Vec3::ZERO,
+    };
+    assert_eq!(
+        (two.motion("bogie1"), two.motion("boogie02")),
+        (turned(2.0), turned(-3.0))
+    );
 }
 
 #[test]
@@ -194,11 +241,25 @@ fn wheels_turn_as_their_size_does_and_pendulums_with_the_crank() {
     models.pendulums = Some("rod".into());
     models.animations.levers = 1;
     models.pendulum_amplitude = 10.0;
-    let mut scene = Scene::new(&models, Some(&flat(&["wheel1", "wheel2", "rod1", "rod2"])), |_| {});
+    let mut scene = Scene::new(
+        &models,
+        Some(&flat(&["wheel1", "wheel2", "rod1", "rod2"])),
+        |_| {},
+    );
     assert_eq!(scene.names(), ["wheel1", "wheel2", "rod1", "rod2"]);
-    scene.moves.wheels = WheelAngles { leading: 20.0, driving: 40.0, trailing: 60.0 };
-    let turned = |degrees| Motion::Rotate { axis: Vec3::X, degrees };
-    assert_eq!((scene.motion("wheel1"), scene.motion("wheel2")), (turned(20.0), turned(40.0)));
+    scene.moves.wheels = WheelAngles {
+        leading: 20.0,
+        driving: 40.0,
+        trailing: 60.0,
+    };
+    let turned = |degrees| Motion::Rotate {
+        axis: Vec3::X,
+        degrees,
+    };
+    assert_eq!(
+        (scene.motion("wheel1"), scene.motion("wheel2")),
+        (turned(20.0), turned(40.0))
+    );
     scene.state().traction.crank_angle = 0.0;
     assert_eq!(scene.motion("rod1"), turned(10.0));
     scene.state().traction.crank_angle = std::f64::consts::PI;
@@ -208,7 +269,12 @@ fn wheels_turn_as_their_size_does_and_pendulums_with_the_crank() {
 #[test]
 fn a_lever_the_model_does_not_have_is_told() {
     let mut models = models();
-    let lever = |name: &str| SlottedLever { name: name.into(), axle: 1, crank: [0.1, 0.0], pin: [0.0, 1.0] };
+    let lever = |name: &str| SlottedLever {
+        name: name.into(),
+        axle: 1,
+        crank: [0.1, 0.0],
+        pin: [0.0, 1.0],
+    };
     models.slotted_levers = vec![lever("lever"), lever("none")];
     let scene = Scene::new(&models, Some(&flat(&["lever"])), |_| {});
     assert_eq!(scene.names(), ["lever"]);
@@ -235,7 +301,10 @@ fn a_pantograph_moves_its_arms_or_shows_a_clip() {
         ..Pantographs::default()
     };
     let mut scene = Scene::new(&models, None, electric);
-    assert_eq!(scene.names()[..6], ["lower1", "upper1", "shoe1", "lower2", "upper2", "shoe2"]);
+    assert_eq!(
+        scene.names()[..6],
+        ["lower1", "upper1", "shoe1", "lower2", "upper2", "shoe2"]
+    );
     assert_eq!(scene.moves.pantographs.len(), 2);
     let folded = scene.motion("upper2");
     scene.moves.pantographs[1].wire = 1.5;
@@ -251,7 +320,10 @@ fn a_pantograph_moves_its_arms_or_shows_a_clip() {
     let measures = scene.parts.pantographs[1].clone();
     scene.moves.pantographs[1].reach_wire(&measures);
     let clips: Vec<_> = scene.parts.clips(&scene.moves).collect();
-    assert_eq!(clips.iter().map(|clip| clip.0).collect::<Vec<_>>(), ["pant1", "pant2"]);
+    assert_eq!(
+        clips.iter().map(|clip| clip.0).collect::<Vec<_>>(),
+        ["pant1", "pant2"]
+    );
     assert_eq!(clips[0].1, 0.0);
     assert!((clips[1].1 - 0.5).abs() < 0.01, "{clips:?}");
 }

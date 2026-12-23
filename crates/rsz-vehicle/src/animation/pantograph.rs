@@ -119,7 +119,9 @@ impl Measures {
                 let whole = of(shoe);
                 // scaled too far off, it can't be measured
                 if (whole.determinant() - 1.0).abs() < 0.001 {
-                    let highest = model[shoe].geometry().map_or(0.0, |geometry| geometry.highest(&whole));
+                    let highest = model[shoe]
+                        .geometry()
+                        .map_or(0.0, |geometry| geometry.highest(&whole));
                     self.strip = f64::from(highest) - f64::from(whole.w_axis.y);
                     self.place.z = f64::from(whole.w_axis.z);
                 } else {
@@ -132,7 +134,9 @@ impl Measures {
 
     /// The place of the axis from the second lower arm, where the first one didn't tell.
     fn measure_second(&mut self, model: &Model, elements: &Elements, of: &dyn Fn(SubmodelId) -> Mat4) {
-        let Some(arm) = elements.lower[1].filter(|_| self.place.y == 0.0) else { return };
+        let Some(arm) = elements.lower[1].filter(|_| self.place.y == 0.0) else {
+            return;
+        };
         let mut own = model[arm].transform;
         // the height of the strip, so far
         own.w_axis.y += 0.054;
@@ -142,7 +146,13 @@ impl Measures {
 
     /// Takes the figures of the definition (`pantfactors:`) for what the model didn't tell, for the pantograph of a number
     /// from 0. The contact width is that of the current collector, the height that of the vehicle \[m\].
-    pub fn complete(&mut self, factors: &PantographFactors, index: usize, contact_width: f64, vehicle_height: f64) {
+    pub fn complete(
+        &mut self,
+        factors: &PantographFactors,
+        index: usize,
+        contact_width: f64,
+        vehicle_height: f64,
+    ) {
         if self.strip == 0.0 {
             self.place.z = factors.places[index & 1];
             self.strip = factors.shoe_heights[index & 1];
@@ -177,7 +187,13 @@ impl Measures {
     /// The arms folded.
     pub fn folded(&self) -> Arms {
         let height = self.rest_height();
-        Arms { lower: self.rest[0], upper: self.rest[1], height, wire: height, touched: false }
+        Arms {
+            lower: self.rest[0],
+            upper: self.rest[1],
+            height,
+            wire: height,
+            touched: false,
+        }
     }
 }
 
@@ -263,7 +279,9 @@ impl Arms {
             self.upper = (self.upper + 0.5 * dt).min(PI);
             return;
         }
-        let speed = drive.pressure.map_or(0.0, |pressure| (0.015 * pressure * dt).max(0.0));
+        let speed = drive
+            .pressure
+            .map_or(0.0, |pressure| (0.015 * pressure * dt).max(0.0));
         let gap = self.gap();
         let mut angle = self.lower;
         if speed > 0.0 && drive.active {
@@ -317,7 +335,10 @@ impl Arms {
         let lower = degrees(self.lower, measures.rest[0]);
         let shoe = degrees(self.upper, measures.rest[1]);
         let upper = lower + shoe;
-        let turn = |axis: f32, degrees: f32| Motion::Rotate { axis: Vec3::X * axis, degrees };
+        let turn = |axis: f32, degrees: f32| Motion::Rotate {
+            axis: Vec3::X * axis,
+            degrees,
+        };
         let [second_lower, second_upper, strip] = measures.ratios;
         [
             turn(-1.0, lower),
@@ -333,7 +354,13 @@ impl Arms {
     pub fn clip_share(&self, measures: &Measures) -> Option<f32> {
         let clip = measures.clip.as_ref()?;
         let mut touched = self.touched;
-        Some(share_of(clip.heights, &mut touched, self.height, self.wire, measures.rest_height()))
+        Some(share_of(
+            clip.heights,
+            &mut touched,
+            self.height,
+            self.wire,
+            measures.rest_height(),
+        ))
     }
 
     fn note_touch(&mut self, measures: &Measures) {
@@ -363,7 +390,11 @@ fn share_of(heights: [f64; 2], touched: &mut bool, height: f64, wire: f64, rest:
     }
     // the strip meets the wire where the clip has it
     let progress = ((height - rest) / span).clamp(0.0, 1.0);
-    lerp(share(rest), share(wire), progress * progress * (3.0 - 2.0 * progress)) as f32
+    lerp(
+        share(rest),
+        share(wire),
+        progress * progress * (3.0 - 2.0 * progress),
+    ) as f32
 }
 
 #[cfg(test)]
@@ -373,7 +404,10 @@ mod tests {
     use super::*;
     use crate::num::{near, near_eps};
 
-    const UP: Drive = Drive { active: true, pressure: Some(4.0) };
+    const UP: Drive = Drive {
+        active: true,
+        pressure: Some(4.0),
+    };
 
     #[test]
     fn a_pantograph_goes_up_to_the_wire_follows_it_and_comes_down() {
@@ -414,10 +448,17 @@ mod tests {
         arms.wire = 2.0;
         arms.reach_wire(&measures);
         assert!(arms.gap().abs() <= 0.001);
-        // a wire it can't reach
-        arms.wire = 50.0;
+        // touching a wire 1.31 m over it, and one higher or lower where the train goes by its forces again: within what counts
+        // as touching
+        for wire in [1.31, 1.375, 1.2] {
+            arms.wire = wire;
+            arms.reach_wire(&measures);
+            assert!((arms.height - wire).abs() <= 0.001 && arms.at_wire());
+        }
+        // a wire it can't reach: the arms open no farther than they can
+        arms.wire = 10.0;
         arms.reach_wire(&measures);
-        assert!(arms.height < 5.0 && arms.height.is_finite());
+        assert!(arms.height < 10.0 && arms.height.is_finite() && arms.lower + arms.upper < PI);
     }
 
     #[test]
@@ -431,7 +472,10 @@ mod tests {
             arms.step(&measures, UP, 0.01);
         }
         assert!(arms.is_broken() && arms.lower == measures.rest[0] && arms.upper == PI);
-        assert!(matches!(arms.motions(&measures)[0], Motion::Rotate { degrees: 0.0, .. }));
+        assert!(matches!(
+            arms.motions(&measures)[0],
+            Motion::Rotate { degrees: 0.0, .. }
+        ));
     }
 
     /// A vehicle 4 m high with a pantograph 5 m to its front: a lower arm of 1.3 m folded back, an upper one of 1.7 m.
@@ -447,7 +491,14 @@ mod tests {
         let upper = add(Some(lower), "rg1", Vec3::new(0.0, 0.5, -1.2));
         let shoe = add(Some(upper), "sl1", Vec3::new(0.0, 0.8, 1.5));
         let second = add(Some(body), "rd2", Vec3::new(0.2, 2.9, 4.4));
-        (model, Elements { lower: [Some(lower), Some(second)], upper: [Some(upper), None], shoe: Some(shoe) })
+        (
+            model,
+            Elements {
+                lower: [Some(lower), Some(second)],
+                upper: [Some(upper), None],
+                shoe: Some(shoe),
+            },
+        )
     }
 
     #[test]
@@ -469,12 +520,24 @@ mod tests {
         let upper = scaled.add(Some(lower), Submodel::new("rg", Kind::Group));
         scaled.add(Some(upper), huge);
         let mut measures = Measures::of(PantographKind::Akp4e);
-        measures.measure(&scaled, &Elements { lower: [Some(lower), elements.lower[1]], ..Elements::default() });
-        let factors = PantographFactors { places: [4.5, -4.5], shoe_heights: [0.1, 0.2] };
+        measures.measure(
+            &scaled,
+            &Elements {
+                lower: [Some(lower), elements.lower[1]],
+                ..Elements::default()
+            },
+        );
+        let factors = PantographFactors {
+            places: [4.5, -4.5],
+            shoe_heights: [0.1, 0.2],
+        };
         // the first arm is at the height 0, so the second one tells the place, with the height of the strip added
         assert!(near_eps(measures.place.y, 3.954, 1e-6) && near_eps(measures.place.x, 0.2, 1e-6));
         measures.complete(&factors, 1, 1.6, 4.2);
-        assert_eq!((measures.place.z, measures.strip, measures.half_width), (-4.5, 0.2, 0.8));
+        assert_eq!(
+            (measures.place.z, measures.strip, measures.half_width),
+            (-4.5, 0.2, 0.8)
+        );
         // without a model it stands on top of the box of the vehicle
         let mut bare = Measures::of(PantographKind::Akp4e);
         bare.measure(&model, &Elements::default());
@@ -487,12 +550,22 @@ mod tests {
         let (model, elements) = model();
         let mut measures = Measures::of(PantographKind::Akp4e);
         let only = elements.shoe;
-        measures.measure(&model, &Elements { lower: [only, None], ..Elements::default() });
+        measures.measure(
+            &model,
+            &Elements {
+                lower: [only, None],
+                ..Elements::default()
+            },
+        );
         measures.upper = 0.0;
         let mut arms = measures.folded();
         arms.step(&measures, UP, 0.01);
         let turns = arms.motions(&measures);
-        assert!(turns.iter().all(|motion| matches!(motion, Motion::Rotate { degrees, .. } if degrees.is_finite())));
+        assert!(
+            turns
+                .iter()
+                .all(|motion| matches!(motion, Motion::Rotate { degrees, .. } if degrees.is_finite()))
+        );
     }
 
     /// Of a clip from 0.38 to 2.4 m, folded with the strip at 0.38.
@@ -514,11 +587,19 @@ mod tests {
         // a quarter of the way: less than the linear share, the start eased
         let quarter = clip.at(0.38 + 0.25 * (1.4 - 0.38), 1.4);
         assert!(quarter < 0.25 * at_wire && quarter > 0.0);
-        assert!(near_eps(clip.at(0.38 + 0.5 * (1.4 - 0.38), 1.4), 0.5 * at_wire, 1e-6));
+        assert!(near_eps(
+            clip.at(0.38 + 0.5 * (1.4 - 0.38), 1.4),
+            0.5 * at_wire,
+            1e-6
+        ));
         assert!(near_eps(clip.at(1.4, 1.4), at_wire, 1e-6));
         // the wire goes up and the strip follows it: linear, no ease, and on the way down too
         for (height, wire) in [(1.6, 1.9), (0.9, 0.9), (0.5, 1.4)] {
-            assert!(near_eps(clip.at(height, wire), (height - 0.38) / (2.4 - 0.38), 1e-6));
+            assert!(near_eps(
+                clip.at(height, wire),
+                (height - 0.38) / (2.4 - 0.38),
+                1e-6
+            ));
         }
         // folded again, the next raise eases again
         assert_eq!(clip.at(0.38, 1.4), 0.0);
@@ -538,8 +619,14 @@ mod tests {
         let mut measures = Measures::of(PantographKind::Akp4e);
         assert_eq!(measures.height_without_wire(true), None);
         assert_eq!(measures.height_without_wire(false), Some(1.4));
-        measures.clip = Some(Clip { name: "pant1".into(), heights: [0.38, 2.4] });
+        measures.clip = Some(Clip {
+            name: "pant1".into(),
+            heights: [0.38, 2.4],
+        });
         assert_eq!(measures.height_without_wire(true), Some(2.4));
-        assert_eq!(measures.folded().clip_share(&measures).map(|share| share < 0.2), Some(true));
+        assert_eq!(
+            measures.folded().clip_share(&measures).map(|share| share < 0.2),
+            Some(true)
+        );
     }
 }

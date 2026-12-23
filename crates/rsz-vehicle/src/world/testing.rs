@@ -31,6 +31,7 @@ pub(crate) struct Scene {
 pub(crate) fn stock_with(change: impl FnOnce(&mut FizDef)) -> Arc<Stock> {
     let mut fiz = wagon();
     fiz.brakes.pipe_section = 0.507;
+    fiz.doors.range = 0.6;
     change(&mut fiz);
     let definition = VehicleDef {
         folder: "test/".into(),
@@ -84,7 +85,9 @@ impl Scene {
         let track = self.network.find(track).expect("the layout has it");
         let mut placing = Placing::new(name, stock(), track, offset);
         change(&mut placing);
-        self.world.place(&mut self.network, &placing).expect("there is a place")
+        self.world
+            .place(&mut self.network, &placing)
+            .expect("there is a place")
     }
 
     /// Puts a train of so many wagons on a track, coupled, the head at an offset.
@@ -95,7 +98,12 @@ impl Scene {
             let id = self.put(&format!("{name}{number}"), track, offset);
             offset -= self.world.vehicle(id).expect("there").stock.definition.length();
             if let Some(last) = train.last() {
-                self.world.attach_next(*last, id, Couplings::COUPLER.with(Couplings::BRAKE_HOSE), &mut self.network);
+                self.world.attach_next(
+                    *last,
+                    id,
+                    Couplings::COUPLER.with(Couplings::BRAKE_HOSE),
+                    &mut self.network,
+                );
             }
             train.push(id);
         }
@@ -113,6 +121,8 @@ impl Scene {
     }
 
     pub fn frame(&mut self) -> Report {
+        self.wires
+            .update(FrameTime::of_steps(self.steps).total(), &mut Vec::new());
         let mut around = Surroundings {
             weather: self.weather,
             observers: &self.observers,

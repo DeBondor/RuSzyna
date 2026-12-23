@@ -1,0 +1,429 @@
+// SPDX-License-Identifier: MPL-2.0
+use rsz_core::Pose;
+use rsz_core::glam::DQuat;
+use rsz_physics::VehicleCommand;
+use rsz_physics::types::{Damage, LampSet, Scope, Side};
+use rsz_vehicle_def::fiz::Couplings;
+
+use super::super::network::*;
+use super::*;
+use crate::num::near_eps;
+
+/// Two machines on the same tracks, with the same train of three on each. The second one only shows it.
+struct Pair {
+    host: Scene,
+    guest: Scene,
+    train: Vec<VehicleId>,
+}
+
+impl Pair {
+    fn new(layout: &Layout, track: &str, offset: f64) -> Self {
+        let mut host = Scene::new(layout);
+        let mut guest = Scene::new(layout);
+        let train = host.train("wagon", track, offset, 3);
+        assert_eq!(guest.train("wagon", track, offset, 3), train);
+        for id in &train {
+            guest.world.set_replica(*id, true);
+        }
+        Self { host, guest, train }
+    }
+
+    /// A frame of the host, and of the guest who hears of it at once.
+    fn frame(&mut self) {
+        self.host.frame();
+        self.tell();
+        self.guest.frame();
+    }
+
+    fn tell(&mut self) {
+        let reference = self.train[1];
+        let anchor = self
+            .host
+            .world
+            .train_place(reference, &self.host.network)
+            .expect("on the tracks");
+        let shown = ShownPlace {
+            anchor,
+            travelled: anchor.travelled,
+            speed: anchor.speed,
+            acceleration: anchor.acceleration,
+        };
+        assert!(
+            self.guest
+                .world
+                .show_train(reference, &shown, &mut self.guest.network)
+        );
+    }
+
+    fn run(&mut self, time: f64) {
+        for _ in 0..(time / 0.02) as usize {
+            self.frame();
+        }
+    }
+
+    /// How far the two trains are apart at the worst \[m\].
+    fn apart(&self) -> f64 {
+        self.train
+            .iter()
+            .map(|id| self.host.place(*id).distance(self.guest.place(*id)))
+            .fold(0.0, f64::max)
+    }
+}
+
+fn with_switch() -> Layout {
+    let mut layout = Layout::default();
+    layout.plain("before", at(0.0, -200.0), at(0.0, 0.0));
+    layout.switch("switch", at(0.0, 0.0));
+    layout.plain("straight", at(0.0, 30.0), at(0.0, 500.0));
+    // counted against the way of the train
+    layout.plain("aside", at(3.0, 500.0), at(3.0, 30.0));
+    layout
+}
+
+#[test]
+fn a_train_is_shown_where_it_is() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    for scene in [&mut pair.host, &mut pair.guest] {
+        let switch = scene.network.find("switch").expect("there");
+        scene.network.throw(switch, 1, -1.0, -1.0, &mut Vec::new());
+    }
+    pair.host.push(&pair.train, 12.0);
+    pair.run(5.0);
+    // the switch is thrown behind it, which doesn't bring it back
+    let switch = pair.guest.network.find("switch").expect("there");
+    pair.guest.network.throw(switch, 0, -1.0, -1.0, &mut Vec::new());
+    pair.run(10.0);
+    // couplers give, so the vehicles are a little apart from the straightened train
+    assert!(pair.apart() < 0.05, "{}", pair.apart());
+    let place = pair.guest.place(pair.train[1]);
+    assert!(near_eps(place.x, 3.0, 0.001) && place.z > 100.0, "{place}");
+    let shown = pair
+        .guest
+        .world
+        .train_place(pair.train[1], &pair.guest.network)
+        .expect("there");
+    let told = pair
+        .host
+        .world
+        .train_place(pair.train[1], &pair.host.network)
+        .expect("there");
+    assert_eq!((shown.track, shown.reversed), (told.track, true));
+    assert!(near_eps(shown.along, told.along, 1e-6));
+    // its wheels turn, and its body goes as fast
+    let moves = |scene: &Scene| {
+        scene
+            .world
+            .vehicle(pair.train[0])
+            .expect("there")
+            .state
+            .moves
+            .wheels
+            .driving
+    };
+    assert!(moves(&pair.guest) != 0.0);
+    assert!(near_eps(
+        pair.guest.state(pair.train[0]).body.velocity,
+        told.speed,
+        1e-9
+    ));
+    // it is on the tracks for whoever looks for it
+    let aside = pair.guest.network.find("aside").expect("there");
+    assert_eq!(pair.guest.network.state(aside).vehicles.len(), 3);
+}
+
+#[test]
+fn news_late_and_lost_still_bring_it_along() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    let reference = pair.train[1];
+    pair.host.push(&pair.train, 12.0);
+    let mut anchor = pair
+        .host
+        .world
+        .train_place(reference, &pair.host.network)
+        .expect("there");
+    for frame in 0..600 {
+        pair.host.frame();
+        let now = pair
+            .host
+            .world
+            .train_place(reference, &pair.host.network)
+            .expect("there");
+        if frame % 25 == 0 {
+            anchor = now;
+        }
+        let shown = ShownPlace {
+            anchor,
+            travelled: now.travelled,
+            speed: now.speed,
+            acceleration: 0.0,
+        };
+        assert!(
+            pair.guest
+                .world
+                .show_train(reference, &shown, &mut pair.guest.network)
+        );
+        pair.guest.frame();
+        assert!(pair.apart() < 0.1, "{frame}: {}", pair.apart());
+    }
+}
+
+#[test]
+fn a_train_put_elsewhere_is_put_there_here_too() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    pair.run(0.1);
+    let aside = pair.host.network.find("aside").expect("there");
+    let mut offset = 300.0;
+    for id in pair.train.clone() {
+        assert!(
+            pair.host
+                .world
+                .move_to(&mut pair.host.network, id, aside, offset, true)
+        );
+        offset += length();
+    }
+    pair.run(0.1);
+    assert!(pair.apart() < 0.01, "{}", pair.apart());
+    assert!(near_eps(
+        pair.guest.place(pair.train[0]).z,
+        200.0 + 0.5 * length(),
+        0.05
+    ));
+}
+
+#[test]
+fn a_place_of_no_sense_is_refused() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    let reference = pair.train[1];
+    let good = pair
+        .host
+        .world
+        .train_place(reference, &pair.host.network)
+        .expect("there");
+    let from = pair.guest.place(reference);
+    let mut show = |anchor: TrainPlace, travelled: f64| {
+        let shown = ShownPlace {
+            anchor,
+            travelled,
+            speed: 0.0,
+            acceleration: 0.0,
+        };
+        pair.guest
+            .world
+            .show_train(reference, &shown, &mut pair.guest.network)
+    };
+    assert!(!show(good, f64::NAN));
+    assert!(!show(
+        TrainPlace {
+            track: rsz_core::TrackId(77),
+            ..good
+        },
+        0.0
+    ));
+    assert!(!show(TrainPlace { along: 1e30, ..good }, 0.0));
+    assert_eq!(pair.guest.place(reference), from);
+    // one it moves itself isn't shown
+    let shown = ShownPlace {
+        anchor: good,
+        travelled: 0.0,
+        speed: 0.0,
+        acceleration: 0.0,
+    };
+    assert!(
+        !pair
+            .host
+            .world
+            .show_train(reference, &shown, &mut pair.host.network)
+    );
+}
+
+#[test]
+fn what_goes_on_in_a_vehicle_is_shown() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    let id = pair.train[0];
+    let command = |scene: &mut Scene, command| {
+        scene.world.command(id, command).expect("it can be done");
+    };
+    command(
+        &mut pair.host,
+        VehicleCommand::BatterySwitch {
+            on: true,
+            scope: Scope::Local,
+        },
+    );
+    command(
+        &mut pair.host,
+        VehicleCommand::SetLitLights {
+            end: End::Front,
+            lamps: LampSet::RED_LEFT,
+        },
+    );
+    let state = &mut pair.host.world.fleet_mut().vehicle_mut(id).expect("there").state;
+    state.air.brake_pipe.pressure = 4.7;
+    state.doors.sides[Side::Left].position = 1.0;
+    let (levels, switched) = (pair.host.world.levels(id), pair.host.world.switched(id));
+    assert!(pair.guest.world.show_levels(id, &levels));
+    assert!(pair.guest.world.show_switched(id, &switched));
+    // of a later version, and out of all reason
+    assert!(
+        pair.guest
+            .world
+            .show_levels(id, &[(255, 1), (Level::MainPipe.id(), i32::MAX)])
+    );
+
+    let state = pair.guest.state(id);
+    assert_eq!(state.air.brake_pipe.pressure, 4.7);
+    assert_eq!(state.air.main_pipe.pressure, 20.0);
+    assert_eq!(state.electrics.lights.lit[End::Front], LampSet::RED_LEFT);
+    assert_eq!(
+        state.electrics.low_voltage.battery_on,
+        pair.host.state(id).electrics.low_voltage.battery_on
+    );
+    assert_eq!(pair.guest.world.switched(id), switched);
+    // the doors go there in a while
+    assert_eq!(state.doors.sides[Side::Left].position, 0.0);
+    pair.guest.frame();
+    let door = pair.guest.state(id).doors.sides[Side::Left].clone();
+    assert!(
+        door.opening && door.position > 0.05 && door.position < 0.3,
+        "{}",
+        door.position
+    );
+    pair.guest.run(2.0);
+    let door = &pair.guest.state(id).doors.sides[Side::Left];
+    assert!(door.open && !door.opening && !door.closed);
+    // no other machine changes what is moved here
+    assert!(!pair.host.world.show_levels(id, &levels));
+    assert!(pair.host.world.levels(VehicleId(99)).is_empty());
+}
+
+#[test]
+fn a_derailed_vehicle_lies_where_it_is_told() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    let id = pair.train[2];
+    let pose = Pose {
+        position: DVec3::new(4.0, 0.3, -90.0),
+        rotation: DQuat::from_rotation_y(0.4),
+    };
+    assert!(
+        pair.guest
+            .world
+            .show_off_track(id, Some(&pose), &pair.guest.network)
+    );
+    pair.host.push(&pair.train, 5.0);
+    pair.run(1.0);
+    let frame = pair.guest.world.vehicle(id).expect("there").state.frame;
+    assert!(
+        frame.position.distance(pose.position) < 1e-9
+            && frame.pose().rotation.angle_between(pose.rotation) < 1e-6
+    );
+    let odd = Pose {
+        position: DVec3::NAN,
+        rotation: DQuat::IDENTITY,
+    };
+    assert!(
+        !pair
+            .guest
+            .world
+            .show_off_track(id, Some(&odd), &pair.guest.network)
+    );
+    // put back on the rails
+    assert!(pair.guest.world.show_off_track(id, None, &pair.guest.network));
+    assert!(!pair.guest.state(id).body.damage.has(Damage::DERAILED));
+    assert_eq!(pair.guest.place(id).x, 0.0);
+}
+
+#[test]
+fn a_train_goes_on_elsewhere_from_the_state_it_had() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    pair.host.push(&pair.train, 8.0);
+    pair.run(3.0);
+    let state = pair
+        .host
+        .world
+        .hand_over(pair.train[2], &pair.host.network)
+        .expect("it has a state");
+    assert_eq!(state.vehicles.len(), 3);
+    // as it comes over the network
+    let sent = postcard::to_allocvec(&state).expect("it can be written");
+    assert!(sent.len() < 3 * 8000, "{}", sent.len());
+    let state: TrainState = postcard::from_bytes(&sent).expect("it can be read");
+    pair.guest
+        .world
+        .take_over(&state, &mut pair.guest.network)
+        .expect("it fits");
+    assert_eq!(pair.guest.world.own_vehicles().count(), 3);
+    pair.host.run(10.0);
+    pair.guest.run(10.0);
+    assert!(pair.apart() < 1e-6, "{}", pair.apart());
+    for id in &pair.train {
+        assert_eq!(pair.host.state(*id).rng, pair.guest.state(*id).rng);
+    }
+}
+
+#[test]
+fn a_state_which_does_not_fit_is_refused() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    let network = &mut pair.guest.network;
+    let good = pair
+        .host
+        .world
+        .hand_over(pair.train[0], &pair.host.network)
+        .expect("it has a state");
+    let world = &mut pair.guest.world;
+    let before = world.snapshot();
+    let with = |change: &dyn Fn(&mut TrainState)| {
+        let mut state = good.clone();
+        change(&mut state);
+        state
+    };
+    let mut refused = |state: TrainState| world.take_over(&state, network).expect_err("it doesn't fit");
+    assert_eq!(
+        refused(with(&|state| state.vehicles.clear())),
+        HandOverError::Vehicles
+    );
+    assert_eq!(
+        refused(with(&|state| state.vehicles[0].0 = VehicleId(9))),
+        HandOverError::Vehicles
+    );
+    let twice = refused(with(&|state| state.vehicles[1] = state.vehicles[0].clone()));
+    assert_eq!(twice, HandOverError::Vehicles);
+    let one = refused(with(&|state| {
+        state.vehicles.truncate(1);
+    }));
+    assert!(matches!(one, HandOverError::Couplings(_)));
+    let nowhere = refused(with(&|state| state.place.track = rsz_core::TrackId(50)));
+    assert_eq!(nowhere, HandOverError::Place);
+    let long = refused(with(&|state| {
+        state.vehicles[0].2.destination.station = "x".repeat(5000)
+    }));
+    assert_eq!(long, HandOverError::Unsound(Unsound::LongText(5000)));
+    let odd = refused(with(&|state| state.vehicles[0].1.body.velocity = f64::NAN));
+    assert_eq!(odd, HandOverError::Unsound(Unsound::Number));
+    assert_same(&world.snapshot(), &before);
+    // and here, where the train is moved already
+    let own = pair.host.world.take_over(&good, &mut pair.host.network);
+    assert_eq!(own, Err(HandOverError::NotAReplica(pair.train[0])));
+}
+
+#[test]
+fn a_train_parted_on_both_machines_goes_on_in_two() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    for scene in [&mut pair.host, &mut pair.guest] {
+        scene
+            .world
+            .uncouple(pair.train[0], End::Rear)
+            .expect("they stand");
+    }
+    pair.host.push(&pair.train[..1], 4.0);
+    pair.run(5.0);
+    let gone = |scene: &Scene| scene.place(pair.train[0]).z;
+    // the reference of what was told is in the rest
+    assert!(near_eps(gone(&pair.guest), 180.0 - 200.0 - 0.5 * length(), 0.01));
+    assert!(gone(&pair.host) > gone(&pair.guest) + 10.0);
+    assert!(
+        !pair
+            .guest
+            .world
+            .are_connected(pair.train[0], pair.train[1], Couplings::COUPLER)
+    );
+}

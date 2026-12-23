@@ -32,9 +32,10 @@ impl VehicleWorld {
             let (Some(vehicle), Some(body)) = (self.vehicle(id), self.fleet.vehicle(id)) else {
                 continue;
             };
-            let coupled = ByEnd(End::BOTH.map(|end| {
-                !ignores_couplings && body.state.couplers[end].couplings.has(Couplings::COUPLER)
-            }));
+            let coupled =
+                ByEnd(End::BOTH.map(|end| {
+                    !ignores_couplings && body.state.couplers[end].couplings.has(Couplings::COUPLER)
+                }));
             let lamps = lights::of_vehicle(selected, cab_faces_head, vehicle.state.along, coupled);
             self.light_ends(id, Some(lamps.head), Some(lamps.tail));
         }
@@ -70,12 +71,17 @@ impl VehicleWorld {
 
     /// Takes over the position of the dimmer in a vehicle a person drives (`SetLightDimmings`).
     pub fn follow_dimmer(&mut self, id: VehicleId) {
-        let Some(body) = self.fleet.vehicle(id) else { return };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         let Some(vehicle) = self.vehicles.get_mut(id.index()).and_then(Option::as_deref_mut) else {
             return;
         };
         if vehicle.state.crew.as_ref().is_some_and(|crew| crew.person) {
-            vehicle.state.lamp_switches.follow_dimmer(body.definition(), &body.state);
+            vehicle
+                .state
+                .lamp_switches
+                .follow_dimmer(body.definition(), &body.state);
         }
     }
 }

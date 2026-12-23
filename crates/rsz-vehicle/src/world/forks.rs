@@ -76,7 +76,9 @@ fn path_ahead(ahead: &Follower, switch: TrackId) -> Option<u8> {
 /// Whether a vehicle still on its rails is pushed off them by what happens to it.
 fn derails(fleet: &Fleet, id: VehicleId) -> bool {
     fleet.vehicle(id).is_some_and(|vehicle| {
-        !fleet.settings().debug && vehicle.definition().is_rail() && !vehicle.state.body.damage.has(Damage::DERAILED)
+        !fleet.settings().debug
+            && vehicle.definition().is_rail()
+            && !vehicle.state.body.damage.has(Damage::DERAILED)
     })
 }
 
@@ -102,7 +104,9 @@ impl VehicleWorld {
         network: &mut Network,
         effects: &mut Vec<Effect>,
     ) {
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         let entries = ByEnd(vehicle.state.axles.each_mut().map(Follower::take_facing));
         if distance == 0.0 || entries.0.iter().all(Option::is_none) {
             return;
@@ -123,7 +127,9 @@ impl VehicleWorld {
             self.coupled_axle(id, leads)
                 .is_some_and(|(_, _, other)| fork::forked(Some(leading.path()), path_ahead(other, *switch)))
         });
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         let forks = &mut vehicle.state.forks;
         let watch = |switch| Watch { switch, told: false };
         if let Some(switch) = bogies {
@@ -178,7 +184,9 @@ impl VehicleWorld {
                 forks.ends[end] = None;
                 continue;
             }
-            let Some(other) = self.vehicle(other) else { continue };
+            let Some(other) = self.vehicle(other) else {
+                continue;
+            };
             let Some(watch) = forks.ends[end].as_mut().filter(|watch| !watch.told) else {
                 continue;
             };
@@ -223,7 +231,7 @@ impl VehicleWorld {
                 why: "forked on a switch thrown under it".to_owned(),
             }
         };
-        self.order(id, command);
+        self.harm(id, command);
     }
 
     /// A vehicle runs from the points onto a switch which was run through before: the flange of its leading wheel pushes the loose
@@ -233,6 +241,13 @@ impl VehicleWorld {
         if on_rails && derails(&self.fleet, id) && self.run_through_rules().splits {
             let over = fork::pushed_over(network.state(switch).set & 1);
             network.throw(switch, i32::from(over), -1.0, -1.0, effects);
+        }
+    }
+
+    /// Does a vehicle harm. One another machine moves suffers it there, and what came of it is told.
+    pub(super) fn harm(&mut self, id: VehicleId, command: VehicleCommand) {
+        if self.vehicle(id).is_some_and(|vehicle| !vehicle.is_replica()) {
+            self.order(id, command);
         }
     }
 

@@ -63,14 +63,29 @@ pub struct Joints {
 impl Joints {
     /// Of axles at places along the vehicle, from the front one on, put down with its middle at a distance along a track.
     /// `along` is whether the front of the vehicle faces the head of its train.
-    pub fn new(places: impl IntoIterator<Item = f64>, along: bool, distance: f64, joint_distance: f64) -> Self {
+    pub fn new(
+        places: impl IntoIterator<Item = f64>,
+        along: bool,
+        distance: f64,
+        joint_distance: f64,
+    ) -> Self {
         let start = |place: f64| {
             let offset = if along { place } else { -place };
-            if joint_distance > 0.0 { circular(offset + distance, joint_distance) } else { 0.0 }
+            if joint_distance > 0.0 {
+                circular(offset + distance, joint_distance)
+            } else {
+                0.0
+            }
         };
         let axles = places.into_iter().filter(|place| place.is_finite());
         Self {
-            axles: axles.map(|place| Axle { distance: start(place), along: place, at_joints: false }).collect(),
+            axles: axles
+                .map(|place| Axle {
+                    distance: start(place),
+                    along: place,
+                    at_joints: false,
+                })
+                .collect(),
             rail: 0.0,
         }
     }
@@ -167,7 +182,12 @@ mod tests {
     fn drive(joints: &mut Joints, rails: &Rails, metres: usize) -> Vec<usize> {
         let mut passed = Vec::new();
         for _ in 0..metres * 10 {
-            passed.extend(joints.step(rails, 0.1, 36.0, |_| None).iter().map(|clatter| clatter.axle));
+            passed.extend(
+                joints
+                    .step(rails, 0.1, 36.0, |_| None)
+                    .iter()
+                    .map(|clatter| clatter.axle),
+            );
         }
         passed
     }
@@ -196,11 +216,26 @@ mod tests {
     #[test]
     fn a_track_without_joints_and_a_standing_vehicle_are_silent() {
         let mut joints = Joints::new([0.0], true, 24.95, 25.0);
-        assert!(joints.step(&Rails { joint_distance: -1.0, ..RAILS }, 0.1, 36.0, |_| None).is_empty());
+        assert!(
+            joints
+                .step(
+                    &Rails {
+                        joint_distance: -1.0,
+                        ..RAILS
+                    },
+                    0.1,
+                    36.0,
+                    |_| None
+                )
+                .is_empty()
+        );
         assert!(joints.step(&RAILS, 0.1, 0.0, |_| None).is_empty());
         assert_eq!(joints.step(&RAILS, 0.1, 36.0, |_| None).len(), 1);
         // another length of the rails: they count anew
-        let other = Rails { joint_distance: 30.0, ..RAILS };
+        let other = Rails {
+            joint_distance: 30.0,
+            ..RAILS
+        };
         assert!(joints.step(&other, 0.1, 36.0, |_| None).is_empty());
         assert!(joints.axles[0].distance < 0.2);
     }
@@ -208,12 +243,19 @@ mod tests {
     #[test]
     fn a_tunnel_is_louder_and_only_a_damaged_track_jolts() {
         assert!((volume(&RAILS) - 1.2).abs() < 1e-12);
-        let tunnel = Rails { surroundings: Surroundings::Tunnel, quality: 0, ..RAILS };
+        let tunnel = Rails {
+            surroundings: Surroundings::Tunnel,
+            quality: 0,
+            ..RAILS
+        };
         assert!((volume(&tunnel) - 0.8 * 1.3).abs() < 1e-12);
         assert_eq!(jolt(&RAILS, 0, 100.0, 40.0), joint_jolt::Shake::default());
         let damaged = Rails { damage: 128, ..RAILS };
         assert_eq!(jolt(&damaged, 0, 100.0, 40.0).vertical, 4.0);
-        let switch = Rails { kind: TrackKind::Switch, ..damaged };
+        let switch = Rails {
+            kind: TrackKind::Switch,
+            ..damaged
+        };
         assert_eq!(jolt(&switch, 1, 100.0, 40.0).horizontal, 1.0);
     }
 }

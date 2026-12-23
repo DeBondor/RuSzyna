@@ -80,7 +80,9 @@ fn ways(track: &Track) -> impl Iterator<Item = &Segment> {
 fn sample(way: &Segment) -> Vec<DVec3> {
     let length = way.length();
     let steps = (length / SAMPLE_STEP).ceil().clamp(1.0, MOST_POINTS);
-    (0..=steps as u32).map(|step| way.point_at(length * f64::from(step) / steps)).collect()
+    (0..=steps as u32)
+        .map(|step| way.point_at(length * f64::from(step) / steps))
+        .collect()
 }
 
 /// A rectangle seen from above.
@@ -100,7 +102,11 @@ impl Area {
             let chord = (end - start).length();
             let major = 0.5 * way.length().max(chord);
             let minor = (major * major - 0.25 * chord * chord).max(0.0).sqrt();
-            let axis = if chord > 1e-6 { (end - start) / chord } else { DVec2::X };
+            let axis = if chord > 1e-6 {
+                (end - start) / chord
+            } else {
+                DVec2::X
+            };
             let squares = |a: f64, b: f64| (major * major * a * a + minor * minor * b * b).sqrt();
             let extent = DVec2::new(squares(axis.x, axis.y), squares(axis.y, axis.x));
             let centre = 0.5 * (start + end);
@@ -111,7 +117,10 @@ impl Area {
             }));
         }
         let margin = DVec2::splat(half_width(track));
-        let area = area.map(|area| Self { low: area.low - margin, high: area.high + margin })?;
+        let area = area.map(|area| Self {
+            low: area.low - margin,
+            high: area.high + margin,
+        })?;
         (area.low.is_finite() && area.high.is_finite()).then_some(area)
     }
 
@@ -142,16 +151,28 @@ fn near_tracks(network: &Network, track: TrackId) -> Vec<TrackId> {
         if result.len() >= NEAR_TRACKS {
             break;
         }
-        let Some(owner) = network.track(current) else { continue };
-        let onwards = if current == track { 0.0 } else { reached + owner.path(0).length() };
+        let Some(owner) = network.track(current) else {
+            continue;
+        };
+        let onwards = if current == track {
+            0.0
+        } else {
+            reached + owner.path(0).length()
+        };
         if onwards >= ZONE_MARGIN {
             continue;
         }
-        let count = if owner.kind == TrackKind::Plain { 1 } else { owner.paths.len() };
+        let count = if owner.kind == TrackKind::Plain {
+            1
+        } else {
+            owner.paths.len()
+        };
         // both ends of each way, one way after another
         for path in 0..count.min(usize::from(u8::MAX)) as u8 {
             for end in [0, 1] {
-                let Some((link, _)) = network.onward(current, path, end) else { continue };
+                let Some((link, _)) = network.onward(current, path, end) else {
+                    continue;
+                };
                 let next = link.track;
                 if network.track(next).is_some_and(takes_part) && !result.contains(&next) {
                     result.push(next);
@@ -179,7 +200,10 @@ impl<'a> Finder<'a> {
     fn new(network: &'a Network, junctions: bool) -> Self {
         let tracks = network.tracks();
         let mut grid: BTreeMap<_, Vec<usize>> = BTreeMap::new();
-        let areas: Vec<_> = tracks.iter().map(|track| takes_part(track).then(|| Area::of(track)).flatten()).collect();
+        let areas: Vec<_> = tracks
+            .iter()
+            .map(|track| takes_part(track).then(|| Area::of(track)).flatten())
+            .collect();
         for (index, area) in areas.iter().enumerate() {
             if let Some(area) = area.filter(|_| is_road(&tracks[index])) {
                 for cell in area.cells() {
@@ -187,7 +211,13 @@ impl<'a> Finder<'a> {
                 }
             }
         }
-        Self { network, junctions, areas, grid, points: vec![None; tracks.len()] }
+        Self {
+            network,
+            junctions,
+            areas,
+            grid,
+            points: vec![None; tracks.len()],
+        }
     }
 
     /// The roads a track may cross, each pair once: the rails any of them, a road those after it, and itself where it has more
@@ -203,7 +233,13 @@ impl<'a> Finder<'a> {
             .filter_map(|cell| self.grid.get(&cell))
             .flatten()
             .copied()
-            .filter(|other| if road { *other > index || (*other == index && own_ways) } else { *other != index })
+            .filter(|other| {
+                if road {
+                    *other > index || (*other == index && own_ways)
+                } else {
+                    *other != index
+                }
+            })
             .filter(|other| self.areas[*other].is_some_and(|other| area.overlaps(&other)))
             .collect();
         result.sort_unstable();
@@ -223,14 +259,23 @@ impl<'a> Finder<'a> {
         let tracks = self.network.tracks();
         let (first, second) = (&tracks[index], &tracks[other]);
         // two roads may go on from each other; a road and the rails never do
-        let rules = Rules { shared_ends: !is_rail(first) && !is_rail(second), ..Rules::default() };
+        let rules = Rules {
+            shared_ends: !is_rail(first) && !is_rail(second),
+            ..Rules::default()
+        };
         let of = |index: usize| self.points[index].as_deref().unwrap_or_default();
         of(index).iter().enumerate().any(|(way, points)| {
             // the ways of one crossroads with each other, each pair once
             let skip = if index == other { way + 1 } else { 0 };
             of(other).iter().skip(skip).any(|others| {
-                let one = Way { points, half_width: half_width(first) };
-                let two = Way { points: others, half_width: half_width(second) };
+                let one = Way {
+                    points,
+                    half_width: half_width(first),
+                };
+                let two = Way {
+                    points: others,
+                    half_width: half_width(second),
+                };
                 !way_crossing::find_overlaps(one, two, &rules).is_empty()
             })
         })
@@ -255,13 +300,23 @@ impl<'a> Finder<'a> {
 fn level_crossing(network: &Network, rail: TrackId, road: TrackId) -> Option<LevelCrossing> {
     let (rails, roads) = (network.track(rail)?, network.track(road)?);
     let mut own = ways(roads);
-    let (Some(way), None) = (own.next(), own.next()) else { return None };
+    let (Some(way), None) = (own.next(), own.next()) else {
+        return None;
+    };
     let points = sample(way);
-    let over = Way { points: &points, half_width: half_width(roads) };
+    let over = Way {
+        points: &points,
+        half_width: half_width(roads),
+    };
     ways(rails).find_map(|way| {
         let points = sample(way);
-        let under = Way { points: &points, half_width: half_width(rails) };
-        let overlap = way_crossing::find_overlaps(under, over, &Rules::default()).into_iter().next()?;
+        let under = Way {
+            points: &points,
+            half_width: half_width(rails),
+        };
+        let overlap = way_crossing::find_overlaps(under, over, &Rules::default())
+            .into_iter()
+            .next()?;
         Some(LevelCrossing {
             road,
             rail,
@@ -285,14 +340,21 @@ pub struct RoadZones {
 impl RoadZones {
     /// Of all the tracks, with the crossings of two roads or only those of a road and the rails.
     pub fn new(network: &Network, junctions: bool) -> Self {
-        let mut zones = Self { by_track: vec![Vec::new(); network.tracks().len()], ..Self::default() };
+        let mut zones = Self {
+            by_track: vec![Vec::new(); network.tracks().len()],
+            ..Self::default()
+        };
         for (first, second) in Finder::new(network, junctions).find() {
             let (first, second) = (TrackId::from(first), TrackId::from(second));
             // of the two the second is always a road
             if network.track(first).is_some_and(is_rail) {
                 zones.rail_crossings += 1;
                 if let Some(crossing) = level_crossing(network, first, second) {
-                    zones.by_road.entry(second).or_default().push(zones.crossings.len());
+                    zones
+                        .by_road
+                        .entry(second)
+                        .or_default()
+                        .push(zones.crossings.len());
                     zones.crossings.push(crossing);
                 }
             } else {
@@ -301,7 +363,9 @@ impl RoadZones {
             let near = [near_tracks(network, first), near_tracks(network, second)];
             for (from, to) in [(&near[0], &near[1]), (&near[1], &near[0])] {
                 for track in from {
-                    let Some(list) = zones.by_track.get_mut(track.index()) else { continue };
+                    let Some(list) = zones.by_track.get_mut(track.index()) else {
+                        continue;
+                    };
                     for other in to {
                         if !list.contains(other) {
                             list.push(*other);
@@ -320,7 +384,8 @@ impl RoadZones {
 
     /// The level crossings a road goes over, with their numbers.
     pub fn crossings_of(&self, road: TrackId) -> impl Iterator<Item = (usize, &LevelCrossing)> {
-        (self.by_road.get(&road).into_iter().flatten()).filter_map(|index| Some((*index, self.crossings.get(*index)?)))
+        (self.by_road.get(&road).into_iter().flatten())
+            .filter_map(|index| Some((*index, self.crossings.get(*index)?)))
     }
 
     /// All level crossings, by their numbers.
@@ -365,12 +430,20 @@ mod tests {
         assert_eq!(zones.of_track(id("rails")), [id("road"), id("road on")]);
         assert_eq!(zones.of_track(id("road on")), [id("rails")]);
         assert!(zones.of_track(id("side")).is_empty() && zones.of_track(id("far")).is_empty());
-        let (number, found) = zones.crossings_of(id("road")).next().expect("it crosses the rails");
+        let (number, found) = zones
+            .crossings_of(id("road"))
+            .next()
+            .expect("it crosses the rails");
         assert_eq!((number, found.rail), (0, id("rails")));
         assert!(plan(found.point - at(0.0, 10.0)).length() < 1e-6, "{found:?}");
         // 1.7 m of the rails and 3.5 m of the road with its shoulder of 0.9 m to each side, rounded out to the points a
         // metre apart
-        for (value, expected) in found.on_rail.iter().chain(&found.on_road).zip([103.0, 117.0, 33.0, 47.0]) {
+        for (value, expected) in found
+            .on_rail
+            .iter()
+            .chain(&found.on_road)
+            .zip([103.0, 117.0, 33.0, 47.0])
+        {
             assert!(near_eps(*value, expected, 0.01), "{found:?}");
         }
         assert!(zones.crossings_of(id("rails")).next().is_none());

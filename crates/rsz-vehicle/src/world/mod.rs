@@ -53,10 +53,11 @@ pub use couplings::{CouplingError, UsedAdapter};
 pub use crew::{Crew, Plan};
 pub use frame::Frame;
 pub use neighbours::Found;
+pub use queries::{BodyMotion, DoorsOpen, Facts, TrainMeasures};
 pub use report::{CellContent, Notice, Report, Sign};
 pub use road::CrossingGate;
 pub use settings::Settings;
-pub use snapshot::{RestoreError, WorldSnapshot};
+pub use snapshot::{Identity, RestoreError, WorldSnapshot};
 pub use stock::{Stock, StockModels};
 pub use surroundings::{NoTerrain, Surroundings, Terrain, WeatherAround};
 pub use trains::Joint;
@@ -165,7 +166,9 @@ impl VehicleWorld {
 
     /// The vehicle with a name.
     pub fn find(&self, name: &str) -> Option<VehicleId> {
-        self.vehicles().find(|vehicle| vehicle.name == name).map(WorldVehicle::id)
+        self.vehicles()
+            .find(|vehicle| vehicle.name == name)
+            .map(WorldVehicle::id)
     }
 
     /// Gives a vehicle a command, as its driver, the scenery or another program does.

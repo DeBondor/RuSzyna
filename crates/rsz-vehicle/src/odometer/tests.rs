@@ -55,7 +55,11 @@ fn folder() -> (tempfile::TempDir, PathBuf) {
 
 /// The folder of the build, so that nothing is written on the system drive.
 fn scratch() -> PathBuf {
-    let folder = std::env::current_exe().unwrap().parent().unwrap().join("odometer-tests");
+    let folder = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("odometer-tests");
     fs::create_dir_all(&folder).unwrap();
     folder
 }
@@ -116,7 +120,8 @@ fn a_store_reads_back_what_it_writes() {
 #[test]
 fn comments_and_malformed_lines_are_skipped() {
     let mut store = Store::default();
-    let text = "# comment\r\n100.5 good\r\n\nnonsense\nabc name\n-5 negative\nnan notanumber\n7 \n200\ttabbed\n";
+    let text =
+        "# comment\r\n100.5 good\r\n\nnonsense\nabc name\n-5 negative\nnan notanumber\n7 \n200\ttabbed\n";
     assert_eq!(store.read(text, TODAY), 2);
     assert_eq!(store.find("good"), Some(100.5));
     assert_eq!(store.find("tabbed"), Some(200.0));
@@ -161,10 +166,22 @@ fn the_files_of_the_screens_in_python_are_read() {
     assert_eq!(read_legacy("inf"), None);
 
     let files = legacy_files("EN76-022a");
-    assert_eq!(files.in_vehicle_folder.as_deref(), Some("kilometry/EN76-022_przebieg.txt"));
-    assert_eq!(files.in_scripts.as_deref(), Some("kilometry/EN76-022a_przebieg.txt"));
+    assert_eq!(
+        files.in_vehicle_folder.as_deref(),
+        Some("kilometry/EN76-022_przebieg.txt")
+    );
+    assert_eq!(
+        files.in_scripts.as_deref(),
+        Some("kilometry/EN76-022a_przebieg.txt")
+    );
     assert_eq!(legacy_files("a").in_vehicle_folder, None);
-    assert_eq!(legacy_files(""), LegacyFiles { in_vehicle_folder: None, in_scripts: None });
+    assert_eq!(
+        legacy_files(""),
+        LegacyFiles {
+            in_vehicle_folder: None,
+            in_scripts: None
+        }
+    );
 }
 
 #[test]
@@ -176,7 +193,10 @@ fn the_state_starts_from_the_store_else_from_python_else_from_a_guess() {
     assert_eq!((legacy.source, legacy.km), (OdometerSource::Legacy, 1_361_539.5));
     assert_eq!(legacy.start, legacy.km);
     let guessed = starting_state(&store, "SM42-001", None);
-    assert_eq!((guessed.source, guessed.km), (OdometerSource::Guessed, guessed_state("SM42-001")));
+    assert_eq!(
+        (guessed.source, guessed.km),
+        (OdometerSource::Guessed, guessed_state("SM42-001"))
+    );
     assert!(!guessed.moved());
     for name in ["", "a", "EN57-1001ra", "ET22-100", "SM42-001"] {
         assert!((10_000.0..500_000.0).contains(&guessed_state(name)));
@@ -463,10 +483,19 @@ fn a_state_left_as_it_was_keeps_its_day() {
     let other = read("# updated 2026-11-01\n100 known\n# updated 2026-11-20\n200 other\n");
     let mut mine = read("# updated 2026-11-10\n150 known\n# updated 2026-11-15\n250 other\n");
     mine.merge(&other);
-    assert_eq!((mine.find("known"), mine.updated("known")), (Some(150.0), Some(days_ago(11))));
-    assert_eq!((mine.find("other"), mine.updated("other")), (Some(250.0), Some(days_ago(1))));
+    assert_eq!(
+        (mine.find("known"), mine.updated("known")),
+        (Some(150.0), Some(days_ago(11)))
+    );
+    assert_eq!(
+        (mine.find("other"), mine.updated("other")),
+        (Some(250.0), Some(days_ago(1)))
+    );
     mine.merge(&read("# updated 2026-11-01\n500 known\n"));
-    assert_eq!((mine.find("known"), mine.updated("known")), (Some(500.0), Some(days_ago(11))));
+    assert_eq!(
+        (mine.find("known"), mine.updated("known")),
+        (Some(500.0), Some(days_ago(11)))
+    );
 }
 
 #[test]
@@ -568,7 +597,11 @@ fn a_period_of_zero_keeps_every_state() {
 #[test]
 fn a_save_that_fails_drops_nothing_and_names_the_file() {
     let (_folder, path) = folder();
-    fs::write(&path, "# updated 2025-01-01\n1 long ago\n# updated 2026-11-21\n2 fresh\n").unwrap();
+    fs::write(
+        &path,
+        "# updated 2025-01-01\n1 long ago\n# updated 2026-11-21\n2 fresh\n",
+    )
+    .unwrap();
     let mut store = read_file(&path);
     store.record("fresh", &run(2.0, 1000.0), TODAY);
     let aside = path.with_file_name(format!("eu07_odometers.txt.{}.tmp", std::process::id()));

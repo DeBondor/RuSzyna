@@ -28,7 +28,10 @@ pub struct Crew {
 impl Crew {
     /// The way he picked over a crossing.
     pub fn way_over(&self, crossing: TrackId) -> Option<Over> {
-        self.ways.iter().find(|(track, _)| *track == crossing).map(|(_, over)| *over)
+        self.ways
+            .iter()
+            .find(|(track, _)| *track == crossing)
+            .map(|(_, over)| *over)
     }
 }
 

@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use rsz_core::{End, Rng, TrackId, VehicleId};
 use rsz_dynamics::coupler::CouplerType;
-use rsz_physics::couplers::coupling::Joining;
 use rsz_physics::cab::state::Odometer;
+use rsz_physics::couplers::coupling::Joining;
 use rsz_physics::types::LampSet;
 use rsz_physics::{Placement, VehicleCommand, VehicleInput};
 use rsz_scenery::Trainset;
@@ -185,7 +185,12 @@ fn lane_offset(track: &Track, width: f64, driving: bool) -> f64 {
 
 /// The name of a vehicle of a scenery, empty for one without.
 fn name_of(vehicle: &rsz_scenery::Vehicle) -> String {
-    vehicle.node.name.as_ref().map(ToString::to_string).unwrap_or_default()
+    vehicle
+        .node
+        .name
+        .as_ref()
+        .map(ToString::to_string)
+        .unwrap_or_default()
 }
 
 impl VehicleWorld {
@@ -212,8 +217,17 @@ impl VehicleWorld {
         let sign = if along { 1.0 } else { -1.0 };
         let mut offset = placing.offset;
         let on_road = definition.category_flag() & 2 != 0;
-        let across = if on_road { lane_offset(track, definition.fiz.body.width, ready) } else { 0.0 };
-        if on_road && offset < 0.0 && network.onward(placing.track, network.state(placing.track).set & 1, 0).is_none() {
+        let across = if on_road {
+            lane_offset(track, definition.fiz.body.width, ready)
+        } else {
+            0.0
+        };
+        if on_road
+            && offset < 0.0
+            && network
+                .onward(placing.track, network.state(placing.track).set & 1, 0)
+                .is_none()
+        {
             // before the start of a road with nothing there: taken as if it were after it
             offset = -offset;
         }
@@ -263,7 +277,11 @@ impl VehicleWorld {
         let wheels = &definition.fiz.wheels;
         // between the pivots of the bogies or the axles; in single precision, as the original keeps it. The two can't be at one
         // place, nor beyond the ends of the vehicle
-        let axle_distance = f64::from(keep(wheels.bogie_distance.max(wheels.bogie_axle_distance), 0.2, length - 0.2) as f32);
+        let axle_distance = f64::from(keep(
+            wheels.bogie_distance.max(wheels.bogie_axle_distance),
+            0.2,
+            length - 0.2,
+        ) as f32);
         let mut destination = Destination::default();
         if !placing.destination.is_empty() {
             destination.set(&placing.destination, "");
@@ -306,7 +324,12 @@ impl VehicleWorld {
             lamp_switches: Default::default(),
             custom_lamps: Default::default(),
             section_lights: Default::default(),
-            joints: Joints::new(placing.stock.wheel_places(), along, offset - 0.5 * length, joint_distance),
+            joints: Joints::new(
+                placing.stock.wheel_places(),
+                along,
+                offset - 0.5 * length,
+                joint_distance,
+            ),
             shake: Default::default(),
             dice,
             struck: Default::default(),
@@ -344,9 +367,13 @@ impl VehicleWorld {
         offset: f64,
         along: bool,
     ) {
-        let Some(body) = self.fleet.vehicle(id) else { return };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         let body_state = body.state.clone();
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         let train = train_of(&body_state, vehicle);
         let middle = offset - 0.5 * vehicle.stock.definition.length();
         let middle = if along { middle } else { -middle };
@@ -412,11 +439,20 @@ impl VehicleWorld {
     /// Puts a vehicle on another place, as a command of the scenery does with a whole train (`place_on_track`). `offset` is as in
     /// [`Placing::offset`]. What it is coupled with stays, so the whole train is to be moved. A vehicle beside its track is put
     /// back on the rails with [`VehicleCommand::Rerail`] first. False: there is no such vehicle or track.
-    pub fn move_to(&mut self, network: &mut Network, id: VehicleId, track: TrackId, offset: f64, turned: bool) -> bool {
+    pub fn move_to(
+        &mut self,
+        network: &mut Network,
+        id: VehicleId,
+        track: TrackId,
+        offset: f64,
+        turned: bool,
+    ) -> bool {
         if network.track(track).is_none() || !offset.is_finite() {
             return false;
         }
-        let Some(vehicle) = self.vehicle_mut(id) else { return false };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return false;
+        };
         vehicle.state.along = !turned;
         self.stand_on_track(id, network, track, offset, !turned);
         true
@@ -424,7 +460,13 @@ impl VehicleWorld {
 
     /// Couples a vehicle to the rear of another one, whatever their couplers and the distance, and moves it out of the other one if
     /// they were put into each other (`AttachNext`).
-    pub(super) fn attach_next(&mut self, id: VehicleId, next: VehicleId, couplings: Couplings, network: &mut Network) {
+    pub(super) fn attach_next(
+        &mut self,
+        id: VehicleId,
+        next: VehicleId,
+        couplings: Couplings,
+        network: &mut Network,
+    ) {
         let (Some(end), Some(other_end)) = (
             self.vehicle(id).map(WorldVehicle::rearward),
             self.vehicle(next).map(|vehicle| vehicle.rearward().other()),
@@ -447,7 +489,10 @@ impl VehicleWorld {
         };
         look(self, network);
         let kind = |world: &Self, id: VehicleId, end: End| {
-            world.fleet.vehicle(id).map(|body| rsz_physics::couplers::kind(body.definition(), &body.state.couplers[end], end))
+            world
+                .fleet
+                .vehicle(id)
+                .map(|body| rsz_physics::couplers::kind(body.definition(), &body.state.couplers[end], end))
         };
         let (own, theirs) = (kind(self, id, end), kind(self, next, other_end));
         if own != theirs {
@@ -459,7 +504,11 @@ impl VehicleWorld {
             }
             look(self, network);
         }
-        let gap = self.fleet.vehicle(id).and_then(|body| body.state.neighbours[end]).map(|neighbour| neighbour.distance);
+        let gap = self
+            .fleet
+            .vehicle(id)
+            .and_then(|body| body.state.neighbours[end])
+            .map(|neighbour| neighbour.distance);
         if let Some(gap) = gap.filter(|gap| *gap <= SLIGHT) {
             // no collision at the start of the simulation
             let forwards = self.vehicle(next).is_some_and(|vehicle| vehicle.state.along);
@@ -497,12 +546,20 @@ impl VehicleWorld {
     ) -> PlacedTrain {
         let mut placed = PlacedTrain::default();
         let Some(track) = network.find(&trainset.track) else {
-            placed.errors.push(PlacingError::NoTrack(trainset.track.to_string()));
+            placed
+                .errors
+                .push(PlacingError::NoTrack(trainset.track.to_string()));
             return placed;
         };
         let mut offset = trainset.offset;
-        let has_event = network.track(track).is_some_and(|track| !track.events.driven[0].is_empty());
-        if !trainset.reversed && has_event && trainset.velocity.abs() <= 1.0 && (0.0..REACH_EVENT).contains(&offset) {
+        let has_event = network
+            .track(track)
+            .is_some_and(|track| !track.events.driven[0].is_empty());
+        if !trainset.reversed
+            && has_event
+            && trainset.velocity.abs() <= 1.0
+            && (0.0..REACH_EVENT).contains(&offset)
+        {
             offset = REACH_EVENT;
         }
         let mut couplings: Vec<Couplings> = Vec::new();
@@ -514,7 +571,8 @@ impl VehicleWorld {
             } else {
                 f64::from(offset) - vehicle.offset
             };
-            let allowed = stock.definition.fiz.couplers[if vehicle.turned { End::Front } else { End::Rear }].allowed;
+            let allowed =
+                stock.definition.fiz.couplers[if vehicle.turned { End::Front } else { End::Rear }].allowed;
             let name = name_of(vehicle);
             let odometer = odometer(&name);
             let placing = Placing {
@@ -523,9 +581,21 @@ impl VehicleWorld {
                 velocity: f64::from(trainset.velocity),
                 seat: Seat::read(&vehicle.driver),
                 load_amount: vehicle.load.as_ref().map_or(0.0, |load| load.count as f32),
-                load: vehicle.load.as_ref().map(|load| load.kind.to_string()).unwrap_or_default(),
-                parameters: vehicle.parameters.as_ref().map(ToString::to_string).unwrap_or_default(),
-                destination: vehicle.destination.as_ref().map(ToString::to_string).unwrap_or_default(),
+                load: vehicle
+                    .load
+                    .as_ref()
+                    .map(|load| load.kind.to_string())
+                    .unwrap_or_default(),
+                parameters: vehicle
+                    .parameters
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+                destination: vehicle
+                    .destination
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
                 odometer,
                 ..Placing::new(name, stock, track, place)
             };
@@ -549,11 +619,17 @@ impl VehicleWorld {
         }
         for (pair, coupling) in placed.vehicles.windows(2).zip(&couplings) {
             // the head of a reversed one is its last vehicle
-            let (first, next) = if trainset.reversed { (pair[1], pair[0]) } else { (pair[0], pair[1]) };
+            let (first, next) = if trainset.reversed {
+                (pair[1], pair[0])
+            } else {
+                (pair[0], pair[1])
+            };
             self.attach_next(first, next, *coupling, network);
         }
         let drives = |id: &&VehicleId| {
-            self.vehicle(**id).and_then(|vehicle| vehicle.state.crew.as_ref()).is_some_and(|crew| crew.primary)
+            self.vehicle(**id)
+                .and_then(|vehicle| vehicle.state.crew.as_ref())
+                .is_some_and(|crew| crew.primary)
         };
         // the last one with a driver in charge gets the timetable
         let driver = placed.vehicles.iter().rev().find(drives).copied();
@@ -564,7 +640,11 @@ impl VehicleWorld {
         });
         if let (Some(last), Some(Couplings(0))) = (placed.vehicles.last(), couplings.last()) {
             // the boards only on a train without a driver, else the lamps too; its driver corrects them if need be
-            let lamps = if driver.is_some() { crate::lights::END_OF_TRAIN } else { LampSet::END_BOARDS };
+            let lamps = if driver.is_some() {
+                crate::lights::END_OF_TRAIN
+            } else {
+                LampSet::END_BOARDS
+            };
             self.light_ends(*last, None, Some(lamps));
         }
         placed
@@ -581,26 +661,51 @@ impl VehicleWorld {
         let own = vehicle.own_track.as_ref();
         let name = own.map(|own| own.track.to_string()).unwrap_or_default();
         let track = network.find(&name).ok_or(PlacingError::NoTrack(name))?;
-        let has_event = network.track(track).is_some_and(|track| !track.events.driven[0].is_empty());
+        let has_event = network
+            .track(track)
+            .is_some_and(|track| !track.events.driven[0].is_empty());
         let velocity = own.map_or(0.0, |own| own.velocity);
         // counted back from the start of the track, but for one put before an event for standing vehicles
-        let start = if has_event && velocity.abs() <= 1.0 { REACH_EVENT } else { 0.0 };
+        let start = if has_event && velocity.abs() <= 1.0 {
+            REACH_EVENT
+        } else {
+            0.0
+        };
         let placing = Placing {
             skin: vehicle.skin.as_ref().map(ToString::to_string),
             turned: vehicle.turned,
             velocity: f64::from(velocity),
             seat: Seat::read(&vehicle.driver),
             load_amount: vehicle.load.as_ref().map_or(0.0, |load| load.count as f32),
-            load: vehicle.load.as_ref().map(|load| load.kind.to_string()).unwrap_or_default(),
-            parameters: vehicle.parameters.as_ref().map(ToString::to_string).unwrap_or_default(),
-            destination: vehicle.destination.as_ref().map(ToString::to_string).unwrap_or_default(),
+            load: vehicle
+                .load
+                .as_ref()
+                .map(|load| load.kind.to_string())
+                .unwrap_or_default(),
+            parameters: vehicle
+                .parameters
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default(),
+            destination: vehicle
+                .destination
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default(),
             odometer,
             ..Placing::new(name_of(vehicle), stock, track, f64::from(start) - vehicle.offset)
         };
         let id = self.place(network, &placing)?;
-        let drives = self.vehicle(id).and_then(|vehicle| vehicle.state.crew.as_ref()).is_some_and(|crew| crew.primary);
+        let drives = self
+            .vehicle(id)
+            .and_then(|vehicle| vehicle.state.crew.as_ref())
+            .is_some_and(|crew| crew.primary);
         let along = if placing.turned { 1.0 } else { -1.0 };
-        let speed = self.fleet.vehicle(id).map_or(0.0, |body| body.state.body.velocity) * 3.6;
+        let speed = self
+            .fleet
+            .vehicle(id)
+            .map_or(0.0, |body| body.state.body.velocity)
+            * 3.6;
         let order = drives.then(|| Order {
             driver: id,
             timetable: String::new(),
@@ -650,7 +755,11 @@ impl VehicleWorld {
 
     /// Takes away the vehicles which left the tracks for a portal, each with its whole train (`erase_disabled`).
     pub(super) fn erase_disabled(&mut self, network: &mut Network) {
-        let gone: Vec<VehicleId> = self.vehicles().filter(|vehicle| !vehicle.state.enabled).map(|vehicle| vehicle.id).collect();
+        let gone: Vec<VehicleId> = self
+            .vehicles()
+            .filter(|vehicle| !vehicle.state.enabled)
+            .map(|vehicle| vehicle.id)
+            .collect();
         for id in gone {
             for other in super::trains::coupled(&self.fleet, id) {
                 self.remove(network, other);

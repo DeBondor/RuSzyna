@@ -66,6 +66,8 @@ pub(super) enum Pace {
     Tick,
     /// Without them, and there is nothing to do for it in this step.
     Idle,
+    /// Another machine moves it.
+    Shown,
 }
 
 /// What was decided for a train. The decisions change nothing, so all are made at once.
@@ -136,12 +138,20 @@ fn is_stopping(plan: &Plan, speed: f64, active: bool) -> bool {
 
 /// The speed and the acceleration of a train after a time (`kinematicMotion`): what its driver wants, within what a train does.
 fn motion(plan: &Plan, velocity: f64, facing: i32, forces: &Forces, braking: f64, time: f64) -> Motion {
-    let direction = if velocity == 0.0 { f64::from(facing) } else { f64::copysign(1.0, velocity) };
+    let direction = if velocity == 0.0 {
+        f64::from(facing)
+    } else {
+        f64::copysign(1.0, velocity)
+    };
     let speed = velocity.abs();
     let limit = plan.velocity.max(0.0) / 3.6;
     // no faster than its power speeds its mass up at this speed against the resistance and the grade, which can slow it down even
     // at full power
-    let powered = if forces.power > 0.0 && speed > 0.0 { forces.power / speed } else { STARTING };
+    let powered = if forces.power > 0.0 && speed > 0.0 {
+        forces.power / speed
+    } else {
+        STARTING
+    };
     let starting = STARTING.min(powered - forces.resistance + forces.gravity);
     let mut braking = braking;
     let mut acceleration = if plan.acceleration < 0.0 {
@@ -213,7 +223,9 @@ impl VehicleWorld {
     /// How a vehicle goes in this step.
     pub(super) fn pace(&self, vehicle: &WorldVehicle) -> Pace {
         let kinematics = &vehicle.state.kinematics;
-        if kinematics.ticked == self.ticks && self.ticks > 0 {
+        if vehicle.is_replica() {
+            Pace::Shown
+        } else if kinematics.ticked == self.ticks && self.ticks > 0 {
             Pace::Tick
         } else if kinematics.active {
             Pace::Idle
@@ -230,7 +242,11 @@ impl VehicleWorld {
         if !enabled && !self.vehicles().any(|vehicle| vehicle.state.kinematics.active) {
             return;
         }
-        let due: Vec<VehicleId> = self.ids().into_iter().filter(|id| self.is_due(*id, enabled, time)).collect();
+        let due: Vec<VehicleId> = self
+            .ids()
+            .into_iter()
+            .filter(|id| self.is_due(*id, enabled, time))
+            .collect();
         let world = &*self;
         // a tick sees the others as they were before the step, whatever the number of the threads
         let decide = |id: &VehicleId| world.decide(*id, enabled, observers, network, time);
@@ -253,7 +269,9 @@ impl VehicleWorld {
     /// Whether the train of a driver is to be decided for in this step (`queueKinematicTick`).
     fn is_due(&mut self, id: VehicleId, enabled: bool, time: f64) -> bool {
         let (ticks, next_phase) = (self.ticks, self.next_phase);
-        let Some(vehicle) = self.vehicle_mut(id) else { return false };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return false;
+        };
         let leads = plan_of(vehicle).is_some();
         let state = &mut vehicle.state;
         // a driver who doesn't lead his train so any more has his last tick at once: it goes the time it had yet to go, and by its
@@ -274,7 +292,11 @@ impl VehicleWorld {
             // the ticks of the trains are spread over the steps
             self.next_phase = (next_phase + 1) % PERIOD;
         }
-        if enabled && !ending { ticks % u64::from(PERIOD) == u64::from(phase) } else { active }
+        if enabled && !ending {
+            ticks % u64::from(PERIOD) == u64::from(phase)
+        } else {
+            active
+        }
     }
 
     /// What speeds the train up or slows it down (`kinematicTrainForces`).
@@ -286,9 +308,17 @@ impl VehicleWorld {
                 continue;
             };
             let (definition, state) = (body.definition(), &body.state);
-            let share = if definition.is_multiple_unit() { POWER_SHARE_OF_UNIT } else { POWER_SHARE };
+            let share = if definition.is_multiple_unit() {
+                POWER_SHARE_OF_UNIT
+            } else {
+                POWER_SHARE
+            };
             let velocity = state.body.velocity;
-            let way = if velocity == 0.0 { 0.0 } else { f64::copysign(1.0, velocity) };
+            let way = if velocity == 0.0 {
+                0.0
+            } else {
+                f64::copysign(1.0, velocity)
+            };
             let total = state.body.mass.total;
             sum.power += definition.power().max(0.0) * share;
             mass += total;
@@ -315,11 +345,12 @@ impl VehicleWorld {
                 if body.state.couplers[end].couplings.has(Couplings::COUPLER) {
                     return true;
                 }
-                self.find_ahead(body.id(), end, clearance, true, network).is_none_or(|found| {
-                    let stands = |other: &Vehicle| other.state.body.speed < STANDING_SPEED;
-                    found.distance > clearance
-                        || (standing && self.fleet.vehicle(found.vehicle).is_some_and(stands))
-                })
+                self.find_ahead(body.id(), end, clearance, true, network)
+                    .is_none_or(|found| {
+                        let stands = |other: &Vehicle| other.state.body.speed < STANDING_SPEED;
+                        found.distance > clearance
+                            || (standing && self.fleet.vehicle(found.vehicle).is_some_and(stands))
+                    })
             })
         })
     }
@@ -366,7 +397,11 @@ impl VehicleWorld {
         let stood = enabled && now.active && (now.stood || now.stopping) && is_holding(state);
         // braking late, or standing after it: only a vehicle right at its ends hands it back to its forces
         let is_late = stopping || stood;
-        let standing = if now.active { now.waiting || stood } else { speed < STANDING_SPEED };
+        let standing = if now.active {
+            now.waiting || stood
+        } else {
+            speed < STANDING_SPEED
+        };
         let changed = now.active && train.len() != now.vehicles;
         let by_speed = if now.active && now.waiting {
             steady && waits
@@ -392,12 +427,26 @@ impl VehicleWorld {
         };
         let eligible = enabled && (is_late || (by_speed && !observers.iter().any(in_reach))) && is_free();
         let motion = (eligible || now.active).then(|| {
-            let (time, braking) = if now.active { (now.pending, now.braking) } else { (time, 0.0) };
+            let (time, braking) = if now.active {
+                (now.pending, now.braking)
+            } else {
+                (time, 0.0)
+            };
             if time <= 0.0 {
-                return Motion { braking, ..Motion::default() };
+                return Motion {
+                    braking,
+                    ..Motion::default()
+                };
             }
             let forces = self.train_forces(&train);
-            motion(&plan, state.body.velocity, state.controllers.direction_absolute, &forces, braking, time)
+            motion(
+                &plan,
+                state.body.velocity,
+                state.controllers.direction_absolute,
+                &forces,
+                braking,
+                time,
+            )
         });
         Some(Decision {
             head,
@@ -413,15 +462,19 @@ impl VehicleWorld {
     /// Takes a train on as it was decided (`updateKinematicConsist`).
     fn apply(&mut self, decision: &Decision) {
         let head = decision.head;
-        let Some((standing, touched, holds)) = self
-            .fleet
-            .vehicle(head)
-            .map(|body| (body.state.body.speed < STANDING_SPEED, handles(&body.state), is_holding(&body.state)))
-        else {
+        let Some((standing, touched, holds)) = self.fleet.vehicle(head).map(|body| {
+            (
+                body.state.body.speed < STANDING_SPEED,
+                handles(&body.state),
+                is_holding(&body.state),
+            )
+        }) else {
             return;
         };
         let ticks = self.ticks;
-        let Some(vehicle) = self.vehicle_mut(head) else { return };
+        let Some(vehicle) = self.vehicle_mut(head) else {
+            return;
+        };
         let state = &mut vehicle.state.kinematics;
         state.standing_since = decision.standing_since;
         let Some(motion) = decision.motion else { return };
@@ -437,7 +490,8 @@ impl VehicleWorld {
         state.pending = 0.0;
         state.vehicles = decision.train.len();
         if motion.time > 0.0 {
-            self.fleet.set_consist_motion(head, motion.speed, motion.acceleration);
+            self.fleet
+                .set_consist_motion(head, motion.speed, motion.acceleration);
         }
         if holding {
             self.fleet.settle_consist_brakes(head);
@@ -446,7 +500,9 @@ impl VehicleWorld {
             if !decision.eligible {
                 self.end_kinematic(*id);
             }
-            let Some(vehicle) = self.vehicle_mut(*id) else { continue };
+            let Some(vehicle) = self.vehicle_mut(*id) else {
+                continue;
+            };
             let state = &mut vehicle.state.kinematics;
             state.active = decision.eligible;
             state.ticked = ticks;
@@ -456,7 +512,9 @@ impl VehicleWorld {
 
     /// A vehicle goes by its forces again (`EndKinematic`).
     fn end_kinematic(&mut self, id: VehicleId) {
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         let state = &mut vehicle.state;
         if !std::mem::take(&mut state.kinematics.active) {
             return;
@@ -464,5 +522,136 @@ impl VehicleWorld {
         state.kinematics.resumed = true;
         // the wires it touched as it set off are far behind
         state.contacts.iter_mut().for_each(|contact| contact.wire = None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::num::near_eps;
+
+    #[test]
+    fn a_running_train_goes_so_only_with_its_brakes_released_and_settled() {
+        assert!(are_released(0.0, true) && are_released(0.4, true));
+        // releasing after a running brake test: the kinematic step would keep it applied
+        assert!(!are_released(2.2, true) && !are_released(0.41, true));
+        // released, but a cylinder still filling or emptying
+        assert!(!are_released(0.1, false));
+    }
+
+    #[test]
+    fn a_late_stop_is_braked_for_while_it_is_near() {
+        let late = braking_distance(140.0, LATE_BRAKING, LATE_MARGIN);
+        let stop = braking_distance(140.0, STOP_BRAKING, STOP_MARGIN);
+        assert!(
+            near_eps(late, 1310.0, 1.0) && near_eps(stop, 2821.0, 1.0),
+            "{late} {stop}"
+        );
+        // a stop coming up nearer than it would brake late for
+        assert!(is_late_stop(false, 1200.0, late, stop));
+        assert!(!is_late_stop(false, 1400.0, late, stop));
+        // braking for it since the last tick: on while the stop is nearer than the train would go by its forces for
+        assert!(is_late_stop(true, 1400.0, late, stop) && is_late_stop(true, 2800.0, late, stop));
+        // the signal ahead cleared, the next stop is a signal 4 km on
+        assert!(!is_late_stop(true, 4000.0, late, stop));
+    }
+
+    #[test]
+    fn a_train_stops_by_its_forces_where_it_can_brake_so() {
+        let plan = |next_distance: f64| Plan {
+            next_distance,
+            ..Plan::default()
+        };
+        assert!(is_stopping(&plan(2800.0), 140.0, true));
+        assert!(!is_stopping(&plan(2900.0), 140.0, true));
+        // too near to brake for by them
+        assert!(!is_stopping(&plan(1200.0), 140.0, true) && is_stopping(&plan(1200.0), 140.0, false));
+        // not a stop
+        assert!(!is_stopping(
+            &Plan {
+                next_velocity: 40.0,
+                ..plan(100.0)
+            },
+            140.0,
+            true
+        ));
+    }
+
+    #[test]
+    fn the_speed_goes_to_the_one_wanted_within_what_the_train_does() {
+        let plan = Plan {
+            velocity: 72.0,
+            acceleration: 0.5,
+            ..Plan::default()
+        };
+        let forces = Forces {
+            power: 10.0,
+            resistance: 0.02,
+            ..Forces::default()
+        };
+        // half of the power per mass it takes at this speed: 10 W/kg at 10 m/s
+        let goes = motion(&plan, 10.0, 1, &forces, 0.0, 0.2);
+        assert!(near_eps(goes.acceleration, 0.5, 1e-9) && near_eps(goes.speed, 10.1, 1e-9));
+        let weak = Forces { power: 1.0, ..forces };
+        assert!(near_eps(
+            motion(&plan, 10.0, 1, &weak, 0.0, 0.2).acceleration,
+            0.1 - 0.02,
+            1e-9
+        ));
+        // backwards the same, and not beyond the speed wanted
+        assert!(near_eps(
+            motion(&plan, -10.0, 1, &forces, 0.0, 0.2).speed,
+            -10.1,
+            1e-9
+        ));
+        assert_eq!(motion(&plan, 19.99, 1, &forces, 0.0, 0.2).speed, 20.0);
+        // over the limit it slows down to it
+        assert!(near_eps(
+            motion(&plan, 21.0, 1, &forces, 0.0, 0.2).speed,
+            20.9,
+            1e-9
+        ));
+        assert_eq!(motion(&plan, 20.01, 1, &forces, 0.0, 0.2).speed, 20.0);
+        // it doesn't start from a stand
+        assert_eq!(motion(&plan, 0.0, 1, &forces, 0.0, 0.2).speed, 0.0);
+    }
+
+    #[test]
+    fn it_brakes_as_far_as_its_brakes_hold_it() {
+        let plan = Plan {
+            velocity: 72.0,
+            acceleration: -2.0,
+            ..Plan::default()
+        };
+        let forces = Forces {
+            braking: 1.5,
+            ..Forces::default()
+        };
+        let braked = motion(&plan, 10.0, 1, &forces, 0.0, 0.2);
+        assert!(near_eps(braked.acceleration, -BRAKING, 1e-9) && near_eps(braked.braking, -BRAKING, 1e-9));
+        // downhill with weak brakes it does what they can
+        let steep = Forces {
+            braking: 0.8,
+            gravity: 0.3,
+            ..Forces::default()
+        };
+        assert!(near_eps(
+            motion(&plan, 10.0, 1, &steep, 0.0, 0.2).acceleration,
+            -0.5,
+            1e-9
+        ));
+        // and they release in a while
+        let on = Plan {
+            acceleration: 0.0,
+            ..plan
+        };
+        let released = motion(&on, 10.0, 1, &forces, -1.0, 10.0);
+        assert!(
+            near_eps(released.braking, -0.367_879, 1e-5),
+            "{}",
+            released.braking
+        );
+        // it doesn't roll back
+        assert_eq!(motion(&plan, 0.1, 1, &forces, 0.0, 1.0).speed, 0.0);
     }
 }

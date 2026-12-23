@@ -72,7 +72,12 @@ impl WorldVehicle {
         let made = &self.stock.definition.fiz.body;
         if self.is_rail() {
             let height = if made.height > 2.0 { made.height } else { 4.0 };
-            return footprint_of(&self.state.frame.body(crushed), made.length, self.body_width(), height);
+            return footprint_of(
+                &self.state.frame.body(crushed),
+                made.length,
+                self.body_width(),
+                height,
+            );
         }
         // a road vehicle has no buffers, which the footprint takes off its length
         let whole = rsz_core::ByEnd::default();
@@ -95,7 +100,12 @@ impl WorldVehicle {
     /// A road vehicle and a rail vehicle going along each other: a car behind a tram in its street, a road beside the rails near
     /// a crossing. They don't meet here.
     fn goes_along(&self, other: &Self) -> bool {
-        let parallel = self.state.frame.level_front().dot(other.state.frame.level_front()).abs();
+        let parallel = self
+            .state
+            .frame
+            .level_front()
+            .dot(other.state.frame.level_front())
+            .abs();
         self.is_rail() != other.is_rail() && parallel > math::cos(Rules::default().angle)
     }
 }
@@ -123,11 +133,15 @@ impl VehicleWorld {
 
     /// A road vehicle on its lane which a derailed one or another wreck can run into.
     pub(super) fn is_road_target(&self, id: VehicleId) -> bool {
-        self.road_hits_act() && self.vehicle(id).is_some_and(|vehicle| !vehicle.is_rail()) && self.is_on_its_track(id)
+        self.road_hits_act()
+            && self.vehicle(id).is_some_and(|vehicle| !vehicle.is_rail())
+            && self.is_on_its_track(id)
     }
 
     fn speed_of(&self, id: VehicleId) -> f64 {
-        self.fleet.vehicle(id).map_or(0.0, |body| body.state.body.velocity)
+        self.fleet
+            .vehicle(id)
+            .map_or(0.0, |body| body.state.body.velocity)
     }
 
     /// Coupled to each other or found next to each other along the track: their ends meet in the collisions of the physics.
@@ -136,7 +150,9 @@ impl VehicleWorld {
             self.fleet.vehicle(one).is_some_and(|body| {
                 End::BOTH.iter().any(|end| {
                     body.state.neighbours[*end].is_some_and(|found| found.vehicle == other)
-                        || body.state.couplers[*end].coupled.is_some_and(|coupled| coupled.vehicle == other)
+                        || body.state.couplers[*end]
+                            .coupled
+                            .is_some_and(|coupled| coupled.vehicle == other)
                 })
             })
         };
@@ -154,7 +170,10 @@ impl VehicleWorld {
             // two road vehicles only at junctions
             let roads = self.settings.road_junctions || vehicle.is_rail();
             let [front, rear] = vehicle.axles();
-            for track in [vehicle.track(), front.track(), rear.track()].into_iter().flatten() {
+            for track in [vehicle.track(), front.track(), rear.track()]
+                .into_iter()
+                .flatten()
+            {
                 let near = self.road_zones.of_track(track).iter();
                 for other in near.flat_map(|track| &network.state(*track).vehicles) {
                     let Some(other) = self.vehicle(*other).filter(|other| other.id != id) else {
@@ -174,11 +193,17 @@ impl VehicleWorld {
     /// The hits of the road vehicles in a frame (`updateRoadContacts`).
     pub(super) fn update_road_contacts(&mut self, network: &Network, terrain: &dyn Terrain) {
         let settings = self.fleet.settings();
-        if settings.collisions == CollisionModel::Old || !settings.road_collisions || self.road_zones.is_empty() {
+        if settings.collisions == CollisionModel::Old
+            || !settings.road_collisions
+            || self.road_zones.is_empty()
+        {
             return;
         }
         let pairs = self.road_pairs(network);
-        self.road_contacts.0.iter_mut().for_each(|meeting| meeting.seen = false);
+        self.road_contacts
+            .0
+            .iter_mut()
+            .for_each(|meeting| meeting.seen = false);
         for (first, second) in pairs {
             self.meet_on_road(first, second, network, terrain);
         }
@@ -186,7 +211,13 @@ impl VehicleWorld {
     }
 
     /// Two vehicles near each other on a road (`roadContact`).
-    fn meet_on_road(&mut self, first: VehicleId, second: VehicleId, network: &Network, terrain: &dyn Terrain) {
+    fn meet_on_road(
+        &mut self,
+        first: VehicleId,
+        second: VehicleId,
+        network: &Network,
+        terrain: &dyn Terrain,
+    ) {
         let (Some(one), Some(other)) = (self.vehicle(first), self.vehicle(second)) else {
             return;
         };
@@ -208,14 +239,22 @@ impl VehicleWorld {
         let (speed, other_speed) = (self.speed_of(first), self.speed_of(second));
         let closing = -(other_body.guide * other_speed - body.guide * speed).dot(hit.normal);
         let pair = (first, second);
-        let known = self.road_contacts.0.iter().position(|meeting| meeting.pair == pair);
+        let known = self
+            .road_contacts
+            .0
+            .iter()
+            .position(|meeting| meeting.pair == pair);
         let at = match known {
             Some(at) => at,
             // in each other without closing in: placed so by the scenery, or touching
             None if closing < CLOSING_FLOOR => return,
             None => {
                 self.report.signs.push((first, Sign::Hit(second, closing)));
-                self.road_contacts.0.push(Meeting { pair, depth: 0.0, seen: true });
+                self.road_contacts.0.push(Meeting {
+                    pair,
+                    depth: 0.0,
+                    seen: true,
+                });
                 self.road_contacts.0.len() - 1
             }
         };
@@ -241,7 +280,9 @@ impl VehicleWorld {
         let (definition, state) = (&vehicle.stock.definition, &body.state);
         let crushed = rsz_core::ByEnd(End::BOTH.map(|end| state.couplers[end].crush));
         Some(Body {
-            rail: vehicle.is_rail().then(|| End::BOTH.map(|end| end_gives_at(definition, state, end))),
+            rail: vehicle
+                .is_rail()
+                .then(|| End::BOTH.map(|end| end_gives_at(definition, state, end))),
             mass: state.body.mass.total,
             print: vehicle.contact_print(crushed),
             guide: vehicle.state.frame.level_front(),
@@ -260,8 +301,12 @@ impl VehicleWorld {
         }
         if share.wrecked {
             let why = "hit on a road".to_owned();
-            self.order(id, VehicleCommand::WreckOnRoad { why });
-            if self.fleet.with_turn(id, |turn| leaves_track(turn)).unwrap_or(false) {
+            self.harm(id, VehicleCommand::WreckOnRoad { why });
+            if self
+                .fleet
+                .with_turn(id, |turn| leaves_track(turn))
+                .unwrap_or(false)
+            {
                 self.begin_off_track(id, network, terrain);
                 self.kick(id, share.velocity, share.yaw_rate);
                 return;
@@ -272,11 +317,18 @@ impl VehicleWorld {
 
     /// Makes a vehicle on its track faster or slower at once \[m/s\].
     pub(super) fn push(&mut self, id: VehicleId, by: f64) {
-        self.fleet.with_turn(id, |turn| turn.state_mut().body.velocity += by);
+        // one of another machine is pushed there
+        if self.vehicle(id).is_some_and(|vehicle| !vehicle.is_replica()) {
+            self.fleet
+                .with_turn(id, |turn| turn.state_mut().body.velocity += by);
+        }
     }
 
     /// Changes the motion of a vehicle off its track at once.
     pub(super) fn kick(&mut self, id: VehicleId, velocity: DVec3, yaw_rate: f64) {
+        if self.vehicle(id).is_none_or(WorldVehicle::is_replica) {
+            return;
+        }
         self.fleet.with_turn(id, |turn| {
             let state = turn.state_mut();
             state.off_track.kick(velocity, yaw_rate);
@@ -288,9 +340,18 @@ impl VehicleWorld {
     fn damage_by_road_vehicle(&mut self, id: VehicleId, share: &Share) {
         if let (Some(end), true) = (share.end, share.crush > 0.0) {
             let why = "a road vehicle".to_owned();
-            self.order(id, VehicleCommand::CrushEnd { end, depth: share.crush, why });
+            self.harm(
+                id,
+                VehicleCommand::CrushEnd {
+                    end,
+                    depth: share.crush,
+                    why,
+                },
+            );
         }
-        let Some(body) = self.fleet.vehicle(id) else { return };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         let made = &body.definition().fiz;
         let mass = body.state.body.mass.total - made.body.rotating_mass;
         if mass <= 0.0 || body.state.body.damage.has(Damage::DERAILED) {
@@ -298,7 +359,7 @@ impl VehicleWorld {
         }
         let across = share.across.abs();
         if pull_ratio(across, FRAC_PI_2, mass, made.wheels.axles) >= JUMP * CLIMBING_LIMIT {
-            self.order(
+            self.harm(
                 id,
                 VehicleCommand::DerailFlank {
                     side: if share.across >= 0.0 { 1 } else { -1 },
@@ -330,7 +391,10 @@ impl VehicleWorld {
             rail: loose_body.rail.map(|_| [0.0; 2]),
             print: *loose_print,
             guide: loose_print.axis,
-            motion: Motion::Loose { velocity: motion.velocity(), yaw_rate: motion.yaw_rate },
+            motion: Motion::Loose {
+                velocity: motion.velocity(),
+                yaw_rate: motion.yaw_rate,
+            },
             ..loose_body
         };
         let outcome = contact::respond(hit, &loose_body, &car_body);
@@ -347,40 +411,61 @@ impl VehicleWorld {
 
     /// Moves a vehicle off its track out of another body.
     pub(super) fn nudge(&mut self, id: VehicleId, by: DVec3) {
-        self.fleet.with_turn(id, |turn| turn.state_mut().off_track.nudge(by));
+        self.fleet
+            .with_turn(id, |turn| turn.state_mut().off_track.nudge(by));
         self.place_off_track(id);
     }
 
     /// The level crossings of the scenery, and whether each is closed as it was last looked at.
-    pub fn level_crossings(&self) -> impl Iterator<Item = (&crate::road::zones::LevelCrossing, &CrossingGate)> {
+    pub fn level_crossings(
+        &self,
+    ) -> impl Iterator<Item = (&crate::road::zones::LevelCrossing, &CrossingGate)> {
         self.road_zones.crossings().iter().zip(&self.gates)
     }
 
     /// Whether a train is on a level crossing or comes soon (`CrossingClosed`). Looked at anew once a second.
     fn is_crossing_closed(&mut self, index: usize, network: &Network) -> bool {
         let time = self.time;
-        let (Some(crossing), Some(gate)) = (self.road_zones.crossings().get(index), self.gates.get(index)) else {
+        let (Some(crossing), Some(gate)) = (self.road_zones.crossings().get(index), self.gates.get(index))
+        else {
             return false;
         };
-        if gate.looked.is_some_and(|looked| (0.0..RECHECK).contains(&(time - looked))) {
+        if gate
+            .looked
+            .is_some_and(|looked| (0.0..RECHECK).contains(&(time - looked)))
+        {
             return gate.closed;
         }
         let half_road = 0.5 * (crossing.on_rail[1] - crossing.on_rail[0]).abs();
         let mut trains = Vec::new();
         let mut gather = |rail: TrackId| {
             for id in &network.state(rail).vehicles {
-                let Some(vehicle) = self.vehicle(*id) else { continue };
+                let Some(vehicle) = self.vehicle(*id) else {
+                    continue;
+                };
                 let frame = &vehicle.state.frame;
                 let velocity = frame.level_front() * self.speed_of(*id);
                 let length = vehicle.stock.definition.length();
-                trains.push(crossing_yield::train_at(crossing.point, half_road, frame.position, length, velocity));
+                trains.push(crossing_yield::train_at(
+                    crossing.point,
+                    half_road,
+                    frame.position,
+                    length,
+                    velocity,
+                ));
             }
         };
         gather(crossing.rail);
-        let length = network.track(crossing.rail).map_or(0.0, |rail| rail.path(0).length());
+        let length = network
+            .track(crossing.rail)
+            .map_or(0.0, |rail| rail.path(0).length());
         for side in [1_u8, 0] {
             let (mut rail, mut end) = (crossing.rail, side);
-            let mut covered = if side == 1 { length - crossing.on_rail[1] } else { crossing.on_rail[0] };
+            let mut covered = if side == 1 {
+                length - crossing.on_rail[1]
+            } else {
+                crossing.on_rail[0]
+            };
             for _ in 0..MOST_RAILS {
                 if covered >= LOOK_RANGE {
                     break;
@@ -393,17 +478,28 @@ impl VehicleWorld {
                 }
                 (rail, end) = (link.track, 1 - (link.end & 1));
                 gather(rail);
-                covered += network.track(rail).map_or(0.0, |track| track.path(link.path).length());
+                covered += network
+                    .track(rail)
+                    .map_or(0.0, |track| track.path(link.path).length());
             }
         }
         let closed = crossing_yield::closed(trains);
-        self.gates[index] = CrossingGate { closed, looked: Some(time) };
+        self.gates[index] = CrossingGate {
+            closed,
+            looked: Some(time),
+        };
         closed
     }
 
     /// How far the nearest level crossing a train keeps closed is ahead of an end of a road vehicle \[m\], for its driver to stop
     /// before it (`FindClosedCrossing`). None within the range.
-    pub fn find_closed_crossing(&mut self, id: VehicleId, end: End, range: f64, network: &Network) -> Option<f64> {
+    pub fn find_closed_crossing(
+        &mut self,
+        id: VehicleId,
+        end: End,
+        range: f64,
+        network: &Network,
+    ) -> Option<f64> {
         let settings = self.fleet.settings();
         let yields = self.settings.road_yield
             && settings.road_collisions
@@ -414,9 +510,16 @@ impl VehicleWorld {
         let vehicle = self.vehicle(id)?;
         let front = vehicle.end(end);
         let heading = vehicle.state.frame.level_front() * end.sign();
-        for leg in self.way_ahead(id, end, range, network).into_iter().take(MOST_ROADS) {
-            let crossings: Vec<_> =
-                self.road_zones.crossings_of(leg.track).map(|(index, crossing)| (index, crossing.on_road)).collect();
+        for leg in self
+            .way_ahead(id, end, range, network)
+            .into_iter()
+            .take(MOST_ROADS)
+        {
+            let crossings: Vec<_> = self
+                .road_zones
+                .crossings_of(leg.track)
+                .map(|(index, crossing)| (index, crossing.on_road))
+                .collect();
             let place = |distance: f64| {
                 let path = network.track(leg.track)?.path(0);
                 Some(crossing_yield::ahead(front, heading, path.point_at(distance)))

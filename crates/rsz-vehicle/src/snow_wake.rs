@@ -85,20 +85,39 @@ mod tests {
     use crate::num::near;
 
     fn powder(speed: f64, snow: f64) -> f32 {
-        strength(&Conditions { speed, snow, loose: 1.0, wetness: 0.0 })
+        strength(&Conditions {
+            speed,
+            snow,
+            loose: 1.0,
+            wetness: 0.0,
+        })
     }
 
     #[test]
     fn none_standing_none_without_snow_little_in_wet_snow() {
         assert_eq!(powder(0.0, 0.4), 0.0);
         assert_eq!(powder(30.0, 0.0), 0.0);
-        assert!(strength(&Conditions { speed: 30.0, snow: 0.4, loose: 1.0, wetness: 1.0 }) < 0.2);
+        assert!(
+            strength(&Conditions {
+                speed: 30.0,
+                snow: 0.4,
+                loose: 1.0,
+                wetness: 1.0
+            }) < 0.2
+        );
     }
 
     #[test]
     fn full_in_deep_dry_powder_at_speed() {
         assert!((powder(30.0, 0.4) - 1.0).abs() < 1e-6);
-        assert!(strength(&Conditions { speed: 30.0, snow: 0.4, loose: 0.0, wetness: 0.0 }) < powder(30.0, 0.4));
+        assert!(
+            strength(&Conditions {
+                speed: 30.0,
+                snow: 0.4,
+                loose: 0.0,
+                wetness: 0.0
+            }) < powder(30.0, 0.4)
+        );
         assert_eq!(powder(-30.0, 0.4), powder(30.0, 0.4));
         assert!(rate_scale(30.0) > rate_scale(5.0) && velocity_scale(30.0) > velocity_scale(5.0));
         assert_eq!(carried_share(3.0), 0.0);
@@ -115,11 +134,24 @@ mod tests {
 
     #[test]
     fn it_stirs_the_air_along_the_whole_vehicle() {
-        let wake = Wake { size: [24.0, 3.0, 4.0], front: DVec3::Z, middle: DVec3::X, ..Wake::default() };
+        let wake = Wake {
+            size: [24.0, 3.0, 4.0],
+            front: DVec3::Z,
+            middle: DVec3::X,
+            ..Wake::default()
+        };
         let places: Vec<_> = wake.places().collect();
         assert_eq!(places.len(), 11);
         assert_eq!((places[0].z, places[10].z), (-12.0, 12.0));
         assert!(places.windows(2).all(|two| (two[1] - two[0]).length() <= SPACING));
-        assert_eq!(Wake { size: [f64::MAX; 3], ..wake }.places().count(), 81);
+        assert_eq!(
+            Wake {
+                size: [f64::MAX; 3],
+                ..wake
+            }
+            .places()
+            .count(),
+            81
+        );
     }
 }

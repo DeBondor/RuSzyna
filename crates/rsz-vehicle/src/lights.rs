@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 pub const CUSTOM_POSITION: i32 = 18;
 
 /// The three headlights of the head of a train.
-pub const HEAD_OF_TRAIN: LampSet =
-    LampSet::HEADLIGHT_LEFT.with(LampSet::HEADLIGHT_RIGHT).with(LampSet::HEADLIGHT_UPPER);
+pub const HEAD_OF_TRAIN: LampSet = LampSet::HEADLIGHT_LEFT
+    .with(LampSet::HEADLIGHT_RIGHT)
+    .with(LampSet::HEADLIGHT_UPPER);
 /// The two red lamps of the end of a train.
 pub const RED_LAMPS: LampSet = LampSet::RED_LEFT.with(LampSet::RED_RIGHT);
 /// Whatever the vehicle has for the end of a train: the red lamps or the boards.
@@ -52,7 +53,10 @@ impl LightSwitches {
     pub fn follow_dimmer(&mut self, definition: &VehicleDefinition, state: &VehicleState) {
         let positions = &definition.fiz.lights.dimmer;
         let position = usize::try_from(state.electrics.lights.dimmer).ok();
-        let position = position.and_then(|position| positions.get(position)).cloned().unwrap_or_default();
+        let position = position
+            .and_then(|position| positions.get(position))
+            .cloned()
+            .unwrap_or_default();
         if let Some(end) = cab_end(state.cab.active) {
             self.off[end] = position.off;
         }
@@ -86,7 +90,11 @@ pub fn lamps_of(number: i32) -> LampSet {
 /// The lights the selector of a cab asks for in front of the cab at the front of the vehicle and behind it: those of its
 /// position, or the red lamps if the cab is inactive and the definition wants that. `custom` are those of
 /// [`CUSTOM_POSITION`].
-pub fn selected(definition: &VehicleDefinition, state: &VehicleState, custom: ByEnd<LampSet>) -> ByEnd<LampSet> {
+pub fn selected(
+    definition: &VehicleDefinition,
+    state: &VehicleState,
+    custom: ByEnd<LampSet>,
+) -> ByEnd<LampSet> {
     if state.cab.active == 0 && state.cab.inactive_actions.has(CabActions::RED_LAMPS) {
         return ByEnd([RED_LAMPS; 2]);
     }
@@ -94,8 +102,12 @@ pub fn selected(definition: &VehicleDefinition, state: &VehicleState, custom: By
     if position == CUSTOM_POSITION {
         return custom;
     }
-    let preset = usize::try_from(position - 1).ok().and_then(|row| definition.fiz.lights.presets.get(row));
-    preset.map_or(ByEnd::default(), |preset| ByEnd([lamps_of(preset.front), lamps_of(preset.rear)]))
+    let preset = usize::try_from(position - 1)
+        .ok()
+        .and_then(|row| definition.fiz.lights.presets.get(row));
+    preset.map_or(ByEnd::default(), |preset| {
+        ByEnd([lamps_of(preset.front), lamps_of(preset.rear)])
+    })
 }
 
 /// The lights of a vehicle towards the head of its train and towards the tail.
@@ -109,11 +121,24 @@ pub struct TrainLights {
 
 /// The lights the selector of a cab gives a vehicle of the train (`vehicle_lights`). `along` tells that the front of the
 /// vehicle is towards the head of the train, `coupled` which of its ends have another vehicle there: those stay dark.
-pub fn of_vehicle(selected: ByEnd<LampSet>, cab_faces_head: bool, along: bool, coupled: ByEnd<bool>) -> TrainLights {
-    let (ahead, behind) = if cab_faces_head { (End::Front, End::Rear) } else { (End::Rear, End::Front) };
+pub fn of_vehicle(
+    selected: ByEnd<LampSet>,
+    cab_faces_head: bool,
+    along: bool,
+    coupled: ByEnd<bool>,
+) -> TrainLights {
+    let (ahead, behind) = if cab_faces_head {
+        (End::Front, End::Rear)
+    } else {
+        (End::Rear, End::Front)
+    };
     // the head lights go to the end towards the head of the train whichever way the cab faces, so the coupling which keeps them
     // dark is the one at that same end
-    let (head_end, tail_end) = if along { (End::Front, End::Rear) } else { (End::Rear, End::Front) };
+    let (head_end, tail_end) = if along {
+        (End::Front, End::Rear)
+    } else {
+        (End::Rear, End::Front)
+    };
     let unless = |coupled: bool, lamps: LampSet| if coupled { LampSet::NONE } else { lamps };
     TrainLights {
         head: unless(coupled[head_end], selected[ahead]),
@@ -125,7 +150,11 @@ pub fn of_vehicle(selected: ByEnd<LampSet>, cab_faces_head: bool, along: bool, c
 /// it has none or is a cold locomotive (`RaLightsSet`).
 pub fn end_of_train(definition: &VehicleDefinition, state: &VehicleState, lamps: LampSet) -> LampSet {
     let is_cold = definition.power() > 1.0 && state.controllers.direction == 0;
-    if !is_cold && lamps.any(RED_LAMPS) { RED_LAMPS } else { LampSet::END_BOARDS }
+    if !is_cold && lamps.any(RED_LAMPS) {
+        RED_LAMPS
+    } else {
+        LampSet::END_BOARDS
+    }
 }
 
 /// Whether an end shows the head of a train, Pc1, or on a vehicle with no headlights the boards, Pc4.
@@ -156,7 +185,11 @@ pub fn shows_tail(has: LampSet, lit: LampSet) -> bool {
 /// with two positions holds one of them, buttons take back their own when let go; a cab with neither acts as with the switch,
 /// or nothing would ever take the request to put them off back.
 pub fn withdraws_other_request(has_switch: bool, switch_stays: bool, has_other_button: bool) -> bool {
-    if has_switch { switch_stays } else { !has_other_button }
+    if has_switch {
+        switch_stays
+    } else {
+        !has_other_button
+    }
 }
 
 #[cfg(test)]
@@ -169,7 +202,11 @@ mod tests {
     const CAB: ByEnd<LampSet> = ByEnd([HEAD_OF_TRAIN, RED_LAMPS]);
 
     fn at(lights: TrainLights, along: bool, end: End) -> LampSet {
-        if (end == End::Front) == along { lights.head } else { lights.tail }
+        if (end == End::Front) == along {
+            lights.head
+        } else {
+            lights.tail
+        }
     }
 
     /// Of a cab, 1 at the front or -1 at the rear, in a vehicle which stands so in the train.
@@ -198,11 +235,21 @@ mod tests {
                     coupled[train] = true;
                     let lights = lights_for(cab, along, coupled);
                     assert_eq!(at(lights, along, train), LampSet::NONE);
-                    let free = if train.other() == ahead { HEAD_OF_TRAIN } else { RED_LAMPS };
+                    let free = if train.other() == ahead {
+                        HEAD_OF_TRAIN
+                    } else {
+                        RED_LAMPS
+                    };
                     assert_eq!(at(lights, along, train.other()), free);
                 }
                 let dark = lights_for(cab, along, ByEnd([true; 2]));
-                assert_eq!(dark, TrainLights { head: LampSet::NONE, tail: LampSet::NONE });
+                assert_eq!(
+                    dark,
+                    TrainLights {
+                        head: LampSet::NONE,
+                        tail: LampSet::NONE
+                    }
+                );
             }
         }
     }
@@ -218,7 +265,9 @@ mod tests {
         assert!(shows_head(LampSet::END_BOARDS, LampSet::END_BOARDS));
         let auxiliary = AUXILIARY.with(HEAD_OF_TRAIN);
         assert!(shows_head(auxiliary, AUXILIARY.with(LampSet::HEADLIGHT_UPPER)));
-        let wrong = LampSet::RED_LEFT.with(LampSet::HEADLIGHT_RIGHT).with(LampSet::HEADLIGHT_UPPER);
+        let wrong = LampSet::RED_LEFT
+            .with(LampSet::HEADLIGHT_RIGHT)
+            .with(LampSet::HEADLIGHT_UPPER);
         assert!(shows_head_on_wrong_track(all, wrong) && !shows_head_on_wrong_track(all, HEAD_OF_TRAIN));
         assert!(shows_tail(all, RED_LAMPS) && !shows_tail(all, LampSet::RED_LEFT));
         let boards = all.with(LampSet::END_BOARDS);
@@ -231,10 +280,22 @@ mod tests {
         let id = rig.add_with("engine", |fiz| {
             fiz.lights.presets = vec![
                 LightsPreset::default(),
-                LightsPreset { front: 21, rear: 34, cab_light: None },
+                LightsPreset {
+                    front: 21,
+                    rear: 34,
+                    cab_light: None,
+                },
             ];
-            fiz.lights.dimmer =
-                vec![DimmerPosition { off: true, ..Default::default() }, DimmerPosition { high_beam: true, ..Default::default() }];
+            fiz.lights.dimmer = vec![
+                DimmerPosition {
+                    off: true,
+                    ..Default::default()
+                },
+                DimmerPosition {
+                    high_beam: true,
+                    ..Default::default()
+                },
+            ];
         });
         let vehicle = rig.vehicle_mut(id);
         let definition = vehicle.definition().clone();
@@ -244,9 +305,15 @@ mod tests {
         vehicle.state.electrics.lights.position = CUSTOM_POSITION;
         assert_eq!(selected(&definition, &vehicle.state, custom), custom);
         vehicle.state.electrics.lights.position = 9;
-        assert_eq!(selected(&definition, &vehicle.state, custom), ByEnd([LampSet::NONE; 2]));
+        assert_eq!(
+            selected(&definition, &vehicle.state, custom),
+            ByEnd([LampSet::NONE; 2])
+        );
         vehicle.state.cab.inactive_actions = CabActions::RED_LAMPS;
-        assert_eq!(selected(&definition, &vehicle.state, custom), ByEnd([RED_LAMPS; 2]));
+        assert_eq!(
+            selected(&definition, &vehicle.state, custom),
+            ByEnd([RED_LAMPS; 2])
+        );
 
         // the dimmer puts out the lights at the cab driven from only
         let mut switches = LightSwitches::default();
@@ -266,12 +333,18 @@ mod tests {
         let vehicle = rig.vehicle_mut(id);
         let definition = vehicle.definition().clone();
         assert_eq!(end_of_train(&definition, &vehicle.state, END_OF_TRAIN), RED_LAMPS);
-        assert_eq!(end_of_train(&definition, &vehicle.state, LampSet::END_BOARDS), LampSet::END_BOARDS);
+        assert_eq!(
+            end_of_train(&definition, &vehicle.state, LampSet::END_BOARDS),
+            LampSet::END_BOARDS
+        );
         let engine = rig.add_with("engine", |fiz| fiz.body.power = 2000.0);
         let vehicle = rig.vehicle_mut(engine);
         let definition = vehicle.definition().clone();
         vehicle.state.controllers.direction = 0;
-        assert_eq!(end_of_train(&definition, &vehicle.state, END_OF_TRAIN), LampSet::END_BOARDS);
+        assert_eq!(
+            end_of_train(&definition, &vehicle.state, END_OF_TRAIN),
+            LampSet::END_BOARDS
+        );
         vehicle.state.controllers.direction = 1;
         assert_eq!(end_of_train(&definition, &vehicle.state, END_OF_TRAIN), RED_LAMPS);
     }

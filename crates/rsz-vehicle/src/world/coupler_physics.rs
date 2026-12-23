@@ -20,19 +20,33 @@ const RELEASE: f64 = 500.0;
 impl VehicleWorld {
     /// The trains at the free ends of these vehicles, near enough.
     fn closing_in(&self, train: &BTreeSet<VehicleId>) -> BTreeSet<VehicleId> {
-        let free_ends = train.iter().filter_map(|id| self.fleet.vehicle(*id)).flat_map(|body| {
-            let state = &body.state;
-            End::BOTH.into_iter().filter(|end| !state.couplers[*end].couplings.has(Couplings::COUPLER)).filter_map(
-                |end| state.neighbours[end].filter(|found| found.distance <= REACH).map(|found| found.vehicle),
-            )
-        });
-        free_ends.filter(|other| !train.contains(other)).flat_map(|other| coupled(&self.fleet, other)).collect()
+        let free_ends = train
+            .iter()
+            .filter_map(|id| self.fleet.vehicle(*id))
+            .flat_map(|body| {
+                let state = &body.state;
+                End::BOTH
+                    .into_iter()
+                    .filter(|end| !state.couplers[*end].couplings.has(Couplings::COUPLER))
+                    .filter_map(|end| {
+                        state.neighbours[end]
+                            .filter(|found| found.distance <= REACH)
+                            .map(|found| found.vehicle)
+                    })
+            });
+        free_ends
+            .filter(|other| !train.contains(other))
+            .flat_map(|other| coupled(&self.fleet, other))
+            .collect()
     }
 
     fn are_within(&self, train: &[VehicleId], others: &BTreeSet<VehicleId>, distance: f64) -> bool {
         let place = |id: &VehicleId| self.vehicle(*id).map(|vehicle| vehicle.state.frame.position);
         train.iter().filter_map(place).any(|here| {
-            others.iter().filter_map(place).any(|there| here.distance_squared(there) <= distance * distance)
+            others
+                .iter()
+                .filter_map(place)
+                .any(|there| here.distance_squared(there) <= distance * distance)
         })
     }
 
@@ -41,7 +55,11 @@ impl VehicleWorld {
         if self.fleet.settings().couplers != CouplerModel::Marked {
             return;
         }
-        let watched: BTreeSet<_> = self.watched.iter().flat_map(|id| coupled(&self.fleet, *id)).collect();
+        let watched: BTreeSet<_> = self
+            .watched
+            .iter()
+            .flat_map(|id| coupled(&self.fleet, *id))
+            .collect();
         let covered: BTreeSet<_> = watched.union(&self.closing_in(&watched)).copied().collect();
         let mut checked = BTreeSet::new();
         for id in self.ids() {
@@ -49,7 +67,10 @@ impl VehicleWorld {
                 self.fleet.set_coupler_physics(id, true);
                 continue;
             }
-            let marked = self.fleet.vehicle(id).is_some_and(|body| body.state.body.coupler_physics);
+            let marked = self
+                .fleet
+                .vehicle(id)
+                .is_some_and(|body| body.state.body.coupler_physics);
             if !marked || checked.contains(&id) {
                 continue;
             }

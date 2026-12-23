@@ -32,7 +32,11 @@ pub struct Strength {
 
 impl Default for Strength {
     fn default() -> Self {
-        Self { side: 1.0, up: 1.0, along: 1.0 }
+        Self {
+            side: 1.0,
+            up: 1.0,
+            along: 1.0,
+        }
     }
 }
 
@@ -143,7 +147,11 @@ impl Shake {
         if speed > 0.5 {
             let body = &state.body;
             push += DVec3::new(
-                if sway { 0.0 } else { -body.lateral * dt * 5.0 * strength.side },
+                if sway {
+                    0.0
+                } else {
+                    -body.lateral * dt * 5.0 * strength.side
+                },
                 -body.vertical * dt * strength.up,
                 -body.smooth_acceleration * dt * 1.5 * strength.along,
             );
@@ -194,7 +202,8 @@ fn engine_shake(config: &Shaking, state: &VehicleState, dt: f64) -> f64 {
     if revolutions.abs() <= 0.0 {
         return 0.0;
     }
-    let share = |offset: f32, factor: f32| ((revolutions - f64::from(offset)) * f64::from(factor)).clamp(0.0, 1.0);
+    let share =
+        |offset: f32, factor: f32| ((revolutions - f64::from(offset)) * f64::from(factor)).clamp(0.0, 1.0);
     math::sin(state.traction.crank_angle * 4.0)
         * dt
         * f64::from(engine.scale)
@@ -227,13 +236,20 @@ mod tests {
     #[test]
     fn a_standing_vehicle_is_still() {
         let mut shake = Shake::default();
-        assert_eq!(run(&mut shake, &Shaking::default(), &state(), &Ride::default(), 100), 0.0);
+        assert_eq!(
+            run(&mut shake, &Shaking::default(), &state(), &Ride::default(), 100),
+            0.0
+        );
         assert_eq!(shake, Shake::default());
     }
 
     #[test]
     fn the_spring_does_nothing_near_its_rest_and_pulls_back_past_it() {
-        let config = Shaking { stiffness: 2.0, damping: 0.5, ..Shaking::default() };
+        let config = Shaking {
+            stiffness: 2.0,
+            damping: 0.5,
+            ..Shaking::default()
+        };
         assert_eq!(spring(&config, DVec3::X * 0.01, DVec3::ZERO), DVec3::ZERO);
         // -(0.09 * 2 + 0.01 * 0.5 / 0.1)
         let force = spring(&config, DVec3::ZERO, DVec3::X * 0.1);
@@ -255,11 +271,25 @@ mod tests {
         assert!((push(11.0, &mut state) - full * 0.5).abs() < 1e-9);
         assert_eq!(push(20.0, &mut state), 0.0);
         state.traction.revolutions = 8.0;
-        let config = Shaking { stiffness: 50.0, ..Shaking::default() };
+        let config = Shaking {
+            stiffness: 50.0,
+            ..Shaking::default()
+        };
         let mut outside = Shake::default();
         assert_eq!(run(&mut outside, &config, &state, &Ride::default(), 50), 0.0);
         let mut inside = Shake::default();
-        assert!(run(&mut inside, &config, &state, &Ride { inside: true, ..Ride::default() }, 50) > 0.0);
+        assert!(
+            run(
+                &mut inside,
+                &config,
+                &state,
+                &Ride {
+                    inside: true,
+                    ..Ride::default()
+                },
+                50
+            ) > 0.0
+        );
         assert!(inside.now.offset.x != 0.0 && inside.now.offset.y == 0.0);
     }
 
@@ -269,8 +299,14 @@ mod tests {
         state.body.velocity = 25.0;
         state.body.speed = 90.0;
         state.body.lateral = 0.6;
-        let config = Shaking { stiffness: 50.0, ..Shaking::default() };
-        let mut ride = Ride { left: DVec3::X, ..Ride::default() };
+        let config = Shaking {
+            stiffness: 50.0,
+            ..Shaking::default()
+        };
+        let mut ride = Ride {
+            left: DVec3::X,
+            ..Ride::default()
+        };
         assert!(run(&mut Shake::default(), &config, &state, &ride, 300) > 0.0);
         ride.replaced = (true, true);
         assert_eq!(run(&mut Shake::default(), &config, &state, &ride, 300), 0.0);
@@ -301,10 +337,19 @@ mod tests {
         let mut shake = Shake::default();
         shake.now.offset = DVec3::X;
         assert_eq!(shake.between(0.25).offset, DVec3::X * 0.25);
-        assert_eq!((shake.between(2.0), shake.between(-1.0)), (shake.now, Motion::default()));
+        assert_eq!(
+            (shake.between(2.0), shake.between(-1.0)),
+            (shake.now, Motion::default())
+        );
         shake.calm(0.5);
-        assert_eq!((shake.now.offset, shake.before.offset), (DVec3::X * 0.5, DVec3::X));
-        let motion = Motion { velocity: DVec3::new(20.0, 0.0, -10.0), offset: DVec3::ZERO };
+        assert_eq!(
+            (shake.now.offset, shake.before.offset),
+            (DVec3::X * 0.5, DVec3::X)
+        );
+        let motion = Motion {
+            velocity: DVec3::new(20.0, 0.0, -10.0),
+            offset: DVec3::ZERO,
+        };
         let [roll, pitch] = motion.angles(&Shaking::default());
         assert!((roll - 1.0_f64.atan()).abs() < 1e-6 && (pitch + 1.0_f64.atan()).abs() < 1e-6);
     }

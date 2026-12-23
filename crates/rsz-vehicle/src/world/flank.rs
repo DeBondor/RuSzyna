@@ -49,7 +49,12 @@ impl WorldVehicle {
         // its ends as crushed as those of one off the track: the room a crushed end left is no contact of the bodies
         let crushed = ByEnd(End::BOTH.map(|end| state.couplers[end].crush));
         let height = if made.height > 2.0 { made.height } else { 4.0 };
-        footprint_of(&self.state.frame.body(crushed), made.length, self.body_width(), height)
+        footprint_of(
+            &self.state.frame.body(crushed),
+            made.length,
+            self.body_width(),
+            height,
+        )
     }
 
     fn flank_body(&self, state: &VehicleState, print: Footprint) -> Body {
@@ -57,7 +62,11 @@ impl WorldVehicle {
         Body {
             mass: state.body.mass.total,
             wheel_mass: state.body.mass.total - made.body.rotating_mass,
-            axles: if made.wheels.axles > 0 { made.wheels.axles } else { 4 },
+            axles: if made.wheels.axles > 0 {
+                made.wheels.axles
+            } else {
+                4
+            },
             pivots: made.wheels.bogie_distance,
             print,
             guide: self.state.frame.level_front(),
@@ -68,15 +77,22 @@ impl WorldVehicle {
 
 /// The corners of a body, level.
 fn corners(print: &Footprint) -> [DVec3; 4] {
-    let (along, across) = (print.axis * print.half_length, left_of(print.axis) * print.half_width);
+    let (along, across) = (
+        print.axis * print.half_length,
+        left_of(print.axis) * print.half_width,
+    );
     [along + across, along - across, across - along, -along - across].map(|corner| print.centre + corner)
 }
 
 impl VehicleWorld {
     /// On rails, not off them (`on_rails`).
     fn is_on_rails(&self, id: VehicleId) -> bool {
-        self.vehicle(id).is_some_and(|vehicle| vehicle.state.enabled && vehicle.is_rail())
-            && self.fleet.vehicle(id).is_some_and(|body| !body.state.off_track.active)
+        self.vehicle(id)
+            .is_some_and(|vehicle| vehicle.state.enabled && vehicle.is_rail())
+            && self
+                .fleet
+                .vehicle(id)
+                .is_some_and(|body| !body.state.off_track.active)
     }
 
     /// Coupled to each other, or, with `neighbours`, the ones the search along the track found: their ends meet, not their sides
@@ -85,8 +101,11 @@ impl VehicleWorld {
         let sees = |one: VehicleId, other: VehicleId| {
             self.fleet.vehicle(one).is_some_and(|body| {
                 End::BOTH.iter().any(|end| {
-                    body.state.couplers[*end].coupled.is_some_and(|coupled| coupled.vehicle == other)
-                        || neighbours && body.state.neighbours[*end].is_some_and(|found| found.vehicle == other)
+                    body.state.couplers[*end]
+                        .coupled
+                        .is_some_and(|coupled| coupled.vehicle == other)
+                        || neighbours
+                            && body.state.neighbours[*end].is_some_and(|found| found.vehicle == other)
                 })
             })
         };
@@ -98,7 +117,11 @@ impl VehicleWorld {
     fn flank_pairs(&self, network: &Network) -> Vec<(VehicleId, VehicleId)> {
         let mut pairs = Vec::new();
         for vehicle in self.vehicles() {
-            let moving = |id| self.fleet.vehicle(id).is_some_and(|body| body.state.body.velocity.abs() > MOVING);
+            let moving = |id| {
+                self.fleet
+                    .vehicle(id)
+                    .is_some_and(|body| body.state.body.velocity.abs() > MOVING)
+            };
             if !moving(vehicle.id) || !self.is_on_rails(vehicle.id) {
                 continue;
             }
@@ -108,11 +131,16 @@ impl VehicleWorld {
                     // the way of the switch the vehicle is on: of its track, on the switch of its axle
                     let way = zone.path.unwrap_or(axle.path());
                     let on_switch = network.state(zone.switch).vehicles.iter().filter(|other| {
-                        self.vehicle(**other).is_some_and(|other| other.path_on(zone.switch) != Some(way))
+                        self.vehicle(**other)
+                            .is_some_and(|other| other.path_on(zone.switch) != Some(way))
                     });
                     let beside = self.flank_zones.tracks_of(zone.switch, 1 - (way & 1));
                     let beside = beside.iter().flat_map(|track| &network.state(*track).vehicles);
-                    for other in on_switch.chain(beside).copied().filter(|other| *other != vehicle.id) {
+                    for other in on_switch
+                        .chain(beside)
+                        .copied()
+                        .filter(|other| *other != vehicle.id)
+                    {
                         pairs.push((vehicle.id.min(other), vehicle.id.max(other)));
                     }
                 }
@@ -132,7 +160,10 @@ impl VehicleWorld {
         // else only told, they go through each other as before
         let acting = settings.collisions == CollisionModel::Physical;
         let pairs = self.flank_pairs(network);
-        self.flank_contacts.0.iter_mut().for_each(|touch| touch.seen = false);
+        self.flank_contacts
+            .0
+            .iter_mut()
+            .for_each(|touch| touch.seen = false);
         for (first, second) in pairs {
             self.meet_from_the_side(first, second, time, acting);
         }
@@ -164,7 +195,10 @@ impl VehicleWorld {
         let Some(hit) = collide(&print, &other_print) else {
             return;
         };
-        let (body, other_body) = (one.flank_body(&body.state, print), other.flank_body(&other_body.state, other_print));
+        let (body, other_body) = (
+            one.flank_body(&body.state, print),
+            other.flank_body(&other_body.state, other_print),
+        );
         let response = respond(&hit, &body, &other_body, time);
         let pair = (first.0, second.0);
         let at = match self.flank_contacts.0.iter().position(|touch| touch.pair == pair) {
@@ -179,8 +213,13 @@ impl VehicleWorld {
                     response.first.corner
                 };
                 let (striker, struck) = if strikes { (first, second) } else { (second, first) };
-                self.report.signs.push((striker, Sign::Hit(struck, response.closing)));
-                self.flank_contacts.0.push(Touch { pair, ..Touch::default() });
+                self.report
+                    .signs
+                    .push((striker, Sign::Hit(struck, response.closing)));
+                self.flank_contacts.0.push(Touch {
+                    pair,
+                    ..Touch::default()
+                });
                 self.flank_contacts.0.len() - 1
             }
         };
@@ -188,12 +227,18 @@ impl VehicleWorld {
         if !acting {
             return;
         }
-        for (id, load, mass) in [(first, &response.first, body.mass), (second, &response.second, other_body.mass)] {
+        for (id, load, mass) in [
+            (first, &response.first, body.mass),
+            (second, &response.second, other_body.mass),
+        ] {
             if load.along != 0.0 && mass > 0.0 {
                 self.push(id, load.along * time / mass);
             }
         }
-        for (side, (id, load)) in [(first, &response.first), (second, &response.second)].into_iter().enumerate() {
+        for (side, (id, load)) in [(first, &response.first), (second, &response.second)]
+            .into_iter()
+            .enumerate()
+        {
             let mut climb = self.flank_contacts.0[at].climbed[side];
             self.climb_off(id, &mut climb, load, time);
             self.flank_contacts.0[at].climbed[side] = climb;
@@ -203,7 +248,9 @@ impl VehicleWorld {
     /// A vehicle whose wheels climbed the rail in the contact leaves the rails (`climb_off`).
     fn climb_off(&mut self, id: VehicleId, climb: &mut Climb, load: &Load, time: f64) {
         let settings = self.fleet.settings();
-        let Some(body) = self.fleet.vehicle(id) else { return };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         if body.state.body.damage.has(Damage::DERAILED) || !settings.crash_damage || settings.debug {
             *climb = Climb::default();
             return;
@@ -213,7 +260,7 @@ impl VehicleWorld {
         }
         *climb = Climb::default();
         let mass = body.state.body.mass.total - body.definition().fiz.body.rotating_mass;
-        self.order(
+        self.harm(
             id,
             VehicleCommand::DerailFlank {
                 side: if load.across >= 0.0 { 1 } else { -1 },
@@ -228,7 +275,9 @@ impl VehicleWorld {
     pub fn foul_vehicles(&self) -> Vec<(VehicleId, TrackId, f64)> {
         let mut foul: Vec<(VehicleId, TrackId, f64)> = Vec::new();
         for vehicle in self.vehicles().filter(|vehicle| self.is_on_rails(vehicle.id)) {
-            let Some(body) = self.fleet.vehicle(vehicle.id) else { continue };
+            let Some(body) = self.fleet.vehicle(vehicle.id) else {
+                continue;
+            };
             let corners = corners(&vehicle.body_print(&body.state));
             for axle in vehicle.axles() {
                 let Some(track) = axle.track() else { continue };
@@ -242,7 +291,10 @@ impl VehicleWorld {
                         continue;
                     }
                     let depth = FOUL_ROOM - nearest;
-                    match foul.iter_mut().find(|known| (known.0, known.1) == (vehicle.id, zone.switch)) {
+                    match foul
+                        .iter_mut()
+                        .find(|known| (known.0, known.1) == (vehicle.id, zone.switch))
+                    {
                         Some(known) => known.2 = known.2.max(depth),
                         None => foul.push((vehicle.id, zone.switch, depth)),
                     }

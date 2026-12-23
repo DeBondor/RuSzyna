@@ -19,9 +19,16 @@ fn a_vehicle_stands_where_it_is_put() {
     assert_eq!(vehicle.state.frame.front, DVec3::Z);
     assert!(near_eps(vehicle.end(End::Front).z, 100.0, 0.001));
     assert_eq!(vehicle.track(), scene.network.find("line"));
-    assert_eq!(scene.network.state(vehicle.track().expect("on it")).vehicles, [id]);
+    assert_eq!(
+        scene.network.state(vehicle.track().expect("on it")).vehicles,
+        [id]
+    );
     let half = 0.5 * vehicle.state.axle_distance;
-    assert!(near_eps(vehicle.axles()[0].placement().position.z, middle + half, 0.001));
+    assert!(near_eps(
+        vehicle.axles()[0].placement().position.z,
+        middle + half,
+        0.001
+    ));
     assert_eq!((vehicle.name(), scene.world.find("wagon")), ("wagon", Some(id)));
     // the physics knows it too
     assert_eq!(scene.state(id).body.location, place);
@@ -47,10 +54,26 @@ fn a_vehicle_put_past_the_end_of_a_track_is_on_the_next_one_without_its_events()
     track.events.any = ["standing", "leaving", "leaving"].map(|name| vec![Name::from(name)]);
     let mut scene = Scene::new(&layout);
     let id = scene.put("wagon", "first", 150.0);
-    assert_eq!(scene.world.vehicle(id).expect("there").track(), scene.network.find("second"));
+    assert_eq!(
+        scene.world.vehicle(id).expect("there").track(),
+        scene.network.find("second")
+    );
     // what waits for a vehicle standing there comes with the first frame, but it has gone over nothing
-    let events: Vec<_> = scene.frame().effects.into_iter().filter(|effect| !matches!(effect, Effect::Section { .. })).collect();
-    let standing = |effect: &Effect| matches!(effect, Effect::Event { event: rsz_core::EventId(0), .. });
+    let events: Vec<_> = scene
+        .frame()
+        .effects
+        .into_iter()
+        .filter(|effect| !matches!(effect, Effect::Section { .. }))
+        .collect();
+    let standing = |effect: &Effect| {
+        matches!(
+            effect,
+            Effect::Event {
+                event: rsz_core::EventId(0),
+                ..
+            }
+        )
+    };
     assert!(!events.is_empty() && events.iter().all(standing), "{events:?}");
 }
 
@@ -64,8 +87,11 @@ fn what_has_no_place_is_refused() {
     let nowhere = Placing::new("lost", stock(), track, f64::NAN);
     assert_eq!(place(nowhere), Err(PlacingError::NoPlace("lost".into())));
     // two of one name, and two without any, are there both, each with dice of its own
-    let ids = ["same", "same", "", ""].map(|name| place(Placing::new(name, stock(), track, 50.0)).expect("a place"));
-    let mut names: Vec<_> = ids.map(|id| scene.world.fleet().vehicle(id).expect("there").name().to_owned()).into();
+    let ids = ["same", "same", "", ""]
+        .map(|name| place(Placing::new(name, stock(), track, 50.0)).expect("a place"));
+    let mut names: Vec<_> = ids
+        .map(|id| scene.world.fleet().vehicle(id).expect("there").name().to_owned())
+        .into();
     names.dedup();
     assert_eq!(names.len(), 4);
     assert_eq!(scene.world.find("same"), Some(ids[0]));
@@ -73,22 +99,23 @@ fn what_has_no_place_is_refused() {
 
 /// A trainset of so many wagons on the track `line`.
 fn trainset(offset: f32, count: usize) -> Trainset {
-    let vehicle = |number: usize| {
-        rsz_scenery::Vehicle {
-            node: Node { name: Some(Name::from(format!("wagon{number}").as_str())), ..Node::default() },
-            folder: Name::from("test"),
-            skin: None,
-            definition: Name::from("wagon"),
-            own_track: None,
-            offset: 0.0,
-            turned: false,
-            driver: Name::from("nobody"),
-            coupling: if number + 1 < count { 3 } else { 0 },
-            parameters: None,
-            load: None,
-            destination: None,
-            at: (Name::from("layout.scm"), 1),
-        }
+    let vehicle = |number: usize| rsz_scenery::Vehicle {
+        node: Node {
+            name: Some(Name::from(format!("wagon{number}").as_str())),
+            ..Node::default()
+        },
+        folder: Name::from("test"),
+        skin: None,
+        definition: Name::from("wagon"),
+        own_track: None,
+        offset: 0.0,
+        turned: false,
+        driver: Name::from("nobody"),
+        coupling: if number + 1 < count { 3 } else { 0 },
+        parameters: None,
+        load: None,
+        destination: None,
+        at: (Name::from("layout.scm"), 1),
     };
     Trainset {
         name: Name::from("timetable"),
@@ -105,29 +132,60 @@ fn a_trainset_goes_down_coupled_with_the_mark_of_its_end() {
     let mut set = trainset(200.0, 3);
     set.vehicles[0].driver = Name::from("headdriver");
     set.velocity = 20.0;
-    let placed = scene.world.place_trainset(&mut scene.network, &set, &mut |_| Some(stock()), &mut |_| None);
+    let placed = scene
+        .world
+        .place_trainset(&mut scene.network, &set, &mut |_| Some(stock()), &mut |_| None);
     assert_eq!(placed.errors, []);
-    let [first, second, third] = placed.vehicles[..] else { panic!("{placed:?}") };
+    let [first, second, third] = placed.vehicles[..] else {
+        panic!("{placed:?}")
+    };
     let order = placed.order.expect("it has a driver");
-    assert_eq!((order.driver, &*order.timetable, order.velocity), (first, "timetable", 20.0));
+    assert_eq!(
+        (order.driver, &*order.timetable, order.velocity),
+        (first, "timetable", 20.0)
+    );
     for (id, number) in [(first, 0.5), (second, 1.5), (third, 2.5)] {
-        assert!(near_eps(scene.place(id).z, 200.0 - number * length(), 0.01), "{id:?}");
+        assert!(
+            near_eps(scene.place(id).z, 200.0 - number * length(), 0.01),
+            "{id:?}"
+        );
         assert!(near_eps(scene.state(id).body.velocity, 20.0 / 3.6, 1e-9));
     }
     let coupler = &scene.state(second).couplers;
     // and by what makes a unit of them, as their couplers have it
-    assert_eq!(coupler[End::Front].couplings, Couplings(3).with(Couplings::PERMANENT));
-    assert_eq!(coupler[End::Front].coupled.map(|coupled| coupled.vehicle), Some(first));
-    assert_eq!(coupler[End::Rear].coupled.map(|coupled| coupled.vehicle), Some(third));
+    assert_eq!(
+        coupler[End::Front].couplings,
+        Couplings(3).with(Couplings::PERMANENT)
+    );
+    assert_eq!(
+        coupler[End::Front].coupled.map(|coupled| coupled.vehicle),
+        Some(first)
+    );
+    assert_eq!(
+        coupler[End::Rear].coupled.map(|coupled| coupled.vehicle),
+        Some(third)
+    );
     assert_eq!(scene.state(third).couplers[End::Rear].coupled, None);
     assert!(scene.state(third).electrics.lights.lit[End::Rear] != LampSet::NONE);
     // crews and the ways of the train
     let world = &scene.world;
     assert_eq!(world.next(first, Couplings::COUPLER), Some(second));
     assert_eq!(world.previous(first, Couplings::COUPLER), None);
-    let train: Vec<_> = world.train(second, End::Front, Couplings::COUPLER).into_iter().map(|(id, _)| id).collect();
+    let train: Vec<_> = world
+        .train(second, End::Front, Couplings::COUPLER)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
     assert_eq!(train, [first, second, third]);
-    assert!(world.vehicle(first).expect("there").state.crew.as_ref().is_some_and(|crew| crew.primary && !crew.person));
+    assert!(
+        world
+            .vehicle(first)
+            .expect("there")
+            .state
+            .crew
+            .as_ref()
+            .is_some_and(|crew| crew.primary && !crew.person)
+    );
 }
 
 #[test]
@@ -135,8 +193,12 @@ fn a_reversed_trainset_starts_with_its_tail() {
     let mut scene = Scene::line(500.0);
     let mut set = trainset(100.0, 2);
     set.reversed = true;
-    let placed = scene.world.place_trainset(&mut scene.network, &set, &mut |_| Some(stock()), &mut |_| None);
-    let [first, second] = placed.vehicles[..] else { panic!("{placed:?}") };
+    let placed = scene
+        .world
+        .place_trainset(&mut scene.network, &set, &mut |_| Some(stock()), &mut |_| None);
+    let [first, second] = placed.vehicles[..] else {
+        panic!("{placed:?}")
+    };
     assert!(near_eps(scene.place(first).z, 100.0 + 0.5 * length(), 0.01));
     assert!(near_eps(scene.place(second).z, 100.0 + 1.5 * length(), 0.01));
     assert_eq!(scene.world.next(second, Couplings::COUPLER), Some(first));
@@ -146,15 +208,23 @@ fn a_reversed_trainset_starts_with_its_tail() {
 fn an_unknown_type_leaves_a_gap_out_and_an_unknown_track_the_train() {
     let mut scene = Scene::line(500.0);
     let set = trainset(200.0, 3);
-    let mut known = |vehicle: &rsz_scenery::Vehicle| {
-        (vehicle.node.name.as_deref() != Some("wagon1")).then(stock)
+    let mut known =
+        |vehicle: &rsz_scenery::Vehicle| (vehicle.node.name.as_deref() != Some("wagon1")).then(stock);
+    let placed = scene
+        .world
+        .place_trainset(&mut scene.network, &set, &mut known, &mut |_| None);
+    let [first, third] = placed.vehicles[..] else {
+        panic!("{placed:?}")
     };
-    let placed = scene.world.place_trainset(&mut scene.network, &set, &mut known, &mut |_| None);
-    let [first, third] = placed.vehicles[..] else { panic!("{placed:?}") };
     assert!(scene.world.fleet().are_coupled(first, third));
     let mut elsewhere = trainset(0.0, 1);
     elsewhere.track = Name::from("elsewhere");
-    let placed = scene.world.place_trainset(&mut scene.network, &elsewhere, &mut |_| Some(stock()), &mut |_| None);
+    let placed = scene.world.place_trainset(
+        &mut scene.network,
+        &elsewhere,
+        &mut |_| Some(stock()),
+        &mut |_| None,
+    );
     assert_eq!(placed.errors, [PlacingError::NoTrack("elsewhere".into())]);
 }
 
@@ -163,7 +233,9 @@ fn vehicles_put_into_each_other_are_moved_apart() {
     let mut scene = Scene::line(500.0);
     let first = scene.put("first", "line", 200.0);
     let second = scene.put("second", "line", 200.0 - length() + 2.0);
-    scene.world.attach_next(first, second, Couplings::COUPLER, &mut scene.network);
+    scene
+        .world
+        .attach_next(first, second, Couplings::COUPLER, &mut scene.network);
     let gap = scene.place(first).z - scene.place(second).z - length();
     assert!(gap.abs() < 0.002, "{gap}");
 }
@@ -215,5 +287,9 @@ fn a_whole_train_can_be_put_elsewhere() {
     assert!(near_eps(place.x, 50.0, 1e-9) && near_eps(place.z, 300.0 - 0.5 * length(), 0.001));
     let line = scene.network.find("line").expect("there");
     assert!(scene.network.is_empty(line) && !scene.network.is_empty(other));
-    assert!(!scene.world.move_to(&mut scene.network, id, rsz_core::TrackId(99), 0.0, false));
+    assert!(
+        !scene
+            .world
+            .move_to(&mut scene.network, id, rsz_core::TrackId(99), 0.0, false)
+    );
 }

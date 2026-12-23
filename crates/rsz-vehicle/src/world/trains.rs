@@ -33,7 +33,12 @@ pub(super) fn joined(fleet: &Fleet, id: VehicleId, end: End, by: Couplings) -> O
 }
 
 /// The vehicles from an end of one on, as far as the couplings go, each with the end which looks back.
-pub(super) fn beyond(fleet: &Fleet, id: VehicleId, end: End, by: Couplings) -> impl Iterator<Item = Joint> + '_ {
+pub(super) fn beyond(
+    fleet: &Fleet,
+    id: VehicleId,
+    end: End,
+    by: Couplings,
+) -> impl Iterator<Item = Joint> + '_ {
     let mut next = joined(fleet, id, end, by);
     let mut left = LONGEST;
     std::iter::from_fn(move || {
@@ -131,7 +136,11 @@ impl VehicleWorld {
             .fleet
             .vehicle(id)
             .is_some_and(|vehicle| vehicle.definition().is_multiple_unit());
-        let by = if unit { Couplings::PERMANENT } else { Couplings::CONTROL };
+        let by = if unit {
+            Couplings::PERMANENT
+        } else {
+            Couplings::CONTROL
+        };
         self.find_in_train(id, by, |vehicle| vehicle.definition().power() > 1.0)
             .unwrap_or(id)
     }
@@ -139,17 +148,21 @@ impl VehicleWorld {
     /// The vehicle with the pantographs this one goes by: within the unit first, then over the control cables
     /// (`FindPantographCarrier`).
     pub fn find_pantographs(&self, id: VehicleId) -> Option<VehicleId> {
-        [Couplings::PERMANENT, Couplings::CONTROL].into_iter().find_map(|by| {
-            self.find_in_train(id, by, |vehicle| {
-                let engine = &vehicle.definition().fiz.power.engine;
-                engine.collector().is_some_and(|collector| collector.count > 0)
+        [Couplings::PERMANENT, Couplings::CONTROL]
+            .into_iter()
+            .find_map(|by| {
+                self.find_in_train(id, by, |vehicle| {
+                    let engine = &vehicle.definition().fiz.power.engine;
+                    engine.collector().is_some_and(|collector| collector.count > 0)
+                })
             })
-        })
     }
 
     /// Turns a vehicle in its train: `along` with its front to the head (`DirectionSet`).
     pub fn set_along(&mut self, id: VehicleId, along: bool) {
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         if vehicle.state.along != along {
             vehicle.state.along = along;
             // the platforms of a stop are counted by the way of the train
@@ -183,7 +196,9 @@ impl VehicleWorld {
     /// Whether a vehicle is turned the same way in its train as the one of its driver. A vehicle nobody drives counts as turned the
     /// same way.
     pub fn follows_driver(&self, id: VehicleId) -> bool {
-        let Some(vehicle) = self.vehicle(id) else { return true };
+        let Some(vehicle) = self.vehicle(id) else {
+            return true;
+        };
         vehicle
             .state
             .owner

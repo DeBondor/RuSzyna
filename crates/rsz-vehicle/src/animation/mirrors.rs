@@ -40,7 +40,11 @@ impl Mirror {
         let direction = i8::from(change > 0.0) - i8::from(change < 0.0);
         let sets_off = direction != 0 && direction != self.direction;
         self.direction = direction;
-        sets_off.then_some(if direction > 0 { MirrorMove::Unfolding } else { MirrorMove::Folding })
+        sets_off.then_some(if direction > 0 {
+            MirrorMove::Unfolding
+        } else {
+            MirrorMove::Folding
+        })
     }
 }
 
@@ -55,7 +59,11 @@ pub fn angle(mirrors: &BySide<Mirror>, side: Side, end: End, occupied_cab: i32, 
         End::Front => occupied_cab > 0,
         End::Rear => occupied_cab < 0,
     };
-    if its_cab { (max_angle * mirrors[side].position) as f32 } else { 0.0 }
+    if its_cab {
+        (max_angle * mirrors[side].position) as f32
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -68,15 +76,16 @@ mod tests {
         use MirrorMove::{Folding, Unfolding};
         let mut mirror = Mirror::default();
         let mut follow = |change| mirror.follow(change);
-        assert_eq!([0.0, 0.01, 0.01, 0.0].map(&mut follow), [None, Some(Unfolding), None, None]);
+        assert_eq!(
+            [0.0, 0.01, 0.01, 0.0].map(&mut follow),
+            [None, Some(Unfolding), None, None]
+        );
         assert_eq!([-0.01, -0.01].map(&mut follow), [Some(Folding), None]);
         // turned back on its way, and set off again the same way after a stop
-        assert_eq!([0.01, -0.01, 0.0, -0.01].map(&mut follow), [
-            Some(Unfolding),
-            Some(Folding),
-            None,
-            Some(Folding)
-        ]);
+        assert_eq!(
+            [0.01, -0.01, 0.0, -0.01].map(&mut follow),
+            [Some(Unfolding), Some(Folding), None, Some(Folding)]
+        );
     }
 
     #[test]

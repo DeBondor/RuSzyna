@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Whole vehicles on small layouts.
 
+mod contacts;
+mod kinematic;
+mod network;
 mod placing;
+mod queries;
+mod snapshot;
 mod step;
+mod trains;
+mod wires;
 
 use super::testing::*;
 use super::*;
@@ -15,9 +22,16 @@ use rsz_core::glam::DVec3;
 fn assert_same(one: &WorldSnapshot, other: &WorldSnapshot) {
     if one != other {
         let (one, other) = (format!("{one:?}"), format!("{other:?}"));
-        let same = one.bytes().zip(other.bytes()).take_while(|(one, other)| one == other).count();
+        let same = one
+            .bytes()
+            .zip(other.bytes())
+            .take_while(|(one, other)| one == other)
+            .count();
         let part = |text: &str| {
-            text.char_indices().filter(|(at, _)| (same.saturating_sub(400)..same + 60).contains(at)).map(|(_, c)| c).collect::<String>()
+            text.char_indices()
+                .filter(|(at, _)| (same.saturating_sub(400)..same + 60).contains(at))
+                .map(|(_, c)| c)
+                .collect::<String>()
         };
         panic!("one:   {}\nother: {}", part(&one), part(&other));
     }

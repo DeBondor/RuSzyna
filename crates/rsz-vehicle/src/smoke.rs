@@ -72,7 +72,10 @@ pub struct Exhaust {
 
 /// The look of the smoke by the state of the engine (`ExhaustScales`). What isn't set by it stays as the source has it.
 pub fn exhaust(definition: &VehicleDefinition, state: &VehicleState) -> Exhaust {
-    let mut exhaust = Exhaust { opacity: state.diesel.engine.fill as f32, velocity: 1.0 };
+    let mut exhaust = Exhaust {
+        opacity: state.diesel.engine.fill as f32,
+        velocity: 1.0,
+    };
     if definition.engine() == EngineKind::DieselElectric {
         let turning = state.traction.revolutions;
         exhaust.velocity = if state.diesel.engine.spinning_up {
@@ -93,14 +96,24 @@ mod tests {
 
     use super::*;
 
-    const SOURCE: SpawnRate = SpawnRate { pending: 0.0, rate: 20.0, fidelity: 1.0, limit: 100.0 };
+    const SOURCE: SpawnRate = SpawnRate {
+        pending: 0.0,
+        rate: 20.0,
+        fidelity: 1.0,
+        limit: 100.0,
+    };
     const DT: f64 = 0.1;
 
     fn diesel(rig: &mut Rig, genset: Option<Genset>) -> VehicleId {
         let id = rig.add_with("diesel", |fiz| {
             fiz.control.main_positions = 1;
-            fiz.diesel_electric.positions =
-                vec![GeneratorPosition::default(), GeneratorPosition { rpm: 1500.0, ..Default::default() }];
+            fiz.diesel_electric.positions = vec![
+                GeneratorPosition::default(),
+                GeneratorPosition {
+                    rpm: 1500.0,
+                    ..Default::default()
+                },
+            ];
             fiz.power.genset = genset;
         });
         let state = &mut rig.vehicle_mut(id).state;
@@ -120,7 +133,10 @@ mod tests {
         let mut rig = Rig::new();
         let id = diesel(&mut rig, None);
         let vehicle = rig.vehicle_mut(id);
-        let pending = SpawnRate { pending: 5.0, ..SOURCE };
+        let pending = SpawnRate {
+            pending: 5.0,
+            ..SOURCE
+        };
         let mut check = |change: &dyn Fn(&mut VehicleState)| {
             change(&mut vehicle.state);
             assert!(count(vehicle, true, &SOURCE) >= 1.0);
@@ -153,19 +169,47 @@ mod tests {
         assert!(count(vehicle, true, &SOURCE) > slow);
         // never more than there is room for
         vehicle.state.traction.revolutions = 1e5;
-        assert_eq!(count(vehicle, true, &SpawnRate { pending: 99.0, ..SOURCE }), 100.0);
+        assert_eq!(
+            count(
+                vehicle,
+                true,
+                &SpawnRate {
+                    pending: 99.0,
+                    ..SOURCE
+                }
+            ),
+            100.0
+        );
         // not before it fires
         vehicle.state.diesel.engine.firing_countdown = 0.5;
-        assert_eq!(count(vehicle, true, &SpawnRate { pending: 5.0, ..SOURCE }), 0.0);
+        assert_eq!(
+            count(
+                vehicle,
+                true,
+                &SpawnRate {
+                    pending: 5.0,
+                    ..SOURCE
+                }
+            ),
+            0.0
+        );
     }
 
     #[test]
     fn a_generator_set_puffs_only_while_it_runs() {
         let mut rig = Rig::new();
-        let genset = Genset { power: 520.0, idle_revolutions: 700.0, max_revolutions: 1800.0, ..Genset::default() };
+        let genset = Genset {
+            power: 520.0,
+            idle_revolutions: 700.0,
+            max_revolutions: 1800.0,
+            ..Genset::default()
+        };
         let id = diesel(&mut rig, Some(genset));
         let vehicle = rig.vehicle_mut(id);
-        let pending = SpawnRate { pending: 5.0, ..SOURCE };
+        let pending = SpawnRate {
+            pending: 5.0,
+            ..SOURCE
+        };
         assert_eq!(count(vehicle, true, &pending), 0.0);
         vehicle.state.electrics.genset.cranking = true;
         assert_eq!(count(vehicle, true, &pending), 0.0);
@@ -182,7 +226,13 @@ mod tests {
         let id = diesel(&mut rig, None);
         let vehicle = rig.vehicle_mut(id);
         vehicle.state.diesel.engine.fill = 0.25;
-        assert_eq!(exhaust(vehicle.definition(), &vehicle.state), Exhaust { opacity: 0.25, velocity: 1.0 });
+        assert_eq!(
+            exhaust(vehicle.definition(), &vehicle.state),
+            Exhaust {
+                opacity: 0.25,
+                velocity: 1.0
+            }
+        );
         let id = rig.add_with("electric", |fiz| fiz.engine.kind = EngineKind::DieselElectric);
         let vehicle = rig.vehicle_mut(id);
         vehicle.state.traction.revolutions = 600.0;

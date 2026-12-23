@@ -49,10 +49,14 @@ pub fn zone_reach<S: Step>(
     let mut open = vec![(first, 0.0)];
     while walked.len() < ZONE_WAYS {
         // the nearest first: a way met again further on is walked already
-        let nearest = (0..open.len()).reduce(|best, index| {
-            if open[index].1 < open[best].1 { index } else { best }
-        });
-        let Some((step, start)) = nearest.map(|index| open.remove(index)) else { break };
+        let nearest = (0..open.len()).reduce(
+            |best, index| {
+                if open[index].1 < open[best].1 { index } else { best }
+            },
+        );
+        let Some((step, start)) = nearest.map(|index| open.remove(index)) else {
+            break;
+        };
         let way = (step.track(), step.path());
         let long = length(&step);
         if long.is_nan() || long <= 0.0 || walked.contains(&way) {
@@ -100,9 +104,15 @@ fn next_steps(network: &Network, step: Walk) -> Vec<Walk> {
     let Some(link) = onto(network, step) else {
         return Vec::new();
     };
-    let is_switch = network.track(link.track).is_some_and(|track| track.kind == TrackKind::Switch);
+    let is_switch = network
+        .track(link.track)
+        .is_some_and(|track| track.kind == TrackKind::Switch);
     let forwards = link.end == 0;
-    let along = |path| Walk { track: link.track, path, forwards };
+    let along = |path| Walk {
+        track: link.track,
+        path,
+        forwards,
+    };
     match (is_switch, forwards) {
         (true, true) => vec![along(0), along(1)],
         (true, false) => vec![along(link.path & 1)],
@@ -126,9 +136,14 @@ impl Trace {
     fn of(network: &Network, switch: TrackId, path: u8) -> Self {
         let mut trace = Self::default();
         let mut done = 0.0;
-        let mut step = Walk { track: switch, path, forwards: true };
+        let mut step = Walk {
+            track: switch,
+            path,
+            forwards: true,
+        };
         for _ in 0..TRACE_TRACKS {
-            let Some(segment) = segment(network, step.track, step.path).filter(|way| way.length() > 0.0) else {
+            let Some(segment) = segment(network, step.track, step.path).filter(|way| way.length() > 0.0)
+            else {
                 break;
             };
             trace.sample(segment, step.forwards, done);
@@ -137,7 +152,9 @@ impl Trace {
                 break;
             }
             // over the first way of a switch run onto from its points
-            let Some(next) = next_steps(network, step).first().copied() else { break };
+            let Some(next) = next_steps(network, step).first().copied() else {
+                break;
+            };
             step = next;
         }
         trace
@@ -149,7 +166,8 @@ impl Trace {
         let mut at = if self.points.is_empty() { 0.0 } else { SAMPLE_STEP };
         loop {
             let distance = at.min(length);
-            self.points.push(segment.point_at(if forwards { distance } else { length - distance }));
+            self.points
+                .push(segment.point_at(if forwards { distance } else { length - distance }));
             self.along.push(done + distance);
             if distance >= length || done + distance >= TRACE_LENGTH {
                 return;
@@ -202,7 +220,10 @@ impl FlankZones {
     /// are.
     pub fn new(network: &Network) -> Self {
         let count = network.tracks().len();
-        let mut zones = Self { by_track: vec![Vec::new(); count], switches: vec![None; count] };
+        let mut zones = Self {
+            by_track: vec![Vec::new(); count],
+            switches: vec![None; count],
+        };
         for (index, track) in network.tracks().iter().enumerate() {
             if track.kind != TrackKind::Switch || track.way != Way::Rail || track.paths.len() < 2 {
                 continue;
@@ -212,7 +233,13 @@ impl FlankZones {
             zones.add(switch, Zone { switch, path: None });
             for (path, tracks) in (0..).zip(&ways.tracks) {
                 for on in tracks {
-                    zones.add(*on, Zone { switch, path: Some(path) });
+                    zones.add(
+                        *on,
+                        Zone {
+                            switch,
+                            path: Some(path),
+                        },
+                    );
                 }
             }
             zones.switches[index] = Some(Box::new(ways));
@@ -238,12 +265,14 @@ impl FlankZones {
 
     /// The tracks of the zone of a switch along one of its ways, past the switch.
     pub fn tracks_of(&self, switch: TrackId, path: u8) -> &[TrackId] {
-        self.ways(switch, path).map_or(&[], |(ways, path)| &ways.tracks[path])
+        self.ways(switch, path)
+            .map_or(&[], |(ways, path)| &ways.tracks[path])
     }
 
     /// From the points of a switch along its way to its fouling point \[m\].
     pub fn fouling(&self, switch: TrackId, path: u8) -> f64 {
-        self.ways(switch, path).map_or(0.0, |(ways, path)| ways.fouling[path])
+        self.ways(switch, path)
+            .map_or(0.0, |(ways, path)| ways.fouling[path])
     }
 
     /// From a point to the axis of the way of a switch, from its points up to its fouling point, seen from above \[m\]; very far
@@ -283,7 +312,11 @@ fn ways_of(network: &Network, switch: TrackId) -> Ways {
         // up to the fouling point, and the point past it
         let short = trace.along.iter().take_while(|along| **along < fouling).count();
         ways.axes[path] = trace.points.iter().take(short + 1).copied().collect();
-        let first = Walk { track: switch, path: path as u8, forwards: true };
+        let first = Walk {
+            track: switch,
+            path: path as u8,
+            forwards: true,
+        };
         ways.tracks[path] = zone_reach(
             first,
             fouling + ZONE_MARGIN,
@@ -293,7 +326,11 @@ fn ways_of(network: &Network, switch: TrackId) -> Ways {
         ways.tracks[path].retain(|on| *on != switch);
     }
     // a track on both ways (they meet again) is no zone of either: the vehicles on it are in line
-    let both: Vec<_> = ways.tracks[0].iter().filter(|on| ways.tracks[1].contains(on)).copied().collect();
+    let both: Vec<_> = ways.tracks[0]
+        .iter()
+        .filter(|on| ways.tracks[1].contains(on))
+        .copied()
+        .collect();
     for tracks in &mut ways.tracks {
         tracks.retain(|on| !both.contains(on));
     }
@@ -370,10 +407,20 @@ mod tests {
         let id = |name| network.find(name).expect("the track is there");
         let switch = id("switch");
         // the branch is 3 m away at the frog and goes on 1:10 off the main track: 3.5 m is 5 m on
-        assert!((zones.fouling(switch, 0) - 35.0).abs() < 0.3, "{}", zones.fouling(switch, 0));
+        assert!(
+            (zones.fouling(switch, 0) - 35.0).abs() < 0.3,
+            "{}",
+            zones.fouling(switch, 0)
+        );
         assert_eq!(zones.tracks_of(switch, 0), [id("main"), id("main 2")]);
         assert_eq!(zones.tracks_of(switch, 1), [id("branch")]);
-        assert_eq!(zones.of_track(id("branch")), [Zone { switch, path: Some(1) }]);
+        assert_eq!(
+            zones.of_track(id("branch")),
+            [Zone {
+                switch,
+                path: Some(1)
+            }]
+        );
         assert_eq!(zones.of_track(switch), [Zone { switch, path: None }]);
         assert!(zones.of_track(id("before")).is_empty() && zones.of_track(id("branch 2")).is_empty());
         assert!((zones.clearance(switch, 0, at(2.0, 20.0)) - 2.0).abs() < 1e-6);

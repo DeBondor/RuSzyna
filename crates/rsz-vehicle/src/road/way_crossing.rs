@@ -33,7 +33,11 @@ pub struct Rules {
 
 impl Default for Rules {
     fn default() -> Self {
-        Self { height: 3.0, angle: 0.17, shared_ends: false }
+        Self {
+            height: 3.0,
+            angle: 0.17,
+            shared_ends: false,
+        }
     }
 }
 
@@ -53,7 +57,9 @@ pub struct Overlap {
 /// Along a polyline to each of its points, seen from above \[m\].
 pub fn distances(points: &[DVec3]) -> Vec<f64> {
     let mut along = 0.0;
-    let steps = points.windows(2).map(|ends| (plan(ends[1]) - plan(ends[0])).length());
+    let steps = points
+        .windows(2)
+        .map(|ends| (plan(ends[1]) - plan(ends[0])).length());
     std::iter::once(0.0)
         .take(points.len())
         .chain(steps.map(|step| {
@@ -111,19 +117,31 @@ impl Finder<'_> {
         let reach = self.one.half_width + self.other.half_width;
         let mut open = false;
         for (index, at) in self.one.points.iter().enumerate() {
-            let Nearest { point: foot, distance, segment } = nearest_on(self.other.points, *at);
+            let Nearest {
+                point: foot,
+                distance,
+                segment,
+            } = nearest_on(self.other.points, *at);
             // false too for a place which isn't a number
             if !(distance < reach && (at.y - foot.y).abs() < self.height) {
                 open = false;
                 continue;
             }
-            let foot_along = self.other_along[segment] + (plan(foot) - plan(self.other.points[segment])).length();
+            let foot_along =
+                self.other_along[segment] + (plan(foot) - plan(self.other.points[segment])).length();
             let here = || (0.5 * (*at + foot), self.angle_at(index, segment));
             match runs.last_mut().filter(|_| open) {
                 None => {
                     let (point, angle) = here();
                     let feet = [foot_along; 2];
-                    runs.push(Run { first: index, last: index, feet, nearest: distance, point, angle });
+                    runs.push(Run {
+                        first: index,
+                        last: index,
+                        feet,
+                        nearest: distance,
+                        point,
+                        angle,
+                    });
                 }
                 Some(run) => {
                     run.last = index;
@@ -152,7 +170,9 @@ impl Finder<'_> {
         let meets = |index: usize| {
             let point = plan(self.one.points[index]);
             let ends = [self.other.points.first(), self.other.points.last()];
-            ends.into_iter().flatten().any(|end| (point - plan(*end)).length() < reach)
+            ends.into_iter()
+                .flatten()
+                .any(|end| (point - plan(*end)).length() < reach)
         };
         (run.first == 0 && meets(0)) || (run.last + 1 == self.one.points.len() && meets(run.last))
     }
@@ -173,7 +193,13 @@ pub fn find_overlaps(first: Way<'_>, second: Way<'_>, rules: &Rules) -> Vec<Over
         return Vec::new();
     }
     let [other_along, along] = along;
-    let two = Finder { one: second, along, other: first, other_along, height: rules.height };
+    let two = Finder {
+        one: second,
+        along,
+        other: first,
+        other_along,
+        height: rules.height,
+    };
     let other_runs = two.runs();
     let mut overlaps = Vec::new();
     for run in &runs {
@@ -227,7 +253,14 @@ mod tests {
 
     fn overlaps(first: (&[DVec3], f64), second: (&[DVec3], f64), shared_ends: bool) -> Vec<Overlap> {
         let way = |(points, half_width)| Way { points, half_width };
-        find_overlaps(way(first), way(second), &Rules { shared_ends, ..Rules::default() })
+        find_overlaps(
+            way(first),
+            way(second),
+            &Rules {
+                shared_ends,
+                ..Rules::default()
+            },
+        )
     }
 
     #[test]
@@ -237,7 +270,12 @@ mod tests {
         let found = overlaps((&rails, 1.7), (&road, 3.5), false);
         assert_eq!(found.len(), 1);
         // 5.2 m to each side, rounded out to the points a metre apart
-        for (value, expected) in found[0].first.iter().chain(&found[0].second).zip([44.0, 56.0, 44.0, 56.0]) {
+        for (value, expected) in found[0]
+            .first
+            .iter()
+            .chain(&found[0].second)
+            .zip([44.0, 56.0, 44.0, 56.0])
+        {
             assert!(near(*value, expected), "{found:?}");
         }
         assert!(near(found[0].angle, FRAC_PI_2) && found[0].point.length() < 1e-6);
@@ -245,7 +283,11 @@ mod tests {
         assert!(near(turned[0].first[0], found[0].second[0]));
         // at an acute angle it is longer, by the half widths over the sine
         let angle = PI / 6.0;
-        let road = line(at(-50.0 * math::sin(angle), 0.0, -50.0 * math::cos(angle)), angle, 100);
+        let road = line(
+            at(-50.0 * math::sin(angle), 0.0, -50.0 * math::cos(angle)),
+            angle,
+            100,
+        );
         let found = overlaps((&rails, 1.7), (&road, 3.0), false);
         let reach = (1.7 + 3.0) / math::sin(angle);
         assert!((found[0].first[0] - (50.0 - reach)).abs() <= 1.0);
@@ -315,7 +357,10 @@ mod tests {
 
     #[test]
     fn the_distances_along_a_polyline_are_those_seen_from_above() {
-        assert_eq!(distances(&[DVec3::ZERO, at(3.0, 5.0, 4.0), at(3.0, 0.0, 10.0)]), [0.0, 5.0, 11.0]);
+        assert_eq!(
+            distances(&[DVec3::ZERO, at(3.0, 5.0, 4.0), at(3.0, 0.0, 10.0)]),
+            [0.0, 5.0, 11.0]
+        );
         assert!(distances(&[]).is_empty());
     }
 }

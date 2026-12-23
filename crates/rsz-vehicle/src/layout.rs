@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Small layouts of tracks for the tests.
 
+use rsz_core::EventId;
 use rsz_core::glam::DVec3;
 use rsz_scenery::{Entry, Item, Name, Node, Path, Stretch, TrackKind, Way};
 use rsz_text::{Diagnostics, Location};
-use rsz_core::EventId;
 use rsz_track::{Names, Network, Settings};
 
 /// A scenery being written.
@@ -17,7 +17,10 @@ pub(crate) struct Layout {
 
 impl Names for Layout {
     fn event(&self, name: &str) -> Option<EventId> {
-        self.events.iter().position(|event| *event == name).map(EventId::from)
+        self.events
+            .iter()
+            .position(|event| *event == name)
+            .map(EventId::from)
     }
 }
 
@@ -27,7 +30,14 @@ pub(crate) fn at(x: f64, z: f64) -> DVec3 {
 
 /// A way straight from one point to another.
 pub(crate) fn line(start: DVec3, end: DVec3) -> Path {
-    Path { whole: Stretch { start, end, ..Stretch::default() }, pieces: Vec::new() }
+    Path {
+        whole: Stretch {
+            start,
+            end,
+            ..Stretch::default()
+        },
+        pieces: Vec::new(),
+    }
 }
 
 /// A way with two control points, given as places.
@@ -50,7 +60,10 @@ impl Layout {
 
     pub fn track(&mut self, name: &str, kind: TrackKind, paths: Vec<Path>) -> &mut rsz_scenery::Track {
         self.item(Item::Track(Box::new(rsz_scenery::Track {
-            node: Node { name: Some(Name::from(name)), ..Node::default() },
+            node: Node {
+                name: Some(Name::from(name)),
+                ..Node::default()
+            },
             kind,
             paths,
             width: 1.435,
@@ -85,7 +98,11 @@ impl Layout {
     pub fn build(&self) -> Network {
         let diagnostics = Diagnostics::default();
         let network = Network::new(&self.entries, self, Settings::default(), &diagnostics);
-        let told: Vec<_> = diagnostics.list().iter().map(|told| told.message.clone()).collect();
+        let told: Vec<_> = diagnostics
+            .list()
+            .iter()
+            .map(|told| told.message.clone())
+            .collect();
         assert!(told.is_empty(), "{told:?}");
         network
     }

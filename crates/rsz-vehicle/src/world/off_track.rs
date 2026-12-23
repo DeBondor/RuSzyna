@@ -45,9 +45,15 @@ impl WorldVehicle {
     pub(super) fn end_point(&self, state: &VehicleState, end: End) -> EndPoint {
         let motion = &state.off_track;
         let axis = self.state.frame.level_front();
-        let middle = if motion.active { motion.position } else { self.state.frame.position };
+        let middle = if motion.active {
+            motion.position
+        } else {
+            self.state.frame.position
+        };
         EndPoint {
-            point: middle + DVec3::Y * BUFFER_HEIGHT + axis * (end.sign() * 0.5 * self.stock.definition.length()),
+            point: middle
+                + DVec3::Y * BUFFER_HEIGHT
+                + axis * (end.sign() * 0.5 * self.stock.definition.length()),
             outward: axis * end.sign(),
             roll: if motion.active { motion.tipped() } else { 0.0 },
             crush: state.couplers[end].crush,
@@ -57,7 +63,10 @@ impl WorldVehicle {
     /// The axle which leads while its bogies are on two ways of a switch.
     fn forked_leading_axle(&self, velocity: f64) -> Option<&Follower> {
         let leading = usize::from(velocity < 0.0);
-        self.state.forks.are_bogies_apart(&self.state.axles).then(|| &self.state.axles[leading])
+        self.state
+            .forks
+            .are_bogies_apart(&self.state.axles)
+            .then(|| &self.state.axles[leading])
     }
 
     /// The direction of the track under the vehicle, level, the way its front faces (`track_front`).
@@ -84,10 +93,14 @@ impl WorldVehicle {
             direction: self.track_front(velocity, network),
             ..Formation::default()
         };
-        let half_width = self.axle().track().and_then(|track| network.track(track)).map(|track| {
-            let side = track.look.as_ref().map_or(0.9, |look| look.width);
-            0.5 * f64::from(track.width).abs() + f64::from(side).abs()
-        });
+        let half_width = self
+            .axle()
+            .track()
+            .and_then(|track| network.track(track))
+            .map(|track| {
+                let side = track.look.as_ref().map_or(0.9, |look| look.width);
+                0.5 * f64::from(track.width).abs() + f64::from(side).abs()
+            });
         if let Some(half_width) = half_width {
             // the ballast out of the rails, as wide as the track is drawn
             bed.half_width = keep(half_width, 1.2, 3.5);
@@ -115,7 +128,9 @@ impl WorldVehicle {
             return if acceleration < 0.0 { -outside } else { outside };
         }
         // a straight track: the path under the vehicle as it is, a buckle on it, turns from the rear axle to the front one
-        let turn = front.path_direction(network, 1.0).dot(left_of(rear.path_direction(network, 1.0)));
+        let turn = front
+            .path_direction(network, 1.0)
+            .dot(left_of(rear.path_direction(network, 1.0)));
         // under a tenth of a milliradian it is a straight track; turning left, the outside of the curve is on the right
         if turn.abs() < 1e-4 {
             0
@@ -164,7 +179,10 @@ impl WorldVehicle {
     /// Where the rails are missing under it: a derailer closed, or a track laid without them.
     pub(super) fn track_without_rails(&self, network: &Network) -> Option<TrackId> {
         let damage = |track: TrackId| TrackDamage(network.state(track).damage);
-        if let Some(track) = self.track().filter(|track| damage(*track).has(TrackDamage::NO_RAIL)) {
+        if let Some(track) = self
+            .track()
+            .filter(|track| damage(*track).has(TrackDamage::NO_RAIL))
+        {
             return Some(track);
         }
         self.axles().iter().filter_map(Follower::track).find(|id| {
@@ -230,14 +248,19 @@ impl VehicleWorld {
                     let middle = (triangle[0] + triangle[1] + triangle[2]) / 3.0;
                     (middle.x - position.x).abs().max((middle.z - position.z).abs())
                 };
-                triangles.select_nth_unstable_by(MOST_TRIANGLES, |one, other| distance(one).total_cmp(&distance(other)));
+                triangles.select_nth_unstable_by(MOST_TRIANGLES, |one, other| {
+                    distance(one).total_cmp(&distance(other))
+                });
                 triangles.truncate(MOST_TRIANGLES);
                 own = true;
             }
             // a scenery without ground: level with the top of the ballast
-            (!triangles.is_empty()).then(|| Arc::new(MeshGround::new(&triangles, low, high, MeshGround::CELL)))
+            (!triangles.is_empty())
+                .then(|| Arc::new(MeshGround::new(&triangles, low, high, MeshGround::CELL)))
         });
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         vehicle.terrain = ground;
         vehicle.terrain_gathered = true;
         let sliding = &mut vehicle.state.sliding;
@@ -248,11 +271,21 @@ impl VehicleWorld {
 
     /// Lets go of the ground a vehicle at rest doesn't need any more, but for that under it (`crop_off_track_terrain`).
     fn crop_ground(&mut self, id: VehicleId) {
-        let Some(position) = self.fleet.vehicle(id).map(|body| body.state.off_track.pose.position) else {
+        let Some(position) = self
+            .fleet
+            .vehicle(id)
+            .map(|body| body.state.off_track.pose.position)
+        else {
             return;
         };
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
-        let Some(ground) = vehicle.terrain.as_ref().filter(|_| !vehicle.state.sliding.cropped) else {
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
+        let Some(ground) = vehicle
+            .terrain
+            .as_ref()
+            .filter(|_| !vehicle.state.sliding.cropped)
+        else {
             return;
         };
         let reach = DVec2::splat(0.5 * vehicle.stock.definition.length() + 40.0);
@@ -317,7 +350,9 @@ impl VehicleWorld {
         network: &mut Network,
         terrain: &dyn Terrain,
     ) {
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         vehicle.state.sliding.total += time;
         let sliding = &vehicle.state.sliding;
         // near the edge of the ground gathered, the ground further on; not more than once a second, whatever happens
@@ -327,14 +362,18 @@ impl VehicleWorld {
             at.x - EDGE < low.x || at.x + EDGE > high.x || at.z - EDGE < low.y || at.z + EDGE > high.y
         };
         let edge = look
-            && (vehicle.terrain.as_ref()).is_some_and(|ground| near_edge(ground, vehicle.state.frame.position));
+            && (vehicle.terrain.as_ref())
+                .is_some_and(|ground| near_edge(ground, vehicle.state.frame.position));
         if edge || !vehicle.terrain_gathered {
             self.gather_ground(id, terrain);
         }
         let ends = self.end_forces(id);
         let Some(vehicle) = self.vehicle(id) else { return };
         let ground = vehicle.terrain.clone();
-        let velocity = self.fleet.vehicle(id).map_or(0.0, |body| body.state.body.velocity);
+        let velocity = self
+            .fleet
+            .vehicle(id)
+            .map_or(0.0, |body| body.state.body.velocity);
         let site = Site {
             terrain: ground.as_deref().map(|ground| ground as &dyn Ground),
             ..vehicle.site(velocity, network)
@@ -348,13 +387,21 @@ impl VehicleWorld {
                 // the body turned about against the way it goes: it goes rear first, its speed the other way along it
                 state.body.velocity = -state.body.velocity;
             }
-            (state.body.velocity, state.off_track.pose.position, state.off_track.is_at_rest())
+            (
+                state.body.velocity,
+                state.off_track.pose.position,
+                state.off_track.is_at_rest(),
+            )
         });
-        let Some((velocity, position, at_rest)) = moved else { return };
+        let Some((velocity, position, at_rest)) = moved else {
+            return;
+        };
         // the axles go along the track as far as the vehicle went along it, for the track nearest to it: the vehicles on it find
         // it there, and the events of the track are passed. From where it was the last time, so the moves out of the other bodies
         // between the frames go into the axles too
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         let along = vehicle.track_front(velocity, network);
         let sliding = &mut vehicle.state.sliding;
         sliding.axles += (position - sliding.from).dot(along);
@@ -380,10 +427,16 @@ impl VehicleWorld {
 
     /// Stands the body where its motion on the ground has it (`place_off_track`).
     pub(super) fn place_off_track(&mut self, id: VehicleId) {
-        let Some(pose) = self.fleet.vehicle(id).map(|body| body.state.off_track.pose.clone()) else {
+        let Some(pose) = self
+            .fleet
+            .vehicle(id)
+            .map(|body| body.state.off_track.pose.clone())
+        else {
             return;
         };
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         vehicle.state.before = vehicle.state.frame.position;
         vehicle.state.frame = Frame::on_ground(&pose);
         vehicle.state.on_ground = true;
@@ -398,7 +451,10 @@ impl VehicleWorld {
             if compression == 0.0 {
                 return None;
             }
-            let (other, other_body) = (self.vehicle(neighbour.vehicle)?, self.fleet.vehicle(neighbour.vehicle)?);
+            let (other, other_body) = (
+                self.vehicle(neighbour.vehicle)?,
+                self.fleet.vehicle(neighbour.vehicle)?,
+            );
             let meeting = meet(
                 &vehicle.end_point(&body.state, end),
                 &other.end_point(&other_body.state, neighbour.end),
@@ -412,7 +468,9 @@ impl VehicleWorld {
     fn pull_neighbours(&mut self, id: VehicleId, time: f64) {
         for end in End::BOTH {
             let pull = self.pull_at(id, end);
-            let Some(vehicle) = self.vehicle_mut(id) else { return };
+            let Some(vehicle) = self.vehicle_mut(id) else {
+                return;
+            };
             let climbed = &mut vehicle.state.sliding.pulled[end];
             let Some(pull) = pull else {
                 climbed.reset();
@@ -423,7 +481,7 @@ impl VehicleWorld {
                 continue;
             }
             climbed.reset();
-            self.order(
+            self.harm(
                 pull.vehicle,
                 VehicleCommand::PullOff {
                     side: pull.side,
@@ -442,7 +500,10 @@ impl VehicleWorld {
             return None;
         }
         let neighbour = body.state.neighbours[end]?;
-        let (other, other_body) = (self.vehicle(neighbour.vehicle)?, self.fleet.vehicle(neighbour.vehicle)?);
+        let (other, other_body) = (
+            self.vehicle(neighbour.vehicle)?,
+            self.fleet.vehicle(neighbour.vehicle)?,
+        );
         let state = &other_body.state;
         if state.off_track.active || state.body.damage.has(Damage::DERAILED) {
             return None;
@@ -450,7 +511,10 @@ impl VehicleWorld {
         // the coupling pulls the end of the other vehicle towards the beam of this one, the buffers push it along the bisector of
         // the bend between them: at an angle to its axis, the part across it on its leading wheels
         let compression = compression_of(state, neighbour.end);
-        let meeting = meet(&other.end_point(state, neighbour.end), &vehicle.end_point(&body.state, end));
+        let meeting = meet(
+            &other.end_point(state, neighbour.end),
+            &vehicle.end_point(&body.state, end),
+        );
         let force = force_on(&meeting, compression).force;
         let axis = other.state.frame.level_front();
         let across = force.dot(left_of(axis));
@@ -519,11 +583,21 @@ fn new_derailment(vehicle: &WorldVehicle, state: &VehicleState, network: &Networ
     {
         track = Some(before.track);
     }
-    let name = track.and_then(|track| network.track(track)).and_then(|track| track.name.as_ref());
+    let name = track
+        .and_then(|track| network.track(track))
+        .and_then(|track| track.name.as_ref());
     Notice {
         vehicle: vehicle.name.clone(),
-        reason: if known { state.derailment.reason } else { Reason::Other },
+        reason: if known {
+            state.derailment.reason
+        } else {
+            Reason::Other
+        },
         track: name.map(ToString::to_string).unwrap_or_default(),
-        velocity: if known { state.derailment.speed } else { state.body.velocity.abs() * 3.6 },
+        velocity: if known {
+            state.derailment.speed
+        } else {
+            state.body.velocity.abs() * 3.6
+        },
     }
 }

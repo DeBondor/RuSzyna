@@ -24,7 +24,11 @@ pub struct WheelAngles {
 /// A turn in so many seconds of a wheel which rolls \[deg\].
 fn rolled(speed: f64, dt: f64, diameter: f32) -> f64 {
     let diameter = f64::from(diameter);
-    if diameter > 0.0 { 360.0 / PI * speed * dt / diameter } else { 0.0 }
+    if diameter > 0.0 {
+        360.0 / PI * speed * dt / diameter
+    } else {
+        0.0
+    }
 }
 
 impl WheelAngles {
@@ -73,22 +77,40 @@ mod tests {
         let mut angles = WheelAngles::default();
         // a quarter of the way round of the leading ones, half of that of the trailing ones; the driving ones slip
         angles.turn(&wheels, 0.25 * PI, 2.1, 1.0);
-        assert!(near(angles.leading, 90.0) && near(angles.trailing, 180.0) && near_eps(angles.driving, 36.0, 1e-9));
+        assert!(
+            near(angles.leading, 90.0)
+                && near(angles.trailing, 180.0)
+                && near_eps(angles.driving, 36.0, 1e-9)
+        );
         angles.turn(&wheels, -0.5 * PI, -0.2, 1.0);
         assert!(near(angles.leading, 270.0) && near(angles.of(WheelKind::Leading), 270.0));
         assert!(near_eps(angles.of(WheelKind::Driving), 324.0, 1e-9));
-        let broken = rsz_vehicle_def::fiz::Wheels { leading_diameter: 0.0, ..wheels };
+        let broken = rsz_vehicle_def::fiz::Wheels {
+            leading_diameter: 0.0,
+            ..wheels
+        };
         angles.turn(&broken, 1.0, 0.0, 1.0);
         assert!(near(angles.leading, 270.0));
     }
 
     #[test]
     fn a_lever_goes_to_and_fro_with_the_crank() {
-        let lever = SlottedLever { name: "lever".into(), axle: 0, crank: [0.1, 0.0], pin: [0.5, 0.0] };
+        let lever = SlottedLever {
+            name: "lever".into(),
+            axle: 0,
+            crank: [0.1, 0.0],
+            pin: [0.5, 0.0],
+        };
         assert_eq!(slotted_lever_angle(&lever, 0.0), 0.0);
         // a quarter of a turn on the pin is 0.4 m up and 0.1 m forward of the axis of the lever
-        assert!(near(slotted_lever_angle(&lever, 90.0), 0.25f64.atan().to_degrees()));
+        assert!(near(
+            slotted_lever_angle(&lever, 90.0),
+            0.25f64.atan().to_degrees()
+        ));
         assert!(near_eps(slotted_lever_angle(&lever, 180.0), 0.0, 1e-9));
-        assert!(near(slotted_lever_angle(&lever, 270.0), -slotted_lever_angle(&lever, 90.0)));
+        assert!(near(
+            slotted_lever_angle(&lever, 270.0),
+            -slotted_lever_angle(&lever, 90.0)
+        ));
     }
 }

@@ -30,7 +30,10 @@ pub struct Platforms {
 impl Platforms {
     /// By the number the timetables and the scripts give: 1 left, 2 right, 3 both.
     pub fn from_number(number: i32) -> Self {
-        Self { left: number & 1 != 0, right: number & 2 != 0 }
+        Self {
+            left: number & 1 != 0,
+            right: number & 2 != 0,
+        }
     }
 
     /// There is none.
@@ -40,7 +43,11 @@ impl Platforms {
 
     /// Whether there is one at a side of a vehicle, which stands along its train (its front ahead) or turned round in it.
     pub fn at(self, side: Side, along: bool) -> bool {
-        if (side == Side::Left) == along { self.left } else { self.right }
+        if (side == Side::Left) == along {
+            self.left
+        } else {
+            self.right
+        }
     }
 
     /// How fast the exchange is with all the doors open: twice as fast on two sides.
@@ -92,7 +99,12 @@ impl Exchange {
         let load = &definition.fiz.load;
         let one_side = self.unload / load.unloading_speed + self.load / load.loading_speed;
         let speed = self.speed(state, along);
-        one_side / if speed > 0.0 { speed } else { self.platforms.nominal_speed() }
+        one_side
+            / if speed > 0.0 {
+                speed
+            } else {
+                self.platforms.nominal_speed()
+            }
     }
 
     /// Goes on with the exchange of a vehicle for so many seconds: opens its doors at the platforms, takes the load out and then
@@ -120,8 +132,18 @@ impl Exchange {
         if self.is_over() {
             do_command(fleet, id, VehicleCommand::FinishLoadExchange);
             close_doors(fleet, id);
-            if fleet.vehicle(id).is_some_and(|vehicle| vehicle.state.load.amount == 0.0) {
-                do_command(fleet, id, VehicleCommand::AssignLoad { name: String::new(), amount: 0.0 });
+            if fleet
+                .vehicle(id)
+                .is_some_and(|vehicle| vehicle.state.load.amount == 0.0)
+            {
+                do_command(
+                    fleet,
+                    id,
+                    VehicleCommand::AssignLoad {
+                        name: String::new(),
+                        amount: 0.0,
+                    },
+                );
             }
         }
     }
@@ -133,7 +155,15 @@ impl Exchange {
                 !(door.open || door.opening)
             };
             if self.platforms.at(side, along) && fleet.vehicle(id).is_some_and(shut) {
-                do_command(fleet, id, VehicleCommand::OperateDoors { side, open: true, scope: Scope::Local });
+                do_command(
+                    fleet,
+                    id,
+                    VehicleCommand::OperateDoors {
+                        side,
+                        open: true,
+                        scope: Scope::Local,
+                    },
+                );
             }
         }
     }
@@ -153,7 +183,9 @@ impl Exchange {
         // what is to come out does so first; no more comes in than there is room for
         if self.unload < NOTHING {
             let load = fleet.vehicle(id).map(|vehicle| &vehicle.state.load);
-            self.load = self.load.min(load.map_or(0.0, |load| load.capacity - load.amount));
+            self.load = self
+                .load
+                .min(load.map_or(0.0, |load| load.capacity - load.amount));
             while self.load > NOTHING && self.time >= 1.0 {
                 self.time -= 1.0;
                 let amount = self.load.min(into);
@@ -171,7 +203,9 @@ fn do_command(fleet: &mut Fleet, id: VehicleId, command: VehicleCommand) {
 
 /// The passengers close the doors after them, those which can also be closed from the cab less often.
 fn close_doors(fleet: &mut Fleet, id: VehicleId) {
-    let Some(vehicle) = fleet.vehicle_mut(id) else { return };
+    let Some(vehicle) = fleet.vehicle_mut(id) else {
+        return;
+    };
     let likely = match vehicle.definition().fiz.doors.close_control {
         DoorControl::Passenger => 0.75,
         DoorControl::Mixed => 0.50,
@@ -179,7 +213,15 @@ fn close_doors(fleet: &mut Fleet, id: VehicleId) {
     };
     if vehicle.state.body.speed > STANDING || vehicle.state.rng.unit() < likely {
         for side in [Side::Left, Side::Right] {
-            do_command(fleet, id, VehicleCommand::OperateDoors { side, open: false, scope: Scope::Local });
+            do_command(
+                fleet,
+                id,
+                VehicleCommand::OperateDoors {
+                    side,
+                    open: false,
+                    scope: Scope::Local,
+                },
+            );
         }
     }
 }
@@ -215,16 +257,27 @@ impl Stop {
 /// The passengers of a vehicle get out and in at a stop: how many is drawn. Returns how long it takes \[s\]; 0 for a vehicle
 /// which takes no part.
 pub fn arrive(fleet: &mut Fleet, id: VehicleId, exchange: &mut Exchange, along: bool, stop: Stop) -> f32 {
-    let Some(vehicle) = fleet.vehicle_mut(id) else { return 0.0 };
+    let Some(vehicle) = fleet.vehicle_mut(id) else {
+        return 0.0;
+    };
     if vehicle.definition().fiz.doors.range == 0.0 {
         return 0.0;
     }
     if vehicle.state.load.kind.is_none() {
         // an empty one takes passengers, if it can
         vehicle.state.load.amount = 0.0;
-        do_command(fleet, id, VehicleCommand::AssignLoad { name: PASSENGERS.into(), amount: 0.0 });
+        do_command(
+            fleet,
+            id,
+            VehicleCommand::AssignLoad {
+                name: PASSENGERS.into(),
+                amount: 0.0,
+            },
+        );
     }
-    let Some(vehicle) = fleet.vehicle_mut(id) else { return 0.0 };
+    let Some(vehicle) = fleet.vehicle_mut(id) else {
+        return 0.0;
+    };
     let load = &vehicle.state.load;
     if load.kind.as_ref().is_none_or(|kind| kind.name != PASSENGERS) {
         return 0.0;
@@ -241,7 +294,12 @@ pub fn arrive(fleet: &mut Fleet, id: VehicleId, exchange: &mut Exchange, along: 
         amount.min(draw())
     }
     .trunc();
-    let mut into = if everybody_out || stop.maintenance { 0.0 } else { draw() }.trunc();
+    let mut into = if everybody_out || stop.maintenance {
+        0.0
+    } else {
+        draw()
+    }
+    .trunc();
     if stop.first {
         // more people at the first station
         into *= 2.0;
@@ -257,7 +315,11 @@ pub fn arrive(fleet: &mut Fleet, id: VehicleId, exchange: &mut Exchange, along: 
 pub fn offset(state: &VehicleState) -> f32 {
     let load = &state.load;
     let lowest = load.kind.as_ref().map_or(0.0, |kind| kind.min_offset);
-    let share = if load.capacity == 0.0 { 0.0 } else { load.amount / load.capacity };
+    let share = if load.capacity == 0.0 {
+        0.0
+    } else {
+        load.amount / load.capacity
+    };
     lowest * (1.0 - share.clamp(0.0, 1.0))
 }
 
@@ -268,11 +330,20 @@ mod tests {
 
     use super::*;
 
-    const LEFT: Platforms = Platforms { left: true, right: false };
-    const BOTH: Platforms = Platforms { left: true, right: true };
+    const LEFT: Platforms = Platforms {
+        left: true,
+        right: false,
+    };
+    const BOTH: Platforms = Platforms {
+        left: true,
+        right: true,
+    };
 
     fn coach(fiz: &mut FizDef) {
-        fiz.load.accepted = vec![AcceptedLoad { name: PASSENGERS.into(), min_offset: 0.0 }];
+        fiz.load.accepted = vec![AcceptedLoad {
+            name: PASSENGERS.into(),
+            min_offset: 0.0,
+        }];
         fiz.load.max = 80.0;
         fiz.load.loading_speed = 2.0;
         fiz.load.unloading_speed = 4.0;
@@ -287,7 +358,10 @@ mod tests {
     fn coach_with(amount: f32) -> (Rig, VehicleId) {
         let mut rig = Rig::new();
         let id = rig.add_with("coach", coach);
-        let command = VehicleCommand::AssignLoad { name: PASSENGERS.into(), amount };
+        let command = VehicleCommand::AssignLoad {
+            name: PASSENGERS.into(),
+            amount,
+        };
         assert_eq!(rig.fleet.command(id, command), Ok(true));
         (rig, id)
     }
@@ -320,7 +394,10 @@ mod tests {
         exchange.add(40.0, 30.0, LEFT);
         let vehicle = rig.fleet.vehicle(id).expect("there");
         // 40 out at 4 a second, 30 in at 2 a second, one side
-        assert_eq!(exchange.time_left(vehicle.definition(), &vehicle.state, true), 25.0);
+        assert_eq!(
+            exchange.time_left(vehicle.definition(), &vehicle.state, true),
+            25.0
+        );
         let mut fewest = f32::MAX;
         let mut opened = [false; 2];
         let mut time = 0.0;
@@ -337,7 +414,12 @@ mod tests {
         assert_eq!(opened, [true, false]);
         // the time to open the doors comes on top
         assert!((25.0..29.0).contains(&time), "{time}");
-        assert!(rig.state(id).load.exchange.has(rsz_physics::types::LoadExchange::FINISHED));
+        assert!(
+            rig.state(id)
+                .load
+                .exchange
+                .has(rsz_physics::types::LoadExchange::FINISHED)
+        );
     }
 
     #[test]
@@ -361,7 +443,10 @@ mod tests {
         assert_eq!(rig.state(id).load.amount, 80.0);
         exchange.add(80.0, 0.0, LEFT);
         exchange_over(&mut rig, id, &mut exchange, true, 60.0);
-        assert_eq!((rig.state(id).load.amount, rig.state(id).load.kind.clone()), (0.0, None));
+        assert_eq!(
+            (rig.state(id).load.amount, rig.state(id).load.kind.clone()),
+            (0.0, None)
+        );
     }
 
     #[test]
@@ -408,13 +493,23 @@ mod tests {
         let mut rig = Rig::new();
         let wagon = rig.wagon("wagon");
         let mut exchange = Exchange::default();
-        let stop = Stop { first: true, platforms: BOTH, ..Stop::default() };
+        let stop = Stop {
+            first: true,
+            platforms: BOTH,
+            ..Stop::default()
+        };
         assert_eq!(arrive(&mut rig.fleet, wagon, &mut exchange, true, stop), 0.0);
         let coal = rig.add_with("coal", |fiz| {
             coach(fiz);
-            fiz.load.accepted.push(AcceptedLoad { name: "coal".into(), min_offset: -1.5 });
+            fiz.load.accepted.push(AcceptedLoad {
+                name: "coal".into(),
+                min_offset: -1.5,
+            });
         });
-        let command = VehicleCommand::AssignLoad { name: "coal".into(), amount: 20.0 };
+        let command = VehicleCommand::AssignLoad {
+            name: "coal".into(),
+            amount: 20.0,
+        };
         assert_eq!(rig.fleet.command(coal, command), Ok(true));
         assert_eq!(arrive(&mut rig.fleet, coal, &mut exchange, true, stop), 0.0);
         assert!(exchange.is_over());

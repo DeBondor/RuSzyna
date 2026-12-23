@@ -23,7 +23,11 @@ enum Setting {
 }
 
 /// The endings of the submodels of the states, in the order of [`Fitting::submodels`].
-const ENDINGS: [(&str, Setting); 3] = [("_on", Setting::On), ("_off", Setting::Off), ("_xon", Setting::Crossed)];
+const ENDINGS: [(&str, Setting); 3] = [
+    ("_on", Setting::On),
+    ("_off", Setting::Off),
+    ("_xon", Setting::Crossed),
+];
 
 /// What a fitting is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +54,9 @@ enum Part {
     Shutters(bool),
 }
 
-use Part::{Boards, BrakeHose, ControlCable, Coupler, Driver, Gangway, Headlight, HighBeam, MainHose, Marker, Markers};
+use Part::{
+    Boards, BrakeHose, ControlCable, Coupler, Driver, Gangway, Headlight, HighBeam, MainHose, Marker, Markers,
+};
 use Part::{Outside, Shutters};
 
 const LEFT: LampSet = LampSet::HEADLIGHT_LEFT;
@@ -114,12 +120,19 @@ struct Fitting {
 
 impl Fitting {
     fn has(&self, setting: Setting) -> bool {
-        ENDINGS.iter().zip(&self.submodels).any(|((_, of), found)| *of == setting && found.is_some())
+        ENDINGS
+            .iter()
+            .zip(&self.submodels)
+            .any(|((_, of), found)| *of == setting && found.is_some())
     }
 
     /// Crossed, or another state where the model has no such submodel.
     fn crossed_or(&self, otherwise: Setting) -> Setting {
-        if self.has(Setting::Crossed) { Setting::Crossed } else { otherwise }
+        if self.has(Setting::Crossed) {
+            Setting::Crossed
+        } else {
+            otherwise
+        }
     }
 }
 
@@ -143,7 +156,9 @@ fn joined_hose(own: Hoses, other: Hoses, first_shows: bool) -> Option<(bool, Set
         (Hoses::Second, Hoses::Second) => (second, Setting::Crossed),
         // all four of them straight
         (Hoses::Both, Hoses::Both) if first_shows => (first, Setting::On),
-        (Hoses::Both, Hoses::Both) | (Hoses::Both, Hoses::First) | (Hoses::Second, _) => (second, Setting::On),
+        (Hoses::Both, Hoses::Both) | (Hoses::Both, Hoses::First) | (Hoses::Second, _) => {
+            (second, Setting::On)
+        }
         (Hoses::Both | Hoses::First, _) => (first, Setting::On),
         (Hoses::None, _) => return None,
     })
@@ -189,7 +204,11 @@ impl Look {
     pub fn find(main: &Model, interior: Option<&Model>) -> Self {
         let mut look = Self::default();
         for (name, part) in FITTINGS {
-            let model = if matches!(part, Driver(_)) { interior } else { Some(main) };
+            let model = if matches!(part, Driver(_)) {
+                interior
+            } else {
+                Some(main)
+            };
             let Some(model) = model else { continue };
             let submodels = ENDINGS.map(|(ending, _)| model.find(&format!("{name}{ending}")).map(Some));
             look.add(name, part, submodels);
@@ -215,7 +234,11 @@ impl Look {
             submodels[2] = None;
         }
         if submodels.iter().any(Option::is_some) {
-            self.fittings.push(Fitting { name, part, submodels });
+            self.fittings.push(Fitting {
+                name,
+                part,
+                submodels,
+            });
         }
     }
 
@@ -235,18 +258,26 @@ impl Look {
     /// The lamps and boards an end has (`iInventory`).
     pub fn lamps(&self, end: End) -> LampSet {
         let single = [LampSet::RED_LEFT, LampSet::RED_RIGHT].map(|lamp| (Marker(end, lamp), lamp));
-        let head = [LEFT, UPPER, RIGHT, LampSet::AUXILIARY_LEFT, LampSet::AUXILIARY_RIGHT];
+        let head = [
+            LEFT,
+            UPPER,
+            RIGHT,
+            LampSet::AUXILIARY_LEFT,
+            LampSet::AUXILIARY_RIGHT,
+        ];
         let head = head.map(|lamp| (Headlight(end, lamp), lamp));
         let high = [(LEFT, LampSet::HIGH_BEAM_LEFT), (RIGHT, LampSet::HIGH_BEAM_RIGHT)];
         let high = high.map(|(side, lamp)| (HighBeam(end, side), lamp));
         let other = [(Markers(end), RED), (Boards(end), LampSet::END_BOARDS)];
         let all = single.into_iter().chain(head).chain(high).chain(other);
-        all.filter(|(part, _)| self.can_light(*part)).fold(LampSet::NONE, |set, (_, lamp)| set.with(lamp))
+        all.filter(|(part, _)| self.can_light(*part))
+            .fold(LampSet::NONE, |set, (_, lamp)| set.with(lamp))
     }
 
     fn hoses(&self, part: impl Fn(bool) -> Part) -> Hoses {
         let hangs = |second| {
-            self.get(part(second)).is_some_and(|hose| hose.has(Setting::On) || hose.has(Setting::Crossed))
+            self.get(part(second))
+                .is_some_and(|hose| hose.has(Setting::On) || hose.has(Setting::Crossed))
         };
         match (hangs(false), hangs(true)) {
             (true, true) => Hoses::Both,
@@ -256,9 +287,17 @@ impl Look {
         }
     }
 
-    fn hose(&self, end: End, second: bool, part: impl Fn(End, bool) -> Part, view: &View<'_>, first: bool) -> Setting {
+    fn hose(
+        &self,
+        end: End,
+        second: bool,
+        part: impl Fn(End, bool) -> Part,
+        view: &View<'_>,
+        first: bool,
+    ) -> Setting {
         let own = self.hoses(|second| part(end, second));
-        let other = view.joined[end].map_or(Hoses::None, |(look, end)| look.hoses(|second| part(end, second)));
+        let other =
+            view.joined[end].map_or(Hoses::None, |(look, end)| look.hoses(|second| part(end, second)));
         match joined_hose(own, other, first) {
             Some((which, setting)) if which == second => setting,
             _ => Setting::Off,
@@ -275,7 +314,11 @@ impl Look {
         let on = |on: bool| if on { Setting::On } else { Setting::Off };
         let joined = |end: End, by: Couplings| state.couplers[end].couplings.has(by);
         // of two joined vehicles the one put down first shows what they share
-        let is_first = |end: End| state.couplers[end].coupled.is_none_or(|coupled| view.id < coupled.vehicle);
+        let is_first = |end: End| {
+            state.couplers[end]
+                .coupled
+                .is_none_or(|coupled| view.id < coupled.vehicle)
+        };
         let lit = |end: End| state.electrics.lights.lit[end];
         let powered = lights::are_powered(state);
         let head = |end: End| powered && !view.switches.off[end];
@@ -286,7 +329,11 @@ impl Look {
         };
         Some(match fitting.part {
             Coupler(end) if joined(end, Couplings::COUPLER) => {
-                if is_first(end) { Setting::On } else { fitting.crossed_or(Setting::Off) }
+                if is_first(end) {
+                    Setting::On
+                } else {
+                    fitting.crossed_or(Setting::Off)
+                }
             }
             Coupler(end) if state.couplers[end].adapter.is_some() => fitting.crossed_or(Setting::Off),
             Coupler(_) => Setting::Off,
@@ -317,7 +364,10 @@ impl Look {
             Shutters(auxiliary) => {
                 let heat = &definition.fiz.diesel.heat;
                 let (fitted, open) = if auxiliary {
-                    (heat.auxiliary_water.shutters, state.diesel.heat.auxiliary_shutters)
+                    (
+                        heat.auxiliary_water.shutters,
+                        state.diesel.heat.auxiliary_shutters,
+                    )
                 } else {
                     (heat.water.shutters, state.diesel.heat.shutters)
                 };
@@ -334,7 +384,9 @@ impl Look {
     pub fn shown(&self, definition: &VehicleDefinition, state: &VehicleState, view: &View<'_>) -> Vec<Shown> {
         let mut all = Vec::with_capacity(2 * self.fittings.len());
         for fitting in &self.fittings {
-            let Some(now) = self.setting(fitting, definition, state, view) else { continue };
+            let Some(now) = self.setting(fitting, definition, state, view) else {
+                continue;
+            };
             for ((ending, setting), submodel) in ENDINGS.iter().zip(&fitting.submodels) {
                 let Some(submodel) = submodel else { continue };
                 all.push(Shown {
@@ -352,8 +404,8 @@ impl Look {
 #[cfg(test)]
 mod tests {
     use rsz_core::glam::Mat4;
-    use rsz_model::{Kind, Submodel};
     use rsz_dynamics::coupler::CouplerType;
+    use rsz_model::{Kind, Submodel};
     use rsz_physics::couplers::state::{Adapter, Coupled};
     use rsz_physics::rig::Rig;
 
@@ -380,7 +432,11 @@ mod tests {
             let mut rig = Rig::new();
             let id = rig.wagon("wagon");
             rig.vehicle_mut(id).state.electrics.low_voltage.power_24v = true;
-            Self { rig, id, switches: LightSwitches::default() }
+            Self {
+                rig,
+                id,
+                switches: LightSwitches::default(),
+            }
         }
 
         fn state(&mut self) -> &mut VehicleState {
@@ -390,14 +446,27 @@ mod tests {
         /// The names of what is seen.
         fn seen(&self, look: &Look, joined: ByEnd<Option<(&Look, End)>>) -> Vec<String> {
             let vehicle = self.rig.fleet.vehicle(self.id).expect("it was put down");
-            let view = View { id: self.id, switches: &self.switches, joined, from_cab: false, driver: 0 };
+            let view = View {
+                id: self.id,
+                switches: &self.switches,
+                joined,
+                from_cab: false,
+                driver: 0,
+            };
             let shown = look.shown(vehicle.definition(), &vehicle.state, &view);
-            shown.into_iter().filter(|part| part.visible).map(|part| part.name).collect()
+            shown
+                .into_iter()
+                .filter(|part| part.visible)
+                .map(|part| part.name)
+                .collect()
         }
 
         fn join(&mut self, end: End, other: usize, couplings: Couplings) {
             let coupler = &mut self.state().couplers[end];
-            coupler.coupled = Some(Coupled { vehicle: VehicleId::from(other), end: End::Front });
+            coupler.coupled = Some(Coupled {
+                vehicle: VehicleId::from(other),
+                end: End::Front,
+            });
             coupler.couplings = couplings;
         }
     }
@@ -423,7 +492,11 @@ mod tests {
         // an adapter without anybody at it shows as the other half too
         let coupler = &mut scene.state().couplers[End::Rear];
         coupler.couplings = Couplings(0);
-        coupler.adapter = Some(Adapter { kind: CouplerType::Screw, length: 0.1, height: 1.0 });
+        coupler.adapter = Some(Adapter {
+            kind: CouplerType::Screw,
+            length: 0.1,
+            height: 1.0,
+        });
         assert_eq!(scene.seen(&look, ALONE), ["coupler2_xon"]);
     }
 
@@ -446,7 +519,10 @@ mod tests {
             assert_eq!(joined_hose(own, other, renders), expected, "{own:?} {other:?}");
         }
         // two models with one hose at each end, slanted to meet
-        let look = Look::find(&model(&["cpneumatic1_off", "cpneumatic1_on", "cpneumatic1_xon"]), None);
+        let look = Look::find(
+            &model(&["cpneumatic1_off", "cpneumatic1_on", "cpneumatic1_xon"]),
+            None,
+        );
         let mut scene = Scene::new();
         assert_eq!(scene.seen(&look, ALONE), ["cpneumatic1_off"]);
         scene.join(End::Front, 7, Couplings::BRAKE_HOSE);
@@ -457,10 +533,21 @@ mod tests {
 
     #[test]
     fn the_lamps_an_end_has_are_those_of_the_model() {
-        let names = ["headlamp11_on", "headlamp13_xon", "headlamp12_off", "endsignal13_off", "endtab2_on"];
+        let names = [
+            "headlamp11_on",
+            "headlamp13_xon",
+            "headlamp12_off",
+            "endsignal13_off",
+            "endtab2_on",
+        ];
         let look = Look::find(&model(&names), None);
-        let front = LampSet::HEADLIGHT_UPPER.with(LampSet::HEADLIGHT_LEFT).with(LampSet::RED_LEFT);
-        assert_eq!((look.lamps(End::Front), look.lamps(End::Rear)), (front, LampSet::END_BOARDS));
+        let front = LampSet::HEADLIGHT_UPPER
+            .with(LampSet::HEADLIGHT_LEFT)
+            .with(LampSet::RED_LEFT);
+        assert_eq!(
+            (look.lamps(End::Front), look.lamps(End::Rear)),
+            (front, LampSet::END_BOARDS)
+        );
         let both = Look::find(&model(&["endsignals2_on"]), None);
         assert_eq!(both.lamps(End::Rear), RED);
         assert_eq!(Look::whole().lamps(End::Front).0, 0x7f7);
@@ -468,16 +555,31 @@ mod tests {
 
     #[test]
     fn the_headlights_are_dimmed_and_the_high_beam_takes_the_place_of_the_lower_ones() {
-        let names = ["headlamp13_on", "headlamp13_xon", "headlamp11_on", "highbeam13_on", "endtab1_on"];
+        let names = [
+            "headlamp13_on",
+            "headlamp13_xon",
+            "headlamp11_on",
+            "highbeam13_on",
+            "endtab1_on",
+        ];
         let look = Look::find(&model(&names), None);
         let mut scene = Scene::new();
         scene.state().electrics.lights.lit[End::Front] = LEFT.with(UPPER).with(LampSet::END_BOARDS);
-        assert_eq!(scene.seen(&look, ALONE), ["endtab1_on", "headlamp11_on", "headlamp13_on"]);
+        assert_eq!(
+            scene.seen(&look, ALONE),
+            ["endtab1_on", "headlamp11_on", "headlamp13_on"]
+        );
         scene.switches.dimmed = true;
         // the upper one has no dimmed state in this model
-        assert_eq!(scene.seen(&look, ALONE), ["endtab1_on", "headlamp11_on", "headlamp13_xon"]);
+        assert_eq!(
+            scene.seen(&look, ALONE),
+            ["endtab1_on", "headlamp11_on", "headlamp13_xon"]
+        );
         scene.switches.high_beam = true;
-        assert_eq!(scene.seen(&look, ALONE), ["endtab1_on", "headlamp11_on", "highbeam13_on"]);
+        assert_eq!(
+            scene.seen(&look, ALONE),
+            ["endtab1_on", "headlamp11_on", "highbeam13_on"]
+        );
         scene.switches.off[End::Front] = true;
         assert_eq!(scene.seen(&look, ALONE), ["endtab1_on"]);
         // the boards need no current
@@ -490,7 +592,10 @@ mod tests {
     fn the_red_lamps_are_one_part_or_two() {
         let mut scene = Scene::new();
         scene.state().electrics.lights.lit[End::Rear] = RED;
-        let two = Look::find(&model(&["endsignal22_on", "endsignal23_on", "endsignal23_off"]), None);
+        let two = Look::find(
+            &model(&["endsignal22_on", "endsignal23_on", "endsignal23_off"]),
+            None,
+        );
         assert_eq!(scene.seen(&two, ALONE), ["endsignal22_on", "endsignal23_on"]);
         let one = Look::find(&model(&["endsignal22_on", "endsignals2_on"]), None);
         assert_eq!(scene.seen(&one, ALONE), ["endsignals2_on"]);
@@ -500,15 +605,34 @@ mod tests {
 
     #[test]
     fn the_driver_is_in_the_interior_and_not_seen_from_it() {
-        let look = Look::find(&model(&["external_only_on"]), Some(&model(&["mechanik1_on", "mechanik2_on"])));
+        let look = Look::find(
+            &model(&["external_only_on"]),
+            Some(&model(&["mechanik1_on", "mechanik2_on"])),
+        );
         let scene = Scene::new();
         let vehicle = scene.rig.fleet.vehicle(scene.id).expect("it was put down");
         let seen = |from_cab, driver| {
-            let view = View { id: scene.id, switches: &scene.switches, joined: ALONE, from_cab, driver };
+            let view = View {
+                id: scene.id,
+                switches: &scene.switches,
+                joined: ALONE,
+                from_cab,
+                driver,
+            };
             let shown = look.shown(vehicle.definition(), &vehicle.state, &view);
-            shown.into_iter().filter(|part| part.visible).map(|part| (part.name, part.interior)).collect::<Vec<_>>()
+            shown
+                .into_iter()
+                .filter(|part| part.visible)
+                .map(|part| (part.name, part.interior))
+                .collect::<Vec<_>>()
         };
-        assert_eq!(seen(false, -1), [("external_only_on".to_owned(), false), ("mechanik2_on".to_owned(), true)]);
+        assert_eq!(
+            seen(false, -1),
+            [
+                ("external_only_on".to_owned(), false),
+                ("mechanik2_on".to_owned(), true)
+            ]
+        );
         assert!(seen(true, 1).is_empty());
     }
 }

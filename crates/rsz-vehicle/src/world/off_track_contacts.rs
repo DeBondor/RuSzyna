@@ -8,7 +8,8 @@ use rsz_core::glam::DVec3;
 use rsz_core::{VehicleId, math};
 use rsz_dynamics::derailment::{CLIMBING_LIMIT, WINDOW};
 use rsz_physics::offtrack::contact::{
-    CONTACT_CORRECTION, CONTACT_RESTITUTION, CONTACT_SLOP, Contact, ContactBody, Footprint, collide, contact_impulse,
+    CONTACT_CORRECTION, CONTACT_RESTITUTION, CONTACT_SLOP, Contact, ContactBody, Footprint, collide,
+    contact_impulse,
 };
 use rsz_physics::offtrack::departure::pull_ratio;
 use rsz_physics::settings::DerailmentModel;
@@ -52,7 +53,9 @@ impl WorldVehicle {
 
 impl VehicleWorld {
     fn is_off_the_track(&self, id: VehicleId) -> bool {
-        self.fleet.vehicle(id).is_some_and(|body| body.state.off_track.active)
+        self.fleet
+            .vehicle(id)
+            .is_some_and(|body| body.state.off_track.active)
     }
 
     /// The bodies of the vehicles off the track against all the others in a frame \[s\] (`update_off_track_contacts`).
@@ -62,7 +65,11 @@ impl VehicleWorld {
         }
         let enabled = |id: &VehicleId| self.vehicle(*id).is_some_and(|vehicle| vehicle.state.enabled);
         let all: Vec<_> = self.ids().into_iter().filter(enabled).collect();
-        let off_track: Vec<_> = all.iter().copied().filter(|id| self.is_off_the_track(*id)).collect();
+        let off_track: Vec<_> = all
+            .iter()
+            .copied()
+            .filter(|id| self.is_off_the_track(*id))
+            .collect();
         for id in off_track {
             let (Some(vehicle), Some(body)) = (self.vehicle(id), self.fleet.vehicle(id)) else {
                 continue;
@@ -116,7 +123,10 @@ impl VehicleWorld {
             self.hit_road_vehicle((id, print), other, &hit, network, terrain);
             return;
         }
-        let (body, other_body) = (vehicle.contact_body(&body.state), theirs.contact_body(&other_body.state));
+        let (body, other_body) = (
+            vehicle.contact_body(&body.state),
+            theirs.contact_body(&other_body.state),
+        );
         let impulse = contact_impulse(&hit, &body, &other_body, CONTACT_RESTITUTION);
         // the one off the track: kicked, and moved out of the other one, half of the way when both are off it
         let share = if other_off { 0.5 } else { 1.0 };
@@ -146,7 +156,9 @@ impl VehicleWorld {
     fn strike(&mut self, id: VehicleId, body: &ContactBody, impulse: DVec3, sliding: f64, time: f64) {
         let Some(guide) = body.guide else { return };
         self.push(id, impulse.dot(guide) / body.mass.max(1.0));
-        let Some(struck) = self.fleet.vehicle(id) else { return };
+        let Some(struck) = self.fleet.vehicle(id) else {
+            return;
+        };
         if struck.state.body.damage.has(Damage::DERAILED) {
             return;
         }
@@ -156,11 +168,16 @@ impl VehicleWorld {
         let ratio = pull_ratio(across.abs(), FRAC_PI_2, mass, made.wheels.axles);
         // held over the window of the climbing as the bodies slide along each other, or a hit three times as hard at once: the
         // wheels jump the rail
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
-        let climbed = vehicle.state.struck.update(ratio >= CLIMBING_LIMIT, sliding, WINDOW);
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
+        let climbed = vehicle
+            .state
+            .struck
+            .update(ratio >= CLIMBING_LIMIT, sliding, WINDOW);
         if climbed || ratio >= JUMP * CLIMBING_LIMIT {
             vehicle.state.struck.reset();
-            self.order(
+            self.harm(
                 id,
                 VehicleCommand::PullOff {
                     side: if across >= 0.0 { 1 } else { -1 },

@@ -23,7 +23,11 @@ const LEAST_PRESSURE: [f64; 2] = [2.45, 3.45];
 
 /// The end whose switch and whose circuit a pantograph is on.
 fn end_of(pantograph: usize) -> End {
-    if pantograph & 1 == 0 { End::Front } else { End::Rear }
+    if pantograph & 1 == 0 {
+        End::Front
+    } else {
+        End::Rear
+    }
 }
 
 /// The pressure which raises the arms \[bar\], where it is enough for them and the valves have their voltage
@@ -72,7 +76,11 @@ fn is_kept_off(contact: &mut Contact, icing: &Icing<'_>, dice: &mut Rng, dt: f64
     contact.break_time = weather::break_length(settings, ice, dice.unit());
     contact.was_broken = true;
     // a break under a current strikes an arc
-    contact.arc = if icing.arcs { weather::arc_strength(icing.current) as f32 } else { 0.0 };
+    contact.arc = if icing.arcs {
+        weather::arc_strength(icing.current) as f32
+    } else {
+        0.0
+    };
     true
 }
 
@@ -122,9 +130,10 @@ impl WorldVehicle {
     ) {
         let stock = self.stock.clone();
         for (index, measures) in stock.parts.pantographs.iter().enumerate() {
-            let (Some(arms), Some(contact)) =
-                (self.state.moves.pantographs.get(index).copied(), self.state.contacts.get(index).copied())
-            else {
+            let (Some(arms), Some(contact)) = (
+                self.state.moves.pantographs.get(index).copied(),
+                self.state.contacts.get(index).copied(),
+            ) else {
                 continue;
             };
             let (mut arms, mut contact) = (arms, contact);
@@ -160,7 +169,11 @@ impl VehicleWorld {
     /// Looks for the wires over the pantographs of a vehicle which takes its power from them.
     pub(super) fn touch_wires(&mut self, id: VehicleId, wires: &Wires, sway: &dyn Fn(&Wire, f64) -> DVec3) {
         let settings = (self.settings.live_wires, self.settings.wires_break);
-        let Some(body) = self.fleet.vehicle(id).filter(|body| body.definition().has_collectors()) else {
+        let Some(body) = self
+            .fleet
+            .vehicle(id)
+            .filter(|body| body.definition().has_collectors())
+        else {
             return;
         };
         let active = &body.state.electrics.pantographs;
@@ -174,13 +187,17 @@ impl VehicleWorld {
     /// a step \[s\] (`updateCurrentCollectors`).
     pub(super) fn run_collectors(&mut self, id: VehicleId, around: &mut Surroundings<'_>, dt: f64) {
         let (settings, ice) = (self.settings, self.fleet.settings().weather);
-        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else { return };
+        let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
+            return;
+        };
         let stock = vehicle.stock.clone();
         let collector = stock.definition.fiz.power.engine.collector();
         if stock.parts.pantographs.is_empty() && !collector.is_some_and(|collector| collector.fake_power) {
             return;
         }
-        let Some(body) = self.fleet.vehicle(id) else { return };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         let state = &body.state;
         let most = collector.map_or(0.0, |_| stock.definition.fiz.power.engine.max_voltage);
         let circuit = &state.electrics.pantograph_circuit;
@@ -193,20 +210,39 @@ impl VehicleWorld {
         let WorldVehicle { state: world, .. } = &mut **vehicle;
         let tunnel = (world.registered.and_then(|track| around.network.track(track)))
             .is_some_and(|track| track.surroundings == Around::Tunnel);
-        let touching = on_the_wire(&world.moves.pantographs, &world.contacts, active, settings.live_wires);
+        let touching = on_the_wire(
+            &world.moves.pantographs,
+            &world.contacts,
+            active,
+            settings.live_wires,
+        );
         let share = self
             .fleet
-            .with_turn(id, |turn| electrics::catenary_current(turn) / f64::from(touching.max(1)))
+            .with_turn(id, |turn| {
+                electrics::catenary_current(turn) / f64::from(touching.max(1))
+            })
             .unwrap_or(0.0);
 
         let mut signs = Vec::new();
         let mut fitted = ByEnd::new(false, false);
-        let parts = stock.parts.pantographs.iter().zip(&mut world.moves.pantographs).zip(&mut world.contacts);
+        let parts = stock
+            .parts
+            .pantographs
+            .iter()
+            .zip(&mut world.moves.pantographs)
+            .zip(&mut world.contacts);
         for (index, ((measures, arms), contact)) in parts.enumerate() {
             let end = end_of(index);
             let feeds = index < 2;
             if arms.is_broken() {
-                arms.step(measures, Drive { active: false, pressure: None }, dt);
+                arms.step(
+                    measures,
+                    Drive {
+                        active: false,
+                        pressure: None,
+                    },
+                    dt,
+                );
                 if feeds {
                     voltage[end] = 0.0;
                 }
@@ -233,7 +269,11 @@ impl VehicleWorld {
                 voltage[end] = match contact.wire {
                     // no wire: it may cheat
                     None if !settings.live_wires => {
-                        if arms.height >= HEIGHT_FOR_POWER { FAKE_LINE * most } else { 0.0 }
+                        if arms.height >= HEIGHT_FOR_POWER {
+                            FAKE_LINE * most
+                        } else {
+                            0.0
+                        }
                     }
                     Some(wire) if active[end] && at_wire && !kept_off => {
                         let last = voltage[end];
@@ -256,7 +296,14 @@ impl VehicleWorld {
                 signs.push(Sign::PantographDown(index));
             }
             contact.raised = active[end];
-            arms.step(measures, Drive { active: active[end], pressure }, dt);
+            arms.step(
+                measures,
+                Drive {
+                    active: active[end],
+                    pressure,
+                },
+                dt,
+            );
         }
         if collector.is_some_and(|collector| collector.fake_power) {
             voltage = ByEnd::new(FAKE_LINE * most, FAKE_LINE * most);
@@ -273,15 +320,30 @@ impl VehicleWorld {
     /// kept touching them all the time (`resumePantographs`).
     pub(super) fn resume_pantographs(&mut self, id: VehicleId) {
         let live = self.settings.live_wires;
-        let Some(body) = self.fleet.vehicle(id) else { return };
+        let Some(body) = self.fleet.vehicle(id) else {
+            return;
+        };
         if driving_pressure(body.definition(), &body.state).is_none() {
             return;
         }
-        let active = body.state.electrics.pantographs.0.each_ref().map(|pantograph| pantograph.active);
-        let Some(vehicle) = self.vehicle_mut(id) else { return };
+        let active = body
+            .state
+            .electrics
+            .pantographs
+            .0
+            .each_ref()
+            .map(|pantograph| pantograph.active);
+        let Some(vehicle) = self.vehicle_mut(id) else {
+            return;
+        };
         let stock = vehicle.stock.clone();
         let state = &mut vehicle.state;
-        let parts = stock.parts.pantographs.iter().zip(&mut state.moves.pantographs).zip(&state.contacts);
+        let parts = stock
+            .parts
+            .pantographs
+            .iter()
+            .zip(&mut state.moves.pantographs)
+            .zip(&state.contacts);
         for (index, ((measures, arms), contact)) in parts.enumerate() {
             if active[end_of(index).index()] && !arms.is_broken() && (contact.wire.is_some() || !live) {
                 arms.reach_wire(measures);

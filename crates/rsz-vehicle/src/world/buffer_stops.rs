@@ -88,13 +88,26 @@ fn picks(ends: &[FreeEnd], entries: &[Entry]) -> Vec<Option<Pick>> {
             .iter()
             .enumerate()
             .filter(|(_, end)| (model.position.y - end.point.y).abs() <= MODEL_HEIGHT_REACH)
-            .map(|(index, end)| (index, Placement::new(plan(end.point), plan(end.outward), plan(model.position))))
+            .map(|(index, end)| {
+                (
+                    index,
+                    Placement::new(plan(end.point), plan(end.outward), plan(model.position)),
+                )
+            })
             .filter(|(_, placement)| placement.at_end())
             .min_by(|one, other| one.1.distance.total_cmp(&other.1.distance));
-        let Some((index, placement)) = nearest else { continue };
-        if picks[index].as_ref().is_none_or(|pick| placement.distance < pick.distance) {
+        let Some((index, placement)) = nearest else {
+            continue;
+        };
+        if picks[index]
+            .as_ref()
+            .is_none_or(|pick| placement.distance < pick.distance)
+        {
             picks[index] = Some(Pick {
-                definition: Definition { setback: placement.setback(&stop), ..Definition::preset(stop.kind) },
+                definition: Definition {
+                    setback: placement.setback(&stop),
+                    ..Definition::preset(stop.kind)
+                },
                 distance: placement.distance,
                 model: model.model.to_string(),
             });
@@ -170,8 +183,18 @@ fn find(
     }
     let picks = picks(&free, entries);
     for (end, pick) in free.iter().zip(picks) {
-        if let Some(Pick { definition, distance, model }) = pick {
-            install(end.track, end.end, definition, format!("model {model} at {distance:.2} m"));
+        if let Some(Pick {
+            definition,
+            distance,
+            model,
+        }) = pick
+        {
+            install(
+                end.track,
+                end.end,
+                definition,
+                format!("model {model} at {distance:.2} m"),
+            );
         }
     }
     (stops, places)
@@ -229,16 +252,24 @@ impl VehicleWorld {
     pub(super) fn update_track_ends(&mut self, id: VehicleId, network: &Network) {
         for end in End::BOTH {
             let found = self.stop_ahead(id, end, network);
-            let Some(body) = self.fleet.vehicle(id) else { return };
+            let Some(body) = self.fleet.vehicle(id) else {
+                return;
+            };
             let is_told = body.state.track_ends[end].pending.is_none();
             let notice = if is_told {
                 None
             } else {
-                self.fleet.with_turn(id, |turn| turn.state_mut().track_ends[end].pending.take()).flatten()
+                self.fleet
+                    .with_turn(id, |turn| turn.state_mut().track_ends[end].pending.take())
+                    .flatten()
             };
             self.fleet.set_track_end(id, end, found);
             if let Some(notice) = notice {
-                self.report.notices.push(Notice::BufferStop { vehicle: id, end, notice });
+                self.report.notices.push(Notice::BufferStop {
+                    vehicle: id,
+                    end,
+                    notice,
+                });
             }
         }
     }

@@ -3,8 +3,8 @@
 //! Work at the ends of the vehicles, on foot or from the cab: coupling, uncoupling, the adapter for a coupler of another kind.
 
 use rsz_core::{End, VehicleId};
-use rsz_physics::VehicleCommand;
 use rsz_dynamics::coupler::CouplerType;
+use rsz_physics::VehicleCommand;
 use rsz_physics::couplers::coupling::{Joining, Parting, compatible_coupling, parting};
 use rsz_physics::couplers::kind;
 use rsz_physics::couplers::state::Adapter;
@@ -75,8 +75,14 @@ impl VehicleWorld {
     pub fn couple(&mut self, id: VehicleId, end: End) -> Result<Couplings, CouplingError> {
         let body = self.fleet.vehicle(id).ok_or(CouplingError::NoVehicle)?;
         let neighbour = body.state.neighbours[end].ok_or(CouplingError::NobodyThere)?;
-        let other = self.fleet.vehicle(neighbour.vehicle).ok_or(CouplingError::NobodyThere)?;
-        let (own, theirs) = (&body.definition().fiz.couplers[end], &other.definition().fiz.couplers[neighbour.end]);
+        let other = self
+            .fleet
+            .vehicle(neighbour.vehicle)
+            .ok_or(CouplingError::NobodyThere)?;
+        let (own, theirs) = (
+            &body.definition().fiz.couplers[end],
+            &other.definition().fiz.couplers[neighbour.end],
+        );
         let allowed = Couplings(own.allowed.0 & theirs.allowed.0);
         let same_control = own.control_type == theirs.control_type;
         let now = body.state.couplers[end].couplings;
@@ -115,7 +121,9 @@ impl VehicleWorld {
     pub fn uncouple(&mut self, id: VehicleId, end: End) -> Result<(), CouplingError> {
         let state = self
             .fleet
-            .with_turn(id, |turn| (parting(turn, end), turn.state().couplers[end].couplings))
+            .with_turn(id, |turn| {
+                (parting(turn, end), turn.state().couplers[end].couplings)
+            })
             .ok_or(CouplingError::NoVehicle)?;
         match state {
             (Parting::Apart, _) => Err(CouplingError::NobodyThere),
@@ -149,7 +157,9 @@ impl VehicleWorld {
         let neighbour = body.state.neighbours[end]
             .filter(|neighbour| neighbour.distance <= ADAPTER_REACH)
             .ok_or(CouplingError::NobodyThere)?;
-        let other = self.vehicle(neighbour.vehicle).ok_or(CouplingError::NobodyThere)?;
+        let other = self
+            .vehicle(neighbour.vehicle)
+            .ok_or(CouplingError::NobodyThere)?;
         let (length, height, model) = match &other.stock.mmd.models.coupler_adapter {
             Some(own) if !own.model.is_empty() => (own.length, own.height, own.model.clone()),
             _ => (COMMON_ADAPTER.0, COMMON_ADAPTER.1, COMMON_ADAPTER.2.to_owned()),
@@ -163,7 +173,13 @@ impl VehicleWorld {
             length: f64::from(length),
             height: f64::from(height),
         };
-        self.order(id, VehicleCommand::SetAdapter { end, adapter: Some(adapter) });
+        self.order(
+            id,
+            VehicleCommand::SetAdapter {
+                end,
+                adapter: Some(adapter),
+            },
+        );
         if let Some(vehicle) = self.vehicle_mut(id) {
             vehicle.state.adapter_models[end] = Some(model);
         }

@@ -60,12 +60,25 @@ pub struct Placed {
 pub fn ends_meet(first: &Placed, second: &Placed) -> bool {
     let front = level_unit(first.front, DVec3::Z);
     let other_front = level_unit(second.front, DVec3::Z);
-    let apart =
-        DVec3::new(second.position.x - first.position.x, 0.0, second.position.z - first.position.z);
+    let apart = DVec3::new(
+        second.position.x - first.position.x,
+        0.0,
+        second.position.z - first.position.z,
+    );
     // the end of each that faces the other
-    let end = front * if apart.dot(front) >= 0.0 { 0.5 * first.length } else { -0.5 * first.length };
+    let end = front
+        * if apart.dot(front) >= 0.0 {
+            0.5 * first.length
+        } else {
+            -0.5 * first.length
+        };
     let other_end = apart
-        + other_front * if apart.dot(other_front) <= 0.0 { 0.5 * second.length } else { -0.5 * second.length };
+        + other_front
+            * if apart.dot(other_front) <= 0.0 {
+                0.5 * second.length
+            } else {
+                -0.5 * second.length
+            };
     let between = other_end - end;
     let in_line = between.dot(left_of(front)).abs() < BUFFER_REACH
         && between.dot(left_of(other_front)).abs() < BUFFER_REACH;
@@ -139,15 +152,18 @@ impl Body {
         } else if depth <= SIDE_DEPTH {
             SIDE_CRUSH
         } else {
-            lerp(SIDE_CRUSH, END_CRUSH, ((depth - SIDE_DEPTH) / SIDE_DEPTH).min(1.0))
+            lerp(
+                SIDE_CRUSH,
+                END_CRUSH,
+                ((depth - SIDE_DEPTH) / SIDE_DEPTH).min(1.0),
+            )
         }
     }
 
     /// A force along and across its rails, and what it does to its wheels.
     fn load(&self, force: DVec3, point: DVec3) -> Load {
         let across = force.dot(left_of(self.guide));
-        let offset =
-            DVec3::new(point.x - self.print.centre.x, 0.0, point.z - self.print.centre.z);
+        let offset = DVec3::new(point.x - self.print.centre.x, 0.0, point.z - self.print.centre.z);
         let along = offset.dot(self.print.axis);
         Load {
             along: force.dot(self.guide),
@@ -165,20 +181,29 @@ impl Body {
             return 0.0;
         }
         // the push of that end is taken by the axles under it, half of them, each by its flanging wheel
-        let pivots = if self.pivots > 0.0 { self.pivots } else { self.print.half_length };
+        let pivots = if self.pivots > 0.0 {
+            self.pivots
+        } else {
+            self.print.half_length
+        };
         end_share(along, pivots) * across.abs() / (0.5 * axles).max(1.0) / wheel_load
     }
 }
 
 /// The share of a push across a body so far from its middle \[m\] that the end nearer to it takes: rigid, on two bogies.
 pub fn end_share(along: f64, pivots: f64) -> f64 {
-    if pivots <= 1e-3 { 1.0 } else { 0.5 + along.abs() / pivots }
+    if pivots <= 1e-3 {
+        1.0
+    } else {
+        0.5 + along.abs() / pivots
+    }
 }
 
 /// The force the faces of the two give way at \[N\], that of the weaker one.
 pub fn crush_force(contact: &Contact, first: &Body, second: &Body) -> f64 {
-    let weaker =
-        first.face_force(contact.normal, contact.depth).min(second.face_force(contact.normal, contact.depth));
+    let weaker = first
+        .face_force(contact.normal, contact.depth)
+        .min(second.face_force(contact.normal, contact.depth));
     weaker * (contact.depth.max(0.0) / CRUSH_RAMP).min(1.0)
 }
 
