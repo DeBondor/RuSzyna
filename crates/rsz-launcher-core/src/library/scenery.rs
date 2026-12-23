@@ -178,7 +178,7 @@ pub(super) fn list(vfs: &Vfs, cache: SceneryCache) -> (Vec<Scenery>, SceneryCach
 }
 
 /// The add-on a file is of.
-pub(super) fn addon_of(file: &VfsFile) -> Option<String> {
+pub(crate) fn addon_of(file: &VfsFile) -> Option<String> {
     let layer = file.layer();
     (layer.kind() == rsz_vfs::LayerKind::Addon).then(|| layer.id().to_owned())
 }

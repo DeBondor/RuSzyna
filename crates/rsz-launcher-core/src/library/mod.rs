@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 pub use local::LocalText;
 pub use pictures::picture;
 pub use rsz_vehicle_def::textures::{SkinInfo, VehicleKind};
+pub(crate) use scenery::addon_of;
 pub use scenery::{Document, Scenery, Train};
 pub use search::Search;
 pub use vehicles::{EndFacts, Facts, SkinEntry, Traction, VehicleHit, VehiclePage, VehicleQuery, VehicleType, vehicle_id};

@@ -10,6 +10,7 @@ pub mod library;
 pub mod play;
 pub mod profile;
 pub mod run;
+pub mod sessions;
 pub mod settings;
 mod store;
 pub mod system;
