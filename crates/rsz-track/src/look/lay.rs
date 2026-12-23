@@ -11,7 +11,9 @@ use super::crossings::SIDES;
 use super::knots::{self, Line};
 use super::layout::{Cut, CutPart, Guard, Layout, Tread, part_offsets, part_rises, sort_cuts};
 use super::loft::{self, Span};
-use super::rules::{BLEND, CHAIR_LEAD, FLANGEWAY, GUARD_BEVEL, GUARD_FLARE, GUARD_PLANING, SLIDE, WHEEL_PLAY};
+use super::rules::{
+    BLEND, CHAIR_LEAD, FLANGEWAY, GUARD_BEVEL, GUARD_FLARE, GUARD_PLANING, SLIDE, WHEEL_PLAY,
+};
 use super::shape::{Fineness, Point, RailShape};
 use super::wear::Wear;
 use super::world::{World, by_rail};
@@ -154,8 +156,8 @@ impl<'a> Layer<'a> {
         if !rail.switch {
             return;
         }
-        for path in 0..2 {
-            self.blade(path, self.world.throw(self.track) * opening[path].clamp(0.0, 1.0));
+        for (path, opening) in opening.into_iter().enumerate() {
+            self.blade(path, self.world.throw(self.track) * opening.clamp(0.0, 1.0));
         }
         if rail.movable_nose && rail.cut && self.level != Level::Far {
             let layout = self.world.plan(self.track);
@@ -168,14 +170,26 @@ impl<'a> Layer<'a> {
         }
     }
 
-    fn piece(&mut self, path: usize, side: f64, piece: &Piece<'_>, profile: &[Point], wear: Wear, rolling: &Rolling<'_>) {
+    fn piece(
+        &mut self,
+        path: usize,
+        side: f64,
+        piece: &Piece<'_>,
+        profile: &[Point],
+        wear: Wear,
+        rolling: &Rolling<'_>,
+    ) {
         let from = piece.from.max(self.stretch.from);
         let to = piece.to.min(self.stretch.to);
         // an end which is only that of the stretch goes on in the next one
         let ends = [from <= piece.from, to >= piece.to];
         // the state of the rail there, dulled as much as the caller has it
         let own = self.world.rails[self.track].wear[path];
-        let dulled = if own.polish > 0.0 { wear.polish / own.polish } else { 1.0 };
+        let dulled = if own.polish > 0.0 {
+            wear.polish / own.polish
+        } else {
+            1.0
+        };
         let shade = |distance: f64, x: f64, share: f64| {
             let mut here = self.world.wear(self.track, path, distance);
             here.polish *= dulled;
@@ -184,7 +198,8 @@ impl<'a> Layer<'a> {
         let mut stations: Vec<f64> = Vec::new();
         let rail = &self.world.rails[self.track];
         for (end, over) in [(0, rail.blend[0][0]), (1, rail.blend[0][1 + path])] {
-            let next = rail.links[path][end].map(|(other, link)| self.world.rails[other].wear[usize::from(link.path & 1)]);
+            let next = rail.links[path][end]
+                .map(|(other, link)| self.world.rails[other].wear[usize::from(link.path & 1)]);
             if next.is_some_and(|next| next != own) {
                 let over = f64::from(over);
                 stations.push(if end == 0 { over } else { rail.length(path) - over });
@@ -224,7 +239,10 @@ impl<'a> Layer<'a> {
         let is_blade = rail.switch && side == rail.blade_side(path);
         let stock = (rail.switch && !is_blade).then(|| {
             let tip = world.blade(self.track, 1 - path).tip;
-            dvec2((tip - CHAIR_LEAD).max(0.0), world.blade_length(self.track, 1 - path))
+            dvec2(
+                (tip - CHAIR_LEAD).max(0.0),
+                world.blade_length(self.track, 1 - path),
+            )
         });
         let heel = if rail.switch && !is_blade { 0.0 } else { start };
         for i in 0..=cuts.len() {
@@ -235,11 +253,17 @@ impl<'a> Layer<'a> {
             let b = after.map_or(length, |cut| cut.end.min(length));
             // the leg of a nose moves up to where it bends no more
             let moves = before.filter(|cut| cut.throwable && !cut.starting.pushed.is_empty());
-            let settled = moves.and_then(|cut| cut.starting.pushed.last()).map(|knot| knot.x.min(b));
+            let settled = moves
+                .and_then(|cut| cut.starting.pushed.last())
+                .map(|knot| knot.x.min(b));
             let (from, to, pushed) = match (push, settled) {
                 (Some(push), Some(settled)) => {
                     let line = moves.map(|cut| &cut.starting.pushed[..]).unwrap_or_default();
-                    (a, settled, line.iter().map(|knot| dvec2(knot.x, knot.y * push)).collect())
+                    (
+                        a,
+                        settled,
+                        line.iter().map(|knot| dvec2(knot.x, knot.y * push)).collect(),
+                    )
                 }
                 (Some(_), None) => continue,
                 (None, Some(settled)) => (settled, b, Line::new()),
@@ -261,7 +285,13 @@ impl<'a> Layer<'a> {
             let rises = scaled(&part_rises(before, after, stock, heel), SLIDE);
             let cap = |cut: Option<&Cut>, end: usize, inside: bool| {
                 if inside {
-                    cut.is_none_or(|cut| if end == 0 { cut.starting.cap } else { cut.ending.cap })
+                    cut.is_none_or(|cut| {
+                        if end == 0 {
+                            cut.starting.cap
+                        } else {
+                            cut.ending.cap
+                        }
+                    })
                 } else {
                     open[end]
                 }
@@ -293,8 +323,12 @@ impl<'a> Layer<'a> {
                 inner: &inner,
                 rises: &rises,
                 bends: [
-                    before.filter(|cut| cut.start > start).map_or(0.0, |cut| cut.starting.bend),
-                    after.filter(|cut| cut.end < length).map_or(0.0, |cut| cut.ending.bend),
+                    before
+                        .filter(|cut| cut.start > start)
+                        .map_or(0.0, |cut| cut.starting.bend),
+                    after
+                        .filter(|cut| cut.end < length)
+                        .map_or(0.0, |cut| cut.ending.bend),
                 ],
                 caps: [
                     from > start && settled.is_none_or(|_| push.is_some()) && cap(before, 0, true)
@@ -313,7 +347,9 @@ impl<'a> Layer<'a> {
                 self.piece(path, side, &piece, profile, wear, &rolling);
                 (piece.from, piece.caps[0], piece.bends[0]) = (joint + 0.5 * JOINT, true, 0.0);
                 (piece.to, piece.caps[1]) = (last, last < length || open[1]);
-                piece.bends[1] = after.filter(|cut| cut.end < length).map_or(0.0, |cut| cut.ending.bend);
+                piece.bends[1] = after
+                    .filter(|cut| cut.end < length)
+                    .map_or(0.0, |cut| cut.ending.bend);
             }
             self.piece(path, side, &piece, profile, wear, &rolling);
         }
@@ -336,7 +372,11 @@ impl<'a> Layer<'a> {
         let blade = world.blade(self.track, path);
         let side = rail.blade_side(path);
         let length = rail.length(path);
-        let offsets: Line = blade.bends.iter().map(|bend| dvec2(bend.x, -thrown * bend.y)).collect();
+        let offsets: Line = blade
+            .bends
+            .iter()
+            .map(|bend| dvec2(bend.x, -thrown * bend.y))
+            .collect();
         let rises = [dvec2(blade.tip, SLIDE)];
         let wear = rail.wear[path];
         let polish = f64::from(wear.polish);
@@ -352,7 +392,9 @@ impl<'a> Layer<'a> {
         };
         let profile = self.shape.outline(self.fineness(), false);
         // in its own track, then on along the plain one behind it
-        let next = world.runon(self.track, path).filter(|_| blade.heel > length + 1e-3);
+        let next = world
+            .runon(self.track, path)
+            .filter(|_| blade.heel > length + 1e-3);
         let runs = [Some((self.track, path, 0.0, blade.tip, blade.heel.min(length)))]
             .into_iter()
             .chain([next.map(|next| (next, 0, length, length, blade.heel))]);
@@ -447,7 +489,11 @@ impl<'a> Layer<'a> {
                 return square;
             }
             let ends = [size.low, top].map(|x| miter.x + miter.y * (x + offset));
-            if latest { ends[0].max(ends[1]) } else { ends[0].min(ends[1]) }
+            if latest {
+                ends[0].max(ends[1])
+            } else {
+                ends[0].min(ends[1])
+            }
         };
         let mut cuts = guard.cuts.clone();
         sort_cuts(&mut cuts);
@@ -466,7 +512,9 @@ impl<'a> Layer<'a> {
             let to = if bevels[1] {
                 guard.to - GUARD_BEVEL * back
             } else {
-                miter(end.1, end.0, true).min(length).min(miter(guard.miters[1], guard.to, true))
+                miter(end.1, end.0, true)
+                    .min(length)
+                    .min(miter(guard.miters[1], guard.to, true))
             };
             if to - from > 0.01 {
                 // the face planed off towards the flared ends, and the head cut along the mitres
@@ -482,7 +530,12 @@ impl<'a> Layer<'a> {
                 for (miter, ending) in [(start.1, false), (end.1, true)] {
                     if miter.y != 0.0 {
                         let line = dvec2(1.0 / miter.y, -miter.x / miter.y - offset);
-                        if ending == (miter.y < 0.0) { &mut uppers } else { &mut lowers }.push(line);
+                        if ending == (miter.y < 0.0) {
+                            &mut uppers
+                        } else {
+                            &mut lowers
+                        }
+                        .push(line);
                     }
                 }
                 let piece = Piece {
@@ -504,7 +557,14 @@ impl<'a> Layer<'a> {
                 };
                 let shape = self.shape;
                 let profile = shape.outline(self.fineness(), self.level == Level::Near);
-                self.piece(path, side, &piece, profile, self.world.rails[self.track].wear[path], &rolling);
+                self.piece(
+                    path,
+                    side,
+                    &piece,
+                    profile,
+                    self.world.rails[self.track].wear[path],
+                    &rolling,
+                );
             }
             if let Some(cut) = cuts.get(i).filter(|cut| cut.start > start.0) {
                 start = (cut.start, cut.starting.miter);
@@ -561,7 +621,11 @@ fn envelope(lines: &[DVec2], lowest: bool, a: f64, b: f64) -> Line {
     stations.sort_by(f64::total_cmp);
     let at = |d: f64| {
         let values = lines.iter().map(|line| line.x * d + line.y);
-        if lowest { values.fold(f64::INFINITY, f64::min) } else { values.fold(f64::NEG_INFINITY, f64::max) }
+        if lowest {
+            values.fold(f64::INFINITY, f64::min)
+        } else {
+            values.fold(f64::NEG_INFINITY, f64::max)
+        }
     };
     stations.into_iter().map(|d| dvec2(d, at(d))).collect()
 }

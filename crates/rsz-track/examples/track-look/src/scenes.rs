@@ -88,7 +88,11 @@ impl Scene {
             };
             Path {
                 whole,
-                pieces: if stretches.len() > 1 { stretches } else { Vec::new() },
+                pieces: if stretches.len() > 1 {
+                    stretches
+                } else {
+                    Vec::new()
+                },
             }
         };
         let some = |name: &str| (!name.is_empty()).then(|| Name::from(name));
@@ -106,7 +110,11 @@ impl Scene {
             look: Some(TrackLook {
                 texture: some(self.rail),
                 texture_length: 4.0,
-                side_texture: some(if kind == TrackKind::Switch { self.rail } else { self.ballast }),
+                side_texture: some(if kind == TrackKind::Switch {
+                    self.rail
+                } else {
+                    self.ballast
+                }),
                 height: 0.35,
                 width: 1.0,
                 slope: 0.7,
@@ -116,6 +124,7 @@ impl Scene {
         };
         self.entries.push(Entry {
             at: Location::new("scene.scm", self.entries.len() as u32 + 1),
+            from: Default::default(),
             template: None,
             group: None,
             item: Item::Track(Box::new(track)),
@@ -143,7 +152,12 @@ impl Scene {
     }
 
     pub fn network(&self) -> Network {
-        Network::new(&self.entries, &NoNames, Settings::default(), &Diagnostics::default())
+        Network::new(
+            &self.entries,
+            &NoNames,
+            Settings::default(),
+            &Diagnostics::default(),
+        )
     }
 }
 
@@ -234,12 +248,20 @@ pub fn double_slip() -> Scene {
     };
     let pi = std::f64::consts::PI;
     // the two lines, 1 and 2, each from both ends
-    for (name, angle, turn) in [("a", half, -1.0), ("b", -half, 1.0), ("c", half + pi, -1.0), ("d", -half + pi, 1.0)] {
+    for (name, angle, turn) in [
+        ("a", half, -1.0),
+        ("b", -half, 1.0),
+        ("c", half + pi, -1.0),
+        ("d", -half + pi, 1.0),
+    ] {
         // the slip goes over to the other line, half of it from each end; a short straight of the arc is left in the middle
         let pen = start(angle);
         let (mut main, mut slip) = (pen, pen);
         let rest = 0.4 / 190.0;
-        let paths = vec![vec![main.straight(tangent - 1.0)], vec![slip.arc(190.0, turn * (half - rest))]];
+        let paths = vec![
+            vec![main.straight(tangent - 1.0)],
+            vec![slip.arc(190.0, turn * (half - rest))],
+        ];
         scene.add(&format!("slip_{name}"), TrackKind::Switch, paths);
         if name == "a" || name == "b" {
             scene.plain(&format!("{name}-middle"), main.straight(2.0));

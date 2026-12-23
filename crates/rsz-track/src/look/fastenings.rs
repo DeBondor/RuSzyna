@@ -13,8 +13,8 @@ use super::knots::{self, Line, mix};
 use super::layout::{part_offsets, part_rises};
 use super::parts::Shape;
 use super::rules::{
-    CHAIR_LEAD, CHECK_SEATS, CROSSING_SINE_MIN, FASTENING_CLIP, FASTENING_GAP, FASTENING_MERGE, FASTENING_STEP,
-    HALF_WIDTH, LEVEL_TOLERANCE, PITCH, PLATE, SLIDE,
+    CHAIR_LEAD, CHECK_SEATS, CROSSING_SINE_MIN, FASTENING_CLIP, FASTENING_GAP, FASTENING_MERGE,
+    FASTENING_STEP, HALF_WIDTH, LEVEL_TOLERANCE, PITCH, PLATE, SLIDE,
 };
 use super::world::World;
 
@@ -96,9 +96,14 @@ impl World {
                     let blade = is_blade.then(|| dvec2(0.0, self.blade_length(track, path)));
                     let guards = plan.map_or(&[][..], |plan| &plan.guards[path][index]);
                     // the guard rails of crossings at wide angles lie on the chairs of check rails
-                    let mut checks: Vec<DVec2> = guards.iter().map(|guard| dvec2(guard.from, guard.to)).collect();
+                    let mut checks: Vec<DVec2> =
+                        guards.iter().map(|guard| dvec2(guard.from, guard.to)).collect();
                     if let Some(plan) = plan {
-                        checks.extend(plan.checks[path][index].iter().map(|check| dvec2(check.from, check.to)));
+                        checks.extend(
+                            plan.checks[path][index]
+                                .iter()
+                                .map(|check| dvec2(check.from, check.to)),
+                        );
                     }
                     let mut add = |from: f64, to: f64, offsets: &Line, rises: Line| {
                         if to - from < FASTENING_MERGE {
@@ -213,7 +218,8 @@ impl World {
             for (i, point) in run.points.iter().enumerate() {
                 let offset = plan(*point) - start;
                 let (at, out) = (offset.dot(axis), offset.dot(side));
-                let way = plan(run.points[(i + 1).min(run.points.len() - 1)] - run.points[i.saturating_sub(1)]);
+                let way =
+                    plan(run.points[(i + 1).min(run.points.len() - 1)] - run.points[i.saturating_sub(1)]);
                 let on = (0.1..=length - 0.1).contains(&at)
                     && out > -HALF_WIDTH + 0.02
                     && out <= HALF_WIDTH + 0.02
@@ -242,7 +248,10 @@ impl World {
             let foot = 2.0 * (super::rules::RAIL_REACH - super::rules::RAIL_WEB);
             let half = 0.5 * foot;
             for at in [beam.core[0] + half, beam.core[1] - half] {
-                put.push((Shape::Plate, frame.wide(at - half - FASTENING_CLIP, at + half + FASTENING_CLIP, 0.0, PLATE)));
+                put.push((
+                    Shape::Plate,
+                    frame.wide(at - half - FASTENING_CLIP, at + half + FASTENING_CLIP, 0.0, PLATE),
+                ));
                 put.push((clip, frame.at(at + half, PLATE, 1.0)));
                 put.push((clip, frame.at(at - half, PLATE, -1.0)));
             }
@@ -254,7 +263,10 @@ impl World {
             let mut ends = [hit.at - hit.foot, hit.at + hit.foot];
             if hit.role == Role::Checked {
                 let check = hit.at + hit.inward * CHECK_SEATS;
-                ends = [ends[0].min(check - 0.6 * hit.foot), ends[1].max(check + 0.6 * hit.foot)];
+                ends = [
+                    ends[0].min(check - 0.6 * hit.foot),
+                    ends[1].max(check + 0.6 * hit.foot),
+                ];
             } else if hit.role == Role::Stock {
                 let slide = hit.at + hit.inward * (hit.foot + 0.13);
                 ends = [ends[0].min(slide), ends[1].max(slide)];
@@ -287,11 +299,18 @@ impl World {
             for (i, hit) in group.iter().enumerate() {
                 let foot = [hit.at - hit.foot, hit.at + hit.foot];
                 if hit.rise - lift > 0.002 {
-                    put.push((Shape::Plate, frame.wide(foot[0], foot[1], PLATE + lift, hit.rise - lift)));
+                    put.push((
+                        Shape::Plate,
+                        frame.wide(foot[0], foot[1], PLATE + lift, hit.rise - lift),
+                    ));
                 }
                 for (end, way) in [-1.0, 1.0].into_iter().enumerate() {
                     let edge = foot[end];
-                    let beside = if way < 0.0 { i.checked_sub(1).and_then(|i| group.get(i)) } else { group.get(i + 1) };
+                    let beside = if way < 0.0 {
+                        i.checked_sub(1).and_then(|i| group.get(i))
+                    } else {
+                        group.get(i + 1)
+                    };
                     let room = beside.map_or(1.0, |other| (other.at - edge) * way - other.foot);
                     let inside = way == hit.inward;
                     match hit.role {
@@ -315,7 +334,9 @@ impl World {
             first = last + 1;
         }
         for (at, out) in self.lying_along(beam, near) {
-            let free = taken.iter().all(|edges| at < edges[0] - 0.12 || at > edges[1] + 0.12);
+            let free = taken
+                .iter()
+                .all(|edges| at < edges[0] - 0.12 || at > edges[1] + 0.12);
             if free {
                 put.push((Shape::Plate, frame.lengthways(at, out)));
             }
@@ -343,7 +364,11 @@ impl Frame {
     }
 
     fn matrix(&self, at: f64, up: f64, out: f64, scale: DVec3, turned: bool) -> DMat4 {
-        let (x, z) = if turned { (self.z, -self.x) } else { (self.x, self.z) };
+        let (x, z) = if turned {
+            (self.z, -self.x)
+        } else {
+            (self.x, self.z)
+        };
         DMat4::from_cols(
             (x * scale.x).extend(0.0),
             (self.y * scale.y).extend(0.0),
@@ -354,7 +379,13 @@ impl Frame {
 
     /// A part one metre wide and high as it is made, from one place to another.
     fn wide(&self, from: f64, to: f64, up: f64, height: f64) -> DMat4 {
-        self.matrix(0.5 * (from + to), up, 0.0, DVec3::new(to - from, height, 1.0), false)
+        self.matrix(
+            0.5 * (from + to),
+            up,
+            0.0,
+            DVec3::new(to - from, height, 1.0),
+            false,
+        )
     }
 
     /// A part with its +x the given way along the beam. It goes round by half, so that nothing is mirrored.

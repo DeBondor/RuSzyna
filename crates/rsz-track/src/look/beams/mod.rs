@@ -62,11 +62,14 @@ impl BeamBox {
     /// Whether two beams keep clear of each other, with a little room between them: an axis of either keeps them apart.
     pub fn apart(&self, other: &Self) -> bool {
         let offset = other.centre - self.centre;
-        [self.axis, self.axis.perp(), other.axis, other.axis.perp()].into_iter().any(|axis| {
-            let reach =
-                |b: &Self| b.half * b.axis.dot(axis).abs() + (HALF_WIDTH - 0.01) * b.axis.perp_dot(axis).abs();
-            offset.dot(axis).abs() > reach(self) + reach(other)
-        })
+        [self.axis, self.axis.perp(), other.axis, other.axis.perp()]
+            .into_iter()
+            .any(|axis| {
+                let reach = |b: &Self| {
+                    b.half * b.axis.dot(axis).abs() + (HALF_WIDTH - 0.01) * b.axis.perp_dot(axis).abs()
+                };
+                offset.dot(axis).abs() > reach(self) + reach(other)
+            })
     }
 
     pub fn holds(&self, point: DVec2) -> bool {
@@ -177,7 +180,10 @@ impl World {
             let group = self.group(track);
             // whoever comes first lays them, the others wait
             let slot: Arc<OnceLock<Arc<Laid>>> = {
-                let mut laying = self.laying.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut laying = self
+                    .laying
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 laying.entry(group[0]).or_default().clone()
             };
             slot.get_or_init(|| Arc::new(group::lay(self, &group))).clone()

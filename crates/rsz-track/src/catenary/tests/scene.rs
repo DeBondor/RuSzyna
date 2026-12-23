@@ -510,7 +510,7 @@ fn shapes_are_whole() {
     for (name, shapes) in &parts {
         for shape in shapes {
             let (mut turned, mut count) = (0, 0);
-            for corners in shape.indices.chunks_exact(3) {
+            for corners in shape.indices.as_chunks::<3>().0 {
                 let corners = [0, 1, 2].map(|corner| shape.vertices[corners[corner] as usize]);
                 let [a, b, c] = corners.map(|corner| corner.position.as_dvec3());
                 assert!(

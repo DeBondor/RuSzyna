@@ -22,10 +22,10 @@ fn draw_span(draw: &mut Mersenne, count: usize, chains: bool) -> SpanLoad {
         let (x, y) = (PLACES[draw.below(7)], draw.below(3) as f64);
         *end = DVec3::new(x, y, draw.below(2) as f64 * 4.0);
     }
-    for end in 0..2 {
+    for end in &mut span.next {
         let next = draw.chance(70).then(|| draw.below(count + 1));
         let other = draw.below(2);
-        span.next[end] = next.map(|next| (next, other));
+        *end = next.map(|next| (next, other));
     }
     if draw.chance(35) {
         for _ in 0..draw.below(3) {

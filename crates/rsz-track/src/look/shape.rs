@@ -152,10 +152,14 @@ fn both(half: &Half, measures: &RailMeasures) -> Vec<Point> {
 impl RailShape {
     /// The shapes of a rail of these measures; of 60E1 if they make no rail.
     pub fn new(measures: &RailMeasures) -> Self {
-        let m = if measures.sound() { *measures } else { RailMeasures::E60 };
+        let m = if measures.sound() {
+            *measures
+        } else {
+            RailMeasures::E60
+        };
         let (foot, web) = (0.5 * m.foot, 0.5 * m.web);
         let [top, wide] = [0.5 * m.head[0], 0.5 * m.head[1]];
-        let slope = 0.7071;
+        let slope = std::f64::consts::FRAC_1_SQRT_2;
         // the upper side of the foot falls by 1 to 14 at its edge, by 1 to 2.75 nearer the web
         let break_x = mix(web, foot, 0.42);
         let break_y = m.edge + (foot - break_x) / 14.0;
@@ -349,7 +353,10 @@ mod tests {
             head: [f64::NAN, 0.0],
             ..RailMeasures::E49
         };
-        assert_eq!(RailShape::new(&broken).size, RailShape::new(&RailMeasures::E60).size);
+        assert_eq!(
+            RailShape::new(&broken).size,
+            RailShape::new(&RailMeasures::E60).size
+        );
         for measures in [
             RailMeasures::E60,
             RailMeasures::E49,
@@ -368,7 +375,10 @@ mod tests {
                         .sum();
                     // round one way, with an area like that of the steel: 7.85 t to the cubic metre
                     let weight = 0.5 * twice * 7850.0;
-                    assert!(weight > 25.0 && weight < if fineness == Fineness::Coarse { 130.0 } else { 90.0 }, "{measures:?} {fineness:?} {weight}");
+                    assert!(
+                        weight > 25.0 && weight < if fineness == Fineness::Coarse { 130.0 } else { 90.0 },
+                        "{measures:?} {fineness:?} {weight}"
+                    );
                 }
             }
         }

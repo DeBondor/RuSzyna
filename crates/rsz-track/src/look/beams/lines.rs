@@ -7,8 +7,8 @@ use rsz_core::glam::{DVec2, DVec3};
 use super::super::gauge::{plan, unit};
 use super::super::knots::mix;
 use super::super::rules::{
-    BEAM_OVERHANG, BEAM_OVERHANG_MIN, COPLANAR, CROSSING_SINE_MIN, END_GAP, GRID_ANGLE, LENGTH_CAP, LEVEL_TOLERANCE,
-    PITCH, PITCH_MAX,
+    BEAM_OVERHANG, BEAM_OVERHANG_MIN, COPLANAR, CROSSING_SINE_MIN, END_GAP, GRID_ANGLE, LENGTH_CAP,
+    LEVEL_TOLERANCE, PITCH, PITCH_MAX,
 };
 use super::super::world::World;
 use super::paths::{Sampled, angle_between};
@@ -67,7 +67,7 @@ pub(super) struct Piece {
 /// Beams spread evenly between two anchors, one at the first included, one at the last not.
 pub(super) fn spread(from: Anchor, to: Anchor, stations: &mut Vec<f64>) {
     let span = to.at - from.at;
-    if !(span > 0.0 && span < 1e6) {
+    if !(1e-9..1e6).contains(&span) {
         return;
     }
     let ends = from.offset + to.offset;
@@ -115,7 +115,10 @@ pub(super) fn crossings<'a>(
             let place = pair[0].lerp(pair[1], share);
             let out = plan(place - point).dot(across);
             let direction = plan(pair[1] - pair[0]);
-            if out.abs() > reach || (place.y - point.y).abs() > LEVEL_TOLERANCE || direction.length_squared() < 1e-12 {
+            if out.abs() > reach
+                || (place.y - point.y).abs() > LEVEL_TOLERANCE
+                || direction.length_squared() < 1e-12
+            {
                 continue;
             }
             let direction = unit(direction);
@@ -136,9 +139,16 @@ pub(super) fn crossings<'a>(
 
 /// Marks the paths whose rails a line takes: those whose plain sleepers would meet the sleepers of a path it takes already, at a narrow
 /// enough angle and in one plane, or too close to be parted. `tight`: only where the sleepers couldn't be laid apart even cut short.
-pub(super) fn carry(world: &World, path: &Sampled, line: [DVec2; 2], crossed: &mut [Crossed<'_>], tight: bool) {
+pub(super) fn carry(
+    world: &World,
+    path: &Sampled,
+    line: [DVec2; 2],
+    crossed: &mut [Crossed<'_>],
+    tight: bool,
+) {
     let [forward, along] = line;
-    let takes_some = |c: &Crossed<'_>| c.sine >= CROSSING_SINE_MIN && angle_between(c.direction, forward) < GRID_ANGLE;
+    let takes_some =
+        |c: &Crossed<'_>| c.sine >= CROSSING_SINE_MIN && angle_between(c.direction, forward) < GRID_ANGLE;
     let mut taken = vec![(
         0.0,
         path.half,
@@ -151,14 +161,16 @@ pub(super) fn carry(world: &World, path: &Sampled, line: [DVec2; 2], crossed: &m
             if crossing.carried || !takes_some(crossing) {
                 continue;
             }
-            let meets = taken.iter().any(|(across, half, rails, sine): &(f64, f64, f64, f64)| {
-                let reach = if tight {
-                    crossing.path.rails + rails + 2.0 * BEAM_OVERHANG_MIN + END_GAP
-                } else {
-                    crossing.path.half + half + END_GAP
-                };
-                (crossing.across - across).abs() * crossing.sine.min(*sine) < reach
-            });
+            let meets = taken
+                .iter()
+                .any(|(across, half, rails, sine): &(f64, f64, f64, f64)| {
+                    let reach = if tight {
+                        crossing.path.rails + rails + 2.0 * BEAM_OVERHANG_MIN + END_GAP
+                    } else {
+                        crossing.path.half + half + END_GAP
+                    };
+                    (crossing.across - across).abs() * crossing.sine.min(*sine) < reach
+                });
             if !meets
                 || (crossing.across.abs() * crossing.sine >= crossing.path.shared_spacing(path)
                     && world.off_plane(crossing.path, crossing.point, path) > COPLANAR)
@@ -167,7 +179,12 @@ pub(super) fn carry(world: &World, path: &Sampled, line: [DVec2; 2], crossed: &m
             }
             crossing.carried = true;
             added = true;
-            taken.push((crossing.across, crossing.path.half, crossing.path.rails, crossing.sine));
+            taken.push((
+                crossing.across,
+                crossing.path.half,
+                crossing.path.rails,
+                crossing.sine,
+            ));
         }
         if !added {
             break;
@@ -244,7 +261,12 @@ pub(super) fn beams_on(bands: &mut [Band<'_>], whole: bool) -> Vec<Piece> {
         let Some((piece, end, overhang, least)) = &mut open else {
             let start = fence.map_or(next.overhang, |(rails, reach)| {
                 let room = next.from - rails - END_GAP;
-                clamp(next.from - reach - END_GAP, next.overhang_min.min(room), next.overhang).max(0.0)
+                clamp(
+                    next.from - reach - END_GAP,
+                    next.overhang_min.min(room),
+                    next.overhang,
+                )
+                .max(0.0)
             });
             open = Some((
                 begun(start, start < next.overhang),
@@ -309,7 +331,9 @@ pub(super) fn cut_long(bands: &[Band<'_>], pieces: &mut Vec<Piece>) {
             continue;
         };
         let room = (gap - END_GAP).max(0.0);
-        let ours = left.overhang.min(room * left.overhang / (left.overhang + right.overhang));
+        let ours = left
+            .overhang
+            .min(room * left.overhang / (left.overhang + right.overhang));
         let theirs = right.overhang.min(room - ours);
         pieces[index] = Piece {
             to: left.to + ours,
@@ -336,15 +360,35 @@ mod tests {
 
     #[test]
     fn beams_keep_the_pitch_between_anchors() {
-        for (from, to) in [(0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.0, 0.5), (0.0, 0.0), (0.5, 1.0)] {
+        for (from, to) in [
+            (0.5, 0.5),
+            (1.0, 0.5),
+            (1.0, 1.0),
+            (0.0, 0.5),
+            (0.0, 0.0),
+            (0.5, 1.0),
+        ] {
             for length in [0.05, 0.4, 0.7, 1.9, 7.3, 60.0, 333.3] {
                 let mut stations = Vec::new();
                 let anchor = |at: f64, offset: f64| Anchor { at, offset };
                 spread(anchor(10.0, from), anchor(10.0 + length, to), &mut stations);
-                assert!(stations.iter().all(|at| *at >= 10.0 && *at < 10.0 + length + 1e-9), "{stations:?}");
-                assert!(stations.windows(2).all(|pair| pair[1] - pair[0] <= PITCH_MAX + 1e-9), "{length} {stations:?}");
+                assert!(
+                    stations
+                        .iter()
+                        .all(|at| *at >= 10.0 && *at < 10.0 + length + 1e-9),
+                    "{stations:?}"
+                );
+                assert!(
+                    stations
+                        .windows(2)
+                        .all(|pair| pair[1] - pair[0] <= PITCH_MAX + 1e-9),
+                    "{length} {stations:?}"
+                );
                 if length > 3.0 {
-                    assert!(stations.windows(2).all(|pair| pair[1] - pair[0] >= 0.9 * PITCH), "{stations:?}");
+                    assert!(
+                        stations.windows(2).all(|pair| pair[1] - pair[0] >= 0.9 * PITCH),
+                        "{stations:?}"
+                    );
                 }
                 if from == 0.5 && to == 0.5 {
                     assert!(!stations.is_empty());
@@ -352,7 +396,14 @@ mod tests {
             }
         }
         let mut none = Vec::new();
-        spread(Anchor { at: 1.0, offset: 0.5 }, Anchor { at: f64::NAN, offset: 0.5 }, &mut none);
+        spread(
+            Anchor { at: 1.0, offset: 0.5 },
+            Anchor {
+                at: f64::NAN,
+                offset: 0.5,
+            },
+            &mut none,
+        );
         assert!(none.is_empty());
     }
 }

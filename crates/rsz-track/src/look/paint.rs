@@ -18,7 +18,8 @@ pub struct Picture {
 
 /// A value between 0 and 1 for a place.
 fn random(x: u32, y: u32, seed: u32) -> f32 {
-    let mut state = x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77) ^ seed.wrapping_mul(0xc2b2_ae3d);
+    let mut state =
+        x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77) ^ seed.wrapping_mul(0xc2b2_ae3d);
     state = (state ^ (state >> 15)).wrapping_mul(0x2c1b_3c6d);
     state = (state ^ (state >> 12)).wrapping_mul(0x297a_2d39);
     (state >> 16) as f32 / 65_535.0
@@ -48,12 +49,19 @@ fn steel(u: f32, v: f32) -> Look {
     // rust, dark steel with a skin of brown dust, and what the wheels polish
     let rust = between([84.0, 56.0, 40.0], [124.0, 88.0, 64.0], grain);
     let dark = between([58.0, 47.0, 41.0], [84.0, 70.0, 60.0], grain);
-    let bright = between([172.0, 173.0, 177.0], [205.0, 206.0, 209.0], spots(u, v, [64, 2], 3));
+    let bright = between(
+        [172.0, 173.0, 177.0],
+        [205.0, 206.0, 209.0],
+        spots(u, v, [64, 2], 3),
+    );
     if u < 0.5 {
         (between(rust, dark, u * 2.0), [0.12 + 0.1 * u, 0.2, 0.1])
     } else {
         let t = (u - 0.5) * 2.0;
-        (between(dark, bright, t), [0.2 + 0.7 * t, 0.25 + 0.5 * t, 0.1 + 0.85 * t])
+        (
+            between(dark, bright, t),
+            [0.2 + 0.7 * t, 0.25 + 0.5 * t, 0.1 + 0.85 * t],
+        )
     }
 }
 
@@ -80,8 +88,12 @@ fn concrete(u: f32, v: f32) -> Look {
 
 fn paint(u: f32, v: f32) -> Look {
     let wear = spots(u, v, [32, 16], 10);
-    let red = (u * 2.0) as u32 % 2 == 0;
-    let mut colour = if red { [178.0, 34.0, 30.0] } else { [226.0, 226.0, 220.0] };
+    let red = (u * 2.0) as u32 == 0;
+    let mut colour = if red {
+        [178.0, 34.0, 30.0]
+    } else {
+        [226.0, 226.0, 220.0]
+    };
     if wear > 0.88 {
         colour = between(colour, [96.0, 60.0, 40.0], (wear - 0.88) * 8.0);
     }
@@ -109,9 +121,13 @@ impl Surface {
                 let (u, v) = ((x as f32 + 0.5) / width as f32, (y as f32 + 0.5) / height as f32);
                 let (colour, gloss) = look(u, v);
                 let speckle = 0.94 + 0.12 * random(x, y, 11);
-                picture.colour.extend(colour.map(|c| (c * speckle).clamp(0.0, 255.0) as u8));
+                picture
+                    .colour
+                    .extend(colour.map(|c| (c * speckle).clamp(0.0, 255.0) as u8));
                 picture.colour.push(255);
-                picture.gloss.extend(gloss.map(|g| (g * 255.0).clamp(0.0, 255.0) as u8));
+                picture
+                    .gloss
+                    .extend(gloss.map(|g| (g * 255.0).clamp(0.0, 255.0) as u8));
                 picture.gloss.push(255);
             }
         }
@@ -129,7 +145,10 @@ mod tests {
         assert_eq!(picture.colour.len(), 128 * 128 * 4);
         assert_eq!(picture.gloss.len(), picture.colour.len());
         let mean = |x: usize, channel: usize| {
-            (0..128).map(|y| f32::from(picture.colour[(y * 128 + x) * 4 + channel])).sum::<f32>() / 128.0
+            (0..128)
+                .map(|y| f32::from(picture.colour[(y * 128 + x) * 4 + channel]))
+                .sum::<f32>()
+                / 128.0
         };
         // red over blue where it is rusty, none where it is polished
         assert!(mean(2, 0) > 1.6 * mean(2, 2));

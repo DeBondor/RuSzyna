@@ -45,7 +45,13 @@ fn square_of(slope: f64) -> f64 {
 }
 
 /// A bound of another part, out from its gauge line.
-fn their_bound(part: &Part, trimmed: Option<(&Line, &Line)>, size: &RailSize, which: Bound, at: f64) -> (f64, bool) {
+fn their_bound(
+    part: &Part,
+    trimmed: Option<(&Line, &Line)>,
+    size: &RailSize,
+    which: Bound,
+    at: f64,
+) -> (f64, bool) {
     let offset = knots::sample(&part.carve, at, 0.0);
     if matches!(which, Bound::Inner | Bound::InnerFoot) {
         let inner = if which == Bound::Inner { 0.0 } else { size.low };
@@ -257,7 +263,8 @@ impl<'a> HeadCarver<'a> {
 
     fn part_hit(&self, theirs: &CarveRail, part: &Part, at: &Meeting) -> Option<BodyHit> {
         let distance = at.distance;
-        if distance < part.from.max(0.0) || distance > part.to.min(theirs.length) || self.belong(theirs, part) {
+        if distance < part.from.max(0.0) || distance > part.to.min(theirs.length) || self.belong(theirs, part)
+        {
             return None;
         }
         let size = self.world.shape(theirs.track).size;
@@ -317,7 +324,11 @@ impl<'a> HeadCarver<'a> {
             ],
             their_rolled: at.on_route.then_some(n1),
             our_slant: dvec2(own[0], own[1]),
-            their_slant: if m0 <= m1 { dvec2(slants[0], slants[1]) } else { dvec2(slants[1], slants[0]) },
+            their_slant: if m0 <= m1 {
+                dvec2(slants[0], slants[1])
+            } else {
+                dvec2(slants[1], slants[0])
+            },
             foot_slant: dvec2(if feet.faces { own[3] } else { own[2] }, their_foot),
         })
     }
@@ -329,7 +340,10 @@ impl<'a> HeadCarver<'a> {
             let bound = |at: f64| {
                 let value = knots::sample(line, at, clear);
                 let bounding = if upper { value < reach } else { value > reach };
-                (self.scan.offset(at).0 + if bounding { value } else { reach }, bounding)
+                (
+                    self.scan.offset(at).0 + if bounding { value } else { reach },
+                    bounding,
+                )
             };
             square_of(run_of(&bound, at.s))
         };
@@ -361,7 +375,11 @@ impl<'a> HeadCarver<'a> {
         }
         let backs = at.facing < 0.0 && above;
         let ours = at.here.offset + self.size.high.min(at.up);
-        let theirs = if overlap > 2.0 * SLACK || backs { at.meets(out) } else { 0.0 };
+        let theirs = if overlap > 2.0 * SLACK || backs {
+            at.meets(out)
+        } else {
+            0.0
+        };
         Feet {
             faces: false,
             ours,
@@ -399,11 +417,20 @@ impl<'a> HeadCarver<'a> {
 impl Head<'_> {
     /// How wide what is left of the head is.
     fn width(&self, s: f64, size: &RailSize) -> f64 {
-        size.head.min(knots::sample(&self.extents, s, size.high)) - knots::sample(&self.inner, s, size.low).max(0.0)
+        size.head.min(knots::sample(&self.extents, s, size.high))
+            - knots::sample(&self.inner, s, size.low).max(0.0)
     }
 
     /// Where the head gets to a width first, going from `start` in steps; `open`: from nothing of it, where the rails cross.
-    fn reaches(&self, start: f64, step: i64, width: f64, wider: bool, open: bool, size: &RailSize) -> Option<f64> {
+    fn reaches(
+        &self,
+        start: f64,
+        step: i64,
+        width: f64,
+        wider: bool,
+        open: bool,
+        size: &RailSize,
+    ) -> Option<f64> {
         let direction = step as f64;
         let first = start + if open { direction * 0.005 } else { 0.0 };
         let mut k = if step > 0 {
@@ -419,7 +446,11 @@ impl Head<'_> {
         while (self.scan.first()..=self.scan.last()).contains(&k) {
             let now = (position(k), self.width(position(k), size));
             if there(now.1) {
-                return Some(mix(last.0, now.0, ((width - last.1) / (now.1 - last.1)).clamp(0.0, 1.0)));
+                return Some(mix(
+                    last.0,
+                    now.0,
+                    ((width - last.1) / (now.1 - last.1)).clamp(0.0, 1.0),
+                ));
             }
             last = now;
             k += step;
@@ -441,7 +472,11 @@ impl Head<'_> {
                 let trimmed = part.trimmed(self.scan.world, self.scan.rail);
                 let kept = size.head.min(knots::sample(&trimmed.upper, found, size.high))
                     - knots::sample(&trimmed.lower, found, size.low).max(0.0);
-                if inside || kept >= 3.0 * POINT_WIDTH { found } else { nominal }
+                if inside || kept >= 3.0 * POINT_WIDTH {
+                    found
+                } else {
+                    nominal
+                }
             }
             End::Blunt if (self.scan.from..=self.scan.to).contains(&nominal) => {
                 (self.reaches(nominal, step, BLUNT_WIDTH, true, true, size)).unwrap_or(nominal)

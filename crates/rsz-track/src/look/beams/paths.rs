@@ -48,12 +48,19 @@ pub(super) fn angle_between(a: DVec2, b: DVec2) -> f64 {
 /// The direction turned from x to z.
 pub(super) fn rotated(direction: DVec2, angle: f64) -> DVec2 {
     let (sin, cos) = angle.sin_cos();
-    dvec2(direction.x * cos - direction.y * sin, direction.x * sin + direction.y * cos)
+    dvec2(
+        direction.x * cos - direction.y * sin,
+        direction.x * sin + direction.y * cos,
+    )
 }
 
 /// The angle a direction is turned off the forward way, either way along it.
 pub(super) fn turn_off(forward: DVec2, direction: DVec2) -> f64 {
-    let direction = if forward.dot(direction) < 0.0 { -direction } else { direction };
+    let direction = if forward.dot(direction) < 0.0 {
+        -direction
+    } else {
+        direction
+    };
     forward.perp_dot(direction).atan2(forward.dot(direction))
 }
 
@@ -73,7 +80,8 @@ impl World {
                 };
                 let rail = &self.rails[current];
                 let onward = |end: usize| self.neighbour(current, 0, end);
-                let from_start = onward(0) == Some(last) || (rail.switch && self.neighbour(current, 1, 0) == Some(last));
+                let from_start =
+                    onward(0) == Some(last) || (rail.switch && self.neighbour(current, 1, 0) == Some(last));
                 if rail.switch && !from_start && onward(1) != Some(last) {
                     break;
                 }
@@ -99,9 +107,11 @@ impl World {
                     && segment.roll_at(0.5 * length).abs() < 1e-6
                     && points.iter().all(|point| (point.y - points[0].y).abs() <= 1e-4);
                 let bounds = |points: &[DVec3]| {
-                    points.iter().fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(low, high), point| {
-                        (low.min(plan(*point)), high.max(plan(*point)))
-                    })
+                    points
+                        .iter()
+                        .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(low, high), point| {
+                            (low.min(plan(*point)), high.max(plan(*point)))
+                        })
                 };
                 let boxes = (0..count)
                     .step_by(BLOCK)
@@ -151,14 +161,24 @@ impl World {
         let [their_middle, their_across, their_along] =
             self.rail_frame(other, other.nearest_on(plan(point)).0);
         let normal = their_across.cross(their_along).normalize_or(DVec3::Y);
-        let off = |side: f64| (middle + across * (side * path.gauge) - their_middle).dot(normal).abs();
+        let off = |side: f64| {
+            (middle + across * (side * path.gauge) - their_middle)
+                .dot(normal)
+                .abs()
+        };
         off(-0.5).max(off(0.5))
     }
 
     /// Whether a path at a point is carried by the beams of another one, which it runs beside so close that their plain sleepers would
     /// touch, and in one plane with it, or too close to be parted. Where they cross too wide for one timber, only where the sleepers
     /// would meet.
-    pub(super) fn shares_with(&self, path: &Sampled, point: DVec3, direction: DVec2, other: &Sampled) -> bool {
+    pub(super) fn shares_with(
+        &self,
+        path: &Sampled,
+        point: DVec3,
+        direction: DVec2,
+        other: &Sampled,
+    ) -> bool {
         let Some((gap, theirs)) = other.beside(point, path.half + other.half + HALF_WIDTH + END_GAP) else {
             return false;
         };
@@ -220,7 +240,11 @@ impl Sampled {
                 let (from, to) = (self.points[i], self.points[i + 1]);
                 let (chord, offset) = (plan(to - from), place - plan(from));
                 let squared = chord.length_squared();
-                let along = if squared > 0.0 { offset.dot(chord) / squared } else { 0.0 };
+                let along = if squared > 0.0 {
+                    offset.dot(chord) / squared
+                } else {
+                    0.0
+                };
                 let share = along.clamp(0.0, 1.0);
                 let gap = (offset - chord * share).length_squared();
                 if gap >= nearest || (mix(from.y, to.y, share) - point.y).abs() > LEVEL_TOLERANCE {
@@ -231,7 +255,9 @@ impl Sampled {
                 found = Some((past, unit(chord)));
             }
         }
-        found.filter(|(past, _)| !past).map(|(_, direction)| (nearest.sqrt(), direction))
+        found
+            .filter(|(past, _)| !past)
+            .map(|(_, direction)| (nearest.sqrt(), direction))
     }
 
     /// The place nearest to a point in plan: the distance along, where it is and which way the path runs.
@@ -255,7 +281,11 @@ impl Sampled {
                 let gap = position.distance_squared(point);
                 if gap < nearest {
                     nearest = gap;
-                    best = (mix(self.distances[i], self.distances[i + 1], along), position, unit(chord));
+                    best = (
+                        mix(self.distances[i], self.distances[i + 1], along),
+                        position,
+                        unit(chord),
+                    );
                 }
             }
         }

@@ -19,8 +19,12 @@ pub(super) fn unit(v: DVec2) -> DVec2 {
 /// Where two lines in plan meet, as shares of `a` and of `b`. None for parallel ones.
 pub(super) fn meet(a0: DVec2, a: DVec2, b0: DVec2, b: DVec2, parallel: f64) -> Option<(f64, f64)> {
     let denominator = a.perp_dot(b);
-    (denominator.abs() >= parallel)
-        .then(|| ((b0 - a0).perp_dot(b) / denominator, (b0 - a0).perp_dot(a) / denominator))
+    (denominator.abs() >= parallel).then(|| {
+        (
+            (b0 - a0).perp_dot(b) / denominator,
+            (b0 - a0).perp_dot(a) / denominator,
+        )
+    })
 }
 
 /// The points of a line, to look for what is near it.
@@ -70,7 +74,8 @@ fn frame(segment: &Segment, offset: f64, distance: f64) -> (DVec3, DVec3) {
     };
     let inside = distance.clamp(0.0, length);
     let delta = (0.5 * length).min(0.05);
-    let tangent = (local((inside + delta).min(length)) - local((inside - delta).max(0.0))).normalize_or(DVec3::X);
+    let tangent =
+        (local((inside + delta).min(length)) - local((inside - delta).max(0.0))).normalize_or(DVec3::X);
     (local(inside) + tangent * (distance - inside), tangent)
 }
 

@@ -36,7 +36,11 @@ pub(super) struct Feature {
 
 /// How far past the timbers the sleepers turn back.
 fn turn_length(angle: f64) -> f64 {
-    if angle <= TURN_MAX { 0.05 * PITCH } else { PITCH * (angle / TURN_MAX).ceil() }
+    if angle <= TURN_MAX {
+        0.05 * PITCH
+    } else {
+        PITCH * (angle / TURN_MAX).ceil()
+    }
 }
 
 /// Where the paths of a switch are a gauge apart.
@@ -54,7 +58,11 @@ fn frog(paths: &[Sampled], main: usize, branch: usize) -> Option<Feature> {
         let point = plan(other.points[i - 1].lerp(other.points[i], share));
         let (main_at, main_point, main_way) = one.nearest_on(point);
         let way = other.heading(distance);
-        let main_way = if main_way.dot(way) < 0.0 { -main_way } else { main_way };
+        let main_way = if main_way.dot(way) < 0.0 {
+            -main_way
+        } else {
+            main_way
+        };
         let half = 0.5 * angle_between(main_way, way);
         if half < 0.002 {
             return None;
@@ -114,7 +122,11 @@ fn cross(paths: &[Sampled], left: usize, right: usize, found: &mut Vec<Feature>)
                 continue;
             }
             let (way, their_way) = (unit(a), unit(b));
-            let their_way = if way.dot(their_way) < 0.0 { -their_way } else { their_way };
+            let their_way = if way.dot(their_way) < 0.0 {
+                -their_way
+            } else {
+                their_way
+            };
             let angle = angle_between(way, their_way);
             if angle < 0.01 {
                 continue;
@@ -213,7 +225,10 @@ pub(super) fn find(paths: &[Sampled]) -> Vec<Feature> {
 pub(super) fn direction(paths: &[Sampled], features: &[Feature], point: DVec3, forward: DVec2) -> DVec2 {
     let mut weight = 0.0_f64;
     let mut bisectors = DVec2::ZERO;
-    for feature in features.iter().filter(|feature| !feature.grid && !feature.crossover) {
+    for feature in features
+        .iter()
+        .filter(|feature| !feature.grid && !feature.crossover)
+    {
         let offset = plan(point) - feature.point;
         let along = offset.dot(feature.bisector);
         if along <= feature.from || along >= feature.back {
@@ -233,7 +248,13 @@ pub(super) fn direction(paths: &[Sampled], features: &[Feature], point: DVec3, f
         turned *= 1.0 - smoothstep(reach, reach + 0.5, feature.bisector.perp_dot(offset).abs());
         if turned > 0.0 {
             weight = weight.max(turned);
-            bisectors += turned * feature.bisector * if feature.bisector.dot(forward) >= 0.0 { 1.0 } else { -1.0 };
+            bisectors += turned
+                * feature.bisector
+                * if feature.bisector.dot(forward) >= 0.0 {
+                    1.0
+                } else {
+                    -1.0
+                };
         }
     }
     if weight <= 0.0 || bisectors.length() < 1e-9 {

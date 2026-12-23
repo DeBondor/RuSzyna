@@ -6,8 +6,8 @@ use rsz_core::glam::{DVec2, DVec3, dvec2};
 
 use super::super::gauge::{plan, unit};
 use super::super::rules::{
-    BEAM_OVERHANG_MIN, CROSSING_SINE_MIN, END_GAP, FLANGEWAY, GRID_ANGLE, GUARD_REACH, HALF_WIDTH, LENGTH_CAP, PITCH,
-    PITCH_MAX, PITCH_MIN, RAIL_HEAD, RAIL_WEB, SLEEPER_TURN, TIMBER_TURN, WIDE_ANGLE,
+    BEAM_OVERHANG_MIN, CROSSING_SINE_MIN, END_GAP, FLANGEWAY, GRID_ANGLE, GUARD_REACH, HALF_WIDTH,
+    LENGTH_CAP, PITCH, PITCH_MAX, PITCH_MIN, RAIL_HEAD, RAIL_WEB, SLEEPER_TURN, TIMBER_TURN, WIDE_ANGLE,
 };
 use super::super::world::World;
 use super::features::{self, Feature};
@@ -97,7 +97,9 @@ fn without(stretches: &[DVec2], taken: &[DVec2], least: f64) -> Vec<DVec2> {
 
 impl Group<'_> {
     fn crossings(&self) -> impl Iterator<Item = &Feature> {
-        self.features.iter().filter(|feature| !feature.frog && !feature.grid)
+        self.features
+            .iter()
+            .filter(|feature| !feature.frog && !feature.grid)
     }
 
     /// The stretches of a path where another one runs so near that their plain sleepers would meet. Tracks which cross share the
@@ -109,7 +111,8 @@ impl Group<'_> {
                 if other_index == index || !other.near(point, path.half + other.half + 1.0) {
                     return false;
                 }
-                let cross = (self.crossings()).any(|f| f.paths == [index, other_index] || f.paths == [other_index, index]);
+                let cross = (self.crossings())
+                    .any(|f| f.paths == [index, other_index] || f.paths == [other_index, index]);
                 if cross {
                     self.world.shares_with(path, point, direction, other)
                 } else {
@@ -125,7 +128,9 @@ impl Group<'_> {
             let mut best: Option<(usize, DVec2)> = None;
             for (index, zone) in zones.iter().enumerate() {
                 let left = without(zone, &self.covered(index), 0.3);
-                let longest = left.into_iter().max_by(|a, b| (a.y - a.x).total_cmp(&(b.y - b.x)));
+                let longest = left
+                    .into_iter()
+                    .max_by(|a, b| (a.y - a.x).total_cmp(&(b.y - b.x)));
                 if let Some(longest) = longest
                     && best.is_none_or(|(best, _)| self.paths[index].before(&self.paths[best]))
                 {
@@ -172,23 +177,26 @@ impl Group<'_> {
 
     /// Whether a beam at a distance is a timber of a crossing at a wide angle: laid as a grid, or under its guard rails.
     fn is_crossing_timber(&self, index: usize, distance: f64) -> bool {
-        self.features.iter().filter(|feature| !feature.frog).any(|feature| {
-            let angle = 2.0 * feature.sine.min(1.0).asin();
-            let acute = angle.min(std::f64::consts::PI - angle);
-            (0..2).filter(|side| feature.paths[*side] == index).any(|side| {
-                let other = &self.paths[feature.paths[1 - side]];
-                let mut reach = 0.0;
-                if feature.grid {
-                    reach = (other.half + HALF_WIDTH + END_GAP) / grid_sine(feature);
-                }
-                if acute > WIDE_ANGLE {
-                    let gauges = 0.5 * other.gauge + 0.5 * self.paths[index].gauge * acute.cos();
-                    reach = reach
-                        .max((gauges + FLANGEWAY + RAIL_HEAD + GUARD_REACH) / acute.sin() + HALF_WIDTH);
-                }
-                (distance - feature.at[side]).abs() < reach
+        self.features
+            .iter()
+            .filter(|feature| !feature.frog)
+            .any(|feature| {
+                let angle = 2.0 * feature.sine.min(1.0).asin();
+                let acute = angle.min(std::f64::consts::PI - angle);
+                (0..2).filter(|side| feature.paths[*side] == index).any(|side| {
+                    let other = &self.paths[feature.paths[1 - side]];
+                    let mut reach = 0.0;
+                    if feature.grid {
+                        reach = (other.half + HALF_WIDTH + END_GAP) / grid_sine(feature);
+                    }
+                    if acute > WIDE_ANGLE {
+                        let gauges = 0.5 * other.gauge + 0.5 * self.paths[index].gauge * acute.cos();
+                        reach = reach
+                            .max((gauges + FLANGEWAY + RAIL_HEAD + GUARD_REACH) / acute.sin() + HALF_WIDTH);
+                    }
+                    (distance - feature.at[side]).abs() < reach
+                })
             })
-        })
     }
 
     /// The line carrying a path nearest to a distance on a side of it.
@@ -215,13 +223,23 @@ impl Group<'_> {
         // the free ends of the stretch are taken to the ends of the path close to them
         let free = [
             if stretch.x <= 0.01 { 0.0 } else { stretch.x },
-            if stretch.y >= length - 0.01 { length } else { stretch.y },
+            if stretch.y >= length - 0.01 {
+                length
+            } else {
+                stretch.y
+            },
         ];
         let anchor = |line: Option<Line>, free: f64| {
-            line.map_or(Anchor { at: free, offset: 0.5 }, |line| Anchor {
-                at: line.at,
-                offset: 1.0,
-            })
+            line.map_or(
+                Anchor {
+                    at: free,
+                    offset: 0.5,
+                },
+                |line| Anchor {
+                    at: line.at,
+                    offset: 1.0,
+                },
+            )
         };
         let (start, end) = (anchor(back, free[0]), anchor(fore, free[1]));
         if end.at <= start.at {
@@ -293,7 +311,8 @@ impl Group<'_> {
     /// Whether the paths a line carries are both of a crossing: it lies whole under them then.
     fn is_whole(&self, index: usize, crossed: &[Crossed<'_>]) -> bool {
         let carries = |path: usize| path == index || crossed.iter().any(|c| c.carried && c.index == path);
-        self.crossings().any(|feature| carries(feature.paths[0]) && carries(feature.paths[1]))
+        self.crossings()
+            .any(|feature| carries(feature.paths[0]) && carries(feature.paths[1]))
     }
 
     /// The way a timber which carries both tracks of a crossing lies: square to the middle between the outermost tracks it carries.
@@ -317,7 +336,10 @@ impl Group<'_> {
                 high = (crossing.across, crossing.direction);
             }
         }
-        Some(rotated(forward, 0.5 * (turn_off(forward, low.1) + turn_off(forward, high.1))))
+        Some(rotated(
+            forward,
+            0.5 * (turn_off(forward, low.1) + turn_off(forward, high.1)),
+        ))
     }
 
     /// The plain sleepers of a path where no timber carries it.
@@ -344,7 +366,9 @@ impl Group<'_> {
             let mut stations = Vec::new();
             lines::spread(from, to, &mut stations);
             let seed = |anchor: Anchor, side: f64| {
-                (anchor.offset == 1.0).then(|| self.line_near(index, anchor.at, side, 0.05)).flatten()
+                (anchor.offset == 1.0)
+                    .then(|| self.line_near(index, anchor.at, side, 0.05))
+                    .flatten()
             };
             let ends = [seed(from, 1.0), seed(to, -1.0)];
             self.lay_lines(index, &stations, ends, SLEEPER_TURN, false);
@@ -374,7 +398,8 @@ impl Group<'_> {
         let mut bands = vec![Band::new(path, 0.0, own_sine, forward, true)];
         for crossing in members.iter().chain(&others) {
             if crossing.carried
-                || (crossing.sine >= CROSSING_SINE_MIN && angle_between(crossing.direction, forward) < GRID_ANGLE)
+                || (crossing.sine >= CROSSING_SINE_MIN
+                    && angle_between(crossing.direction, forward) < GRID_ANGLE)
             {
                 bands.push(Band::new(
                     crossing.path,
@@ -391,7 +416,11 @@ impl Group<'_> {
         let ways = ways(&bands, &pieces, along);
         // the way the beam carrying a path alone lies
         let way_for = |path: &Sampled| {
-            let of = |piece: &Piece| piece.single.is_some_and(|band| std::ptr::eq(bands[band].path, path));
+            let of = |piece: &Piece| {
+                piece
+                    .single
+                    .is_some_and(|band| std::ptr::eq(bands[band].path, path))
+            };
             pieces.iter().position(of).map_or(along, |i| ways[i])
         };
         let mut laid_lines = Vec::new();
@@ -418,7 +447,10 @@ impl Group<'_> {
         let mut beams = Vec::new();
         for (piece, way) in pieces.iter().zip(&ways) {
             // turned about where the middle of its track crosses the line
-            let centre = piece.single.filter(|_| *way != along).map_or(0.0, |band| bands[band].centre);
+            let centre = piece
+                .single
+                .filter(|_| *way != along)
+                .map_or(0.0, |band| bands[band].centre);
             let tilted = |across: DVec2| level(across) * cos - DVec3::Y * sin;
             let middle = top + tilted(across) * centre;
             let axis = tilted(dvec2(-way.y, way.x));
@@ -490,14 +522,18 @@ impl Group<'_> {
         let mut kept = Vec::with_capacity(self.beams.len());
         for (owner, beam) in std::mem::take(&mut self.beams) {
             let length = beam.from.distance(beam.to);
-            if !(length >= 0.1) {
+            // nor one of broken numbers
+            if length.is_nan() || length < 0.1 {
                 continue;
             }
             let clear = |beam: &Beam| {
                 let own = BeamBox::of(beam);
                 grid.all_about(own.centre, own.half + HALF_WIDTH, |other| own.apart(other))
             };
-            let Some(beam) = Some(beam).filter(clear).or_else(|| shortened(&beam, length, &clear)) else {
+            let Some(beam) = Some(beam)
+                .filter(clear)
+                .or_else(|| shortened(&beam, length, &clear))
+            else {
                 continue;
             };
             let own = BeamBox::of(&beam);

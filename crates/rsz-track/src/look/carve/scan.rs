@@ -56,7 +56,11 @@ fn frame(world: &World, rail: &CarveRail, distance: f64) -> (DVec3, DVec2, DVec2
     let line = world.line(rail.track, rail.path, rail.side, false);
     if (0.0..=rail.length).contains(&distance) {
         let (point, across) = line.segment.plan_frame(distance);
-        return (point + across * line.line.offset, dvec2(across.z, -across.x), plan(across) * rail.side);
+        return (
+            point + across * line.line.offset,
+            dvec2(across.z, -across.x),
+            plan(across) * rail.side,
+        );
     }
     let (point, tangent) = line.at(distance);
     let outwards = -unit(plan(line.normal(distance, rail.side)));
@@ -100,9 +104,17 @@ pub(super) struct Scan<'a> {
 impl<'a> Scan<'a> {
     pub fn new(world: &'a World, rail: &'a CarveRail, part: &'a Part) -> Self {
         let runon = |end: usize| {
-            if part.cut[end] && part.kinds[end] == End::Point { part.runons[end] } else { 0.0 }
+            if part.cut[end] && part.kinds[end] == End::Point {
+                part.runons[end]
+            } else {
+                0.0
+            }
         };
-        let from = if part.cut[0] { (part.from - runon(0)).max(-OUTSIDE) } else { rail.laid_from };
+        let from = if part.cut[0] {
+            (part.from - runon(0)).max(-OUTSIDE)
+        } else {
+            rail.laid_from
+        };
         let to = if part.cut[1] {
             (part.to + runon(1)).min(rail.length + OUTSIDE)
         } else {
@@ -201,7 +213,8 @@ impl<'a> Scan<'a> {
         let mut s = self.from;
         loop {
             let here = self.station(s);
-            self.coarse.push((s, here.outwards, here.across(here.offset + half)));
+            self.coarse
+                .push((s, here.outwards, here.across(here.offset + half)));
             if s >= self.to {
                 break;
             }
@@ -272,7 +285,11 @@ impl<'a> Scan<'a> {
             let freed = |other: f64, here: f64, direction: f64| {
                 let slope = (here - other) / FINE;
                 let left = reach - here;
-                let ends = if upper { slope > 0.0 && left > 0.0 } else { slope < 0.0 && left < 0.0 };
+                let ends = if upper {
+                    slope > 0.0 && left > 0.0
+                } else {
+                    slope < 0.0 && left < 0.0
+                };
                 (ends && left / slope < FINE).then(|| dvec2(place(i) + direction * left / slope, reach))
             };
             match local[i] {
@@ -347,8 +364,14 @@ mod tests {
         };
         let (out, inside) = (Some([0.01, 0.06]), Some([0.05, 0.02]));
         // the end nearer the middle decides for all of the run
-        assert_eq!(settled(&[None, out, inside, None], 0.0, false), [None, Some(true), Some(true), None]);
-        assert_eq!(settled(&[None, out, inside, None], 1.0, false), [None, Some(false), Some(false), None]);
+        assert_eq!(
+            settled(&[None, out, inside, None], 0.0, false),
+            [None, Some(true), Some(true), None]
+        );
+        assert_eq!(
+            settled(&[None, out, inside, None], 1.0, false),
+            [None, Some(false), Some(false), None]
+        );
         // the end which is free, and the least taken off when none is
         assert_eq!(settled(&[inside, out, None], 9.0, false)[0], Some(true));
         assert_eq!(settled(&[inside, out], 0.0, false), [Some(true); 2]);

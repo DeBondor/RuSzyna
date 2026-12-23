@@ -272,7 +272,11 @@ impl World {
         blade.tip = tip;
         let mut bounds = HeelBounds {
             clear,
-            limit: if length > shortest + 1e-3 { length } else { 0.9 * length },
+            limit: if length > shortest + 1e-3 {
+                length
+            } else {
+                0.9 * length
+            },
             capped: false,
             reached: false,
         };

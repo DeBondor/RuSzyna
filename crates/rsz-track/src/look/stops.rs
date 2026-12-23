@@ -54,7 +54,11 @@ impl World {
         let shape = self.shape(stop.track);
         let web = 0.5 * self.rails[stop.track].gauge + shape.size.web;
         let height = stop.stop.height.clamp(0.5, 1.4) as f32;
-        let fineness = if level == Level::Near { Fineness::Medium } else { Fineness::Coarse };
+        let fineness = if level == Level::Near {
+            Fineness::Medium
+        } else {
+            Fineness::Coarse
+        };
         let profile = shape.outline(fineness, false);
         let middle = shape.size.web;
         for side in [-1.0, 1.0] {
@@ -90,9 +94,16 @@ impl World {
         }
         // the beam, painted, with its face towards the train
         let mut beam = Mesh::default();
-        beam.block(vec3(-wide, height - 0.16, 0.02), vec3(wide, height + 0.16, 0.12), 0.0);
+        beam.block(
+            vec3(-wide, height - 0.16, 0.02),
+            vec3(wide, height + 0.16, 0.12),
+            0.0,
+        );
         for vertex in &mut beam.vertices {
-            vertex.uv = vec2(vertex.position.x * 0.8, 1.0 - (vertex.position.y - height + 0.16) / 0.32);
+            vertex.uv = vec2(
+                vertex.position.x * 0.8,
+                1.0 - (vertex.position.y - height + 0.16) / 0.32,
+            );
         }
         paint.append(&beam);
         [(Surface::Steel, steel), (Surface::Paint, paint)].map(|(surface, mut mesh)| {
@@ -126,7 +137,9 @@ fn bar(mesh: &mut Mesh, profile: &[Point], middle: f64, [from, to]: [Vec3; 2]) {
         let [a, b, c, d] = [base + j, base + j + 1, base + count + j, base + count + j + 1];
         mesh.push_sound([a, c, b, b, c, d]);
     }
-    let top: Vec<Vec3> = (0..count).map(|j| mesh.vertices[(base + count + j) as usize].position).collect();
+    let top: Vec<Vec3> = (0..count)
+        .map(|j| mesh.vertices[(base + count + j) as usize].position)
+        .collect();
     let outline: Vec<_> = profile.iter().map(|p| rsz_core::glam::dvec2(p.x, p.y)).collect();
     for [a, b, c] in super::cap::triangles(&outline) {
         mesh.face(&[a, c, b].map(|i| top[i]), |_| vec2(0.3, 0.0));

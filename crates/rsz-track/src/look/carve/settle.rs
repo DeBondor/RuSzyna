@@ -109,8 +109,9 @@ pub(super) fn settle(hit: &BodyHit, above: bool, bounds: &mut Bounds) {
         if overlap {
             let ours = (hit.our_need.filter(|n| n.x < b.at))
                 .map_or(b, |n| need(n.x, hit.ours.x, hit.our_slant.x, 1.0).within(a, b));
-            let theirs = (hit.their_need.filter(|n| n.y > a.at))
-                .map_or(a, |n| need(n.y, hit.theirs.y, hit.their_slant.y, slant).within(a, b));
+            let theirs = (hit.their_need.filter(|n| n.y > a.at)).map_or(a, |n| {
+                need(n.y, hit.theirs.y, hit.their_slant.y, slant).within(a, b)
+            });
             let meet = if theirs.at <= ours.at {
                 middle.clamp(theirs.at, ours.at)
             } else {
@@ -130,8 +131,9 @@ pub(super) fn settle(hit: &BodyHit, above: bool, bounds: &mut Bounds) {
     if overlap {
         let ours = (hit.our_need.filter(|n| n.y > a.at))
             .map_or(a, |n| need(n.y, hit.ours.y, hit.our_slant.y, 1.0).within(a, b));
-        let theirs = (hit.their_need.filter(|n| n.x < b.at))
-            .map_or(b, |n| need(n.x, hit.theirs.x, hit.their_slant.x, slant).within(a, b));
+        let theirs = (hit.their_need.filter(|n| n.x < b.at)).map_or(b, |n| {
+            need(n.x, hit.theirs.x, hit.their_slant.x, slant).within(a, b)
+        });
         let meet = if ours.at <= theirs.at {
             middle.clamp(ours.at, theirs.at)
         } else {

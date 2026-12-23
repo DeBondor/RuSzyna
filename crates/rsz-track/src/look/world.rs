@@ -77,7 +77,11 @@ pub(super) struct Rail {
 impl Rail {
     /// The side of the rail which is the blade of a path of a switch: 1 the right one, -1 the left one.
     pub fn blade_side(&self, path: usize) -> f64 {
-        if self.turns_right == (path == 0) { 1.0 } else { -1.0 }
+        if self.turns_right == (path == 0) {
+            1.0
+        } else {
+            -1.0
+        }
     }
 
     pub fn length(&self, path: usize) -> f64 {
@@ -231,7 +235,11 @@ impl World {
         let segment = &rail.paths[path];
         self.memo[track].lines[path][usize::from(side > 0.0)][usize::from(blades)]
             .get_or_init(|| {
-                let from = if blades { self.blade_length(track, path) } else { 0.0 };
+                let from = if blades {
+                    self.blade_length(track, path)
+                } else {
+                    0.0
+                };
                 GaugePoints::new(segment, side * 0.5 * rail.gauge, from)
             })
             .of(segment)
@@ -281,14 +289,24 @@ impl World {
     }
 
     /// How far a point beside a path is moved by the unevenness of the track and by a buckle.
-    pub fn settle(&self, track: usize, path: usize, distance: f64, at: DVec3, across: DVec3, point: DVec3) -> DVec3 {
+    pub fn settle(
+        &self,
+        track: usize,
+        path: usize,
+        distance: f64,
+        at: DVec3,
+        across: DVec3,
+        point: DVec3,
+    ) -> DVec3 {
         let rail = &self.rails[track];
         let Some(network) = self.ground.as_ref().filter(|_| rail.settles) else {
             return DVec3::ZERO;
         };
         let index = rail.id.index();
         let amount = network.uneven_at(rail.id, path as u8, distance);
-        let aside = (point - at).dot(across).clamp(-0.5 * rail.gauge, 0.5 * rail.gauge);
+        let aside = (point - at)
+            .dot(across)
+            .clamp(-0.5 * rail.gauge, 0.5 * rail.gauge);
         let depth = at.y - point.y;
         let height = rail.bed.as_ref().map_or(0.6, |bed| bed.height);
         let share = crate::uneven::bed_share(depth, super::BED, height);

@@ -65,7 +65,11 @@ impl World {
         let (path, side) = end_of(end);
         let (other, link) = rail.links.get(path)?[side].filter(|_| path < rail.paths.len())?;
         let next = &self.rails[other];
-        let their_end = if link.end == 0 { 0 } else { 1 + usize::from(link.path & 1) * usize::from(next.switch) };
+        let their_end = if link.end == 0 {
+            0
+        } else {
+            1 + usize::from(link.path & 1) * usize::from(next.switch)
+        };
         let (own, theirs) = (rail.bed.as_ref()?, next.bed.as_ref()?);
         (other != track
             && rail.blend[1][end] > 0.0
@@ -104,18 +108,39 @@ impl World {
         let mut mesh = Mesh::default();
         for path in 0..rail.paths.len() {
             // the edge of each path of a switch which the other one covers
-            let under = rail.switch.then_some(if rail.turns_right == (path == 0) { 1 } else { 3 });
+            let under = rail
+                .switch
+                .then_some(if rail.turns_right == (path == 0) { 1 } else { 3 });
             // the ballast of the neighbours at both ends
             let ends = [0, 1].map(|end| {
-                let neighbour = self.neighbour(track, path, end).map(|other| (other, &self.rails[other]));
+                let neighbour = self
+                    .neighbour(track, path, end)
+                    .map(|other| (other, &self.rails[other]));
                 neighbour
                     .filter(|(_, other)| !other.switch)
                     .and_then(|(other, next)| next.bed.as_ref().map(|bed| (bed, self.bed_top(other))))
             });
             let own = (bed, self.bed_top(track));
-            let start = if rail.switch { ends[0].or(ends[1]).unwrap_or(own) } else { own };
-            let end = if rail.switch { ends[1].unwrap_or(start) } else { own };
-            self.lay_bed(track, path, [start, end], under, level, stretch, origin, &mut mesh);
+            let start = if rail.switch {
+                ends[0].or(ends[1]).unwrap_or(own)
+            } else {
+                own
+            };
+            let end = if rail.switch {
+                ends[1].unwrap_or(start)
+            } else {
+                own
+            };
+            self.lay_bed(
+                track,
+                path,
+                [start, end],
+                under,
+                level,
+                stretch,
+                origin,
+                &mut mesh,
+            );
         }
         let passing = self.passing(track);
         let values = |vertex: &Vertex| {
@@ -130,13 +155,20 @@ impl World {
         let passes = passing.iter().any(Option::is_some);
         Some(Ballast {
             texture: bed.texture.clone(),
-            passing: if passes { mesh.vertices.iter().map(values).collect() } else { Vec::new() },
+            passing: if passes {
+                mesh.vertices.iter().map(values).collect()
+            } else {
+                Vec::new()
+            },
             neighbours: passing.map(|passing| passing.map(|passing| passing.texture)),
             mesh,
         })
     }
 
-    #[expect(clippy::too_many_arguments, reason = "one caller, which has all of them at hand")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one caller, which has all of them at hand"
+    )]
     fn lay_bed(
         &self,
         track: usize,
@@ -192,7 +224,9 @@ impl World {
                 place += self.settle(track, path, distance, point, across, place);
                 mesh.vertices.push(Vertex {
                     position: (place - origin).as_vec3(),
-                    normal: (across * normal.x + DVec3::Y * normal.y).normalize_or(DVec3::Y).as_vec3(),
+                    normal: (across * normal.x + DVec3::Y * normal.y)
+                        .normalize_or(DVec3::Y)
+                        .as_vec3(),
                     uv: Vec2::new(u[index] as f32, (1.0 + v0 - distance / texture) as f32),
                 });
             }

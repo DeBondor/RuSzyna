@@ -360,7 +360,7 @@ fn a_pole_of_two_branches_is_open_between_them() {
     let opening = 0.5 * (3.06 + 3.06 + (7.84 - 3.06 - 8.0 * 0.06) / 9.0) - 1.8;
     let shape = &pole.shapes[0];
     // no triangle over that height goes through the middle of the side along the line
-    let through = shape.indices.chunks_exact(3).any(|corners| {
+    let through = shape.indices.as_chunks::<3>().0.iter().any(|corners| {
         let corners = [0, 1, 2].map(|corner| shape.vertices[corners[corner] as usize].position);
         let range = |axis: usize| {
             let values = corners.map(|corner| f64::from(corner[axis]));

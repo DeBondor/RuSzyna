@@ -122,14 +122,20 @@ pub(super) struct CarveRail {
 /// The rails of a track with the parts its cuts make of them.
 pub(super) fn rails(world: &World, track: usize, layout: &Layout) -> Vec<CarveRail> {
     let rail = &world.rails[track];
-    let blade = |path: usize| if rail.switch { world.blade_length(track, path) } else { 0.0 };
+    let blade = |path: usize| {
+        if rail.switch {
+            world.blade_length(track, path)
+        } else {
+            0.0
+        }
+    };
     let heel = (0..rail.paths.len()).map(blade).fold(0.0, f64::max);
     let mut rails = Vec::with_capacity(2 * rail.paths.len());
-    for path in 0..rail.paths.len() {
+    for (path, plans) in layout.plans.iter().enumerate().take(rail.paths.len()) {
         for side in SIDES {
             let line = world.line(track, path, side, false);
             let length = rail.length(path);
-            let mut cuts: Vec<&Cut> = layout.plans[path][usize::from(side > 0.0)].iter().collect();
+            let mut cuts: Vec<&Cut> = plans[usize::from(side > 0.0)].iter().collect();
             cuts.sort_by(|a, b| a.at.total_cmp(&b.at));
             let parts: Vec<Part> = (0..=cuts.len())
                 .map(|j| Part::new(j.checked_sub(1).map(|j| cuts[j]), cuts.get(j).copied()))
@@ -175,7 +181,14 @@ fn around(world: &World, track: usize) -> Vec<usize> {
             found.push(other);
         }
     };
-    let neighbours = |of: usize| world.rails[of].links.iter().flatten().flatten().map(|(other, _)| *other);
+    let neighbours = |of: usize| {
+        world.rails[of]
+            .links
+            .iter()
+            .flatten()
+            .flatten()
+            .map(|(other, _)| *other)
+    };
     for crossing in world.crossings(track, true) {
         for other in [Some(crossing.track), crossing.owner].into_iter().flatten() {
             add(other);
@@ -269,7 +282,10 @@ fn band_at(
     let station = scan.at(k);
     let centre = station.offset + 0.5 * head;
     let crossing = scan::project(world, theirs, station.across(centre), distance);
-    if *distance < -JOINT_GAP || *distance > theirs.length + JOINT_GAP || lie_at_each_other(ours, theirs, *distance) {
+    if *distance < -JOINT_GAP
+        || *distance > theirs.length + JOINT_GAP
+        || lie_at_each_other(ours, theirs, *distance)
+    {
         return BandHit::default();
     }
     let facing = station.outwards.dot(crossing.outwards);
@@ -301,8 +317,9 @@ fn beside_knuckle(part: &Part, theirs: &CarveRail) -> bool {
     (0..2).any(|end| {
         part.obtuse[end]
             && part.kinds[end] == End::Blunt
-            && (theirs.parts.iter())
-                .any(|other| (0..2).any(|e| other.obtuse[e] && part.marks[end].distance(other.marks[e]) < 0.1))
+            && (theirs.parts.iter()).any(|other| {
+                (0..2).any(|e| other.obtuse[e] && part.marks[end].distance(other.marks[e]) < 0.1)
+            })
     })
 }
 
@@ -380,7 +397,11 @@ pub(super) fn carved(world: &World, track: usize) -> Layout {
                 cut.worn.clone_from(&lines.worn);
                 cut.worn_by = lines.worn_by;
             };
-            if let Some(before) = j.checked_sub(1).and_then(|j| cuts.get_mut(j)).filter(|cut| cut.carved) {
+            if let Some(before) = j
+                .checked_sub(1)
+                .and_then(|j| cuts.get_mut(j))
+                .filter(|cut| cut.carved)
+            {
                 before.start = lines.from;
                 take(&mut before.starting);
             }

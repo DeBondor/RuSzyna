@@ -75,9 +75,15 @@ pub(super) fn triangles(outline: &[DVec2]) -> Vec<[usize; 3]> {
         return result;
     }
     while left.len() > 3 {
-        let ear = (0..left.len()).find(|at| is_ear(outline, &left, *at, way)).unwrap_or(0);
+        let ear = (0..left.len())
+            .find(|at| is_ear(outline, &left, *at, way))
+            .unwrap_or(0);
         let count = left.len();
-        result.push([left[(ear + count - 1) % count], left[ear], left[(ear + 1) % count]]);
+        result.push([
+            left[(ear + count - 1) % count],
+            left[ear],
+            left[(ear + 1) % count],
+        ]);
         left.remove(ear);
     }
     result.push([left[0], left[1], left[2]]);
@@ -99,8 +105,15 @@ mod tests {
     #[test]
     fn the_triangles_cover_an_outline_with_notches() {
         // an L, both ways round
-        let mut outline = [(0.0, 0.0), (3.0, 0.0), (3.0, 1.0), (1.0, 1.0), (1.0, 4.0), (0.0, 4.0)]
-            .map(|(x, y)| dvec2(x, y));
+        let mut outline = [
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 4.0),
+            (0.0, 4.0),
+        ]
+        .map(|(x, y)| dvec2(x, y));
         assert!((area(&outline) - 6.0).abs() < 1e-9);
         assert_eq!(triangles(&outline).len(), 4);
         outline.reverse();
@@ -110,8 +123,16 @@ mod tests {
     #[test]
     fn parts_of_no_width_are_left_out() {
         // a square with a spike which goes up and comes back
-        let outline = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0), (0.5, 9.0), (0.5, 1.0), (0.0, 1.0)]
-            .map(|(x, y)| dvec2(x, y));
+        let outline = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.5, 1.0),
+            (0.5, 9.0),
+            (0.5, 1.0),
+            (0.0, 1.0),
+        ]
+        .map(|(x, y)| dvec2(x, y));
         assert!((area(&outline) - 1.0).abs() < 1e-9);
         assert!(triangles(&outline).iter().flatten().all(|point| *point != 4));
         assert!(triangles(&[]).is_empty());

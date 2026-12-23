@@ -21,8 +21,8 @@ pub struct Ranges {
 impl Default for Ranges {
     fn default() -> Self {
         Self {
-            near: 70.0,
-            middle: 350.0,
+            near: 45.0,
+            middle: 300.0,
             far: 1800.0,
         }
     }
@@ -84,7 +84,11 @@ impl Stream {
             let distance = (chunk.centre.distance(camera) - chunk.radius).max(0.0);
             let held = self.level(id);
             let level = Level::ALL.into_iter().zip(limits).find(|(level, limit)| {
-                let slack = if held.is_some_and(|held| held <= *level) { SLACK } else { 1.0 };
+                let slack = if held.is_some_and(|held| held <= *level) {
+                    SLACK
+                } else {
+                    1.0
+                };
                 distance <= limit * slack
             });
             if let Some((level, _)) = level {
@@ -123,7 +127,12 @@ impl Stream {
             }
         }
         stays.sort_unstable();
-        plan.drop = self.held.keys().copied().filter(|id| stays.binary_search(id).is_err()).collect();
+        plan.drop = self
+            .held
+            .keys()
+            .copied()
+            .filter(|id| stays.binary_search(id).is_err())
+            .collect();
         plan.drop.sort_unstable();
         plan
     }

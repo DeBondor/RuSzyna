@@ -56,7 +56,14 @@ pub(super) struct Span<'a> {
 }
 
 impl<'a> Span<'a> {
-    pub fn plain(track: usize, path: usize, side: f64, from: f64, to: f64, shade: &'a dyn Fn(f64, f64, f64) -> f32) -> Self {
+    pub fn plain(
+        track: usize,
+        path: usize,
+        side: f64,
+        from: f64,
+        to: f64,
+        shade: &'a dyn Fn(f64, f64, f64) -> f32,
+    ) -> Self {
         Self {
             track,
             path,
@@ -88,18 +95,41 @@ impl<'a> Span<'a> {
 }
 
 /// The distances between which a path is as good as straight, by how far a chord may be off it.
-pub(super) fn steps(world: &World, track: usize, path: usize, from: f64, to: f64, tolerance: f64) -> Vec<f64> {
+pub(super) fn steps(
+    world: &World,
+    track: usize,
+    path: usize,
+    from: f64,
+    to: f64,
+    tolerance: f64,
+) -> Vec<f64> {
     let rail = &world.rails[track];
     let segment = &rail.paths[path];
     let mut result = vec![from];
     if to - from > 0.02 && to.is_finite() && from.is_finite() {
-        bisect(&|at| segment.point_at(at), from, to, tolerance, if rail.settles { 1.5 } else { 1e9 }, 0, &mut result);
+        bisect(
+            &|at| segment.point_at(at),
+            from,
+            to,
+            tolerance,
+            if rail.settles { 1.5 } else { 1e9 },
+            0,
+            &mut result,
+        );
     }
     result.push(to);
     result
 }
 
-fn bisect(at: &dyn Fn(f64) -> DVec3, from: f64, to: f64, tolerance: f64, longest: f64, depth: u32, result: &mut Vec<f64>) {
+fn bisect(
+    at: &dyn Fn(f64) -> DVec3,
+    from: f64,
+    to: f64,
+    tolerance: f64,
+    longest: f64,
+    depth: u32,
+    result: &mut Vec<f64>,
+) {
     let middle = 0.5 * (from + to);
     let (a, b) = (at(from), at(to));
     // a third and the middle, so that an S isn't taken for a straight
@@ -116,10 +146,19 @@ fn stations(world: &World, span: &Span<'_>, profile: &[Point]) -> Vec<f64> {
     let mut all = steps(world, span.track, span.path, span.from, span.to, span.tolerance);
     let within = |at: &f64| *at > span.from && *at < span.to;
     all.extend(span.stations.iter().copied().filter(within));
-    all.extend(span.lines().into_iter().flatten().map(|knot| knot.x).filter(within));
+    all.extend(
+        span.lines()
+            .into_iter()
+            .flatten()
+            .map(|knot| knot.x)
+            .filter(within),
+    );
     // where the points of the profile meet what it is planed to
     for line in [span.extents, span.inner] {
-        for pair in line.windows(2).filter(|pair| (pair[1].y - pair[0].y).abs() >= 1e-9) {
+        for pair in line
+            .windows(2)
+            .filter(|pair| (pair[1].y - pair[0].y).abs() >= 1e-9)
+        {
             let (a, b) = (pair[0], pair[1]);
             for point in profile {
                 let t = (point.x - a.y) / (b.y - a.y);
@@ -177,7 +216,10 @@ impl Station {
         let outward = across * span.side;
         let (sin, cos) = {
             let roll = segment.roll_at(distance);
-            (f64::from(crate::num::sin32(roll)), f64::from(crate::num::cos32(roll)))
+            (
+                f64::from(crate::num::sin32(roll)),
+                f64::from(crate::num::cos32(roll)),
+            )
         };
         Self {
             distance,
@@ -238,10 +280,18 @@ fn pulled_in(profile: &[Point], station: &Station, index: usize, side: i8) -> Pl
     let limit = if side > 0 { station.extent } else { station.inner };
     let get = |i: Option<usize>| i.and_then(|i| profile.get(i));
     let open = |other: &&Point| station.beyond(other.x) != side;
-    let x = if side > 0 { point.x.min(limit) } else { point.x.max(limit) };
+    let x = if side > 0 {
+        point.x.min(limit)
+    } else {
+        point.x.max(limit)
+    };
     let share = |from: &Point, to: &Point| {
         let span = to.x - from.x;
-        if span.abs() < 1e-9 { 1.0 } else { ((limit - from.x) / span).clamp(0.0, 1.0) }
+        if span.abs() < 1e-9 {
+            1.0
+        } else {
+            ((limit - from.x) / span).clamp(0.0, 1.0)
+        }
     };
     for neighbour in [index.checked_sub(1), Some(index + 1)] {
         if let Some(other) = get(neighbour).filter(open) {
@@ -281,7 +331,11 @@ fn pulled_in(profile: &[Point], station: &Station, index: usize, side: i8) -> Pl
         wall: station.walls.map(|walls| {
             let wall = walls[usize::from(side > 0)];
             // a face squeezed onto the wall from the other side of the rail keeps facing that side
-            if f64::from(side) * point.nx < 0.0 { -wall } else { wall }
+            if f64::from(side) * point.nx < 0.0 {
+                -wall
+            } else {
+                wall
+            }
         }),
         worn: point.worn,
     }
@@ -320,7 +374,7 @@ fn ring(span: &Span<'_>, profile: &[Point], station: &Station) -> Option<Vec<Pla
 
 /// Lays a profile along a span, against an origin.
 pub(super) fn loft(world: &World, span: &Span<'_>, profile: &[Point], origin: DVec3, mesh: &mut Mesh) {
-    if !(span.to - span.from >= 0.001) || profile.len() < 2 {
+    if (span.to - span.from).is_nan() || span.to - span.from < 0.001 || profile.len() < 2 {
         return;
     }
     let stations = stations(world, span, profile);
@@ -334,7 +388,14 @@ pub(super) fn loft(world: &World, span: &Span<'_>, profile: &[Point], origin: DV
         let flat = station.point + station.along * (station.bend * (placed.x + station.offset));
         let mut position = flat + station.across * (lateral * cos + y * sin);
         position.y += y * cos - lateral * sin;
-        position += world.settle(span.track, span.path, station.distance, station.point, station.across, position);
+        position += world.settle(
+            span.track,
+            span.path,
+            station.distance,
+            station.point,
+            station.across,
+            position,
+        );
         let normal = placed.wall.unwrap_or_else(|| {
             let (x, y) = (span.side * placed.normal.x, placed.normal.y);
             let mut normal = station.across * (x * cos + y * sin);
@@ -353,7 +414,8 @@ pub(super) fn loft(world: &World, span: &Span<'_>, profile: &[Point], origin: DV
     let lay = |mesh: &mut Mesh, station: &Station| -> Option<(u32, Vec<Placed>)> {
         let ring = ring(span, profile, station)?;
         let first = mesh.vertices.len() as u32;
-        mesh.vertices.extend(ring.iter().map(|placed| vertex(station, placed)));
+        mesh.vertices
+            .extend(ring.iter().map(|placed| vertex(station, placed)));
         Some((first, ring))
     };
     let count = profile.len() as u32;
@@ -372,7 +434,11 @@ pub(super) fn loft(world: &World, span: &Span<'_>, profile: &[Point], origin: DV
         };
         for j in 0..count - 1 {
             let [a, b, c, d] = [from.0 + j, from.0 + j + 1, to.0 + j, to.0 + j + 1];
-            let quad = if span.side > 0.0 { [a, c, b, b, c, d] } else { [a, b, c, b, d, c] };
+            let quad = if span.side > 0.0 {
+                [a, c, b, b, c, d]
+            } else {
+                [a, b, c, b, d, c]
+            };
             mesh.push_sound(quad);
         }
         if i == 0 && span.caps[0] {
@@ -404,6 +470,10 @@ fn close(mesh: &mut Mesh, span: &Span<'_>, (first, ring): &(u32, Vec<Placed>), n
         let corners = [a, b, c].map(|i| base + i as u32);
         // the outline goes round against the clock with outwards to the right
         let flip = (span.side > 0.0) == at_end;
-        mesh.indices.extend(if flip { [corners[0], corners[2], corners[1]] } else { corners });
+        mesh.indices.extend(if flip {
+            [corners[0], corners[2], corners[1]]
+        } else {
+            corners
+        });
     }
 }

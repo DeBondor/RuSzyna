@@ -30,7 +30,11 @@ impl Wear {
     /// What the name of a texture of a rail and the quality the scenery gives a track (20 for a good one, less for a worse one)
     /// tell.
     pub fn guess(texture: &str, quality: i32) -> Self {
-        let name = texture.rsplit(['/', '\\']).next().unwrap_or(texture).to_ascii_lowercase();
+        let name = texture
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(texture)
+            .to_ascii_lowercase();
         let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
         let mut wear = Self::default();
         if has(&["unused", "nieuz", "rust", "rdza", "zardz"]) {

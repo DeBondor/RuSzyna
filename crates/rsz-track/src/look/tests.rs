@@ -18,7 +18,11 @@ fn info(_: &str) -> TextureInfo {
 }
 
 fn shown(track: &mut rsz_scenery::Track) -> &mut rsz_scenery::Track {
-    let ballast = if track.kind == TrackKind::Switch { "rail" } else { "tpb-stone" };
+    let ballast = if track.kind == TrackKind::Switch {
+        "rail"
+    } else {
+        "tpb-stone"
+    };
     track.width = 1.435;
     track.joint_distance = 0.0;
     track.quality = 20;
@@ -57,7 +61,11 @@ fn switch() -> Layout {
         },
         pieces: Vec::new(),
     };
-    shown(layout.track("points", TrackKind::Switch, vec![line(at(0.0, 0.0), at(0.0, 27.138)), branch]));
+    shown(layout.track(
+        "points",
+        TrackKind::Switch,
+        vec![line(at(0.0, 0.0), at(0.0, 27.138)), branch],
+    ));
     shown(layout.plain("before", at(0.0, -20.0), at(0.0, 0.0)));
     shown(layout.plain("main", at(0.0, 27.138), at(0.0, 60.0)));
     shown(layout.plain("branch", end, end + way * 30.0));
@@ -73,19 +81,32 @@ fn four_crossings_two_of_them_obtuse() {
     let look = look(&crossing(9.0));
     let found = look.world.crossings(0, true);
     assert_eq!(found.len(), 4);
-    let (acute, obtuse): (Vec<_>, Vec<_>) = found.iter().copied().partition(|c: &super::crossings::Crossing| c.facing < 0.0);
+    let (acute, obtuse): (Vec<_>, Vec<_>) = found
+        .iter()
+        .copied()
+        .partition(|c: &super::crossings::Crossing| c.facing < 0.0);
     assert_eq!((acute.len(), obtuse.len()), (2, 2));
     // the corners of the rhomb between two gauges
     let half = 4.5_f64.to_radians();
-    for (list, away) in [(&acute, 0.7175 / half.sin() * half.cos()), (&obtuse, 0.7175 / half.cos() * half.sin())] {
+    for (list, away) in [
+        (&acute, 0.7175 / half.sin() * half.cos()),
+        (&obtuse, 0.7175 / half.cos() * half.sin()),
+    ] {
         for crossing in list {
-            assert!(((crossing.at - 40.0).abs() - away).abs() < 1e-3, "{crossing:?} {away}");
+            assert!(
+                ((crossing.at - 40.0).abs() - away).abs() < 1e-3,
+                "{crossing:?} {away}"
+            );
             assert!((crossing.angle - 2.0 * half).abs() < 1e-6 && crossing.aligned);
         }
     }
     // and the same from the other track
     let mirrored = look.world.crossings(1, false);
-    assert!(found.iter().all(|c| mirrored.iter().any(|m| (m.at - c.other_at).abs() < 1e-6 && m.side == c.other_side)));
+    assert!(found.iter().all(|c| {
+        mirrored
+            .iter()
+            .any(|m| (m.at - c.other_at).abs() < 1e-6 && m.side == c.other_side)
+    }));
 }
 
 /// A double slip 1:9 about (0, 40): four switches with the middle of it on plain tracks, and a track out of each end.
@@ -94,7 +115,12 @@ fn slip() -> Layout {
     let half = 0.055_33_f64;
     let way = |angle: f64| at(angle.sin(), angle.cos());
     let middle = at(0.0, 40.0);
-    for (name, angle, side) in [("a", half, -1.0), ("b", -half, 1.0), ("c", half + PI, -1.0), ("d", PI - half, 1.0)] {
+    for (name, angle, side) in [
+        ("a", half, -1.0),
+        ("b", -half, 1.0),
+        ("c", half + PI, -1.0),
+        ("d", PI - half, 1.0),
+    ] {
         let start = middle - way(angle) * 10.52;
         // the slip bulges to its side: its middle is 29 cm off that of the crossing
         let end = middle + at(side * 0.29, 0.0) * if name > "b" { -1.0 } else { 1.0 };
@@ -111,7 +137,11 @@ fn slip() -> Layout {
         let paths = vec![line(start, middle - way(angle)), slip];
         shown(layout.track(&format!("slip_{name}"), TrackKind::Switch, paths));
         if name < "c" {
-            shown(layout.plain(&format!("{name}-middle"), middle - way(angle), middle + way(angle)));
+            shown(layout.plain(
+                &format!("{name}-middle"),
+                middle - way(angle),
+                middle + way(angle),
+            ));
         }
         shown(layout.plain(&format!("{name}-out"), start, start - way(angle) * 30.0));
     }
@@ -129,7 +159,10 @@ fn the_blades_of_a_slip_end_before_its_crossings() {
         let found = world.crossings(track(name), false);
         assert_eq!(found.len(), 1, "{name}: {found:?}");
         // the acute frog, 12.97 m from the middle
-        assert!((found[0].at - 2.45).abs() < 0.02 && found[0].facing < 0.0, "{found:?}");
+        assert!(
+            (found[0].at - 2.45).abs() < 0.02 && found[0].facing < 0.0,
+            "{found:?}"
+        );
     }
     for name in ["a-middle", "b-middle"] {
         let found = world.crossings(track(name), false);
@@ -137,7 +170,10 @@ fn the_blades_of_a_slip_end_before_its_crossings() {
     }
     for name in ["slip_a", "slip_b", "slip_c", "slip_d"] {
         let blades = [0, 1].map(|path| world.blade(track(name), path));
-        assert!(blades.iter().all(|blade| blade.valid && blade.heel < 9.0), "{blades:?}");
+        assert!(
+            blades.iter().all(|blade| blade.valid && blade.heel < 9.0),
+            "{blades:?}"
+        );
     }
 }
 
@@ -151,7 +187,8 @@ fn a_nose_begins_blunt_and_its_wing_ends_in_a_point() {
         noses += 1;
         for (part, end, step) in [(&cut.ending, cut.end, -1.0), (&cut.starting, cut.start, 1.0)] {
             let width = |at: f64| {
-                head.min(knots::sample(&part.extents, at, head)) - knots::sample(&part.inner, at, 0.0).max(0.0)
+                head.min(knots::sample(&part.extents, at, head))
+                    - knots::sample(&part.inner, at, 0.0).max(0.0)
             };
             if part.kind == End::Blunt {
                 assert!((width(end) - 0.5 * NOSE_TIP).abs() < 0.002, "{}", width(end));
@@ -177,20 +214,32 @@ fn the_frog_and_the_blades_of_a_switch() {
     assert!((frog.angle - 0.1107).abs() < 0.01);
     for path in 0..2 {
         let blade = world.blade(points, path);
-        assert!(blade.valid && blade.tip > 0.0 && blade.tip < 1.5 && blade.heel > 6.0 && blade.heel < 16.0, "{blade:?}");
+        assert!(
+            blade.valid && blade.tip > 0.0 && blade.tip < 1.5 && blade.heel > 6.0 && blade.heel < 16.0,
+            "{blade:?}"
+        );
         assert!(blade.opening >= BLADE_CLEARANCE - 1e-6);
         // thin and low at the tip, whole at the heel, moved over by all of the throw at the tip only
         assert!(blade.extents[0].y < 0.006 && blade.extents.windows(2).all(|pair| pair[1].y > pair[0].y));
         assert!(blade.drops[0].y > 0.01);
-        assert_eq!((blade.bends[0].y, blade.bends[blade.bends.len() - 1].y), (1.0, 0.0));
+        assert_eq!(
+            (blade.bends[0].y, blade.bends[blade.bends.len() - 1].y),
+            (1.0, 0.0)
+        );
     }
     // a check rail opposite the frog on each path, clear of the blades
     let checks = world.checks(points);
     for (path, sides) in checks.iter().enumerate() {
         let opposite = usize::from(frog.side[path] < 0.0);
         assert!(sides[1 - opposite].is_empty());
-        let [check] = &sides[opposite][..] else { panic!("{sides:?}") };
-        assert!(check.from < frog.at[path] - 1.0 && check.to > frog.at[path] && check.from > world.blade(points, path).heel);
+        let [check] = &sides[opposite][..] else {
+            panic!("{sides:?}")
+        };
+        assert!(
+            check.from < frog.at[path] - 1.0
+                && check.to > frog.at[path]
+                && check.from > world.blade(points, path).heel
+        );
     }
 }
 
@@ -199,8 +248,7 @@ fn crossings_at_wide_angles_have_guard_rails() {
     for (angle, guards) in [(35.0, 1), (60.0, 1), (90.0, 1)] {
         let look = look(&crossing(angle));
         let plan = look.world.plan(0);
-        for side in 0..2 {
-            let own = &plan.guards[0][side];
+        for own in &plan.guards[0] {
             assert_eq!(own.len(), guards, "{angle} {own:?}");
             assert!(own[0].from < 40.0 && own[0].to > 40.0);
         }
@@ -239,7 +287,11 @@ fn textures_and_wear_pass_over_at_a_joint() {
     }
     let look = look(&layout);
     let whole = Stretch0 { from: -1e9, to: 1e9 };
-    let bed = |track: usize| look.world.ballast(track, Level::Near, whole, DVec3::ZERO).expect("ballast");
+    let bed = |track: usize| {
+        look.world
+            .ballast(track, Level::Near, whole, DVec3::ZERO)
+            .expect("ballast")
+    };
     let (one, other) = (bed(0), bed(1));
     assert_eq!(one.neighbours, [None, Some("tpd-old".into()), None]);
     assert_eq!(other.neighbours[0], Some("tpb-stone".into()));
@@ -304,7 +356,12 @@ fn a_buffer_stop_stands_at_a_free_end_only() {
     let stop = &look.stops[&0][0];
     assert!((stop.origin.z - 5.0).abs() < 1e-6, "{stop:?}");
     let chunk = look.build(ChunkId(0), Level::Near);
-    assert!(chunk.batches.iter().any(|(surface, _)| *surface == Surface::Paint));
+    assert!(
+        chunk
+            .batches
+            .iter()
+            .any(|(surface, _)| *surface == Surface::Paint)
+    );
 }
 
 fn place() -> impl Strategy<Value = DVec3> {
@@ -312,25 +369,29 @@ fn place() -> impl Strategy<Value = DVec3> {
 }
 
 fn some_track() -> impl Strategy<Value = (bool, bool, Vec<Path>)> {
-    let path = (place(), place(), place(), place(), -8.0_f32..8.0).prop_map(|(start, control1, control2, end, roll)| Path {
-        whole: Stretch {
-            start,
-            control1: control1 * 0.3,
-            control2: control2 * 0.3,
-            end,
-            roll: [roll, 0.0],
-            ..Stretch::default()
+    let path = (place(), place(), place(), place(), -8.0_f32..8.0).prop_map(
+        |(start, control1, control2, end, roll)| Path {
+            whole: Stretch {
+                start,
+                control1: control1 * 0.3,
+                control2: control2 * 0.3,
+                end,
+                roll: [roll, 0.0],
+                ..Stretch::default()
+            },
+            pieces: Vec::new(),
         },
-        pieces: Vec::new(),
-    });
-    (any::<bool>(), any::<bool>(), proptest::collection::vec(path, 2)).prop_map(|(switch, nose, mut paths)| {
-        if switch {
-            paths[1].whole.start = paths[0].whole.start;
-        } else {
-            paths.truncate(1);
-        }
-        (switch, nose, paths)
-    })
+    );
+    (any::<bool>(), any::<bool>(), proptest::collection::vec(path, 2)).prop_map(
+        |(switch, nose, mut paths)| {
+            if switch {
+                paths[1].whole.start = paths[0].whole.start;
+            } else {
+                paths.truncate(1);
+            }
+            (switch, nose, paths)
+        },
+    )
 }
 
 proptest! {

@@ -86,7 +86,7 @@ A load counts in the step after it is told, as in the original. `Supply::save` a
 With weights the tension is always the same, so only ice (or missing weights) lets the wire down; between two fixed anchors it gets slack in
 the heat and tight in the cold, by the change of state equation. What is over the load the droppers were cut for is carried by the messenger
 and the contact wires together: `drop = (q' - q H/H0) a^2 / 8 (H + Hc)`, which for missing weights is the formula of the original. `lift` tells
-how far a pantograph lifts it. 10 mm of glaze let 60 m of YC120-2C down by 0.31 m.
+how far a pantograph lifts it. 10 mm of glaze let 60 m of YC120-2C down by 0.30 m.
 
 ## Compared with the original
 

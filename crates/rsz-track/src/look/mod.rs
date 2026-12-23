@@ -119,7 +119,11 @@ pub enum SleeperKind {
 impl SleeperKind {
     /// What the name of a texture of ballast says: `tpd...` is stone with wooden sleepers, `tpb...` with concrete ones.
     pub fn guess(texture: &str) -> Option<Self> {
-        let name = texture.rsplit(['/', '\\']).next().unwrap_or(texture).to_ascii_lowercase();
+        let name = texture
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(texture)
+            .to_ascii_lowercase();
         if name.starts_with("tpb") || name.contains("beton") {
             Some(Self::Concrete)
         } else if name.starts_with("tpd") || name.contains("drewn") {
@@ -179,7 +183,7 @@ impl Default for Options {
             rails: None,
             wear: None,
             wear_passing: 6.0,
-            chunk: 128.0,
+            chunk: 96.0,
         }
     }
 }
@@ -221,7 +225,8 @@ impl Mesh {
     pub fn append(&mut self, other: &Self) {
         let base = self.vertices.len() as u32;
         self.vertices.extend_from_slice(&other.vertices);
-        self.indices.extend(other.indices.iter().map(|index| base + index));
+        self.indices
+            .extend(other.indices.iter().map(|index| base + index));
     }
 
     /// How many triangles there are.
@@ -280,7 +285,11 @@ impl Chunk {
         let beds = |bed: &Ballast| bed.mesh.bytes() + size_of_val(&bed.passing[..]);
         meshes
             + self.ballast.iter().map(beds).sum::<usize>()
-            + self.places.iter().map(|places| size_of_val(&places.at[..])).sum::<usize>()
+            + self
+                .places
+                .iter()
+                .map(|places| size_of_val(&places.at[..]))
+                .sum::<usize>()
     }
 
     /// How many triangles are drawn, with those of the shapes in all their places.
@@ -349,12 +358,24 @@ impl Look {
                 continue;
             }
             let look = track.look.as_ref();
-            let texture = |path: usize| look.and_then(|look| if path == 0 { look.texture.as_deref() } else { look.side_texture.as_deref() });
-            let measures = (options.rails).unwrap_or_else(|| RailMeasures::named(track.rail_profile.as_deref()));
-            let shape = shapes.iter().position(|known| *known == measures).unwrap_or_else(|| {
-                shapes.push(measures);
-                shapes.len() - 1
-            });
+            let texture = |path: usize| {
+                look.and_then(|look| {
+                    if path == 0 {
+                        look.texture.as_deref()
+                    } else {
+                        look.side_texture.as_deref()
+                    }
+                })
+            };
+            let measures =
+                (options.rails).unwrap_or_else(|| RailMeasures::named(track.rail_profile.as_deref()));
+            let shape = shapes
+                .iter()
+                .position(|known| *known == measures)
+                .unwrap_or_else(|| {
+                    shapes.push(measures);
+                    shapes.len() - 1
+                });
             let switch = track.kind == TrackKind::Switch;
             let bed = mesher.ballast(id).filter(|_| look.is_some()).map(|texture| Bed {
                 length: f64::from(
@@ -373,11 +394,15 @@ impl Look {
             });
             let visible = texture(0).is_some();
             let state = |path: usize| {
-                options.wear.unwrap_or_else(|| Wear::guess(texture(path).or(texture(0)).unwrap_or(""), track.quality))
+                options
+                    .wear
+                    .unwrap_or_else(|| Wear::guess(texture(path).or(texture(0)).unwrap_or(""), track.quality))
             };
             if !switch {
                 for (end, stop) in source.buffer_stops.iter().enumerate() {
-                    let stop = stop.as_ref().and_then(|stop| Definition::from_attribute(stop).ok());
+                    let stop = stop
+                        .as_ref()
+                        .and_then(|stop| Definition::from_attribute(stop).ok());
                     wanted_stops.extend(stop.map(|stop| (world.rails.len(), end, stop)));
                 }
             }
@@ -424,11 +449,18 @@ impl Look {
             });
         }
         world.shapes = shapes.iter().map(RailShape::new).collect();
-        world.ground = world.rails.iter().any(|rail| rail.settles).then(|| Arc::new(network.clone()));
+        world.ground = world
+            .rails
+            .iter()
+            .any(|rail| rail.settles)
+            .then(|| Arc::new(network.clone()));
         world.arrange();
         let mut stops: HashMap<usize, Vec<stops::Stop>> = HashMap::new();
         for (track, end, stop) in wanted_stops {
-            stops.entry(track).or_default().extend(world.stop(track, end, &stop));
+            stops
+                .entry(track)
+                .or_default()
+                .extend(world.stop(track, end, &stop));
         }
         let chunks = chunks(&world, options.chunk);
         Self {
@@ -474,7 +506,11 @@ impl Look {
             }
             if let Some(bed) = world.ballast(track, level, stretch, built.origin) {
                 let plain = bed.passing.is_empty();
-                match built.ballast.iter_mut().find(|other| plain && other.passing.is_empty() && other.texture == bed.texture) {
+                match built
+                    .ballast
+                    .iter_mut()
+                    .find(|other| plain && other.passing.is_empty() && other.texture == bed.texture)
+                {
                     Some(other) => other.mesh.append(&bed.mesh),
                     None => built.ballast.push(bed),
                 }
@@ -483,16 +519,27 @@ impl Look {
                 self.place_beams(track, stretch, level, built.origin, &mut places);
             }
             for stop in self.stops.get(&track).into_iter().flatten() {
-                let first = stop.origin.distance(rail.paths[0].end(0)) < stop.origin.distance(rail.paths[0].end(1));
-                if if first { stretch.from <= 0.0 } else { stretch.to >= rail.length(0) } {
+                let first =
+                    stop.origin.distance(rail.paths[0].end(0)) < stop.origin.distance(rail.paths[0].end(1));
+                if if first {
+                    stretch.from <= 0.0
+                } else {
+                    stretch.to >= rail.length(0)
+                } {
                     for (surface, mesh) in world.stop_meshes(stop, level, built.origin) {
                         meshes.entry(surface).or_default().append(&mesh);
                     }
                 }
             }
         }
-        built.batches = meshes.into_iter().filter(|(_, mesh)| !mesh.indices.is_empty()).collect();
-        built.places = places.into_iter().map(|(shape, at)| Places { shape, at }).collect();
+        built.batches = meshes
+            .into_iter()
+            .filter(|(_, mesh)| !mesh.indices.is_empty())
+            .collect();
+        built.places = places
+            .into_iter()
+            .map(|(shape, at)| Places { shape, at })
+            .collect();
         built
     }
 
@@ -534,7 +581,11 @@ impl Look {
                 continue;
             };
             let length = beam.from.distance(beam.to);
-            let shape = if beam.plain { Shape::Sleeper(beams.kind) } else { Shape::Bearer(beams.kind) };
+            let shape = if beam.plain {
+                Shape::Sleeper(beams.kind)
+            } else {
+                Shape::Bearer(beams.kind)
+            };
             put(
                 shape,
                 DMat4::from_cols(
@@ -564,7 +615,12 @@ impl Look {
                     at += world.settle(track, 0, joint, point, across, at);
                     put(
                         Shape::Fishplates,
-                        DMat4::from_cols(x.extend(0.0), (y * height).extend(0.0), x.cross(y).extend(0.0), at.extend(1.0)),
+                        DMat4::from_cols(
+                            x.extend(0.0),
+                            (y * height).extend(0.0),
+                            x.cross(y).extend(0.0),
+                            at.extend(1.0),
+                        ),
                     );
                 }
             }
@@ -574,7 +630,13 @@ impl Look {
     /// What moves with a switch: its blades and a movable nose, as they lie now, against an origin. To be made anew while
     /// [`Blades::moving`].
     pub fn moving(&self, switch: TrackId, blades: &Blades, level: Level, origin: DVec3) -> Mesh {
-        let Some(track) = self.world.index.get(&switch).copied().filter(|track| self.world.rails[*track].visible) else {
+        let Some(track) = self
+            .world
+            .index
+            .get(&switch)
+            .copied()
+            .filter(|track| self.world.rails[*track].visible)
+        else {
             return Mesh::default();
         };
         let whole = Stretch { from: -1e9, to: 1e9 };
@@ -582,7 +644,10 @@ impl Look {
         let [outer, inner] = blades.offsets();
         let throw = f64::from(crate::state::THROW);
         let opened = |by: f32| f64::from(by) / (throw + f64::from(blades.delay.max(0.0)));
-        layer.moving([opened(inner), opened(crate::state::THROW - outer)], blades.nose_throw());
+        layer.moving(
+            [opened(inner), opened(crate::state::THROW - outer)],
+            blades.nose_throw(),
+        );
         layer.mesh
     }
 
@@ -590,7 +655,10 @@ impl Look {
     /// again.
     pub fn refresh(&mut self, network: &Network, moved: &[TrackId]) -> Vec<ChunkId> {
         let world = &mut self.world;
-        let moved: Vec<usize> = moved.iter().filter_map(|id| world.index.get(id).copied()).collect();
+        let moved: Vec<usize> = moved
+            .iter()
+            .filter_map(|id| world.index.get(id).copied())
+            .collect();
         let mut touched = moved.clone();
         for track in &moved {
             let rail = &mut world.rails[*track];
@@ -602,12 +670,20 @@ impl Look {
             touched.extend(world.near(*track, 30.0));
         }
         if !moved.is_empty() {
-            world.ground = world.rails.iter().any(|rail| rail.settles).then(|| Arc::new(network.clone()));
+            world.ground = world
+                .rails
+                .iter()
+                .any(|rail| rail.settles)
+                .then(|| Arc::new(network.clone()));
             world.arrange();
         }
         touched.sort_unstable();
         touched.dedup();
-        let holds = |plan: &ChunkPlan| plan.stretches.iter().any(|(track, _)| touched.binary_search(track).is_ok());
+        let holds = |plan: &ChunkPlan| {
+            plan.stretches
+                .iter()
+                .any(|(track, _)| touched.binary_search(track).is_ok())
+        };
         (self.chunks.iter().enumerate())
             .filter(|(_, plan)| holds(plan))
             .map(|(index, _)| ChunkId(index as u32))
@@ -617,14 +693,22 @@ impl Look {
 
 /// The tracks in squares, long ones in stretches.
 fn chunks(world: &World, side: f64) -> Vec<ChunkPlan> {
-    let side = if side.is_finite() { side.clamp(32.0, 2000.0) } else { 128.0 };
+    let side = if side.is_finite() {
+        side.clamp(32.0, 2000.0)
+    } else {
+        128.0
+    };
     let mut squares: BTreeMap<(i64, i64), ChunkPlan> = BTreeMap::new();
     for (track, rail) in world.rails.iter().enumerate() {
         if !rail.visible && rail.bed.is_none() {
             continue;
         }
         let length = rail.length(0);
-        let count = if rail.switch { 1 } else { (length / STRETCH).ceil().clamp(1.0, 2000.0) as usize };
+        let count = if rail.switch {
+            1
+        } else {
+            (length / STRETCH).ceil().clamp(1.0, 2000.0) as usize
+        };
         for i in 0..count {
             let at = |i: usize| length * i as f64 / count as f64;
             let stretch = if count == 1 {
@@ -638,13 +722,19 @@ fn chunks(world: &World, side: f64) -> Vec<ChunkPlan> {
             let ends = [at(i), at(i + 1)].map(|d| rail.paths[0].point_at(d));
             let middle = rail.paths[0].point_at(0.5 * (at(i) + at(i + 1)));
             let square = (in_plan(middle) / side).floor();
-            let plan = squares.entry((square.x as i64, square.y as i64)).or_insert_with(|| ChunkPlan {
-                centre: DVec3::ZERO,
-                radius: 0.0,
-                length: 0.0,
-                stretches: Vec::new(),
-            });
-            let added = if rail.switch { length + rail.length(1) } else { length / count as f64 };
+            let plan = squares
+                .entry((square.x as i64, square.y as i64))
+                .or_insert_with(|| ChunkPlan {
+                    centre: DVec3::ZERO,
+                    radius: 0.0,
+                    length: 0.0,
+                    stretches: Vec::new(),
+                });
+            let added = if rail.switch {
+                length + rail.length(1)
+            } else {
+                length / count as f64
+            };
             // the middle by the lengths, the radius once that is known
             plan.centre += added * (0.5 * middle + 0.25 * (ends[0] + ends[1]));
             plan.length += added;

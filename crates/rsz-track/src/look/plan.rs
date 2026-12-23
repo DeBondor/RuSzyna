@@ -11,8 +11,8 @@ use super::gauge::{GaugePoints, plan, unit};
 use super::knots::{self, Line, mix};
 use super::layout::{CheckRail, Cut, Design, End, Fill, Guard, Layout, Tread};
 use super::rules::{
-    CASTING_REACH, CHECK_FLANGEWAY, FLANGEWAY, GUARD_REACH, MIDDLE_ANGLE, NOSE_TIP, ROLLED_BAND, SPACER_LENGTH,
-    SPACER_PITCH, SQUARE_SLOPE, TREAD_FADE, WIDE_ANGLE,
+    CASTING_REACH, CHECK_FLANGEWAY, FLANGEWAY, GUARD_REACH, MIDDLE_ANGLE, NOSE_TIP, ROLLED_BAND,
+    SPACER_LENGTH, SPACER_PITCH, SQUARE_SLOPE, TREAD_FADE, WIDE_ANGLE,
 };
 use super::shape::RailSize;
 use super::world::{World, by_rail, by_rail_mut};
@@ -43,12 +43,27 @@ impl World {
     }
 
     /// A wing rail ending right beside a check rail of the rail it runs along goes on in its place: how far.
-    fn wing_extension(&self, track: usize, checks: &super::layout::CheckSet, crossing: &Crossing, toward: f64, slope: f64) -> Option<f64> {
+    fn wing_extension(
+        &self,
+        track: usize,
+        checks: &super::layout::CheckSet,
+        crossing: &Crossing,
+        toward: f64,
+        slope: f64,
+    ) -> Option<f64> {
         let partner = crossing.track;
         let direction = if crossing.aligned { -toward } else { toward };
-        let theirs = if partner == track { checks } else { self.checks(partner) };
+        let theirs = if partner == track {
+            checks
+        } else {
+            self.checks(partner)
+        };
         let wing_end = crossing.other_at + direction * wing_reach(slope);
-        let far = replaced_check(by_rail(theirs, crossing.other_path, crossing.other_side), wing_end, direction)?;
+        let far = replaced_check(
+            by_rail(theirs, crossing.other_path, crossing.other_side),
+            wing_end,
+            direction,
+        )?;
         let rail = &self.rails[partner];
         let segment = &rail.paths[crossing.other_path];
         let line = GaugePoints::new(segment, crossing.other_side * (0.5 * rail.gauge - FLANGEWAY), 0.0);
@@ -74,7 +89,11 @@ impl World {
             let outwards = -unit(plan(ours.normal(at, crossing.side)));
             let mut offset = 0.0;
             for _ in 0..3 {
-                let shifted = DVec3::new(point.x + outwards.x * offset, point.y, point.z + outwards.y * offset);
+                let shifted = DVec3::new(
+                    point.x + outwards.x * offset,
+                    point.y,
+                    point.z + outwards.y * offset,
+                );
                 let across = theirs.lateral(crossing.other_side, shifted, &mut distance);
                 let facing = outwards.dot(-unit(plan(theirs.normal(distance, crossing.other_side))));
                 if facing.abs() < 0.1 {
@@ -110,7 +129,11 @@ fn wide_cut(crossing: &Crossing, head: f64, guard: [f64; 2]) -> Cut {
     let across = guard.map(|x| x * facing);
     let low = (from + across[0].min(across[1]) - 0.005) / into;
     let high = (to + across[0].max(across[1]) + 0.005) / into;
-    let edges = if into > 0.0 { [from - 0.005, to + 0.005] } else { [to + 0.005, from - 0.005] };
+    let edges = if into > 0.0 {
+        [from - 0.005, to + 0.005]
+    } else {
+        [to + 0.005, from - 0.005]
+    };
     let mut cut = Cut {
         at,
         end: at + low.min(high),
@@ -132,7 +155,11 @@ fn corner_cut(crossing: &Crossing, face: f64, toward: f64, head: f64, other: f64
         )
     };
     let (rail, guard) = (miter(0.0, 1.0), miter(FLANGEWAY, -1.0));
-    let (ending, starting) = if crossing.into > 0.0 { (rail, guard) } else { (guard, rail) };
+    let (ending, starting) = if crossing.into > 0.0 {
+        (rail, guard)
+    } else {
+        (guard, rail)
+    };
     let mut cut = Cut {
         at: crossing.at,
         end: ending.x + ending.y * face,
@@ -275,7 +302,11 @@ impl<'a> Planner<'a> {
             self.acute(crossing, if crossing.into > 0.0 { 1.0 } else { -1.0 });
             return;
         }
-        let point = self.world.line(self.track, crossing.path, crossing.side, false).at(crossing.at).0;
+        let point = self
+            .world
+            .line(self.track, crossing.path, crossing.side, false)
+            .at(crossing.at)
+            .0;
         self.obtuse(crossing, plan(point));
         let reach = (ROLLED_BAND + self.size.head + TREAD_FADE) / crossing.angle.tan().max(0.01) + 0.2;
         self.tread(
@@ -358,7 +389,8 @@ impl<'a> Planner<'a> {
 
     fn cross_wide(&mut self, crossing: &Crossing, other: &RailSize) {
         let head = self.size.head;
-        self.cuts(crossing).push(corner_cut(crossing, 0.0, -1.0, head, other.head));
+        self.cuts(crossing)
+            .push(corner_cut(crossing, 0.0, -1.0, head, other.head));
         let theirs = self.polish(crossing.track, crossing.other_path);
         if theirs > self.polish(self.track, crossing.path) + 0.01 {
             let tread = wide_tread(crossing, theirs, 0.0, head);
@@ -404,7 +436,10 @@ impl<'a> Planner<'a> {
     fn join_guards(&mut self) {
         for guards in &mut self.layout.guards {
             let spans = [0, 1].map(|side: usize| {
-                guards[side].iter().map(|guard| dvec2(guard.from, guard.to)).collect::<Line>()
+                guards[side]
+                    .iter()
+                    .map(|guard| dvec2(guard.from, guard.to))
+                    .collect::<Line>()
             });
             for (side, own) in guards.iter_mut().enumerate() {
                 for guard in own {
@@ -422,7 +457,12 @@ impl<'a> Planner<'a> {
     /// Guard rails along the sides of the square between tracks crossing at a middle angle.
     fn frame_middle(&mut self) {
         self.corners.sort_by(|a, b| a.at.total_cmp(&b.at));
-        for (i, start) in self.corners.iter().enumerate().filter(|(_, corner)| corner.into > 0.0) {
+        for (i, start) in self
+            .corners
+            .iter()
+            .enumerate()
+            .filter(|(_, corner)| corner.into > 0.0)
+        {
             let end = (self.corners[i + 1..].iter()).find(|other| framed(start, other, start.side));
             if let Some(end) = end.filter(|end| end.into < 0.0) {
                 let guard = self.frame_guard(start, end);
@@ -437,7 +477,8 @@ impl<'a> Planner<'a> {
         let head = self.size.head;
         let offsets = [self.guard_offset, self.guard_offset + head];
         let ends = [start, end];
-        let glued = ends.map(|c| c.at + (FLANGEWAY + (offsets[0] * c.facing).max(offsets[1] * c.facing)) / c.into);
+        let glued =
+            ends.map(|c| c.at + (FLANGEWAY + (offsets[0] * c.facing).max(offsets[1] * c.facing)) / c.into);
         let miters = ends.map(|c| dvec2(c.at + FLANGEWAY / c.into, c.facing / c.into));
         let mut guard = Guard {
             from: glued[0],
@@ -455,7 +496,11 @@ impl<'a> Planner<'a> {
             }
             let near = if forward { guard.to } else { guard.from };
             let mut reach = near;
-            for opposite in self.corners.iter().filter(|other| framed(start, other, -start.side)) {
+            for opposite in self
+                .corners
+                .iter()
+                .filter(|other| framed(start, other, -start.side))
+            {
                 let margin = (FLANGEWAY + head + 0.3) / opposite.into.abs();
                 reach = if forward {
                     reach.max(opposite.at + margin)
@@ -553,7 +598,15 @@ impl<'a> Planner<'a> {
     }
 
     /// The polish of the wheels of another rail on one of ours, if it is the brighter one.
-    fn tread(&mut self, path: usize, side: f64, span: DVec2, other: (usize, usize), other_side: Option<f64>, anchor: i8) {
+    fn tread(
+        &mut self,
+        path: usize,
+        side: f64,
+        span: DVec2,
+        other: (usize, usize),
+        other_side: Option<f64>,
+        anchor: i8,
+    ) {
         let polish = self.polish(other.0, other.1);
         if polish <= self.polish(self.track, path) + 0.01 || span.y <= span.x {
             return;
@@ -595,7 +648,10 @@ impl<'a> Planner<'a> {
             theirs.lateral(other_side, ours.at(distance).0, &mut other_at);
             let line = theirs.at(other_at).0;
             let normal = theirs.normal(other_at, other_side);
-            for (knots, point) in [(&mut tread.gauge, line), (&mut tread.edge, line - normal * ROLLED_BAND)] {
+            for (knots, point) in [
+                (&mut tread.gauge, line),
+                (&mut tread.edge, line - normal * ROLLED_BAND),
+            ] {
                 let mut at = distance;
                 let across = ours.lateral(side, point, &mut at);
                 knots.push(dvec2(at, across));
@@ -607,7 +663,9 @@ impl<'a> Planner<'a> {
 }
 
 fn rolled(wing: &[DVec2]) -> Line {
-    wing.iter().map(|knot| dvec2(knot.x, ROLLED_BAND - knot.y)).collect()
+    wing.iter()
+        .map(|knot| dvec2(knot.x, ROLLED_BAND - knot.y))
+        .collect()
 }
 
 fn framed(corner: &Crossing, other: &Crossing, side: f64) -> bool {

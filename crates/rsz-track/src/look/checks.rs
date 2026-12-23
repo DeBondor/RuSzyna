@@ -87,7 +87,11 @@ impl Planned {
         let mut add = |from: f64, to: f64| {
             let whole = [from <= self.from, to >= self.to];
             let end = |end: usize| {
-                let flare = if !whole[end] || self.flares[end] { self.flare } else { 0.0 };
+                let flare = if !whole[end] || self.flares[end] {
+                    self.flare
+                } else {
+                    0.0
+                };
                 (flare, if whole[end] { self.bends[end] } else { 0.0 })
             };
             let ends = [end(0), end(1)];
@@ -160,8 +164,12 @@ impl World {
             }
             if crossing.facing < 0.0 {
                 let toward = if crossing.into > 0.0 { 1.0 } else { -1.0 };
-                by_rail_mut(&mut plans, crossing.path, -crossing.side)
-                    .push(Planned::acute(crossing.at, toward, crossing.angle.tan(), 0.02));
+                by_rail_mut(&mut plans, crossing.path, -crossing.side).push(Planned::acute(
+                    crossing.at,
+                    toward,
+                    crossing.angle.tan(),
+                    0.02,
+                ));
             } else {
                 by_rail_mut(&mut plans, crossing.path, crossing.side)
                     .push(Planned::knuckle(crossing.at, crossing.into));
@@ -170,8 +178,12 @@ impl World {
         // a movable nose leaves no gap for the wheels
         if let Some(frog) = self.frog(track).filter(|_| !self.rails[track].movable_nose) {
             for path in 0..2 {
-                by_rail_mut(&mut plans, path, -frog.side[path])
-                    .push(Planned::acute(frog.at[path], -1.0, frog.angle.tan(), 0.04));
+                by_rail_mut(&mut plans, path, -frog.side[path]).push(Planned::acute(
+                    frog.at[path],
+                    -1.0,
+                    frog.angle.tan(),
+                    0.04,
+                ));
             }
         }
         plans
@@ -188,7 +200,10 @@ impl World {
                 crossers.push(crossing.track);
             }
         }
-        let crossing: Vec<GaugePoints> = crossers.iter().flat_map(|other| self.both_rails(*other, None)).collect();
+        let crossing: Vec<GaugePoints> = crossers
+            .iter()
+            .flat_map(|other| self.both_rails(*other, None))
+            .collect();
         for path in 0..self.rails[track].paths.len() {
             for side in SIDES {
                 let checks = by_rail_mut(&mut plans, path, side);
@@ -211,7 +226,9 @@ impl World {
         let rail = &self.rails[track];
         (rail.paths.iter().enumerate())
             .filter(|(index, _)| path.is_none_or(|path| path == *index))
-            .flat_map(|(_, segment)| SIDES.map(|side| GaugePoints::new(segment, side * 0.5 * rail.gauge, 0.0)))
+            .flat_map(|(_, segment)| {
+                SIDES.map(|side| GaugePoints::new(segment, side * 0.5 * rail.gauge, 0.0))
+            })
             .collect()
     }
 

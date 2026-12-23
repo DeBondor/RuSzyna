@@ -112,7 +112,7 @@ impl Shape {
                     vec3(-0.012, 0.022, 0.052),
                     vec3(0.05, 0.034, 0.04),
                 ];
-                mesh.rod(&rod, 0.0075, if near { 5 } else { 3 }, 0.55);
+                mesh.rod(&rod, 0.0075, if near { 4 } else { 3 }, 0.55);
             }
             Self::BoltedClip => {
                 mesh.block(vec3(0.004, 0.0, -0.055), vec3(0.018, 0.034, 0.055), 0.3);
@@ -122,13 +122,27 @@ impl Shape {
                 mesh.bolt(vec3(0.068, 0.0, 0.05), Vec3::Y, 0.017, 0.014, 0.3);
             }
             Self::Brace => {
-                mesh.wedge([vec3(0.0, 0.022, 0.012), vec3(-0.045, 0.1, 0.012), vec3(0.085, 0.0, 0.012)], 0.35);
+                mesh.wedge(
+                    [
+                        vec3(0.0, 0.022, 0.012),
+                        vec3(-0.045, 0.1, 0.012),
+                        vec3(0.085, 0.0, 0.012),
+                    ],
+                    0.35,
+                );
                 mesh.block(vec3(0.02, 0.0, -0.05), vec3(0.085, 0.02, 0.05), 0.3);
                 mesh.bolt(vec3(0.06, 0.02, 0.032), Vec3::Y, 0.015, 0.014, 0.4);
                 mesh.bolt(vec3(0.06, 0.02, -0.032), Vec3::Y, 0.015, 0.014, 0.4);
             }
             Self::CheckChair => {
-                mesh.wedge([vec3(0.018, 0.0, 0.02), vec3(0.018, 0.12, 0.02), vec3(0.09, 0.0, 0.02)], 0.35);
+                mesh.wedge(
+                    [
+                        vec3(0.018, 0.0, 0.02),
+                        vec3(0.018, 0.12, 0.02),
+                        vec3(0.09, 0.0, 0.02),
+                    ],
+                    0.35,
+                );
                 mesh.block(vec3(-0.03, 0.0, -0.05), vec3(0.09, 0.012, 0.05), 0.3);
                 mesh.bolt(vec3(0.03, 0.07, 0.0), Vec3::X, 0.013, 0.03, 0.4);
             }
@@ -152,7 +166,9 @@ impl Shape {
 impl Mesh {
     /// Adds a face, its corners against the clock.
     pub(super) fn face(&mut self, corners: &[Vec3], uv: impl Fn(Vec3) -> Vec2) {
-        let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or(Vec3::Y);
+        let normal = (corners[1] - corners[0])
+            .cross(corners[2] - corners[0])
+            .normalize_or(Vec3::Y);
         let base = self.vertices.len() as u32;
         self.vertices.extend(corners.iter().map(|corner| Vertex {
             position: *corner,
@@ -185,7 +201,11 @@ impl Mesh {
     fn wedge(&mut self, corners: [Vec3; 3], shade: f32) {
         let steel = |at: Vec3| vec2(shade, (at.x + at.y + at.z) * 2.0);
         let [a, b, c] = corners;
-        let ordered = if (b - a).cross(c - a).z >= 0.0 { [a, b, c] } else { [a, c, b] };
+        let ordered = if (b - a).cross(c - a).z >= 0.0 {
+            [a, b, c]
+        } else {
+            [a, c, b]
+        };
         let back = ordered.map(|corner| vec3(corner.x, corner.y, -corner.z));
         self.face(&ordered, steel);
         self.face(&[back[0], back[2], back[1]], steel);
@@ -207,7 +227,15 @@ impl Mesh {
         let top: Vec<Vec3> = (0..6).map(|i| corner(i, height)).collect();
         self.face(&top, steel);
         for i in 0..6 {
-            self.face(&[corner(i, 0.0), corner(i + 1, 0.0), corner(i + 1, height), corner(i, height)], steel);
+            self.face(
+                &[
+                    corner(i, 0.0),
+                    corner(i + 1, 0.0),
+                    corner(i + 1, height),
+                    corner(i, height),
+                ],
+                steel,
+            );
         }
     }
 
@@ -215,7 +243,8 @@ impl Mesh {
     pub(super) fn rod(&mut self, points: &[Vec3], radius: f32, sides: u32, shade: f32) {
         let base = self.vertices.len() as u32;
         for (i, point) in points.iter().enumerate() {
-            let way = (points[(i + 1).min(points.len() - 1)] - points[i.saturating_sub(1)]).normalize_or(Vec3::X);
+            let way =
+                (points[(i + 1).min(points.len() - 1)] - points[i.saturating_sub(1)]).normalize_or(Vec3::X);
             let side = way.cross(Vec3::Y).normalize_or(Vec3::X);
             let up = side.cross(way);
             for j in 0..sides {
@@ -261,7 +290,9 @@ impl Mesh {
                     place(span[0], pair[1]),
                 ];
                 let base = self.vertices.len() as u32;
-                let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize_or(Vec3::Y);
+                let normal = (corners[1] - corners[0])
+                    .cross(corners[2] - corners[0])
+                    .normalize_or(Vec3::Y);
                 for (corner, k) in corners.into_iter().zip([i, i, i + 1, i + 1]) {
                     self.vertices.push(Vertex {
                         position: corner,
@@ -291,10 +322,16 @@ mod tests {
         for shape in Shape::ALL {
             for level in Level::ALL {
                 let mesh = shape.mesh(level);
-                assert!(!mesh.indices.is_empty() && mesh.indices.len() < 3 * 900, "{shape:?} {}", mesh.indices.len());
+                assert!(
+                    !mesh.indices.is_empty() && mesh.indices.len() < 3 * 900,
+                    "{shape:?} {}",
+                    mesh.indices.len()
+                );
                 for triangle in mesh.indices.as_chunks::<3>().0 {
                     let [a, b, c] = triangle.map(|i| mesh.vertices[i as usize]);
-                    let face = (b.position - a.position).cross(c.position - a.position).normalize_or_zero();
+                    let face = (b.position - a.position)
+                        .cross(c.position - a.position)
+                        .normalize_or_zero();
                     let light = a.normal + b.normal + c.normal;
                     assert!(face.dot(light) > 0.0, "{shape:?} {face} {light}");
                 }
@@ -308,8 +345,14 @@ mod tests {
                 let middle = (a.position + b.position + c.position) / 3.0 - vec3(0.0, -0.1, 0.0);
                 assert!(a.normal.dot(middle) > 0.0, "{kind:?} {a:?}");
             }
-            let high = mesh.vertices.iter().map(|v| v.position.y).fold(f32::MIN, f32::max);
-            let top = (mesh.vertices.iter()).filter(|v| v.position.y > -0.001).any(|v| v.normal.y > 0.99);
+            let high = mesh
+                .vertices
+                .iter()
+                .map(|v| v.position.y)
+                .fold(f32::MIN, f32::max);
+            let top = (mesh.vertices.iter())
+                .filter(|v| v.position.y > -0.001)
+                .any(|v| v.normal.y > 0.99);
             assert!(high.abs() < 1e-6 && top);
         }
     }

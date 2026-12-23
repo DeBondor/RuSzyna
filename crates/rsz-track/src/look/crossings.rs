@@ -158,14 +158,26 @@ impl World {
                 if !near.contains(&u) || !near.contains(&v) {
                     continue;
                 }
-                let (s, t) = refined(ours.line, theirs.line, ours.line.between(i, u), theirs.line.between(j, v));
+                let (s, t) = refined(
+                    ours.line,
+                    theirs.line,
+                    ours.line.between(i, u),
+                    theirs.line.between(j, v),
+                );
                 found.extend(self.crossing(ours, theirs, s, t, found));
             }
         }
     }
 
     /// The crossing at these distances, if there is a new one.
-    fn crossing(&self, ours: &Run<'_>, theirs: &Run<'_>, s: f64, t: f64, found: &[Crossing]) -> Option<Crossing> {
+    fn crossing(
+        &self,
+        ours: &Run<'_>,
+        theirs: &Run<'_>,
+        s: f64,
+        t: f64,
+        found: &[Crossing],
+    ) -> Option<Crossing> {
         let (length, their_length) = (ours.line.segment.length(), theirs.line.segment.length());
         let ((p, tp), (q, tq)) = (ours.line.at(s), theirs.line.at(t));
         if plan(p).distance(plan(q)) > 0.01
@@ -182,7 +194,11 @@ impl World {
         let (tangent, other_tangent) = (unit(plan(tp)), unit(plan(tq)));
         let along = tangent.dot(other_tangent);
         let angle = along.abs().min(1.0).acos();
-        if angle < 0.03 || found.iter().any(|crossing| crossing.same_place(ours.path, ours.side, s)) {
+        if angle < 0.03
+            || found
+                .iter()
+                .any(|crossing| crossing.same_place(ours.path, ours.side, s))
+        {
             return None;
         }
         let normal = unit(plan(ours.line.normal(s, ours.side)));
@@ -240,7 +256,11 @@ impl World {
                         let turn = if same { 1.0 } else { -1.0 };
                         let mapped = Crossing {
                             path,
-                            at: if end == 1 { rail.length(path) + along } else { -along },
+                            at: if end == 1 {
+                                rail.length(path) + along
+                            } else {
+                                -along
+                            },
                             owner: Some(neighbour),
                             side: turn * crossing.side,
                             into: turn * crossing.into,
@@ -292,9 +312,8 @@ impl World {
         let at = meet_lines(&lines, blades)?;
         let across = [0, 1].map(|path| rail.paths[path].plan_frame(at[path]).1);
         let angle = across[0].dot(across[1]).abs().min(1.0).acos();
-        let clear = |path: usize| {
-            at[path] - FLANGEWAY / angle.tan() > blades[path] && at[path] < rail.length(path)
-        };
+        let clear =
+            |path: usize| at[path] - FLANGEWAY / angle.tan() > blades[path] && at[path] < rail.length(path);
         ((0.01..=0.5).contains(&angle) && clear(0) && clear(1)).then_some(Frog { side, at, angle })
     }
 }

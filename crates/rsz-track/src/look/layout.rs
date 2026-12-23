@@ -223,5 +223,8 @@ pub(super) fn part_rises(before: Option<&Cut>, after: Option<&Cut>, stock: Optio
     }
     places.sort_by(f64::total_cmp);
     places.dedup_by(|next, last| *next - *last <= 1e-6);
-    places.into_iter().map(|distance| dvec2(distance, at(distance))).collect()
+    places
+        .into_iter()
+        .map(|distance| dvec2(distance, at(distance)))
+        .collect()
 }
