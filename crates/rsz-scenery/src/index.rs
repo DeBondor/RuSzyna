@@ -32,7 +32,8 @@ pub struct SceneryStatement {
 pub struct SceneryTrainset {
     /// The file from the folder of the sceneries: the scenario, or a file it includes, as the directive names it.
     pub file: String,
-    /// The trainset, with the names of vehicles, folders and skins as written.
+    /// The trainset, with the names of vehicles, folders and skins as written. In an index made by the original its last line
+    /// may be one too far.
     pub trainset: Trainset,
 }
 
@@ -216,7 +217,8 @@ impl ScenarioIndex {
             marks: header.marks,
             ..Self::default()
         };
-        let same = |a: &str, b: &str| a.replace('\\', "/").to_lowercase() == b.replace('\\', "/").to_lowercase();
+        let same =
+            |a: &str, b: &str| a.replace('\\', "/").to_lowercase() == b.replace('\\', "/").to_lowercase();
         for file in &header.includes {
             if index.texts.iter().any(|text| same(&text.file, file)) {
                 continue;
@@ -320,7 +322,19 @@ fn read_trainset(values: &str) -> Option<SceneryTrainset> {
 
 fn read_vehicle(values: &str, of: &SceneryTrainset) -> Option<Vehicle> {
     let values: Vec<&str> = values.splitn(10, '\t').collect();
-    let [name, folder, skin, definition, offset, driver, coupling, parameters, count, kind] = values[..] else {
+    let [
+        name,
+        folder,
+        skin,
+        definition,
+        offset,
+        driver,
+        coupling,
+        parameters,
+        count,
+        kind,
+    ] = values[..]
+    else {
         return None;
     };
     let count = number(count)?;

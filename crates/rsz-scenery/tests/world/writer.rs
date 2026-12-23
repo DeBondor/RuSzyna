@@ -4,8 +4,8 @@
 
 use std::fmt::Write as _;
 
-use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 use rsz_scenery::world::{Header, Region, Stamp, StatementKind, Template};
+use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 
 /// Fields of the binary form.
 #[derive(Clone, Default)]
@@ -152,13 +152,20 @@ impl Package {
         };
         let mut files = Vec::new();
         if binary {
-            files.push(("package.eu07".to_owned(), package_fields(&header).pack(b"ESPK", version)));
+            files.push((
+                "package.eu07".to_owned(),
+                package_fields(&header).pack(b"ESPK", version),
+            ));
         } else {
             files.push(("package.eu07".to_owned(), package_lines(&header).into_bytes()));
             files.push(("stands_for.scm".to_owned(), header.stands_for.clone()));
         }
         for region in regions {
-            let runs = self.runs.iter().enumerate().filter(|(_, run)| run.region == region);
+            let runs = self
+                .runs
+                .iter()
+                .enumerate()
+                .filter(|(_, run)| run.region == region);
             let bytes = if binary {
                 region_fields(region, version, runs.collect()).pack(b"ESRG", version)
             } else {
@@ -230,7 +237,7 @@ pub fn package_fields(header: &Header) -> Fields {
         })
 }
 
-fn package_lines(header: &Header) -> String {
+pub fn package_lines(header: &Header) -> String {
     let mut text = format!(
         "// a package\nversion {}\nsource {:016x}\nruns {}\n",
         header.version, header.source, header.runs
@@ -247,7 +254,12 @@ fn package_lines(header: &Header) -> String {
         writeln!(text, "file {file}").unwrap();
     }
     for stamp in &header.stamps {
-        writeln!(text, "stamp {:x} {:x} {:x}", stamp.size, stamp.time, stamp.content).unwrap();
+        writeln!(
+            text,
+            "stamp {:x} {:x} {:x}",
+            stamp.size, stamp.time, stamp.content
+        )
+        .unwrap();
     }
     for layer in &header.layers {
         writeln!(text, "layer {layer}").unwrap();
@@ -281,7 +293,9 @@ pub fn source_hash(files: &[String], stamps: &[Stamp]) -> u64 {
 pub fn template(template: &Template) -> Vec<u8> {
     Fields::default()
         .u32(template.parameters)
-        .list(&template.places, |fields, (offset, number)| fields.u64(*offset).u32(*number))
+        .list(&template.places, |fields, (offset, number)| {
+            fields.u64(*offset).u32(*number)
+        })
         .list(&template.statements, |fields, statement| {
             let kind = match statement.kind {
                 StatementKind::Geometry => 0,
@@ -291,7 +305,9 @@ pub fn template(template: &Template) -> Vec<u8> {
             };
             fields.u8(kind).text(&statement.keyword).text(&statement.name)
         })
-        .list(&template.nested, |fields, (file, definition)| fields.text(file).u64(*definition))
+        .list(&template.nested, |fields, (file, definition)| {
+            fields.text(file).u64(*definition)
+        })
         .u8(template.leaves_rotation.into())
         .text(&template.text)
         .pack(b"ESPF", 5)

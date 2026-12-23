@@ -25,7 +25,7 @@ const CONSISTS: &str = "// the consists\r\ntrainset Decor1 Track_B 0 0 reversed\
     trainset Decor2 Track_C -3 0\nendtrainset\n";
 
 /// The index the original makes of the scenario above.
-fn index() -> String {
+pub fn index() -> String {
     format!(
         "// the index of a scenario\nversion\t1\nscenario\ttest.scn\n\
         mark\t1\tn Test scenario\nmark\t2\td The first line\nmark\t3\td The second line\nmark\t4\ti test.jpg\n\
@@ -52,7 +52,10 @@ fn folder() -> Folder {
     folder.put("scenery/test.scn", SCENARIO);
     folder.put("scenery/maps/consists.scm", CONSISTS);
     folder.put("scenery/maps/nothing.scm", "// nothing\n");
-    folder.put("scenery/maps/track.scm", "node -1 0 rail track normal 100 1.435 endtrack");
+    folder.put(
+        "scenery/maps/track.scm",
+        "node -1 0 rail track normal 100 1.435 endtrack",
+    );
     folder
 }
 
@@ -63,17 +66,26 @@ fn index_has_what_a_launcher_shows() {
     let index = ScenarioIndex::read(&folder, "test.scn").unwrap().unwrap();
     assert_eq!(index.scenario, "test.scn");
     assert_eq!(index.held, ["maps/track.scm"]);
-    assert_eq!(index.stored.as_deref().unwrap(), ["maps/template.inc", "maps/track.scm"]);
+    assert_eq!(
+        index.stored.as_deref().unwrap(),
+        ["maps/template.inc", "maps/track.scm"]
+    );
     assert_eq!(index.texts.len(), 1);
     assert_eq!(index.texts[0].bytes, CONSISTS.as_bytes());
     let [own, decoration, last] = &index.trainsets[..] else {
         panic!("three trainsets")
     };
     assert_eq!((&*own.file, own.trainset.lines), ("test.scn", (15, 18)));
-    assert_eq!((&*own.trainset.name, &*own.trainset.track), ("own_train", "track_a"));
+    assert_eq!(
+        (&*own.trainset.name, &*own.trainset.track),
+        ("own_train", "track_a")
+    );
     assert_eq!((own.trainset.offset, own.trainset.velocity), (12.5, 30.0));
     let loco = &own.trainset.vehicles[0];
-    assert_eq!((loco.node.name.as_deref(), &*loco.folder), (Some("Loco1"), "wagon/loco"));
+    assert_eq!(
+        (loco.node.name.as_deref(), &*loco.folder),
+        (Some("Loco1"), "wagon/loco")
+    );
     assert_eq!((loco.coupling, loco.parameters.as_deref()), (3, Some("ab")));
     assert_eq!((&*loco.driver, &loco.load), ("headdriver", &None));
     assert!(decoration.trainset.reversed);
@@ -82,8 +94,14 @@ fn index_has_what_a_launcher_shows() {
         panic!("two vehicles")
     };
     // the gap leaves it uncoupled
-    assert_eq!((first.offset, first.coupling, &*first.definition), (1.5, 0, "wagon"));
-    assert_eq!(first.load.as_ref().map(|load| (load.count, &*load.kind)), Some((10, "coal")));
+    assert_eq!(
+        (first.offset, first.coupling, &*first.definition),
+        (1.5, 0, "wagon")
+    );
+    assert_eq!(
+        first.load.as_ref().map(|load| (load.count, &*load.kind)),
+        Some((10, "coal"))
+    );
     assert_eq!((&*second.folder, &second.skin), ("wagon/b", &None));
     assert_eq!((last.trainset.offset, last.trainset.vehicles.len()), (-3.0, 0));
     assert!(ScenarioIndex::read(&folder, "other.scn").unwrap().is_none());
@@ -111,7 +129,10 @@ fn index_made_from_the_files_is_the_same() {
     plain.trainsets[0].vehicles[0].at.1 = 15;
     plain.includes = header.includes.clone();
     assert_eq!(header, plain);
-    assert_eq!(header.config, ["movelight", "172", "scenario.weather.temperature", "26"]);
+    assert_eq!(
+        header.config,
+        ["movelight", "172", "scenario.weather.temperature", "26"]
+    );
     assert!(ScenarioIndex::make(&folder, "other.scn", &diagnostics).is_err());
 }
 
@@ -121,7 +142,10 @@ fn places_of_indexes_follow_the_scenario() {
         ScenarioIndex::path("l61+l144_tlk.scn"),
         "scenery/source/l61+l144_tlk.scenario.eu07"
     );
-    assert_eq!(ScenarioIndex::path("map/l1.scn"), "scenery/source/map/l1.scenario.eu07");
+    assert_eq!(
+        ScenarioIndex::path("map/l1.scn"),
+        "scenery/source/map/l1.scenario.eu07"
+    );
 }
 
 #[test]
@@ -134,8 +158,14 @@ fn later_keys_are_passed_over_and_later_versions_refused() {
         fault("version\t2\nscenario\ttest.scn\n"),
         "the index is of version 2, newer than this build reads (1)"
     );
-    assert_eq!(fault("version\t1\ntext\tmaps/a.scm\t100\nshort\n"), "line 2: a bad text");
-    assert_eq!(fault("version\t1\ntext\ta\t4\n1\n2\n\nmark\tx\ty"), "line 5: a bad mark");
+    assert_eq!(
+        fault("version\t1\ntext\tmaps/a.scm\t100\nshort\n"),
+        "line 2: a bad text"
+    );
+    assert_eq!(
+        fault("version\t1\ntext\ta\t4\n1\n2\n\nmark\tx\ty"),
+        "line 5: a bad mark"
+    );
     for (line, what) in [
         ("version\tx", "version"),
         ("mark\t1", "mark"),
@@ -155,7 +185,9 @@ fn later_keys_are_passed_over_and_later_versions_refused() {
 #[test]
 fn couplings_and_places_of_vehicles_are_as_in_the_scenery() {
     let vehicle = |offset: &str, coupling: &str| {
-        let text = format!("trainset\ta\t1\t2\tb\tc\t0\t0\t0\nvehicle\tnone\ta\tb\tc\t{offset}\td\t{coupling}\t\t5\tnone");
+        let text = format!(
+            "trainset\ta\t1\t2\tb\tc\t0\t0\t0\nvehicle\tnone\ta\tb\tc\t{offset}\td\t{coupling}\t\t5\tnone"
+        );
         let index = ScenarioIndex::parse(text.as_bytes()).unwrap();
         index.trainsets[0].trainset.vehicles[0].clone()
     };

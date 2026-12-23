@@ -103,14 +103,13 @@ pub(crate) fn load(
         source,
     })?;
     let mut mixed = HashSet::new();
-    let reader =
-        reader.on_include(|include| {
-            let packaged = plan.and_then(|plan| {
-                let around = position.statement.get().then(|| position.around.get());
-                plan.take_include(include, around.as_ref(), diagnostics)
-            });
-            packaged.unwrap_or_else(|| take_include(include, files, options, &position, &output, &mut mixed))
+    let reader = reader.on_include(|include| {
+        let packaged = plan.and_then(|plan| {
+            let around = position.statement.get().then(|| position.around.get());
+            plan.take_include(include, around.as_ref(), diagnostics)
         });
+        packaged.unwrap_or_else(|| take_include(include, files, options, &position, &output, &mut mixed))
+    });
     let mut loader = Loader {
         input: Input::new(reader),
         output: &output,

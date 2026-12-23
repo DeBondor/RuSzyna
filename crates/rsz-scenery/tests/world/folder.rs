@@ -26,7 +26,10 @@ impl Folder {
     }
 
     pub fn remove(&mut self, path: &str) {
-        assert!(self.files.remove(&path.to_lowercase()).is_some(), "{path} is there");
+        assert!(
+            self.files.remove(&path.to_lowercase()).is_some(),
+            "{path} is there"
+        );
     }
 
     /// Leaves what is kept in `scenery/source/`.
@@ -91,12 +94,18 @@ impl Files for Folder {
 impl Listing for Folder {
     fn folders(&self, folder: &str) -> Vec<String> {
         let names = self.names(folder).into_iter();
-        names.filter(|(is_folder, _)| *is_folder).map(|(_, name)| name).collect()
+        names
+            .filter(|(is_folder, _)| *is_folder)
+            .map(|(_, name)| name)
+            .collect()
     }
 
     fn files(&self, folder: &str) -> Vec<String> {
         let names = self.names(folder).into_iter();
-        names.filter(|(is_folder, _)| !is_folder).map(|(_, name)| name).collect()
+        names
+            .filter(|(is_folder, _)| !is_folder)
+            .map(|(_, name)| name)
+            .collect()
     }
 
     fn state(&self, path: &str) -> Option<FileState> {
@@ -148,7 +157,10 @@ pub fn content(scenery: &Scenery) -> Vec<String> {
 
 fn triangle(name: &str, x: f64) -> String {
     let corners = [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0]].map(|[a, z]| format!("{} 0 {z} 0 1 0 0 0", a + x));
-    format!("node 500 0 {name} triangles grass {} endtri\r\n", corners.join(" end "))
+    format!(
+        "node 500 0 {name} triangles grass {} endtri\r\n",
+        corners.join(" end ")
+    )
 }
 
 /// A scenery with everything which matters to packages: maps one after the other, templates between them and in them, maps

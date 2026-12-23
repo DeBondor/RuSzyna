@@ -286,7 +286,10 @@ impl<'a> Plan<'a> {
                 || match state(file) {
                     None => stamp.is_missing(),
                     Some(state) if state.size == stamp.size && state.time == Some(stamp.time) => true,
-                    Some(_) => self.files.open(file).is_ok_and(|bytes| stamp.is_of(bytes.as_slice())),
+                    Some(_) => self
+                        .files
+                        .open(file)
+                        .is_ok_and(|bytes| stamp.is_of(bytes.as_slice())),
                 };
             if !same {
                 return info(format!("is out of date, {file} changed"));
@@ -323,13 +326,17 @@ fn check_transformations(header: &Header, around: &Around) -> Result<(), Refusal
     let (origins, scales) = around.open;
     let origin = (origins > 0).then(|| place.offset());
     let made = header.origin.map(DVec3::from);
-    if made.map(|made| made.to_array().map(f64::to_bits)) != origin.map(|here| here.to_array().map(f64::to_bits)) {
+    if made.map(|made| made.to_array().map(f64::to_bits))
+        != origin.map(|here| here.to_array().map(f64::to_bits))
+    {
         let [made, here] = [made, origin].map(|value| shown(value.map(|value| value.to_string())));
         return refused("the origin", made, here);
     }
     let scale = (scales > 0).then(|| place.scale());
     let made = header.scale.map(Vec3::from);
-    if made.map(|made| made.to_array().map(f32::to_bits)) != scale.map(|here| here.to_array().map(f32::to_bits)) {
+    if made.map(|made| made.to_array().map(f32::to_bits))
+        != scale.map(|here| here.to_array().map(f32::to_bits))
+    {
         let [made, here] = [made, scale].map(|value| shown(value.map(|value| value.to_string())));
         return refused("the scale", made, here);
     }
@@ -349,7 +356,9 @@ fn directives(text: &FileBytes) -> Vec<Directive> {
     let text = text.as_slice();
     // where the word read last ends: the reader is right after it, or after the character which ended it
     let end_of = |reader: &Reader<'_>, word: &[u8]| {
-        let end = text.len().saturating_sub(reader.rest().map_or(0, |rest| rest.bytes.len()));
+        let end = text
+            .len()
+            .saturating_sub(reader.rest().map_or(0, |rest| rest.bytes.len()));
         [end, end.saturating_sub(1)].into_iter().find(|end| {
             let begin = end.checked_sub(word.len());
             begin.is_some_and(|begin| text[begin..*end].eq_ignore_ascii_case(word))
@@ -410,9 +419,15 @@ impl Files for Only<'_> {
 fn standing(text: &[u8], directives: &[Directive], header: &Header) -> Option<usize> {
     let first = directives.first()?;
     let end = first.begin + prefix_length(text.get(first.begin..)?, &header.stands_for)?;
-    let of_run = directives.iter().take_while(|directive| directive.run == first.run);
-    let last = of_run.take_while(|directive| directive.end <= end).enumerate().last();
-    last.filter(|(_, last)| last.end == end).map(|(index, _)| index + 1)
+    let of_run = directives
+        .iter()
+        .take_while(|directive| directive.run == first.run);
+    let last = of_run
+        .take_while(|directive| directive.end <= end)
+        .enumerate()
+        .last();
+    last.filter(|(_, last)| last.end == end)
+        .map(|(index, _)| index + 1)
 }
 
 /// How much of the text the prefix takes, whichever line ends either of them has.
@@ -445,7 +460,9 @@ fn candidates(
     let Some(file) = in_sceneries(&format!("{ROOT}{file}")) else {
         return Vec::new();
     };
-    let (parent, name) = file.rsplit_once('/').map_or(("", &*file), |(parent, name)| (parent, name));
+    let (parent, name) = file
+        .rsplit_once('/')
+        .map_or(("", &*file), |(parent, name)| (parent, name));
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     let parent = match parent {
         "" => SOURCE.trim_end_matches('/').to_owned(),
@@ -485,7 +502,9 @@ fn candidates(
 
 /// Whether the folder is named after the map: `<stem>.eu07`, or `<stem>.<8 hexadecimal digits>.eu07`.
 fn is_package_of(folder: &str, stem: &str) -> bool {
-    let name = folder.strip_suffix(".eu07").and_then(|name| name.strip_prefix(stem));
+    let name = folder
+        .strip_suffix(".eu07")
+        .and_then(|name| name.strip_prefix(stem));
     name.is_some_and(|tag| {
         let digits = tag.strip_prefix('.').unwrap_or_default();
         tag.is_empty() || (digits.len() == 8 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()))

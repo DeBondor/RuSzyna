@@ -47,7 +47,9 @@ impl Region {
 
     fn from_path(path: &str) -> Option<Self> {
         let (folder, file) = path.split_once('/')?;
-        let number = file.get(..16).and_then(|digits| u64::from_str_radix(digits, 16).ok());
+        let number = file
+            .get(..16)
+            .and_then(|digits| u64::from_str_radix(digits, 16).ok());
         let region = Self {
             surroundings: folder == "surroundings",
             number: number.unwrap_or(0),
@@ -111,7 +113,7 @@ impl Header {
             let (version, fields) = unpack(bytes, Kind::Package)?;
             return Self::from_fields(version, Fields(&fields));
         }
-        Self::from_lines(&decode(bytes))
+        Self::from_lines(bytes)
     }
 
     /// Whether the package is in the binary form.
@@ -157,23 +159,34 @@ impl Header {
         Ok(header)
     }
 
-    fn from_lines(text: &str) -> Result<Self, Error> {
+    fn from_lines(text: &[u8]) -> Result<Self, Error> {
         let mut header = Self::default();
         let mut rotation = None;
         let hex = |digits: &str| u64::from_str_radix(digits, 16).ok();
-        for line in text.split('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
+        // whatever follows a number is passed over, as in the original
+        let leading = |value: &str, radix| {
+            let end = value.find(|c: char| !c.is_digit(radix)).unwrap_or(value.len());
+            u64::from_str_radix(&value[..end], radix).ok()
+        };
+        for line in text.split(|byte| *byte == b'\n') {
+            // each on its own, as the names may be in either encoding
+            let line = decode(line.strip_suffix(b"\r").unwrap_or(line));
             let Some((key, value)) = line.split_once(' ').filter(|_| !line.starts_with("//")) else {
                 continue;
             };
             match key {
-                "version" => header.version = value.parse().unwrap_or(0),
-                "source" => header.source = hex(value).unwrap_or(0),
-                "runs" => header.runs = value.parse().unwrap_or(0),
+                "version" => {
+                    let version =
+                        leading(value, 10).map(|version| u32::try_from(version).unwrap_or(u32::MAX));
+                    header.version = version.unwrap_or(0);
+                }
+                "source" => header.source = leading(value, 16).unwrap_or(0),
+                "runs" => header.runs = leading(value, 10).unwrap_or(0),
                 "file" => header.files.push(value.to_owned()),
                 "layer" => header.layers.push(value.to_owned()),
                 "region" => {
-                    let region = Region::from_path(value).ok_or_else(|| Error::RegionName(value.to_owned()))?;
+                    let region =
+                        Region::from_path(value).ok_or_else(|| Error::RegionName(value.to_owned()))?;
                     header.regions.push(region);
                 }
                 "stamp" => {
@@ -207,11 +220,7 @@ impl Header {
 
 /// Three numbers with one space between them.
 fn three<T: std::str::FromStr>(text: &str) -> Option<[T; 3]> {
-    let numbers: Vec<T> = text
-        .split(' ')
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
+    let numbers: Vec<T> = text.split(' ').map(str::parse).collect::<Result<_, _>>().ok()?;
     numbers.try_into().ok()
 }
 
@@ -382,7 +391,9 @@ fn runs_of_text(
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let digits = line.iter().take_while(|byte| byte.is_ascii_digit()).count();
         let (number, layer) = line.split_at(digits);
-        let number = std::str::from_utf8(number).ok().and_then(|number| number.parse().ok());
+        let number = std::str::from_utf8(number)
+            .ok()
+            .and_then(|number| number.parse().ok());
         let layer = layer.strip_prefix(b" ").unwrap_or_default();
         let end = marks.peek().copied().unwrap_or(text.len());
         let run = Run {
@@ -411,25 +422,45 @@ mod tests {
         assert_eq!(header.rotation, [0.0, -90.5, 0.001]);
         assert_eq!(header.origin, Some([100.0, 0.1, -7.0]));
         assert_eq!(header.scale, Some([2.0, 1.0, 1.0]));
-        assert_eq!((&*header.files, &*header.layers), (&["scenery/a map.scm".to_owned()][..], &*header.files));
+        assert_eq!(
+            (&*header.files, &*header.layers),
+            (&["scenery/a map.scm".to_owned()][..], &*header.files)
+        );
         let names: Vec<String> = header.regions.iter().map(|region| region.path(false)).collect();
-        assert_eq!(names, ["logic/package.scm", "logic/00000000000000ab.scm", "surroundings/00000000000000ab.scm"]);
+        assert_eq!(
+            names,
+            [
+                "logic/package.scm",
+                "logic/00000000000000ab.scm",
+                "surroundings/00000000000000ab.scm"
+            ]
+        );
         let stamp = Stamp {
             size: 10,
             time: 11,
             content: 12,
         };
-        assert_eq!(header.stamps, [stamp], "a stamp which isn't three numbers is left out");
+        assert_eq!(
+            header.stamps,
+            [stamp],
+            "a stamp which isn't three numbers is left out"
+        );
     }
 
     #[test]
     fn package_files_of_other_versions_are_refused() {
-        let with = |from: &str, to: &str| Header::parse(LINES.replace(from, to).as_bytes()).unwrap_err().to_string();
+        let with = |from: &str, to: &str| {
+            Header::parse(LINES.replace(from, to).as_bytes())
+                .unwrap_err()
+                .to_string()
+        };
         assert!(with("version 4", "version 5").contains("of the version 5, newer than"));
         assert!(with("version 4", "version 2").contains("an unknown version, 2"));
         assert!(with("version 4", "").contains("an unknown version, 0"));
         assert!(with("rotation 0 -90.5", "rotation 0  -90.5").contains("an unknown version"));
-        assert!(with("logic/package.scm", "../package.scm").contains("no region is named \"../package.scm\""));
+        assert!(
+            with("logic/package.scm", "../package.scm").contains("no region is named \"../package.scm\"")
+        );
         assert!(with("logic/00000000000000ab", "logic/ab").contains("no region is named"));
     }
 

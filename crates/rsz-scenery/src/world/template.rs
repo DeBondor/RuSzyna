@@ -138,6 +138,9 @@ impl Template {
     /// The number it is known by.
     pub fn number(&self) -> u64 {
         let hash = Fnv::default().bytes(&self.text);
-        self.nested.iter().fold(hash, |hash, (_, nested)| hash.number(*nested)).0
+        self.nested
+            .iter()
+            .fold(hash, |hash, (_, nested)| hash.number(*nested))
+            .0
     }
 }

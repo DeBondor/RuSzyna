@@ -58,23 +58,45 @@ fn stored_scenario_is_the_text_of_the_file() {
     // a file which is there wins
     let mut both = folder.clone();
     both.put("scenery/yard.scn", "other");
-    assert_eq!(StoredFiles::new(&both).open("scenery/yard.scn").unwrap().as_slice(), b"other");
+    assert_eq!(
+        StoredFiles::new(&both)
+            .open("scenery/yard.scn")
+            .unwrap()
+            .as_slice(),
+        b"other"
+    );
     // one put under another name, and one whose package is gone
     let fault = |folder: &Folder, path: &str| StoredFiles::new(folder).open(path).unwrap_err().to_string();
     let mut moved = folder.clone();
-    moved.put("scenery/source/files/other.scn.eu07", folder.get("scenery/source/files/yard.scn.eu07"));
+    moved.put(
+        "scenery/source/files/other.scn.eu07",
+        folder.get("scenery/source/files/yard.scn.eu07"),
+    );
     let misplaced = fault(&moved, "scenery/other.scn");
-    assert_eq!(misplaced, "scenery/source/files/other.scn.eu07: it isn't where its name puts it");
+    assert_eq!(
+        misplaced,
+        "scenery/source/files/other.scn.eu07: it isn't where its name puts it"
+    );
     let mut gone = folder;
     gone.remove(&format!("{FIRST}/package.eu07"));
     let missing = fault(&gone, "scenery/yard.scn");
-    assert_eq!(missing, "can't open scenery/source/map/a.0123abcd.eu07/package.eu07");
+    assert_eq!(
+        missing,
+        "can't open scenery/source/map/a.0123abcd.eu07/package.eu07"
+    );
 }
 
 #[test]
 fn scenarios_with_only_a_stored_file_are_listed() {
     let mut folder = yard();
-    for name in ["yard.scn", "gone.scn", "$gone.scn", "Another.scn", "map/deep.scn", "gone.scm"] {
+    for name in [
+        "yard.scn",
+        "gone.scn",
+        "$gone.scn",
+        "Another.scn",
+        "map/deep.scn",
+        "gone.scm",
+    ] {
         folder.put(&format!("scenery/source/files/{name}.eu07"), b"");
     }
     assert_eq!(stored_scenarios(&folder), ["another.scn", "gone.scn"]);
@@ -84,12 +106,17 @@ fn scenarios_with_only_a_stored_file_are_listed() {
 #[test]
 fn only_files_of_the_sceneries_are_kept() {
     let mut folder = Folder::default();
-    folder.put("scenery/source/files/a.scm.eu07", stored_file("a.scm", b"text \xBF"));
+    folder.put(
+        "scenery/source/files/a.scm.eu07",
+        stored_file("a.scm", b"text \xBF"),
+    );
     folder.put("scenery/source/files/../b.scm.eu07", stored_file("b.scm", b""));
     let files = StoredFiles::new(&folder);
     assert_eq!(files.open("scenery\\A.scm").unwrap().as_slice(), b"text \xBF");
     let missing = |path: &str| files.open(path).unwrap_err().kind() == std::io::ErrorKind::NotFound;
-    assert!(missing("scenery/b.scm") && missing("a.scm") && missing("scenery/../b.scm") && missing("scenery/"));
+    assert!(
+        missing("scenery/b.scm") && missing("a.scm") && missing("scenery/../b.scm") && missing("scenery/")
+    );
 }
 
 #[test]
@@ -98,7 +125,10 @@ fn definition_is_read_only_by_its_own_number() {
     let (lamp, pole) = (lamp(&folder), pole(&folder));
     let bytes = writer::template(&pole);
     assert_eq!(Template::parse(&bytes, pole.number()).unwrap(), pole);
-    assert!(matches!(Template::parse(&bytes, lamp.number()), Err(Error::OtherTemplate)));
+    assert!(matches!(
+        Template::parse(&bytes, lamp.number()),
+        Err(Error::OtherTemplate)
+    ));
     // a template whose nested one is another is another too
     let mut other = pole.clone();
     other.nested[0].1 += 1;
@@ -107,7 +137,10 @@ fn definition_is_read_only_by_its_own_number() {
     other.nested[0].1 -= 1;
     other.statements.clear();
     assert_eq!(other.number(), pole.number());
-    assert_eq!(Template::path(0xAB), "scenery/source/prefabs/00000000000000ab.eu07");
+    assert_eq!(
+        Template::path(0xAB),
+        "scenery/source/prefabs/00000000000000ab.eu07"
+    );
 }
 
 #[test]
@@ -126,7 +159,10 @@ fn noted_templates_are_read_with_those_in_them() {
     assert_eq!(files.open("scenery/TPL/lamp.inc").unwrap().as_slice(), lamp.text);
     // with the definition gone the stored file is as good
     folder.remove(&Template::path(pole.number()));
-    folder.put("scenery/source/files/tpl/pole.inc.eu07", stored_file("tpl/pole.inc", b"stored"));
+    folder.put(
+        "scenery/source/files/tpl/pole.inc.eu07",
+        stored_file("tpl/pole.inc", b"stored"),
+    );
     let files = StoredFiles::new(&folder);
     files.note("tpl/pole.inc", pole.number());
     assert_eq!(files.open("scenery/tpl/pole.inc").unwrap().as_slice(), b"stored");
@@ -151,7 +187,8 @@ fn two_definitions_of_one_template_are_told_of() {
     }));
     put_package(&package, &mut folder, "scenery/source/map/d.eu07", 6);
     let (scenery, said) = folder.read_packaged("yard.scn");
-    let expected = "the packages have different definitions of the template tpl/pole.inc, the first one is used";
+    let expected =
+        "the packages have different definitions of the template tpl/pole.inc, the first one is used";
     assert_eq!(said, [expected]);
     let mut models = scenery.items(|item| match item {
         rsz_scenery::Item::Model(model) => Some(&*model.model),

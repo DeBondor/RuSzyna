@@ -2,8 +2,8 @@
 //! No file may bring the reader down.
 
 use proptest::prelude::*;
-use rsz_scenery::world::{Header, Package, StoredFiles, Template, stored_scenarios};
 use rsz_scenery::ScenarioIndex;
+use rsz_scenery::world::{Header, Package, StoredFiles, Template, stored_scenarios};
 use rsz_text::Files;
 
 use crate::folder::{Folder, yard};
@@ -18,7 +18,10 @@ fn kept(version: u32) -> Folder {
     let empty = stored_file("tpl/empty.inc", b"// nothing");
     folder.put("scenery/source/files/tpl/empty.inc.eu07", empty);
     let parts = [Ok("//$n Title\n"), Err("source/map/a.0123abcd.eu07"), Ok("\n")];
-    folder.put("scenery/source/files/yard.scn.eu07", stored_scenario("yard.scn", &parts));
+    folder.put(
+        "scenery/source/files/yard.scn.eu07",
+        stored_scenario("yard.scn", &parts),
+    );
     folder.remove_sources();
     folder
 }
@@ -67,7 +70,7 @@ fn cut() -> impl Strategy<Value = Option<(usize, usize, bool)>> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(400))]
+    #![proptest_config(ProptestConfig { cases: 400, failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
     fn damaged_files_give_errors(
@@ -180,7 +183,10 @@ fn small_files_which_claim_much_are_refused() {
     let mut folder = Folder::default();
     folder.put("scenery/source/files/a.scm.eu07", &file);
     let fault = StoredFiles::new(&folder).open("scenery/a.scm").unwrap_err();
-    assert!(fault.to_string().ends_with("its packed fields are broken"), "{fault}");
+    assert!(
+        fault.to_string().ends_with("its packed fields are broken"),
+        "{fault}"
+    );
     // lists of more than there is
     let many = writer::Fields::default().text("yard.scn").u64(u64::MAX);
     folder.put("scenery/source/files/yard.scn.eu07", many.pack(b"ESSC", 5));

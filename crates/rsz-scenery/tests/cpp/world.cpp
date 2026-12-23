@@ -9,6 +9,8 @@
 
 #include <bit>
 #include <format>
+#include <fcntl.h>
+#include <io.h>
 #include <stack>
 
 #include "utilities/Globals.h"
@@ -70,7 +72,7 @@ struct transformations {
 };
 
 // what the loader does with the statements, as much as matters to packages: the transformations hold, a few are a word or the head of
-// a trainset, and the others end at a word which begins with "end", but isn't the "end" between the vertices of a shape
+// a trainset, and the others end at a word which begins with "end", but shapes have such words inside
 struct reading {
 	std::vector<std::string> transcript;
 	world_logic_cache::statement_table table;
@@ -98,9 +100,10 @@ world_source::statement_surroundings read_statement(cParser &input, std::string 
 		return {};
 	}
 	if (keyword == "endorigin" || keyword == "endscale") {
-		if (keyword == "endorigin")
+		// some sceneries close what they never opened
+		if (keyword == "endorigin" && false == location.offset.empty())
 			location.offset.pop();
-		else
+		if (keyword == "endscale" && false == location.scale.empty())
 			location.scale.pop();
 		return {};
 	}
@@ -114,7 +117,8 @@ world_source::statement_surroundings read_statement(cParser &input, std::string 
 			break;
 		line += " " + token;
 		tokens.push_back(token);
-		if (token.starts_with("end") && token != "end")
+		auto const shape{tokens.size() > 4 && tokens[3].starts_with("triangle")};
+		if (shape ? token.starts_with("endtri") : token.starts_with("end"))
 			break;
 	}
 	auto const context{location.context()};
@@ -247,7 +251,7 @@ void read(std::string const &scenario) {
 	});
 	auto const result{read_scenery(input, nullptr, location)};
 	for (auto const &name : used)
-		std::printf("package %s\n", name.c_str());
+		std::printf("package %s%s\n", root.c_str(), name.c_str());
 	for (auto const &line : result.transcript)
 		std::printf("%s\n", line.c_str());
 }
@@ -262,13 +266,14 @@ void texts(std::string const &name) {
 	}
 }
 
-// what is in a file, written the same way by both sides. bytes outside of ASCII are left out, as we decode names and they don't
+// what is in a file, written the same way by both sides. bytes outside of ASCII are left out, as we decode names and they
+// don't, and question marks too, which some of them become
 struct Dump {
 	std::uint64_t hash{0xcbf29ce484222325ull};
 
 	void operator()(std::string_view const text) {
 		for (auto const c : text) {
-			if (static_cast<unsigned char>(c) < 0x80)
+			if (static_cast<unsigned char>(c) < 0x80 && c != '?')
 				hash = (hash ^ static_cast<unsigned char>(c)) * 0x100000001b3ull;
 		}
 		hash = (hash ^ 0xff) * 0x100000001b3ull;
@@ -311,7 +316,11 @@ std::string judge(std::string const &kind, std::string const &bytes, Dump &dump)
 		world_source::RegionFile found;
 		if (auto const failure{world_source::ReadRegionFile(bytes, found)}; false == failure.empty())
 			return failure;
+		// we read whole packages, whose runs are all there
+		std::size_t next{0};
 		for (auto const &run : found.runs) {
+			if (run.index != next++)
+				return "a run is missing";
 			dump(run.index);
 			dump(run.layer);
 			dump(run.text);
@@ -330,7 +339,8 @@ std::string judge(std::string const &kind, std::string const &bytes, Dump &dump)
 		scenario_index::Index found;
 		if (auto const failure{scenario_index::Parse(bytes, found)}; false == failure.empty())
 			return failure;
-		dump(found.marks.size());
+		// we leave out marks of nothing
+		dump(std::ranges::count_if(found.marks, [](scenario_index::Mark const &mark) { return false == mark.text.empty() && mark.text != "\r"; }));
 		dump(found.statements.size());
 		for (auto const &trainset : found.trainsets) {
 			dump(trainset.file);
@@ -381,7 +391,15 @@ void judge_all(std::string const &name) {
 		if (false == read_file(line.substr(space + 1), bytes))
 			fail("can't read " + line);
 		Dump dump;
-		if (auto const failure{judge(line.substr(0, space), bytes, dump)}; false == failure.empty())
+		std::string failure;
+		try {
+			failure = judge(line.substr(0, space), bytes, dump);
+		}
+		catch (std::exception const &error) {
+			// a file which claims to have more than there is memory for ends the original here
+			failure = std::format("thrown: {}", error.what());
+		}
+		if (false == failure.empty())
 			std::printf("- %s\n", failure.c_str());
 		else
 			std::printf("%016llx\n", static_cast<unsigned long long>(dump.hash));
@@ -391,6 +409,7 @@ void judge_all(std::string const &name) {
 } // namespace
 
 int main(int const count, char **const words) {
+	_setmode(_fileno(stdout), _O_BINARY);
 	Global.asCurrentSceneryPath = root;
 	std::string const command{count > 2 ? words[1] : ""};
 	if (command == "pack" && count > 3)

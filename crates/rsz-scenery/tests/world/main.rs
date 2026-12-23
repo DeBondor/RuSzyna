@@ -5,6 +5,7 @@ mod folder;
 mod garbage;
 mod index;
 mod reading;
+mod real;
 mod reference;
 mod stored;
 mod writer;
@@ -101,14 +102,22 @@ fn first_package(folder: &Folder) -> Package {
     let (a_scm, b_scm) = ("scenery/map/a.scm", "scenery/map/b.scm");
     let b = folder.get("scenery/map/b.scm");
     let event = b.windows(12).position(|part| part == b"include map/").unwrap();
-    let run = |region, layer, pieces| Run { region, layer, pieces };
+    let run = |region, layer, pieces| Run {
+        region,
+        layer,
+        pieces,
+    };
     let tree = "rotate 0 33.3 0\n".to_owned() + &line("tree.t3d");
     let surroundings = Region {
         surroundings: true,
         number: 0x99,
     };
     let runs = vec![
-        run(region(7), a_scm, vec![text("// the map\n".to_owned() + &line("tower.t3d"))]),
+        run(
+            region(7),
+            a_scm,
+            vec![text("// the map\n".to_owned() + &line("tower.t3d"))],
+        ),
         run(surroundings, a_scm, vec![text(tree)]),
         run(
             region(9),
@@ -118,12 +127,23 @@ fn first_package(folder: &Folder) -> Package {
                 text("\n".to_owned() + &line("ground") + &line("none triangles")),
             ],
         ),
-        run(region(7), "", vec![use_of_pole(["Pole_1", "12.5"], "//$a mark\n", &[]), text("\n")]),
-        run(region(9), b_scm, vec![text([&b[..event], b"endorigin\n"].concat())]),
+        run(
+            region(7),
+            "",
+            vec![use_of_pole(["Pole_1", "12.5"], "//$a mark\n", &[]), text("\n")],
+        ),
+        run(
+            region(9),
+            b_scm,
+            vec![text([&b[..event], b"endorigin\n"].concat())],
+        ),
         run(
             region(0),
             b_scm,
-            vec![text("event e1 updatevalues 1 cell a 1 2 endevent\ninclude tpl/empty.inc end\n")],
+            vec![text(
+                "origin 100.125 0 -50.0000001 event e1 updatevalues 1 cell a 1 2 endevent endorigin\n\
+                include tpl/empty.inc end\n",
+            )],
         ),
     ];
     let layers = ["map/a.scm", "map/b.scm", "map/e.scm"];

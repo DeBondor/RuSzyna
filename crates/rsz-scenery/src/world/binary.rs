@@ -85,7 +85,9 @@ pub(super) fn unpack(bytes: &[u8], kind: Kind) -> Result<(u32, Vec<u8>), Error> 
 /// Unpacks frames of zstd which have so many bytes together.
 fn unzstd(packed: &[u8], size: u64) -> Option<Vec<u8>> {
     let frames = split_frames(packed)?;
-    let bound = frames.iter().try_fold(0_u64, |sum, frame| sum.checked_add(frame.most))?;
+    let bound = frames
+        .iter()
+        .try_fold(0_u64, |sum, frame| sum.checked_add(frame.most))?;
     if size > bound || (size > SMALL && size / MAX_RATIO > packed.len() as u64) {
         return None;
     }
@@ -182,7 +184,11 @@ impl Frame<'_> {
         let read = decoder.by_ref().take(limit + 1).read_to_end(&mut unpacked);
         let decoder = decoder.into_frame_decoder();
         let length = unpacked.len() as u64;
-        let fits = if self.exact { length == self.most } else { length <= limit };
+        let fits = if self.exact {
+            length == self.most
+        } else {
+            length <= limit
+        };
         let whole = read.is_ok() && fits && decoder.is_finished() && source.is_empty();
         let sum = decoder.get_checksum_from_data();
         (whole && (sum.is_none() || sum == decoder.get_calculated_checksum())).then_some(unpacked)
@@ -286,6 +292,9 @@ mod tests {
         assert_eq!(Kind::of(b"EU07ESSC\x05\0\0\0"), Some(Kind::Scenario));
         assert_eq!(Kind::of(b"EU07LOGI\x05\0\0\0"), None);
         assert_eq!(Kind::of(b"// the source of a map"), None);
-        assert!(matches!(unpack(b"EU07ESSC", Kind::Scenario), Err(Error::NotBinary)));
+        assert!(matches!(
+            unpack(b"EU07ESSC", Kind::Scenario),
+            Err(Error::NotBinary)
+        ));
     }
 }

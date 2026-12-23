@@ -58,10 +58,16 @@ fn package_with_its_runs_tells_where_they_are_from() {
     for version in 3..=6 {
         put_package(&package, &mut folder, FIRST, version);
         let read = Read::read(&folder, FIRST).unwrap();
-        assert_eq!((read.header.version, read.header.is_binary()), (version, version > 4));
+        assert_eq!(
+            (read.header.version, read.header.is_binary()),
+            (version, version > 4)
+        );
         assert_eq!((read.header.runs, read.runs.len()), (6, 6));
         assert_eq!(read.header.stands_for, FIRST_RUN.as_bytes());
-        assert_eq!((&read.header.files, &read.header.stamps), (&package.header.files, &package.header.stamps));
+        assert_eq!(
+            (&read.header.files, &read.header.stamps),
+            (&package.header.files, &package.header.stamps)
+        );
         assert_eq!(read.runs[1].region.to_string(), "surroundings/0000000000000099");
         assert_eq!(read.runs[4].layer, "scenery/map/b.scm");
         assert_eq!(read.templates.len(), usize::from(version == 6));
@@ -102,7 +108,12 @@ fn package_is_not_read_in_place_of_other_text() {
     assert_eq!(fewer, NOTHING);
     // a longer word in place of the last one
     let longer = refused(|folder| {
-        replace(folder, SCENARIO, "tpl/empty.inc end\nnode", "tpl/empty.inc endless end\nnode");
+        replace(
+            folder,
+            SCENARIO,
+            "tpl/empty.inc end\nnode",
+            "tpl/empty.inc endless end\nnode",
+        );
     });
     assert_eq!(longer, NOTHING);
 }
@@ -111,8 +122,18 @@ fn package_is_not_read_in_place_of_other_text() {
 fn package_is_read_only_with_the_transformations_it_was_made_with() {
     let ahead = |words: &'static str, after: &'static str| {
         refused(move |folder| {
-            replace(folder, SCENARIO, "include map/a.scm", &format!("{words}\ninclude map/a.scm"));
-            replace(folder, SCENARIO, "tpl/empty.inc end", &format!("tpl/empty.inc end {after}"));
+            replace(
+                folder,
+                SCENARIO,
+                "include map/a.scm",
+                &format!("{words}\ninclude map/a.scm"),
+            );
+            replace(
+                folder,
+                SCENARIO,
+                "tpl/empty.inc end",
+                &format!("tpl/empty.inc end {after}"),
+            );
         })
     };
     let turned = ahead("rotate 0 90 0", "");
@@ -123,13 +144,24 @@ fn package_is_read_only_with_the_transformations_it_was_made_with() {
         not [0, 90, 0], so they are read from their files"
     );
     let moved = ahead("origin 0 0 0", "endorigin");
-    assert!(moved[0].contains("with the origin none ahead of its includes, not [0, 0, 0]"), "{moved:?}");
+    assert!(
+        moved[0].contains("with the origin none ahead of its includes, not [0, 0, 0]"),
+        "{moved:?}"
+    );
     let scaled = ahead("scale 1 1 2", "endscale");
-    assert!(scaled[0].contains("with the scale none ahead of its includes, not [1, 1, 2]"), "{scaled:?}");
+    assert!(
+        scaled[0].contains("with the scale none ahead of its includes, not [1, 1, 2]"),
+        "{scaled:?}"
+    );
     // a closed block is none
     let mut folder = yard();
     put_package(&first_package(&folder), &mut folder, FIRST, 6);
-    replace(&mut folder, SCENARIO, "include map/a.scm", "origin 1 1 1 endorigin include map/a.scm");
+    replace(
+        &mut folder,
+        SCENARIO,
+        "include map/a.scm",
+        "origin 1 1 1 endorigin include map/a.scm",
+    );
     assert!(from_first(&folder.read_packaged("yard.scn").0));
 }
 
@@ -153,7 +185,10 @@ fn package_of_a_map_in_blocks_is_written_relative_to_them() {
 fn package_is_read_only_while_its_files_are_as_they_were() {
     let changed = refused(|folder| replace(folder, "scenery/map/e.scm", "cell a", "cell b"));
     assert_eq!(changed.len(), 1);
-    assert!(changed[0].contains("is out of date, scenery/map/e.scm changed"), "{changed:?}");
+    assert!(
+        changed[0].contains("is out of date, scenery/map/e.scm changed"),
+        "{changed:?}"
+    );
     let template = refused(|folder| replace(folder, "scenery/tpl/lamp.inc", "8 0 0", "9 0 0"));
     assert!(template[0].contains("is out of date, scenery/tpl/lamp.inc changed"));
     let mut folder = yard();
@@ -183,13 +218,20 @@ fn package_stands_alone_when_the_files_of_its_map_are_gone() {
     let gone = |folder: &Folder| folder.read_with("yard.scn", When::Gone, &Options::default());
     let (packaged, said) = gone(&folder);
     assert!(!from_first(&packaged));
-    assert!(said[0].contains("isn't needed as files of its map are there"), "{said:?}");
+    assert!(
+        said[0].contains("isn't needed as files of its map are there"),
+        "{said:?}"
+    );
     // one of its files is there
     folder.remove("scenery/map/a.scm");
     folder.remove("scenery/map/b.scm");
     let (packaged, said) = folder.read_packaged("yard.scn");
     assert!(!from_first(&packaged));
-    assert!(said.iter().any(|said| said.contains("is out of date, scenery/map/a.scm changed")), "{said:?}");
+    assert!(
+        said.iter()
+            .any(|said| said.contains("is out of date, scenery/map/a.scm changed")),
+        "{said:?}"
+    );
     folder.remove("scenery/map/e.scm");
     // the templates may be others now, and are read from their files
     replace(&mut folder, "scenery/tpl/empty.inc", "nothing", "nothing at all");
@@ -209,8 +251,18 @@ fn package_stands_alone_when_the_files_of_its_map_are_gone() {
 #[test]
 fn package_which_stands_for_the_most_is_read() {
     let mut folder = yard();
-    put_package(&plain_package(&folder, "map/a.scm"), &mut folder, "scenery/source/map/a.00000000.eu07", 5);
-    put_package(&plain_package(&folder, "map/a.scm"), &mut folder, "scenery/source/map/a.eu07", 4);
+    put_package(
+        &plain_package(&folder, "map/a.scm"),
+        &mut folder,
+        "scenery/source/map/a.00000000.eu07",
+        5,
+    );
+    put_package(
+        &plain_package(&folder, "map/a.scm"),
+        &mut folder,
+        "scenery/source/map/a.eu07",
+        4,
+    );
     let (short, _) = folder.read_packaged("yard.scn");
     assert!(sources(&short).contains("scenery/source/map/a.00000000.eu07/package.eu07"));
     assert!(sources(&short).contains("scenery/map/b.scm"));
@@ -255,8 +307,14 @@ fn trainsets_are_still_known_by_their_lines() {
         "scenery/train.scn",
         "include map/c.scm end include map/d.scm end\n\ntrainset old rail 0 0\nendtrainset",
     );
-    put_package(&plain_package(&folder, "map/c.scm"), &mut folder, "scenery/source/map/c.eu07", 6);
-    let text = "trainset new rail 0 0 node -1 0 w dynamic wagon skin wagon 0 nobody 3 0 enddynamic endtrainset";
+    put_package(
+        &plain_package(&folder, "map/c.scm"),
+        &mut folder,
+        "scenery/source/map/c.eu07",
+        6,
+    );
+    let text =
+        "trainset new rail 0 0 node -1 0 w dynamic wagon skin wagon 0 nobody 3 0 enddynamic endtrainset";
     let options = Options {
         trainsets: [(3, text.to_owned())].into(),
         ..Options::default()
@@ -280,14 +338,21 @@ fn overhead_line_is_left_out_of_packages_too() {
         "node -1 0 t traction none 3000 100 1 5 0 1 0 0 0 1 0 0 0 1 0 1 1 0 0 1 1 endtraction\n\
         node -1 0 m model 0 0 0 0 m.t3d none endmodel",
     );
-    put_package(&plain_package(&folder, "tra/wire.scm"), &mut folder, "scenery/source/tra/wire.eu07", 6);
+    put_package(
+        &plain_package(&folder, "tra/wire.scm"),
+        &mut folder,
+        "scenery/source/tra/wire.eu07",
+        6,
+    );
     let count = |overhead_line| {
         let options = Options {
             overhead_line,
             ..Options::default()
         };
         let (scenery, _) = folder.read_with("line.scn", When::Current, &options);
-        scenery.items(|item| matches!(item, Item::Traction(_)).then_some(())).count()
+        scenery
+            .items(|item| matches!(item, Item::Traction(_)).then_some(()))
+            .count()
     };
     assert_eq!((count(true), count(false)), (1, 0));
 }
@@ -346,7 +411,9 @@ fn runs_of_a_package_are_all_there_and_once() {
     assert!(matches!(missing, Error::MissingRun(1)), "{missing}");
     let region = |number: u64, runs: &[u64]| {
         let head = Fields::default().u8(0).u64(number).u64(runs.len() as u64);
-        let fields = runs.iter().fold(head, |fields, run| fields.u64(*run).text("").text("text "));
+        let fields = runs
+            .iter()
+            .fold(head, |fields, run| fields.u64(*run).text("").text("text "));
         fields.pack(b"ESRG", 5)
     };
     let put = |folder: &mut Folder, first: &[u64], second: &[u64], count: u64| {
@@ -355,14 +422,25 @@ fn runs_of_a_package_are_all_there_and_once() {
         folder.put(&format!("{FIRST}/logic/0000000000000007.eu07"), region(7, second));
     };
     let twice = fault(&|folder| put(folder, &[0, 1], &[1], 3));
-    assert!(matches!(&twice, Error::File { source, .. } if matches!(**source, Error::TwiceRun(1))), "{twice}");
+    assert!(
+        matches!(&twice, Error::File { source, .. } if matches!(**source, Error::TwiceRun(1))),
+        "{twice}"
+    );
     // the last one is missed by the number of all of them
-    assert!(matches!(fault(&|folder| put(folder, &[0], &[1], 3)), Error::MissingRun(2)));
+    assert!(matches!(
+        fault(&|folder| put(folder, &[0], &[1], 3)),
+        Error::MissingRun(2)
+    ));
     let mut whole = yard();
     put(&mut whole, &[1], &[0], 2);
     assert_eq!(Read::read(&whole, FIRST).unwrap().text(), b"text text ");
     let other = fault(&|folder| folder.put(&format!("{FIRST}/logic/package.eu07"), region(8, &[])));
-    assert!(other.to_string().ends_with("it holds another region, logic/0000000000000008"), "{other}");
+    assert!(
+        other
+            .to_string()
+            .ends_with("it holds another region, logic/0000000000000008"),
+        "{other}"
+    );
 }
 
 #[test]
@@ -375,12 +453,24 @@ fn files_of_other_kinds_are_refused() {
     assert_eq!(read.source, source_hash(&read.files, &read.stamps));
     // in frames of any size
     assert_eq!(Header::parse(&package.pack_by(b"ESPK", 6, 7)).unwrap(), read);
-    assert!(matches!(Header::parse(&package.pack(b"ESRG", 6)), Err(Error::OtherKind)));
-    assert!(matches!(Header::parse(&package.pack(b"ESPK", 4)), Err(Error::UnknownVersion(4))));
-    assert!(matches!(Header::parse(&package.clone().u8(0).pack(b"ESPK", 6)), Err(Error::Fields)));
+    assert!(matches!(
+        Header::parse(&package.pack(b"ESRG", 6)),
+        Err(Error::OtherKind)
+    ));
+    assert!(matches!(
+        Header::parse(&package.pack(b"ESPK", 4)),
+        Err(Error::UnknownVersion(4))
+    ));
+    assert!(matches!(
+        Header::parse(&package.clone().u8(0).pack(b"ESPK", 6)),
+        Err(Error::Fields)
+    ));
     let mut planet = package;
     planet.0[0] = 1;
-    assert!(matches!(Header::parse(&planet.pack(b"ESPK", 6)), Err(Error::Body)));
+    assert!(matches!(
+        Header::parse(&planet.pack(b"ESPK", 6)),
+        Err(Error::Body)
+    ));
     // more than there can be
     let mut large = bytes;
     large[22] = 0x40;
