@@ -158,7 +158,8 @@ impl Walking {
         }
     }
 
-    /// Puts the player onto the driver's seat of a cab, if its form is known and has one.
+    /// Puts the player onto the driver's seat of a cab, or of a vehicle without that cab onto a seat at a window. Nothing happens
+    /// when its form isn't known or has no seats.
     pub fn take_seat(&mut self, vehicle: VehicleId, cab: u8) -> bool {
         let Some(form) = self
             .world
@@ -167,7 +168,15 @@ impl Walking {
         else {
             return false;
         };
-        let Some((number, seat)) = form.driver_seat(cab) else {
+        let at_window = || {
+            let ahead = form
+                .seats
+                .iter()
+                .enumerate()
+                .filter(|(_, seat)| seat.yaw.cos() > 0.9);
+            ahead.max_by(|a, b| a.1.position.x.abs().total_cmp(&b.1.position.x.abs()))
+        };
+        let Some((number, seat)) = form.driver_seat(cab).or_else(at_window) else {
             return false;
         };
         let (position, yaw) = (seat.exit, seat.yaw);

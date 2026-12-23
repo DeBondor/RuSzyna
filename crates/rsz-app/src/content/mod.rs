@@ -26,8 +26,8 @@ use rsz_launcher_core::text::Message;
 use rsz_model::Conditions;
 use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Name, Options, Traction, Triangles, Visitor};
 use rsz_text::{Diagnostics, Severity};
-use rsz_track::mesh::{RailProfile, TextureInfo};
 use rsz_track::Network;
+use rsz_track::mesh::{RailProfile, TextureInfo};
 use rsz_track::road::{RoadPlan, Roads};
 use rsz_vfs::Vfs;
 use rsz_weather::{Date, Season, Setup, Stations};
@@ -237,8 +237,13 @@ impl Content {
         };
         // the lanes of the roads are tracks behind those of the entries, so these keep their numbers
         let roads = RoadPlan::read(&entries, &diagnostics);
-        let (network, roads) =
-            Network::with_roads(&entries, &roads, &SceneryNames::new(&entries), settings, &diagnostics);
+        let (network, roads) = Network::with_roads(
+            &entries,
+            &roads,
+            &SceneryNames::new(&entries),
+            settings,
+            &diagnostics,
+        );
         let trains = take_trains(&mut entries);
         let wires = take_wires(&mut entries);
         let places = Places::find(&files, &entries);

@@ -29,7 +29,10 @@ impl Source for Net {
             let _ = sender.send(fetch(&request.url()));
         };
         self.answer = Some(receiver);
-        if let Err(error) = std::thread::Builder::new().name("rsz-live-weather".into()).spawn(ask) {
+        if let Err(error) = std::thread::Builder::new()
+            .name("rsz-live-weather".into())
+            .spawn(ask)
+        {
             tracing::warn!(%error, "no thread for the live weather");
         }
     }
@@ -83,7 +86,8 @@ impl LiveWeather {
 
     /// Once for every picture. Gives what changes the weather when a report came.
     pub fn poll(&mut self, runs: bool) -> Option<Command> {
-        self.live.poll(self.since.elapsed().as_secs_f64(), runs, self.place)
+        self.live
+            .poll(self.since.elapsed().as_secs_f64(), runs, self.place)
     }
 }
 

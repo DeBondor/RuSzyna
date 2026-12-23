@@ -187,11 +187,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     // time and weather
     ("weather.title", "Time and weather", "Czas i pogoda"),
     ("weather.speed", "Speed of time", "Szybkość czasu"),
-    ("weather.change", "The change takes", "Zmiana potrwa"),
-    ("weather.at_once", "no time", "wcale"),
-    ("weather.minute", "a minute", "minutę"),
-    ("weather.ten_minutes", "10 minutes", "10 minut"),
-    ("weather.hour", "an hour", "godzinę"),
+    ("weather.change", "The weather changes", "Zmiana pogody"),
+    ("weather.at_once", "at once", "od razu"),
+    ("weather.minute", "within a minute", "w minutę"),
+    ("weather.ten_minutes", "within 10 minutes", "w 10 minut"),
+    ("weather.hour", "within an hour", "w godzinę"),
     ("weather.temperature", "Temperature", "Temperatura"),
     ("weather.report", "A METAR report", "Depesza METAR"),
     ("weather.set", "Set", "Ustaw"),
@@ -210,8 +210,16 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Some words of the report mean nothing and were passed over.",
         "Niektóre słowa depeszy nic nie znaczą i zostały pominięte.",
     ),
-    ("weather.live.now", "The weather there is now", "Pogoda, jaka jest teraz"),
-    ("weather.live.stop", "No longer follow the weather of now", "Nie śledź już obecnej pogody"),
+    (
+        "weather.live.now",
+        "The weather there is now",
+        "Pogoda, jaka jest teraz",
+    ),
+    (
+        "weather.live.stop",
+        "No longer follow the weather of now",
+        "Nie śledź już obecnej pogody",
+    ),
     (
         "weather.live.question",
         "For this the game asks the service Open-Meteo.com over the internet, now and every five minutes. It tells it where the scenery \
@@ -226,7 +234,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "This scenery doesn't say where on the map it lies.",
         "Ta sceneria nie podaje, gdzie leży na mapie.",
     ),
-    ("weather.live.waiting", "The report is on its way.", "Czekam na doniesienie."),
+    (
+        "weather.live.waiting",
+        "The report is on its way.",
+        "Czekam na doniesienie.",
+    ),
     (
         "weather.live.failed",
         "There is no report, the game asks again in a minute: {reason}",

@@ -6,6 +6,7 @@
 //! sees, and gets them the same way.
 
 pub mod book;
+pub mod controls;
 pub mod jobs;
 pub mod land;
 pub mod lights;
@@ -38,8 +39,9 @@ use crate::content::materials::MaterialSpec;
 use crate::content::models::{LoadedModel, ModelInfo, Purpose, load, prepare};
 use crate::content::vehicle::VehicleKind;
 use crate::world::runner::Order;
-use crate::world::scene::Scene;
+use crate::world::scene::{Scene, VehicleModel};
 use book::Book;
+use controls::Controls;
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
@@ -173,6 +175,8 @@ pub struct Stage {
     orders: Vec<Order>,
     instances: Vec<Instance>,
     lamps: Vec<Lamp>,
+    /// The controls in the models of cabs.
+    cabs: HashMap<ModelId, Controls>,
     shelters: Vec<Shelter>,
     /// The place the squares were looked through for last.
     looked_from: Option<DVec3>,
@@ -202,7 +206,7 @@ impl Stage {
         let track_materials = content
             .track_materials
             .iter()
-            .filter_map(|(name, spec)| Some((name.clone(), book.material(resources, spec.as_ref()?))))
+            .filter_map(|(name, spec)| Some((name.clone(), book.opaque(resources, spec.as_ref()?))))
             .collect();
         Self {
             reach,
@@ -230,6 +234,7 @@ impl Stage {
             orders: Vec::new(),
             instances: Vec::new(),
             lamps: Vec::new(),
+            cabs: HashMap::new(),
             shelters: Vec::new(),
             looked_from: None,
             most_waiting: 0,
@@ -486,7 +491,16 @@ impl Stage {
                 let named = self.book.of_model(resources, &loaded);
                 let info = Arc::clone(&loaded.info);
                 if self.infos.insert(id, Arc::clone(&info)).is_none() && !info.is_still() {
-                    self.objects.is_lively(&mut renderer.scenery, id);
+                    self.objects.is_lively(id, info.only_sways());
+                }
+                if let Source::Vehicle(kind, path) = &source
+                    && kind
+                        .models
+                        .iter()
+                        .any(|(which, own)| matches!(which, VehicleModel::Cab(_)) && **own == **path)
+                {
+                    let controls = Controls::of(&loaded.model, &controls::names_of(kind));
+                    self.cabs.insert(id, controls);
                 }
                 let content = Arc::clone(&self.content);
                 // it was seen a moment ago: before anything new
@@ -604,7 +618,8 @@ impl Stage {
 
     /// Whether everything to stand on around the player is there, with the vehicles beside them.
     pub fn is_ready_to_walk(&self) -> bool {
-        self.walk.values().all(Option::is_some) && self.forms.values().all(|form| matches!(form, Form::There(_)))
+        self.walk.values().all(Option::is_some)
+            && self.forms.values().all(|form| matches!(form, Form::There(_)))
     }
 }
 

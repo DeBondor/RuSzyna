@@ -32,6 +32,16 @@ pub struct State {
     pub asks_leave: bool,
 }
 
+impl State {
+    /// `asks_leave` begins with the question for the weather of now.
+    pub fn new(asks_leave: bool) -> Self {
+        Self {
+            asks_leave,
+            ..Self::default()
+        }
+    }
+}
+
 fn clock(seconds: f64) -> String {
     let minutes = (seconds / 60.0) as u32;
     format!("{}:{:02}", minutes / 60 % 24, minutes % 60)
@@ -107,7 +117,7 @@ pub fn show(
     let foot = room.cut_bottom(ui.px(ROW));
     room.cut_bottom(ui.px(10.0));
     let text = ui.tr("menu.back");
-    let mut asked = (ui.button(Id::of("weather.back"), foot, &text, Look::Plain)
+    let mut asked = (ui.button(Id::of("weather back"), foot, &text, Look::Plain)
         || ui.take_key(NavKey::Escape))
     .then_some(Ask::Back);
 
@@ -245,15 +255,19 @@ fn of_now(ui: &mut Ui, state: &mut State, room: &mut Rect, live: &Status) -> Opt
         let (yes, no) = (ui.tr("weather.live.allow"), ui.tr("weather.live.refuse"));
         let left = row.cut_left(half);
         row.cut_left(gap);
-        let allowed = ui.button(Id::of("weather.live.allow"), left, &yes, Look::Plain);
-        let refused = ui.button(Id::of("weather.live.refuse"), row, &no, Look::Plain);
+        let allowed = ui.button(Id::of("weather allow"), left, &yes, Look::Plain);
+        let refused = ui.button(Id::of("weather refuse"), row, &no, Look::Plain);
         state.asks_leave = !(allowed || refused);
         return allowed.then_some(true);
     }
     let on = *live != Status::Off;
-    let text = ui.tr(if on { "weather.live.stop" } else { "weather.live.now" });
+    let text = ui.tr(if on {
+        "weather.live.stop"
+    } else {
+        "weather.live.now"
+    });
     let row = room.cut_top(ui.px(ROW));
-    let pressed = ui.button(Id::of("weather.live"), row, &text, Look::Plain);
+    let pressed = ui.button(Id::of("weather live"), row, &text, Look::Plain);
     state.asks_leave = pressed && !on;
     let told = match live {
         Status::Off => None,
@@ -312,10 +326,10 @@ mod tests {
             ui.end();
             asked
         };
-        assert_eq!(press("weather.live"), None);
-        assert_eq!(press("weather.live.refuse"), None);
-        assert_eq!(press("weather.live"), None);
-        assert_eq!(press("weather.live.allow"), Some(Ask::Live(true)));
+        assert_eq!(press("weather live"), None);
+        assert_eq!(press("weather refuse"), None);
+        assert_eq!(press("weather live"), None);
+        assert_eq!(press("weather allow"), Some(Ask::Live(true)));
     }
 
     #[test]

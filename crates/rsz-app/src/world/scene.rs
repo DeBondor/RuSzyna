@@ -40,8 +40,21 @@ pub struct Scene {
     pub looked: Option<Arc<Looked>>,
     /// The player sits at controls which answer: the keys are those of the vehicle then, and not those for walking.
     pub drives: bool,
+    /// The cab the player drives in, for the devices on their own desk.
+    pub cab: Option<Arc<CabScene>>,
     /// The player's own person; the runner fills it in.
     pub player: Option<PlayerScene>,
+}
+
+/// What the devices of the player need to know of the cab.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CabScene {
+    /// Where the controls are, so that a slider or a lever begins there.
+    pub controls: rsz_input::CabState,
+    /// The lamps and the needles of a real desk.
+    pub desk: Option<rsz_input::DeskState>,
+    /// How the vehicle moves, for a seat on a moving platform. Its time is that of the scene.
+    pub motion: Option<rsz_input::MotionState>,
 }
 
 /// A vehicle.

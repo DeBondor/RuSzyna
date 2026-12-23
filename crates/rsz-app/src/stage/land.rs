@@ -135,17 +135,19 @@ pub struct TrackPart {
     pub sleepers: Vec<(Name, Option<Name>, Vec<DMat4>)>,
 }
 
-fn add(model: &mut PreparedModel, piece: &Piece, material: MaterialId) {
-    let vertices: Vec<MeshVertex> = piece
-        .vertices
-        .iter()
-        .map(|vertex| MeshVertex {
+/// Adds pieces of one material as one mesh, which is one thing to draw.
+fn add(model: &mut PreparedModel, pieces: &[Piece], material: MaterialId) {
+    let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
+    for piece in pieces {
+        let first = vertices.len() as u32;
+        vertices.extend(piece.vertices.iter().map(|vertex| MeshVertex {
             position: vertex.position,
             normal: vertex.normal,
             uv: vertex.uv,
-        })
-        .collect();
-    model.add_mesh(&vertices, &piece.triangles(), material);
+        }));
+        triangles.extend(piece.triangles().iter().map(|corner| first + corner));
+    }
+    model.add_mesh(&vertices, &triangles, material);
 }
 
 /// The materials of the tracks, by the names of the textures.
@@ -214,9 +216,7 @@ pub fn track_part(
         }
         for (model, pieces) in [(&mut part.bed, beds), (&mut part.steel, rails)] {
             for (material, pieces) in pieces {
-                for piece in &pieces {
-                    add(model, piece, material);
-                }
+                add(model, &pieces, material);
             }
         }
     }
@@ -297,9 +297,9 @@ fn span_wires(span: &Traction, wires: &mut Vec<Wire>) {
         return;
     }
     let colour = wire_colour(span.material, span.damage).powf(2.2);
-    // the original draws lines so many pixels wide; a contact wire has 12 mm
+    // the number says how far off the original still draws the line, mostly 2; a contact wire has 12 mm
     let thickness = if span.wire_thickness.is_finite() {
-        0.012 * span.wire_thickness.clamp(0.5, 3.0)
+        0.006 * span.wire_thickness.clamp(1.0, 3.0)
     } else {
         0.012
     };
@@ -338,7 +338,11 @@ pub fn blades(
     };
     for piece in &pieces {
         let material = piece.texture.as_ref().and_then(|name| materials.get(name));
-        add(&mut model, piece, material.copied().unwrap_or(grey));
+        add(
+            &mut model,
+            std::slice::from_ref(piece),
+            material.copied().unwrap_or(grey),
+        );
     }
     (!pieces.is_empty()).then_some((model, track.middle))
 }

@@ -154,6 +154,7 @@ impl Shell<'_> {
             .with_title("RuSzyna")
             .with_inner_size(window_size(&settings))
             .with_min_inner_size(PhysicalSize::new(640, 360))
+            .with_active(self.args.quit_after.is_none())
             .with_visible(false);
         let window = events
             .create_window(attributes)
@@ -175,9 +176,11 @@ impl Shell<'_> {
         if let Some(sound) = game.sound() {
             sound.open();
         }
-        self.pads = GilrsPads::new()
-            .inspect_err(|error| tracing::warn!("gamepads can't be used: {error}"))
-            .ok();
+        // a window which is only tried leaves the devices and the keyboard of whoever sits there alone
+        self.pads = self.args.quit_after.is_none().then(GilrsPads::new).and_then(|pads| {
+            pads.inspect_err(|error| tracing::warn!("gamepads can't be used: {error}"))
+                .ok()
+        });
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
         self.last = Instant::now();
         Ok(())
@@ -237,6 +240,7 @@ impl Shell<'_> {
             self.last = now
                 .checked_sub(Duration::from_secs_f64(seconds.min(0.2)))
                 .unwrap_or(now);
+            self.obey(events);
             return;
         };
         let pads = self.pads.as_mut().map(PadSource::pads).unwrap_or_default();
@@ -270,6 +274,11 @@ impl Shell<'_> {
             .quit_after
             .is_some_and(|seconds| self.begun.elapsed().as_secs_f64() > seconds);
         if wants.quit || over {
+            tracing::info!(
+                "{} pictures in {:.1} s",
+                game.pictures(),
+                self.begun.elapsed().as_secs_f64()
+            );
             events.exit();
             return;
         }
@@ -290,7 +299,7 @@ impl Shell<'_> {
                 screen.surface.configure(&screen.gpu.device, &screen.config);
             }
         }
-        self.hold(wants.grab);
+        self.hold(wants.grab && self.args.quit_after.is_none());
     }
 
     fn hold(&mut self, held: bool) {

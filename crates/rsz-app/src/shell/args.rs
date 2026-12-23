@@ -40,6 +40,9 @@ pub struct Args {
     /// Lets so many seconds pass in --headless-frames before the first picture
     #[arg(long, value_name = "SECONDS", default_value_t = 0.0)]
     pub advance: f64,
+    /// Flies ahead during --headless-frames, so many metres a second, to see whether the frames keep pace
+    #[arg(long, value_name = "SPEED", default_value_t = 0.0)]
+    pub fly: f64,
     /// Opens a screen in --headless-frames
     #[arg(long, value_enum)]
     pub screen: Option<ScreenArg>,
@@ -159,7 +162,28 @@ impl ScreenArg {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
     use rsz_launcher_core::play::{ClockTime, Weather};
+
+    proptest! {
+        #[test]
+        fn no_word_breaks_the_reading(text in "[-0-9.,xeEinfa ]{0,40}") {
+            if let Ok(CameraArg(camera)) = text.parse() {
+                prop_assert!(camera.position.is_finite() && camera.yaw.is_finite());
+            }
+            if let Ok(Size(width, height)) = text.parse() {
+                prop_assert!(width.min(height) >= 16 && width.max(height) <= 8192);
+            }
+        }
+
+        #[test]
+        fn a_camera_is_read_as_it_was_written(numbers in prop::array::uniform5(-1e5f64..1e5)) {
+            let text = numbers.map(|number| number.to_string()).join(", ");
+            let CameraArg(camera) = text.parse().expect("a camera");
+            prop_assert_eq!(camera.position.to_array(), [numbers[0], numbers[1], numbers[2]]);
+            prop_assert!((camera.yaw.to_degrees() - numbers[3]).abs() < 1e-6);
+        }
+    }
 
     #[test]
     fn what_the_launcher_writes_is_read() {

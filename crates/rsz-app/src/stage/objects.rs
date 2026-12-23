@@ -10,19 +10,22 @@ use rsz_core::InstanceId;
 use rsz_core::glam::{DMat4, DVec3, Mat4};
 use rsz_model::{ClockTime, Kind, Motion, SubmodelId, Surroundings};
 use rsz_render::frame::{Instance, SubmodelState};
-use rsz_render::{MaterialId, ModelId, Renderer, Scenery, SectionId};
+use rsz_render::{MaterialId, ModelId, Renderer, SectionId};
 use rsz_weather::Season;
 
 use crate::content::Content;
 use crate::content::models::ModelInfo;
 use crate::content::places::ModelPlace;
-use crate::stage::land::{CELL, Cell, cell_distance, cell_of};
+use crate::stage::land::{CELL, Cell, cell_distance, cell_of, distance_to};
 use crate::stage::lights::{Around, Lights};
 use crate::stage::{SLACK, Source, ids, scenery_wires};
 use crate::world::scene::{ModelChange, Scene};
 
 /// Clocks and the like go on their way within this distance, metres.
 const CLOCKS: f64 = 400.0;
+/// Grass sways in the wind within this distance, metres, by blocks of this side.
+const SWAYS: f64 = 60.0;
+const BLOCK: f64 = 50.0;
 /// Texts on displays are put together within this distance, metres.
 const TEXTS: f64 = 350.0;
 /// The most letters on a display.
@@ -49,10 +52,20 @@ struct Lively {
     text: Option<Arc<str>>,
 }
 
+/// Models which are shown together.
+struct Group {
+    /// The range they are seen in, metres.
+    nearest: f32,
+    farthest: f32,
+    /// The block of those the wind sways.
+    block: Option<Cell>,
+    models: Vec<Instance>,
+    section: Option<SectionId>,
+}
+
 #[derive(Default)]
 struct Square {
-    /// The sections with the ranges they are seen in, metres.
-    sections: Vec<(f32, f32, Vec<Instance>, Option<SectionId>)>,
+    groups: Vec<Group>,
     lively: Vec<Lively>,
     /// It has to be put together anew.
     stale: bool,
@@ -68,6 +81,8 @@ pub struct Objects {
     squares: HashMap<Cell, Square>,
     skins: HashMap<SkinKey, Option<Skins>>,
     lively: HashSet<ModelId>,
+    /// Those which do nothing but sway.
+    swaying: HashSet<ModelId>,
     models: HashMap<Arc<str>, ModelId>,
     changed: Arc<BTreeMap<InstanceId, ModelChange>>,
     lines: Option<SectionId>,
@@ -119,6 +134,7 @@ impl Objects {
             squares,
             skins: HashMap::new(),
             lively: HashSet::new(),
+            swaying: HashSet::new(),
             models: HashMap::new(),
             changed: Arc::default(),
             lines: None,
@@ -146,16 +162,21 @@ impl Objects {
         self.skins.insert(key, Some(skins));
     }
 
-    /// A model which was taken for one that stands still has lights or the like: its squares are put together anew.
-    pub fn is_lively(&mut self, _: &mut Scenery, model: ModelId) {
-        if !self.lively.insert(model) {
+    /// A model which was taken for one that stands still has lights or the like, or only `sways`: its squares are put together anew.
+    pub fn is_lively(&mut self, model: ModelId, sways: bool) {
+        let kind = if sways {
+            &mut self.swaying
+        } else {
+            &mut self.lively
+        };
+        if !kind.insert(model) {
             return;
         }
         for square in self.squares.values_mut().filter(|square| square.built) {
             let has = square
-                .sections
+                .groups
                 .iter()
-                .any(|(_, _, instances, _)| instances.iter().any(|instance| instance.model == model));
+                .any(|group| group.models.iter().any(|instance| instance.model == model));
             square.stale |= has;
         }
     }
@@ -247,7 +268,7 @@ impl Objects {
                 .collect(),
             None => return true,
         };
-        let mut sections: BTreeMap<(u32, u32), Vec<Instance>> = BTreeMap::new();
+        let mut groups: BTreeMap<(u32, u32, Option<Cell>), Vec<Instance>> = BTreeMap::new();
         let mut lively = Vec::new();
         for (number, skins) in numbers.into_iter().zip(skins) {
             let place = &view.content.places.models[number];
@@ -255,28 +276,33 @@ impl Objects {
                 continue;
             };
             let changes = self.changed.contains_key(&InstanceId::from(number));
-            if changes || place.text.is_some() || self.lively.contains(&model) || place.nearest > 0.0 {
+            if changes || place.text.is_some() || self.lively.contains(&model) {
                 lively.push(
                     old.remove(&number)
                         .unwrap_or_else(|| Lively::new(number, model, skins)),
                 );
             } else {
-                let key = (place.nearest.to_bits(), place.farthest.to_bits());
-                sections.entry(key).or_default().push(Instance {
+                let block = self.swaying.contains(&model).then(|| block_of(&place.transform));
+                let key = (place.nearest.to_bits(), place.farthest.to_bits(), block);
+                groups.entry(key).or_default().push(Instance {
                     skins,
-                    ..Instance::new(0, model, place.transform)
+                    ..Instance::new(ids::OBJECT | number as u64, model, place.transform)
                 });
             }
         }
         if let Some(square) = self.squares.get_mut(&cell) {
-            for (.., section) in square.sections.drain(..) {
-                section
-                    .iter()
-                    .for_each(|section| renderer.scenery.remove(*section));
+            for section in square.groups.drain(..).filter_map(|group| group.section) {
+                renderer.scenery.remove(section);
             }
-            square.sections = sections
+            square.groups = groups
                 .into_iter()
-                .map(|((near, far), instances)| (f32::from_bits(near), f32::from_bits(far), instances, None))
+                .map(|((nearest, farthest, block), models)| Group {
+                    nearest: f32::from_bits(nearest),
+                    farthest: f32::from_bits(farthest),
+                    block,
+                    models,
+                    section: None,
+                })
                 .collect();
             square.lively = lively;
             (square.stale, square.built) = (false, true);
@@ -331,27 +357,51 @@ impl Objects {
         self.squares.retain(|_, square| {
             let stays = square.built || square.stale;
             if !stays {
-                for (.., section) in &square.sections {
-                    section
-                        .iter()
-                        .for_each(|section| renderer.scenery.remove(*section));
+                for section in square.groups.iter().filter_map(|group| group.section) {
+                    renderer.scenery.remove(section);
                 }
             }
             stays
         });
+        let now = surroundings(view.scene);
+        // the wind sways all of a kind alike
+        let mut poses: HashMap<ModelId, Option<Arc<[Mat4]>>> = HashMap::new();
         for (cell, square) in &mut self.squares {
-            let away = if *cell == FAR_SQUARE {
-                0.0
-            } else {
-                cell_distance(*cell, view.eye)
-            };
-            for (_, farthest, models, section) in &mut square.sections {
-                let seen = away <= f64::from(*farthest);
-                match (seen, *section) {
-                    (true, None) => *section = Some(renderer.scenery.add(&gpu, models.clone(), &[])),
+            for group in &mut square.groups {
+                let sways = group
+                    .block
+                    .is_some_and(|block| block_distance(block, view.eye) < SWAYS);
+                let mut seen = seen_of(*cell, view.eye, group.nearest, group.farthest);
+                if sways && seen == Seen::Whole {
+                    seen = Seen::Partly;
+                }
+                if seen == Seen::Partly {
+                    // the square lies across the line some of them begin at, or they move
+                    for instance in &group.models {
+                        let away = instance.transform.w_axis.truncate().distance(view.eye);
+                        if away < f64::from(group.nearest) || away > f64::from(group.farthest) {
+                            continue;
+                        }
+                        let pose = sways.then(|| {
+                            let pose = poses.entry(instance.model).or_insert_with(|| {
+                                let info = view.infos.get(&instance.model)?;
+                                Some(info.tree.pose(&now, |_| Motion::None).into())
+                            });
+                            pose.clone()
+                        });
+                        instances.push(Instance {
+                            pose: pose.flatten(),
+                            ..instance.clone()
+                        });
+                    }
+                }
+                match (seen == Seen::Whole, group.section) {
+                    (true, None) => {
+                        group.section = Some(renderer.scenery.add(&gpu, group.models.clone(), &[]));
+                    }
                     (false, Some(old)) => {
                         renderer.scenery.remove(old);
-                        *section = None;
+                        group.section = None;
                     }
                     _ => {}
                 }
@@ -386,6 +436,46 @@ impl Objects {
             .filter_map(|cell| self.sorted.get(&cell))
             .flatten()
             .copied()
+    }
+}
+
+/// The block of a place, for what sways in the wind.
+fn block_of(transform: &DMat4) -> Cell {
+    let place = transform.w_axis / BLOCK;
+    (place.x.floor() as i32, place.z.floor() as i32)
+}
+
+fn block_distance(block: Cell, eye: DVec3) -> f64 {
+    distance_to(
+        (f64::from(block.0) * BLOCK, f64::from(block.1) * BLOCK),
+        BLOCK,
+        eye,
+    )
+}
+
+/// How much of the models of a square is seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Seen {
+    Whole,
+    /// Each has to be looked at by itself.
+    Partly,
+    Nothing,
+}
+
+/// What is seen from `eye` of the models of a square which are seen from `nearest` to `farthest`, metres.
+fn seen_of(cell: Cell, eye: DVec3, nearest: f32, farthest: f32) -> Seen {
+    let (nearest, farthest) = (f64::from(nearest), f64::from(farthest));
+    if cell == FAR_SQUARE {
+        return if nearest > 0.0 { Seen::Partly } else { Seen::Whole };
+    }
+    // only the nearest point of the square is looked at: across the line of the beginning each model decides for itself
+    let closest = cell_distance(cell, eye);
+    if closest > farthest {
+        Seen::Nothing
+    } else if nearest <= 0.0 || closest >= nearest {
+        Seen::Whole
+    } else {
+        Seen::Partly
     }
 }
 
@@ -637,6 +727,26 @@ mod tests {
             .map(|state| (state.submodel, state.visible))
             .collect();
         assert_eq!(hidden, [(2, Some(false)), (3, Some(true))]);
+    }
+
+    #[test]
+    fn grass_is_looked_at_by_blocks() {
+        let place = DMat4::from_translation(DVec3::new(-10.0, 3.0, 120.0));
+        assert_eq!(block_of(&place), (-1, 2));
+        assert_eq!(block_distance((-1, 2), DVec3::new(-10.0, 9.0, 120.0)), 0.0);
+        assert_eq!(block_distance((-1, 2), DVec3::new(100.0, 9.0, 120.0)), 100.0);
+    }
+
+    #[test]
+    fn far_models_take_over_from_near_ones() {
+        let eye = DVec3::new(200.0, 10.0, 200.0);
+        // the square the eye is in, and one 1000 m away
+        assert_eq!(seen_of((0, 0), eye, 0.0, 300.0), Seen::Whole);
+        assert_eq!(seen_of((0, 0), eye, 300.0, 2000.0), Seen::Partly);
+        assert_eq!(seen_of((3, 0), eye, 300.0, 2000.0), Seen::Whole);
+        assert_eq!(seen_of((3, 0), eye, 1100.0, 2000.0), Seen::Partly);
+        assert_eq!(seen_of((3, 0), eye, 0.0, 900.0), Seen::Nothing);
+        assert_eq!(seen_of(FAR_SQUARE, eye, 300.0, 900.0), Seen::Partly);
     }
 
     #[test]

@@ -93,6 +93,21 @@ impl Trains {
         (models, skins)
     }
 
+    /// The models of the cabs of a vehicle, each with the pose and the states it was drawn with.
+    pub(super) fn cabs<'t>(
+        &'t self,
+        vehicle: &'t VehicleScene,
+    ) -> impl Iterator<Item = (ModelId, Option<&'t [Mat4]>, &'t [SubmodelState])> {
+        let address = Arc::as_ptr(&vehicle.kind) as usize;
+        let models = self.kinds.get(&address).map(|(_, models, _)| models.as_slice());
+        let cabs = models.unwrap_or_default().iter();
+        cabs.filter(|(which, _)| matches!(which, VehicleModel::Cab(_)))
+            .filter_map(|(which, model)| {
+                let look = self.looks.get(&(vehicle.id, *which))?;
+                Some((*model, look.pose.as_deref(), &*look.states))
+            })
+    }
+
     /// Adds what is seen of the vehicles.
     pub(super) fn add(
         &mut self,

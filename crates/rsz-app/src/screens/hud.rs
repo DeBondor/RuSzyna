@@ -122,6 +122,17 @@ pub fn show(ui: &mut Ui, hud: &Hud<'_>, toasts: &Toasts) {
         let small = ui.px(SMALL);
         let y = whole.max.y - ui.px(74.0) - looked.facts.len() as f32 * small * 1.35;
         let name = ui.say(&looked.name).to_owned();
+        let facts: Vec<String> = looked.facts.iter().map(|fact| ui.say(fact).to_owned()).collect();
+        let fonts = &ui.canvas.fonts;
+        let widest = facts
+            .iter()
+            .map(|fact| fonts.width(fact, small, Weight::Regular))
+            .fold(fonts.width(&name, size * 1.12, Weight::Bold), f32::max);
+        let pad = ui.px(12.0);
+        let top = y - size * 1.12 - pad * 0.5;
+        let foot = y + small * 1.45 * facts.len() as f32 + pad;
+        let ground = Rect::new(centre.x - widest * 0.5 - pad, top, widest + pad * 2.0, foot - top);
+        ui.canvas.rect(ground, ui.px(8.0), colour(palette::PAPER, 0.5));
         bright(
             ui,
             Vec2::new(centre.x, y),
@@ -131,18 +142,9 @@ pub fn show(ui: &mut Ui, hud: &Hud<'_>, toasts: &Toasts) {
             Align::Centre,
             &name,
         );
-        for (number, fact) in looked.facts.iter().enumerate() {
+        for (number, fact) in facts.iter().enumerate() {
             let at = Vec2::new(centre.x, y + small * 1.45 * (number + 1) as f32);
-            let fact = ui.say(fact).to_owned();
-            bright(
-                ui,
-                at,
-                small,
-                Weight::Regular,
-                palette::FAINT,
-                Align::Centre,
-                &fact,
-            );
+            bright(ui, at, small, Weight::Regular, palette::INK, Align::Centre, fact);
         }
     }
     let margin = ui.px(18.0);

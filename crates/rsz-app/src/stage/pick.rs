@@ -3,13 +3,17 @@
 
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_core::{InstanceId, Pose};
+use rsz_model::SubmodelId;
+use rsz_scenery::Name;
 
 use crate::stage::Stage;
 use crate::world::Thing;
-use crate::world::scene::Scene;
+use crate::world::scene::{Scene, VehicleScene};
 
 /// Things farther away than this aren't told of, metres.
 const REACH: f64 = 120.0;
+/// Controls of a cab are named within this distance, metres.
+const ARM: f32 = 3.0;
 /// A track is meant when the ray meets the ground this near to it, metres.
 const TRACK: f64 = 1.6;
 /// Models larger than this are ground and buildings one looks past, metres.
@@ -72,6 +76,11 @@ impl Stage {
                 offer(distance, Thing::Vehicle(vehicle.id));
             }
         }
+        if let Some(vehicle) = inside.and_then(|id| scene.vehicle(id))
+            && let Some((distance, control)) = self.control_at(vehicle, eye, way)
+        {
+            offer(distance, Thing::Control(vehicle.id, control));
+        }
         for person in &scene.people {
             let Some(frame) = scene.pose(person.state.frame) else {
                 continue;
@@ -114,6 +123,31 @@ impl Stage {
             distance,
             point: eye + way * distance,
         })
+    }
+
+    /// The control in a cab of a vehicle which a ray from within meets first.
+    fn control_at(&self, vehicle: &VehicleScene, eye: DVec3, way: DVec3) -> Option<(f64, Name)> {
+        let pose = &vehicle.motion.pose;
+        let origin = pose.to_local(eye).as_vec3();
+        let own = (pose.rotation.inverse() * way).as_vec3();
+        let mut best: Option<(f32, Name)> = None;
+        for (model, pose, states) in self.trains.cabs(vehicle) {
+            let (Some(controls), Some(info)) = (self.cabs.get(&model), self.infos.get(&model)) else {
+                continue;
+            };
+            let is_shown = |id: SubmodelId| {
+                let state = states.iter().find(|state| state.submodel as usize == id.index());
+                let usual = info.tree.get(id).is_none_or(|submodel| submodel.visible);
+                state.and_then(|state| state.visible).unwrap_or(usual)
+            };
+            if let Some(hit) = controls.hit(pose, is_shown, origin, own)
+                && hit.0 < ARM
+                && best.as_ref().is_none_or(|(nearest, _)| hit.0 < *nearest)
+            {
+                best = Some(hit);
+            }
+        }
+        best.map(|(distance, name)| (f64::from(distance), name))
     }
 
     /// The track a ray meets the ground at.

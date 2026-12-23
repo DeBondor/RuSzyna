@@ -127,6 +127,18 @@ impl ModelInfo {
         }
     }
 
+    /// Whether nothing changes in it but the leaves the wind sways, all of a kind alike.
+    pub fn only_sways(&self) -> bool {
+        let sways = |animation| matches!(animation, Animation::Wind);
+        let calm = Self {
+            has_clock: false,
+            tree: Model::default(),
+            ..self.clone()
+        };
+        let mut moving = self.tree.iter().map(|(_, submodel)| submodel.animation);
+        self.has_clock && calm.is_still() && moving.all(|own| sways(own) || !moves_by_time(own))
+    }
+
     /// Whether nothing the game does changes how it looks, so that it is drawn with the scenery which stands still.
     pub fn is_still(&self) -> bool {
         self.light_count == 0
@@ -311,6 +323,22 @@ mod tests {
         assert!(!info.is_still());
         assert_eq!(info.tree.len(), model.len());
         assert_eq!(info.alone().len(), 2);
+    }
+
+    #[test]
+    fn grass_only_sways() {
+        let blade = |animation| {
+            let mut submodel = Submodel::new("blade", Kind::Group);
+            submodel.animation = animation;
+            submodel
+        };
+        let mut model = Model::default();
+        model.add(None, blade(Animation::Wind));
+        let grass = ModelInfo::of(&model);
+        assert!(grass.only_sways() && !grass.is_still());
+        model.add(None, blade(Animation::Hours));
+        assert!(!ModelInfo::of(&model).only_sways(), "a clock is a clock");
+        assert!(!ModelInfo::of(&Model::default()).only_sways());
     }
 
     #[test]

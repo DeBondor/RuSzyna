@@ -8,7 +8,7 @@ use rsz_core::Rng;
 use rsz_core::glam::DVec3;
 use rsz_scenery::Load;
 use rsz_text::Diagnostics;
-use rsz_vehicle_def::cab::CabModel;
+use rsz_vehicle_def::cab::{CabModel, Shows};
 use rsz_vehicle_def::mmd::{DoorPlace, Side as DoorSide};
 use rsz_vehicle_def::{VehicleDef, VehicleSource, read_vehicle};
 use rsz_vfs::Vfs;
@@ -84,6 +84,21 @@ fn file(files: &Vfs, folder: &str, name: &str) -> Option<String> {
 }
 
 impl VehicleKind {
+    /// The control a submodel of a cab belongs to, by the name of either: with an ending for its state or without.
+    pub fn control_at(&self, submodel: &str) -> Option<Shows> {
+        let bare = |name: &str| {
+            let name = name.to_lowercase();
+            let ending = ["_on", "_off"].into_iter().find_map(|ending| name.strip_suffix(ending));
+            ending.map_or(name.clone(), str::to_owned)
+        };
+        let cabs = &self.def.mmd.cabs;
+        let all = [&cabs.front, &cabs.middle, &cabs.rear].into_iter().flatten();
+        let wanted = bare(submodel);
+        all.flat_map(|cab| &cab.controls)
+            .find(|control| bare(&control.gauge.submodel) == wanted)
+            .map(|control| control.shows)
+    }
+
     /// Reads the definition of a vehicle of a scenery and finds its models. `name` is its own, for the files which ask for it.
     pub fn read(
         files: &Vfs,

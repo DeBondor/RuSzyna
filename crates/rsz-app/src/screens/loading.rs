@@ -49,13 +49,12 @@ pub fn show(ui: &mut Ui, preview: &Preview, progress: &Progress, aspect: Option<
     let steps = 24;
     for step in 0..steps {
         let share = step as f32 / steps as f32;
-        let height = whole.height() * 0.62 / steps as f32;
-        let band = Rect::new(
-            0.0,
-            whole.max.y - height * (step + 1) as f32,
-            whole.width(),
-            height + 1.0,
-        );
+        // whole pixels, or the edges of the bands are seen as lines
+        let edge = |step: i32| (whole.max.y - whole.height() * 0.62 * step as f32 / steps as f32).round();
+        let band = Rect {
+            min: Vec2::new(0.0, edge(step + 1)),
+            max: Vec2::new(whole.max.x, edge(step)),
+        };
         ui.canvas.rect(
             band,
             0.0,
@@ -154,9 +153,9 @@ fn landscape(ui: &mut Ui, whole: Rect) {
     for step in 0..steps {
         let share = step as f32 / (steps - 1) as f32;
         let sky = colour(0x1a_2c48, 1.0).lerp(colour(0xe0_8a4a, 1.0), share.powf(2.2));
-        let row = horizon / steps as f32;
-        ui.canvas
-            .rect(Rect::new(0.0, row * step as f32, width, row + 1.0), 0.0, sky);
+        let edge = |step: i32| (horizon * step as f32 / steps as f32).round();
+        let band = Rect::new(0.0, edge(step), width, edge(step + 1) - edge(step));
+        ui.canvas.rect(band, 0.0, sky);
     }
     let sun = Vec2::new(width * 0.68, horizon - height * 0.035);
     for (size, opacity) in [(0.30, 0.05), (0.19, 0.08), (0.11, 0.14), (0.045, 1.0)] {

@@ -259,8 +259,10 @@ mod tests {
         // 0.2 of a hertz: 2.5 s on, 2.5 s off
         assert_eq!(after(2.2, DAY, 2.0), 1.0);
         assert_eq!(after(2.2, DAY, 4.0), 0.0);
-        // a quarter of a second in each
-        assert_eq!(after(1.25, DAY, 1.15), 1.0);
+        // a quarter of a second in each, in which it comes up as well
+        let rises = after(1.25, DAY, 1.1);
+        assert!(rises > 0.3 && rises < 0.6, "{rises}");
+        assert_eq!(after(1.25, DAY, 1.245), 1.0);
         assert_eq!(after(1.25, DAY, 1.9), 0.0);
     }
 

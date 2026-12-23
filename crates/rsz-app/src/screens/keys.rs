@@ -74,7 +74,7 @@ impl State {
 }
 
 /// The question about a key which is taken.
-fn question(ui: &mut Ui, state: &mut State, key: &str, holders: &str) {
+fn question(ui: &mut Ui, state: &mut State, key: &str, holders: &str, leaves: bool) {
     ui.dim(0.5);
     let rect = ui.canvas.whole().middle(ui.px(560.0), ui.px(220.0));
     let mut room = ui.panel(rect);
@@ -85,7 +85,7 @@ fn question(ui: &mut Ui, state: &mut State, key: &str, holders: &str) {
     ui.paragraph(&mut room, &text, TEXT, palette::INK);
     let mut foot = room.cut_bottom(ui.px(ROW));
     let width = (foot.width() - ui.px(24.0)) / 3.0;
-    let mut answer = None;
+    let mut answer = leaves.then_some(Answer::Leave);
     for (key, own, look) in [
         ("keys.leave", Answer::Leave, Look::Plain),
         ("keys.share", Answer::Share, Look::Plain),
@@ -98,9 +98,6 @@ fn question(ui: &mut Ui, state: &mut State, key: &str, holders: &str) {
             answer = Some(own);
         }
     }
-    if ui.take_key(NavKey::Escape) {
-        answer = Some(Answer::Leave);
-    }
     if let Some(answer) = answer {
         state.changed |= state.mapper.answer(answer).is_some();
         state.taken = None;
@@ -112,6 +109,8 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Option<Ask> {
     ui.dim(0.35);
     let title = ui.tr("keys.title");
     let asks = state.taken.clone();
+    // the question lies on top, so it is the first to be left
+    let left_open = asks.is_some() && ui.take_key(NavKey::Escape);
     let (mut room, leaves) = board(ui, 940.0, 660.0, &title);
     let own = language(ui);
 
@@ -234,7 +233,7 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Option<Ask> {
         state.changed |= state.mapper.clear(state.context, action).is_ok();
     }
     if let Some((key, holders)) = asks {
-        question(ui, state, &key, &holders);
+        question(ui, state, &key, &holders, left_open);
     }
     if std::mem::take(&mut state.changed) {
         return Some(Ask::Keys(Box::new(state.mapper.config().clone())));

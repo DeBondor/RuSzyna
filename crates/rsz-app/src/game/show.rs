@@ -23,8 +23,8 @@ impl Game {
         self.pending.held = held;
         let shows_pointer = !self.menus.is_empty() || !matches!(self.state, State::Playing(_));
         input.pointer = self.pointer.filter(|_| shows_pointer);
-        // small screens need larger letters less than large ones do: the size counts for a height of 1080
-        let fit = (size.y / 1080.0).clamp(0.6, 2.5);
+        // the sizes count for a height of 1080; on smaller screens letters shrink less than the picture does, to be read still
+        let fit = (size.y / 1080.0).powf(0.7).clamp(0.6, 2.5);
         let interface = &self.settings.interface;
         self.ui.set_look(
             self.settings.language(self.setup.system_language.as_deref()),
@@ -242,7 +242,12 @@ fn numbers(play: &Play, renderer: &Renderer, stats: &rsz_render::Stats, meter: &
             meter.worst * 1000.0,
             meter.work * 1000.0
         ),
-        format!("world {:.2} ms", play.step_cost() * 1000.0),
+        format!(
+            "world {:.2} ms  stage {:.2} ms  drawing {:.2} ms",
+            play.step_cost() * 1000.0,
+            play.costs().0 * 1000.0,
+            play.costs().1 * 1000.0
+        ),
         format!(
             "{} things  {} draws  {:.1} M triangles  {} lamps",
             counts.seen,

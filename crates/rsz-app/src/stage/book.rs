@@ -16,7 +16,7 @@ use crate::content::models::LoadedModel;
 #[derive(Default)]
 pub struct Book {
     /// By the addresses of what they were made of, which is kept for as long as they are.
-    known: HashMap<usize, (Arc<MaterialSpec>, MaterialId)>,
+    known: HashMap<(usize, bool), (Arc<MaterialSpec>, MaterialId)>,
     colours: HashMap<[u32; 3], MaterialId>,
     unknown_shaders: HashSet<String>,
 }
@@ -32,7 +32,16 @@ fn texture_name(file: &str, name: &str) -> String {
 impl Book {
     /// The material for something found.
     pub fn material(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>) -> MaterialId {
-        let address = Arc::as_ptr(spec) as usize;
+        self.make(resources, spec, false)
+    }
+
+    /// The same for tracks and roads, which the original draws among the opaque things whatever their textures say.
+    pub fn opaque(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>) -> MaterialId {
+        self.make(resources, spec, true)
+    }
+
+    fn make(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>, opaque: bool) -> MaterialId {
+        let address = (Arc::as_ptr(spec) as usize, opaque);
         if let Some((_, id)) = self.known.get(&address) {
             return *id;
         }
@@ -40,7 +49,7 @@ impl Book {
             let file = spec.textures.get(name)?.as_ref()?;
             Some(resources.texture(&texture_name(file, name), role))
         };
-        let desc = MaterialDesc::from_file(&spec.material, 0, &mut texture).unwrap_or_else(|error| {
+        let mut desc = MaterialDesc::from_file(&spec.material, 0, &mut texture).unwrap_or_else(|error| {
             if self.unknown_shaders.insert(error.0.clone()) {
                 tracing::warn!("{}: {error}", spec.name);
             }
@@ -52,6 +61,9 @@ impl Book {
                 None => plain([0.5; 3]),
             }
         });
+        if opaque {
+            desc.opacity = Some(opaque_from(desc.opacity));
+        }
         let id = resources.material(desc);
         self.known.insert(address, (Arc::clone(spec), id));
         id
@@ -103,6 +115,11 @@ impl Book {
     }
 }
 
+/// The opacity below which nothing is drawn of something opaque. Above nothing at all, which would make it translucent.
+fn opaque_from(given: Option<f32>) -> f32 {
+    given.unwrap_or(0.5).max(0.004)
+}
+
 fn plain(colour: [f32; 3]) -> MaterialDesc {
     let [r, g, b] = colour;
     MaterialDesc {
@@ -120,5 +137,11 @@ mod tests {
     fn the_letters_after_a_name_go_along() {
         assert_eq!(texture_name("textures/a.dds", "a.dds:st"), "textures/a.dds:st");
         assert_eq!(texture_name("textures/a.dds", "a"), "textures/a.dds");
+    }
+
+    #[test]
+    fn a_track_is_never_translucent() {
+        assert_eq!([None, Some(0.3)].map(opaque_from), [0.5, 0.3]);
+        assert!(opaque_from(Some(0.0)) > 0.0);
     }
 }

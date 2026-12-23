@@ -11,7 +11,8 @@ use std::time::Instant;
 
 use rsz_core::glam::Vec2;
 use rsz_input::{
-    Action, CabState, Command, Context, HeadTracking, Input, InputConfig, Key, PadState, Phase, Tick,
+    Action, Command, Context, HeadTracking, Input, InputConfig, Key, MotionPlatform, MotionSettings,
+    MotionState, PadState, Phase, Tick,
 };
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::Settings;
@@ -135,6 +136,9 @@ pub struct Game {
     settings: Settings,
     input: Input,
     head: HeadTracking,
+    platform: Option<MotionPlatform>,
+    /// The frame the player was in when the platform was moved last.
+    shaken: Option<rsz_core::Frame>,
     state: State,
     live: LiveWeather,
     menus: Vec<Menu>,
@@ -174,6 +178,8 @@ impl Game {
             ui: Ui::default(),
             sound: setup.sound.then(|| Sound::new(None)),
             head: HeadTracking::new(setup.keys.head.clone()),
+            platform: platform(&setup.keys.motion),
+            shaken: None,
             input: Input::new(setup.keys.clone()),
             live: LiveWeather::new(None),
             setup,
@@ -182,10 +188,7 @@ impl Game {
             menus: Vec::new(),
             settings_state: settings::State::default(),
             keys_state: None,
-            weather_state: weather::State {
-                asks_leave: begin.live_weather,
-                ..weather::State::default()
-            },
+            weather_state: weather::State::new(begin.live_weather),
             toasts: hud::Toasts::default(),
             preview: Preview {
                 title: scenery,
@@ -241,6 +244,11 @@ impl Game {
     /// The numbers of the last picture.
     pub fn stats(&self) -> &rsz_render::Stats {
         &self.stats
+    }
+
+    /// How many pictures there were.
+    pub fn pictures(&self) -> u64 {
+        self.pictures
     }
 
     /// How far it has got. Nothing when it is over.
@@ -526,6 +534,14 @@ impl Game {
             });
         }
         self.input.set_window_height(f64::from(target.size.1));
+        let size = Vec2::new(target.size.0 as f32, target.size.1.max(1) as f32);
+        let pointer = self
+            .pointer
+            .filter(|_| self.input.is_cursor_shown())
+            .map(|pointer| (pointer / size * 2.0 - 1.0) * Vec2::new(1.0, -1.0));
+        if let State::Playing(play) = &mut self.state {
+            play.set_pointer(pointer, size.x / size.y);
+        }
         self.poll(seconds, pads);
         self.go_on(seconds);
         let asked = self.interface(target, seconds);
@@ -542,7 +558,21 @@ impl Game {
             dt: seconds,
             real_dt: seconds,
         };
-        let events = self.input.poll(tick, pads, &CabState::default(), None);
+        let cab = match &self.state {
+            State::Playing(play) => play.scene().cab.clone(),
+            _ => None,
+        };
+        let cab = cab.unwrap_or_default();
+        if let Some(request) = self.input.take_pick_request() {
+            // a click on a lever or a button: from now on the mouse holds it
+            let control = match &self.state {
+                State::Playing(play) => play.control(),
+                _ => None,
+            };
+            self.input.picked(request, control.as_deref(), &cab.controls);
+        }
+        let events = self.input.poll(tick, pads, &cab.controls, cab.desk.as_ref());
+        self.shake(tick, cab.motion.as_ref());
         let mut opens = false;
         for event in events {
             if event.action == Action::Command(Command::PauseToggle) {
@@ -560,6 +590,26 @@ impl Game {
         if opens && self.menus.is_empty() && matches!(self.state, State::Playing(_)) {
             self.open(Menu::Pause);
         }
+    }
+
+    /// Moves the seat of the player, if they have one which moves.
+    fn shake(&mut self, tick: Tick, motion: Option<&MotionState>) {
+        let Some(platform) = &mut self.platform else {
+            return;
+        };
+        let State::Playing(play) = &self.state else { return };
+        let scene = play.scene();
+        let vehicle = scene.player.map(|player| player.frame);
+        if vehicle != self.shaken {
+            self.shaken = vehicle;
+            platform.reset();
+        }
+        let dt = if scene.pace.paused {
+            0.0
+        } else {
+            tick.dt * scene.pace.speed
+        };
+        platform.update(Tick { dt, ..tick }, motion);
     }
 
     /// The loading, the world, and what they tell.
@@ -696,6 +746,15 @@ impl Game {
             Ask::Live(allowed) => self.live.allow(allowed),
         }
     }
+}
+
+fn platform(settings: &MotionSettings) -> Option<MotionPlatform> {
+    if !settings.enabled {
+        return None;
+    }
+    MotionPlatform::start(settings.clone())
+        .inspect_err(|error| tracing::warn!("the moving platform: {error}"))
+        .ok()
 }
 
 impl Drop for Game {

@@ -9,8 +9,9 @@
 //! computer decides about their person. [`thread::WorldThread`] does that on a thread of its own and keeps the last scenes, so
 //! that a picture is drawn between two of them.
 //!
-//! To put a simulation here: implement [`World`] and [`WorldMaker`], and give the maker to
-//! [`Session::new`](crate::session::Session::new). The maker runs on the thread of the loading and gets all that was read.
+//! To put a simulation here: implement [`World`] and [`WorldMaker`], and give the maker to the game as
+//! [`Begin::maker`](crate::game::Begin::maker), which [`shell::start::begin`](crate::shell::start::begin) fills in. The maker runs on
+//! the thread of the loading and gets all that was read.
 
 pub mod blend;
 pub mod runner;

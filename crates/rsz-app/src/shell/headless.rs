@@ -5,11 +5,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use rsz_core::glam::DVec3;
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::text::Message;
 use rsz_render::capture::Offscreen;
 use rsz_render::{Gpu, GpuOptions};
 
+use crate::camera::Bookmark;
 use crate::game::{Event, Game, Progress};
 use crate::shell::args::{Args, ScreenArg};
 use crate::shell::start;
@@ -106,6 +108,8 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         }
         settle(&mut game, &target);
         if let Some(play) = game.play() {
+            let place = play.shot().position;
+            println!("  from {:.1},{:.1},{:.1}", place.x, place.y, place.z);
             let weather = &play.scene().weather;
             println!(
                 "  {:.2} h, clouds {:.2}, rain {:.2}, snow {:.2} and {:.2} m, wet {:.2}, {:.0} degrees, sight {:.0} m",
@@ -120,10 +124,19 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             );
         }
         let mut times = Vec::new();
-        for _ in 0..frames {
+        let from = game.play().map(|play| play.camera.here());
+        for number in 0..frames {
+            if let Some(from) = from.filter(|_| args.fly != 0.0) {
+                fly(&mut game, from, args.fly * FRAME * f64::from(number));
+            }
             let start = Instant::now();
             game.frame(&target.target(), FRAME, &[]);
             times.push(start.elapsed().as_secs_f64() * 1000.0);
+            if args.fly != 0.0 {
+                // the threads which bring what comes nearer have as long as they have in a window
+                let left = FRAME - start.elapsed().as_secs_f64();
+                std::thread::sleep(std::time::Duration::from_secs_f64(left.max(0.0)));
+            }
         }
         // the last frame comes again, with the interface or without it
         game.picture_into(&target, shows);
@@ -151,15 +164,34 @@ fn settle(game: &mut Game, target: &Offscreen) {
     println!("the surroundings weren't there in time");
 }
 
+/// Puts the camera so far ahead of a place, metres.
+fn fly(game: &mut Game, from: Bookmark, way: f64) {
+    if let Some(play) = game.play() {
+        let ahead = DVec3::new(from.yaw.sin(), 0.0, from.yaw.cos());
+        let position = from.position + ahead * way;
+        play.camera.go_to(Bookmark { position, ..from });
+    }
+}
+
 fn tell(game: &mut Game, times: &mut [f64]) {
     times.sort_by(f64::total_cmp);
+    let late = times.iter().filter(|time| **time > FRAME * 1000.0).count();
+    if late > 0 {
+        println!(
+            "  {late} of {} frames took longer than a sixtieth of a second",
+            times.len()
+        );
+    }
     let median = times.get(times.len() / 2).copied().unwrap_or_default();
     let worst = times.last().copied().unwrap_or_default();
     let holdings = game.renderer().resources.holdings();
     let card = game.renderer().times().map_or(0.0, |times| times.whole);
     let counts = game.stats().counts;
+    let (stage, drawing) = game.play().map_or((0.0, 0.0), |play| play.costs());
     println!(
-        "  processor {median:.1} ms (worst {worst:.1}), card {card:.1} ms, {} things, {} draws, {:.1} M triangles, {} MB on the card",
+        "  processor {median:.1} ms (worst {worst:.1}; stage {:.1}, drawing {:.1}), card {card:.1} ms, {} things, {} draws, {:.1} M triangles, {} MB on the card",
+        stage * 1000.0,
+        drawing * 1000.0,
         counts.seen,
         counts.draws,
         counts.triangles as f64 / 1e6,

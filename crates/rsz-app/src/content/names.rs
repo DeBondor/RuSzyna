@@ -83,11 +83,18 @@ mod tests {
              event waits lights -5 lamp 1 endevent
              node -1 0 other model 0 0 0 0 a.t3d none endmodel",
         );
-        let scenery = Scenery::read(&files, "a.scn", &Options::default(), &Diagnostics::default()).expect("a scenery");
+        let scenery =
+            Scenery::read(&files, "a.scn", &Options::default(), &Diagnostics::default()).expect("a scenery");
         let names = SceneryNames::new(&scenery.entries);
-        assert_eq!((names.event("first"), names.event("waits")), (Some(EventId(0)), Some(EventId(1))));
+        assert_eq!(
+            (names.event("first"), names.event("waits")),
+            (Some(EventId(0)), Some(EventId(1)))
+        );
         assert!(names.for_standing(EventId(1)) && !names.for_standing(EventId(0)));
-        assert_eq!((names.cell("cell"), names.model("other")), (Some(MemCellId(0)), Some(InstanceId(1))));
+        assert_eq!(
+            (names.cell("cell"), names.model("other")),
+            (Some(MemCellId(0)), Some(InstanceId(1)))
+        );
         assert_eq!(names.event("nothing"), None);
     }
 }

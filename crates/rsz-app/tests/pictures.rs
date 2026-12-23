@@ -2,19 +2,23 @@
 //! The whole game without its window, drawn on a real card. Without one the tests pass with a word. `RSZ_APP_PICTURES` names a folder
 //! which gets the pictures.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rsz_app::camera::View;
 use rsz_app::content::files::{OWN_SCENERY, mount, own_world};
-use rsz_app::content::{Watch, Wish};
+use rsz_app::content::{Content, Watch, Wish};
 use rsz_app::game::{Begin, Event, Game, Progress, Setup};
 use rsz_app::screens::Menu;
+use rsz_app::world::scene::Scene;
 use rsz_app::world::still::StillMaker;
+use rsz_app::world::{Act, Made, Me, Thing, World, WorldMaker};
 use rsz_core::Frame;
-use rsz_input::{InputConfig, Key};
+use rsz_core::glam::Vec2;
+use rsz_input::{Action, InputConfig, InputEvent, Key, Phase};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{Quality, Settings};
+use rsz_launcher_core::text::Message;
 use rsz_render::capture::Offscreen;
 use rsz_render::{Gpu, GpuOptions};
 use rsz_texture::Image;
@@ -43,6 +47,10 @@ fn wish() -> Wish {
 }
 
 fn begin(wish: Wish) -> Option<Fixture> {
+    begin_in(wish, StillMaker::default())
+}
+
+fn begin_in(wish: Wish, maker: impl WorldMaker + 'static) -> Option<Fixture> {
     let gpu = match Gpu::headless(&GpuOptions::default()) {
         Ok(gpu) => gpu,
         Err(error) => {
@@ -69,7 +77,7 @@ fn begin(wish: Wish) -> Option<Fixture> {
     let begin = Begin {
         files: Box::new(move || mount(&world, None, None, false)),
         wish,
-        maker: Box::new(StillMaker::default()),
+        maker: Box::new(maker),
         live_weather: false,
     };
     let game = Game::new(&gpu, setup, begin).expect("a game");
@@ -96,7 +104,12 @@ impl Fixture {
             std::thread::sleep(std::time::Duration::from_millis(2));
             assert!(start.elapsed().as_secs() < 240, "the loading never ends");
         }
-        assert_eq!(self.game.progress(), Some(Progress::Playing), "{:?}", self.game.fault());
+        assert_eq!(
+            self.game.progress(),
+            Some(Progress::Playing),
+            "{:?}",
+            self.game.fault()
+        );
         // the textures go to the card over some frames
         self.settle();
         self
@@ -141,7 +154,11 @@ fn brightness(image: &Image) -> (f64, f64) {
     let texels = image.rgba.as_chunks::<4>().0;
     let bright = |texel: &[u8; 4]| (f64::from(texel[0]) + f64::from(texel[1]) + f64::from(texel[2])) / 3.0;
     let mean = texels.iter().map(bright).sum::<f64>() / texels.len() as f64;
-    let spread = texels.iter().map(|texel| (bright(texel) - mean).powi(2)).sum::<f64>() / texels.len() as f64;
+    let spread = texels
+        .iter()
+        .map(|texel| (bright(texel) - mean).powi(2))
+        .sum::<f64>()
+        / texels.len() as f64;
     (mean, spread.sqrt())
 }
 
@@ -161,7 +178,10 @@ fn a_day_a_night_and_the_views() {
     let mut fixture = fixture.load();
     let day = fixture.picture("day", false);
     let (mean, spread) = brightness(&day);
-    assert!((60.0..220.0).contains(&mean) && spread > 20.0, "a day: {mean} {spread}");
+    assert!(
+        (60.0..220.0).contains(&mean) && spread > 20.0,
+        "a day: {mean} {spread}"
+    );
     assert!(fixture.game.stats().counts.triangles > 5000);
 
     // the interface lies over it, and the menu opens and closes
@@ -175,11 +195,17 @@ fn a_day_a_night_and_the_views() {
 
     // other views show other things, and the player themselves
     fixture.press(Key::F5);
-    assert_eq!(fixture.game.play().expect("it goes on").camera.view(), View::Behind);
+    assert_eq!(
+        fixture.game.play().expect("it goes on").camera.view(),
+        View::Behind
+    );
     let behind = fixture.picture("behind", false);
     assert!(difference(&day, &behind) > 0.05);
     fixture.press(Key::F5);
-    assert_eq!(fixture.game.play().expect("it goes on").camera.view(), View::Orbit);
+    assert_eq!(
+        fixture.game.play().expect("it goes on").camera.view(),
+        View::Orbit
+    );
     fixture.settle();
     fixture.picture("orbit", false);
     fixture.press(Key::F6);
@@ -188,10 +214,126 @@ fn a_day_a_night_and_the_views() {
     // the night comes by the panel
     let play = fixture.game.play().expect("it goes on");
     let date = play.scene().weather.date;
-    play.act(rsz_app::world::Act::Weather(rsz_weather::Command::Clock { date, seconds: 3600.0 }));
+    play.act(rsz_app::world::Act::Weather(rsz_weather::Command::Clock {
+        date,
+        seconds: 3600.0,
+    }));
     fixture.settle();
     let (night, _) = brightness(&fixture.picture("night", false));
     assert!(night < mean * 0.5, "{night} at night, {mean} by day");
+}
+
+#[test]
+fn the_controls_of_the_desk_have_names() {
+    let _turn = turn();
+    let maker = StillMaker {
+        vehicle: Some("TEK4-007".into()),
+        on_foot: false,
+    };
+    let Some(fixture) = begin_in(wish(), maker) else { return };
+    let mut fixture = fixture.load();
+    fixture.picture("cab", false);
+    let mut names = std::collections::BTreeSet::new();
+    // over the desk from its left to its right and back, row by row, as somebody new would
+    fixture.game.event(Event::Mouse(-480.0, 0.0));
+    for row in 0..9 {
+        let way = if row % 2 == 0 { 1.0 } else { -1.0 };
+        for _ in 0..24 {
+            fixture.game.event(Event::Mouse(way * 40.0, 0.0));
+            // the thing under the cursor is looked for eight times a second
+            fixture.frames(9);
+            let looked = fixture.game.play().expect("it goes on").looked().cloned();
+            if let Some(looked) = looked
+                && let Thing::Control(_, submodel) = &looked.thing
+            {
+                names.insert((submodel.to_string(), looked.name.pl.clone()));
+            }
+        }
+        fixture.game.event(Event::Mouse(0.0, 40.0));
+    }
+    println!("{names:?}");
+    assert!(names.len() >= 3, "{names:?}");
+}
+
+/// A scenery at rest whose cabs answer, and which remembers what the player did.
+struct Driven {
+    still: Box<dyn World>,
+    done: Arc<Mutex<Vec<InputEvent>>>,
+}
+
+struct DrivenMaker(StillMaker, Arc<Mutex<Vec<InputEvent>>>);
+
+impl WorldMaker for DrivenMaker {
+    fn make(self: Box<Self>, content: &Arc<Content>, watch: &Watch) -> Result<Made, Message> {
+        let made = Box::new(self.0).make(content, watch)?;
+        let world = Driven {
+            still: made.world,
+            done: self.1,
+        };
+        Ok(Made {
+            world: Box::new(world),
+            ..made
+        })
+    }
+}
+
+impl World for Driven {
+    fn step(&mut self, dt: f64, me: &Me) {
+        self.still.step(dt, me);
+    }
+
+    fn act(&mut self, act: Act) {
+        match act {
+            Act::Input(event) => self.done.lock().expect("one thread").push(event),
+            act => self.still.act(act),
+        }
+    }
+
+    fn show(&mut self, scene: &mut Scene) {
+        self.still.show(scene);
+        scene.drives = true;
+    }
+}
+
+#[test]
+fn a_click_on_a_button_of_the_desk_is_its_command() {
+    let _turn = turn();
+    let maker = StillMaker {
+        vehicle: Some("TEK4-007".into()),
+        on_foot: false,
+    };
+    let done = Arc::new(Mutex::new(Vec::new()));
+    let Some(fixture) = begin_in(wish(), DrivenMaker(maker, Arc::clone(&done))) else {
+        return;
+    };
+    let mut fixture = fixture.load();
+    fixture.press(Key::LeftAlt);
+    // the pointer goes over the lower half of the picture until it is over a button
+    let mut found = None;
+    'search: for y in 0..18 {
+        for x in 0..64 {
+            let pointer = Vec2::new(x as f32 * 10.0 + 5.0, 180.0 + y as f32 * 10.0);
+            fixture.game.event(Event::Pointer(pointer));
+            fixture.frames(1);
+            let control = fixture.game.play().expect("it goes on").control();
+            if control.as_deref().is_some_and(|control| control.ends_with("_bt") || control.ends_with("_sw")) {
+                found = control;
+                break 'search;
+            }
+        }
+    }
+    let control = found.expect("a button in sight");
+    done.lock().expect("one thread").clear();
+    fixture.press(Key::MouseLeft);
+    fixture.frames(2);
+    let done = done.lock().expect("one thread");
+    let [wanted, _] = rsz_input::cab_control(&control).expect("a control for the mouse");
+    let wanted = wanted.expect("the left button does something");
+    assert!(
+        done.iter()
+            .any(|event| event.action == Action::Command(wanted) && event.phase == Phase::Press),
+        "{control}: {done:?}"
+    );
 }
 
 #[test]
@@ -200,7 +342,13 @@ fn walking_moves_the_player_and_every_screen_can_be_drawn() {
     let Some(fixture) = begin(wish()) else { return };
     let mut fixture = fixture.load();
     let feet = |fixture: &mut Fixture| {
-        let player = fixture.game.play().expect("it goes on").scene().player.expect("the player");
+        let player = fixture
+            .game
+            .play()
+            .expect("it goes on")
+            .scene()
+            .player
+            .expect("the player");
         (player.frame, player.feet)
     };
     let (frame, start) = feet(&mut fixture);
@@ -253,13 +401,19 @@ fn a_lost_card_is_made_up_for_and_a_picture_is_saved() {
     fixture.gpu = gpu;
     fixture.settle();
     let after = fixture.picture("card-again", false);
-    assert!(difference(&before, &after) < 0.1, "{}", difference(&before, &after));
+    assert!(
+        difference(&before, &after) < 0.1,
+        "{}",
+        difference(&before, &after)
+    );
 
     fixture.press(Key::F12);
     let folder = fixture._home.path().join("data");
     let pictures = || {
         let files = std::fs::read_dir(&folder).expect("the folder").flatten();
-        files.filter(|file| file.file_name().to_string_lossy().ends_with(".png")).count()
+        files
+            .filter(|file| file.file_name().to_string_lossy().ends_with(".png"))
+            .count()
     };
     let start = std::time::Instant::now();
     while pictures() == 0 && start.elapsed().as_secs() < 20 {
@@ -280,7 +434,12 @@ fn a_scenery_which_is_not_there_is_told_on_the_screen() {
         fixture.frames(1);
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
-    assert!(fixture.game.fault().is_some_and(|fault| fault.en.contains("nowhere.scn")));
+    assert!(
+        fixture
+            .game
+            .fault()
+            .is_some_and(|fault| fault.en.contains("nowhere.scn"))
+    );
     fixture.picture("fault", true);
     fixture.press(Key::Enter);
     fixture.press(Key::Escape);

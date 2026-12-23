@@ -11,6 +11,7 @@ use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
 use rsz_scenery::TrackKind;
 use rsz_track::Network;
+use rsz_vehicle_def::cab::Shows;
 use rsz_vehicle_def::fiz::DoorKind;
 use rsz_walk::vehicle::{OpeningKind, Side};
 use rsz_walk::{VehicleMotion, VehicleWalk};
@@ -163,8 +164,15 @@ impl StillWorld {
         let driven = self.vehicles.iter().find(|kept| kept.standing.driver.is_some());
         if let Some(kept) = driven.or(self.vehicles.first()) {
             let pose = kept.standing.pose;
-            let aside = DVec3::new(kept.standing.kind.cross().0 * 0.5 + 3.0, 1.7, 0.0);
-            let position = pose.to_parent(aside);
+            // beside its head, looking along it, not at a wall
+            let kind = &kept.standing.kind;
+            let ahead = if kept.standing.driver == Some(2) {
+                -1.0
+            } else {
+                1.0
+            };
+            let corner = DVec3::new(kind.cross().0 * 0.5, 0.0, ahead * kind.length() * 0.5);
+            let position = pose.to_parent(corner + DVec3::new(2.6, 1.7, ahead * 3.0));
             let ahead = pose.position - position;
             return Start::OnFoot {
                 position,
@@ -213,7 +221,10 @@ impl StillWorld {
         let (name, facts) = match &thing {
             Thing::Vehicle(id) => {
                 let kept = self.vehicles.get(id.index())?;
-                (plain(&*kept.standing.name), self.about_vehicle(&kept.standing))
+                (
+                    plain(kept.standing.name.to_uppercase()),
+                    self.about_vehicle(&kept.standing),
+                )
             }
             Thing::Door(id, opening) => {
                 let doors = self.vehicles.get(id.index())?.doors.as_ref()?;
@@ -264,7 +275,11 @@ impl StillWorld {
                 };
                 (name, facts)
             }
-            Thing::Control(..) | Thing::Person(_) => return None,
+            Thing::Control(id, submodel) => {
+                let kind = &self.vehicles.get(id.index())?.standing.kind;
+                (control_name(kind, submodel)?, Vec::new())
+            }
+            Thing::Person(_) => return None,
         };
         Some(Looked { thing, name, facts })
     }
@@ -362,6 +377,25 @@ fn plan_doors(content: &Content, kind: &VehicleKind, form: &VehicleWalk) -> Door
     plan
 }
 
+/// What a control does, by the command a click on it gives. A needle has none, and only a cab in use can tell of it.
+fn control_name(kind: &VehicleKind, submodel: &str) -> Option<Message> {
+    let Shows::Control(control) = kind.control_at(submodel)? else {
+        return None;
+    };
+    let [left, right] = rsz_input::cab_control(&control.key())?;
+    let command = left.or(right)?;
+    // "the train brake: its place" is the train brake
+    let text = |language| {
+        let name = command.text(language).name;
+        name.split(':').next().unwrap_or(name).to_owned()
+    };
+    Some(Message {
+        pl: text(rsz_input::Language::Polish),
+        en: text(rsz_input::Language::English),
+        ..plain("")
+    })
+}
+
 /// The light of the lamps at the head of a train: two low ones and one high up.
 fn headlights(standing: &Standing) -> Arc<[SceneLamp]> {
     let Some(end) = standing.heads else {
@@ -435,6 +469,8 @@ impl Kept {
                 standing.driver == Some(2),
             ),
             (VehicleModel::Main, "external_only".into(), true),
+            (VehicleModel::Main, "shutters1".into(), false),
+            (VehicleModel::Main, "shutters2".into(), false),
         ];
         for end in rsz_core::End::BOTH {
             let (number, joined) = (end.index() + 1, standing.coupled[end.index()]);
@@ -446,6 +482,23 @@ impl Kept {
             }
             for lamp in 1..=3 {
                 shown.push((VehicleModel::Main, format!("headlamp{number}{lamp}"), head));
+            }
+            // files show what isn't mentioned, and with red lamps lit in the middle of a train
+            for name in [
+                "cpneumatic#r",
+                "pneumatic#",
+                "pneumatic#r",
+                "cctrl#",
+                "endsignal#2",
+                "endsignal#3",
+                "endsignals#",
+                "headsignal#2",
+                "headsignal#3",
+                "highbeam#2",
+                "highbeam#3",
+            ] {
+                let name = name.replace('#', &number.to_string());
+                shown.push((VehicleModel::Main, name, false));
             }
             let tail = standing.tail == Some(end);
             shown.push((VehicleModel::Main, format!("endtab{number}"), tail));

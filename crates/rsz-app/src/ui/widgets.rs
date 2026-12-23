@@ -398,6 +398,10 @@ impl Ui {
         let pad = self.px(7.0);
         let width = self.canvas.fonts.width(key, size, Weight::Bold) + pad * 2.0;
         let cap = Rect::new(at.x, at.y, width.max(self.px(24.0)), self.px(24.0));
+        let whole = cap.width() + self.px(16.0) + self.canvas.fonts.width(text, size, Weight::Regular);
+        let ground = Rect::new(cap.min.x, cap.min.y, whole, cap.height());
+        self.canvas
+            .rect(ground, self.px(4.0), colour(palette::PAPER, 0.4));
         self.canvas.rect(cap, self.px(4.0), colour(palette::PAPER, 0.85));
         self.canvas.outline(
             cap,

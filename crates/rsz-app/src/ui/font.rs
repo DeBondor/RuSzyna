@@ -248,7 +248,23 @@ impl Fonts {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+
+    proptest! {
+        #[test]
+        fn a_wrapped_text_loses_nothing(text in "[a-zżół ĄĆ.\n]{0,80}", width in -5.0f32..400.0) {
+            let fonts = Fonts::default();
+            let rows = fonts.wrap(&text, 16.0, Weight::Regular, width);
+            let letters = |text: &str| text.chars().filter(|letter| !letter.is_whitespace()).collect::<String>();
+            prop_assert_eq!(letters(&rows.concat()), letters(&text));
+            for row in &rows {
+                let fits = fonts.width(row, 16.0, Weight::Regular) <= width;
+                prop_assert!(fits || row.chars().count() <= 1, "{row} is too wide");
+            }
+        }
+    }
 
     #[test]
     fn the_font_has_the_letters_of_both_languages() {

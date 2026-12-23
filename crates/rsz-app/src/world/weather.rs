@@ -76,8 +76,17 @@ mod tests {
             };
             let scene = weather_scene(&begin_weather(&setup), 3);
             let falls = scene.rain + scene.snow > 0.1;
-            assert_eq!(falls, matches!(kind, Kind::Precipitation | Kind::Storm), "{kind:?}");
-            assert_eq!(scene.visibility < 2000.0, kind == Kind::Fog, "{kind:?}: {}", scene.visibility);
+            assert_eq!(
+                falls,
+                matches!(kind, Kind::Precipitation | Kind::Storm),
+                "{kind:?}"
+            );
+            assert_eq!(
+                scene.visibility < 2000.0,
+                kind == Kind::Fog,
+                "{kind:?}: {}",
+                scene.visibility
+            );
             assert_eq!(scene.cuts, 3);
         }
     }

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use rsz_core::glam::{DQuat, DVec2, DVec3, Vec3};
+use rsz_core::glam::{DQuat, DVec2, DVec3, Vec2, Vec3};
 use rsz_core::{Frame, Pose};
 use rsz_input::{Action, Command, HeadPose, InputEvent, Phase, PlayerAction};
 use rsz_render::avatar::Avatar;
@@ -70,6 +70,9 @@ pub struct Play {
     turn: DVec2,
     zoomed: bool,
     head: HeadPose,
+    pointer: Option<Vec2>,
+    /// The height of half of the picture, 1 m from the eyes.
+    half: f32,
     pace: Pace,
     cut: bool,
     cuts: u32,
@@ -84,6 +87,7 @@ pub struct Play {
     outfit: u32,
     avatars: Vec<Avatar>,
     lamps: Vec<Lamp>,
+    costs: (f64, f64),
     walked: Vec<rsz_walk::WalkEvent>,
 }
 
@@ -119,6 +123,8 @@ impl Play {
             turn: DVec2::ZERO,
             zoomed: false,
             head: HeadPose::default(),
+            pointer: None,
+            half: 0.5,
             pace: Pace::default(),
             cut: true,
             cuts: 0,
@@ -133,6 +139,7 @@ impl Play {
             outfit: 0,
             avatars: Vec::new(),
             lamps: Vec::new(),
+            costs: (0.0, 0.0),
             walked: Vec::new(),
         }
     }
@@ -167,6 +174,11 @@ impl Play {
             Some(Driver::Direct(..)) => true,
             None => false,
         }
+    }
+
+    /// Seconds the last picture took: to bring the stage to the scene, and to have it drawn.
+    pub fn costs(&self) -> (f64, f64) {
+        self.costs
     }
 
     /// Seconds a step of the world takes.
@@ -233,6 +245,35 @@ impl Play {
         self.head = head;
         if window {
             (self.head.yaw, self.head.pitch, self.head.roll) = (0.0, 0.0, 0.0);
+        }
+    }
+
+    /// Where the pointer is: from the middle of the picture to its right edge and to its top it is 1 each. Nothing: the mark in the
+    /// middle is meant. `aspect` is the width of the picture by its height.
+    pub fn set_pointer(&mut self, pointer: Option<Vec2>, aspect: f32) {
+        self.pointer = pointer.map(|pointer| pointer * Vec2::new(aspect, 1.0));
+    }
+
+    /// The way the pointer or the mark in the middle points.
+    fn aim(&self) -> DVec3 {
+        let Some(pointer) = self.pointer else {
+            return self.shot.ahead();
+        };
+        let aside = pointer.as_dvec2() * f64::from(self.half);
+        self.shot.rotation * DVec3::new(aside.x, aside.y, -1.0).normalize()
+    }
+
+    /// The control of a cab the player points at now, by the name its `.mmd` has for it.
+    pub fn control(&self) -> Option<String> {
+        let picked = self
+            .stage
+            .pick(&self.scene, self.shot.position, self.aim(), self.shot.inside)?;
+        let Thing::Control(vehicle, submodel) = &picked.thing else {
+            return None;
+        };
+        match self.scene.vehicle(*vehicle)?.kind.control_at(submodel)? {
+            rsz_vehicle_def::cab::Shows::Control(control) => Some(control.key()),
+            _ => None,
         }
     }
 
@@ -404,6 +445,7 @@ impl Play {
             .shoot(&scene, &moves, rest, self.zoomed, seconds, &clear);
         self.shot.position += self.shot.rotation * self.head.offset;
         self.shot.rotation *= DQuat::from_mat3(&self.head.rotation());
+        let start = Instant::now();
         self.stage.update(
             renderer,
             &scene,
@@ -416,6 +458,7 @@ impl Play {
             passed as f32,
             patient,
         );
+        self.costs.0 = start.elapsed().as_secs_f64();
         self.look(&scene, seconds);
     }
 
@@ -459,7 +502,7 @@ impl Play {
             None
         } else {
             self.stage
-                .pick(scene, self.shot.position, self.shot.ahead(), self.shot.inside)
+                .pick(scene, self.shot.position, self.aim(), self.shot.inside)
         };
         let thing = self.picked.as_ref().map(|picked| picked.thing.clone());
         if thing != self.asked {
@@ -513,6 +556,7 @@ impl Play {
         self.lamps.extend(torch(&scene, &self.controls));
         let zoom = self.camera.zoom();
         let half = (field_of_view * 0.5).tan() / zoom;
+        self.half = half;
         let weather = sky::weather(&scene.weather, self.stage.shelters());
         let picture = Picture {
             camera: Camera {
@@ -534,7 +578,9 @@ impl Play {
             cut: std::mem::take(&mut self.cut),
             ..Picture::default()
         };
+        let start = Instant::now();
         let stats = renderer.render(&picture, target);
+        self.costs.1 = start.elapsed().as_secs_f64();
         self.luminance = stats.luminance;
         stats
     }

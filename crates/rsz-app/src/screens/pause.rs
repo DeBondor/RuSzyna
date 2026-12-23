@@ -11,7 +11,7 @@ use crate::ui::{Id, NavKey, ROW, TEXT, Ui, palette};
 pub fn show(ui: &mut Ui, scenery: &str) -> Option<Ask> {
     ui.dim(0.45);
     let whole = ui.canvas.whole();
-    let rect = whole.middle(ui.px(380.0), ui.px(452.0).min(whole.height() - ui.px(20.0)));
+    let rect = whole.middle(ui.px(380.0), ui.px(414.0).min(whole.height() - ui.px(20.0)));
     let mut room = ui.panel(rect);
     let title = ui.tr("pause.title");
     ui.title(&mut room, &title);
