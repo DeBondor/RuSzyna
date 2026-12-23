@@ -111,7 +111,14 @@ impl GlassInsects {
         let blades = &mut self.cabs[cab.unwrap_or(End::Front)];
         for (channel, wiper) in channels.into_iter().enumerate() {
             match wiper.and_then(|index| wipers.get(index)) {
-                Some(wiper) => blades.step(channel, *wiper, Passed { time: now, met: Some(met) }),
+                Some(wiper) => blades.step(
+                    channel,
+                    *wiper,
+                    Passed {
+                        time: now,
+                        met: Some(met),
+                    },
+                ),
                 None => blades.lose(channel),
             }
         }
@@ -134,7 +141,11 @@ impl Blades {
         // nothing of the glass is wiped by what is not a number
         let place = if wiper.place.is_finite() { wiper.place } else { 0.0 };
         let last = self.last[channel].replace(place);
-        self.place[channel] = if place > 0.0 && wiper.back { place + 1.0 } else { place } as f32;
+        self.place[channel] = if place > 0.0 && wiper.back {
+            place + 1.0
+        } else {
+            place
+        } as f32;
         // a blade at rest keeps the moment it came to rest
         if last.is_some_and(|last| (place - last).abs() < 1e-6) {
             return;
@@ -158,12 +169,17 @@ impl Blades {
 
     /// The moments as numbers for a shader: of the park and of the far end, -1000 where none is known.
     pub fn times(&self) -> [[f32; BLADES]; 2] {
-        [self.out, self.back].map(|side| side.map(|passed| passed.map_or(-1000.0, |passed| passed.time as f32)))
+        [self.out, self.back]
+            .map(|side| side.map(|passed| passed.map_or(-1000.0, |passed| passed.time as f32)))
     }
 
     /// The insects the glasses at an end had met at those moments, -1 where that isn't known.
     pub fn met(&self, end: End) -> [[f32; BLADES]; 2] {
-        let met = |passed: Option<Passed>| passed.and_then(|passed| passed.met).map_or(-1.0, |met| met[end] as f32);
+        let met = |passed: Option<Passed>| {
+            passed
+                .and_then(|passed| passed.met)
+                .map_or(-1.0, |met| met[end] as f32)
+        };
         [self.out, self.back].map(|side| side.map(met))
     }
 }

@@ -38,7 +38,11 @@ pub fn shape(kind: Kind, stance: Stance, mesh: &mut Mesh) {
     mesh.vertices.clear();
     mesh.indices.clear();
     let (clip, variant, seconds) = match stance {
-        Stance::Clip { clip, variant, seconds } => (clip, variant, held(clip, seconds)),
+        Stance::Clip {
+            clip,
+            variant,
+            seconds,
+        } => (clip, variant, held(clip, seconds)),
         Stance::Wings(_) => (standing(kind), 0, 0.0),
     };
     let wings = match stance {
@@ -96,7 +100,11 @@ const WING_RANGE: [f32; 2] = [-0.44, 1.4];
 impl Poses {
     /// `rate` poses a second, 1 .. 60. 12 is enough for a deer, 30 for a bird; the wings of an insect have 8 poses.
     pub fn new(kind: Kind, rate: f32) -> Self {
-        let rate = if rate.is_finite() { rate.clamp(1.0, 60.0) } else { 12.0 };
+        let rate = if rate.is_finite() {
+            rate.clamp(1.0, 60.0)
+        } else {
+            12.0
+        };
         let mut poses = Self {
             kind,
             rate,
@@ -112,7 +120,9 @@ impl Poses {
         if clips.is_empty() {
             for index in 0..WINGS {
                 let share = index as f32 / (WINGS - 1) as f32;
-                add(Stance::Wings(WING_RANGE[0] + (WING_RANGE[1] - WING_RANGE[0]) * share));
+                add(Stance::Wings(
+                    WING_RANGE[0] + (WING_RANGE[1] - WING_RANGE[0]) * share,
+                ));
             }
         }
         for clip in clips {
@@ -123,13 +133,20 @@ impl Poses {
                 Clip::DeerFlight | Clip::BoarStart => LOOKS.len(),
                 _ => 1,
             };
-            let first = poses.clips.last().map_or(0, |(_, first, count, variants)| first + count * variants);
+            let first = poses
+                .clips
+                .last()
+                .map_or(0, |(_, first, count, variants)| first + count * variants);
             poses.clips.push((*clip, first, count, variants));
             for variant in 0..variants {
                 for index in 0..count {
                     let seconds = index as f32 / rate;
                     let variant = variant as u8;
-                    add(Stance::Clip { clip: *clip, variant, seconds });
+                    add(Stance::Clip {
+                        clip: *clip,
+                        variant,
+                        seconds,
+                    });
                 }
             }
         }
@@ -149,11 +166,19 @@ impl Poses {
                 let share = (angle - WING_RANGE[0]) / (WING_RANGE[1] - WING_RANGE[0]);
                 (share.clamp(0.0, 1.0) * (WINGS - 1) as f32).round() as usize
             }
-            Stance::Clip { clip, variant, seconds } => {
+            Stance::Clip {
+                clip,
+                variant,
+                seconds,
+            } => {
                 let found = self.clips.iter().find(|(other, ..)| *other == clip);
                 found.map_or(0, |(_, first, count, variants)| {
                     let at = (held(clip, seconds) * self.rate).round() as usize;
-                    let at = if clip.repeats() { at % count } else { at.min(count - 1) };
+                    let at = if clip.repeats() {
+                        at % count
+                    } else {
+                        at.min(count - 1)
+                    };
                     first + usize::from(variant).min(variants - 1) * count + at
                 })
             }

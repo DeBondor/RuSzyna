@@ -82,7 +82,11 @@ impl Settings {
     /// With every number in its bounds.
     pub fn checked(self) -> Self {
         let within = |value: f64, low: f64, high: f64, default: f64| {
-            if value.is_finite() { value.clamp(low, high) } else { default }
+            if value.is_finite() {
+                value.clamp(low, high)
+            } else {
+                default
+            }
         };
         let usual = Self::default();
         Self {
@@ -155,7 +159,8 @@ impl Watch {
     fn is_over(&mut self, animal: usize, distance: f64, settings: &Settings) -> bool {
         let closest = &mut self.closest[animal];
         *closest = closest.min(distance);
-        (*closest < PASSED_CLOSE && distance > *closest + PASSED_MARGIN) || distance > settings.distance + LOST
+        (*closest < PASSED_CLOSE && distance > *closest + PASSED_MARGIN)
+            || distance > settings.distance + LOST
     }
 }
 
@@ -180,7 +185,7 @@ impl Keeper {
             herds: Herds::new(),
             rng: Rng::named(seed, "wildlife"),
             next: 0,
-            journeys: Vec::new(),
+            journeys: Vec::with_capacity(16),
             watches: Vec::with_capacity(MOST_HERDS),
             changes: Vec::new(),
             refused: None,
@@ -192,7 +197,12 @@ impl Keeper {
     pub fn restored(seed: u64, settings: Settings, snapshot: &Snapshot) -> Self {
         let mut keeper = Self::new(seed, settings);
         keeper.herds.restore(snapshot);
-        keeper.next = snapshot.0.iter().map(|(id, _)| id.wrapping_add(1)).max().unwrap_or(0);
+        keeper.next = snapshot
+            .0
+            .iter()
+            .map(|(id, _)| id.wrapping_add(1))
+            .max()
+            .unwrap_or(0);
         // not the same draws again
         keeper.rng = Rng::named(seed ^ u64::from(keeper.next), "wildlife");
         let ids = keeper.herds.places.iter().map(|(id, _)| Watch::new(*id, true));
@@ -220,7 +230,14 @@ impl Keeper {
 
     /// Puts an animal `distance` metres before a train now, whatever the chance: a deer, or a herd of `boars`. The change
     /// waits with the others.
-    pub fn put(&mut self, now: f64, train: &Train<'_>, boars: bool, distance: f64, land: &dyn Land) -> Result<u32, Refusal> {
+    pub fn put(
+        &mut self,
+        now: f64,
+        train: &Train<'_>,
+        boars: bool,
+        distance: f64,
+        land: &dyn Land,
+    ) -> Result<u32, Refusal> {
         let (animals, left) = if boars {
             spawn::boars(train.way, distance, land, &mut self.rng, now)?
         } else {
@@ -276,7 +293,11 @@ impl Keeper {
         for journey in &mut self.journeys {
             journey.seen = false;
         }
-        for train in around.trains.iter().filter(|train| train.leads && train.is_sound()) {
+        for train in around
+            .trains
+            .iter()
+            .filter(|train| train.leads && train.is_sound())
+        {
             let index = self
                 .journeys
                 .iter()
@@ -370,7 +391,12 @@ impl Keeper {
         }
         let frightens = |train: &&Train<'_>| frightens(train, at, train.position, around.sky, &self.settings);
         if let Some(train) = trains().find(frightens) {
-            let (time, startle) = raise(now + self.settings.lead, Clip::DeerGrazing, deer::WINDOW, |time| deer.grazing(time));
+            let (time, startle) = raise(
+                now + self.settings.lead,
+                Clip::DeerGrazing,
+                deer::WINDOW,
+                |time| deer.grazing(time),
+            );
             let look = look(deer.heading.vector(), train.position - at);
             let alarm = Alarm { time, startle, look };
             self.decide(Change::DeerAlarm { id: watch.id, alarm });
@@ -434,9 +460,12 @@ impl Keeper {
             return;
         };
         let alarms = std::array::from_fn(|boar| {
-            let (time, startle) = raise(reacts[boar].max(now + lead), Clip::BoarRooting, boar::WINDOW, |time| {
-                herd.rooting(boar, time)
-            });
+            let (time, startle) = raise(
+                reacts[boar].max(now + lead),
+                Clip::BoarRooting,
+                boar::WINDOW,
+                |time| herd.rooting(boar, time),
+            );
             // it looks at where the train will be by the time it has raised its head
             let later = time.seconds() + boar::STARTLE_TIME - now;
             let front = train.front(middle) + train.forward * (train.speed * later);
@@ -502,7 +531,10 @@ fn frightens(train: &Train<'_>, at: DVec3, front: DVec3, sky: &Sky, settings: &S
             && (at - front).dot(train.forward) > BEAM * distance
     };
     (train.horn && distance < settings.horn_range)
-        || distance < settings.reaction_distance.max(train.speed * settings.reaction_time)
+        || distance
+            < settings
+                .reaction_distance
+                .max(train.speed * settings.reaction_time)
         || dazzled()
 }
 

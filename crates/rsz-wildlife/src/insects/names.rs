@@ -24,7 +24,11 @@ pub fn of_material(name: &str) -> Option<Growth> {
     const GRASS: [&str; 6] = ["grass", "traw", "laka", "meadow", "field", "pole"];
     const PLOWED: [&str; 2] = ["plowed", "orane"];
     // the name of the file only
-    let name = name.rsplit(['/', '\\']).next().unwrap_or(name).to_ascii_lowercase();
+    let name = name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(name)
+        .to_ascii_lowercase();
     if contains_any(&name, &NOT) {
         None
     } else if in_a_word(&name, &WATER) {

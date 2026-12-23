@@ -18,6 +18,8 @@ struct Pose {
     toss: f32,
     /// The head turned, degrees to the left.
     look: f32,
+    /// The tail swung, -1 .. 1.
+    tail: f32,
     /// The part of a stride of its gallop, 0 .. 1.
     stride: f32,
     /// How much of a gallop it is, 0 stands .. 1.
@@ -54,6 +56,7 @@ fn between(from: Pose, to: Pose, share: f32) -> Pose {
         head: mix(from.head, to.head, share),
         toss: mix(from.toss, to.toss, share),
         look: mix(from.look, to.look, share),
+        tail: mix(from.tail, to.tail, share),
         gallop: mix(from.gallop, to.gallop, share),
         stride: from.stride,
     }
@@ -64,6 +67,7 @@ const ALARMED: Pose = Pose {
     head: 1.0,
     toss: 0.0,
     look: 0.0,
+    tail: 0.0,
     stride: 0.0,
     gallop: 0.0,
 };
@@ -82,9 +86,14 @@ fn deer_pose(clip: Clip, variant: u8, seconds: f32) -> Pose {
                 look: look(variant, [0.05, 0.4], [0.7, 1.1], seconds),
                 stride: stride as f32,
                 gallop: gallop as f32,
+                tail: 0.0,
             };
             // it ends as the grazing is after 5.6 s
-            between(flees, deer_pose(Clip::DeerGrazing, 0, 5.6), smooth(4.9, 5.4, seconds))
+            between(
+                flees,
+                deer_pose(Clip::DeerGrazing, 0, 5.6),
+                smooth(4.9, 5.4, seconds),
+            )
         }
         _ => {
             let head = grazing(seconds);
@@ -92,7 +101,10 @@ fn deer_pose(clip: Clip, variant: u8, seconds: f32) -> Pose {
                 head,
                 // it tears the grass, and looks about when it has raised its head
                 toss: 5.0 * wave(seconds) * (1.0 - head / 0.85),
-                look: 25.0 * wave((seconds - 4.9) / 4.0) * smooth(4.9, 5.7, seconds) * (1.0 - smooth(8.0, 8.9, seconds)),
+                look: 25.0
+                    * wave((seconds - 4.9) / 4.0)
+                    * smooth(4.9, 5.7, seconds)
+                    * (1.0 - smooth(8.0, 8.9, seconds)),
                 ..Pose::default()
             }
         }
@@ -138,15 +150,23 @@ fn boar_pose(clip: Clip, variant: u8, seconds: f32) -> Pose {
                 ..Pose::default()
             };
             // it ends as the rooting is after 0.3 s
-            between(stops, boar_pose(Clip::BoarRooting, 0, 0.3), smooth(0.9, 1.9, seconds))
+            between(
+                stops,
+                boar_pose(Clip::BoarRooting, 0, 0.3),
+                smooth(0.9, 1.9, seconds),
+            )
         }
         _ => {
             let head = rooting(seconds);
             Pose {
                 head,
+                tail: wave(seconds),
                 // the snout pushed into the ground and tossed
                 toss: 14.0 * wave(seconds) * (1.0 - head / 0.8),
-                look: 20.0 * wave((seconds - 5.0) / 2.0) * smooth(5.0, 5.4, seconds) * (1.0 - smooth(5.8, 6.1, seconds)),
+                look: 20.0
+                    * wave((seconds - 5.0) / 2.0)
+                    * smooth(5.0, 5.4, seconds)
+                    * (1.0 - smooth(5.8, 6.1, seconds)),
                 ..Pose::default()
             }
         }
@@ -193,7 +213,10 @@ fn hoof(build: &Build, stand: Vec3, pose: &Pose, shift: f32) -> Vec3 {
 fn leg(build: &Build, top: Vec3, foot: Vec3, halves: [f32; 2], bend: f32, mesh: &mut Mesh) {
     let ankle = foot + Vec3::Y * 0.04;
     let line = ankle - top;
-    let length = line.length().clamp(0.05, (halves[0] + halves[1]) * 0.999);
+    let length = line.length().max(0.05);
+    // the joint at the body gives way a little when the leg is stretched out, so the hoof stays where it stands
+    let longer = (length * 1.002 / (halves[0] + halves[1])).max(1.0);
+    let halves = halves.map(|half| half * longer);
     let way = line.normalize_or(-Vec3::Y);
     let along = (length * length + halves[0] * halves[0] - halves[1] * halves[1]) / (2.0 * length);
     let aside = (halves[0] * halves[0] - along * along).max(0.0).sqrt();
@@ -214,7 +237,12 @@ fn leg(build: &Build, top: Vec3, foot: Vec3, halves: [f32; 2], bend: f32, mesh: 
     mesh.tube(
         &[
             ring(end, shank * 1.1, shank * 1.2, build.hoof),
-            ring(end - Vec3::Y * 0.035 + Vec3::Z * 0.012, shank * 1.3, shank * 1.7, build.hoof),
+            ring(
+                end - Vec3::Y * 0.035 + Vec3::Z * 0.012,
+                shank * 1.3,
+                shank * 1.7,
+                build.hoof,
+            ),
         ],
         Vec3::X,
     );
@@ -235,7 +263,12 @@ fn legs(build: &Build, pose: &Pose, mesh: &mut Mesh) -> (f32, Quat) {
     for (joint, halves, side, shift, bend) in four {
         let joint = Vec3::new(joint.x * side, joint.y, joint.z);
         let top = turn * joint + Vec3::Y * up;
-        let foot = hoof(build, joint - Vec3::Z * (0.05 * bend), pose, -shift);
+        let foot = hoof(
+            build,
+            joint + Vec3::Z * (0.03 * f32::from(u8::from(bend < 0.0))),
+            pose,
+            -shift,
+        );
         leg(build, top, foot, halves, bend, mesh);
     }
     (up, turn)
@@ -279,20 +312,44 @@ fn mix(low: f32, high: f32, share: f32) -> f32 {
 }
 
 /// A thin leaf: an ear, pointing out.
-fn ear(head: &Head, side: f32, foot: [f32; 3], tip: [f32; 3], wide: f32, [color, inside]: [Color; 2], mesh: &mut Mesh) {
+fn ear(
+    head: &Head,
+    side: f32,
+    foot: [f32; 3],
+    tip: [f32; 3],
+    wide: f32,
+    [color, inside]: [Color; 2],
+    mesh: &mut Mesh,
+) {
     let place = |p: [f32; 3]| head.at(p[0] * side, p[1], p[2]);
     let (foot, tip) = (place(foot), place(tip));
     let across = (tip - foot).cross(head.turn * Vec3::Z).normalize_or(Vec3::Y) * wide;
     let middle = foot.lerp(tip, 0.45);
     let front = head.turn * Vec3::Z * (wide * 0.6);
-    mesh.plate(&[(foot, inside), (middle - across, color), (tip, color), (middle + across, color)]);
-    mesh.plate(&[(foot, color), (middle - across, color), (middle - front, color), (middle + across, color)]);
+    mesh.plate(&[
+        (foot, inside),
+        (middle - across, color),
+        (tip, color),
+        (middle + across, color),
+    ]);
+    mesh.plate(&[
+        (foot, color),
+        (middle - across, color),
+        (middle - front, color),
+        (middle + across, color),
+    ]);
 }
 
 fn eye(head: &Head, side: f32, at: [f32; 3], size: f32, mesh: &mut Mesh) {
     const DARK: Color = color(0x0d_0b0a);
-    let (a, b) = (head.at((at[0] - size) * side, at[1], at[2]), head.at(at[0] * side, at[1], at[2]));
-    mesh.tube(&[ring(a, size, size, DARK), ring(b, size, size, DARK)], head.turn * Vec3::Y);
+    let (a, b) = (
+        head.at((at[0] - size) * side, at[1], at[2]),
+        head.at(at[0] * side, at[1], at[2]),
+    );
+    mesh.tube(
+        &[ring(a, size, size, DARK), ring(b, size, size, DARK)],
+        head.turn * Vec3::Y,
+    );
 }
 
 pub(super) fn deer(clip: Clip, variant: u8, seconds: f32, mesh: &mut Mesh) {
@@ -306,8 +363,8 @@ pub(super) fn deer(clip: Clip, variant: u8, seconds: f32, mesh: &mut Mesh) {
     let build = Build {
         fore: Vec3::new(0.10, 0.80, 0.42),
         hind: Vec3::new(0.11, 0.86, -0.46),
-        fore_leg: [0.41, 0.41],
-        hind_leg: [0.45, 0.46],
+        fore_leg: [0.385, 0.385],
+        hind_leg: [0.43, 0.42],
         thick: [0.095, 0.036, 0.024],
         leg: color(0x86_5733),
         hoof: color(0x24_1c18),
@@ -328,7 +385,11 @@ pub(super) fn deer(clip: Clip, variant: u8, seconds: f32, mesh: &mut Mesh) {
     };
     mesh.tube(
         &[
-            Ring { top: RUMP, bottom: RUMP, ..part(-0.70, 0.99, 0.075, 0.11) },
+            Ring {
+                top: RUMP,
+                bottom: RUMP,
+                ..part(-0.70, 0.99, 0.075, 0.11)
+            },
             part(-0.60, 0.985, 0.155, 0.185),
             part(-0.40, 0.97, 0.185, 0.215),
             part(-0.12, 0.945, 0.19, 0.205),
@@ -345,40 +406,77 @@ pub(super) fn deer(clip: Clip, variant: u8, seconds: f32, mesh: &mut Mesh) {
         &[
             ring(tail, 0.035, 0.025, BACK),
             ring(tail + Vec3::new(0.0, -0.06 + raised, -0.05), 0.04, 0.025, COAT),
-            ring(tail + Vec3::new(0.0, -0.14 + 2.0 * raised, -0.06), 0.015, 0.012, RUMP),
+            ring(
+                tail + Vec3::new(0.0, -0.14 + 2.0 * raised, -0.06),
+                0.015,
+                0.012,
+                RUMP,
+            ),
         ],
         Vec3::X,
     );
-    let neck = mix(-52.0, 62.0, pose.head) - 22.0 * pose.gallop;
+    let neck = mix(-70.0, 62.0, pose.head) - 22.0 * pose.gallop;
     let snout = mix(-72.0, -14.0, pose.head) + pose.toss;
-    let head = Head::new(Vec3::new(0.0, 1.06, 0.48), 0.66, neck, snout, pose.look, &body);
+    let head = Head::new(Vec3::new(0.0, 1.06, 0.48), 0.70, neck, snout, pose.look, &body);
     let [n0, n1, n2, n3] = head.neck;
     let side = head.turn * Vec3::X;
     mesh.tube(
         &[
-            Ring { bottom: COAT, ..ring(n0, 0.115, 0.17, NECK) },
-            Ring { bottom: COAT, ..ring(n1, 0.088, 0.125, NECK) },
-            Ring { bottom: COAT, ..ring(n2, 0.07, 0.095, NECK) },
-            Ring { bottom: BELLY, ..ring(n3, 0.06, 0.078, NECK) },
+            Ring {
+                bottom: COAT,
+                ..ring(n0, 0.115, 0.17, NECK)
+            },
+            Ring {
+                bottom: COAT,
+                ..ring(n1, 0.088, 0.125, NECK)
+            },
+            Ring {
+                bottom: COAT,
+                ..ring(n2, 0.07, 0.095, NECK)
+            },
+            Ring {
+                bottom: BELLY,
+                ..ring(n3, 0.06, 0.078, NECK)
+            },
         ],
         Vec3::X.lerp(side, 0.4),
     );
     mesh.tube(
         &[
             ring(head.at(0.0, 0.005, -0.07), 0.05, 0.055, NECK),
-            Ring { bottom: BELLY, ..ring(head.at(0.0, 0.012, 0.03), 0.072, 0.078, BACK) },
-            Ring { bottom: BELLY, ..ring(head.at(0.0, 0.0, 0.13), 0.053, 0.058, BACK) },
-            Ring { bottom: BELLY, ..ring(head.at(0.0, -0.014, 0.24), 0.035, 0.038, NECK) },
+            Ring {
+                bottom: BELLY,
+                ..ring(head.at(0.0, 0.012, 0.03), 0.072, 0.078, BACK)
+            },
+            Ring {
+                bottom: BELLY,
+                ..ring(head.at(0.0, 0.0, 0.13), 0.053, 0.058, BACK)
+            },
+            Ring {
+                bottom: BELLY,
+                ..ring(head.at(0.0, -0.014, 0.24), 0.035, 0.038, NECK)
+            },
             ring(head.at(0.0, -0.016, 0.30), 0.031, 0.031, MUZZLE),
         ],
         side,
     );
     for side in [1.0, -1.0] {
         eye(&head, side, [0.068, 0.028, 0.075], 0.013, mesh);
-        ear(&head, side, [0.045, 0.055, -0.02], [0.19, 0.12, -0.05], 0.036, [NECK, BELLY], mesh);
+        ear(
+            &head,
+            side,
+            [0.045, 0.055, -0.02],
+            [0.19, 0.12, -0.05],
+            0.036,
+            [NECK, BELLY],
+            mesh,
+        );
         let tine = |a: [f32; 3], b: [f32; 3], thick: f32| {
             let place = |p: [f32; 3]| head.at(p[0] * side, p[1], p[2]);
-            [ring(place(a), thick, thick, ANTLER), ring(place(b), thick * 0.45, thick * 0.45, ANTLER)]
+            [
+                ring(place(a), thick, thick, ANTLER),
+                ring(place(b), thick * 0.45, thick * 0.45, ANTLER),
+            ]
         };
         // a beam that sweeps back and out, and three tines to the front
         let beam: [[f32; 3]; 5] = [
@@ -409,8 +507,8 @@ pub(super) fn boar(clip: Clip, variant: u8, seconds: f32, mesh: &mut Mesh) {
     let build = Build {
         fore: Vec3::new(0.10, 0.42, 0.30),
         hind: Vec3::new(0.10, 0.44, -0.36),
-        fore_leg: [0.22, 0.22],
-        hind_leg: [0.23, 0.24],
+        fore_leg: [0.195, 0.195],
+        hind_leg: [0.21, 0.21],
         thick: [0.085, 0.036, 0.026],
         leg: color(0x30_2824),
         hoof: color(0x18_1412),
@@ -443,47 +541,92 @@ pub(super) fn boar(clip: Clip, variant: u8, seconds: f32, mesh: &mut Mesh) {
     );
     // the bristles along the back
     let ridge = |z: f32, y: f32| (body(Vec3::new(0.0, y, z)), BACK);
-    mesh.plate(&[ridge(0.05, 0.74), ridge(-0.30, 0.74), ridge(-0.05, 0.835), ridge(0.18, 0.89), ridge(0.36, 0.855), ridge(0.44, 0.76)]);
+    mesh.plate(&[
+        ridge(0.05, 0.74),
+        ridge(-0.30, 0.74),
+        ridge(-0.05, 0.835),
+        ridge(0.18, 0.89),
+        ridge(0.36, 0.855),
+        ridge(0.44, 0.76),
+    ]);
     let tail = body(Vec3::new(0.0, 0.60, -0.62));
-    let swing = Vec3::X * 0.03 * wave(seconds) + Vec3::Y * 0.10 * pose.gallop;
+    let swing = Vec3::X * 0.03 * pose.tail + Vec3::Y * 0.10 * pose.gallop;
     mesh.tube(
         &[
             ring(tail, 0.014, 0.014, COAT),
             ring(tail + Vec3::new(0.0, -0.10, -0.03) + swing, 0.010, 0.010, COAT),
-            ring(tail + Vec3::new(0.0, -0.20, -0.02) + swing * 2.0, 0.020, 0.020, BACK),
+            ring(
+                tail + Vec3::new(0.0, -0.20, -0.02) + swing * 2.0,
+                0.020,
+                0.020,
+                BACK,
+            ),
         ],
         Vec3::X,
     );
-    let neck = mix(-28.0, 14.0, pose.head);
-    let snout = mix(-52.0, -12.0, pose.head) + pose.toss;
+    let neck = mix(-45.0, 14.0, pose.head);
+    let snout = mix(-62.0, -12.0, pose.head) + pose.toss;
     let head = Head::new(Vec3::new(0.0, 0.60, 0.34), 0.24, neck, snout, pose.look, &body);
     let [n0, _, n2, n3] = head.neck;
     let side = head.turn * Vec3::X;
     mesh.tube(
         &[
-            Ring { bottom: BELLY, ..ring(n0, 0.165, 0.225, BACK) },
-            Ring { bottom: BELLY, ..ring(n2, 0.145, 0.185, BACK) },
-            Ring { bottom: BELLY, ..ring(n3, 0.12, 0.145, BACK) },
+            Ring {
+                bottom: BELLY,
+                ..ring(n0, 0.165, 0.225, BACK)
+            },
+            Ring {
+                bottom: BELLY,
+                ..ring(n2, 0.145, 0.185, BACK)
+            },
+            Ring {
+                bottom: BELLY,
+                ..ring(n3, 0.12, 0.145, BACK)
+            },
         ],
         Vec3::X.lerp(side, 0.4),
     );
     // a long wedge down to the disc of the snout
     mesh.tube(
         &[
-            Ring { bottom: BELLY, ..ring(head.at(0.0, 0.01, -0.06), 0.105, 0.125, BACK) },
-            Ring { bottom: BELLY, ..ring(head.at(0.0, 0.0, 0.06), 0.10, 0.115, COAT) },
-            Ring { bottom: BELLY, ..ring(head.at(0.0, -0.025, 0.20), 0.062, 0.072, COAT) },
-            Ring { bottom: BELLY, ..ring(head.at(0.0, -0.045, 0.33), 0.042, 0.045, COAT) },
+            Ring {
+                bottom: BELLY,
+                ..ring(head.at(0.0, 0.01, -0.06), 0.105, 0.125, BACK)
+            },
+            Ring {
+                bottom: BELLY,
+                ..ring(head.at(0.0, 0.0, 0.06), 0.10, 0.115, COAT)
+            },
+            Ring {
+                bottom: BELLY,
+                ..ring(head.at(0.0, -0.025, 0.20), 0.062, 0.072, COAT)
+            },
+            Ring {
+                bottom: BELLY,
+                ..ring(head.at(0.0, -0.045, 0.33), 0.042, 0.045, COAT)
+            },
             ring(head.at(0.0, -0.045, 0.36), 0.044, 0.044, SNOUT),
         ],
         side,
     );
     for side in [1.0, -1.0] {
         eye(&head, side, [0.088, 0.035, 0.105], 0.010, mesh);
-        ear(&head, side, [0.06, 0.09, -0.02], [0.12, 0.235, -0.02], 0.045, [BACK, COAT], mesh);
+        ear(
+            &head,
+            side,
+            [0.06, 0.09, -0.02],
+            [0.12, 0.235, -0.02],
+            0.045,
+            [BACK, COAT],
+            mesh,
+        );
         let tusk = |x: f32, y: f32, z: f32, thick: f32| ring(head.at(x * side, y, z), thick, thick, TUSK);
         mesh.tube(
-            &[tusk(0.040, -0.075, 0.245, 0.009), tusk(0.062, -0.055, 0.262, 0.007), tusk(0.066, -0.015, 0.258, 0.002)],
+            &[
+                tusk(0.040, -0.075, 0.245, 0.009),
+                tusk(0.062, -0.055, 0.262, 0.007),
+                tusk(0.066, -0.015, 0.258, 0.002),
+            ],
             Vec3::X,
         );
     }

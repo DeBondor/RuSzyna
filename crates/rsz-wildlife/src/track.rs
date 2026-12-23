@@ -62,7 +62,13 @@ impl<'a> TrackWay<'a> {
             let room = if forwards { length - from } else { from };
             if left <= room {
                 let at = (if forwards { from + left } else { from - left }).clamp(0.0, length);
-                return Some(Point { track, path, at, length, forwards });
+                return Some(Point {
+                    track,
+                    path,
+                    at,
+                    length,
+                    forwards,
+                });
             }
             left -= room;
             let (link, _) = network.onward(id, path, u8::from(forwards))?;
@@ -72,7 +78,11 @@ impl<'a> TrackWay<'a> {
                 TrackKind::Plain => 0,
                 // from its points the way it is set, from behind its own
                 TrackKind::Switch if switches == Switches::AsSet => {
-                    if link.end == 0 { network.state(id).set & 1 } else { link.path & 1 }
+                    if link.end == 0 {
+                        network.state(id).set & 1
+                    } else {
+                        link.path & 1
+                    }
                 }
                 // a crossing of roads, a turntable, or a switch: the way may go elsewhere by the time the train gets there
                 _ => return None,
@@ -87,7 +97,13 @@ impl<'a> TrackWay<'a> {
 
 impl Way for TrackWay<'_> {
     fn place(&self, distance: f64, switches: Switches) -> Option<Place> {
-        let Point { track, path, at, length, forwards } = self.walk(distance, switches)?;
+        let Point {
+            track,
+            path,
+            at,
+            length,
+            forwards,
+        } = self.walk(distance, switches)?;
         let segment = track.path(path);
         let way = segment.point_at((at + 0.5).min(length)) - segment.point_at((at - 0.5).max(0.0));
         let way = if forwards { way } else { -way };
@@ -100,10 +116,12 @@ impl Way for TrackWay<'_> {
     fn bed(&self, distance: f64) -> Bed {
         let point = self.walk(distance, Switches::AsSet);
         let track = point.map(|point| point.track);
-        track.and_then(|track| Some((track, track.look.as_ref()?))).map_or(Bed::default(), |(track, look)| Bed {
-            flat: 0.5 * track.width.abs() + look.width.abs(),
-            slope: look.slope.abs(),
-            height: look.height,
-        })
+        track
+            .and_then(|track| Some((track, track.look.as_ref()?)))
+            .map_or(Bed::default(), |(track, look)| Bed {
+                flat: 0.5 * track.width.abs() + look.width.abs(),
+                slope: look.slope.abs(),
+                height: look.height,
+            })
     }
 }

@@ -195,7 +195,13 @@ pub struct Meadow {
 
 impl Meadow {
     pub fn new(settings: MeadowSettings) -> Self {
-        let within = |value: f64, low: f64, high: f64| if value.is_finite() { value.clamp(low, high) } else { low };
+        let within = |value: f64, low: f64, high: f64| {
+            if value.is_finite() {
+                value.clamp(low, high)
+            } else {
+                low
+            }
+        };
         let settings = MeadowSettings {
             density: within(settings.density, 0.0, 3.0),
             range: within(settings.range, 10.0, 100.0),
@@ -237,7 +243,13 @@ impl Meadow {
 
     /// A frame. `soil` tells the ground at `x` and `z` and is asked a few times in a frame at most, each point once; `None` where it
     /// isn't known yet. `tufts` are the models of grass and reeds near the camera, 1024 at most.
-    pub fn update(&mut self, camera: DVec3, sky: &Sky, soil: &dyn Fn(f64, f64) -> Option<Soil>, tufts: &[Tuft]) {
+    pub fn update(
+        &mut self,
+        camera: DVec3,
+        sky: &Sky,
+        soil: &dyn Fn(f64, f64) -> Option<Soil>,
+        tufts: &[Tuft],
+    ) {
         self.abundance = Abundance::of(sky, self.settings.density, self.settings.range);
         if self.cells.is_empty() || !camera.is_finite() || !self.abundance.any() {
             self.homes.clear();
@@ -247,7 +259,9 @@ impl Meadow {
         self.camera = camera;
         self.ask(camera, soil);
         self.frames += 1;
-        let moved = self.searched_from.is_none_or(|from| from.distance(camera) > SEARCH_STEP);
+        let moved = self
+            .searched_from
+            .is_none_or(|from| from.distance(camera) > SEARCH_STEP);
         if moved || self.unasked || self.frames >= SEARCH_FRAMES {
             self.search(camera, tufts);
         }
@@ -258,7 +272,16 @@ impl Meadow {
         let size = POINT_AREA.sqrt();
         let middle = [camera.x, camera.z].map(|value| (value / size).floor() as i64);
         let again = self.frames + 1 >= SEARCH_FRAMES;
-        if self.middle == Some(middle) && !self.unasked && !again {
+        if again {
+            // what wasn't known may be by now
+            for cell in &mut self.cells {
+                if cell.state == Known::Unanswered {
+                    cell.state = Known::Unasked;
+                    self.unasked = true;
+                }
+            }
+        }
+        if self.middle == Some(middle) && !self.unasked {
             return;
         }
         self.middle = Some(middle);
@@ -276,8 +299,7 @@ impl Meadow {
                         state: Known::Unasked,
                     };
                 }
-                let ask = cell.state == Known::Unasked || (again && cell.state == Known::Unanswered);
-                if !ask {
+                if cell.state != Known::Unasked {
                     continue;
                 }
                 if room == 0 {
@@ -329,7 +351,15 @@ impl Meadow {
                 cluster(home, self.camera, self.settings.range, time, most, out);
             }
             for swarm in 0..home.swarms {
-                flies(home, swarm, self.camera, self.settings.range.min(FLY_REACH), time, most, out);
+                flies(
+                    home,
+                    swarm,
+                    self.camera,
+                    self.settings.range.min(FLY_REACH),
+                    time,
+                    most,
+                    out,
+                );
             }
             if out.len() >= most {
                 return;
@@ -340,7 +370,8 @@ impl Meadow {
 
 /// The point of a cell: always the same one.
 fn point_of(key: [i64; 2], size: f64, soil: &dyn Fn(f64, f64) -> Option<Soil>) -> Known {
-    let number = mix((key[0] as u32).wrapping_mul(0x9E37_79B9) ^ mix((key[1] as u32).wrapping_mul(0x85EB_CA6B)));
+    let number =
+        mix((key[0] as u32).wrapping_mul(0x9E37_79B9) ^ mix((key[1] as u32).wrapping_mul(0x85EB_CA6B)));
     let mut draw = Draw(number);
     let x = (key[0] as f64 + draw.unit()) * size;
     let z = (key[1] as f64 + draw.unit()) * size;
@@ -371,9 +402,12 @@ fn point_of_tuft(tuft: &Tuft) -> Option<Point> {
         return None;
     }
     // a number of its place, to the centimetre
-    let [x, y, z] = position.to_array().map(|value| (value * 100.0).floor() as i64 as u32);
-    let number = mix(x.wrapping_mul(0x9E37_79B9)
-        ^ mix(y.wrapping_mul(0x85EB_CA6B) ^ mix(z.wrapping_add(0x27D4_EB2F))));
+    let [x, y, z] = position
+        .to_array()
+        .map(|value| (value * 100.0).floor() as i64 as u32);
+    let number = mix(
+        x.wrapping_mul(0x9E37_79B9) ^ mix(y.wrapping_mul(0x85EB_CA6B) ^ mix(z.wrapping_add(0x27D4_EB2F)))
+    );
     Some(Point {
         position,
         normal: DVec3::Y,
@@ -530,7 +564,15 @@ fn cluster(home: &Home, camera: DVec3, reach: f64, time: f64, most: usize, out: 
 }
 
 /// Some flies dancing about a place, lower over water.
-fn flies(home: &Home, swarm: u32, camera: DVec3, reach: f64, time: f64, most: usize, out: &mut Vec<Instance>) {
+fn flies(
+    home: &Home,
+    swarm: u32,
+    camera: DVec3,
+    reach: f64,
+    time: f64,
+    most: usize,
+    out: &mut Vec<Instance>,
+) {
     let point = &home.point;
     let mut draw = point.draw(swarm, 0x68E3_1DA4);
     let centre = point.middle(&mut draw);
@@ -540,7 +582,11 @@ fn flies(home: &Home, swarm: u32, camera: DVec3, reach: f64, time: f64, most: us
     }
     const FEWEST: u32 = 5;
     let members = FEWEST + ((draw.unit() * f64::from(FLIES - FEWEST + 1)) as u32).min(FLIES - FEWEST);
-    let height = if point.water { draw.range(0.4, 1.3) } else { draw.range(1.1, 2.2) };
+    let height = if point.water {
+        draw.range(0.4, 1.3)
+    } else {
+        draw.range(1.1, 2.2)
+    };
     let drift = draw.angle();
     let place = centre
         + DVec2::new(
@@ -555,7 +601,8 @@ fn flies(home: &Home, swarm: u32, camera: DVec3, reach: f64, time: f64, most: us
         }
         let mut own = Draw(mix(draw.0 ^ member.wrapping_mul(0x27D4_EB2F)));
         let radius = own.range(0.15, 0.5);
-        let [sx, sy, sz] = [(2.5, 6.0), (2.0, 5.0), (3.0, 7.0)].map(|(low, high)| cyclic(own.range(low, high)));
+        let [sx, sy, sz] =
+            [(2.5, 6.0), (2.0, 5.0), (3.0, 7.0)].map(|(low, high)| cyclic(own.range(low, high)));
         let [px, py, pz] = [(); 3].map(|()| own.angle());
         let around = DVec3::new(
             math::sin(sx * time + px),

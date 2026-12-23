@@ -60,8 +60,8 @@ mod track;
 pub use ambient::{Ambient, Budget, Level, Nearby};
 pub use game::{Around, Change, Herds, Keeper, Refusal, Settings, Snapshot};
 pub use input::{
-    Bed, Falling, Ground, Land, NoWay, Place, Points, Season, Sky, Switches, Train, Way, Wire, is_platform_model,
-    is_water_material, platform_is_near,
+    Bed, Falling, Ground, Land, NoWay, Place, Points, Season, Sky, Switches, Train, Way, Wire,
+    is_platform_model, is_water_material, platform_is_near,
 };
 pub use stance::{Baked, Clip, Instance, Kind, LOOKS, Species, Stance};
 #[cfg(feature = "track")]

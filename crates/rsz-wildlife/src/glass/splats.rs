@@ -128,7 +128,10 @@ enum Wiped {
     Never,
     /// One does, but nobody knows when it did.
     Unknown,
-    At { time: f32, met: f64 },
+    At {
+        time: f32,
+        met: f64,
+    },
 }
 
 /// When a blade went over a place last, by which side of its sweep it is on.
@@ -140,8 +143,16 @@ fn wiped(mask: [f32; BLADES], blades: &Blades, end: Option<End>) -> Wiped {
         }
         let place = blades.place[blade];
         let out = place <= 1.0;
-        let passed = if out { mask <= place } else { 1.0 - mask <= 2.0 - place };
-        let moment = if out == passed { blades.out[blade] } else { blades.back[blade] };
+        let passed = if out {
+            mask <= place
+        } else {
+            1.0 - mask <= 2.0 - place
+        };
+        let moment = if out == passed {
+            blades.out[blade]
+        } else {
+            blades.back[blade]
+        };
         let known = moment.and_then(|moment| {
             let met = moment.met?;
             let met = end.map_or(met[End::Front] + met[End::Rear], |end| met[end]);
@@ -158,7 +169,7 @@ fn wiped(mask: [f32; BLADES], blades: &Blades, end: Option<End>) -> Wiped {
 }
 
 /// The marks on a pane as they are now, the biggest first, `most` of them at most (then all kinds are the sparser). Goes through all
-/// the cells, 0.1 to 1 ms, so it isn't for every frame: the marks change a few times a minute, and when a blade has passed.
+/// the cells, about 1 to 4 ms, so it isn't for every frame: the marks change a few times a minute, and when a blade has passed.
 pub fn splats(insects: &GlassInsects, cab: End, pane: &Pane<'_>, most: usize, out: &mut Vec<Splat>) {
     let met = insects.met();
     let facing = pane.facing.abs().min(1.0);
@@ -173,10 +184,17 @@ pub fn splats(insects: &GlassInsects, cab: End, pane: &Pane<'_>, most: usize, ou
     if !(met > 0.0) || most == 0 {
         return;
     }
-    let grid = if pane.grid.is_finite() { pane.grid.ceil().clamp(1.0, 300.0) } else { 1.0 };
+    let grid = if pane.grid.is_finite() {
+        pane.grid.ceil().clamp(1.0, 300.0)
+    } else {
+        1.0
+    };
     let blades = insects.blades(cab);
     let cells = |scale: f32| f64::from(grid * scale) * f64::from(grid * scale);
-    let all: f64 = MarkKind::LAYERS.iter().map(|layer| cells(layer.1) * layer.2).sum();
+    let all: f64 = MarkKind::LAYERS
+        .iter()
+        .map(|layer| cells(layer.1) * layer.2)
+        .sum();
     let thin = (most as f64 / all).min(1.0);
     let limit = out.len() + most;
     for (kind, scale, density, salt) in MarkKind::LAYERS {
@@ -188,7 +206,12 @@ pub fn splats(insects: &GlassInsects, cab: End, pane: &Pane<'_>, most: usize, ou
                     return;
                 }
                 let cell = [column as f32, row as f32];
-                let layer = Layer { kind, grid, density: density * thin, salt };
+                let layer = Layer {
+                    kind,
+                    grid,
+                    density: density * thin,
+                    salt,
+                };
                 let place = cell.map(|value| (value + 0.5) / grid);
                 let progress = || {
                     let (base, met) = match wiped((pane.mask)(place[0], place[1]), blades, pane.end) {
@@ -258,7 +281,8 @@ impl Layer {
         }
         // always inside its cell
         let radius = 0.30 * seed.range(0.5, 1.0);
-        let center = [0, 1].map(|axis: usize| (cell[axis] + radius + seed.unit() * (1.0 - 2.0 * radius)) / self.grid);
+        let center =
+            [0, 1].map(|axis: usize| (cell[axis] + radius + seed.unit() * (1.0 - 2.0 * radius)) / self.grid);
         let angle = seed.unit() * std::f32::consts::TAU;
         Some(Splat {
             kind: self.kind,

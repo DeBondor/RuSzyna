@@ -35,7 +35,12 @@ impl Budget {
     /// That of a level of quality. The number of animals at the line isn't one of them: they are the same for everybody.
     pub fn of(level: Level) -> Self {
         let mut budget = Self::default();
-        let Self { sparrows, ravens, meadow, moths } = &mut budget;
+        let Self {
+            sparrows,
+            ravens,
+            meadow,
+            moths,
+        } = &mut budget;
         match level {
             Level::Low => {
                 sparrows.birds = 16;
@@ -125,11 +130,22 @@ impl Ambient {
 
     /// A frame of `dt` seconds of the simulation, 0 while it is paused.
     pub fn update(&mut self, dt: f64, nearby: &Nearby<'_>) {
-        let Nearby { camera, sky, train, wires, .. } = *nearby;
+        let Nearby {
+            camera,
+            sky,
+            train,
+            wires,
+            ..
+        } = *nearby;
         if dt.is_finite() {
             self.time = (self.time + dt).rem_euclid(3600.0);
         }
-        let air = Air { train, wires, camera, sky };
+        let air = Air {
+            train,
+            wires,
+            camera,
+            sky,
+        };
         self.sparrows.update(dt, &air);
         self.ravens.update(dt, &air);
         self.meadow.update(camera, sky, nearby.soil, nearby.tufts);

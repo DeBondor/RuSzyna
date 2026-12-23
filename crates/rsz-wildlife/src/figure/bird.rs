@@ -58,12 +58,12 @@ pub(super) fn sparrow(clip: Clip, seconds: f32, mesh: &mut Mesh) {
         chord: 0.058,
         beak: 0.012,
         fingers: false,
-        back: color(0x7c_5232),
+        back: color(0x7a_5f48),
         breast: color(0xc9_bda9),
         crown: color(0x6e_6a62),
         throat: color(0x2a_2420),
         beak_color: color(0x3a_322c),
-        wing: color(0x6b_452a),
+        wing: color(0x66_4c38),
         wing_tip: color(0x3c_2c20),
     };
     let length = clip.length() as f32;
@@ -74,7 +74,11 @@ pub(super) fn sparrow(clip: Clip, seconds: f32, mesh: &mut Mesh) {
         const BEATS: f32 = 0.35;
         let folded = ((seconds - BEATS) / (length - BEATS)).clamp(0.0, 1.0);
         let shut = (folded * std::f32::consts::PI).sin().powf(0.5);
-        let beat = beating((seconds / BEATS * 5.0).fract() * f32::from(u8::from(seconds < BEATS)), 12.0, 62.0);
+        let beat = beating(
+            (seconds / BEATS * 5.0).fract() * f32::from(u8::from(seconds < BEATS)),
+            12.0,
+            62.0,
+        );
         let wave = (seconds / length * std::f32::consts::TAU).sin();
         Wings {
             arm: beat.arm * (1.0 - shut),
@@ -104,7 +108,10 @@ pub(super) fn raven(clip: Clip, seconds: f32, mesh: &mut Mesh) {
     };
     let row = |phase: f32| {
         let beat = beating(phase, 5.0, 38.0);
-        Wings { fold: beat.fold * 0.6, ..beat }
+        Wings {
+            fold: beat.fold * 0.6,
+            ..beat
+        }
     };
     let wings = if clip == Clip::RavenGliding {
         // as the wings of a beat are after 4.16 of its 20 frames
@@ -126,7 +133,13 @@ fn bird(build: &Build, wings: &Wings, mesh: &mut Mesh) {
         top,
         bottom,
     };
-    let Build { back, breast, crown, throat, .. } = *build;
+    let Build {
+        back,
+        breast,
+        crown,
+        throat,
+        ..
+    } = *build;
     mesh.tube(
         &[
             part(0.01, -0.24, 0.035, 0.03, back, breast),
@@ -143,7 +156,12 @@ fn bird(build: &Build, wings: &Wings, mesh: &mut Mesh) {
     mesh.tube(
         &[
             ring(at(0.0, 0.035, 0.425), 0.028 * size, 0.03 * size, build.beak_color),
-            ring(at(0.0, 0.02, 0.425 + beak), 0.006 * size, 0.007 * size, build.beak_color),
+            ring(
+                at(0.0, 0.02, 0.425 + beak),
+                0.006 * size,
+                0.007 * size,
+                build.beak_color,
+            ),
         ],
         Vec3::X,
     );
@@ -177,14 +195,31 @@ fn wing(build: &Build, wings: &Wings, side: f32, shoulder: Vec3, mesh: &mut Mesh
     let (dark, tip) = (build.wing, build.wing_tip);
     let root_back = shoulder - Vec3::Z * chord;
     let wrist_back = wrist + out(hand, 0.0, -chord * 0.98);
-    mesh.plate(&[(shoulder, dark), (wrist, dark), (wrist_back, tip), (root_back, tip)]);
+    mesh.plate(&[
+        (shoulder, dark),
+        (wrist, dark),
+        (wrist_back, tip),
+        (root_back, tip),
+    ]);
     let end = |x: f32, z: f32| (wrist + out(hand, outer * x, chord * z), tip);
-    mesh.plate(&[(wrist, dark), end(0.55, 0.02), end(0.92, -0.18), end(0.80, -0.62), end(0.40, -0.88), (wrist_back, tip)]);
+    mesh.plate(&[
+        (wrist, dark),
+        end(0.55, 0.02),
+        end(0.92, -0.18),
+        end(0.80, -0.62),
+        end(0.40, -0.88),
+        (wrist_back, tip),
+    ]);
     // the long feathers at the end stand apart on a big bird, and are one tip on a small one
     let spread = if build.fingers { 0.13 } else { 0.03 };
     for finger in 0..4 {
         let back = -0.10 - spread * finger as f32;
         let far = 1.04 - 0.05 * finger as f32;
-        mesh.plate(&[end(0.70, back + 0.04), end(far, back - 0.03), end(far - 0.02, back - 0.08), end(0.70, back - 0.12)]);
+        mesh.plate(&[
+            end(0.70, back + 0.04),
+            end(far, back - 0.03),
+            end(far - 0.02, back - 0.08),
+            end(0.70, back - 0.12),
+        ]);
     }
 }

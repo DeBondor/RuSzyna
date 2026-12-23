@@ -164,7 +164,11 @@ impl Bed {
     /// The height of the bed `distance` metres from the middle of the track whose top is at `top`: flat as far as the rails and
     /// what is beside them, then down the slope; `None` farther out.
     pub(crate) fn height_at(&self, distance: f64, top: f64) -> Option<f64> {
-        let (flat, slope, height) = (f64::from(self.flat), f64::from(self.slope), f64::from(self.height));
+        let (flat, slope, height) = (
+            f64::from(self.flat),
+            f64::from(self.slope),
+            f64::from(self.height),
+        );
         if distance <= flat {
             return Some(top);
         }
@@ -336,7 +340,11 @@ mod tests {
 
     #[test]
     fn a_bed_is_flat_then_slopes_then_ends() {
-        let bed = Bed { flat: 2.0, slope: 1.0, height: 0.5 };
+        let bed = Bed {
+            flat: 2.0,
+            slope: 1.0,
+            height: 0.5,
+        };
         assert_eq!(bed.height_at(1.9, 10.0), Some(10.0));
         assert_eq!(bed.height_at(2.5, 10.0), Some(9.75));
         assert_eq!(bed.height_at(3.1, 10.0), None);
@@ -346,7 +354,11 @@ mod tests {
     #[test]
     fn points_end_and_stop_at_switches() {
         let points = [DVec3::ZERO, DVec3::Z * 10.0, DVec3::Z * 20.0];
-        let way = Points { points: &points, step: 10.0, plain: 15.0 };
+        let way = Points {
+            points: &points,
+            step: 10.0,
+            plain: 15.0,
+        };
         assert_eq!(way.place(12.0, Switches::Stop).unwrap().position, DVec3::Z * 12.0);
         assert!(way.place(16.0, Switches::Stop).is_none());
         assert_eq!(way.place(20.0, Switches::AsSet).unwrap().forward, DVec3::Z);
@@ -358,7 +370,10 @@ mod tests {
     #[test]
     fn the_nearest_coupler_is_the_front() {
         let couplers = [DVec3::Z * 50.0, DVec3::Z * -50.0];
-        let train = Train { couplers: &couplers, ..Train::new(1, DVec3::ZERO, DVec3::Z, 10.0, &NoWay) };
+        let train = Train {
+            couplers: &couplers,
+            ..Train::new(1, DVec3::ZERO, DVec3::Z, 10.0, &NoWay)
+        };
         assert_eq!(train.front(DVec3::Z * 100.0), DVec3::Z * 50.0);
         assert_eq!(train.front(DVec3::Z * -100.0), DVec3::Z * -50.0);
     }

@@ -22,7 +22,13 @@ pub(super) struct Ring {
 }
 
 pub(super) fn ring(at: Vec3, wide: f32, high: f32, color: Color) -> Ring {
-    Ring { at, wide, high, top: color, bottom: color }
+    Ring {
+        at,
+        wide,
+        high,
+        top: color,
+        bottom: color,
+    }
 }
 
 fn blend(a: Color, b: Color, share: f32) -> Color {
@@ -77,7 +83,8 @@ impl Mesh {
             for corner in 0..SIDES {
                 let at = |corner: usize| first + (i * SIDES + corner % SIDES) as u16;
                 let (a, b) = (at(corner), at(corner + 1));
-                self.indices.extend(if out > 0.0 { [a, b, tip] } else { [b, a, tip] });
+                self.indices
+                    .extend(if out > 0.0 { [a, b, tip] } else { [b, a, tip] });
             }
         }
         self.smooth(usize::from(first));
@@ -85,7 +92,11 @@ impl Mesh {
 
     /// Normals of the vertices from `first` on out of the triangles they are in, the big ones counting the more.
     fn smooth(&mut self, first: usize) {
-        let start = self.indices.iter().rposition(|index| usize::from(*index) < first).map_or(0, |i| i + 1);
+        let start = self
+            .indices
+            .iter()
+            .rposition(|index| usize::from(*index) < first)
+            .map_or(0, |i| i + 1);
         for triangle in self.indices[start..].as_chunks::<3>().0 {
             let corners = [0, 1, 2].map(|i| Vec3::from(self.vertices[usize::from(triangle[i])].position));
             let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
@@ -113,7 +124,8 @@ impl Mesh {
             }
             for i in 1..corners.len() as u16 - 1 {
                 let (a, b, c) = (first, first + i, first + i + 1);
-                self.indices.extend(if out == normal { [a, b, c] } else { [a, c, b] });
+                self.indices
+                    .extend(if out == normal { [a, b, c] } else { [a, c, b] });
             }
         }
     }

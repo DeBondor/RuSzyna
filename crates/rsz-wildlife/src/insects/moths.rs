@@ -62,10 +62,18 @@ pub struct Moths {
 
 impl Moths {
     pub fn new(settings: MothSettings) -> Self {
-        let range = if settings.range.is_finite() { settings.range.clamp(0.0, 500.0) } else { 0.0 };
+        let range = if settings.range.is_finite() {
+            settings.range.clamp(0.0, 500.0)
+        } else {
+            0.0
+        };
         let swarms = settings.swarms.min(200);
         Self {
-            settings: MothSettings { range, swarms, ..settings },
+            settings: MothSettings {
+                range,
+                swarms,
+                ..settings
+            },
             swarms: Vec::with_capacity(swarms),
         }
     }
@@ -82,7 +90,12 @@ impl Moths {
 
     /// A frame with the lamps which shine in it.
     pub fn update(&mut self, camera: DVec3, sky: &Sky, lamps: &[Lamp]) {
-        let MothSettings { share, range, temperature, swarms } = self.settings;
+        let MothSettings {
+            share,
+            range,
+            temperature,
+            swarms,
+        } = self.settings;
         let warm = sky.season != Season::Winter && sky.temperature >= temperature;
         if !warm || !(share > 0.0 && range > 0.0) || swarms == 0 || !camera.is_finite() {
             self.swarms.clear();
@@ -98,7 +111,11 @@ impl Moths {
                 continue;
             }
             // two lights of one lamp don't both get a swarm: the one which came first has it
-            if let Some(swarm) = self.swarms.iter_mut().find(|swarm| swarm.position.distance(lamp.position) < 1.0) {
+            if let Some(swarm) = self
+                .swarms
+                .iter_mut()
+                .find(|swarm| swarm.position.distance(lamp.position) < 1.0)
+            {
                 swarm.lit |= swarm.position.distance(lamp.position) < 0.5;
                 continue;
             }
@@ -132,7 +149,9 @@ impl Moths {
 
 /// A number 0 .. 1 of a place, to half a metre.
 fn place_number(position: DVec3) -> f64 {
-    let [x, y, z] = position.to_array().map(|value| (value * 2.0).floor() as i64 as u64);
+    let [x, y, z] = position
+        .to_array()
+        .map(|value| (value * 2.0).floor() as i64 as u64);
     let mut hash = x.wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ y.wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
         ^ z.wrapping_mul(0x1656_67B1_9E37_79F9);
@@ -146,14 +165,17 @@ fn place_number(position: DVec3) -> f64 {
 
 /// The seed of a swarm, of the whole metres of its place, with the edges away from the round values.
 fn swarm_seed(position: DVec3) -> u32 {
-    let [x, y, z] = position.to_array().map(|value| (value + 0.37).floor() as i64 as u32);
+    let [x, y, z] = position
+        .to_array()
+        .map(|value| (value + 0.37).floor() as i64 as u32);
     mix(x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663) ^ z.wrapping_mul(83_492_791))
 }
 
 /// A wander along an axis: two sines of their own speeds and a quick dart; its value and how fast it changes.
 fn wander(draw: &mut Draw, time: f64, big: f64, small: f64) -> (f64, f64) {
     const DART: f64 = 0.022;
-    let [w1, w2, w3] = [(4.0, 7.0), (9.0, 13.0), (18.0, 26.0)].map(|(low, high)| cyclic(draw.range(low, high)));
+    let [w1, w2, w3] =
+        [(4.0, 7.0), (9.0, 13.0), (18.0, 26.0)].map(|(low, high)| cyclic(draw.range(low, high)));
     let [p1, p2, p3] = [(); 3].map(|()| draw.angle());
     let (a1, a2, a3) = (w1 * time + p1, w2 * time + p2, w3 * time + p3);
     (

@@ -127,7 +127,11 @@ pub struct Ravens {
 
 impl Ravens {
     pub fn new(seed: u64, settings: RavenSettings) -> Self {
-        let interval = if settings.interval.is_finite() { settings.interval } else { 20.0 };
+        let interval = if settings.interval.is_finite() {
+            settings.interval
+        } else {
+            20.0
+        };
         let settings = RavenSettings {
             flocks: settings.flocks.min(10),
             flock_size: settings.flock_size.clamp(2, 20),
@@ -165,12 +169,19 @@ impl Ravens {
 
     fn pick_wanted(&mut self) -> usize {
         let most = f64::from(self.settings.flocks);
-        if most < 1.0 { 0 } else { self.between([1.0, most + 0.99]) as usize }
+        if most < 1.0 {
+            0
+        } else {
+            self.between([1.0, most + 0.99]) as usize
+        }
     }
 
     /// A frame of `dt` seconds.
     pub fn update(&mut self, dt: f64, air: &Air<'_>) {
-        let Some(train) = air.train.filter(|train| self.settings.flocks > 0 && train.is_sound()) else {
+        let Some(train) = air
+            .train
+            .filter(|train| self.settings.flocks > 0 && train.is_sound())
+        else {
             self.clear();
             return;
         };
@@ -227,8 +238,9 @@ impl Ravens {
         let (heading, mut leader, next_turn) = if let Some((aside, slant)) = across {
             // straight till over the line
             let slant = slant.to_radians();
-            let heading =
-                (left_of(place.forward) * (side * math::cos(slant)) + place.forward * math::sin(slant)).normalize();
+            let heading = (left_of(place.forward) * (side * math::cos(slant))
+                + place.forward * math::sin(slant))
+            .normalize();
             (heading, place.position - heading * aside, aside / speed)
         } else {
             let heading = -place.forward;
@@ -315,7 +327,11 @@ impl Ravens {
                 roll: flock.roll.to_radians(),
                 scale: 1.0,
                 stance: Stance::Clip {
-                    clip: if raven.glides { Clip::RavenGliding } else { Clip::RavenBeating },
+                    clip: if raven.glides {
+                        Clip::RavenGliding
+                    } else {
+                        Clip::RavenBeating
+                    },
                     variant: 0,
                     seconds: raven.into as f32,
                 },

@@ -184,7 +184,9 @@ impl Animals {
     pub(crate) fn is_sound(&self) -> bool {
         match self {
             Self::Deer(deer) => {
-                is_near(deer.start) && is_near_time(deer.born) && deer.alarm.is_none_or(|alarm| alarm_is_sound(&alarm))
+                is_near(deer.start)
+                    && is_near_time(deer.born)
+                    && deer.alarm.is_none_or(|alarm| alarm_is_sound(&alarm))
             }
             Self::Boars(herd) => {
                 let route = &herd.route;
@@ -281,8 +283,16 @@ impl Curve {
         let t = at - index as f64;
         let (p1, p2) = (self.points[index], self.points[index + 1]);
         // a curve through the points; beyond its ends it goes on straight
-        let p0 = if index > 0 { self.points[index - 1] } else { p1 * 2.0 - p2 };
-        let p3 = if index + 2 < self.count { self.points[index + 2] } else { p2 * 2.0 - p1 };
+        let p0 = if index > 0 {
+            self.points[index - 1]
+        } else {
+            p1 * 2.0 - p2
+        };
+        let p3 = if index + 2 < self.count {
+            self.points[index + 2]
+        } else {
+            p2 * 2.0 - p1
+        };
         let (m1, m2) = ((p2 - p0) * 0.5, (p3 - p1) * 0.5);
         let (t2, t3) = (t * t, t * t * t);
         let point = p1 * (2.0 * t3 - 3.0 * t2 + 1.0)
@@ -301,7 +311,11 @@ impl Curve {
 pub(crate) fn height_along(ground: &[i16; GROUND], share: f64) -> f64 {
     let step = share.clamp(0.0, 1.0) * GROUND as f64;
     let sample = (step as usize).min(GROUND - 1);
-    let from = if sample == 0 { 0.0 } else { metres(ground[sample - 1]) };
+    let from = if sample == 0 {
+        0.0
+    } else {
+        metres(ground[sample - 1])
+    };
     lerp(from, metres(ground[sample]), step - sample as f64)
 }
 

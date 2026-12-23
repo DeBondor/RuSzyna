@@ -263,7 +263,10 @@ mod tests {
     fn read(turn: f32, baked: Baked, clock: f64) -> (u8, f64) {
         let spin = fraction(f64::from(turn) * 10.0) * f64::from(baked.clips);
         let phase = (fraction(spin) - 0.25) * 2.0;
-        (spin as u8, fraction(phase + clock * baked.fps / baked.frames) * baked.frames / baked.fps)
+        (
+            spin as u8,
+            fraction(phase + clock * baked.fps / baked.frames) * baked.frames / baked.fps,
+        )
     }
 
     #[test]
@@ -273,15 +276,25 @@ mod tests {
             (Clip::DeerFlight, 4, 2.0),
             (Clip::RavenGliding, 0, 0.3),
         ] {
-            let stance = Stance::Clip { clip, variant, seconds };
+            let stance = Stance::Clip {
+                clip,
+                variant,
+                seconds,
+            };
             let turn = instance(2.0, stance).baked_turn(1234.5).unwrap();
             // the model looks along -z, so its turn is half a turn off the yaw
-            assert!((f64::from(turn) - (2.0_f64.to_degrees() - 180.0)).abs() < 0.1, "{turn}");
+            assert!(
+                (f64::from(turn) - (2.0_f64.to_degrees() - 180.0)).abs() < 0.1,
+                "{turn}"
+            );
             let baked = clip.baked();
             let (read_clip, read_seconds) = read(turn, baked, 1234.5);
             assert_eq!(read_clip, baked.first + variant);
             // the fraction of a tenth of a degree isn't much of a float
-            assert!((read_seconds - f64::from(seconds)).abs() < 0.02 * clip.length(), "{read_seconds}");
+            assert!(
+                (read_seconds - f64::from(seconds)).abs() < 0.02 * clip.length(),
+                "{read_seconds}"
+            );
         }
         assert!(instance(0.0, Stance::Wings(0.1)).baked_turn(0.0).is_none());
     }

@@ -157,7 +157,11 @@ impl History {
             let earlier = self.get(number);
             if earlier.time <= time {
                 let span = later.time - earlier.time;
-                let share = if span > 0.0 { ((time - earlier.time) / span).min(1.0) } else { 1.0 };
+                let share = if span > 0.0 {
+                    ((time - earlier.time) / span).min(1.0)
+                } else {
+                    1.0
+                };
                 return Sample {
                     time,
                     position: earlier.position.lerp(later.position, share),
@@ -266,15 +270,23 @@ impl Sparrows {
 
     /// A frame of `dt` seconds. A frame longer than a sixth of a second moves them by that much only.
     pub fn update(&mut self, dt: f64, air: &Air<'_>) {
-        let Some(train) = air.train.filter(|train| self.settings.birds > 0 && train.is_sound()) else {
+        let Some(train) = air
+            .train
+            .filter(|train| self.settings.birds > 0 && train.is_sound())
+        else {
             self.clear();
             return;
         };
-        let dt = if dt.is_finite() { dt.clamp(0.0, MOST_STEPS * LONGEST_STEP) } else { 0.0 };
+        let dt = if dt.is_finite() {
+            dt.clamp(0.0, MOST_STEPS * LONGEST_STEP)
+        } else {
+            0.0
+        };
         let begun = self.now;
         let flying = air.sky.birds_fly();
         if train.horn && !self.horn && flying && self.rng.unit() < self.settings.flush_chance {
-            let another = |flock: &Flock| flock.purpose == Purpose::Flushed && begun - flock.born < FLUSH_PAUSE;
+            let another =
+                |flock: &Flock| flock.purpose == Purpose::Flushed && begun - flock.born < FLUSH_PAUSE;
             if !self.flocks.iter().any(another) {
                 self.flush(train, air.wires);
             }
@@ -383,7 +395,11 @@ impl Sparrows {
             let (position, velocity, clip) = if let Some(along) = wire {
                 let seat = flock.leader + along * rng.range(-WIRE_SPREAD, WIRE_SPREAD) + DVec3::Y * 0.06;
                 let jump = DVec3::new(rng.range(-1.5, 1.5), rng.range(2.0, 4.5), rng.range(-1.5, 1.5));
-                (seat, flock.across * rng.range(0.5, 2.5) + jump, Clip::SparrowBeating)
+                (
+                    seat,
+                    flock.across * rng.range(0.5, 2.5) + jump,
+                    Clip::SparrowBeating,
+                )
             } else {
                 (flock.leader + offset, flock.velocity, Clip::SparrowBounding)
             };
@@ -415,7 +431,8 @@ impl Sparrows {
             let distance = flock.leader.distance(train);
             flock.closest = flock.closest.min(distance);
             let age = now - flock.born;
-            let passed = flock.closest < PASSED_CLOSE && distance > flock.closest + PASSED_MARGIN && age > 5.0;
+            let passed =
+                flock.closest < PASSED_CLOSE && distance > flock.closest + PASSED_MARGIN && age > 5.0;
             let gone = flock.aside() > GONE_ASIDE || distance > FARTHEST || age > OLDEST || passed;
             if gone {
                 birds.retain(|bird| bird.flock != flock.id);
@@ -429,10 +446,20 @@ impl Sparrows {
         let mut first = 0;
         for flock in &mut self.flocks {
             lead(flock, step, self.now, &mut self.rng);
-            let count = self.birds[first..].iter().take_while(|bird| bird.flock == flock.id).count();
+            let count = self.birds[first..]
+                .iter()
+                .take_while(|bird| bird.flock == flock.id)
+                .count();
             for index in first..first + count {
                 let apart = keep_apart(&self.birds[first..first + count], index - first);
-                steer(flock, &mut self.birds[index], apart, step, self.now, &mut self.rng);
+                steer(
+                    flock,
+                    &mut self.birds[index],
+                    apart,
+                    step,
+                    self.now,
+                    &mut self.rng,
+                );
             }
             first += count;
         }
@@ -590,15 +617,20 @@ fn keep_apart(birds: &[Bird], index: usize) -> DVec3 {
 fn steer(flock: &Flock, bird: &mut Bird, apart: DVec3, step: f64, now: f64, rng: &mut Rng) {
     let lead = flock.history.at(now - bird.delay);
     let age = now - flock.born;
-    let sway =
-        |axis: usize| math::sin(bird.wobble_rate[axis] * std::f64::consts::TAU * age + bird.wobble_phase[axis]);
+    let sway = |axis: usize| {
+        math::sin(bird.wobble_rate[axis] * std::f64::consts::TAU * age + bird.wobble_phase[axis])
+    };
     let wobble = DVec3::new(sway(0), 0.4 * sway(2), sway(1));
     let target = lead.position + bird.offset + wobble * WOBBLE;
     if now >= bird.next_jitter {
         // darts off another way, up rather than down in the take-off
         let takes_off = flock.takes_off(now);
         let strength = if takes_off { TAKE_OFF_JITTER } else { JITTER };
-        let up = if takes_off { rng.range(0.0, 0.9) } else { rng.range(-0.6, 0.6) };
+        let up = if takes_off {
+            rng.range(0.0, 0.9)
+        } else {
+            rng.range(-0.6, 0.6)
+        };
         let aside = level(DVec3::new(rng.range(-1.0, 1.0), 0.0, rng.range(-1.0, 1.0)));
         bird.jitter = (aside + DVec3::Y * up) * strength;
         bird.next_jitter = now + between(rng, JITTER_EVERY);

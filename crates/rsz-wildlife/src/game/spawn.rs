@@ -2,14 +2,14 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/deer.cpp
 //! Where animals may be put, and where they may run.
 
-use rsz_core::glam::DVec3;
+use rsz_core::glam::{DVec2, DVec3};
 use rsz_core::{Rng, math};
 
 use super::boar::{Herd, Veer};
 use super::deer::spacing;
 use super::state::{
-    Animals, BOARS, BoarState, DeerState, GROUND, Heading, HerdState, Moment, ROUTE, ROUTE_STEP, Route, Spot, VeerState,
-    bed_numbers, centimetres, metres,
+    Animals, BOARS, BoarState, DeerState, GROUND, Heading, HerdState, Moment, ROUTE, ROUTE_STEP, Route, Spot,
+    VeerState, bed_numbers, centimetres, metres,
 };
 use crate::input::{Land, Place, Switches, Way};
 use crate::motion::{left_of, turned};
@@ -87,7 +87,10 @@ pub(crate) fn run_way(start: DVec3, heading: DVec3, land: &dyn Land) -> Option<[
         let point = start + heading * (spacing() * f64::from(sample));
         let here = land.ground(point, start.y + WAY_CEILING)?;
         let rise = here.height - start.y;
-        if here.water || !(-WAY_BELOW..=WAY_ABOVE).contains(&rise) || (rise - last).abs() > WAY_SLOPE * spacing() {
+        if here.water
+            || !(-WAY_BELOW..=WAY_ABOVE).contains(&rise)
+            || (rise - last).abs() > WAY_SLOPE * spacing()
+        {
             return None;
         }
         *height = centimetres(rise);
@@ -108,7 +111,13 @@ fn into(clip: Clip, rng: &mut Rng) -> u16 {
 }
 
 /// A deer `distance` metres ahead.
-pub(crate) fn deer(way: &dyn Way, distance: f64, land: &dyn Land, rng: &mut Rng, now: f64) -> Result<Animals, Refusal> {
+pub(crate) fn deer(
+    way: &dyn Way,
+    distance: f64,
+    land: &dyn Land,
+    rng: &mut Rng,
+    now: f64,
+) -> Result<Animals, Refusal> {
     let place = plain_way(way, distance).ok_or(Refusal::Track)?;
     no_platform(&place, land)?;
     let start = Spot::at(place.position);
@@ -159,7 +168,7 @@ pub(crate) fn boars(
         let mut spot = [0.0; 2];
         for _ in 0..60 {
             spot = [rng.range(0.0, HERD_LENGTH), rng.range(-HERD_WIDTH, HERD_WIDTH)];
-            let near = |other: &[f64; 2]| (other[0] - spot[0]).hypot(other[1] - spot[1]) < BOAR_GAP;
+            let near = |other: &[f64; 2]| DVec2::from(*other).distance(DVec2::from(spot)) < BOAR_GAP;
             if !taken[..boar].iter().any(near) {
                 break;
             }

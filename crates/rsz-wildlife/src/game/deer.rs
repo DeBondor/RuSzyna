@@ -102,6 +102,11 @@ impl DeerState {
         }
         // grazing again, where it stopped
         let grazed = GRAZE_AFTER + (elapsed - FLIGHT_TIME);
-        clip(Clip::DeerGrazing, 0, grazed.rem_euclid(Clip::DeerGrazing.length()), pitch)
+        clip(
+            Clip::DeerGrazing,
+            0,
+            grazed.rem_euclid(Clip::DeerGrazing.length()),
+            pitch,
+        )
     }
 }

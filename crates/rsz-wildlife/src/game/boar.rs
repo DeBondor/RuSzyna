@@ -52,7 +52,10 @@ pub(crate) fn gait(clip: Clip, time: f64) -> (f64, f64) {
             let left = start_way(START_TIME) - start_way(time);
             (-left / stride, smoothstep(GALLOP[0], GALLOP[1], time))
         }
-        Clip::BoarStop => (stop_way(time) / stride, 1.0 - smoothstep(BRAKE[0], BRAKE[1], time)),
+        Clip::BoarStop => (
+            stop_way(time) / stride,
+            1.0 - smoothstep(BRAKE[0], BRAKE[1], time),
+        ),
         _ => (time / STRIDE, 1.0),
     }
 }
@@ -112,7 +115,9 @@ impl Veer {
     /// The places under which the ground is sampled: their numbers.
     pub(crate) fn samples(&self) -> impl Iterator<Item = usize> + use<> {
         let last = self.count - 1;
-        (1..).map(move |i| (i * VEER_SAMPLE).min(last)).take(last.div_ceil(VEER_SAMPLE))
+        (1..)
+            .map(move |i| (i * VEER_SAMPLE).min(last))
+            .take(last.div_ceil(VEER_SAMPLE))
     }
 
     pub(crate) fn place(&self, index: usize) -> DVec3 {
@@ -132,7 +137,11 @@ impl Veer {
             let height = start + metres(*height);
             let (from, span) = (self.ways[sampled], self.ways[sample] - self.ways[sampled]);
             for i in sampled + 1..=sample {
-                let share = if span > 1e-6 { (self.ways[i] - from) / span } else { 1.0 };
+                let share = if span > 1e-6 {
+                    (self.ways[i] - from) / span
+                } else {
+                    1.0
+                };
                 self.places[i].y = lerp(previous, height, share);
             }
             (previous, sampled) = (height, sample);
@@ -172,7 +181,11 @@ impl Veer {
             return self.places[self.count - 1].y;
         }
         let span = ways[after] - ways[after - 1];
-        let share = if span > 1e-6 { (way - ways[after - 1]) / span } else { 0.0 };
+        let share = if span > 1e-6 {
+            (way - ways[after - 1]) / span
+        } else {
+            0.0
+        };
         lerp(self.places[after - 1].y, self.places[after].y, share)
     }
 
@@ -207,7 +220,8 @@ impl Herd {
     /// Works the way of a boar off the track out of its state.
     pub(crate) fn work_out(&mut self, boar: usize) {
         self.veers[boar] = self.state.boars[boar].veer.as_ref().and_then(|veer| {
-            let mut way = self.off_the_track(boar, veer.time.seconds(), if veer.left { 1.0 } else { -1.0 })?;
+            let mut way =
+                self.off_the_track(boar, veer.time.seconds(), if veer.left { 1.0 } else { -1.0 })?;
             let bed = self.bed_under(boar, veer.time.seconds());
             way.settle(&veer.ground, &bed);
             Some(Box::new(way))
@@ -293,7 +307,10 @@ impl Herd {
         }
         let state = &self.state.boars[boar];
         let way = self.run_by(boar, now);
-        let (ahead, behind) = (self.beside(state, way + HALF_BODY), self.beside(state, way - HALF_BODY));
+        let (ahead, behind) = (
+            self.beside(state, way + HALF_BODY),
+            self.beside(state, way - HALF_BODY),
+        );
         ahead.zip(behind).map_or(0.0, |(ahead, behind)| {
             slope(ahead.0.y - behind.0.y, 2.0 * HALF_BODY, super::MOST_LEAN)
         })

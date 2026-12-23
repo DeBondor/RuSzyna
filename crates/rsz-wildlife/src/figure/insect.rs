@@ -82,7 +82,12 @@ pub(super) fn butterfly(species: Species, angle: f32, mesh: &mut Mesh) {
         let foot = Vec3::new(0.02 * side, 0.03, 0.36);
         let tip = Vec3::new(0.20 * side, 0.12, 0.72);
         let across = Vec3::new(0.0, 0.0, -0.012);
-        mesh.plate(&[(foot, DARK), (tip, DARK), (tip + across * 3.0, DARK), (foot + across, DARK)]);
+        mesh.plate(&[
+            (foot, DARK),
+            (tip, DARK),
+            (tip + across * 3.0, DARK),
+            (foot + across, DARK),
+        ]);
     }
 }
 
@@ -119,7 +124,8 @@ fn winged(dress: &Dress, angle: f32, mesh: &mut Mesh) {
                 Vec3::new(x * side, y, z)
             };
             let [root_x, root_z] = outline[0];
-            let part = |[x, z]: [f32; 2], share: f32| [root_x + (x - root_x) * share, root_z + (z - root_z) * share];
+            let part =
+                |[x, z]: [f32; 2], share: f32| [root_x + (x - root_x) * share, root_z + (z - root_z) * share];
             let mut inner = [(Vec3::ZERO, dress.wing); 7];
             for (corner, point) in inner.iter_mut().zip(outline) {
                 let [x, z] = part(*point, dress.from);
@@ -142,28 +148,57 @@ fn winged(dress: &Dress, angle: f32, mesh: &mut Mesh) {
             }
             // a spot on both sides of the wing
             for over in [lift + 0.006, lift - 0.006] {
-                const ROUND: [[f32; 2]; 6] =
-                    [[0.09, 0.0], [0.045, 0.078], [-0.045, 0.078], [-0.09, 0.0], [-0.045, -0.078], [0.045, -0.078]];
+                const ROUND: [[f32; 2]; 6] = [
+                    [0.09, 0.0],
+                    [0.045, 0.078],
+                    [-0.045, 0.078],
+                    [-0.09, 0.0],
+                    [-0.045, -0.078],
+                    [0.045, -0.078],
+                ];
                 mesh.plate(&ROUND.map(|[x, z]| (at(spot_at[0] + x, spot_at[1] + z, over), spot)));
             }
         }
         // the tail of the hind wing, nothing where there is none
         let long = if dress.tail { 0.34 } else { 0.0 };
         let at = |x: f32, z: f32| (Vec3::new(x * cos * side, x * sin, z), dress.edge);
-        mesh.plate(&[at(0.46, -0.72), at(0.56, -0.70), at(0.56, -0.70 - long), at(0.50, -0.72 - long)]);
+        mesh.plate(&[
+            at(0.46, -0.72),
+            at(0.56, -0.70),
+            at(0.56, -0.70 - long),
+            at(0.50, -0.72 - long),
+        ]);
     }
 }
 
 fn body(dark: Color, thick: f32, mesh: &mut Mesh) {
     let part = |z: f32, share: f32| ring(Vec3::new(0.0, 0.01, z), thick * share, thick * share, dark);
-    mesh.tube(&[part(-0.52, 0.35), part(-0.25, 0.8), part(0.08, 1.1), part(0.25, 0.7), part(0.36, 0.75)], Vec3::X);
+    mesh.tube(
+        &[
+            part(-0.52, 0.35),
+            part(-0.25, 0.8),
+            part(0.08, 1.1),
+            part(0.25, 0.7),
+            part(0.36, 0.75),
+        ],
+        Vec3::X,
+    );
 }
 
 pub(super) fn fly(angle: f32, mesh: &mut Mesh) {
     const DARK: Color = color(0x1c_1e20);
     const GLASS: Color = color(0x8a_9094);
     let part = |z: f32, thick: f32| ring(Vec3::new(0.0, 0.0, z), thick, thick, DARK);
-    mesh.tube(&[part(-0.40, 0.08), part(-0.18, 0.17), part(0.06, 0.18), part(0.24, 0.13), part(0.34, 0.12)], Vec3::X);
+    mesh.tube(
+        &[
+            part(-0.40, 0.08),
+            part(-0.18, 0.17),
+            part(0.06, 0.18),
+            part(0.24, 0.13),
+            part(0.34, 0.12),
+        ],
+        Vec3::X,
+    );
     let (sin, cos) = angle.sin_cos();
     for side in [1.0, -1.0] {
         let at = |x: f32, z: f32| (Vec3::new(x * cos * side, 0.12 + x * sin, z), GLASS);
