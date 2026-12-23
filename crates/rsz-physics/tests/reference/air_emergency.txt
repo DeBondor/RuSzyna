@@ -1,0 +1,13 @@
+title The alarm chain and the emergency position of the handle open the pipe, and it is filled again
+duration 100
+every 20
+vehicle pkp/303e_v1/303e name=loco cab=1 speed=90 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicles 5 pkp/11xa_v2/111a_okr name=coach coupling=3 brake=R load=passengers:40 speed=90 ready=1
+0 loco BrakeLevelSet bh_RP
+12 coach5 AlarmChainSwitch on
+12 loco BrakeLevelSet bh_NP
+24 coach5 AlarmChainSwitch off
+25 loco BrakeLevelSet bh_FS
+40 loco BrakeLevelSet bh_RP
+60 loco BrakeLevelSet bh_EB
+70 loco BrakeLevelSet bh_FS

@@ -27,6 +27,8 @@ use thiserror::Error;
 pub use brakes::BrakeDefinition;
 pub use couplers::CouplerDefinition;
 
+use crate::diesel::steam::SteamEngine;
+
 /// Why a definition can't be driven.
 #[derive(Clone, Debug, Error, PartialEq, Serialize, Deserialize)]
 pub enum DefinitionError {
@@ -86,6 +88,9 @@ pub struct VehicleDefinition {
     pub induction: Option<InductionMotorConfig>,
     /// The cooling by the heat balance, for `CoolingModel=HeatBalance`.
     pub cooling: Option<CoolingConfig>,
+    /// The steam engine, for `EngineType=SteamEngine`. The game files have no figures for one: see
+    /// [`crate::diesel::steam::with_engine`].
+    pub steam: Option<SteamEngine>,
     /// The vigilance device, the cab signal and the train protection.
     pub protection: ProtectionConfig,
     /// What is odd about it.
@@ -112,6 +117,7 @@ impl VehicleDefinition {
                 .cooling
                 .enabled
                 .then(|| convert::cooling(&fiz.diesel_electric.cooling)),
+            steam: None,
             protection: convert::protection(&fiz),
             warnings: warnings(&fiz),
             type_name,

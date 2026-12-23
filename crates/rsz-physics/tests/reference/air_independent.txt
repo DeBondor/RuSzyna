@@ -1,0 +1,16 @@
+title Locomotives brake by the independent brake, with other valves of it, and are skidding
+duration 60
+every 10
+track friction=0.1
+vehicle pkp/ep09_v1/104e-039 name=ep09 cab=1 speed=80 reservoir=9 mainpipe=9 pipe=5 ready=1
+2 ep09 BrakeLevelSet bh_RP
+5 ep09 IncLocalBrakeLevel 3
+12 ep09 IncLocalBrakeLevel 7
+20 ep09 AntiSlippingButton
+24 ep09 AntiSlippingButton
+25 ep09 DecLocalBrakeLevel 4
+30 ep09 BrakeReleaser 1
+31 ep09 BrakeReleaser 0
+35 ep09 DecLocalBrakeLevel 10
+38 ep09 BrakeLevelSet bh_FB
+50 ep09 BrakeLevelSet bh_RP

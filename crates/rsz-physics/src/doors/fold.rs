@@ -29,9 +29,9 @@ const SWING_PART: f32 = 0.8 / 1.5;
 const LONGEST_STEP: f32 = 0.002;
 /// The full speed in times the average one, at which a move takes as long as at the constant speed (`fold_open_peak`): the
 /// integral the original takes once at its start. A test takes it anew.
-const OPEN_PEAK: f32 = 2.017_639_6;
+const OPEN_PEAK: f32 = 2.284_256;
 /// The same for the swing and the shutting (`fold_close_peak`).
-const CLOSE_PEAK: f32 = 1.590_508_3;
+const CLOSE_PEAK: f32 = 1.587_029_9;
 
 /// How long the moves of a folding door take \[s\] (`fold_times`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

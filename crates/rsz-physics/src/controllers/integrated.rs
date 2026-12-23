@@ -7,7 +7,6 @@
 //! is apart, brakes too.
 
 use rsz_brakes::HandleKind;
-use rsz_brakes::distributors::Distributor;
 use rsz_vehicle_def::fiz::EimController;
 
 use super::main::{decrease, increase};
@@ -107,18 +106,18 @@ fn at_a_pace(turn: &mut Turn<'_, '_>, dt: f64) {
     let step = dt * PACE;
     match position {
         // B+: down to -1
-        0 => *demand -= (1.0 + *demand).clamp(0.0, step),
+        0 => *demand -= within(1.0 + *demand, 0.0, step),
         // B: down to 0
-        1 => *demand -= demand.clamp(0.0, step),
+        1 => *demand -= within(*demand, 0.0, step),
         // B-, 0, T-: to 0 from both sides
         2..=4 => {
-            *demand -= demand.clamp(0.0, step);
-            *demand += (0.0 - *demand).clamp(0.0, step);
+            *demand -= within(*demand, 0.0, step);
+            *demand += within(0.0 - *demand, 0.0, step);
         }
         // T: up to 0
-        5 => *demand += (0.0 - *demand).clamp(0.0, step),
+        5 => *demand += within(0.0 - *demand, 0.0, step),
         // T+ and TMax: up to 1
-        6 | 7 => *demand += (1.0 - *demand).clamp(0.0, step),
+        6 | 7 => *demand += within(1.0 - *demand, 0.0, step),
         _ => {}
     }
     if (position >= 3 && *demand < 0.0) || (position <= 3 && *demand > 0.0) {

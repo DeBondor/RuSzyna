@@ -85,6 +85,8 @@ state! {
         pub analog: f64,
         /// The shunting mode is on (`ShuntMode`).
         pub shunt_mode: bool,
+        /// It may be on: the definition has one, and the blending of the brakes lets it (`ShuntModeAllow`).
+        pub shunt_mode_allowed: bool,
         /// The controller with one lever for driving and braking.
         pub integrated: IntegratedController,
         /// The speed control.

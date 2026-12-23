@@ -17,6 +17,7 @@
 //! [`crate::diesel`]; the drive calls them there.
 
 pub mod circuits;
+pub(crate) mod num;
 pub mod state;
 
 use rsz_core::End;

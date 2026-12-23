@@ -1,0 +1,16 @@
+title Two locomotives and a train are filled by the driver's valve and through the main hoses, one of them drained at first
+duration 120
+every 25
+vehicle pkp/sm42_v1/6d name=loco cab=1 reservoir=8 mainpipe=8 pipe=0 ready=1
+vehicle pkp/sm42_v1/6d name=second coupling=39 reservoir=5 mainpipe=3 pipe=0 ready=1
+vehicle pkp/sm42_v1/6d name=dead coupling=39 reservoir=0 mainpipe=0 pipe=0 ready=0
+vehicles 6 pkp/408w_v2/408w_w1 name=wagon coupling=3 brake=G ready=0
+vehicles 3 pkp/111arow_v1/111arow_v name=coach coupling=35 brake=R ready=1
+0 wagon2 ForceEmptiness
+0 coach1 ForceEmptiness
+1 loco BrakeLevelSet bh_FS
+40 loco BrakeLevelSet bh_RP
+70 loco DecLocalBrakeLevel 10
+80 loco BrakeLevelSet bh_MB
+90 loco IncLocalBrakeLevel 5
+100 loco DecLocalBrakeLevel 2

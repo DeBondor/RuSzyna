@@ -1,0 +1,15 @@
+title Wagons at rest on their brakes are woken by the air of the pipe: the threshold of the pipe and the rest of held vehicles
+duration 90
+every 25
+setting physics.sleepheld=1
+setting physics.pipewake=0.05
+vehicle pkp/et22_v3/201e name=loco cab=1 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicles 15 pkp/408w_v2/408w_w1 name=wagon coupling=3 brake=G ready=1
+10 loco BrakeLevelSet bh_RP
+14 loco DecLocalBrakeLevel 1
+40 loco DecLocalBrakeLevel 1
+40 loco BrakeLevelSet bh_FB
+60 loco IncLocalBrakeLevel 1
+60 loco BrakeLevelSet bh_RP
+75 wagon7 AlarmChainSwitch on
+76 wagon7 IncManualBrakeLevel 1

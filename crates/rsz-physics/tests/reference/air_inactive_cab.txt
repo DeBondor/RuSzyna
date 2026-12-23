@@ -1,0 +1,6 @@
+title A railcar whose cab nobody activated brakes the train it was coupled to, as its definition has it
+duration 40
+every 10
+vehicle pkp/303e_v1/303e name=loco cab=1 speed=50 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicle pkp/21xm_v1/214m name=railcar coupling=35 speed=50 ready=1
+0 loco BrakeLevelSet bh_RP

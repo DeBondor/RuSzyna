@@ -1,33 +1,53 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/pneumatics.cpp, physics/components/airsupply.h, physics/components/braking.h
-//! The compressor, the pipes along the train and the brakes. **Part D.**
+//! The compressor, the pipes along the train and the brakes.
 //!
-//! What is to be ported into this directory:
-//!
-//! | C++ | what |
+//! | Module | From the C++ |
 //! | --- | --- |
-//! | `pneumatics.cpp`: brakes | `UpdateBrakePressure`, `UpdateLocalBrakeValve`, `UpdateMainValve`, `UpdateEmergencyValve`, `UpdateDistributorSettings`, `UpdateEPBrake`, `UpdateSpringBrake`, `EPBrakeControlPowered`, `UpdateStopBrakeRelease` |
-//! | `pneumatics.cpp`: pipes | `UpdatePipePressure`, `UpdateScndPipePressure`, `GetDVc`, `GetScndDVc`, `UpdatePipeCouplers` with `hosetrains.h`: [`exchange_through_hoses`] is called once a step for a whole group of vehicles |
-//! | `pneumatics.cpp`: levers | `BrakeLevelSet`, `BrakeLevelAdd`, `Inc/DecBrakeLevelOld`, `Inc/DecLocalBrakeLevel`, the switches of the EP, spring, universal and anti-slip brakes, the releaser, the delays, the alarm chain |
-//! | `airsupply.h` | `CompressorCheck`, `CompressorSwitch`, `ChangeCompressorPreset`, the pressures of the cab in use (`SelectCab`) |
-//! | `braking.h` | the methods; what they keep is in [`state`] |
-//! | `physics/consistbraking.*`, `vehicle/dynamic/update.cpp` (`distributeInductionBraking`) | the blending of the brakes along a train: built already as `rsz_brakes::ConsistBlending`, link it as [`distribute_induction_braking`] |
+//! | [`compressor`] | `CompressorCheck`, `CompressorSwitch`, `ChangeCompressorPreset`, `AirCompressor` |
+//! | [`controls`] | what the driver works: the driver's valve, the independent brake, the releaser, the delays, the EP brake, the buttons |
+//! | [`levers`], [`load_setting`] | the hand brake and the ratios of the levers; the setting by the load |
+//! | `valves` | the valves of a step: the independent brake, the driver's valve with the lock of the pipe, the emergency brake, what the distributor is told, the EP brake of the contacts |
+//! | [`pipes`] | `UpdateBrakePressure`, `UpdatePipePressure`, `UpdateScndPipePressure` |
+//! | [`spring`] | the spring brake |
+//! | [`hoses`] | the air through the hoses along the whole train, once a step after all vehicles |
+//! | [`blending`] | the electrodynamic and the electropneumatic brakes of a train of induction motor vehicles, once a frame |
 //!
-//! Done already: [`levers`] (the ratios of the levers and the hand brake) and [`load_setting`] (the setting by the load), as
-//! the body and the start of a vehicle need them. Of the distributors, handles and pipes `rsz_brakes` has the models; what
-//! the definition gives them is in [`crate::definition::BrakeDefinition`].
+//! Of the distributors, the handles, the reservoirs and the blending `rsz_brakes` has the models; what the definition gives
+//! them is in [`crate::definition::BrakeDefinition`].
+//!
+//! A step of a vehicle takes [`compressor_check`], [`update_brake_pressure`], [`update_pipe_pressure`] and
+//! [`update_scnd_pipe_pressure`] in this order, with the circuits between them ([`crate::step`]); after all vehicles of a
+//! group [`exchange_through_hoses`]. The force of the cylinders is in [`crate::body::braking`], the sand in
+//! [`crate::body::sand`]. The horns take no air in the original, they only need some in the main pipe to sound.
 
+pub mod blending;
+pub mod compressor;
+pub mod controls;
+pub mod hoses;
 pub mod levers;
 pub mod load_setting;
+pub mod pipes;
+pub mod spring;
 pub mod state;
+mod valves;
 
-use rsz_brakes::{BrakeDelays, Reservoir};
+use rsz_brakes::Reservoir;
 use rsz_vehicle_def::fiz::HandleKind;
 
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
-use crate::types::Scope;
 use crate::unported::unported;
+pub use blending::distribute_induction_braking;
+pub use compressor::{change_compressor_preset, compressor_check, compressor_switch};
+pub use controls::{
+    alarm_chain_switch, anti_slipping_brake, anti_slipping_button, brake_delay_switch, brake_level_add,
+    brake_level_set, brake_releaser, dec_local_brake_level, ep_fuse_switch, inc_local_brake_level,
+    switch_ep_brake, universal_brake_button,
+};
+pub use hoses::{exchange_through_hoses, exchange_through_hoses_along};
+pub use pipes::{update_brake_pressure, update_pipe_pressure, update_scnd_pipe_pressure};
+pub use spring::{spring_brake_activate, spring_brake_release, spring_brake_shut_off};
 use state::{AirState, AirSupply, BrakeState, Compressor, ElectrodynamicBrake, SpringBrake, TrainPipe};
 
 /// The air and the brakes of a vehicle before it is filled (`CreateBrakeValve`, `CreateBrakeHandles`, `CreateBrakePipes`);
@@ -99,57 +119,6 @@ pub fn has_handle(definition: &VehicleDefinition) -> bool {
 }
 
 unported! {
-    steps {
-        /// The compressor with its governor. Only called with a main reservoir.
-        "pneumatics.cpp: CompressorCheck" fn compressor_check(dt: f64) -> () = ();
-        /// The distributor and the brake cylinders.
-        "pneumatics.cpp: UpdateBrakePressure" fn update_brake_pressure(dt: f64) -> () = ();
-        /// The brake pipe of this vehicle with the driver's valve, the emergency valve and the independent brake. It leaves
-        /// the exchange with its neighbours to [`exchange_through_hoses`] ([`TrainPipe::couplers_pending`]).
-        "pneumatics.cpp: UpdatePipePressure" fn update_pipe_pressure(dt: f64) -> () = ();
-        /// The main reservoir pipe of this vehicle.
-        "pneumatics.cpp: UpdateScndPipePressure" fn update_scnd_pipe_pressure(dt: f64) -> () = ();
-        /// The air which goes through the hoses of a whole group of coupled vehicles, once a step after all of them were
-        /// stepped. Called in the turn of the first of them; the others are in [`Turn::group_mut`].
-        "pneumatics.cpp: UpdatePipeCouplers" fn exchange_through_hoses(dt: f64) -> () = ();
-        /// The wheels slip: the anti-slip brake lets the pressure go. Returns whether it did.
-        "pneumatics.cpp: AntiSlippingBrake" fn anti_slipping_brake() -> bool = false;
-        /// The blending of the electrodynamic and the electropneumatic brakes of a train of induction motor vehicles, once a
-        /// frame for the vehicle driven from.
-        "update.cpp: distributeInductionBraking" fn distribute_induction_braking(dt: f64) -> () = ();
-    }
-    commands {
-        /// [`crate::VehicleCommand::BrakeLevelSet`].
-        "pneumatics.cpp: BrakeLevelSet" fn brake_level_set(position: f64);
-        /// [`crate::VehicleCommand::BrakeLevelAdd`].
-        "pneumatics.cpp: BrakeLevelAdd" fn brake_level_add(delta: f64);
-        /// [`crate::VehicleCommand::IncLocalBrakeLevel`].
-        "pneumatics.cpp: IncLocalBrakeLevel" fn inc_local_brake_level(speed: f32);
-        /// [`crate::VehicleCommand::DecLocalBrakeLevel`].
-        "pneumatics.cpp: DecLocalBrakeLevel" fn dec_local_brake_level(speed: f32);
-        /// [`crate::VehicleCommand::BrakeReleaser`].
-        "pneumatics.cpp: BrakeReleaser" fn brake_releaser(on: bool);
-        /// [`crate::VehicleCommand::BrakeDelaySwitch`].
-        "pneumatics.cpp: BrakeDelaySwitch" fn brake_delay_switch(setting: BrakeDelays);
-        /// [`crate::VehicleCommand::EpFuseSwitch`].
-        "pneumatics.cpp: EpFuseSwitch" fn ep_fuse_switch(on: bool);
-        /// [`crate::VehicleCommand::SwitchEpBrake`].
-        "pneumatics.cpp: SwitchEPBrake" fn switch_ep_brake(on: bool);
-        /// [`crate::VehicleCommand::UniversalBrakeButton`].
-        "pneumatics.cpp: UniversalBrakeButton" fn universal_brake_button(button: usize, on: bool);
-        /// [`crate::VehicleCommand::AntiSlippingButton`].
-        "pneumatics.cpp: AntiSlippingButton" fn anti_slipping_button();
-        /// [`crate::VehicleCommand::AlarmChainSwitch`].
-        "pneumatics.cpp: AlarmChainSwitch" fn alarm_chain_switch(on: bool);
-        /// [`crate::VehicleCommand::SpringBrakeActivate`].
-        "pneumatics.cpp: SpringBrakeActivate" fn spring_brake_activate(on: bool);
-        /// [`crate::VehicleCommand::SpringBrakeShutOff`].
-        "pneumatics.cpp: SpringBrakeShutOff" fn spring_brake_shut_off(on: bool);
-        /// [`crate::VehicleCommand::SpringBrakeRelease`].
-        "pneumatics.cpp: SpringBrakeRelease" fn spring_brake_release();
-        /// [`crate::VehicleCommand::CompressorSwitch`].
-        "pneumatics.cpp: CompressorSwitch" fn compressor_switch(on: bool, scope: Scope);
-        /// [`crate::VehicleCommand::ChangeCompressorPreset`].
-        "pneumatics.cpp: ChangeCompressorPreset" fn change_compressor_preset(change: i32, scope: Scope);
-    }
+    steps {}
+    commands {}
 }

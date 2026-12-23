@@ -1,0 +1,20 @@
+title An ET22 with thirty wagons of four kinds of distributors, G and P: braking in steps, released, fully, released, emergency
+duration 150
+every 25
+track friction=0.25
+vehicle pkp/et22_v3/201e name=loco cab=1 speed=70 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicles 10 pkp/408w_v2/408w_w1 name=est3g coupling=3 brake=G load=coal:55 speed=70 ready=1
+vehicles 7 pkp/413s_v1/413s name=est3al coupling=3 brake=P speed=70 ready=1
+vehicles 6 pkp/452w_v1/452w name=hbg coupling=3 brake=P speed=70 ready=1
+vehicles 5 db/rlmmp_v1/rlmmp name=ke coupling=3 brake=G speed=70 ready=1
+vehicles 2 pkp/401z_v2/401zl_1 name=empty coupling=3 brake=P speed=70 ready=1
+0 loco BrakeLevelSet bh_RP
+10 loco BrakeLevelSet bh_MB
+18 loco BrakeLevelSet 3
+24 loco BrakeLevelAdd 0.5
+32 loco BrakeLevelSet bh_FS
+38 loco BrakeLevelSet bh_RP
+70 loco BrakeLevelSet bh_FB
+90 loco BrakeLevelSet bh_NP
+100 loco BrakeLevelSet bh_RP
+130 loco BrakeLevelSet bh_EB

@@ -50,9 +50,9 @@ state! {
     pub struct FluidCircuit {
         /// Too cold.
         pub cold: bool,
-        /// Too hot.
-        pub warm: bool,
         /// Hot enough to be cooled.
+        pub warm: bool,
+        /// Too hot.
         pub hot: bool,
         /// Flows.
         pub flowing: bool,
@@ -68,8 +68,6 @@ state! {
         pub auxiliary_water: FluidCircuit,
         /// The oil.
         pub oil: FluidCircuit,
-        /// The engine.
-        pub engine: FluidCircuit,
         /// The fault flag (`PA`).
         pub fault: bool,
         /// The revolutions of the fan of the main circuit \[1/min\] (`rpmw`).
@@ -118,8 +116,8 @@ state! {
         pub torque_out: f64,
         /// The ratio of the two.
         pub torque_ratio: f64 = 1.0,
-        /// The force asked for, 0 to 1.
-        pub request: f64,
+        /// How far the lock-up clutch is in, 0 to 1 (`hydro_TC_LockupRate`).
+        pub lockup_rate: f64,
         /// The revolutions of the shaft from the engine \[1/s\].
         pub revolutions_in: f64,
         /// The revolutions of the shaft to the gearbox \[1/s\].
@@ -132,9 +130,7 @@ state! {
         pub fill: f64,
         /// Its torque \[N m\].
         pub torque: f64,
-        /// The braking asked for, 0 to 1.
-        pub request: f64,
-        /// Its revolutions \[1/s\].
+        /// Its revolutions \[1/min\].
         pub revolutions: f64,
         /// Its clutch is in.
         pub clutch: bool,
@@ -170,7 +166,7 @@ state! {
         pub set_revolutions: f64,
         /// The boost of the turbocharger, 0 to 1.
         pub boost: f64,
-        /// The power taken from the shaft \[W\].
+        /// The power the engine gives its shaft \[kW\].
         pub shaft_power: f64,
         /// The rack moved while the starter turns the engine.
         pub primed: bool,

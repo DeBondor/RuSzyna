@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/doors.cpp (AssignLoad, LoadStep, UnloadStep)
-//! What the vehicle carries. **Part E**, for `LoadingDone`, the exchange of a load asked for by the scenery.
+//! What the vehicle carries: its kind and amount, a step of its exchange, and the exchange an event of the scenery asks for
+//! ([`exchange`]). **Part E.**
 //!
-//! Done already: the kind and the amount of the load, a step of its exchange. The exchange at the stops (the doors, the
-//! passengers, the pace) is of `rsz-vehicle`, which gives the steps as commands.
+//! The exchange at the stops (the doors, the passengers, the pace) is of `rsz-vehicle`, which gives the steps as commands.
 
+pub mod exchange;
 pub mod state;
 
 use rsz_core::End;
@@ -19,6 +20,8 @@ use crate::state::VehicleState;
 use crate::types::{LoadExchange, Operation, Scope};
 use crate::unported::unported;
 use state::LoadState;
+
+pub use exchange::{exchange_by_command, loading_done};
 
 /// The name of a load which isn't one: it raises the pantographs of a vehicle as a scenery puts it down.
 const PANTOGRAPHS: &str = "pantstate";
@@ -127,10 +130,6 @@ pub(crate) fn exchange_step(
 }
 
 unported! {
-    steps {
-        /// The exchange of the load a command of the control cable asked for, by the pace \[units/s\]: loading above 0. Returns
-        /// whether it is over.
-        "doors.cpp: LoadingDone" fn loading_done(pace: f64, name: &str) -> bool = true;
-    }
+    steps {}
     commands {}
 }

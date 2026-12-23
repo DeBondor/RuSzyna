@@ -1,26 +1,40 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/dieselelectricmaincircuit.h, physics/components/dieselelectriccircuits.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/dieselelectricmaincircuit.h, physics/components/dieselelectriccircuits.cpp, physics/components/groupedmotors/groupedmaincircuit.h, physics/components/groupedmotors/groupedmaincircuit.cpp
 //! The main circuits of the diesel-electric locomotives which are modelled by their own parts.
 //!
-//! The definition has one of four, [`rsz_vehicle_def::fiz::Circuit`]; the state here is of the same one. In the original
-//! `DieselElectricMainCircuit` is their common interface. **Colleague A** writes each model in its file: a function
-//! `update(&definition, &mut state, &CircuitInputs)` and the values the vehicle asks for in [`CircuitOutputs`].
+//! The definition has one of four, [`rsz_vehicle_def::fiz::Circuit`]; the state here is of the same one. [`update`] is a step
+//! of it by what the vehicle gives ([`CircuitInputs`], [`EngineView`]); [`CircuitView`] answers what the vehicle asks its
+//! circuit for, the virtual functions of `DieselElectricMainCircuit` in the original.
 //!
 //! | File | C++ |
 //! |---|---|
-//! | [`grouped`] | `groupedmotors/`: the motors in groups on one generator, shared by three of the models |
-//! | [`exciter`] | `sm41/`: the generator with an exciter and a regulator of carbon piles |
-//! | [`compound`] | `st43/`: the compound generator with a regulator |
+//! | [`grouped`], [`groups`], `balance` | `groupedmotors/`: the motors in groups on one generator, shared by three of the models |
+//! | [`exciter`], [`excitation`], [`shunting`] | `sm41/`: the generator with an exciter and a regulator of carbon piles |
+//! | [`compound`], [`generator`] | `st43/`: the compound generator with a regulator |
 //! | [`alternator`] | `sp32/`: the alternator with a rectifier |
-//! | [`selective`] | `st44/`: the selective excitation |
+//! | [`selective`], [`branches`] | `st44/`: the selective excitation, a branch for each motor |
 
 pub mod alternator;
+mod balance;
+pub mod branches;
 pub mod compound;
+pub mod excitation;
 pub mod exciter;
+pub mod generator;
 pub mod grouped;
+pub mod groups;
 pub mod selective;
+pub mod shunting;
+mod view;
 
+use rsz_vehicle_def::fiz::Circuit;
 use serde::{Deserialize, Serialize};
+
+use crate::definition::VehicleDefinition;
+use crate::diesel::governor::EngineMap;
+use crate::diesel::state::GovernorState;
+
+pub use view::CircuitView;
 
 /// The most motors of a circuit (`DieselElectricMainCircuit::maxMotors`).
 pub const MAX_MOTORS: usize = 8;
@@ -42,8 +56,7 @@ pub enum CircuitState {
 
 impl CircuitState {
     /// The state a new vehicle has, of the circuit of its definition.
-    pub fn new(circuit: &rsz_vehicle_def::fiz::Circuit) -> Self {
-        use rsz_vehicle_def::fiz::Circuit;
+    pub fn new(circuit: &Circuit) -> Self {
         match circuit {
             Circuit::Exciter(_) => Self::Exciter(Box::default()),
             Circuit::Compound(_) => Self::Compound(Box::default()),
@@ -98,27 +111,79 @@ pub struct CircuitInputs {
     pub stage: i32,
 }
 
-/// What the vehicle takes from its circuit after a step.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct CircuitOutputs {
-    /// The current of the generator \[A\] (`Current`).
-    pub current: f64,
-    /// The voltage of the generator \[V\] (`Voltage`).
-    pub voltage: f64,
-    /// The greatest current of a motor \[A\] (`GreatestMotorCurrent`).
-    pub greatest_motor_current: f64,
-    /// The moment of each motor \[N m\], in the direction it drives in (`MotorMoment`).
-    pub motor_moments: [f64; MAX_MOTORS],
-    /// The power taken from the shaft of the engine \[W\] (`ShaftPower`).
-    pub shaft_power: f64,
-    /// The power of the exciter \[W\] (`ExciterPower`).
-    pub exciter_power: f64,
-    /// The stage of field shunting (`Stage`).
-    pub stage: i32,
-    /// A protection holds the engine without load (`IsIdleForced`).
-    pub idle_forced: bool,
-    /// The engine is held at its idle revolutions (`IsEngineHeldIdling`).
-    pub engine_held_idling: bool,
-    /// An overcurrent relay tripped (`IsOvercurrentTripped`).
-    pub overcurrent_tripped: bool,
+/// The engine as its circuit sees it.
+#[derive(Clone, Copy, Debug)]
+pub struct EngineView<'a> {
+    /// What the engine gives at a rack and revolutions.
+    pub map: EngineMap<'a>,
+    /// Its governor now.
+    pub governor: &'a GovernorState,
+    /// The revolutions of the engine at each position of the controller, from 0 to the last \[1/min\] (`WWList:`).
+    pub position_revolutions: &'a [f64],
+}
+
+/// A step of the circuit of a vehicle by what the vehicle gives. A state which isn't of the circuit of the definition stays
+/// as it is.
+pub fn update(
+    definition: &VehicleDefinition,
+    state: &mut CircuitState,
+    input: &CircuitInputs,
+    engine: &EngineView<'_>,
+) {
+    let Some(circuit) = &definition.fiz.diesel_electric.circuit else {
+        return;
+    };
+    match (circuit, state) {
+        (Circuit::Exciter(config), CircuitState::Exciter(state)) => state.update(config, input),
+        (Circuit::Compound(config), CircuitState::Compound(state)) => state.update(config, input, engine),
+        (Circuit::Alternator(config), CircuitState::Alternator(state)) => state.update(config, input, engine),
+        (Circuit::Selective(config), CircuitState::Selective(state)) => {
+            state.update(config, selective_motors(definition), input, engine);
+        }
+        _ => {}
+    }
+}
+
+/// The motors of the circuit with a branch for each: one on every wheelset, powered or not.
+fn selective_motors(definition: &VehicleDefinition) -> usize {
+    usize::try_from(definition.fiz.wheels.axles).unwrap_or(0).min(MAX_MOTORS)
+}
+
+#[cfg(test)]
+pub(crate) mod testing {
+    //! The definitions the original proposes for its locomotives, read from its sources: `RSZ_CPP_DIR`.
+
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use rsz_text::{Diagnostics, FileBytes, Files};
+    use rsz_vehicle_def::fiz::read_fiz;
+
+    use crate::definition::VehicleDefinition;
+
+    struct Disk(PathBuf);
+
+    impl Files for Disk {
+        fn open(&self, path: &str) -> std::io::Result<FileBytes> {
+            std::fs::read(self.0.join(path)).map(FileBytes::new)
+        }
+    }
+
+    /// A definition below `docs`; none without the sources.
+    pub fn proposed(folder: &str, name: &str) -> Option<Arc<VehicleDefinition>> {
+        let sources = std::env::var_os("RSZ_CPP_DIR").map(PathBuf::from).filter(|path| path.is_dir())?;
+        let faults = Diagnostics::default();
+        let fiz = read_fiz(&Disk(sources), &format!("docs/{folder}/"), &format!("{name}.fiz"), &faults)
+            .expect("the definition of the original");
+        Some(VehicleDefinition::new(name, fiz).expect("a whole definition"))
+    }
+
+    /// The comparison of doctest's `Approx`: relative to the larger of the values, and to 1.
+    #[track_caller]
+    pub fn approx(actual: f64, expected: f64, epsilon: f64) {
+        assert!(
+            (actual - expected).abs() < epsilon * (1.0 + actual.abs().max(expected.abs())),
+            "{actual} is not {expected} within {epsilon}"
+        );
+    }
 }

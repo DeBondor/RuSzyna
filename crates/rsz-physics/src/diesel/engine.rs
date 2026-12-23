@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/diesel.cpp (dizel_StartupCheck, dizel_Update, dizel_fillcheck, dizel_DigitalFill, dizel_GovernorFill, dizel_GovernorRevolutions, DieselFuelRate, DieselElectricFuel), physics/components/drive.cpp (UpdateEngineRevolutions)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/diesel.cpp (dizel_StartupCheck, dizel_Update, dizel_fillcheck, dizel_DigitalFill, dizel_GovernorFill, dizel_GovernorRevolutions, DieselFuelRate, DieselElectricFuel, DieselEngineTractionForce), physics/components/drive.cpp (UpdateEngineRevolutions)
 //! A diesel engine in the step: its start and stop, its pumps, the fill its governor gives, the fuel it burns.
 
 use rsz_vehicle_def::fiz::{EimController, EngineKind, Start};
 
 use super::governor::EngineMap;
 use super::numbers::{clamp, interpolate, max, min};
-use super::{Transmission, gearbox, guard, heat, momentum, pumps, revolutions, rows};
+use super::{Transmission, gearbox, guard, heat, momentum, pumps, retarder, revolutions, rows};
 use crate::controllers::positions;
 use crate::controllers::rows::{motor, resistors};
 use crate::definition::VehicleDefinition;
@@ -71,6 +71,25 @@ pub fn update_engine_revolutions(turn: &mut Turn<'_, '_>, dt: f64) -> Transmissi
             Transmission::default()
         }
     }
+}
+
+/// The tractive force of an engine which drives the wheels, by the moment it gives its gearbox
+/// (`DieselEngineTractionForce`).
+pub fn engine_traction_force(turn: &mut Turn<'_, '_>, dt: f64, transmission: Transmission) {
+    let own = turn.own();
+    let (definition, state) = (own.definition, own.state);
+    let gear = &definition.fiz.engine.transmission;
+    let mut moment = transmission.moment * transmission.ratio * gear.efficiency;
+    if let Some(retarder) = retarder::at(definition, 0) {
+        // behind the gears it turns with the wheels
+        let shaft = state.body.wheels.revolutions * gear.ratio;
+        moment -= retarder::moment(definition, retarder, state, shaft, dt) * gear.ratio * gear.efficiency;
+    }
+    let axles = f64::from(state.controllers.disconnector.powered_axles.max(1));
+    let traction = &mut state.traction;
+    traction.wheel_moment = moment;
+    traction.wheel_force = moment * 2.0 / definition.wheel_diameter() / axles;
+    traction.force = traction.wheel_force * axles * f64::from(state.controllers.direction_absolute);
 }
 
 /// How far the vehicles go which stop with this one: those which were started with it (`MainSwitchRange`).

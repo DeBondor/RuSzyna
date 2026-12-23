@@ -1,0 +1,32 @@
+title Every kind of distributor there is in one train, behind a locomotive with an LSt: service, release, the releaser, full service
+duration 110
+every 20
+track friction=0.22
+vehicle pkp/303e_v1/303e name=lst cab=1 speed=60 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicle pkp/impuls_v1/31we-b_kmal name=ested coupling=3 speed=60 ready=1
+vehicle pkp/ed72_v1/5bs-ra name=ep2 coupling=3 speed=60 ready=1
+vehicle pkp/ew58_v1/ew58-sa name=ep1 coupling=3 speed=60 ready=1
+vehicle pkp/en57_v1/6bai name=k coupling=3 speed=60 ready=1
+vehicle pkp/el204_v1/el204 name=w coupling=3 speed=60 ready=1
+vehicle db/rlmmp_v1/rlmmp name=ke coupling=3 brake=P speed=60 ready=1
+vehicle bdz/eaos_vrz-99_v1/eaos_vrz-99 name=est3 coupling=3 brake=P speed=60 ready=1
+vehicle pkp/110a_v2/110ac_socjalny name=est4 coupling=3 brake=R speed=60 ready=1
+vehicle pkp/14xa_v1/141a_etap_i_fps name=est4hbg coupling=3 brake=R speed=60 ready=1
+vehicle pkp/111arow_v1/111arow_v name=est4s216 coupling=3 brake=R speed=60 ready=1
+vehicle pkp/413s_v1/413s name=est3al2 coupling=3 brake=P speed=60 ready=1
+vehicle db/sgmmns_v1/sgmmns190_aae name=est3al2hbg coupling=3 brake=P speed=60 ready=1
+vehicle pkp/sn61_v2/sn61 name=est3d coupling=3 speed=60 ready=1
+vehicle cd/810_v2/810 name=est3pzz coupling=3 speed=60 ready=1
+0 lst BrakeLevelSet bh_RP
+8 lst BrakeLevelSet 2
+16 lst BrakeLevelSet 4
+26 lst BrakeLevelSet bh_RP
+50 est3 AlarmChainSwitch on
+56 est3 AlarmChainSwitch off
+56 lst BrakeLevelSet bh_FS
+60 lst BrakeLevelSet bh_RP
+80 est4 BrakeReleaser 1
+84 est4 BrakeReleaser 0
+86 lst BrakeLevelSet bh_FB
+96 * BrakeReleaser 1
+100 * BrakeReleaser 0

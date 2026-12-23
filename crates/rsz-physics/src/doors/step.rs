@@ -432,7 +432,7 @@ mod tests {
         #[test]
         fn a_door_stays_within_its_range(
             requests in proptest::collection::vec((any::<[bool; 6]>(), 0.0..200.0_f64, 0.0..0.5_f64), 1..200),
-            kind in 0..4,
+            kind in 0_usize..4,
             flags in any::<[bool; 6]>(),
         ) {
             let config = Doors {

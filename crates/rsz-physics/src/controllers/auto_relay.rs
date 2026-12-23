@@ -231,7 +231,7 @@ fn main_down(turn: &mut Turn<'_, '_>) -> bool {
 }
 
 /// The line contactors close at the first position, or, open, the camshaft runs back to 0 (`AutoRelayLineContactorsStep`).
-fn line_contactors_step(turn: &mut Turn<'_, '_>, connectors_off: bool) -> bool {
+pub(super) fn line_contactors_step(turn: &mut Turn<'_, '_>, connectors_off: bool) -> bool {
     let definition = turn.definition();
     let state = turn.state();
     let power = positions::power_position(definition, state);

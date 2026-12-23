@@ -40,6 +40,11 @@ state! {
         pub on: bool,
         /// Switched on.
         pub allowed: bool,
+        /// The voltage of the generator of the heating, below 0 for an engine turning backwards \[V\]
+        /// (`HeatingPowerSource.EngineGenerator.voltage`).
+        pub generator_voltage: f64,
+        /// Its revolutions \[1/s\] (`HeatingPowerSource.EngineGenerator.revolutions`).
+        pub generator_revolutions: f64,
     }
 
     /// The converter (`PowerConverter`).

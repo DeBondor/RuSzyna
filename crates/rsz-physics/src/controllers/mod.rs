@@ -2,24 +2,53 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/controllers.cpp, physics/components/motordisconnector.h
 //! The master controller, the reverser, the integrated controller and the speed control. **Part B.**
 //!
-//! What is to be ported into this directory:
-//!
-//! | C++ | what |
+//! | module | what it does |
 //! | --- | --- |
-//! | `controllers.cpp` | `IncMainCtrl`, `DecMainCtrl` and what they call, `IncScndCtrl`, `DecScndCtrl`; the automatic start (`AutoRelay*`, `Camshaft*`, `MotorConnectorsCheck`, `LineContactorsInterlockReleased`); the integrated controller (`CheckEIMIC`, `EIMIC*`); the speed control (`CheckSpeedCtrl`, `SpeedCtrl*`) |
-//! | `vehicle/fieldshunting.*` | the steps of the field shunting by the current, for the driver of the program; a separate file |
-//! | `motordisconnector.h` | the powered axles on a part of the motors; what it keeps is in [`state`] |
-//!
-//! Done already, in [`positions`]: what a position of a controller means, which everybody asks.
+//! | [`positions`] | what a position of a controller means, which everybody asks |
+//! | [`rows`] | the rows of the tables of the definition by a position |
+//! | [`main`], [`second`] | the notches of the two controllers, by the kind of the engine; the switch of the automatic start |
+//! | [`auto_relay`], [`connectors`] | the start of series motors: the line contactors, the camshaft, the field shunting |
+//! | [`integrated`], [`universal_steps`] | the controller with one lever for the drive and the brake |
+//! | [`speed_control`] | the speed control with its regulator |
+//! | [`field_shunting`] | who shunts the field of a diesel-electric |
+//! | [`disconnector`] | a diesel-electric on a part of its motors |
 
+pub mod auto_relay;
+#[cfg(test)]
+mod characterisation;
+pub mod connectors;
+pub mod disconnector;
+pub mod field_shunting;
+pub mod integrated;
+pub mod main;
+#[cfg(test)]
+pub(crate) mod originals;
 pub mod positions;
+pub mod rows;
+pub mod second;
+pub mod speed_control;
 pub mod state;
+#[cfg(test)]
+mod tests;
+pub mod universal_steps;
 
 use rsz_vehicle_def::fiz::AutoRelay;
 
 use crate::definition::VehicleDefinition;
-use crate::unported::unported;
 use state::{ControllerState, MotorDisconnector, SpeedControlState};
+
+pub use auto_relay::auto_relay_check;
+pub use connectors::motor_connectors_check;
+pub use integrated::check_eimic;
+pub use main::{dec_main_ctrl, inc_main_ctrl};
+pub use second::{auto_relay_switch, dec_scnd_ctrl, inc_scnd_ctrl};
+pub use speed_control::{
+    check_speed_ctrl, speed_ctrl_button, speed_ctrl_dec, speed_ctrl_inc, speed_ctrl_power_dec,
+    speed_ctrl_power_inc, speed_ctrl_switch,
+};
+
+/// The parts of the controllers which aren't written yet: none.
+pub const UNPORTED: &[&str] = &[];
 
 /// The controllers of a vehicle as it is put down: the master controller where it gives no power.
 pub(crate) fn initial(definition: &VehicleDefinition) -> ControllerState {
@@ -27,6 +56,7 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> ControllerState {
     ControllerState {
         main: positions::no_power(definition),
         auto_relay: control.auto_relay == AutoRelay::Always,
+        shunt_mode_allowed: definition.fiz.engine.shunt_mode,
         speed_control: SpeedControlState {
             manual_override: control.speed_control.manual_override,
             brake_intervention: control.speed_control.brake_intervention,
@@ -37,43 +67,5 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> ControllerState {
             powered_axles: definition.fiz.wheels.powered_axles,
         },
         ..ControllerState::default()
-    }
-}
-
-unported! {
-    steps {
-        /// The automatic start of series motors in the step. Returns whether a relay clicked.
-        "controllers.cpp: AutoRelayCheck" fn auto_relay_check() -> bool = false;
-        /// The line contactors of the vehicles without an automatic start.
-        "controllers.cpp: MotorConnectorsCheck" fn motor_connectors_check() -> bool = false;
-        /// What the integrated controller asks for, into [`state::IntegratedController::demand`]. Called for the driven
-        /// vehicle of a train, once a frame.
-        "controllers.cpp: CheckEIMIC" fn check_eimic(dt: f64) -> () = ();
-        /// What the speed control lets the integrated controller ask for, into [`SpeedControlState::limit`].
-        "controllers.cpp: CheckSpeedCtrl" fn check_speed_ctrl(dt: f64) -> () = ();
-    }
-    commands {
-        /// [`crate::VehicleCommand::IncMainCtrl`].
-        "controllers.cpp: IncMainCtrl" fn inc_main_ctrl(speed: i32);
-        /// [`crate::VehicleCommand::DecMainCtrl`].
-        "controllers.cpp: DecMainCtrl" fn dec_main_ctrl(speed: i32);
-        /// [`crate::VehicleCommand::IncScndCtrl`].
-        "controllers.cpp: IncScndCtrl" fn inc_scnd_ctrl(speed: i32);
-        /// [`crate::VehicleCommand::DecScndCtrl`].
-        "controllers.cpp: DecScndCtrl" fn dec_scnd_ctrl(speed: i32);
-        /// [`crate::VehicleCommand::AutoRelaySwitch`].
-        "controllers.cpp: AutoRelaySwitch" fn auto_relay_switch(on: bool);
-        /// [`crate::VehicleCommand::SpeedCtrlSwitch`].
-        "controllers.cpp: SpeedCtrlSwitch" fn speed_ctrl_switch(on: bool);
-        /// [`crate::VehicleCommand::SpeedCtrlButton`].
-        "controllers.cpp: SpeedCtrlButton" fn speed_ctrl_button(button: usize);
-        /// [`crate::VehicleCommand::SpeedCtrlInc`].
-        "controllers.cpp: SpeedCtrlInc" fn speed_ctrl_inc();
-        /// [`crate::VehicleCommand::SpeedCtrlDec`].
-        "controllers.cpp: SpeedCtrlDec" fn speed_ctrl_dec();
-        /// [`crate::VehicleCommand::SpeedCtrlPowerInc`].
-        "controllers.cpp: SpeedCtrlPowerInc" fn speed_ctrl_power_inc();
-        /// [`crate::VehicleCommand::SpeedCtrlPowerDec`].
-        "controllers.cpp: SpeedCtrlPowerDec" fn speed_ctrl_power_dec();
     }
 }
