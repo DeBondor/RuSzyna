@@ -4,8 +4,8 @@
 use super::directory::{Directory, LookupError};
 use super::line::{self, Line};
 use super::*;
-use crate::client::{ClientConfig, ClientOutput, ClientSession, Ended};
 use crate::channel::ChannelRule;
+use crate::client::{ClientConfig, ClientOutput, ClientSession, Ended};
 use crate::code::Invitation;
 use crate::motion::Playout;
 use crate::wire::MAX_HOST_MESSAGE;

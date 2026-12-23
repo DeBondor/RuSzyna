@@ -177,9 +177,7 @@ impl HostSession {
             WorldChange::Switch { .. } => Permission::Switches,
             WorldChange::Signal { .. } => Permission::Signals,
             WorldChange::MemCell { .. } => Permission::Events,
-            WorldChange::Event {
-                event, activator, ..
-            } => {
+            WorldChange::Event { event, activator, .. } => {
                 // what the own train sets off as it goes: a train which has just turned up from nowhere sets off nothing
                 if activator.is_some()
                     && self
@@ -314,7 +312,10 @@ impl HostSession {
         };
         let other = with.other;
         let is_free = |at: VehicleId, end| self.fleet.get(at).is_some_and(|known| known.ends[end].is_none());
-        if self.simulator(vehicle) != player || !self.are_near(vehicle, other) || !is_free(other, with.other_end) {
+        if self.simulator(vehicle) != player
+            || !self.are_near(vehicle, other)
+            || !is_free(other, with.other_end)
+        {
             return;
         }
         match self.crew.driver(&self.fleet, other).map(|seat| seat.player) {

@@ -49,7 +49,10 @@ fn act(play: &mut Play, rng: &mut Rng, step: u32, started: &[usize]) {
         let player = *index as u32;
         // drivers stand in their cabs, the others walk about in the trains or beside the line
         let (frame, x) = if is_driver(*index) {
-            (Frame::Vehicle(VehicleId(player * VEHICLES)), 0.5 * (t * 0.3).sin())
+            (
+                Frame::Vehicle(VehicleId(player * VEHICLES)),
+                0.5 * (t * 0.3).sin(),
+            )
         } else if player.is_multiple_of(2) {
             let vehicle = (player % TRAINS) * VEHICLES + 3;
             (Frame::Vehicle(VehicleId(vehicle)), 8.0 * (t * 0.2).sin())
@@ -177,8 +180,10 @@ fn crowd(spacing: f64, seconds: u32) -> Measured {
         play.step();
         step += 1;
     }
-    let traffic = |play: &Play| -> Vec<(usize, usize)> { (0..PLAYERS).map(|index| play.net.traffic(index)).collect() };
-    let packets = |play: &Play| -> Vec<(usize, usize)> { (0..PLAYERS).map(|index| play.net.packets(index)).collect() };
+    let traffic =
+        |play: &Play| -> Vec<(usize, usize)> { (0..PLAYERS).map(|index| play.net.traffic(index)).collect() };
+    let packets =
+        |play: &Play| -> Vec<(usize, usize)> { (0..PLAYERS).map(|index| play.net.packets(index)).collect() };
     let (bytes, count) = (traffic(&play), packets(&play));
     let (mut errors, mut walkers) = (Vec::new(), 0.0_f64);
     for _ in 0..seconds * 100 {
@@ -220,7 +225,12 @@ fn crowd(spacing: f64, seconds: u32) -> Measured {
     };
     errors.sort_by(f64::total_cmp);
     let middle = |part: f64| errors[((errors.len() - 1) as f64 * part) as usize];
-    println!("trains wrong by {:.3} m, 95 %: {:.3}, worst {:.3}; a walker by {walkers:.2} m", middle(0.5), middle(0.95), middle(1.0));
+    println!(
+        "trains wrong by {:.3} m, 95 %: {:.3}, worst {:.3}; a walker by {walkers:.2} m",
+        middle(0.5),
+        middle(0.95),
+        middle(1.0)
+    );
     // the clocks differ by half of the jitter, 15 ms at 25 m/s
     assert!(middle(0.95) < 1.0 && middle(1.0) < 2.0);
     assert!(walkers < 1.5, "{walkers}");
@@ -244,21 +254,33 @@ fn crowd(spacing: f64, seconds: u32) -> Measured {
         assert_eq!(state(game), right);
         assert_eq!(game.switches, play.host.switches);
         assert!(game.notes == play.host.notes, "{index}");
-        assert!(game.shown.clone().into_iter().eq(newest.iter().cloned()), "{index}");
+        assert!(
+            game.shown.clone().into_iter().eq(newest.iter().cloned()),
+            "{index}"
+        );
     }
     // nobody was taken for silent
-    let falters = play
-        .host_log
-        .iter()
-        .any(|event| matches!(event, HostEvent::PlayerFalters { .. } | HostEvent::PlayerLost { .. }));
+    let falters = play.host_log.iter().any(|event| {
+        matches!(
+            event,
+            HostEvent::PlayerFalters { .. } | HostEvent::PlayerLost { .. }
+        )
+    });
     assert!(!falters);
     measured
 }
 
 fn tell(measured: &Measured) {
     for (index, (down, up)) in measured.down.iter().zip(&measured.up).enumerate() {
-        let who = if is_driver(index) { "drives" } else { "rides or walks" };
-        println!("player {:2} ({who}): {down:5.1} KiB/s to them, {up:4.1} from them", index + 1);
+        let who = if is_driver(index) {
+            "drives"
+        } else {
+            "rides or walks"
+        };
+        println!(
+            "player {:2} ({who}): {down:5.1} KiB/s to them, {up:4.1} from them",
+            index + 1
+        );
     }
     println!(
         "from the host {:.0} KiB/s, to it {:.0}",
@@ -272,7 +294,11 @@ fn tell(measured: &Measured) {
 fn sixteen_players_on_a_line() {
     let measured = crowd(3000.0, 20);
     tell(&measured);
-    assert!(measured.down.iter().all(|rate| *rate < 30.0), "{:?}", measured.down);
+    assert!(
+        measured.down.iter().all(|rate| *rate < 30.0),
+        "{:?}",
+        measured.down
+    );
     assert!(measured.up.iter().all(|rate| *rate < 10.0), "{:?}", measured.up);
 }
 
@@ -282,6 +308,10 @@ fn sixteen_players_in_one_station() {
     let measured = crowd(60.0, 20);
     tell(&measured);
     // the limit is 40, and that of the host 512 for all of them together
-    assert!(measured.down.iter().all(|rate| *rate < 41.0), "{:?}", measured.down);
+    assert!(
+        measured.down.iter().all(|rate| *rate < 41.0),
+        "{:?}",
+        measured.down
+    );
     assert!(measured.up.iter().all(|rate| *rate < 10.0), "{:?}", measured.up);
 }

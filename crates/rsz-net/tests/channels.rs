@@ -30,13 +30,16 @@ fn everybody_has_the_same_weather() {
     play.session(one)
         .change(WorldChange::Weather(preset(Some(Kind::Blizzard), 5.0)));
     play.run(1.0);
-    assert!(play.last(one, |event| match event {
-        ClientEvent::OrderRefused {
-            why: OrderRefusal::NotAllowed,
-            ..
-        } => Some(()),
-        _ => None,
-    }).is_some());
+    assert!(
+        play.last(one, |event| match event {
+            ClientEvent::OrderRefused {
+                why: OrderRefusal::NotAllowed,
+                ..
+            } => Some(()),
+            _ => None,
+        })
+        .is_some()
+    );
     let first = play.player(one);
     play.net.host.set_role(first, Role::Moderator);
     play.run(0.5);
@@ -177,7 +180,11 @@ fn the_newest_of_the_cars_is_enough() {
     for step in 0..1500_u32 {
         for key in 0..50 {
             let place = DVec3::new(f64::from(key) * 60.0, 0.0, 0.0);
-            assert!(play.net.host.show(ChannelId::TRAFFIC, key, Some(place), car(step, key)));
+            assert!(
+                play.net
+                    .host
+                    .show(ChannelId::TRAFFIC, key, Some(place), car(step, key))
+            );
         }
         if step == 700 {
             (0..10).for_each(|key| play.net.host.hide(ChannelId::TRAFFIC, 40 + key));
@@ -281,7 +288,9 @@ fn a_state_goes_on_where_the_line_broke() {
     play.run(0.5);
     assert!(play.net.host.answer_join(1, true));
     assert!(play.run_until(20.0, |play| {
-        play.session(one).progress().is_some_and(|progress| progress.share() > 0.6)
+        play.session(one)
+            .progress()
+            .is_some_and(|progress| progress.share() > 0.6)
     }));
     let before = play.net.traffic(one).0;
     assert!((1_100_000..1_600_000).contains(&before), "{before}");

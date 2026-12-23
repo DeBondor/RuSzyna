@@ -26,7 +26,8 @@ impl HostSession {
     /// A train simulated here has run into one of another machine. True: it counts, and what `felt` says may be done to the own train;
     /// `HostEvent::Struck` tells the rest. False: it's a contact which is known already, or trains don't collide here.
     pub fn report_contact(&mut self, contact: Contact) -> bool {
-        let is_own = self.simulator(contact.ends.vehicle) == HOST && self.simulator(contact.ends.other) != HOST;
+        let is_own =
+            self.simulator(contact.ends.vehicle) == HOST && self.simulator(contact.ends.other) != HOST;
         is_own && contact.check().is_ok() && self.open_case(HOST, contact)
     }
 
@@ -84,11 +85,7 @@ impl HostSession {
             since: self.now,
             other_felt: None,
         });
-        self.events.add(HostEvent::Contact {
-            number,
-            by,
-            contact,
-        });
+        self.events.add(HostEvent::Contact { number, by, contact });
         true
     }
 

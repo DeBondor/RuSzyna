@@ -63,7 +63,7 @@ impl Ear {
     fn purity(&self, hertz: f32) -> f32 {
         // in pieces, as a gap shifts the phase
         let (mut best, mut all) = (0.0, 0.0);
-        for piece in self.sound.chunks_exact(4800) {
+        for piece in self.sound.as_chunks::<4800>().0 {
             let (mut a, mut b) = (0.0, 0.0);
             for (i, sample) in piece.iter().enumerate() {
                 let (sin, cos) = (TAU * hertz * i as f32 / RATE as f32).sin_cos();
@@ -131,7 +131,7 @@ fn speak(play: &mut Play, way: VoiceWay, listeners: usize) -> Vec<Ear> {
                 })
                 .unwrap();
         }
-        while let Some(voice) = talker.next() {
+        while let Some(voice) = talker.next_voice() {
             play.session(0).speak(voice);
         }
         play.step();
@@ -183,7 +183,11 @@ fn a_voice_reaches_those_who_should_hear_it() {
         let ears = speak(&mut play, way, 3);
         for (ear, hears) in ears.iter().zip(hears) {
             let seconds = ear.sound.len() as f32 / RATE as f32;
-            println!("{way:?}: {seconds:.2} s, {} missing, {:.2}", ear.missing, ear.purity(440.0));
+            println!(
+                "{way:?}: {seconds:.2} s, {} missing, {:.2}",
+                ear.missing,
+                ear.purity(440.0)
+            );
             if hears {
                 assert!((1.7..2.2).contains(&seconds), "{way:?} {seconds}");
                 assert!(ear.purity(440.0) > 0.7, "{way:?} {}", ear.purity(440.0));
@@ -203,4 +207,3 @@ fn a_voice_reaches_those_who_should_hear_it() {
     let ears = speak(&mut play, VoiceWay::Near, 2);
     assert!(ears.iter().all(|ear| ear.sound.is_empty()));
 }
-

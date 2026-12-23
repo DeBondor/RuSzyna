@@ -430,9 +430,7 @@ impl Play {
                         None => game.shown.remove(&(*channel, *key)),
                     };
                 }
-                ClientEvent::Note { channel, data } => {
-                    game.notes.entry(*channel).or_default().extend(data)
-                }
+                ClientEvent::Note { channel, data } => game.notes.entry(*channel).or_default().extend(data),
                 ClientEvent::Struck { own: Some(own), .. } => push(game, own, session.fleet()),
                 ClientEvent::ConnectionLost => game.vehicles.clear(),
                 ClientEvent::TrainGranted {

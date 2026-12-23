@@ -133,9 +133,8 @@ pub(crate) struct Contacts {
 struct Recent {
     ends: Ends,
     at: f64,
-    /// The verdict, once it's there.
+    /// The verdict is there.
     settled: bool,
-    felt: f64,
 }
 
 impl Contacts {
@@ -160,27 +159,22 @@ impl Contacts {
             ends: contact.ends,
             at: now,
             settled: false,
-            felt: contact.felt,
         });
         true
     }
 
-    /// The verdict is there. Gives what the own machine has done already.
-    pub fn settle(&mut self, ends: Ends, now: f64, round_trip: f64) -> f64 {
+    /// The verdict is there.
+    pub fn settle(&mut self, ends: Ends, now: f64, round_trip: f64) {
         if let Some(known) = self.find(ends, now, round_trip) {
             known.settled = true;
             known.at = now;
-            return std::mem::take(&mut known.felt);
-        }
-        if self.recent.len() < Self::MOST {
+        } else if self.recent.len() < Self::MOST {
             self.recent.push(Recent {
                 ends,
                 at: now,
                 settled: true,
-                felt: 0.0,
             });
         }
-        0.0
     }
 }
 
@@ -221,8 +215,8 @@ mod tests {
         assert!(!contacts.noticed(&contact(1, 2), 0.1, 0.3));
         // told from the other side it's the same one
         let turned = contact(1, 2).ends.turned();
-        assert_eq!(contacts.settle(turned, 0.3, 0.3), 1000.0);
-        assert_eq!(contacts.settle(turned, 0.4, 0.3), 0.0);
+        contacts.settle(turned, 0.4, 0.3);
+        assert_eq!(contacts.recent.len(), 1);
         assert!(!contacts.noticed(&contact(1, 2), 1.0, 0.3));
         assert!(contacts.noticed(&contact(1, 2), 1.3, 0.3));
         // others at the same moment

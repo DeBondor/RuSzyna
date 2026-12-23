@@ -112,10 +112,8 @@ impl Talker {
     /// How things stand in this frame. `now`: s, never going back.
     pub fn update(&mut self, conditions: TalkConditions, now: f64) {
         self.now = now;
-        self.wants_microphone = self.held
-            && self.state != TalkState::TooLong
-            && conditions.allowed
-            && conditions.way.is_some();
+        self.wants_microphone =
+            self.held && self.state != TalkState::TooLong && conditions.allowed && conditions.way.is_some();
         let was_sending = self.state == TalkState::Sending;
         self.go_to(self.decide(conditions));
         if self.state != TalkState::Sending {
@@ -216,7 +214,7 @@ impl Talker {
     }
 
     /// The next frame to be sent: `ClientSession::speak()`, `HostSession::speak()`.
-    pub fn next(&mut self) -> Option<Voice> {
+    pub fn next_voice(&mut self) -> Option<Voice> {
         self.out.pop_front()
     }
 }
@@ -245,7 +243,7 @@ mod tests {
 
     /// The talk, the number and whether it's the last one of all which goes out.
     fn out(talker: &mut Talker) -> Vec<(u16, u16, bool)> {
-        std::iter::from_fn(|| talker.next())
+        std::iter::from_fn(|| talker.next_voice())
             .map(|voice| {
                 assert_eq!(voice.last, voice.data.is_empty());
                 (voice.talk, voice.number, voice.last)
@@ -342,7 +340,7 @@ mod tests {
         talker.frame(&[1]);
         talker.update(ready(VoiceWay::Radio { channel: 4 }), 1.0);
         talker.frame(&[1]);
-        let voices: Vec<Voice> = std::iter::from_fn(|| talker.next()).collect();
+        let voices: Vec<Voice> = std::iter::from_fn(|| talker.next_voice()).collect();
         assert_eq!(voices.len(), 3);
         assert!(voices[1].last && voices[1].way == RADIO);
         assert_eq!(voices[2].way, VoiceWay::Radio { channel: 4 });

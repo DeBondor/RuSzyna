@@ -508,9 +508,7 @@ mod tests {
             ..Setup::default()
         };
         assert!(WeatherNews::Setup(Box::new(setup)).check().is_err());
-        assert!(
-            told(1, u64::MAX, Command::Full(true)).check().is_err()
-        );
+        assert!(told(1, u64::MAX, Command::Full(true)).check().is_err());
     }
 
     proptest! {

@@ -361,7 +361,10 @@ impl HostSession {
                     self.send(conn, HostMessage::StateOffer(message.clone()));
                 }
             } else {
-                tracing::error!(bytes = state.size(), "the state of the world is too large to be sent");
+                tracing::error!(
+                    bytes = state.size(),
+                    "the state of the world is too large to be sent"
+                );
                 self.refuse(conn, Refusal::Unavailable);
             }
         }
@@ -432,7 +435,9 @@ impl HostSession {
                 Stage::Hello if waited > HELLO_WITHIN => None,
                 Stage::Asking { .. } if waited > ANSWER_WITHIN => Some(Refusal::Declined),
                 Stage::Loading if waited > LOAD_WITHIN => Some(Refusal::Unavailable),
-                Stage::Waiting | Stage::Packing | Stage::Offered if waited > WORLD_WITHIN => Some(Refusal::Unavailable),
+                Stage::Waiting | Stage::Packing | Stage::Offered if waited > WORLD_WITHIN => {
+                    Some(Refusal::Unavailable)
+                }
                 _ => continue,
             };
             late.push((*conn, refusal));

@@ -80,7 +80,11 @@ impl HostSession {
                 .and_then(|train| self.board.told_by(train, player))
                 .is_some_and(|told| self.world_time() - told > HANGS * self.world.rate().max(1.0));
         if silent > TAKEN_AFTER || hangs {
-            tracing::info!(player = player.0, silent, "the train of a silent driver is taken over");
+            tracing::info!(
+                player = player.0,
+                silent,
+                "the train of a silent driver is taken over"
+            );
             if let Some(member) = self.member_mut(player) {
                 member.away = Some(Away {
                     heard: None,
@@ -119,7 +123,12 @@ impl HostSession {
 
     /// The state of a train has come from a driver who had fallen silent: they go on with it as if nothing had been. False if it
     /// isn't that.
-    pub(super) fn brings_back(&mut self, player: PlayerId, vehicles: &[VehicleId], state: &TrainState) -> bool {
+    pub(super) fn brings_back(
+        &mut self,
+        player: PlayerId,
+        vehicles: &[VehicleId],
+        state: &TrainState,
+    ) -> bool {
         if self.member(player).is_none_or(|member| member.away.is_none()) {
             return false;
         }

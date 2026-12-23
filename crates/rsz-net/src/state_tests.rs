@@ -8,7 +8,11 @@ fn numbers(count: u32, seed: u64) -> Vec<u8> {
     let mut rng = Rng::named(seed, "state");
     (0..count)
         .flat_map(|i| {
-            let value = if rng.unit() < 0.3 { rng.unit() } else { f64::from(i % 7) };
+            let value = if rng.unit() < 0.3 {
+                rng.unit()
+            } else {
+                f64::from(i % 7)
+            };
             value.to_le_bytes()
         })
         .collect()
@@ -102,7 +106,12 @@ fn chunks_have_their_sizes() {
     let packed = WorldState::from(numbers(500_000, 3)).pack();
     let sizes: Vec<usize> = packed.chunks.iter().map(|chunk| chunk.size as usize).collect();
     let (last, others) = sizes.split_last().unwrap();
-    assert!(others.iter().all(|size| (LEAST_CHUNK..=MOST_CHUNK).contains(size)) && *last <= MOST_CHUNK);
+    assert!(
+        others
+            .iter()
+            .all(|size| (LEAST_CHUNK..=MOST_CHUNK).contains(size))
+            && *last <= MOST_CHUNK
+    );
     let middle = others.iter().sum::<usize>() / others.len();
     assert!((12_000..20_000).contains(&middle), "{middle}");
     // too large for anybody
@@ -114,7 +123,8 @@ fn chunks_have_their_sizes() {
 fn a_request_for_what_is_not_there_is_refused() {
     let state = Arc::new(example().pack());
     let count = state.parts.len() as u16;
-    let ask = |ranges: &[(u16, u16)]| StateSender::new(state.clone(), &List::first(ranges.to_vec())).is_some();
+    let ask =
+        |ranges: &[(u16, u16)]| StateSender::new(state.clone(), &List::first(ranges.to_vec())).is_some();
     assert!(ask(&[]) && ask(&[(0, count)]) && ask(&[(0, 2), (2, 1), (5, 1)]));
     assert!(!ask(&[(0, count + 1)]) && !ask(&[(count, 1)]) && !ask(&[(3, 0)]));
     // the same twice, or backwards
@@ -153,7 +163,15 @@ fn a_false_state_is_refused() {
             version: 0,
             size: section,
         }]),
-        chunks: List::first(sizes.iter().map(|size| ChunkHead { hash: [1; 16], size: *size }).collect()),
+        chunks: List::first(
+            sizes
+                .iter()
+                .map(|size| ChunkHead {
+                    hash: [1; 16],
+                    size: *size,
+                })
+                .collect(),
+        ),
         more,
     };
     for bad in [

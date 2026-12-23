@@ -76,10 +76,7 @@ impl HostSession {
         if data.is_none() {
             tracing::error!(channel = channel.0, bytes, "a note is too long");
         }
-        Some(HostMessage::Note {
-            channel,
-            data: data?,
-        })
+        Some(HostMessage::Note { channel, data: data? })
     }
 
     /// Tells everybody bytes of a channel, surely and in the order of everything else. What is told after `begin_world()` reaches

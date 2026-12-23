@@ -134,7 +134,13 @@ fn meet(collisions: bool, with_host: bool, speed: (f64, f64)) -> (Vec<Verdict>, 
     }
     // whoever only looks on hears of it too
     let seen = verdicts(&play, viewer);
-    assert_eq!(seen, verdicts(&play, one).into_iter().filter(|one| one.number > 0).collect::<Vec<_>>());
+    assert_eq!(
+        seen,
+        verdicts(&play, one)
+            .into_iter()
+            .filter(|one| one.number > 0)
+            .collect::<Vec<_>>()
+    );
     let after = speeds(&play, [(Some(one), 0), (front, 2)]);
     // and sees them where they are
     for (train, speed) in [(0, after[0]), (2, after[1])] {
@@ -151,7 +157,10 @@ fn two_drivers_hit_each_other_once_and_equally() {
         println!("{speed:?}: {after:?}, {deepest:.2} m deep, {verdicts:?}");
         assert_eq!(verdicts.len(), 1, "{verdicts:?}");
         // the momentum is what it was, to the last bit or so, whoever felt what and when
-        assert!((after[0] + after[1] - speed.0 - speed.1).abs() < 1e-9, "{after:?}");
+        assert!(
+            (after[0] + after[1] - speed.0 - speed.1).abs() < 1e-9,
+            "{after:?}"
+        );
         // and they go apart by a fifth of what they came together with
         let closing = verdicts[0].closing;
         assert!((closing - (speed.0 - speed.1)).abs() < 0.5, "{closing}");
@@ -202,7 +211,10 @@ fn a_hit_out_of_the_blue_is_none() {
     assert_eq!(own.unwrap().left, -5e5);
     assert!(verdicts(&play, two).is_empty());
     // near enough, but nobody goes at 300 m/s here; and the game of the host has the last word
-    play.host.vehicles.values_mut().for_each(|vehicle| vehicle.0 = 60.0);
+    play.host
+        .vehicles
+        .values_mut()
+        .for_each(|vehicle| vehicle.0 = 60.0);
     play.set_speed(Some(one), 0, 0.0);
     play.run(1.0);
     assert!(play.session(one).report_contact(hit(0, 3)));
@@ -248,7 +260,10 @@ fn joined(vehicle: u32, end: End, other: u32, other_end: End) -> WorldChange {
 fn a_driver_is_asked_before_somebody_couples_on() {
     let mut play = Play::new(config(), trains(2, 2), 13);
     let (one, two, viewer) = (play.enter(1, FAR), play.enter(2, FAR), play.enter(3, FAR));
-    play.host.vehicles.values_mut().for_each(|vehicle| vehicle.0 *= 0.2);
+    play.host
+        .vehicles
+        .values_mut()
+        .for_each(|vehicle| vehicle.0 *= 0.2);
     play.run(1.0);
     play.take(one, 0);
     play.take(two, 2);
@@ -264,10 +279,16 @@ fn a_driver_is_asked_before_somebody_couples_on() {
         other: VehicleId(3),
     };
     assert!(play.logs[two].contains(&asked));
-    assert!(play.last(one, |event| match event {
-        ClientEvent::Changed { by: HOST, change: WorldChange::Coupling(CouplingChange::Parted { .. }) } => Some(()),
-        _ => None,
-    }).is_some());
+    assert!(
+        play.last(one, |event| match event {
+            ClientEvent::Changed {
+                by: HOST,
+                change: WorldChange::Coupling(CouplingChange::Parted { .. }),
+            } => Some(()),
+            _ => None,
+        })
+        .is_some()
+    );
     play.session(two).allow_coupling(Some(by));
     play.run(1.0);
     play.session(one).change(couple);
@@ -287,11 +308,12 @@ fn a_driver_is_asked_before_somebody_couples_on() {
         assert_eq!(play.session(index).simulator(VehicleId(3)), by);
     }
     // apart again it was for once
-    play.session(one).change(WorldChange::Coupling(CouplingChange::Parted {
-        vehicle: VehicleId(0),
-        end: End::Front,
-        broken: false,
-    }));
+    play.session(one)
+        .change(WorldChange::Coupling(CouplingChange::Parted {
+            vehicle: VehicleId(0),
+            end: End::Front,
+            broken: false,
+        }));
     play.run(2.0);
     assert_eq!(play.games[two].vehicles.len(), 2);
     play.session(one).change(joined(0, End::Front, 3, End::Rear));
@@ -327,7 +349,10 @@ fn a_bad_line_is_no_reason_to_take_a_train() {
         assert_eq!(presence, Presence::Faltering, "{minute}");
         play.net.clients[one].cut = false;
         play.run(1.0);
-        assert_eq!(play.net.host.players().last().unwrap().presence, Presence::Playing);
+        assert_eq!(
+            play.net.host.players().last().unwrap().presence,
+            Presence::Playing
+        );
     }
     // standing at a platform it's the same
     play.set_speed(Some(one), 0, 0.0);

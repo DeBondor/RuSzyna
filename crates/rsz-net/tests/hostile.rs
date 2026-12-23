@@ -431,9 +431,10 @@ fn no_client_disturbs_the_others() {
         });
         assert!(!asked, "somebody without a permission was heard");
         // nothing on a channel, no weather, and nobody has hit the train of the good one
-        let heard = play.host_log.iter().any(|event| {
-            matches!(event, HostEvent::Note { .. } | HostEvent::Weather(_))
-        });
+        let heard = play
+            .host_log
+            .iter()
+            .any(|event| matches!(event, HostEvent::Note { .. } | HostEvent::Weather(_)));
         assert!(!heard);
         // the consist of the good one is as it was
         assert_eq!(play.net.host.fleet().members(VehicleId(0)).len(), 2);

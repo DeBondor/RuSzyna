@@ -676,9 +676,8 @@ impl HostSession {
     }
 
     fn is_playing(&self, player: PlayerId) -> bool {
-        self.member(player).is_some_and(|member| {
-            matches!(self.presence(member), Presence::Playing | Presence::Faltering)
-        })
+        self.member(player)
+            .is_some_and(|member| matches!(self.presence(member), Presence::Playing | Presence::Faltering))
     }
 
     /// Asks one of the limits of a player.

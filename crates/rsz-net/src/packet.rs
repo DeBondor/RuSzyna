@@ -257,7 +257,9 @@ impl SnapshotWriter {
     pub fn add(&mut self, record: &Record) -> Option<usize> {
         self.scratch.clear();
         let since = |base: u64, time: f64| {
-            (base as i64).saturating_sub(ticks(time) as i64).clamp(-i64::from(i32::MAX), i64::from(i32::MAX)) as i32
+            (base as i64)
+                .saturating_sub(ticks(time) as i64)
+                .clamp(-i64::from(i32::MAX), i64::from(i32::MAX)) as i32
         };
         let late = |time: f64| since(self.base, time);
         match record {

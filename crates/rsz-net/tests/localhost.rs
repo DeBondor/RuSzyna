@@ -609,9 +609,7 @@ fn a_game_is_found_in_the_local_network_once_it_may_be() {
     });
     // whatever else comes there is no question
     let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-    socket
-        .set_read_timeout(Some(Duration::from_millis(200)))
-        .unwrap();
+    socket.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
     for port in PORTS {
         for bytes in [&b"RSZ?"[..], &[0; 1400], &b"M-SEARCH * HTTP/1.1"[..]] {
             socket.send_to(bytes, ("127.0.0.1", port)).unwrap();
@@ -620,5 +618,7 @@ fn a_game_is_found_in_the_local_network_once_it_may_be() {
     let mut bytes = [0; 2000];
     assert!((0..4).all(|_| socket.recv_from(&mut bytes).is_err()));
     host.set_findable(false).unwrap();
-    wait(10, "it isn't shown any more", || own(&mut search, &host).is_none());
+    wait(10, "it isn't shown any more", || {
+        own(&mut search, &host).is_none()
+    });
 }

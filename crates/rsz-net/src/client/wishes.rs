@@ -104,10 +104,9 @@ impl ClientSession {
             return false;
         }
         self.checkpoint_at = self.now;
-        self.line.as_mut().is_some_and(|line| {
-            line.outgoing
-                .add(BlobKind::Checkpoint { vehicles, at }, &state)
-        })
+        self.line
+            .as_mut()
+            .is_some_and(|line| line.outgoing.add(BlobKind::Checkpoint { vehicles, at }, &state))
     }
 
     /// Others may sit down in the cab, or not.

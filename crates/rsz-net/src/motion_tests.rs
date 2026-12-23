@@ -350,7 +350,11 @@ fn a_train_which_hit_something_stops_at_once() {
         frame(&mut buffer, None);
     }
     let shown = frame(&mut buffer, Some(report(1.0, 19.6, 0.0, 0.0)));
-    assert!((3.0..5.0).contains(&(shown.travelled - 19.6)), "{}", shown.travelled);
+    assert!(
+        (3.0..5.0).contains(&(shown.travelled - 19.6)),
+        "{}",
+        shown.travelled
+    );
     // it goes back to where it stands, quickly, slower and slower, and not beyond
     let (mut last, mut seconds) = (shown, 0.0);
     while (last.travelled - 19.6).abs() > 0.006 {
