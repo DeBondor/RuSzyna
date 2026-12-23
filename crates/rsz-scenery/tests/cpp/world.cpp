@@ -11,6 +11,7 @@
 #include <format>
 #include <fcntl.h>
 #include <io.h>
+#include <set>
 #include <stack>
 
 #include "utilities/Globals.h"
@@ -51,6 +52,7 @@ struct transformations {
 	std::stack<glm::dvec3> offset;
 	std::stack<glm::vec3> scale;
 	glm::vec3 rotation{0.0f};
+	std::set<std::string> terrain; // the terrain files so far, each is read once
 
 	world_logic_cache::context context() const {
 		world_logic_cache::context result;
@@ -124,11 +126,25 @@ world_source::statement_surroundings read_statement(cParser &input, std::string 
 	auto const context{location.context()};
 	transcript.push_back(std::format("{} | {} {} {} | {} {} {} | {} {} {}", line, context.offset_x, context.offset_y, context.offset_z, context.scale_x, context.scale_y,
 	                                 context.scale_z, context.rotation_x, context.rotation_y, context.rotation_z));
+	if (keyword == "terrain") {
+		// as include_terrain_file() of the loader does for a text
+		std::string includes;
+		for (auto file : tokens) {
+			if (false == file.ends_with(".txtf") && false == file.ends_with(".btf"))
+				continue;
+			std::ranges::replace(file, '\\', '/');
+			file.erase(file.rfind('.'));
+			if (location.terrain.insert(file).second)
+				includes += "include \"" + std::string{root} + file + ".txtf\" end ";
+		}
+		if (false == includes.empty())
+			input.injectString(includes);
+	}
 	// a model without a name goes to the surroundings
 	world_source::statement_surroundings result;
 	if (keyword == "node" && tokens.size() >= 7 && tokens[2] == "none" && tokens[3] == "model") {
 		result.part = world_source::surroundings_part::instance;
-		result.tile = world_source::surroundings_tile(std::stod(tokens[4]) + context.offset_x, std::stod(tokens[6]) + context.offset_z);
+		result.tile = world_source::surroundings_tile(std::strtod(tokens[4].c_str(), nullptr) + context.offset_x, std::strtod(tokens[6].c_str(), nullptr) + context.offset_z);
 	}
 	return result;
 }
@@ -411,6 +427,8 @@ void judge_all(std::string const &name) {
 int main(int const count, char **const words) {
 	_setmode(_fileno(stdout), _O_BINARY);
 	Global.asCurrentSceneryPath = root;
+	// a load of packages leaves the binary terrain alone, which would stand for the terrain files
+	Global.file_binary_terrain_state = false;
 	std::string const command{count > 2 ? words[1] : ""};
 	if (command == "pack" && count > 3)
 		pack(words[2], std::string{words[3]} == "binary");
