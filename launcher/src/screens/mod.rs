@@ -2,6 +2,7 @@
 //! The places of the launcher. Each draws what `logic` decides and asks the launcher through the desk.
 
 pub mod addon_plan;
+pub mod addon_side;
 pub mod addons;
 pub mod dialog;
 pub mod drive;

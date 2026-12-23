@@ -10,7 +10,9 @@ use crate::format::{decimal, percent};
 
 /// The settings of a section which are shown: the rarer ones only when the player wants them.
 pub fn shown(settings: &[Setting], advanced: bool) -> impl Iterator<Item = &Setting> {
-    settings.iter().filter(move |setting| advanced || !setting.advanced)
+    settings
+        .iter()
+        .filter(move |setting| advanced || !setting.advanced)
 }
 
 /// Whether a setting is other than usual.
@@ -21,7 +23,9 @@ pub fn is_changed(setting: &Setting) -> bool {
 /// The number of a setting, or its usual one when the quality decides.
 pub fn number(setting: &Setting) -> f64 {
     let of = |value: &Json| value.as_f64();
-    of(&setting.value).or_else(|| of(&setting.usual)).unwrap_or_default()
+    of(&setting.value)
+        .or_else(|| of(&setting.usual))
+        .unwrap_or_default()
 }
 
 /// A number of a setting as the player reads it: a part of a whole in per cent.
@@ -36,7 +40,10 @@ pub fn shown_number(setting: &Setting, value: f64, language: Language) -> String
 
 /// The value next to a number, one step up or down, on the raster of the steps.
 pub fn stepped(setting: &Setting, value: f64, up: bool) -> f64 {
-    let SettingKind::Number { least, most, step, .. } = setting.kind else {
+    let SettingKind::Number {
+        least, most, step, ..
+    } = setting.kind
+    else {
         return value;
     };
     let steps = (value - least) / step;
@@ -82,12 +89,21 @@ const SHIFTED: &[(&str, &str)] = &[
 ];
 
 /// The names GPUI has for keys where the game has others.
-const NAMES: &[(&str, &str)] = &[("escape", "esc"), ("pageup", "page_up"), ("pagedown", "page_down")];
+const NAMES: &[(&str, &str)] = &[
+    ("escape", "esc"),
+    ("pageup", "page_up"),
+    ("pagedown", "page_down"),
+];
 
 /// The combination of keys which was pressed, if the game knows the key.
 pub fn chord(key: &str, ctrl: bool, shift: bool, alt: bool) -> Option<Chord> {
     let key = key.to_lowercase();
-    let find = |table: &[(&str, &'static str)]| table.iter().find(|(name, _)| *name == key).map(|(_, known)| *known);
+    let find = |table: &[(&str, &'static str)]| {
+        table
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, known)| *known)
+    };
     let unshifted = find(SHIFTED);
     let name = unshifted.or_else(|| find(NAMES)).unwrap_or(&key);
     let modifiers = Modifiers {
@@ -196,7 +212,10 @@ mod tests {
         assert_eq!(name("a", false, false, false).as_deref(), Some("a"));
         assert_eq!(name("A", true, true, false).as_deref(), Some("ctrl+shift+a"));
         assert_eq!(name("escape", false, false, false).as_deref(), Some("esc"));
-        assert_eq!(name("pagedown", false, false, true).as_deref(), Some("alt+page_down"));
+        assert_eq!(
+            name("pagedown", false, false, true).as_deref(),
+            Some("alt+page_down")
+        );
         assert_eq!(name("!", false, false, false).as_deref(), Some("shift+1"));
         assert_eq!(name("f5", false, false, false).as_deref(), Some("f5"));
         assert_eq!(name("ą", false, false, false), None);

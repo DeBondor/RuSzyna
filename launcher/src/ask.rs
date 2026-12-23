@@ -2,6 +2,7 @@
 //! Asking the launcher without holding up the window: the work is done in the background, and its news and its answer come
 //! back to the view which asked.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use futures::StreamExt as _;
@@ -58,4 +59,104 @@ pub fn job<V: 'static>(
     })
     .detach();
     cancel
+}
+
+/// Changes which have to be made one after another. The background knows no order, and a slider which is pulled sends many of
+/// them: the last one has to win.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Line {
+    busy: bool,
+    waiting: VecDeque<Request>,
+}
+
+impl Line {
+    /// Takes in a change. Gives it back when it can be sent at once. One which waits still and is about the same is replaced.
+    pub fn take(&mut self, request: Request) -> Option<Request> {
+        if !self.busy {
+            self.busy = true;
+            return Some(request);
+        }
+        if let Some(last) = self
+            .waiting
+            .iter_mut()
+            .find(|waiting| is_about_the_same(waiting, &request))
+        {
+            *last = request;
+        } else {
+            self.waiting.push_back(request);
+        }
+        None
+    }
+
+    /// The last change was made. Gives the next one to send.
+    pub fn next(&mut self) -> Option<Request> {
+        let next = self.waiting.pop_front();
+        self.busy = next.is_some();
+        next
+    }
+
+    /// Whether more is to be sent, so that an answer is already out of date.
+    pub fn has_more(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+}
+
+fn is_about_the_same(one: &Request, other: &Request) -> bool {
+    match (one, other) {
+        (Request::ChangeSetting { id, .. }, Request::ChangeSetting { id: same, .. })
+        | (Request::EnableAddon { id, .. }, Request::EnableAddon { id: same, .. }) => id == same,
+        (Request::OrderAddons { .. }, Request::OrderAddons { .. }) => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn change(id: &str, value: i32) -> Request {
+        Request::ChangeSetting {
+            id: id.to_owned(),
+            value: value.into(),
+        }
+    }
+
+    #[test]
+    fn the_last_change_wins() {
+        let mut line = Line::default();
+        assert_eq!(line.take(change("a", 1)), Some(change("a", 1)));
+        assert_eq!(line.take(change("a", 2)), None);
+        assert_eq!(line.take(change("b", 1)), None);
+        assert_eq!(line.take(change("a", 3)), None);
+        assert!(line.has_more());
+        assert_eq!(line.next(), Some(change("a", 3)));
+        assert_eq!(line.next(), Some(change("b", 1)));
+        assert_eq!(line.next(), None);
+        assert!(!line.has_more());
+        assert_eq!(line.take(change("b", 2)), Some(change("b", 2)));
+    }
+
+    #[test]
+    fn different_things_keep_their_order() {
+        let mut line = Line::default();
+        assert!(line.take(Request::Addons {}).is_some());
+        let id = || "x".to_owned();
+        line.take(Request::EnableAddon {
+            id: id(),
+            enabled: true,
+        });
+        line.take(Request::UninstallAddon { id: id() });
+        line.take(Request::EnableAddon {
+            id: id(),
+            enabled: false,
+        });
+        assert_eq!(
+            line.next(),
+            Some(Request::EnableAddon {
+                id: id(),
+                enabled: false
+            })
+        );
+        assert_eq!(line.next(), Some(Request::UninstallAddon { id: id() }));
+    }
 }

@@ -36,6 +36,8 @@ rsz-launcher-core = { path = "../crates/rsz-launcher-core" }
 rsz-input = { path = "../crates/rsz-input" }
 # the timetable of a train is a type of this crate
 rsz-scenery = { path = "../crates/rsz-scenery" }
+# the invented game is written as the real one is, in its old code page
+rsz-text = { path = "../crates/rsz-text" }
 # GPUI and controls without a look of their own; the versions belong together, and to the shaders in shaders/
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "x11"] }
 futures = { version = "0.3", default-features = false, features = ["std"] }

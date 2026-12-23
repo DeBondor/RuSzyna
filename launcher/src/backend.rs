@@ -29,6 +29,11 @@ impl Real {
     pub fn open(options: Options) -> Result<Self> {
         Launcher::open(options).map(Self)
     }
+
+    /// What does the work.
+    pub fn launcher(&self) -> &Launcher {
+        &self.0
+    }
 }
 
 impl Backend for Real {
@@ -49,6 +54,35 @@ impl Backend for Real {
     fn remember(&self, memory: &Memory) {
         let _not_worth_a_word = self.0.folders().settings.write(FILE, memory.write().as_bytes());
     }
+}
+
+/// Stands in for a launcher which couldn't be opened, and tells why, so that the window can say it.
+pub struct Unopened {
+    why: Message,
+    language: Language,
+}
+
+impl Unopened {
+    /// With the reason.
+    pub fn new(why: Message, language: Language) -> Self {
+        Self { why, language }
+    }
+}
+
+impl Backend for Unopened {
+    fn handle(&self, _: Request, _: &Cancel, _: &(dyn Fn(Event) + Sync)) -> Result<Response> {
+        Err(self.why.clone().into())
+    }
+
+    fn language(&self) -> Language {
+        self.language
+    }
+
+    fn memory(&self) -> Memory {
+        Memory::default()
+    }
+
+    fn remember(&self, _: &Memory) {}
 }
 
 /// What is said of an answer to something else, which only a fault of ours can bring.
@@ -83,11 +117,17 @@ mod tests {
         let good: Result<Response> = Ok(Response::Report("x".to_owned()));
         assert_eq!(answer!(good, Response::Report(text) => text), Ok("x".to_owned()));
         let other: Result<Response> = Ok(Response::CommandLine(Vec::new()));
-        assert_eq!(answer!(other, Response::Report(text) => text), Err(wrong_answer()));
+        assert_eq!(
+            answer!(other, Response::Report(text) => text),
+            Err(wrong_answer())
+        );
         let bad: Result<Response> = Err(Failure {
             message: Message::plain("no"),
         });
-        assert_eq!(answer!(bad, Response::Report(text) => text), Err(Message::plain("no")));
+        assert_eq!(
+            answer!(bad, Response::Report(text) => text),
+            Err(Message::plain("no"))
+        );
     }
 
     #[test]

@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, FocusHandle, KeyDownEvent, Role, ScrollStrategy, SharedString, UniformListScrollHandle, Window, div,
-    uniform_list,
+    AnyElement, App, Div, FocusHandle, KeyDownEvent, Role, ScrollStrategy, SharedString,
+    UniformListScrollHandle, Window, div, uniform_list,
 };
 
 use crate::theme::{ink, palette, u};

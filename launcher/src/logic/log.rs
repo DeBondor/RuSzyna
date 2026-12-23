@@ -107,7 +107,11 @@ mod tests {
         };
         assert_eq!(
             mistakes(&row),
-            [("log.signals_passed", 2), ("log.speeding", 12), ("log.crashed", 1)]
+            [
+                ("log.signals_passed", 2),
+                ("log.speeding", 12),
+                ("log.crashed", 1)
+            ]
         );
         assert_eq!(mode(&row), Some("log.guest"));
         row.drive.program = Program::Classic;

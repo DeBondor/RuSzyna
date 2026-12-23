@@ -4,10 +4,12 @@
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Div, Entity, FontWeight, ObjectFit, Role, ScrollHandle, SharedString, Subscription, Window, div, img,
+    App, Context, Div, Entity, FontWeight, ObjectFit, Role, ScrollHandle, SharedString, Subscription, Window,
+    div, img,
 };
 use rsz_launcher_core::launcher::{Request, Response, SceneryRow, SceneryView};
-use rsz_launcher_core::play::{SafeMode, Session};
+use rsz_launcher_core::play::Session;
+use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::text::Level;
 
 use crate::answer;
@@ -71,41 +73,57 @@ impl Home {
             search: String::new(),
             drivable: true,
         };
-        ask(&self.desk.read(cx).backend(), request, cx, move |home, result, cx| {
-            if !home.turn.is(turn) {
-                return;
-            }
-            home.board = Load::from(answer!(result, Response::Sceneries(rows) => rows).map(|rows| {
-                home.first = home::first_drive(&rows).cloned();
-                let picks = home::of_the_day(&rows, format::now() / 86_400);
-                picks
-                    .into_iter()
-                    .map(|row| Row {
-                        of: row.clone(),
-                        view: None,
-                    })
-                    .collect()
-            }));
-            home.look_closer(turn, cx);
-            cx.notify();
-        });
+        ask(
+            &self.desk.read(cx).backend(),
+            request,
+            cx,
+            move |home, result, cx| {
+                if !home.turn.is(turn) {
+                    return;
+                }
+                home.board = Load::from(answer!(result, Response::Sceneries(rows) => rows).map(|rows| {
+                    home.first = home::first_drive(&rows).cloned();
+                    let picks = home::of_the_day(&rows, format::now() / 86_400);
+                    picks
+                        .into_iter()
+                        .map(|row| Row {
+                            of: row.clone(),
+                            view: None,
+                        })
+                        .collect()
+                }));
+                home.look_closer(turn, cx);
+                cx.notify();
+            },
+        );
     }
 
     /// Asks for the trains of the sceneries on the board.
     fn look_closer(&mut self, turn: Turn, cx: &mut Context<Self>) {
-        let files: Vec<String> = self.board.ready().into_iter().flatten().map(|row| row.of.file.clone()).collect();
+        let files: Vec<String> = self
+            .board
+            .ready()
+            .into_iter()
+            .flatten()
+            .map(|row| row.of.file.clone())
+            .collect();
         for (place, file) in files.into_iter().enumerate() {
-            ask(&self.desk.read(cx).backend(), Request::Scenery { file }, cx, move |home, result, cx| {
-                if !home.turn.is(turn) {
-                    return;
-                }
-                let row = home.board.ready_mut().and_then(|rows| rows.get_mut(place));
-                // a row which can't be read keeps its name
-                if let (Some(row), Ok(Response::Scenery(view))) = (row, result) {
-                    row.view = Some(*view);
-                    cx.notify();
-                }
-            });
+            ask(
+                &self.desk.read(cx).backend(),
+                Request::Scenery { file },
+                cx,
+                move |home, result, cx| {
+                    if !home.turn.is(turn) {
+                        return;
+                    }
+                    let row = home.board.ready_mut().and_then(|rows| rows.get_mut(place));
+                    // a row which can't be read keeps its name
+                    if let (Some(row), Ok(Response::Scenery(view))) = (row, result) {
+                        row.view = Some(*view);
+                        cx.notify();
+                    }
+                },
+            );
         }
     }
 
@@ -124,19 +142,24 @@ impl Home {
         let Some(row) = self.first.clone() else {
             return;
         };
-        let request = Request::Scenery { file: row.file.clone() };
+        let request = Request::Scenery {
+            file: row.file.clone(),
+        };
         ask(&self.desk.read(cx).backend(), request, cx, |home, result, cx| {
-            home.desk.update(cx, |desk, cx| match answer!(result, Response::Scenery(view) => view) {
-                Ok(view) => {
-                    let mut choice = chosen(&view, cx);
-                    choice.safe_mode = desk.choice.safe_mode;
-                    let titles = choice.titles(look(cx).language);
-                    if let Some(start) = choice.start(Session::Alone) {
-                        desk.play(start, titles.0, titles.1, cx);
+            home.desk.update(
+                cx,
+                |desk, cx| match answer!(result, Response::Scenery(view) => view) {
+                    Ok(view) => {
+                        let mut choice = chosen(&view, cx);
+                        choice.safe_mode = desk.choice.safe_mode;
+                        let titles = choice.titles(look(cx).language);
+                        if let Some(start) = choice.start(Session::Alone) {
+                            desk.play(start, titles.0, titles.1, cx);
+                        }
                     }
-                }
-                Err(message) => desk.tell_failure(&message, cx),
-            });
+                    Err(message) => desk.tell_failure(&message, cx),
+                },
+            );
         });
     }
 
@@ -174,21 +197,41 @@ impl Home {
                 scenery_title(&first.file, &first.title, look.language),
                 tr(cx, "home.first.about").to_string(),
             ),
-            (None, None) => (tr(cx, "home.welcome"), tr(cx, "home.nothing").to_string(), String::new()),
+            (None, None) => (
+                tr(cx, "home.welcome"),
+                tr(cx, "home.nothing").to_string(),
+                String::new(),
+            ),
         };
         let go = if last.is_some() {
             Some(("continue", tr(cx, "home.continue")))
         } else {
-            self.first.is_some().then(|| ("first-drive", tr(cx, "home.first.go")))
+            self.first
+                .is_some()
+                .then(|| ("first-drive", tr(cx, "home.first.go")))
         };
         let go = go.map(|(id, words)| {
             large(id, words, cx)
                 .disabled(!can_play || playing)
-                .on_click(cx.listener(move |home, _, _, cx| if last.is_some() { home.go_on(cx) } else { home.first_drive(cx) }))
+                .on_click(cx.listener(move |home, _, _, cx| {
+                    if last.is_some() {
+                        home.go_on(cx)
+                    } else {
+                        home.first_drive(cx)
+                    }
+                }))
         });
         let second = (desk.memory.last.is_some() && self.first.is_some()).then(|| {
-            button("other-drive", Kind::Plain, Some(Icon::Drive), tr(cx, "home.other"), cx)
-                .on_click(cx.listener(|home, _, _, cx| home.desk.update(cx, |desk, cx| desk.go(Screen::Drive, cx))))
+            button(
+                "other-drive",
+                Kind::Plain,
+                Some(Icon::Drive),
+                tr(cx, "home.other"),
+                cx,
+            )
+            .on_click(
+                cx.listener(|home, _, _, cx| home.desk.update(cx, |desk, cx| desk.go(Screen::Drive, cx))),
+            )
         });
         div()
             .relative()
@@ -242,7 +285,16 @@ impl Home {
                                 .child(text(about)),
                         )
                     })
-                    .child(div().flex().flex_wrap().items_center().gap(u(10.0)).pt(u(10.0)).children(go).children(second)),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(u(10.0))
+                            .pt(u(10.0))
+                            .children(go)
+                            .children(second),
+                    ),
             )
     }
 
@@ -266,18 +318,38 @@ impl Home {
                     .font_weight(FontWeight::BOLD)
                     .child(text(tr(cx, "home.board"))),
             )
-            .child(div().text_size(u(14.0)).line_height(u(19.0)).child(text(tr(cx, "home.board.about"))));
+            .child(
+                div()
+                    .text_size(u(14.0))
+                    .line_height(u(19.0))
+                    .child(text(tr(cx, "home.board.about"))),
+            );
         let no_game = desk.state.ready().is_some_and(|state| state.game.is_none());
         let body = if no_game {
-            let choose = button("find-game", Kind::Plain, Some(Icon::Folder), tr(cx, "nogame.find"), cx)
-                .on_click(cx.listener(|home, _, _, cx| home.desk.update(cx, |desk, cx| desk.go(Screen::Settings, cx))));
-            any(empty(Icon::Folder, tr(cx, "nogame.title"), tr(cx, "nogame.about"), Some(choose), cx))
+            let choose = button(
+                "find-game",
+                Kind::Plain,
+                Some(Icon::Folder),
+                tr(cx, "nogame.find"),
+                cx,
+            )
+            .on_click(
+                cx.listener(|home, _, _, cx| home.desk.update(cx, |desk, cx| desk.go(Screen::Settings, cx))),
+            );
+            any(empty(
+                Icon::Folder,
+                tr(cx, "nogame.title"),
+                tr(cx, "nogame.about"),
+                Some(choose),
+                cx,
+            ))
         } else {
             match (&desk.library, &self.board) {
                 (Load::Failed(message), _) => {
-                    let again = button("again", Kind::Plain, Some(Icon::Reload), tr(cx, "again"), cx).on_click(
-                        cx.listener(|home, _, _, cx| home.desk.update(cx, |desk, cx| desk.read_library(true, cx))),
-                    );
+                    let again = button("again", Kind::Plain, Some(Icon::Reload), tr(cx, "again"), cx)
+                        .on_click(cx.listener(|home, _, _, cx| {
+                            home.desk.update(cx, |desk, cx| desk.read_library(true, cx))
+                        }));
                     any(failed(message, Some(again), cx))
                 }
                 (Load::Waiting, _) => any(waiting(tr(cx, "library.reading"), desk.reading.as_ref(), cx)),
@@ -287,18 +359,34 @@ impl Home {
                         .on_click(cx.listener(|home, _, _, cx| home.load(cx)));
                     any(failed(message, Some(again), cx))
                 }
-                (_, Load::Ready(rows)) if rows.is_empty() => {
-                    any(empty(Icon::Clock, tr(cx, "home.empty"), tr(cx, "home.empty.about"), None, cx))
-                }
+                (_, Load::Ready(rows)) if rows.is_empty() => any(empty(
+                    Icon::Clock,
+                    tr(cx, "home.empty"),
+                    tr(cx, "home.empty.about"),
+                    None,
+                    cx,
+                )),
                 (_, Load::Ready(rows)) => {
-                    let rows: Vec<_> = rows.iter().enumerate().map(|(place, row)| departure(place, row, cx)).collect();
-                    any(div().flex().flex_col().children(rows.into_iter().enumerate().map(|(place, row)| {
-                        row.on_click(cx.listener(move |home, _, _, cx| home.take(place, cx)))
-                    })))
+                    let rows: Vec<_> = rows
+                        .iter()
+                        .enumerate()
+                        .map(|(place, row)| departure(place, row, cx))
+                        .collect();
+                    any(div()
+                        .flex()
+                        .flex_col()
+                        .children(rows.into_iter().enumerate().map(|(place, row)| {
+                            row.on_click(cx.listener(move |home, _, _, cx| home.take(place, cx)))
+                        })))
                 }
             }
         };
-        card(cx).flex_1().min_w_0().overflow_hidden().child(head).child(body)
+        card(cx)
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .child(head)
+            .child(body)
     }
 
     fn beside(&self, cx: &mut Context<Self>) -> Div {
@@ -310,8 +398,13 @@ impl Home {
         let safe = desk.choice.safe_mode != SafeMode::Off;
         let read = learn::done(&desk.memory.lessons);
         let next = learn::next(&desk.memory.lessons);
-        let version = state.and_then(|state| state.game.as_ref()).and_then(|game| game.version.clone());
-        let library = desk.library.ready().map(|library| (library.sceneries, library.vehicles));
+        let version = state
+            .and_then(|state| state.game.as_ref())
+            .and_then(|game| game.version.clone());
+        let library = desk
+            .library
+            .ready()
+            .map(|library| (library.sceneries, library.vehicles));
         let warnings = crash || cannot_play || safe;
         div()
             .flex()
@@ -324,21 +417,38 @@ impl Home {
                         .p(u(14.0))
                         .gap(u(10.0))
                         .when(cannot_play, |this| {
-                            this.child(div().id("no-program").child(notice(Level::Warning, tr(cx, "home.no_program"), cx)))
+                            this.child(div().id("no-program").child(notice(
+                                Level::Warning,
+                                tr(cx, "home.no_program"),
+                                cx,
+                            )))
                         })
                         .when(crash, |this| {
-                            this.child(div().id("crash").child(notice(Level::Warning, tr(cx, "home.crash"), cx)))
+                            this.child(div().id("crash").child(notice(
+                                Level::Warning,
+                                tr(cx, "home.crash"),
+                                cx,
+                            )))
                         })
                         .when(safe, |this| {
-                            this.child(div().id("safe").child(notice(Level::Note, tr(cx, "home.safe"), cx)))
+                            this.child(
+                                div()
+                                    .id("safe")
+                                    .child(notice(Level::Note, tr(cx, "home.safe"), cx)),
+                            )
                         })
                         .when(crash || safe, |this| {
                             this.child(
-                                button("to-help", Kind::Plain, Some(Icon::Help), tr(cx, "home.to_help"), cx).on_click(
-                                    cx.listener(|home, _, _, cx| {
-                                        home.desk.update(cx, |desk, cx| desk.go(Screen::Help, cx));
-                                    }),
-                                ),
+                                button(
+                                    "to-help",
+                                    Kind::Plain,
+                                    Some(Icon::Help),
+                                    tr(cx, "home.to_help"),
+                                    cx,
+                                )
+                                .on_click(cx.listener(|home, _, _, cx| {
+                                    home.desk.update(cx, |desk, cx| desk.go(Screen::Help, cx));
+                                })),
                             )
                         }),
                 )
@@ -370,17 +480,25 @@ impl Home {
                             .justify_between()
                             .gap(u(10.0))
                             .child(
-                                button("to-lessons", Kind::Plain, Some(Icon::Learn), tr(cx, "home.lesson.go"), cx).on_click(
-                                    cx.listener(|home, _, _, cx| {
-                                        home.desk.update(cx, |desk, cx| desk.go(Screen::Learn, cx));
-                                    }),
-                                ),
+                                button(
+                                    "to-lessons",
+                                    Kind::Plain,
+                                    Some(Icon::Learn),
+                                    tr(cx, "home.lesson.go"),
+                                    cx,
+                                )
+                                .on_click(cx.listener(|home, _, _, cx| {
+                                    home.desk.update(cx, |desk, cx| desk.go(Screen::Learn, cx));
+                                })),
                             )
                             .child(faint(
                                 trf(
                                     cx,
                                     "learn.done",
-                                    &[("done", &read.to_string()), ("all", &learn::LESSONS.len().to_string())],
+                                    &[
+                                        ("done", &read.to_string()),
+                                        ("all", &learn::LESSONS.len().to_string()),
+                                    ],
                                 ),
                                 cx,
                             )),
@@ -394,10 +512,16 @@ impl Home {
                     .px(u(4.0))
                     .text_color(ink(p.faint))
                     .child(faint(
-                        format!("{}, {}", trn(cx, "count.sceneries", sceneries), trn(cx, "count.vehicles", vehicles)),
+                        format!(
+                            "{}, {}",
+                            trn(cx, "count.sceneries", sceneries),
+                            trn(cx, "count.vehicles", vehicles)
+                        ),
                         cx,
                     ))
-                    .children(version.map(|version| faint(trf(cx, "home.game", &[("version", &version)]), cx)))
+                    .children(
+                        version.map(|version| faint(trf(cx, "home.game", &[("version", &version)]), cx)),
+                    )
             }))
     }
 }
@@ -432,8 +556,16 @@ fn departure(place: usize, row: &Row, cx: &App) -> Button {
     let look = look(cx);
     let p = look.palette;
     let scenery = scenery_title(&row.of.file, &row.of.title, look.language);
-    let train = row.view.as_ref().and_then(home::train_of).map(|train| train_title(train, look.language));
-    let time = row.view.as_ref().and_then(home::begins).unwrap_or_else(|| "–".to_owned());
+    let train = row
+        .view
+        .as_ref()
+        .and_then(home::train_of)
+        .map(|train| train_title(train, look.language));
+    let time = row
+        .view
+        .as_ref()
+        .and_then(home::begins)
+        .unwrap_or_else(|| "–".to_owned());
     let new = row.of.addon.is_some();
     let said = format!("{time}, {scenery}, {}", train.clone().unwrap_or_default());
     Button::new(("departure", place))
@@ -480,7 +612,14 @@ fn departure(place: usize, row: &Row, cx: &App) -> Button {
                         .child(silent(train.unwrap_or_else(|| " ".to_owned()))),
                 ),
         )
-        .when(new, |this| this.child(div().flex_none().text_size(u(13.0)).child(silent(tr(cx, "home.addon")))))
+        .when(new, |this| {
+            this.child(
+                div()
+                    .flex_none()
+                    .text_size(u(13.0))
+                    .child(silent(tr(cx, "home.addon"))),
+            )
+        })
         .child(icon(Icon::Right, 16.0).text_color(ink(p.faint)))
 }
 
@@ -488,7 +627,12 @@ impl Render for Home {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let room = room(window, cx);
         let narrow = room < NARROW;
-        let name = self.desk.read(cx).state.ready().map(|state| state.player.name.trim().to_owned());
+        let name = self
+            .desk
+            .read(cx)
+            .state
+            .ready()
+            .map(|state| state.player.name.trim().to_owned());
         let name = name.filter(|name| !name.is_empty());
         let hello = match name {
             Some(name) => trf(cx, "home.hello", &[("name", &name)]),

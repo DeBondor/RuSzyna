@@ -66,9 +66,9 @@ impl Memory {
     pub fn read(text: &str) -> Self {
         let mut memory: Self = serde_json::from_str(text).unwrap_or_default();
         // a size from another screen or a broken file must not make a window nobody can use
-        memory.size = memory
-            .size
-            .filter(|(width, height)| (640.0..=16_384.0).contains(width) && (400.0..=16_384.0).contains(height));
+        memory.size = memory.size.filter(|(width, height)| {
+            (640.0..=16_384.0).contains(width) && (400.0..=16_384.0).contains(height)
+        });
         memory
     }
 

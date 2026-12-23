@@ -96,7 +96,9 @@ pub fn clock(hour: i64, minute: i64) -> String {
 
 /// Seconds since 1970, now.
 pub fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// A day: `20.12.2026` in Polish, `20 Dec 2026` in English.
@@ -107,7 +109,9 @@ pub fn date(date: Date, language: Language) -> String {
     match language {
         Language::Polish => format!("{:02}.{:02}.{}", date.day, date.month, date.year),
         Language::English => {
-            let month = MONTHS.get(usize::from(date.month).wrapping_sub(1)).unwrap_or(&"?");
+            let month = MONTHS
+                .get(usize::from(date.month).wrapping_sub(1))
+                .unwrap_or(&"?");
             format!("{} {month} {}", date.day, date.year)
         }
     }
@@ -180,7 +184,10 @@ mod tests {
         assert_eq!(day(noon, noon + 60, PL, "dziś", "wczoraj"), "dziś");
         assert_eq!(day(noon, noon + 86_400, PL, "dziś", "wczoraj"), "wczoraj");
         assert_eq!(day(noon, noon + 5 * 86_400, PL, "dziś", "wczoraj"), "20.12.2025");
-        assert_eq!(day(noon, noon + 5 * 86_400, EN, "today", "yesterday"), "20 Dec 2025");
+        assert_eq!(
+            day(noon, noon + 5 * 86_400, EN, "today", "yesterday"),
+            "20 Dec 2025"
+        );
         assert_eq!(day(noon + 86_400, noon, EN, "today", "yesterday"), "21 Dec 2025");
     }
 }

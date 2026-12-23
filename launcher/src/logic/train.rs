@@ -56,7 +56,9 @@ pub fn shift_car(cars: &mut Vec<Car>, place: usize, to_the_rear: bool) -> Option
     let to = if to_the_rear {
         (unit.end < cars.len()).then(|| unit_at(cars, unit.end).end)?
     } else {
-        unit.start.checked_sub(1).map(|before| unit_at(cars, before).start)?
+        unit.start
+            .checked_sub(1)
+            .map(|before| unit_at(cars, before).start)?
     };
     move_car(cars, place, to)
 }
@@ -72,7 +74,11 @@ pub fn remove_car(cars: &mut Vec<Car>, place: usize) {
 pub fn lengths(view: &TrainView) -> Vec<f64> {
     let known = |place: usize| view.report.cars.get(place).map(|car| car.length);
     (0..view.cars.len())
-        .map(|place| known(place).filter(|length| *length > 0.5).unwrap_or(USUAL_LENGTH))
+        .map(|place| {
+            known(place)
+                .filter(|length| *length > 0.5)
+                .unwrap_or(USUAL_LENGTH)
+        })
         .collect()
 }
 
@@ -83,6 +89,18 @@ pub fn scale(lengths: &[f64], width: f32) -> f32 {
         return SCALES.1;
     }
     ((f64::from(width) / total) as f32).clamp(SCALES.0, SCALES.1)
+}
+
+/// Before which car something comes which is held over the train, so many metres behind its front.
+pub fn place_at(lengths: &[f64], metres: f64) -> usize {
+    let mut front = 0.0;
+    for (place, length) in lengths.iter().enumerate() {
+        if metres < front + length / 2.0 {
+            return place;
+        }
+        front += length;
+    }
+    lengths.len()
 }
 
 /// Puts a part of a joint on or takes it off, as the brake pipe. What isn't possible stays off.
@@ -112,12 +130,19 @@ pub fn notices(view: &TrainView) -> Vec<(Level, About, &Message)> {
     let report = &view.report;
     let train = report.notices.iter().map(|notice| (About::Train, notice));
     let cars = report.cars.iter().enumerate();
-    let cars = cars.flat_map(|(place, car)| car.notices.iter().map(move |notice| (About::Car(place), notice)));
+    let cars =
+        cars.flat_map(|(place, car)| car.notices.iter().map(move |notice| (About::Car(place), notice)));
     let joints = report.joints.iter().enumerate();
-    let joints =
-        joints.flat_map(|(place, joint)| joint.notices.iter().map(move |notice| (About::Joint(place), notice)));
+    let joints = joints.flat_map(|(place, joint)| {
+        joint
+            .notices
+            .iter()
+            .map(move |notice| (About::Joint(place), notice))
+    });
     let all = train.chain(joints).chain(cars);
-    let mut all: Vec<_> = all.map(|(about, notice)| (notice.level, about, &notice.message)).collect();
+    let mut all: Vec<_> = all
+        .map(|(about, notice)| (notice.level, about, &notice.message))
+        .collect();
     all.sort_by_key(|(level, ..)| std::cmp::Reverse(*level));
     all
 }
@@ -213,6 +238,24 @@ mod tests {
 
     fn names(cars: &[Car]) -> String {
         cars.iter().map(|car| car.name.as_str()).collect()
+    }
+
+    #[test]
+    fn the_nearest_joint_takes_a_car() {
+        let lengths = [10.0, 20.0, 10.0];
+        for (metres, place) in [
+            (-5.0, 0),
+            (4.0, 0),
+            (6.0, 1),
+            (19.0, 1),
+            (21.0, 2),
+            (34.0, 2),
+            (36.0, 3),
+            (90.0, 3),
+        ] {
+            assert_eq!(place_at(&lengths, metres), place, "{metres} m");
+        }
+        assert_eq!(place_at(&[], 3.0), 0);
     }
 
     #[test]
@@ -312,7 +355,10 @@ mod tests {
             notices: vec![say(Level::Warning, "c")],
             ..CarReport::default()
         }];
-        let order: Vec<_> = notices(&view).iter().map(|(_, about, text)| (*about, text.en.clone())).collect();
+        let order: Vec<_> = notices(&view)
+            .iter()
+            .map(|(_, about, text)| (*about, text.en.clone()))
+            .collect();
         assert_eq!(
             order,
             [
@@ -334,7 +380,10 @@ mod tests {
         assert!(all.iter().all(|kind| apart.contains(kind)));
         assert!(!all.contains(&VehicleKind::Human) && !all.contains(&VehicleKind::Truck));
         let query = Shelf::Wagons.query(" coal ", 60);
-        assert_eq!((query.search.as_str(), query.skip, query.limit), ("coal", 60, PAGE));
+        assert_eq!(
+            (query.search.as_str(), query.skip, query.limit),
+            ("coal", 60, PAGE)
+        );
     }
 
     proptest::proptest! {

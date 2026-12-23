@@ -4,7 +4,8 @@
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight, KeyDownEvent, Role, Subscription, Window, div, img,
+    App, Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight, KeyDownEvent, Role, Subscription,
+    Window, div, img,
 };
 use rsz_launcher_core::text::Level;
 
@@ -83,7 +84,9 @@ impl Shell {
             cx.subscribe_in(&desk, window, Self::hear),
             cx.observe_window_appearance(window, |shell, window, cx| {
                 let system = window.appearance();
-                shell.desk.update(cx, |desk, cx| desk.system_appearance(system, cx));
+                shell
+                    .desk
+                    .update(cx, |desk, cx| desk.system_appearance(system, cx));
             }),
         ];
         let focus = cx.focus_handle();
@@ -118,7 +121,11 @@ impl Shell {
         let to = if stroke.key == "f1" {
             Some(Screen::Help)
         } else if stroke.modifiers.control && !stroke.modifiers.alt && !stroke.modifiers.shift {
-            let place = stroke.key.parse::<usize>().ok().and_then(|number| number.checked_sub(1));
+            let place = stroke
+                .key
+                .parse::<usize>()
+                .ok()
+                .and_then(|number| number.checked_sub(1));
             place.and_then(|place| Screen::ALL.get(place)).copied()
         } else {
             None
@@ -138,7 +145,12 @@ impl Shell {
         let last = place + 1 == Screen::ALL.len();
         let rail = || div().absolute().left(u(19.0)).w(u(3.0)).bg(ink(p.on_sign_faint));
         let disc = if on {
-            div().size(u(20.0)).left(u(10.5)).border_4().border_color(ink(p.accent)).bg(ink(p.sign))
+            div()
+                .size(u(20.0))
+                .left(u(10.5))
+                .border_4()
+                .border_color(ink(p.accent))
+                .bg(ink(p.sign))
         } else {
             div().size(u(12.0)).left(u(14.5)).bg(ink(p.on_sign))
         };
@@ -161,7 +173,9 @@ impl Shell {
             .text_size(u(17.0))
             .line_height(u(22.0))
             .text_color(ink(if on { p.on_sign } else { p.on_sign_faint }))
-            .when(on, |this| this.font_weight(FontWeight::BOLD).bg(ink(p.sign_raised)))
+            .when(on, |this| {
+                this.font_weight(FontWeight::BOLD).bg(ink(p.sign_raised))
+            })
             .hover(move |style| style.bg(ink(p.sign_raised)).text_color(ink(p.on_sign)))
             .focus_visible(move |style| ring(style, ink(p.accent), ink(p.sign)))
             .on_click(move |_, _, cx| go.update(cx, |desk, cx| desk.go(screen, cx)))
@@ -171,7 +185,11 @@ impl Shell {
                     .top(u(if place == 0 { height / 2.0 } else { 0.0 }))
                     .h(u(if place == 0 || last { height / 2.0 } else { height })),
             )
-            .child(disc.absolute().rounded_full().top(u(if on { (height - 20.0) / 2.0 } else { (height - 12.0) / 2.0 })))
+            .child(disc.absolute().rounded_full().top(u(if on {
+                (height - 20.0) / 2.0
+            } else {
+                (height - 12.0) / 2.0
+            })))
             .when(wide, |this| this.child(silent(name)))
             .when(!wide, |this| {
                 this.pl(u(44.0))
@@ -188,7 +206,12 @@ impl Shell {
             .enumerate()
             .map(|(place, screen)| self.stop(screen, place, wide, cx))
             .collect();
-        let version = self.desk.read(cx).state.ready().map(|state| state.version.clone());
+        let version = self
+            .desk
+            .read(cx)
+            .state
+            .ready()
+            .map(|state| state.version.clone());
         div()
             .id("line")
             .role(Role::Navigation)
@@ -293,17 +316,31 @@ impl Shell {
         };
         match &self.desk.read(cx).game {
             Game::None => None,
-            Game::Starting(progress) => {
-                Some(strip().child(div().flex_1().child(bar(tr(cx, "game.starting"), progress.as_ref(), cx))))
-            }
+            Game::Starting(progress) => Some(strip().child(div().flex_1().child(bar(
+                tr(cx, "game.starting"),
+                progress.as_ref(),
+                cx,
+            )))),
             Game::Running { invitation, .. } => {
-                let code = invitation.as_ref().map(|found| found.code.clone().unwrap_or_else(|| found.link.clone()));
+                let code = invitation
+                    .as_ref()
+                    .map(|found| found.code.clone().unwrap_or_else(|| found.link.clone()));
                 let link = invitation.as_ref().map(|found| found.link.clone());
-                let words = if code.is_some() { "game.open" } else { "game.running" };
+                let words = if code.is_some() {
+                    "game.open"
+                } else {
+                    "game.running"
+                };
                 Some(
                     strip()
                         .child(div().flex_none().size(u(12.0)).rounded_full().bg(ink(p.clear)))
-                        .child(div().flex_1().min_w_0().line_height(u(21.0)).child(text(tr(cx, words))))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .line_height(u(21.0))
+                                .child(text(tr(cx, words))),
+                        )
                         .children(code.map(|code| {
                             div()
                                 .max_w(u(320.0))
@@ -314,11 +351,16 @@ impl Shell {
                                 .child(text(code))
                         }))
                         .children(link.map(|link| {
-                            button("copy-link", Kind::Plain, Some(Icon::Copy), tr(cx, "game.copy"), cx).on_click(
-                                cx.listener(move |shell, _, _, cx| {
-                                    shell.desk.update(cx, |desk, cx| desk.copy(&link, cx));
-                                }),
+                            button(
+                                "copy-link",
+                                Kind::Plain,
+                                Some(Icon::Copy),
+                                tr(cx, "game.copy"),
+                                cx,
                             )
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                shell.desk.update(cx, |desk, cx| desk.copy(&link, cx));
+                            }))
                         })),
                 )
             }
@@ -365,11 +407,20 @@ impl Shell {
                             .pt(u(2.0))
                             .child(icon(sign, 18.0).text_color(ink(colour))),
                     )
-                    .child(div().flex_1().min_w_0().text_size(u(15.0)).line_height(u(20.0)).child(text(toast.text)))
                     .child(
-                        icon_button("put-away", Icon::Close, tr(cx, "close"), cx).size(u(24.0)).on_click(cx.listener(
-                            move |shell, _, _, cx| shell.desk.update(cx, |desk, cx| desk.put_away(id, cx)),
-                        )),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(u(15.0))
+                            .line_height(u(20.0))
+                            .child(text(toast.text)),
+                    )
+                    .child(
+                        icon_button("put-away", Icon::Close, tr(cx, "close"), cx)
+                            .size(u(24.0))
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                shell.desk.update(cx, |desk, cx| desk.put_away(id, cx))
+                            })),
                     )
             }))
     }
@@ -407,7 +458,12 @@ impl Shell {
                                 .font_weight(FontWeight::BOLD)
                                 .child(silent(tr(cx, "drop.here"))),
                         )
-                        .child(div().text_size(u(16.0)).line_height(u(22.0)).child(silent(tr(cx, "drop.about")))),
+                        .child(
+                            div()
+                                .text_size(u(16.0))
+                                .line_height(u(22.0))
+                                .child(silent(tr(cx, "drop.about"))),
+                        ),
                 ),
             )
     }
@@ -426,30 +482,27 @@ impl Render for Shell {
             _ => None,
         };
         let content = if let Some(message) = problem {
-            let again = button("again", Kind::Go, Some(Icon::Reload), tr(cx, "again"), cx)
-                .on_click(cx.listener(|shell, _, _, cx| shell.desk.update(cx, |desk, cx| desk.ask_state(cx))));
+            let again = button("again", Kind::Go, Some(Icon::Reload), tr(cx, "again"), cx).on_click(
+                cx.listener(|shell, _, _, cx| shell.desk.update(cx, |desk, cx| desk.ask_state(cx))),
+            );
             div().flex().size_full().child(failed(&message, Some(again), cx))
         } else if first {
             div().size_full().child(place!(self, first, First, window, cx))
         } else {
             self.places.first = None;
             let place = self.place(window, cx);
-            div()
-                .flex()
-                .size_full()
-                .child(self.line(wide, cx))
-                .child(
-                    div()
-                        .id("place")
-                        .role(Role::Main)
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .child(div().flex_1().min_h_0().child(place))
-                        .children(self.under_way(cx)),
-                )
+            div().flex().size_full().child(self.line(wide, cx)).child(
+                div()
+                    .id("place")
+                    .role(Role::Main)
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(div().flex_1().min_h_0().child(place))
+                    .children(self.under_way(cx)),
+            )
         };
         div()
             .id("window")

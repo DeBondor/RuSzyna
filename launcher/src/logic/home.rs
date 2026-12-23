@@ -13,7 +13,15 @@ pub const ROWS: usize = 6;
 /// Our own small scenery, which was made for the first drive.
 const OWN: &str = "testowo_jazda.scn";
 /// Words in the names of sceneries which teach.
-const TEACHING: [&str; 7] = ["tutorial", "samouczek", "szkoleni", "szkolen", "nauka", "poczatkuj", "beginner"];
+const TEACHING: [&str; 7] = [
+    "tutorial",
+    "samouczek",
+    "szkoleni",
+    "szkolen",
+    "nauka",
+    "poczatkuj",
+    "beginner",
+];
 
 /// The scenery for the first drive: our own, one which teaches, or one with a single train to take, which leaves nothing to
 /// choose.
@@ -22,7 +30,10 @@ pub fn first_drive(rows: &[SceneryRow]) -> Option<&SceneryRow> {
     let own = drivable().find(|row| row.file.eq_ignore_ascii_case(OWN));
     let teaches = |row: &&SceneryRow| {
         let mut words = plain(&row.file);
-        for text in [&row.title, &row.category].into_iter().flat_map(|text: &LocalText| text.0.values()) {
+        for text in [&row.title, &row.category]
+            .into_iter()
+            .flat_map(|text: &LocalText| text.0.values())
+        {
             words.push(' ');
             words.push_str(&plain(text));
         }
@@ -92,8 +103,15 @@ mod tests {
 
     #[test]
     fn the_board_changes_with_the_day() {
-        let rows: Vec<_> = (0..30).map(|number| row(&format!("s{number}"), number % 3)).collect();
-        let files = |day| of_the_day(&rows, day).iter().map(|row| row.file.clone()).collect::<Vec<_>>();
+        let rows: Vec<_> = (0..30)
+            .map(|number| row(&format!("s{number}"), number % 3))
+            .collect();
+        let files = |day| {
+            of_the_day(&rows, day)
+                .iter()
+                .map(|row| row.file.clone())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(files(1).len(), ROWS);
         assert_eq!(files(1), files(1));
         assert_ne!(files(1), files(2));
@@ -101,7 +119,11 @@ mod tests {
 
         let mut old = row("old", 1);
         old.old = true;
-        assert_eq!(of_the_day(std::slice::from_ref(&old), 1).len(), 1, "better an old one than none");
+        assert_eq!(
+            of_the_day(std::slice::from_ref(&old), 1).len(),
+            1,
+            "better an old one than none"
+        );
         assert_eq!(of_the_day(&[old, row("new", 1)], 1)[0].file, "new");
     }
 }

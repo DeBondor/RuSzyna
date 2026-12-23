@@ -7584,9 +7584,12 @@ dependencies = [
  "clap",
  "futures",
  "gpui-kit",
+ "proptest",
  "rsz-input",
  "rsz-launcher-core",
  "rsz-scenery",
+ "rsz-text",
+ "serde",
  "serde_json",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
@@ -7686,6 +7689,7 @@ name = "rsz-texture"
 version = "0.1.0"
 dependencies = [
  "image",
+ "ruzstd",
  "thiserror 2.0.21",
 ]
 

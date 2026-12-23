@@ -71,7 +71,13 @@ fn middle(id: &'static str) -> Stateful<Div> {
 }
 
 /// Nothing is here, and what one can do about it.
-pub fn empty(sign: Icon, name: SharedString, about: SharedString, deed: Option<Button>, cx: &App) -> Stateful<Div> {
+pub fn empty(
+    sign: Icon,
+    name: SharedString,
+    about: SharedString,
+    deed: Option<Button>,
+    cx: &App,
+) -> Stateful<Div> {
     let p = palette(cx);
     middle("empty")
         .child(icon(sign, 40.0).text_color(ink(p.edge)))
@@ -106,18 +112,27 @@ pub fn failed(message: &Message, again: Option<Button>, cx: &App) -> Stateful<Di
 
 /// It is on its way.
 pub fn waiting(words: SharedString, progress: Option<&Progress>, cx: &App) -> Stateful<Div> {
-    middle("waiting").child(div().w(relative(0.8)).max_w(u(420.0)).child(bar(words, progress, cx)))
+    middle("waiting").child(
+        div()
+            .w(relative(0.8))
+            .max_w(u(420.0))
+            .child(bar(words, progress, cx)),
+    )
 }
 
 /// A bar which fills, or runs when nobody knows how long it takes, with what is being done over it.
 pub fn bar(words: SharedString, progress: Option<&Progress>, cx: &App) -> Div {
     let p = palette(cx);
     let language = look(cx).language;
-    let told = progress.map(|progress| progress.text.text(language)).filter(|told| !told.is_empty());
+    let told = progress
+        .map(|progress| progress.text.text(language))
+        .filter(|told| !told.is_empty());
     let words = told.map_or(words, |told| told.to_owned().into());
     let part = progress.and_then(Progress::part);
     let count = part.map(|part| crate::format::percent(part.into(), language));
-    let item = progress.map(|progress| progress.item.clone()).filter(|item| !item.is_empty());
+    let item = progress
+        .map(|progress| progress.item.clone())
+        .filter(|item| !item.is_empty());
     let track = gpui_kit::base::Progress::new("bar")
         .accessibility_label(words.clone())
         .w_full()
@@ -129,12 +144,17 @@ pub fn bar(words: SharedString, progress: Option<&Progress>, cx: &App) -> Div {
         .overflow_hidden();
     let fill = || div().h_full().bg(ink(p.accent));
     let track = match part {
-        Some(part) => track.value(part * 100.0).child(fill().w(relative(part.max(0.01)))),
+        Some(part) => track
+            .value(part * 100.0)
+            .child(fill().w(relative(part.max(0.01)))),
         None => {
             let run = Animation::new(std::time::Duration::from_millis(1600)).repeat();
             let slide = |cart: Div, at: f32| cart.left(relative(at * 1.25 - 0.25));
             let cart = fill().absolute().w(relative(0.25));
-            track.indeterminate(true).relative().child(cart.with_animation("run", run, slide))
+            track
+                .indeterminate(true)
+                .relative()
+                .child(cart.with_animation("run", run, slide))
         }
     };
     div()
@@ -149,7 +169,12 @@ pub fn bar(words: SharedString, progress: Option<&Progress>, cx: &App) -> Div {
                 .text_size(u(15.0))
                 .line_height(u(20.0))
                 .child(div().min_w_0().truncate().child(text(words)))
-                .children(count.map(|count| div().flex_none().font_family(crate::assets::MONO).child(text(count)))),
+                .children(count.map(|count| {
+                    div()
+                        .flex_none()
+                        .font_family(crate::assets::MONO)
+                        .child(text(count))
+                })),
         )
         .child(track)
         .child(faint(item.unwrap_or_default(), cx).h(u(19.0)).truncate())

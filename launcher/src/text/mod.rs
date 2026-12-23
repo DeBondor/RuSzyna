@@ -92,7 +92,9 @@ pub fn counted(language: Language, key: &'static str, number: u64) -> String {
     let forms = forms(raw(language, key));
     let word = match (language, number) {
         (_, 1) => forms.one,
-        (Language::Polish, number) if matches!(number % 10, 2..=4) && !matches!(number % 100, 12..=14) => forms.few,
+        (Language::Polish, number) if matches!(number % 10, 2..=4) && !matches!(number % 100, 12..=14) => {
+            forms.few
+        }
         _ => forms.many,
     };
     format!("{} {word}", crate::format::whole(number))
@@ -137,7 +139,10 @@ mod tests {
 
     fn places(text: &str) -> BTreeSet<&str> {
         let parts = text.split('{').skip(1);
-        parts.filter_map(|rest| rest.split_once('}')).map(|(name, _)| name).collect()
+        parts
+            .filter_map(|rest| rest.split_once('}'))
+            .map(|(name, _)| name)
+            .collect()
     }
 
     #[test]
@@ -146,12 +151,19 @@ mod tests {
         for (key, en, pl) in all() {
             assert!(seen.insert(key), "{key} is there twice");
             assert_eq!(places(en), places(pl), "{key} has other places in the languages");
-            assert_eq!(en.contains('|'), pl.contains('|'), "{key} counts in one language only");
+            assert_eq!(
+                en.contains('|'),
+                pl.contains('|'),
+                "{key} counts in one language only"
+            );
             for (text, forms) in [(en, 2), (pl, 3)] {
                 assert!(!text.trim().is_empty(), "{key} is empty in a language");
                 assert_eq!(text.trim(), *text, "{key} has spaces around it");
                 assert!(!text.contains("  "), "{key} has two spaces");
-                assert!(!text.contains("..."), "{key} has three dots in place of an ellipsis");
+                assert!(
+                    !text.contains("..."),
+                    "{key} has three dots in place of an ellipsis"
+                );
                 assert!(!text.contains(" - "), "{key} has a hyphen in place of a dash");
                 if text.contains('|') {
                     assert_eq!(text.split('|').count(), forms, "{key} has other forms: {text}");
@@ -164,7 +176,7 @@ mod tests {
     /// The names of a product or a unit are the same in both languages; all other texts differ.
     #[test]
     fn nothing_was_left_untranslated() {
-        const SAME: &[&str] = &["app.name", "help.system", "drive.train_number"];
+        const SAME: &[&str] = &["app.name", "help.system"];
         let same: Vec<_> = all()
             .filter(|(key, en, pl)| en == pl && !SAME.contains(key))
             .map(|(key, ..)| *key)
@@ -191,13 +203,22 @@ mod tests {
         let mut code = String::new();
         sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut code);
         let known: HashSet<&str> = all().map(|text| text.0).collect();
-        for call in ["tr(cx, \"", "trf(cx, \"", "trn(cx, \"", "raw(language, \"", "filled(language, \""] {
+        for call in [
+            "tr(cx, \"",
+            "trf(cx, \"",
+            "trn(cx, \"",
+            "raw(language, \"",
+            "filled(language, \"",
+        ] {
             for piece in code.split(call).skip(1) {
                 let key = piece.split('"').next().unwrap_or_default();
                 assert!(known.contains(key), "the key {key} has no text");
             }
         }
-        let unused: Vec<_> = known.iter().filter(|key| !code.contains(&format!("\"{key}\""))).collect();
+        let unused: Vec<_> = known
+            .iter()
+            .filter(|key| !code.contains(&format!("\"{key}\"")))
+            .collect();
         assert!(unused.is_empty(), "nobody says {unused:?}");
     }
 

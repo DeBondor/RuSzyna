@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Bounds, Hsla, ObjectFit, PathBuilder, Pixels, Window, canvas, div, fill, img, point, px, size,
+    AnyElement, App, Bounds, Hsla, ObjectFit, PathBuilder, Pixels, Window, canvas, div, fill, img, point, px,
+    size,
 };
 use rsz_launcher_core::library::VehicleKind;
 
@@ -65,14 +66,18 @@ impl Pen<'_> {
             self.origin.y - px((y + height) * self.scale),
         );
         let bounds = Bounds::new(at, size(px(width * self.scale), px(height * self.scale)));
-        self.window.paint_quad(fill(bounds, colour).corner_radii(px(round * self.scale)));
+        self.window
+            .paint_quad(fill(bounds, colour).corner_radii(px(round * self.scale)));
     }
 
     fn line(&mut self, points: &[(f32, f32)], width: f32, colour: Hsla) {
         let mut path = PathBuilder::stroke(px((width * self.scale).max(1.0)));
         for (place, (x, y)) in points.iter().enumerate() {
             let x = if self.turned { self.length - x } else { *x };
-            let at = point(self.origin.x + px(x * self.scale), self.origin.y - px(y * self.scale));
+            let at = point(
+                self.origin.x + px(x * self.scale),
+                self.origin.y - px(y * self.scale),
+            );
             if place == 0 {
                 path.move_to(at);
             } else {
@@ -134,9 +139,17 @@ fn draw(shape: Shape, pen: &mut Pen<'_>, colours: &Colours) {
             windows(pen, length * 0.3, length * 0.7, 1.5, 0.75);
             pen.block(length * 0.2, 3.6, length * 0.6, 0.18, 0.0, under);
             let (front, rear) = (length * 0.24, length * 0.76);
-            pen.line(&[(front - 0.8, 3.8), (front + 0.8, 4.3), (front - 0.7, 4.75)], 0.09, under);
+            pen.line(
+                &[(front - 0.8, 3.8), (front + 0.8, 4.3), (front - 0.7, 4.75)],
+                0.09,
+                under,
+            );
             pen.line(&[(front - 1.3, 4.78), (front - 0.1, 4.78)], 0.1, under);
-            pen.line(&[(rear + 0.9, 3.85), (rear - 0.9, 3.95), (rear + 0.7, 4.05)], 0.09, under);
+            pen.line(
+                &[(rear + 0.9, 3.85), (rear - 0.9, 3.95), (rear + 0.7, 4.05)],
+                0.09,
+                under,
+            );
             pen.bogies(under);
         }
         Shape::Diesel => {
@@ -240,7 +253,12 @@ pub fn side_view(
         .items_end()
         .w(u(length.max(3.0) * scale))
         .h(u(HEIGHT * scale))
-        .child(img(picture).w_full().h(u(HEIGHT * scale)).object_fit(ObjectFit::Contain))
+        .child(
+            img(picture)
+                .w_full()
+                .h(u(HEIGHT * scale))
+                .object_fit(ObjectFit::Contain),
+        )
         .into_any_element()
 }
 
@@ -253,7 +271,10 @@ mod tests {
         let coal = ["coal".to_owned()];
         assert_eq!(Shape::of(VehicleKind::Carriage, &[]), Shape::Coach);
         assert_eq!(Shape::of(VehicleKind::Carriage, &coal), Shape::Wagon);
-        assert_eq!(Shape::of(VehicleKind::Carriage, &["passengers".to_owned()]), Shape::Coach);
+        assert_eq!(
+            Shape::of(VehicleKind::Carriage, &["passengers".to_owned()]),
+            Shape::Coach
+        );
         assert_eq!(Shape::of(VehicleKind::ElectricLocomotive, &coal), Shape::Electric);
         assert_eq!(Shape::of(VehicleKind::Unknown, &coal), Shape::Wagon);
     }

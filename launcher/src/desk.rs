@@ -8,12 +8,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, SharedString, Window, WindowAppearance,
+    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, SharedString, Window,
+    WindowAppearance,
 };
 use rsz_launcher_core::launcher::{Event, LibraryState, Request, Response, SettingsView, State};
-use rsz_launcher_core::play::{ClassicStart, Ended, SafeMode, Start};
+use rsz_launcher_core::play::{ClassicStart, Ended, Start};
+use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::sessions::Announcement;
 use rsz_launcher_core::text::{Language, Level, Message, Notice};
+use rsz_launcher_core::train::Car;
 
 use crate::answer;
 use crate::ask::{ask, job};
@@ -200,6 +203,8 @@ pub struct Desk {
     pub screen: Screen,
     /// What is to be driven.
     pub choice: Choice,
+    /// A train on its way to the screen where trains are built, with its name.
+    pub workshop: Option<(String, Vec<Car>)>,
     /// The game.
     pub game: Game,
     /// What the player is told.
@@ -217,7 +222,12 @@ impl EventEmitter<News> for Desk {}
 
 impl Desk {
     /// Begins to ask how things are.
-    pub fn new(backend: Arc<dyn Backend>, forced: Forced, system: WindowAppearance, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        backend: Arc<dyn Backend>,
+        forced: Forced,
+        system: WindowAppearance,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let memory = backend.memory();
         let pictures = cx.new(|_| Pictures::new(backend.clone()));
         let mut desk = Self {
@@ -228,6 +238,7 @@ impl Desk {
             memory,
             screen: Screen::Home,
             choice: Choice::default(),
+            workshop: None,
             game: Game::None,
             toasts: Vec::new(),
             dialog: None,
@@ -251,9 +262,14 @@ impl Desk {
 
     /// Asks how things are.
     pub fn ask_state(&mut self, cx: &mut Context<Self>) {
-        ask(&self.backend.clone(), Request::State {}, cx, |desk, result, cx| {
-            desk.take_state(answer!(result, Response::State(state) => *state).into(), cx);
-        });
+        ask(
+            &self.backend.clone(),
+            Request::State {},
+            cx,
+            |desk, result, cx| {
+                desk.take_state(answer!(result, Response::State(state) => *state).into(), cx);
+            },
+        );
     }
 
     /// Takes in a new state, which many requests answer with.
@@ -264,10 +280,16 @@ impl Desk {
         };
         let other_game = root(&self.state) != root(&state) || self.state.is_waiting();
         let first = self.state.is_waiting();
+        let told = self
+            .state
+            .ready()
+            .map(|state| state.notices.clone())
+            .unwrap_or_default();
         self.state = state;
         if let Some(state) = self.state.ready() {
             let notices = state.notices.clone();
-            for notice in notices {
+            // the state is asked for often, but nobody wants to hear the same each time
+            for notice in notices.into_iter().filter(|notice| !told.contains(notice)) {
                 self.tell_notice(&notice, cx);
             }
             if first {
@@ -283,10 +305,15 @@ impl Desk {
 
     /// Asks for the settings, and follows them.
     pub fn ask_settings(&mut self, cx: &mut Context<Self>) {
-        ask(&self.backend.clone(), Request::Settings {}, cx, |desk, result, cx| {
-            let settings = answer!(result, Response::Settings(settings) => settings);
-            desk.take_settings(settings.into(), cx);
-        });
+        ask(
+            &self.backend.clone(),
+            Request::Settings {},
+            cx,
+            |desk, result, cx| {
+                let settings = answer!(result, Response::Settings(settings) => settings);
+                desk.take_settings(settings.into(), cx);
+            },
+        );
     }
 
     /// Takes in new settings.
@@ -300,7 +327,9 @@ impl Desk {
     pub fn setting(&self, id: &str) -> Option<&serde_json::Value> {
         let sections = &self.settings.ready()?.sections;
         let mut settings = sections.iter().flat_map(|section| &section.settings);
-        settings.find(|setting| setting.id == id).map(|setting| &setting.value)
+        settings
+            .find(|setting| setting.id == id)
+            .map(|setting| &setting.value)
     }
 
     /// Reads the sceneries and vehicles; `again` even if they are known.
@@ -341,13 +370,24 @@ impl Desk {
         let theme = self.forced.theme.unwrap_or(self.memory.theme);
         let dark = theme.is_dark(self.system);
         let known = self.state.ready().map(|state| state.language);
-        let wanted = self.setting("interface.scale").and_then(serde_json::Value::as_f64);
-        let scale = self.forced.scale.or(wanted.map(|scale| scale as f32)).unwrap_or(1.0);
+        let wanted = self
+            .setting("interface.scale")
+            .and_then(serde_json::Value::as_f64);
+        let scale = self
+            .forced
+            .scale
+            .or(wanted.map(|scale| scale as f32))
+            .unwrap_or(1.0);
         theme::apply(
             Look {
                 palette: if dark { DARK } else { LIGHT },
                 dark,
-                language: self.forced.language.or(known).or(language).unwrap_or(look(cx).language),
+                language: self
+                    .forced
+                    .language
+                    .or(known)
+                    .or(language)
+                    .unwrap_or(look(cx).language),
                 scale: scale.clamp(0.75, 2.5),
             },
             cx,
@@ -369,7 +409,8 @@ impl Desk {
             return;
         }
         let (backend, memory) = (self.backend.clone(), self.memory.clone());
-        cx.background_spawn(async move { backend.remember(&memory) }).detach();
+        cx.background_spawn(async move { backend.remember(&memory) })
+            .detach();
         self.apply_look(None, cx);
         cx.notify();
     }
@@ -457,7 +498,11 @@ impl Desk {
         };
         let words = (
             tr(cx, "link.question"),
-            trf(cx, "link.body", &[("host", link::host(&page)), ("address", &page)]),
+            trf(
+                cx,
+                "link.body",
+                &[("host", link::host(&page)), ("address", &page)],
+            ),
             tr(cx, "link.yes"),
         );
         self.question(words, false, move |_, cx| cx.open_url(&page), cx);
@@ -510,17 +555,23 @@ impl Desk {
 
     fn run(&mut self, request: Request, cx: &mut Context<Self>) {
         self.game = Game::Starting(None);
-        job(&self.backend.clone(), request, cx, Self::hear, |desk, result, cx| {
-            desk.game = Game::None;
-            match answer!(result, Response::Ended(ended) => ended) {
-                Ok(Some(ended)) => desk.game_ended(*ended, cx),
-                Ok(None) => {}
-                Err(message) => desk.tell_failure(&message, cx),
-            }
-            cx.emit(News::DriveEnded);
-            desk.ask_state(cx);
-            cx.notify();
-        });
+        job(
+            &self.backend.clone(),
+            request,
+            cx,
+            Self::hear,
+            |desk, result, cx| {
+                desk.game = Game::None;
+                match answer!(result, Response::Ended(ended) => ended) {
+                    Ok(Some(ended)) => desk.game_ended(*ended, cx),
+                    Ok(None) => {}
+                    Err(message) => desk.tell_failure(&message, cx),
+                }
+                cx.emit(News::DriveEnded);
+                desk.ask_state(cx);
+                cx.notify();
+            },
+        );
         cx.notify();
     }
 

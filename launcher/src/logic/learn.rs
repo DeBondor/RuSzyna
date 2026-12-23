@@ -102,11 +102,27 @@ pub const LESSONS: &[Lesson] = &[
             Part::Signals(&[
                 (&[Dark, Dark, Red, Dark, Dark], "signal.s1", "signal.s1.text"),
                 (&[Green, Dark, Dark, Dark, Dark], "signal.s2", "signal.s2.text"),
-                (&[GreenBlinking, Dark, Dark, Dark, Dark], "signal.s3", "signal.s3.text"),
-                (&[Dark, OrangeBlinking, Dark, Dark, Dark], "signal.s4", "signal.s4.text"),
+                (
+                    &[GreenBlinking, Dark, Dark, Dark, Dark],
+                    "signal.s3",
+                    "signal.s3.text",
+                ),
+                (
+                    &[Dark, OrangeBlinking, Dark, Dark, Dark],
+                    "signal.s4",
+                    "signal.s4.text",
+                ),
                 (&[Dark, Orange, Dark, Dark, Dark], "signal.s5", "signal.s5.text"),
-                (&[Green, Dark, Dark, Orange, Dark], "signal.s10", "signal.s10.text"),
-                (&[Dark, Orange, Dark, Orange, Dark], "signal.s13", "signal.s13.text"),
+                (
+                    &[Green, Dark, Dark, Orange, Dark],
+                    "signal.s10",
+                    "signal.s10.text",
+                ),
+                (
+                    &[Dark, Orange, Dark, Orange, Dark],
+                    "signal.s13",
+                    "signal.s13.text",
+                ),
             ]),
             Part::Text("lesson.signals.speed"),
             Part::Remember("lesson.signals.remember"),
@@ -178,7 +194,12 @@ pub const LESSONS: &[Lesson] = &[
                 "lesson.passengers.close",
                 "lesson.passengers.go",
             ]),
-            Part::Keys(&["doorpermitleft", "doorpermitright", "doorcloseall", "departureannounce"]),
+            Part::Keys(&[
+                "doorpermitleft",
+                "doorpermitright",
+                "doorcloseall",
+                "departureannounce",
+            ]),
             Part::Remember("lesson.passengers.remember"),
         ],
     },
@@ -192,7 +213,11 @@ pub const LESSONS: &[Lesson] = &[
             Part::Signals(&[
                 (&[Blue], "signal.ms1", "signal.ms1.text"),
                 (&[White], "signal.ms2", "signal.ms2.text"),
-                (&[Dark, Dark, Dark, Dark, WhiteBlinking], "signal.sz", "signal.sz.text"),
+                (
+                    &[Dark, Dark, Dark, Dark, WhiteBlinking],
+                    "signal.sz",
+                    "signal.sz.text",
+                ),
             ]),
             Part::Steps(&[
                 "lesson.shunting.approach",
@@ -200,7 +225,11 @@ pub const LESSONS: &[Lesson] = &[
                 "lesson.shunting.pipe",
                 "lesson.shunting.test",
             ]),
-            Part::Keys(&["nearestcarcouplingincrease", "nearestcarcouplingdisconnect", "sit"]),
+            Part::Keys(&[
+                "nearestcarcouplingincrease",
+                "nearestcarcouplingdisconnect",
+                "sit",
+            ]),
             Part::Remember("lesson.shunting.remember"),
         ],
     },
@@ -212,7 +241,13 @@ pub const LESSONS: &[Lesson] = &[
         parts: &[
             Part::Text("lesson.together.start"),
             Part::Text("lesson.together.radio"),
-            Part::Keys(&["push_to_talk", "chat", "map", "radiochannelincrease", "radiochanneldecrease"]),
+            Part::Keys(&[
+                "push_to_talk",
+                "chat",
+                "map",
+                "radiochannelincrease",
+                "radiochanneldecrease",
+            ]),
             Part::Remember("lesson.together.remember"),
         ],
     },
@@ -236,7 +271,12 @@ pub fn done(read: &BTreeSet<String>) -> usize {
 /// The actions of a lesson with the keys the player has for them. One without a key is there too, with none.
 pub fn keys(wanted: &[&str], keys: &Keys, language: Language) -> Vec<(String, Vec<String>)> {
     let find = |action: &&str| keys.rows.iter().find(|row| row.action == *action);
-    let labels = |row: &KeyRow| row.keys.iter().map(|key| key.label.text(language).to_owned()).collect();
+    let labels = |row: &KeyRow| {
+        row.keys
+            .iter()
+            .map(|key| key.label.text(language).to_owned())
+            .collect()
+    };
     wanted
         .iter()
         .filter_map(find)
@@ -256,8 +296,16 @@ mod tests {
         for lesson in LESSONS {
             assert!(ids.insert(lesson.id), "{} is there twice", lesson.id);
             assert!((1..=10).contains(&lesson.minutes));
-            assert!(matches!(lesson.parts.first(), Some(Part::Text(_))), "{} begins with no word", lesson.id);
-            assert!(matches!(lesson.parts.last(), Some(Part::Remember(_))), "{} ends with no word", lesson.id);
+            assert!(
+                matches!(lesson.parts.first(), Some(Part::Text(_))),
+                "{} begins with no word",
+                lesson.id
+            );
+            assert!(
+                matches!(lesson.parts.last(), Some(Part::Remember(_))),
+                "{} ends with no word",
+                lesson.id
+            );
             for part in lesson.parts {
                 if let Part::Keys(actions) = part {
                     for action in *actions {

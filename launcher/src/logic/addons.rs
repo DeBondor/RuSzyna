@@ -29,7 +29,10 @@ pub struct Dropped {
 pub fn dropped(paths: &[PathBuf]) -> Dropped {
     let mut sorted = Dropped::default();
     for path in paths {
-        let ending = path.extension().and_then(|ending| ending.to_str()).unwrap_or_default();
+        let ending = path
+            .extension()
+            .and_then(|ending| ending.to_str())
+            .unwrap_or_default();
         let is = |known: &[&str]| known.iter().any(|one| ending.eq_ignore_ascii_case(one));
         if is(&ARCHIVES) {
             sorted.archives.push(path.clone());
@@ -108,7 +111,9 @@ impl Flow {
     /// Takes in what the archive holds.
     pub fn planned(&mut self, plan: Result<PlanView, Message>) {
         self.step = match plan {
-            Ok(plan) if !plan.roots.is_empty() && self.archive.root.is_none() => Step::Choosing(Box::new(plan)),
+            Ok(plan) if !plan.roots.is_empty() && self.archive.root.is_none() => {
+                Step::Choosing(Box::new(plan))
+            }
             Ok(plan) => Step::Asking(Box::new(plan)),
             Err(message) => Step::Failed(message),
         };
@@ -117,6 +122,14 @@ impl Flow {
     /// Chooses one of several add-ons in the archive, which is then looked at again.
     pub fn choose(&mut self, root: &str) -> Archive {
         self.archive.root = Some(root.to_owned());
+        self.step = Step::Looking(None);
+        self.archive.clone()
+    }
+
+    /// Looks at the same archive again, after the player has said more about it.
+    pub fn again(&mut self, change: impl FnOnce(&mut Archive)) -> Archive {
+        change(&mut self.archive);
+        self.scripts = false;
         self.step = Step::Looking(None);
         self.archive.clone()
     }
@@ -159,9 +172,32 @@ impl Flow {
     }
 }
 
+/// How an installation is undone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Installed {
+    /// The add-on.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// There was another version of it, which is still there.
+    pub other_before: bool,
+}
+
+impl Installed {
+    /// What was installed by this plan.
+    pub fn of(plan: &PlanView) -> Self {
+        Self {
+            id: plan.id.clone(),
+            name: plan.name.clone(),
+            other_before: plan.relation != RelationKind::New,
+        }
+    }
+}
+
 /// The name of a file for the player.
 pub fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
 /// The order of the add-ons after one has moved up or down. The last of the list is the one on top, whose files hide those of
@@ -213,11 +249,17 @@ mod tests {
         let mut flow = Flow::default();
         let first = flow.add(["a.zip", "b.zip"].map(PathBuf::from)).unwrap();
         assert_eq!(first.path, PathBuf::from("a.zip"));
-        assert!(flow.add([PathBuf::from("c.zip")]).is_none(), "one is being looked at");
+        assert!(
+            flow.add([PathBuf::from("c.zip")]).is_none(),
+            "one is being looked at"
+        );
         assert!(!flow.can_install());
         flow.planned(Ok(plan()));
         let (archive, scripts) = flow.install().unwrap();
-        assert_eq!((archive.path, scripts), (PathBuf::from("a.zip"), ScriptChoice::Ask));
+        assert_eq!(
+            (archive.path, scripts),
+            (PathBuf::from("a.zip"), ScriptChoice::Ask)
+        );
         assert!(flow.install().is_none(), "it is being installed");
         assert_eq!(flow.next().unwrap().path, PathBuf::from("b.zip"));
         flow.planned(Err(Message::plain("broken")));

@@ -97,7 +97,9 @@ pub const LIGHT: Palette = Palette {
 };
 
 /// Which theme the player wants.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, clap::ValueEnum)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, clap::ValueEnum,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeChoice {
     /// As the system has it.
@@ -203,10 +205,33 @@ pub fn apply(look: Look, cx: &mut App) {
         .with_mode(ScrollbarMode::Always)
         .with_styles(
             ScrollbarStyles::default()
-                .track(|track| track.bg(veil(palette.rule, 0.0)).border_color(veil(palette.rule, 0.0)).width(px(12.0)))
-                .thumb(|thumb| thumb.bg(veil(palette.edge, 0.7)).width(px(6.0)).inset(px(3.0)).radius(px(3.0)))
-                .thumb_hover(|thumb| thumb.bg(ink(palette.edge)).width(px(8.0)).inset(px(2.0)).radius(px(4.0)))
-                .thumb_active(|thumb| thumb.bg(ink(palette.ink)).width(px(8.0)).inset(px(2.0)).radius(px(4.0))),
+                .track(|track| {
+                    track
+                        .bg(veil(palette.rule, 0.0))
+                        .border_color(veil(palette.rule, 0.0))
+                        .width(px(12.0))
+                })
+                .thumb(|thumb| {
+                    thumb
+                        .bg(veil(palette.edge, 0.7))
+                        .width(px(6.0))
+                        .inset(px(3.0))
+                        .radius(px(3.0))
+                })
+                .thumb_hover(|thumb| {
+                    thumb
+                        .bg(ink(palette.edge))
+                        .width(px(8.0))
+                        .inset(px(2.0))
+                        .radius(px(4.0))
+                })
+                .thumb_active(|thumb| {
+                    thumb
+                        .bg(ink(palette.ink))
+                        .width(px(8.0))
+                        .inset(px(2.0))
+                        .radius(px(4.0))
+                }),
         );
 }
 

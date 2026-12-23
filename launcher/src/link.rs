@@ -38,7 +38,10 @@ pub fn opened(text: &str) -> Opened {
 
 /// Reads a code or a link as somebody typed it, and gives it back in one form.
 pub fn invitation(text: &str) -> Result<String> {
-    let short = text.char_indices().nth(LONGEST).map_or(text, |(end, _)| &text[..end]);
+    let short = text
+        .char_indices()
+        .nth(LONGEST)
+        .map_or(text, |(end, _)| &text[..end]);
     read_invitation(short.trim()).map(|invitation| invitation.link())
 }
 
@@ -62,7 +65,9 @@ pub fn page(address: &str) -> Option<&str> {
             && label.len() <= 63
             && !label.starts_with('-')
             && !label.ends_with('-')
-            && label.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
     };
     let named = labels.last()?.bytes().all(|byte| byte.is_ascii_alphabetic());
     (labels.len() >= 2 && named && labels.iter().all(plain)).then_some(address)
@@ -85,7 +90,10 @@ mod tests {
     #[test]
     fn our_links_are_known() {
         assert!(matches!(opened(&link()), Opened::Invitation(_)));
-        assert!(matches!(opened(&format!("  {}\n", link())), Opened::Invitation(_)));
+        assert!(matches!(
+            opened(&format!("  {}\n", link())),
+            Opened::Invitation(_)
+        ));
         assert_eq!(opened("ruszyna://nothing"), Opened::Broken);
         assert_eq!(opened("RUSZYNA://run?program=x"), Opened::Broken);
         for other in ["", "https://example.org", "C:\\a.zip", "ruszyna", "file:///c:/x"] {
@@ -95,7 +103,11 @@ mod tests {
 
     #[test]
     fn only_plain_pages_open() {
-        for good in ["https://example.org", "https://www.example.org/a-b/c.html?x=1#y", " https://a.pl/ "] {
+        for good in [
+            "https://example.org",
+            "https://www.example.org/a-b/c.html?x=1#y",
+            " https://a.pl/ ",
+        ] {
             assert_eq!(page(good), Some(good.trim()), "{good}");
         }
         for bad in [

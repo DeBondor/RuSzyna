@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use rsz_launcher_core::date::Date;
 use rsz_launcher_core::launcher::{SceneryRow, TrainRow};
 use rsz_launcher_core::library::LocalText;
-use rsz_launcher_core::play::{ClassicStart, ClockTime, SafeMode, Session, Start, Weather};
+use rsz_launcher_core::play::{ClassicStart, ClockTime, Session, Start, Weather};
+use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::text::Language;
 use rsz_launcher_core::train::{Car, TrainPlace};
 
@@ -95,7 +96,10 @@ impl Choice {
 
     /// The names for the player: of the scenery, and of the train.
     pub fn titles(&self, language: Language) -> (String, String) {
-        let scenery = self.scenery.as_ref().map(|(file, title)| scenery_title(file, title, language));
+        let scenery = self
+            .scenery
+            .as_ref()
+            .map(|(file, title)| scenery_title(file, title, language));
         let own = self.cars.as_ref().filter(|_| self.has_train_place());
         let train = own.map(|(name, _)| name.clone());
         let train = train.or_else(|| self.train.as_ref().map(|train| train.title.clone()));
@@ -115,11 +119,22 @@ pub fn scenery_title(file: &str, title: &LocalText, language: Language) -> Strin
 
 /// What a train is: what its author wrote, or the vehicle at its head.
 pub fn train_title(train: &TrainRow, language: Language) -> String {
-    let written = train.train.description.text(language).lines().map(str::trim).find(|line| !line.is_empty());
+    let written = train
+        .train
+        .description
+        .text(language)
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty());
     if let Some(written) = written {
         return written.to_owned();
     }
-    let led = train.train.cars.iter().find(|car| car.crew.drives()).or(train.train.cars.first());
+    let led = train
+        .train
+        .cars
+        .iter()
+        .find(|car| car.crew.drives())
+        .or(train.train.cars.first());
     match led {
         Some(car) => car.model.to_uppercase(),
         None => train.train.track.clone(),
@@ -150,9 +165,12 @@ pub fn categories(rows: &[SceneryRow], language: Language) -> Vec<(String, usize
 
 /// The places in `rows` of the sceneries of a group.
 pub fn in_category(rows: &[SceneryRow], category: Option<&str>, language: Language) -> Vec<usize> {
-    let belongs = |row: &SceneryRow| category.is_none_or(|wanted| row.category.text(language).trim() == wanted);
+    let belongs =
+        |row: &SceneryRow| category.is_none_or(|wanted| row.category.text(language).trim() == wanted);
     let rows = rows.iter().enumerate();
-    rows.filter(|(_, row)| belongs(row)).map(|(place, _)| place).collect()
+    rows.filter(|(_, row)| belongs(row))
+        .map(|(place, _)| place)
+        .collect()
 }
 
 /// Reads a time as people type it: `14:05`, `14.05`, `1405`, `7`.
@@ -165,7 +183,10 @@ pub fn read_time(text: &str) -> Option<ClockTime> {
     };
     let number = |text: &str, most: u8| {
         let digits = !text.is_empty() && text.len() <= 2 && text.bytes().all(|byte| byte.is_ascii_digit());
-        digits.then(|| text.parse().ok()).flatten().filter(|number| *number <= most)
+        digits
+            .then(|| text.parse().ok())
+            .flatten()
+            .filter(|number| *number <= most)
     };
     Some(ClockTime {
         hour: number(hour, 23)?,
@@ -259,7 +280,11 @@ mod tests {
         choice.take_scenery("a.scn", &LocalText::plain("The line"));
         choice.cars = Some(("Mine".to_owned(), vec![Car::default()]));
         let start = choice.start(Session::Alone).unwrap();
-        assert_eq!((start.scenery.as_str(), start.cars), ("a.scn", None), "there is no place for the own train");
+        assert_eq!(
+            (start.scenery.as_str(), start.cars),
+            ("a.scn", None),
+            "there is no place for the own train"
+        );
 
         let place = TrainPlace {
             file: "a.scn".to_owned(),
@@ -272,7 +297,10 @@ mod tests {
         let start = choice.start(Session::Alone).unwrap();
         assert_eq!(start.train, Some(place));
         assert_eq!(start.cars.map(|cars| cars.len()), Some(1));
-        assert_eq!(choice.titles(Language::English), ("The line".to_owned(), "Mine".to_owned()));
+        assert_eq!(
+            choice.titles(Language::English),
+            ("The line".to_owned(), "Mine".to_owned())
+        );
         assert_eq!(choice.classic_start().unwrap().scenery, "a.scn");
 
         choice.take_scenery("a.scn", &LocalText::plain("The line"));
@@ -284,7 +312,10 @@ mod tests {
 
     #[test]
     fn titles_of_trains() {
-        assert_eq!(train_title(&train("\n  Goods 4412 \nmore", true), Language::English), "Goods 4412");
+        assert_eq!(
+            train_title(&train("\n  Goods 4412 \nmore", true), Language::English),
+            "Goods 4412"
+        );
         assert_eq!(train_title(&train("", true), Language::English), "TEK-4");
         let trains = [train("", true), train("x", false), train("Goods", true)];
         let titles: Vec<_> = trains_to_drive(&trains)
@@ -296,7 +327,12 @@ mod tests {
 
     #[test]
     fn groups_of_sceneries() {
-        let rows = [row("a", "Lines"), row("b", ""), row("c", "Yards"), row("d", "Lines ")];
+        let rows = [
+            row("a", "Lines"),
+            row("b", ""),
+            row("c", "Yards"),
+            row("d", "Lines "),
+        ];
         let groups = categories(&rows, Language::Polish);
         assert_eq!(groups, [("Lines".to_owned(), 2), ("Yards".to_owned(), 1)]);
         assert_eq!(in_category(&rows, Some("Lines"), Language::Polish), [0, 3]);

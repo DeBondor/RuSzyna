@@ -14,8 +14,8 @@ use std::panic::Location;
 use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, BoxShadow, Div, ElementId, Hsla, ScrollHandle, SharedString, Stateful, StyleRefinement, Svg,
-    Text, div, point, px, svg,
+    AnyElement, App, BoxShadow, Div, ElementId, Hsla, ScrollHandle, SharedString, Stateful, StyleRefinement,
+    Svg, Text, div, point, px, svg,
 };
 
 use crate::assets::Icon;
@@ -82,9 +82,19 @@ pub fn button(
     let p = palette(cx);
     let label = label.into();
     let (ground, over, line, words) = match kind {
-        Kind::Go => (ink(p.accent), ink(p.accent_raised), ink(p.accent), ink(p.on_accent)),
+        Kind::Go => (
+            ink(p.accent),
+            ink(p.accent_raised),
+            ink(p.accent),
+            ink(p.on_accent),
+        ),
         Kind::Plain => (ink(p.card), ink(p.raised), ink(p.edge), ink(p.ink)),
-        Kind::Quiet => (ink(p.card).opacity(0.0), ink(p.raised), ink(p.card).opacity(0.0), ink(p.ink)),
+        Kind::Quiet => (
+            ink(p.card).opacity(0.0),
+            ink(p.raised),
+            ink(p.card).opacity(0.0),
+            ink(p.ink),
+        ),
         Kind::Grave => (ink(p.card), ink(p.raised), ink(p.stop), ink(p.stop)),
     };
     Button::new(id)
@@ -101,13 +111,19 @@ pub fn button(
         .text_color(words)
         .text_size(u(15.0))
         .line_height(u(20.0))
-        .when(kind == Kind::Go, |this| this.font_weight(gpui_kit::FontWeight::BOLD))
+        .when(kind == Kind::Go, |this| {
+            this.font_weight(gpui_kit::FontWeight::BOLD)
+        })
         .cursor_pointer()
         .hover(move |style| style.bg(over))
         .active(move |style| style.opacity(0.85))
         .styles(|styles| {
             styles.disabled(|style| {
-                style.bg(ink(p.raised)).border_color(ink(p.rule)).text_color(ink(p.faint)).cursor_default()
+                style
+                    .bg(ink(p.raised))
+                    .border_color(ink(p.rule))
+                    .text_color(ink(p.faint))
+                    .cursor_default()
             })
         })
         .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
@@ -162,7 +178,13 @@ pub fn tip_view(text: SharedString, cx: &mut App) -> gpui_kit::AnyView {
 /// A sheet on which something stands.
 pub fn card(cx: &App) -> Div {
     let p = palette(cx);
-    div().flex().flex_col().bg(ink(p.card)).border_1().border_color(ink(p.rule)).rounded(u(3.0))
+    div()
+        .flex()
+        .flex_col()
+        .bg(ink(p.card))
+        .border_1()
+        .border_color(ink(p.rule))
+        .rounded(u(3.0))
 }
 
 /// The title of a part of a screen, with a line under it as on a form.
@@ -244,7 +266,13 @@ pub fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>, cx: &
         .id(name.clone())
         .flex()
         .flex_col()
-        .child(div().text_size(u(13.0)).line_height(u(17.0)).text_color(ink(p.faint)).child(text(name)))
+        .child(
+            div()
+                .text_size(u(13.0))
+                .line_height(u(17.0))
+                .text_color(ink(p.faint))
+                .child(text(name)),
+        )
         .child(
             div()
                 .text_size(u(17.0))

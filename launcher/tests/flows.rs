@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The main ways through the window, gone with keys and the pointer in windows nobody sees, on an invented game.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui_kit::base::Root;
+use gpui_kit::prelude::*;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{AnyWindowHandle, App, ElementId, Entity, Role, TestAppContext, Window, px, size};
+use rsz_launcher::app::content;
+use rsz_launcher::assets::add_fonts;
+use rsz_launcher::backend::Backend;
+use rsz_launcher::desk::{Desk, Dialog, Forced, Game, News, Screen};
+use rsz_launcher::invented::{Invented, Invention, Size, Stand, archives};
+use rsz_launcher::load::Load;
+use rsz_launcher_core::launcher::{Cancel, Event, Request, Response};
+use rsz_launcher_core::text::{Language, Result};
+
+/// The launcher in a window of a test.
+struct Look<'a> {
+    cx: &'a mut TestAppContext,
+    window: AnyWindowHandle,
+    desk: Entity<Desk>,
+    backend: Arc<Invented>,
+}
+
+fn open(stand: Stand, cx: &mut TestAppContext) -> Look<'_> {
+    let world = Invented::open(Invention {
+        home: PathBuf::new(),
+        stand,
+        size: Size::SMALL,
+        language: Language::English,
+        drive: Duration::ZERO,
+    });
+    let backend = Arc::new(world.unwrap());
+    // the launcher works on threads of its own here and there, as when it reads the game
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        add_fonts(cx).unwrap();
+    });
+    let mut made = None;
+    let window = cx.open_window(size(px(1280.0), px(720.0)), |window, cx| {
+        let (desk, shell) = content(backend.clone(), Forced::default(), window, cx);
+        made = Some(desk);
+        Root::new(shell, window, cx)
+    });
+    let mut look = Look {
+        cx,
+        window: window.into(),
+        desk: made.unwrap(),
+        backend,
+    };
+    look.rest();
+    look
+}
+
+impl Look<'_> {
+    fn window<R>(&mut self, does: impl FnOnce(&mut Window, &mut App) -> R) -> R {
+        let done = self.cx.update_window(self.window, |_, window, cx| does(window, cx)).unwrap();
+        self.rest();
+        done
+    }
+
+    /// Lets everything finish which was begun.
+    fn rest(&mut self) {
+        for _ in 0..3 {
+            self.cx.run_until_parked();
+            self.cx.update_window(self.window, |_, window, cx| window.render_frame(cx)).unwrap();
+        }
+    }
+
+    #[track_caller]
+    fn click(&mut self, id: impl Into<ElementId>) {
+        self.window(|window, cx| window.click(id, cx));
+    }
+
+    fn press(&mut self, keys: &str) {
+        for key in keys.split_whitespace() {
+            self.window(|window, cx| window.press(key, cx));
+        }
+    }
+
+    fn sees(&mut self, id: impl Into<ElementId>) -> bool {
+        self.window(|window, _| window.try_find(id).is_some())
+    }
+
+    /// The names of all buttons in sight.
+    fn buttons(&mut self) -> Vec<String> {
+        self.window(|window, _| {
+            let all = window.find_all_by_role(Role::Button);
+            all.iter().map(|button| button.label().unwrap_or_default().to_string()).collect()
+        })
+    }
+
+    fn go(&mut self, screen: Screen) {
+        self.desk.clone().update(self.cx, |desk, cx| desk.go(screen, cx));
+        self.rest();
+    }
+
+    fn desk<R>(&mut self, read: impl FnOnce(&Desk) -> R) -> R {
+        self.desk.read_with(self.cx, |desk, _| read(desk))
+    }
+
+    #[track_caller]
+    fn ask(&self, request: Request) -> Response {
+        let answer: Result<Response> = self.backend.handle(request, &Cancel::default(), &|_: Event| ());
+        answer.unwrap_or_else(|failure| panic!("{failure}"))
+    }
+
+    /// How many drives are in the log.
+    fn drives(&self) -> usize {
+        match self.ask(Request::Profile {}) {
+            Response::Profile(profile) => profile.drives.len(),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn every_place_can_be_gone_to_and_names_its_buttons(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    for (number, screen) in Screen::ALL.into_iter().enumerate() {
+        look.press(&format!("ctrl-{}", number + 1));
+        assert_eq!(look.desk(|desk| desk.screen), screen);
+        let names = look.buttons();
+        assert!(names.len() > 9, "{screen:?}: {names:?}");
+        assert!(names.iter().all(|name| !name.trim().is_empty()), "{screen:?}: {names:?}");
+    }
+    look.press("f1");
+    assert_eq!(look.desk(|desk| desk.screen), Screen::Help);
+    for (place, screen) in Screen::ALL.into_iter().enumerate() {
+        look.click(("place", place));
+        assert_eq!(look.desk(|desk| desk.screen), screen);
+    }
+    assert!(look.desk(|desk| desk.toasts.is_empty()), "nothing went wrong");
+}
+
+#[gpui_kit::test]
+fn every_place_stands_all_that_can_happen(cx: &mut TestAppContext) {
+    for stand in [Stand::New, Stand::NoGame, Stand::Error, Stand::Crash] {
+        let mut look = open(stand, cx);
+        for screen in Screen::ALL {
+            look.go(screen);
+            assert_eq!(look.desk(|desk| desk.screen), screen, "{stand:?}");
+        }
+    }
+    let mut look = open(Stand::Broken, cx);
+    assert!(look.desk(|desk| matches!(desk.state, Load::Failed(_))));
+    look.click("again");
+}
+
+#[gpui_kit::test]
+fn the_first_start_ends_in_the_first_drive(cx: &mut TestAppContext) {
+    let mut look = open(Stand::First, cx);
+    assert!(look.desk(Desk::is_first_start));
+    // a file dropped now and a shortcut to another place don't get in the way
+    look.press("ctrl-3");
+    assert_eq!(look.desk(|desk| desk.screen), Screen::Home);
+    look.click("go-on");
+    look.click("go-on");
+    // the experience has to be told
+    look.click(("experience", 0_usize));
+    look.click("go-on");
+    look.click("go-on");
+    assert!(look.sees("first-drive"));
+    look.click("first-drive");
+    assert!(!look.desk(Desk::is_first_start));
+    assert_eq!(look.desk(|desk| desk.game.clone()), Game::None, "the invented drive is over at once");
+    assert_eq!(look.drives(), 1);
+}
+
+#[gpui_kit::test]
+fn the_last_drive_is_continued_with_one_click(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    let before = look.drives();
+    look.click("continue");
+    assert_eq!(look.drives(), before + 1);
+    assert!(look.desk(|desk| desk.memory.last.is_some()));
+}
+
+#[gpui_kit::test]
+fn a_drive_is_chosen_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    let before = look.drives();
+    look.press("ctrl-2");
+    // from the top of the window to the list
+    for _ in 0..60 {
+        if look.window(|window, _| window.try_find("sceneries").is_some_and(|list| list.focused() == Some(true))) {
+            break;
+        }
+        look.press("tab");
+    }
+    look.press("down down");
+    let chosen = look.desk(|desk| desk.choice.scenery.clone()).expect("a scenery is chosen");
+    assert!(chosen.0.ends_with(".scn"));
+    assert!(look.desk(|desk| desk.choice.has_train_place()), "its first train is taken");
+    look.click("go");
+    assert_eq!(look.drives(), before + 1);
+}
+
+#[gpui_kit::test]
+fn a_crash_is_told_and_offers_the_safe_mode(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Crash, cx);
+    look.click("continue");
+    assert!(look.desk(|desk| matches!(desk.dialog, Some(Dialog::Ended(_)))));
+    look.click("to-help");
+    assert!(look.desk(|desk| desk.dialog.is_none() && desk.screen == Screen::Help));
+    look.go(Screen::Home);
+    look.click("continue");
+    look.press("escape");
+    assert!(look.desk(|desk| desk.dialog.is_none()), "Escape closes what lies over the window");
+}
+
+#[gpui_kit::test]
+fn a_dropped_archive_is_shown_first_and_can_be_undone(cx: &mut TestAppContext) {
+    let mut look = open(Stand::New, cx);
+    let place = tempfile::tempdir().unwrap();
+    let files = archives(place.path()).unwrap();
+    let addons = |look: &Look| match look.ask(Request::Addons {}) {
+        Response::Addons(view) => view.addons.iter().map(|addon| addon.name.clone()).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    look.desk.clone().update(look.cx, |_, cx| cx.emit(News::Dropped(vec![files[0].clone()])));
+    look.rest();
+    assert_eq!(look.desk(|desk| desk.screen), Screen::Addons);
+    assert!(addons(&look).is_empty(), "nothing is installed before the player says so");
+    look.click("install");
+    assert_eq!(addons(&look), ["Zimowy szlak"]);
+    look.click("undo-install");
+    assert!(addons(&look).is_empty());
+}
+
+#[gpui_kit::test]
+fn scripts_come_in_only_when_the_player_wants_them(cx: &mut TestAppContext) {
+    let mut look = open(Stand::New, cx);
+    let place = tempfile::tempdir().unwrap();
+    let files = archives(place.path()).unwrap();
+    let scripts = |look: &Look| match look.ask(Request::Addons {}) {
+        Response::Addons(view) => view.addons[0].scripts,
+        other => panic!("{other:?}"),
+    };
+    for (wanted, expected) in [(false, 0), (true, 1)] {
+        look.desk.clone().update(look.cx, |_, cx| cx.emit(News::Dropped(vec![files[4].clone()])));
+        look.rest();
+        if wanted {
+            look.click("with-scripts");
+        }
+        look.click("install");
+        assert_eq!(scripts(&look), expected);
+        look.click("undo-install");
+    }
+}
+
+#[gpui_kit::test]
+fn a_link_asks_before_anything_happens(cx: &mut TestAppContext) {
+    let mut look = open(Stand::New, cx);
+    let link = format!("ruszyna://join/{}?at=192.0.2.1:7000", "05".repeat(32));
+    look.desk.clone().update(look.cx, |desk, cx| desk.opened(&link, cx));
+    look.rest();
+    assert_eq!(look.desk(|desk| desk.screen), Screen::Together);
+    assert_eq!(look.desk(|desk| desk.game.clone()), Game::None);
+    assert_eq!(look.drives(), 0);
+    look.desk.clone().update(look.cx, |desk, cx| desk.opened("ruszyna://run?program=x", cx));
+    look.rest();
+    assert_eq!(look.desk(|desk| desk.toasts.len()), 1, "a broken one is told");
+}
+
+#[gpui_kit::test]
+fn a_page_opens_only_after_a_yes(cx: &mut TestAppContext) {
+    let mut look = open(Stand::New, cx);
+    let desk = look.desk.clone();
+    desk.update(look.cx, |desk, cx| desk.open_page("https://example.org/a", cx));
+    look.rest();
+    assert_eq!(look.cx.opened_url(), None);
+    look.click("no");
+    assert_eq!(look.cx.opened_url(), None);
+    for refused in ["http://example.org", "file:///c:/windows", "https://example.org@evil.example"] {
+        desk.update(look.cx, |desk, cx| desk.open_page(refused, cx));
+        look.rest();
+        assert!(look.desk(|desk| desk.dialog.is_none()), "{refused}");
+    }
+    desk.update(look.cx, |desk, cx| desk.open_page("https://example.org/a", cx));
+    look.rest();
+    look.click("yes");
+    assert_eq!(look.cx.opened_url().as_deref(), Some("https://example.org/a"));
+}
+
+#[gpui_kit::test]
+fn a_train_is_built_weighed_and_kept(cx: &mut TestAppContext) {
+    let mut look = open(Stand::New, cx);
+    look.go(Screen::Train);
+    look.click(("vehicle", 0_usize));
+    look.click("add");
+    look.click(("vehicle", 40_usize.min(5)));
+    look.click("add");
+    assert!(look.sees(("car", 0_usize)) && look.sees(("car", 1_usize)) && !look.sees(("car", 2_usize)));
+    look.click(("car", 0_usize));
+    look.press("alt-right");
+    look.press("delete");
+    assert!(!look.sees(("car", 1_usize)));
+    look.press("ctrl-z");
+    assert!(look.sees(("car", 1_usize)));
+    look.click("name");
+    look.window(|window, cx| window.input("Two of them", cx));
+    look.click("save");
+    match look.ask(Request::SavedTrains {}) {
+        Response::SavedTrains(trains) => {
+            assert_eq!((trains[0].name.as_str(), trains[0].cars.len()), ("Two of them", 2));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[gpui_kit::test]
+fn a_setting_is_changed_and_found(cx: &mut TestAppContext) {
+    let mut look = open(Stand::New, cx);
+    look.go(Screen::Settings);
+    look.click("search-settings");
+    look.window(|window, cx| window.input("no such thing at all", cx));
+    look.press("escape");
+    look.click(("theme", 2_usize));
+    assert_eq!(look.desk(|desk| desk.memory.theme), rsz_launcher::theme::ThemeChoice::Light);
+}

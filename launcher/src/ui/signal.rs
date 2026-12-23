@@ -23,25 +23,34 @@ fn colour(light: Light) -> u32 {
 
 /// Whether the lamp blinks.
 pub fn blinks(light: Light) -> bool {
-    matches!(light, Light::GreenBlinking | Light::OrangeBlinking | Light::WhiteBlinking)
+    matches!(
+        light,
+        Light::GreenBlinking | Light::OrangeBlinking | Light::WhiteBlinking
+    )
 }
 
 fn lamp(place: usize, light: Light, size: f32) -> AnyElement {
     let lit = light != Light::Dark;
-    let glass = div().size(u(size)).rounded_full().bg(ink(colour(light))).when(lit, |this| {
-        this.shadow(vec![BoxShadow {
-            color: ink(colour(light)).opacity(0.55),
-            offset: point(px(0.0), px(0.0)),
-            blur_radius: px(9.0),
-            spread_radius: px(1.0),
-            inset: false,
-        }])
-    });
+    let glass = div()
+        .size(u(size))
+        .rounded_full()
+        .bg(ink(colour(light)))
+        .when(lit, |this| {
+            this.shadow(vec![BoxShadow {
+                color: ink(colour(light)).opacity(0.55),
+                offset: point(px(0.0), px(0.0)),
+                blur_radius: px(9.0),
+                spread_radius: px(1.0),
+                inset: false,
+            }])
+        });
     if blinks(light) {
         // once a second, as on the line; it stands still when the player wants nothing to move
         let blink = Animation::new(Duration::from_millis(1000)).repeat();
         glass
-            .with_animation(("lamp", place), blink, |glass, at| glass.opacity(if at < 0.5 { 1.0 } else { 0.12 }))
+            .with_animation(("lamp", place), blink, |glass, at| {
+                glass.opacity(if at < 0.5 { 1.0 } else { 0.12 })
+            })
             .into_any_element()
     } else {
         glass.into_any_element()
@@ -50,7 +59,10 @@ fn lamp(place: usize, light: Light, size: f32) -> AnyElement {
 
 /// The head of a signal with its lamps, on its post.
 pub fn signal(lights: &[Light], size: f32) -> Div {
-    let lamps = lights.iter().enumerate().map(|(place, light)| lamp(place, *light, size));
+    let lamps = lights
+        .iter()
+        .enumerate()
+        .map(|(place, light)| lamp(place, *light, size));
     div()
         .flex()
         .flex_col()

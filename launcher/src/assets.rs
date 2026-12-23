@@ -145,7 +145,9 @@ pub struct Assets;
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         Ok(match path {
-            LOGO => Some(Cow::Borrowed(include_bytes!("../assets/pictures/logo.svg").as_slice())),
+            LOGO => Some(Cow::Borrowed(
+                include_bytes!("../assets/pictures/logo.svg").as_slice(),
+            )),
             DUSK => Some(Cow::Owned(line(true))),
             MORNING => Some(Cow::Owned(line(false))),
             path => icon(path).map(Cow::Borrowed),
@@ -155,7 +157,10 @@ impl AssetSource for Assets {
     fn list(&self, folder: &str) -> Result<Vec<SharedString>> {
         let all = Icon::ALL.iter().map(|icon| icon.path());
         let pictures = [LOGO, DUSK, MORNING].map(SharedString::new_static);
-        Ok(all.chain(pictures).filter(|path| path.starts_with(folder)).collect())
+        Ok(all
+            .chain(pictures)
+            .filter(|path| path.starts_with(folder))
+            .collect())
     }
 }
 
@@ -181,7 +186,10 @@ mod tests {
         for path in &listed {
             let bytes = Assets.load(path).unwrap().unwrap_or_else(|| panic!("no {path}"));
             let text = std::str::from_utf8(&bytes).unwrap();
-            assert!(text.contains("SPDX-License-Identifier: MPL-2.0"), "{path} has no licence");
+            assert!(
+                text.contains("SPDX-License-Identifier: MPL-2.0"),
+                "{path} has no licence"
+            );
             assert!(text.contains("viewBox"), "{path} has no size");
             for foreign in ["http-equiv", "<script", "<image", "href", "{", "<text"] {
                 assert!(!text.contains(foreign), "{path} has {foreign}");

@@ -4,11 +4,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::base::{Button, Popover, Selectable as _, Switch, SwitchThumb, SwitchTrack};
+use gpui_kit::base::{Button, Popover, Switch, SwitchThumb, SwitchTrack};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Div, DragMoveEvent, Empty, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Role, SharedString,
-    Stateful, Window, canvas, div, px, relative,
+    App, Bounds, Div, DragMoveEvent, Empty, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels,
+    Role, SharedString, Stateful, Window, canvas, div, px, relative,
 };
 
 use crate::assets::Icon;
@@ -31,7 +31,11 @@ pub fn segments<T: Copy + PartialEq + 'static>(
         Button::new((id, place))
             .role(Role::RadioButton)
             .accessibility_label(name.clone())
-            .aria_toggled(if on { gpui_kit::Toggled::True } else { gpui_kit::Toggled::False })
+            .aria_toggled(if on {
+                gpui_kit::Toggled::True
+            } else {
+                gpui_kit::Toggled::False
+            })
             .min_h(u(32.0))
             .px(u(12.0))
             .gap(u(6.0))
@@ -40,7 +44,9 @@ pub fn segments<T: Copy + PartialEq + 'static>(
             .text_size(u(14.5))
             .line_height(u(19.0))
             .text_color(ink(if on { p.on_sign } else { p.ink }))
-            .when(on, |this| this.bg(ink(p.sign)).font_weight(gpui_kit::FontWeight::BOLD))
+            .when(on, |this| {
+                this.bg(ink(p.sign)).font_weight(gpui_kit::FontWeight::BOLD)
+            })
             .when(!on, |this| this.hover(move |style| style.bg(ink(p.raised))))
             .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
             .on_click(move |_, window, cx| pick(value, window, cx))
@@ -74,7 +80,11 @@ pub fn answer(
     Button::new(id)
         .role(Role::RadioButton)
         .accessibility_label(format!("{name}. {about}"))
-        .aria_toggled(if chosen { gpui_kit::Toggled::True } else { gpui_kit::Toggled::False })
+        .aria_toggled(if chosen {
+            gpui_kit::Toggled::True
+        } else {
+            gpui_kit::Toggled::False
+        })
         .w_full()
         .justify_start()
         .items_start()
@@ -125,7 +135,9 @@ pub fn lamp(lit: bool, cx: &App) -> Div {
         .rounded_full()
         .border_2()
         .border_color(ink(if lit { p.ink } else { p.edge }))
-        .when(lit, |this| this.child(div().size(u(9.0)).rounded_full().bg(ink(p.accent))))
+        .when(lit, |this| {
+            this.child(div().size(u(9.0)).rounded_full().bg(ink(p.accent)))
+        })
 }
 
 /// Yes or no, with its name beside it; the whole row can be pressed.
@@ -150,7 +162,9 @@ pub fn switch(
         .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
         .on_change(move |on, _, window, cx| change(on, window, cx))
         .child(lever(on, cx))
-        .when(!name.is_empty(), |this| this.child(div().flex_1().min_w_0().child(silent(name))))
+        .when(!name.is_empty(), |this| {
+            this.child(div().flex_1().min_w_0().child(silent(name)))
+        })
 }
 
 /// The lever of a switch. Its place and the mark on it say whether it is on, not only the colour.
@@ -179,8 +193,11 @@ fn lever(on: bool, cx: &App) -> SwitchTrack {
                 .rounded(u(2.0))
                 .bg(ink(if on { p.on_accent } else { p.faint }))
                 .child(
-                    icon(if on { Icon::Check } else { Icon::Minus }, 11.0)
-                        .text_color(ink(if on { p.accent } else { p.raised })),
+                    icon(if on { Icon::Check } else { Icon::Minus }, 11.0).text_color(ink(if on {
+                        p.accent
+                    } else {
+                        p.raised
+                    })),
                 ),
         )
 }
@@ -214,7 +231,14 @@ pub fn select<T: Clone + PartialEq + 'static>(
         .cursor_pointer()
         .hover(move |style| style.bg(ink(p.raised)))
         .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
-        .child(div().flex_1().min_w_0().line_height(u(20.0)).truncate().child(silent(shown)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .line_height(u(20.0))
+                .truncate()
+                .child(silent(shown)),
+        )
         .child(icon(Icon::Down, 14.0).text_color(ink(p.faint)));
     let (pick, chosen) = (Rc::new(pick), chosen.clone());
     Popover::new(id)
@@ -245,7 +269,9 @@ pub fn select<T: Clone + PartialEq + 'static>(
                         state.update(cx, |state, cx| state.dismiss(window, cx));
                     })
                     .child(silent(name))
-                    .when(on, |this| this.child(icon(Icon::Check, 14.0).text_color(ink(p.ink))))
+                    .when(on, |this| {
+                        this.child(icon(Icon::Check, 14.0).text_color(ink(p.ink)))
+                    })
             });
             let most = window.viewport_size().height * 0.6;
             div()
@@ -264,11 +290,13 @@ pub fn select<T: Clone + PartialEq + 'static>(
                 .bg(ink(p.card))
                 .text_color(ink(p.ink))
                 .shadow_lg()
-                .on_key_down(|event: &KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
-                    "down" => window.focus_next(cx),
-                    "up" => window.focus_prev(cx),
-                    _ => {}
-                })
+                .on_key_down(
+                    |event: &KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
+                        "down" => window.focus_next(cx),
+                        "up" => window.focus_prev(cx),
+                        _ => {}
+                    },
+                )
                 .children(rows.collect::<Vec<_>>())
         })
 }
@@ -301,7 +329,11 @@ impl Amount {
         let p = palette(cx);
         let (least, most) = self.range;
         let value = self.value;
-        let part = if most > least { ((value - least) / (most - least)).clamp(0.0, 1.0) } else { 0.0 };
+        let part = if most > least {
+            ((value - least) / (most - least)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let (step, change) = (Rc::new(step), Rc::new(change));
         let bounds: Rc<Cell<Bounds<Pixels>>> = Rc::default();
         // a place on the bar as a value on the raster of the steps
@@ -321,8 +353,24 @@ impl Amount {
             .flex_1()
             .h(u(24.0))
             .cursor_pointer()
-            .child(div().absolute().top(u(10.0)).w_full().h(u(4.0)).rounded(u(1.0)).bg(ink(p.edge)))
-            .child(div().absolute().top(u(10.0)).w(relative(part as f32)).h(u(4.0)).rounded(u(1.0)).bg(ink(p.ink)))
+            .child(
+                div()
+                    .absolute()
+                    .top(u(10.0))
+                    .w_full()
+                    .h(u(4.0))
+                    .rounded(u(1.0))
+                    .bg(ink(p.edge)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(u(10.0))
+                    .w(relative(part as f32))
+                    .h(u(4.0))
+                    .rounded(u(1.0))
+                    .bg(ink(p.ink)),
+            )
             .child(
                 div()
                     .absolute()
@@ -338,11 +386,15 @@ impl Amount {
             )
             .child({
                 let bounds = bounds.clone();
-                canvas(move |place, _, _| bounds.set(place), |_, (), _, _| ()).absolute().size_full()
+                canvas(move |place, _, _| bounds.set(place), |_, (), _, _| ())
+                    .absolute()
+                    .size_full()
             })
             .on_mouse_down(MouseButton::Left, {
                 let (at, change) = (at.clone(), change.clone());
-                move |event: &MouseDownEvent, window, cx| change(at(bounds.get(), event.position.x), window, cx)
+                move |event: &MouseDownEvent, window, cx| {
+                    change(at(bounds.get(), event.position.x), window, cx)
+                }
             })
             .on_drag(Pulled(id.clone()), |_, _, _, cx| cx.new(|_| Empty))
             .on_drag_move({

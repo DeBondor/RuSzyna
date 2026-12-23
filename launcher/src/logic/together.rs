@@ -119,6 +119,9 @@ mod tests {
         assert!(matches!(typed("ruszyna://join/7"), Typed::Wrong(_)));
         let link = format!("ruszyna://join/{}?at=192.0.2.1:7000", "01".repeat(32));
         assert!(matches!(typed(&link), Typed::Whole(_)));
-        assert!(matches!(joining(&link, ""), Session::Join(Join { password: None, .. })));
+        assert!(matches!(
+            joining(&link, ""),
+            Session::Join(Join { password: None, .. })
+        ));
     }
 }
