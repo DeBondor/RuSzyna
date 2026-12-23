@@ -204,7 +204,7 @@ impl Addons {
     /// Goes on with the next archive, if there is one.
     pub(super) fn go_on(&mut self, cx: &mut Context<Self>) {
         self.stopping = false;
-        if let Some(archive) = self.flow.next() {
+        if let Some(archive) = self.flow.go_on() {
             self.inspect(archive, cx);
         }
         cx.notify();

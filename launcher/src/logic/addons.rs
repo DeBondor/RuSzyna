@@ -261,11 +261,11 @@ mod tests {
             (PathBuf::from("a.zip"), ScriptChoice::Ask)
         );
         assert!(flow.install().is_none(), "it is being installed");
-        assert_eq!(flow.next().unwrap().path, PathBuf::from("b.zip"));
+        assert_eq!(flow.go_on().unwrap().path, PathBuf::from("b.zip"));
         flow.planned(Err(Message::plain("broken")));
         assert!(flow.is_open());
-        assert_eq!(flow.next().unwrap().path, PathBuf::from("c.zip"));
-        assert_eq!(flow.next(), None);
+        assert_eq!(flow.go_on().unwrap().path, PathBuf::from("c.zip"));
+        assert_eq!(flow.go_on(), None);
         assert!(!flow.is_open());
     }
 
@@ -291,12 +291,12 @@ mod tests {
         assert_eq!(flow.install().unwrap().1, ScriptChoice::LeaveOut);
 
         flow.add([PathBuf::from("a.zip")]);
-        flow.next();
+        flow.go_on();
         flow.planned(Ok(with_scripts));
         flow.scripts = true;
         let seen = "mark".to_owned();
         assert_eq!(flow.install().unwrap().1, ScriptChoice::Install { seen });
-        flow.next();
+        flow.go_on();
         assert!(!flow.scripts, "the next archive is asked about anew");
     }
 

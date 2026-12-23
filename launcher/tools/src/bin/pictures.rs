@@ -320,7 +320,7 @@ mod taking {
             printed.ok()?;
             (width as u32, height as u32, points)
         };
-        for point in points.chunks_exact_mut(4) {
+        for point in points.as_chunks_mut::<4>().0 {
             point.swap(0, 2);
             point[3] = 255;
         }
