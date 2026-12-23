@@ -11,6 +11,9 @@ The owner has paused the work. **If you began after 10:36 today** (you have not 
 nothing, start nobody, and report at once that the owner has paused the work. If you began earlier, go on and finish your task as it was given to
 you, then report; begin nothing beyond it.
 
+10:55: the owner wants the work wound down now, to save the limits. If you are still working: start no more release builds, measurements or
+improvements, leave the tree compiling, write what is missing into the README of your part, and report with what you have.
+
 ## Sources and licences
 
 - The C++ to port from is in `$RSZ_CPP_DIR` (`D:\maszyna-rust-plan\research\maszyna-staging`), **read only**. Paths in this
