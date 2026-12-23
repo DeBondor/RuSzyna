@@ -534,7 +534,7 @@ pub fn next_status(
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct TargetCurve {
     target: Target,
     curve: BrakingCurve,
@@ -554,7 +554,7 @@ struct Limits {
 }
 
 /// The curves the targets need, made once while the targets and the model don't change.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Supervisor {
     model: BrakeModel,
     curves: Vec<TargetCurve>,

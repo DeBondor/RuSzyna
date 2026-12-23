@@ -239,7 +239,7 @@ struct ShpUnit {
 }
 
 /// The train protection of the vehicle: the units it carries.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Atp {
     config: AtpConfig,
     shp: ShpUnit,

@@ -104,7 +104,7 @@ pub struct ProtectionOutputs {
 }
 
 /// The protection of a vehicle.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TrainProtection {
     /// The vigilance device and the cab signal.
     pub security: SecuritySystem,

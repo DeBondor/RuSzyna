@@ -106,7 +106,7 @@ struct Override {
 /// ([`Self::radio`]). The driver talks to it through a DMI, which hands it what was entered ([`Self::request`]) and shows
 /// what it tells ([`Self::display`]). The national system SHP runs as its specific transmission module: in the mode SN, and
 /// in level 0, the SHP unit of the vehicle acts, otherwise it is left out.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EtcsOnboard {
     config: EtcsConfig,
     powered: bool,
