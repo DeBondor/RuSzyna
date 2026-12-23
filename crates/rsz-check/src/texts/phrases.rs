@@ -4,7 +4,7 @@
 use rsz_addon::Language;
 use rsz_text::Phrase;
 
-use super::parsers::{MESSAGES, Said};
+use super::parsers::{Said, messages};
 use super::terms::TERMS;
 
 /// The places of a message with what stands there.
@@ -25,7 +25,7 @@ pub fn message(english: &str, phrase: Option<&Phrase>, language: Language) -> St
 
 /// The keys of the messages with a Polish text, and the English texts they stand for.
 pub fn message_keys() -> impl Iterator<Item = (&'static str, &'static str)> {
-    MESSAGES.iter().map(|said| (said.key, said.english))
+    messages().map(|said| (said.key, said.english))
 }
 
 fn by_key(phrase: Option<&Phrase>) -> Option<String> {
@@ -40,13 +40,12 @@ fn by_key(phrase: Option<&Phrase>) -> Option<String> {
         };
         return Some(message.text(Language::Polish));
     }
-    let said = MESSAGES.iter().find(|said| said.key == phrase.key)?;
+    let said = messages().find(|said| said.key == phrase.key)?;
     fill(said.polish, &|name| phrase.arg(name))
 }
 
 fn by_text(english: &str) -> Option<String> {
-    let mut found: Vec<(usize, &Said, Args<'_>)> = MESSAGES
-        .iter()
+    let mut found: Vec<(usize, &Said, Args<'_>)> = messages()
         .filter_map(|said| {
             let (args, letters) = arguments(said.english, english)?;
             Some((letters, said, args))
@@ -283,8 +282,8 @@ mod tests {
     /// Every template can be filled with what it asks for, and is recognised.
     #[test]
     fn the_table_is_whole() {
-        for (number, said) in MESSAGES.iter().enumerate() {
-            let is_first = MESSAGES.iter().position(|other| other.key == said.key) == Some(number);
+        for (number, said) in messages().enumerate() {
+            let is_first = messages().position(|other| other.key == said.key) == Some(number);
             assert!(is_first, "{} is there twice", said.key);
             let mut names = Vec::new();
             let mut rest = said.english;
@@ -383,7 +382,7 @@ mod tests {
                 let source = std::fs::read_to_string(&path).unwrap_or_default();
                 for (key, english) in keyed(&source) {
                     count += 1;
-                    match MESSAGES.iter().find(|said| said.key == key) {
+                    match messages().find(|said| said.key == key) {
                         Some(said) if said.english == english => {}
                         Some(said) => lacking.push(format!("{key}: {english:?} isn't {:?}", said.english)),
                         None => lacking.push(format!("{key}: {english:?} isn't in src/texts/parsers.rs")),

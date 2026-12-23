@@ -2,6 +2,16 @@
 //! The messages of the parsers in Polish. Add yours here: its key, its English text as it is in the parser, and the Polish
 //! one. README.md tells what may be in it.
 
+mod details;
+mod scenery;
+
+/// All messages: those of `rsz-text`, `rsz-vehicle-def` and `rsz-model` are here, the others in the files of the folder.
+pub(super) fn messages() -> impl Iterator<Item = &'static Said> {
+    [MESSAGES, scenery::MESSAGES, details::MESSAGES]
+        .into_iter()
+        .flatten()
+}
+
 pub(super) struct Said {
     /// The key of the message, or, for one which has none in its parser yet, the one it should get there.
     pub key: &'static str,
@@ -15,7 +25,7 @@ const fn said(key: &'static str, english: &'static str, polish: &'static str) ->
 }
 
 #[rustfmt::skip]
-pub(super) const MESSAGES: &[Said] = &[
+const MESSAGES: &[Said] = &[
     // rsz-text
     said(
         "text.not-a-value",
@@ -258,6 +268,41 @@ pub(super) const MESSAGES: &[Said] = &[
         "a line end is missing after `{value}`",
         "po `{value}` brakuje końca wiersza",
     ),
+    said(
+        "vehicle.anti-slip",
+        "Cntrl. ASB={value}: expected one of Manual, Automatic, Yes",
+        "Cntrl. ASB={value}: oczekiwano Manual, Automatic albo Yes",
+    ),
+    said(
+        "vehicle.table-end",
+        "{word} without the table it ends",
+        "{word} bez tabeli, którą kończy",
+    ),
+    said(
+        "vehicle.row-left-out",
+        "{table} row of {count} words left out: expected {expected}",
+        "{table} pominięto wiersz, w którym liczba słów to {count}; oczekiwano: {expected}",
+    ),
+    said(
+        "vehicle.control-kind",
+        "expected how the control moves, rot, rotvar, mov, movvar, wip or dgt, found `{found}`; it stays still",
+        "oczekiwano sposobu ruchu elementu (rot, rotvar, mov, movvar, wip albo dgt), a jest `{found}`; element się nie rusza",
+    ),
+    said(
+        "vehicle.unknown-in",
+        "`{key}` is unknown in `{place}`",
+        "`{key}`: nieznany klucz w `{place}`",
+    ),
+    said(
+        "vehicle.coupling-rule",
+        "expected a coupling and a vehicle, found `{value}`; the rule is left out",
+        "oczekiwano sprzęgu i pojazdu, a jest `{value}`; regułę pominięto",
+    ),
+    said(
+        "vehicle.photo-rest",
+        "there is more after the author of the photos; it is lost",
+        "po autorze zdjęć jest coś jeszcze; ta część przepada",
+    ),
     // rsz-model
     said(
         "model.odd",
@@ -304,303 +349,39 @@ pub(super) const MESSAGES: &[Said] = &[
         "no texture is given for \"{key}\"",
         "nie podano tekstury dla „{key}”",
     ),
-    // rsz-scenery
     said(
-        "scenery.flat-triangles",
-        "{flat} triangles of the node have no area, they are left out",
-        "{flat|trójkąt obiektu nie ma pola i został pominięty|trójkąty obiektu nie mają pola i zostały pominięte|trójkątów obiektu nie ma pola i zostało pominiętych}",
+        "material.numbers",
+        "expected up to four numbers for \"{key}\", found \"{rest}\"",
+        "oczekiwano najwyżej czterech liczb dla „{key}”, a jest „{rest}”",
     ),
     said(
-        "scenery.far-triangles",
-        "{far} triangles are farther than {most} m, they are left out",
-        "{far|trójkąt leży|trójkąty leżą|trójkątów leży} dalej niż {most} m; pominięto",
+        "material.number",
+        "expected a number for \"{key}\", left out",
+        "oczekiwano liczby dla „{key}”; wpis pominięto",
     ),
     said(
-        "scenery.no-vehicles",
-        "a trainset without vehicles",
-        "skład bez pojazdów",
+        "model.numverts",
+        "expected \"numverts:\", found \"{key}\"",
+        "oczekiwano „numverts:”, a jest „{key}”",
     ),
     said(
-        "scenery.trainset-open",
-        "a trainset without \"endtrainset\"",
-        "skład bez „endtrainset”",
+        "model.taken-word",
+        "expected \"{expected}\", found \"{word}\", taken for it",
+        "oczekiwano „{expected}”, a jest „{word}”; tak je potraktowano",
     ),
     said(
-        "scenery.trainset-inside",
-        "a trainset begins before the previous one ends",
-        "skład zaczyna się, zanim skończył się poprzedni",
+        "model.no-beginning",
+        "expected \"{expected}\", found \"{word}\"; all up to the next submodel is left out",
+        "oczekiwano „{expected}”, a jest „{word}”; pominięto wszystko do następnego submodelu",
     ),
     said(
-        "scenery.event-type",
-        "unknown type \"{kind}\" of the event \"{name}\"",
-        "nieznany typ „{kind}” zdarzenia „{name}”",
+        "model.too-many",
+        "too many submodels, the rest is left out",
+        "za dużo submodeli, resztę pominięto",
     ),
     said(
-        "scenery.event-word",
-        "unknown word \"{word}\" in an event",
-        "nieznane słowo „{word}” w zdarzeniu",
-    ),
-    said(
-        "scenery.condition-word",
-        "unknown word \"{word}\" in the condition of an event",
-        "nieznane słowo „{word}” w warunku zdarzenia",
-    ),
-    said(
-        "scenery.event-rest",
-        "\"{word}\" at the end of the event \"{name}\" has no meaning",
-        "„{word}” na końcu zdarzenia „{name}” nic nie znaczy",
-    ),
-    said(
-        "scenery.no-statement",
-        "unexpected \"{word}\" where a statement should begin",
-        "niespodziewane „{word}” w miejscu, gdzie powinna zacząć się dyrektywa",
-    ),
-    said(
-        "scenery.track-property",
-        "unknown property of a track \"{word}\"",
-        "nieznana właściwość toru „{word}”",
-    ),
-    said(
-        "scenery.track-kind",
-        "unknown kind of a track \"{word}\", the track is left out",
-        "nieznany rodzaj toru „{word}”, tor pominięto",
-    ),
-    said(
-        "scenery.track-surroundings",
-        "unknown surroundings of a track \"{word}\"",
-        "nieznane otoczenie toru „{word}”",
-    ),
-    said(
-        "scenery.launcher-key",
-        "unknown key \"{word}\" of an event launcher",
-        "nieznany klucz „{word}” wyzwalacza zdarzeń",
-    ),
-    said(
-        "scenery.launcher-end",
-        "expected \"end\" of an event launcher, found \"{word}\"",
-        "oczekiwano „end” wyzwalacza zdarzeń, a jest „{word}”",
-    ),
-    said(
-        "scenery.animation-kind",
-        "unknown kind \"{word}\" of an animation",
-        "nieznany rodzaj animacji „{word}”",
-    ),
-    said(
-        "scenery.terrain-kind",
-        "unknown kind of a terrain file: {file}",
-        "nieznany rodzaj pliku terenu: {file}",
-    ),
-    said(
-        "scenery.last-vertices",
-        "the last {count} vertices of the node don't make a triangle",
-        "ostatnie wierzchołki obiektu ({count}) nie tworzą trójkąta",
-    ),
-    said(
-        "scenery.odd-lines",
-        "the lines have an odd number of points, the last one is left out",
-        "linie mają nieparzystą liczbę punktów, ostatni pominięto",
-    ),
-    said(
-        "scenery.vehicle-rest",
-        "a word too many at the end of a vehicle",
-        "zbędne słowo na końcu opisu pojazdu",
-    ),
-    said(
-        "scenery.star",
-        "\"*\" stands for 0 as {what}",
-        "„*” oznacza tu 0[[ (<what>)]]",
-    ),
-    said(
-        "scenery.scale",
-        "a scale has to be above 0, {factor} is taken for 1",
-        "skala musi być większa od 0; zamiast {factor} przyjęto 1",
-    ),
-    // rsz-track
-    said(
-        "track.not-numbers",
-        "track \"{name}\": its points aren't numbers; expected x, y and z in metres",
-        "tor „{name}”: jego punkty nie są liczbami; oczekiwano x, y i z w metrach",
-    ),
-    said(
-        "track.no-length",
-        "track \"{name}\": it has no length; expected two different ends",
-        "tor „{name}”: ma długość 0; oczekiwano dwóch różnych końców",
-    ),
-    said(
-        "track.no-shape",
-        "track \"{name}\": its shape can't be measured; expected control points along the track",
-        "tor „{name}”: nie da się zmierzyć jego kształtu; oczekiwano punktów kontrolnych wzdłuż toru",
-    ),
-    said(
-        "track.loose-pieces",
-        "track \"{name}\": the pieces of path {path} don't join its ends and one another; the path itself is used",
-        "tor „{name}”: odcinki drogi {path} nie łączą się z jej końcami i ze sobą; użyto samej drogi",
-    ),
-    said(
-        "track.no-buckle",
-        "buckle: the track is too short for it, or isn't a plain rail one",
-        "buckle: tor jest na to za krótki albo nie jest zwykłym torem kolejowym",
-    ),
-    // rsz-texture
-    said(
-        "texture.unknown",
-        "not a texture this program reads (dds, ktx2, ktx, tga, png, jpg, bmp or tex): it begins with {bytes}",
-        "to nie jest tekstura żadnego z czytanych rodzajów (dds, ktx2, ktx, tga, png, jpg, bmp, tex); zaczyna się od {bytes}",
-    ),
-    said(
-        "texture.header-short",
-        "the {kind} file ends within its header",
-        "plik {kind} kończy się w środku nagłówka",
-    ),
-    said(
-        "texture.bad-header",
-        "the header of the {kind} file is broken: {what}",
-        "nagłówek pliku {kind} jest uszkodzony ({what})",
-    ),
-    said(
-        "texture.unsupported",
-        "{kind}: {what} isn't supported",
-        "{kind}: nieobsługiwany rodzaj ({what})",
-    ),
-    said(
-        "texture.empty",
-        "the image is {width}x{height}",
-        "obraz ma wymiary {width}x{height}",
-    ),
-    said(
-        "texture.too-large",
-        "the image is {size}, more than the {limit} texels allowed",
-        "obraz ma wymiary {size}, więcej niż dozwolone {limit|teksel|teksele|tekseli}",
-    ),
-    said(
-        "texture.data-short",
-        "{size} texels need {needed} bytes, the file has {found}",
-        "na {size} tekseli potrzeba {needed|bajtu|bajtów|bajtów}, a plik ma {found}",
-    ),
-    said(
-        "texture.coded",
-        "the {kind} data is broken: {what}",
-        "dane pliku {kind} są uszkodzone ({what})",
-    ),
-    said(
-        "texture.levels-missing",
-        "the header promises {declared} mip levels, the file holds {held}",
-        "nagłówek zapowiada {declared|mipmapę|mipmapy|mipmap}, a w pliku jest {held}",
-    ),
-    said(
-        "texture.too-many-levels",
-        "the header gives {declared} mip levels, an image of this size has {possible}",
-        "nagłówek podaje {declared|mipmapę|mipmapy|mipmap}, a obraz tej wielkości może mieć {possible}",
-    ),
-    said(
-        "texture.texels-missing",
-        "the texels need {needed} bytes, the file has {found}",
-        "teksele zajmują {needed|bajt|bajty|bajtów}, a plik ma {found}",
-    ),
-    said(
-        "texture.cannot-flip",
-        "{format} can't be turned over, it is taken as stored",
-        "tekstury {format} nie da się odwrócić, zostaje tak, jak jest zapisana",
-    ),
-    // what this crate adds to a fault
-    said(
-        "detail.track-overturns",
-        "limit {limit} km/h, but {vehicle} overturns at {speed} km/h; radius {radius} m, cant {first} / {last} mm",
-        "ograniczenie {limit} km/h, a <vehicle> wywraca się przy {speed} km/h; promień {radius} m, przechyłka {first} / {last} mm",
-    ),
-    said(
-        "detail.track-climbs",
-        "limit {limit} km/h, but {vehicle} climbs the rail at {speed} km/h; radius {radius} m, cant {first} / {last} mm",
-        "ograniczenie {limit} km/h, a <vehicle> wjeżdża na szynę przy {speed} km/h; promień {radius} m, przechyłka {first} / {last} mm",
-    ),
-    said(
-        "detail.curve-overturns",
-        "{vehicle} overturns at {speed} km/h; radius {radius} m, cant {first} / {last} mm",
-        "<vehicle> wywraca się przy {speed} km/h; promień {radius} m, przechyłka {first} / {last} mm",
-    ),
-    said(
-        "detail.curve-climbs",
-        "{vehicle} climbs the rail at {speed} km/h; radius {radius} m, cant {first} / {last} mm",
-        "<vehicle> wjeżdża na szynę przy {speed} km/h; promień {radius} m, przechyłka {first} / {last} mm",
-    ),
-    said(
-        "detail.cant",
-        "cant {first} / {last} mm at its ends",
-        "przechyłka na końcach: {first} / {last} mm",
-    ),
-    said(
-        "detail.cant-most",
-        "cant {first} / {last} mm at its ends, {most} mm at most",
-        "przechyłka na końcach: {first} / {last} mm, najwyżej {most} mm",
-    ),
-    said(
-        "detail.tight",
-        "radius {radius} m, limit {limit} km/h",
-        "promień {radius} m, ograniczenie {limit} km/h",
-    ),
-    said(
-        "detail.gap",
-        "{gap} cm to the track \"{other}\", {height} cm of it in height; at {place}",
-        "{gap} cm do toru „{other}”, w tym {height} cm w pionie; miejsce: {place}",
-    ),
-    said(
-        "detail.no-file",
-        "there is no such file",
-        "nie ma takiego pliku",
-    ),
-    said(
-        "detail.first",
-        "{what}, first in {place}",
-        "<what>, pierwszy raz w {place}",
-    ),
-    said(
-        "detail.event",
-        "the event \"{name}\"",
-        "zdarzenie „{name}”",
-    ),
-    said(
-        "detail.section",
-        "the section \"{name}\"",
-        "odcinek „{name}”",
-    ),
-    said(
-        "detail.track",
-        "the track \"{name}\"",
-        "tor „{name}”",
-    ),
-    said(
-        "detail.cell",
-        "the memory cell \"{name}\"",
-        "komórka pamięci „{name}”",
-    ),
-    said(
-        "detail.launcher",
-        "the event launcher \"{name}\"",
-        "wyzwalacz zdarzeń „{name}”",
-    ),
-    said(
-        "detail.trainset",
-        "the trainset \"{name}\"",
-        "skład „{name}”",
-    ),
-    said(
-        "detail.vehicle",
-        "the vehicle \"{name}\"",
-        "pojazd „{name}”",
-    ),
-    said(
-        "detail.nameless",
-        "a {what} without a name",
-        "<what> bez nazwy",
-    ),
-    said(
-        "detail.event-model",
-        "the event \"{name}\"; a model has this name",
-        "zdarzenie „{name}”; taką nazwę ma model",
-    ),
-    said(
-        "detail.no-track",
-        "\"{name}\" isn't a track",
-        "„{name}” nie jest torem",
+        "model.refused",
+        "\"{key}\" can't be {value}, left out",
+        "„{key}” nie może mieć wartości {value}; wpis pominięto",
     ),
 ];

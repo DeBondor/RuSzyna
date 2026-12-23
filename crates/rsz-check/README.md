@@ -63,7 +63,8 @@ number of the tracks.
 
 ## What the parsers say, in Polish
 
-The parsers write their messages in English. `src/texts/parsers.rs` has the Polish texts, one row for a message:
+The parsers write their messages in English. `src/texts/parsers.rs` and the folder beside it have the Polish texts, one row
+for a message:
 
 ```rust
 said(
@@ -106,10 +107,15 @@ The original writes what it doesn't find into `errors.txt`. Compared with that f
 the check found the same 40 pairs of an event and the name it lacks, the same 14 repeated events, 206 repeated names of vehicles
 and one of a model, and nothing else of these kinds.
 
+The tracks of all sceneries of an installation of December 2026 (827 631, those which several sceneries share counted for each) were checked in
+three programs side by side in under four minutes: 783 straight tracks with a cant, 211 limits too high for their curves, 18 cants too high, 2 tight curves, 13
+tracks without a length, 1744 curves without a limit, and 14 joints which don't close, by 2.4 to 43 cm. For `Galicja_poludnie.scn` the first four
+come to 381, as `rsz_track::Network::check_tracks` counts them. Three of the joints were looked up in the text: the coordinates do differ.
+
 ## Tests
 
 `cargo test -p rsz-check` needs no game. With `RSZ_MASZYNA_DIR` set, `-- --ignored --nocapture` checks an installation and
-prints the numbers.
+prints the numbers. `the_tracks` takes a fortieth of the sceneries; `RSZ_PART=1/8` and `RSZ_SCENERY=td` choose others.
 
 ## Missing
 
@@ -120,7 +126,8 @@ prints the numbers.
 - For vehicles and materials the line is found by looking for the name in the text, as the parsers don't give it. When the name is
   written in several places it may be another of them, and one put together from parameters has only the file.
 - Files of a vehicle which are only a template for others (`(p1)` in their names) are checked as if they were vehicles.
-- Rare messages of the parsers are in English only: those with no row in `src/texts/parsers.rs`.
+- Rare messages of the parsers are in English only: those with no row in `src/texts/parsers`, mostly odd values of main
+  circuits in `.fiz` files, damaged models and world packages.
 - The contents of the files of overhead lines, of scripts, of binary terrain and of height maps aren't read, only looked for.
 - With the sample of the terrain only the first three million triangles of a scenery are read.
 - The scenery and its trains aren't run: what goes wrong only then isn't seen.

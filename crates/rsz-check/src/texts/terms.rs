@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Polish words for what stands in the messages of the parsers: what was expected, and of what.
 
-/// An English argument and its Polish text, in the case it needs in [`super::parsers::MESSAGES`]: what was expected in the
+/// An English argument and its Polish text, in the case it needs in the messages of `super::parsers`: what was expected in the
 /// genitive, what it was for in the nominative, and where something is in the locative.
 #[rustfmt::skip]
 pub(super) const TERMS: &[(&str, &str)] = &[
