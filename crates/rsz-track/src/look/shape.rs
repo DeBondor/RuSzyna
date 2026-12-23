@@ -180,9 +180,10 @@ impl RailShape {
             [web + 0.004, under - 0.003, slope, -slope, 0.0],
             [wide - 0.001, chin, 0.34, -0.94, 0.0],
         ];
-        let mut fine = below.clone();
-        fine.extend(&head);
-        let mut divided = fine.clone();
+        let mut divided = below.clone();
+        divided.extend(&head);
+        let mut fine = divided.clone();
+        fine.push([0.0, m.height, 0.0, 1.0, 1.0]);
         // every 5 mm across the top
         let flat = top - 0.0145;
         let steps = (flat / 0.005).ceil().max(1.0);
@@ -367,7 +368,7 @@ mod tests {
                         .sum();
                     // round one way, with an area like that of the steel: 7.85 t to the cubic metre
                     let weight = 0.5 * twice * 7850.0;
-                    assert!(weight > 25.0 && weight < 110.0, "{measures:?} {fineness:?} {weight}");
+                    assert!(weight > 25.0 && weight < if fineness == Fineness::Coarse { 130.0 } else { 90.0 }, "{measures:?} {fineness:?} {weight}");
                 }
             }
         }

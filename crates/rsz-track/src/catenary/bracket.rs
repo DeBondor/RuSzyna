@@ -115,7 +115,7 @@ impl Catenary {
         };
         match Kind::of(held.entry.card) {
             Kind::PullOff => maker.pull_off(&mut builder),
-            Kind::MessengerOnly => {
+            Kind::Hinged if held.rope_only && held.chain.is_none() => {
                 maker.carry(&mut builder);
             }
             Kind::Hinged => {

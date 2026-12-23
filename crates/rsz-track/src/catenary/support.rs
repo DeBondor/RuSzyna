@@ -141,8 +141,6 @@ pub struct Card {
 pub enum Kind {
     /// A tube bracket on hinges: a strut under the messenger, a stay over it and a steady arm.
     Hinged,
-    /// A bracket which holds only a messenger.
-    MessengerOnly,
     /// It only pulls the wires aside.
     PullOff,
 }
@@ -152,7 +150,6 @@ impl Kind {
     pub fn of(card: i32) -> Self {
         match card {
             311..=326 => Self::PullOff,
-            150..=156 => Self::MessengerOnly,
             _ => Self::Hinged,
         }
     }

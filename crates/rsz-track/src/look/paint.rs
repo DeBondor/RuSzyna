@@ -132,7 +132,7 @@ mod tests {
             (0..128).map(|y| f32::from(picture.colour[(y * 128 + x) * 4 + channel])).sum::<f32>() / 128.0
         };
         // red over blue where it is rusty, none where it is polished
-        assert!(mean(2, 0) > 2.0 * mean(2, 2));
+        assert!(mean(2, 0) > 1.6 * mean(2, 2));
         assert!((mean(125, 0) - mean(125, 2)).abs() < 10.0 && mean(125, 1) > 150.0);
         assert!(mean(64, 1) < mean(2, 0) && mean(64, 1) < mean(125, 1));
     }

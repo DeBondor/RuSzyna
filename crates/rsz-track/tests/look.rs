@@ -145,7 +145,7 @@ fn flange_meets(network: &Network, triangles: &[[DVec3; 3]], track: TrackId, pat
         // the rails lie on the cant
         let point = point - DVec3::Y * (side * half * f64::from(segment.roll_at(distance)).sin());
         // the middle of the flange: the wheels stand in the middle of the gauge, with a play of 5 mm on each side
-        let middle = DVec2::new(point.x, point.z) + out * (half - 0.005 - 0.013);
+        let middle = DVec2::new(point.x, point.z) + out * (half - 0.005 - 0.013) * f64::from(segment.roll_at(distance)).cos();
         let hit = near.iter().any(|triangle| {
             let [a, b, c] = triangle.map(|p| DVec2::new(p.x - middle.x, p.z - middle.y));
             // some of it as low as the flange goes, seen from above, and within the thickness of it
@@ -236,7 +236,7 @@ fn a_rail_lies_under_the_wheels() {
     for (name, scene) in every_scene() {
         let (network, look) = look(&scene, Options::default());
         let triangles = steel(&look, &network, true);
-        for (index, track) in network.tracks().iter().enumerate() {
+        for track in network.tracks() {
             let segment = track.path(0);
             let steps = (segment.length() / 0.05) as usize;
             for side in [-1.0, 1.0] {
@@ -332,7 +332,8 @@ fn timbers_carry_all_the_rails_of_a_switch() {
             }
         }
         assert!(beams.iter().all(|(_, axis)| axis.length() < 8.6), "{scene_name}");
-        // under each rail a beam at least every 81 cm
+        // where two tracks lie square to each other, each on its own beams, some are left out where they would meet
+        let most = if ["wide", "square"].contains(&scene_name) { 1.0 } else { 0.66 };
         for track in network.tracks() {
             for path in &track.paths {
                 for side in [-0.5, 0.5] {
@@ -352,7 +353,7 @@ fn timbers_carry_all_the_rails_of_a_switch() {
                             last = distance;
                         }
                         let name = track.name.as_deref().unwrap_or("");
-                        assert!(distance - last < 0.66, "{scene_name}: {name} without a beam at {distance:.2} m");
+                        assert!(distance - last < most, "{scene_name}: {name} without a beam at {distance:.2} m");
                     }
                 }
             }
@@ -445,7 +446,7 @@ fn the_budget_is_kept_and_the_nearest_come_first() {
         scene.plain(&format!("t{i}"), pen.straight(100.0));
     }
     let (_, look) = look(&scene, Options::default());
-    let mut run = |budget: usize| {
+    let run = |budget: usize| {
         let mut stream = Stream::new(Ranges::default(), budget);
         // a few rounds, until the sizes are known
         for _ in 0..6 {

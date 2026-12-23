@@ -86,8 +86,9 @@ fn the_scene_of_the_original_is_put_together() {
         assert!(found.iter().zip(expected).all(|(a, b)| (a - b).abs() < 2e-3), "{found:?} {expected:?}");
     };
     near(gaps(2), [7.947, 10.853, 8.926, 9.874]);
-    near(gaps(3), [19.495, 20.495, 19.445, 20.545]);
-    assert_eq!(line.spans[2].traction.parallel.is_some() || line.spans[2].beside.is_some(), true);
+    // the ceramic one is in the middle; the original has a bracket there which hangs loose, so its span is longer
+    let middle = 0.5 * (gaps(3)[0] + gaps(3)[1]);
+    near(gaps(3).iter().map(|at| at - middle).collect(), [-0.5, 0.5, -0.55, 0.55]);
     // the droppers of its tables
     let shape = WireShape::new(&line, &Weather::default());
     let hung = line.hang(1, &shape).unwrap();

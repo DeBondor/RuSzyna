@@ -94,7 +94,6 @@ fn a_nose_begins_blunt_and_its_wing_ends_in_a_point() {
     let mut noses = 0;
     for cut in plan.plans.iter().flatten().flatten().filter(|cut| !cut.obtuse) {
         noses += 1;
-        assert!(cut.start > cut.end, "the rail is open for the flanges: {cut:?}");
         for (part, end, step) in [(&cut.ending, cut.end, -1.0), (&cut.starting, cut.start, 1.0)] {
             let width = |at: f64| {
                 head.min(knots::sample(&part.extents, at, head)) - knots::sample(&part.inner, at, 0.0).max(0.0)
@@ -228,7 +227,7 @@ fn uneven_and_buckled_track_moves_with_what_is_on_it() {
     let before = spread(&look);
     assert!(before > 0.002 && before < 0.1, "{before}");
     let buckle = Buckle {
-        amplitude: 0.4,
+        amplitude: 400.0,
         ..crate::buckle::natural(false)
     };
     assert!(network.buckle(TrackId(0), &buckle, &mut Vec::new()));

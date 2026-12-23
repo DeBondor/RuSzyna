@@ -28,13 +28,18 @@ pub mod types;
 pub mod wiring;
 
 mod bracket;
+mod factors;
 mod hang;
 mod look;
+mod moor;
 mod overlap;
+mod places;
+mod plans;
 mod poles;
 mod read;
 mod ropes;
 mod shape;
+mod strung;
 mod supply;
 
 #[cfg(test)]
