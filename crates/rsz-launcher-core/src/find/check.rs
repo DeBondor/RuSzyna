@@ -8,33 +8,12 @@ use serde::{Deserialize, Serialize};
 use super::{STEAM_APP, Vdf, places::read};
 use crate::classic::executables;
 use crate::date::Date;
-use crate::text::{Message, say};
+use crate::text::{Level, Notice, say};
 
 /// The folders without which nothing can be driven.
 const NEEDED: [&str; 5] = ["dynamic", "models", "scenery", "sounds", "textures"];
 /// The folders the game comes with, and could do without in part.
 const EXPECTED: [&str; 2] = ["data", "fonts"];
-
-/// How bad a finding is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FindingKind {
-    /// Good to know.
-    Note,
-    /// Something will be missing.
-    Warning,
-    /// Nothing can be driven.
-    Broken,
-}
-
-/// Something about an installation the player should know.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Finding {
-    /// How bad it is.
-    pub kind: FindingKind,
-    /// What it is.
-    pub message: Message,
-}
 
 /// Which version an installation is, as far as it can be read. MaSzyna has no numbers of versions, so it is told by days.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,13 +47,13 @@ pub struct Check {
     /// Whether the original program is there, which RuSzyna doesn't need.
     pub has_program: bool,
     /// What is wrong or worth knowing, the worst first.
-    pub findings: Vec<Finding>,
+    pub findings: Vec<Notice>,
 }
 
 impl Check {
     /// Whether one can drive with it.
     pub fn is_usable(&self) -> bool {
-        self.findings.iter().all(|finding| finding.kind < FindingKind::Broken)
+        self.findings.iter().all(|finding| finding.level < Level::Fault)
     }
 }
 
@@ -86,23 +65,23 @@ pub(super) fn looks_right(root: &Path) -> bool {
 /// Checks an installation. Reads the names in a few folders and three small files, so it takes some milliseconds.
 pub fn check(root: &Path) -> Check {
     let mut check = Check::default();
-    let mut say_so = |kind, message| check.findings.push(Finding { kind, message });
+    let mut say_so = |level, message| check.findings.push(Notice { level, message });
     if !root.is_dir() {
-        say_so(FindingKind::Broken, say!("find.no_folder", path = root.display()));
+        say_so(Level::Fault, say!("find.no_folder", path = root.display()));
         return check;
     }
     for folder in NEEDED {
         if !has_something(&root.join(folder)) {
-            say_so(FindingKind::Broken, say!("find.missing_folder", folder = folder));
+            say_so(Level::Fault, say!("find.missing_folder", folder = folder));
         }
     }
     for folder in EXPECTED {
         if !has_something(&root.join(folder)) {
-            say_so(FindingKind::Warning, say!("find.expected_folder", folder = folder));
+            say_so(Level::Warning, say!("find.expected_folder", folder = folder));
         }
     }
     if root.join("data").is_dir() && !root.join("data/load_weights.txt").is_file() {
-        say_so(FindingKind::Warning, say!("find.no_weights"));
+        say_so(Level::Warning, say!("find.no_weights"));
     }
     let sceneries = std::fs::read_dir(root.join("scenery")).map_or(0, |entries| {
         let names = entries.flatten().map(|entry| entry.file_name().to_string_lossy().to_lowercase());
@@ -110,16 +89,16 @@ pub fn check(root: &Path) -> Check {
         names.filter(|name| name.ends_with(".scn") && !name.starts_with('$')).count()
     });
     if sceneries == 0 && root.join("scenery").is_dir() {
-        say_so(FindingKind::Broken, say!("find.no_sceneries"));
+        say_so(Level::Fault, say!("find.no_sceneries"));
     }
     let programs = executables(root);
     if programs.is_empty() {
-        say_so(FindingKind::Note, say!("find.no_program"));
+        say_so(Level::Note, say!("find.no_program"));
     }
     check.sceneries = sceneries;
     check.has_program = !programs.is_empty();
     check.version = version(root, &programs);
-    check.findings.sort_by_key(|finding| std::cmp::Reverse(finding.kind));
+    check.findings.sort_by_key(|finding| std::cmp::Reverse(finding.level));
     check
 }
 

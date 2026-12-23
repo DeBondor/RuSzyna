@@ -101,6 +101,28 @@ impl fmt::Display for Message {
     }
 }
 
+/// How much something matters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    /// Good to know.
+    #[default]
+    Note,
+    /// Something will be missing or go other than expected.
+    Warning,
+    /// It doesn't work.
+    Fault,
+}
+
+/// Something the player should know.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notice {
+    /// How much it matters.
+    pub level: Level,
+    /// What it is.
+    pub message: Message,
+}
+
 /// What is put into a text.
 #[derive(Clone, Debug)]
 pub(crate) enum Value {

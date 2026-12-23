@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Small files of the player's: read with a limit, written in one step, and set aside when they are damaged.
+
+use rsz_vfs::UserDir;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::text::{Notice, Level, Result, say};
+
+/// The largest file read whole.
+const LIMIT: u64 = 64 << 20;
+
+/// Reads a file, `None` if there is none.
+pub(crate) fn read_text(dir: &UserDir, name: &str) -> Result<Option<String>> {
+    if !dir.exists(name) {
+        return Ok(None);
+    }
+    let bytes = dir.read(name, LIMIT)?;
+    Ok(Some(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_owned()))
+}
+
+/// Reads a file of JSON, `None` if there is none.
+pub(crate) fn read_json<T: DeserializeOwned>(dir: &UserDir, name: &str) -> Result<Option<T>> {
+    let Some(text) = read_text(dir, name)? else {
+        return Ok(None);
+    };
+    let value = serde_json::from_str(&text);
+    value.map(Some).map_err(|error| say!("error.bad_file", file = name, reason = error.to_string()).into())
+}
+
+/// Writes a file of JSON which a person can read, too.
+pub(crate) fn write_json<T: Serialize>(dir: &UserDir, name: &str, value: &T) -> Result<()> {
+    let text = serde_json::to_string_pretty(value)
+        .map_err(|error| say!("error.bad_file", file = name, reason = error.to_string()))?;
+    Ok(dir.write(name, text.as_bytes())?)
+}
+
+/// Reads a file with `parse`. A damaged one is put aside, so that nothing of it is lost, and the usual value is given with a
+/// word on it.
+pub(crate) fn read_or_set_aside<T: Default>(
+    dir: &UserDir,
+    name: &str,
+    parse: impl FnOnce(&str) -> Result<T, String>,
+) -> Result<(T, Option<Notice>)> {
+    let Some(text) = read_text(dir, name)? else {
+        return Ok((T::default(), None));
+    };
+    match parse(&text) {
+        Ok(value) => Ok((value, None)),
+        Err(reason) => {
+            let aside = format!("{name}.damaged");
+            dir.write(&aside, text.as_bytes())?;
+            dir.remove_file(name)?;
+            let message = say!("error.broken_file", file = name, reason = reason, aside = aside);
+            Ok((T::default(), Some(Notice { level: Level::Warning, message })))
+        }
+    }
+}

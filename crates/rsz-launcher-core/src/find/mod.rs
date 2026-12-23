@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub use check::{Check, Finding, FindingKind, Version, check};
+pub use check::{Check, Version, check};
 pub use places::Places;
 pub use vdf::Vdf;
 
