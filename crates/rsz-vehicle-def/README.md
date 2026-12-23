@@ -30,8 +30,9 @@ database.merge(read_textures("dynamic/rail/fox/", &content_of_an_add_on, &diagno
 - A folder is empty or ends with `/`.
 - A `.mmd` may draw one of a few includes, so the draws of a vehicle come from the `RandomSource` given. A sound may still hold a
   set of recordings: `Choice::pick` draws from it.
-- Faults of the text go to the diagnostics with the file and the line: a warning where the original reads the same without a
-  word, an error where something is lost.
+- Faults of the text go to the diagnostics with the file and the line, the most frequent ones with a key for other languages
+  (`rsz_text::Message`). A sound which is never closed is told of where it begins. There is a warning where the original reads
+  the same without a word, an error where something is lost.
 - `VehicleDatabase::merge` keeps what is there and adds what is new, so the add-on which goes first is merged into.
 
 ## Tests

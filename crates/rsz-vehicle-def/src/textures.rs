@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rsz_text::{Diagnostics, Location, Severity, decode, leading_i64};
+use rsz_text::{Diagnostics, Location, Message, Severity, decode, leading_i64};
 use serde::{Deserialize, Serialize};
 
 use crate::macros::data;
@@ -321,7 +321,9 @@ impl TexturesReader<'_> {
         };
         self.kind = VehicleKind::from_letter(letter);
         if self.kind == VehicleKind::Unknown {
-            self.warn(format!("`{letter}` is no kind of vehicles"));
+            let message =
+                Message::new("vehicle.no-kind", "`{letter}` is no kind of vehicles").with("letter", letter);
+            self.diagnostics.tell(Severity::Warning, self.at.clone(), message);
         }
         let picture = values.next().unwrap_or_default();
         if !picture.is_empty() {

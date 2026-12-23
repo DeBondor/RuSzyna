@@ -6,7 +6,7 @@
 
 use rsz_text::{Reader, Severity};
 
-use super::walk::{Stray, number, value, word};
+use super::walk::{Stray, ends_before, number, value, word};
 use crate::fiz::Body;
 use crate::macros::{data, words};
 use crate::sound::number_of;
@@ -64,10 +64,7 @@ pub(super) fn read(reader: &mut Reader, body: &Body, places: &mut Locations) {
     let mut stray = Stray::default();
     loop {
         let Some(token) = word(reader) else {
-            reader.report(
-                Severity::Warning,
-                "expected `endlocations`, but the text ends here",
-            );
+            ends_before(reader, "endlocations");
             break;
         };
         if token == "endlocations" {

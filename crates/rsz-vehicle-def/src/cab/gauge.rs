@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use rsz_text::{Breaks, Case, Reader, Severity};
+use rsz_text::{Breaks, Case, Message, Reader, Severity};
 
 use crate::macros::{Words, data, words};
 use crate::mmd::walk::{number, value, value_cased};
@@ -157,7 +157,7 @@ impl Gauge {
         let name = value(reader, "how the control moves");
         self.motion = Motion::from_word(&name).unwrap_or_else(|| {
             let fault = format!("expected how the control moves, rot, rotvar, mov, movvar, wip or dgt, found `{name}`; it stays still");
-            reader.report(Severity::Error, fault);
+            reader.report(Severity::Warning, fault);
             Motion::None
         });
         self.scale = number::<f32>(reader, "the scale of the control") * multiplier;
@@ -261,7 +261,9 @@ impl Gauge {
             }
             // what follows is taken for keys too
             _ if key.ends_with(':') => {
-                reader.report(Severity::Warning, format!("`{key}` is unknown in a control"))
+                let message = Message::new("vehicle.control-unknown-key", "`{key}` is unknown in a control")
+                    .with("key", key);
+                reader.tell(Severity::Warning, message);
             }
             _ => {}
         }

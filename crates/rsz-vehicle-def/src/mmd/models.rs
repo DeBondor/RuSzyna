@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use rsz_text::{Breaks, Reader, Severity};
 
 use super::doors::{self, DoorWing};
-use super::walk::{Stray, file, number, value, value_cased, word};
+use super::walk::{Stray, ends_before, file, number, value, value_cased, word};
 use crate::fiz::FizDef;
 use crate::macros::{data, words};
 use crate::sound::Choice;
@@ -183,7 +183,7 @@ pub(super) fn read(reader: &mut Reader, fiz: &FizDef, models: &mut Models) -> us
     };
     loop {
         let Some(token) = word(reader) else {
-            reader.report(Severity::Warning, "expected `endmodels`, but the text ends here");
+            ends_before(reader, "endmodels");
             break;
         };
         if token == "endmodels" {

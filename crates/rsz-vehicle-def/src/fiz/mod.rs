@@ -33,7 +33,7 @@ use std::collections::BTreeSet;
 use std::io;
 
 use rsz_core::{ByEnd, End};
-use rsz_text::{Diagnostics, Files, Reader};
+use rsz_text::{Diagnostics, Files, Message, Reader, Severity};
 
 pub use air::*;
 pub use body::*;
@@ -268,10 +268,10 @@ impl Parser {
             .filter(|name| !read.sections.contains(name))
             .collect();
         if !missing.is_empty() {
-            at.error(format!(
-                "the file describes no vehicle, for it has no {}",
-                missing.join(" and no ")
-            ));
+            let english = "the file describes no vehicle, for it has no {sections}";
+            let message =
+                Message::new("vehicle.no-sections", english).with("sections", missing.join(" and no "));
+            at.tell(Severity::Error, message);
         }
         read.def
     }
@@ -309,6 +309,12 @@ impl Parser {
         let text = text.trim_start_matches(' ').trim_end_matches('\r');
         if text.is_empty() {
             self.open.remove(&Table::BrakePressures);
+            return;
+        }
+        let only_pressures = || self.open.iter().all(|table| *table == Table::BrakePressures);
+        if text.trim_end() == "end" && only_pressures() {
+            // that of an include on the line before it, where the original doesn't look for it any more and makes nothing of
+            // it. The table of the pressures is open after each `Cntrl.`, whether it has rows or not
             return;
         }
         if !(self.end(text, at) || self.section(text, at) || self.table(text, at)) {
@@ -360,9 +366,11 @@ impl Parser {
 
     fn known(&mut self, name: &'static str, at: &At) {
         if !self.sections.insert(name) {
-            at.info(format!(
-                "{name} is given again; what it says goes over what was said before"
-            ));
+            let english = "{section} is given again; what it says goes over what was said before";
+            at.tell(
+                Severity::Info,
+                Message::new("vehicle.section-again", english).with("section", name),
+            );
         }
     }
 
@@ -400,9 +408,11 @@ impl Parser {
     fn row(&mut self, text: &str, at: &At) {
         let Some(table) = self.open.first().copied() else {
             let name = text.split([' ', '\t']).next().unwrap_or_default();
-            at.warning(format!(
-                "`{name}` is no section, and no table is open; the line is left out"
-            ));
+            let english = "`{word}` is no section, and no table is open; the line is left out";
+            at.tell(
+                Severity::Warning,
+                Message::new("vehicle.no-table", english).with("word", name),
+            );
             return;
         };
         let name = TABLES

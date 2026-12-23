@@ -70,6 +70,32 @@ impl RandomSource for Last {
 }
 
 #[test]
+fn a_sound_without_its_brace_is_told_where_it_begins() {
+    let faults_of = |text: &str| {
+        let mut files = rsz_text::MemoryFiles::default();
+        files.insert("curve.inc", "\ncurve: {\n sound0: a.wav }.wav\n");
+        let diagnostics = Diagnostics::default();
+        let mut reader = Reader::from_text(&files, "", "test.mmd", text, &diagnostics);
+        reader.token();
+        read(&mut reader, SINGLE, SoundDef::default());
+        let faults = diagnostics.list().into_iter();
+        let errors = faults.filter(|fault| fault.severity == Severity::Error);
+        errors
+            .map(|fault| (fault.at.to_string(), fault.included_from.len()))
+            .collect::<Vec<_>>()
+    };
+    let text = "curve: {\n sound0: a.wav }.wav 100\nendsounds\n";
+    assert_eq!(faults_of(text), [("test.mmd:1".into(), 0)]);
+    let text = "\ninclude curve.inc end\nendsounds\n";
+    assert_eq!(faults_of(text), [("curve.inc:2".into(), 1)]);
+    let inside = "a: { soundmain: a.wav\n inside: {\n soundmain: b.wav }.wav\n";
+    assert_eq!(
+        faults_of(inside),
+        [("test.mmd:2".into(), 0), ("test.mmd:1".into(), 0)]
+    );
+}
+
+#[test]
 fn a_line_has_as_much_as_the_device_wants() {
     assert_eq!(good("Horn\\Low.wav"), SoundDef::single("horn/low.wav"));
     let (sound, next, faults) = read_over(

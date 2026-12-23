@@ -12,8 +12,8 @@ use crate::macros::{data, words};
 words! {
     /// The kind of the coupler of an end.
     pub enum CouplerKind {
-        /// None set up.
-        None,
+        /// None set up. The original takes any word it doesn't know for this kind.
+        None "None",
         /// The joint of two sections of a vehicle.
         Articulated "Articulated",
         /// Neither buffers nor a coupler of its own; the springs follow from the mass.

@@ -79,6 +79,47 @@ fn the_names_of_the_vehicle_go_into_the_file() {
 }
 
 #[test]
+fn faults_have_the_whole_name_of_the_file_and_the_line() {
+    let mut files = MemoryFiles::default();
+    files.insert(
+        "dynamic/fox/fox.mmd",
+        "sounds:\ncompressor: a.wav b.wav c.wav 30\ninclude more.inc end\n\n",
+    );
+    files.insert("dynamic/fox/more.inc", "\nodd: 1");
+    let vehicle = Vehicle {
+        name: "a",
+        type_name: "fox",
+        skin: "none",
+        fiz: &engine(),
+    };
+    let diagnostics = Diagnostics::default();
+    read_mmd(&files, "dynamic/fox/", &vehicle, None, &diagnostics).unwrap();
+    let faults: Vec<String> = diagnostics.list().iter().map(ToString::to_string).collect();
+    assert_eq!(
+        faults,
+        [
+            "dynamic/fox/more.inc:2: warning: `odd:` means nothing in `sounds:`; passed over (included from dynamic/fox/fox.mmd:3)",
+            "dynamic/fox/fox.mmd:5: warning: expected `endsounds`, but the text ends here",
+            "dynamic/fox/fox.mmd:5: error: the file has no `models:`",
+        ]
+    );
+}
+
+#[test]
+fn a_name_goes_into_the_file_as_it_is() {
+    let mut files = MemoryFiles::default();
+    files.insert("fox.mmd", "models: (p3)(p1).t3d animations: 4 -1 endmodels");
+    let vehicle = Vehicle {
+        name: "",
+        type_name: "fox",
+        skin: "a set\\red end",
+        fiz: &engine(),
+    };
+    let mmd = read_mmd(&files, "", &vehicle, None, &Diagnostics::default()).unwrap();
+    assert_eq!(mmd.models.main, "a set/red endnone.t3d");
+}
+
+#[test]
 fn a_file_which_isnt_there_is_an_error() {
     let vehicle = Vehicle {
         name: "a",

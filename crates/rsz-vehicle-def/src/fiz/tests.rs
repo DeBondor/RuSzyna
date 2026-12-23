@@ -69,6 +69,40 @@ fn comments_and_hashes_are_left_out_and_spaces_and_returns_dont_matter() {
 }
 
 #[test]
+fn an_include_may_have_its_end_on_the_next_line() {
+    let mut files = MemoryFiles::default();
+    files.insert("fox/base.inc", format!("{WAGON}\n"));
+    let faults = |text: &str| {
+        let diagnostics = Diagnostics::default();
+        let def = read_fiz_text(&files, "fox/", "test.fiz", text, &diagnostics);
+        assert_eq!(def.body.empty_mass, 42200.0);
+        let faults = diagnostics.list().into_iter();
+        faults.map(|fault| fault.to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(faults("include base.inc\nend"), [""; 0]);
+    assert_eq!(faults("include base.inc\r\nend\r\n"), [""; 0]);
+    assert_eq!(
+        faults("include base.inc"),
+        ["test.fiz:1: warning: the include has no \"end\""]
+    );
+    // the original takes it for a row of the table which is open
+    let open = faults("include base.inc end\nDList: Size=1\nend");
+    let is_of_table = |fault: &String| fault.starts_with("test.fiz:3: warning: DList: ");
+    assert!(!open.is_empty() && open.iter().all(is_of_table), "{open:?}");
+}
+
+#[test]
+fn a_vehicle_may_have_no_coupler() {
+    let text = WAGON.replace("CType=Screw", "CType=None");
+    let (def, faults) = read(&text);
+    assert_eq!(def.couplers[End::Rear].kind, CouplerKind::None);
+    assert!(faults.is_empty(), "{faults:?}");
+    let (def, faults) = read(&WAGON.replace("CType=Screw", "CType=Scrow"));
+    assert_eq!(def.couplers[End::Rear].kind, CouplerKind::None);
+    assert_eq!(faults.len(), 1);
+}
+
+#[test]
 fn a_section_given_again_goes_over_what_was_there() {
     let def = wagon("Param. Category=train M=60000\n");
     // a speed which isn't given is 0, and not what it was

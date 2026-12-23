@@ -2,7 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/fizsections.cpp, physics/vehicle.h
 //! The sections `Param.`, `Load:`, `Dimensions:`, `Wheels:`, `Polach:` and `Headlights:`.
 
-use rsz_text::{leading_f64, leading_i64};
+use rsz_text::{Message, Severity, leading_f64, leading_i64};
 
 use super::FizDef;
 use super::line::{At, Line};
@@ -261,8 +261,12 @@ pub(super) fn param(def: &mut FizDef, line: &Line) {
     let kind = line.text("Type").map(str::to_ascii_lowercase).unwrap_or_default();
     body.kind = TrainKind::from_word(&kind).unwrap_or_default();
     if body.kind == TrainKind::Generic && !kind.is_empty() && kind != "none" {
-        line.at()
-            .info(format!("Param. Type={kind} has no special treatment"));
+        let message = Message::new(
+            "vehicle.type-untreated",
+            "Param. Type={kind} has no special treatment",
+        )
+        .with("kind", &kind);
+        line.at().tell(Severity::Info, message);
     }
     if body.kind == TrainKind::Emu {
         def.series.min_current_low = 1;

@@ -18,7 +18,7 @@ pub(crate) mod walk;
 
 use std::io;
 
-use rsz_text::{Diagnostics, Files, RandomSource, Reader, Severity};
+use rsz_text::{Diagnostics, Files, Message, RandomSource, Reader, Severity};
 
 pub use doors::DoorWing;
 pub use internal::{DriverPlace, EngineShaking, HuntingShaking, Internal, Shaking, Soundproofing};
@@ -80,14 +80,12 @@ pub fn read_mmd(
 ) -> io::Result<Mmd> {
     let name = format!("{}.mmd", vehicle.type_name);
     let fiz = vehicle.fiz;
-    files.open(&format!("{folder}{name}"))?;
 
-    // the original reads it as an include, to give it the names of the vehicle
-    let names = [vehicle.name, vehicle.type_name, vehicle.skin]
-        .map(quoted)
-        .join(" ");
-    let include = format!("include {} {names} end", quoted(&name));
-    let reader = Reader::from_text(files, folder, &name, &include, diagnostics).with_random_includes();
+    // the original reads it as if it were included, to give it the names of the vehicle
+    let names = [vehicle.name, vehicle.type_name, vehicle.skin].map(as_parameter);
+    let reader = Reader::open(files, folder, &name, diagnostics)?
+        .with_parameters(names.into())
+        .with_random_includes();
     let reader = match &mut random {
         Some(random) => reader.with_random(*random),
         None => reader,
@@ -106,14 +104,9 @@ pub fn read_mmd(
     Ok(mmd)
 }
 
-/// A name as one word of a file.
-fn quoted(name: &str) -> String {
-    let name: String = name.chars().filter(|letter| *letter != '"').collect();
-    if name.is_empty() {
-        "none".to_owned()
-    } else {
-        format!("\"{name}\"")
-    }
+/// A name as the file gets it.
+fn as_parameter(name: &str) -> String {
+    if name.is_empty() { "none" } else { name }.to_owned()
 }
 
 /// Everything but the cabs.
@@ -143,12 +136,11 @@ fn read_vehicle(mut reader: Reader, folder: &str, fiz: &FizDef) -> Mmd {
         stray.end();
     }
     if !has_models {
-        reader.report(Severity::Error, "the file has no `models:`");
+        let message = Message::new("vehicle.no-models", "the file has no `models:`");
+        reader.tell(Severity::Error, message);
     } else if mmd.models.animations == Animations::default() {
-        reader.report(
-            Severity::Warning,
-            "nothing moves, for `animations:` is missing or empty",
-        );
+        let english = "nothing moves, for `animations:` is missing or empty";
+        reader.tell(Severity::Warning, Message::new("vehicle.nothing-moves", english));
     }
     mmd.internal.finish();
     sounds.add_defaults();

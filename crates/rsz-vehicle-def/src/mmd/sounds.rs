@@ -4,11 +4,11 @@
 
 use std::collections::BTreeMap;
 
-use rsz_text::{Reader, Severity};
+use rsz_text::{Message, Reader, Severity};
 
 use super::locations::{Locations, clatter_range, each};
 use super::slots::{At, Section, Slot, SoundSlot, by_key};
-use super::walk::{Stray, value, word};
+use super::walk::{Stray, ends_before, value, word};
 use crate::fiz::{EngineKind, FizDef};
 use crate::macros::data;
 use crate::sound::{self, Form, Formula, Placement, SoundDef, soundproofing};
@@ -126,7 +126,7 @@ impl<'f> SoundReader<'f> {
         let mut stray = Stray::default();
         loop {
             let Some(token) = word(reader) else {
-                reader.report(Severity::Warning, "expected `endsounds`, but the text ends here");
+                ends_before(reader, "endsounds");
                 break;
             };
             if token == "endsounds" {
@@ -135,9 +135,10 @@ impl<'f> SoundReader<'f> {
             if matches!(token.as_str(), "engine:" | "tractionmotor:" | "tractionacmotor:")
                 && self.fiz.body.power <= 0.0
             {
-                reader.report(
+                let english = "`{key}` is left out, for the vehicle has no power";
+                reader.tell(
                     Severity::Info,
-                    format!("`{token}` is left out, for the vehicle has no power"),
+                    Message::new("vehicle.no-power", english).with("key", &token),
                 );
                 stray.quiet();
                 continue;
@@ -160,7 +161,7 @@ impl<'f> SoundReader<'f> {
         let Some(slot) = by_key(section, key) else {
             return false;
         };
-        let at = reader.location();
+        let place = reader.place();
         let sound = sound::read(reader, slot.form, self.before(slot));
         let sound = self.after(slot, sound);
         let places = self.places(slot, &sound);
@@ -171,11 +172,11 @@ impl<'f> SoundReader<'f> {
                 At::Mirrors => "`mirrors:` in `locations:`",
                 _ => "`doors:` in `locations:`",
             };
-            let fault = format!(
-                "`{}` has no place to sound at, for there is no {missing} before it",
-                slot.key
-            );
-            reader.diagnostics().report(Severity::Warning, at, fault);
+            let english = "`{key}` has no place to sound at, for there is no {missing} before it";
+            let message = Message::new("vehicle.sound-nowhere", english)
+                .with("key", slot.key)
+                .with("missing", missing);
+            reader.tell_at(&place, Severity::Warning, message);
             return true;
         }
         if self
@@ -184,8 +185,9 @@ impl<'f> SoundReader<'f> {
             .insert(slot.slot, DeviceSound { sound, places })
             .is_some()
         {
-            let fault = format!("`{}` is given more than once; the last one counts", slot.key);
-            reader.diagnostics().report(Severity::Info, at, fault);
+            let english = "`{key}` is given more than once; the last one counts";
+            let message = Message::new("vehicle.given-again", english).with("key", slot.key);
+            reader.tell_at(&place, Severity::Info, message);
         }
         true
     }

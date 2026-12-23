@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use rsz_text::{Diagnostics, Location, Severity, leading_f64};
+use rsz_text::{Diagnostics, Location, Message, Severity, leading_f64};
 
 use crate::macros::Words;
 
@@ -16,6 +16,11 @@ pub(crate) struct At<'a> {
 }
 
 impl At<'_> {
+    /// Reports a fault which can be told in other languages too.
+    pub fn tell(&self, severity: Severity, message: Message) {
+        self.diagnostics.tell(severity, self.place.clone(), message);
+    }
+
     pub fn info(&self, message: impl Into<String>) {
         self.diagnostics
             .report(Severity::Info, self.place.clone(), message);
@@ -128,6 +133,12 @@ impl<'a> Line<'a> {
         &self.at
     }
 
+    /// Reports a fault of the key.
+    fn tell(&self, severity: Severity, key: &str, message: Message) {
+        self.at
+            .tell(severity, message.with("section", self.section).with("key", key));
+    }
+
     /// The text after `Key=` up to the next blank; blanks may stand between the two. Keys are told apart by blanks only.
     fn find(&self, key: &str) -> Option<&str> {
         let start = self.text.match_indices(key).find_map(|(at, _)| {
@@ -159,8 +170,10 @@ impl<'a> Line<'a> {
             .unwrap_or_default();
         let (value, whole) = T::read(text);
         if !whole {
-            self.at
-                .warning(format!("{} {key}={text}: expected {}", self.section, T::EXPECTED));
+            let message = Message::new("vehicle.bad-value", "{section} {key}={text}: expected {expected}")
+                .with("text", text)
+                .with("expected", T::EXPECTED);
+            self.tell(Severity::Warning, key, message);
         }
         Some(value)
     }
@@ -187,11 +200,11 @@ impl<'a> Line<'a> {
         let value = T::from_word(text);
         if value.is_none() {
             let known: Vec<&str> = T::WORDS.iter().map(|(word, _)| *word).collect();
-            self.at.warning(format!(
-                "{} {key}={text}: expected one of {}; taken as if it wasn't given",
-                self.section,
-                known.join(", ")
-            ));
+            let english = "{section} {key}={text}: expected one of {words}; taken as if it wasn't given";
+            let message = Message::new("vehicle.bad-word", english)
+                .with("text", text)
+                .with("words", known.join(", "));
+            self.tell(Severity::Warning, key, message);
         }
         value
     }
@@ -201,10 +214,12 @@ impl<'a> Line<'a> {
             if allowed(value) {
                 *target = value;
             } else {
-                self.at.warning(format!(
-                    "{} {key}={value} ignored: it has to be {expected}, {target} kept",
-                    self.section
-                ));
+                let english = "{section} {key}={text} ignored: it has to be {expected}, {kept} kept";
+                let message = Message::new("vehicle.out-of-range", english)
+                    .with("text", value)
+                    .with("expected", expected)
+                    .with("kept", *target);
+                self.tell(Severity::Warning, key, message);
             }
         }
     }
@@ -244,8 +259,9 @@ impl<'a> Line<'a> {
     pub fn unused(&self, keys: &[&str], because: &str) {
         for key in keys {
             if self.text(key).is_some() {
-                self.at
-                    .info(format!("{} {key} isn't used: {because}", self.section));
+                let message = Message::new("vehicle.unused", "{section} {key} isn't used: {because}")
+                    .with("because", because);
+                self.tell(Severity::Info, key, message);
             }
         }
     }
@@ -269,25 +285,32 @@ impl<'a> Line<'a> {
                 Some((key, value)) if !key.is_empty() => {
                     value_expected = value.is_empty();
                     if seen.contains(&key) {
-                        self.at.warning(format!(
-                            "{} {key} is given twice; the first one counts",
-                            self.section
-                        ));
+                        let english = "{section} {key} is given twice; the first one counts";
+                        self.tell(
+                            Severity::Warning,
+                            key,
+                            Message::new("vehicle.given-twice", english),
+                        );
                     } else if !asked.iter().any(|known| known == key) {
-                        self.at
-                            .warning(match asked.iter().find(|known| known.eq_ignore_ascii_case(key)) {
-                                Some(known) => {
-                                    format!("{} {key} is unknown here; is it {known}?", self.section)
-                                }
-                                None => format!("{} {key} is unknown here", self.section),
-                            });
+                        let similar = asked.iter().find(|known| known.eq_ignore_ascii_case(key));
+                        let message = match similar {
+                            Some(known) => {
+                                let english = "{section} {key} is unknown here; is it {known}?";
+                                Message::new("vehicle.unknown-key-similar", english).with("known", known)
+                            }
+                            None => Message::new("vehicle.unknown-key", "{section} {key} is unknown here"),
+                        };
+                        self.tell(Severity::Warning, key, message);
                     }
                     seen.push(key);
                 }
                 _ if value_expected => value_expected = false,
-                _ => self
-                    .at
-                    .warning(format!("{} `{word}` is no Key=value", self.section)),
+                _ => {
+                    let message = Message::new("vehicle.no-pair", "{section} `{word}` is no Key=value")
+                        .with("section", self.section)
+                        .with("word", word);
+                    self.at.tell(Severity::Warning, message);
+                }
             }
         }
     }

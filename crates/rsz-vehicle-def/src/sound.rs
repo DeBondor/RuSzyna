@@ -4,7 +4,7 @@
 //!
 //! The fields are those of the definition in `rsz-audio`, with the defaults of the device of the vehicle filled in.
 
-use rsz_text::{Breaks, Case, RandomSource, Reader, Severity, leading_f64, leading_i64};
+use rsz_text::{Breaks, Case, Message, RandomSource, Reader, Severity, leading_f64, leading_i64};
 use serde::{Deserialize, Serialize};
 
 use crate::macros::{Words, data, words};
@@ -282,6 +282,7 @@ fn line(reader: &mut Reader, form: Form, first: Choice, sound: &mut SoundDef) {
 
 /// The keys up to the closing brace.
 fn block(reader: &mut Reader, sound: &mut SoundDef, is_inside: bool) {
+    let start = reader.place();
     // blocks within `inside:` belong to it, whatever they are
     let mut open = 0_usize;
     loop {
@@ -289,9 +290,12 @@ fn block(reader: &mut Reader, sound: &mut SoundDef, is_inside: bool) {
             .token_with(&Breaks::VECTORS, Case::Lower)
             .map(|token| token.text.to_owned())
         else {
-            reader.report(
+            // told where it begins, for at the end of the text nobody would look for the brace
+            let english = "the sound which begins here has no `}` after it, so it takes the rest of the text";
+            reader.tell_at(
+                &start,
                 Severity::Error,
-                "expected `}` at the end of the sound, but the text ends here",
+                Message::new("vehicle.sound-open", english),
             );
             break;
         };
@@ -332,10 +336,13 @@ fn entry(reader: &mut Reader, sound: &mut SoundDef, key: &str, is_inside: bool) 
                 .unwrap_or_default();
             match Placement::from_word(&name) {
                 Some(placement) => sound.placement = Some(placement),
-                None => reader.report(
-                    Severity::Error,
-                    format!("placement: {name}: expected internal, engine, external, custom or general"),
-                ),
+                None => {
+                    // the original goes on without a word
+                    let english =
+                        "placement: {found}: expected internal, engine, external, custom or general";
+                    let message = Message::new("vehicle.sound-placement", english).with("found", name);
+                    reader.tell(Severity::Warning, message);
+                }
             }
         }
         "offset:" => {
@@ -364,7 +371,9 @@ fn numbered(reader: &mut Reader, sound: &mut SoundDef, key: &str) {
     if !(is_sound || key.starts_with("pitch")) || threshold == KeyNumber::None {
         // its value is read as the next key
         if key.ends_with(':') {
-            reader.report(Severity::Warning, format!("`{key}` is unknown in a sound"));
+            let message =
+                Message::new("vehicle.sound-unknown-key", "`{key}` is unknown in a sound").with("key", key);
+            reader.tell(Severity::Warning, message);
         }
         return;
     }
@@ -401,10 +410,13 @@ fn numbered(reader: &mut Reader, sound: &mut SoundDef, key: &str) {
     };
     match sound.chunks.iter_mut().find(|chunk| chunk.threshold == threshold) {
         Some(chunk) => chunk.pitch = if pitch > 0.0 { pitch } else { 1.0 },
-        None => reader.report(
-            Severity::Warning,
-            format!("`{key}` has no `sound{threshold}:` before it; it is left out"),
-        ),
+        None => {
+            let english = "`{key}` has no `{sound}` before it; it is left out";
+            let message = Message::new("vehicle.pitch-alone", english)
+                .with("key", key)
+                .with("sound", format_args!("sound{threshold}:"));
+            reader.tell(Severity::Warning, message);
+        }
     }
 }
 
@@ -512,10 +524,13 @@ pub(crate) fn numbered_key(key: &str) -> KeyNumber {
 pub(crate) fn number_of(text: &str, what: &str, reader: &Reader) -> f64 {
     leading_f64(text).map_or_else(
         || {
-            reader.report(
-                Severity::Error,
-                format!("expected {what}, found `{text}`; taken as 0"),
-            );
+            let message = Message::new(
+                "vehicle.no-number",
+                "expected {what}, found `{found}`; taken as 0",
+            )
+            .with("what", what)
+            .with("found", text);
+            reader.tell(Severity::Warning, message);
             0.0
         },
         |(number, _)| number,
