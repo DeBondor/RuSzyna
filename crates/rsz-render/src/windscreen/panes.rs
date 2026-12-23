@@ -169,7 +169,7 @@ impl Panes {
                 continue;
             };
             let vertices = part.geometry.vertices();
-            for corners in part.geometry.indices().chunks_exact(3) {
+            for corners in part.geometry.indices().as_chunks::<3>().0 {
                 let corner = |at: usize| vertices.get(corners[at] as usize);
                 let (Some(a), Some(b), Some(c)) = (corner(0), corner(1), corner(2)) else {
                     continue;

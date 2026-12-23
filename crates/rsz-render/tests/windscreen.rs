@@ -263,6 +263,7 @@ fn quiet(panes: &Panes) -> Going<'_> {
 fn settings() -> Settings {
     Settings {
         precipitation: 0,
+        windscreen: WindscreenSettings::default(),
         ..plain_settings()
     }
 }

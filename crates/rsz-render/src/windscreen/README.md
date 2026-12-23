@@ -52,13 +52,13 @@ vehicles there are plain drops which stand (`plain.wgsl`).
 ## Cost
 
 Milliseconds of the card at 1920x1080 on a Radeon RX 9070 XT (Vulkan) in the worst case: the glass fills the picture, it pours, wipers and train go
-(`what_the_windscreen_costs`, two runs). Without a cab in the frame only the copies of the picture and the depth are left, 0.15 ms and less.
+(`what_the_windscreen_costs`, three runs). Without a cab in the frame only the copies of the picture and the depth are left, 0.15 ms and less.
 
 | | Together | of it the water itself | the picture without the effect |
 | --- | --- | --- | --- |
-| Medium | 0.56 to 0.58 | 0.15 | 2.01 |
-| High | 0.56 to 0.57 | 0.25 | 2.49 |
-| Ultra | 0.72 to 0.74 | 0.39 to 0.41 | 2.99 |
+| Medium | 0.53 to 0.58 | 0.15 | 1.8 to 2.0 |
+| High | 0.56 to 0.60 | 0.25 | 2.4 to 2.5 |
+| Ultra | 0.72 to 0.74 | 0.39 to 0.41 | 2.8 to 3.0 |
 
 What the processor spends was not measured.
 

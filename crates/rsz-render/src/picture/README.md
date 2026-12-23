@@ -35,7 +35,8 @@ let frame = Frame { picture: PictureInput { carried: &carried }, ..frame };
 - **Hidden things** (`occluders.rs`, `occluders.wgsl`): the card makes a small map of the farthest depth, the processor gets it one to three
   frames later and leaves out what is behind it, before anything is worked out for it. How nothing comes into view late is told
   at the top of the file. Each hidden thing is drawn all the same once in 61 frames, so that its textures are there when it is seen.
-  Shadows and lamps of hidden things stay.
+  Shadows and lamps of hidden things stay. Where fewer than one of 20 things is hidden, as in open country, it rests and looks again once a
+  second.
 - **Motion blur** (`lens.rs`, `blur.wgsl`): along the fastest movement around a pixel, with regard to what is before what; a cab stays sharp.
 - **Fringes and white balance** (`lens.rs`, `lens.wgsl`): one pass. `WhiteBalance::WARM` is what the original has by default.
 - **Exposure**: it was a histogram already (`exposure.wgsl`), with the numbers of the original. The only difference is that ours is
@@ -45,7 +46,29 @@ A card which takes too few textures for the effects (`Gpu::takes_effects`) has n
 
 ## What it costs
 
-COSTS
+Milliseconds of the card at 1920x1080 on a Radeon RX 9070 XT under Vulkan, medians of `what_it_costs`: a wet street in which the
+ground and every wall mirror, which is the worst case for reflections. Other programs were running.
+
+| | Low | Medium | High | Ultra |
+| --- | --- | --- | --- | --- |
+| The frame without any of it | 0.51 | 1.64 | 1.93 | 2.54 |
+| Hidden things left out | +0.15 | +0.18 | +0.17 | +0.17 |
+| Occlusion, with the early depth | off (+0.18) | +0.21 | +0.29 | +0.42 |
+| Reflections, with the early depth | off (+0.96) | off (+1.46) | +1.73 | +1.68 |
+| Motion blur, if chosen | +0.49 | +1.60 | +1.65 | +1.66 |
+| Fringes and white balance, if chosen | +0.10 | +0.10 | +0.10 | +0.10 |
+| **As the level has it** | **+0.15** | **+0.36** | **+2.13** | **+2.16** |
+
+In brackets is what the smallest useful setting would cost there. The early depth is cheap in that street but costs 1.5 to 1.9 ms with the
+17 million triangles of `examples/frame-time.rs`; the passes of the occlusion alone take 0.09 to 0.19 ms there.
+
+Leaving out hidden things takes the processor 0.3 to 0.5 ms for 3000 things. With 7.9 million triangles hidden behind houses it saves the
+card 0.8 to 0.9 of 4 to 5 ms (`what_hiding_saves`). So it pays where the card is the limit and much is hidden; where the processor is the
+limit, `hide_covered: false` is faster. It was not measured on a weak card, on which triangles weigh more.
+
+```text
+cargo test --release -p rsz-render --test picture -- --ignored --nocapture
+```
 
 ## Missing
 

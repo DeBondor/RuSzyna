@@ -71,16 +71,20 @@ The settings are `Settings::lamp_effects`.
 ## Cost
 
 Milliseconds of the card at 1920x1080 on a Radeon RX 9070 XT (Vulkan), in a station made in code with 25 lamps, 12 signals, a hall and a cab
-around the camera (`what_the_lamps_cost`, two runs):
+around the camera (`what_the_lamps_cost`, three runs):
 
 | | Shadows of lamps | Dark places | Light in the cab | Scene, more by | Frame, more by |
 | --- | --- | --- | --- | --- | --- |
 | Low | | | | nothing | nothing |
-| Medium | 0.02 | 0.03 to 0.06 | 0.04 to 0.10 | 0.08 | 0.15 to 0.26 of 1.2 |
-| High | 0.04 | 0.04 to 0.05 | 0.12 to 0.18 | 0.17 to 0.18 | 0.37 to 0.44 of 1.6 |
-| Ultra | 0.08 | 0.09 to 0.13 | 0.18 to 0.48 | 0.32 | 0.06 to 0.30 of 3.0 |
+| Medium | 0.02 | 0.03 to 0.06 | 0.04 to 0.10 | 0.05 to 0.08 | 0.15 to 0.26 of 1.2 |
+| High | 0.04 | 0.04 to 0.05 | 0.12 to 0.18 | 0.17 to 0.20 | 0.37 to 0.44 of 1.6 |
+| Ultra | 0.08 | 0.09 to 0.17 | 0.18 to 0.48 | 0.32 to 0.36 | 0.06 to 0.30 of 2.9 |
 
 Whole frames vary by about 0.3 ms from run to run, for others used the card too; the parts are surer than the last column.
+
+The pipelines of the scene take longer to make with the functions of this effect in them. With DirectX 12 a renderer at Low took 8.0 s, with the
+lamps 11.4 s and with the windscreen in place of them 10.5 s, once each, while others were building. With Vulkan the first one took 1.9 s and the one
+with the windscreen 2.2 s; after that the driver remembers them.
 
 What the processor spends was not measured.
 

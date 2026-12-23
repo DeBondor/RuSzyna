@@ -19,6 +19,14 @@ use rsz_render::material::{Features, MaterialDesc, ModelMaterials, Role};
 use rsz_render::mesh::{MeshVertex, PrepareOptions};
 use rsz_render::*;
 
+/// Plain ones with all that this effect does.
+fn lamp_settings() -> Settings {
+    Settings {
+        lamp_effects: LampEffectSettings::default(),
+        ..plain_settings()
+    }
+}
+
 /// A point of light which looks to the south, before a black board.
 fn signal(stage: &mut Stage) -> ModelId {
     let black = stage.colour([10, 10, 10, 255]);
@@ -91,7 +99,7 @@ fn a_lamp_is_seen_as_a_point_of_light_unless_something_hides_it() {
 
 #[test]
 fn the_glare_goes_by_how_much_of_the_lamp_is_hidden_and_slowly() {
-    let Some(mut stage) = Stage::new((160, 160), plain_settings()) else {
+    let Some(mut stage) = Stage::new((160, 160), lamp_settings()) else {
         return;
     };
     let signal = signal(&mut stage);
@@ -274,6 +282,37 @@ fn things_cast_shadows_in_the_light_of_any_lamp() {
 }
 
 #[test]
+fn after_a_cut_the_shadows_are_there_at_once() {
+    let Some(mut yard) = Yard::new(LampEffectSettings::default()) else {
+        return;
+    };
+    let board = yard.board();
+    let instances = [yard.floor.clone(), thing(2, board, at(0.8, 2.0, 10.0))];
+    let lamps = [bulb()];
+    let frame = Frame {
+        camera: yard.camera,
+        sky: night(),
+        lamps: &lamps,
+        instances: &instances,
+        ..Frame::default()
+    };
+    let (x, y) = pixel(&yard.camera, 2.2, 10.0);
+    let shadow = |picture: &Picture| picture.average(x - 1..x + 2, y - 1..y + 2);
+    yard.stage.draw(&Frame { cut: true, ..frame });
+    yard.stage.draw(&frame);
+    let second = shadow(&yard.stage.read());
+    for _ in 0..40 {
+        yard.stage.draw(&frame);
+    }
+    let settled = shadow(&yard.stage.read());
+    assert!(
+        (second - settled).abs() < 3.0,
+        "{second} in the second frame, {settled} later"
+    );
+    assert!(settled < 40.0, "it is a shadow: {settled}");
+}
+
+#[test]
 fn a_floor_does_not_shade_itself() {
     let Some(mut yard) = Yard::new(LampEffectSettings::default()) else {
         return;
@@ -292,7 +331,7 @@ fn a_floor_does_not_shade_itself() {
 
 #[test]
 fn a_torch_goes_where_its_owner_looks_with_its_shadows() {
-    let Some(mut stage) = Stage::new((160, 120), plain_settings()) else {
+    let Some(mut stage) = Stage::new((160, 120), lamp_settings()) else {
         return;
     };
     let wall = stage.plate(Vec2::splat(20.0), [160, 160, 160, 255]);
@@ -433,6 +472,16 @@ fn it_is_dark_in_a_hall_and_light_before_it() {
                 cut: number == 0,
                 ..frame
             });
+        }
+        // the meter answers when the card has done a frame, and this machine may be far ahead of the card
+        for _ in 0..6 {
+            stage
+                .renderer
+                .gpu
+                .device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .expect("the card goes on");
+            stage.draw(&frame);
         }
         let picture = stage.read();
         picture.save(&format!("hall {dark_places:?}"));

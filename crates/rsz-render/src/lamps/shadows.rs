@@ -9,7 +9,7 @@
 //! shadows into them. A frame draws no more maps than its budget has; a lamp whose maps are not there yet shines without shadows, and
 //! they come softly.
 
-use glam::{DVec3, Vec3};
+use glam::Vec3;
 
 use crate::effects::{Look, Work};
 use crate::gpu::Gpu;
@@ -26,6 +26,8 @@ pub(super) const PLACES: usize = 16;
 const SHARED: f32 = 1.0;
 /// Seconds in which the shadows of a lamp come.
 const COMING: f32 = 0.35;
+/// So many frames after a cut they are there at once: the lamps of models are known a frame later, and the budget may take some more.
+const AT_ONCE: u32 = 10;
 /// What stands still is drawn anew once in a while, since things arrive from the disk one after another: seconds.
 const REFRESHED: f32 = 2.0;
 
@@ -208,6 +210,8 @@ pub(super) struct LampShadows {
     /// The lamps of the frame as they were given, to tell them from those of the models.
     of_frame: Vec<LampData>,
     cab: Option<Cab>,
+    /// Frames since the last cut.
+    since_cut: u32,
     /// Maps drawn so far, for the tests.
     pub drawn: u64,
 }
@@ -251,6 +255,11 @@ impl LampShadows {
         most: usize,
         views: &mut Vec<ShadowMap>,
     ) {
+        self.since_cut = if look.cut {
+            0
+        } else {
+            self.since_cut.saturating_add(1)
+        };
         self.draws.clear();
         self.of_frame.clear();
         self.of_frame.extend_from_slice(lamps);
@@ -336,8 +345,11 @@ impl LampShadows {
             if asked(place, index, task, &mut budget, &mut self.draws) {
                 place.age = 0.0;
                 place.version = version;
-                (place.drawn, place.looked) = (number, number);
+                place.drawn = number;
                 place.stained = false;
+                // what moves comes along at once if there is room, or first thing in the next frame
+                let whole = of_cab || asked(place, index, Task::Moving, &mut budget, &mut self.draws);
+                place.looked = if whole { number } else { 0 };
             }
         }
         let mut waiting: Vec<usize> = (0..self.places.len())
@@ -417,7 +429,8 @@ impl LampShadows {
                 weight: weight(&placed, Vec3::from_slice(&lamp.colour_radius)),
                 // a torch may stand still for a while; its single map is drawn in every frame, or its shadows would go and come again
                 // whenever it stops
-                moves: !steady || placed.narrow(),
+                // After a cut nothing is known of the frame before, and nearly all lamps stand still
+                moves: placed.narrow() || !(steady || look.cut),
                 placed,
                 place: None,
             });
@@ -467,7 +480,11 @@ impl LampShadows {
                     chosen: look.number,
                     moves: lamp.moves,
                     // a torch has its shadows at once, or they would never come
-                    presence: if lamp.moves || look.cut { 1.0 } else { 0.0 },
+                    presence: if lamp.moves || self.since_cut <= AT_ONCE {
+                        1.0
+                    } else {
+                        0.0
+                    },
                     ..Place::default()
                 };
             }

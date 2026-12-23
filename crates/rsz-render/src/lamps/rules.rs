@@ -190,7 +190,7 @@ impl LampRules {
             .filter(|(_, submodel)| match &submodel.surface {
                 Surface::Material(name) => {
                     let name = plain_name(name);
-                    self.painted.iter().any(|other| *other == name)
+                    self.painted.contains(&name)
                 }
                 _ => false,
             })

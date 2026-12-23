@@ -54,8 +54,12 @@ impl Glasshouse {
             },
             ..Effects::default()
         };
+        let settings = Settings {
+            windscreen: WindscreenSettings::default(),
+            ..plain_settings()
+        };
         let stage = Stage {
-            renderer: Renderer::with(&gpu, plain_settings(), effects),
+            renderer: Renderer::with(&gpu, settings, effects),
             target: crate::capture::Offscreen::new(&gpu, 32, 32),
             time: 50.0,
         };

@@ -57,6 +57,11 @@ impl WindscreenSettings {
         }
     }
 
+    /// Drops stand on the glass when it rains, and nothing more.
+    pub fn nothing() -> Self {
+        Self::of(Quality::Low)
+    }
+
     /// With each number in the range the effects take.
     pub(crate) fn checked(self) -> Self {
         Self {

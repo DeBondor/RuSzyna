@@ -46,6 +46,12 @@ const STRIP: f32 = 2.5;
 /// A hidden thing is drawn all the same once in so many frames. So its textures are asked for before they are needed, and are not
 /// thrown away, and it is known where it was in the last frame.
 const ANYWAY: u64 = 61;
+/// In open country next to nothing is hidden, and asking costs more than it saves. After so many frames in which less than one of
+/// `WORTH` things was hidden nothing is asked for a while.
+const PATIENCE: u32 = 10;
+const WORTH: u64 = 20;
+/// Frames of that while.
+const REST: u64 = 60;
 
 /// The same as `Way` in the shader.
 #[repr(C)]
@@ -493,8 +499,13 @@ pub(crate) struct Occluders {
     depth: Option<Depth>,
     shift: Option<Shift>,
     frame: u64,
-    /// Things found to be hidden in this frame.
+    /// Things asked for in this frame, and those found to be hidden.
+    asked: Cell<u64>,
     hidden: Cell<u64>,
+    /// Frames in a row in which it was not worth it.
+    idle: u32,
+    /// Nothing is asked before this frame.
+    rests_until: u64,
     /// The ball which was let through last, for the parts of what is in it.
     let_through: Cell<Option<(Vec3, f32)>>,
 }
@@ -512,15 +523,32 @@ impl Occluders {
         self.maker.is_some()
     }
 
+    /// Whether it is worth asking, by what the last frame found.
+    fn rests(&mut self, frame: u64) -> bool {
+        let (asked, hidden) = (self.asked.replace(0), self.hidden.replace(0));
+        if self.shift.is_some() && asked > 0 {
+            self.idle = if hidden * WORTH < asked { self.idle + 1 } else { 0 };
+        }
+        if self.idle >= PATIENCE {
+            self.idle = 0;
+            self.rests_until = frame + REST;
+        }
+        frame < self.rests_until
+    }
+
     /// Before anything is asked: takes what has come from the card, and finds how the camera went since.
     pub fn look(&mut self, look: &Look<'_>) {
         self.frame = look.number;
-        self.hidden.set(0);
+        if look.cut {
+            // another place
+            (self.idle, self.rests_until) = (0, 0);
+        }
+        let rests = self.rests(look.number);
         self.let_through.set(None);
         self.shift = None;
         let Some(maker) = &mut self.maker else { return };
         let newest = maker.collect(look.gpu, look.cut);
-        if look.cut {
+        if look.cut || rests {
             self.depth = None;
             return;
         }
@@ -536,7 +564,9 @@ impl Occluders {
 
     /// After the opaque things: their depth is sent for.
     pub fn measure(&mut self, work: &mut Work<'_, '_>) {
-        if let Some(maker) = &mut self.maker {
+        if let Some(maker) = &mut self.maker
+            && self.frame >= self.rests_until
+        {
             maker.measure(work);
         }
     }
@@ -547,6 +577,7 @@ impl Occluders {
         let (Some(depth), Some(shift)) = (&self.depth, &self.shift) else {
             return false;
         };
+        self.asked.set(self.asked.get() + 1);
         if !depth.hides(shift, centre, radius) {
             return false;
         }
@@ -763,6 +794,25 @@ mod tests {
             // the corners of the rectangle around a ball are a part of what is asked, and of the squares there some more
             assert!(covering.hides(&shift, centre, 0.75), "{centre}");
         }
+    }
+
+    #[test]
+    fn where_nothing_is_hidden_it_rests_and_looks_again() {
+        let view = seen(DVec3::ZERO, DVec3::Z);
+        let mut occluders = Occluders {
+            shift: Shift::new(&view, &view),
+            ..Occluders::default()
+        };
+        let mut rested = 0;
+        for frame in 0..700 {
+            let rests = occluders.rests(frame);
+            rested += u32::from(rests);
+            // one in a hundred is hidden, later one in ten
+            occluders.asked.set(if rests { 0 } else { 100 });
+            occluders.hidden.set(if frame < 350 { 1 } else { 10 });
+        }
+        assert!((280..=360).contains(&rested), "{rested}");
+        assert!(!occluders.rests(700), "it is worth it now");
     }
 
     #[test]

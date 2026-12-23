@@ -115,6 +115,11 @@ impl LampEffectSettings {
         }
     }
 
+    /// None of the effects. Lamps are seen as points of light all the same.
+    pub fn nothing() -> Self {
+        Self::of(Quality::Low)
+    }
+
     /// With each number in the range the effects take.
     pub(crate) fn checked(self) -> Self {
         let distance = if self.shadow_distance.is_finite() {

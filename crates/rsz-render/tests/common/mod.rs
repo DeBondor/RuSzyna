@@ -46,6 +46,8 @@ pub fn plain_settings() -> Settings {
         ground: rsz_render::ground::GroundSettings::nothing(),
         particles: rsz_render::particles::ParticleSettings::nothing(),
         sky_volume: rsz_render::sky_volume::SkyVolumeSettings::nothing(),
+        lamp_effects: rsz_render::lamps::LampEffectSettings::nothing(),
+        windscreen: rsz_render::windscreen::WindscreenSettings::nothing(),
         ..Settings::default()
     }
 }

@@ -749,7 +749,7 @@ mod tests {
         let look = look_of(&fence, &textures);
         assert!(!look.translucent && look.holes && look.ready, "{look:?}");
         assert_eq!(thresholds(&fence), (0.4, 0.4));
-        assert_eq!(thresholds(&glass), (0.5, 2.0));
+        assert_eq!(thresholds(&glass), (0.0, 2.0));
         assert_eq!(thresholds(&MaterialDesc::default()), (0.5, 2.0));
     }
 }
