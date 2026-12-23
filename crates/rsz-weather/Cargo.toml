@@ -11,10 +11,14 @@ workspace = true
 
 [dependencies]
 rsz-core.workspace = true
+rsz-dynamics.workspace = true
+rsz-scenery.workspace = true
 rsz-text.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+postcard.workspace = true
 proptest.workspace = true
-tempfile.workspace = true
+rsz-vfs.workspace = true
