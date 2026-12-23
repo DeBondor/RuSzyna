@@ -34,7 +34,10 @@ impl Piece {
     /// The instance to put into the [`Scenery`](crate::Scenery), once the model has been given to the
     /// [`Resources`](crate::Resources).
     pub fn instance(&self, model: ModelId) -> Instance {
-        Instance { shadows: false, ..Instance::new(0, model, DMat4::from_translation(self.origin)) }
+        Instance {
+            shadows: false,
+            ..Instance::new(0, model, DMat4::from_translation(self.origin))
+        }
     }
 }
 
@@ -45,17 +48,31 @@ pub fn cut(triangles: impl IntoIterator<Item = (MaterialId, [GroundVertex; 3])>,
     type Triangles = Vec<[GroundVertex; 3]>;
     let mut squares: BTreeMap<(i64, i64), BTreeMap<MaterialId, Triangles>> = BTreeMap::new();
     for (material, triangle) in triangles {
-        if !triangle.iter().all(|corner| corner.position.is_finite() && corner.uv.is_finite()) {
+        if !triangle
+            .iter()
+            .all(|corner| corner.position.is_finite() && corner.uv.is_finite())
+        {
             continue;
         }
         let middle = (triangle[0].position + triangle[1].position + triangle[2].position) / 3.0;
         // the numbers become whole ones of a limited size for anything finite
         let square = ((middle.x / side).floor() as i64, (middle.z / side).floor() as i64);
-        squares.entry(square).or_default().entry(material).or_default().push(triangle);
+        squares
+            .entry(square)
+            .or_default()
+            .entry(material)
+            .or_default()
+            .push(triangle);
     }
     let mut pieces = Vec::with_capacity(squares.len());
     for materials in squares.into_values() {
-        let corners = || materials.values().flatten().flatten().map(|corner| corner.position);
+        let corners = || {
+            materials
+                .values()
+                .flatten()
+                .flatten()
+                .map(|corner| corner.position)
+        };
         let low = corners().fold(DVec3::INFINITY, DVec3::min);
         let high = corners().fold(DVec3::NEG_INFINITY, DVec3::max);
         let origin = (low + high) * 0.5;
@@ -68,7 +85,11 @@ pub fn cut(triangles: impl IntoIterator<Item = (MaterialId, [GroundVertex; 3])>,
                     let flat = edge(1).cross(edge(2)).normalize_or(DVec3::Y).as_vec3();
                     triangle.map(|corner| MeshVertex {
                         position: (corner.position - origin).as_vec3(),
-                        normal: if corner.normal.length_squared() > 1e-6 { corner.normal } else { flat },
+                        normal: if corner.normal.length_squared() > 1e-6 {
+                            corner.normal
+                        } else {
+                            flat
+                        },
                         uv: corner.uv,
                     })
                 })
@@ -105,8 +126,15 @@ mod tests {
         assert_eq!(pieces.len(), 2);
         let whole: usize = pieces.iter().map(|piece| piece.model.triangles()).sum();
         assert_eq!(whole, 3);
-        let first = pieces.iter().find(|piece| piece.model.parts().len() == 2).expect("two materials in a square");
-        assert!((first.origin - DVec3::new(90_015.0, 100.0, -69_995.0)).length() < 1e-6, "{}", first.origin);
+        let first = pieces
+            .iter()
+            .find(|piece| piece.model.parts().len() == 2)
+            .expect("two materials in a square");
+        assert!(
+            (first.origin - DVec3::new(90_015.0, 100.0, -69_995.0)).length() < 1e-6,
+            "{}",
+            first.origin
+        );
         assert!(first.model.ball().1 < 30.0);
     }
 

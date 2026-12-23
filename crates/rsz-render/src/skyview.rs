@@ -33,7 +33,11 @@ pub(crate) struct SkyPictures {
 
 /// An `f32` as the bits of a half float: no negative numbers, no infinity.
 pub(crate) fn half(value: f32) -> u16 {
-    let value = if value.is_nan() { 0.0 } else { value.clamp(0.0, 65504.0) };
+    let value = if value.is_nan() {
+        0.0
+    } else {
+        value.clamp(0.0, 65504.0)
+    };
     let bits = value.to_bits();
     let exponent = (bits >> 23) as i32 - 127 + 15;
     if exponent <= 0 {
@@ -49,14 +53,22 @@ impl SkyPictures {
         let device = &gpu.device;
         let table = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("sky table"),
-            size: wgpu::Extent3d { width: SKY_WIDTH as u32, height: SKY_HEIGHT as u32, depth_or_array_layers: 2 },
+            size: wgpu::Extent3d {
+                width: SKY_WIDTH as u32,
+                height: SKY_HEIGHT as u32,
+                depth_or_array_layers: 2,
+            },
             format: COLOUR,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             ..TEXTURE
         });
         let map = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("sky map"),
-            size: wgpu::Extent3d { width: MAP_SIZE.0, height: MAP_SIZE.1, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: MAP_SIZE.0,
+                height: MAP_SIZE.1,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: MAP_LEVELS,
             format: COLOUR,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -136,7 +148,8 @@ impl SkyPictures {
 }
 
 fn hash(x: u32, y: u32, seed: u32) -> f32 {
-    let mut state = x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77) ^ seed.wrapping_mul(0xc2b2_ae3d);
+    let mut state =
+        x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77) ^ seed.wrapping_mul(0xc2b2_ae3d);
     state = (state ^ state >> 15).wrapping_mul(0x2c1b_3c6d);
     state = (state ^ state >> 12).wrapping_mul(0x297a_2d39);
     ((state ^ state >> 15) & 0xff_ffff) as f32 / 16_777_215.0
@@ -157,7 +170,10 @@ fn smooth_noise(x: f32, y: f32, period: u32, seed: u32) -> f32 {
 fn layered(first: u32, layers: u32, seed: u32) -> Vec<f32> {
     let mut values = vec![0.0_f32; NOISE * NOISE];
     for (index, value) in values.iter_mut().enumerate() {
-        let (x, y) = ((index % NOISE) as f32 / NOISE as f32, (index / NOISE) as f32 / NOISE as f32);
+        let (x, y) = (
+            (index % NOISE) as f32 / NOISE as f32,
+            (index / NOISE) as f32 / NOISE as f32,
+        );
         let mut weight = 1.0;
         for layer in 0..layers {
             let period = first << layer;
@@ -165,8 +181,12 @@ fn layered(first: u32, layers: u32, seed: u32) -> Vec<f32> {
             weight *= 0.52;
         }
     }
-    let (low, high) = values.iter().fold((f32::MAX, f32::MIN), |(low, high), &v| (low.min(v), high.max(v)));
-    values.iter_mut().for_each(|value| *value = (*value - low) / (high - low).max(1e-6));
+    let (low, high) = values
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(low, high), &v| (low.min(v), high.max(v)));
+    values
+        .iter_mut()
+        .for_each(|value| *value = (*value - low) / (high - low).max(1e-6));
     values
 }
 
@@ -199,7 +219,11 @@ fn noise_texture(gpu: &Gpu) -> wgpu::TextureView {
             &gpu.queue,
             &wgpu::TextureDescriptor {
                 label: Some("noise"),
-                size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
+                size: wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: 1,
+                },
                 mip_level_count: levels,
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
@@ -228,7 +252,10 @@ mod tests {
     fn half_floats_are_close() {
         for value in [0.0, 1e-7, 3e-5, 0.001, 0.1, 0.333_333, 1.0, 1.9999, 64.0, 65504.0] {
             let back = whole(half(value));
-            assert!((back - value).abs() <= value * 0.0005 + 6e-8, "{value} became {back}");
+            assert!(
+                (back - value).abs() <= value * 0.0005 + 6e-8,
+                "{value} became {back}"
+            );
         }
         assert_eq!(whole(half(1e9)), 65504.0);
         assert_eq!((half(-1.0), half(f32::NAN)), (0, 0));
@@ -238,8 +265,12 @@ mod tests {
     fn the_noise_repeats_and_fills_its_range() {
         let noise = layered(4, 4, 1);
         let step = |a: usize, b: usize| (noise[a] - noise[b]).abs();
-        let inside = (0..NOISE).map(|y| step(y * NOISE + 100, y * NOISE + 101)).fold(0.0, f32::max);
-        let seam = (0..NOISE).map(|y| step(y * NOISE + NOISE - 1, y * NOISE)).fold(0.0, f32::max);
+        let inside = (0..NOISE)
+            .map(|y| step(y * NOISE + 100, y * NOISE + 101))
+            .fold(0.0, f32::max);
+        let seam = (0..NOISE)
+            .map(|y| step(y * NOISE + NOISE - 1, y * NOISE))
+            .fold(0.0, f32::max);
         assert!(seam < 3.0 * inside, "{seam} against {inside}");
         assert!(noise.iter().any(|&v| v == 0.0) && noise.iter().any(|&v| v == 1.0));
     }

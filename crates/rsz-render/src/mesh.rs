@@ -19,7 +19,10 @@ pub struct GpuVertex {
     pub position: [f32; 3],
     /// Place in the texture.
     pub uv: [f32; 2],
-    /// Normal, and the sign of the direction across the tangent.
+    /// Normal; the sign of the last number is that of the direction across the tangent, its size the number of the corner in the
+    /// textures of [`Features::VERTEX_ANIMATION`], from 1.
+    ///
+    /// [`Features::VERTEX_ANIMATION`]: crate::material::Features::VERTEX_ANIMATION
     pub normal: [i16; 4],
     /// Direction the texture runs in.
     pub tangent: [i8; 4],
@@ -39,9 +42,24 @@ impl GpuVertex {
         Self {
             position: position.to_array(),
             uv,
-            normal: [short(normal.x), short(normal.y), short(normal.z), if tangent.w < 0.0 { -32767 } else { 32767 }],
+            normal: [
+                short(normal.x),
+                short(normal.y),
+                short(normal.z),
+                if tangent.w < 0.0 { -32767 } else { 32767 },
+            ],
             tangent: [byte(along.x), byte(along.y), byte(along.z), 0],
         }
+    }
+
+    /// The same with its number in the textures which move it. Numbers which can't be kept leave it without one.
+    #[must_use]
+    pub fn numbered(mut self, number: f32) -> Self {
+        let number = (number + 0.5).floor();
+        if (0.0..32766.0).contains(&number) {
+            self.normal[3] = self.normal[3].signum() * (number as i16 + 1);
+        }
+        self
     }
 }
 
@@ -143,6 +161,8 @@ pub struct PreparedModel {
     pub(crate) lamps: Vec<ModelLamp>,
     pub(crate) stars: Vec<ModelStars>,
     pub(crate) joints: Vec<Joint>,
+    /// Its corners may be moved by textures.
+    pub(crate) moves: bool,
     /// Some submodel is hidden until the application shows it.
     pub(crate) any_hidden: bool,
     /// Some submodel turns to the camera.
@@ -164,7 +184,9 @@ pub struct PrepareOptions<'a> {
 
 impl std::fmt::Debug for PrepareOptions<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PrepareOptions").field("join", &self.join.is_some()).finish()
+        f.debug_struct("PrepareOptions")
+            .field("join", &self.join.is_some())
+            .finish()
     }
 }
 
@@ -203,13 +225,22 @@ impl PreparedModel {
         for (id, submodel) in model.iter() {
             let index = id.index() as u32;
             let parent = submodel.parent().map(SubmodelId::index);
-            let above = parent.and_then(|parent| ranges.get(parent).copied()).unwrap_or((0.0, f32::INFINITY));
-            let range =
-                (submodel.min_distance_squared.max(above.0), submodel.max_distance_squared.min(above.1));
+            let above = parent
+                .and_then(|parent| ranges.get(parent).copied())
+                .unwrap_or((0.0, f32::INFINITY));
+            let range = (
+                submodel.min_distance_squared.max(above.0),
+                submodel.max_distance_squared.min(above.1),
+            );
             ranges.push(range);
-            let turned = parent.and_then(|parent| prepared.joints.get(parent)).and_then(|joint: &Joint| joint.billboard);
-            let billboard =
-                if submodel.animation == Animation::Billboard { Some(index) } else { turned };
+            let turned = parent
+                .and_then(|parent| prepared.joints.get(parent))
+                .and_then(|joint: &Joint| joint.billboard);
+            let billboard = if submodel.animation == Animation::Billboard {
+                Some(index)
+            } else {
+                turned
+            };
             prepared.any_billboard |= billboard.is_some();
             let transform = rest.get(id.index()).copied().unwrap_or(Mat4::IDENTITY);
             let above = parent.and_then(|parent| anchors.get(parent).copied()).flatten();
@@ -218,7 +249,14 @@ impl PreparedModel {
                 None => transform,
             };
             let alone = options.join.is_none_or(|alone| alone(id, submodel));
+            // what textures move is where they say, in the frame of the submodel itself
+            let numbered = submodel.geometry().is_some_and(|geometry| {
+                matches!(submodel.surface, Surface::Material(_) | Surface::Skin(_))
+                    && geometry.user_data().iter().any(|data| data.x != 0.0)
+            });
+            prepared.moves |= numbered;
             let still = !alone
+                && !numbered
                 && !submodel.animated
                 && submodel.animation == Animation::None
                 && submodel.visible
@@ -238,8 +276,21 @@ impl PreparedModel {
                         continue;
                     }
                     let part = part_of(submodel, index, range, materials, anchor);
-                    let corner = |vertex: &rsz_model::Vertex| {
-                        GpuVertex::new(vertex.position, vertex.uv.to_array(), vertex.normal, vertex.tangent)
+                    let number = |corner: usize| {
+                        geometry
+                            .user_data()
+                            .get(corner)
+                            .filter(|_| numbered)
+                            .map_or(f32::MAX, |data| data.x)
+                    };
+                    let corner = |(place, vertex): (usize, &rsz_model::Vertex)| {
+                        GpuVertex::new(
+                            vertex.position,
+                            vertex.uv.to_array(),
+                            vertex.normal,
+                            vertex.tangent,
+                        )
+                        .numbered(number(place))
                     };
                     if !alone {
                         let from_anchor = if still { from_anchor } else { Mat4::IDENTITY };
@@ -252,17 +303,18 @@ impl PreparedModel {
                         let turned = Mat3::from_mat4(from_anchor);
                         let normals = turned.inverse().transpose();
                         let normals = if normals.is_finite() { normals } else { turned };
-                        vertices.extend(geometry.vertices().iter().map(|vertex| {
+                        vertices.extend(geometry.vertices().iter().enumerate().map(|(place, vertex)| {
                             GpuVertex::new(
                                 from_anchor.transform_point3(vertex.position),
                                 vertex.uv.to_array(),
                                 normals * vertex.normal,
                                 (turned * vertex.tangent.truncate()).extend(vertex.tangent.w),
                             )
+                            .numbered(number(place))
                         }));
                         indices.extend(geometry.indices().iter().map(|index| base + index));
                     } else {
-                        let vertices: Vec<_> = geometry.vertices().iter().map(corner).collect();
+                        let vertices: Vec<_> = geometry.vertices().iter().enumerate().map(corner).collect();
                         prepared.push(part, &vertices, geometry.indices());
                     }
                 }
@@ -277,7 +329,10 @@ impl PreparedModel {
                 Kind::Stars(stars) => prepared.stars.push(ModelStars {
                     submodel: index,
                     self_illumination: submodel.self_illumination,
-                    stars: stars.iter().map(|star| (star.position, star.colour.max(Vec3::ZERO).powf(2.2))).collect(),
+                    stars: stars
+                        .iter()
+                        .map(|star| (star.position, star.colour.max(Vec3::ZERO).powf(2.2)))
+                        .collect(),
                     nearest: range.0,
                     farthest: range.1,
                 }),
@@ -297,12 +352,21 @@ impl PreparedModel {
     /// against the clock. Indices past the end are left out with their triangles.
     pub fn add_mesh(&mut self, vertices: &[MeshVertex], indices: &[u32], material: MaterialId) -> &mut Self {
         let known = |index: &u32| vertices.get(*index as usize);
-        let indices: Vec<u32> =
-            indices.chunks_exact(3).filter(|three| three.iter().all(|index| known(index).is_some())).flatten().copied().collect();
+        let indices: Vec<u32> = indices
+            .chunks_exact(3)
+            .filter(|three| three.iter().all(|index| known(index).is_some()))
+            .flatten()
+            .copied()
+            .collect();
         let mut tangents = vec![(Vec3::ZERO, Vec3::ZERO); vertices.len()];
         for three in indices.chunks_exact(3) {
             let [a, b, c] = [0, 1, 2].map(|corner| vertices[three[corner] as usize]);
-            let (e1, e2, d1, d2) = (b.position - a.position, c.position - a.position, b.uv - a.uv, c.uv - a.uv);
+            let (e1, e2, d1, d2) = (
+                b.position - a.position,
+                c.position - a.position,
+                b.uv - a.uv,
+                c.uv - a.uv,
+            );
             let area = d1.x * d2.y - d2.x * d1.y;
             if area.abs() > 1e-12 {
                 let (along, across) = ((e1 * d2.y - e2 * d1.y) / area, (e2 * d1.x - e1 * d2.x) / area);
@@ -316,12 +380,26 @@ impl PreparedModel {
             .iter()
             .zip(&tangents)
             .map(|(vertex, &(along, across))| {
-                let side = if vertex.normal.cross(along).dot(across) < 0.0 { -1.0 } else { 1.0 };
-                GpuVertex::new(vertex.position, vertex.uv.to_array(), vertex.normal, along.extend(side))
+                let side = if vertex.normal.cross(along).dot(across) < 0.0 {
+                    -1.0
+                } else {
+                    1.0
+                };
+                GpuVertex::new(
+                    vertex.position,
+                    vertex.uv.to_array(),
+                    vertex.normal,
+                    along.extend(side),
+                )
             })
             .collect();
         let origin = self.joints.len() as u32;
-        self.joints.push(Joint { parent: None, visible: true, rest: Mat4::IDENTITY, billboard: None });
+        self.joints.push(Joint {
+            parent: None,
+            visible: true,
+            rest: Mat4::IDENTITY,
+            billboard: None,
+        });
         let part = Part {
             first_index: 0,
             index_count: 0,
@@ -350,7 +428,10 @@ impl PreparedModel {
         let positions = || vertices.iter().map(|vertex| Vec3::from_array(vertex.position));
         if let Some(bounds) = rsz_model::Aabb::around(positions()) {
             part.centre = bounds.centre();
-            part.radius = positions().map(|p| p.distance_squared(part.centre)).fold(0.0, f32::max).sqrt();
+            part.radius = positions()
+                .map(|p| p.distance_squared(part.centre))
+                .fold(0.0, f32::max)
+                .sqrt();
         }
         self.vertices.extend_from_slice(vertices);
         self.indices.extend(indices.iter().map(|index| base + index));
@@ -361,11 +442,21 @@ impl PreparedModel {
     fn surround(&mut self) {
         let mut balls: Vec<(Vec3, f32)> = Vec::new();
         for part in &self.parts {
-            let place = part.submodel.and_then(|index| self.joints.get(index as usize)).map(|joint| joint.rest);
+            let place = part
+                .submodel
+                .and_then(|index| self.joints.get(index as usize))
+                .map(|joint| joint.rest);
             let place = place.unwrap_or(Mat4::IDENTITY);
-            balls.push((place.transform_point3(part.centre), part.radius * scale_of(&place)));
+            balls.push((
+                place.transform_point3(part.centre),
+                part.radius * scale_of(&place),
+            ));
         }
-        let spots = self.lamps.iter().map(|lamp| lamp.submodel).chain(self.stars.iter().map(|stars| stars.submodel));
+        let spots = self
+            .lamps
+            .iter()
+            .map(|lamp| lamp.submodel)
+            .chain(self.stars.iter().map(|stars| stars.submodel));
         for submodel in spots {
             if let Some(joint) = self.joints.get(submodel as usize) {
                 balls.push((joint.rest.w_axis.truncate(), 0.1));
@@ -373,12 +464,18 @@ impl PreparedModel {
         }
         let ranges = self.parts.iter().map(|part| part.farthest);
         let ranges = ranges.chain(self.lamps.iter().map(|lamp| lamp.farthest));
-        self.farthest = ranges.chain(self.stars.iter().map(|stars| stars.farthest)).fold(0.0, f32::max);
-        let corners = balls.iter().flat_map(|&(centre, radius)| [centre - radius, centre + radius]);
+        self.farthest = ranges
+            .chain(self.stars.iter().map(|stars| stars.farthest))
+            .fold(0.0, f32::max);
+        let corners = balls
+            .iter()
+            .flat_map(|&(centre, radius)| [centre - radius, centre + radius]);
         if let Some(bounds) = rsz_model::Aabb::around(corners) {
             self.centre = bounds.centre();
-            self.radius =
-                balls.iter().map(|&(centre, radius)| centre.distance(self.centre) + radius).fold(0.0, f32::max);
+            self.radius = balls
+                .iter()
+                .map(|&(centre, radius)| centre.distance(self.centre) + radius)
+                .fold(0.0, f32::max);
         }
     }
 
@@ -406,16 +503,26 @@ impl PreparedModel {
 /// The largest scale of a transform.
 pub(crate) fn scale_of(transform: &Mat4) -> f32 {
     let axes = [transform.x_axis, transform.y_axis, transform.z_axis];
-    axes.iter().map(|axis| axis.truncate().length_squared()).fold(0.0, f32::max).sqrt()
+    axes.iter()
+        .map(|axis| axis.truncate().length_squared())
+        .fold(0.0, f32::max)
+        .sqrt()
 }
 
-fn part_of(submodel: &Submodel, index: u32, range: (f32, f32), materials: &ModelMaterials, anchor: Option<u32>) -> Part {
+fn part_of(
+    submodel: &Submodel,
+    index: u32,
+    range: (f32, f32),
+    materials: &ModelMaterials,
+    anchor: Option<u32>,
+) -> Part {
     let surface = match &submodel.surface {
         Surface::Colour => PartSurface::Colour,
         Surface::Skin(skin) => PartSurface::Skin(skin.index() as u8),
-        Surface::Material(name) => {
-            materials.named.get(name).map_or(PartSurface::Colour, |&material| PartSurface::Material(material))
-        }
+        Surface::Material(name) => materials
+            .named
+            .get(name)
+            .map_or(PartSurface::Colour, |&material| PartSurface::Material(material)),
     };
     Part {
         first_index: 0,
@@ -446,7 +553,12 @@ fn likeness(part: &Part) -> Likeness {
         part.nearest,
         part.farthest,
     ];
-    Likeness { anchor: part.submodel, surface: part.surface, passes: part.passes, numbers: numbers.map(f32::to_bits) }
+    Likeness {
+        anchor: part.submodel,
+        surface: part.surface,
+        passes: part.passes,
+        numbers: numbers.map(f32::to_bits),
+    }
 }
 
 #[cfg(test)]
@@ -472,10 +584,14 @@ mod tests {
     }
 
     fn mesh(name: &str, at: Vec3) -> Submodel {
-        with(Submodel::new(name, triangle(at)), |s| (s.passes, s.max_distance_squared) = (Passes::Opaque, 1e6))
+        with(Submodel::new(name, triangle(at)), |s| {
+            (s.passes, s.max_distance_squared) = (Passes::Opaque, 1e6)
+        })
     }
 
-    const JOIN_ALL: PrepareOptions<'static> = PrepareOptions { join: Some(&|_, _| false) };
+    const JOIN_ALL: PrepareOptions<'static> = PrepareOptions {
+        join: Some(&|_, _| false),
+    };
 
     #[test]
     fn still_submodels_are_joined_and_moving_ones_are_not() {
@@ -492,11 +608,29 @@ mod tests {
 
         let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &JOIN_ALL);
         assert_eq!(prepared.parts.len(), 2, "the body, and the wheel with its spoke");
-        assert!(prepared.parts.iter().any(|part| part.submodel == Some(wheel.index() as u32) && part.index_count == 6));
-        let joined = prepared.parts.iter().find(|part| part.submodel.is_none()).expect("a joined part");
+        assert!(
+            prepared
+                .parts
+                .iter()
+                .any(|part| part.submodel == Some(wheel.index() as u32) && part.index_count == 6)
+        );
+        let joined = prepared
+            .parts
+            .iter()
+            .find(|part| part.submodel.is_none())
+            .expect("a joined part");
         assert_eq!(joined.index_count, 6);
-        assert!((joined.centre.y - 3.0).abs() < 1e-5, "moved to the frame of the model: {}", joined.centre);
-        assert!(prepared.indices.iter().all(|&index| (index as usize) < prepared.vertices.len()));
+        assert!(
+            (joined.centre.y - 3.0).abs() < 1e-5,
+            "moved to the frame of the model: {}",
+            joined.centre
+        );
+        assert!(
+            prepared
+                .indices
+                .iter()
+                .all(|&index| (index as usize) < prepared.vertices.len())
+        );
 
         let apart = PreparedModel::new(&model, &ModelMaterials::default(), &PrepareOptions::default());
         assert_eq!(apart.parts.len(), 4);
@@ -509,10 +643,16 @@ mod tests {
         let screen = model.add(None, mesh("screen", Vec3::ZERO));
         model.add(Some(screen), mesh("frame", vec3(0.0, 1.0, 0.0)));
         model.add(None, mesh("desk", Vec3::ZERO));
-        let options = PrepareOptions { join: Some(&|_, submodel: &Submodel| submodel.name == "screen") };
+        let options = PrepareOptions {
+            join: Some(&|_, submodel: &Submodel| submodel.name == "screen"),
+        };
         let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &options);
         // the frame goes with the screen, but doesn't show its picture
-        let of_screen: Vec<_> = prepared.parts.iter().map(|part| (part.submodel, part.origin)).collect();
+        let of_screen: Vec<_> = prepared
+            .parts
+            .iter()
+            .map(|part| (part.submodel, part.origin))
+            .collect();
         assert_eq!(prepared.parts.len(), 3);
         for expected in [(Some(0), 0), (Some(0), 1), (None, 2)] {
             assert!(of_screen.contains(&expected), "{of_screen:?}");
@@ -521,14 +661,27 @@ mod tests {
 
     #[test]
     fn a_mesh_made_in_code_leaves_wrong_triangles_out() {
-        let corner = |x: f32, y: f32| MeshVertex { position: vec3(x, y, 0.0), normal: Vec3::Z, uv: Vec2::new(x, -y) };
+        let corner = |x: f32, y: f32| MeshVertex {
+            position: vec3(x, y, 0.0),
+            normal: Vec3::Z,
+            uv: Vec2::new(x, -y),
+        };
         let vertices = [corner(0.0, 0.0), corner(2.0, 0.0), corner(0.0, 2.0)];
         let mut model = PreparedModel::default();
         model.add_mesh(&vertices, &[0, 1, 2, 0, 1, 3, 0], MaterialId(7));
-        assert_eq!((model.triangles(), model.parts.len(), model.joints.len()), (1, 1, 1));
-        assert_eq!(model.vertices[0].tangent, [127, 0, 0, 0], "the texture runs along x");
+        assert_eq!(
+            (model.triangles(), model.parts.len(), model.joints.len()),
+            (1, 1, 1)
+        );
+        assert_eq!(
+            model.vertices[0].tangent,
+            [127, 0, 0, 0],
+            "the texture runs along x"
+        );
         assert_eq!(model.vertices[0].normal[3], -32767, "and is mirrored");
-        assert!((model.radius - 2_f32.sqrt()).abs() < 1e-5 && model.centre.distance(vec3(1.0, 1.0, 0.0)) < 1e-5);
+        assert!(
+            (model.radius - 2_f32.sqrt()).abs() < 1e-5 && model.centre.distance(vec3(1.0, 1.0, 0.0)) < 1e-5
+        );
         model.add_mesh(&vertices, &[0, 1, 2], MaterialId(8));
         assert_eq!(model.indices, [0, 1, 2, 3, 4, 5]);
     }
@@ -536,19 +689,27 @@ mod tests {
     #[test]
     fn a_child_is_drawn_no_farther_than_its_parent() {
         let mut model = Model::default();
-        let near = with(Submodel::new("near", Kind::Group), |s| s.max_distance_squared = 100.0);
+        let near = with(Submodel::new("near", Kind::Group), |s| {
+            s.max_distance_squared = 100.0
+        });
         let near = model.add(None, near);
         let child = with(mesh("child", Vec3::ZERO), |s| s.min_distance_squared = 25.0);
         model.add(Some(near), child);
         let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &PrepareOptions::default());
-        assert_eq!((prepared.parts[0].nearest, prepared.parts[0].farthest), (25.0, 100.0));
+        assert_eq!(
+            (prepared.parts[0].nearest, prepared.parts[0].farthest),
+            (25.0, 100.0)
+        );
     }
 
     #[test]
     fn different_looks_stay_apart() {
         let mut model = Model::default();
         model.add(None, mesh("a", Vec3::ZERO));
-        model.add(None, with(mesh("b", Vec3::ZERO), |s| s.diffuse = vec3(1.0, 0.0, 0.0)));
+        model.add(
+            None,
+            with(mesh("b", Vec3::ZERO), |s| s.diffuse = vec3(1.0, 0.0, 0.0)),
+        );
         let hidden = with(mesh("light_on", Vec3::ZERO), |s| s.visible = false);
         model.add(None, hidden);
         let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &JOIN_ALL);
@@ -557,8 +718,54 @@ mod tests {
     }
 
     #[test]
+    fn corners_moved_by_textures_keep_their_numbers() {
+        let vertex = GpuVertex::new(Vec3::ZERO, [0.0; 2], Vec3::Y, Vec4::new(1.0, 0.0, 0.0, -1.0));
+        assert_eq!(
+            [0.0, 6.0, 32765.0].map(|number| vertex.numbered(number).normal[3]),
+            [-1, -7, -32766]
+        );
+        assert_eq!(
+            [-1.0, 32766.0, f32::NAN].map(|number| vertex.numbered(number).normal[3]),
+            [-32767; 3]
+        );
+
+        let mut model = Model::default();
+        let body = model.add(None, mesh("body", Vec3::ZERO));
+        let mut person = mesh("person", Vec3::X);
+        person.surface = Surface::Material("person".into());
+        person.transform = Mat4::from_translation(Vec3::Y);
+        let Kind::Mesh(geometry) = &person.kind else {
+            panic!("a mesh")
+        };
+        let numbers = (0..geometry.vertices().len())
+            .map(|number| Vec4::new(number as f32, 0.0, 0.0, 0.0))
+            .collect();
+        person.kind = Kind::Mesh(
+            geometry
+                .clone()
+                .with_user_data(numbers)
+                .expect("as many as corners"),
+        );
+        let person = model.add(Some(body), person);
+        let prepared = PreparedModel::new(&model, &ModelMaterials::default(), &JOIN_ALL);
+        assert!(prepared.moves);
+        let part = prepared
+            .parts
+            .iter()
+            .find(|part| part.submodel == Some(person.index() as u32));
+        let part = part.expect("the frame of the person stays, the textures give places in it");
+        let first = prepared.indices[part.first_index as usize] as usize;
+        assert_eq!(prepared.vertices[first + 1].normal[3].abs(), 2);
+    }
+
+    #[test]
     fn corners_are_packed() {
-        let vertex = GpuVertex::new(vec3(1.0, 2.0, 3.0), [0.5, 0.25], vec3(0.0, 0.0, 2.0), Vec4::new(0.0, 3.0, 0.0, -1.0));
+        let vertex = GpuVertex::new(
+            vec3(1.0, 2.0, 3.0),
+            [0.5, 0.25],
+            vec3(0.0, 0.0, 2.0),
+            Vec4::new(0.0, 3.0, 0.0, -1.0),
+        );
         assert_eq!(vertex.normal, [0, 0, 32767, -32767]);
         assert_eq!(vertex.tangent, [0, 127, 0, 0]);
         assert_eq!(size_of::<GpuVertex>(), 32);

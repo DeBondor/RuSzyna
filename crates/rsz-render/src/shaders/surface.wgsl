@@ -107,13 +107,14 @@ fn turn_normal(rows: array<vec4f, 3>, n: vec3f) -> vec3f {
 fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     let instance = instances[order[index]];
     var out: Shown;
-    let place = move_point(instance.now, corner.position);
+    let at = moved(corner, instance);
+    let place = move_point(instance.now, at.position);
     out.clip = frame.clip * vec4f(place, 1.0);
     out.place = place;
-    out.normal = turn_normal(instance.now, corner.normal.xyz);
+    out.normal = turn_normal(instance.now, at.normal);
     out.tangent = vec4f(turn(instance.now, corner.tangent.xyz), sign(corner.normal.w));
     out.uv = corner.uv;
-    out.last = (frame.last_clip * vec4f(move_point(instance.last, corner.position), 1.0)).xyw;
+    out.last = (frame.last_clip * vec4f(move_point(instance.last, at.last), 1.0)).xyw;
     out.colour = instance.colour;
     out.fade_emission = vec2f(instance.fade, instance.emission);
     out.flags = instance.flags;
@@ -188,7 +189,7 @@ fn pressed(clip: vec4f) -> vec4f {
 fn vs_cast(corner: Corner, @builtin(instance_index) index: u32) -> Cast {
     let instance = instances[order[index]];
     var out: Cast;
-    out.clip = pressed(pass_view.clip * vec4f(move_point(instance.now, corner.position), 1.0));
+    out.clip = pressed(pass_view.clip * vec4f(move_point(instance.now, moved(corner, instance).position), 1.0));
     out.uv = corner.uv;
     out.fade = instance.fade;
     return out;

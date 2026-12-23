@@ -56,14 +56,20 @@ pub(crate) struct Post {
 }
 
 fn view(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
-    wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) }
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
 }
 
 impl Post {
     pub fn new(gpu: &Gpu) -> Self {
         let device = &gpu.device;
         let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(label),
+                entries,
+            })
         };
         let pipeline_layout = |label, group: &wgpu::BindGroupLayout| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -82,7 +88,12 @@ impl Post {
         };
         let resolve_layout = layout(
             "resolve",
-            &[many(0, EXACT), many(1, EXACT), many(2, EXACT), many(3, wgpu::TextureSampleType::Depth)],
+            &[
+                many(0, EXACT),
+                many(1, EXACT),
+                many(2, EXACT),
+                many(3, wgpu::TextureSampleType::Depth),
+            ],
         );
         let resolve_module = module(device, "resolve", shaders::RESOLVE);
         let resolve = whole(
@@ -109,7 +120,10 @@ impl Post {
         let exposure_layout = layout(
             "exposure",
             &[
-                wgpu::BindGroupLayoutEntry { visibility: compute, ..picture_entry(0, EXACT) },
+                wgpu::BindGroupLayoutEntry {
+                    visibility: compute,
+                    ..picture_entry(0, EXACT)
+                },
                 storage(1),
                 storage(2),
                 wgpu::BindGroupLayoutEntry {
@@ -122,7 +136,10 @@ impl Post {
                     },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry { visibility: compute, ..uniform_entry(4, false) },
+                wgpu::BindGroupLayoutEntry {
+                    visibility: compute,
+                    ..uniform_entry(4, false)
+                },
             ],
         );
         let exposure_module = module(device, "exposure", shaders::EXPOSURE);
@@ -201,7 +218,12 @@ impl Post {
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("resolve"),
             layout: &self.resolve_layout,
-            entries: &[view(0, &from.colour), view(1, &from.motion), view(2, &from.reactive), view(3, &from.depth)],
+            entries: &[
+                view(0, &from.colour),
+                view(1, &from.motion),
+                view(2, &from.reactive),
+                view(3, &from.depth),
+            ],
         });
         let target = |view| {
             Some(wgpu::RenderPassColorAttachment {
@@ -219,7 +241,10 @@ impl Post {
             color_attachments: &[target(&to.colour), target(&to.motion), target(&to.reactive)],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &to.depth,
-                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0.0),
+                    store: wgpu::StoreOp::Store,
+                }),
                 stencil_ops: None,
             }),
             ..wgpu::RenderPassDescriptor::default()
@@ -257,7 +282,13 @@ impl Post {
     ) {
         for pair in levels.windows(2) {
             let group = self.filter.group(gpu, &pair[0]);
-            fill(encoder, pipeline, &group, &pair[1], wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT));
+            fill(
+                encoder,
+                pipeline,
+                &group,
+                &pair[1],
+                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+            );
         }
     }
 
@@ -291,10 +322,19 @@ impl Post {
             layout: &self.exposure_layout,
             entries: &[
                 view(0, source),
-                wgpu::BindGroupEntry { binding: 1, resource: self.histogram.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: self.state.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: self.histogram.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.state.as_entire_binding(),
+                },
                 view(3, &self.exposure),
-                wgpu::BindGroupEntry { binding: 4, resource: uniform.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: uniform.as_entire_binding(),
+                },
             ],
         });
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
@@ -309,25 +349,42 @@ impl Post {
     }
 
     /// Makes the glow of a picture.
-    pub fn glow(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, source: &wgpu::TextureView, size: (u32, u32)) {
+    pub fn glow(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::TextureView,
+        size: (u32, u32),
+    ) {
         if self.bloom_size != size || self.bloom.is_empty() {
             self.bloom_size = size;
             self.bloom.clear();
             let (mut width, mut height) = (size.0 / 2, size.1 / 2);
             while self.bloom.len() < BLOOM_LEVELS && width.min(height) >= BLOOM_SMALLEST {
-                self.bloom.push(picture(&gpu.device, "glow", (width, height), COLOUR, 1));
+                self.bloom
+                    .push(picture(&gpu.device, "glow", (width, height), COLOUR, 1));
                 (width, height) = (width / 2, height / 2);
             }
         }
         let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
         let mut from = source;
         for (index, level) in self.bloom.iter().enumerate() {
-            let pipeline = if index == 0 { &self.bloom_first } else { &self.bloom_down };
+            let pipeline = if index == 0 {
+                &self.bloom_first
+            } else {
+                &self.bloom_down
+            };
             fill(encoder, pipeline, &self.filter.group(gpu, from), level, clear);
             from = level;
         }
         for pair in self.bloom.windows(2).rev() {
-            fill(encoder, &self.bloom_up, &self.filter.group(gpu, &pair[1]), &pair[0], wgpu::LoadOp::Load);
+            fill(
+                encoder,
+                &self.bloom_up,
+                &self.filter.group(gpu, &pair[1]),
+                &pair[0],
+                wgpu::LoadOp::Load,
+            );
         }
     }
 
@@ -343,7 +400,12 @@ impl Post {
     ) {
         let glow = self.bloom.first().filter(|_| bloom);
         let share = if glow.is_some() { BLOOM_SHARE } else { 0.0 };
-        let look = [share, 1.0 / self.bloom.len().max(1) as f32, (frame % 64) as f32, 0.0];
+        let look = [
+            share,
+            1.0 / self.bloom.len().max(1) as f32,
+            (frame % 64) as f32,
+            0.0,
+        ];
         let uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("look"),
             contents: bytemuck::cast_slice(&look),
@@ -354,27 +416,43 @@ impl Post {
             layout: &self.tone_layout,
             entries: &[
                 view(0, source),
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.filter.sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.filter.sampler),
+                },
                 view(2, glow.unwrap_or(&self.black)),
                 view(3, &self.exposure),
-                wgpu::BindGroupEntry { binding: 4, resource: uniform.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: uniform.as_entire_binding(),
+                },
             ],
         });
         let format = target.1;
-        let place = self.tones.iter().position(|(made, _)| *made == format).unwrap_or_else(|| {
-            let encode = if encodes(format) { 0.0 } else { 1.0 };
-            let pipeline = whole(
-                &gpu.device,
-                &self.tone_pipeline_layout,
-                &self.tone_module,
-                ("vs_whole", "fs_tone"),
-                &[Some(format.into())],
-                &[("ENCODE", encode)],
-                false,
-            );
-            self.tones.push((format, pipeline));
-            self.tones.len() - 1
-        });
-        fill(encoder, &self.tones[place].1, &group, target.0, wgpu::LoadOp::Clear(wgpu::Color::BLACK));
+        let place = self
+            .tones
+            .iter()
+            .position(|(made, _)| *made == format)
+            .unwrap_or_else(|| {
+                let encode = if encodes(format) { 0.0 } else { 1.0 };
+                let pipeline = whole(
+                    &gpu.device,
+                    &self.tone_pipeline_layout,
+                    &self.tone_module,
+                    ("vs_whole", "fs_tone"),
+                    &[Some(format.into())],
+                    &[("ENCODE", encode)],
+                    false,
+                );
+                self.tones.push((format, pipeline));
+                self.tones.len() - 1
+            });
+        fill(
+            encoder,
+            &self.tones[place].1,
+            &group,
+            target.0,
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+        );
     }
 }

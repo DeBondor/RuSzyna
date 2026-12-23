@@ -71,13 +71,21 @@ struct Ring {
 }
 
 fn ring(centre: [f32; 3], size: (f32, f32), bone: Bone) -> Ring {
-    Ring { centre: Vec3::from_array(centre), size, bone, other: (bone, 0.0) }
+    Ring {
+        centre: Vec3::from_array(centre),
+        size,
+        bone,
+        other: (bone, 0.0),
+    }
 }
 
 impl Ring {
     /// Half way between two bones: a joint which bends softly.
     fn with(self, other: Bone, share: f32) -> Self {
-        Self { other: (other, share), ..self }
+        Self {
+            other: (other, share),
+            ..self
+        }
     }
 }
 
@@ -96,7 +104,8 @@ impl Body {
                 let (sine, cosine) = angle.sin_cos();
                 let boxy = 1.0 + square * (2.0 * angle).sin().powi(2);
                 let offset = Vec3::new(cosine * ring.size.0, 0.0, sine * ring.size.1) * boxy;
-                let outward = Vec3::new(cosine / ring.size.0.max(1e-3), 0.0, sine / ring.size.1.max(1e-3)).normalize();
+                let outward =
+                    Vec3::new(cosine / ring.size.0.max(1e-3), 0.0, sine / ring.size.1.max(1e-3)).normalize();
                 let normal = (outward + Vec3::Y * (widening / height).clamp(-2.0, 2.0)).normalize();
                 self.vertices.push(SkinVertex {
                     position: (ring.centre + offset).to_array(),
@@ -124,8 +133,12 @@ impl Body {
                 bones: bones(ring, region),
             });
             for side in 0..sides {
-                let (a, b) = (first + row * sides + side, first + row * sides + (side + 1) % sides);
-                self.indices.extend(if up { [middle, b, a] } else { [middle, a, b] });
+                let (a, b) = (
+                    first + row * sides + side,
+                    first + row * sides + (side + 1) % sides,
+                );
+                self.indices
+                    .extend(if up { [middle, b, a] } else { [middle, a, b] });
             }
         }
     }
@@ -345,7 +358,12 @@ impl Body {
 }
 
 fn bones(ring: &Ring, region: Region) -> [u8; 4] {
-    [ring.bone as u8, ring.other.0 as u8, (ring.other.1 * 255.0).round() as u8, region as u8]
+    [
+        ring.bone as u8,
+        ring.other.0 as u8,
+        (ring.other.1 * 255.0).round() as u8,
+        region as u8,
+    ]
 }
 
 #[cfg(test)]
@@ -356,11 +374,21 @@ mod tests {
     #[test]
     fn a_person_is_whole_and_small() {
         let body = Body::person();
-        assert!(body.indices.len() / 3 < 1800, "{} triangles", body.indices.len() / 3);
+        assert!(
+            body.indices.len() / 3 < 1800,
+            "{} triangles",
+            body.indices.len() / 3
+        );
         assert!(body.indices.len().is_multiple_of(3));
-        assert!(body.indices.iter().all(|&index| (index as usize) < body.vertices.len()));
+        assert!(
+            body.indices
+                .iter()
+                .all(|&index| (index as usize) < body.vertices.len())
+        );
         assert!(body.vertices.iter().all(|vertex| {
-            usize::from(vertex.bones[0]) < BONES && usize::from(vertex.bones[1]) < BONES && usize::from(vertex.bones[3]) < REGIONS
+            usize::from(vertex.bones[0]) < BONES
+                && usize::from(vertex.bones[1]) < BONES
+                && usize::from(vertex.bones[3]) < REGIONS
         }));
         let heights = body.vertices.iter().map(|vertex| vertex.position[1]);
         let (low, high) = heights.fold((f32::MAX, f32::MIN), |(low, high), y| (low.min(y), high.max(y)));
@@ -375,7 +403,10 @@ mod tests {
             let [a, b, c] = [0, 1, 2].map(|corner| body.vertices[triangle[corner] as usize]);
             let place = |vertex: SkinVertex| Vec3::from_array(vertex.position);
             let face = (place(b) - place(a)).cross(place(c) - place(a));
-            let normal: Vec3 = [a, b, c].iter().map(|vertex| Vec3::from_array(vertex.normal)).sum();
+            let normal: Vec3 = [a, b, c]
+                .iter()
+                .map(|vertex| Vec3::from_array(vertex.normal))
+                .sum();
             wrong += usize::from(face.dot(normal) < -1e-9);
         }
         assert_eq!(wrong, 0);

@@ -214,8 +214,16 @@ mod tests {
 
     #[test]
     fn nonsense_is_brought_into_range() {
-        let settings = Settings { render_scale: f32::NAN, shadow_size: 1 << 30, anisotropy: 0, ..Settings::default() };
+        let settings = Settings {
+            render_scale: f32::NAN,
+            shadow_size: 1 << 30,
+            anisotropy: 0,
+            ..Settings::default()
+        };
         let checked = settings.checked();
-        assert_eq!((checked.render_scale, checked.shadow_size, checked.anisotropy), (1.0, 8192, 1));
+        assert_eq!(
+            (checked.render_scale, checked.shadow_size, checked.anisotropy),
+            (1.0, 8192, 1)
+        );
     }
 }

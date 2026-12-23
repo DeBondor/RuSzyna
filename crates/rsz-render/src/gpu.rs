@@ -104,7 +104,8 @@ impl Gpu {
             ..Default::default()
         }))?;
         let offered = adapter.limits();
-        if offered.max_storage_buffers_in_vertex_stage < 5 || offered.max_storage_buffers_per_shader_stage < 5 {
+        if offered.max_storage_buffers_in_vertex_stage < 5 || offered.max_storage_buffers_per_shader_stage < 5
+        {
             return Err(GpuError::TooWeak("storage buffers in shaders"));
         }
         let wanted = options.wanted
@@ -135,7 +136,12 @@ impl Gpu {
             }
             Err(error) => return Err(error.into()),
         };
-        Ok(Self { instance, adapter, device, queue })
+        Ok(Self {
+            instance,
+            adapter,
+            device,
+            queue,
+        })
     }
 
     /// The name of the card and the interface, for the log.
@@ -153,9 +159,12 @@ impl Gpu {
     pub fn samples(&self, wanted: u32) -> u32 {
         use crate::targets::{COLOUR, DEPTH, MOTION, REACTIVE};
         let can = |count: u32| {
-            [COLOUR, DEPTH, MOTION, REACTIVE]
-                .iter()
-                .all(|&format| self.adapter.get_texture_format_features(format).flags.sample_count_supported(count))
+            [COLOUR, DEPTH, MOTION, REACTIVE].iter().all(|&format| {
+                self.adapter
+                    .get_texture_format_features(format)
+                    .flags
+                    .sample_count_supported(count)
+            })
         };
         // 4 samples are promised by every card
         let mut count = 1;

@@ -104,7 +104,11 @@ impl Air {
 
     fn medium(self) -> Medium {
         // the seasons: half a year apart on the two halves of the earth
-        let day = if self.latitude < 0.0 { self.year_day + 182.5 } else { self.year_day };
+        let day = if self.latitude < 0.0 {
+            self.year_day + 182.5
+        } else {
+            self.year_day
+        };
         let season = |peak: f32| (2.0 * PI * (day - peak) / 365.25).cos();
         let reach = (self.latitude.abs() / 50.0).clamp(0.0, 1.2);
         let ozone = (260.0 + 75.0 * reach.min(1.0) + 45.0 * reach * season(80.0)) / OZONE_REFERENCE;
@@ -157,7 +161,9 @@ fn ray_sphere(origin: Vec3, direction: Vec3, radius: f32) -> Option<f32> {
         return None;
     }
     let root = discriminant.sqrt();
-    [-b - root, -b + root].into_iter().find(|&distance| distance >= 0.0)
+    [-b - root, -b + root]
+        .into_iter()
+        .find(|&distance| distance >= 0.0)
 }
 
 /// A table with bilinear lookups.
@@ -174,10 +180,17 @@ impl Table {
         for y in 0..height {
             for x in 0..width {
                 // the first and the last texel hold the ends of the parameter
-                texels.push(texel(x as f32 / (width - 1) as f32, y as f32 / (height - 1) as f32));
+                texels.push(texel(
+                    x as f32 / (width - 1) as f32,
+                    y as f32 / (height - 1) as f32,
+                ));
             }
         }
-        Self { width, height, texels }
+        Self {
+            width,
+            height,
+            texels,
+        }
     }
 
     fn sample(&self, uv: Vec2) -> Vec4 {
@@ -249,9 +262,15 @@ fn integrate(
     steps: usize,
     scattering: &Scattering<'_>,
 ) -> Integrated {
-    let mut result = Integrated { light: Vec4::ZERO, haze: Vec4::ZERO, again: Vec4::ZERO };
+    let mut result = Integrated {
+        light: Vec4::ZERO,
+        haze: Vec4::ZERO,
+        again: Vec4::ZERO,
+    };
     let ground = ray_sphere(origin, direction, BOTTOM);
-    let Some(length) = ground.or_else(|| ray_sphere(origin, direction, TOP)) else { return result };
+    let Some(length) = ground.or_else(|| ray_sphere(origin, direction, TOP)) else {
+        return result;
+    };
     let cosine = direction.dot(sun);
     let rayleigh_phase = 3.0 / (16.0 * PI) * (1.0 + cosine * cosine);
     let mut throughput = Vec4::ONE;
@@ -267,8 +286,11 @@ fn integrate(
         let passed = (-extinction * step).exp();
         let toward_sun = sun.dot(up);
         let lit = ray_sphere(position + up * PLANET_OFFSET, sun, BOTTOM).is_none();
-        let sunlight =
-            if lit { transmittance.sample(transmittance_uv(radius, toward_sun)) } else { Vec4::ZERO };
+        let sunlight = if lit {
+            transmittance.sample(transmittance_uv(radius, toward_sun))
+        } else {
+            Vec4::ZERO
+        };
         // the integral over the step of what is scattered at the sample, dimmed on the way to the start of the step
         let gathered = throughput * (Vec4::ONE - passed) / extinction;
         match scattering {
@@ -279,7 +301,8 @@ fn integrate(
             Scattering::Physical(further) => {
                 let height = (radius - BOTTOM) / (TOP - BOTTOM);
                 let further = further.sample(Vec2::new(toward_sun * 0.5 + 0.5, height));
-                result.light += gathered * (sunlight * rayleigh * rayleigh_phase + further * (rayleigh + mie));
+                result.light +=
+                    gathered * (sunlight * rayleigh * rayleigh_phase + further * (rayleigh + mie));
                 result.haze += gathered * sunlight * mie;
             }
         }
@@ -300,14 +323,26 @@ fn multiple_scattering_table(medium: &Medium, transmittance: &Table) -> Table {
     Table::new(32, 16, |u, v| {
         let cosine = u * 2.0 - 1.0;
         let sun = Vec3::new(0.0, (1.0 - cosine * cosine).max(0.0).sqrt(), cosine);
-        let origin = Vec3::new(0.0, 0.0, BOTTOM + (v + 1e-4).clamp(0.0, 1.0) * (TOP - BOTTOM - 1e-3));
+        let origin = Vec3::new(
+            0.0,
+            0.0,
+            BOTTOM + (v + 1e-4).clamp(0.0, 1.0) * (TOP - BOTTOM - 1e-3),
+        );
         let (mut light, mut again) = (Vec4::ZERO, Vec4::ZERO);
         for index in 0..DIRECTIONS * DIRECTIONS {
             let theta = 2.0 * PI * ((index / DIRECTIONS) as f32 + 0.5) / DIRECTIONS as f32;
             let height = 1.0 - 2.0 * ((index % DIRECTIONS) as f32 + 0.5) / DIRECTIONS as f32;
             let flat = (1.0 - height * height).sqrt();
             let direction = Vec3::new(theta.cos() * flat, theta.sin() * flat, height);
-            let one = integrate(medium, transmittance, origin, direction, sun, 20, &Scattering::Uniform);
+            let one = integrate(
+                medium,
+                transmittance,
+                origin,
+                direction,
+                sun,
+                20,
+                &Scattering::Uniform,
+            );
             light += one.light;
             again += one.again;
         }
@@ -332,7 +367,12 @@ impl AirTables {
         let medium = air.medium();
         let transmittance = transmittance_table(&medium);
         let further = multiple_scattering_table(&medium, &transmittance);
-        Self { air, medium, transmittance, further }
+        Self {
+            air,
+            medium,
+            transmittance,
+            further,
+        }
     }
 
     /// The air they are for.
@@ -355,25 +395,38 @@ impl AirTables {
             for x in 0..SKY_WIDTH {
                 let u = x as f32 / (SKY_WIDTH - 1) as f32;
                 let cosine = 1.0 - 2.0 * u * u;
-                let direction =
-                    Vec3::new(flat * cosine, flat * (1.0 - cosine * cosine).max(0.0).sqrt(), up);
+                let direction = Vec3::new(flat * cosine, flat * (1.0 - cosine * cosine).max(0.0).sqrt(), up);
                 let scattering = Scattering::Physical(&self.further);
-                let ray =
-                    integrate(&self.medium, &self.transmittance, origin, direction, local_sun, 32, &scattering);
+                let ray = integrate(
+                    &self.medium,
+                    &self.transmittance,
+                    origin,
+                    direction,
+                    local_sun,
+                    32,
+                    &scattering,
+                );
                 air.push(to_rgb(ray.light));
                 haze.push(to_rgb(ray.haze));
             }
         }
         let hidden = ray_sphere(origin + Vec3::Z * PLANET_OFFSET, local_sun, BOTTOM).is_some();
         let through = |cosine: f32| {
-            to_rgb(self.transmittance.sample(transmittance_uv(self.medium.observer, cosine)))
+            to_rgb(
+                self.transmittance
+                    .sample(transmittance_uv(self.medium.observer, cosine)),
+            )
         };
         let mut sky = ClearSky {
             sun,
             air,
             haze,
             asymmetry: self.medium.asymmetry,
-            sun_transmittance: if hidden { Vec3::ZERO } else { through(sun_up).max(Vec3::ZERO) },
+            sun_transmittance: if hidden {
+                Vec3::ZERO
+            } else {
+                through(sun_up).max(Vec3::ZERO)
+            },
             zenith_transmittance: through(1.0),
             harmonics: [Vec3::ZERO; 9],
             horizon: Vec3::ZERO,
@@ -385,7 +438,11 @@ impl AirTables {
 }
 
 fn to_rgb(spectral: Vec4) -> Vec3 {
-    Vec3::new(TO_RED.dot(spectral), TO_GREEN.dot(spectral), TO_BLUE.dot(spectral))
+    Vec3::new(
+        TO_RED.dot(spectral),
+        TO_GREEN.dot(spectral),
+        TO_BLUE.dot(spectral),
+    )
 }
 
 /// Real spherical harmonics of the first three bands.
@@ -431,7 +488,8 @@ impl ClearSky {
     pub fn radiance(&self, direction: Vec3) -> Vec3 {
         let up = direction.y.clamp(0.0, 1.0);
         let v = (up.asin() / (PI * 0.5)).sqrt();
-        let lengths = Vec2::new(direction.x, direction.z).length() * Vec2::new(self.sun.x, self.sun.z).length();
+        let lengths =
+            Vec2::new(direction.x, direction.z).length() * Vec2::new(self.sun.x, self.sun.z).length();
         let cosine = if lengths > 1e-6 {
             ((direction.x * self.sun.x + direction.z * self.sun.z) / lengths).clamp(-1.0, 1.0)
         } else {
@@ -447,9 +505,7 @@ impl ClearSky {
         let y = v.clamp(0.0, 1.0) * (SKY_HEIGHT - 1) as f32;
         let (x0, y0) = (x as usize, y as usize);
         let (x1, y1) = ((x0 + 1).min(SKY_WIDTH - 1), (y0 + 1).min(SKY_HEIGHT - 1));
-        let row = |y: usize| {
-            table[y * SKY_WIDTH + x0].lerp(table[y * SKY_WIDTH + x1], x - x0 as f32)
-        };
+        let row = |y: usize| table[y * SKY_WIDTH + x0].lerp(table[y * SKY_WIDTH + x1], x - x0 as f32);
         row(y0).lerp(row(y1), y - y0 as f32)
     }
 
@@ -524,13 +580,24 @@ mod tests {
         assert!(zenith.z > 2.0 * zenith.x, "blue: {zenith}");
         // the C++ measured 10^-1.51 as the average with the sun at 45 degrees
         let expected = 10_f32.powf(-1.51);
-        assert!((day.brightness() / expected - 1.0).abs() < 0.35, "{} {expected}", day.brightness());
+        assert!(
+            (day.brightness() / expected - 1.0).abs() < 0.35,
+            "{} {expected}",
+            day.brightness()
+        );
 
         let dusk = tables.sky(towards(2.0));
-        assert!(dusk.sun_transmittance.x > 3.0 * dusk.sun_transmittance.z, "red: {}", dusk.sun_transmittance);
+        assert!(
+            dusk.sun_transmittance.x > 3.0 * dusk.sun_transmittance.z,
+            "red: {}",
+            dusk.sun_transmittance
+        );
         let at_sun = dusk.radiance(towards(4.0));
         let away = dusk.radiance(Vec3::new(0.0, 0.07, 1.0).normalize());
-        assert!(at_sun.x > 3.0 * away.x, "the glow is round the sun: {at_sun} {away}");
+        assert!(
+            at_sun.x > 3.0 * away.x,
+            "the glow is round the sun: {at_sun} {away}"
+        );
     }
 
     #[test]
@@ -545,15 +612,27 @@ mod tests {
     #[test]
     fn more_light_comes_from_above_than_from_below() {
         let sky = AirTables::new(air()).sky(towards(40.0));
-        let up: Vec3 = harmonics(Vec3::Y).iter().zip(sky.harmonics).map(|(&basis, light)| light * basis).sum();
-        let down: Vec3 = harmonics(Vec3::NEG_Y).iter().zip(sky.harmonics).map(|(&basis, light)| light * basis).sum();
+        let up: Vec3 = harmonics(Vec3::Y)
+            .iter()
+            .zip(sky.harmonics)
+            .map(|(&basis, light)| light * basis)
+            .sum();
+        let down: Vec3 = harmonics(Vec3::NEG_Y)
+            .iter()
+            .zip(sky.harmonics)
+            .map(|(&basis, light)| light * basis)
+            .sum();
         assert!(up.z > down.z, "{up} {down}");
     }
 
     #[test]
     fn haze_hides_the_sun() {
         let clear = AirTables::new(air()).sky(towards(20.0));
-        let hazy = AirTables::new(Air { turbidity: 9.0, ..air() }).sky(towards(20.0));
+        let hazy = AirTables::new(Air {
+            turbidity: 9.0,
+            ..air()
+        })
+        .sky(towards(20.0));
         assert!(hazy.sun_transmittance.y < 0.97 * clear.sun_transmittance.y);
     }
 }

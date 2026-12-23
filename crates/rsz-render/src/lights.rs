@@ -42,7 +42,8 @@ pub(crate) struct GlowData {
 }
 
 impl GlowData {
-    pub(crate) const ATTRIBUTES: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
+    pub(crate) const ATTRIBUTES: [wgpu::VertexAttribute; 2] =
+        wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
 }
 
 /// The light around when the lamps are looked at.
@@ -88,7 +89,11 @@ impl LampData {
         }
         let (direction, kind, outer, inner) = match lamp.shape {
             LampShape::Point => (Vec3::NEG_Y, 0.0, -1.0, 1.0),
-            LampShape::Cone { direction, inner, outer } => {
+            LampShape::Cone {
+                direction,
+                inner,
+                outer,
+            } => {
                 let outer = outer.cos().clamp(-1.0, 0.9999);
                 (direction, 1.0, outer, inner.cos().clamp(outer + 1e-4, 1.0))
             }
@@ -97,10 +102,18 @@ impl LampData {
                 (direction, 2.0, outer, outer + (1.0 - outer) * 0.5)
             }
         };
-        let direction = if kind > 0.0 { direction.try_normalize()? } else { direction };
+        let direction = if kind > 0.0 {
+            direction.try_normalize()?
+        } else {
+            direction
+        };
         let data = Self {
             place_range: place.extend(lamp.range).to_array(),
-            colour_radius: lamp.colour.max(Vec3::ZERO).extend(lamp.radius.max(0.0)).to_array(),
+            colour_radius: lamp
+                .colour
+                .max(Vec3::ZERO)
+                .extend(lamp.radius.max(0.0))
+                .to_array(),
             direction_kind: direction.extend(kind).to_array(),
             cone: [outer, inner, -1.0, lamp.beam.clamp(0.0, 1.0)],
         };
@@ -167,7 +180,11 @@ pub(crate) fn of_model(
         return (data, [None; 2]);
     }
     let farthest = lamp.farthest.max(1.0);
-    let ratio = if farthest.is_finite() { ((farthest - distance_squared) / farthest).max(0.5) } else { 1.0 };
+    let ratio = if farthest.is_finite() {
+        ((farthest - distance_squared) / farthest).max(0.5)
+    } else {
+        1.0
+    };
     let size = (5.0 * ratio * angle).max(3.0) * 2.0;
     let seen = place * (1.0 - light.radius.max(0.05) / away.max(1.0));
     let falling = (darkness.overcast * 0.75 - 0.5).clamp(0.0, 1.0);
@@ -176,11 +193,18 @@ pub(crate) fn of_model(
         place_size: seen.extend(size * 0.5).to_array(),
         colour: (linear * (3.0 * angle * level * dimmed)).extend(0.55).to_array(),
     };
-    let glare = (0.6 - darkness.luminance).max(darkness.overcast - 1.0).clamp(0.0, 1.0) * angle * level;
+    let glare = (0.6 - darkness.luminance)
+        .max(darkness.overcast - 1.0)
+        .clamp(0.0, 1.0)
+        * angle
+        * level;
     let glare = (glare > 0.0 && lit).then(|| {
         // a halo of 1.2 m, at most a tenth of a picture of 1000 pixels
         let pixels = (1200.0 * 1.2 / away.max(1.0)).clamp(size, 100.0);
-        GlowData { place_size: seen.extend(pixels).to_array(), colour: (linear * glare * 0.5).extend(0.02).to_array() }
+        GlowData {
+            place_size: seen.extend(pixels).to_array(),
+            colour: (linear * glare * 0.5).extend(0.02).to_array(),
+        }
     });
     (data, [Some(core), glare])
 }
@@ -220,8 +244,18 @@ impl Clusters {
         self.lists.resize_with(columns * rows * depth, Vec::new);
         self.lists.iter_mut().for_each(Vec::clear);
         let (scale, offset) = slices();
-        let slice_of = |distance: f32| (distance.max(1e-3).ln() * scale + offset).floor().clamp(0.0, depth as f32 - 1.0);
-        let start_of = |slice: usize| if slice == 0 { 0.0 } else { ((slice as f32 - offset) / scale).exp() };
+        let slice_of = |distance: f32| {
+            (distance.max(1e-3).ln() * scale + offset)
+                .floor()
+                .clamp(0.0, depth as f32 - 1.0)
+        };
+        let start_of = |slice: usize| {
+            if slice == 0 {
+                0.0
+            } else {
+                ((slice as f32 - offset) / scale).exp()
+            }
+        };
         for (number, lamp) in lamps.iter().enumerate().take(usize::from(u16::MAX)) {
             // a cone is held by a smaller ball than its range
             let (centre, radius) = ball(lamp);
@@ -230,13 +264,27 @@ impl Clusters {
             if ahead + radius <= 0.0 {
                 continue;
             }
-            let (first, last) = (slice_of(ahead - radius) as usize, slice_of(ahead + radius) as usize);
+            let (first, last) = (
+                slice_of(ahead - radius) as usize,
+                slice_of(ahead + radius) as usize,
+            );
             for slice in first..=last {
-                let (from, to) = (start_of(slice), if slice + 1 == depth { f32::INFINITY } else { start_of(slice + 1) });
+                let (from, to) = (
+                    start_of(slice),
+                    if slice + 1 == depth {
+                        f32::INFINITY
+                    } else {
+                        start_of(slice + 1)
+                    },
+                );
                 // the part of the ball in this slice is seen the widest at the slice's nearer end
                 let nearest = from.max(ahead - radius).max(0.05);
                 let farthest = to.min(ahead + radius);
-                let off = if ahead < from { from - ahead } else { (ahead - to).max(0.0) };
+                let off = if ahead < from {
+                    from - ahead
+                } else {
+                    (ahead - to).max(0.0)
+                };
                 let wide = (radius * radius - off * off).max(0.0).sqrt();
                 let tiles = |centre: f32, half: f32, count: usize| {
                     let (low, high) = (centre - wide, centre + wide);
@@ -266,7 +314,8 @@ impl Clusters {
         for index in 0..self.lists.len() {
             let start = self.data.len() as u32;
             self.data[index] = start << 8 | self.lists[index].len() as u32;
-            self.data.extend(self.lists[index].iter().map(|&number| u32::from(number)));
+            self.data
+                .extend(self.lists[index].iter().map(|&number| u32::from(number)));
         }
     }
 }
@@ -288,7 +337,15 @@ mod tests {
     use glam::{DVec3, Vec2};
 
     fn lamp(position: DVec3, range: f32) -> LampData {
-        LampData::of(&Lamp { position, range, ..Lamp::default() }, &Camera::default()).expect("a sound lamp")
+        LampData::of(
+            &Lamp {
+                position,
+                range,
+                ..Lamp::default()
+            },
+            &Camera::default(),
+        )
+        .expect("a sound lamp")
     }
 
     /// The same as `cluster_of` in light.wgsl.
@@ -303,7 +360,12 @@ mod tests {
         let camera = Camera::default();
         let view = View::new(&camera, 1.5, Vec2::ZERO);
         let half = [(camera.fov * 0.5).tan() * 1.5, (camera.fov * 0.5).tan()];
-        let mut beam = Lamp::headlight(DVec3::new(-2.0, 1.0, -5.0), Vec3::new(0.1, 0.0, -1.0), Vec3::ONE, 1.0);
+        let mut beam = Lamp::headlight(
+            DVec3::new(-2.0, 1.0, -5.0),
+            Vec3::new(0.1, 0.0, -1.0),
+            Vec3::ONE,
+            1.0,
+        );
         beam.range = 100.0;
         let lamps = [
             lamp(DVec3::new(3.0, 1.0, -12.0), 6.0),
@@ -346,7 +408,9 @@ mod tests {
 
     #[test]
     fn the_strongest_lamps_near_the_camera_stay() {
-        let mut lamps: Vec<_> = (1..20).map(|x| lamp(DVec3::new(0.0, 0.0, -100.0 * f64::from(x)), 10.0)).collect();
+        let mut lamps: Vec<_> = (1..20)
+            .map(|x| lamp(DVec3::new(0.0, 0.0, -100.0 * f64::from(x)), 10.0))
+            .collect();
         lamps.reverse();
         choose(&mut lamps, 5);
         assert_eq!(lamps.len(), 5);
@@ -363,8 +427,14 @@ mod tests {
             nearest: 0.0,
             farthest: 1e6,
         };
-        let night = Darkness { luminance: 0.1, overcast: 0.0 };
-        let noon = Darkness { luminance: 1.2, overcast: 0.0 };
+        let night = Darkness {
+            luminance: 0.1,
+            overcast: 0.0,
+        };
+        let noon = Darkness {
+            luminance: 1.2,
+            overcast: 0.0,
+        };
         // it shines along its -z, towards the camera
         let towards = Mat4::from_translation(Vec3::new(0.0, 0.0, 50.0));
         let away = Mat4::from_translation(Vec3::new(0.0, 0.0, -50.0));
@@ -375,17 +445,35 @@ mod tests {
         assert!(light.is_some() && glow == [None; 2]);
         let (light, [core, glare]) = of_model(&model, &towards, 2500.0, None, None, noon);
         assert!(light.is_none() && core.is_some() && glare.is_none());
-        assert_eq!(of_model(&model, &towards, 2500.0, Some(0.0), None, night), (None, [None; 2]));
+        assert_eq!(
+            of_model(&model, &towards, 2500.0, Some(0.0), None, night),
+            (None, [None; 2])
+        );
     }
 
     #[test]
     fn broken_lamps_are_left_out() {
         let camera = Camera::default();
         for broken in [
-            Lamp { position: DVec3::NAN, ..Lamp::default() },
-            Lamp { range: 0.0, ..Lamp::default() },
-            Lamp { colour: Vec3::ZERO, ..Lamp::default() },
-            Lamp { shape: LampShape::Beam { direction: Vec3::ZERO, outer: 0.3 }, ..Lamp::default() },
+            Lamp {
+                position: DVec3::NAN,
+                ..Lamp::default()
+            },
+            Lamp {
+                range: 0.0,
+                ..Lamp::default()
+            },
+            Lamp {
+                colour: Vec3::ZERO,
+                ..Lamp::default()
+            },
+            Lamp {
+                shape: LampShape::Beam {
+                    direction: Vec3::ZERO,
+                    outer: 0.3,
+                },
+                ..Lamp::default()
+            },
         ] {
             assert_eq!(LampData::of(&broken, &camera), None);
         }

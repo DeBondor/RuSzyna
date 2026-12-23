@@ -43,7 +43,10 @@ impl Loader {
         Self {
             disk: Disk(root.into()),
             diagnostics: Diagnostics::default(),
-            conditions: Conditions { snow_textures: false, ..Conditions::default() },
+            conditions: Conditions {
+                snow_textures: false,
+                ..Conditions::default()
+            },
             materials: HashMap::new(),
             missing: HashSet::new(),
             reading: Duration::ZERO,
@@ -53,10 +56,16 @@ impl Loader {
     /// Where the file of a texture is, without the installation.
     fn texture_file(&self, folder: &str, name: &str) -> Option<String> {
         let name = rsz_texture::TextureName::parse(name)?.path.replace('\\', "/");
-        let MaterialName::File(name) = material_name(&name) else { return None };
+        let MaterialName::File(name) = material_name(&name) else {
+            return None;
+        };
         search_paths(folder, &name)
             .iter()
-            .flat_map(|path| TEXTURE_EXTENSIONS.iter().map(move |extension| format!("{path}.{extension}")))
+            .flat_map(|path| {
+                TEXTURE_EXTENSIONS
+                    .iter()
+                    .map(move |extension| format!("{path}.{extension}"))
+            })
             .find(|path| self.disk.0.join(path).is_file())
     }
 
@@ -75,7 +84,9 @@ impl Loader {
     }
 
     fn read_material(&mut self, resources: &mut Resources, folder: &str, name: &str) -> Option<MaterialId> {
-        let MaterialName::File(name) = material_name(name) else { return None };
+        let MaterialName::File(name) = material_name(name) else {
+            return None;
+        };
         let material = match MaterialFile::find(&self.disk, folder, &name, &self.diagnostics).ok()? {
             Some((_, file)) => file.resolve(&self.conditions, None),
             None => Material::of_texture(self.texture_file(folder, &name)?),
@@ -117,7 +128,12 @@ impl Loader {
         folder: &str,
     ) -> Result<(ModelId, Model), rsz_model::LoadError> {
         let start = Instant::now();
-        let model = Model::load(&self.disk, path, &LoadOptions::vehicle(&|_| false), &self.diagnostics)?;
+        let model = Model::load(
+            &self.disk,
+            path,
+            &LoadOptions::vehicle(&|_| false),
+            &self.diagnostics,
+        )?;
         let mut materials = ModelMaterials::default();
         for (_, submodel) in model.iter() {
             if let Surface::Material(name) = &submodel.surface
@@ -127,7 +143,13 @@ impl Loader {
                 materials.named.insert(name.clone(), id);
             }
         }
-        let prepared = PreparedModel::new(&model, &materials, &PrepareOptions { join: Some(&|_, _| false) });
+        let prepared = PreparedModel::new(
+            &model,
+            &materials,
+            &PrepareOptions {
+                join: Some(&|_, _| false),
+            },
+        );
         let id = resources.model(path);
         resources.supply_model(id, prepared);
         self.reading += start.elapsed();
@@ -143,12 +165,16 @@ impl Loader {
         for request in requests {
             match request.wanted {
                 Wanted::Texture(id, colour) => {
-                    let options = rsz_texture::Options { color: colour, ..rsz_texture::Options::default() };
+                    let options = rsz_texture::Options {
+                        color: colour,
+                        ..rsz_texture::Options::default()
+                    };
                     let path: &Path = &self.disk.0.join(&*request.name);
                     let texture = rsz_texture::load_file(path, &options)
                         .map_err(|error| error.to_string())
                         .and_then(|loaded| {
-                            PreparedTexture::new(loaded.texture, compressed, colour).map_err(|error| error.to_string())
+                            PreparedTexture::new(loaded.texture, compressed, colour)
+                                .map_err(|error| error.to_string())
                         });
                     match texture {
                         Ok(texture) => resources.supply_texture(id, texture),

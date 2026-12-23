@@ -79,7 +79,11 @@ pub struct Fog {
 
 impl Default for Fog {
     fn default() -> Self {
-        Self { visibility: 20_000.0, ground: None, level: 0.0 }
+        Self {
+            visibility: 20_000.0,
+            ground: None,
+            level: 0.0,
+        }
     }
 }
 
@@ -267,7 +271,10 @@ impl Lamp {
             colour: colour * strength,
             radius: 0.1,
             range: 400.0,
-            shape: LampShape::Beam { direction, outer: 22_f32.to_radians() },
+            shape: LampShape::Beam {
+                direction,
+                outer: 22_f32.to_radians(),
+            },
             shadows: true,
             beam: 1.0,
         }

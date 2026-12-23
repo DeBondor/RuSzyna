@@ -38,7 +38,10 @@ impl Offscreen {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             ..TEXTURE
         });
-        Self { view: texture.create_view(&wgpu::TextureViewDescriptor::default()), texture }
+        Self {
+            view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+            texture,
+        }
     }
 
     /// To draw into.
@@ -53,7 +56,11 @@ impl Offscreen {
     /// Its texels: sRGB with opacity, the top row first. Waits for the card.
     pub fn read(&self, gpu: &Gpu) -> Result<rsz_texture::Image, CaptureError> {
         let rgba = read_texture(gpu, &self.texture, 4)?;
-        Ok(rsz_texture::Image { width: self.texture.width(), height: self.texture.height(), rgba })
+        Ok(rsz_texture::Image {
+            width: self.texture.width(),
+            height: self.texture.height(),
+            rgba,
+        })
     }
 }
 
@@ -69,14 +76,24 @@ pub fn read_texture(gpu: &Gpu, texture: &wgpu::Texture, texel: u32) -> Result<Ve
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     encoder.copy_texture_to_buffer(
         texture.as_image_copy(),
         wgpu::TexelCopyBufferInfo {
             buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: None },
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: None,
+            },
         },
-        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
     );
     gpu.queue.submit([encoder.finish()]);
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -88,7 +105,10 @@ pub fn read_texture(gpu: &Gpu, texture: &wgpu::Texture, texel: u32) -> Result<Ve
     if !matches!(receiver.recv(), Ok(Ok(()))) {
         return Err(CaptureError::Mapping);
     }
-    let mapped = buffer.slice(..).get_mapped_range().map_err(|_| CaptureError::Mapping)?;
+    let mapped = buffer
+        .slice(..)
+        .get_mapped_range()
+        .map_err(|_| CaptureError::Mapping)?;
     let mut bytes = Vec::with_capacity(row as usize * height as usize);
     for line in mapped.chunks(padded as usize) {
         bytes.extend_from_slice(line.get(..row as usize).unwrap_or(line));

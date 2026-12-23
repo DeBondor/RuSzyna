@@ -49,7 +49,9 @@ pub(crate) fn distances(count: u32, near: f32, far: f32) -> Vec<f32> {
 
 /// The maps of the sun.
 pub(crate) fn cascades(camera: &Camera, aspect: f32, sun: Vec3, settings: &Settings) -> Vec<ShadowMap> {
-    let Some(sun) = sun.try_normalize() else { return Vec::new() };
+    let Some(sun) = sun.try_normalize() else {
+        return Vec::new();
+    };
     if sun.y <= 0.0 {
         return Vec::new();
     }
@@ -84,7 +86,13 @@ pub(crate) fn cascades(camera: &Camera, aspect: f32, sun: Vec3, settings: &Setti
                 Vec4::W,
             ];
             let clip = Mat4::from_cols_array_2d(&rows.map(|row| row.to_array())).transpose();
-            ShadowMap { clip, lookup: to_texture() * clip, volume: Frustum::of(&clip), texel, far }
+            ShadowMap {
+                clip,
+                lookup: to_texture() * clip,
+                volume: Frustum::of(&clip),
+                texel,
+                far,
+            }
         })
         .collect()
 }
@@ -103,16 +111,27 @@ fn snapped(camera: DVec3, offset: Vec3, axes: [Vec3; 2], texel: f32) -> Vec3 {
 }
 
 /// The map of a lamp at `place` which shines in a cone.
-pub(crate) fn of_lamp(place: Vec3, direction: Vec3, cos_outer: f32, range: f32, size: u32) -> Option<ShadowMap> {
+pub(crate) fn of_lamp(
+    place: Vec3,
+    direction: Vec3,
+    cos_outer: f32,
+    range: f32,
+    size: u32,
+) -> Option<ShadowMap> {
     let direction = direction.try_normalize()?;
     let outer = cos_outer.clamp(-1.0, 1.0).acos().min(80_f32.to_radians());
     let height = outer.tan().max(0.01) * 1.02;
     let (near, far) = (0.25_f32.min(range * 0.1), range.max(1.0));
-    let side = if direction.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
+    let side = if direction.y.abs() > 0.99 {
+        Vec3::X
+    } else {
+        Vec3::Y
+    };
     let right = direction.cross(side).normalize();
     let up = right.cross(direction);
     let row = |axis: Vec3| axis.extend(-axis.dot(place)).to_array();
-    let view = Mat4::from_cols_array_2d(&[row(right), row(up), row(-direction), [0.0, 0.0, 0.0, 1.0]]).transpose();
+    let view =
+        Mat4::from_cols_array_2d(&[row(right), row(up), row(-direction), [0.0, 0.0, 0.0, 1.0]]).transpose();
     let projection = Mat4::from_cols(
         Vec4::new(1.0 / height, 0.0, 0.0, 0.0),
         Vec4::new(0.0, 1.0 / height, 0.0, 0.0),
@@ -121,7 +140,13 @@ pub(crate) fn of_lamp(place: Vec3, direction: Vec3, cos_outer: f32, range: f32, 
     );
     let clip = projection * view;
     let texel = 2.0 * height * far / size as f32;
-    Some(ShadowMap { clip, lookup: to_texture() * clip, volume: Frustum::of(&clip), texel, far })
+    Some(ShadowMap {
+        clip,
+        lookup: to_texture() * clip,
+        volume: Frustum::of(&clip),
+        texel,
+        far,
+    })
 }
 
 #[cfg(test)]
@@ -130,14 +155,23 @@ mod tests {
     use glam::{DQuat, Vec3Swizzles, Vec4Swizzles};
 
     fn settings() -> Settings {
-        Settings { shadow_size: 1024, shadow_cascades: 3, shadow_distance: 300.0, ..Settings::default() }
+        Settings {
+            shadow_size: 1024,
+            shadow_cascades: 3,
+            shadow_distance: 300.0,
+            ..Settings::default()
+        }
     }
 
     #[test]
     fn each_map_holds_all_that_is_seen_up_to_its_end() {
         let sun = Vec3::new(0.4, 0.6, -0.3);
         for (fov, aspect) in [(0.8, 1.78), (1.5, 2.4), (0.2, 1.0)] {
-            let camera = Camera { fov, rotation: DQuat::from_rotation_y(0.7), ..Camera::default() };
+            let camera = Camera {
+                fov,
+                rotation: DQuat::from_rotation_y(0.7),
+                ..Camera::default()
+            };
             let maps = cascades(&camera, aspect, sun, &settings());
             assert_eq!(maps.len(), 3);
             let view = crate::camera::View::new(&camera, aspect, glam::Vec2::ZERO);
@@ -146,10 +180,19 @@ mod tests {
                     let ray = view.clip.inverse() * Vec4::new(x, y, 1.0, 1.0);
                     let place = (ray.xyz() / ray.w).normalize() * map.far * 0.98;
                     let spot = map.lookup.transform_point3(place);
-                    assert!(spot.cmpge(Vec3::ZERO).all() && spot.cmple(Vec3::ONE).all(), "{fov} {place}: {spot}");
+                    assert!(
+                        spot.cmpge(Vec3::ZERO).all() && spot.cmple(Vec3::ONE).all(),
+                        "{fov} {place}: {spot}"
+                    );
                     assert!(map.volume.sees(place, 0.1));
-                    assert!(map.volume.sees(place + sun.normalize() * 200.0, 0.1), "towards the sun things cast shadows");
-                    assert!(!map.volume.sees(place - sun.normalize() * 5000.0, 0.1), "behind it they do not");
+                    assert!(
+                        map.volume.sees(place + sun.normalize() * 200.0, 0.1),
+                        "towards the sun things cast shadows"
+                    );
+                    assert!(
+                        !map.volume.sees(place - sun.normalize() * 5000.0, 0.1),
+                        "behind it they do not"
+                    );
                 }
             }
         }
@@ -161,7 +204,10 @@ mod tests {
         let settings = settings();
         let thing = DVec3::new(50_012.3, 1.0, -30_005.7);
         let texel_of = |camera: DVec3| {
-            let camera = Camera { position: camera, ..Camera::default() };
+            let camera = Camera {
+                position: camera,
+                ..Camera::default()
+            };
             let map = cascades(&camera, 1.5, sun, &settings)[0];
             let spot = map.lookup.transform_point3((thing - camera.position).as_vec3());
             spot.xy() * settings.shadow_size as f32
@@ -179,7 +225,10 @@ mod tests {
         let map = of_lamp(Vec3::ZERO, Vec3::Z, 0.9, 100.0, 1024).expect("a direction");
         let spot = map.lookup * Vec4::new(0.0, 0.0, 50.0, 1.0);
         let place = spot.xyz() / spot.w;
-        assert!((place.x - 0.5).abs() < 1e-5 && (0.9..1.0).contains(&place.z), "{place}");
+        assert!(
+            (place.x - 0.5).abs() < 1e-5 && (0.9..1.0).contains(&place.z),
+            "{place}"
+        );
         assert!(map.volume.sees(Vec3::Z * 50.0, 0.1) && !map.volume.sees(Vec3::Z * -5.0, 0.1));
         assert!(of_lamp(Vec3::ZERO, Vec3::ZERO, 0.9, 100.0, 1024).is_none());
         assert!(cascades(&Camera::default(), 1.0, Vec3::NEG_Y, &settings()).is_empty());
@@ -188,7 +237,10 @@ mod tests {
     #[test]
     fn the_maps_get_larger_with_the_distance() {
         let distances = distances(4, 6.0, 600.0);
-        assert!(distances.windows(2).all(|pair| pair[1] > 1.5 * pair[0]), "{distances:?}");
+        assert!(
+            distances.windows(2).all(|pair| pair[1] > 1.5 * pair[0]),
+            "{distances:?}"
+        );
         assert!((distances[3] - 600.0).abs() < 0.01);
     }
 }

@@ -17,7 +17,11 @@ pub const ALBEDO: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// What most textures have in common.
 pub(crate) const TEXTURE: wgpu::TextureDescriptor<'static> = wgpu::TextureDescriptor {
     label: None,
-    size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+    size: wgpu::Extent3d {
+        width: 1,
+        height: 1,
+        depth_or_array_layers: 1,
+    },
     mip_level_count: 1,
     sample_count: 1,
     dimension: wgpu::TextureDimension::D2,
@@ -36,11 +40,19 @@ pub(crate) fn picture(
     samples: u32,
 ) -> wgpu::TextureView {
     let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-    let copied = if samples == 1 { wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() };
+    let copied = if samples == 1 {
+        wgpu::TextureUsages::COPY_SRC
+    } else {
+        wgpu::TextureUsages::empty()
+    };
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
-            size: wgpu::Extent3d { width: width.max(1), height: height.max(1), depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: 1,
+            },
             format,
             sample_count: samples,
             usage: usage | copied,
@@ -77,4 +89,71 @@ impl Layers {
 /// Whether what is written to the format is linear and the card encodes it for the screen.
 pub(crate) fn encodes(format: wgpu::TextureFormat) -> bool {
     format.add_srgb_suffix() == format && format.remove_srgb_suffix() != format
+}
+
+/// A picture which is cleared before it is drawn into.
+pub(crate) fn colour_attachment(view: &wgpu::TextureView) -> Option<wgpu::RenderPassColorAttachment<'_>> {
+    Some(wgpu::RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: wgpu::Operations {
+            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+            store: wgpu::StoreOp::Store,
+        },
+    })
+}
+
+/// A depth which is cleared to `far`.
+pub(crate) fn depth_attachment(
+    view: &wgpu::TextureView,
+    far: f32,
+) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    wgpu::RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(wgpu::Operations {
+            load: wgpu::LoadOp::Clear(far),
+            store: wgpu::StoreOp::Store,
+        }),
+        stencil_ops: None,
+    }
+}
+
+/// The maps of the shadows.
+#[derive(Debug)]
+pub(crate) struct ShadowTexture {
+    pub all: wgpu::TextureView,
+    pub layers: Vec<wgpu::TextureView>,
+    pub size: u32,
+}
+
+/// Maps of the shadows, `size` texels wide.
+pub(crate) fn shadow_texture(device: &wgpu::Device, size: u32, layers: u32) -> ShadowTexture {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("shadows"),
+        size: wgpu::Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: layers,
+        },
+        format: DEPTH,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        ..TEXTURE
+    });
+    let layer = |index| {
+        texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2),
+            base_array_layer: index,
+            array_layer_count: Some(1),
+            ..wgpu::TextureViewDescriptor::default()
+        })
+    };
+    ShadowTexture {
+        all: texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..wgpu::TextureViewDescriptor::default()
+        }),
+        layers: (0..layers).map(layer).collect(),
+        size,
+    }
 }

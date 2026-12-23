@@ -21,7 +21,12 @@ pub struct Camera {
 
 impl Default for Camera {
     fn default() -> Self {
-        Self { position: DVec3::ZERO, rotation: DQuat::IDENTITY, fov: 45_f32.to_radians(), near: 0.1 }
+        Self {
+            position: DVec3::ZERO,
+            rotation: DQuat::IDENTITY,
+            fov: 45_f32.to_radians(),
+            near: 0.1,
+        }
     }
 }
 
@@ -30,24 +35,44 @@ impl Camera {
     pub fn looking_at(position: DVec3, target: DVec3) -> Self {
         let back = (position - target).normalize_or(DVec3::Z);
         // straight up or down there is no telling which way is up in the picture: the north is taken
-        let up = if back.y.abs() > 0.999_999 { DVec3::Z } else { DVec3::Y };
+        let up = if back.y.abs() > 0.999_999 {
+            DVec3::Z
+        } else {
+            DVec3::Y
+        };
         let right = up.cross(back).normalize();
         let rotation = DQuat::from_mat3(&glam::DMat3::from_cols(right, back.cross(right), back));
-        Self { position, rotation, ..Self::default() }
+        Self {
+            position,
+            rotation,
+            ..Self::default()
+        }
     }
 
     /// The camera with numbers a picture can be made with.
     pub(crate) fn checked(self) -> Self {
         let otherwise = Self::default();
         Self {
-            position: if self.position.is_finite() { self.position } else { otherwise.position },
+            position: if self.position.is_finite() {
+                self.position
+            } else {
+                otherwise.position
+            },
             rotation: if self.rotation.is_finite() && self.rotation.length_squared() > 1e-6 {
                 self.rotation.normalize()
             } else {
                 otherwise.rotation
             },
-            fov: if self.fov.is_finite() { self.fov.clamp(0.001, 3.0) } else { otherwise.fov },
-            near: if self.near.is_finite() { self.near.clamp(0.001, 100.0) } else { otherwise.near },
+            fov: if self.fov.is_finite() {
+                self.fov.clamp(0.001, 3.0)
+            } else {
+                otherwise.fov
+            },
+            near: if self.near.is_finite() {
+                self.near.clamp(0.001, 100.0)
+            } else {
+                otherwise.near
+            },
         }
     }
 
@@ -95,7 +120,13 @@ impl View {
         // the division by w = -z takes the sign back
         projection.z_axis.x -= jitter.x;
         projection.z_axis.y -= jitter.y;
-        Self { view, projection, clip: projection * view, steady_clip: steady * view, jitter }
+        Self {
+            view,
+            projection,
+            clip: projection * view,
+            steady_clip: steady * view,
+            jitter,
+        }
     }
 
     /// The planes of what is seen.
@@ -146,12 +177,16 @@ impl Frustum {
 
     /// Whether a ball may be seen.
     pub fn sees(&self, centre: Vec3, radius: f32) -> bool {
-        self.planes.iter().all(|plane| plane.xyz().dot(centre) + plane.w > -radius)
+        self.planes
+            .iter()
+            .all(|plane| plane.xyz().dot(centre) + plane.w > -radius)
     }
 
     /// Whether a ball is seen whole, so that nothing in it needs asking.
     pub fn holds(&self, centre: Vec3, radius: f32) -> bool {
-        self.planes.iter().all(|plane| plane.xyz().dot(centre) + plane.w >= radius)
+        self.planes
+            .iter()
+            .all(|plane| plane.xyz().dot(centre) + plane.w >= radius)
     }
 }
 
@@ -175,7 +210,10 @@ mod tests {
 
     #[test]
     fn looking_at_a_point_puts_it_in_the_middle() {
-        let camera = Camera::looking_at(DVec3::new(100_000.0, 2.0, -50_000.0), DVec3::new(100_010.0, 3.0, -50_004.0));
+        let camera = Camera::looking_at(
+            DVec3::new(100_000.0, 2.0, -50_000.0),
+            DVec3::new(100_010.0, 3.0, -50_004.0),
+        );
         let view = View::new(&camera, 1.0, Vec2::ZERO);
         let relative = camera.relative(&DMat4::from_translation(DVec3::new(100_010.0, 3.0, -50_004.0)));
         let clip = view.clip * relative.w_axis;
@@ -192,7 +230,10 @@ mod tests {
     #[test]
     fn far_from_the_origin_millimetres_are_kept() {
         let far = DVec3::new(98_765.432, 1.0, -87_654.321);
-        let camera = Camera { position: far, ..Camera::default() };
+        let camera = Camera {
+            position: far,
+            ..Camera::default()
+        };
         let near = camera.relative(&DMat4::from_translation(far + DVec3::new(0.001, 0.0, -5.0)));
         assert!((near.w_axis.x - 0.001).abs() < 1e-6, "{}", near.w_axis);
     }
@@ -217,7 +258,10 @@ mod tests {
         let frustum = View::new(&Camera::default(), 1.0, Vec2::ZERO).frustum();
         assert!(frustum.sees(Vec3::new(0.0, 0.0, -10.0), 0.1));
         assert!(frustum.holds(Vec3::new(0.0, 0.0, -10.0), 0.1));
-        assert!(frustum.sees(Vec3::new(0.0, 0.0, -1e6), 0.1), "there is no far plane");
+        assert!(
+            frustum.sees(Vec3::new(0.0, 0.0, -1e6), 0.1),
+            "there is no far plane"
+        );
         assert!(!frustum.sees(Vec3::new(0.0, 0.0, 10.0), 0.1));
         assert!(!frustum.sees(Vec3::new(30.0, 0.0, -10.0), 1.0));
         // a ball over an edge
@@ -227,7 +271,12 @@ mod tests {
 
     #[test]
     fn a_broken_camera_is_mended() {
-        let broken = Camera { position: DVec3::NAN, rotation: DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0), fov: 9.0, near: -1.0 };
+        let broken = Camera {
+            position: DVec3::NAN,
+            rotation: DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
+            fov: 9.0,
+            near: -1.0,
+        };
         let mended = broken.checked();
         assert_eq!((mended.position, mended.rotation), (DVec3::ZERO, DQuat::IDENTITY));
         assert!(mended.fov <= 3.0 && mended.near > 0.0);

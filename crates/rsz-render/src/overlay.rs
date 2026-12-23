@@ -24,7 +24,10 @@ pub struct Rect {
 impl Rect {
     /// A rectangle by its corner and size.
     pub fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
-        Self { min: Vec2::new(x, y), max: Vec2::new(x + width, y + height) }
+        Self {
+            min: Vec2::new(x, y),
+            max: Vec2::new(x + width, y + height),
+        }
     }
 
     /// Its size.
@@ -44,11 +47,17 @@ impl Rect {
 
     /// The same with its sides moved in.
     pub fn shrunk(&self, by: f32) -> Self {
-        Self { min: self.min + by, max: self.max - by }
+        Self {
+            min: self.min + by,
+            max: self.max - by,
+        }
     }
 
     fn common(&self, other: &Self) -> Self {
-        Self { min: self.min.max(other.min), max: self.max.min(other.max) }
+        Self {
+            min: self.min.max(other.min),
+            max: self.max.min(other.max),
+        }
     }
 }
 
@@ -81,7 +90,10 @@ const KIND_LETTER: f32 = 1.0;
 const KIND_PICTURE: f32 = 2.0;
 /// Lines of text are so far from each other, in heights of a capital.
 const LINE: f32 = 1.75;
-const EVERYWHERE: Rect = Rect { min: Vec2::splat(-1e9), max: Vec2::splat(1e9) };
+const EVERYWHERE: Rect = Rect {
+    min: Vec2::splat(-1e9),
+    max: Vec2::splat(1e9),
+};
 
 /// A list of things to draw, the later over the earlier. Colours are sRGB with opacity, 0 to 1.
 #[derive(Clone, Debug, Default)]
@@ -96,7 +108,13 @@ pub struct Overlay {
 
 fn linear(colour: Vec4) -> [f32; 4] {
     let colour = colour.clamp(Vec4::ZERO, Vec4::ONE);
-    let one = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    let one = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
     [one(colour.x), one(colour.y), one(colour.z), colour.w]
 }
 
@@ -160,13 +178,24 @@ impl Overlay {
 
     /// The outline of a rectangle, `thickness` wide, inside of it.
     pub fn outline(&mut self, rect: Rect, radius: f32, thickness: f32, colour: Vec4) -> &mut Self {
-        self.quad(rect, colour, [KIND_PLAIN, radius.max(0.0), thickness.max(0.01), 0.0]);
+        self.quad(
+            rect,
+            colour,
+            [KIND_PLAIN, radius.max(0.0), thickness.max(0.01), 0.0],
+        );
         self
     }
 
     /// A disc.
     pub fn disc(&mut self, centre: Vec2, radius: f32, colour: Vec4) -> &mut Self {
-        self.rect(Rect { min: centre - radius, max: centre + radius }, radius, colour)
+        self.rect(
+            Rect {
+                min: centre - radius,
+                max: centre + radius,
+            },
+            radius,
+            colour,
+        )
     }
 
     /// A straight line with round ends.
@@ -174,8 +203,12 @@ impl Overlay {
         let half = Vec2::new(from.distance(to) * 0.5 + thickness * 0.5, thickness * 0.5);
         let middle = (from + to) * 0.5;
         let way = (to - from).normalize_or(Vec2::X);
-        let rect = Rect { min: middle - half, max: middle + half };
-        self.quad(rect, colour, [KIND_PLAIN, thickness * 0.5, 0.0, 0.0]).turn = [middle.x, middle.y, way.x, way.y];
+        let rect = Rect {
+            min: middle - half,
+            max: middle + half,
+        };
+        self.quad(rect, colour, [KIND_PLAIN, thickness * 0.5, 0.0, 0.0])
+            .turn = [middle.x, middle.y, way.x, way.y];
         self
     }
 
@@ -193,7 +226,14 @@ impl Overlay {
     }
 
     /// A picture turned clockwise around a point: the hand of a gauge.
-    pub fn turned_picture(&mut self, rect: Rect, texture: TextureId, colour: Vec4, angle: f32, around: Vec2) -> &mut Self {
+    pub fn turned_picture(
+        &mut self,
+        rect: Rect,
+        texture: TextureId,
+        colour: Vec4,
+        angle: f32,
+        around: Vec2,
+    ) -> &mut Self {
         if self.pictures.last().is_none_or(|&(_, last)| last != texture) {
             self.pictures.push((self.quads.len(), texture));
         }
@@ -221,8 +261,12 @@ impl Overlay {
             for letter in line.chars() {
                 if let Some(glyph) = font.glyph(letter) {
                     let corner = |x: usize| pen + Vec2::new(glyph.quad[x], glyph.quad[x + 1]) * size;
-                    let rect = Rect { min: corner(0), max: corner(2) };
-                    self.quad(rect, colour, [KIND_LETTER, 0.0, 0.0, Font::steps(size)]).uv = glyph.uv;
+                    let rect = Rect {
+                        min: corner(0),
+                        max: corner(2),
+                    };
+                    self.quad(rect, colour, [KIND_LETTER, 0.0, 0.0, Font::steps(size)])
+                        .uv = glyph.uv;
                 }
                 pen.x += font.advance(letter) * size;
             }
@@ -232,7 +276,10 @@ impl Overlay {
 
     /// Width and height the text takes with capitals `size` high, from the top of its first line to the foot of the last.
     pub fn text_size(size: f32, text: &str) -> Vec2 {
-        let width = text.split('\n').map(|line| line_width(line, size)).fold(0.0, f32::max);
+        let width = text
+            .split('\n')
+            .map(|line| line_width(line, size))
+            .fold(0.0, f32::max);
         let more = text.split('\n').count().saturating_sub(1) as f32;
         Vec2::new(width, size * (1.0 + more * LINE))
     }
@@ -293,15 +340,21 @@ impl OverlayPainter {
                 },
             ],
         });
-        let picture_layout = device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("picture"), entries: &[texture(0)] });
+        let picture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("picture"),
+            entries: &[texture(0)],
+        });
         let font = Font::get();
         let letters = device
             .create_texture_with_data(
                 &gpu.queue,
                 &wgpu::TextureDescriptor {
                     label: Some("letters"),
-                    size: wgpu::Extent3d { width: font.size.0, height: font.size.1, depth_or_array_layers: 1 },
+                    size: wgpu::Extent3d {
+                        width: font.size.0,
+                        height: font.size.1,
+                        depth_or_array_layers: 1,
+                    },
                     format: wgpu::TextureFormat::R8Unorm,
                     usage: wgpu::TextureUsages::TEXTURE_BINDING,
                     ..crate::targets::TEXTURE
@@ -313,7 +366,10 @@ impl OverlayPainter {
         let none = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("no picture"),
             layout: &picture_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&letters) }],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&letters),
+            }],
         });
         Self {
             pipelines: Vec::new(),
@@ -395,7 +451,10 @@ impl OverlayPainter {
     }
 
     /// Draws into `target`. A canvas has its bottom row first (`upside_down`), and its background is drawn.
-    #[allow(clippy::too_many_arguments, reason = "all of them are needed and none belong together")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "all of them are needed and none belong together"
+    )]
     pub fn draw(
         &mut self,
         gpu: &Gpu,
@@ -420,9 +479,18 @@ impl OverlayPainter {
             label: Some("overlay"),
             layout: &self.frame_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&self.letters) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&self.letters),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
             ],
         });
         let pictures: Vec<_> = overlay
@@ -463,7 +531,10 @@ impl OverlayPainter {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
             })],
             ..wgpu::RenderPassDescriptor::default()
         });
@@ -474,14 +545,20 @@ impl OverlayPainter {
         let mut first = 0;
         let mut now: Option<&wgpu::BindGroup> = Some(&self.none);
         let count = overlay.quads.len();
-        for (next, picture) in pictures.iter().map(|(next, group)| (*next, group.as_ref())).chain([(count, None)]) {
+        for (next, picture) in pictures
+            .iter()
+            .map(|(next, group)| (*next, group.as_ref()))
+            .chain([(count, None)])
+        {
             // what needs a picture which isn't there is left out, with the text that follows it kept: it is drawn with another one
             if next > first {
                 pass.set_bind_group(1, now.unwrap_or(&self.none), &[]);
                 match now {
                     Some(_) => pass.draw(0..4, first as u32..next as u32),
                     None => {
-                        for index in (first..next).filter(|&index| overlay.quads[index].shape[0] < KIND_PICTURE) {
+                        for index in
+                            (first..next).filter(|&index| overlay.quads[index].shape[0] < KIND_PICTURE)
+                        {
                             pass.draw(0..4, index as u32..index as u32 + 1);
                         }
                     }
@@ -512,10 +589,15 @@ mod tests {
     #[test]
     fn windows_lie_in_each_other() {
         let mut overlay = Overlay::new();
-        overlay.push_window(Rect::new(0.0, 0.0, 100.0, 100.0)).push_window(Rect::new(50.0, 50.0, 100.0, 100.0));
+        overlay
+            .push_window(Rect::new(0.0, 0.0, 100.0, 100.0))
+            .push_window(Rect::new(50.0, 50.0, 100.0, 100.0));
         overlay.rect(Rect::new(0.0, 0.0, 10.0, 10.0), 0.0, Vec4::ONE);
         assert_eq!(overlay.quads[0].clip, [50.0, 50.0, 100.0, 100.0]);
-        overlay.pop_window().pop_window().rect(Rect::new(0.0, 0.0, 10.0, 10.0), 0.0, Vec4::ONE);
+        overlay
+            .pop_window()
+            .pop_window()
+            .rect(Rect::new(0.0, 0.0, 10.0, 10.0), 0.0, Vec4::ONE);
         assert!(overlay.quads[1].clip[0] < -1e6);
     }
 
@@ -523,7 +605,10 @@ mod tests {
     fn pictures_are_changed_only_when_needed() {
         let mut overlay = Overlay::new();
         let rect = Rect::new(0.0, 0.0, 10.0, 10.0);
-        overlay.picture(rect, TextureId(1), Vec4::ONE).rect(rect, 0.0, Vec4::ONE).picture(rect, TextureId(1), Vec4::ONE);
+        overlay
+            .picture(rect, TextureId(1), Vec4::ONE)
+            .rect(rect, 0.0, Vec4::ONE)
+            .picture(rect, TextureId(1), Vec4::ONE);
         overlay.picture(rect, TextureId(2), Vec4::ONE);
         assert_eq!(overlay.pictures, vec![(0, TextureId(1)), (3, TextureId(2))]);
     }

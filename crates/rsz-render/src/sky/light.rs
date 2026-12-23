@@ -37,11 +37,17 @@ const BANDS: [f32; 9] = [1.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 0.25, 0.25, 0.25,
 const SHADE_GREYNESS: f32 = 0.4;
 /// Average radiance of the clear sky, log10, by the elevation of the sun: every 2 degrees from -20 to 20.
 const AVERAGE: [f32; 21] = [
-    -10.27, -9.69, -8.84, -7.93, -6.91, -6.13, -5.18, -4.45, -3.55, -2.92, -2.39, -2.10, -1.93, -1.83, -1.76, -1.71,
-    -1.68, -1.66, -1.64, -1.62, -1.60,
+    -10.27, -9.69, -8.84, -7.93, -6.91, -6.13, -5.18, -4.45, -3.55, -2.92, -2.39, -2.10, -1.93, -1.83, -1.76,
+    -1.71, -1.68, -1.66, -1.64, -1.62, -1.60,
 ];
 /// The same, above 20 degrees.
-const AVERAGE_HIGH: [(f32, f32); 5] = [(20.0, -1.60), (30.0, -1.55), (45.0, -1.51), (60.0, -1.49), (90.0, -1.47)];
+const AVERAGE_HIGH: [(f32, f32); 5] = [
+    (20.0, -1.60),
+    (30.0, -1.55),
+    (45.0, -1.51),
+    (60.0, -1.49),
+    (90.0, -1.47),
+];
 
 /// Number of colours of the horizon around the sky, from the sun to the side away from it.
 pub const HORIZON_SAMPLES: usize = 16;
@@ -119,7 +125,8 @@ impl SkyLight {
 
         let moon = &bodies.moon;
         let moon_up = smoothstep(-3.0, 3.0, moon.elevation);
-        let moon_radiance = average_radiance(moon.elevation.max(0.0)) * MOON_TO_SUN * moon.brightness * moon_up;
+        let moon_radiance =
+            average_radiance(moon.elevation.max(0.0)) * MOON_TO_SUN * moon.brightness * moon_up;
         let total = luminance(clear.average * white) + moon_radiance + NIGHT_RADIANCE;
         let sky_brightness = SKY_SCALE * drawn_brightness(total);
         let sky_scale = sky_brightness / total;
@@ -131,8 +138,10 @@ impl SkyLight {
         let ambient_scale = AMBIENT_SCALE * gain * share;
         let night = NIGHT_SKY * NIGHT_RADIANCE + MOON_SKY * moon_radiance;
         let shade_greyness = greyness.max(SHADE_GREYNESS);
-        let ambient =
-            desaturate((clear.harmonics[0] * harmonics(Vec3::Y)[0] * white + night) * ambient_scale, shade_greyness);
+        let ambient = desaturate(
+            (clear.harmonics[0] * harmonics(Vec3::Y)[0] * white + night) * ambient_scale,
+            shade_greyness,
+        );
         let evenness = 1.0 - 0.75 * covered;
         let mut directional = [Vec3::ZERO; 9];
         for (index, target) in directional.iter_mut().enumerate().skip(1) {
@@ -206,9 +215,18 @@ fn night_sky(direction: Vec3, moon: Vec3, night: Vec3, moonlit: f32) -> Vec3 {
     glow + MOON_SKY * (moonlit * (shape + aureole))
 }
 
+/// The exposure when it doesn't follow the picture: from the light which falls on level ground.
+pub(crate) fn fixed_exposure(light: &SkyLight, sun: f32, sky: f32) -> f32 {
+    let luminance = |colour: Vec3| colour.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+    let ground = luminance(light.ambient) * 0.65 * sky
+        + luminance(light.key_colour) * sun * light.key_direction.y.max(0.0);
+    // the land gives back about a quarter, with the sky the picture is about as bright as a half of that light
+    (0.3 / (0.45 * ground).max(1e-4)).clamp(0.5, 1.5)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::atmosphere::{Air, AirTables, Aerosol};
+    use super::super::atmosphere::{Aerosol, Air, AirTables};
     use super::super::bodies::{Moment, Place};
     use super::*;
 
@@ -227,7 +245,12 @@ mod tests {
     }
 
     fn june(hours: f64) -> Moment {
-        Moment { year: 2024, month: 6, day: 21, hours }
+        Moment {
+            year: 2024,
+            month: 6,
+            day: 21,
+            hours,
+        }
     }
 
     #[test]
@@ -236,15 +259,35 @@ mod tests {
         assert!(!noon.moonlit);
         assert!(noon.luminance > 1.0, "{}", noon.luminance);
         // the scales were chosen for these: a sun of about 1.2 and a sky of 0.5 to 1.2 of ambient light
-        assert!((0.8..1.6).contains(&luminance(noon.key_colour)), "{}", noon.key_colour);
+        assert!(
+            (0.8..1.6).contains(&luminance(noon.key_colour)),
+            "{}",
+            noon.key_colour
+        );
         assert!((0.3..1.5).contains(&luminance(noon.ambient)), "{}", noon.ambient);
-        assert!(noon.key_colour.x < 1.25 * noon.key_colour.z, "white: {}", noon.key_colour);
-        assert!(noon.ambient.z > noon.ambient.x, "the shade is blue: {}", noon.ambient);
+        assert!(
+            noon.key_colour.x < 1.25 * noon.key_colour.z,
+            "white: {}",
+            noon.key_colour
+        );
+        assert!(
+            noon.ambient.z > noon.ambient.x,
+            "the shade is blue: {}",
+            noon.ambient
+        );
     }
 
     #[test]
     fn lamps_are_needed_at_night_and_not_by_day() {
-        let night = light(Moment { year: 2024, month: 12, day: 1, hours: 23.0 }, 0.3);
+        let night = light(
+            Moment {
+                year: 2024,
+                month: 12,
+                day: 1,
+                hours: 23.0,
+            },
+            0.3,
+        );
         assert!(night.luminance < 0.3, "{}", night.luminance);
         assert!(luminance(night.ambient) < 0.1, "{}", night.ambient);
         assert!(night.horizon.iter().all(|colour| luminance(*colour) < 0.1));
@@ -252,11 +295,31 @@ mod tests {
 
     #[test]
     fn a_full_moon_is_the_key_light_of_its_night() {
-        let night = light(Moment { year: 2024, month: 1, day: 25, hours: 23.0 }, 0.0);
+        let night = light(
+            Moment {
+                year: 2024,
+                month: 1,
+                day: 25,
+                hours: 23.0,
+            },
+            0.0,
+        );
         assert!(night.moonlit);
         assert!(night.key_direction.y > 0.5);
-        assert!((0.02..0.4).contains(&luminance(night.key_colour)), "{}", night.key_colour);
-        let new = light(Moment { year: 2024, month: 1, day: 11, hours: 23.0 }, 0.0);
+        assert!(
+            (0.02..0.4).contains(&luminance(night.key_colour)),
+            "{}",
+            night.key_colour
+        );
+        let new = light(
+            Moment {
+                year: 2024,
+                month: 1,
+                day: 11,
+                hours: 23.0,
+            },
+            0.0,
+        );
         assert!(!new.moonlit);
         assert_eq!(new.key_colour, Vec3::ZERO);
     }
@@ -266,7 +329,11 @@ mod tests {
         let (clear, covered) = (light(june(10.7), 0.0), light(june(10.7), 1.0));
         assert!(luminance(covered.key_colour) < 0.1 * luminance(clear.key_colour));
         let spread = covered.ambient.max_element() - covered.ambient.min_element();
-        assert!(spread < 0.1 * covered.ambient.max_element(), "{}", covered.ambient);
+        assert!(
+            spread < 0.1 * covered.ambient.max_element(),
+            "{}",
+            covered.ambient
+        );
         assert!(luminance(light(june(10.7), 2.0).ambient) < luminance(covered.ambient));
     }
 

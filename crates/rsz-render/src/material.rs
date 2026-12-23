@@ -32,8 +32,14 @@ pub enum Role {
 
 impl Role {
     /// All of them, in order.
-    pub const ALL: [Role; TEXTURES] =
-        [Role::Diffuse, Role::Normal, Role::Gloss, Role::Detail, Role::Extra, Role::Mask];
+    pub const ALL: [Role; TEXTURES] = [
+        Role::Diffuse,
+        Role::Normal,
+        Role::Gloss,
+        Role::Detail,
+        Role::Extra,
+        Role::Mask,
+    ];
 
     /// Whether the numbers in the texture are colours to be seen, and not numbers.
     pub fn is_colour(self) -> bool {
@@ -166,19 +172,31 @@ impl Shader {
             (4, "coatmap", Role::Mask),
             (4, "detailnormalmap", Role::Detail),
         ];
-        let glass: &[_] =
-            &[DIFFUSE, (1, "raindropsatlas", Role::Extra), (2, "wipermask", Role::Mask), (3, "normalmap", Role::Normal)];
+        let glass: &[_] = &[
+            DIFFUSE,
+            (1, "raindropsatlas", Role::Extra),
+            (2, "wipermask", Role::Mask),
+            (3, "normalmap", Role::Normal),
+        ];
         let (features, reflection, textures) = match name {
             "colored" => (F::COLOURED, 0.0, plain),
             "default" | "default_0" | "default_1" => (F::MATTE, 0.0, plain),
-            "default_2" | "reflmap" | "reflectionmap" => {
-                (F::REFLECTION, 1.0, &[DIFFUSE, (1, "reflmap", Role::Extra)] as &[_])
-            }
-            "reflmap_specgloss" => {
-                (F::REFLECTION | F::GLOSS, 1.0, &[DIFFUSE, (1, "reflmap", Role::Extra), GLOSS] as &[_])
-            }
+            "default_2" | "reflmap" | "reflectionmap" => (
+                F::REFLECTION,
+                1.0,
+                &[DIFFUSE, (1, "reflmap", Role::Extra)] as &[_],
+            ),
+            "reflmap_specgloss" => (
+                F::REFLECTION | F::GLOSS,
+                1.0,
+                &[DIFFUSE, (1, "reflmap", Role::Extra), GLOSS] as &[_],
+            ),
             "default_specgloss" => (F::GLOSS, 0.0, &[DIFFUSE, (1, "specgloss", Role::Gloss)] as &[_]),
-            "default_detail" => (F::DETAIL, 0.0, &[DIFFUSE, (1, "detailnormalmap", Role::Detail)] as &[_]),
+            "default_detail" => (
+                F::DETAIL,
+                0.0,
+                &[DIFFUSE, (1, "detailnormalmap", Role::Detail)] as &[_],
+            ),
             "leaves" => (F::LEAVES | F::MATTE, 0.0, plain),
             "normalmap" | "default_3" => (F::NORMAL, 1.0, normal),
             "normalmap_specgloss" => (F::NORMAL | F::GLOSS, 1.0, gloss),
@@ -186,12 +204,19 @@ impl Shader {
             "detail_normalmap_specgloss" => (
                 F::NORMAL | F::DETAIL | F::GLOSS,
                 1.0,
-                &[DIFFUSE, NORMAL, (2, "detailnormalmap", Role::Detail), (3, "specgloss", Role::Gloss)] as &[_],
+                &[
+                    DIFFUSE,
+                    NORMAL,
+                    (2, "detailnormalmap", Role::Detail),
+                    (3, "specgloss", Role::Gloss),
+                ] as &[_],
             ),
             "parallax" => (F::NORMAL | F::PARALLAX, 1.0, normal),
             "parallax_specgloss" => (F::NORMAL | F::PARALLAX | F::GLOSS, 1.0, gloss),
             "detail_parallax" => (F::NORMAL | F::PARALLAX | F::DETAIL, 1.0, detail),
-            "detail_parallax_specgloss" => (F::NORMAL | F::PARALLAX | F::DETAIL | F::GLOSS, 1.0, detail_gloss),
+            "detail_parallax_specgloss" => {
+                (F::NORMAL | F::PARALLAX | F::DETAIL | F::GLOSS, 1.0, detail_gloss)
+            }
             "sunlessnormalmap" => (F::NORMAL | F::SUNLESS, 0.0, normal),
             "sunlessnormalmap_specgloss" => (F::NORMAL | F::SUNLESS | F::GLOSS, 0.0, gloss),
             "shadowlessnormalmap" => (F::NORMAL | F::SHADOWLESS, 0.0, normal),
@@ -203,7 +228,11 @@ impl Shader {
             "water" | "water_specgloss" => (
                 F::NORMAL | F::WATER,
                 1.0,
-                &[(0u8, "normalmap", Role::Normal), (1, "dudvmap", Role::Extra), (2, "diffuse", Role::Diffuse)] as &[_],
+                &[
+                    (0u8, "normalmap", Role::Normal),
+                    (1, "dudvmap", Role::Extra),
+                    (2, "diffuse", Role::Diffuse),
+                ] as &[_],
             ),
             "rain_windscreen" | "snow_windscreen" | "bugs_windscreen" => (F::WIPED, 1.0, glass),
             "vat" => (
@@ -218,7 +247,11 @@ impl Shader {
             ),
             _ => return None,
         };
-        Some(Self { features, reflection, textures })
+        Some(Self {
+            features,
+            reflection,
+            textures,
+        })
     }
 }
 
@@ -230,7 +263,11 @@ pub struct UnknownShader(pub String);
 impl MaterialDesc {
     /// A plain texture.
     pub fn of_texture(texture: TextureId) -> Self {
-        Self { features: Features::MATTE, ..Self::default() }.with(Role::Diffuse, texture)
+        Self {
+            features: Features::MATTE,
+            ..Self::default()
+        }
+        .with(Role::Diffuse, texture)
     }
 
     /// The same with another texture.
@@ -265,12 +302,15 @@ impl MaterialDesc {
             ..Self::default()
         };
         for binding in &material.textures {
-            let role = shader.textures.iter().find(|(number, slot, _)| match &binding.slot {
-                Slot::Number(given) => given == number,
-                Slot::Named(given) => {
-                    given.eq_ignore_ascii_case(slot) || (given == "normals" && *slot == "normalmap")
-                }
-            });
+            let role = shader
+                .textures
+                .iter()
+                .find(|(number, slot, _)| match &binding.slot {
+                    Slot::Number(given) => given == number,
+                    Slot::Named(given) => {
+                        given.eq_ignore_ascii_case(slot) || (given == "normals" && *slot == "normalmap")
+                    }
+                });
             if let Some(&(_, _, role)) = role {
                 desc.textures[role as usize] = texture(material.texture_name(binding, variant), role);
             }
@@ -335,7 +375,9 @@ impl MaterialDesc {
                 "detail_height_scale" => self.relief.y = value.x,
                 "height_scale" => self.relief.z = value.x,
                 "height_offset" => self.relief.w = value.x,
-                "wave_strength" | "raindrop_grid_size" | "vat_speed" | "roughness" => self.special.x = value.x,
+                "wave_strength" | "raindrop_grid_size" | "vat_speed" | "roughness" => {
+                    self.special.x = value.x
+                }
                 "wave_speed" | "emission" | "vat_random" => self.special.y = value.x,
                 "coat" => self.special.z = value.x,
                 "coat_roughness" => self.special.w = value.x,
@@ -367,7 +409,10 @@ mod tests {
                     names: vec![(*name).to_owned()],
                 })
                 .collect(),
-            params: params.iter().map(|(name, value)| (Slot::Named((*name).to_owned()), *value)).collect(),
+            params: params
+                .iter()
+                .map(|(name, value)| (Slot::Named((*name).to_owned()), *value))
+                .collect(),
             shader: shader.map(str::to_owned),
             ..Material::default()
         }
@@ -392,7 +437,11 @@ mod tests {
 
     #[test]
     fn numbered_textures_go_where_the_shader_has_them() {
-        let (_, asked) = read(&material(Some("detail_parallax_specgloss"), &["d", "n", "s", "dn"], &[]));
+        let (_, asked) = read(&material(
+            Some("detail_parallax_specgloss"),
+            &["d", "n", "s", "dn"],
+            &[],
+        ));
         let roles: Vec<_> = asked.iter().map(|(_, role)| *role).collect();
         assert_eq!(roles, [Role::Diffuse, Role::Normal, Role::Gloss, Role::Detail]);
         let (_, asked) = read(&material(Some("detail_parallax"), &["d", "n", "dn"], &[]));
@@ -415,7 +464,11 @@ mod tests {
             ],
         ));
         assert_eq!((desc.relief.z, desc.relief.w), (0.05, 0.01));
-        assert_eq!(desc.specular, Some(0.6), "a colour is as strong as its brightest channel");
+        assert_eq!(
+            desc.specular,
+            Some(0.6),
+            "a colour is as strong as its brightest channel"
+        );
         assert_eq!((desc.glossiness, desc.reflection), (100.0, 0.3));
         assert_eq!(desc.diffuse, None, "left to the submodel");
     }

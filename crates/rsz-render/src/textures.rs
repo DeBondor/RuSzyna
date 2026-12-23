@@ -51,13 +51,27 @@ impl PreparedTexture {
         }
         let holes = !texture.passes_alpha_test();
         let translucent = texture.info().has_alpha;
-        let texture = texture.for_gpu(GpuCaps { compressed, unaligned: false }, colour)?;
-        Ok(Self { texture, holes, translucent })
+        let texture = texture.for_gpu(
+            GpuCaps {
+                compressed,
+                unaligned: false,
+            },
+            colour,
+        )?;
+        Ok(Self {
+            texture,
+            holes,
+            translucent,
+        })
     }
 
     /// A picture of one colour, for what is made in code.
     pub fn plain(rgba: [u8; 4]) -> Self {
-        Self::of_rgba(1, 1, rgba.to_vec()).unwrap_or_else(|| Self { texture: Texture::stub(), holes: false, translucent: false })
+        Self::of_rgba(1, 1, rgba.to_vec()).unwrap_or_else(|| Self {
+            texture: Texture::stub(),
+            holes: false,
+            translucent: false,
+        })
     }
 
     /// A picture made in code, the bottom row first. `None` when the number of bytes is wrong.
@@ -65,7 +79,11 @@ impl PreparedTexture {
         let translucent = rgba.chunks_exact(4).any(|texel| texel[3] < 255);
         let texture = Texture::from_rgba8(width, height, rgba, ColorSpace::Srgb).ok()?;
         let holes = !texture.passes_alpha_test();
-        Some(Self { texture, holes, translucent })
+        Some(Self {
+            texture,
+            holes,
+            translucent,
+        })
     }
 }
 
@@ -76,7 +94,12 @@ enum State {
     #[default]
     Absent,
     /// The levels from `next` down to 0 are still to be sent; of `next` the first `row` rows are there.
-    Arriving { source: Arc<Texture>, skipped: u32, next: u32, row: u32 },
+    Arriving {
+        source: Arc<Texture>,
+        skipped: u32,
+        next: u32,
+        row: u32,
+    },
     /// All of it is there.
     Whole,
     /// It can't be had.
@@ -151,7 +174,11 @@ fn slot(name: Arc<str>, colour: ColorSpace, traits: Traits) -> Slot {
 impl Textures {
     /// The texture of a name. The same file read as colours and as numbers is two textures.
     pub fn named(&mut self, name: &str, role: Role) -> TextureId {
-        let colour = if role.is_colour() { ColorSpace::Srgb } else { ColorSpace::Linear };
+        let colour = if role.is_colour() {
+            ColorSpace::Srgb
+        } else {
+            ColorSpace::Linear
+        };
         // "a.dds", "A" and "a:st" are the same file; how it repeats is a part of its name
         let traits = TextureName::parse(name).map_or_else(Traits::default, |parsed| parsed.traits);
         let key: Arc<str> = name.into();
@@ -179,7 +206,11 @@ impl Textures {
     /// The texture is used by a picture.
     pub fn see(&mut self, id: TextureId, frame: u64, distance: f32) {
         if let Some(slot) = self.slots.get_mut(id.index()) {
-            slot.distance = if slot.seen == frame { slot.distance.min(distance) } else { distance };
+            slot.distance = if slot.seen == frame {
+                slot.distance.min(distance)
+            } else {
+                distance
+            };
             slot.seen = frame;
         }
     }
@@ -198,26 +229,37 @@ impl Textures {
 
     /// The texels of a texture.
     pub fn supply(&mut self, id: TextureId, prepared: PreparedTexture) {
-        let Some(slot) = self.slots.get_mut(id.index()) else { return };
+        let Some(slot) = self.slots.get_mut(id.index()) else {
+            return;
+        };
         if matches!(slot.state, State::Canvas) {
             return;
         }
         Self::drop_card_copy(slot, &mut self.bytes);
         self.arriving.retain(|other| *other != id);
         slot.asked = true;
-        let PreparedTexture { texture: source, holes, translucent } = prepared;
+        let PreparedTexture {
+            texture: source,
+            holes,
+            translucent,
+        } = prepared;
         let info = *source.info();
         slot.has_alpha = translucent;
         slot.holes = holes;
         // compressed levels can only begin where the size is a whole number of blocks
         let side = info.format.block_side();
         let fits = |level: u32| {
-            (info.width >> level).max(1).is_multiple_of(side) && (info.height >> level).max(1).is_multiple_of(side)
+            (info.width >> level).max(1).is_multiple_of(side)
+                && (info.height >> level).max(1).is_multiple_of(side)
         };
         let large = info.width.max(info.height) > SHRINKABLE;
-        let skipped = u32::from(self.tight && large && info.levels > 1 && fits(1));
-        slot.state =
-            State::Arriving { source: Arc::new(source), skipped, next: info.levels - 1 - skipped, row: 0 };
+        let skipped = u32::from(self.tight && large && !slot.traits.raw && info.levels > 1 && fits(1));
+        slot.state = State::Arriving {
+            source: Arc::new(source),
+            skipped,
+            next: info.levels - 1 - skipped,
+            row: 0,
+        };
         slot.generation += 1;
         self.arriving.push(id);
     }
@@ -239,7 +281,11 @@ impl Textures {
         let (width, height) = (width.clamp(1, most), height.clamp(1, most));
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("canvas"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: width.max(height).ilog2() + 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -249,7 +295,15 @@ impl Textures {
                 | wgpu::TextureUsages::COPY_DST,
             ..crate::targets::TEXTURE
         });
-        let mut slot = slot("canvas".into(), ColorSpace::Srgb, Traits { clamp_u: true, clamp_v: true, ..Traits::default() });
+        let mut slot = slot(
+            "canvas".into(),
+            ColorSpace::Srgb,
+            Traits {
+                clamp_u: true,
+                clamp_v: true,
+                ..Traits::default()
+            },
+        );
         slot.view = Some(texture.create_view(&wgpu::TextureViewDescriptor::default()));
         slot.bytes = u64::from(width) * u64::from(height) * 16 / 3;
         slot.texture = Some(texture);
@@ -263,12 +317,16 @@ impl Textures {
 
     /// The texture of a canvas.
     pub fn canvas_of(&self, id: TextureId) -> Option<&wgpu::Texture> {
-        self.get(id).filter(|slot| matches!(slot.state, State::Canvas)).and_then(|slot| slot.texture.as_ref())
+        self.get(id)
+            .filter(|slot| matches!(slot.state, State::Canvas))
+            .and_then(|slot| slot.texture.as_ref())
     }
 
     /// Puts texels into a canvas, the top row first.
     pub fn paint(&mut self, gpu: &Gpu, id: TextureId, rgba: &[u8]) -> bool {
-        let Some(texture) = self.canvas_of(id) else { return false };
+        let Some(texture) = self.canvas_of(id) else {
+            return false;
+        };
         let (width, height) = (texture.width(), texture.height());
         let row = width as usize * 4;
         if rgba.len() != row * height as usize {
@@ -278,8 +336,16 @@ impl Textures {
         gpu.queue.write_texture(
             texture.as_image_copy(),
             &turned,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row as u32), rows_per_image: None },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row as u32),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
         );
         self.stale.push(id);
         true
@@ -291,7 +357,8 @@ impl Textures {
             return 0;
         }
         let slots = &self.slots;
-        self.arriving.sort_by(|a, b| slots[a.index()].distance.total_cmp(&slots[b.index()].distance));
+        self.arriving
+            .sort_by(|a, b| slots[a.index()].distance.total_cmp(&slots[b.index()].distance));
         let mut left = budget as usize;
         let arriving = std::mem::take(&mut self.arriving);
         for small in [true, false] {
@@ -300,8 +367,10 @@ impl Textures {
                 while left > 0 && Self::step(gpu, slot, small, &mut left, &mut self.bytes) {}
             }
         }
-        self.arriving =
-            arriving.into_iter().filter(|id| matches!(self.slots[id.index()].state, State::Arriving { .. })).collect();
+        self.arriving = arriving
+            .into_iter()
+            .filter(|id| matches!(self.slots[id.index()].state, State::Arriving { .. }))
+            .collect();
         budget - left as u64
     }
 
@@ -312,7 +381,15 @@ impl Textures {
 
     /// Sends the next level of a texture or a part of it. False: there is nothing more to do for it now.
     fn step(gpu: &Gpu, slot: &mut Slot, small: bool, left: &mut usize, total: &mut u64) -> bool {
-        let State::Arriving { source, skipped, next, row } = &mut slot.state else { return false };
+        let State::Arriving {
+            source,
+            skipped,
+            next,
+            row,
+        } = &mut slot.state
+        else {
+            return false;
+        };
         let skipped = *skipped;
         let Some(level) = source.level(0, *next + skipped) else {
             slot.state = State::Failed;
@@ -358,11 +435,19 @@ impl Textures {
             wgpu::TexelCopyTextureInfo {
                 texture,
                 mip_level: *next,
-                origin: wgpu::Origin3d { x: 0, y: *row * side, z: 0 },
+                origin: wgpu::Origin3d {
+                    x: 0,
+                    y: *row * side,
+                    z: 0,
+                },
                 aspect: wgpu::TextureAspect::All,
             },
             data,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(level.bytes_per_row), rows_per_image: None },
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(level.bytes_per_row),
+                rows_per_image: None,
+            },
             wgpu::Extent3d {
                 width: level.width.next_multiple_of(side),
                 height: if side == 1 { rows } else { rows * side },
@@ -392,7 +477,11 @@ impl Textures {
     pub fn forgotten(&self, frame: u64) -> impl Iterator<Item = (TextureId, u64, u64)> + '_ {
         self.slots.iter().enumerate().filter_map(move |(index, slot)| {
             let there = slot.texture.is_some() && !matches!(slot.state, State::Canvas);
-            (there && slot.seen + FORGOTTEN < frame).then_some((TextureId(index as u32), slot.seen, slot.bytes))
+            (there && slot.seen + FORGOTTEN < frame).then_some((
+                TextureId(index as u32),
+                slot.seen,
+                slot.bytes,
+            ))
         })
     }
 

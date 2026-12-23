@@ -59,6 +59,8 @@ pub(crate) struct MaterialLook {
     /// There are holes in it.
     pub holes: bool,
     pub two_sided: bool,
+    /// Its textures move the corners, so shadows need it too.
+    pub moves: bool,
 }
 
 #[derive(Debug)]
@@ -158,7 +160,7 @@ impl Resources {
         let device = &gpu.device;
         let picture = |binding| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Float { filterable: true },
                 view_dimension: wgpu::TextureViewDimension::D2,
@@ -174,7 +176,7 @@ impl Resources {
         };
         let mut entries = vec![wgpu::BindGroupLayoutEntry {
             binding: 0,
-            visibility: wgpu::ShaderStages::FRAGMENT,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: false,
@@ -194,7 +196,11 @@ impl Resources {
                     &gpu.queue,
                     &wgpu::TextureDescriptor {
                         label: Some(name),
-                        size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                        size: wgpu::Extent3d {
+                            width: 1,
+                            height: 1,
+                            depth_or_array_layers: 1,
+                        },
                         format,
                         usage: wgpu::TextureUsages::TEXTURE_BINDING,
                         ..crate::targets::TEXTURE
@@ -228,8 +234,10 @@ impl Resources {
             frame: 1,
         };
         resources.set_anisotropy(1);
-        resources.plain =
-            resources.material(MaterialDesc { features: Features::COLOURED, ..MaterialDesc::default() });
+        resources.plain = resources.material(MaterialDesc {
+            features: Features::COLOURED,
+            ..MaterialDesc::default()
+        });
         resources
     }
 
@@ -257,7 +265,10 @@ impl Resources {
         if let Some(&id) = self.model_names.get(&name) {
             return id;
         }
-        self.models.push(ModelSlot { name: Arc::clone(&name), ..ModelSlot::default() });
+        self.models.push(ModelSlot {
+            name: Arc::clone(&name),
+            ..ModelSlot::default()
+        });
         let id = ModelId(self.models.len() as u32 - 1);
         self.model_names.insert(name, id);
         id
@@ -268,8 +279,16 @@ impl Resources {
     pub fn take_requests(&mut self) -> Vec<Request> {
         let mut requests: Vec<_> = Vec::new();
         for (id, name, distance) in self.textures.wanted(self.frame) {
-            let colour = self.textures.name(id).map(|(_, colour)| colour).unwrap_or_default();
-            requests.push(Request { wanted: Wanted::Texture(id, colour), name, distance });
+            let colour = self
+                .textures
+                .name(id)
+                .map(|(_, colour)| colour)
+                .unwrap_or_default();
+            requests.push(Request {
+                wanted: Wanted::Texture(id, colour),
+                name,
+                distance,
+            });
         }
         for (index, slot) in self.models.iter_mut().enumerate() {
             let seen = slot.seen > 0 && slot.seen + 1 >= self.frame;
@@ -303,7 +322,9 @@ impl Resources {
 
     /// Gives a model, asked for or not. It is seen once all of it is on the card.
     pub fn supply_model(&mut self, id: ModelId, model: PreparedModel) {
-        let Some(slot) = self.models.get_mut(id.index()) else { return };
+        let Some(slot) = self.models.get_mut(id.index()) else {
+            return;
+        };
         self.model_bytes = self.model_bytes.saturating_sub(slot.bytes);
         self.arriving.retain(|other| *other != id);
         slot.asked = true;
@@ -372,7 +393,10 @@ impl Resources {
 
     /// A ball around a model at rest, if it is known.
     pub fn model_ball(&self, id: ModelId) -> Option<(glam::Vec3, f32)> {
-        self.models.get(id.index()).filter(|slot| slot.known).map(|slot| slot.model.ball())
+        self.models
+            .get(id.index())
+            .filter(|slot| slot.known)
+            .map(|slot| slot.model.ball())
     }
 
     // ---- for the renderer
@@ -385,7 +409,11 @@ impl Resources {
     pub(crate) fn see_model(&mut self, id: ModelId, distance: f32) {
         let frame = self.frame;
         if let Some(slot) = self.models.get_mut(id.index()) {
-            slot.distance = if slot.seen == frame { slot.distance.min(distance) } else { distance };
+            slot.distance = if slot.seen == frame {
+                slot.distance.min(distance)
+            } else {
+                distance
+            };
             slot.seen = frame;
         }
     }
@@ -393,7 +421,9 @@ impl Resources {
     /// The material is needed by this frame.
     pub(crate) fn see_material(&mut self, id: MaterialId, distance: f32) -> MaterialLook {
         let frame = self.frame;
-        let Some(slot) = self.materials.get_mut(id.index()) else { return MaterialLook::default() };
+        let Some(slot) = self.materials.get_mut(id.index()) else {
+            return MaterialLook::default();
+        };
         for texture in slot.desc.textures.into_iter().flatten() {
             self.textures.see(texture, frame, distance);
         }
@@ -404,7 +434,10 @@ impl Resources {
                 self.bind(id);
             }
         }
-        self.materials.get(id.index()).map(|slot| slot.look).unwrap_or_default()
+        self.materials
+            .get(id.index())
+            .map(|slot| slot.look)
+            .unwrap_or_default()
     }
 
     /// The material of a screen with a texture.
@@ -412,7 +445,10 @@ impl Resources {
         if let Some(&material) = self.screens.get(&texture) {
             return material;
         }
-        let desc = MaterialDesc { opacity: Some(0.004), ..MaterialDesc::of_texture(texture) };
+        let desc = MaterialDesc {
+            opacity: Some(0.004),
+            ..MaterialDesc::of_texture(texture)
+        };
         let material = self.material(desc);
         self.screens.insert(texture, material);
         material
@@ -423,17 +459,23 @@ impl Resources {
         let index = id.index();
         let page = index as u32 / PAGE;
         while self.pages.len() <= page as usize {
-            self.pages.push(self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("materials"),
-                size: u64::from(PAGE) * SLOT,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }));
+            self.pages
+                .push(self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("materials"),
+                    size: u64::from(PAGE) * SLOT,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
         }
         let slot = &mut self.materials[index];
-        let textures = slot.desc.textures.map(|texture| texture.and_then(|id| self.textures.get(id)));
-        let generations =
-            (textures.map(|texture| texture.map_or(0, |texture| texture.generation + 1)), self.sampler_generation);
+        let textures = slot
+            .desc
+            .textures
+            .map(|texture| texture.and_then(|id| self.textures.get(id)));
+        let generations = (
+            textures.map(|texture| texture.map_or(0, |texture| texture.generation + 1)),
+            self.sampler_generation,
+        );
         if slot.generations == Some(generations) && slot.group.is_some() {
             return;
         }
@@ -449,7 +491,12 @@ impl Resources {
             (Features::REFLECTION, Role::Extra),
         ] {
             if features.has(feature) && textures[role as usize].is_none_or(|texture| texture.failed()) {
-                features.0 &= !(feature.0 | if feature == Features::NORMAL { Features::PARALLAX.0 } else { 0 });
+                features.0 &= !(feature.0
+                    | if feature == Features::NORMAL {
+                        Features::PARALLAX.0
+                    } else {
+                        0
+                    });
             }
         }
         let data = MaterialData {
@@ -462,7 +509,9 @@ impl Resources {
             glossiness: desc.glossiness,
             unused: [0.0; 3],
         };
-        self.gpu.queue.write_buffer(&self.pages[page as usize], offset, bytemuck::bytes_of(&data));
+        self.gpu
+            .queue
+            .write_buffer(&self.pages[page as usize], offset, bytemuck::bytes_of(&data));
 
         let view = |role: Role| {
             let texture = textures[role as usize];
@@ -489,8 +538,14 @@ impl Resources {
             binding: role as u32 + 1,
             resource: wgpu::BindingResource::TextureView(view(role)),
         }));
-        entries.push(wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::Sampler(sampler) });
-        entries.push(wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::Sampler(&self.samplers[0]) });
+        entries.push(wgpu::BindGroupEntry {
+            binding: 7,
+            resource: wgpu::BindingResource::Sampler(sampler),
+        });
+        entries.push(wgpu::BindGroupEntry {
+            binding: 8,
+            resource: wgpu::BindingResource::Sampler(&self.samplers[0]),
+        });
         slot.group = Some(self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("material"),
             layout: &self.layout,
@@ -508,7 +563,11 @@ impl Resources {
         self.samplers = (0..4)
             .map(|index| {
                 let mode = |clamp: bool| {
-                    if clamp { wgpu::AddressMode::ClampToEdge } else { wgpu::AddressMode::Repeat }
+                    if clamp {
+                        wgpu::AddressMode::ClampToEdge
+                    } else {
+                        wgpu::AddressMode::Repeat
+                    }
                 };
                 self.gpu.device.create_sampler(&wgpu::SamplerDescriptor {
                     label: Some("surface"),
@@ -532,7 +591,9 @@ impl Resources {
         // without its triangles nothing is seen of a thing, so they go first, but not with all of the budget
         let mut for_models = left * 2 / 3;
         self.arriving.sort_by(|a, b| {
-            self.models[a.index()].distance.total_cmp(&self.models[b.index()].distance)
+            self.models[a.index()]
+                .distance
+                .total_cmp(&self.models[b.index()].distance)
         });
         let arriving = std::mem::take(&mut self.arriving);
         for id in arriving {
@@ -554,12 +615,19 @@ impl Resources {
     fn make_room(&mut self, budget: u64) {
         let held = self.textures.bytes + self.model_bytes;
         // with a gap between the two, so that it doesn't switch back and forth
-        self.textures.tight = if self.textures.tight { held * 10 > budget * 8 } else { held > budget };
+        self.textures.tight = if self.textures.tight {
+            held * 10 > budget * 8
+        } else {
+            held > budget
+        };
         if held <= budget {
             return;
         }
         let mut over = held - budget;
-        let textures = self.textures.forgotten(self.frame).map(|(id, seen, bytes)| (seen, bytes, Ok(id)));
+        let textures = self
+            .textures
+            .forgotten(self.frame)
+            .map(|(id, seen, bytes)| (seen, bytes, Ok(id)));
         let models = self.models.iter().enumerate().filter_map(|(index, slot)| {
             let there = slot.bytes > 0 && slot.seen + FORGOTTEN < self.frame;
             there.then_some((slot.seen, slot.bytes, Err(ModelId(index as u32))))
@@ -590,16 +658,22 @@ impl Resources {
 
 /// Sends a part of a model, at most `budget` bytes. Returns how many were sent.
 fn send(gpu: &Gpu, slot: &mut ModelSlot, budget: u64) -> u64 {
-    let ModelState::Arriving(buffers, done) = &mut slot.state else { return 0 };
+    let ModelState::Arriving(buffers, done) = &mut slot.state else {
+        return 0;
+    };
     let mut sent = 0;
     let vertices: &[u8] = bytemuck::cast_slice(&slot.model.vertices);
     let indices: &[u8] = bytemuck::cast_slice(&slot.model.indices);
     let budget = (budget & !3).max(4);
-    for (bytes, buffer, start) in [(vertices, &buffers.vertices, 0), (indices, &buffers.indices, vertices.len() as u64)] {
+    for (bytes, buffer, start) in [
+        (vertices, &buffers.vertices, 0),
+        (indices, &buffers.indices, vertices.len() as u64),
+    ] {
         let from = done.saturating_sub(start).min(bytes.len() as u64);
         let count = (bytes.len() as u64 - from).min(budget - sent);
         if count > 0 && *done >= start {
-            gpu.queue.write_buffer(buffer, from, &bytes[from as usize..(from + count) as usize]);
+            gpu.queue
+                .write_buffer(buffer, from, &bytes[from as usize..(from + count) as usize]);
             *done += count;
             sent += count;
         }
@@ -623,9 +697,16 @@ fn thresholds(desc: &MaterialDesc, translucent: bool) -> (f32, f32) {
 
 fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
     let two_sided = desc.features.has(Features::TWO_SIDED);
+    let moves = desc.features.has(Features::VERTEX_ANIMATION);
     let texture = desc.textures[Role::Diffuse as usize].and_then(|id| textures.get(id));
     if desc.features.has(Features::COLOURED) && texture.is_none() {
-        return MaterialLook { ready: true, translucent: false, holes: false, two_sided };
+        return MaterialLook {
+            ready: true,
+            translucent: false,
+            holes: false,
+            two_sided,
+            moves,
+        };
     }
     let has_alpha = texture.is_some_and(|texture| texture.has_alpha);
     let wiped = desc.features.has(Features::WIPED);
@@ -637,6 +718,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
         translucent: opacity == 0.0 || wiped || water,
         holes: opacity > 0.0 && texture.is_none_or(|texture| texture.holes),
         two_sided,
+        moves,
     }
 }
 
@@ -647,8 +729,14 @@ mod tests {
     #[test]
     fn the_opacity_decides_how_a_surface_is_drawn() {
         let textures = Textures::default();
-        let glass = MaterialDesc { opacity: Some(0.0), ..MaterialDesc::default() };
-        let fence = MaterialDesc { opacity: Some(0.4), ..MaterialDesc::default() };
+        let glass = MaterialDesc {
+            opacity: Some(0.0),
+            ..MaterialDesc::default()
+        };
+        let fence = MaterialDesc {
+            opacity: Some(0.4),
+            ..MaterialDesc::default()
+        };
         assert!(look_of(&glass, &textures).translucent);
         let look = look_of(&fence, &textures);
         assert!(!look.translucent && look.holes && look.ready, "{look:?}");

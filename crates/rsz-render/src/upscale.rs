@@ -76,7 +76,10 @@ pub(crate) fn fill(
             view: target,
             depth_slice: None,
             resolve_target: None,
-            ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+            ops: wgpu::Operations {
+                load,
+                store: wgpu::StoreOp::Store,
+            },
         })],
         ..wgpu::RenderPassDescriptor::default()
     });
@@ -106,7 +109,10 @@ impl Filter {
         let device = &gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("filter"),
-            entries: &[picture_entry(0, SMOOTH), sampler_entry(1, wgpu::SamplerBindingType::Filtering)],
+            entries: &[
+                picture_entry(0, SMOOTH),
+                sampler_entry(1, wgpu::SamplerBindingType::Filtering),
+            ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("filter"),
@@ -123,11 +129,30 @@ impl Filter {
             &[],
             false,
         );
-        Self { layout, sampler: smooth(device), module, pipeline_layout, copy }
+        Self {
+            layout,
+            sampler: smooth(device),
+            module,
+            pipeline_layout,
+            copy,
+        }
     }
 
-    pub fn pipeline(&self, gpu: &Gpu, fragment: &str, target: wgpu::ColorTargetState) -> wgpu::RenderPipeline {
-        whole(&gpu.device, &self.pipeline_layout, &self.module, ("vs_whole", fragment), &[Some(target)], &[], false)
+    pub fn pipeline(
+        &self,
+        gpu: &Gpu,
+        fragment: &str,
+        target: wgpu::ColorTargetState,
+    ) -> wgpu::RenderPipeline {
+        whole(
+            &gpu.device,
+            &self.pipeline_layout,
+            &self.module,
+            ("vs_whole", fragment),
+            &[Some(target)],
+            &[],
+            false,
+        )
     }
 
     pub fn group(&self, gpu: &Gpu, source: &wgpu::TextureView) -> wgpu::BindGroup {
@@ -135,8 +160,14 @@ impl Filter {
             label: Some("filter"),
             layout: &self.layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(source) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(source),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
             ],
         })
     }
@@ -154,7 +185,9 @@ pub(crate) fn smooth(device: &wgpu::Device) -> wgpu::Sampler {
 impl PlainScale {
     /// It keeps no history.
     pub fn new(gpu: &Gpu) -> Self {
-        Self { filter: Filter::new(gpu) }
+        Self {
+            filter: Filter::new(gpu),
+        }
     }
 }
 
@@ -175,7 +208,13 @@ impl Upscaler for PlainScale {
         output: &wgpu::TextureView,
     ) {
         let group = self.filter.group(gpu, inputs.colour);
-        fill(encoder, &self.filter.copy, &group, output, wgpu::LoadOp::Clear(wgpu::Color::BLACK));
+        fill(
+            encoder,
+            &self.filter.copy,
+            &group,
+            output,
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+        );
     }
 }
 
@@ -223,7 +262,15 @@ impl TemporalAa {
         });
         let module = module(device, "temporal", shaders::TEMPORAL);
         let names = ("vs_whole", "fs_temporal");
-        let pipeline = whole(device, &pipeline_layout, &module, names, &[Some(COLOUR.into())], &[], false);
+        let pipeline = whole(
+            device,
+            &pipeline_layout,
+            &module,
+            names,
+            &[Some(COLOUR.into())],
+            &[],
+            false,
+        );
         Self {
             layout,
             pipeline,
@@ -268,7 +315,11 @@ impl Upscaler for TemporalAa {
         let to = 1 - from;
         let sizes = [inputs.drawn.0, inputs.drawn.1, inputs.shown.0, inputs.shown.1].map(|side| side as f32);
         let known = if self.last.is_some() { 1.0 } else { 0.0 };
-        let way = WayBack { back: inputs.back, sizes, more: [inputs.jitter.x, inputs.jitter.y, known, inputs.near] };
+        let way = WayBack {
+            back: inputs.back,
+            sizes,
+            more: [inputs.jitter.x, inputs.jitter.y, known, inputs.near],
+        };
         let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("temporal"),
             contents: bytemuck::bytes_of(&way),
@@ -287,13 +338,31 @@ impl Upscaler for TemporalAa {
                 view(2, inputs.reactive),
                 view(3, inputs.depth),
                 view(4, &history[from]),
-                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 6, resource: uniform.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: uniform.as_entire_binding(),
+                },
             ],
         });
-        fill(encoder, &self.pipeline, &group, &history[to], wgpu::LoadOp::Clear(wgpu::Color::BLACK));
+        fill(
+            encoder,
+            &self.pipeline,
+            &group,
+            &history[to],
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+        );
         let copied = self.copy.group(gpu, &history[to]);
-        fill(encoder, &self.copy.copy, &copied, output, wgpu::LoadOp::Clear(wgpu::Color::BLACK));
+        fill(
+            encoder,
+            &self.copy.copy,
+            &copied,
+            output,
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+        );
         self.last = Some(to);
     }
 }

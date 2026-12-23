@@ -91,14 +91,18 @@ pub struct Pose {
 
 impl Default for Pose {
     fn default() -> Self {
-        Self { turns: [Quat::IDENTITY; BONES], hips: Vec3::ZERO }
+        Self {
+            turns: [Quat::IDENTITY; BONES],
+            hips: Vec3::ZERO,
+        }
     }
 }
 
 impl Pose {
     /// Turns a bone, about its own axes: `x` first (a hanging limb goes back), then `z`, then `y`.
     pub fn turn(&mut self, bone: Bone, x: f32, y: f32, z: f32) -> &mut Self {
-        self.turns[bone as usize] = Quat::from_rotation_y(y) * Quat::from_rotation_z(z) * Quat::from_rotation_x(x);
+        self.turns[bone as usize] =
+            Quat::from_rotation_y(y) * Quat::from_rotation_z(z) * Quat::from_rotation_x(x);
         self
     }
 
@@ -111,13 +115,20 @@ impl Pose {
 
     /// The pose between this one and another: 0 is this one, 1 the other.
     pub fn blend(&self, other: &Self, share: f32) -> Self {
-        let share = if share.is_finite() { share.clamp(0.0, 1.0) } else { 0.0 };
+        let share = if share.is_finite() {
+            share.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let mut turns = self.turns;
         for (turn, other) in turns.iter_mut().zip(other.turns) {
             // the shorter way round; lerp goes there already
             *turn = turn.lerp(other, share).normalize();
         }
-        Self { turns, hips: self.hips.lerp(other.hips, share) }
+        Self {
+            turns,
+            hips: self.hips.lerp(other.hips, share),
+        }
     }
 
     /// The same, for the bones `of` picks alone.
@@ -204,7 +215,10 @@ mod tests {
         assert!(Pose::default().sole_height().abs() < 1e-6);
         for (index, bone) in ALL.into_iter().enumerate() {
             assert_eq!(bone as usize, index);
-            assert!(index == 0 || JOINTS[index].0 < index, "a bone comes after the one it hangs on");
+            assert!(
+                index == 0 || JOINTS[index].0 < index,
+                "a bone comes after the one it hangs on"
+            );
         }
     }
 
@@ -239,7 +253,10 @@ mod tests {
             (Bone::ThighLeft, Bone::ShinLeft, Bone::FootLeft),
             (Bone::ThighRight, Bone::ShinRight, Bone::FootRight),
         ] {
-            squat.turn(thigh, -1.0, 0.0, 0.0).turn(shin, 1.8, 0.0, 0.0).turn(foot, -0.8, 0.0, 0.0);
+            squat
+                .turn(thigh, -1.0, 0.0, 0.0)
+                .turn(shin, 1.8, 0.0, 0.0)
+                .turn(foot, -0.8, 0.0, 0.0);
         }
         squat.ground();
         assert!(squat.sole_height().abs() < 1e-5);

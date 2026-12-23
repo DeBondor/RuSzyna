@@ -35,7 +35,10 @@ pub(crate) fn module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::
     })
 }
 
-pub(crate) fn picture_entry(binding: u32, sample_type: wgpu::TextureSampleType) -> wgpu::BindGroupLayoutEntry {
+pub(crate) fn picture_entry(
+    binding: u32,
+    sample_type: wgpu::TextureSampleType,
+) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -96,7 +99,10 @@ impl Layouts {
         let (vertex, both) = (wgpu::ShaderStages::VERTEX, wgpu::ShaderStages::VERTEX_FRAGMENT);
         let filtering = wgpu::SamplerBindingType::Filtering;
         let layout = |label, entries: &[_]| {
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(label),
+                entries,
+            })
         };
         Self {
             frame: layout(
@@ -191,19 +197,44 @@ fn per_instance(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<w
 }
 
 fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu::RenderPipeline {
-    let blend = |src_factor, dst_factor, operation| wgpu::BlendComponent { src_factor, dst_factor, operation };
+    let blend = |src_factor, dst_factor, operation| wgpu::BlendComponent {
+        src_factor,
+        dst_factor,
+        operation,
+    };
     use wgpu::{BlendFactor as F, BlendOperation as O};
     let keep = blend(F::Zero, F::One, O::Add);
     let mixing = match kind.mix {
         Mix::Replace => None,
-        Mix::Over => Some(wgpu::BlendState { color: blend(F::SrcAlpha, F::OneMinusSrcAlpha, O::Add), alpha: keep }),
-        Mix::Add => Some(wgpu::BlendState { color: blend(F::One, F::One, O::Add), alpha: keep }),
+        Mix::Over => Some(wgpu::BlendState {
+            color: blend(F::SrcAlpha, F::OneMinusSrcAlpha, O::Add),
+            alpha: keep,
+        }),
+        Mix::Add => Some(wgpu::BlendState {
+            color: blend(F::One, F::One, O::Add),
+            alpha: keep,
+        }),
     };
-    let masked = |on: bool| if on { wgpu::ColorWrites::ALL } else { wgpu::ColorWrites::empty() };
-    let target = |format, blend, write_mask| Some(wgpu::ColorTargetState { format, blend, write_mask });
+    let masked = |on: bool| {
+        if on {
+            wgpu::ColorWrites::ALL
+        } else {
+            wgpu::ColorWrites::empty()
+        }
+    };
+    let target = |format, blend, write_mask| {
+        Some(wgpu::ColorTargetState {
+            format,
+            blend,
+            write_mask,
+        })
+    };
     let largest = matches!(kind.mix, Mix::Over).then(|| {
         let max = blend(F::One, F::One, O::Max);
-        wgpu::BlendState { color: max, alpha: max }
+        wgpu::BlendState {
+            color: max,
+            alpha: max,
+        }
     });
     let mut targets = vec![
         target(COLOUR, mixing, wgpu::ColorWrites::ALL),
@@ -226,7 +257,11 @@ fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu::RenderPip
             buffers: kind.buffers,
         },
         primitive: wgpu::PrimitiveState {
-            topology: if kind.strip { wgpu::PrimitiveTopology::TriangleStrip } else { wgpu::PrimitiveTopology::TriangleList },
+            topology: if kind.strip {
+                wgpu::PrimitiveTopology::TriangleStrip
+            } else {
+                wgpu::PrimitiveTopology::TriangleList
+            },
             cull_mode: kind.cull.then_some(wgpu::Face::Back),
             ..wgpu::PrimitiveState::default()
         },
@@ -268,7 +303,10 @@ impl Pipelines {
         };
         let of_frame = layout("frame", &[Some(&layouts.frame)]);
         let of_surface = layout("surface", &[Some(&layouts.frame), Some(material)]);
-        let of_cast = layout("cast", &[Some(&layouts.frame), Some(material), Some(&layouts.pass)]);
+        let of_cast = layout(
+            "cast",
+            &[Some(&layouts.frame), Some(material), Some(&layouts.pass)],
+        );
         let of_wire = layout("wire", &[Some(&layouts.frame), Some(&layouts.pass)]);
         let of_beam = layout("beam", &[Some(&layouts.frame), Some(&layouts.depth)]);
 
@@ -285,7 +323,11 @@ impl Pipelines {
         let wires = [per_instance(size_of::<WireData>(), &WireData::ATTRIBUTES)];
         let glows = [per_instance(size_of::<GlowData>(), &GlowData::ATTRIBUTES)];
 
-        let names = if shape.surfaces { ["fs_opaque_surface", "fs_holes_surface"] } else { ["fs_opaque", "fs_holes"] };
+        let names = if shape.surfaces {
+            ["fs_opaque_surface", "fs_holes_surface"]
+        } else {
+            ["fs_opaque", "fs_holes"]
+        };
         let plain = Kind {
             label: "solid",
             layout: &of_surface,
@@ -303,9 +345,21 @@ impl Pipelines {
             writes_depth: true,
             coverage: false,
         };
-        let over = Kind { strip: true, cull: false, surfaces: false, layout: &of_frame, ..plain };
+        let over = Kind {
+            strip: true,
+            cull: false,
+            surfaces: false,
+            layout: &of_frame,
+            ..plain
+        };
         let main = |kind: Kind<'_>| make(device, shape, &kind);
-        let holes = |cull| Kind { label: "holes", fragment: names[1], coverage: true, cull, ..plain };
+        let holes = |cull| Kind {
+            label: "holes",
+            fragment: names[1],
+            coverage: true,
+            cull,
+            ..plain
+        };
         let blended = |cull| Kind {
             label: "blended",
             fragment: "fs_blend",
@@ -320,7 +374,12 @@ impl Pipelines {
             shape,
             holes: [main(holes(true)), main(holes(false))],
             blended: [main(blended(true)), main(blended(false))],
-            person: main(Kind { label: "person", vertex: "vs_person", buffers: &skin, ..plain }),
+            person: main(Kind {
+                label: "person",
+                vertex: "vs_person",
+                buffers: &skin,
+                ..plain
+            }),
             cast_solid: cast(device, &of_cast, &surface, "vs_cast", None, &corners),
             cast_holes: cast(device, &of_cast, &surface, "vs_cast", Some("fs_cast"), &corners),
             cast_person: cast(device, &of_cast, &surface, "vs_cast_person", None, &skin),
@@ -430,7 +489,11 @@ fn cast(
             depth_write_enabled: Some(true),
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState { constant: 2, slope_scale: 1.5, clamp: 0.0 },
+            bias: wgpu::DepthBiasState {
+                constant: 2,
+                slope_scale: 1.5,
+                clamp: 0.0,
+            },
         }),
         multisample: wgpu::MultisampleState::default(),
         fragment: fragment.map(|fragment| wgpu::FragmentState {
@@ -486,8 +549,20 @@ pub(crate) fn whole(
     })
 }
 
-fn sky_map(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule) -> wgpu::RenderPipeline {
-    whole(device, layout, module, ("vs_sky", "fs_sky_map"), &[Some(COLOUR.into())], &[], false)
+fn sky_map(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+) -> wgpu::RenderPipeline {
+    whole(
+        device,
+        layout,
+        module,
+        ("vs_sky", "fs_sky_map"),
+        &[Some(COLOUR.into())],
+        &[],
+        false,
+    )
 }
 
 /// Adds to the colour that is there.
@@ -508,6 +583,18 @@ pub(crate) const ADDED: wgpu::ColorTargetState = wgpu::ColorTargetState {
     write_mask: wgpu::ColorWrites::ALL,
 };
 
-fn beams(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule) -> wgpu::RenderPipeline {
-    whole(device, layout, module, ("vs_beam", "fs_beam"), &[Some(ADDED)], &[], false)
+fn beams(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+) -> wgpu::RenderPipeline {
+    whole(
+        device,
+        layout,
+        module,
+        ("vs_beam", "fs_beam"),
+        &[Some(ADDED)],
+        &[],
+        false,
+    )
 }

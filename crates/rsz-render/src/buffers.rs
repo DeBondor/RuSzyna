@@ -25,7 +25,11 @@ fn make(gpu: &Gpu, label: &str, usage: wgpu::BufferUsages, size: u64) -> wgpu::B
 impl Growing {
     pub fn new(gpu: &Gpu, label: &'static str, usage: wgpu::BufferUsages) -> Self {
         // room for one of the largest things kept in any of them
-        Self { label, usage, buffer: make(gpu, label, usage, 4096) }
+        Self {
+            label,
+            usage,
+            buffer: make(gpu, label, usage, 4096),
+        }
     }
 
     /// Replaces what is in it. What doesn't fit the card is left out.

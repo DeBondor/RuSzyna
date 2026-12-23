@@ -49,7 +49,11 @@ pub struct Motion {
 /// Rises from 0 at `from` to 1 in the middle and falls to 0 at `to`; round a circle of 1.
 fn bump(phase: f32, from: f32, to: f32) -> f32 {
     let along = (phase - from).rem_euclid(1.0) / (to - from);
-    if along < 1.0 { (along * PI).sin().powi(2) } else { 0.0 }
+    if along < 1.0 {
+        (along * PI).sin().powi(2)
+    } else {
+        0.0
+    }
 }
 
 /// Standing: the chest rises with the breath, the weight goes slowly from a leg to the other.
@@ -60,7 +64,12 @@ pub fn idle(time: f32) -> Pose {
     pose.turn(Bone::Spine, 0.02 + 0.008 * breath, 0.0, 0.015 * sway)
         .turn(Bone::Chest, 0.02 - 0.015 * breath, 0.0, -0.01 * sway)
         .turn(Bone::Neck, -0.02, 0.0, 0.0)
-        .turn(Bone::Head, -0.02 + 0.01 * breath, 0.05 * (time * TAU / 13.0).sin(), 0.0)
+        .turn(
+            Bone::Head,
+            -0.02 + 0.01 * breath,
+            0.05 * (time * TAU / 13.0).sin(),
+            0.0,
+        )
         .turn(Bone::ArmLeft, 0.04, 0.0, 0.07 + 0.01 * breath)
         .turn(Bone::ArmRight, 0.04, 0.0, -0.07 - 0.01 * breath)
         .turn(Bone::ForearmLeft, -0.18, 0.0, 0.0)
@@ -134,10 +143,12 @@ pub fn run(phase: f32) -> Pose {
 pub fn sit(time: f32, seat: f32) -> Pose {
     let mut pose = Pose::default();
     let breath = (time * TAU / 4.6).sin();
-    for (thigh, shin, side) in
-        [(Bone::ThighLeft, Bone::ShinLeft, 1.0_f32), (Bone::ThighRight, Bone::ShinRight, -1.0)]
-    {
-        pose.turn(thigh, -1.50, 0.10 * side, 0.0).turn(shin, 1.48, 0.0, 0.0);
+    for (thigh, shin, side) in [
+        (Bone::ThighLeft, Bone::ShinLeft, 1.0_f32),
+        (Bone::ThighRight, Bone::ShinRight, -1.0),
+    ] {
+        pose.turn(thigh, -1.50, 0.10 * side, 0.0)
+            .turn(shin, 1.48, 0.0, 0.0);
     }
     pose.turn(Bone::Spine, 0.05 + 0.008 * breath, 0.0, 0.0)
         .turn(Bone::Chest, 0.05 - 0.012 * breath, 0.0, 0.0)
@@ -180,14 +191,17 @@ fn climbing(rung: f32) -> Pose {
         (Bone::ArmRight, Bone::ForearmRight, -1.0, -turn),
     ] {
         let (shoulder, elbow) = arm(up);
-        pose.turn(upper, shoulder, 0.0, 0.08 * side).turn(lower, elbow, 0.0, 0.0);
+        pose.turn(upper, shoulder, 0.0, 0.08 * side)
+            .turn(lower, elbow, 0.0, 0.0);
     }
     for (thigh, shin, foot, up) in [
         (Bone::ThighLeft, Bone::ShinLeft, Bone::FootLeft, -turn),
         (Bone::ThighRight, Bone::ShinRight, Bone::FootRight, turn),
     ] {
         let (hip, knee) = leg(up);
-        pose.turn(thigh, hip, 0.0, 0.0).turn(shin, knee, 0.0, 0.0).turn(foot, -0.45, 0.0, 0.0);
+        pose.turn(thigh, hip, 0.0, 0.0)
+            .turn(shin, knee, 0.0, 0.0)
+            .turn(foot, -0.45, 0.0, 0.0);
     }
     pose.turn(Bone::Head, -0.25, 0.0, 0.0);
     pose.hips = Vec3::new(0.0, 0.02, -0.12);
@@ -223,9 +237,25 @@ pub fn wave(time: f32) -> Pose {
 impl Motion {
     /// The pose at a time, seconds.
     pub fn pose(&self, time: f32) -> Pose {
-        let share = |value: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
-        let angle = |value: f32, most: f32| if value.is_finite() { value.clamp(-most, most) } else { 0.0 };
-        let phase = if self.phase.is_finite() { self.phase.rem_euclid(1.0) } else { 0.0 };
+        let share = |value: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        let angle = |value: f32, most: f32| {
+            if value.is_finite() {
+                value.clamp(-most, most)
+            } else {
+                0.0
+            }
+        };
+        let phase = if self.phase.is_finite() {
+            self.phase.rem_euclid(1.0)
+        } else {
+            0.0
+        };
         let time = if time.is_finite() { time } else { 0.0 };
 
         let mut pose = idle(time);
@@ -234,7 +264,8 @@ impl Motion {
             pose = pose.blend(&walk(phase).blend(&run(phase), share(self.run)), moving);
             // sidesteps and slopes: the thighs go aside, the body leans into the hill
             let aside = angle(self.left, 2.0) * 0.12 * moving * (phase * TAU).cos();
-            pose.add(Bone::ThighLeft, 0.0, 0.0, aside).add(Bone::ThighRight, 0.0, 0.0, -aside);
+            pose.add(Bone::ThighLeft, 0.0, 0.0, aside)
+                .add(Bone::ThighRight, 0.0, 0.0, -aside);
             let slope = angle(self.slope, 1.0) * moving;
             pose.add(Bone::Spine, 0.22 * slope, 0.0, 0.0)
                 .add(Bone::ThighLeft, -0.30 * slope.max(0.0), 0.0, 0.0)
@@ -251,9 +282,13 @@ impl Motion {
                 (Bone::ThighLeft, Bone::ShinLeft, Bone::FootLeft),
                 (Bone::ThighRight, Bone::ShinRight, Bone::FootRight),
             ] {
-                pose.add(thigh, -0.95 * bend, 0.0, 0.0).add(shin, 1.6 * bend, 0.0, 0.0).add(foot, -0.65 * bend, 0.0, 0.0);
+                pose.add(thigh, -0.95 * bend, 0.0, 0.0)
+                    .add(shin, 1.6 * bend, 0.0, 0.0)
+                    .add(foot, -0.65 * bend, 0.0, 0.0);
             }
-            pose.add(Bone::Spine, 0.45 * bend, 0.0, 0.0).add(Bone::Head, -0.35 * bend, 0.0, 0.0).ground();
+            pose.add(Bone::Spine, 0.45 * bend, 0.0, 0.0)
+                .add(Bone::Head, -0.35 * bend, 0.0, 0.0)
+                .ground();
         }
         for (amount, other) in [
             (self.air, falling as fn(f32) -> Pose),
@@ -264,7 +299,11 @@ impl Motion {
             }
         }
         if share(self.ladder) > 0.0 {
-            let rung = if self.rung.is_finite() { self.rung.rem_euclid(1.0) } else { 0.0 };
+            let rung = if self.rung.is_finite() {
+                self.rung.rem_euclid(1.0)
+            } else {
+                0.0
+            };
             pose = pose.blend(&climbing(rung), share(self.ladder));
         }
         if share(self.sit) > 0.0 {
@@ -277,10 +316,16 @@ impl Motion {
 
         // what the person looks at goes over everything: the neck takes a part of it
         let (yaw, pitch) = (angle(self.head_yaw, 1.5), angle(self.head_pitch, 1.2));
-        pose.add(Bone::Neck, -0.4 * pitch, 0.4 * yaw, 0.0).add(Bone::Head, -0.6 * pitch, 0.6 * yaw, 0.0);
+        pose.add(Bone::Neck, -0.4 * pitch, 0.4 * yaw, 0.0)
+            .add(Bone::Head, -0.6 * pitch, 0.6 * yaw, 0.0);
         let lean = self.lean.clamp(Vec2::splat(-0.6), Vec2::splat(0.6));
         if lean.is_finite() {
-            pose.add(Bone::Hips, 0.35 * lean.x, 0.0, -0.35 * lean.y).add(Bone::Spine, 0.5 * lean.x, 0.0, -0.5 * lean.y);
+            pose.add(Bone::Hips, 0.35 * lean.x, 0.0, -0.35 * lean.y).add(
+                Bone::Spine,
+                0.5 * lean.x,
+                0.0,
+                -0.5 * lean.y,
+            );
         }
         if self.body_yaw.is_finite() {
             pose.add(Bone::Hips, 0.0, self.body_yaw, 0.0);
@@ -306,7 +351,11 @@ mod tests {
             assert!(pose.sole_height().abs() < 1e-4);
             let (left, right) = (at(&pose, Bone::FootLeft), at(&pose, Bone::FootRight));
             most = most.max((left.z - right.z).abs());
-            assert!((0.80..1.0).contains(&at(&pose, Bone::Hips).y), "{}", at(&pose, Bone::Hips));
+            assert!(
+                (0.80..1.0).contains(&at(&pose, Bone::Hips).y),
+                "{}",
+                at(&pose, Bone::Hips)
+            );
         }
         assert!((0.55..0.95).contains(&most), "a step is about 70 cm: {most}");
         // the heel comes down ahead at the beginning, and the arms go against the legs
@@ -322,30 +371,52 @@ mod tests {
     fn the_foot_on_the_ground_goes_back() {
         for step in 2..14 {
             let (now, next) = (walk(step as f32 / 32.0), walk((step + 1) as f32 / 32.0));
-            assert!(at(&next, Bone::FootLeft).z < at(&now, Bone::FootLeft).z, "at {step}");
+            assert!(
+                at(&next, Bone::FootLeft).z < at(&now, Bone::FootLeft).z,
+                "at {step}"
+            );
         }
     }
 
     #[test]
     fn runners_leave_the_ground() {
-        let highest = (0..64).map(|step| run(step as f32 / 64.0).sole_height()).fold(0.0, f32::max);
+        let highest = (0..64)
+            .map(|step| run(step as f32 / 64.0).sole_height())
+            .fold(0.0, f32::max);
         assert!((0.03..0.12).contains(&highest), "{highest}");
     }
 
     #[test]
     fn who_sits_has_the_knees_ahead_and_the_feet_down() {
-        let pose = Motion { sit: 1.0, ..Motion::default() }.pose(1.0);
-        let (hips, knee, foot) = (at(&pose, Bone::Hips), at(&pose, Bone::ShinLeft), at(&pose, Bone::FootLeft));
+        let pose = Motion {
+            sit: 1.0,
+            ..Motion::default()
+        }
+        .pose(1.0);
+        let (hips, knee, foot) = (
+            at(&pose, Bone::Hips),
+            at(&pose, Bone::ShinLeft),
+            at(&pose, Bone::FootLeft),
+        );
         assert!((hips.y - 0.55).abs() < 0.02, "{hips}");
         assert!(knee.z > 0.35 && (knee.y - hips.y).abs() < 0.12, "{knee}");
         assert!(foot.y < 0.2 && foot.z > 0.25, "{foot}");
         let hand = at(&pose, Bone::HandLeft);
-        assert!(hand.z > 0.2 && hand.y < 0.85, "the hands are on the knees: {hand}");
+        assert!(
+            hand.z > 0.2 && hand.y < 0.85,
+            "the hands are on the knees: {hand}"
+        );
     }
 
     #[test]
     fn a_wave_lifts_only_the_right_hand() {
-        let pose = Motion { wave: 1.0, walk: 1.0, phase: 0.3, ..Motion::default() }.pose(0.4);
+        let pose = Motion {
+            wave: 1.0,
+            walk: 1.0,
+            phase: 0.3,
+            ..Motion::default()
+        }
+        .pose(0.4);
         assert!(at(&pose, Bone::HandRight).y > 1.6);
         assert!(at(&pose, Bone::HandLeft).y < 1.2);
         assert!(at(&pose, Bone::HandRight).x < 0.0, "x goes to the left");
@@ -353,10 +424,18 @@ mod tests {
 
     #[test]
     fn looking_left_turns_the_head_left() {
-        let pose = Motion { head_yaw: 0.8, ..Motion::default() }.pose(0.0);
+        let pose = Motion {
+            head_yaw: 0.8,
+            ..Motion::default()
+        }
+        .pose(0.0);
         let ahead = pose.places()[Bone::Head as usize].transform_vector3(Vec3::Z);
         assert!((ahead.x - 0.8_f32.sin()).abs() < 0.1, "{ahead}");
-        let up = Motion { head_pitch: 0.6, ..Motion::default() }.pose(0.0);
+        let up = Motion {
+            head_pitch: 0.6,
+            ..Motion::default()
+        }
+        .pose(0.0);
         assert!(up.places()[Bone::Head as usize].transform_vector3(Vec3::Z).y > 0.4);
     }
 

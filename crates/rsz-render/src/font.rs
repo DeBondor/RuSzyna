@@ -195,7 +195,9 @@ fn points(stroke: &str) -> Vec<(Vec2, bool)> {
             continue;
         }
         let x = x.to_digit(10).unwrap_or(0) as f32;
-        let y = letters.next().map_or(0.0, |y| (y as u32 as f32) - ('c' as u32 as f32));
+        let y = letters
+            .next()
+            .map_or(0.0, |y| (y as u32 as f32) - ('c' as u32 as f32));
         points.push((Vec2::new(x, y), true));
     }
     points
@@ -204,7 +206,9 @@ fn points(stroke: &str) -> Vec<(Vec2, bool)> {
 /// The lines of a stroke with its corners rounded.
 fn lines_of(stroke: &str, lines: &mut Vec<(Vec2, Vec2)>) {
     let points = points(stroke);
-    let Some(&(mut last, _)) = points.first() else { return };
+    let Some(&(mut last, _)) = points.first() else {
+        return;
+    };
     if points.len() == 1 || points.iter().all(|point| point.0 == last) {
         lines.push((last, last));
         return;
@@ -287,8 +291,15 @@ impl Font {
             let width = cell(letter);
             for y in 0..height {
                 for x in 0..width {
-                    let point = Vec2::new((x as f32 + 0.5) / TEXELS - MARGIN, HIGH - (y as f32 + 0.5) / TEXELS);
-                    let nearest = letter.lines.iter().map(|line| distance(point, *line)).fold(f32::INFINITY, f32::min);
+                    let point = Vec2::new(
+                        (x as f32 + 0.5) / TEXELS - MARGIN,
+                        HIGH - (y as f32 + 0.5) / TEXELS,
+                    );
+                    let nearest = letter
+                        .lines
+                        .iter()
+                        .map(|line| distance(point, *line))
+                        .fold(f32::INFINITY, f32::min);
                     let inside = (PEN - nearest) / REACH;
                     texels[(top + y) * size.0 + left + x] = (128.0 + 127.0 * inside).clamp(0.0, 255.0) as u8;
                 }
@@ -308,7 +319,11 @@ impl Font {
             };
             glyphs.insert(letter.letter, glyph);
         }
-        Self { glyphs, size: (size.0 as u32, size.1 as u32), texels }
+        Self {
+            glyphs,
+            size: (size.0 as u32, size.1 as u32),
+            texels,
+        }
     }
 
     /// A letter; an empty box for one there is none of. `None` for spaces.
@@ -354,15 +369,24 @@ mod tests {
         assert_eq!(font.texels.len(), width * height);
         for (letter, glyph) in &font.glyphs {
             let cell = |at: usize, size: usize| (glyph.uv[at] * size as f32).round() as usize;
-            let (left, top, right, bottom) = (cell(0, width), cell(1, height), cell(2, width), cell(3, height));
+            let (left, top, right, bottom) =
+                (cell(0, width), cell(1, height), cell(2, width), cell(3, height));
             let texel = |x: usize, y: usize| font.texels[y * width + x];
-            let ink = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y))).filter(|&(x, y)| texel(x, y) > 128);
+            let ink = (top..bottom)
+                .flat_map(|y| (left..right).map(move |x| (x, y)))
+                .filter(|&(x, y)| texel(x, y) > 128);
             assert!(ink.count() >= 4, "{letter:?} is empty");
             for y in top..bottom {
-                assert!(texel(left, y) < 100 && texel(right - 1, y) < 100, "{letter:?} is cut");
+                assert!(
+                    texel(left, y) < 100 && texel(right - 1, y) < 100,
+                    "{letter:?} is cut"
+                );
             }
             for x in left..right {
-                assert!(texel(x, top) < 110 && texel(x, bottom - 1) < 110, "{letter:?} is cut");
+                assert!(
+                    texel(x, top) < 110 && texel(x, bottom - 1) < 110,
+                    "{letter:?} is cut"
+                );
             }
         }
     }

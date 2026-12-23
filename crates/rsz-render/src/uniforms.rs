@@ -88,8 +88,12 @@ impl FrameData {
             camera.y.rem_euclid(ANCHOR),
             camera.z.rem_euclid(ANCHOR),
         );
-        self.anchor = anchor.as_vec3().extend(((camera.y - frame.fog.level) as f32).max(0.0));
-        let Fog { visibility, ground, .. } = frame.fog;
+        self.anchor = anchor
+            .as_vec3()
+            .extend(((camera.y - frame.fog.level) as f32).max(0.0));
+        let Fog {
+            visibility, ground, ..
+        } = frame.fog;
         let sane = |value: f32, otherwise: f32| if value.is_finite() { value } else { otherwise };
         let haze = 3.0 / sane(visibility, 20_000.0).max(5.0);
         let (thick, rate, shift) = ground.map_or((0.0, 1.0, 0.0), |ground| {
@@ -100,26 +104,44 @@ impl FrameData {
         self.fog = Vec4::new(haze, 1.0 / HAZE_HEIGHT, thick, rate);
         self.fog_more = Vec4::new(shift, (haze - SKY_HAZE).max(0.0), 0.6, 1.0);
 
-        let Weather { rain, snow, wetness, snow_cover, wind, dry } = frame.weather;
+        let Weather {
+            rain,
+            snow,
+            wetness,
+            snow_cover,
+            wind,
+            dry,
+        } = frame.weather;
         let share = |value: f32| sane(value, 0.0).clamp(0.0, 1.0);
         self.weather = Vec4::new(share(rain), share(snow), share(wetness), share(snow_cover));
-        let wind = if wind.is_finite() { wind.clamp_length_max(40.0) } else { glam::Vec2::ZERO };
+        let wind = if wind.is_finite() {
+            wind.clamp_length_max(40.0)
+        } else {
+            glam::Vec2::ZERO
+        };
         self.wind = Vec4::new(wind.x, wind.y, 0.0, reach);
         self.clouds.x = (camera.x + cloud_drift.x).rem_euclid(CLOUD_PERIOD) as f32;
         self.clouds.y = (camera.z + cloud_drift.z).rem_euclid(CLOUD_PERIOD) as f32;
 
         let mut count = 0;
-        for shelter in dry.iter().filter(|shelter| shelter.centre.is_finite() && shelter.rotation.is_finite()) {
-            let Some(place) = self.shelters.get_mut(count) else { break };
+        for shelter in dry
+            .iter()
+            .filter(|shelter| shelter.centre.is_finite() && shelter.rotation.is_finite())
+        {
+            let Some(place) = self.shelters.get_mut(count) else {
+                break;
+            };
             let half = shelter.half.max(Vec3::splat(0.01));
             let turn = Mat3::from_quat(shelter.rotation.normalize().as_quat()).transpose();
             let rows = |row: usize| turn.row(row) / half[row];
             let centre = (shelter.centre - camera).as_vec3();
-            *place = Mat4::from_cols_array_2d(
-                &[0, 1, 2, 3].map(|row| {
-                    if row == 3 { [0.0, 0.0, 0.0, 1.0] } else { rows(row).extend(-rows(row).dot(centre)).to_array() }
-                }),
-            )
+            *place = Mat4::from_cols_array_2d(&[0, 1, 2, 3].map(|row| {
+                if row == 3 {
+                    [0.0, 0.0, 0.0, 1.0]
+                } else {
+                    rows(row).extend(-rows(row).dot(centre)).to_array()
+                }
+            }))
             .transpose();
             count += 1;
         }
@@ -137,14 +159,24 @@ impl FrameData {
         let elevation = bodies.sun.elevation;
         let dusk = ((elevation + 12.0) / 9.0).clamp(0.0, 1.0);
         let stars = 1.0 - dusk * dusk * (3.0 - 2.0 * dusk);
-        self.sky_more = Vec4::new(clear.asymmetry, bodies.moon.illumination, stars, light.sky_brightness);
+        self.sky_more = Vec4::new(
+            clear.asymmetry,
+            bodies.moon.illumination,
+            stars,
+            light.sky_brightness,
+        );
         self.night = light.night.extend(light.moonlit_sky);
         self.sun = bodies.sun.direction.extend(SUN_RADIUS.cos());
         let covered = overcast.clamp(0.0, 1.0);
         self.sun_disc = light.sun_disc.extend(covered);
         self.moon = bodies.moon.direction.extend(bodies.moon.angular_radius);
         self.clouds.z = light.sky_brightness * (1.0 - 0.4 * (overcast - 1.0).clamp(0.0, 1.0));
-        self.equator = [bodies.equatorial.x_axis, bodies.equatorial.y_axis, bodies.equatorial.z_axis].map(|axis| axis.extend(0.0));
+        self.equator = [
+            bodies.equatorial.x_axis,
+            bodies.equatorial.y_axis,
+            bodies.equatorial.z_axis,
+        ]
+        .map(|axis| axis.extend(0.0));
     }
 
     /// The maps of the shadows: first those of the sun, then those of the lamps.
@@ -173,12 +205,20 @@ mod tests {
     #[test]
     fn the_layout_is_that_of_the_shader() {
         let module = naga::front::wgsl::parse_str(crate::shaders::SURFACE).expect("a valid shader");
-        let (_, frame) =
-            module.types.iter().find(|(_, ty)| ty.name.as_deref() == Some("Frame")).expect("the struct is there");
-        let naga::TypeInner::Struct { members, span } = &frame.inner else { panic!("not a struct") };
+        let (_, frame) = module
+            .types
+            .iter()
+            .find(|(_, ty)| ty.name.as_deref() == Some("Frame"))
+            .expect("the struct is there");
+        let naga::TypeInner::Struct { members, span } = &frame.inner else {
+            panic!("not a struct")
+        };
         assert_eq!(*span as usize, size_of::<FrameData>());
         let offset = |name: &str| {
-            members.iter().find(|member| member.name.as_deref() == Some(name)).map(|member| member.offset as usize)
+            members
+                .iter()
+                .find(|member| member.name.as_deref() == Some(name))
+                .map(|member| member.offset as usize)
         };
         macro_rules! same {
             ($($name:ident)*) => {$(
@@ -194,9 +234,19 @@ mod tests {
     fn a_shelter_reaches_from_minus_one_to_one() {
         let camera = DVec3::new(50_000.0, 100.0, -20_000.0);
         let rotation = DQuat::from_rotation_y(0.5);
-        let shelter = Shelter { centre: camera + DVec3::new(3.0, 1.0, -4.0), rotation, half: Vec3::new(1.5, 1.2, 8.0) };
+        let shelter = Shelter {
+            centre: camera + DVec3::new(3.0, 1.0, -4.0),
+            rotation,
+            half: Vec3::new(1.5, 1.2, 8.0),
+        };
         let dry = [shelter];
-        let frame = Frame { weather: Weather { dry: &dry, ..Weather::default() }, ..Frame::default() };
+        let frame = Frame {
+            weather: Weather {
+                dry: &dry,
+                ..Weather::default()
+            },
+            ..Frame::default()
+        };
         let mut data = FrameData::zeroed();
         data.weather(&frame, camera, DVec3::ZERO, 20.0);
         let corner = shelter.centre + rotation * DVec3::new(1.5, -1.2, 8.0);
@@ -207,11 +257,32 @@ mod tests {
 
     #[test]
     fn nonsense_in_the_weather_does_no_harm() {
-        let weather = Weather { rain: f32::NAN, wind: glam::Vec2::NAN, snow: 7.0, ..Weather::default() };
-        let ground = Some(GroundFog { visibility: f32::NAN, thickness: 0.0 });
-        let fog = Fog { visibility: 0.0, ground, level: 0.0 };
+        let weather = Weather {
+            rain: f32::NAN,
+            wind: glam::Vec2::NAN,
+            snow: 7.0,
+            ..Weather::default()
+        };
+        let ground = Some(GroundFog {
+            visibility: f32::NAN,
+            thickness: 0.0,
+        });
+        let fog = Fog {
+            visibility: 0.0,
+            ground,
+            level: 0.0,
+        };
         let mut data = FrameData::zeroed();
-        data.weather(&Frame { weather, fog, ..Frame::default() }, DVec3::ZERO, DVec3::ZERO, 20.0);
+        data.weather(
+            &Frame {
+                weather,
+                fog,
+                ..Frame::default()
+            },
+            DVec3::ZERO,
+            DVec3::ZERO,
+            20.0,
+        );
         assert!(data.fog.is_finite() && data.fog_more.is_finite() && data.wind.is_finite());
         assert_eq!((data.weather.x, data.weather.y), (0.0, 1.0));
     }

@@ -40,7 +40,12 @@ impl Default for Sky {
     /// A clear summer noon in the middle of Poland.
     fn default() -> Self {
         Self {
-            moment: Moment { year: 2024, month: 6, day: 21, hours: 10.0 },
+            moment: Moment {
+                year: 2024,
+                month: 6,
+                day: 21,
+                hours: 10.0,
+            },
             place: Place::default(),
             temperature: 15.0,
             overcast: 0.0,
@@ -163,7 +168,9 @@ impl SkyKeeper {
 }
 
 fn work_out(tables: Option<Arc<AirTables>>, air: Air, sun: Vec3) -> (Arc<AirTables>, Arc<ClearSky>) {
-    let tables = tables.filter(|tables| tables.air() == air).unwrap_or_else(|| Arc::new(AirTables::new(air)));
+    let tables = tables
+        .filter(|tables| tables.air() == air)
+        .unwrap_or_else(|| Arc::new(AirTables::new(air)));
     let clear = Arc::new(tables.sky(sun));
     (tables, clear)
 }

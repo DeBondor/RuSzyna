@@ -53,9 +53,16 @@ pub fn stars() -> Vec<StarVertex> {
 /// little colour.
 pub fn colour(kelvin: f32) -> Vec3 {
     let t = kelvin.clamp(1500.0, 40000.0) / 100.0;
-    let red = if t <= 66.0 { 255.0 } else { 329.698_73 * (t - 60.0).powf(-0.133_204_76) };
-    let green =
-        if t <= 66.0 { 99.470_8 * t.ln() - 161.119_57 } else { 288.122_17 * (t - 60.0).powf(-0.075_514_85) };
+    let red = if t <= 66.0 {
+        255.0
+    } else {
+        329.698_73 * (t - 60.0).powf(-0.133_204_76)
+    };
+    let green = if t <= 66.0 {
+        99.470_8 * t.ln() - 161.119_57
+    } else {
+        288.122_17 * (t - 60.0).powf(-0.075_514_85)
+    };
     let blue = if t >= 66.0 {
         255.0
     } else if t <= 19.0 {
@@ -63,7 +70,9 @@ pub fn colour(kelvin: f32) -> Vec3 {
     } else {
         138.517_73 * (t - 10.0).ln() - 305.044_8
     };
-    let colour = (Vec3::new(red, green, blue) / 255.0).clamp(Vec3::ZERO, Vec3::ONE).powf(2.2);
+    let colour = (Vec3::new(red, green, blue) / 255.0)
+        .clamp(Vec3::ZERO, Vec3::ONE)
+        .powf(2.2);
     (colour / luminance(colour).max(1e-3)).lerp(Vec3::ONE, 0.5)
 }
 
@@ -82,7 +91,12 @@ mod tests {
         assert!((direction.z.asin().to_degrees() + 16.72).abs() < 0.05);
         assert!((direction.y.atan2(direction.x).to_degrees() - 101.29).abs() < 0.05);
         // the polar star is within a degree of the pole
-        assert!(stars.iter().take(100).any(|star| star.direction_magnitude[2] > 0.9998));
+        assert!(
+            stars
+                .iter()
+                .take(100)
+                .any(|star| star.direction_magnitude[2] > 0.9998)
+        );
     }
 
     #[test]

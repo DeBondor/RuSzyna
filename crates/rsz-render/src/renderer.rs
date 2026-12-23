@@ -20,9 +20,11 @@ use crate::scenery::{Scenery, WireData};
 use crate::settings::{AntiAliasing, Settings};
 use crate::shadows::{self, ShadowMap};
 use crate::sky::SkyKeeper;
-use crate::sky::light::SkyLight;
+use crate::sky::light::{SkyLight, fixed_exposure};
 use crate::skyview::{MAP_LEVELS, SkyPictures};
-use crate::targets::{COLOUR, DEPTH, Layers, TEXTURE, picture};
+use crate::targets::{
+    COLOUR, Layers, ShadowTexture, colour_attachment, depth_attachment, picture, shadow_texture,
+};
 use crate::uniforms::{self, FrameData};
 use crate::upscale::{PlainScale, TemporalAa, UpscaleInputs, Upscaler};
 
@@ -82,14 +84,6 @@ struct Canvases {
     scaled: Option<wgpu::TextureView>,
 }
 
-/// The maps of the shadows.
-#[derive(Debug)]
-struct ShadowTexture {
-    all: wgpu::TextureView,
-    layers: Vec<wgpu::TextureView>,
-    size: u32,
-}
-
 /// What is remembered of the last frame.
 #[derive(Clone, Copy, Debug)]
 struct Past {
@@ -145,32 +139,6 @@ pub struct Renderer {
     number: u64,
 }
 
-fn shadow_texture(gpu: &Gpu, size: u32, layers: u32) -> ShadowTexture {
-    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("shadows"),
-        size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: layers },
-        format: DEPTH,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        ..TEXTURE
-    });
-    let layer = |index| {
-        texture.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2),
-            base_array_layer: index,
-            array_layer_count: Some(1),
-            ..wgpu::TextureViewDescriptor::default()
-        })
-    };
-    ShadowTexture {
-        all: texture.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..wgpu::TextureViewDescriptor::default()
-        }),
-        layers: (0..layers).map(layer).collect(),
-        size,
-    }
-}
-
 impl Renderer {
     /// A renderer with nothing in it. The pipelines are made here, which can take a second.
     pub fn new(gpu: &Gpu, settings: Settings) -> Self {
@@ -181,7 +149,11 @@ impl Renderer {
         let shape = shape_of(gpu, &settings);
         let body = Body::person();
         let of_body = |label, contents, usage| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage })
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents,
+                usage,
+            })
         };
         let growing = |label, usage| Growing::new(gpu, label, usage);
         let (storage, vertex) = (wgpu::BufferUsages::STORAGE, wgpu::BufferUsages::VERTEX);
@@ -195,8 +167,8 @@ impl Renderer {
             upscaler: upscaler_of(gpu, &settings),
             own_upscaler: false,
             canvases: None,
-            shadow_texture: shadow_texture(gpu, 16, 1),
-            no_shadows: shadow_texture(gpu, 1, 1).all,
+            shadow_texture: shadow_texture(&gpu.device, 16, 1),
+            no_shadows: shadow_texture(&gpu.device, 1, 1).all,
             shadow_sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("shadows"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -221,7 +193,11 @@ impl Renderer {
             },
             body: [
                 of_body("person", bytemuck::cast_slice(&body.vertices), vertex),
-                of_body("person", bytemuck::cast_slice(&body.indices), wgpu::BufferUsages::INDEX),
+                of_body(
+                    "person",
+                    bytemuck::cast_slice(&body.indices),
+                    wgpu::BufferUsages::INDEX,
+                ),
             ],
             past: None,
             cloud_drift: DVec3::ZERO,
@@ -270,12 +246,28 @@ impl Renderer {
 
     /// Draws into a canvas made with [`Resources::canvas`]. It keeps what was in it, unless the overlay has a background.
     pub fn draw_canvas(&mut self, canvas: TextureId, overlay: &Overlay) {
-        let Some(texture) = self.resources.textures.canvas_of(canvas) else { return };
-        let view = texture
-            .create_view(&wgpu::TextureViewDescriptor { mip_level_count: Some(1), ..wgpu::TextureViewDescriptor::default() });
+        let Some(texture) = self.resources.textures.canvas_of(canvas) else {
+            return;
+        };
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            mip_level_count: Some(1),
+            ..wgpu::TextureViewDescriptor::default()
+        });
         let (format, size) = (texture.format(), (texture.width(), texture.height()));
-        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.painter.draw(&self.gpu, &mut encoder, &self.resources, overlay, &view, format, size, true);
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.painter.draw(
+            &self.gpu,
+            &mut encoder,
+            &self.resources,
+            overlay,
+            &view,
+            format,
+            size,
+            true,
+        );
         self.gpu.queue.submit([encoder.finish()]);
         self.resources.textures.stale.push(canvas);
     }
@@ -295,33 +287,59 @@ impl Renderer {
         let camera = frame.camera.checked();
         let past = self.past.filter(|_| !frame.cut);
         let steps = self.upscaler.jitter_length(drawn, shown);
-        let offset = if steps == 0 { Vec2::ZERO } else { jitter(self.number, steps) };
+        let offset = if steps == 0 {
+            Vec2::ZERO
+        } else {
+            jitter(self.number, steps)
+        };
         let (width, height) = (drawn.0 as f32, drawn.1 as f32);
         let aspect = width / height;
         // the jitter is in pixels with y down
         let view = View::new(&camera, aspect, offset * Vec2::new(2.0 / width, -2.0 / height));
         let moved = past.map_or(Vec3::ZERO, |past| (camera.position - past.position).as_vec3());
         let last_clip = past.map_or(view.steady_clip, |past| past.steady_clip);
-        self.past = Some(Past { position: camera.position, steady_clip: view.steady_clip });
+        self.past = Some(Past {
+            position: camera.position,
+            steady_clip: view.steady_clip,
+        });
         if past.is_none() {
             self.collector.forget();
         }
 
         // the sky
-        let elapsed = if frame.elapsed.is_finite() { frame.elapsed.clamp(0.0, 1.0) } else { 0.0 };
+        let elapsed = if frame.elapsed.is_finite() {
+            frame.elapsed.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let bodies = frame.sky.bodies();
         let clear = self.keeper.update(&frame.sky, &bodies, past.is_none());
         let light = SkyLight::new(&clear, &bodies, frame.sky.overcast);
-        self.sky.update(&self.gpu, &clear, &light, self.keeper.generation());
-        let share = |value: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { 1.0 };
+        self.sky
+            .update(&self.gpu, &clear, &light, self.keeper.generation());
+        let share = |value: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                1.0
+            }
+        };
         let (sun_share, sky_share) = (share(frame.shade.sun), share(frame.shade.sky));
-        let wind = if frame.weather.wind.is_finite() { frame.weather.wind.clamp_length_max(40.0) } else { Vec2::ZERO };
-        self.cloud_drift -= DVec3::new(f64::from(wind.x) * 1.5 + 4.0, 0.0, f64::from(wind.y) * 1.5 + 2.0) * f64::from(elapsed);
+        let wind = if frame.weather.wind.is_finite() {
+            frame.weather.wind.clamp_length_max(40.0)
+        } else {
+            Vec2::ZERO
+        };
+        self.cloud_drift -= DVec3::new(f64::from(wind.x) * 1.5 + 4.0, 0.0, f64::from(wind.y) * 1.5 + 2.0)
+            * f64::from(elapsed);
 
         // the maps of the shadows
         let bright = light.key_colour.max_element() * sun_share > 0.004;
-        let sun_maps =
-            if bright { shadows::cascades(&camera, aspect, light.key_direction, &settings) } else { Vec::new() };
+        let sun_maps = if bright {
+            shadows::cascades(&camera, aspect, light.key_direction, &settings)
+        } else {
+            Vec::new()
+        };
         let mut lamps: Vec<LampData> = Vec::new();
         let mut casting: Vec<(f32, usize)> = Vec::new();
         for lamp in frame.lamps {
@@ -336,8 +354,13 @@ impl Renderer {
         let mut maps = sun_maps.clone();
         for &(_, index) in casting.iter().take(settings.lamp_shadows as usize) {
             let lamp = &mut lamps[index];
-            let map =
-                shadows::of_lamp(lamp.place(), lamp.direction(), lamp.cone[0], lamp.range().min(300.0), settings.shadow_size);
+            let map = shadows::of_lamp(
+                lamp.place(),
+                lamp.direction(),
+                lamp.cone[0],
+                lamp.range().min(300.0),
+                settings.shadow_size,
+            );
             if let Some(map) = map {
                 lamp.cone[2] = (maps.len() - sun_maps.len()) as f32;
                 maps.push(map);
@@ -347,7 +370,10 @@ impl Renderer {
 
         // what is seen
         let zoom = (camera.fov * 0.5).tan() / 22.5_f32.to_radians().tan();
-        let darkness = Darkness { luminance: light.luminance, overcast: frame.sky.overcast };
+        let darkness = Darkness {
+            luminance: light.luminance,
+            overcast: frame.sky.overcast,
+        };
         let eye = Eye {
             camera,
             last: past.map(|past| past.position),
@@ -367,16 +393,41 @@ impl Renderer {
         data.weather(frame, camera.position, self.cloud_drift, 18.0);
         data.sky(&light, &clear, &bodies, frame.sky.overcast);
         data.shadows(&sun_maps, &maps[sun_maps.len()..], settings.shadow_size);
-        let bias = if steps > 0 { (width / shown.0 as f32).log2() } else { 0.0 };
-        data.time = glam::Vec4::new(frame.time.rem_euclid(4096.0) as f32, elapsed, (self.number % 4096) as f32, bias);
-        data.shade = glam::Vec4::new(sun_share, sky_share, 1.0, if settings.bloom { BLOOM_SHARE } else { 0.0 });
-        let beams = self.collector.lamps.iter().take_while(|lamp| lamp.has_beam()).count().min(8);
+        let bias = if steps > 0 {
+            (width / shown.0 as f32).log2()
+        } else {
+            0.0
+        };
+        data.time = glam::Vec4::new(
+            frame.time.rem_euclid(4096.0) as f32,
+            elapsed,
+            (self.number % 4096) as f32,
+            bias,
+        );
+        data.shade = glam::Vec4::new(
+            sun_share,
+            sky_share,
+            1.0,
+            if settings.bloom { BLOOM_SHARE } else { 0.0 },
+        );
+        let beams = self
+            .collector
+            .lamps
+            .iter()
+            .take_while(|lamp| lamp.has_beam())
+            .count()
+            .min(8);
         let hazy = data.fog.x + data.fog.z > 0.0008 || data.weather.x + data.weather.y > 0.05;
         let beams = if settings.beams && hazy { beams } else { 0 };
         data.clouds.w = beams as f32;
         let (slice_scale, slice_offset) = lights::slices();
         let [columns, rows, _] = lights::CLUSTERS;
-        data.clusters = glam::Vec4::new(columns as f32 / width, rows as f32 / height, slice_scale, slice_offset);
+        data.clusters = glam::Vec4::new(
+            columns as f32 / width,
+            rows as f32 / height,
+            slice_scale,
+            slice_offset,
+        );
         data.misc.x = camera.near;
         data.misc.w = MAP_LEVELS as f32;
         for (on, flag) in [
@@ -393,17 +444,31 @@ impl Renderer {
         // the passes
         let exposure = ExposureRules {
             elapsed,
-            correction: if frame.exposure.is_finite() { frame.exposure } else { 0.0 },
+            correction: if frame.exposure.is_finite() {
+                frame.exposure
+            } else {
+                0.0
+            },
             // under a roof the eye opens wider
             range: (-1.0, 0.5 + 1.5 * (1.0 - sky_share)),
             at_once: past.is_none(),
             fixed: (!settings.auto_exposure).then(|| fixed_exposure(&light, sun_share, sky_share)),
         };
         let rainy = frame.weather.rain.max(frame.weather.snow);
-        let drops = if rainy > 0.0 { (settings.precipitation as f32 * rainy.clamp(0.0, 1.0)) as u32 } else { 0 };
-        let stars = if data.sky_more.z > 0.0 { self.sky.star_count.min(settings.stars) } else { 0 };
-        let mut encoder =
-            self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+        let drops = if rainy > 0.0 {
+            (settings.precipitation as f32 * rainy.clamp(0.0, 1.0)) as u32
+        } else {
+            0
+        };
+        let stars = if data.sky_more.z > 0.0 {
+            self.sky.star_count.min(settings.stars)
+        } else {
+            0
+        };
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         let stale = std::mem::take(&mut self.resources.textures.stale);
         for canvas in stale {
             if let Some(texture) = self.resources.textures.canvas_of(canvas) {
@@ -417,19 +482,33 @@ impl Renderer {
         self.draw_shadows(&mut encoder, &first, maps.len());
         let group = self.frame_group(&self.shadow_texture.all, &self.sky.map);
         self.draw_scene(&mut encoder, &group, &sections, stars, drops);
-        self.finish(&mut encoder, &group, target, &settings, frame, exposure, beams > 0, UpscaleRest {
-            shown,
-            jitter: offset,
-            back: back(&view, &last_clip, moved),
-            near: camera.near,
-            fov: camera.fov,
-            elapsed,
-            reset: past.is_none(),
-        });
+        self.finish(
+            &mut encoder,
+            &group,
+            target,
+            &settings,
+            frame,
+            exposure,
+            beams > 0,
+            UpscaleRest {
+                shown,
+                jitter: offset,
+                back: back(&view, &last_clip, moved),
+                near: camera.near,
+                fov: camera.fov,
+                elapsed,
+                reset: past.is_none(),
+            },
+        );
         self.gpu.queue.submit([encoder.finish()]);
         let mut counts = self.collector.counts;
         counts.lamps = self.collector.lamps.len() as u32;
-        Stats { counts, drawn, uploaded, luminance: light.luminance }
+        Stats {
+            counts,
+            drawn,
+            uploaded,
+            luminance: light.luminance,
+        }
     }
 
     fn size_canvases(&mut self, drawn: (u32, u32), shown: (u32, u32)) {
@@ -458,8 +537,8 @@ impl Renderer {
         let now = &self.shadow_texture;
         if layers > 0 && (now.size != size || (now.layers.len() as u32) < layers) {
             // the old maps go first: they are the largest things of the renderer
-            self.shadow_texture = shadow_texture(&self.gpu, 16, 1);
-            self.shadow_texture = shadow_texture(&self.gpu, size, layers);
+            self.shadow_texture = shadow_texture(&self.gpu.device, 16, 1);
+            self.shadow_texture = shadow_texture(&self.gpu.device, size, layers);
         }
     }
 
@@ -502,7 +581,8 @@ impl Renderer {
         lights::choose(&mut lamps, settings.lamps);
         collector.lamps = lamps;
         let half = (eye.camera.fov * 0.5).tan();
-        self.clusters.fill(&collector.lamps, &view.view, [half * aspect, half]);
+        self.clusters
+            .fill(&collector.lamps, &view.view, [half * aspect, half]);
     }
 
     /// Writes the buffers. Returns the wires to draw: which buffer, how many, and the place of their offset.
@@ -525,14 +605,26 @@ impl Renderer {
                 && eye.frustum.sees(centre, section.ball())
             {
                 let offset = pass(bytemuck::bytes_of(&centre.extend(0.0)));
-                wires.push(Wires { buffer: buffer.clone(), count: section.wire_count, offset });
+                wires.push(Wires {
+                    buffer: buffer.clone(),
+                    count: section.wire_count,
+                    offset,
+                });
             }
         }
-        let moving: Vec<_> = frame.wires.iter().filter_map(|wire| WireData::new(wire, eye.camera.position)).collect();
+        let moving: Vec<_> = frame
+            .wires
+            .iter()
+            .filter_map(|wire| WireData::new(wire, eye.camera.position))
+            .collect();
         if !moving.is_empty() {
             self.buffers.wires.write(gpu, &moving);
             let offset = pass(bytemuck::bytes_of(&[0.0_f32; 4]));
-            wires.push(Wires { buffer: self.buffers.wires.buffer.clone(), count: moving.len() as u32, offset });
+            wires.push(Wires {
+                buffer: self.buffers.wires.buffer.clone(),
+                count: moving.len() as u32,
+                offset,
+            });
         }
         let buffers = &mut self.buffers;
         buffers.frame.write(gpu, std::slice::from_ref(data));
@@ -548,11 +640,19 @@ impl Renderer {
 
     fn frame_group(&self, shadows: &wgpu::TextureView, sky_map: &wgpu::TextureView) -> wgpu::BindGroup {
         fn buffer(binding: u32, growing: &Growing) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry { binding, resource: growing.buffer.as_entire_binding() }
+            wgpu::BindGroupEntry {
+                binding,
+                resource: growing.buffer.as_entire_binding(),
+            }
         }
-        let view = |binding, view| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) };
-        let sampler =
-            |binding, sampler| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::Sampler(sampler) };
+        let view = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        let sampler = |binding, sampler| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::Sampler(sampler),
+        };
         self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout: &self.layouts.frame,
@@ -593,7 +693,13 @@ impl Renderer {
     fn draw_sky_map(&self, encoder: &mut wgpu::CommandEncoder, group: &wgpu::BindGroup) {
         let levels = &self.sky.map_levels;
         if let Some(first) = levels.first() {
-            crate::upscale::fill(encoder, &self.pipelines.sky_map, group, first, wgpu::LoadOp::Clear(wgpu::Color::BLACK));
+            crate::upscale::fill(
+                encoder,
+                &self.pipelines.sky_map,
+                group,
+                first,
+                wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            );
         }
         self.post.soften(&self.gpu, encoder, levels);
     }
@@ -628,7 +734,9 @@ impl Renderer {
             }
             if last_material != Some(batch.material) {
                 let slot = self.resources.materials.get(batch.material.index());
-                let Some(group) = slot.and_then(|slot| slot.group.as_ref()) else { continue };
+                let Some(group) = slot.and_then(|slot| slot.group.as_ref()) else {
+                    continue;
+                };
                 last_material = Some(batch.material);
                 pass.set_bind_group(1, group, &[]);
             }
@@ -637,9 +745,12 @@ impl Renderer {
                     Some((&self.body[0], &self.body[1]))
                 } else {
                     let slot = self.resources.models.get(batch.model as usize);
-                    slot.and_then(|slot| slot.buffers()).map(|buffers| (&buffers.vertices, &buffers.indices))
+                    slot.and_then(|slot| slot.buffers())
+                        .map(|buffers| (&buffers.vertices, &buffers.indices))
                 };
-                let Some((vertices, indices)) = buffers else { continue };
+                let Some((vertices, indices)) = buffers else {
+                    continue;
+                };
                 last_model = Some(batch.model);
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -659,8 +770,11 @@ impl Renderer {
     ) {
         let Some(canvases) = &self.canvases else { return };
         let layers = canvases.many.as_ref().unwrap_or(&canvases.one);
-        let mut targets =
-            vec![colour_attachment(&layers.colour), colour_attachment(&layers.motion), colour_attachment(&layers.reactive)];
+        let mut targets = vec![
+            colour_attachment(&layers.colour),
+            colour_attachment(&layers.motion),
+            colour_attachment(&layers.reactive),
+        ];
         if let (Some(normal), Some(albedo)) = (&layers.normal, &layers.albedo) {
             targets.extend([colour_attachment(normal), colour_attachment(albedo)]);
         }
@@ -671,7 +785,9 @@ impl Renderer {
             ..wgpu::RenderPassDescriptor::default()
         });
         pass.set_bind_group(0, group, &[]);
-        self.draw_batches(&mut pass, &self.collector.opaque, |way, sides| self.pipelines.of(way, sides));
+        self.draw_batches(&mut pass, &self.collector.opaque, |way, sides| {
+            self.pipelines.of(way, sides)
+        });
         pass.set_pipeline(&self.pipelines.sky);
         pass.draw(0..3, 0..1);
         if stars > 0 {
@@ -688,7 +804,9 @@ impl Renderer {
                 pass.draw(0..4, 0..section.count);
             }
         }
-        self.draw_batches(&mut pass, &self.collector.blended, |way, sides| self.pipelines.of(way, sides));
+        self.draw_batches(&mut pass, &self.collector.blended, |way, sides| {
+            self.pipelines.of(way, sides)
+        });
         if !self.collector.glows.is_empty() {
             pass.set_pipeline(&self.pipelines.glow);
             pass.set_vertex_buffer(0, self.buffers.glows.buffer.slice(..));
@@ -700,7 +818,10 @@ impl Renderer {
         }
     }
 
-    #[allow(clippy::too_many_arguments, reason = "the end of `render`, on its own for its length")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the end of `render`, on its own for its length"
+    )]
     fn finish(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -732,7 +853,10 @@ impl Renderer {
                     view: &one.colour,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 ..wgpu::RenderPassDescriptor::default()
             });
@@ -769,7 +893,8 @@ impl Renderer {
             self.post.glow(&self.gpu, encoder, source, rest.shown);
         }
         let output = (target.view, target.format);
-        self.post.tone(&self.gpu, encoder, source, output, settings.bloom, self.number);
+        self.post
+            .tone(&self.gpu, encoder, source, output, settings.bloom, self.number);
         if let Some(overlay) = frame.overlay.filter(|overlay| !overlay.is_empty()) {
             self.painter.draw(
                 &self.gpu,
@@ -813,41 +938,16 @@ fn shape_of(gpu: &Gpu, settings: &Settings) -> Shape {
         AntiAliasing::Samples(wanted) if !settings.surface_targets => gpu.samples(wanted),
         _ => 1,
     };
-    Shape { samples, surfaces: settings.surface_targets }
+    Shape {
+        samples,
+        surfaces: settings.surface_targets,
+    }
 }
 
 fn upscaler_of(gpu: &Gpu, settings: &Settings) -> Box<dyn Upscaler> {
     match settings.anti_aliasing {
         AntiAliasing::Temporal => Box::new(TemporalAa::new(gpu)),
         _ => Box::new(PlainScale::new(gpu)),
-    }
-}
-
-/// The exposure when it doesn't follow the picture: from the light which falls on level ground.
-fn fixed_exposure(light: &SkyLight, sun: f32, sky: f32) -> f32 {
-    let luminance = |colour: Vec3| colour.dot(Vec3::new(0.2126, 0.7152, 0.0722));
-    let ground = luminance(light.ambient) * 0.65 * sky + luminance(light.key_colour) * sun * light.key_direction.y.max(0.0);
-    // the land gives back about a quarter, with the sky the picture is about as bright as a half of that light
-    (0.3 / (0.45 * ground).max(1e-4)).clamp(0.5, 1.5)
-}
-
-fn colour_attachment(view: &wgpu::TextureView) -> Option<wgpu::RenderPassColorAttachment<'_>> {
-    Some(wgpu::RenderPassColorAttachment {
-        view,
-        depth_slice: None,
-        resolve_target: None,
-        ops: wgpu::Operations {
-            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-            store: wgpu::StoreOp::Store,
-        },
-    })
-}
-
-fn depth_attachment(view: &wgpu::TextureView, far: f32) -> wgpu::RenderPassDepthStencilAttachment<'_> {
-    wgpu::RenderPassDepthStencilAttachment {
-        view,
-        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(far), store: wgpu::StoreOp::Store }),
-        stencil_ops: None,
     }
 }
 

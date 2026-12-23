@@ -25,7 +25,8 @@ impl WireData {
     /// A wire as seen from `origin`. `None` for one with broken numbers.
     pub fn new(wire: &Wire, origin: DVec3) -> Option<Self> {
         let (from, to) = ((wire.from - origin).as_vec3(), (wire.to - origin).as_vec3());
-        let sound = from.is_finite() && to.is_finite() && wire.thickness.is_finite() && wire.colour.is_finite();
+        let sound =
+            from.is_finite() && to.is_finite() && wire.thickness.is_finite() && wire.colour.is_finite();
         sound.then(|| Self {
             from_thickness: from.extend(wire.thickness.max(0.0)).to_array(),
             to_nearest: to.extend(wire.nearest.max(0.0)).to_array(),
@@ -78,8 +79,15 @@ impl Section {
                     known
                 }
             };
-            let axes = [instance.transform.x_axis, instance.transform.y_axis, instance.transform.z_axis];
-            let scale = axes.iter().map(|axis| axis.truncate().length()).fold(0.0, f64::max) as f32;
+            let axes = [
+                instance.transform.x_axis,
+                instance.transform.y_axis,
+                instance.transform.z_axis,
+            ];
+            let scale = axes
+                .iter()
+                .map(|axis| axis.truncate().length())
+                .fold(0.0, f64::max) as f32;
             match known {
                 Some((radius, farthest)) => {
                     self.reach = self.reach.max(radius * scale);
@@ -114,13 +122,24 @@ impl Scenery {
         instances.sort_by_key(|instance| instance.model);
         let places = || {
             let ends = wires.iter().flat_map(|wire| [wire.from, wire.to]);
-            instances.iter().map(|instance| instance.transform.w_axis.truncate()).chain(ends).filter(|p| p.is_finite())
+            instances
+                .iter()
+                .map(|instance| instance.transform.w_axis.truncate())
+                .chain(ends)
+                .filter(|p| p.is_finite())
         };
         let low = places().fold(DVec3::INFINITY, DVec3::min);
         let high = places().fold(DVec3::NEG_INFINITY, DVec3::max);
-        let origin = if low.is_finite() { (low + high) * 0.5 } else { DVec3::ZERO };
+        let origin = if low.is_finite() {
+            (low + high) * 0.5
+        } else {
+            DVec3::ZERO
+        };
         let radius = places().map(|place| place.distance(origin)).fold(0.0, f64::max) as f32;
-        let data: Vec<_> = wires.iter().filter_map(|wire| WireData::new(wire, origin)).collect();
+        let data: Vec<_> = wires
+            .iter()
+            .filter_map(|wire| WireData::new(wire, origin))
+            .collect();
         let buffer = (!data.is_empty()).then(|| {
             use wgpu::util::DeviceExt;
             gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -195,9 +214,22 @@ mod tests {
     #[test]
     fn a_wire_is_kept_exactly_far_from_the_origin() {
         let origin = DVec3::new(90_000.0, 0.0, -70_000.0);
-        let wire = Wire { from: origin + DVec3::new(0.001, 5.0, 0.0), to: origin + DVec3::X, ..Wire::default() };
+        let wire = Wire {
+            from: origin + DVec3::new(0.001, 5.0, 0.0),
+            to: origin + DVec3::X,
+            ..Wire::default()
+        };
         let data = WireData::new(&wire, origin).expect("a sound wire");
         assert!((data.from_thickness[0] - 0.001).abs() < 1e-6);
-        assert!(WireData::new(&Wire { to: DVec3::NAN, ..wire }, origin).is_none());
+        assert!(
+            WireData::new(
+                &Wire {
+                    to: DVec3::NAN,
+                    ..wire
+                },
+                origin
+            )
+            .is_none()
+        );
     }
 }

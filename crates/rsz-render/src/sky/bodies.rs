@@ -54,7 +54,10 @@ pub struct Place {
 impl Default for Place {
     /// About the middle of Poland, as in MaSzyna.
     fn default() -> Self {
-        Self { longitude: 19.0, latitude: 52.0 }
+        Self {
+            longitude: 19.0,
+            latitude: 52.0,
+        }
     }
 }
 
@@ -136,7 +139,10 @@ fn sun(moment: Moment, place: Place, sidereal: f64, temperature: f64) -> Sun {
     let declination = (tilt.sin() * longitude.sin()).asin();
     let ascension = (tilt.cos() * longitude.sin()).atan2(longitude.cos());
     let hour_angle = sidereal.to_radians() - ascension;
-    let elevation = refracted(true_elevation(hour_angle, declination, place.latitude), temperature);
+    let elevation = refracted(
+        true_elevation(hour_angle, declination, place.latitude),
+        temperature,
+    );
     Sun {
         direction: horizontal(hour_angle, declination, place.latitude, elevation),
         elevation: elevation as f32,
@@ -240,7 +246,12 @@ fn horizontal(hour_angle: f64, declination: f64, latitude: f64, elevation: f64) 
         return if elevation >= 0.0 { Vec3::Y } else { Vec3::NEG_Y };
     }
     let (sine, cosine) = elevation.to_radians().sin_cos();
-    Vec3::new((west * cosine / flat) as f32, sine as f32, (north * cosine / flat) as f32).normalize()
+    Vec3::new(
+        (west * cosine / flat) as f32,
+        sine as f32,
+        (north * cosine / flat) as f32,
+    )
+    .normalize()
 }
 
 /// The elevation as seen through the air, degrees.
@@ -275,10 +286,22 @@ fn irradiance(moment: Moment, elevation: f64) -> f64 {
 mod tests {
     use super::*;
 
-    const WARSAW: Place = Place { longitude: 21.0, latitude: 52.23 };
+    const WARSAW: Place = Place {
+        longitude: 21.0,
+        latitude: 52.23,
+    };
 
     fn at(year: i32, month: i32, day: i32, hours: f64) -> Bodies {
-        Bodies::at(Moment { year, month, day, hours }, WARSAW, 15.0)
+        Bodies::at(
+            Moment {
+                year,
+                month,
+                day,
+                hours,
+            },
+            WARSAW,
+            15.0,
+        )
     }
 
     #[test]
@@ -286,7 +309,11 @@ mod tests {
         // culmination over 21 E is at about 10:38 UT
         let sun = at(2024, 6, 21, 10.63).sun;
         assert!((sun.elevation - 61.2).abs() < 0.3, "{}", sun.elevation);
-        assert!(sun.direction.z < 0.0 && sun.direction.x.abs() < 0.02, "{}", sun.direction);
+        assert!(
+            sun.direction.z < 0.0 && sun.direction.x.abs() < 0.02,
+            "{}",
+            sun.direction
+        );
         assert!((sun.direction.length() - 1.0).abs() < 1e-5);
     }
 
@@ -297,7 +324,11 @@ mod tests {
         let evening = at(2024, 3, 20, 16.77).sun;
         assert!(morning.elevation.abs() < 0.8, "{}", morning.elevation);
         assert!(evening.elevation.abs() < 0.8, "{}", evening.elevation);
-        assert!(morning.direction.x < -0.99, "x points to the west: {}", morning.direction);
+        assert!(
+            morning.direction.x < -0.99,
+            "x points to the west: {}",
+            morning.direction
+        );
         assert!(evening.direction.x > 0.99, "{}", evening.direction);
     }
 
@@ -309,7 +340,13 @@ mod tests {
         assert!(full.moon.brightness > 0.85, "{}", full.moon.brightness);
         let new = at(2024, 4, 8, 18.35);
         assert!(new.moon.illumination < 0.002, "{}", new.moon.illumination);
-        let apart = new.moon.direction.dot(new.sun.direction).clamp(-1.0, 1.0).acos().to_degrees();
+        let apart = new
+            .moon
+            .direction
+            .dot(new.sun.direction)
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees();
         assert!(apart < 2.0, "the moon is by the sun in an eclipse: {apart}");
     }
 
@@ -319,7 +356,10 @@ mod tests {
         let pole = bodies.equatorial * Vec3::Z;
         assert!((pole.y.asin().to_degrees() - 52.23).abs() < 0.01);
         assert!(pole.z > 0.0 && pole.x.abs() < 1e-6, "the pole is in the north");
-        assert!((bodies.equatorial.determinant() + 1.0).abs() < 1e-5 || (bodies.equatorial.determinant() - 1.0).abs() < 1e-5);
+        assert!(
+            (bodies.equatorial.determinant() + 1.0).abs() < 1e-5
+                || (bodies.equatorial.determinant() - 1.0).abs() < 1e-5
+        );
     }
 
     #[test]
@@ -327,12 +367,24 @@ mod tests {
         // on 21 March the sun is at the vernal equinox, the x axis of the equatorial frame
         let bodies = at(2024, 3, 20, 10.0);
         let equinox = bodies.equatorial * Vec3::X;
-        assert!(equinox.dot(bodies.sun.direction) > 0.9998, "{equinox} {}", bodies.sun.direction);
+        assert!(
+            equinox.dot(bodies.sun.direction) > 0.9998,
+            "{equinox} {}",
+            bodies.sun.direction
+        );
     }
 
     #[test]
     fn day_of_the_year() {
-        let day = |year, month, day| Moment { year, month, day, hours: 0.0 }.year_day();
+        let day = |year, month, day| {
+            Moment {
+                year,
+                month,
+                day,
+                hours: 0.0,
+            }
+            .year_day()
+        };
         assert_eq!(day(2024, 1, 1), 1.0);
         assert_eq!(day(2024, 12, 31), 366.0);
         assert_eq!(day(2023, 12, 31), 365.0);

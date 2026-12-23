@@ -69,7 +69,11 @@ impl Outfit {
     /// One of the outfits; the numbers go round.
     pub fn numbered(number: u32) -> Self {
         let colour = |code: u32| {
-            Vec3::new((code >> 16 & 255) as f32, (code >> 8 & 255) as f32, (code & 255) as f32) / 255.0
+            Vec3::new(
+                (code >> 16 & 255) as f32,
+                (code >> 8 & 255) as f32,
+                (code & 255) as f32,
+            ) / 255.0
         };
         // skin, hair, top, trousers, shoes, vest, cap; 0 stands for none
         let outfits: [[u32; 7]; Self::COUNT as usize] = [
@@ -80,7 +84,9 @@ impl Outfit {
             [0x8D5A3C, 0x15100E, 0xD7D2C4, 0x34507A, 0xE8E6E0, 0, 0],
             [0xD8A47F, 0xB5532A, 0x54356B, 0x1F1F24, 0x4A3528, 0, 0],
             [0xE0B596, 0x2B1D14, 0xC9A227, 0x44474D, 0x1E1E1E, 0, 0],
-            [0xD69E78, 0x3B2A1D, 0x24282F, 0x6E6A5E, 0x211A16, 0xD8E022, 0xD0701C],
+            [
+                0xD69E78, 0x3B2A1D, 0x24282F, 0x6E6A5E, 0x211A16, 0xD8E022, 0xD0701C,
+            ],
         ];
         let [skin, hair, top, trousers, shoes, vest, cap] = outfits[(number % Self::COUNT) as usize];
         let worn = |code: u32| (code != 0).then(|| colour(code));
@@ -124,14 +130,21 @@ mod tests {
     fn outfits_differ() {
         let all: Vec<_> = (0..Outfit::COUNT).map(Outfit::numbered).collect();
         for (index, outfit) in all.iter().enumerate() {
-            assert!(all[index + 1..].iter().all(|other| other.top != outfit.top), "{index}");
+            assert!(
+                all[index + 1..].iter().all(|other| other.top != outfit.top),
+                "{index}"
+            );
         }
         assert_eq!(Outfit::numbered(Outfit::COUNT), all[0]);
     }
 
     #[test]
     fn what_is_not_worn_is_not_drawn() {
-        let outfit = Outfit { vest: None, cap: None, ..Outfit::numbered(0) };
+        let outfit = Outfit {
+            vest: None,
+            cap: None,
+            ..Outfit::numbered(0)
+        };
         let palette = outfit.palette(false);
         assert_eq!(palette[body::Region::Vest as usize][3], 0.0);
         assert_eq!(palette[body::Region::Hair as usize][3], 1.0);
