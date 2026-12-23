@@ -283,6 +283,8 @@ fn close(work: &mut Work, phase: Phase) {
             } else if work.is_present(Control::MainSwitch) && !is_plain_toggle(work, Control::MainSwitch) {
                 work.switch(Control::MainSwitch, 0.5);
             }
+            // the original leaves the key turned, which would start the engine again as soon as it is stopped
+            work.set(Control::IgnitionKey, 0.0);
             if work.cab.breaker == BreakerControl::Closed {
                 return;
             }

@@ -10,7 +10,7 @@ mod brakes;
 mod pantographs;
 
 use rsz_core::{End, VehicleId};
-use rsz_input::{Command, cab_control};
+use rsz_input::Command;
 use rsz_physics::Fleet;
 use rsz_physics::controllers::{connectors, positions, rows};
 use rsz_physics::electrics::main_switch::is_main_circuit_initialised;
@@ -22,6 +22,7 @@ use super::obstacles::{ENOUGH_AIR, RELEASED};
 use super::steps::{Obstacle, Step};
 use crate::cab::{BreakerControl, Cab};
 use crate::commands::{cuts_off, is_hold_coil_lever};
+use crate::hands::commands_of;
 use crate::units;
 use crate::update::CONVERTER_RELAY_TIME;
 use crate::work::Work;
@@ -160,7 +161,7 @@ impl Work<'_> {
     /// The first of the controls which is in the cab, with the command a click on it gives.
     fn first_of(&self, controls: &[Control]) -> Option<(Control, Command)> {
         controls.iter().find_map(|control| {
-            let [command, _] = cab_control(&control.key())?;
+            let [command, _] = commands_of(*control);
             let command = command.filter(|_| self.is_present(*control))?;
             Some((*control, command))
         })

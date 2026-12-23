@@ -4,7 +4,7 @@ The driver's cab: what the controls of a `.mmd` do when somebody works them, how
 lit, what is heard, and what the screens are told. It is `TTrain` of the original. It draws nothing, plays nothing and reads no
 devices.
 
-```
+```text
  commands of rsz-input ──► Cab::receive ──► VehicleCommands of rsz-physics ──► the vehicles of the Fleet
                              Cab::update ◄── their state ──────────────────────────┘
                                   │
@@ -73,6 +73,9 @@ println!("{}", advice.step.text(rsz_input::Language::English).description);
 - A command without a control in the cab does nothing where that is so in the original (a horn without its lever, a light without
   its switch), and works where it does there (the battery, the reverser, the brakes).
 
+- The **driver** of the vehicle (`VehicleState::driver`) is set by whoever puts people into the world, not here. Without one the physics
+  doesn't work out the demand of a joint controller, and a modern unit gets no power.
+
 ## The assistant
 
 `Cab::advise` looks at the vehicle, not at what was done before, so it can be asked at any moment, and leaves nothing out if
@@ -93,6 +96,10 @@ All texts are in English and in Polish, by keys: `cab.control.*`, `cab.lamp.*`, 
 - `Cab::let_go` lets go of buttons, too, not only of what goes on by itself: a window which loses the keyboard doesn't leave the
   horn on.
 
+- The ignition key goes back when it is let go. In the original it stays turned after `linebreakerclose`, and starts the engine again
+  once that is stopped.
+- The ignition key and the switch of the automatic sanding can be clicked.
+
 ## Missing
 
 - **The lamps switched one by one** (`CabRequest::CustomLamps`) come back undone from `carry_out`: the world has no public way to set
@@ -103,6 +110,14 @@ All texts are in English and in Polish, by keys: `cab.control.*`, `cab.lamp.*`, 
 - **The assistant** leads to a moving train. It doesn't drive on, doesn't stop, doesn't couple, and can't release the brakes of the other
   vehicles: it says so. It leaves out the ETCS mission start and the generator set of a dual-mode vehicle.
 - The steps for steam locomotives and for road vehicles are none of their own.
+
+## The real thing
+
+On an installation with 1125 vehicles with a cab (3326 cabs, 51124 controls and needles, 2312 screens) every cab is built and lives for a
+moment without a fault. Led by the assistant alone, an electric locomotive (`303e`) moves 22 s after the battery, a three-car unit
+(`6baiii_led`, `6bsiii`, `6bbiii_led`) after 102 s and a diesel shunter (`6da`) after 39 s. Of one vehicle with motors from each of 69
+folders, put alone under the wire, 54 get moving. The rest are cars which need the others of their unit, a crane, a steam engine, and an
+old definition with its pressures in MPa.
 
 ## Tests
 

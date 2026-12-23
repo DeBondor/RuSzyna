@@ -8,10 +8,10 @@
 
 use std::collections::BTreeMap;
 
-use rsz_input::cab_control;
 use rsz_vehicle_def::cab::{CabDef, Control, ControlDef, Lamp as LampKind, LampDef, Shows};
 
 use crate::gauge::{Gauge, Pose, Subject};
+use crate::hands::commands_of;
 use crate::lamp::Lamp;
 use crate::parts::CabParts;
 
@@ -178,7 +178,7 @@ impl Panel {
                 let Subject::Control(control) = gauge.shows else {
                     continue;
                 };
-                if cab_control(&control.key()).is_some() != wants_clicks {
+                if (commands_of(control) != [None; 2]) != wants_clicks {
                     continue;
                 }
                 for submodel in gauge.submodels() {

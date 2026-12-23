@@ -35,7 +35,13 @@ pub struct Clicked {
 
 /// The commands a click on a control gives, for a cab with this control.
 pub fn commands_of(control: Control) -> [Option<Command>; 2] {
-    cab_control(&control.key()).unwrap_or_default()
+    let of_input = || cab_control(&control.key()).unwrap_or_default();
+    match control {
+        // two controls the table of the original, and so that of `rsz-input`, leaves out
+        Control::IgnitionKey => [Some(Command::LineBreakerToggle), None],
+        Control::AutoSandAllowSwitch => [Some(Command::AutoSandboxToggle), None],
+        _ => of_input(),
+    }
 }
 
 /// A sound of a cab to be played.

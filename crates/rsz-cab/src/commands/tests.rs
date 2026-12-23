@@ -154,6 +154,29 @@ fn a_lever_left_on_over_an_open_breaker_goes_off_first() {
 }
 
 #[test]
+fn the_ignition_key_springs_back() {
+    let bare = |mmd: &mut rsz_vehicle_def::mmd::Mmd| {
+        for control in [Control::MainOnButton, Control::MainOffButton] {
+            remove(mmd, control);
+        }
+        add(mmd, Control::IgnitionKey, None);
+    };
+    for command in [C::LineBreakerClose, C::LineBreakerToggle] {
+        let mut bench = Bench::changed(|_, mmd| bare(mmd)).powered();
+        bench.press(command);
+        bench.run(1.0);
+        assert!(bench.target(Control::IgnitionKey) > 0.5);
+        bench.release(command);
+        bench.run(0.1);
+        assert!(bench.state().traction.main.line_breaker.closed, "{command:?}");
+        // open again, it stays open
+        bench.click(C::LineBreakerOpen);
+        bench.run(3.0);
+        assert!(!bench.state().traction.main.line_breaker.closed, "{command:?}");
+    }
+}
+
+#[test]
 fn only_a_button_declared_as_a_switch_is_the_lever_of_the_hold_coil() {
     let lever = |kind| {
         is_hold_coil_lever(
