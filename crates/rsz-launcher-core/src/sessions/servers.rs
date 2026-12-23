@@ -42,7 +42,11 @@ fn place(invitation: &str) -> Option<String> {
 }
 
 fn clean(name: &str) -> String {
-    let name: String = name.chars().filter(|letter| !letter.is_control()).take(LONGEST_NAME).collect();
+    let name: String = name
+        .chars()
+        .filter(|letter| !letter.is_control())
+        .take(LONGEST_NAME)
+        .collect();
     name.trim().to_owned()
 }
 
@@ -54,7 +58,9 @@ impl Servers {
 
     /// All of them, with a word on it if the file was damaged.
     pub fn list(&self) -> Result<(Vec<Server>, Option<Notice>)> {
-        read_or_set_aside(&self.dir, FILE, |text| serde_json::from_str(text).map_err(|error| error.to_string()))
+        read_or_set_aside(&self.dir, FILE, |text| {
+            serde_json::from_str(text).map_err(|error| error.to_string())
+        })
     }
 
     /// Adds servers, or gives those which are known new names. Says how many are new.
@@ -72,7 +78,10 @@ impl Servers {
                 Some(known) if name.is_empty() => known.invitation = server.invitation.trim().to_owned(),
                 Some(known) => known.name = name,
                 None if full => return Err(say!("servers.too_many", most = MOST).into()),
-                None => all.push(Server { name, invitation: server.invitation.trim().to_owned() }),
+                None => all.push(Server {
+                    name,
+                    invitation: server.invitation.trim().to_owned(),
+                }),
             }
         }
         write_json(&self.dir, FILE, &all)?;
@@ -83,7 +92,9 @@ impl Servers {
     pub fn remove(&self, invitation: &str) -> Result<()> {
         let (all, _) = self.list()?;
         let gone = place(invitation);
-        let is_it = |server: &Server| server.invitation == invitation || (gone.is_some() && place(&server.invitation) == gone);
+        let is_it = |server: &Server| {
+            server.invitation == invitation || (gone.is_some() && place(&server.invitation) == gone)
+        };
         let left: Vec<&Server> = all.iter().filter(|server| !is_it(server)).collect();
         if left.len() == all.len() {
             return Err(say!("servers.unknown").into());
@@ -105,11 +116,18 @@ pub fn read_list(text: &str) -> (Vec<Server>, Vec<usize>) {
             break;
         }
         // a code may have spaces in it when it is written in groups, so the longest beginning which is one counts
-        let ends = line.char_indices().filter(|(_, letter)| letter.is_whitespace()).map(|(at, _)| at).take(8);
+        let ends = line
+            .char_indices()
+            .filter(|(_, letter)| letter.is_whitespace())
+            .map(|(at, _)| at)
+            .take(8);
         let ends: Vec<usize> = ends.chain([line.len()]).collect();
         let found = ends.iter().rev().find_map(|end| {
             let (invitation, name) = line.split_at_checked(*end)?;
-            place(invitation).map(|_| Server { name: clean(name), invitation: invitation.trim().to_owned() })
+            place(invitation).map(|_| Server {
+                name: clean(name),
+                invitation: invitation.trim().to_owned(),
+            })
         });
         match found {
             Some(server) => servers.push(server),
@@ -121,7 +139,10 @@ pub fn read_list(text: &str) -> (Vec<Server>, Vec<usize>) {
 
 /// A list to give to others.
 pub fn write_list(servers: &[Server]) -> String {
-    servers.iter().map(|server| format!("{} {}\n", server.invitation, clean(&server.name)).replace(" \n", "\n")).collect()
+    servers
+        .iter()
+        .map(|server| format!("{} {}\n", server.invitation, clean(&server.name)).replace(" \n", "\n"))
+        .collect()
 }
 
 /// Gets a list from a file, or from an address beginning with `https://` or `http://`.
@@ -140,13 +161,21 @@ pub fn fetch(source: &str) -> Result<String> {
             .into();
         let mut answer = agent.get(source).call().map_err(|error| bad(error.to_string()))?;
         let mut body = answer.body_mut().as_reader().take(LIMIT + 1);
-        body.read_to_end(&mut bytes).map_err(|error| bad(error.to_string()))?;
+        body.read_to_end(&mut bytes)
+            .map_err(|error| bad(error.to_string()))?;
     } else {
         let file = std::fs::File::open(source).map_err(|error| bad(error.to_string()))?;
-        file.take(LIMIT + 1).read_to_end(&mut bytes).map_err(|error| bad(error.to_string()))?;
+        file.take(LIMIT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| bad(error.to_string()))?;
     }
     if bytes.len() as u64 > LIMIT {
-        return Err(say!("servers.too_large", from = source, size = crate::system::size(LIMIT)).into());
+        return Err(say!(
+            "servers.too_large",
+            from = source,
+            size = crate::system::size(LIMIT)
+        )
+        .into());
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

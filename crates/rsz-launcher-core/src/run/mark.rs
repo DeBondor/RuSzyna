@@ -104,7 +104,12 @@ impl RunMark {
         let (process, started) = (std::process::id(), crate::date::now());
         let seed = format!("{process} {started} {:?}", std::time::Instant::now());
         let mark = Self {
-            id: blake3::hash(seed.as_bytes()).to_hex().as_str().chars().take(12).collect(),
+            id: blake3::hash(seed.as_bytes())
+                .to_hex()
+                .as_str()
+                .chars()
+                .take(12)
+                .collect(),
             process,
             started,
             build: build.to_owned(),
@@ -172,7 +177,10 @@ pub fn review(logs: &UserDir) -> Result<Option<FailedRun>> {
     if mark.process != 0 && crate::system::is_running(mark.process, mark.started) {
         return Ok(None);
     }
-    let failed = FailedRun { mark, found: crate::date::now() };
+    let failed = FailedRun {
+        mark,
+        found: crate::date::now(),
+    };
     let mut all = failed_runs(logs);
     all.push(failed.clone());
     let excess = all.len().saturating_sub(REMEMBERED);
@@ -197,7 +205,12 @@ pub fn forget_failures(logs: &UserDir) -> Result<()> {
 
 /// The safe mode to offer for the next start: a stronger one after each start which failed.
 pub fn safe_mode(logs: &UserDir) -> SafeMode {
-    match failed_runs(logs).iter().rev().take_while(|run| run.failed_to_start()).count() {
+    match failed_runs(logs)
+        .iter()
+        .rev()
+        .take_while(|run| run.failed_to_start())
+        .count()
+    {
         0 => SafeMode::Off,
         1 => SafeMode::Low,
         2 => SafeMode::Lowest,
@@ -239,7 +252,12 @@ mod tests {
         let (_folder, logs) = logs();
         let gone = |phase| {
             // the number of this process, but of long ago: somebody else had it
-            let mark = RunMark { process: std::process::id(), started: 1000, phase, ..RunMark::default() };
+            let mark = RunMark {
+                process: std::process::id(),
+                started: 1000,
+                phase,
+                ..RunMark::default()
+            };
             write_json(&logs, MARK, &mark).unwrap();
             review(&logs).unwrap().unwrap()
         };
@@ -248,7 +266,10 @@ mod tests {
         gone(Phase::Startup);
         gone(Phase::Loading);
         gone(Phase::Loading);
-        assert_eq!((safe_mode(&logs), failed_runs(&logs).len()), (SafeMode::WithoutAddons, 4));
+        assert_eq!(
+            (safe_mode(&logs), failed_runs(&logs).len()),
+            (SafeMode::WithoutAddons, 4)
+        );
         // a crash in the middle of a drive has nothing to do with the start
         assert!(!gone(Phase::Running).failed_to_start());
         assert_eq!(safe_mode(&logs), SafeMode::Off);

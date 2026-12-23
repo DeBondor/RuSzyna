@@ -118,7 +118,11 @@ impl Drives {
     /// Reads them all. Lines which can't be read are passed over.
     pub fn list(&self) -> Result<Vec<Drive>> {
         let text = read_text(&self.dir, FILE)?.unwrap_or_default();
-        Ok(text.lines().filter_map(|line| serde_json::from_str(line).ok()).map(sane).collect())
+        Ok(text
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .map(sane)
+            .collect())
     }
 
     /// Adds a drive and gives its id.
@@ -126,13 +130,19 @@ impl Drives {
         let seed = serde_json::to_string(drive).unwrap_or_default();
         let hash = blake3::hash(format!("{seed}{:?}", std::time::Instant::now()).as_bytes()).to_hex();
         let id = hash.get(..12).unwrap_or_default().to_owned();
-        let line = serde_json::to_string(&Drive { id: id.clone(), ..sane(drive.clone()) }).unwrap_or_default();
+        let line = serde_json::to_string(&Drive {
+            id: id.clone(),
+            ..sane(drive.clone())
+        })
+        .unwrap_or_default();
         // a line cut short by a loss of power mustn't take this one with it
         let cut = read_text(&self.dir, FILE)?.is_some_and(|text| !text.is_empty() && !text.ends_with('\n'));
         let mut file = self.dir.append(FILE)?;
         let text = format!("{}{line}\n", if cut { "\n" } else { "" });
         let place = self.dir.disk_path(FILE)?;
-        file.write_all(text.as_bytes()).and_then(|()| file.sync_data()).map_err(io_failure(&place))?;
+        file.write_all(text.as_bytes())
+            .and_then(|()| file.sync_data())
+            .map_err(io_failure(&place))?;
         Ok(id)
     }
 
@@ -148,14 +158,20 @@ impl Drives {
         if !text.lines().any(|line| is_it(&line)) {
             return Err(say!("profile.no_drive", id = id).into());
         }
-        let left: String = text.lines().filter(|line| !is_it(line)).flat_map(|line| [line, "\n"]).collect();
+        let left: String = text
+            .lines()
+            .filter(|line| !is_it(line))
+            .flat_map(|line| [line, "\n"])
+            .collect();
         Ok(self.dir.write(FILE, left.as_bytes())?)
     }
 }
 
 /// Numbers from a file which make no sense would spoil every sum.
 fn sane(mut drive: Drive) -> Drive {
-    drive.kilometres = drive.kilometres.filter(|length| length.is_finite() && (0.0..100_000.0).contains(length));
+    drive.kilometres = drive
+        .kilometres
+        .filter(|length| length.is_finite() && (0.0..100_000.0).contains(length));
     if !drive.mistakes.speeding.is_finite() || drive.mistakes.speeding < 0.0 {
         drive.mistakes.speeding = 0.0;
     }

@@ -74,8 +74,15 @@ impl Launcher {
         lock(&self.notices).extend(notice);
         let drives = log.list()?;
         let statistics = statistics(&drives);
-        let rows = drives.into_iter().rev().map(|drive| DriveRow { score: drive.score(), drive });
-        Ok(Response::Profile(Box::new(ProfileView { player, statistics, drives: rows.collect() })))
+        let rows = drives.into_iter().rev().map(|drive| DriveRow {
+            score: drive.score(),
+            drive,
+        });
+        Ok(Response::Profile(Box::new(ProfileView {
+            player,
+            statistics,
+            drives: rows.collect(),
+        })))
     }
 
     pub(super) fn export_drives(&self, to: &Path, format: ExportFormat, with_name: bool) -> Result<Response> {
@@ -94,8 +101,16 @@ impl Launcher {
             Request::ImportServers { from } => {
                 let (list, wrong) = read_list(&fetch(from)?);
                 if !wrong.is_empty() {
-                    let lines = wrong.iter().take(20).map(ToString::to_string).collect::<Vec<_>>().join(", ");
-                    notices.push(Notice { level: Level::Warning, message: say!("servers.wrong_lines", lines = lines) });
+                    let lines = wrong
+                        .iter()
+                        .take(20)
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    notices.push(Notice {
+                        level: Level::Warning,
+                        message: say!("servers.wrong_lines", lines = lines),
+                    });
                 }
                 list
             }
@@ -107,7 +122,10 @@ impl Launcher {
             servers.remove(invitation)?;
         } else if !list.is_empty() {
             let new = servers.add(&list)?;
-            notices.push(Notice { level: Level::Note, message: say!("servers.added", count = new) });
+            notices.push(Notice {
+                level: Level::Note,
+                message: say!("servers.added", count = new),
+            });
         }
         let (servers, notice) = servers.list()?;
         notices.extend(notice);
@@ -123,6 +141,11 @@ impl Launcher {
         let hardware = self.hardware().clone();
         let (suggested, reason) = suggested_quality(&hardware);
         let notices = hardware.notices(Date::of(crate::date::now()));
-        Response::Hardware(Box::new(HardwareView { hardware, notices, suggested, reason }))
+        Response::Hardware(Box::new(HardwareView {
+            hardware,
+            notices,
+            suggested,
+            reason,
+        }))
     }
 }

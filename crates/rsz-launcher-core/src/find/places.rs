@@ -39,13 +39,21 @@ impl Places {
         let of = |root: &windows_registry::Key, key: &str, value: &str| {
             root.open(key).ok()?.get_string(value).ok().map(PathBuf::from)
         };
-        self.steam.extend(of(CURRENT_USER, r"Software\Valve\Steam", "SteamPath"));
-        self.steam.extend(of(LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"));
-        self.steam.extend(of(LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"));
+        self.steam
+            .extend(of(CURRENT_USER, r"Software\Valve\Steam", "SteamPath"));
+        self.steam.extend(of(
+            LOCAL_MACHINE,
+            r"SOFTWARE\WOW6432Node\Valve\Steam",
+            "InstallPath",
+        ));
+        self.steam
+            .extend(of(LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"));
         let variable = |name: &str| std::env::var_os(name).map(PathBuf::from);
-        self.steam.extend(variable("ProgramFiles(x86)").map(|folder| folder.join("Steam")));
-        self.epic
-            .extend(variable("ProgramData").map(|folder| folder.join(r"Epic\EpicGamesLauncher\Data\Manifests")));
+        self.steam
+            .extend(variable("ProgramFiles(x86)").map(|folder| folder.join("Steam")));
+        self.epic.extend(
+            variable("ProgramData").map(|folder| folder.join(r"Epic\EpicGamesLauncher\Data\Manifests")),
+        );
         if let Ok(games) = LOCAL_MACHINE.open(r"SOFTWARE\WOW6432Node\GOG.com\Games")
             && let Ok(numbers) = games.keys()
         {
@@ -61,10 +69,13 @@ impl Places {
             for name in ["MaSzyna", "EU07", r"Games\MaSzyna", r"Gry\MaSzyna"] {
                 self.folders.push(disk.join(name));
             }
-            self.folders.push(disk.join(r"SteamLibrary\steamapps\common\MaSzyna"));
+            self.folders
+                .push(disk.join(r"SteamLibrary\steamapps\common\MaSzyna"));
         }
-        self.folders.extend(variable("ProgramFiles").map(|folder| folder.join("MaSzyna")));
-        self.folders.extend(variable("ProgramFiles(x86)").map(|folder| folder.join("MaSzyna")));
+        self.folders
+            .extend(variable("ProgramFiles").map(|folder| folder.join("MaSzyna")));
+        self.folders
+            .extend(variable("ProgramFiles(x86)").map(|folder| folder.join("MaSzyna")));
         self.of_home(variable("USERPROFILE"));
     }
 
@@ -92,11 +103,24 @@ impl Places {
         let Some(home) = home else {
             return;
         };
-        for folder in ["", "Desktop", "Pulpit", "Documents", "Dokumenty", "Downloads", "Pobrane", "Games", "Gry"] {
+        for folder in [
+            "",
+            "Desktop",
+            "Pulpit",
+            "Documents",
+            "Dokumenty",
+            "Downloads",
+            "Pobrane",
+            "Games",
+            "Gry",
+        ] {
             let Ok(entries) = std::fs::read_dir(home.join(folder)) else {
                 continue;
             };
-            let named = entries.flatten().take(5000).filter(|entry| is_called_so(&entry.file_name().to_string_lossy()));
+            let named = entries
+                .flatten()
+                .take(5000)
+                .filter(|entry| is_called_so(&entry.file_name().to_string_lossy()));
             self.folders.extend(named.map(|entry| entry.path()));
         }
     }
@@ -111,7 +135,10 @@ impl Places {
                 .and_then(|text| Some(Vdf::parse(&text).get("AppState")?.text("installdir")?.to_owned()))
                 // a name is expected, and not a way out of the library
                 .filter(|name| !name.contains(['/', '\\', ':']) && name != "..");
-            all.push((common.join(folder.unwrap_or_else(|| "MaSzyna".to_owned())), Source::Steam));
+            all.push((
+                common.join(folder.unwrap_or_else(|| "MaSzyna".to_owned())),
+                Source::Steam,
+            ));
         }
         for folder in &self.epic {
             let Ok(entries) = std::fs::read_dir(folder) else {
@@ -119,12 +146,16 @@ impl Places {
             };
             for entry in entries.flatten().take(10_000) {
                 let path = entry.path();
-                if path.extension().is_none_or(|extension| !extension.eq_ignore_ascii_case("item")) {
+                if path
+                    .extension()
+                    .is_none_or(|extension| !extension.eq_ignore_ascii_case("item"))
+                {
                     continue;
                 }
                 let item = read(&path).and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
                 if let Some(item) = item
-                    && let (Some(name), Some(place)) = (item["DisplayName"].as_str(), item["InstallLocation"].as_str())
+                    && let (Some(name), Some(place)) =
+                        (item["DisplayName"].as_str(), item["InstallLocation"].as_str())
                     && is_called_so(name)
                 {
                     all.push((place.into(), Source::Epic));
@@ -171,7 +202,11 @@ fn is_called_so(name: &str) -> bool {
 fn disks() -> Vec<PathBuf> {
     let known = sysinfo::Disks::new_with_refreshed_list();
     // a disk of the network may take half a minute to say that it's away
-    let mut disks: Vec<PathBuf> = known.list().iter().map(|disk| disk.mount_point().to_owned()).collect();
+    let mut disks: Vec<PathBuf> = known
+        .list()
+        .iter()
+        .map(|disk| disk.mount_point().to_owned())
+        .collect();
     disks.sort();
     disks.dedup();
     disks
@@ -182,6 +217,10 @@ pub(super) fn read(path: &Path) -> Option<String> {
     use std::io::Read;
 
     let mut bytes = Vec::new();
-    std::fs::File::open(path).ok()?.take(RECORD_LIMIT).read_to_end(&mut bytes).ok()?;
+    std::fs::File::open(path)
+        .ok()?
+        .take(RECORD_LIMIT)
+        .read_to_end(&mut bytes)
+        .ok()?;
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }

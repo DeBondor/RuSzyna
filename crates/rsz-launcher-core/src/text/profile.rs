@@ -2,7 +2,11 @@
 //! Of the player and the log of the drives.
 
 pub(super) const TEXTS: super::Table = &[
-    ("profile.no_drive", "There is no drive {id} in the log.", "W dzienniku nie ma jazdy {id}."),
+    (
+        "profile.no_drive",
+        "There is no drive {id} in the log.",
+        "W dzienniku nie ma jazdy {id}.",
+    ),
     ("qualification.none", "none yet", "jeszcze żadne"),
     ("qualification.trainee", "trainee", "praktykant"),
     ("qualification.driver", "driver", "maszynista"),
@@ -30,9 +34,25 @@ pub(super) const TEXTS: super::Table = &[
     ("export.mistakes", "Mistakes", "Błędy"),
     ("export.score", "Mark", "Ocena"),
     ("export.crashed", "crash", "wypadek"),
-    ("export.signals", "signals at danger passed: {count}", "minięte sygnały „Stój”: {count}"),
-    ("export.speeding", "too fast for {seconds} s", "za szybko przez {seconds} s"),
-    ("export.emergency", "emergency brakings: {count}", "hamowania nagłe: {count}"),
-    ("export.couplings", "hard couplings: {count}", "twarde sprzęganie: {count}"),
+    (
+        "export.signals",
+        "signals at danger passed: {count}",
+        "minięte sygnały „Stój”: {count}",
+    ),
+    (
+        "export.speeding",
+        "too fast for {seconds} s",
+        "za szybko przez {seconds} s",
+    ),
+    (
+        "export.emergency",
+        "emergency brakings: {count}",
+        "hamowania nagłe: {count}",
+    ),
+    (
+        "export.couplings",
+        "hard couplings: {count}",
+        "twarde sprzęganie: {count}",
+    ),
     ("profile.nameless", "Driver", "Maszynista"),
 ];

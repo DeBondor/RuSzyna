@@ -4,12 +4,24 @@
 pub(super) const TEXTS: super::Table = &[
     ("coupling.coupler", "coupler", "sprzęg"),
     ("coupling.brake_pipe", "brake pipe", "przewód główny hamulca"),
-    ("coupling.control", "control cable (multiple unit)", "sterowanie ukrotnione"),
-    ("coupling.high_voltage", "high voltage cable", "przewód wysokiego napięcia"),
+    (
+        "coupling.control",
+        "control cable (multiple unit)",
+        "sterowanie ukrotnione",
+    ),
+    (
+        "coupling.high_voltage",
+        "high voltage cable",
+        "przewód wysokiego napięcia",
+    ),
     ("coupling.gangway", "gangway", "przejście międzywagonowe"),
     ("coupling.main_pipe", "main reservoir pipe", "przewód zasilający"),
     ("coupling.heating", "train heating", "ogrzewanie elektryczne"),
-    ("coupling.permanent", "permanent joint of a unit", "stałe połączenie w składzie"),
+    (
+        "coupling.permanent",
+        "permanent joint of a unit",
+        "stałe połączenie w składzie",
+    ),
     ("coupling.volts_24", "24 V cable", "przewód 24 V"),
     ("coupling.volts_110", "110 V cable", "przewód 110 V"),
     ("coupling.volts_3x400", "3x400 V cable", "przewód 3x400 V"),
@@ -61,7 +73,11 @@ pub(super) const TEXTS: super::Table = &[
         "There is a gap of more than half a metre between the vehicles, so the game will leave them uncoupled.",
         "Między pojazdami jest ponad pół metra przerwy, więc gra ich nie połączy.",
     ),
-    ("train.empty", "There isn't a single vehicle in the train.", "W składzie nie ma żadnego pojazdu."),
+    (
+        "train.empty",
+        "There isn't a single vehicle in the train.",
+        "W składzie nie ma żadnego pojazdu.",
+    ),
     (
         "train.same_name",
         "Two vehicles are called \"{name}\". Every vehicle needs a name of its own.",
@@ -92,8 +108,16 @@ pub(super) const TEXTS: super::Table = &[
         "There is no definition of the vehicle {vehicle}. An add-on is missing, and the game will leave the vehicle out.",
         "Nie ma definicji pojazdu {vehicle}. Brakuje dodatku, a gra pominie ten pojazd.",
     ),
-    ("train.not_rail", "\"{name}\" isn't a rail vehicle.", "„{name}” nie jest pojazdem szynowym."),
-    ("train.no_load", "\"{name}\" takes no loads.", "„{name}” nie przyjmuje ładunku."),
+    (
+        "train.not_rail",
+        "\"{name}\" isn't a rail vehicle.",
+        "„{name}” nie jest pojazdem szynowym.",
+    ),
+    (
+        "train.no_load",
+        "\"{name}\" takes no loads.",
+        "„{name}” nie przyjmuje ładunku.",
+    ),
     (
         "train.other_load",
         "\"{name}\" doesn't take the load \"{load}\". It takes: {loads}.",
@@ -114,14 +138,22 @@ pub(super) const TEXTS: super::Table = &[
         "\"{name}\" has a driver and no engine. That is right only for a driving trailer.",
         "„{name}” ma maszynistę, a nie ma napędu. To dobrze tylko w wagonie sterowniczym.",
     ),
-    ("train.not_saved", "There is no kept train {id}.", "Nie ma zapisanego składu {id}."),
+    (
+        "train.not_saved",
+        "There is no kept train {id}.",
+        "Nie ma zapisanego składu {id}.",
+    ),
     ("train.no_name", "Give the train a name.", "Podaj nazwę składu."),
     (
         "train.place_lost",
         "The train at line {line} of {file} isn't there any more. The scenery has changed; choose the train again.",
         "Pociągu z wiersza {line} pliku {file} już tam nie ma. Sceneria się zmieniła; wybierz pociąg ponownie.",
     ),
-    ("train.too_many_cars", "A train can have at most {most} vehicles.", "Skład może mieć najwyżej {most} pojazdów."),
+    (
+        "train.too_many_cars",
+        "A train can have at most {most} vehicles.",
+        "Skład może mieć najwyżej {most} pojazdów.",
+    ),
     (
         "train.no_such_car",
         "The train has {count} vehicles, so there are none from {first} to {last}.",

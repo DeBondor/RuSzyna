@@ -11,8 +11,8 @@ use rsz_text::Diagnostics;
 use rsz_vfs::{LayerSource, Vfs, VfsPath};
 
 use super::{
-    Asker, Content, DocumentView, KindRow, Launcher, LibraryState, Request, Response, SceneryRow, SceneryView, TrainRow,
-    TrainView, lock,
+    Asker, Content, DocumentView, KindRow, Launcher, LibraryState, Request, Response, SceneryRow,
+    SceneryView, TrainRow, TrainView, lock,
 };
 use crate::library::{Library, Scenery, VehicleKind, picture};
 use crate::text::{Level, Message, Notice, Result, say};
@@ -23,8 +23,9 @@ const LARGEST_TEXT: u64 = 4 << 20;
 /// Texts the launcher shows itself.
 const TEXTS: [&str; 5] = ["txt", "md", "nfo", "diz", "ini"];
 /// Documents the system may open: none of these is a program.
-const DOCUMENTS: [&str; 13] =
-    ["pdf", "htm", "html", "rtf", "odt", "doc", "docx", "jpg", "jpeg", "png", "gif", "bmp", "webp"];
+const DOCUMENTS: [&str; 13] = [
+    "pdf", "htm", "html", "rtf", "odt", "doc", "docx", "jpg", "jpeg", "png", "gif", "bmp", "webp",
+];
 /// The most troubles with names of files which are told.
 const ISSUES: usize = 50;
 /// The most vehicles in a train which is worked on.
@@ -53,7 +54,13 @@ impl Launcher {
             None => base.clone(),
         };
         let library = Library::load(&vfs, &self.folders.cache);
-        let content = Arc::new(Content { of, base, vfs, library, took: began.elapsed() });
+        let content = Arc::new(Content {
+            of,
+            base,
+            vfs,
+            library,
+            took: began.elapsed(),
+        });
         *held = Some(content.clone());
         Ok(content)
     }
@@ -68,15 +75,35 @@ impl Launcher {
         }
         let issues = content.vfs.issues().take(ISSUES).map(|(layer, issue)| Notice {
             level: Level::Warning,
-            message: say!("library.issue", layer = layer.to_string(), file = issue.path.to_string(), what = issue_name(&issue.kind)),
+            message: say!(
+                "library.issue",
+                layer = layer.to_string(),
+                file = issue.path.to_string(),
+                what = issue_name(&issue.kind)
+            ),
         });
         Ok(Response::Library(LibraryState {
             sceneries: library.sceneries.len(),
-            drivable: library.sceneries.iter().map(|scenery| scenery.drivable().count()).sum(),
+            drivable: library
+                .sceneries
+                .iter()
+                .map(|scenery| scenery.drivable().count())
+                .sum(),
             vehicles: library.vehicles().len(),
-            skins: library.vehicles().values().map(|vehicle| vehicle.skins.len()).sum(),
+            skins: library
+                .vehicles()
+                .values()
+                .map(|vehicle| vehicle.skins.len())
+                .sum(),
             groups: library.groups().into_iter().collect(),
-            kinds: kinds.into_iter().map(|(kind, count)| KindRow { kind, name: kind_name(kind), count }).collect(),
+            kinds: kinds
+                .into_iter()
+                .map(|(kind, count)| KindRow {
+                    kind,
+                    name: kind_name(kind),
+                    count,
+                })
+                .collect(),
             read: library.work.read,
             milliseconds: content.took.as_millis() as u64,
             notices: issues.collect(),
@@ -85,23 +112,37 @@ impl Launcher {
 
     pub(super) fn sceneries(&self, search: &str, drivable: bool) -> Result<Response> {
         let content = self.content(false)?;
-        let words: Vec<String> = search.to_lowercase().split_whitespace().map(str::to_owned).collect();
-        let rows = content.library.sceneries.iter().filter(|scenery| fits(scenery, &words)).map(|scenery| SceneryRow {
-            file: scenery.file.clone(),
-            title: scenery.title.clone(),
-            category: scenery.category.clone(),
-            picture: scenery.picture.clone(),
-            old: scenery.old,
-            addon: scenery.addon.clone(),
-            drivable: scenery.drivable().count(),
-            trains: scenery.trains.len(),
-        });
-        Ok(Response::Sceneries(rows.filter(|row| !drivable || row.drivable > 0).collect()))
+        let words: Vec<String> = search
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let rows = content
+            .library
+            .sceneries
+            .iter()
+            .filter(|scenery| fits(scenery, &words))
+            .map(|scenery| SceneryRow {
+                file: scenery.file.clone(),
+                title: scenery.title.clone(),
+                category: scenery.category.clone(),
+                picture: scenery.picture.clone(),
+                old: scenery.old,
+                addon: scenery.addon.clone(),
+                drivable: scenery.drivable().count(),
+                trains: scenery.trains.len(),
+            });
+        Ok(Response::Sceneries(
+            rows.filter(|row| !drivable || row.drivable > 0).collect(),
+        ))
     }
 
     pub(super) fn scenery(&self, file: &str) -> Result<Response> {
         let content = self.content(false)?;
-        let scenery = content.library.scenery(file).ok_or_else(|| say!("play.no_scenery", file = file))?;
+        let scenery = content
+            .library
+            .scenery(file)
+            .ok_or_else(|| say!("play.no_scenery", file = file))?;
         let row = |train: &crate::library::Train| {
             let report = train::check(&train.cars, &content.library);
             TrainRow {
@@ -123,7 +164,12 @@ impl Launcher {
             Ok(timetable) => Ok(Response::Timetable(Box::new(timetable))),
             // what could be read of a damaged one is still of use
             Err(unread) if !unread.read.stops.is_empty() => Ok(Response::Timetable(Box::new(unread.read))),
-            Err(unread) => Err(say!("library.no_timetable", name = name, reason = unread.fault.to_string()).into()),
+            Err(unread) => Err(say!(
+                "library.no_timetable",
+                name = name,
+                reason = unread.fault.to_string()
+            )
+            .into()),
         }
     }
 
@@ -133,18 +179,29 @@ impl Launcher {
             Some(id) => {
                 let folder = self.with_store(|store| Ok(store.documents(id)?))?;
                 // only one of those in the list, so that no path leads out of the folder
-                let known = crate::store::files_below(&folder).into_iter().find(|known| known == path);
+                let known = crate::store::files_below(&folder)
+                    .into_iter()
+                    .find(|known| known == path);
                 folder.join(known.ok_or_else(none)?)
             }
             None => self.content(false)?.vfs.find(path).ok_or_else(none)?.disk_path(),
         };
-        let extension = VfsPath::parse(path).ok().and_then(|path| path.extension().map(str::to_lowercase)).unwrap_or_default();
+        let extension = VfsPath::parse(path)
+            .ok()
+            .and_then(|path| path.extension().map(str::to_lowercase))
+            .unwrap_or_default();
         if TEXTS.contains(&extension.as_str()) {
             use std::io::Read;
             let mut bytes = Vec::new();
             let opened = std::fs::File::open(&file).map_err(crate::text::io_failure(&file))?;
-            opened.take(LARGEST_TEXT).read_to_end(&mut bytes).map_err(crate::text::io_failure(&file))?;
-            return Ok(Response::Document(DocumentView { text: Some(rsz_text::decode(&bytes).into_owned()), file }));
+            opened
+                .take(LARGEST_TEXT)
+                .read_to_end(&mut bytes)
+                .map_err(crate::text::io_failure(&file))?;
+            return Ok(Response::Document(DocumentView {
+                text: Some(rsz_text::decode(&bytes).into_owned()),
+                file,
+            }));
         }
         if !DOCUMENTS.contains(&extension.as_str()) {
             return Err(say!("library.not_a_document", file = path).into());
@@ -155,22 +212,39 @@ impl Launcher {
     pub(super) fn vehicle(&self, id: &str) -> Result<Response> {
         let content = self.content(false)?;
         let vehicle = content.library.vehicles().get(&id.to_lowercase());
-        Ok(Response::Vehicle(Box::new(vehicle.ok_or_else(|| say!("library.no_vehicle", id = id))?.clone())))
+        Ok(Response::Vehicle(Box::new(
+            vehicle
+                .ok_or_else(|| say!("library.no_vehicle", id = id))?
+                .clone(),
+        )))
     }
 
     pub(super) fn picture(&self, path: &str, side: Option<u32>) -> Result<Response> {
         let content = self.content(false)?;
-        Ok(Response::File(picture(&content.vfs, &self.folders.cache, path, side.unwrap_or(256))?))
+        Ok(Response::File(picture(
+            &content.vfs,
+            &self.folders.cache,
+            path,
+            side.unwrap_or(256),
+        )?))
     }
 
     pub(super) fn train(&self, request: Request) -> Result<Response> {
         let content = self.content(false)?;
         let library = &content.library;
         let cars = match request {
-            Request::AddCar { mut cars, vehicle, skin, place } => {
+            Request::AddCar {
+                mut cars,
+                vehicle,
+                skin,
+                place,
+            } => {
                 let found = library.vehicles().get(&vehicle.to_lowercase());
                 let found = found.ok_or_else(|| say!("library.no_vehicle", id = &vehicle))?;
-                let known = found.skins.iter().find(|known| known.name.eq_ignore_ascii_case(&skin));
+                let known = found
+                    .skins
+                    .iter()
+                    .find(|known| known.name.eq_ignore_ascii_case(&skin));
                 let known = known.ok_or_else(|| say!("library.no_skin", skin = &skin, id = &vehicle))?;
                 if cars.len() >= MOST_CARS {
                     return Err(say!("train.too_many_cars", most = MOST_CARS).into());
@@ -185,9 +259,19 @@ impl Launcher {
                 train::couple(&mut cars, library, keep);
                 cars
             }
-            Request::TurnTrain { mut cars, first, last } => {
+            Request::TurnTrain {
+                mut cars,
+                first,
+                last,
+            } => {
                 if first > last || last >= cars.len() {
-                    return Err(say!("train.no_such_car", first = first, last = last, count = cars.len()).into());
+                    return Err(say!(
+                        "train.no_such_car",
+                        first = first,
+                        last = last,
+                        count = cars.len()
+                    )
+                    .into());
                 }
                 train::turn(&mut cars, first..last + 1, library);
                 cars
@@ -220,12 +304,25 @@ fn fits(scenery: &Scenery, words: &[String]) -> bool {
         return true;
     }
     let of_trains = scenery.trains.iter().flat_map(|train| {
-        let texts = train.description.0.values().chain(train.task.0.values()).chain(&train.timetable);
+        let texts = train
+            .description
+            .0
+            .values()
+            .chain(train.task.0.values())
+            .chain(&train.timetable);
         texts.chain(train.cars.iter().flat_map(|car| [&car.name, &car.model]))
     });
-    let own = [&scenery.title, &scenery.description, &scenery.category].into_iter().flat_map(|text| text.0.values());
-    let texts: Vec<String> = own.chain([&scenery.file]).chain(of_trains).map(|text| text.to_lowercase()).collect();
-    words.iter().all(|word| texts.iter().any(|text| text.contains(word.as_str())))
+    let own = [&scenery.title, &scenery.description, &scenery.category]
+        .into_iter()
+        .flat_map(|text| text.0.values());
+    let texts: Vec<String> = own
+        .chain([&scenery.file])
+        .chain(of_trains)
+        .map(|text| text.to_lowercase())
+        .collect();
+    words
+        .iter()
+        .all(|word| texts.iter().any(|text| text.contains(word.as_str())))
 }
 
 fn issue_name(kind: &rsz_vfs::IssueKind) -> Message {

@@ -2,13 +2,21 @@
 //! Of starting a game, and of what became of it.
 
 pub(super) const TEXTS: super::Table = &[
-    ("play.no_scenery", "There is no scenery {file}.", "Nie ma scenerii {file}."),
+    (
+        "play.no_scenery",
+        "There is no scenery {file}.",
+        "Nie ma scenerii {file}.",
+    ),
     (
         "play.no_place",
         "Choose which train of the scenery your train takes the place of.",
         "Wybierz, w miejscu którego pociągu scenerii ma stanąć twój skład.",
     ),
-    ("play.no_vehicle", "There is no vehicle \"{name}\" in {file}.", "W {file} nie ma pojazdu „{name}”."),
+    (
+        "play.no_vehicle",
+        "There is no vehicle \"{name}\" in {file}.",
+        "W {file} nie ma pojazdu „{name}”.",
+    ),
     (
         "play.packed",
         "{file} is there only in a packed form, so its trains can't be changed. Start it as it is.",
@@ -24,7 +32,11 @@ pub(super) const TEXTS: super::Table = &[
         "For the weather of now the game asks a weather service on the internet about the place of the scenery.",
         "Aby poznać obecną pogodę, gra zapyta serwis pogodowy w internecie o miejsce scenerii.",
     ),
-    ("play.no_classic", "There is no program of the original MaSzyna in {path}.", "W {path} nie ma programu oryginalnej MaSzyny."),
+    (
+        "play.no_classic",
+        "There is no program of the original MaSzyna in {path}.",
+        "W {path} nie ma programu oryginalnej MaSzyny.",
+    ),
     (
         "play.not_applied",
         "{file} comes from an add-on, which the original MaSzyna doesn't see. Apply the add-ons to its folder first.",
@@ -45,7 +57,11 @@ pub(super) const TEXTS: super::Table = &[
         "{path} can't be started: {reason}. An antivirus may have stopped it.",
         "Nie można uruchomić {path}: {reason}. Mógł go zatrzymać antywirus.",
     ),
-    ("play.lost", "The launcher has lost sight of the game: {reason}", "Launcher stracił grę z oczu: {reason}"),
+    (
+        "play.lost",
+        "The launcher has lost sight of the game: {reason}",
+        "Launcher stracił grę z oczu: {reason}",
+    ),
     (
         "play.died",
         "The game ended before its time without a word. The log may tell more.",
@@ -71,7 +87,11 @@ pub(super) const TEXTS: super::Table = &[
         "Libraries of Microsoft are missing: {files}. Install them from https://aka.ms/vs/17/release/vc_redist.x64.exe",
         "Brakuje bibliotek Microsoftu: {files}. Zainstaluj je z https://aka.ms/vs/17/release/vc_redist.x64.exe",
     ),
-    ("classic.not_a_program", "{file} isn't a program for this system.", "{file} nie jest programem dla tego systemu."),
+    (
+        "classic.not_a_program",
+        "{file} isn't a program for this system.",
+        "{file} nie jest programem dla tego systemu.",
+    ),
     (
         "classic.no_avx2",
         "The processor has no AVX2, which this program needs. Take a build with \"noavx2\" in its name, or RuSzyna.",
@@ -162,11 +182,31 @@ pub(super) const TEXTS: super::Table = &[
         "The program crashed: it used memory which isn't its own ({code}). Often it is an add-on or the driver of the graphics card.",
         "Program padł: użył nie swojej pamięci ({code}). Często winny jest dodatek albo sterownik karty graficznej.",
     ),
-    ("exit.stack", "The program crashed: too many nested steps.", "Program padł: za wiele zagnieżdżonych kroków."),
-    ("exit.heap", "The program crashed: its memory was damaged.", "Program padł: uszkodzona została jego pamięć."),
-    ("exit.killed", "The program was closed from outside.", "Program został zamknięty z zewnątrz."),
-    ("exit.crash", "The program crashed ({code}).", "Program padł ({code})."),
-    ("exit.code", "The program ended with an error ({code}).", "Program zakończył się błędem ({code})."),
+    (
+        "exit.stack",
+        "The program crashed: too many nested steps.",
+        "Program padł: za wiele zagnieżdżonych kroków.",
+    ),
+    (
+        "exit.heap",
+        "The program crashed: its memory was damaged.",
+        "Program padł: uszkodzona została jego pamięć.",
+    ),
+    (
+        "exit.killed",
+        "The program was closed from outside.",
+        "Program został zamknięty z zewnątrz.",
+    ),
+    (
+        "exit.crash",
+        "The program crashed ({code}).",
+        "Program padł ({code}).",
+    ),
+    (
+        "exit.code",
+        "The program ended with an error ({code}).",
+        "Program zakończył się błędem ({code}).",
+    ),
     (
         "classic.not_up_to_date",
         "The add-ons in the folder of the original aren't those which are switched on now. Apply them again if you need them.",

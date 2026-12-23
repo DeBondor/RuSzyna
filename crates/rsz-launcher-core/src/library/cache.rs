@@ -38,7 +38,9 @@ struct FileStampCopy {
 
 impl From<FileStamp> for FileStampCopy {
     fn from(stamp: FileStamp) -> Self {
-        let since = stamp.modified.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
+        let since = stamp
+            .modified
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
         Self {
             size: stamp.size,
             modified: since.and_then(|since| u64::try_from(since.as_nanos()).ok()),
@@ -75,8 +77,10 @@ pub(super) fn bring_up_to_date<T: Send + Sync>(
 ) -> (HashMap<String, Kept<T>>, Work) {
     let kept: HashMap<PathBuf, Kept<T>> = kept.into_iter().map(|one| (one.place.clone(), one)).collect();
     // each one is taken out by its own file only, so that nothing is copied
-    let kept: HashMap<PathBuf, std::sync::Mutex<Option<Kept<T>>>> =
-        kept.into_iter().map(|(place, one)| (place, std::sync::Mutex::new(Some(one)))).collect();
+    let kept: HashMap<PathBuf, std::sync::Mutex<Option<Kept<T>>>> = kept
+        .into_iter()
+        .map(|(place, one)| (place, std::sync::Mutex::new(Some(one))))
+        .collect();
     let found: Vec<(String, Kept<T>, bool)> = files
         .par_iter()
         .filter_map(|file| {
@@ -86,7 +90,15 @@ pub(super) fn bring_up_to_date<T: Send + Sync>(
             let key = file.path().key().to_owned();
             match old {
                 Some(old) if old.stamp == stamp && stamp.modified.is_some() => Some((key, old, false)),
-                _ => Some((key, Kept { value: read(file)?, place, stamp }, true)),
+                _ => Some((
+                    key,
+                    Kept {
+                        value: read(file)?,
+                        place,
+                        stamp,
+                    },
+                    true,
+                )),
             }
         })
         .collect();
@@ -94,7 +106,10 @@ pub(super) fn bring_up_to_date<T: Send + Sync>(
     let work = Work {
         files: found.len(),
         read,
-        gone: kept.values().filter(|one| one.lock().is_ok_and(|one| one.is_some())).count(),
+        gone: kept
+            .values()
+            .filter(|one| one.lock().is_ok_and(|one| one.is_some()))
+            .count(),
     };
     (found.into_iter().map(|(key, one, _)| (key, one)).collect(), work)
 }
@@ -140,11 +155,25 @@ mod tests {
         let files = |vfs: &Vfs| vfs.files_in("").unwrap().collect::<Vec<_>>();
         let read = |file: &VfsFile| Some(String::from_utf8(file.read().unwrap()).unwrap());
         let (first, work) = bring_up_to_date(Vec::new(), &files(&view()), read);
-        assert_eq!(work, Work { files: 3, read: 3, gone: 0 });
+        assert_eq!(
+            work,
+            Work {
+                files: 3,
+                read: 3,
+                gone: 0
+            }
+        );
         fs::write(folder.path().join("b"), "longer").unwrap();
         fs::remove_file(folder.path().join("c")).unwrap();
         let (second, work) = bring_up_to_date(first.into_values().collect(), &files(&view()), read);
-        assert_eq!(work, Work { files: 2, read: 1, gone: 1 });
+        assert_eq!(
+            work,
+            Work {
+                files: 2,
+                read: 1,
+                gone: 1
+            }
+        );
         assert_eq!(second["b"].value, "longer");
         let (_, work) = bring_up_to_date(second.into_values().collect(), &files(&view()), read);
         assert!(!work.changed());

@@ -32,7 +32,10 @@ pub(super) fn merge(files: &[Vec<u8>]) -> Vec<u8> {
         for line in text.lines() {
             if line.starts_with('!') {
                 let name = simple(line);
-                header = headers.iter().position(|known| *known == name).unwrap_or(headers.len());
+                header = headers
+                    .iter()
+                    .position(|known| *known == name)
+                    .unwrap_or(headers.len());
                 if header == headers.len() {
                     headers.push(name);
                 }
@@ -40,7 +43,10 @@ pub(super) fn merge(files: &[Vec<u8>]) -> Vec<u8> {
                 if number == 0 || !lines.iter().any(|line| line.header == header) {
                     let list = added.entry(header).or_default();
                     if number == 0 {
-                        lines.push(Line { header, text: line.to_owned() });
+                        lines.push(Line {
+                            header,
+                            text: line.to_owned(),
+                        });
                     } else if list.is_empty() {
                         list.push(line.to_owned());
                     }
@@ -48,23 +54,33 @@ pub(super) fn merge(files: &[Vec<u8>]) -> Vec<u8> {
                 continue;
             }
             if number == 0 {
-                lines.push(Line { header, text: line.to_owned() });
+                lines.push(Line {
+                    header,
+                    text: line.to_owned(),
+                });
                 continue;
             }
             // marks for older programs and empty lines say nothing by themselves
             if line.trim().is_empty() || line.starts_with(['$', '^']) || !whole.insert(simple(line)) {
                 continue;
             }
-            match subject(line).and_then(|subject| known.get(&subject)).and_then(|place| lines.get_mut(*place)) {
+            match subject(line)
+                .and_then(|subject| known.get(&subject))
+                .and_then(|place| lines.get_mut(*place))
+            {
                 Some(old) => old.text = line.to_owned(),
                 None => added.entry(header).or_default().push(line.to_owned()),
             }
         }
-        let mut added: Vec<(usize, Vec<String>)> = added.into_iter().filter(|(_, list)| !list.is_empty()).collect();
+        let mut added: Vec<(usize, Vec<String>)> =
+            added.into_iter().filter(|(_, list)| !list.is_empty()).collect();
         added.sort_by_key(|(header, _)| *header);
         for (header, list) in added {
             // lines without a header go before the first one, those of a new header to the end
-            let place = lines.iter().rposition(|line| line.header == header).map(|last| last + 1);
+            let place = lines
+                .iter()
+                .rposition(|line| line.header == header)
+                .map(|last| last + 1);
             let place = place.unwrap_or(if header == 0 { 0 } else { lines.len() });
             lines.splice(place..place, list.into_iter().map(|text| Line { header, text }));
         }
@@ -93,8 +109,10 @@ fn subject(line: &str) -> Option<String> {
     if target.is_empty() || target.starts_with(['*', '!', '$', '^']) {
         return None;
     }
-    let vehicles: Vec<String> =
-        values.split('=').map(|value| simple(value.split(',').next().unwrap_or_default())).collect();
+    let vehicles: Vec<String> = values
+        .split('=')
+        .map(|value| simple(value.split(',').next().unwrap_or_default()))
+        .collect();
     Some(format!("{target}={}", vehicles.join("=")))
 }
 
@@ -128,9 +146,20 @@ mod tests {
     fn a_new_kind_comes_with_its_header() {
         let text = merged(&["!=e,a\nx.mat=fox,F,x\n", "y.mat=fox,F,y\n!=s,b\nz.mat=ox,O,z\n"]);
         assert_eq!(text, "y.mat=fox,F,y|!=e,a|x.mat=fox,F,x|!=s,b|z.mat=ox,O,z|");
-        let database = read_textures("dynamic/made/", text.replace('|', "\n").as_bytes(), &Diagnostics::default());
-        let kinds: Vec<_> = database.vehicles.values().map(|vehicle| (vehicle.type_name.as_str(), vehicle.kind)).collect();
-        assert!(kinds.contains(&("ox", VehicleKind::DieselLocomotive)), "{kinds:?}");
+        let database = read_textures(
+            "dynamic/made/",
+            text.replace('|', "\n").as_bytes(),
+            &Diagnostics::default(),
+        );
+        let kinds: Vec<_> = database
+            .vehicles
+            .values()
+            .map(|vehicle| (vehicle.type_name.as_str(), vehicle.kind))
+            .collect();
+        assert!(
+            kinds.contains(&("ox", VehicleKind::DieselLocomotive)),
+            "{kinds:?}"
+        );
     }
 
     proptest::proptest! {

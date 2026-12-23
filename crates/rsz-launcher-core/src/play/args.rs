@@ -31,7 +31,11 @@ impl FromStr for ClockTime {
     fn from_str(text: &str) -> Result<Self, String> {
         let read = || {
             let (hour, minute) = text.trim().split_once(':')?;
-            let number = |part: &str| part.parse().ok().filter(|_| part.len() <= 2 && !part.starts_with('+'));
+            let number = |part: &str| {
+                part.parse()
+                    .ok()
+                    .filter(|_| part.len() <= 2 && !part.starts_with('+'))
+            };
             Some((number(hour)?, number(minute)?))
         };
         match read() {
@@ -197,16 +201,29 @@ impl GameArgs {
         add("player", text(&self.player));
         add("time", self.time.map(|time| time.to_string().into()));
         add("date", self.date.map(|date| date.to_string().into()));
-        add("weather", word(self.weather.and_then(|weather| weather.to_possible_value())));
-        add("temperature", self.temperature.map(|degrees| degrees.to_string().into()));
+        add(
+            "weather",
+            word(self.weather.and_then(|weather| weather.to_possible_value())),
+        );
+        add(
+            "temperature",
+            self.temperature.map(|degrees| degrees.to_string().into()),
+        );
         add("seed", self.seed.map(|seed| seed.to_string().into()));
         add("players", self.players.map(|players| players.to_string().into()));
-        add("reach", word(self.reach.and_then(|reach| reach.to_possible_value())));
+        add(
+            "reach",
+            word(self.reach.and_then(|reach| reach.to_possible_value())),
+        );
         add("port", self.port.map(|port| port.to_string().into()));
         add("join", text(&self.join));
         add("safe-mode", self.safe_mode.map(|level| level.word().into()));
         add("home", path(&self.home));
-        for (name, given) in [("--on-foot", self.on_foot), ("--host", self.host), ("--ask", self.ask)] {
+        for (name, given) in [
+            ("--on-foot", self.on_foot),
+            ("--host", self.host),
+            ("--ask", self.ask),
+        ] {
             if given {
                 args.push(name.into());
             }

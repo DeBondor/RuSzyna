@@ -38,7 +38,10 @@ fn game(root: &Path) {
             ("scenery/Zażółć.scn", "trainset none t 0 0\nendtrainset"),
             ("scenery/maps/track.scm", "node -1 0 rail track normal 100"),
             ("scenery/maps/consists.scm", CONSISTS),
-            ("scenery/i18n/test_en.json", "{ \"train\": \"The train of the player\" }"),
+            (
+                "scenery/i18n/test_en.json",
+                "{ \"train\": \"The train of the player\" }",
+            ),
             ("scenery/i18n/test_pl.json", "{ \"train\": \"Pociag gracza\" }"),
             ("scenery/images/test.jpg", "not really"),
             (
@@ -46,13 +49,22 @@ fn game(root: &Path) {
                 "version\t1\nscenario\tpacked.scn\nmark\t1\tn Packed\nstatement\t8\ttime 12:15 endtime\n\
                  trainset\tpacked.scn\t3\t5\tnone\tt\t0\t0\t0\nvehicle\ta\tmade/fox\tnone\tfox\t0\theaddriver\t0\t\t0\tnone\n",
             ),
-            ("scenery/source/test.scenario.eu07", "version\t1\nscenario\ttest.scn\n"),
+            (
+                "scenery/source/test.scenario.eu07",
+                "version\t1\nscenario\ttest.scn\n",
+            ),
             (
                 "dynamic/made/fox/textures.txt",
                 "!=e,fox\nfox-1.mat=Fox,FOX,fox-1//v1,Fox-1,RSZ,Old_Town,02.05.1995,Works,Ann,Bob\n@fox=1\n",
             ),
-            ("dynamic/made/fox/fox.fiz", "Param. Category=train M=80000 Vmax=125\nDimensions: L=16 H=4 W=3\n"),
-            ("dynamic/made/wagon/wagon.fiz", "Param. Category=train M=20000 Vmax=100\nDimensions: L=14 H=4 W=3\n"),
+            (
+                "dynamic/made/fox/fox.fiz",
+                "Param. Category=train M=80000 Vmax=125\nDimensions: L=16 H=4 W=3\n",
+            ),
+            (
+                "dynamic/made/wagon/wagon.fiz",
+                "Param. Category=train M=20000 Vmax=100\nDimensions: L=14 H=4 W=3\n",
+            ),
             ("data/load_weights.txt", "{ people: 80 }"),
         ],
     );
@@ -75,7 +87,8 @@ impl Setup {
     }
 
     fn vfs(&self) -> Vfs {
-        let mut layers = vec![Layer::scan(LayerSource::installation(self.folder.path().join("game"))).unwrap()];
+        let mut layers =
+            vec![Layer::scan(LayerSource::installation(self.folder.path().join("game"))).unwrap()];
         for id in ["one", "two"] {
             let root = self.folder.path().join(id);
             if root.exists() {
@@ -90,15 +103,25 @@ impl Setup {
 fn sceneries_and_their_trains() {
     let setup = Setup::new();
     let library = Library::load(&setup.vfs(), &setup.cache);
-    let files: Vec<_> = library.sceneries.iter().map(|scenery| scenery.file.as_str()).collect();
+    let files: Vec<_> = library
+        .sceneries
+        .iter()
+        .map(|scenery| scenery.file.as_str())
+        .collect();
     assert_eq!(files, ["packed.scn", "test.scn", "Zażółć.scn"]);
 
     let test = library.scenery("TEST").unwrap();
     assert_eq!(test.title.text(Language::English), "Test scenario");
-    assert_eq!(test.description.text(Language::Polish), "The first line\nThe second line");
+    assert_eq!(
+        test.description.text(Language::Polish),
+        "The first line\nThe second line"
+    );
     assert_eq!(test.picture.as_deref(), Some("scenery/images/test.jpg"));
     assert_eq!((test.old, test.begins), (true, Some((10, 30))));
-    assert_eq!((test.documents[0].label.as_str(), test.documents[0].there), ("The description", false));
+    assert_eq!(
+        (test.documents[0].label.as_str(), test.documents[0].there),
+        ("The description", false)
+    );
     let [own, decoration] = &test.trains[..] else {
         panic!("{:#?}", test.trains);
     };
@@ -108,22 +131,37 @@ fn sceneries_and_their_trains() {
     assert_eq!(own.description.text(Language::English), "The train of the player");
     assert!(own.drivable && !own.automatic);
     assert_eq!(own.start_in.as_deref(), Some("Loco1"));
-    assert_eq!((own.cars[0].coupling, own.cars[0].parameters.as_deref()), (3, Some("ab")));
-    assert_eq!((decoration.file.as_str(), decoration.speed_limit), ("maps/consists.scm", Some(40.0)));
+    assert_eq!(
+        (own.cars[0].coupling, own.cars[0].parameters.as_deref()),
+        (3, Some("ab"))
+    );
+    assert_eq!(
+        (decoration.file.as_str(), decoration.speed_limit),
+        ("maps/consists.scm", Some(40.0))
+    );
     assert!(decoration.reversed && decoration.automatic && !decoration.drivable);
     let [first, second] = &decoration.cars[..] else {
         panic!("two vehicles are expected");
     };
-    assert_eq!((first.load.as_ref().unwrap().count, first.crew.clone()), (10, Crew::Nobody));
+    assert_eq!(
+        (first.load.as_ref().unwrap().count, first.crew.clone()),
+        (10, Crew::Nobody)
+    );
     assert_eq!((second.turned, second.coupling), (true, 0x83));
     assert_eq!(test.train("test.scn", 12), Some(own));
     assert_eq!(test.drivable().count(), 1);
 
     // the index of a packed one, and a name with Polish letters
     let packed = library.scenery("packed.scn").unwrap();
-    assert_eq!((packed.title.text(Language::Polish), packed.begins), ("Packed", Some((12, 15))));
+    assert_eq!(
+        (packed.title.text(Language::Polish), packed.begins),
+        ("Packed", Some((12, 15)))
+    );
     assert!(packed.trains[0].drivable);
-    assert_eq!(library.scenery("zażółć").unwrap().title, LocalText::plain("Zażółć"));
+    assert_eq!(
+        library.scenery("zażółć").unwrap().title,
+        LocalText::plain("Zażółć")
+    );
 }
 
 #[test]
@@ -132,24 +170,52 @@ fn vehicles_with_their_figures() {
     // an add-on brings a skin for a vehicle of the game, and a picture
     write(
         &setup.folder.path().join("one"),
-        &[("dynamic/made/fox/textures.txt", "!=e,fox\nfox-1.mat=Fox,OTHER\nfox-2.mat=Fox,FOX\n")],
+        &[(
+            "dynamic/made/fox/textures.txt",
+            "!=e,fox\nfox-1.mat=Fox,OTHER\nfox-2.mat=Fox,FOX\n",
+        )],
     );
     let library = Library::load(&setup.vfs(), &setup.cache);
     let fox = &library.vehicles()["made/fox/fox"];
-    assert_eq!((fox.kind, fox.is_drivable()), (VehicleKind::ElectricLocomotive, true));
+    assert_eq!(
+        (fox.kind, fox.is_drivable()),
+        (VehicleKind::ElectricLocomotive, true)
+    );
     let facts = fox.facts.as_ref().unwrap();
     assert!((facts.mass - 80_000.0).abs() < 1e-6 && (facts.length - 16.0).abs() < 1e-6 && facts.rail);
     assert_eq!(library.facts("made\\WAGON", "Wagon").unwrap().length, 14.0);
-    let names: Vec<_> = fox.skins.iter().map(|skin| (skin.name.as_str(), skin.group.as_str())).collect();
+    let names: Vec<_> = fox
+        .skins
+        .iter()
+        .map(|skin| (skin.name.as_str(), skin.group.as_str()))
+        .collect();
     // the add-on lies on top, so its word counts; what it doesn't have comes from the game
     assert_eq!(names, [("fox-1", "OTHER"), ("fox-2", "FOX")]);
 
-    let of = |search: &str| library.find_vehicles(&VehicleQuery { search: search.into(), ..VehicleQuery::default() });
+    let of = |search: &str| {
+        library.find_vehicles(&VehicleQuery {
+            search: search.into(),
+            ..VehicleQuery::default()
+        })
+    };
     assert_eq!(of("fox").total, 2);
     assert_eq!(of("fox-2").hits[0].skin.name, "fox-2");
-    assert_eq!(library.find_vehicles(&VehicleQuery { limit: 1, skip: 1, ..VehicleQuery::default() }).hits.len(), 1);
+    assert_eq!(
+        library
+            .find_vehicles(&VehicleQuery {
+                limit: 1,
+                skip: 1,
+                ..VehicleQuery::default()
+            })
+            .hits
+            .len(),
+        1
+    );
     assert_eq!(library.groups()["FOX"], 1);
-    assert_eq!((library.load_weight("People"), library.load_weight("coal")), (80.0, 1000.0));
+    assert_eq!(
+        (library.load_weight("People"), library.load_weight("coal")),
+        (80.0, 1000.0)
+    );
 }
 
 #[test]
@@ -162,11 +228,17 @@ fn the_second_time_nothing_is_read() {
     assert_eq!(second.sceneries, first.sceneries);
     assert_eq!(second.vehicles(), first.vehicles());
     // an add-on with its own version of a scenery
-    write(&setup.folder.path().join("two"), &[("scenery/test.scn", "//$n Another\n")]);
+    write(
+        &setup.folder.path().join("two"),
+        &[("scenery/test.scn", "//$n Another\n")],
+    );
     let third = Library::load(&setup.vfs(), &setup.cache);
     assert_eq!(third.work.read, 1);
     let test = third.scenery("test").unwrap();
-    assert_eq!((test.addon.as_deref(), test.title.text(Language::Polish)), (Some("two"), "Another"));
+    assert_eq!(
+        (test.addon.as_deref(), test.title.text(Language::Polish)),
+        (Some("two"), "Another")
+    );
 }
 
 #[test]
@@ -187,13 +259,22 @@ fn small_pictures_are_kept() {
     let vfs = setup.vfs();
     let place = picture(&vfs, &setup.cache, "textures/mini/small.dds", 64).unwrap();
     assert!(fs::read(&place).unwrap().starts_with(b"\x89PNG"));
-    assert_eq!(picture(&vfs, &setup.cache, "textures/mini/small.bmp", 64).unwrap(), place);
     assert_eq!(
-        picture(&vfs, &setup.cache, "textures/none.dds", 64).unwrap_err().message.key,
+        picture(&vfs, &setup.cache, "textures/mini/small.bmp", 64).unwrap(),
+        place
+    );
+    assert_eq!(
+        picture(&vfs, &setup.cache, "textures/none.dds", 64)
+            .unwrap_err()
+            .message
+            .key,
         "library.no_picture"
     );
     assert_eq!(
-        picture(&vfs, &setup.cache, "scenery/test.scn", 64).unwrap_err().message.key,
+        picture(&vfs, &setup.cache, "scenery/test.scn", 64)
+            .unwrap_err()
+            .message
+            .key,
         "library.bad_picture"
     );
 }
@@ -223,10 +304,26 @@ fn the_real_one() {
             assert!(start.elapsed().as_secs_f64() < 1.0);
             continue;
         }
-        let trains = library.sceneries.iter().map(|scenery| scenery.trains.len()).sum::<usize>();
-        let drivable = library.sceneries.iter().map(|scenery| scenery.drivable().count()).sum::<usize>();
-        let skins = library.vehicles().values().map(|vehicle| vehicle.skins.len()).sum::<usize>();
-        let without = library.vehicles().values().filter(|vehicle| vehicle.facts.is_none()).count();
+        let trains = library
+            .sceneries
+            .iter()
+            .map(|scenery| scenery.trains.len())
+            .sum::<usize>();
+        let drivable = library
+            .sceneries
+            .iter()
+            .map(|scenery| scenery.drivable().count())
+            .sum::<usize>();
+        let skins = library
+            .vehicles()
+            .values()
+            .map(|vehicle| vehicle.skins.len())
+            .sum::<usize>();
+        let without = library
+            .vehicles()
+            .values()
+            .filter(|vehicle| vehicle.facts.is_none())
+            .count();
         let pictures = library.vehicles().values().flat_map(|vehicle| &vehicle.skins);
         println!(
             "{} sceneries, {trains} trains, {drivable} to drive; {} vehicles, {skins} skins, {} with a picture, {without} \

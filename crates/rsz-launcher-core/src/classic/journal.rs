@@ -48,7 +48,12 @@ impl Consent {
 #[serde(rename_all = "snake_case")]
 enum Line {
     /// The first one.
-    Begin { version: u32, game: PathBuf, fingerprint: String, at: u64 },
+    Begin {
+        version: u32,
+        game: PathBuf,
+        fingerprint: String,
+        at: u64,
+    },
     /// A folder which wasn't there.
     Folder { path: String },
     /// A file about to be written.
@@ -122,14 +127,23 @@ impl Journal {
     /// What is applied now, if anything.
     pub fn applied(&self) -> Result<Option<Applied>> {
         let lines = self.read()?;
-        let Some(Line::Begin { game, fingerprint, at, .. }) = lines.first() else {
+        let Some(Line::Begin {
+            game,
+            fingerprint,
+            at,
+            ..
+        }) = lines.first()
+        else {
             return Ok(None);
         };
         Ok(Some(Applied {
             game: game.clone(),
             fingerprint: fingerprint.clone(),
             at: *at,
-            files: lines.iter().filter(|line| matches!(line, Line::File { .. })).count(),
+            files: lines
+                .iter()
+                .filter(|line| matches!(line, Line::File { .. }))
+                .count(),
             finished: matches!(lines.last(), Some(Line::Done)),
         }))
     }
@@ -167,7 +181,12 @@ impl Journal {
     fn lock(&self) -> Result<fs::File> {
         self.dir.create_folder("")?;
         let path = self.dir.disk_path("lock")?;
-        let open = fs::File::options().read(true).write(true).create(true).truncate(false).open(&path);
+        let open = fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path);
         let file = open.map_err(io_failure(&path))?;
         match file.try_lock() {
             Ok(()) => Ok(file),
@@ -192,7 +211,12 @@ impl Journal {
                 // the last line may be cut short: what it was about hadn't been done yet
                 Err(_) if number + 1 == text.lines().count() => {}
                 Err(error) => {
-                    return Err(say!("classic.bad_journal", line = number + 1, reason = error.to_string()).into());
+                    return Err(say!(
+                        "classic.bad_journal",
+                        line = number + 1,
+                        reason = error.to_string()
+                    )
+                    .into());
                 }
             }
         }
@@ -211,7 +235,10 @@ impl Journal {
         let mut note = |line: &Line| -> Result<()> {
             let mut text = serde_json::to_string(line).unwrap_or_default();
             text.push('\n');
-            journal.write_all(text.as_bytes()).and_then(|()| journal.sync_data()).map_err(io_failure(&place))
+            journal
+                .write_all(text.as_bytes())
+                .and_then(|()| journal.sync_data())
+                .map_err(io_failure(&place))
         };
         note(&Line::Begin {
             version: VERSION,
@@ -233,7 +260,9 @@ impl Journal {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                 Err(error) => return Err(io_failure(&target)(error)),
             };
-            let before = old.as_ref().map(|(bytes, _)| blake3::hash(bytes).to_hex().to_string());
+            let before = old
+                .as_ref()
+                .map(|(bytes, _)| blake3::hash(bytes).to_hex().to_string());
             if before.as_ref() == Some(&after) {
                 continue;
             }
@@ -256,13 +285,27 @@ impl Journal {
             }
             for folder in missing.into_iter().rev() {
                 if made.insert(folder.clone()) {
-                    let name = folder.strip_prefix(game).unwrap_or(&folder).to_string_lossy().replace('\\', "/");
+                    let name = folder
+                        .strip_prefix(game)
+                        .unwrap_or(&folder)
+                        .to_string_lossy()
+                        .replace('\\', "/");
                     note(&Line::Folder { path: name })?;
                 }
                 fs::create_dir(&folder).map_err(io_failure(&folder))?;
             }
-            let name = target.strip_prefix(game).unwrap_or(&target).to_string_lossy().replace('\\', "/");
-            note(&Line::File { path: name, saved, before, after, modified })?;
+            let name = target
+                .strip_prefix(game)
+                .unwrap_or(&target)
+                .to_string_lossy()
+                .replace('\\', "/");
+            note(&Line::File {
+                path: name,
+                saved,
+                before,
+                after,
+                modified,
+            })?;
             replace(&target, &content, None)?;
         }
         note(&Line::Done)
@@ -283,7 +326,13 @@ impl Journal {
         let mut places = Places::new(game);
         for line in lines.iter().rev() {
             match line {
-                Line::File { path, saved, before, after, modified } => {
+                Line::File {
+                    path,
+                    saved,
+                    before,
+                    after,
+                    modified,
+                } => {
                     let Ok(name) = VfsPath::parse(path) else {
                         continue;
                     };
@@ -408,7 +457,10 @@ struct Places<'g> {
 
 impl<'g> Places<'g> {
     fn new(game: &'g Path) -> Self {
-        Self { game, folders: HashMap::new() }
+        Self {
+            game,
+            folders: HashMap::new(),
+        }
     }
 
     /// Links aren't followed: they may lead anywhere.
@@ -416,7 +468,9 @@ impl<'g> Places<'g> {
         let mut place = self.game.to_owned();
         for part in path.as_str().split('/').filter(|part| !part.is_empty()) {
             let folder = self.folders.entry(place.clone()).or_insert_with(|| list(&place));
-            let (name, is_link) = folder.entry(part.to_lowercase()).or_insert_with(|| (part.into(), false));
+            let (name, is_link) = folder
+                .entry(part.to_lowercase())
+                .or_insert_with(|| (part.into(), false));
             place.push(name);
             if *is_link {
                 return Err(say!("classic.link", path = place.display()).into());
@@ -430,7 +484,10 @@ fn list(folder: &Path) -> HashMap<String, (OsString, bool)> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     let named = entries.map(|entry| {
         let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
-        (entry.file_name().to_string_lossy().to_lowercase(), (entry.file_name(), is_link))
+        (
+            entry.file_name().to_string_lossy().to_lowercase(),
+            (entry.file_name(), is_link),
+        )
     });
     named.collect()
 }
@@ -448,7 +505,11 @@ mod tests {
         while let Some(folder) = open.pop() {
             for entry in fs::read_dir(folder).unwrap().flatten() {
                 let path = entry.path();
-                let name = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 if path.is_dir() {
                     all.insert(name, None);
                     open.push(path);
@@ -473,9 +534,18 @@ mod tests {
         fs::create_dir_all(game.join("Scenery")).unwrap();
         fs::write(game.join("Scenery/td.scn"), "old").unwrap();
         let old = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
-        fs::File::options().write(true).open(game.join("Scenery/td.scn")).unwrap().set_modified(old).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(game.join("Scenery/td.scn"))
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
         let dir = UserDir::open(&folder.path().join("own"), &[&game]).unwrap();
-        Setup { journal: Journal::open(dir), folder, game }
+        Setup {
+            journal: Journal::open(dir),
+            folder,
+            game,
+        }
     }
 
     type Files = Vec<(VfsPath, Box<dyn Source>)>;
@@ -489,21 +559,41 @@ mod tests {
     }
 
     fn consent(game: &Path) -> Consent {
-        Consent { write_to: game.to_owned() }
+        Consent {
+            write_to: game.to_owned(),
+        }
     }
 
     #[test]
     fn changed_and_put_back_exactly() {
-        let Setup { folder: _folder, journal, game } = setup();
+        let Setup {
+            folder: _folder,
+            journal,
+            game,
+        } = setup();
         let before = picture(&game);
-        let set = files(&[("scenery/TD.scn", "new"), ("dynamic/pkp/x/a.fiz", "x"), ("dynamic/pkp/x/b.fiz", "y")]);
-        journal.apply(&game, &consent(&game), "one", &set, &mut |_, _| true).unwrap();
+        let set = files(&[
+            ("scenery/TD.scn", "new"),
+            ("dynamic/pkp/x/a.fiz", "x"),
+            ("dynamic/pkp/x/b.fiz", "y"),
+        ]);
+        journal
+            .apply(&game, &consent(&game), "one", &set, &mut |_, _| true)
+            .unwrap();
         assert_eq!(fs::read(game.join("Scenery/td.scn")).unwrap(), b"new");
         assert_eq!(fs::read(game.join("dynamic/pkp/x/b.fiz")).unwrap(), b"y");
         let applied = journal.applied().unwrap().unwrap();
         assert!(applied.finished && applied.files == 3 && applied.fingerprint == "one");
         // another set takes the place of the first one
-        journal.apply(&game, &consent(&game), "two", &files(&[("new.txt", "n")]), &mut |_, _| true).unwrap();
+        journal
+            .apply(
+                &game,
+                &consent(&game),
+                "two",
+                &files(&[("new.txt", "n")]),
+                &mut |_, _| true,
+            )
+            .unwrap();
         assert_eq!(fs::read(game.join("Scenery/td.scn")).unwrap(), b"old");
         assert!(!game.join("dynamic").exists());
         let undone = journal.undo().unwrap();
@@ -515,26 +605,42 @@ mod tests {
 
     #[test]
     fn nothing_without_consent_to_this_very_folder() {
-        let Setup { folder, journal, game } = setup();
+        let Setup {
+            folder,
+            journal,
+            game,
+        } = setup();
         let other = folder.path().join("other");
         fs::create_dir(&other).unwrap();
         let before = picture(&game);
-        let failure = journal.apply(&game, &consent(&other), "", &files(&[("a", "b")]), &mut |_, _| true).unwrap_err();
+        let failure = journal
+            .apply(&game, &consent(&other), "", &files(&[("a", "b")]), &mut |_, _| {
+                true
+            })
+            .unwrap_err();
         assert_eq!(failure.message.key, "classic.no_consent");
         assert_eq!(picture(&game), before);
     }
 
     #[test]
     fn stopped_in_the_middle_or_failed() {
-        let Setup { folder: _folder, journal, game } = setup();
+        let Setup {
+            folder: _folder,
+            journal,
+            game,
+        } = setup();
         let before = picture(&game);
         let set = files(&[("scenery/td.scn", "new"), ("a/b/c", "x"), ("d", "y")]);
-        let failure = journal.apply(&game, &consent(&game), "", &set, &mut |done, _| done < 2).unwrap_err();
+        let failure = journal
+            .apply(&game, &consent(&game), "", &set, &mut |done, _| done < 2)
+            .unwrap_err();
         assert_eq!(failure.message.key, "error.cancelled");
         assert_eq!(picture(&game), before);
         // a file where a folder is wanted
         let set = files(&[("scenery/td.scn", "new"), ("scenery/td.scn/inside", "x")]);
-        journal.apply(&game, &consent(&game), "", &set, &mut |_, _| true).unwrap_err();
+        journal
+            .apply(&game, &consent(&game), "", &set, &mut |_, _| true)
+            .unwrap_err();
         assert_eq!(picture(&game), before);
     }
 
@@ -543,22 +649,38 @@ mod tests {
     fn after_a_loss_of_power() {
         let set = [("scenery/td.scn", "new"), ("a/b/c", "x"), ("d", "y")];
         let whole = {
-            let Setup { folder: _folder, journal, game } = setup();
-            journal.apply(&game, &consent(&game), "", &files(&set), &mut |_, _| true).unwrap();
+            let Setup {
+                folder: _folder,
+                journal,
+                game,
+            } = setup();
+            journal
+                .apply(&game, &consent(&game), "", &files(&set), &mut |_, _| true)
+                .unwrap();
             journal.read().unwrap().len()
         };
         for lines in 0..=whole {
             for cut in [false, true] {
-                let Setup { folder: _folder, journal, game } = setup();
+                let Setup {
+                    folder: _folder,
+                    journal,
+                    game,
+                } = setup();
                 let before = picture(&game);
-                journal.apply(&game, &consent(&game), "", &files(&set), &mut |_, _| true).unwrap();
+                journal
+                    .apply(&game, &consent(&game), "", &files(&set), &mut |_, _| true)
+                    .unwrap();
                 // as if nothing after so many lines had happened
                 let place = journal.dir.disk_path("journal.jsonl").unwrap();
                 let text = fs::read_to_string(&place).unwrap();
                 let kept: Vec<&str> = text.lines().take(lines).collect();
                 for line in journal.read().unwrap().iter().skip(lines).rev() {
                     match line {
-                        Line::File { path, saved: Some(number), .. } => {
+                        Line::File {
+                            path,
+                            saved: Some(number),
+                            ..
+                        } => {
                             let old = journal.dir.read(&format!("saved/{number}"), 1000).unwrap();
                             let time = before["Scenery/td.scn"].as_ref().unwrap().1;
                             replace(&game.join(path), &old, Some(time)).unwrap();
@@ -582,9 +704,15 @@ mod tests {
 
     #[test]
     fn what_others_changed_is_left() {
-        let Setup { folder: _folder, journal, game } = setup();
+        let Setup {
+            folder: _folder,
+            journal,
+            game,
+        } = setup();
         let set = files(&[("scenery/td.scn", "new"), ("a/b", "x"), ("a/c", "x")]);
-        journal.apply(&game, &consent(&game), "", &set, &mut |_, _| true).unwrap();
+        journal
+            .apply(&game, &consent(&game), "", &set, &mut |_, _| true)
+            .unwrap();
         fs::write(game.join("Scenery/td.scn"), "from an update").unwrap();
         fs::write(game.join("a/b"), "mine").unwrap();
         let undone = journal.undo().unwrap();
@@ -598,7 +726,11 @@ mod tests {
 
     #[test]
     fn a_broken_journal_is_said_and_not_guessed_at() {
-        let Setup { folder: _folder, journal, .. } = setup();
+        let Setup {
+            folder: _folder,
+            journal,
+            ..
+        } = setup();
         journal.dir.write("journal.jsonl", b"{\n{}\n").unwrap();
         assert_eq!(journal.undo().unwrap_err().message.key, "classic.bad_journal");
         assert!(journal.dir.exists("journal.jsonl"));

@@ -63,7 +63,12 @@ impl TrainReport {
     pub fn worst(&self) -> Option<Level> {
         let cars = self.cars.iter().flat_map(|car| &car.notices);
         let joints = self.joints.iter().flat_map(|joint| &joint.notices);
-        self.notices.iter().chain(cars).chain(joints).map(|notice| notice.level).max()
+        self.notices
+            .iter()
+            .chain(cars)
+            .chain(joints)
+            .map(|notice| notice.level)
+            .max()
     }
 }
 
@@ -81,12 +86,18 @@ pub fn check(cars: &[Car], library: &Library) -> TrainReport {
                 report.pulled += one.mass + one.load;
             }
             if facts.max_speed > 0.0 {
-                report.max_speed = Some(report.max_speed.map_or(facts.max_speed, |speed| speed.min(facts.max_speed)));
+                report.max_speed = Some(
+                    report
+                        .max_speed
+                        .map_or(facts.max_speed, |speed| speed.min(facts.max_speed)),
+                );
             }
         }
         report.cars.push(one);
     }
-    report.joints = (0..cars.len()).map_while(|place| joint(cars, place, library)).collect();
+    report.joints = (0..cars.len())
+        .map_while(|place| joint(cars, place, library))
+        .collect();
 
     let mut tell = |level, message| report.notices.push(Notice { level, message });
     if cars.is_empty() {
@@ -102,14 +113,23 @@ pub fn check(cars: &[Car], library: &Library) -> TrainReport {
     if !cars.iter().any(|car| car.crew.drives()) {
         tell(Level::Warning, say!("train.no_driver"));
     }
-    let facts = || cars.iter().filter_map(|car| library.facts(&car.folder, &car.model));
+    let facts = || {
+        cars.iter()
+            .filter_map(|car| library.facts(&car.folder, &car.model))
+    };
     if facts().count() == cars.len() && !facts().any(|facts| facts.powered) {
         tell(Level::Warning, say!("train.no_engine"));
     }
     if report.length > LONGEST {
-        tell(Level::Warning, say!("train.too_long", length = Value::Decimal(report.length, 0)));
+        tell(
+            Level::Warning,
+            say!("train.too_long", length = Value::Decimal(report.length, 0)),
+        );
     }
-    if cars.last().is_some_and(|car| car.coupling & !Coupling::PERMANENT != 0) {
+    if cars
+        .last()
+        .is_some_and(|car| car.coupling & !Coupling::PERMANENT != 0)
+    {
         tell(Level::Note, say!("train.last_coupled"));
     }
     report
@@ -119,7 +139,13 @@ fn check_car(car: &Car, library: &Library) -> CarReport {
     let mut report = CarReport::default();
     let mut tell = |level, message| report.notices.push(Notice { level, message });
     let Some(facts) = library.facts(&car.folder, &car.model) else {
-        tell(Level::Fault, say!("train.unknown_vehicle", vehicle = format!("{}/{}", car.folder, car.model)));
+        tell(
+            Level::Fault,
+            say!(
+                "train.unknown_vehicle",
+                vehicle = format!("{}/{}", car.folder, car.model)
+            ),
+        );
         return report;
     };
     if !facts.rail {
@@ -136,19 +162,39 @@ fn check_car(car: &Car, library: &Library) -> CarReport {
             let message = if facts.loads.is_empty() {
                 say!("train.no_load", name = &car.name)
             } else {
-                say!("train.other_load", name = &car.name, load = &load.kind, loads = facts.loads.join(", "))
+                say!(
+                    "train.other_load",
+                    name = &car.name,
+                    load = &load.kind,
+                    loads = facts.loads.join(", ")
+                )
             };
             tell(Level::Warning, message);
         } else if load.count as f32 > most {
             let most = Value::Decimal(f64::from(most), 0);
-            tell(Level::Warning, say!("train.overloaded", name = &car.name, count = load.count, most = most));
+            tell(
+                Level::Warning,
+                say!(
+                    "train.overloaded",
+                    name = &car.name,
+                    count = load.count,
+                    most = most
+                ),
+            );
         }
     }
     if let Some(brake) = settings.brake
         && facts.brake_settings != 0
         && brake.bits() & !facts.brake_settings != 0
     {
-        tell(Level::Warning, say!("train.no_brake_setting", name = &car.name, setting = format!("{brake:?}")));
+        tell(
+            Level::Warning,
+            say!(
+                "train.no_brake_setting",
+                name = &car.name,
+                setting = format!("{brake:?}")
+            ),
+        );
     }
     if car.crew.drives() && !facts.powered {
         // the driving trailer of a unit has no engine and yet a cab, so this is no fault

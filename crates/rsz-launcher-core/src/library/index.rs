@@ -52,7 +52,11 @@ pub(super) struct IndexVehicle {
 
 /// Reads an index. The error says the line and what is wrong with it.
 pub(super) fn parse(bytes: &[u8]) -> Result<Index, String> {
-    let mut reader = Reader { rest: bytes, line: 0, index: Index::default() };
+    let mut reader = Reader {
+        rest: bytes,
+        line: 0,
+        index: Index::default(),
+    };
     while !reader.rest.is_empty() {
         let line = reader.next_line();
         let text = rsz_text::decode(line);
@@ -69,7 +73,11 @@ struct Reader<'b> {
 
 impl<'b> Reader<'b> {
     fn next_line(&mut self) -> &'b [u8] {
-        let end = self.rest.iter().position(|byte| *byte == b'\n').unwrap_or(self.rest.len());
+        let end = self
+            .rest
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .unwrap_or(self.rest.len());
         let (line, rest) = self.rest.split_at(end);
         self.rest = rest.get(1..).unwrap_or_default();
         self.line += 1;
@@ -91,7 +99,9 @@ impl<'b> Reader<'b> {
             "version" => {
                 let version: u32 = last().parse().map_err(|_| self.fault("a bad version"))?;
                 if version > VERSION {
-                    return Err(format!("the index is of version {version}, newer than this program reads ({VERSION})"));
+                    return Err(format!(
+                        "the index is of version {version}, newer than this program reads ({VERSION})"
+                    ));
                 }
             }
             "scenario" => self.index.scenario = last(),
@@ -100,13 +110,18 @@ impl<'b> Reader<'b> {
                     return Err(self.fault("a mark or a statement of three fields was expected"));
                 };
                 let number = number.parse().map_err(|_| self.fault("a bad number of a line"))?;
-                let list = if key == "mark" { &mut self.index.marks } else { &mut self.index.statements };
+                let list = if key == "mark" {
+                    &mut self.index.marks
+                } else {
+                    &mut self.index.statements
+                };
                 list.push((number, text.to_owned()));
             }
             "description" => {
                 let trainset = self.index.trainsets.last_mut();
-                trainset.ok_or_else(|| format!("line {}: a description of no trainset", self.line))?.description =
-                    Some(last());
+                trainset
+                    .ok_or_else(|| format!("line {}: a description of no trainset", self.line))?
+                    .description = Some(last());
             }
             "trainset" => {
                 let trainset = trainset(&fields(9)).ok_or_else(|| self.fault("a bad trainset"))?;
@@ -115,7 +130,10 @@ impl<'b> Reader<'b> {
             "vehicle" => {
                 let vehicle = vehicle(&fields(11)).ok_or_else(|| self.fault("a bad vehicle"))?;
                 let trainset = self.index.trainsets.last_mut();
-                trainset.ok_or_else(|| format!("line {}: a vehicle of no trainset", self.line))?.vehicles.push(vehicle);
+                trainset
+                    .ok_or_else(|| format!("line {}: a vehicle of no trainset", self.line))?
+                    .vehicles
+                    .push(vehicle);
             }
             "text" => {
                 let bad = || self.fault("a bad text");
@@ -157,7 +175,20 @@ fn trainset(fields: &[&str]) -> Option<IndexTrainset> {
 }
 
 fn vehicle(fields: &[&str]) -> Option<IndexVehicle> {
-    let [_, name, folder, skin, definition, offset, driver, coupling, parameters, load_count, load_kind] = fields[..] else {
+    let [
+        _,
+        name,
+        folder,
+        skin,
+        definition,
+        offset,
+        driver,
+        coupling,
+        parameters,
+        load_count,
+        load_kind,
+    ] = fields[..]
+    else {
         return None;
     };
     Some(IndexVehicle {
@@ -195,18 +226,36 @@ mod tests {
         let index = parse(TEXT.as_bytes()).unwrap();
         assert_eq!(index.scenario, "test.scn");
         assert_eq!(index.marks[0], (1, "n Test scenario".to_owned()));
-        assert_eq!(index.statements, [(8, "time 10:30 06:00 16:30 endtime".to_owned())]);
-        assert_eq!(index.texts, [("maps/consists.scm".to_owned(), b"one\ntwo\nthr\n".to_vec())]);
+        assert_eq!(
+            index.statements,
+            [(8, "time 10:30 06:00 16:30 endtime".to_owned())]
+        );
+        assert_eq!(
+            index.texts,
+            [("maps/consists.scm".to_owned(), b"one\ntwo\nthr\n".to_vec())]
+        );
         let [own, decoration] = &index.trainsets[..] else {
             panic!("{index:?}");
         };
-        assert_eq!((own.file.as_str(), own.lines, own.offset, own.velocity), ("test.scn", (15, 18), 12.5, 30.0));
+        assert_eq!(
+            (own.file.as_str(), own.lines, own.offset, own.velocity),
+            ("test.scn", (15, 18), 12.5, 30.0)
+        );
         assert_eq!(own.description.as_deref(), Some("The train of the player"));
         let loco = &own.vehicles[0];
-        assert_eq!((loco.name.as_str(), loco.definition.as_str(), loco.coupling), ("Loco1", "EP07", 3));
-        assert_eq!((loco.parameters.as_str(), loco.load_kind.as_str()), ("ab", "none"));
+        assert_eq!(
+            (loco.name.as_str(), loco.definition.as_str(), loco.coupling),
+            ("Loco1", "EP07", 3)
+        );
+        assert_eq!(
+            (loco.parameters.as_str(), loco.load_kind.as_str()),
+            ("ab", "none")
+        );
         assert!(decoration.reversed);
-        assert_eq!((decoration.vehicles[0].load_count, decoration.vehicles[0].offset), (10, 1.5));
+        assert_eq!(
+            (decoration.vehicles[0].load_count, decoration.vehicles[0].offset),
+            (10, 1.5)
+        );
     }
 
     /// tests/unit/test_scenario_index.cpp: "...a later key passed over and a newer version refused"
@@ -217,7 +266,11 @@ mod tests {
             parse(b"version\t2\nscenario\ttest.scn\n").unwrap_err(),
             "the index is of version 2, newer than this program reads (1)"
         );
-        assert!(parse(b"version\t1\ntext\tmaps/a.scm\t100\nshort\n").unwrap_err().starts_with("line 2"));
+        assert!(
+            parse(b"version\t1\ntext\tmaps/a.scm\t100\nshort\n")
+                .unwrap_err()
+                .starts_with("line 2")
+        );
         assert!(parse(b"vehicle\ta\tb\n").unwrap_err().starts_with("line 1"));
         assert!(parse(b"description\ta\n").is_err());
     }

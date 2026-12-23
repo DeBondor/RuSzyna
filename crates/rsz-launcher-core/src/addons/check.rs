@@ -66,7 +66,11 @@ pub struct AddonCheck {
 }
 
 fn both(make: impl Fn(rsz_addon::Language) -> String, key: String) -> Message {
-    Message { key, pl: make(rsz_addon::Language::Polish), en: make(rsz_addon::Language::English) }
+    Message {
+        key,
+        pl: make(rsz_addon::Language::Polish),
+        en: make(rsz_addon::Language::English),
+    }
 }
 
 fn level(severity: Severity) -> Level {
@@ -87,7 +91,10 @@ pub fn check(
     cancel: &rsz_addon::Cancel,
     progress: &(dyn Fn(&str, u64, u64, &str) + Sync),
 ) -> Result<AddonCheck> {
-    let mut found = AddonCheck { addon: id.map(str::to_owned), ..AddonCheck::default() };
+    let mut found = AddonCheck {
+        addon: id.map(str::to_owned),
+        ..AddonCheck::default()
+    };
     let mut whole = vfs.clone();
     let mut wrong = 0;
     if let Some(id) = id {
@@ -99,13 +106,22 @@ pub fn check(
         let mut add = |files: Vec<String>, say: &dyn Fn(String) -> Message| {
             wrong += files.len();
             let room = LISTED.saturating_sub(found.files.len());
-            let notices = files.into_iter().take(room).map(|file| Notice { level: Level::Fault, message: say(file) });
+            let notices = files.into_iter().take(room).map(|file| Notice {
+                level: Level::Fault,
+                message: say(file),
+            });
             found.files.extend(notices);
         };
-        add(verified.missing.iter().map(path).collect(), &|file| say!("addons.file_missing", file = file));
-        add(verified.changed.iter().map(path).collect(), &|file| say!("addons.file_changed", file = file));
+        add(verified.missing.iter().map(path).collect(), &|file| {
+            say!("addons.file_missing", file = file)
+        });
+        add(verified.changed.iter().map(path).collect(), &|file| {
+            say!("addons.file_changed", file = file)
+        });
         add(verified.added, &|file| say!("addons.file_added", file = file));
-        add(verified.gone_from_game.iter().map(path).collect(), &|file| say!("addons.file_gone", file = file));
+        add(verified.gone_from_game.iter().map(path).collect(), &|file| {
+            say!("addons.file_gone", file = file)
+        });
         if vfs.layer(id).is_none() {
             // it is switched off, so it is laid on top for the check only
             let layer = Layer::scan(LayerSource::addon(id, store.folder(id)?))?;
@@ -116,7 +132,11 @@ pub fn check(
 
     let layer = match id {
         Some(id) => id.to_owned(),
-        None => game.layers().first().map(|layer| layer.id().to_owned()).unwrap_or_default(),
+        None => game
+            .layers()
+            .first()
+            .map(|layer| layer.id().to_owned())
+            .unwrap_or_default(),
     };
     // the check is done on many threads, and a listener shouldn't have to care
     let last = Mutex::new(());
@@ -125,40 +145,74 @@ pub fn check(
             progress(now.stage.key(), now.done as u64, now.total as u64, now.item);
         }
     };
-    let watch = CheckWatch { cancel: cancel.clone(), progress: Some(&tell) };
-    let options = Options { layer: Some(layer.clone()), ..Options::default() };
+    let watch = CheckWatch {
+        cancel: cancel.clone(),
+        progress: Some(&tell),
+    };
+    let options = Options {
+        layer: Some(layer.clone()),
+        ..Options::default()
+    };
     let report = rsz_check::check(&whole, &options, &watch)
         .map_err(|error| say!("addons.no_check", reason = error.to_string()))?;
     let groups = report.groups();
     found.complete = report.complete;
     found.fault_count = groups.len();
     for group in groups.iter().take(LISTED) {
-        let Some(first) = group.faults.first() else { continue };
+        let Some(first) = group.faults.first() else {
+            continue;
+        };
         let kind = group.kind.key();
         let places = group.faults.iter().take(PLACES).map(|fault| {
             // of a group which shares its target the title says it already
-            let own = if fault.target == first.target { "" } else { fault.target.as_str() };
-            let detail = [own, &fault.detail].iter().filter(|text| !text.is_empty()).copied().collect::<Vec<_>>().join("; ");
-            FaultPlace { file: fault.at.file.to_string(), line: fault.at.line, detail, users: fault.users.clone() }
+            let own = if fault.target == first.target {
+                ""
+            } else {
+                fault.target.as_str()
+            };
+            let detail = [own, &fault.detail]
+                .iter()
+                .filter(|text| !text.is_empty())
+                .copied()
+                .collect::<Vec<_>>()
+                .join("; ");
+            FaultPlace {
+                file: fault.at.file.to_string(),
+                line: fault.at.line,
+                detail,
+                users: fault.users.clone(),
+            }
         });
         found.faults.push(FaultGroup {
             level: level(group.severity),
             kind: kind.to_owned(),
-            title: both(|language| rsz_check::texts::title(group.kind, &first.target, language), format!("check.{kind}.title")),
-            repair: both(|language| rsz_check::texts::repair(first, language), format!("check.{kind}.repair")),
+            title: both(
+                |language| rsz_check::texts::title(group.kind, &first.target, language),
+                format!("check.{kind}.title"),
+            ),
+            repair: both(
+                |language| rsz_check::texts::repair(first, language),
+                format!("check.{kind}.repair"),
+            ),
             places: places.collect(),
             count: group.faults.len(),
         });
     }
     let faults = report.count(Severity::Error, None);
     let warnings = report.count(Severity::Warning, None);
-    let message = |key_message: Message, level| Notice { level, message: key_message };
+    let message = |key_message: Message, level| Notice {
+        level,
+        message: key_message,
+    };
     found.summary = if !found.complete {
         message(say!("addons.check_stopped"), Level::Note)
     } else if wrong > 0 {
         message(say!("addons.check_files", count = wrong), Level::Fault)
     } else if faults > 0 {
-        message(say!("addons.check_faults", faults = faults, warnings = warnings), Level::Fault)
+        message(
+            say!("addons.check_faults", faults = faults, warnings = warnings),
+            Level::Fault,
+        )
     } else if warnings > 0 {
         message(say!("addons.check_warnings", warnings = warnings), Level::Warning)
     } else {

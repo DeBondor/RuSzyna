@@ -31,9 +31,18 @@ fn setup() -> Setup {
         ("scenery/other.scn", ""),
         ("docs/line.txt", "za\u{17c}\u{f3}\u{142}\u{107}"),
         ("docs/bad.exe", "MZ"),
-        ("dynamic/made/fox/fox.fiz", "Param. Category=train M=80000 Vmax=125\nLoad: MaxLoad=0\n"),
-        ("dynamic/made/fox/textures.txt", "!=e,fox\nf1=fox,F,fox\nf2=fox,F,fox\n"),
-        ("dynamic/made/box/box.fiz", "Param. Category=train M=20000 Vmax=100\nLoad: LoadAccepted=coal MaxLoad=60\n"),
+        (
+            "dynamic/made/fox/fox.fiz",
+            "Param. Category=train M=80000 Vmax=125\nLoad: MaxLoad=0\n",
+        ),
+        (
+            "dynamic/made/fox/textures.txt",
+            "!=e,fox\nf1=fox,F,fox\nf2=fox,F,fox\n",
+        ),
+        (
+            "dynamic/made/box/box.fiz",
+            "Param. Category=train M=20000 Vmax=100\nLoad: LoadAccepted=coal MaxLoad=60\n",
+        ),
         ("models/a.t3d", "x"),
         ("textures/a.txt", "x"),
         ("sounds/a.ogg", "x"),
@@ -52,23 +61,30 @@ fn setup() -> Setup {
         reach: Some(rsz_net::Reach::Localhost),
         ..Options::default()
     };
-    Setup { launcher: Launcher::open(options).unwrap(), folder }
+    Setup {
+        launcher: Launcher::open(options).unwrap(),
+        folder,
+    }
 }
 
 impl Setup {
     fn chosen() -> Self {
         let setup = setup();
-        setup.ask(Request::ChooseGame { path: setup.folder.path().join("game/scenery") });
+        setup.ask(Request::ChooseGame {
+            path: setup.folder.path().join("game/scenery"),
+        });
         setup
     }
 
     fn try_ask(&self, request: Request) -> Result<Response> {
-        self.launcher.handle(request, Asker::new(&Cancel::default(), &|_| {}))
+        self.launcher
+            .handle(request, Asker::new(&Cancel::default(), &|_| {}))
     }
 
     #[track_caller]
     fn ask(&self, request: Request) -> Response {
-        self.try_ask(request).unwrap_or_else(|failure| panic!("{failure}"))
+        self.try_ask(request)
+            .unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// What a failure says.
@@ -91,14 +107,32 @@ fn request(json: Json) -> Request {
 fn the_first_start() {
     let setup = setup();
     let state = data(&setup.ask(Request::State {}));
-    assert_eq!((&state["first_start"], &state["game"], &state["language"]), (&json!(true), &json!(null), &json!("en")));
-    assert_eq!(setup.refused(request(json!({"do": "sceneries"}))), "error.no_game");
-    assert_eq!(setup.refused(Request::ChooseGame { path: setup.folder.path().join("home") }), "find.not_a_game");
-    let state = data(&setup.ask(Request::ChooseGame { path: setup.folder.path().join("game") }));
+    assert_eq!(
+        (&state["first_start"], &state["game"], &state["language"]),
+        (&json!(true), &json!(null), &json!("en"))
+    );
+    assert_eq!(
+        setup.refused(request(json!({"do": "sceneries"}))),
+        "error.no_game"
+    );
+    assert_eq!(
+        setup.refused(Request::ChooseGame {
+            path: setup.folder.path().join("home")
+        }),
+        "find.not_a_game"
+    );
+    let state = data(&setup.ask(Request::ChooseGame {
+        path: setup.folder.path().join("game"),
+    }));
     assert_eq!(state["game"]["source"], "chosen");
     assert_eq!(state["game"]["check"]["sceneries"], 2);
-    let state = data(&setup.ask(request(json!({"do": "begin", "language": "pl", "experience": "first_time"}))));
-    assert_eq!((&state["first_start"], &state["language"]), (&json!(false), &json!("pl")));
+    let state = data(&setup.ask(request(
+        json!({"do": "begin", "language": "pl", "experience": "first_time"}),
+    )));
+    assert_eq!(
+        (&state["first_start"], &state["language"]),
+        (&json!(false), &json!("pl"))
+    );
     let settings = data(&setup.ask(Request::Settings {}));
     assert_eq!(settings["realism"], "easy");
     // files of the player inside of the game are refused
@@ -109,7 +143,12 @@ fn the_first_start() {
     };
     let launcher = Launcher::open(inside).unwrap();
     let path = setup.folder.path().join("game");
-    let failure = launcher.handle(Request::ChooseGame { path }, Asker::new(&Cancel::default(), &|_| {})).unwrap_err();
+    let failure = launcher
+        .handle(
+            Request::ChooseGame { path },
+            Asker::new(&Cancel::default(), &|_| {}),
+        )
+        .unwrap_err();
     assert_eq!(failure.message.key, "diagnosis.folders_in_game");
 }
 
@@ -117,7 +156,10 @@ fn the_first_start() {
 fn sceneries_vehicles_and_documents() {
     let setup = Setup::chosen();
     let library = data(&setup.ask(Request::Library { reload: false }));
-    assert_eq!((&library["sceneries"], &library["drivable"], &library["skins"]), (&json!(2), &json!(1), &json!(2)));
+    assert_eq!(
+        (&library["sceneries"], &library["drivable"], &library["skins"]),
+        (&json!(2), &json!(1), &json!(2))
+    );
     assert_eq!(library["kinds"][0]["name"]["pl"], "Lokomotywy elektryczne");
     let count = |json: Json| data(&setup.ask(request(json))).as_array().unwrap().len();
     assert_eq!(count(json!({"do": "sceneries"})), 2);
@@ -127,37 +169,80 @@ fn sceneries_vehicles_and_documents() {
 
     let scenery = data(&setup.ask(Request::Scenery { file: "A".to_owned() }));
     let train = &scenery["trains"][0];
-    assert_eq!((&train["mass"], &train["load"], &train["unknown"]), (&json!(100_000.0), &json!(10_000.0), &json!(0)));
+    assert_eq!(
+        (&train["mass"], &train["load"], &train["unknown"]),
+        (&json!(100_000.0), &json!(10_000.0), &json!(0))
+    );
     let document = scenery["documents"][0]["path"].as_str().unwrap().to_owned();
-    let read = data(&setup.ask(Request::Document { path: document, addon: None }));
+    let read = data(&setup.ask(Request::Document {
+        path: document,
+        addon: None,
+    }));
     assert_eq!(read["text"], "zażółć");
-    let document = |path: &str| setup.refused(Request::Document { path: path.to_owned(), addon: None });
+    let document = |path: &str| {
+        setup.refused(Request::Document {
+            path: path.to_owned(),
+            addon: None,
+        })
+    };
     assert_eq!(document("docs/bad.exe"), "library.not_a_document");
     assert_eq!(document("../home/settings/launcher.json"), "library.no_document");
 
     let found = data(&setup.ask(request(json!({"do": "vehicles", "search": "f2"}))));
     assert_eq!(found["total"], 1);
     let id = found["hits"][0]["id"].as_str().unwrap().to_owned();
-    assert_eq!(data(&setup.ask(Request::Vehicle { id }))["skins"].as_array().unwrap().len(), 2);
-    assert_eq!(setup.refused(Request::Vehicle { id: "x".to_owned() }), "library.no_vehicle");
-    assert_eq!(setup.refused(Request::Timetable { name: "none here".to_owned() }), "library.no_timetable");
-    assert_eq!(setup.refused(Request::Picture { path: "no".to_owned(), side: None }), "library.no_picture");
+    assert_eq!(
+        data(&setup.ask(Request::Vehicle { id }))["skins"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        setup.refused(Request::Vehicle { id: "x".to_owned() }),
+        "library.no_vehicle"
+    );
+    assert_eq!(
+        setup.refused(Request::Timetable {
+            name: "none here".to_owned()
+        }),
+        "library.no_timetable"
+    );
+    assert_eq!(
+        setup.refused(Request::Picture {
+            path: "no".to_owned(),
+            side: None
+        }),
+        "library.no_picture"
+    );
 }
 
 #[test]
 fn a_train_is_put_together_and_kept() {
     let setup = Setup::chosen();
-    let mut train = data(&setup.ask(request(json!({"do": "add_car", "cars": [], "vehicle": "made/fox/fox", "skin": "f1"}))));
+    let mut train = data(&setup.ask(request(
+        json!({"do": "add_car", "cars": [], "vehicle": "made/fox/fox", "skin": "f1"}),
+    )));
     train = data(&setup.ask(request(
         json!({"do": "add_car", "cars": train["cars"], "vehicle": "made/fox/fox", "skin": "F1", "place": 0}),
     )));
-    assert_eq!((train["report"]["mass"].as_f64(), train["cars"][0]["name"].as_str()), (Some(160_000.0), Some("f1_1")));
+    assert_eq!(
+        (
+            train["report"]["mass"].as_f64(),
+            train["cars"][0]["name"].as_str()
+        ),
+        (Some(160_000.0), Some("f1_1"))
+    );
     let cars = train["cars"].clone();
-    train = data(&setup.ask(request(json!({"do": "turn_train", "cars": cars, "first": 0, "last": 1}))));
+    train = data(&setup.ask(request(
+        json!({"do": "turn_train", "cars": cars, "first": 0, "last": 1}),
+    )));
     assert_eq!(train["cars"][0]["name"], "f1");
     let wrong = json!({"do": "turn_train", "cars": cars, "first": 1, "last": 2});
     assert_eq!(setup.refused(request(wrong)), "train.no_such_car");
-    let saved = data(&setup.ask(request(json!({"do": "save_train", "name": "Two foxes", "cars": cars}))));
+    let saved = data(&setup.ask(request(
+        json!({"do": "save_train", "name": "Two foxes", "cars": cars}),
+    )));
     let id = saved[0]["id"].as_str().unwrap().to_owned();
     assert_eq!(data(&setup.ask(Request::SavedTrains {})), saved);
     assert_eq!(data(&setup.ask(Request::RemoveTrain { id })), json!([]));
@@ -167,54 +252,112 @@ fn archive(setup: &Setup, name: &str, files: &[(&str, &str)]) -> Archive {
     let path = setup.folder.path().join(name);
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
     for (file, content) in files {
-        zip.start_file(*file, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.start_file(*file, zip::write::SimpleFileOptions::default())
+            .unwrap();
         zip.write_all(content.as_bytes()).unwrap();
     }
     zip.finish().unwrap();
-    Archive { path, ..Archive::default() }
+    Archive {
+        path,
+        ..Archive::default()
+    }
 }
 
 #[test]
 fn an_addon_from_the_file_to_the_original_and_back() {
     let setup = Setup::chosen();
-    let archive = archive(&setup, "more.zip", &[("scenery/more.scn", "//$n More\n"), ("readme.txt", "hello")]);
+    let archive = archive(
+        &setup,
+        "more.zip",
+        &[("scenery/more.scn", "//$n More\n"), ("readme.txt", "hello")],
+    );
     let events = Mutex::new(Vec::new());
     let tell = |event: Event| events.lock().unwrap().push(event);
     let cancel = Cancel::default();
-    let plan = setup.launcher.handle(Request::InspectAddon(archive.clone()), Asker::new(&cancel, &tell)).unwrap();
+    let plan = setup
+        .launcher
+        .handle(Request::InspectAddon(archive.clone()), Asker::new(&cancel, &tell))
+        .unwrap();
     let id = data(&plan)["id"].as_str().unwrap().to_owned();
-    let install = Request::InstallAddon { archive, scripts: ScriptChoice::Ask };
+    let install = Request::InstallAddon {
+        archive,
+        scripts: ScriptChoice::Ask,
+    };
     let stopped = Cancel::default();
     stopped.cancel();
-    assert!(setup.launcher.handle(install.clone(), Asker::new(&stopped, &tell)).is_err());
-    let addons = data(&setup.launcher.handle(install, Asker::new(&cancel, &tell)).unwrap());
+    assert!(
+        setup
+            .launcher
+            .handle(install.clone(), Asker::new(&stopped, &tell))
+            .is_err()
+    );
+    let addons = data(
+        &setup
+            .launcher
+            .handle(install, Asker::new(&cancel, &tell))
+            .unwrap(),
+    );
     assert_eq!(addons["addons"][0]["documents"], json!(["readme.txt"]));
-    assert!(events.lock().unwrap().iter().any(|event| matches!(event, Event::Progress { .. })));
-    let document = Request::Document { path: "readme.txt".to_owned(), addon: Some(id.clone()) };
+    assert!(
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, Event::Progress { .. }))
+    );
+    let document = Request::Document {
+        path: "readme.txt".to_owned(),
+        addon: Some(id.clone()),
+    };
     assert_eq!(data(&setup.ask(document))["text"], "hello");
-    let outside = Request::Document { path: "../files.txt".to_owned(), addon: Some(id.clone()) };
+    let outside = Request::Document {
+        path: "../files.txt".to_owned(),
+        addon: Some(id.clone()),
+    };
     assert_eq!(setup.refused(outside), "library.no_document");
 
     // it is in the list at once, and out of it when switched off
-    let sceneries = || data(&setup.ask(request(json!({"do": "sceneries"})))).as_array().unwrap().len();
+    let sceneries = || {
+        data(&setup.ask(request(json!({"do": "sceneries"}))))
+            .as_array()
+            .unwrap()
+            .len()
+    };
     assert_eq!(sceneries(), 3);
-    assert_eq!(data(&setup.ask(Request::CheckAddon { id: Some(id.clone()) }))["file_count"], 0);
+    assert_eq!(
+        data(&setup.ask(Request::CheckAddon { id: Some(id.clone()) }))["file_count"],
+        0
+    );
 
     // into the folder of the original only with the consent for just this folder
     let game = setup.folder.path().join("game");
     let plan = data(&setup.ask(Request::ClassicPlan {}));
     assert_eq!((&plan["added"], &plan["up_to_date"]), (&json!(1), &json!(false)));
-    let elsewhere = Consent { write_to: setup.folder.path().to_owned() };
-    assert_eq!(setup.refused(Request::ClassicApply { consent: elsewhere }), "classic.no_consent");
+    let elsewhere = Consent {
+        write_to: setup.folder.path().to_owned(),
+    };
+    assert_eq!(
+        setup.refused(Request::ClassicApply { consent: elsewhere }),
+        "classic.no_consent"
+    );
     assert!(!game.join("scenery/more.scn").exists());
-    let applied = data(&setup.ask(Request::ClassicApply { consent: Consent { write_to: game.clone() } }));
+    let applied = data(&setup.ask(Request::ClassicApply {
+        consent: Consent {
+            write_to: game.clone(),
+        },
+    }));
     assert_eq!(applied["up_to_date"], true);
     assert!(game.join("scenery/more.scn").exists());
     assert_eq!(data(&setup.ask(Request::State {}))["game"]["applied"], 1);
-    let found = data(&setup.ask(Request::Repair { repair: Repair::UndoClassic }));
+    let found = data(&setup.ask(Request::Repair {
+        repair: Repair::UndoClassic,
+    }));
     assert!(found["findings"].is_array() && !game.join("scenery/more.scn").exists());
 
-    setup.ask(Request::EnableAddon { id: id.clone(), enabled: false });
+    setup.ask(Request::EnableAddon {
+        id: id.clone(),
+        enabled: false,
+    });
     assert_eq!(sceneries(), 2);
     let gone = data(&setup.ask(Request::UninstallAddon { id: id.clone() }));
     assert_eq!(gone["addons"], json!([]));
@@ -224,52 +367,114 @@ fn an_addon_from_the_file_to_the_original_and_back() {
 #[test]
 fn settings_keys_and_what_the_original_had() {
     let setup = Setup::chosen();
-    let change = |id: &str, value: Json| Request::ChangeSetting { id: id.to_owned(), value };
+    let change = |id: &str, value: Json| Request::ChangeSetting {
+        id: id.to_owned(),
+        value,
+    };
     setup.ask(change("graphics.max_fps", json!(60)));
-    assert_eq!(setup.refused(change("graphics.nothing", json!(1))), "settings.unknown");
+    assert_eq!(
+        setup.refused(change("graphics.nothing", json!(1))),
+        "settings.unknown"
+    );
     let value = |response: Json, id: &str| {
         let sections = response["sections"].as_array().unwrap().clone();
-        let mut all = sections.iter().flat_map(|section| section["settings"].as_array().unwrap());
+        let mut all = sections
+            .iter()
+            .flat_map(|section| section["settings"].as_array().unwrap());
         all.find(|setting| setting["id"] == id).unwrap()["value"].clone()
     };
-    assert_eq!(value(data(&setup.ask(Request::Settings {})), "graphics.max_fps"), 60);
+    assert_eq!(
+        value(data(&setup.ask(Request::Settings {})), "graphics.max_fps"),
+        60
+    );
     setup.ask(Request::ResetSetting { id: None });
-    assert_eq!(value(data(&setup.ask(Request::Settings {})), "graphics.max_fps"), 0);
+    assert_eq!(
+        value(data(&setup.ask(Request::Settings {})), "graphics.max_fps"),
+        0
+    );
     let full = setup.ask(request(json!({"do": "set_realism", "realism": "full"})));
     assert_eq!(data(&full)["realism"], "full");
-    let found = data(&setup.ask(Request::SearchSettings { text: "zryw".to_owned() }));
+    let found = data(&setup.ask(Request::SearchSettings {
+        text: "zryw".to_owned(),
+    }));
     assert_eq!(found[0]["id"], "realism.couplers_break");
-    assert!(matches!(setup.ask(Request::ImportSettings {}), Response::Imported(_)));
-    assert!(data(&setup.ask(request(json!({"do": "keys"}))))["rows"].as_array().unwrap().len() > 50);
+    assert!(matches!(
+        setup.ask(Request::ImportSettings {}),
+        Response::Imported(_)
+    ));
+    assert!(
+        data(&setup.ask(request(json!({"do": "keys"}))))["rows"]
+            .as_array()
+            .unwrap()
+            .len()
+            > 50
+    );
 }
 
 #[test]
 fn the_player_and_the_servers() {
     let setup = Setup::chosen();
-    let named = data(&setup.ask(Request::SetName { name: "Ann".to_owned() }));
+    let named = data(&setup.ask(Request::SetName {
+        name: "Ann".to_owned(),
+    }));
     assert_eq!(named["player"]["name"], "Ann");
     let log = Drives::open(setup.launcher.folders().profile().unwrap());
-    log.add(&Drive { kilometres: Some(12.0), scenery: "a.scn".to_owned(), ..Drive::default() }).unwrap();
+    log.add(&Drive {
+        kilometres: Some(12.0),
+        scenery: "a.scn".to_owned(),
+        ..Drive::default()
+    })
+    .unwrap();
     let profile = data(&setup.ask(Request::Profile {}));
-    assert_eq!((&profile["drives"][0]["score"], &profile["statistics"]["kilometres"]), (&json!(100.0), &json!(12.0)));
+    assert_eq!(
+        (
+            &profile["drives"][0]["score"],
+            &profile["statistics"]["kilometres"]
+        ),
+        (&json!(100.0), &json!(12.0))
+    );
 
-    let export = |to: PathBuf| Request::ExportDrives { to, format: ExportFormat::Csv, with_name: false };
+    let export = |to: PathBuf| Request::ExportDrives {
+        to,
+        format: ExportFormat::Csv,
+        with_name: false,
+    };
     let file = setup.folder.path().join("drives.csv");
     setup.ask(export(file.clone()));
     assert!(fs::read_to_string(&file).unwrap().contains("a.scn"));
     // nothing goes into the folder of the game, not even by a detour
-    for inside in ["game/drives.csv", "game/scenery/../drives.csv", "home/../game/docs/a.csv"] {
-        assert_eq!(setup.refused(export(setup.folder.path().join(inside))), "error.in_game");
+    for inside in [
+        "game/drives.csv",
+        "game/scenery/../drives.csv",
+        "home/../game/docs/a.csv",
+    ] {
+        assert_eq!(
+            setup.refused(export(setup.folder.path().join(inside))),
+            "error.in_game"
+        );
     }
 
     let link = format!("ruszyna://join/{}?at=192.0.2.1:7000", "01".repeat(32));
-    setup.ask(Request::AddServer(Server { name: "One".to_owned(), invitation: link.clone() }));
+    setup.ask(Request::AddServer(Server {
+        name: "One".to_owned(),
+        invitation: link.clone(),
+    }));
     let list = setup.folder.path().join("servers.txt");
     setup.ask(Request::ExportServers { to: list.clone() });
     setup.ask(Request::RemoveServer { invitation: link });
-    fs::OpenOptions::new().append(true).open(&list).unwrap().write_all(b"nonsense\n").unwrap();
-    let back = data(&setup.ask(Request::ImportServers { from: list.display().to_string() }));
-    assert_eq!((&back["servers"][0]["name"], &back["notices"][0]["message"]["key"]), (&json!("One"), &json!("servers.wrong_lines")));
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&list)
+        .unwrap()
+        .write_all(b"nonsense\n")
+        .unwrap();
+    let back = data(&setup.ask(Request::ImportServers {
+        from: list.display().to_string(),
+    }));
+    assert_eq!(
+        (&back["servers"][0]["name"], &back["notices"][0]["message"]["key"]),
+        (&json!("One"), &json!("servers.wrong_lines"))
+    );
 }
 
 /// Of a drive in the original only what the launcher itself knows gets into the log.
@@ -280,14 +485,24 @@ fn a_drive_in_the_original_is_noted() {
         "scenery": "a.scn", "train": {"file": "a.scn", "lines": [4, 8]}, "vehicle": "LOCO",
     }))
     .unwrap();
-    let ended = |seconds| crate::play::Ended { began: 1_760_000_000, seconds, ..Default::default() };
+    let ended = |seconds| crate::play::Ended {
+        began: 1_760_000_000,
+        seconds,
+        ..Default::default()
+    };
     setup.launcher.note_classic_drive(&start, &ended(59)).unwrap();
     assert_eq!(data(&setup.ask(Request::Profile {}))["drives"], json!([]));
     setup.launcher.note_classic_drive(&start, &ended(1800)).unwrap();
     let profile = data(&setup.ask(Request::Profile {}));
     let drive = &profile["drives"][0];
-    assert_eq!((&drive["program"], &drive["kilometres"], &drive["score"]), (&json!("classic"), &json!(null), &json!(null)));
-    assert_eq!((&drive["vehicle"]["model"], &drive["seconds"]), (&json!("fox"), &json!(1800)));
+    assert_eq!(
+        (&drive["program"], &drive["kilometres"], &drive["score"]),
+        (&json!("classic"), &json!(null), &json!(null))
+    );
+    assert_eq!(
+        (&drive["vehicle"]["model"], &drive["seconds"]),
+        (&json!("fox"), &json!(1800))
+    );
 }
 
 /// How long the lists take which a window shows first, from the start of the program.
@@ -307,7 +522,13 @@ fn the_window_on_the_real_one() {
         };
         let begun = Instant::now();
         let launcher = Launcher::open(options).unwrap();
-        let ask = |request| data(&launcher.handle(request, Asker::new(&Cancel::default(), &|_| {})).unwrap());
+        let ask = |request| {
+            data(
+                &launcher
+                    .handle(request, Asker::new(&Cancel::default(), &|_| {}))
+                    .unwrap(),
+            )
+        };
         let mut took = Vec::new();
         for (name, asked) in [
             ("state", json!({"do": "state"})),
@@ -321,7 +542,11 @@ fn the_window_on_the_real_one() {
             ask(request(asked));
             took.push(format!("{name} {:.0} ms", start.elapsed().as_secs_f64() * 1000.0));
         }
-        println!("{turn}: {}; all {:.0} ms", took.join(", "), begun.elapsed().as_secs_f64() * 1000.0);
+        println!(
+            "{turn}: {}; all {:.0} ms",
+            took.join(", "),
+            begun.elapsed().as_secs_f64() * 1000.0
+        );
         assert!(turn == "first" || begun.elapsed() < Duration::from_secs(1));
     }
 }
@@ -330,15 +555,26 @@ fn the_window_on_the_real_one() {
 fn diagnosis_and_report() {
     let setup = Setup::chosen();
     let found = data(&setup.ask(Request::Diagnose {}));
-    assert!(found["findings"].as_array().unwrap().iter().any(|one| one["notice"]["message"]["key"] == "play.no_program"));
+    assert!(
+        found["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|one| one["notice"]["message"]["key"] == "play.no_program")
+    );
     let to = setup.folder.path().join("report.txt");
     let report = data(&setup.ask(Request::Report { to: Some(to.clone()) }));
     assert_eq!(fs::read_to_string(to).unwrap(), report.as_str().unwrap());
     assert_eq!(data(&setup.ask(Request::LastLog { classic: false })), json!(null));
     assert!(matches!(setup.ask(Request::Hardware {}), Response::Hardware(_)));
-    setup.ask(Request::Repair { repair: Repair::ClearCache });
+    setup.ask(Request::Repair {
+        repair: Repair::ClearCache,
+    });
     // and all is there again
-    assert_eq!(data(&setup.ask(Request::Library { reload: false }))["sceneries"], 2);
+    assert_eq!(
+        data(&setup.ask(Request::Library { reload: false }))["sceneries"],
+        2
+    );
 }
 
 #[test]
@@ -351,14 +587,26 @@ fn a_look_at_the_session_of_a_friend() {
         scenario: "a.scn".to_owned(),
         ..rsz_net::HostConfig::default()
     };
-    let net = rsz_net::NetConfig { reach: rsz_net::Reach::Localhost, ..rsz_net::NetConfig::default() };
+    let net = rsz_net::NetConfig {
+        reach: rsz_net::Reach::Localhost,
+        ..rsz_net::NetConfig::default()
+    };
     let host = rsz_net::Host::open(config, net).unwrap();
-    let look = Request::LookAtSession { invitation: host.invitation().link(), password: None };
+    let look = Request::LookAtSession {
+        invitation: host.invitation().link(),
+        password: None,
+    };
     let seen = data(&setup.ask(look.clone()));
-    assert_eq!((&seen["comparison"]["same"], &seen["message"]["key"]), (&json!(true), &json!("session.same")));
+    assert_eq!(
+        (&seen["comparison"]["same"], &seen["message"]["key"]),
+        (&json!(true), &json!("session.same"))
+    );
     fs::write(setup.folder.path().join("game/dynamic/made/box/box.fiz"), "other").unwrap();
     let seen = data(&setup.ask(look));
-    assert_eq!((&seen["comparison"]["same"], &seen["comparison"]["count"]), (&json!(false), &json!(1)));
+    assert_eq!(
+        (&seen["comparison"]["same"], &seen["comparison"]["count"]),
+        (&json!(false), &json!(1))
+    );
 }
 
 #[test]
@@ -374,8 +622,11 @@ fn another_program_talks_to_it_in_lines() {
     );
     let mut output = Vec::new();
     serve(&setup.launcher, input.as_bytes(), &mut output).unwrap();
-    let mut lines: Vec<FromLauncher> =
-        String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    let mut lines: Vec<FromLauncher> = String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
     lines.sort_by_key(|line| line.id);
     let failures: Vec<_> = lines
         .iter()
@@ -385,8 +636,18 @@ fn another_program_talks_to_it_in_lines() {
         })
         .collect();
     // the last one may be stopped by the end of the input, but it isn't: reading the lists can't be
-    assert_eq!(failures, [(0, "error.bad_request"), (2, "error.bad_request"), (3, "play.no_scenery")]);
-    let responses = lines.iter().filter(|line| matches!(line.what, Told::Response(_))).map(|line| line.id);
+    assert_eq!(
+        failures,
+        [
+            (0, "error.bad_request"),
+            (2, "error.bad_request"),
+            (3, "play.no_scenery")
+        ]
+    );
+    let responses = lines
+        .iter()
+        .filter(|line| matches!(line.what, Told::Response(_)))
+        .map(|line| line.id);
     assert_eq!(responses.collect::<Vec<_>>(), [1, 4]);
 }
 
@@ -394,7 +655,10 @@ fn another_program_talks_to_it_in_lines() {
 #[test]
 fn the_examples_of_the_readme_are_true() {
     let readme = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
-    let blocks = readme.split("```json\n").skip(1).filter_map(|rest| rest.split("```").next());
+    let blocks = readme
+        .split("```json\n")
+        .skip(1)
+        .filter_map(|rest| rest.split("```").next());
     let mut count = 0;
     for line in blocks.flat_map(str::lines).filter(|line| !line.trim().is_empty()) {
         count += 1;
@@ -402,7 +666,8 @@ fn the_examples_of_the_readme_are_true() {
         if as_written.get("request").is_some() || as_written.get("cancel").is_some() {
             serde_json::from_str::<ToLauncher>(line).unwrap_or_else(|error| panic!("{error}: {line}"));
         } else {
-            let read: FromLauncher = serde_json::from_str(line).unwrap_or_else(|error| panic!("{error}: {line}"));
+            let read: FromLauncher =
+                serde_json::from_str(line).unwrap_or_else(|error| panic!("{error}: {line}"));
             assert_eq!(serde_json::to_value(&read).unwrap(), as_written, "{line}");
         }
     }

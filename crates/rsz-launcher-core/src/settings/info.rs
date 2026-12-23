@@ -32,15 +32,30 @@ pub(super) struct Entry {
 }
 
 const fn simple(id: &'static str, kind: Kind) -> Entry {
-    Entry { id, kind, by_quality: false, advanced: false }
+    Entry {
+        id,
+        kind,
+        by_quality: false,
+        advanced: false,
+    }
 }
 
 const fn advanced(id: &'static str, kind: Kind) -> Entry {
-    Entry { id, kind, by_quality: false, advanced: true }
+    Entry {
+        id,
+        kind,
+        by_quality: false,
+        advanced: true,
+    }
 }
 
 const fn detail(id: &'static str, kind: Kind) -> Entry {
-    Entry { id, kind, by_quality: true, advanced: true }
+    Entry {
+        id,
+        kind,
+        by_quality: true,
+        advanced: true,
+    }
 }
 
 const VOLUME: Kind = Kind::Number(0.0, 1.0, 0.05);
@@ -48,16 +63,28 @@ const VOLUME: Kind = Kind::Number(0.0, 1.0, 0.05);
 /// All settings, in the order they are shown and written in.
 pub(super) const SETTINGS: &[Entry] = &[
     simple("general.language", Kind::Choice(&["auto", "pl", "en"])),
-    simple("general.experience", Kind::Choice(&["first_time", "played_a_little", "know_my_way"])),
+    simple(
+        "general.experience",
+        Kind::Choice(&["first_time", "played_a_little", "know_my_way"]),
+    ),
     advanced("general.scripts", Kind::Switch),
-    simple("graphics.quality", Kind::Choice(&["low", "medium", "high", "ultra"])),
-    simple("graphics.window", Kind::Choice(&["windowed", "borderless", "fullscreen"])),
+    simple(
+        "graphics.quality",
+        Kind::Choice(&["low", "medium", "high", "ultra"]),
+    ),
+    simple(
+        "graphics.window",
+        Kind::Choice(&["windowed", "borderless", "fullscreen"]),
+    ),
     advanced("graphics.width", Kind::Whole(0, 16_384, 1)),
     advanced("graphics.height", Kind::Whole(0, 16_384, 1)),
     simple("graphics.vsync", Kind::Switch),
     advanced("graphics.max_fps", Kind::Whole(0, 1000, 10)),
     simple("graphics.field_of_view", Kind::Number(10.0, 75.0, 1.0)),
-    detail("graphics.anti_aliasing", Kind::Choice(&["none", "samples2", "samples4", "samples8", "temporal"])),
+    detail(
+        "graphics.anti_aliasing",
+        Kind::Choice(&["none", "samples2", "samples4", "samples8", "temporal"]),
+    ),
     detail("graphics.render_scale", Kind::Number(0.25, 1.0, 0.05)),
     detail("graphics.shadow_distance", Kind::Whole(0, 2000, 50)),
     detail("graphics.lamp_shadows", Kind::Whole(0, 8, 1)),
@@ -114,7 +141,9 @@ impl Entry {
             Kind::Choice(choices) => choices.contains(&value.as_str()?).then(|| value.clone()),
             Kind::Whole(least, most, _) => {
                 // `1080.0` is as good as `1080`
-                let number = value.as_i64().or_else(|| value.as_f64().map(|number| number.round() as i64))?;
+                let number = value
+                    .as_i64()
+                    .or_else(|| value.as_f64().map(|number| number.round() as i64))?;
                 Some(number.clamp(least, most).into())
             }
             Kind::Number(least, most, _) => {
@@ -200,10 +229,18 @@ pub fn sections(settings: &super::Settings) -> Vec<Section> {
         let name = entry.id.split('.').next().unwrap_or_default();
         let kind = match entry.kind {
             Kind::Switch => SettingKind::Switch,
-            Kind::Whole(least, most, step) => {
-                SettingKind::Number { least: least as f64, most: most as f64, step: step as f64, whole: true }
-            }
-            Kind::Number(least, most, step) => SettingKind::Number { least, most, step, whole: false },
+            Kind::Whole(least, most, step) => SettingKind::Number {
+                least: least as f64,
+                most: most as f64,
+                step: step as f64,
+                whole: true,
+            },
+            Kind::Number(least, most, step) => SettingKind::Number {
+                least,
+                most,
+                step,
+                whole: false,
+            },
             Kind::Choice(choices) => SettingKind::Choice {
                 choices: choices
                     .iter()
@@ -260,7 +297,11 @@ pub fn search(settings: &super::Settings, text: &str) -> Vec<Setting> {
     if words.is_empty() {
         return Vec::new();
     }
-    sections(settings).into_iter().flat_map(|section| section.settings).filter(fits).collect()
+    sections(settings)
+        .into_iter()
+        .flat_map(|section| section.settings)
+        .filter(fits)
+        .collect()
 }
 
 /// In lower case and without the marks of Polish letters.

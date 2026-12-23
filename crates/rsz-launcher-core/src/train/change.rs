@@ -27,7 +27,11 @@ pub struct TrainPlace {
 /// One word of a scenery: without anything which would end it.
 pub(super) fn word(text: &str) -> String {
     let end = |letter: char| letter.is_whitespace() || letter.is_control() || matches!(letter, ';' | '"');
-    let mut word: String = text.trim().chars().map(|letter| if end(letter) { '_' } else { letter }).collect();
+    let mut word: String = text
+        .trim()
+        .chars()
+        .map(|letter| if end(letter) { '_' } else { letter })
+        .collect();
     // two slashes begin a comment
     while word.contains("//") {
         word = word.replace("//", "/");
@@ -41,7 +45,14 @@ pub fn train_text(train: &Train, cars: &[Car]) -> String {
     let limit = train.speed_limit.map(|limit| limit.to_string());
     let name = train.timetable.as_deref().or(limit.as_deref()).unwrap_or("none");
     // writing to a String can't fail
-    let _ = write!(text, "trainset {} {} {} {}", word(name), word(&train.track), train.offset, train.velocity);
+    let _ = write!(
+        text,
+        "trainset {} {} {} {}",
+        word(name),
+        word(&train.track),
+        train.offset,
+        train.velocity
+    );
     text.push_str(if train.reversed { " reversed\n" } else { "\n" });
     for (place, car) in cars.iter().enumerate() {
         // nothing stands behind the last one, and only then it carries the signals of the end
@@ -54,7 +65,11 @@ pub fn train_text(train: &Train, cars: &[Car]) -> String {
         };
         let parameters = car.settings().text();
         let dot = if parameters.is_empty() { "" } else { "." };
-        let gap = if car.turned { "-1".to_owned() } else { car.gap.to_string() };
+        let gap = if car.turned {
+            "-1".to_owned()
+        } else {
+            car.gap.to_string()
+        };
         let _ = write!(
             text,
             "node -1 0 {} dynamic {} {} {} {gap} {} {coupling}{dot}{}",
@@ -63,7 +78,11 @@ pub fn train_text(train: &Train, cars: &[Car]) -> String {
             word(car.skin.as_deref().unwrap_or("none")),
             word(&car.model),
             word(car.crew.word()),
-            if parameters.is_empty() { String::new() } else { word(&parameters) },
+            if parameters.is_empty() {
+                String::new()
+            } else {
+                word(&parameters)
+            },
         );
         match &car.load {
             Some(load) if load.count > 0 => {
@@ -82,7 +101,13 @@ pub fn train_text(train: &Train, cars: &[Car]) -> String {
 
 /// The scenario with the text of a trainset in the place of the one at `place`. `include` is the content of the file the
 /// trainset is in, if that isn't the scenario itself.
-pub fn with_train(scenario: &[u8], own_file: &str, place: &TrainPlace, include: Option<&[u8]>, train: &str) -> Result<Vec<u8>> {
+pub fn with_train(
+    scenario: &[u8],
+    own_file: &str,
+    place: &TrainPlace,
+    include: Option<&[u8]>,
+    train: &str,
+) -> Result<Vec<u8>> {
     let lost = || say!("train.place_lost", file = &place.file, line = place.lines.0);
     let text = decode(scenario);
     let changed = if place.file.eq_ignore_ascii_case(own_file) {
@@ -91,7 +116,10 @@ pub fn with_train(scenario: &[u8], own_file: &str, place: &TrainPlace, include: 
         let included = decode(include.ok_or_else(lost)?);
         let included = replace_lines(&included, place.lines, train).ok_or_else(lost)?;
         let (from, to) = find_include(&text, &place.file).ok_or_else(lost)?;
-        let (before, after) = (text.get(..from).unwrap_or_default(), text.get(to..).unwrap_or_default());
+        let (before, after) = (
+            text.get(..from).unwrap_or_default(),
+            text.get(to..).unwrap_or_default(),
+        );
         format!("{before}\n{included}\n{after}")
     };
     Ok(encode_1250(&changed))
@@ -102,7 +130,10 @@ fn replace_lines(text: &str, (first, last): (u32, u32), train: &str) -> Option<S
     let start_of = |line: u32| match line {
         0 => None,
         1 => Some(0),
-        _ => text.match_indices('\n').nth(line as usize - 2).map(|(at, _)| at + 1),
+        _ => text
+            .match_indices('\n')
+            .nth(line as usize - 2)
+            .map(|(at, _)| at + 1),
     };
     let (from, last_line) = (start_of(first)?, start_of(last)?);
     let line = text.get(from..)?.lines().next()?;
@@ -115,7 +146,11 @@ fn replace_lines(text: &str, (first, last): (u32, u32), train: &str) -> Option<S
     }
     // the marks inside, as the description, stay
     let old = text.get(from..to)?;
-    let marks: Vec<&str> = old.lines().map(str::trim).filter(|line| line.starts_with("//$")).collect();
+    let marks: Vec<&str> = old
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("//$"))
+        .collect();
     let mut new = train.to_owned();
     if let (false, Some(end)) = (marks.is_empty(), new.find('\n')) {
         new.insert_str(end + 1, &(marks.join("\n") + "\n"));
@@ -132,14 +167,21 @@ fn find_word(line: &str, word: &str) -> Option<usize> {
     places
         .find(|(at, _)| {
             is_end(lower.get(..*at).and_then(|before| before.chars().next_back()))
-                && is_end(lower.get(at + word.len()..).and_then(|after| after.chars().next()))
+                && is_end(
+                    lower
+                        .get(at + word.len()..)
+                        .and_then(|after| after.chars().next()),
+                )
         })
         .map(|(at, _)| at)
 }
 
 /// From where to where `include <file> end` stands.
 fn find_include(text: &str, file: &str) -> Option<(usize, usize)> {
-    let same = |name: &str| name.replace('\\', "/").eq_ignore_ascii_case(&file.replace('\\', "/"));
+    let same = |name: &str| {
+        name.replace('\\', "/")
+            .eq_ignore_ascii_case(&file.replace('\\', "/"))
+    };
     let mut words: Vec<(usize, &str)> = Vec::new();
     let mut at = 0;
     for line in text.split_inclusive('\n') {

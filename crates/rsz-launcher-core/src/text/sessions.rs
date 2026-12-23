@@ -2,7 +2,11 @@
 //! Of playing with others.
 
 pub(super) const TEXTS: super::Table = &[
-    ("session.no_network", "The network can't be used: {reason}", "Nie można użyć sieci: {reason}"),
+    (
+        "session.no_network",
+        "The network can't be used: {reason}",
+        "Nie można użyć sieci: {reason}",
+    ),
     (
         "session.too_long",
         "The host hasn't answered in time. Ask whether the session is still open, and try again.",
@@ -23,7 +27,11 @@ pub(super) const TEXTS: super::Table = &[
         "The list of servers can have at most {most} entries.",
         "Lista serwerów może mieć najwyżej {most} pozycji.",
     ),
-    ("servers.unknown", "This server isn't in the list.", "Tego serwera nie ma na liście."),
+    (
+        "servers.unknown",
+        "This server isn't in the list.",
+        "Tego serwera nie ma na liście.",
+    ),
     (
         "servers.no_list",
         "The list of servers can't be read from {from}: {reason}",

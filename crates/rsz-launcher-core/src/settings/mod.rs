@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 pub use import::{Imported, import, read_ini};
-pub use info::{Choice, Setting, SettingKind, Section, is_valid, search, sections};
+pub use info::{Choice, Section, Setting, SettingKind, is_valid, search, sections};
 pub use presets::{Realism, realism, set_realism, suggested_quality};
 
 use crate::store::read_or_set_aside;
@@ -241,7 +241,10 @@ impl Settings {
                 continue;
             };
             if let Err(failure) = settings.set(setting.id, value) {
-                notices.push(Notice { level: Level::Warning, message: failure.message });
+                notices.push(Notice {
+                    level: Level::Warning,
+                    message: failure.message,
+                });
             }
         }
         Ok((settings, notices))
@@ -282,7 +285,12 @@ impl Settings {
     /// The value of a setting, null for one which goes by the quality. `None` when there is no such setting.
     pub fn get(&self, id: &str) -> Option<Json> {
         let setting = info::find(id)?;
-        Some(self.values().pointer(&setting.pointer()).cloned().unwrap_or_default())
+        Some(
+            self.values()
+                .pointer(&setting.pointer())
+                .cloned()
+                .unwrap_or_default(),
+        )
     }
 
     /// Changes a setting. Numbers are brought into their range; anything else which doesn't fit is refused.

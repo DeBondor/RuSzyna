@@ -170,7 +170,10 @@ fn choose<'c>(
     cars: Option<&[Car]>,
     vehicle: Option<&str>,
 ) -> Result<Chosen<'c>> {
-    let scenery = choice.library.scenery(file).ok_or_else(|| say!("play.no_scenery", file = file))?;
+    let scenery = choice
+        .library
+        .scenery(file)
+        .ok_or_else(|| say!("play.no_scenery", file = file))?;
     let train = match place {
         Some(place) => {
             let train = scenery.train(&place.file, place.lines.0);
@@ -203,7 +206,11 @@ fn choose<'c>(
             driven.or(cars.first()).map(|car| car.name.clone())
         }),
     };
-    Ok(Chosen { scenery, vehicle, changed })
+    Ok(Chosen {
+        scenery,
+        vehicle,
+        changed,
+    })
 }
 
 fn changed_scenario(vfs: &Vfs, scenery: &Scenery, train: &Train, cars: &[Car]) -> Result<Vec<u8>> {
@@ -212,14 +219,30 @@ fn changed_scenario(vfs: &Vfs, scenery: &Scenery, train: &Train, cars: &[Car]) -
         let found = vfs.find(&path).ok_or_else(|| say!("play.packed", file = file))?;
         Ok(found.read_limited(LARGEST)?)
     };
-    let place = TrainPlace { file: train.file.clone(), lines: train.lines };
+    let place = TrainPlace {
+        file: train.file.clone(),
+        lines: train.lines,
+    };
     let text = read(&scenery.file)?;
-    let include = if train.file.eq_ignore_ascii_case(&scenery.file) { None } else { Some(read(&train.file)?) };
-    with_train(&text, &scenery.file, &place, include.as_deref(), &train_text(train, cars))
+    let include = if train.file.eq_ignore_ascii_case(&scenery.file) {
+        None
+    } else {
+        Some(read(&train.file)?)
+    };
+    with_train(
+        &text,
+        &scenery.file,
+        &place,
+        include.as_deref(),
+        &train_text(train, cars),
+    )
 }
 
 fn no_control(text: &str) -> String {
-    text.chars().filter(|letter| !letter.is_control()).take(100).collect()
+    text.chars()
+        .filter(|letter| !letter.is_control())
+        .take(100)
+        .collect()
 }
 
 /// Makes the command line of RuSzyna. A changed scenario is written into the cache of the player.
@@ -247,14 +270,22 @@ pub fn prepare(start: &Start, choice: &Choice<'_>, folders: &Folders, player: &s
             args.ask = host.ask;
             password = host.password.clone();
             if host.reach == Reach::Internet && !host.ask && password.is_none() {
-                notices.push(Notice { level: Level::Note, message: say!("play.open_session") });
+                notices.push(Notice {
+                    level: Level::Note,
+                    message: say!("play.open_session"),
+                });
             }
         }
         Session::Alone => {}
     }
     if args.join.is_none() {
-        let chosen =
-            choose(choice, &start.scenery, start.train.as_ref(), start.cars.as_deref(), start.vehicle.as_deref())?;
+        let chosen = choose(
+            choice,
+            &start.scenery,
+            start.train.as_ref(),
+            start.cars.as_deref(),
+            start.vehicle.as_deref(),
+        )?;
         args.on_foot = start.on_foot;
         args.vehicle = chosen.vehicle.filter(|_| !start.on_foot);
         args.scenery = Some(chosen.scenery.file.clone());
@@ -262,14 +293,22 @@ pub fn prepare(start: &Start, choice: &Choice<'_>, folders: &Folders, player: &s
         args.time = start.time;
         args.date = start.date;
         args.weather = start.weather;
-        args.temperature = start.temperature.filter(|degrees| degrees.is_finite()).map(|degrees| degrees.clamp(-60.0, 60.0));
+        args.temperature = start
+            .temperature
+            .filter(|degrees| degrees.is_finite())
+            .map(|degrees| degrees.clamp(-60.0, 60.0));
         args.seed = start.seed;
         if start.weather == Some(Weather::Live) {
-            notices.push(Notice { level: Level::Note, message: say!("play.live_weather") });
+            notices.push(Notice {
+                level: Level::Note,
+                message: say!("play.live_weather"),
+            });
         }
         if let Some(text) = &chosen.changed {
             let hash = blake3::hash(text).to_hex();
-            let overlay = folders.cache.subfolder(&format!("overlay/{}", hash.get(..16).unwrap_or_default()))?;
+            let overlay = folders
+                .cache
+                .subfolder(&format!("overlay/{}", hash.get(..16).unwrap_or_default()))?;
             let name = format!("${}", chosen.scenery.file.trim_start_matches('$'));
             overlay.write(&format!("scenery/{name}"), text)?;
             args.overlay = Some(overlay.root().to_owned());
@@ -278,7 +317,9 @@ pub fn prepare(start: &Start, choice: &Choice<'_>, folders: &Folders, player: &s
         }
     }
     prepared.args = args.to_args();
-    prepared.variables.extend(password.map(|password| (super::PASSWORD_VARIABLE, password.0.into())));
+    prepared
+        .variables
+        .extend(password.map(|password| (super::PASSWORD_VARIABLE, password.0.into())));
     prepared.notices = notices;
     Ok(prepared)
 }
@@ -294,10 +335,19 @@ fn forget_old_overlays(folders: &Folders) {
 
 /// What the safe mode sets over the settings of the original, for this start only.
 fn safe_settings(level: SafeMode, game: &Path) -> String {
-    let ini = std::fs::read(game.join("eu07.ini")).map(|bytes| crate::settings::read_ini(&bytes)).unwrap_or_default();
-    let now = ini.get("gfxrenderer").and_then(|words| words.first()).map(|word| word.to_lowercase());
+    let ini = std::fs::read(game.join("eu07.ini"))
+        .map(|bytes| crate::settings::read_ini(&bytes))
+        .unwrap_or_default();
+    let now = ini
+        .get("gfxrenderer")
+        .and_then(|words| words.first())
+        .map(|word| word.to_lowercase());
     // it has two ways of drawing, and a driver seldom fails in both
-    let other = if now.is_some_and(|now| now.starts_with("vulkan")) { "default" } else { "vulkan" };
+    let other = if now.is_some_and(|now| now.starts_with("vulkan")) {
+        "default"
+    } else {
+        "vulkan"
+    };
     let low = "maxtexturesize 1024\nmultisampling 0\nanisotropicfiltering 1\ndynamiclights 1\ngfx.shadowmap.enabled no\n\
         gfx.envmap.enabled no\ngfx.extraeffects no\ngfx.postfx.motionblur.enabled no\n\
         gfx.postfx.chromaticaberration.enabled no\ngfx.smoke no\n";
@@ -316,22 +366,37 @@ pub fn prepare_classic(
     let programs = classic.programs();
     let program = match &start.program {
         // only a program of the game itself: the request may come from a file somebody has sent
-        Some(wanted) => programs.into_iter().find(|program| program.file_name() == wanted.file_name()),
+        Some(wanted) => programs
+            .into_iter()
+            .find(|program| program.file_name() == wanted.file_name()),
         None => programs.into_iter().next(),
     };
     let program = program.ok_or_else(|| say!("play.no_classic", path = choice.game.display()))?;
-    let chosen =
-        choose(choice, &start.scenery, start.train.as_ref(), start.cars.as_deref(), start.vehicle.as_deref())?;
-    let mut prepared = Prepared { scenery: chosen.scenery.file.clone(), ..Prepared::default() };
+    let chosen = choose(
+        choice,
+        &start.scenery,
+        start.train.as_ref(),
+        start.cars.as_deref(),
+        start.vehicle.as_deref(),
+    )?;
+    let mut prepared = Prepared {
+        scenery: chosen.scenery.file.clone(),
+        ..Prepared::default()
+    };
     for problem in crate::classic::preflight(&program) {
-        prepared.notices.push(Notice { level: Level::Warning, message: problem });
+        prepared.notices.push(Notice {
+            level: Level::Warning,
+            message: problem,
+        });
     }
     if chosen.scenery.addon.is_some() && !choice.game.join("scenery").join(&chosen.scenery.file).exists() {
         return Err(say!("play.not_applied", file = &chosen.scenery.file).into());
     }
     let scenery = match &chosen.changed {
         Some(text) => {
-            let consent = start.consent.clone().unwrap_or(Consent { write_to: PathBuf::new() });
+            let consent = start.consent.clone().unwrap_or(Consent {
+                write_to: PathBuf::new(),
+            });
             classic.write_scenario(&chosen.scenery.file, text, &consent)?
         }
         None => chosen.scenery.file.clone(),
@@ -339,7 +404,11 @@ pub fn prepare_classic(
     prepared.program = Some(program);
     prepared.args = vec!["-s".into(), scenery.into()];
     // the original calls it a ghost
-    let vehicle = if start.on_foot { Some("ghostview".to_owned()) } else { chosen.vehicle };
+    let vehicle = if start.on_foot {
+        Some("ghostview".to_owned())
+    } else {
+        chosen.vehicle
+    };
     if let Some(vehicle) = vehicle {
         prepared.args.extend(["-v".into(), vehicle.into()]);
     }
@@ -348,11 +417,19 @@ pub fn prepare_classic(
     }
     if start.safe_mode != SafeMode::Off {
         let dir = folders.classic()?;
-        dir.write("safe_mode.ini", safe_settings(start.safe_mode, choice.game).as_bytes())?;
-        prepared.args.extend(["-ini".into(), dir.disk_path("safe_mode.ini")?.into_os_string()]);
+        dir.write(
+            "safe_mode.ini",
+            safe_settings(start.safe_mode, choice.game).as_bytes(),
+        )?;
+        prepared
+            .args
+            .extend(["-ini".into(), dir.disk_path("safe_mode.ini")?.into_os_string()]);
         prepared.variables.push(("EU07_SAFE_MODE", "1".into()));
     }
     // it then leaves telling of errors to us
-    prepared.variables.push(("EU07_LAUNCHER", concat!("ruszyna/", env!("CARGO_PKG_VERSION")).into()));
+    prepared.variables.push((
+        "EU07_LAUNCHER",
+        concat!("ruszyna/", env!("CARGO_PKG_VERSION")).into(),
+    ));
     Ok(prepared)
 }

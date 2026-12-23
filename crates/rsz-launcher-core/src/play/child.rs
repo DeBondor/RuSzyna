@@ -56,7 +56,9 @@ pub struct Ended {
 }
 
 fn start(program: &Path, folder: Option<&Path>, prepared: &Prepared, game: Game) -> Result<Running> {
-    let is_windows_program = program.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+    let is_windows_program = program
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
     let mut command = if is_windows_program && !cfg!(windows) {
         let mut wine = Command::new("wine");
         wine.arg(program);
@@ -64,8 +66,13 @@ fn start(program: &Path, folder: Option<&Path>, prepared: &Prepared, game: Game)
     } else {
         Command::new(program)
     };
-    command.args(&prepared.args).envs(prepared.variables.iter().map(|(name, value)| (name, value)));
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command
+        .args(&prepared.args)
+        .envs(prepared.variables.iter().map(|(name, value)| (name, value)));
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     if let Some(folder) = folder {
         command.current_dir(folder);
     }
@@ -76,7 +83,12 @@ fn start(program: &Path, folder: Option<&Path>, prepared: &Prepared, game: Game)
             say!("play.not_started", path = program.display(), reason = error)
         }
     })?;
-    Ok(Running { child, game, began: crate::date::now(), since: Instant::now() })
+    Ok(Running {
+        child,
+        game,
+        began: crate::date::now(),
+        since: Instant::now(),
+    })
 }
 
 /// Starts RuSzyna.
@@ -86,7 +98,10 @@ pub fn start_ruszyna(program: &Path, prepared: &Prepared) -> Result<Running> {
 
 /// Starts the original. It looks for its files in the folder it is started in.
 pub fn start_classic(game: &Path, prepared: &Prepared) -> Result<Running> {
-    let program = prepared.program.as_deref().ok_or_else(|| say!("play.no_classic", path = game.display()))?;
+    let program = prepared
+        .program
+        .as_deref()
+        .ok_or_else(|| say!("play.no_classic", path = game.display()))?;
     start(program, Some(game), prepared, Game::Classic)
 }
 
@@ -104,7 +119,10 @@ impl Running {
         go_on: &mut dyn FnMut() -> bool,
     ) -> Result<Option<Ended>> {
         loop {
-            let status = self.child.try_wait().map_err(|error| say!("play.lost", reason = error))?;
+            let status = self
+                .child
+                .try_wait()
+                .map_err(|error| say!("play.lost", reason = error))?;
             if let Some(status) = status {
                 return self.ended(status, folders, classic).map(Some);
             }
@@ -119,27 +137,41 @@ impl Running {
         let ran = self.since.elapsed();
         let logs = folders.logs()?;
         // the mark tells of a failure also when the number doesn't
-        let left = if self.game == Game::Ruszyna { review(&logs)?.is_some() } else { false };
+        let left = if self.game == Game::Ruszyna {
+            review(&logs)?.is_some()
+        } else {
+            false
+        };
         let wrong = judge(status.code(), left, self.game == Game::Classic && ran < TOO_SOON);
         let mut ended = Ended {
             began: self.began,
             seconds: ran.as_secs(),
             code: status.code(),
             failed: wrong.is_some(),
-            safe_mode: if self.game == Game::Ruszyna { safe_mode(&logs) } else { SafeMode::Off },
+            safe_mode: if self.game == Game::Ruszyna {
+                safe_mode(&logs)
+            } else {
+                SafeMode::Off
+            },
             ..Ended::default()
         };
         let Some(message) = wrong else {
             return Ok(ended);
         };
-        ended.notices.push(Notice { level: Level::Fault, message });
+        ended.notices.push(Notice {
+            level: Level::Fault,
+            message,
+        });
         // the clocks of the disk and of the system may differ a little
         ended.crash = last_crash(&logs, classic, self.began.saturating_sub(2))?;
         if self.game == Game::Classic && ran < TOO_SOON {
             ended.safe_mode = SafeMode::Low;
         }
         if ended.safe_mode != SafeMode::Off {
-            ended.notices.push(Notice { level: Level::Note, message: say!("play.try_safe_mode") });
+            ended.notices.push(Notice {
+                level: Level::Note,
+                message: say!("play.try_safe_mode"),
+            });
         }
         Ok(ended)
     }
@@ -153,7 +185,9 @@ fn judge(code: Option<i32>, left: bool, too_soon: bool) -> Option<Message> {
         // on Linux a program ended by a signal has no number
         None => Some(say!("exit.killed")),
     };
-    explained.or_else(|| left.then(|| say!("play.died"))).or_else(|| too_soon.then(|| say!("play.too_soon")))
+    explained
+        .or_else(|| left.then(|| say!("play.died")))
+        .or_else(|| too_soon.then(|| say!("play.too_soon")))
 }
 
 #[cfg(test)]
@@ -166,7 +200,10 @@ mod tests {
         assert_eq!(key(Some(0), false, false), None);
         assert_eq!(key(Some(0), false, true).as_deref(), Some("play.too_soon"));
         assert_eq!(key(Some(0), true, false).as_deref(), Some("play.died"));
-        assert_eq!(key(Some(0xC000_0135_u32 as i32), true, true).as_deref(), Some("exit.library_missing"));
+        assert_eq!(
+            key(Some(0xC000_0135_u32 as i32), true, true).as_deref(),
+            Some("exit.library_missing")
+        );
         // somebody closed it with Ctrl+C
         assert_eq!(key(Some(130), false, false), None);
         assert_eq!(key(None, false, false).as_deref(), Some("exit.killed"));

@@ -44,7 +44,9 @@ pub fn install_crash_hook(logs: UserDir, build: String) {
     std::panic::set_hook(Box::new(move |info| {
         let payload = info.payload();
         let text = payload.downcast_ref::<&str>().map(|text| (*text).to_owned());
-        let message = text.or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_default();
+        let message = text
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
         let place = info.location().map(ToString::to_string).unwrap_or_default();
         let trace = std::backtrace::Backtrace::force_capture().to_string();
         note(&logs, &build, &message, &place, &trace);
@@ -69,7 +71,10 @@ fn note(logs: &UserDir, build: &str, message: &str, place: &str, trace: &str) {
 pub fn last_crash(logs: &UserDir, classic: Option<&Path>, since: u64) -> Result<Option<CrashNote>> {
     // a damaged note is as good as none
     let own: Option<CrashNote> = read_json(logs, NOTE).ok().flatten();
-    let newest = own.into_iter().chain(classic.and_then(of_classic)).filter(|note| note.at >= since);
+    let newest = own
+        .into_iter()
+        .chain(classic.and_then(of_classic))
+        .filter(|note| note.at >= since);
     Ok(newest.max_by_key(|note| note.at))
 }
 
@@ -90,7 +95,14 @@ fn of_classic(game: &Path) -> Option<CrashNote> {
         Some(other) => short(&other.to_string()),
     };
     let scrubber = Scrubber::of_this_computer();
-    let joined = |parts: &[String]| parts.iter().filter(|part| !part.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+    let joined = |parts: &[String]| {
+        parts
+            .iter()
+            .filter(|part| !part.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
     Some(CrashNote {
         at: data.modified().map(crate::date::seconds).unwrap_or(0),
         build: joined(&[text("/build/git_sha"), text("/build/version")]),
@@ -110,7 +122,10 @@ mod tests {
         let logs = UserDir::open(&folder.path().join("logs"), &[]).unwrap();
         let game = folder.path().join("game");
         assert_eq!(last_crash(&logs, Some(&game), 0).unwrap(), None);
-        for (name, code) in [("crash_2026-01-02_10-00-00_a", "0xC0000005"), ("crash_2025-01-02_10-00-00_b", "0x1")] {
+        for (name, code) in [
+            ("crash_2026-01-02_10-00-00_a", "0xC0000005"),
+            ("crash_2025-01-02_10-00-00_b", "0x1"),
+        ] {
             let place = game.join("crashdumps").join(name);
             std::fs::create_dir_all(&place).unwrap();
             let text = format!(
@@ -120,13 +135,21 @@ mod tests {
             std::fs::write(place.join("crash.json"), text).unwrap();
         }
         let crash = last_crash(&logs, Some(&game), 0).unwrap().unwrap();
-        assert_eq!((crash.message.as_str(), crash.place.as_str()), ("access violation 0xC0000005", "driver.dll 16"));
+        assert_eq!(
+            (crash.message.as_str(), crash.place.as_str()),
+            ("access violation 0xC0000005", "driver.dll 16")
+        );
         assert_eq!(last_crash(&logs, Some(&game), u64::MAX).unwrap(), None);
 
-        let home = std::env::var("USERPROFILE").or(std::env::var("HOME")).unwrap_or_default();
+        let home = std::env::var("USERPROFILE")
+            .or(std::env::var("HOME"))
+            .unwrap_or_default();
         note(&logs, "0.1", &format!("no file {home}/x"), "a.rs:1", "");
         let crash = last_crash(&logs, None, 0).unwrap().unwrap();
-        assert_eq!((crash.message.as_str(), crash.place.as_str()), ("no file %HOME%/x", "a.rs:1"));
+        assert_eq!(
+            (crash.message.as_str(), crash.place.as_str()),
+            ("no file %HOME%/x", "a.rs:1")
+        );
         logs.write(NOTE, b"{").unwrap();
         assert_eq!(last_crash(&logs, None, 0).unwrap(), None);
     }

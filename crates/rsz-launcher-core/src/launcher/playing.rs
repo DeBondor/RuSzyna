@@ -7,7 +7,8 @@ use super::{Asker, Event, Launcher, Request, Response, lock};
 use crate::classic::Consent;
 use crate::diagnosis::{Repair, Subject, diagnose, repair_files};
 use crate::play::{
-    Choice, ClassicStart, Ended, Password, Prepared, Session, Start, prepare, prepare_classic, start_classic, start_ruszyna,
+    Choice, ClassicStart, Ended, Password, Prepared, Session, Start, prepare, prepare_classic, start_classic,
+    start_ruszyna,
 };
 use crate::profile::{Drive, Drives, Program, Vehicle};
 use crate::sessions::{announcement, compare, peek, read_invitation, withdraw};
@@ -22,10 +23,16 @@ const SHORTEST_DRIVE: u64 = 60;
 impl Launcher {
     fn prepared(&self, start: &Start) -> Result<Prepared> {
         let content = self.content(false)?;
-        let choice = Choice { game: &content.of.0, vfs: &content.vfs, library: &content.library };
+        let choice = Choice {
+            game: &content.of.0,
+            vfs: &content.vfs,
+            library: &content.library,
+        };
         let (mut player, _) = crate::profile::load(&self.folders.profile()?)?;
         if player.name.is_empty() && !matches!(start.session, Session::Alone) {
-            say!("profile.nameless").text(self.language()).clone_into(&mut player.name);
+            say!("profile.nameless")
+                .text(self.language())
+                .clone_into(&mut player.name);
         }
         let mut prepared = prepare(start, &choice, &self.folders, &player.name)?;
         if let Some(home) = &self.options.home {
@@ -40,7 +47,11 @@ impl Launcher {
         let prepared = self.prepared(start)?;
         let program = self.program().unwrap_or_else(|| super::PROGRAMS[0].into());
         let args = prepared.args.iter().map(|arg| arg.to_string_lossy().into_owned());
-        Ok(Response::CommandLine(std::iter::once(program.display().to_string()).chain(args).collect()))
+        Ok(Response::CommandLine(
+            std::iter::once(program.display().to_string())
+                .chain(args)
+                .collect(),
+        ))
     }
 
     pub(super) fn play(&self, start: &Start, asker: Asker<'_>) -> Result<Response> {
@@ -50,7 +61,10 @@ impl Launcher {
         withdraw(&logs);
         let running = start_ruszyna(&program, &prepared)?;
         let process = running.process();
-        (asker.tell)(Event::Started { process, notices: prepared.notices });
+        (asker.tell)(Event::Started {
+            process,
+            notices: prepared.notices,
+        });
         let mut shown = None;
         let mut looked = Instant::now();
         let ended = running.wait(&self.folders, None, &mut || {
@@ -59,7 +73,8 @@ impl Launcher {
                 let now = announcement(&logs, process);
                 if now.is_some() && now != shown {
                     shown.clone_from(&now);
-                    now.into_iter().for_each(|now| (asker.tell)(Event::Invitation(now)));
+                    now.into_iter()
+                        .for_each(|now| (asker.tell)(Event::Invitation(now)));
                 }
             }
             asker.go_on()
@@ -73,7 +88,11 @@ impl Launcher {
     pub(super) fn classic_play(&self, start: &ClassicStart, asker: Asker<'_>) -> Result<Response> {
         let content = self.content(false)?;
         let game = &content.of.0;
-        let choice = Choice { game, vfs: &content.vfs, library: &content.library };
+        let choice = Choice {
+            game,
+            vfs: &content.vfs,
+            library: &content.library,
+        };
         let classic = self.classic(game)?;
         // one the last game has left, if the launcher was closed before it
         classic.remove_scenario()?;
@@ -85,7 +104,10 @@ impl Launcher {
             Ok((wants_none && classic.applied()?.is_none()) || classic.plan(store, &version)?.up_to_date)
         });
         if !as_chosen.unwrap_or(true) {
-            prepared.notices.push(Notice { level: Level::Warning, message: say!("classic.not_up_to_date") });
+            prepared.notices.push(Notice {
+                level: Level::Warning,
+                message: say!("classic.not_up_to_date"),
+            });
         }
         let started = start_classic(game, &prepared);
         let running = match started {
@@ -95,7 +117,10 @@ impl Launcher {
                 return Err(failure);
             }
         };
-        (asker.tell)(Event::Started { process: running.process(), notices: prepared.notices });
+        (asker.tell)(Event::Started {
+            process: running.process(),
+            notices: prepared.notices,
+        });
         let ended = running.wait(&self.folders, Some(game), &mut || asker.go_on())?;
         let Some(ended) = ended else {
             // the scenario stays for the game, and is taken away before the next one
@@ -114,8 +139,14 @@ impl Launcher {
         let content = self.content(false)?;
         let scenery = content.library.scenery(&start.scenery);
         let place = start.train.as_ref();
-        let train = scenery.zip(place).and_then(|(scenery, place)| scenery.train(&place.file, place.lines.0));
-        let cars: &[Car] = start.cars.as_deref().or(train.map(|train| train.cars.as_slice())).unwrap_or_default();
+        let train = scenery
+            .zip(place)
+            .and_then(|(scenery, place)| scenery.train(&place.file, place.lines.0));
+        let cars: &[Car] = start
+            .cars
+            .as_deref()
+            .or(train.map(|train| train.cars.as_slice()))
+            .unwrap_or_default();
         let driven = match &start.vehicle {
             Some(name) => cars.iter().find(|car| car.name.eq_ignore_ascii_case(name)),
             None => cars.iter().find(|car| car.crew.drives()).or(cars.first()),
@@ -124,14 +155,18 @@ impl Launcher {
             folder: car.folder.clone(),
             model: car.model.clone(),
             skin: car.skin.clone(),
-            series: content.library.series(&car.folder, &car.model, car.skin.as_deref()),
+            series: content
+                .library
+                .series(&car.folder, &car.model, car.skin.as_deref()),
         });
         let drive = Drive {
             began: ended.began,
             seconds: ended.seconds,
             program: Program::Classic,
             scenery: scenery.map_or_else(|| start.scenery.clone(), |scenery| scenery.file.clone()),
-            train: train.and_then(|train| train.timetable.clone()).unwrap_or_default(),
+            train: train
+                .and_then(|train| train.timetable.clone())
+                .unwrap_or_default(),
             vehicle,
             ..Drive::default()
         };
@@ -143,7 +178,9 @@ impl Launcher {
         let root = self.usable_game()?;
         let version = self.game()?.1.version.line().unwrap_or_default();
         let classic = self.classic(&root)?;
-        Ok(Response::ClassicPlan(Box::new(self.with_store(|store| classic.plan(store, &version))?)))
+        Ok(Response::ClassicPlan(Box::new(
+            self.with_store(|store| classic.plan(store, &version))?,
+        )))
     }
 
     pub(super) fn classic_apply(&self, consent: &Consent, asker: Asker<'_>) -> Result<Response> {
@@ -168,9 +205,18 @@ impl Launcher {
         let undone = self.classic(&root)?.undo()?;
         self.forget_content();
         let message = if undone.left.is_empty() {
-            say!("classic.undone", removed = undone.removed, restored = undone.restored)
+            say!(
+                "classic.undone",
+                removed = undone.removed,
+                restored = undone.restored
+            )
         } else {
-            say!("classic.undone_but", removed = undone.removed, restored = undone.restored, left = undone.left.len())
+            say!(
+                "classic.undone_but",
+                removed = undone.removed,
+                restored = undone.restored,
+                left = undone.left.len()
+            )
         };
         Ok(Response::ClassicUndone { undone, message })
     }
@@ -186,16 +232,29 @@ impl Launcher {
         let version = self.game()?.1.version.line().unwrap_or_default();
         let (player, _) = crate::profile::load(&self.folders.profile()?)?;
         let nameless = say!("profile.nameless");
-        let name = if player.name.is_empty() { nameless.text(self.language()) } else { &player.name };
-        let net = rsz_net::NetConfig { reach: self.options.reach.unwrap_or(rsz_net::Reach::Internet), ..rsz_net::NetConfig::default() };
+        let name = if player.name.is_empty() {
+            nameless.text(self.language())
+        } else {
+            &player.name
+        };
+        let net = rsz_net::NetConfig {
+            reach: self.options.reach.unwrap_or(rsz_net::Reach::Internet),
+            ..rsz_net::NetConfig::default()
+        };
         let mut asked = false;
-        let seen = peek(invitation, name, password.map(|password| password.0), net, &mut |asking| {
-            if asking && !asked {
-                asked = true;
-                (asker.tell)(Event::HostAsked {});
-            }
-            asker.go_on()
-        })?;
+        let seen = peek(
+            invitation,
+            name,
+            password.map(|password| password.0),
+            net,
+            &mut |asking| {
+                if asking && !asked {
+                    asked = true;
+                    (asker.tell)(Event::HostAsked {});
+                }
+                asker.go_on()
+            },
+        )?;
         let labels = self.with_store(|store| Ok(crate::addons::labels(store)))?;
         let comparison = compare(&seen, &content.vfs, &version, &labels);
         let message = comparison.message();
@@ -238,10 +297,16 @@ impl Launcher {
         let of_addon = |request: Request| self.change_addons(&request);
         match repair {
             Repair::EnableAddon { id } => {
-                of_addon(Request::EnableAddon { id: id.clone(), enabled: true })?;
+                of_addon(Request::EnableAddon {
+                    id: id.clone(),
+                    enabled: true,
+                })?;
             }
             Repair::DisableAddon { id } => {
-                of_addon(Request::EnableAddon { id: id.clone(), enabled: false })?;
+                of_addon(Request::EnableAddon {
+                    id: id.clone(),
+                    enabled: false,
+                })?;
             }
             Repair::UninstallAddon { id } => {
                 of_addon(Request::UninstallAddon { id: id.clone() })?;

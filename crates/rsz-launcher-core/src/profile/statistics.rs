@@ -101,7 +101,11 @@ impl Drive {
         self.kilometres.filter(|length| *length > 0.1)?;
         let late = self.stops.len() - self.on_time();
         // the timetable makes up to a fifth of the mark: often it is somebody else's fault
-        let lost = if self.stops.is_empty() { 0.0 } else { 20.0 * late as f64 / self.stops.len() as f64 };
+        let lost = if self.stops.is_empty() {
+            0.0
+        } else {
+            20.0 * late as f64 / self.stops.len() as f64
+        };
         Some((self.mistakes.score() - lost).max(0.0))
     }
 }
@@ -123,7 +127,11 @@ pub fn statistics(drives: &[Drive]) -> Statistics {
         if let Some(score) = score {
             marks = (marks.0 + score, marks.1 + 1);
         }
-        let Some(vehicle) = drive.vehicle.as_ref().filter(|vehicle| !vehicle.series.trim().is_empty()) else {
+        let Some(vehicle) = drive
+            .vehicle
+            .as_ref()
+            .filter(|vehicle| !vehicle.series.trim().is_empty())
+        else {
             continue;
         };
         let name = vehicle.series.trim().to_uppercase();

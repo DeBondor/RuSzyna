@@ -25,7 +25,10 @@ impl Vdf {
 
     /// The first entry with this key, in any case.
     pub fn get(&self, key: &str) -> Option<&Vdf> {
-        self.entries().iter().find(|(known, _)| known.eq_ignore_ascii_case(key)).map(|(_, value)| value)
+        self.entries()
+            .iter()
+            .find(|(known, _)| known.eq_ignore_ascii_case(key))
+            .map(|(_, value)| value)
     }
 
     /// The text of the entry with this key.
@@ -124,7 +127,10 @@ fn group(tokens: &mut Tokens<'_>, depth: usize, left: &mut usize) -> Vec<(String
             }
             (Token::Open, name) => {
                 *left -= 1;
-                entries.push((name.unwrap_or_default(), Vdf::Group(group(tokens, depth + 1, left))));
+                entries.push((
+                    name.unwrap_or_default(),
+                    Vdf::Group(group(tokens, depth + 1, left)),
+                ));
             }
             (Token::Text(text), None) => key = Some(text),
             (Token::Text(text), Some(name)) => {
@@ -149,7 +155,11 @@ mod tests {
              \t\t\t\"228980\"\t\t\"1\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t}\n}\n",
         );
         let folders = file.get("LibraryFolders").unwrap();
-        let paths: Vec<_> = folders.entries().iter().filter_map(|(_, folder)| folder.text("path")).collect();
+        let paths: Vec<_> = folders
+            .entries()
+            .iter()
+            .filter_map(|(_, folder)| folder.text("path"))
+            .collect();
         assert_eq!(paths, ["C:\\Program Files (x86)\\Steam", "D:\\SteamLibrary"]);
         assert_eq!(folders.text("0"), None);
     }

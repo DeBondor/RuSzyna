@@ -27,8 +27,21 @@ pub fn report(
 ) -> Result<String> {
     let mut out = String::new();
     // writing into a text doesn't fail
-    let _ = writeln!(out, "RuSzyna {} ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS);
-    let _ = writeln!(out, "game program: {}", if subject.program.is_some() { "found" } else { "missing" });
+    let _ = writeln!(
+        out,
+        "RuSzyna {} ({})",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS
+    );
+    let _ = writeln!(
+        out,
+        "game program: {}",
+        if subject.program.is_some() {
+            "found"
+        } else {
+            "missing"
+        }
+    );
     for line in subject.hardware.lines() {
         let _ = writeln!(out, "{line}");
     }
@@ -37,8 +50,16 @@ pub fn report(
     if let Some(game) = subject.game {
         let check = find::check(game);
         let _ = writeln!(out, "folder: {}", game.display());
-        let _ = writeln!(out, "version: {}", check.version.line().unwrap_or_else(|| "unknown".to_owned()));
-        let _ = writeln!(out, "sceneries: {}, original program: {}", check.sceneries, check.has_program);
+        let _ = writeln!(
+            out,
+            "version: {}",
+            check.version.line().unwrap_or_else(|| "unknown".to_owned())
+        );
+        let _ = writeln!(
+            out,
+            "sceneries: {}, original program: {}",
+            check.sceneries, check.has_program
+        );
     } else {
         let _ = writeln!(out, "not chosen");
     }
@@ -64,14 +85,21 @@ pub fn report(
         }
         Some(view) => {
             for addon in &view.addons {
-                let (on, short) = (if addon.enabled { "on" } else { "off" }, addon.content.get(..12).unwrap_or_default());
+                let (on, short) = (
+                    if addon.enabled { "on" } else { "off" },
+                    addon.content.get(..12).unwrap_or_default(),
+                );
                 let _ = writeln!(
                     out,
                     "{on} {} {} ({}), {} files, {} scripts, {short}",
                     addon.id, addon.version, addon.name, addon.files, addon.scripts
                 );
             }
-            let _ = writeln!(out, "hidden files: {}, harmless overlaps: {}", view.hidden, view.harmless);
+            let _ = writeln!(
+                out,
+                "hidden files: {}, harmless overlaps: {}",
+                view.hidden, view.harmless
+            );
         }
     }
 
@@ -102,7 +130,11 @@ pub fn report(
         let _ = writeln!(out, "{}\nat {}\n{}", crash.message, crash.place, crash.trace);
     }
     log(&mut out, "Log", last_log(&logs));
-    log(&mut out, "Log of the original", subject.game.and_then(last_classic_log));
+    log(
+        &mut out,
+        "Log of the original",
+        subject.game.and_then(last_classic_log),
+    );
     // at the end once more over everything, so that nothing personal gets by whatever is added above
     Ok(Scrubber::of_this_computer().also(player).clean(&out))
 }

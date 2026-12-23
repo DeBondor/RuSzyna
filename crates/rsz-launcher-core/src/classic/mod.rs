@@ -100,7 +100,9 @@ impl Classic {
     /// Whether anything of this program's is in the folder of the game, a scenario included.
     pub fn is_changed(&self) -> bool {
         // a journal which can't be read stands for changes, too
-        [&self.addons, &self.scenario].iter().any(|journal| !matches!(journal.applied(), Ok(None)))
+        [&self.addons, &self.scenario]
+            .iter()
+            .any(|journal| !matches!(journal.applied(), Ok(None)))
     }
 
     /// Tells one state of the add-ons from another.
@@ -115,7 +117,10 @@ impl Classic {
     }
 
     fn layers(&self, store: &Store) -> Result<Vfs> {
-        Ok(mount(Arc::new(Layer::scan(LayerSource::installation(&self.game))?), store.layers())?)
+        Ok(mount(
+            Arc::new(Layer::scan(LayerSource::installation(&self.game))?),
+            store.layers(),
+        )?)
     }
 
     /// What applying the add-ons which are switched on would do. Writes nothing. `version` is the one of the game: after an
@@ -123,10 +128,17 @@ impl Classic {
     pub fn plan(&self, store: &Store, version: &str) -> Result<ClassicPlan> {
         let applied = self.addons.applied()?;
         let fingerprint = self.fingerprint(store, version);
-        let up_to_date = applied.as_ref().is_some_and(|now| now.finished && now.fingerprint == fingerprint);
+        let up_to_date = applied
+            .as_ref()
+            .is_some_and(|now| now.finished && now.fingerprint == fingerprint);
         let mut plan = ClassicPlan {
             game: self.game.clone(),
-            addons: store.addons().iter().filter(|addon| addon.enabled).map(|addon| addon.id.clone()).collect(),
+            addons: store
+                .addons()
+                .iter()
+                .filter(|addon| addon.enabled)
+                .map(|addon| addon.id.clone())
+                .collect(),
             up_to_date,
             ..ClassicPlan::default()
         };
@@ -138,7 +150,10 @@ impl Classic {
             let path = file.path();
             plan.bytes += file.indexed_size();
             let layers = vfs.providers(path.as_str());
-            match layers.iter().find(|file| file.layer().kind() == LayerKind::Installation) {
+            match layers
+                .iter()
+                .find(|file| file.layer().kind() == LayerKind::Installation)
+            {
                 Some(old) => {
                     plan.replaced += 1;
                     plan.bytes += old.indexed_size();
@@ -148,13 +163,20 @@ impl Classic {
             if is_merged(&path) && layers.len() > 1 && plan.merged.len() < SHOWN {
                 plan.merged.push(path.to_string());
             }
-            if path.extension().is_some_and(|extension| SCRIPTS.contains(&extension)) && plan.scripts.len() < SHOWN {
+            if path
+                .extension()
+                .is_some_and(|extension| SCRIPTS.contains(&extension))
+                && plan.scripts.len() < SHOWN
+            {
                 plan.scripts.push(path.to_string());
             }
         }
         let mut tell = |level, message| plan.notices.push(Notice { level, message });
         if !plan.scripts.is_empty() {
-            tell(Level::Warning, say!("classic.scripts", count = plan.scripts.len()));
+            tell(
+                Level::Warning,
+                say!("classic.scripts", count = plan.scripts.len()),
+            );
         }
         if applied.is_some() {
             tell(Level::Note, say!("classic.earlier"));
@@ -163,7 +185,10 @@ impl Classic {
             && free < plan.bytes
         {
             let (needed, free) = (crate::system::size(plan.bytes), crate::system::size(free));
-            tell(Level::Fault, say!("classic.no_space", needed = needed, free = free));
+            tell(
+                Level::Fault,
+                say!("classic.no_space", needed = needed, free = free),
+            );
         }
         Ok(plan)
     }
@@ -190,7 +215,11 @@ impl Classic {
             .into_iter()
             .map(|file| {
                 let path = file.path().clone();
-                let mut layers = if is_merged(&path) { vfs.providers(path.as_str()) } else { Vec::new() };
+                let mut layers = if is_merged(&path) {
+                    vfs.providers(path.as_str())
+                } else {
+                    Vec::new()
+                };
                 let source: Box<dyn Source> = if layers.len() > 1 {
                     layers.reverse();
                     Box::new(Merged(layers))
@@ -202,7 +231,10 @@ impl Classic {
             .collect();
         let total = files.len();
         let fingerprint = self.fingerprint(store, version);
-        self.addons.apply(&self.game, consent, &fingerprint, &files, &mut |done, name| go_on(done, total, name))
+        self.addons
+            .apply(&self.game, consent, &fingerprint, &files, &mut |done, name| {
+                go_on(done, total, name)
+            })
     }
 
     /// Takes the add-ons out of the folder of the game again, and the scenario.
@@ -221,7 +253,8 @@ impl Classic {
         let name = format!("${}", name.trim_start_matches('$'));
         let path = VfsPath::parse(&format!("scenery/{name}")).map_err(|error| bad_name(&name, &error))?;
         let source: Box<dyn Source> = Box::new(content.to_vec());
-        self.scenario.apply(&self.game, consent, "", &[(path, source)], &mut |_, _| true)?;
+        self.scenario
+            .apply(&self.game, consent, "", &[(path, source)], &mut |_, _| true)?;
         Ok(name)
     }
 
@@ -242,7 +275,10 @@ fn bad_name(name: &str, error: &rsz_vfs::PathError) -> Failure {
 
 /// The files of the add-ons a player sees, each once.
 fn of_addons(vfs: &Vfs) -> Result<Vec<VfsFile>> {
-    Ok(vfs.walk("")?.filter(|file| file.layer().kind() == LayerKind::Addon).collect())
+    Ok(vfs
+        .walk("")?
+        .filter(|file| file.layer().kind() == LayerKind::Addon)
+        .collect())
 }
 
 fn is_merged(path: &VfsPath) -> bool {

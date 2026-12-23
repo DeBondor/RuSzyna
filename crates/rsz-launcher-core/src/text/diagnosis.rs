@@ -37,7 +37,11 @@ pub(super) const TEXTS: super::Table = &[
         "The files of the player lie inside of the folder of the game, {path}. Start the program with another --home.",
         "Pliki gracza leżą wewnątrz folderu gry, {path}. Uruchom program z innym --home.",
     ),
-    ("diagnosis.classic", "The original MaSzyna: {problem}", "Oryginalna MaSzyna: {problem}"),
+    (
+        "diagnosis.classic",
+        "The original MaSzyna: {problem}",
+        "Oryginalna MaSzyna: {problem}",
+    ),
     (
         "diagnosis.classic_unfinished",
         "Copying add-ons into the folder of the original MaSzyna was cut short. The folder can be put back exactly as it was.",
@@ -90,10 +94,30 @@ pub(super) const TEXTS: super::Table = &[
     ),
     ("repair.enable_addon", "Switch {id} on", "Włącz {id}"),
     ("repair.disable_addon", "Switch {id} off", "Wyłącz {id}"),
-    ("repair.uninstall_addon", "Remove {id} from the list", "Usuń {id} z listy"),
-    ("repair.undo_classic", "Put the folder of the original back", "Przywróć folder oryginalnej gry"),
-    ("repair.forget_driver_crashes", "Try the effects again", "Wypróbuj efekty ponownie"),
-    ("repair.forget_failures", "Forget the failed starts", "Zapomnij o nieudanych uruchomieniach"),
+    (
+        "repair.uninstall_addon",
+        "Remove {id} from the list",
+        "Usuń {id} z listy",
+    ),
+    (
+        "repair.undo_classic",
+        "Put the folder of the original back",
+        "Przywróć folder oryginalnej gry",
+    ),
+    (
+        "repair.forget_driver_crashes",
+        "Try the effects again",
+        "Wypróbuj efekty ponownie",
+    ),
+    (
+        "repair.forget_failures",
+        "Forget the failed starts",
+        "Zapomnij o nieudanych uruchomieniach",
+    ),
     ("repair.clear_cache", "Delete the cache", "Usuń pamięć podręczną"),
-    ("repair.remove_damaged", "Delete the damaged files", "Usuń uszkodzone pliki"),
+    (
+        "repair.remove_damaged",
+        "Delete the damaged files",
+        "Usuń uszkodzone pliki",
+    ),
 ];

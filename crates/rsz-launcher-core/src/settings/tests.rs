@@ -21,9 +21,18 @@ fn the_list_is_whole() {
     let values = Settings::default().values();
     let mut fields = Vec::new();
     for (section, content) in values.as_object().unwrap() {
-        fields.extend(content.as_object().unwrap().keys().map(|field| format!("{section}.{field}")));
+        fields.extend(
+            content
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(|field| format!("{section}.{field}")),
+        );
     }
-    let mut listed: Vec<String> = info::SETTINGS.iter().map(|setting| setting.id.to_owned()).collect();
+    let mut listed: Vec<String> = info::SETTINGS
+        .iter()
+        .map(|setting| setting.id.to_owned())
+        .collect();
     fields.sort();
     listed.sort();
     assert_eq!(fields, listed);
@@ -41,7 +50,11 @@ fn the_list_is_whole() {
                 texts.extend(choices.into_iter().map(|choice| choice.name));
             }
             for text in texts {
-                assert!(!text.pl.starts_with("setting.") && !text.en.starts_with("setting."), "no text for {}", text.key);
+                assert!(
+                    !text.pl.starts_with("setting.") && !text.en.starts_with("setting."),
+                    "no text for {}",
+                    text.key
+                );
             }
             assert!(is_valid(&setting.id, &setting.usual), "{}", setting.id);
         }
@@ -97,14 +110,20 @@ fn a_wrong_entry_spoils_nothing_else() {
     let text = "[graphics]\nquality = \"best\"\nvsync = false\nfield_of_view = 500\n[sound]\nmaster = \"loud\"\n[new]\nx = 1\n";
     let (settings, notices) = Settings::read(text).unwrap();
     assert!(!settings.graphics.vsync);
-    assert_eq!((settings.graphics.field_of_view, settings.sound.master), (75.0, 1.0));
+    assert_eq!(
+        (settings.graphics.field_of_view, settings.sound.master),
+        (75.0, 1.0)
+    );
     let keys: Vec<_> = notices.iter().map(|notice| notice.message.key.as_str()).collect();
     assert_eq!(keys, ["settings.wrong", "settings.wrong"]);
 
     let mut settings = Settings::default();
-    for (id, value) in
-        [("a.b", json!(1)), ("graphics", json!({})), ("graphics.vsync", json!(null)), ("sound.master", json!("x"))]
-    {
+    for (id, value) in [
+        ("a.b", json!(1)),
+        ("graphics", json!({})),
+        ("graphics.vsync", json!(null)),
+        ("sound.master", json!("x")),
+    ] {
         assert!(settings.set(id, &value).is_err(), "{id}");
     }
     assert_eq!(settings, Settings::default());
@@ -113,15 +132,30 @@ fn a_wrong_entry_spoils_nothing_else() {
     let (folder, dir) = folder();
     dir.write("settings.toml", b"[[[").unwrap();
     let (settings, notices) = Settings::load(&dir).unwrap();
-    assert_eq!((settings, notices[0].message.key.as_str()), (Settings::default(), "error.broken_file"));
-    assert_eq!(fs::read(folder.path().join("own/settings.toml.damaged")).unwrap(), b"[[[");
+    assert_eq!(
+        (settings, notices[0].message.key.as_str()),
+        (Settings::default(), "error.broken_file")
+    );
+    assert_eq!(
+        fs::read(folder.path().join("own/settings.toml.damaged")).unwrap(),
+        b"[[["
+    );
 }
 
 #[test]
 fn looking_for_a_setting() {
     let settings = Settings::default();
-    let found = |text: &str| -> Vec<String> { search(&settings, text).into_iter().map(|setting| setting.id).collect() };
-    assert!(found("glosnosc radia").contains(&"sound.radio".to_owned()), "{:?}", found("glosnosc radia"));
+    let found = |text: &str| -> Vec<String> {
+        search(&settings, text)
+            .into_iter()
+            .map(|setting| setting.id)
+            .collect()
+    };
+    assert!(
+        found("glosnosc radia").contains(&"sound.radio".to_owned()),
+        "{:?}",
+        found("glosnosc radia")
+    );
     assert!(found("VSYNC").contains(&"graphics.vsync".to_owned()));
     assert!(found("shadow").contains(&"graphics.shadow_distance".to_owned()));
     assert!(found("").is_empty() && found("qwertyuiop").is_empty());
@@ -144,15 +178,26 @@ fn named_sets_of_rules() {
 #[test]
 fn a_quality_for_every_computer() {
     let with = |kind, memory: Option<u64>| {
-        let card = crate::system::Card { kind, memory: memory.map(|gib| gib << 30), ..Default::default() };
-        suggested_quality(&Hardware { cards: vec![card], ..Default::default() }).0
+        let card = crate::system::Card {
+            kind,
+            memory: memory.map(|gib| gib << 30),
+            ..Default::default()
+        };
+        suggested_quality(&Hardware {
+            cards: vec![card],
+            ..Default::default()
+        })
+        .0
     };
     use crate::system::CardKind::{Discrete, Integrated, Software, Unknown};
     assert_eq!(with(Discrete, Some(12)), Quality::Ultra);
     assert_eq!(with(Discrete, Some(8)), Quality::High);
     assert_eq!(with(Discrete, Some(4)), Quality::Medium);
     assert_eq!(with(Unknown, Some(1)), Quality::Low);
-    assert_eq!((with(Integrated, Some(16)), with(Software, None)), (Quality::Low, Quality::Low));
+    assert_eq!(
+        (with(Integrated, Some(16)), with(Software, None)),
+        (Quality::Low, Quality::Low)
+    );
     assert_eq!(suggested_quality(&Hardware::default()).0, Quality::Medium);
 }
 
@@ -163,20 +208,38 @@ fn the_ini_of_the_original() {
         sound.volume 1.5\nsound.volume.radio 0.6\nlivetraction yes\nloadtraction no\ncouplerphysics all\nlang cz\n\
         mousescale 3 -0.5\nvsync yes\nfriction\n// lang pl\n";
     fs::write(folder.path().join("eu07.ini"), ini).unwrap();
-    fs::write(folder.path().join("eu07_input-keyboard.ini"), "batterytoggle ctrl b // the battery\n").unwrap();
+    fs::write(
+        folder.path().join("eu07_input-keyboard.ini"),
+        "batterytoggle ctrl b // the battery\n",
+    )
+    .unwrap();
     let (mut settings, mut input) = (Settings::default(), InputConfig::default());
     let imported = import(folder.path(), &mut settings, &mut input).unwrap();
     let graphics = &settings.graphics;
-    assert_eq!((graphics.window, graphics.width, graphics.vsync), (WindowMode::Windowed, 800, true));
-    assert_eq!((graphics.field_of_view, graphics.anti_aliasing), (75.0, Some(AntiAliasing::Samples4)));
+    assert_eq!(
+        (graphics.window, graphics.width, graphics.vsync),
+        (WindowMode::Windowed, 800, true)
+    );
+    assert_eq!(
+        (graphics.field_of_view, graphics.anti_aliasing),
+        (75.0, Some(AntiAliasing::Samples4))
+    );
     assert_eq!((settings.sound.master, settings.sound.radio), (1.0, 0.6));
     // the last line counts even when nothing stands in it
     assert_eq!(settings.realism.friction, 1.0);
     assert!(!settings.realism.wire_power && settings.realism.couplers_break && settings.realism.crash_damage);
     assert_eq!((input.mouse.sensitivity, input.mouse.invert_y), (2.0, true));
     assert_eq!(imported.files, ["eu07.ini", "eu07_input-keyboard.ini"]);
-    assert_eq!(imported.notices.len(), 1, "a language which isn't there: {:?}", imported.notices);
-    assert!(imported.settings.contains(&"graphics.width".to_owned()) && !imported.settings.contains(&"graphics.vsync".to_owned()));
+    assert_eq!(
+        imported.notices.len(),
+        1,
+        "a language which isn't there: {:?}",
+        imported.notices
+    );
+    assert!(
+        imported.settings.contains(&"graphics.width".to_owned())
+            && !imported.settings.contains(&"graphics.vsync".to_owned())
+    );
     let rows = keys(&input, Place::Driving, "batterytoggle").rows;
     assert_eq!(rows[0].keys[0].chord, "ctrl+b");
     assert!(rows[0].changed);
@@ -191,27 +254,75 @@ fn keys_are_changed_and_kept() {
     let (mut config, _) = load(&dir).unwrap();
     let all = keys(&config, Place::Driving, "");
     assert!(all.rows.len() > 300 && all.layouts.len() == 2 && all.rows.iter().all(|row| !row.changed));
-    let horn = all.rows.iter().find(|row| row.action == "hornlowactivate").unwrap().keys[0].chord.clone();
-    let add = |take| KeyChange::Add { action: "batterytoggle".to_owned(), chord: horn.clone(), take };
-    assert_eq!(change(&mut config, Place::Driving, &add(false)).unwrap_err().message.key, "keys.taken");
+    let horn = all
+        .rows
+        .iter()
+        .find(|row| row.action == "hornlowactivate")
+        .unwrap()
+        .keys[0]
+        .chord
+        .clone();
+    let add = |take| KeyChange::Add {
+        action: "batterytoggle".to_owned(),
+        chord: horn.clone(),
+        take,
+    };
+    assert_eq!(
+        change(&mut config, Place::Driving, &add(false))
+            .unwrap_err()
+            .message
+            .key,
+        "keys.taken"
+    );
     change(&mut config, Place::Driving, &add(true)).unwrap();
     save(&dir, &config).unwrap();
     let (again, notices) = load(&dir).unwrap();
     assert_eq!((again, notices), (config.clone(), vec![]));
     let row = |config: &InputConfig, action: &str| {
-        keys(config, Place::Driving, "").rows.into_iter().find(|row| row.action == action).unwrap()
+        keys(config, Place::Driving, "")
+            .rows
+            .into_iter()
+            .find(|row| row.action == action)
+            .unwrap()
     };
     assert!(row(&config, "hornlowactivate").keys.is_empty() && row(&config, "batterytoggle").changed);
-    let remove = KeyChange::Remove { action: "batterytoggle".to_owned(), chord: horn };
+    let remove = KeyChange::Remove {
+        action: "batterytoggle".to_owned(),
+        chord: horn,
+    };
     change(&mut config, Place::Driving, &remove).unwrap();
     for action in ["batterytoggle", "hornlowactivate"] {
-        change(&mut config, Place::Driving, &KeyChange::Reset { action: action.to_owned() }).unwrap();
+        change(
+            &mut config,
+            Place::Driving,
+            &KeyChange::Reset {
+                action: action.to_owned(),
+            },
+        )
+        .unwrap();
     }
     assert_eq!(config, InputConfig::default());
-    change(&mut config, Place::Driving, &KeyChange::Layout { layout: "laptop".to_owned() }).unwrap();
+    change(
+        &mut config,
+        Place::Driving,
+        &KeyChange::Layout {
+            layout: "laptop".to_owned(),
+        },
+    )
+    .unwrap();
     assert_eq!(keys(&config, Place::Driving, "").layout, "laptop");
-    let wrong = KeyChange::Add { action: "nothing".to_owned(), chord: "a".to_owned(), take: true };
-    assert_eq!(change(&mut config, Place::Walking, &wrong).unwrap_err().message.key, "keys.no_action");
+    let wrong = KeyChange::Add {
+        action: "nothing".to_owned(),
+        chord: "a".to_owned(),
+        take: true,
+    };
+    assert_eq!(
+        change(&mut config, Place::Walking, &wrong)
+            .unwrap_err()
+            .message
+            .key,
+        "keys.no_action"
+    );
 }
 
 #[test]
@@ -222,7 +333,12 @@ fn the_ini_of_the_real_one() {
     };
     let (mut settings, mut input) = (Settings::default(), InputConfig::default());
     let imported = import(root.as_ref(), &mut settings, &mut input).unwrap();
-    println!("{} settings, files {:?}\n{}", imported.settings.len(), imported.files, settings.to_toml());
+    println!(
+        "{} settings, files {:?}\n{}",
+        imported.settings.len(),
+        imported.files,
+        settings.to_toml()
+    );
     for notice in &imported.notices {
         println!("{}", notice.message);
     }

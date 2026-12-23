@@ -74,11 +74,16 @@ fn tonnes(kilograms: f64) -> Value {
 
 /// A response as text in this language. Everything a person needs is in it, and more is in its JSON.
 pub fn show(response: &Response, language: Language) -> String {
-    let mut page = Page { language, text: String::new() };
+    let mut page = Page {
+        language,
+        text: String::new(),
+    };
     let out = &mut page;
     match response {
         Response::State(state) => show_state(state, out),
-        Response::Texts(texts) => texts.iter().for_each(|text| out.line(format!("{} = {}", text.key, text.text(language)))),
+        Response::Texts(texts) => texts
+            .iter()
+            .for_each(|text| out.line(format!("{} = {}", text.key, text.text(language)))),
         Response::Games(games) if games.is_empty() => out.say(say!("error.no_game")),
         Response::Games(games) => games.iter().for_each(|game| show_game(game, out)),
         Response::Library(library) => {
@@ -98,18 +103,31 @@ pub fn show(response: &Response, language: Language) -> String {
         Response::Sceneries(rows) => {
             out.if_none(rows);
             for row in rows {
-                out.line(format!("{:<32} {:>4}  {}", row.file, row.drivable, row.title.text(language)));
+                out.line(format!(
+                    "{:<32} {:>4}  {}",
+                    row.file,
+                    row.drivable,
+                    row.title.text(language)
+                ));
             }
         }
         Response::Scenery(scenery) => show_scenery(scenery, out),
         Response::Timetable(timetable) => {
-            out.line(format!("{} {}: {} - {}", timetable.category, timetable.train, timetable.from.written, timetable.to.written));
+            out.line(format!(
+                "{} {}: {} - {}",
+                timetable.category, timetable.train, timetable.from.written, timetable.to.written
+            ));
             for stop in &timetable.stops {
                 let clock = |clock: Option<rsz_scenery::timetable::Clock>| {
-                    clock.map(|clock| format!("{:02}:{:04.1}", clock.hour, clock.minute)).unwrap_or_default()
+                    clock
+                        .map(|clock| format!("{:02}:{:04.1}", clock.hour, clock.minute))
+                        .unwrap_or_default()
                 };
                 let (arrival, departure) = (clock(stop.arrival), clock(stop.departure));
-                out.line(format!("{:>8.3}  {arrival:>7}  {departure:>7}  {}", stop.km, stop.station.written));
+                out.line(format!(
+                    "{:>8.3}  {arrival:>7}  {departure:>7}  {}",
+                    stop.km, stop.station.written
+                ));
             }
         }
         Response::Document(document) => match &document.text {
@@ -137,14 +155,22 @@ pub fn show(response: &Response, language: Language) -> String {
                     out.say(say!("show.loads", loads = facts.loads.join(", "), most = most));
                 }
             }
-            out.list(say!("show.skins"), &vehicle.skins.iter().map(|skin| &skin.name).collect::<Vec<_>>());
+            out.list(
+                say!("show.skins"),
+                &vehicle.skins.iter().map(|skin| &skin.name).collect::<Vec<_>>(),
+            );
         }
         Response::File(path) => out.line(path.display().to_string()),
         Response::Train(train) => show_train(train, out),
         Response::SavedTrains(trains) => {
             out.if_none(trains);
             for train in trains {
-                out.line(format!("{:<28} {:>3}  {}", train.id, train.cars.len(), train.name));
+                out.line(format!(
+                    "{:<28} {:>3}  {}",
+                    train.id,
+                    train.cars.len(),
+                    train.name
+                ));
             }
         }
         Response::Addons(addons) => show_addons(addons, out),
@@ -153,7 +179,13 @@ pub fn show(response: &Response, language: Language) -> String {
         Response::Ended(None) => out.say(say!("show.runs_on")),
         Response::Ended(Some(ended)) => show_ended(ended, out),
         Response::CommandLine(words) => {
-            let quoted = words.iter().map(|word| if word.contains([' ', '"']) { format!("{word:?}") } else { word.clone() });
+            let quoted = words.iter().map(|word| {
+                if word.contains([' ', '"']) {
+                    format!("{word:?}")
+                } else {
+                    word.clone()
+                }
+            });
             out.line(quoted.collect::<Vec<_>>().join(" "));
         }
         Response::ClassicPlan(plan) => show_classic_plan(plan, out),
@@ -167,20 +199,48 @@ pub fn show(response: &Response, language: Language) -> String {
         Response::Settings(view) => show_settings(view, out),
         Response::FoundSettings(settings) => settings.iter().for_each(|setting| show_setting(setting, out)),
         Response::Imported(imported) => {
-            out.say(say!("show.imported", count = imported.settings.len(), files = imported.files.join(", ")));
-            imported.settings.iter().for_each(|id| out.line(format!("  {id}")));
+            out.say(say!(
+                "show.imported",
+                count = imported.settings.len(),
+                files = imported.files.join(", ")
+            ));
+            imported
+                .settings
+                .iter()
+                .for_each(|id| out.line(format!("  {id}")));
             out.notices(&imported.notices);
         }
         Response::Keys(keys) => {
             for row in &keys.rows {
-                let labels = row.keys.iter().map(|key| key.label.text(language)).collect::<Vec<_>>().join(", ");
-                out.line(format!("{:<28} {:<24} {}", row.action, labels, row.name.text(language)));
+                let labels = row
+                    .keys
+                    .iter()
+                    .map(|key| key.label.text(language))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                out.line(format!(
+                    "{:<28} {:<24} {}",
+                    row.action,
+                    labels,
+                    row.name.text(language)
+                ));
             }
             for collision in &keys.collisions {
-                let actions = collision.actions.iter().map(|action| action.text(language)).collect::<Vec<_>>().join(", ");
+                let actions = collision
+                    .actions
+                    .iter()
+                    .map(|action| action.text(language))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 let key = collision.key.label.clone();
                 let message = say!("show.collision", key = key, actions = actions);
-                out.notice("", &Notice { level: Level::Warning, message });
+                out.notice(
+                    "",
+                    &Notice {
+                        level: Level::Warning,
+                        message,
+                    },
+                );
             }
         }
         Response::Profile(profile) => show_profile(profile, out),
@@ -193,9 +253,14 @@ pub fn show(response: &Response, language: Language) -> String {
             }
             out.notices(notices);
         }
-        Response::Session { comparison, .. } => comparison.lines(language).iter().for_each(|line| out.line(line)),
+        Response::Session { comparison, .. } => {
+            comparison.lines(language).iter().for_each(|line| out.line(line))
+        }
         Response::Hardware(view) => {
-            view.hardware.lines().iter().for_each(|line| out.line(line.trim_start_matches("hardware: ")));
+            view.hardware
+                .lines()
+                .iter()
+                .for_each(|line| out.line(line.trim_start_matches("hardware: ")));
             out.say(view.reason.clone());
             out.notices(&view.notices);
         }
@@ -213,19 +278,33 @@ pub fn show(response: &Response, language: Language) -> String {
 /// An event in a line.
 pub fn show_event(event: &Event, language: Language) -> String {
     match event {
-        Event::Progress { text, done, total: total @ 1.., item } if *done > 0 => {
-            format!("{} {} %  {item}", text.text(language), done.saturating_mul(100) / total)
+        Event::Progress {
+            text,
+            done,
+            total: total @ 1..,
+            item,
+        } if *done > 0 => {
+            format!(
+                "{} {} %  {item}",
+                text.text(language),
+                done.saturating_mul(100) / total
+            )
         }
         Event::Progress { text, item, .. } => format!("{} {item}", text.text(language)),
         Event::Started { process, notices } => {
-            let mut page = Page { language, text: String::new() };
+            let mut page = Page {
+                language,
+                text: String::new(),
+            };
             page.say(say!("show.started", process = *process));
             page.notices(notices);
             page.text.trim_end().to_owned()
         }
         Event::Invitation(invitation) => {
             let code = invitation.code.clone().unwrap_or_else(|| "-".to_owned());
-            say!("show.invitation", code = code, link = &invitation.link).text(language).to_owned()
+            say!("show.invitation", code = code, link = &invitation.link)
+                .text(language)
+                .to_owned()
         }
         Event::HostAsked {} => say!("show.host_asked").text(language).to_owned(),
     }
@@ -238,7 +317,13 @@ fn show_state(state: &State, out: &mut Page) {
         None => out.say(say!("error.no_game")),
     }
     if !state.can_play {
-        out.notice("", &Notice { level: Level::Fault, message: say!("play.no_program") });
+        out.notice(
+            "",
+            &Notice {
+                level: Level::Fault,
+                message: say!("play.no_program"),
+            },
+        );
     }
     if !state.player.name.is_empty() {
         out.say(say!("show.player", name = &state.player.name));
@@ -256,7 +341,12 @@ fn show_state(state: &State, out: &mut Page) {
 fn show_game(found: &Found, out: &mut Page) {
     let unknown = out.of(&say!("show.unknown"));
     let version = found.check.version.line().unwrap_or(unknown);
-    out.say(say!("show.game", path = found.root.display(), version = version, sceneries = found.check.sceneries));
+    out.say(say!(
+        "show.game",
+        path = found.root.display(),
+        version = version,
+        sceneries = found.check.sceneries
+    ));
     for finding in &found.check.findings {
         out.notice("  ", finding);
     }
@@ -272,7 +362,12 @@ fn show_scenery(scenery: &SceneryView, out: &mut Page) {
     for document in &scenery.documents {
         out.line(format!("  {}  {}", document.path, document.label));
     }
-    for (number, row) in scenery.trains.iter().enumerate().filter(|(_, row)| row.train.drivable) {
+    for (number, row) in scenery
+        .trains
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.train.drivable)
+    {
         let name = row.train.timetable.clone().unwrap_or_else(|| "-".to_owned());
         let figures = say!(
             "show.train",
@@ -283,12 +378,24 @@ fn show_scenery(scenery: &SceneryView, out: &mut Page) {
             length = Value::Decimal(row.length, 0)
         );
         out.say(figures);
-        for line in row.train.description.text(language).lines().chain(row.train.task.text(language).lines()) {
+        for line in row
+            .train
+            .description
+            .text(language)
+            .lines()
+            .chain(row.train.task.text(language).lines())
+        {
             out.line(format!("     {line}"));
         }
         if row.unknown > 0 {
             let message = say!("show.unknown_vehicles", count = row.unknown);
-            out.notice("     ", &Notice { level: Level::Warning, message });
+            out.notice(
+                "     ",
+                &Notice {
+                    level: Level::Warning,
+                    message,
+                },
+            );
         }
     }
     let others = scenery.trains.iter().filter(|row| !row.train.drivable).count();
@@ -298,9 +405,19 @@ fn show_scenery(scenery: &SceneryView, out: &mut Page) {
 }
 
 fn car_line(car: &Car) -> String {
-    let load = car.load.as_ref().map(|load| format!("  {} {}", load.count, load.kind)).unwrap_or_default();
+    let load = car
+        .load
+        .as_ref()
+        .map(|load| format!("  {} {}", load.count, load.kind))
+        .unwrap_or_default();
     let turned = if car.turned { " <" } else { "" };
-    format!("{} ({}/{} {}){turned}{load}", car.name, car.folder, car.model, car.skin.as_deref().unwrap_or("none"))
+    format!(
+        "{} ({}/{} {}){turned}{load}",
+        car.name,
+        car.folder,
+        car.model,
+        car.skin.as_deref().unwrap_or("none")
+    )
 }
 
 fn show_train(train: &TrainView, out: &mut Page) {
@@ -310,7 +427,12 @@ fn show_train(train: &TrainView, out: &mut Page) {
         for notice in report.cars.get(place).into_iter().flat_map(|car| &car.notices) {
             out.notice("     ", notice);
         }
-        for notice in report.joints.get(place).into_iter().flat_map(|joint| &joint.notices) {
+        for notice in report
+            .joints
+            .get(place)
+            .into_iter()
+            .flat_map(|joint| &joint.notices)
+        {
             out.notice("     ", notice);
         }
     }
@@ -319,7 +441,9 @@ fn show_train(train: &TrainView, out: &mut Page) {
         mass = tonnes(report.mass),
         load = tonnes(report.load),
         length = Value::Decimal(report.length, 1),
-        speed = report.max_speed.map_or_else(|| Value::from("-"), |speed| Value::Decimal(speed, 0)),
+        speed = report
+            .max_speed
+            .map_or_else(|| Value::from("-"), |speed| Value::Decimal(speed, 0)),
         power = Value::Decimal(report.power, 0)
     ));
     out.notices(&report.notices);
@@ -331,14 +455,29 @@ fn show_addons(view: &AddonsView, out: &mut Page) {
     }
     for addon in &view.addons {
         let mark = if addon.enabled { "+" } else { "-" };
-        out.line(format!("{mark} {:<28} {:<10} {} ({})", addon.id, addon.version, addon.name, size(addon.size)));
+        out.line(format!(
+            "{mark} {:<28} {:<10} {} ({})",
+            addon.id,
+            addon.version,
+            addon.name,
+            size(addon.size)
+        ));
         for notice in &addon.notices {
             out.notice("    ", notice);
         }
     }
     if view.hidden + view.harmless > 0 {
-        out.say(say!("show.overlaps", hidden = view.hidden, harmless = view.harmless));
-        for overlap in view.overlaps.iter().filter(|overlap| !overlap.same && !overlap.merged).take(10) {
+        out.say(say!(
+            "show.overlaps",
+            hidden = view.hidden,
+            harmless = view.harmless
+        ));
+        for overlap in view
+            .overlaps
+            .iter()
+            .filter(|overlap| !overlap.same && !overlap.merged)
+            .take(10)
+        {
             out.line(format!("  {}: {}", overlap.path, overlap.addons.join(" < ")));
         }
     }
@@ -348,14 +487,25 @@ fn show_addons(view: &AddonsView, out: &mut Page) {
 fn show_plan(plan: &PlanView, out: &mut Page) {
     let relation = match plan.relation {
         RelationKind::New => say!("relation.new"),
-        RelationKind::Update => say!("relation.update", from = plan.installed.clone().unwrap_or_default()),
+        RelationKind::Update => say!(
+            "relation.update",
+            from = plan.installed.clone().unwrap_or_default()
+        ),
         RelationKind::Same => say!("relation.same"),
-        RelationKind::Downgrade => say!("relation.downgrade", from = plan.installed.clone().unwrap_or_default()),
+        RelationKind::Downgrade => say!(
+            "relation.downgrade",
+            from = plan.installed.clone().unwrap_or_default()
+        ),
     };
     let name = format!("{} {}", plan.name, plan.version);
     out.line(format!("{} ({}): {}", name.trim(), plan.id, out.of(&relation)));
     let kinds: Vec<String> = plan.kinds.iter().map(|kind| out.of(kind)).collect();
-    out.say(say!("show.plan", kinds = kinds.join(", "), files = plan.files, size = size(plan.size)));
+    out.say(say!(
+        "show.plan",
+        kinds = kinds.join(", "),
+        files = plan.files,
+        size = size(plan.size)
+    ));
     out.list(say!("show.sceneries"), &plan.sceneries);
     out.list(say!("show.vehicles"), &plan.vehicles);
     out.list(say!("show.roots"), &plan.roots);
@@ -363,13 +513,27 @@ fn show_plan(plan: &PlanView, out: &mut Page) {
         .conflicts
         .iter()
         .filter(|conflict| !conflict.merged)
-        .map(|conflict| format!("{} < {}", conflict.path, conflict.addon.as_deref().unwrap_or("MaSzyna")))
+        .map(|conflict| {
+            format!(
+                "{} < {}",
+                conflict.path,
+                conflict.addon.as_deref().unwrap_or("MaSzyna")
+            )
+        })
         .collect();
     out.list(say!("show.conflicts", count = plan.conflict_count), &conflicts);
     for script in plan.scripts.iter().filter(|script| !script.in_game) {
-        out.say(say!("show.script", path = &script.path, language = &script.language, size = script.size));
+        out.say(say!(
+            "show.script",
+            path = &script.path,
+            language = &script.language,
+            size = script.size
+        ));
         for line in script.text.iter().flat_map(|text| text.lines()) {
-            out.line(format!("    | {}", line.replace(|letter: char| letter.is_control() && letter != '\t', "?")));
+            out.line(format!(
+                "    | {}",
+                line.replace(|letter: char| letter.is_control() && letter != '\t', "?")
+            ));
         }
     }
     if plan.asks_for_scripts {
@@ -386,10 +550,24 @@ fn show_check(check: &AddonCheck, out: &mut Page) {
         out.notice("", file);
     }
     for group in &check.faults {
-        out.notice("", &Notice { level: group.level, message: group.title.clone() });
+        out.notice(
+            "",
+            &Notice {
+                level: group.level,
+                message: group.title.clone(),
+            },
+        );
         for place in group.places.iter().take(3) {
-            let detail = if place.detail.is_empty() { String::new() } else { format!(" [{}]", place.detail) };
-            let line = if place.line > 0 { format!(":{}", place.line) } else { String::new() };
+            let detail = if place.detail.is_empty() {
+                String::new()
+            } else {
+                format!(" [{}]", place.detail)
+            };
+            let line = if place.line > 0 {
+                format!(":{}", place.line)
+            } else {
+                String::new()
+            };
             out.line(format!("      {}{line}{detail}", place.file));
         }
         if group.count > 3 {
@@ -422,7 +600,12 @@ fn show_classic_plan(plan: &ClassicPlan, out: &mut Page) {
         out.say(say!("show.classic_done", count = plan.addons.len()));
         return;
     }
-    out.say(say!("show.classic_plan", added = plan.added, replaced = plan.replaced, size = size(plan.bytes)));
+    out.say(say!(
+        "show.classic_plan",
+        added = plan.added,
+        replaced = plan.replaced,
+        size = size(plan.bytes)
+    ));
     out.list(say!("show.merged"), &plan.merged);
     out.list(say!("show.scripts"), &plan.scripts);
     out.notices(&plan.notices);
@@ -432,7 +615,11 @@ fn show_classic_plan(plan: &ClassicPlan, out: &mut Page) {
 fn show_setting(setting: &Setting, out: &mut Page) {
     let changed = if setting.value == setting.usual { " " } else { "*" };
     // null stands for "by the quality"
-    let value = if setting.value.is_null() { out.of(&say!("show.by_quality")) } else { setting.value.to_string() };
+    let value = if setting.value.is_null() {
+        out.of(&say!("show.by_quality"))
+    } else {
+        setting.value.to_string()
+    };
     let name = out.of(&setting.name);
     out.line(format!("{changed} {:<32} {:<14} {name}", setting.id, value));
 }
@@ -440,7 +627,10 @@ fn show_setting(setting: &Setting, out: &mut Page) {
 fn show_settings(view: &SettingsView, out: &mut Page) {
     for section in &view.sections {
         out.say(section.name.clone());
-        section.settings.iter().for_each(|setting| show_setting(setting, out));
+        section
+            .settings
+            .iter()
+            .for_each(|setting| show_setting(setting, out));
     }
     out.say(view.reason.clone());
     out.notices(&view.notices);
@@ -452,11 +642,22 @@ fn show_profile(profile: &ProfileView, out: &mut Page) {
     }
     let sums = &profile.statistics;
     let time = format!("{}:{:02}", sums.seconds / 3600, sums.seconds / 60 % 60);
-    out.say(say!("export.sum", drives = sums.drives, kilometres = Value::Decimal(sums.kilometres, 1), time = time));
+    out.say(say!(
+        "export.sum",
+        drives = sums.drives,
+        kilometres = Value::Decimal(sums.kilometres, 1),
+        time = time
+    ));
     for series in &sums.series {
         let level = out.of(&series.qualification.message());
         let score = Value::Decimal(series.score, 0);
-        out.say(say!("show.series", name = &series.name, level = level, km = Value::Decimal(series.kilometres, 1), score = score));
+        out.say(say!(
+            "show.series",
+            name = &series.name,
+            level = level,
+            km = Value::Decimal(series.kilometres, 1),
+            score = score
+        ));
         if let Some(next) = series.next {
             out.say(say!(
                 "show.next_level",
@@ -469,11 +670,21 @@ fn show_profile(profile: &ProfileView, out: &mut Page) {
     }
     for row in profile.drives.iter().take(20) {
         let drive = &row.drive;
-        let series = drive.vehicle.as_ref().map(|vehicle| vehicle.series.as_str()).unwrap_or_default();
-        let length = drive.kilometres.map(|length| format!("{length:.1} km")).unwrap_or_default();
+        let series = drive
+            .vehicle
+            .as_ref()
+            .map(|vehicle| vehicle.series.as_str())
+            .unwrap_or_default();
+        let length = drive
+            .kilometres
+            .map(|length| format!("{length:.1} km"))
+            .unwrap_or_default();
         let score = row.score.map(|score| format!("{score:.0}")).unwrap_or_default();
         let began = crate::date::stamp(drive.began);
-        out.line(format!("  {}  {began}  {:<24} {series:<8} {length:>10} {score:>4}", drive.id, drive.scenery));
+        out.line(format!(
+            "  {}  {began}  {:<24} {series:<8} {length:>10} {score:>4}",
+            drive.id, drive.scenery
+        ));
     }
 }
 
@@ -485,9 +696,18 @@ fn show_diagnosis(diagnosis: &Diagnosis, out: &mut Page) {
         out.notice("", &finding.notice);
         if let Some(offer) = &finding.repair {
             let word = serde_json::to_value(&offer.repair).unwrap_or_default();
-            let word = |name: &str| word.get(name).and_then(|word| word.as_str()).unwrap_or_default().to_owned();
+            let word = |name: &str| {
+                word.get(name)
+                    .and_then(|word| word.as_str())
+                    .unwrap_or_default()
+                    .to_owned()
+            };
             let command = format!("ruszyna repair {} {}", word("action"), word("id"));
-            out.say(say!("show.repair", text = offer.text.clone(), command = command.trim_end()));
+            out.say(say!(
+                "show.repair",
+                text = offer.text.clone(),
+                command = command.trim_end()
+            ));
         }
     }
     if let Some(crash) = &diagnosis.crash {
@@ -501,11 +721,25 @@ mod tests {
 
     #[test]
     fn a_page_in_both_languages() {
-        let notice = Notice { level: Level::Warning, message: say!("train.empty") };
-        let response = Response::Servers { servers: Vec::new(), notices: vec![notice] };
-        let (pl, en) = (show(&response, Language::Polish), show(&response, Language::English));
+        let notice = Notice {
+            level: Level::Warning,
+            message: say!("train.empty"),
+        };
+        let response = Response::Servers {
+            servers: Vec::new(),
+            notices: vec![notice],
+        };
+        let (pl, en) = (
+            show(&response, Language::Polish),
+            show(&response, Language::English),
+        );
         assert!(pl.starts_with("[!] ") && en.starts_with("[!] ") && pl != en);
-        let event = Event::Progress { text: say!("work.unpacking"), done: 1, total: 4, item: "a.dds".to_owned() };
+        let event = Event::Progress {
+            text: say!("work.unpacking"),
+            done: 1,
+            total: 4,
+            item: "a.dds".to_owned(),
+        };
         assert_eq!(show_event(&event, Language::English), "Unpacking 25 %  a.dds");
         assert_eq!(show(&Response::Ended(None), Language::English).lines().count(), 1);
     }

@@ -91,7 +91,10 @@ pub struct AddonsView {
 }
 
 fn note(level: Level, message: impl Into<Message>) -> Notice {
-    Notice { level, message: message.into() }
+    Notice {
+        level,
+        message: message.into(),
+    }
 }
 
 fn kinds(kinds: &[Kind]) -> Vec<Message> {
@@ -101,12 +104,21 @@ fn kinds(kinds: &[Kind]) -> Vec<Message> {
 /// How others know an add-on.
 pub fn label(addon: &Addon) -> AddonLabel {
     let package = addon.package();
-    AddonLabel { id: addon.id.clone(), name: package.name.clone(), version: package.version.clone() }
+    AddonLabel {
+        id: addon.id.clone(),
+        name: package.name.clone(),
+        version: package.version.clone(),
+    }
 }
 
 /// The enabled add-ons as others know them.
 pub fn labels(store: &Store) -> Vec<AddonLabel> {
-    store.addons().iter().filter(|addon| addon.enabled).map(label).collect()
+    store
+        .addons()
+        .iter()
+        .filter(|addon| addon.enabled)
+        .map(label)
+        .collect()
 }
 
 impl AddonView {
@@ -117,7 +129,11 @@ impl AddonView {
             version: package.version.clone(),
             installed: package.installed,
         };
-        let documents = store.documents(&addon.id).ok().into_iter().flat_map(|folder| crate::store::files_below(&folder));
+        let documents = store
+            .documents(&addon.id)
+            .ok()
+            .into_iter()
+            .flat_map(|folder| crate::store::files_below(&folder));
         Self {
             id: addon.id.clone(),
             name: now.name.clone(),
@@ -134,7 +150,13 @@ impl AddonView {
             installed: now.installed,
             archive: now.archive.clone(),
             content: now.content.clone(),
-            others: addon.packages.iter().rev().filter(|package| package.number != addon.current).map(other).collect(),
+            others: addon
+                .packages
+                .iter()
+                .rev()
+                .filter(|package| package.number != addon.current)
+                .map(other)
+                .collect(),
             documents: documents.collect(),
             notices: Vec::new(),
         }
@@ -144,19 +166,32 @@ impl AddonView {
 impl AddonsView {
     /// Everything there is to know of the installed add-ons.
     pub fn new(store: &Store) -> Result<Self> {
-        let mut addons: Vec<AddonView> = store.addons().iter().map(|addon| AddonView::new(addon, store)).collect();
+        let mut addons: Vec<AddonView> = store
+            .addons()
+            .iter()
+            .map(|addon| AddonView::new(addon, store))
+            .collect();
         for problem in store.problems() {
             use rsz_addon::Problem::{Disabled, FolderMissing, Missing, Old};
-            let (Missing { addon: id, .. } | Disabled { addon: id, .. } | Old { addon: id, .. } | FolderMissing { addon: id }) =
-                &problem;
+            let (Missing { addon: id, .. }
+            | Disabled { addon: id, .. }
+            | Old { addon: id, .. }
+            | FolderMissing { addon: id }) = &problem;
             if let Some(addon) = addons.iter_mut().find(|addon| addon.id == *id) {
-                let level = if matches!(problem, FolderMissing { .. }) { Level::Fault } else { Level::Warning };
+                let level = if matches!(problem, FolderMissing { .. }) {
+                    Level::Fault
+                } else {
+                    Level::Warning
+                };
                 addon.notices.push(note(level, problem.message()));
             }
         }
         // one whose records are damaged is told of by its own check
         let mut overlaps = store.overlaps().unwrap_or_default();
-        let harmless = overlaps.iter().filter(|overlap| overlap.same || overlap.merged).count();
+        let harmless = overlaps
+            .iter()
+            .filter(|overlap| overlap.same || overlap.merged)
+            .count();
         let hidden = overlaps.len() - harmless;
         overlaps.sort_by_key(|overlap| (overlap.same, overlap.merged));
         let overlaps = overlaps.into_iter().take(LISTED).map(|overlap| OverlapView {
@@ -171,9 +206,18 @@ impl AddonsView {
             notices.push(note(Level::Warning, say!("addons.rebuilt")));
         }
         if recovery.discarded > 0 {
-            notices.push(note(Level::Note, say!("addons.discarded", count = recovery.discarded)));
+            notices.push(note(
+                Level::Note,
+                say!("addons.discarded", count = recovery.discarded),
+            ));
         }
-        Ok(Self { addons, overlaps: overlaps.collect(), hidden, harmless, notices })
+        Ok(Self {
+            addons,
+            overlaps: overlaps.collect(),
+            hidden,
+            harmless,
+            notices,
+        })
     }
 }
 
@@ -282,13 +326,29 @@ pub(super) fn mark_of_scripts(plan: &Plan) -> String {
     let archive = std::fs::metadata(&plan.archive).ok();
     for script in plan.scripts.iter().filter(|script| !script.in_game) {
         let path = script.path.as_str();
-        hasher.update(&(path.len() as u64).to_le_bytes()).update(path.as_bytes()).update(&script.size.to_le_bytes());
+        hasher
+            .update(&(path.len() as u64).to_le_bytes())
+            .update(path.as_bytes())
+            .update(&script.size.to_le_bytes());
         match &script.text {
-            Some(text) => hasher.update(&[1]).update(blake3::hash(text.as_bytes()).as_bytes()),
-            None => hasher.update(format!("{:?}", archive.as_ref().map(|data| (data.len(), data.modified().ok()))).as_bytes()),
+            Some(text) => hasher
+                .update(&[1])
+                .update(blake3::hash(text.as_bytes()).as_bytes()),
+            None => hasher.update(
+                format!(
+                    "{:?}",
+                    archive.as_ref().map(|data| (data.len(), data.modified().ok()))
+                )
+                .as_bytes(),
+            ),
         };
     }
-    hasher.finalize().to_hex().get(..32).unwrap_or_default().to_owned()
+    hasher
+        .finalize()
+        .to_hex()
+        .get(..32)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 impl PlanView {
@@ -321,9 +381,11 @@ impl PlanView {
                 path: conflict.path.to_string(),
                 addon: match &conflict.owner {
                     Owner::Game => None,
-                    Owner::Addon { id, .. } => {
-                        Some(store.get(id).map_or_else(|| id.clone(), |addon| addon.package().name.clone()))
-                    }
+                    Owner::Addon { id, .. } => Some(
+                        store
+                            .get(id)
+                            .map_or_else(|| id.clone(), |addon| addon.package().name.clone()),
+                    ),
                 },
                 same_size: conflict.same_size,
                 merged: conflict.merged,
@@ -332,7 +394,13 @@ impl PlanView {
         conflicts.sort_by_key(|conflict| (conflict.merged, conflict.same_size));
         let conflict_count = conflicts.len();
         conflicts.truncate(LISTED);
-        let level = |severity| if severity == Severity::Refusal { Level::Fault } else { Level::Warning };
+        let level = |severity| {
+            if severity == Severity::Refusal {
+                Level::Fault
+            } else {
+                Level::Warning
+            }
+        };
         let paths = |paths: &[rsz_vfs::VfsPath]| paths.iter().map(ToString::to_string).collect();
         Self {
             archive: super::file_name(&plan.archive),
@@ -356,8 +424,16 @@ impl PlanView {
             readme: plan.readme.clone(),
             conflicts,
             conflict_count,
-            roots: if plan.roots.len() > 1 { plan.roots.clone() } else { Vec::new() },
-            notices: plan.faults.iter().map(|fault| note(level(fault.severity()), fault.message())).collect(),
+            roots: if plan.roots.len() > 1 {
+                plan.roots.clone()
+            } else {
+                Vec::new()
+            },
+            notices: plan
+                .faults
+                .iter()
+                .map(|fault| note(level(fault.severity()), fault.message()))
+                .collect(),
             more_notices: plan.more_faults,
             installable: plan.is_installable(),
         }

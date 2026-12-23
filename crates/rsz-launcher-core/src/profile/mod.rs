@@ -39,20 +39,39 @@ pub fn load(dir: &UserDir) -> Result<(Player, Option<Notice>)> {
     let (mut player, notice) = read_or_set_aside::<Player>(dir, FILE, |text| {
         serde_json::from_str(text).map_err(|error| error.to_string())
     })?;
-    player.avatar = if dir.exists(AVATAR) { Some(dir.disk_path(AVATAR)?) } else { None };
+    player.avatar = if dir.exists(AVATAR) {
+        Some(dir.disk_path(AVATAR)?)
+    } else {
+        None
+    };
     Ok((player, notice))
 }
 
 /// A name as it is kept: without signs nobody sees, and not too long.
 fn clean_name(name: &str) -> String {
-    let words: String = name.chars().map(|letter| if letter.is_control() { ' ' } else { letter }).collect();
+    let words: String = name
+        .chars()
+        .map(|letter| if letter.is_control() { ' ' } else { letter })
+        .collect();
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-    words.chars().take(LONGEST_NAME).collect::<String>().trim_end().to_owned()
+    words
+        .chars()
+        .take(LONGEST_NAME)
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
 }
 
 /// Changes the name.
 pub fn set_name(dir: &UserDir, name: &str) -> Result<()> {
-    write_json(dir, FILE, &Player { name: clean_name(name), avatar: None })
+    write_json(
+        dir,
+        FILE,
+        &Player {
+            name: clean_name(name),
+            avatar: None,
+        },
+    )
 }
 
 /// Takes a picture of the player's from any file, or with `None` takes it away. A small copy is kept.

@@ -62,7 +62,10 @@ pub fn couplings() -> Vec<(u32, Message)> {
 
 /// The names of these connections in one line.
 fn names(bits: u32) -> Message {
-    let mut found = couplings().into_iter().filter(|(bit, _)| bits & bit != 0).map(|(_, name)| name);
+    let mut found = couplings()
+        .into_iter()
+        .filter(|(bit, _)| bits & bit != 0)
+        .map(|(_, name)| name);
     let first = found.next().unwrap_or_else(|| say!("coupling.nothing"));
     found.fold(first, |list, name| Message {
         key: "coupling.list".to_owned(),
@@ -99,7 +102,8 @@ pub fn joint(cars: &[Car], place: usize, library: &Library) -> Option<Joint> {
     let mut tell = |level, message| notices.push(Notice { level, message });
     let mut suggested = possible;
     if let (Some(one), Some(other)) = (ahead_end, behind_end) {
-        let engines = [ahead_facts, behind_facts].map(|facts| facts.map(|facts| facts.traction).unwrap_or_default());
+        let engines =
+            [ahead_facts, behind_facts].map(|facts| facts.map(|facts| facts.traction).unwrap_or_default());
         let same_control = !one.control.is_empty() && one.control == other.control;
         // the game itself refuses this one (eu07/maszyna#520)
         let other_engines = !same_control
@@ -114,16 +118,25 @@ pub fn joint(cars: &[Car], place: usize, library: &Library) -> Option<Joint> {
                 tell(Level::Warning, say!("coupling.other_engines"));
             } else if one.control != other.control {
                 let (first, second) = (shown(&one.control), shown(&other.control));
-                tell(Level::Warning, say!("coupling.other_control", first = first, second = second));
+                tell(
+                    Level::Warning,
+                    say!("coupling.other_control", first = first, second = second),
+                );
             }
         }
         if one.coupler != other.coupler && ahead.coupling & Coupling::COUPLER != 0 {
-            tell(Level::Note, say!("coupling.adapter", first = &one.coupler, second = &other.coupler));
+            tell(
+                Level::Note,
+                say!("coupling.adapter", first = &one.coupler, second = &other.coupler),
+            );
         }
     }
     let impossible = ahead.coupling & !possible;
     if impossible != 0 {
-        tell(Level::Warning, say!("coupling.impossible", what = names(impossible)));
+        tell(
+            Level::Warning,
+            say!("coupling.impossible", what = names(impossible)),
+        );
     }
     if ahead.coupling == 0 {
         tell(Level::Warning, say!("coupling.none"));
@@ -139,11 +152,20 @@ pub fn joint(cars: &[Car], place: usize, library: &Library) -> Option<Joint> {
         // the scenery is read so that a gap uncouples
         tell(Level::Warning, say!("coupling.gap"));
     }
-    Some(Joint { coupling: ahead.coupling, possible, suggested, notices })
+    Some(Joint {
+        coupling: ahead.coupling,
+        possible,
+        suggested,
+        notices,
+    })
 }
 
 fn shown(control: &str) -> Message {
-    if control.is_empty() { say!("coupling.control_unknown") } else { Message::plain(control) }
+    if control.is_empty() {
+        say!("coupling.control_unknown")
+    } else {
+        Message::plain(control)
+    }
 }
 
 /// Couples the whole train with everything its vehicles have in common, as somebody who puts a train together would.

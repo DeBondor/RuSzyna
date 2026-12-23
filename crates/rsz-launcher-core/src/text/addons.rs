@@ -22,15 +22,31 @@ pub(super) const TEXTS: super::Table = &[
         "Leftovers of installations which were cut short have been removed: {count}.",
         "Usunięto pozostałości po przerwanych instalacjach: {count}.",
     ),
-    ("addons.file_missing", "{file} is gone.", "Pliku {file} już nie ma."),
-    ("addons.file_changed", "{file} was changed.", "Plik {file} został zmieniony."),
-    ("addons.file_added", "{file} doesn't belong to the add-on.", "{file} nie należy do dodatku."),
+    (
+        "addons.file_missing",
+        "{file} is gone.",
+        "Pliku {file} już nie ma.",
+    ),
+    (
+        "addons.file_changed",
+        "{file} was changed.",
+        "Plik {file} został zmieniony.",
+    ),
+    (
+        "addons.file_added",
+        "{file} doesn't belong to the add-on.",
+        "{file} nie należy do dodatku.",
+    ),
     (
         "addons.file_gone",
         "{file} was the same in the game, but the game has it no longer.",
         "Plik {file} był taki sam w grze, ale gra już go nie ma.",
     ),
-    ("addons.no_check", "The check can't be done: {reason}", "Nie można przeprowadzić sprawdzenia: {reason}"),
+    (
+        "addons.no_check",
+        "The check can't be done: {reason}",
+        "Nie można przeprowadzić sprawdzenia: {reason}",
+    ),
     (
         "addons.check_stopped",
         "The check was stopped, so there may be more.",
@@ -51,5 +67,9 @@ pub(super) const TEXTS: super::Table = &[
         "The files are whole. Small things which could be better: {warnings}.",
         "Pliki są nienaruszone. Drobne rzeczy do poprawy: {warnings}.",
     ),
-    ("addons.check_good", "Everything is in order.", "Wszystko jest w porządku."),
+    (
+        "addons.check_good",
+        "Everything is in order.",
+        "Wszystko jest w porządku.",
+    ),
 ];

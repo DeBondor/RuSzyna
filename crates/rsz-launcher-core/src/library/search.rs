@@ -40,7 +40,9 @@ impl Search {
             };
             // in this order, as in the original
             let (alternative, negated, before, after) = (take('|'), take('!'), take('<'), take('>'));
-            let year = rest.trim_end_matches(|letter: char| !letter.is_ascii_digit()).parse::<i32>();
+            let year = rest
+                .trim_end_matches(|letter: char| !letter.is_ascii_digit())
+                .parse::<i32>();
             let what = match (before, after, year) {
                 (true, _, Ok(year)) => What::Before(year),
                 (_, true, Ok(year)) => What::After(year),
@@ -49,9 +51,15 @@ impl Search {
                 _ if rest.is_empty() => return None,
                 _ => What::Text(rest.to_lowercase()),
             };
-            Some(Term { alternative, negated, what })
+            Some(Term {
+                alternative,
+                negated,
+                what,
+            })
         });
-        Self { terms: terms.collect() }
+        Self {
+            terms: terms.collect(),
+        }
     }
 
     /// Whether something fits: it has these texts, in lower case, and this year if any is known.
@@ -86,10 +94,30 @@ mod tests {
 
     #[test]
     fn words_signs_and_years() {
-        for yes in ["", "  ", "EP07", "ep07 warsaw", "!et22", "<2000 >1990", "|et22 |ep07", "d:warsaw", "ep07 |a |4", "<", "!"] {
+        for yes in [
+            "",
+            "  ",
+            "EP07",
+            "ep07 warsaw",
+            "!et22",
+            "<2000 >1990",
+            "|et22 |ep07",
+            "d:warsaw",
+            "ep07 |a |4",
+            "<",
+            "!",
+        ] {
             assert!(fits(yes), "{yes}");
         }
-        for no in ["et22", "ep07 lublin", "!ep07", ">2000", "<1990", "|et22 |et41", "ep07 |q |x"] {
+        for no in [
+            "et22",
+            "ep07 lublin",
+            "!ep07",
+            ">2000",
+            "<1990",
+            "|et22 |et41",
+            "ep07 |q |x",
+        ] {
             assert!(!fits(no), "{no}");
         }
         // without a year neither fits

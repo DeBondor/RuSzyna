@@ -164,7 +164,21 @@ macro_rules! as_text {
     )*};
 }
 
-as_text!(&str, String, &String, usize, u8, u16, u32, u64, i32, i64, std::path::Display<'_>, std::io::Error, &std::io::Error);
+as_text!(
+    &str,
+    String,
+    &String,
+    usize,
+    u8,
+    u16,
+    u32,
+    u64,
+    i32,
+    i64,
+    std::path::Display<'_>,
+    std::io::Error,
+    &std::io::Error
+);
 
 /// The message of a key: `say!("find.no_folder", path = path.display())`.
 macro_rules! say {
@@ -200,11 +214,14 @@ fn find(key: &str) -> Option<(&'static str, &'static str)> {
 
 /// Every text of this crate with its places unfilled, for a window which wants to name things itself.
 pub fn all() -> impl Iterator<Item = Message> {
-    TABLES.iter().flat_map(|table| table.iter()).map(|(key, en, pl)| Message {
-        key: (*key).to_owned(),
-        pl: (*pl).to_owned(),
-        en: (*en).to_owned(),
-    })
+    TABLES
+        .iter()
+        .flat_map(|table| table.iter())
+        .map(|(key, en, pl)| Message {
+            key: (*key).to_owned(),
+            pl: (*pl).to_owned(),
+            en: (*en).to_owned(),
+        })
 }
 
 /// Piece by piece, so that braces in a value aren't taken for places of others.
@@ -298,7 +315,11 @@ mod tests {
     use super::*;
 
     fn places(text: &str) -> BTreeSet<&str> {
-        text.split('{').skip(1).filter_map(|rest| rest.split_once('}')).map(|(name, _)| name).collect()
+        text.split('{')
+            .skip(1)
+            .filter_map(|rest| rest.split_once('}'))
+            .map(|(name, _)| name)
+            .collect()
     }
 
     #[test]
@@ -310,7 +331,10 @@ mod tests {
             assert_eq!(places(en), places(pl), "{key} has other places in the languages");
             assert!(seen.insert(key, ()).is_none(), "{key} is there twice");
             for text in [en, pl] {
-                assert!(!text.trim().contains("  ") && text.trim_end() == *text, "spaces in {key}: {text:?}");
+                assert!(
+                    !text.trim().contains("  ") && text.trim_end() == *text,
+                    "spaces in {key}: {text:?}"
+                );
             }
         }
         assert!(seen.len() > 100);
@@ -321,18 +345,32 @@ mod tests {
     fn keys_in_the_code_and_in_the_tables_agree() {
         let mut code = String::new();
         let mut tables = String::new();
-        read_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut code, &mut tables);
-        let known: BTreeSet<&str> = TABLES.iter().flat_map(|table| table.iter()).map(|text| text.0).collect();
+        read_sources(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut code,
+            &mut tables,
+        );
+        let known: BTreeSet<&str> = TABLES
+            .iter()
+            .flat_map(|table| table.iter())
+            .map(|text| text.0)
+            .collect();
         let mut used = BTreeSet::new();
         for piece in code.split(concat!("say!", "(")).skip(1) {
-            if let Some(key) = piece.trim_start().strip_prefix('"').and_then(|rest| rest.split('"').next()) {
+            if let Some(key) = piece
+                .trim_start()
+                .strip_prefix('"')
+                .and_then(|rest| rest.split('"').next())
+            {
                 assert!(known.contains(key), "the key {key} has no text");
                 used.insert(key);
             }
         }
         for key in &known {
             assert!(
-                used.contains(key) || code.contains(&format!("\"{key}\"")) || MADE.iter().any(|made| key.starts_with(made)),
+                used.contains(key)
+                    || code.contains(&format!("\"{key}\""))
+                    || MADE.iter().any(|made| key.starts_with(made)),
                 "nothing says {key}"
             );
         }
@@ -358,8 +396,14 @@ mod tests {
     fn values_are_put_in_as_they_are() {
         let message = say!("error.io", path = "{reason}", reason = "x");
         assert_eq!(message.en, "{reason}: x");
-        assert_eq!(fill("{a} t", &[("a", Value::Decimal(1.25, 1))], Language::Polish), "1,2 t");
-        assert_eq!(fill("{a} t", &[("a", Value::Decimal(1.25, 1))], Language::English), "1.2 t");
+        assert_eq!(
+            fill("{a} t", &[("a", Value::Decimal(1.25, 1))], Language::Polish),
+            "1,2 t"
+        );
+        assert_eq!(
+            fill("{a} t", &[("a", Value::Decimal(1.25, 1))], Language::English),
+            "1.2 t"
+        );
         assert_eq!(fill("open {", &[], Language::English), "open ");
     }
 

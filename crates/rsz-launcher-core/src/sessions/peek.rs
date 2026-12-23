@@ -54,9 +54,14 @@ pub fn peek(
     net: NetConfig,
     go_on: &mut dyn FnMut(bool) -> bool,
 ) -> Result<Seen> {
-    let config = JoinConfig { password, net, ..JoinConfig::new(invitation, name) };
+    let config = JoinConfig {
+        password,
+        net,
+        ..JoinConfig::new(invitation, name)
+    };
     let build = config.build.clone();
-    let client = Client::join(config).map_err(|error| say!("session.no_network", reason = error.to_string()))?;
+    let client =
+        Client::join(config).map_err(|error| say!("session.no_network", reason = error.to_string()))?;
     let mut until = Instant::now() + PATIENCE;
     let mut asking = false;
     loop {
@@ -76,8 +81,10 @@ pub fn peek(
             Some(ClientEvent::Ended(ended)) => {
                 // the sentence holds words in one language, so it is made once for each
                 let sentence = |language| ended.sentence(&build, language).map(Message::from);
-                let (Some(pl), Some(en)) = (sentence(rsz_net::Language::Polish), sentence(rsz_net::Language::English))
-                else {
+                let (Some(pl), Some(en)) = (
+                    sentence(rsz_net::Language::Polish),
+                    sentence(rsz_net::Language::English),
+                ) else {
                     return Err(say!("error.cancelled").into());
                 };
                 return Err(Message { pl: pl.pl, ..en }.into());
@@ -109,7 +116,11 @@ pub fn compare(seen: &Seen, vfs: &Vfs, version: &str, addons: &[AddonLabel]) -> 
         build: seen.build.clone(),
         same: differences.is_empty(),
         missing: missing.collect(),
-        differences: differences.first.iter().map(|one| one.sentence().into()).collect(),
+        differences: differences
+            .first
+            .iter()
+            .map(|one| one.sentence().into())
+            .collect(),
         count: differences.count,
     }
 }
@@ -127,6 +138,8 @@ impl Comparison {
     /// Everything in lines.
     pub fn lines(&self, language: Language) -> Vec<String> {
         let first = self.message().text(language).to_owned();
-        std::iter::once(first).chain(self.differences.iter().map(|one| one.text(language).to_owned())).collect()
+        std::iter::once(first)
+            .chain(self.differences.iter().map(|one| one.text(language).to_owned()))
+            .collect()
     }
 }

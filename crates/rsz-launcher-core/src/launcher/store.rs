@@ -49,7 +49,9 @@ impl Launcher {
         let began = Instant::now();
         let mut store = loop {
             match Store::open(UserDir::open(root.root(), &protected)?) {
-                Err(rsz_addon::Error::Busy) if began.elapsed() < PATIENCE => std::thread::sleep(Duration::from_millis(20)),
+                Err(rsz_addon::Error::Busy) if began.elapsed() < PATIENCE => {
+                    std::thread::sleep(Duration::from_millis(20))
+                }
                 Err(rsz_addon::Error::Busy) => return Err(say!("error.busy").into()),
                 opened => break opened?,
             }
@@ -61,9 +63,14 @@ impl Launcher {
         self.with_store(|store| {
             match request {
                 Request::EnableAddon { id, enabled } => store.set_enabled(id, *enabled)?,
-                Request::OrderAddons { ids } => store.set_order(&ids.iter().map(String::as_str).collect::<Vec<_>>())?,
+                Request::OrderAddons { ids } => {
+                    store.set_order(&ids.iter().map(String::as_str).collect::<Vec<_>>())?
+                }
                 Request::UninstallAddon { id } => store.uninstall(id)?,
-                Request::RollBackAddon { id, number: Some(number) } => {
+                Request::RollBackAddon {
+                    id,
+                    number: Some(number),
+                } => {
                     store.use_package(id, *number)?;
                 }
                 Request::RollBackAddon { id, number: None } => {
@@ -85,7 +92,12 @@ impl Launcher {
         })
     }
 
-    pub(super) fn install_addon(&self, archive: &Archive, scripts: &ScriptChoice, asker: Asker<'_>) -> Result<Response> {
+    pub(super) fn install_addon(
+        &self,
+        archive: &Archive,
+        scripts: &ScriptChoice,
+        asker: Asker<'_>,
+    ) -> Result<Response> {
         let content = self.content(false)?;
         let pace = asker.pace();
         self.with_store(|store| {
@@ -97,7 +109,8 @@ impl Launcher {
     pub(super) fn check_addon(&self, id: Option<&str>, asker: Asker<'_>) -> Result<Response> {
         let content = self.content(false)?;
         let pace = asker.pace();
-        let progress = |stage: &str, done, total, item: &str| pace.progress(check_name(stage), done, total, item);
+        let progress =
+            |stage: &str, done, total, item: &str| pace.progress(check_name(stage), done, total, item);
         self.with_store(|store| {
             let found = addons::check(id, &content.vfs, &content.base, store, asker.cancel, &progress)?;
             Ok(Response::Check(Box::new(found)))

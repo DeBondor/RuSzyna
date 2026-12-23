@@ -80,7 +80,13 @@ pub fn serve(launcher: &Launcher, mut input: impl BufRead, output: impl Write + 
                 let mut running = lock(&running);
                 if running.len() >= MOST || running.contains_key(&id) {
                     drop(running);
-                    refuse(id, say!("error.bad_request", reason = "too many requests at once, or a number twice"));
+                    refuse(
+                        id,
+                        say!(
+                            "error.bad_request",
+                            reason = "too many requests at once, or a number twice"
+                        ),
+                    );
                     continue;
                 }
                 running.insert(id, cancel.clone());
@@ -90,10 +96,13 @@ pub fn serve(launcher: &Launcher, mut input: impl BufRead, output: impl Write + 
                 let tell = |event: Event| say_to(id, Told::Event(event));
                 let done = launcher.handle(request, Asker::new(&cancel, &tell));
                 lock(running).remove(&id);
-                say_to(id, match done {
-                    Ok(response) => Told::Response(Box::new(response)),
-                    Err(failure) => Told::Failure(failure),
-                });
+                say_to(
+                    id,
+                    match done {
+                        Ok(response) => Told::Response(Box::new(response)),
+                        Err(failure) => Told::Failure(failure),
+                    },
+                );
             });
         };
         lock(&running).values().for_each(Cancel::cancel);

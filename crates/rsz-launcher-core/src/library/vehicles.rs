@@ -87,8 +87,17 @@ impl Facts {
                 _ => Traction::None,
             },
             rail: matches!(def.body.category, Category::Train | Category::Unimog),
-            loads: def.load.accepted.iter().map(|load| load.name.to_lowercase()).collect(),
-            max_load: if def.load.max.is_finite() { def.load.max.max(0.0) } else { 0.0 },
+            loads: def
+                .load
+                .accepted
+                .iter()
+                .map(|load| load.name.to_lowercase())
+                .collect(),
+            max_load: if def.load.max.is_finite() {
+                def.load.max.max(0.0)
+            } else {
+                0.0
+            },
             brake_settings: def.brakes.available_delays.flags() as u8,
             front: end(&def.couplers[End::Front]),
             rear: end(&def.couplers[End::Rear]),
@@ -150,7 +159,11 @@ pub(super) struct Vehicles {
 pub fn vehicle_id(folder: &str, model: &str) -> String {
     let folder = folder.replace('\\', "/").trim_matches('/').to_lowercase();
     let model = model.replace('\\', "/").trim_matches('/').to_lowercase();
-    if folder.is_empty() { model } else { format!("{folder}/{model}") }
+    if folder.is_empty() {
+        model
+    } else {
+        format!("{folder}/{model}")
+    }
 }
 
 /// Reads every `textures.txt` and every `.fiz` there is.
@@ -168,7 +181,11 @@ pub(super) fn list(vfs: &Vfs, cache: VehicleCache) -> (Vehicles, VehicleCache, W
     }
     let (databases, mut work) = bring_up_to_date_by_place(cache.databases, &texts, |file| {
         let folder = format!("{}/", file.path().parent());
-        Some(read_textures(&folder, &file.read_limited(64 << 20).ok()?, &Diagnostics::default()))
+        Some(read_textures(
+            &folder,
+            &file.read_limited(64 << 20).ok()?,
+            &Diagnostics::default(),
+        ))
     });
     let (facts, more) = bring_up_to_date(cache.facts, &definitions, |file| {
         let path = file.path();
@@ -240,7 +257,10 @@ fn bring_up_to_date_by_place<T: Send + Sync>(
 ) -> (Vec<Option<Kept<T>>>, Work) {
     let mut by_layer: BTreeMap<&str, Vec<(usize, VfsFile)>> = BTreeMap::new();
     for (number, file) in files.iter().enumerate() {
-        by_layer.entry(file.layer().id()).or_default().push((number, file.clone()));
+        by_layer
+            .entry(file.layer().id())
+            .or_default()
+            .push((number, file.clone()));
     }
     let mut kept: Vec<Kept<T>> = kept;
     let mut found: Vec<Option<Kept<T>>> = files.iter().map(|_| None).collect();
@@ -309,7 +329,11 @@ pub struct VehiclePage {
 impl VehicleType {
     /// Whether a player can drive it: the author says so, or it has an engine and nobody says anything.
     pub fn is_drivable(&self) -> bool {
-        self.controllable.unwrap_or_else(|| self.facts.as_ref().is_some_and(|facts| facts.powered && facts.rail))
+        self.controllable.unwrap_or_else(|| {
+            self.facts
+                .as_ref()
+                .is_some_and(|facts| facts.powered && facts.rail)
+        })
     }
 }
 
@@ -322,11 +346,21 @@ pub(super) fn find(types: &BTreeMap<String, VehicleType>, query: &VehicleQuery) 
         .filter(|vehicle| query.addon.is_none() || vehicle.addon == query.addon)
         .filter(|vehicle| !query.drivable || vehicle.is_drivable())
         .flat_map(|vehicle| vehicle.skins.iter().map(move |skin| (vehicle, skin)))
-        .filter(|(_, skin)| query.group.as_ref().is_none_or(|group| skin.group.eq_ignore_ascii_case(group)))
+        .filter(|(_, skin)| {
+            query
+                .group
+                .as_ref()
+                .is_none_or(|group| skin.group.eq_ignore_ascii_case(group))
+        })
         .filter(|(vehicle, skin)| {
             let about = skin.info.as_ref();
             let group = skin.group.to_lowercase();
-            let texts = [skin.name.as_str(), &vehicle.id, &group, about.map_or("", |info| &info.search)];
+            let texts = [
+                skin.name.as_str(),
+                &vehicle.id,
+                &group,
+                about.map_or("", |info| &info.search),
+            ];
             search.fits(&texts, about.and_then(|info| info.revision_year))
         })
         .collect();
@@ -348,4 +382,3 @@ pub(super) fn find(types: &BTreeMap<String, VehicleType>, query: &VehicleQuery) 
             .collect(),
     }
 }
-

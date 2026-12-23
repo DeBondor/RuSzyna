@@ -19,3 +19,8 @@ mod store;
 pub mod system;
 pub mod text;
 pub mod train;
+
+/// The examples of the readme are compiled with the tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

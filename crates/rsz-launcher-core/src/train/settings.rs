@@ -131,9 +131,12 @@ impl CarSettings {
             return false;
         }
         // the original goes through them in this order, whatever their order in the text is, so the last one counts
-        for (sign, setting) in
-            [('G', BrakeSetting::G), ('P', BrakeSetting::P), ('R', BrakeSetting::R), ('M', BrakeSetting::Mg)]
-        {
+        for (sign, setting) in [
+            ('G', BrakeSetting::G),
+            ('P', BrakeSetting::P),
+            ('R', BrakeSetting::R),
+            ('M', BrakeSetting::Mg),
+        ] {
             if signs.contains(sign) {
                 self.brake = Some(setting);
             }
@@ -148,9 +151,11 @@ impl CarSettings {
                 self.state = state;
             }
         }
-        for (sign, load) in
-            [('T', LoadSetting::Empty), ('H', LoadSetting::PartlyLoaded), ('F', LoadSetting::Loaded)]
-        {
+        for (sign, load) in [
+            ('T', LoadSetting::Empty),
+            ('H', LoadSetting::PartlyLoaded),
+            ('F', LoadSetting::Loaded),
+        ] {
             if signs.contains(sign) {
                 self.load = Some(load);
             }
@@ -165,8 +170,13 @@ impl CarSettings {
         let mut rest = part.get(1..).unwrap_or_default();
         while let Some(sign) = rest.chars().next() {
             let digits = rest.get(sign.len_utf8()..).unwrap_or_default();
-            let end = digits.find(|letter: char| !letter.is_ascii_digit()).unwrap_or(digits.len());
-            let number: u32 = digits.get(..end).and_then(|digits| digits.parse().ok()).unwrap_or(0);
+            let end = digits
+                .find(|letter: char| !letter.is_ascii_digit())
+                .unwrap_or(digits.len());
+            let number: u32 = digits
+                .get(..end)
+                .and_then(|digits| digits.parse().ok())
+                .unwrap_or(0);
             match sign {
                 'F' => read.flats = number,
                 'R' => read.random_flats = number,
@@ -248,10 +258,24 @@ mod tests {
     #[test]
     fn as_the_sceneries_write_them() {
         let settings = CarSettings::parse("bpf1.WF25R10P50H10.TA.h.L60.xyz");
-        assert_eq!((settings.brake, settings.load), (Some(BrakeSetting::P), Some(LoadSetting::Loaded)));
+        assert_eq!(
+            (settings.brake, settings.load),
+            (Some(BrakeSetting::P), Some(LoadSetting::Loaded))
+        );
         assert!(settings.sometimes_cut_off && settings.cold && !settings.worn);
-        assert_eq!((settings.flats, settings.random_flats, settings.flats_chance, settings.hunting), (25, 10, Some(50), 10));
-        assert_eq!((settings.max_load, settings.others.clone()), (Some(60), vec!["xyz".to_owned()]));
+        assert_eq!(
+            (
+                settings.flats,
+                settings.random_flats,
+                settings.flats_chance,
+                settings.hunting
+            ),
+            (25, 10, Some(50), 10)
+        );
+        assert_eq!(
+            (settings.max_load, settings.others.clone()),
+            (Some(60), vec!["xyz".to_owned()])
+        );
         assert_eq!(settings.text(), "BPF1.WF25R10H10P50.TA.H.L60.xyz");
         // the rapid setting with the magnetic brake, and what is off
         assert_eq!(CarSettings::parse("BRM").brake, Some(BrakeSetting::Mg));

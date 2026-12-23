@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 use crate::text::{Message, say};
 
 /// Files which begin as the program does and aren't one.
-const NOT_PROGRAMS: [&str; 12] =
-    ["ini", "log", "txt", "json", "dll", "pdb", "zip", "7z", "dmp", "xml", "md", "cfg"];
+const NOT_PROGRAMS: [&str; 12] = [
+    "ini", "log", "txt", "json", "dll", "pdb", "zip", "7z", "dmp", "xml", "md", "cfg",
+];
 /// The beginning of the name of a build which needs no AVX2.
 const NO_AVX2: &str = "_noavx2";
 /// The most of a program read to look at its imports.
@@ -33,13 +34,20 @@ fn ordered(root: &Path, windows: bool, avx2: bool) -> Vec<PathBuf> {
         .filter(|entry| entry.metadata().is_ok_and(|data| data.is_file()))
         .map(|entry| (entry.path(), entry.file_name().to_string_lossy().to_lowercase()))
         .filter(|(path, name)| {
-            let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+            let extension = path
+                .extension()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase();
             let is_program = match windows {
                 true => extension == "exe",
                 // a build may have a name with a point in it
                 false => !NOT_PROGRAMS.contains(&extension.as_str()),
             };
-            name.starts_with("eu07") && is_program && !name.contains("starter") && !name.contains("multiplayer")
+            name.starts_with("eu07")
+                && is_program
+                && !name.contains("starter")
+                && !name.contains("multiplayer")
         })
         .collect();
     let stem = |name: &str| name.strip_suffix(".exe").unwrap_or(name).to_owned();
@@ -47,8 +55,17 @@ fn ordered(root: &Path, windows: bool, avx2: bool) -> Vec<PathBuf> {
         let stem = stem(name);
         // the slower build only where the other one can't run; then the plain name; then the newest day, which stands at
         // the same place in the names; a name longer than the others is an experiment
-        let day = stem.split('_').find_map(crate::date::Date::parse).map_or(0, |day| -day.days());
-        (stem.contains(NO_AVX2) == avx2, stem.replace(NO_AVX2, "") != "eu07", day, stem.len(), stem)
+        let day = stem
+            .split('_')
+            .find_map(crate::date::Date::parse)
+            .map_or(0, |day| -day.days());
+        (
+            stem.contains(NO_AVX2) == avx2,
+            stem.replace(NO_AVX2, "") != "eu07",
+            day,
+            stem.len(),
+            stem,
+        )
     });
     programs.into_iter().map(|(path, _)| path).collect()
 }
@@ -76,8 +93,16 @@ struct Portable {
 
 /// Reads the head of a program for Windows. `None` when it isn't one.
 fn read_portable(bytes: &[u8]) -> Option<Portable> {
-    let u16_at = |at: usize| Some(u16::from_le_bytes(bytes.get(at..at.checked_add(2)?)?.try_into().ok()?));
-    let u32_at = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at.checked_add(4)?)?.try_into().ok()?));
+    let u16_at = |at: usize| {
+        Some(u16::from_le_bytes(
+            bytes.get(at..at.checked_add(2)?)?.try_into().ok()?,
+        ))
+    };
+    let u32_at = |at: usize| {
+        Some(u32::from_le_bytes(
+            bytes.get(at..at.checked_add(4)?)?.try_into().ok()?,
+        ))
+    };
     if bytes.get(..2)? != b"MZ" {
         return None;
     }
@@ -90,7 +115,10 @@ fn read_portable(bytes: &[u8]) -> Option<Portable> {
     let optional = head + 24;
     let table = optional + usize::from(u16_at(head + 20)?);
     let wide = u16_at(optional)? == 0x20b;
-    let mut portable = Portable { x64: machine == 0x8664, imports: Vec::new() };
+    let mut portable = Portable {
+        x64: machine == 0x8664,
+        imports: Vec::new(),
+    };
     let directory = optional + if wide { 112 } else { 96 } + 8;
     // an address in memory as a place in the file
     let place = |address: u32| {
@@ -110,15 +138,23 @@ fn read_portable(bytes: &[u8]) -> Option<Portable> {
             break;
         };
         let name = bytes.get(name..)?.iter().take(260).take_while(|byte| **byte != 0);
-        portable.imports.push(name.map(|byte| char::from(byte.to_ascii_lowercase())).collect());
+        portable
+            .imports
+            .push(name.map(|byte| char::from(byte.to_ascii_lowercase())).collect());
         entry += 20;
     }
     Some(portable)
 }
 
 /// The libraries of the Visual C++ runtime, which the installer of Microsoft brings.
-const RUNTIME: [&str; 6] =
-    ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll", "concrt140.dll", "ucrtbase.dll"];
+const RUNTIME: [&str; 6] = [
+    "msvcp140.dll",
+    "msvcp140_1.dll",
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+    "concrt140.dll",
+    "ucrtbase.dll",
+];
 
 /// Why this computer can't start a program, as far as it can be told without starting it. Nothing when all looks well.
 pub fn preflight(program: &Path) -> Vec<Message> {
@@ -127,7 +163,11 @@ pub fn preflight(program: &Path) -> Vec<Message> {
     if let Err(error) = read {
         return vec![say!("error.io", path = program.display(), reason = error)];
     }
-    let name = program.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let name = program
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
     let mut problems = Vec::new();
     match read_portable(&bytes) {
         Some(portable) if cfg!(windows) => {
@@ -143,7 +183,9 @@ pub fn preflight(program: &Path) -> Vec<Message> {
                 .filter(|library| RUNTIME.contains(library))
                 .filter(|library| {
                     !folder.join(library).is_file()
-                        && system.as_ref().is_some_and(|system| !system.join(library).is_file())
+                        && system
+                            .as_ref()
+                            .is_some_and(|system| !system.join(library).is_file())
                 })
                 .collect();
             if !missing.is_empty() {
@@ -195,7 +237,10 @@ mod tests {
 
     fn names(root: &Path, windows: bool, avx2: bool) -> Vec<String> {
         let programs = ordered(root, windows, avx2);
-        programs.iter().map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect()
+        programs
+            .iter()
+            .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
     }
 
     #[test]

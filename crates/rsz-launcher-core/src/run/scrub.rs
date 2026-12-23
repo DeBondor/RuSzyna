@@ -43,7 +43,10 @@ impl Scrubber {
         let variable = |name: &&str| std::env::var(name).ok();
         let homes = ["USERPROFILE", "HOME"].iter().filter_map(variable);
         let users = ["USERNAME", "USER", "LOGNAME"].iter().filter_map(variable);
-        let hosts = ["COMPUTERNAME", "HOSTNAME"].iter().filter_map(variable).chain(sysinfo::System::host_name());
+        let hosts = ["COMPUTERNAME", "HOSTNAME"]
+            .iter()
+            .filter_map(variable)
+            .chain(sysinfo::System::host_name());
         Self::new(homes, users, hosts)
     }
 
@@ -53,21 +56,39 @@ impl Scrubber {
         users: impl IntoIterator<Item = String>,
         hosts: impl IntoIterator<Item = String>,
     ) -> Self {
-        let homes: Vec<Vec<char>> =
-            homes.into_iter().map(|home| home.trim_end_matches(['/', '\\']).chars().map(simple).collect()).collect();
+        let homes: Vec<Vec<char>> = homes
+            .into_iter()
+            .map(|home| home.trim_end_matches(['/', '\\']).chars().map(simple).collect())
+            .collect();
         // the folder may be called otherwise than the user
-        let of_homes = homes.iter().filter_map(|home| home.rsplit(|letter| *letter == '/').next().map(<[char]>::to_vec));
+        let of_homes = homes
+            .iter()
+            .filter_map(|home| home.rsplit(|letter| *letter == '/').next().map(<[char]>::to_vec));
         let names = |names: Vec<Vec<char>>| {
-            let mut names: Vec<Vec<char>> = names.into_iter().filter(|name| name.len() >= SHORTEST_NAME).collect();
+            let mut names: Vec<Vec<char>> = names
+                .into_iter()
+                .filter(|name| name.len() >= SHORTEST_NAME)
+                .collect();
             names.sort_by(|one, other| other.len().cmp(&one.len()).then(one.cmp(other)));
             names.dedup();
             names
         };
-        let read = |all: Vec<String>| all.iter().map(|name| name.trim().chars().map(simple).collect()).collect();
+        let read = |all: Vec<String>| {
+            all.iter()
+                .map(|name| name.trim().chars().map(simple).collect())
+                .collect()
+        };
         let mut users: Vec<Vec<char>> = read(users.into_iter().collect());
         users.extend(of_homes);
-        users.retain(|name| !NOBODY.contains(&name.iter().collect::<String>().as_str()) && !name.iter().eq("root".chars().collect::<Vec<_>>().iter()));
-        Self { homes: names(homes), users: names(users), hosts: names(read(hosts.into_iter().collect())) }
+        users.retain(|name| {
+            !NOBODY.contains(&name.iter().collect::<String>().as_str())
+                && !name.iter().eq("root".chars().collect::<Vec<_>>().iter())
+        });
+        Self {
+            homes: names(homes),
+            users: names(users),
+            hosts: names(read(hosts.into_iter().collect())),
+        }
     }
 
     /// Another name to take out, as that of the player's profile.
@@ -82,7 +103,9 @@ impl Scrubber {
 
     /// The text without personal data.
     pub fn clean(&self, text: &str) -> String {
-        text.split_inclusive('\n').map(|line| self.clean_line(line)).collect()
+        text.split_inclusive('\n')
+            .map(|line| self.clean_line(line))
+            .collect()
     }
 
     fn clean_line(&self, line: &str) -> String {
@@ -122,8 +145,12 @@ impl Scrubber {
             for (names, mark) in [(&self.users, USER), (&self.hosts, HOST)] {
                 let same = |name: &&Vec<char>| {
                     let found = letters.get(at..at + name.len());
-                    found.is_some_and(|found| found.iter().map(|letter| simple(*letter)).eq(name.iter().copied()))
-                        && !is_word(letters.get(at + name.len()))
+                    found.is_some_and(|found| {
+                        found
+                            .iter()
+                            .map(|letter| simple(*letter))
+                            .eq(name.iter().copied())
+                    }) && !is_word(letters.get(at + name.len()))
                 };
                 if let Some(name) = names.iter().find(same) {
                     return Some((name.len(), mark));
@@ -158,26 +185,39 @@ fn ends_with(letters: &[char], word: &str) -> bool {
     let Some(from) = letters.len().checked_sub(count) else {
         return false;
     };
-    letters.get(from..).is_some_and(|end| end.iter().map(|letter| simple(*letter)).eq(word.chars()))
+    letters
+        .get(from..)
+        .is_some_and(|end| end.iter().map(|letter| simple(*letter)).eq(word.chars()))
 }
 
 fn user_of_folder(letters: &[char], at: usize) -> Option<usize> {
     let mut before = letters.get(..at)?;
     let first = letters.get(at).filter(|letter| simple(**letter) != '/')?;
-    let slashes = before.iter().rev().take_while(|letter| simple(**letter) == '/').count();
+    let slashes = before
+        .iter()
+        .rev()
+        .take_while(|letter| simple(**letter) == '/')
+        .count();
     if slashes == 0 || first.is_whitespace() {
         return None;
     }
     before = before.get(..at - slashes)?;
-    if !ends_with(before, "/users") && !ends_with(before, "/home") && !ends_with(before, "documents and settings") {
+    if !ends_with(before, "/users")
+        && !ends_with(before, "/home")
+        && !ends_with(before, "documents and settings")
+    {
         return None;
     }
     let rest = letters.get(at..)?;
-    let ends = |letter: &char| simple(*letter) == '/' || matches!(letter, '"' | '\'' | '<' | '>' | '|' | ':' | '\n' | '\r');
+    let ends = |letter: &char| {
+        simple(*letter) == '/' || matches!(letter, '"' | '\'' | '<' | '>' | '|' | ':' | '\n' | '\r')
+    };
     let mut length = rest.iter().position(ends).unwrap_or(rest.len());
     if !rest.get(length).is_some_and(|letter| simple(*letter) == '/') {
         // nothing below the folder: a name with a space can't be told from the words behind it
-        let word = rest.iter().position(|letter| letter.is_whitespace() || ends(letter));
+        let word = rest
+            .iter()
+            .position(|letter| letter.is_whitespace() || ends(letter));
         length = word.unwrap_or(rest.len());
     }
     let name: String = rest.get(..length)?.iter().map(|letter| simple(*letter)).collect();
@@ -186,15 +226,26 @@ fn user_of_folder(letters: &[char], at: usize) -> Option<usize> {
 
 fn mail(letters: &[char], from: usize) -> Option<usize> {
     let rest = letters.get(from..)?;
-    let of_name = |letter: &char| letter.is_ascii_alphanumeric() || matches!(letter, '.' | '_' | '%' | '+' | '-');
+    let of_name =
+        |letter: &char| letter.is_ascii_alphanumeric() || matches!(letter, '.' | '_' | '%' | '+' | '-');
     let name = rest.iter().take(64).take_while(|letter| of_name(letter)).count();
     if name == 0 || rest.get(name) != Some(&'@') {
         return None;
     }
     let of_place = |letter: &char| letter.is_ascii_alphanumeric() || matches!(letter, '.' | '-');
-    let place: Vec<char> = rest.get(name + 1..)?.iter().copied().take(255).take_while(of_place).collect();
+    let place: Vec<char> = rest
+        .get(name + 1..)?
+        .iter()
+        .copied()
+        .take(255)
+        .take_while(of_place)
+        .collect();
     // a point at the end belongs to the sentence
-    let place: String = place.into_iter().collect::<String>().trim_end_matches(['.', '-']).to_owned();
+    let place: String = place
+        .into_iter()
+        .collect::<String>()
+        .trim_end_matches(['.', '-'])
+        .to_owned();
     let (_, last) = place.rsplit_once('.')?;
     let is_place = last.len() >= 2 && last.chars().all(|letter| letter.is_ascii_alphabetic());
     is_place.then_some(name + 1 + place.len())
@@ -204,11 +255,16 @@ fn mail(letters: &[char], from: usize) -> Option<usize> {
 /// of a driver mostly isn't.
 fn address(letters: &[char], from: usize) -> Option<usize> {
     let rest = letters.get(from..)?;
-    let text: String = rest.iter().take(16).take_while(|letter| letter.is_ascii_digit() || **letter == '.').collect();
+    let text: String = rest
+        .iter()
+        .take(16)
+        .take_while(|letter| letter.is_ascii_digit() || **letter == '.')
+        .collect();
     let text = text.trim_end_matches('.');
     let parts: Vec<&str> = text.split('.').collect();
     let before = from.checked_sub(1).and_then(|before| letters.get(before));
-    let is_address = parts.len() == 4 && parts.iter().all(|part| part.parse::<u8>().is_ok()) && before != Some(&'.');
+    let is_address =
+        parts.len() == 4 && parts.iter().all(|part| part.parse::<u8>().is_ok()) && before != Some(&'.');
     let harmless = text.starts_with("127.") || text.starts_with("0.") || text == "255.255.255.255";
     (is_address && !harmless && !is_word(rest.get(text.len()))).then_some(text.len())
 }
@@ -219,7 +275,10 @@ fn invitation(letters: &[char], at: usize) -> Option<usize> {
         return None;
     }
     let rest = letters.get(at..)?;
-    let length = rest.iter().take_while(|letter| !letter.is_whitespace() && !matches!(letter, '"' | '\'' | '<' | '>')).count();
+    let length = rest
+        .iter()
+        .take_while(|letter| !letter.is_whitespace() && !matches!(letter, '"' | '\'' | '<' | '>'))
+        .count();
     (length > 0).then_some(length)
 }
 
@@ -237,25 +296,46 @@ mod tests {
         let cases = [
             (r"C:\Users\Jan Kowalski\AppData\x.log", r"%HOME%\AppData\x.log"),
             (r"c:/users/jan kowalski/x", "%HOME%/x"),
-            (r#"{"path":"C:\\Users\\Jan Kowalski\\x"}"#, r#"{"path":"%HOME%\\x"}"#),
-            (r"D:\Users\Somebody Else\x and more", r"D:\Users\<user>\x and more"),
+            (
+                r#"{"path":"C:\\Users\\Jan Kowalski\\x"}"#,
+                r#"{"path":"%HOME%\\x"}"#,
+            ),
+            (
+                r"D:\Users\Somebody Else\x and more",
+                r"D:\Users\<user>\x and more",
+            ),
             (r"C:\Users\other", r"C:\Users\<user>"),
             ("at /home/anna/build/a.rs:7", "at /home/<user>/build/a.rs:7"),
             (r"C:\Users\Public\Documents", r"C:\Users\Public\Documents"),
-            ("JanK logged in, jankowski didn't", "<user> logged in, jankowski didn't"),
+            (
+                "JanK logged in, jankowski didn't",
+                "<user> logged in, jankowski didn't",
+            ),
             ("Jan Kowalski wrote", "<user> wrote"),
             ("on dom-pc: ok", "on <host>: ok"),
             ("write to jan.k+x@example.com.", "write to <email>."),
-            ("a@b is no mail, nor is EP07@200", "a@b is no mail, nor is EP07@200"),
+            (
+                "a@b is no mail, nor is EP07@200",
+                "a@b is no mail, nor is EP07@200",
+            ),
             ("from 192.168.1.20:7000", "from <address>:7000"),
-            ("localhost 127.0.0.1, driver 32.0.15.8157", "localhost 127.0.0.1, driver 32.0.15.8157"),
+            (
+                "localhost 127.0.0.1, driver 32.0.15.8157",
+                "localhost 127.0.0.1, driver 32.0.15.8157",
+            ),
             ("open ruszyna://ABCD-1234?x=1 now", "open ruszyna://<code> now"),
-            ("dynamic/pkp/ep07_v1/303e.fiz: line 7", "dynamic/pkp/ep07_v1/303e.fiz: line 7"),
+            (
+                "dynamic/pkp/ep07_v1/303e.fiz: line 7",
+                "dynamic/pkp/ep07_v1/303e.fiz: line 7",
+            ),
         ];
         for (text, clean) in cases {
             assert_eq!(scrubber().clean(text), clean, "{text}");
         }
-        assert_eq!(scrubber().also("Maszynista_7").clean("maszynista_7 joined\nx"), "<user> joined\nx");
+        assert_eq!(
+            scrubber().also("Maszynista_7").clean("maszynista_7 joined\nx"),
+            "<user> joined\nx"
+        );
     }
 
     #[test]

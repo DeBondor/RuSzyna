@@ -32,7 +32,13 @@ pub struct LogFile {
 impl LogFile {
     /// Begins a log in the folder of logs.
     pub fn begin(logs: &UserDir) -> Result<Self> {
-        let name = |number: usize| if number == 0 { LOG.to_owned() } else { format!("game.{number}.log") };
+        let name = |number: usize| {
+            if number == 0 {
+                LOG.to_owned()
+            } else {
+                format!("game.{number}.log")
+            }
+        };
         for number in (0..KEPT).rev() {
             if logs.exists(&name(number)) {
                 let (from, to) = (logs.disk_path(&name(number))?, logs.disk_path(&name(number + 1))?);
@@ -40,7 +46,10 @@ impl LogFile {
                 let _ = std::fs::rename(from, to);
             }
         }
-        Ok(Self { file: logs.append(LOG)?, left: MOST })
+        Ok(Self {
+            file: logs.append(LOG)?,
+            left: MOST,
+        })
     }
 }
 
@@ -53,7 +62,8 @@ impl Write for LogFile {
         self.file.write_all(bytes)?;
         self.left = self.left.saturating_sub(bytes.len() as u64);
         if self.left == 0 {
-            self.file.write_all(b"\nThe log is full. Nothing more is written.\n")?;
+            self.file
+                .write_all(b"\nThe log is full. Nothing more is written.\n")?;
         }
         Ok(bytes.len())
     }
@@ -89,22 +99,35 @@ fn read_end(path: &Path) -> Option<(u64, Vec<String>)> {
     let mut lines: Vec<&str> = text.lines().skip(usize::from(from > 0)).collect();
     let excess = lines.len().saturating_sub(LINES);
     lines.drain(..excess);
-    Some((data.modified().map(crate::date::seconds).unwrap_or(0), lines.iter().map(|line| scrubber.clean(line)).collect()))
+    Some((
+        data.modified().map(crate::date::seconds).unwrap_or(0),
+        lines.iter().map(|line| scrubber.clean(line)).collect(),
+    ))
 }
 
 /// The log of the last run of RuSzyna.
 pub fn last_log(logs: &UserDir) -> Option<LastLog> {
     let (at, lines) = read_end(&logs.disk_path(LOG).ok()?)?;
     // as the usual writers of logs in Rust mark them
-    let is_error = |line: &&String| line.split_whitespace().take(3).any(|word| word == "ERROR") || line.contains("panicked at");
-    Some(LastLog { at, errors: lines.iter().filter(is_error).cloned().collect(), lines })
+    let is_error = |line: &&String| {
+        line.split_whitespace().take(3).any(|word| word == "ERROR") || line.contains("panicked at")
+    };
+    Some(LastLog {
+        at,
+        errors: lines.iter().filter(is_error).cloned().collect(),
+        lines,
+    })
 }
 
 /// The log of the last run of the original, which writes its errors into a file of their own.
 pub fn last_classic_log(game: &Path) -> Option<LastLog> {
     let (at, lines) = read_end(&game.join("log.txt"))?;
     let errors = read_end(&game.join("errors.txt")).filter(|(written, _)| written.abs_diff(at) < 24 * 3600);
-    Some(LastLog { at, lines, errors: errors.map(|(_, lines)| lines).unwrap_or_default() })
+    Some(LastLog {
+        at,
+        lines,
+        errors: errors.map(|(_, lines)| lines).unwrap_or_default(),
+    })
 }
 
 #[cfg(test)]
@@ -118,12 +141,19 @@ mod tests {
         assert_eq!(last_log(&logs), None);
         for run in 0..KEPT + 3 {
             let mut log = LogFile::begin(&logs).unwrap();
-            writeln!(log, "2026-12-22T10:00:00Z ERROR run {run}\nno ERRORS here to speak of").unwrap();
+            writeln!(
+                log,
+                "2026-12-22T10:00:00Z ERROR run {run}\nno ERRORS here to speak of"
+            )
+            .unwrap();
         }
         assert_eq!(logs.list("").unwrap().len(), KEPT + 1);
         let last = last_log(&logs).unwrap();
         assert_eq!(last.lines.len(), 2);
-        assert_eq!(last.errors, [format!("2026-12-22T10:00:00Z ERROR run {}", KEPT + 2)]);
+        assert_eq!(
+            last.errors,
+            [format!("2026-12-22T10:00:00Z ERROR run {}", KEPT + 2)]
+        );
     }
 
     #[test]
@@ -136,16 +166,26 @@ mod tests {
             log.write_all(b"12345678").unwrap();
         }
         let last = last_log(&logs).unwrap();
-        assert_eq!(last.lines, ["1234567812345678", "The log is full. Nothing more is written."]);
+        assert_eq!(
+            last.lines,
+            ["1234567812345678", "The log is full. Nothing more is written."]
+        );
     }
 
     #[test]
     fn the_log_of_the_original() {
         let folder = tempfile::tempdir().unwrap();
         assert_eq!(last_classic_log(folder.path()), None);
-        std::fs::write(folder.path().join("log.txt"), rsz_text::encode_1250("Wczytywanie\r\nGotowe, żółw\r\n")).unwrap();
+        std::fs::write(
+            folder.path().join("log.txt"),
+            rsz_text::encode_1250("Wczytywanie\r\nGotowe, żółw\r\n"),
+        )
+        .unwrap();
         std::fs::write(folder.path().join("errors.txt"), "Bad file: x.t3d\n").unwrap();
         let last = last_classic_log(folder.path()).unwrap();
-        assert_eq!((last.lines[1].as_str(), last.errors[0].as_str()), ("Gotowe, żółw", "Bad file: x.t3d"));
+        assert_eq!(
+            (last.lines[1].as_str(), last.errors[0].as_str()),
+            ("Gotowe, żółw", "Bad file: x.t3d")
+        );
     }
 }

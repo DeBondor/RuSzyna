@@ -125,7 +125,10 @@ impl Findings {
     }
 
     fn notice(&mut self, notice: Notice, repair: Option<Repair>) {
-        let repair = repair.map(|repair| RepairOffer { text: repair.message(), repair });
+        let repair = repair.map(|repair| RepairOffer {
+            text: repair.message(),
+            repair,
+        });
         self.0.push(Finding { notice, repair });
     }
 }
@@ -165,15 +168,32 @@ pub fn diagnose(subject: &Subject<'_>) -> Result<Diagnosis> {
     let crashed = DriverGuard::known(&logs)?;
     if !crashed.is_empty() {
         let names = crashed.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
-        found.add(Level::Warning, say!("diagnosis.driver_crashes", names = names), Some(Repair::ForgetDriverCrashes));
+        found.add(
+            Level::Warning,
+            say!("diagnosis.driver_crashes", names = names),
+            Some(Repair::ForgetDriverCrashes),
+        );
     }
     let damaged = damaged_files(subject.folders);
     if !damaged.is_empty() {
-        let names = damaged.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>().join(", ");
-        found.add(Level::Note, say!("diagnosis.damaged", files = names), Some(Repair::RemoveDamaged));
+        let names = damaged
+            .iter()
+            .map(|(_, name)| name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        found.add(
+            Level::Note,
+            say!("diagnosis.damaged", files = names),
+            Some(Repair::RemoveDamaged),
+        );
     }
-    found.0.sort_by_key(|finding| std::cmp::Reverse(finding.notice.level));
-    Ok(Diagnosis { findings: found.0, crash })
+    found
+        .0
+        .sort_by_key(|finding| std::cmp::Reverse(finding.notice.level));
+    Ok(Diagnosis {
+        findings: found.0,
+        crash,
+    })
 }
 
 fn look_at_game(game: &Path, subject: &Subject<'_>, found: &mut Findings) -> Result<()> {
@@ -181,7 +201,11 @@ fn look_at_game(game: &Path, subject: &Subject<'_>, found: &mut Findings) -> Res
         found.notice(notice, None);
     }
     if subject.folders.apart_from(game).is_err() {
-        found.add(Level::Fault, say!("diagnosis.folders_in_game", path = game.display()), None);
+        found.add(
+            Level::Fault,
+            say!("diagnosis.folders_in_game", path = game.display()),
+            None,
+        );
     }
     let classic = Classic::new(game, &subject.folders.classic()?)?;
     let programs = classic.programs();
@@ -193,10 +217,16 @@ fn look_at_game(game: &Path, subject: &Subject<'_>, found: &mut Findings) -> Res
     let undo = Some(Repair::UndoClassic);
     match classic.applied() {
         Err(failure) => found.add(Level::Fault, failure.message, None),
-        Ok(Some(applied)) if !applied.finished => found.add(Level::Fault, say!("diagnosis.classic_unfinished"), undo),
+        Ok(Some(applied)) if !applied.finished => {
+            found.add(Level::Fault, say!("diagnosis.classic_unfinished"), undo)
+        }
         Ok(Some(applied)) => {
             let at = crate::date::stamp(applied.at);
-            found.add(Level::Note, say!("diagnosis.classic_applied", count = applied.files, at = at), undo);
+            found.add(
+                Level::Note,
+                say!("diagnosis.classic_applied", count = applied.files, at = at),
+                undo,
+            );
         }
         // the scenario of a game which was closed together with the launcher
         Ok(None) if classic.is_changed() => found.add(Level::Note, say!("diagnosis.classic_scenario"), undo),
@@ -216,8 +246,14 @@ fn look_at_room(folders: &Folders, found: &mut Findings) {
 
 fn room(free: u64, path: &str) -> Option<(Level, Message)> {
     match free {
-        0..NO_ROOM => Some((Level::Fault, say!("diagnosis.no_room", path = path, free = size(free)))),
-        NO_ROOM..LITTLE_ROOM => Some((Level::Warning, say!("diagnosis.little_room", path = path, free = size(free)))),
+        0..NO_ROOM => Some((
+            Level::Fault,
+            say!("diagnosis.no_room", path = path, free = size(free)),
+        )),
+        NO_ROOM..LITTLE_ROOM => Some((
+            Level::Warning,
+            say!("diagnosis.little_room", path = path, free = size(free)),
+        )),
         _ => None,
     }
 }
@@ -226,7 +262,9 @@ fn look_at_addons(store: &Store, found: &mut Findings) -> Result<()> {
     for problem in store.problems() {
         let message = problem.message().into();
         match problem {
-            Problem::Disabled { id, .. } => found.add(Level::Warning, message, Some(Repair::EnableAddon { id })),
+            Problem::Disabled { id, .. } => {
+                found.add(Level::Warning, message, Some(Repair::EnableAddon { id }))
+            }
             Problem::FolderMissing { addon } => {
                 found.add(Level::Fault, message, Some(Repair::UninstallAddon { id: addon }));
             }
@@ -247,8 +285,12 @@ fn look_at_addons(store: &Store, found: &mut Findings) -> Result<()> {
 
 /// Every damaged file which was put aside, with its folder.
 fn damaged_files(folders: &Folders) -> Vec<(UserDir, String)> {
-    let more = [folders.profile(), folders.logs(), folders.trains()].into_iter().flatten();
-    let dirs = [folders.settings.clone(), folders.data.clone()].into_iter().chain(more);
+    let more = [folders.profile(), folders.logs(), folders.trains()]
+        .into_iter()
+        .flatten();
+    let dirs = [folders.settings.clone(), folders.data.clone()]
+        .into_iter()
+        .chain(more);
     dirs.flat_map(|dir| {
         let entries = dir.list("").unwrap_or_default().into_iter();
         let names = entries.filter(|entry| !entry.is_folder && entry.name.ends_with(".damaged"));
@@ -278,9 +320,10 @@ pub fn repair_files(repair: &Repair, folders: &Folders) -> Result<()> {
             }
             Ok(())
         }
-        Repair::EnableAddon { .. } | Repair::DisableAddon { .. } | Repair::UninstallAddon { .. } | Repair::UndoClassic => {
-            Err(say!("error.bad_request", reason = "a repair for somebody else").into())
-        }
+        Repair::EnableAddon { .. }
+        | Repair::DisableAddon { .. }
+        | Repair::UninstallAddon { .. }
+        | Repair::UndoClassic => Err(say!("error.bad_request", reason = "a repair for somebody else").into()),
     }
 }
 

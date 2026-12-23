@@ -68,7 +68,11 @@ pub fn chosen(path: &Path) -> Option<Found> {
     for _ in 0..4 {
         if let Some(root) = root_near(near) {
             let check = check(&root);
-            return Some(Found { root, source: Source::Chosen, check });
+            return Some(Found {
+                root,
+                source: Source::Chosen,
+                check,
+            });
         }
         near = near.parent()?;
     }
@@ -86,7 +90,11 @@ fn root_near(folder: &Path) -> Option<PathBuf> {
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .map(|entry| entry.path())
         .find(|path| {
-            let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase();
             (name.contains("maszyna") || name.contains("eu07")) && check::looks_right(path)
         })
 }
@@ -132,7 +140,8 @@ pub(crate) mod tests {
         let text = format!("\"libraryfolders\" {{ \"1\" {{ \"path\" \"{library}\" }} }}");
         fs::write(at("steam/steamapps/libraryfolders.vdf"), text).unwrap();
         installation(&at("library/steamapps/common/MaSzyna"));
-        let manifest = "\"AppState\" { \"appid\" \"1033030\" \"installdir\" \"MaSzyna\" \"buildid\" \"27562087\" }";
+        let manifest =
+            "\"AppState\" { \"appid\" \"1033030\" \"installdir\" \"MaSzyna\" \"buildid\" \"27562087\" }";
         fs::write(at("library/steamapps/appmanifest_1033030.acf"), manifest).unwrap();
         // one unpacked by hand, into a folder in a folder
         installation(&at("games/MaSzyna 26.12/maszyna"));
@@ -148,13 +157,24 @@ pub(crate) mod tests {
             steam: vec![at("steam"), at("nothing")],
             epic: vec![at("manifests")],
             gog: vec![],
-            folders: vec![at("games/MaSzyna 26.12"), at("library/steamapps/common/MaSzyna"), at("steam")],
+            folders: vec![
+                at("games/MaSzyna 26.12"),
+                at("library/steamapps/common/MaSzyna"),
+                at("steam"),
+            ],
         };
         let found = find(&places);
-        let summary: Vec<_> = found.iter().map(|found| (found.source, found.check.is_usable())).collect();
+        let summary: Vec<_> = found
+            .iter()
+            .map(|found| (found.source, found.check.is_usable()))
+            .collect();
         assert_eq!(
             summary,
-            [(Source::Steam, true), (Source::Folder, true), (Source::Epic, false)],
+            [
+                (Source::Steam, true),
+                (Source::Folder, true),
+                (Source::Epic, false)
+            ],
             "{found:#?}"
         );
         assert_eq!(found[0].check.version.steam_build.as_deref(), Some("27562087"));
@@ -168,7 +188,10 @@ pub(crate) mod tests {
         installation(&root);
         for path in ["", "scenery/test.scn", "dynamic/pkp"] {
             let found = chosen(&root.join(path)).unwrap();
-            assert_eq!((found.root.as_path(), found.source), (root.as_path(), Source::Chosen));
+            assert_eq!(
+                (found.root.as_path(), found.source),
+                (root.as_path(), Source::Chosen)
+            );
         }
         assert_eq!(chosen(folder.path()).unwrap().root, root);
         assert!(chosen(&std::env::temp_dir().join("no such folder at all")).is_none());
@@ -182,11 +205,18 @@ pub(crate) mod tests {
         };
         let start = std::time::Instant::now();
         let found = find(&Places::of_this_computer());
-        println!("looked everywhere in {:.0} ms", start.elapsed().as_secs_f64() * 1000.0);
+        println!(
+            "looked everywhere in {:.0} ms",
+            start.elapsed().as_secs_f64() * 1000.0
+        );
         for one in &found {
             println!("{:?} {} {:?}", one.source, one.root.display(), one.check);
         }
-        assert!(found.iter().any(|found| real(&found.root) == real(Path::new(&root))));
+        assert!(
+            found
+                .iter()
+                .any(|found| real(&found.root) == real(Path::new(&root)))
+        );
         assert!(found[0].check.is_usable());
     }
 }

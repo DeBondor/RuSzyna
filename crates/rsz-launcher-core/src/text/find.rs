@@ -4,7 +4,11 @@
 pub(super) const TEXTS: super::Table = &[
     ("plain", "{text}", "{text}"),
     ("error.io", "{path}: {reason}", "{path}: {reason}"),
-    ("error.files", "A file can't be used: {reason}", "Nie można użyć pliku: {reason}"),
+    (
+        "error.files",
+        "A file can't be used: {reason}",
+        "Nie można użyć pliku: {reason}",
+    ),
     (
         "error.no_game",
         "No installation of MaSzyna is chosen yet. RuSzyna needs its sceneries and vehicles.",
@@ -40,13 +44,21 @@ pub(super) const TEXTS: super::Table = &[
         "{file} is damaged: {reason}. It was put aside as {aside}, and a new one was begun.",
         "Plik {file} jest uszkodzony: {reason}. Odłożono go jako {aside} i zaczęto nowy.",
     ),
-    ("error.bad_file", "{file} can't be used: {reason}", "Nie można użyć pliku {file}: {reason}"),
+    (
+        "error.bad_file",
+        "{file} can't be used: {reason}",
+        "Nie można użyć pliku {file}: {reason}",
+    ),
     (
         "find.not_a_game",
         "There is no MaSzyna in {path}. Choose the folder which has the folders \"scenery\" and \"dynamic\" in it.",
         "W {path} nie ma MaSzyny. Wybierz folder, w którym są foldery „scenery” i „dynamic”.",
     ),
-    ("find.no_folder", "The folder {path} isn't there.", "Nie ma folderu {path}."),
+    (
+        "find.no_folder",
+        "The folder {path} isn't there.",
+        "Nie ma folderu {path}.",
+    ),
     (
         "find.missing_folder",
         "The folder \"{folder}\" is missing or empty. The installation isn't whole: in Steam, use \"Verify integrity of game files\".",

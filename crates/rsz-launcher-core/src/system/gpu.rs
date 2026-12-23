@@ -56,8 +56,15 @@ pub(super) fn driver_page(vendor: u32) -> Option<&'static str> {
 
 fn is_software(name: &str) -> bool {
     let name = name.to_lowercase();
-    let names =
-        ["llvmpipe", "softpipe", "swiftshader", "gdi generic", "software rasterizer", "basic render driver", "basic display"];
+    let names = [
+        "llvmpipe",
+        "softpipe",
+        "swiftshader",
+        "gdi generic",
+        "software rasterizer",
+        "basic render driver",
+        "basic display",
+    ];
     names.iter().any(|known| name.contains(known))
 }
 
@@ -92,7 +99,9 @@ fn classify_intel(words: &[&str]) -> CardKind {
         if model.starts_with("b3") {
             return CardKind::Integrated;
         }
-        if first.is_some_and(|letter| letter.is_ascii_alphabetic()) && second.is_some_and(|digit| digit.is_ascii_digit()) {
+        if first.is_some_and(|letter| letter.is_ascii_alphabetic())
+            && second.is_some_and(|digit| digit.is_ascii_digit())
+        {
             return CardKind::Discrete;
         }
     }
@@ -104,16 +113,26 @@ fn classify_amd(words: &[&str]) -> CardKind {
     // Raven Ridge and Picasso: "Radeon RX Vega 11 Graphics". The cards have no "Graphics" ("Radeon RX Vega 56"), and the
     // chip of Kaby Lake G with its own memory has a letter ("Radeon RX Vega M GH Graphics")
     let is_number = |word: &str| word.bytes().all(|digit| digit.is_ascii_digit());
-    let vega = words.windows(3).any(|three| matches!(three, ["rx", "vega", number] if is_number(number)));
+    let vega = words
+        .windows(3)
+        .any(|three| matches!(three, ["rx", "vega", number] if is_number(number)));
     if is_graphics && vega {
         return CardKind::Integrated;
     }
     let of_a_card = |word: &&str| ["rx", "firepro", "instinct"].contains(word);
-    if words.iter().any(of_a_card) || words.windows(2).any(|two| two == ["radeon", "pro"] || two == ["radeon", "vii"]) {
+    if words.iter().any(of_a_card)
+        || words
+            .windows(2)
+            .any(|two| two == ["radeon", "pro"] || two == ["radeon", "vii"])
+    {
         return CardKind::Discrete;
     }
     // both cards and parts of processors were called Radeon HD or R7
-    if is_graphics { CardKind::Integrated } else { CardKind::Unknown }
+    if is_graphics {
+        CardKind::Integrated
+    } else {
+        CardKind::Unknown
+    }
 }
 
 #[cfg(test)]
@@ -155,7 +174,11 @@ mod tests {
             (AMD, "AMD Radeon(TM) R7 Graphics", Integrated),
             (AMD, "AMD Radeon(TM) RX Vega 11 Graphics", Integrated),
             (AMD, "AMD Radeon(TM) RX Vega 10 Graphics", Integrated),
-            (AMD, "AMD Radeon Graphics (radeonsi, renoir, LLVM 15.0.7, DRM 3.49)", Integrated),
+            (
+                AMD,
+                "AMD Radeon Graphics (radeonsi, renoir, LLVM 15.0.7, DRM 3.49)",
+                Integrated,
+            ),
             (AMD, "Radeon RX Vega", Discrete),
             (AMD, "AMD Radeon RX Vega 56", Discrete),
             (AMD, "Radeon RX Vega M GH Graphics", Discrete),

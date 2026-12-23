@@ -84,9 +84,13 @@ pub fn check(root: &Path) -> Check {
         say_so(Level::Warning, say!("find.no_weights"));
     }
     let sceneries = std::fs::read_dir(root.join("scenery")).map_or(0, |entries| {
-        let names = entries.flatten().map(|entry| entry.file_name().to_string_lossy().to_lowercase());
+        let names = entries
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().to_lowercase());
         // those with a dollar are copies a launcher made
-        names.filter(|name| name.ends_with(".scn") && !name.starts_with('$')).count()
+        names
+            .filter(|name| name.ends_with(".scn") && !name.starts_with('$'))
+            .count()
     });
     if sceneries == 0 && root.join("scenery").is_dir() {
         say_so(Level::Fault, say!("find.no_sceneries"));
@@ -98,7 +102,9 @@ pub fn check(root: &Path) -> Check {
     check.sceneries = sceneries;
     check.has_program = !programs.is_empty();
     check.version = version(root, &programs);
-    check.findings.sort_by_key(|finding| std::cmp::Reverse(finding.level));
+    check
+        .findings
+        .sort_by_key(|finding| std::cmp::Reverse(finding.level));
     check
 }
 
@@ -109,14 +115,21 @@ fn has_something(folder: &Path) -> bool {
 fn version(root: &Path, programs: &[std::path::PathBuf]) -> Version {
     let mut version = Version::default();
     for program in programs {
-        let name = program.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let name = program
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         let (built, commit) = from_program_name(&name);
         if built > version.built {
             version.built = built;
             version.commit = commit;
         }
     }
-    let library = root.parent().filter(|common| common.ends_with("common")).and_then(Path::parent);
+    let library = root
+        .parent()
+        .filter(|common| common.ends_with("common"))
+        .and_then(Path::parent);
     version.steam_build = library.and_then(|library| {
         let manifest = read(&library.join(format!("appmanifest_{STEAM_APP}.acf")))?;
         let build = Vdf::parse(&manifest).get("AppState")?.text("buildid")?.to_owned();
@@ -143,7 +156,11 @@ mod tests {
     use crate::find::tests::installation;
 
     fn keys(check: &Check) -> Vec<&str> {
-        check.findings.iter().map(|finding| finding.message.key.as_str()).collect()
+        check
+            .findings
+            .iter()
+            .map(|finding| finding.message.key.as_str())
+            .collect()
     }
 
     #[test]
@@ -166,7 +183,15 @@ mod tests {
         fs::remove_file(folder.path().join("eu07-x64_2026-12-20_d289d952a.exe")).unwrap();
         let found = check(folder.path());
         assert!(!found.is_usable() && !found.has_program);
-        assert_eq!(keys(&found), ["find.missing_folder", "find.expected_folder", "find.no_weights", "find.no_program"]);
+        assert_eq!(
+            keys(&found),
+            [
+                "find.missing_folder",
+                "find.expected_folder",
+                "find.no_weights",
+                "find.no_program"
+            ]
+        );
         assert!(found.findings[0].message.en.contains("models"));
         assert_eq!(keys(&check(&folder.path().join("nothing"))), ["find.no_folder"]);
     }
@@ -174,7 +199,10 @@ mod tests {
     #[test]
     fn names_of_programs() {
         assert_eq!(from_program_name("eu07"), (None, None));
-        assert_eq!(from_program_name("eu07_2021-05-01"), (Date::new(2021, 5, 1), None));
+        assert_eq!(
+            from_program_name("eu07_2021-05-01"),
+            (Date::new(2021, 5, 1), None)
+        );
         assert_eq!(from_program_name("eu07_deadbeef"), (None, None));
     }
 }

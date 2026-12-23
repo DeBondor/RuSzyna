@@ -23,17 +23,29 @@ pub(super) fn list() -> Vec<Card> {
     let mut cards: Vec<Card> = Vec::new();
     let mut seen = Vec::new();
     for (name, _) in map.values().into_iter().flatten().take(200) {
-        let Some(place) = map.get_string(&name).ok().filter(|_| name.starts_with(r"\Device\Video")) else {
+        let Some(place) = map
+            .get_string(&name)
+            .ok()
+            .filter(|_| name.starts_with(r"\Device\Video"))
+        else {
             continue;
         };
         const ROOT: &str = r"\Registry\Machine\";
-        let Some(place) = place.get(ROOT.len()..).filter(|_| place.is_char_boundary(ROOT.len())) else {
+        let Some(place) = place
+            .get(ROOT.len()..)
+            .filter(|_| place.is_char_boundary(ROOT.len()))
+        else {
             continue;
         };
         let Ok(key) = LOCAL_MACHINE.open(place) else {
             continue;
         };
-        let text = |name: &str| key.get_string(name).ok().map(|text| tidy(&text)).filter(|text| !text.is_empty());
+        let text = |name: &str| {
+            key.get_string(name)
+                .ok()
+                .map(|text| tidy(&text))
+                .filter(|text| !text.is_empty())
+        };
         let Some(name) = text("DriverDesc") else {
             continue;
         };
@@ -74,7 +86,11 @@ pub(super) fn list() -> Vec<Card> {
 fn american_date(text: &str) -> Option<crate::date::Date> {
     let mut parts = text.split(['-', '/']).map(|part| part.trim().parse::<u32>().ok());
     let (month, day, year) = (parts.next()??, parts.next()??, parts.next()??);
-    crate::date::Date::new(i32::try_from(year).ok()?, u8::try_from(month).ok()?, u8::try_from(day).ok()?)
+    crate::date::Date::new(
+        i32::try_from(year).ok()?,
+        u8::try_from(month).ok()?,
+        u8::try_from(day).ok()?,
+    )
 }
 
 #[cfg(not(windows))]
@@ -94,7 +110,8 @@ pub(super) fn list() -> Vec<Card> {
         // `card0`; `card0-DP-1` is an output of it
         .filter(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
-            name.strip_prefix("card").is_some_and(|rest| rest.bytes().all(|digit| digit.is_ascii_digit()))
+            name.strip_prefix("card")
+                .is_some_and(|rest| rest.bytes().all(|digit| digit.is_ascii_digit()))
         })
         .map(|entry| entry.path().join("device"))
         .collect();
@@ -121,7 +138,9 @@ pub(super) fn list() -> Vec<Card> {
 /// The part in the brackets of `Navi 23 [Radeon RX 6600]`.
 #[cfg(any(test, not(windows)))]
 fn marketing_name(name: &str) -> &str {
-    name.split_once('[').and_then(|(_, rest)| rest.split(']').next()).unwrap_or(name)
+    name.split_once('[')
+        .and_then(|(_, rest)| rest.split(']').next())
+        .unwrap_or(name)
 }
 
 /// The name of a device in the list `pci.ids`, which every Linux has.
@@ -145,7 +164,10 @@ mod tests {
     fn names_from_the_list_of_devices() {
         let list = "# a comment\n1002  AMD\n\t73ff  Navi 23 [Radeon RX 6600]\n\t\t1002 1234  A board\n10de  NVIDIA\n\t1f82  TU117\n";
         let name = pci_name(list, 0x1002, 0x73ff).unwrap();
-        assert_eq!((name.as_str(), marketing_name(&name)), ("Navi 23 [Radeon RX 6600]", "Radeon RX 6600"));
+        assert_eq!(
+            (name.as_str(), marketing_name(&name)),
+            ("Navi 23 [Radeon RX 6600]", "Radeon RX 6600")
+        );
         assert_eq!(pci_name(list, 0x1002, 0x1f82), None);
         assert_eq!(marketing_name("TU117"), "TU117");
         assert!(list_is_short());

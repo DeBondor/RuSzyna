@@ -30,7 +30,10 @@ impl Setup {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, content).unwrap();
         }
-        let game = Vfs::new(vec![Arc::new(Layer::scan(LayerSource::installation(&root)).unwrap())]).unwrap();
+        let game = Vfs::new(vec![Arc::new(
+            Layer::scan(LayerSource::installation(&root)).unwrap(),
+        )])
+        .unwrap();
         let store = Store::open(UserDir::open(&folder.path().join("addons"), &[&root]).unwrap()).unwrap();
         Self { folder, game, store }
     }
@@ -39,11 +42,15 @@ impl Setup {
         let path = self.folder.path().join(name);
         let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
         for (file, content) in files {
-            zip.start_file(*file, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.start_file(*file, zip::write::SimpleFileOptions::default())
+                .unwrap();
             zip.write_all(content.as_bytes()).unwrap();
         }
         zip.finish().unwrap();
-        Archive { path, ..Archive::default() }
+        Archive {
+            path,
+            ..Archive::default()
+        }
     }
 
     fn whole(&self) -> Vfs {
@@ -57,7 +64,10 @@ fn from_a_dropped_file_to_its_removal() {
     let first = setup.archive(
         "Pack 1.0.zip",
         &[
-            ("ruszyna-addon.toml", "id = \"pack\"\nname = \"The pack\"\nversion = \"1.0\"\n"),
+            (
+                "ruszyna-addon.toml",
+                "id = \"pack\"\nname = \"The pack\"\nversion = \"1.0\"\n",
+            ),
             ("scenery/b.scn", "//$n B\n"),
             ("scenery/a.scn", "//$n Other\n"),
             ("scripts/s.py", "print(1)"),
@@ -66,7 +76,10 @@ fn from_a_dropped_file_to_its_removal() {
     );
     let seen = inspect(&first, &setup.game, &setup.store, &mut ()).unwrap();
     assert!(seen.installable && seen.asks_for_scripts, "{seen:?}");
-    assert_eq!((seen.id.as_str(), seen.version.as_str(), seen.relation), ("pack", "1.0", RelationKind::New));
+    assert_eq!(
+        (seen.id.as_str(), seen.version.as_str(), seen.relation),
+        ("pack", "1.0", RelationKind::New)
+    );
     assert_eq!((seen.sceneries.len(), seen.conflict_count), (2, 2));
     assert_eq!(seen.scripts[0].text.as_deref(), Some("print(1)"));
     assert_eq!(seen.readme.as_deref().map(str::trim), Some("Read me"));
@@ -79,33 +92,82 @@ fn from_a_dropped_file_to_its_removal() {
     let wrong = install(&mut setup, &first, ScriptChoice::Install { seen: "x".to_owned() }).unwrap_err();
     assert_eq!(wrong.message.key, "addons.other_scripts");
     assert!(setup.store.addons().is_empty());
-    assert_eq!(install(&mut setup, &first, ScriptChoice::Install { seen: seen.scripts_seen }).unwrap(), "pack");
+    assert_eq!(
+        install(
+            &mut setup,
+            &first,
+            ScriptChoice::Install {
+                seen: seen.scripts_seen
+            }
+        )
+        .unwrap(),
+        "pack"
+    );
 
     let view = AddonsView::new(&setup.store).unwrap();
-    assert_eq!((view.addons[0].name.as_str(), view.addons[0].documents.as_slice()), ("The pack", &["readme.txt".to_owned()][..]));
+    assert_eq!(
+        (view.addons[0].name.as_str(), view.addons[0].documents.as_slice()),
+        ("The pack", &["readme.txt".to_owned()][..])
+    );
     assert_eq!(labels(&setup.store)[0].version, "1.0");
 
     let second = setup.archive(
         "Pack 2.0.zip",
         &[
-            ("ruszyna-addon.toml", "id = \"pack\"\nname = \"The pack\"\nversion = \"2.0\"\ndependencies = [\"more\"]\n"),
+            (
+                "ruszyna-addon.toml",
+                "id = \"pack\"\nname = \"The pack\"\nversion = \"2.0\"\ndependencies = [\"more\"]\n",
+            ),
             ("scenery/b.scn", "//$n B2\n"),
         ],
     );
     let update = inspect(&second, &setup.game, &setup.store, &mut ()).unwrap();
-    assert_eq!((update.relation, update.installed.as_deref(), update.conflict_count), (RelationKind::Update, Some("1.0"), 0));
+    assert_eq!(
+        (
+            update.relation,
+            update.installed.as_deref(),
+            update.conflict_count
+        ),
+        (RelationKind::Update, Some("1.0"), 0)
+    );
     install(&mut setup, &second, ScriptChoice::Ask).unwrap();
     let view = AddonsView::new(&setup.store).unwrap();
-    assert_eq!((view.addons[0].version.as_str(), view.addons[0].others[0].version.as_str()), ("2.0", "1.0"));
+    assert_eq!(
+        (
+            view.addons[0].version.as_str(),
+            view.addons[0].others[0].version.as_str()
+        ),
+        ("2.0", "1.0")
+    );
     assert_eq!(view.addons[0].notices[0].level, Level::Warning);
 
-    let third = setup.archive("other.zip", &[("scenery/b.scn", "x"), ("dynamic/pkp/x_v1/textures.txt", "k=k,x,,\n")]);
-    let conflicts = inspect(&third, &setup.game, &setup.store, &mut ()).unwrap().conflicts;
-    let conflicts: Vec<_> = conflicts.iter().map(|one| (one.path.as_str(), one.addon.as_deref(), one.merged)).collect();
-    assert_eq!(conflicts, [("scenery/b.scn", Some("The pack"), false), ("dynamic/pkp/x_v1/textures.txt", None, true)]);
+    let third = setup.archive(
+        "other.zip",
+        &[
+            ("scenery/b.scn", "x"),
+            ("dynamic/pkp/x_v1/textures.txt", "k=k,x,,\n"),
+        ],
+    );
+    let conflicts = inspect(&third, &setup.game, &setup.store, &mut ())
+        .unwrap()
+        .conflicts;
+    let conflicts: Vec<_> = conflicts
+        .iter()
+        .map(|one| (one.path.as_str(), one.addon.as_deref(), one.merged))
+        .collect();
+    assert_eq!(
+        conflicts,
+        [
+            ("scenery/b.scn", Some("The pack"), false),
+            ("dynamic/pkp/x_v1/textures.txt", None, true)
+        ]
+    );
     install(&mut setup, &third, ScriptChoice::Ask).unwrap();
     let view = AddonsView::new(&setup.store).unwrap();
-    assert_eq!((view.hidden, view.harmless, view.overlaps[0].path.as_str()), (1, 0, "scenery/b.scn"));
+    assert_eq!(
+        (view.hidden, view.harmless, view.overlaps[0].path.as_str()),
+        (1, 0, "scenery/b.scn")
+    );
 }
 
 #[test]
@@ -116,7 +178,11 @@ fn a_place_from_the_player() {
     let failure = inspect(&archive, &setup.game, &setup.store, &mut ()).unwrap_err();
     assert_eq!(failure.message.key, "addons.bad_place");
     archive.place = Some("textures".to_owned());
-    assert!(inspect(&archive, &setup.game, &setup.store, &mut ()).unwrap().installable);
+    assert!(
+        inspect(&archive, &setup.game, &setup.store, &mut ())
+            .unwrap()
+            .installable
+    );
     archive.path = setup.folder.path().join("nothing.zip");
     assert!(inspect(&archive, &setup.game, &setup.store, &mut ()).is_err());
 }
@@ -124,7 +190,13 @@ fn a_place_from_the_player() {
 #[test]
 fn a_check_of_the_files_and_of_what_is_in_them() {
     let mut setup = Setup::new();
-    let archive = setup.archive("line.zip", &[("scenery/b.scn", "node -1 0 m model 0 0 0 0 no.t3d none endmodel\n")]);
+    let archive = setup.archive(
+        "line.zip",
+        &[(
+            "scenery/b.scn",
+            "node -1 0 m model 0 0 0 0 no.t3d none endmodel\n",
+        )],
+    );
     let game = setup.game.clone();
     let id = install(&archive, &ScriptChoice::Ask, &game, &mut setup.store, &mut ()).unwrap();
     let stages = Mutex::new(Vec::new());
@@ -134,8 +206,17 @@ fn a_check_of_the_files_and_of_what_is_in_them() {
     };
     let found = look(&setup, Some(&id), &Cancel::default());
     assert!(found.complete && found.file_count == 0, "{found:?}");
-    assert_eq!((found.summary.level, found.faults[0].kind.as_str()), (Level::Fault, "missing_model"));
-    assert_eq!((found.faults[0].places[0].file.as_str(), found.faults[0].places[0].line), ("scenery/b.scn", 1));
+    assert_eq!(
+        (found.summary.level, found.faults[0].kind.as_str()),
+        (Level::Fault, "missing_model")
+    );
+    assert_eq!(
+        (
+            found.faults[0].places[0].file.as_str(),
+            found.faults[0].places[0].line
+        ),
+        ("scenery/b.scn", 1)
+    );
     assert!(found.faults[0].title.pl != found.faults[0].title.en && !found.faults[0].repair.pl.is_empty());
     assert!(stages.lock().unwrap().iter().any(|stage| stage == "verifying"));
 
@@ -143,7 +224,10 @@ fn a_check_of_the_files_and_of_what_is_in_them() {
     setup.store.set_enabled(&id, false).unwrap();
     fs::write(setup.store.folder(&id).unwrap().join("scenery/b.scn"), "").unwrap();
     let found = look(&setup, Some(&id), &Cancel::default());
-    assert_eq!((found.file_count, found.files[0].message.key.as_str()), (1, "addons.file_changed"));
+    assert_eq!(
+        (found.file_count, found.files[0].message.key.as_str()),
+        (1, "addons.file_changed")
+    );
     assert_eq!(found.summary.message.key, "addons.check_files");
     // the game itself
     assert!(look(&setup, None, &Cancel::default()).complete);

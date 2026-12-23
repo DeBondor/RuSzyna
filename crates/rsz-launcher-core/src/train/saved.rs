@@ -39,7 +39,9 @@ impl Compositions {
     /// All of them by name. Files which can't be read are passed over.
     pub fn list(&self) -> Vec<SavedTrain> {
         let entries = self.dir.list("").unwrap_or_default();
-        let ids = entries.iter().filter_map(|entry| entry.name.strip_suffix(".json"));
+        let ids = entries
+            .iter()
+            .filter_map(|entry| entry.name.strip_suffix(".json"));
         let mut trains: Vec<SavedTrain> = ids.filter_map(|id| self.get(id).ok()).collect();
         trains.sort_by_cached_key(|train| (train.name.to_lowercase(), train.id.clone()));
         trains
@@ -60,10 +62,19 @@ impl Compositions {
             return Err(say!("train.no_name").into());
         }
         let known = self.list();
-        let id = match known.iter().find(|train| train.name.to_lowercase() == name.to_lowercase()) {
+        let id = match known
+            .iter()
+            .find(|train| train.name.to_lowercase() == name.to_lowercase())
+        {
             Some(train) => train.id.clone(),
             None => {
-                let simple = |letter: char| if letter.is_ascii_alphanumeric() { letter.to_ascii_lowercase() } else { '-' };
+                let simple = |letter: char| {
+                    if letter.is_ascii_alphanumeric() {
+                        letter.to_ascii_lowercase()
+                    } else {
+                        '-'
+                    }
+                };
                 let short: String = name.chars().take(40).map(simple).collect();
                 let short = format!("train-{}", short.trim_matches('-'));
                 let taken = known.into_iter().map(|train| train.id).collect();
@@ -96,6 +107,9 @@ pub fn not_saved(id: &str) -> crate::text::Failure {
 
 /// An id is a name of a file: anything which would lead elsewhere is no id of ours.
 fn file(id: &str) -> String {
-    let id: String = id.chars().filter(|letter| letter.is_alphanumeric() || matches!(letter, '-' | '_')).collect();
+    let id: String = id
+        .chars()
+        .filter(|letter| letter.is_alphanumeric() || matches!(letter, '-' | '_'))
+        .collect();
     format!("{id}.json")
 }

@@ -99,15 +99,25 @@ pub struct Keys {
 }
 
 fn both(of: impl Fn(rsz_input::Language) -> String, key: &str) -> Message {
-    Message { key: key.to_owned(), pl: of(rsz_input::Language::Polish), en: of(rsz_input::Language::English) }
+    Message {
+        key: key.to_owned(),
+        pl: of(rsz_input::Language::Polish),
+        en: of(rsz_input::Language::English),
+    }
 }
 
 fn label(chord: Chord) -> KeyLabel {
-    KeyLabel { chord: chord.to_string(), label: both(|language| chord.label(language), "key") }
+    KeyLabel {
+        chord: chord.to_string(),
+        label: both(|language| chord.label(language), "key"),
+    }
 }
 
 fn name(action: Action) -> Message {
-    both(|language| action.text(language).name.to_owned(), &action.text_key())
+    both(
+        |language| action.text(language).name.to_owned(),
+        &action.text_key(),
+    )
 }
 
 /// Reads the keys from the player's folder, with a word on each entry which is wrong.
@@ -145,20 +155,30 @@ pub fn keys(config: &InputConfig, place: Place, search: &str) -> Keys {
     let map = config.keys(context);
     let usual = config.layout().keys(context);
     let search = search.to_lowercase();
-    let mut actions: Vec<Action> = Action::all().filter(|action| map.check(*action).is_ok()).collect();
+    let mut actions: Vec<Action> = Action::all()
+        .filter(|action| map.check(*action).is_ok())
+        .collect();
     actions.sort_by_key(|action| action.group());
     let rows = actions.into_iter().map(|action| KeyRow {
         action: action.name().to_owned(),
         group: both(|language| action.group().text(language).to_owned(), "key.group"),
         name: name(action),
-        help: both(|language| action.text(language).description.to_owned(), "key.help"),
+        help: both(
+            |language| action.text(language).description.to_owned(),
+            "key.help",
+        ),
         keys: map.chords(action).iter().map(|chord| label(*chord)).collect(),
         changed: map.chords(action) != usual.chords(action),
     });
     let fits = |row: &KeyRow| {
-        let keys = row.keys.iter().map(|key| format!("{} {} {}", key.chord, key.label.pl, key.label.en));
+        let keys = row
+            .keys
+            .iter()
+            .map(|key| format!("{} {} {}", key.chord, key.label.pl, key.label.en));
         let keys: Vec<String> = keys.collect();
-        let all = [&row.action, &row.name.pl, &row.name.en, &keys.join(" ")].map(|text| text.to_lowercase()).join(" ");
+        let all = [&row.action, &row.name.pl, &row.name.en, &keys.join(" ")]
+            .map(|text| text.to_lowercase())
+            .join(" ");
         search.split_whitespace().all(|word| all.contains(word))
     };
     let rows = rows.filter(fits).collect();
@@ -173,7 +193,10 @@ pub fn keys(config: &InputConfig, place: Place, search: &str) -> Keys {
             .map(|layout| Layout {
                 id: layout.name().to_owned(),
                 name: both(|language| layout.text(language).name.to_owned(), "key.layout"),
-                help: both(|language| layout.text(language).description.to_owned(), "key.layout.help"),
+                help: both(
+                    |language| layout.text(language).description.to_owned(),
+                    "key.layout.help",
+                ),
             })
             .collect(),
         rows,
@@ -234,25 +257,41 @@ pub fn change(config: &mut InputConfig, place: Place, change: &KeyChange) -> Res
     match change {
         KeyChange::Add { action, chord, take } => {
             let (action, chord) = (action_of(action)?, chord_of(chord)?);
-            let on = if *take { OnConflict::Take } else { OnConflict::Refuse };
-            let others = config.keys_mut(context).add(action, chord, on).map_err(refused(action))?;
+            let on = if *take {
+                OnConflict::Take
+            } else {
+                OnConflict::Refuse
+            };
+            let others = config
+                .keys_mut(context)
+                .add(action, chord, on)
+                .map_err(refused(action))?;
             if let (false, Some(other)) = (*take, others.first()) {
                 return Err(say!("keys.taken", key = label(chord).label, action = name(*other)).into());
             }
         }
         KeyChange::Remove { action, chord } => {
-            config.keys_mut(context).remove(action_of(action)?, chord_of(chord)?);
+            config
+                .keys_mut(context)
+                .remove(action_of(action)?, chord_of(chord)?);
         }
         KeyChange::Reset { action } => {
             let action = action_of(action)?;
             let usual = config.layout().keys(context);
-            config.keys_mut(context).set(action, usual.chords(action)).map_err(refused(action))?;
+            config
+                .keys_mut(context)
+                .set(action, usual.chords(action))
+                .map_err(refused(action))?;
         }
         KeyChange::Layout { layout } => {
-            let layout = KeyLayout::from_name(layout).ok_or_else(|| say!("keys.no_layout", layout = layout))?;
+            let layout =
+                KeyLayout::from_name(layout).ok_or_else(|| say!("keys.no_layout", layout = layout))?;
             config.set_layout(layout);
         }
-        KeyChange::Mouse { sensitivity, inverted } => {
+        KeyChange::Mouse {
+            sensitivity,
+            inverted,
+        } => {
             if sensitivity.is_finite() {
                 config.mouse.sensitivity = sensitivity.clamp(0.05, 20.0);
             }

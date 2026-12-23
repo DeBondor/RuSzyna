@@ -25,7 +25,9 @@ struct App {
 
 fn read(args: &[OsString]) -> GameArgs {
     let all = [OsString::from("game")].into_iter().chain(args.iter().cloned());
-    App::try_parse_from(all).unwrap_or_else(|error| panic!("{error}")).game
+    App::try_parse_from(all)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .game
 }
 
 #[test]
@@ -51,14 +53,28 @@ fn the_command_line_is_read_as_it_was_written() {
         ..GameArgs::default()
     };
     assert_eq!(read(&args.to_args()), args);
-    let args = GameArgs { join: Some("ruszyna://x".to_owned()), on_foot: true, ..GameArgs::default() };
+    let args = GameArgs {
+        join: Some("ruszyna://x".to_owned()),
+        on_foot: true,
+        ..GameArgs::default()
+    };
     assert_eq!(read(&args.to_args()), args);
     assert!(GameArgs::default().to_args().is_empty());
-    for wrong in [["--time=25:00", ""], ["--host", "--join=a"], ["--players=3", ""], ["--weather=nice", ""]] {
-        let args = ["game"].into_iter().chain(wrong.into_iter().filter(|arg| !arg.is_empty()));
+    for wrong in [
+        ["--time=25:00", ""],
+        ["--host", "--join=a"],
+        ["--players=3", ""],
+        ["--weather=nice", ""],
+    ] {
+        let args = ["game"]
+            .into_iter()
+            .chain(wrong.into_iter().filter(|arg| !arg.is_empty()));
         assert!(App::try_parse_from(args).is_err(), "{wrong:?}");
     }
-    assert_eq!(serde_json::to_string(&ClockTime { hour: 5, minute: 7 }).unwrap(), "\"05:07\"");
+    assert_eq!(
+        serde_json::to_string(&ClockTime { hour: 5, minute: 7 }).unwrap(),
+        "\"05:07\""
+    );
 }
 
 struct Setup {
@@ -77,7 +93,10 @@ fn setup() -> Setup {
     let game = folder.path().join("game");
     for (name, text) in [
         ("scenery/a.scn", SCENARIO),
-        ("dynamic/made/fox/fox.fiz", "Param. Category=train M=80000 Vmax=125\n"),
+        (
+            "dynamic/made/fox/fox.fiz",
+            "Param. Category=train M=80000 Vmax=125\n",
+        ),
         ("eu07.exe", "not really"),
         ("eu07.ini", "gfxrenderer vulkan\n"),
     ] {
@@ -88,14 +107,27 @@ fn setup() -> Setup {
     // a program for Linux has no ending
     fs::write(game.join("eu07"), "not really").unwrap();
     let folders = Folders::at(&folder.path().join("home")).unwrap();
-    let vfs = Vfs::new(vec![Arc::new(Layer::scan(LayerSource::installation(&game)).unwrap())]).unwrap();
+    let vfs = Vfs::new(vec![Arc::new(
+        Layer::scan(LayerSource::installation(&game)).unwrap(),
+    )])
+    .unwrap();
     let library = Library::load(&vfs, &folders.cache);
-    Setup { _folder: folder, game, folders, vfs, library }
+    Setup {
+        _folder: folder,
+        game,
+        folders,
+        vfs,
+        library,
+    }
 }
 
 impl Setup {
     fn choice(&self) -> Choice<'_> {
-        Choice { game: &self.game, vfs: &self.vfs, library: &self.library }
+        Choice {
+            game: &self.game,
+            vfs: &self.vfs,
+            library: &self.library,
+        }
     }
 
     fn prepare(&self, start: &Start) -> crate::text::Result<GameArgs> {
@@ -104,7 +136,10 @@ impl Setup {
 }
 
 fn place() -> TrainPlace {
-    TrainPlace { file: "a.scn".to_owned(), lines: (2, 6) }
+    TrainPlace {
+        file: "a.scn".to_owned(),
+        lines: (2, 6),
+    }
 }
 
 fn my_car() -> Car {
@@ -120,41 +155,113 @@ fn my_car() -> Car {
 #[test]
 fn a_drive_alone() {
     let setup = setup();
-    let start = Start { scenery: "A".to_owned(), train: Some(place()), ..Start::default() };
+    let start = Start {
+        scenery: "A".to_owned(),
+        train: Some(place()),
+        ..Start::default()
+    };
     let args = setup.prepare(&start).unwrap();
-    assert_eq!((args.scenery.as_deref(), args.vehicle.as_deref()), (Some("a.scn"), Some("loco")));
-    assert_eq!((args.player.as_deref(), args.overlay, args.safe_mode), (Some("Ann"), None, None));
-    let second = setup.prepare(&Start { vehicle: Some("WAGON".to_owned()), ..start.clone() }).unwrap();
+    assert_eq!(
+        (args.scenery.as_deref(), args.vehicle.as_deref()),
+        (Some("a.scn"), Some("loco"))
+    );
+    assert_eq!(
+        (args.player.as_deref(), args.overlay, args.safe_mode),
+        (Some("Ann"), None, None)
+    );
+    let second = setup
+        .prepare(&Start {
+            vehicle: Some("WAGON".to_owned()),
+            ..start.clone()
+        })
+        .unwrap();
     assert_eq!(second.vehicle.as_deref(), Some("WAGON"));
-    let on_foot = setup.prepare(&Start { on_foot: true, ..start.clone() }).unwrap();
+    let on_foot = setup
+        .prepare(&Start {
+            on_foot: true,
+            ..start.clone()
+        })
+        .unwrap();
     assert_eq!((on_foot.vehicle, on_foot.on_foot), (None, true));
 
     let key = |start: Start| setup.prepare(&start).unwrap_err().message.key;
-    assert_eq!(key(Start { scenery: "b".to_owned(), ..start.clone() }), "play.no_scenery");
-    assert_eq!(key(Start { vehicle: Some("x".to_owned()), ..start.clone() }), "play.no_vehicle");
-    assert_eq!(key(Start { train: None, cars: Some(vec![my_car()]), ..start.clone() }), "play.no_place");
-    assert_eq!(key(Start { cars: Some(vec![]), ..start.clone() }), "train.empty");
-    let gone = TrainPlace { lines: (3, 6), ..place() };
-    assert_eq!(key(Start { train: Some(gone), ..start }), "train.place_lost");
+    assert_eq!(
+        key(Start {
+            scenery: "b".to_owned(),
+            ..start.clone()
+        }),
+        "play.no_scenery"
+    );
+    assert_eq!(
+        key(Start {
+            vehicle: Some("x".to_owned()),
+            ..start.clone()
+        }),
+        "play.no_vehicle"
+    );
+    assert_eq!(
+        key(Start {
+            train: None,
+            cars: Some(vec![my_car()]),
+            ..start.clone()
+        }),
+        "play.no_place"
+    );
+    assert_eq!(
+        key(Start {
+            cars: Some(vec![]),
+            ..start.clone()
+        }),
+        "train.empty"
+    );
+    let gone = TrainPlace {
+        lines: (3, 6),
+        ..place()
+    };
+    assert_eq!(
+        key(Start {
+            train: Some(gone),
+            ..start
+        }),
+        "train.place_lost"
+    );
 }
 
 #[test]
 fn another_train_goes_over_the_game_and_not_into_it() {
     let setup = setup();
-    let start =
-        Start { scenery: "a.scn".to_owned(), train: Some(place()), cars: Some(vec![my_car()]), ..Start::default() };
+    let start = Start {
+        scenery: "a.scn".to_owned(),
+        train: Some(place()),
+        cars: Some(vec![my_car()]),
+        ..Start::default()
+    };
     let args = setup.prepare(&start).unwrap();
-    assert_eq!((args.scenery.as_deref(), args.vehicle.as_deref()), (Some("$a.scn"), Some("mine")));
+    assert_eq!(
+        (args.scenery.as_deref(), args.vehicle.as_deref()),
+        (Some("$a.scn"), Some("mine"))
+    );
     let overlay = args.overlay.unwrap();
     let text = fs::read_to_string(overlay.join("scenery/$a.scn")).unwrap();
-    assert!(text.contains(" mine dynamic made/fox none fox 0 headdriver 0 0 enddynamic"), "{text}");
+    assert!(
+        text.contains(" mine dynamic made/fox none fox 0 headdriver 0 0 enddynamic"),
+        "{text}"
+    );
     assert!(!text.contains("loco") && text.contains("//$o First") && text.contains("FirstInit"));
     assert!(!setup.game.join("scenery/$a.scn").exists());
     // the game reads the folder as one more layer
     assert!(Layer::scan(LayerSource::addon("overlay", overlay)).is_ok());
     for number in 0..20 {
-        let car = Car { name: format!("n{number}"), ..my_car() };
-        setup.prepare(&Start { cars: Some(vec![car]), ..start.clone() }).unwrap();
+        let car = Car {
+            name: format!("n{number}"),
+            ..my_car()
+        };
+        setup
+            .prepare(&Start {
+                cars: Some(vec![car]),
+                ..start.clone()
+            })
+            .unwrap();
     }
     assert!(setup.folders.cache.list("overlay").unwrap().len() <= 9);
 }
@@ -162,22 +269,57 @@ fn another_train_goes_over_the_game_and_not_into_it() {
 #[test]
 fn a_drive_with_others() {
     let setup = setup();
-    let host = Host { players: Some(1000), password: Some(Password("secret".to_owned())), ..Host::default() };
-    let start = Start { scenery: "a".to_owned(), session: Session::Host(host), ..Start::default() };
+    let host = Host {
+        players: Some(1000),
+        password: Some(Password("secret".to_owned())),
+        ..Host::default()
+    };
+    let start = Start {
+        scenery: "a".to_owned(),
+        session: Session::Host(host),
+        ..Start::default()
+    };
     let prepared = prepare(&start, &setup.choice(), &setup.folders, "Ann").unwrap();
     let args = read(&prepared.args);
-    assert_eq!((args.host, args.players, args.reach), (true, Some(64), Some(Reach::Internet)));
+    assert_eq!(
+        (args.host, args.players, args.reach),
+        (true, Some(64), Some(Reach::Internet))
+    );
     // others could read it from the command line
-    assert!(prepared.args.iter().all(|arg| !arg.to_string_lossy().contains("secret")));
-    assert_eq!(prepared.variables, [(PASSWORD_VARIABLE, OsString::from("secret"))]);
+    assert!(
+        prepared
+            .args
+            .iter()
+            .all(|arg| !arg.to_string_lossy().contains("secret"))
+    );
+    assert_eq!(
+        prepared.variables,
+        [(PASSWORD_VARIABLE, OsString::from("secret"))]
+    );
     assert!(!format!("{start:?}").contains("secret"));
-    let open = Start { session: Session::Host(Host::default()), ..start };
-    let notices = prepare(&open, &setup.choice(), &setup.folders, "Ann").unwrap().notices;
+    let open = Start {
+        session: Session::Host(Host::default()),
+        ..start
+    };
+    let notices = prepare(&open, &setup.choice(), &setup.folders, "Ann")
+        .unwrap()
+        .notices;
     assert_eq!(notices[0].message.key, "play.open_session");
 
     let join = |text: &str| {
-        let join = Join { invitation: text.to_owned(), password: None };
-        prepare(&Start { session: Session::Join(join), ..Start::default() }, &setup.choice(), &setup.folders, "Ann")
+        let join = Join {
+            invitation: text.to_owned(),
+            password: None,
+        };
+        prepare(
+            &Start {
+                session: Session::Join(join),
+                ..Start::default()
+            },
+            &setup.choice(),
+            &setup.folders,
+            "Ann",
+        )
     };
     assert!(join("nonsense").is_err());
     let code = rsz_net::SessionCode::of_host(&[7; 32]).to_string();
@@ -190,28 +332,60 @@ fn the_original() {
     let setup = setup();
     let classic = Classic::new(&setup.game, &setup.folders.classic().unwrap()).unwrap();
     let prepare = |start: &ClassicStart| prepare_classic(start, &setup.choice(), &setup.folders, &classic);
-    let start = ClassicStart { scenery: "a".to_owned(), train: Some(place()), seed: Some(7), ..ClassicStart::default() };
+    let start = ClassicStart {
+        scenery: "a".to_owned(),
+        train: Some(place()),
+        seed: Some(7),
+        ..ClassicStart::default()
+    };
     let prepared = prepare(&start).unwrap();
     assert!(prepared.program.unwrap().starts_with(&setup.game));
-    assert_eq!(prepared.args, ["-s", "a.scn", "-v", "loco", "-seed", "7"].map(OsString::from));
-    assert!(prepared.variables.iter().any(|(name, _)| *name == "EU07_LAUNCHER"));
+    assert_eq!(
+        prepared.args,
+        ["-s", "a.scn", "-v", "loco", "-seed", "7"].map(OsString::from)
+    );
+    assert!(
+        prepared
+            .variables
+            .iter()
+            .any(|(name, _)| *name == "EU07_LAUNCHER")
+    );
 
-    let ghost = prepare(&ClassicStart { on_foot: true, safe_mode: SafeMode::Low, ..start.clone() }).unwrap();
+    let ghost = prepare(&ClassicStart {
+        on_foot: true,
+        safe_mode: SafeMode::Low,
+        ..start.clone()
+    })
+    .unwrap();
     assert_eq!(ghost.args[3], "ghostview");
     let ini = ghost.args.last().unwrap();
     let text = fs::read_to_string(ini).unwrap();
-    assert!(text.starts_with("gfxrenderer default\n") && !PathBuf::from(ini).starts_with(&setup.game), "{text}");
+    assert!(
+        text.starts_with("gfxrenderer default\n") && !PathBuf::from(ini).starts_with(&setup.game),
+        "{text}"
+    );
 
     // a changed train has to be written into the folder of the game, so only with consent
-    let changed = ClassicStart { cars: Some(vec![my_car()]), ..start.clone() };
+    let changed = ClassicStart {
+        cars: Some(vec![my_car()]),
+        ..start.clone()
+    };
     assert_eq!(prepare(&changed).unwrap_err().message.key, "classic.no_consent");
-    let consent = Some(Consent { write_to: setup.game.clone() });
-    assert_eq!(prepare(&ClassicStart { consent, ..changed }).unwrap().args[1], "$a.scn");
+    let consent = Some(Consent {
+        write_to: setup.game.clone(),
+    });
+    assert_eq!(
+        prepare(&ClassicStart { consent, ..changed }).unwrap().args[1],
+        "$a.scn"
+    );
     assert!(setup.game.join("scenery/$a.scn").exists());
     classic.remove_scenario().unwrap();
     assert!(!setup.game.join("scenery/$a.scn").exists());
 
-    let other = ClassicStart { program: Some("C:/evil/other.exe".into()), ..start };
+    let other = ClassicStart {
+        program: Some("C:/evil/other.exe".into()),
+        ..start
+    };
     assert_eq!(prepare(&other).unwrap_err().message.key, "play.no_classic");
 }
 

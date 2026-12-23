@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 pub use check::{AddonCheck, FaultGroup, FaultPlace, check};
 pub use view::{
-    AddonView, AddonsView, ConflictView, OtherVersion, OverlapView, PlanView, RelationKind, ScriptView, label, labels,
+    AddonView, AddonsView, ConflictView, OtherVersion, OverlapView, PlanView, RelationKind, ScriptView,
+    label, labels,
 };
 
 use crate::text::{Result, say};
@@ -49,10 +50,16 @@ pub enum ScriptChoice {
 }
 
 fn plan(archive: &Archive, game: &Vfs, store: &Store, watch: &mut dyn Watch) -> Result<Plan> {
-    let place = match archive.place.as_deref().map(str::trim).filter(|place| !place.is_empty()) {
-        Some(place) => {
-            Some(VfsPath::parse(place).map_err(|error| say!("addons.bad_place", place = place, reason = error.to_string()))?)
-        }
+    let place = match archive
+        .place
+        .as_deref()
+        .map(str::trim)
+        .filter(|place| !place.is_empty())
+    {
+        Some(place) => Some(
+            VfsPath::parse(place)
+                .map_err(|error| say!("addons.bad_place", place = place, reason = error.to_string()))?,
+        ),
         None => None,
     };
     let options = InspectOptions {
@@ -61,7 +68,13 @@ fn plan(archive: &Archive, game: &Vfs, store: &Store, watch: &mut dyn Watch) -> 
         place,
         ..InspectOptions::default()
     };
-    Ok(rsz_addon::inspect(&archive.path, &options, Some(game), Some(store), watch)?)
+    Ok(rsz_addon::inspect(
+        &archive.path,
+        &options,
+        Some(game),
+        Some(store),
+        watch,
+    )?)
 }
 
 /// Looks at an archive and says what it would do. Nothing is written.
@@ -83,14 +96,22 @@ pub fn install(
         ScriptChoice::Ask => Scripts::Ask,
         ScriptChoice::LeaveOut => Scripts::LeaveOut,
         ScriptChoice::Install { seen } if *seen == view::mark_of_scripts(&plan) => Scripts::Install,
-        ScriptChoice::Install { .. } => return Err(say!("addons.other_scripts", file = file_name(&archive.path)).into()),
+        ScriptChoice::Install { .. } => {
+            return Err(say!("addons.other_scripts", file = file_name(&archive.path)).into());
+        }
     };
-    let options = InstallOptions { scripts, ..InstallOptions::default() };
+    let options = InstallOptions {
+        scripts,
+        ..InstallOptions::default()
+    };
     Ok(store.install(&plan, &options, Some(game), watch)?.id.clone())
 }
 
 fn file_name(path: &Path) -> String {
-    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
 }
 
 #[cfg(test)]

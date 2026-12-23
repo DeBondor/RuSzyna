@@ -124,12 +124,18 @@ pub(super) fn list(vfs: &Vfs, cache: SceneryCache) -> (Vec<Scenery>, SceneryCach
         // `$td.scn` is a copy which the starter of the original made for its own use
         path.extension() == Some("scn") && !path.file_name().starts_with('$')
     };
-    let files: Vec<VfsFile> = vfs.files_in("scenery").map(|files| files.filter(is_scenery).collect()).unwrap_or_default();
+    let files: Vec<VfsFile> = vfs
+        .files_in("scenery")
+        .map(|files| files.filter(is_scenery).collect())
+        .unwrap_or_default();
     let (mut parts, mut work) = bring_up_to_date(cache.sceneries, &files, |file| {
         let name = file.path().file_name().to_owned();
         Some(read_part(&file.read().ok()?, &name))
     });
-    let own: HashMap<String, VfsFile> = files.into_iter().map(|file| (file.path().key().to_owned(), file)).collect();
+    let own: HashMap<String, VfsFile> = files
+        .into_iter()
+        .map(|file| (file.path().key().to_owned(), file))
+        .collect();
 
     let folder = VfsPath::parse("scenery").unwrap_or_default();
     let place = |name: &str| folder.resolve(name).ok();
@@ -163,9 +169,19 @@ pub(super) fn list(vfs: &Vfs, cache: SceneryCache) -> (Vec<Scenery>, SceneryCach
         .iter()
         .filter_map(|(key, file)| {
             let part = &parts.get(key)?.value;
-            let more = part.includes.iter().filter_map(|include| Some(&includes.get(place(include)?.key())?.value));
+            let more = part
+                .includes
+                .iter()
+                .filter_map(|include| Some(&includes.get(place(include)?.key())?.value));
             let name = file.path().file_name().to_owned();
-            Some(put_together(vfs, &name, addon_of(file), part, more, &translations))
+            Some(put_together(
+                vfs,
+                &name,
+                addon_of(file),
+                part,
+                more,
+                &translations,
+            ))
         })
         .collect();
     sceneries.extend(packed(vfs, &own, &translations));
@@ -189,11 +205,15 @@ fn has_word(bytes: &[u8], word: &[u8]) -> bool {
         return true;
     };
     let mut from = 0;
-    while let Some(at) =
-        bytes.get(from..).and_then(|bytes| bytes.iter().position(|byte| byte.to_ascii_lowercase() == *first))
+    while let Some(at) = bytes
+        .get(from..)
+        .and_then(|bytes| bytes.iter().position(|byte| byte.to_ascii_lowercase() == *first))
     {
         from += at + 1;
-        if bytes.get(from..from + rest.len()).is_some_and(|found| found.eq_ignore_ascii_case(rest)) {
+        if bytes
+            .get(from..from + rest.len())
+            .is_some_and(|found| found.eq_ignore_ascii_case(rest))
+        {
             return true;
         }
     }
@@ -212,10 +232,18 @@ fn from_header(header: Header, file: &str) -> Part {
         description: header.description.join("\n"),
         category: header.category,
         image: header.image,
-        links: header.links.into_iter().map(|link| (link.language, link.file, link.label)).collect(),
+        links: header
+            .links
+            .into_iter()
+            .map(|link| (link.language, link.file, link.label))
+            .collect(),
         old: header.old,
         begins: header.time.map(|Time { hour, minute }| (hour, minute)),
-        trains: header.trainsets.iter().map(|trainset| from_trainset(trainset, file)).collect(),
+        trains: header
+            .trainsets
+            .iter()
+            .map(|trainset| from_trainset(trainset, file))
+            .collect(),
         includes: header.includes.iter().map(|name| name.to_string()).collect(),
     }
 }
@@ -234,7 +262,11 @@ fn from_trainset(trainset: &Trainset, file: &str) -> PartTrain {
     PartTrain {
         train: with_timetable(train, &trainset.name),
         description: trainset.description.clone(),
-        tasks: trainset.assignments.iter().map(|task| (task.language.to_string(), task.text.clone())).collect(),
+        tasks: trainset
+            .assignments
+            .iter()
+            .map(|task| (task.language.to_string(), task.text.clone()))
+            .collect(),
     }
 }
 
@@ -259,7 +291,10 @@ fn from_vehicle(vehicle: &Vehicle) -> Car {
         crew: Crew::from_word(&vehicle.driver),
         coupling: vehicle.coupling,
         parameters: vehicle.parameters.as_ref().map(|text| text.to_string()),
-        load: vehicle.load.as_ref().map(|load| Cargo { kind: load.kind.to_string(), count: load.count }),
+        load: vehicle.load.as_ref().map(|load| Cargo {
+            kind: load.kind.to_string(),
+            count: load.count,
+        }),
         destination: vehicle.destination.as_ref().map(|text| text.to_string()),
     }
 }
@@ -296,12 +331,19 @@ fn put_together<'p>(
     let trains = part.trains.iter().chain(more.flat_map(|part| &part.trains));
     Scenery {
         file: file.to_owned(),
-        title: local(part.title.as_deref().filter(|title| !title.trim().is_empty()).unwrap_or(stem)),
+        title: local(
+            part.title
+                .as_deref()
+                .filter(|title| !title.trim().is_empty())
+                .unwrap_or(stem),
+        ),
         description: local(&part.description),
         category: part.category.as_deref().map(local).unwrap_or_default(),
         picture: part.image.as_ref().and_then(|image| {
             let places = ["scenery/images/", "", "scenery/"];
-            places.iter().find_map(|place| Some(vfs.find(&format!("{place}{}", image.trim()))?.path().to_string()))
+            places
+                .iter()
+                .find_map(|place| Some(vfs.find(&format!("{place}{}", image.trim()))?.path().to_string()))
         }),
         documents: part
             .links
@@ -330,17 +372,31 @@ fn finished(part: &PartTrain, translations: &Translations) -> Train {
         train.task.0.insert(language.to_lowercase(), text.clone());
     }
     // the player takes the place of the first person in the train
-    train.start_in = train.cars.iter().find(|car| car.crew != Crew::Nobody).map(|car| car.name.clone());
-    train.drivable = train.cars.iter().any(|car| matches!(car.crew, Crew::Front | Crew::Rear));
+    train.start_in = train
+        .cars
+        .iter()
+        .find(|car| car.crew != Crew::Nobody)
+        .map(|car| car.name.clone());
+    train.drivable = train
+        .cars
+        .iter()
+        .any(|car| matches!(car.crew, Crew::Front | Crew::Rear));
     train
 }
 
 /// The scenarios whose files are packed, known by their indexes only.
-fn packed(vfs: &Vfs, own: &HashMap<String, VfsFile>, translations: &HashMap<String, Translations>) -> Vec<Scenery> {
+fn packed(
+    vfs: &Vfs,
+    own: &HashMap<String, VfsFile>,
+    translations: &HashMap<String, Translations>,
+) -> Vec<Scenery> {
     let mut sceneries = Vec::new();
     for file in vfs.files_in("scenery/source").into_iter().flatten() {
         let path = file.path();
-        let Some(name) = path.key().strip_prefix("scenery/source/").and_then(|name| name.strip_suffix(".scenario.eu07"))
+        let Some(name) = path
+            .key()
+            .strip_prefix("scenery/source/")
+            .and_then(|name| name.strip_suffix(".scenario.eu07"))
         else {
             continue;
         };
@@ -348,12 +404,23 @@ fn packed(vfs: &Vfs, own: &HashMap<String, VfsFile>, translations: &HashMap<Stri
         if own.contains_key(&format!("scenery/{name}.scn")) {
             continue;
         }
-        let Some(index) = file.read_limited(256 << 20).ok().and_then(|bytes| parse(&bytes).ok()) else {
+        let Some(index) = file
+            .read_limited(256 << 20)
+            .ok()
+            .and_then(|bytes| parse(&bytes).ok())
+        else {
             continue;
         };
         let file_name = format!("{}.scn", path.file_name().get(..name.len()).unwrap_or(name));
         let part = from_index(&index);
-        sceneries.push(put_together(vfs, &file_name, addon_of(&file), &part, std::iter::empty(), translations));
+        sceneries.push(put_together(
+            vfs,
+            &file_name,
+            addon_of(&file),
+            &part,
+            std::iter::empty(),
+            translations,
+        ));
     }
     sceneries
 }
@@ -361,8 +428,14 @@ fn packed(vfs: &Vfs, own: &HashMap<String, VfsFile>, translations: &HashMap<Stri
 /// The marks and the statements are put back into the text they came from, so that they are read in one place only.
 fn from_index(index: &Index) -> Part {
     let mut text = String::new();
-    let marks = index.marks.iter().map(|(line, mark)| (*line, format!("//${mark}")));
-    let statements = index.statements.iter().map(|(line, statement)| (*line, statement.clone()));
+    let marks = index
+        .marks
+        .iter()
+        .map(|(line, mark)| (*line, format!("//${mark}")));
+    let statements = index
+        .statements
+        .iter()
+        .map(|(line, statement)| (*line, statement.clone()));
     let mut lines: Vec<(u32, String)> = marks.chain(statements).collect();
     lines.sort_by_key(|(line, _)| *line);
     for (_, line) in lines {
@@ -381,14 +454,21 @@ fn from_index_trainset(trainset: &IndexTrainset) -> PartTrain {
         folder: vehicle.folder.replace('\\', "/"),
         skin: some(&vehicle.skin),
         model: vehicle.definition.clone(),
-        gap: if vehicle.offset == -1.0 { 0.0 } else { f64::from(vehicle.offset) },
+        gap: if vehicle.offset == -1.0 {
+            0.0
+        } else {
+            f64::from(vehicle.offset)
+        },
         turned: vehicle.offset == -1.0,
         crew: Crew::from_word(&vehicle.driver),
         coupling: Car::coupling_from_number(vehicle.coupling),
         parameters: some(&vehicle.parameters),
         load: some(&vehicle.load_kind)
             .filter(|_| vehicle.load_count > 0)
-            .map(|kind| Cargo { kind, count: vehicle.load_count }),
+            .map(|kind| Cargo {
+                kind,
+                count: vehicle.load_count,
+            }),
         destination: None,
     });
     let train = Train {
@@ -403,7 +483,10 @@ fn from_index_trainset(trainset: &IndexTrainset) -> PartTrain {
     };
     PartTrain {
         train: with_timetable(train, &trainset.name),
-        description: trainset.description.as_ref().map(|text| text.trim_end_matches('\r').to_owned()),
+        description: trainset
+            .description
+            .as_ref()
+            .map(|text| text.trim_end_matches('\r').to_owned()),
         tasks: Vec::new(),
     }
 }
@@ -411,7 +494,9 @@ fn from_index_trainset(trainset: &IndexTrainset) -> PartTrain {
 impl Scenery {
     /// The train which begins at this line of this file.
     pub fn train(&self, file: &str, line: u32) -> Option<&Train> {
-        self.trains.iter().find(|train| train.lines.0 == line && train.file.eq_ignore_ascii_case(file))
+        self.trains
+            .iter()
+            .find(|train| train.lines.0 == line && train.file.eq_ignore_ascii_case(file))
     }
 
     /// The trains a player may drive.

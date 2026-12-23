@@ -24,7 +24,9 @@ pub struct Announcement {
 /// Neither codes nor addresses belong in a log.
 impl std::fmt::Debug for Announcement {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Announcement").field("process", &self.process).finish_non_exhaustive()
+        f.debug_struct("Announcement")
+            .field("process", &self.process)
+            .finish_non_exhaustive()
     }
 }
 
@@ -35,7 +37,10 @@ pub fn announce(logs: &UserDir, announcement: &Announcement) -> Result<()> {
 
 /// What the game with this process has told. One of a game which crashed long ago doesn't count.
 pub fn announcement(logs: &UserDir, process: u32) -> Option<Announcement> {
-    read_json::<Announcement>(logs, FILE).ok().flatten().filter(|one| one.process == process)
+    read_json::<Announcement>(logs, FILE)
+        .ok()
+        .flatten()
+        .filter(|one| one.process == process)
 }
 
 /// Called by the game at the end of the session, and by the launcher after the end of the game.

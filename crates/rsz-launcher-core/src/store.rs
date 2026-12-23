@@ -5,7 +5,7 @@ use rsz_vfs::UserDir;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::text::{Notice, Level, Result, say};
+use crate::text::{Level, Notice, Result, say};
 
 /// The largest file read whole.
 const LIMIT: u64 = 64 << 20;
@@ -16,7 +16,11 @@ pub(crate) fn read_text(dir: &UserDir, name: &str) -> Result<Option<String>> {
         return Ok(None);
     }
     let bytes = dir.read(name, LIMIT)?;
-    Ok(Some(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_owned()))
+    Ok(Some(
+        String::from_utf8_lossy(&bytes)
+            .trim_start_matches('\u{feff}')
+            .to_owned(),
+    ))
 }
 
 /// Reads a file of JSON, `None` if there is none.
@@ -25,7 +29,9 @@ pub(crate) fn read_json<T: DeserializeOwned>(dir: &UserDir, name: &str) -> Resul
         return Ok(None);
     };
     let value = serde_json::from_str(&text);
-    value.map(Some).map_err(|error| say!("error.bad_file", file = name, reason = error.to_string()).into())
+    value
+        .map(Some)
+        .map_err(|error| say!("error.bad_file", file = name, reason = error.to_string()).into())
 }
 
 /// Writes a file of JSON which a person can read, too.
@@ -52,7 +58,13 @@ pub(crate) fn read_or_set_aside<T: Default>(
             dir.write(&aside, text.as_bytes())?;
             dir.remove_file(name)?;
             let message = say!("error.broken_file", file = name, reason = reason, aside = aside);
-            Ok((T::default(), Some(Notice { level: Level::Warning, message })))
+            Ok((
+                T::default(),
+                Some(Notice {
+                    level: Level::Warning,
+                    message,
+                }),
+            ))
         }
     }
 }
@@ -64,11 +76,17 @@ pub(crate) fn files_below(folder: &std::path::Path) -> Vec<String> {
     let mut files = Vec::new();
     let mut folders = vec![(folder.to_owned(), String::new(), 0)];
     while let Some((folder, prefix, depth)) = folders.pop() {
-        let mut entries: Vec<_> = std::fs::read_dir(folder).into_iter().flatten().flatten().collect();
+        let mut entries: Vec<_> = std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .collect();
         entries.sort_by_key(std::fs::DirEntry::file_name);
         for entry in entries {
             let Ok(kind) = entry.file_type() else { continue };
-            let Ok(name) = entry.file_name().into_string() else { continue };
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
             // a link isn't followed: it could lead anywhere
             if kind.is_dir() && depth < DEEPEST {
                 folders.push((entry.path(), format!("{prefix}{name}/"), depth + 1));

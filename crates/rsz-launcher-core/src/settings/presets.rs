@@ -33,7 +33,10 @@ fn rules(of: Realism) -> Option<Rules> {
             crash_damage: false,
         }),
         Realism::Usual => Some(usual),
-        Realism::Full => Some(Rules { couplers_break: true, ..usual }),
+        Realism::Full => Some(Rules {
+            couplers_break: true,
+            ..usual
+        }),
         Realism::Own => None,
     }
 }
@@ -41,7 +44,10 @@ fn rules(of: Realism) -> Option<Rules> {
 /// Which set the rules are.
 pub fn realism(settings: &Settings) -> Realism {
     let named = [Realism::Easy, Realism::Usual, Realism::Full];
-    named.into_iter().find(|set| rules(*set).as_ref() == Some(&settings.realism)).unwrap_or(Realism::Own)
+    named
+        .into_iter()
+        .find(|set| rules(*set).as_ref() == Some(&settings.realism))
+        .unwrap_or(Realism::Own)
 }
 
 /// Takes the rules of a set. [`Realism::Own`] leaves them as they are.
@@ -69,7 +75,14 @@ pub fn suggested_quality(hardware: &Hardware) -> (Quality, Message) {
                 more if more >= 3 * GIB => Quality::Medium,
                 _ => Quality::Low,
             };
-            (quality, say!("quality.by_memory", card = name, size = crate::system::size(memory)))
+            (
+                quality,
+                say!(
+                    "quality.by_memory",
+                    card = name,
+                    size = crate::system::size(memory)
+                ),
+            )
         }
         (_, None) => (Quality::Medium, say!("quality.unknown")),
     }

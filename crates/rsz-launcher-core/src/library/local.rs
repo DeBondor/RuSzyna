@@ -28,7 +28,9 @@ impl LocalText {
     /// The text for a player of this language: the translation, else the text of the file, else the one in English, else any.
     pub fn text(&self, language: Language) -> &str {
         let own = self.0.get(language.code()).or_else(|| self.0.get(""));
-        own.or_else(|| self.0.get("en")).or_else(|| self.0.values().next()).map_or("", String::as_str)
+        own.or_else(|| self.0.get("en"))
+            .or_else(|| self.0.values().next())
+            .map_or("", String::as_str)
     }
 
     /// The same text with its keys translated: a text of `@key` stands in the files of translations of the scenery.
@@ -61,7 +63,11 @@ pub(super) fn read_translation(bytes: &[u8]) -> BTreeMap<String, String> {
             Value::Object(entries) => {
                 for (name, value) in entries {
                     let name = name.to_lowercase();
-                    let key = if prefix.is_empty() { name } else { format!("{prefix}.{name}") };
+                    let key = if prefix.is_empty() {
+                        name
+                    } else {
+                        format!("{prefix}.{name}")
+                    };
                     flatten(&key, value, texts);
                 }
             }
@@ -92,13 +98,28 @@ mod tests {
         let mut translations = Translations::default();
         let english = br#"{ "Title": "A line", "trains": { "one": "First", "n": 3 }, "bad": [1] }"#;
         translations.0.insert("en".into(), read_translation(english));
-        translations.0.insert("pl".into(), read_translation(r#"{ "title": "Linia" }"#.as_bytes()));
+        translations.0.insert(
+            "pl".into(),
+            read_translation(r#"{ "title": "Linia" }"#.as_bytes()),
+        );
         let title = LocalText::translated("@title", &translations);
-        assert_eq!((title.text(Language::Polish), title.text(Language::English)), ("Linia", "A line"));
+        assert_eq!(
+            (title.text(Language::Polish), title.text(Language::English)),
+            ("Linia", "A line")
+        );
         let train = LocalText::translated("@trains.One", &translations);
-        assert_eq!((train.text(Language::Polish), train.text(Language::English)), ("First", "First"));
-        assert_eq!(LocalText::translated("@nothing", &translations).text(Language::Polish), "@nothing");
-        assert_eq!(LocalText::translated("Plain", &translations), LocalText::plain("Plain"));
+        assert_eq!(
+            (train.text(Language::Polish), train.text(Language::English)),
+            ("First", "First")
+        );
+        assert_eq!(
+            LocalText::translated("@nothing", &translations).text(Language::Polish),
+            "@nothing"
+        );
+        assert_eq!(
+            LocalText::translated("Plain", &translations),
+            LocalText::plain("Plain")
+        );
         assert!(read_translation(b"{ broken").is_empty());
         assert!(read_translation("[".repeat(100_000).as_bytes()).is_empty());
     }

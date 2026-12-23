@@ -177,7 +177,11 @@ pub enum TrainCommand {
     /// Show a kept train with its figures and faults
     Show { id: String },
     /// Keep the train of a scenery, by its number as in "scenery"
-    Copy { scenery: String, number: usize, name: String },
+    Copy {
+        scenery: String,
+        number: usize,
+        name: String,
+    },
     /// Put a vehicle into a kept train, or begin a new one
     Add {
         /// The name of the train

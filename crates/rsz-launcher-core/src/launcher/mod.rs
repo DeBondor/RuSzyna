@@ -116,7 +116,10 @@ impl<'a> Asker<'a> {
     }
 
     fn pace(self) -> Pace<'a> {
-        Pace { asker: self, last: Mutex::new(None) }
+        Pace {
+            asker: self,
+            last: Mutex::new(None),
+        }
     }
 }
 
@@ -137,7 +140,12 @@ impl Pace<'_> {
             }
         }
         *last = Some((Instant::now(), text.key.clone(), done));
-        (self.asker.tell)(Event::Progress { text, done, total, item: item.to_owned() });
+        (self.asker.tell)(Event::Progress {
+            text,
+            done,
+            total,
+            item: item.to_owned(),
+        });
     }
 }
 
@@ -179,10 +187,14 @@ impl Launcher {
             R::Scenery { file } => self.scenery(&file),
             R::Timetable { name } => self.timetable(&name),
             R::Document { path, addon } => self.document(&path, addon.as_deref()),
-            R::Vehicles(query) => Ok(Response::Vehicles(self.content(false)?.library.find_vehicles(&query))),
+            R::Vehicles(query) => Ok(Response::Vehicles(
+                self.content(false)?.library.find_vehicles(&query),
+            )),
             R::Vehicle { id } => self.vehicle(&id),
             R::Picture { path, side } => self.picture(&path, side),
-            R::AddCar { .. } | R::CoupleTrain { .. } | R::TurnTrain { .. } | R::CheckTrain { .. } => self.train(request),
+            R::AddCar { .. } | R::CoupleTrain { .. } | R::TurnTrain { .. } | R::CheckTrain { .. } => {
+                self.train(request)
+            }
             R::SavedTrains {} | R::SaveTrain { .. } | R::RemoveTrain { .. } => self.saved_trains(request),
 
             R::Addons {}
@@ -202,17 +214,30 @@ impl Launcher {
             R::ClassicUndo {} => self.classic_undo(),
             R::ClassicPlay(start) => self.classic_play(&start, asker),
 
-            R::Settings {} | R::ChangeSetting { .. } | R::ResetSetting { .. } | R::SetRealism { .. } | R::SuggestSettings {} => {
-                self.change_settings(&request)
-            }
+            R::Settings {}
+            | R::ChangeSetting { .. }
+            | R::ResetSetting { .. }
+            | R::SetRealism { .. }
+            | R::SuggestSettings {} => self.change_settings(&request),
             R::ImportSettings {} => self.import_settings(),
-            R::SearchSettings { text } => Ok(Response::FoundSettings(crate::settings::search(&self.settings()?, &text))),
+            R::SearchSettings { text } => Ok(Response::FoundSettings(crate::settings::search(
+                &self.settings()?,
+                &text,
+            ))),
             R::Keys { place, search } => self.keys(place, &search, None),
             R::ChangeKeys { place, change } => self.keys(place, "", Some(&change)),
 
-            R::Profile {} | R::SetName { .. } | R::SetAvatar { .. } | R::RemoveDrive { .. } => self.change_profile(&request),
-            R::ExportDrives { to, format, with_name } => self.export_drives(&to, format, with_name),
-            R::Servers {} | R::AddServer(_) | R::RemoveServer { .. } | R::ImportServers { .. } => self.change_servers(&request),
+            R::Profile {} | R::SetName { .. } | R::SetAvatar { .. } | R::RemoveDrive { .. } => {
+                self.change_profile(&request)
+            }
+            R::ExportDrives {
+                to,
+                format,
+                with_name,
+            } => self.export_drives(&to, format, with_name),
+            R::Servers {} | R::AddServer(_) | R::RemoveServer { .. } | R::ImportServers { .. } => {
+                self.change_servers(&request)
+            }
             R::ExportServers { to } => self.export_servers(&to),
             R::LookAtSession { invitation, password } => self.look_at_session(&invitation, password, asker),
 
@@ -269,7 +294,11 @@ impl Launcher {
     /// The folder of a game which is whole enough to drive with.
     fn usable_game(&self) -> Result<PathBuf> {
         let (root, check) = self.game()?;
-        match check.findings.into_iter().find(|finding| finding.level == crate::text::Level::Fault) {
+        match check
+            .findings
+            .into_iter()
+            .find(|finding| finding.level == crate::text::Level::Fault)
+        {
             Some(fault) => Err(fault.message.into()),
             None => Ok(root),
         }
@@ -277,7 +306,9 @@ impl Launcher {
 
     fn choose_game(&self, path: &Path) -> Result<Response> {
         let found = chosen(path)?;
-        self.folders.apart_from(&found.root).map_err(|_| say!("diagnosis.folders_in_game", path = found.root.display()))?;
+        self.folders
+            .apart_from(&found.root)
+            .map_err(|_| say!("diagnosis.folders_in_game", path = found.root.display()))?;
         {
             let _one_at_a_time = lock(&self.changing);
             let mut remembered = self.remembered()?;
@@ -294,7 +325,14 @@ impl Launcher {
             let mut settings = self.settings()?;
             settings.general.language = language;
             settings.general.experience = experience;
-            set_realism(&mut settings, if experience == Experience::FirstTime { Realism::Easy } else { Realism::Usual });
+            set_realism(
+                &mut settings,
+                if experience == Experience::FirstTime {
+                    Realism::Easy
+                } else {
+                    Realism::Usual
+                },
+            );
             settings.interface.hints = experience != Experience::KnowMyWay;
             settings.graphics.quality = crate::settings::suggested_quality(self.hardware()).0;
             settings.save(&self.folders.settings)?;
@@ -311,7 +349,12 @@ impl Launcher {
         // a game which died while no launcher was there
         let died = crate::run::review(&logs)?;
         let found = self.found()?;
-        let applied = |found: &Found| Ok(self.classic(&found.root)?.applied()?.map_or(0, |applied| applied.files));
+        let applied = |found: &Found| {
+            Ok(self
+                .classic(&found.root)?
+                .applied()?
+                .map_or(0, |applied| applied.files))
+        };
         let game = match found {
             Some(found) => Some(GameState {
                 version: found.check.version.line(),
@@ -356,7 +399,9 @@ impl Launcher {
 
     /// The language to show.
     pub fn language(&self) -> Language {
-        self.settings().unwrap_or_default().language(self.options.system_language.as_deref())
+        self.settings()
+            .unwrap_or_default()
+            .language(self.options.system_language.as_deref())
     }
 
     fn hardware(&self) -> &Hardware {
@@ -374,8 +419,12 @@ impl Launcher {
         }
         let own = std::env::current_exe().ok()?;
         let folder = own.parent()?;
-        let names = PROGRAMS.iter().map(|name| format!("{name}{}", std::env::consts::EXE_SUFFIX));
-        names.map(|name| folder.join(name)).find(|program| program.is_file())
+        let names = PROGRAMS
+            .iter()
+            .map(|name| format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        names
+            .map(|name| folder.join(name))
+            .find(|program| program.is_file())
     }
 
     /// Writes a file where the player wants it, but never into the folder of the game.

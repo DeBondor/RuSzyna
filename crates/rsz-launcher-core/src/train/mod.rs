@@ -117,12 +117,19 @@ impl Car {
 
     /// The bits of a coupling given as a number in a scenery: a negative one is that of a unit.
     pub(crate) fn coupling_from_number(number: i32) -> u32 {
-        if number < 0 { number.unsigned_abs() | rsz_scenery::PERMANENT_COUPLING } else { number.unsigned_abs() }
+        if number < 0 {
+            number.unsigned_abs() | rsz_scenery::PERMANENT_COUPLING
+        } else {
+            number.unsigned_abs()
+        }
     }
 
     /// How it is prepared.
     pub fn settings(&self) -> CarSettings {
-        self.parameters.as_deref().map(CarSettings::parse).unwrap_or_default()
+        self.parameters
+            .as_deref()
+            .map(CarSettings::parse)
+            .unwrap_or_default()
     }
 
     /// Prepares it in another way.
@@ -151,7 +158,11 @@ pub fn free_name(wanted: &str, taken: &HashSet<String>) -> String {
 pub fn name_all(cars: &mut [Car], mut taken: HashSet<String>) {
     for car in cars {
         if car.name.trim().is_empty() || taken.contains(&car.name.to_lowercase()) {
-            let wanted = if car.name.trim().is_empty() { car.skin.as_ref().unwrap_or(&car.model) } else { &car.name };
+            let wanted = if car.name.trim().is_empty() {
+                car.skin.as_ref().unwrap_or(&car.model)
+            } else {
+                &car.name
+            };
             car.name = free_name(wanted, &taken);
         }
         taken.insert(car.name.to_lowercase());
@@ -163,7 +174,10 @@ pub fn names_in(scenery: &crate::library::Scenery, except: Option<(&str, u32)>) 
     let others = scenery.trains.iter().filter(|train| {
         except.is_none_or(|(file, line)| train.lines.0 != line || !train.file.eq_ignore_ascii_case(file))
     });
-    others.flat_map(|train| &train.cars).map(|car| car.name.to_lowercase()).collect()
+    others
+        .flat_map(|train| &train.cars)
+        .map(|car| car.name.to_lowercase())
+        .collect()
 }
 
 /// The runs of vehicles which usual shunting doesn't part, as `first..end`: the sections of a multiple unit.
@@ -192,7 +206,12 @@ pub fn turn(cars: &mut [Car], run: std::ops::Range<usize>, library: &Library) {
     for (place, car) in part.iter_mut().enumerate() {
         car.turned = !car.turned;
         // the joint behind a vehicle was the one ahead of it
-        car.coupling = inner.len().checked_sub(place + 2).and_then(|before| inner.get(before)).copied().unwrap_or(0);
+        car.coupling = inner
+            .len()
+            .checked_sub(place + 2)
+            .and_then(|before| inner.get(before))
+            .copied()
+            .unwrap_or(0);
         car.gap = 0.0;
         // the driver looks the same way as before
         car.crew = match &car.crew {

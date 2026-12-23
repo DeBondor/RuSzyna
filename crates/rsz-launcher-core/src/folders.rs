@@ -32,7 +32,11 @@ impl Folders {
     /// All in one folder: for a stick, for tests, and for several players of one computer.
     pub fn at(home: &Path) -> Result<Self> {
         let home = UserDir::open(home, &[])?;
-        Ok(Self { data: home.subfolder("data")?, settings: home.subfolder("settings")?, cache: home.subfolder("cache")? })
+        Ok(Self {
+            data: home.subfolder("data")?,
+            settings: home.subfolder("settings")?,
+            cache: home.subfolder("cache")?,
+        })
     }
 
     /// An error when one of them lies in the folder of the game or the other way round: nothing may be written there.

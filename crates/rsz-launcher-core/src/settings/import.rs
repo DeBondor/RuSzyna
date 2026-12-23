@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use rsz_input::{
-    Context, InputConfig, KeyboardIni, PadConfig, Warning, read_desk_settings, read_gamepad_ini, read_head_settings,
-    read_motion_settings, read_mouse_ini, read_uart_ini,
+    Context, InputConfig, KeyboardIni, PadConfig, Warning, read_desk_settings, read_gamepad_ini,
+    read_head_settings, read_motion_settings, read_mouse_ini, read_uart_ini,
 };
 use rsz_text::decode;
 use serde::{Deserialize, Serialize};
@@ -38,7 +38,9 @@ pub fn read_ini(bytes: &[u8]) -> BTreeMap<String, Vec<String>> {
     let mut entries = BTreeMap::new();
     for line in text.lines() {
         let line = line.split("//").next().unwrap_or_default();
-        let mut words = line.split(|letter: char| letter.is_whitespace() || letter == ';').filter(|word| !word.is_empty());
+        let mut words = line
+            .split(|letter: char| letter.is_whitespace() || letter == ';')
+            .filter(|word| !word.is_empty());
         if let Some(key) = words.next() {
             entries.insert(key.to_lowercase(), words.map(str::to_owned).collect());
         }
@@ -63,7 +65,10 @@ impl Entries {
     }
 
     fn number(&self, key: &str) -> Option<f64> {
-        self.word(key)?.parse().ok().filter(|number: &f64| number.is_finite())
+        self.word(key)?
+            .parse()
+            .ok()
+            .filter(|number: &f64| number.is_finite())
     }
 }
 
@@ -76,7 +81,10 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     let switch = |key: &str| ini.switch(key).map(Json::from);
     let number = |key: &str| ini.number(key).map(Json::from);
 
-    take("general.language", ini.word("lang").map(|code| json!(code.to_lowercase())));
+    take(
+        "general.language",
+        ini.word("lang").map(|code| json!(code.to_lowercase())),
+    );
     let window = match (ini.switch("fullscreen"), ini.switch("fullscreenwindowed")) {
         (Some(true), Some(true)) => Some("borderless"),
         (Some(true), _) => Some("fullscreen"),
@@ -118,12 +126,17 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
 
     // without wires loaded no engine could run by them
     let wires = ini.switch("loadtraction").unwrap_or(true);
-    let live = ini.switch("livetraction").map(|live| live && wires).or((!wires).then_some(false));
+    let live = ini
+        .switch("livetraction")
+        .map(|live| live && wires)
+        .or((!wires).then_some(false));
     take("realism.wire_power", live.map(Json::from));
     take("realism.pantographs_break", switch("enabletraction"));
     take("realism.friction", number("friction"));
     // `all` joins the vehicles of the computer's trains, too
-    let couplers = ini.word("couplerphysics").map(|word| !matches!(word.to_lowercase().as_str(), "no" | "false" | "0"));
+    let couplers = ini
+        .word("couplerphysics")
+        .map(|word| !matches!(word.to_lowercase().as_str(), "no" | "false" | "0"));
     take("realism.couplers_break", couplers.map(Json::from));
     take("realism.crash_damage", switch("crashdamage"));
     take("general.scripts", switch("python.enabled"));
@@ -140,14 +153,18 @@ pub fn import(root: &Path, settings: &mut Settings, input: &mut InputConfig) -> 
         file.take(LIMIT).read_to_end(&mut bytes).ok()?;
         Some(bytes)
     };
-    let ini = read("eu07.ini").ok_or_else(|| say!("settings.no_ini", path = root.join("eu07.ini").display()))?;
+    let ini =
+        read("eu07.ini").ok_or_else(|| say!("settings.no_ini", path = root.join("eu07.ini").display()))?;
     imported.files.push("eu07.ini".to_owned());
     for (id, value) in counterparts(&Entries(read_ini(&ini))) {
         let before = settings.clone();
         match settings.set(id, &value) {
             Ok(()) if *settings != before => imported.settings.push(id.to_owned()),
             Ok(()) => {}
-            Err(failure) => imported.notices.push(Notice { level: Level::Note, message: failure.message }),
+            Err(failure) => imported.notices.push(Notice {
+                level: Level::Note,
+                message: failure.message,
+            }),
         }
     }
 
@@ -156,7 +173,10 @@ pub fn import(root: &Path, settings: &mut Settings, input: &mut InputConfig) -> 
     if let Some(scale) = entries.number("mousescale").filter(|scale| *scale != 0.0) {
         input.mouse.sensitivity = (scale.abs() / MOUSE_SCALE).clamp(0.05, 20.0);
         // a minus in front of the second number turns it round
-        let second = entries.0.get("mousescale").and_then(|words| words.get(1)?.parse::<f64>().ok());
+        let second = entries
+            .0
+            .get("mousescale")
+            .and_then(|words| words.get(1)?.parse::<f64>().ok());
         input.mouse.invert_y = second.is_some_and(|scale| scale < 0.0);
     }
     let (desk, more) = read_desk_settings(&ini);
@@ -177,13 +197,19 @@ pub fn import(root: &Path, settings: &mut Settings, input: &mut InputConfig) -> 
         warnings.push(("eu07_input-keyboard.ini", all));
     }
     if let Some(bytes) = read("eu07_input-mouse.ini") {
-        warnings.push(("eu07_input-mouse.ini", read_mouse_ini(&bytes, input.keys_mut(Context::Driving))));
+        warnings.push((
+            "eu07_input-mouse.ini",
+            read_mouse_ini(&bytes, input.keys_mut(Context::Driving)),
+        ));
     }
     if let Some(bytes) = read("eu07_input-gamepad.ini") {
         let (driving, more) = read_gamepad_ini(&bytes);
         // it is for whatever gamepad there is
         input.pads.retain(|pad| pad.device.is_some());
-        input.pads.push(PadConfig { driving, ..PadConfig::default() });
+        input.pads.push(PadConfig {
+            driving,
+            ..PadConfig::default()
+        });
         warnings.push(("eu07_input-gamepad.ini", more));
     }
     if let Some(bytes) = read("eu07_input-uart.ini") {
@@ -197,7 +223,11 @@ pub fn import(root: &Path, settings: &mut Settings, input: &mut InputConfig) -> 
         }
         let said = list.iter().take(20).map(|warning| Notice {
             level: Level::Note,
-            message: say!("settings.ini_warning", file = file, reason = Message::plain(warning.to_string())),
+            message: say!(
+                "settings.ini_warning",
+                file = file,
+                reason = Message::plain(warning.to_string())
+            ),
         });
         imported.notices.extend(said);
     }

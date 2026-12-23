@@ -45,29 +45,60 @@ fn duration(seconds: u64) -> String {
 }
 
 fn number(value: f64, digits: usize, language: Language) -> String {
-    say!("plain", text = Value::Decimal(value, digits)).text(language).to_owned()
+    say!("plain", text = Value::Decimal(value, digits))
+        .text(language)
+        .to_owned()
 }
 
 fn cells(drive: &Drive, language: Language) -> [String; 9] {
     let mistakes = &drive.mistakes;
     let said = [
         (mistakes.crashed, say!("export.crashed")),
-        (mistakes.signals_passed > 0, say!("export.signals", count = mistakes.signals_passed)),
-        (mistakes.speeding >= 1.0, say!("export.speeding", seconds = Value::Decimal(mistakes.speeding, 0))),
-        (mistakes.emergency_brakings > 0, say!("export.emergency", count = mistakes.emergency_brakings)),
-        (mistakes.hard_couplings > 0, say!("export.couplings", count = mistakes.hard_couplings)),
+        (
+            mistakes.signals_passed > 0,
+            say!("export.signals", count = mistakes.signals_passed),
+        ),
+        (
+            mistakes.speeding >= 1.0,
+            say!("export.speeding", seconds = Value::Decimal(mistakes.speeding, 0)),
+        ),
+        (
+            mistakes.emergency_brakings > 0,
+            say!("export.emergency", count = mistakes.emergency_brakings),
+        ),
+        (
+            mistakes.hard_couplings > 0,
+            say!("export.couplings", count = mistakes.hard_couplings),
+        ),
     ];
-    let said = said.iter().filter(|(there, _)| *there).map(|(_, message)| message.text(language));
+    let said = said
+        .iter()
+        .filter(|(there, _)| *there)
+        .map(|(_, message)| message.text(language));
     [
         stamp(drive.began),
         duration(drive.seconds),
         drive.scenery.clone(),
         drive.train.clone(),
-        drive.vehicle.as_ref().map(|vehicle| vehicle.series.clone()).unwrap_or_default(),
-        drive.kilometres.map(|length| number(length, 1, language)).unwrap_or_default(),
-        if drive.stops.is_empty() { String::new() } else { format!("{}/{}", drive.on_time(), drive.stops.len()) },
+        drive
+            .vehicle
+            .as_ref()
+            .map(|vehicle| vehicle.series.clone())
+            .unwrap_or_default(),
+        drive
+            .kilometres
+            .map(|length| number(length, 1, language))
+            .unwrap_or_default(),
+        if drive.stops.is_empty() {
+            String::new()
+        } else {
+            format!("{}/{}", drive.on_time(), drive.stops.len())
+        },
         said.collect::<Vec<_>>().join(", "),
-        drive.score().map(|score| number(score, 0, language)).unwrap_or_default(),
+        drive
+            .score()
+            .map(|score| number(score, 0, language))
+            .unwrap_or_default(),
     ]
 }
 
@@ -75,12 +106,18 @@ fn csv(drives: &[Drive], language: Language) -> String {
     // names come from files of others: a cell mustn't be read as a formula
     let cell = |text: &str| {
         let formula = text.starts_with(['=', '+', '-', '@', '\t', '\r']) && text.parse::<f64>().is_err();
-        format!("\"{}{}\"", if formula { "'" } else { "" }, text.replace('"', "\"\""))
+        format!(
+            "\"{}{}\"",
+            if formula { "'" } else { "" },
+            text.replace('"', "\"\"")
+        )
     };
     // the mark tells spreadsheets that the text is UTF-8
     let mut text = String::from("\u{feff}");
     let row = |cells: &mut dyn Iterator<Item = String>| cells.collect::<Vec<_>>().join(";") + "\r\n";
-    text.push_str(&row(&mut headings().iter().map(|heading| cell(heading.text(language)))));
+    text.push_str(&row(&mut headings()
+        .iter()
+        .map(|heading| cell(heading.text(language)))));
     for drive in drives {
         text.push_str(&row(&mut cells(drive, language).iter().map(|text| cell(text))));
     }
@@ -116,14 +153,25 @@ fn html(drives: &[Drive], name: Option<&str>, language: Language) -> String {
         text.push_str(&format!("<p>{}</p>\n", escape(name)));
     }
     let length = Value::Decimal(sums.kilometres, 1);
-    let sum = say!("export.sum", drives = sums.drives, kilometres = length, time = duration(sums.seconds));
+    let sum = say!(
+        "export.sum",
+        drives = sums.drives,
+        kilometres = length,
+        time = duration(sums.seconds)
+    );
     text.push_str(&format!("<p>{}</p>\n", say(sum)));
     if sums.stops > 0 {
         let share = Value::Decimal(100.0 * f64::from(sums.on_time) / f64::from(sums.stops), 0);
-        text.push_str(&format!("<p>{}</p>\n", say(say!("export.punctuality", share = share, stops = sums.stops))));
+        text.push_str(&format!(
+            "<p>{}</p>\n",
+            say(say!("export.punctuality", share = share, stops = sums.stops))
+        ));
     }
     let mut table = |headings: &[Message], rows: &mut dyn Iterator<Item = Vec<String>>| {
-        let heads: String = headings.iter().map(|heading| format!("<th>{}", escape(heading.text(language)))).collect();
+        let heads: String = headings
+            .iter()
+            .map(|heading| format!("<th>{}", escape(heading.text(language))))
+            .collect();
         text.push_str(&format!("<table>\n<tr>{heads}\n"));
         for row in rows {
             let cells: String = row.iter().map(|cell| format!("<td>{}", escape(cell))).collect();
@@ -140,10 +188,18 @@ fn html(drives: &[Drive], name: Option<&str>, language: Language) -> String {
             series.qualification.message().text(language).to_owned(),
         ]
     });
-    let heads =
-        [say!("export.vehicle"), say!("export.drives"), say!("export.kilometres"), say!("export.time"), say!("export.level")];
+    let heads = [
+        say!("export.vehicle"),
+        say!("export.drives"),
+        say!("export.kilometres"),
+        say!("export.time"),
+        say!("export.level"),
+    ];
     table(&heads, &mut { series });
-    table(&headings(), &mut drives.iter().map(|drive| cells(drive, language).to_vec()));
+    table(
+        &headings(),
+        &mut drives.iter().map(|drive| cells(drive, language).to_vec()),
+    );
     text.push_str("</html>\n");
     text
 }

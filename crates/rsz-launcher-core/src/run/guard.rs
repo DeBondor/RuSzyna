@@ -44,12 +44,20 @@ type Records = Vec<(String, String)>;
 
 fn read(dir: &UserDir, file: &str) -> Result<Records> {
     let text = read_text(dir, file)?.unwrap_or_default();
-    let records = text.lines().filter_map(|line| line.split_once('\t')).filter(|(_, key)| !key.is_empty());
-    Ok(records.map(|(driver, key)| (driver.to_owned(), key.to_owned())).collect())
+    let records = text
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(_, key)| !key.is_empty());
+    Ok(records
+        .map(|(driver, key)| (driver.to_owned(), key.to_owned()))
+        .collect())
 }
 
 fn write(dir: &UserDir, file: &str, records: &Records) -> Result<()> {
-    let text: String = records.iter().map(|(driver, key)| format!("{driver}\t{key}\n")).collect();
+    let text: String = records
+        .iter()
+        .map(|(driver, key)| format!("{driver}\t{key}\n"))
+        .collect();
     Ok(dir.write(file, text.as_bytes())?)
 }
 
@@ -58,9 +66,18 @@ impl DriverGuard {
     pub fn open(dir: UserDir, driver: &str) -> Result<Self> {
         let driver = field(driver);
         let of = |records: Records| -> BTreeSet<String> {
-            records.into_iter().filter(|(known, _)| *known == driver).map(|(_, key)| key).collect()
+            records
+                .into_iter()
+                .filter(|(known, _)| *known == driver)
+                .map(|(_, key)| key)
+                .collect()
         };
-        let mut guard = Self { crashed: of(read(&dir, CRASHED)?), suspects: of(read(&dir, SUSPECTS)?), driver, dir };
+        let mut guard = Self {
+            crashed: of(read(&dir, CRASHED)?),
+            suspects: of(read(&dir, SUSPECTS)?),
+            driver,
+            dir,
+        };
         // what the run before was at when it ended; that of another driver doesn't matter any more
         for (driver, key) in read(&guard.dir, ATTEMPT)? {
             if driver != guard.driver || guard.crashed.contains(&key) {
@@ -165,7 +182,10 @@ mod tests {
         dies("card 1.0", "fog");
         dies("card 1.0", "fog");
         let mut guard = open("card 1.0");
-        assert_eq!(guard.run("fog", || panic!("not again")).unwrap(), Outcome::<()>::Skipped);
+        assert_eq!(
+            guard.run("fog", || panic!("not again")).unwrap(),
+            Outcome::<()>::Skipped
+        );
         assert_eq!(guard.crashed().collect::<Vec<_>>(), ["fog"]);
         assert_eq!(guard.run("rain", || 2).unwrap(), Outcome::Made(2));
         // another version of the driver may have it mended
@@ -183,7 +203,8 @@ mod tests {
     fn broken_records_are_passed_over() {
         let folder = tempfile::tempdir().unwrap();
         let dir = UserDir::open(&folder.path().join("guard"), &[]).unwrap();
-        dir.write(CRASHED, b"no tab\ncard\t\n\tkey\ncard\tok\r\n\xff\xfe\n").unwrap();
+        dir.write(CRASHED, b"no tab\ncard\t\n\tkey\ncard\tok\r\n\xff\xfe\n")
+            .unwrap();
         let guard = DriverGuard::open(dir, "card").unwrap();
         assert_eq!(guard.crashed().collect::<Vec<_>>(), ["ok"]);
     }

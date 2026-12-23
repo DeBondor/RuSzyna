@@ -26,7 +26,9 @@ pub use rsz_vehicle_def::textures::{SkinInfo, VehicleKind};
 pub(crate) use scenery::addon_of;
 pub use scenery::{Document, Scenery, Train};
 pub use search::Search;
-pub use vehicles::{EndFacts, Facts, SkinEntry, Traction, VehicleHit, VehiclePage, VehicleQuery, VehicleType, vehicle_id};
+pub use vehicles::{
+    EndFacts, Facts, SkinEntry, Traction, VehicleHit, VehiclePage, VehicleQuery, VehicleType, vehicle_id,
+};
 
 /// Changed with every change of what is kept, together with the version of the crate.
 const MAGIC: &str = concat!("RSZLIB 1 ", env!("CARGO_PKG_VERSION"), "\n");
@@ -62,18 +64,26 @@ impl Library {
     /// Reads the game and the add-ons on it. What is kept in `cache` saves nearly all of the work.
     pub fn load(vfs: &Vfs, cache: &UserDir) -> Self {
         let kept: Cache = cache::load(cache, "library.bin", MAGIC).unwrap_or_default();
-        let ((sceneries, scenery_cache, mut work), (vehicles, vehicle_cache, more)) =
-            rayon::join(|| scenery::list(vfs, kept.sceneries), || vehicles::list(vfs, kept.vehicles));
+        let ((sceneries, scenery_cache, mut work), (vehicles, vehicle_cache, more)) = rayon::join(
+            || scenery::list(vfs, kept.sceneries),
+            || vehicles::list(vfs, kept.vehicles),
+        );
         work.add(more);
         if work.changed() {
-            let kept = Cache { sceneries: scenery_cache, vehicles: vehicle_cache };
+            let kept = Cache {
+                sceneries: scenery_cache,
+                vehicles: vehicle_cache,
+            };
             cache::store(cache, "library.bin", MAGIC, &kept);
         }
         Self {
             sceneries,
             vehicles,
             weights: read_load_weights(vfs, LOAD_WEIGHTS_FILE, &Diagnostics::default()).unwrap_or_default(),
-            work: LibraryWork { files: work.files, read: work.read },
+            work: LibraryWork {
+                files: work.files,
+                read: work.read,
+            },
         }
     }
 
@@ -100,10 +110,17 @@ impl Library {
     /// The series a vehicle belongs to, as `EP07`: the class its skin is listed under, else the name of its definition.
     /// Qualifications are counted by it.
     pub fn series(&self, folder: &str, model: &str, skin: Option<&str>) -> String {
-        let skins = self.vehicles.types.get(&vehicle_id(folder, model)).map(|vehicle| vehicle.skins.as_slice());
+        let skins = self
+            .vehicles
+            .types
+            .get(&vehicle_id(folder, model))
+            .map(|vehicle| vehicle.skins.as_slice());
         let skins = skins.unwrap_or_default();
         let own = skin.and_then(|skin| skins.iter().find(|known| known.name.eq_ignore_ascii_case(skin)));
-        let class = own.or(skins.first()).map(|skin| skin.group.trim()).filter(|class| !class.is_empty());
+        let class = own
+            .or(skins.first())
+            .map(|skin| skin.group.trim())
+            .filter(|class| !class.is_empty());
         class.unwrap_or(model).to_uppercase()
     }
 
@@ -123,16 +140,28 @@ impl Library {
 
     /// What a unit of a load weighs, kg. The table of the game has only those which aren't counted in tonnes.
     pub fn load_weight(&self, kind: &str) -> f32 {
-        self.weights.get(&kind.to_lowercase()).copied().unwrap_or(DEFAULT_LOAD_WEIGHT)
+        self.weights
+            .get(&kind.to_lowercase())
+            .copied()
+            .unwrap_or(DEFAULT_LOAD_WEIGHT)
     }
 
     /// For tests: a library of the figures given.
     #[cfg(test)]
     pub(crate) fn made_up(facts: Vec<(&str, Facts)>, weights: &[(&str, f32)]) -> Self {
-        let facts = facts.into_iter().map(|(id, facts)| (id.to_owned(), facts)).collect();
+        let facts = facts
+            .into_iter()
+            .map(|(id, facts)| (id.to_owned(), facts))
+            .collect();
         Self {
-            vehicles: vehicles::Vehicles { facts, ..Default::default() },
-            weights: weights.iter().map(|(name, weight)| ((*name).to_owned(), *weight)).collect(),
+            vehicles: vehicles::Vehicles {
+                facts,
+                ..Default::default()
+            },
+            weights: weights
+                .iter()
+                .map(|(name, weight)| ((*name).to_owned(), *weight))
+                .collect(),
             ..Self::default()
         }
     }

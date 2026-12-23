@@ -70,7 +70,11 @@ impl Hardware {
         let mut system = System::new();
         system.refresh_memory();
         system.refresh_cpu_all();
-        let processor = system.cpus().first().map(|cpu| tidy(cpu.brand())).unwrap_or_default();
+        let processor = system
+            .cpus()
+            .first()
+            .map(|cpu| tidy(cpu.brand()))
+            .unwrap_or_default();
         Self {
             system: System::long_os_version().unwrap_or_else(|| std::env::consts::OS.to_owned()),
             processor,
@@ -103,16 +107,27 @@ impl Hardware {
             format!("hardware: system: {}", self.system),
             format!(
                 "hardware: cpu: {}, {} cores, {} threads, avx2 {avx2}",
-                if self.processor.is_empty() { "unknown" } else { &self.processor },
+                if self.processor.is_empty() {
+                    "unknown"
+                } else {
+                    &self.processor
+                },
                 self.cores,
                 self.threads
             ),
-            format!("hardware: ram: {} total, {} available", size(self.memory), size(self.free_memory)),
+            format!(
+                "hardware: ram: {} total, {} available",
+                size(self.memory),
+                size(self.free_memory)
+            ),
         ];
         for (number, card) in self.cards.iter().enumerate() {
             let memory = card.memory.map_or_else(|| "unknown memory".to_owned(), size);
             let driver = card.driver.as_deref().unwrap_or("unknown");
-            let date = card.driver_date.map(|date| format!(" of {date}")).unwrap_or_default();
+            let date = card
+                .driver_date
+                .map(|date| format!(" of {date}"))
+                .unwrap_or_default();
             lines.push(format!(
                 "hardware: gpu {number}: {} (vendor 0x{:04x}, device 0x{:04x}), {memory}, {:?}, driver {driver}{date}",
                 card.name, card.vendor, card.device, card.kind
@@ -126,7 +141,10 @@ impl Hardware {
         let mut notices = Vec::new();
         let mut tell = |level, message| notices.push(Notice { level, message });
         if self.memory != 0 && self.memory < LITTLE_MEMORY {
-            tell(Level::Warning, say!("hardware.little_memory", size = size(self.memory)));
+            tell(
+                Level::Warning,
+                say!("hardware.little_memory", size = size(self.memory)),
+            );
         }
         let real = || self.cards.iter().filter(|card| card.kind != CardKind::Software);
         if !self.cards.is_empty() && real().next().is_none() {
@@ -141,7 +159,13 @@ impl Hardware {
                 let years = Value::Decimal(age as f64 / 365.25, 0);
                 tell(
                     Level::Warning,
-                    say!("hardware.old_driver", card = &card.name, date = date.to_string(), years = years, page = page),
+                    say!(
+                        "hardware.old_driver",
+                        card = &card.name,
+                        date = date.to_string(),
+                        years = years,
+                        page = page
+                    ),
                 );
             }
         }
@@ -149,12 +173,18 @@ impl Hardware {
         let shared = real().find(|card| card.kind == CardKind::Integrated);
         match (own, shared) {
             (Some(own), Some(shared)) => {
-                tell(Level::Note, say!("hardware.two_cards", strong = &own.name, weak = &shared.name));
+                tell(
+                    Level::Note,
+                    say!("hardware.two_cards", strong = &own.name, weak = &shared.name),
+                );
             }
             (None, Some(shared)) => tell(Level::Note, say!("hardware.weak_card", card = &shared.name)),
             (Some(own), None) => {
                 if let Some(memory) = own.memory.filter(|memory| *memory < SMALL_CARD) {
-                    tell(Level::Note, say!("hardware.small_card", card = &own.name, size = size(memory)));
+                    tell(
+                        Level::Note,
+                        say!("hardware.small_card", card = &own.name, size = size(memory)),
+                    );
                 }
             }
             (None, None) => {}
@@ -167,13 +197,17 @@ impl Hardware {
 pub fn language() -> Option<String> {
     #[cfg(windows)]
     {
-        let place = windows_registry::CURRENT_USER.open(r"Control Panel\International").ok()?;
+        let place = windows_registry::CURRENT_USER
+            .open(r"Control Panel\International")
+            .ok()?;
         place.get_string("LocaleName").ok()
     }
     #[cfg(not(windows))]
     {
         let set = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-        set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG"))
+        set("LC_ALL")
+            .or_else(|| set("LC_MESSAGES"))
+            .or_else(|| set("LANG"))
     }
 }
 
@@ -203,16 +237,27 @@ pub fn free_space(path: &Path) -> Option<u64> {
     let text = path.to_string_lossy();
     let path = Path::new(text.strip_prefix(r"\\?\").unwrap_or(&text)).to_owned();
     let disks = Disks::new_with_refreshed_list();
-    let of_path = disks.list().iter().filter(|disk| path.starts_with(disk.mount_point()));
-    of_path.max_by_key(|disk| disk.mount_point().as_os_str().len()).map(|disk| disk.available_space())
+    let of_path = disks
+        .list()
+        .iter()
+        .filter(|disk| path.starts_with(disk.mount_point()));
+    of_path
+        .max_by_key(|disk| disk.mount_point().as_os_str().len())
+        .map(|disk| disk.available_space())
 }
 
 /// Whether a process of this number runs, and began not later than `at`, seconds since 1970: numbers are given again.
 pub(crate) fn is_running(pid: u32, at: u64) -> bool {
     let pid = Pid::from_u32(pid);
     let mut system = System::new();
-    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing());
-    system.process(pid).is_some_and(|process| process.start_time() <= at.saturating_add(5))
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    system
+        .process(pid)
+        .is_some_and(|process| process.start_time() <= at.saturating_add(5))
 }
 
 #[cfg(test)]
@@ -220,11 +265,20 @@ mod tests {
     use super::*;
 
     fn card(name: &str, vendor: u32) -> Card {
-        Card { name: name.to_owned(), vendor, kind: gpu::classify(vendor, name), ..Card::default() }
+        Card {
+            name: name.to_owned(),
+            vendor,
+            kind: gpu::classify(vendor, name),
+            ..Card::default()
+        }
     }
 
     fn keys(cards: Vec<Card>) -> Vec<String> {
-        let hardware = Hardware { cards, memory: 16 << 30, ..Hardware::default() };
+        let hardware = Hardware {
+            cards,
+            memory: 16 << 30,
+            ..Hardware::default()
+        };
         let notices = hardware.notices(Date::parse("2026-12-22").unwrap());
         notices.into_iter().map(|notice| notice.message.key).collect()
     }
@@ -237,13 +291,29 @@ mod tests {
         assert_eq!(keys(vec![intel(), nvidia()]), ["hardware.two_cards"]);
         assert_eq!(keys(vec![intel()]), ["hardware.weak_card"]);
         assert!(keys(vec![nvidia()]).is_empty() && keys(vec![]).is_empty());
-        assert_eq!(keys(vec![card("Microsoft Basic Render Driver", 0x1414)]), ["hardware.no_driver"]);
-        assert_eq!(keys(vec![Card { memory: Some(1 << 30), ..nvidia() }]), ["hardware.small_card"]);
-        let old = |date| Card { driver_date: Date::parse(date), ..nvidia() };
+        assert_eq!(
+            keys(vec![card("Microsoft Basic Render Driver", 0x1414)]),
+            ["hardware.no_driver"]
+        );
+        assert_eq!(
+            keys(vec![Card {
+                memory: Some(1 << 30),
+                ..nvidia()
+            }]),
+            ["hardware.small_card"]
+        );
+        let old = |date| Card {
+            driver_date: Date::parse(date),
+            ..nvidia()
+        };
         assert_eq!(keys(vec![old("2021-02-03")]), ["hardware.old_driver"]);
         assert!(keys(vec![old("2025-02-03")]).is_empty());
 
-        let hardware = Hardware { cards: vec![intel(), nvidia()], memory: 4 << 30, ..Hardware::default() };
+        let hardware = Hardware {
+            cards: vec![intel(), nvidia()],
+            memory: 4 << 30,
+            ..Hardware::default()
+        };
         assert_eq!(hardware.best_card().unwrap().name, "NVIDIA GeForce GTX 1650");
         let notices = hardware.notices(Date::parse("2026-12-22").unwrap());
         assert_eq!(notices[0].message.key, "hardware.little_memory");
@@ -253,9 +323,20 @@ mod tests {
     #[test]
     fn sizes_and_names() {
         let sizes = [0, 1500, 128 << 20, 1023 << 20, 1 << 30, 12 << 30, 17_058_000_000].map(size);
-        assert_eq!(sizes, ["0 KiB", "2 KiB", "128 MiB", "1023 MiB", "1.0 GiB", "12.0 GiB", "15.9 GiB"]);
-        assert_eq!(tidy("       Intel(R) Core(TM) i5-4430 CPU @ 3.00GHz"), "Intel(R) Core(TM) i5-4430 CPU @ 3.00GHz");
-        assert_eq!(tidy("AMD Ryzen 5 5600X 6-Core Processor             \0x"), "AMD Ryzen 5 5600X 6-Core Processor");
+        assert_eq!(
+            sizes,
+            [
+                "0 KiB", "2 KiB", "128 MiB", "1023 MiB", "1.0 GiB", "12.0 GiB", "15.9 GiB"
+            ]
+        );
+        assert_eq!(
+            tidy("       Intel(R) Core(TM) i5-4430 CPU @ 3.00GHz"),
+            "Intel(R) Core(TM) i5-4430 CPU @ 3.00GHz"
+        );
+        assert_eq!(
+            tidy("AMD Ryzen 5 5600X 6-Core Processor             \0x"),
+            "AMD Ryzen 5 5600X 6-Core Processor"
+        );
         assert_eq!(tidy(""), "");
     }
 

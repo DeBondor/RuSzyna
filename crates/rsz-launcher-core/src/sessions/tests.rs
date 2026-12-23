@@ -24,8 +24,16 @@ fn put(root: &Path, file: &str, content: &str) {
 
 fn game(root: &Path) {
     put(root, "scenery/try.scn", SCENERY);
-    put(root, "scenery/common.scm", "node 1 0 t track normal endtrack\ninclude deeper.inc end");
-    put(root, "scenery/deeper.inc", "origin 0 0 0 endorigin include common.scm end");
+    put(
+        root,
+        "scenery/common.scm",
+        "node 1 0 t track normal endtrack\ninclude deeper.inc end",
+    );
+    put(
+        root,
+        "scenery/deeper.inc",
+        "origin 0 0 0 endorigin include common.scm end",
+    );
     put(root, "dynamic/pkp/x/x.fiz", "Param. M=80");
 }
 
@@ -37,24 +45,43 @@ fn view(root: &Path, addon: Option<&Path>) -> Vfs {
 }
 
 fn label() -> Vec<AddonLabel> {
-    vec![AddonLabel { id: "line".to_owned(), name: "A line".to_owned(), version: "2".to_owned() }]
+    vec![AddonLabel {
+        id: "line".to_owned(),
+        name: "A line".to_owned(),
+        version: "2".to_owned(),
+    }]
 }
 
 fn offered(vfs: &Vfs, addons: &[AddonLabel]) -> Seen {
-    let library = Library::load(vfs, &UserDir::open(tempfile::tempdir().unwrap().path(), &[]).unwrap());
+    let library = Library::load(
+        vfs,
+        &UserDir::open(tempfile::tempdir().unwrap().path(), &[]).unwrap(),
+    );
     let scenery = library.scenery("try").unwrap();
     let content = offer(vfs, scenery, &[], "1.0", addons).unwrap();
-    Seen { scenery: scenery.file.clone(), build: "0.1".to_owned(), content }
+    Seen {
+        scenery: scenery.file.clone(),
+        build: "0.1".to_owned(),
+        content,
+    }
 }
 
 fn keys(comparison: &Comparison) -> Vec<&str> {
-    comparison.differences.iter().map(|one| one.key.as_str()).collect()
+    comparison
+        .differences
+        .iter()
+        .map(|one| one.key.as_str())
+        .collect()
 }
 
 #[test]
 fn only_what_matters_is_compared() {
     let folder = tempfile::tempdir().unwrap();
-    let (host, own, addon) = (folder.path().join("a"), folder.path().join("b"), folder.path().join("addon"));
+    let (host, own, addon) = (
+        folder.path().join("a"),
+        folder.path().join("b"),
+        folder.path().join("addon"),
+    );
     game(&host);
     game(&own);
     let seen = offered(&view(&host, None), &label());
@@ -69,7 +96,10 @@ fn only_what_matters_is_compared() {
     // a file two includes away does
     put(&own, "scenery/deeper.inc", "origin 1 0 0 endorigin");
     let other = compare(&seen, &view(&own, None), "1.0", &[]);
-    assert_eq!((other.same, other.count, keys(&other)), (false, 1, vec!["net.content.changed"]));
+    assert_eq!(
+        (other.same, other.count, keys(&other)),
+        (false, 1, vec!["net.content.changed"])
+    );
     // and then the version of the game says why
     let other = compare(&seen, &view(&own, None), "2.0", &[]);
     assert_eq!(keys(&other), ["net.content.version", "net.content.changed"]);
@@ -95,14 +125,22 @@ fn a_nasty_host_asks_for_files_it_may_not_name() {
     for name in ["../x", "C:/x", "..\\..\\a", "", "a/../../b", "\u{202e}"] {
         let mut seen = offered(&vfs, &[]);
         let parts = seen.content.parts.iter().cloned();
-        let parts = parts.map(|part| rsz_net::content::Part { name: rsz_net::bounded::Line::tidy(name), ..part });
-        seen.content = Manifest { parts: rsz_net::bounded::List::first(parts.collect()) };
+        let parts = parts.map(|part| rsz_net::content::Part {
+            name: rsz_net::bounded::Line::tidy(name),
+            ..part
+        });
+        seen.content = Manifest {
+            parts: rsz_net::bounded::List::first(parts.collect()),
+        };
         assert!(!compare(&seen, &vfs, "1.0", &[]).same, "{name}");
     }
 }
 
 fn here() -> NetConfig {
-    NetConfig { reach: Reach::Localhost, ..NetConfig::default() }
+    NetConfig {
+        reach: Reach::Localhost,
+        ..NetConfig::default()
+    }
 }
 
 #[test]
@@ -119,14 +157,26 @@ fn looking_at_a_session_on_this_computer() {
     let host = Host::open(config, here()).unwrap();
     let link = host.invitation().link();
     let look = |password: Option<&str>, go_on: &mut dyn FnMut(bool) -> bool| {
-        peek(read_invitation(&link).unwrap(), "Ann", password.map(str::to_owned), here(), go_on)
+        peek(
+            read_invitation(&link).unwrap(),
+            "Ann",
+            password.map(str::to_owned),
+            here(),
+            go_on,
+        )
     };
     let seen = look(Some("open"), &mut |_| true).unwrap();
     assert_eq!(seen.scenery, "try.scn");
     assert!(compare(&seen, &vfs, "1.0", &[]).same);
     let refused = look(Some("wrong"), &mut |_| true).unwrap_err().message;
-    assert!(refused.key.starts_with("net.") && refused.pl != refused.en, "{refused:?}");
-    assert_eq!(look(Some("open"), &mut |_| false).unwrap_err().message.key, "error.cancelled");
+    assert!(
+        refused.key.starts_with("net.") && refused.pl != refused.en,
+        "{refused:?}"
+    );
+    assert_eq!(
+        look(Some("open"), &mut |_| false).unwrap_err().message.key,
+        "error.cancelled"
+    );
     assert!(read_invitation("ruszyna://nothing").is_err());
 }
 
@@ -134,7 +184,11 @@ fn looking_at_a_session_on_this_computer() {
 fn the_invitation_of_a_game() {
     let folder = tempfile::tempdir().unwrap();
     let logs = UserDir::open(folder.path(), &[]).unwrap();
-    let one = Announcement { process: 7, code: Some("SECRET".to_owned()), link: "ruszyna://x".to_owned() };
+    let one = Announcement {
+        process: 7,
+        code: Some("SECRET".to_owned()),
+        link: "ruszyna://x".to_owned(),
+    };
     announce(&logs, &one).unwrap();
     assert_eq!(announcement(&logs, 8), None);
     assert_eq!(announcement(&logs, 7), Some(one.clone()));
@@ -153,17 +207,33 @@ fn link(number: u8) -> String {
 fn a_list_of_servers() {
     let folder = tempfile::tempdir().unwrap();
     let servers = Servers::open(UserDir::open(folder.path(), &[]).unwrap());
-    let text = format!("\u{feff}# ours\n{} The first\t\n\nnonsense here\n{}\n", link(1), link(2));
+    let text = format!(
+        "\u{feff}# ours\n{} The first\t\n\nnonsense here\n{}\n",
+        link(1),
+        link(2)
+    );
     let (list, wrong) = read_list(&text);
     assert_eq!((list.len(), &wrong[..]), (2, &[4][..]));
     assert_eq!((list[0].name.as_str(), list[1].name.as_str()), ("The first", ""));
     assert_eq!(servers.add(&list).unwrap(), 2);
-    let renamed = Server { name: "Second".to_owned(), invitation: link(2).to_uppercase().replace("RUSZYNA", "ruszyna").replace("AT=", "at=") };
+    let renamed = Server {
+        name: "Second".to_owned(),
+        invitation: link(2)
+            .to_uppercase()
+            .replace("RUSZYNA", "ruszyna")
+            .replace("AT=", "at="),
+    };
     assert_eq!(servers.add(&[renamed]).unwrap(), 0);
     assert_eq!(servers.list().unwrap().0[1].name, "Second");
-    assert_eq!(read_list(&write_list(&servers.list().unwrap().0)).0, servers.list().unwrap().0);
+    assert_eq!(
+        read_list(&write_list(&servers.list().unwrap().0)).0,
+        servers.list().unwrap().0
+    );
     servers.remove(&link(1)).unwrap();
-    assert_eq!(servers.remove(&link(1)).unwrap_err().message.key, "servers.unknown");
+    assert_eq!(
+        servers.remove(&link(1)).unwrap_err().message.key,
+        "servers.unknown"
+    );
     assert!(servers.add(&[Server::default()]).is_err());
     assert_eq!(servers.list().unwrap().0.len(), 1);
 }
@@ -175,7 +245,10 @@ fn a_list_from_a_file_and_from_an_address() {
     fs::write(&file, link(1)).unwrap();
     assert_eq!(fetch(file.to_str().unwrap()).unwrap(), link(1));
     fs::write(&file, vec![b'#'; (1 << 20) + 1]).unwrap();
-    assert_eq!(fetch(file.to_str().unwrap()).unwrap_err().message.key, "servers.too_large");
+    assert_eq!(
+        fetch(file.to_str().unwrap()).unwrap_err().message.key,
+        "servers.too_large"
+    );
     assert_eq!(fetch("no such file").unwrap_err().message.key, "servers.no_list");
 
     // a server of one answer, on this computer
@@ -189,7 +262,9 @@ fn a_list_from_a_file_and_from_an_address() {
             stream.read_exact(&mut byte).unwrap();
             asked.push(byte[0]);
         }
-        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\n# one").unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\n# one")
+            .unwrap();
         String::from_utf8(asked).unwrap().to_lowercase()
     });
     assert_eq!(fetch(&address).unwrap(), "# one");
@@ -218,7 +293,11 @@ fn the_content_of_real_sceneries() {
     let (layer, _) = rsz_vfs::open_cached(LayerSource::installation(&root), &cache).unwrap();
     let vfs = Vfs::new(vec![Arc::new(layer)]).unwrap();
     let library = Library::load(&vfs, &cache);
-    let most = library.sceneries.iter().max_by_key(|scenery| scenery.trains.len()).unwrap();
+    let most = library
+        .sceneries
+        .iter()
+        .max_by_key(|scenery| scenery.trains.len())
+        .unwrap();
     for scenery in [library.scenery("td").unwrap(), most] {
         let start = std::time::Instant::now();
         let host = offer(&vfs, scenery, &[], "build", &[]).unwrap();
