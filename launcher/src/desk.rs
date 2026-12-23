@@ -1,0 +1,563 @@
+// SPDX-License-Identifier: MPL-2.0
+//! What all screens share: the state of the launcher, the chosen drive, the game which runs, and what the player is told and
+//! asked. The screens watch it and never each other.
+
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui_kit::{
+    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, SharedString, Window, WindowAppearance,
+};
+use rsz_launcher_core::launcher::{Event, LibraryState, Request, Response, SettingsView, State};
+use rsz_launcher_core::play::{ClassicStart, Ended, SafeMode, Start};
+use rsz_launcher_core::sessions::Announcement;
+use rsz_launcher_core::text::{Language, Level, Message, Notice};
+
+use crate::answer;
+use crate::ask::{ask, job};
+use crate::backend::Backend;
+use crate::link::{self, Opened};
+use crate::load::Load;
+use crate::logic::drive::Choice;
+use crate::memory::{LastDrive, Memory};
+use crate::pictures::Pictures;
+use crate::text::{tr, trf};
+use crate::theme::{self, DARK, LIGHT, Look, ThemeChoice, look};
+
+/// A place of the launcher.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, clap::ValueEnum)]
+#[allow(missing_docs)] // the names are those of the screens
+pub enum Screen {
+    #[default]
+    Home,
+    Drive,
+    Together,
+    Train,
+    Addons,
+    Learn,
+    Log,
+    Settings,
+    Help,
+}
+
+impl Screen {
+    /// All of them, as they stand in the line on the left.
+    pub const ALL: [Self; 9] = [
+        Self::Home,
+        Self::Drive,
+        Self::Together,
+        Self::Train,
+        Self::Addons,
+        Self::Learn,
+        Self::Log,
+        Self::Settings,
+        Self::Help,
+    ];
+}
+
+/// How far a longer work is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Progress {
+    /// What is being done.
+    pub text: Message,
+    /// How much of it.
+    pub done: u64,
+    /// Of how much; 0 when nobody knows.
+    pub total: u64,
+    /// The file or the name it is at.
+    pub item: String,
+}
+
+impl Progress {
+    /// The part which is done, 0 to 1, if it is known.
+    pub fn part(&self) -> Option<f32> {
+        (self.total > 0).then(|| (self.done as f64 / self.total as f64).clamp(0.0, 1.0) as f32)
+    }
+
+    /// Reads it from an event.
+    pub fn of(event: &Event) -> Option<Self> {
+        match event {
+            Event::Progress {
+                text,
+                done,
+                total,
+                item,
+            } => Some(Self {
+                text: text.clone(),
+                done: *done,
+                total: *total,
+                item: item.clone(),
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// The game, as far as the window knows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Game {
+    /// None was begun, or it is over.
+    #[default]
+    None,
+    /// It is being prepared.
+    Starting(Option<Progress>),
+    /// It runs.
+    Running {
+        /// What was said at the start.
+        notices: Vec<Notice>,
+        /// The way for the others.
+        invitation: Option<Announcement>,
+    },
+}
+
+/// Something the player is told, and which goes away by itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Toast {
+    /// Its number.
+    pub id: u64,
+    /// How much it matters.
+    pub level: Level,
+    /// The text.
+    pub text: SharedString,
+}
+
+/// What is done when the player says yes.
+pub type Deed = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Something over the whole window, which waits for the player.
+#[derive(Clone)]
+pub enum Dialog {
+    /// Yes or no.
+    Ask {
+        /// The question.
+        title: SharedString,
+        /// What it means.
+        body: SharedString,
+        /// The word for yes.
+        yes: SharedString,
+        /// Something is lost by it.
+        grave: bool,
+        /// What is done then.
+        deed: Deed,
+    },
+    /// A text to read: a document, a licence, a log.
+    Read {
+        /// Its name.
+        title: SharedString,
+        /// Its text, as it is.
+        text: SharedString,
+        /// The file of it, which the system can open.
+        file: Option<PathBuf>,
+    },
+    /// The game ended badly.
+    Ended(Rc<Ended>),
+}
+
+/// What happened, for the screens it matters to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum News {
+    /// The sceneries and vehicles are others now.
+    ContentChanged,
+    /// The settings were changed elsewhere.
+    SettingsChanged,
+    /// A drive is over.
+    DriveEnded,
+    /// Files were dropped into the window.
+    Dropped(Vec<PathBuf>),
+    /// Somebody opened an invitation.
+    Invited(String),
+    /// Another place was gone to.
+    Went(Screen),
+}
+
+/// What the command line decides for this run, over what the player chose.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Forced {
+    /// The theme.
+    pub theme: Option<ThemeChoice>,
+    /// The language.
+    pub language: Option<Language>,
+    /// How large everything is.
+    pub scale: Option<f32>,
+}
+
+/// What all screens share.
+pub struct Desk {
+    backend: Arc<dyn Backend>,
+    /// The launcher.
+    pub state: Load<State>,
+    /// The content of the game, once it is read.
+    pub library: Load<LibraryState>,
+    /// How far the reading is.
+    pub reading: Option<Progress>,
+    /// The settings, as far as the window itself follows them.
+    pub settings: Load<Box<SettingsView>>,
+    /// What the window remembers.
+    pub memory: Memory,
+    /// Where the player is.
+    pub screen: Screen,
+    /// What is to be driven.
+    pub choice: Choice,
+    /// The game.
+    pub game: Game,
+    /// What the player is told.
+    pub toasts: Vec<Toast>,
+    /// What waits for the player.
+    pub dialog: Option<Dialog>,
+    /// The small pictures.
+    pub pictures: Entity<Pictures>,
+    forced: Forced,
+    system: WindowAppearance,
+    said: u64,
+}
+
+impl EventEmitter<News> for Desk {}
+
+impl Desk {
+    /// Begins to ask how things are.
+    pub fn new(backend: Arc<dyn Backend>, forced: Forced, system: WindowAppearance, cx: &mut Context<Self>) -> Self {
+        let memory = backend.memory();
+        let pictures = cx.new(|_| Pictures::new(backend.clone()));
+        let mut desk = Self {
+            state: Load::Waiting,
+            library: Load::Waiting,
+            reading: None,
+            settings: Load::Waiting,
+            memory,
+            screen: Screen::Home,
+            choice: Choice::default(),
+            game: Game::None,
+            toasts: Vec::new(),
+            dialog: None,
+            pictures,
+            forced,
+            system,
+            said: 0,
+            backend,
+        };
+        let language = desk.backend.language();
+        desk.apply_look(Some(language), cx);
+        desk.ask_state(cx);
+        desk.ask_settings(cx);
+        desk
+    }
+
+    /// Who does the work.
+    pub fn backend(&self) -> Arc<dyn Backend> {
+        self.backend.clone()
+    }
+
+    /// Asks how things are.
+    pub fn ask_state(&mut self, cx: &mut Context<Self>) {
+        ask(&self.backend.clone(), Request::State {}, cx, |desk, result, cx| {
+            desk.take_state(answer!(result, Response::State(state) => *state).into(), cx);
+        });
+    }
+
+    /// Takes in a new state, which many requests answer with.
+    pub fn take_state(&mut self, state: Load<State>, cx: &mut Context<Self>) {
+        let root = |state: &Load<State>| {
+            let game = state.ready().and_then(|state| state.game.as_ref());
+            game.map(|game| game.found.root.clone())
+        };
+        let other_game = root(&self.state) != root(&state) || self.state.is_waiting();
+        let first = self.state.is_waiting();
+        self.state = state;
+        if let Some(state) = self.state.ready() {
+            let notices = state.notices.clone();
+            for notice in notices {
+                self.tell_notice(&notice, cx);
+            }
+            if first {
+                self.choice.safe_mode = self.state.ready().map_or(SafeMode::Off, |state| state.safe_mode);
+            }
+        }
+        self.apply_look(None, cx);
+        if other_game {
+            self.read_library(false, cx);
+        }
+        cx.notify();
+    }
+
+    /// Asks for the settings, and follows them.
+    pub fn ask_settings(&mut self, cx: &mut Context<Self>) {
+        ask(&self.backend.clone(), Request::Settings {}, cx, |desk, result, cx| {
+            let settings = answer!(result, Response::Settings(settings) => settings);
+            desk.take_settings(settings.into(), cx);
+        });
+    }
+
+    /// Takes in new settings.
+    pub fn take_settings(&mut self, settings: Load<Box<SettingsView>>, cx: &mut Context<Self>) {
+        self.settings = settings;
+        self.apply_look(None, cx);
+        cx.notify();
+    }
+
+    /// The value of a setting.
+    pub fn setting(&self, id: &str) -> Option<&serde_json::Value> {
+        let sections = &self.settings.ready()?.sections;
+        let mut settings = sections.iter().flat_map(|section| &section.settings);
+        settings.find(|setting| setting.id == id).map(|setting| &setting.value)
+    }
+
+    /// Reads the sceneries and vehicles; `again` even if they are known.
+    pub fn read_library(&mut self, again: bool, cx: &mut Context<Self>) {
+        if self.state.ready().is_some_and(|state| state.game.is_none()) {
+            self.library = Load::Ready(LibraryState::default());
+            cx.emit(News::ContentChanged);
+            return;
+        }
+        self.library = Load::Waiting;
+        self.reading = None;
+        job(
+            &self.backend.clone(),
+            Request::Library { reload: again },
+            cx,
+            |desk, event, cx| {
+                desk.reading = Progress::of(&event);
+                cx.notify();
+            },
+            |desk, result, cx| {
+                desk.reading = None;
+                desk.library = answer!(result, Response::Library(library) => library).into();
+                desk.pictures.update(cx, |pictures, cx| pictures.clear(cx));
+                cx.emit(News::ContentChanged);
+                cx.notify();
+            },
+        );
+    }
+
+    /// The system went dark or light.
+    pub fn system_appearance(&mut self, system: WindowAppearance, cx: &mut Context<Self>) {
+        self.system = system;
+        self.apply_look(None, cx);
+        cx.notify();
+    }
+
+    fn apply_look(&mut self, language: Option<Language>, cx: &mut Context<Self>) {
+        let theme = self.forced.theme.unwrap_or(self.memory.theme);
+        let dark = theme.is_dark(self.system);
+        let known = self.state.ready().map(|state| state.language);
+        let wanted = self.setting("interface.scale").and_then(serde_json::Value::as_f64);
+        let scale = self.forced.scale.or(wanted.map(|scale| scale as f32)).unwrap_or(1.0);
+        theme::apply(
+            Look {
+                palette: if dark { DARK } else { LIGHT },
+                dark,
+                language: self.forced.language.or(known).or(language).unwrap_or(look(cx).language),
+                scale: scale.clamp(0.75, 2.5),
+            },
+            cx,
+        );
+        let preference = if self.memory.reduced_motion {
+            gpui_kit::base::ReduceMotionPreference::Reduce
+        } else {
+            gpui_kit::base::ReduceMotionPreference::System
+        };
+        gpui_kit::base::set_reduce_motion_preference(preference, cx);
+        cx.refresh_windows();
+    }
+
+    /// Changes what the window remembers.
+    pub fn remember(&mut self, change: impl FnOnce(&mut Memory), cx: &mut Context<Self>) {
+        let before = self.memory.clone();
+        change(&mut self.memory);
+        if self.memory == before {
+            return;
+        }
+        let (backend, memory) = (self.backend.clone(), self.memory.clone());
+        cx.background_spawn(async move { backend.remember(&memory) }).detach();
+        self.apply_look(None, cx);
+        cx.notify();
+    }
+
+    /// Goes to a place.
+    pub fn go(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        if self.screen != screen {
+            self.screen = screen;
+            cx.emit(News::Went(screen));
+            cx.notify();
+        }
+    }
+
+    /// Tells the player something for a few seconds; a fault stays until it is put away.
+    pub fn tell(&mut self, level: Level, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let text = text.into();
+        // the same twice is no news
+        self.toasts.retain(|toast| toast.text != text);
+        self.said += 1;
+        let id = self.said;
+        self.toasts.push(Toast { id, level, text });
+        if self.toasts.len() > 4 {
+            self.toasts.remove(0);
+        }
+        cx.notify();
+        if level != Level::Fault {
+            cx.spawn(async move |desk, cx| {
+                cx.background_executor().timer(Duration::from_secs(9)).await;
+                let _gone = desk.update(cx, |desk, cx| desk.put_away(id, cx));
+            })
+            .detach();
+        }
+    }
+
+    /// Tells what the launcher reported.
+    pub fn tell_notice(&mut self, notice: &Notice, cx: &mut Context<Self>) {
+        let text = notice.message.text(look(cx).language).to_owned();
+        self.tell(notice.level, text, cx);
+    }
+
+    /// Tells why something didn't work.
+    pub fn tell_failure(&mut self, message: &Message, cx: &mut Context<Self>) {
+        let text = message.text(look(cx).language).to_owned();
+        self.tell(Level::Fault, text, cx);
+    }
+
+    /// Takes a note away.
+    pub fn put_away(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.toasts.retain(|toast| toast.id != id);
+        cx.notify();
+    }
+
+    /// Puts something over the window.
+    pub fn show(&mut self, dialog: Dialog, cx: &mut Context<Self>) {
+        self.dialog = Some(dialog);
+        cx.notify();
+    }
+
+    /// Asks the player before something is done.
+    pub fn question(
+        &mut self,
+        (title, body, yes): (SharedString, SharedString, SharedString),
+        grave: bool,
+        deed: impl Fn(&mut Window, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let deed = Rc::new(deed);
+        self.show(
+            Dialog::Ask {
+                title,
+                body,
+                yes,
+                grave,
+                deed,
+            },
+            cx,
+        );
+    }
+
+    /// Asks whether a page may be opened outside, showing the whole address. One which isn't plain is refused.
+    pub fn open_page(&mut self, address: &str, cx: &mut Context<Self>) {
+        let Some(page) = link::page(address).map(ToOwned::to_owned) else {
+            self.tell(Level::Warning, tr(cx, "link.refused"), cx);
+            return;
+        };
+        let words = (
+            tr(cx, "link.question"),
+            trf(cx, "link.body", &[("host", link::host(&page)), ("address", &page)]),
+            tr(cx, "link.yes"),
+        );
+        self.question(words, false, move |_, cx| cx.open_url(&page), cx);
+    }
+
+    /// Copies a text for the player.
+    pub fn copy(&mut self, text: &str, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+        self.tell(Level::Note, tr(cx, "copied"), cx);
+    }
+
+    /// Something the program was given to open: a link is never followed, only shown.
+    pub fn opened(&mut self, text: &str, cx: &mut Context<Self>) {
+        match link::opened(text) {
+            Opened::Invitation(invitation) => {
+                self.go(Screen::Together, cx);
+                cx.emit(News::Invited(invitation));
+            }
+            Opened::Broken => self.tell(Level::Warning, tr(cx, "link.broken"), cx),
+            Opened::Other => {}
+        }
+    }
+
+    /// Whether a game is being prepared or runs.
+    pub fn is_playing(&self) -> bool {
+        self.game != Game::None
+    }
+
+    /// Begins a drive, and remembers it for the next time.
+    pub fn play(&mut self, start: Start, scenery: String, train: String, cx: &mut Context<Self>) {
+        if self.is_playing() {
+            self.tell(Level::Warning, tr(cx, "game.runs_already"), cx);
+            return;
+        }
+        if !matches!(start.session, rsz_launcher_core::play::Session::Join(_)) {
+            let last = LastDrive::new(&start, scenery, train, crate::format::now());
+            self.remember(|memory| memory.last = Some(last), cx);
+        }
+        self.run(Request::Play(Box::new(start)), cx);
+    }
+
+    /// Begins a drive in the original.
+    pub fn play_classic(&mut self, start: ClassicStart, cx: &mut Context<Self>) {
+        if self.is_playing() {
+            self.tell(Level::Warning, tr(cx, "game.runs_already"), cx);
+            return;
+        }
+        self.run(Request::ClassicPlay(Box::new(start)), cx);
+    }
+
+    fn run(&mut self, request: Request, cx: &mut Context<Self>) {
+        self.game = Game::Starting(None);
+        job(&self.backend.clone(), request, cx, Self::hear, |desk, result, cx| {
+            desk.game = Game::None;
+            match answer!(result, Response::Ended(ended) => ended) {
+                Ok(Some(ended)) => desk.game_ended(*ended, cx),
+                Ok(None) => {}
+                Err(message) => desk.tell_failure(&message, cx),
+            }
+            cx.emit(News::DriveEnded);
+            desk.ask_state(cx);
+            cx.notify();
+        });
+        cx.notify();
+    }
+
+    fn hear(&mut self, event: Event, cx: &mut Context<Self>) {
+        match (event, &mut self.game) {
+            (Event::Started { notices, .. }, game) => {
+                *game = Game::Running {
+                    notices: notices.clone(),
+                    invitation: None,
+                };
+                for notice in notices.iter().filter(|notice| notice.level != Level::Note) {
+                    self.tell_notice(notice, cx);
+                }
+            }
+            (Event::Invitation(announcement), Game::Running { invitation, .. }) => {
+                *invitation = Some(announcement);
+            }
+            (event, Game::Starting(progress)) => *progress = Progress::of(&event),
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn game_ended(&mut self, ended: Ended, cx: &mut Context<Self>) {
+        if ended.failed || ended.crash.is_some() {
+            self.choice.safe_mode = ended.safe_mode;
+            self.show(Dialog::Ended(Rc::new(ended)), cx);
+            return;
+        }
+        self.tell(Level::Note, tr(cx, "game.over"), cx);
+        for notice in &ended.notices {
+            self.tell_notice(notice, cx);
+        }
+    }
+
+    /// Whether the player is to be asked the questions of the first start.
+    pub fn is_first_start(&self) -> bool {
+        self.state.ready().is_some_and(|state| state.first_start)
+    }
+}

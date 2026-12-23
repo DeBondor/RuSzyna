@@ -1,0 +1,4 @@
+# The compiled shaders of GPUI are in shaders/, so that nobody needs fxc.exe of the Windows SDK. How to make them again when
+# GPUI is updated: see README.md.
+[env]
+GPUI_SHADERS_DIR = { value = "shaders", relative = true, force = true }

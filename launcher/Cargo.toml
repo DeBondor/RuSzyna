@@ -1,0 +1,65 @@
+# The launcher is a workspace of its own, so that whoever works on the engine doesn't build GPUI.
+[workspace]
+resolver = "3"
+members = ["tools"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[package]
+name = "rsz-launcher"
+description = "The window of RuSzyna's launcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ruszyna-launcher"
+path = "src/main.rs"
+
+[dependencies]
+rsz-launcher-core = { path = "../crates/rsz-launcher-core" }
+# the names of keys, for choosing them by pressing them
+rsz-input = { path = "../crates/rsz-input" }
+# the timetable of a train is a type of this crate
+rsz-scenery = { path = "../crates/rsz-scenery" }
+# GPUI and controls without a look of their own; the versions belong together, and to the shaders in shaders/
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "x11"] }
+futures = { version = "0.3", default-features = false, features = ["std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4.6.10", features = ["derive"] }
+
+[dev-dependencies]
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["test-support"] }
+tempfile = "3.27.0"
+toml = "0.9.8"
+blake3 = "1.8.9"
+proptest = "1.12.0"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+panic = "unwind"
