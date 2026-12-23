@@ -33,8 +33,8 @@ impl Vehicles for Rails {
 fn yard() -> (Yard, VehicleId) {
     let text = "node -1 0 rails track normal 600 1.435 0.15 25 20 0 flat unvis
          -300 0 150 0 0 0 0 0 0 0 300 0 150 0 0 endtrack
-         node -1 0 a road 0 0 0 0 0 0 0 0 0 0 0 100 0 0 endroad
-         node -1 0 b road 0 0 100 0 0 0 0 0 0 0 0 300 0 0 endroad
+         node -1 0 a road 0 0 0 0 0 0 0 0 0 0 0 0 100 0 0 endroad
+         node -1 0 b road 0 0 100 0 0 0 0 0 0 0 0 0 300 0 0 endroad
          node -1 0 gate crossing 0.5 0 150 warning 800 clearance 8 endcrossing\n";
     let mut yard = Yard::new(text);
     let car = yard.put("car", "a:f1", 40.0, |fiz| {
@@ -67,7 +67,9 @@ fn a_closed_crossing_holds_a_car_and_an_open_one_lets_it_go() {
     let (mut yard, car) = yard();
     watch(&mut yard, None);
     yard.think(car);
-    assert!(yard.driver(car).speeds.next < 0.0, "{:?}", yard.driver(car).speeds);
+    // the first thing ahead is to turn round at the end of the road
+    let speeds = &yard.driver(car).speeds;
+    assert_eq!((speeds.next, speeds.distance.round()), (10.0, 260.0));
     watch(&mut yard, Some(DVec3::new(0.0, 0.0, 150.0)));
     yard.think(car);
     let driver = yard.driver(car);
@@ -80,6 +82,11 @@ fn a_closed_crossing_holds_a_car_and_an_open_one_lets_it_go() {
     assert!((order.1 - 102.0).abs() < 1.0, "{order:?}");
     assert_eq!(driver.speeds.next, 0.0, "{:?}", driver.speeds);
     assert!((driver.speeds.distance - 102.0).abs() < 1.0);
-    let kind = yard.act(|around, _| around.signs.read(order.0).map(|reading| (reading.kind, reading.of_road)));
+    let kind = yard.act(|around, _| {
+        around
+            .signs
+            .read(order.0)
+            .map(|reading| (reading.kind, reading.of_road))
+    });
     assert_eq!(kind, Some((SignKind::SetVelocity, true)));
 }

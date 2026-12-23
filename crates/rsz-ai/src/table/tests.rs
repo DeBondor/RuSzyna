@@ -614,8 +614,9 @@ fn a_command_in_a_cell_is_taken_once_the_train_stands_before_it() {
 
 #[test]
 fn purging_and_sorting_keep_the_signals_found() {
+    let sign = |event: u32| SignId::Event(EventId(event));
     let at = |distance: f64, event: u32| SpeedPoint {
-        source: Some(Source::Event(SignId::Event(EventId(event)))),
+        source: Some(Source::Event(sign(event))),
         distance,
         flags: PointFlags::ENABLED.with(PointFlags::EVENT),
         ..SpeedPoint::default()
@@ -632,16 +633,15 @@ fn purging_and_sorting_keep_the_signals_found() {
             .points
             .iter()
             .filter_map(SpeedPoint::event)
-            .map(|event| event.0)
             .collect::<Vec<_>>()
     };
     // the last one stays where it is
-    assert_eq!(order(&table), [2, 3, 1, 4]);
+    assert_eq!(order(&table), [2, 3, 1, 4].map(sign));
     assert_eq!((table.next_signal, table.next_stop_signal), (Some(1), Some(2)));
     table.points[0].drop_flags();
     table.points[2].drop_flags();
     table.purge();
-    assert_eq!(order(&table), [3, 4]);
+    assert_eq!(order(&table), [3, 4].map(sign));
     assert_eq!((table.next_signal, table.next_stop_signal), (Some(0), None));
-    assert!(!table.lacks(SignId::Event(EventId(3)), 60.0) && table.lacks(SignId::Event(EventId(3)), 121.0) && table.lacks(SignId::Event(EventId(9)), 0.0));
+    assert!(!table.lacks(sign(3), 60.0) && table.lacks(sign(3), 121.0) && table.lacks(sign(9), 0.0));
 }

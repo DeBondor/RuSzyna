@@ -17,8 +17,8 @@ pub mod stops;
 mod tests;
 pub mod update;
 
-use rsz_core::glam::DVec3;
 use rsz_core::TrackId;
+use rsz_core::glam::DVec3;
 use rsz_scenery::{TrackKind, Way};
 use rsz_track::Network;
 use serde::{Deserialize, Serialize};

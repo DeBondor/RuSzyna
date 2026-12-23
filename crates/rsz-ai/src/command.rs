@@ -159,7 +159,7 @@ impl Reading {
         let velocity = if order.stop { 0.0 } else { -1.0 };
         Self {
             kind: SignKind::SetVelocity,
-            text: Name::new("SetVelocity"),
+            text: "SetVelocity".into(),
             values: [velocity; 2],
             position: order.position,
             cell: None,

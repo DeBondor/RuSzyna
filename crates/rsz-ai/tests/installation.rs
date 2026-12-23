@@ -91,11 +91,14 @@ struct Session<'f> {
     drivers: Drivers,
     tables: Tables<'f>,
     now: f64,
+    /// The time of the day it begins at, in minutes.
+    begins: i32,
     /// What commands taken from cells asked of the world.
     asked: Vec<Effect>,
-    /// The time in the drivers' turns, and how many there were.
-    thinking: (Duration, u32),
-    longest: Duration,
+    /// The time in the drivers' turns.
+    thinking: Duration,
+    /// The longest one, whose it was, and when.
+    longest: (Duration, VehicleId, f64),
     commands: usize,
 }
 
@@ -127,7 +130,7 @@ impl<'f> Session<'f> {
             });
             known.clone()
         };
-        let (mut orders, mut lost) = (Vec::new(), 0);
+        let (mut orders, mut lost, mut begins) = (Vec::new(), 0, 12 * 60);
         for entry in &scenery.entries {
             match &entry.item {
                 Item::Trainset(trainset) => {
@@ -141,6 +144,7 @@ impl<'f> Session<'f> {
                     Some(Ok((_, order))) => orders.extend(order),
                     _ => lost += 1,
                 },
+                Item::Time(time) => begins = 60 * i32::from(time.hour) + i32::from(time.minute),
                 _ => {}
             }
         }
@@ -152,9 +156,10 @@ impl<'f> Session<'f> {
             drivers: Drivers::new(1),
             tables: Tables(files),
             now: 0.0,
+            begins,
             asked: Vec::new(),
-            thinking: (Duration::ZERO, 0),
-            longest: Duration::ZERO,
+            thinking: Duration::ZERO,
+            longest: (Duration::ZERO, VehicleId(0), 0.0),
             commands: 0,
         };
         for id in session.vehicles.ids() {
@@ -183,17 +188,22 @@ impl<'f> Session<'f> {
             signs: &mut signs,
             timetables: &self.tables,
             settings: Settings::default(),
-            clock: Clock {
-                hour: 12,
-                minute: (self.now / 60.0) as i32,
-                second: self.now % 60.0,
-            },
+            clock: self.clock(),
             brightness: 1.0,
             grip: 1.0,
         };
         let result = work(&mut around, &mut self.drivers);
         self.asked.append(&mut signs.effects);
         result
+    }
+
+    fn clock(&self) -> Clock {
+        let minutes = self.begins + (self.now / 60.0) as i32;
+        Clock {
+            hour: minutes / 60 % 24,
+            minute: minutes % 60,
+            second: self.now % 60.0,
+        }
     }
 
     /// Runs the events, and does what they ask of the drivers and the switches.
@@ -204,21 +214,36 @@ impl<'f> Session<'f> {
             drivers: &self.drivers,
             asked: std::mem::take(&mut self.asked),
         };
-        let minutes = 12 * 60 + (self.now / 60.0) as i32;
+        let Clock { hour, minute, second } = self.clock();
         let moment = Moment {
             now: self.now,
             dt: FRAME,
-            hour: minutes / 60,
-            minute: minutes % 60,
-            second: self.now % 60.0,
+            hour,
+            minute,
+            second,
         };
         self.events.begin_step(&mut seen, moment);
+        if self.now <= 1.5 * FRAME {
+            // under vehicles which stand there at the start
+            for (vehicle, track) in self.vehicles.on_tracks() {
+                for driven in [true, false] {
+                    let standing = rsz_events::Passage::Standing;
+                    (self.events).launch_of_track(&mut seen, track, standing, driven, vehicle, Some(-1.0));
+                }
+            }
+        }
         for effect in launched {
             if let rsz_track::Effect::Event { event, vehicle, .. } = effect {
                 self.events.launch(&mut seen, *event, *vehicle);
             }
         }
-        self.events.finish_step(&mut seen, &[]);
+        let first = self.drivers.iter().find(|driver| driver.service.run.count() > 0);
+        let place = first.and_then(|driver| self.vehicles.vehicle(driver.vehicle));
+        let observer = rsz_events::Observer {
+            position: place.map_or_else(Default::default, |vehicle| vehicle.state.frame.position),
+            ..Default::default()
+        };
+        self.events.finish_step(&mut seen, &[observer]);
         for effect in seen.asked {
             match effect {
                 Effect::DriverCommand {
@@ -249,6 +274,21 @@ impl<'f> Session<'f> {
             driver.flags.active = true;
             driver.train.ready = true;
             driver.timers.stop = 1.0;
+            let (sleeps, neutral) = (
+                driver.assignment.list.current() == Orders::PREPARE_ENGINE,
+                driver.assignment.direction == 0,
+            );
+            if neutral && let Some(body) = self.vehicles.fleet_mut().vehicle_mut(*id) {
+                // the reverser, by the cab he sits in
+                let state = &mut body.state;
+                let way = if state.cab.occupied < 0 { -1 } else { 1 };
+                (state.controllers.direction, state.controllers.direction_absolute) = (1, way);
+                self.act(|around, drivers| drivers.direction_changed(around, *id));
+            }
+            if sleeps {
+                let next = rsz_events::Contents::new("Jump_to_order", [-1.0, 0.0]);
+                self.act(|around, drivers| drivers.command(around, *id, &next, None));
+            }
         }
         ids
     }
@@ -302,8 +342,10 @@ impl<'f> Session<'f> {
             let start = Instant::now();
             self.act(|around, drivers| drivers.update(around, id, FRAME));
             let time = start.elapsed();
-            self.thinking = (self.thinking.0 + time, self.thinking.1 + 1);
-            self.longest = self.longest.max(time);
+            self.thinking += time;
+            if time > self.longest.0 {
+                self.longest = (time, id, self.now);
+            }
             self.push(id);
         }
         let mut around = Surroundings::of(&mut self.network, &mut self.wires);
@@ -341,6 +383,10 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
                 Told::Station(_) => "station",
                 Told::TimetableUnreadable { .. } => "timetable not read",
                 Told::HornRequested { .. } => "horn",
+                Told::Destination { .. } => "destination",
+                Told::DestinationOver { .. } => "destination over",
+                Told::Announcement { .. } => "announcement",
+                Told::OrderDropped(_) => "order dropped",
                 Told::OrdersChanged { .. } => continue,
                 _ => "other",
             };
@@ -379,10 +425,12 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
         session.commands,
     );
     println!(
-        "    {seconds} s in {:.2?}; a turn took {:.1?} on average, {:.1?} at most; up to {most} places ahead, {} signs seen",
+        "    {seconds} s in {:.2?}; {:.2?} of it for the drivers, their longest turn {:.1?} (vehicle {}, {:.1} s); up to {most} places ahead, {} signs seen",
         start.elapsed(),
-        session.thinking.0 / session.thinking.1.max(1),
-        session.longest,
+        session.thinking,
+        session.longest.0,
+        session.longest.1.0,
+        session.longest.2,
         signals.len(),
     );
     println!(
@@ -393,6 +441,13 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
     );
     for danger in &dangers {
         println!("    {danger}");
+    }
+    // DEBUG
+    for driver in session.drivers.iter().filter(|driver| driver.service.run.count() > 0) {
+        let vehicle = session.vehicles.vehicle(driver.vehicle);
+        println!("DEBUG {} went {:?} {:?} flags {:?} timers {:?} obstacle {:?}", vehicle.map_or("", |v| v.name()), vehicle.map(|v| v.state.travelled), driver.speeds, driver.flags, driver.timers, driver.obstacle);
+        println!("  orders {:?} run {} {}", driver.assignment, driver.service.run.index, driver.service.next_stop);
+        for point in driver.table.points.iter().take(12) { println!("   {point:?}"); }
     }
     for driver in session.drivers.iter() {
         let speeds = &driver.speeds;
@@ -417,7 +472,7 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
 #[ignore = "needs a MaSzyna installation"]
 fn drivers_of_sceneries_see_what_lies_ahead() {
     let Some(files) = files() else { return };
-    let usual = "td.scn,zwierzyniec_sm42.scn,l053_poranek.scn,calkowo.scn".to_owned();
+    let usual = "td.scn,zwierzyniec_sm42.scn,calkowo_osobowy.scn,l053_poranek.scn".to_owned();
     let seconds = std::env::var("RSZ_SECONDS")
         .ok()
         .and_then(|time| time.parse().ok());

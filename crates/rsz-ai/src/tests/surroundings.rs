@@ -5,10 +5,11 @@
 use rsz_brakes::BrakeDelays;
 use rsz_core::{End, VehicleId};
 use rsz_physics::VehicleState;
+use rsz_physics::commands::WireCommand;
 use rsz_physics::types::Horns;
 use rsz_vehicle_def::fiz::{
-    AiHints, CurrentCollector, EimController, EngineKind, FizDef, HandleKind, SourceDetails, SourceKind,
-    TrainKind,
+    AiHints, BrakeSystem, CurrentCollector, EimController, EngineKind, FizDef, HandleKind, SourceDetails,
+    SourceKind, TrainKind,
 };
 
 use crate::hints::{Hint, Hints};
@@ -302,6 +303,7 @@ fn stopped_by_radio_he_waits_and_switches_it_off_and_on() {
     let (mut yard, id) = person_in("", |fiz| {
         fiz.brakes.handle = HandleKind::FV4a;
         fiz.brakes.handle_positions = 6;
+        fiz.brakes.system = BrakeSystem::Pneumatic;
         fiz.control.security.radio_stop = true;
         fiz.control.security.given = true;
     });
@@ -314,9 +316,10 @@ fn stopped_by_radio_he_waits_and_switches_it_off_and_on() {
     own(&mut yard, id).cab.radio = true;
     yard.act(|around, drivers| drivers.radio_stop(around, id));
     assert_eq!(yard.told(), [Told::RadioStop]);
-    yard.step();
-    let braking = |yard: &mut Yard| own(yard, id).security.protection.radio_stop_state().is_braking();
-    assert!(braking(&mut yard));
+    let state = own(&mut yard, id);
+    assert_eq!(state.pending_command.command, Some(WireCommand::EmergencyBrake));
+    // the vehicle does it in its next step, if its radio has power
+    assert!(state.security.protection.radio_stop(true));
     let look = |yard: &mut Yard| {
         hints(yard, id, |driver, scene| {
             driver.control_security_system(scene, DT)

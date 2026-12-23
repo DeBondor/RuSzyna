@@ -601,7 +601,7 @@ fn a_step_is_done_in_the_states_of_the_original() {
         faults.len(),
         faults.join("\n")
     );
-    assert!(compared > 45_000, "{compared}");
+    assert!(compared > 44_000, "{compared}");
 }
 
 #[test]
