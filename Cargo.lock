@@ -4266,13 +4266,18 @@ dependencies = [
  "proptest",
  "rayon",
  "rsz-addon",
+ "rsz-core",
+ "rsz-events",
  "rsz-model",
  "rsz-scenery",
  "rsz-text",
  "rsz-texture",
  "rsz-vehicle-def",
  "rsz-vfs",
+ "serde",
+ "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4334,17 +4339,18 @@ dependencies = [
  "proptest",
  "rayon",
  "rsz-addon",
+ "rsz-core",
  "rsz-input",
  "rsz-net",
  "rsz-scenery",
  "rsz-text",
  "rsz-texture",
+ "rsz-vehicle-def",
  "rsz-vfs",
  "serde",
  "serde_json",
  "sysinfo",
  "tempfile",
- "thiserror 2.0.21",
  "toml",
  "windows-registry",
  "zip",
@@ -4408,6 +4414,17 @@ dependencies = [
  "rsz-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rsz-pyhost"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "rsz-core",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4597,6 +4614,18 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "walkdir 3.1.1",
+]
+
+[[package]]
+name = "rsz-weather"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "rsz-core",
+ "rsz-text",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
