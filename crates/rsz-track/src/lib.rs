@@ -8,6 +8,8 @@
 //!   the crate itself runs no events.
 //! - [`Wires`] is the overhead wire with its power sources: the voltage under a load, and the wire a pantograph touches.
 //! - [`mesh`] gives what is to be drawn, as plain vertices.
+//! - [`wayside`] has the points of the train protection beside the line and the track side of the ETCS, [`road`] the roads, junctions and
+//!   level crossings of newer sceneries, [`check`] the check of the tracks.
 //!
 //! ```
 //! use rsz_core::VehicleId;

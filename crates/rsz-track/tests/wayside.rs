@@ -16,6 +16,7 @@ use rsz_scenery::{Entry, Item, Options, TrackKind, Visitor, Way};
 use rsz_text::Diagnostics;
 use rsz_track::check::{Criteria, Finding};
 use rsz_track::road::{RoadEffect, RoadPlan, Traffic};
+use rsz_track::wayside::route::SIGNAL_SEARCH;
 use rsz_track::wayside::{Ask, RoutePlace, Signs, Told, TrackPoints, Trackside, track_points};
 use rsz_track::{Names, Network, Settings};
 use rsz_vfs::{Layer, LayerSource, Vfs};
@@ -128,6 +129,14 @@ fn look_at(files: &Vfs, name: &str) -> Result<BTreeMap<&'static str, usize>, rsz
             .count(),
     );
 
+    let start = Instant::now();
+    let rails = (0..network.tracks().len()).map(TrackId::from);
+    let across = rails
+        .filter(|track| !network.rails_across(*track).is_empty())
+        .count();
+    found.insert("tracks with others across", across);
+    found.insert("ms across", start.elapsed().as_millis() as usize);
+
     let criteria = Criteria::default();
     let summary = network.check_tracks(&criteria, |_, _| ());
     found.insert("suspicious tracks", summary.suspicious);
@@ -167,8 +176,9 @@ fn look_at(files: &Vfs, name: &str) -> Result<BTreeMap<&'static str, usize>, rsz
             let facts = side.facts(place, &Ask::default());
             let message = facts.message(&Ask::default());
             let authority = message.authority.expect("a route always has an end");
+            // a signal stands where its memory cell does, which may be past the track of its event
             assert!(
-                (0.0..=4000.1).contains(&authority.end_of_authority),
+                (0.0..=4000.1 + SIGNAL_SEARCH).contains(&authority.end_of_authority),
                 "{authority:?}"
             );
             assert!(
