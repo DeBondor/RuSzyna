@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use rsz_core::ByEnd;
 use rsz_physics::types::{LampSet, Side};
 use rsz_vehicle_def::fiz::{AcceptedLoad, CouplerKind, Couplings, DoorControl, LightsPreset};
 
@@ -73,6 +74,16 @@ fn the_selector_lights_the_ends_of_the_whole_train() {
     // one vehicle by itself
     scene.world.light_ends(ids[1], None, Some(LampSet::END_BOARDS));
     assert_eq!(lit(&scene)[1], [LampSet::END_BOARDS, none]);
+
+    // lamps picked one by one are lit at the coupled ends too
+    let picked = ByEnd([LampSet::HEADLIGHT_LEFT, LampSet::RED_LEFT]);
+    assert!(scene.world.set_custom_lamps(ids[0], picked));
+    assert!(!scene.world.set_custom_lamps(VehicleId(99), picked));
+    let body = scene.world.fleet_mut().vehicle_mut(ids[0]).expect("there");
+    (body.state.cab.occupied, body.state.cab.active) = (1, 1);
+    body.state.electrics.lights.position = crate::lights::CUSTOM_POSITION;
+    scene.world.set_lamps(ids[0]);
+    assert_eq!(lit(&scene)[0], picked.0);
 }
 
 #[test]

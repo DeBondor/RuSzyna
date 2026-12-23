@@ -41,6 +41,14 @@ impl VehicleWorld {
         }
     }
 
+    /// The lamps of the position of the selector for lights set one by one ([`CUSTOM_POSITION`]), in front of the cab at the front of
+    /// a vehicle and behind it. They are lit by [`VehicleWorld::set_lamps`]. False: there is no such vehicle.
+    pub fn set_custom_lamps(&mut self, id: VehicleId, lamps: ByEnd<LampSet>) -> bool {
+        self.vehicle_mut(id)
+            .map(|vehicle| vehicle.state.custom_lamps = lamps)
+            .is_some()
+    }
+
     /// Lights the lamps of one vehicle at its end towards the head of the train and at that towards the tail; None leaves an end
     /// as it is. Only the lamps it has are lit (`RaLightsSet`).
     pub fn light_ends(&mut self, id: VehicleId, head: Option<LampSet>, tail: Option<LampSet>) {
