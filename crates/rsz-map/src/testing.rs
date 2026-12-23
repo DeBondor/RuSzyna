@@ -33,9 +33,9 @@ impl World {
 
     pub fn with_files(includes: &[(&str, &str)], text: &str) -> Self {
         let mut files = MemoryFiles::default();
-        files.insert("scenery/test.scn", text.to_owned());
+        files.insert("scenery/test.scn", text);
         for (name, text) in includes {
-            files.insert(&format!("scenery/{name}"), (*text).to_owned());
+            files.insert(&format!("scenery/{name}"), *text);
         }
         let diagnostics = Diagnostics::default();
         let scenery = Scenery::read(&files, "test.scn", &Default::default(), &diagnostics).unwrap();

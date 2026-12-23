@@ -58,7 +58,7 @@ impl Role {
             Role::Water => (0x1e3a52, 0xc3dcee),
             Role::Road => (0x3a3a38, 0xdedbd2),
             Role::Platform => (0x4c4a5e, 0xc9c4d8),
-            Role::Wire => (0x5b6b74, 0x9fb0b8),
+            Role::Wire => (0x8aa0ab, 0x7b8e97),
             Role::DeadWire => (0xa06a3c, 0xb0703a),
             Role::Track => (0x9a9a94, 0x7d7c76),
             Role::Set => (0xe4e3dc, 0x24231f),
@@ -223,8 +223,10 @@ impl Sheet {
         dash: Option<[f32; 2]>,
     ) {
         // the last point stays, near or not
+        let edge = Vec2::from(self.size) + MARGIN;
+        let last = last.clamp(Vec2::splat(-MARGIN).min(edge), edge);
         if let Some(kept) = run.last().map(|kept| Vec2::from(*kept))
-            && kept.distance(last) > 0.0
+            && kept.distance(last) > 0.01
             && kept.distance(last) < STEP
         {
             run.push(last.into());
@@ -350,6 +352,21 @@ impl Sheet {
             }
             Aspect::ShuntingStop => self.ring(&square, Role::Shunting, rim),
             Aspect::Shunting => self.ring(&arrow, Role::Shunting, rim),
+            Aspect::Crossing { speed } => {
+                let diamond = [
+                    point(-0.6, 0.0),
+                    point(0.0, -0.6),
+                    point(0.6, 0.0),
+                    point(0.0, 0.6),
+                ];
+                match speed {
+                    None => self.mark(&diamond, Role::Go),
+                    Some(_) => {
+                        self.mark(&bar, Role::Warning);
+                        self.mark(&diamond, Role::Warning);
+                    }
+                }
+            }
             Aspect::Unknown => {
                 let diamond = [
                     point(-0.5, 0.0),
@@ -416,8 +433,12 @@ mod tests {
         let mut sheet = Sheet::new([100.0, 100.0]);
         let there = [[10.0, 10.0], [10.0, 400.0], [90.0, 400.0], [90.0, 10.0]].map(Vec2::from);
         sheet.line(there, Role::Track, 1.0, None);
+        let whole: Vec<Vec<[f32; 2]>> = lines(&sheet)
+            .iter()
+            .map(|line| line.iter().map(|point| point.map(f32::round)).collect())
+            .collect();
         assert_eq!(
-            lines(&sheet),
+            whole,
             [[[10.0, 10.0], [10.0, 112.0]], [[90.0, 112.0], [90.0, 10.0]]]
         );
     }
@@ -481,6 +502,8 @@ mod tests {
             },
             Aspect::ShuntingStop,
             Aspect::Shunting,
+            Aspect::Crossing { speed: None },
+            Aspect::Crossing { speed: Some(20.0) },
             Aspect::Unknown,
         ];
         let form = |aspect| {

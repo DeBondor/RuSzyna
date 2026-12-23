@@ -2,10 +2,10 @@
 //! Draws the map of a scenery into pictures: all of it, a station, the route ahead of a train, and the schematic view.
 //!
 //! ```sh
-//! cargo run --release -p rsz-map --example map_png -- <installation> <scenery.scn> <folder for the pictures> [station] [light] [ground] [small]
+//! cargo run --release -p rsz-map --example map_png -- <installation> <scenery.scn> <folder for the pictures> [station] [light] [ground] [small] [list]
 //! ```
 //!
-//! `ground` reads the triangles as well, for the platforms made of them. `small` makes the schematic view 360 by 120.
+//! `ground` reads the triangles as well, for the platforms made of them. `small` makes the schematic view 360 by 120. `list` tells the signals.
 
 use std::path::Path;
 use std::time::Instant;
@@ -24,12 +24,12 @@ const SIZE: [f32; 2] = [1400.0, 900.0];
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [folder, name, out, options @ ..] = &arguments[..] else {
-        return Err("expected: <installation> <scenery.scn> <folder for the pictures> [station] [light] [ground] [small]".into());
+        return Err("expected: <installation> <scenery.scn> <folder for the pictures> [station] [light] [ground] [small] [list]".into());
     };
     let is_given = |word: &str| options.iter().any(|option| option == word);
     let wanted = options
         .iter()
-        .find(|option| !["light", "ground", "small"].contains(&option.as_str()));
+        .find(|option| !["light", "ground", "small", "list"].contains(&option.as_str()));
     let theme = if is_given("light") {
         Theme::Light
     } else {
@@ -42,10 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let world = World::read(&world::files(Path::new(folder))?, name, is_given("ground"))?;
     let map = &world.map;
     let live = world.live();
-    println!(
-        "{name}: {} entries, {} tracks; {:.1?}",
-        world.entries, world.tracks, world.times
-    );
+    println!("{name}: {}", world.summary());
     println!(
         "  {} signals, {} read from a track; {} switches with {} events; {} slip switches; {} controls; {} stations; {} platforms; {} posts",
         map.signals().len(),
@@ -65,12 +62,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         map.platforms().len(),
         map.posts().len(),
     );
-    println!(
-        "  about {:.1} MB; lines and points by detail: {:?}",
-        map.memory() as f64 / 1e6,
-        map.detail()
-    );
+    println!("  lines and points by detail: {:?}", map.detail());
 
+    if is_given("list") {
+        for signal in map.signals() {
+            let events: Vec<_> = signal.events.iter().map(|event| event.name.as_str()).collect();
+            let how = if signal.places.is_empty() {
+                "unread"
+            } else {
+                "read"
+            };
+            println!(
+                "    {} {how} {:?} {}",
+                signal.name,
+                live.aspect(signal),
+                events.join(" ")
+            );
+        }
+    }
     let clock = Instant::now();
     let marks = live.marks();
     println!("  marks: {:.2?}", clock.elapsed());
@@ -149,7 +158,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(vehicle) = world.vehicles.get(driver.index()) else {
             continue;
         };
-        let Some(place) = route_place(&world.network, vehicle.position, vehicle.front) else {
+        let Some(place) = route_place(&world.network, vehicle.position, vehicle.front, 5.0) else {
             continue;
         };
         let clock = Instant::now();

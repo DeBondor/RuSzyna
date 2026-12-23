@@ -8,14 +8,19 @@ use rsz_scenery::{TrackKind, Way};
 use rsz_track::{MapPath, Network};
 
 use super::axis::{Axis, Leg, is_switch, next, through};
+use crate::besides::What;
 use crate::map::Map;
 
 /// Tracks farther from the axis than that are of something else, metres.
 const ASIDE: f64 = 350.0;
+/// A track is looked at each so many metres.
+const SPOTS_APART: f64 = 15.0;
 /// The most tracks of a picture.
 const MOST_TRACKS: usize = 3000;
 /// Runs which are together for less than that may share a level, metres.
 const TOGETHER: f64 = 2.0;
+/// The longest line between two branches which isn't a track to stand on, metres.
+const SHORT: f64 = 120.0;
 
 /// Where a leg lies along the axis.
 #[derive(Clone, Copy, Debug)]
@@ -24,6 +29,17 @@ pub(super) struct Member {
     /// Along the axis, where it begins and where it ends, metres.
     pub from: f64,
     pub to: f64,
+    /// The part of the path which is in the picture, 0 to 1 from its start.
+    pub part: [f64; 2],
+}
+
+/// A place of a path by the axis.
+#[derive(Clone, Copy, Debug)]
+struct Spot {
+    /// 0 to 1 from the start of the path.
+    share: f64,
+    along: f64,
+    right: f64,
 }
 
 /// Tracks one after another, straight over their switches.
@@ -76,30 +92,54 @@ pub(super) struct Branch {
     pub from: Joint,
     /// The other end. None: it leads nowhere, or out of the picture.
     pub to: Option<Joint>,
-    /// The branch of the other switch, if the two make a crossover.
-    pub other: Option<MapPath>,
+
     /// Where it ends, along the axis and to the right of it.
     pub end: (f64, f64),
+}
+
+/// A line from the points of one switch to those of another one.
+#[derive(Clone, Debug)]
+pub(super) struct Crossover {
+    pub from: Joint,
+    pub to: Joint,
+    /// Its paths, and whether they are gone along from their start.
+    pub paths: Vec<(MapPath, bool)>,
+}
+
+impl Crossover {
+    fn has(&self, path: MapPath) -> bool {
+        self.paths.iter().any(|(own, _)| *own == path)
+    }
 }
 
 pub(super) struct Runs {
     pub runs: Vec<Run>,
     pub branches: Vec<Branch>,
+    pub crossovers: Vec<Crossover>,
     /// The run and the member each path of a run is.
     pub places: HashMap<MapPath, (usize, usize)>,
 }
 
-/// Where a path begins and ends by the axis, and its points.
-fn placed(map: &Map, axis: &Axis, path: MapPath) -> Option<Vec<(f64, f64)>> {
+/// The places of a path by the axis, as far as they are in the picture.
+fn placed(map: &Map, axis: &Axis, path: MapPath) -> Option<Vec<Spot>> {
     let points = map.line(path)?;
-    let step = points.len().div_ceil(12).max(1);
-    let last = points.len() - 1;
-    let picked = (0..last).step_by(step).chain([last]);
-    let found: Vec<_> = picked
-        .filter_map(|at| axis.place(points[at]))
-        .filter(|(_, right)| right.abs() < ASIDE)
-        .collect();
-    (found.len() > 1 || (last == 1 && found.len() == 1)).then_some(found)
+    let whole: f64 = points.windows(2).map(|pair| pair[0].distance(pair[1])).sum();
+    let steps = (whole / SPOTS_APART).ceil().clamp(2.0, 500.0) as usize;
+    let mut found = Vec::with_capacity(steps + 1);
+    let (mut segment, mut before) = (0, 0.0);
+    for step in 0..=steps {
+        let share = step as f64 / steps as f64;
+        let at = whole * share;
+        while segment + 2 < points.len() && before + points[segment].distance(points[segment + 1]) < at {
+            before += points[segment].distance(points[segment + 1]);
+            segment += 1;
+        }
+        let (from, to) = (points[segment], *points.get(segment + 1)?);
+        let point = from.lerp(to, ((at - before) / from.distance(to).max(1e-9)).clamp(0.0, 1.0));
+        let place = axis.place(point).filter(|(_, right)| right.abs() < ASIDE);
+        found.extend(place.map(|(along, right)| Spot { share, along, right }));
+    }
+    (found.len() > 1).then_some(found)
 }
 
 impl Runs {
@@ -108,6 +148,7 @@ impl Runs {
         let mut runs = Self {
             runs: Vec::new(),
             branches: Vec::new(),
+            crossovers: Vec::new(),
             places: HashMap::new(),
         };
         for track in &tracks {
@@ -129,15 +170,15 @@ impl Runs {
                 runs.add_branch(map, network, axis, *track);
             }
         }
-        for branch in &runs.branches {
-            // so that no other track takes the place where the branch comes down
-            for (joint, along) in [(Some(branch.from), branch.end.0), (branch.to, branch.from.along)] {
-                if let Some(run) = joint.and_then(|joint| runs.runs.get_mut(joint.run)) {
-                    let own = run.span();
-                    if along < own[0] || along > own[1] {
-                        run.reach = [run.reach[0].min(along), run.reach[1].max(along)];
-                    }
-                }
+        runs.contract(map, network);
+        // so that no other track takes the place where a branch comes down
+        let ends = (runs.branches.iter())
+            .flat_map(|branch| [(Some(branch.from), branch.end.0), (branch.to, branch.from.along)]);
+        let crossed = (runs.crossovers.iter())
+            .flat_map(|line| [(Some(line.from), line.to.along), (Some(line.to), line.from.along)]);
+        for (joint, along) in ends.chain(crossed) {
+            if let Some(run) = joint.and_then(|joint| runs.runs.get_mut(joint.run)) {
+                run.reach = [run.reach[0].min(along), run.reach[1].max(along)];
             }
         }
         runs
@@ -181,12 +222,15 @@ impl Runs {
             if !leg.forwards {
                 points.reverse();
             }
+            let [first, last] = [points[0], points[points.len() - 1]];
+            let part = [first.share.min(last.share), first.share.max(last.share)];
             members.push(Member {
                 leg,
-                from: points[0].0,
-                to: points[points.len() - 1].0,
+                from: first.along,
+                to: last.along,
+                part,
             });
-            offsets.extend(points);
+            offsets.extend(points.iter().map(|spot| (spot.along, spot.right)));
         }
         let (Some(first), Some(last)) = (members.first().copied(), members.last().copied()) else {
             return;
@@ -199,6 +243,7 @@ impl Runs {
                     leg: member.leg.turned(),
                     from: member.to,
                     to: member.from,
+                    part: member.part,
                 };
             }
             goes_on.reverse();
@@ -230,48 +275,134 @@ impl Runs {
     }
 
     fn add_branch(&mut self, map: &Map, network: &Network, axis: &Axis, track: TrackId) {
-        let own = through(network, track);
-        let path = MapPath { track, path: 1 - own };
-        let Some(from) = self.joint(MapPath { track, path: own }, 0) else {
-            return;
+        let main = |track| MapPath {
+            track,
+            path: through(network, track),
         };
-        let end = placed(map, axis, path).and_then(|points| points.last().copied());
+        let own = main(track);
+        let path = MapPath {
+            track,
+            path: 1 - own.path,
+        };
+        let Some(from) = self.joint(own, 0) else { return };
+        let end =
+            placed(map, axis, path).and_then(|points| points.last().map(|spot| (spot.along, spot.right)));
         let Some(end) = end else { return };
-        let mut branch = Branch {
-            path,
-            from,
-            to: None,
-            other: None,
-            end,
-        };
+        let mut to = None;
         if let Some((link, _)) = network.onward(track, path.path, 1) {
             let next = MapPath {
                 track: link.track,
                 path: link.path,
             };
-            if is_switch(network, link.track) && link.end == 1 && link.path != through(network, link.track) {
-                // a crossover: two branches which make one line
-                branch.other = Some(next);
-                branch.to = self.joint(
-                    MapPath {
-                        track: link.track,
-                        path: through(network, link.track),
-                    },
-                    0,
-                );
+            let is_switch = is_switch(network, link.track);
+            if is_switch && link.end == 1 && next != main(link.track) {
+                // two branches which make one line; the other switch finds it made already
+                if self.crossovers.iter().any(|known| known.has(path)) {
+                    return;
+                }
+                if let Some(to) = self.joint(main(link.track), 0) {
+                    let paths = vec![(path, true), (next, false)];
+                    self.crossovers.push(Crossover { from, to, paths });
+                    return;
+                }
+            } else if is_switch && link.end == 0 {
+                to = self.joint(main(link.track), 0);
             } else {
-                let next = if is_switch(network, link.track) && link.end == 0 {
-                    MapPath {
-                        track: link.track,
-                        path: through(network, link.track),
-                    }
-                } else {
-                    next
-                };
-                branch.to = self.joint(next, link.end);
+                to = self.joint(next, link.end);
             }
         }
-        self.branches.push(branch);
+        self.branches.push(Branch { path, from, to, end });
+    }
+
+    /// Makes crossovers of the short tracks which only join two branches, as in a slip switch, so that they take no level.
+    fn contract(&mut self, map: &Map, network: &Network) {
+        let mut ends: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (at, branch) in self.branches.iter().enumerate() {
+            if let Some(to) = branch.to {
+                ends.entry(to.run).or_default().push(at);
+            }
+        }
+        let mut gone_runs = HashSet::new();
+        let mut gone_branches = HashSet::new();
+        for (at, run) in self.runs.iter().enumerate() {
+            let Some([one, other]) = ends.get(&at).map(Vec::as_slice) else {
+                continue;
+            };
+            let (first, last) = (&self.branches[*one], &self.branches[*other]);
+            let length: f64 = run.members.iter().map(|member| member.leg.length(network)).sum();
+            let is_bare = run.members.iter().all(|member| {
+                let track = member.leg.path.track;
+                !is_switch(network, track)
+                    && map
+                        .besides
+                        .on(track)
+                        .iter()
+                        .all(|beside| matches!(beside.what, What::Post(_)))
+            });
+            let joins = first.from.run != last.from.run && first.from.run != at && last.from.run != at;
+            // both at one end would be a fork
+            let apart = first
+                .to
+                .zip(last.to)
+                .is_some_and(|(one, other)| (one.along - other.along).abs() > 0.1);
+            if length > SHORT || !is_bare || !joins || !apart || run.goes_on != [None, None] {
+                continue;
+            }
+            let along = first
+                .to
+                .zip(last.to)
+                .is_some_and(|(one, other)| one.along < other.along);
+            let mut paths = vec![(first.path, true)];
+            if along {
+                paths.extend(
+                    run.members
+                        .iter()
+                        .map(|member| (member.leg.path, member.leg.forwards)),
+                );
+            } else {
+                paths.extend(
+                    run.members
+                        .iter()
+                        .rev()
+                        .map(|member| (member.leg.path, !member.leg.forwards)),
+                );
+            }
+            paths.push((last.path, false));
+            self.crossovers.push(Crossover {
+                from: first.from,
+                to: last.from,
+                paths,
+            });
+            gone_runs.insert(at);
+            gone_branches.extend([*one, *other]);
+        }
+        let mut numbers = Vec::with_capacity(self.runs.len());
+        let mut left = 0;
+        for at in 0..self.runs.len() {
+            numbers.push(left);
+            left += usize::from(!gone_runs.contains(&at));
+        }
+        let mut at = 0;
+        self.runs.retain(|_| (!gone_runs.contains(&at), at += 1).0);
+        at = 0;
+        self.branches
+            .retain(|_| (!gone_branches.contains(&at), at += 1).0);
+        self.places.retain(|_, (run, _)| !gone_runs.contains(run));
+        for (run, _) in self.places.values_mut() {
+            *run = numbers[*run];
+        }
+        let branches = self
+            .branches
+            .iter_mut()
+            .flat_map(|branch| [Some(&mut branch.from), branch.to.as_mut()])
+            .flatten();
+        let crossovers = self
+            .crossovers
+            .iter_mut()
+            .flat_map(|crossover| [&mut crossover.from, &mut crossover.to]);
+        for joint in branches.chain(crossovers) {
+            joint.run = numbers[joint.run];
+        }
     }
 
     /// Gives each run its level: 0 for the axis, above 0 to the right of it, and two which are side by side somewhere never the

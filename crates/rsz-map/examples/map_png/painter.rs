@@ -171,20 +171,32 @@ impl Painter {
             Align::Right => at[0] - width,
         };
         let (left, top) = (left.round(), (at[1] - 0.5 * LETTER[1] * dot).round());
-        for (place, letter) in text.chars().enumerate() {
-            for (row, bits) in glyph(letter).into_iter().enumerate() {
-                for column in (0..5).filter(|column| bits & (0x10 >> column) != 0) {
-                    let x = left + step * place as f32 + dot * column as f32;
-                    let y = top + dot * row as f32;
-                    let corners = [x, y, x + dot, y + dot];
-                    let part = |low: f32, high: f32, at: f32| {
-                        (high.min(at + 0.5) - low.max(at - 0.5)).clamp(0.0, 1.0)
-                    };
-                    self.fill(corners, |px, py| part(x, x + dot, px) * part(y, y + dot, py));
+        // a rim of the paper first, so that it can be read over lines
+        for (role, rim) in [(Role::Paper, 1.0), (role, 0.0)] {
+            for (place, letter) in text.chars().enumerate() {
+                for (row, bits) in glyph(letter).into_iter().enumerate() {
+                    for column in (0..5).filter(|column| bits & (0x10 >> column) != 0) {
+                        let x = left + step * place as f32 + dot * column as f32;
+                        let y = top + dot * row as f32;
+                        let [x, y, right, low] = [x - rim, y - rim, x + dot + rim, y + dot + rim];
+                        let corners = [x, y, right, low];
+                        let part = |low: f32, high: f32, at: f32| {
+                            (high.min(at + 0.5) - low.max(at - 0.5)).clamp(0.0, 1.0)
+                        };
+                        self.fill(corners, |px, py| part(x, right, px) * part(y, low, py));
+                    }
                 }
             }
+            self.paint(
+                role,
+                [
+                    left - 1.0,
+                    top - 1.0,
+                    left + width + 1.0,
+                    top + LETTER[1] * dot + 1.0,
+                ],
+            );
         }
-        self.paint(role, [left, top, left + width + 1.0, top + LETTER[1] * dot + 1.0]);
     }
 }
 

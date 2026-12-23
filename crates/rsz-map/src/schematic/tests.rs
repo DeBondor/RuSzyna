@@ -59,16 +59,16 @@ fn made(world: &World) -> (Map, Schematic) {
 }
 
 fn level(world: &World, schematic: &Schematic, name: &str) -> f32 {
+    let path = MapPath {
+        track: world.track(name),
+        path: 0,
+    };
     schematic
-        .at(
-            &world.network,
-            MapPath {
-                track: world.track(name),
-                path: 0,
-            },
-            1.0,
-        )
-        .unwrap()[1]
+        .pieces
+        .iter()
+        .find(|piece| piece.path == path)
+        .unwrap()
+        .points[0][1]
 }
 
 #[test]
@@ -311,4 +311,53 @@ fn columns_keep_the_order_and_the_room() {
         "{at:?}"
     );
     assert!((at[4] - at[3] - MOST).abs() < 1e-5 && at[5] == at[4]);
+}
+
+#[test]
+fn a_short_track_between_two_branches_takes_no_level() {
+    // the crossover of two main tracks which lie 9 m from each other, with a track of its own in the middle
+    let text = track("a1", [0.0, -500.0], [0.0, 0.0], "event2 stop")
+        + &switch("za", 0.0, 0.0)
+        + &track("a2", [0.0, 30.0], [0.0, 500.0], "")
+        + &track("middle", [6.0, 60.0], [3.0, 30.0], "")
+        + &track("b1", [9.0, -500.0], [9.0, 60.0], "")
+        + "node -1 0 zb track switch 0 1.435 0.15 25 20 0 flat vis rail 4 bed 0.2 0.5 1.1
+            9 0 90 0 0 0 0 0 0 0 9 0 60 0 0
+            9 0 90 0 0 0 -10 1 0 10 6 0 60 0 0 endtrack
+        event stop putvalues 0 none 0 0 -20 PassengerStopPoint:Lipno 0 0 endevent "
+        + &track("b2", [9.0, 90.0], [9.0, 500.0], "");
+    let world = World::read(&text);
+    let (_, schematic) = made(&world);
+    assert_eq!(schematic.levels[0], -1.0);
+    let points = |name: &str, path| {
+        let path = MapPath {
+            track: world.track(name),
+            path,
+        };
+        schematic
+            .pieces
+            .iter()
+            .find(|piece| piece.path == path)
+            .unwrap()
+            .points
+            .clone()
+    };
+    let (one, middle, other) = (points("za", 1), points("middle", 0), points("zb", 1));
+    // the middle one is written from the other side
+    assert_eq!((one[1], other[1]), (middle[1], middle[0]));
+    assert_eq!((one[0][1], other[0][1]), (0.0, -1.0));
+    assert!(middle[0][1] < middle[1][1]);
+}
+
+#[test]
+fn a_part_of_a_line_has_its_corners() {
+    let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 3.0]].map(Vec2::from);
+    assert_eq!(
+        part_of_line(&corners, [0.0, 0.125]),
+        [Vec2::ZERO, Vec2::new(0.5, 0.0)]
+    );
+    assert_eq!(
+        part_of_line(&corners, [0.125, 0.5]),
+        [[0.5, 0.0], [1.0, 0.0], [1.0, 1.0]].map(Vec2::from)
+    );
 }

@@ -2,7 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): scene/scenenodegroups.cpp (update_map), widgets/map_objects.h, widgets/map.cpp (semaphore_window)
 //! The signals of a scenery, what they show, and the events which set them.
 
-use rsz_core::glam::DVec3;
+use rsz_core::glam::{DQuat, DVec3};
 use rsz_core::{EventId, InstanceId, MemCellId};
 use rsz_events::Contents;
 use rsz_scenery::{Action, Name};
@@ -35,6 +35,11 @@ pub enum Aspect {
     ShuntingStop,
     /// Shunting is permitted.
     Shunting,
+    /// A warning disc of a level crossing.
+    Crossing {
+        /// Over the crossing, km/h. None: it is protected, go on. 0: stop before it.
+        speed: Option<f64>,
+    },
     /// The cell has nothing a signal has.
     Unknown,
 }
@@ -56,6 +61,8 @@ impl Aspect {
             },
             "ShuntVelocity" if first == 0.0 => Self::ShuntingStop,
             "ShuntVelocity" => Self::Shunting,
+            "PointVelocity" => Self::Crossing { speed: limit(first) },
+            "SetProximityVelocity" => Self::Crossing { speed: limit(second) },
             _ => Self::Unknown,
         }
     }
@@ -98,6 +105,10 @@ impl Aspect {
             } => Label::new("map.aspect.go_at_to_stop").with("speed", speed),
             Self::ShuntingStop => Label::new("map.aspect.shunting_stop"),
             Self::Shunting => Label::new("map.aspect.shunting"),
+            Self::Crossing { speed: None } => Label::new("map.aspect.crossing_shut"),
+            Self::Crossing { speed: Some(speed) } => {
+                Label::new("map.aspect.crossing_open").with("speed", speed)
+            }
             Self::Unknown => Label::new("map.aspect.unknown"),
         }
     }
@@ -129,6 +140,18 @@ pub struct Signal {
     pub events: Vec<SignalEvent>,
     /// Where the tracks lead past it, and which way it is for. Empty for one no track reads.
     pub places: Vec<Place>,
+    /// Where it stands and which way it is for, by its model: for one no track reads. The drivers of the computer
+    /// pass it by, but a person sees it.
+    pub stands: Option<Place>,
+    /// The way of the trains it is for, by its model: a unit vector in the world.
+    pub(crate) facing: Option<DVec3>,
+}
+
+impl Signal {
+    /// Where it is on the tracks: where it is read, or else where its model stands.
+    pub fn place(&self) -> Option<&Place> {
+        self.places.first().or(self.stands.as_ref())
+    }
 }
 
 /// The signals, in the order of the scenery. Those which drivers read from the tracks (`is_read`) are found whatever the name of
@@ -140,23 +163,26 @@ pub(crate) fn find(scan: &Scan<'_>, is_read: impl Fn(MemCellId) -> bool) -> Vec<
             .iter()
             .find_map(|end| written.strip_suffix(end))
             .filter(|name| !name.is_empty());
-        let is_signal = matches!(&*cell.cell.text, "SetVelocity" | "ShuntVelocity");
+        let is_signal = Aspect::of(&cell.cell.text, cell.cell.values) != Aspect::Unknown;
         let name = match named {
             // the original takes any cell with its end
             Some(name) if is_signal || written.ends_with(CELL_ENDS[0]) => name,
             _ if is_signal && is_read(cell.id) => written,
             _ => return None,
         };
+        let models = scan.models_with(cell, name).into_iter();
+        let models: Vec<_> = models
+            .filter(|model| !continues(&model.model.node.name, name))
+            .collect();
+        // the templates have a signal which isn't turned for trains to -z: so do 338 of 339 read signals of two sceneries
+        let turned = |angle: f32| DQuat::from_rotation_y(f64::from(angle).to_radians()) * DVec3::NEG_Z;
         Some(Signal {
+            facing: models.first().map(|model| turned(model.model.angles.y)),
+            stands: None,
             name: name.into(),
             position: cell.cell.position,
             cell: cell.id,
-            models: scan
-                .models_with(cell, name)
-                .into_iter()
-                .filter(|model| !continues(&model.model.node.name, name))
-                .map(|model| model.id)
-                .collect(),
+            models: models.iter().map(|model| model.id).collect(),
             events: events_of(scan, cell, written, name),
             places: Vec::new(),
         })
@@ -346,6 +372,16 @@ mod tests {
             ("SetVelocity", [600.0, -1.0], go(None, false)),
             ("ShuntVelocity", [0.0, 0.0], Aspect::ShuntingStop),
             ("ShuntVelocity", [40.0, 0.0], Aspect::Shunting),
+            (
+                "PointVelocity",
+                [20.0, 700.0],
+                Aspect::Crossing { speed: Some(20.0) },
+            ),
+            (
+                "SetProximityVelocity",
+                [700.0, -1.0],
+                Aspect::Crossing { speed: None },
+            ),
             ("setvelocity", [0.0, 0.0], Aspect::Unknown),
         ] {
             assert_eq!(Aspect::of(text, values), aspect, "{text} {values:?}");

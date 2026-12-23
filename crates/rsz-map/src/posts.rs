@@ -103,13 +103,13 @@ pub(crate) fn find(scan: &Scan<'_>) -> Vec<Post> {
         };
         add(first, part);
         let is_whole = |part: &Part| matches!(part, Part::Whole(_));
-        let mut near = |(model, part): &(&ScanModel<'_>, Part)| {
+        let near = |(model, part): &(&ScanModel<'_>, Part)| {
             model.template == first.template
                 && model.template.is_some()
                 && !is_whole(part)
                 && model.model.position.distance(first.model.position) < TOGETHER
         };
-        while let Some((model, part)) = parts.next_if(&mut near) {
+        while let Some((model, part)) = parts.next_if(near) {
             add(model, part);
         }
         let kilometre = whole.or_else(|| {
@@ -147,7 +147,7 @@ mod tests {
             node 300 0 none model 0 0 0 180 hekto3_setki_slupek.t3d hekto(p6) endmodel
             node 300 0 none model 0 0 0 180 hekto3_dziesiatki_slupek.t3d hekto(p7) endmodel
             node 300 0 none model 0 0 0 180 hekto3_jednosci_slupek.t3d hekto(p8) endmodel
-            node 300 0 none model 0 0 0 180 hekto_metry_slupek.t3d hekto(p9) endmodel endorigin";
+            node 300 0 none model 0 0 0 180 hekto_metry_slupek.t3d hekto(p9) endmodel rotate 0 0 0 endorigin";
         let by_folder = "node 600 0 none model (p1) 0 0 0 przytorowe/slupek_hekto_nowy.t3d none endmodel
             node 600 0 none model (p1) 0 0 0 przytorowe/slupek_x_1.t3d przytorowe/hekto_cyfry/(p2) endmodel
             node 600 0 none model (p1) 0 0 0 przytorowe/slupek_cyfra_hektometr.t3d przytorowe/hekto_cyfry/(p3) endmodel";
@@ -159,7 +159,7 @@ mod tests {
             rotate 0 (p5) 0
             node 1000 0 none model 0 0.4 0 0 (p6) none endmodel
             node 1000 0 none model 0 0.4 0 0 (p7) none endmodel
-            node 1000 0 none model 0 0 0 0 (p8) none endmodel endorigin";
+            node 1000 0 none model 0 0 0 0 (p8) none endmodel rotate 0 0 0 endorigin";
         let files = [("a.inc", by_skin), ("b.inc", by_folder), ("c.inc", by_model)];
         let text = "include a.inc none 10 0 0 45 2 0 7 3 end
             include b.inc 20 4 0 end

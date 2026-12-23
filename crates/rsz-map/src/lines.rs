@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Lines in levels of detail: the farther one looks from, the fewer points they have.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use rsz_core::glam::DVec2;
 
@@ -149,6 +149,39 @@ pub(crate) fn simplified(line: &[DVec2], tolerance: f64) -> Vec<DVec2> {
         .collect()
 }
 
+/// Lines which end where others begin, put together, so that dashes run on over them.
+pub(crate) fn joined<P: Copy>(lines: Vec<Vec<P>>, cell: impl Fn(P) -> [i64; 2]) -> Vec<Vec<P>> {
+    let mut ends: HashMap<[i64; 2], Vec<usize>> = HashMap::new();
+    for (at, line) in lines.iter().enumerate() {
+        for end in [line.first(), line.last()].into_iter().flatten() {
+            ends.entry(cell(*end)).or_default().push(at);
+        }
+    }
+    let mut left: Vec<Option<Vec<P>>> = lines.into_iter().map(Some).collect();
+    let mut found = Vec::new();
+    for at in 0..left.len() {
+        let Some(mut line) = left[at].take() else { continue };
+        for _ in 0..2 {
+            while let Some(end) = line.last().map(|end| cell(*end))
+                && let Some(mut next) = ends
+                    .get(&end)
+                    .into_iter()
+                    .flatten()
+                    .find_map(|other| left[*other].take())
+            {
+                if next.first().is_none_or(|first| cell(*first) != end) {
+                    next.reverse();
+                }
+                line.extend(next.into_iter().skip(1));
+            }
+            // and the same at its start
+            line.reverse();
+        }
+        found.push(line);
+    }
+    found
+}
+
 /// The point of a stretch nearest to a point.
 pub(crate) fn nearest_on(from: DVec2, to: DVec2, point: DVec2) -> DVec2 {
     let way = to - from;
@@ -217,6 +250,20 @@ mod tests {
         );
         assert_eq!(lines.counts()[0], (13, 524));
         assert!(lines.size() > 524 * 16);
+    }
+
+    #[test]
+    fn lines_are_joined_whichever_way_they_go() {
+        let lines = vec![
+            vec![2, 3],
+            vec![9, 8],
+            vec![4, 3],
+            vec![1, 2],
+            vec![7, 8],
+            vec![5, 6, 5],
+        ];
+        let joined = joined(lines, |point: i64| [point, 0]);
+        assert_eq!(joined, [vec![1, 2, 3, 4], vec![9, 8, 7], vec![5, 6, 5]]);
     }
 
     #[test]

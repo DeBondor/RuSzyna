@@ -36,6 +36,8 @@ pub struct Piece {
     pub path: MapPath,
     /// From its start to its end: columns to the right and levels down.
     pub points: Vec<[f32; 2]>,
+    /// The part of the path which is in the picture, 0 to 1 from its start.
+    pub part: [f64; 2],
 }
 
 /// A signal in the picture.
@@ -92,13 +94,18 @@ pub struct Schematic {
 impl Schematic {
     /// Where a place of a track is in the picture: the column and the level. None for one which isn't in it.
     pub fn at(&self, network: &Network, path: MapPath, distance: f64) -> Option<[f32; 2]> {
-        let points = &self.pieces.get(*self.places.get(&path)?)?.points;
+        let Piece { points, part, .. } = self.pieces.get(*self.places.get(&path)?)?;
         let length = network.track(path.track)?.path(path.path).length().max(1e-6);
+        let share = (distance / length).clamp(0.0, 1.0);
+        if share < part[0] - 1e-6 || share > part[1] + 1e-6 {
+            return None;
+        }
+        let share = ((share - part[0]) / (part[1] - part[0]).max(1e-9)) as f32;
         let whole: f32 = points
             .windows(2)
             .map(|pair| Vec2::from(pair[0]).distance(pair[1].into()))
             .sum();
-        let mut left = whole * (distance / length).clamp(0.0, 1.0) as f32;
+        let mut left = whole * share.clamp(0.0, 1.0);
         for pair in points.windows(2) {
             let (from, to) = (Vec2::from(pair[0]), Vec2::from(pair[1]));
             let step = from.distance(to);
@@ -253,6 +260,18 @@ impl Map {
                 });
             }
         }
+        for line in &runs.crossovers {
+            let (from, to) = (line.from, line.to);
+            keys.extend([from.along, to.along]);
+            on_run[from.run].push((from.along, SWITCHES_APART));
+            on_run[to.run].push((to.along, SWITCHES_APART));
+            let apart = (level(from.run) - level(to.run)).abs().max(0.9);
+            rooms.push(Room {
+                from: from.along,
+                to: to.along,
+                columns: apart + 0.1,
+            });
+        }
         let mut signals = Vec::new();
         for (index, run) in runs.runs.iter().enumerate() {
             for member in &run.members {
@@ -264,7 +283,12 @@ impl Map {
                     if beside.place.path != member.leg.path.path {
                         continue;
                     }
+                    let [first, last] = member.part;
                     let share = beside.place.distance / length;
+                    if share < first - 1e-6 || share > last + 1e-6 {
+                        continue;
+                    }
+                    let share = (share - first) / (last - first).max(1e-9);
                     let share = if member.leg.forwards { share } else { 1.0 - share };
                     let along = member.from + (member.to - member.from) * share;
                     keys.push(along);
@@ -298,6 +322,7 @@ impl Map {
                 pieces.push(Piece {
                     path: member.leg.path,
                     points,
+                    part: member.part,
                 });
             }
         }
@@ -305,7 +330,11 @@ impl Map {
             pieces.push(Piece {
                 path: branch.path,
                 points: branch_points(branch, runs, &columns),
+                part: [0.0, 1.0],
             });
+        }
+        for line in &runs.crossovers {
+            pieces.extend(crossover_pieces(line, network, runs, &columns));
         }
         let platforms = self.schematic_platforms(network, station, axis, runs, &columns);
         let lowest = platforms
@@ -442,6 +471,68 @@ impl Map {
     }
 }
 
+/// The line of a crossover, each of its paths with a part of it by its length.
+fn crossover_pieces(line: &runs::Crossover, network: &Network, runs: &Runs, columns: &Columns) -> Vec<Piece> {
+    let point = |joint: runs::Joint| Vec2::new(columns.at(joint.along), runs.runs[joint.run].level as f32);
+    let (from, to) = (point(line.from), point(line.to));
+    // on one level it goes around what lies there
+    let corners = if from.y == to.y {
+        let in_way = 0.25 * (to.x - from.x);
+        vec![
+            from,
+            from + Vec2::new(in_way, 0.4),
+            to + Vec2::new(-in_way, 0.4),
+            to,
+        ]
+    } else {
+        vec![from, to]
+    };
+    let lengths = line.paths.iter().map(|(path, forwards)| {
+        Leg {
+            path: *path,
+            forwards: *forwards,
+        }
+        .length(network)
+    });
+    let whole = lengths.clone().sum::<f64>().max(1e-6);
+    let mut gone = 0.0;
+    let mut pieces = Vec::with_capacity(line.paths.len());
+    for ((path, forwards), length) in line.paths.iter().zip(lengths) {
+        let ends = [gone / whole, (gone + length) / whole].map(|share| share as f32);
+        gone += length;
+        let mut points = part_of_line(&corners, ends);
+        if !forwards {
+            points.reverse();
+        }
+        pieces.push(Piece {
+            path: *path,
+            points: points.into_iter().map(Into::into).collect(),
+            part: [0.0, 1.0],
+        });
+    }
+    pieces
+}
+
+/// A part of a line, from one share of its length to another one.
+fn part_of_line(corners: &[Vec2], [from, to]: [f32; 2]) -> Vec<Vec2> {
+    let whole: f32 = corners.windows(2).map(|pair| pair[0].distance(pair[1])).sum();
+    let mut found = Vec::new();
+    let mut gone = 0.0;
+    for pair in corners.windows(2) {
+        let length = pair[0].distance(pair[1]);
+        let share = |share: f32| ((share * whole - gone) / length.max(1e-9)).clamp(0.0, 1.0);
+        if gone + length >= from * whole && gone <= to * whole {
+            let start = pair[0].lerp(pair[1], share(from));
+            if found.last().is_none_or(|last: &Vec2| last.distance(start) > 1e-6) {
+                found.push(start);
+            }
+            found.push(pair[0].lerp(pair[1], share(to)));
+        }
+        gone += length;
+    }
+    found
+}
+
 /// The way of a branch: straight down to the level of the other track, one column for each level, and then along it.
 fn branch_points(branch: &runs::Branch, runs: &Runs, columns: &Columns) -> Vec<[f32; 2]> {
     let from = [
@@ -465,10 +556,7 @@ fn branch_points(branch: &runs::Branch, runs: &Runs, columns: &Columns) -> Vec<[
     let end = [columns.at(to.along), runs.runs[to.run].level as f32];
     let down = (end[1] - from[1]).abs();
     let across = end[0] - from[0];
-    if branch.other.is_some() {
-        // each of the two switches has half of it
-        return vec![from, [0.5 * (from[0] + end[0]), 0.5 * (from[1] + end[1])]];
-    }
+
     if across.abs() <= down || down == 0.0 {
         return vec![from, end];
     }

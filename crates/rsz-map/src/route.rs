@@ -128,7 +128,7 @@ impl Map {
             items: Vec::new(),
             limits: Vec::new(),
             gradients: Vec::new(),
-            heights: heights(network, &route, length),
+            heights: heights(network, &route),
         };
         strip.gradients = gradients(&strip.heights);
         let mut seen = HashSet::new();
@@ -271,29 +271,23 @@ fn path_of(network: &Network, stretch: &RouteStretch) -> MapPath {
     }
 }
 
-fn heights(network: &Network, route: &[RouteStretch], length: f64) -> Vec<[f64; 2]> {
-    let steps = (length / HEIGHT_STEP).ceil().max(1.0) as usize;
-    let mut found = Vec::with_capacity(steps + 1);
+/// The heights each so many metres and at the ends of the tracks, where the gradients change as a rule.
+fn heights(network: &Network, route: &[RouteStretch]) -> Vec<[f64; 2]> {
+    let mut found: Vec<[f64; 2]> = Vec::new();
     let mut base = None;
-    // the stretches are gone through once: looking each point up from the start would take the square of it
-    let mut stretch = 0;
-    for step in 0..=steps {
-        let at = length * step as f64 / steps as f64;
-        while route
-            .get(stretch)
-            .is_some_and(|now| now.start + now.length() < at - 1e-6)
-            && stretch + 1 < route.len()
-        {
-            stretch += 1;
+    for stretch in route {
+        let steps = (stretch.length() / HEIGHT_STEP).ceil().max(1.0) as u32;
+        for step in 0..=steps {
+            let at = stretch.start + stretch.length() * f64::from(step) / f64::from(steps);
+            let is_new = found.last().is_none_or(|[last, _]| at - last > 0.01);
+            if let Some(point) = is_new
+                .then(|| network.route_point(std::slice::from_ref(stretch), at))
+                .flatten()
+            {
+                let base = *base.get_or_insert(point.y);
+                found.push([at, point.y - base]);
+            }
         }
-        let Some(point) = route
-            .get(stretch)
-            .and_then(|now| network.route_point(std::slice::from_ref(now), at))
-        else {
-            continue;
-        };
-        let base = *base.get_or_insert(point.y);
-        found.push([at, point.y - base]);
     }
     found
 }

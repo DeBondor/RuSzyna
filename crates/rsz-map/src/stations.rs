@@ -65,7 +65,7 @@ pub struct Station {
     pub platforms: Vec<u32>,
     /// The stops with their platforms, on the plan.
     pub extent: Rect,
-    /// A good place for somebody who begins on foot.
+    /// A good place for somebody who begins on foot: beside the first stop point at worst.
     pub standing: Option<Standing>,
 }
 
@@ -226,7 +226,20 @@ impl Stations {
                 .iter()
                 .map(|platform| platforms[*platform as usize].bounds);
             station.extent = own.fold(station.extent, Rect::union);
-            station.standing = stand(network, station, platforms);
+            // beside the board, if there is no better place
+            station.standing = stand(network, station, platforms).or_else(|| {
+                let stop = station.stops.first()?;
+                let feet = stop.point;
+                let rail = nearest_place(network, feet)
+                    .and_then(|place| place.point(network))
+                    .map(|(rail, _)| DVec3::new(rail.x, feet.y, rail.z));
+                let facing = rail.map_or(DVec3::Z, |rail| (rail - feet).normalize_or(DVec3::Z));
+                Some(Standing {
+                    feet,
+                    facing,
+                    sure: false,
+                })
+            });
         }
     }
 }
@@ -244,7 +257,9 @@ fn stand(network: &Network, station: &Station, platforms: &[Platform]) -> Option
         };
         let route = network.route_ahead(back.route(), 80.0);
         // the board stands on the platform as a rule
-        let (at, way) = place.point(network)?;
+        let Some((at, way)) = place.point(network) else {
+            continue;
+        };
         let board = (plan(stop.point) - plan(at)).dot(right_of(plan(way)));
         let sides = match stop.sides {
             [true, false] => [-1.0, 1.0],

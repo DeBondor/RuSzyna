@@ -175,6 +175,23 @@ impl Map {
                 what,
             });
         }
+        for signal in signals.iter_mut().filter(|signal| signal.places.is_empty()) {
+            signal.stands = signal.facing.and_then(|facing| {
+                let place = route_place(network, signal.position, facing, POST_NEAR)?;
+                Some(Place {
+                    track: place.track,
+                    path: place.path?,
+                    distance: place.distance,
+                    forwards: place.forwards,
+                })
+            });
+        }
+        for (signal, at) in signals.iter().zip(0..) {
+            besides.extend(signal.stands.map(|place| Beside {
+                place,
+                what: What::Signal(at),
+            }));
+        }
         let place = |post: Post| {
             let spot = network.nearest(post.position, POST_NEAR, |track| {
                 track.way == Way::Rail && !track.made
@@ -482,9 +499,9 @@ fn wire_lines(wires: &Wires) -> Vec<(Option<SourceId>, Lines)> {
         .collect()
 }
 
-/// Where a vehicle is on the tracks and which way it goes, for the route ahead of it.
-pub fn route_place(network: &Network, position: DVec3, way: DVec3) -> Option<RoutePlace> {
-    let spot = network.nearest(position, 5.0, |track| track.way == Way::Rail)?;
+/// Where something is on the tracks, `reach` metres from them at most, and which way it goes: for the route ahead of a vehicle.
+pub fn route_place(network: &Network, position: DVec3, way: DVec3, reach: f64) -> Option<RoutePlace> {
+    let spot = network.nearest(position, reach, |track| track.way == Way::Rail)?;
     let place = Place {
         track: spot.track,
         path: spot.path,
@@ -545,7 +562,7 @@ mod tests {
             near.iter().map(|(path, _)| path.track.0).collect::<Vec<_>>(),
             [3, 2]
         );
-        assert!(map.line(near[0].0).unwrap().len() == 2 && map.memory() > 0);
+        assert!(map.line(near[0].0).unwrap().len() >= 2 && map.memory() > 0);
     }
 
     #[test]
@@ -584,11 +601,11 @@ mod tests {
     #[test]
     fn a_place_for_the_route_goes_the_way_of_the_train() {
         let world = World::read(LINE);
-        let at = |way| route_place(&world.network, DVec3::new(0.5, 0.0, 130.0), way).unwrap();
+        let at = |way| route_place(&world.network, DVec3::new(0.5, 0.0, 130.0), way, 5.0).unwrap();
         let ahead = at(DVec3::Z);
         assert!(world.name(ahead.track) == "t2" && ahead.forwards && (ahead.distance - 30.0).abs() < 0.1);
         assert!(!at(DVec3::NEG_Z).forwards);
-        assert!(route_place(&world.network, DVec3::new(50.0, 0.0, 130.0), DVec3::Z).is_none());
+        assert!(route_place(&world.network, DVec3::new(50.0, 0.0, 130.0), DVec3::Z, 5.0).is_none());
         assert_eq!(
             (train_label("none", "tek4-007"), train_label("os101", "x")),
             ("TEK4-007".into(), "os101".into())
@@ -605,5 +622,79 @@ mod tests {
             map.posts().len() + map.signals().len() + map.switches().len() + map.platforms().len(),
             0
         );
+    }
+
+    #[test]
+    fn a_signal_no_track_reads_stands_where_its_model_does() {
+        let text = LINE.to_owned()
+            + "group node -1 0 c model -3 0 250 180 semafor.t3d none endmodel
+               node -1 0 c_sem_mem memcell -3 0 250 SetVelocity 0 0 none endmemcell endgroup";
+        let world = World::read(&text);
+        let map = world.map();
+        let signal = map.signals().iter().find(|signal| &*signal.name == "c").unwrap();
+        let place = signal.place().unwrap();
+        assert!(signal.places.is_empty() && place.forwards && (place.distance - 50.0).abs() < 0.5);
+        assert_eq!(world.name(place.track), "t3");
+        assert!(map.signals()[0].stands.is_none() && map.signals()[0].place().is_some());
+    }
+
+    /// Coordinates as a broken file may have them.
+    fn number() -> impl proptest::strategy::Strategy<Value = f64> {
+        use proptest::prelude::*;
+        prop_oneof![
+            4 => (-300_i32..300).prop_map(f64::from),
+            1 => prop_oneof![Just(0.0), Just(1e9), Just(-1e300), Just(1e-300), Just(4.0e7)],
+        ]
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig {
+            failure_persistence: None,
+            cases: 200,
+            ..Default::default()
+        })]
+        #[test]
+        fn a_hostile_scenery_does_no_harm(
+            tracks in proptest::collection::vec((0..3_u8, [number(), number(), number(), number()]), 1..12),
+            things in proptest::collection::vec((0..6_u8, [number(), number(), number()]), 0..12),
+        ) {
+            let mut text = String::new();
+            for (at, (kind, [a, b, c, d])) in tracks.into_iter().enumerate() {
+                let more = format!("event1 e{at} event2 e{} velocity {a}", at + 1);
+                text += &match kind {
+                    0 => switch(&format!("t{at}_{}", ["a", "b", "c", "d"][at % 4]), a, b),
+                    _ => track(&format!("t{at}"), [a, b], [c, d], &more),
+                };
+            }
+            for (at, (kind, [a, b, c])) in things.into_iter().enumerate() {
+                text += &match kind {
+                    0 => format!("event e{at} putvalues 0 none {a} {b} {c} PassengerStopPoint:S{} {b} {a} endevent ", at % 3),
+                    1 => format!("event e{at} getvalues 0 s{at}_sem_mem endevent node -1 0 s{at}_sem_mem memcell {a} {b} {c} SetVelocity {a} {b} none endmemcell "),
+                    2 => format!("node -1 0 none model {a} {b} {c} 0 km_{at}5.t3d none endmodel "),
+                    3 => format!("node -1 0 none eventlauncher {a} {b} {c} 100 4 0 e1 e2 end "),
+                    4 => format!("node -1 0 s{at} model {a} {b} {c} {a} peron.t3d none endmodel "),
+                    _ => format!("event e{at} putvalues 0 none {a} {b} {c} RoadVelocity {a} {b} endevent "),
+                };
+            }
+            let world = World::read(&text);
+            let size = |_: &str| Some([rsz_core::glam::Vec3::ZERO, rsz_core::glam::Vec3::new(9.0, 1.0, 20.0)]);
+            let map = Map::new(&world.entries, &world.network, &world.wires, &world.events, &Options { size_of: Some(&size), surfaces: None });
+            let live = world.live(&[]);
+            let marks = live.marks();
+            for scale in [0.1, 10.0, 1e4] {
+                let view = crate::View::new(DVec2::ZERO, scale, [300.0, 200.0]);
+                map.draw(&view, &live, &marks, &Default::default());
+            }
+            map.under(DVec2::ZERO, 500.0, &live);
+            for (at, station) in map.stations().iter().enumerate() {
+                if let Some(schematic) = map.schematic(&world.network, at) {
+                    schematic.draw(&map, &live, &marks, [300.0, 100.0]);
+                }
+                if let Some(place) = station.stops.iter().find_map(|stop| stop.place) {
+                    map.strip(&live, place.route(), 1e9, &[]).draw(&map, [500.0, 120.0], crate::Language::Polish);
+                    map.kilometre_at(&world.network, place.route());
+                }
+            }
+        }
     }
 }

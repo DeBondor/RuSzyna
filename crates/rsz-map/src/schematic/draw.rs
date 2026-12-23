@@ -6,6 +6,7 @@ use rsz_track::MapMarks;
 
 use super::{Piece, Schematic};
 use crate::draw::{AHEAD_DASH, OCCUPIED_WIDTH, SET_WIDTH, TRACK_WIDTH};
+use crate::lines::joined;
 use crate::map::{Live, Map};
 use crate::shapes::{Align, Role, Shape, Sheet};
 use crate::switches::SwitchState;
@@ -102,13 +103,9 @@ impl Schematic {
             );
         }
         let mut lines = |pieces: &mut dyn Iterator<Item = &Piece>, role, width: f32, dash| {
-            for piece in pieces {
-                sheet.line(
-                    piece.points.iter().map(|point| scale.at(*point)),
-                    role,
-                    width,
-                    dash,
-                );
+            let cell = |point: [f32; 2]| point.map(|part| (part * 1000.0).round() as i64);
+            for points in joined(pieces.map(|piece| piece.points.clone()).collect(), cell) {
+                sheet.line(points.into_iter().map(|point| scale.at(point)), role, width, dash);
             }
         };
         // thinner in a small picture, where the levels are near each other

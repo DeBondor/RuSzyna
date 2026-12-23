@@ -121,6 +121,16 @@ pub const TEXTS: &[(&str, &str, &str)] = &[
         "Jazda manewrowa dozwolona",
         "Shunting permitted",
     ),
+    (
+        "map.aspect.crossing_shut",
+        "Przejazd zabezpieczony",
+        "Level crossing protected",
+    ),
+    (
+        "map.aspect.crossing_open",
+        "Przejazd niezabezpieczony, przez niego {speed} km/h",
+        "Level crossing not protected, {speed} km/h over it",
+    ),
     ("map.aspect.unknown", "Wskazanie nieznane", "Aspect unknown"),
     ("map.order.straight", "Na wprost (+)", "Straight (+)"),
     ("map.order.diverge", "Na bok (-)", "To the branch (-)"),

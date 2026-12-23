@@ -2,10 +2,11 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): widgets/map.cpp (render_map_lines, render_labels), world/Track.cpp (get_map_active_paths, get_map_future_paths)
 //! The map as shapes. The nearer one looks, the more there is.
 
-use rsz_core::glam::Vec2;
+use rsz_core::glam::{DVec2, Vec2};
 use rsz_track::{MapMarks, MapPath, Network};
 
 use crate::besides::Place;
+use crate::lines::joined;
 use crate::map::{HIGHLIGHT_DISTANCE, Live, Map, VehicleMark, picked};
 use crate::plan::{Rect, View, plan};
 use crate::shapes::{Align, Role, Shape, Sheet};
@@ -164,10 +165,11 @@ impl Picture<'_> {
         if self.scale <= until::PLATFORM {
             for (_, platform) in picked(&self.map.platforms, &self.map.indices.platforms, &self.seen) {
                 for corners in &platform.triangles {
-                    sheet.area(
-                        corners.map(|corner| self.view.pixel(corner).as_vec2()),
-                        Role::Platform,
-                    );
+                    let corners = corners.map(|corner| self.view.pixel(corner).as_vec2());
+                    // a little larger, or the seams between them shine through
+                    let middle = corners.iter().sum::<Vec2>() / 3.0;
+                    let grown = |corner: Vec2| corner + (corner - middle).normalize_or_zero() * 0.7;
+                    sheet.area(corners.map(grown), Role::Platform);
                 }
             }
         }
@@ -185,19 +187,12 @@ impl Picture<'_> {
     }
 
     fn paths(&self, sheet: &mut Sheet, paths: &[MapPath], role: Role, width: f32, dash: Option<[f32; 2]>) {
-        for path in paths {
-            let Some(line) = self.map.line(*path) else {
-                continue;
-            };
-            if Rect::around(line.iter().copied()).meets(&self.seen) {
-                sheet.plan_line(
-                    self.view,
-                    line,
-                    role,
-                    width * self.options.size,
-                    dash.map(|dash| dash.map(|part| part * self.options.size)),
-                );
-            }
+        let lines = paths.iter().filter_map(|path| self.map.line(*path));
+        let seen = lines.filter(|line| Rect::around(line.iter().copied()).meets(&self.seen));
+        let cell = |point: DVec2| (point * 10.0).round().to_array().map(|part| part as i64);
+        for line in joined(seen.map(<[_]>::to_vec).collect(), cell) {
+            let dash = dash.map(|dash| dash.map(|part| part * self.options.size));
+            sheet.plan_line(self.view, &line, role, width * self.options.size, dash);
         }
     }
 
@@ -271,8 +266,7 @@ impl Picture<'_> {
     /// Where the sign of a signal is, on the side of the track it stands on, and the way it is for.
     fn signal_sign(&self, signal: &Signal, size: f32) -> (Vec2, Vec2) {
         let Some((rail, way)) = signal
-            .places
-            .first()
+            .place()
             .and_then(|place| way_of(place, self.live.network, self.view))
         else {
             return (self.view.pixel(plan(signal.position)).as_vec2(), Vec2::NEG_Y);
@@ -426,7 +420,7 @@ impl Picture<'_> {
 #[cfg(test)]
 mod tests {
     use rsz_core::VehicleId;
-    use rsz_core::glam::{DVec2, DVec3};
+    use rsz_core::glam::DVec3;
     use rsz_track::Train;
 
     use super::*;
@@ -474,7 +468,7 @@ mod tests {
         let live = world.live(&vehicles);
         let marks = live.marks();
         let draw = |scale| {
-            let view = View::new(DVec2::new(0.0, 170.0), scale, [800.0, 800.0]);
+            let view = View::new(DVec2::new(0.0, 200.0), scale, [800.0, 800.0]);
             map.draw(&view, &live, &marks, &DrawOptions::default())
         };
         let near = draw(0.3);

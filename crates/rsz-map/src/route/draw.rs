@@ -20,8 +20,8 @@ mod row {
     pub const SIGNALS: f32 = 0.22;
     pub const TRACK: f32 = 0.38;
     pub const DISTANCES: f32 = 0.50;
-    pub const LIMITS: [f32; 2] = [0.58, 0.76];
-    pub const HEIGHTS: [f32; 2] = [0.82, 0.97];
+    pub const LIMITS: [f32; 2] = [0.66, 0.80];
+    pub const HEIGHTS: [f32; 2] = [0.86, 0.97];
 }
 
 /// A distance as a person says it.
@@ -63,7 +63,7 @@ impl Strip {
         self.draw_heights(&mut sheet, &x, height, text);
 
         let rail = y(row::TRACK);
-        let taken = self
+        let mut taken = self
             .items
             .iter()
             .filter(|item| item.thing == StripThing::Occupied);
@@ -73,7 +73,7 @@ impl Strip {
             3.0 * scale,
             None,
         );
-        for item in taken {
+        if let Some(item) = taken.next() {
             // the rest of the route is behind that train
             sheet.line(
                 [Vec2::new(x(item.at), rail), Vec2::new(x(length), rail)],
@@ -88,7 +88,6 @@ impl Strip {
                 text,
                 Role::Ink,
             );
-            break;
         }
         // the train
         let head = Vec2::new(edge, rail);
@@ -231,34 +230,37 @@ impl Strip {
             let (left, right) = (x(span.from), x(span.to));
             // a gap of the paper between two of them
             let right = (right - 1.5).max(left + 0.5);
-            let part = span.value.map_or(1.0, |speed| (speed / FASTEST).clamp(0.08, 1.0)) as f32;
+            // where there is no limit there is no bar
+            let part = span.value.map_or(0.0, |speed| (speed / FASTEST).clamp(0.08, 1.0)) as f32;
             let level = bottom - (bottom - top) * part;
             let role = if span.value == Some(0.0) {
                 Role::Stop
             } else {
                 Role::Platform
             };
-            sheet.area(
-                [
-                    Vec2::new(left, level),
-                    Vec2::new(right, level),
-                    Vec2::new(right, bottom),
-                    Vec2::new(left, bottom),
-                ],
-                role,
-            );
-            sheet.line(
-                [Vec2::new(left, level), Vec2::new(right, level)],
-                Role::Set,
-                1.5,
-                None,
-            );
+            if span.value.is_some() {
+                sheet.area(
+                    [
+                        Vec2::new(left, level),
+                        Vec2::new(right, level),
+                        Vec2::new(right, bottom),
+                        Vec2::new(left, bottom),
+                    ],
+                    role,
+                );
+                sheet.line(
+                    [Vec2::new(left, level), Vec2::new(right, level)],
+                    Role::Set,
+                    1.5,
+                    None,
+                );
+            }
             let label = match span.value {
                 Some(speed) => format!("{speed}"),
                 None => Label::new("map.strip.no_limit").render(language),
             };
             if text_width(&label, text) + 4.0 < right - left {
-                let at = Vec2::new(0.5 * (left + right), bottom - 0.65 * text);
+                let at = Vec2::new(0.5 * (left + right), level - 0.75 * text);
                 sheet.label(&label, &[(at, Align::Middle)], text, Role::Ink);
             }
         }

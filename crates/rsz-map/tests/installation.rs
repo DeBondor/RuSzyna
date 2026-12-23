@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Makes the maps of real sceneries, one after another, and looks at them at every scale. Run with
 //! `cargo test --release -p rsz-map --test installation -- --ignored --nocapture --test-threads 1`.
-//! `RSZ_SCENERY` names the sceneries, with commas between them. The ground isn't read.
+//! `RSZ_SCENERY` names the sceneries, with commas between them. The ground is only read with
+//! `RSZ_GROUND=1`: with it the platforms made of triangles are found.
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -38,20 +39,16 @@ fn maps_of_real_sceneries() {
     };
     let files = world::files(&folder).expect("the installation can be read");
     let names = std::env::var("RSZ_SCENERY").unwrap_or_else(|_| USUAL.to_owned());
+    let ground = std::env::var_os("RSZ_GROUND").is_some();
     for name in names.split(',') {
-        let world = World::read(&files, name, false).expect("the scenery is there");
+        let world = World::read(&files, name, ground).expect("the scenery is there");
         look_at(name, &world);
     }
 }
 
 fn look_at(name: &str, world: &World) {
     let (map, live) = (&world.map, world.live());
-    println!(
-        "{name}: {} tracks, {:.1?}, map about {:.1} MB",
-        world.tracks,
-        world.times,
-        map.memory() as f64 / 1e6
-    );
+    println!("{name}: {}", world.summary());
     let clock = Instant::now();
     let marks = live.marks();
     println!("  marks {:.2?}", clock.elapsed());
@@ -100,6 +97,12 @@ fn look_at(name: &str, world: &World) {
         map.signals().len(),
         shown.count(),
     );
+    let stands = map
+        .signals()
+        .iter()
+        .filter(|signal| signal.stands.is_some())
+        .count();
+    println!("  {stands} which no track reads stand at one");
     let clock = Instant::now();
     let mut asked = 0;
     for signal in map
@@ -155,7 +158,7 @@ fn look_at(name: &str, world: &World) {
     let (mut strips, mut things) = (0, 0);
     for (driver, own) in &world.trains {
         let vehicle = &world.vehicles[driver.index()];
-        let Some(place) = route_place(&world.network, vehicle.position, vehicle.front) else {
+        let Some(place) = route_place(&world.network, vehicle.position, vehicle.front, 5.0) else {
             continue;
         };
         let strip = map.strip(&live, place, 10_000.0, own);

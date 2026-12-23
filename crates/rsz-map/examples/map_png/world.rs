@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rsz_core::glam::Vec3;
-use rsz_core::{EventId, InstanceId, MemCellId, TrackId, VehicleId};
+use rsz_core::{EventId, InstanceId, MemCellId, VehicleId};
 use rsz_events::{Events, Linker, Program};
 use rsz_map::{Live, Map, Options, PlatformSurfaces, VehicleMark, train_label};
 use rsz_model::{Aabb, LoadOptions, Model};
@@ -165,6 +165,21 @@ impl World {
         })
     }
 
+    /// How large it is and how long it took.
+    pub fn summary(&self) -> String {
+        let Times {
+            reading,
+            joining,
+            map,
+        } = self.times;
+        format!(
+            "{} entries, {} tracks; reading {reading:.1?}, joining {joining:.1?}, map {map:.1?}, about {:.1} MB",
+            self.entries,
+            self.tracks,
+            self.map.memory() as f64 / 1e6
+        )
+    }
+
     /// The world as it is now.
     pub fn live(&self) -> Live<'_> {
         Live {
@@ -248,12 +263,4 @@ fn place_vehicles(
         }
     }
     (vehicles, trains)
-}
-
-/// The track a vehicle is on, if it is still where it was put.
-#[allow(dead_code)]
-pub fn track_of(network: &Network, vehicle: VehicleId) -> Option<TrackId> {
-    (0..network.tracks().len())
-        .map(TrackId::from)
-        .find(|track| network.state(*track).vehicles.contains(&vehicle))
 }

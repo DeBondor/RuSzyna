@@ -105,7 +105,7 @@ mod tests {
             polish
                 .iter()
                 .zip(&english)
-                .all(|(polish, english)| polish != english && !english.contains("map."))
+                .all(|(polish, english)| polish != english && !english.contains("legend"))
         );
     }
 }

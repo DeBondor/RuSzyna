@@ -10,7 +10,7 @@ use rsz_track::Network;
 use serde::{Deserialize, Serialize};
 
 use crate::besides::Place;
-use crate::plan::{Rect, is_sound, plan, right_of};
+use crate::plan::{Rect, is_sound, plan, right_of, world};
 use crate::scan::Scan;
 
 /// Words in the names of models and materials which stand for a platform.
@@ -25,6 +25,8 @@ const HIGHEST: f64 = 2.5;
 const EDGE: f64 = 1.7;
 /// How wide a platform is taken for of which only the length is known, metres.
 const WIDTH: f64 = 3.0;
+/// A track so near the middle of it leaves no room for a platform, metres.
+const NO_ROOM: f64 = 2.2;
 /// Pieces nearer to each other than about this are one platform, metres.
 const CELL: f64 = 6.0;
 /// The most triangles kept of a scenery.
@@ -82,6 +84,18 @@ impl Platform {
                 [points[at] + out * EDGE, points[at] + out * (EDGE + WIDTH)]
             })
             .collect();
+        // where another track lies nobody can stand, whatever the stop point says
+        let blocked = |pair: &&[DVec2; 2]| {
+            let middle = world(
+                (pair[0] + pair[1]) * 0.5,
+                network.track(stop.track).map_or(0.0, |track| track.middle.y),
+            );
+            let is_rail = |track: &rsz_track::Track| track.way == rsz_scenery::Way::Rail;
+            network.nearest(middle, NO_ROOM, is_rail).is_some()
+        };
+        if 2 * pairs.iter().filter(blocked).count() > pairs.len() {
+            return None;
+        }
         let quads = pairs.windows(2).flat_map(|two| {
             let [[a, b], [c, d]] = [two[0], two[1]];
             [[a, b, c], [b, d, c]]
@@ -135,9 +149,8 @@ impl PlatformSurfaces {
         if !chunk.surface.material.as_deref().is_some_and(is_platform_name) {
             return;
         }
-        for corners in chunk.vertices.chunks_exact(3) {
-            let corner = |at: usize| chunk.origin + Vec3::from(corners[at].position).as_dvec3();
-            let [a, b, c] = [corner(0), corner(1), corner(2)];
+        for corners in chunk.vertices.as_chunks::<3>().0 {
+            let [a, b, c] = corners.map(|corner| chunk.origin + Vec3::from(corner.position).as_dvec3());
             let normal = (b - a).cross(c - a);
             // edges and ramps aren't for standing on
             if normal.y.abs() < 0.95 * normal.length()
