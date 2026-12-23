@@ -1,0 +1,11 @@
+title The road vehicles of others_road with physics.collisions=old
+setting physics.collisions=old
+duration 20
+every 1
+track friction=0.6
+vehicle road/man/nl293 name=a1
+vehicle road/t4/t4_bialy name=a2 speed=12 gap=5
+vehicle road/man/nl293 name=b1 gap=500
+vehicle road/man/nl293 name=b2 speed=45 gap=8 reversed
+vehicle road/t4/t4_bialy name=c1 gap=500 speed=-20
+vehicle road/man/nl293 name=c2 speed=50 gap=20

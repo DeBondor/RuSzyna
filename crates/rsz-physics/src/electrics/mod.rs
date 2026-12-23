@@ -23,11 +23,15 @@ pub mod energy;
 pub mod genset;
 pub mod heating;
 pub mod lights;
+#[cfg(test)]
+mod line_tests;
 pub mod main_switch;
 pub mod pantograph_air;
 pub mod pantographs;
 pub mod sources;
 pub mod state;
+#[cfg(test)]
+mod tests;
 pub mod train_line;
 
 use crate::definition::VehicleDefinition;

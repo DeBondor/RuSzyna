@@ -142,6 +142,10 @@ pub const COLUMNS: &[Column] = &[
         v.state.air.brakes.electrodynamic.resistor_fans_timer
     }),
     ("brakes.cylinderPressure", |v| v.state.air.brakes.cylinder_pressure),
+    ("brakes.independentCylinderPressure", |v| {
+        v.state.air.brakes.independent_cylinder_pressure
+    }),
+    ("brakes.independentValveFlow", |v| v.state.air.brakes.independent_flow),
     ("brakes.unitForce", |v| v.state.air.brakes.unit_force),
     ("EpForce", |v| v.state.air.brakes.ep_force),
     ("RunningTraction.TractionVoltage", |v| {

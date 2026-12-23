@@ -49,6 +49,8 @@ brakes.electrodynamic.*
 -brakes.electrodynamic.resistance*
 -brakes.electrodynamic.type
 brakes.unitForce
+brakes.independentCylinderPressure
+brakes.independentValveFlow
 brakes.handlePosition
 brakes.independentPosition
 EpForce
@@ -59,6 +61,9 @@ inductionMotor.inverterFrequency
 inductionMotor.forceShare
 inductionMotor.inverters.*.Freal
 inductionMotor.inverters.*.IsActive
+wheelsetAdhesion.slip.*
+wheelsetAdhesion.loads.*
+wheelsetAdhesion.forces.*
 shuntRelay.blocked
 shuntRelay.pending
 shuntRelay.timer
