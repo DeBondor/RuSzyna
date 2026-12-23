@@ -11,7 +11,11 @@ use rsz_vehicle_def::mmd::DoorWing;
 
 /// The side a wing is on: the odd ones (`door1`, `door3`) on the left, the even ones on the right.
 pub fn side_of(number: usize) -> Side {
-    if number.is_multiple_of(2) { Side::Right } else { Side::Left }
+    if number.is_multiple_of(2) {
+        Side::Right
+    } else {
+        Side::Left
+    }
 }
 
 /// A sliding door: shifted along the vehicle \[m\].

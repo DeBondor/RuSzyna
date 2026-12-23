@@ -136,7 +136,7 @@ impl Area {
         let fits = count <= MOST_CELLS && low.abs().max_element() < 1.0e12;
         let range = |low: f64, high: f64| {
             // nothing for one which can't be real
-            if fits { low as i64..=high as i64 } else { 1..=0 }
+            if fits { low as i64..high as i64 + 1 } else { 0..0 }
         };
         let across = range(low.y, high.y);
         range(low.x, high.x).flat_map(move |x| across.clone().map(move |z| (x, z)))
