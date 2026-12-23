@@ -75,9 +75,9 @@ fn on_pane(place: vec3f, normal: vec3f) -> OnGlass {
         let off = abs(dot(away_from, out));
         let x = dot(away_from, glass_data.panes[index].right_half.xyz);
         let y = dot(away_from, glass_data.panes[index].up_half.xyz);
-        // the glass of the body stands a little before that of the cab
-        if (off < glass_data.panes[index].centre_bent.w + 0.12 && off < nearest && abs(dot(n, out)) > 0.5
-            && abs(x) <= glass_data.panes[index].right_half.w + 0.01 && abs(y) <= glass_data.panes[index].up_half.w + 0.01) {
+        // The glass of the body stands a little before that of the cab and is often larger. Over the edge of a pane it is like its edge
+        if (off < glass_data.panes[index].centre_bent.w + 0.35 && off < nearest && abs(dot(n, out)) > 0.5
+            && abs(x) <= glass_data.panes[index].right_half.w + 0.15 && abs(y) <= glass_data.panes[index].up_half.w + 0.15) {
             nearest = off;
             best = index;
             result.found = true;
@@ -89,7 +89,8 @@ fn on_pane(place: vec3f, normal: vec3f) -> OnGlass {
     let away_from = at - glass_data.panes[best].centre_bent.xyz;
     let right = glass_data.panes[best].right_half;
     let up = glass_data.panes[best].up_half;
-    result.place = vec2f(dot(away_from, right.xyz) + right.w, dot(away_from, up.xyz) + up.w);
+    result.place = clamp(vec2f(dot(away_from, right.xyz) + right.w, dot(away_from, up.xyz) + up.w), vec2f(0.0),
+                         2.0 * vec2f(right.w, up.w));
     result.uv = (glass_data.panes[best].corner.xy + result.place * glass_data.size.z) / glass_data.size.xy;
     // back to the world: the rows are the axes of the cab
     let back = mat3x3f(glass_data.rows[0].xyz, glass_data.rows[1].xyz, glass_data.rows[2].xyz);
@@ -198,7 +199,8 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     // snow: lumps which come one after the other
     // A flake lands in one cell of the cover. What is around counts too, or the snow would lie in squares
     let around = 6.0 * 0.25 / size;
-    let level = 1.06 * (0.28 * cover.g
+    // The glass is closed by 3 mm
+    let level = 1.18 * (0.28 * cover.g
         + 0.18 * (textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(1.0, 0.4), 1, 0.0).g
             + textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(-0.4, 1.0), 1, 0.0).g
             + textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(-1.0, -0.4), 1, 0.0).g

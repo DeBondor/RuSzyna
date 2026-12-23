@@ -640,10 +640,25 @@ impl RealCab {
                 }
             }
         }
-        let panes = Panes::find(&model, |_, submodel| match &submodel.surface {
+        let glass_of = |submodel: &rsz_model::Submodel| match &submodel.surface {
             Surface::Material(name) => wet.get(name).copied(),
             _ => None,
-        });
+        };
+        let panes = Panes::find(&model, |_, submodel| glass_of(submodel));
+        if panes.is_empty() {
+            for part in model.parts(|_| true).iter().filter(|part| glass_of(part.submodel).is_some()) {
+                println!(
+                    "    glass which is no pane: {:?} {} visible {} from {} to {} m, {:?}",
+                    part.name(),
+                    part.surface(),
+                    part.submodel.visible,
+                    part.submodel.min_distance_squared.sqrt(),
+                    part.submodel.max_distance_squared.sqrt(),
+                    part.bounds()
+                );
+            }
+            println!("    materials of glass: {:?}", wet.keys().collect::<Vec<_>>());
+        }
         let prepared = PreparedModel::new(
             &model,
             &materials,
@@ -765,7 +780,18 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
         let body = bodies.iter().find(|(cab, _)| *cab == path);
         let body = body.and_then(|(_, body)| RealCab::model(&mut cab.stage, &root, body, folder));
         if let Some((body, glass, skins)) = body {
-            println!("    the body has {} panes of its own", glass.list().len());
+            for other in glass.list() {
+                let nearest = cab.panes.list().iter().filter(|pane| pane.out.dot(other.out) > 0.8);
+                let away = nearest
+                    .map(|pane| (pane.centre.distance(other.centre), (other.centre - pane.centre).dot(pane.out)))
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                println!(
+                    "    a pane of the body at {:.2}, {:.2} x {:.2} m: the nearest of the cab is {away:.3?} m away",
+                    other.centre,
+                    other.half.x * 2.0,
+                    other.half.y * 2.0
+                );
+            }
             cab.instances.push(Instance {
                 skins,
                 ..thing(50, body, DMat4::IDENTITY)
