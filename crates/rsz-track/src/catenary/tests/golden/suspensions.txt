@@ -1,0 +1,104 @@
+INPUT
+skin default_skin
+stray
+node 500 0 s1 suspension support mast1 scheme 1110 2 messenger span1 span2 contact span1 span2 span3 insulators glass override arm 4010 override tube 4020 skin rusty endsuspension
+node 300 10 s2 suspension scheme 1120 1 at 1 2 3 attach 4 5 6 rope 7 8 9 endsuspension
+node 300.5 10.25 s3 suspension scheme 1130 3 at 1.5 -2 3e1 pole 1611-11 10 0 20 umbrella u1 spread 1 2 3 shared_pole endsuspension
+node x 0 badrange suspension support m messenger a endsuspension
+node 1 y badrange2 suspension support m messenger a endsuspension
+node 100 0 none suspension support m contact c endsuspension
+node 100 0 none suspension support m2 contact c endsuspension
+node 100 0 s1 suspension support m contact c endsuspension
+node 100 0 e1 suspension support endsuspension
+node 100 0 e2 suspension support a b messenger x endsuspension
+node 100 0 e3 suspension support a scheme 1 messenger x endsuspension
+node 100 0 e4 suspension support a scheme x 1 messenger x endsuspension
+node 100 0 e5 suspension support a scheme 1 x messenger x endsuspension
+node 100 0 e6 suspension support a insulators messenger x endsuspension
+node 100 0 e7 suspension support a insulators i j messenger x endsuspension
+node 100 0 e8 suspension support a override r messenger x endsuspension
+node 100 0 e9 suspension support a skin messenger x endsuspension
+node 100 0 e10 suspension support a at 1 2 messenger x endsuspension
+node 100 0 e11 suspension scheme 1 1 at 1 2 x attach 1 2 3 endsuspension
+node 100 0 e12 suspension scheme 1 1 at 1 2 3 attach 1 2 endsuspension
+node 100 0 e13 suspension scheme 1 1 rope a b c at 1 2 3 attach 1 2 3 endsuspension
+node 100 0 e14 suspension support a shared_pole yes messenger x endsuspension
+node 100 0 e15 suspension support a spread 1 2 messenger x endsuspension
+node 100 0 e16 suspension support a umbrella messenger x endsuspension
+node 100 0 e17 suspension support a pole p 1 2 messenger x endsuspension
+node 100 0 e18 suspension support a pole p 1 2 x messenger x endsuspension
+node 100 0 e19 suspension bogus support a messenger x endsuspension
+node 100 0 e20 suspension support a messenger x
+node 100 0 e21 suspension at 1 2 3 endsuspension
+node 100 0 e22 suspension scheme 1 1 attach 1 2 3 endsuspension
+node 100 0 e23 suspension scheme 1 1 at 1 2 3 attach 1 2 3 pole p 1 2 3 endsuspension
+node 100 0 e24 suspension scheme 1 1 at 1 2 3 attach 1 2 3 umbrella u shared_pole spread 1 2 3 endsuspension
+node 100 0 e25 suspension endsuspension
+node 100 0 e26 suspension support a endsuspension
+node 100 0 e27 suspension messenger a endsuspension
+node 100 0 e28 suspension support a messenger a b c endsuspension
+node 100 0 e29 suspension scheme 1 1 rope 1 2 3 endsuspension
+node 100 0 e30 suspension scheme 1 1 pole p 1 2 3 endsuspension
+node 100 0 other model stuff more stuff endmodel
+node 100 0 e31 suspension support a messenger m contact c1 messenger m2 contact c2 endsuspension
+node 100 0 e32 suspension support a override r1 p1 skin k1 skin k2 umbrella u insulators i1 messenger m endsuspension
+node 100 0 e33 suspension scheme 2.9 3.9 at 1 2 3 pole 1611 4 5 6 spread 7 8 9 umbrella u shared_pole messenger m contact c endsuspension
+node 100 0 e34 suspension support a messenger m
+EXPECTED
+skin='default_skin'
+suspension 's1' range=500/0 support='mast1' scheme=1110/2 messenger=[span1 span2] contact=[span1 span2 span3] insulators='glass' overrides=[arm>4010 tube>4020] skin='rusty'
+  at=false(0 0 0) attach=false(0 0 0) rope=false(0 0 0) pole=false''(0 0 0) umbrella='' shared=false spread=false(0 0 0)
+suspension 's2' range=300/10 support='' scheme=1120/1 messenger=[] contact=[] insulators='' overrides=[] skin=''
+  at=true(1 2 3) attach=true(4 5 6) rope=true(7 8 9) pole=false''(0 0 0) umbrella='' shared=false spread=false(0 0 0)
+suspension 's3' range=300.5/10.25 support='' scheme=1130/3 messenger=[] contact=[] insulators='' overrides=[] skin=''
+  at=true(1.5 -2 30) attach=false(0 0 0) rope=false(0 0 0) pole=true'1611-11'(10 0 20) umbrella='u1' shared=true spread=true(1 2 3)
+suspension '' range=100/0 support='m' scheme=0/0 messenger=[] contact=[c] insulators='' overrides=[] skin=''
+  at=false(0 0 0) attach=false(0 0 0) rope=false(0 0 0) pole=false''(0 0 0) umbrella='' shared=false spread=false(0 0 0)
+suspension '' range=100/0 support='m2' scheme=0/0 messenger=[] contact=[c] insulators='' overrides=[] skin=''
+  at=false(0 0 0) attach=false(0 0 0) rope=false(0 0 0) pole=false''(0 0 0) umbrella='' shared=false spread=false(0 0 0)
+suspension 'e31' range=100/0 support='a' scheme=0/0 messenger=[m m2] contact=[c1 c2] insulators='' overrides=[] skin=''
+  at=false(0 0 0) attach=false(0 0 0) rope=false(0 0 0) pole=false''(0 0 0) umbrella='' shared=false spread=false(0 0 0)
+suspension 'e32' range=100/0 support='a' scheme=0/0 messenger=[m] contact=[] insulators='i1' overrides=[r1>p1] skin='k2'
+  at=false(0 0 0) attach=false(0 0 0) rope=false(0 0 0) pole=false''(0 0 0) umbrella='u' shared=false spread=false(0 0 0)
+suspension 'e33' range=100/0 support='' scheme=2/3 messenger=[m] contact=[c] insulators='' overrides=[] skin=''
+  at=true(1 2 3) attach=false(0 0 0) rope=false(0 0 0) pole=true'1611'(4 5 6) umbrella='u' shared=true spread=true(7 8 9)
+error: Bad catenary file "suspensions.inc": unexpected token "stray"
+error: Bad catenary file "suspensions.inc", suspension "badrange": visibility range isn't a number
+error: Bad catenary file "suspensions.inc", suspension "badrange2": visibility range isn't a number
+error: Bad catenary file "suspensions.inc", suspension "s1": duplicate suspension name
+error: Bad catenary file "suspensions.inc", suspension "e1": "support" needs exactly one node name
+error: Bad catenary file "suspensions.inc", suspension "e2": "support" needs exactly one node name
+error: Bad catenary file "suspensions.inc", suspension "e3": "scheme" needs two numbers: catalogue card and variant
+error: Bad catenary file "suspensions.inc", suspension "e4": "scheme" needs two numbers: catalogue card and variant
+error: Bad catenary file "suspensions.inc", suspension "e5": "scheme" needs two numbers: catalogue card and variant
+error: Bad catenary file "suspensions.inc", suspension "e6": "insulators" needs exactly one set name
+error: Bad catenary file "suspensions.inc", suspension "e7": "insulators" needs exactly one set name
+error: Bad catenary file "suspensions.inc", suspension "e8": "override" needs a role and a part
+error: Bad catenary file "suspensions.inc", suspension "e9": "skin" needs exactly one texture name
+error: Bad catenary file "suspensions.inc", suspension "e10": "at" needs three numbers: a point in scenery coordinates
+error: Bad catenary file "suspensions.inc", suspension "e11": "at" needs three numbers: a point in scenery coordinates
+error: Bad catenary file "suspensions.inc", suspension "e12": "attach" needs three numbers: a point in scenery coordinates
+error: Bad catenary file "suspensions.inc", suspension "e13": "rope" needs three numbers: a point in scenery coordinates
+error: Bad catenary file "suspensions.inc", suspension "e14": "shared_pole" takes no values
+error: Bad catenary file "suspensions.inc", suspension "e15": "spread" needs three numbers: the point on the console in the plane of the cantilever
+error: Bad catenary file "suspensions.inc", suspension "e16": "umbrella" needs exactly one name
+error: Bad catenary file "suspensions.inc", suspension "e17": "pole" needs a pole type and three numbers: the pole axis at the rail head in scenery coordinates
+error: Bad catenary file "suspensions.inc", suspension "e18": "pole" needs a pole type and three numbers: the pole axis at the rail head in scenery coordinates
+error: Bad catenary file "suspensions.inc", suspension "e19": unexpected token "bogus"
+error: Bad catenary file "suspensions.inc", suspension "e20": missing "endsuspension"
+error: Bad catenary file "suspensions.inc", suspension "e21": explicit points need "at" and either "attach" or "pole"
+error: Bad catenary file "suspensions.inc", suspension "e21": explicit points need a "scheme"
+error: Bad catenary file "suspensions.inc", suspension "e22": explicit points need "at" and either "attach" or "pole"
+error: Bad catenary file "suspensions.inc", suspension "e23": "attach" and "pole" can't be used together
+error: Bad catenary file "suspensions.inc", suspension "e24": "umbrella" needs a "pole"
+error: Bad catenary file "suspensions.inc", suspension "e24": "shared_pole" needs a "pole"
+error: Bad catenary file "suspensions.inc", suspension "e24": "spread" needs a "pole"
+error: Bad catenary file "suspensions.inc", suspension "e25": missing "support"
+error: Bad catenary file "suspensions.inc", suspension "e25": no spans listed under "messenger" or "contact"
+error: Bad catenary file "suspensions.inc", suspension "e26": no spans listed under "messenger" or "contact"
+error: Bad catenary file "suspensions.inc", suspension "e27": missing "support"
+error: Bad catenary file "suspensions.inc", suspension "e28": more than two spans listed under "messenger"
+error: Bad catenary file "suspensions.inc", suspension "e29": explicit points need "at" and either "attach" or "pole"
+error: Bad catenary file "suspensions.inc", suspension "e30": explicit points need "at" and either "attach" or "pole"
+error: Bad catenary file "suspensions.inc", suspension "other": node type "model" isn't supported in a catenary file
+error: Bad catenary file "suspensions.inc", suspension "e34": missing "endsuspension"

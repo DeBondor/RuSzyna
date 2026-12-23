@@ -1,0 +1,68 @@
+INPUT
+node 100 0 s1 suspension support a messenger m endsuspension
+node 100 0 s2 suspension support a messenger m endsuspension
+node 100 0 s3 suspension support a messenger m endsuspension
+node -1 0 c1 chain power zas1 voltage 3300 current 2500 resistivity 0.02 material al thickness 2.5 state 2 type YwsC120-2C parallel p1 anchor_start a1 anchor_end a2
+  anchor_start_contact a3 anchor_end_contact a4 middle s2 middle_device 0408 middle_height 6.5 6.6 messenger_from s2 s3 messenger_from s1 s2 hangers 0.5 5 2 0.05
+  suspensions s1 s2 s3 endchain
+node 100 0 none chain power z suspensions s1 s2 endchain
+node 100 0 c3 chain power z suspensions s1 missing1 s2 missing2 endchain
+node 100 0 c4 chain suspensions s1 s2 endchain
+node 100 0 c5 chain power z suspensions s1 endchain
+node 100 0 c6 chain power z voltage x suspensions s1 s2 endchain
+node 100 0 c7 chain power z voltage endchain
+node 100 0 c8 chain power z bogus suspensions s1 s2 endchain
+node 100 0 c9 chain power z suspensions s1 s2
+node 100 0 c10 chain power z state 1.9 middle_height 5 endchain
+node 100 0 c11 chain power z messenger_from s1 endchain
+node 100 0 c12 chain power z hangers 1 2 suspensions s1 s2 endchain
+node 100 0 c13 chain power endchain
+node x 0 c14 chain power z suspensions s1 s2 endchain
+node 100 0 c15 chain power z state x suspensions s1 s2 endchain
+node 100 0 c16 chain power z current y resistivity y thickness y middle_height y y hangers y 1 y 2 suspensions s1 s2 endchain
+node 100 0 c17 chain suspensions s3 s2 s1 power late type t material m parallel p middle s1 endchain
+node 100 0 c18 chain power z suspensions s1 s2 suspensions s3 endchain
+node 100 0 c19 chain power z suspensions s1 s2
+EXPECTED
+skin=''
+suspension 's1' range=100/0 support='a' scheme=0/0 messenger=[m] contact=[] insulators='' overrides=[] skin=''
+  at=false(0 0 0) attach=false(0 0 0) rope=false(0 0 0) pole=false''(0 0 0) umbrella='' shared=false spread=false(0 0 0)
+suspension 's2' range=100/0 support='a' scheme=0/0 messenger=[m] contact=[] insulators='' overrides=[] skin=''
+  at=false(0 0 0) attach=false(0 0 0) rope=false(0 0 0) pole=false''(0 0 0) umbrella='' shared=false spread=false(0 0 0)
+suspension 's3' range=100/0 support='a' scheme=0/0 messenger=[m] contact=[] insulators='' overrides=[] skin=''
+  at=false(0 0 0) attach=false(0 0 0) rope=false(0 0 0) pole=false''(0 0 0) umbrella='' shared=false spread=false(0 0 0)
+chain 'c1' range=-1/0 power='zas1' voltage=3300 current=2500 resistivity=0.02 material='al' thickness=2.5 state=2 type='YwsC120-2C' hangers=(0.5 5 2 0.05)
+  parallel='p1' anchors='a1'/'a2' contact anchors='a3'/'a4' middle='s2' device='0408' heights=(6.5 6.6) messenger_from=[s2>s3 s1>s2] suspensions=[s1 s2 s3]
+chain '' range=100/0 power='z' voltage=3000 current=4500 resistivity=0.01 material='cu' thickness=3 state=0 type='' hangers=(0.4 4 3 0.04)
+  parallel='' anchors=''/'' contact anchors=''/'' middle='' device='0406' heights=(0 0) messenger_from=[] suspensions=[s1 s2]
+error: Bad catenary file "chains.inc", suspension "c4": the chain has no "power"
+error: Bad catenary file "chains.inc", suspension "c5": a chain needs at least two suspensions
+error: Bad catenary file "chains.inc", suspension "c6": "voltage" needs a number
+error: Bad catenary file "chains.inc", suspension "c7": "voltage" needs a value
+error: Bad catenary file "chains.inc", suspension "c7": a chain needs at least two suspensions
+error: Bad catenary file "chains.inc", suspension "c8": unexpected token "bogus" in a chain
+error: Bad catenary file "chains.inc", suspension "c9": missing "endchain"
+error: Bad catenary file "chains.inc", suspension "c10": "middle_height" needs a value
+error: Bad catenary file "chains.inc", suspension "c10": a chain needs at least two suspensions
+error: Bad catenary file "chains.inc", suspension "c11": "messenger_from" needs a value
+error: Bad catenary file "chains.inc", suspension "c11": a chain needs at least two suspensions
+error: Bad catenary file "chains.inc", suspension "c12": "hangers" needs a number
+error: Bad catenary file "chains.inc", suspension "c12": "hangers" needs a number
+error: Bad catenary file "chains.inc", suspension "c12": unexpected token "s2" in a chain
+error: Bad catenary file "chains.inc", suspension "c12": a chain needs at least two suspensions
+error: Bad catenary file "chains.inc", suspension "c13": "power" needs a value
+error: Bad catenary file "chains.inc", suspension "c13": the chain has no "power"
+error: Bad catenary file "chains.inc", suspension "c13": a chain needs at least two suspensions
+error: Bad catenary file "chains.inc", suspension "c14": visibility range isn't a number
+error: Bad catenary file "chains.inc", suspension "c15": "state" needs a number
+error: Bad catenary file "chains.inc", suspension "c16": "current" needs a number
+error: Bad catenary file "chains.inc", suspension "c16": "resistivity" needs a number
+error: Bad catenary file "chains.inc", suspension "c16": "thickness" needs a number
+error: Bad catenary file "chains.inc", suspension "c16": "middle_height" needs a number
+error: Bad catenary file "chains.inc", suspension "c16": "middle_height" needs a number
+error: Bad catenary file "chains.inc", suspension "c16": "hangers" needs a number
+error: Bad catenary file "chains.inc", suspension "c16": "hangers" needs a number
+error: Bad catenary file "chains.inc", suspension "c17": the chain has no "power"
+error: Bad catenary file "chains.inc", suspension "c19": missing "endchain"
+error: Bad catenary file "chains.inc", suspension "c3": chain refers to suspension "missing1" which isn't in the file; the chain is left out
+error: Bad catenary file "chains.inc", suspension "c18": chain refers to suspension "suspensions" which isn't in the file; the chain is left out

@@ -1,0 +1,61 @@
+INPUT
+node 800 5 g1 gantry beam 3017 level high side -1 skin gskin mast 1611 1 2 3 mast 1612 4 5 6 endgantry
+node 800 5 none gantry beam 3018 level low side 1 mast 1611 1.5 -2.5 3e1 tip 7 8 9 endgantry
+node 800 5 g3 gantry beam b level other side 2 mast m 1 2 3 mast m 4 5 6 endgantry
+node 800 5 g4 gantry beam b mast m 1 2 3 mast m 4 5 6 mast m 7 8 9 endgantry
+node 800 5 g5 gantry beam b mast m 1 x 3 mast m 4 5 6 endgantry
+node 800 5 g6 gantry beam b tip 1 2 3 endgantry
+node 800 5 g7 gantry beam b mast m 1 2 3 tip 1 x 3 endgantry
+node 800 5 g8 gantry mast m 1 2 3 mast m 4 5 6 endgantry
+node 800 5 g9 gantry beam b mast m 1 2 3 endgantry
+node 800 5 g10 gantry beam b bogus mast m 1 2 3 mast m 4 5 6 endgantry
+node 800 5 g11 gantry beam endgantry
+node 800 5 g12 gantry beam b mast m 1 2 endgantry
+node 800 5 g13 gantry beam b mast m 1 2 3 mast m 4 5 6
+node 800 5 g14 gantry mast m 1 2 3 level high beam b2 side -1 skin k tip 4 5 6 endgantry
+node y 5 g15 gantry beam b mast m 1 2 3 mast m 4 5 6 endgantry
+node 800 5 g16 gantry beam b level side skin mast m 1 2 3 mast m 4 5 6 endgantry
+node 800 5 g17 gantry beam b mast m 1 2
+EXPECTED
+skin=''
+gantry 'g1' range=800/5 beam='3017' high=true side=-1 skin='gskin' masts='1611'(1 2 3) '1612'(4 5 6)
+gantry '' range=800/5 beam='3018' high=false side=1 skin='' masts='1611'(1.5 -2.5 30) ''(7 8 9)
+gantry 'g3' range=800/5 beam='b' high=false side=1 skin='' masts='m'(1 2 3) 'm'(4 5 6)
+gantry 'g14' range=800/5 beam='b2' high=true side=-1 skin='k' masts='m'(1 2 3) ''(4 5 6)
+error: Bad catenary file "gantries.inc", suspension "g4": a gantry has two masts
+error: Bad catenary file "gantries.inc", suspension "g4": missing "endgantry"
+error: Bad catenary file "gantries.inc": unexpected token "m"
+error: Bad catenary file "gantries.inc": unexpected token "7"
+error: Bad catenary file "gantries.inc": unexpected token "8"
+error: Bad catenary file "gantries.inc": unexpected token "9"
+error: Bad catenary file "gantries.inc": unexpected token "endgantry"
+error: Bad catenary file "gantries.inc", suspension "g5": "mast" needs a type and three numbers
+error: Bad catenary file "gantries.inc", suspension "g5": unexpected token "3" in a gantry
+error: Bad catenary file "gantries.inc", suspension "g6": "tip" goes after the one mast of a single beam element
+error: Bad catenary file "gantries.inc", suspension "g6": missing "endgantry"
+error: Bad catenary file "gantries.inc", suspension "g6": a gantry needs a beam and two masts (or one mast and the tip of a single beam element)
+error: Bad catenary file "gantries.inc": unexpected token "1"
+error: Bad catenary file "gantries.inc": unexpected token "2"
+error: Bad catenary file "gantries.inc": unexpected token "3"
+error: Bad catenary file "gantries.inc": unexpected token "endgantry"
+error: Bad catenary file "gantries.inc", suspension "g7": "tip" needs three numbers
+error: Bad catenary file "gantries.inc", suspension "g7": unexpected token "3" in a gantry
+error: Bad catenary file "gantries.inc", suspension "g8": a gantry needs a beam and two masts (or one mast and the tip of a single beam element)
+error: Bad catenary file "gantries.inc", suspension "g9": a gantry needs a beam and two masts (or one mast and the tip of a single beam element)
+error: Bad catenary file "gantries.inc", suspension "g10": unexpected token "bogus" in a gantry
+error: Bad catenary file "gantries.inc", suspension "g11": "beam" needs a value
+error: Bad catenary file "gantries.inc", suspension "g11": a gantry needs a beam and two masts (or one mast and the tip of a single beam element)
+error: Bad catenary file "gantries.inc", suspension "g12": "mast" needs a value
+error: Bad catenary file "gantries.inc", suspension "g12": "mast" needs a type and three numbers
+error: Bad catenary file "gantries.inc", suspension "g12": a gantry needs a beam and two masts (or one mast and the tip of a single beam element)
+error: Bad catenary file "gantries.inc", suspension "g13": missing "endgantry"
+error: Bad catenary file "gantries.inc", suspension "g15": visibility range isn't a number
+error: Bad catenary file "gantries.inc", suspension "g16": unexpected token "m" in a gantry
+error: Bad catenary file "gantries.inc", suspension "g16": unexpected token "1" in a gantry
+error: Bad catenary file "gantries.inc", suspension "g16": unexpected token "2" in a gantry
+error: Bad catenary file "gantries.inc", suspension "g16": unexpected token "3" in a gantry
+error: Bad catenary file "gantries.inc", suspension "g16": a gantry needs a beam and two masts (or one mast and the tip of a single beam element)
+error: Bad catenary file "gantries.inc", suspension "g17": "mast" needs a value
+error: Bad catenary file "gantries.inc", suspension "g17": "mast" needs a type and three numbers
+error: Bad catenary file "gantries.inc", suspension "g17": missing "endgantry"
+error: Bad catenary file "gantries.inc", suspension "g17": a gantry needs a beam and two masts (or one mast and the tip of a single beam element)

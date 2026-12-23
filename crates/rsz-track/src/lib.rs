@@ -46,6 +46,7 @@
 
 mod across;
 pub mod buckle;
+pub mod catenary;
 mod cells;
 pub mod check;
 mod connect;

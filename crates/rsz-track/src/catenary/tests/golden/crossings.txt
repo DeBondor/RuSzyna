@@ -1,0 +1,36 @@
+== two wires over two
+  point (9 5.6 0) (1 0 0) gap=0.015
+  point (9.7 5.6 0) (1 0 0) gap=0.015
+  point (9.72 5.6 0.08) (1 0 0) gap=0.0154
+  point (10.42 5.6 0.08) (1 0 0) gap=0.0154
+  group (9.35 5.6 0) (1 0 0) gap=0.015 spread=false last=(0 0 0)
+  group (10.07 5.6 0.08) (1 0 0) gap=0.0154 spread=false last=(0 0 0)
+== the two wires under
+  point (9 5.615 0) (0.9939 0 0.1104) gap=-0.015
+  point (9.72 5.6154 0.08) (0.9939 0 0.1104) gap=-0.0154
+  point (9.7 5.615 0) (0.9939 0 0.1104) gap=-0.015
+  point (10.42 5.6154 0.08) (0.9939 0 0.1104) gap=-0.0154
+  group (9.36 5.6152 0.04) (0.9939 0 0.1104) gap=0.0154 spread=false last=(0 0 0)
+  group (10.06 5.6152 0.04) (0.9939 0 0.1104) gap=0.0154 spread=false last=(0 0 0)
+== a wire over and back
+  point (12.5 5.6 0) (1 0 0) gap=0.01
+  point (20 5.6 0) (1 0 0) gap=0.0025
+  point (12.9 5.6 0.08) (1 0 0) gap=0.0108
+  point (19.2 5.6 0.08) (1 0 0) gap=0.0045
+  group (12.5 5.6 0) (1 0 0) gap=0.01 spread=true last=(20 5.6 0)
+  group (12.9 5.6 0.08) (1 0 0) gap=0.0108 spread=true last=(19.2 5.6 0.08)
+== over the joint of two pieces
+  point (20 5.6 0) (1 0 0) gap=0.01
+  point (20 5.6 0.08) (1 0 0) gap=0.01
+  group (20 5.6 0) (1 0 0) gap=0.01 spread=false last=(0 0 0)
+  group (20 5.6 0.08) (1 0 0) gap=0.01 spread=false last=(0 0 0)
+== two wires far from each other
+  point (11 5.6 0) (1 0 0) gap=0.01
+  point (51 5.6 0) (1 0 0) gap=0.01
+  point (11.08 5.6 0.08) (1 0 0) gap=0.01
+  point (51.08 5.6 0.08) (1 0 0) gap=0.01
+  group (11 5.6 0) (1 0 0) gap=0.01 spread=false last=(0 0 0)
+  group (51 5.6 0) (1 0 0) gap=0.01 spread=false last=(0 0 0)
+  group (11.08 5.6 0.08) (1 0 0) gap=0.01 spread=false last=(0 0 0)
+  group (51.08 5.6 0.08) (1 0 0) gap=0.01 spread=false last=(0 0 0)
+== too high, beside and level

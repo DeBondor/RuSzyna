@@ -1,0 +1,65 @@
+INPUT
+node 900 1 a1 anchor device 0421 network YC120-2CS150 pole 1611-11 1 2 3 on s1 toward 4 5 6 distance 650 color zolty top_color szary elongation 0.2 missing 3 ground -0.3
+  height 6.9 rope_height 7.1 insulators old skin askin endanchor
+node 900 1 none anchor pole p 1.5 -2.5 3e1 toward 4 5 6 endanchor
+node 900 1 a3 anchor pole p 1 2 3 endanchor
+node 900 1 a4 anchor toward 1 2 3 endanchor
+node 900 1 a5 anchor pole p 1 2 3 toward 4 5 6 insulators glass endanchor
+node 900 1 a6 anchor pole p 1 2 3 toward 4 5 6 insulators new endanchor
+node 900 1 a7 anchor pole p 1 2 3 toward 4 5 6 insulators messenger endanchor
+node 900 1 a8 anchor pole p 1 2 3 toward 4 5 6 insulators contact endanchor
+node 900 1 a9 anchor pole p 1 2 3 toward 4 5 6 distance x endanchor
+node 900 1 a10 anchor pole p 1 2 3 toward 4 5 6 distance endanchor
+node 900 1 a11 anchor pole p 1 2 3 toward 4 5 6 bogus endanchor
+node 900 1 a12 anchor pole p 1 2 3 toward 4 5 6
+node 900 1 a13 anchor pole p 1 x 3 toward 4 5 endanchor
+node 900 1 a14 anchor pole p 1 2 3 toward 4 5 6 missing 2.7 elongation 0.1 ground -1 height 7 rope_height 8 color c top_color t device d network n on o skin s endanchor
+node 900 1 a15 anchor pole p 1 2 3 toward 4 5 6 missing x elongation x ground x height x rope_height x endanchor
+node 900 z a16 anchor pole p 1 2 3 toward 4 5 6 endanchor
+node 900 1 a17 anchor pole p 1 2 3 toward 4 5 6 insulators endanchor
+node 900 1 a18 anchor device network pole endanchor
+node 900 1 a19 anchor pole p 1 2 3 toward 4 5
+EXPECTED
+skin=''
+anchor 'a1' range=900/1 device='0421' network='YC120-2CS150' pole='1611-11'(1 2 3) on='s1' toward=(4 5 6) distance=650 color='zolty' top_color='szary'
+  elongation=0.2 missing=3 ground=-0.3 height=6.9 rope_height=7.1 insulators='old' skin='askin'
+anchor '' range=900/1 device='0461' network='' pole='p'(1.5 -2.5 30) on='' toward=(4 5 6) distance=700 color='' top_color=''
+  elongation=0 missing=0 ground=-0.5 height=0 rope_height=0 insulators='' skin=''
+anchor 'a6' range=900/1 device='0461' network='' pole='p'(1 2 3) on='' toward=(4 5 6) distance=700 color='' top_color=''
+  elongation=0 missing=0 ground=-0.5 height=0 rope_height=0 insulators='new' skin=''
+anchor 'a7' range=900/1 device='0461' network='' pole='p'(1 2 3) on='' toward=(4 5 6) distance=700 color='' top_color=''
+  elongation=0 missing=0 ground=-0.5 height=0 rope_height=0 insulators='messenger' skin=''
+anchor 'a8' range=900/1 device='0461' network='' pole='p'(1 2 3) on='' toward=(4 5 6) distance=700 color='' top_color=''
+  elongation=0 missing=0 ground=-0.5 height=0 rope_height=0 insulators='contact' skin=''
+anchor 'a14' range=900/1 device='d' network='n' pole='p'(1 2 3) on='o' toward=(4 5 6) distance=700 color='c' top_color='t'
+  elongation=0.1 missing=2 ground=-1 height=7 rope_height=8 insulators='' skin='s'
+error: Bad catenary file "anchors.inc", suspension "a3": an anchor needs "pole" and "toward"
+error: Bad catenary file "anchors.inc", suspension "a4": an anchor needs "pole" and "toward"
+error: Bad catenary file "anchors.inc", suspension "a5": "insulators" takes new, old, messenger or contact
+error: Bad catenary file "anchors.inc", suspension "a9": "distance" needs a number
+error: Bad catenary file "anchors.inc", suspension "a10": "distance" needs a value
+error: Bad catenary file "anchors.inc", suspension "a10": "distance" needs a number
+error: Bad catenary file "anchors.inc", suspension "a11": unexpected token "bogus" in an anchor
+error: Bad catenary file "anchors.inc", suspension "a12": missing "endanchor"
+error: Bad catenary file "anchors.inc", suspension "a13": "pole" needs a number
+error: Bad catenary file "anchors.inc", suspension "a13": "toward" needs a value
+error: Bad catenary file "anchors.inc", suspension "a13": "toward" needs a number
+error: Bad catenary file "anchors.inc", suspension "a15": "missing" needs a number
+error: Bad catenary file "anchors.inc", suspension "a15": "elongation" needs a number
+error: Bad catenary file "anchors.inc", suspension "a15": "ground" needs a number
+error: Bad catenary file "anchors.inc", suspension "a15": "height" needs a number
+error: Bad catenary file "anchors.inc", suspension "a15": "rope_height" needs a number
+error: Bad catenary file "anchors.inc", suspension "a16": visibility range isn't a number
+error: Bad catenary file "anchors.inc", suspension "a17": "insulators" needs a value
+error: Bad catenary file "anchors.inc", suspension "a17": "insulators" takes new, old, messenger or contact
+error: Bad catenary file "anchors.inc", suspension "a18": "pole" needs a value
+error: Bad catenary file "anchors.inc", suspension "a18": "pole" needs a value
+error: Bad catenary file "anchors.inc", suspension "a18": "pole" needs a number
+error: Bad catenary file "anchors.inc", suspension "a18": "pole" needs a value
+error: Bad catenary file "anchors.inc", suspension "a18": "pole" needs a number
+error: Bad catenary file "anchors.inc", suspension "a18": "pole" needs a value
+error: Bad catenary file "anchors.inc", suspension "a18": "pole" needs a number
+error: Bad catenary file "anchors.inc", suspension "a18": an anchor needs "pole" and "toward"
+error: Bad catenary file "anchors.inc", suspension "a19": "toward" needs a value
+error: Bad catenary file "anchors.inc", suspension "a19": "toward" needs a number
+error: Bad catenary file "anchors.inc", suspension "a19": missing "endanchor"

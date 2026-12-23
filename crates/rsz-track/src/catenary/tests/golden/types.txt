@@ -1,0 +1,82 @@
+== least
+  least code=0 contact 1x0.89 tension=0 spacing=0 messenger 1x1.06 tension=15900 stack=0 metal=0
+  height=1.4 hanger_mass=0 y tension=0 mass=0 junction=0 drop=0 offset=0.5 lengths
+  wires 0.89/12/100/120 1.06/14/117/0 0/0/0/0 0.09/4.1/0/0 table=T1
+  error Catenary: bad wire entry in "<folder>/traction_tables.txt" (line 6)
+  error Catenary: bad wire entry in "<folder>/traction_tables.txt" (line 7)
+  error Catenary: bad spacing entry in "<folder>/traction_tables.txt" (line 12), gaps don't add up to the span length
+  error Catenary: bad spacing entry in "<folder>/traction_tables.txt" (line 13), gaps don't add up to the span length
+  error Catenary: bad spacing entry in "<folder>/traction_tables.txt" (line 14), gaps don't add up to the span length
+== full
+  full code=7 contact 2x0.89 tension=19000 spacing=0.04 messenger 2x1.06 tension=31800 stack=0.3 metal=1
+  height=1.7 hanger_mass=0.35 y tension=2100 mass=0.31 junction=0.25 drop=0.02 offset=0.4 lengths 65:18 55:14 0:12
+  wires 0.89/12/100/120 1.06/14/117/0 0.31/7.5/0/0 0.31/7.5/0/0 table=T1
+== bronze
+  bronze code=0 contact 1x0.89 tension=0 spacing=0 messenger 1x1.06 tension=15900 stack=0 metal=2
+  height=1.4 hanger_mass=0 y tension=0 mass=0 junction=0 drop=0 offset=0.5 lengths
+  wires 0.89/12/100/120 1.06/14/117/0 0/0/0/0 0.09/4.1/0/0 table=T1
+== copper
+  copper code=0 contact 1x0.89 tension=0 spacing=0 messenger 1x1.06 tension=15900 stack=0 metal=0
+  height=1.4 hanger_mass=0 y tension=0 mass=0 junction=0 drop=0 offset=0.5 lengths
+  wires 0.89/12/100/120 1.06/14/117/0 0/0/0/0 0.09/4.1/0/0 table=T1
+== gold
+  none
+  error Catenary: network type "gold" (file "<folder>/traction_gold.txt"): entry "catenary_wire_metal" has to be copper, steel or bronze
+== empty
+  none
+  error Catenary: network type "empty" (file "<folder>/traction_empty.txt"): missing entry "contact_wire_num"
+  error Catenary: network type "empty" (file "<folder>/traction_empty.txt"): missing entry "catenary_wire_num"
+  error Catenary: network type "empty" (file "<folder>/traction_empty.txt"): missing entry "contact_wire"
+  error Catenary: network type "empty" (file "<folder>/traction_empty.txt"): missing entry "catenary_wire"
+  error Catenary: network type "empty" (file "<folder>/traction_empty.txt"): missing entry "catenary_tension"
+  error Catenary: network type "empty" (file "<folder>/traction_empty.txt"): missing entry "height"
+  error Catenary: network type "empty" (file "<folder>/traction_empty.txt"): missing entry "hanger_table"
+== letters
+  none
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): entry "traction_code" is not a number, it is left out
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): entry "contact_wire_num" is not a number
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): entry "catenary_wire_num" is not a number
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): wire "nowhere" isn't listed in traction_tables.txt
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): missing entry "catenary_wire"
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): entry "catenary_tension" is not a number
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): entry "height" is not a number
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): entry "contact_tension" is not a number, it is left out
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): entry "y_tension" is not a number, it is left out
+  error Catenary: network type "letters" (file "<folder>/traction_letters.txt"): hanger table "T9" isn't listed in traction_tables.txt
+== no_table
+  none
+  error Catenary: network type "no_table" (file "<folder>/traction_no_table.txt"): missing entry "hanger_table"
+== counts
+  none
+  error Catenary: network type "counts" (file "<folder>/traction_counts.txt"): "contact_wire_num" has to be 1 or 2
+  error Catenary: network type "counts" (file "<folder>/traction_counts.txt"): "catenary_wire_num" has to be 1 or 2
+== slack
+  none
+  error Catenary: network type "slack" (file "<folder>/traction_slack.txt"): "catenary_tension" has to be greater than zero
+== y_odd
+  none
+  error Catenary: network type "y_odd" (file "<folder>/traction_y_odd.txt"): entry "y_length" needs pairs of numbers: minimum span and Y length
+== y_bare
+  none
+  error Catenary: network type "y_bare" (file "<folder>/traction_y_bare.txt"): missing entry "y_wire"
+  error Catenary: network type "y_bare" (file "<folder>/traction_y_bare.txt"): entry "y_length" needs pairs of numbers: minimum span and Y length
+== y_tight
+  none
+  error Catenary: network type "y_tight" (file "<folder>/traction_y_tight.txt"): "y_tension" has to be lower than "catenary_tension"
+== hanger
+  hanger code=0 contact 1x0.89 tension=0 spacing=0 messenger 1x1.06 tension=15900 stack=0 metal=0
+  height=1.4 hanger_mass=0 y tension=0 mass=0 junction=0 drop=0 offset=0.5 lengths
+  wires 0.89/12/100/120 1.06/14/117/0 0/0/0/0 0.09/4.1/0/0 table=T1
+  error Catenary: network type "hanger" (file "<folder>/traction_hanger.txt"): hanger wire "nowhere" isn't listed in traction_tables.txt, L10 is used
+== missing
+  none
+  error Catenary: unknown network type "missing", can't open file "<folder>/traction_missing.txt"
+== missing
+  none
+gaps 50: 5 10 10 10 10 5
+gaps 50.4: 5 10.1 10.1 10.1 10.1 5
+gaps 38: 5 9.3333 9.3333 9.3333 5
+gaps 44: 5 8.5 8.5 8.5 8.5 5
+gaps 56: 5 9.2 9.2 9.2 9.2 9.2 5
+gaps 72: 5 8.8571 8.8571 8.8571 8.8571 8.8571 8.8571 8.8571 5
+gaps 9: 4.5 4.5

@@ -1,0 +1,138 @@
+// The types of overhead lines RuSzyna knows by itself, written for it from what is generally known of the lines of PKP: the wires
+// by their metal and section, the tensions, the system heights. A data/traction_<symbol>.txt of an installation goes before them.
+//
+// wire <name> <kg/m> <diameter, mm> [<section, mm2> [<modulus, GPa>]]
+// rule <table> <the gap by a support, m> <the largest gap, m>   distances of the droppers where no table gives them
+// type <symbol>, then the same entries as in a file of a type
+
+wire L10 0.090 4.1 10 119
+wire L25 0.226 6.4 25 119
+wire L95 0.859 12.5 95 118
+wire LB70 0.630 10.5 70 118
+wire L120 1.060 14.0 120 118
+wire L150 1.345 15.8 150 117
+wire Djp100 0.890 12.0 100 120
+wire Djp150 1.335 14.5 150 120
+
+rule tight 1.0 4.0
+rule wide 4.0 9.0
+
+type C95-C
+contact_wire_num: 1
+contact_wire: Djp100
+contact_tension: 953
+catenary_wire_num: 1
+catenary_wire: L95
+catenary_tension: 1180
+hanger_table: wide
+hanger_mass: 0.3
+height: 1.40
+
+type C95-2C
+contact_wire_num: 2
+contact_wire: Djp100
+contact_tension: 1434
+contact_wire_spacing: 0.08
+catenary_wire_num: 1
+catenary_wire: L95
+catenary_tension: 1180
+hanger_table: tight
+hanger_mass: 0.3
+height: 1.70
+
+type C120-2C
+contact_wire_num: 2
+contact_wire: Djp100
+contact_tension: 1434
+contact_wire_spacing: 0.08
+catenary_wire_num: 1
+catenary_wire: L120
+catenary_tension: 1373
+hanger_table: tight
+hanger_mass: 0.3
+height: 1.70
+
+type YC120-2C
+contact_wire_num: 2
+contact_wire: Djp100
+contact_tension: 1434
+contact_wire_spacing: 0.08
+catenary_wire_num: 1
+catenary_wire: L120
+catenary_tension: 1373
+y_wire: L25
+y_tension: 245
+y_length: 50 10  0 7
+hanger_table: tight
+hanger_mass: 0.3
+height: 1.70
+
+type YwsC120-2C
+contact_wire_num: 2
+contact_wire: Djp100
+contact_tension: 2118
+contact_wire_spacing: 0.08
+catenary_wire_num: 1
+catenary_wire: L120
+catenary_tension: 1588
+y_wire: L25
+y_tension: 200
+y_length: 42 16  0 7
+hanger_table: tight
+hanger_mass: 0.35
+height: 1.70
+
+type YC150-2C150
+contact_wire_num: 2
+contact_wire: Djp150
+contact_tension: 2960
+contact_wire_spacing: 0.08
+catenary_wire_num: 1
+catenary_wire: L150
+catenary_tension: 2370
+y_wire: L25
+y_tension: 280
+y_length: 42 18  0 10
+hanger_table: tight
+hanger_mass: 0.4
+height: 1.80
+
+type 2C120-2C
+contact_wire_num: 2
+contact_wire: Djp100
+contact_tension: 1905
+contact_wire_spacing: 0.08
+catenary_wire_num: 2
+catenary_wire: L120
+catenary_tension: 3176
+catenary_stack: 0.04
+y_wire: L120
+y_tension: 1588
+y_length: 42 22  0 14
+hanger_table: tight
+hanger_mass: 0.5
+height: 1.70
+
+type KB70-C
+contact_wire_num: 1
+contact_wire: Djp100
+contact_tension: 953
+catenary_wire_num: 1
+catenary_wire: LB70
+catenary_wire_metal: bronze
+catenary_tension: 1363
+hanger_table: wide
+hanger_mass: 0.3
+height: 1.40
+
+type SKB70-C
+contact_wire_num: 1
+contact_wire: Djp100
+contact_tension: 953
+catenary_wire_num: 1
+catenary_wire: LB70
+catenary_wire_metal: bronze
+catenary_tension: 953
+hanger_table: wide
+hanger_mass: 0.3
+height: 1.40
