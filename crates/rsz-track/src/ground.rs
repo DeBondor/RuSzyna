@@ -423,7 +423,9 @@ impl Network {
             for end in 0..2 {
                 let other = self.live[index].links[path][end].map(|link| link.track.index());
                 let joined = other.filter(|other| {
-                    *other != index && self.tracks[*other].way == self.tracks[index].way
+                    // those made on the way leave the ends of the others as they are
+                    let alike = |other: &Track| other.way == self.tracks[index].way && !other.made;
+                    *other != index && !self.tracks[index].made && alike(&self.tracks[*other])
                 });
                 let (place, roll) = match joined {
                     Some(other) => self.meet(index, path, end, other),

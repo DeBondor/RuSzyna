@@ -19,6 +19,9 @@ mod switch;
 mod track;
 mod uneven;
 
+#[cfg(test)]
+mod tests;
+
 pub use connect::{Over, Turning};
 pub use effect::Effect;
 pub use follower::{Follower, Passage, Position, Run};

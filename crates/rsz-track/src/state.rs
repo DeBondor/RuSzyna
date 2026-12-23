@@ -302,6 +302,14 @@ impl Network {
                 *count = *axles;
             }
         }
+        // what comes from another scenery, or from a file somebody wrote, leads nowhere
+        let count = self.tracks.len();
+        for live in &mut self.live {
+            live.set &= 1;
+            for link in live.links.iter_mut().flatten() {
+                *link = link.filter(|link| link.track.index() < count && link.path < 2 && link.end < 2);
+            }
+        }
         self.time = state.time;
         self.heat = state.heat.clone();
         self.relink();

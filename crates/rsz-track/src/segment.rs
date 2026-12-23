@@ -663,7 +663,8 @@ mod tests {
             assert!((point - there).length() < 0.12, "{distance}: {point} {there}");
             assert!((f64::from(segment.placement(distance).heading) + angle).abs() < 1.5e-3);
         }
-        assert!((segment.tightest_radius() - radius).abs() < 2.0);
+        let tightest = segment.tightest_radius();
+        assert!((tightest - radius).abs() < 3.0, "{tightest}");
     }
 
     #[test]

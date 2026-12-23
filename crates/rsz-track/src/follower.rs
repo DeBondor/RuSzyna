@@ -162,7 +162,7 @@ impl Follower {
             self.memory.record(track, self.path);
         }
         self.armed = Armed::ALL;
-        self.distance = clamp(self.distance, 0.0, self.length(network));
+        self.distance = 0.0;
         self.settle(network);
         true
     }
