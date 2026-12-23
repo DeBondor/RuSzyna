@@ -611,7 +611,7 @@ mod tests {
             place: crate::ListenerPlace::FrontCab,
             ..Default::default()
         });
-        let mut play = |audio: &mut Audio, radio: &mut FmRadio, state: &FmState, frames: usize| {
+        let play = |audio: &mut Audio, radio: &mut FmRadio, state: &FmState, frames: usize| {
             let mut peak = 0.0_f32;
             for frame in 0..frames {
                 radio.update(audio, state, 0.01);
