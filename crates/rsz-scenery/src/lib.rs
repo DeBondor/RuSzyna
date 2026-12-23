@@ -6,8 +6,9 @@
 //! chunks. Everything is in the coordinates of the world: `origin`, `scale` and `rotate` are applied. Nothing here does
 //! anything: names are only names, and no file but the text of the scenery is opened.
 //!
-//! [`Scenery`] keeps all of it, for small sceneries and for tests. [`read_header`] reads only what a launcher shows.
-//! [`timetable::Timetable`] reads the timetable a trainset names.
+//! [`Scenery`] keeps all of it, for small sceneries and for tests. [`read_header`] reads only what a launcher shows, and
+//! [`ScenarioIndex`] has the same of a scenery whose files are gone. [`timetable::Timetable`] reads the timetable a trainset
+//! names. [`read_packaged`] reads the maps of a scenery from the packages of the newer versions, see [`world`].
 //!
 //! ```
 //! use rsz_scenery::{Item, Options, Scenery};
@@ -33,6 +34,7 @@ mod event;
 mod event_read;
 mod geometry;
 mod header;
+mod index;
 mod input;
 mod load;
 mod model;
@@ -46,15 +48,17 @@ mod track;
 mod track_attributes;
 mod traction;
 mod vehicle;
+pub mod world;
 
 pub use condition::{Comparison, Condition, Operator, Pass};
 pub use event::{Action, Animation, CellValues, Child, Command, DisconnectorState, Event, Parts};
 pub use geometry::{CELL, LineLook, Lines, MOST_VERTICES, Surface, Triangles, Vertex};
 pub use header::{Georeference, Header, Link, Mark, read_header};
+pub use index::{FileText, IndexError, ScenarioIndex, SceneryStatement, SceneryTrainset};
 pub use model::Model;
 pub use nodes::{CellCheck, Launcher, MemoryCell, Sound, Timing, Trigger};
 pub use place::Place;
-pub use scene::{Entry, Error, Item, Node, Options, Scenery, Summary, Visitor, read};
+pub use scene::{Entry, Error, Item, Node, Options, Scenery, Summary, Visitor, read, read_packaged};
 pub use settings::{Atmosphere, CAMERAS, Camera, Time};
 pub use track::*;
 pub use track_attributes::*;

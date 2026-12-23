@@ -14,13 +14,14 @@ use crate::geometry::{Chunks, Collector, Lines, Triangles};
 use crate::input::{Input, shown};
 use crate::model::Model;
 use crate::nodes::{Launcher, MemoryCell, Sound};
-use crate::place::{Place, Placement};
+use crate::place::Placement;
 use crate::scene::{Entry, Error, Item, Node, Options, Summary, Visitor};
 use crate::settings::{Atmosphere, Camera, Time, read_sky};
 use crate::terrain::{Terrain, shape};
 use crate::track::{Section, Track};
 use crate::traction::{PowerSource, Traction};
 use crate::vehicle::{Trainset, Vehicle};
+use crate::world::{Around, Plan};
 
 /// The folder all names in a scenery start from.
 pub(crate) const ROOT: &str = "scenery/";
@@ -76,12 +77,13 @@ struct Output<'v, 'd> {
 struct Position {
     /// The next word begins a statement, so a whole file of statements may come in its place.
     statement: Cell<bool>,
-    place: Cell<Place>,
+    around: Cell<Around>,
 }
 
-/// Reads the scenery, see [`read`](crate::read).
+/// Reads the scenery, see [`read`](crate::read). The plan, if there is one, has the files too.
 pub(crate) fn load(
     files: &dyn Files,
+    plan: Option<&Plan<'_>>,
     name: &str,
     options: &Options,
     diagnostics: &Diagnostics,
@@ -94,7 +96,7 @@ pub(crate) fn load(
     });
     let position = Position {
         statement: Cell::new(false),
-        place: Cell::new(Place::default()),
+        around: Cell::default(),
     };
     let reader = Reader::open(files, ROOT, name, diagnostics).map_err(|source| Error::Open {
         file: format!("{ROOT}{name}"),
@@ -102,7 +104,13 @@ pub(crate) fn load(
     })?;
     let mut mixed = HashSet::new();
     let reader =
-        reader.on_include(|include| take_include(include, files, options, &position, &output, &mut mixed));
+        reader.on_include(|include| {
+            let packaged = plan.and_then(|plan| {
+                let around = position.statement.get().then(|| position.around.get());
+                plan.take_include(include, around.as_ref(), diagnostics)
+            });
+            packaged.unwrap_or_else(|| take_include(include, files, options, &position, &output, &mut mixed))
+        });
     let mut loader = Loader {
         input: Input::new(reader),
         output: &output,
@@ -149,7 +157,7 @@ fn take_include(
         return IncludeAction::Read;
     };
     let output = &mut *output;
-    let place = position.place.get();
+    let place = position.around.get().place;
     let taken = output.terrain.take(
         include.path,
         &bytes,
@@ -202,7 +210,10 @@ impl Loader<'_, '_, '_, '_> {
     fn run(&mut self) -> Result<Summary, Error> {
         let mut statements = 0_u32;
         loop {
-            self.position.place.set(self.placement.place);
+            self.position.around.set(Around {
+                place: self.placement.place,
+                open: self.placement.open(),
+            });
             self.position.statement.set(true);
             let found = self.input.next();
             self.position.statement.set(false);

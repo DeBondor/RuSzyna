@@ -12,13 +12,14 @@ workspace = true
 [dependencies]
 rsz-core.workspace = true
 rsz-text.workspace = true
+rsz-vfs.workspace = true
 thiserror.workspace = true
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 bytemuck.workspace = true
 memchr = "2"
+ruzstd = "0.9.1"
 rayon.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-rsz-vfs.workspace = true

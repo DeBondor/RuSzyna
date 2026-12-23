@@ -19,6 +19,7 @@ use crate::settings::{Atmosphere, Camera, Time};
 use crate::track::{Section, Track};
 use crate::traction::{PowerSource, Traction};
 use crate::vehicle::{Trainset, Vehicle};
+use crate::world::{Packages, Plan, StoredFiles};
 
 /// The name of a node, and from where it is seen.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -231,7 +232,28 @@ pub fn read(
     diagnostics: &Diagnostics,
     visitor: &mut dyn Visitor,
 ) -> Result<Summary, Error> {
-    load::load(files, name, options, diagnostics, visitor)
+    load::load(files, None, name, options, diagnostics, visitor)
+}
+
+/// Reads the scenery as [`read`] does, its maps from their packages where [`Packages`] says so and what isn't there from
+/// what is kept of it, see [`world`](crate::world). What comes out is the same, but for the files and the lines the entries
+/// say they are from. An include whose package can't be read is read as usual, and the diagnostics say why.
+///
+/// Without any package it costs only a look at a few folders, so it can be used for every scenery.
+pub fn read_packaged(
+    files: &dyn Files,
+    name: &str,
+    options: &Options,
+    packages: &Packages<'_>,
+    diagnostics: &Diagnostics,
+    visitor: &mut dyn Visitor,
+) -> Result<Summary, Error> {
+    let files = StoredFiles::new(files);
+    let plan = Plan::new(&files, name, packages).map_err(|source| Error::Open {
+        file: format!("{}{name}", load::ROOT),
+        source,
+    })?;
+    load::load(&plan, Some(&plan), name, options, diagnostics, visitor)
 }
 
 /// A whole scenery in memory.
@@ -256,19 +278,37 @@ impl Scenery {
     ) -> Result<Self, Error> {
         let mut scenery = Self::default();
         read(files, name, options, diagnostics, &mut scenery)?;
-        // the chunks of files read by threads come at any time
+        scenery.sort();
+        Ok(scenery)
+    }
+
+    /// Reads the scenery as [`Scenery::read`] does, by [`read_packaged`].
+    pub fn read_packaged(
+        files: &dyn Files,
+        name: &str,
+        options: &Options,
+        packages: &Packages<'_>,
+        diagnostics: &Diagnostics,
+    ) -> Result<Self, Error> {
+        let mut scenery = Self::default();
+        read_packaged(files, name, options, packages, diagnostics, &mut scenery)?;
+        scenery.sort();
+        Ok(scenery)
+    }
+
+    /// The chunks of files read by threads come at any time.
+    fn sort(&mut self) {
         let place = |origin: rsz_core::glam::DVec3| (origin.x as i64, origin.z as i64);
-        scenery.triangles.sort_by(|a, b| {
+        self.triangles.sort_by(|a, b| {
             let key = |t: &Triangles| (place(t.origin), t.at.line);
             (a.surface.material.cmp(&b.surface.material))
                 .then_with(|| key(a).cmp(&key(b)))
                 .then_with(|| a.at.file.cmp(&b.at.file))
         });
-        scenery.lines.sort_by(|a, b| {
+        self.lines.sort_by(|a, b| {
             let key = |l: &Lines| (place(l.origin), l.at.line);
             key(a).cmp(&key(b)).then_with(|| a.at.file.cmp(&b.at.file))
         });
-        Ok(scenery)
     }
 
     /// The items of one kind: `scenery.items(|item| match item { Item::Track(track) => Some(track), _ => None })`.

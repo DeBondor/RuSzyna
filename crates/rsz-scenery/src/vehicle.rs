@@ -85,33 +85,36 @@ impl Vehicle {
             Some((coupling, parameters)) => (leading_i64(coupling), some_name(parameters.into())),
             None => (leading_i64(&coupling), None),
         };
-        // a negative one is of a unit
-        let coupling = coupling.map_or(0, |(coupling, _)| match coupling {
-            0.. => coupling as u32,
-            _ => coupling.unsigned_abs() as u32 | PERMANENT_COUPLING,
-        });
-        let turned = offset == -1.0;
         let mut vehicle = Self {
             node,
             folder,
             skin,
             definition,
             own_track,
-            offset: if turned { 0.0 } else { offset },
-            turned,
+            offset: 0.0,
+            turned: false,
             driver,
-            coupling: if turned || offset.abs() <= COUPLED_GAP {
-                coupling
-            } else {
-                0
-            },
+            coupling: 0,
             parameters,
             load: None,
             destination: None,
             at: (at.file.clone(), at.line),
         };
+        vehicle.set_written(offset, coupling.map_or(0, |(coupling, _)| coupling));
         vehicle.read_rest(input);
         vehicle
+    }
+
+    /// Takes the offset and the coupling as sceneries write them.
+    pub(crate) fn set_written(&mut self, offset: f64, coupling: i64) {
+        self.turned = offset == -1.0;
+        self.offset = if self.turned { 0.0 } else { offset };
+        self.coupling = match coupling {
+            _ if !self.turned && offset.abs() > COUPLED_GAP => 0,
+            0.. => coupling as u32,
+            // a negative one is of a unit
+            _ => coupling.unsigned_abs() as u32 | PERMANENT_COUPLING,
+        };
     }
 
     /// The load and the destination, up to `enddynamic`.

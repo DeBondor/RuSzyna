@@ -22,6 +22,20 @@ pub struct Mark {
     pub text: String,
 }
 
+impl Mark {
+    /// Takes apart what follows `//$`. `None` if nothing does.
+    pub(crate) fn new(line: u32, text: &str) -> Option<Self> {
+        let mut characters = text.trim_end_matches('\r').chars();
+        let letter = characters.next()?;
+        let text = characters.as_str();
+        Some(Self {
+            line,
+            letter,
+            text: text.strip_prefix([' ', '\t']).unwrap_or(text).to_owned(),
+        })
+    }
+}
+
 /// A document which comes with a scenery.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Link {
@@ -116,7 +130,7 @@ pub fn read_header(bytes: &[u8], file: &str, diagnostics: &Diagnostics) -> Heade
     header
 }
 
-fn read_statements(text: &str, file: &str, diagnostics: &Diagnostics) -> Header {
+pub(crate) fn read_statements(text: &str, file: &str, diagnostics: &Diagnostics) -> Header {
     let mut header = Header::default();
     let reader = Reader::from_text(&NoFiles, "", file, text, diagnostics).keep_includes();
     let mut input = Input::new(reader);
@@ -189,20 +203,16 @@ impl Header {
 
     fn read_marks(&mut self, text: &str) {
         for (index, line) in text.split('\n').enumerate() {
-            let Some(mark) = line.trim_end_matches('\r').strip_prefix("//$") else {
-                continue;
-            };
-            let mut characters = mark.chars();
-            let Some(letter) = characters.next() else { continue };
-            let text = characters.as_str();
-            let mark = Mark {
-                line: u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1),
-                letter,
-                text: text.strip_prefix([' ', '\t']).unwrap_or(text).to_owned(),
-            };
-            self.read_mark(&mark);
-            self.marks.push(mark);
+            let number = u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1);
+            if let Some(mark) = line.strip_prefix("//$").and_then(|mark| Mark::new(number, mark)) {
+                self.add_mark(mark);
+            }
         }
+    }
+
+    pub(crate) fn add_mark(&mut self, mark: Mark) {
+        self.read_mark(&mark);
+        self.marks.push(mark);
     }
 
     fn read_mark(&mut self, mark: &Mark) {
