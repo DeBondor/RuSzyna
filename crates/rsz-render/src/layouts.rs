@@ -222,6 +222,8 @@ mod tests {
             assert!(samplers <= limits.max_samplers_per_shader_stage);
             assert!(uniforms <= limits.max_uniform_buffers_per_shader_stage);
             assert!(storages <= limits.max_storage_buffers_per_shader_stage);
+            // Metal has 31 places for all buffers of a stage, those of the vertices among them, and `wgpu` keeps two
+            assert!(uniforms + storages + limits.max_vertex_buffers <= 29);
             // more than the 16 a browser promises, so there is a way without the effects
             assert!(textures <= EFFECT_TEXTURES, "{textures}");
             let [bare, ..] = sum(&[&frame, &material, &pass]);

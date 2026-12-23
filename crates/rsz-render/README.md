@@ -50,12 +50,11 @@ The documentation of the crate begins with a whole example which runs.
 - **Terrain.** `terrain::cut` cuts triangles into chunks with origins of their own; `Scenery` keeps still things and wires by sections.
 - **Pictures.** HDR, exposure by the picture, bloom, AgX, MSAA or temporal anti-aliasing, a smaller scene (`render_scale`). Four levels
   of quality.
-
 - **Times.** `Renderer::measure(true)` puts the clock of the card around every pass; `Renderer::times` gives the milliseconds some
   frames later, by the names of the passes. Nothing waits for them, and it costs nothing while it is off. While it is on, a frame takes
   0.2 to 0.5 ms longer, because passes overlap less. An effect with `Needs::times` gets the time of the whole frame, which is cheaper.
 
-The shaders are in `src/shaders`; the tests check them with naga, also without a card.
+The shaders are in `src/shaders`; the tests check them with naga, also without a card, and write each in the language of Metal.
 
 ## Effects: who owns what, and where they hang in the frame
 
@@ -100,6 +99,19 @@ particles, windscreen, upscaling; one whose `on` says no is not visited at all.
 things, the copies, the pyramid, the times, and `Switches`. As long as nobody wants anything between them, both kinds of things go in
 one pass. Everything is there with one sample, with MSAA and with temporal anti-aliasing: with several samples a pixel, `after_opaque`
 finds resolved pictures (the nearest sample for all but the colour), which can be read but not changed. Compare `Renderer::pictures`.
+
+What the needs cost on the card, measured in the busy scene of `examples/frame-time.rs` (17.8 M triangles, 1920x1080, Radeon RX
+9070 XT), so that nobody takes one by habit:
+
+| Need | Low (one sample, 1536x864) | High (four samples) |
+| --- | --- | --- |
+| Early depth | 1.0 ms, of which the scene gives 0.3 back | 1.0 ms, of which the scene gives 0.6 back |
+| Normals, albedo | below 0.1 ms each | 0.1 to 0.2 ms each |
+| Two passes of opaque and transparent things | not measurable | 0.15 to 0.3 ms, for a second resolve |
+| Copy of the depth, copy of the picture | 0.01 to 0.02 ms each | 0.01 to 0.03 ms each |
+| Softer levels of the copy | 0.1 ms | 0.2 to 0.3 ms |
+| Pyramid of the depth | 0.03 ms | 0.03 ms |
+| All switches on, with the functions of now | not measurable | not measurable |
 
 ### Effects on surfaces, in the air and in the sky
 
@@ -196,14 +208,27 @@ folder the tests leave theirs there. Without a graphics card the tests which dra
 other interface. Tests on an installation are ignored by default: `cargo test -p rsz-render -- --ignored`.
 
 Frame times at 1920x1080 on a Radeon RX 9070 XT under Vulkan, milliseconds of the processor / with waiting for the card, medians. Other
-programs were running, so they vary from run to run:
+programs were running, and the card changes its clock, so they vary from run to run. They are of optimised builds: the tests without
+`--release` check so much that the 2000 vehicles take 28 / 48 ms at Low there.
 
 | Quality | 2000 instances of code-made models, 17.8 M triangles, 200 lamps, rain | 2000 real vehicles, 22 to 40 M triangles |
 | --- | --- | --- |
-| Low | 1.6 to 2.7 / 5.3 to 7.1 | 2.4 to 7.0 / 6.9 to 13.0 |
-| Medium | 2.1 to 3.8 / 6.8 to 12.0 | |
-| High | 2.5 to 3.7 / 8.6 to 10.4 | 5.4 to 13.2 / 15.7 to 29.6 |
-| Ultra | 2.6 to 4.1 / 9.5 to 12.2 | |
+| Low | 0.9 to 2.7 / 3.5 to 7.1 | 2.4 to 7.0 / 6.9 to 13.0 |
+| Medium | 1.6 to 4.0 / 6.2 to 13.6 | |
+| High | 2.5 to 4.7 / 8.6 to 16.3 | 5.4 to 13.2 / 15.7 to 29.6 |
+| Ultra | 2.6 to 4.9 / 9.5 to 18.4 | |
+
+The card alone, by passes, in the scene of the first column (one run of the example):
+
+| Quality | Together | Shadows | Scene | One sample | Upscaler | Exposure | Glow | Tone |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | 4.17 | 0.76 | 3.15 | | 0.04 | 0.13 | | 0.05 |
+| Medium | 8.13 | 3.39 | 4.03 | 0.10 | | 0.37 | 0.13 | 0.06 |
+| High | 8.25 | 4.10 | 3.52 | 0.12 | | 0.28 | 0.10 | 0.04 |
+| Ultra | 8.83 | 5.17 | 3.06 | 0.13 | | 0.25 | 0.09 | 0.04 |
+| High, temporal | 8.32 | 4.45 | 3.18 | | 0.20 | 0.30 | 0.11 | 0.04 |
+
+Two builds are compared by drawing their frames in turn in one program: single runs differ by more than what is to be found.
 
 ## Missing
 
@@ -223,3 +248,11 @@ programs were running, so they vary from run to run:
 - Levels of detail change at once unless the application fades with `Instance::presence`.
 - Finding the thing under the mouse: the application does it with the geometry of `rsz-model`.
 - Several views in one frame (mirrors, VR).
+- White balance and the coloured fringes of a lens; a range of drawing which shrinks when frames take too long.
+- Rules for the lamps of old sceneries (which models get a lamp, painted pools of light hidden), a torch in the hand (the application
+  can give a lamp with a cone), cab screens which keep their colours in any light, arcs at the pantograph.
+- Bones and clips of animation of models from files (our people have bones, and `vat` is there); birds.
+- Leaving out what the driver crashed on the last time.
+- For later by the plan: contact shadows, ray tracing, far terrain, grass on old sceneries, generated trees, track, roads, catenary and
+  power lines made of real parts, insects, extra monitors, macOS (the tests write the shaders for Metal, but there was no Apple
+  computer to run them).

@@ -21,8 +21,8 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-# the version wgpu itself uses: the shaders are checked in the tests without an adapter
-naga = { version = "31.0.1", features = ["wgsl-in"] }
+# the version wgpu itself uses: the shaders are checked in the tests without an adapter, and written for Metal
+naga = { version = "31.0.1", features = ["wgsl-in", "msl-out"] }
 proptest.workspace = true
 rsz-text.workspace = true
 tempfile.workspace = true

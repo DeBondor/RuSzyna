@@ -48,7 +48,9 @@ fn a_tree_stands_still_in_calm_air() {
     for _ in 0..5 {
         stage.time += 3.7;
         let later = stage.shoot(&frame);
-        assert!(first.difference(&later) <= 1, "{}", first.difference(&later));
+        // the grain of each picture is half a step to either side, and a card may be wrong by 0.6 of a step when it encodes a colour;
+        // a leaf which moved would change its pixels from green to sky
+        assert!(first.difference(&later) <= 2, "{}", first.difference(&later));
     }
     let pictures = stage.renderer.pictures().expect("frames were drawn");
     let motion = stage.layer(pictures.motion, 4);

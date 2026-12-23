@@ -169,6 +169,84 @@ mod tests {
         }
     }
 
+    /// There is no Apple computer to try, so each program is at least written in the language of Metal, in the way `wgpu` does it: with all
+    /// switches off and on, and every resource in a slot of its own.
+    #[test]
+    fn all_shaders_can_be_written_for_metal() {
+        use naga::back::msl;
+        for program in ALL.iter().copied().flatten() {
+            for (effects, on) in [(true, false), (true, true), (false, false)] {
+                let module = parsed(program, effects);
+                let info = naga::valid::Validator::new(
+                    naga::valid::ValidationFlags::all(),
+                    naga::valid::Capabilities::empty(),
+                )
+                .validate(&module)
+                .expect("checked by the test above");
+                let constants = module
+                    .overrides
+                    .iter()
+                    .filter_map(|(_, it)| Some((it.name.clone()?, f64::from(u8::from(on)))))
+                    .collect();
+                for (index, entry) in module.entry_points.iter().enumerate() {
+                    let what = format!("{} {} effects {effects} switches {on}", program.name, entry.name);
+                    // buffers, textures, samplers
+                    let mut slots = [0_u8; 3];
+                    let mut resources = msl::EntryPointResources::default();
+                    let used = info.get_entry_point(index);
+                    for (handle, global) in module.global_variables.iter() {
+                        let Some(binding) = global.binding.filter(|_| !used[handle].is_empty()) else {
+                            continue;
+                        };
+                        let mut target = msl::BindTarget::default();
+                        let mut next = |kind: usize| {
+                            slots[kind] += 1;
+                            slots[kind] - 1
+                        };
+                        match module.types[global.ty].inner {
+                            naga::TypeInner::Image { .. } => target.texture = Some(next(1)),
+                            naga::TypeInner::Sampler { .. } => {
+                                target.sampler = Some(msl::BindSamplerTarget::Resource(next(2)));
+                            }
+                            _ => target.buffer = Some(next(0)),
+                        }
+                        target.mutable = match global.space {
+                            naga::AddressSpace::Storage { access } => {
+                                access.contains(naga::StorageAccess::STORE)
+                            }
+                            _ => target.texture.is_some(),
+                        };
+                        resources.resources.insert(binding, target);
+                    }
+                    resources.sizes_buffer = Some(slots[0]);
+                    let (written, checked) = naga::back::pipeline_constants::process_overrides(
+                        &module,
+                        &info,
+                        Some((entry.stage, &entry.name)),
+                        &constants,
+                    )
+                    .unwrap_or_else(|error| panic!("{what}: {error}"));
+                    let options = msl::Options {
+                        lang_version: (2, 1),
+                        fake_missing_bindings: false,
+                        per_entry_point_map: [(entry.name.clone(), resources)].into(),
+                        ..msl::Options::default()
+                    };
+                    let only = msl::PipelineOptions {
+                        entry_point: Some((entry.stage, entry.name.clone())),
+                        ..msl::PipelineOptions::default()
+                    };
+                    let (text, names) = msl::write_string(&written, &checked, &options, &only)
+                        .unwrap_or_else(|error| panic!("{what}: {error}"));
+                    for name in names.entry_point_names {
+                        let name = name.unwrap_or_else(|error| panic!("{what}: {error}"));
+                        assert!(text.contains(&name), "{what}");
+                    }
+                }
+            }
+        }
+    }
+
     /// The heads of all functions: names, kinds of the arguments and of the result.
     fn heads(module: &naga::Module) -> BTreeMap<String, Vec<String>> {
         let kind = |ty| {
