@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): the postprocessing of rendering/opengl46/opengl46renderer.cpp
-//! From the light of the scene to the picture on the screen: many samples to one, the exposure, the glow, the tone mapping.
+//! From the light of the scene to the picture on the screen: the exposure, the glow, the tone mapping.
 
 use wgpu::util::DeviceExt;
 
 use crate::gpu::Gpu;
-use crate::pipelines::{ADDED, EXACT, SMOOTH, module, picture_entry, sampler_entry, uniform_entry, whole};
+use crate::layouts::{EXACT, SMOOTH, picture_entry, sampler_entry, uniform_entry};
+use crate::pipelines::{ADDED, module, whole};
 use crate::shaders;
-use crate::targets::{COLOUR, Layers, MOTION, REACTIVE, TEXTURE, encodes, picture};
+use crate::targets::{COLOUR, TEXTURE, encodes, picture};
 use crate::upscale::{Filter, fill};
 
 /// Share of the blurred picture in the result.
@@ -31,8 +32,6 @@ pub(crate) struct ExposureRules {
 
 #[derive(Debug)]
 pub(crate) struct Post {
-    resolve_layout: wgpu::BindGroupLayout,
-    resolve: wgpu::RenderPipeline,
     pub filter: Filter,
     soften: wgpu::RenderPipeline,
     mip: wgpu::RenderPipeline,
@@ -78,34 +77,6 @@ impl Post {
                 immediate_size: 0,
             })
         };
-        let many = |binding, sample_type| wgpu::BindGroupLayoutEntry {
-            ty: wgpu::BindingType::Texture {
-                sample_type,
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: true,
-            },
-            ..picture_entry(binding, sample_type)
-        };
-        let resolve_layout = layout(
-            "resolve",
-            &[
-                many(0, EXACT),
-                many(1, EXACT),
-                many(2, EXACT),
-                many(3, wgpu::TextureSampleType::Depth),
-            ],
-        );
-        let resolve_module = module(device, "resolve", shaders::RESOLVE);
-        let resolve = whole(
-            device,
-            &pipeline_layout("resolve", &resolve_layout),
-            &resolve_module,
-            ("vs_whole", "fs_resolve"),
-            &[Some(COLOUR.into()), Some(MOTION.into()), Some(REACTIVE.into())],
-            &[],
-            true,
-        );
-
         let compute = wgpu::ShaderStages::COMPUTE;
         let storage = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -142,7 +113,7 @@ impl Post {
                 },
             ],
         );
-        let exposure_module = module(device, "exposure", shaders::EXPOSURE);
+        let exposure_module = module(gpu, &shaders::EXPOSURE);
         let exposure_pipeline_layout = pipeline_layout("exposure", &exposure_layout);
         let computing = |entry| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -189,8 +160,6 @@ impl Post {
         let filter = Filter::new(gpu);
         let blurred = |fragment, target| filter.pipeline(gpu, fragment, target);
         Self {
-            resolve_layout,
-            resolve,
             soften: blurred("fs_soften", COLOUR.into()),
             mip: blurred("fs_copy", wgpu::TextureFormat::Rgba8UnormSrgb.into()),
             bloom_first: blurred("fs_bloom_first", COLOUR.into()),
@@ -206,57 +175,21 @@ impl Post {
             exposure: exposure.create_view(&wgpu::TextureViewDescriptor::default()),
             tone_pipeline_layout: pipeline_layout("tone", &tone_layout),
             tone_layout,
-            tone_module: module(device, "tone", shaders::TONE),
+            tone_module: module(gpu, &shaders::TONE),
             tones: Vec::new(),
             black: picture(device, "black", (1, 1), COLOUR, 1),
             filter,
         }
     }
 
-    /// Many samples to one.
-    pub fn resolve(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, from: &Layers, to: &Layers) {
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("resolve"),
-            layout: &self.resolve_layout,
-            entries: &[
-                view(0, &from.colour),
-                view(1, &from.motion),
-                view(2, &from.reactive),
-                view(3, &from.depth),
-            ],
-        });
-        let target = |view| {
-            Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })
-        };
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("resolve"),
-            color_attachments: &[target(&to.colour), target(&to.motion), target(&to.reactive)],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &to.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            ..wgpu::RenderPassDescriptor::default()
-        });
-        pass.set_pipeline(&self.resolve);
-        pass.set_bind_group(0, &group, &[]);
-        pass.draw(0..3, 0..1);
-    }
-
     /// Makes the smaller levels of the map of the sky from its first one.
     pub fn soften(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, levels: &[wgpu::TextureView]) {
         self.chain(gpu, encoder, levels, &self.soften);
+    }
+
+    /// Makes the smaller levels of a picture of the scene from its first one, each softer than the one before.
+    pub fn smaller(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, levels: &[wgpu::TextureView]) {
+        self.chain(gpu, encoder, levels, &self.bloom_down);
     }
 
     /// Makes the smaller levels of a canvas from its first one.

@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn the_layout_is_that_of_the_shader() {
-        let module = naga::front::wgsl::parse_str(crate::shaders::SURFACE).expect("a valid shader");
+        let module = crate::shaders::parsed(&crate::shaders::SURFACE, true);
         let (_, frame) = module
             .types
             .iter()

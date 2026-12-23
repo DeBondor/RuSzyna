@@ -7,7 +7,8 @@ use glam::{Mat4, Vec2};
 use wgpu::util::DeviceExt;
 
 use crate::gpu::Gpu;
-use crate::pipelines::{EXACT, SMOOTH, module, picture_entry, sampler_entry, uniform_entry, whole};
+use crate::layouts::{EXACT, SMOOTH, picture_entry, sampler_entry, uniform_entry};
+use crate::pipelines::{module, whole};
 use crate::shaders;
 use crate::targets::{COLOUR, picture};
 
@@ -26,6 +27,8 @@ pub struct UpscaleInputs<'a> {
     pub exposure: &'a wgpu::TextureView,
     /// Normal and roughness, albedo: only when [`Settings::surface_targets`](crate::Settings::surface_targets) asks for them.
     pub surfaces: Option<(&'a wgpu::TextureView, &'a wgpu::TextureView)>,
+    /// The picture before the transparent things were drawn, if an effect keeps it.
+    pub opaque: Option<&'a wgpu::TextureView>,
     /// The size the scene was drawn at.
     pub drawn: (u32, u32),
     /// The size to make.
@@ -119,7 +122,7 @@ impl Filter {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let module = module(device, "filter", shaders::FILTER);
+        let module = module(gpu, &shaders::FILTER);
         let copy = whole(
             device,
             &pipeline_layout,
@@ -260,7 +263,7 @@ impl TemporalAa {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let module = module(device, "temporal", shaders::TEMPORAL);
+        let module = module(gpu, &shaders::TEMPORAL);
         let names = ("vs_whole", "fs_temporal");
         let pipeline = whole(
             device,

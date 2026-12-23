@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The formats of the pictures a frame is made of, and the pictures themselves.
 
+use crate::pipelines::Surfaces;
+
 /// Linear light before the tone mapping.
 pub const COLOUR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Depth, 1 at the near plane and 0 at infinity.
@@ -73,15 +75,15 @@ pub(crate) struct Layers {
 }
 
 impl Layers {
-    pub fn new(device: &wgpu::Device, size: (u32, u32), samples: u32, surfaces: bool) -> Self {
+    pub fn new(device: &wgpu::Device, size: (u32, u32), samples: u32, surfaces: Surfaces) -> Self {
         let make = |label, format| picture(device, label, size, format, samples);
         Self {
             colour: make("colour", COLOUR),
             motion: make("motion", MOTION),
             reactive: make("reactive", REACTIVE),
             depth: make("depth", DEPTH),
-            normal: surfaces.then(|| make("normal", NORMAL)),
-            albedo: surfaces.then(|| make("albedo", ALBEDO)),
+            normal: (surfaces >= Surfaces::Normals).then(|| make("normal", NORMAL)),
+            albedo: (surfaces == Surfaces::All).then(|| make("albedo", ALBEDO)),
         }
     }
 }
@@ -102,6 +104,31 @@ pub(crate) fn colour_attachment(view: &wgpu::TextureView) -> Option<wgpu::Render
             store: wgpu::StoreOp::Store,
         },
     })
+}
+
+/// A picture which is drawn on as it is.
+pub(crate) fn kept_attachment(view: &wgpu::TextureView) -> Option<wgpu::RenderPassColorAttachment<'_>> {
+    Some(wgpu::RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: wgpu::Operations {
+            load: wgpu::LoadOp::Load,
+            store: wgpu::StoreOp::Store,
+        },
+    })
+}
+
+/// A depth which goes on as it is.
+pub(crate) fn kept_depth(view: &wgpu::TextureView) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    wgpu::RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(wgpu::Operations {
+            load: wgpu::LoadOp::Load,
+            store: wgpu::StoreOp::Store,
+        }),
+        stencil_ops: None,
+    }
 }
 
 /// A depth which is cleared to `far`.

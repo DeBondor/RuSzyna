@@ -1,133 +1,70 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The pipelines of the scene: which program draws what into which pictures.
+//! The pipelines of the scene: which program draws what into which pictures. The effects make theirs with [`make`] too, so that
+//! they fit the same passes.
 
 use crate::avatar::body::SkinVertex;
 use crate::batches::Way;
+use crate::effects::Switches;
 use crate::gpu::Gpu;
-use crate::lights::GlowData;
+use crate::layouts::Layouts;
 use crate::mesh::GpuVertex;
 use crate::scenery::WireData;
-use crate::shaders;
+use crate::shaders::{self, Program};
 use crate::sky::stars::StarVertex;
 use crate::targets::{ALBEDO, COLOUR, DEPTH, MOTION, NORMAL, REACTIVE};
 
+/// What the opaque things write besides the colour, the movement and the reactive mask.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Surfaces {
+    /// Nothing.
+    #[default]
+    None,
+    /// The normals and the roughness.
+    Normals,
+    /// The albedo too.
+    All,
+}
+
 /// What the pipelines depend on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Shape {
     pub samples: u32,
-    /// Normals and albedo are written.
-    pub surfaces: bool,
+    pub surfaces: Surfaces,
+    /// The opaque and the transparent things are drawn in two passes, with room for the effects between them.
+    pub split: bool,
+    /// The depth of the opaque things is drawn before them.
+    pub early_depth: bool,
+    pub switches: Switches,
 }
 
-/// The layouts all of them share.
-#[derive(Debug)]
-pub(crate) struct Layouts {
-    pub frame: wgpu::BindGroupLayout,
-    /// A buffer read from a moving offset: the view of a shadow map, the place of a section.
-    pub pass: wgpu::BindGroupLayout,
-    pub depth: wgpu::BindGroupLayout,
-}
-
-pub(crate) fn module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
-    device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    })
-}
-
-pub(crate) fn picture_entry(
-    binding: u32,
-    sample_type: wgpu::TextureSampleType,
-) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type,
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    }
-}
-
-pub(crate) const SMOOTH: wgpu::TextureSampleType = wgpu::TextureSampleType::Float { filterable: true };
-pub(crate) const EXACT: wgpu::TextureSampleType = wgpu::TextureSampleType::Float { filterable: false };
-
-pub(crate) fn sampler_entry(binding: u32, ty: wgpu::SamplerBindingType) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Sampler(ty),
-        count: None,
-    }
-}
-
-pub(crate) fn uniform_entry(binding: u32, moving: bool) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: moving,
-            min_binding_size: None,
-        },
-        count: None,
-    }
-}
-
-impl Layouts {
-    pub fn new(device: &wgpu::Device) -> Self {
-        let storage = |binding, visibility| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
+impl Shape {
+    /// The entry of an opaque program for what is written: `name`, `name_normals` or `name_surface`.
+    pub fn entry(&self, name: &str) -> String {
+        let ending = match self.surfaces {
+            Surfaces::None => "",
+            Surfaces::Normals => "_normals",
+            Surfaces::All => "_surface",
         };
-        let array = |binding, sample_type| wgpu::BindGroupLayoutEntry {
-            ty: wgpu::BindingType::Texture {
-                sample_type,
-                view_dimension: wgpu::TextureViewDimension::D2Array,
-                multisampled: false,
-            },
-            ..picture_entry(binding, sample_type)
-        };
-        let (vertex, both) = (wgpu::ShaderStages::VERTEX, wgpu::ShaderStages::VERTEX_FRAGMENT);
-        let filtering = wgpu::SamplerBindingType::Filtering;
-        let layout = |label, entries: &[_]| {
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some(label),
-                entries,
-            })
-        };
-        Self {
-            frame: layout(
-                "frame",
-                &[
-                    uniform_entry(0, false),
-                    storage(1, vertex),
-                    storage(2, both),
-                    storage(3, both),
-                    array(4, wgpu::TextureSampleType::Depth),
-                    sampler_entry(5, wgpu::SamplerBindingType::Comparison),
-                    picture_entry(6, SMOOTH),
-                    sampler_entry(7, filtering),
-                    storage(8, vertex),
-                    picture_entry(9, EXACT),
-                    picture_entry(10, SMOOTH),
-                    sampler_entry(11, filtering),
-                    array(12, SMOOTH),
-                    storage(13, vertex),
-                ],
-            ),
-            pass: layout("pass", &[uniform_entry(0, true)]),
-            depth: layout("depth", &[picture_entry(0, wgpu::TextureSampleType::Depth)]),
+        format!("{name}{ending}")
+    }
+
+    /// The most bytes a sample of the opaque pass may take, as WebGPU counts them: 32 are promised everywhere.
+    #[cfg(test)]
+    fn bytes(self) -> u32 {
+        // colour 8, movement 4, reactive 1 and a gap, normal 8, albedo 8
+        match self.surfaces {
+            Surfaces::None => 13,
+            Surfaces::Normals => 22,
+            Surfaces::All => 30,
         }
     }
+}
+
+pub(crate) fn module(gpu: &Gpu, program: &Program) -> wgpu::ShaderModule {
+    gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(program.name),
+        source: wgpu::ShaderSource::Wgsl(program.text(gpu.takes_effects()).into()),
+    })
 }
 
 /// The pipelines of the scene.
@@ -145,42 +82,108 @@ pub(crate) struct Pipelines {
     pub sky_map: wgpu::RenderPipeline,
     pub star: wgpu::RenderPipeline,
     pub wire: wgpu::RenderPipeline,
-    pub glow: wgpu::RenderPipeline,
-    pub drop: wgpu::RenderPipeline,
-    pub beam: wgpu::RenderPipeline,
+    early: Option<Early>,
+}
+
+/// The pipelines of the early depth.
+#[derive(Debug)]
+struct Early {
+    solid: [wgpu::RenderPipeline; 2],
+    holes: [wgpu::RenderPipeline; 2],
+    person: wgpu::RenderPipeline,
+}
+
+/// Which pass of the scene a pipeline is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stage {
+    /// That of the opaque things and the sky.
+    Opaque,
+    /// That of the transparent things: normals and albedo are not among its pictures when it is a pass of its own.
+    Transparent,
 }
 
 /// How a program adds its colour to what is there.
-#[derive(Clone, Copy)]
-enum Mix {
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Mix {
+    /// It takes its place.
     Replace,
+    /// By its opacity.
     Over,
+    /// Light on light.
     Add,
 }
 
-/// How a pipeline of the main pass differs from the others.
-struct Kind<'a> {
-    label: &'a str,
-    layout: &'a wgpu::PipelineLayout,
-    module: &'a wgpu::ShaderModule,
-    vertex: &'a str,
-    fragment: &'a str,
-    buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
-    strip: bool,
-    cull: bool,
-    mix: Mix,
+/// A pipeline of the scene.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Kind<'a> {
+    pub label: &'a str,
+    /// From [`Layouts::scene`].
+    pub layout: &'a wgpu::PipelineLayout,
+    /// Of a program with the base `Air` or `Lit`.
+    pub module: &'a wgpu::ShaderModule,
+    pub vertex: &'a str,
+    pub fragment: &'a str,
+    pub buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
+    pub stage: Stage,
+    /// Triangles in a strip.
+    pub strip: bool,
+    /// The back sides are left out.
+    pub cull: bool,
+    pub mix: Mix,
     /// It writes its movement.
-    moves: bool,
+    pub moves: bool,
     /// It writes the reactive mask, the larger of what is there and what it gives.
-    reacts: bool,
+    pub reacts: bool,
     /// It writes its normals and albedo, if anybody does.
-    surfaces: bool,
-    depth: wgpu::CompareFunction,
-    writes_depth: bool,
-    coverage: bool,
+    pub surfaces: bool,
+    pub writes_depth: bool,
+    /// The opacity is the share of the samples which are covered. The shader has the constant `EDGE_SAMPLES`.
+    pub coverage: bool,
 }
 
-fn per_vertex(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<wgpu::VertexBufferLayout<'_>> {
+impl<'a> Kind<'a> {
+    /// Something opaque out of triangles, which hides what is behind it.
+    pub fn opaque(label: &'a str, layout: &'a wgpu::PipelineLayout, module: &'a wgpu::ShaderModule) -> Self {
+        Self {
+            label,
+            layout,
+            module,
+            vertex: "",
+            fragment: "",
+            buffers: &[],
+            stage: Stage::Opaque,
+            strip: false,
+            cull: true,
+            mix: Mix::Replace,
+            moves: true,
+            reacts: true,
+            surfaces: true,
+            writes_depth: true,
+            coverage: false,
+        }
+    }
+
+    /// Something seen through, made of two triangles for each instance.
+    pub fn sprite(
+        label: &'a str,
+        layout: &'a wgpu::PipelineLayout,
+        module: &'a wgpu::ShaderModule,
+        mix: Mix,
+    ) -> Self {
+        Self {
+            stage: Stage::Transparent,
+            strip: true,
+            cull: false,
+            mix,
+            moves: false,
+            surfaces: false,
+            writes_depth: false,
+            ..Self::opaque(label, layout, module)
+        }
+    }
+}
+
+pub(crate) fn per_vertex(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<wgpu::VertexBufferLayout<'_>> {
     Some(wgpu::VertexBufferLayout {
         array_stride: stride as u64,
         step_mode: wgpu::VertexStepMode::Vertex,
@@ -188,7 +191,7 @@ fn per_vertex(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<wgp
     })
 }
 
-fn per_instance(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<wgpu::VertexBufferLayout<'_>> {
+pub(crate) fn per_instance(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<wgpu::VertexBufferLayout<'_>> {
     Some(wgpu::VertexBufferLayout {
         array_stride: stride as u64,
         step_mode: wgpu::VertexStepMode::Instance,
@@ -196,7 +199,8 @@ fn per_instance(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<w
     })
 }
 
-fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu::RenderPipeline {
+/// Makes a pipeline for the scene.
+pub(crate) fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu::RenderPipeline {
     let blend = |src_factor, dst_factor, operation| wgpu::BlendComponent {
         src_factor,
         dst_factor,
@@ -241,19 +245,30 @@ fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu::RenderPip
         target(MOTION, None, masked(kind.moves)),
         target(REACTIVE, largest, masked(kind.reacts)),
     ];
-    if shape.surfaces {
-        targets.push(target(NORMAL, None, masked(kind.surfaces)));
-        targets.push(target(ALBEDO, None, masked(kind.surfaces)));
+    if kind.stage == Stage::Opaque || !shape.split {
+        if shape.surfaces >= Surfaces::Normals {
+            targets.push(target(NORMAL, None, masked(kind.surfaces)));
+        }
+        if shape.surfaces == Surfaces::All {
+            targets.push(target(ALBEDO, None, masked(kind.surfaces)));
+        }
     }
     let coverage = kind.coverage && shape.samples > 1;
-    let constants: &[(&str, f64)] = if coverage { &[("EDGE_SAMPLES", 1.0)] } else { &[] };
+    let mut constants = shape.switches.constants();
+    if coverage {
+        constants.push(("EDGE_SAMPLES", 1.0));
+    }
+    let compilation_options = wgpu::PipelineCompilationOptions {
+        constants: &constants,
+        ..wgpu::PipelineCompilationOptions::default()
+    };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(kind.label),
         layout: Some(kind.layout),
         vertex: wgpu::VertexState {
             module: kind.module,
             entry_point: Some(kind.vertex),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            compilation_options: compilation_options.clone(),
             buffers: kind.buffers,
         },
         primitive: wgpu::PrimitiveState {
@@ -268,7 +283,7 @@ fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu::RenderPip
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH,
             depth_write_enabled: Some(kind.writes_depth),
-            depth_compare: Some(kind.depth),
+            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),
@@ -280,10 +295,7 @@ fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu::RenderPip
         fragment: Some(wgpu::FragmentState {
             module: kind.module,
             entry_point: Some(kind.fragment),
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants,
-                ..wgpu::PipelineCompilationOptions::default()
-            },
+            compilation_options,
             targets: &targets,
         }),
         multiview_mask: None,
@@ -292,70 +304,34 @@ fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu::RenderPip
 }
 
 impl Pipelines {
-    pub fn new(gpu: &Gpu, layouts: &Layouts, material: &wgpu::BindGroupLayout, shape: Shape) -> Self {
+    pub fn new(gpu: &Gpu, layouts: &Layouts, shape: Shape) -> Self {
         let device = &gpu.device;
-        let layout = |label, groups: &[Option<&wgpu::BindGroupLayout>]| {
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(label),
-                bind_group_layouts: groups,
-                immediate_size: 0,
-            })
-        };
-        let of_frame = layout("frame", &[Some(&layouts.frame)]);
-        let of_surface = layout("surface", &[Some(&layouts.frame), Some(material)]);
-        let of_cast = layout(
-            "cast",
-            &[Some(&layouts.frame), Some(material), Some(&layouts.pass)],
-        );
-        let of_wire = layout("wire", &[Some(&layouts.frame), Some(&layouts.pass)]);
-        let of_beam = layout("beam", &[Some(&layouts.frame), Some(&layouts.depth)]);
+        let of_frame = layouts.scene(gpu, "frame", None, false);
+        let of_surface = layouts.scene(gpu, "surface", Some(&layouts.material), false);
+        let of_cast = layouts.scene(gpu, "cast", Some(&layouts.material), true);
+        let of_wire = layouts.scene(gpu, "wire", None, true);
 
-        let surface = module(device, "surface", shaders::SURFACE);
-        let sky = module(device, "sky", shaders::SKY);
-        let lines = module(device, "lines", shaders::LINES);
-        let rain = module(device, "rain", shaders::RAIN);
-        let beam = module(device, "beam", shaders::BEAM);
+        let surface = module(gpu, &shaders::SURFACE);
+        let sky = module(gpu, &shaders::SKY);
+        let lines = module(gpu, &shaders::LINES);
 
         let corners = [per_vertex(size_of::<GpuVertex>(), &GpuVertex::ATTRIBUTES)];
         let skin = [per_vertex(size_of::<SkinVertex>(), &SkinVertex::ATTRIBUTES)];
         let stars_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
         let stars = [per_instance(size_of::<StarVertex>(), &stars_attributes)];
         let wires = [per_instance(size_of::<WireData>(), &WireData::ATTRIBUTES)];
-        let glows = [per_instance(size_of::<GlowData>(), &GlowData::ATTRIBUTES)];
 
-        let names = if shape.surfaces {
-            ["fs_opaque_surface", "fs_holes_surface"]
-        } else {
-            ["fs_opaque", "fs_holes"]
-        };
+        let names = [shape.entry("fs_opaque"), shape.entry("fs_holes")];
         let plain = Kind {
-            label: "solid",
-            layout: &of_surface,
-            module: &surface,
             vertex: "vs_model",
-            fragment: names[0],
+            fragment: &names[0],
             buffers: &corners,
-            strip: false,
-            cull: true,
-            mix: Mix::Replace,
-            moves: true,
-            reacts: true,
-            surfaces: true,
-            depth: wgpu::CompareFunction::GreaterEqual,
-            writes_depth: true,
-            coverage: false,
-        };
-        let over = Kind {
-            strip: true,
-            cull: false,
-            surfaces: false,
-            layout: &of_frame,
-            ..plain
+            ..Kind::opaque("solid", &of_surface, &surface)
         };
         let main = |kind: Kind<'_>| make(device, shape, &kind);
         let holes = |cull| Kind {
             label: "holes",
-            fragment: names[1],
+            fragment: &names[1],
             coverage: true,
             cull,
             ..plain
@@ -363,6 +339,7 @@ impl Pipelines {
         let blended = |cull| Kind {
             label: "blended",
             fragment: "fs_blend",
+            stage: Stage::Transparent,
             mix: Mix::Over,
             moves: false,
             surfaces: false,
@@ -370,77 +347,95 @@ impl Pipelines {
             cull,
             ..plain
         };
+        let person = Kind {
+            label: "person",
+            vertex: "vs_person",
+            buffers: &skin,
+            ..plain
+        };
+        let casts = |vertex, fragment, buffers| {
+            deep(
+                device,
+                &Deep {
+                    label: "cast",
+                    layout: &of_cast,
+                    module: &surface,
+                    vertex,
+                    fragment,
+                    buffers,
+                    samples: 1,
+                    // models are often open at their back, so both sides cast shadows
+                    cull: false,
+                    shadows: true,
+                    switches: shape.switches,
+                },
+            )
+        };
+        let early = |of: Kind<'_>, fragment| {
+            deep(
+                device,
+                &Deep {
+                    label: "early depth",
+                    layout: of.layout,
+                    module: of.module,
+                    vertex: of.vertex,
+                    fragment,
+                    buffers: of.buffers,
+                    samples: shape.samples,
+                    cull: of.cull,
+                    shadows: false,
+                    switches: shape.switches,
+                },
+            )
+        };
+        let one_sided = [true, false];
         Self {
             shape,
-            holes: [main(holes(true)), main(holes(false))],
-            blended: [main(blended(true)), main(blended(false))],
-            person: main(Kind {
-                label: "person",
-                vertex: "vs_person",
-                buffers: &skin,
-                ..plain
+            solid: one_sided.map(|cull| main(Kind { cull, ..plain })),
+            holes: one_sided.map(|cull| main(holes(cull))),
+            blended: one_sided.map(|cull| main(blended(cull))),
+            person: main(person),
+            cast_solid: casts("vs_cast", None, &corners),
+            cast_holes: casts("vs_cast", Some("fs_cast"), &corners),
+            cast_person: casts("vs_cast_person", None, &skin),
+            early: shape.early_depth.then(|| Early {
+                solid: one_sided.map(|cull| early(Kind { cull, ..plain }, None)),
+                holes: one_sided.map(|cull| early(holes(cull), Some("fs_depth_holes"))),
+                person: early(person, None),
             }),
-            cast_solid: cast(device, &of_cast, &surface, "vs_cast", None, &corners),
-            cast_holes: cast(device, &of_cast, &surface, "vs_cast", Some("fs_cast"), &corners),
-            cast_person: cast(device, &of_cast, &surface, "vs_cast_person", None, &skin),
             sky: main(Kind {
-                label: "sky",
-                module: &sky,
                 vertex: "vs_sky",
                 fragment: "fs_sky",
-                buffers: &[],
-                strip: false,
+                cull: false,
+                surfaces: false,
                 writes_depth: false,
-                ..over
+                ..Kind::opaque("sky", &of_frame, &sky)
             }),
-            sky_map: sky_map(device, &of_frame, &sky),
+            sky_map: whole(
+                device,
+                &of_frame,
+                &sky,
+                ("vs_sky", "fs_sky_map"),
+                &[Some(COLOUR.into())],
+                &shape.switches.constants(),
+                false,
+            ),
             star: main(Kind {
-                label: "star",
-                module: &sky,
                 vertex: "vs_star",
                 fragment: "fs_star",
                 buffers: &stars,
-                mix: Mix::Add,
-                moves: false,
+                stage: Stage::Opaque,
                 reacts: false,
-                writes_depth: false,
-                ..over
+                ..Kind::sprite("star", &of_frame, &sky, Mix::Add)
             }),
             wire: main(Kind {
-                label: "wire",
-                module: &lines,
-                layout: &of_wire,
                 vertex: "vs_wire",
                 fragment: "fs_wire",
                 buffers: &wires,
-                mix: Mix::Over,
-                ..over
+                moves: true,
+                writes_depth: true,
+                ..Kind::sprite("wire", &of_wire, &lines, Mix::Over)
             }),
-            glow: main(Kind {
-                label: "glow",
-                module: &lines,
-                vertex: "vs_glow",
-                fragment: "fs_glow",
-                buffers: &glows,
-                mix: Mix::Add,
-                moves: false,
-                reacts: false,
-                writes_depth: false,
-                ..over
-            }),
-            drop: main(Kind {
-                label: "drop",
-                module: &rain,
-                vertex: "vs_drop",
-                fragment: "fs_drop",
-                buffers: &[],
-                mix: Mix::Over,
-                moves: false,
-                writes_depth: false,
-                ..over
-            }),
-            beam: beams(device, &of_beam, &beam),
-            solid: [main(Kind { ..plain }), main(Kind { cull: false, ..plain })],
         }
     }
 
@@ -455,6 +450,16 @@ impl Pipelines {
         }
     }
 
+    /// The pipeline for their early depth, if it is drawn.
+    pub fn early(&self, way: Way, two_sided: bool) -> Option<&wgpu::RenderPipeline> {
+        let (early, side) = (self.early.as_ref()?, usize::from(two_sided));
+        Some(match way {
+            Way::Solid | Way::Blended => &early.solid[side],
+            Way::Holes => &early.holes[side],
+            Way::Person => &early.person,
+        })
+    }
+
     /// The pipeline for their shadows.
     pub fn casting(&self, way: Way) -> &wgpu::RenderPipeline {
         match way {
@@ -465,41 +470,77 @@ impl Pipelines {
     }
 }
 
-fn cast(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    vertex: &str,
-    fragment: Option<&str>,
-    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
-) -> wgpu::RenderPipeline {
+/// A pipeline which writes the depth alone.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Deep<'a> {
+    pub label: &'a str,
+    pub layout: &'a wgpu::PipelineLayout,
+    pub module: &'a wgpu::ShaderModule,
+    pub vertex: &'a str,
+    /// It throws pixels away.
+    pub fragment: Option<&'a str>,
+    pub buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
+    pub samples: u32,
+    pub cull: bool,
+    /// Into a map of the shadows, where the depth is not reversed. Otherwise into the early depth of the scene.
+    pub shadows: bool,
+    pub switches: Switches,
+}
+
+/// Makes a pipeline for the maps of the shadows or for the early depth.
+pub(crate) fn deep(device: &wgpu::Device, deep: &Deep<'_>) -> wgpu::RenderPipeline {
+    let constants = deep.switches.constants();
+    let mut fragment_constants = constants.clone();
+    if !deep.shadows && deep.samples > 1 {
+        fragment_constants.push(("EDGE_SAMPLES", 1.0));
+    }
+    let (compare, bias) = if deep.shadows {
+        let bias = wgpu::DepthBiasState {
+            constant: 2,
+            slope_scale: 1.5,
+            clamp: 0.0,
+        };
+        (wgpu::CompareFunction::LessEqual, bias)
+    } else {
+        (
+            wgpu::CompareFunction::GreaterEqual,
+            wgpu::DepthBiasState::default(),
+        )
+    };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("cast"),
-        layout: Some(layout),
+        label: Some(deep.label),
+        layout: Some(deep.layout),
         vertex: wgpu::VertexState {
-            module,
-            entry_point: Some(vertex),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers,
+            module: deep.module,
+            entry_point: Some(deep.vertex),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &constants,
+                ..wgpu::PipelineCompilationOptions::default()
+            },
+            buffers: deep.buffers,
         },
-        // models are often open at their back, so both sides cast shadows
-        primitive: wgpu::PrimitiveState::default(),
+        primitive: wgpu::PrimitiveState {
+            cull_mode: deep.cull.then_some(wgpu::Face::Back),
+            ..wgpu::PrimitiveState::default()
+        },
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH,
             depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            depth_compare: Some(compare),
             stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState {
-                constant: 2,
-                slope_scale: 1.5,
-                clamp: 0.0,
-            },
+            bias,
         }),
-        multisample: wgpu::MultisampleState::default(),
-        fragment: fragment.map(|fragment| wgpu::FragmentState {
-            module,
+        multisample: wgpu::MultisampleState {
+            count: deep.samples,
+            ..wgpu::MultisampleState::default()
+        },
+        fragment: deep.fragment.map(|fragment| wgpu::FragmentState {
+            module: deep.module,
             entry_point: Some(fragment),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &fragment_constants,
+                ..wgpu::PipelineCompilationOptions::default()
+            },
             targets: &[],
         }),
         multiview_mask: None,
@@ -549,22 +590,6 @@ pub(crate) fn whole(
     })
 }
 
-fn sky_map(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-) -> wgpu::RenderPipeline {
-    whole(
-        device,
-        layout,
-        module,
-        ("vs_sky", "fs_sky_map"),
-        &[Some(COLOUR.into())],
-        &[],
-        false,
-    )
-}
-
 /// Adds to the colour that is there.
 pub(crate) const ADDED: wgpu::ColorTargetState = wgpu::ColorTargetState {
     format: COLOUR,
@@ -583,18 +608,19 @@ pub(crate) const ADDED: wgpu::ColorTargetState = wgpu::ColorTargetState {
     write_mask: wgpu::ColorWrites::ALL,
 };
 
-fn beams(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-) -> wgpu::RenderPipeline {
-    whole(
-        device,
-        layout,
-        module,
-        ("vs_beam", "fs_beam"),
-        &[Some(ADDED)],
-        &[],
-        false,
-    )
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sample_takes_no_more_than_every_card_gives() {
+        let most = wgpu::Limits::defaults().max_color_attachment_bytes_per_sample;
+        for surfaces in [Surfaces::None, Surfaces::Normals, Surfaces::All] {
+            let shape = Shape {
+                surfaces,
+                ..Shape::default()
+            };
+            assert!(shape.bytes() <= most);
+        }
+    }
 }

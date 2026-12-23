@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The effects and the places of the frame they hang into.
+//!
+//! An effect lives in a folder of its own with its settings (a field of [`Settings`]), its input (a field of [`Frame`]) and one type
+//! which implements [`Effect`]. The renderer goes through all effects at each place, in the order of [`Effects::each`]. The crate's
+//! README tells which places there are and who owns which files.
+
+pub(crate) mod slots;
+mod switches;
+#[cfg(test)]
+mod tests;
+
+use glam::{Mat4, Vec3};
+
+use crate::batches::Batch;
+use crate::camera::{Camera, View};
+use crate::collect::Collector;
+use crate::frame::Frame;
+use crate::gpu::Gpu;
+use crate::ground::Ground;
+use crate::kept::Kept;
+use crate::lamps::Lamps;
+use crate::layouts::Layouts;
+use crate::lights::{GlowData, LampData};
+use crate::nature::Nature;
+use crate::particles::Particles;
+use crate::picture::Picture;
+use crate::pipelines::{Pipelines, Shape, Surfaces};
+use crate::renderer::painter::Painter;
+use crate::resources::Resources;
+use crate::settings::Settings;
+use crate::shadows::ShadowMap;
+use crate::sky_volume::SkyVolume;
+use crate::targets::{COLOUR, Layers, picture};
+use crate::timers::Timers;
+use crate::uniforms::FrameData;
+use crate::upscaling::Upscaling;
+use crate::windscreen::Windscreen;
+
+pub(crate) use slots::Slots;
+pub(crate) use switches::Switches;
+
+/// What an effect wants of the frame. It goes by the settings alone: a change makes the pipelines of the scene anew.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Needs {
+    /// The depth of the opaque things is drawn before them, and can be read from [`Effect::before_opaque`] on.
+    pub early_depth: bool,
+    /// The normals and the roughness of the opaque things.
+    pub normals: bool,
+    /// Their albedo.
+    pub albedo: bool,
+    /// The opaque and the transparent things are drawn in two passes, and [`Effect::after_opaque`] is called between them.
+    pub between: bool,
+    /// The depth of the opaque things can be read while the transparent ones are drawn.
+    pub depth: bool,
+    /// The pyramid of the depth, of this frame and of the last one.
+    pub pyramid: bool,
+    /// A copy of the picture before the transparent things.
+    pub copy: bool,
+    /// The same with smaller and softer levels.
+    pub copy_levels: bool,
+    /// The times of the passes.
+    pub times: bool,
+    /// Functions in the programs of the scene.
+    pub switches: Switches,
+}
+
+impl Needs {
+    /// Of all effects together.
+    pub fn and(self, other: Self) -> Self {
+        Self {
+            early_depth: self.early_depth || other.early_depth,
+            normals: self.normals || other.normals,
+            albedo: self.albedo || other.albedo,
+            between: self.between || other.between,
+            depth: self.depth || other.depth,
+            pyramid: self.pyramid || other.pyramid,
+            copy: self.copy || other.copy,
+            copy_levels: self.copy_levels || other.copy_levels,
+            times: self.times || other.times,
+            switches: self.switches | other.switches,
+        }
+    }
+
+    /// Whether the scene has to be drawn in two passes.
+    pub fn split(&self) -> bool {
+        self.between || self.depth || self.pyramid || self.copy || self.copy_levels
+    }
+
+    /// The most that is written of the surfaces.
+    pub fn surfaces(&self) -> Surfaces {
+        if self.albedo {
+            Surfaces::All
+        } else if self.normals {
+            Surfaces::Normals
+        } else {
+            Surfaces::None
+        }
+    }
+}
+
+/// What an effect gets to make its pipelines and pictures with.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Setup<'a> {
+    pub gpu: &'a Gpu,
+    pub settings: &'a Settings,
+    pub shape: Shape,
+    pub layouts: &'a Layouts,
+    /// The shape has changed, or nothing was made yet: pipelines for the passes of the scene have to be made anew.
+    pub anew: bool,
+}
+
+/// How the frame is looked at. It is known before anything else.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Look<'a> {
+    pub gpu: &'a Gpu,
+    pub settings: &'a Settings,
+    pub frame: &'a Frame<'a>,
+    /// With numbers a picture can be made with.
+    pub camera: Camera,
+    pub view: View,
+    /// The clip space of the last frame, without the jitter, for places from the camera of that time.
+    pub last_clip: Mat4,
+    /// How far the camera went since.
+    pub moved: Vec3,
+    /// Size the scene is drawn at.
+    pub drawn: (u32, u32),
+    /// Size of the output.
+    pub shown: (u32, u32),
+    /// Frames counted from 1.
+    pub number: u64,
+    /// Seconds since the last frame, 0 to 1.
+    pub elapsed: f32,
+    /// The frame has nothing to do with the last one.
+    pub cut: bool,
+    /// Which pipelines the passes take.
+    pub shape: Shape,
+}
+
+/// Everything about the frame that no longer changes while its passes are recorded.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Scene<'a> {
+    pub look: &'a Look<'a>,
+    /// What the shaders know about the frame.
+    pub data: &'a FrameData,
+    /// Draws lists of things.
+    pub painter: Painter<'a>,
+    /// Group 0 without the maps of the shadows, for passes which draw them.
+    pub early_group: &'a wgpu::BindGroup,
+    /// Group 0 with everything.
+    pub group: &'a wgpu::BindGroup,
+    /// Group 2 with the buffers of the effects and without their pictures, for the same passes.
+    pub early_effects: &'a wgpu::BindGroup,
+    /// Views asked for in [`Effect::views`] begin with this number.
+    pub first_view: usize,
+}
+
+#[allow(dead_code, reason = "each is there for an effect to come")]
+impl<'a> Scene<'a> {
+    pub fn gpu(&self) -> &'a Gpu {
+        self.look.gpu
+    }
+
+    /// The lamps lit, in the order of the shaders: first those with beams, then the strongest.
+    pub fn lamps(&self) -> &'a [LampData] {
+        &self.painter.lists.lamps
+    }
+
+    /// Points of light.
+    pub fn glows(&self) -> &'a [GlowData] {
+        &self.painter.lists.glows
+    }
+
+    /// Textures, materials and models.
+    pub fn resources(&self) -> &'a Resources {
+        self.painter.resources
+    }
+
+    /// The pipelines of models.
+    pub fn pipelines(&self) -> &'a Pipelines {
+        self.painter.pipelines
+    }
+
+    /// Everything opaque that is seen.
+    pub fn opaque(&self) -> &'a [Batch] {
+        &self.painter.lists.opaque
+    }
+}
+
+/// The picture so far, in the format of the colour, and a second one to make the next step in.
+#[derive(Debug)]
+pub(crate) struct Steps<'a> {
+    now: &'a mut wgpu::TextureView,
+    spare: &'a mut Option<wgpu::TextureView>,
+    size: (u32, u32),
+}
+
+#[allow(dead_code, reason = "there for the effects to come")]
+impl<'a> Steps<'a> {
+    pub fn new(
+        now: &'a mut wgpu::TextureView,
+        spare: &'a mut Option<wgpu::TextureView>,
+        size: (u32, u32),
+    ) -> Self {
+        Self { now, spare, size }
+    }
+
+    /// The picture as it is.
+    pub fn now(&self) -> &wgpu::TextureView {
+        self.now
+    }
+
+    /// The picture as it was in the first place and a target in the second: what is drawn there is the picture from now on.
+    pub fn step(&mut self, gpu: &Gpu) -> (&wgpu::TextureView, &wgpu::TextureView) {
+        let next = self
+            .spare
+            .take()
+            .unwrap_or_else(|| picture(&gpu.device, "next step", self.size, COLOUR, 1));
+        let before = std::mem::replace(self.now, next);
+        (self.spare.insert(before), self.now)
+    }
+}
+
+/// What the passes outside of the scene are recorded with.
+pub(crate) struct Work<'w, 'a> {
+    pub scene: &'w Scene<'a>,
+    pub encoder: &'w mut wgpu::CommandEncoder,
+    pub timers: &'w Timers,
+    /// The pictures of the scene with one sample a pixel: depth, movement, reactive mask, and what else was asked for. They hold
+    /// this frame from [`Effect::after_opaque`] on, the depth from [`Effect::before_opaque`] on if it is drawn early.
+    pub layers: &'w Layers,
+    /// The depth, the pyramids and the copy that were asked for.
+    pub kept: &'w Kept,
+    /// One texel: what the last picture was multiplied by before the tone mapping.
+    pub exposure: &'w wgpu::TextureView,
+}
+
+/// A group of passes and functions of shaders with a purpose of its own.
+///
+/// Everything is optional. The order in a frame is that of the functions here.
+#[allow(
+    unused_variables,
+    reason = "the names of the arguments tell what they are, also where nothing is done with them"
+)]
+pub(crate) trait Effect: std::fmt::Debug + Send {
+    /// For the times of the passes.
+    fn name(&self) -> &'static str;
+
+    /// What it needs with these settings; nothing when they switch it off.
+    fn needs(&self, gpu: &Gpu, settings: &Settings) -> Needs {
+        Needs::default()
+    }
+
+    /// The renderer was made or its settings were changed. This may come every frame, so only what differs is made anew, and what
+    /// is switched off is thrown away.
+    fn set(&mut self, setup: &Setup<'_>) {}
+
+    /// Whether it does anything in this frame. If not, none of the places below is visited.
+    fn on(&self, look: &Look<'_>) -> bool {
+        false
+    }
+
+    /// Asks for lists of what casts shadows into further maps, at most 48 of all effects together. Each is drawn by the effect itself
+    /// with [`Painter::casters`], the first one under the number [`Scene::first_view`] and so on. `lamps` are those of
+    /// [`Frame::lamps`]: the lamps of the models are not known yet.
+    fn views(&mut self, look: &Look<'_>, lamps: &[LampData], views: &mut Vec<ShadowMap>) {}
+
+    /// Before anything is drawn: buffers are filled, and what depends on nothing drawn in this frame is worked out.
+    fn prepare(&mut self, work: &mut Work<'_, '_>) {}
+
+    /// In the pass of a map of the shadows of the sun or a lamp: `view` is its number. Group 3 is bound to its view.
+    fn cast(&self, scene: &Scene<'_>, view: usize, pass: &mut wgpu::RenderPass<'_>) {}
+
+    /// In the pass of the early depth.
+    fn depth(&self, scene: &Scene<'_>, pass: &mut wgpu::RenderPass<'_>) {}
+
+    /// After it, before the opaque things.
+    fn before_opaque(&mut self, work: &mut Work<'_, '_>) {}
+
+    /// What the shaders of the scene get, asked for before each of its passes.
+    fn bind<'a>(&'a self, slots: &mut Slots<'a>) {}
+
+    /// In the pass of the opaque things, after the models and before the sky. The groups 0 and 2 are bound and must stay.
+    fn opaque(&self, scene: &Scene<'_>, pass: &mut wgpu::RenderPass<'_>) {}
+
+    /// Between the opaque and the transparent things, if somebody asked for [`Needs::between`] or for something made there. The
+    /// picture can be read but not changed: with several samples a pixel it is not the one which is drawn on. To change it, draw
+    /// over it in [`Effect::over_opaque`].
+    fn after_opaque(&mut self, work: &mut Work<'_, '_>) {}
+
+    /// First in the pass of the transparent things: for what is laid over all opaque ones.
+    fn over_opaque(&self, scene: &Scene<'_>, pass: &mut wgpu::RenderPass<'_>) {}
+
+    /// In the pass of the transparent things, after the wires and the models.
+    fn transparent(&self, scene: &Scene<'_>, pass: &mut wgpu::RenderPass<'_>) {}
+
+    /// The scene is whole, with one sample a pixel. [`Steps`] holds the picture.
+    fn before_upscaler(&mut self, work: &mut Work<'_, '_>, picture: &mut Steps<'_>) {}
+
+    /// The picture has the size of the output and is not yet exposed.
+    fn after_upscaler(&mut self, work: &mut Work<'_, '_>, picture: &mut Steps<'_>) {}
+}
+
+/// All effects.
+#[derive(Debug, Default)]
+pub(crate) struct Effects {
+    pub picture: Picture,
+    pub ground: Ground,
+    pub nature: Nature,
+    pub lamps: Lamps,
+    pub sky_volume: SkyVolume,
+    pub particles: Particles,
+    pub windscreen: Windscreen,
+    pub upscaling: Upscaling,
+    /// Of a test, the last in line.
+    #[cfg(test)]
+    pub probe: Option<Box<dyn Effect>>,
+}
+
+impl Effects {
+    /// All of them in the order they are visited in at each place.
+    pub fn each(&self) -> impl Iterator<Item = &dyn Effect> {
+        let all: [&dyn Effect; 8] = [
+            &self.picture,
+            &self.ground,
+            &self.nature,
+            &self.lamps,
+            &self.sky_volume,
+            &self.particles,
+            &self.windscreen,
+            &self.upscaling,
+        ];
+        let all = all.into_iter();
+        #[cfg(test)]
+        let all = all.chain(self.probe.as_deref());
+        all
+    }
+
+    /// The same to change them.
+    pub fn each_mut(&mut self) -> impl Iterator<Item = &mut dyn Effect> {
+        let all: [&mut dyn Effect; 8] = [
+            &mut self.picture,
+            &mut self.ground,
+            &mut self.nature,
+            &mut self.lamps,
+            &mut self.sky_volume,
+            &mut self.particles,
+            &mut self.windscreen,
+            &mut self.upscaling,
+        ];
+        let all = all.into_iter();
+        #[cfg(test)]
+        let all = all.chain(self.probe.as_mut().map(|probe| &mut **probe as &mut dyn Effect));
+        all
+    }
+
+    /// What all of them need together. Cards which take too few textures get no functions in the programs of the scene.
+    pub fn needs(&self, gpu: &Gpu, settings: &Settings) -> Needs {
+        let all = self
+            .each()
+            .map(|effect| effect.needs(gpu, settings))
+            .fold(Needs::default(), Needs::and);
+        Needs {
+            switches: if gpu.takes_effects() {
+                all.switches
+            } else {
+                Switches::NONE
+            },
+            ..all
+        }
+    }
+}

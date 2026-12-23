@@ -5,7 +5,7 @@ use crate::gpu::Gpu;
 use crate::layouts::{EXACT, picture_entry};
 use crate::pipelines::{Surfaces, module, whole};
 use crate::shaders;
-use crate::targets::{ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, depth_attachment, drawn_over};
+use crate::targets::{ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, depth_attachment, colour_attachment};
 
 #[derive(Debug)]
 pub(crate) struct Resolve {
@@ -74,15 +74,15 @@ impl Resolve {
     ) {
         let mut views = vec![&from.colour, &from.motion, &from.reactive, &from.depth];
         let mut targets = vec![
-            drawn_over(&to.colour),
-            drawn_over(&to.motion),
-            drawn_over(&to.reactive),
+            colour_attachment(&to.colour),
+            colour_attachment(&to.motion),
+            colour_attachment(&to.reactive),
         ];
         let mut with = &self.plain;
         if let Some(also) = self.surfaces.as_ref().filter(|_| surfaces) {
             with = also;
             views.extend(from.normal.iter().chain(&from.albedo));
-            targets.extend(to.normal.iter().chain(&to.albedo).map(drawn_over));
+            targets.extend(to.normal.iter().chain(&to.albedo).map(colour_attachment));
         }
         draw(gpu, encoder, with, &views, 0, &targets, &to.depth);
     }
