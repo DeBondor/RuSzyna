@@ -567,8 +567,18 @@ fn a_followed_controller() {
 fn an_empty_consist_and_an_empty_definition_do_no_harm() {
     let (output, _, figures) = one_step(&LeadInput::default(), &[]);
     assert_eq!((output.max_deceleration, figures.demand), (0.0, 0.0));
-    // as in the original the sums of such a consist are no numbers, but nothing of it reaches the valves
-    let (lead, _) = braking();
+    // nor does a wagon without brakes behind the others: in the original no force is a number any more
+    let (lead, mut units) = braking();
+    let (_, _, alone) = one_step(&lead, &units);
+    units.push(UnitInput {
+        total_mass: 1.0,
+        ..UnitInput::default()
+    });
+    let (_, outputs, figures) = one_step(&lead, &units);
+    assert!(alone.demand > 0.0 && figures.demand >= alone.demand);
+    assert!(outputs.iter().all(|output| output.ed_position.is_finite() && output.ep_force.is_finite()));
+    assert!(outputs[0].ep_position > 0.0);
+    // the sums of such a consist are no numbers, as in the original, but nothing of it reaches the valves
     let (_, outputs, _) = one_step(&lead, &[UnitInput::default(); 2]);
     assert!(outputs.iter().all(|output| output.ep_position == 0.0));
 }

@@ -190,13 +190,16 @@ fn sum_forces(step: &mut Step, consist: &[UnitInput]) {
                 unit.empty_mass
             }
             + unit.rotating_mass;
-        let full = unit.rigging.full_force();
-        step.max_pneumatic += pneumatic_force(
-            unit,
-            full,
-            full / unit.rigging.blocks(),
-            unit.settings.reference_speed,
-        );
+        // of a vehicle without blocks the original divides by none of them, and the brakes of all the others are lost in it
+        if unit.rigging.blocks() > 0.0 {
+            let full = unit.rigging.full_force();
+            step.max_pneumatic += pneumatic_force(
+                unit,
+                full,
+                full / unit.rigging.blocks(),
+                unit.settings.reference_speed,
+            );
+        }
         if unit.drive_ready && unit.ed_max_force * f64::from(unit.powered_axles) > 0.0 {
             step.max_ed += unit.ed_max_force * 1000.0;
         }
