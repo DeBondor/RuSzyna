@@ -528,9 +528,7 @@ impl Collector {
         self.corners = corners;
         match far {
             0 => {}
-            1 => input.error(format!(
-                "1 triangle is farther than {FARTHEST} m, it is left out"
-            )),
+            1 => input.error(format!("1 triangle is farther than {FARTHEST} m, it is left out")),
             _ => input.error(format!(
                 "{far} triangles are farther than {FARTHEST} m, they are left out"
             )),
@@ -564,7 +562,15 @@ impl Collector {
                     .all(|corner| corner.normal.is_finite() && corner.uv.iter().all(|uv| uv.is_finite()))
             {
                 let normals = corners.map(|corner| corner.normal);
-                self.add_triangle(look, cell, positions, normals, corners.map(|corner| corner.uv), at, chunks);
+                self.add_triangle(
+                    look,
+                    cell,
+                    positions,
+                    normals,
+                    corners.map(|corner| corner.uv),
+                    at,
+                    chunks,
+                );
             }
         }
     }

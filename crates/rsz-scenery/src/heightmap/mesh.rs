@@ -142,12 +142,8 @@ impl Builder<'_> {
             return f64::from(self.tile.at(x as usize, z as usize));
         }
         let place = self.tile.key.corner() + DVec2::new(x as f64, z as f64) * self.tile.spacing();
-        (self.outside)(place).unwrap_or_else(|| {
-            f64::from(
-                self.tile
-                    .at(x.clamp(0, last) as usize, z.clamp(0, last) as usize),
-            )
-        })
+        (self.outside)(place)
+            .unwrap_or_else(|| f64::from(self.tile.at(x.clamp(0, last) as usize, z.clamp(0, last) as usize)))
     }
 
     /// From the differences over the stride, so that a coarse grid is lit as it is drawn.
@@ -298,7 +294,9 @@ mod tests {
         let cut = |index: usize| (10..=12).contains(&(index % side)) && index / side <= 1;
         tile.holes = Some(TileHoles {
             side,
-            mask: (0..side * side).map(|index| if cut(index) { 255 } else { 0 }).collect(),
+            mask: (0..side * side)
+                .map(|index| if cut(index) { 255 } else { 0 })
+                .collect(),
         });
         let full = 50 * 50 * 6 + 50 * 24;
         assert_eq!(tile.mesh(1, &|_| None).indices.len(), full - 2 * 6 - 2 * 6);

@@ -139,7 +139,13 @@ impl Conductor {
         let way = DVec2::new(to.x - from.x, to.z - from.z) / length;
         span_curve(length, to.y - from.y, self.parameter(stress), count)
             .into_iter()
-            .map(|point| DVec3::new(from.x + way.x * point.x, from.y + point.y, from.z + way.y * point.x))
+            .map(|point| {
+                DVec3::new(
+                    from.x + way.x * point.x,
+                    from.y + point.y,
+                    from.z + way.y * point.x,
+                )
+            })
             .collect()
     }
 }
@@ -162,7 +168,10 @@ pub fn span_curve(length: f64, rise: f64, parameter: f64, count: usize) -> Vec<D
     let mut points: Vec<DVec2> = (0..count)
         .map(|index| {
             let along = length * index as f64 / (count - 1) as f64;
-            DVec2::new(along, parameter * (math::cosh((along - vertex) / parameter) - start))
+            DVec2::new(
+                along,
+                parameter * (math::cosh((along - vertex) / parameter) - start),
+            )
         })
         .collect();
     if let Some(last) = points.last_mut() {
@@ -209,7 +218,8 @@ pub fn tube(points: &[DVec3], diameter: f64, sides: usize) -> Tube {
     let length = level(origin, end);
     let last = points.len() - 1;
     let ring = |index: usize| -> Vec<Vertex> {
-        let tangent = (points[(index + 1).min(last)] - points[index.saturating_sub(1)]).normalize_or(DVec3::X);
+        let tangent =
+            (points[(index + 1).min(last)] - points[index.saturating_sub(1)]).normalize_or(DVec3::X);
         let side = tangent.cross(DVec3::Y).normalize_or(DVec3::X);
         let rise = side.cross(tangent).normalize_or(DVec3::Y);
         (0..=sides)
@@ -218,7 +228,9 @@ pub fn tube(points: &[DVec3], diameter: f64, sides: usize) -> Tube {
                 let angle = std::f64::consts::TAU * around;
                 let normal = side * math::cos(angle) + rise * math::sin(angle);
                 Vertex {
-                    position: (points[index] - origin + normal * (0.5 * diameter)).as_vec3().to_array(),
+                    position: (points[index] - origin + normal * (0.5 * diameter))
+                        .as_vec3()
+                        .to_array(),
                     normal: normal.as_vec3().to_array(),
                     uv: [around as f32, (length * index as f64 / last as f64) as f32],
                 }

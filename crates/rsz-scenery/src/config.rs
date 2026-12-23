@@ -164,7 +164,11 @@ fn is_yes(text: &str) -> bool {
 
 /// What the value of an allowed key means.
 fn read_setting(key: &str, value: &str) -> Result<Option<Setting>, Refusal> {
-    let number = || leading_f64(value).map(|(number, _)| number as f32).ok_or(Refusal::Value);
+    let number = || {
+        leading_f64(value)
+            .map(|(number, _)| number as f32)
+            .ok_or(Refusal::Value)
+    };
     let without = |runtime| match is_yes(value) {
         true => Err(Refusal::OnlyOff),
         false => Ok(Setting::Without(runtime)),
@@ -293,7 +297,11 @@ mod tests {
             ("python.enabled no", Setting::Without(Runtime::Python)),
         ] {
             let config = read(text);
-            assert_eq!((config.settings, config.refused.len()), (vec![expected], 0), "{text}");
+            assert_eq!(
+                (config.settings, config.refused.len()),
+                (vec![expected], 0),
+                "{text}"
+            );
         }
         assert_eq!(read("pause no"), Config::default());
         assert_eq!(Config::read(&[]), Config::default());

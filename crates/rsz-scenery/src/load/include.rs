@@ -44,7 +44,12 @@ impl Position {
     /// The includes which lead to the file of the directive, the nearest first.
     pub fn way_to(&self, include: &Include<'_>) -> Arc<[Location]> {
         self.enter(include.path, include.at);
-        self.files.borrow().iter().rev().map(|(_, at)| at.clone()).collect()
+        self.files
+            .borrow()
+            .iter()
+            .rev()
+            .map(|(_, at)| at.clone())
+            .collect()
     }
 
     /// The file is read from here on, up to its end.

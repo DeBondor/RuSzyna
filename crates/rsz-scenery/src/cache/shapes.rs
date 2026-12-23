@@ -30,7 +30,9 @@ impl Seen {
     fn number(&mut self, vertex: [u32; PARTS], vertices: &mut Vec<[u32; PARTS]>) -> u16 {
         let mut hash = 0_u64;
         for word in vertex {
-            hash = (hash ^ u64::from(word)).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(23);
+            hash = (hash ^ u64::from(word))
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                .rotate_left(23);
         }
         let mut slot = (hash >> 20) as usize % Self::SLOTS;
         // there are never more than a quarter of the slots in use

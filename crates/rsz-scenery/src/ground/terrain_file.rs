@@ -3,7 +3,9 @@
 //! `.btf` files: the triangles of one text of terrain (`.txtf`).
 
 use super::region::read_vertex;
-use super::{Bytes, GroundError, GroundShape, GroundShapes, GroundSquare, MAGIC, SQUARES, material, range, rgb};
+use super::{
+    Bytes, GroundError, GroundShape, GroundShapes, GroundSquare, MAGIC, SQUARES, material, range, rgb,
+};
 use crate::Name;
 use crate::geometry::Surface;
 use crate::sources::{LargeFile, LargeFiles};
@@ -60,13 +62,16 @@ impl TerrainFile {
         let mut start = Bytes(&start);
         let mut names = Vec::new();
         for _ in 0..materials {
-            let name = start.text().ok_or(damaged("the names of the materials end too early"))?;
+            let name = start
+                .text()
+                .ok_or(damaged("the names of the materials end too early"))?;
             names.push(material(name));
         }
         let mut found = Vec::with_capacity(squares as usize);
         for _ in 0..squares {
             let mut entry = || Some((start.u32()?, start.u64()?, start.u32()?, start.f32()?));
-            let (index, offset, size, _) = entry().ok_or(damaged("the list of its squares ends too early"))?;
+            let (index, offset, size, _) =
+                entry().ok_or(damaged("the list of its squares ends too early"))?;
             let end = offset.checked_add(u64::from(size));
             if index >= SQUARES || end.is_none_or(|end| end > whole) {
                 return Err(damaged("a square ends outside of it"));

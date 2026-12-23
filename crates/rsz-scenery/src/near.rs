@@ -166,9 +166,15 @@ mod tests {
             })
             .to_vec();
         let none = |_| false;
-        assert_eq!(squares_ahead(&route, 0.0, 8, none, none), [(0, 0), (1, 0), (2, 0)]);
+        assert_eq!(
+            squares_ahead(&route, 0.0, 8, none, none),
+            [(0, 0), (1, 0), (2, 0)]
+        );
         // those around the player are left out
-        assert_eq!(squares_ahead(&route, 0.0, 8, |square| square == (0, 0), none), [(1, 0), (2, 0)]);
+        assert_eq!(
+            squares_ahead(&route, 0.0, 8, |square| square == (0, 0), none),
+            [(1, 0), (2, 0)]
+        );
         // of those which aren't there yet only the first few, those which are there all
         let long: Vec<_> = (0..6)
             .map(|index| RoutePoint {

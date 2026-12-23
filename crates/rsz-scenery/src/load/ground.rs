@@ -117,17 +117,23 @@ impl Loader<'_, '_, '_, '_> {
                 }
             }
             (Decision::Ignore(why), region) => {
-                let more = if region.is_err() { format!(": {reason}") } else { String::new() };
+                let more = if region.is_err() {
+                    format!(": {reason}")
+                } else {
+                    String::new()
+                };
                 self.input.warning(format!("{shown} isn't read, {why}{more}"));
             }
             (Decision::BackToText, _) => {
                 self.give_up_regions();
-                self.input
-                    .warning(format!("{shown} can't be used, so the ground is read from the text: {reason}"));
+                self.input.warning(format!(
+                    "{shown} can't be used, so the ground is read from the text: {reason}"
+                ));
             }
             (Decision::Missing | Decision::Take, _) => {
-                self.input
-                    .error(format!("{shown} can't be used, its ground will be missing: {reason}"));
+                self.input.error(format!(
+                    "{shown} can't be used, its ground will be missing: {reason}"
+                ));
             }
         }
     }

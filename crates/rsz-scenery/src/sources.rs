@@ -59,8 +59,7 @@ impl LargeFile for FileBytes {
 
 impl LargeFiles for MemoryFiles {
     fn open_large(&self, path: &str) -> io::Result<Box<dyn LargeFile>> {
-        self.open(path)
-            .map(|bytes| Box::new(bytes) as Box<dyn LargeFile>)
+        self.open(path).map(|bytes| Box::new(bytes) as Box<dyn LargeFile>)
     }
 }
 

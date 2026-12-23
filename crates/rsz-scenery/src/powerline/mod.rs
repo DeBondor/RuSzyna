@@ -145,7 +145,10 @@ impl<'w> Words<'w> {
 
     /// The next word if it is this one.
     fn take(&mut self, word: &str) -> bool {
-        let there = self.words.first().is_some_and(|next| next.eq_ignore_ascii_case(word));
+        let there = self
+            .words
+            .first()
+            .is_some_and(|next| next.eq_ignore_ascii_case(word));
         if there {
             self.next();
         }
@@ -165,7 +168,11 @@ impl<'w> Words<'w> {
     }
 
     fn point(&mut self, what: &str) -> Read<DVec3> {
-        Ok(DVec3::new(self.number(what)?, self.number(what)?, self.number(what)?))
+        Ok(DVec3::new(
+            self.number(what)?,
+            self.number(what)?,
+            self.number(what)?,
+        ))
     }
 }
 

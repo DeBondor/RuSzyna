@@ -4,12 +4,21 @@ Sceneries of MaSzyna as plain data: `.scn` files with the `.scm`, `.inc` and `.c
 The crate reads text and gives typed values. It has no behaviour: names stay names, and no model, texture or sound is opened.
 
 - `read` goes through a scenery and hands it to a `Visitor`, part by part.
-  - Everything but the shapes comes as an `Entry` in the order of the text. It has its file and line, the use of a template
-    (an `.inc` file) and the group it belongs to, and an `Item`: tracks of every kind, wires, power sources, models,
+  - Everything but the shapes comes as an `Entry` in the order of the text. It has its file and line, all the include directives
+    which led there (`from`), the use of a template (an `.inc` file) and the group it belongs to, and an `Item`: tracks of every kind, wires, power sources, models,
     vehicles, trainsets, sounds, memory cells, event launchers, all 20 types of events, sections, and the settings of the world.
   - Triangles and lines come in chunks: one look, one square of 1 km, at most 65 532 vertices, `f32` positions from an `f64`
     origin. A `Vertex` is `bytemuck::Pod`, so a chunk goes to the graphics card as it is.
   - All places are in the world, with `origin`, `scale` and `rotate` applied as the original applies them to each kind of entry.
+- `read_from` does the same with all `Sources` there are, and is the one for a game: `Sources::of_vfs(&vfs)`. Large files are read
+  in parts of 4 MB, ground in the binary files of the original where its text is gone, and packages where they are up to date.
+- `cache::Cache` keeps what was read in a folder of the caller's: the second start takes a tenth of the time or less, and the
+  ground can be read square by square, only what is near a place (`near`).
+- `heightmap::Heightmap` is ground as a grid of heights (`terrain/<name>/`): materials, holes, meshes with levels of detail, the
+  height at a point.
+- `ground::Region` and `ground::TerrainFile` read the binary files of the original, `.sbt` and `.btf`, on their own.
+- `config::Config` has the settings a scenery changes as typed values, `weather_entries` those of its weather, `LampState` what the
+  lights of a model do, and `powerline` the power lines beside the railway.
 - `Scenery::read` keeps all of it in memory, for small sceneries, tools and tests.
 - `read_header` reads what a launcher shows: the `//$` comments, the trainsets with their vehicles, the time and the weather.
   It takes one file and opens no other.
@@ -36,6 +45,73 @@ println!("{} has {} trains", header.title_or("td.scn"), header.trainsets.len());
 
 `Options` can leave out the overhead line, the shapes and the trackbeds of switches, change trainsets by the line they begin
 in (what the player set in the launcher), and keep the reading on one thread.
+
+## Ground in files of its own
+
+`terrain <file> endterrain` names a text of triangles (`.txtf`), or a binary file with all shapes of a scenery (`.sbt`). The first is read
+like any include; where it is gone, the `.btf` the original made of it is taken. What becomes of an `.sbt` is up to
+`Options::binary_ground`: it is read where a text of the ground (`_ter.scm`) is missing, never, or as the original does. The original
+leaves the shapes in the text out once it has taken such a file, and takes none after the first shape in the text.
+
+`heightmap_terrain <name>` comes as `Item::HeightMap`, and the caller opens it:
+
+```rust
+let map = Heightmap::open(&vfs, &vfs, &vfs, &name, &diagnostics);      // reads the lists of the packs, not the ground
+for key in map.tiles_near(DVec2::new(x, z), 3_000.0) {
+    let tile = map.read(key)?;                                         // on any thread: 250 x 250 m, about 0.1 ms
+    let stride = wanted_stride(&tile, distance, 120.0, now);           // every how many-th point is drawn
+    let mesh = map.mesh(&tile, stride);                                // with skirts, lit along its edges as its neighbours
+}
+let ground = map.height(DVec2::new(x, z));                             // None in a hole; keeps the squares read last
+let floor = map.triangles(low, high);                                  // to walk on
+```
+
+The weights of the materials (`Tile::paint`), the grass, waters and pieces with a surface of their own (`patch_triangles`,
+`water_triangles`) are for the renderer. The heights in the packs have the tracks and the roads cut in; `carve` cuts others.
+
+## Memory, a cache, and only what is near
+
+Whoever draws gets the chunks in `Visitor::triangles` while the reading goes on, and can pack them or send them to the graphics card at
+once; the whole ground never lies in memory. With a cache not even that is needed:
+
+```rust
+let cache = Cache::new(&folder, &vfs);                                 // `folder` is an rsz_vfs::UserDir, never the installation
+let stored = cache.make(&Sources::of_vfs(&vfs), "l053.scn", &Options::default(), &diagnostics)?;
+stored.entries(&mut |entry| entries.push(entry))?;
+for square in squares_near(place, 3_000.0) {
+    draw(stored.read_square(square)?);                                 // on any thread
+}
+```
+
+`Cache::read` takes a `Visitor` as `read_from` does, and `Cache::tidy` removes the oldest caches over a size. `near::squares_ahead` puts the squares
+a train comes to in order, along a route the caller has. A cache is good while every file it was made from has its size and its
+time; where only the time is another, the content is compared by its hash. Files which were looked for and not found, and the
+folders of packages, count too. Trainsets changed in a launcher don't make another cache.
+
+**Raise `VERSION` in `src/cache/mod.rs`** when the reader makes something else of a text than before.
+
+Measured with 24 threads on a machine busy with other work, one after another, the heap counted by the allocator. "Before" is the state of
+23 December 2026, 05:40. "Given away" keeps only the entries.
+
+| | `lk197_osobowy` | `galicja_96` | `calkowo_v2_cementa` | `Galicja_poludnie` |
+| --- | --- | --- | --- | --- |
+| text, triangles | 0.9 GB, 5.6 M | 7.3 M | 9.2 M | 9.25 GB, 40.7 M |
+| given away, before: result, peak | 10, 702 MB | 107, 769 MB | 69, 291 MB | 386, 1280 MB |
+| given away, now: result, peak | 11, 251 MB | 109, 251 MB | 71, 206 MB | 395, 667 MB |
+| all kept, before: result, peak | 736, 1128 MB | 1052, 1391 MB | 1295, 1299 MB | stopped at 3202 MB for want of memory |
+| all kept, now: result, peak | 521, 603 MB | 778, 823 MB | 924, 962 MB | 4153, 4255 MB |
+| from the files | 5 s | 4 s | 17 to 23 s | 34 to 50 s |
+| making the cache on the way: time, peak | 5.1 s, 302 MB | 6.0 s, 312 MB | 21.4 s, 255 MB | 38.5 s, 743 MB |
+| **from the cache** | **0.4 s** | **1.1 s** | **0.8 s** | **3.9 s** |
+| the cache on the disk | 87 MB | 160 MB | 75 MB | 896 MB |
+| 2 km around the fullest square, opening included | 0.1 s | 0.1 s | 0.1 s | 0.1 s |
+
+What was held twice: files of up to 400 MB as a whole while their last piece was read, and lists of vertices with half of their
+memory unused. The 20 GB a test once took weren't found again; nothing here comes near them.
+
+```sh
+RSZ_SCENERY=Galicja_poludnie.scn cargo test --release -p rsz-scenery --test memory -- --ignored --nocapture --test-threads 1
+```
 
 ## World packages
 
@@ -76,18 +152,17 @@ for name in stored_scenarios(&vfs) {
 
 ## Speed
 
-Large files with nothing but shapes are cut into pieces of about 8 MB which the threads of rayon read, at most 512 MB of
-them at a time. Measured on an installation, a release build, 24 threads:
+Large files with nothing but shapes are cut into pieces of 4 MB which the threads of rayon read, at most 128 MB of them at a time.
+Measured on an installation, a release build, 24 threads:
 
 | What | Time |
 | --- | --- |
 | the headers of all 161 sceneries | 0.05 s |
 | `mini.scn` | 0.3 ms |
 | `zwierzyniec_sm42.scn`: 18 579 entries, 303 836 triangles | 0.35 s |
-| `Galicja_poludnie.scn`: 9.25 GB of text, 714 171 entries, 40 740 608 triangles | 55 s from the disk, 17 to 21 s from the cache of the system |
+| all 161 sceneries without their shapes, in four parts side by side | 122 to 153 s each |
 
-The last one peaks at 1.07 GB of memory, with the chunks given away. All 161 sceneries were read to their end without their shapes, 417 s one after
-another; the ones above and a few more also with them.
+Triangles in templates are read again for each use, on one thread. That is what `calkowo_v2_cementa.scn` spends its time on.
 
 ## Differences from the original
 
@@ -98,6 +173,12 @@ another; the ones above and a few more also with them.
   destination and loses the next vehicle.
 - `traintriggered end` closes an event launcher without a complaint.
 - Faults the original passes over in silence are reported.
+- The word `none` in the place of a number (what a missing parameter reads as) and a `*` in a memory cell are 0, as in the
+  original, and only a remark. Other words in the place of a number are 0 with a warning.
+- A scenery may set only the keys of `config::ALLOWED`. The original lets it set all but the dangerous ones.
+- The text of the ground comes before an `.sbt` file; the original does it the other way round. The `.sbt` files which the original keeps beside
+  the scenarios (26 of the 27 there are) are its caches, and aren't read by themselves.
+- A broken value in `terrain.yaml` keeps its default; the original drops the whole description. Anchors in it are refused.
 - `velocity` and `overhead` of a track are given as written; what they come to is for the tracks to decide.
 
 ## Tests
@@ -108,6 +189,20 @@ another; the ones above and a few more also with them.
 RSZ_MASZYNA_DIR=... cargo test --release -p rsz-scenery --test installation -- --ignored --nocapture --test-threads 1
 RSZ_SCENERY=Galicja_poludnie.scn ... --exact named
 ```
+
+The ground formats and the cache have tests of their own, `binary_ground`, `heightmap` and `memory`, run the same way.
+
+- **`.sbt` against the texts.** Of each file the area by material and the middle of it were compared with what the texts give, for these
+  don't change when triangles are cut otherwise. 26 files are installed beside the scenarios and one is named by a scenery. Two are of the
+  first version, which the original refuses as well. `td`: all the same. Both `lk197`: 77 of 78 materials. The six `calkowo_v2`: 100 or 106 of
+  them and 3 others, the trackbeds of switches which the original leaves out by a setting. The three older `calkowo`: 163 or 170, and 14 others at most
+  a few percent apart. The two `lk2`: the same whole area to one part in 5 million, under other names, for the original writes the
+  material it draws in place of a missing one. `zwierzyniec`, `baltyk`, `wrzosy` and `linia_107_poludnie` were made from
+  older texts than those installed and differ. `l107_teren.sbt`, the one named by a scenery, gives 4608.496 km2 as the texts do.
+- **Heights.** Both installed terrains, 9151 squares, are read without a fault in 0.6 s. The weights of the paint add up everywhere, and of
+  8844 pairs of neighbours 85 are more than 2 cm apart at the middle of their edge. Neither has holes, grass, waters or corridors: those are
+  tested with files written here.
+- The corridors and the cutting of outlines into triangles give the hashes of the C++ tests to the bit.
 
 There are no packages to test with, so the tests write their own, and MaSzyna's code judges both sides. `tests/cpp/build.sh` builds
 `world.exe` of the files of `world/` and `utilities/` it takes as they are in `RSZ_CPP_DIR`. Nothing of it is needed for the
@@ -135,14 +230,15 @@ terrain in one package many threads made 18 s out of 43 s, on a machine busy wit
 ## Missing
 
 - Making, changing and saving packages (`world/worldsourcepatch.cpp`, `world/worldsourceeditor.cpp`): that is done in MaSzyna.
-- A binary cache. A hash of the content needs all of the text to be read again, which is most of a cold start, so it would
-  help only when keyed by size and time. The vertices are half as large as the text; the renderer packs them further, so
-  a cache belongs behind its own format. The chunks are ready to be stored.
-- The nodes of the newer C++ versions (`road`, `junction`, `crossing`, `powerline`, `sweep` and so on) come as raw words in
-  `Item::Other`. No scenery of the installation has them.
-- `config` and `weather` are lists of words.
-- The files named by `catenary`, `heightmap_terrain` and `terrain` with an `.sbt` file are named but not read.
+- The nodes of the newer C++ versions (`road`, `junction`, `crossing`, `sweep` and so on) come as raw words in `Item::Other`; `rsz-track`
+  reads those of roads, `powerline` here those of power lines. No scenery of the installation has them.
+- What the poles of power lines look like: the catalogue of the original (`data/powerline_catalog.txt`) and the models made of it.
+- The files named by `catenary` are named but not read.
+- Of the terrain of heights: changing and saving it, the far terrain made of it (`scene/heightlayer.cpp`), and its place on a planet.
+- Sharing the shapes of templates between their uses (`scene/prefabblocks.cpp`), which would make sceneries with much grass smaller and
+  faster to read the first time.
+- The route a train takes, for `near::squares_ahead`: that needs the tracks.
+- The original also reads `.sbt` files as a cache of its own and terrain models as shapes. Models of terrain stay models here.
 - The marks the editor of the original writes are kept as text in `Header::marks`, without a meaning.
 - Names which stand twice are left to those who look names up.
 - What belongs to drawing isn't done: splitting large triangles, sorting translucent ones, mending texture coordinates.
-- A fault inside of a large file of terrain names the file and the nearest file which includes it, not the whole way.

@@ -59,7 +59,16 @@ pub(super) fn parse(text: &str, teller: &Teller<'_>) -> Option<Node> {
         let line = mark.line() as u32;
         let done = match event {
             Event::Scalar(text, ..) => {
-                let in_map = matches!(open.last(), Some((_, Node { value: Value::Map(_), .. })));
+                let in_map = matches!(
+                    open.last(),
+                    Some((
+                        _,
+                        Node {
+                            value: Value::Map(_),
+                            ..
+                        }
+                    ))
+                );
                 if in_map && key.is_none() {
                     key = Some(text);
                     continue;
@@ -71,12 +80,25 @@ pub(super) fn parse(text: &str, teller: &Teller<'_>) -> Option<Node> {
             }
             Event::SequenceStart(..) | Event::MappingStart(..) => {
                 let list = matches!(event, Event::SequenceStart(..));
-                let in_map = matches!(open.last(), Some((_, Node { value: Value::Map(_), .. })));
+                let in_map = matches!(
+                    open.last(),
+                    Some((
+                        _,
+                        Node {
+                            value: Value::Map(_),
+                            ..
+                        }
+                    ))
+                );
                 if open.len() >= MOST_DEPTH || (in_map && key.is_none()) {
                     teller.fail(line, "the lists and the maps are too deep inside of each other");
                     return None;
                 }
-                let value = if list { Value::List(Vec::new()) } else { Value::Map(Vec::new()) };
+                let value = if list {
+                    Value::List(Vec::new())
+                } else {
+                    Value::Map(Vec::new())
+                };
                 open.push((key.take(), Node { line, value }));
                 continue;
             }
@@ -99,8 +121,20 @@ pub(super) fn parse(text: &str, teller: &Teller<'_>) -> Option<Node> {
         }
         match open.last_mut() {
             None => return Some(done),
-            Some((_, Node { value: Value::List(list), .. })) => list.push(done),
-            Some((_, Node { value: Value::Map(map), .. })) => map.push((key.take().unwrap_or_default(), done)),
+            Some((
+                _,
+                Node {
+                    value: Value::List(list),
+                    ..
+                },
+            )) => list.push(done),
+            Some((
+                _,
+                Node {
+                    value: Value::Map(map),
+                    ..
+                },
+            )) => map.push((key.take().unwrap_or_default(), done)),
             Some(_) => return None,
         }
     }
@@ -150,9 +184,16 @@ impl Node {
 
     pub fn number(&self, teller: &Teller<'_>) -> Option<f64> {
         let text = self.text().unwrap_or_default();
-        let number = text.trim().parse::<f64>().ok().filter(|number| number.is_finite());
+        let number = text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|number| number.is_finite());
         if number.is_none() {
-            teller.warn(self.line, format!("expected a number, found \"{}\"", crate::input::shown(text)));
+            teller.warn(
+                self.line,
+                format!("expected a number, found \"{}\"", crate::input::shown(text)),
+            );
         }
         number
     }
@@ -179,7 +220,10 @@ impl Node {
             "true" | "yes" | "on" | "y" => Some(true),
             "false" | "no" | "off" | "n" => Some(false),
             _ => {
-                teller.warn(node.line, format!("expected yes or no, found \"{}\"", crate::input::shown(&text)));
+                teller.warn(
+                    node.line,
+                    format!("expected yes or no, found \"{}\"", crate::input::shown(&text)),
+                );
                 None
             }
         }

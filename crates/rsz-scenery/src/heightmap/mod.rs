@@ -124,8 +124,15 @@ impl PackKey {
 
     /// By the name of its file.
     pub fn from_file_name(name: &str) -> Option<Self> {
-        let (x, z) = name.to_ascii_lowercase().strip_suffix(".tch")?.split_once('_').map(|(x, z)| (x.parse(), z.parse()))?;
-        Some(Self { x: x.ok()?, z: z.ok()? })
+        let (x, z) = name
+            .to_ascii_lowercase()
+            .strip_suffix(".tch")?
+            .split_once('_')
+            .map(|(x, z)| (x.parse(), z.parse()))?;
+        Some(Self {
+            x: x.ok()?,
+            z: z.ok()?,
+        })
     }
 }
 

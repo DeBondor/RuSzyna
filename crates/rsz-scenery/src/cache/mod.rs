@@ -181,7 +181,9 @@ fn unpack(packed: &[u8], part: &Part) -> Option<Vec<u8>> {
         && u64::from(part.unpacked) <= u64::from(part.size) * MOST
         && hash(packed) == part.hash;
     let unpacked = fits.then(|| lz4_flex::block::decompress(packed, part.unpacked as usize));
-    unpacked?.ok().filter(|content| content.len() == part.unpacked as usize)
+    unpacked?
+        .ok()
+        .filter(|content| content.len() == part.unpacked as usize)
 }
 
 fn hash(content: &[u8]) -> u64 {
@@ -224,7 +226,13 @@ impl<'a> Cache<'a> {
             options.binary_ground,
             sources.large.is_some(),
         );
-        let plain = |c: char| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '_' };
+        let plain = |c: char| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        };
         let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
         let stem: String = stem.chars().map(plain).take(60).collect();
         format!("{stem}-{:016x}{EXTENSION}", hash(key.to_lowercase().as_bytes()))
@@ -335,9 +343,7 @@ impl<'a> Cache<'a> {
                 };
                 let stored = self.open(sources, name, options).map_err(gone)?;
                 stored.report(diagnostics);
-                stored
-                    .entries(&mut |entry| visitor.entry(entry))
-                    .map_err(gone)?;
+                stored.entries(&mut |entry| visitor.entry(entry)).map_err(gone)?;
                 Ok((stored.summary(), CacheUse::Made))
             }
             Err(why) => {

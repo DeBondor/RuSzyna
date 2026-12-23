@@ -142,7 +142,10 @@ pub(super) fn read_patch(entry: &Node, teller: &Teller<'_>) -> Option<Patch> {
 
 /// Reads the file with many patches: one in a line, its fields between tabs. They all follow the ground, or are painted on it.
 pub(super) fn read_patches_file(text: &str, patches: &mut Vec<Patch>) {
-    for line in text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+    for line in text
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
         let fields: Vec<&str> = line.split('\t').collect();
         if fields.len() < 7 {
             continue;
@@ -154,7 +157,10 @@ pub(super) fn read_patches_file(text: &str, patches: &mut Vec<Patch>) {
         let text = |index: usize| fields.get(index).copied().unwrap_or_default().to_owned();
         // the first of these files had the outline right after the spacing
         let has_kind = fields.len() >= 11 && matches!(fields[6], "paint" | "surface");
-        let outline = fields.get(if has_kind { 10 } else { 6 }).copied().unwrap_or_default();
+        let outline = fields
+            .get(if has_kind { 10 } else { 6 })
+            .copied()
+            .unwrap_or_default();
         let numbers: Vec<f64> = outline
             .split_ascii_whitespace()
             .map_while(|word| word.parse().ok().filter(|number: &f64| number.is_finite()))
@@ -277,7 +283,11 @@ impl Patch {
         for &corner in &self.outline {
             let run = before - corner;
             let length = run.dot(run);
-            let t = if length > 1e-12 { ((point - corner).dot(run) / length).clamp(0.0, 1.0) } else { 0.0 };
+            let t = if length > 1e-12 {
+                ((point - corner).dot(run) / length).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             nearest = nearest.min((point - (corner + run * t)).length());
             before = corner;
         }
@@ -338,7 +348,9 @@ pub fn patch_triangles(patch: &Patch, ground: &dyn Fn(DVec2) -> Option<f64>) -> 
     let mut at_edge = vec![false; across * along];
     let mut before = outline.last().copied().unwrap_or_default();
     for &corner in outline {
-        let samples = ((corner - before).length() / (step * 0.25)).ceil().clamp(1.0, 1e7) as usize;
+        let samples = ((corner - before).length() / (step * 0.25))
+            .ceil()
+            .clamp(1.0, 1e7) as usize;
         for index in 0..=samples {
             let point = before.lerp(corner, index as f64 / samples as f64);
             let cell = ((point - grid.origin) / step).floor();
@@ -366,7 +378,11 @@ pub fn patch_triangles(patch: &Patch, ground: &dyn Fn(DVec2) -> Option<f64>) -> 
     for z in 0..along {
         for x in 0..across {
             let a = grid.origin + DVec2::new(x as f64, z as f64) * step;
-            let (b, c, d) = (a + DVec2::new(step, 0.0), a + DVec2::splat(step), a + DVec2::new(0.0, step));
+            let (b, c, d) = (
+                a + DVec2::new(step, 0.0),
+                a + DVec2::splat(step),
+                a + DVec2::new(0.0, step),
+            );
             if at_edge[z * across + x] {
                 emit(&clip(outline, [a, b, d]));
                 emit(&clip(outline, [b, c, d]));
@@ -511,11 +527,23 @@ mod tests {
     fn a_piece_which_follows_the_ground_fills_its_outline() {
         let ground = |point: DVec2| Some(point.x * 0.1);
         // an L of 40 x 40 without a corner of 25 x 25, turned out of the grid a bit
-        let outline = [(0.3, 0.2), (40.3, 0.2), (40.3, 15.2), (15.3, 15.2), (15.3, 40.2), (0.3, 40.2)];
+        let outline = [
+            (0.3, 0.2),
+            (40.3, 0.2),
+            (40.3, 15.2),
+            (15.3, 15.2),
+            (15.3, 40.2),
+            (0.3, 40.2),
+        ];
         let patch = patch(PatchGround::Follows { spacing: 2.0 }, &outline);
         let triangles = patch_triangles(&patch, &ground);
         assert!((area(&triangles) - 975.0).abs() < 0.5, "{}", area(&triangles));
-        assert!(triangles.iter().flatten().all(|point| (point.y - point.x * 0.1 - 0.5).abs() < 1e-9));
+        assert!(
+            triangles
+                .iter()
+                .flatten()
+                .all(|point| (point.y - point.x * 0.1 - 0.5).abs() < 1e-9)
+        );
         let origin = DVec3::new(0.0, 1.0, 0.0);
         let vertices = flat_triangles(&triangles, origin, &patch, 4.0, &ground);
         assert_eq!(vertices.len(), triangles.len() * 3);
@@ -540,7 +568,12 @@ mod tests {
         let patch = patch(ground, &square);
         let triangles = patch_triangles(&patch, &|_| None);
         assert!((area(&triangles) - 100.0).abs() < 1e-6);
-        assert!(triangles.iter().flatten().all(|point| (point.y - point.x - 0.5).abs() < 1e-9));
+        assert!(
+            triangles
+                .iter()
+                .flatten()
+                .all(|point| (point.y - point.x - 0.5).abs() < 1e-9)
+        );
         assert_eq!(patch.strength(DVec2::new(5.0, 5.0)), 1.0);
     }
 
@@ -585,7 +618,9 @@ mod tests {
             .as_chunks::<3>()
             .0
             .iter()
-            .map(|triangle| triangle.map(|vertex| origin + rsz_core::glam::Vec3::from(vertex.position).as_dvec3()))
+            .map(|triangle| {
+                triangle.map(|vertex| origin + rsz_core::glam::Vec3::from(vertex.position).as_dvec3())
+            })
             .collect();
         assert!((area(&triangles) - 64.0).abs() < 1e-6);
     }

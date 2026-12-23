@@ -99,7 +99,13 @@ impl Place {
         let vfs = self.vfs();
         let (mut scenery, diagnostics) = (Scenery::default(), Diagnostics::default());
         let cache = Cache::new(&self.folder, &vfs);
-        let read = cache.read(&Sources::of_vfs(&vfs), "test.scn", options, &diagnostics, &mut scenery);
+        let read = cache.read(
+            &Sources::of_vfs(&vfs),
+            "test.scn",
+            options,
+            &diagnostics,
+            &mut scenery,
+        );
         let (summary, how) = read.unwrap();
         (sorted(scenery), summary, how, diagnostics.list())
     }
@@ -123,7 +129,9 @@ impl Place {
 }
 
 fn sorted(mut scenery: Scenery) -> Scenery {
-    scenery.triangles.sort_by_key(|chunk| (chunk.at.line, chunk.origin.z as i64));
+    scenery
+        .triangles
+        .sort_by_key(|chunk| (chunk.at.line, chunk.origin.z as i64));
     scenery
         .lines
         .sort_by_key(|chunk| (chunk.at.line, chunk.origin.z as i64));
@@ -144,7 +152,8 @@ fn the_second_reading_gives_the_same() {
     let place = Place::new();
     let options = Options::default();
     let (plain, plain_faults) = place.read_files(&options);
-    let kinds: std::collections::BTreeSet<&str> = plain.entries.iter().map(|entry| entry.item.kind()).collect();
+    let kinds: std::collections::BTreeSet<&str> =
+        plain.entries.iter().map(|entry| entry.item.kind()).collect();
     assert_eq!(kinds.len(), 24, "{kinds:?}");
     assert!(plain_faults.len() >= 4, "{plain_faults:#?}");
     for expected in [CacheUse::Made, CacheUse::Current, CacheUse::Current] {
@@ -225,7 +234,10 @@ fn changed_trainsets_are_put_in_their_places() {
         .collect();
     let vehicle = |name: &str| format!("node -1 0 {name} dynamic a b c 0 headdriver 3 0 enddynamic");
     let of = |changes: &[(usize, String)]| Options {
-        trainsets: changes.iter().map(|(index, text)| (lines[*index], text.clone())).collect(),
+        trainsets: changes
+            .iter()
+            .map(|(index, text)| (lines[*index], text.clone()))
+            .collect(),
         ..Options::default()
     };
     let two = format!(
@@ -233,7 +245,10 @@ fn changed_trainsets_are_put_in_their_places() {
         vehicle("one"),
         vehicle("two")
     );
-    let first = of(&[(0, two), (1, format!("trainset n y 1 0 {} endtrainset", vehicle("new")))]);
+    let first = of(&[
+        (0, two),
+        (1, format!("trainset n y 1 0 {} endtrainset", vehicle("new"))),
+    ]);
     let gone = of(&[(2, String::new())]);
     // the first time as the cache is made, the second time from it
     for options in [&first, &first, &gone] {
@@ -260,7 +275,10 @@ fn the_ground_near_a_place() {
     ));
     let stored = cache.make(&sources, "test.scn", &options, &diagnostics).unwrap();
     assert!(!diagnostics.is_empty());
-    let squares: Vec<_> = stored.squares().map(|(square, size)| (square, size > 0)).collect();
+    let squares: Vec<_> = stored
+        .squares()
+        .map(|(square, size)| (square, size > 0))
+        .collect();
     // the ground is turned: what was to the north is to the west
     assert_eq!(squares, [((0, -1), true), ((0, 0), true), ((1, 0), true)]);
     let near = squares_near(DVec3::new(1500.0, 0.0, 500.0), 100.0);
@@ -270,8 +288,12 @@ fn the_ground_near_a_place() {
     assert_eq!(shapes.triangles[0].surface.material.as_deref(), Some("sand"));
     assert!(stored.read_square((9, 9)).unwrap().triangles.is_empty());
     let (plain, _) = place.read_files(&options);
-    let all = stored.squares().map(|(square, _)| stored.read_square(square).unwrap());
-    let count: usize = all.map(|shapes| shapes.triangles.len() + shapes.lines.len()).sum();
+    let all = stored
+        .squares()
+        .map(|(square, _)| stored.read_square(square).unwrap());
+    let count: usize = all
+        .map(|shapes| shapes.triangles.len() + shapes.lines.len())
+        .sum();
     assert_eq!(count, plain.triangles.len() + plain.lines.len());
     let missing = cache.make(&sources, "none.scn", &options, &diagnostics);
     assert!(matches!(missing, Err(CacheError::Scenery(_))));

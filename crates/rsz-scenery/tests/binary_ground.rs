@@ -10,7 +10,9 @@ use std::time::Instant;
 
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_scenery::ground::{GroundError, Region};
-use rsz_scenery::{BinaryGround, Entry, Item, Lines, Options, Sources, Triangles, Vertex, Visitor, read_from};
+use rsz_scenery::{
+    BinaryGround, Entry, Item, Lines, Options, Sources, Triangles, Vertex, Visitor, read_from,
+};
 use rsz_text::Diagnostics;
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
@@ -98,11 +100,17 @@ fn binary_files_have_the_ground_of_the_texts() {
             Err(error) => panic!("{name}: {error}"),
         };
         for square in region.squares().to_vec() {
-            let shapes = region.read(&square).unwrap_or_else(|error| panic!("{name}: {error}"));
+            let shapes = region
+                .read(&square)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
             for shape in shapes.triangles {
                 binary.add(shape.surface.material.as_deref(), shape.origin, &shape.vertices);
             }
-            binary.lines += shapes.lines.iter().map(|lines| lines.points.len() as u64 / 2).sum::<u64>();
+            binary.lines += shapes
+                .lines
+                .iter()
+                .map(|lines| lines.points.len() as u64 / 2)
+                .sum::<u64>();
         }
         let read = start.elapsed().as_secs_f64();
         let mut text = Areas::default();
@@ -133,7 +141,12 @@ fn binary_files_have_the_ground_of_the_texts() {
         );
         let mut same = 0;
         let mut others = Vec::new();
-        for material in binary.of.keys().chain(text.of.keys()).collect::<std::collections::BTreeSet<_>>() {
+        for material in binary
+            .of
+            .keys()
+            .chain(text.of.keys())
+            .collect::<std::collections::BTreeSet<_>>()
+        {
             let of = |areas: &Areas| areas.of.get(material).copied().unwrap_or_default();
             let ((a, middle_a), (b, middle_b)) = (of(&binary), of(&text));
             let apart = (middle_a - middle_b).length() / a.max(b).max(1.0);
@@ -143,7 +156,10 @@ fn binary_files_have_the_ground_of_the_texts() {
                 others.push(format!("{material:?}: {a:.0} m2 in the binary file, {b:.0} m2 in the text, middles {apart:.1} m apart"));
             }
         }
-        println!("  {same} materials with the same area and middle, {} others", others.len());
+        println!(
+            "  {same} materials with the same area and middle, {} others",
+            others.len()
+        );
         for other in others.iter().take(8) {
             println!("    {other}");
         }

@@ -98,12 +98,7 @@ impl StoredScenery {
     }
 
     pub(super) fn check(&self, sources: &Sources<'_>, listing: &dyn Listing) -> Result<(), CacheError> {
-        record::check(
-            &self.directory.sources,
-            &self.directory.folders,
-            sources,
-            listing,
-        )
+        record::check(&self.directory.sources, &self.directory.folders, sources, listing)
     }
 
     /// Reads the texts which stand in the place of trainsets.
@@ -192,7 +187,11 @@ impl StoredScenery {
                 at,
                 message: fault.message.clone(),
                 phrase,
-                included_from: fault.way.iter().filter_map(|at| self.places.location(*at)).collect(),
+                included_from: fault
+                    .way
+                    .iter()
+                    .filter_map(|at| self.places.location(*at))
+                    .collect(),
                 count: fault.count.max(1),
             });
         }
@@ -212,7 +211,9 @@ impl StoredScenery {
                 .collect();
             for batch in batches {
                 for mut entry in batch.ok_or(DAMAGED)? {
-                    while let Some(((first, after), new)) = changed.next_if(|((first, _), _)| *first <= number) {
+                    while let Some(((first, after), new)) =
+                        changed.next_if(|((first, _), _)| *first <= number)
+                    {
                         left_out = *first..*after;
                         for new in new {
                             give(Entry {

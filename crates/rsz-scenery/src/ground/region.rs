@@ -6,8 +6,8 @@
 //! those of its 16 cells of 250 m, opaque ones, translucent ones and lines.
 
 use super::{
-    Bytes, GroundError, GroundLines, GroundShape, GroundShapes, GroundSquare, MAGIC, SQUARES, material, range,
-    rgb,
+    Bytes, GroundError, GroundLines, GroundShape, GroundShapes, GroundSquare, MAGIC, SQUARES, material,
+    range, rgb,
 };
 use crate::geometry::{LineLook, Surface, Vertex, WIDEST_LINE};
 use crate::sources::{LargeFile, LargeFiles};
@@ -148,7 +148,9 @@ fn read_shape(bytes: &mut Bytes<'_>) -> Option<Option<GroundShape>> {
     if !visible {
         return Some(None);
     }
-    let vertices = content.chunks_exact(size).filter_map(|vertex| read_vertex(vertex));
+    let vertices = content
+        .chunks_exact(size)
+        .filter_map(|vertex| read_vertex(vertex));
     Some(Some(GroundShape {
         surface: Surface {
             material,
@@ -187,7 +189,9 @@ fn read_lines(bytes: &mut Bytes<'_>) -> Option<Option<GroundLines>> {
     if !visible {
         return Some(None);
     }
-    let points = content.chunks_exact(VERTEX).filter_map(|point| Bytes(point).f32s());
+    let points = content
+        .chunks_exact(VERTEX)
+        .filter_map(|point| Bytes(point).f32s());
     Some(Some(GroundLines {
         look: LineLook {
             colour: rgb(diffuse),

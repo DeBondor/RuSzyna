@@ -214,7 +214,8 @@ impl Manifest {
             let plain = !given.is_empty() && !given.starts_with('.') && !given.contains(['/', '\\', ':']);
             let file = if plain { given } else { USUAL_PATCHES };
             if !plain {
-                let message = format!("\"patches_file\" isn't a plain name of a file, {USUAL_PATCHES} is read");
+                let message =
+                    format!("\"patches_file\" isn't a plain name of a file, {USUAL_PATCHES} is read");
                 teller.warn(name.line, message);
             }
             match files.open(&format!("{folder}{file}")) {
@@ -361,11 +362,16 @@ fn read_grass(entry: &Node, teller: &Teller<'_>) -> GrassKind {
         }
     }
     let reach = entry.number_of("reach", teller);
-    kind.reach = reach.map(|reach| reach.min(1000.0) as f32).filter(|reach| *reach > 0.0);
+    kind.reach = reach
+        .map(|reach| reach.min(1000.0) as f32)
+        .filter(|reach| *reach > 0.0);
     if let Some(name) = entry.get("archetype") {
         let known = name.text().and_then(Plant::from_name);
         if known.is_none() {
-            teller.warn(name.line, "unknown shape of a plant, a blade of grass is taken".to_owned());
+            teller.warn(
+                name.line,
+                "unknown shape of a plant, a blade of grass is taken".to_owned(),
+            );
         }
         kind.plant = known.unwrap_or_default();
     }
@@ -421,9 +427,16 @@ grass:
         let diagnostics = Diagnostics::default();
         let manifest = Manifest::read(&files, "terrain/t/", &diagnostics);
         let faults = diagnostics.list();
-        assert!(faults.iter().all(|fault| fault.severity == rsz_text::Severity::Info));
+        assert!(
+            faults
+                .iter()
+                .all(|fault| fault.severity == rsz_text::Severity::Info)
+        );
         assert_eq!(faults.len(), 1);
-        assert_eq!((manifest.spacing, manifest.water_material.as_str()), (1.0, "lake"));
+        assert_eq!(
+            (manifest.spacing, manifest.water_material.as_str()),
+            (1.0, "lake")
+        );
         assert_eq!(manifest.layers.len(), 2);
         assert_eq!(
             manifest.layers[1],
@@ -436,8 +449,12 @@ grass:
         assert_eq!((manifest.water.len(), manifest.water[0].level), (1, 4.5));
         let names: Vec<_> = manifest.patches.iter().map(|patch| patch.name.as_str()).collect();
         assert_eq!(names, ["yard", "painted", "lane", "old"]);
-        let [yard, painted, lane, old] = manifest.patches.as_slice() else { panic!() };
-        assert!(matches!(&yard.ground, PatchGround::Own { columns: 3, rows: 2, heights, .. } if heights.len() == 6));
+        let [yard, painted, lane, old] = manifest.patches.as_slice() else {
+            panic!()
+        };
+        assert!(
+            matches!(&yard.ground, PatchGround::Own { columns: 3, rows: 2, heights, .. } if heights.len() == 6)
+        );
         let expected = PatchGround::Painted {
             feather: 2.0,
             noise: 0.0,
@@ -445,13 +462,21 @@ grass:
         };
         assert_eq!((&painted.ground, painted.grass), (&expected, PatchGrass::Taken));
         assert_eq!(lane.ground, PatchGround::Follows { spacing: 1.0 });
-        assert_eq!((lane.material.as_deref(), lane.grass), (Some("asphalt"), PatchGrass::Kind(3)));
+        assert_eq!(
+            (lane.material.as_deref(), lane.grass),
+            (Some("asphalt"), PatchGrass::Kind(3))
+        );
         assert_eq!((old.material.as_deref(), old.outline.len()), (None, 3));
-        let [track] = manifest.corridors.as_slice() else { panic!() };
+        let [track] = manifest.corridors.as_slice() else {
+            panic!()
+        };
         assert_eq!((track.slope, track.reach, track.open_end), (2.0, 60.0, true));
         assert_eq!((track.natural.scale, track.natural.soften), (0.5, 0.0));
         let rye = &manifest.grass[0];
-        assert_eq!((rye.plant, rye.base, rye.awns), (Plant::Awned, [1.0, 0.5, 0.0], 0.5));
+        assert_eq!(
+            (rye.plant, rye.base, rye.awns),
+            (Plant::Awned, [1.0, 0.5, 0.0], 0.5)
+        );
         assert_eq!((rye.reach, rye.width), (Some(1000.0), 0.02));
     }
 

@@ -126,7 +126,8 @@ fn hash_of_names(names: &[String]) -> u64 {
 impl Files for NotedFiles<'_> {
     fn open(&self, path: &str) -> io::Result<FileBytes> {
         let opened = self.0.open(path);
-        self.1.note(path, opened.as_ref().ok().map(|bytes| hash(bytes.as_slice())));
+        self.1
+            .note(path, opened.as_ref().ok().map(|bytes| hash(bytes.as_slice())));
         opened
     }
 }

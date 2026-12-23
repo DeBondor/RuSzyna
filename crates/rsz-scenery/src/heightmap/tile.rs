@@ -85,7 +85,11 @@ impl TileHoles {
             first.min(last)..=((to as f64 * ratio - 1e-9).ceil() as usize).min(last)
         };
         range(from.1, to.1).all(|z| {
-            range(from.0, to.0).all(|x| self.mask.get(z * self.side + x).is_some_and(|sample| *sample >= 128))
+            range(from.0, to.0).all(|x| {
+                self.mask
+                    .get(z * self.side + x)
+                    .is_some_and(|sample| *sample >= 128)
+            })
         })
     }
 }
@@ -180,9 +184,9 @@ impl Tile {
     /// The lowest and the highest height.
     pub fn range(&self) -> (f32, f32) {
         let bounds = (f32::INFINITY, f32::NEG_INFINITY);
-        self.heights
-            .iter()
-            .fold(bounds, |(low, high), height| (low.min(*height), high.max(*height)))
+        self.heights.iter().fold(bounds, |(low, high), height| {
+            (low.min(*height), high.max(*height))
+        })
     }
 
     /// The triangles of the ground in the box (x, z), at the finest level, facing up. The cells which are cut out as a whole
@@ -249,7 +253,11 @@ mod tests {
             assert!((height(middle.x, middle.z).unwrap() - middle.y).abs() < 1e-9);
         }
         assert_eq!(tile.triangles(DVec2::splat(-1e9), DVec2::splat(1e9)).len(), 5000);
-        assert_eq!(tile.triangles(DVec2::new(251.0, -249.0), DVec2::new(252.0, -248.0)).len(), 2);
+        assert_eq!(
+            tile.triangles(DVec2::new(251.0, -249.0), DVec2::new(252.0, -248.0))
+                .len(),
+            2
+        );
         assert_eq!(tile.triangles(DVec2::splat(600.0), DVec2::splat(700.0)).len(), 0);
     }
 
@@ -268,7 +276,10 @@ mod tests {
         assert_eq!(tile.height(DVec2::new(120.4, 105.0)), None);
         assert_eq!(tile.height(DVec2::new(120.6, 105.0)), Some(1.0));
         assert!(tile.is_cut((20, 20), (24, 22)) && !tile.is_cut((20, 20), (24, 23)));
-        assert_eq!(tile.triangles(DVec2::ZERO, DVec2::splat(TILE)).len(), 5000 - 2 * 4 * 2);
+        assert_eq!(
+            tile.triangles(DVec2::ZERO, DVec2::splat(TILE)).len(),
+            5000 - 2 * 4 * 2
+        );
     }
 
     #[test]

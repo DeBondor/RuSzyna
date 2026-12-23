@@ -14,8 +14,8 @@ use rayon::prelude::*;
 use rsz_text::{Case, Diagnostics, FileBytes, Files, Location, NoFiles, Reader, Rest};
 
 use crate::Node;
-use crate::ground::{GroundShapes, Region, read_square};
 use crate::geometry::{Chunks, Collector, Lines, Primitive, Triangles};
+use crate::ground::{GroundShapes, Region, read_square};
 use crate::input::{Input, shown};
 use crate::place::Place;
 use crate::sources::{LargeFile, read_rest};
@@ -163,9 +163,9 @@ impl Terrain {
         let mut squares = squares.iter().peekable();
         while squares.peek().is_some() {
             let (mut size, mut contents) = (0, Vec::new());
-            while let Some(square) = squares.next_if(|square| {
-                contents.is_empty() || size + u64::from(square.size()) <= AT_ONCE
-            }) {
+            while let Some(square) =
+                squares.next_if(|square| contents.is_empty() || size + u64::from(square.size()) <= AT_ONCE)
+            {
                 size += u64::from(square.size());
                 contents.push(region.read_bytes(square)?);
             }
@@ -182,11 +182,7 @@ impl Terrain {
 
     /// Gives the shapes to the threads which the text of a package goes on with, if there are many. Tells how much of the text
     /// that is, and how far it was looked through: there is no use in asking again before that place.
-    pub fn take_stretch(
-        &mut self,
-        mut rest: Rest,
-        wish: &Wish,
-    ) -> (usize, usize) {
+    pub fn take_stretch(&mut self, mut rest: Rest, wish: &Wish) -> (usize, usize) {
         if rest.bytes.len() < LARGE {
             return (0, rest.bytes.len());
         }
@@ -621,7 +617,10 @@ mod tests {
         let (pieces, rest) = parts(&format!("{many}origin 1 2 3\n{NODE}"));
         let rest = rest.unwrap();
         assert_eq!(pieces.len(), 2);
-        assert_eq!(rest.lines().position(|line| line.starts_with("origin")), Some(count));
+        assert_eq!(
+            rest.lines().position(|line| line.starts_with("origin")),
+            Some(count)
+        );
         // a small file with something else in it is left whole
         let (pieces, rest) = parts("origin 1 2 3 node\n");
         assert_eq!((pieces.len(), rest.as_deref()), (0, Some("origin 1 2 3 node\n")));
@@ -638,6 +637,9 @@ mod tests {
         let count = 3 * PIECE / old.len();
         let (pieces, rest) = parts(&old.repeat(count));
         assert_eq!(rest, None);
-        assert_eq!(pieces.iter().map(|(_, length)| length).sum::<usize>(), count * old.len());
+        assert_eq!(
+            pieces.iter().map(|(_, length)| length).sum::<usize>(),
+            count * old.len()
+        );
     }
 }

@@ -7,7 +7,8 @@ use rsz_scenery::ground::{GroundError, GroundShapes, Region, TerrainFile};
 use rsz_scenery::{BinaryGround, Item, Options, Scenery, Sources};
 use rsz_text::{Diagnostics, MemoryFiles, Severity};
 
-const TRIANGLES: &str = "node -1 0 none triangles sand 0 0 0 0 1 0 0 0 end 0 0 1 0 1 0 0 1 end 1 0 0 0 1 0 1 0 endtri ";
+const TRIANGLES: &str =
+    "node -1 0 none triangles sand 0 0 0 0 1 0 0 0 end 0 0 1 0 1 0 0 1 end 1 0 0 0 1 0 1 0 endtri ";
 const UP: [f32; 3] = [0.0, 1.0, 0.0];
 
 /// Writes numbers as the original does.
@@ -71,7 +72,9 @@ impl Bytes {
 fn region() -> Vec<u8> {
     let mut square = Bytes::default();
     square.area().u32(2);
-    square.shape("textures/Grass", true, false).shape("hidden", false, false);
+    square
+        .shape("textures/Grass", true, false)
+        .shape("hidden", false, false);
     for cell in 0..16 {
         square.area();
         if cell != 3 {
@@ -88,9 +91,7 @@ fn region() -> Vec<u8> {
     let mut file = Bytes::default();
     file.0.extend(b"EU07SBT2");
     // the square from 0 to 1000 to both sides
-    file.u32(1)
-        .u32(250 * 500 + 250)
-        .u32(square.0.len() as u32 + 8);
+    file.u32(1).u32(250 * 500 + 250).u32(square.0.len() as u32 + 8);
     file.0.extend(square.0);
     file.0
 }
@@ -164,7 +165,10 @@ fn a_region_file_has_its_shapes_by_squares() {
     let [grass, glass] = [&triangles[0], &triangles[1]];
     assert_eq!(grass.surface.material.as_deref(), Some("grass"));
     assert_eq!((grass.surface.range_min, grass.surface.range_max), (0.0, None));
-    assert_eq!((grass.surface.diffuse, grass.surface.ambient), ([0.8; 3], [0.2; 3]));
+    assert_eq!(
+        (grass.surface.diffuse, grass.surface.ambient),
+        ([0.8; 3], [0.2; 3])
+    );
     assert_eq!(grass.origin, DVec3::new(10.0, 0.0, -20.0));
     assert_eq!(glass.surface.material.as_deref(), Some("dir/glass@"));
     // what the shaders get with a vertex is passed over
@@ -213,7 +217,8 @@ fn a_damaged_region_file_is_refused() {
 
 #[test]
 fn a_region_file_stands_in_for_a_text_which_is_gone() {
-    let main = format!("terrain land.sbt endterrain include land_ter.scm end {TRIANGLES} FirstInit {TRIANGLES}");
+    let main =
+        format!("terrain land.sbt endterrain include land_ter.scm end {TRIANGLES} FirstInit {TRIANGLES}");
     let binary = region();
     let gone = files(&[("test.scn", main.as_bytes()), ("land.sbt", &binary)]);
     let there = files(&[
@@ -235,7 +240,10 @@ fn a_region_file_stands_in_for_a_text_which_is_gone() {
     let (scenery, _) = read(&gone, BinaryGround::WhereTextIsGone);
     let grass = &scenery.triangles[1];
     let place = grass.origin + Vec3::from(grass.vertices[2].position).as_dvec3();
-    assert_eq!((place, &*grass.at.file), (DVec3::new(11.0, 2.0, -20.0), "scenery/land.sbt"));
+    assert_eq!(
+        (place, &*grass.at.file),
+        (DVec3::new(11.0, 2.0, -20.0), "scenery/land.sbt")
+    );
 }
 
 #[test]
@@ -254,7 +262,10 @@ fn a_region_file_and_the_text_never_mix() {
     };
     let (found, faults) = of(&format!("{TRIANGLES} terrain land.sbt endterrain"));
     assert_eq!(found, "sand");
-    assert!(faults.contains("shapes were read from the text before it"), "{faults}");
+    assert!(
+        faults.contains("shapes were read from the text before it"),
+        "{faults}"
+    );
     // one which can't be used takes the others along, as long as nothing was passed over for them
     let (found, faults) = of(&format!("terrain land.sbt broken.sbt endterrain {TRIANGLES}"));
     assert_eq!(found, "sand");
@@ -286,21 +297,31 @@ fn a_terrain_file_stands_in_for_its_text() {
     assert_eq!(shapes.triangles[0].surface.range_max, Some(100.0));
     assert_eq!(shapes.triangles[0].origin, DVec3::new(500.0, 0.0, 500.0));
 
-    let of = |main: &str| read(&files(&[("test.scn", main.as_bytes()), ("a.btf", &binary)]), BinaryGround::Never);
+    let of = |main: &str| {
+        read(
+            &files(&[("test.scn", main.as_bytes()), ("a.btf", &binary)]),
+            BinaryGround::Never,
+        )
+    };
     let (scenery, faults) = of("terrain a.txtf endterrain");
     assert_eq!(faults, [""; 0]);
     assert_eq!(materials(&scenery), ["sand"]);
     // its text comes along
     assert_eq!(scenery.entries[0].item.kind(), "memcell");
     let (scenery, faults) = of("origin 1 0 0 terrain a.btf endterrain endorigin");
-    assert!(scenery.triangles.is_empty() && faults[0].contains("can't be moved"), "{faults:?}");
+    assert!(
+        scenery.triangles.is_empty() && faults[0].contains("can't be moved"),
+        "{faults:?}"
+    );
     let (_, faults) = of("terrain b.btf endterrain");
     assert!(faults[0].contains("b.txtf"), "{faults:?}");
 }
 
 #[test]
 fn faults_of_large_files_tell_the_whole_way() {
-    let mut land = TRIANGLES.replace(' ', "\n").repeat(5 * 1024 * 1024 / TRIANGLES.len());
+    let mut land = TRIANGLES
+        .replace(' ', "\n")
+        .repeat(5 * 1024 * 1024 / TRIANGLES.len());
     land += "node -1 0 none triangles grass 0 0 0 0 1 0 0 0 end 0 0 1 0 1 0 0 0 end 0 0 0 0 1 0 0 0 endtri\n";
     let main = files(&[
         ("test.scn", b"\ninclude map.scm end"),
@@ -313,8 +334,7 @@ fn faults_of_large_files_tell_the_whole_way() {
             ..Sources::whole(&main)
         };
         let diagnostics = Diagnostics::default();
-        let scenery =
-            Scenery::read_from(&sources, "test.scn", &Options::default(), &diagnostics).unwrap();
+        let scenery = Scenery::read_from(&sources, "test.scn", &Options::default(), &diagnostics).unwrap();
         assert_eq!(materials(&scenery).last(), Some(&"sand"));
         let faults = diagnostics.list();
         assert_eq!(faults.len(), 1, "{faults:?}");

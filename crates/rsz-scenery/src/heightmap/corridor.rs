@@ -103,7 +103,9 @@ impl Corridor {
     }
 
     fn widest(&self) -> f64 {
-        self.points.iter().fold(0.0, |widest: f64, point| widest.max(point.half_width))
+        self.points
+            .iter()
+            .fold(0.0, |widest: f64, point| widest.max(point.half_width))
     }
 }
 
@@ -253,7 +255,11 @@ impl<'c> CorridorShape<'c> {
         let mut beyond = slope_run(nearest.distance - nearest.half_width, rounding);
         // rounded off only away from the even ground, or a shallow cut would sink it
         let mut bend = rounding / slope * (beyond / rounding.max(1e-6)).clamp(0.0, 1.0);
-        let fade = if natural.is_any() { (beyond / 3.0).clamp(0.0, 1.0) } else { 0.0 };
+        let fade = if natural.is_any() {
+            (beyond / 3.0).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let noise = |scale, channel| natural_noise(point.x, point.y, scale, channel);
         if fade > 0.0 {
             let smooth = fade * fade * (3.0 - 2.0 * fade);
@@ -303,7 +309,10 @@ fn slope_run(out: f64, rounding: f64) -> f64 {
 pub fn carve(tile: &mut Tile, corridors: &[CorridorShape<'_>]) -> bool {
     let low = tile.key.corner();
     let high = low + DVec2::splat(TILE);
-    let near: Vec<_> = corridors.iter().filter(|shape| shape.reaches(low, high)).collect();
+    let near: Vec<_> = corridors
+        .iter()
+        .filter(|shape| shape.reaches(low, high))
+        .collect();
     if near.is_empty() {
         return false;
     }
@@ -476,7 +485,10 @@ mod tests {
         let road = corridor(&[(101.0, -50.0, 8.0, 4.0), (101.0, 300.0, 8.0, 4.0)]);
         let of = |corridors: &[&Corridor]| {
             let mut tile = tile.clone();
-            let shapes: Vec<_> = corridors.iter().map(|corridor| CorridorShape::new(corridor)).collect();
+            let shapes: Vec<_> = corridors
+                .iter()
+                .map(|corridor| CorridorShape::new(corridor))
+                .collect();
             assert!(carve(&mut tile, &shapes));
             tile
         };
@@ -487,7 +499,10 @@ mod tests {
         // on both of them the one whose axis is nearer counts
         assert_eq!(height(100.0, 100.0), 13.0);
         assert_eq!(height(20.0, 200.0), 10.0);
-        assert!(!carve(&mut tile, &[CorridorShape::new(&corridor(&[(5000.0, 0.0, 1.0, 1.0); 2]))]));
+        assert!(!carve(
+            &mut tile,
+            &[CorridorShape::new(&corridor(&[(5000.0, 0.0, 1.0, 1.0); 2]))]
+        ));
         // what was touched up by hand stays on top
         tile.base = tile.heights.clone();
         tile.adjust = vec![0.5; tile.heights.len()];

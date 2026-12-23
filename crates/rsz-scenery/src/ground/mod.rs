@@ -118,9 +118,7 @@ pub struct GroundShapes {
 
 /// The name of a material as the texts have it.
 fn material(name: &[u8]) -> Option<Name> {
-    let name = String::from_utf8_lossy(name)
-        .replace('\\', "/")
-        .to_lowercase();
+    let name = String::from_utf8_lossy(name).replace('\\', "/").to_lowercase();
     let name = name.strip_prefix(TEXTURES).unwrap_or(&name);
     (!name.is_empty() && name != "none").then(|| name.into())
 }

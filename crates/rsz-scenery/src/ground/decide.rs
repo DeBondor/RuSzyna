@@ -84,7 +84,10 @@ mod tests {
             terrain_files: true,
             ..FIRST
         }));
-        assert!(ignored(Known { in_use: true, ..FIRST }));
+        assert!(ignored(Known {
+            in_use: true,
+            ..FIRST
+        }));
         assert!(ignored(Known { read: true, ..FIRST }));
         let mut broken = Known {
             usable: false,

@@ -93,9 +93,7 @@ impl Pack {
             return Err(PackError::Layout);
         }
         let damaged = || PackError::Damaged("the index");
-        let index = file
-            .read_at(index, TILES * INDEX_ENTRY)
-            .map_err(|_| damaged())?;
+        let index = file.read_at(index, TILES * INDEX_ENTRY).map_err(|_| damaged())?;
         let mut index = Bytes(&index);
         let mut tiles = Vec::with_capacity(TILES);
         for _ in 0..TILES {
@@ -324,7 +322,11 @@ const CRC: [u32; 256] = {
         let mut value = index as u32;
         let mut bit = 0;
         while bit < 8 {
-            value = if value & 1 == 1 { 0xEDB8_8320 ^ (value >> 1) } else { value >> 1 };
+            value = if value & 1 == 1 {
+                0xEDB8_8320 ^ (value >> 1)
+            } else {
+                value >> 1
+            };
             bit += 1;
         }
         table[index] = value;
@@ -458,7 +460,9 @@ pub(super) mod tests {
         let side = 6;
         full.paint = Some(TilePaint {
             side,
-            weights: (0..72).map(|index| if index < 36 { index } else { 255 - (index - 36) }).collect(),
+            weights: (0..72)
+                .map(|index| if index < 36 { index } else { 255 - (index - 36) })
+                .collect(),
         });
         full.holes = Some(TileHoles {
             side: 3,

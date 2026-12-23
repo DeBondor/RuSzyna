@@ -139,8 +139,14 @@ mod tests {
         let night = around(0.1, 0.0, 2, 0.0);
         let evening = around(0.1, 0.0, 22, 0.0);
         let lit = |number, around| LampState::from_number(number).is_lit(around);
-        assert_eq!([lit(3.0, day), lit(3.0, night), lit(3.0, evening)], [false, true, true]);
-        assert_eq!([lit(4.0, day), lit(4.0, night), lit(4.0, evening)], [false, false, true]);
+        assert_eq!(
+            [lit(3.0, day), lit(3.0, night), lit(3.0, evening)],
+            [false, true, true]
+        );
+        assert_eq!(
+            [lit(4.0, day), lit(4.0, night), lit(4.0, evening)],
+            [false, false, true]
+        );
         // rain makes it dark earlier
         assert!(!lit(3.0, around(0.6, 1.0, 12, 0.0)) && lit(3.0, around(0.6, 1.5, 12, 0.0)));
         let at = |number, seconds| lit(number, around(1.0, 0.0, 12, seconds));

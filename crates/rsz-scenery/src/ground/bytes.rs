@@ -77,7 +77,10 @@ mod tests {
     fn nothing_is_read_past_the_end() {
         let mut bytes = Bytes(b"ab\0\x01\x02\x03");
         assert_eq!(bytes.text(), Some(&b"ab"[..]));
-        assert_eq!((bytes.u16(), bytes.u16(), bytes.u8()), (Some(0x201), None, Some(3)));
+        assert_eq!(
+            (bytes.u16(), bytes.u16(), bytes.u8()),
+            (Some(0x201), None, Some(3))
+        );
         assert_eq!((bytes.u8(), bytes.text(), bytes.take(1)), (None, None, None));
     }
 }

@@ -37,7 +37,11 @@ pub enum WeatherEntry {
     /// What falls, and how hard, 0 to 1.
     Precipitation { kind: String, intensity: Option<f32> },
     /// The wind at the ground.
-    Wind { from: f32, speed: f32, gusts: Option<f32> },
+    Wind {
+        from: f32,
+        speed: f32,
+        gusts: Option<f32>,
+    },
     /// The wind at the height of the clouds.
     CloudWind { from: f32, speed: f32 },
     /// The same all day.
@@ -88,7 +92,11 @@ impl Words<'_> {
     }
 
     fn number(&mut self) -> Option<f32> {
-        let number = self.peek()?.parse::<f32>().ok().filter(|number| number.is_finite())?;
+        let number = self
+            .peek()?
+            .parse::<f32>()
+            .ok()
+            .filter(|number| number.is_finite())?;
         self.next += 1;
         Some(number)
     }
@@ -237,14 +245,23 @@ mod tests {
             }
         );
         let (entries, _) = read(&["climate", "storm", "clear"]);
-        assert_eq!(entries, [WeatherEntry::Climate(Some("storm".into())), WeatherEntry::NoClouds]);
+        assert_eq!(
+            entries,
+            [
+                WeatherEntry::Climate(Some("storm".into())),
+                WeatherEntry::NoClouds
+            ]
+        );
     }
 
     #[test]
     fn what_means_nothing_is_told() {
         let (entries, faults) = read(&["rainy", "visibility", "far", "haze", "5"]);
         assert_eq!(entries, [WeatherEntry::Haze(5.0)]);
-        let found: Vec<_> = faults.iter().map(|fault| (fault.word, fault.found.as_str())).collect();
+        let found: Vec<_> = faults
+            .iter()
+            .map(|fault| (fault.word, fault.found.as_str()))
+            .collect();
         assert_eq!(found, [(0, "rainy"), (1, "visibility"), (2, "far")]);
     }
 }

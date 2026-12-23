@@ -71,7 +71,11 @@ impl Heightmap {
         tiles.sort_unstable();
         if tiles.is_empty() {
             let at = Location::new(folder.as_str(), 0);
-            diagnostics.report(Severity::Warning, at, "there is no ground in the folder of the terrain");
+            diagnostics.report(
+                Severity::Warning,
+                at,
+                "there is no ground in the folder of the terrain",
+            );
         }
         Self {
             name: name.to_owned(),

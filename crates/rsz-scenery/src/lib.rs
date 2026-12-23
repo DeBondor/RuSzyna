@@ -64,8 +64,8 @@ pub mod world;
 pub use condition::{Comparison, Condition, Operator, Pass};
 pub use event::{Action, Animation, CellValues, Child, Command, DisconnectorState, Event, Parts};
 pub use geometry::{CELL, LineLook, Lines, MOST_VERTICES, Surface, Triangles, Vertex};
-pub use header::{Georeference, Header, Link, Mark, read_header};
 pub use ground::BinaryGround;
+pub use header::{Georeference, Header, Link, Mark, read_header};
 pub use includes::Includes;
 pub use index::{FileText, IndexError, ScenarioIndex, SceneryStatement, SceneryTrainset};
 pub use lamp::{LampState, MODEL_LIGHTS, Surroundings as LampSurroundings, USUAL_DARKNESS};
@@ -80,8 +80,8 @@ pub use sources::{LargeFile, LargeFiles, Sources};
 pub use track::*;
 pub use track_attributes::*;
 pub use traction::*;
-pub use weather::{WeatherEntry, WeatherFault, weather_entries};
 pub use vehicle::{Assignment, Load, OwnTrack, PERMANENT_COUPLING, Trainset, Vehicle};
+pub use weather::{WeatherEntry, WeatherFault, weather_entries};
 
 /// A name out of a scenery. The same name is shared by those who use it.
 pub type Name = Arc<str>;

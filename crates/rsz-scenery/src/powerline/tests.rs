@@ -13,7 +13,8 @@ const LINE: &str = "node 1000 0 Wire powerline conductor AsXSn4x70 diameter 31.2
 const POLE: &str = "node 1000 0 S1 powerpole 12.5 7.25 -40 90 family spun code E12/10 depth 2 fitting clamp ABC-bracket \
     lamp W1-150/5 SGS102-150 90 lamp W1-150/5 SET-0-15 180 tilt 10 roll -3 turn 4 material elektryczne/slup_beton lean 0.75 -0.25 \
     lights 3.5 endpowerpole ";
-const WIRE: &str = "conductor x diameter 1 mass 1 cores 1 section 1 modulus 1 expansion 1 stress 1 temperature 0 ";
+const WIRE: &str =
+    "conductor x diameter 1 mass 1 cores 1 section 1 modulus 1 expansion 1 stress 1 temperature 0 ";
 
 fn items(text: &str) -> Vec<Item> {
     let mut files = MemoryFiles::default();
@@ -28,7 +29,9 @@ fn line(text: &str) -> PowerLine {
 
 #[test]
 fn a_line_is_read_in_the_units_of_the_simulator() {
-    let items = items(&format!("origin 1000 0 -2000 rotate 0 90 0 {LINE} endorigin {POLE}"));
+    let items = items(&format!(
+        "origin 1000 0 -2000 rotate 0 90 0 {LINE} endorigin {POLE}"
+    ));
     let line = PowerLine::of(&items[0]).unwrap().unwrap();
     let wire = &line.conductor;
     assert_eq!((wire.code.as_str(), wire.cores, wire.load), ("AsXSn4x70", 4, 1.0));
@@ -42,8 +45,13 @@ fn a_line_is_read_in_the_units_of_the_simulator() {
     ] {
         assert!((value / expected - 1.0).abs() < 1e-12, "{value}");
     }
-    assert_eq!((line.colour, line.node.name.as_deref()), ([30, 30, 255], Some("wire")));
-    let [first, second, third] = line.points.as_slice() else { panic!() };
+    assert_eq!(
+        (line.colour, line.node.name.as_deref()),
+        ([30, 30, 255], Some("wire"))
+    );
+    let [first, second, third] = line.points.as_slice() else {
+        panic!()
+    };
     // moved, but not turned
     assert_eq!(first.position, DVec3::new(1010.0, 8.5, -2004.25));
     assert_eq!((first.pole.as_deref(), first.anchor), (Some("s1"), false));
@@ -58,9 +66,15 @@ fn a_pole_is_read() {
     let pole = PowerPole::of(&items[0]).unwrap().unwrap();
     assert_eq!(pole.position, DVec3::new(-487.5, 7.25, 260.0));
     assert_eq!((pole.yaw, pole.lean), (90.0, DVec2::new(0.75, -0.25)));
-    assert_eq!((pole.family, pole.code.as_str(), pole.depth), (PoleFamily::Spun, "E12/10", Some(2.0)));
+    assert_eq!(
+        (pole.family, pole.code.as_str(), pole.depth),
+        (PoleFamily::Spun, "E12/10", Some(2.0))
+    );
     assert_eq!(pole.fitting, Some(Fitting::Clamp("ABC-bracket".into())));
-    assert_eq!((pole.material.as_deref(), pole.lights), (Some("elektryczne/slup_beton"), 3.5));
+    assert_eq!(
+        (pole.material.as_deref(), pole.lights),
+        (Some("elektryczne/slup_beton"), 3.5)
+    );
     assert_eq!((pole.lamps[0].heading, pole.lamps[0].tilt), (90.0, None));
     let lamp = &pole.lamps[1];
     assert_eq!((lamp.tilt, lamp.roll, lamp.turn), (Some(10.0), -3.0, 4.0));
@@ -74,14 +88,26 @@ fn broken_ones_say_why() {
     };
     for (text, reason) in [
         (format!("{WIRE} point 0 0 0"), "two points"),
-        ("conductor x diameter 1 mass 1 cores 1 point 0 0 0 point 1 0 0".into(), "incomplete"),
-        (WIRE.replace("cores 1", "cores 2.5") + "point 0 0 0 point 1 0 0", "whole number"),
+        (
+            "conductor x diameter 1 mass 1 cores 1 point 0 0 0 point 1 0 0".into(),
+            "incomplete",
+        ),
+        (
+            WIRE.replace("cores 1", "cores 2.5") + "point 0 0 0 point 1 0 0",
+            "whole number",
+        ),
         (WIRE.replace("mass 1", "mass q"), "isn't a number"),
-        ("point 0 0 0 point 10 0 0".into(), "conductor of the power line is missing"),
+        (
+            "point 0 0 0 point 10 0 0".into(),
+            "conductor of the power line is missing",
+        ),
         (format!("{WIRE} tower 3"), "\"tower\""),
         (format!("{WIRE} point 0 x 0"), "isn't a number"),
         (format!("{WIRE} point 1 2"), "the place of a point"),
-        (format!("{WIRE} point 0 0 0 point 1 0 0 pole"), "the pole of a point"),
+        (
+            format!("{WIRE} point 0 0 0 point 1 0 0 pole"),
+            "the pole of a point",
+        ),
         (format!("{WIRE} point 0 0 0 point 1 0 0 colour 1 2"), "a colour"),
         ("conductor".into(), "the code of the conductor"),
     ] {
@@ -151,7 +177,10 @@ fn a_catenary_goes_from_support_to_support() {
         (10.0, f64::INFINITY, 1.0),
         (1e6, 0.0, 1.0),
     ] {
-        assert!(span_curve(broken.0, broken.1, broken.2, 9).is_empty(), "{broken:?}");
+        assert!(
+            span_curve(broken.0, broken.1, broken.2, 9).is_empty(),
+            "{broken:?}"
+        );
     }
 }
 

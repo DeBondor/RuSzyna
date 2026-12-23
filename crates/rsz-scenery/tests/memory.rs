@@ -87,7 +87,9 @@ fn shapes_given_away() {
 #[ignore = "needs a MaSzyna installation"]
 fn with_a_cache() {
     let Some(files) = files() else { return };
-    let game = std::env::var_os("RSZ_MASZYNA_DIR").map(PathBuf::from).expect("it is there");
+    let game = std::env::var_os("RSZ_MASZYNA_DIR")
+        .map(PathBuf::from)
+        .expect("it is there");
     let temporary = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a folder can be made");
     let folder = UserDir::open(temporary.path(), &[&game]).expect("the folder is one of ours");
     let cache = Cache::new(&folder, &files);
@@ -106,13 +108,25 @@ fn with_a_cache() {
             });
         }
         assert_eq!(faults[0], faults[1]);
-        let size: u64 = folder.list("").expect("it can be listed").iter().map(|file| file.size).sum();
-        println!("{name}: {:?}, the cache has {:.0} MB", faults[0], mb(size as usize));
+        let size: u64 = folder
+            .list("")
+            .expect("it can be listed")
+            .iter()
+            .map(|file| file.size)
+            .sum();
+        println!(
+            "{name}: {:?}, the cache has {:.0} MB",
+            faults[0],
+            mb(size as usize)
+        );
         measure(&name, "2 km around a place, from the cache", |_| {
             let stored = cache.open(&sources, &name, &options).expect("it is up to date");
             let squares: Vec<_> = stored.squares().collect();
             // where there is most to see
-            let (square, _) = squares.iter().max_by_key(|(_, size)| *size).expect("there is ground");
+            let (square, _) = squares
+                .iter()
+                .max_by_key(|(_, size)| *size)
+                .expect("there is ground");
             let place = DVec3::new(f64::from(square.0) + 0.5, 0.0, f64::from(square.1) + 0.5) * CELL;
             let near = squares_near(place, 2000.0);
             let shapes: Vec<_> = near
@@ -131,7 +145,8 @@ fn everything_kept() {
     let Some(files) = files() else { return };
     for name in names() {
         measure(&name, "everything kept", |diagnostics| {
-            Scenery::read_from(&Sources::of_vfs(&files), &name, &Options::default(), diagnostics).expect("the scenery is there")
+            Scenery::read_from(&Sources::of_vfs(&files), &name, &Options::default(), diagnostics)
+                .expect("the scenery is there")
         });
     }
 }

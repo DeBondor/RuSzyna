@@ -37,7 +37,10 @@ fn every_installed_terrain() {
         let tiles: Vec<_> = map
             .tiles()
             .par_iter()
-            .map(|key| map.read(*key).unwrap_or_else(|error| panic!("{name} {key:?}: {error}")))
+            .map(|key| {
+                map.read(*key)
+                    .unwrap_or_else(|error| panic!("{name} {key:?}: {error}"))
+            })
             .collect();
         let read = start.elapsed().as_secs_f64();
         let start = Instant::now();
@@ -47,11 +50,18 @@ fn every_installed_terrain() {
         };
         let (finest, coarse) = (of_stride(1), of_stride(8));
         let drawn = start.elapsed().as_secs_f64();
-        let count = |pick: &dyn Fn(&rsz_scenery::heightmap::Tile) -> bool| tiles.iter().filter(|tile| pick(tile)).count();
+        let count = |pick: &dyn Fn(&rsz_scenery::heightmap::Tile) -> bool| {
+            tiles.iter().filter(|tile| pick(tile)).count()
+        };
         println!(
             "{name}: {} squares of {} packs, opened in {opened:.3} s, read in {read:.2} s; {} painted, {} with holes, {} with grass; {finest} triangles at the finest level, {coarse} at every 8th point, both in {drawn:.2} s",
             tiles.len(),
-            files.files_in(&format!("terrain/{name}")).into_iter().flatten().count() - 1,
+            files
+                .files_in(&format!("terrain/{name}"))
+                .into_iter()
+                .flatten()
+                .count()
+                - 1,
             count(&|tile| tile.paint.is_some()),
             count(&|tile| tile.holes.is_some()),
             count(&|tile| tile.grass.is_some()),
@@ -67,19 +77,26 @@ fn every_installed_terrain() {
                 let plane = paint.side * paint.side;
                 for sample in (0..plane).step_by(97) {
                     let weights = tile.layers.iter().enumerate();
-                    let sum: u32 = weights.map(|(slot, _)| u32::from(paint.weights[slot * plane + sample])).sum();
+                    let sum: u32 = weights
+                        .map(|(slot, _)| u32::from(paint.weights[slot * plane + sample]))
+                        .sum();
                     assert_eq!(sum, 255);
                 }
             }
             let edge = tile.key.corner() + DVec2::new(250.0, 125.0);
-            let (own, other) = (tile.height_of_grid(edge), map.height(edge + DVec2::new(1e-9, 0.0)));
+            let (own, other) = (
+                tile.height_of_grid(edge),
+                map.height(edge + DVec2::new(1e-9, 0.0)),
+            );
             if let Some(other) = other {
                 shared += 1;
                 apart = apart.max((own - other).abs());
                 wide += usize::from((own - other).abs() > 0.02);
             }
         }
-        println!("  {shared} pairs of neighbours, their heights at the middle of the edge at most {apart:.3} m apart, more than 2 cm in {wide} pairs");
+        println!(
+            "  {shared} pairs of neighbours, their heights at the middle of the edge at most {apart:.3} m apart, more than 2 cm in {wide} pairs"
+        );
         // somebody walks through it
         let start = Instant::now();
         let first = map.tiles()[map.tiles().len() / 2].corner();

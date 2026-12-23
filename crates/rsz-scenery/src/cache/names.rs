@@ -98,7 +98,12 @@ impl<const N: usize> Names for [Option<Name>; N] {
 impl Names for Vehicle {
     fn share(&mut self, shared: &mut Shared) {
         self.node.share(shared);
-        for name in [&mut self.folder, &mut self.definition, &mut self.driver, &mut self.at.0] {
+        for name in [
+            &mut self.folder,
+            &mut self.definition,
+            &mut self.driver,
+            &mut self.at.0,
+        ] {
             name.share(shared);
         }
         for name in [&mut self.skin, &mut self.parameters, &mut self.destination] {
@@ -175,7 +180,10 @@ impl Shared {
                 kind.share(self);
                 node.share(self);
             }
-            Item::CatenarySkin(name) | Item::Lua(name) | Item::BinaryTerrain(name) | Item::HeightMap(name) => {
+            Item::CatenarySkin(name)
+            | Item::Lua(name)
+            | Item::BinaryTerrain(name)
+            | Item::HeightMap(name) => {
                 name.share(self);
             }
             Item::Sky(_)

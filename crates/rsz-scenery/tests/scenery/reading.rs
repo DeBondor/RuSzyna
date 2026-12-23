@@ -27,9 +27,15 @@ fn first_init_comes_once() {
 #[test]
 fn an_entry_knows_the_whole_way_to_it() {
     let files = [
-        ("test.scn", "include a.scm end\ninclude lamp.inc x end\n\n terrain t.txtf endterrain"),
+        (
+            "test.scn",
+            "include a.scm end\ninclude lamp.inc x end\n\n terrain t.txtf endterrain",
+        ),
         ("a.scm", "\ninclude lamp.inc y end include lamp.inc z end"),
-        ("lamp.inc", "node -1 0 (p1) memcell 0 0 0 x 0 0 none endmemcell node -1 0 (p1)2 memcell 0 0 0 x 0 0 none endmemcell"),
+        (
+            "lamp.inc",
+            "node -1 0 (p1) memcell 0 0 0 x 0 0 none endmemcell node -1 0 (p1)2 memcell 0 0 0 x 0 0 none endmemcell",
+        ),
         ("t.txtf", CELL),
     ];
     let (scenery, _) = read_files(&files, &Options::default());
@@ -104,8 +110,14 @@ fn settings_of_the_world() {
         Item::Config(words(&["joinduplicatedevents", "Yes"]))
     );
     let (item_with_fault, faults) = faulty("config execonexit format.exe friction 0.5 endconfig");
-    assert_eq!(item_with_fault, Item::Config(words(&["execonexit", "format.exe", "friction", "0.5"])));
-    assert!(says(&faults, "a scenery may not set \"execonexit\""), "{faults:?}");
+    assert_eq!(
+        item_with_fault,
+        Item::Config(words(&["execonexit", "format.exe", "friction", "0.5"]))
+    );
+    assert!(
+        says(&faults, "a scenery may not set \"execonexit\""),
+        "{faults:?}"
+    );
     assert_eq!(
         item("weather rain 2 endweather"),
         Item::Weather(words(&["rain", "2"]))

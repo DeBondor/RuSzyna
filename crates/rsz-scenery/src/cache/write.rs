@@ -153,7 +153,12 @@ impl<'v> Writer<'v> {
                 triangles.vertices.len(),
                 &triangles.at,
             ),
-            Shape::Lines(lines) => (self.look(&lines.look), lines.origin, lines.points.len(), &lines.at),
+            Shape::Lines(lines) => (
+                self.look(&lines.look),
+                lines.origin,
+                lines.points.len(),
+                &lines.at,
+            ),
         };
         let chunk = Chunk {
             look,
@@ -205,7 +210,11 @@ impl<'v> Writer<'v> {
                 at: self.numbers.line(&fault.at),
                 message: fault.message,
                 phrase: fault.phrase.map(plain_phrase),
-                way: fault.included_from.iter().map(|at| self.numbers.line(at)).collect(),
+                way: fault
+                    .included_from
+                    .iter()
+                    .map(|at| self.numbers.line(at))
+                    .collect(),
                 count: fault.count,
             });
         }
