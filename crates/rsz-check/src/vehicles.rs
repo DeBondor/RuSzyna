@@ -413,30 +413,36 @@ impl Check<'_, '_> {
         }
     }
 
-    /// The first part of each kind which should move: if it isn't there, the others mostly aren't either.
+    /// The first part of each kind which should move, when none of them is there; one missing pantograph of several is
+    /// told of as well.
     fn moving_parts(&self, models: &Models, main: &Loaded) {
         let Some(info) = &main.info else { return };
         let animations = &models.animations;
         let pantographs = &models.pantographs;
         let numbered = [
-            (animations.wheels, &models.wheels),
-            (animations.doors, &models.doors),
-            (animations.mirrors, &models.mirrors),
-            (animations.pantographs, &pantographs.lower_arms[0]),
-            (animations.pantographs, &pantographs.lower_arms[1]),
-            (animations.pantographs, &pantographs.upper_arms[0]),
-            (animations.pantographs, &pantographs.upper_arms[1]),
-            (animations.pantographs, &pantographs.shoes),
+            (false, animations.wheels, &models.wheels),
+            (false, animations.doors, &models.doors),
+            (false, animations.mirrors, &models.mirrors),
+            (true, animations.pantographs, &pantographs.lower_arms[0]),
+            (true, animations.pantographs, &pantographs.lower_arms[1]),
+            (true, animations.pantographs, &pantographs.upper_arms[0]),
+            (true, animations.pantographs, &pantographs.upper_arms[1]),
+            (true, animations.pantographs, &pantographs.shoes),
         ];
         let numbered = numbered
             .into_iter()
-            .filter(|(count, _)| *count > 0)
-            .filter_map(|(count, prefix)| Some((count, prefix.as_deref()?)))
-            .filter(|(count, prefix)| {
-                let has = |number| info.has(&format!("{prefix}{number}"));
-                !(1..=(*count).min(64)).any(has)
-            })
-            .map(|(_, prefix)| (prefix, format!("{prefix}1")));
+            .filter_map(|(each, count, prefix)| Some((each, count, prefix.as_deref()?)))
+            .flat_map(|(each, count, prefix)| {
+                let names = (1..=count.min(64)).map(|number| format!("{prefix}{number}"));
+                let total = usize::try_from(count).unwrap_or_default();
+                let mut missing: Vec<String> = names.filter(|name| !info.has(name)).collect();
+                if missing.len() == total {
+                    missing.truncate(1);
+                } else if !each {
+                    missing.clear();
+                }
+                missing.into_iter().map(move |name| (prefix, name))
+            });
         let named = [&models.brake_mode, &models.load_mode]
             .into_iter()
             .flatten()

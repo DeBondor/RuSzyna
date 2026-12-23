@@ -286,6 +286,9 @@ fn pattern(fault: &Fault) -> String {
         Kind::BrokenModel | Kind::BrokenTexture | Kind::OddTexture | Kind::BrokenTimetable => {
             shape(&fault.target)
         }
+        // tracks, vehicles, models: each kind apart
+        Kind::RepeatedName => fault.detail.split(',').next().unwrap_or_default().to_owned(),
+        Kind::LoadNotTaken => fault.target.clone(),
         kind if kind.is_missing() => fault.target.to_lowercase(),
         _ => String::new(),
     }

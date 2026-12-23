@@ -302,6 +302,15 @@ include lost.inc end
     }
 
     #[test]
+    fn events_repeated_on_purpose_are_no_fault() {
+        let events = "event e lights 0 h 1 endevent event e lights 1 h 0 endevent";
+        let scenery = format!("node -1 0 h model 0 0 0 0 house none endmodel {events}");
+        assert_eq!(told(&scenery, &[]), [(Kind::RepeatedEvent, "e".into(), 1)]);
+        let scenery = format!("config joinduplicatedevents yes endconfig {scenery}");
+        assert_eq!(told(&scenery, &[]), []);
+    }
+
+    #[test]
     fn terrain_is_only_read_when_asked_for() {
         let scenery = "node -1 0 none triangles gravel
             0 0 0 0 1 0 0 0 end 1 0 0 0 1 0 0 0 end 0 0 1 0 1 0 0 0 endtri";
