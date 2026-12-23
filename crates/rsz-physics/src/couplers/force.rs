@@ -152,7 +152,7 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     if let Some((sound, loud)) = sound {
         turn.emit(Event::CouplerSound { end, sound, loud });
     }
-    let force = held_by_mass(turn, end, force, gap, -difference * force.signum(), dt);
+    let force = held_by_mass(turn, end, force, -difference * force.signum(), dt);
     if stretched {
         stretch_check(turn, end, force, this.draw_force, dt);
     }
@@ -175,8 +175,8 @@ fn clamp(value: f64, low: f64, high: f64) -> f64 {
 /// the hits of a pair as light as that are held within what a step can take. All other pairs keep those they have, and so do
 /// road vehicles which run into each other, for cars are light and their hits are over in a step.
 pub(crate) fn light_pair(turn: &Turn<'_, '_>, end: End) -> Option<f64> {
-    /// Pairs from this on never need it: a tenth of the lightest wagon.
-    const LIGHT: f64 = 1000.0;
+    /// Pairs from this on never need it: two wagons of 5 t, and none is lighter than 6 t. A loaded trolley is.
+    const LIGHT: f64 = 2500.0;
     let other = turn.neighbour(end)?;
     let on_rails = turn.definition().is_rail() && other.definition.is_rail();
     if !on_rails && turn.state().couplers[end].couplings.is_none() {
@@ -187,15 +187,16 @@ pub(crate) fn light_pair(turn: &Turn<'_, '_>, end: End) -> Option<f64> {
     (mass < LIGHT).then_some(mass)
 }
 
-/// The force of a pair as far as a step can take it: some of the gap \[m\] brought back, and of the speed \[m/s\] it works
-/// against.
-fn held_by_mass(turn: &Turn<'_, '_>, end: End, force: f64, gap: f64, against: f64, dt: f64) -> f64 {
-    /// What a step may take of the speed and of the gap.
+/// The force of a light pair as far as a step can take it: some of the deflection brought back, and of the speed \[m/s\] it
+/// works against.
+fn held_by_mass(turn: &Turn<'_, '_>, end: End, force: f64, against: f64, dt: f64) -> f64 {
+    /// What a step may take of the speed and of the deflection.
     const SHARES: (f64, f64) = (0.25, 0.1);
     let Some(mass) = light_pair(turn, end) else {
         return force;
     };
-    let most = mass * (SHARES.0 * against.max(0.0) + SHARES.1 * gap.abs() / dt) / dt;
+    let deflection = turn.state().couplers[end].deflection;
+    let most = mass * (SHARES.0 * against.max(0.0) + SHARES.1 * deflection.abs() / dt) / dt;
     force.clamp(-most, most)
 }
 
@@ -312,7 +313,7 @@ fn physical(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     }
     // a pull draws this vehicle towards the other one
     let force = result.force * -pull_sign(end);
-    let force = held_by_mass(turn, end, force, gap, gap_rate * result.force.signum(), dt);
+    let force = held_by_mass(turn, end, force, gap_rate * result.force.signum(), dt);
     give_to_other(turn, end, force);
     force
 }

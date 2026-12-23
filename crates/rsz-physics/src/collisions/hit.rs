@@ -11,7 +11,7 @@ use super::crush_hit::crush_hit;
 use super::derail::{derail, wreck_on_road};
 use crate::couplers::damage::damage_coupler;
 use crate::couplers::force::{light_pair, stop_hit};
-use crate::couplers::{collision_speed, fitted, physical_at};
+use crate::couplers::{collision_speed, fitted, gap_change, physical_at};
 use crate::event::MessageKind;
 use crate::fleet::Turn;
 use crate::settings::CollisionModel;
@@ -49,10 +49,19 @@ pub fn collision_detect(turn: &mut Turn<'_, '_>, end: End, dt: f64) {
     if physical && !stop_hit(turn, end) {
         return;
     }
+    let light = light_pair(turn, end).is_some();
     let Some(other) = turn.neighbour(end) else {
         return;
     };
     let own = turn.state();
+    if light {
+        // The original hits a coupled pair in every step it is past the travel, also one on its way back, which throws it out
+        // again. A heavy pair hardly notices it.
+        let opening = gap_change(own, end, own.body.velocity, other.state.body.velocity);
+        if opening * own.couplers[end].deflection <= 0.0 {
+            return;
+        }
+    }
     // the share of the energy of the relative motion the hit takes: in the physical model the springs gone solid give for good,
     // rather than spring back as the model of the original has it
     let loss = if physical {
@@ -85,11 +94,7 @@ pub fn collision_detect(turn: &mut Turn<'_, '_>, end: End, dt: f64) {
     // the physical model changes the velocities alone: the integration of the next step would carry a quarter of an acceleration
     // spike over into the velocity once more, and the vehicles would bounce off the stop faster than they hit it
     // (and the hits of a hand trolley on the end of a train would throw it farther each time)
-    let spike = if physical || light_pair(turn, end).is_some() {
-        0.0
-    } else {
-        1.0
-    };
+    let spike = if physical || light { 0.0 } else { 1.0 };
     let coupled = !turn.state().couplers[end].couplings.is_none();
     let give = |state: &mut VehicleState, velocity: f64| {
         if is_wall(state, crushing, coupled) {

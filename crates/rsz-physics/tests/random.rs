@@ -21,7 +21,7 @@ const LOOK: u64 = 10;
 
 /// The bounds of a value, by the names of the original. The pressures are over that of the air around \[bar\].
 const BOUNDS: &[(&str, f64, f64)] = &[
-    // a train hit at the 100 km/h it may have here, or pulled by one, and some of its own
+    // trains of up to 100 km/h run into each other here, and a trolley between two of them flies
     ("Vel", 0.0, 400.0),
     ("brakePipe.pressure", -0.1, 11.0),
     ("mainPipe.pressure", -0.1, 13.0),
