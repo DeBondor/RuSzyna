@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 use rsz_core::glam::DVec3;
 
 use super::entry::{
-    Anchor, Chain, Condition, Connection, Disconnector, Gantry, Guy, Head, Isolation, Outlet, Plan, Pole,
+    Anchor, Chain, Condition, Connection, Disconnector, Gantry, Guy, Head, Outlet, Plan, Pole,
     SectionInsulator, Substation, Suspension, Switch, Wreck,
 };
 use crate::words::shown;
@@ -758,7 +758,7 @@ impl<'a> Reader<'_, 'a> {
             Some(value) => *to = value,
             None => self.fail(reason),
         };
-        /// What is read only to know whether it is right: how the parts of the brackets of the original are put together.
+        // what is read only to know whether it is right: how the parts of the brackets of the original are put together.
         let mut unused = 0.0;
         const FREE: f64 = 1e-9;
         let good = match key {

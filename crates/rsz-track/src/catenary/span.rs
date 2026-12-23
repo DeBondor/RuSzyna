@@ -173,7 +173,7 @@ pub struct Piece {
 }
 
 /// What a clamp holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Clamp {
     /// A dropper on the messenger.
     Rope,

@@ -41,10 +41,6 @@ pub(super) fn sample(line: &[DVec2], at: f64, default: f64) -> f64 {
     }
 }
 
-pub(super) fn shifted(line: &[DVec2], value: f64) -> Line {
-    line.iter().map(|knot| dvec2(knot.x, knot.y + value)).collect()
-}
-
 /// The distances of the knots of both lines.
 pub(super) fn stations(a: &[DVec2], b: &[DVec2]) -> Vec<f64> {
     let mut all: Vec<f64> = a.iter().chain(b).map(|knot| knot.x).collect();

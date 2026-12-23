@@ -1,0 +1,30 @@
+# A package of its own, so that whoever builds or tests rsz-track doesn't have to build the renderer as well.
+[package]
+name = "track-look"
+description = "Draws the look of the track into pictures"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[workspace]
+
+[lints.rust]
+unsafe_code = "deny"
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+rsz-core = { path = "../../../rsz-core" }
+rsz-model = { path = "../../../rsz-model" }
+rsz-render = { path = "../../../rsz-render" }
+rsz-scenery = { path = "../../../rsz-scenery" }
+rsz-text = { path = "../../../rsz-text" }
+rsz-texture = { path = "../../../rsz-texture" }
+rsz-track = { path = "../.." }
+rsz-vfs = { path = "../../../rsz-vfs" }
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+debug = "line-tables-only"

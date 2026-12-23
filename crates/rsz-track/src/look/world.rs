@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use rsz_core::TrackId;
-use rsz_core::glam::{DVec2, DVec3, dvec2};
+use rsz_core::glam::{DVec2, DVec3};
 use rsz_scenery::{Name, TrackKind};
 
 use super::beams::Laid;
@@ -116,6 +116,8 @@ pub(super) struct Memo {
     pub plan: OnceLock<Layout>,
     /// The tracks its sleepers would meet those of.
     pub mates: OnceLock<Vec<usize>>,
+    /// Its rails as they lie on timbers.
+    pub runs: OnceLock<Vec<super::fastenings::Run>>,
     pub beams: OnceLock<Arc<Laid>>,
 }
 
@@ -205,6 +207,23 @@ impl World {
         &self.shapes[self.rails[track].shape]
     }
 
+    /// How far under the top of the rails the tops of the beams of a track are.
+    pub fn seat(&self, track: usize) -> f64 {
+        self.shape(track).size.height + super::rules::PLATE
+    }
+
+    /// Where the rails of a jointed track meet, between two distances.
+    pub fn joints(&self, track: usize, low: f64, high: f64) -> Vec<f64> {
+        let rail = &self.rails[track];
+        // longer ones, and what isn't a length, stand for welded rails
+        if rail.switch || !(5.0..=60.0).contains(&rail.joints) {
+            return Vec::new();
+        }
+        let first = (low / rail.joints).ceil().max(1.0) as i64;
+        let last = (high.min(rail.length(0)) / rail.joints).floor() as i64;
+        (first..=last).map(|i| i as f64 * rail.joints).collect()
+    }
+
     /// The gauge line of a rail; of a switch from behind the blades if asked for.
     pub fn line(&self, track: usize, path: usize, side: f64, blades: bool) -> Gauge<'_> {
         let rail = &self.rails[track];
@@ -244,6 +263,23 @@ impl World {
         joint.unwrap_or_else(|| segment.plan_frame(distance))
     }
 
+    /// The state of a rail at a distance: near the ends it goes over into that of the next track, half way at the joint.
+    pub fn wear(&self, track: usize, path: usize, distance: f64) -> Wear {
+        let rail = &self.rails[track];
+        let mut wear = rail.wear[path];
+        for (end, away) in [(0, distance), (1, rail.length(path) - distance)] {
+            let over = f64::from(rail.blend[0][if end == 0 { 0 } else { 1 + path }]);
+            let Some((other, link)) = rail.links[path][end].filter(|_| away < over) else {
+                continue;
+            };
+            let theirs = self.rails[other].wear[usize::from(link.path & 1)];
+            let share = (0.5 * (1.0 - away.max(0.0) / over)) as f32;
+            wear.polish += (theirs.polish - wear.polish) * share;
+            wear.rust += (theirs.rust - wear.rust) * share;
+        }
+        wear
+    }
+
     /// How far a point beside a path is moved by the unevenness of the track and by a buckle.
     pub fn settle(&self, track: usize, path: usize, distance: f64, at: DVec3, across: DVec3, point: DVec3) -> DVec3 {
         let rail = &self.rails[track];
@@ -255,7 +291,7 @@ impl World {
         let aside = (point - at).dot(across).clamp(-0.5 * rail.gauge, 0.5 * rail.gauge);
         let depth = at.y - point.y;
         let height = rail.bed.as_ref().map_or(0.6, |bed| bed.height);
-        let share = crate::uneven::bed_share(depth, super::RAIL_HEIGHT, height);
+        let share = crate::uneven::bed_share(depth, super::BED, height);
         let level = network.field().level(at, across);
         let mut moved = network.stray(index, point, amount, distance, across);
         moved.y -= crate::uneven::UP_PER_MM * amount.cross * level * aside / rail.gauge.max(0.1);
@@ -285,8 +321,4 @@ pub(super) fn is_rail(track: &crate::Track) -> bool {
             TrackKind::Switch => track.paths.len() == 2,
             _ => false,
         }
-}
-
-pub(super) fn margin(by: f64) -> DVec2 {
-    dvec2(by, by)
 }

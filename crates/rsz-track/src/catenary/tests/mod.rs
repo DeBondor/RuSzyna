@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_catenary_*.cpp
 mod circuit;
+mod demo;
 mod entries;
+mod installation;
+mod measure;
+mod powerline;
+mod scene;
 mod spans;
 mod wiring;
 

@@ -34,7 +34,6 @@ pub(super) const BLADE_POINT: f64 = 0.003;
 pub(super) const BLADE_NOSE: f64 = 0.005;
 pub(super) const BLADE_PLANED: f64 = 0.125;
 pub(super) const BLADE_TANGENT: f64 = 0.001_75;
-pub(super) const BLADE_MARK: f64 = 0.010;
 pub(super) const BLADE_GAP: f64 = 0.0005;
 pub(super) const BLADE_LOWERED: f64 = 0.050;
 pub(super) const BLADE_SPACING: f64 = 0.5;
@@ -78,8 +77,6 @@ pub(super) const TURN_MAX: f64 = 0.2415;
 pub(super) const SAMPLE_STEP: f64 = 0.5;
 /// Two paths over each other, on a bridge, aren't merged.
 pub(super) const LEVEL_TOLERANCE: f64 = 1.0;
-/// How far around a track others matter to its beams.
-pub(super) const AROUND_MARGIN: f64 = 20.0;
 /// How far the lines of the timbers and the plain sleepers turn from one to the next at most.
 pub(super) const TIMBER_TURN: f64 = 0.0175;
 pub(super) const SLEEPER_TURN: f64 = 0.06;
@@ -89,10 +86,12 @@ pub(super) const FASTENING_STEP: f64 = 0.25;
 pub(super) const FASTENING_MERGE: f64 = 0.03;
 /// How far apart a rail and its check rail lie.
 pub(super) const CHECK_SEATS: f64 = 0.113;
-/// How far past the foot of a rail its fastening reaches.
+/// How far past the foot of a rail its plate reaches.
 pub(super) const FASTENING_CLIP: f64 = 0.09;
 pub(super) const FASTENING_GAP: f64 = 0.01;
+/// How thick the plate under a rail is.
+pub(super) const PLATE: f64 = 0.012;
 /// How far before the tip of the blade the slide chairs of its stock rail begin.
 pub(super) const CHAIR_LEAD: f64 = 0.3;
-/// How far the ballast of a track with beams is lowered, so that they stick out of it.
-pub(super) const BED_DROP: f64 = 0.06;
+/// How far the beams stick out of the ballast.
+pub(super) const BEAMS_OUT: f64 = 0.055;

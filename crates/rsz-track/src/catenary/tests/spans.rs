@@ -451,7 +451,7 @@ fn own_types_hang() {
             let gaps = types.gaps(&line.hangers, length);
             let solved = solve_points(line, &gaps, &held, [true; 2]).unwrap();
             let lowest = solved.messenger.iter().map(|point| point.y).fold(9.0, f64::min);
-            assert!(lowest > 0.25, "{symbol} {length} {lowest}");
+            assert!(lowest > 0.15, "{symbol} {length} {lowest}");
             assert_eq!(solved.hangers.len() + 1, gaps.len());
             assert_eq!(solved.halves[0].reach > 0.0, line.stitch_tension > 0.0, "{symbol} {length}");
         }

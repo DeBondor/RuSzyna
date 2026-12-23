@@ -56,6 +56,7 @@ mod follower;
 pub mod fork;
 mod ground;
 mod heat;
+pub mod look;
 mod map;
 pub mod mesh;
 mod network;
