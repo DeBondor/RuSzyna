@@ -323,7 +323,7 @@ impl Patch {
                 // laid from 0, as the grids of the squares are
                 let origin = (low / step).floor() * step;
                 let cells = ((high - origin) / step).ceil();
-                (cells.x * cells.y <= MOST_CELLS && cells.min_element() >= 1.0).then(|| Grid {
+                (cells.x * cells.y <= MOST_CELLS && cells.min_element() >= 1.0).then_some(Grid {
                     origin,
                     step,
                     cells: (cells.x as usize, cells.y as usize),

@@ -21,8 +21,7 @@ fn ring(outline: &[DVec2]) -> Vec<u32> {
         area += a.x * b.y - b.x * a.y;
     }
     let mut ring: Vec<u32> = (0..count as u32).collect();
-    // a NaN turns it as well, as in the original
-    if !(area >= 0.0) {
+    if area < 0.0 {
         ring.reverse();
     }
     ring

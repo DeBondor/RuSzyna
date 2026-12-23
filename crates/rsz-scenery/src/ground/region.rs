@@ -150,7 +150,7 @@ fn read_shape(bytes: &mut Bytes<'_>) -> Option<Option<GroundShape>> {
     }
     let vertices = content
         .chunks_exact(size)
-        .filter_map(|vertex| read_vertex(vertex));
+        .filter_map(read_vertex);
     Some(Some(GroundShape {
         surface: Surface {
             material,
@@ -190,7 +190,9 @@ fn read_lines(bytes: &mut Bytes<'_>) -> Option<Option<GroundLines>> {
         return Some(None);
     }
     let points = content
-        .chunks_exact(VERTEX)
+        .as_chunks::<VERTEX>()
+        .0
+        .iter()
         .filter_map(|point| Bytes(point).f32s());
     Some(Some(GroundLines {
         look: LineLook {

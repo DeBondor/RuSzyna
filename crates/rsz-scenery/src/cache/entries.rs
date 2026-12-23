@@ -11,6 +11,8 @@ use super::Line;
 use crate::includes::Includes;
 use crate::{Entry, Item};
 
+/// The most steps of a way. The reader goes 64 files deep.
+const MOST_STEPS: u32 = 256;
 /// How many entries are packed together.
 pub(super) const BATCH: usize = 4096;
 
@@ -86,8 +88,15 @@ impl Places {
             files: files.iter().map(|file| file.as_str().into()).collect(),
             ways: Vec::with_capacity(ways.len()),
         };
+        let mut lengths = Vec::with_capacity(ways.len());
         for (at, before) in ways {
             // only a way before this one, so they never go in a circle
+            let index = (*before as usize).checked_sub(1);
+            let length = index.map_or(Some(1), |index| Some(lengths.get(index)? + 1))?;
+            if length > MOST_STEPS {
+                return None;
+            }
+            lengths.push(length);
             let before = places.way(*before)?;
             let way = before.then(places.location(*at)?);
             places.ways.push(way);
@@ -141,4 +150,34 @@ pub(super) fn read(bytes: &[u8], places: &Places) -> Option<Vec<Entry>> {
         });
     }
     rest.is_empty().then_some(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ways_have_numbers_and_come_back() {
+        let at = |line| Location::new("a.scm", line);
+        let first = Includes::default().then(at(1)).then(at(2));
+        let second = Includes::default().then(at(1)).then(at(3));
+        let mut numbers = Numbers::default();
+        let found = [&first, &second, &Includes::default(), &first].map(|way| numbers.way(way));
+        assert_eq!(found, [2, 3, 0, 2]);
+        let places = Places::new(&numbers.files, &numbers.ways).unwrap();
+        assert_eq!(places.way(3), Some(second));
+        assert_eq!((places.way(0), places.way(4)), (Some(Includes::default()), None));
+    }
+
+    #[test]
+    fn ways_which_can_not_be_are_refused() {
+        let files = ["a".to_owned()];
+        let line = Line { file: 0, line: 1 };
+        // one after itself, one in a file which isn't there, and one without end
+        assert!(Places::new(&files, &[(line, 1)]).is_none());
+        assert!(Places::new(&files, &[(Line { file: 1, line: 1 }, 0)]).is_none());
+        let long: Vec<_> = (0..1_000_000).map(|before| (line, before)).collect();
+        assert!(Places::new(&files, &long).is_none());
+        assert!(Places::new(&files, &long[..200]).is_some());
+    }
 }
