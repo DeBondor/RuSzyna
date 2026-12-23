@@ -840,3 +840,79 @@ fn wheels_in_a_large_station() {
     told.sort();
     told.iter().take(60).for_each(|line| println!("{line}"));
 }
+
+/// Goes along the rails of the largest station and tells where they have ballast but no beam under them for too long.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn beams_in_a_large_station() {
+    let Some(files) = files() else { return };
+    let name = std::env::var("RSZ_SCENERY").unwrap_or_else(|_| "zwierzyniec_sm42.scn".to_owned());
+    let read = Scenery::read(&files, &name, &rsz_scenery::Options::default(), &Diagnostics::default());
+    let entries = read.expect("the scenery can be read").entries;
+    let network = Network::new(&entries, &NoNames, Settings::default(), &Diagnostics::default());
+    let look = Look::new(&network, &entries, &info, Options::default());
+    let Some(station) = station(&network) else { return };
+    // by cells of 5 m
+    let mut beams: HashMap<(i64, i64), Vec<(DVec3, DVec3)>> = HashMap::new();
+    let cell = |at: DVec3| ((at.x / 5.0).floor() as i64, (at.z / 5.0).floor() as i64);
+    let mut count = 0;
+    for (index, chunk) in look.chunks().iter().enumerate() {
+        if chunk.centre.distance(station) > 900.0 {
+            continue;
+        }
+        let built = look.build(ChunkId(index as u32), Level::Middle);
+        for at in built.places.iter().flat_map(|places| &places.at) {
+            let middle = built.origin + at.w_axis.truncate().as_dvec3();
+            beams.entry(cell(middle)).or_default().push((middle, at.x_axis.truncate().as_dvec3()));
+            count += 1;
+        }
+    }
+    let textures = rsz_track::mesh::Mesher::new(&network, &info);
+    let (mut length, mut told) = (0.0, Vec::new());
+    for (index, track) in network.tracks().iter().enumerate() {
+        let shown = track.look.as_ref().is_some_and(|look| look.texture.is_some());
+        let bedded = textures.ballast(TrackId::from(index)).is_some();
+        if !shown || !bedded || track.way != rsz_scenery::Way::Rail || track.middle.distance(station) > 600.0 {
+            continue;
+        }
+        for (path, segment) in track.paths.iter().enumerate() {
+            for side in [-0.5, 0.5] {
+                let steps = (segment.length() / 0.05) as usize;
+                let (mut last, mut worst) = (0.0, (0.0, 0.0));
+                for step in 0..=steps {
+                    let distance = segment.length() * step as f64 / steps.max(1) as f64;
+                    let (point, across) = segment.plan_frame(distance);
+                    let rail = point + across * (side * f64::from(track.width));
+                    let (x, z) = cell(rail);
+                    let on = (x - 1..=x + 1).flat_map(|x| (z - 1..=z + 1).map(move |z| (x, z))).any(|key| {
+                        beams.get(&key).into_iter().flatten().any(|(middle, axis)| {
+                            let (offset, half) = (rail - middle, 0.5 * axis.length());
+                            let along = axis.normalize();
+                            let out = offset - along * offset.dot(along);
+                            offset.dot(along).abs() <= half && out.x.hypot(out.z) <= 0.13
+                        })
+                    });
+                    if on {
+                        last = distance;
+                    } else if distance - last > worst.0 {
+                        worst = (distance - last, distance);
+                    }
+                }
+                length += segment.length();
+                if worst.0 > 1.0 {
+                    told.push(format!(
+                        "  {} {:?} path {path} side {side}: {:.2} m up to {:.2} of {:.1}, at {:.1}",
+                        track.name.as_deref().unwrap_or("none"),
+                        track.kind,
+                        worst.0,
+                        worst.1,
+                        segment.length(),
+                        segment.point_at(worst.1)
+                    ));
+                }
+            }
+        }
+    }
+    println!("{name}: {count} beams, {} rails with more than 1 m without one, {:.1} km", told.len(), length / 1000.0);
+    told.iter().take(40).for_each(|line| println!("{line}"));
+}

@@ -86,7 +86,25 @@ On an installation (`RSZ_SCENERY` names another scenery):
 cargo test --release -p rsz-track --test look -- --ignored --nocapture --test-threads 1
 ```
 
-NUMBERS
+It builds everything within 600 m of the place with the most switches (Ryzen processor shared with other programs; memory without the shapes
+themselves):
+
+| | zwierzyniec_sm42 | calkowo_v2_osoba_jar_dzien | Galicja_poludnie |
+| --- | --- | --- | --- |
+| `Look::new` for the whole scenery | 4 ms | 36 ms | 81 ms |
+| the station | 37 switches, 6.7 km | 58 switches, 22.6 km | 117 switches, 34.9 km |
+| `Near`: triangles, memory | 3.62 M, 21.6 MB | 12.27 M, 60.6 MB | 19.19 M, 99.2 MB |
+| ... the first time on 4 threads, the longest chunk | 0.06 s, 51 ms | 0.19 s, 59 ms | 0.46 s, 142 ms |
+| ... again on 4 threads, on 1 | 0.02 s, 0.04 s | 0.06 s, 0.19 s | 0.13 s, 0.48 s |
+| `Middle`: triangles, memory, time on 4 threads | 0.19 M, 4.7 MB, under 5 ms | 0.69 M, 14.3 MB, 0.01 s | 0.96 M, 20.2 MB, 0.02 s |
+| `Far` | 0.01 M, 0.6 MB | 0.04 M, 1.7 MB | 0.08 M, 3.2 MB |
+| all levels by `Ranges::default()` from the middle of it | 1.07 M, 9.8 MB | 3.07 M, 24.1 MB | 3.80 M, 23.3 MB |
+| rails a flange goes along within 400 m, those with steel in its way | 512, 1 | 1684, 2 | 2200, 6 |
+| rails within 600 m with more than 1 m without a beam | 7 | 0 | 7 |
+
+The rails with something in the way are at kinks of tracks laid by hand, beside switches 2.8 m long, and where two slips touch each other.
+The beams are missing in one place of each of the two sceneries, where tracks too close for sleepers of their own lie at two heights (10 cm apart in
+zwierzyniec) or run together at three.
 
 The original has no unit tests of this part, only checks in its editor which need the running game, so no numbers of it could be ported, and
 the meshes were not compared with its own.
@@ -110,4 +128,5 @@ the meshes were not compared with its own.
 - Turntables: their track is drawn by `mesh`.
 - `timbermodel` and `sleepermodel` aren't used: the beams are always our own.
 - Loose stones, cables, magnets, point machines and rods between the blades.
+- Beams where three tracks too close to part run together, or two at different heights: some are left out, see the table.
 - What it costs to draw was not measured, only what it costs to build.
