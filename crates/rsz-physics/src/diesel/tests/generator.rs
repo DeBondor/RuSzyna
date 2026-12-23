@@ -132,14 +132,9 @@ fn the_table_reads_as_written_each_voltage_at_no_current_that_of_the_position() 
     let config = &definition.fiz.diesel_electric.generator;
     assert!(generator::has_tables(config));
     assert!(config.curves[0].is_empty() && config.curves[1].is_empty());
-    for position in 2..=11 {
-        let table = &config.curves[position];
+    for (position, table) in (0..).zip(&config.curves).take(12).skip(2) {
         assert_eq!(table[0].0, 0.0);
-        near(
-            table[0].1,
-            rows::normal(definition, position as i32).max_voltage,
-            0.01,
-        );
+        near(table[0].1, rows::normal(definition, position).max_voltage, 0.01);
         assert!(table.is_sorted_by(|one, next| one.0 <= next.0));
     }
     // none of the keys: the winding resistance of the motors, no lag, no regulator

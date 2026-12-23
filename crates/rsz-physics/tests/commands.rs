@@ -8,7 +8,7 @@ use rsz_physics::commands::WireCommand;
 use rsz_physics::rig::{Rig, wagon};
 use rsz_physics::types::{Faults, LoadExchange, Scope};
 use rsz_physics::{CommandError, Event, FrameTime, Placement, VehicleCommand as C, VehicleDefinition};
-use rsz_vehicle_def::fiz::{AcceptedLoad, Couplings};
+use rsz_vehicle_def::fiz::{AcceptedLoad, Couplings, Start};
 
 /// Three wagons with a cable between them, the middle one turned round.
 fn train(wagons: usize) -> (Rig, Vec<VehicleId>) {
@@ -18,6 +18,8 @@ fn train(wagons: usize) -> (Rig, Vec<VehicleId>) {
         min_offset: 0.0,
     }];
     fiz.load.max = 60.0;
+    // blowers worked by a switch don't listen to the cable
+    fiz.control.starts.motor_blowers = Start::Automatic;
     let definition = VehicleDefinition::new("wagon", fiz).unwrap();
     let mut rig = Rig::new();
     let place = Placement {
@@ -198,7 +200,7 @@ fn a_command_goes_along_the_cable_in_the_step_it_is_given_in() {
     let second = &rig.state(ids[1]).pending_command;
     if ported {
         assert!(rig.state(ids[2]).traction.blowers[End::Front].enabled);
-        assert_eq!(second.command, None);
+        // the train is longer than a call goes: whoever waits for its end tries again in the next steps
         for _ in 0..3 {
             rig.step(FrameTime::of_steps(1));
         }
@@ -206,6 +208,10 @@ fn a_command_goes_along_the_cable_in_the_step_it_is_given_in() {
             ids[1..]
                 .iter()
                 .all(|id| rig.state(*id).traction.blowers[End::Front].enabled)
+        );
+        assert!(
+            ids.iter()
+                .all(|id| rig.state(*id).pending_command.command.is_none())
         );
     } else {
         // what wasn't done waits in the next vehicle, which stands the other way round

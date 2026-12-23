@@ -37,7 +37,7 @@ fn bench(definition: Arc<VehicleDefinition>) -> Bench {
 
 /// The regulator and the valve gear, 0 to 1 and -1 to 1.
 fn levers(bench: &mut Bench, regulator: f64, cutoff: f64) {
-    let mut controls = bench.state().diesel.steam_controls.clone();
+    let mut controls = bench.state().diesel.steam_controls;
     controls.regulator = regulator;
     controls.reverser = cutoff;
     assert!(bench.command(VehicleCommand::SteamControls(Box::new(controls))));

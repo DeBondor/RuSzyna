@@ -264,7 +264,7 @@ fn by_hand_the_switches_of_the_desk_work_the_shutters_and_the_fan() {
     let mut bench = Bench::started(&fiz, 0.0);
     bench.command(VehicleCommand::DieselHeatSet { value: 40.0 });
     bench.drive(30);
-    let cooling = |bench: &Bench| bench.state().diesel.cooling.clone().unwrap();
+    let cooling = |bench: &Bench| bench.state().diesel.cooling.unwrap();
     // by itself and cold: shut and still
     assert!(!cooling(&bench).engine_shutters && cooling(&bench).fan_rpm < 1.0);
     for (which, on) in [
