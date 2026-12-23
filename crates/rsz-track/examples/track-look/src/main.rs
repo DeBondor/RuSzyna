@@ -361,7 +361,8 @@ fn main() -> Result<(), Failure> {
         return scenery(&folder, what);
     }
     let mut stage = Stage::new(None)?;
-    let all: [(&str, fn() -> scenes::Scene, &[View]); 9] = [
+    type Row = (&'static str, fn() -> scenes::Scene, &'static [View]);
+    let all: [Row; 9] = [
         (
             "straight",
             scenes::straight,
