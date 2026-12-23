@@ -5,14 +5,14 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use mlua::{IntoLua, Lua, MultiValue, Table, UserData, Value};
+use mlua::{IntoLua, LightUserData, Lua, MultiValue, Table, Value};
 use rsz_core::{End, EventId, MemCellId, Rng, TrackId, VehicleId};
 
 use super::guard::Guard;
-use super::host::decode;
-use super::{Level, Log};
-use crate::files::{self, Folders};
-use crate::world::{CellValues, CircuitId, HandlerCall, HandlerId, NewEvent, World};
+use super::host::{decode, type_name};
+use super::journal::Outside;
+use super::{Level, Log, clock, number};
+use crate::world::{CellValues, CircuitId, HandlerCall, HandlerId, NewEvent};
 
 /// The longest text a script gives to the simulation: a name, the text of a memory cell, a definition of trainsets.
 pub const MAX_TEXT: usize = 64 * 1024;
@@ -60,6 +60,10 @@ operations! {
     ReadFile "read_file",
     ReadDataFile "read_data_file",
     WriteFile "write_file",
+    Time "time",
+    Clock "clock",
+    Date "date",
+    TimeBetween "difftime",
 }
 
 /// The names of the operations, in the order of their numbers (from 1).
@@ -69,7 +73,7 @@ pub fn operation_names() -> impl Iterator<Item = &'static str> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HandleKind {
-    Event,
+    Event = 1,
     Track,
     Circuit,
     Vehicle,
@@ -86,41 +90,23 @@ impl HandleKind {
             HandleKind::Cell => "eu07.memcell",
         }
     }
-}
 
-/// An object of the simulation, as a script holds it.
-struct Handle {
-    kind: HandleKind,
-    id: u32,
-}
-
-impl UserData for Handle {}
-
-/// The handles the scripts hold: one object has one handle for as long as it is held, so that handles are equal, and keys
-/// of tables. A weak table for each kind: a dropped handle is collected, and made again when asked for.
-struct Handles([Table; 5]);
-
-impl Handles {
-    fn new(lua: &Lua) -> mlua::Result<Self> {
-        let weak = lua.create_table()?;
-        weak.raw_set("__mode", "v")?;
-        let table = || {
-            let table = lua.create_table()?;
-            table.set_metatable(Some(weak.clone()))?;
-            Ok::<_, mlua::Error>(table)
-        };
-        Ok(Self([table()?, table()?, table()?, table()?, table()?]))
+    /// An object of the simulation, as a script holds it: a number which looks like an address to Lua. A script can't make one,
+    /// nor see what is in it. Two of the same object are equal, and as keys of a table they have the same order everywhere, as
+    /// no real address has.
+    fn give(self, id: u32) -> Value {
+        const { assert!(usize::BITS >= 64) };
+        let bits = (self as usize) << 32 | id as usize;
+        Value::LightUserData(LightUserData(std::ptr::without_provenance_mut(bits)))
     }
 
-    fn give(&self, lua: &Lua, kind: HandleKind, id: u32) -> mlua::Result<Value> {
-        let known = &self.0[kind as usize];
-        let key = f64::from(id) + 1.0;
-        if let there @ Value::UserData(_) = known.raw_get(key)? {
-            return Ok(there);
-        }
-        let made = Value::UserData(lua.create_userdata(Handle { kind, id })?);
-        known.raw_set(key, made.clone())?;
-        Ok(made)
+    /// The id of the object, if the value is one of this kind.
+    fn take(self, value: &Value) -> Option<u32> {
+        let Value::LightUserData(LightUserData(address)) = value else {
+            return None;
+        };
+        let bits = address.addr();
+        (bits >> 32 == self as usize).then_some(bits as u32)
     }
 }
 
@@ -159,10 +145,7 @@ impl Arguments<'_> {
     fn expected(&self, index: usize, what: &str) -> Failure {
         let got = match self.values.get(index - 1) {
             None => "no value",
-            // mlua tells whole numbers apart
-            Some(Value::Integer(_)) => "number",
-            Some(Value::Error(_)) => "userdata",
-            Some(value) => value.type_name(),
+            Some(value) => type_name(value),
         };
         self.bad(index, &format!("{what} expected, got {got}"))
     }
@@ -170,10 +153,9 @@ impl Arguments<'_> {
     /// The bytes of a string, or of the text of a number.
     fn bytes(&self, index: usize) -> Result<mlua::LuaString, Failure> {
         match self.value(index) {
-            value @ (Value::String(_) | Value::Integer(_) | Value::Number(_)) => self
-                .lua
-                .coerce_string(value)?
-                .ok_or_else(|| self.expected(index, "string")),
+            Value::String(text) => Ok(text),
+            Value::Integer(value) => Ok(self.lua.create_string(number::text_of(value as f64))?),
+            Value::Number(value) => Ok(self.lua.create_string(number::text_of(value))?),
             _ => Err(self.expected(index, "string")),
         }
     }
@@ -189,11 +171,16 @@ impl Arguments<'_> {
 
     /// As `lua_tonumber`: 0 for what isn't a number.
     fn number(&self, index: usize) -> f64 {
-        self.lua
-            .coerce_number(self.value(index))
-            .ok()
-            .flatten()
-            .unwrap_or(0.0)
+        self.maybe_number(index).unwrap_or(0.0)
+    }
+
+    fn maybe_number(&self, index: usize) -> Option<f64> {
+        match self.value(index) {
+            Value::Integer(value) => Some(value as f64),
+            Value::Number(value) => Some(value),
+            Value::String(text) => number::parse(&text.as_bytes()),
+            _ => None,
+        }
     }
 
     fn seconds(&self, index: usize) -> Result<f64, Failure> {
@@ -209,11 +196,7 @@ impl Arguments<'_> {
     fn handle(&self, index: usize, kind: HandleKind) -> Result<Option<u32>, Failure> {
         match self.value(index) {
             Value::Nil => Ok(None),
-            Value::UserData(data) => match data.borrow::<Handle>() {
-                Ok(handle) if handle.kind == kind => Ok(Some(handle.id)),
-                _ => Err(self.expected(index, kind.name())),
-            },
-            _ => Err(self.expected(index, kind.name())),
+            value => kind.take(&value).map(Some).ok_or_else(|| self.expected(index, kind.name())),
         }
     }
 
@@ -237,30 +220,20 @@ impl Arguments<'_> {
 
 /// The state of the functions between the calls.
 pub struct Api {
-    handles: Handles,
     guard: Guard,
     log: Arc<Mutex<Log>>,
-    folders: Folders,
-    rng: Rng,
-    events_made: u32,
+    pub rng: Rng,
+    pub events_made: u32,
 }
 
 impl Api {
-    pub fn new(
-        lua: &Lua,
-        guard: Guard,
-        log: Arc<Mutex<Log>>,
-        folders: Folders,
-        seed: u64,
-    ) -> mlua::Result<Self> {
-        Ok(Self {
-            handles: Handles::new(lua)?,
+    pub fn new(guard: Guard, log: Arc<Mutex<Log>>, seed: u64) -> Self {
+        Self {
             guard,
             log,
-            folders,
             rng: Rng::named(seed, "lua"),
             events_made: 0,
-        })
+        }
     }
 
     fn report(&self, level: Level, text: &str) {
@@ -276,20 +249,16 @@ impl Api {
     }
 
     /// The handles an event's function is called with.
-    pub fn handler_arguments(&self, lua: &Lua, call: &HandlerCall) -> mlua::Result<(Value, Value)> {
-        let event = self.handles.give(lua, HandleKind::Event, call.event.0)?;
-        let activator = match call.activator {
-            Some(vehicle) => self.handles.give(lua, HandleKind::Vehicle, vehicle.0)?,
-            None => Value::Nil,
-        };
-        Ok((event, activator))
+    pub fn handler_arguments(call: &HandlerCall) -> (Value, Value) {
+        let activator = call.activator.map(|vehicle| HandleKind::Vehicle.give(vehicle.0));
+        (HandleKind::Event.give(call.event.0), activator.unwrap_or(Value::Nil))
     }
 
     /// Does the operation: nil and its results, or what is wrong.
     pub fn call(
         &mut self,
         lua: &Lua,
-        world: &mut dyn World,
+        world: &mut dyn Outside,
         number: usize,
         arguments: MultiValue,
     ) -> mlua::Result<MultiValue> {
@@ -312,11 +281,11 @@ impl Api {
     fn perform(
         &mut self,
         lua: &Lua,
-        world: &mut dyn World,
+        world: &mut dyn Outside,
         operation: Operation,
         arguments: &Arguments,
     ) -> Answer {
-        let given = |kind: HandleKind, id: u32| Ok(vec![self.handles.give(lua, kind, id)?]);
+        let given = |kind: HandleKind, id: u32| Ok(vec![kind.give(id)]);
         let truth = |value: Option<bool>| Ok(vec![value.map_or(Value::Nil, Value::Boolean)]);
         let text = |value: Option<String>| match value {
             Some(value) => Ok(vec![value.into_lua(lua)?]),
@@ -401,7 +370,7 @@ impl Api {
             }
             Operation::VehicleNextCircuit => {
                 let vehicle = arguments.vehicle(1)?;
-                let end = match arguments.lua.coerce_number(arguments.value(2))? {
+                let end = match arguments.maybe_number(2) {
                     None => return Err(arguments.expected(2, "number")),
                     // luaL_checkinteger cuts the fraction off
                     Some(end) if end.trunc() == 0.0 => End::Front,
@@ -480,15 +449,12 @@ impl Api {
                 Ok(vec![])
             }
             Operation::ReadFile | Operation::ReadDataFile => {
-                let (folder, limit) = if operation == Operation::ReadFile {
-                    (&self.folders.scenery, files::MAX_SCRIPT_FILE)
-                } else {
-                    (&self.folders.data, files::MAX_DATA_FILE)
-                };
                 let path = arguments.text(1)?;
-                let contents = folder
-                    .as_deref()
-                    .and_then(|folder| files::read_file(folder, &path, limit));
+                let contents = if operation == Operation::ReadFile {
+                    world.read_file(&path)
+                } else {
+                    world.read_data_file(&path)
+                };
                 self.guard
                     .charge(1000 + contents.as_ref().map_or(0, |contents| contents.len() as u64 / 16));
                 Ok(match contents {
@@ -501,21 +467,48 @@ impl Api {
                 let contents = arguments.bytes(2)?;
                 // the whole folder is gone through
                 self.guard.charge(20_000);
-                let written =
-                    files::write_data_file(self.folders.data.as_deref(), &path, &contents.as_bytes());
-                Ok(match written {
+                Ok(match world.write_file(&path, &contents.as_bytes()) {
                     Ok(()) => vec![Value::Boolean(true)],
-                    Err(error) => vec![Value::Nil, error.to_string().into_lua(lua)?],
+                    Err(problem) => vec![Value::Nil, problem.into_lua(lua)?],
                 })
+            }
+            Operation::Time => {
+                let table = match arguments.value(1) {
+                    Value::Nil => None,
+                    Value::Table(table) => Some(table),
+                    _ => return Err(arguments.expected(1, "table")),
+                };
+                match clock::time(world.time(), table.as_ref())? {
+                    Ok(time) => Ok(vec![Value::Number(time)]),
+                    Err(problem) => Err(Failure::Script(problem)),
+                }
+            }
+            Operation::Clock => Ok(vec![Value::Number(world.time().seconds)]),
+            Operation::Date => {
+                let format = match arguments.value(1) {
+                    Value::Nil => None,
+                    _ => Some(arguments.bytes(1)?),
+                };
+                let time = match arguments.value(2) {
+                    Value::Nil => world.time().date as f64,
+                    _ => arguments.maybe_number(2).ok_or_else(|| arguments.expected(2, "number"))?,
+                };
+                let format = format.as_ref().map(|format| format.as_bytes());
+                let date = clock::date(lua, format.as_deref().unwrap_or(b"%c"), time)?;
+                date.map(|date| vec![date]).map_err(Failure::Script)
+            }
+            Operation::TimeBetween => {
+                let later = arguments.maybe_number(1).ok_or_else(|| arguments.expected(1, "number"))?;
+                Ok(vec![Value::Number(later - arguments.number(2))])
             }
         }
     }
 
     /// The calls of the events which ran at once, for the prelude to make.
-    fn calls(&self, lua: &Lua, calls: &[HandlerCall]) -> mlua::Result<Value> {
+    fn calls(lua: &Lua, calls: &[HandlerCall]) -> mlua::Result<Value> {
         let list = lua.create_table()?;
         for call in calls {
-            let (event, activator) = self.handler_arguments(lua, call)?;
+            let (event, activator) = Self::handler_arguments(call);
             let item = lua.create_table()?;
             item.raw_set(1, call.handler.0)?;
             item.raw_set(2, event)?;
@@ -526,7 +519,7 @@ impl Api {
     }
 
     /// The number of the handler, the event (nil when the scenery refused it), and the calls to make now.
-    fn create_event(&mut self, lua: &Lua, world: &mut dyn World, arguments: &Arguments) -> Answer {
+    fn create_event(&mut self, lua: &Lua, world: &mut dyn Outside, arguments: &Arguments) -> Answer {
         let name = arguments.text(1)?;
         let (delay, random_delay) = (arguments.seconds(2)?, arguments.seconds(3)?);
         if self.events_made >= MAX_EVENTS {
@@ -546,21 +539,18 @@ impl Api {
             },
             &mut now,
         );
-        let event = match event {
-            Some(event) => self.handles.give(lua, HandleKind::Event, event.0)?,
-            None => Value::Nil,
-        };
+        let event = event.map_or(Value::Nil, |event| HandleKind::Event.give(event.0));
         Ok(vec![
             Value::Number(f64::from(handler.0)),
             event,
-            self.calls(lua, &now)?,
+            Self::calls(lua, &now)?,
         ])
     }
 
     fn dispatch_event(
         &mut self,
         lua: &Lua,
-        world: &mut dyn World,
+        world: &mut dyn Outside,
         operation: Operation,
         arguments: &Arguments,
     ) -> Answer {
@@ -585,7 +575,7 @@ impl Api {
         Ok(if now.is_empty() {
             vec![]
         } else {
-            vec![self.calls(lua, &now)?]
+            vec![Self::calls(lua, &now)?]
         })
     }
 }

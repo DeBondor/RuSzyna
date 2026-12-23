@@ -22,8 +22,18 @@ pub struct CellValues {
     pub value2: f64,
 }
 
+/// The clock of the simulation, which the scripts have in place of that of the computer: the same for everybody who runs or
+/// replays a session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SimulationTime {
+    /// Seconds since the simulation began: `os.clock`.
+    pub seconds: f64,
+    /// The date and the time of the day in the scenery, as seconds from 1 January 1970: `os.time`, `os.date`.
+    pub date: i64,
+}
+
 /// An event a script makes: when it is run, the function `handler` of the script is to be called.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NewEvent {
     pub name: String,
     /// Seconds from the call of the event to its run. Finite, may be negative: the queue of the original takes `abs`.
@@ -34,7 +44,7 @@ pub struct NewEvent {
 }
 
 /// A run of an event made by a script: the function to call, and what it is called with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandlerCall {
     pub handler: HandlerId,
     pub event: EventId,
@@ -51,6 +61,9 @@ pub struct HandlerCall {
 /// call a script at that point, so it adds the call to `now`, and the functions are called, in order, before the script
 /// goes on. Events which come out of the queue later are given to [`crate::SceneryScripts::call_handler`] by the owner.
 pub trait World {
+    /// The time now.
+    fn time(&self) -> SimulationTime;
+
     /// The event of the name: the first one, when several share it.
     fn find_event(&self, name: &str) -> Option<EventId>;
     /// The name of an event.

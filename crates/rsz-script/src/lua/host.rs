@@ -6,10 +6,10 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, MultiValue, Table, Value};
-use rsz_core::Rng;
+use rsz_core::{Rng, math};
 
 use super::guard::{Guard, collector_off};
-use super::{Level, Log};
+use super::{Level, Log, number};
 use crate::pattern;
 
 /// Text of a script or of its files: UTF-8, or else Windows-1250, in which the older content is written.
@@ -41,7 +41,7 @@ pub fn error_text(error: &mlua::Error) -> String {
 }
 
 /// A function for the prelude, which turns its arguments and results into those of Rust with the collector off too.
-fn make<A, R, F>(lua: &Lua, function: F) -> mlua::Result<Function>
+pub fn make<A, R, F>(lua: &Lua, function: F) -> mlua::Result<Function>
 where
     A: FromLuaMulti,
     R: IntoLuaMulti,
@@ -54,9 +54,16 @@ where
     })
 }
 
-/// The table `host` of the prelude.
-pub fn functions(lua: &Lua, guard: &Guard, log: &Arc<Mutex<Log>>, seed: u64) -> mlua::Result<Table> {
+/// The table `host` of the prelude. `rng` is what `math.random` draws from.
+pub fn functions(
+    lua: &Lua,
+    guard: &Guard,
+    log: &Arc<Mutex<Log>>,
+    rng: &Arc<Mutex<Rng>>,
+    memory: usize,
+) -> mlua::Result<Table> {
     let host = lua.create_table()?;
+    number_functions(lua, &host, memory)?;
     let charging = guard.clone();
     let charge = move |_: &Lua, instructions: f64| {
         Ok(charging
@@ -86,7 +93,6 @@ pub fn functions(lua: &Lua, guard: &Guard, log: &Arc<Mutex<Log>>, seed: u64) -> 
         Ok(())
     };
     host.raw_set("log", make(lua, write)?)?;
-    host.raw_set("bad_date", make(lua, |_, format: Value| Ok(bad_date(&format)))?)?;
 
     let guard = guard.clone();
     let refuse = move |_: &Lua, (name, subject, pattern, plain): (String, Value, Value, Value)| {
@@ -94,10 +100,10 @@ pub fn functions(lua: &Lua, guard: &Guard, log: &Arc<Mutex<Log>>, seed: u64) -> 
     };
     host.raw_set("pattern", make(lua, refuse)?)?;
 
-    let rng = Arc::new(Mutex::new(Rng::named(seed, "lua math.random")));
     let drawn = rng.clone();
     let unit = move |_: &Lua, ()| Ok(drawn.lock().unwrap_or_else(PoisonError::into_inner).unit());
     host.raw_set("unit", make(lua, unit)?)?;
+    let rng = rng.clone();
     let reseed = move |_: &Lua, seed: f64| {
         *rng.lock().unwrap_or_else(PoisonError::into_inner) = Rng::named(seed.to_bits(), "lua math.random");
         Ok(())
@@ -140,29 +146,91 @@ fn refuse_pattern(
     })
 }
 
-/// The conversions of `strftime` in C89, which every C library knows: the Microsoft one ends the program on others.
-const DATE_CONVERSIONS: &[u8] = b"aAbBcdHIjmMpSUwWxXyYZ%";
+type Compute = fn(f64) -> f64;
 
-fn bad_date(format: &Value) -> Option<String> {
-    let Value::String(format) = format else {
-        return None;
-    };
-    let format = format.as_bytes();
-    let mut characters = format.iter();
-    while let Some(character) = characters.next() {
-        if *character != b'%' {
-            continue;
-        }
-        // a lone % at the end is text
-        let conversion = characters.next()?;
-        if !DATE_CONVERSIONS.contains(conversion) {
-            return Some(format!(
-                "os.date: unknown conversion '%{}'",
-                conversion.escape_ascii()
-            ));
-        }
+/// The functions of numbers which the C libraries of two systems do differently.
+fn number_functions(lua: &Lua, host: &Table, memory: usize) -> mlua::Result<()> {
+    let functions: [(&str, Compute); 12] = [
+        ("sin", math::sin),
+        ("cos", math::cos),
+        ("tan", math::tan),
+        ("asin", math::asin),
+        ("acos", math::acos),
+        ("atan", math::atan),
+        ("sinh", math::sinh),
+        ("cosh", math::cosh),
+        ("tanh", math::tanh),
+        ("exp", math::exp),
+        ("log", math::ln),
+        ("log10", math::log10),
+    ];
+    let table = lua.create_table()?;
+    for (name, function) in functions {
+        table.raw_set(name, make(lua, move |_, value: f64| Ok(function(value)))?)?;
     }
-    None
+    host.raw_set("math", table)?;
+    host.raw_set("power", make(lua, |_, (value, exponent): (f64, f64)| Ok(math::pow(value, exponent)))?)?;
+    host.raw_set("atan2", make(lua, |_, (y, x): (f64, f64)| Ok(math::atan2(y, x)))?)?;
+    host.raw_set("number_text", make(lua, |_, value: f64| Ok(number::text_of(value)))?)?;
+    host.raw_set(
+        "read_number",
+        make(lua, |_, (text, base): (mlua::LuaString, Option<u32>)| {
+            let text = text.as_bytes();
+            Ok(match base {
+                Some(base) => number::parse_in_base(&text, base.clamp(2, 36)),
+                None => number::parse(&text),
+            })
+        })?,
+    )?;
+    host.raw_set("format", make(lua, move |lua, arguments: MultiValue| format(lua, &arguments, memory))?)
+}
+
+/// `string.format`: what is wrong, or nil and the text, or two nils and which argument has to be made a text first.
+fn format(lua: &Lua, arguments: &MultiValue, memory: usize) -> mlua::Result<(Option<String>, Value, Option<usize>)> {
+    let mut texts = Vec::with_capacity(arguments.len());
+    for value in arguments {
+        texts.push(match value {
+            Value::String(text) => Some(text.as_bytes()),
+            _ => None,
+        });
+    }
+    let given: Vec<_> = arguments
+        .iter()
+        .zip(&texts)
+        .map(|(value, text)| match (value, text) {
+            (_, Some(text)) => number::Argument::Text(text),
+            (Value::Integer(value), _) => number::Argument::Number(*value as f64),
+            (Value::Number(value), _) => number::Argument::Number(*value),
+            (other, _) => number::Argument::Other(type_name(other)),
+        })
+        .collect();
+    let written;
+    let format = match given.first() {
+        Some(number::Argument::Text(text)) => text,
+        Some(number::Argument::Number(value)) => {
+            written = number::text_of(*value);
+            written.as_bytes()
+        }
+        other => {
+            let got = other.map_or("no value", number::Argument::got);
+            let problem = format!("bad argument #1 to 'format' (string expected, got {got})");
+            return Ok((Some(problem), Value::Nil, None));
+        }
+    };
+    Ok(match number::format(format, &given[1..], memory) {
+        Ok(text) => (None, Value::String(lua.create_string(text)?), None),
+        Err(number::Problem::Wrong(problem)) => (Some(problem), Value::Nil, None),
+        Err(number::Problem::NotText(index)) => (None, Value::Nil, Some(index + 1)),
+    })
+}
+
+/// The type of a value as Lua calls it; mlua tells more kinds apart.
+pub fn type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Integer(_) => "number",
+        Value::Error(_) | Value::LightUserData(_) => "userdata",
+        other => other.type_name(),
+    }
 }
 
 /// The 32 bits of a number, as LuaJIT takes them: rounded to a whole one, modulo 2^32.
@@ -249,10 +317,14 @@ fn bit_library(lua: &Lua) -> mlua::Result<Table> {
 
 fn bits_of(lua: &Lua, arguments: &MultiValue, index: usize, name: &str) -> Result<u32, String> {
     let value = arguments.get(index).cloned().unwrap_or(Value::Nil);
-    let got = value.type_name();
-    match lua.coerce_number(value) {
-        Ok(Some(number)) => Ok(to_bits(number)),
-        _ => Err(format!(
+    let got = type_name(&value);
+    let number = match &value {
+        Value::String(text) => number::parse(&text.as_bytes()),
+        _ => lua.coerce_number(value).ok().flatten(),
+    };
+    match number {
+        Some(number) => Ok(to_bits(number)),
+        None => Err(format!(
             "bad argument #{} to '{name}' (number expected, got {got})",
             index + 1
         )),

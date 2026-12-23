@@ -1,6 +1,6 @@
 [package]
 name = "rsz-script"
-description = "Lua for sceneries in a sandbox, and the ladder logic of vehicle controllers"
+description = "Lua for sceneries, Lua and WebAssembly for screens, all in sandboxes, and the ladder logic of vehicles"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,13 +11,24 @@ workspace = true
 
 [dependencies]
 rsz-core.workspace = true
+rsz-vfs.workspace = true
+rsz-vehicle-def.workspace = true
+rsz-physics.workspace = true
+# the values a screen is given, the glow of diodes and the timetable of a sign: the same for screens in Python and in Lua
+rsz-pyhost.workspace = true
 serde.workspace = true
+postcard.workspace = true
 thiserror.workspace = true
 encoding_rs.workspace = true
+image.workspace = true
 # Lua 5.1 and not the 5.4 of the workspace: the game's LuaJIT is a 5.1, and the finalizers of tables (5.2) and the
 # to-be-closed variables (5.4) let a script go on for ever after its limit. See "The sandbox" in README.md
 mlua = { version = "0.12.3", features = ["lua51", "vendored", "send"] }
+# an interpreter in Rust with fuel; `deterministic`: the bits of a NaN are the same on every processor
+wasmi = { version = "2.0.6", default-features = false, features = ["stable", "std", "validate", "auto-dispatch", "deterministic"] }
 
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true
+# modules of WebAssembly written as text, for the tests
+wat = { version = "1", default-features = false }
