@@ -65,7 +65,7 @@ fn loco_fiz() -> String {
          Param. Category=train M=80000 Mred=14000 Vmax=125 PWR=2000 SandCap=400 HeatingP=400 LightP=1\n\
          Dimensions: L={length} H=4.25 W=2.90 Cx=0.45 CoGH=1.75 Floor=1.45\n\
          Wheels: D=1.250 Tw=1.435 AIM=1800 Axle=Bo'Bo' BearingType=Roll Ad={base} Bd={pivots} Rmin=90\n\
-         Brake: BrakeValve=ESt3 NBpA=4 MBF=80 MaxBP=3.9 MaxLBP=3.8 MaxASBP=1.2 BCN=8 BCR=0.11 BCD=0.06 BCM=5.4 BCS=1.1 \
+         Brake: BrakeValve=ESt3 Size=16 NBpA=4 MBF=80 MaxBP=3.9 MaxLBP=3.8 MaxASBP=1.2 BCN=8 BCR=0.11 BCD=0.06 BCM=5.4 BCS=1.1 \
          BSA=0.5 BRE=0.9 BM=P10-Bg Vv=0.80 MinCP=7.2 MaxCP=8.8 CompressorSpeed=0.055 HiPP=5.0 LoPP=3.4\n\
          Doors: OpenCtrl=Passenger CloseCtrl=Passenger OpenSpeed=70 CloseSpeed=60 DoorMaxShiftL=80 DoorMaxShiftR=80 \
          DoorOpenMethod=Rotate\n\
@@ -296,7 +296,7 @@ fn coach_fiz(inside: &str, seats: u32) -> String {
          Load: LoadAccepted=passengers MaxLoad={seats} LoadQ=passengers OverLoadFactor=0.8 LoadSpeed=2.5 UnLoadSpeed=3\n\
          Dimensions: L={length} H=4.05 W=2.84 Cx=0.22 CoGH=1.55 Floor=1.15\n\
          Wheels: D=0.920 Tw=1.435 AIM=520 Axle=2'2' BearingType=Roll Ad={base} Bd={pivots} Rmin=120\n\
-         Brake: BrakeValve=ESt3 NBpA=4 MBF=48 MaxBP=3.8 BCN=4 BCR=0.12 BCD=0.08 BCM=5.6 BCS=1.0 BSA=0.4 BRE=0.88 BM=P10-Bg \
+         Brake: BrakeValve=ESt3 Size=16 NBpA=4 MBF=48 MaxBP=3.8 BCN=4 BCR=0.12 BCD=0.08 BCM=5.6 BCS=1.0 BSA=0.4 BRE=0.88 BM=P10-Bg \
          Vv=0.12 HiPP=5.0 LoPP=3.4\n\
          Doors: OpenCtrl=Mixed CloseCtrl=Mixed OpenSpeed=0.6 CloseSpeed=0.5 DoorOpenDelay=0.3 DoorCloseDelay=1 \
          DoorMaxShiftL={slide} DoorMaxShiftR={slide} DoorMaxShiftPlug={plug} DoorOpenMethod=Plug DoorClosureWarning=Yes \
@@ -402,7 +402,7 @@ fn wagon_fiz(w: &Wagon) -> String {
          {}\
          Dimensions: L={} H={} W=2.90 Cx={} CoGH={} Floor=1.24\n\
          Wheels: D=0.920 Tw=1.435 AIM=240 Axle=1'1 BearingType=Roll Ad=0 Bd={} Rmin=75\n\
-         Brake: BrakeValve=ESt3 NBpA=4 MBF=52 MaxBP=3.8 TareMaxBP=1.9 BCN=1 BCR=0.15 BCD=0.10 BCM=9.4 BCS=1.4 BSA=0.4 \
+         Brake: BrakeValve=ESt3 Size=12 NBpA=4 MBF=52 MaxBP=3.8 TareMaxBP=1.9 BCN=1 BCR=0.15 BCD=0.10 BCM=9.4 BCS=1.4 BSA=0.4 \
          BRE=0.85 BM=P10-Bg Vv=0.06 HiPP=5.0 LoPP=3.4\n\
          BuffCoupl. CType=Screw kB=6000 DmaxB=0.105 FmaxB=590 kC=4200 DmaxC=0.10 FmaxC=850 beta=0.5 AllowedFlag=35\n\
          Cntrl. BrakeSystem=Pneumatic BDelay1=24 BDelay2=7 BDelay3=50 BDelay4=22 BrakeDelays=GP LocalBrake=ManualBrake \

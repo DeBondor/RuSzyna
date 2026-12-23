@@ -329,7 +329,7 @@ fn everything_events_act_on_is_there() {
                     assert!(!e.targets.is_empty(), "{name} acts on nothing");
                     all_cells();
                 }
-                Action::Multiple { children, condition } => {
+                Action::Multiple { children, condition, .. } => {
                     assert!(!children.is_empty(), "{name} sets nothing off");
                     children
                         .iter()
