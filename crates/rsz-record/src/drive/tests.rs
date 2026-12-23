@@ -244,12 +244,12 @@ fn speeding() {
     // the timetable of a slow train
     course.sample.computer.timetable_limit_kmh = Some(40.0);
     course.sample.speed_kmh = 60.0;
-    let log = course.drive(1000.0).log();
-    assert_eq!(
-        score(&log),
-        (60.0, vec![Rule::Speeding]),
-        "never more than 40 points"
-    );
+    let lost = Score::of(&course.drive(1000.0).log()).unwrap().lost;
+    let most = Lost {
+        rule: Rule::Speeding,
+        points: 40.0,
+    };
+    assert_eq!(lost[0], most, "never more than 40 points");
     // no limit is known
     let mut course = Course::new();
     course.sample.computer.track_limit_kmh = Some(0.0);

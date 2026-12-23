@@ -537,7 +537,7 @@ impl DriveWatch {
             _ => return,
         }
         if self.log.stops.len() < 10_000 {
-            self.standing = Some(self.log.stops.len()).filter(|_| stop.outcome == Outcome::Stopped);
+            self.standing = (stop.outcome == Outcome::Stopped).then_some(self.log.stops.len());
             self.log.stops.push(stop);
             self.rows.push(row);
         }

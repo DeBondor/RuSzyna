@@ -127,7 +127,7 @@ impl Wire for Option<SignalNo> {
         self.map_or(NO_SIGNAL, |signal| signal.0).put(out);
     }
     fn take(bytes: &mut Bytes<'_>) -> Option<Self> {
-        u32::take(bytes).map(|number| Some(SignalNo(number)).filter(|_| number != NO_SIGNAL))
+        u32::take(bytes).map(|number| (number != NO_SIGNAL).then_some(SignalNo(number)))
     }
 }
 

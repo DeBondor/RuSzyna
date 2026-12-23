@@ -36,6 +36,8 @@ pub enum Fault {
 }
 
 /// What was read.
+// nearly all of them are records, and only one is held at a time: a box would only cost
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
     /// A record.

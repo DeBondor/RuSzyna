@@ -499,6 +499,8 @@ macro_rules! records {
 }
 
 /// What became of the bytes of a record.
+// nearly all of them are records, and only one is held at a time: a box would only cost
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Decoded {
     Known(Record),
     /// A kind of a later version.
