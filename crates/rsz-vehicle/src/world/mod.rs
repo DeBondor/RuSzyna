@@ -26,6 +26,7 @@ mod movement;
 mod neighbours;
 pub mod network;
 mod off_track;
+mod off_track_contacts;
 pub mod placing;
 mod queries;
 mod report;
@@ -82,8 +83,8 @@ pub struct VehicleWorld {
     road_contacts: road::Contacts,
     /// The level crossings, and whether a train keeps them closed.
     gates: Vec<CrossingGate>,
-    /// The train whose couplers are reckoned by the physical model, with the trains near it.
-    watched: Option<VehicleId>,
+    /// The trains whose couplers are reckoned by the physical model, with the trains near them.
+    watched: Vec<VehicleId>,
     /// The steps so far.
     ticks: u64,
     /// The phase of the next train which goes without its forces.
@@ -111,7 +112,7 @@ impl VehicleWorld {
             stops: StopPlaces::default(),
             flank_contacts: flank::Contacts::default(),
             road_contacts: road::Contacts::default(),
-            watched: None,
+            watched: Vec::new(),
             ticks: 0,
             next_phase: 0,
             kinematic: Vec::new(),
@@ -178,9 +179,9 @@ impl VehicleWorld {
         self.time
     }
 
-    /// The train whose couplers are reckoned by the physical model with [`rsz_physics::settings::CouplerModel::Marked`]: that of a
-    /// person. The trains it closes in on go with it.
-    pub fn watch_train(&mut self, of: Option<VehicleId>) {
+    /// The trains of these vehicles have their couplers reckoned by the physical model, with
+    /// [`rsz_physics::settings::CouplerModel::Marked`]: those of persons. The trains they close in on go with them.
+    pub fn watch_trains(&mut self, of: Vec<VehicleId>) {
         self.watched = of;
     }
 }
