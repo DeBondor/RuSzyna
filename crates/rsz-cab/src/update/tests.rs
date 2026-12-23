@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MPL-2.0
+
+use rsz_input::Command as C;
+use rsz_vehicle_def::cab::Lamp;
+
+use super::*;
+use crate::bench::{Bench, add};
+
+fn shown(bench: &Bench, control: Control) -> f64 {
+    bench.cab.panel().gauge(control).expect("the cab has it").value().into()
+}
+
+#[test]
+fn the_needles_follow_the_vehicle() {
+    let mut bench = Bench::new().powered();
+    bench.hold(C::LineBreakerClose, 1.0);
+    bench.state_mut().air.brakes.cylinder_pressure = 2.0;
+    bench.run(0.5);
+    let state = bench.state();
+    let near = |control, wanted: f64| {
+        let shown = shown(&bench, control);
+        assert!((shown - wanted).abs() < 0.05 * wanted.abs().max(1.0), "{control:?}: {shown} for {wanted}");
+    };
+    near(Control::HvVoltage, bench.cab.meters().high_voltage.into());
+    near(Control::BrakePipePressure, state.air.brake_pipe.pressure);
+    near(Control::Compressor, state.air.main_pipe.pressure);
+    near(Control::LvVoltage, state.electrics.low_voltage.battery_voltage);
+    assert!(bench.cab.meters().high_voltage > 3000.0);
+}
+
+#[test]
+fn the_speedometer_shows_the_speed() {
+    let mut bench = Bench::new().powered();
+    for _ in 0..30 {
+        bench.state_mut().body.velocity = 20.0;
+        bench.state_mut().body.wheels.revolutions = 20.0 / (std::f64::consts::PI * 1.25);
+        bench.run(0.1);
+    }
+    let speed = f64::from(bench.cab.tachometer().speed);
+    assert!((speed - 72.0).abs() < 3.0, "{speed}");
+    assert!((shown(&bench, Control::Tachometer) - speed).abs() < 3.0);
+}
+
+#[test]
+fn lamps_are_dark_without_the_battery() {
+    let mut bench = Bench::new();
+    bench.run(0.1);
+    let lit = |bench: &Bench| bench.cab.panel().lamps().iter().filter(|lamp| lamp.is_lit()).count();
+    assert_eq!(lit(&bench), 0);
+    bench.click(C::BatteryEnable);
+    bench.run(0.1);
+    // the breaker is open, and the signal of the cab waits for its button
+    assert!(lit(&bench) > 0);
+    assert!(bench.cab.panel().is_lit(Lamp::SecurityCabSignal));
+    bench.click(C::BatteryDisable);
+    bench.run(0.1);
+    assert_eq!(lit(&bench), 0);
+}
+
+#[test]
+fn a_compressor_started_too_soon_trips_the_converter() {
+    let mut bench = Bench::changed(|fiz, _| fiz.air.compressor.supply = CompressorSupply::ConverterManual).powered();
+    bench.hold(C::LineBreakerClose, 1.0);
+    bench.click(C::ConverterEnable);
+    bench.click(C::CompressorEnable);
+    bench.run(1.0);
+    let state = bench.state();
+    assert!(state.electrics.converter.overloaded, "{:?}", state.electrics.converter);
+    assert!(!state.traction.main.line_breaker.closed);
+    // with some patience it works
+    let mut bench = Bench::changed(|fiz, _| fiz.air.compressor.supply = CompressorSupply::ConverterManual).powered();
+    bench.hold(C::LineBreakerClose, 1.0);
+    bench.click(C::ConverterEnable);
+    bench.run(2.0);
+    bench.click(C::CompressorEnable);
+    bench.run(1.0);
+    let state = bench.state();
+    assert!(!state.electrics.converter.overloaded && state.traction.main.line_breaker.closed);
+    assert!(state.air.supply.compressor.running);
+}
+
+#[test]
+fn the_receiver_is_tuned_finely_then_quicker() {
+    let mut bench = Bench::changed(|_, mmd| {
+        for control in [Control::FmRadioSwitch, Control::FmRadioTuneSwitch, Control::FmRadioVolumeSwitch] {
+            add(mmd, control, None);
+        }
+    });
+    let around = Surroundings { first_station: Some(100.0), ..Surroundings::default() };
+    bench.cab.update(&mut bench.rig.fleet, &around, 0.01);
+    let frequency = |bench: &Bench| bench.cab.receiver().frequency();
+    assert!((frequency(&bench) - 100.0).abs() < 0.01);
+    bench.hold(C::FmRadioTuneIncrease, 0.2);
+    let fine = frequency(&bench) - 100.0;
+    assert!(fine > 0.02 && fine < 0.12, "{fine}");
+    bench.hold(C::FmRadioTuneIncrease, 10.0);
+    assert!((frequency(&bench) - 108.0).abs() < 0.01, "it stops at the end of the band");
+    bench.click(C::FmRadioToggle);
+    assert!(bench.cab.receiver().is_on);
+}
+
+#[test]
+fn the_distance_counter_runs_with_the_train() {
+    let mut bench = Bench::changed(|_, mmd| add(mmd, Control::DistanceCounterSwitch, None));
+    bench.click(C::BatteryEnable);
+    bench.run(0.1);
+    assert_eq!(bench.cab.counted_distance(), None);
+    bench.click(C::DistanceCounterActivate);
+    bench.cab.add_distance(12.0, &bench.rig.fleet);
+    bench.cab.add_distance(3.5, &bench.rig.fleet);
+    let counted = bench.cab.counted_distance().unwrap();
+    assert!((counted - 15.5).abs() < 1e-3, "{counted}");
+}
+
+#[test]
+fn hostile_times_are_no_harm() {
+    let mut bench = Bench::new().powered();
+    for dt in [f64::NAN, f64::INFINITY, -5.0, 0.0, 1e30] {
+        bench.cab.update(&mut bench.rig.fleet, &Surroundings::default(), dt);
+    }
+    assert!(bench.cab.panel().gauges().iter().all(|gauge| gauge.value().is_finite()));
+}

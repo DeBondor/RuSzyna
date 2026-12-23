@@ -172,18 +172,20 @@ impl Panel {
     }
 
     fn map_submodels(&mut self) {
-        for (at, gauge) in self.gauges.iter().enumerate() {
-            let Subject::Control(control) = gauge.shows else {
-                continue;
-            };
-            // an indicator can't be clicked
-            if cab_control(&control.key()).is_none() {
-                continue;
-            }
-            for submodel in gauge.submodels() {
-                self.by_submodel
-                    .entry(submodel.to_ascii_lowercase())
-                    .or_insert(at);
+        // an indicator can't be clicked, only asked about: a control with the same submodel counts before it
+        for wants_clicks in [true, false] {
+            for (at, gauge) in self.gauges.iter().enumerate() {
+                let Subject::Control(control) = gauge.shows else {
+                    continue;
+                };
+                if cab_control(&control.key()).is_some() != wants_clicks {
+                    continue;
+                }
+                for submodel in gauge.submodels() {
+                    self.by_submodel
+                        .entry(submodel.to_ascii_lowercase())
+                        .or_insert(at);
+                }
             }
         }
     }
@@ -253,7 +255,7 @@ impl Panel {
             .is_some_and(Lamp::is_lit)
     }
 
-    /// The control a submodel belongs to, for a click or for a hand.
+    /// The control a submodel belongs to, for a click or for a hand; or the needle, for whoever asks what it is.
     pub fn control_at(&self, submodel: &str) -> Option<Control> {
         let at = self.by_submodel.get(&submodel.to_ascii_lowercase())?;
         match self.gauges.get(*at)?.shows {
@@ -326,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn some_can_be_there_twice_and_needles_cannot_be_clicked() {
+    fn some_can_be_there_twice_and_needles_can_be_asked_about() {
         let controls = vec![
             control(Control::CabLightSwitch, "a", false),
             control(Control::CabLightSwitch, "b", false),
@@ -335,7 +337,7 @@ mod tests {
         let panel = panel(controls, &["a", "b", "needle"]);
         assert_eq!(panel.control_at("a"), Some(Control::CabLightSwitch));
         assert_eq!(panel.control_at("b"), Some(Control::CabLightSwitch));
-        assert_eq!(panel.control_at("needle"), None);
+        assert_eq!(panel.control_at("needle"), Some(Control::Tachometer));
         assert!(panel.is_present(Control::Tachometer));
     }
 

@@ -419,3 +419,6 @@ impl Work<'_> {
         self.cab.helpers.previous_direction = direction;
     }
 }
+
+#[cfg(test)]
+mod tests;

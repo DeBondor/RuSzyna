@@ -255,12 +255,20 @@ impl Trip {
         self.log.push((self.time, line));
     }
 
-    /// The log as text.
+    /// The log as text, with its beginning and its end, and the brakes of every vehicle.
     pub fn story(&self) -> String {
-        self.log
-            .iter()
-            .map(|(time, line)| format!("{time:7.1} {line}\n"))
-            .collect()
+        const MOST: usize = 45;
+        let skipped = self.log.len().saturating_sub(2 * MOST);
+        let shown = self.log.iter().enumerate().filter(|(at, _)| *at < MOST || *at >= MOST + skipped);
+        let lines: String = shown.map(|(_, (time, line))| format!("{time:7.1} {line}\n")).collect();
+        let brakes = self.vehicles.iter().map(|id| {
+            let air = &self.rig.state(*id).air;
+            let (brakes, levers) = (&air.brakes, &air.brakes.levers);
+            let (cylinder, pipe, main) = (brakes.cylinder_pressure, air.brake_pipe.pressure, air.main_pipe.pressure);
+            let (hand, handle) = (levers.hand_brake, levers.handle_smooth);
+            format!("    0.0 cylinder {cylinder:.2} pipe {pipe:.2} main {main:.2} hand {hand} handle {handle}\n")
+        });
+        lines + &brakes.collect::<String>()
     }
 }
 

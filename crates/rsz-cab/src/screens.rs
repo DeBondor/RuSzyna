@@ -395,3 +395,6 @@ fn screen_genset(controlled: &Vehicle) -> state::Genset {
         is_selected: genset_selected(&controlled.state),
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -805,17 +805,19 @@ impl Work<'_> {
         }
         // the brake of the locomotive holds the train while the others are released
         let has_local = self.occupied_kind().fiz.brakes.local == LocalBrakeKind::Pneumatic;
-        let is_released = brakes.cylinder_pressure < RELEASED && brakes.levers.hand_brake == 0;
+        let running = brakes.handle.position(HandlePosition::Running);
+        let is_braked = (has_handle && (brakes.levers.handle_smooth - running).abs() > 0.2)
+            || brakes.spring.activate
+            || brakes.levers.hand_brake > 0;
         let local = [Control::LocalBrake, Control::JointCtrl]
             .into_iter()
             .find(|control| self.is_present(*control));
-        if has_local && !self.is_unit() && !is_released && brakes.levers.independent < 0.5 && local.is_some()
+        if has_local && !self.is_unit() && is_braked && brakes.levers.independent < 0.5 && local.is_some()
         {
             let key = Command::IndependentBrakeIncreaseFast;
             return Some(Advice::press(Step::ApplyLocomotiveBrake, key, local));
         }
         if has_handle {
-            let running = brakes.handle.position(HandlePosition::Running);
             let unlock = self.occupied_kind().fiz.brakes.pipe_lock.unlock_position;
             if brakes.pipe_lock.locked && (brakes.levers.handle_smooth - unlock).abs() > 0.1 && unlock > -3.0
             {

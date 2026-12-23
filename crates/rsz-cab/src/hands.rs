@@ -21,7 +21,8 @@ const LOWEST_HEAD: f32 = 0.5;
 /// and at most so much over the upper corner of the room.
 const HIGHEST_HEAD: f32 = 1.8;
 
-/// What a click on a submodel means.
+/// What a click on a submodel means. A lever with a command which sets its position (`...Set`) is dragged: `rsz-input` works that
+/// position out, from [`Cab::input_state`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Clicked {
     /// The control it belongs to.
@@ -48,7 +49,7 @@ pub struct CabSoundDef<'c> {
 
 impl Cab {
     /// What a click on a submodel of the cab means, for a player with a mouse as for one who walks in the cab and reaches for it. None
-    /// for a submodel which is no control. The parts of a control may have a command of their own set by the player: those of
+    /// for a submodel which is neither a control nor a needle; a needle has no commands. The parts of a control may have a command of their own set by the player: those of
     /// `rsz_input::InputConfig` count before these.
     pub fn clicked(&self, submodel: &str) -> Option<Clicked> {
         let control = self.panel.control_at(submodel)?;

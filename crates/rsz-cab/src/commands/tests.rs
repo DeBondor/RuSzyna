@@ -30,16 +30,14 @@ fn every_command_of_a_vehicle_is_handled() {
     ]
     .concat();
     let is_named = |command: C| {
-        // the last ones of a row are found by their numbers
+        // those of a row are found by their numbers: the first of it is named
         let name = format!("C::{command:?}");
-        let row = name.trim_end_matches(char::is_numeric);
-        if row.len() < name.len() && handlers.contains(&format!("{row}1")) {
-            return true;
-        }
-        handlers.match_indices(&name).any(|(at, _)| {
-            let next = handlers[at + name.len()..].chars().next();
-            !next.is_some_and(|next| next.is_alphanumeric())
-        })
+        let row_of = |name: &str| name.replace(char::is_numeric, "");
+        let row = row_of(&name);
+        let mut named = handlers
+            .match_indices("C::")
+            .map(|(at, _)| handlers[at..].split(|c: char| !(c.is_alphanumeric() || c == ':')).next());
+        named.any(|other| other.is_some_and(|other| other == name || (row != name && row_of(other) == row)))
     };
     let missing: Vec<_> = C::ALL
         .iter()

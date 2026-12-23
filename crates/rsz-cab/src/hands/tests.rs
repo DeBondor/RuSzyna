@@ -14,8 +14,8 @@ fn a_click_on_a_submodel_works_its_control() {
     assert_eq!(clicked.control, Control::BatterySwitch);
     assert_eq!(clicked.left, Some(Command::BatteryToggle));
     let controller = bench.cab.clicked("nastawnik_glowny").unwrap();
-    let both = (Command::MasterControllerIncrease, Command::MasterControllerDecrease);
-    assert_eq!((controller.left, controller.right), (Some(both.0), Some(both.1)));
+    // dragged: the input gives the position with the command
+    assert_eq!((controller.left, controller.right), (Some(Command::MasterControllerSet), None));
     assert_eq!(bench.cab.clicked("fotel"), None);
     // a needle is a control nobody can move
     let needle = bench.cab.clicked("wsk_predkosc").unwrap();
