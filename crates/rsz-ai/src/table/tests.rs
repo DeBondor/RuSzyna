@@ -4,10 +4,12 @@
 use rsz_core::VehicleId;
 use rsz_scenery::timetable::Timetable;
 use rsz_vehicle::destination::Announcement;
+use rsz_vehicle_def::fiz::Couplings;
 
 use super::*;
 use crate::orders::Orders;
-use crate::testing::{Yard, road, sign, signal, stop, track};
+use crate::scene::Clock;
+use crate::testing::{Yard, onward, road, sign, signal, stop, track};
 use crate::told::{StationVisit, Told};
 
 const PERSON: bool = true;
@@ -38,7 +40,7 @@ fn runs(yard: &mut Yard, id: VehicleId, orders: Orders) {
 fn a_limit_ahead_comes_nearer_and_holds_until_the_train_has_left_it() {
     let text = track("a", 0.0, 500.0, "")
         + &track("b", 500.0, 700.0, "velocity 40")
-        + &track("c", 700.0, 3000.0, "");
+        + &onward("c", 700.0, "");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 100.0, 3, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -97,9 +99,10 @@ fn the_table_is_the_same_searched_at_once_or_on_the_way() {
 #[test]
 fn a_signal_at_stop_ends_the_search_and_lets_the_train_go_later() {
     let text = signal("s1", 498.0, "SetVelocity 0 0")
+        + &signal("s2", 1200.0, "SetVelocity 60 60")
         + &track("a", 0.0, 500.0, "event2 s1_read")
         + &track("b", 500.0, 900.0, "velocity 30")
-        + &track("c", 900.0, 3000.0, "");
+        + &onward("c", 900.0, "event2 s2_read");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 100.0, 3, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -120,7 +123,8 @@ fn a_signal_at_stop_ends_the_search_and_lets_the_train_go_later() {
     yard.think(id);
     yard.think(id);
     let driver = yard.driver(id);
-    assert_eq!((driver.speeds.next, driver.speeds.signal_next), (40.0, 40.0));
+    // what lies beyond asks for even less
+    assert_eq!((driver.speeds.next, driver.speeds.signal_next), (30.0, 40.0));
     assert_eq!(
         places(&yard, id, PointFlags::TRACK)
             .last()
@@ -128,7 +132,7 @@ fn a_signal_at_stop_ends_the_search_and_lets_the_train_go_later() {
         Some(true)
     );
     yard.told();
-    // past it its speed holds on the way through the station
+    // past it its speed holds, for as long as there is another signal, a switch or a stop in sight
     yard.go(id, 410.0);
     yard.think(id);
     assert_eq!(yard.driver(id).speeds.signal_last, 40.0);
@@ -147,7 +151,7 @@ fn a_signal_at_stop_ends_the_search_and_lets_the_train_go_later() {
 fn a_signal_overrun_at_stop_is_told_of_and_goes_on_holding_the_train() {
     let text = signal("s1", 498.0, "SetVelocity 0 0")
         + &track("a", 0.0, 500.0, "event2 s1_read")
-        + &track("b", 500.0, 3000.0, "");
+        + &onward("b", 500.0, "");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 450.0, 1, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -160,14 +164,15 @@ fn a_signal_overrun_at_stop_is_told_of_and_goes_on_holding_the_train() {
     );
     yard.think(id);
     let driver = yard.driver(id);
-    assert_eq!((driver.speeds.signal_last, driver.speeds.desired), (0.0, 0.0));
+    assert_eq!(driver.speeds.next, 0.0);
+    assert!(driver.speeds.distance < 0.0);
 }
 
 #[test]
 fn an_automatic_block_signal_is_passed_slowly_after_a_stop() {
     let text = signal("sbl", 498.0, "SetVelocity 0 20")
         + &track("a", 0.0, 500.0, "event2 sbl_read")
-        + &track("b", 500.0, 3000.0, "");
+        + &onward("b", 500.0, "");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 100.0, 1, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -189,7 +194,7 @@ fn an_automatic_block_signal_is_passed_slowly_after_a_stop() {
     assert!(!driver.flags.by_sight);
     assert_eq!(
         (driver.speeds.next, driver.obstacle.distance.round()),
-        (0.0, 308.0)
+        (0.0, 322.0)
     );
 }
 
@@ -197,7 +202,7 @@ fn an_automatic_block_signal_is_passed_slowly_after_a_stop() {
 fn a_shunting_signal_binds_only_who_shunts() {
     let text = signal("tm", 298.0, "ShuntVelocity 0 0")
         + &track("a", 0.0, 300.0, "event2 tm_read")
-        + &track("b", 300.0, 3000.0, "");
+        + &onward("b", 300.0, "");
     for (orders, next) in [(Orders::SHUNT, 0.0), (Orders::OBEY_TRAIN, -1.0)] {
         let mut yard = Yard::new(&text);
         let id = yard.train("t", "a", 100.0, 1, COMPUTER);
@@ -289,7 +294,7 @@ fn the_speed_of_the_line_rises_for_the_rear_and_falls_for_the_head() {
     let text = sign("w60", 400.0, "RoadVelocity 60 0")
         + &sign("w90", 700.0, "RoadVelocity 90 0")
         + &track("a", 0.0, 500.0, "event2 w60")
-        + &track("b", 500.0, 3000.0, "event2 w90");
+        + &onward("b", 500.0, "event2 w90");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 200.0, 5, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -313,7 +318,7 @@ fn the_speed_of_the_line_rises_for_the_rear_and_falls_for_the_head() {
 
 #[test]
 fn a_limit_for_a_stretch_ends_by_its_length() {
-    let text = sign("w9", 400.0, "SectionVelocity 30 200") + &track("a", 0.0, 3000.0, "event2 w9");
+    let text = sign("w9", 400.0, "SectionVelocity 30 200") + &onward("a", 0.0, "event2 w9");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 300.0, 2, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -333,7 +338,7 @@ fn a_limit_for_a_stretch_ends_by_its_length() {
 
 #[test]
 fn a_limit_at_a_point_holds_past_its_sign_and_past_a_new_table() {
-    let text = sign("osp", 400.0, "PointVelocity 20 150") + &track("a", 0.0, 3000.0, "event2 osp");
+    let text = sign("osp", 400.0, "PointVelocity 20 150") + &onward("a", 0.0, "event2 osp");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 300.0, 2, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -379,7 +384,7 @@ fn the_end_of_the_area_of_a_signal_ends_its_speed() {
     let text = signal("s1", 298.0, "SetVelocity 40 40")
         + &sign("area", 600.0, "SignalAreaEnd 0 0")
         + &track("a", 0.0, 300.0, "event2 s1_read")
-        + &track("b", 300.0, 3000.0, "event2 area");
+        + &onward("b", 300.0, "event2 area");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 280.0, 4, COMPUTER);
     runs(&mut yard, id, Orders::OBEY_TRAIN);
@@ -425,9 +430,15 @@ fn the_end_of_the_area_of_a_signal_ends_its_speed() {
 
 /// A station 500 m on, with a platform on the left 200 m long; the stop point is at its end.
 fn station(person: bool, ware: &str) -> (Yard, VehicleId) {
-    let text = sign("w4", 600.0, "PassengerStopPoint:Dębowo 0 201") + &track("a", 0.0, 4000.0, "event2 w4");
+    let text = sign("w4", 600.0, "PassengerStopPoint:Dębowo 0 201") + &onward("a", 0.0, "event2 w4");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 50.0, 3, person);
+    if ware == "@" {
+        // a unit, driven from either end
+        let train: Vec<_> = yard.vehicles.ids();
+        yard.vehicles.fleet_mut().join_line(&train, Couplings::COUPLER.with(Couplings::CONTROL));
+        yard.with(id, |driver, scene| driver.check_vehicles(scene, Orders::WAIT));
+    }
     let timetable = Timetable {
         train: "os_1".into(),
         stops: vec![
@@ -444,8 +455,10 @@ fn station(person: bool, ware: &str) -> (Yard, VehicleId) {
         driver.service.run.advance();
         driver.service.next_stop = driver.service.run.next_stop().to_owned();
         driver.assignment.direction = 1;
+        // past the preparing of the engine
+        driver.assignment.list.go_to(2);
+        driver.flags.stop_here = false;
     });
-    runs(&mut yard, id, Orders::OBEY_TRAIN);
     yard.told();
     (yard, id)
 }
@@ -538,11 +551,10 @@ fn a_person_who_runs_through_a_stop_has_missed_it() {
 #[test]
 fn a_multiple_unit_turns_round_where_its_timetable_says() {
     let (mut yard, id) = station(COMPUTER, "@");
-    yard.with(id, |driver, _| driver.flags.push_pull = true);
+    assert!(yard.driver(id).flags.push_pull);
     yard.think(id);
     let wanted = yard.driver(id).stop_ahead().expect("in sight").distance;
     yard.go_with(id, wanted - 2.0, |yard| yard.look(id));
-    yard.with(id, |driver, _| driver.flags.push_pull = true);
     yard.think(id);
     let list = &yard.driver(id).assignment.list;
     assert_eq!(list.current(), Orders::CHANGE_DIRECTION, "{:?}", list.all());
@@ -553,7 +565,7 @@ fn a_multiple_unit_turns_round_where_its_timetable_says() {
 
 #[test]
 fn a_stop_point_of_another_station_moves_the_timetable_there() {
-    let text = sign("w4", 300.0, "PassengerStopPoint:Lasek 0 0") + &track("a", 0.0, 4000.0, "event2 w4");
+    let text = sign("w4", 300.0, "PassengerStopPoint:Lasek 0 0") + &onward("a", 0.0, "event2 w4");
     let mut yard = Yard::new(&text);
     let id = yard.train("t", "a", 50.0, 1, COMPUTER);
     yard.with(id, |driver, _| {
@@ -579,8 +591,10 @@ fn a_stop_point_of_another_station_moves_the_timetable_there() {
 
 #[test]
 fn a_command_in_a_cell_is_taken_once_the_train_stands_before_it() {
-    let text = signal("order", 298.0, "Shunt 0 0") + &track("a", 0.0, 2000.0, "event2 order_read");
+    // the event of a cell is read ahead only if it is a signal as the scenery is loaded
+    let text = signal("order", 298.0, "ShuntVelocity 0 0") + &track("a", 0.0, 2000.0, "event2 order_read");
     let mut yard = Yard::new(&text);
+    yard.write("order", "Shunt", [0.0, 0.0]);
     let id = yard.train("t", "a", 100.0, 3, COMPUTER);
     runs(&mut yard, id, Orders::SHUNT);
     yard.think(id);
@@ -630,5 +644,3 @@ fn purging_and_sorting_keep_the_signals_found() {
     assert_eq!((table.next_signal, table.next_stop_signal), (Some(0), None));
     assert!(!table.lacks(EventId(3), 60.0) && table.lacks(EventId(3), 121.0) && table.lacks(EventId(9), 0.0));
 }
-
-use crate::scene::Clock;

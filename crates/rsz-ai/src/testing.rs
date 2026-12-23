@@ -74,6 +74,7 @@ pub(crate) struct Yard {
     pub settings: Settings,
     pub clock: Clock,
     pub grip: f64,
+    pub brightness: f64,
     now: f64,
 }
 
@@ -84,6 +85,11 @@ pub(crate) fn track(name: &str, from: f64, to: f64, more: &str) -> String {
         "node -1 0 {name} track normal {length} 1.435 0.15 25 20 0 flat unvis
          0 0 {from} 0 0 0 0 0 0 0 0 0 {to} 0 0 {more} endtrack\n"
     )
+}
+
+/// A track on to 3000 m, and another one: the end of the line isn't in sight.
+pub(crate) fn onward(name: &str, from: f64, more: &str) -> String {
+    track(name, from, 3000.0, more) + &track("far", 3000.0, 3100.0, "")
 }
 
 /// The same as a road, 6 m wide.
@@ -171,6 +177,7 @@ impl Yard {
                 second: 0.0,
             },
             grip: 1.0,
+            brightness: 1.0,
             now: 0.0,
         }
     }
@@ -250,7 +257,7 @@ impl Yard {
             timetables: &self.tables,
             settings: self.settings,
             clock: self.clock,
-            brightness: 1.0,
+            brightness: self.brightness,
             grip: self.grip,
         };
         work(&mut around, &mut self.drivers)
@@ -279,6 +286,7 @@ impl Yard {
     /// He looks along the way, and reads the table with these speeds to begin with.
     pub fn look(&mut self, vehicle: VehicleId) {
         self.with(vehicle, |driver, scene| {
+            driver.look_at_way(scene);
             driver.reckon_braking_distance(scene);
             driver.reckon_margins(scene);
             driver.scan_route(scene, 1500.0);

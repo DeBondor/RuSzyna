@@ -1,0 +1,555 @@
+# Taken from MaSzyna (https://github.com/MaSzyna-EU07/maszyna), MPL-2.0: tests/unit/data/driver_hints.txt, the part of the train "eu07".
+# The states of a train, by their numbers; which steps each step takes back; and for each step with its number whether it is done
+# in state 0, then the states where that is otherwise. "off" and "on" are the two sets of settings the states are changed from.
+state 0: nothing
+state 1: occupied.battery automatic
+state 2: occupied.24v on
+state 3: occupied.24v off
+state 4: occupied.cab automatic
+state 5: occupied.master, cab 0
+state 6: occupied.master, cab 1
+state 7: occupied.no master, cab 0
+state 8: occupied.no master, cab 1
+state 9: occupied.radio on
+state 10: occupied.radio off
+state 11: occupied.radio fuse on
+state 12: occupied.radio fuse off
+state 13: channel 5
+state 14: channel 7
+state 15: occupied.oil pump automatic
+state 16: occupied.oil pump enabled
+state 17: occupied.oil pump active
+state 18: occupied.oil pump off
+state 19: occupied.mains on
+state 20: occupied.mains off
+state 21: controlled.mains on
+state 22: controlled.mains off
+state 23: a line breaker open
+state 24: no line breaker open
+state 25: occupied.fuel pump automatic
+state 26: occupied.fuel pump enabled
+state 27: occupied.fuel pump active
+state 28: occupied.fuel pump off
+state 29: pantographs.air from the main reservoir
+state 30: pantographs.own air
+state 31: pantographs.compressor on
+state 32: pantographs.compressor off
+state 33: pantographs.valve on
+state 34: pantographs.valve off
+state 35: pantographs.front valve on
+state 36: pantographs.front valve off
+state 37: pantographs.rear valve on
+state 38: pantographs.rear valve off
+state 39: occupied.4 km/h
+state 40: occupied.60 km/h
+state 41: pantographs.air 2.5
+state 42: pantographs.air 2.7
+state 43: pantographs.air 4.3
+state 44: pantographs.air 4.3, locked
+state 45: pantographs.air 4.7, locked
+state 46: a converter on
+state 47: no converter on
+state 48: a converter switched on
+state 49: no converter switched on
+state 50: a compressor on
+state 51: no compressor on
+state 52: a compressor switched on
+state 53: no compressor switched on
+state 54: occupied.converter relay automatic
+state 55: occupied.converter overloaded
+state 56: occupied.converter not overloaded
+state 57: occupied.ground relay automatic
+state 58: occupied.ground relay holds
+state 59: occupied.ground relay dropped
+state 60: occupied.fuse blown
+state 61: occupied.fuse whole
+state 62: occupied.front blowers automatic
+state 63: occupied.front blowers on
+state 64: occupied.front blowers on and off
+state 65: occupied.front blowers neither
+state 66: occupied.rear blowers automatic
+state 67: occupied.rear blowers on
+state 68: occupied.rear blowers on and off
+state 69: occupied.rear blowers neither
+state 70: occupied.spring brake on
+state 71: occupied.spring brake off
+state 72: occupied.no manual brake
+state 73: occupied.no hand brake
+state 74: occupied.hand brake 0
+state 75: occupied.hand brake 7
+state 76: occupied.hand brake 20
+state 77: controlled.notch 0, motors
+state 78: controlled.notch 1, series
+state 79: controlled.notch 1, parallel
+state 80: controlled.top notch, field 0
+state 81: controlled.top notch, top field
+state 82: controlled.notch 0, field 1
+state 83: controlled.notch 0, field 0
+state 84: controlled.force 0
+state 85: controlled.force -40
+state 86: no acceleration
+state 87: not ready
+state 88: not ready, shunt mode
+state 89: accelerating enough
+state 90: joint controller 0.9
+state 91: joint controller 1
+state 92: train run
+state 93: controlled.water pump automatic
+state 94: controlled.water pump enabled
+state 95: controlled.water pump enabled and disabled
+state 96: controlled.water pump active
+state 97: controlled.water pump off
+state 98: controlled.water pump breaker on
+state 99: controlled.water pump breaker off
+state 100: controlled.water heater on
+state 101: controlled.water heater off
+state 102: controlled.water heater breaker on
+state 103: controlled.water heater breaker off
+state 104: controlled.one water circuit
+state 105: controlled.water circuits linked
+state 106: controlled.water circuits apart
+state 107: engine cold
+state 108: engine warm
+state 109: controlled.main pipe 4.4
+state 110: controlled.main pipe 4.6
+state 111: controlled.no main reservoir
+state 112: brakes charged
+state 113: brakes not charged
+state 114: load exchanged
+state 115: load exchange going on
+state 116: at a stop
+state 117: not at a stop
+state 118: occupied.no pipe lock
+state 119: handle -1
+state 120: handle 0
+state 121: occupied.handle running
+state 122: occupied.handle almost running
+state 123: occupied.handle emergency
+state 124: occupied.time chamber full
+state 125: occupied.time chamber not full
+state 126: occupied.full, no time chamber
+state 127: braked
+state 128: not braked
+state 129: controlled.braking force 0
+state 130: controlled.braking force -9
+state 131: released, not ready
+state 132: released, ready, running
+state 133: braked 0.4
+state 134: occupied.independent brake 0
+state 135: occupied.independent brake 0.05
+state 136: occupied.independent brake 0.9
+state 137: occupied.independent brake 1
+state 138: ep brake
+state 139: ep brake, pn forced
+state 140: occupied.reverser forward, cab 1
+state 141: occupied.reverser backward, cab 1
+state 142: occupied.reverser backward, cab -1
+state 143: occupied.reverser neutral
+state 144: direction as ordered
+state 145: direction not as ordered
+state 146: controlled.no sand
+state 147: controlled.sanding
+state 148: controlled.not sanding
+state 149: controlled.not slipping
+state 150: controlled.no anti-slip brake
+state 151: controlled.anti-slip brake on
+state 152: occupied.horn on
+state 153: occupied.horn off
+state 154: horn long over
+state 155: occupied.no door lock
+state 156: occupied.doors locked
+state 157: occupied.doors not locked
+state 158: occupied.no departure signal
+state 159: occupied.departure signal automatic
+state 160: occupied.departure signal on
+state 161: occupied.departure signal off
+state 162: right doors open
+state 163: right doors closed
+state 164: left doors open
+state 165: left doors closed
+state 166: right doors permitted
+state 167: right doors not permitted
+state 168: left doors permitted
+state 169: left doors not permitted
+state 170: occupied.doorsteps on
+state 171: occupied.doorsteps off
+state 172: occupied.conductor opens
+state 173: daylight
+state 174: dusk
+state 175: night
+state 176: daylight in the shade
+state 177: dusk, lights automatic
+state 178: dusk, lights enabled
+state 179: dusk, lights enabled and disabled
+state 180: dusk, lights active
+state 181: dusk, lights off
+state 182: occupied.heating on
+state 183: occupied.heating off
+state 184: occupied.vigilance alone
+state 185: occupied.cab signal alone
+state 186: occupied.both, no alert yet
+state 187: front coupler automatic
+state 188: front coupler screw
+state 189: rear coupler screw
+state 190: front adapter
+state 191: rear adapter
+state 192: pc1 alone
+state 193: pc2 alone
+state 194: pc5 alone
+state 195: tb1
+state 196: tb1 at the front alone
+state 197: tb1, rear cab
+state 198: tb1, backward
+state 199: dark
+state 200: dark at the end alone
+state 201: dark, backward
+state 202: occupied.releaser on
+state 203: occupied.releaser off
+state 204: trainman
+state 205: trainman, train in control
+state 206: line contactors interlocked
+back battery_on 0: battery_off
+back battery_off 0: battery_on
+back radio_on 0: radio_off
+back radio_off 0: radio_on
+back radio_fuse_on 0:
+back radio_channel 5:
+back oil_pump_on 0: oil_pump_off
+back oil_pump_off 0: oil_pump_on
+back fuel_pump_on 0: fuel_pump_off
+back fuel_pump_off 0: fuel_pump_on
+back pantograph_air_from_main 0: pantograph_air_from_compressor
+back pantograph_air_from_compressor 0: pantograph_compressor_on
+back pantograph_compressor_on 0: pantograph_compressor_off
+back pantograph_compressor_off 0: pantograph_compressor_on
+back pantographs_valve_on 0: pantographs_valve_off
+back pantographs_valve_off 0:
+back front_pantograph_up 0: front_pantograph_down
+back front_pantograph_up 50: front_pantograph_down
+back front_pantograph_down 0: front_pantograph_up
+back rear_pantograph_up 0: rear_pantograph_down
+back rear_pantograph_up 50: rear_pantograph_down
+back rear_pantograph_down 0: rear_pantograph_up
+back converter_on 0: converter_off
+back converter_off 0: converter_on
+back converter_relay_reset 0:
+back ground_relay_reset 0:
+back motor_relay_reset 0:
+back line_breaker_close 0: line_breaker_open
+back line_breaker_open 0: line_breaker_close
+back compressor_on 0: compressor_off
+back compressor_off 0: compressor_on
+back front_blowers_on 0: front_blowers_off
+back front_blowers_off 0:
+back rear_blowers_on 0: rear_blowers_off
+back rear_blowers_off 0:
+back spring_brake_on 0: spring_brake_off
+back spring_brake_off 0: spring_brake_on
+back hand_brake_on 0: hand_brake_off
+back hand_brake_off 0: hand_brake_on
+back controller_to_idle 0: controller_to_series controller_to_zero controller_unlock_reverser power_less power_more buffers_compress
+back controller_to_series 0: controller_to_idle controller_to_zero controller_unlock_reverser power_less power_more buffers_compress
+back water_heater_on 0: water_heater_off
+back water_heater_off 0: water_heater_on
+back water_heater_breaker_on 0: water_heater_breaker_off
+back water_heater_breaker_off 0: water_heater_breaker_on
+back water_pump_on 0: water_pump_off
+back water_pump_off 0: water_pump_on
+back water_pump_breaker_on 0: water_pump_breaker_off
+back water_pump_breaker_off 0: water_pump_breaker_on
+back water_circuits_link_on 0: water_circuits_link_off
+back water_circuits_link_off 0: water_circuits_link_on
+back wait_temperature 0:
+back controller_to_zero 0: controller_to_idle controller_to_series controller_unlock_reverser power_less power_more buffers_compress
+back controller_unlock_reverser 0: controller_to_idle controller_to_series controller_to_zero power_less power_more buffers_compress
+back train_brake_unlock_pipe 0: train_brake_release train_brake_apply brake_less brake_more brakes_release brake_lap
+back train_brake_release 0: train_brake_unlock_pipe train_brake_apply brake_less brake_more brakes_release brake_lap
+back train_brake_apply 0: train_brake_unlock_pipe train_brake_release brake_less brake_more brakes_release brake_lap
+back direction_forward 0: direction_backward direction_other direction_none
+back direction_backward 0: direction_forward direction_other direction_none
+back direction_other 0: direction_forward direction_backward direction_none
+back direction_none 0: direction_forward direction_backward direction_other
+back wait_pressure 0:
+back wait_pantograph_pressure 0:
+back wait_brake_charge 0:
+back sand_on 0: sand_off
+back sand_off 0: sand_on
+back door_locks_on 0:
+back departure_signal_on 0: departure_signal_off
+back departure_signal_off 0: departure_signal_on
+back right_doors_open 0: right_doors_close
+back right_doors_close 0: right_doors_open
+back left_doors_open 0: left_doors_close
+back left_doors_close 0: left_doors_open
+back right_doors_permit 0: right_doors_forbid
+back right_doors_forbid 0: right_doors_permit
+back left_doors_permit 0: left_doors_forbid
+back left_doors_forbid 0: left_doors_permit
+back door_steps_on 0: door_steps_off
+back door_steps_off 0: door_steps_on
+back horn_on 2: horn_off
+back horn_off 0:
+back train_lights_on 0: train_lights_off
+back train_lights_off 0: train_lights_on
+back train_heating_on 0: train_heating_off
+back train_heating_off 0: train_heating_on
+back acknowledge_alerter 0:
+back acknowledge_cab_signal 0:
+back adapter_attach 0:
+back adapter_attach 1:
+back adapter_remove 0:
+back adapter_remove 1:
+back second_controller_to_zero 0: controller_to_idle controller_to_series controller_to_zero controller_unlock_reverser power_less power_more buffers_compress
+back power_less 0: controller_to_idle controller_to_series controller_to_zero controller_unlock_reverser power_more buffers_compress
+back power_more 0: controller_to_idle controller_to_series controller_to_zero controller_unlock_reverser power_less brake_more independent_brake_apply buffers_compress
+back brake_less 0: train_brake_unlock_pipe train_brake_release train_brake_apply brake_more brakes_release brake_lap
+back brake_less 2: train_brake_unlock_pipe train_brake_release train_brake_apply brake_more brakes_release brake_lap
+back brake_more 0: train_brake_unlock_pipe train_brake_release train_brake_apply brake_less brakes_release brake_lap
+back brake_more 2: train_brake_unlock_pipe train_brake_release train_brake_apply brake_less brakes_release brake_lap
+back brakes_release 0: train_brake_unlock_pipe train_brake_release train_brake_apply brake_less brake_more brake_lap
+back brake_lap 0: train_brake_unlock_pipe train_brake_release train_brake_apply brake_less brake_more brakes_release
+back independent_brake_apply 0: independent_brake_release
+back independent_brake_release 0: independent_brake_apply
+back anti_slip 0:
+back wait_load_exchange 0:
+back wait_departure_time 0:
+back head_lamps_pc1 0: head_lamps_pc2 shunt_lamps_tb1 lamps_off
+back head_lamps_pc2 0: head_lamps_pc1 shunt_lamps_tb1 lamps_off
+back tail_lamps_pc5 0: shunt_lamps_tb1 lamps_off
+back shunt_lamps_tb1 0: head_lamps_pc1 head_lamps_pc2 tail_lamps_pc5 lamps_off
+back lamps_off 0: head_lamps_pc1 head_lamps_pc2 tail_lamps_pc5 shunt_lamps_tb1
+back releaser_on 0: releaser_off
+back releaser_off 0: releaser_on
+back buffers_compress 0: controller_to_idle controller_to_series controller_to_zero controller_unlock_reverser power_less power_more
+back cab_activate 0: cab_deactivate
+back cab_deactivate 0: cab_activate
+off battery_on 0: 0 1 2
+off battery_off 0: 1 2
+off radio_on 0: 0 9
+off radio_off 0: 1 9
+off radio_fuse_on 0: 0 11
+off radio_channel 5: 0 13
+off oil_pump_on 0: 0 15 16 17 19 21
+off oil_pump_off 0: 1 16 17
+off fuel_pump_on 0: 0 25 26 27
+off fuel_pump_off 0: 1 26 27
+off pantograph_air_from_main 0: 0 29
+off pantograph_air_from_compressor 0: 1 29
+off pantograph_compressor_on 0: 0 31
+off pantograph_compressor_off 0: 1 31
+off pantographs_valve_on 0: 0 33
+off pantographs_valve_off 0: 1
+off front_pantograph_up 0: 0 35
+off front_pantograph_up 50: 0 35 40
+off front_pantograph_down 0: 1 35
+off rear_pantograph_up 0: 0 37
+off rear_pantograph_up 50: 0 37 40
+off rear_pantograph_down 0: 1 37
+off converter_on 0: 0 46
+off converter_off 0: 1 48
+off converter_relay_reset 0: 0 54 56
+off ground_relay_reset 0: 0 57 58
+off motor_relay_reset 0: 0 61
+off line_breaker_close 0: 0 24
+off line_breaker_open 0: 1 19 21
+off compressor_on 0: 0 50
+off compressor_off 0: 1 52
+off front_blowers_on 0: 0 62 63
+off front_blowers_off 0: 1
+off rear_blowers_on 0: 0 66 67
+off rear_blowers_off 0: 1
+off spring_brake_on 0: 0 70
+off spring_brake_off 0: 1 70
+off hand_brake_on 0: 0 72 73 76
+off hand_brake_off 0: 1 75 76
+off controller_to_idle 0: 0 77
+off controller_to_series 0: 0 77 78 82 83
+off water_heater_on 0: 0 100
+off water_heater_off 0: 1 100
+off water_heater_breaker_on 0: 0 102
+off water_heater_breaker_off 0: 1 102
+off water_pump_on 0: 0 93 94 96
+off water_pump_off 0: 1 94 95 96
+off water_pump_breaker_on 0: 0 98
+off water_pump_breaker_off 0: 1 98
+off water_circuits_link_on 0: 0 104 105
+off water_circuits_link_off 0: 1 105
+off wait_temperature 0: 0 108
+off controller_to_zero 0: 0 83
+off controller_unlock_reverser 0: 0 77 82 83
+off train_brake_unlock_pipe 0: 0 118 119
+off train_brake_release 0: 0 121 124 132
+off train_brake_apply 0: 0 127
+off direction_forward 0: 0 6 8 140 142
+off direction_backward 0: 0 141 197
+off direction_other 0: 0 144
+off direction_none 0: 0 143
+off wait_pressure 0: 0 110 111
+off wait_pantograph_pressure 0: 0 43 44 45
+off wait_brake_charge 0: 0 112
+off sand_on 0: 0 146 147 149
+off sand_off 0: 1 147
+off door_locks_on 0: 0 155 156
+off departure_signal_on 0: 0 40 158 159 160
+off departure_signal_off 0: 1 160
+off right_doors_open 0: 0 162
+off right_doors_close 0: 1 162
+off left_doors_open 0: 0 164
+off left_doors_close 0: 1 164
+off right_doors_permit 0: 0 166
+off right_doors_forbid 0: 1 166
+off left_doors_permit 0: 0 168
+off left_doors_forbid 0: 1 168
+off door_steps_on 0: 0 170
+off door_steps_off 0: 1 170
+off horn_on 2: 0 152 154
+off horn_off 0: 1
+off train_lights_on 0: 0 173 177 178 180
+off train_lights_off 0: 1 178 179 180
+off train_heating_on 0: 0 182
+off train_heating_off 0: 1 182
+off acknowledge_alerter 0: 0 185
+off acknowledge_cab_signal 0: 0 184
+off adapter_attach 0: 0 187 190
+off adapter_attach 1: 0 187 190
+off adapter_remove 0: 1 190
+off adapter_remove 1: 1 190
+off second_controller_to_zero 0: 0 80 83
+off power_less 0: 0 84
+off power_more 0: 0 81 86 87 89 91 131
+off brake_less 0: 0 129
+off brake_less 2: 0 129
+off brake_more 0: 0 123
+off brake_more 2: 0 123
+off brakes_release 0: 0 132
+off brake_lap 0: 1
+off independent_brake_apply 0: 0 137
+off independent_brake_release 0: 0 134
+off anti_slip 0: 0 149 150 151
+off wait_load_exchange 0: 0 114
+off wait_departure_time 0: 0 117
+off head_lamps_pc1 0: 0 192
+off head_lamps_pc2 0: 0 193
+off tail_lamps_pc5 0: 0 194
+off shunt_lamps_tb1 0: 0 195 197 198
+off lamps_off 0: 0 199 201
+off releaser_on 0: 0 202
+off releaser_off 0: 1 202
+off buffers_compress 0: 1 84
+off cab_activate 0: 0 4 6
+off cab_deactivate 0: 1 5 6 8 140 141 142 197
+on battery_on 0: 1 3
+on battery_off 0: 0 1 3
+on radio_on 0: 1 10
+on radio_off 0: 0 10
+on radio_fuse_on 0: 1 12
+on radio_channel 5: 1 14
+on oil_pump_on 0: 1 18
+on oil_pump_off 0: 0 15 18
+on fuel_pump_on 0: 1 28
+on fuel_pump_off 0: 0 25 28
+on pantograph_air_from_main 0: 1 30
+on pantograph_air_from_compressor 0: 0 30
+on pantograph_compressor_on 0: 1 32
+on pantograph_compressor_off 0: 0 32
+on pantographs_valve_on 0: 1 34
+on pantographs_valve_off 0: 1
+on front_pantograph_up 0: 1 36
+on front_pantograph_up 50: 1 36
+on front_pantograph_down 0: 0 36
+on rear_pantograph_up 0: 1 38
+on rear_pantograph_up 50: 1 38
+on rear_pantograph_down 0: 0 38
+on converter_on 0: 1 47
+on converter_off 0: 0 49
+on converter_relay_reset 0: 1 55
+on ground_relay_reset 0: 1 59
+on motor_relay_reset 0: 1 60
+on line_breaker_close 0: 1 23
+on line_breaker_open 0: 0 16 17 18 20 22
+on compressor_on 0: 1 51
+on compressor_off 0: 0 53
+on front_blowers_on 0: 1 64 65
+on front_blowers_off 0: 1
+on rear_blowers_on 0: 1 68 69
+on rear_blowers_off 0: 1
+on spring_brake_on 0: 1 71
+on spring_brake_off 0: 0 71
+on hand_brake_on 0: 1 74 75
+on hand_brake_off 0: 0 72 73 74
+on controller_to_idle 0: 0 77
+on controller_to_series 0: 1 79 80 81
+on water_heater_on 0: 1 101
+on water_heater_off 0: 0 101
+on water_heater_breaker_on 0: 1 103
+on water_heater_breaker_off 0: 0 103
+on water_pump_on 0: 1 95 97
+on water_pump_off 0: 0 93 97
+on water_pump_breaker_on 0: 1 99
+on water_pump_breaker_off 0: 0 99
+on water_circuits_link_on 0: 1 106
+on water_circuits_link_off 0: 0 104 106
+on wait_temperature 0: 1 107
+on controller_to_zero 0: 1 78 79 80 81 82
+on controller_unlock_reverser 0: 1 78 79 80 81
+on train_brake_unlock_pipe 0: 1 120
+on train_brake_release 0: 1 122 123 125 126
+on train_brake_apply 0: 1 128
+on direction_forward 0: 1 5 7 141 143 197 198 201
+on direction_backward 0: 0 141 197 198 201
+on direction_other 0: 1 145
+on direction_none 0: 0 143
+on wait_pressure 0: 1 109
+on wait_pantograph_pressure 0: 1 41 42
+on wait_brake_charge 0: 1 113
+on sand_on 0: 1 148
+on sand_off 0: 0 146 148
+on door_locks_on 0: 1 157
+on departure_signal_on 0: 1 161
+on departure_signal_off 0: 0 158 159 161
+on right_doors_open 0: 1 163
+on right_doors_close 0: 0 163
+on left_doors_open 0: 1 165
+on left_doors_close 0: 0 165
+on right_doors_permit 0: 1 167
+on right_doors_forbid 0: 0 167
+on left_doors_permit 0: 1 169
+on left_doors_forbid 0: 0 169
+on door_steps_on 0: 1 171
+on door_steps_off 0: 0 171
+on horn_on 2: 1 153
+on horn_off 0: 1
+on train_lights_on 0: 1 179 181
+on train_lights_off 0: 0 175 176 177 181
+on train_heating_on 0: 1 183
+on train_heating_off 0: 0 183
+on acknowledge_alerter 0: 1 184 186
+on acknowledge_cab_signal 0: 1 185 186
+on adapter_attach 0: 1 188
+on adapter_attach 1: 1 188
+on adapter_remove 0: 1 190
+on adapter_remove 1: 1 190
+on second_controller_to_zero 0: 1 81 82
+on power_less 0: 0 84
+on power_more 0: 0 81 86 87 89 91 131
+on brake_less 0: 1 130
+on brake_less 2: 1 130
+on brake_more 0: 0 123
+on brake_more 2: 0 123
+on brakes_release 0: 1 87 88 122 123 124 125 126 131 133
+on brake_lap 0: 1
+on independent_brake_apply 0: 0 137
+on independent_brake_release 0: 1 135 136 137
+on anti_slip 0: 0 149 150 151
+on wait_load_exchange 0: 1 115
+on wait_departure_time 0: 1 116
+on head_lamps_pc1 0: 1 193 194
+on head_lamps_pc2 0: 1 192 194
+on tail_lamps_pc5 0: 1 192 193
+on shunt_lamps_tb1 0: 1 141 142 196 199 200 201
+on lamps_off 0: 0 199 201
+on releaser_on 0: 1 151 203
+on releaser_off 0: 0 151 203
+on buffers_compress 0: 0 85 92
+on cab_activate 0: 1 5 7 8 142 197
+on cab_deactivate 0: 0 4 7

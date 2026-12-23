@@ -251,7 +251,7 @@ impl Driver {
     }
 
     /// How much of the way since the last step counts, by the way he goes.
-    fn look_at_way(&mut self, scene: &Scene<'_, '_>) {
+    pub(crate) fn look_at_way(&mut self, scene: &Scene<'_, '_>) {
         if let Some(vehicle) = scene.vehicle(self.vehicle) {
             let now = (vehicle.state.travelled, vehicle.state.placed);
             if now.1 == self.seen.1 {
