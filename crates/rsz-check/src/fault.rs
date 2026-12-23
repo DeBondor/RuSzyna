@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rsz_text::{Location, Severity};
+use rsz_text::{Location, Phrase, Severity};
 
 macro_rules! kinds {
     ($( $(#[$meta:meta])* $name:ident = $key:literal, $severity:ident; )*) => {
@@ -93,6 +93,8 @@ kinds! {
     Unreadable = "unreadable", Error;
     /// The system or the rules of paths keep a file out of the game.
     HiddenFile = "hidden_file", Warning;
+    /// Something in the archive of an add-on which isn't installed, or not as it was packed.
+    Package = "package", Warning;
     /// A fault in the text of a file, told by its parser.
     Text = "text", Warning;
     /// Several events have one name.
@@ -142,6 +144,8 @@ pub struct Fault {
     pub included_from: Vec<Location>,
     /// What isn't there or isn't right. Of [`Kind::Text`] and the broken files: what the parser says, in English.
     pub target: String,
+    /// What the parser says without the words, to say it in another language: see [`crate::texts::title_of`].
+    pub phrase: Option<Phrase>,
     /// More about it: the folder it was looked for from, the model without the submodel. May be empty.
     pub detail: String,
     /// What may have been meant.
@@ -163,6 +167,7 @@ impl Fault {
             at,
             included_from: Vec::new(),
             target: target.into(),
+            phrase: None,
             detail: String::new(),
             hint: None,
             users: Vec::new(),

@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::fault::{Fault, Hint, Kind};
 use crate::report::{Group, Report};
-use crate::texts::{repair, severity, title, word};
+use crate::texts::{count, message, repair, severity, target_of, title_of, word};
 use crate::watch::Stage;
 
 /// How much of a report is written as text.
@@ -55,7 +55,7 @@ impl Report {
                 write_group(&mut out, group, options);
             }
             if let Some(more @ 1..) = layer.len().checked_sub(options.groups) {
-                let _ = writeln!(out, "... {}: {more}\n", word("hidden", language));
+                let _ = writeln!(out, "... {}\n", count("count.more_groups", more, language));
             }
         }
         if groups.is_empty() {
@@ -64,13 +64,17 @@ impl Report {
         let checked: Vec<String> = self
             .checked
             .iter()
-            .map(|(stage, count)| format!("{} {count}", word(stage.key(), language)))
+            .map(|(stage, files)| count(counted_stage(*stage), *files, language))
             .collect();
         if !checked.is_empty() {
             let _ = writeln!(out, "{}: {}", word("checked", language), checked.join(", "));
         }
-        let counts = [Severity::Error, Severity::Warning, Severity::Info]
-            .map(|level| format!("{} {}", severity(level, language), self.count(level, None)));
+        let counts = [
+            (Severity::Error, "count.errors"),
+            (Severity::Warning, "count.warnings"),
+            (Severity::Info, "count.infos"),
+        ]
+        .map(|(level, key)| count(key, self.count(level, None), language));
         let _ = writeln!(out, "{}: {}", word("total", language), counts.join(", "));
         if self.left_out > 0 {
             let _ = writeln!(out, "{} {}", word("left_out", language), self.left_out);
@@ -87,18 +91,26 @@ impl Report {
     }
 }
 
+fn counted_stage(stage: Stage) -> &'static str {
+    match stage {
+        Stage::Vehicles => "count.vehicles",
+        Stage::Models => "count.models",
+        Stage::Sceneries => "count.sceneries",
+        Stage::Materials => "count.materials",
+        Stage::Textures => "count.textures",
+    }
+}
+
 fn write_group(out: &mut String, group: &Group<'_>, options: &TextOptions) {
     let language = options.language;
     let Some(first) = group.faults.first() else { return };
     let _ = writeln!(
         out,
-        "[{}] {}  ({}: {}, {}: {})",
+        "[{}] {}  ({}, {})",
         severity(group.severity, language),
-        title(group.kind, &first.target, language),
-        word("places", language),
-        group.faults.len(),
-        word("files", language),
-        group.files,
+        title_of(first, language),
+        count("count.places", group.faults.len(), language),
+        count("count.files", group.files, language),
     );
     for fault in group.faults.iter().take(options.places) {
         let _ = write!(out, "    {}", fault.at);
@@ -108,10 +120,10 @@ fn write_group(out: &mut String, group: &Group<'_>, options: &TextOptions) {
         // what differs from the title
         let is_shared = group.kind.is_missing() || fault.target == first.target;
         if !is_shared {
-            let _ = write!(out, ": {}", fault.target);
+            let _ = write!(out, ": {}", target_of(fault, language));
         }
         if !fault.detail.is_empty() {
-            let _ = write!(out, " [{}]", fault.detail);
+            let _ = write!(out, " [{}]", message(&fault.detail, None, language));
         }
         if !fault.users.is_empty() {
             let _ = write!(out, " ({} {})", word("used_by", language), fault.users.join(", "));
@@ -119,7 +131,7 @@ fn write_group(out: &mut String, group: &Group<'_>, options: &TextOptions) {
         out.push('\n');
     }
     if let Some(more @ 1..) = group.faults.len().checked_sub(options.places) {
-        let _ = writeln!(out, "    ... {} {more}", word("more", language));
+        let _ = writeln!(out, "    ... {}", count("count.more_places", more, language));
     }
     let _ = writeln!(
         out,
@@ -172,7 +184,14 @@ struct JsonFault<'r> {
     file: &'r str,
     line: u32,
     severity: &'static str,
+    /// Always in English, as the parsers say it.
     target: &'r str,
+    /// The key of the message, if it has one: the same in every language and version.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key: Option<&'static str>,
+    /// The target in the language, where it differs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
     #[serde(skip_serializing_if = "str::is_empty")]
     detail: &'r str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -242,17 +261,20 @@ impl<'r> JsonGroup<'r> {
             layer: group.layer,
             kind: Kind::key(group.kind),
             severity: level(group.severity),
-            title: title(group.kind, &first.target, language),
+            title: title_of(first, language),
             repair: repair(first, language),
             files: group.files,
             count: group.count,
-            faults: group.faults.into_iter().map(JsonFault::new).collect(),
+            faults: {
+                let faults = group.faults.into_iter();
+                faults.map(|fault| JsonFault::new(fault, language)).collect()
+            },
         })
     }
 }
 
 impl<'r> JsonFault<'r> {
-    fn new(fault: &'r Fault) -> Self {
+    fn new(fault: &'r Fault, language: Language) -> Self {
         let place = |at: &'r Location| JsonPlace {
             file: &at.file,
             line: at.line,
@@ -262,6 +284,8 @@ impl<'r> JsonFault<'r> {
             line: fault.at.line,
             severity: level(fault.severity),
             target: &fault.target,
+            key: fault.phrase.as_ref().map(|phrase| phrase.key),
+            message: Some(target_of(fault, language)).filter(|message| *message != fault.target),
             detail: &fault.detail,
             similar: match &fault.hint {
                 Some(Hint::Similar(name)) => Some(name),
@@ -305,7 +329,7 @@ mod tests {
             groups: 0,
             ..TextOptions::new(Language::English)
         });
-        assert!(english.contains("groups not shown: 1"), "{english}");
+        assert!(english.contains("1 more group isn't shown"), "{english}");
         let clean = Report {
             complete: true,
             ..Report::default()

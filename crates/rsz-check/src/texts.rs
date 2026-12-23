@@ -2,9 +2,16 @@
 //! The texts for players and authors, in Polish and English. `{target}` stands for what isn't there or isn't right.
 
 use rsz_addon::Language;
-use rsz_text::Severity;
+use rsz_text::{Phrase, Severity};
 
 use crate::fault::{Fault, Hint, Kind};
+
+mod parsers;
+mod phrases;
+mod terms;
+
+pub(crate) use phrases::counted;
+pub use phrases::{message, message_keys};
 
 /// A text of a key: `check.<kind>.title`, `check.<kind>.repair`, `check.advice.<n>` or one of the words of the reports.
 pub fn text(key: &str, language: Language) -> Option<&'static str> {
@@ -59,10 +66,52 @@ pub(crate) fn severity(severity: Severity, language: Language) -> &'static str {
     )
 }
 
-/// What is wrong, in one sentence.
+/// A word of the reports with a number before it, in the form the number needs.
+pub(crate) fn count(key: &'static str, number: usize, language: Language) -> String {
+    counted(word(key, language), number as u64)
+}
+
+/// The target of a fault of this kind isn't a name but what a parser says.
+fn has_message(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Text
+            | Kind::Package
+            | Kind::BrokenModel
+            | Kind::BrokenTexture
+            | Kind::OddTexture
+            | Kind::UnsupportedTexture
+            | Kind::BrokenTimetable
+            | Kind::Unreadable
+    )
+}
+
+/// What is wrong, in one sentence. What a parser says is put into the language as [`message`] does; [`title_of`] is surer.
 pub fn title(kind: Kind, target: &str, language: Language) -> String {
+    titled(kind, target, None, language)
+}
+
+/// What is wrong with it, in one sentence.
+pub fn title_of(fault: &Fault, language: Language) -> String {
+    titled(fault.kind, &fault.target, fault.phrase.as_ref(), language)
+}
+
+fn titled(kind: Kind, target: &str, phrase: Option<&Phrase>, language: Language) -> String {
     let template = text(&format!("check.{}.title", kind.key()), language).unwrap_or("{target}");
-    template.replace("{target}", target)
+    template.replace("{target}", &target_in(kind, target, phrase, language))
+}
+
+fn target_in(kind: Kind, target: &str, phrase: Option<&Phrase>, language: Language) -> String {
+    if has_message(kind) {
+        message(target, phrase, language)
+    } else {
+        target.to_owned()
+    }
+}
+
+/// The name which is missing or wrong, or what the parser says, in the language.
+pub fn target_of(fault: &Fault, language: Language) -> String {
+    target_in(fault.kind, &fault.target, fault.phrase.as_ref(), language)
 }
 
 /// How to repair it.
@@ -86,7 +135,7 @@ pub fn repair(fault: &Fault, language: Language) -> String {
     advice.push_str(
         &text(&key, language)
             .unwrap_or_default()
-            .replace("{target}", &fault.target),
+            .replace("{target}", &target_of(fault, language)),
     );
     advice
 }
@@ -128,6 +177,46 @@ const WORDS: &[(&str, Pair)] = &[
     ("materials", ("materials", "materiały")),
     ("textures", ("textures", "tekstury")),
     ("sceneries", ("sceneries", "scenerie")),
+    // with the number before them
+    ("count.places", ("{n|place|places}", "{n|miejsce|miejsca|miejsc}")),
+    ("count.files", ("{n|file|files}", "{n|plik|pliki|plików}")),
+    ("count.errors", ("{n|error|errors}", "{n|błąd|błędy|błędów}")),
+    (
+        "count.warnings",
+        ("{n|warning|warnings}", "{n|ostrzeżenie|ostrzeżenia|ostrzeżeń}"),
+    ),
+    ("count.infos", ("{n|note|notes}", "{n|uwaga|uwagi|uwag}")),
+    (
+        "count.vehicles",
+        ("{n|vehicle|vehicles}", "{n|pojazd|pojazdy|pojazdów}"),
+    ),
+    ("count.models", ("{n|model|models}", "{n|model|modele|modeli}")),
+    (
+        "count.materials",
+        ("{n|material|materials}", "{n|materiał|materiały|materiałów}"),
+    ),
+    (
+        "count.textures",
+        ("{n|texture|textures}", "{n|tekstura|tekstury|tekstur}"),
+    ),
+    (
+        "count.sceneries",
+        ("{n|scenery|sceneries}", "{n|sceneria|scenerie|scenerii}"),
+    ),
+    (
+        "count.more_places",
+        (
+            "and {n|more place|more places}",
+            "i jeszcze {n|miejsce|miejsca|miejsc}",
+        ),
+    ),
+    (
+        "count.more_groups",
+        (
+            "{n|more group isn't shown|more groups aren't shown}",
+            "{n|grupy nie pokazano|grup nie pokazano|grup nie pokazano}",
+        ),
+    ),
     ("installation", ("The MaSzyna installation", "Instalacja MaSzyny")),
     ("addon", ("The add-on", "Dodatek")),
     ("total", ("In all", "Razem")),
@@ -137,7 +226,7 @@ const WORDS: &[(&str, Pair)] = &[
 /// Advice for what the parsers say, by a part of the message; the first which fits counts.
 const ADVICE: &[(&str, Pair)] = &[
     (
-        "inside of itself",
+        "includes itself",
         (
             "The file includes itself, directly or through another one. Take one of the includes out.",
             "Plik dołącza sam siebie, wprost lub przez inny plik. Usuń jedno z dołączeń.",
@@ -148,6 +237,67 @@ const ADVICE: &[(&str, Pair)] = &[
         (
             "Look for the \"end\" of the include directive: its form is include file parameters end.",
             "Sprawdź „end” dyrektywy include: jej postać to include plik parametry end.",
+        ),
+    ),
+    (
+        "takes the rest of the text",
+        (
+            "Write } after the last entry of the sound. It has to stand apart: in \"a.wav}\" it is a part of the name.",
+            "Wpisz } po ostatnim wpisie dźwięku. Musi stać osobno: w „a.wav}” jest częścią nazwy pliku.",
+        ),
+    ),
+    (
+        "comment opened",
+        (
+            "Write */ where the comment ends; without it the rest of the file is a comment.",
+            "Wpisz */ na końcu komentarza; bez tego komentarzem jest cała reszta pliku.",
+        ),
+    ),
+    (
+        "quotes opened",
+        ("Write the closing quotation mark.", "Wpisz zamykający cudzysłów."),
+    ),
+    (
+        "without vehicles",
+        (
+            "Put a vehicle between trainset and endtrainset, or take both out.",
+            "Wstaw pojazd między trainset a endtrainset albo usuń oba słowa.",
+        ),
+    ),
+    (
+        "aren't numbers",
+        (
+            "The model works, but its lighting may be wrong. Exporting it again mostly repairs it.",
+            "Model działa, ale może być źle oświetlony. Zwykle pomaga ponowny eksport.",
+        ),
+    ),
+    (
+        "scaled by its transform",
+        (
+            "The model works. Apply the scale in the program it was made in, so that the light falls on it rightly.",
+            "Model działa. Zastosuj skalę w programie, w którym powstał, a będzie poprawnie oświetlony.",
+        ),
+    ),
+    (
+        "have no area",
+        (
+            "They can't be seen, so nothing is lost. Delete them in the program the model was made in.",
+            "I tak ich nie widać, więc nic nie ginie. Usuń je w programie, w którym powstał model.",
+        ),
+    ),
+    (
+        "one counts",
+        ("Leave one of the entries.", "Zostaw jeden z wpisów."),
+    ),
+    (
+        "is given again",
+        ("Leave one of the entries.", "Zostaw jeden z wpisów."),
+    ),
+    (
+        "means nothing",
+        (
+            "The word is passed over here. Check its spelling and whether it is in the right section; often the entry before it has a value too many.",
+            "To słowo jest tu pomijane. Sprawdź jego pisownię i to, czy jest we właściwej sekcji; często wpis przed nim ma o jedną wartość za dużo.",
         ),
     ),
     (
@@ -515,6 +665,14 @@ const KINDS: &[(Kind, Pair, Pair)] = &[
         ),
     ),
     (
+        Kind::Package,
+        ("{target}", "{target}"),
+        (
+            "Pack only the folders of the game (dynamic, scenery, models, textures, sounds...) with the files of the add-on.",
+            "Spakuj tylko foldery gry (dynamic, scenery, models, textures, sounds...) z plikami dodatku.",
+        ),
+    ),
+    (
         Kind::RepeatedEvent,
         (
             "There is more than one event \"{target}\"",
@@ -630,6 +788,27 @@ mod tests {
         let at = rsz_text::Location::new("a.mmd", 3);
         let fault = Fault::new(Kind::Text, at.clone(), "expected a number for x, found \"a\"");
         assert!(repair(&fault, Language::English).starts_with("Write a number"));
+        for (message, advice) in [
+            ("Brake: BCN is given twice; the first one counts", "Leave one"),
+            (
+                "`horn1:` is given more than once; the last one counts",
+                "Leave one",
+            ),
+            (
+                "Load: is given again; what it says goes over what was said before",
+                "Leave one",
+            ),
+            ("no texture is given for \"texture1:\"", "Compare this line"),
+            ("the include has no \"end\"", "Look for the \"end\""),
+            (
+                "the sound which begins here has no `}` after it, so it takes the rest of the text",
+                "Write }",
+            ),
+        ] {
+            let fault = Fault::new(Kind::Text, at.clone(), message);
+            let told = repair(&fault, Language::English);
+            assert!(told.starts_with(advice), "{message}: {told}");
+        }
         let mut fault = Fault::new(Kind::MissingTrack, at, "tor1");
         fault.hint = Some(Hint::Similar("tor_1".into()));
         assert!(repair(&fault, Language::Polish).starts_with("Może chodziło o „tor_1”."));

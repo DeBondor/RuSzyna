@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Puts the messages of the parsers into Polish: by their key when they have one, else by their English text.
+
+use rsz_addon::Language;
+use rsz_text::Phrase;
+
+use super::parsers::{MESSAGES, Said};
+use super::terms::TERMS;
+
+/// The places of a message with what stands there.
+type Args<'t> = Vec<(&'static str, &'t str)>;
+
+/// What a parser says, in the language. A message no text is known for stays as it is, in English.
+///
+/// `phrase` is what the parser gave beside the text (see `phrase` of [`rsz_text::Diagnostic`]). Without it the message is
+/// recognised by its English text.
+pub fn message(english: &str, phrase: Option<&Phrase>, language: Language) -> String {
+    if language == Language::English {
+        return english.to_owned();
+    }
+    by_key(phrase)
+        .or_else(|| by_text(english))
+        .unwrap_or_else(|| english.to_owned())
+}
+
+/// The keys of the messages with a Polish text, and the English texts they stand for.
+pub fn message_keys() -> impl Iterator<Item = (&'static str, &'static str)> {
+    MESSAGES.iter().map(|said| (said.key, said.english))
+}
+
+fn by_key(phrase: Option<&Phrase>) -> Option<String> {
+    let phrase = phrase?;
+    if phrase.key.starts_with("addon.") {
+        // those of rsz-addon have both languages there
+        rsz_addon::template(phrase.key, Language::Polish)?;
+        let message = rsz_addon::Message {
+            key: phrase.key,
+            arguments: phrase.args.clone(),
+            inner: None,
+        };
+        return Some(message.text(Language::Polish));
+    }
+    let said = MESSAGES.iter().find(|said| said.key == phrase.key)?;
+    fill(said.polish, &|name| phrase.arg(name))
+}
+
+fn by_text(english: &str) -> Option<String> {
+    let mut found: Vec<(usize, &Said, Args<'_>)> = MESSAGES
+        .iter()
+        .filter_map(|said| {
+            let (args, letters) = arguments(said.english, english)?;
+            Some((letters, said, args))
+        })
+        .collect();
+    // the more of the text a message has itself, the surer it is
+    found.sort_by_key(|(letters, _, _)| std::cmp::Reverse(*letters));
+    found.iter().find_map(|(_, said, args)| {
+        let arg = |name: &str| {
+            args.iter()
+                .find(|(known, _)| *known == name)
+                .map(|(_, value)| *value)
+        };
+        fill(said.polish, &arg)
+    })
+}
+
+/// The next place `{name}` of a text: what stands before it, its name, and what stands after it. A brace which isn't followed
+/// by a name belongs to the text.
+fn place(text: &str) -> Option<(&str, &str, &str)> {
+    text.match_indices('{').find_map(|(at, _)| {
+        let inner = &text[at + 1..];
+        let end = inner.find('}')?;
+        let name = &inner[..end];
+        let is_name = name.starts_with(|letter: char| letter.is_ascii_lowercase());
+        is_name.then(|| (&text[..at], name, &inner[end + 1..]))
+    })
+}
+
+/// What stands in the places of the template when the text was made of it, and how many letters are the template's own.
+fn arguments<'t>(template: &'static str, text: &'t str) -> Option<(Args<'t>, usize)> {
+    let mut args = Vec::new();
+    let Some((before, mut name, mut after)) = place(template) else {
+        return (template == text).then_some((args, text.len()));
+    };
+    let mut rest = text.strip_prefix(before)?;
+    let mut letters = before.len();
+    while let Some((between, next, last)) = place(after) {
+        let (value, behind) = rest.split_once(between)?;
+        args.push((name, value));
+        letters += between.len();
+        (name, after, rest) = (next, last, behind);
+    }
+    args.push((name, rest.strip_suffix(after)?));
+    Some((args, letters + after.len()))
+}
+
+/// Fills a Polish text. In it `{name}` is an argument as it is, `{name|one|few|many}` a number with the word which goes with
+/// it, `<name>` an argument which is a term and has its own Polish text, and a part in `[[ ]]` is left out when it has a
+/// term nobody has translated. `None` when such a term is outside of these, or an argument isn't there.
+fn fill<'a>(polish: &str, arg: &dyn Fn(&str) -> Option<&'a str>) -> Option<String> {
+    let mut out = String::with_capacity(polish.len() + 32);
+    let mut rest = polish;
+    while let Some((before, after)) = rest.split_once("[[") {
+        let (inner, after) = after.split_once("]]")?;
+        fill_part(before, arg, &mut out)?;
+        let mut part = String::new();
+        if fill_part(inner, arg, &mut part).is_some() {
+            out.push_str(&part);
+        }
+        rest = after;
+    }
+    fill_part(rest, arg, &mut out)?;
+    Some(out)
+}
+
+fn fill_part<'a>(part: &str, arg: &dyn Fn(&str) -> Option<&'a str>, out: &mut String) -> Option<()> {
+    let mut rest = part;
+    while let Some(at) = rest.find(['{', '<']) {
+        out.push_str(&rest[..at]);
+        let is_term = rest[at..].starts_with('<');
+        let inner = &rest[at + 1..];
+        let end = inner.find(if is_term { '>' } else { '}' })?;
+        let mut words = inner[..end].split('|');
+        let value = arg(words.next()?)?;
+        let forms: Vec<&str> = words.collect();
+        if is_term {
+            out.push_str(&term(value)?);
+        } else {
+            out.push_str(value);
+            if let Some(form) = form_of(value, &forms) {
+                out.push(' ');
+                out.push_str(form);
+            }
+        }
+        rest = &inner[end + 1..];
+    }
+    out.push_str(rest);
+    Some(())
+}
+
+/// The Polish text of an argument which is a term. What is written in the files, in `` ` ` ``, stays as it is.
+fn term(english: &str) -> Option<String> {
+    if let Some((_, polish)) = TERMS.iter().find(|(known, _)| *known == english) {
+        return Some((*polish).to_owned());
+    }
+    let is_code = english.len() > 2 && english.matches('`').count() == 2;
+    (is_code && english.starts_with('`') && english.ends_with('`')).then(|| english.to_owned())
+}
+
+/// The word which goes with a number. Three forms are Polish ones (1, 2 to 4, the others), two are English ones.
+fn form_of<'f>(number: &str, forms: &[&'f str]) -> Option<&'f str> {
+    let number: u64 = number.parse().unwrap_or(0);
+    let is_few = matches!(number % 10, 2..=4) && !matches!(number % 100, 12..=14);
+    match forms {
+        [one, _, _] if number == 1 => Some(one),
+        [_, few, _] if is_few => Some(few),
+        [_, _, many] => Some(many),
+        [one, _] if number == 1 => Some(one),
+        [_, many] => Some(many),
+        _ => None,
+    }
+}
+
+/// A text with a number, `{n|plik|pliki|plików}`.
+pub(crate) fn counted(template: &str, number: u64) -> String {
+    let number = number.to_string();
+    let filled = fill(template, &|name| (name == "n").then_some(&*number));
+    filled.unwrap_or(number)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use proptest::prelude::*;
+    use rsz_text::Message;
+
+    use super::*;
+
+    fn polish(english: &str) -> String {
+        message(english, None, Language::Polish)
+    }
+
+    #[test]
+    fn a_message_is_known_by_its_key_and_by_its_text() {
+        let said = Message::new(
+            "text.not-a-value",
+            "expected {expected} for {what}, found \"{found}\"",
+        )
+        .with("expected", "a number")
+        .with("what", "a rotation")
+        .with("found", "none");
+        let expected = "oczekiwano liczby (obrót), a jest „none”";
+        assert_eq!(
+            message("whatever", Some(said.phrase()), Language::Polish),
+            expected
+        );
+        assert_eq!(polish(&said.to_string()), expected);
+        assert_eq!(
+            message(&said.to_string(), None, Language::English),
+            said.to_string()
+        );
+        // the found text may have anything in it
+        assert_eq!(
+            polish("expected a number for a rotation, found \"a\", found \"b\""),
+            "oczekiwano liczby (obrót), a jest „a\", found \"b”"
+        );
+        // a term which isn't known is left out where the text can do without it, else all stays English
+        assert_eq!(
+            polish("expected a number for the unheard-of, found \"a\""),
+            "oczekiwano liczby, a jest „a”"
+        );
+        let unknown = "expected a dragon for a rotation, found \"a\"";
+        assert_eq!(polish(unknown), unknown);
+        assert_eq!(polish("nothing known"), "nothing known");
+        // a key without a text is recognised by its words
+        let other = Message::new("other.key", "the include has no \"end\"");
+        assert_ne!(
+            message(&other.to_string(), Some(other.phrase()), Language::Polish),
+            other.to_string()
+        );
+    }
+
+    #[test]
+    fn numbers_have_the_words_which_go_with_them() {
+        let of = |count: &str| {
+            polish(&format!(
+                "submodel \"wall\": {count} of 200 triangles have no area and are left out"
+            ))
+        };
+        assert_eq!(
+            of("1"),
+            "submodel „wall”: 1 trójkąt nie ma pola i został pominięty (z 200)"
+        );
+        assert_eq!(
+            of("2"),
+            "submodel „wall”: 2 trójkąty nie mają pola i zostały pominięte (z 200)"
+        );
+        assert_eq!(
+            of("5"),
+            "submodel „wall”: 5 trójkątów nie ma pola i zostało pominiętych (z 200)"
+        );
+        let forms = ["one", "few", "many"];
+        for (number, form) in [
+            (0, "many"),
+            (1, "one"),
+            (4, "few"),
+            (11, "many"),
+            (12, "many"),
+            (14, "many"),
+            (21, "many"),
+            (22, "few"),
+            (101, "many"),
+            (112, "many"),
+            (124, "few"),
+        ] {
+            assert_eq!(form_of(&number.to_string(), &forms), Some(form), "{number}");
+        }
+        assert_eq!(counted("{n|file|files}", 1), "1 file");
+        assert_eq!(counted("{n|file|files}", 2), "2 files");
+    }
+
+    #[test]
+    fn the_surest_message_wins() {
+        assert_eq!(
+            polish("submodel \"a\" (and 6 more): has tangents which aren't numbers"),
+            "submodel „a” (i jeszcze 6): styczne nie są liczbami"
+        );
+        assert_eq!(
+            polish("submodel \"a\": scaled by its transform"),
+            "submodel „a”: przekształcenie zmienia jego skalę"
+        );
+        assert_eq!(
+            polish("Engine: fcfuh is unknown here; is it fcfuH?"),
+            "Engine: fcfuh: nieznany klucz; może chodzi o fcfuH?"
+        );
+        assert_eq!(
+            polish("Engine: fcfuh is unknown here"),
+            "Engine: fcfuh: nieznany klucz"
+        );
+    }
+
+    /// Every template can be filled with what it asks for, and is recognised.
+    #[test]
+    fn the_table_is_whole() {
+        for (number, said) in MESSAGES.iter().enumerate() {
+            let is_first = MESSAGES.iter().position(|other| other.key == said.key) == Some(number);
+            assert!(is_first, "{} is there twice", said.key);
+            let mut names = Vec::new();
+            let mut rest = said.english;
+            while let Some((_, name, after)) = place(rest) {
+                names.push(name);
+                rest = after;
+            }
+            // a number fits every place, but not that of a term
+            let polish_of = |term: &'static str| {
+                let is_term = |name: &str| said.polish.contains(&format!("<{name}>"));
+                fill(said.polish, &|name| {
+                    let value = if is_term(name) { term } else { "7" };
+                    names.contains(&name).then_some(value)
+                })
+            };
+            let filled = polish_of("a number");
+            assert!(filled.is_some(), "{}: a place isn't there in English", said.key);
+            let filled = filled.unwrap_or_default();
+            assert!(!filled.contains(['{', '<', '[']) || said.english.contains(['{', '[']));
+            let english = names.iter().fold(said.english.to_owned(), |text, name| {
+                text.replace(&format!("{{{name}}}"), "a number")
+            });
+            assert_ne!(polish(&english), english, "{} isn't recognised", said.key);
+        }
+        for (number, (term, polish)) in TERMS.iter().enumerate() {
+            assert_eq!(
+                TERMS.iter().position(|(other, _)| other == term),
+                Some(number),
+                "{term}"
+            );
+            assert!(!polish.is_empty(), "{term}");
+        }
+    }
+
+    /// The messages with a key in the sources of the parsers.
+    fn keyed(source: &str) -> Vec<(String, String)> {
+        // tests have messages of their own
+        let source = source.split("#[cfg(test)]").next().unwrap_or_default();
+        let text = |from: &str| {
+            let start = from.find('"')? + 1;
+            let mut letters = from[start..].chars();
+            let mut text = String::new();
+            while let Some(letter) = letters.next() {
+                match letter {
+                    '"' => return Some(text),
+                    '\\' => text.extend(letters.next()),
+                    other => text.push(other),
+                }
+            }
+            None
+        };
+        let mut found = Vec::new();
+        for (at, call) in source.match_indices("Message::new(") {
+            let after = &source[at + call.len()..];
+            let inner = after.trim_start();
+            let Some(key) = text(inner).filter(|_| inner.starts_with('"')) else {
+                continue;
+            };
+            let behind = &inner[key.len() + 2..];
+            let behind = behind.trim_start_matches([',', ' ', '\n', '\r']);
+            let english = if behind.starts_with('"') {
+                text(behind)
+            } else {
+                // `let english = "...";` just before it
+                let before = source[..at].rfind("let english =");
+                before.and_then(|start| text(&source[start..]))
+            };
+            found.extend(english.map(|english| (key, english)));
+        }
+        found
+    }
+
+    #[test]
+    fn every_message_with_a_key_has_a_polish_text() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut folders = vec![crates.join("rsz-text/src"), crates.join("rsz-vehicle-def/src")];
+        let mut count = 0;
+        let mut lacking = Vec::new();
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let source = std::fs::read_to_string(&path).unwrap_or_default();
+                for (key, english) in keyed(&source) {
+                    count += 1;
+                    match MESSAGES.iter().find(|said| said.key == key) {
+                        Some(said) if said.english == english => {}
+                        Some(said) => lacking.push(format!("{key}: {english:?} isn't {:?}", said.english)),
+                        None => lacking.push(format!("{key}: {english:?} isn't in src/texts/parsers.rs")),
+                    }
+                }
+            }
+        }
+        assert!(lacking.is_empty(), "{lacking:#?}");
+        assert!(count > 35, "only {count} were found");
+    }
+
+    proptest! {
+        #[test]
+        fn any_text_can_be_a_message(text in "\\PC{0,60}", found in "\\PC{0,20}") {
+            polish(&text);
+            let known = polish(&format!("unknown word \"{found}\" in the condition of an event"));
+            prop_assert!(known.contains(&*found) && known.contains("warunku"));
+        }
+    }
+}

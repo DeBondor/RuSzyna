@@ -27,6 +27,12 @@ impl Game {
         Self(folder)
     }
 
+    /// Adds a file which isn't a text.
+    pub fn with_bytes(self, path: &str, content: &[u8]) -> Self {
+        fs::write(self.0.path().join("game").join(path), content).unwrap();
+        self
+    }
+
     /// Puts an add-on on top.
     pub fn with_addon(self, files: &[(&str, &str)]) -> Self {
         write(&self.0.path().join("addon"), files);

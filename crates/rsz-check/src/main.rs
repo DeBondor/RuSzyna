@@ -2,15 +2,15 @@
 //! The content checker for the command line.
 
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
-use rsz_addon::Language;
-use rsz_check::{Options, Progress, Stage, Terrain, TextOptions, Watch, check};
+use rsz_addon::{Cancel, Language};
+use rsz_check::{Options, Package, PackageError, Progress, Stage, Terrain, TextOptions, Watch, check};
 use rsz_text::Severity;
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
@@ -26,10 +26,14 @@ struct Arguments {
     /// The folder of the MaSzyna installation.
     #[arg(long, value_name = "FOLDER", env = "RSZ_MASZYNA_DIR")]
     game: Option<PathBuf>,
-    /// The folder of an unpacked add-on, with dynamic, scenery and so on in it. Several may be given, the last is on top.
-    /// Only the add-ons are told of then, unless --everything is given.
-    #[arg(long, value_name = "FOLDER")]
+    /// An add-on: its .zip or .7z as it is sent out, or a folder with dynamic, scenery and so on in it. Several may be given,
+    /// the last is on top. Only the add-ons are told of then, unless --everything is given.
+    #[arg(long, value_name = "ARCHIVE|FOLDER")]
     addon: Vec<PathBuf>,
+    /// The folder in which archives are unpacked for the time of the check; that of the system for temporary files if it isn't
+    /// given.
+    #[arg(long, value_name = "FOLDER")]
+    temporary: Option<PathBuf>,
     /// Checks also the installation when add-ons are given.
     #[arg(long)]
     everything: bool,
@@ -120,19 +124,60 @@ fn part(text: &str) -> Result<(usize, usize), String> {
     numbers.ok_or_else(|| "expected a part and the number of parts, as 2/4".to_owned())
 }
 
-/// The layers, and which of them is asked about.
-fn mount(arguments: &Arguments) -> Result<(Vfs, Option<String>), Box<dyn std::error::Error>> {
+impl Arguments {
+    fn language(&self) -> Language {
+        match self.lang {
+            Tongue::Pl => Language::Polish,
+            Tongue::En => Language::English,
+        }
+    }
+}
+
+/// What is checked.
+struct Content {
+    vfs: Vfs,
+    /// The layer which is asked about alone.
+    asked: Option<String>,
+    /// The add-ons which were in archives, with the ids of their layers. They are deleted with this.
+    packages: Vec<(String, Package)>,
+}
+
+/// Unpacks an archive.
+fn unpack(archive: &Path, game: Option<&Vfs>, arguments: &Arguments) -> Result<Package, PackageError> {
+    let place = arguments.temporary.clone().unwrap_or_else(std::env::temp_dir);
+    Package::open(archive, game, &place, &Cancel::default())
+}
+
+/// Puts the layers together.
+fn mount(arguments: &Arguments) -> Result<Content, Box<dyn std::error::Error>> {
     let mut layers = Vec::new();
+    let mut packages = Vec::new();
     if let Some(game) = &arguments.game {
         layers.push(Arc::new(Layer::scan(LayerSource::installation(game))?));
     }
-    for (number, folder) in arguments.addon.iter().enumerate() {
-        let name = folder.file_name().map(|name| name.to_string_lossy().into_owned());
-        let mut id = name.unwrap_or_else(|| "addon".to_owned());
+    let game = match &*layers {
+        [] => None,
+        game => Some(Vfs::new(game.to_vec())?),
+    };
+    for (number, path) in arguments.addon.iter().enumerate() {
+        let package = match path.is_file() {
+            true => {
+                let package = unpack(path, game.as_ref(), arguments);
+                Some(package.map_err(|error| error.text(arguments.language()))?)
+            }
+            false => None,
+        };
+        let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
+        let mut id = match &package {
+            Some(package) => package.id().to_owned(),
+            None => name.unwrap_or_else(|| "addon".to_owned()),
+        };
+        let folder = package.as_ref().map_or(&**path, Package::folder);
         if layers.iter().any(|layer: &Arc<Layer>| layer.id() == id) {
             id = format!("{id}-{}", number + 1);
         }
-        layers.push(Arc::new(Layer::scan(LayerSource::addon(id, folder))?));
+        layers.push(Arc::new(Layer::scan(LayerSource::addon(&*id, folder))?));
+        packages.extend(package.map(|package| (id, package)));
     }
     if layers.is_empty() {
         return Err("there is nothing to check: give --game or --addon".into());
@@ -142,11 +187,19 @@ fn mount(arguments: &Arguments) -> Result<(Vfs, Option<String>), Box<dyn std::er
         ([_], false) => layers.last().map(|layer| layer.id().to_owned()),
         _ => None,
     };
-    Ok((Vfs::new(layers)?, asked))
+    Ok(Content {
+        vfs: Vfs::new(layers)?,
+        asked,
+        packages,
+    })
 }
 
 fn run(arguments: &Arguments) -> Result<bool, Box<dyn std::error::Error>> {
-    let (vfs, layer) = mount(arguments)?;
+    let Content {
+        vfs,
+        asked: layer,
+        packages,
+    } = mount(arguments)?;
     let mut stages: Vec<Stage> = arguments
         .only
         .iter()
@@ -198,6 +251,9 @@ fn run(arguments: &Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     if is_shown {
         let _ = write!(std::io::stderr(), "\r{:<100}\r", "");
     }
+    for (id, package) in &packages {
+        report.faults.extend(package.faults(id));
+    }
     if arguments.addon.len() > 1 && !arguments.everything {
         report.faults.retain(|fault| {
             let mut layers = report.layers.iter();
@@ -210,10 +266,7 @@ fn run(arguments: &Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         Least::Warning => Severity::Warning,
         Least::Note => Severity::Info,
     });
-    let language = match arguments.lang {
-        Tongue::Pl => Language::Polish,
-        Tongue::En => Language::English,
-    };
+    let language = arguments.language();
     let text = match arguments.format {
         Format::Json => report.to_json(language)? + "\n",
         Format::Text => report.to_text(&TextOptions {
@@ -241,10 +294,10 @@ fn run(arguments: &Arguments) -> Result<bool, Box<dyn std::error::Error>> {
 }
 
 /// The file would be in the folder.
-fn is_inside(file: &std::path::Path, folder: &std::path::Path) -> bool {
+fn is_inside(file: &Path, folder: &Path) -> bool {
     let parent = match file.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => std::path::Path::new("."),
+        _ => Path::new("."),
     };
     match (parent.canonicalize(), folder.canonicalize()) {
         (Ok(parent), Ok(folder)) => parent.starts_with(folder),

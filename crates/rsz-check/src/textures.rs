@@ -40,11 +40,6 @@ impl Work<'_> {
         let at = || Location::new(path.clone(), 0);
         let extension = file.path();
         let extension = extension.extension();
-        if matches!(extension, Some("ktx" | "ktx2")) {
-            let what = extension.unwrap_or_default();
-            self.faults.add(Fault::new(Kind::UnsupportedTexture, at(), what));
-            return;
-        }
         let opened = match file.open() {
             Ok(opened) => opened,
             Err(error) => return self.unreadable(path, error),
@@ -79,20 +74,34 @@ mod tests {
     use super::*;
     use crate::testing::{Game, faults_of};
 
+    /// A texture of one block, in the format with this number.
+    fn ktx2(format: u32) -> Vec<u8> {
+        let mut file = b"\xabKTX 20\xbb\r\n\x1a\n".to_vec();
+        let words = [format, 1, 4, 4, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        // the only level: where it is, and its two sizes
+        let index = [104, 0, 16, 0, 16, 0];
+        file.extend(words.iter().chain(&index).flat_map(|word| word.to_le_bytes()));
+        file.extend([0; 16]);
+        file
+    }
+
     #[test]
     fn broken_and_foreign_textures_are_told() {
         let game = Game::new(&[
             ("textures/a.dds", "no picture"),
             ("textures/b.ktx2", ""),
             ("starter/c.png", ""),
-        ]);
+        ])
+        .with_bytes("textures/d.ktx2", &ktx2(145))
+        .with_bytes("textures/e.ktx2", &ktx2(0));
         let faults = faults_of(&game, &[Stage::Textures]);
         let kinds: Vec<_> = faults.iter().map(|fault| (&*fault.at.file, fault.kind)).collect();
         assert_eq!(
             kinds,
             [
                 ("textures/a.dds", Kind::BrokenTexture),
-                ("textures/b.ktx2", Kind::UnsupportedTexture),
+                ("textures/b.ktx2", Kind::BrokenTexture),
+                ("textures/e.ktx2", Kind::UnsupportedTexture),
             ]
         );
     }

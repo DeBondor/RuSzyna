@@ -80,10 +80,6 @@ pub(crate) struct Look<'l, 'w> {
     wires: Named,
     cells: Named,
     events: HashSet<Name>,
-    /// The scenery asked to run all the events of one name together: it repeats names on purpose.
-    joins_events: bool,
-    /// The events which came after that.
-    joined: HashSet<Name>,
     /// Where the names were met first.
     first: HashMap<(Sort, Name), Place>,
     model_nodes: HashSet<Name>,
@@ -114,8 +110,6 @@ impl<'l, 'w> Look<'l, 'w> {
             wires: Named::default(),
             cells: Named::default(),
             events: HashSet::new(),
-            joins_events: false,
-            joined: HashSet::new(),
             first: HashMap::new(),
             model_nodes: HashSet::new(),
             sound_nodes: HashSet::new(),
@@ -182,19 +176,7 @@ impl<'l, 'w> Look<'l, 'w> {
             }
             Item::Event(event) => {
                 self.events.insert(event.name.clone());
-                if self.joins_events {
-                    self.joined.insert(event.name.clone());
-                }
                 self.action(&event.action, at);
-            }
-            Item::Config(words) => {
-                let mut words = words.iter().map(|word| word.to_lowercase());
-                while let Some(word) = words.next() {
-                    if word == "joinduplicatedevents" {
-                        self.joins_events =
-                            matches!(words.next().as_deref(), Some("yes" | "true" | "1" | "on"));
-                    }
-                }
             }
             Item::Lua(file) => self.work.check_script_of_scenery(file, at, self.user),
             Item::BinaryTerrain(file) | Item::Catenary { file, .. } => {
@@ -402,11 +384,6 @@ impl<'l, 'w> Look<'l, 'w> {
             names.and_then(|(_, names)| names.hint(name))
         };
         for found in program.faults() {
-            if found.problem == Problem::RepeatedName
-                && matches!(&found.subject, Subject::Event(name) if self.joined.contains(name))
-            {
-                continue;
-            }
             let mut fault = told(found);
             if let Problem::Missing { wanted, name } = &found.problem {
                 fault.hint = hint(*wanted, name);

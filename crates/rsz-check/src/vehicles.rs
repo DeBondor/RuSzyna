@@ -209,17 +209,7 @@ impl Work<'_> {
             }
         }
         if is_told {
-            let own = format!("{type_name}.mmd");
-            let whole = format!("{folder}{own}");
-            let mut said = diagnostics.take();
-            for one in &mut said {
-                // the original reads the file as if a text of one line included it, and that line isn't anywhere
-                one.included_from.retain(|from| *from.file != *own);
-                if *one.at.file == *own {
-                    one.at = Location::new(whole.as_str(), 0);
-                }
-            }
-            self.faults.add_text(said, user);
+            self.faults.add_text(diagnostics.take(), user);
         }
         let own = path.to_lowercase();
         let own = own.trim_end_matches("fiz");

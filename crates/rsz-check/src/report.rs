@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use rsz_text::{Diagnostic, Location, Severity};
+use rsz_text::{Diagnostic, Location, Phrase, Severity};
 use rsz_vfs::{LayerKind, Vfs};
 
 use crate::fault::{Fault, Kind};
@@ -90,13 +90,18 @@ impl<'v> Collector<'v> {
             severity,
             at,
             message,
+            phrase,
             included_from,
             count,
         } in diagnostics
         {
-            let mut fault = match missing_include(&message) {
+            let mut fault = match phrase.as_ref().and_then(missing_include) {
                 Some((name, detail)) => Fault::new(Kind::MissingInclude, at, name).detail(detail),
-                None => Fault::new(Kind::Text, at, message).severity(severity),
+                None => {
+                    let mut fault = Fault::new(Kind::Text, at, message).severity(severity);
+                    fault.phrase = phrase;
+                    fault
+                }
             };
             fault.layer = layer.clone();
             fault.included_from = included_from;
@@ -129,9 +134,12 @@ impl<'v> Collector<'v> {
     }
 }
 
-/// The file and the reason of a message which says that an included file isn't there.
-fn missing_include(message: &str) -> Option<(String, String)> {
-    let (name, reason) = message.strip_prefix("cannot include \"")?.split_once("\": ")?;
+/// The file and the reason of a phrase which says that an included file isn't there.
+fn missing_include(phrase: &Phrase) -> Option<(String, String)> {
+    if phrase.key != "text.include-failed" {
+        return None;
+    }
+    let (name, reason) = (phrase.arg("name")?, phrase.arg("reason")?);
     let lost = [
         "no layer has",
         "not found",
@@ -283,9 +291,12 @@ fn pattern(fault: &Fault) -> String {
             let extension = file.rsplit_once('.').map_or("", |(_, extension)| extension);
             format!("{}: {}", extension.to_lowercase(), shape(&fault.target))
         }
-        Kind::BrokenModel | Kind::BrokenTexture | Kind::OddTexture | Kind::BrokenTimetable => {
-            shape(&fault.target)
-        }
+        Kind::Package
+        | Kind::BrokenModel
+        | Kind::BrokenTexture
+        | Kind::OddTexture
+        | Kind::UnsupportedTexture
+        | Kind::BrokenTimetable => shape(&fault.target),
         // tracks, vehicles, models: each kind apart
         Kind::RepeatedName => fault.detail.split(',').next().unwrap_or_default().to_owned(),
         Kind::LoadNotTaken => fault.target.clone(),
@@ -326,6 +337,7 @@ mod tests {
     use std::fs;
 
     use proptest::prelude::*;
+    use rsz_text::Message;
     use rsz_vfs::{Layer, LayerSource};
 
     use super::*;
@@ -365,6 +377,7 @@ mod tests {
                     severity: Severity::Warning,
                     at: Location::new("scenery/one.scn", 5),
                     message: "expected a number for x, found \"a\"".into(),
+                    phrase: None,
                     included_from: Vec::new(),
                     count: 2,
                 };
@@ -396,13 +409,14 @@ mod tests {
 
     #[test]
     fn missing_includes_are_told_from_other_messages() {
-        let found = missing_include("cannot include \"a\\b.inc\": not found: scenery/a/b.inc");
+        let of = |key, name, reason| {
+            let message = Message::new(key, "cannot include \"{name}\": {reason}");
+            missing_include(message.with("name", name).with("reason", reason).phrase())
+        };
+        let found = of("text.include-failed", "a\\b.inc", "not found: scenery/a/b.inc");
         assert_eq!(found.unwrap().0, "a/b.inc");
-        assert_eq!(
-            missing_include("cannot include \"a.inc\": it includes itself"),
-            None
-        );
-        assert_eq!(missing_include("expected a number"), None);
+        assert_eq!(of("text.include-failed", "a.inc", "it includes itself"), None);
+        assert_eq!(of("text.include-open", "a.inc", "not found"), None);
     }
 
     proptest! {
