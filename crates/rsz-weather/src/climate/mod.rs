@@ -20,6 +20,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::num::unit;
 
+/// What has to be shown, word for word, by whatever uses the table built in: the terms of IMGW-PIB (README.md) ask for it.
+pub const CREDIT: &str = "Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut \
+    Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.";
+
 /// What a month is like at a station.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Month {

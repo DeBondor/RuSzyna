@@ -68,12 +68,13 @@ or is read at run time from a text by `Stations::parse`. The machines of a sessi
 | wind roses | Not data: "typical ones of the lowlands of central Poland" of the original, no source given, the same for every station |
 | how a kind of weather differs from the mean of its month (`climate/day.rs`) | Chosen by the authors of the original |
 
-**Terms.** The original names the source this way, and whoever uses the table has to as well:
+**Terms.** The rules of use of IMGW-PIB (https://danepubliczne.imgw.pl/regulations, read on 23 December 2026, sections 3 and 5) let
+anybody use the published data free of charge for private, non-profit purposes, and those of high value for any purpose. Uses named
+in section 3, business among them, may need an agreement. Whoever uses the data has to show both of these sentences on the work,
+word for word; they are `climate::CREDIT`, and the credits of the game have to show it:
 
-> Source of the data: Instytut Meteorologii i Gospodarki Wodnej - Państwowy Instytut Badawczy. The data of IMGW-PIB were processed.
-
-There is no text of a licence of these data in the files of the original, and we have not asked anybody or looked it up. PARITY.md
-asks for the terms to be read before the table is used: **that is still to be done, by a person, before a release.**
+> Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.
+> Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.
 
 ## Checked against the C++
 
@@ -116,7 +117,6 @@ and dew point only where the full weather is on (`Setup::full`).
 
 ## Missing
 
-- The terms of the data of IMGW-PIB (above).
 - Network code for `live::Source`, the question to the player and the credit: `rsz-app`.
 - The window of the panel, and the texts of it (`weather.preset.<Kind::name()>` and so on) in both languages: `rsz-app`.
 - Drawing of any of it, puddles, the water of lakes, the snow each track and each roof holds: `rsz-render`, `rsz-track`.
