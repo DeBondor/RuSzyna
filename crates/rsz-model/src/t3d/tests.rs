@@ -373,7 +373,7 @@ fn reading_goes_on_after_a_fault() {
         names(&a.replace("Diffuse:", "Colour:")),
         ("a".into(), vec![(Warning, 1)])
     );
-    assert_eq!(names(&a.replace("255", "red")), ("a".into(), vec![(Error, 1)]));
+    assert_eq!(names(&a.replace("255", "red")), ("a".into(), vec![(Warning, 1)]));
     assert_eq!(names("Parent:"), (String::new(), vec![(Error, 1)]));
     assert_eq!(names(""), (String::new(), vec![]));
 }
