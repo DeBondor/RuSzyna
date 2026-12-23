@@ -16,7 +16,6 @@ rsz-dynamics.workspace = true
 rsz-events.workspace = true
 rsz-physics.workspace = true
 rsz-scenery.workspace = true
-rsz-text.workspace = true
 rsz-track.workspace = true
 rsz-vehicle.workspace = true
 rsz-vehicle-def.workspace = true
@@ -25,5 +24,5 @@ serde.workspace = true
 [dev-dependencies]
 postcard.workspace = true
 proptest.workspace = true
+rsz-text.workspace = true
 rsz-vfs.workspace = true
-tempfile.workspace = true

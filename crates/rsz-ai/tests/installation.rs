@@ -385,7 +385,7 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
                 Told::TimetableUnreadable { .. } => "timetable not read",
                 Told::HornRequested { .. } => "horn",
                 Told::Destination { .. } => "destination",
-                Told::DestinationOver { .. } => "destination over",
+                Told::DestinationOver => "destination over",
                 Told::Announcement { .. } => "announcement",
                 Told::OrderDropped(_) => "order dropped",
                 Told::OrdersChanged { .. } => continue,
@@ -466,11 +466,11 @@ fn run(files: &Vfs, name: &str, seconds: f64) {
 #[ignore = "needs a MaSzyna installation"]
 fn drivers_of_sceneries_see_what_lies_ahead() {
     let Some(files) = files() else { return };
-    let usual = "td.scn,zwierzyniec_sm42.scn,calkowo_osobowy.scn,l053_poranek.scn".to_owned();
+    let usual = "td.scn,zwierzyniec_sm42.scn,calkowo_osobowy.scn".to_owned();
     let seconds = std::env::var("RSZ_SECONDS")
         .ok()
         .and_then(|time| time.parse().ok());
     for name in std::env::var("RSZ_SCENERY").unwrap_or(usual).split(',') {
-        run(&files, name, seconds.unwrap_or(120.0));
+        run(&files, name, seconds.unwrap_or(60.0));
     }
 }

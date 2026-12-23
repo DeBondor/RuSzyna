@@ -17,6 +17,7 @@ nothing but note their names; see "The second half".
   `EventSigns` has for `rsz-events`), the timetables (`Timetables`), the time, the light, the grip.
 - He acts by commands of `rsz-physics` on the vehicles. What he has to say goes out as `Telling`s: signals passed, stations,
   announcements, the horn, faults.
+- Junctions and level crossings of newer roads hold a car as a signal holds a train (`SignId::Road`).
 - `texts` has the texts of all hints and orders in English and Polish, by their keys.
 
 ## How to use it
@@ -24,7 +25,7 @@ nothing but note their names; see "The second half".
 ```rust
 let mut drivers = Drivers::new(seed);
 // what every call needs
-let mut signs = EventSigns::new(&mut events);
+let mut signs = EventSigns::new(&mut events).with_roads(&roads, &traffic); // the roads of rsz-track, if there are any
 let mut around = Around { vehicles: &mut world, network: &network, signs: &mut signs, timetables: &timetables,
     settings: Settings::default(), clock, brightness, grip };
 
@@ -113,6 +114,7 @@ The tests for it: `test_ai_notching`, `test_ai_power`, `test_brake_setting`, `te
 - The tracks to be passed without current are looked at under the vehicles with pantographs at each look, instead of being
   marked as each axle comes onto them.
 - A vehicle ahead, a neighbour or a train which is gone is forgotten; the original kept pointers to it.
+- The way over a crossing of roads is drawn by the weights `rsz-track` has for it; without any, by even chances as in the original.
 - Numbers which aren't finite in a command count as 0; the list has 64 orders, and one more is told as dropped.
 - Drivers of one train change hands by `Drivers`: there is never more than one in a vehicle.
 
@@ -123,13 +125,28 @@ The tests for it: `test_ai_notching`, `test_ai_power`, `test_brake_setting`, `te
 (`test_driver_hints_characterisation`, the part of the EU07): 109 hints in 207 states, on and off. Not from the table: the lamps
 in the "on" half, where the original's bench shows all signals at once, and the blowers switched by themselves one by one.
 
-@@INSTALLATION@@
+On an installation (`RSZ_MASZYNA_DIR`) the trains of real sceneries are pushed along at the speed their drivers' tables allow, with
+the events of the scenery running; none passed a signal at stop:
+
+```
+cargo test --release -p rsz-ai --test installation -- --ignored --nocapture --test-threads 1
+```
+
+| | td | zwierzyniec_sm42 | calkowo_osobowy | l053_poranek | drawinowo | lk197_osobowy | linia61_osobowy1 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| vehicles, drivers | 4, 1 | 103, 7 | 153, 72 | 486, 73 | 446, 13 | 79, 75 | 74, 21 |
+| time \[s\] | 120 | 120 | 120 | 120 | 240 | 240 | 240 |
+| trains (and cars) which ran, km together | 0 | 3, 0.5 | 65, 89.8 | 46, 55.7 | 3, 7.1 | 73, 197.4 | 11, 26.8 |
+| signs seen, most places in a table | 1, 2 | 6, 6 | 40, 20 | 74, 32 | 44, 34 | 13, 11 | 30, 36 |
+| time of all drivers together | 1 ms | 0.12 s | 0.83 s | 1.5 s | 0.98 s | 1.05 s | 0.60 s |
+| a saved state of a driver | 1.4 kB | 1.4 kB | 1.8 kB | 1.7 kB | 2.7 kB | 1.4 kB | 2.2 kB |
+
+The times are of a machine busy with other work. Most trains there wait for a signal or for the hour, and a scenery starts others only
+when a player drives his. `RSZ_SCENERY` names other sceneries, `RSZ_SECONDS` another time; without them the first three go for 60 s.
 
 ## Missing
 
 - **Driving** (P23) and all else of "The second half": with it the brake inspector (P25), the doors and the exchange of passengers,
   and road traffic (P42), whose drivers see the car ahead and the closed crossing, but don't act on it.
-- **Points of a road which give an order** (`RoadPoint`): neither `rsz-track` nor `rsz-events` gives them. `Reading::of_road` is
-  there for them. The way over a crossing of roads is drawn by even chances.
 - **A track set by an event to let nobody pass** isn't told from others by `Signs::changes_speed`, which knows the events only.
 - The black box and the log of the drivers' tables are for who gets the tellings.
