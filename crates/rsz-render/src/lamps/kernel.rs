@@ -5,6 +5,20 @@ use crate::gpu::Gpu;
 use crate::pipelines::module;
 use crate::shaders::Program;
 
+/// The files of a program with one more at their end. `N` is one more than there are.
+pub(crate) const fn with_file<const N: usize>(
+    files: &[&'static str],
+    last: &'static str,
+) -> [&'static str; N] {
+    let mut all = [last; N];
+    let mut index = 0;
+    while index < files.len() {
+        all[index] = files[index];
+        index += 1;
+    }
+    all
+}
+
 /// What a kernel gets at a binding.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Bind {

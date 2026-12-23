@@ -434,7 +434,7 @@ fn what_it_costs() {
             yard.begin(frame, speed, 0.0);
             for _ in 0..12 {
                 match which {
-                    0 => yard.roll(frame, speed, false, 0.05, |_| (vec![], vec![], vec![])),
+                    0 => yard.roll(frame, speed, false, 7.1 / 60.0, |_| (vec![], vec![], vec![])),
                     1 => yard.roll(frame, speed, false, if times.is_empty() { 5.0 } else { 0.35 }, smoke(1)),
                     2 => yard.roll(frame, speed, false, if times.is_empty() { 5.0 } else { 0.35 }, smoke(30)),
                     _ => yard.roll(frame, speed, true, if times.is_empty() { 4.0 } else { 0.35 }, wake),

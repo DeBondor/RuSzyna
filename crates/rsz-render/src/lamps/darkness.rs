@@ -21,21 +21,15 @@ use crate::shaders::{Base, Program, SURFACE, wgsl};
 use crate::shadows::{Casts, ShadowMap};
 use crate::targets::{COLOUR, DEPTH, TEXTURE, depth_attachment};
 
-use super::kernel::{Bind, Kernels, computing, storage, uniform, view};
+use super::kernel::{Bind, Kernels, computing, storage, uniform, view, with_file};
 
+/// The program of the models with an entry of our own.
 pub(super) const ABOVE: Program = Program {
     name: "above",
-    base: Base::Lit,
-    own: &[
-        wgsl!("surface"),
-        wgsl!("moving"),
-        wgsl!("ground/water"),
-        wgsl!("windscreen/plain"),
-        wgsl!("lamps/above"),
-    ],
-    effects: SURFACE.effects,
-    without: SURFACE.without,
+    own: &ABOVE_FILES,
+    ..SURFACE
 };
+const ABOVE_FILES: [&str; SURFACE.own.len() + 1] = with_file(SURFACE.own, wgsl!("lamps/above"));
 pub(super) const DARK: Program = Program::new("dark", Base::None, &[wgsl!("lamps/dark")]);
 
 /// How finely the dark places are worked out.

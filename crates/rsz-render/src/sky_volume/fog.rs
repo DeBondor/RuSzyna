@@ -135,7 +135,12 @@ impl Fog {
         let slices = self.cells[2] as f32;
         let scale = slices / ((self.distance + BIAS) / (NEAR + BIAS)).ln();
         air.fog = Vec4::new(1.0, NEAR, scale, slices);
-        air.fog_more = Vec4::new(self.distance, patchiness, (1.0 / PATCH) as f32, settings.fog_lamps);
+        air.fog_more = Vec4::new(
+            self.distance,
+            patchiness,
+            (1.0 / PATCH) as f32,
+            settings.fog_lamps,
+        );
         air.wind.w = f32::from(u8::from(settings.fog_smooth));
         let place = camera - DVec3::new(carried.x, 0.0, carried.y) * PATCH_DRIFT;
         let within = DVec3::new(
@@ -143,9 +148,7 @@ impl Fog {
             place.y.rem_euclid(PATCH),
             place.z.rem_euclid(PATCH),
         );
-        air.fog_place = within
-            .as_vec3()
-            .extend(f32::from(u8::from(settings.fog_shadows)));
+        air.fog_place = within.as_vec3().extend(f32::from(u8::from(settings.fog_shadows)));
     }
 
     /// Fills the volume.
@@ -186,7 +189,6 @@ impl Fog {
         self.current = next;
         self.history = true;
     }
-
 }
 
 #[cfg(test)]

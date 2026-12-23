@@ -260,12 +260,7 @@ pub(super) fn fill(layers: &[CloudLayer], sky: &Sky) -> (Vec<LayerData>, f32) {
                 shape.erosion,
             ),
             profile: Vec4::new(shape.bottom, shape.fall, shape.variation, shape.anvil),
-            place: Vec4::new(
-                a[0] as f32,
-                a[1] as f32,
-                (1.0 / cover_tile) as f32,
-                shape.stretch,
-            ),
+            place: Vec4::new(a[0] as f32, a[1] as f32, (1.0 / cover_tile) as f32, shape.stretch),
             more: Vec4::new(
                 f32::from(u8::from(shape.flat)),
                 turn as f32,
@@ -295,10 +290,7 @@ mod tests {
     #[test]
     fn the_sky_closes_up_with_the_number() {
         let count = |overcast| layers_of(overcast).len();
-        assert_eq!(
-            [0.0, 0.7, 1.0, 1.4, 7.0, f32::NAN].map(count),
-            [2, 3, 2, 1, 2, 2]
-        );
+        assert_eq!([0.0, 0.7, 1.0, 1.4, 7.0, f32::NAN].map(count), [2, 3, 2, 1, 2, 2]);
         let through = |overcast| fill(&layers_of(overcast), &sky(DVec3::ZERO, DVec2::ZERO)).1;
         assert!(through(0.0) > 0.9);
         assert!((0.3..0.7).contains(&through(0.5)), "{}", through(0.5));
@@ -349,13 +341,7 @@ mod tests {
         assert_eq!(layers.len(), MOST_LAYERS);
         assert!(through.is_finite());
         for layer in layers {
-            let all = [
-                layer.heights,
-                layer.shape,
-                layer.profile,
-                layer.place,
-                layer.more,
-            ];
+            let all = [layer.heights, layer.shape, layer.profile, layer.place, layer.more];
             assert!(all.iter().all(|numbers| numbers.is_finite()), "{layer:?}");
             assert!(layer.heights.y > layer.heights.x);
         }

@@ -209,13 +209,16 @@ fn the_wind_of_the_speed_drives_the_water_up() {
     let Some(mut house) = Glasshouse::new() else {
         return;
     };
-    // it gets wet standing, then the train goes ahead with 45 m/s
+    // it gets wet standing, then the train goes: slowly, and with 160 km/h
     house.go(250, 1.0, 0.0, &[]);
     let standing = flow(&house.drops());
+    house.go(30, 1.0, 10.0, &[]);
+    let slow = flow(&house.drops());
     house.go(30, 1.0, 45.0, &[]);
     let fast = flow(&house.drops());
-    println!("standing {standing:.1}, at 160 km/h {fast:.1} mm3 m/s");
-    assert!(standing < 0.0 && fast > standing.abs(), "{standing} {fast}");
+    println!("standing {standing:.1}, at 36 km/h {slow:.1}, at 160 km/h {fast:.1} mm3 m/s");
+    assert!(standing < -1.0 && slow < 0.0, "{standing} {slow}");
+    assert!(fast > standing.abs(), "{standing} {fast}");
 }
 
 #[test]

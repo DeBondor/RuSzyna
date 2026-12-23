@@ -179,7 +179,7 @@ pub(crate) struct SkyVolume {
     buffer: Option<wgpu::Buffer>,
     /// Of this frame.
     air: AirData,
-    /// Only the buffer: `None`; for the map of the sky; for the view.
+    /// Which pictures the scene gets now: those for the map of the sky, or those of the view.
     bound: Bound,
 }
 

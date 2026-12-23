@@ -21,7 +21,7 @@ struct LandTile {
     layers: array<vec4f, 16>,
     // colour of a field of each kind of grass; 1 when it is drawn
     fields: array<vec4f, 4>,
-    // the distances between which the blades end; how thick it grows
+    // the distances between which the blades end; square metres of leaves on one of ground there, and at the camera
     reaches: array<vec4f, 4>,
 }
 
@@ -176,6 +176,9 @@ fn land_clump_noise(at: vec2f, size: f32) -> f32 {
 struct LandField {
     colour: vec3f,
     cover: f32,
+    // how much the blades around keep the light from the ground
+    under: f32,
+    root: vec3f,
 }
 
 // what is seen of the grass on the ground where its blades end and beyond: `grown` of each kind, `far` from the camera, `footprint`
@@ -183,17 +186,25 @@ struct LandField {
 fn land_field(grown: vec4f, at: vec2f, far: f32, footprint: f32, elevation: f32) -> LandField {
     var colour = vec3f(0.0);
     var cover = 0.0;
+    var under = 0.0;
+    var root = vec3f(0.0);
     for (var kind = 0; kind < 4; kind++) {
         if (land_tile.fields[kind].a < 0.5) {
             continue;
         }
         let reach = land_tile.reaches[kind];
-        let share = grown[kind] * reach.z * smoothstep(reach.x, reach.y, far);
+        let taken = smoothstep(reach.x, reach.y, far);
+        let share = grown[kind] * reach.z * taken;
         colour += land_tile.fields[kind].rgb * share;
         cover += share;
+        let near = grown[kind] * reach.w * (1.0 - taken);
+        under += near;
+        root += land_tile.fields[kind].rgb * near;
     }
-    if (cover < 0.004) {
-        return LandField(vec3f(0.0), 0.0);
+    root /= max(under, 1e-4);
+    under = 1.0 - exp(-3.0 * under);
+    if (cover < 0.0005) {
+        return LandField(vec3f(0.0), 0.0, under, root);
     }
     colour /= cover;
     // patches of a few metres go where a pixel covers them, so that they don't shimmer; the larger ones stay
@@ -201,9 +212,9 @@ fn land_field(grown: vec4f, at: vec2f, far: f32, footprint: f32, elevation: f32)
     let coarse = land_clump_noise(at, 16.0) - 0.5;
     colour *= 1.0 + 0.3 * fine + 0.2 * coarse;
     // the lower one looks, the more of the ground the blades hide
-    let hidden = min(1.0, 0.066 * pow(max(elevation, 0.01), -0.63));
-    // a thick field hides more; the share was fitted to one of the usual density
-    return LandField(colour, min(1.0, min(cover, 1.0) * mix(hidden, 1.0, clamp((cover - 1.0) * 0.25, 0.0, 0.6)) * (1.0 + 0.6 * coarse)));
+    let up = max(elevation, 0.02);
+    let hidden = 1.0 - exp(-cover * (0.9 * sqrt(1.0 - min(up * up, 1.0)) / up + 0.35) * (1.0 + 0.6 * coarse));
+    return LandField(colour, hidden, under, root);
 }
 
 // ---- the surface
@@ -274,7 +285,7 @@ fn land(in: Land, cuts: bool) -> Shaded {
             normal = vec3f(xy * turning, sqrt(max(1.0 - dot(xy, xy), 0.0)));
             reflected *= texel.a;
         }
-        var own = vec3f(0.5, more.w, 0.0);
+        var own = vec3f(0.3, more.w, 0.0);
         if (close > 0.0 && info.w > 0.5) {
             let gloss = textureSampleGrad(land_gloss, land_layer_sampler, coord, layer, dx, dy);
             if (info.w > 1.5) {
@@ -297,6 +308,8 @@ fn land(in: Land, cuts: bool) -> Shaded {
     albedo /= total;
     let footprint = max(length(at_dx), length(at_dy));
     let field = land_field(grown, vec2f(at.x, -at.y), far, footprint, abs(dot(in.place / max(far, 1e-3), up)));
+    // among the blades one sees the feet of others, in their shade
+    albedo = mix(albedo, field.root * 0.45, field.under * 0.5);
     albedo = mix(albedo, field.colour, field.cover);
 
     var s: Surface;
@@ -306,7 +319,7 @@ fn land(in: Land, cuts: bool) -> Shaded {
     s.normal = normalize(mix(s.normal, up, field.cover));
     s.albedo = albedo;
     s.highlight = 1.0 - field.cover;
-    s.occlusion = 1.0;
+    s.occlusion = 1.0 - 0.45 * field.under;
     s.reflectivity = reflectivity / total * (1.0 - field.cover);
     s.specularity = mix(specularity / total, 0.2, field.cover);
     s.roughness = clamp(mix(roughness / total, 0.8, field.cover), 0.0, 1.0);

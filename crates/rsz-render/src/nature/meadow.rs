@@ -11,7 +11,7 @@ use glam::{DVec3, Mat4, Vec2, Vec3, Vec4, Vec4Swizzles};
 use wgpu::util::DeviceExt;
 
 use super::cache::{Cache, KeptTile};
-use super::kinds::{GrassKind, KindData, Reach, Season};
+use super::kinds::{GrassKind, KindData, Plant, Reach, Season};
 use super::press::Press;
 use super::relief::volume;
 use super::tiles::MOST_KINDS;
@@ -52,6 +52,8 @@ const MADE: [(u32, Head); LISTS] = [
 ];
 /// Bytes of a plant in a list.
 const PLANT: u64 = 48;
+/// Plants are finely made up to so many times the distance they thin out at. The shader has the same.
+const FINE: f32 = 1.5;
 /// Plants looked at by a group of the program.
 const JOB: u32 = 64;
 /// The most plants looked at in a patch and in a frame.
@@ -149,12 +151,17 @@ struct Plan {
     /// Patch, group of plants in it.
     jobs: Vec<[u32; 2]>,
     looked_at: u32,
+    /// The most plants there can be of each list.
+    listed: [f32; LISTS],
 }
 
 /// The kinds of a square: what of them is the same in all its patches.
 struct Mixture {
     share: [f32; MOST_KINDS],
     reach: [Reach; MOST_KINDS],
+    crop: [bool; MOST_KINDS],
+    /// They are drawn with a head of cards, with an ear or as a bare stalk, or as a blade.
+    head: [Head; MOST_KINDS],
     densest: f32,
     tallest: f32,
     bound: Reach,
@@ -165,6 +172,8 @@ impl Mixture {
         let mut mixture = Self {
             share: [0.0; MOST_KINDS],
             reach: [Reach::default(); MOST_KINDS],
+            crop: [false; MOST_KINDS],
+            head: [Head::None; MOST_KINDS],
             densest: 0.0,
             tallest: 0.0,
             bound: Reach::default(),
@@ -180,6 +189,12 @@ impl Mixture {
             let density = kind.drawn_density(sorts.more);
             mixture.share[slot] = density;
             mixture.reach[slot] = *reach;
+            mixture.crop[slot] = kind.is_crop();
+            mixture.head[slot] = match kind.plant {
+                Plant::Blade => Head::None,
+                Plant::Panicle | Plant::Rape => Head::Cards,
+                _ => Head::Ear,
+            };
             mixture.densest = mixture.densest.max(density);
             mixture.tallest = mixture.tallest.max(kind.tallest());
             let bound = &mut mixture.bound;
@@ -196,6 +211,38 @@ impl Mixture {
         Some(mixture)
     }
 
+    /// The plants of each kind in a patch drawn at a distance.
+    fn plants(&self, most: [f32; MOST_KINDS], side: f32, distance: f32) -> [f32; MOST_KINDS] {
+        std::array::from_fn(|slot| {
+            let share = if self.share[slot] > 0.0 && distance < self.reach[slot].ends {
+                self.reach[slot].share(distance)
+            } else {
+                0.0
+            };
+            most[slot] * self.share[slot] * self.densest * side * side * share
+        })
+    }
+
+    /// The first and the last of the lists the plants of a kind may go to between two distances. The shader has the same.
+    fn lists(&self, slot: usize, near: f32, far: f32) -> (usize, usize) {
+        let reach = &self.reach[slot];
+        let coarse = |distance: f32| distance > reach.thins * FINE;
+        match self.head[slot] {
+            Head::None => {
+                let list = |distance: f32| {
+                    if distance > reach.fades * 0.5 {
+                        2
+                    } else {
+                        usize::from(coarse(distance))
+                    }
+                };
+                (list(near), list(far))
+            }
+            Head::Ear => (3 + usize::from(coarse(near)), 3 + usize::from(coarse(far))),
+            Head::Cards => (5 + usize::from(coarse(near)), 5 + usize::from(coarse(far))),
+        }
+    }
+
     /// The share of the plants of the kinds in a patch drawn at a distance.
     fn drawn(&self, most: [f32; MOST_KINDS], distance: f32) -> f32 {
         (0..MOST_KINDS)
@@ -203,6 +250,50 @@ impl Mixture {
             .map(|slot| self.reach[slot].share(distance))
             .fold(0.0, f32::max)
     }
+}
+
+/// Directions around the camera plants are counted in, and how many of them a view takes in at most.
+const SECTORS: usize = 8;
+const IN_VIEW: usize = 3;
+
+/// The distances of the kinds, so that no more plants than `most` are drawn, blades and crops counted apart: where there are too many
+/// they thin out nearer to the camera. It goes by what grows all around, so that nothing changes as the camera turns.
+pub(super) fn within(cache: &Cache, sorts: &Sorts<'_>, camera: DVec3, most: u32) -> Vec<Reach> {
+    let mut around = [[0.0_f32; SECTORS]; 2];
+    for tile in cache.tiles.values().filter(|tile| !tile.patches.is_empty()) {
+        let Some(mixture) = Mixture::of(tile, sorts) else {
+            continue;
+        };
+        if tile.distance(camera, f64::from(mixture.tallest)) > mixture.bound.ends {
+            continue;
+        }
+        let corner = tile.place(camera);
+        let side = (tile.size / tile.patch_count as f64) as f32;
+        for (index, patch) in tile.patches.iter().enumerate() {
+            let (x, z) = (index % tile.patch_count, index / tile.patch_count);
+            let middle = Vec3::new(
+                corner.x + (x as f32 + 0.5) * side,
+                corner.y + (patch.low + patch.high) * 0.5,
+                corner.z + (z as f32 + 0.5) * side,
+            );
+            let distance = middle.length();
+            let turn = middle.x.atan2(middle.z) / std::f32::consts::TAU + 0.5;
+            let sector = ((turn * SECTORS as f32) as usize).min(SECTORS - 1);
+            for (slot, plants) in mixture.plants(patch.most, side, distance).into_iter().enumerate() {
+                around[usize::from(mixture.crop[slot])][sector] += plants;
+            }
+        }
+    }
+    let shares = around.map(|sectors| {
+        let seen = (0..SECTORS)
+            .map(|first| (0..IN_VIEW).map(|next| sectors[(first + next) % SECTORS]).sum::<f32>())
+            .fold(0.0, f32::max);
+        (most as f32 / seen.max(1.0)).min(1.0)
+    });
+    let kinds = sorts.kinds.iter().zip(sorts.reaches);
+    kinds
+        .map(|(kind, reach)| reach.fewer(shares[usize::from(kind.is_crop())]))
+        .collect()
 }
 
 /// Finds the patches with grass which are seen from the camera, and how many plants to look at in each: the nearest first, so that
@@ -253,6 +344,15 @@ fn plan<'t>(
             let count = ((full * share).ceil() as u32).min(MOST_IN_PATCH);
             if count == 0 {
                 continue;
+            }
+            let far = distance + (high - low).length();
+            for (slot, plants) in mixture.plants(patch.most, side, distance).into_iter().enumerate() {
+                if plants > 0.0 {
+                    let (first, last) = mixture.lists(slot, distance, far);
+                    for list in &mut plan.listed[first..=last] {
+                        *list += plants;
+                    }
+                }
             }
             patches.push((
                 distance,
@@ -346,16 +446,15 @@ fn indices() -> (Vec<u32>, [(u32, u32); LISTS]) {
     (indices, ranges)
 }
 
-/// The first record of each list and how many there is room for, for so many plants.
-fn rooms(plants: u32, crops: bool) -> [[u32; 2]; LISTS] {
-    let shares: [f32; LISTS] = if crops {
-        [0.3, 0.3, 0.6, 0.15, 0.4, 0.05, 0.15]
-    } else {
-        [0.3, 0.3, 0.6, 0.0, 0.0, 0.0, 0.0]
-    };
+/// The first record of each list and how many there is room for, in a buffer for so many plants.
+fn rooms(plants: u32, listed: &[f32; LISTS]) -> [[u32; 2]; LISTS] {
+    const SPARE: u32 = 64;
+    // the numbers are by the densest places, so there is always some left
+    let wanted: f32 = listed.iter().sum::<f32>().max(1.0);
+    let share = ((plants - SPARE * LISTS as u32) as f32 / wanted).min(1.0);
     let mut first = 0;
-    shares.map(|share| {
-        let room = [first, (plants as f32 * share) as u32 + 16];
+    listed.map(|plants| {
+        let room = [first, (plants * share) as u32 + if plants > 0.0 { SPARE } else { 0 }];
         first += room[1];
         room
     })
@@ -374,7 +473,6 @@ struct Pipelines {
 #[derive(Debug)]
 struct Lists {
     plants: u32,
-    crops: bool,
     rooms: [[u32; 2]; LISTS],
     buffer: wgpu::Buffer,
 }
@@ -620,24 +718,26 @@ impl Meadow {
             self.pipelines = Some(self.make_pipelines(gpu));
         }
         let settings = &look.settings.nature;
-        let crops = sorts.kinds.iter().any(|kind| kind.plant != super::kinds::Plant::Blade);
-        let fits = |lists: &Lists| lists.plants == settings.grass_blades && (lists.crops || !crops);
-        if !self.lists.as_ref().is_some_and(fits) {
-            let rooms = rooms(settings.grass_blades, crops);
-            let all: u32 = rooms.iter().map(|room| room[1]).sum();
-            self.lists = Some(Lists {
-                plants: settings.grass_blades,
-                crops,
-                rooms,
+        let crops = sorts.kinds.iter().any(GrassKind::is_crop);
+        // half as many again as there may be, for the lists are not known exactly
+        let plants = settings.grass_blades / 2 * if crops { 6 } else { 3 };
+        let lists = match self.lists.take() {
+            Some(lists) if lists.plants == plants => lists,
+            _ => Lists {
+                plants,
+                rooms: [[0; 2]; LISTS],
                 buffer: gpu.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("plants"),
-                    size: u64::from(all) * PLANT,
+                    size: u64::from(plants) * PLANT,
                     usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX,
                     mapped_at_creation: false,
                 }),
-            });
-        }
-        let Some(lists) = &self.lists else { return };
+            },
+        };
+        let lists = Lists {
+            rooms: rooms(plants, &plan.listed),
+            ..lists
+        };
         let numbers = frame_numbers(work.scene, sorts, weather, &lists.rooms);
         gpu.queue
             .write_buffer(&self.numbers, 0, bytemuck::bytes_of(&numbers));
@@ -667,9 +767,9 @@ impl Meadow {
             // it is another buffer now
             self.generation += 1;
         }
+        self.bind_squares(gpu, cache, sorts, work.scene.resources(), &plan);
         self.patches.write(gpu, &plan.patches);
         self.jobs.write(gpu, &plan.jobs);
-        self.bind_squares(gpu, cache, sorts, work.scene.resources(), &plan);
 
         let maps = weather.press.map(Press::maps);
         let [now, last] = [0, 1].map(|index| maps.map_or(&self.no_press, |maps| maps[index]));
@@ -698,6 +798,7 @@ impl Meadow {
                 },
             ],
         });
+        self.lists = Some(lists);
         let Some(pipelines) = &self.pipelines else { return };
         let mut pass = work.encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("sow"),
@@ -787,10 +888,10 @@ impl Meadow {
         pass.set_bind_group(OWN, &self.own_group, &[]);
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         for &list in lists {
-            if list >= 3 && !kept.crops {
+            let [first, room] = kept.rooms[list].map(u64::from);
+            if room == 0 {
                 continue;
             }
-            let [first, room] = kept.rooms[list].map(u64::from);
             pass.set_vertex_buffer(0, kept.buffer.slice(first * PLANT..(first + room) * PLANT));
             pass.draw_indexed_indirect(&self.draws, (list * size_of::<DrawData>()) as u64);
         }
@@ -864,7 +965,7 @@ fn frame_numbers(
     let wind = weather.wind;
     let mut kinds = [KindData::default(); KINDS];
     for ((data, kind), reach) in kinds.iter_mut().zip(sorts.kinds).zip(sorts.reaches) {
-        *data = KindData::new(kind, *reach, sorts.more);
+        *data = KindData::new(kind, *reach);
     }
     let mut lists = [[0; 4]; 8];
     for (list, room) in lists.iter_mut().zip(rooms) {
@@ -922,13 +1023,16 @@ mod tests {
 
     #[test]
     fn the_lists_have_room_beside_each_other() {
-        for crops in [false, true] {
-            let rooms = rooms(100_000, crops);
+        let wanted = [1000.0, 5000.0, 20_000.0, 0.0, 400.0, 0.0, 0.0];
+        for (plants, whole) in [(100_000, true), (10_000, false)] {
+            let rooms = rooms(plants, &wanted);
             for pair in rooms.windows(2) {
                 assert_eq!(pair[0][0] + pair[0][1], pair[1][0]);
             }
-            assert!(rooms[..3].iter().map(|room| room[1]).sum::<u32>() >= 100_000);
-            assert_eq!(rooms[4][1] > 1000, crops);
+            let last = rooms[LISTS - 1];
+            assert!(last[0] + last[1] <= plants);
+            assert_eq!(rooms[2][1] >= 20_000, whole);
+            assert_eq!(rooms[3][1], 0);
         }
     }
 

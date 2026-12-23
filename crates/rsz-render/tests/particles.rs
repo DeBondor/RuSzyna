@@ -203,7 +203,7 @@ fn a_pause_stands_still() {
         particles: from(&emitters),
         ..Frame::default()
     };
-    let last = run(&mut stage, &frame, 1.5);
+    run(&mut stage, &frame, 1.5);
     let mut paused = || {
         // the clock stands too
         let time = stage.time;
@@ -215,19 +215,14 @@ fn a_pause_stands_still() {
             },
             &stage.target.target(),
         );
-        stage.read()
+        // before the tone mapping, which has a noise of its own in every frame
+        let pictures = stage.renderer.pictures().expect("a frame was drawn");
+        (stage.layer(pictures.colour, 8), stage.layer(pictures.reactive, 1))
     };
     let first = paused();
-    assert_eq!(first.changed(&last, 2), 0);
+    assert!(first.1.iter().filter(|share| **share > 10).count() > 100, "there is smoke");
     for _ in 0..5 {
-        let next = paused();
-        // the last step of the tone mapping has a noise of its own
-        assert!(
-            next.difference(&first) <= 2 && next.changed(&first, 1) < 5,
-            "the order doesn't change: by {}, {} pixels",
-            next.difference(&first),
-            next.changed(&first, 1)
-        );
+        assert!(paused() == first, "neither the places nor the order change");
     }
 }
 
@@ -642,5 +637,10 @@ fn a_card_which_takes_few_textures_draws_it_too() {
     assert!(change(&picture, &clean, 10).1 > 200);
 }
 
+#[path = "particles/installation.rs"]
+mod installation;
+#[allow(dead_code, reason = "the example `view-model` takes the rest")]
+#[path = "../examples/support/installation.rs"]
+mod loader;
 #[path = "particles/scenes.rs"]
 mod scenes;

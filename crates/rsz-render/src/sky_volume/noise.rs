@@ -182,16 +182,22 @@ mod tests {
         // it goes on at the edges as smoothly as inside
         let side = COVER as usize;
         let step = |x: usize| {
-            let steps =
-                (0..side).map(|y| (cover[y * side + x] - cover[y * side + (x + 1) % side]).abs());
+            let steps = (0..side).map(|y| (cover[y * side + x] - cover[y * side + (x + 1) % side]).abs());
             steps.sum::<f32>() / side as f32
         };
-        assert!(step(side - 1) < 2.0 * step(100).max(step(300)), "{}", step(side - 1));
+        assert!(
+            step(side - 1) < 2.0 * step(100).max(step(300)),
+            "{}",
+            step(side - 1)
+        );
         // the patches of the fog are 1 on average, or fog would be thinner near the camera than far away
         let shape = read_texture(&gpu, noise.shape.texture(), 4).expect("the noise is read back");
         let patches = channel(&shape, 1);
-        let mean =
-            patches.iter().map(|g| ((g - 0.3) * 5.5).clamp(0.0, 2.2)).sum::<f32>() / patches.len() as f32;
+        let mean = patches
+            .iter()
+            .map(|g| ((g - 0.3) * 5.5).clamp(0.0, 2.2))
+            .sum::<f32>()
+            / patches.len() as f32;
         assert!((mean - 1.0).abs() < 0.1, "{mean}");
     }
 }

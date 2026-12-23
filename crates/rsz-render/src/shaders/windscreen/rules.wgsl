@@ -68,6 +68,9 @@ const VISCOUS = 1.3;
 // share of the speed of the air in the slow layer at the glass, and of the air that turns up
 const BOUNDARY = 0.3;
 const HEAD_ON = 0.35;
+// how much harder the air pulls than on a ball of water: `wind_drag_gain` of mat_rain_windscreen.frag. With 1, as the simulation of the original
+// has it, water would go up an upright windscreen only at 250 km/h
+const DRAG_GAIN = 4.0;
 // mm3: less dries at once; a droplet smaller than the second is mist
 const LEAST = 0.004;
 const SEEN = 0.075;

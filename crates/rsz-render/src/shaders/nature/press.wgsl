@@ -39,6 +39,9 @@ fn press(@builtin(global_invocation_id) id: vec3u) {
     now = vec4f(now.xy * pressing.left.x, now.z * pressing.left.y, now.w);
     let place = (vec2f(cell) + 0.5) * pressing.map.x;
     let seconds = pressing.left.z;
+    // where nothing was pressed the height is that of the nearest which passes, so that no height in between comes out at an edge
+    let fresh = now.z < 0.02 && dot(now.xy, now.xy) < 0.0004;
+    var nearest = 6.0;
     var lean = vec2f(0.0);
     var strongest = 0.0;
     for (var index = 0u; index < u32(pressing.left.w); index++) {
@@ -51,6 +54,10 @@ fn press(@builtin(global_invocation_id) id: vec3u) {
         let far = length(outside);
         if (far > 6.0) {
             continue;
+        }
+        if (fresh && far < nearest) {
+            nearest = far;
+            now.w = pusher.middle.z;
         }
         let to_side = outside * sign(local);
         var outward = ahead * to_side.x + vec2f(-ahead.y, ahead.x) * to_side.y;

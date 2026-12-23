@@ -55,7 +55,8 @@ pub struct NatureSettings {
     pub grass_reach: f32,
     /// So many times as many blades of grass are drawn as the kinds say. Of a crop there are never more than it has.
     pub grass_density: f32,
-    /// The most blades drawn in a frame, about: room for them is kept on the card, 58 bytes for each.
+    /// The most blades of grass drawn in a frame, about, and the most stalks of crops. When there would be more they begin to thin out
+    /// nearer to the camera. Room for them is kept on the card, 72 bytes for each blade and each stalk.
     pub grass_blades: u32,
     /// The grass near the camera casts shadows.
     pub grass_shadows: bool,
@@ -263,7 +264,13 @@ impl Effect for Nature {
         }
         match &mut self.meadow {
             Some(meadow) if settings.grass => meadow.set(setup),
-            None if settings.grass => self.meadow = Some(Meadow::new(setup)),
+            None if settings.grass => {
+                self.meadow = Some(Meadow::new(setup));
+                // the groups of the squares hold buffers of the last one
+                for tile in self.cache.tiles.values_mut() {
+                    tile.grass_group = None;
+                }
+            }
             _ => self.meadow = None,
         }
         if !(settings.grass && settings.pressing) {
@@ -307,19 +314,26 @@ impl Effect for Nature {
                 ..grass
             }
         };
-        let reaches: Vec<Reach> = input
-            .kinds
-            .iter()
-            .map(|kind| Reach::of(kind, grass, if settings.grass { settings.crops } else { 0.0 }))
-            .collect();
+        let reach_of = |kind| Reach::of(kind, grass, if settings.grass { settings.crops } else { 0.0 });
+        let mut reaches: Vec<Reach> = input.kinds.iter().map(reach_of).collect();
+        if settings.grass {
+            let sorts = Sorts {
+                kinds: input.kinds,
+                reaches: &reaches,
+                more: settings.grass_density,
+                crops: settings.crops,
+            };
+            reaches = meadow::within(&self.cache, &sorts, camera, settings.grass_blades);
+        }
         if let Some(relief) = &mut self.relief {
             let mark = work.timers.start(work.encoder, "nature: ground");
             let far = FarGrass {
                 kinds: input.kinds,
                 season,
                 reaches: &reaches,
-                more: settings.grass_density.max(0.5),
+                more: if settings.grass { settings.grass_density } else { 1.0 },
                 crops: settings.crops,
+                blades: settings.grass,
             };
             relief.prepare(work, &mut self.cache, &far);
             work.timers.stop(work.encoder, mark);

@@ -18,22 +18,16 @@ use crate::shaders::{Base, Program, SURFACE, wgsl};
 use crate::shadows::{Casts, ShadowMap};
 use crate::targets::{COLOUR, DEPTH, TEXTURE, colour_attachment, depth_attachment};
 
-use super::kernel::{Bind, Kernels, computing, storage, view};
+use super::kernel::{Bind, Kernels, computing, storage, view, with_file};
 use super::shadows::{Cab, look_from};
 
+/// The program of the models with an entry of our own, which needs the buffer of the lamps: it is only there where the effects are.
 pub(super) const PROBE: Program = Program {
     name: "cab probe",
-    base: Base::Lit,
-    own: &[
-        wgsl!("surface"),
-        wgsl!("moving"),
-        wgsl!("ground/water"),
-        wgsl!("windscreen/plain"),
-        wgsl!("lamps/probe"),
-    ],
-    effects: SURFACE.effects,
-    without: SURFACE.without,
+    effects: &PROBE_FILES,
+    ..SURFACE
 };
+const PROBE_FILES: [&str; SURFACE.effects.len() + 1] = with_file(SURFACE.effects, wgsl!("lamps/probe"));
 pub(super) const PROBE_LIGHT: Program =
     Program::new("cab light", Base::None, &[wgsl!("lamps/probe_light")]);
 pub(super) const SMALLER: Program = Program::new("smaller", Base::None, &[wgsl!("lamps/smaller")]);

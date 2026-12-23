@@ -370,7 +370,7 @@ fn move_drops(@builtin(global_invocation_id) id: vec3u) {
         var force = weight_rise.xy * (1000.0 * GRAVITY * volume * 1e-9);
         let flow = (flow_rules.xy + weight_rise.zw * (max(flow_rules.z, 0.0) * HEAD_ON)) * BOUNDARY;
         let area = 2.0 * radius * (0.364 * radius) * 0.8;
-        force += flow * (0.6 * area * length(flow));
+        force += flow * (DRAG_GAIN * 0.6 * area * length(flow));
         let uneven = mix(0.55, 1.45, value_noise(place / 0.003, 3u));
         let hold = TENSION * 2.0 * radius * HOLD * uneven * mix(1.0, 0.3, fresh(place)) * mix(0.85, 1.15, drop.motion.z);
         let pull = length(force);

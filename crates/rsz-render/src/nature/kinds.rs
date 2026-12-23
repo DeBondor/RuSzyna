@@ -100,8 +100,6 @@ impl Default for GrassKind {
     }
 }
 
-/// The density the colour of the ground far away is fitted to.
-const USUAL_DENSITY: f32 = 60.0;
 /// The share of the tops of the blades in the colour of a field seen from afar.
 const FAR_TOPS: f32 = 0.7;
 /// The share of the heads in that of a field of a crop.
@@ -123,9 +121,16 @@ impl GrassKind {
         sane(self.density, 60.0).clamp(0.0, 4000.0) * if self.is_crop() { more.min(1.0) } else { more }
     }
 
-    /// How thick a field covers the ground against one of the usual density.
-    pub(crate) fn thickness(&self, more: f32) -> f32 {
-        self.drawn_density(more) / USUAL_DENSITY
+    /// Square metres of leaves on a square metre of a field drawn from a distance.
+    pub(crate) fn leaves(&self, more: f32, reach: &Reach, distance: f32) -> f32 {
+        let size = |value: f32, most: f32| sane(value, 0.0).clamp(0.0, most);
+        let thinned = reach.thinned(distance);
+        let wider = thinned.powf(-reach.widens);
+        // a blade narrows to its tip
+        let taper = if self.plant == Plant::Blade { 0.6 } else { 0.85 };
+        let stalk = size(self.width, 0.5) * size(self.height, 5.0) * taper;
+        let head = size(self.head_length, 1.0) * size(self.head_width, 0.5);
+        self.drawn_density(more) * thinned * wider * (stalk + head)
     }
 
     /// The highest a plant can get.
@@ -251,13 +256,26 @@ impl Reach {
         }
     }
 
-    /// The share of the plants drawn at a distance. The shader has the same.
-    pub fn share(&self, distance: f32) -> f32 {
-        let thinned = if distance <= self.thins {
+    /// The share of the plants drawn at a distance for speed: each stands for more of them.
+    fn thinned(&self, distance: f32) -> f32 {
+        if distance <= self.thins {
             1.0
         } else {
             (self.thins / distance).powf(1.5)
-        };
+        }
+    }
+
+    /// With so many times as many plants, about: they begin to thin out nearer.
+    pub fn fewer(self, share: f32) -> Self {
+        Self {
+            thins: (self.thins * share.clamp(0.0, 1.0).powf(2.0 / 3.0)).max(1.0),
+            ..self
+        }
+    }
+
+    /// The share of the plants drawn at a distance. The shader has the same.
+    pub fn share(&self, distance: f32) -> f32 {
+        let thinned = self.thinned(distance);
         let t = ((distance - self.fades) / (self.ends - self.fades).max(1e-3)).clamp(0.0, 1.0);
         thinned * (1.0 - t * t * (3.0 - 2.0 * t))
     }
@@ -278,13 +296,13 @@ pub(crate) struct KindData {
     head: Vec4,
     /// Length, width, droop, awns.
     head_shape: Vec4,
-    /// Translucency, sheen; thickness of a field.
+    /// Translucency, sheen.
     light: Vec4,
     reach: Vec4,
 }
 
 impl KindData {
-    pub fn new(kind: &GrassKind, reach: Reach, more: f32) -> Self {
+    pub fn new(kind: &GrassKind, reach: Reach) -> Self {
         let size = |value: f32, most: f32| sane(value, 0.0).clamp(0.0, most);
         let from_ground = if kind.ground.is_some() { 1.0 } else { 0.0 };
         // blades with nothing said about their light are leaves all the same
@@ -310,7 +328,7 @@ impl KindData {
                 share(kind.head_droop),
                 size(kind.awns, 1.0),
             ),
-            light: Vec4::new(through, sheen, kind.thickness(more), 0.0),
+            light: Vec4::new(through, sheen, 0.0, 0.0),
             reach: Vec4::new(reach.thins, reach.fades, reach.ends, reach.widens),
         }
     }
@@ -367,13 +385,15 @@ mod tests {
         assert_eq!((reach.fades, reach.ends), (180.0, 200.0));
         assert_eq!(Reach::of(&meadow(), grass, 1.0), grass);
         assert!(crop.is_drawn(1.0) && !crop.is_drawn(0.0) && meadow().is_drawn(0.0));
-        assert!((meadow().thickness(1.0) - 1.0).abs() < 1e-6);
-        assert!((meadow().thickness(3.0) - 3.0).abs() < 1e-6);
-        assert!(
-            (crop.thickness(3.0) - 1.0).abs() < 1e-6,
-            "of a crop there are never more"
-        );
-        assert!((meadow().thickness(0.5) - 0.5).abs() < 1e-6);
+        let leaves = |kind: &GrassKind, more| kind.leaves(more, &grass, 0.0);
+        assert!((leaves(&meadow(), 1.0) - 60.0 * 0.02 * 0.25 * 0.6).abs() < 1e-6);
+        assert!((leaves(&meadow(), 3.0) / leaves(&meadow(), 1.0) - 3.0).abs() < 1e-5);
+        assert_eq!(leaves(&crop, 3.0), leaves(&crop, 1.0), "of a crop there are never more");
+        assert!((leaves(&crop, 0.5) / leaves(&crop, 1.0) - 0.5).abs() < 1e-6);
+        // fewer blades which are wider: at four times the distance a half is left
+        let ratio = meadow().leaves(1.0, &grass, 48.0) / leaves(&meadow(), 1.0);
+        assert!((ratio - 0.125_f32.sqrt()).abs() < 1e-5, "{ratio}");
+        assert!((grass.fewer(0.125).thins - 3.0).abs() < 1e-5);
     }
 
     #[test]
@@ -406,7 +426,7 @@ mod tests {
             width: -1.0,
             ..GrassKind::default()
         };
-        let data = KindData::new(&broken, Reach::of(&broken, Reach::of_grass(60.0, 70.0), 1.0), 3.0);
+        let data = KindData::new(&broken, Reach::of(&broken, Reach::of_grass(60.0, 70.0), 1.0));
         assert!(bytemuck::cast_slice::<_, f32>(&[data]).iter().all(|value| value.is_finite()));
         assert!(broken.tallest().is_finite());
     }

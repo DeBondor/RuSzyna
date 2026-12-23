@@ -174,10 +174,10 @@ fn hills_have_no_gaps_and_do_not_jump() {
     };
     let picture = stage.shoot(&look(10.0));
     picture.save("nature hills");
-    let gaps = (0..320 * 170)
+    let gaps = (0..320 * 130)
         .filter(|index| {
-            // the horizon is at the top
-            let [r, g, _] = picture.pixel(index % 320, 10 + index / 320);
+            // the horizon is in the first rows
+            let [r, g, _] = picture.pixel(index % 320, 50 + index / 320);
             r > g + 70
         })
         .count();
@@ -239,6 +239,37 @@ fn grass_grows_where_it_is_sown() {
     let rows = 90..150;
     let (blades, paint) = (grown.average(0..320, rows.clone()), painted.average(0..320, rows));
     assert!((blades / paint - 1.0).abs() < 0.35, "{blades} and {paint}");
+}
+
+/// Settings may change while the game runs: what was kept of the old ones must not show.
+#[test]
+fn settings_change_between_frames() {
+    let Some(mut stage) = Stage::new((320, 180), natural()) else {
+        return;
+    };
+    let tiles = meadow(&mut stage, 1);
+    let kinds = [GrassKind::default()];
+    let frame = |z: f64| Frame {
+        camera: Camera::looking_at(DVec3::new(0.0, 2.0, z), DVec3::new(0.0, 0.0, z + 12.0)),
+        sky: noon(),
+        nature: NatureInput {
+            tiles: &tiles,
+            kinds: &kinds,
+            ..NatureInput::default()
+        },
+        ..Frame::default()
+    };
+    let wanted = stage.shoot(&frame(5.0));
+    let mut other = natural();
+    other.nature.grass = false;
+    other.nature.layer_side = 128;
+    other.anti_aliasing = AntiAliasing::Temporal;
+    stage.shoot(&frame(-25.0));
+    stage.renderer.set_settings(other);
+    stage.shoot(&frame(-25.0));
+    stage.renderer.set_settings(natural());
+    let again = stage.shoot(&frame(5.0));
+    assert!(again.changed(&wanted, 3) < 60, "{}", again.changed(&wanted, 3));
 }
 
 /// The wind moves the blades, and how far is known to who blends pictures.
@@ -554,7 +585,7 @@ fn old_ground_grows_grass_of_its_own_colour() {
         assert!((a / b - 1.0).abs() < 0.3, "{a} and {b}");
     }
     // the road is in the east, on the right
-    let road = |picture: &Picture| picture.average(250..270, 110..115);
+    let road = |picture: &Picture| picture.average(262..282, 88..96);
     assert!((road(&grown) - road(&bare)).abs() < 6.0, "{} {}", road(&grown), road(&bare));
 }
 

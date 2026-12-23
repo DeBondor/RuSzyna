@@ -262,11 +262,7 @@ fn the_clouds_shade_the_land_and_the_shade_goes_with_the_wind() {
     assert!(still.difference(&again) <= 3, "{}", still.difference(&again));
     let blown = field(&mut stage, DVec2::new(1500.0, 0.0), 20);
     blown.save("shade blown");
-    assert!(
-        still.changed(&blown, 20) > 1000,
-        "{}",
-        still.changed(&blown, 20)
-    );
+    assert!(still.changed(&blown, 20) > 1000, "{}", still.changed(&blown, 20));
 }
 
 #[test]
@@ -349,13 +345,15 @@ fn hall(stage: &mut Stage, dust: f32) -> Picture {
         ] {
             let up = normal.cross(side);
             let base = vertices.len() as u32;
-            vertices.extend([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| {
-                rsz_render::mesh::MeshVertex {
-                    position: centre + (normal + side * x + up * y) * half,
-                    normal,
-                    uv: Vec2::ZERO,
-                }
-            }));
+            vertices.extend(
+                [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| {
+                    rsz_render::mesh::MeshVertex {
+                        position: centre + (normal + side * x + up * y) * half,
+                        normal,
+                        uv: Vec2::ZERO,
+                    }
+                }),
+            );
             indices.extend([0, 1, 2, 0, 2, 3].map(|corner| base + corner));
         }
     };
@@ -413,7 +411,10 @@ fn dust_shows_the_sun_coming_in_through_a_window() {
     assert!(brighter > 0.5, "{brighter}");
     let mut unshaded = Stage::new(SIZE, with(|volume| volume.fog_shadows = false)).expect("there is a card");
     let (clean, dusty) = (hall(&mut unshaded, 0.0), hall(&mut unshaded, 0.05));
-    assert!(clean.changed(&dusty, 8) > shaft * 3 / 2, "without shadows all of the air shines");
+    assert!(
+        clean.changed(&dusty, 8) > shaft * 3 / 2,
+        "without shadows all of the air shines"
+    );
 }
 
 #[test]
@@ -494,7 +495,12 @@ fn a_lamp_has_a_halo_in_the_fog_but_not_in_a_cab() {
     open.save("halo");
     let near = |picture: &Picture| picture.average(70..90, 35..55);
     let far = |picture: &Picture| picture.average(0..10, 0..10);
-    assert!(near(&open) > near(&dark) + 60.0, "{} {}", near(&open), near(&dark));
+    assert!(
+        near(&open) > near(&dark) + 60.0,
+        "{} {}",
+        near(&open),
+        near(&dark)
+    );
     assert!(near(&open) - near(&dark) > 2.0 * (far(&open) - far(&dark)));
     assert!(inside.difference(&dark) <= 2, "{}", inside.difference(&dark));
 }
@@ -556,7 +562,11 @@ fn a_still_picture_comes_to_rest() {
     for _ in 0..8 {
         stage.draw(&frame);
         let now = stage.read();
-        assert!(now.difference(&last) <= 6, "it flickers by {}", now.difference(&last));
+        assert!(
+            now.difference(&last) <= 6,
+            "it flickers by {}",
+            now.difference(&last)
+        );
         assert!(now.changed(&last, 3) < 100, "{} pixels", now.changed(&last, 3));
         last = now;
     }
@@ -635,7 +645,11 @@ fn what_it_costs() {
     let layers = layers_of(0.7);
     let lamps: Vec<Lamp> = (0..60)
         .map(|index| Lamp {
-            position: DVec3::new(f64::from(index % 6) * 8.0 - 20.0, 4.0, f64::from(index / 6) * 15.0 + 5.0),
+            position: DVec3::new(
+                f64::from(index % 6) * 8.0 - 20.0,
+                4.0,
+                f64::from(index / 6) * 15.0 + 5.0,
+            ),
             colour: Vec3::splat(5.0),
             range: 25.0,
             ..Lamp::default()

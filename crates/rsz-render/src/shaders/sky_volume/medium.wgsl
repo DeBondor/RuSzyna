@@ -205,7 +205,7 @@ fn layer_density(index: u32, place: vec3f, height: f32, detail: bool, wide: f32)
         return 0.0;
     }
     // a layer which closes up becomes a sheet: heaps with gaps between them would leave half of a covered sky open
-    let closing = smoothstep(0.75, 1.0, layer.shape.x);
+    let closing = smoothstep(0.66, 1.0, layer.shape.x);
     let base = mix(1.0, stretched(shape.r, (1.0 - cells) * 0.35, 1.0), mix(max(heap, 0.25), 0.25, closing));
     // the lumps are cut out of the cloud, the more the nearer its edge
     let fill = cover.mask * mix(mix(FILL_EDGE, FILL_CORE, cover.depth), 1.0, closing);

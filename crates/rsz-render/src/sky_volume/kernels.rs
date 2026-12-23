@@ -185,13 +185,7 @@ impl Tasked {
         ];
         entries.extend(own.iter().zip(8..).map(|(it, binding)| it.entry(binding)));
         Self {
-            kernel: Kernel::new(
-                gpu,
-                Some(&layouts.frame),
-                &module(gpu, program),
-                entry,
-                &entries,
-            ),
+            kernel: Kernel::new(gpu, Some(&layouts.frame), &module(gpu, program), entry, &entries),
             task: task_buffer(gpu),
         }
     }

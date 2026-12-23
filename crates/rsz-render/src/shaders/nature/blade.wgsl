@@ -219,6 +219,8 @@ fn made(sown: Sown, index: u32) -> Made {
     stalk.root = sown.root.xyz;
     stalk.ground = ground;
     stalk.head = growing.kinds[kind].head_shape;
+    // a head stands for as many others as its stalk does
+    stalk.head.y *= clamp(width / max(growing.kinds[kind].shape.z, 1e-4), 1.0, 5.0);
     // the ear stands on the stalk; spikelets and flowers hang around its top
     let eared = plant == CEREAL || plant == AWNED;
     stalk.height = max(height - select(0.0, stalk.head.x, eared), height * 0.3);
@@ -288,7 +290,7 @@ fn blade_surface(in: Shoot) -> Shaded {
     s.highlight = in.canopy.z * (0.5 + 0.5 * in.canopy.y);
     s.occlusion = in.canopy.z;
     s.specularity = 0.35 * in.canopy.z;
-    s.roughness = mix(0.75, 0.45, wet);
+    s.roughness = mix(0.92, 0.5, wet);
     s.leaves = in.canopy.x;
     s.varnish_roughness = 1.0;
     let w = dot(vec3f(frame.steady_clip[0].w, frame.steady_clip[1].w, frame.steady_clip[2].w), in.place);

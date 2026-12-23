@@ -127,6 +127,8 @@ pub(super) struct FarGrass<'a> {
     /// So many times more blades are drawn than the kinds say.
     pub more: f32,
     pub crops: f32,
+    /// There are blades near the camera.
+    pub blades: bool,
 }
 
 fn entries() -> Vec<wgpu::BindGroupLayoutEntry> {
@@ -254,6 +256,8 @@ impl Relief {
         let side = setup.settings.nature.layer_side;
         if self.shelf.as_ref().is_some_and(|shelf| shelf.side() != side) {
             self.shelf = None;
+            // the arrays of the next one are others
+            self.generation += 1;
         }
     }
 
@@ -486,8 +490,9 @@ fn lay(data: &mut TileData, tile: &KeptTile, shelf: &mut Shelf, gpu: &Gpu, resou
         } else {
             0.0
         };
-        // the exponent of the old highlight, as a roughness
-        let roughness = (2.0 / (desc.glossiness.abs().min(1e6) + 2.0)).sqrt().sqrt();
+        // The exponent of the old highlight, as a roughness. No ground is smooth of which nobody says so: the sky would shine on turf
+        // seen at a low angle
+        let roughness = (2.0 / (desc.glossiness.abs().min(1e6) + 2.0)).sqrt().sqrt().max(0.95);
         data.layers[MOST_LAYERS + index] = Vec4::new(
             desc.reflection.clamp(0.0, 1.0),
             turn.cos(),
@@ -512,7 +517,9 @@ fn fields(data: &mut TileData, tile: &KeptTile, grass: &FarGrass<'_>) {
             continue;
         }
         data.fields[slot] = kind.far_colour(grass.season).extend(1.0);
-        data.reaches[slot] = Vec4::new(reach.fades, reach.ends, kind.thickness(grass.more), 0.0);
+        let near = if grass.blades { kind.leaves(grass.more, reach, 0.0) } else { 0.0 };
+        let far = kind.leaves(grass.more, reach, if grass.blades { reach.fades } else { 0.0 });
+        data.reaches[slot] = Vec4::new(reach.fades, reach.ends, far, near);
     }
 }
 
