@@ -1,0 +1,32 @@
+[package]
+name = "rsz-wildlife"
+description = "Animals beside the line and birds in the air: where they are and what they do"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# the line ahead of a train out of the tracks of rsz-track
+track = ["dep:rsz-track", "dep:rsz-scenery"]
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+rsz-scenery = { workspace = true, optional = true }
+rsz-track = { workspace = true, optional = true }
+serde.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+postcard.workspace = true
+proptest.workspace = true
+rsz-scenery.workspace = true
+rsz-text.workspace = true
+rsz-vfs.workspace = true
+
+[[test]]
+name = "installation"
+required-features = ["track"]
