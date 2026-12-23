@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat3, Mat4, Vec3, Vec4};
+use glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use rsz_model::{Animation, Kind, Model, Passes, Submodel, SubmodelId, Surface};
 
 use crate::ids::MaterialId;
@@ -167,6 +167,17 @@ impl std::fmt::Debug for PrepareOptions<'_> {
     }
 }
 
+/// A corner of a mesh made in code.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MeshVertex {
+    /// Metres.
+    pub position: Vec3,
+    /// Away from the surface.
+    pub normal: Vec3,
+    /// Place in the texture.
+    pub uv: Vec2,
+}
+
 /// Parts which may be drawn as one.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Likeness {
@@ -270,6 +281,56 @@ impl PreparedModel {
         }
         prepared.surround();
         prepared
+    }
+
+    /// Adds triangles made in code, fixed to the model: every three of `indices` make one, seen from the side their corners go round
+    /// against the clock. Indices past the end are left out with their triangles.
+    pub fn add_mesh(&mut self, vertices: &[MeshVertex], indices: &[u32], material: MaterialId) -> &mut Self {
+        let known = |index: &u32| vertices.get(*index as usize);
+        let indices: Vec<u32> =
+            indices.chunks_exact(3).filter(|three| three.iter().all(|index| known(index).is_some())).flatten().copied().collect();
+        let mut tangents = vec![(Vec3::ZERO, Vec3::ZERO); vertices.len()];
+        for three in indices.chunks_exact(3) {
+            let [a, b, c] = [0, 1, 2].map(|corner| vertices[three[corner] as usize]);
+            let (e1, e2, d1, d2) = (b.position - a.position, c.position - a.position, b.uv - a.uv, c.uv - a.uv);
+            let area = d1.x * d2.y - d2.x * d1.y;
+            if area.abs() > 1e-12 {
+                let (along, across) = ((e1 * d2.y - e2 * d1.y) / area, (e2 * d1.x - e1 * d2.x) / area);
+                for &corner in three {
+                    let sum = &mut tangents[corner as usize];
+                    *sum = (sum.0 + along, sum.1 + across);
+                }
+            }
+        }
+        let packed: Vec<_> = vertices
+            .iter()
+            .zip(&tangents)
+            .map(|(vertex, &(along, across))| {
+                let side = if vertex.normal.cross(along).dot(across) < 0.0 { -1.0 } else { 1.0 };
+                GpuVertex::new(vertex.position, vertex.uv.to_array(), vertex.normal, along.extend(side))
+            })
+            .collect();
+        let origin = self.joints.len() as u32;
+        self.joints.push(Joint { parent: None, visible: true, rest: Mat4::IDENTITY, billboard: None });
+        let part = Part {
+            first_index: 0,
+            index_count: 0,
+            submodel: None,
+            origin,
+            surface: PartSurface::Material(material),
+            passes: Passes::ByMaterial,
+            diffuse: Vec3::ONE,
+            specular: 0.0,
+            self_illumination: 0.0,
+            light_level: 0.0,
+            nearest: 0.0,
+            farthest: f32::INFINITY,
+            centre: Vec3::ZERO,
+            radius: 0.0,
+        };
+        self.push(part, &packed, &indices);
+        self.surround();
+        self
     }
 
     fn push(&mut self, mut part: Part, vertices: &[GpuVertex], indices: &[u32]) {

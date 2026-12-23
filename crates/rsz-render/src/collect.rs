@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bytemuck::{Pod, Zeroable};
 use glam::{DMat4, DVec3, Mat4, Vec3};
 
-use crate::avatar::{Avatar, body, skeleton};
+use crate::avatar::{Avatar, skeleton};
 use crate::camera::{Camera, Frustum};
 use crate::frame::{Instance, SubmodelState, Surrounding};
 use crate::ids::MaterialId;
@@ -176,8 +176,8 @@ pub(crate) struct Collector {
     shown: Vec<bool>,
     states: Vec<u32>,
     turned: Vec<(u32, Mat4)>,
-    /// The people drawn, for the lists of the shadows.
-    pub body_indices: u32,
+    /// Indices of a person.
+    body_indices: u32,
 }
 
 /// A thing of the scenery or of the frame.
@@ -191,6 +191,11 @@ struct Placed<'a> {
 }
 
 impl Collector {
+    /// With people of so many indices.
+    pub fn new(body_indices: u32) -> Self {
+        Self { body_indices, ..Self::default() }
+    }
+
     /// Begins a frame with `shadows` maps.
     pub fn begin(&mut self, shadows: usize) {
         self.records.clear();

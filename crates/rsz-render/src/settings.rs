@@ -51,6 +51,10 @@ pub struct Settings {
     pub parallax: bool,
     /// Clouds are drawn with light and shade and cast shadows.
     pub clouds: bool,
+    /// The beams of headlights are seen in fog and rain.
+    pub beams: bool,
+    /// The edges of shadows are smooth.
+    pub soft_shadows: bool,
     /// Bright things glow.
     pub bloom: bool,
     /// The exposure follows the brightness of the picture.
@@ -69,7 +73,7 @@ pub struct Settings {
     pub upload_bytes: u64,
     /// Bytes of textures and meshes kept on the card. What was not seen for the longest goes first.
     pub memory_budget: u64,
-    /// The normals, the roughness and the albedo of the opaque scene go to textures of their own.
+    /// The normals, the roughness and the albedo of the opaque scene go to textures of their own. There is one sample a pixel then.
     pub surface_targets: bool,
 }
 
@@ -96,6 +100,8 @@ impl Settings {
             reflections: true,
             parallax: true,
             clouds: true,
+            beams: true,
+            soft_shadows: true,
             bloom: true,
             auto_exposure: true,
             anisotropy: 8,
@@ -120,6 +126,8 @@ impl Settings {
                 reflections: false,
                 parallax: false,
                 clouds: false,
+                beams: false,
+                soft_shadows: false,
                 bloom: false,
                 auto_exposure: false,
                 anisotropy: 1,

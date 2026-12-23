@@ -104,7 +104,7 @@ impl Gpu {
             ..Default::default()
         }))?;
         let offered = adapter.limits();
-        if offered.max_storage_buffers_in_vertex_stage < 2 || offered.max_storage_buffers_per_shader_stage < 5 {
+        if offered.max_storage_buffers_in_vertex_stage < 5 || offered.max_storage_buffers_per_shader_stage < 5 {
             return Err(GpuError::TooWeak("storage buffers in shaders"));
         }
         let wanted = options.wanted
