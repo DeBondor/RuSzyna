@@ -66,7 +66,7 @@ fn the_game_is_whole_and_its_trains_can_be_driven() {
                 .train
                 .timetable
                 .clone()
-                .filter(|name| !name.starts_with("Lt"))
+                .filter(|name| !name.to_lowercase().starts_with("lt"))
             {
                 let table =
                     answer!(asked(&world, Request::Timetable { name }), Response::Timetable(table) => table);

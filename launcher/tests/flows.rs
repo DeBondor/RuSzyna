@@ -379,7 +379,7 @@ fn a_train_is_built_weighed_and_kept(cx: &mut TestAppContext) {
     look.go(Screen::Train);
     look.click(("vehicle", 0_usize));
     look.click("add");
-    look.click(("vehicle", 40_usize.min(5)));
+    look.click(("vehicle", 3_usize));
     look.click("add");
     assert!(look.sees(("car", 0_usize)) && look.sees(("car", 1_usize)) && !look.sees(("car", 2_usize)));
     look.click(("car", 0_usize));
