@@ -31,6 +31,11 @@ pub fn has_emergency_excitation(definition: &VehicleDefinition) -> bool {
     )
 }
 
+/// What the battery is made for \[V\], in the `f32` the original keeps it in.
+pub(super) fn nominal_battery_voltage(definition: &VehicleDefinition) -> f64 {
+    f64::from(definition.fiz.power.battery_voltage as f32)
+}
+
 /// The temperatures of the water and of the oil the protections look at \[degrees C\].
 fn water_and_oil(state: &VehicleState) -> (f64, f64) {
     match &state.diesel.cooling {
@@ -114,7 +119,7 @@ pub(super) fn starter_moment(
     }
     // the voltage of the battery against what it is made for: a run down one turns the engine over slower, a flat one not
     // at all; a battery of no nominal voltage is taken as charged
-    let nominal = f64::from(definition.fiz.power.battery_voltage as f32);
+    let nominal = nominal_battery_voltage(definition);
     let charge = if nominal > 0.0 {
         clamp(
             state.electrics.low_voltage.battery_voltage / nominal,

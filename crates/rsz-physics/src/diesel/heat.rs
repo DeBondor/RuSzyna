@@ -12,6 +12,7 @@ use rsz_dynamics::diesel_cooling::{CoolingConfig, CoolingControl, CoolingInput, 
 use rsz_vehicle_def::fiz::{Heat, HeatCircuit};
 
 use super::engine::{FUEL_DENSITY, fuel_rate};
+use super::guard::nominal_battery_voltage;
 use super::numbers::lerp;
 use super::rows;
 use super::state::{EngineHeat, FluidCircuit};
@@ -237,7 +238,7 @@ pub(super) fn update(definition: &VehicleDefinition, state: &mut VehicleState, s
         rpm: state.traction.revolutions * 60.0,
         speed: state.body.speed,
         fans_powered: running
-            && state.electrics.low_voltage.battery_voltage > 0.75 * definition.fiz.power.battery_voltage,
+            && state.electrics.low_voltage.battery_voltage > 0.75 * nominal_battery_voltage(definition),
     };
     let heater = state.diesel.water_heater.active && pump_active;
     let linked = state.diesel.water_circuits_link;

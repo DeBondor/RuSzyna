@@ -348,7 +348,9 @@ fn generators_with_every_relay_of_the_shunting() {
 #[test]
 #[ignore = "needs a MaSzyna installation"]
 fn the_main_circuits_of_sm41_sp32_and_st43() {
-    as_the_original("traction_circuits", 1e-9);
+    // The last bits of the math functions, grown by the couplers: 0.003 N of 233 kN as a coach is jerked. Built with the
+    // functions of the original there is no difference in any bit.
+    as_the_original("traction_circuits", 1e-7);
 }
 
 #[test]
