@@ -243,7 +243,7 @@ impl Ticket {
     }
 
     /// What was chosen: where and with what.
-    fn head(&self, cx: &mut Context<Self>) -> Div {
+    fn head(&self, lines: usize, cx: &mut Context<Self>) -> Div {
         let look = look(cx);
         let p = look.palette;
         let choice = &self.desk.read(cx).choice;
@@ -256,7 +256,6 @@ impl Ticket {
         div()
             .flex()
             .flex_col()
-            .flex_1()
             .min_w_0()
             .gap(u(3.0))
             .child(
@@ -264,7 +263,7 @@ impl Ticket {
                     .text_size(u(17.0))
                     .line_height(u(22.0))
                     .font_weight(FontWeight::BOLD)
-                    .line_clamp(2)
+                    .line_clamp(lines)
                     .child(text(if scenery.is_empty() {
                         tr(cx, "ticket.empty")
                     } else {
@@ -276,7 +275,7 @@ impl Ticket {
                     div()
                         .text_size(u(14.5))
                         .line_height(u(20.0))
-                        .line_clamp(2)
+                        .line_clamp(lines)
                         .child(text(train)),
                 )
             })
@@ -515,7 +514,7 @@ impl Render for Ticket {
             let form = self.form(true, window, cx);
             return card(cx)
                 .size_full()
-                .child(div().flex().flex_none().p(u(14.0)).child(self.head(cx)))
+                .child(div().flex().flex_none().p(u(14.0)).child(self.head(2, cx)))
                 .child(tear())
                 .child(scroll("ticket", &self.scroll.clone(), form.py(u(6.0)).pl(u(9.0))))
                 .child(tear())
@@ -560,13 +559,20 @@ impl Render for Ticket {
             .child(
                 div()
                     .flex()
+                    .flex_col()
                     .flex_none()
-                    .items_center()
-                    .gap(u(10.0))
+                    .gap(u(8.0))
                     .p(u(12.0))
-                    .child(self.head(cx))
-                    .child(options)
-                    .child(go),
+                    .child(self.head(1, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(u(10.0))
+                            .child(options)
+                            .child(go),
+                    ),
             )
     }
 }

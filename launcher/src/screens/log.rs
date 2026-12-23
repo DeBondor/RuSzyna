@@ -70,6 +70,7 @@ pub struct Log {
     list: (FocusHandle, UniformListScrollHandle),
     files: (FocusHandle, UniformListScrollHandle),
     side: ScrollHandle,
+    page: ScrollHandle,
     series: ScrollHandle,
     language: Language,
     _watching: Vec<Subscription>,
@@ -109,6 +110,7 @@ impl Log {
             list: (cx.focus_handle(), UniformListScrollHandle::new()),
             files: (cx.focus_handle(), UniformListScrollHandle::new()),
             side: ScrollHandle::new(),
+            page: ScrollHandle::new(),
             series: ScrollHandle::new(),
             language: look(cx).language,
             _watching: watching,
@@ -688,15 +690,34 @@ impl Render for Log {
             Load::Ready(profile) => profile.clone(),
         };
         let has = !profile.drives.is_empty();
+        // a drive which is read has the place to itself when there is no room beside it
+        if !wide && self.shown.is_some() {
+            return frame.child(self.body(&profile, wide, cx));
+        }
         let head = card(cx).flex_none().p(u(14.0)).child(
             wrap(30.0)
                 .child(self.player(&profile, window, cx))
                 .when(has, |this| this.child(self.figures(&profile, cx))),
         );
         let exports = has.then(|| self.exports(cx));
-        frame
-            .child(head)
-            .child(self.body(&profile, wide, cx))
-            .children(exports)
+        let body = self.body(&profile, wide, cx);
+        if crate::ui::height(window, cx) < 640.0 {
+            let all = div()
+                .flex()
+                .flex_col()
+                .gap(u(14.0))
+                .child(head)
+                .child(body.flex_none().h(u(330.0)))
+                .children(exports);
+            return frame.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(scroll("log", &self.page, all)),
+            );
+        }
+        frame.child(head).child(body).children(exports)
     }
 }

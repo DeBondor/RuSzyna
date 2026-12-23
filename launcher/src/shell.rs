@@ -226,7 +226,7 @@ impl Shell {
             .flex_col()
             .flex_none()
             .h_full()
-            .w(u(if wide { 206.0 } else { 84.0 }))
+            .w(u(if wide { 206.0 } else { 106.0 }))
             .p(u(6.0))
             .child(
                 // an enamel sign with a thin line inside its edge

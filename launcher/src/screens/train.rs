@@ -26,7 +26,7 @@ use crate::pictures::{Album, album};
 use crate::screens::train_parts::Fetched;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
-use crate::ui::choice::segments;
+use crate::ui::choice::{segments, select};
 use crate::ui::input::{field, field_state, name, search_state};
 use crate::ui::rows::Rows;
 use crate::ui::states::{empty, failed, waiting};

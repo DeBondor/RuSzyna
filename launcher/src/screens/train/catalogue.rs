@@ -60,6 +60,35 @@ impl Train {
                 ))
             }
         };
+        let pick = move |shelf, cx: &mut gpui_kit::App| {
+            of_shelf.update(cx, |train, cx| {
+                train.shelf = shelf;
+                train.look_for(cx);
+            });
+        };
+        let label = tr(cx, "train.shelf");
+        let shelf = if (1000.0..crate::ui::WIDE).contains(&room(window, cx)) {
+            // half of the place is too narrow for all of them side by side
+            let shelves = shelves.into_iter().collect();
+            let list = select(
+                "shelf",
+                label,
+                shelves,
+                &self.shelf,
+                move |shelf, _, cx| pick(*shelf, cx),
+                cx,
+            );
+            any(div().flex_none().w(u(150.0)).child(list))
+        } else {
+            any(segments(
+                "shelf",
+                label,
+                shelves,
+                Some(self.shelf),
+                move |shelf, _, cx| pick(shelf, cx),
+                cx,
+            ))
+        };
         let picked = self.picked;
         div()
             .flex()
@@ -73,26 +102,14 @@ impl Train {
                     .items_center()
                     .gap(u(8.0))
                     .p(u(10.0))
-                    .child(div().flex_1().min_w(u(190.0)).child(field(
+                    .child(div().flex_1().min_w(u(170.0)).child(field(
                         "search-vehicles",
                         Some(Icon::Search),
                         &self.search,
                         window,
                         cx,
                     )))
-                    .child(segments(
-                        "shelf",
-                        tr(cx, "train.shelf"),
-                        shelves,
-                        Some(self.shelf),
-                        move |shelf, _, cx| {
-                            of_shelf.update(cx, |train, cx| {
-                                train.shelf = shelf;
-                                train.look_for(cx);
-                            });
-                        },
-                        cx,
-                    )),
+                    .child(shelf),
             )
             .child(
                 div()

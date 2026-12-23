@@ -59,6 +59,8 @@ pub fn segments<T: Copy + PartialEq + 'static>(
         .flex()
         .flex_wrap()
         .flex_none()
+        // in too narrow a place it goes on in a second line
+        .max_w_full()
         .gap(u(2.0))
         .p(u(2.0))
         .rounded(u(4.0))

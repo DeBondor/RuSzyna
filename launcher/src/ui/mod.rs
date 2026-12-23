@@ -367,6 +367,11 @@ pub fn room(window: &Window, cx: &App) -> f32 {
     f32::from(window.viewport_size().width) / crate::theme::look(cx).scale
 }
 
+/// How high the window is in lengths of [`u`]: little with a large interface in a small window.
+pub fn height(window: &Window, cx: &App) -> f32 {
+    f32::from(window.viewport_size().height) / crate::theme::look(cx).scale
+}
+
 /// So much room is needed for three columns beside each other.
 pub const WIDE: f32 = 1160.0;
 /// With less room than this the names of the places give way to their icons.

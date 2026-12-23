@@ -194,11 +194,8 @@ impl Home {
         let last = desk.memory.last.clone();
         let can_play = desk.state.ready().is_some_and(|state| state.can_play);
         let playing = desk.is_playing();
-        let height = if f32::from(window.viewport_size().height) / look.scale < 560.0 {
-            228.0
-        } else {
-            286.0
-        };
+        let short = crate::ui::height(window, cx) < 560.0;
+        let height = if short { 236.0 } else { 286.0 };
         let (over, words, about) = match (&last, &self.first) {
             (Some(last), _) => (tr(cx, "home.last"), last.scenery.clone(), last.train.clone()),
             (None, Some(first)) => (
@@ -262,8 +259,12 @@ impl Home {
                     .absolute()
                     .left(u(20.0))
                     .bottom(u(20.0))
-                    // beside the signal, not over it
-                    .w(u(if room(window, cx) < 1120.0 { 352.0 } else { 440.0 }))
+                    // beside the signal, unless there is no room for a second line of buttons
+                    .w(u(if room(window, cx) < 1120.0 && !short {
+                        352.0
+                    } else {
+                        440.0
+                    }))
                     .flex()
                     .flex_col()
                     .gap(u(4.0))
