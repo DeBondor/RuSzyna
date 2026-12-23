@@ -136,9 +136,11 @@ impl Desks {
         }
         // whose train it is: a person who sits elsewhere in it keeps it, the program gives it up
         let leader = rail.vehicles.driver_in_charge(vehicle).or_else(|| {
-            let train = rail
-                .vehicles
-                .train(vehicle, rsz_core::End::Front, rsz_vehicle_def::fiz::Couplings::COUPLER);
+            let train = rail.vehicles.train(
+                vehicle,
+                rsz_core::End::Front,
+                rsz_vehicle_def::fiz::Couplings::COUPLER,
+            );
             let leads = |id: &VehicleId| rail.drivers.get(*id).is_some_and(|driver| driver.flags.primary);
             train.into_iter().map(|(id, _)| id).find(leads)
         });
@@ -187,7 +189,9 @@ impl Desks {
                 (false, 2) => Seat::RearCab,
                 (false, _) => Seat::HeadCab,
             };
-            rail.with_drivers(events, |drivers, around| drivers.seat(around, vehicle, seat, true));
+            rail.with_drivers(events, |drivers, around| {
+                drivers.seat(around, vehicle, seat, true)
+            });
         } else {
             rail.with_drivers(events, |drivers, around| {
                 drivers.take_control(around, vehicle, false, false)
@@ -198,7 +202,11 @@ impl Desks {
         let mut entered = Cab::enter(rail.vehicles.fleet_mut(), vehicle, cabs, Crew::Person, settings)
             .ok_or(Refusal::NoSuchThing)?;
         if was_driven {
-            let end = if cab == 2 { rsz_core::End::Rear } else { rsz_core::End::Front };
+            let end = if cab == 2 {
+                rsz_core::End::Rear
+            } else {
+                rsz_core::End::Front
+            };
             let lamps = rail
                 .vehicles
                 .vehicle(vehicle)
@@ -269,6 +277,50 @@ impl Desks {
         self.by_vehicle.remove(&vehicle)
     }
 
+    /// Who is at a desk, the driver first. What those who are gone held is let go.
+    #[cfg(feature = "net")]
+    pub(crate) fn set_crew(&mut self, vehicle: VehicleId, crew: Vec<PlayerId>, rail: &mut Railway) {
+        if let Some(desk) = self.by_vehicle.get_mut(&vehicle) {
+            for gone in desk.crew.clone() {
+                if !crew.contains(&gone) {
+                    desk.release_all(gone, rail);
+                }
+            }
+            desk.crew = crew;
+        }
+    }
+
+    /// Somebody sits at a desk of a train another machine moves: it only shows what is done there.
+    #[cfg(feature = "net")]
+    pub(crate) fn look_on(
+        &mut self,
+        player: PlayerId,
+        vehicle: VehicleId,
+        cab: u8,
+        kind: &Kind,
+        rail: &mut Railway,
+    ) {
+        let settings = self.settings.clone();
+        let cabs = Arc::clone(kind.cabs());
+        let fleet = rail.vehicles.fleet_mut();
+        let Some(mut shown) = Cab::enter(fleet, vehicle, cabs, Crew::Computer, settings) else {
+            return;
+        };
+        shown.take_requests();
+        shown.take_orders();
+        self.by_vehicle.insert(
+            vehicle,
+            Desk {
+                cab: shown,
+                place: cab,
+                crew: vec![player],
+                held: BTreeMap::new(),
+                travelled: travelled(rail, vehicle),
+            },
+        );
+        rail.out.push(Happening::CabTaken { player, vehicle });
+    }
+
     /// A command from somebody at a desk.
     pub(crate) fn receive(
         &mut self,
@@ -310,6 +362,14 @@ impl Desks {
                 tracing::debug!("a command of the cab: {fault}");
             }
             let requests = desk.cab.take_requests();
+            if rail
+                .vehicles
+                .vehicle(id)
+                .is_some_and(|vehicle| vehicle.is_replica())
+            {
+                // the machine which moves the train sees to them
+                continue;
+            }
             for request in requests {
                 self.see_to(request, id, rail, events);
             }
@@ -331,7 +391,9 @@ impl Desks {
                 rail.vehicles.set_lamps(vehicle);
             }
             CabRequest::DirectionChanged(vehicle) => {
-                rail.with_drivers(events, |drivers, around| drivers.direction_changed(around, vehicle));
+                rail.with_drivers(events, |drivers, around| {
+                    drivers.direction_changed(around, vehicle)
+                });
             }
             CabRequest::RadioStop(_) => rail.radio_stop(events, position),
             CabRequest::RadioStopTest(vehicle) => {
@@ -355,7 +417,11 @@ impl Desks {
                     if on {
                         desk.cab.give_away(rail.vehicles.fleet_mut());
                     } else {
-                        let end = if desk.place == 2 { rsz_core::End::Rear } else { rsz_core::End::Front };
+                        let end = if desk.place == 2 {
+                            rsz_core::End::Rear
+                        } else {
+                            rsz_core::End::Front
+                        };
                         let lamps = rail
                             .vehicles
                             .vehicle(vehicle)
@@ -444,7 +510,9 @@ impl Desks {
 }
 
 fn travelled(rail: &Railway, id: VehicleId) -> f64 {
-    rail.vehicles.vehicle(id).map_or(0.0, |vehicle| vehicle.state.travelled)
+    rail.vehicles
+        .vehicle(id)
+        .map_or(0.0, |vehicle| vehicle.state.travelled)
 }
 
 /// What the cab has to know of the world outside.

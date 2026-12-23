@@ -81,7 +81,9 @@ pub struct Footing {
 
 impl std::fmt::Debug for Footing {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Footing").field("cells", &self.grid.len()).finish_non_exhaustive()
+        f.debug_struct("Footing")
+            .field("cells", &self.grid.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -174,7 +176,11 @@ impl Footing {
         }
         let solid = Arc::new(self.read_solid(path, folder));
         let mut shelf = lock(&self.shelf);
-        if shelf.solids.insert(Arc::clone(path), Arc::clone(&solid)).is_none() {
+        if shelf
+            .solids
+            .insert(Arc::clone(path), Arc::clone(&solid))
+            .is_none()
+        {
             shelf.order.push_back(Arc::clone(path));
             shelf.triangles += solid.len();
         }
@@ -250,7 +256,9 @@ impl Footing {
             Some((path, file)) => {
                 let material: Material = file.resolve(&Conditions::default(), None);
                 let beside = path.rfind('/').map_or("", |slash| &path[..=slash]);
-                let binding = material.texture(0, "diffuse").or_else(|| material.textures.first());
+                let binding = material
+                    .texture(0, "diffuse")
+                    .or_else(|| material.textures.first());
                 binding.and_then(|binding| {
                     let name = binding.names.first()?;
                     self.texture(folder, name).or_else(|| self.texture(beside, name))

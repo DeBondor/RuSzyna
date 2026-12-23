@@ -234,7 +234,9 @@ impl Settings {
     fn read(entries: &[Entry]) -> Self {
         let mut found = Self::default();
         for entry in entries {
-            let Item::Config(words) = &entry.item else { continue };
+            let Item::Config(words) = &entry.item else {
+                continue;
+            };
             for setting in Config::read(words).settings {
                 match setting {
                     Setting::Day(Day::OfYear(day)) => found.day = Some(day),
@@ -328,7 +330,7 @@ fn submodels(files: &Vfs, places: &Places, entries: &[Entry]) -> HashMap<Arc<str
     let mut wanted: Vec<&Arc<str>> = Vec::new();
     for entry in entries {
         if let Item::Event(event) = &entry.item
-            && matches!(event.action, rsz_scenery::Action::Animate { .. })
+            && matches!(event.action, rsz_scenery::Action::Animation(_))
         {
             wanted.extend(event.targets.iter().filter_map(|name| names.get(name)));
         }
@@ -341,7 +343,9 @@ fn submodels(files: &Vfs, places: &Places, entries: &[Entry]) -> HashMap<Arc<str
             let options = rsz_model::LoadOptions::scenery();
             let model = Model::load(files, path, &options, &Diagnostics::default());
             let names = model.map(|model| {
-                let names = model.iter().map(|(_, submodel)| submodel.name.to_ascii_lowercase());
+                let names = model
+                    .iter()
+                    .map(|(_, submodel)| submodel.name.to_ascii_lowercase());
                 names.collect()
             });
             (Arc::clone(path), names.unwrap_or_default())
@@ -440,9 +444,9 @@ impl Content {
         let wires = Wires::new(&entries, &diagnostics);
         let weather = settings.weather(wish, &header, &entries);
         let footing = Footing::new(files.clone(), &places);
-        let tables = (0_usize..).zip(network.tracks()).filter_map(|(number, track)| {
-            Some((TrackId::from(number), track.table.as_ref()?.model?))
-        });
+        let tables = (0_usize..)
+            .zip(network.tracks())
+            .filter_map(|(number, track)| Some((TrackId::from(number), track.table.as_ref()?.model?)));
         let tables = tables.collect();
         timer.note(Stage::Joining);
         go_on(watch)?;

@@ -47,7 +47,9 @@ impl Doors {
 
     /// The doors by hand which aren't shut, by their vehicles and their places among the openings.
     pub fn iter(&self) -> impl Iterator<Item = (VehicleId, u16, HandDoor)> + '_ {
-        self.0.iter().map(|((vehicle, opening), door)| (*vehicle, *opening, *door))
+        self.0
+            .iter()
+            .map(|((vehicle, opening), door)| (*vehicle, *opening, *door))
     }
 
     /// Moves them on, and all doors of the vehicles people can walk into to where they are.
@@ -73,7 +75,9 @@ impl Doors {
                 .map(|(number, _)| number)
                 .collect();
             for number in by_hand {
-                let door = u16::try_from(number).ok().and_then(|number| self.0.get(&(id, number)));
+                let door = u16::try_from(number)
+                    .ok()
+                    .and_then(|number| self.0.get(&(id, number)));
                 world.set_door(id, number, door.map_or(0.0, |door| door.openness));
             }
         }

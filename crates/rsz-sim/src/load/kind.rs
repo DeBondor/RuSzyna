@@ -72,7 +72,9 @@ pub struct Kind {
 
 impl std::fmt::Debug for Kind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Kind").field("key", &self.key).finish_non_exhaustive()
+        f.debug_struct("Kind")
+            .field("key", &self.key)
+            .finish_non_exhaustive()
     }
 }
 
@@ -129,9 +131,7 @@ impl Kind {
         };
         let definition = read_vehicle(files, source, Some(&mut random), diagnostics)?;
         let of = |name: &str| load_model(files, &model_path(files, &key.folder, name)?);
-        let main = with_models
-            .then(|| of(&definition.mmd.models.main))
-            .flatten();
+        let main = with_models.then(|| of(&definition.mmd.models.main)).flatten();
         let interior = main
             .as_ref()
             .and_then(|_| of(definition.mmd.models.interior.as_deref()?));
@@ -139,7 +139,8 @@ impl Kind {
             main,
             interior: interior.as_ref(),
         });
-        let stock = Stock::new(definition, models).map_err(|error| KindError::Definition(error.to_string()))?;
+        let stock =
+            Stock::new(definition, models).map_err(|error| KindError::Definition(error.to_string()))?;
         Ok(Self {
             key: key.clone(),
             stock,
@@ -348,7 +349,9 @@ pub struct Depot {
 
 impl std::fmt::Debug for Depot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Depot").field("kinds", &self.len()).finish_non_exhaustive()
+        f.debug_struct("Depot")
+            .field("kinds", &self.len())
+            .finish_non_exhaustive()
     }
 }
 

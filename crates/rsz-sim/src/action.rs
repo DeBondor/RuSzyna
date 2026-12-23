@@ -2,11 +2,12 @@
 //! What a player can do to the world, as typed orders. Each is checked for whether the player may do it and whether their person
 //! can reach it, so a server takes them from anybody.
 
+use rsz_brakes::BrakeDelays;
 use rsz_core::glam::DVec3;
 use rsz_core::{End, EventId, InstanceId, TrackId, VehicleId};
 use rsz_input::{Command, Phase};
 use rsz_physics::types::LampSet;
-use rsz_vehicle_def::fiz::{BrakeDelays, Couplings};
+use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 
 /// Something a player may have to be allowed.
@@ -344,7 +345,11 @@ impl Refusal {
 
     fn texts(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Self::NoPlayer => ("sim.refused.no_player", "This player isn't here.", "Tego gracza tu nie ma."),
+            Self::NoPlayer => (
+                "sim.refused.no_player",
+                "This player isn't here.",
+                "Tego gracza tu nie ma.",
+            ),
             Self::NotAllowed => (
                 "sim.refused.not_allowed",
                 "Your role doesn't allow it.",
@@ -404,11 +409,7 @@ impl Refusal {
                 "There is nothing to be done here.",
                 "Nie ma tu nic do zrobienia.",
             ),
-            Self::Impossible => (
-                "sim.refused.impossible",
-                "That isn't possible.",
-                "To niemożliwe.",
-            ),
+            Self::Impossible => ("sim.refused.impossible", "That isn't possible.", "To niemożliwe."),
             Self::Elsewhere => (
                 "sim.refused.elsewhere",
                 "The computer of the driver has to do that.",
@@ -429,7 +430,10 @@ mod tests {
         assert_eq!(keys.len(), Refusal::ALL.len());
         for refusal in Refusal::ALL {
             let [english, polish] = refusal.text();
-            assert!(!english.is_empty() && !polish.is_empty() && english != polish, "{refusal:?}");
+            assert!(
+                !english.is_empty() && !polish.is_empty() && english != polish,
+                "{refusal:?}"
+            );
         }
     }
 

@@ -105,8 +105,9 @@ impl Objects {
                 let parts = &state.parts;
                 parts.iter().find(|own| own.submodel == *part.submodel)
             });
-            let is_there = known
-                .is_some_and(|own| (own.angles, own.shift, own.moving) == (part.angles, part.shift, part.moving));
+            let is_there = known.is_some_and(|own| {
+                (own.angles, own.shift, own.moving) == (part.angles, part.shift, part.moving)
+            });
             if !is_there {
                 self.move_part(
                     part.model,

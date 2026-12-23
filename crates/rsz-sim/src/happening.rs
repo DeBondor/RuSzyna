@@ -54,6 +54,17 @@ pub enum Happening {
     Removed(VehicleId),
     /// A road vehicle came to the point where it vanishes, or was taken away.
     OffRoad(VehicleId, Removal),
+    /// A car of a spawn point was put on a road.
+    OnRoad {
+        /// The car.
+        vehicle: VehicleId,
+        /// The lane.
+        track: TrackId,
+        /// Its middle from the start of it \[m\].
+        distance: f64,
+        /// \[km/h\]
+        velocity: f64,
+    },
     /// What a driver tells: signals passed, stations, announcements, the horn, faults.
     Driver(Telling),
     /// An event asks for another weather, in a session: the host tells it to all.

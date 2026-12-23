@@ -30,7 +30,11 @@ enum Source {
     Own(Box<World>, u64),
     /// Of a session: its commands hold from steps of their own, and what came late is made up for.
     #[cfg(feature = "net")]
-    Session(Box<WeatherKeeper>),
+    Session {
+        keeper: Box<WeatherKeeper>,
+        /// The steps done before the clock of the session began.
+        begun: u64,
+    },
 }
 
 /// The weather of a simulation.
@@ -48,7 +52,7 @@ impl Sky {
         match &self.0 {
             Source::Own(world, _) => world,
             #[cfg(feature = "net")]
-            Source::Session(keeper) => keeper.world(),
+            Source::Session { keeper, .. } => keeper.world(),
         }
     }
 
@@ -62,7 +66,7 @@ impl Sky {
                 }
             }
             #[cfg(feature = "net")]
-            Source::Session(keeper) => keeper.advance_to(step),
+            Source::Session { keeper, begun } => keeper.advance_to(step.saturating_sub(*begun)),
         }
     }
 
@@ -76,7 +80,7 @@ impl Sky {
                 Ok(())
             }
             #[cfg(feature = "net")]
-            Source::Session(_) => Ok(()),
+            Source::Session { .. } => Ok(()),
         }
     }
 
@@ -87,26 +91,48 @@ impl Sky {
 
     /// From now on it is the weather of a session, which goes by its news.
     #[cfg(feature = "net")]
-    pub fn join(&mut self, keeper: WeatherKeeper) {
-        self.0 = Source::Session(Box::new(keeper));
+    pub(crate) fn join(&mut self, keeper: WeatherKeeper, begun: u64) {
+        let keeper = Box::new(keeper);
+        self.0 = Source::Session { keeper, begun };
+    }
+
+    /// The clock of the session began after so many steps of this simulation.
+    #[cfg(feature = "net")]
+    pub(crate) fn begin_at(&mut self, steps: u64) {
+        if let Source::Session { begun, .. } = &mut self.0 {
+            *begun = steps;
+        }
+    }
+
+    /// Whether the weather is that of the machine which leads, as far as this one can know.
+    #[cfg(feature = "net")]
+    pub(crate) fn is_in_step(&self) -> bool {
+        match &self.0 {
+            Source::Session { keeper, .. } => keeper.is_in_step(),
+            Source::Own(..) => true,
+        }
     }
 
     /// Takes news of the weather of the session.
     #[cfg(feature = "net")]
-    pub fn take(&mut self, news: &WeatherNews) {
+    pub(crate) fn take(&mut self, news: &WeatherNews) {
         if let WeatherNews::Setup(setup) = news {
-            self.join(WeatherKeeper::of(setup, rsz_weather::Stations::builtin()));
+            let begun = match self.0 {
+                Source::Session { begun, .. } => begun,
+                Source::Own(..) => 0,
+            };
+            self.join(WeatherKeeper::of(setup, rsz_weather::Stations::builtin()), begun);
         }
-        if let Source::Session(keeper) = &mut self.0 {
+        if let Source::Session { keeper, .. } = &mut self.0 {
             keeper.take(news.clone());
         }
     }
 
     /// The state for who joins the session, if it is the weather of one.
     #[cfg(feature = "net")]
-    pub fn session_state(&self) -> Option<WeatherState> {
+    pub(crate) fn session_state(&self) -> Option<WeatherState> {
         match &self.0 {
-            Source::Session(keeper) => Some(keeper.state()),
+            Source::Session { keeper, .. } => Some(keeper.state()),
             Source::Own(..) => None,
         }
     }

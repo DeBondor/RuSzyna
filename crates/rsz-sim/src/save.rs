@@ -226,7 +226,9 @@ impl Simulation {
         simulation.folk.doors = saved.doors.clone();
         simulation.settle_as(saved);
         simulation.rail.objects.follow(&simulation.events);
-        simulation.folk.follow(content, &mut simulation.rail.vehicles, 0.0);
+        simulation
+            .folk
+            .follow(content, &mut simulation.rail.vehicles, 0.0);
         simulation.rail.out.clear();
         Ok(simulation)
     }

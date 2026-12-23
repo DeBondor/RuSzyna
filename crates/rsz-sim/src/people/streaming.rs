@@ -92,5 +92,4 @@ impl Streaming {
     pub fn chunks(&self) -> impl Iterator<Item = (Cell, &Arc<GroundChunk>)> {
         self.given.iter().map(|(cell, chunk)| (*cell, chunk))
     }
-
 }

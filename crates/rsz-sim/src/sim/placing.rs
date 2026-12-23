@@ -132,7 +132,12 @@ pub(crate) fn train_of(rail: &Railway, id: VehicleId) -> Vec<(VehicleId, bool)> 
 }
 
 /// Puts a whole train on another track, the front of its first vehicle so far from its start.
-pub(crate) fn move_train(rail: &mut Railway, id: VehicleId, track: TrackId, offset: f64) -> Result<(), Refusal> {
+pub(crate) fn move_train(
+    rail: &mut Railway,
+    id: VehicleId,
+    track: TrackId,
+    offset: f64,
+) -> Result<(), Refusal> {
     let is_sound = offset.is_finite() && offset.abs() < 1e6;
     if rail.network.track(track).is_none() || !is_sound {
         return Err(Refusal::NoSuchThing);

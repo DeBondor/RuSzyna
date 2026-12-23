@@ -91,6 +91,12 @@ pub(crate) fn step(content: &Content, rail: &mut Railway, events: &mut Events, d
                     });
                     let command = Contents::new("Timetable:", [speed, 0.0]);
                     rail.command_driver(events, vehicle, &command, position);
+                    rail.out.push(Happening::OnRoad {
+                        vehicle,
+                        track,
+                        distance,
+                        velocity: speed,
+                    });
                 }
             }
             RoadEffect::Remove { vehicle, why } => {

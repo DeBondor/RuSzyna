@@ -55,7 +55,10 @@ impl World for Seen<'_> {
 
     fn find_event(&self, name: &str) -> Option<EventId> {
         let name = name.to_lowercase();
-        self.events.program().event(&name).or_else(|| self.own.find(&name))
+        self.events
+            .program()
+            .event(&name)
+            .or_else(|| self.own.find(&name))
     }
 
     fn event_name(&self, event: EventId) -> Option<String> {
@@ -79,7 +82,8 @@ impl World for Seen<'_> {
         if self.own.has(event) {
             self.own.dispatch(event, activator, delay, self.time.seconds, now);
         } else {
-            self.events.launch_later(self.rail, event, activator, delay.max(0.0));
+            self.events
+                .launch_later(self.rail, event, activator, delay.max(0.0));
         }
     }
 
@@ -140,7 +144,8 @@ impl World for Seen<'_> {
         };
         let position = known.state.frame.position;
         let contents = Contents::new(command.text.as_str(), [command.value1, command.value2]);
-        self.rail.command_driver(self.events, vehicle, &contents, position);
+        self.rail
+            .command_driver(self.events, vehicle, &contents, position);
     }
 
     fn next_circuit(&self, vehicle: VehicleId, end: End) -> Option<String> {

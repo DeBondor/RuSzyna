@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: MPL-2.0
+//! What the machines of a session tell each other of a simulation beyond the messages of `rsz-net`, and a train on its way from one
+//! to another.
+
+use rsz_ai::Driver;
+use rsz_core::glam::DVec3;
+use rsz_core::{Frame, MemCellId, TrackId, VehicleId, WalkerId};
+use rsz_events::{Contents, Effect};
+use rsz_net::channel::{ChannelId, ChannelRule, Senders};
+use rsz_net::packet::{TrainMotion, WalkerMotion};
+use rsz_vehicle::world::network::{Limits, TrainPlace, TrainState, check};
+use rsz_walk::{Posture, WalkState};
+use rsz_weather::{Choice, Date};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+use crate::action::{Action, Refusal};
+use crate::load::Wish;
+use crate::load::ground::GroundDetail;
+use crate::rules::Rules;
+use crate::sim::FRAME;
+
+/// What players ask the host for, and what they tell of their trains ([`ToHost`]).
+pub const ASKING: ChannelId = ChannelId(32);
+/// The submodels events move, as pieces: the key is the number of the model.
+pub const PARTS: ChannelId = ChannelId(33);
+/// The version of all these messages. Raised with every change of what they mean.
+pub const VERSION: u16 = 1;
+
+/// The channels a session of simulations speaks.
+pub fn channels() -> Vec<ChannelRule> {
+    let mut all: Vec<ChannelRule> = [
+        ChannelId::ANIMALS,
+        ChannelId::EVENTS,
+        ChannelId::CELLS,
+        ChannelId::VEHICLES,
+        PARTS,
+    ]
+    .into_iter()
+    .map(|id| ChannelRule::new(id, VERSION))
+    .collect();
+    all.push(ChannelRule {
+        senders: Senders::Everybody,
+        ..ChannelRule::new(ASKING, VERSION)
+    });
+    all
+}
+
+/// What everybody has to have the same, told with the welcome.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Terms {
+    /// The file of the scenery.
+    pub scenery: String,
+    /// The seed of all chance.
+    pub seed: u64,
+    /// The rules the host has chosen.
+    pub rules: Rules,
+    /// The hour and the minute, the day, the weather and the temperature it was begun with, where the host chose them.
+    pub time: Option<(u8, u8)>,
+    /// See [`Terms::time`].
+    pub date: Option<Date>,
+    /// See [`Terms::time`].
+    pub weather: Option<Choice>,
+    /// See [`Terms::time`].
+    pub temperature: Option<f32>,
+    /// How many frames were done when the clock of the session began.
+    pub begun: u64,
+}
+
+impl Terms {
+    /// Of a simulation read by a wish.
+    pub fn of(wish: &Wish, rules: &Rules, begun: u64) -> Self {
+        Self {
+            scenery: wish.scenery.clone(),
+            seed: wish.seed,
+            rules: rules.clone(),
+            time: wish.time,
+            date: wish.date,
+            weather: wish.weather.clone(),
+            temperature: wish.temperature,
+            begun,
+        }
+    }
+
+    /// The bytes for [`rsz_net::HostConfig::settings`].
+    pub fn to_bytes(&self) -> Vec<u8> {
+        write(self)
+    }
+
+    /// From [`rsz_net::message::Welcome::settings`].
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        read(bytes)
+    }
+
+    /// What to load to play along.
+    pub fn wish(&self, ground: GroundDetail, vehicle_models: bool) -> Wish {
+        Wish {
+            scenery: self.scenery.clone(),
+            seed: self.seed,
+            time: self.time,
+            date: self.date,
+            weather: self.weather.clone(),
+            temperature: self.temperature,
+            ground,
+            vehicle_models,
+        }
+    }
+
+    /// The time of the session at a frame \[s\].
+    pub fn world_time(&self, frame: u64) -> f64 {
+        frame.saturating_sub(self.begun) as f64 * FRAME
+    }
+
+    /// The frame which is done by a time of the session.
+    pub fn frame_at(&self, world: f64) -> u64 {
+        // a frame just reached isn't to be missed by the last bit of the number
+        self.begun + (world.max(0.0) / FRAME + 1e-4) as u64
+    }
+}
+
+/// From a player to the host, on [`ASKING`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ToHost {
+    /// The player does something to what another machine moves.
+    Act(Action),
+    /// What the driver of the player's train goes by now, for the signals and events which ask.
+    Driver(VehicleId, Box<Driver>),
+    /// The driver of the player's train has taken the command of a memory cell.
+    Took(MemCellId),
+}
+
+/// From the host to a player, on [`ASKING`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ToPlayer {
+    /// To be done to a train of this machine: somebody asked for it, and may.
+    Do(Action),
+    /// What was asked for isn't done.
+    Refused(Refusal),
+    /// The host didn't believe where the person was: they are here.
+    Back {
+        /// What the place is in.
+        frame: Frame,
+        /// The feet.
+        position: DVec3,
+        /// Where they look.
+        yaw: f64,
+    },
+}
+
+/// Of the vehicles, to everybody, on [`ChannelId::VEHICLES`]. They are given the same numbers everywhere, for they come in the same
+/// order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum OfVehicles {
+    /// The trainsets of this text were put on the tracks.
+    Placed(String),
+    /// A vehicle is gone.
+    Removed(VehicleId),
+    /// A car waits for its next turn.
+    Waits(VehicleId),
+    /// A car was put on a road.
+    OnRoad {
+        /// The car.
+        vehicle: VehicleId,
+        /// The lane.
+        track: TrackId,
+        /// Its middle from the start of it \[m\].
+        distance: f64,
+        /// \[km/h\]
+        velocity: f64,
+    },
+    /// A derailed vehicle is on the rails again.
+    Rerailed(VehicleId),
+    /// The number of the train and where it goes, for the boards of a vehicle; nothing for a dark one.
+    Destination(VehicleId, Option<(String, String)>),
+}
+
+/// What the events did to the world, on [`ChannelId::EVENTS`].
+pub type Effects = Vec<Effect>;
+/// The memory cells which changed, on [`ChannelId::CELLS`].
+pub type Cells = Vec<(MemCellId, Contents)>;
+
+/// A train on its way to another machine.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Parcel {
+    /// The time of the session it is of \[s\].
+    pub at: f64,
+    /// The vehicles.
+    pub train: TrainState,
+    /// Its drivers.
+    pub drivers: Vec<(VehicleId, Driver)>,
+}
+
+/// Bytes of a value.
+pub fn write<T: Serialize>(value: &T) -> Vec<u8> {
+    postcard::to_allocvec(value).unwrap_or_else(|error| {
+        // only a value without an end can't be written
+        tracing::error!("a message can't be written: {error}");
+        Vec::new()
+    })
+}
+
+/// A value of bytes from the line.
+pub fn read<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
+    match postcard::from_bytes(bytes) {
+        Ok(value) => Some(value),
+        Err(error) => {
+            tracing::warn!("a message makes no sense: {error}");
+            None
+        }
+    }
+}
+
+impl Parcel {
+    /// Reads one from the line. What makes no sense in it is refused here and as the train is taken over.
+    pub fn read(bytes: &[u8]) -> Option<Self> {
+        let parcel: Self = read(bytes)?;
+        let is_sound = parcel.at.is_finite()
+            && check(&parcel.train, &Limits::STATE).is_ok()
+            && check(&parcel.drivers, &Limits::STATE).is_ok();
+        is_sound.then_some(parcel)
+    }
+
+    /// The train goes on by so long as it did when it was sent \[s\]: it has been on its way.
+    pub fn go_on(&mut self, seconds: f64) {
+        let place = &mut self.train.place;
+        // brakes don't bring it backwards
+        let speed = place.speed;
+        let time = if place.acceleration * speed < 0.0 {
+            seconds.min(-speed / place.acceleration)
+        } else {
+            seconds
+        };
+        let way = time * (speed + 0.5 * place.acceleration * time);
+        if !way.is_finite() || way == 0.0 {
+            return;
+        }
+        place.along += if place.reversed { -way } else { way };
+        place.travelled += way;
+        let Some((_, _, first)) = self.train.vehicles.first() else {
+            return;
+        };
+        let front = first.frame.front;
+        for (_, _, world) in &mut self.train.vehicles {
+            let same_way = world.frame.front.dot(front) >= 0.0;
+            world.travelled += if same_way { way } else { -way };
+            world.frame.position += front * way;
+        }
+        self.train.place.position += front * way;
+    }
+}
+
+/// A place of a train for the line.
+pub fn motion_of(train: VehicleId, time: f64, place: &TrainPlace) -> TrainMotion {
+    TrainMotion {
+        train,
+        time,
+        track: place.track,
+        along: place.along,
+        reversed: place.reversed,
+        run: place.run,
+        travelled: place.travelled,
+        position: place.position,
+        speed: place.speed,
+        acceleration: place.acceleration,
+    }
+}
+
+/// A place of a train from the line.
+pub fn place_of(motion: &TrainMotion) -> TrainPlace {
+    TrainPlace {
+        track: motion.track,
+        along: motion.along,
+        reversed: motion.reversed,
+        run: motion.run,
+        travelled: motion.travelled,
+        position: motion.position,
+        speed: motion.speed,
+        acceleration: motion.acceleration,
+    }
+}
+
+/// How high somebody stands goes in five bits, from this \[m\] on ...
+const LEAST_HEIGHT: f64 = 0.8;
+/// ... over so much.
+const HEIGHTS: f64 = 1.24;
+
+/// A person for the line. The posture has the kind in its lowest three bits and the height in the others, the action the number of the
+/// seat or the ladder.
+pub fn walker_motion(walker: WalkerId, time: f64, state: &WalkState) -> WalkerMotion {
+    let (kind, number) = match state.posture {
+        Posture::Ground => (0, 0),
+        Posture::Air => (1, 0),
+        Posture::Moving => (2, 0),
+        Posture::Ladder(number) => (3, number),
+        Posture::Sitting(number) => (4, number),
+    };
+    let height = ((state.height - LEAST_HEIGHT) / HEIGHTS * 31.0)
+        .round()
+        .clamp(0.0, 31.0) as u8;
+    WalkerMotion {
+        walker,
+        time,
+        frame: state.frame,
+        position: state.position,
+        yaw: state.yaw,
+        pitch: state.pitch,
+        posture: height << 3 | kind,
+        action: number.min(255) as u8,
+    }
+}
+
+/// A person from the line. None for a posture nobody has.
+pub fn walk_state(
+    frame: Frame,
+    position: DVec3,
+    velocity: DVec3,
+    (yaw, pitch): (f64, f64),
+    (posture, action): (u8, u8),
+) -> Option<WalkState> {
+    let state = WalkState {
+        frame,
+        position,
+        velocity,
+        yaw,
+        pitch,
+        height: LEAST_HEIGHT + f64::from(posture >> 3) / 31.0 * HEIGHTS,
+        posture: match posture & 7 {
+            0 => Posture::Ground,
+            1 => Posture::Air,
+            2 => Posture::Moving,
+            3 => Posture::Ladder(action.into()),
+            4 => Posture::Sitting(action.into()),
+            _ => return None,
+        },
+    };
+    state.is_finite().then_some(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn a_person_goes_over_the_line() {
+        for posture in [
+            Posture::Ground,
+            Posture::Air,
+            Posture::Moving,
+            Posture::Ladder(3),
+            Posture::Sitting(63),
+        ] {
+            let state = WalkState {
+                frame: Frame::Vehicle(VehicleId(3)),
+                position: DVec3::new(1.0, 1.2, -4.0),
+                velocity: DVec3::ZERO,
+                yaw: 1.0,
+                pitch: -0.2,
+                height: 1.8,
+                posture,
+            };
+            let sent = walker_motion(WalkerId(2), 7.0, &state);
+            let back = walk_state(
+                sent.frame,
+                sent.position,
+                DVec3::ZERO,
+                (sent.yaw, sent.pitch),
+                (sent.posture, sent.action),
+            )
+            .expect("a posture there is");
+            assert_eq!((back.posture, back.frame), (posture, state.frame));
+            assert!((back.height - 1.8).abs() < 0.021, "{}", back.height);
+        }
+        let nobody = walk_state(Frame::World, DVec3::ZERO, DVec3::ZERO, (0.0, 0.0), (7, 0));
+        assert!(nobody.is_none());
+    }
+
+    #[test]
+    fn frames_go_by_the_time_of_the_session() {
+        let terms = Terms::of(&Wish::default(), &Rules::default(), 100);
+        assert_eq!((terms.frame_at(0.0), terms.frame_at(1.0)), (100, 150));
+        assert_eq!(terms.world_time(150), 1.0);
+        assert!((0..10_000).all(|frame| terms.frame_at(terms.world_time(100 + frame)) == 100 + frame));
+        assert_eq!(Terms::from_bytes(&terms.to_bytes()), Some(terms));
+    }
+
+    proptest! {
+        #[test]
+        fn garbage_from_the_line_harms_nobody(bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
+            let _ = Parcel::read(&bytes);
+            let _ = Terms::from_bytes(&bytes);
+            let _ = read::<ToHost>(&bytes);
+            let _ = read::<ToPlayer>(&bytes);
+            let _ = read::<OfVehicles>(&bytes);
+            let _ = read::<Effects>(&bytes);
+            let _ = read::<Cells>(&bytes);
+        }
+    }
+}

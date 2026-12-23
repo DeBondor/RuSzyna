@@ -87,7 +87,9 @@ impl GroundPiece {
         };
         let is_drawn = detail == GroundDetail::Draw;
         for triangle in triangles.vertices.as_chunks::<3>().0 {
-            let numbers = triangle.iter().flat_map(|corner| corner.position.iter().chain(&corner.uv));
+            let numbers = triangle
+                .iter()
+                .flat_map(|corner| corner.position.iter().chain(&corner.uv));
             if !numbers.into_iter().all(|value| value.is_finite()) {
                 continue;
             }
@@ -274,7 +276,8 @@ impl GroundStore {
         let last = square_of(DVec3::new(high.x + CELL, 0.0, high.y + CELL));
         let squares = (first.0..=last.0).flat_map(|x| (first.1..=last.1).map(move |z| (x, z)));
         for piece in squares.flat_map(|square| self.pieces(square)) {
-            let outside = piece.low.x > high.x || piece.high.x < low.x || piece.low.y > high.y || piece.high.y < low.y;
+            let outside =
+                piece.low.x > high.x || piece.high.x < low.x || piece.low.y > high.y || piece.high.y < low.y;
             let is_far = self
                 .surfaces
                 .get(piece.surface as usize)
@@ -312,7 +315,12 @@ mod tests {
             normal: [0.0, 1.0, 0.0],
             uv: [x, z],
         };
-        let (a, b, c, d) = (corner(0.0, 0.0), corner(0.0, 10.0), corner(10.0, 10.0), corner(10.0, 0.0));
+        let (a, b, c, d) = (
+            corner(0.0, 0.0),
+            corner(0.0, 10.0),
+            corner(10.0, 10.0),
+            corner(10.0, 0.0),
+        );
         Triangles {
             surface: rsz_scenery::Surface {
                 material: Some(material.into()),
@@ -336,7 +344,10 @@ mod tests {
         let mut store = GroundStore::new(GroundDetail::Walk);
         store.add(&square(DVec3::new(995.0, 0.0, 500.0), "grass", 0.0));
         assert_eq!(store.triangle_count(), 2);
-        assert_eq!((found(&store, 1002.0, 501.0), found(&store, 1010.0, 501.0)), (1, 0));
+        assert_eq!(
+            (found(&store, 1002.0, 501.0), found(&store, 1010.0, 501.0)),
+            (1, 0)
+        );
         assert_eq!(store.pieces((0, 0)).len(), 1);
         assert_eq!(store.pieces((0, 0))[0].points.len(), 4);
     }

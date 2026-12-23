@@ -159,6 +159,19 @@ impl Folk {
         self.players.get_mut(&id)
     }
 
+    /// Whether a person is moved by another machine.
+    #[cfg(feature = "net")]
+    pub(crate) fn set_remote(&mut self, id: PlayerId, remote: bool) {
+        let who = walker_of(id);
+        if let Some(player) = self.players.get_mut(&id) {
+            player.remote = remote;
+        }
+        let state = self.people.get(who).map(Walker::state);
+        if let Some((person, state)) = self.persons.get_mut(&who).zip(state) {
+            person.checker = remote.then(|| Checker::new(state));
+        }
+    }
+
     /// How a person is now.
     pub fn walker(&self, id: WalkerId) -> Option<&Walker> {
         self.people.get(id)
@@ -253,16 +266,25 @@ impl Folk {
         vehicles: &VehicleWorld,
     ) -> bool {
         self.give_vehicle(vehicle, content, vehicles);
-        let Some(form) = self.world.vehicle(vehicle).map(|vehicle| Arc::clone(vehicle.walk())) else {
+        let Some(form) = self
+            .world
+            .vehicle(vehicle)
+            .map(|vehicle| Arc::clone(vehicle.walk()))
+        else {
             return false;
         };
         let at_window = || {
-            let seats = form.seats.iter().enumerate().filter(|(_, seat)| seat.yaw.cos() > 0.9);
+            let seats = form
+                .seats
+                .iter()
+                .enumerate()
+                .filter(|(_, seat)| seat.yaw.cos() > 0.9);
             seats.max_by(|one, other| one.1.position.x.abs().total_cmp(&other.1.position.x.abs()))
         };
         match form.driver_seat(cab).or_else(at_window) {
-            Some((number, _)) => u16::try_from(number)
-                .is_ok_and(|seat| self.seat(id, SeatRef { vehicle, seat })),
+            Some((number, _)) => {
+                u16::try_from(number).is_ok_and(|seat| self.seat(id, SeatRef { vehicle, seat }))
+            }
             None => {
                 // no seat at all: they stand in the middle of the floor
                 let Some(place) = form.place_for(0) else {
@@ -345,12 +367,19 @@ impl Folk {
             }
             let half = 0.5 * vehicle.stock.definition.length();
             let position = vehicle.state.frame.position;
-            let distance = places.iter().map(|place| place.distance(position)).fold(f64::MAX, f64::min);
+            let distance = places
+                .iter()
+                .map(|place| place.distance(position))
+                .fold(f64::MAX, f64::min);
             if distance < VEHICLES_NEAR + half {
                 near.insert(vehicle.id());
             } else if distance < FORMS_NEAR && !self.asked.contains(&vehicle.id()) {
                 self.asked.insert(vehicle.id());
-                if let Some(kind) = content.depot.of_stock(&vehicle.stock).filter(|kind| !kind.has_walk()) {
+                if let Some(kind) = content
+                    .depot
+                    .of_stock(&vehicle.stock)
+                    .filter(|kind| !kind.has_walk())
+                {
                     // worked out beside the simulation, so that nobody waits for it once they are there
                     rayon::spawn(move || {
                         kind.walk();
@@ -394,7 +423,10 @@ impl Folk {
         }
         for id in vehicles.ids() {
             let count = riders.get(&id).copied().unwrap_or_default();
-            if vehicles.vehicle(id).is_some_and(|vehicle| vehicle.state.riders != count) {
+            if vehicles
+                .vehicle(id)
+                .is_some_and(|vehicle| vehicle.state.riders != count)
+            {
                 vehicles.set_riders(id, count);
             }
         }
@@ -425,7 +457,10 @@ impl Folk {
             }
             if person.waits {
                 // nobody falls out of a world which isn't there yet
-                let feet = self.people.get(*id).and_then(|walker| walker.feet_in_world(&self.world));
+                let feet = self
+                    .people
+                    .get(*id)
+                    .and_then(|walker| walker.feet_in_world(&self.world));
                 person.waits = !feet.is_some_and(|feet| self.world.ground().covers(feet));
             }
             let input = if person.accident.is_some() {

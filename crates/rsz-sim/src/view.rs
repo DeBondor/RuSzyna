@@ -210,7 +210,8 @@ impl<'s> VehicleView<'s> {
     /// The lamps lit at each end.
     pub fn lamps(&self) -> ByEnd<LampSet> {
         let body = self.world.fleet().vehicle(self.id());
-        body.map(|body| body.state.electrics.lights.lit).unwrap_or_default()
+        body.map(|body| body.state.electrics.lights.lit)
+            .unwrap_or_default()
     }
 
     /// How bright its headlights are, 0 to 1.

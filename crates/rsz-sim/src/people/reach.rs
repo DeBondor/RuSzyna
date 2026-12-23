@@ -93,10 +93,7 @@ impl Reach<'_> {
         }
         let feet = self.beside(vehicle)?;
         let half = self.half(vehicle)?;
-        let away = DVec2::new(
-            (feet.x.abs() - half.x).max(0.0),
-            (feet.z.abs() - half.z).max(0.0),
-        );
+        let away = DVec2::new((feet.x.abs() - half.x).max(0.0), (feet.z.abs() - half.z).max(0.0));
         if away.length() <= SIDE && feet.y < 2.5 {
             Ok(())
         } else {

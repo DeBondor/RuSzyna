@@ -3,6 +3,8 @@
 //! A running simulation, and the order of its frame.
 
 mod acts;
+#[cfg(feature = "net")]
+mod along;
 pub mod desks;
 pub(crate) mod placing;
 pub(crate) mod railway;
@@ -136,6 +138,7 @@ impl Simulation {
                 launched: Vec::new(),
                 out: Vec::new(),
                 told: None,
+                took: Vec::new(),
             },
             frame: 0,
             sky: Sky::new(weather, 0),
@@ -163,7 +166,13 @@ impl Simulation {
         let environment = self.sky.environment();
         self.events.write_environment(&environment);
         let faults = Diagnostics::default();
-        placing::put_all(&content, &mut self.rail, &mut self.events, &content.trains, &faults);
+        placing::put_all(
+            &content,
+            &mut self.rail,
+            &mut self.events,
+            &content.trains,
+            &faults,
+        );
         roads::begin(&content, &mut self.rail, &mut self.events);
         // the events of the tracks under vehicles which stand there at the start
         let standing: Vec<_> = self.rail.vehicles.on_tracks().collect();
@@ -237,21 +246,22 @@ impl Simulation {
             let observers = self.observers();
             self.events.finish_step(&mut self.rail, &observers);
             if let Some(scripts) = &mut self.scripts {
-                scripts.step(
-                    &mut self.rail,
-                    &mut self.events,
-                    &self.sky,
-                    now,
-                    &mut self.spawns,
-                );
+                scripts.step(&mut self.rail, &mut self.events, &self.sky, now, &mut self.spawns);
             }
         }
         self.settle_events();
 
         self.folk.follow(&self.content, &mut self.rail.vehicles, FRAME);
         self.folk.step(FRAME, &mut self.rail.out);
-        self.wildlife
-            .step(now, FRAME, &self.rail, &self.folk, &self.desks, &self.sky, &self.content);
+        self.wildlife.step(
+            now,
+            FRAME,
+            &self.rail,
+            &self.folk,
+            &self.desks,
+            &self.sky,
+            &self.content,
+        );
         self.listen_to_drivers();
         self.records.step(
             FRAME,
@@ -283,7 +293,8 @@ impl Simulation {
             }
         }
         self.sky.advance_to(self.steps());
-        if self.rail.leads && (self.frame % CELLS_EVERY == 1 || !self.events.environment_changes().is_empty()) {
+        if self.rail.leads && (self.frame % CELLS_EVERY == 1 || !self.events.environment_changes().is_empty())
+        {
             let environment = self.sky.environment();
             self.events.write_environment(&environment);
         }
@@ -313,7 +324,9 @@ impl Simulation {
                 second: time.second,
             },
             brightness: world.light().level.into(),
-            grip: world.friction(&self.rail.vehicles.fleet().settings().weather).into(),
+            grip: world
+                .friction(&self.rail.vehicles.fleet().settings().weather)
+                .into(),
         };
         self.rail.manned = self.desks.vehicles();
     }
@@ -398,14 +411,16 @@ impl Simulation {
             // the turn about the upright axis is the third one of an event, and its shift has its axes in the order of a model
             let turn = Turn {
                 angle: place.angles.y + part.map_or(0.0, |part| part.angles.z),
-                shift: part.map_or(DVec3::ZERO, |part| DVec3::new(-part.shift.x, part.shift.z, part.shift.y)),
+                shift: part.map_or(DVec3::ZERO, |part| {
+                    DVec3::new(-part.shift.x, part.shift.z, part.shift.y)
+                }),
             };
             network.turn(*track, turn, &mut self.rail.launched);
         }
     }
 
     /// Does what waited for the events, and the effects of the tracks which came of them.
-    fn settle_events(&mut self) {
+    pub(crate) fn settle_events(&mut self) {
         self.rail.catch_up(&mut self.events);
         self.rail.take_launched(&mut self.events);
         self.flush();
@@ -457,7 +472,11 @@ impl Simulation {
                     station,
                     train,
                 } => {
-                    let all = || placing::train_of(&self.rail, telling.by).into_iter().map(|(id, _)| id);
+                    let all = || {
+                        placing::train_of(&self.rail, telling.by)
+                            .into_iter()
+                            .map(|(id, _)| id)
+                    };
                     for id in vehicles.clone().unwrap_or_else(|| all().collect()) {
                         self.rail.vehicles.set_destination(id, station, train);
                     }
@@ -635,6 +654,17 @@ impl Simulation {
     pub fn seat_person(&mut self, id: WalkerId, vehicle: VehicleId, cab: u8) -> bool {
         self.folk
             .seat_at_desk(id, vehicle, cab, &self.content, &self.rail.vehicles)
+    }
+
+    /// Gives a whole train a speed at once, towards the front of one of its vehicles \[m/s\]: for experiments and tests.
+    pub fn push_train(&mut self, vehicle: VehicleId, speed: f64) {
+        for (id, same_way) in placing::train_of(&self.rail, vehicle) {
+            let velocity = if same_way { speed } else { -speed };
+            let order = rsz_physics::VehicleCommand::SetVelocity { velocity };
+            if let Err(error) = self.rail.vehicles.command(id, order) {
+                tracing::warn!("{error}");
+            }
+        }
     }
 
     /// Whom the trains near players are to be reckoned with the physical model of the couplers for, beside those of the players.

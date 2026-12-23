@@ -143,7 +143,7 @@ impl Simulation {
         }
     }
 
-    fn carry_out(&mut self, player: PlayerId, action: &Action) -> Result<(), Refusal> {
+    pub(super) fn carry_out(&mut self, player: PlayerId, action: &Action) -> Result<(), Refusal> {
         match action {
             Action::TakeCab { vehicle, cab } => self.take_cab(player, *vehicle, *cab),
             Action::LeaveCab(leaving) => {
@@ -180,11 +180,7 @@ impl Simulation {
                 Ok(())
             }
             Action::Disconnect { vehicle, end, what } => self.disconnect(*vehicle, *end, *what),
-            Action::Adapter {
-                vehicle,
-                end,
-                attach,
-            } => {
+            Action::Adapter { vehicle, end, attach } => {
                 let vehicle = self.standing(*vehicle)?;
                 if *attach {
                     self.rail.vehicles.attach_adapter(vehicle, *end, false)?;
@@ -221,11 +217,7 @@ impl Simulation {
                 let vehicle = self.standing(*vehicle)?;
                 self.command(vehicle, VehicleCommand::BrakeDelaySwitch { setting: *setting })
             }
-            Action::Lamps {
-                vehicle,
-                end,
-                lamps,
-            } => {
+            Action::Lamps { vehicle, end, lamps } => {
                 let vehicle = self.own(*vehicle)?;
                 self.command(
                     vehicle,
@@ -272,9 +264,7 @@ impl Simulation {
             } => self.order_driver(*vehicle, text, *values),
             Action::Weather(command) => {
                 if self.sky.is_of_session() {
-                    self.rail
-                        .out
-                        .push(Happening::WeatherAsked((**command).clone()));
+                    self.rail.out.push(Happening::WeatherAsked((**command).clone()));
                     return Ok(());
                 }
                 self.sky.apply(command).map_err(|_| Refusal::Impossible)?;
@@ -322,7 +312,12 @@ impl Simulation {
     /// The trains of a joint which was made or parted are looked over by their drivers.
     fn look_over(&mut self, vehicle: VehicleId) {
         for (id, _) in placing::train_of(&self.rail, vehicle) {
-            if self.rail.drivers.get(id).is_some_and(|driver| driver.flags.primary) {
+            if self
+                .rail
+                .drivers
+                .get(id)
+                .is_some_and(|driver| driver.flags.primary)
+            {
                 self.rail.with_drivers(&mut self.events, |drivers, around| {
                     drivers.look_over(around, id, rsz_ai::Orders::WAIT);
                 });
@@ -356,14 +351,8 @@ impl Simulation {
         if !desks::has_cab(&kind, cab) {
             return Err(Refusal::NoSuchThing);
         }
-        self.desks.take(
-            player,
-            vehicle,
-            cab,
-            &kind,
-            &mut self.rail,
-            &mut self.events,
-        )
+        self.desks
+            .take(player, vehicle, cab, &kind, &mut self.rail, &mut self.events)
     }
 
     fn work_cab(
