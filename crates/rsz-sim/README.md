@@ -1,0 +1,130 @@
+# rsz-sim
+
+The simulation as a whole, without pictures, sounds or a network: a scenery with its trains, drivers, signals, events, scripts, wires,
+roads, weather, animals and people. It joins the crates which know one thing each (`rsz-track`, `rsz-vehicle`, `rsz-physics`, `rsz-cab`,
+`rsz-ai`, `rsz-events`, `rsz-script`, `rsz-walk`, `rsz-weather`, `rsz-wildlife`, `rsz-record`) and gives them their turns.
+
+- **`Content`** is a scenery read: what never changes while it is played. Files are read in parallel, the loading tells how far it is
+  and can be stopped (`Watch`), and what is wrong with the content is in its report and stops nothing.
+- **`Simulation`** runs on a `Content`, any number of them on one. The same start and the same actions give the same state, to the bit,
+  on any number of threads.
+- **`Action`** is what players do: taking a cab and working its controls, doors, couplers, hoses, cocks, hand brakes, points, events,
+  orders to drivers, the weather, trains put down and taken away. Each is checked for whether the player may (`Rights`) and whether
+  their person can reach it, and a `Refusal` has its text in Polish and English.
+- **`Happening`** is what happened, told once: for sounds, effects, messages and the log.
+- **`WorldView`** (`Simulation::view`) is how everything stands, borrowed: places in `f64` now and a frame before, moved parts, lamps,
+  lights, people, models moved by events, blades of switches, and the ground by squares.
+- **`Saved`** is the whole state. A simulation restored from it goes on to the bit as the one which was saved.
+- **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.
+- **`record`** fills the black box and the driving log with its score.
+
+## How to use it
+
+```rust,no_run
+use rsz_core::glam::DVec3;
+use rsz_sim::load::{Content, Watch, Wish};
+use rsz_sim::{Action, Rules, Saved, Simulation};
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let files: rsz_vfs::Vfs = rsz_vfs::Vfs::new(Vec::new())?;
+# let vehicle = rsz_core::VehicleId(0);
+let watch = Watch::new(); // Sync: another thread shows watch.stage(), or calls watch.stop()
+let wish = Wish { scenery: "testowo_jazda.scn".into(), ..Wish::default() };
+let content = Content::load(files, &wish, &watch)?;
+let mut simulation = Simulation::new(&content, Rules::default());
+
+let me = simulation.enter_alone("Player", DVec3::new(-5.2, 1.5, 30.0), 0.0);
+simulation.walk(me, rsz_walk::WalkInput { forward: 1.0, ..Default::default() }); // what is held, until told otherwise
+if let Err(why) = simulation.act(me, &Action::TakeCab { vehicle, cab: 1 }) {
+    println!("{why:?}"); // too far away
+}
+simulation.step(); // a frame of FRAME = 0.02 s; pace::Pacer says how many a picture needs
+for happening in simulation.take_happenings() { /* sounds, messages */ }
+for vehicle in simulation.view().vehicles() { /* vehicle.before and vehicle.pose, to be blended with pace::blend */ }
+
+let saved = simulation.save()?.to_bytes()?;
+let again = Simulation::restore(&content, &Saved::from_bytes(&saved)?)?;
+# Ok(())
+# }
+```
+
+In a session everybody has the `Content` by themselves. `HostBridge` and `ClientBridge` stand between a simulation and a
+`HostSession` or `ClientSession`: call `step` once a picture, give the actions of the player to `act`, and take the happenings from them.
+What the host chose goes to who joins as `Terms`, the bytes of `HostConfig::settings`; both sides need `net::channels()`. The session
+events the simulation has no use for (chat, voices, players) come out of `take_events`.
+
+## The order of a frame
+
+A frame is two steps of the physics of 0.01 s, as in the C++ (`docs/vehicle-architecture.md`, section 3). In it, `Simulation::step` does:
+
+1. the clock and the weather; the grip, the wind, the ice on the wires and the snow go to the vehicles, the tracks and the events,
+2. trains asked for in the frame before,
+3. events which are due, models moved by them, turntables,
+4. wires, road traffic, programs of vehicles,
+5. the vehicles: `VehicleWorld::begin`, for each `prepare` and its driver's turn, `finish` with the physics on several threads,
+6. switches, buckled tracks and the events they and the vehicles set off,
+7. cabs with players in them, launchers of events, scripts,
+8. people, on what the vehicles and the ground are now; the ground near them comes and goes,
+9. animals, what the drivers told, the black box.
+
+The cells of the weather and the time are written five times less often, the temperature of the rails is found once a second. Trains far
+from everybody go by the light model of `rsz-vehicle`, wherever a player is, not the camera.
+
+## People
+
+Every player has a person who walks on the ground and in vehicles, gets in through doors which are open, sits down, and takes a cab from its
+seat. More than one can sit in a cab: the first drives, the others work the same controls. A key somebody holds is let go when they leave.
+On the machine of another player a person is where they say, as long as it can be; the host puts back who can't be there.
+
+The ground is worked out in squares of 80 m on other threads as somebody comes near, and waited for only when they are about to step on it.
+So it is there at the same step on every machine.
+
+## In a session
+
+- A driver's machine moves their train, the host all others, the scenery and the clock. All see the trains of the others as `rsz-net`
+  shows them.
+- A train changes hands as a `Parcel`: the state of its vehicles and its drivers. It goes on from where the new machine has seen it, so it
+  doesn't leap under those who ride in it, and the others wear the small difference off.
+- Others may sit down beside a driver who lets them: `ClientSession::open_train(true)`, or the same of the host.
+- Couplings join trains of two machines: the one who couples gets the other's vehicles if nobody drives them.
+- Who joins gets a `Saved` and is told all that has changed since. Who is lost leaves a train which is braked.
+- What a player asks of something another machine moves goes to the host, is checked there once more, and is done by the machine
+  which has it.
+
+## Tests
+
+`cargo test -p rsz-sim` takes about 15 s after building. On `content/testowo`: the computer drives both scenarios to their end; two runs, on one
+thread and on four, are the same to the bit; a saved run goes on to the bit, also with somebody in the cab; people reach what they should and
+nothing else. In `tests/session.rs`, over a line which loses, delays and mixes up packets: eight people and four trains, trains changing hands at
+speed, wagons coupled on, a player who is lost.
+
+`tests/installation.rs` needs a MaSzyna installation, and `--release`. Ten minutes of each scenery, 23 December 2026, i.e. 30 000 frames, with
+other work on the computer, the first four side by side:
+
+| Scenery | Vehicles, drivers | Read and begun | Times as fast as the time | A frame, the longest | Memory | What went |
+|---|---|---|---|---|---|---|
+| `mini.scn` | 1, 1 | 0.9 s | 625 | 0.03 ms, 2.5 ms | 76 MB | nothing: the scenery has one engine at rest |
+| `mini_road.scn` | 1, 1 | 0.1 s | 486 | 0.04 ms, 35 ms | 36 MB | nothing, as above |
+| `td.scn` | 4, 1 | 1.5 s | 282 | 0.07 ms, 6 ms | 121 MB | nothing: its train has no order to leave |
+| `zwierzyniec_sm42.scn` | 103, 7 | 1.4 s | 32 | 0.62 ms, 16 ms | 472 MB | 5 trains, 6.7 km, 7 signals passed |
+| `l053_poranek.scn` | 486, 73 | 8.8 s | 6.2 | 3.24 ms, 44 ms | 724 MB | 64 trains, 295 km, 60 signals, 13 stations |
+
+No train derailed, passed a signal at danger or ran through a switch, and each saved state went on to the bit for two seconds. The errors
+in the reports (0, 0, 10, 55, 524) are of the content: names of events, cells and tracks which aren't there.
+
+## Missing
+
+- **Trains of two machines which run into each other** (`report_contact` and `decide_contact` of `rsz-net`): each machine works the hit out for its
+  own train, from where it sees the other one, so the two can come to different ends.
+- **The voltage by the net of the wires** (`rsz_track` `Supply`, `Catenary`) isn't joined: the wires give the voltage as in the C++. It needs
+  `rsz-vehicle` to ask `Supply::voltage`.
+- **A desk after a save** begins anew: a `Cab` of `rsz-cab` can't be written, so timers and blinking lights in it start again. `save` does the
+  same to the running simulation, that both go on alike. In the same way the chances of the next animal are drawn anew.
+- **The test mode** for scenarios (`simulationtest.cpp`: the `test` section, the cell `__test.result`, `rsz_record`'s `Judge`).
+- **Signalling by meaning** (PARITY L03) and **loading the logic by regions** (L15).
+- **Live weather**: `Action::Weather` takes it, nobody fetches it yet. That is for `rsz-app`.
+- **Odometers** aren't kept from one drive to the next; `Begin` and `Ended` have no place for them.
+- **Data files of scripts**: scripts get no folder to write to.
+- `CabRequest::MoveAlong`, a debug key which moves a train along, isn't done. `Action::Move` puts it on another track.
+- The forms people walk on are worked out anew at each start; a cache on the disk would spare about a second in a large scenery.
+- A client which was away for long leaves out frames to catch up; its own animations jump then.

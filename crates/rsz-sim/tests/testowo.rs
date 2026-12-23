@@ -85,7 +85,7 @@ fn live(simulation: &mut Simulation, frames: u64) {
             forward: if frame % 700 < 500 { 1.0 } else { 0.0 },
             turn: 0.004 * (frame as f32 * 0.01).sin(),
             run: frame % 300 < 100,
-            jump: frame % 211 == 0,
+            jump: frame.is_multiple_of(211),
             ..WalkInput::default()
         };
         simulation.walk(me, input);
@@ -136,11 +136,17 @@ fn two_runs_are_the_same_to_the_bit_on_one_thread_and_on_several() {
 }
 
 /// Takes both on together, and stops at the first frame after which they differ.
-fn stay_together(first: &mut Simulation, second: &mut Simulation, frames: u64, live: impl Fn(&mut Simulation)) {
+fn stay_together(
+    first: &mut Simulation,
+    second: &mut Simulation,
+    frames: u64,
+    live: impl Fn(&mut Simulation),
+) {
     for frame in 0..frames {
         live(first);
         live(second);
-        let states = [&mut *first, &mut *second].map(|simulation| simulation.save().expect("it can be saved"));
+        let states =
+            [&mut *first, &mut *second].map(|simulation| simulation.save().expect("it can be saved"));
         let apart = states[0].differences(&states[1]);
         assert!(apart.is_empty(), "apart after {} frames: {apart:?}", frame + 1);
     }

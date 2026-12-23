@@ -197,7 +197,7 @@ impl Desks {
                 drivers.take_control(around, vehicle, false, false)
             });
         }
-        let settings = self.settings.clone();
+        let settings = self.settings;
         let cabs = Arc::clone(kind.cabs());
         let mut entered = Cab::enter(rail.vehicles.fleet_mut(), vehicle, cabs, Crew::Person, settings)
             .ok_or(Refusal::NoSuchThing)?;
@@ -300,7 +300,7 @@ impl Desks {
         kind: &Kind,
         rail: &mut Railway,
     ) {
-        let settings = self.settings.clone();
+        let settings = self.settings;
         let cabs = Arc::clone(kind.cabs());
         let fleet = rail.vehicles.fleet_mut();
         let Some(mut shown) = Cab::enter(fleet, vehicle, cabs, Crew::Computer, settings) else {
@@ -472,7 +472,7 @@ impl Desks {
             let before = rail.vehicles.fleet().snapshot();
             let settings = CabSettings {
                 radio_volume: state.volume,
-                ..self.settings.clone()
+                ..self.settings
             };
             let cabs = Arc::clone(kind.cabs());
             let fleet = rail.vehicles.fleet_mut();

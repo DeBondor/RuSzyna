@@ -104,6 +104,21 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
         count(Severity::Warning),
         content.places.missing.len(),
     );
+    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+    for fault in &content.report.faults {
+        if fault.severity == Severity::Error {
+            // the same sentence with other names and numbers
+            let text = fault.to_string();
+            let words = text.split_whitespace();
+            let plain = words.filter(|word| word.chars().all(|letter| letter.is_alphabetic()));
+            *kinds.entry(plain.collect::<Vec<_>>().join(" ")).or_default() += 1;
+        }
+    }
+    let mut kinds: Vec<_> = kinds.into_iter().collect();
+    kinds.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    for (kind, count) in kinds.iter().take(8) {
+        println!("{scenery}:     {count} times: {kind}");
+    }
     let begin = Instant::now();
     let mut simulation = Simulation::new(&content, Rules::default());
     let start = content

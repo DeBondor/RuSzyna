@@ -25,7 +25,7 @@ pub const WALK: &str = "testowo_spacer.scn";
 fn mended_scenery(folder: &Path) -> PathBuf {
     let text = std::fs::read_to_string(folder.join("scenery").join(WALK)).expect("the scenario is there");
     let mended = text.replace("te602 te_b_t2_3350 110 0.1", "te602 te_b_t2_3350 110 -0.1");
-    let own = format!("mended-{}", std::process::id());
+    let own = concat!("mended-", env!("CARGO_CRATE_NAME"));
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(own);
     std::fs::create_dir_all(root.join("scenery")).expect("a folder for tests");
     std::fs::write(root.join("scenery").join(WALK), mended).expect("the folder can be written");

@@ -131,6 +131,7 @@ impl Objects {
     }
 
     /// The parts of a model are where the machine which leads the scenery has them.
+    #[cfg(feature = "net")]
     pub(crate) fn show_parts(&mut self, model: InstanceId, parts: Vec<PartPose>) {
         self.remote = true;
         self.state_mut(model).parts = parts;

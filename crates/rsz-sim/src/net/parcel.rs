@@ -381,7 +381,12 @@ mod tests {
 
     #[test]
     fn frames_go_by_the_time_of_the_session() {
-        let terms = Terms::of(&Wish::default(), &Rules::default(), 100);
+        // how many threads there are is for each machine to say, and isn't told
+        let rules = Rules {
+            threads: None,
+            ..Rules::default()
+        };
+        let terms = Terms::of(&Wish::default(), &rules, 100);
         assert_eq!((terms.frame_at(0.0), terms.frame_at(1.0)), (100, 150));
         assert_eq!(terms.world_time(150), 1.0);
         assert!((0..10_000).all(|frame| terms.frame_at(terms.world_time(100 + frame)) == 100 + frame));

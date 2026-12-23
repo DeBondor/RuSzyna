@@ -52,3 +52,8 @@ pub use rules::{Difficulty, Rules};
 pub use save::{RestoreError, SaveError, Saved};
 pub use sim::{FRAME, STEPS, Simulation};
 pub use view::WorldView;
+
+/// The example of the README has to compile.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

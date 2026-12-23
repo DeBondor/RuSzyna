@@ -490,10 +490,8 @@ impl ClientBridge {
                 self.couplings.retain(|(own, _)| own.vehicle() != *vehicle);
                 set_coupling(&mut rail.vehicles, *vehicle, *end, None);
             }
-            WorldChange::Switch { track, position } => {
-                if rail.network.state(*track).set != *position {
-                    rail.throw(*track, (*position).into(), None, None);
-                }
+            WorldChange::Switch { track, position } if rail.network.state(*track).set != *position => {
+                rail.throw(*track, (*position).into(), None, None);
             }
             _ => {}
         }

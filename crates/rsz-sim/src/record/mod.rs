@@ -212,7 +212,7 @@ impl Records {
             recording.recorder().cab(vehicle, sample);
         }
         if due.camera
-            && let Some(view) = recording.view.clone()
+            && let Some(view) = recording.view
         {
             recording.recorder().camera(view);
         }

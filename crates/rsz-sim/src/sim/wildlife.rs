@@ -151,6 +151,7 @@ impl Wildlife {
     }
 
     /// Another machine decides from now on.
+    #[cfg(feature = "net")]
     pub(crate) fn follow_another(&mut self) {
         self.keeper = None;
     }

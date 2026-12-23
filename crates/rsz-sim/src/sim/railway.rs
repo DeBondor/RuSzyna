@@ -12,9 +12,9 @@ use rsz_core::glam::DVec3;
 use rsz_core::{End, MemCellId, TrackId, VehicleId};
 use rsz_events::{Contents, Effect, Events, Note, SceneNode, TrainFacts, VehicleFacts, World};
 use rsz_physics::{Event, VehicleCommand};
+use rsz_protection::CellContent;
 use rsz_scenery::{Animation, Name};
 use rsz_track::road::Traffic;
-use rsz_protection::CellContent;
 use rsz_track::wayside::Told as SignTold;
 use rsz_track::{Network, SourceId, Wires};
 use rsz_vehicle::world::{Notice, Report, VehicleWorld};
@@ -195,7 +195,7 @@ impl Railway {
             } => self.out.push(Happening::Model(model)),
             Effect::Visible { .. } => {}
             Effect::Friction(friction) => {
-                let mut settings = self.vehicles.settings().clone();
+                let mut settings = *self.vehicles.settings();
                 settings.friction = friction;
                 self.vehicles.set_settings(settings);
             }

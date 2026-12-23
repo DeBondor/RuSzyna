@@ -329,7 +329,7 @@ mod tests {
             },
             origin,
             vertices: vec![a, b, c, a, c, d],
-            at: Location::default(),
+            at: Location::new("test.scn", 1),
         }
     }
 
@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(store.triangle_count(), 2);
         assert_eq!(
             (found(&store, 1002.0, 501.0), found(&store, 1010.0, 501.0)),
-            (1, 0)
+            (2, 0)
         );
         assert_eq!(store.pieces((0, 0)).len(), 1);
         assert_eq!(store.pieces((0, 0))[0].points.len(), 4);
