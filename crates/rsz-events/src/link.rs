@@ -4,7 +4,7 @@
 
 mod events;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
@@ -32,10 +32,10 @@ pub(crate) const BUILT_IN: [&str; 4] = [
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Options {
     /// All events of a repeated name run when it is called: `joinduplicatedevents` of the original. Otherwise see
-    /// [`Problem::RepeatedName`].
+    /// [`Problem::RepeatedName`]. A `config` in the scenery has the last word, from its place on.
     pub join_repeated_names: bool,
     /// A track sets off the events named after it (`<track>:event1`), besides those it names: `hiddenevents` of the
-    /// original.
+    /// original, which a `config` in the scenery may change as well.
     pub events_by_track_name: bool,
     /// Moves the launchers which go off at a time of the day, for a scenery started at another hour.
     pub minutes_later: i32,
@@ -74,7 +74,10 @@ pub struct Linker {
     events: Vec<(Location, Event)>,
     /// The next event of the same name, and whether there is one before.
     chain: Vec<(Option<EventId>, bool)>,
-    last_of_name: HashMap<Name, EventId>,
+    /// The first events of repeated names, which leave the running to the others.
+    leads: HashSet<EventId>,
+    /// The first event of each name and the last one so far.
+    ends_of_name: HashMap<Name, (EventId, EventId)>,
     track_events: Vec<(Location, TrackEvents)>,
     track_names: HashMap<Name, TrackId>,
     wire_names: HashMap<Name, rsz_core::WireId>,
@@ -190,7 +193,22 @@ impl Linker {
                     self.put_inside(&entry.at, inner, id);
                 }
             }
+            Item::Config(words) => self.configure(words),
             _ => {}
+        }
+    }
+
+    /// Takes over the settings of a scenery which are about events.
+    fn configure(&mut self, words: &[String]) {
+        let mut words = words.iter();
+        while let Some(word) = words.next() {
+            if word.eq_ignore_ascii_case("joinduplicatedevents") {
+                let value = words.next().map(String::as_str);
+                self.options.join_repeated_names = matches!(value, Some("true" | "yes" | "1"));
+            } else if word.eq_ignore_ascii_case("hiddenevents") {
+                let value = words.next().and_then(|value| value.parse::<i32>().ok());
+                self.options.events_by_track_name = value.unwrap_or_default() & 1 == 1;
+            }
         }
     }
 
@@ -238,18 +256,22 @@ impl Linker {
 
     fn add_event(&mut self, at: &Location, event: &Event) {
         let id = EventId(self.events.len() as u32);
-        match self.last_of_name.get_mut(&event.name) {
+        match self.ends_of_name.get_mut(&event.name) {
             Some(_) if keeps_first_only(&event.name) => return,
-            Some(last) => {
+            Some((first, last)) => {
                 self.chain[last.index()].0 = Some(id);
                 *last = id;
                 self.chain.push((None, true));
-                if !self.options.join_repeated_names {
+                // whether the first one runs is decided anew with each event which follows it
+                if self.options.join_repeated_names {
+                    self.leads.remove(first);
+                } else {
+                    self.leads.insert(*first);
                     self.fault(at, Subject::Event(event.name.clone()), Problem::RepeatedName);
                 }
             }
             None => {
-                self.last_of_name.insert(event.name.clone(), id);
+                self.ends_of_name.insert(event.name.clone(), (id, id));
                 self.program.event_names.insert(event.name.clone(), id);
                 self.chain.push((None, false));
             }

@@ -68,8 +68,7 @@ impl Linker {
         self.program.events.reserve(events.len());
         for (index, (at, event)) in events.iter().enumerate() {
             let (next, follows) = self.chain[index];
-            // a repeated name has events after its first one, or before the others
-            let leads = !self.options.join_repeated_names && next.is_some() && !follows;
+            let leads = self.leads.contains(&EventId(index as u32));
             let mut draft = Draft {
                 at,
                 event,

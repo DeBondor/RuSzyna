@@ -61,6 +61,46 @@ fn the_first_event_of_a_repeated_name_leaves_the_running_to_the_others() {
 }
 
 #[test]
+fn a_scenery_may_ask_to_join_the_events_of_one_name() {
+    let event = "event a updatevalues 0 c x * * endevent ";
+    let joins = "config fieldofview 45 JoinDuplicatedEvents yes endconfig ";
+    let stops = "config joinduplicatedevents no endconfig ";
+    let look = |text: &str| {
+        let program = link(&(cell("c") + text));
+        (runs(&program, "a"), program.faults().len())
+    };
+    assert_eq!(look(&format!("{joins}{event}{event}")), (vec![true, true], 0));
+    // only from there on, and the last one which came to the others decides about the first
+    assert_eq!(
+        look(&format!("{event}{event}{joins}{event}")),
+        (vec![true, true, true], 1)
+    );
+    assert_eq!(
+        look(&format!("{joins}{event}{event}{stops}{event}")),
+        (vec![false, true, true], 1)
+    );
+    assert_eq!(look(&format!("{event}{joins}{event}")), (vec![true, true], 0));
+    // the original knows only these words for a yes
+    for (word, faults) in [("true", 0), ("1", 0), ("Yes", 1), ("", 1)] {
+        let text = format!("config joinduplicatedevents {word} endconfig {event}{event}");
+        assert_eq!(look(&text).1, faults, "{word}");
+    }
+}
+
+#[test]
+fn a_scenery_may_ask_not_to_take_events_by_the_names_of_tracks() {
+    let text = cell("c") + &track("t", "") + "event t:event1 updatevalues 0 c x * * endevent ";
+    let events = |text: &str| {
+        let program = link(text);
+        program.tracks[0].driven[1].len()
+    };
+    assert_eq!(events(&text), 1);
+    // wherever it is written, for the tracks look for their events at the end
+    assert_eq!(events(&(text.clone() + "config hiddenevents 0 endconfig")), 0);
+    assert_eq!(events(&(text + "config hiddenevents 0 hiddenevents 1 endconfig")), 1);
+}
+
+#[test]
 fn a_multiple_which_leads_its_name_runs_with_its_comparison_off() {
     let text = cell("c")
         + "event other updatevalues 0 c x * * endevent
