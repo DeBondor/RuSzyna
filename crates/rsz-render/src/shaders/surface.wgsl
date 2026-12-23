@@ -42,15 +42,15 @@ struct Material {
 @group(0) @binding(13) var<storage, read> order: array<u32>;
 @group(0) @binding(8) var<storage, read> bones: array<vec4f>;
 
-@group(1) @binding(0) var<uniform> material: Material;
-@group(1) @binding(1) var diffuse_map: texture_2d<f32>;
-@group(1) @binding(2) var normal_map: texture_2d<f32>;
-@group(1) @binding(3) var gloss_map: texture_2d<f32>;
-@group(1) @binding(4) var detail_map: texture_2d<f32>;
-@group(1) @binding(5) var extra_map: texture_2d<f32>;
-@group(1) @binding(6) var mask_map: texture_2d<f32>;
-@group(1) @binding(7) var diffuse_sampler: sampler;
-@group(1) @binding(8) var other_sampler: sampler;
+@group(3) @binding(0) var<uniform> material: Material;
+@group(3) @binding(1) var diffuse_map: texture_2d<f32>;
+@group(3) @binding(2) var normal_map: texture_2d<f32>;
+@group(3) @binding(3) var gloss_map: texture_2d<f32>;
+@group(3) @binding(4) var detail_map: texture_2d<f32>;
+@group(3) @binding(5) var extra_map: texture_2d<f32>;
+@group(3) @binding(6) var mask_map: texture_2d<f32>;
+@group(3) @binding(7) var diffuse_sampler: sampler;
+@group(3) @binding(8) var other_sampler: sampler;
 
 struct Corner {
     @location(0) position: vec3f,
@@ -168,7 +168,7 @@ struct Pass {
     clip: mat4x4f,
 }
 
-@group(3) @binding(0) var<uniform> pass_view: Pass;
+@group(2) @binding(0) var<uniform> pass_view: Pass;
 
 struct Cast {
     @builtin(position) clip: vec4f,

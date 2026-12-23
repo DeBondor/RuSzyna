@@ -6,7 +6,12 @@
 /// The text of a file in `src/shaders`, by its name without the ending.
 macro_rules! wgsl {
     ($file:literal) => {
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/shaders/", $file, ".wgsl"))
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/shaders/",
+            $file,
+            ".wgsl"
+        ))
     };
 }
 pub(crate) use wgsl;

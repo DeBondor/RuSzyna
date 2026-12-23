@@ -52,7 +52,8 @@ The documentation of the crate begins with a whole example which runs.
   of quality.
 
 - **Times.** `Renderer::measure(true)` puts the clock of the card around every pass; `Renderer::times` gives the milliseconds some
-  frames later, by the names of the passes. Nothing waits for them, and it costs nothing while it is off.
+  frames later, by the names of the passes. Nothing waits for them, and it costs nothing while it is off. While it is on, a frame takes
+  0.3 to 0.8 ms longer, because passes overlap less. An effect with `Needs::times` gets the time of the whole frame, which is cheaper.
 
 The shaders are in `src/shaders`; the tests check them with naga, also without a card.
 
@@ -64,7 +65,7 @@ the same name in `src/shaders`; its pictures are checked in a test file of the s
 | | Folder `src/`, `src/shaders/` | What is to come (what is there) | In `Settings` and `Frame` | Tests |
 | --- | --- | --- | --- | --- |
 | A | `picture` | ambient occlusion, reflections, motion blur, occlusion culling | `picture` | `tests/picture.rs` |
-| B | `upscaling`, and `src/upscale.rs`, `src/gpu.rs` | FSR, dynamic resolution, DLSS as a feature of the crate (plain scale, temporal) | `upscaling` | `tests/upscaling.rs` |
+| B | `upscaling`, and `src/upscale.rs`, `src/gpu.rs`, `Cargo.toml` | FSR, dynamic resolution, DLSS as a feature of the crate (plain scale, temporal) | `upscaling` | `tests/upscaling.rs` |
 | C | `sky_volume` | clouds and fog in depth, shafts of light (beams of headlights, flat clouds, plain fog) | `sky_volume` | `tests/sky_volume.rs` |
 | D | `particles` | smoke, steam, dust, sparks, rain which collides (plain rain and snow) | `particles` | `tests/particles.rs` |
 | E | `nature`, and `src/terrain.rs`, `src/mesh.rs`, `src/material.rs` | grass, terrain of heights, trees which sway, blending of tracks | `nature` | `tests/nature.rs` |
@@ -83,13 +84,13 @@ particles, windscreen, upscaling; one whose `on` says no is not visited at all.
 | Settings change | `needs`, `set` | makes and throws away pipelines and pictures |
 | What is seen is collected | `views` | asks for lists of what casts shadows into maps of its own |
 | Buffers are sent | `prepare` | all lists; nothing of this frame is drawn yet. Uploads, simulations |
-| Map of the sky (every 8th frame) | | the pictures of the effects in group 2 |
-| Maps of the shadows | `cast` (in each pass) | group 3 with the view of the map |
+| Map of the sky (every 8th frame) | | the pictures of the effects in the group `EFFECTS` |
+| Maps of the shadows | `cast` (in each pass) | the group `VIEW` with the view of the map |
 | Early depth, if somebody needs it | `depth` (in the pass) | |
 | | `before_opaque` | the shadows; the early depth with its pyramid. Compute passes for the opaque things |
-| Opaque things, then the sky | `opaque` (in the pass) | group 2 with `scene_depth` (if it is early), `scene_pyramid`, `scene_copy` of the last frame |
+| Opaque things, then the sky | `opaque` (in the pass) | the group `EFFECTS` with `scene_depth` (if it is early), `scene_pyramid`, `scene_copy` of the last frame |
 | Copies of the depth and the picture, pyramid | `after_opaque` | depth, normals, movement and the picture with one sample a pixel, to read |
-| Wires and transparent things | `over_opaque` (before them), `transparent` (after them), both in the pass | group 2 with everything of this frame |
+| Wires and transparent things | `over_opaque` (before them), `transparent` (after them), both in the pass | the group `EFFECTS` with everything of this frame |
 | One sample a pixel | `before_upscaler` | all pictures; `Steps` to draw on the picture or to make the next one |
 | Upscaler | `Upscaling::upscale` | |
 | Size of the output | `after_upscaler` | the same, the picture being larger |
@@ -107,7 +108,7 @@ clouds, with `Lit` the lights and `shade` as well, so grass, terrain or smoke ar
 there is a function in a file of the effect, called behind a switch. A switch is a constant of the pipeline: what is off is not in
 the program of the card.
 
-| Switch | Function | File | Slots of group 2 |
+| Switch | Function | File | Slots of the group `EFFECTS` |
 | --- | --- | --- | --- |
 | `OCCLUSION`, `REFLECTIONS` | `scene_occlusion`, `scene_reflection` | `picture/surface.wgsl` | uniform 0, `occlusion_map`, `reflection_map` |
 | `AIR`, `CLOUD_SHADE`, `CLOUDS` | `volume_fog`, `volume_cloud_shade`, `volume_clouds` | `sky_volume/volume.wgsl` | uniform 1, `air_map`, `cloud_shade_map`, `cloud_map` |
@@ -118,10 +119,12 @@ the program of the card.
 
 Now each gives what is seen without it. The fog function serves transparent things too. A buffer of zeros must mean "nothing": it is
 what the shaders see while an effect is not on. An effect declares its own uniform buffer in its file:
-`@group(2) @binding(3) var<uniform> ground_data: GroundData;`.
+`@group(1) @binding(3) var<uniform> ground_data: GroundData;`.
 
-Groups of every program of the scene: 0 the frame, 1 its own (the material for models), 2 the effects, 3 the view of a pass. The
-fragment stage reads 5 + 6 + 15 = 26 textures, 7 samplers, 9 uniform and 2 storage buffers, the vertex stage 5 storage buffers of
+Groups of every program of the scene (`src/layouts.rs`): 0 `FRAME`, 1 `EFFECTS`, 2 `VIEW` (of a map of shadows, or the place of a
+section), 3 `OWN` (the material for models). They go from the one which changes the least to the one which changes the most: `wgpu`
+binds all groups after a changed one again, and with the material before the effects a frame took up to 4 % longer. The fragment
+stage reads 5 + 15 + 6 = 26 textures, 7 samplers, 9 uniform and 2 storage buffers, the vertex stage 5 storage buffers of
 the 8 every card has; a test counts them. More than 16 textures are not promised by WebGPU, though every card for DirectX 12, Vulkan
 on a computer or Metal takes them. A card which does not (`Gpu::takes_effects`) gets the files of `shaders/nothing`, whose
 functions must have the same heads as the real ones: a test compares them. `GpuOptions::modest` makes any card such a one.

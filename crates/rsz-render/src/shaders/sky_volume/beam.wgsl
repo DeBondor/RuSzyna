@@ -2,7 +2,7 @@
 // The beams of headlights seen in the fog and the rain: light scattered once towards the camera, added up along the ray of each
 // pixel inside of the cone.
 
-@group(1) @binding(0) var depth_map: texture_depth_2d;
+@group(3) @binding(0) var depth_map: texture_depth_2d;
 
 struct BeamWhole {
     @builtin(position) clip: vec4f,

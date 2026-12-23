@@ -5,7 +5,7 @@ use crate::gpu::Gpu;
 use crate::layouts::{EXACT, picture_entry};
 use crate::pipelines::{Surfaces, module, whole};
 use crate::shaders;
-use crate::targets::{ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, depth_attachment, colour_attachment};
+use crate::targets::{ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, colour_attachment, depth_attachment};
 
 #[derive(Debug)]
 pub(crate) struct Resolve {

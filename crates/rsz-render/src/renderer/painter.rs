@@ -3,10 +3,11 @@
 
 use crate::batches::{Batch, Way};
 use crate::collect::Collector;
+use crate::layouts::{OWN, VIEW};
 use crate::pipelines::Pipelines;
 use crate::resources::Resources;
 
-/// Bytes between the views of two passes in group 3.
+/// Bytes between two views or places in the group [`VIEW`].
 pub(crate) const PASS: usize = 256;
 
 /// Everything it takes to draw the things of a frame.
@@ -18,12 +19,12 @@ pub(crate) struct Painter<'a> {
     pub lists: &'a Collector,
     /// Corners and indices of a person.
     pub body: &'a [wgpu::Buffer; 2],
-    /// Group 3 with all views and places of the frame, [`PASS`] bytes from one to the next.
+    /// The group [`VIEW`] with all views and places of the frame, [`PASS`] bytes from one to the next.
     pub passes: &'a wgpu::BindGroup,
 }
 
 impl<'a> Painter<'a> {
-    /// Draws batches with a pipeline for each way. Group 0, 2 and, if the pipelines want it, 3 are bound already.
+    /// Draws batches with a pipeline for each way. All groups the pipelines want but the material are bound already.
     pub fn batches(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -45,7 +46,7 @@ impl<'a> Painter<'a> {
                     continue;
                 };
                 last_material = Some(batch.material);
-                pass.set_bind_group(1, group, &[]);
+                pass.set_bind_group(OWN, group, &[]);
             }
             if last_model != Some(batch.model) {
                 let buffers = if batch.way == Way::Person {
@@ -67,12 +68,13 @@ impl<'a> Painter<'a> {
         }
     }
 
-    /// Binds the view or the place of the given number to group 3.
+    /// Binds the view or the place of the given number.
     pub fn view(&self, pass: &mut wgpu::RenderPass<'_>, number: u32) {
-        pass.set_bind_group(3, self.passes, &[number * PASS as u32]);
+        pass.set_bind_group(VIEW, self.passes, &[number * PASS as u32]);
     }
 
-    /// Draws what casts shadows into the map of the given number. Groups 0 and 2 are bound already.
+    /// Draws what casts shadows into the map of the given number. The groups of the frame and
+    /// the effects are bound already.
     pub fn casters(&self, pass: &mut wgpu::RenderPass<'_>, view: usize) {
         self.view(pass, view as u32);
         if let Some(batches) = self.lists.casters.get(view) {

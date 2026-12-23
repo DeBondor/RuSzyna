@@ -21,7 +21,7 @@ use super::canvases::Canvases;
 pub(super) struct Wires {
     pub buffer: wgpu::Buffer,
     pub count: u32,
-    /// Number of the place of the section in group 3.
+    /// Number of the place of the section in the group `VIEW`.
     pub place: u32,
 }
 
@@ -42,7 +42,7 @@ pub(super) struct Recorder<'r, 'a> {
     pub resolve: Option<&'r Resolve>,
 }
 
-/// What group 2 holds.
+/// What the group `EFFECTS` holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Bound {
     /// The buffers of the effects: while their pictures are made.
@@ -62,11 +62,7 @@ struct Within<'r> {
 }
 
 impl Within<'_> {
-    fn visit(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        place: impl Fn(&dyn Effect, &mut wgpu::RenderPass<'_>),
-    ) {
+    fn visit(&self, pass: &mut wgpu::RenderPass<'_>, place: impl Fn(&dyn Effect, &mut wgpu::RenderPass<'_>)) {
         for (effect, _) in self.effects.each().zip(self.on).filter(|(_, on)| **on) {
             let mark = self.timers.start_within(pass, effect.name());
             place(effect, pass);
@@ -111,7 +107,7 @@ impl<'a> Recorder<'_, 'a> {
         }
     }
 
-    /// Asks the effects for group 2.
+    /// Asks the effects what is in their group.
     fn bind(&mut self, bound: Bound) {
         let mut slots = Slots::default();
         for (effect, _) in self.effects.each().zip(&self.on).filter(|(_, on)| **on) {
@@ -283,11 +279,8 @@ impl<'a> Recorder<'_, 'a> {
     fn pyramid(&mut self) {
         if self.needs.pyramid {
             let mark = self.timers.start(&mut self.encoder, "pyramid");
-            self.kept.make_pyramid(
-                self.scene.gpu(),
-                &mut self.encoder,
-                &self.canvases.one.depth,
-            );
+            self.kept
+                .make_pyramid(self.scene.gpu(), &mut self.encoder, &self.canvases.one.depth);
             self.timers.stop(&mut self.encoder, mark);
         }
     }

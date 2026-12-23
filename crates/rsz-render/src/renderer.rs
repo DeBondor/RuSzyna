@@ -33,7 +33,7 @@ use crate::sky::bodies::Bodies;
 use crate::sky::light::{SkyLight, fixed_exposure};
 use crate::skyview::{MAP_LEVELS, SkyPictures};
 use crate::targets::{ShadowTexture, shadow_texture};
-use crate::timers::{Timers, Times};
+use crate::timers::{Detail, Timers, Times};
 use crate::uniforms::{self, FrameData};
 use crate::upscale::Upscaler;
 
@@ -169,7 +169,7 @@ impl Renderer {
             })
         };
         let mut timers = Timers::default();
-        timers.switch(gpu, needs.times);
+        timers.switch(gpu, detail(false, &needs));
         Self {
             pipelines: Pipelines::new(gpu, &layouts, shape),
             resolve: resolve_for(gpu, shape),
@@ -200,14 +200,8 @@ impl Renderer {
             clusters: Clusters::default(),
             buffers: Buffers::new(gpu),
             body: [
-                of_body(
-                    bytemuck::cast_slice(&body.vertices),
-                    wgpu::BufferUsages::VERTEX,
-                ),
-                of_body(
-                    bytemuck::cast_slice(&body.indices),
-                    wgpu::BufferUsages::INDEX,
-                ),
+                of_body(bytemuck::cast_slice(&body.vertices), wgpu::BufferUsages::VERTEX),
+                of_body(bytemuck::cast_slice(&body.indices), wgpu::BufferUsages::INDEX),
             ],
             past: None,
             cloud_drift: DVec3::ZERO,
@@ -242,8 +236,7 @@ impl Renderer {
                 anew,
             });
         }
-        self.timers
-            .switch(&self.gpu, self.measuring || self.needs.times);
+        self.timers.switch(&self.gpu, detail(self.measuring, &self.needs));
         self.settings = settings;
     }
 
@@ -257,7 +250,7 @@ impl Renderer {
     /// Measures from now on how long the card works on each pass, or stops it. Returns whether the card can. It costs a little.
     pub fn measure(&mut self, on: bool) -> bool {
         self.measuring = on;
-        self.timers.switch(&self.gpu, on || self.needs.times)
+        self.timers.switch(&self.gpu, detail(on, &self.needs)) && on
     }
 
     /// The times of the last frame which are known: they come some frames later.
@@ -379,8 +372,7 @@ impl Renderer {
         let bodies = frame.sky.bodies();
         let clear = self.keeper.update(&frame.sky, &bodies, look.cut);
         let light = SkyLight::new(&clear, &bodies, frame.sky.overcast);
-        self.sky
-            .update(&gpu, &clear, &light, self.keeper.generation());
+        self.sky.update(&gpu, &clear, &light, self.keeper.generation());
         let share = |value: f32| {
             if value.is_finite() {
                 value.clamp(0.0, 1.0)
@@ -438,6 +430,7 @@ impl Renderer {
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+        let whole = self.timers.start_frame(&mut encoder);
         let stale = std::mem::take(&mut self.resources.textures.stale);
         for canvas in stale {
             if let Some(texture) = self.resources.textures.canvas_of(canvas) {
@@ -501,7 +494,7 @@ impl Renderer {
         recorder.finish(target, exposure, settings.bloom);
         recorder.interface(&mut self.painter, target);
         let mut encoder = recorder.encoder;
-        self.timers.end(&mut encoder);
+        self.timers.stop(&mut encoder, whole);
         gpu.queue.submit([encoder.finish()]);
         self.timers.sent();
         let mut counts = self.collector.counts;
@@ -652,6 +645,16 @@ fn shape_of(gpu: &Gpu, settings: &Settings, needs: &Needs) -> Shape {
         split: needs.split(),
         early_depth: needs.early_depth,
         switches: needs.switches,
+    }
+}
+
+fn detail(measuring: bool, needs: &Needs) -> Detail {
+    if measuring {
+        Detail::Passes
+    } else if needs.times {
+        Detail::Frame
+    } else {
+        Detail::Nothing
     }
 }
 

@@ -68,5 +68,8 @@ fn drops_stand_on_the_glass_only_when_it_rains() {
         let [r, g, b] = wet.pixel(index % 128, index / 128);
         r > g + 30 && r > b + 30
     });
-    assert!(reds.count() > 128 * 128 / 2, "most of what is behind is still seen");
+    assert!(
+        reds.count() > 128 * 128 / 2,
+        "most of what is behind is still seen"
+    );
 }

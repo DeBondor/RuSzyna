@@ -9,7 +9,7 @@ use std::marker::PhantomData;
 
 use crate::effects::{Effect, Look, Setup, Steps, Work};
 use crate::gpu::Gpu;
-use crate::layouts::{Layouts, picture_entry};
+use crate::layouts::{Layouts, OWN, picture_entry};
 use crate::lights::LampData;
 use crate::pipelines::{ADDED, module, whole};
 use crate::settings::{Quality, Settings};
@@ -116,17 +116,14 @@ impl Beams {
 
     fn draw(&self, work: &mut Work<'_, '_>, picture: &wgpu::TextureView) {
         let scene = work.scene;
-        let depth = scene
-            .gpu()
-            .device
-            .create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("depth"),
-                layout: &self.layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&work.layers.depth),
-                }],
-            });
+        let depth = scene.gpu().device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("depth"),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&work.layers.depth),
+            }],
+        });
         let mut pass = work.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("beams"),
             color_attachments: &[kept_attachment(picture)],
@@ -134,7 +131,7 @@ impl Beams {
         });
         pass.set_pipeline(&self.pipeline);
         scene.bind(&mut pass);
-        pass.set_bind_group(1, &depth, &[]);
+        pass.set_bind_group(OWN, &depth, &[]);
         pass.draw(0..3, 0..1);
     }
 }

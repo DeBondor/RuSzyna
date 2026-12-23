@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The groups of bindings the programs of the scene share.
 //!
-//! Every program of the scene has the same groups: 0 the frame, 1 what is its own (the material for models), 2 the effects,
-//! 3 the view of a pass, read from a moving offset. So the groups 0 and 2 stay bound through a whole pass.
+//! Every program of the scene has the same groups: [`FRAME`], [`EFFECTS`], [`VIEW`], [`OWN`]. They go from the one which changes the
+//! least to the one which changes the most, for when a group changes, wgpu binds all groups after it again: with the material
+//! before the effects a frame of many materials took 4 % longer.
 
 use crate::effects::slots;
 use crate::gpu::Gpu;
+
+/// The number of the group with the frame, the lamps, the sky and the maps of the shadows. It stays bound through a whole pass.
+pub(crate) const FRAME: u32 = 0;
+/// The number of the group with what the effects give, see [`slots`]. It stays bound through a whole pass.
+pub(crate) const EFFECTS: u32 = 1;
+/// The number of the group read from a moving offset: the view of a shadow map, the place of a section.
+pub(crate) const VIEW: u32 = 2;
+/// The number of the group which is a program's own: the material for models.
+pub(crate) const OWN: u32 = 3;
 
 pub(crate) fn picture_entry(
     binding: u32,
@@ -51,13 +61,13 @@ pub(crate) fn uniform_entry(binding: u32, moving: bool) -> wgpu::BindGroupLayout
 /// The groups all programs of the scene share.
 #[derive(Debug)]
 pub(crate) struct Layouts {
-    /// Group 0: the frame, the lamps, the sky, the maps of the shadows.
+    /// Of the group [`FRAME`].
     pub frame: wgpu::BindGroupLayout,
-    /// Group 1 of models: their material.
+    /// Of the group [`OWN`] of models.
     pub material: wgpu::BindGroupLayout,
-    /// Group 2: see [`slots`]. Without any binding for cards which take too few textures.
+    /// Of the group [`EFFECTS`]. Without any binding for cards which take too few textures.
     pub effects: wgpu::BindGroupLayout,
-    /// Group 3: a buffer read from a moving offset: the view of a shadow map, the place of a section.
+    /// Of the group [`VIEW`].
     pub pass: wgpu::BindGroupLayout,
 }
 
@@ -122,8 +132,7 @@ impl Layouts {
         }
     }
 
-    /// The layout of a program of the scene with a group of its own in the place 1, if it has one, and that of the pass in the
-    /// place 3, if it asks for it.
+    /// The layout of a program of the scene with the group [`OWN`], if it has one, and with the group [`VIEW`], if it asks for it.
     pub fn scene(
         &self,
         gpu: &Gpu,
@@ -133,14 +142,18 @@ impl Layouts {
     ) -> wgpu::PipelineLayout {
         let groups = [
             Some(&self.frame),
-            own,
             Some(&self.effects),
             pass.then_some(&self.pass),
+            own,
         ];
+        let used = groups
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0, |last| last + 1);
         gpu.device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
-                bind_group_layouts: if pass { &groups } else { &groups[..3] },
+                bind_group_layouts: &groups[..used],
                 immediate_size: 0,
             })
     }
@@ -186,7 +199,9 @@ mod tests {
                 })
             };
             let [textures, samplers, uniforms, storages] = sum(&[&frame, &material, &effects, &pass]);
-            println!("{stage:?}: {textures} textures, {samplers} samplers, {uniforms} uniform and {storages} storage buffers");
+            println!(
+                "{stage:?}: {textures} textures, {samplers} samplers, {uniforms} uniform and {storages} storage buffers"
+            );
             assert!(samplers <= limits.max_samplers_per_shader_stage);
             assert!(uniforms <= limits.max_uniform_buffers_per_shader_stage);
             assert!(storages <= limits.max_storage_buffers_per_shader_stage);

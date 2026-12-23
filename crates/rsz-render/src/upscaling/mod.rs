@@ -86,7 +86,12 @@ impl Upscaling {
     }
 
     /// Makes the picture of the size of the output.
-    pub fn upscale(&mut self, work: &mut Work<'_, '_>, colour: &wgpu::TextureView, output: &wgpu::TextureView) {
+    pub fn upscale(
+        &mut self,
+        work: &mut Work<'_, '_>,
+        colour: &wgpu::TextureView,
+        output: &wgpu::TextureView,
+    ) {
         let Some(upscaler) = &mut self.upscaler else {
             return;
         };

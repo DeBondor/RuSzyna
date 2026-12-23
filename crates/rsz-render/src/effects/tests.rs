@@ -87,18 +87,8 @@ impl Effect for Probe {
     fn set(&mut self, setup: &Setup<'_>) {
         self.note("set");
         if self.works {
-            self.own_view = Some(picture(
-                &setup.gpu.device,
-                "probe",
-                (VIEW, VIEW),
-                DEPTH,
-                1,
-            ));
-            *self
-                .seen
-                .own_view
-                .lock()
-                .expect("nobody has failed with it") = self.own_view.clone();
+            self.own_view = Some(picture(&setup.gpu.device, "probe", (VIEW, VIEW), DEPTH, 1));
+            *self.seen.own_view.lock().expect("nobody has failed with it") = self.own_view.clone();
             self.buffers = (0..6)
                 .map(|_| uniform_buffer::<[Mat4; 16]>(setup.gpu, "probe"))
                 .collect();
@@ -253,7 +243,12 @@ fn shoot(stage: &mut Stage, frames: usize) -> Image {
         thing(2, red, at(0.0, 0.0, 12.0)),
         thing(3, glass, at(1.0, 0.0, 8.0)),
     ];
-    let lamp = Lamp::headlight(DVec3::new(-6.0, 1.0, 2.0), Vec3::new(0.3, 0.0, 1.0), Vec3::ONE, 1.0);
+    let lamp = Lamp::headlight(
+        DVec3::new(-6.0, 1.0, 2.0),
+        Vec3::new(0.3, 0.0, 1.0),
+        Vec3::ONE,
+        1.0,
+    );
     let wires = [crate::frame::Wire {
         from: DVec3::new(-9.0, 2.0, 11.0),
         to: DVec3::new(9.0, 3.0, 11.0),
@@ -365,7 +360,7 @@ fn a_card_with_few_textures_draws_the_same() {
     for needs in [Needs::default(), EVERYTHING] {
         let (probe, _) = Probe::new(needs, true);
         let mut stage = stage(&modest, settings(AntiAliasing::Samples(4)), Some(probe));
-        assert_eq!(stage.renderer.measure(true), false);
+        assert!(!stage.renderer.measure(true), "it was not asked for a clock");
         let picture = shoot(&mut stage, 2);
         assert!(plain.difference(&picture) <= 1, "{}", plain.difference(&picture));
     }
@@ -380,7 +375,8 @@ fn numbers(stage: &Stage, view: &wgpu::TextureView, channels: u32) -> Vec<f32> {
 
 fn halves(stage: &Stage, view: &wgpu::TextureView) -> Vec<Vec3> {
     let bytes = stage.layer(view, 8);
-    let half = |texel: &[u8; 8], at: usize| common::half_float(u16::from_le_bytes([texel[at], texel[at + 1]]));
+    let half =
+        |texel: &[u8; 8], at: usize| common::half_float(u16::from_le_bytes([texel[at], texel[at + 1]]));
     let texels = bytes.as_chunks::<8>().0;
     texels
         .iter()
@@ -404,14 +400,21 @@ fn everything_promised_is_there_in_every_kind_of_anti_aliasing() {
         let camera = north().checked();
         let pixel = |x: usize, y: usize| y * width + x;
         let plate = pixel(width / 2 + 4, height / 2);
-        assert!((camera.near / depth[plate] - 12.0).abs() < 0.1, "{kind:?} {}", depth[plate]);
+        assert!(
+            (camera.near / depth[plate] - 12.0).abs() < 0.1,
+            "{kind:?} {}",
+            depth[plate]
+        );
         assert_eq!(depth[pixel(3, 3)], 0.0, "{kind:?}: the sky is infinitely far");
         let wires = depth
             .iter()
             .zip(&after)
             .filter(|(before, after)| after > before)
             .count();
-        assert!((20..600).contains(&wires), "{kind:?}: {wires} pixels of the wire come later");
+        assert!(
+            (20..600).contains(&wires),
+            "{kind:?}: {wires} pixels of the wire come later"
+        );
 
         let normals = halves(&stage, pictures.normal.expect(there));
         let towards = normals[plate] * 2.0 - 1.0;
@@ -419,15 +422,25 @@ fn everything_promised_is_there_in_every_kind_of_anti_aliasing() {
         let up = normals[pixel(width / 2, height - 3)] * 2.0 - 1.0;
         assert!(up.y > 0.9, "{kind:?} {up}");
         let albedo = stage.layer(pictures.albedo.expect(there), 4);
-        assert!(albedo[plate * 4] > 2 * albedo[plate * 4 + 1], "{kind:?}: it is red");
+        assert!(
+            albedo[plate * 4] > 2 * albedo[plate * 4 + 1],
+            "{kind:?}: it is red"
+        );
 
         // the glass stands before the left half of the plate, but not in the copy
         let behind_glass = pixel(width / 2 - 7, height / 2);
         let copy = halves(&stage, pictures.before_transparent.expect(there))[behind_glass];
         let whole = halves(&stage, pictures.colour)[behind_glass];
-        assert!(copy.x > 2.0 * copy.z && whole.z > 1.5 * copy.z, "{kind:?} {copy} {whole}");
+        assert!(
+            copy.x > 2.0 * copy.z && whole.z > 1.5 * copy.z,
+            "{kind:?} {copy} {whole}"
+        );
         assert_eq!(
-            pictures.before_transparent.expect(there).texture().mip_level_count(),
+            pictures
+                .before_transparent
+                .expect(there)
+                .texture()
+                .mip_level_count(),
             8
         );
 
@@ -464,6 +477,74 @@ fn an_effect_can_draw_shadows_of_its_own() {
 }
 
 #[test]
+fn each_time_is_of_its_own_frame() {
+    let Some(gpu) = gpu(false) else { return };
+    let mut stage = stage(&gpu, settings(AntiAliasing::None), None);
+    if !stage.renderer.measure(true) {
+        println!("SKIPPED, the card has no clock");
+        return;
+    }
+    // one frame in four has an interface, the last pass of all: its time is written only then. A time taken from another frame would
+    // be some pauses old
+    let mut overlay = crate::Overlay::default();
+    overlay.rect(
+        crate::overlay::Rect::new(0.0, 0.0, 9.0, 9.0),
+        0.0,
+        glam::Vec4::ONE,
+    );
+    let pause = std::time::Duration::from_millis(40);
+    let mut seen = [0; 2];
+    for number in 0..16 {
+        std::thread::sleep(pause);
+        stage.draw(&Frame {
+            camera: north(),
+            sky: noon(),
+            overlay: (number % 4 == 0).then_some(&overlay),
+            ..Frame::default()
+        });
+        gpu.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("the card goes on");
+        // what came back is of a frame shortly before this one
+        if let Some(times) = stage.renderer.times() {
+            let interface = times.passes.iter().any(|pass| pass.name == "interface");
+            assert_eq!(interface, times.frame % 4 == 1, "{times:?}");
+            assert!(times.whole < 2.0 * pause.as_secs_f32() * 1000.0, "{times:?}");
+            seen[usize::from(interface)] += 1;
+        }
+    }
+    assert!(seen[0] > 5 && seen[1] > 1, "{seen:?}");
+}
+
+#[test]
+fn an_effect_can_have_the_time_of_the_frame_alone() {
+    let Some(gpu) = gpu(false) else { return };
+    let times = Needs {
+        times: true,
+        ..Needs::default()
+    };
+    let (probe, _) = Probe::new(times, false);
+    let mut stage = stage(&gpu, settings(AntiAliasing::None), Some(probe));
+    let known = |stage: &mut Stage| {
+        shoot(stage, 3);
+        shoot(stage, 3);
+        stage.renderer.times().cloned()
+    };
+    let Some(whole) = known(&mut stage) else {
+        println!("SKIPPED, the card has no clock");
+        return;
+    };
+    assert!(whole.whole > 0.0 && whole.passes.is_empty(), "{whole:?}");
+    assert!(stage.renderer.measure(true));
+    let passes = known(&mut stage).expect("the clock is there");
+    assert!(passes.passes.len() > 3, "{passes:?}");
+    // the effect needs it still
+    assert!(!stage.renderer.measure(false));
+    let whole = known(&mut stage).expect("the clock is there");
+    assert!(whole.whole > 0.0 && whole.passes.is_empty(), "{whole:?}");
+}
+
+#[test]
 fn the_passes_are_timed() {
     let Some(gpu) = gpu(false) else { return };
     let (probe, _) = Probe::new(EVERYTHING, true);
@@ -480,7 +561,15 @@ fn the_passes_are_timed() {
     println!("{times:#?}");
     assert!(times.frame > 3 && times.whole > 0.0 && times.whole < 1000.0);
     // the card works on several passes at a time, and a time goes to the one which ends last: some of the smallest get none
-    for name in ["shadows", "early depth", "pyramid", "opaque", "transparent", "resolve", "tone"] {
+    for name in [
+        "shadows",
+        "early depth",
+        "pyramid",
+        "opaque",
+        "transparent",
+        "resolve",
+        "tone",
+    ] {
         assert!(times.passes.iter().any(|pass| pass.name == name), "{name}");
     }
     let sum: f32 = times

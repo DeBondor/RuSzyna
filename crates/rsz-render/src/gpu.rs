@@ -135,7 +135,7 @@ impl Gpu {
             ..least
         };
         let features = if options.modest {
-            wanted & adapter.features() - CLOCK
+            wanted & (adapter.features() - CLOCK)
         } else {
             wanted & adapter.features()
         };

@@ -19,7 +19,7 @@ use crate::gpu::Gpu;
 use crate::ground::Ground;
 use crate::kept::Kept;
 use crate::lamps::Lamps;
-use crate::layouts::Layouts;
+use crate::layouts::{EFFECTS, FRAME, Layouts};
 use crate::lights::{GlowData, LampData};
 use crate::nature::Nature;
 use crate::particles::Particles;
@@ -58,7 +58,7 @@ pub(crate) struct Needs {
     pub copy: bool,
     /// The same with smaller and softer levels.
     pub copy_levels: bool,
-    /// The times of the passes.
+    /// How long the card works on a frame: [`Times::whole`](crate::Times::whole).
     pub times: bool,
     /// Functions in the programs of the scene.
     pub switches: Switches,
@@ -152,9 +152,9 @@ pub(crate) struct Scene<'a> {
     /// Views asked for in [`Effect::views`] begin with this number.
     #[allow(dead_code, reason = "for the shadows of all lamps, which are to come")]
     pub first_view: usize,
-    /// Group 0. Until the maps of the shadows are drawn it holds nothing in their place.
+    /// The group [`FRAME`]. Until the maps of the shadows are drawn it holds nothing in their place.
     pub group: wgpu::BindGroup,
-    /// Group 2. Outside of the passes of the scene, and in those of the shadows and the early depth, it holds the buffers of the
+    /// The group [`EFFECTS`]. Outside of the passes of the scene, and in those of the shadows and the early depth, it holds the buffers of the
     /// effects but not their pictures, which may just be drawn.
     pub effects: wgpu::BindGroup,
 }
@@ -165,10 +165,10 @@ impl<'a> Scene<'a> {
         self.look.gpu
     }
 
-    /// Binds the groups 0 and 2 for a program with the base `Air` or `Lit`.
+    /// Binds the groups [`FRAME`] and [`EFFECTS`] for a program with the base `Air` or `Lit`.
     pub fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {
-        pass.set_bind_group(0, &self.group, &[]);
-        pass.set_bind_group(2, &self.effects, &[]);
+        pass.set_bind_group(FRAME, &self.group, &[]);
+        pass.set_bind_group(EFFECTS, &self.effects, &[]);
     }
 
     /// The lamps lit, in the order of the shaders: first those with beams, then the strongest.
@@ -295,7 +295,8 @@ pub(crate) trait Effect: std::fmt::Debug + Send {
     /// shadows are not there yet.
     fn prepare(&mut self, work: &mut Work<'_, '_>) {}
 
-    /// In the pass of a map of the shadows of the sun or a lamp: `view` is its number. Group 3 is bound to its view.
+    /// In the pass of a map of the shadows of the sun or a lamp: `view` is its number. The group
+    /// [`VIEW`](crate::layouts::VIEW) is bound to its view.
     fn cast(&self, scene: &Scene<'_>, view: usize, pass: &mut wgpu::RenderPass<'_>) {}
 
     /// In the pass of the early depth.
@@ -309,7 +310,8 @@ pub(crate) trait Effect: std::fmt::Debug + Send {
     /// Zeros in the buffer of an effect mean that it does nothing, and there are zeros when it is not on.
     fn bind<'a>(&'a self, slots: &mut Slots<'a>) {}
 
-    /// In the pass of the opaque things, after the models and before the sky. The groups 0 and 2 are bound and must stay.
+    /// In the pass of the opaque things, after the models and before the sky. The groups [`FRAME`] and
+    /// [`EFFECTS`] are bound and must stay.
     fn opaque(&self, scene: &Scene<'_>, pass: &mut wgpu::RenderPass<'_>) {}
 
     /// Between the opaque and the transparent things, if somebody asked for [`Needs::between`] or for something made there. The

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Group 2 of all programs of the scene: what the effects give to the surfaces, the sky, the wires and everything else.
+//! The group [`EFFECTS`](crate::layouts::EFFECTS) of all programs of the scene: what the effects give to the surfaces, the sky, the
+//! wires and everything else.
 //!
 //! The layout is fixed. An effect fills its places in [`Effect::bind`](super::Effect::bind); in the others are a buffer of zeros and
 //! pictures of one texel of zeros. The declarations are in `shaders/effects.wgsl`, and a test compares both.
@@ -310,12 +311,10 @@ fn make(
                 }),
         );
         let pictures = slots.pictures.iter().zip(&rest.pictures).zip(FIRST as u32..);
-        entries.extend(
-            pictures.map(|((given, nothing), binding)| wgpu::BindGroupEntry {
-                binding,
-                resource: wgpu::BindingResource::TextureView(given.unwrap_or(nothing)),
-            }),
-        );
+        entries.extend(pictures.map(|((given, nothing), binding)| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(given.unwrap_or(nothing)),
+        }));
         entries.extend(
             rest.samplers
                 .iter()
@@ -346,13 +345,11 @@ mod tests {
             .global_variables
             .iter()
             .filter_map(|(_, variable)| {
-                let binding = variable.binding.filter(|binding| binding.group == 2)?;
+                let binding = variable
+                    .binding
+                    .filter(|binding| binding.group == crate::layouts::EFFECTS)?;
                 let kind = match module.types[variable.ty].inner {
-                    TypeInner::Image {
-                        dim,
-                        arrayed,
-                        class,
-                    } => match (dim, arrayed, class) {
+                    TypeInner::Image { dim, arrayed, class } => match (dim, arrayed, class) {
                         (ImageDimension::D2, false, ImageClass::Depth { .. }) => Some(Kind::Depth),
                         (ImageDimension::D2, true, ImageClass::Depth { .. }) => Some(Kind::DepthLayers),
                         (ImageDimension::D2, false, _) => Some(Kind::Flat),

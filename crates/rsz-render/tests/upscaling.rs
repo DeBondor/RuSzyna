@@ -47,10 +47,7 @@ fn a_smaller_scene_fills_the_same_picture() {
             let (drawn, small) = sizes(anti_aliasing, scale).expect("there is a card");
             assert_eq!(
                 drawn,
-                (
-                    (160.0 * scale).round() as u32,
-                    (90.0 * scale).round() as u32
-                )
+                ((160.0 * scale).round() as u32, (90.0 * scale).round() as u32)
             );
             let count = |picture: &Picture, is: fn([i32; 3]) -> bool| {
                 let pixels = (0..90).flat_map(|y| (0..160).map(move |x| (x, y)));
@@ -59,7 +56,10 @@ fn a_smaller_scene_fills_the_same_picture() {
             for is in [is_red, is_green] {
                 let (a, b) = (count(&whole, is), count(&small, is));
                 // the edges are softer, so some of the pixels on them don't count
-                assert!(a > 500.0 && (b / a - 1.0).abs() < 0.2, "{anti_aliasing:?} {scale}: {a} {b}");
+                assert!(
+                    a > 500.0 && (b / a - 1.0).abs() < 0.2,
+                    "{anti_aliasing:?} {scale}: {a} {b}"
+                );
             }
         }
     }

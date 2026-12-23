@@ -10,9 +10,9 @@ use std::marker::PhantomData;
 use glam::Vec3;
 
 use crate::effects::Effect;
+use crate::settings::Quality;
 #[cfg(test)]
 use crate::shaders::Program;
-use crate::settings::Quality;
 
 /// How much is worked out from the picture.
 #[derive(Clone, Debug, PartialEq)]

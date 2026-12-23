@@ -155,7 +155,7 @@ pub struct Resources {
     frame: u64,
 }
 
-/// The bindings of a material: group 1 of the models.
+/// The bindings of a material.
 pub(crate) fn material_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
     let picture = |binding| wgpu::BindGroupLayoutEntry {
         binding,

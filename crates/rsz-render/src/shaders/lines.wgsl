@@ -7,7 +7,7 @@ struct Section {
     offset: vec4f,
 }
 
-@group(3) @binding(0) var<uniform> section: Section;
+@group(2) @binding(0) var<uniform> section: Section;
 
 struct Wire {
     @location(0) from_thickness: vec4f,

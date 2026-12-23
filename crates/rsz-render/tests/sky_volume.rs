@@ -19,7 +19,12 @@ fn the_beam_of_a_headlight_is_seen_in_the_fog() {
             },
         )?;
         // it stands on the left and shines past the camera
-        let lamp = Lamp::headlight(DVec3::new(8.0, 0.0, 14.0), Vec3::new(-1.0, 0.0, -0.15), Vec3::ONE, 2.0);
+        let lamp = Lamp::headlight(
+            DVec3::new(8.0, 0.0, 14.0),
+            Vec3::new(-1.0, 0.0, -0.15),
+            Vec3::ONE,
+            2.0,
+        );
         let picture = stage.shoot(&Frame {
             camera: north(),
             sky: night(),

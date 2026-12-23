@@ -130,7 +130,7 @@ pub(super) fn collect(
     collector.lamps = lamps;
 }
 
-/// The buffers of groups 0 and 3.
+/// The buffers of the groups `FRAME` and `VIEW`.
 #[derive(Debug)]
 pub(super) struct Buffers {
     pub frame: Growing,
@@ -221,7 +221,7 @@ impl Buffers {
         wires
     }
 
-    /// Group 3.
+    /// The group `VIEW`.
     pub fn pass_group(&self, gpu: &Gpu, layout: &wgpu::BindGroupLayout) -> wgpu::BindGroup {
         gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pass"),

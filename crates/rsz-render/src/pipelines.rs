@@ -183,7 +183,10 @@ impl<'a> Kind<'a> {
     }
 }
 
-pub(crate) fn per_vertex(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<wgpu::VertexBufferLayout<'_>> {
+pub(crate) fn per_vertex(
+    stride: usize,
+    attributes: &[wgpu::VertexAttribute],
+) -> Option<wgpu::VertexBufferLayout<'_>> {
     Some(wgpu::VertexBufferLayout {
         array_stride: stride as u64,
         step_mode: wgpu::VertexStepMode::Vertex,
@@ -191,7 +194,10 @@ pub(crate) fn per_vertex(stride: usize, attributes: &[wgpu::VertexAttribute]) ->
     })
 }
 
-pub(crate) fn per_instance(stride: usize, attributes: &[wgpu::VertexAttribute]) -> Option<wgpu::VertexBufferLayout<'_>> {
+pub(crate) fn per_instance(
+    stride: usize,
+    attributes: &[wgpu::VertexAttribute],
+) -> Option<wgpu::VertexBufferLayout<'_>> {
     Some(wgpu::VertexBufferLayout {
         array_stride: stride as u64,
         step_mode: wgpu::VertexStepMode::Instance,
