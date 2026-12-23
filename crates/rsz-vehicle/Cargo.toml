@@ -15,6 +15,7 @@ rsz-core.workspace = true
 rsz-dynamics.workspace = true
 rsz-model.workspace = true
 rsz-physics.workspace = true
+rsz-protection.workspace = true
 rsz-scenery.workspace = true
 rsz-text.workspace = true
 rsz-track.workspace = true

@@ -11,6 +11,7 @@ use rsz_physics::VehicleInput;
 use rsz_physics::offtrack::ground::MeshGround;
 use rsz_physics::types::LampSet;
 use rsz_track::Follower;
+use rsz_track::wayside::{Antennas, Radio};
 use serde::{Deserialize, Serialize};
 
 use super::crew::Crew;
@@ -128,6 +129,14 @@ pub struct WorldState {
     pub riders: u32,
     /// It is part of the simulation. One which came into a portal is taken away at the end of the frame.
     pub enabled: bool,
+    /// It is off the road and waits for its turn at a spawn point ([`super::VehicleWorld::wait_off_road`]): not to be drawn or heard.
+    pub waiting: bool,
+    /// The antennas of its train protection.
+    pub(super) antennas: Antennas,
+    /// How far its axles have gone and the antennas haven't yet \[m\], positive to its front.
+    pub(super) unread: f64,
+    /// When the radio block centre sends its next message.
+    pub(super) radio: Radio,
     /// What it runs over switches with, one axle this way and one the other.
     pub(super) forks: Forks,
     /// The parts which the physics has no state for.

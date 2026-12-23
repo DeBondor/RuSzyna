@@ -8,6 +8,7 @@ use rsz_core::glam::DVec3;
 use rsz_physics::rig::wagon;
 use rsz_physics::{FrameTime, VehicleState};
 use rsz_text::Diagnostics;
+use rsz_track::wayside::TrackPoints;
 use rsz_track::{Network, Wires};
 use rsz_vehicle_def::VehicleDef;
 use rsz_vehicle_def::fiz::{Couplings, FizDef};
@@ -23,6 +24,7 @@ pub(crate) struct Scene {
     pub wires: Wires,
     pub weather: WeatherAround,
     pub observers: Vec<DVec3>,
+    pub points: TrackPoints,
     /// The steps of a frame.
     pub steps: u32,
 }
@@ -59,6 +61,7 @@ impl Scene {
             network,
             weather: WeatherAround::default(),
             observers: Vec::new(),
+            points: TrackPoints::default(),
             steps: 2,
         }
     }
@@ -126,6 +129,7 @@ impl Scene {
         let mut around = Surroundings {
             weather: self.weather,
             observers: &self.observers,
+            points: Some(&self.points),
             ..Surroundings::of(&mut self.network, &mut self.wires)
         };
         self.world.step(&mut around, FrameTime::of_steps(self.steps))

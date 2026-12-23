@@ -4,8 +4,8 @@ Vehicles in the world: a physics vehicle (`rsz-physics`) on its two axles on the
 other vehicles, in a train, with a load, a destination, lamps and all that moves on its model. Ported from `vehicle/DynObj.h`,
 `vehicle/dynamic/` and the small modules of `vehicle/` they use of MaSzyna, with the order of a frame and the numbers kept.
 
-The crate opens no window, plays nothing, runs no events and reads no files: a frame gives a `Report` with all that came of it,
-as plain data, and the caller carries it out.
+The crate opens no window, plays nothing and runs no events: a frame gives a `Report` with all that came of it, as plain data, and
+the caller carries it out. The only file it reads and writes is that of the odometers, when it is asked to.
 
 - `world::VehicleWorld` has all vehicles of a simulation. An id is never given twice.
 - `world::placing` puts trainsets and single vehicles of a scenery on the tracks, with the settings the scenery writes after the
@@ -85,9 +85,9 @@ the program down or hang it: that is tested with states spoilt at random.
 - The exchange of loads counts the whole time of a frame, not only its last step.
 - A train which goes without its forces keeps the speed it has when it gets them again.
 - `show_train` puts the vehicles of a replica at the distance of coupled buffers: the play of the couplers isn't sent.
-- A frame moves a vehicle by 300 m at most. A speed which is no number moves it by nothing; the original hung on such.
+- A frame moves a vehicle by 300 m at most, and a speed which is no number moves it by nothing: a spoilt state would otherwise lay
+  tracks for the one who ran off the rails without end.
 - Vehicles with the same name are all kept; `find` gives the first.
-- The odometers are written by who owns the file: `odometer::Store` reads and writes a text in the format of the original.
 
 ## Tests
 

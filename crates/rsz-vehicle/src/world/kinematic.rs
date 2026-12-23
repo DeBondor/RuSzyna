@@ -224,7 +224,9 @@ impl VehicleWorld {
     /// How a vehicle goes in this step.
     pub(super) fn pace(&self, vehicle: &WorldVehicle) -> Pace {
         let kinematics = &vehicle.state.kinematics;
-        if vehicle.is_replica() {
+        if vehicle.state.waiting {
+            Pace::Idle
+        } else if vehicle.is_replica() {
             Pace::Shown
         } else if kinematics.ticked == self.ticks && self.ticks > 0 {
             Pace::Tick

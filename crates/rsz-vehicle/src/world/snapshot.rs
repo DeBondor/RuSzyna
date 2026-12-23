@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
-use rsz_core::VehicleId;
+use rsz_core::{End, VehicleId};
 use rsz_physics::{FleetSnapshot, Placement};
+use rsz_track::wayside::RoutePlace;
 use rsz_track::{Follower, Network};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -83,6 +84,12 @@ fn is_on_tracks(axle: &Follower, network: &Network) -> bool {
     })
 }
 
+/// Whether an antenna is where one can be.
+fn is_known(place: &RoutePlace, network: &Network) -> bool {
+    let paths = network.track(place.track).map_or(0, |track| track.paths.len());
+    usize::from(place.path.unwrap_or(0)) < paths && place.distance.is_finite()
+}
+
 impl VehicleWorld {
     /// The state of every vehicle. To be taken between two frames. What is to be reported yet isn't in it.
     pub fn snapshot(&self) -> WorldSnapshot {
@@ -119,7 +126,10 @@ impl VehicleWorld {
                 vehicles.push(None);
                 continue;
             };
-            if !state.axles.iter().all(|axle| is_on_tracks(axle, network)) {
+            let antennas = End::BOTH.into_iter().filter_map(|cab| state.antennas.place(cab));
+            if !state.axles.iter().all(|axle| is_on_tracks(axle, network))
+                || !antennas.into_iter().all(|place| is_known(&place, network))
+            {
                 return Err(RestoreError::NoTrack(identity.name.clone()));
             }
             let id = VehicleId::from(index);

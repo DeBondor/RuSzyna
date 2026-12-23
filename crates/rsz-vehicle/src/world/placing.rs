@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use rsz_brakes::HandlePosition;
 use rsz_core::{End, Rng, TrackId, VehicleId};
 use rsz_dynamics::coupler::CouplerType;
 use rsz_physics::cab::state::Odometer;
@@ -164,8 +165,8 @@ pub struct PlacedTrain {
 /// Where a road vehicle keeps to on a road \[m\], to the left of the middle.
 fn lane_offset(track: &Track, width: f64, driving: bool) -> f64 {
     let road = f64::from(track.width);
-    if road < 3.5 {
-        // a narrow one: in the middle, standing or not
+    if road < 3.5 || track.lane {
+        // a narrow one, or a lane gone along one way only: in the middle, standing or not
         0.0
     } else if driving {
         // up to 8 m in the middle of the lane, on wider ones 1.5 m off the middle of the road
@@ -257,6 +258,15 @@ impl VehicleWorld {
             .clone()
             .unwrap_or_else(|| odometer::starting_state(&Store::default(), &placing.name, None));
         self.order(id, VehicleCommand::SetOdometer(Box::new(odometer)));
+        // the driver's valve feeds the train where somebody sits at it; the physics has cut it off everywhere
+        if ready
+            && seat.cab() != 0
+            && let Some(body) = self.fleet.vehicle(id)
+        {
+            let running = body.state.air.brakes.handle.position(HandlePosition::Running);
+            let position = running.floor();
+            self.order(id, VehicleCommand::BrakeLevelSet { position });
+        }
         let kept_braked = ready
             && placing.velocity < 1.0
             && seat != Seat::Nobody
@@ -315,6 +325,10 @@ impl VehicleWorld {
             crew: None,
             riders: 0,
             enabled: true,
+            waiting: false,
+            antennas: Default::default(),
+            unread: 0.0,
+            radio: Default::default(),
             forks: Forks::default(),
             contacts: vec![Contact::default(); moves.pantographs.len()],
             moves,
@@ -381,6 +395,10 @@ impl VehicleWorld {
         let state = &mut vehicle.state;
         state.placed = state.placed.wrapping_add(1);
         state.travelled = 0.0;
+        if std::mem::take(&mut state.waiting) {
+            state.enabled = true;
+        }
+        state.antennas.lift();
         let mut effects = Vec::new();
         if let Some(old) = state.registered.take() {
             network.remove_vehicle(old, id);
@@ -757,7 +775,7 @@ impl VehicleWorld {
     pub(super) fn erase_disabled(&mut self, network: &mut Network) {
         let gone: Vec<VehicleId> = self
             .vehicles()
-            .filter(|vehicle| !vehicle.state.enabled)
+            .filter(|vehicle| !vehicle.state.enabled && !vehicle.state.waiting)
             .map(|vehicle| vehicle.id)
             .collect();
         for id in gone {

@@ -52,6 +52,7 @@ impl Layout {
     pub fn item(&mut self, item: Item) {
         self.entries.push(Entry {
             at: Location::new("layout.scm", self.entries.len() as u32 + 1),
+            from: Default::default(),
             template: None,
             group: None,
             item,

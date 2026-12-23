@@ -186,6 +186,11 @@ impl VehicleWorld {
             shade: state.shade,
             forks: state.forks.clone(),
             enabled: state.enabled,
+            waiting: state.waiting,
+            // they went along here too, and the clock of the other machine isn't this one's
+            antennas: state.antennas.clone(),
+            unread: state.unread,
+            radio: Default::default(),
             joints: state.joints.clone(),
             section_lights: state.section_lights.clone(),
             contacts: state.contacts.clone(),

@@ -7,9 +7,11 @@ mod kinematic;
 mod network;
 mod placing;
 mod queries;
+mod road_traffic;
 mod snapshot;
 mod step;
 mod trains;
+mod wayside;
 mod wires;
 
 use super::testing::*;

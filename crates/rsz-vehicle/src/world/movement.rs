@@ -94,6 +94,7 @@ impl VehicleWorld {
         let state = &mut vehicle.state;
         state.active_axle = active;
         state.travelled += distance;
+        state.unread += distance;
         let first_effect = effects.len();
         let crew = state.crew.as_ref();
         let mut wish = |_: &Network, crossing: TrackId| crew.and_then(|crew| crew.way_over(crossing));

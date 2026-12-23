@@ -271,6 +271,7 @@ impl VehicleWorld {
     /// The vehicle whose middle is nearest to a point, within a reach \[m\].
     pub fn nearest_vehicle(&self, point: DVec3, reach: f64) -> Option<VehicleId> {
         self.vehicles()
+            .filter(|vehicle| !vehicle.state.waiting)
             .map(|vehicle| (vehicle.state.frame.position.distance_squared(point), vehicle.id))
             .filter(|(distance, _)| *distance < reach * reach)
             .min_by(|one, other| one.0.total_cmp(&other.0))
@@ -281,6 +282,7 @@ impl VehicleWorld {
     /// takes the first one within 5 m.
     pub fn nearest_end(&self, point: DVec3, reach: f64) -> Option<(VehicleId, End)> {
         self.vehicles()
+            .filter(|vehicle| !vehicle.state.waiting)
             .flat_map(|vehicle| {
                 End::BOTH.map(|end| (vehicle.end(end).distance_squared(point), vehicle.id, end))
             })

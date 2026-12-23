@@ -6,6 +6,7 @@ use rsz_core::MemCellId;
 use rsz_core::glam::{DVec2, DVec3};
 use rsz_dynamics::weather::{Railhead, WireIce};
 use rsz_physics::offtrack::ground::Triangle;
+use rsz_track::wayside::{NoSigns, Signs, TrackPoints};
 use rsz_track::{Network, Snowfall, Wire, Wires};
 
 /// The weather, as far as the vehicles feel it.
@@ -87,6 +88,10 @@ pub struct Surroundings<'a> {
     pub sway: &'a dyn Fn(&Wire, f64) -> DVec3,
     /// The two values of a memory cell, for the tracks whose friction one sets.
     pub cells: &'a dyn Fn(MemCellId) -> Option<[f64; 2]>,
+    /// The points of the train protection beside the line. None: the vehicles read nothing.
+    pub points: Option<&'a TrackPoints>,
+    /// The signs and the signals of the scenery, as the track side of the ETCS reads them.
+    pub signs: &'a dyn Signs,
     /// Where somebody watches or plays: what is near isn't simplified.
     pub observers: &'a [DVec3],
 }
@@ -101,6 +106,8 @@ impl<'a> Surroundings<'a> {
             terrain: &NoTerrain,
             sway: &rsz_track::still,
             cells: &|_| None,
+            points: None,
+            signs: &NoSigns,
             observers: &[],
         }
     }

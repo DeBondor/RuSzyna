@@ -424,6 +424,7 @@ impl VehicleWorld {
             return;
         };
         let (moved, doors) = (std::mem::take(&mut replica.moved), replica.doors);
+        self.read_points(id, around);
         self.clatter(id, moved, around.network);
         self.turn_wheels(id, total);
         self.run_collectors(id, around, total);

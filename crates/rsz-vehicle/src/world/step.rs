@@ -320,6 +320,7 @@ impl VehicleWorld {
             self.report.effects = effects;
             place = distance != 0.0 || self.vehicle(id).is_some_and(|vehicle| vehicle.state.on_ground);
         }
+        self.read_points(id, around);
         if self.vehicle(id).is_none_or(|vehicle| !vehicle.state.enabled) {
             return false;
         }
@@ -359,6 +360,7 @@ impl VehicleWorld {
             self.let_ground_go(id);
             self.move_vehicle(id, distance, around.network);
         }
+        self.read_points(id, around);
         if self.vehicle(id).is_none_or(|vehicle| !vehicle.state.enabled) {
             // it left the tracks, and is taken away at the end
             return;

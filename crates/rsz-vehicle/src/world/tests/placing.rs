@@ -242,19 +242,36 @@ fn vehicles_put_into_each_other_are_moved_apart() {
 
 #[test]
 fn a_vehicle_with_a_driver_stands_braked_and_a_dead_one_has_nobody() {
+    use rsz_vehicle_def::fiz::{HandleKind, LocalBrakeKind};
+
     let mut scene = Scene::line(500.0);
-    let braked = scene.put_with("engine", "line", 200.0, |placing| {
-        placing.velocity = 0.1;
-        placing.seat = Seat::HeadCab;
-        placing.stock = stock_with(|fiz| fiz.brakes.local = rsz_vehicle_def::fiz::LocalBrakeKind::Pneumatic);
-    });
-    assert!(scene.state(braked).air.brakes.levers.independent > 0.9);
-    let dead = scene.put_with("dead", "line", 100.0, |placing| {
-        placing.velocity = 0.1;
-        placing.seat = Seat::HeadCab;
-        placing.parameters = "BD".into();
-    });
-    let _ = dead;
+    let mut put = |name: &str, offset: f64, seat: Seat, velocity: f64, parameters: &str| {
+        scene.put_with(name, "line", offset, |placing| {
+            (placing.velocity, placing.seat) = (velocity, seat);
+            placing.parameters = parameters.into();
+            placing.stock = stock_with(|fiz| {
+                fiz.brakes.local = LocalBrakeKind::Pneumatic;
+                fiz.brakes.handle = HandleKind::FV4a;
+                fiz.brakes.handle_positions = 6;
+            });
+        })
+    };
+    let manned = put("engine", 400.0, Seat::HeadCab, 0.1, "");
+    let running = put("running", 300.0, Seat::RearCab, 20.0, "");
+    let second = put("second", 200.0, Seat::Nobody, 0.1, "");
+    let dead = put("dead", 100.0, Seat::HeadCab, 0.1, "H");
+    let levers = |id| {
+        let levers = &scene.state(id).air.brakes.levers;
+        (levers.handle, levers.handle_smooth, levers.independent > 0.9)
+    };
+    // the driver's valve at the running position, held by the brake of the engine while it waits
+    assert_eq!(levers(manned), (0, 0.0, true));
+    assert_eq!(levers(running), (0, 0.0, false));
+    // cut off with nobody at it
+    assert_eq!(levers(second), (-2, -2.0, false));
+    assert_eq!(levers(dead), (-2, -2.0, false));
+    assert!(scene.world.has_driver(manned) && scene.world.has_driver(running));
+    assert!(!scene.world.has_driver(second) && !scene.world.has_driver(dead));
 }
 
 #[test]
