@@ -1,0 +1,25 @@
+[package]
+name = "rsz-record"
+description = "The black box, the driving log with its score, and the rules of test runs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+rsz-text.workspace = true
+# the causes of a derailment, their codes and how the test mode tells of them
+rsz-dynamics.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# the case files look for lines of the log by regular expressions
+regex = "1"
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
