@@ -137,7 +137,6 @@ RSZ_MODEL_REFERENCE=.../model.exe cargo test -p rsz-model --test eu07m -- --incl
 | 4000 files with bytes changed or cut off | 1067 can still be read, and both sides agree on every one of them |
 | clips and skins at 24 times each | 403,200 numbers of moved vertices, the largest difference is 3.3e-6 |
 
-
 ## Missing
 
 - What acts by what is read: drawing bent meshes and the vertices of lamps (`Rigged::light_vertices`), and the behaviour of the
