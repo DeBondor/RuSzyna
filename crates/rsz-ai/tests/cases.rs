@@ -199,11 +199,7 @@ fn read(path: PathBuf) -> String {
 /// Drives a case. Whether it passed, and what to tell of it.
 fn judge(folder: &Path, name: &str) -> (bool, String) {
     let beside = |file: &str| read(folder.join(file));
-    let mut json = beside(&format!("{name}.json"));
-    if let Some((old, new)) = std::env::var("RSZ_REPLACE").ok().as_deref().and_then(|v| v.split_once("=>")) {
-        json = json.replace(old, new);
-    }
-    let mut case = match Case::parse(&json) {
+    let mut case = match Case::parse(&beside(&format!("{name}.json"))) {
         Ok(case) => case,
         Err(fault) => return (false, format!("{name}: {fault}")),
     };

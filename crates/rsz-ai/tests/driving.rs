@@ -116,7 +116,7 @@ fn report(what: &str, session: &Session<'_>, id: VehicleId, drive: &Drive) {
         .iter()
         .map(|(id, _)| session.state(*id).body.mass.total)
         .sum();
-    println!("{what}: {} vehicles, {:.0} t", train.len(), mass / 1000.0);
+    println!("{what}: {} vehicles, {:.0} t; {:.0} s, {:.1?} of it the drivers", train.len(), mass / 1000.0, session.now, session.thinking);
     println!(
         "    moved after {:.1?} s, 20 km/h after {:.1?} s, at most {:.1} km/h and {:.1} over the limit, {:.2} bar, {:.0} m",
         drive.moved, drive.under_way, drive.fastest, drive.over_limit, drive.brakes, drive.way

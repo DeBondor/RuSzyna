@@ -168,6 +168,8 @@ impl<'f> Session<'f> {
             ..Default::default()
         };
         let mut vehicles = VehicleWorld::new(&network, physics, Default::default(), seed);
+        // the threads of the program are shared with whatever else keeps the machine busy
+        vehicles.set_threads(Some(1));
         let mut types: BTreeMap<(String, String), Option<Arc<Stock>>> = BTreeMap::new();
         let mut find = |vehicle: &rsz_scenery::Vehicle| {
             let folder = format!("dynamic/{}/", vehicle.folder.trim_end_matches('/'));
@@ -363,11 +365,14 @@ impl<'f> Session<'f> {
     /// A frame of the simulation, in the order of the game.
     pub fn frame(&mut self) {
         self.now += FRAME;
+        let t0 = Instant::now();
         self.run_events();
+        let t1 = Instant::now();
         let frame = FrameTime::of_steps(2);
         self.wires.update(FRAME, &mut Vec::new());
         self.vehicles
             .begin(&mut Surroundings::of(&mut self.network, &mut self.wires), frame);
+        let t2 = Instant::now();
         for id in self.vehicles.ids() {
             let Some(time) = self.vehicles.prepare(id, &self.network, frame) else {
                 continue;
@@ -383,10 +388,15 @@ impl<'f> Session<'f> {
                 self.longest = (took, id, self.now);
             }
         }
+        let t3 = Instant::now();
         let report = self
             .vehicles
             .finish(&mut Surroundings::of(&mut self.network, &mut self.wires), frame);
         self.launched.extend(report.effects);
+        let t4 = Instant::now();
+        if (self.now * 50.0).round() as i64 % 2500 == 0 {
+            eprintln!("{:.0}: events {:?} begin {:?} prepare {:?} finish {:?}", self.now, t1 - t0, t2 - t1, t3 - t2, t4 - t3);
+        }
         for happened in report.events {
             if let Event::Derailed { .. } | Event::CouplerBroke { .. } | Event::Crushed { .. } =
                 happened.event
@@ -451,26 +461,4 @@ pub fn tell(session: &Session<'_>, id: VehicleId) {
         own.body.forces.braking,
         hints.join(" "),
     );
-    if std::env::var_os("RSZ_AIR").is_some() {
-        for (id, _) in session.vehicles.train(id, rsz_core::End::Front, rsz_vehicle_def::fiz::Couplings::COUPLER) {
-            use rsz_brakes::Distributor as _;
-            let own = session.state(id);
-            let distributor = &own.air.brakes.distributor;
-            println!(
-                "        {}: pipe={:.2} control={:.2} auxiliary={:.2} cylinder={:.2} {:?} {:?} main={} F={:.0} fb={:.0} cab={} lb={}",
-                session.name(id),
-                own.air.brake_pipe.pressure,
-                distributor.control_pressure(),
-                distributor.base().auxiliary_pressure(),
-                own.air.brakes.cylinder_pressure,
-                distributor.base().status,
-                own.air.brakes.delay_setting,
-                own.controllers.main,
-                own.traction.force,
-                own.body.forces.braking,
-                own.cab.active,
-                own.traction.main.line_breaker.closed,
-            );
-        }
-    }
 }
