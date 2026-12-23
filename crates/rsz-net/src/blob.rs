@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn large_things_come_whole_and_in_their_order() {
-        let state: Vec<u8> = (0..100_000_u32).map(|i| (i * i >> 9) as u8).collect();
+        let state: Vec<u8> = (0..100_000_u32).map(|i| (i.wrapping_mul(i) >> 9) as u8).collect();
         let left = BlobKind::TrainLeft {
             vehicles: List::first(vec![VehicleId(4)]),
             at: 5.0,

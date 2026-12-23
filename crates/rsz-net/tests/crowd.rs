@@ -172,6 +172,11 @@ fn crowd(spacing: f64, seconds: u32) -> Measured {
             });
         }
     }
+    for _ in 0..500 {
+        act(&mut play, &mut rng, step, &started);
+        play.step();
+        step += 1;
+    }
     let traffic = |play: &Play| -> Vec<(usize, usize)> { (0..PLAYERS).map(|index| play.net.traffic(index)).collect() };
     let packets = |play: &Play| -> Vec<(usize, usize)> { (0..PLAYERS).map(|index| play.net.packets(index)).collect() };
     let (bytes, count) = (traffic(&play), packets(&play));
@@ -221,7 +226,8 @@ fn crowd(spacing: f64, seconds: u32) -> Measured {
     assert!(walkers < 1.5, "{walkers}");
     // in the end all of them have the same
     play.net.host.set_clock(1.0, true, None);
-    play.run(3.0);
+    // what was lost is told again after a second or so, and may be lost once more
+    play.run(12.0);
     let last = play.host.weather.as_ref().unwrap().step() + 300;
     let state = |game: &mut Game| {
         let weather = game.weather.as_mut().unwrap();
@@ -237,8 +243,8 @@ fn crowd(spacing: f64, seconds: u32) -> Measured {
         let game = &mut play.games[index];
         assert_eq!(state(game), right);
         assert_eq!(game.switches, play.host.switches);
-        assert_eq!(game.notes, play.host.notes);
-        assert_eq!(game.shown.clone().into_iter().collect::<Vec<_>>(), newest);
+        assert!(game.notes == play.host.notes, "{index}");
+        assert!(game.shown.clone().into_iter().eq(newest.iter().cloned()), "{index}");
     }
     // nobody was taken for silent
     let falters = play

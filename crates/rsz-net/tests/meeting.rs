@@ -203,6 +203,7 @@ fn a_hit_out_of_the_blue_is_none() {
     assert!(verdicts(&play, two).is_empty());
     // near enough, but nobody goes at 300 m/s here; and the game of the host has the last word
     play.host.vehicles.values_mut().for_each(|vehicle| vehicle.0 = 60.0);
+    play.set_speed(Some(one), 0, 0.0);
     play.run(1.0);
     assert!(play.session(one).report_contact(hit(0, 3)));
     for _ in 0..100 {

@@ -174,9 +174,9 @@ pub struct WeatherKeeper {
 }
 
 impl WeatherKeeper {
-    /// A state is kept so often, steps, and so many of them: a command may be 20 s late.
+    /// A state is kept so often, steps, and so many of them.
     const MARK_EVERY: u64 = 100;
-    const MOST_MARKS: usize = 20;
+    const MOST_MARKS: usize = 40;
     /// More steps at once than this aren't done one by one.
     const MOST_STEPS: u64 = 60_000;
     const MOST_COMMANDS: usize = 1024;
@@ -307,6 +307,23 @@ impl WeatherKeeper {
         }
     }
 
+    /// The older the marks are, the further apart they may be: those of the last seconds are close to each other, and there is one
+    /// of ten minutes ago too, for whoever has just come and gets the commands of these minutes one after another.
+    fn thin_out_marks(&mut self) {
+        let step = |mark: Option<&WeatherState>| mark.map_or(0, |mark| mark.step);
+        if self.step - step(self.marks.front()) > Self::MOST_STEPS {
+            self.marks.pop_front();
+        }
+        if self.marks.len() <= Self::MOST_MARKS {
+            return;
+        }
+        let needless = (1..self.marks.len() - 1).find(|place| {
+            let (before, after) = (step(self.marks.get(place - 1)), step(self.marks.get(place + 1)));
+            4 * (after - before) <= self.step - after
+        });
+        self.marks.remove(needless.unwrap_or(0));
+    }
+
     /// Does the steps up to `step`. It never goes back.
     pub fn advance_to(&mut self, step: u64) {
         let steps = step.saturating_sub(self.step);
@@ -322,9 +339,7 @@ impl WeatherKeeper {
             self.carry_out_due();
             if self.step.is_multiple_of(Self::MARK_EVERY) {
                 self.marks.push_back(self.state());
-                if self.marks.len() > Self::MOST_MARKS {
-                    self.marks.pop_front();
-                }
+                self.thin_out_marks();
                 let needless = self.marks.front().map_or(0, |oldest| oldest.commands);
                 self.commands.retain(|(number, ..)| *number > needless);
             }
@@ -426,19 +441,26 @@ mod tests {
     #[test]
     fn what_is_too_late_is_noticed() {
         let mut keeper = WeatherKeeper::new(world(), 0);
-        keeper.advance_to(10_000);
-        assert!(keeper.is_in_step());
-        keeper.take(told(1, 100, Command::Overcast(1.5)));
-        assert!(!keeper.is_in_step());
         let mut host = WeatherKeeper::new(world(), 0);
+        // minutes late is not too late
+        keeper.advance_to(50_000);
+        keeper.take(told(1, 100, Command::Overcast(1.5)));
         host.take(told(1, 100, Command::Overcast(1.5)));
-        host.advance_to(9_000);
+        host.advance_to(50_000);
+        assert!(keeper.is_in_step() && keeper.marks.len() <= WeatherKeeper::MOST_MARKS);
+        assert_eq!(keeper.state(), host.state());
+        // a quarter of an hour is
+        keeper.advance_to(100_000);
+        keeper.take(told(2, 9_000, Command::Overcast(0.2)));
+        assert!(!keeper.is_in_step());
+        host.take(told(2, 50_000, Command::Overcast(0.2)));
+        host.advance_to(99_000);
         keeper.take(WeatherNews::State(host.state()));
-        host.advance_to(10_000);
+        host.advance_to(100_000);
         assert!(keeper.is_in_step());
         assert_eq!(keeper.state(), host.state());
         // one which has never come
-        keeper.take(told(3, 10_100, Command::Overcast(0.5)));
+        keeper.take(told(4, 100_100, Command::Overcast(0.5)));
         assert!(!keeper.is_in_step());
         // a clock which leaps by years costs no years
         keeper.advance_to(u64::MAX / 2);

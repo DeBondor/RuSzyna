@@ -22,6 +22,7 @@ struct Ear {
     sound: Vec<f32>,
     missing: usize,
     ends: usize,
+    log: String,
 }
 
 impl Ear {
@@ -32,6 +33,7 @@ impl Ear {
             sound: Vec::new(),
             missing: 0,
             ends: 0,
+            log: String::new(),
         }
     }
 
@@ -43,14 +45,18 @@ impl Ear {
         let speaker = play.player(from);
         loop {
             let frame = match self.buffer.next(speaker, now) {
-                Playback::Wait => return,
+                Playback::Wait => {
+                    if self.buffer.speakers().count() > 0 { self.log.push('w'); }
+                    return;
+                }
                 Playback::End => {
                     self.ends += 1;
                     return;
                 }
-                Playback::Frame(voice) => Some(voice),
+                Playback::Frame(voice) => { self.log.push('F'); Some(voice) }
                 Playback::Missing => {
                     self.missing += 1;
+                    self.log.push('M');
                     None
                 }
             };
@@ -181,6 +187,7 @@ fn a_voice_reaches_those_who_should_hear_it() {
         let ears = speak(&mut play, way, 3);
         for (ear, hears) in ears.iter().zip(hears) {
             let seconds = ear.sound.len() as f32 / RATE as f32;
+            println!("{way:?}: {seconds:.2} s, {} missing, {:.2} {}", ear.missing, ear.purity(440.0), ear.log);
             if hears {
                 assert!((1.7..2.2).contains(&seconds), "{way:?} {seconds}");
                 assert!(ear.purity(440.0) > 0.85, "{way:?} {}", ear.purity(440.0));
@@ -200,3 +207,4 @@ fn a_voice_reaches_those_who_should_hear_it() {
     let ears = speak(&mut play, VoiceWay::Near, 2);
     assert!(ears.iter().all(|ear| ear.sound.is_empty()));
 }
+
