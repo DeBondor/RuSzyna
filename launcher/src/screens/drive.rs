@@ -3,8 +3,6 @@
 
 mod details;
 
-use self::details::document_name;
-
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -17,6 +15,7 @@ use rsz_launcher_core::text::Level;
 use rsz_launcher_core::train::TrainPlace;
 use rsz_scenery::timetable::{Clock, Timetable, station_caption};
 
+use self::details::document_name;
 use crate::answer;
 use crate::ask::ask;
 use crate::assets::{Icon, MONO};

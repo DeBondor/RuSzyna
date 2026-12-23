@@ -30,7 +30,7 @@ mod taking {
         DeleteObject, SelectObject,
     };
     use windows::Win32::Security::SECURITY_ATTRIBUTES;
-    use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
+    use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PW_CLIENTONLY, PrintWindow};
     use windows::Win32::System::Pipes::CreatePipe;
     use windows::Win32::System::StationsAndDesktops::{
         CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS, EnumDesktopWindows, HDESK, SetThreadDesktop,
@@ -43,7 +43,7 @@ mod taking {
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetClientRect, GetWindowThreadProcessId, IsWindowVisible, PW_CLIENTONLY, PW_RENDERFULLCONTENT,
+        GetClientRect, GetWindowThreadProcessId, IsWindowVisible, PW_RENDERFULLCONTENT,
     };
     use windows::core::{BOOL, PCWSTR, PWSTR};
 
