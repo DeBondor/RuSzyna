@@ -291,7 +291,10 @@ fn a_derailed_vehicle_is_put_back() {
     assert!(!state.body.damage.has(Damage::DERAILED) && !state.off_track.active);
     // on the heads of the rails
     let place = scene.place(id);
-    assert!(near_eps(place.x, 0.0, 1e-6) && near_eps(place.y, 0.18, 0.001), "{place}");
+    assert!(
+        near_eps(place.x, 0.0, 1e-6) && near_eps(place.y, 0.18, 0.001),
+        "{place}"
+    );
     // and it may derail again, which is told anew
     scene.push(&[id], 8.0);
     scene

@@ -57,7 +57,8 @@ What the caller has to do with it:
 - **At the start** the events of the tracks under standing vehicles are launched for each of `world.on_tracks()`, with the most
   delay of -1 (`Events::launch_of_track(.., Some(-1.0))`).
 - **Definitions** without the models, as on a server, are fine: every part they name is taken to be there.
-- After `set_crew` or a change of the train, `take_train` and `leave_train` tell which vehicles a driver has.
+- After `set_crew`, and whenever `Report::trains_changed` says so, `take_train` gives a driver the vehicles of his train, and
+  `leave_train` takes them from him.
 
 A train another machine moves:
 
@@ -75,8 +76,8 @@ other.take_over(&state, &mut its_network)?; // checks it whole before anything c
 ```
 
 `network::check_command` bounds the texts, lists and numbers of a command from the network; `network::check(&snapshot,
-&Limits::STATE)` does it for a whole state. A state which can be read but makes no sense is refused, and what isn't found out
-can't bring the program down: that is tested with spoilt states.
+&Limits::STATE)` does it for a whole state. A state which makes no sense is refused, and one which is let through can't bring
+the program down or hang it: that is tested with states spoilt at random.
 
 ## Otherwise than the original
 

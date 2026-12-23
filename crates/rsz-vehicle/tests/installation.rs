@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use rsz_core::glam::DVec3;
 use rsz_core::{End, EventId, InstanceId, MemCellId, Rng, VehicleId};
-use rsz_model::{LoadOptions, Model};
+use rsz_dynamics::bufferstop::{default_rules, match_model};
+use rsz_model::{LoadOptions, Model, Motion};
 use rsz_physics::FrameTime;
 use rsz_physics::settings::BufferStops;
 use rsz_physics::types::Damage;
@@ -117,7 +118,11 @@ impl Depot<'_> {
             self.without_model.push(format!("{folder}{type_name}"));
         }
         let interior = interior.as_ref();
-        let stock = Stock::new(definition, main.as_ref().map(|main| StockModels { main, interior })).ok()?;
+        let stock = Stock::new(
+            definition,
+            main.as_ref().map(|main| StockModels { main, interior }),
+        )
+        .ok()?;
         self.missing += stock.parts.missing.len();
         Some(stock)
     }
@@ -208,6 +213,14 @@ impl Session {
 }
 
 impl Session {
+    /// How all the moving parts stand.
+    fn motions(&self) -> Vec<Motion> {
+        let ids = self.world.ids();
+        ids.iter()
+            .flat_map(|id| self.world.parts(*id).map(|(_, motion)| motion))
+            .collect()
+    }
+
     /// The ends of vehicles which are joined, and the widest gap between two of them \[m\].
     fn joints(&self) -> (usize, f64) {
         let mut all = (0, 0.0_f64);
@@ -283,20 +296,30 @@ fn minute(files: &Vfs, name: &str, seconds: f64) {
     };
     let mut session = Session::new(&mut depot, &scenery.entries, true);
     let ids = session.world.ids();
+    let rules = default_rules();
+    let models_of_stops = scenery.entries.iter().filter(|entry| match &entry.item {
+        Item::Model(model) => match_model(&model.model, &rules).is_some(),
+        _ => false,
+    });
     println!(
-        "{name}: {} tracks, {} trains, {} vehicles, {} buffer stops",
+        "{name}: {} tracks, {} trains, {} vehicles, {} buffer stops by {} models of them",
         session.network.tracks().len(),
         session.trains.len(),
         ids.len(),
         session.world.fleet().buffer_stops().len(),
+        models_of_stops.count(),
     );
     println!(
-        "    {} types, {} not found, without a model: {:?}, {} parts named which no model has",
+        "    {} types, {} not found, without a model: {:?}, {} moving parts in all, {} more named which no model has",
         depot.known.len(),
         depot.known.values().filter(|stock| stock.is_none()).count(),
         depot.without_model,
+        ids.iter()
+            .map(|id| session.world.parts(*id).count())
+            .sum::<usize>(),
         depot.missing,
     );
+    let resting = session.motions();
     for error in session.trains.iter().flat_map(|train| &train.errors) {
         println!("    {error}");
     }
@@ -333,6 +356,11 @@ fn minute(files: &Vfs, name: &str, seconds: f64) {
     );
     let (still_joined, gap) = session.joints();
     println!("    {still_joined} of {joined} ends still joined, at most {gap:.3} m between two of them");
+    let moved = resting
+        .iter()
+        .zip(session.motions())
+        .filter(|(before, now)| **before != *now);
+    println!("    {} parts moved", moved.count());
     for notice in tally.notices.iter().take(10) {
         println!("    {}: {notice:?}", session.name(notice.vehicle()));
     }
@@ -347,7 +375,10 @@ fn minute(files: &Vfs, name: &str, seconds: f64) {
     // a state put back in another world goes on the same way, on one thread too
     let saved = session.world.snapshot();
     let size = postcard::to_allocvec(&saved).expect("it can be written").len();
-    println!("    a state of {size} bytes, {} a vehicle", size / ids.len().max(1));
+    println!(
+        "    a state of {size} bytes, {} a vehicle",
+        size / ids.len().max(1)
+    );
     let mut other = Session::new(&mut depot, &scenery.entries, false);
     other.network.restore(&session.network.save());
     other.wires.restore(&session.wires.save());
@@ -366,7 +397,9 @@ fn minute(files: &Vfs, name: &str, seconds: f64) {
 fn trains_of_small_sceneries_go_for_a_minute() {
     let Some(files) = files() else { return };
     let small = "mini.scn,mini_road.scn,td.scn,zwierzyniec_sm42.scn".to_owned();
-    let seconds = std::env::var("RSZ_SECONDS").ok().and_then(|time| time.parse().ok());
+    let seconds = std::env::var("RSZ_SECONDS")
+        .ok()
+        .and_then(|time| time.parse().ok());
     for name in std::env::var("RSZ_SCENERY").unwrap_or(small).split(',') {
         minute(&files, name, seconds.unwrap_or(60.0));
     }

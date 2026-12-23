@@ -611,7 +611,14 @@ impl VehicleWorld {
             write(&mut parts);
             let (shown, now, now_broken) = ((parts.doors, parts.driven), parts.load, parts.broken);
             let measures = &vehicle.stock.parts.pantographs;
-            for (index, (arms, measures)) in vehicle.state.moves.pantographs.iter_mut().zip(measures).enumerate() {
+            for (index, (arms, measures)) in vehicle
+                .state
+                .moves
+                .pantographs
+                .iter_mut()
+                .zip(measures)
+                .enumerate()
+            {
                 match (arms.is_broken(), now_broken & bit(index) != 0) {
                     (false, true) => arms.break_down(),
                     // repaired there

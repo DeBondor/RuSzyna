@@ -148,7 +148,12 @@ impl VehicleWorld {
         if !self.has_the_same(&vehicles) {
             fleet = rsz_physics::Fleet::new(self.fleet.settings().clone(), self.seed);
             fleet.set_buffer_stops(self.fleet.buffer_stops().to_vec());
-            let any = vehicles.iter().flatten().map(|vehicle| &**vehicle).chain(self.vehicles()).next();
+            let any = vehicles
+                .iter()
+                .flatten()
+                .map(|vehicle| &**vehicle)
+                .chain(self.vehicles())
+                .next();
             let Some(any) = any.map(|vehicle| Arc::clone(&vehicle.stock)) else {
                 // no vehicle there and none here, and the ids which were given are all that is lost
                 self.put_back(snapshot, Vec::new(), fleet);

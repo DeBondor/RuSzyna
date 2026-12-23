@@ -85,7 +85,13 @@ fn electric() -> Arc<Stock> {
 
 /// Raises the pantographs by their switches: they have their air and their battery.
 fn raise(scene: &mut Scene, id: VehicleId, up: [bool; 2]) {
-    let electrics = &mut scene.world.fleet_mut().vehicle_mut(id).expect("there").state.electrics;
+    let electrics = &mut scene
+        .world
+        .fleet_mut()
+        .vehicle_mut(id)
+        .expect("there")
+        .state
+        .electrics;
     electrics.low_voltage.battery_on = true;
     let air = &mut electrics.pantograph_air;
     // a vehicle without any power doesn't reckon the pressure of the volume itself
@@ -246,7 +252,13 @@ fn a_wire_which_comes_in_low_breaks_the_pantograph_and_a_repair_folds_it() {
     let mut scene = electrified(Settings::default());
     let id = scene.put_with("engine", "line", 60.0, |placing| placing.stock = electric());
     run_raised(&mut scene, id, [true, false], 10.0);
-    let arms = &mut scene.world.vehicle_mut(id).expect("there").state.moves.pantographs[0];
+    let arms = &mut scene
+        .world
+        .vehicle_mut(id)
+        .expect("there")
+        .state
+        .moves
+        .pantographs[0];
     arms.break_down();
     run_raised(&mut scene, id, [true, false], 1.0);
     assert_eq!(voltage(&scene, id)[End::Front], 0.0);
@@ -257,7 +269,13 @@ fn a_wire_which_comes_in_low_breaks_the_pantograph_and_a_repair_folds_it() {
     elsewhere.world.set_replica(shown, true);
     let is_broken = |scene: &Scene, id| {
         let vehicle = scene.world.vehicle(id).expect("there");
-        vehicle.state.moves.pantographs.iter().map(|arms| arms.is_broken()).collect::<Vec<_>>()
+        vehicle
+            .state
+            .moves
+            .pantographs
+            .iter()
+            .map(|arms| arms.is_broken())
+            .collect::<Vec<_>>()
     };
     assert!(elsewhere.world.show_switched(shown, &scene.world.switched(id)));
     assert_eq!(is_broken(&elsewhere, shown), [true, false]);

@@ -63,7 +63,11 @@ impl VehicleWorld {
         let (Some(vehicle), Some(body)) = (self.vehicle(id), self.fleet.vehicle(id)) else {
             return;
         };
-        let distance = if distance.is_nan() { 0.0 } else { distance.clamp(-FARTHEST, FARTHEST) };
+        let distance = if distance.is_nan() {
+            0.0
+        } else {
+            distance.clamp(-FARTHEST, FARTHEST)
+        };
         let state = &vehicle.state;
         let velocity = body.state.body.velocity;
         // the vehicle can only go over to its other axle while both are on one track. The rear one in the direction of the

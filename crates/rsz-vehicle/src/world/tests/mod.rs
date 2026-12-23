@@ -2,6 +2,7 @@
 //! Whole vehicles on small layouts.
 
 mod contacts;
+mod forks;
 mod kinematic;
 mod network;
 mod placing;

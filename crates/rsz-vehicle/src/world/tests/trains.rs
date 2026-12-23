@@ -123,7 +123,10 @@ fn an_adapter_needs_room_and_a_screw_coupler() {
     let (model, place) = scene.world.adapter(first, End::Rear).expect("on it");
     assert_eq!(model, "tabor/polsprzeg");
     let (height, along) = (0.18 + 0.95, 300.0 - length() - 0.085);
-    assert!(near_eps(place.y, height, 1e-3) && near_eps(place.z, along, 1e-3), "{place}");
+    assert!(
+        near_eps(place.y, height, 1e-3) && near_eps(place.z, along, 1e-3),
+        "{place}"
+    );
     // the gap is shorter by it
     scene.frame();
     let gap = scene.state(first).neighbours[End::Rear].expect("there").distance;
@@ -263,4 +266,46 @@ fn a_driver_takes_and_leaves_his_train() {
     scene.world.take_train(train[2], End::Rear);
     scene.world.leave_train(train[2]);
     assert!(scene.world.driver_in_charge(train[1]).is_none());
+}
+
+#[test]
+fn the_trains_of_persons_and_those_they_close_in_on_have_physical_couplers() {
+    let mut layout = Layout::default();
+    layout.plain("line", at(0.0, 0.0), at(0.0, 3000.0));
+    let physics = rsz_physics::Settings {
+        couplers: rsz_physics::settings::CouplerModel::Marked,
+        ..Default::default()
+    };
+    let mut scene = Scene::with(&layout, physics, Settings::default());
+    let mine = scene.train("mine", "line", 100.0, 2);
+    let met = scene.train("met", "line", 100.0 + 2.0 * length() + 20.0, 2);
+    let other = scene.train("other", "line", 2000.0, 1);
+    let physical = |scene: &Scene, train: &[VehicleId]| -> Vec<bool> {
+        let of = |id: &VehicleId| scene.state(*id).body.coupler_physics;
+        train.iter().map(of).collect()
+    };
+    let put = |scene: &mut Scene, train: &[VehicleId], mut offset: f64| {
+        let line = scene.network.find("line").expect("there");
+        for id in train {
+            assert!(scene.world.move_to(&mut scene.network, *id, line, offset, false));
+            offset -= length();
+        }
+        scene.frame();
+        scene.frame();
+    };
+    scene.world.watch_trains(vec![mine[1]]);
+    scene.frame();
+    scene.frame();
+    assert_eq!(physical(&scene, &mine), [true, true]);
+    assert_eq!(physical(&scene, &met), [true, true]);
+    assert_eq!(physical(&scene, &other), [false]);
+    // once taken in it stays so till it's far away
+    put(&mut scene, &met, 550.0);
+    assert_eq!(physical(&scene, &met), [true, true]);
+    put(&mut scene, &met, 700.0);
+    assert_eq!(physical(&scene, &met), [false, false]);
+    // nobody drives any more
+    scene.world.watch_trains(Vec::new());
+    scene.frame();
+    assert_eq!(physical(&scene, &mine), [false, false]);
 }

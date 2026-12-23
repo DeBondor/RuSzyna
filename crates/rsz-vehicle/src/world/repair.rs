@@ -22,21 +22,31 @@ impl VehicleWorld {
     /// Makes a whole train as good as new: no damage, on the rails, its counters of the distance at 0, its broken pantographs
     /// folded down (`resetconsist`). False: there is no such vehicle.
     pub fn repair_train(&mut self, id: VehicleId) -> bool {
-        let train = super::trains::coupled(&self.fleet, id);
-        for id in &train {
+        if self.vehicle(id).is_none() {
+            return false;
+        }
+        for id in super::trains::coupled(&self.fleet, id) {
             // it can't be refused
-            let _ = self.command(*id, VehicleCommand::RepairDamage);
-            if let Some(body) = self.fleet.vehicle_mut(*id) {
+            let _ = self.command(id, VehicleCommand::RepairDamage);
+            if let Some(body) = self.fleet.vehicle_mut(id) {
                 body.state.body.distance = 0.0;
             }
-            let Some(vehicle) = self.vehicle_mut(*id) else { continue };
+            let Some(vehicle) = self.vehicle_mut(id) else {
+                continue;
+            };
             let stock = vehicle.stock.clone();
-            for (arms, measures) in vehicle.state.moves.pantographs.iter_mut().zip(&stock.parts.pantographs) {
+            for (arms, measures) in vehicle
+                .state
+                .moves
+                .pantographs
+                .iter_mut()
+                .zip(&stock.parts.pantographs)
+            {
                 if arms.is_broken() {
                     *arms = measures.folded();
                 }
             }
         }
-        !train.is_empty()
+        true
     }
 }
