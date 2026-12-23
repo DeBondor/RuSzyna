@@ -105,17 +105,17 @@ data! {
     /// The curves of a motor: M(I) = mfi * I * (1 - 1 / ((|I| / mIsat) + 1)) or alike, by the names of the original. For a diesel
     /// engine a gear.
     pub struct MotorCurve {
-        /// The moment: the flux factor. For a gear: the speed to go down from it at.
+        /// The moment: the flux factor. For a gear: the speed to go up from it at.
         pub mfi: f64,
         /// The moment: the current of saturation [A]. For a gear: its ratio.
         pub m_isat: f64,
-        /// The moment: the flux at no current. For a gear: the speed to go down from it at, in the shunt mode.
+        /// The moment: the flux at no current. For a gear: the speed to go up from it at without power.
         pub mfi0: f64,
-        /// The electromotive force: the flux factor. For a gear: the speed to go up from it at.
+        /// The electromotive force: the flux factor. For a gear: the speed to go down from it at.
         pub fi: f64,
         /// The electromotive force: the current of saturation [A].
         pub isat: f64,
-        /// The electromotive force: the flux at no current. For a gear: the speed to go up from it at, in the shunt mode.
+        /// The electromotive force: the flux at no current. For a gear: the speed to go down from it at without power.
         pub fi0: f64,
         /// The relay leaves this stage by itself.
         pub auto_switch: bool,
