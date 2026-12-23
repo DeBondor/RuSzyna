@@ -236,6 +236,31 @@ impl Rig {
         self.carry(&moves);
     }
 
+    /// One frame in the order of tools/cpp-reference, for comparisons with it: that of the original without
+    /// `physics.parallelupdate` ([`Fleet::finish_frame_in_turn`]), with the voltage of the wire taken after the short steps. The
+    /// game, and [`Rig::step`], look at the wire before them.
+    pub fn step_in_turn(&mut self, frame: FrameTime) {
+        self.look_around();
+        for id in self.fleet.ids() {
+            let vehicle = self.vehicle_mut(id);
+            vehicle.input.pantograph_voltage = vehicle.state.electrics.pantograph_circuit.voltage;
+        }
+        self.fleet.begin_frame();
+        self.fleet.run_steps(frame);
+        let volts = self.voltage;
+        for id in self.fleet.ids() {
+            let state = &mut self.vehicle_mut(id).state;
+            if !state.body.awake {
+                continue;
+            }
+            let electrics = &mut state.electrics;
+            electrics.pantograph_circuit.voltage =
+                ByEnd(electrics.pantographs.0.each_ref().map(|one| if one.active { volts } else { 0.0 }));
+        }
+        let moves = self.fleet.finish_frame_in_turn(frame);
+        self.carry(&moves);
+    }
+
     /// Gives every vehicle what the world gives it before a frame.
     pub fn look_around(&mut self) {
         for (at, place) in self.places.iter().enumerate() {

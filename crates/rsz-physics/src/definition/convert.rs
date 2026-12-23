@@ -41,13 +41,23 @@ pub(super) fn adhesion(wheels: &Wheels) -> Option<AdhesionConfig> {
     })
 }
 
-fn switching(rows: &[FrequencyPoint]) -> Vec<SwitchingRow> {
-    rows.iter()
-        .map(|row| SwitchingRow {
-            supply: row.speed,
-            switching: row.frequency,
-        })
-        .collect()
+/// The rows of the table up to its `Size` and the one behind, which the original reads past them: most definitions have one more
+/// row than they say, and the last frequencies go by it.
+fn switching(rows: &[FrequencyPoint], size: i32) -> Vec<SwitchingRow> {
+    /// How many rows the original has room for (`TFFSchemeTable`).
+    const ROOM: usize = 33;
+    let size = usize::try_from(size).unwrap_or_default();
+    if size == 0 {
+        return Vec::new();
+    }
+    let row = |at| {
+        rows.get(at)
+            .map_or_else(SwitchingRow::default, |row: &FrequencyPoint| SwitchingRow {
+                supply: row.speed,
+                switching: row.frequency,
+            })
+    };
+    (0..=size.min(ROOM - 1)).map(row).collect()
 }
 
 /// The induction motors and their converters.
@@ -87,8 +97,8 @@ pub(super) fn induction(induction: &Induction) -> InductionMotorConfig {
         max_power_table: induction.max_power.points().to_vec(),
         inverter_count: u32::try_from(inverter.count).unwrap_or_default(),
         log_force: induction.log_force,
-        switching: switching(&induction.frequencies),
-        braking_switching: switching(&induction.braking_frequencies),
+        switching: switching(&induction.frequencies, induction.frequencies_size),
+        braking_switching: switching(&induction.braking_frequencies, induction.braking_frequencies_size),
     }
 }
 
@@ -139,10 +149,24 @@ pub(super) fn protection(fiz: &FizDef) -> ProtectionConfig {
 
 #[cfg(test)]
 mod tests {
-    use rsz_vehicle_def::fiz::EngineKind;
+    use rsz_vehicle_def::fiz::{EngineKind, FrequencyPoint};
 
     use crate::definition::VehicleDefinition;
     use crate::rig::wagon;
+
+    #[test]
+    fn a_table_of_frequencies_has_the_row_behind_its_size() {
+        let point = |speed, frequency| FrequencyPoint { speed, frequency };
+        let table = [point(0.0, 300.0), point(10.0, 500.0), point(20.0, 900.0), point(30.0, 1.0)];
+        let given = |size| -> Vec<(f64, f64)> {
+            let rows = super::switching(&table, size);
+            rows.iter().map(|row| (row.supply, row.switching)).collect()
+        };
+        assert_eq!(given(2), [(0.0, 300.0), (10.0, 500.0), (20.0, 900.0)]);
+        assert_eq!(given(4).last(), Some(&(0.0, 0.0)));
+        assert!(given(0).is_empty() && given(-3).is_empty());
+        assert_eq!(given(i32::MAX).len(), 33);
+    }
 
     #[test]
     fn the_models_get_the_numbers_of_the_definition() {

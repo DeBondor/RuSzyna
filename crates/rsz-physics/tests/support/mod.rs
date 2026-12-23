@@ -2,7 +2,10 @@
 //! What the tests on a real installation and against the original share.
 #![allow(dead_code)] // each test takes its part
 
+pub mod columns;
+pub mod drawn;
 pub mod operations;
+pub mod random;
 pub mod replay;
 pub mod scenario;
 
@@ -74,4 +77,25 @@ pub fn definition(installation: &Path, path: &str) -> Result<Arc<VehicleDefiniti
     )
     .map_err(|error| format!("{path}: {error}"))?;
     VehicleDefinition::new(name, fiz).map_err(|error| error.to_string())
+}
+
+/// A replay in a line.
+pub fn summary(name: &str, outcome: &replay::Outcome) -> String {
+    let (values, exact) = outcome.counts();
+    let worst = outcome.worst().map_or_else(
+        || "all the very same".to_owned(),
+        |(name, difference)| format!("the furthest apart is {name} by {:.1e}", difference.share()),
+    );
+    format!(
+        "{name}: {} operations, {values} values of {} columns, {exact} the very same, {worst}",
+        outcome.operations,
+        outcome.columns.len()
+    )
+}
+
+/// All vehicles of an installation with their paths. The files which are only parts of others are left out.
+pub fn vehicles(installation: &Path) -> Vec<random::Kind> {
+    use rayon::prelude::*;
+    let read = |path: String| definition(installation, &path).ok().map(|kind| (path, kind));
+    all_definitions(installation).into_par_iter().filter_map(read).collect()
 }

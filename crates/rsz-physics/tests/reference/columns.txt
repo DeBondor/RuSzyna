@@ -1,4 +1,4 @@
-# What tests/rolling_reference.rs compares
+# What every scenario of this folder is run for
 Vel
 travelSpeed
 accS
@@ -26,3 +26,7 @@ Couplers.*.AutomaticCouplingAllowed
 wheelFlat
 brakeWeather.*
 brakes.distributor.WeatherFactor
+# what the dice of the original gave
+brakes.config.delays.*
+brakes.config.pipeHighPressure
+brakes.config.pipeLowPressure

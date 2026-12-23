@@ -4,6 +4,7 @@
 use rsz_brakes::{BrakeDelays, BrakeStatus, HandlePosition, OperatingModes};
 use rsz_core::{End, VehicleId};
 use rsz_physics::body::{pulse, sand};
+use rsz_physics::commands::parse_wire_command;
 use rsz_physics::rig::Rig;
 use rsz_physics::types::{Horns, Operation, Relays, Scope, Side, TractionMode};
 use rsz_physics::{CommandResult, Turn, VehicleCommand};
@@ -126,7 +127,6 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
             button: given.whole(0) as u8,
         },
         "SecuritySystemReset" => C::SecuritySystemReset,
-        "cabsignal_reset" => C::CabSignalReset,
         "SetWarningSignal" => C::SetWarningSignal {
             horns: Horns(given.whole(0) as _),
         },
@@ -338,6 +338,74 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
                 audible: true,
             }
         }
+        "RunCommand" => {
+            let (command, argument) = parse_wire_command(words[0])?;
+            C::RunCommand {
+                command,
+                value1: given.number(1),
+                value2: given.number(2),
+                couplings: Couplings::CONTROL,
+                argument,
+            }
+        }
+        "PutCommand" => C::PutCommand {
+            text: words[0].to_owned(),
+            value1: given.number(1),
+            value2: given.number(2),
+            location: rig.state(vehicle).body.location,
+        },
+        "ChangeDoorPermitPreset" => C::ChangeDoorPermitPreset {
+            change: given.whole(0),
+            scope: given.scope(1),
+        },
+        "ChangeDoorControlMode" => C::ChangeDoorControlMode {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "CurrentSwitch" => C::CurrentSwitch { on: given.on(0) },
+        "CabActivisationAuto" => C::CabActivisationAuto { enforce: given.on(0) },
+        "CabDeactivisationAuto" => C::CabDeactivisationAuto { enforce: given.on(0) },
+        "FuelPumpSwitchOff" => C::FuelPumpSwitchOff {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "OilPumpSwitchOff" => C::OilPumpSwitchOff {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "WaterPumpSwitchOff" => C::WaterPumpSwitchOff {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "CompartmentLightsSwitchOff" => C::CompartmentLightsSwitchOff {
+            on: given.on(0),
+            scope: given.scope(1),
+        },
+        "ChangeCab" => C::ChangeCab {
+            direction: given.whole(0),
+        },
+        "SetAnPos" => C::SetAnPos {
+            position: given.number(0),
+        },
+        "ShuntMode" => C::ShuntMode { on: given.on(0) },
+        "SetLightsPos" => C::SetLightsPos {
+            position: given.whole(0),
+        },
+        "SetDimmerPosition" => C::SetDimmerPosition {
+            position: given.whole(0),
+        },
+        "SetRVentForceOn" => C::SetRVentForceOn { on: given.on(0) },
+        "ForceLineContactorsOpen" => C::ForceLineContactorsOpen { on: given.on(0) },
+        "SetIndependentPosition" => C::SetIndependentPosition {
+            position: given.number(0),
+        },
+        "AssignLoad" => C::AssignLoad {
+            name: words[0].to_owned(),
+            amount: given.number(1) as f32,
+        },
+        "LoadStep" => C::LoadStep {
+            amount: given.number(0) as f32,
+        },
         "dizel_HeatSet" => C::DieselHeatSet {
             value: given.number(0) as f32,
         },
@@ -356,6 +424,22 @@ pub fn operate(rig: &mut Rig, vehicle: VehicleId, operation: &str, words: &[&str
             return None;
         }
         // these two are no commands: the vehicle does them to itself
+        "cabsignal_reset" => {
+            // what the button does where there is one
+            let security = &mut rig.vehicle_mut(vehicle).state.security;
+            security.protection.security.reset_cab_signal();
+            return None;
+        }
+        // of the device itself: the command of ours is the button, which does nothing with the reverser at 0
+        "acknowledge_press" | "acknowledge_release" => {
+            let security = &mut rig.vehicle_mut(vehicle).state.security.protection.security;
+            if operation == "acknowledge_press" {
+                security.acknowledge_press();
+            } else {
+                security.acknowledge_release();
+            }
+            return None;
+        }
         "SandboxAuto" => {
             let (on, scope) = (given.on(0), given.scope(1));
             let work = |turn: &mut Turn<'_, '_>| sand::sandbox_auto(turn, on, scope);

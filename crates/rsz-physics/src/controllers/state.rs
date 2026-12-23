@@ -81,7 +81,8 @@ state! {
         pub waits_on_first: bool,
         /// The automatic start is on; starts with that of the definition (`AutoRelayFlag`).
         pub auto_relay: bool,
-        /// The position of an analogue master controller, 0 to 1 (`AnPos`).
+        /// The position of an analogue master controller, 0 to 1 (`AnPos`). Of a diesel engine with a shaft and an additional gear
+        /// for shunting, the ratio of that gear: starts with that of the definition.
         pub analog: f64,
         /// The shunting mode is on (`ShuntMode`).
         pub shunt_mode: bool,

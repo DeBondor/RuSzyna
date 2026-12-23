@@ -2,17 +2,22 @@
 //! The scenarios of tools/cpp-reference (its README.md has the format), as far as they are read before the run: the operations
 //! come from the `.ops.csv` the run wrote.
 
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::sync::Arc;
 
+use glam::DVec3;
 use rsz_brakes::{BrakeDelays, LOCAL_BRAKE_POSITIONS};
 use rsz_core::VehicleId;
 use rsz_dynamics::derailment::TrackDamage;
 use rsz_dynamics::weather::{Railhead, adhesion_factor, air_density, plain_friction};
+use rsz_physics::load::assign_load;
 use rsz_physics::rig::Rig;
 use rsz_physics::settings::{CollisionModel, CouplerModel, DerailmentModel, Settings};
 use rsz_physics::{Driver, FrameTime, Placement, VehicleCommand};
 use rsz_vehicle_def::fiz::{Couplings, LocalBrakeKind};
 
+use super::drawn::individual;
 use super::operations::operate;
 
 /// A vehicle of a scenario.
@@ -48,6 +53,39 @@ impl Order {
     }
 }
 
+/// An operation of the text at its times, or a change of what is around: the target `track`, `voltage` or `weather`.
+struct Event {
+    from: f64,
+    until: f64,
+    every: f64,
+    target: String,
+    words: Vec<String>,
+}
+
+impl Event {
+    /// `10 loco IncMainCtrl 1` or `10..40/2 loco IncMainCtrl 1`, from 10 s to 40 s every 2 s.
+    fn of(time: &str, rest: &[&str]) -> Result<Self, String> {
+        let seconds = |word: &str| word.parse::<f64>().map_err(|_| format!("no time: {time}"));
+        let (from, rest_of) = time.split_once("..").unwrap_or((time, ""));
+        let (until, every) = rest_of.split_once('/').unwrap_or((from, "0"));
+        let (target, words) = rest.split_first().ok_or("no target")?;
+        Ok(Self {
+            from: seconds(from)?,
+            until: seconds(until)?,
+            every: seconds(every)?,
+            target: (*target).to_owned(),
+            words: words.iter().map(|word| (*word).to_owned()).collect(),
+        })
+    }
+
+    fn is_due(&self, frame: u64, length: f64) -> bool {
+        let frames = |seconds: f64| (seconds / length).round() as u64;
+        let (first, last) = (frames(self.from), frames(self.until));
+        let every = if self.every > 0.0 { frames(self.every).max(1) } else { 1 };
+        (first..=last).contains(&frame) && (frame - first).is_multiple_of(every)
+    }
+}
+
 /// A scenario.
 pub struct Scenario {
     pub frame: FrameTime,
@@ -56,6 +94,7 @@ pub struct Scenario {
     pub settings: Settings,
     pub orders: Vec<Order>,
     around: Vec<(String, Vec<String>)>,
+    events: Vec<Event>,
     friction: Friction,
 }
 
@@ -64,12 +103,16 @@ pub struct Scenario {
 struct Friction {
     /// Of the track.
     track: f32,
+    /// Of all tracks (`friction`).
+    all: f32,
     /// By the weather, without `physics.weather`.
     weather: f32,
     /// What lies on the rails, with it.
     rails: Railhead,
     /// How long ago the last wheels went over them \[s\].
     since_wheels: Option<f64>,
+    /// It is a road, whose friction the state of the rails has no part in.
+    road: bool,
 }
 
 /// A number, or a word for one.
@@ -88,9 +131,13 @@ fn pair(word: &str) -> (String, String) {
 }
 
 impl Scenario {
-    pub fn read(path: &Path) -> Self {
-        let text =
-            std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        Self::parse(&text)
+    }
+
+    /// Of its text.
+    pub fn parse(text: &str) -> Result<Self, String> {
         let mut scenario = Self {
             frame: FrameTime { dt: 0.01, steps: 2 },
             duration: 60.0,
@@ -98,11 +145,14 @@ impl Scenario {
             settings: Settings::default(),
             orders: Vec::new(),
             around: Vec::new(),
+            events: Vec::new(),
             friction: Friction {
                 track: 0.25,
+                all: 1.0,
                 weather: 1.0,
                 rails: Railhead::default(),
                 since_wheels: None,
+                road: false,
             },
         };
         for line in text.lines() {
@@ -116,7 +166,12 @@ impl Scenario {
                 "iterations" => scenario.frame.steps = number(rest[0]) as u32,
                 "duration" => scenario.duration = number(rest[0]),
                 "every" => scenario.every = number(rest[0]) as u64,
-                "setting" => scenario.setting(&pair(rest[0])),
+                "setting" => {
+                    for word in rest {
+                        scenario.setting(&pair(word))?;
+                    }
+                }
+                "steam" => return Err("a steam locomotive alone, which rsz-steam compares itself".to_owned()),
                 "track" | "voltage" | "weather" => {
                     scenario.around.push((
                         (*first).to_owned(),
@@ -129,11 +184,14 @@ impl Scenario {
                         scenario.order(&rest[1..], Some(count));
                     }
                 }
-                // the dice of the original aren't ours, and the operations come from the run, those of its driver too
+                time if time.starts_with(|sign: char| sign.is_ascii_digit()) => {
+                    scenario.events.push(Event::of(time, rest)?);
+                }
+                // the dice of the original aren't ours
                 _ => {}
             }
         }
-        scenario
+        Ok(scenario)
     }
 
     fn order(&mut self, words: &[&str], count: Option<usize>) {
@@ -169,7 +227,7 @@ impl Scenario {
         self.orders.push(order);
     }
 
-    fn setting(&mut self, (key, value): &(String, String)) {
+    fn setting(&mut self, (key, value): &(String, String)) -> Result<(), String> {
         let on = matches!(value.as_str(), "yes" | "1" | "on");
         let settings = &mut self.settings;
         match key.as_str() {
@@ -199,39 +257,74 @@ impl Scenario {
             "physics.sleepheld" => settings.rest_when_held = on,
             "physics.pipewake" => settings.pipe_wake = number(value),
             "crashdamage" => settings.crash_damage = on,
-            key => panic!("no setting {key} here"),
+            "friction" => self.friction.all = number(value) as f32,
+            // whether the caller tells of the snow on the track, which a scenario does by itself
+            "physics.snow" => {}
+            key => return Err(format!("no setting {key} here")),
         }
+        Ok(())
     }
 
-    /// The vehicles of the scenario on a line, with the names of theirs.
-    pub fn rig(&mut self, installation: &Path) -> (Rig, Vec<(String, VehicleId)>) {
+    /// The vehicles of the scenario on a line, with the names of theirs. `first` tells what a vehicle of the original has at
+    /// the start, by its place in the scenario and the name of the value: each is put down as the individual the original drew.
+    pub fn rig(
+        &mut self,
+        installation: &Path,
+        first: Option<&dyn Fn(usize, &str) -> Option<f64>>,
+    ) -> Result<(Rig, Vec<(String, VehicleId)>), String> {
+        self.settings.load_weights = load_weights(installation)?;
         let mut rig = Rig::with(self.settings.clone(), 1);
+        // the track of the program, not that a vehicle of the game stands on before its first step
+        (rig.track.quality, rig.track.max_speed) = (0, -1.0);
         for (what, words) in std::mem::take(&mut self.around) {
-            self.change(&mut rig, &what, &words);
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            self.change(&mut rig, &what, &words)?;
         }
         self.friction_of(&mut rig);
         let mut names = Vec::new();
-        for order in &self.orders {
-            let definition =
-                super::definition(installation, &order.path).unwrap_or_else(|error| panic!("{error}"));
+        let mut definitions = HashMap::new();
+        for (place, order) in self.orders.iter().enumerate() {
+            let definition = match definitions.get(&order.path) {
+                Some(definition) => Arc::clone(definition),
+                None => {
+                    let definition = super::definition(installation, &order.path)?;
+                    definitions.insert(order.path.clone(), Arc::clone(&definition));
+                    definition
+                }
+            };
             let turned = order.key("reversed").is_some_and(|word| number(word) != 0.0);
-            let speed = order.number("speed") / 3.6;
+            let speed = order.number("speed"); // [km/h]
             let (load, amount) = order
                 .key("load")
                 .map_or(("", "0"), |load| load.split_once(':').unwrap_or((load, "1")));
-            let ready = order
-                .key("ready")
-                .map_or(speed != 0.0, |word| number(word) != 0.0);
+            let ready = order.key("ready").is_none_or(|word| number(word) != 0.0);
             let cab = order.number("cab") as i32;
-            let placement = Placement {
-                velocity: if turned { -speed } else { speed },
+            let mut placement = Placement {
+                velocity: (if turned { -speed } else { speed }) / 3.6,
                 cab,
                 ready,
                 load: load.to_owned(),
                 amount: number(amount) as f32,
                 ..Placement::default()
             };
-            let id = rig.add(&order.name, definition, &placement, order.number("gap"), turned);
+            let id = rig.add(
+                &order.name,
+                Arc::clone(&definition),
+                &placement,
+                order.number("gap"),
+                turned,
+            );
+            if let Some(first) = first {
+                let individual = individual(&definition, &|name| first(place, name))
+                    .map_err(|error| format!("{}: {error}", order.name))?;
+                placement.position = DVec3::new(0.0, 0.0, rig.position(id));
+                rig.vehicle_mut(id).renew(individual, &placement, &self.settings);
+                // that one is no part of the state of a vehicle alone
+                if load == "pantstate" {
+                    rig.fleet
+                        .with_turn(id, |turn| assign_load(turn, load, placement.amount));
+                }
+            }
             let driver = (cab != 0).then_some(Driver {
                 person: true,
                 primary: true,
@@ -249,7 +342,45 @@ impl Scenario {
                 operate(&mut rig, *id, operation, &[pressure]);
             }
         }
-        (rig, names)
+        self.friction.road = rig.fleet.vehicles().all(|vehicle| !vehicle.definition().is_rail());
+        self.friction_of(&mut rig);
+        // the original looks around as it puts them down
+        rig.look_around();
+        Ok((rig, names))
+    }
+
+    /// Does the scenario by its own text, without a run of the original; `look` sees the vehicles after every frame. The
+    /// operations of its driver, `Prepare` and `ReleaseBrakes`, are only in a run.
+    pub fn run(
+        &mut self,
+        installation: &Path,
+        mut look: impl FnMut(u64, &mut Rig) -> Result<(), String>,
+    ) -> Result<Rig, String> {
+        let (mut rig, names) = self.rig(installation, None)?;
+        let events = std::mem::take(&mut self.events);
+        let frames = (self.duration / self.frame.total()).round() as u64;
+        for frame in 0..frames {
+            for event in &events {
+                if !event.is_due(frame, self.frame.total()) {
+                    continue;
+                }
+                let words: Vec<&str> = event.words.iter().map(String::as_str).collect();
+                if matches!(event.target.as_str(), "track" | "voltage" | "weather") {
+                    self.change(&mut rig, &event.target, &words)?;
+                    continue;
+                }
+                let (operation, words) = words.split_first().ok_or("no operation")?;
+                for (name, id) in &names {
+                    if event.target == "*" || event.target == *name {
+                        // whether it did anything is no matter here
+                        let _ = operate(&mut rig, *id, operation, words);
+                    }
+                }
+            }
+            rig.step(self.frame);
+            look(frame + 1, &mut rig)?;
+        }
+        Ok(rig)
     }
 
     /// How many operations the run wrote down before its first row: `rig` did them already.
@@ -258,7 +389,6 @@ impl Scenario {
     }
 
     /// What whoever puts a vehicle down does with its brakes: the independent one of a vehicle on standby, and the setting.
-    /// What of it isn't written yet is among the unported parts of the outcome.
     fn brakes_of(&self, rig: &mut Rig, id: VehicleId, order: &Order, standby: bool) {
         let definition = rig.vehicle_mut(id).definition().clone();
         let mut commands = Vec::new();
@@ -293,24 +423,26 @@ impl Scenario {
     fn friction_of(&self, rig: &mut Rig) {
         let Friction {
             track,
+            all,
             weather,
             rails,
             since_wheels,
+            road,
         } = &self.friction;
         let model = &rig.fleet.settings().weather;
-        rig.track.friction_dry = f64::from(*track);
-        rig.track.friction = if model.enabled && model.adhesion {
+        rig.track.friction_dry = f64::from(*track * *all);
+        rig.track.friction = if model.enabled && model.adhesion && !road {
             rig.track.friction_dry * adhesion_factor(model, rails, rig.track.snow, *since_wheels).min(1.0)
         } else {
-            plain_friction(*track, 1.0, *weather)
+            plain_friction(*track, *all, *weather)
         };
     }
 
     /// A line `track`, `voltage` or `weather`, before the run or in it.
-    pub fn change(&mut self, rig: &mut Rig, what: &str, words: &[String]) {
+    pub fn change(&mut self, rig: &mut Rig, what: &str, words: &[&str]) -> Result<(), String> {
         if what == "voltage" {
-            rig.voltage = number(&words[0]);
-            return;
+            rig.voltage = number(words.first().ok_or("no voltage")?);
+            return Ok(());
         }
         for word in words {
             let (key, value) = pair(word);
@@ -342,9 +474,24 @@ impl Scenario {
                 "weather.ice" => self.friction.rails.ice = value as f32,
                 "weather.leaves" => self.friction.rails.leaves = value as f32,
                 "weather.since_wheels" => self.friction.since_wheels = (value >= 0.0).then_some(value),
-                key => panic!("{key} isn't here yet"),
+                key => return Err(format!("{key} isn't here")),
             }
         }
         self.friction_of(rig);
+        Ok(())
     }
+}
+
+/// The mass of a piece of each load \[kg\], from `data/load_weights.txt` of an installation: `{ passengers: 80 ... }`.
+fn load_weights(installation: &Path) -> Result<BTreeMap<String, f32>, String> {
+    let path = installation.join("data/load_weights.txt");
+    let text = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let text = String::from_utf8_lossy(&text);
+    let mut words = text.split(|c: char| c.is_whitespace() || "{},;".contains(c)).filter(|word| !word.is_empty());
+    let mut weights = BTreeMap::new();
+    while let (Some(name), Some(mass)) = (words.next(), words.next()) {
+        let mass = mass.parse().map_err(|_| format!("{}: {name} {mass}", path.display()))?;
+        weights.insert(name.trim_end_matches(':').to_lowercase(), mass);
+    }
+    Ok(weights)
 }

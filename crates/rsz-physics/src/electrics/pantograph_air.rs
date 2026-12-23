@@ -56,7 +56,7 @@ impl PantographAirSupply {
         Self {
             any_active: End::BOTH.iter().any(|end| electrics.pantographs[*end].active),
             low_voltage: electrics.low_voltage.is_available(),
-            collectors: collector.is_some_and(|collector| collector.count > 0),
+            collectors: definition.collector().is_some_and(|collector| collector.count > 0),
             multiple_unit: definition.train_kind() == TrainKind::Emu,
             main_reservoir: state.air.main_pipe.pressure,
             control_reservoir: state.air.brakes.control_reservoir_pressure,

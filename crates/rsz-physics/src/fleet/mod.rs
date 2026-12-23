@@ -434,9 +434,17 @@ impl Fleet {
     /// The movement of the last step, and the end of the frame. Returns how far each vehicle went in the whole frame, by the
     /// order of the ids, without those which weren't stepped.
     pub fn finish_frame(&mut self, frame: FrameTime) -> Vec<Movement> {
+        self.finish(frame, group_movement)
+    }
+
+    fn finish(
+        &mut self,
+        frame: FrameTime,
+        movement: fn(&mut [&mut Vehicle], &Settings, FrameTime) -> Vec<Movement>,
+    ) -> Vec<Movement> {
         let mut moves = Vec::new();
         if !frame.is_paused() {
-            let done = self.each_group(|group, settings| group_movement(group, settings, frame));
+            let done = self.each_group(|group, settings| movement(group, settings, frame));
             moves = done.into_iter().flatten().collect();
             moves.sort_by_key(|movement| movement.vehicle);
         }
@@ -462,6 +470,15 @@ impl Fleet {
             self.prepare_movement(id, frame);
         }
         self.finish_frame(frame)
+    }
+
+    /// The end of a frame in place of [`Fleet::prepare_movement`] and [`Fleet::finish_frame`], with each vehicle prepared and
+    /// moved before the next one of its group is prepared, as the original does it without `physics.parallelupdate`. There a
+    /// driver takes the pressure of the pipe of the vehicles before his as this frame left it, not all as the last one did:
+    /// about 4e-5 bar of difference. A driver who acts in the middle of the frame has no place in it, so it is for comparisons
+    /// with the original only.
+    pub fn finish_frame_in_turn(&mut self, frame: FrameTime) -> Vec<Movement> {
+        self.finish(frame, group_in_turn)
     }
 
     /// Moves a vehicle of [`Detail::Kinematic`] by its speed for a time \[s\]. Returns the distance \[m\]. Of its input only the
@@ -553,24 +570,44 @@ fn group_movement(group: &mut [&mut Vehicle], settings: &Settings, frame: FrameT
     for me in &prepared {
         prepare::switch_off_mains_without_battery(&mut Turn::new(group, *me, settings));
     }
-    let mut moves = Vec::with_capacity(prepared.len());
-    for me in prepared {
-        let dt = if group[me].state.detail == Detail::Coarse {
-            frame.total()
-        } else {
-            frame.dt
-        };
-        let distance = step::compute_movement(&mut Turn::new(group, me, settings), dt, frame.total());
-        let moved = &mut group[me].state.body.moved;
-        let distance = *moved + distance;
-        *moved = 0.0;
-        moves.push(Movement {
-            vehicle: group[me].id(),
-            distance,
-        });
+    let moves = prepared
+        .into_iter()
+        .map(|me| movement(group, me, settings, frame))
+        .collect();
+    exchange_air(group, settings, frame.dt);
+    moves
+}
+
+/// What the vehicles get before the last step and their movement in it, one vehicle after another (`TDynamicObject::Update`).
+fn group_in_turn(group: &mut [&mut Vehicle], settings: &Settings, frame: FrameTime) -> Vec<Movement> {
+    let mut moves = Vec::with_capacity(group.len());
+    for me in 0..group.len() {
+        if !prepare::own(group[me], frame.total()) {
+            continue;
+        }
+        let mut turn = Turn::new(group, me, settings);
+        if prepare::needs_train(turn.vehicle()) {
+            prepare::train(&mut turn, frame.total());
+        }
+        prepare::switch_off_mains_without_battery(&mut turn);
+        moves.push(movement(group, me, settings, frame));
     }
     exchange_air(group, settings, frame.dt);
     moves
+}
+
+/// The movement of a vehicle in the last step, and the way of the steps before it with it.
+fn movement(group: &mut [&mut Vehicle], me: usize, settings: &Settings, frame: FrameTime) -> Movement {
+    let dt = if group[me].state.detail == Detail::Coarse {
+        frame.total()
+    } else {
+        frame.dt
+    };
+    let distance = step::compute_movement(&mut Turn::new(group, me, settings), dt, frame.total());
+    Movement {
+        vehicle: group[me].id(),
+        distance: std::mem::take(&mut group[me].state.body.moved) + distance,
+    }
 }
 
 /// The air which goes through the hoses of a group after a step (`UpdatePipeCouplers`).

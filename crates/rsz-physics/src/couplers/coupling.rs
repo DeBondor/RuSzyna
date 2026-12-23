@@ -151,7 +151,8 @@ pub enum Parting {
 pub fn parting(turn: &Turn<'_, '_>, end: End) -> Parting {
     let state = turn.state();
     let coupler = &state.couplers[end];
-    if coupler.coupled.is_none() {
+    if coupler.coupled.is_none() || coupler.couplings.is_none() {
+        // also after the coupler broke, when the original still remembers whom it was joined with
         return Parting::Apart;
     }
     if !coupler.couplings.any(Couplings::COUPLER) || state.body.damage.has(Damage::COUPLING) {
@@ -171,13 +172,17 @@ pub fn parting(turn: &Turn<'_, '_>, end: End) -> Parting {
     }
 }
 
-/// Parts an end from what it is joined with, as far as it can be (`Dettach`). Returns whether nothing joins them any more.
+/// Parts an end from what it is joined with, as far as it can be (`Dettach`). Returns whether nothing joins them any more;
+/// false too if it was the coupler which broke.
 pub fn detach(turn: &mut Turn<'_, '_>, end: End) -> bool {
     let Some(coupled) = turn.state().couplers[end].coupled else {
         return true;
     };
     let before = turn.state().couplers[end].couplings;
     let parting = parting(turn, end);
+    if parting == Parting::Apart {
+        return false;
+    }
     let left = if parting == Parting::Stretched {
         before.common(Couplings::COUPLER)
     } else {

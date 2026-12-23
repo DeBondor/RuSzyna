@@ -61,6 +61,8 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> ControllerState {
         main: positions::no_power(definition),
         auto_relay: control.auto_relay == AutoRelay::Always,
         shunt_mode_allowed: definition.fiz.engine.shunt_mode,
+        // the ratio of the additional gear of a shunter with a shaft is kept here too
+        analog: definition.fiz.engine.shunt_mode_ratio,
         speed_control: SpeedControlState {
             manual_override: control.speed_control.manual_override,
             brake_intervention: control.speed_control.brake_intervention,

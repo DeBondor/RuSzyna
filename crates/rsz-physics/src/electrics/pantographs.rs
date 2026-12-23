@@ -56,12 +56,7 @@ pub fn pantographs_check(turn: &mut Turn<'_, '_>, _dt: f64) {
     let all_down = electrics.pantograph_circuit.all_down;
     // fed through the closed line breaker where this comes first
     let fed = state.traction.main.line_breaker.closed || !starts.pantographs_require_line_breaker;
-    let layout = definition
-        .fiz
-        .power
-        .engine
-        .collector()
-        .map_or(0, |collector| collector.layout);
+    let layout = definition.collector().map_or(0, |collector| collector.layout);
     for (bit, end) in [(1, End::Front), (2, End::Rear)] {
         let pantograph = &mut electrics.pantographs[end];
         let valve = &mut pantograph.valve;
@@ -75,7 +70,7 @@ pub fn pantographs_check(turn: &mut Turn<'_, '_>, _dt: f64) {
 
 /// The vehicle takes its power through pantographs it has.
 fn has_pantographs(definition: &VehicleDefinition) -> bool {
-    let collector = definition.fiz.power.engine.collector();
+    let collector = definition.collector();
     collector.is_some_and(|collector| collector.count > 0)
 }
 

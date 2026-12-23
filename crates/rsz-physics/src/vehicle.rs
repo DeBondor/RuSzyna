@@ -272,7 +272,7 @@ fn put_down(
     };
     load::fill(definition, &mut state, &placement.load, placement.amount);
     mass::compute_mass(definition, &mut state, settings);
-    prepare_air(definition, &mut state, placement.ready);
+    prepare_air(definition, &mut state, placement);
     mass::compute_constants(definition, &mut state, None);
     load_setting::by_load(definition, &mut state);
     prepare_distributor(definition, &mut state);
@@ -325,7 +325,8 @@ fn initial_main_pipe_pressure(definition: &VehicleDefinition, state: &VehicleSta
 }
 
 /// The air, the brakes and the battery of a vehicle ready to depart (`SetReadyToDepart`) or braked (`SetBraked`).
-fn prepare_air(definition: &VehicleDefinition, state: &mut VehicleState, ready: bool) {
+fn prepare_air(definition: &VehicleDefinition, state: &mut VehicleState, placement: &Placement) {
+    let ready = placement.ready;
     let fiz = &definition.fiz;
     let volume = fiz.air.main_reservoir_volume;
     let loaded = fiz.brakes.max_cylinder_pressure.loaded;
@@ -339,9 +340,10 @@ fn prepare_air(definition: &VehicleDefinition, state: &mut VehicleState, ready: 
     };
     state.air.supply.compressed_volume = filled;
     let main_pipe = initial_main_pipe_pressure(definition, state, from_hose);
-    let handle_position = |state: &VehicleState, position| state.air.brakes.handle.position(position) as i32;
+    let handle_position = |state: &VehicleState, position| state.air.brakes.handle.position(position).floor() as i32;
     if ready {
-        let position = if state.cab.active == 0 {
+        // no cab is active yet: the one the crew was put into decides, as in `TDynamicObject::Init`
+        let position = if placement.cab == 0 {
             HandlePosition::CutOff
         } else {
             HandlePosition::Running

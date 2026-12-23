@@ -42,6 +42,10 @@ pub(crate) fn fill(
     name: &str,
     amount: f32,
 ) -> bool {
+    if name == PANTOGRAPHS {
+        // vehicles have it among their loads, but nobody carries it
+        return false;
+    }
     let load = &mut state.load;
     if name.is_empty() {
         load.kind = None;

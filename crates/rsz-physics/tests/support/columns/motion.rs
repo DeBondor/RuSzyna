@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The body, its wheels, the couplers and what is around the vehicle.
+
+use rsz_core::End;
+
+use super::{Column, known, number_of, stop, wheelset, columns, places};
+
+pub const ALONE: &[Column] = columns! {
+    "accN" => |v| v.state.body.lateral;
+    "accS" => |v| v.state.body.acceleration;
+    "accSVBased" => |v| v.state.body.smooth_acceleration;
+    "brakeWeather.ice" => |v| v.state.body.brake_weather.ice;
+    "brakeWeather.water" => |v| v.state.body.brake_weather.water;
+    "brakingForce" => |v| v.state.body.forces.braking;
+    "DamageFlag" => |v| v.state.body.damage.0;
+    "distCounter" => |v| v.state.body.distance;
+    "dragConst" => |v| v.state.body.mass.drag;
+    "Ff" => |v| v.state.body.mass.rolling;
+    "FrictConst1" => |v| v.state.body.mass.friction_square;
+    "FrictConst2d" => |v| v.state.body.mass.friction_moving;
+    "FrictConst2s" => |v| v.state.body.mass.friction_standing;
+    "FStand" => |v| v.state.body.forces.resisting;
+    "FTotal" => |v| v.state.body.forces.total;
+    "FTrain" => |v| v.state.body.forces.driving;
+    "insideConsist" => |v| v.state.body.inside_consist;
+    "LastSwitchingTime" => |v| v.state.body.since_switching;
+    "location.X" => |v| v.state.body.location.z;
+    "nrot_eps" => |v| v.state.body.wheels.acceleration;
+    "nrotValue" => |v| v.state.body.wheels.revolutions;
+    "Ntotal" => |v| v.state.body.forces.shoes;
+    "offsetTrackH" => |v| v.state.body.offset_across;
+    "offsetTrackV" => |v| v.state.body.offset_up;
+    "physicActivation" => |v| v.state.body.awake;
+    "RunningShape.buckle_curvature" => |v| v.state.body.shape.buckle_curvature;
+    "RunningShape.dHrail" => |v| v.state.body.shape.superelevation;
+    "RunningShape.dHtrack" => |v| v.state.body.shape.slope;
+    "RunningShape.R" => |v| v.state.body.shape.radius;
+    "RunningShape.uneven_cross" => |v| v.state.body.shape.uneven_cross;
+    "RunningShape.uneven_curvature" => |v| v.state.body.shape.uneven_curvature;
+    "RunningTrack.CategoryFlag" => |v| v.state.body.track.category;
+    "RunningTrack.DamageFlag" => |v| v.state.body.track.damage.0;
+    "RunningTrack.friction" => |v| v.state.body.track.friction;
+    "RunningTrack.friction_dry" => |v| v.state.body.track.friction_dry;
+    "RunningTrack.QualityFlag" => |v| v.state.body.track.quality;
+    "RunningTrack.snow" => |v| v.state.body.track.snow;
+    "RunningTrack.snow_density" => |v| v.state.body.track.snow_density;
+    "RunningTrack.Velmax" => |v| v.state.body.track.max_speed;
+    "RunningTrack.Width" => |v| v.state.body.track.width;
+    "RunningTraction.TractionFreq" => |v| v.state.body.catenary.frequency;
+    "RunningTraction.TractionMaxCurrent" => |v| v.state.body.catenary.max_current;
+    "RunningTraction.TractionResistivity" => |v| v.state.body.catenary.resistance;
+    "RunningTraction.TractionVoltage" => |v| v.state.body.catenary.voltage;
+    "runningWeather.air_density" => |v| v.state.body.weather.air_density;
+    "runningWeather.rain" => |v| v.state.body.weather.rain;
+    "runningWeather.snow" => |v| v.state.body.weather.snow;
+    "runningWeather.temperature" => |v| v.state.body.weather.temperature;
+    "runningWeather.wind_across" => |v| v.state.body.weather.wind_across;
+    "runningWeather.wind_along" => |v| v.state.body.weather.wind_along;
+    "Sand" => |v| v.state.body.sand.amount;
+    "sandDose" => |v| v.state.body.sand.dosing;
+    "SandDose" => |v| v.state.body.sand.dosing;
+    "SandDoseAuto" => |v| v.state.body.sand.automatic;
+    "SandDoseAutoAllow" => |v| v.state.body.sand.automatic_allowed;
+    "SandDoseManual" => |v| v.state.body.sand.manual;
+    "sleep_brakes.cylinder" => |v| v.state.body.sleeping_brakes.cylinder;
+    "sleep_brakes.local" => |v| v.state.body.sleeping_brakes.independent;
+    "sleep_brakes.manual" => |v| v.state.body.sleeping_brakes.hand;
+    "sleep_brakes.spring" => |v| v.state.body.sleeping_brakes.spring;
+    "slippingWheels" => |v| v.state.body.wheels.slipping;
+    "totalMass" => |v| v.state.body.mass.total;
+    "TotalMassxg" => |v| v.state.body.mass.weight;
+    "travelSpeed" => |v| v.state.body.velocity;
+    "u" => |v| v.state.body.forces.shoe_friction;
+    "Vel" => |v| v.state.body.speed;
+    "wheelFlat" => |v| v.state.body.wheels.flat;
+    "wheelsetAdhesion.forces.0" => |v| wheelset(v, 0, |w| w.force);
+    "wheelsetAdhesion.forces.1" => |v| wheelset(v, 1, |w| w.force);
+    "wheelsetAdhesion.forces.2" => |v| wheelset(v, 2, |w| w.force);
+    "wheelsetAdhesion.forces.3" => |v| wheelset(v, 3, |w| w.force);
+    "wheelsetAdhesion.forces.4" => |v| wheelset(v, 4, |w| w.force);
+    "wheelsetAdhesion.forces.5" => |v| wheelset(v, 5, |w| w.force);
+    "wheelsetAdhesion.loads.0" => |v| wheelset(v, 0, |w| w.load);
+    "wheelsetAdhesion.loads.1" => |v| wheelset(v, 1, |w| w.load);
+    "wheelsetAdhesion.loads.2" => |v| wheelset(v, 2, |w| w.load);
+    "wheelsetAdhesion.loads.3" => |v| wheelset(v, 3, |w| w.load);
+    "wheelsetAdhesion.loads.4" => |v| wheelset(v, 4, |w| w.load);
+    "wheelsetAdhesion.loads.5" => |v| wheelset(v, 5, |w| w.load);
+    "wheelsetAdhesion.slip.0" => |v| wheelset(v, 0, |w| w.slip);
+    "wheelsetAdhesion.slip.1" => |v| wheelset(v, 1, |w| w.slip);
+    "wheelsetAdhesion.slip.2" => |v| wheelset(v, 2, |w| w.slip);
+    "wheelsetAdhesion.slip.3" => |v| wheelset(v, 3, |w| w.slip);
+    "wheelsetAdhesion.slip.4" => |v| wheelset(v, 4, |w| w.slip);
+    "wheelsetAdhesion.slip.5" => |v| wheelset(v, 5, |w| w.slip);
+};
+
+/// Of both ends.
+pub const ENDS: &[Column] = places! { [End::Front, End::Rear]
+    "Couplers." ".AutomaticCouplingAllowed" => |v, end| v.state.couplers[end].automatic_allowed;
+    "Couplers." ".broken" => |v, end| v.state.couplers[end].broken;
+    "Couplers." ".CForce" => |v, end| v.state.couplers[end].force;
+    "Couplers." ".CheckCollision" => |v, end| v.state.couplers[end].collides;
+    "Couplers." ".closing" => |v, end| v.state.couplers[end].closing;
+    "Couplers." ".ConnectedNr" => |v, end|
+        known(v.state.couplers[end].coupled.map(|other| f64::from(number_of(other.end))));
+    "Couplers." ".contact.m_absorbed" => |v, end| v.state.couplers[end].contact.absorbed();
+    "Couplers." ".contact.m_crushed" => |v, end| v.state.couplers[end].contact.crush_work();
+    "Couplers." ".CouplingFlag" => |v, end| v.state.couplers[end].couplings.0;
+    "Couplers." ".crush" => |v, end| v.state.couplers[end].crush;
+    "Couplers." ".crush_monitored" => |v, end| v.state.couplers[end].crush_monitored;
+    "Couplers." ".Dist" => |v, end| v.state.couplers[end].deflection;
+    "Couplers." ".hit_duration" => |v, end| v.state.couplers[end].hit_duration;
+    "Couplers." ".hit_force" => |v, end| v.state.couplers[end].hit_force;
+    "Couplers." ".hit_handled" => |v, end| v.state.couplers[end].hit_handled;
+    "Couplers." ".inside_reported" => |v, end| v.state.couplers[end].inside_reported;
+    "Couplers." ".physics.buffers.stiffness" => |v, end| v.state.couplers[end].parameters.buffers.stiffness;
+    "Couplers." ".physics.buffers.travel" => |v, end| v.state.couplers[end].parameters.buffers.travel;
+    "Couplers." ".physics.crush_force" => |v, end| v.state.couplers[end].parameters.crush_force;
+    "Couplers." ".physics.damping" => |v, end| v.state.couplers[end].parameters.damping;
+    "Couplers." ".physics.draw_gear.progression" => |v, end|
+        v.state.couplers[end].parameters.draw_gear.progression;
+    "Couplers." ".physics.draw_gear.stiffness" => |v, end|
+        v.state.couplers[end].parameters.draw_gear.stiffness;
+    "Couplers." ".physics.link.ultimate" => |v, end| v.state.couplers[end].parameters.link.ultimate;
+    "Couplers." ".physics.link.yield" => |v, end| v.state.couplers[end].parameters.link.yield_force;
+    "Couplers." ".physics.slack" => |v, end| v.state.couplers[end].parameters.slack;
+    "Couplers." ".physics_state.buffers.deflection" => |v, end| v.state.couplers[end].pair.buffers.deflection;
+    "Couplers." ".physics_state.buffers.force" => |v, end| v.state.couplers[end].pair.buffers.force;
+    "Couplers." ".physics_state.draw_gear.deflection" => |v, end|
+        v.state.couplers[end].pair.draw_gear.deflection;
+    "Couplers." ".physics_state.draw_gear.force" => |v, end| v.state.couplers[end].pair.draw_gear.force;
+    "Couplers." ".physics_state.elongation" => |v, end| v.state.couplers[end].pair.elongation;
+    "Couplers." ".physics_state.gap" => |v, end| v.state.couplers[end].pair.gap;
+    "Couplers." ".physics_state.stop" => |v, end| stop(&v.state.couplers[end]);
+    "Couplers." ".physics_state.stop_force" => |v, end| v.state.couplers[end].pair.stop_force;
+    "Couplers." ".power_110v.current" => |v, end| v.state.couplers[end].power.v110.current;
+    "Couplers." ".power_110v.is_live" => |v, end| v.state.couplers[end].power.v110.live;
+    "Couplers." ".power_110v.is_local" => |v, end| v.state.couplers[end].power.v110.local;
+    "Couplers." ".power_110v.voltage" => |v, end| v.state.couplers[end].power.v110.voltage;
+    "Couplers." ".power_24v.current" => |v, end| v.state.couplers[end].power.v24.current;
+    "Couplers." ".power_24v.is_live" => |v, end| v.state.couplers[end].power.v24.live;
+    "Couplers." ".power_24v.is_local" => |v, end| v.state.couplers[end].power.v24.local;
+    "Couplers." ".power_24v.voltage" => |v, end| v.state.couplers[end].power.v24.voltage;
+    "Couplers." ".power_high.current" => |v, end| v.state.couplers[end].power.high.current;
+    "Couplers." ".power_high.is_live" => |v, end| v.state.couplers[end].power.high.live;
+    "Couplers." ".power_high.is_local" => |v, end| v.state.couplers[end].power.high.local;
+    "Couplers." ".power_high.voltage" => |v, end| v.state.couplers[end].power.high.voltage;
+    "Couplers." ".stretch_duration" => |v, end| v.state.couplers[end].stretch_duration;
+    "Neighbours." ".distance" => |v, end| v.state.neighbours[end].map_or(10_000.0, |other| other.distance);
+    "Neighbours." ".off_track" => |v, end| v.state.neighbours[end].is_some_and(|other| other.off_track);
+    "Neighbours." ".other_share" => |v, end| v.state.neighbours[end].map_or(0.0, |other| other.other_share);
+    "Neighbours." ".own_share" => |v, end| v.state.neighbours[end].map_or(0.0, |other| other.own_share);
+    "Neighbours." ".vehicle_end" => |v, end|
+        v.state.neighbours[end].map_or(-1, |other| number_of(other.end));
+};

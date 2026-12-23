@@ -33,8 +33,9 @@ state! {
         pub value1: f64,
         /// The second value; the direction it goes in along the train.
         pub value2: f64,
-        /// The couplings it goes on by.
-        pub couplings: Couplings = Couplings(0),
+        /// The couplings it goes on by. The first command an event gives goes by the control cable; those after one which was
+        /// done go by any coupling, as in the original.
+        pub couplings: Couplings = Couplings::CONTROL,
         /// Where the event stands which gave it \[m\].
         pub location: DVec3,
     }

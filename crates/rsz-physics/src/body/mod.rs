@@ -45,9 +45,9 @@ pub(crate) fn initial(
         // the original takes the number of the scenery for this one, which is in km/h
         speed: placement.velocity.abs() * 3.6,
         shape: TrackShape::default(),
+        // until its first full step a road vehicle too has a track under it: the original sets this before it reads the file
         track: TrackSurface {
-            category: u8::try_from(definition.category_flag() & 0xff).unwrap_or_default(),
-            width: definition.gauge(),
+            width: f64::from(1.435_f32),
             ..TrackSurface::default()
         },
         catenary: Catenary::default(),
