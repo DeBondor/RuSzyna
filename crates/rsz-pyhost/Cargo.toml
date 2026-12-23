@@ -10,10 +10,38 @@ publish = false
 workspace = true
 
 [dependencies]
-rsz-core.workspace = true
+rsz-vfs.workspace = true
 serde.workspace = true
+postcard.workspace = true
 thiserror.workspace = true
+blake3.workspace = true
+# the interpreter of the player's installation is a library, loaded while running: the build needs no Python
+libloading = "0.8.9"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2.192"
 
 [dev-dependencies]
+rsz-text.workspace = true
+rsz-vehicle-def.workspace = true
+image.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
