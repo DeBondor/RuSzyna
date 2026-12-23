@@ -881,7 +881,7 @@ fn what_it_costs() {
             ),
             ("the level", level),
         ];
-        let mut stages: Vec<(Stage, Vec<Instance>, Vec<f32>, Vec<f64>)> = Vec::new();
+        let mut stages = Vec::new();
         for (_, picture) in &kinds {
             let mut stage = Stage {
                 renderer: Renderer::new(
@@ -896,7 +896,7 @@ fn what_it_costs() {
             };
             assert!(stage.renderer.measure(true), "the card has a clock");
             let instances = street(&mut stage);
-            stages.push((stage, instances, Vec::new(), Vec::new()));
+            stages.push((stage, instances, Vec::<f32>::new(), Vec::<f64>::new()));
         }
         for step in 0..160_u32 {
             for (stage, instances, times, processor) in &mut stages {

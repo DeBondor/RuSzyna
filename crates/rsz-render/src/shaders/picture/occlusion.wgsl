@@ -103,6 +103,17 @@ fn pattern(texel: vec2i) -> f32 {
     return f32((low << 2u) | high);
 }
 
+// cosine of the angle between the view and what is seen in a texel, or `lowest`, the more the farther it is away. The compiler of DirectX
+// takes no loop over both sides which writes into a component by its number, so each side asks on its own
+fn height_of(texel: vec2i, here: vec3f, view: vec3f, lowest: f32) -> f32 {
+    let last = vec2i(kernel.small.xy) - 1;
+    let distance = distance_at(clamp(texel, vec2i(0), last));
+    let between = place(texel, distance) - here;
+    let long = max(length(between), 1e-5);
+    let weight = clamp((1.0 - long / kernel.search.x) / FALLOFF, 0.0, 1.0);
+    return select(lowest, mix(lowest, dot(between, view) / long, weight), distance > 0.0 && within(texel));
+}
+
 @fragment
 fn fs_search(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let texel = vec2i(at.xy);
@@ -124,8 +135,6 @@ fn fs_search(@builtin(position) at: vec4f) -> @location(0) vec4f {
         normal = -normal;
     }
 
-    let fade = -1.0 / (FALLOFF * radius);
-    let fade_from = 1.0 / FALLOFF;
     let number = pattern(texel);
     let turn = (number + 0.5) / 16.0;
     let shift = fract(number * 0.618034 + 0.25);
@@ -152,23 +161,8 @@ fn fs_search(@builtin(position) at: vec4f) -> @location(0) vec4f {
             s *= s;
             // up is down in the rows of a picture
             let offset = vec2i(round(vec2f(way.x, -way.y) * max(s * reach, f32(step) + 1.0)));
-            for (var side = 0; side < 2; side++) {
-                let other = select(texel - offset, texel + offset, side == 0);
-                if (!within(other)) {
-                    continue;
-                }
-                let far = distance_at(other);
-                if (far <= 0.0) {
-                    continue;
-                }
-                let between = place(other, far) - here;
-                let long = length(between);
-                if (long < 1e-5) {
-                    continue;
-                }
-                let weight = clamp(long * fade + fade_from, 0.0, 1.0);
-                horizon[side] = max(horizon[side], mix(lowest[side], dot(between, view) / long, weight));
-            }
+            horizon.x = max(horizon.x, height_of(texel + offset, here, view, lowest.x));
+            horizon.y = max(horizon.y, height_of(texel - offset, here, view, lowest.y));
         }
         let angles = vec2f(acos(clamp(horizon.x, -1.0, 1.0)), -acos(clamp(horizon.y, -1.0, 1.0)));
         let h = n + clamp(angles - n, vec2f(-HALF_PI), vec2f(HALF_PI));

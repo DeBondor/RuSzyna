@@ -174,7 +174,8 @@ impl MaterialDesc {
     /// The same for a pane of glass no material was made for: rain, snow and dirt lie on it. Give it to the glass of the cab
     /// ([`is_glass`]), and to that of its body ([`split_glass`]), which is seen from outside.
     pub fn with_weather(mut self) -> Self {
-        self.features = self.features | Features::WIPED;
+        // the bodies of many vehicles have only the frames of their windows, so the glass of the cab is what is seen from outside too
+        self.features = self.features | Features::WIPED | Features::TWO_SIDED;
         self.special.x = self.special.x.max(120.0);
         // all of it is drawn with the translucent things
         self.opacity = Some(0.0);

@@ -200,7 +200,7 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     // A flake lands in one cell of the cover. What is around counts too, or the snow would lie in squares
     let around = 6.0 * 0.25 / size;
     // The glass is closed by 3 mm
-    let level = 1.18 * (0.28 * cover.g
+    let level = 1.28 * (0.28 * cover.g
         + 0.18 * (textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(1.0, 0.4), 1, 0.0).g
             + textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(-0.4, 1.0), 1, 0.0).g
             + textureSampleLevel(glass_maps, edge_sampler, on.uv * 0.25 + around * vec2f(-1.0, -0.4), 1, 0.0).g

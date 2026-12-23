@@ -104,12 +104,19 @@ struct Level {
 impl Level {
     fn smaller(&self) -> Self {
         let (columns, rows) = (self.columns.div_ceil(2), self.rows.div_ceil(2));
-        let mut squares = vec![[1.0, 0.0]; columns * rows];
-        for (row, line) in self.squares.chunks_exact(self.columns).enumerate() {
-            for (column, square) in line.iter().enumerate() {
-                let into: &mut [f32; 2] = &mut squares[row / 2 * columns + column / 2];
-                *into = [into[0].min(square[0]), into[1].max(square[1])];
-            }
+        let mut squares = Vec::with_capacity(columns * rows);
+        for pair in self.squares.chunks(self.columns * 2) {
+            let (upper, lower) = pair.split_at(self.columns);
+            // the last row of an odd number has nothing under it
+            let lower = if lower.is_empty() { upper } else { lower };
+            squares.extend(upper.chunks(2).zip(lower.chunks(2)).map(|(above, below)| {
+                above
+                    .iter()
+                    .chain(below)
+                    .fold([1.0_f32, 0.0_f32], |both, square| {
+                        [both[0].min(square[0]), both[1].max(square[1])]
+                    })
+            }));
         }
         Self {
             columns,
@@ -183,6 +190,8 @@ impl Depth {
 struct Shift {
     /// How far it went.
     moved: Vec3,
+    /// The same in the frame of the old camera: to the right, up, ahead.
+    there: Vec3,
     /// The view of now does not go over the left, right, lower and upper edge of the old one, so what does may be cut off there.
     within: [bool; 4],
 }
@@ -212,7 +221,11 @@ impl Shift {
                     .iter()
                     .all(|corner| side.dot(*corner) >= -2e-5 * corner.length() * side.length())
         });
-        Some(Self { moved, within })
+        Some(Self {
+            moved,
+            there: Vec3::new(moved_there.x, moved_there.y, -moved_there.z),
+            within,
+        })
     }
 }
 
@@ -220,59 +233,66 @@ impl Depth {
     /// Whether a ball, given from the camera of now, is behind what stands still.
     fn hides(&self, shift: &Shift, centre: Vec3, radius: f32) -> bool {
         let seen = &self.seen;
-        let from_there = centre + shift.moved;
-        let at = seen.turn * from_there;
+        let at = seen.turn * (centre + shift.moved);
         let far = -at.z;
         // near things, and whatever the camera may be in
-        if !(far - radius > (4.0 * seen.near).max(0.5)) {
+        let clear = far - radius > (4.0 * seen.near).max(0.5);
+        if !clear {
             return false;
         }
-        // the lines from the camera which touch the ball, seen from above and from the side
-        let touching = |aside: f32| {
-            let inner = far * far - radius * radius;
-            let root = radius * (aside * aside + inner).max(0.0).sqrt();
-            Vec2::new(aside * far - root, aside * far + root) / inner
-        };
-        let (x, y) = (touching(at.x), touching(at.y));
         let size = Vec2::new(seen.size.0 as f32, seen.size.1 as f32);
-        // the farthest the camera went across the way to any place in the ball
-        let long = from_there.length();
-        let across = if shift.moved == Vec3::ZERO {
-            0.0
-        } else {
-            shift.moved.cross(from_there).length() / long + shift.moved.length() * (radius / long).min(1.0)
+        let slope = at.truncate() / far;
+        // up in the view is down in the rows of a picture
+        let to_pixels = |slope: Vec2| {
+            let place = slope * seen.scale + seen.jitter;
+            Vec2::new(place.x * 0.5 + 0.5, 0.5 - place.y * 0.5) * size
         };
-        let steepest = Vec2::new(x.abs().max_element(), y.abs().max_element());
-        // a step of the camera moves near things so many pixels, if they are 1 m away
-        let pixels = across * (1.0 + steepest.length_squared()) * (seen.scale * size * 0.5).max_element();
-
-        let (mut low, mut high) = (Vec2::new(x.x, y.x), Vec2::new(x.y, y.y));
-        let edge = Vec2::ONE;
-        for (axis, side) in [(0, 0), (1, 2)] {
-            let (least, most) = (
-                low[axis] * seen.scale[axis] + seen.jitter[axis],
-                high[axis] * seen.scale[axis] + seen.jitter[axis],
-            );
-            if least < -edge[axis] && !shift.within[side] || most > edge[axis] && !shift.within[side + 1] {
+        let hidden_by = |farthest: f32| farthest > 0.0 && seen.near / farthest * 1.002 + 0.05 < far - radius;
+        // most of what is seen is told by its middle already
+        let middle = to_pixels(slope);
+        if middle.cmpge(Vec2::ZERO).all() && middle.cmplt(size).all() {
+            let level = &self.levels[0];
+            let side = seen.side as f32;
+            let square = (middle.y / side) as usize * level.columns + (middle.x / side) as usize;
+            if !level
+                .squares
+                .get(square)
+                .is_some_and(|square| hidden_by(square[0]))
+            {
                 return false;
             }
-            (low[axis], high[axis]) = (least, most);
         }
-        // up in the view is down in the rows of a picture
-        let to_pixels = |x: f32, y: f32| Vec2::new(x * 0.5 + 0.5, 0.5 - y * 0.5) * size;
-        let (first, last) = (to_pixels(low.x, high.y), to_pixels(high.x, low.y));
+        // no place in the ball has a slope farther from that of its middle
+        let half = radius * (1.0 + slope.length_squared()).sqrt() / (far - radius);
+        let (low, high) = (slope - half, slope + half);
+        let (least, most) = (low * seen.scale + seen.jitter, high * seen.scale + seen.jitter);
+        let [left, right, lower, upper] = shift.within;
+        if least.x < -1.0 && !left
+            || most.x > 1.0 && !right
+            || least.y < -1.0 && !lower
+            || most.y > 1.0 && !upper
+        {
+            return false;
+        }
+        let (first, last) = (
+            to_pixels(Vec2::new(low.x, high.y)),
+            to_pixels(Vec2::new(high.x, low.y)),
+        );
+        // past a thing 1 m away the camera sees so many pixels more than it did
+        let aside = (shift.there.truncate() - slope * shift.there.z).abs() + shift.there.z.abs() * half;
+        let pixels = aside * seen.scale * size * 0.5;
 
         // the nearer the things are which hide it, the more the camera sees past them
-        let mut wider = 1.5;
+        let mut wider = Vec2::splat(1.5);
         for _ in 0..4 {
             let [farthest, nearest] = self.between(first - wider, last + wider);
-            if farthest <= 0.0 || seen.near / farthest * 1.002 + 0.05 > far - radius {
+            if !hidden_by(farthest) {
                 return false;
             }
             let needed = 1.0 + pixels * nearest / seen.near;
-            if needed <= wider {
+            if needed.cmple(wider).all() {
                 // between the near and the far of what hides it there may be a strip nobody has seen
-                return pixels * (nearest - farthest) / seen.near < STRIP
+                return pixels.max_element() * (nearest - farthest) / seen.near < STRIP
                     && seen.near / nearest > 2.0 * shift.moved.length();
             }
             wider = needed * 1.05;
@@ -395,13 +415,8 @@ impl Maker {
                     {
                         let (columns, rows) = seen.squares();
                         let count = (columns * rows) as usize;
-                        let squares = mapped
-                            .as_chunks::<8>()
-                            .0
-                            .iter()
-                            .take(count)
-                            .map(|bytes| bytemuck::pod_read_unaligned(bytes))
-                            .collect();
+                        let bytes = mapped.get(..count * size_of::<[f32; 2]>()).unwrap_or_default();
+                        let squares = bytemuck::pod_collect_to_vec(bytes);
                         newest = Depth::new(seen, squares).or(newest);
                     }
                     reading.buffer.unmap();

@@ -486,7 +486,7 @@ impl Resources {
         }
         let offset = u64::from(index as u32 % PAGE) * SLOT;
         let desc = &slot.desc;
-        let (opaque_from, blend_to) = thresholds(desc, slot.look.translucent);
+        let (opaque_from, blend_to) = thresholds(desc);
         let mut features = desc.features;
         // without their texture these would show nonsense
         for (feature, role) in [
@@ -694,10 +694,13 @@ fn send(gpu: &Gpu, slot: &mut ModelSlot, budget: u64) -> u64 {
 }
 
 /// Pixels under the first are left out among the opaque things, pixels over the second among the translucent ones.
-fn thresholds(desc: &MaterialDesc, translucent: bool) -> (f32, f32) {
-    let given = desc.opacity.unwrap_or(if translucent { 0.0 } else { 0.5 });
-    // a surface with a threshold which is drawn twice: its opaque texels were drawn before
-    (given, if given > 0.0 { given } else { 2.0 })
+fn thresholds(desc: &MaterialDesc) -> (f32, f32) {
+    match desc.opacity {
+        // a surface with a threshold which is drawn twice: its opaque texels were drawn before
+        Some(given) => (given, if given > 0.0 { given } else { 2.0 }),
+        // whatever the alpha of its texture, an opaque thing is cut at a half when its material says nothing
+        None => (0.5, 2.0),
+    }
 }
 
 fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
@@ -721,7 +724,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
         // before its texture is there a thing isn't drawn at all: a grey one would be worse than none
         ready: texture.is_none_or(|texture| texture.view().is_some() || texture.failed()),
         translucent: opacity == 0.0 || wiped || water,
-        holes: opacity > 0.0 && texture.is_none_or(|texture| texture.holes),
+        holes: desc.opacity.is_none_or(|given| given > 0.0) && texture.is_none_or(|texture| texture.holes),
         two_sided,
         moves,
     }
@@ -745,8 +748,8 @@ mod tests {
         assert!(look_of(&glass, &textures).translucent);
         let look = look_of(&fence, &textures);
         assert!(!look.translucent && look.holes && look.ready, "{look:?}");
-        assert_eq!(thresholds(&fence, false), (0.4, 0.4));
-        assert_eq!(thresholds(&glass, true), (0.0, 2.0));
-        assert_eq!(thresholds(&MaterialDesc::default(), false), (0.5, 0.5));
+        assert_eq!(thresholds(&fence), (0.4, 0.4));
+        assert_eq!(thresholds(&glass), (0.5, 2.0));
+        assert_eq!(thresholds(&MaterialDesc::default()), (0.5, 2.0));
     }
 }

@@ -710,7 +710,7 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
         ("dynamic/pkp/vectron_v1/cab/kabina1_wysoka", "dynamic/pkp/vectron_v1/", true),
         ("dynamic/pkp/e186_v2/kabina_a", "dynamic/pkp/e186_v2/", false),
         ("dynamic/pkp/impuls_v1/kabina_a_pr_poznan_ed78", "dynamic/pkp/impuls_v1/", true),
-        ("dynamic/cd/810_v2/cab/kabina_810", "dynamic/cd/810_v2/", true),
+        ("dynamic/cd/810_v2/cab/kabina_a_cz", "dynamic/cd/810_v2/", false),
         ("dynamic/pkp/ep09_v1/kabina-ep09_klim-a", "dynamic/pkp/ep09_v1/", false),
         ("dynamic/pkp/en57_v1/cab_cfg/drewno/a/kabina_a_drewno_3000p", "dynamic/pkp/en57_v1/", false),
     ];
@@ -786,10 +786,11 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
                     .map(|pane| (pane.centre.distance(other.centre), (other.centre - pane.centre).dot(pane.out)))
                     .min_by(|a, b| a.0.total_cmp(&b.0));
                 println!(
-                    "    a pane of the body at {:.2}, {:.2} x {:.2} m: the nearest of the cab is {away:.3?} m away",
+                    "    a pane of the body at {:.2}, {:.2} x {:.2} m, {:.2} m2 of it glass: the nearest of the cab is {away:.3?} m away",
                     other.centre,
                     other.half.x * 2.0,
-                    other.half.y * 2.0
+                    other.half.y * 2.0,
+                    other.area
                 );
             }
             cab.instances.push(Instance {
@@ -798,9 +799,25 @@ fn the_glass_of_real_cabs_gets_wet_and_is_wiped() {
             });
         }
         let wet_outside = cab.go(outside, 1.0, rain, 0.0, still);
+        let body: Vec<Instance> = cab.instances.iter().filter(|instance| instance.id == 50).cloned().collect();
         cab.instances.retain(|instance| instance.id != 50);
         let wiped = cab.go(inside, 6.0, rain, 0.8, still);
         let fast = cab.go(inside, 5.0, rain, 0.0, running);
+        // the water is seen from outside as well
+        cab.stage.renderer.set_settings(Settings {
+            windscreen: WindscreenSettings {
+                water: false,
+                ..WindscreenSettings::default()
+            },
+            ..settings()
+        });
+        cab.stage.renderer.set_settings(settings());
+        cab.instances.extend(body);
+        let dry_outside = cab.go(outside, 1.0, Weather::default(), 0.0, still);
+        let found = change(&wet_outside, &dry_outside, 0..320, 0..180);
+        println!("    seen from outside the rain changes {found:.1}");
+        dry_outside.save(&format!("real {name} dry outside"));
+        assert!(found > 0.5, "{name}: {found}");
         for (what, picture) in [
             ("dry", &dry),
             ("wet", &wet),
