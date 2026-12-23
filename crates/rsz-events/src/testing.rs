@@ -80,11 +80,14 @@ impl Yard {
 pub(crate) fn read(text: &str) -> Scenery {
     let mut files = MemoryFiles::default();
     files.insert("scenery/test.scn", text);
-    Scenery::read(&files, "test.scn", &Default::default(), &Diagnostics::default()).expect("the file is there")
+    Scenery::read(&files, "test.scn", &Default::default(), &Diagnostics::default())
+        .expect("the file is there")
 }
 
 pub(crate) fn link(text: &str, options: Options) -> Program {
-    Linker::link(&read(text).entries, &options, &|_, submodel| submodel != "missing")
+    Linker::link(&read(text).entries, &options, &|_, submodel| {
+        submodel != "missing"
+    })
 }
 
 pub(crate) fn start(text: &str) -> Events {

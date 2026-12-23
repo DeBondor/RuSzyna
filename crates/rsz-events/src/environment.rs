@@ -94,7 +94,10 @@ impl Events {
     /// Writes the weather and the time into the cells, after the changes of the events were taken over.
     pub fn write_environment(&mut self, environment: &Environment) {
         let [weather, time, date, metar] = self.built_in();
-        if self.cell(metar).is_some_and(|cell| cell.text != environment.report) {
+        if self
+            .cell(metar)
+            .is_some_and(|cell| cell.text != environment.report)
+        {
             // the numbers stay
             self.write_cell(metar, Some(&environment.report), [None; 2]);
         }

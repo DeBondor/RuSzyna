@@ -123,7 +123,10 @@ impl Grid {
         let (row, column) = section_at(point);
         for row in row.saturating_sub(1)..=row.saturating_add(1) {
             let columns = column.saturating_sub(1)..=column.saturating_add(1);
-            for (index, section) in self.sections.range((row, *columns.start())..=(row, *columns.end())) {
+            for (index, section) in self
+                .sections
+                .range((row, *columns.start())..=(row, *columns.end()))
+            {
                 let centre = section_centre(*index);
                 if centre.distance_squared(point) > squared(section.radius + RANGE) {
                     continue;
@@ -164,9 +167,7 @@ impl LinkedLauncher {
 
     fn is_pressed(&self, observer: &Observer) -> bool {
         match self.trigger {
-            Some(Trigger::Key { code, shift }) => {
-                observer.keys.contains(&code) && (observer.shift || !shift)
-            }
+            Some(Trigger::Key { code, shift }) => observer.keys.contains(&code) && (observer.shift || !shift),
             _ => false,
         }
     }
@@ -251,11 +252,7 @@ impl Events {
             if !self.launcher_allows(launcher) {
                 continue;
             }
-            let reaching = || {
-                observers
-                    .iter()
-                    .filter(|observer| launcher.reaches(observer, dt))
-            };
+            let reaching = || observers.iter().filter(|observer| launcher.reaches(observer, dt));
             let Some(first) = reaching().next() else { continue };
             if self.is_time(id, launcher.timing) {
                 self.post(world, id, launcher.chosen(first.shift));

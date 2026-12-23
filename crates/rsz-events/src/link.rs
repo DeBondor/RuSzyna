@@ -9,8 +9,7 @@ use std::collections::HashMap;
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
 use rsz_scenery::{
-    Comparison, Entry, Event, Item, Launcher, MemoryCell, Name, Operator, Timing, Track, TrackEvents,
-    Trigger,
+    Comparison, Entry, Event, Item, Launcher, MemoryCell, Name, Operator, Timing, Track, TrackEvents, Trigger,
 };
 use rsz_text::Location;
 
@@ -168,9 +167,7 @@ impl Linker {
                 }
             }
             Item::MemoryCell(cell) => self.add_cell(entry.at.clone(), cell, true),
-            Item::Launcher(launcher) => self
-                .launchers
-                .push((entry.at.clone(), Launcher::clone(launcher))),
+            Item::Launcher(launcher) => self.launchers.push((entry.at.clone(), Launcher::clone(launcher))),
             Item::Event(event) => self.add_event(&entry.at, event),
             Item::Isolated(section) => {
                 let id = self.section(&entry.at, &section.name);
@@ -207,11 +204,7 @@ impl Linker {
 
     fn add_track(&mut self, at: &Location, track: &Track) {
         let id = TrackId(self.program.tracks.len() as u32);
-        let sections = track
-            .sections
-            .iter()
-            .map(|name| self.section(at, name))
-            .collect();
+        let sections = track.sections.iter().map(|name| self.section(at, name)).collect();
         self.program.tracks.push(LinkedTrack {
             name: track.node.name.clone(),
             sections,
@@ -319,11 +312,9 @@ impl Linker {
                     for event in &names[which] {
                         match self.event_named(event) {
                             Some(event) => linked[which].push(event),
-                            None => self.fault(
-                                at,
-                                Subject::Track(name.clone()),
-                                missing(Wanted::Event, event),
-                            ),
+                            None => {
+                                self.fault(at, Subject::Track(name.clone()), missing(Wanted::Event, event))
+                            }
                         }
                     }
                 }

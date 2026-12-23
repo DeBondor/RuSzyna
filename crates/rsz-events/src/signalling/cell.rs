@@ -78,11 +78,7 @@ pub fn cell_of(told: &Indication, kind: SignalKind, context: CellContext) -> Opt
     let crossing = told.crossing_speed.map_or(NO_LIMIT, f64::from);
     let (command, first, second) = match kind {
         SignalKind::Repeater => return None,
-        SignalKind::Distant => (
-            "SetProximityVelocity",
-            context.distance,
-            ahead_value(told.ahead),
-        ),
+        SignalKind::Distant => ("SetProximityVelocity", context.distance, ahead_value(told.ahead)),
         SignalKind::Crossing => ("PointVelocity", crossing, context.distance),
         // the trains and the shunting share the one command of the cell
         _ => match told.train {

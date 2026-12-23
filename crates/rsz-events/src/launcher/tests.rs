@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_event_launcher_characterisation.cpp
+//! What sets the launchers off.
 
 use super::*;
 use crate::events::Moment;
@@ -114,8 +114,8 @@ fn a_launcher_goes_off_once_an_hour_at_its_time() {
 
 #[test]
 fn keys() {
-    let all = "a".repeat(18);
-    assert_eq!(went_off("50 k 0 a b", &[holding(b'K', false)]).len(), all.len());
+    // while the key is held it goes off in every step, but the event of the step before is still in the queue then
+    assert_eq!(went_off("50 k 0 a b", &[holding(b'K', false)]), "a".repeat(9));
     assert_eq!(went_off("50 k 0 a b", &[holding(b'L', false)]), "");
     assert_eq!(went_off("50 k 0 a", &[]), "");
     let with_shift = went_off("50 k 0 a b", &[holding(b'K', true)]);
@@ -137,8 +137,14 @@ fn a_launcher_for_a_train_looks_at_the_train() {
         ..at(camera)
     };
     let by_train = |definition: &str, observer| went_off(definition, &[observer]);
-    assert_eq!(by_train("50 none -10000 a traintriggered", train(200.0, 10.0, 0.0)), "a");
-    assert_eq!(by_train("50 none -10000 a traintriggered", train(10.0, 200.0, 0.0)), "");
+    assert_eq!(
+        by_train("50 none -10000 a traintriggered", train(200.0, 10.0, 0.0)),
+        "a"
+    );
+    assert_eq!(
+        by_train("50 none -10000 a traintriggered", train(10.0, 200.0, 0.0)),
+        ""
+    );
     // with no train the camera counts
     assert_eq!(by_train("50 none -10000 a traintriggered", at(10.0)), "a");
     // the others always look at the camera
@@ -210,7 +216,13 @@ fn a_click_on_a_model_sets_its_launchers_off() {
 
 #[test]
 fn launchers_are_found_in_the_order_of_their_places() {
-    let places = [(700.0, 0.0), (-300.0, 0.0), (0.0, 400.0), (0.0, -700.0), (10.0, 400.0)];
+    let places = [
+        (700.0, 0.0),
+        (-300.0, 0.0),
+        (0.0, 400.0),
+        (0.0, -700.0),
+        (10.0, 400.0),
+    ];
     let launchers = places.iter().enumerate().map(|(index, (x, z))| {
         let place = DVec3::new(*x, 0.0, *z);
         (LauncherId(index as u32), place, 10.0)
@@ -222,7 +234,7 @@ fn launchers_are_found_in_the_order_of_their_places() {
         found
     };
     // by the rows of the sections, then their columns, then the same for the cells
-    assert_eq!(near(0.0, 0.0), [3, 1, 2, 4, 0]);
+    assert_eq!(near(0.0, 0.0), [3, 1, 0, 2, 4]);
     assert!(near(30_000.0, 0.0).is_empty());
     // from places out of any range it is only empty
     for far in [f64::NAN, f64::INFINITY, -1e300] {

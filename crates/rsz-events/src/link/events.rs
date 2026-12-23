@@ -176,7 +176,7 @@ impl Linker {
             ),
             Action::TrackBuckle(buckle) => Act::TrackBuckle(
                 draft.targets(program, Wanted::Track, by_name(&self.track_names)),
-                buckle.clone(),
+                *buckle,
             ),
             // they have no nodes of their own, so nobody knows here whether they are there
             Action::Disconnector(state) => Act::Disconnector(draft.event.targets.clone(), *state),

@@ -108,7 +108,9 @@ fn substitute(text: &str, parameters: &[&str]) -> String {
         };
         result.push_str(before);
         let digits = index.trim_start().split(|c: char| !c.is_ascii_digit()).next();
-        let index = digits.and_then(|digits| digits.parse::<usize>().ok()).unwrap_or(0);
+        let index = digits
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .unwrap_or(0);
         let parameter = index.checked_sub(1).and_then(|index| parameters.get(index));
         result.push_str(parameter.copied().unwrap_or("none"));
         rest = after;
@@ -370,7 +372,7 @@ fn change_world(world: &mut dyn World, act: &Act) {
             for track in tracks {
                 world.apply(Effect::TrackBuckle {
                     track: *track,
-                    buckle: buckle.clone(),
+                    buckle: *buckle,
                 });
             }
         }

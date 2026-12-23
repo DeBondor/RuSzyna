@@ -470,9 +470,7 @@ mod tests {
     #[test]
     fn the_lowest_speed_is_in_force() {
         let restrictions = [restriction(60, 100.0, 200.0), restriction(80, 150.0, 400.0)];
-        let at = |head, timetable| {
-            speed_in_force(kmh(120), &restrictions, head, 100.0, kmh(100), timetable)
-        };
+        let at = |head, timetable| speed_in_force(kmh(120), &restrictions, head, 100.0, kmh(100), timetable);
         assert_eq!(at(50.0, LINE), kmh(100));
         assert_eq!(at(160.0, LINE), kmh(60));
         assert_eq!(at(350.0, LINE), kmh(80));

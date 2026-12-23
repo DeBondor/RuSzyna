@@ -10,7 +10,8 @@ const TRAIN: VehicleId = VehicleId(7);
 
 /// Events which write their names into the log, given with their delays.
 fn writers(events: &[(&str, &str)]) -> String {
-    let event = |(name, delay): &(&str, &str)| format!("event {name} updatevalues {delay} log {name} * * endevent ");
+    let event =
+        |(name, delay): &(&str, &str)| format!("event {name} updatevalues {delay} log {name} * * endevent ");
     LOG.to_owned() + &events.iter().map(event).collect::<String>()
 }
 
@@ -81,7 +82,12 @@ fn a_random_delay_is_added_to_the_delay() {
 
 #[test]
 fn some_events_run_by_themselves_at_the_start() {
-    let mut events = start(&writers(&[("a", "-3"), ("onstart_b", "1"), ("c", "0"), ("d", "-1")]));
+    let mut events = start(&writers(&[
+        ("a", "-3"),
+        ("onstart_b", "1"),
+        ("c", "0"),
+        ("d", "-1"),
+    ]));
     let mut world = Yard::default();
     step_to(&mut events, &mut world, 5.0);
     assert_eq!(world.texts_of("log"), ["onstart_b", "d", "a"]);
@@ -144,7 +150,8 @@ fn a_repeated_name_which_is_not_joined_does_nothing_when_it_is_called() {
 
 #[test]
 fn an_addition_without_a_delay_runs_at_once_and_is_never_lost() {
-    let text = LOG.to_owned() + "event a addvalues 0 log x 1 * endevent event b addvalues 1 log y 1 * endevent";
+    let text =
+        LOG.to_owned() + "event a addvalues 0 log x 1 * endevent event b addvalues 1 log y 1 * endevent";
     let (mut events, mut world) = (start(&text), Yard::default());
     launch(&mut events, &mut world, &["a", "a", "a", "b", "b"]);
     let log = events.program().cell("log").unwrap();
@@ -177,7 +184,9 @@ fn an_event_may_go_by_the_departure() {
 fn a_multiple_sets_itself_off_only_after_some_seconds() {
     let of = |delay: &str| {
         let text = LOG.to_owned()
-            + &format!("event w updatevalues 0 log w * * endevent event m multiple {delay} none w m endevent");
+            + &format!(
+                "event w updatevalues 0 log w * * endevent event m multiple {delay} none w m endevent"
+            );
         let (mut events, mut world) = (start(&text), Yard::default());
         launch(&mut events, &mut world, &["m"]);
         step_to(&mut events, &mut world, 30.0);
@@ -242,13 +251,22 @@ fn a_state_goes_on_as_the_run_it_was_taken_from() {
     let state: State = postcard::from_bytes(&bytes).unwrap();
     assert_eq!(&state, first.state());
     let (mut second, mut other) = (Events::from_state(program, state).unwrap(), Yard::default());
-    (world.effects.clear(), world.cells.clear(), world.launched.clear());
+    world.effects.clear();
+    world.cells.clear();
+    world.launched.clear();
     run(&mut first, &mut world, 1300, 3000);
     run(&mut second, &mut other, 1300, 3000);
     assert_eq!(first.state(), second.state());
     assert_eq!((&world.cells, &world.effects), (&other.cells, &other.effects));
     assert_eq!(world.launched, other.launched);
-    assert_eq!(world.texts_of("log").iter().filter(|text| **text == "busy").count(), 1);
+    assert_eq!(
+        world
+            .texts_of("log")
+            .iter()
+            .filter(|text| **text == "busy")
+            .count(),
+        1
+    );
     assert!(world.launched.len() > 60);
 }
 
@@ -286,10 +304,16 @@ fn a_driver_takes_the_command_of_a_cell_once() {
            event again updatevalues 0 c Timetable:y * * endevent
            event signal updatevalues 0 c SetVelocity 40 0 endevent";
     let (mut events, mut world) = (start(&text), Yard::default());
-    let (cell, read) = (events.program().cell("c").unwrap(), events.program().event("read").unwrap());
+    let (cell, read) = (
+        events.program().cell("c").unwrap(),
+        events.program().event("read").unwrap(),
+    );
     let sign = events.sign(read).unwrap();
     assert_eq!((&**sign.command, sign.values), ("Timetable:x", [1.0, 2.0]));
-    assert_eq!((sign.position, sign.cell, sign.to_take), (DVec3::new(1.0, 2.0, 3.0), Some(cell), true));
+    assert_eq!(
+        (sign.position, sign.cell, sign.to_take),
+        (DVec3::new(1.0, 2.0, 3.0), Some(cell), true)
+    );
     for _ in 0..2 {
         let taken = events.take_command(&mut world, cell).unwrap();
         assert_eq!(taken, Contents::new("Timetable:x", [1.0, 2.0]));
@@ -310,7 +334,8 @@ fn a_driver_takes_the_command_of_a_cell_once() {
 
 #[test]
 fn a_sign_has_a_command_of_its_own() {
-    let mut events = start(&(LOG.to_owned() + "event w putvalues 0 none 5 6 7 PointVelocity 500 40 endevent"));
+    let mut events =
+        start(&(LOG.to_owned() + "event w putvalues 0 none 5 6 7 PointVelocity 500 40 endevent"));
     let sign = events.sign(EventId(0)).unwrap();
     assert_eq!((&**sign.command, sign.values), ("PointVelocity", [500.0, 40.0]));
     assert_eq!((sign.position, sign.cell), (DVec3::new(5.0, 6.0, 7.0), None));

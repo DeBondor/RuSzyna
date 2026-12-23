@@ -90,12 +90,12 @@ impl State {
             && self.waiting.keys().all(event)
             && self.posted.iter().all(event)
             && self.cells.keys().all(|id| id.index() < program.cells.len())
-            && self
-                .timers
-                .keys()
-                .all(|id| id.index() < program.launchers.len())
+            && self.timers.keys().all(|id| id.index() < program.launchers.len())
             && self.axles.keys().all(|id| id.index() < program.sections.len())
-            && self.motions.iter().all(|(id, _)| id.index() < program.parts.len());
+            && self
+                .motions
+                .iter()
+                .all(|(id, _)| id.index() < program.parts.len());
         let times: Vec<f64> = self.queue.iter().map(|queued| queued.time).collect();
         let sound = times.is_sorted()
             && times.iter().all(|time| time.is_finite())
@@ -107,6 +107,11 @@ impl State {
         } else {
             Err(Mismatch::Damaged)
         }
+    }
+
+    /// The step it is the state of.
+    pub fn moment(&self) -> Moment {
+        self.moment
     }
 
     /// How many events wait for their time.

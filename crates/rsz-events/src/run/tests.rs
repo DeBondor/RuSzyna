@@ -56,22 +56,40 @@ fn of(text: &str, first: f64, second: f64) -> (String, [f64; 2]) {
 #[test]
 fn values_go_into_cells() {
     for (event, c, d) in [
-        ("updatevalues 0 c|d New 7 *", of("New", 7.0, 4.0), of("New", 7.0, 6.0)),
-        ("updatevalues 0 c * * *", of("text", 3.0, 4.0), of("other", 5.0, 6.0)),
-        ("addvalues 0 c|d More -1 10", of("textMore", 2.0, 14.0), of("otherMore", 4.0, 16.0)),
+        (
+            "updatevalues 0 c|d New 7 *",
+            of("New", 7.0, 4.0),
+            of("New", 7.0, 6.0),
+        ),
+        (
+            "updatevalues 0 c * * *",
+            of("text", 3.0, 4.0),
+            of("other", 5.0, 6.0),
+        ),
+        (
+            "addvalues 0 c|d More -1 10",
+            of("textMore", 2.0, 14.0),
+            of("otherMore", 4.0, 16.0),
+        ),
         ("copyvalues 0 c d", of("other", 5.0, 6.0), of("other", 5.0, 6.0)),
         ("copyvalues 0 c d 1", of("other", 3.0, 4.0), of("other", 5.0, 6.0)),
         ("copyvalues 0 c d 6", of("text", 5.0, 6.0), of("other", 5.0, 6.0)),
     ] {
         let events = run_in(&mut Yard::default(), event);
-        assert_eq!((contents(&events, "c"), contents(&events, "d")), (c, d), "{event}");
+        assert_eq!(
+            (contents(&events, "c"), contents(&events, "d")),
+            (c, d),
+            "{event}"
+        );
     }
 }
 
 #[test]
 fn drivers_on_the_track_of_a_cell_get_what_is_written_into_it() {
     let mut world = Yard::default();
-    world.vehicles.insert(TrackId(0), vec![VehicleId(3), VehicleId(4), VehicleId(5)]);
+    world
+        .vehicles
+        .insert(TrackId(0), vec![VehicleId(3), VehicleId(4), VehicleId(5)]);
     world.drivers = vec![VehicleId(5), VehicleId(3)];
     run_in(&mut world, "updatevalues 0 c|d SetVelocity 40 0");
     let to = |vehicle| Effect::DriverCommand {
@@ -136,7 +154,9 @@ fn a_command_goes_to_the_driver_or_to_the_vehicle() {
 
 #[test]
 fn a_crew_is_asked_for_by_nobody_as_well() {
-    let mut events = start("event e putvalues 0 none 0 0 0 Crew:EN57-1 1 0 endevent event f putvalues 0 none 0 0 0 x 1 0 endevent");
+    let mut events = start(
+        "event e putvalues 0 none 0 0 0 Crew:EN57-1 1 0 endevent event f putvalues 0 none 0 0 0 x 1 0 endevent",
+    );
     let mut world = Yard::default();
     events.launch_named(&mut world, "e", None);
     events.launch_named(&mut world, "f", None);
@@ -314,7 +334,10 @@ fn tracks_and_switches() {
         effects("switch 0 t|u 1"),
         [switch(0, 1, None, None), switch(1, 1, None, None)]
     );
-    assert_eq!(effects("switch 0 t 0 2.5 0.5"), [switch(0, 0, Some(2.5), Some(0.5))]);
+    assert_eq!(
+        effects("switch 0 t 0 2.5 0.5"),
+        [switch(0, 0, Some(2.5), Some(0.5))]
+    );
     let velocity = Effect::TrackVelocity {
         track: TrackId(1),
         velocity: 40.0,
@@ -344,7 +367,10 @@ fn sounds() {
         sound: SoundId(sound),
         play,
     };
-    assert_eq!(effects("sound 0 bell|horn 1"), [sound(0, Play::Once), sound(1, Play::Once)]);
+    assert_eq!(
+        effects("sound 0 bell|horn 1"),
+        [sound(0, Play::Once), sound(1, Play::Once)]
+    );
     assert_eq!(effects("sound 0 horn 0"), [sound(1, Play::Stop)]);
     assert_eq!(effects("sound 0 bell -1"), [sound(0, Play::Loop)]);
     assert_eq!(effects("sound 0 bell 1 3"), [sound(0, Play::Radio(3))]);
@@ -360,10 +386,7 @@ fn models() {
         lights: set,
     };
     assert_eq!(effects("lights 0 m|n 1 -1 2"), [lights(0), lights(1)]);
-    let hidden = |node| Effect::Visible {
-        node,
-        visible: false,
-    };
+    let hidden = |node| Effect::Visible { node, visible: false };
     assert_eq!(
         effects("visible 0 n|t 0"),
         [

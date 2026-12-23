@@ -158,7 +158,16 @@ mod tests {
     #[test]
     fn signals_are_read_ahead() {
         let read_ahead = |text| SignCommand::from_text(text).is_velocity();
-        assert!(["SetVelocity", "ShuntVelocity", "PointVelocity", "SetProximityVelocity"].map(read_ahead) == [true; 4]);
+        assert!(
+            [
+                "SetVelocity",
+                "ShuntVelocity",
+                "PointVelocity",
+                "SetProximityVelocity"
+            ]
+            .map(read_ahead)
+                == [true; 4]
+        );
         assert!(["OutsideStation", "setvelocity", "Emergency_brake", ""].map(read_ahead) == [false; 4]);
     }
 

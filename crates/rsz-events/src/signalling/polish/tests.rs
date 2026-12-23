@@ -124,7 +124,10 @@ fn the_green_stripe_gives_a_hundred() {
 fn stop_and_the_substitute_signal() {
     let head = main_head("zpcpb", "");
     let stop = shown("S1", &head);
-    assert_eq!((stop.train, stop.shunting), (Authority::Stop, Shunting::Forbidden));
+    assert_eq!(
+        (stop.train, stop.shunting),
+        (Authority::Stop, Shunting::Forbidden)
+    );
     let substitute = shown("Sz", &head);
     assert_eq!(
         (substitute.train, substitute.speed),
@@ -257,7 +260,11 @@ fn a_speed_indicator_lets_the_train_go_faster() {
         left_track_indicator: true,
         ..main_head("zpcpb", "")
     };
-    let compose = |asked: Intent| PolishSignals.compose(&asked, Some(&proceeding(LINE)), &head).unwrap();
+    let compose = |asked: Intent| {
+        PolishSignals
+            .compose(&asked, Some(&proceeding(LINE)), &head)
+            .unwrap()
+    };
     let aspect = compose(Intent {
         left_track: true,
         ..Intent::proceed(kmh(80))
@@ -335,7 +342,10 @@ fn discs_and_repeaters_tell_of_their_signal() {
 fn shunting_discs_and_the_shunting_signal_of_a_main_one() {
     let disc = Head::new(SignalKind::Shunting, "nb");
     let told = shown("Ms1", &disc);
-    assert_eq!((told.train, told.shunting), (Authority::None, Shunting::Forbidden));
+    assert_eq!(
+        (told.train, told.shunting),
+        (Authority::None, Shunting::Forbidden)
+    );
     assert_eq!(shown("Ms2", &disc).shunting, Shunting::Permitted);
     assert_eq!(composed(STOP, None, &disc), "Ms1");
     assert_eq!(composed(Intent::proceed(LINE), None, &disc), "none");
@@ -345,7 +355,10 @@ fn shunting_discs_and_the_shunting_signal_of_a_main_one() {
     };
     // the trains still stop at it
     let told = shown("Ms2", &main);
-    assert_eq!((told.train, told.shunting), (Authority::Stop, Shunting::Permitted));
+    assert_eq!(
+        (told.train, told.shunting),
+        (Authority::Stop, Shunting::Permitted)
+    );
 }
 
 #[test]
@@ -514,7 +527,10 @@ fn shaped_shunting_and_blocking_discs() {
     assert_eq!(composed(SHUNT, None, &shaped), "M2");
     assert_eq!(composed(STOP, None, &shaped), "M1");
     let told = shown("M2", &shaped);
-    assert_eq!((told.train, told.shunting), (Authority::None, Shunting::Permitted));
+    assert_eq!(
+        (told.train, told.shunting),
+        (Authority::None, Shunting::Permitted)
+    );
     for (name, head) in [("M1", &shaped), ("Ms2", &shaped), ("M2", &lit)] {
         assert_eq!(shown(name, head).shunting, Shunting::Forbidden, "{name}");
     }

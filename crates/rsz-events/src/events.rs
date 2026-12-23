@@ -182,7 +182,13 @@ impl Events {
     /// Tells the scenery of something which happened: puts it into the memory cell of the name and sets off the event of
     /// the name, those of them which are there. `__simulation.derailment` and `<vehicle>:derailed`,
     /// `__simulation.bufferstop` and `<track>:bufferstop`, `__simulation.runthrough` are such names.
-    pub fn announce(&mut self, world: &mut dyn World, name: &str, contents: &Contents, by: Option<VehicleId>) {
+    pub fn announce(
+        &mut self,
+        world: &mut dyn World,
+        name: &str,
+        contents: &Contents,
+        by: Option<VehicleId>,
+    ) {
         if let Some(cell) = self.program.cell(name) {
             self.write_cell(cell, Some(&contents.text), contents.values.map(Some));
         }

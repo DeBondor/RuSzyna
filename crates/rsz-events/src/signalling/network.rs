@@ -203,12 +203,17 @@ impl<'a> SignalNetwork<'a> {
     /// What a signal tells.
     pub fn indication_of(&self, name: &str) -> Option<Indication> {
         let signal = self.signals.get(name)?;
-        Some(self.system.interpret(&signal.state.shown, &signal.definition.head))
+        Some(
+            self.system
+                .interpret(&signal.state.shown, &signal.definition.head),
+        )
     }
 
     /// What its memory cell holds.
     pub fn cell(&self, name: &str) -> Option<SignalCell> {
-        let Signal { definition, state, .. } = self.signals.get(name)?;
+        let Signal {
+            definition, state, ..
+        } = self.signals.get(name)?;
         let own = definition.overrides.get(&state.shown.name);
         if let Some(cell) = own.and_then(|own| own.cell.clone()) {
             return Some(cell);
@@ -223,7 +228,10 @@ impl<'a> SignalNetwork<'a> {
 
     /// The values of its lamps and then its stripes, as the lights event writes them: 0 off, 1 on, 2 blinking.
     pub fn lights(&self, name: &str) -> Vec<i32> {
-        let Some(Signal { definition, state, .. }) = self.signals.get(name) else {
+        let Some(Signal {
+            definition, state, ..
+        }) = self.signals.get(name)
+        else {
             return Vec::new();
         };
         let asked = state.asked.aspect.as_ref().map(|aspect| &aspect.name);

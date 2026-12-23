@@ -342,9 +342,7 @@ impl Program {
 
     /// Drivers read the event ahead, and it never runs: a signal, a speed limit, a place to stop at.
     pub fn is_passive(&self, event: EventId) -> bool {
-        self.events
-            .get(event.index())
-            .is_some_and(|event| event.passive)
+        self.events.get(event.index()).is_some_and(|event| event.passive)
     }
 
     /// Seconds from being set off to running, as the scenery gives them. Negative for an event which also runs at the

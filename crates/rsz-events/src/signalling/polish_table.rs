@@ -188,18 +188,66 @@ pub(super) static TABLE: [AspectSpec; 53] = [
     spec("Os2", F::Distant, V::Line, C::Line, &[(Green, ON)]),
     spec("Os3", F::Distant, V::Line, C::V100, &[(Green, BLINK)]),
     spec("Os4", F::Distant, V::Line, C::V40Or60, &[(UpperOrange, BLINK)]),
-    spec("Sp1", F::Repeater, V::Line, C::Stop, &[(UpperOrange, ON), (White, ON)]),
+    spec(
+        "Sp1",
+        F::Repeater,
+        V::Line,
+        C::Stop,
+        &[(UpperOrange, ON), (White, ON)],
+    ),
     spec("Sp2", F::Repeater, V::Line, C::Line, &[(Green, ON), (White, ON)]),
-    spec("Sp3", F::Repeater, V::Line, C::V100, &[(Green, BLINK), (White, ON)]),
-    spec("Sp4", F::Repeater, V::Line, C::V40Or60, &[(UpperOrange, BLINK), (White, ON)]),
+    spec(
+        "Sp3",
+        F::Repeater,
+        V::Line,
+        C::V100,
+        &[(Green, BLINK), (White, ON)],
+    ),
+    spec(
+        "Sp4",
+        F::Repeater,
+        V::Line,
+        C::V40Or60,
+        &[(UpperOrange, BLINK), (White, ON)],
+    ),
     // § 18: no passing at stop before a tunnel
-    spec("S1a", F::AbsoluteStop, V::Line, C::Stop, &[(Red, ON), (LowerRed, BLINK)]),
+    spec(
+        "S1a",
+        F::AbsoluteStop,
+        V::Line,
+        C::Stop,
+        &[(Red, ON), (LowerRed, BLINK)],
+    ),
     // § 19: the old aspects, allowed until they are revoked. None is composed: the first tells a column nobody asks for, the
     // others need more lamps than the aspect of today which means the same
-    spec("S-odw1", F::Main, V::V40, C::Proceed, &[(UpperGreen, ON), (Green, ON)]),
-    spec("S-odw2", F::Main, V::Line, C::V40Or60, &[(UpperOrange, ON), (Green, ON)]),
-    spec("Os-odw", F::Distant, V::Line, C::V40Or60, &[(UpperOrange, ON), (Green, ON)]),
-    spec("Sp-odw", F::Repeater, V::Line, C::V40Or60, &[(UpperOrange, ON), (White, ON), (Green, ON)]),
+    spec(
+        "S-odw1",
+        F::Main,
+        V::V40,
+        C::Proceed,
+        &[(UpperGreen, ON), (Green, ON)],
+    ),
+    spec(
+        "S-odw2",
+        F::Main,
+        V::Line,
+        C::V40Or60,
+        &[(UpperOrange, ON), (Green, ON)],
+    ),
+    spec(
+        "Os-odw",
+        F::Distant,
+        V::Line,
+        C::V40Or60,
+        &[(UpperOrange, ON), (Green, ON)],
+    ),
+    spec(
+        "Sp-odw",
+        F::Repeater,
+        V::Line,
+        C::V40Or60,
+        &[(UpperOrange, ON), (White, ON), (Green, ON)],
+    ),
     // § 6: the shaped warning discs. Od2 tells of Sr2 or Sr3, which is read as a lower speed (Ir-1 § 64)
     spec("Od1", F::Distant, V::Line, C::Stop, &[]).arms(1),
     spec("Od2", F::Distant, V::Line, C::V40Or60, &[]).arms(1),
@@ -209,8 +257,20 @@ pub(super) static TABLE: [AspectSpec; 53] = [
     // the one which can't move: be able to stop before the signal, whatever it shows
     spec("On", F::Distant, V::Line, C::Stop, &[]),
     // § 7: the warning disc of a level crossing
-    spec("Osp1", F::Crossing, V::Line, C::Stop, &[(UpperOrange, ON), (LowerOrange, ON)]),
-    spec("Osp2", F::Crossing, V::Line, C::Line, &[(White, ON), (LowerWhite, ON)]),
+    spec(
+        "Osp1",
+        F::Crossing,
+        V::Line,
+        C::Stop,
+        &[(UpperOrange, ON), (LowerOrange, ON)],
+    ),
+    spec(
+        "Osp2",
+        F::Crossing,
+        V::Line,
+        C::Line,
+        &[(White, ON), (LowerWhite, ON)],
+    ),
     // § 8: the shaped shunting disc
     spec("M1", F::ShuntingForbidden, V::Line, C::Stop, &[]),
     spec("M2", F::ShuntingPermitted, V::Line, C::Line, &[]).arms(1),
@@ -266,9 +326,7 @@ impl AspectSpec {
             F::Distant => head.kind == Kind::Distant,
             F::Repeater => head.kind == Kind::Repeater,
             F::ShuntingForbidden => head.kind == Kind::Shunting,
-            F::ShuntingPermitted => {
-                head.kind == Kind::Shunting || (head.kind == Kind::Main && head.shunting)
-            }
+            F::ShuntingPermitted => head.kind == Kind::Shunting || (head.kind == Kind::Main && head.shunting),
             F::AbsoluteStop => head.kind == Kind::Block,
             F::Crossing => head.kind == Kind::Crossing,
             F::Blocking => head.kind == Kind::Blocking,

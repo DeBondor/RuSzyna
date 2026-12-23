@@ -124,7 +124,10 @@ fn the_german_signals_fit_the_indication() {
     assert_eq!(told.ahead, Expectation::Stop);
     // the trains stop and the shunting goes
     let told = GermanSketch.interpret(&Aspect::named("Sh1"), &Head::default());
-    assert_eq!((told.train, told.shunting), (Authority::Stop, Shunting::Permitted));
+    assert_eq!(
+        (told.train, told.shunting),
+        (Authority::Stop, Shunting::Permitted)
+    );
     let told = GermanSketch.interpret(&Aspect::named("Zs1"), &Head::default());
     assert_eq!(told.train, Authority::OnSight);
 }

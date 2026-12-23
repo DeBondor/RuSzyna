@@ -166,7 +166,10 @@ impl SignallingSystem for PolishSignals {
             }
         }
         let stripes = head.stripes.chars().zip(&mut lit.stripes);
-        if let Some((_, stripe)) = stripes.into_iter().find(|(colour, _)| Some(*colour) == spec.stripe) {
+        if let Some((_, stripe)) = stripes
+            .into_iter()
+            .find(|(colour, _)| Some(*colour) == spec.stripe)
+        {
             *stripe = LampState::On;
         }
         lit

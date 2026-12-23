@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_event_names.cpp
 //! Names in the events and what they turn into.
 
 use rsz_core::{EventId, InstanceId, TrackId};
@@ -82,7 +83,12 @@ fn of_some_names_only_the_first_event_is_kept() {
         let event = format!("event {name} updatevalues 0 c x * * endevent ");
         runs(&link(&(cell("c") + &event + &event)), name)
     };
-    for name in ["#setradiochannel2", "w5_lineinfo:", "crossing_warning", "sem_a_shp"] {
+    for name in [
+        "#setradiochannel2",
+        "w5_lineinfo:",
+        "przejazd_warning",
+        "sem_a_shp",
+    ] {
         assert_eq!(repeated(name), [true], "{name}");
     }
     for name in ["set#radio", "sem_a_shp_on", "lineinfo", "warning"] {
@@ -93,8 +99,13 @@ fn of_some_names_only_the_first_event_is_kept() {
 #[test]
 fn a_command_which_follows_another_of_its_name_goes_into_the_queue() {
     let sign = "event a putvalues 0 none 1 2 3 SetVelocity 40 0 endevent ";
-    let program = link(&format!("{sign}{sign}event b putvalues 0 none 1 2 3 word 40 0 endevent"));
-    assert_eq!([0, 1, 2].map(|id| program.is_passive(EventId(id))), [true, false, false]);
+    let program = link(&format!(
+        "{sign}{sign}event b putvalues 0 none 1 2 3 word 40 0 endevent"
+    ));
+    assert_eq!(
+        [0, 1, 2].map(|id| program.is_passive(EventId(id))),
+        [true, false, false]
+    );
 }
 
 #[test]
@@ -134,7 +145,11 @@ fn a_target_which_is_missing_turns_its_event_off() {
         "message 0 none hello",
     ] {
         let program = link(&format!("{base}event e {event} endevent"));
-        assert_eq!((runs(&program, "e"), problems(&program)), (vec![true], vec![]), "{event}");
+        assert_eq!(
+            (runs(&program, "e"), problems(&program)),
+            (vec![true], vec![]),
+            "{event}"
+        );
     }
 }
 
@@ -224,7 +239,10 @@ fn a_track_sets_off_the_events_it_names_and_those_named_after_it() {
         ..Options::default()
     };
     let program = link_with(&text, options);
-    assert_eq!(program.track_events(TrackId(0), Passage::ByStart, true), [EventId(0)]);
+    assert_eq!(
+        program.track_events(TrackId(0), Passage::ByStart, true),
+        [EventId(0)]
+    );
 }
 
 #[test]
@@ -245,7 +263,11 @@ fn an_area_is_never_inside_of_itself() {
     assert_eq!(said.len(), 3, "{said:?}");
     assert_eq!(said[0], "the section \"a\" can't find the track \"nothing\"");
     // every section has a cell of its name
-    assert!(["a", "b", "c", "d"].iter().all(|name| program.cell(name).is_some()));
+    assert!(
+        ["a", "b", "c", "d"]
+            .iter()
+            .all(|name| program.cell(name).is_some())
+    );
 }
 
 #[test]

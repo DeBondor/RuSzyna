@@ -201,7 +201,12 @@ mod tests {
         let (mut events, mut world) = (start(GATE), Yard::default());
         events.launch_named(&mut world, "on", None);
         step_to(&mut events, &mut world, 60.0);
-        let turning = |events: &Events| events.moved_parts().next().map(|part| (part.moving, part.angles.y));
+        let turning = |events: &Events| {
+            events
+                .moved_parts()
+                .next()
+                .map(|part| (part.moving, part.angles.y))
+        };
         assert!(matches!(turning(&events), Some((true, angle)) if (0.0..360.0).contains(&angle)));
         events.launch_named(&mut world, "far", None);
         step_to(&mut events, &mut world, 70.0);
@@ -220,7 +225,11 @@ mod tests {
         assert!((shift(&events) - DVec3::new(0.0, 2.25, 3.0)).length() < 1e-12);
         step(&mut events, &mut world, 4.5);
         assert_eq!(shift(&events), DVec3::new(0.0, 3.0, 4.0));
-        assert!(events.queued_time(events.program().event("gate.arm:done").expect("it is there")).is_none());
+        assert!(
+            events
+                .queued_time(events.program().event("gate.arm:done").expect("it is there"))
+                .is_none()
+        );
         step(&mut events, &mut world, 5.0);
         step(&mut events, &mut world, 5.5);
         assert_eq!(world.texts_of("log"), ["done"]);
