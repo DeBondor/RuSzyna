@@ -12,6 +12,7 @@
 //!   --write-random <folder> <seed> <seconds>
 //!                        writes a scenario made by dice for every vehicle of the installation there, and does nothing else
 //!   --alone              without the original, by the text of the scenarios alone: to look at the values of --dump
+//!   --sources            for the vehicles below `docs` of RSZ_CPP_DIR only
 //!   --more               with the operations tools/cpp-reference hasn't got too
 //!   --dump <column>...   these values of ours in every frame, as a table; the last option before `--` and the scenarios
 //! ```
@@ -29,7 +30,7 @@ use rsz_physics::rig::Rig;
 use support::columns::{self, Column};
 use support::replay::{Options, Outcome, replay};
 use support::scenario::Scenario;
-use support::{folder, random, summary, vehicles};
+use support::{folder, random, summary, vehicles, vehicles_of_the_sources};
 
 /// How many partings are told.
 const TOLD: usize = 12;
@@ -45,6 +46,7 @@ struct Arguments {
     random: Option<(PathBuf, u64, f64)>,
     more: bool,
     alone: bool,
+    sources: bool,
     scenarios: Vec<PathBuf>,
 }
 
@@ -74,6 +76,7 @@ fn arguments() -> Result<Arguments, String> {
             }
             "--more" => read.more = true,
             "--alone" => read.alone = true,
+            "--sources" => read.sources = true,
             "--dump" => {
                 while let Some(column) = words.next_if(|word| !word.starts_with("--")) {
                     read.dump.push(column);
@@ -176,14 +179,17 @@ fn tell(scenario: &Path, given: &Arguments, outcome: &Outcome) {
 }
 
 /// Writes a scenario for every vehicle there is, named by its place in the list.
-fn write_random(installation: &Path, folder: &Path, seed: u64, seconds: f64, more: bool) -> std::io::Result<()> {
-    let kinds = vehicles(installation);
+fn write_random(installation: &Path, folder: &Path, seed: u64, seconds: f64, given: &Arguments) -> std::io::Result<()> {
+    let more = given.more;
+    let mut kinds = vehicles(installation);
+    let begin = if given.sources { kinds.len() } else { 0 };
+    kinds.extend(vehicles_of_the_sources(installation));
     std::fs::create_dir_all(folder)?;
-    for first in 0..kinds.len() {
+    for first in begin..kinds.len() {
         let text = random::scenario(&kinds, first, seed, seconds, more);
         std::fs::write(folder.join(format!("random_{first:04}.txt")), text)?;
     }
-    println!("{} scenarios in {}", kinds.len(), folder.display());
+    println!("{} scenarios in {}", kinds.len() - begin, folder.display());
     Ok(())
 }
 
@@ -196,7 +202,7 @@ fn main() -> ExitCode {
         }
     };
     if let (Some(installation), Some((folder, seed, seconds))) = (folder("RSZ_MASZYNA_DIR"), &given.random) {
-        return match write_random(&installation, folder, *seed, *seconds, given.more) {
+        return match write_random(&installation, folder, *seed, *seconds, &given) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("{error}");

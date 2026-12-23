@@ -35,8 +35,12 @@ pub fn folder(variable: &str) -> Option<PathBuf> {
 
 /// The paths of all vehicle definitions of an installation below `dynamic`, without `.fiz`.
 pub fn all_definitions(installation: &Path) -> Vec<String> {
-    let root = installation.join("dynamic");
-    let mut open = vec![root.clone()];
+    definitions_below(&installation.join("dynamic"))
+}
+
+/// The paths of all vehicle definitions below a folder, without `.fiz`.
+fn definitions_below(root: &Path) -> Vec<String> {
+    let mut open = vec![root.to_owned()];
     let mut found = Vec::new();
     while let Some(folder) = open.pop() {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
@@ -48,7 +52,7 @@ pub fn all_definitions(installation: &Path) -> Vec<String> {
                 .is_some_and(|ending| ending.eq_ignore_ascii_case("fiz"))
             {
                 let below = path
-                    .strip_prefix(&root)
+                    .strip_prefix(root)
                     .ok()
                     .and_then(|path| path.with_extension("").to_str().map(str::to_owned));
                 found.extend(below.map(|path| path.replace('\\', "/")));
@@ -95,7 +99,19 @@ pub fn summary(name: &str, outcome: &replay::Outcome) -> String {
 
 /// All vehicles of an installation with their paths. The files which are only parts of others are left out.
 pub fn vehicles(installation: &Path) -> Vec<random::Kind> {
+    readable(installation, all_definitions(installation))
+}
+
+/// The vehicles the sources of the original come with, in the `docs` of them.
+pub fn vehicles_of_the_sources(installation: &Path) -> Vec<random::Kind> {
+    let root = folder("RSZ_CPP_DIR").map(|root| root.join("docs"));
+    let paths = root.map(|root| definitions_below(&root)).unwrap_or_default();
+    let paths = paths.into_iter().map(|path| format!("cpp:docs/{path}"));
+    readable(installation, paths.collect())
+}
+
+fn readable(installation: &Path, paths: Vec<String>) -> Vec<random::Kind> {
     use rayon::prelude::*;
     let read = |path: String| definition(installation, &path).ok().map(|kind| (path, kind));
-    all_definitions(installation).into_par_iter().filter_map(read).collect()
+    paths.into_par_iter().filter_map(read).collect()
 }
