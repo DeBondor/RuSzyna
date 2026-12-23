@@ -4,10 +4,11 @@
 
 use rsz_core::{End, VehicleId};
 use rsz_physics::VehicleCommand;
+use rsz_dynamics::coupler::CouplerType;
 use rsz_physics::couplers::coupling::{Joining, Parting, compatible_coupling, parting};
 use rsz_physics::couplers::kind;
 use rsz_physics::couplers::state::Adapter;
-use rsz_vehicle_def::fiz::{CouplerType, Couplings};
+use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -101,7 +102,7 @@ impl VehicleWorld {
                 enforce: false,
                 audible: true,
             };
-            if self.fleet.join(id, &joining).unwrap_or(false) {
+            if self.fleet.join(id, &joining) {
                 self.report.trains_changed = true;
                 return Ok(coupling);
             }

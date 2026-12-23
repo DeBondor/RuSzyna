@@ -79,6 +79,7 @@ impl VehicleWorld {
         let Some(vehicle) = self.vehicle_mut(id) else { return };
         let state = &mut vehicle.state;
         state.active_axle = active;
+        state.travelled += distance;
         let first_effect = effects.len();
         let crew = state.crew.as_ref();
         let mut wish = |_: &Network, crossing: TrackId| crew.and_then(|crew| crew.way_over(crossing));
@@ -105,7 +106,8 @@ impl VehicleWorld {
         if let Some(track) = state.axles[active].track() {
             state.registered = Some(track);
         }
-        if effects.len() > first_effect {
+        // what a vehicle suffers is decided by the machine which moves it
+        if effects.len() > first_effect && state.replica.is_none() {
             let caused: Vec<Effect> = effects[first_effect..].to_vec();
             self.suffer(id, &caused, network);
         }

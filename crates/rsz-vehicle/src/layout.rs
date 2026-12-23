@@ -4,12 +4,21 @@
 use rsz_core::glam::DVec3;
 use rsz_scenery::{Entry, Item, Name, Node, Path, Stretch, TrackKind, Way};
 use rsz_text::{Diagnostics, Location};
-use rsz_track::{Network, NoNames, Settings};
+use rsz_core::EventId;
+use rsz_track::{Names, Network, Settings};
 
 /// A scenery being written.
 #[derive(Default)]
 pub(crate) struct Layout {
     pub entries: Vec<Entry>,
+    /// The events there are, by their numbers.
+    pub events: Vec<&'static str>,
+}
+
+impl Names for Layout {
+    fn event(&self, name: &str) -> Option<EventId> {
+        self.events.iter().position(|event| *event == name).map(EventId::from)
+    }
 }
 
 pub(crate) fn at(x: f64, z: f64) -> DVec3 {
@@ -75,7 +84,7 @@ impl Layout {
 
     pub fn build(&self) -> Network {
         let diagnostics = Diagnostics::default();
-        let network = Network::new(&self.entries, &NoNames, Settings::default(), &diagnostics);
+        let network = Network::new(&self.entries, self, Settings::default(), &diagnostics);
         let told: Vec<_> = diagnostics.list().iter().map(|told| told.message.clone()).collect();
         assert!(told.is_empty(), "{told:?}");
         network

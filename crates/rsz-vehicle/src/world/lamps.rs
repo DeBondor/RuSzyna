@@ -33,7 +33,7 @@ impl VehicleWorld {
                 continue;
             };
             let coupled = ByEnd(End::BOTH.map(|end| {
-                !ignores_couplings && body.state.couplers[end].couplings.any(Couplings::COUPLER)
+                !ignores_couplings && body.state.couplers[end].couplings.has(Couplings::COUPLER)
             }));
             let lamps = lights::of_vehicle(selected, cab_faces_head, vehicle.state.along, coupled);
             self.light_ends(id, Some(lamps.head), Some(lamps.tail));

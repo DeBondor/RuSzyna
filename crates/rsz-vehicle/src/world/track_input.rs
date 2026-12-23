@@ -69,12 +69,6 @@ impl WorldVehicle {
         let [front, rear] = self.axles();
         let wheels = &self.stock.definition.fiz.wheels;
         let bend = 0.5 * (front.uneven_bend(network) + rear.uneven_bend(network));
-        let uneven_cross = self.track().map_or(0.0, |track| {
-            // the track as a whole has it, away from its ends where it comes to the next one
-            let path = network.state(track).set & 1;
-            let length = network.track(track).map_or(0.0, |track| track.path(path).length());
-            network.uneven_at(track, path, 0.5 * length).cross
-        });
         TrackShape {
             radius: radius(
                 f64::from(front.placement().heading),
@@ -85,11 +79,21 @@ impl WorldVehicle {
             slope: -self.state.frame.front.y,
             superelevation: (f64::from(rear.placement().roll) + f64::from(front.placement().roll)) * 0.5,
             uneven_curvature: bend.dot(self.state.frame.left),
-            uneven_cross,
+            uneven_cross: self.uneven_underway(network).cross,
             buckle_curvature: 0.5
                 * (front.buckle_curvature(network, wheels.bogie_axle_distance)
                     + rear.buckle_curvature(network, wheels.bogie_axle_distance)),
         }
+    }
+
+    /// How uneven the track it is counted on is as a whole, away from its ends where it comes to the next one
+    /// (`uneven_underway`).
+    pub(super) fn uneven_underway(&self, network: &Network) -> rsz_track::Amounts {
+        self.track().map_or_else(Default::default, |track| {
+            let path = network.state(track).set & 1;
+            let length = network.track(track).map_or(0.0, |track| track.path(path).length());
+            network.uneven_at(track, path, 0.5 * length)
+        })
     }
 
     /// The friction the track has dry, and as it is now (`rails_on_track`).
@@ -183,7 +187,7 @@ impl VehicleWorld {
         let mut damage = TrackDamage(around.network.state(track).damage);
         // a derailer runs the vehicle off the rails as its leading axle gets onto it, not only once the trailing one does
         if vehicle.track_without_rails(around.network).is_some() {
-            damage.0 |= TrackDamage::NO_RAIL;
+            damage.0 |= TrackDamage::NO_RAIL.0;
         }
         let (mut snow, mut under) = (0.0_f64, SnowUnder::default());
         if settings.snow {

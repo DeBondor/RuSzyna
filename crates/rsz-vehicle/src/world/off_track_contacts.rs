@@ -8,7 +8,7 @@ use rsz_core::glam::DVec3;
 use rsz_core::{VehicleId, math};
 use rsz_dynamics::derailment::{CLIMBING_LIMIT, WINDOW};
 use rsz_physics::offtrack::contact::{
-    CONTACT_CORRECTION, CONTACT_SLOP, Contact, ContactBody, Footprint, collide, contact_impulse,
+    CONTACT_CORRECTION, CONTACT_RESTITUTION, CONTACT_SLOP, Contact, ContactBody, Footprint, collide, contact_impulse,
 };
 use rsz_physics::offtrack::departure::pull_ratio;
 use rsz_physics::settings::DerailmentModel;
@@ -117,7 +117,7 @@ impl VehicleWorld {
             return;
         }
         let (body, other_body) = (vehicle.contact_body(&body.state), theirs.contact_body(&other_body.state));
-        let impulse = contact_impulse(&hit, &body, &other_body);
+        let impulse = contact_impulse(&hit, &body, &other_body, CONTACT_RESTITUTION);
         // the one off the track: kicked, and moved out of the other one, half of the way when both are off it
         let share = if other_off { 0.5 } else { 1.0 };
         let correction = share * (CONTACT_CORRECTION * (hit.depth - CONTACT_SLOP).max(0.0));

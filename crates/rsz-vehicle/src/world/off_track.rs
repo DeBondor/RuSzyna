@@ -13,9 +13,9 @@ use rsz_dynamics::derailment::{
 use rsz_physics::collisions::derail::centre_of_gravity;
 use rsz_physics::offtrack::contact::{BUFFER_HEIGHT, BUFFER_LENGTH, EndForce, EndPoint, force_on, meet};
 use rsz_physics::offtrack::departure::{draw_scatter, pull_ratio, seed_of, stopping_distance};
-use rsz_physics::offtrack::ground::{Formation, Ground, MeshGround, Site, Triangle};
+use rsz_physics::offtrack::ground::{Formation, MeshGround, Site, Triangle};
 use rsz_physics::offtrack::state::BodyShape;
-use rsz_physics::offtrack::{self, Start};
+use rsz_physics::offtrack::{self, Ground, Start};
 use rsz_physics::types::Damage;
 use rsz_physics::{VehicleCommand, VehicleState};
 use rsz_scenery::Way;
@@ -348,17 +348,17 @@ impl VehicleWorld {
                 // the body turned about against the way it goes: it goes rear first, its speed the other way along it
                 state.body.velocity = -state.body.velocity;
             }
-            (state.body.velocity, state.off_track.pose, state.off_track.is_at_rest())
+            (state.body.velocity, state.off_track.pose.position, state.off_track.is_at_rest())
         });
-        let Some((velocity, pose, at_rest)) = moved else { return };
+        let Some((velocity, position, at_rest)) = moved else { return };
         // the axles go along the track as far as the vehicle went along it, for the track nearest to it: the vehicles on it find
         // it there, and the events of the track are passed. From where it was the last time, so the moves out of the other bodies
         // between the frames go into the axles too
         let Some(vehicle) = self.vehicle_mut(id) else { return };
         let along = vehicle.track_front(velocity, network);
         let sliding = &mut vehicle.state.sliding;
-        sliding.axles += (pose.position - sliding.from).dot(along);
-        sliding.from = pose.position;
+        sliding.axles += (position - sliding.from).dot(along);
+        sliding.from = position;
         if sliding.axles.abs() >= AXLES_STEP {
             let by = std::mem::take(&mut sliding.axles);
             let mut effects = std::mem::take(&mut self.report.effects);
@@ -380,7 +380,7 @@ impl VehicleWorld {
 
     /// Stands the body where its motion on the ground has it (`place_off_track`).
     pub(super) fn place_off_track(&mut self, id: VehicleId) {
-        let Some(pose) = self.fleet.vehicle(id).map(|body| body.state.off_track.pose) else {
+        let Some(pose) = self.fleet.vehicle(id).map(|body| body.state.off_track.pose.clone()) else {
             return;
         };
         let Some(vehicle) = self.vehicle_mut(id) else { return };

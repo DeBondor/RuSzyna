@@ -40,7 +40,7 @@ pub(super) struct Forks {
 impl Forks {
     /// Whether it runs forked at all.
     pub fn is_empty(&self) -> bool {
-        self.bogies.is_none() && self.ends.iter().all(Option::is_none)
+        self.bogies.is_none() && self.ends.0.iter().all(Option::is_none)
     }
 
     /// Whether the two axles of the vehicle go two ways of a switch.
@@ -104,7 +104,7 @@ impl VehicleWorld {
     ) {
         let Some(vehicle) = self.vehicle_mut(id) else { return };
         let entries = ByEnd(vehicle.state.axles.each_mut().map(Follower::take_facing));
-        if distance == 0.0 || entries.iter().all(Option::is_none) {
+        if distance == 0.0 || entries.0.iter().all(Option::is_none) {
             return;
         }
         // going forwards the front axle leads, and the vehicle coupled there is ahead of it

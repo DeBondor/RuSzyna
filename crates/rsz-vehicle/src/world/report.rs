@@ -6,7 +6,7 @@ use rsz_core::{End, TrackId, VehicleId};
 use rsz_dynamics::bufferstop::{StopNotice, cell_name};
 use rsz_dynamics::derailment::{self, derailed_name};
 use rsz_physics::VehicleEvent;
-use rsz_track::{Effect, Opened};
+use rsz_track::Effect;
 use serde::{Deserialize, Serialize};
 
 use crate::animation::mirrors::MirrorMove;
@@ -127,8 +127,6 @@ pub struct Report {
     pub events: Vec<VehicleEvent>,
     /// What the scenery may have events for by names of its own.
     pub notices: Vec<Notice>,
-    /// The supplies of the wires which switched off or on again.
-    pub power: Vec<Opened>,
     /// What is only heard and seen.
     pub signs: Vec<(VehicleId, Sign)>,
     /// The vehicles which left the simulation.

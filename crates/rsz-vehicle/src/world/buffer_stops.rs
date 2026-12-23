@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{End, TrackId, VehicleId};
-use rsz_dynamics::bufferstop::models::{Placement, default_rules, match_model};
-use rsz_dynamics::bufferstop::{Definition, Installation, StopKind, StopState};
+use rsz_dynamics::bufferstop::{
+    Definition, Installation, Placement, StopKind, StopState, default_rules, match_model,
+};
 use rsz_physics::settings::{BufferStops, CollisionModel};
 use rsz_physics::types::Damage;
 use rsz_scenery::{Entry, Item, TrackKind, Way};
@@ -228,8 +229,13 @@ impl VehicleWorld {
     pub(super) fn update_track_ends(&mut self, id: VehicleId, network: &Network) {
         for end in End::BOTH {
             let found = self.stop_ahead(id, end, network);
-            let Some(body) = self.fleet.vehicle_mut(id) else { return };
-            let notice = body.state.track_ends[end].pending.take();
+            let Some(body) = self.fleet.vehicle(id) else { return };
+            let is_told = body.state.track_ends[end].pending.is_none();
+            let notice = if is_told {
+                None
+            } else {
+                self.fleet.with_turn(id, |turn| turn.state_mut().track_ends[end].pending.take()).flatten()
+            };
             self.fleet.set_track_end(id, end, found);
             if let Some(notice) = notice {
                 self.report.notices.push(Notice::BufferStop { vehicle: id, end, notice });

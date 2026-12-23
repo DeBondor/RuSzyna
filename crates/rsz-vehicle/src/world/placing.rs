@@ -5,13 +5,14 @@
 use std::sync::Arc;
 
 use rsz_core::{End, Rng, TrackId, VehicleId};
+use rsz_dynamics::coupler::CouplerType;
 use rsz_physics::couplers::coupling::Joining;
 use rsz_physics::cab::state::Odometer;
 use rsz_physics::types::LampSet;
 use rsz_physics::{Placement, VehicleCommand, VehicleInput};
-use rsz_scenery::{Trainset, Way};
+use rsz_scenery::Trainset;
 use rsz_track::{Effect, Follower, Network, Run, Track};
-use rsz_vehicle_def::fiz::{CouplerType, Couplings, LocalBrakeKind};
+use rsz_vehicle_def::fiz::{Couplings, LocalBrakeKind};
 use thiserror::Error;
 
 use super::VehicleWorld;
@@ -78,7 +79,7 @@ impl Seat {
 /// How a vehicle is put on the tracks.
 #[derive(Clone, Debug)]
 pub struct Placing {
-    /// Its name. The dice of the vehicle come from it, so no two may have one.
+    /// Its name. Of two vehicles with one name only the first is found by it.
     pub name: String,
     /// Its type.
     pub stock: Arc<Stock>,
@@ -133,9 +134,6 @@ pub enum PlacingError {
     /// The scenery has no such track.
     #[error("there is no track `{0}`")]
     NoTrack(String),
-    /// Another vehicle has the name.
-    #[error("there is a vehicle `{0}` already")]
-    NameTaken(String),
     /// Its place isn't a number, or its definition gives it no length.
     #[error("the vehicle `{0}` has no place on the track")]
     NoPlace(String),
@@ -185,6 +183,11 @@ fn lane_offset(track: &Track, width: f64, driving: bool) -> f64 {
     }
 }
 
+/// The name of a vehicle of a scenery, empty for one without.
+fn name_of(vehicle: &rsz_scenery::Vehicle) -> String {
+    vehicle.node.name.as_ref().map(ToString::to_string).unwrap_or_default()
+}
+
 impl VehicleWorld {
     /// Puts a vehicle on the tracks (`Init`). It isn't coupled with anything; [`VehicleWorld::place_trainset`] does it for a whole
     /// train of a scenery. The events of the tracks it is put over aren't set off.
@@ -196,9 +199,6 @@ impl VehicleWorld {
             .ok_or_else(|| PlacingError::NoTrack(placing.track.index().to_string()))?;
         if !placing.offset.is_finite() || !placing.velocity.is_finite() || length.is_nan() || length <= 0.0 {
             return Err(PlacingError::NoPlace(placing.name.clone()));
-        }
-        if self.find(&placing.name).is_some() {
-            return Err(PlacingError::NameTaken(placing.name.clone()));
         }
         let parameters = Parameters::read(&placing.parameters);
         // nobody drives a vehicle prepared for being hauled dead, whatever its crew entry says: its cab can't be switched on, and a
@@ -218,8 +218,15 @@ impl VehicleWorld {
             offset = -offset;
         }
         let joint_distance = f64::from(track.joint_distance);
+        // the dice of a vehicle come from its name, and those of no two may be the same
+        let unique = if placing.name.is_empty() || self.find(&placing.name).is_some() {
+            format!("{}#{}", placing.name, self.vehicles.len())
+        } else {
+            placing.name.clone()
+        };
+        let mut dice = Rng::named(self.seed, &format!("{unique}:look"));
         let id = self.fleet.add(
-            placing.name.clone(),
+            unique,
             Arc::clone(definition),
             &Placement {
                 velocity: sign * placing.velocity / 3.6,
@@ -261,7 +268,6 @@ impl VehicleWorld {
         if !placing.destination.is_empty() {
             destination.set(&placing.destination, "");
         }
-        let mut dice = Rng::named(self.seed, &format!("{}:look", placing.name));
         // the numbers of the physics come from a stream of their own, so what shows doesn't change them
         let _ = dice.next_u64();
         let crew = match seat {
@@ -283,6 +289,9 @@ impl VehicleWorld {
             before: Default::default(),
             shade: 1.0,
             on_ground: false,
+            travelled: 0.0,
+            placed: 0,
+            replica: None,
             along,
             owner: None,
             crew: None,
@@ -320,22 +329,31 @@ impl VehicleWorld {
             terrain_gathered: false,
         }));
         self.set_crew(id, crew);
-        self.stand_on_track(id, network, placing.track, offset);
+        self.stand_on_track(id, network, placing.track, offset, along);
         self.report.trains_changed = true;
         Ok(id)
     }
 
     /// Puts the axles of a vehicle on a track, its end nearer to the end of the track at an offset, and its body over them.
-    fn stand_on_track(&mut self, id: VehicleId, network: &mut Network, track: TrackId, offset: f64) {
+    /// `along`: its front looks to that end.
+    pub(super) fn stand_on_track(
+        &mut self,
+        id: VehicleId,
+        network: &mut Network,
+        track: TrackId,
+        offset: f64,
+        along: bool,
+    ) {
         let Some(body) = self.fleet.vehicle(id) else { return };
         let body_state = body.state.clone();
         let Some(vehicle) = self.vehicle_mut(id) else { return };
         let train = train_of(&body_state, vehicle);
         let middle = offset - 0.5 * vehicle.stock.definition.length();
-        let along = vehicle.state.along;
         let middle = if along { middle } else { -middle };
         let half = 0.5 * vehicle.state.axle_distance;
         let state = &mut vehicle.state;
+        state.placed = state.placed.wrapping_add(1);
+        state.travelled = 0.0;
         let mut effects = Vec::new();
         if let Some(old) = state.registered.take() {
             network.remove_vehicle(old, id);
@@ -400,7 +418,7 @@ impl VehicleWorld {
         }
         let Some(vehicle) = self.vehicle_mut(id) else { return false };
         vehicle.state.along = !turned;
-        self.stand_on_track(id, network, track, offset);
+        self.stand_on_track(id, network, track, offset, !turned);
         true
     }
 
@@ -497,7 +515,7 @@ impl VehicleWorld {
                 f64::from(offset) - vehicle.offset
             };
             let allowed = stock.definition.fiz.couplers[if vehicle.turned { End::Front } else { End::Rear }].allowed;
-            let name = vehicle.node.name.to_string();
+            let name = name_of(vehicle);
             let odometer = odometer(&name);
             let placing = Placing {
                 skin: vehicle.skin.as_ref().map(ToString::to_string),
@@ -577,7 +595,7 @@ impl VehicleWorld {
             parameters: vehicle.parameters.as_ref().map(ToString::to_string).unwrap_or_default(),
             destination: vehicle.destination.as_ref().map(ToString::to_string).unwrap_or_default(),
             odometer,
-            ..Placing::new(vehicle.node.name.to_string(), stock, track, f64::from(start) - vehicle.offset)
+            ..Placing::new(name_of(vehicle), stock, track, f64::from(start) - vehicle.offset)
         };
         let id = self.place(network, &placing)?;
         let drives = self.vehicle(id).and_then(|vehicle| vehicle.state.crew.as_ref()).is_some_and(|crew| crew.primary);
@@ -624,9 +642,7 @@ impl VehicleWorld {
         }
         self.fleet.remove(id);
         self.leave_train(id);
-        if self.watched == Some(id) {
-            self.watched = None;
-        }
+        self.watched.retain(|other| *other != id);
         self.report.removed.push(id);
         self.report.trains_changed = true;
         true

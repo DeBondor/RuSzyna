@@ -38,6 +38,8 @@ mod stock;
 mod surroundings;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod tests;
 mod track_input;
 mod trains;
 mod vehicle;
@@ -60,7 +62,7 @@ pub use surroundings::{NoTerrain, Surroundings, Terrain, WeatherAround};
 pub use trains::Joint;
 pub use vehicle::{Contact, Kinematics, SnowUnder, WorldState, WorldVehicle};
 
-use crate::flank::FlankZones;
+use crate::flank::zones::FlankZones;
 use crate::road::zones::RoadZones;
 use buffer_stops::StopPlaces;
 
@@ -89,8 +91,6 @@ pub struct VehicleWorld {
     ticks: u64,
     /// The phase of the next train which goes without its forces.
     next_phase: u32,
-    /// The trains going so which are taken on in this step.
-    kinematic: Vec<kinematic::Decision>,
     /// The time of the simulation \[s\].
     time: f64,
     /// What has happened since the last report was given out.
@@ -115,7 +115,6 @@ impl VehicleWorld {
             watched: Vec::new(),
             ticks: 0,
             next_phase: 0,
-            kinematic: Vec::new(),
             time: 0.0,
             report: Report::default(),
         }

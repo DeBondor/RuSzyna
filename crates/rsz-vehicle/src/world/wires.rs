@@ -163,7 +163,7 @@ impl VehicleWorld {
         let Some(body) = self.fleet.vehicle(id).filter(|body| body.definition().has_collectors()) else {
             return;
         };
-        let active = body.state.electrics.pantographs;
+        let active = &body.state.electrics.pantographs;
         let active = ByEnd::new(active[End::Front].active, active[End::Rear].active);
         if let Some(vehicle) = self.vehicle_mut(id) {
             vehicle.find_wires(active, wires, sway, settings);
@@ -277,13 +277,13 @@ impl VehicleWorld {
         if driving_pressure(body.definition(), &body.state).is_none() {
             return;
         }
-        let pantographs = body.state.electrics.pantographs;
+        let active = body.state.electrics.pantographs.0.each_ref().map(|pantograph| pantograph.active);
         let Some(vehicle) = self.vehicle_mut(id) else { return };
         let stock = vehicle.stock.clone();
         let state = &mut vehicle.state;
         let parts = stock.parts.pantographs.iter().zip(&mut state.moves.pantographs).zip(&state.contacts);
         for (index, ((measures, arms), contact)) in parts.enumerate() {
-            if pantographs[end_of(index)].active && !arms.is_broken() && (contact.wire.is_some() || !live) {
+            if active[end_of(index).index()] && !arms.is_broken() && (contact.wire.is_some() || !live) {
                 arms.reach_wire(measures);
             }
         }
