@@ -11,12 +11,19 @@ workspace = true
 
 [dependencies]
 rsz-core.workspace = true
+rsz-dynamics.workspace = true
+rsz-model.workspace = true
 rsz-physics.workspace = true
+rsz-scenery.workspace = true
+rsz-text.workspace = true
 rsz-track.workspace = true
 rsz-vehicle-def.workspace = true
+rayon.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+postcard.workspace = true
 proptest.workspace = true
+rsz-vfs.workspace = true
 tempfile.workspace = true
