@@ -410,6 +410,23 @@ fn a_radio_stop_brakes_until_the_radio_is_off_at_a_standstill() {
 }
 
 #[test]
+fn an_event_of_the_scenery_switches_the_radio_stop_whatever_the_vehicle_hears() {
+    let mut deaf = ready("AwareSystem=Active");
+    assert!(deaf.switch_radio_stop(true, 20.0));
+    assert!(!deaf.switch_radio_stop(true, 20.0));
+    assert!(deaf.radio_stop_state().is_braking());
+    assert!(!deaf.switch_radio_stop(false, 20.0));
+    assert!(deaf.switch_radio_stop(false, 0.0));
+    // off already it is let go of again
+    assert!(!deaf.radio_stop_state().is_braking() && deaf.switch_radio_stop(false, 0.0));
+    let mut railbus = TrainProtection::new(&ProtectionConfig {
+        train_brake: false,
+        ..configured("AwareSystem=Active")
+    });
+    assert!(!railbus.switch_radio_stop(true, 20.0) && !railbus.switch_radio_stop(false, 0.0));
+}
+
+#[test]
 fn the_lamp_of_the_vigilance_device_blinks() {
     let mut lamp = VigilanceLamp::default();
     assert!(!lamp.update(false, 0.1));

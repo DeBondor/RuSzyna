@@ -220,6 +220,17 @@ impl TrainProtection {
         self.security.config().radio_stop && radio_on && self.radio_stop.apply(self.train_brake)
     }
 
+    /// The radio-stop switched by hand or by an event of a scenery, whether the vehicle hears the radio or not
+    /// (`RadiostopSwitch`): on, it brakes; off, it lets go once the train stands (`speed` \[m/s\]). Returns whether that was
+    /// done.
+    pub fn switch_radio_stop(&mut self, on: bool, speed: f64) -> bool {
+        if on {
+            self.radio_stop.apply(self.train_brake)
+        } else {
+            self.radio_stop.release(self.train_brake, speed)
+        }
+    }
+
     /// The radio-stop of the vehicle.
     pub fn radio_stop_state(&self) -> &RadioStop {
         &self.radio_stop
