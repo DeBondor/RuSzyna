@@ -4,6 +4,7 @@
 pub mod animation;
 pub mod driver_figure;
 pub mod flank;
+pub mod joints;
 #[cfg(test)]
 mod layout;
 pub mod lights;
@@ -12,6 +13,7 @@ mod num;
 pub mod odometer;
 pub mod parameters;
 pub mod road;
+pub mod shake;
 pub mod smoke;
 pub mod snow_wake;
 pub mod universal_drag;
