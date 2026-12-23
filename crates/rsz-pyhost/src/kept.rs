@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn files_come_back_in_the_next_game() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = crate::tests::folder();
         let open = || KeptFiles::in_folder(UserDir::open(folder.path(), &[]).unwrap());
         let kept = open();
         kept.keep("./dynamic/PKP/ep09/kilometry/a_przebieg.txt", b"7".to_vec()).unwrap();
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn only_what_has_changed_goes_to_the_disk() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = crate::tests::folder();
         let kept = KeptFiles::in_folder(UserDir::open(folder.path(), &[]).unwrap());
         kept.keep("dynamic/a.txt", b"1".to_vec()).unwrap();
         kept.save();

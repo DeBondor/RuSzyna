@@ -27,3 +27,12 @@ pub use screens::{
 };
 pub use sys::{SandboxError, Usage};
 pub use values::{Value, Values};
+
+#[cfg(test)]
+mod tests {
+    /// An empty folder beside the program of the tests, so on the disk of the build.
+    pub(crate) fn folder() -> tempfile::TempDir {
+        let program = std::env::current_exe().unwrap();
+        tempfile::tempdir_in(program.parent().unwrap()).unwrap()
+    }
+}

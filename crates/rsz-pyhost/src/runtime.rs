@@ -8,7 +8,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::sys::{self, SandboxError};
 
@@ -215,9 +215,11 @@ impl Interpreter {
         let name = format!("{PREFIX}{}", &stamp.finalize().to_hex()[..16]);
         let home = cache.join(&name);
         if !home.is_dir() {
-            let unfinished = cache.join(format!("{name}.{}", std::process::id()));
+            // another game may be doing the same, and so may another thread of this one
+            let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+            let unfinished = cache.join(format!("{name}.{}.{time}", std::process::id()));
             let made = copy(&parts, &unfinished);
-            // another game may have been faster
+            // the other may have been faster
             if made.is_err() || fs::rename(&unfinished, &home).is_err() {
                 let _ = fs::remove_dir_all(&unfinished);
             }
@@ -289,12 +291,19 @@ fn copy(parts: &[(PathBuf, PathBuf, String)], target: &Path) -> Result<(), Inter
     Ok(())
 }
 
-/// Removes the copies of earlier versions of the game. One in use stays: its files can't be removed.
+/// Removes the copies of earlier versions of the game, and those which nobody has finished. One in use stays as far as its files
+/// can't be removed; its game has read what it needs.
 fn forget_old(cache: &Path, current: &str) {
     for entry in fs::read_dir(cache).into_iter().flatten().flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with(PREFIX) && !name.starts_with(current) {
+        // a copy takes a second or a few
+        let is_abandoned = || {
+            let time = entry.metadata().and_then(|data| data.modified()).ok();
+            time.and_then(|time| time.elapsed().ok()).is_some_and(|age| age > Duration::from_secs(3600))
+        };
+        let is_old = if name.starts_with(current) { name != current && is_abandoned() } else { name.starts_with(PREFIX) };
+        if is_old {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -312,7 +321,7 @@ mod tests {
             assert_eq!(minor_of(name), None, "{name}");
         }
 
-        let folder = tempfile::tempdir().unwrap();
+        let folder = crate::tests::folder();
         for name in ["python27.dll", "python39.dll", "python3.dll"] {
             fs::write(folder.path().join(name), "").unwrap();
         }
