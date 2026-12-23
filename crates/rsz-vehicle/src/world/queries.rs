@@ -318,7 +318,7 @@ impl VehicleWorld {
         let (vehicle, definition, state) = self.both(id)?;
         let strength = vehicle.state.snow.thrown;
         let body = &definition.fiz.body;
-        (strength > 0.0).then(|| Wake {
+        (strength > 0.0).then_some(Wake {
             strength,
             middle: vehicle.state.frame.position,
             front: vehicle.state.frame.front,

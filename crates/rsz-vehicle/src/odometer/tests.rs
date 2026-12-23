@@ -106,12 +106,12 @@ fn a_day_is_a_date_and_back() {
 #[test]
 fn a_store_reads_back_what_it_writes() {
     let mut store = Store::default();
-    store.record("EN76-012a", &run(1_361_539.4283, 1000.0), TODAY);
+    store.record("EN76-012a", &run(1_361_539.428_3, 1000.0), TODAY);
     store.record("loco with spaces", &run(42.0, 500.0), TODAY);
     assert!(store.is_modified());
     let mut other = Store::default();
     assert_eq!(other.read(&store.write(), TODAY), 2);
-    assert!(near(other.find("EN76-012a").unwrap(), 1_361_540.4283));
+    assert!(near(other.find("EN76-012a").unwrap(), 1_361_540.428_3));
     assert!(near(other.find("loco with spaces").unwrap(), 42.5));
     assert_eq!(other.find("EN76-012"), None);
     assert!(!other.is_modified());

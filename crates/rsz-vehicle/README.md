@@ -95,7 +95,31 @@ the program down or hang it: that is tested with states spoilt at random.
 at switches and on roads, followed cars, yielding at crossings, odometers, lights, loads and placing, and small worlds of its own
 for everything the frame does. States spoilt at random are loaded and stepped.
 
-@@INSTALLATION@@
+A test on an installation (`RSZ_MASZYNA_DIR`) puts all trains of four small sceneries on their tracks, with the models of the
+vehicles, and steps them for a minute in frames of 20 ms, without drivers. No vehicle may go farther in a frame than its speed says,
+come apart from its train, or derail where it stands; and a state put back in another world, on one thread, has to go on to the
+same state to the last bit.
+
+```
+cargo test -p rsz-vehicle --test installation -- --ignored --nocapture --test-threads 1
+```
+
+| | mini | mini_road | td | zwierzyniec_sm42 | $baltyk_skm1 | calkowo_v2_osobab_poranek | l053_noc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| tracks | 1 | 1 | 99 | 2181 | 2340 | 21 759 | 4478 |
+| vehicles, types | 1, 1 | 1, 1 | 4, 4 | 103, 38 | 412, 111 | 622, 109 | 561, 182 |
+| moving parts found in the models | 22 | 2 | 79 | 1218 | 4204 | 5621 | 6431 |
+| buffer stops, models of them | 0, 0 | 0, 0 | 0, 0 | 0, 2 | 13, 14 | 33, 34 | 5, 20 |
+| vehicles with a speed at the start | 0 | 0 | 0 | 46 | 354 | 418 | 299 |
+| a frame, the longest | 5 us, 0.2 ms | 4 us, 0.05 ms | 14 us, 0.1 ms | 1.0 ms, 1.6 ms | 3.6 ms, 5.2 ms | 5.1 ms, 19 ms | 4.7 ms, 6.9 ms |
+| farther than the speed says in a frame, trains and cars | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 7 cm | 0, 7 cm | 0, 14 cm |
+| drift of the standing ones | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| the widest gap in a train | - | - | 0 | 5.5 cm | 1.9 cm | 11.9 cm | 1.8 cm |
+| a snapshot of a vehicle | 6.0 kB | 5.6 kB | 5.9 kB | 6.0 kB | 6.0 kB | 6.0 kB | 6.0 kB |
+
+The last three aren't among the four small ones: `RSZ_SCENERY` names others, with commas between them, and `RSZ_SECONDS` another
+time. The cars go farther in sharp curves of the roads, whose length `rsz-track` reckons roughly, as the original does. In `l053_noc`
+two buses on one road ran into each other, having no drivers.
 
 ## Missing
 

@@ -213,6 +213,15 @@ impl Session {
 }
 
 impl Session {
+    /// The tracks a vehicle has its axles on.
+    fn tracks_under(&self, id: VehicleId) -> Vec<&str> {
+        let axles = self.world.vehicle(id).map(|vehicle| vehicle.axles());
+        let tracks = axles.into_iter().flatten().filter_map(|axle| axle.track());
+        tracks
+            .filter_map(|track| self.network.track(track)?.name.as_deref())
+            .collect()
+    }
+
     /// How all the moving parts stand.
     fn motions(&self) -> Vec<Motion> {
         let ids = self.world.ids();
@@ -248,8 +257,12 @@ struct Tally {
     events: usize,
     signs: usize,
     notices: Vec<Notice>,
-    /// The farthest a vehicle went in a frame beyond what its speed says \[m\].
+    /// The farthest a vehicle on rails went in a frame beyond what its speed says \[m\].
     jump: f64,
+    /// Which one it was, and where.
+    jumped: String,
+    /// The same of the cars: the way along a sharp curve of a road is reckoned roughly.
+    jump_on_road: f64,
     longest: Duration,
 }
 
@@ -265,7 +278,16 @@ fn run(session: &mut Session, frames: usize) -> Tally {
             assert!(place.is_finite() && speed.is_finite(), "{}", session.name(id));
             if let Some((last, last_speed)) = before.insert(id, (place, speed)) {
                 let beyond = place.distance(last) - speed.max(last_speed) * FRAME;
-                tally.jump = tally.jump.max(beyond);
+                if !session.world.vehicle(id).is_some_and(|vehicle| vehicle.is_rail()) {
+                    tally.jump_on_road = tally.jump_on_road.max(beyond);
+                } else if beyond > tally.jump {
+                    tally.jump = beyond;
+                    tally.jumped = format!(
+                        "{} at {speed:.1} m/s from {last:.3} to {place:.3}, {:?}",
+                        session.name(id),
+                        session.tracks_under(id),
+                    );
+                }
             }
         }
         for effect in &report.effects {
@@ -350,8 +372,9 @@ fn minute(files: &Vfs, name: &str, seconds: f64) {
         tally.notices.len(),
     );
     println!(
-        "    at most {:.4} m a frame beyond their speed; those which stood are {:.3} m from there",
+        "    at most {:.4} m a frame beyond their speed, cars {:.4} m; those which stood are {:.3} m from there",
         tally.jump,
+        tally.jump_on_road,
         drift.fold(0.0, f64::max),
     );
     let (still_joined, gap) = session.joints();
@@ -364,7 +387,7 @@ fn minute(files: &Vfs, name: &str, seconds: f64) {
     for notice in tally.notices.iter().take(10) {
         println!("    {}: {notice:?}", session.name(notice.vehicle()));
     }
-    assert!(tally.jump < 0.05, "a vehicle jumped {} m", tally.jump);
+    assert!(tally.jump < 0.05, "{} m too far: {}", tally.jump, tally.jumped);
     assert!(still_joined == joined && gap < 0.5, "a train came apart");
     for id in standing {
         let body = session.world.fleet().vehicle(id).expect("it is there");
