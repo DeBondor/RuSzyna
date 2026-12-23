@@ -96,6 +96,16 @@ impl Library {
         self.vehicles.facts.get(&vehicle_id(folder, model))
     }
 
+    /// The series a vehicle belongs to, as `EP07`: the class its skin is listed under, else the name of its definition.
+    /// Qualifications are counted by it.
+    pub fn series(&self, folder: &str, model: &str, skin: Option<&str>) -> String {
+        let skins = self.vehicles.types.get(&vehicle_id(folder, model)).map(|vehicle| vehicle.skins.as_slice());
+        let skins = skins.unwrap_or_default();
+        let own = skin.and_then(|skin| skins.iter().find(|known| known.name.eq_ignore_ascii_case(skin)));
+        let class = own.or(skins.first()).map(|skin| skin.group.trim()).filter(|class| !class.is_empty());
+        class.unwrap_or(model).to_uppercase()
+    }
+
     /// Finds skins.
     pub fn find_vehicles(&self, query: &VehicleQuery) -> VehiclePage {
         vehicles::find(&self.vehicles.types, query)

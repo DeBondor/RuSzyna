@@ -2,6 +2,65 @@
 //! Of starting a game, and of what became of it.
 
 pub(super) const TEXTS: super::Table = &[
+    ("play.no_scenery", "There is no scenery {file}.", "Nie ma scenerii {file}."),
+    (
+        "play.no_place",
+        "Choose which train of the scenery your train takes the place of.",
+        "Wybierz, w miejscu którego pociągu scenerii ma stanąć twój skład.",
+    ),
+    ("play.no_vehicle", "There is no vehicle \"{name}\" in {file}.", "W {file} nie ma pojazdu „{name}”."),
+    (
+        "play.packed",
+        "{file} is there only in a packed form, so its trains can't be changed. Start it as it is.",
+        "{file} jest tylko w postaci spakowanej, więc jej pociągów nie da się zmienić. Uruchom ją bez zmian.",
+    ),
+    (
+        "play.open_session",
+        "Everybody who has the code can come in at once. Set a password or let the game ask you if you don't want that.",
+        "Każdy, kto ma kod, wejdzie od razu. Jeśli tego nie chcesz, ustaw hasło albo włącz pytanie o zgodę.",
+    ),
+    (
+        "play.live_weather",
+        "For the weather of now the game asks a weather service on the internet about the place of the scenery.",
+        "Aby poznać obecną pogodę, gra zapyta serwis pogodowy w internecie o miejsce scenerii.",
+    ),
+    ("play.no_classic", "There is no program of the original MaSzyna in {path}.", "W {path} nie ma programu oryginalnej MaSzyny."),
+    (
+        "play.not_applied",
+        "{file} comes from an add-on, which the original MaSzyna doesn't see. Apply the add-ons to its folder first.",
+        "{file} pochodzi z dodatku, którego oryginalna MaSzyna nie widzi. Najpierw zastosuj dodatki w jej folderze.",
+    ),
+    (
+        "play.no_program",
+        "The program of the game isn't beside the launcher. Install RuSzyna again.",
+        "Obok launchera nie ma programu gry. Zainstaluj RuSzynę ponownie.",
+    ),
+    (
+        "play.no_wine",
+        "The original MaSzyna is a program for Windows. Install Wine to start it on this system.",
+        "Oryginalna MaSzyna jest programem dla Windowsa. Aby uruchomić ją w tym systemie, zainstaluj Wine.",
+    ),
+    (
+        "play.not_started",
+        "{path} can't be started: {reason}. An antivirus may have stopped it.",
+        "Nie można uruchomić {path}: {reason}. Mógł go zatrzymać antywirus.",
+    ),
+    ("play.lost", "The launcher has lost sight of the game: {reason}", "Launcher stracił grę z oczu: {reason}"),
+    (
+        "play.died",
+        "The game ended before its time without a word. The log may tell more.",
+        "Gra zakończyła się przed czasem bez słowa. Więcej może być w dzienniku.",
+    ),
+    (
+        "play.too_soon",
+        "The game ended right after its start. The log may tell why.",
+        "Gra zakończyła się tuż po uruchomieniu. Przyczyna może być w dzienniku.",
+    ),
+    (
+        "play.try_safe_mode",
+        "Try the safe mode: the game starts with low settings, and your own ones stay as they are.",
+        "Spróbuj trybu bezpiecznego: gra ruszy z niskimi ustawieniami, a twoje pozostaną bez zmian.",
+    ),
     (
         "classic.other_processor",
         "{file} is made for another kind of processor.",

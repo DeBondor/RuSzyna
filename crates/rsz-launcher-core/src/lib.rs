@@ -5,7 +5,12 @@
 pub mod classic;
 pub mod date;
 pub mod find;
+pub mod folders;
 pub mod library;
+pub mod play;
+pub mod profile;
+pub mod run;
+pub mod settings;
 mod store;
 pub mod system;
 pub mod text;

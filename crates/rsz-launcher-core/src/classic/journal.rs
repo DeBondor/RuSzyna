@@ -15,7 +15,7 @@ use std::time::SystemTime;
 use rsz_vfs::{UserDir, VfsPath};
 use serde::{Deserialize, Serialize};
 
-use crate::text::{Failure, Message, Result, io_failure, say};
+use crate::text::{Message, Result, io_failure, say};
 
 /// The version of the format of the journal.
 const VERSION: u32 = 1;

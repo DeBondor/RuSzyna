@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The command line of the game. The launcher writes it and the game reads it, both from this one description.
+
+use std::ffi::OsString;
+use std::fmt;
+use std::path::PathBuf;
+use std::str::FromStr;
+
+use clap::{Args, ValueEnum};
+use serde::{Deserialize, Serialize};
+
+use crate::date::Date;
+use crate::run::SafeMode;
+
+/// The variable of the environment the password of a session is given in. On the command line every program could read it.
+pub const PASSWORD_VARIABLE: &str = "RUSZYNA_PASSWORD";
+
+/// An hour and a minute of a day.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct ClockTime {
+    /// 0 to 23.
+    pub hour: u8,
+    /// 0 to 59.
+    pub minute: u8,
+}
+
+impl FromStr for ClockTime {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let read = || {
+            let (hour, minute) = text.trim().split_once(':')?;
+            let number = |part: &str| part.parse().ok().filter(|_| part.len() <= 2 && !part.starts_with('+'));
+            Some((number(hour)?, number(minute)?))
+        };
+        match read() {
+            Some((hour, minute)) if hour < 24 && minute < 60 => Ok(Self { hour, minute }),
+            _ => Err(format!("expected a time as 14:05, found `{text}`")),
+        }
+    }
+}
+
+impl TryFrom<String> for ClockTime {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        text.parse()
+    }
+}
+
+impl From<ClockTime> for String {
+    fn from(time: ClockTime) -> Self {
+        time.to_string()
+    }
+}
+
+impl fmt::Display for ClockTime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:02}:{:02}", self.hour, self.minute)
+    }
+}
+
+/// Which weather there is. Without one it is that of the scenery. The words are those of `rsz-weather`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+#[value(rename_all = "snake_case")]
+pub enum Weather {
+    /// Drawn from the climate of the place and the month.
+    Climate,
+    /// The one of now at the place, from the reports of airports. Asks a service on the internet.
+    Live,
+    /// Any of those below, as often as each comes.
+    Random,
+    /// An average day of the month.
+    Typical,
+    /// Little cloud.
+    Fair,
+    /// A low grey sky, dry.
+    Overcast,
+    /// Steady rain or snow.
+    Precipitation,
+    /// Passing showers.
+    Showers,
+    /// A thunderstorm.
+    Storm,
+    /// Fog.
+    Fog,
+    /// Clear and very cold.
+    Frost,
+    /// Mild air over lying snow.
+    Thaw,
+    /// Heavy snow in a strong wind.
+    Blizzard,
+    /// A very strong wind.
+    Gale,
+    /// A hot spell.
+    Heat,
+}
+
+/// Who can get into a session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+#[value(rename_all = "snake_case")]
+pub enum Reach {
+    /// Only games on this computer.
+    Localhost,
+    /// The local network, and whoever has the link.
+    Local,
+    /// Everybody who has the code.
+    #[default]
+    Internet,
+}
+
+/// What the game is started with. `rsz-app` takes it into its own command line with `#[command(flatten)]`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Args)]
+#[serde(default)]
+pub struct GameArgs {
+    /// The folder of MaSzyna, whose sceneries and vehicles are used
+    #[arg(long, value_name = "FOLDER")]
+    pub game: Option<PathBuf>,
+    /// The scenery, as td.scn
+    #[arg(long, value_name = "FILE")]
+    pub scenery: Option<String>,
+    /// A folder laid over the game and the add-ons, with a scenery the launcher has changed
+    #[arg(long, value_name = "FOLDER")]
+    pub overlay: Option<PathBuf>,
+    /// The vehicle to begin in. Without it, the first one somebody drives
+    #[arg(long, value_name = "NAME")]
+    pub vehicle: Option<String>,
+    /// Begin beside the track and not in a vehicle
+    #[arg(long, conflicts_with = "vehicle")]
+    pub on_foot: bool,
+    /// The name the others see
+    #[arg(long, value_name = "NAME")]
+    pub player: Option<String>,
+    /// The time to begin at, as 14:05. Without it, the one of the scenery
+    #[arg(long, value_name = "HH:MM")]
+    pub time: Option<ClockTime>,
+    /// The day, as 2026-12-22. Without it, the one of the scenery, or today
+    #[arg(long, value_name = "DAY")]
+    pub date: Option<Date>,
+    /// The weather. Without it, the one of the scenery
+    #[arg(long, value_enum)]
+    pub weather: Option<Weather>,
+    /// The temperature, degrees Celsius
+    #[arg(long, value_name = "DEGREES", allow_negative_numbers = true)]
+    pub temperature: Option<f64>,
+    /// The number all chance follows from, so that a drive can be repeated
+    #[arg(long, value_name = "NUMBER")]
+    pub seed: Option<u64>,
+    /// Let others in
+    #[arg(long, conflicts_with = "join")]
+    pub host: bool,
+    /// The most players, oneself among them
+    #[arg(long, value_name = "NUMBER", requires = "host")]
+    pub players: Option<u32>,
+    /// Who can get in
+    #[arg(long, value_enum, requires = "host")]
+    pub reach: Option<Reach>,
+    /// The UDP port others come in by. Without it, any free one
+    #[arg(long, value_name = "NUMBER", requires = "host")]
+    pub port: Option<u16>,
+    /// Ask before letting somebody in
+    #[arg(long, requires = "host")]
+    pub ask: bool,
+    /// Go to the session of somebody else, by its code or its ruszyna:// link
+    #[arg(long, value_name = "CODE")]
+    pub join: Option<String>,
+    /// Leave out what may keep the game from starting: low, lowest or without_addons
+    #[arg(long, value_name = "LEVEL")]
+    pub safe_mode: Option<SafeMode>,
+    /// Keep all files of the player in this folder
+    #[arg(long, value_name = "FOLDER")]
+    pub home: Option<PathBuf>,
+}
+
+impl GameArgs {
+    /// The command line, without the name of the program.
+    pub fn to_args(&self) -> Vec<OsString> {
+        let mut args: Vec<OsString> = Vec::new();
+        // with a sign of equality, so that a value beginning with a dash is no option
+        let mut add = |name: &str, value: Option<OsString>| {
+            if let Some(value) = value {
+                let mut arg = OsString::from(format!("--{name}="));
+                arg.push(value);
+                args.push(arg);
+            }
+        };
+        let text = |value: &Option<String>| value.clone().map(OsString::from);
+        let path = |value: &Option<PathBuf>| value.clone().map(PathBuf::into_os_string);
+        let word = |value: Option<clap::builder::PossibleValue>| value.map(|value| value.get_name().into());
+        add("game", path(&self.game));
+        add("scenery", text(&self.scenery));
+        add("overlay", path(&self.overlay));
+        add("vehicle", text(&self.vehicle));
+        add("player", text(&self.player));
+        add("time", self.time.map(|time| time.to_string().into()));
+        add("date", self.date.map(|date| date.to_string().into()));
+        add("weather", word(self.weather.and_then(|weather| weather.to_possible_value())));
+        add("temperature", self.temperature.map(|degrees| degrees.to_string().into()));
+        add("seed", self.seed.map(|seed| seed.to_string().into()));
+        add("players", self.players.map(|players| players.to_string().into()));
+        add("reach", word(self.reach.and_then(|reach| reach.to_possible_value())));
+        add("port", self.port.map(|port| port.to_string().into()));
+        add("join", text(&self.join));
+        add("safe-mode", self.safe_mode.map(|level| level.word().into()));
+        add("home", path(&self.home));
+        for (name, given) in [("--on-foot", self.on_foot), ("--host", self.host), ("--ask", self.ask)] {
+            if given {
+                args.push(name.into());
+            }
+        }
+        args
+    }
+}
