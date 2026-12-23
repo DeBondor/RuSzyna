@@ -5,16 +5,17 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use rsz_ai::{Around, Clock, Drivers, EventSigns, Settings as DriverSettings};
+use rsz_ai::{Around, Clock, Drivers, EventSigns, Orders, Settings as DriverSettings};
 use rsz_core::glam::DVec3;
-use rsz_core::{MemCellId, TrackId, VehicleId};
+use rsz_core::{End, MemCellId, TrackId, VehicleId};
 use rsz_events::{Contents, Effect, Events, Note, SceneNode, TrainFacts, VehicleFacts, World};
-use rsz_physics::VehicleCommand;
+use rsz_physics::{Event, VehicleCommand};
 use rsz_scenery::Animation;
 use rsz_track::road::Traffic;
 use rsz_track::wayside::{CellContent, Told as SignTold};
 use rsz_track::{Network, SourceId, Wires};
 use rsz_vehicle::world::{Notice, Report, VehicleWorld};
+use rsz_vehicle_def::fiz::Couplings;
 
 use super::timetables::Files;
 use crate::happening::Happening;
@@ -292,6 +293,13 @@ impl Railway {
     /// Carries out what came of the movement of the vehicles and of the tracks: the effects first, then the events, then the
     /// notices.
     pub fn take_report(&mut self, events: &mut Events, report: Report) {
+        // where buffers caught or a coupler broke, the driver counts his train again
+        let mut recount = BTreeSet::new();
+        for event in &report.events {
+            if let Event::ConsistChanged { .. } | Event::CouplerBroke { .. } = event.event {
+                recount.extend(self.leader_near(event.vehicle));
+            }
+        }
         for effect in report.effects {
             self.take_effect(events, effect);
         }
@@ -307,6 +315,16 @@ impl Railway {
         for vehicle in report.removed {
             self.out.push(Happening::Removed(vehicle));
         }
+        for id in recount {
+            self.with_drivers(events, |drivers, around| drivers.look_over(around, id, Orders::CONNECT));
+        }
+    }
+
+    /// The driver who leads the train a vehicle is in now.
+    fn leader_near(&self, id: VehicleId) -> Option<VehicleId> {
+        let train = self.vehicles.train(id, End::Front, Couplings::COUPLER);
+        let leads = |id: &VehicleId| self.drivers.get(*id).is_some_and(|driver| driver.flags.primary);
+        train.into_iter().map(|(id, _)| id).find(leads)
     }
 
     /// Carries out the effects of the tracks which came of the events themselves.

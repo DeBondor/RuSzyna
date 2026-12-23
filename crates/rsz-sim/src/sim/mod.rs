@@ -7,7 +7,7 @@ pub mod desks;
 pub(crate) mod placing;
 pub(crate) mod railway;
 pub(crate) mod roads;
-mod scripts;
+pub(crate) mod scripts;
 pub mod sky;
 pub(crate) mod timetables;
 mod wildlife;
@@ -32,7 +32,7 @@ use rsz_weather::{Stations, World as Weather};
 pub use acts::MOST_ORDER_TEXT;
 use desks::Desks;
 use railway::{Outlook, Railway, Trackside};
-use scripts::Scripts;
+pub(crate) use scripts::Scripts;
 use sky::{Sky, Sway, command_of};
 use wildlife::Wildlife;
 
@@ -408,6 +408,19 @@ impl Simulation {
     fn settle_events(&mut self) {
         self.rail.catch_up(&mut self.events);
         self.rail.take_launched(&mut self.events);
+        self.flush();
+        self.rail.catch_up(&mut self.events);
+        self.rail.take_launched(&mut self.events);
+    }
+
+    /// What commands and placings did since the last movement is told now, so that nothing waits between two frames: neither for who
+    /// saves the state, nor for who hears it.
+    fn flush(&mut self) {
+        let still = FrameTime { dt: 0.0, steps: 0 };
+        let rail = &mut self.rail;
+        let mut around = Surroundings::of(&mut rail.network, &mut rail.wires);
+        let report = rail.vehicles.finish(&mut around, still);
+        rail.take_report(&mut self.events, report);
     }
 
     /// Who sets launchers off by being near them, with the keys they hold.

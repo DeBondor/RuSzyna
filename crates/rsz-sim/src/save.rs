@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The whole state of a simulation: to be saved, to be sent to who joins, and to go on from.
+//!
+//! What a simulation goes on from is the same, to the bit, as the simulation it was taken from. The scenery isn't in it: it has to be
+//! read again, from the same files.
+
+use std::sync::Arc;
+
+use rsz_ai::Drivers;
+use rsz_events::{Events, Standing, State as EventState};
+use rsz_script::ScriptEvents;
+use rsz_script::ladder::vehicle::LaddersState;
+use rsz_text::Diagnostics;
+use rsz_track::road::Traffic;
+use rsz_track::{PowerState, State as TrackState};
+use rsz_vehicle::world::WorldSnapshot;
+use rsz_vehicle::world::network::{Limits, check};
+use rsz_weather::Snapshot as WeatherState;
+use rsz_wildlife::Snapshot as AnimalState;
+use serde::{Deserialize, Serialize};
+
+use crate::load::Content;
+use crate::load::kind::KindKey;
+use crate::objects::Objects;
+use crate::people::PersonState;
+use crate::people::doors::Doors;
+use crate::rules::Rules;
+use crate::sim::Simulation;
+use crate::sim::desks::DeskState;
+
+/// The first bytes of a saved state.
+const MAGIC: [u8; 8] = *b"RUSZYNA\0";
+/// Raised with every change of what a state has.
+const VERSION: u32 = 1;
+/// A saved state isn't larger than this.
+const MOST_BYTES: usize = 512 << 20;
+
+/// What the scripts of a scenery are saved as.
+type ScriptState = (Vec<u8>, ScriptEvents, Vec<String>);
+
+/// The state of a simulation between two frames.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Saved {
+    /// The file of the scenery.
+    pub scenery: String,
+    /// Tells another version of the scenery from this one.
+    pub(crate) fingerprint: u64,
+    pub(crate) seed: u64,
+    pub(crate) rules: Rules,
+    pub(crate) frame: u64,
+    pub(crate) weather: WeatherState,
+    pub(crate) events: EventState,
+    pub(crate) standing: Standing,
+    pub(crate) tracks: TrackState,
+    pub(crate) power: PowerState,
+    pub(crate) friction: f32,
+    pub(crate) vehicles: WorldSnapshot,
+    pub(crate) drivers: Drivers,
+    pub(crate) traffic: Traffic,
+    pub(crate) scripts: Option<ScriptState>,
+    pub(crate) ladders: LaddersState,
+    pub(crate) spawns: Vec<String>,
+    pub(crate) people: Vec<PersonState>,
+    pub(crate) doors: Doors,
+    pub(crate) desks: Vec<DeskState>,
+    pub(crate) animals: AnimalState,
+}
+
+/// Why a state can't be gone on from.
+#[derive(Debug, thiserror::Error)]
+pub enum RestoreError {
+    /// It isn't a saved state of RuSzyna.
+    #[error("this is no saved drive of RuSzyna")]
+    NotASave,
+    /// It is of another version of the game.
+    #[error("the drive was saved by another version of the game: {found}, this one reads {VERSION}")]
+    Version {
+        /// Its version.
+        found: u32,
+    },
+    /// It is cut off or spoilt.
+    #[error("the saved drive is damaged: {0}")]
+    Damaged(String),
+    /// It is of another scenery, or of another version of this one.
+    #[error("the drive was saved in {found}, and this is {here}, or its files have changed since")]
+    OtherScenery {
+        /// The scenery it is of.
+        found: String,
+        /// The one which is loaded.
+        here: String,
+    },
+    /// The vehicles can't be put back.
+    #[error(transparent)]
+    Vehicles(#[from] rsz_vehicle::world::RestoreError),
+    /// The scripts can't.
+    #[error(transparent)]
+    Scripts(#[from] rsz_script::RestoreError),
+}
+
+/// Why a simulation can't be saved.
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    /// A script did too much for all of it to be written down.
+    #[error(transparent)]
+    Scripts(#[from] rsz_script::SaveError),
+    /// It can't be written.
+    #[error("the drive can't be written down: {0}")]
+    Write(String),
+}
+
+impl Saved {
+    /// As bytes, for a file. They aren't packed: whoever stores or sends them does that.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend(VERSION.to_le_bytes());
+        postcard::to_extend(self, bytes).map_err(|error| SaveError::Write(error.to_string()))
+    }
+
+    /// From bytes, wherever they are from.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, RestoreError> {
+        let rest = bytes.strip_prefix(&MAGIC).ok_or(RestoreError::NotASave)?;
+        let (version, rest) = rest.split_first_chunk().ok_or(RestoreError::NotASave)?;
+        let found = u32::from_le_bytes(*version);
+        if found != VERSION {
+            return Err(RestoreError::Version { found });
+        }
+        if rest.len() > MOST_BYTES {
+            return Err(RestoreError::Damaged("it is too large".into()));
+        }
+        let damaged = |error: &dyn std::fmt::Display| RestoreError::Damaged(error.to_string());
+        let saved: Self = postcard::from_bytes(rest).map_err(|error| damaged(&error))?;
+        check(&saved.vehicles, &Limits::STATE).map_err(|error| damaged(&error))?;
+        check(&saved.drivers, &Limits::STATE).map_err(|error| damaged(&error))?;
+        Ok(saved)
+    }
+}
+
+impl Simulation {
+    /// The state as it is between two frames. This simulation goes on from it itself, too: the animals draw their next chances and the
+    /// cabs count their short times anew, so that both go the same way from here on.
+    pub fn save(&mut self) -> Result<Saved, SaveError> {
+        let saved = self.state(true)?;
+        self.settle_as(&saved);
+        Ok(saved)
+    }
+
+    /// The state for who joins a session. Nothing of it changes here; the desks aren't in it, for they belong to the machines of those
+    /// who sit there.
+    pub(crate) fn state(&self, with_desks: bool) -> Result<Saved, SaveError> {
+        Ok(Saved {
+            scenery: self.content.scenery.clone(),
+            fingerprint: self.content.program.fingerprint(),
+            seed: self.content.seed,
+            rules: self.rules.clone(),
+            frame: self.frame,
+            weather: self.sky.snapshot(),
+            events: self.events.state().clone(),
+            standing: self.rail.objects.standing().clone(),
+            tracks: self.rail.network.save(),
+            power: self.rail.wires.save(),
+            friction: self.rail.vehicles.settings().friction,
+            vehicles: self.rail.vehicles.snapshot(),
+            drivers: self.rail.drivers.clone(),
+            traffic: self.rail.traffic.clone(),
+            scripts: self.scripts.as_ref().map(|scripts| scripts.save()).transpose()?,
+            ladders: self.ladders.state(),
+            spawns: self.spawns.clone(),
+            people: self.folk.save(),
+            doors: self.folk.doors.clone(),
+            desks: if with_desks { self.desks.save() } else { Vec::new() },
+            animals: self.wildlife.save(),
+        })
+    }
+
+    /// What a state can't hold is as in a simulation which begins from it.
+    fn settle_as(&mut self, saved: &Saved) {
+        self.wildlife.restore(saved.seed ^ saved.frame, &saved.animals);
+        let depot = &self.content.depot;
+        self.desks.restore(&saved.desks, &mut self.rail, |rail, id| {
+            depot.of_stock(&rail.vehicles.vehicle(id)?.stock)
+        });
+        self.folk.restart(&saved.people);
+    }
+
+    /// Goes on from a state. The scenery has to be the one it was saved in, read with the same seed.
+    pub fn restore(content: &Arc<Content>, saved: &Saved) -> Result<Self, RestoreError> {
+        if saved.fingerprint != content.program.fingerprint() || saved.seed != content.seed {
+            return Err(RestoreError::OtherScenery {
+                found: saved.scenery.clone(),
+                here: content.scenery.clone(),
+            });
+        }
+        let damaged = |error: &dyn std::fmt::Display| RestoreError::Damaged(error.to_string());
+        let mut simulation = Self::bare(content, saved.rules.clone());
+        simulation.frame = saved.frame;
+        let mut weather = rsz_weather::World::new(&content.weather, rsz_weather::Stations::builtin()).0;
+        weather
+            .restore(saved.weather.clone())
+            .map_err(|_| RestoreError::Damaged("the weather makes no sense".into()))?;
+        simulation.sky = crate::sim::sky::Sky::new(weather, simulation.steps());
+        simulation.events = Events::from_state(Arc::clone(&content.program), saved.events.clone())
+            .map_err(|error| damaged(&format!("{error:?}")))?;
+        let rail = &mut simulation.rail;
+        rail.network.restore(&saved.tracks);
+        rail.wires.restore(&saved.power);
+        rail.objects = Objects::restore(saved.standing.clone());
+        let mut settings = *rail.vehicles.settings();
+        settings.friction = saved.friction;
+        rail.vehicles.set_settings(settings);
+        let faults = Diagnostics::default();
+        rail.vehicles
+            .restore(&saved.vehicles, &rail.network, &mut |identity| {
+                let kind = content.depot.kind(&KindKey::of_identity(identity), &faults)?;
+                Some(kind.stock.clone())
+            })?;
+        rail.drivers = saved.drivers.clone();
+        rail.traffic = saved.traffic.clone();
+        if let Some(scripts) = &saved.scripts {
+            simulation.scripts = Some(crate::sim::Scripts::restore(&content.files, scripts)?);
+        }
+        simulation
+            .ladders
+            .set_state(&saved.ladders)
+            .map_err(|_| RestoreError::Damaged("a program of a vehicle isn't there".into()))?;
+        simulation.spawns.clone_from(&saved.spawns);
+        simulation.folk.doors = saved.doors.clone();
+        simulation.settle_as(saved);
+        simulation.rail.objects.follow(&simulation.events);
+        simulation.folk.follow(content, &mut simulation.rail.vehicles, 0.0);
+        simulation.rail.out.clear();
+        Ok(simulation)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn what_is_no_save_is_told_from_one_of_another_version() {
+        assert!(matches!(Saved::from_bytes(b"hello"), Err(RestoreError::NotASave)));
+        let mut other = MAGIC.to_vec();
+        other.extend(99_u32.to_le_bytes());
+        assert!(matches!(
+            Saved::from_bytes(&other),
+            Err(RestoreError::Version { found: 99 })
+        ));
+    }
+
+    proptest! {
+        #[test]
+        fn garbage_is_refused(bytes in proptest::collection::vec(any::<u8>(), 0..400)) {
+            let mut all = MAGIC.to_vec();
+            all.extend(VERSION.to_le_bytes());
+            all.extend(bytes);
+            let _ = Saved::from_bytes(&all);
+        }
+    }
+}

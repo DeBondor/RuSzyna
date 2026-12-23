@@ -78,8 +78,7 @@ pub struct PersonState {
     home: (DVec3, f64),
     accident: Option<f64>,
     waits: bool,
-    run: bool,
-    ahead: [f32; 2],
+    input: WalkInput,
 }
 
 /// The person of a player.
@@ -530,15 +529,22 @@ impl Folk {
                 home: person.home,
                 accident: person.accident,
                 waits: person.waits,
-                run: person.input.run,
-                ahead: [person.input.forward, person.input.right],
+                input: person.input,
             })
         };
         self.players.values().filter_map(one).collect()
     }
 
+    /// Everybody is as they were saved, and nobody else is there.
+    pub(crate) fn restart(&mut self, states: &[PersonState]) {
+        self.players.clear();
+        self.persons.clear();
+        self.people = People::new(self.people.body);
+        self.restore(states);
+    }
+
     /// Puts saved people into an empty world.
-    pub(crate) fn restore(&mut self, states: &[PersonState]) {
+    fn restore(&mut self, states: &[PersonState]) {
         for state in states {
             let id = walker_of(state.player.id);
             let numbers = [state.walker.position, state.walker.velocity, state.home.0];
@@ -550,8 +556,7 @@ impl Folk {
             if let Some(person) = self.persons.get_mut(&id) {
                 person.accident = state.accident;
                 person.waits = state.waits;
-                person.input.run = state.run;
-                [person.input.forward, person.input.right] = state.ahead;
+                person.input = state.input;
                 if let Some(checker) = &mut person.checker {
                     *checker = Checker::new(state.walker.state());
                 }
