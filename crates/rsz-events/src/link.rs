@@ -32,8 +32,8 @@ pub(crate) const BUILT_IN: [&str; 4] = [
 /// How to put the events together.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Options {
-    /// All events of a repeated name run. Otherwise the first one doesn't, unless it is a `multiple`:
-    /// `joinduplicatedevents` of the original.
+    /// All events of a repeated name run when it is called: `joinduplicatedevents` of the original. Otherwise see
+    /// [`Problem::RepeatedName`].
     pub join_repeated_names: bool,
     /// A track sets off the events named after it (`<track>:event1`), besides those it names: `hiddenevents` of the
     /// original.

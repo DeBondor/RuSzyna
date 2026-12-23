@@ -257,7 +257,9 @@ pub enum Problem {
         /// Its name.
         name: Name,
     },
-    /// Several events have one name: the first doesn't run, the others do.
+    /// Several events have one name, and they aren't joined: the first doesn't run, and it is the one the name calls, so
+    /// the name does nothing. Those of the others with a negative delay run at the start, a first one which is a
+    /// `multiple` runs, and a first one which is an `addvalues` without a delay passes the call on.
     #[error("has the name of an event before it")]
     RepeatedName,
     /// The test of the tracks passes every time, because the event has no targets.
@@ -333,7 +335,7 @@ impl Program {
         self.events.len()
     }
 
-    /// The next event of the same name, which runs together with this one.
+    /// The next event of the same name. It runs right after this one, for the same vehicle.
     pub fn next_of_name(&self, event: EventId) -> Option<EventId> {
         self.events.get(event.index())?.next
     }

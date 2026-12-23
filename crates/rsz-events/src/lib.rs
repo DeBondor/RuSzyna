@@ -68,7 +68,7 @@ pub use environment::{Environment, EnvironmentChange};
 pub use events::{Events, Moment, Sign};
 pub use ids::{LauncherId, PartId, PowerSourceId, SectionId, SoundId};
 pub use launcher::{Observer, TrainPlace};
-pub use link::{Linker, Options};
+pub use link::{HasSubmodel, Linker, Options};
 pub use motion::MovedPart;
 pub use program::{Fault, Passage, Problem, Program, Subject, Wanted};
 pub use run::Question;
