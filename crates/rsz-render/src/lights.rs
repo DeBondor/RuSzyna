@@ -22,6 +22,8 @@ const LEAST: f32 = 0.01;
 /// How much stronger than the numbers in the models the light points shine on their surroundings.
 const POINT_STRENGTH: f32 = 10.0;
 const POINT_RANGE: f32 = 60.0;
+/// In the place of the number of the map of a lamp in whose light nothing casts shadows. -1 is one without a map.
+pub(crate) const UNSHADED: f32 = -2.0;
 
 /// A lamp as the shader takes it, its place from the camera.
 #[repr(C)]
@@ -115,7 +117,12 @@ impl LampData {
                 .extend(lamp.radius.max(0.0))
                 .to_array(),
             direction_kind: direction.extend(kind).to_array(),
-            cone: [outer, inner, -1.0, lamp.beam.clamp(0.0, 1.0)],
+            cone: [
+                outer,
+                inner,
+                if lamp.shadows { -1.0 } else { UNSHADED },
+                lamp.beam.clamp(0.0, 1.0),
+            ],
         };
         (data.strength() > 0.0).then_some(data)
     }
@@ -157,9 +164,17 @@ pub(crate) fn of_model(
         let range = (strength.max_element() / LEAST).sqrt().min(POINT_RANGE);
         data = Some(LampData {
             place_range: place.extend(range).to_array(),
-            colour_radius: strength.extend(light.radius.max(0.0)).to_array(),
+            // a negative radius is that of a light which gets weaker softly
+            colour_radius: strength
+                .extend(light.radius.max(0.0) * if light.soft_falloff { -1.0 } else { 1.0 })
+                .to_array(),
             direction_kind: axis.extend(if point { 0.0 } else { 1.0 }).to_array(),
-            cone: [outer, inner, -1.0, 0.0],
+            cone: [
+                outer,
+                inner,
+                if light.casts_shadows { -1.0 } else { UNSHADED },
+                0.0,
+            ],
         });
     }
     if light.unseen {

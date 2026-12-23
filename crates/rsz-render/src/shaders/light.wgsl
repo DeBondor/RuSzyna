@@ -5,11 +5,12 @@
 struct Lamp {
     // place from the camera, distance the light ends at
     place_range: vec4f,
-    // colour times strength, radius of the shining ball
+    // colour times strength, radius of the shining ball; below zero: the light falls off as 1 / (distance^2 + radius^2)
     colour_radius: vec4f,
     // the way it shines, and its kind: 0 all around, 1 a cone, 2 a beam
     direction_kind: vec4f,
-    // cosines of the outer and the inner cone, number of its shadow map or -1, how well the beam is seen
+    // cosines of the outer and the inner cone, number of its shadow map or -1, or -2 when nothing casts shadows in it, how well
+    // the beam is seen
     cone: vec4f,
 }
 
@@ -242,7 +243,7 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
         if (strength <= 0.0) {
             continue;
         }
-        let radius = lamp.colour_radius.w;
+        let radius = abs(lamp.colour_radius.w);
         let nl = dot(s.normal, light);
         var falloff = 1.0 / max(distance2, max(radius * radius, 0.01));
         var diffuse = 0.0;
@@ -251,6 +252,9 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
             falloff = 1.0 / (1.0 + 0.02 * far + 0.0007 * distance2);
             strength *= 0.35 + 0.65 * smoothstep(lamp.cone.x, 1.0, along);
             diffuse = clamp(nl + 0.10, 0.0, 1.0) * falloff;
+        } else if (lamp.colour_radius.w < 0.0) {
+            falloff = 1.0 / max(distance2 + radius * radius, 1e-6);
+            diffuse = max(nl, 0.0) * falloff;
         } else {
             diffuse = ball_light(nl, distance2, max(radius, 0.01));
         }
@@ -260,7 +264,7 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
         if (lamp.cone.z >= 0.0) {
             strength *= lamp_passes(i32(lamp.cone.z), s.place, s.flat_normal);
         }
-        if (WITH_LAMP_SHADOWS) {
+        if (WITH_LAMP_SHADOWS && lamp.cone.z > -1.5) {
             strength *= lamp_shade(clusters[first + index], s.place, s.flat_normal);
         }
         let colour = lamp.colour_radius.rgb * strength;
@@ -422,7 +426,11 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
     if (s.varnish_weight > 0.0) {
         let coat = reflectance(vec3f(0.04), s.varnish_roughness, facing) * s.varnish_weight;
         let through = 1.0 - s.varnish_weight * (0.04 + 0.96 * pow(1.0 - facing, 5.0));
-        let mirrored = surroundings(reflect(-view, s.normal), s.varnish_roughness) * open.x;
+        var mirrored = surroundings(reflect(-view, s.normal), s.varnish_roughness) * open.x;
+        if (WITH_REFLECTIONS) {
+            let found = scene_reflection(s, pixel, reflect(-view, s.normal), s.varnish_roughness);
+            mirrored = mix(mirrored, found.rgb, found.a);
+        }
         let shine = sun * highlight(sun_way, s.normal, view, vec3f(0.04), s.varnish_roughness, 1e6) * passes;
         result = result * through + mirrored * coat * map_light + (shine + lamp.varnish) * s.varnish_weight;
     }

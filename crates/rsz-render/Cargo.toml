@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 rsz-core.workspace = true
 rsz-model.workspace = true
+rsz-text.workspace = true
 rsz-texture.workspace = true
 wgpu.workspace = true
 bytemuck.workspace = true
@@ -24,5 +25,4 @@ tracing.workspace = true
 # the version wgpu itself uses: the shaders are checked in the tests without an adapter, and written for Metal
 naga = { version = "31.0.1", features = ["wgsl-in", "msl-out"] }
 proptest.workspace = true
-rsz-text.workspace = true
 tempfile.workspace = true

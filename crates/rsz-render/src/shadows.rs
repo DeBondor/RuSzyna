@@ -10,6 +10,32 @@ use crate::settings::Settings;
 /// Things so far before a map towards the sun still cast shadows into it, metres.
 const BEFORE: f32 = 600.0;
 
+/// Which things a map takes, where one is kept from frame to frame and only a part of it is drawn anew.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Casts {
+    /// Everything.
+    #[default]
+    All,
+    /// The [`Scenery`](crate::Scenery) alone, which never moves.
+    Still,
+    /// Everything else: the things of the frame and the people.
+    Moving,
+    /// What is inside of a vehicle or a house ([`Surrounding::Inside`](crate::frame::Surrounding::Inside)).
+    Inside,
+}
+
+impl Casts {
+    /// Whether a thing goes into the map.
+    pub fn take(self, still: bool, inside: bool) -> bool {
+        match self {
+            Casts::All => true,
+            Casts::Still => still,
+            Casts::Moving => !still,
+            Casts::Inside => inside,
+        }
+    }
+}
+
 /// A map of shadows.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ShadowMap {
@@ -23,6 +49,8 @@ pub(crate) struct ShadowMap {
     pub texel: f32,
     /// The map is used up to this distance from the camera.
     pub far: f32,
+    /// Which things are drawn into it.
+    pub casts: Casts,
 }
 
 /// From the clip space to a texture.
@@ -92,6 +120,7 @@ pub(crate) fn cascades(camera: &Camera, aspect: f32, sun: Vec3, settings: &Setti
                 volume: Frustum::of(&clip),
                 texel,
                 far,
+                casts: Casts::All,
             }
         })
         .collect()
@@ -146,6 +175,7 @@ pub(crate) fn of_lamp(
         volume: Frustum::of(&clip),
         texel,
         far,
+        casts: Casts::All,
     })
 }
 

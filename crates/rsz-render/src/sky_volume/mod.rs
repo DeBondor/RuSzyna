@@ -1,35 +1,146 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Clouds, fog and shafts of light in depth.
 //!
-//! There are the beams of headlights in fog and rain, added to the picture before the upscaler. Clouds and fog in depth are not
-//! there yet: the scene asks `shaders/sky_volume/volume.wgsl` for them once [`Switches`](crate::effects::Switches) `AIR`, `CLOUDS` or
-//! `CLOUD_SHADE` is on.
+//! Clouds are layers with a height, a depth and a cover, out of noises made in code: the view marches through them, they shade the
+//! land, and the map of the sky for reflections has them too. The air in front of the camera is a grid of cells which know how dense it
+//! is and how much light of the sky, the sun and the lamps it sends to the camera; everything seen through it asks for the way to
+//! itself. Both blend the last frames in. What is not switched on, or not there for a card with few textures, is as in the
+//! plain sky: flat clouds, a formula for the fog, and beams drawn over the picture.
 
-use std::marker::PhantomData;
+mod beams;
+mod clouds;
+mod data;
+mod fog;
+mod kernels;
+mod layers;
+mod noise;
 
-use crate::effects::{Effect, Look, Setup, Steps, Work};
+use glam::{DVec2, Mat4, Vec2, Vec3, Vec4};
+
+use crate::effects::slots::{Slot, Uniform, uniform_buffer};
+use crate::effects::{Effect, Look, Needs, Setup, Slots, Steps, Switches, Work};
 use crate::gpu::Gpu;
-use crate::layouts::{Layouts, OWN, picture_entry};
-use crate::lights::LampData;
-use crate::pipelines::{ADDED, module, whole};
 use crate::settings::{Quality, Settings};
-use crate::shaders::{Base, Program, wgsl};
-use crate::targets::kept_attachment;
-use crate::uniforms::FrameData;
+#[cfg(test)]
+use crate::shaders::Program;
+
+pub(crate) use beams::beams;
+pub use layers::{CloudLayer, CloudShape, MOST_LAYERS, layers_of};
+
+use beams::Beams;
+use clouds::Clouds;
+use data::{AirData, Task};
+use fog::Fog;
+use kernels::Doing;
+use layers::{Sky, number};
+use noise::Noise;
 
 /// The clouds, the fog and the shafts of light in depth.
 #[derive(Clone, Debug, PartialEq)]
-pub struct SkyVolumeSettings {}
+pub struct SkyVolumeSettings {
+    /// The layers of [`SkyVolumeInput::clouds`] are drawn in depth. [`Settings::clouds`] has to be on as well.
+    pub clouds: bool,
+    /// The clouds are drawn at 1 / this of the size of the picture, 1 to 8.
+    pub cloud_divisor: u32,
+    /// Samples along a ray through a layer at most, 8 to 256.
+    pub cloud_steps: u32,
+    /// Samples from each of them towards the sun, 1 to 16.
+    pub cloud_light_steps: u32,
+    /// Small billows and torn edges.
+    pub cloud_detail: bool,
+    /// One pixel in four is worked out in a frame, each in its turn.
+    pub cloud_interleave: bool,
+    /// Clouds farther away are not drawn, metres.
+    pub cloud_distance: f32,
+    /// Side of the map of the shade of the clouds, texels. 0: they cast none.
+    pub cloud_shade: u32,
+    /// The part of the land the map holds, metres. Farther away the shade is that of an average sky.
+    pub cloud_shade_range: f32,
+    /// The fog is worked out in depth, with shafts of light and the light of lamps in it.
+    pub fog: bool,
+    /// Its cells across the picture, up, and away from the camera.
+    pub fog_cells: [u32; 3],
+    /// Distance the last cells end at, metres. Farther away there is a formula.
+    pub fog_distance: f32,
+    /// How brightly lamps shine in the fog; 0: not at all.
+    pub fog_lamps: f32,
+    /// Things cast shadows of the sun into the fog.
+    pub fog_shadows: bool,
+    /// Share of a new frame in the fog, 0.02 to 1: the less, the smoother and the slower.
+    pub fog_share: f32,
+    /// The fog of a pixel is smoothed over the cells around, against steps in shafts of light.
+    pub fog_smooth: bool,
+}
 
 impl SkyVolumeSettings {
     /// Those of a level of quality.
-    pub fn of(_quality: Quality) -> Self {
-        Self {}
+    pub fn of(quality: Quality) -> Self {
+        let high = Self {
+            clouds: true,
+            cloud_divisor: 2,
+            cloud_steps: 48,
+            cloud_light_steps: 4,
+            cloud_detail: true,
+            cloud_interleave: true,
+            cloud_distance: 40_000.0,
+            cloud_shade: 512,
+            cloud_shade_range: 16_000.0,
+            fog: true,
+            fog_cells: [160, 90, 64],
+            fog_distance: 1500.0,
+            fog_lamps: 1.0,
+            fog_shadows: true,
+            fog_share: 0.1,
+            fog_smooth: true,
+        };
+        match quality {
+            Quality::Low => Self {
+                clouds: false,
+                fog: false,
+                cloud_divisor: 4,
+                cloud_steps: 32,
+                cloud_light_steps: 3,
+                cloud_detail: false,
+                cloud_shade: 256,
+                fog_cells: [80, 45, 48],
+                fog_smooth: false,
+                ..high
+            },
+            Quality::Medium => Self {
+                cloud_divisor: 4,
+                cloud_steps: 32,
+                cloud_light_steps: 3,
+                cloud_shade: 256,
+                fog_cells: [112, 63, 48],
+                ..high
+            },
+            Quality::High => high,
+            Quality::Ultra => Self {
+                cloud_steps: 96,
+                cloud_light_steps: 6,
+                cloud_shade: 1024,
+                fog_cells: [240, 135, 128],
+                ..high
+            },
+        }
     }
 
     /// With each number in the range the effects take.
     pub(crate) fn checked(self) -> Self {
-        self
+        let [x, y, z] = self.fog_cells;
+        Self {
+            cloud_divisor: self.cloud_divisor.clamp(1, 8),
+            cloud_steps: self.cloud_steps.clamp(8, 256),
+            cloud_light_steps: self.cloud_light_steps.clamp(1, 16),
+            cloud_distance: number(self.cloud_distance, 40_000.0, 1000.0, 200_000.0),
+            cloud_shade: self.cloud_shade.min(2048),
+            cloud_shade_range: number(self.cloud_shade_range, 16_000.0, 1000.0, 100_000.0),
+            fog_cells: [x.clamp(8, 480), y.clamp(8, 270), z.clamp(8, 255)],
+            fog_distance: number(self.fog_distance, 1500.0, 50.0, 10_000.0),
+            fog_lamps: number(self.fog_lamps, 1.0, 0.0, 100.0),
+            fog_share: number(self.fog_share, 0.1, 0.02, 1.0),
+            ..self
+        }
     }
 }
 
@@ -39,28 +150,142 @@ impl Default for SkyVolumeSettings {
     }
 }
 
-/// What the application says about them in a frame.
+/// What the application says about them in a frame. The fog itself is in [`Frame::fog`](crate::Frame::fog).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SkyVolumeInput<'a> {
-    #[doc(hidden)]
-    pub nothing: PhantomData<&'a ()>,
+    /// The layers of clouds, at most [`MOST_LAYERS`]. Without any the sky has the flat clouds of
+    /// [`Sky::overcast`](crate::Sky::overcast), which should fit the layers in any case: the light of the scene goes by it.
+    pub clouds: &'a [CloudLayer],
+    /// The wind at the clouds, metres per second, along `x` and `z` of the world.
+    pub wind: Vec2,
+    /// How far it has carried them, metres. A layer with its base at `b` goes `1 + b / 8000` times as far.
+    pub carried: DVec2,
+    /// Gives the clouds other shapes.
+    pub seed: u32,
+    /// How patchy the fog on the ground is, 0 to 1.
+    pub patchiness: f32,
 }
-
-const BEAM: Program = Program::new("beam", Base::Lit, &[wgsl!("sky_volume/beam")]);
 
 /// The effects.
 #[derive(Debug, Default)]
 pub(crate) struct SkyVolume {
     beams: Option<Beams>,
+    noise: Option<Noise>,
+    clouds: Option<Clouds>,
+    fog: Option<Fog>,
+    buffer: Option<wgpu::Buffer>,
+    /// Of this frame.
+    air: AirData,
+    /// Only the buffer: `None`; for the map of the sky; for the view.
+    bound: Bound,
 }
 
-/// How many beams are seen: those of the first lamps of the list. The shaders read the number in `frame.clouds.w`.
-pub(crate) fn beams(settings: &Settings, data: &FrameData, lamps: &[LampData]) -> usize {
-    let hazy = data.fog.x + data.fog.z > 0.0008 || data.weather.x + data.weather.y > 0.05;
-    if !settings.beams || !hazy {
-        return 0;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Bound {
+    #[default]
+    Around,
+    View,
+}
+
+/// Which of them are switched on.
+fn wanted(gpu: &Gpu, settings: &Settings) -> (bool, bool) {
+    let volume = &settings.sky_volume;
+    let takes = gpu.takes_effects();
+    (takes && settings.clouds && volume.clouds, takes && volume.fog)
+}
+
+impl SkyVolume {
+    /// What the shaders get to know in this frame, but for the place of the map of the shade.
+    fn describe(&self, look: &Look<'_>, covered: f32) -> AirData {
+        let mut air = AirData::default();
+        let input = &look.frame.sky_volume;
+        let settings = &look.settings.sky_volume;
+        let camera = look.camera.position;
+        let height = (camera.y - look.frame.fog.level) as f32;
+        let carried = finite(input.carried);
+        air.camera.x = height;
+        if self.clouds.is_some() {
+            let sky = Sky {
+                camera,
+                wind: if input.wind.is_finite() {
+                    input.wind.try_normalize().unwrap_or(Vec2::X)
+                } else {
+                    Vec2::X
+                },
+                carried,
+                seed: input.seed,
+                time: if look.frame.time.is_finite() {
+                    look.frame.time
+                } else {
+                    0.0
+                },
+            };
+            let (layers, average) = layers::fill(input.clouds, &sky);
+            if !layers.is_empty() {
+                air.camera.y = layers.len() as f32;
+                air.camera.z = 1.0;
+                let reach = settings.fog_distance;
+                let near = |layer: &data::LayerData| {
+                    let (base, top) = (
+                        layer.heights.x - layer.heights.z,
+                        layer.heights.y + layer.heights.w,
+                    );
+                    layer.more.x < 0.5 && base < height + reach && top > height - reach
+                };
+                air.camera.w = f32::from(u8::from(layers.iter().any(near)));
+                air.wind = Vec4::new(sky.wind.x, sky.wind.y, 1.0, 0.0);
+                // the sun of the frame is dimmed by the cover: `sun_share` in sky/light.rs
+                air.shade = Vec4::new(average, 1.0 / (1.0 - 0.95 * covered.clamp(0.0, 1.0)), 0.0, 0.0);
+                for (to, layer) in air.layers.iter_mut().zip(layers) {
+                    *to = layer;
+                }
+            }
+        }
+        if let Some(fog) = &self.fog {
+            let patchiness = number(input.patchiness, 0.0, 0.0, 1.0);
+            fog.describe(&mut air, settings, camera, carried, patchiness);
+        }
+        air
     }
-    lamps.iter().take_while(|lamp| lamp.has_beam()).count().min(8)
+
+    /// What all tasks of a frame have in common.
+    fn task(&self, look: &Look<'_>) -> Task {
+        let settings = &look.settings.sky_volume;
+        Task {
+            air: self.air,
+            rays: look.view.steady_clip.inverse(),
+            last: look.last_clip * Mat4::from_translation(look.moved),
+            quality: Vec4::new(
+                settings.cloud_steps as f32,
+                settings.cloud_light_steps as f32,
+                settings.cloud_distance,
+                f32::from(u8::from(settings.cloud_detail)),
+            ),
+            // the pyramid of this frame, or of the last one
+            hidden: if look.shape.early_depth {
+                look.view.clip
+            } else {
+                look.last_clip
+            },
+            ..Task::default()
+        }
+    }
+}
+
+fn finite(value: DVec2) -> DVec2 {
+    if value.is_finite() { value } else { DVec2::ZERO }
+}
+
+/// The frame can't be blended with the last one.
+fn broken(look: &Look<'_>) -> bool {
+    look.cut || look.moved.length() > 50.0
+}
+
+/// The middle of the view was in the outer half of the last one, or not in it.
+fn turned(look: &Look<'_>) -> bool {
+    let ahead = (look.camera.rotation * glam::DVec3::NEG_Z).as_vec3();
+    let clip = look.last_clip * ahead.extend(0.0);
+    clip.w <= 0.0 || clip.x.abs().max(clip.y.abs()) > 0.5 * clip.w
 }
 
 impl Effect for SkyVolume {
@@ -68,16 +293,190 @@ impl Effect for SkyVolume {
         "sky volume"
     }
 
+    fn needs(&self, gpu: &Gpu, settings: &Settings) -> Needs {
+        let (clouds, fog) = wanted(gpu, settings);
+        let mut switches = Switches::NONE;
+        if clouds {
+            switches = switches | Switches::CLOUDS | Switches::CLOUD_SHADE;
+        }
+        if fog {
+            switches = switches | Switches::AIR;
+        }
+        Needs {
+            switches,
+            ..Needs::default()
+        }
+    }
+
     fn set(&mut self, setup: &Setup<'_>) {
-        if !setup.settings.beams {
+        let gpu = setup.gpu;
+        let settings = &setup.settings.sky_volume;
+        let (clouds, fog) = wanted(gpu, setup.settings);
+        // the fog in depth has the beams in it
+        if !setup.settings.beams || fog {
             self.beams = None;
         } else if self.beams.is_none() {
-            self.beams = Some(Beams::new(setup.gpu, setup.layouts));
+            self.beams = Some(Beams::new(gpu, setup.layouts));
+        }
+        if !clouds && !fog {
+            self.noise = None;
+            self.buffer = None;
+        } else if self.noise.is_none() {
+            self.noise = Some(Noise::new(gpu));
+            self.buffer = Some(uniform_buffer::<AirData>(gpu, "clouds and fog"));
+        }
+        if !clouds {
+            self.clouds = None;
+        } else {
+            let clouds = self.clouds.get_or_insert_with(|| Clouds::new(setup));
+            clouds.shade.set(gpu, settings.cloud_shade);
+        }
+        if !fog {
+            self.fog = None;
+        } else {
+            self.fog.get_or_insert_with(|| Fog::new(setup)).set(gpu, settings);
         }
     }
 
     fn on(&self, look: &Look<'_>) -> bool {
-        look.settings.beams
+        let clouds = self.clouds.is_some() && !look.frame.sky_volume.clouds.is_empty();
+        self.beams.is_some() || self.fog.is_some() || clouds
+    }
+
+    fn prepare(&mut self, work: &mut Work<'_, '_>) {
+        let look = work.scene.look;
+        self.bound = Bound::Around;
+        self.air = self.describe(look, work.scene.data.sun_disc.w);
+        let task = self.task(look);
+        let settings = &look.settings.sky_volume;
+        let (Some(noise), Some(buffer)) = (&self.noise, &self.buffer) else {
+            return;
+        };
+        if let Some(clouds) = &mut self.clouds {
+            if self.air.camera.z > 0.0 {
+                let data = work.scene.data;
+                let sun = data.key_direction.truncate();
+                let lit = data.key_direction.w > 0.0 && data.key_colour.truncate().max_element() > 0.0;
+                let mark = work.timers.start(work.encoder, "clouds: shade and map");
+                let mut pass = compute(work.encoder, "shade of the clouds");
+                let mut to = Doing {
+                    gpu: look.gpu,
+                    noise,
+                    frame: &work.scene.group,
+                    pass: &mut pass,
+                };
+                if settings.cloud_shade > 0 && lit && sun.y > 0.02 {
+                    self.air.shade_place = clouds.shade.work(
+                        &mut to,
+                        &task,
+                        sun,
+                        look.camera.position,
+                        finite(look.frame.sky_volume.carried),
+                        settings.cloud_shade_range,
+                        broken(look),
+                    );
+                }
+                if look.settings.reflections {
+                    clouds.look_around(&mut to, task, look.number, look.cut);
+                }
+                drop(pass);
+                work.timers.stop(work.encoder, mark);
+            } else {
+                clouds.forget();
+            }
+        }
+        look.gpu
+            .queue
+            .write_buffer(buffer, 0, bytemuck::bytes_of(&self.air));
+    }
+
+    fn before_opaque(&mut self, work: &mut Work<'_, '_>) {
+        let look = work.scene.look;
+        let task = self.task(look);
+        let settings = &look.settings.sky_volume;
+        self.bound = Bound::View;
+        let Some(noise) = &self.noise else { return };
+        let pyramid = work.kept.pyramids()[0].map(|pyramid| &pyramid.whole);
+        let cut = broken(look);
+        if let Some(clouds) = self.clouds.as_mut().filter(|_| self.air.camera.z > 0.0) {
+            let wind = look.frame.sky_volume.wind;
+            let wind = if wind.is_finite() { wind } else { Vec2::ZERO };
+            let blown = Vec3::new(wind.x, 0.0, wind.y) * look.elapsed;
+            let scale = look.settings.render_scale;
+            let part = |side: u32| ((side as f32 * scale).round() as u32).max(1);
+            let now = clouds::Now {
+                task: Task {
+                    last: look.last_clip * Mat4::from_translation(look.moved - blown),
+                    ..task
+                },
+                number: look.number,
+                cut,
+                turned: turned(look),
+                pyramid,
+                // not the size the scene is drawn at, which may change in every frame
+                shown: (part(look.shown.0), part(look.shown.1)),
+            };
+            let mark = work.timers.start(work.encoder, "clouds: view");
+            let mut pass = compute(work.encoder, "clouds");
+            let mut to = Doing {
+                gpu: look.gpu,
+                noise,
+                frame: &work.scene.group,
+                pass: &mut pass,
+            };
+            clouds.look(&mut to, &now, settings);
+            drop(pass);
+            work.timers.stop(work.encoder, mark);
+        }
+        if let Some(fog) = &mut self.fog {
+            let shaded = self.air.shade_place.w > 0.0;
+            let now = fog::Now {
+                task,
+                data: work.scene.data,
+                lamps: work.scene.lamps(),
+                number: look.number,
+                cut,
+                pyramid,
+                shade: self
+                    .clouds
+                    .as_ref()
+                    .filter(|_| shaded)
+                    .map(|clouds| clouds.shade.map()),
+                width: look.drawn.0,
+            };
+            let mark = work.timers.start(work.encoder, "fog in depth");
+            let mut pass = compute(work.encoder, "fog in depth");
+            let mut to = Doing {
+                gpu: look.gpu,
+                noise,
+                frame: &work.scene.group,
+                pass: &mut pass,
+            };
+            fog.work(&mut to, &now, settings.fog_share);
+            drop(pass);
+            work.timers.stop(work.encoder, mark);
+        }
+    }
+
+    fn bind<'a>(&'a self, slots: &mut Slots<'a>) {
+        if let Some(buffer) = &self.buffer {
+            slots.uniform(Uniform::SkyVolume, buffer);
+        }
+        if let Some(clouds) = self.clouds.as_ref().filter(|_| self.air.camera.z > 0.0) {
+            slots.picture(Slot::CloudShade, clouds.shade.map());
+            match self.bound {
+                Bound::Around => slots.picture(Slot::Clouds, &clouds.map),
+                Bound::View => {
+                    if let Some(view) = clouds.view() {
+                        slots.picture(Slot::Clouds, view);
+                    }
+                }
+            }
+        }
+        // while the map of the sky is drawn the volume is that of the last frame
+        if let Some(fog) = self.fog.as_ref().filter(|_| self.bound == Bound::View) {
+            slots.picture(Slot::Air, &fog.whole);
+        }
     }
 
     fn before_upscaler(&mut self, work: &mut Work<'_, '_>, picture: &mut Steps<'_>) {
@@ -87,55 +486,59 @@ impl Effect for SkyVolume {
     }
 }
 
-/// Draws the beams of headlights.
-#[derive(Debug)]
-struct Beams {
-    layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::RenderPipeline,
-}
-
-impl Beams {
-    fn new(gpu: &Gpu, layouts: &Layouts) -> Self {
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("depth"),
-                entries: &[picture_entry(0, wgpu::TextureSampleType::Depth)],
-            });
-        let pipeline = whole(
-            &gpu.device,
-            &layouts.scene(gpu, "beam", Some(&layout), false),
-            &module(gpu, &BEAM),
-            ("vs_beam", "fs_beam"),
-            &[Some(ADDED)],
-            &[],
-            false,
-        );
-        Self { layout, pipeline }
-    }
-
-    fn draw(&self, work: &mut Work<'_, '_>, picture: &wgpu::TextureView) {
-        let scene = work.scene;
-        let depth = scene.gpu().device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("depth"),
-            layout: &self.layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&work.layers.depth),
-            }],
-        });
-        let mut pass = work.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("beams"),
-            color_attachments: &[kept_attachment(picture)],
-            ..wgpu::RenderPassDescriptor::default()
-        });
-        pass.set_pipeline(&self.pipeline);
-        scene.bind(&mut pass);
-        pass.set_bind_group(OWN, &depth, &[]);
-        pass.draw(0..3, 0..1);
-    }
+fn compute<'e>(encoder: &'e mut wgpu::CommandEncoder, label: &str) -> wgpu::ComputePass<'e> {
+    encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(label),
+        ..wgpu::ComputePassDescriptor::default()
+    })
 }
 
 /// The programs of this effect, for the tests which check them all.
 #[cfg(test)]
-pub(crate) const PROGRAMS: &[Program] = &[BEAM];
+pub(crate) const PROGRAMS: &[Program] = &[
+    beams::BEAM,
+    noise::NOISE,
+    kernels::MARCH,
+    kernels::BLEND,
+    kernels::SHADE,
+    kernels::INJECT,
+    kernels::INTEGRATE,
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn higher_levels_do_not_do_less() {
+        let levels =
+            [Quality::Low, Quality::Medium, Quality::High, Quality::Ultra].map(SkyVolumeSettings::of);
+        assert!(!levels[0].clouds && !levels[0].fog);
+        for pair in levels.windows(2) {
+            assert!(pair[0].cloud_divisor >= pair[1].cloud_divisor);
+            assert!(pair[0].cloud_steps <= pair[1].cloud_steps);
+            assert!(pair[0].cloud_shade <= pair[1].cloud_shade);
+            let cells = |level: &SkyVolumeSettings| level.fog_cells.iter().product::<u32>();
+            assert!(cells(&pair[0]) <= cells(&pair[1]));
+        }
+        for level in levels {
+            assert_eq!(level.clone().checked(), level, "the levels are in range");
+        }
+    }
+
+    #[test]
+    fn nonsense_is_brought_into_range() {
+        let checked = SkyVolumeSettings {
+            cloud_divisor: 0,
+            cloud_steps: 1 << 30,
+            fog_cells: [0, 1 << 30, 5000],
+            fog_distance: f32::NAN,
+            fog_share: -1.0,
+            ..SkyVolumeSettings::default()
+        }
+        .checked();
+        assert_eq!((checked.cloud_divisor, checked.cloud_steps), (1, 256));
+        assert_eq!(checked.fog_cells, [8, 270, 255]);
+        assert_eq!((checked.fog_distance, checked.fog_share), (1500.0, 0.02));
+    }
+}

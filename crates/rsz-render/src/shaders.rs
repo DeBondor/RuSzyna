@@ -93,6 +93,7 @@ pub(crate) const SURFACE: Program = Program {
         wgsl!("windscreen/plain"),
     ],
     effects: &[
+        wgsl!("nature/gust"),
         wgsl!("nature/surface"),
         wgsl!("ground/lake"),
         wgsl!("windscreen/surface"),

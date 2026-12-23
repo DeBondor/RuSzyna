@@ -1,6 +1,55 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/skydome.frag
-// Flat clouds with light and shade: a layer of drops in the noise, seen from below.
+// What all programs know about clouds, and flat clouds with light and shade: a layer of drops in the noise, seen from below.
+
+// ---- clouds and fog in depth: what the shaders of the scene and those which make their pictures both know (sky_volume/data.rs)
+
+struct CloudLayer {
+    // height of the base and of the top over the ground of the weather, how far single clouds stand off the two
+    heights: vec4f,
+    // cover, extinction in a metre (optical depth of a flat layer), 1 / size of the tile of the shape, how much the edges are eaten
+    shape: vec4f,
+    // share of the depth the density rises over, share it falls from, variation of the tops, anvil
+    profile: vec4f,
+    // place of the camera in the tile of the shape, 1 / size of the tile of the cover, stretch along the wind
+    place: vec4f,
+    // 1 for a flat layer, turn of the layer in the noises, place of the camera in the tile of the cover
+    more: vec4f,
+}
+
+struct AirData {
+    // height of the camera over the ground of the weather, layers, 1 when clouds are drawn, 1 when some reach into the fog
+    camera: vec4f,
+    // the way the wind blows at the clouds, how strongly the edges are eaten, 1 when the fog of a pixel is smoothed over the cells
+    wind: vec4f,
+    // middle of the map of the shade from the camera, 1 / its size, 1 when it is there
+    shade_place: vec4f,
+    // share of the sun all clouds let through on average, the whole sun against the one of the frame, which is dimmed by the cover
+    shade: vec4f,
+    // 1 when there is fog in depth; near end, slices per unit of the logarithm, slices
+    fog: vec4f,
+    // far end, how patchy the fog is, 1 / size of the patches, brightness of the lamps
+    fog_more: vec4f,
+    // place of the camera in the tile of the patches, 1 when the sun casts shadows into the fog
+    fog_place: vec4f,
+    layers: array<CloudLayer, 4>,
+}
+
+// added to the depth before its logarithm, metres: so the first slices are not much thinner than the others
+const AIR_BIAS = 10.0;
+
+// how the map of the clouds around the camera is laid out: that of the map of the sky
+fn cloud_map_direction(uv: vec2f) -> vec3f {
+    let around = (uv.x - 0.5) * 2.0 * PI;
+    let up = uv.y * uv.y * 0.5 * PI;
+    return vec3f(sin(around) * cos(up), sin(up), cos(around) * cos(up));
+}
+
+fn cloud_map_place(direction: vec3f) -> vec2f {
+    return vec2f(atan2(direction.x, direction.z) / (2.0 * PI) + 0.5, sqrt(clamp(asin(clamp(direction.y, 0.0, 1.0)) / (0.5 * PI), 0.0, 1.0)));
+}
+
+// ---- flat clouds
 
 fn cloud_cover(place: vec2f) -> f32 {
     let p = place + frame.clouds.xy;

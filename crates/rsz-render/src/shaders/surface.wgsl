@@ -177,9 +177,11 @@ struct Cast {
     @location(1) @interpolate(flat) fade: f32,
 }
 
-// things on the side of the sun before the map are pressed onto its front, so they still cast shadows
+// things on the side of the sun before the map are pressed onto its front, so they still cast shadows. Before the map of a lamp
+// is only the lamp itself, which casts none
 fn pressed(clip: vec4f) -> vec4f {
-    return vec4f(clip.xy, max(clip.z, 0.0), clip.w);
+    let of_lamp = any(vec3f(pass_view.clip[0].w, pass_view.clip[1].w, pass_view.clip[2].w) != vec3f(0.0));
+    return vec4f(clip.xy, select(max(clip.z, 0.0), clip.z, of_lamp), clip.w);
 }
 
 @vertex
@@ -415,6 +417,9 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     }
     // water and snow on what is in the open
     if (WITH_GROUND) {
+        if (way == HOLES) {
+            s = snowy_leaves(s, spot);
+        }
         s = ground_cover(s, spot);
     } else {
         s = plain_cover(s, spot);

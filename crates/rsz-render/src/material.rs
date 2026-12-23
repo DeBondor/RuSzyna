@@ -84,6 +84,10 @@ impl Features {
     pub const VERTEX_ANIMATION: Self = Self(1 << 13);
     /// Both sides are seen.
     pub const TWO_SIDED: Self = Self(1 << 14);
+    /// On a tree, which sways in the wind: [`MaterialDesc::swaying`].
+    pub const SWAYS: Self = Self(1 << 15);
+    /// On a track which passes into its neighbours: [`MaterialDesc::passing`].
+    pub const PASSES: Self = Self(1 << 16);
 
     /// Whether all of `other` are here.
     pub fn has(self, other: Self) -> bool {
@@ -121,7 +125,8 @@ pub struct MaterialDesc {
     /// Strength and speed of the waves of [`Features::WATER`]; roughness, emission, varnish and its roughness of [`Features::PBR`];
     /// the cells of the drops of [`Features::WIPED`]; the speed and the phase of [`Features::VERTEX_ANIMATION`].
     pub special: Vec4,
-    /// Three more numbers for the effects, `material.effect_a` to `effect_c` in the shaders. Nothing uses them yet.
+    /// Three more numbers for the effects, `material.effect_a` to `effect_c` in the shaders: how a tree sways, or the number of a
+    /// track which passes into others, or how murky water is.
     pub effects: Vec3,
     /// Pixels below this opacity are left out. `None`: by the texture.
     pub opacity: Option<f32>,
@@ -320,6 +325,10 @@ impl MaterialDesc {
         }
         for (slot, value) in &material.params {
             desc.set(slot, *value);
+        }
+        if let Some(colour) = desc.colour.filter(|_| desc.features.has(Features::WATER)) {
+            // 1 and how murky the water is, for the lakes
+            desc.effects.x = 1.0 + colour.w.clamp(0.0, 1.0);
         }
         // a texture the shader can't do without
         for (feature, role) in [

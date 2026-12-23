@@ -59,9 +59,11 @@ pub(super) fn maps(
     maps.of_sun = maps.all.len();
     let mut lamps: Vec<LampData> = Vec::new();
     let mut casting: Vec<(f32, usize)> = Vec::new();
-    for lamp in look.frame.lamps {
+    // the arcs at the pantographs shine too
+    let arcs = effects.particles.lamps(look.frame);
+    for lamp in look.frame.lamps.iter().chain(&arcs) {
         if let Some(data) = LampData::of(lamp, &look.camera) {
-            if lamp.shadows && data.is_cone() {
+            if lamp.shadows && data.is_cone() && !effects.lamps.shades(look, &data) {
                 casting.push((data.weight(), lamps.len()));
             }
             lamps.push(data);
@@ -121,6 +123,7 @@ pub(super) fn collect(
     }
     let (number, plain) = (resources.frame(), resources.plain);
     resources.see_material(plain, 0.0);
+    crate::nature::see(frame, resources, &settings.nature);
     for avatar in frame.avatars {
         collector.person(eye, number, plain, avatar);
     }

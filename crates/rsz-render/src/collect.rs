@@ -17,7 +17,7 @@ use crate::lights::{self, Darkness, GlowData, LampData};
 use crate::mesh::{Part, PartSurface, scale_of};
 use crate::picture::Occluders;
 use crate::resources::{MaterialLook, Resources};
-use crate::shadows::ShadowMap;
+use crate::shadows::{Casts, ShadowMap};
 
 /// What the vertex shader needs to know of a thing.
 #[repr(C)]
@@ -237,7 +237,11 @@ impl Collector {
         let seen = eye.sees(centre, radius);
         let mut casts = 0_u64;
         if instance.shadows {
+            let inside = instance.place == Surrounding::Inside;
             for (index, map) in eye.shadows.iter().enumerate().take(64) {
+                if !map.casts.take(still, inside) {
+                    continue;
+                }
                 // what is smaller than a texel leaves no mark
                 if radius > map.texel * 0.7 && map.volume.sees(centre, radius) {
                     casts |= 1 << index;
@@ -566,8 +570,9 @@ impl Collector {
         }
         for (index, map) in eye.shadows.iter().enumerate().take(64) {
             if casts >> index & 1 != 0 && radius > map.texel * 0.7 && map.volume.sees(centre, radius) {
-                // without holes the material doesn't matter unless it moves the corners, so more things go together
-                let material = if way == Way::Holes || look.moves {
+                // without holes the material doesn't matter unless it moves the corners, so more things go together. The inside of a cab is
+                // drawn in its colours too
+                let material = if way == Way::Holes || look.moves || map.casts == Casts::Inside {
                     material.0
                 } else {
                     0
@@ -647,7 +652,11 @@ impl Collector {
             return;
         }
         let seen = eye.sees(centre, radius);
-        let casts = |map: &ShadowMap| radius > map.texel * 0.7 && map.volume.sees(centre, radius);
+        let casts = |map: &ShadowMap| {
+            map.casts.take(false, avatar.inside)
+                && radius > map.texel * 0.7
+                && map.volume.sees(centre, radius)
+        };
         if !seen && !eye.shadows.iter().any(casts) {
             return;
         }

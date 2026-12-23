@@ -18,6 +18,10 @@ fn lake_light(colour: vec4f, s: Surface, spot: Spot) -> vec4f {
     return colour;
 }
 
+fn snowy_leaves(given: Surface, spot: Spot) -> Surface {
+    return given;
+}
+
 fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     return plain_glass(given, spot, alpha);
 }

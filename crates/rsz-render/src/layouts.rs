@@ -116,6 +116,19 @@ fn frame_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
         array(12, SMOOTH),
         storage(13, vertex, size_of::<u32>()),
     ]
+    .into_iter()
+    .map(for_compute)
+    .collect()
+}
+
+/// What the fragments of the scene read can be read by the compute programs of the effects too.
+fn for_compute(entry: wgpu::BindGroupLayoutEntry) -> wgpu::BindGroupLayoutEntry {
+    let visibility = if entry.visibility.contains(wgpu::ShaderStages::FRAGMENT) {
+        entry.visibility | wgpu::ShaderStages::COMPUTE
+    } else {
+        entry.visibility
+    };
+    wgpu::BindGroupLayoutEntry { visibility, ..entry }
 }
 
 impl Layouts {
