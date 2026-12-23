@@ -47,7 +47,7 @@ impl MemoryCell {
             node,
             position: place.point(input.point("the place of a memory cell")),
             text: input.cased_name("the text of a memory cell"),
-            values: [(); 2].map(|()| input.value("a value of a memory cell")),
+            values: [(); 2].map(|()| input.number_or_star("a value of a memory cell")),
             track: some_name(input.name("the track of a memory cell")),
         };
         input.next();

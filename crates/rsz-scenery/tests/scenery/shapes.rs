@@ -59,8 +59,14 @@ fn lists_strips_and_fans() {
 fn a_triangle_without_an_area_is_left_out() {
     let (scenery, faults) = read_text(&node("triangles", "grass", &[A, B, B, A, B, C]));
     assert_eq!(points(&scenery.triangles[0]), [A, B, C]);
+    assert_eq!(faults.len(), 1);
     assert!(
-        says(&faults, "1 triangles of the node have no area"),
+        says(&faults, "1 triangle of the node has no area, it is left out"),
+        "{faults:?}"
+    );
+    let (_, faults) = read_text(&node("triangles", "grass", &[A, B, B, C, C, B, A, B, C]));
+    assert!(
+        says(&faults, "2 triangles of the node have no area, they are left out"),
         "{faults:?}"
     );
     // the next one of a strip or a fan is made with the same two corners

@@ -17,7 +17,9 @@ pub(crate) fn is_event_keyword(word: &str) -> bool {
 /// Something which happens some time after it is set off.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Event {
-    /// Its name. Several events may have the same one: they run together, in the order of the text.
+    /// Its name. Several events may have the same one. With `joinduplicatedevents` they run together, in the order of the
+    /// text. Without it the first one is the one the name calls, and it doesn't run, so that the name does nothing; the
+    /// exceptions are those of `rsz-events`.
     pub name: Name,
     /// Seconds from being set off to running.
     pub delay: f64,
@@ -223,6 +225,9 @@ pub enum Action {
         children: Vec<Child>,
         /// What has to hold.
         condition: Condition,
+        /// The number of its `else` words is odd. With two of them, or none, nothing at all is set off when the condition
+        /// doesn't hold, not even what stands between the two.
+        has_else: bool,
     },
     /// `switch`: moves switches, turntables and so on.
     Switch {

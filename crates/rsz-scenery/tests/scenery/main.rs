@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Reads small sceneries written for these tests.
 
+mod cache;
 mod events;
 mod garbage;
+mod ground;
 mod header;
 mod nodes;
 mod reading;

@@ -28,7 +28,7 @@ pub struct Model {
     pub model: Name,
     /// The name of its skin, as written.
     pub skin: Option<Name>,
-    /// The states of its lights: 0 off, 1 on, 2 flashing and so on, with the brightness in the fraction.
+    /// The states of its lights: 0 off, 1 on, 2 flashing and so on, see [`LampState`](crate::LampState).
     pub lights: Box<[f32]>,
     /// The colours of its lights, 0 to 255; nothing where the model decides.
     pub light_colours: Box<[Option<[u8; 3]>]>,

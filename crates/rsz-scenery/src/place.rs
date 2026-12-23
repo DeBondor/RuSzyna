@@ -4,6 +4,7 @@
 
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_core::math;
+use serde::{Deserialize, Serialize};
 
 /// How deep `origin` and `scale` may be nested. Only a broken scenery gets near it.
 const MAX_DEPTH: usize = 10_000;
@@ -54,12 +55,43 @@ impl Turn {
 ///
 /// Not every entry gets all of it, and content relies on that: tracks and wires are only moved, models are turned about
 /// the vertical axis, scaled and moved, triangles and lines are turned about all axes and moved but never scaled.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Written", into = "Written")]
 pub struct Place {
     offset: DVec3,
     scale: Vec3,
     rotation: Vec3,
     turns: Option<[Turn; 3]>,
+}
+
+/// A place as it is stored: the rest follows from it.
+#[derive(Serialize, Deserialize)]
+struct Written {
+    offset: DVec3,
+    scale: Vec3,
+    rotation: Vec3,
+}
+
+impl From<Written> for Place {
+    fn from(written: Written) -> Self {
+        let mut place = Self {
+            offset: written.offset,
+            scale: written.scale,
+            ..Self::default()
+        };
+        place.rotate(written.rotation);
+        place
+    }
+}
+
+impl From<Place> for Written {
+    fn from(place: Place) -> Self {
+        Self {
+            offset: place.offset,
+            scale: place.scale,
+            rotation: place.rotation,
+        }
+    }
 }
 
 impl Default for Place {

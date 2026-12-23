@@ -243,7 +243,11 @@ fn read_multiple(input: &mut Input<'_>) -> Action {
             }),
         }
     }
-    Action::Multiple { children, condition }
+    Action::Multiple {
+        children,
+        condition,
+        has_else: otherwise,
+    }
 }
 
 fn read_switch(input: &mut Input<'_>) -> Action {

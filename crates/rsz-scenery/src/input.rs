@@ -5,10 +5,12 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
-use rsz_text::{Breaks, Case, FromToken, Location, Parsed, Reader, Severity};
+use rsz_text::{Breaks, Case, FromToken, Location, Message, Parsed, Reader, Severity};
 
 use crate::Name;
 
+/// What a parameter reads as which an include doesn't give.
+const ABSENT: &str = "none";
 /// How many different names are kept to be shared. Beyond that each use of a name has its own copy.
 const SHARED_NAMES: usize = 1 << 20;
 
@@ -72,6 +74,10 @@ impl<'a> Input<'a> {
         self.reader.report(Severity::Warning, message);
     }
 
+    pub fn info(&self, message: impl Into<String>) {
+        self.reader.report(Severity::Info, message);
+    }
+
     pub fn location(&self) -> Location {
         self.reader.location()
     }
@@ -94,13 +100,57 @@ impl<'a> Input<'a> {
         if self.ended {
             return default;
         }
-        match self.reader.read(what) {
-            Some(value) => value,
+        let (loose, found) = match self.reader.token() {
+            Some(token) => match T::from_token(token.text) {
+                Parsed::Exact(value) => return value,
+                Parsed::Loose(value) => (Some(value), shown(token.text)),
+                Parsed::Bad => (None, shown(token.text)),
+            },
             None => {
-                self.ended = self.reader.peek().is_none();
-                default
+                self.report_end(&format!("{} for {what}", T::EXPECTED));
+                return default;
             }
+        };
+        self.tell_doubtful(loose.is_some(), T::EXPECTED, what, &found);
+        loose.unwrap_or(default)
+    }
+
+    /// Tells of a word in the place of a value: a part of it is one, or nothing.
+    #[cold]
+    fn tell_doubtful(&self, partly: bool, expected: &str, what: &str, found: &str) {
+        let (key, english) = if partly {
+            (
+                "text.partly",
+                "expected {expected} for {what}, only a part of \"{found}\" is one",
+            )
+        } else {
+            (
+                "text.not-a-value",
+                "expected {expected} for {what}, found \"{found}\"",
+            )
+        };
+        // a parameter which wasn't given reads as "none", and what is meant by it is 0
+        let severity = if found.eq_ignore_ascii_case(ABSENT) {
+            Severity::Info
+        } else {
+            Severity::Warning
+        };
+        let message = Message::new(key, english)
+            .with("expected", expected)
+            .with("what", what)
+            .with("found", found);
+        self.reader.tell(severity, message);
+    }
+
+    /// A number of a memory cell. A `*` stands for 0 there, as sceneries write where any number will do.
+    pub fn number_or_star(&mut self, what: &str) -> f64 {
+        if self.reader.peek().is_some_and(|token| token.text == "*") {
+            self.next();
+            let message = Message::new("scenery.star", "\"*\" stands for 0 as {what}").with("what", what);
+            self.reader.tell(Severity::Info, message);
+            return 0.0;
         }
+        self.value(what)
     }
 
     /// The value of the word read last.
@@ -110,17 +160,13 @@ impl<'a> Input<'a> {
             return T::default();
         }
         let lower = self.word.to_ascii_lowercase();
-        let (value, fault) = match T::from_token(&lower) {
+        let loose = match T::from_token(&lower) {
             Parsed::Exact(value) => return value,
-            Parsed::Loose(value) => (value, Severity::Warning),
-            Parsed::Bad => (T::default(), Severity::Error),
+            Parsed::Loose(value) => Some(value),
+            Parsed::Bad => None,
         };
-        let found = shown(&self.word);
-        self.reader.report(
-            fault,
-            format!("expected {} for {what}, found \"{found}\"", T::EXPECTED),
-        );
-        value
+        self.tell_doubtful(loose.is_some(), T::EXPECTED, what, &shown(&self.word));
+        loose.unwrap_or_default()
     }
 
     pub fn point(&mut self, what: &str) -> DVec3 {

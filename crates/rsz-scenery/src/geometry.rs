@@ -19,12 +19,12 @@ use crate::{Name, Node};
 pub const CELL: f64 = 1000.0;
 /// The most vertices of a chunk, so that indices of 16 bits can be made for it.
 pub const MOST_VERTICES: usize = 65_532;
-/// A chunk is handed over when all that wait hold so many vertices, about 130 MB.
-const MOST_WAITING: usize = 4_000_000;
+/// The largest chunks are handed over when all that wait hold so many vertices, about 60 MB, until half of that waits.
+const MOST_WAITING: usize = 2_000_000;
 /// The farthest coordinate, metres. What is farther comes from a broken number and can't be drawn.
 const FARTHEST: f64 = 1.0e7;
 /// The widest line, pixels: about a post of a signal from a metre away.
-const WIDEST_LINE: f32 = 30.0;
+pub(crate) const WIDEST_LINE: f32 = 30.0;
 /// A normal shorter than this, squared, isn't given.
 const NO_NORMAL: f32 = 1e-12;
 
@@ -208,7 +208,7 @@ fn fill_normals(triangle: &mut [Corner; 3]) {
 }
 
 /// The square a point is in.
-type Cell = (i32, i32);
+pub(crate) type Cell = (i32, i32);
 
 fn cell_of(point: DVec3) -> Option<Cell> {
     let far = point.abs().max_element();
@@ -216,12 +216,12 @@ fn cell_of(point: DVec3) -> Option<Cell> {
     (far <= FARTHEST).then(|| ((point.x / CELL).floor() as i32, (point.z / CELL).floor() as i32))
 }
 
-fn origin_of((x, z): Cell) -> DVec3 {
+pub(crate) fn origin_of((x, z): Cell) -> DVec3 {
     DVec3::new((f64::from(x) + 0.5) * CELL, 0.0, (f64::from(z) + 0.5) * CELL)
 }
 
 /// The bits of the numbers of a look, to find an equal one by.
-type LookBits = [u32; 11];
+pub(crate) type LookBits = [u32; 11];
 
 fn bits<const N: usize>(numbers: [f32; N]) -> LookBits {
     let mut bits = [0; 11];
@@ -229,6 +229,29 @@ fn bits<const N: usize>(numbers: [f32; N]) -> LookBits {
         *bits = number.to_bits();
     }
     bits
+}
+
+pub(crate) fn look_bits(surface: &Surface) -> LookBits {
+    let [ambient, diffuse, specular] = [surface.ambient, surface.diffuse, surface.specular];
+    bits([
+        ambient[0],
+        ambient[1],
+        ambient[2],
+        diffuse[0],
+        diffuse[1],
+        diffuse[2],
+        specular[0],
+        specular[1],
+        specular[2],
+        surface.range_min,
+        surface.range_max.unwrap_or(-1.0),
+    ])
+}
+
+pub(crate) fn look_bits_of_lines(look: &LineLook) -> LookBits {
+    let [red, green, blue] = look.colour;
+    let range_max = look.range_max.unwrap_or(-1.0);
+    bits([red, green, blue, look.width, look.range_min, range_max])
 }
 
 /// The parts of one look still to be handed over. Of triangles the vertices, of lines the points.
@@ -307,27 +330,64 @@ impl<L: Clone, V> Waiting<L, V> {
         let most = MOST_VERTICES - MOST_VERTICES % of;
         while part.vertices.len() >= most {
             let rest = part.vertices.split_off(most);
-            let full = std::mem::replace(&mut part.vertices, rest);
+            let mut full = std::mem::replace(&mut part.vertices, rest);
+            trim(&mut full);
             self.count = self.count.saturating_sub(full.len());
             if let Some(look) = self.looks.get(look) {
                 give(look.clone(), origin_of(cell), full, part.at.clone());
             }
         }
         if self.count >= MOST_WAITING {
-            self.give_all(give);
+            self.give_largest(give);
+        }
+    }
+
+    /// Hands over the largest parts until half as many wait as may, so that the chunks aren't small ones.
+    fn give_largest(&mut self, give: &mut dyn FnMut(L, DVec3, Vec<V>, Location)) {
+        let mut parts = std::mem::take(&mut self.parts);
+        // those of one size stay in their order, so the chunks are the same every time
+        parts.sort_by_key(|part| std::cmp::Reverse(part.vertices.len()));
+        let mut most = self.count;
+        let given = parts
+            .iter()
+            .take_while(|part| {
+                let goes = most > MOST_WAITING / 2;
+                most = most.saturating_sub(part.vertices.len());
+                goes
+            })
+            .count();
+        self.parts = parts.split_off(given);
+        self.count = self.parts.iter().map(|part| part.vertices.len()).sum();
+        self.by_place = (self.parts.iter().enumerate())
+            .map(|(index, part)| ((part.look, part.cell), index))
+            .collect();
+        for part in parts {
+            self.give(part, give);
+        }
+    }
+
+    fn give(&self, mut part: Part<V>, give: &mut dyn FnMut(L, DVec3, Vec<V>, Location)) {
+        if let Some(look) = self.looks.get(part.look)
+            && !part.vertices.is_empty()
+        {
+            trim(&mut part.vertices);
+            give(look.clone(), origin_of(part.cell), part.vertices, part.at);
         }
     }
 
     fn give_all(&mut self, give: &mut dyn FnMut(L, DVec3, Vec<V>, Location)) {
         self.by_place.clear();
         self.count = 0;
-        for part in self.parts.drain(..) {
-            if let Some(look) = self.looks.get(part.look)
-                && !part.vertices.is_empty()
-            {
-                give(look.clone(), origin_of(part.cell), part.vertices, part.at);
-            }
+        for part in std::mem::take(&mut self.parts) {
+            self.give(part, give);
         }
+    }
+}
+
+/// Gives back the memory a list doesn't use, for whoever keeps it.
+fn trim<V>(list: &mut Vec<V>) {
+    if list.capacity() > list.len() + list.len() / 16 {
+        list.shrink_to_fit();
     }
 }
 
@@ -423,10 +483,12 @@ impl Collector {
             input.missing_end(start.clone(), "endtri");
         }
         let (degenerate, count) = (assembler.degenerate, assembler.count);
-        if degenerate > 0 {
-            input.warning(format!(
+        match degenerate {
+            0 => {}
+            1 => input.warning("1 triangle of the node has no area, it is left out"),
+            _ => input.warning(format!(
                 "{degenerate} triangles of the node have no area, they are left out"
-            ));
+            )),
         }
         if (primitive == Primitive::List && count != 0) || count == 1 || count == 2 {
             input.warning(format!(
@@ -444,23 +506,9 @@ impl Collector {
         input: &Input<'_>,
         chunks: &mut dyn Chunks,
     ) {
-        let [ambient, diffuse, specular] = [surface.ambient, surface.diffuse, surface.specular];
-        let key = bits([
-            ambient[0],
-            ambient[1],
-            ambient[2],
-            diffuse[0],
-            diffuse[1],
-            diffuse[2],
-            specular[0],
-            specular[1],
-            specular[2],
-            surface.range_min,
-            surface.range_max.unwrap_or(-1.0),
-        ]);
         let look = self
             .triangles
-            .look((surface.material.clone(), key), || surface.clone());
+            .look((surface.material.clone(), look_bits(surface)), || surface.clone());
         let mut far = 0_usize;
         let mut corners = std::mem::take(&mut self.corners);
         for triangle in &mut corners {
@@ -473,35 +521,134 @@ impl Collector {
                 far += 1;
                 continue;
             };
-            let origin = origin_of(cell);
-            let part = self.triangles.part(look, cell, || at.clone());
-            for (corner, position) in triangle.iter().zip(positions) {
-                part.vertices.push(Vertex {
-                    position: (position - origin).as_vec3().to_array(),
-                    normal: place.direction(corner.normal.as_dvec3()).as_vec3().to_array(),
-                    uv: corner.uv,
-                });
-            }
-            let full = part.vertices.len() >= MOST_VERTICES;
-            self.triangles.count += 3;
-            self.counts.0 += 1;
-            if full || self.triangles.count >= MOST_WAITING {
-                self.triangles
-                    .give_full(look, cell, 3, &mut |surface, origin, vertices, at| {
-                        chunks.triangles(Triangles {
-                            surface,
-                            origin,
-                            vertices,
-                            at,
-                        });
-                    });
-            }
+            let normals = triangle.map(|corner| place.direction(corner.normal.as_dvec3()).as_vec3());
+            let uvs = triangle.map(|corner| corner.uv);
+            self.add_triangle(look, cell, positions, normals, uvs, at, chunks);
         }
         self.corners = corners;
-        if far > 0 {
-            input.error(format!(
+        match far {
+            0 => {}
+            1 => input.error(format!(
+                "1 triangle is farther than {FARTHEST} m, it is left out"
+            )),
+            _ => input.error(format!(
                 "{far} triangles are farther than {FARTHEST} m, they are left out"
-            ));
+            )),
+        }
+    }
+
+    /// Adds triangles which were read from a file of another kind; three vertices each, relative to `origin`.
+    pub fn add_vertices(
+        &mut self,
+        surface: &Surface,
+        origin: DVec3,
+        vertices: &[Vertex],
+        at: &Location,
+        chunks: &mut dyn Chunks,
+    ) {
+        let look = self
+            .triangles
+            .look((surface.material.clone(), look_bits(surface)), || surface.clone());
+        let (triangles, _) = vertices.as_chunks::<3>();
+        for triangle in triangles {
+            let mut corners = triangle.map(|vertex| Corner {
+                position: origin + Vec3::from(vertex.position).as_dvec3(),
+                normal: vertex.normal.into(),
+                uv: vertex.uv,
+            });
+            fill_normals(&mut corners);
+            let positions = corners.map(|corner| corner.position);
+            if let [Some(cell), Some(_), Some(_)] = positions.map(cell_of)
+                && corners
+                    .iter()
+                    .all(|corner| corner.normal.is_finite() && corner.uv.iter().all(|uv| uv.is_finite()))
+            {
+                let normals = corners.map(|corner| corner.normal);
+                self.add_triangle(look, cell, positions, normals, corners.map(|corner| corner.uv), at, chunks);
+            }
+        }
+    }
+
+    /// Adds lines which were read from a file of another kind; two points each, relative to `origin`.
+    pub fn add_points(
+        &mut self,
+        look: LineLook,
+        origin: DVec3,
+        points: &[[f32; 3]],
+        at: &Location,
+        chunks: &mut dyn Chunks,
+    ) {
+        let index = self.lines.look((None, look_bits_of_lines(&look)), || look);
+        let (pairs, _) = points.as_chunks::<2>();
+        for pair in pairs {
+            let pair = pair.map(|point| origin + Vec3::from(point).as_dvec3());
+            if let [Some(cell), Some(_)] = pair.map(cell_of) {
+                self.add_line(index, cell, pair, at, chunks);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_triangle(
+        &mut self,
+        look: usize,
+        cell: Cell,
+        positions: [DVec3; 3],
+        normals: [Vec3; 3],
+        uvs: [[f32; 2]; 3],
+        at: &Location,
+        chunks: &mut dyn Chunks,
+    ) {
+        let origin = origin_of(cell);
+        let part = self.triangles.part(look, cell, || at.clone());
+        for ((position, normal), uv) in positions.into_iter().zip(normals).zip(uvs) {
+            part.vertices.push(Vertex {
+                position: (position - origin).as_vec3().to_array(),
+                normal: normal.to_array(),
+                uv,
+            });
+        }
+        let full = part.vertices.len() >= MOST_VERTICES;
+        self.triangles.count += 3;
+        self.counts.0 += 1;
+        if full || self.triangles.count >= MOST_WAITING {
+            self.triangles
+                .give_full(look, cell, 3, &mut |surface, origin, vertices, at| {
+                    chunks.triangles(Triangles {
+                        surface,
+                        origin,
+                        vertices,
+                        at,
+                    });
+                });
+        }
+    }
+
+    fn add_line(
+        &mut self,
+        look: usize,
+        cell: Cell,
+        pair: [DVec3; 2],
+        at: &Location,
+        chunks: &mut dyn Chunks,
+    ) {
+        let origin = origin_of(cell);
+        let part = self.lines.part(look, cell, || at.clone());
+        part.vertices
+            .extend(pair.map(|point| (point - origin).as_vec3().to_array()));
+        let full = part.vertices.len() >= MOST_VERTICES;
+        self.lines.count += 2;
+        self.counts.1 += 1;
+        if full || self.lines.count >= MOST_WAITING {
+            self.lines
+                .give_full(look, cell, 2, &mut |look, origin, points, at| {
+                    chunks.lines(Lines {
+                        look,
+                        origin,
+                        points,
+                        at,
+                    });
+                });
         }
     }
 
@@ -554,39 +701,13 @@ impl Collector {
         input: &Input<'_>,
         chunks: &mut dyn Chunks,
     ) {
-        let [red, green, blue] = look.colour;
-        let key = bits([
-            red,
-            green,
-            blue,
-            look.width,
-            look.range_min,
-            look.range_max.unwrap_or(-1.0),
-        ]);
-        let index = self.lines.look((None, key), || look);
+        let index = self.lines.look((None, look_bits_of_lines(&look)), || look);
         for pair in pairs {
             let [Some(cell), Some(_)] = pair.map(cell_of) else {
                 input.error(format!("a line is farther than {FARTHEST} m, it is left out"));
                 continue;
             };
-            let origin = origin_of(cell);
-            let part = self.lines.part(index, cell, || at.clone());
-            part.vertices
-                .extend(pair.map(|point| (point - origin).as_vec3().to_array()));
-            let full = part.vertices.len() >= MOST_VERTICES;
-            self.lines.count += 2;
-            self.counts.1 += 1;
-            if full || self.lines.count >= MOST_WAITING {
-                self.lines
-                    .give_full(index, cell, 2, &mut |look, origin, points, at| {
-                        chunks.lines(Lines {
-                            look,
-                            origin,
-                            points,
-                            at,
-                        });
-                    });
-            }
+            self.add_line(index, cell, *pair, at, chunks);
         }
     }
 

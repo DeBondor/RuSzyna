@@ -29,19 +29,28 @@
 
 use std::sync::Arc;
 
+pub mod cache;
 mod condition;
+pub mod config;
 mod event;
 mod event_read;
 mod geometry;
+pub mod ground;
 mod header;
+pub mod heightmap;
+mod includes;
 mod index;
 mod input;
+mod lamp;
 mod load;
 mod model;
+pub mod near;
 mod nodes;
 mod place;
+pub mod powerline;
 mod scene;
 mod settings;
+mod sources;
 mod stretch;
 mod terrain;
 pub mod timetable;
@@ -49,21 +58,29 @@ mod track;
 mod track_attributes;
 mod traction;
 mod vehicle;
+mod weather;
 pub mod world;
 
 pub use condition::{Comparison, Condition, Operator, Pass};
 pub use event::{Action, Animation, CellValues, Child, Command, DisconnectorState, Event, Parts};
 pub use geometry::{CELL, LineLook, Lines, MOST_VERTICES, Surface, Triangles, Vertex};
 pub use header::{Georeference, Header, Link, Mark, read_header};
+pub use ground::BinaryGround;
+pub use includes::Includes;
 pub use index::{FileText, IndexError, ScenarioIndex, SceneryStatement, SceneryTrainset};
+pub use lamp::{LampState, MODEL_LIGHTS, Surroundings as LampSurroundings, USUAL_DARKNESS};
 pub use model::Model;
 pub use nodes::{CellCheck, Launcher, MemoryCell, Sound, Timing, Trigger};
 pub use place::Place;
-pub use scene::{Entry, Error, Item, Node, Options, Scenery, Summary, Visitor, read, read_packaged};
+pub use scene::{
+    Entry, Error, Item, Node, Options, Scenery, Summary, Visitor, read, read_from, read_packaged,
+};
 pub use settings::{Atmosphere, CAMERAS, Camera, Time};
+pub use sources::{LargeFile, LargeFiles, Sources};
 pub use track::*;
 pub use track_attributes::*;
 pub use traction::*;
+pub use weather::{WeatherEntry, WeatherFault, weather_entries};
 pub use vehicle::{Assignment, Load, OwnTrack, PERMANENT_COUPLING, Trainset, Vehicle};
 
 /// A name out of a scenery. The same name is shared by those who use it.

@@ -15,7 +15,7 @@ pub struct FileState {
 }
 
 /// Tells what files there are. Paths are from the folder of the game, with `/`, and their case doesn't matter.
-pub trait Listing {
+pub trait Listing: Sync {
     /// The names of the folders in a folder. None if there is no such folder.
     fn folders(&self, folder: &str) -> Vec<String>;
     /// The names of the files in a folder.

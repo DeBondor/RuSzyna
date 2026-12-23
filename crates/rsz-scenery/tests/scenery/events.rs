@@ -57,6 +57,21 @@ fn an_event_named_none_is_kept_but_never_runs() {
 }
 
 #[test]
+fn a_multiple_has_an_else_when_their_number_is_odd() {
+    for (words, expected) in [
+        ("a", false),
+        ("a else", true),
+        ("a else b else c", false),
+        ("else a else else b condition trackfree", true),
+    ] {
+        let Action::Multiple { has_else, .. } = action(&format!("multiple 0 none {words}")) else {
+            panic!()
+        };
+        assert_eq!(has_else, expected, "{words}");
+    }
+}
+
+#[test]
 fn an_event_of_an_unknown_type_is_left_out() {
     let (scenery, faults) =
         read_text("event a gibberish 0 none 1 2 endevent event b getvalues 0 none endevent");
@@ -349,7 +364,10 @@ fn the_other_conditions() {
     assert_eq!(all.cells.text, Some((Operator::LessOrEqual, "3".into())));
     assert_eq!(all.cells.values, [None, Some((Operator::Greater, -1.5))]);
     assert_eq!(condition("propability 0.5").probability, Some(0.5));
-    let Action::Multiple { children, condition } = action("multiple 0 t a b condition trackfree") else {
+    let Action::Multiple {
+        children, condition, ..
+    } = action("multiple 0 t a b condition trackfree")
+    else {
         panic!()
     };
     assert!(children.len() == 2 && condition.tracks_free);

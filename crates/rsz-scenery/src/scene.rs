@@ -10,12 +10,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::Name;
 use crate::event::Event;
+use crate::includes::Includes;
+use crate::ground::BinaryGround;
 use crate::geometry::{Lines, Triangles};
-use crate::load;
+use crate::load::{self, Loaded};
 use crate::model::Model;
 use crate::nodes::{Launcher, MemoryCell, Sound};
 use crate::place::Place;
 use crate::settings::{Atmosphere, Camera, Time};
+use crate::sources::Sources;
 use crate::track::{Section, Track};
 use crate::traction::{PowerSource, Traction};
 use crate::vehicle::{Trainset, Vehicle};
@@ -37,6 +40,9 @@ pub struct Node {
 pub struct Entry {
     /// The file and the line it begins in.
     pub at: Location,
+    /// The include directives which led to that file, the nearest first. Something wrong in a template is often to be mended
+    /// where it is used.
+    pub from: Includes,
     /// The use of a template (an included `.inc` file) it comes from, counted from 1. What comes from one use belongs
     /// together: a signal with its lamps, its events and its memory cell.
     pub template: Option<u32>,
@@ -46,8 +52,8 @@ pub struct Entry {
     pub item: Item,
 }
 
-/// Something which isn't placed on its own.
-#[derive(Clone, Debug, PartialEq)]
+/// What a scenery is made of.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Item {
     /// `node ... track`.
     Track(Box<Track>),
@@ -181,6 +187,9 @@ pub struct Options {
     pub trainsets: HashMap<u32, String>,
     /// Reads large files of terrain on the threads of rayon.
     pub parallel: bool,
+    /// The files with the whole ground of a scenery which it names, `.sbt`. They are read only by [`read_from`] with
+    /// [`Sources::large`].
+    pub binary_ground: BinaryGround,
 }
 
 impl Default for Options {
@@ -191,6 +200,7 @@ impl Default for Options {
             switch_trackbeds: true,
             trainsets: HashMap::new(),
             parallel: true,
+            binary_ground: BinaryGround::default(),
         }
     }
 }
@@ -225,6 +235,9 @@ pub enum Error {
 
 /// Reads the scenery `name` of the folder `scenery/` with all it includes, and hands it over part by part. Faults of the
 /// content go to the diagnostics and never stop the reading.
+///
+/// The visitor gets the shapes as the reading goes on, so whoever draws them can pack them or put them away at once and never
+/// has the whole scenery in memory. [`read_from`] does the same with less memory.
 pub fn read(
     files: &dyn Files,
     name: &str,
@@ -232,7 +245,7 @@ pub fn read(
     diagnostics: &Diagnostics,
     visitor: &mut dyn Visitor,
 ) -> Result<Summary, Error> {
-    load::load(files, None, name, options, diagnostics, visitor)
+    read_from(&Sources::whole(files), name, options, diagnostics, visitor)
 }
 
 /// Reads the scenery as [`read`] does, its maps from their packages where [`Packages`] says so and what isn't there from
@@ -248,12 +261,45 @@ pub fn read_packaged(
     diagnostics: &Diagnostics,
     visitor: &mut dyn Visitor,
 ) -> Result<Summary, Error> {
-    let files = StoredFiles::new(files);
+    let sources = Sources {
+        packages: Some(*packages),
+        ..Sources::whole(files)
+    };
+    read_from(&sources, name, options, diagnostics, visitor)
+}
+
+/// Reads the scenery from all the [`Sources`] there are. A game takes [`Sources::of_vfs`]: files of terrain are read in parts of
+/// 4 MB, binary ones where the text is gone, and packages where they are up to date.
+pub fn read_from(
+    sources: &Sources<'_>,
+    name: &str,
+    options: &Options,
+    diagnostics: &Diagnostics,
+    visitor: &mut dyn Visitor,
+) -> Result<Summary, Error> {
+    load_from(sources, name, options, diagnostics, visitor).map(|loaded| loaded.summary)
+}
+
+pub(crate) fn load_from(
+    sources: &Sources<'_>,
+    name: &str,
+    options: &Options,
+    diagnostics: &Diagnostics,
+    visitor: &mut dyn Visitor,
+) -> Result<Loaded, Error> {
+    let Some(packages) = &sources.packages else {
+        return load::load(sources, None, name, options, diagnostics, visitor);
+    };
+    let files = StoredFiles::new(sources.files);
     let plan = Plan::new(&files, name, packages, diagnostics).map_err(|source| Error::Open {
         file: format!("{}{name}", load::ROOT),
         source,
     })?;
-    load::load(&plan, Some(&plan), name, options, diagnostics, visitor)
+    let sources = Sources {
+        files: &plan,
+        ..*sources
+    };
+    load::load(&sources, Some(&plan), name, options, diagnostics, visitor)
 }
 
 /// A whole scenery in memory.
@@ -278,6 +324,19 @@ impl Scenery {
     ) -> Result<Self, Error> {
         let mut scenery = Self::default();
         read(files, name, options, diagnostics, &mut scenery)?;
+        scenery.sort();
+        Ok(scenery)
+    }
+
+    /// Reads the scenery as [`Scenery::read`] does, by [`read_from`].
+    pub fn read_from(
+        sources: &Sources<'_>,
+        name: &str,
+        options: &Options,
+        diagnostics: &Diagnostics,
+    ) -> Result<Self, Error> {
+        let mut scenery = Self::default();
+        read_from(sources, name, options, diagnostics, &mut scenery)?;
         scenery.sort();
         Ok(scenery)
     }
