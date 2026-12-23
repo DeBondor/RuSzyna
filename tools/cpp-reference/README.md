@@ -125,17 +125,20 @@ A frame, as in `vehicle_table::update()` and `TDynamicObject::Update()` (one thr
    device, and `Prepare`.
 2. For every vehicle `ComputeConstans()`; then the neighbours and the distances of the couplers.
 3. `iterations - 1` times: `ComputeTotalForce(dt)` for all; `FastComputeMovement(dt, ...)` for all the awake
-   (`PhysicActivation`); `UpdatePipeCouplers(all, dt)`.
+   (`PhysicActivation`), its way added to `MoveLength` as `TDynamicObject::FastMove()` does (the vehicle itself is moved in 5);
+   `UpdatePipeCouplers(all, dt)`.
 4. `ComputeTotalForce(dt)` for all.
 5. For every awake vehicle, one after another: `SetRunningWeather`; `SetInsideConsist`; the voltages of the pantographs and
    `SetSupplyVoltage`; `AtpPersonDriving`; with a driver in it `SetEquivalentPipePressure` (the mean of the pipe pressures by
    the lengths), then for a diesel with the integrated controller `CheckEIMIC`, `CheckSpeedCtrl`, `SetEimicReal`,
    `SendCtrlToNext`, and for the asynchronous drive `ConsistBrakeBlending::Update`; `SetRoadSimple(false)`; the main switch off
-   when there is no battery; `ComputeMovement(dt, frame, ...)`.
+   when there is no battery; `ComputeMovement(dt, frame, ...)`; the vehicle moved by `MoveLength` and this way together.
 6. `UpdatePipeCouplers(all, dt)`.
 
 A step acts on the neighbours (forces of the couplers, collisions), so the order of the vehicles in the list matters.
-`FastComputeMovement` does not do what `ComputeMovement` does (engines, doors, compressors): these go by frames.
+`FastComputeMovement` leaves out the acceleration across the track and the vertical one, the checks for a derailment (it adds
+up the distance for them) and the security devices; collisions and what `compute_movement_()` does (engines, doors,
+compressors) it does too.
 A vehicle is set up as in `TDynamicObject::Init()` (`src/world.cpp`).
 
 ## Random numbers

@@ -372,7 +372,10 @@ void world::updateVehicle(item &Item, double const Dt, double const Frame)
 	{
 		physics.RaiseEventFlag();
 	}
-	Item.position += Item.heading() * physics.ComputeMovement(Dt, Frame, shape, track, traction, TLocation{Item.position, 0.0, 0.0}, TRotation{0.0, 0.0, 0.0});
+	// TDynamicObject::UpdateMovement() and moveByPhysics(): the way of the quick steps of this frame and of this one together
+	auto const move{physics.MoveLength() + physics.ComputeMovement(Dt, Frame, shape, track, traction, TLocation{Item.position, 0.0, 0.0}, TRotation{0.0, 0.0, 0.0})};
+	Item.position += Item.heading() * move;
+	physics.SetMoveLength(0.0);
 }
 
 void world::updatePipes(double const Dt)
@@ -406,7 +409,9 @@ void world::step(double const Dt, int const Iterations)
 			if (item->physics->PhysicActivation())
 			{
 				auto track{trackFor(*item)};
-				item->position += item->heading() * item->physics->FastComputeMovement(Dt, shapeFor(*item), track, TLocation{item->position, 0.0, 0.0}, TRotation{0.0, 0.0, 0.0});
+				auto const move{item->physics->FastComputeMovement(Dt, shapeFor(*item), track, TLocation{item->position, 0.0, 0.0}, TRotation{0.0, 0.0, 0.0})};
+				// TDynamicObject::FastMove(): the vehicle stays where it is until the end of the frame, the couplers count with the way
+				item->physics->SetMoveLength(item->physics->MoveLength() + move);
 			}
 		}
 		updatePipes(Dt);
