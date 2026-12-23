@@ -21,11 +21,7 @@ const STEP: f64 = 0.01;
 #[test]
 fn a_vehicle_made_in_code_without_a_pipe_section_still_has_a_pipe() {
     let mut rig = Rig::new();
-    let wagons = [(); 3].map(|()| rig.wagon("wagon"));
-    assert_eq!(
-        rig.vehicle_mut(wagons[0]).definition().fiz.brakes.pipe_section,
-        0.0
-    );
+    let wagons = [(); 3].map(|()| rig.add_with("wagon", |fiz| fiz.brakes.pipe_section = 0.0));
     rig.join_all(HOOK_AND_BRAKE_HOSE);
     rig.push(10.0);
     rig.run(1.0);

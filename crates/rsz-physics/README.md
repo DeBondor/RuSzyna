@@ -389,7 +389,7 @@ RSZ_REF_PHYSICS=D:/ruszyna-target/rsz-physics/reference \
     cargo test -p rsz-physics --test reference --target-dir D:/ruszyna-target/rsz-physics -- --ignored
 ```
 
-These are the 62 scenarios of `tests/reference`, one for each thing, the 31 whole trains of `tools/cpp-reference/scenarios`, and
+These are the 63 scenarios of `tests/reference`, one for each thing, the 31 whole trains of `tools/cpp-reference/scenarios`, and
 `params`: every vehicle of the installation as it is put down. Without `RSZ_MASZYNA_DIR` or `RSZ_REF_PHYSICS` nothing can be
 compared: the comparisons then count as ignored, and the last line says how many weren't done.
 
@@ -403,9 +403,9 @@ cargo run -p rsz-physics --example compare --release -- \
 
 **The math functions.** The original calls `exp` and `pow` of the C library, which differ from system to system in the last bit;
 ours are those of `rsz_core::math`, the same everywhere. `tests/reference/its-math` builds `compare` with the functions of the C
-library instead. With them all 93 scenarios have the same bits in every value, 221 million of them, but for what the dice decide
+library instead. With them all 94 scenarios have the same bits in every value, 221 million of them, but for what the dice decide
 (whether an old hit breaks a coupler, whether a slip wears the wheels). So whatever is apart with ours is the last bit of a power,
-and what a train makes of it: at most 2e-11 of the largest value of a column in 88 scenarios, and up to 4.3e-7 in five in which a
+and what a train makes of it: at most 2e-11 of the largest value of a column in 89 scenarios, and up to 4.3e-7 in five in which a
 train is jerked or comes to a stand. The bounds of `tests/reference.rs` are set by that, at 1e-10 and 2e-6.
 
 **By the dice.** A scenario shows what somebody thought of. `compare --write-random <folder> <seed> <seconds>` writes one for every
