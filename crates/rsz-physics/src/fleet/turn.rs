@@ -118,6 +118,11 @@ impl<'t, 'v> Turn<'t, 'v> {
         self.depth
     }
 
+    /// The whole group in the order of the ids, this vehicle among them: for the hoses, which are reckoned for all at once.
+    pub fn group_mut(&mut self) -> &mut [&'v mut Vehicle] {
+        self.vehicles
+    }
+
     /// Another vehicle of the group, or this one. None for one which isn't in it, such as a removed one.
     pub fn other(&self, id: VehicleId) -> Option<&Vehicle> {
         place_of(self.vehicles, id).map(|place| &*self.vehicles[place])

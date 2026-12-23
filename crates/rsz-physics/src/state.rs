@@ -40,6 +40,15 @@ pub enum Detail {
     Kinematic,
 }
 
+/// Who drives a vehicle (`Mechanik`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Driver {
+    /// A person, not the program.
+    pub person: bool,
+    /// The one who drives the train, not somebody sleeping in another of its cabs (`primary()`).
+    pub primary: bool,
+}
+
 /// The state of a vehicle.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VehicleState {
@@ -51,6 +60,9 @@ pub struct VehicleState {
     pub detail: Detail,
     /// Somebody is in it: it takes the full step of the frame even asleep (`MechInside`).
     pub attended: bool,
+    /// Who drives it, if anybody does. The one who drives the train has the integrated controller, the speed control and the
+    /// blending of the brakes of the whole train worked out once a frame.
+    pub driver: Option<Driver>,
     /// Speed, forces, masses, wheels and sand.
     pub body: BodyState,
     /// The couplers.

@@ -103,6 +103,9 @@ state! {
         pub supply_voltage: f64,
         /// How long there has been no voltage \[s\] (`NoVoltTime`).
         pub no_voltage_time: f64,
+        /// The front and the rear pantograph change places for the scenery, which put a vehicle down turned round
+        /// (`DoubleTr` of -1).
+        pub turned_round: bool,
         /// All of them are to go down (`AllDown`).
         pub all_down: bool,
         /// The preset chosen in each cab (`presets.second`).

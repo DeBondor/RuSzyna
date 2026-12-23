@@ -21,7 +21,6 @@ pub mod sand;
 pub mod sleep;
 pub mod state;
 
-use rsz_core::math;
 use rsz_dynamics::adhesion::WheelsetAdhesion;
 use rsz_dynamics::derailment::Outcome;
 
@@ -37,8 +36,9 @@ use state::BodyState;
 pub(crate) fn initial(definition: &VehicleDefinition, placement: &Placement, _settings: &Settings) -> BodyState {
     let mut body = BodyState {
         velocity: placement.velocity,
+        location: placement.position,
         // the original takes the number of the scenery for this one, which is in km/h
-        speed: math::abs(placement.velocity) * 3.6,
+        speed: placement.velocity.abs() * 3.6,
         shape: TrackShape::default(),
         track: TrackSurface {
             category: u8::try_from(definition.category_flag() & 0xff).unwrap_or_default(),

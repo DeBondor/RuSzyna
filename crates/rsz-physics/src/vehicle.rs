@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use glam::DVec3;
 use rsz_brakes::distributors::InitialState;
 use rsz_brakes::{BrakeDelays, HandlePosition, OperatingModes};
 use rsz_core::{ByEnd, End, Rng, VehicleId};
@@ -16,6 +17,7 @@ use crate::commands::PendingCommand;
 use crate::couplers::state::CouplerState;
 use crate::definition::VehicleDefinition;
 use crate::event::Outbox;
+use crate::input::{Catenary, VehicleInput};
 use crate::settings::Settings;
 use crate::state::{Detail, VehicleState};
 use crate::types::HAND_BRAKE_NOTCHES;
@@ -61,6 +63,8 @@ impl Individual {
 /// How a vehicle is put down.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Placement {
+    /// The middle of it in the world \[m\], y up.
+    pub position: DVec3,
     /// Its speed towards its front \[m/s\].
     pub velocity: f64,
     /// Where the crew is: 1 the front cab, -1 the rear one, 0 nowhere.
@@ -76,18 +80,24 @@ pub struct Placement {
 
 impl Default for Placement {
     fn default() -> Self {
-        Self { velocity: 0.0, cab: 0, ready: false, load: String::new(), amount: 0.0 }
+        Self { position: DVec3::ZERO, velocity: 0.0, cab: 0, ready: false, load: String::new(), amount: 0.0 }
     }
 }
 
 /// A vehicle.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Vehicle {
     id: VehicleId,
     name: String,
     definition: Arc<VehicleDefinition>,
     /// Everything that changes.
     pub state: VehicleState,
+    /// What the world gave it last. It isn't a part of the state: it comes anew before every frame.
+    pub(crate) input: VehicleInput,
+    /// The overhead line as its pantographs give it in this frame. Likewise.
+    pub(crate) supply: Catenary,
+    /// It has its movement of the last step of the frame still to do.
+    pub(crate) prepared: bool,
 }
 
 impl Vehicle {
@@ -108,6 +118,7 @@ impl Vehicle {
             individual,
             detail: Detail::Full,
             attended: false,
+            driver: None,
             body: crate::body::initial(&definition, placement, settings),
             couplers: ByEnd::new(coupler(&definition, &name, End::Front), coupler(&definition, &name, End::Rear)),
             neighbours: ByEnd::default(),
@@ -134,7 +145,17 @@ impl Vehicle {
         mass::compute_constants(&definition, &mut state, None);
         load_setting::by_load(&definition, &mut state);
         prepare_distributor(&definition, &mut state);
-        Self { id, name, definition, state }
+        // the driver of the original lets the independent brake go as the vehicle is put down
+        state.air.brakes.levers.independent = 0.0;
+        Self {
+            id,
+            name,
+            definition,
+            state,
+            input: VehicleInput { position: placement.position, ..VehicleInput::default() },
+            supply: Catenary::default(),
+            prepared: false,
+        }
     }
 
     /// The id it has in its [`crate::Fleet`].

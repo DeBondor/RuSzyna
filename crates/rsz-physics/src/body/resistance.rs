@@ -2,7 +2,6 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/body.cpp (FrictionForce, SnowForce, WeatherDragForce, UpdateBrakeWeather)
 //! What holds a rolling vehicle back, and what the weather does to it.
 
-use rsz_core::math;
 use rsz_dynamics::weather::{BrakeState, BrakeWeather, aerodynamic_force};
 
 use crate::settings::Settings;
@@ -13,7 +12,7 @@ use crate::types::sign;
 pub fn friction_force(state: &VehicleState) -> f64 {
     let (velocity, mass) = (state.body.velocity, &state.body.mass);
     let square = mass.friction_square * velocity * velocity;
-    if math::abs(velocity) > 0.01 { square + mass.friction_moving } else { square + mass.friction_standing }
+    if velocity.abs() > 0.01 { square + mass.friction_moving } else { square + mass.friction_standing }
 }
 
 /// The resistance of the snow on the track \[N\], without a direction (`SnowForce`).
@@ -27,8 +26,8 @@ pub fn snow_force(state: &VehicleState) -> f64 {
     if track.snow <= 0.0 {
         return 0.0;
     }
-    let over = math::fmax(track.snow - RAIL_HEAD, 0.0);
-    let between = math::fmin(track.snow, RAIL_HEAD);
+    let over = (track.snow - RAIL_HEAD).max(0.0);
+    let between = track.snow.min(RAIL_HEAD);
     // the snow set moving at the speed of the vehicle, and what it takes to break it up and press it when it hardly moves
     let moving = state.body.velocity * state.body.velocity + 10.0;
     track.snow_density * (WIDTH * over + FLANGES * between) * moving
@@ -68,7 +67,7 @@ pub fn update_brake_weather(state: &mut VehicleState, settings: &Settings, dt: f
         snow: body.weather.snow,
         temperature: body.weather.temperature,
     };
-    let power = math::abs(body.forces.braking * body.velocity);
+    let power = (body.forces.braking * body.velocity).abs();
     body.brake_weather.update(&around, body.velocity, power, body.mass.total, dt);
     let material = super::braking::weather_material(brakes.distributor.base().friction.material());
     brakes.distributor.base_mut().weather_factor = body.brake_weather.friction_factor(weather, material);

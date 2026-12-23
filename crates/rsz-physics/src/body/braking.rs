@@ -3,7 +3,6 @@
 //! The force of the brakes at the wheels, from the pressure in the cylinders.
 
 use rsz_brakes::{BrakeDelays, BrakeMaterial, BrakeSystem, FrictionPair, LocalBrakeKind};
-use rsz_core::math;
 use rsz_dynamics::weather;
 use rsz_vehicle_def::fiz::{DynamicBrakeKind, TrainKind};
 
@@ -42,7 +41,7 @@ pub fn brake_force(definition: &VehicleDefinition, state: &mut VehicleState) -> 
     // the spring brake of a vehicle prepared for hauling is released by hand: no force, whatever its cylinder has
     let spring = &state.air.brakes.spring;
     if spring.ready && !state.cab.pullee_mode {
-        let short = math::fmax(0.0, fiz.spring.min_force_pressure - spring.cylinder.pressure());
+        let short = (fiz.spring.min_force_pressure - spring.cylinder.pressure()).max(0.0);
         force += short * fiz.spring.max_force;
     }
 
@@ -99,7 +98,7 @@ pub fn force_at_ratio(definition: &VehicleDefinition, state: &VehicleState, rati
         // the brake weighs the load
         let empty = definition.fiz.body.empty_mass;
         let loaded = (state.body.mass.total - empty) / (fiz.max_pressure_mass - empty);
-        highest.tare + (highest.loaded - highest.tare) * math::fmin(1.0, loaded)
+        highest.tare + (highest.loaded - highest.tare) * loaded.min(1.0)
     } else if highest.tare > 0.1 {
         match brakes.load_setting {
             0 => highest.local,
@@ -109,7 +108,7 @@ pub fn force_at_ratio(definition: &VehicleDefinition, state: &VehicleState, rati
         }
     } else {
         if fiz.dynamic.kind == DynamicBrakeKind::Automatic {
-            ratio += (1.5 - ratio) * math::fmin(1.0, state.body.speed * 0.02);
+            ratio += (1.5 - ratio) * (state.body.speed * 0.02).min(1.0);
         }
         let cast_iron = !matches!(
             definition.brakes.friction,

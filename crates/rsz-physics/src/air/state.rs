@@ -4,7 +4,7 @@
 
 use rsz_brakes::distributors::DistributorSetup;
 use rsz_brakes::{
-    AnyDistributor, AnyHandle, BrakeDelays, BrakeStatus, DistributorKind, HandleKind, HandleParams, OperatingModes,
+    AnyDistributor, AnyHandle, BrakeDelays, BrakeStatus, ConsistBlending, DistributorKind, HandleKind, HandleParams, OperatingModes,
     Reservoir,
 };
 use serde::{Deserialize, Serialize};
@@ -205,6 +205,8 @@ state! {
         pub electrodynamic: ElectrodynamicBrake,
         /// The blending.
         pub blending: Blending,
+        /// The blending over the whole train, of the vehicle it is driven from (`brakeBlending`).
+        pub consist_blending: ConsistBlending,
         /// How long power has been asked for without a break, for the holding brake to let go \[s\].
         pub holding_release_timer: f64,
         /// The spring brake.

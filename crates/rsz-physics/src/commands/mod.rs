@@ -228,8 +228,9 @@ pub enum VehicleCommand {
     DecBrakeMult,
     /// The operating mode of the train brake.
     SetBrakeOperatingMode { mode: OperatingModes },
-    /// The distributor of this vehicle cut out, or in again (`b_dmg` of the status of the brake).
-    CutOutBrake { on: bool },
+    /// The distributor of this vehicle emptied and cut out, or in again (`b_dmg` of the status of the brake), by the
+    /// inspector of the program or by somebody else.
+    CutOutBrake { on: bool, by_inspector: bool },
     /// The brake cut out by the inspector claimed back by the driver.
     ClaimBrakeCutOut,
     /// The fuse of the electropneumatic brake.
@@ -401,6 +402,11 @@ pub enum VehicleCommand {
     // ---- the control cable ----
     /// A command by its name, as an event of a scenery gives it: done in the next step.
     PutCommand { text: String, value1: f64, value2: f64, location: DVec3 },
+    /// The command waiting in the vehicle forgotten.
+    ClearPendingCommand,
+    /// A command of the control cable sent to the next vehicle out of the rear end (direction 0 or 1) or out of the front one
+    /// (-1), as far as the couplings go. The vehicle itself doesn't do it.
+    SendCtrlToNext { command: WireCommand, value: f64, direction: f64, couplings: Couplings },
     /// A command of the control cable, done at once here and passed on along the couplings (`RunCommand`).
     RunCommand { command: WireCommand, value1: f64, value2: f64, couplings: Couplings, argument: String },
 }

@@ -2,7 +2,6 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/body.cpp (ComputeConstans, ComputeMass)
 //! The masses and the coefficients of the resistance.
 
-use rsz_core::math;
 
 use crate::definition::VehicleDefinition;
 use crate::settings::Settings;
@@ -52,13 +51,13 @@ pub fn compute_constants(definition: &VehicleDefinition, state: &mut VehicleStat
     // the draft of the vehicle ahead is simple and doesn't have much to do with reality
     let mut area = fiz.body.width * fiz.body.height;
     if let Some(ahead) = ahead {
-        area = math::fmax(0.0, area - SHIELDED * ahead);
+        area = (area - SHIELDED * ahead).max(0.0);
     }
     mass.drag = fiz.body.drag * area;
     mass.friction_square += mass.drag;
     // only the flanges of rail vehicles rub in a curve; a radius of 0 is a straight track
     let curvature =
-        if definition.is_rail() && body.shape.radius != 0.0 { 1.0 / math::abs(body.shape.radius) } else { 0.0 };
+        if definition.is_rail() && body.shape.radius != 0.0 { 1.0 / body.shape.radius.abs() } else { 0.0 };
     let curve = 500.0 * definition.gauge() * curvature;
     mass.friction_standing = weight * (curve + 2.5 + 2.0 * bearing / 4.0) * 0.001;
     mass.friction_moving = weight * (curve + 2.0 + bearing / 4.0) * 0.001;
