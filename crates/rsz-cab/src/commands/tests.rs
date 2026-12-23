@@ -30,7 +30,12 @@ fn every_command_of_a_vehicle_is_handled() {
     ]
     .concat();
     let is_named = |command: C| {
+        // the last ones of a row are found by their numbers
         let name = format!("C::{command:?}");
+        let row = name.trim_end_matches(char::is_numeric);
+        if row.len() < name.len() && handlers.contains(&format!("{row}1")) {
+            return true;
+        }
         handlers.match_indices(&name).any(|(at, _)| {
             let next = handlers[at + name.len()..].chars().next();
             !next.is_some_and(|next| next.is_alphanumeric())
@@ -60,7 +65,11 @@ fn the_battery_goes_on_and_off_and_others_hear_of_it() {
 
 #[test]
 fn the_button_of_a_battery_may_have_to_be_held() {
-    let mut bench = Bench::changed(|fiz, _| fiz.control.starts.battery_button_held = true);
+    let mut bench = Bench::changed(|fiz, _| {
+        fiz.control.starts.battery_button_impulse = true;
+        fiz.control.starts.battery_button_held = true;
+        fiz.control.starts.battery_button_hold_time = 1.0;
+    });
     bench.press(C::BatteryEnable);
     bench.run(0.2);
     bench.release(C::BatteryEnable);
@@ -202,6 +211,7 @@ fn separate_trio(couplings: Couplings) -> Bench {
     bench.click(C::BatteryEnable);
     bench.click(C::PantographToggleRear);
     bench.run(12.0);
+    bench.reset_relays();
     bench
 }
 
@@ -365,7 +375,7 @@ fn the_controllers_go_to_the_position_a_lever_names() {
     bench.send(CabInput::with(C::MasterControllerSet, 1e30));
     assert_eq!(bench.state().controllers.main, 25);
     bench.send(CabInput::with(C::MasterControllerSet, f64::NAN));
-    assert_eq!(bench.state().controllers.main, 0);
+    assert_eq!(bench.state().controllers.main, 25, "no number, no command");
     bench.send(CabInput::with(C::IndependentBrakeSet, 0.4));
     assert!((bench.state().air.brakes.levers.independent - 0.4).abs() < 1e-6);
     let state = bench.cab.input_state(&bench.rig.fleet);

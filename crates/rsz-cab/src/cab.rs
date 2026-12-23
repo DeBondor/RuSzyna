@@ -361,6 +361,8 @@ pub struct Cab {
     pub(crate) etcs_sounds: EtcsSounds,
     pub(crate) screens: Vec<crate::screens::CabScreen>,
     pub(crate) held: ContinuousCommands,
+    /// All which were pressed and not let go yet.
+    pub(crate) pressed: std::collections::BTreeSet<Command>,
     pub(crate) rng: Rng,
     pub(crate) noise: CabNoise,
     pub(crate) orders: Vec<Order>,

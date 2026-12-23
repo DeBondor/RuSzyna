@@ -97,6 +97,15 @@ impl Cab {
     ///
     /// A command which works as long as it is held goes on by itself in [`Cab::update`], from its press to its release.
     pub fn receive(&mut self, input: &CabInput, fleet: &mut Fleet) {
+        match input.phase {
+            Phase::Press => {
+                self.pressed.insert(input.command);
+            }
+            Phase::Release => {
+                self.pressed.remove(&input.command);
+            }
+            Phase::Repeat => {}
+        }
         if !self.held.admit(input.command, input.phase) {
             return;
         }

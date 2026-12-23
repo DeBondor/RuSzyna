@@ -39,10 +39,10 @@ fn the_battery_is_the_first_and_names_its_switch() {
 #[test]
 fn it_tells_why_the_line_breaker_stays_open() {
     let mut bench = Bench::new();
-    let mut why = |bench: &mut Bench| bench.cab.obstacles(Control::MainOnButton, &mut bench.rig.fleet);
+    let why = |bench: &mut Bench| bench.cab.obstacles(Control::MainOnButton, &mut bench.rig.fleet);
     let cold = why(&mut bench);
     assert!(cold.contains(&Obstacle::NoBattery) && cold.contains(&Obstacle::NoHighVoltage), "{cold:?}");
-    let mut bench = bench.powered();
+    let mut bench = Bench::new().powered();
     assert_eq!(why(&mut bench), []);
     bench.state_mut().traction.main.relays.ground_holds = false;
     assert_eq!(why(&mut bench), [Obstacle::GroundRelay]);
@@ -54,7 +54,7 @@ fn it_tells_why_the_line_breaker_stays_open() {
 fn it_tells_why_the_train_does_not_go() {
     let mut bench = Bench::new().powered();
     bench.hold(Command::LineBreakerClose, 1.0);
-    let mut why = |bench: &mut Bench| bench.cab.obstacles(Control::MainCtrl, &mut bench.rig.fleet);
+    let why = |bench: &mut Bench| bench.cab.obstacles(Control::MainCtrl, &mut bench.rig.fleet);
     let found = why(&mut bench);
     assert!(found.contains(&Obstacle::NoDirection) && !found.contains(&Obstacle::LineBreakerOpen), "{found:?}");
     bench.click(Command::ReverserIncrease);
@@ -123,7 +123,7 @@ fn a_haul_prepared_vehicle_is_left_alone() {
 #[test]
 fn conditions_are_told_from_the_state() {
     let mut bench = Bench::changed(|_, mmd| add(mmd, Control::Universal(2), None)).powered();
-    let mut now = |bench: &Bench, control| bench.cab.condition(control, &bench.rig.fleet);
+    let now = |bench: &Bench, control| bench.cab.condition(control, &bench.rig.fleet);
     assert_eq!(now(&bench, Control::BatterySwitch), Condition::On);
     assert_eq!(now(&bench, Control::DirKey), Condition::Neutral);
     bench.click(Command::ReverserIncrease);

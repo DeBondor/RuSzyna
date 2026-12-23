@@ -32,7 +32,12 @@ fn trip(folder: PathBuf, train: &[&str]) -> Trip {
 }
 
 fn drive(train: &[&str]) {
-    let Some(folder) = installation() else { return };
+    if let Some(folder) = installation() {
+        drive_from(folder, train);
+    }
+}
+
+fn drive_from(folder: PathBuf, train: &[&str]) {
     let mut trip = trip(folder, train);
     match from_cold_to_moving(&mut trip) {
         Ok((ready, moving)) => {
@@ -44,6 +49,13 @@ fn drive(train: &[&str]) {
         }
         Err(story) => panic!("{}: {story}", train[0]),
     }
+}
+
+/// The locomotive of our own content, whose cab has the submodels its models have.
+#[test]
+fn our_own_locomotive_goes_from_cold_to_moving() {
+    let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content/testowo");
+    drive_from(PathBuf::from(content), &["testowo/tek4"]);
 }
 
 #[test]

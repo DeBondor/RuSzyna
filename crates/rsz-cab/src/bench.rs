@@ -180,6 +180,15 @@ impl Bench {
         state.electrics.pantograph_air.pressure = 5.0;
         self.click(Command::PantographToggleRear);
         self.run(12.0);
+        self.reset_relays();
         self
+    }
+
+    /// The ground relay fell with the battery off, and the signal of the cab is lit since that came on.
+    pub fn reset_relays(&mut self) {
+        self.click(Command::ReverserIncrease);
+        self.click(Command::MotorOverloadRelayReset);
+        self.click(Command::AlerterAcknowledge);
+        self.click(Command::ReverserDecrease);
     }
 }

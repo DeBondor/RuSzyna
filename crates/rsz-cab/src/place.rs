@@ -69,6 +69,7 @@ impl Cab {
             etcs_sounds: EtcsSounds::default(),
             screens: Vec::new(),
             held: ContinuousCommands::default(),
+            pressed: Default::default(),
             rng: Rng::named(u64::from(vehicle.0), "cab"),
             noise: CabNoise::default(),
             orders: Vec::new(),
@@ -102,6 +103,7 @@ impl Cab {
         self.vehicle = vehicle;
         self.kit = kit;
         self.held.clear();
+        self.pressed.clear();
         self.noise.silence();
         // the switches of the vehicles which were left don't count here
         self.helpers = Helpers::default();
@@ -131,8 +133,7 @@ impl Cab {
     /// Lets go of everything held, for a player who looked away or left.
     pub fn let_go(&mut self, fleet: &mut Fleet) {
         use rsz_input::Phase;
-        let held: Vec<_> = self.held.active().collect();
-        for command in held {
+        for command in std::mem::take(&mut self.pressed) {
             self.receive(&crate::cab::CabInput::new(command, Phase::Release), fleet);
         }
     }

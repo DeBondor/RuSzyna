@@ -235,7 +235,9 @@ impl Work<'_> {
         }
         let controls = [Control::BatteryOnSwitch, Control::BatterySwitch];
         let mut advice = self.press_first(Step::SwitchBatteryOn, &controls, Command::BatteryEnable);
-        if self.occupied_kind().fiz.control.starts.battery_button_held
+        let starts = &self.occupied_kind().fiz.control.starts;
+        if starts.battery_button_impulse
+            && starts.battery_button_held
             && let Act::Press(command) = advice.act
         {
             advice.act = Act::Hold(command);

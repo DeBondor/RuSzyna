@@ -209,3 +209,6 @@ impl Cab {
             })
     }
 }
+
+#[cfg(test)]
+mod tests;
