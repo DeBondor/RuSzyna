@@ -39,8 +39,9 @@ let png = thumbnail_file(path, 256, &Options::default())?.to_png()?; // for the 
 
 ## Differences from the original
 
-- More is accepted: BC4, BC5, BC6H, plain texels (also of 16 and 32 bits a channel) and cube maps in `.dds`; run length encoded `.bmp`; 15/16 bit, grey and colour-mapped `.tga`; a mip
-  count of 0 (taken as 1). The kind of a file is told by its content, so a png named `.dds` loads.
+- More is accepted: BC4, BC5, BC6H, plain texels (also of 16 and 32 bits a channel) and cube maps in `.dds`; run length
+  encoded `.bmp`; 15/16 bit, grey and colour-mapped `.tga`; a mip count of 0 (taken as 1). The kind of a file is told by its
+  content, so a png named `.dds` loads.
 - A compressed texture with no level within `max_size` is decoded and scaled down instead of being refused. PNG, JPG and BMP
   are scaled down as well, not only TGA.
 - BC6H and BC7 with the top row first can't be turned over and are taken as stored, with a warning, as in the original; but a
@@ -49,8 +50,8 @@ let png = thumbnail_file(path, 256, &Options::default())?.to_png()?; // for the 
 
 ## Tests
 
-`cargo test -p rsz-texture`; the decoders are compared with the crates `bcdec_rs` and
-`texture2ddecoder` on random blocks. `tests/khronos.rs` has the cases of `test_ktx2.cpp` and what a hostile file may try. On the installed game:
+`cargo test -p rsz-texture`; the decoders are compared with the crates `bcdec_rs` and `texture2ddecoder` on random blocks.
+`tests/khronos.rs` has the cases of `test_ktx2.cpp` and what a hostile file may try. On the installed game:
 `cargo test --release -p rsz-texture --test installation -- --ignored --nocapture`.
 
 ## Missing
