@@ -1,0 +1,25 @@
+[package]
+name = "rsz-map"
+description = "The map of a scenery, its stations, the route ahead of a train and a schematic view, as plain shapes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+rsz-events.workspace = true
+rsz-net.workspace = true
+rsz-scenery.workspace = true
+rsz-track.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+proptest.workspace = true
+rsz-model.workspace = true
+rsz-text.workspace = true
+rsz-vfs.workspace = true
