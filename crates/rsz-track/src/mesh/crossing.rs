@@ -20,11 +20,17 @@ impl Mesher<'_> {
         let sides = Shoulders::new(track, None, &road, side.ratio * side.length);
         let span = Span::new(true, side.length);
         // the edges go round the crossing
-        let around: &[usize] = if track.roads() == 4 { &[2, 3, 4, 5] } else { &[2, 1, 0] };
+        let around: &[usize] = if track.roads() == 4 {
+            &[2, 3, 4, 5]
+        } else {
+            &[2, 1, 0]
+        };
         let mut edge = Vec::new();
         let mut pieces = Vec::new();
         for path in around {
-            let vertices = self.loft(index, *path, 0.0, origin).run(&sides.both[1], &span, Some(&mut edge));
+            let vertices = self
+                .loft(index, *path, 0.0, origin)
+                .run(&sides.both[1], &span, Some(&mut edge));
             if let Some(texture) = &look.side_texture
                 && (track.bed_height() >= 0.0 || look.width != 0.0)
             {
@@ -51,7 +57,10 @@ impl Mesher<'_> {
             Vertex {
                 position: *point,
                 normal: Vec3::Y,
-                uv: Vec2::new((cos * u + sin * v + 0.5) as f32, (-sin * u + cos * v + 0.5) as f32),
+                uv: Vec2::new(
+                    (cos * u + sin * v + 0.5) as f32,
+                    (-sin * u + cos * v + 0.5) as f32,
+                ),
             }
         };
         let mut vertices = vec![Vertex {

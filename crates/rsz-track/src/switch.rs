@@ -196,7 +196,13 @@ impl Network {
     }
 
     /// A vehicle comes onto a track. False: the track is a portal, and the vehicle leaves the simulation.
-    pub(crate) fn arrive(&mut self, index: usize, vehicle: VehicleId, train: &Train, effects: &mut Vec<Effect>) -> bool {
+    pub(crate) fn arrive(
+        &mut self,
+        index: usize,
+        vehicle: VehicleId,
+        train: &Train,
+        effects: &mut Vec<Effect>,
+    ) -> bool {
         let owner = &self.tracks[index];
         if owner.portal {
             return false;

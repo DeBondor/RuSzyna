@@ -238,7 +238,9 @@ impl Network {
             let point = self.tracks[index].paths[0].end(end);
             return self.least_at(other, point, &stray.paths, |path, end| stray.ends[path][end]);
         }
-        self.tracks[index].declared(0).least(self.tracks[other].declared(0))
+        self.tracks[index]
+            .declared(0)
+            .least(self.tracks[other].declared(0))
     }
 
     /// The distance of a place on a track from the joint of the rails behind it, metres, along the rails which run on from
@@ -269,7 +271,14 @@ impl Network {
             }
         });
         let length = track.paths[0].length();
-        joint_dip(phase, f64::from(track.joint_distance), depth, ends, distance, length)
+        joint_dip(
+            phase,
+            f64::from(track.joint_distance),
+            depth,
+            ends,
+            distance,
+            length,
+        )
     }
 
     /// How far a point of a track is from where the scenery has it.
@@ -324,7 +333,10 @@ impl Network {
         place.roll += (UP_PER_MM
             * (amount.up * field.roll(place.position, across, gauge)
                 + amount.cross * field.level(place.position, across) / gauge)) as f32;
-        place.position += across_only(self.stray(index, place.position, amount, distance, across), across);
+        place.position += across_only(
+            self.stray(index, place.position, amount, distance, across),
+            across,
+        );
         place
     }
 
@@ -364,7 +376,11 @@ impl Network {
             return 0.0;
         };
         let bend = buckle.mean_bend(distance, base);
-        match self.tracks.get(track.index()).and_then(|track| track.plan_radius(distance).1) {
+        match self
+            .tracks
+            .get(track.index())
+            .and_then(|track| track.plan_radius(distance).1)
+        {
             // the centre of the curve is away from the outer side
             Some(Side::Right) => -bend,
             _ => bend,
@@ -372,13 +388,7 @@ impl Network {
     }
 
     /// How an end of a path meets the track joined to it.
-    fn meet(
-        &self,
-        index: usize,
-        path: usize,
-        end: usize,
-        other: usize,
-    ) -> (Option<(DVec3, DVec3)>, f32) {
+    fn meet(&self, index: usize, path: usize, end: usize, other: usize) -> (Option<(DVec3, DVec3)>, f32) {
         let (track, neighbour) = (&self.tracks[index], &self.tracks[other]);
         let segment = &track.paths[path];
         let own = segment.design_roll(end);

@@ -155,7 +155,11 @@ impl Network {
             diagnostics.report(Severity::Error, at.clone(), format!("track \"{name}\": {what}"));
         };
         let mut track = Track::new(source, Some(at.clone()), &self.settings, &mut fault);
-        track.sections = source.sections.iter().map(|name| self.section(name, known)).collect();
+        track.sections = source
+            .sections
+            .iter()
+            .map(|name| self.section(name, known))
+            .collect();
         if let Some(path) = track.unjoined_pieces() {
             diagnostics.report(
                 Severity::Error,
@@ -265,14 +269,19 @@ impl Network {
     pub fn update(&mut self, dt: f64, effects: &mut Vec<crate::Effect>) {
         self.time += dt;
         let live = &mut self.live;
-        self.moving.retain(|track| live[*track as usize].blades.update(dt));
+        self.moving
+            .retain(|track| live[*track as usize].blades.update(dt));
         self.update_heat(dt, effects);
     }
 
     /// The speed limit of a track, km/h: 0 where it is damaged, -1 for none.
     pub fn velocity(&self, track: TrackId) -> f64 {
         let state = self.state(track);
-        if state.damage & 128 != 0 { 0.0 } else { state.velocity }
+        if state.damage & 128 != 0 {
+            0.0
+        } else {
+            state.velocity
+        }
     }
 
     /// Sets the speed limit of a track, km/h. A switch keeps the limit of the scenery if that is lower.
@@ -356,7 +365,10 @@ impl Network {
     pub fn buckle(&mut self, track: TrackId, values: &Buckle, effects: &mut Vec<crate::Effect>) -> bool {
         let index = track.index();
         let fits = self.tracks.get(index).is_some_and(|track| {
-            track.kind == TrackKind::Plain && track.way == rsz_scenery::Way::Rail && !track.portal && !track.made
+            track.kind == TrackKind::Plain
+                && track.way == rsz_scenery::Way::Rail
+                && !track.portal
+                && !track.made
         });
         if self.settings.buckling == Buckling::Off || !fits {
             return false;
@@ -382,7 +394,8 @@ impl Network {
 
 /// The name a track is found by.
 pub(crate) fn named(name: &Option<Name>) -> Option<&Name> {
-    name.as_ref().filter(|name| !name.is_empty() && &***name != "none")
+    name.as_ref()
+        .filter(|name| !name.is_empty() && &***name != "none")
 }
 
 fn bounds(track: &Track) -> (DVec3, DVec3) {

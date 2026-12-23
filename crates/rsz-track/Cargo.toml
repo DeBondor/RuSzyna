@@ -14,7 +14,6 @@ rsz-core.workspace = true
 rsz-scenery.workspace = true
 rsz-text.workspace = true
 serde.workspace = true
-thiserror.workspace = true
 
 [dev-dependencies]
 postcard.workspace = true

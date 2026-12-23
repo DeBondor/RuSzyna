@@ -87,7 +87,11 @@ impl<'a> Loft<'a> {
             part,
             texture: texture.cloned(),
             vertices: self.run(shape, span, None),
-            strip: if span.transition { shape.len() } else { shape.len() * 2 },
+            strip: if span.transition {
+                shape.len()
+            } else {
+                shape.len() * 2
+            },
         }
     }
 
@@ -113,9 +117,21 @@ impl<'a> Loft<'a> {
     /// first point.
     pub fn run(&self, shape: &[Vertex], span: &Span, mut edge: Option<&mut Vec<Vec3>>) -> Vec<Vertex> {
         let intervals = self.segment.intervals();
-        let last = if span.end == 0 { intervals } else { span.end.min(intervals) };
-        let half = if span.transition { shape.len() / 2 } else { shape.len() };
-        let (from, to) = if span.transition { shape.split_at(half) } else { (shape, shape) };
+        let last = if span.end == 0 {
+            intervals
+        } else {
+            span.end.min(intervals)
+        };
+        let half = if span.transition {
+            shape.len() / 2
+        } else {
+            shape.len()
+        };
+        let (from, to) = if span.transition {
+            shape.split_at(half)
+        } else {
+            (shape, shape)
+        };
         let mut vertices = Vec::with_capacity(2 * half * last.saturating_sub(span.skip));
         let length = self.segment.length();
         // the first 10 cm
@@ -248,7 +264,10 @@ impl<'a> Loft<'a> {
     /// Turns a vertex from the cant its profile was made at to that of the path there.
     fn roll(&self, vertex: &mut Vertex, at: &Station) {
         let Some(baked) = self.baked else { return };
-        let delta = self.segment.roll_at(clamp(at.distance, 0.0, self.segment.length())) - baked;
+        let delta = self
+            .segment
+            .roll_at(clamp(at.distance, 0.0, self.segment.length()))
+            - baked;
         if delta.abs() < 1e-6 {
             return;
         }
@@ -271,19 +290,27 @@ impl<'a> Loft<'a> {
         let track = &self.network.tracks[self.index];
         let gauge = track.width.abs().max(0.1);
         // the rails settle apart about the middle of the track, and what is outside them goes with the rail
-        let aside = clamp((vertex.position - at.point).dot(at.across), -0.5 * gauge, 0.5 * gauge);
+        let aside = clamp(
+            (vertex.position - at.point).dot(at.across),
+            -0.5 * gauge,
+            0.5 * gauge,
+        );
         let depth = f64::from(at.point.y - vertex.position.y);
         let share = bed_share(depth, f64::from(self.rail), f64::from(track.bed_height()));
         if share <= 0.0 {
             return;
         }
         let amount = if self.uneven {
-            self.network.uneven_at(TrackId::from(self.index), self.path as u8, at.distance)
+            self.network
+                .uneven_at(TrackId::from(self.index), self.path as u8, at.distance)
         } else {
             Amounts::default()
         };
         let across = at.across.as_dvec3();
-        let level = self.network.field().level(self.origin + at.point.as_dvec3(), across);
+        let level = self
+            .network
+            .field()
+            .level(self.origin + at.point.as_dvec3(), across);
         vertex.position.y -=
             (share * UP_PER_MM * amount.cross * level * f64::from(aside) / f64::from(gauge)) as f32;
         let point = self.origin + vertex.position.as_dvec3();

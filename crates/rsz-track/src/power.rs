@@ -173,7 +173,7 @@ impl SourceState {
             }
             return 0.0;
         }
-        if resistance > 0.0 || resistance < 0.0 {
+        if resistance != 0.0 && !resistance.is_nan() {
             self.admittance += 1.0 / resistance;
         }
         // the original keeps it in single precision

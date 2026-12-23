@@ -54,22 +54,18 @@ impl Network {
         let at = self.tracks[index].at.clone();
         let missing = |what: &str| {
             let at = at.clone().unwrap_or_else(|| Location::new("", 0));
-            diagnostics.report(Severity::Error, at, format!("track \"{name}\": there is no {what}"));
+            diagnostics.report(
+                Severity::Error,
+                at,
+                format!("track \"{name}\": there is no {what}"),
+            );
         };
         let track = &mut self.tracks[index];
         let events = &mut track.events;
         for number in 0..3 {
             for (list, given, hidden) in [
-                (
-                    &mut events.driven[number],
-                    &source.events.driven[number],
-                    "event",
-                ),
-                (
-                    &mut events.any[number],
-                    &source.events.any[number],
-                    "eventall",
-                ),
+                (&mut events.driven[number], &source.events.driven[number], "event"),
+                (&mut events.any[number], &source.events.any[number], "eventall"),
             ] {
                 for event in given {
                     match names.event(event) {
@@ -163,8 +159,8 @@ impl Network {
                 let free = |number: usize| {
                     track.kind == TrackKind::Cross || state.links[number / 2][number % 2].is_none()
                 };
-                let number = (track.ends().iter().enumerate())
-                    .position(|(number, end)| free(number) && here(*end))?;
+                let number =
+                    (track.ends().iter().enumerate()).position(|(number, end)| free(number) && here(*end))?;
                 Some((other, number))
             })
     }
@@ -178,8 +174,9 @@ impl Network {
             path: if start_is_one && end == 0 { 0 } else { path as u8 },
             end: end as u8,
         };
-        let (own_switch, their_switch) =
-            [index, other].map(|track| self.tracks[track].kind == TrackKind::Switch).into();
+        let (own_switch, their_switch) = [index, other]
+            .map(|track| self.tracks[track].kind == TrackKind::Switch)
+            .into();
         let theirs = link(other, their_path, their_end, their_switch);
         let own = link(index, path, end, own_switch);
         self.link(index, path, end, theirs);
@@ -234,7 +231,10 @@ impl Network {
     /// The way over a crossing for who comes onto it by the end `from` joins, to the left, to the right or straight on, as
     /// the driver of the original picks it.
     pub fn way_over(&self, crossing: TrackId, from: Link, turn: Turning) -> Option<Over> {
-        let track = self.tracks.get(crossing.index()).filter(|track| track.kind == TrackKind::Cross)?;
+        let track = self
+            .tracks
+            .get(crossing.index())
+            .filter(|track| track.kind == TrackKind::Cross)?;
         let entry = usize::from(from.path & 1) * 2 + usize::from(from.end & 1);
         let four = track.roads() == 4;
         // the numbers of the ways from 1, negative against their direction
@@ -328,7 +328,16 @@ impl Network {
             for (index, other) in [(first, first + 1), (first + 1, first)] {
                 self.link(index, 0, 0, back);
                 let other = TrackId::from(other);
-                self.link(index, 0, 1, Link { track: other, path: 0, end: 1 });
+                self.link(
+                    index,
+                    0,
+                    1,
+                    Link {
+                        track: other,
+                        path: 0,
+                        end: 1,
+                    },
+                );
             }
         }
         self.added.push(off);
@@ -402,7 +411,7 @@ impl Over {
         if self.forwards { number } else { -number }
     }
 
-    pub(crate) fn from_end(self) -> usize {
+    pub(crate) fn entry_end(self) -> usize {
         usize::from(!self.forwards)
     }
 }

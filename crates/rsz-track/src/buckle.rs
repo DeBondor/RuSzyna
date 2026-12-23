@@ -394,9 +394,8 @@ mod tests {
 
     fn buckled(rise: f64, passes: u64) -> f64 {
         let key = name_hash("tor_1234");
-        let buckles = |pass: &u64| {
-            LIMITS.decide(rise, true, draw(key, 7, Purpose::Pass, *pass)) == Verdict::UnderTrain
-        };
+        let buckles =
+            |pass: &u64| LIMITS.decide(rise, true, draw(key, 7, Purpose::Pass, *pass)) == Verdict::UnderTrain;
         (1..=passes).filter(buckles).count() as f64
     }
 
@@ -463,11 +462,7 @@ mod tests {
         }
         let step = 0.01;
         for at in [42.0, 50.5, 55.0, 61.0, 66.0, 73.0, 79.0] {
-            let (before, here, after) = (
-                lobes.offset(at - step),
-                lobes.offset(at),
-                lobes.offset(at + step),
-            );
+            let (before, here, after) = (lobes.offset(at - step), lobes.offset(at), lobes.offset(at + step));
             approx(lobes.slope(at), (after - before) / (2.0 * step), 1e-4);
             approx(
                 lobes.bend(at),
@@ -497,11 +492,7 @@ mod tests {
                 1e-3,
             );
         }
-        approx(
-            lobes.body_bend(47.0, 0.0, 2.5),
-            lobes.mean_bend(47.0, 2.5),
-            1e-9,
-        );
+        approx(lobes.body_bend(47.0, 0.0, 2.5), lobes.mean_bend(47.0, 2.5), 1e-9);
         assert!(lobes.body_bend(50.0, 17.0, 2.5).abs() < 0.5 * peak);
         let most = (0..=1200)
             .map(|step| lobes.body_bend(20.0 + 0.05 * f64::from(step), 17.0, 2.5).abs())

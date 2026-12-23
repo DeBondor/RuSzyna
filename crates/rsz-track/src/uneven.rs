@@ -293,9 +293,7 @@ mod tests {
             );
             let along = DVec3::new(math::cos(heading), 0.0, math::sin(heading));
             let across = DVec3::new(-along.z, 0.0, along.x);
-            let points: Vec<DVec3> = (0..4000)
-                .map(|i| start + along * (f64::from(i) * 0.5))
-                .collect();
+            let points: Vec<DVec3> = (0..4000).map(|i| start + along * (f64::from(i) * 0.5)).collect();
             let rail = |sign: f64| -> (Vec<f64>, Vec<f64>) {
                 let stray = |point: &DVec3| {
                     let stray = field.at(*point + across * (sign * 0.5 * 1.435));
@@ -315,10 +313,7 @@ mod tests {
                 .collect();
             let centres: Vec<DVec3> = points.iter().map(|point| field.at(*point)).collect();
             let away: Vec<f64> = centres.iter().map(|stray| stray.y * up_mm).collect();
-            let aside: Vec<f64> = centres
-                .iter()
-                .map(|stray| stray.dot(across) * side_mm)
-                .collect();
+            let aside: Vec<f64> = centres.iter().map(|stray| stray.dot(across) * side_mm).collect();
             let j = (deviation(&verticals)
                 + deviation(&horizontals)
                 + deviation(&twists)

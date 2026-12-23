@@ -186,7 +186,11 @@ impl Follower {
         self.path = if known { at.path } else { 0 };
         self.facing = None;
         self.forwards = at.forwards;
-        self.distance = clamp(at.distance, 0.0, length);
+        self.distance = if at.distance.is_finite() {
+            clamp(at.distance, 0.0, length)
+        } else {
+            0.0
+        };
         self.settle(network);
         true
     }
@@ -275,7 +279,8 @@ impl Follower {
 
     /// The length of the path the axle is on, metres.
     pub fn length(&self, network: &Network) -> f64 {
-        (self.track.and_then(|track| network.track(track))).map_or(0.0, |track| track.path(self.path).length())
+        (self.track.and_then(|track| network.track(track)))
+            .map_or(0.0, |track| track.path(self.path).length())
     }
 
     /// Whether a move keeps the axle on its path, over a track with no events: it can be made with
@@ -449,7 +454,10 @@ impl Follower {
         if entry.turns {
             self.forwards = !self.forwards;
         }
-        if network.track(entry.track).is_some_and(|track| track.kind == TrackKind::Switch) {
+        if network
+            .track(entry.track)
+            .is_some_and(|track| track.kind == TrackKind::Switch)
+        {
             self.memory.record(entry.track, entry.path);
             if entry.facing {
                 self.facing = Some(entry.track);
@@ -512,7 +520,7 @@ impl Follower {
         let joint = segment.end(usize::from(end));
         let start = |over: Over| {
             let way = crossing_track.paths.get(usize::from(over.path))?;
-            let point = way.end(over.from_end());
+            let point = way.end(over.entry_end());
             let along = way.point(if over.forwards { 0.05 } else { 0.95 }) - point;
             Some((point, along))
         };
@@ -571,7 +579,9 @@ impl Follower {
             return 0.0;
         }
         for _ in 0..MOST_TRACKS {
-            let Some(track) = self.track else { return left.abs() };
+            let Some(track) = self.track else {
+                return left.abs();
+            };
             let to = self.distance + left;
             let length = self.length(network);
             let there = clamp(to, 0.0, length);
@@ -607,35 +617,48 @@ impl Follower {
     /// The curvature the buckle of the track adds under the axle, averaged over `base` metres; see
     /// [`Network::buckle_curvature`].
     pub fn buckle_curvature(&self, network: &Network, base: f64) -> f64 {
-        self.track.map_or(0.0, |track| network.buckle_curvature(track, self.distance, base))
+        self.track
+            .map_or(0.0, |track| network.buckle_curvature(track, self.distance, base))
     }
 
     /// How the unevenness bends the track under the axle; see [`Network::uneven_bend`].
     pub fn uneven_bend(&self, network: &Network) -> DVec3 {
-        self.track.map_or(DVec3::ZERO, |track| network.uneven_bend(track, self.path, self.distance))
+        self.track.map_or(DVec3::ZERO, |track| {
+            network.uneven_bend(track, self.path, self.distance)
+        })
     }
 
     /// The level direction of the path under the axle, with its buckle and its unevenness, `reach` metres behind and ahead of
     /// it, the way the axle is turned. Zero without a track.
     pub fn path_direction(&self, network: &Network, reach: f64) -> DVec3 {
-        let Some(track) = self.track else { return DVec3::ZERO };
+        let Some(track) = self.track else {
+            return DVec3::ZERO;
+        };
         let length = self.length(network);
         let at = |distance: f64| {
-            network.placement(track, self.path, clamp(distance, 0.0, length)).position
+            network
+                .placement(track, self.path, clamp(distance, 0.0, length))
+                .position
         };
         let mut direction = (at(self.distance + reach) - at(self.distance - reach)) * self.direction();
         direction.y = 0.0;
         let size = direction.length();
-        if size > 1e-6 { direction / size } else { DVec3::ZERO }
+        if size > 1e-6 {
+            direction / size
+        } else {
+            DVec3::ZERO
+        }
     }
 }
 
 /// The way the driver picked over a crossing, or the first one if there is no such.
 fn pick(network: &Network, run: &mut Run<'_>, crossing: TrackId, ways: usize) -> Over {
-    (run.wish)(network, crossing).filter(|over| usize::from(over.path) < ways).unwrap_or(Over {
-        path: 0,
-        forwards: true,
-    })
+    (run.wish)(network, crossing)
+        .filter(|over| usize::from(over.path) < ways)
+        .unwrap_or(Over {
+            path: 0,
+            forwards: true,
+        })
 }
 
 /// Whether a place is on a path of this length.

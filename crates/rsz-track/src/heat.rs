@@ -65,7 +65,12 @@ impl Network {
         if length < buckle::room(values.length.map_or(0.0, f64::from)) {
             return false;
         }
-        buckle::weak_spot(track.buckle_key(), self.settings.seed, length, track.welded.worked)
+        buckle::weak_spot(
+            track.buckle_key(),
+            self.settings.seed,
+            length,
+            track.welded.worked,
+        )
     }
 
     fn limits(&self, index: usize) -> Limits {
@@ -108,7 +113,9 @@ impl Network {
 
     fn buckle_naturally(&mut self, track: TrackId, effects: &mut Vec<Effect>) {
         let index = track.index();
-        let Some(owner) = self.tracks.get(index) else { return };
+        let Some(owner) = self.tracks.get(index) else {
+            return;
+        };
         let (radius, mut values, _) = self.natural_at(index);
         let (_, outward) = owner.plan_radius(0.5 * owner.paths[0].length());
         let place = draw(owner.buckle_key(), self.settings.seed, Purpose::Place, 0);

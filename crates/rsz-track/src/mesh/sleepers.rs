@@ -38,7 +38,12 @@ impl Mesher<'_> {
                 let ends = [(distance - reach).max(0.0), (distance + reach).min(length)];
                 let [behind, ahead] = ends.map(|distance| place(distance).position);
                 let middle = place(distance);
-                places.extend(sleeper(ahead - behind, middle.position - origin, middle.roll, offset));
+                places.extend(sleeper(
+                    ahead - behind,
+                    middle.position - origin,
+                    middle.roll,
+                    offset,
+                ));
             }
         }
         places

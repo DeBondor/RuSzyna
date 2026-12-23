@@ -175,8 +175,8 @@ impl Wires {
             if wire.is_uncertain() {
                 return None;
             }
-            let parameter = -(wire.ends[0].dot(slide.front) - slide.base.dot(slide.front))
-                / wire.along.dot(slide.front);
+            let parameter =
+                -(wire.ends[0].dot(slide.front) - slide.base.dot(slide.front)) / wire.along.dot(slide.front);
             let end = if parameter < -0.001 {
                 0
             } else if parameter > 1.001 {

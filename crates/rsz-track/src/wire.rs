@@ -217,8 +217,13 @@ impl Wires {
                 Item::PowerSource(source) => wires.add_source(Source::read(source)),
                 Item::Track(track) => {
                     if let Some(path) = track.paths.first().map(|path| &path.whole) {
-                        let half = (path.start * 4.0 + path.control1 * 3.0 + path.control2 * 3.0 + path.end * 4.0) / 8.0;
-                        let ends = track.paths.iter().flat_map(|path| [path.whole.start, path.whole.end]);
+                        let half =
+                            (path.start * 4.0 + path.control1 * 3.0 + path.control2 * 3.0 + path.end * 4.0)
+                                / 8.0;
+                        let ends = track
+                            .paths
+                            .iter()
+                            .flat_map(|path| [path.whole.start, path.whole.end]);
                         joining.enclose((path.start + half + path.end) / 3.0, ends);
                     }
                 }
@@ -264,7 +269,10 @@ impl Wires {
             }
         }
         // the runs which overlap take the power from one another; what gets it may have it for the next one
-        let mut loose: Vec<_> = loose.into_iter().filter_map(|index| self.look_around(index, joining)).collect();
+        let mut loose: Vec<_> = loose
+            .into_iter()
+            .filter_map(|index| self.look_around(index, joining))
+            .collect();
         loop {
             let before = loose.len();
             loose.retain(|end| !self.take_power(end));
@@ -386,7 +394,11 @@ impl Wires {
                 return;
             }
             if wire.feed != 4 {
-                wire.feed = if wire.fed_by.is_some() { 4 } else { wire.feed | 1 << from };
+                wire.feed = if wire.fed_by.is_some() {
+                    4
+                } else {
+                    wire.feed | 1 << from
+                };
             }
             wire.power[from] = source;
             wire.resistance[from] = resistance as f32;
@@ -439,7 +451,11 @@ impl Wires {
                 if id.index() == index || other.section != wire.section || neighbour {
                     continue;
                 }
-                let side = if other.along.dot(wire.along) >= 0.0 { end ^ 1 } else { end };
+                let side = if other.along.dot(wire.along) >= 0.0 {
+                    end ^ 1
+                } else {
+                    end
+                };
                 let distance = (other.middle() - point).length_squared() as f32;
                 if distance < f32::MAX {
                     around.push((distance, id.index(), side));
@@ -526,14 +542,22 @@ impl Wires {
         if wire.section.is_none() && wire.fed_by.is_none() {
             return wire.nominal_voltage;
         }
-        let load = if current != 0.0 { voltage / current } else { 10_000.0 };
+        let load = if current != 0.0 {
+            voltage / current
+        } else {
+            10_000.0
+        };
         let open = |source: &SourceId| self.live[source.index()].is_open();
         let cut_off = wire.power.iter().flatten().any(open);
         let mut draw = |source: SourceId, resistance| {
             self.live[source.index()].draw(&self.sources[source.index()], resistance)
         };
         if let Some(source) = wire.fed_by {
-            return if load != 0.0 { draw(source, load) * load } else { 0.0 };
+            return if load != 0.0 {
+                draw(source, load) * load
+            } else {
+                0.0
+            };
         }
         if cut_off {
             return 0.0;
@@ -568,7 +592,13 @@ impl Wires {
             (*state != SourceState::new(source.nominal_voltage)).then_some((SourceId(index as u32), *state))
         };
         PowerState {
-            sources: self.sources.iter().zip(&self.live).enumerate().filter_map(changed).collect(),
+            sources: self
+                .sources
+                .iter()
+                .zip(&self.live)
+                .enumerate()
+                .filter_map(changed)
+                .collect(),
         }
     }
 

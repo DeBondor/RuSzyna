@@ -186,7 +186,11 @@ impl<'a> Mesher<'a> {
             _ => false,
         };
         if looks {
-            for other in [start, end].into_iter().flatten().filter(|other| Some(*other) != from) {
+            for other in [start, end]
+                .into_iter()
+                .flatten()
+                .filter(|other| Some(*other) != from)
+            {
                 self.ballast[index] = self.copy_ballast(other, Some(index), depth + 1);
                 if self.ballast[index].is_some() {
                     break;
@@ -202,7 +206,10 @@ impl<'a> Mesher<'a> {
     }
 
     fn tiles(&self, track: &Track, texture: Option<&Name>) -> Tiles {
-        let own = track.look.as_ref().map_or(TEXTURE_LENGTH, |look| look.texture_length);
+        let own = track
+            .look
+            .as_ref()
+            .map_or(TEXTURE_LENGTH, |look| look.texture_length);
         let info = texture.map(|name| (self.textures)(name)).unwrap_or_default();
         Tiles {
             length: info.length.filter(|length| *length >= 0.0).unwrap_or(own),
@@ -279,7 +286,11 @@ impl<'a> Mesher<'a> {
     pub fn blades(&self, track: TrackId, profile: &RailProfile, origin: DVec3) -> Vec<Piece> {
         let index = track.index();
         let mut pieces = Vec::new();
-        let Some(owner) = self.network.track(track).filter(|owner| owner.kind == TrackKind::Switch) else {
+        let Some(owner) = self
+            .network
+            .track(track)
+            .filter(|owner| owner.kind == TrackKind::Switch)
+        else {
             return pieces;
         };
         let rails = profile.rails(owner, None);
@@ -413,7 +424,10 @@ impl<'a> Mesher<'a> {
 /// Whether the profile of a track differs at its ends, by its cant or by its width.
 fn canted(track: &Track) -> bool {
     let path = track.path(0);
-    let mut rolls = path.rolls().into_iter().chain([path.design_roll(0), path.design_roll(1)]);
+    let mut rolls = path
+        .rolls()
+        .into_iter()
+        .chain([path.design_roll(0), path.design_roll(1)]);
     track.widens || rolls.any(|roll| roll != 0.0)
 }
 

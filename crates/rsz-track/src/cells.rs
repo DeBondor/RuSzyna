@@ -215,7 +215,7 @@ mod tests {
         #[test]
         fn a_box_is_found_from_anywhere_near(
             x in -5000.0..5000.0, z in -5000.0..5000.0, w in 0.0..900.0, h in 0.0..900.0,
-            u in 0.0..1.0, v in 0.0..1.0, reach in 0.0..300.0, angle in 0.0..6.28,
+            u in 0.0..1.0, v in 0.0..1.0, reach in 0.0..300.0, angle in 0.0..std::f64::consts::TAU,
         ) {
             let mut cells = Cells::default();
             let low = DVec3::new(x, 0.0, z);

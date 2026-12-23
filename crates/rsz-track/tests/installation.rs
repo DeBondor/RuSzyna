@@ -14,7 +14,9 @@ use rsz_core::{EventId, InstanceId, MemCellId, TrackId, VehicleId, WireId, math}
 use rsz_scenery::{Entry, Item, Options, Scenery, TrackKind, Way};
 use rsz_text::Diagnostics;
 use rsz_track::mesh::{Mesher, RailProfile, TextureInfo};
-use rsz_track::{Effect, Follower, Names, Network, Placement, Run, Settings, Slide, State, Train, Wires, still};
+use rsz_track::{
+    Effect, Follower, Names, Network, Placement, Run, Settings, Slide, State, Train, Wires, still,
+};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
 const CAR: VehicleId = VehicleId(1);
@@ -41,13 +43,19 @@ impl Known {
         for (index, entry) in (0_u32..).zip(entries) {
             match &entry.item {
                 Item::Event(event) => {
-                    known.events.insert(event.name.to_string(), (index, event.delay <= -1.0));
+                    known
+                        .events
+                        .insert(event.name.to_string(), (index, event.delay <= -1.0));
                 }
                 Item::MemoryCell(cell) => {
-                    known.cells.extend(cell.node.name.as_ref().map(|name| (name.to_string(), index)));
+                    known
+                        .cells
+                        .extend(cell.node.name.as_ref().map(|name| (name.to_string(), index)));
                 }
                 Item::Model(model) => {
-                    known.models.extend(model.node.name.as_ref().map(|name| (name.to_string(), index)));
+                    known
+                        .models
+                        .extend(model.node.name.as_ref().map(|name| (name.to_string(), index)));
                 }
                 _ => {}
             }
@@ -62,7 +70,9 @@ impl Names for Known {
     }
 
     fn for_standing(&self, event: EventId) -> bool {
-        self.events.values().any(|(id, standing)| *id == event.0 && *standing)
+        self.events
+            .values()
+            .any(|(id, standing)| *id == event.0 && *standing)
     }
 
     fn cell(&self, name: &str) -> Option<MemCellId> {
@@ -97,7 +107,14 @@ fn onward(network: &Network, leg: Leg) -> Vec<Leg> {
         _ => vec![0],
     };
     let forwards = link.end == 0;
-    paths.into_iter().map(|path| Leg { track: link.track, path, forwards }).collect()
+    paths
+        .into_iter()
+        .map(|path| Leg {
+            track: link.track,
+            path,
+            forwards,
+        })
+        .collect()
 }
 
 fn length(network: &Network, leg: Leg) -> f64 {
@@ -121,7 +138,10 @@ fn farthest(network: &Network, from: Leg) -> (Vec<Leg>, f64) {
             }
         }
     }
-    let (last, _) = best.iter().max_by_key(|(leg, (way, _))| (*way, **leg)).expect("the first leg at least");
+    let (last, _) = best
+        .iter()
+        .max_by_key(|(leg, (way, _))| (*way, **leg))
+        .expect("the first leg at least");
     let mut route = vec![*last];
     while let Some(leg) = best[&route[route.len() - 1]].1 {
         route.push(leg);
@@ -147,11 +167,14 @@ fn longest_route(network: &Network) -> (Vec<Leg>, f64) {
         let state = network.state(TrackId::from(index));
         let plain = track.way == way && track.kind == TrackKind::Plain && !track.portal;
         let open = move |end: usize| plain && state.links[0][end].is_none();
-        [0, 1].into_iter().filter(move |end| open(*end)).map(move |end| Leg {
-            track: TrackId::from(index),
-            path: 0,
-            forwards: end == 0,
-        })
+        [0, 1]
+            .into_iter()
+            .filter(move |end| open(*end))
+            .map(move |end| Leg {
+                track: TrackId::from(index),
+                path: 0,
+                forwards: end == 0,
+            })
     });
     let mut ends: Vec<_> = ends.collect();
     if ends.is_empty() {
@@ -172,7 +195,9 @@ fn longest_route(network: &Network) -> (Vec<Leg>, f64) {
             if found.1 > best.1 {
                 best.clone_from(&found);
             }
-            let Some(back) = turned(&found.0).first().copied() else { break };
+            let Some(back) = turned(&found.0).first().copied() else {
+                break;
+            };
             found = farthest(network, back);
         }
     }
@@ -185,8 +210,14 @@ struct Trip {
     moves: u64,
     events: u64,
     faults: u64,
-    /// The most the axle moved over what it was told to, metres, and the greatest turn in one move, degrees.
-    jump: f64,
+    /// The widest gap between the ends of two tracks at a joint gone over, metres.
+    gap: f64,
+    /// The most the axle moved over what it was told to in one move, metres, and on how many tracks it was over 3 cm. The
+    /// way along a short track with unusual control points is found from one interval or two, exactly as the original does,
+    /// and is stretched in one place and shrunk in another.
+    stretch: f64,
+    stretched: usize,
+    /// The greatest turn in one move, degrees.
     turn: f64,
     end: DVec3,
     /// The moves with a wire over the axle, and the lowest voltage there.
@@ -246,34 +277,55 @@ fn drive(network: &mut Network, wires: &mut Wires, route: &[Leg], whole: f64) ->
     }
     let (mut at, mut left, mut held) = (0, whole - 0.01, None);
     let mut last = *axle.placement();
+    let mut stretched = None;
     while left > 0.0 {
         // as far as the next track, so that the one after it can still be set
         let here = axle.length(network);
-        let ahead = if axle.forwards() { here - axle.distance() } else { axle.distance() };
+        let ahead = if axle.forwards() {
+            here - axle.distance()
+        } else {
+            axle.distance()
+        };
         if let Some(next) = route.get(at + 1) {
             set(network, *next);
         }
         let step = STEP.min(left).min(ahead + 0.002);
-        assert!(axle.advance(network, step, &mut run, &mut effects), "a portal on the way");
+        assert!(
+            axle.advance(network, step, &mut run, &mut effects),
+            "a portal on the way"
+        );
         left -= step;
         trip.moves += 1;
         let place = *axle.placement();
-        trip.jump = trip.jump.max((place.position - last.position).length() - step);
-        let far = (place.position - last.position).length() - step;
-        if far > 0.03 {
-            let t = &network.tracks()[route[at].track.index()];
-            println!("DBG {far:.4} step {step} at {:?} {:?} {:?} len {} -> now {:?} dist {} d {}", route[at], t.name, t.kind, length(network, route[at]), axle.track(), axle.distance(), place.position - last.position);
-            let s = t.path(route[at].path);
-            println!("   ends {} {} dirs {} {} rolls {:?} iv {}", s.end(0), s.end(1), s.end_direction(0), s.end_direction(1), s.rolls(), s.intervals());
+        let stretch = (place.position - last.position).length() - step;
+        trip.stretch = trip.stretch.max(stretch);
+        if stretch > 0.03 && stretched != Some(at) {
+            stretched = Some(at);
+            trip.stretched += 1;
         }
         let turn = f64::from(place.heading - last.heading);
-        trip.turn = trip.turn.max(math::atan2(math::sin(turn), math::cos(turn)).abs().to_degrees());
+        trip.turn = trip
+            .turn
+            .max(math::atan2(math::sin(turn), math::cos(turn)).abs().to_degrees());
         last = place;
         let leg = |axle: &Follower| (axle.track(), axle.path(), axle.forwards());
         if leg(&axle) != (Some(route[at].track), route[at].path, route[at].forwards) {
+            let end = |leg: Leg, far: bool| {
+                network.tracks()[leg.track.index()]
+                    .path(leg.path)
+                    .end(usize::from(leg.forwards == far))
+            };
+            if let Some(next) = route.get(at + 1) {
+                trip.gap = trip.gap.max((end(*next, false) - end(route[at], true)).length());
+            }
             at += 1;
             let expected = route.get(at).map(|leg| (Some(leg.track), leg.path, leg.forwards));
-            assert_eq!(Some(leg(&axle)), expected, "off the route after {} m", whole - left);
+            assert_eq!(
+                Some(leg(&axle)),
+                expected,
+                "off the route after {} m",
+                whole - left
+            );
         }
         let touch = wires.touch(&slide(&place), held, true, &still);
         held = touch.wire.map(|(wire, _)| wire);
@@ -323,7 +375,10 @@ fn draw(network: &Network, profile: &RailProfile) {
             pieces += 1;
             vertices += piece.vertices.len();
             triangles += piece.triangles().len() / 3;
-            let bad = piece.vertices.iter().any(|vertex| !vertex.position.is_finite() || !vertex.uv.is_finite());
+            let bad = piece
+                .vertices
+                .iter()
+                .any(|vertex| !vertex.position.is_finite() || !vertex.uv.is_finite());
             broken += u32::from(bad);
         }
         sleepers += mesher.sleepers(TrackId::from(index), track.middle).len();
@@ -403,7 +458,8 @@ fn check(files: &Vfs, name: &str) {
     for trip in [&there, &back] {
         assert_eq!(trip.faults, 0);
         // ends 2 cm apart along each axis are joined
-        assert!(trip.jump < 0.04, "a jump of {} m", trip.jump);
+        assert!(trip.gap < 0.04, "a gap of {} m", trip.gap);
+        assert!(trip.stretch < 0.5, "a move longer by {} m", trip.stretch);
     }
     let first = &network.tracks()[route[0].track.index()];
     let begun = first.path(route[0].path).end(usize::from(!route[0].forwards));
@@ -414,7 +470,9 @@ fn check(files: &Vfs, name: &str) {
     assert_eq!(network.save(), saved);
 
     let mut text = String::new();
-    let mut file = files.open("models/tory/railprofile_default.txt").expect("the profile of the rails");
+    let mut file = files
+        .open("models/tory/railprofile_default.txt")
+        .expect("the profile of the rails");
     file.read_to_string(&mut text).expect("the profile is text");
     let profile = RailProfile::parse(&text).expect("a profile");
     draw(&network, &profile);
@@ -446,7 +504,12 @@ fn a_large_scenery() {
 #[ignore = "needs a MaSzyna installation"]
 fn named() {
     let names = std::env::var("RSZ_SCENERY").unwrap_or_default();
-    check_all(&names.split(',').filter(|name| !name.is_empty()).collect::<Vec<_>>());
+    check_all(
+        &names
+            .split(',')
+            .filter(|name| !name.is_empty())
+            .collect::<Vec<_>>(),
+    );
 }
 
 #[test]
@@ -458,7 +521,10 @@ fn looking_for_a_wire_is_fast() {
         ..Options::default()
     };
     let read = Scenery::read(&files, "td.scn", &options, &Diagnostics::default());
-    let wires = Wires::new(&read.expect("the scenery can be read").entries, &Diagnostics::default());
+    let wires = Wires::new(
+        &read.expect("the scenery can be read").entries,
+        &Diagnostics::default(),
+    );
     if wires.wires().is_empty() {
         return;
     }
@@ -473,6 +539,9 @@ fn looking_for_a_wire_is_fast() {
         };
         found += u32::from(wires.touch(&slide(&place), None, false, &still).wire.is_some());
     }
-    println!("{found} of 100000 found, {:.2} us each", start.elapsed().as_secs_f64() * 10.0);
+    println!(
+        "{found} of 100000 found, {:.2} us each",
+        start.elapsed().as_secs_f64() * 10.0
+    );
     assert!(found > 90_000);
 }

@@ -16,7 +16,11 @@ pub fn wire_lines(span: &Traction, origin: DVec3) -> Vec<[Vec3; 2]> {
     let [start, end] = span.contact;
     let run = end - start;
     let plan = (run.x * run.x + run.z * run.z).sqrt();
-    let offset = if span.wires == 2 { 0.0 } else { f64::from(span.wire_offset) };
+    let offset = if span.wires == 2 {
+        0.0
+    } else {
+        f64::from(span.wire_offset)
+    };
     // to the side of the first contact wire
     let aside = if plan > 0.0 {
         DVec3::new(run.z / plan, 0.0, -run.x / plan) * offset
@@ -46,7 +50,9 @@ pub fn wire_lines(span: &Traction, origin: DVec3) -> Vec<[Vec3; 2]> {
     };
     if span.wires > 1 {
         // of four wires the other messenger hangs at the ends
-        let shown = hung.iter().filter(|(index, ..)| span.wires < 4 || !at_end(*index));
+        let shown = hung
+            .iter()
+            .filter(|(index, ..)| span.wires < 4 || !at_end(*index));
         let points = shown.map(|(_, point, _)| *point);
         along([carrier].into_iter().chain(points).chain([carrier_end]).collect());
     }
@@ -54,9 +60,9 @@ pub fn wire_lines(span: &Traction, origin: DVec3) -> Vec<[Vec3; 2]> {
         along(vec![start + aside, end + aside]);
     }
     if four {
-        let points = hung.iter().map(|(index, point, _)| {
-            down(*point, if at_end(*index) { 0.25 * span.sag } else { 0.05 })
-        });
+        let points = hung
+            .iter()
+            .map(|(index, point, _)| down(*point, if at_end(*index) { 0.25 * span.sag } else { 0.05 }));
         let ends = [carrier, carrier_end].map(|point| down(point, 0.65 * span.sag));
         along([ends[0]].into_iter().chain(points).chain([ends[1]]).collect());
     }
@@ -68,7 +74,11 @@ pub fn wire_lines(span: &Traction, origin: DVec3) -> Vec<[Vec3; 2]> {
                 false => 0.0,
             };
             // to the one wire and to the other in turn
-            let bottom = if index % 2 == 0 { bottom - aside } else { bottom + aside };
+            let bottom = if index % 2 == 0 {
+                bottom - aside
+            } else {
+                bottom + aside
+            };
             lines.push([local(down(top, lower)), local(bottom)]);
             if four && (index == 1 || index + 2 == last) {
                 lines.push([local(down(top, 0.05)), local(top)]);

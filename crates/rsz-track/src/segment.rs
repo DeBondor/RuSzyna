@@ -44,7 +44,11 @@ impl Placement {
 
     /// The unit vector across the path in the plan, to the right of who goes along it.
     pub fn across(&self) -> DVec3 {
-        DVec3::new(f64::from(-cos32(self.heading)), 0.0, f64::from(-sin32(self.heading)))
+        DVec3::new(
+            f64::from(-cos32(self.heading)),
+            0.0,
+            f64::from(-sin32(self.heading)),
+        )
     }
 }
 
@@ -195,7 +199,11 @@ impl Segment {
 
     /// The number of the intervals.
     fn divide(&self, step: f64, division: &Division) -> usize {
-        let mut step = if step > 0.0 && step.is_finite() { step } else { self.length };
+        let mut step = if step > 0.0 && step.is_finite() {
+            step
+        } else {
+            self.length
+        };
         if division.uneven && !division.switch {
             // dense enough for the waves; a switch keeps its division, the blades depend on it
             step = step.min(2.0);
@@ -345,10 +353,7 @@ impl Segment {
         let u3 = u2 * u;
         let h01 = -2.0 * u3 + 3.0 * u2;
         let (from, to) = (self.knots[i], self.knots[i + 1]);
-        (1.0 - h01) * from.t
-            + (u3 - 2.0 * u2 + u) * from.slope
-            + h01 * to.t
-            + (u3 - u2) * to.slope
+        (1.0 - h01) * from.t + (u3 - 2.0 * u2 + u) * from.slope + h01 * to.t + (u3 - u2) * to.slope
     }
 
     /// The piece a distance is on.
@@ -434,7 +439,10 @@ impl Segment {
     pub fn nearest_distance(&self, point: DVec3) -> f64 {
         let t = self.nearest(point);
         // the interval the parameter is in, then the distance in it by halving
-        let next = self.knots.partition_point(|knot| knot.t <= t).clamp(1, self.intervals());
+        let next = self
+            .knots
+            .partition_point(|knot| knot.t <= t)
+            .clamp(1, self.intervals());
         let (mut low, mut high) = ((next - 1) as f64 * self.step, next as f64 * self.step);
         if t >= 1.0 {
             return self.length;
@@ -462,9 +470,8 @@ impl Segment {
         let whole = (points.iter()).fold((self.start, self.start), |(low, high), point| {
             (low.min(*point), high.max(*point))
         });
-        (self.pieces.iter().map(Self::bounds)).fold(whole, |(low, high), (start, end)| {
-            (low.min(start), high.max(end))
-        })
+        (self.pieces.iter().map(Self::bounds))
+            .fold(whole, |(low, high), (start, end)| (low.min(start), high.max(end)))
     }
 
     /// The number of intervals the path is divided into.
@@ -639,7 +646,10 @@ mod tests {
         assert!((segment.length() - 100.0).abs() < 1e-9);
         assert_eq!(segment.intervals(), 20);
         for distance in [0.0, 0.3, 17.0, 50.0, 99.9, 100.0] {
-            assert!((segment.point_at(distance).z - distance).abs() < 2e-3, "{distance}");
+            assert!(
+                (segment.point_at(distance).z - distance).abs() < 2e-3,
+                "{distance}"
+            );
         }
         let place = segment.placement(40.0);
         assert_eq!((place.roll, place.slope, place.heading), (0.0, 0.0, 0.0));
@@ -703,7 +713,10 @@ mod tests {
             let found = segment.nearest_distance(point + across * 3.0);
             assert!((found - distance).abs() < 0.3, "{distance} {found}");
         }
-        assert_eq!(segment.nearest_distance(DVec3::new(900.0, 0.0, 200.0)), segment.length());
+        assert_eq!(
+            segment.nearest_distance(DVec3::new(900.0, 0.0, 200.0)),
+            segment.length()
+        );
     }
 
     #[test]
@@ -726,7 +739,13 @@ mod tests {
     /// A curve as a track could be laid: it leaves its ends no more than 40 degrees off the way to the other one.
     fn some_curve() -> impl Strategy<Value = Shape> {
         let control = || (-0.7..0.7_f64, 0.2..0.45_f64);
-        let points = (-300.0..300.0_f64, -10.0..10.0_f64, 5.0..300.0_f64, control(), control());
+        let points = (
+            -300.0..300.0_f64,
+            -10.0..10.0_f64,
+            5.0..300.0_f64,
+            control(),
+            control(),
+        );
         points.prop_map(|(x, y, z, one, other)| {
             let (start, end) = (DVec3::new(-x, 0.0, -z), DVec3::new(x, y, z));
             let chord = end - start;

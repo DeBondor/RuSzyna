@@ -334,8 +334,14 @@ mod tests {
     #[test]
     fn a_vehicle_takes_a_curve() {
         for pivots in [19.5, 8.55] {
-            let in_curve =
-                |radius: f64| turns(curved(30.0, radius), pivots, &|s| curved(s, radius), 30.0 - pivots);
+            let in_curve = |radius: f64| {
+                turns(
+                    curved(30.0, radius),
+                    pivots,
+                    &|s| curved(s, radius),
+                    30.0 - pivots,
+                )
+            };
             let strain = |[front, rear, _]: [f64; 3]| Strain::of_bogies(front, rear, pivots, MINIMUM_CURVE);
             let curve = in_curve(300.0);
             approx(curve[0], -curve[1], 0.01);

@@ -121,7 +121,11 @@ impl RailProfile {
         let rolls = rolls(track);
         let widths = [track.width, next.unwrap_or(track.width)];
         // those of a switch are the same all along
-        let ends = if track.kind != TrackKind::Switch && super::canted(track) { 2 } else { 1 };
+        let ends = if track.kind != TrackKind::Switch && super::canted(track) {
+            2
+        } else {
+            1
+        };
         let mut both = [Vec::new(), Vec::new()];
         for (roll, width) in rolls.into_iter().zip(widths).take(ends) {
             let (turn, half) = (turn(roll), 0.5 * width.abs());
@@ -180,7 +184,10 @@ pub(super) fn rolls(track: &Track) -> [f32; 2] {
 
 /// What the scenery says of the ballast or of the shoulders of a track: the height, the width and the width of the slope.
 fn sizes(track: &Track) -> (f32, f32, f32) {
-    let (width, slope) = track.look.as_ref().map_or((0.9, 0.9), |look| (look.width, look.slope));
+    let (width, slope) = track
+        .look
+        .as_ref()
+        .map_or((0.9, 0.9), |look| (look.width, look.slope));
     (track.bed_height(), width, slope)
 }
 
@@ -194,10 +201,16 @@ pub(super) fn bed(
     length: f32,
 ) -> Vec<Vertex> {
     let switch = track.kind == TrackKind::Switch;
-    let own = if switch { previous.or(next).unwrap_or(track) } else { track };
+    let own = if switch {
+        previous.or(next).unwrap_or(track)
+    } else {
+        track
+    };
     // its own gauge, with the ballast of the neighbour
     let start = (track.width, own);
-    let end = next.filter(|_| track.widens || switch).map_or(start, |next| (next.width, next));
+    let end = next
+        .filter(|_| track.widens || switch)
+        .map_or(start, |next| (next.width, next));
     let ends = if switch || super::canted(track) { 2 } else { 1 };
     let mut points = Vec::with_capacity(5 * ends);
     for ((width, source), roll) in [start, end].into_iter().zip(rolls(track)).take(ends) {
@@ -214,10 +227,7 @@ pub(super) fn bed(
         let (u, normal) = if length == 4.0 {
             // the textures of old have a part for each face
             let angle = 75.0_f32 * 0.017_453_292;
-            (
-                [0.0, 0.33, 0.67, 1.0],
-                Vec3::new(cos32(angle), sin32(angle), 0.0),
-            )
+            ([0.0, 0.33, 0.67, 1.0], Vec3::new(cos32(angle), sin32(angle), 0.0))
         } else {
             let share = |width: f32, or: f32| if length > 0.0 { width / length } else { or };
             let (edge, foot) = (share(shoulder, 0.25), share(shoulder + slant, 0.5));
@@ -266,8 +276,11 @@ impl Shoulders {
     pub fn new(track: &Track, next: Option<&Track>, road: &[Vertex], size: f32) -> Self {
         let (height, ..) = sizes(track);
         let mut both = [Vec::new(), Vec::new()];
-        let ends = [(track.width, track), next.map_or((track.width, track), |next| (next.width, next))];
-        for (road, (width, source)) in road.chunks_exact(2).zip(ends) {
+        let ends = [
+            (track.width, track),
+            next.map_or((track.width, track), |next| (next.width, next)),
+        ];
+        for (road, (width, source)) in road.as_chunks::<2>().0.iter().zip(ends) {
             let (their_height, side, slope) = sizes(source);
             let (side, slope) = (side.abs(), slope.abs());
             let [right, left] = [road[0].position, road[1].position];

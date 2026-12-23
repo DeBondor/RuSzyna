@@ -14,7 +14,9 @@ impl Mersenne {
         let mut state = [seed; 624];
         for index in 1..624 {
             let last = state[index - 1];
-            state[index] = 1_812_433_253_u32.wrapping_mul(last ^ last >> 30).wrapping_add(index as u32);
+            state[index] = 1_812_433_253_u32
+                .wrapping_mul(last ^ last >> 30)
+                .wrapping_add(index as u32);
         }
         Self(state, 624)
     }
@@ -79,7 +81,9 @@ fn random_wires(random: &mut Mersenne) -> Wires {
     for wire in &mut wires.wires {
         for end in 0..2 {
             let link = random.below(count + 3);
-            wire.links[end] = wire.links[end].filter(|_| link < count).map(|(_, to)| (WireId(link), to));
+            wire.links[end] = wire.links[end]
+                .filter(|_| link < count)
+                .map(|(_, to)| (WireId(link), to));
             if random.below(6) == 0 {
                 wire.power[end] = Some(SourceId(random.below(SOURCES)));
             }
@@ -105,7 +109,8 @@ fn the_resistance_from_the_fed_spans_is_that_of_the_original() {
             let source = Some(SourceId(calls.below(SOURCES)));
             let sourced = calls.below(2) == 0;
             for end in 0..2 {
-                let away = direction.is_none_or(|direction| direction ^ 1 == end) && !(sourced && direction.is_some());
+                let away = direction.is_none_or(|direction| direction ^ 1 == end)
+                    && !(sourced && direction.is_some());
                 let power = &mut wires.wires[index].power[end as usize];
                 if power.is_none() && away {
                     *power = source;
@@ -117,7 +122,8 @@ fn the_resistance_from_the_fed_spans_is_that_of_the_original() {
             }
         }
         let mut text = String::new();
-        let source_of = |source: Option<SourceId>| source.map_or("-".to_owned(), |source| source.0.to_string());
+        let source_of =
+            |source: Option<SourceId>| source.map_or("-".to_owned(), |source| source.0.to_string());
         for wire in &wires.wires {
             let [first, second] = wire.power.map(source_of);
             let [near, far] = wire.resistance.map(|resistance| general(f64::from(resistance)));
@@ -179,7 +185,11 @@ impl Line {
     fn build(&self) -> (Wires, Vec<String>) {
         let diagnostics = Diagnostics::default();
         let wires = Wires::new(&self.0, &diagnostics);
-        let told = diagnostics.list().iter().map(|told| told.message.clone()).collect();
+        let told = diagnostics
+            .list()
+            .iter()
+            .map(|told| told.message.clone())
+            .collect();
         (wires, told)
     }
 }
@@ -202,7 +212,13 @@ fn power_goes_along_a_line() {
     line.source("podstacja", PowerSourceKind::Supply);
     for index in 0..5 {
         let supply = if index == 0 { "podstacja" } else { "odcinek" };
-        line.wire("none", supply, 0.0, 60.0 * f64::from(index), 60.0 * f64::from(index + 1));
+        line.wire(
+            "none",
+            supply,
+            0.0,
+            60.0 * f64::from(index),
+            60.0 * f64::from(index + 1),
+        );
     }
     let (mut wires, told) = line.build();
     assert!(told.is_empty(), "{told:?}");
@@ -214,7 +230,10 @@ fn power_goes_along_a_line() {
     assert_eq!(far.power, [source, None]);
     assert!((far.resistance[0] - 0.021).abs() < 1e-6, "{far:?}");
     assert_eq!(far.feed, 1);
-    assert_eq!(wires.wires().iter().map(|wire| wire.last).collect::<Vec<_>>(), [1, 2, 0, 2, 1]);
+    assert_eq!(
+        wires.wires().iter().map(|wire| wire.last).collect::<Vec<_>>(),
+        [1, 2, 0, 2, 1]
+    );
     // the voltage at the end of the line under load
     let mut voltage = wires.voltage(id(4), 0.0, 0.0);
     assert!((voltage - 3300.0).abs() < 0.1, "{voltage}");
@@ -245,7 +264,10 @@ fn a_span_between_two_substations_takes_from_both() {
         wires.update(0.02, &mut Vec::new());
     }
     let currents = [1, 2].map(|source| wires.source_state(SourceId(source)).unwrap().current);
-    assert!((currents[0] - currents[1]).abs() < 1e-6 && currents[0] > 400.0, "{currents:?}");
+    assert!(
+        (currents[0] - currents[1]).abs() < 1e-6 && currents[0] > 400.0,
+        "{currents:?}"
+    );
     // one breaker opens and there is no voltage at all
     let saved = wires.save();
     wires.set_voltage(SourceId(2), 9_000_000.0);
@@ -285,7 +307,10 @@ fn a_run_beside_a_fed_one_takes_its_power() {
     let source = wires.find_source("podstacja");
     let [a, b] = ["a", "b"].map(|name| wires.wire(wires.find(name).unwrap()).unwrap());
     assert_eq!((a.power[0], b.power[0]), (source, source));
-    assert!(b.resistance[0] < 0.0, "that of the end itself isn't known in the original");
+    assert!(
+        b.resistance[0] < 0.0,
+        "that of the end itself isn't known in the original"
+    );
     assert!((wires.wires()[3].resistance[0] - a.resistance[0]).abs() < 1e-9);
     assert_eq!((a.parallel, b.parallel), (wires.find("b"), wires.find("a")));
     assert!(a.is_uncertain() && !wires.wires()[0].parallel.is_some());
@@ -309,7 +334,10 @@ fn what_the_scenery_lacks() {
     // the one which made the source up isn't connected to it, the next one is
     assert_eq!(wires.sources().len(), 3);
     assert!(wires.sources()[2].made_up);
-    assert_eq!((wires.wires()[0].fed_by, wires.wires()[1].fed_by), (None, Some(SourceId(2))));
+    assert_eq!(
+        (wires.wires()[0].fed_by, wires.wires()[1].fed_by),
+        (None, Some(SourceId(2)))
+    );
     // a wire with no source at all has the voltage it says
     assert_eq!(wires.voltage(id(2), 3000.0, 100.0), 3000.0);
     // and one of a section nothing feeds has none
@@ -320,12 +348,21 @@ fn what_the_scenery_lacks() {
 #[test]
 fn a_ring_with_no_power_ends() {
     let mut line = Line::default();
-    for (from, to) in [((0.0, 0.0), (50.0, 0.0)), ((50.0, 0.0), (50.0, 50.0)), ((50.0, 50.0), (0.0, 0.0))] {
+    for (from, to) in [
+        ((0.0, 0.0), (50.0, 0.0)),
+        ((50.0, 0.0), (50.0, 50.0)),
+        ((50.0, 50.0), (0.0, 0.0)),
+    ] {
         let wire = line.wire("none", "none", 0.0, 0.0, 1.0);
         wire.contact = [from, to].map(|(x, z)| DVec3::new(x, 5.6, z));
     }
     let (mut wires, _) = line.build();
-    assert!(wires.wires().iter().all(|wire| wire.links.iter().all(Option::is_some)));
+    assert!(
+        wires
+            .wires()
+            .iter()
+            .all(|wire| wire.links.iter().all(Option::is_some))
+    );
     wires.spread(0, 0, 0.0, None);
     // points which aren't numbers
     line.wire("none", "none", f64::NAN, 0.0, f64::INFINITY);

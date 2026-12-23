@@ -216,9 +216,8 @@ impl Track {
             speeds,
             table: None,
             paths: Vec::new(),
-            radii: [0, 1].map(|path| {
-                (source.paths.get(path)).map_or(0.0, |path| f64::from(path.whole.radius).abs())
-            }),
+            radii: [0, 1]
+                .map(|path| (source.paths.get(path)).map_or(0.0, |path| f64::from(path.whole.radius).abs())),
             middle: DVec3::ZERO,
             length: 0.0,
             turns_right: false,
@@ -242,10 +241,7 @@ impl Track {
         };
         track.lay(settings, false, fault);
         let path = &track.paths[0];
-        (track.middle, track.length) = (
-            (path.end(0) + path.point(0.5) + path.end(1)) / 3.0,
-            path.length(),
-        );
+        (track.middle, track.length) = ((path.end(0) + path.point(0.5) + path.end(1)) / 3.0, path.length());
         track.turns_right = match &track.paths[..] {
             [main, branch, ..] if track.kind == TrackKind::Switch => {
                 turns_right(main.end(1) - main.end(0), branch.end(1) - branch.end(0))
@@ -329,8 +325,9 @@ impl Track {
             TrackKind::Switch => {
                 for path in [first, second] {
                     let whole = make(&shape_of(&path.whole, raise, fidelity, true), fault);
-                    let mut piece =
-                        |piece: &Stretch| Segment::new(&piece_shape(piece, raise, fidelity), &division, fault);
+                    let mut piece = |piece: &Stretch| {
+                        Segment::new(&piece_shape(piece, raise, fidelity), &division, fault)
+                    };
                     let chained = joins(path)
                         .then(|| Segment::chain(path.pieces.iter().map(&mut piece).collect()))
                         .flatten();
@@ -365,7 +362,11 @@ impl Track {
     pub(crate) fn turn(&mut self, turn: &Turn) {
         let half = 0.5 * self.length;
         let angle = turn.angle * 0.017_453_292;
-        let ahead = DVec3::new(-half * f64::from(sin32(angle)), 0.0, -half * f64::from(cos32(angle)));
+        let ahead = DVec3::new(
+            -half * f64::from(sin32(angle)),
+            0.0,
+            -half * f64::from(cos32(angle)),
+        );
         let middle = self.middle + turn.shift;
         let shape = Shape {
             start: middle + ahead,
@@ -561,9 +562,8 @@ fn shape_of(whole: &Stretch, raise: f64, fidelity: f32, straighten: bool) -> Sha
 fn piece_shape(piece: &Stretch, raise: f64, fidelity: f32) -> Shape {
     let up = DVec3::new(0.0, raise, 0.0);
     let (start, end) = (piece.start + up, piece.end + up);
-    let near = |third: DVec3, control: DVec3| {
-        (third - control).length_squared() < STRAIGHT_WITHIN * STRAIGHT_WITHIN
-    };
+    let near =
+        |third: DVec3, control: DVec3| (third - control).length_squared() < STRAIGHT_WITHIN * STRAIGHT_WITHIN;
     let straight = piece.radius == 0.0
         && (near((start + start + end) / 3.0 - start, piece.control1)
             || near((start + end + end) / 3.0 - end, piece.control2));

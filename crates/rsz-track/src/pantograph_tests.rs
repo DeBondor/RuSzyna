@@ -39,7 +39,10 @@ fn span(from: DVec3, along: DVec3) -> Wire {
 
 /// A span of 100 m along the track.
 fn along(offset: f64, height: f64, middle: f64) -> Option<Contact> {
-    SLIDE.meet(&span(DVec3::new(offset, height, middle - 50.0), DVec3::new(0.0, 0.0, 100.0)))
+    SLIDE.meet(&span(
+        DVec3::new(offset, height, middle - 50.0),
+        DVec3::new(0.0, 0.0, 100.0),
+    ))
 }
 
 #[test]
@@ -81,9 +84,13 @@ fn a_skewed_span_is_met_where_it_crosses_the_plane() {
         base: SLIDE.base + DVec3::Z * 25.0,
         ..SLIDE
     };
-    let zigzag = ahead.meet(&span(DVec3::new(-0.3, 6.0, -50.0), DVec3::new(0.6, 0.0, 100.0))).unwrap();
+    let zigzag = ahead
+        .meet(&span(DVec3::new(-0.3, 6.0, -50.0), DVec3::new(0.6, 0.0, 100.0)))
+        .unwrap();
     assert!(approx(zigzag.horizontal, 0.15 - 0.5, 1e-5) && zigzag.is_within(&(1.0..=3.0)));
-    let sloping = ahead.meet(&span(DVec3::new(0.0, 6.0, -50.0), DVec3::new(0.0, -1.0, 100.0))).unwrap();
+    let sloping = ahead
+        .meet(&span(DVec3::new(0.0, 6.0, -50.0), DVec3::new(0.0, -1.0, 100.0)))
+        .unwrap();
     assert!(approx(sloping.vertical, 1.25, 1e-5));
     // one across the track lies in the plane of the pantograph, and is out of reach a step along the track
     let across = span(DVec3::new(-5.0, 6.0, 0.0), DVec3::new(10.0, 0.0, 0.0));
@@ -105,7 +112,10 @@ fn a_vehicle_turned_round_meets_the_same() {
         ..SLIDE
     };
     let (there, back) = (SLIDE.meet(&wire).unwrap(), back.meet(&wire).unwrap());
-    assert_eq!((there.vertical, there.horizontal), (back.vertical, back.horizontal));
+    assert_eq!(
+        (there.vertical, there.horizontal),
+        (back.vertical, back.horizontal)
+    );
 }
 
 /// The random vehicles and spans of the original, far from the origin.
@@ -120,9 +130,17 @@ fn random(mut seed: u32, mut check: impl FnMut(Slide, Wire, f64)) {
         let (sin, cos) = (math::sin(heading), math::cos(heading));
         let front = DVec3::new(sin, next(-0.03, 0.03), cos);
         let up = DVec3::new(math::sin(cant) * cos, math::cos(cant), -math::sin(cant) * sin);
-        let position = DVec3::new(next(-20000.0, 20000.0), next(100.0, 300.0), next(-20000.0, 20000.0));
+        let position = DVec3::new(
+            next(-20000.0, 20000.0),
+            next(100.0, 300.0),
+            next(-20000.0, 20000.0),
+        );
         let towards = heading + next(-0.05, 0.05);
-        let along = DVec3::new(60.0 * math::sin(towards), next(-0.5, 0.5), 60.0 * math::cos(towards));
+        let along = DVec3::new(
+            60.0 * math::sin(towards),
+            next(-0.5, 0.5),
+            60.0 * math::cos(towards),
+        );
         let aside = DVec3::new(next(-1.0, 1.0), next(5.0, 7.0), next(-1.0, 1.0));
         let from = position + aside - along * next(-0.2, 1.2);
         let slide = Slide {
@@ -146,7 +164,10 @@ fn the_wind_moves_the_contact() {
         let Some(contact) = slide.meet(&wire) else { return };
         met += 1;
         assert_eq!(slide.moved(contact, DVec3::ZERO), contact);
-        assert_eq!(contact.offset, (wire.ends[0] + contact.parameter * wire.along) - slide.base);
+        assert_eq!(
+            contact.offset,
+            (wire.ends[0] + contact.parameter * wire.along) - slide.base
+        );
         assert!((-0.001..=1.001).contains(&contact.parameter));
         let blown = slide.moved(contact, slide.left * shift);
         assert!(approx(blown.vertical, contact.vertical, 1e-9));
@@ -188,10 +209,16 @@ fn a_pantograph_goes_along_the_wire() {
         let (wire, height) = touch.wire.unwrap();
         assert!(!touch.broken && (height - 1.6).abs() < 1e-9, "{z}: {touch:?}");
         // the span is the one over it, but where two meet
-        assert!((f64::from(wire.0) * 60.0 - z + 30.0).abs() < 30.1, "{z}: {wire:?}");
+        assert!(
+            (f64::from(wire.0) * 60.0 - z + 30.0).abs() < 30.1,
+            "{z}: {wire:?}"
+        );
         held = Some(wire);
     }
-    assert_eq!(wires.touch(&slide(0.0, 2500.0), held, true, &still), Touch::default());
+    assert_eq!(
+        wires.touch(&slide(0.0, 2500.0), held, true, &still),
+        Touch::default()
+    );
     // farther than thirty spans away: found by looking around
     let far = wires.touch(&slide(0.0, 2100.0), Some(WireId(2)), true, &still);
     assert_eq!(far.wire.map(|(wire, _)| wire.0), Some(34));
@@ -200,7 +227,8 @@ fn a_pantograph_goes_along_the_wire() {
 #[test]
 fn the_horns_and_the_wind() {
     let wires = line();
-    let find = |x: f64, sway: &dyn Fn(&Wire, f64) -> DVec3| wires.touch(&slide(x, 330.0), None, true, sway).wire;
+    let find =
+        |x: f64, sway: &dyn Fn(&Wire, f64) -> DVec3| wires.touch(&slide(x, 330.0), None, true, sway).wire;
     // the wire is over the middle here
     assert!(find(0.5, &still).is_some_and(|(_, height)| (height - 1.6).abs() < 1e-9));
     // a horn of 0.3 m: at the half of it, half of 15 cm more
@@ -229,7 +257,13 @@ fn a_wire_under_the_slide_breaks_the_pantograph() {
         left: -DVec3::Z,
         ..slide(5.0, 100.3125)
     };
-    assert_eq!(wires.touch(&across, None, true, &still).wire.map(|(wire, _)| wire.0), Some(40));
+    assert_eq!(
+        wires
+            .touch(&across, None, true, &still)
+            .wire
+            .map(|(wire, _)| wire.0),
+        Some(40)
+    );
 }
 
 #[test]

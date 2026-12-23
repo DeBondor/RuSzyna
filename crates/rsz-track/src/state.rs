@@ -78,7 +78,11 @@ impl Blades {
     }
 
     pub(crate) fn throw(&mut self, path: u8) {
-        self.desired = if path == 0 { -self.delay } else { THROW + self.delay };
+        self.desired = if path == 0 {
+            -self.delay
+        } else {
+            THROW + self.delay
+        };
     }
 
     /// Moves them on. False when they are there.
@@ -331,7 +335,11 @@ impl Network {
 
     /// Remembers that the snow was cleared from a track at a distance.
     pub fn clear_snow(&mut self, track: TrackId, path: u8, distance: f64, snow: &Snowfall) {
-        let Some(length) = self.tracks.get(track.index()).map(|track| track.path(path).length()) else {
+        let Some(length) = self
+            .tracks
+            .get(track.index())
+            .map(|track| track.path(path).length())
+        else {
             return;
         };
         let passages = &mut self.live[track.index()].passages;
@@ -356,7 +364,11 @@ impl Network {
 
     /// Remembers that wheels went over a track at a distance: its rails are clean there.
     pub fn wheels_over(&mut self, track: TrackId, path: u8, distance: f64) {
-        let Some(length) = self.tracks.get(track.index()).map(|track| track.path(path).length()) else {
+        let Some(length) = self
+            .tracks
+            .get(track.index())
+            .map(|track| track.path(path).length())
+        else {
             return;
         };
         let passages = &mut self.live[track.index()].passages;
