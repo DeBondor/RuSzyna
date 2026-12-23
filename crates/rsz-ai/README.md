@@ -141,6 +141,9 @@ cargo test --release -p rsz-ai --test installation -- --ignored --nocapture --te
 | time of all drivers together | 1 ms | 0.12 s | 0.83 s | 1.5 s | 0.98 s | 1.05 s | 0.60 s |
 | a saved state of a driver | 1.4 kB | 1.4 kB | 1.8 kB | 1.7 kB | 2.7 kB | 1.4 kB | 2.2 kB |
 
+`--test left` takes the driver off real vehicles on the way at 40 km/h, as `test_crew` does: an EU07 climbing by 2 % stands after 10 s with
+4.0 bar in its cylinders and stays, one with two coaches stands after 11 s, a bus after 3 s.
+
 The times are of a machine busy with other work. Most trains there wait for a signal or for the hour, and a scenery starts others only
 when a player drives his. `RSZ_SCENERY` names other sceneries, `RSZ_SECONDS` another time; without them the first three go for 60 s.
 

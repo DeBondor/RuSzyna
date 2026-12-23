@@ -73,7 +73,7 @@ fn line(on: &str, slope: f64, vehicles: &[(&str, &str)], speed: f64) -> Option<L
         let read = read_vehicle(&files, source, Some(&mut Rng::named(1, type_name)), &told);
         let stock = Stock::new(read.expect("the installation has it"), None).expect("it can be built");
         let length = stock.definition.length();
-        let mut placing = Placing::new(&format!("v{number}"), stock, track, offset);
+        let mut placing = Placing::new(format!("v{number}"), stock, track, offset);
         placing.velocity = speed;
         placing.seat = if number == 0 { Seat::HeadCab } else { Seat::Nobody };
         train.push(world.place(&mut network, &placing).expect("there is a place"));
