@@ -167,4 +167,9 @@ pub(super) const TEXTS: super::Table = &[
     ("exit.killed", "The program was closed from outside.", "Program został zamknięty z zewnątrz."),
     ("exit.crash", "The program crashed ({code}).", "Program padł ({code})."),
     ("exit.code", "The program ended with an error ({code}).", "Program zakończył się błędem ({code})."),
+    (
+        "classic.not_up_to_date",
+        "The add-ons in the folder of the original aren't those which are switched on now. Apply them again if you need them.",
+        "Dodatki w folderze oryginalnej gry nie są tymi, które są teraz włączone. Zastosuj je ponownie, jeśli są potrzebne.",
+    ),
 ];

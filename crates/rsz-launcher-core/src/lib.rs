@@ -8,6 +8,7 @@ pub mod date;
 pub mod diagnosis;
 pub mod find;
 pub mod folders;
+pub mod launcher;
 pub mod library;
 pub mod play;
 pub mod profile;

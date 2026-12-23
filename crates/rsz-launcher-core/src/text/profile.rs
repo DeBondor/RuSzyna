@@ -34,4 +34,5 @@ pub(super) const TEXTS: super::Table = &[
     ("export.speeding", "too fast for {seconds} s", "za szybko przez {seconds} s"),
     ("export.emergency", "emergency brakings: {count}", "hamowania nagłe: {count}"),
     ("export.couplings", "hard couplings: {count}", "twarde sprzęganie: {count}"),
+    ("profile.nameless", "Driver", "Maszynista"),
 ];

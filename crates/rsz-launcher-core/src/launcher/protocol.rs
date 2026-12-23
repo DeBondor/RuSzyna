@@ -13,7 +13,7 @@ use crate::classic::{ClassicPlan, Consent, Undone};
 use crate::diagnosis::{Diagnosis, Repair};
 use crate::find::Found;
 use crate::library::{
-    Document, LocalText, Scenery, Train, VehicleHit, VehicleKind, VehiclePage, VehicleQuery, VehicleType,
+    Document, LocalText, Scenery, Train, VehicleKind, VehiclePage, VehicleQuery, VehicleType,
 };
 use crate::play::{ClassicStart, Ended, Password, Start};
 use crate::profile::{Drive, ExportFormat, Player, Statistics};
@@ -474,14 +474,25 @@ pub struct LibraryState {
     pub skins: usize,
     /// How many skins each class of vehicles has, for a filter.
     pub groups: Vec<(String, usize)>,
-    /// The kinds of vehicles.
-    pub kinds: Vec<VehicleKind>,
+    /// The kinds of vehicles there are.
+    pub kinds: Vec<KindRow>,
     /// How many files had to be read, the rest being kept from the last time.
     pub read: usize,
     /// How long it took, in milliseconds.
     pub milliseconds: u64,
     /// Files which can't be used by their names, and the like.
     pub notices: Vec<Notice>,
+}
+
+/// A kind of vehicles, for a filter.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KindRow {
+    /// The kind.
+    pub kind: VehicleKind,
+    /// What it is called.
+    pub name: Message,
+    /// How many types there are.
+    pub count: usize,
 }
 
 /// Something to read.
@@ -658,11 +669,4 @@ pub enum Told {
     Response(Box<Response>),
     /// It can't be done.
     Failure(Failure),
-}
-
-/// A skin in the words of a request.
-impl From<&VehicleHit> for (String, String) {
-    fn from(hit: &VehicleHit) -> Self {
-        (hit.id.clone(), hit.skin.name.clone())
-    }
 }

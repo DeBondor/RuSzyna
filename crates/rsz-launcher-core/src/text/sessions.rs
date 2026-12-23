@@ -34,4 +34,10 @@ pub(super) const TEXTS: super::Table = &[
         "What is at {from} is larger than {size}, so it is no list of servers.",
         "To, co jest pod {from}, ma więcej niż {size}, więc nie jest listą serwerów.",
     ),
+    ("servers.added", "New servers: {count}.", "Nowe serwery: {count}."),
+    (
+        "servers.wrong_lines",
+        "Lines without a code or a link of a session: {lines}.",
+        "Wiersze bez kodu lub linku do sesji: {lines}.",
+    ),
 ];

@@ -72,4 +72,9 @@ pub(super) const TEXTS: super::Table = &[
         "The original program isn't there. RuSzyna doesn't need it, only starting MaSzyna itself won't work.",
         "Nie ma oryginalnego programu. RuSzyna go nie potrzebuje, nie zadziała tylko uruchamianie samej MaSzyny.",
     ),
+    (
+        "error.in_game",
+        "{path} is in the folder of the game, where nothing is written. Choose another place.",
+        "{path} leży w folderze gry, a tam nic nie jest zapisywane. Wybierz inne miejsce.",
+    ),
 ];
