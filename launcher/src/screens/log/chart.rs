@@ -116,7 +116,6 @@ pub fn show(chart: Chart, cx: &App) -> Div {
         )
         .child(
             div()
-                .test_support()
                 .id("speed-picture")
                 .role(Role::Image)
                 .aria_label(words)
@@ -124,7 +123,8 @@ pub fn show(chart: Chart, cx: &App) -> Div {
                 .h(u(110.0))
                 .border_b_1()
                 .border_color(ink(p.edge))
-                .child(picture),
+                .child(picture)
+                .test_support(),
         )
         .child(
             div()
