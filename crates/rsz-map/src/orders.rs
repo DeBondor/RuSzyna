@@ -57,15 +57,23 @@ pub struct Order {
     pub holds: bool,
     /// What to say before it is done.
     pub warning: Option<Label>,
+    /// What a player needs for it.
+    needs: Permission,
 }
 
 impl Order {
     fn new(doing: Doing, label: Label) -> Self {
+        let needs = match doing {
+            Doing::Throw { .. } => Permission::Switches,
+            Doing::Launch { .. } => Permission::Events,
+            Doing::Lamps { .. } => Permission::Signals,
+        };
         Self {
             doing,
             label,
             holds: false,
             warning: None,
+            needs,
         }
     }
 
@@ -78,13 +86,10 @@ impl Order {
         Self::new(Doing::Launch { event, delay }, label)
     }
 
-    /// What a player needs for the host to do it.
+    /// What a player needs for the host to do it. An event which throws a switch and does nothing else needs no more than the
+    /// switch does: a shunter works it the way the scenery is made for, and its memory cells know of it.
     pub fn permission(&self) -> Permission {
-        match self.doing {
-            Doing::Throw { .. } => Permission::Switches,
-            Doing::Launch { .. } => Permission::Events,
-            Doing::Lamps { .. } => Permission::Signals,
-        }
+        self.needs
     }
 
     /// Whether a player may order it.
@@ -162,7 +167,11 @@ pub(crate) fn of_switch(switch: &Switch, live: &Live<'_>) -> Vec<Order> {
     };
     for (position, event) in switch.events.iter().enumerate() {
         if let Some(event) = event {
-            add(Order::launch(program, *event, path_label(position)), position);
+            let order = Order {
+                needs: Permission::Switches,
+                ..Order::launch(program, *event, path_label(position))
+            };
+            add(order, position);
         }
     }
     for position in 0..2 {
@@ -272,7 +281,7 @@ mod tests {
     use crate::testing::{LINE, World, switch};
 
     #[test]
-    fn a_shunter_throws_by_hand_and_a_dispatcher_by_the_events_too() {
+    fn a_shunter_throws_a_switch_by_hand_and_by_its_own_events() {
         let mut text = switch("zw1", 0.0, 0.0);
         text += "event zw1+ switch 3 zw1 0 endevent event zw1- switch -5 zw1 1 endevent";
         let mut world = World::read(&text);
@@ -287,7 +296,7 @@ mod tests {
         };
         assert_eq!(
             [Role::Driver, Role::Shunter, Role::Dispatcher, Role::Moderator].map(may),
-            [0, 2, 4, 4]
+            [0, 4, 4, 4]
         );
         assert_eq!(
             orders[2].roles().collect::<Vec<_>>(),
@@ -295,7 +304,7 @@ mod tests {
         );
         assert_eq!(
             orders[0].roles().collect::<Vec<_>>(),
-            [Role::Dispatcher, Role::Moderator]
+            [Role::Shunter, Role::Dispatcher, Role::Moderator]
         );
         assert_eq!(
             orders.iter().map(|order| order.holds).collect::<Vec<_>>(),

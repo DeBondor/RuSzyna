@@ -14,7 +14,8 @@ crate opens no window and reads no files.
 - **`Map::under`** tells what is under a point and which `Order`s there are: throw a switch, set off the event of a signal, a
   route or a crossing. `Order::permission`, `is_allowed` and `roles` say who may give it by the roles of `rsz-net`, and
   `Order::change` is the message for the host, who decides. The events of a scenery need `Permission::Events`, which a
-  dispatcher has; a shunter throws switches by hand.
+  dispatcher has. Those which throw one switch and do nothing else (`Switch::events`) need only `Permission::Switches`, so that a
+  shunter can work them; the host has to be told so with `set_event_right` of `rsz-net`.
 - **Stations** come from the stop points (W4) of the memory cells and events. `Map::find_stations` finds them by a part of the name
   in any spelling. A `Station` has its stops with their tracks, its platforms, its extent, and `standing`, a place for somebody
   who begins on foot. `sure` says that it is on a platform which is there; otherwise look for the ground below it.
