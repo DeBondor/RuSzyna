@@ -181,6 +181,7 @@ impl<'f> Session<'f> {
     }
 
     fn act<R>(&mut self, work: impl FnOnce(&mut Around<'_>, &mut Drivers) -> R) -> R {
+        let clock = self.clock();
         let mut signs = EventSigns::new(&mut self.events);
         let mut around = Around {
             vehicles: &mut self.vehicles,
@@ -188,7 +189,7 @@ impl<'f> Session<'f> {
             signs: &mut signs,
             timetables: &self.tables,
             settings: Settings::default(),
-            clock: self.clock(),
+            clock,
             brightness: 1.0,
             grip: 1.0,
         };
