@@ -59,7 +59,9 @@ All 161 sceneries of the installation link and run their first minute.
 - An event waits in the queue once: what sets it off again meanwhile is lost. An event runs when its time is past, not at it.
 - Of a repeated name the first event is the one the name calls, and it doesn't run, so the name does nothing. There are
   exceptions: a `multiple` (it runs without its comparison), an `addvalues` without a delay (it passes the call on), the names
-  with a negative delay or `onstart`, and `Options::join_repeated_names`.
+  with a negative delay or `onstart`, and `Options::join_repeated_names`, which joins all the events of one name.
+- `config joinduplicatedevents yes endconfig` in the scenery switches that joining on or off for the events which come after it,
+  and `config hiddenevents` whether tracks take the events named after them, whatever the options say.
 - An ignored event which came to its turn can never be set off again.
 - A test of a track which isn't one passes, a missing cell turns the comparison of a `multiple` off, and a missing target of
   another event turns the event off.
