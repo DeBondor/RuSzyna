@@ -3,7 +3,7 @@
 //! from the network brings the physics down.
 
 use proptest::prelude::*;
-use rsz_core::VehicleId;
+use rsz_core::{End, VehicleId};
 use rsz_physics::commands::WireCommand;
 use rsz_physics::rig::{Rig, wagon};
 use rsz_physics::types::{Faults, LoadExchange, Scope};
@@ -184,13 +184,12 @@ fn a_command_goes_along_the_cable_in_the_step_it_is_given_in() {
     let (mut rig, ids) = train(600);
     for id in &ids {
         let state = &mut rig.vehicle_mut(*id).state;
-        state.body.sand.amount = 100.0;
         state.controllers.direction = 1;
     }
     let ported = !rsz_physics::unported().contains(&"commands.cpp: RunCabCommand");
-    // out of the rear end, away from an active front cab
+    // out of the rear end, away from an active front cab; the original hands this command on, unlike that of the sand
     let send = |direction: f64| C::SendCtrlToNext {
-        command: WireCommand::Sandbox,
+        command: WireCommand::MotorBlowersFrontSwitch,
         value: 1.0,
         direction,
         couplings: Couplings::CONTROL,
@@ -198,21 +197,25 @@ fn a_command_goes_along_the_cable_in_the_step_it_is_given_in() {
     let done = rig.fleet.command(ids[0], send(1.0));
     let second = &rig.state(ids[1]).pending_command;
     if ported {
-        assert!(rig.state(ids[2]).body.sand.dosing);
+        assert!(rig.state(ids[2]).traction.blowers[End::Front].enabled);
         assert_eq!(second.command, None);
         for _ in 0..3 {
             rig.step(FrameTime::of_steps(1));
         }
-        assert!(ids[1..].iter().all(|id| rig.state(*id).body.sand.dosing));
+        assert!(
+            ids[1..]
+                .iter()
+                .all(|id| rig.state(*id).traction.blowers[End::Front].enabled)
+        );
     } else {
         // what wasn't done waits in the next vehicle, which stands the other way round
         assert_eq!(done, Ok(false));
         assert_eq!(
             (second.command, second.value1, second.value2),
-            (Some(WireCommand::Sandbox), 1.0, -1.0)
+            (Some(WireCommand::MotorBlowersFrontSwitch), 1.0, -1.0)
         );
     }
-    assert!(!rig.state(ids[0]).body.sand.dosing);
+    assert!(!rig.state(ids[0]).traction.blowers[End::Front].enabled);
     // nobody is there out of the front end, nor by a coupling which isn't joined
     assert_eq!(rig.fleet.command(ids[0], send(-1.0)), Ok(true));
     let mut heating = send(1.0);

@@ -58,7 +58,7 @@ pub fn compute_constants(definition: &VehicleDefinition, state: &mut VehicleStat
     // the draft of the vehicle ahead is simple and doesn't have much to do with reality
     let mut area = fiz.body.width * fiz.body.height;
     if let Some(ahead) = ahead {
-        area = (area - SHIELDED * ahead).max(0.0);
+        area = (area - ahead).max(0.0);
     }
     mass.drag = fiz.body.drag * area;
     mass.friction_square += mass.drag;
@@ -75,5 +75,6 @@ pub fn compute_constants(definition: &VehicleDefinition, state: &mut VehicleStat
 
 /// The cross-section a vehicle shields the next one with \[m2\].
 pub fn cross_section(definition: &VehicleDefinition) -> f64 {
-    definition.fiz.body.width * definition.fiz.body.height
+    // multiplied from the left, as the original has it
+    SHIELDED * definition.fiz.body.width * definition.fiz.body.height
 }

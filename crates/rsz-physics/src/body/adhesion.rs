@@ -12,6 +12,7 @@ use crate::event::Event;
 use crate::fleet::Turn;
 use crate::settings::Settings;
 use crate::state::VehicleState;
+use crate::traction::circuits::CircuitView;
 use crate::types::{Damage, chance, sign};
 
 /// How far the friction falls in a slip.
@@ -201,6 +202,8 @@ fn update_wheelsets(
     dt: f64,
 ) {
     let wheels = &definition.fiz.wheels;
+    // the shares of the motors count only while the circuit gives the force, one for each wheelset
+    let in_charge = CircuitView::in_charge(definition, state).is_some();
     let body = &mut state.body;
     let mut rail = config.rail(body.track.friction, body.sand.dosing);
     rail.mu0 *= config.speed_factor(body.velocity);
@@ -218,8 +221,10 @@ fn update_wheelsets(
         dt,
         pivot_base: wheels.bogie_distance,
         bogie_base: wheels.bogie_axle_distance,
-        force_shares: shares.given.then_some(ForceShares {
-            shares: &shares.shares,
+        force_shares: (shares.given && in_charge).then_some(ForceShares {
+            shares: &shares.shares[..usize::try_from(wheels.axles)
+                .unwrap_or(0)
+                .min(shares.shares.len())],
             divisor: shares.divisor,
         }),
     };

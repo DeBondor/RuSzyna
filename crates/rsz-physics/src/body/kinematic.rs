@@ -127,5 +127,6 @@ fn step_air(turn: &mut Turn<'_, '_>, train: &[VehicleId], dt: f64) {
             air::update_scnd_pipe_pressure(other, dt);
         });
     }
-    air::exchange_through_hoses(turn, dt);
+    // in the order of the coupled train, not of the ids
+    air::exchange_through_hoses_along(turn, train, dt);
 }
