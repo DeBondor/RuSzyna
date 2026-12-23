@@ -177,10 +177,15 @@ impl Shell<'_> {
             sound.open();
         }
         // a window which is only tried leaves the devices and the keyboard of whoever sits there alone
-        self.pads = self.args.quit_after.is_none().then(GilrsPads::new).and_then(|pads| {
-            pads.inspect_err(|error| tracing::warn!("gamepads can't be used: {error}"))
-                .ok()
-        });
+        self.pads = self
+            .args
+            .quit_after
+            .is_none()
+            .then(GilrsPads::new)
+            .and_then(|pads| {
+                pads.inspect_err(|error| tracing::warn!("gamepads can't be used: {error}"))
+                    .ok()
+            });
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
         self.last = Instant::now();
         Ok(())

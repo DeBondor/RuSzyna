@@ -428,7 +428,7 @@ fn take_trains(entries: &mut Vec<Entry>) -> Vec<LooseTrain> {
     trains
 }
 
-fn take_wires(entries: &mut Vec<Entry>) -> Vec<Traction> {
+fn take_wires(entries: &mut [Entry]) -> Vec<Traction> {
     // they stay among the entries too, for whoever joins them: a span has few bytes
     let spans = entries.iter().filter_map(|entry| match &entry.item {
         Item::Traction(span) if span.visible => Some((**span).clone()),

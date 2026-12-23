@@ -40,12 +40,14 @@ struct Look {
 }
 
 type Skins = [Option<MaterialId>; 4];
+/// A kind of vehicles with its models and its skin.
+type Drawn = (Arc<VehicleKind>, Vec<(VehicleModel, ModelId)>, Skins);
 
 /// What is kept of the vehicles from picture to picture.
 #[derive(Default)]
 pub struct Trains {
     /// The models and the skin of each kind, by its address, and the kind, which keeps the address its own.
-    kinds: HashMap<usize, (Arc<VehicleKind>, Vec<(VehicleModel, ModelId)>, Skins)>,
+    kinds: HashMap<usize, Drawn>,
     looks: HashMap<(VehicleId, VehicleModel), Look>,
 }
 

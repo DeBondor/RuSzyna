@@ -183,7 +183,7 @@ fn the_keyboard_brings_a_row_into_sight() {
         draw(&mut ui, keys(&[NavKey::Next]));
     }
     let shown = draw(&mut ui, UiInput::default());
-    assert!(shown <= -100.0 && shown >= -160.0, "row 4 ends at 200: {shown}");
+    assert!((-160.0..=-100.0).contains(&shown), "row 4 ends at 200: {shown}");
 }
 
 #[test]

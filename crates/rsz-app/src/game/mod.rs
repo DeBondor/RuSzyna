@@ -126,6 +126,9 @@ struct Meter {
     since: f64,
 }
 
+/// The file of a picture which was saved, or why it wasn't.
+type Saved = Result<PathBuf, String>;
+
 /// The game.
 pub struct Game {
     renderer: Renderer,
@@ -158,7 +161,7 @@ pub struct Game {
     stats: rsz_render::Stats,
     picture: Option<bool>,
     saving: Vec<JoinHandle<()>>,
-    saved: (Sender<Result<PathBuf, String>>, Receiver<Result<PathBuf, String>>),
+    saved: (Sender<Saved>, Receiver<Saved>),
     speed: f64,
     pictures: u64,
 }

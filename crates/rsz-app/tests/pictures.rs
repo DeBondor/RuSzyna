@@ -230,7 +230,9 @@ fn the_controls_of_the_desk_have_names() {
         vehicle: Some("TEK4-007".into()),
         on_foot: false,
     };
-    let Some(fixture) = begin_in(wish(), maker) else { return };
+    let Some(fixture) = begin_in(wish(), maker) else {
+        return;
+    };
     let mut fixture = fixture.load();
     fixture.picture("cab", false);
     let mut names = std::collections::BTreeSet::new();
@@ -315,13 +317,16 @@ fn a_click_on_a_button_of_the_desk_is_its_command() {
     fixture.picture("desk", true);
     // the pointer goes over the picture until it is over a button
     let mut found = None;
-    'search: for y in 0..45 {
-        for x in 0..80 {
-            let pointer = Vec2::new(x as f32 * 8.0 + 4.0, y as f32 * 8.0 + 4.0);
+    'search: for y in 0..24 {
+        for x in 0..53 {
+            let pointer = Vec2::new(x as f32 * 12.0 + 6.0, y as f32 * 9.0 + 140.0);
             fixture.game.event(Event::Pointer(pointer));
             fixture.frames(1);
             let control = fixture.game.play().expect("it goes on").control();
-            if control.as_deref().is_some_and(|control| control.ends_with("_bt") || control.ends_with("_sw")) {
+            if control
+                .as_deref()
+                .is_some_and(|control| control.ends_with("_bt") || control.ends_with("_sw"))
+            {
                 found = control;
                 break 'search;
             }

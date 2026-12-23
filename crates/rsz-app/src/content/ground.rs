@@ -185,7 +185,7 @@ fn pack(surface: u32, triangles: &Triangles) -> Raw {
 fn unpack(blob: &Blob, bytes: &[u8]) -> GroundMesh {
     let middle = blob.vertices as usize * size_of::<Packed>();
     let (corners, indices) = bytes.split_at_checked(middle).unwrap_or((&[], &[]));
-    let vertices = corners.chunks_exact(size_of::<Packed>()).map(|bytes| {
+    let vertices = corners.as_chunks::<{ size_of::<Packed>() }>().0.iter().map(|bytes| {
         let packed: Packed = bytemuck::pod_read_unaligned(bytes);
         MeshVertex {
             position: packed.position.map(f32::from_bits).into(),
@@ -459,7 +459,7 @@ pub fn height_in(triangle: &[DVec3; 3], place: DVec3) -> Option<f64> {
     }
     let u = ((place.x - a.x) * (c.z - a.z) - (c.x - a.x) * (place.z - a.z)) / area;
     let v = ((b.x - a.x) * (place.z - a.z) - (place.x - a.x) * (b.z - a.z)) / area;
-    (u >= -1e-9 && v >= -1e-9 && u + v <= 1.0 + 1e-9).then(|| a.y + (b.y - a.y) * u + (c.y - a.y) * v)
+    (u >= -1e-9 && v >= -1e-9 && u + v <= 1.0 + 1e-9).then_some(a.y + (b.y - a.y) * u + (c.y - a.y) * v)
 }
 
 #[cfg(test)]

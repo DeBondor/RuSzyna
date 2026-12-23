@@ -88,7 +88,9 @@ impl VehicleKind {
     pub fn control_at(&self, submodel: &str) -> Option<Shows> {
         let bare = |name: &str| {
             let name = name.to_lowercase();
-            let ending = ["_on", "_off"].into_iter().find_map(|ending| name.strip_suffix(ending));
+            let ending = ["_on", "_off"]
+                .into_iter()
+                .find_map(|ending| name.strip_suffix(ending));
             ending.map_or(name.clone(), str::to_owned)
         };
         let cabs = &self.def.mmd.cabs;
@@ -307,7 +309,7 @@ impl VehicleKind {
                 }
             })
             .unwrap_or_default();
-        let mut submodels: Vec<(String, PartRole, Vec<[f32; 3]>, Vec<u32>)> = Vec::new();
+        let mut submodels: Vec<RawPart> = Vec::new();
         for (which, path) in &self.models {
             let role = match which {
                 VehicleModel::Main => PartRole::Exterior,
@@ -366,8 +368,11 @@ fn place_of(door: &DoorPlace) -> (f64, Side) {
     (f64::from(door.place[2]), side)
 }
 
+/// A submodel: its whole path, the model it is of, its corners, and three of their numbers for each triangle.
+type RawPart = (String, PartRole, Vec<[f32; 3]>, Vec<u32>);
+
 /// The triangles of a model with the whole paths of their submodels, as the builder wants them.
-fn raw_parts(loaded: &LoadedModel, role: PartRole) -> Vec<(String, PartRole, Vec<[f32; 3]>, Vec<u32>)> {
+fn raw_parts(loaded: &LoadedModel, role: PartRole) -> Vec<RawPart> {
     let mut names: Vec<String> = Vec::with_capacity(loaded.model.len());
     for (_, submodel) in loaded.model.iter() {
         let own = submodel.name.to_ascii_lowercase();

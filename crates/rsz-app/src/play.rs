@@ -272,7 +272,9 @@ impl Play {
             return None;
         };
         match self.scene.vehicle(*vehicle)?.kind.control_at(submodel)? {
-            rsz_vehicle_def::cab::Shows::Control(control) => Some(control.key()),
+            rsz_vehicle_def::cab::Shows::Control(control) => {
+                Some(control.key().trim_end_matches(':').to_owned())
+            }
             _ => None,
         }
     }

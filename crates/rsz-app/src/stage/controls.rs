@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The controls in the cab the player is in, for the ray from their eyes: levers, buttons and needles, by the names of their submodels.
+//! The controls in the cab the player is in, for the ray from their eyes: levers, buttons and needles, by the names of their submodels,
+//! and the walls and desks nobody sees through.
 
 use std::collections::HashSet;
 
@@ -15,8 +16,8 @@ const NEARLY: f32 = 0.012;
 struct Part {
     /// The submodel the triangles are of.
     submodel: SubmodelId,
-    /// The control it is, or hangs on.
-    control: Name,
+    /// The control it is, or hangs on. None: a wall.
+    control: Option<Name>,
     triangles: Vec<[Vec3; 3]>,
 }
 
@@ -57,7 +58,10 @@ impl Controls {
                 }
                 above = here.parent();
             };
-            let Some(control) = control else { continue };
+            let is_opaque = submodel.passes.resolve([false; 4], false).0;
+            if control.is_none() && !is_opaque {
+                continue;
+            }
             let vertices = geometry.vertices();
             let corner = |index: u32| vertices.get(index as usize).map(|vertex| vertex.position);
             let triangles = geometry
@@ -69,7 +73,7 @@ impl Controls {
                 .collect();
             parts.push(Part {
                 submodel: id,
-                control: control.into(),
+                control: control.map(Name::from),
                 triangles,
             });
         }
@@ -79,22 +83,17 @@ impl Controls {
         }
     }
 
-    /// Whether there is nothing to touch.
-    pub fn is_empty(&self) -> bool {
-        self.parts.is_empty()
-    }
-
-    /// The control a ray in the frame of the model meets first, or goes close by, and how far away. `pose` is that of the submodels as
-    /// they are now, `is_shown` tells which are seen.
+    /// What a ray in the frame of the model meets first, and how far away: a control, also one it goes close by, or a wall, which has no
+    /// name. `pose` is that of the submodels as they are now, `is_shown` tells which are seen.
     pub fn hit(
         &self,
         pose: Option<&[Mat4]>,
         is_shown: impl Fn(SubmodelId) -> bool,
         origin: Vec3,
         way: Vec3,
-    ) -> Option<(f32, Name)> {
+    ) -> Option<(f32, Option<Name>)> {
         let pose = pose.unwrap_or(&self.rest);
-        let mut met: Option<(f32, &Name)> = None;
+        let mut met: Option<(f32, Option<&Name>)> = None;
         // how far aside, how far away
         let mut close: Option<(f32, f32, &Name)> = None;
         for part in self.parts.iter().filter(|part| is_shown(part.submodel)) {
@@ -105,20 +104,24 @@ impl Controls {
                 let [a, b, c] = triangle.map(|corner| place.transform_point3(corner) - origin);
                 if let Some(distance) = meets([a, b, c], way) {
                     if met.is_none_or(|(nearest, _)| distance < nearest) {
-                        met = Some((distance, &part.control));
+                        met = Some((distance, part.control.as_ref()));
                     }
-                } else if met.is_none() {
+                } else if let Some(control) = &part.control {
                     let middle = (a + b + c) / 3.0;
                     let along = middle.dot(way);
                     let aside = (middle - way * along).length();
                     if along > 0.0 && aside < NEARLY && close.is_none_or(|(least, ..)| aside < least) {
-                        close = Some((aside, along, &part.control));
+                        close = Some((aside, along, control));
                     }
                 }
             }
         }
-        let (distance, name) = met.or(close.map(|(_, along, name)| (along, name)))?;
-        Some((distance, name.clone()))
+        // a button is as good as touched when the ray meets the desk right beside it
+        let beside = close.filter(|(_, along, _)| {
+            met.is_none_or(|(distance, control)| control.is_none() && *along < distance + NEARLY)
+        });
+        let (distance, name) = beside.map(|(_, along, name)| (along, Some(name))).or(met)?;
+        Some((distance, name.cloned()))
     }
 }
 
@@ -161,21 +164,41 @@ mod tests {
     fn what_hangs_on_a_lever_is_the_lever() {
         let lever = Part {
             submodel: Model::default().add(None, Submodel::new("knob", Kind::Group)),
-            control: "lever".into(),
+            control: Some("lever".into()),
             triangles: vec![[Vec3::ZERO, Vec3::X * 0.02, Vec3::Y * 0.02]],
         };
-        let controls = Controls {
+        let mut controls = Controls {
             parts: vec![lever],
             rest: vec![Mat4::from_translation(Vec3::Z * 0.7)],
         };
-        let hit = |origin: Vec3| controls.hit(None, |_| true, origin, Vec3::Z);
-        let (distance, name) = hit(Vec3::new(0.005, 0.005, 0.0)).expect("the lever");
-        assert_eq!((&*name, distance), ("lever", 0.7));
-        assert!(hit(Vec3::new(-0.001, 0.005, 0.0)).is_some(), "nearly");
-        assert!(hit(Vec3::new(-0.1, 0.0, 0.0)).is_none());
+        let hit =
+            |controls: &Controls, x: f32, y: f32| controls.hit(None, |_| true, Vec3::new(x, y, 0.0), Vec3::Z);
+        let lever = Some((0.7, Some(Name::from("lever"))));
+        assert_eq!(hit(&controls, 0.005, 0.005), lever);
+        assert_eq!(hit(&controls, -0.001, 0.005), lever, "nearly");
+        assert_eq!(hit(&controls, -0.1, 0.0), None);
         // it was moved away
         let pose = [Mat4::from_translation(Vec3::new(0.5, 0.0, 0.7))];
-        assert!(controls.hit(Some(&pose), |_| true, Vec3::splat(0.005) * Vec3::new(1.0, 1.0, 0.0), Vec3::Z).is_none());
-        assert!(controls.hit(None, |_| false, Vec3::new(0.005, 0.005, 0.0), Vec3::Z).is_none());
+        let from = Vec3::new(0.005, 0.005, 0.0);
+        assert!(controls.hit(Some(&pose), |_| true, from, Vec3::Z).is_none());
+        assert!(controls.hit(None, |_| false, from, Vec3::Z).is_none());
+
+        // a wall behind it changes nothing, one before it hides it
+        let wall = |z: f32| Part {
+            submodel: controls.parts[0].submodel,
+            control: None,
+            triangles: vec![[
+                Vec3::new(-9.0, -9.0, z),
+                Vec3::new(9.0, -9.0, z),
+                Vec3::new(0.0, 9.0, z),
+            ]],
+        };
+        let (behind, before) = (wall(0.1), wall(-0.2));
+        controls.parts.push(behind);
+        assert_eq!(hit(&controls, 0.005, 0.005), lever);
+        assert_eq!(hit(&controls, -0.001, 0.005), lever);
+        assert_eq!(hit(&controls, -0.1, 0.0).map(|hit| hit.1), Some(None));
+        controls.parts.push(before);
+        assert_eq!(hit(&controls, 0.005, 0.005).map(|hit| hit.1), Some(None));
     }
 }

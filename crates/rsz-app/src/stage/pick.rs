@@ -13,7 +13,7 @@ use crate::world::scene::{Scene, VehicleScene};
 /// Things farther away than this aren't told of, metres.
 const REACH: f64 = 120.0;
 /// Controls of a cab are named within this distance, metres.
-const ARM: f32 = 3.0;
+const ARM: f64 = 3.0;
 /// A track is meant when the ray meets the ground this near to it, metres.
 const TRACK: f64 = 1.6;
 /// Models larger than this are ground and buildings one looks past, metres.
@@ -62,9 +62,13 @@ impl Stage {
         inside: Option<rsz_core::VehicleId>,
     ) -> Option<Picked> {
         let way = way.try_normalize()?;
+        let vehicle = inside.and_then(|id| scene.vehicle(id));
+        let cab = vehicle.and_then(|vehicle| Some((vehicle, self.control_at(vehicle, eye, way)?)));
+        // through the windows one sees what is outside, through the desk one doesn't
+        let reach = cab.as_ref().map_or(REACH, |(_, (distance, _))| *distance);
         let mut best: Option<(f64, Thing)> = None;
         let mut offer = |distance: f64, thing: Thing| {
-            if distance <= REACH && best.as_ref().is_none_or(|(nearest, _)| distance < *nearest) {
+            if distance <= reach && best.as_ref().is_none_or(|(nearest, _)| distance < *nearest) {
                 best = Some((distance, thing));
             }
         };
@@ -76,9 +80,7 @@ impl Stage {
                 offer(distance, Thing::Vehicle(vehicle.id));
             }
         }
-        if let Some(vehicle) = inside.and_then(|id| scene.vehicle(id))
-            && let Some((distance, control)) = self.control_at(vehicle, eye, way)
-        {
+        if let Some((vehicle, (distance, Some(control)))) = cab.filter(|(_, (distance, _))| *distance < ARM) {
             offer(distance, Thing::Control(vehicle.id, control));
         }
         for person in &scene.people {
@@ -125,12 +127,12 @@ impl Stage {
         })
     }
 
-    /// The control in a cab of a vehicle which a ray from within meets first.
-    fn control_at(&self, vehicle: &VehicleScene, eye: DVec3, way: DVec3) -> Option<(f64, Name)> {
+    /// The control in a cab of a vehicle which a ray from within meets first, or no name for a wall or the desk.
+    fn control_at(&self, vehicle: &VehicleScene, eye: DVec3, way: DVec3) -> Option<(f64, Option<Name>)> {
         let pose = &vehicle.motion.pose;
         let origin = pose.to_local(eye).as_vec3();
         let own = (pose.rotation.inverse() * way).as_vec3();
-        let mut best: Option<(f32, Name)> = None;
+        let mut best: Option<(f32, Option<Name>)> = None;
         for (model, pose, states) in self.trains.cabs(vehicle) {
             let (Some(controls), Some(info)) = (self.cabs.get(&model), self.infos.get(&model)) else {
                 continue;
@@ -141,7 +143,6 @@ impl Stage {
                 state.and_then(|state| state.visible).unwrap_or(usual)
             };
             if let Some(hit) = controls.hit(pose, is_shown, origin, own)
-                && hit.0 < ARM
                 && best.as_ref().is_none_or(|(nearest, _)| hit.0 < *nearest)
             {
                 best = Some(hit);
