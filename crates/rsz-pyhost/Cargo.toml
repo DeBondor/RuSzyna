@@ -9,8 +9,16 @@ publish = false
 [lints]
 workspace = true
 
+[[test]]
+name = "native"
+# it starts itself in the sandbox, where only the first thread has the rights for the start
+harness = false
+
 [dependencies]
 rsz-vfs.workspace = true
+rsz-scenery.workspace = true
+rsz-vehicle-def.workspace = true
+rsz-protection.workspace = true
 serde.workspace = true
 postcard.workspace = true
 thiserror.workspace = true
@@ -26,6 +34,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_Security_Authorization",
     "Win32_Security_Isolation",
     "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
     "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
@@ -41,7 +50,6 @@ libc = "0.2.192"
 
 [dev-dependencies]
 rsz-text.workspace = true
-rsz-vehicle-def.workspace = true
 image.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The sandbox on Windows: a less privileged AppContainer without a single capability, in a job.
 //!
-//! - The AppContainer takes away files, registry, network (also that of this computer) and the objects of other processes. It
-//!   sees what is granted to its own identity, which is the folder of the interpreter ([`open_to_sandbox`]), and what
-//!   Windows grants to every process of this kind: the system's own libraries.
+//! - The AppContainer takes away files, registry, network (also that of this computer) and the objects of other processes. What
+//!   is left is granted to its identity, which is the folder of the interpreter ([`open_to_sandbox`]), or to every AppContainer: the
+//!   folders of Windows and of the programs.
+//! - A restricted token takes away the latter. As the process has to load the system's libraries first, its first thread has a second
+//!   token for that, which it lets go before it reads anything of a stranger ([`seal_for_good`]).
 //! - The job allows one process, so much memory, so much processor time, and ends the process with the game.
 //! - The policies of the process take away other processes, plug-ins of the system, code made while running and libraries from the
 //!   network.
@@ -39,6 +41,7 @@ use windows_sys::Win32::Security::{
     TokenIsAppContainer, TokenRestrictedSids, TokenUser, WinBuiltinAdministratorsSid,
 };
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
 use windows_sys::Win32::System::JobObjects::{
     CreateJobObjectW, IsProcessInJob, JOB_OBJECT_CPU_RATE_CONTROL_ENABLE, JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
     JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_JOB_MEMORY,
@@ -654,6 +657,7 @@ pub(crate) fn start(
     let thread = owned(made.hThread, "the thread of the process")?;
     // it hasn't run yet: only a process which is confined ever does
     process.confirm()?;
+    load_with_one_thread(&process.process)?;
     // SAFETY: the thread just made, and a token for it.
     let result = unsafe { SetThreadToken(&handle(&thread), handle(&tokens.starting)) };
     check(result, "the rights for the start")?;
@@ -667,6 +671,72 @@ pub(crate) fn start(
         pictures: memory,
         process,
     })
+}
+
+/// Tells the loader of a process which hasn't run yet to use its first thread only. Otherwise it loads libraries with several, and
+/// only the first has the rights for the start.
+///
+/// The number is in the parameters of the process, at a place which has been the same since Windows 10. Would it ever
+/// move, the process wouldn't start, which is told; it would never run with more rights.
+fn load_with_one_thread(process: &OwnedHandle) -> Result<(), SandboxError> {
+    type Query = unsafe extern "system" fn(HANDLE, u32, *mut c_void, u32, *mut u32) -> i32;
+    /// `PEB.ProcessParameters`
+    const PARAMETERS: usize = 0x20;
+    /// `RTL_USER_PROCESS_PARAMETERS.Length`
+    const LENGTH: usize = 0x4;
+    /// `RTL_USER_PROCESS_PARAMETERS.LoaderThreads`
+    const LOADER_THREADS: usize = 0x40c;
+    const STEP: &str = "keeping the loader of the process to one thread";
+
+    fn peek<T: Default>(process: &OwnedHandle, address: usize) -> Result<T, SandboxError> {
+        let mut value = T::default();
+        // SAFETY: reads the memory of the other process into a number, or fails.
+        let result = unsafe {
+            ReadProcessMemory(
+                handle(process),
+                std::ptr::without_provenance(address),
+                (&raw mut value).cast(),
+                size_of::<T>(),
+                null_mut(),
+            )
+        };
+        check(result, STEP)?;
+        Ok(value)
+    }
+
+    // SAFETY: a library every process has, and names ending with 0.
+    let function = unsafe {
+        GetProcAddress(GetModuleHandleW(wide("ntdll.dll").as_ptr()), c"NtQueryInformationProcess".as_ptr().cast())
+    };
+    let function = function.ok_or(SandboxError::Unsupported("this Windows doesn't tell of processes"))?;
+    // `PROCESS_BASIC_INFORMATION`, of which the second is the address of the PEB
+    let mut basic = [0_usize; 6];
+    // SAFETY: the function of that name has this type; a buffer of the size of the structure.
+    let status = unsafe {
+        let query = std::mem::transmute::<unsafe extern "system" fn() -> isize, Query>(function);
+        query(handle(process), 0, basic.as_mut_ptr().cast(), size_of_val(&basic) as u32, null_mut())
+    };
+    if status < 0 {
+        return Err(SandboxError::system(STEP, io::Error::other(format!("status {:#X}", status as u32))));
+    }
+    let parameters: usize = peek(process, basic[1] + PARAMETERS)?;
+    let length: u32 = peek(process, parameters + LENGTH)?;
+    let threads: u32 = peek(process, parameters + LOADER_THREADS)?;
+    if (length as usize) < LOADER_THREADS + 4 || threads > 64 {
+        return Err(SandboxError::Unsupported("this Windows starts processes in another way"));
+    }
+    let one = 1_u32;
+    // SAFETY: writes the number into the memory of the other process, or fails.
+    let result = unsafe {
+        WriteProcessMemory(
+            handle(process),
+            std::ptr::without_provenance(parameters + LOADER_THREADS),
+            (&raw const one).cast(),
+            size_of_val(&one),
+            null_mut(),
+        )
+    };
+    check(result, STEP)
 }
 
 fn token_is_confined(process: HANDLE) -> Result<(), SandboxError> {

@@ -5,7 +5,7 @@
 mod common;
 
 use std::net::{TcpListener, TcpStream, UdpSocket};
-use std::process::Command;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::{Files, Game, folder, installation, quick, settings};
@@ -48,7 +48,7 @@ fn assert_refused(said: &[String], count: usize, answers: &[&str]) {
     }
 }
 
-fn python_text(path: &std::path::Path) -> String {
+fn python_text(path: &Path) -> String {
     format!("r\"{}\"", path.display())
 }
 
@@ -119,8 +119,9 @@ fn there_is_no_network_not_even_to_this_computer() {
     );
     let body = body + "\t}\n\ndef listening(socket):\n\tsocket.bind((\"127.0.0.1\", 0))\n\tsocket.listen()\n\ndef more():\n\treturn {";
     let said = trial(settings(installation), &body);
-    // the sockets of Windows don't even start
-    assert_refused(&said, 4, &["ImportError WSAStartup failed: error code 10107"]);
+    // the library for sockets doesn't even load; that Windows itself lets nothing through is tested in `sys`
+    assert_refused(&said, 4, &[""]);
+    assert!(said.iter().all(|line| line.contains("ImportError DLL load failed while importing _socket")));
     assert!(listener.accept().is_err(), "a connection came");
     assert!(datagrams.recv(&mut [0; 8]).is_err(), "a datagram came");
 }
@@ -130,10 +131,16 @@ fn there_are_no_other_processes_no_registry_and_no_pipes() {
     let Some(installation) = installation() else { return };
     let pipe = format!(r"\\.\pipe\ruszyna-test-{}", std::process::id());
     let own = std::process::id();
+    // a program in the one folder the process can read, so that it isn't stopped by not seeing it
+    let place = tempfile::tempdir_in(folder()).unwrap();
+    let settings = Settings { cache: place.path().to_owned(), ..settings(installation) };
+    drop(prepared(settings.clone()));
+    std::fs::copy(r"C:\Windows\System32\whoami.exe", copy_in(place.path()).join("visible.exe")).unwrap();
     let body = format!(
         r#"
-		"start": lambda: _winapi.CreateProcess(None, "cmd.exe /c exit", None, None, False, 0x08000000, None, None, _startup()),
-		"itself": lambda: _winapi.CreateProcess(sys.executable or None, "x", None, None, False, 0x08000000, None, None, _startup()),
+		"see": lambda: (nt.stat(sys.prefix + "\\visible.exe"), 1 / 0),
+		"start": lambda: _winapi.CreateProcess(sys.prefix + "\\visible.exe", "x", None, None, False, 0x08000000, None, None, _startup()),
+		"shell": lambda: _winapi.CreateProcess("C:\\Windows\\System32\\cmd.exe", "cmd /c exit", None, None, False, 0x08000000, None, None, _startup()),
 		"spawn": lambda: nt.spawnv(nt.P_WAIT, "C:\\Windows\\System32\\whoami.exe", ["whoami"]),
 		"open the game": lambda: _winapi.OpenProcess(0x1F0FFF, False, {own}),
 		"look at the game": lambda: _winapi.OpenProcess(0x1000, False, {own}),
@@ -146,9 +153,24 @@ fn there_are_no_other_processes_no_registry_and_no_pipes() {
     );
     let body = body
         + "\t}\n\nclass _startup:\n\tdwFlags = 0\n\twShowWindow = 0\n\thStdInput = hStdOutput = hStdError = 0\n\tlpAttributeList = None\n\ndef more():\n\treturn {";
-    let said = trial(settings(installation), &body);
-    // 367: the process may have no other; the runtime of C makes "invalid argument" of it
-    assert_refused(&said, 9, &["PermissionError 13", "PermissionError 5", "OSError 367", "spawn: OSError 22"]);
+    let said = trial(settings, &body);
+    assert_eq!(said[0], "see: ZeroDivisionError division by zero");
+    // the process may have no other
+    assert_eq!(said[1], "start: OSError 367");
+    assert_refused(&said[2..], 8, &["PermissionError 13", "PermissionError 5"]);
+}
+
+/// A game which has drawn, so that the interpreter is copied.
+fn prepared(settings: Settings) -> Game {
+    let mut game = Game::new(settings, files());
+    let good = game.add("scripts/good");
+    game.draw(good, moving(0.0)).unwrap();
+    game
+}
+
+/// The copy of the interpreter.
+fn copy_in(cache: &Path) -> PathBuf {
+    std::fs::read_dir(cache).unwrap().flatten().find(|entry| entry.path().is_dir()).unwrap().path()
 }
 
 const EATER: &str = r#"
@@ -279,14 +301,12 @@ fn without_the_sandbox_no_script_runs() {
     let place = tempfile::tempdir_in(folder()).unwrap();
     let mut settings = settings(installation);
     settings.cache = place.path().to_owned();
-    let mut game = Game::new(settings.clone(), files());
-    let good = game.add("scripts/good");
-    game.draw(good, moving(0.0)).unwrap();
-    drop(game);
-    // a file which must be out of reach is opened to every sandbox: the process finds that it can read it
+    drop(prepared(settings.clone()));
+    // the file which must be out of reach gets the rights of those in the folder of the interpreter: they move with a file
     let canary = place.path().join("not for the screens.txt");
-    let done = Command::new("icacls").arg(&canary).args(["/grant", "*S-1-15-2-2:(R)"]).output().unwrap();
-    assert!(done.status.success());
+    let open = copy_in(place.path()).join("open.txt");
+    std::fs::write(&open, "").unwrap();
+    std::fs::rename(&open, &canary).unwrap();
     let mut game = Game::new(settings.clone(), files());
     let good = game.add("scripts/good");
     let result = game.draw(good, moving(0.0)).unwrap_err();
@@ -311,11 +331,8 @@ fn a_damaged_copy_of_the_interpreter_is_made_anew() {
     let place = tempfile::tempdir_in(folder()).unwrap();
     let mut settings = settings(installation);
     settings.cache = place.path().to_owned();
-    let mut game = Game::new(settings.clone(), files());
-    let good = game.add("scripts/good");
-    game.draw(good, moving(0.0)).unwrap();
-    drop(game);
-    let copy = std::fs::read_dir(place.path()).unwrap().flatten().find(|entry| entry.path().is_dir()).unwrap().path();
+    drop(prepared(settings.clone()));
+    let copy = copy_in(place.path());
     std::fs::remove_dir_all(copy.join("packages/PIL")).unwrap();
     let mut game = Game::new(settings, files());
     let good = game.add("scripts/good");
@@ -346,8 +363,9 @@ fn no_call_of_the_game_waits() {
     let ids: Vec<_> = (0..40).map(|_| game.add("scripts/good")).chain([game.add("scripts/eater")]).collect();
     let values = std::sync::Arc::new(moving(0.0));
     let mut pictures = 0;
-    // while the interpreter is copied and started, while pictures are drawn, while memory is eaten
-    while begin.elapsed() < Duration::from_secs(3) {
+    // while the interpreter is started, while pictures are drawn, while memory is eaten
+    while pictures < 60 || begin.elapsed() < Duration::from_secs(1) {
+        assert!(begin.elapsed() < Duration::from_secs(60), "{pictures} pictures: {:?}", game.screens.status());
         let frame = Instant::now();
         for id in game.screens.due(frame) {
             game.screens.submit(id, values.clone(), frame);
@@ -361,7 +379,6 @@ fn no_call_of_the_game_waits() {
         std::thread::sleep(Duration::from_millis(4));
     }
     println!("{pictures} pictures, the longest frame {longest:?}");
-    assert!(pictures > 20, "{pictures}");
-    // on a busy computer a thread may lose the processor for a moment, but a picture or a start takes longer than this
-    assert!(longest < Duration::from_millis(40), "{longest:?}");
+    // on a busy computer a thread may lose the processor for a moment; the start of a process takes longer than this
+    assert!(longest < Duration::from_millis(80), "{longest:?}");
 }

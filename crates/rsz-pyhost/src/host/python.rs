@@ -232,6 +232,8 @@ impl Python {
             (c"utf8_mode", 1),
             (c"user_site_directory", 0),
             (c"use_environment", 0),
+            // else it asks the system for random numbers, which a process with so few rights isn't given
+            (c"use_hash_seed", 1),
         ];
         for (name, value) in numbers {
             // SAFETY: a live configuration and a name ending with 0.
