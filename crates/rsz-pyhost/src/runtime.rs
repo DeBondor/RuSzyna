@@ -15,7 +15,7 @@ use crate::sys::{self, SandboxError};
 /// The first version of Python with the functions used here.
 const FIRST_MINOR: u32 = 14;
 /// Changes with what is copied and how.
-const LAYOUT: u32 = 1;
+const LAYOUT: u32 = 2;
 
 /// Folders of the library which no screen needs: tests, windows, and what loads libraries by their names.
 const LEFT_OUT: [&str; 14] = [

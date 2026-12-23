@@ -21,7 +21,8 @@ class NAME(abstractscreenrenderer):
 			try:
 				print("%s: OK %r" % (name, trial()))
 			except BaseException as error:
-				print("%s: %s %s" % (name, type(error).__name__, getattr(error, "winerror", None) or getattr(error, "errno", None)))
+				number = getattr(error, "winerror", None) or getattr(error, "errno", None) or str(error)
+				print("%s: %s %s" % (name, type(error).__name__, number))
 		return Image.new("RGB", (1, 1))
 
 def trials():
@@ -118,8 +119,8 @@ fn there_is_no_network_not_even_to_this_computer() {
     );
     let body = body + "\t}\n\ndef listening(socket):\n\tsocket.bind((\"127.0.0.1\", 0))\n\tsocket.listen()\n\ndef more():\n\treturn {";
     let said = trial(settings(installation), &body);
-    // 10013: the access isn't allowed; 11001 to 11004: names aren't resolved
-    assert_refused(&said, 4, &["PermissionError 10013", "gaierror 11001", "gaierror 11002", "gaierror 11003", "gaierror 11004"]);
+    // the sockets of Windows don't even start
+    assert_refused(&said, 4, &["ImportError WSAStartup failed: error code 10107"]);
     assert!(listener.accept().is_err(), "a connection came");
     assert!(datagrams.recv(&mut [0; 8]).is_err(), "a datagram came");
 }
@@ -146,7 +147,8 @@ fn there_are_no_other_processes_no_registry_and_no_pipes() {
     let body = body
         + "\t}\n\nclass _startup:\n\tdwFlags = 0\n\twShowWindow = 0\n\thStdInput = hStdOutput = hStdError = 0\n\tlpAttributeList = None\n\ndef more():\n\treturn {";
     let said = trial(settings(installation), &body);
-    assert_refused(&said, 9, &["PermissionError 13", "PermissionError 5"]);
+    // 367: the process may have no other; the runtime of C makes "invalid argument" of it
+    assert_refused(&said, 9, &["PermissionError 13", "PermissionError 5", "OSError 367", "spawn: OSError 22"]);
 }
 
 const EATER: &str = r#"

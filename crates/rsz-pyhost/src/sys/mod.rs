@@ -25,7 +25,7 @@ use other as platform;
 
 mod shared;
 
-pub(crate) use platform::{Process, inherit, open_to_sandbox, seal, start};
+pub(crate) use platform::{Process, inherit, open_to_sandbox, seal, seal_for_good, start};
 pub(crate) use shared::SharedMemory;
 
 /// Why there is no process without rights. Nothing is ever started with rights instead.

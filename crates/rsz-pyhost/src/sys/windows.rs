@@ -33,9 +33,10 @@ use windows_sys::Win32::Security::Authorization::{
 use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
 use windows_sys::Win32::Security::{
     ACL, CONTAINER_INHERIT_ACE, CreateRestrictedToken, CreateWellKnownSid, DACL_SECURITY_INFORMATION,
-    DISABLE_MAX_PRIVILEGE, FreeSid, GetTokenInformation, OBJECT_INHERIT_ACE, PSID, SECURITY_MAX_SID_SIZE,
-    SID_AND_ATTRIBUTES, TOKEN_ALL_ACCESS, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_QUERY,
-    TokenCapabilities, TokenIsAppContainer, WinBuiltinAdministratorsSid,
+    DISABLE_MAX_PRIVILEGE, DuplicateTokenEx, EqualSid, FreeSid, GetTokenInformation, OBJECT_INHERIT_ACE, PSID, RevertToSelf,
+    SECURITY_MAX_SID_SIZE, SID_AND_ATTRIBUTES, SecurityImpersonation, TOKEN_ALL_ACCESS, TOKEN_ASSIGN_PRIMARY,
+    TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_QUERY, TOKEN_USER, TokenCapabilities, TokenGroups, TokenImpersonation,
+    TokenIsAppContainer, TokenRestrictedSids, TokenUser, WinBuiltinAdministratorsSid,
 };
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::JobObjects::{
@@ -58,13 +59,14 @@ use windows_sys::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
 use windows_sys::Win32::System::SystemInformation::GetWindowsDirectoryW;
+use windows_sys::Win32::System::SystemServices::SE_GROUP_INTEGRITY;
 use windows_sys::Win32::System::Threading::{
     BELOW_NORMAL_PRIORITY_CLASS, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, DETACHED_PROCESS,
     DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetExitCodeProcess,
     InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken,
     PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
     PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST, PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY,
-    PROCESS_INFORMATION, ResumeThread, STARTUPINFOEXW,
+    PROCESS_INFORMATION, ResumeThread, STARTUPINFOEXW, SetThreadToken,
     UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
@@ -112,6 +114,24 @@ fn owned(handle: HANDLE, step: &'static str) -> Result<OwnedHandle, SandboxError
     Ok(unsafe { OwnedHandle::from_raw_handle(handle) })
 }
 
+/// A second identity, `S-1-5-80-…` as those of the services of Windows, of which the numbers are made of the name in the same way. The
+/// token of the process is restricted to it; the system doesn't take that of an AppContainer for this.
+static NAME_OF_ITS_OWN: [u32; 8] = [
+    u32::from_le_bytes([1, 6, 0, 0]),
+    u32::from_le_bytes([0, 0, 0, 5]),
+    80,
+    1657458157,
+    1102333018,
+    3274191973,
+    1850440594,
+    4026770349,
+];
+
+fn name_of_its_own() -> PSID {
+    // the system takes a pointer it could write to, and doesn't
+    NAME_OF_ITS_OWN.as_ptr().cast_mut().cast()
+}
+
 /// The identity of the sandbox.
 struct Identity(PSID);
 
@@ -127,13 +147,50 @@ impl Identity {
         Ok(Self(sid))
     }
 
-    /// The rights of the process: those of the player without the administrator and every privilege, put into the AppContainer,
-    /// which takes away nearly all of what is left.
+    /// The two tokens of the process, both in the AppContainer.
     ///
     /// The documented way (`CreateAppContainerProfile` and `SECURITY_CAPABILITIES`) leaves folders in the player's profile
     /// and entries in the registry behind. This one, which browsers have used since Windows 8, leaves nothing. Whether the
     /// result is what it should be is asked of the system afterwards, so a change of Windows can't go unnoticed.
-    fn token(&self) -> Result<OwnedHandle, SandboxError> {
+    fn tokens(&self) -> Result<Tokens, SandboxError> {
+        let mut own: HANDLE = null_mut();
+        let wanted = TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_QUERY;
+        // SAFETY: a handle which stands for this process, and a place for the result.
+        check(unsafe { OpenProcessToken(GetCurrentProcess(), wanted, &mut own) }, "the token of the game")?;
+        let own = owned(own, "the token of the game")?;
+
+        // At the start: what the player is granted, without the administrator. As the second token is a restricted one, this must be one too,
+        // or the thread may not use it; restricted to all that the player is, it is as good as before.
+        let user = token_information(&own, TokenUser)?;
+        let groups = token_information(&own, TokenGroups)?;
+        // SAFETY: the structures of the two classes, just written by the system, with as many groups as they say.
+        let everything: Vec<SID_AND_ATTRIBUTES> = unsafe {
+            let groups = &*groups.as_ptr().cast::<TOKEN_GROUPS>();
+            let list = std::slice::from_raw_parts(groups.Groups.as_ptr(), groups.GroupCount as usize);
+            let granted = list.iter().filter(|group| group.Attributes & SE_GROUP_INTEGRITY as u32 == 0);
+            [(*user.as_ptr().cast::<TOKEN_USER>()).User.Sid]
+                .into_iter()
+                .chain(granted.map(|group| group.Sid))
+                .map(|sid| SID_AND_ATTRIBUTES { Sid: sid, Attributes: 0 })
+                .collect()
+        };
+        let first = self.contained(&smaller(&own, &everything)?)?;
+        let mut starting: HANDLE = null_mut();
+        // SAFETY: a live token and a place for the result.
+        let result = unsafe {
+            DuplicateTokenEx(handle(&first), TOKEN_ALL_ACCESS, null(), SecurityImpersonation, TokenImpersonation, &mut starting)
+        };
+        check(result, "the token for the start")?;
+        let starting = owned(starting, "the token for the start")?;
+
+        // For the rest: what is granted to the player and by name to the sandbox, which is the folder of the interpreter.
+        let only = SID_AND_ATTRIBUTES { Sid: name_of_its_own(), Attributes: 0 };
+        let lasting = self.contained(&smaller(&own, &[only])?)?;
+        Ok(Tokens { starting, lasting })
+    }
+
+    /// Puts a token into the AppContainer, without a single capability.
+    fn contained(&self, token: &OwnedHandle) -> Result<OwnedHandle, SandboxError> {
         type CreateLowBoxToken = unsafe extern "system" fn(
             *mut HANDLE,
             HANDLE,
@@ -152,55 +209,68 @@ impl Identity {
         let function = function.ok_or(SandboxError::Unsupported("this Windows has no AppContainer"))?;
         // SAFETY: the function of that name has this type.
         let create = unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, CreateLowBoxToken>(function) };
-
-        let mut own: HANDLE = null_mut();
-        let wanted = TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_QUERY;
-        // SAFETY: a handle which stands for this process, and a place for the result.
-        check(unsafe { OpenProcessToken(GetCurrentProcess(), wanted, &mut own) }, "the token of the game")?;
-        let own = owned(own, "the token of the game")?;
-
-        let mut administrators = [0_u32; (SECURITY_MAX_SID_SIZE as usize).div_ceil(4)];
-        let mut size = size_of_val(&administrators) as u32;
-        // SAFETY: a buffer of the size given, as large as the largest identity.
-        let result = unsafe {
-            CreateWellKnownSid(
-                WinBuiltinAdministratorsSid,
-                null_mut(),
-                administrators.as_mut_ptr().cast(),
-                &mut size,
-            )
-        };
-        check(result, "the identity of the administrators")?;
-        let denied = SID_AND_ATTRIBUTES { Sid: administrators.as_mut_ptr().cast(), Attributes: 0 };
-        let mut smaller: HANDLE = null_mut();
-        // SAFETY: a live token, one identity, nothing else, and a place for the result.
-        let result = unsafe {
-            CreateRestrictedToken(
-                handle(&own),
-                DISABLE_MAX_PRIVILEGE,
-                1,
-                &denied,
-                0,
-                null(),
-                0,
-                null(),
-                &mut smaller,
-            )
-        };
-        check(result, "taking away the privileges")?;
-        let smaller = owned(smaller, "taking away the privileges")?;
-
-        let mut token: HANDLE = null_mut();
+        let mut contained: HANDLE = null_mut();
         // SAFETY: as declared above; no capabilities and no handles.
         let status = unsafe {
-            create(&mut token, handle(&smaller), TOKEN_ALL_ACCESS, null(), self.0, 0, null(), 0, null())
+            create(&mut contained, handle(token), TOKEN_ALL_ACCESS, null(), self.0, 0, null(), 0, null())
         };
         if status < 0 {
             let error = io::Error::other(format!("status {:#X}", status as u32));
             return Err(SandboxError::system("the token of the AppContainer", error));
         }
-        owned(token, "the token of the AppContainer")
+        owned(contained, "the token of the AppContainer")
     }
+}
+
+/// What the process may do.
+struct Tokens {
+    /// Used by its first thread while the interpreter and the system's libraries are loaded, before any script.
+    starting: OwnedHandle,
+    /// That of the process.
+    lasting: OwnedHandle,
+}
+
+/// What the system says of a token.
+fn token_information(token: &OwnedHandle, class: i32) -> Result<Vec<u64>, SandboxError> {
+    let mut size = 0;
+    // SAFETY: asks for the size only, which is told as an error.
+    unsafe { GetTokenInformation(handle(token), class, null_mut(), 0, &mut size) };
+    let mut buffer = vec![0_u64; (size as usize).div_ceil(8).max(8)];
+    let size = size_of_val(buffer.as_slice()) as u32;
+    // SAFETY: a buffer of the size given, aligned as the structures want it.
+    let result =
+        unsafe { GetTokenInformation(handle(token), class, buffer.as_mut_ptr().cast(), size, &mut { 0 }) };
+    check(result, "asking what a token is")?;
+    Ok(buffer)
+}
+
+/// A token without the administrator and every privilege, for which only counts what is granted to one of `only`, too.
+fn smaller(token: &OwnedHandle, only: &[SID_AND_ATTRIBUTES]) -> Result<OwnedHandle, SandboxError> {
+    let mut administrators = [0_u32; (SECURITY_MAX_SID_SIZE as usize).div_ceil(4)];
+    let mut size = size_of_val(&administrators) as u32;
+    // SAFETY: a buffer of the size given, as large as the largest identity.
+    let result = unsafe {
+        CreateWellKnownSid(WinBuiltinAdministratorsSid, null_mut(), administrators.as_mut_ptr().cast(), &mut size)
+    };
+    check(result, "the identity of the administrators")?;
+    let denied = SID_AND_ATTRIBUTES { Sid: administrators.as_mut_ptr().cast(), Attributes: 0 };
+    let mut smaller: HANDLE = null_mut();
+    // SAFETY: a live token, lists of the lengths given, and a place for the result.
+    let result = unsafe {
+        CreateRestrictedToken(
+            handle(token),
+            DISABLE_MAX_PRIVILEGE,
+            1,
+            &denied,
+            0,
+            null(),
+            only.len() as u32,
+            only.as_ptr(),
+            &mut smaller,
+        )
+    };
+    check(result, "taking away the privileges")?;
+    owned(smaller, "taking away the privileges")
 }
 
 impl Drop for Identity {
@@ -236,20 +306,22 @@ pub(crate) fn open_to_sandbox(folder: &Path) -> Result<(), SandboxError> {
             io::Error::from_raw_os_error(error as i32),
         ));
     }
-    let entry = EXPLICIT_ACCESS_W {
+    let entry = |sid: PSID| EXPLICIT_ACCESS_W {
         grfAccessPermissions: GENERIC_READ | GENERIC_EXECUTE,
         grfAccessMode: GRANT_ACCESS,
         grfInheritance: CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE,
         Trustee: TRUSTEE_W {
             TrusteeForm: TRUSTEE_IS_SID,
             TrusteeType: TRUSTEE_IS_WELL_KNOWN_GROUP,
-            ptstrName: identity.0.cast(),
+            ptstrName: sid.cast(),
             ..TRUSTEE_W::default()
         },
     };
+    // both are asked for: that of the AppContainer, and the one the token is restricted to
+    let entries = [entry(identity.0), entry(name_of_its_own())];
     let mut new: *mut ACL = null_mut();
-    // SAFETY: one entry, the list just read, a place for the result.
-    let mut error = unsafe { SetEntriesInAclW(1, &entry, old, &mut new) };
+    // SAFETY: two entries, the list just read, a place for the result.
+    let mut error = unsafe { SetEntriesInAclW(entries.len() as u32, entries.as_ptr(), old, &mut new) };
     if error == 0 {
         // SAFETY: a name ending with 0 and the list just made.
         error = unsafe {
@@ -511,7 +583,7 @@ pub(crate) fn start(
     let_inherit(&their_output)?;
     let_inherit(&section)?;
 
-    let token = identity.token()?;
+    let tokens = identity.tokens()?;
     let handles = [handle(&their_input), handle(&their_output), handle(&section)];
     let jobs = [handle(&job)];
     let mitigations = MITIGATIONS;
@@ -564,7 +636,7 @@ pub(crate) fn start(
     // a startup structure with its attributes.
     let result = unsafe {
         CreateProcessAsUserW(
-            handle(&token),
+            handle(&tokens.lasting),
             wide(program).as_ptr(),
             line.as_mut_ptr(),
             null(),
@@ -582,6 +654,9 @@ pub(crate) fn start(
     let thread = owned(made.hThread, "the thread of the process")?;
     // it hasn't run yet: only a process which is confined ever does
     process.confirm()?;
+    // SAFETY: the thread just made, and a token for it.
+    let result = unsafe { SetThreadToken(&handle(&thread), handle(&tokens.starting)) };
+    check(result, "the rights for the start")?;
     // SAFETY: the thread just made.
     if unsafe { ResumeThread(handle(&thread)) } == u32::MAX {
         return Err(SandboxError::last("letting the process run"));
@@ -599,32 +674,24 @@ fn token_is_confined(process: HANDLE) -> Result<(), SandboxError> {
     // SAFETY: a live process and a place for the result.
     check(unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }, "the token of the process")?;
     let token = owned(token, "the token of the process")?;
-    let mut contained = 0_u32;
-    let mut size = 0;
-    // SAFETY: a number of 4 bytes, as this class gives.
-    let result = unsafe {
-        GetTokenInformation(handle(&token), TokenIsAppContainer, (&raw mut contained).cast(), 4, &mut size)
-    };
-    check(result, "asking whether the process is in an AppContainer")?;
-    if contained == 0 {
+    // a number of 4 bytes, with zeros behind it
+    if token_information(&token, TokenIsAppContainer)?.first() == Some(&0) {
         return Err(SandboxError::Leaky("it isn't in an AppContainer".to_owned()));
     }
-    let mut groups = [0_u64; 256];
-    // SAFETY: a buffer aligned to 8 of the size given.
-    let result = unsafe {
-        GetTokenInformation(
-            handle(&token),
-            TokenCapabilities,
-            groups.as_mut_ptr().cast(),
-            size_of_val(&groups) as u32,
-            &mut size,
-        )
-    };
-    check(result, "asking for the capabilities of the process")?;
-    // SAFETY: the system has just written this structure there.
-    let count = unsafe { (*groups.as_ptr().cast::<TOKEN_GROUPS>()).GroupCount };
+    let capabilities = token_information(&token, TokenCapabilities)?;
+    // SAFETY: the structure of this class, just written by the system.
+    let count = unsafe { (*capabilities.as_ptr().cast::<TOKEN_GROUPS>()).GroupCount };
     if count != 0 {
         return Err(SandboxError::Leaky(format!("it has {count} capabilities")));
+    }
+    let only = token_information(&token, TokenRestrictedSids)?;
+    // SAFETY: the structure of this class, just written by the system; the first group is only looked at when there is one.
+    let is_narrow = unsafe {
+        let only = &*only.as_ptr().cast::<TOKEN_GROUPS>();
+        only.GroupCount == 1 && EqualSid(only.Groups[0].Sid, name_of_its_own()) != 0
+    };
+    if !is_narrow {
+        return Err(SandboxError::Leaky("more is granted to it than its own folder".to_owned()));
     }
     Ok(())
 }
@@ -760,8 +827,8 @@ fn without_manifests() {
     }
 }
 
-/// In the process, before anything of a stranger is read: makes sure that it is confined.
-pub(crate) fn seal(canary: Canary, _runtime: &Path) -> Result<(), SandboxError> {
+/// In the process, before the interpreter is loaded: makes sure that it is confined.
+pub(crate) fn seal(_runtime: &Path) -> Result<(), SandboxError> {
     // SAFETY: a handle which stands for this process.
     let process = unsafe { GetCurrentProcess() };
     token_is_confined(process)?;
@@ -780,12 +847,25 @@ pub(crate) fn seal(canary: Canary, _runtime: &Path) -> Result<(), SandboxError> 
     if limits.BasicLimitInformation.ActiveProcessLimit != 1 || limits.ProcessMemoryLimit == 0 {
         return Err(SandboxError::Leaky("the job has no limits".to_owned()));
     }
-    match File::open(canary) {
-        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
-            without_manifests();
-            Ok(())
+    without_manifests();
+    Ok(())
+}
+
+/// In the process, when the interpreter and all the libraries of the system it needs are loaded, and before anything of a stranger is
+/// read: lets go of the rights for the start, and makes sure that they are gone.
+pub(crate) fn seal_for_good(canary: Canary) -> Result<(), SandboxError> {
+    // SAFETY: takes nothing. The rights of this thread are then those of the process, for ever: it can open no other token.
+    check(unsafe { RevertToSelf() }, "letting go of the rights for the start")?;
+    let of_the_system = std::env::var_os("SystemRoot").map(|folder| Path::new(&folder).join("System32\\kernel32.dll"));
+    let of_the_system = of_the_system.ok_or_else(|| SandboxError::Leaky("it doesn't know the system".to_owned()))?;
+    for file in [canary, &of_the_system] {
+        match File::open(file) {
+            Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {}
+            Err(error) => return Err(SandboxError::system("trying a file it must not read", error)),
+            Ok(_) => {
+                return Err(SandboxError::Leaky(format!("it can read a file which it must not: {}", file.display())));
+            }
         }
-        Err(error) => Err(SandboxError::system("trying a file it must not read", error)),
-        Ok(_) => Err(SandboxError::Leaky("it can read a file which it must not".to_owned())),
     }
+    Ok(())
 }

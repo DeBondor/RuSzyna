@@ -277,9 +277,12 @@ pub fn run() -> i32 {
     let mut confined = false;
     let host = place(&mut arguments).ok_or_else(|| "it wasn't told where the interpreter is".to_owned()).and_then(
         |place| {
-            sys::seal(&place.canary, &place.home).map_err(|error| error.to_string())?;
+            sys::seal(&place.home).map_err(|error| error.to_string())?;
             confined = true;
-            Host::start(game, &place)
+            let host = Host::start(game, &place)?;
+            confined = false;
+            sys::seal_for_good(&place.canary).map_err(|error| error.to_string())?;
+            Ok(host)
         },
     );
     match host {
