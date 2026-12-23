@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 rsz-core.workspace = true
+# the weather is told as what it is there: its setup, its commands and its state
+rsz-weather.workspace = true
 serde.workspace = true
 postcard.workspace = true
 thiserror.workspace = true
@@ -19,8 +21,14 @@ iroh.workspace = true
 blake3.workspace = true
 tracing.workspace = true
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
+# iroh has both already: the addresses of this computer, and deflate in safe Rust
+netwatch = "0.20.3"
+miniz_oxide = "0.9.1"
 
 [dev-dependencies]
 proptest.workspace = true
+# real voices and real animals go through the tests; nothing of them opens a device
+rsz-audio.workspace = true
+rsz-wildlife.workspace = true
 # a small directory for the codes, on this computer
 tokio = { workspace = true, features = ["io-util"] }
