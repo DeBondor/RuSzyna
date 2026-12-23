@@ -8,6 +8,7 @@
 pub mod camera;
 pub mod content;
 pub mod game;
+pub mod live;
 pub mod loader;
 pub mod pace;
 pub mod play;

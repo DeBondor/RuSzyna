@@ -54,6 +54,8 @@ pub enum Ask {
     Weather(rsz_weather::Command),
     /// How fast the time goes.
     Speed(f64),
+    /// The weather there is now may be asked for, or not any more.
+    Live(bool),
     /// The loading is to stop.
     StopLoading,
 }

@@ -105,6 +105,20 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             play.look_from(camera.0);
         }
         settle(&mut game, &target);
+        if let Some(play) = game.play() {
+            let weather = &play.scene().weather;
+            println!(
+                "  {:.2} h, clouds {:.2}, rain {:.2}, snow {:.2} and {:.2} m, wet {:.2}, {:.0} degrees, sight {:.0} m",
+                weather.seconds / 3600.0,
+                weather.overcast,
+                weather.rain,
+                weather.snow,
+                weather.snow_depth,
+                weather.wetness,
+                weather.temperature,
+                weather.visibility
+            );
+        }
         let mut times = Vec::new();
         for _ in 0..frames {
             let start = Instant::now();

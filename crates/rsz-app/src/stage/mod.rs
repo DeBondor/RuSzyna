@@ -13,6 +13,7 @@ pub mod objects;
 pub mod people;
 pub mod pick;
 pub mod sky;
+mod squares;
 pub mod trains;
 
 use std::collections::{HashMap, HashSet};
@@ -32,7 +33,7 @@ use rsz_walk::VehicleWalk;
 
 use crate::content::Content;
 use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
-use crate::content::ground::{Square, square_of};
+use crate::content::ground::Square;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::{LoadedModel, ModelInfo, Purpose, load, prepare};
 use crate::content::vehicle::VehicleKind;
@@ -111,7 +112,14 @@ enum Answer {
     Blades(TrackId, u32, Option<(PreparedModel, DVec3)>),
     Skins(Vec<(SkinKey, [Option<Arc<MaterialSpec>>; 4])>),
     Walk(WalkPiece),
-    Form(Arc<VehicleKind>, Arc<VehicleWalk>),
+    Form(u64, Arc<VehicleWalk>),
+}
+
+/// The form people walk in of vehicles made of the same files, whatever their skins and loads.
+enum Form {
+    /// On its way, for these kinds.
+    Asked(Vec<Arc<VehicleKind>>),
+    There(Arc<VehicleWalk>),
 }
 
 /// A square of something, on its way or there.
@@ -158,7 +166,9 @@ pub struct Stage {
     track_state: Option<Arc<rsz_track::State>>,
     switches: HashMap<TrackId, Switch>,
     walk: HashMap<footing::Cell, Option<Arc<Footing>>>,
-    forms: HashMap<usize, bool>,
+    forms: HashMap<u64, Form>,
+    /// The kinds which have their form, or wait for it.
+    formed: HashSet<usize>,
     form_cache: Option<UserDir>,
     orders: Vec<Order>,
     instances: Vec<Instance>,
@@ -215,6 +225,7 @@ impl Stage {
             switches: HashMap::new(),
             walk: HashMap::new(),
             forms: HashMap::new(),
+            formed: HashSet::new(),
             form_cache,
             orders: Vec::new(),
             instances: Vec::new(),
@@ -521,237 +532,12 @@ impl Stage {
                         .push(Order::Ground(footing::chunk_id(piece.cell), piece.chunk));
                 }
             }
-            Answer::Form(kind, form) => {
-                self.forms.insert(Arc::as_ptr(&kind) as usize, true);
-                self.orders.push(Order::Form(kind, form));
-            }
-        }
-    }
-
-    fn keep_ground(&mut self, renderer: &mut Renderer, eye: DVec3) {
-        let away = |square: Square| {
-            let side = rsz_scenery::CELL;
-            distance_to(
-                (f64::from(square.0) * side, f64::from(square.1) * side),
-                side,
-                eye,
-            )
-        };
-        let far = self.reach.ground * SLACK;
-        self.ground.retain(|square, kept| {
-            let stays = away(*square) < far;
-            if !stays && let Kept::There(ground) = kept {
-                for (.., section) in &ground.parts {
-                    section
-                        .iter()
-                        .for_each(|section| renderer.scenery.remove(*section));
+            Answer::Form(key, form) => {
+                if let Some(Form::Asked(kinds)) = self.forms.insert(key, Form::There(Arc::clone(&form))) {
+                    let orders = kinds.into_iter().map(|kind| Order::Form(kind, Arc::clone(&form)));
+                    self.orders.extend(orders);
                 }
             }
-            stays || matches!(kept, Kept::Asked)
-        });
-        let wanted: Vec<(Square, f64)> = self
-            .ground_squares
-            .iter()
-            .map(|square| (*square, away(*square)))
-            .filter(|(square, away)| *away < self.reach.ground && !self.ground.contains_key(square))
-            .collect();
-        for (square, away) in wanted {
-            self.ground.insert(square, Kept::Asked);
-            self.ask_ground(square, away as f32);
-        }
-        // what is only seen from some distances comes and goes with the camera
-        let gpu = renderer.gpu.clone();
-        for (square, kept) in &mut self.ground {
-            if let Kept::There(ground) = kept {
-                show_ranges(&gpu, renderer, ground, away(*square));
-            }
-        }
-    }
-
-    fn take_ground(&mut self, renderer: &mut Renderer, square: Square, parts: Vec<GroundPart>) {
-        let mut ground = GroundSquare { parts: Vec::new() };
-        let old = self.ground.remove(&square);
-        for (number, part) in parts.into_iter().enumerate() {
-            let id = renderer
-                .resources
-                .model(&format!("ground/{}/{}/{number}", square.0, square.1));
-            self.sources.insert(id, Source::Ground(square));
-            renderer.resources.supply_model(id, part.model);
-            // one which was only thrown out of the card's memory still stands in the scenery
-            let section = match &old {
-                Some(Kept::There(old)) => old.parts.get(number).and_then(|part| part.4),
-                _ => None,
-            };
-            ground
-                .parts
-                .push((id, part.origin, part.nearest, part.farthest, section));
-        }
-        let side = rsz_scenery::CELL;
-        let corner = (f64::from(square.0) * side, f64::from(square.1) * side);
-        let eye = self.looked_from.unwrap_or_default();
-        let gpu = renderer.gpu.clone();
-        show_ranges(&gpu, renderer, &mut ground, distance_to(corner, side, eye));
-        self.ground.insert(square, Kept::There(ground));
-    }
-
-    fn keep_tracks(&mut self, renderer: &mut Renderer, eye: DVec3) {
-        let far = self.reach.tracks * SLACK;
-        self.tracks.retain(|cell, kept| {
-            let stays = cell_distance(*cell, eye) < far;
-            if !stays && let Kept::There(tracks) = kept {
-                for section in [tracks.bed, tracks.steel_section].into_iter().flatten() {
-                    renderer.scenery.remove(section);
-                }
-            }
-            stays || matches!(kept, Kept::Asked)
-        });
-        let cells: HashSet<Cell> = self
-            .lines
-            .tracks
-            .keys()
-            .chain(self.lines.wires.keys())
-            .copied()
-            .collect();
-        for cell in cells {
-            let away = cell_distance(cell, eye);
-            if away < self.reach.tracks && !self.tracks.contains_key(&cell) {
-                self.tracks.insert(cell, Kept::Asked);
-                self.ask_tracks(cell, away as f32);
-            }
-        }
-        let gpu = renderer.gpu.clone();
-        for (cell, kept) in &mut self.tracks {
-            if let Kept::There(tracks) = kept {
-                show_steel(&gpu, renderer, tracks, cell_distance(*cell, eye));
-            }
-        }
-    }
-
-    fn take_tracks(&mut self, renderer: &mut Renderer, cell: Cell, part: TrackPart) {
-        let (gpu, name) = (renderer.gpu.clone(), format!("tracks/{}/{}", cell.0, cell.1));
-        let old = match self.tracks.remove(&cell) {
-            Some(Kept::There(old)) => Some(old),
-            _ => None,
-        };
-        let bed = renderer.resources.model(&format!("{name}/bed"));
-        let steel = renderer.resources.model(&format!("{name}/steel"));
-        let mut instances = Vec::new();
-        if part.bed.triangles() > 0 {
-            self.sources.insert(bed, Source::Tracks(cell));
-            renderer.resources.supply_model(bed, part.bed);
-            instances.push(land::placed(bed, part.origin, false));
-        }
-        for (model, skin, places) in part.sleepers {
-            let Some((id, skins)) = self.sleeper(renderer, &model, skin.as_deref()) else {
-                continue;
-            };
-            instances.extend(places.into_iter().map(|transform| Instance {
-                skins,
-                ..Instance::new(0, id, transform)
-            }));
-        }
-        let has_steel = part.steel.triangles() > 0;
-        if has_steel {
-            self.sources.insert(steel, Source::Tracks(cell));
-            renderer.resources.supply_model(steel, part.steel);
-        }
-        let mut tracks = TrackCell {
-            bed: match old {
-                Some(TrackCell {
-                    bed: Some(section), ..
-                }) => Some(section),
-                _ => Some(renderer.scenery.add(&gpu, instances, &part.wires)),
-            },
-            steel: has_steel.then_some((steel, part.origin)),
-            steel_section: old.and_then(|old| old.steel_section),
-        };
-        let eye = self.looked_from.unwrap_or_default();
-        show_steel(&gpu, renderer, &mut tracks, cell_distance(cell, eye));
-        self.tracks.insert(cell, Kept::There(tracks));
-    }
-
-    fn sleeper(
-        &mut self,
-        renderer: &mut Renderer,
-        model: &str,
-        skin: Option<&str>,
-    ) -> Option<(ModelId, [Option<MaterialId>; 4])> {
-        let path: Arc<str> = crate::content::models::model_file(&self.content.files, model)?.into();
-        let folder: Arc<str> = crate::content::models::material_folder(model).into();
-        let id = renderer.resources.model(&path);
-        self.sources
-            .entry(id)
-            .or_insert_with(|| Source::Scenery(path, Arc::clone(&folder)));
-        let specs = skin.map(|skin| self.content.materials.skins(&folder, skin));
-        let skins = specs.map_or([None; 4], |specs| {
-            self.book.skins(&mut renderer.resources, &specs)
-        });
-        Some((id, skins))
-    }
-
-    /// Takes over the state of the switches, and keeps the blades of those nearby.
-    fn follow_tracks(&mut self, scene: &Scene, eye: DVec3) {
-        let same = match (&self.track_state, &scene.tracks) {
-            (None, None) => true,
-            (Some(old), Some(new)) => Arc::ptr_eq(old, new),
-            _ => false,
-        };
-        let mut moved: HashSet<TrackId> = HashSet::new();
-        if !same {
-            let before = self.track_state.take();
-            if let Some(state) = &scene.tracks {
-                Arc::make_mut(&mut self.network).restore(state);
-                moved.extend(state.tracks.keys());
-            } else {
-                self.network = Arc::new(self.content.network.clone());
-            }
-            moved.extend(before.iter().flat_map(|state| state.tracks.keys()));
-            self.track_state.clone_from(&scene.tracks);
-        }
-        let near: Vec<TrackId> = self
-            .network
-            .near(eye, BLADES)
-            .into_iter()
-            .filter(|id| {
-                let track = self.network.track(*id);
-                track
-                    .is_some_and(|track| track.kind == rsz_scenery::TrackKind::Switch && track.look.is_some())
-            })
-            .collect();
-        self.switches.retain(|id, _| near.contains(id));
-        for id in near {
-            let version = match self.switches.get_mut(&id) {
-                Some(switch) if !moved.contains(&id) => {
-                    let _ = switch;
-                    continue;
-                }
-                Some(switch) => {
-                    switch.version += 1;
-                    switch.version
-                }
-                None => {
-                    let new = Switch {
-                        version: 0,
-                        model: None,
-                        place: DVec3::ZERO,
-                    };
-                    self.switches.insert(id, new);
-                    0
-                }
-            };
-            self.ask_blades(id, version, 0.0);
-        }
-    }
-
-    fn add_switches(&mut self, eye: DVec3) {
-        for (id, switch) in &self.switches {
-            let Some(model) = switch.model.filter(|_| switch.place.distance(eye) < BLADES * 2.0) else {
-                continue;
-            };
-            self.instances.push(Instance {
-                id: ids::SWITCH | u64::from(id.0),
-                ..land::placed(model, switch.place, true)
-            });
         }
     }
 
@@ -793,13 +579,24 @@ impl Stage {
         for vehicle in &scene.vehicles {
             let near = vehicle.motion.pose.position.distance(feet);
             let address = Arc::as_ptr(&vehicle.kind) as usize;
-            if (near < FORM_NEAR || riding == Some(vehicle.id)) && !self.forms.contains_key(&address) {
-                self.forms.insert(address, false);
-                let (content, kind) = (Arc::clone(&self.content), Arc::clone(&vehicle.kind));
+            if (near < FORM_NEAR || riding == Some(vehicle.id)) && self.formed.insert(address) {
+                self.ask_form(&vehicle.kind, near as f32);
+            }
+        }
+    }
+
+    fn ask_form(&mut self, kind: &Arc<VehicleKind>, near: f32) {
+        let key = trains::form_key(kind);
+        match self.forms.get_mut(&key) {
+            Some(Form::There(form)) => self.orders.push(Order::Form(Arc::clone(kind), Arc::clone(form))),
+            Some(Form::Asked(kinds)) => kinds.push(Arc::clone(kind)),
+            None => {
+                self.forms.insert(key, Form::Asked(vec![Arc::clone(kind)]));
+                let (content, kind) = (Arc::clone(&self.content), Arc::clone(kind));
                 let cache = self.form_cache.clone();
-                self.jobs.give(near as f32 - 900.0, move || {
+                self.jobs.give(near - 900.0, move || {
                     let form = trains::form(&content, &kind, cache.as_ref());
-                    Some(Answer::Form(kind, Arc::new(form)))
+                    Some(Answer::Form(key, Arc::new(form)))
                 });
             }
         }
@@ -807,7 +604,7 @@ impl Stage {
 
     /// Whether everything to stand on around the player is there, with the vehicles beside them.
     pub fn is_ready_to_walk(&self) -> bool {
-        self.walk.values().all(Option::is_some) && self.forms.values().all(|there| *there)
+        self.walk.values().all(Option::is_some) && self.forms.values().all(|form| matches!(form, Form::There(_)))
     }
 }
 
@@ -820,60 +617,15 @@ pub(crate) mod ids {
     pub const SWITCH: u64 = 1 << 44;
 }
 
-fn show_ranges(gpu: &Gpu, renderer: &mut Renderer, ground: &mut GroundSquare, away: f64) {
-    for (id, origin, nearest, farthest, section) in &mut ground.parts {
-        // the farthest corner of the square decides whether it is all too near
-        let across = rsz_scenery::CELL * std::f64::consts::SQRT_2;
-        let seen =
-            away <= f64::from(*farthest) && (*nearest <= 0.0 || away + across * 0.5 > f64::from(*nearest));
-        match (seen, *section) {
-            (true, None) => {
-                *section = Some(
-                    renderer
-                        .scenery
-                        .add(gpu, vec![land::placed(*id, *origin, false)], &[]),
-                );
-            }
-            (false, Some(old)) => {
-                renderer.scenery.remove(old);
-                *section = None;
-            }
-            _ => {}
-        }
-    }
-}
-
-fn show_steel(gpu: &Gpu, renderer: &mut Renderer, tracks: &mut TrackCell, away: f64) {
-    let seen = away
-        < if tracks.steel_section.is_some() {
-            land::STEEL * SLACK
-        } else {
-            land::STEEL
-        };
-    match (seen, tracks.steel, tracks.steel_section) {
-        (true, Some((id, origin)), None) => {
-            tracks.steel_section = Some(
-                renderer
-                    .scenery
-                    .add(gpu, vec![land::placed(id, origin, true)], &[]),
-            );
-        }
-        (false, _, Some(old)) => {
-            renderer.scenery.remove(old);
-            tracks.steel_section = None;
-        }
-        _ => {}
-    }
-}
-
 fn read_texture(
     content: &Content,
     name: &str,
     colour: rsz_texture::ColorSpace,
     compressed: bool,
 ) -> Option<PreparedTexture> {
-    let path = rsz_texture::TextureName::parse(name).map_or(name.to_owned(), |name| name.path.to_owned());
-    let file = content.files.find(&path)?;
+    // the letters after a colon only say how it repeats
+    let path = name.rsplit_once(':').map_or(name, |(path, _)| path);
+    let file = content.files.find(path)?;
     let options = rsz_texture::Options {
         color: colour,
         ..rsz_texture::Options::default()

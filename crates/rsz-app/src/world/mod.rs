@@ -19,6 +19,7 @@ pub mod standing;
 pub mod still;
 pub mod thread;
 pub mod walking;
+pub mod weather;
 
 use std::sync::Arc;
 

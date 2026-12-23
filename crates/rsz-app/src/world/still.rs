@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rsz_core::VehicleId;
-use rsz_core::glam::{DVec2, DVec3, Vec3};
+use rsz_core::glam::{DVec3, Vec3};
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
 use rsz_scenery::TrackKind;
@@ -14,14 +14,14 @@ use rsz_track::Network;
 use rsz_vehicle_def::fiz::DoorKind;
 use rsz_walk::vehicle::{OpeningKind, Side};
 use rsz_walk::{VehicleMotion, VehicleWalk};
-use rsz_weather::Stations;
 
 use crate::content::footing::{self, Cell, Footing, ModelGrid, cell_of};
 use crate::content::vehicle::VehicleKind;
 use crate::content::{Content, Watch};
 use crate::text::{plain, say, say_with};
-use crate::world::scene::{Looked, PartState, Scene, SceneLamp, VehicleModel, VehicleScene, WeatherScene};
+use crate::world::scene::{Looked, PartState, Scene, SceneLamp, VehicleModel, VehicleScene};
 use crate::world::standing::{Standing, place_all};
+use crate::world::weather::{begin_weather, weather_scene};
 use crate::world::{Act, Made, Me, News, Start, Thing, World, WorldMaker};
 
 /// Seconds a door takes to open or to close.
@@ -30,8 +30,6 @@ const DOOR_TIME: f32 = 1.6;
 const WING_REACH: f64 = 1.6;
 /// Platforms are looked for beside trains this near to where the player begins, metres.
 const PLATFORM_LOOK: f64 = 400.0;
-/// Snow of this depth covers everything, metres.
-const COVERED: f32 = 0.04;
 
 /// A wing of a door on the model.
 #[derive(Clone, Debug)]
@@ -107,10 +105,7 @@ impl StillWorld {
         let mut network = content.network.clone();
         let vehicles = place_all(content, &mut network);
         watch.at(crate::content::Stage::World, 0.7);
-        let (weather, faults) = rsz_weather::World::new(&content.weather, Stations::builtin());
-        for fault in faults {
-            tracing::warn!("the weather of the scenery: {fault:?}");
-        }
+        let weather = begin_weather(&content.weather);
         let camera = content.cameras().into_values().next();
         let first = vehicles.iter().find(|standing| standing.driver.is_some());
         let around = camera
@@ -597,37 +592,4 @@ impl World for StillWorld {
     fn take_news(&mut self) -> Vec<News> {
         std::mem::take(&mut self.news)
     }
-}
-
-/// What is drawn and heard of a weather. `cuts` counts the times the clock jumped.
-pub fn weather_scene(weather: &rsz_weather::World, cuts: u32) -> WeatherScene {
-    let view = weather.view();
-    let clock = weather.clock();
-    let conditions = view.conditions;
-    let observer = weather.observer();
-    let snowing = view.falling.is_snow();
-    let fog = conditions.groundfog_thickness > 0.0;
-    WeatherScene {
-        date: clock.date(),
-        seconds: clock.seconds(),
-        zone: clock.zone(),
-        season: clock.season(),
-        place: DVec2::new(observer.longitude, observer.latitude),
-        overcast: weather.overcast(),
-        temperature: view.temperature,
-        visibility: conditions.visibility,
-        ground_fog: fog.then_some((conditions.groundfog_thickness, conditions.groundfog_visibility)),
-        ground: view.ground,
-        rain: if snowing { 0.0 } else { view.intensity },
-        snow: if snowing { view.intensity } else { 0.0 },
-        wetness: view.surfaces.water.clamp(0.0, 1.0),
-        snow_depth: view.snow.depth,
-        wind: view.wind,
-        cuts,
-    }
-}
-
-/// How much of everything lies under snow of a depth, 0 to 1.
-pub fn snow_cover(depth: f32) -> f32 {
-    (depth / COVERED).clamp(0.0, 1.0)
 }

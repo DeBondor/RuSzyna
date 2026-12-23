@@ -5,7 +5,7 @@ use rsz_render::frame::{Fog, GroundFog, Shelter, Weather};
 use rsz_render::sky::{Moment, Place, Sky};
 
 use crate::world::scene::WeatherScene;
-use crate::world::still::snow_cover;
+use crate::world::weather::snow_cover;
 
 /// The sun is drawn at whole steps of this many seconds: its tables are made again whenever it has moved, and it moves slowly.
 const STEP: f64 = 10.0;

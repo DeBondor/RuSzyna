@@ -9,6 +9,7 @@ pub mod footing;
 pub mod ground;
 pub mod materials;
 pub mod models;
+pub mod names;
 pub mod places;
 pub mod vehicle;
 pub mod watch;
@@ -26,13 +27,15 @@ use rsz_model::Conditions;
 use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Name, Options, Traction, Triangles, Visitor};
 use rsz_text::{Diagnostics, Severity};
 use rsz_track::mesh::{RailProfile, TextureInfo};
-use rsz_track::{Network, NoNames};
+use rsz_track::Network;
+use rsz_track::road::{RoadPlan, Roads};
 use rsz_vfs::Vfs;
-use rsz_weather::{Date, Season, Setup};
+use rsz_weather::{Date, Season, Setup, Stations};
 
 use crate::content::ground::{GroundBuilder, GroundStore};
 use crate::content::materials::{MaterialSpec, Materials};
 use crate::content::models::ModelShelf;
+use crate::content::names::SceneryNames;
 use crate::content::places::Places;
 use crate::content::vehicle::{Kinds, VehicleKind, key_of};
 use crate::text::say_with;
@@ -105,8 +108,11 @@ pub struct Content {
     pub header: Header,
     /// Everything but the shapes and the vehicles, in the order of the text.
     pub entries: Vec<Entry>,
-    /// The tracks as the scenery has them. A world makes a copy to change.
+    /// The tracks as the scenery has them, with events, cells and models by their numbers among the entries of their kind. A world makes
+    /// a copy to change.
     pub network: Network,
+    /// The roads with lanes, their junctions and level crossings. The traffic on them ([`rsz_track::road::Traffic`]) is for the world.
+    pub roads: Arc<Roads>,
     /// The spans of the overhead wire which are seen.
     pub wires: Vec<Traction>,
     /// The models.
@@ -229,7 +235,10 @@ impl Content {
             seed: wish.seed as u32,
             ..rsz_track::Settings::default()
         };
-        let network = Network::new(&entries, &NoNames, settings, &diagnostics);
+        // the lanes of the roads are tracks behind those of the entries, so these keep their numbers
+        let roads = RoadPlan::read(&entries, &diagnostics);
+        let (network, roads) =
+            Network::with_roads(&entries, &roads, &SceneryNames::new(&entries), settings, &diagnostics);
         let trains = take_trains(&mut entries);
         let wires = take_wires(&mut entries);
         let places = Places::find(&files, &entries);
@@ -264,6 +273,7 @@ impl Content {
             header,
             entries,
             network,
+            roads: Arc::new(roads),
             wires,
             places,
             ground,
@@ -440,9 +450,10 @@ fn setup(wish: &Wish, header: &Header, entries: &[Entry]) -> Setup {
     if let Some(choice) = &wish.weather {
         setup.choice = choice.clone();
     }
-    if let Some(temperature) = wish.temperature {
-        setup.temperature = temperature;
-    }
+    // the temperature of a scenery without any is the usual one of its month, not that of the summer it was made for
+    let month = usize::from(setup.date.month.clamp(1, 12)) - 1;
+    let usual = Stations::builtin().at(setup.place).months[month].temperature();
+    setup.temperature = wish.temperature.unwrap_or(usual);
     // heights of clouds and fog count from the ground at the place the scenery begins at
     let cameras = entries.iter().find_map(|entry| match &entry.item {
         Item::Camera(camera) => Some(camera.position.y),

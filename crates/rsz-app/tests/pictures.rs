@@ -70,6 +70,7 @@ fn begin(wish: Wish) -> Option<Fixture> {
         files: Box::new(move || mount(&world, None, None, false)),
         wish,
         maker: Box::new(StillMaker::default()),
+        live_weather: false,
     };
     let game = Game::new(&gpu, setup, begin).expect("a game");
     let target = Offscreen::new(&gpu, SIZE.0, SIZE.1);

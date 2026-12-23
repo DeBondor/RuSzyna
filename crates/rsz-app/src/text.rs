@@ -210,6 +210,28 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Some words of the report mean nothing and were passed over.",
         "Niektóre słowa depeszy nic nie znaczą i zostały pominięte.",
     ),
+    ("weather.live.now", "The weather there is now", "Pogoda, jaka jest teraz"),
+    ("weather.live.stop", "No longer follow the weather of now", "Nie śledź już obecnej pogody"),
+    (
+        "weather.live.question",
+        "For this the game asks the service Open-Meteo.com over the internet, now and every five minutes. It tells it where the scenery \
+         lies, to about a kilometre, and nothing about you. Do you agree?",
+        "Gra zapyta o nią przez internet serwis Open-Meteo.com, teraz i co pięć minut. Poda mu położenie scenerii z dokładnością do \
+         około kilometra i nic o tobie. Czy się zgadzasz?",
+    ),
+    ("weather.live.allow", "I agree", "Zgadzam się"),
+    ("weather.live.refuse", "No", "Nie"),
+    (
+        "weather.live.no_place",
+        "This scenery doesn't say where on the map it lies.",
+        "Ta sceneria nie podaje, gdzie leży na mapie.",
+    ),
+    ("weather.live.waiting", "The report is on its way.", "Czekam na doniesienie."),
+    (
+        "weather.live.failed",
+        "There is no report, the game asks again in a minute: {reason}",
+        "Nie ma doniesienia, gra zapyta ponownie za minutę: {reason}",
+    ),
     ("weather.preset.typical", "Average", "Przeciętna"),
     ("weather.preset.fair", "Fair", "Pogodnie"),
     ("weather.preset.overcast", "Overcast", "Pochmurno"),
@@ -234,6 +256,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("hint.vehicle", "Vehicle", "Pojazd"),
     ("hint.fast", "Fast", "Szybko"),
     ("hint.picture", "Picture", "Zdjęcie"),
+    (
+        "say.head",
+        "This is now the middle of the view.",
+        "To jest teraz środek widoku.",
+    ),
     ("view.eyes", "From your eyes", "Z Twoich oczu"),
     ("view.behind", "From behind you", "Zza pleców"),
     ("view.orbit", "Around the vehicle", "Wokół pojazdu"),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The log goes into the folder the launcher reads it from, and to the console.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rsz_launcher_core::run::LogFile;
@@ -30,6 +30,7 @@ pub fn begin(file: Option<LogFile>) {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(USUAL));
     let console = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
         .with_target(false);
     let file = file.map(|file| {
         let shared = Shared(Arc::new(Mutex::new(file)));

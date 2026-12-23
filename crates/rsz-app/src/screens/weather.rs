@@ -2,6 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): widgets/time.cpp, widgets/weatherpanel.cpp in what can be set
 //! Time and weather during the game.
 
+use rsz_weather::live::{CREDIT, Status};
 use rsz_weather::{Command, Date, Kind};
 
 use crate::screens::Ask;
@@ -27,6 +28,8 @@ pub struct State {
     /// Which of [`CHANGES`].
     change: usize,
     report: String,
+    /// The player wants the weather of now, and is asked whether the scenery's place may be told for it.
+    pub asks_leave: bool,
 }
 
 fn clock(seconds: f64) -> String {
@@ -86,7 +89,13 @@ fn stepper(ui: &mut Ui, id: &str, rect: Rect, text: &str, steps: [(&str, i32); 4
 }
 
 /// The board. It stands at the side, so that one sees what comes of it.
-pub fn show(ui: &mut Ui, state: &mut State, weather: &WeatherScene, speed: f64) -> Option<Ask> {
+pub fn show(
+    ui: &mut Ui,
+    state: &mut State,
+    weather: &WeatherScene,
+    speed: f64,
+    live: &Status,
+) -> Option<Ask> {
     let whole = ui.canvas.whole();
     let margin = ui.px(20.0);
     let width = ui.px(430.0).min(whole.width() - margin * 2.0);
@@ -201,6 +210,10 @@ pub fn show(ui: &mut Ui, state: &mut State, weather: &WeatherScene, speed: f64) 
             }));
         }
         room.cut_top(gap);
+        if let Some(allowed) = of_now(ui, state, room, live) {
+            asked = Some(Ask::Live(allowed));
+        }
+        room.cut_top(gap);
         let wind = weather.wind.length();
         let now = say_with(
             "weather.now",
@@ -220,6 +233,45 @@ pub fn show(ui: &mut Ui, state: &mut State, weather: &WeatherScene, speed: f64) 
     asked
 }
 
+/// The weather there is now at the place of the scenery. Gives the answer of the player to whether it may be asked for.
+fn of_now(ui: &mut Ui, state: &mut State, room: &mut Rect, live: &Status) -> Option<bool> {
+    let gap = ui.px(8.0);
+    if state.asks_leave {
+        let text = ui.tr("weather.live.question");
+        ui.paragraph(room, &text, SMALL, palette::INK);
+        room.cut_top(gap);
+        let mut row = room.cut_top(ui.px(ROW));
+        let half = (row.width() - gap) * 0.5;
+        let (yes, no) = (ui.tr("weather.live.allow"), ui.tr("weather.live.refuse"));
+        let left = row.cut_left(half);
+        row.cut_left(gap);
+        let allowed = ui.button(Id::of("weather.live.allow"), left, &yes, Look::Plain);
+        let refused = ui.button(Id::of("weather.live.refuse"), row, &no, Look::Plain);
+        state.asks_leave = !(allowed || refused);
+        return allowed.then_some(true);
+    }
+    let on = *live != Status::Off;
+    let text = ui.tr(if on { "weather.live.stop" } else { "weather.live.now" });
+    let row = room.cut_top(ui.px(ROW));
+    let pressed = ui.button(Id::of("weather.live"), row, &text, Look::Plain);
+    state.asks_leave = pressed && !on;
+    let told = match live {
+        Status::Off => None,
+        Status::NoPlace => Some(ui.tr("weather.live.no_place")),
+        Status::Waiting => Some(ui.tr("weather.live.waiting")),
+        Status::Report(report) => Some(format!("{report}\n{CREDIT}")),
+        Status::Failed(reason) => {
+            let text = say_with("weather.live.failed", &[("reason", reason)]);
+            Some(ui.say(&text).to_owned())
+        }
+    };
+    if let Some(told) = told {
+        room.cut_top(gap);
+        ui.paragraph(room, &told, SMALL, palette::FAINT);
+    }
+    (pressed && on).then_some(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,7 +282,7 @@ mod tests {
         let (mut ui, mut state) = (Ui::default(), State::default());
         let size = Vec2::new(1280.0, 900.0);
         ui.begin(size, UiInput::default(), 0.0);
-        show(&mut ui, &mut state, weather, 1.0);
+        show(&mut ui, &mut state, weather, 1.0, &Status::Off);
         ui.end();
         ui.focus(id);
         let enter = UiInput {
@@ -238,7 +290,32 @@ mod tests {
             ..UiInput::default()
         };
         ui.begin(size, enter, 0.0);
-        show(&mut ui, &mut state, weather, 1.0)
+        show(&mut ui, &mut state, weather, 1.0, &Status::Off)
+    }
+
+    #[test]
+    fn the_weather_of_now_needs_leave() {
+        let (mut ui, mut state) = (Ui::default(), State::default());
+        let scene = WeatherScene::default();
+        let mut press = |id: &str| {
+            let size = Vec2::new(1280.0, 1000.0);
+            ui.begin(size, UiInput::default(), 0.0);
+            show(&mut ui, &mut state, &scene, 1.0, &Status::Off);
+            ui.end();
+            ui.focus(Id::of(id));
+            let enter = UiInput {
+                keys: vec![NavKey::Enter],
+                ..UiInput::default()
+            };
+            ui.begin(size, enter, 0.0);
+            let asked = show(&mut ui, &mut state, &scene, 1.0, &Status::Off);
+            ui.end();
+            asked
+        };
+        assert_eq!(press("weather.live"), None);
+        assert_eq!(press("weather.live.refuse"), None);
+        assert_eq!(press("weather.live"), None);
+        assert_eq!(press("weather.live.allow"), Some(Ask::Live(true)));
     }
 
     #[test]

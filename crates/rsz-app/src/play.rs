@@ -4,9 +4,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use rsz_core::glam::{DVec2, DVec3, Vec3};
+use rsz_core::glam::{DQuat, DVec2, DVec3, Vec3};
 use rsz_core::{Frame, Pose};
-use rsz_input::{Action, Command, InputEvent, Phase, PlayerAction};
+use rsz_input::{Action, Command, HeadPose, InputEvent, Phase, PlayerAction};
 use rsz_render::avatar::Avatar;
 use rsz_render::frame::{Frame as Picture, Lamp, LampShape, Shade};
 use rsz_render::{Camera, Overlay, Renderer, Stats, Target};
@@ -69,6 +69,7 @@ pub struct Play {
     walk: [f64; 2],
     turn: DVec2,
     zoomed: bool,
+    head: HeadPose,
     pace: Pace,
     cut: bool,
     cuts: u32,
@@ -117,6 +118,7 @@ impl Play {
             walk: [0.0; 2],
             turn: DVec2::ZERO,
             zoomed: false,
+            head: HeadPose::default(),
             pace: Pace::default(),
             cut: true,
             cuts: 0,
@@ -223,6 +225,15 @@ impl Play {
     /// The middle button is held.
     pub fn set_zoomed(&mut self, zoomed: bool) {
         self.zoomed = zoomed;
+    }
+
+    /// How the head of the player is, for the next picture. `window` leaves out its turns: the screen is a window into the world, which
+    /// doesn't turn with who looks through it.
+    pub fn set_head(&mut self, head: HeadPose, window: bool) {
+        self.head = head;
+        if window {
+            (self.head.yaw, self.head.pitch, self.head.roll) = (0.0, 0.0, 0.0);
+        }
     }
 
     /// Everything held is let go: a menu opened, or the window lost the keyboard.
@@ -391,6 +402,8 @@ impl Play {
         self.shot = self
             .camera
             .shoot(&scene, &moves, rest, self.zoomed, seconds, &clear);
+        self.shot.position += self.shot.rotation * self.head.offset;
+        self.shot.rotation *= DQuat::from_mat3(&self.head.rotation());
         self.stage.update(
             renderer,
             &scene,

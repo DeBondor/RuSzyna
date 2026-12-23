@@ -85,11 +85,8 @@ fn weather(choice: Weather) -> Option<Choice> {
     let kind = |kind| Some(Choice::Preset(Some(kind)));
     match choice {
         Weather::Climate => Some(Choice::Climate),
-        // there is nothing yet which asks the service
-        Weather::Live => {
-            tracing::warn!("the live weather isn't there yet, the scenery has its own");
-            None
-        }
+        // the scenery's own until the player agreed to the question and the answer came
+        Weather::Live => None,
         Weather::Random => Some(Choice::Preset(None)),
         Weather::Typical => kind(Kind::Typical),
         Weather::Fair => kind(Kind::Fair),
@@ -148,6 +145,7 @@ pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Messag
         files: Box::new(move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons)),
         wish: wish(args, scenery, folders.map(|folders| &folders.cache)),
         maker: Box::new(maker),
+        live_weather: matches!(args.weather, Some(Weather::Live)),
     })
 }
 

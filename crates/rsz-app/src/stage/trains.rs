@@ -272,6 +272,18 @@ fn shelter(kind: &VehicleKind, pose: &Pose) -> Shelter {
     }
 }
 
+/// What tells apart the vehicles whose forms people walk in differ: their files, but neither the skin nor the load.
+pub fn form_key(kind: &VehicleKind) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (&kind.folder, &kind.type_name).hash(&mut hasher);
+    for (which, path) in &kind.models {
+        if !matches!(which, VehicleModel::Load) {
+            (which, path).hash(&mut hasher);
+        }
+    }
+    hasher.finish()
+}
+
 /// How one walks in a kind of vehicles: from the kept forms, or worked out and kept.
 pub fn form(content: &Content, kind: &VehicleKind, cache: Option<&UserDir>) -> VehicleWalk {
     let name = format!("walk/{:016x}.bin", mark_of(content, kind));
@@ -316,6 +328,7 @@ fn mark_of(content: &Content, kind: &VehicleKind) -> u64 {
     let models = kind
         .models
         .iter()
+        .filter(|(which, _)| !matches!(which, VehicleModel::Load))
         .flat_map(|(_, path)| ["e3d", "t3d"].map(|extension| format!("{path}.{extension}")));
     for path in definitions.into_iter().chain(models) {
         let stamp = content.files.find(&path).and_then(|file| file.stamp().ok());
