@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use rsz_text::{leading_f64, leading_i64};
 
+use crate::input::{Input, shown};
+
 /// The day a scenario takes place on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Day {
@@ -155,8 +157,9 @@ fn hours(text: &str) -> Option<f32> {
     Some(hours.clamp(0.0, LAST_MINUTE) as f32)
 }
 
+/// As the original has it, which doesn't take `Yes` for one.
 fn is_yes(text: &str) -> bool {
-    ["yes", "true", "1"].iter().any(|yes| text.eq_ignore_ascii_case(yes))
+    matches!(text, "yes" | "true" | "1")
 }
 
 /// What the value of an allowed key means.
@@ -185,7 +188,7 @@ fn read_setting(key: &str, value: &str) -> Result<Option<Setting>, Refusal> {
         "friction" => Setting::Friction(number()?.clamp(0.0, 10.0)),
         "latitude" => Setting::Latitude(number()?.clamp(-90.0, 90.0)),
         // only "yes" does it, and "no" doesn't take it back
-        "pause" => return Ok(value.eq_ignore_ascii_case("yes").then_some(Setting::Paused)),
+        "pause" => return Ok((value == "yes").then_some(Setting::Paused)),
         "python.enabled" => without(Runtime::Python)?,
         "luascreens.enabled" => without(Runtime::Lua)?,
         "wasm.enabled" => without(Runtime::Wasm)?,
@@ -195,6 +198,29 @@ fn read_setting(key: &str, value: &str) -> Result<Option<Setting>, Refusal> {
 }
 
 impl Config {
+    /// Tells of what is left out.
+    pub(crate) fn report(&self, input: &Input<'_>) {
+        for Refused { key, values, why } in &self.refused {
+            let key = shown(key);
+            let message = match why {
+                Refusal::Dangerous => {
+                    input.warning(format!("a scenery may not set \"{key}\", it is left out"));
+                    continue;
+                }
+                Refusal::OnlyOff => format!("a scenery can switch \"{key}\" off, but not on"),
+                Refusal::Value => {
+                    let value = shown(values.first().map_or("", String::as_str));
+                    input.warning(format!("\"{value}\" isn't a value of \"{key}\", it is left out"));
+                    continue;
+                }
+                Refusal::NotForSceneries => {
+                    format!("\"{key}\" isn't a setting of a scenery, it is left out")
+                }
+            };
+            input.info(message);
+        }
+    }
+
     /// Reads the words of an [`Item::Config`](crate::Item::Config).
     pub fn read(words: &[String]) -> Self {
         let mut config = Self::default();
@@ -254,7 +280,8 @@ mod tests {
         for (text, expected) in [
             ("hiddenevents 1", Setting::EventsByTrackName(true)),
             ("HiddenEvents 2", Setting::EventsByTrackName(false)),
-            ("joinduplicatedevents Yes", Setting::JoinRepeatedEvents(true)),
+            ("joinduplicatedevents yes", Setting::JoinRepeatedEvents(true)),
+            ("joinduplicatedevents Yes", Setting::JoinRepeatedEvents(false)),
             ("joinduplicatedevents no", Setting::JoinRepeatedEvents(false)),
             ("movelight 0", Setting::Day(Day::Today)),
             ("scenario.date 01.03", Setting::Day(Day::OfYear(60))),

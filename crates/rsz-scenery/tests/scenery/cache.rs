@@ -125,6 +125,9 @@ impl Place {
 fn sorted(mut scenery: Scenery) -> Scenery {
     scenery.triangles.sort_by_key(|chunk| (chunk.at.line, chunk.origin.z as i64));
     scenery
+        .lines
+        .sort_by_key(|chunk| (chunk.at.line, chunk.origin.z as i64));
+    scenery
 }
 
 fn text_of(faults: &[Diagnostic]) -> Vec<String> {

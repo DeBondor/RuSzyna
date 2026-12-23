@@ -25,6 +25,51 @@ fn first_init_comes_once() {
 }
 
 #[test]
+fn an_entry_knows_the_whole_way_to_it() {
+    let files = [
+        ("test.scn", "include a.scm end\ninclude lamp.inc x end\n\n terrain t.txtf endterrain"),
+        ("a.scm", "\ninclude lamp.inc y end include lamp.inc z end"),
+        ("lamp.inc", "node -1 0 (p1) memcell 0 0 0 x 0 0 none endmemcell node -1 0 (p1)2 memcell 0 0 0 x 0 0 none endmemcell"),
+        ("t.txtf", CELL),
+    ];
+    let (scenery, _) = read_files(&files, &Options::default());
+    let ways: Vec<String> = scenery
+        .entries
+        .iter()
+        .map(|entry| {
+            let steps: Vec<String> = entry.from.iter().map(ToString::to_string).collect();
+            steps.join(" < ")
+        })
+        .collect();
+    let by_a = "scenery/a.scm:2 < scenery/test.scn:1";
+    let terrain = "scenery/test.scn (a \"terrain\" directive):1 < scenery/test.scn:4";
+    let direct = "scenery/test.scn:2";
+    assert_eq!(ways, [by_a, by_a, by_a, by_a, direct, direct, terrain, ""]);
+    assert_eq!(scenery.entries[0].from.first().map(|at| at.line), Some(1));
+}
+
+#[test]
+fn a_word_for_a_number() {
+    let text = "rotate 0 none 0 node -1 0 c memcell 0 0 0 x * 2 none endmemcell node -1 0 d memcell 0 0 0 x a 2 none endmemcell";
+    let mut files = MemoryFiles::default();
+    files.insert("scenery/t.scn", text);
+    let diagnostics = Diagnostics::default();
+    let scenery = rsz_scenery::Scenery::read(&files, "t.scn", &Options::default(), &diagnostics).unwrap();
+    let values = scenery.entries.iter().filter_map(|entry| match &entry.item {
+        Item::MemoryCell(cell) => Some(cell.values),
+        _ => None,
+    });
+    assert_eq!(values.collect::<Vec<_>>(), [[0.0, 2.0]; 2]);
+    let faults: Vec<String> = diagnostics.list().iter().map(ToString::to_string).collect();
+    let expected = [
+        "scenery/t.scn:1: info: expected a number for a rotation, found \"none\"",
+        "scenery/t.scn:1: info: \"*\" stands for 0 as a value of a memory cell",
+        "scenery/t.scn:1: warning: expected a number for a value of a memory cell, found \"a\"",
+    ];
+    assert_eq!(faults, expected);
+}
+
+#[test]
 fn settings_of_the_world() {
     let Item::Atmosphere(atmosphere) = item("atmo 0 0 0 100 2000 0 0 0 1.5 endatmo") else {
         panic!()
@@ -58,6 +103,9 @@ fn settings_of_the_world() {
         item("config joinduplicatedevents Yes endconfig"),
         Item::Config(words(&["joinduplicatedevents", "Yes"]))
     );
+    let (item_with_fault, faults) = faulty("config execonexit format.exe friction 0.5 endconfig");
+    assert_eq!(item_with_fault, Item::Config(words(&["execonexit", "format.exe", "friction", "0.5"])));
+    assert!(says(&faults, "a scenery may not set \"execonexit\""), "{faults:?}");
     assert_eq!(
         item("weather rain 2 endweather"),
         Item::Weather(words(&["rain", "2"]))

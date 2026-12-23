@@ -11,6 +11,7 @@ use rsz_core::glam::Vec3;
 use rsz_text::{Case, Diagnostics, IncludeAction, Location, Reader};
 use serde::{Deserialize, Serialize};
 
+use crate::config::Config;
 use crate::event::Event;
 use crate::geometry::{Chunks, Collector, Lines, Primitive, Triangles};
 use crate::includes::{Includes, Ways};
@@ -480,7 +481,11 @@ impl Loader<'_, '_, '_, '_> {
                 Some(camera) => Item::Camera(camera),
                 None => return true,
             },
-            "config" => Item::Config(input.words_until("endconfig", Case::Kept)),
+            "config" => {
+                let words = input.words_until("endconfig", Case::Kept);
+                Config::read(&words).report(input);
+                Item::Config(words)
+            }
             "weather" => Item::Weather(input.words_until("endweather", Case::Kept)),
             "lua" => Item::Lua(input.file_name("the name of a script", Case::Kept)),
             "skin" => Item::CatenarySkin(input.file_name("the texture of the overhead line", Case::Kept)),
