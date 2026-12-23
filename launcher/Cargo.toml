@@ -26,6 +26,10 @@ publish = false
 [lints]
 workspace = true
 
+[lib]
+# there are no examples in the comments, and looking for them takes as long as compiling
+doctest = false
+
 [[bin]]
 name = "ruszyna-launcher"
 path = "src/main.rs"
