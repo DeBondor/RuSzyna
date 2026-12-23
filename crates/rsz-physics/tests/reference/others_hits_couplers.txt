@@ -1,0 +1,20 @@
+title The pairs of others_hits with the physical model of the couplers
+setting couplerphysics=yes
+duration 25
+every 1
+vehicle pkp/408w_v2/408w_w1 name=a1 ready=1
+vehicle pkp/408w_v2/408w_w1 name=a2 speed=10 gap=8 ready=1
+vehicle pkp/413s_v1/413s name=b1 ready=1 gap=2000
+vehicle pkp/401z_v2/401zl_1 name=b2 speed=25 gap=8 load=coal:50 ready=1
+vehicle pkp/303e_v1/303e name=c1 ready=1 gap=2000
+vehicle pkp/408w_v2/408w_w1 name=c2 speed=40 gap=9 load=coal:55 ready=1
+vehicle pkp/11xa_v2/111a_okr name=d1 ready=1 gap=2000
+vehicle pkp/303e_v1/303e name=d2 speed=60 gap=12 ready=1
+vehicle pkp/401z_v2/401zl_1 name=e0 gap=2000 ready=1 load=coal:50
+vehicles 3 pkp/401z_v2/401zl_1 name=e coupling=3 ready=1 load=coal:50
+vehicle pkp/303e_v1/303e name=f0 gap=15 speed=80 ready=1
+vehicles 2 pkp/11xa_v2/111a_okr name=f coupling=3 speed=80 ready=1
+vehicle pkp/en57_v1/6baiv name=g1 gap=3000 ready=1
+vehicle pkp/en57_v1/6bbiv name=g2 speed=50 gap=20 ready=1 reversed
+vehicle pkp/408w_v2/408w_w1 name=h1 gap=3000 ready=1
+vehicle pkp/11xa_v2/111a_okr name=h2 speed=120 gap=30 ready=1

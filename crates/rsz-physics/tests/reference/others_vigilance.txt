@@ -1,0 +1,25 @@
+title The vigilance devices of every kind: nobody presses, somebody presses late, holds, in and out of an active cab
+duration 150
+every 2
+attended 0
+voltage 3300
+vehicle pkp/303e_v1/303e name=a1 cab=1 speed=60 ready=1
+vehicle pkp/ed72_v1/5bs-ra name=b1 cab=1 speed=60 ready=1 gap=20000
+vehicle pkp/vectron_v1/wariant_11n name=c1 cab=1 speed=60 ready=1 gap=20000
+vehicle pkp/elf_v1/21we-a name=d1 cab=1 speed=60 ready=1 gap=20000
+vehicle pkp/sm42_v1/6d name=e1 cab=1 speed=30 ready=1 gap=20000
+vehicle cd/810_v2/810 name=f1 cab=1 speed=30 ready=1 gap=20000
+vehicle pkp/ep09_v1/104e_5 name=g1 cab=1 speed=60 ready=1 gap=20000
+vehicle pkp/eu44_v1/es64u4 name=h1 cab=1 speed=60 ready=1 gap=20000
+vehicle cd/181_v2/181_cz2 name=i1 cab=1 speed=60 ready=1 gap=20000
+0 * BatterySwitch on
+1 * CabActivisation
+2 * DirectionForward
+33 * SecuritySystemReset
+40 * cabsignal_reset
+64 * SecuritySystemReset
+65 * SecuritySystemReset
+95 * RadiostopSwitch on
+100 * SecuritySystemReset
+110 * RadiostopSwitch off
+120 * CabDeactivisation

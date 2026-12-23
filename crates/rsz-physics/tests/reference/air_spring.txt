@@ -1,0 +1,30 @@
+title The spring brakes: applied, let go, cut off, let go by hand, their emergency brake on the move, and a hand brake given over to them
+duration 90
+every 10
+vehicle pkp/e186_v2/eu47 name=eu47 cab=1 speed=40 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicle pkp/z1_v2/152a name=coach coupling=3 brake=R speed=40 ready=1
+vehicle pkp/sa134_v1/218mc_a name=sa cab=1 speed=30 gap=2000 reservoir=7.5 mainpipe=7.5 pipe=5 ready=1
+vehicle pkp/6dg_v1/6dg name=sm42 cab=1 speed=25 gap=2000 reservoir=8 mainpipe=8 pipe=5 ready=1
+vehicle pkp/impuls_v1/31we-a_kmal name=impa cab=1 speed=50 gap=2000 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicle pkp/impuls_v1/31we-b_kmal name=impb coupling=255 speed=50 ready=1
+vehicle pkp/elf_v1/22we-a name=elfa cab=1 speed=0 gap=2000 reservoir=8 mainpipe=8 ready=0
+vehicle pkp/en57akl_v1/akl_ra name=akl cab=1 speed=20 gap=2000 reservoir=7 mainpipe=7 pipe=5 ready=1
+0 * BatterySwitch on
+1 * CabActivisation
+6 * SpringBrakeActivate on
+20 * SpringBrakeActivate off
+34 eu47 SpringBrakeActivate on
+34 sa SpringBrakeActivate on
+38 eu47 SpringBrakeShutOff on
+38 impa SpringBrakeShutOff on
+40 impa SpringBrakeActivate on
+44 sm42 SpringBrakeActivate on
+48 eu47 SpringBrakeActivate off
+52 eu47 SpringBrakeShutOff off
+52 impa SpringBrakeShutOff off
+56 sa SpringBrakeRelease
+58 sm42 ReleaseSpringBrake
+60 impb SpringBrakeActivate on
+64 * PulleeModeSwitch on
+74 * PulleeModeSwitch off
+80 * SpringBrakeActivate on

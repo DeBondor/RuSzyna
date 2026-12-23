@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/vehicle.cpp, tests/unit/fiz.cpp
-//! The vehicles the unit tests of the original are made with, for the tests which need a real one. Their definitions are read
-//! from the sources of the original in `RSZ_CPP_DIR` and never copied here: without them there are none.
+//! The vehicles the unit tests of the original are made with. The definitions of real ones are read from the sources of the
+//! original in `RSZ_CPP_DIR` and never copied here: without them there are none. The others are made up of [`Original::wagon`].
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,7 +11,9 @@ use rsz_text::{Diagnostics, NoFiles};
 use rsz_vehicle_def::fiz::read_fiz_text;
 
 use crate::definition::VehicleDefinition;
+use crate::fleet::Turn;
 use crate::rig::Rig;
+use crate::state::VehicleState;
 use crate::vehicle::Placement;
 
 /// The lines the tables of a definition end with.
@@ -136,6 +138,27 @@ impl Original {
         Self::read(name, "")
     }
 
+    /// The passenger wagon the original makes up its vehicles from (tests/unit/data/wagon.json).
+    pub fn wagon() -> Self {
+        let lines = [
+            "Param Category=train M=42200 Vmax=120",
+            "Dimensions L=26.8 H=4.7 W=2.88 Cx=0.15",
+            "Wheels D=0.96 Tw=1.435 Axle=2'2' Ad=2.5 Bd=19.5 Rmin=80 BearingType=Roll",
+            "Brake BrakeValve=KE NBpA=6 MBF=15 MaxBP=3.8 TareMaxBP=2.3 BCN=12 BCR=0.127 BCD=0.04 BCM=1.5 BCS=1.2 BSA=0 \
+             BM=Disk1 BVV=125",
+            "BuffCoupl CType=Screw kB=9200 DmaxB=0.11 FmaxB=320 kC=4500 DmaxC=0.1 FmaxC=850 beta=0.58 AllowedFlag=115",
+            "Cntrl BrakeSystem=Pneumatic LocalBrake=ManualBrake BrakeDelays=P MaxBPMass=63",
+        ];
+        let empty = Self {
+            name: String::new(),
+            sections: Vec::new(),
+        };
+        lines.iter().fold(empty, |wagon, line| {
+            let (section, keys) = line.split_once(' ').expect("a section with its keys");
+            wagon.keys(section, keys)
+        })
+    }
+
     fn read(path: &str, name: &str) -> Option<Self> {
         let sources = std::env::var_os("RSZ_CPP_DIR").map(PathBuf::from)?;
         let file = sources.join("tests/unit/data").join(format!("{path}.json"));
@@ -169,8 +192,40 @@ impl Original {
         self
     }
 
+    /// `definition::set` for keys as they stand in a line of a definition.
+    pub fn keys(self, section: &str, keys: &str) -> Self {
+        keys.split_whitespace().fold(self, |definition, key| {
+            let (key, value) = key.split_once('=').expect("a key with its value");
+            definition.set(section, key, value)
+        })
+    }
+
+    /// The rows of a table, each as it stands in a definition, and their number as its size.
+    pub fn rows(self, section: &str, rows: &[String]) -> Self {
+        let words = |row: &String| {
+            let words = row.split_whitespace();
+            Json::List(words.map(|word| Json::Word(word.to_owned())).collect())
+        };
+        let list = Json::List(rows.iter().map(words).collect());
+        let mut changed = self.set(section, "Size", &rows.len().to_string());
+        for (name, keys) in &mut changed.sections {
+            if let Json::Map(keys) = keys
+                && name == section
+            {
+                keys.retain(|(key, _)| key != "rows");
+                keys.push(("rows".to_owned(), list.clone()));
+            }
+        }
+        changed
+    }
+
+    /// Whether it has the section.
+    pub fn has(&self, section: &str) -> bool {
+        self.sections.iter().any(|(name, _)| name == section)
+    }
+
     /// `definition::text`
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let mut text = String::new();
         for (name, keys) in &self.sections {
             let Json::Map(keys) = keys else { continue };
@@ -230,4 +285,44 @@ impl Original {
         };
         rig.add(name, self.definition(), &placement, 0.0, false)
     }
+}
+
+/// One vehicle, whose parts are worked by hand.
+pub(crate) struct Bench {
+    pub rig: Rig,
+    pub id: VehicleId,
+}
+
+impl Bench {
+    pub fn new(definition: &Original, cab: i32) -> Self {
+        let (rig, id) = definition.placed(cab);
+        Self { rig, id }
+    }
+
+    pub fn state(&mut self) -> &mut VehicleState {
+        &mut self.rig.vehicle_mut(self.id).state
+    }
+
+    pub fn definition(&self) -> &VehicleDefinition {
+        self.rig.fleet.vehicle(self.id).expect("the vehicle").definition()
+    }
+
+    /// Works on the vehicle as in its turn of a step.
+    pub fn turn<R>(&mut self, work: impl FnOnce(&mut Turn<'_, '_>) -> R) -> R {
+        self.rig.fleet.with_turn(self.id, work).expect("the vehicle")
+    }
+
+    /// The same a number of times.
+    pub fn turns(&mut self, count: usize, mut work: impl FnMut(&mut Turn<'_, '_>)) {
+        for _ in 0..count {
+            self.turn(&mut work);
+        }
+    }
+}
+
+/// Whether two numbers are the same but for a share of them, as doctest's `Approx` takes it.
+#[track_caller]
+pub(crate) fn assert_near(value: f64, wanted: f64, share: f64) {
+    let room = share * (1.0 + value.abs().max(wanted.abs()));
+    assert!((value - wanted).abs() < room, "{value} instead of {wanted}");
 }

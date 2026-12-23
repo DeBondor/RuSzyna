@@ -170,38 +170,26 @@ fn the_steps_of_the_fill_act_only_with_the_governor_itself() {
     assert!(!has_fill_steps(&governor));
 }
 
-/// An engine with a map of three fills, as that of the SM41 is made of.
+/// An engine with a map of its half, three quarters and full fuel, as that of the SM41 is made of.
 fn mapped() -> Governor {
+    let full = |rpm, fuel_moment, friction| FullLoadPoint {
+        rpm,
+        fuel_moment,
+        air_moment: fuel_moment,
+        friction,
+    };
+    let part = |rpm, moments: [f64; 2], consumption: [f64; 3]| PartLoadPoint {
+        rpm,
+        moments: moments.to_vec(),
+        consumption: consumption.to_vec(),
+    };
     Governor {
         enabled: true,
-        full_load: vec![
-            FullLoadPoint {
-                rpm: 500.0,
-                moment: 3000.0,
-                air_moment: 3000.0,
-                friction_moment: 800.0,
-            },
-            FullLoadPoint {
-                rpm: 1100.0,
-                moment: 3900.0,
-                air_moment: 3900.0,
-                friction_moment: 1300.0,
-            },
-        ],
+        full_load: vec![full(500.0, 3000.0, 800.0), full(1100.0, 3900.0, 1300.0)],
         part_fills: vec![0.5, 0.75],
         part_load: vec![
-            PartLoadPoint {
-                rpm: 500.0,
-                fuel_rate: 20.0,
-                fuel_rates: [10.0, 15.0, 0.0, 0.0],
-                moments: [1200.0, 2400.0, 0.0, 0.0],
-            },
-            PartLoadPoint {
-                rpm: 1100.0,
-                fuel_rate: 108.0,
-                fuel_rates: [57.0, 80.0, 0.0, 0.0],
-                moments: [1700.0, 2900.0, 0.0, 0.0],
-            },
+            part(500.0, [1200.0, 2400.0], [290.0, 250.0, 255.0]),
+            part(1100.0, [1700.0, 2900.0], [282.0, 242.0, 244.0]),
         ],
         ..Governor::default()
     }
@@ -220,9 +208,18 @@ fn a_map_of_the_engine_gives_the_moment_and_the_fuel_between_its_fills_in_straig
     near(map.moment(0.75, 800.0), 2650.0, 1e-9);
     // no fuel, the friction alone
     near(map.moment(0.0, 1100.0), -1300.0, 1e-9);
-    near(map.fuel_rate(1.0, 1100.0), 108.0, 1e-9);
-    near(map.fuel_rate(0.75, 1100.0), 80.0, 1e-9);
-    near(map.fuel_rate(0.5, 1100.0), 57.0, 1e-9);
+    // the fuel for the work [g/kWh]
+    let consumption = |rack: f64| {
+        let power = map.moment(rack, 1100.0) * 1100.0 * std::f64::consts::PI / 30.0;
+        1.0e6 * map.fuel_rate(rack, 1100.0) / power
+    };
+    near(consumption(1.0), 244.0, 1e-9);
+    near(consumption(0.75), 242.0, 1e-9);
+    near(consumption(0.625), 262.0, 1e-9);
+    near(consumption(0.5), 282.0, 1e-9);
+    // under the least fill the fuel goes with the indicated moment
+    let least = map.fuel_rate(0.5, 1100.0);
+    near(map.fuel_rate(0.25, 1100.0), 0.5 * least, 1e-9);
     // the rack for a moment is that giving it
     near(map.moment(map.rack_for(2500.0, 900.0), 900.0), 2500.0, 0.001);
 }

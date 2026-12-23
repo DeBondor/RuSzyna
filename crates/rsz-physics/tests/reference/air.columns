@@ -52,6 +52,10 @@ eim_localbrake
 ShuntMode
 ShuntModeAllow
 anPos
+mainCtrlPos
+Im
+lineBreaker.closed
+lowVoltage.*
 # what the dice gave
 brakes.config.pipeHighPressure
 brakes.config.pipeLowPressure

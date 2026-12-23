@@ -1,0 +1,41 @@
+title Induction motors with inverters: TRAXX, Vectron, Elf and Impuls: power, the voltage gone and low, the brake blended with the air
+duration 100
+every 5
+voltage 3300
+vehicle pkp/e186_v2/f140ms name=e186 cab=1 ready=1
+vehicle pkp/452w_v1/452w name=wagon coupling=3 brake=P ready=1
+vehicle pkp/vectron_v1/wariant_10n name=vectron cab=1 gap=3000 ready=1
+vehicle pkp/111arow_v1/111arow_v name=coach coupling=3 brake=R ready=1
+vehicle pkp/elf_v1/22we-a name=elfa cab=1 gap=3000 ready=1
+vehicle pkp/elf_v1/22we-b name=elfb coupling=255 ready=1
+vehicle pkp/elf_v1/22we-c name=elfc coupling=255 ready=1
+vehicle pkp/elf_v1/22we-d name=elfd coupling=255 ready=1
+vehicle pkp/impuls_v1/31we-a_kmal name=impa cab=1 gap=3000 ready=1
+vehicle pkp/impuls_v1/31we-b_kmal name=impb coupling=255 ready=1
+vehicle pkp/impuls_v1/31we-c_kmal name=impc coupling=255 ready=1
+vehicle pkp/impuls_v1/31we-d_kmal name=impd coupling=255 ready=1
+0 * Prepare
+8 e186 ReleaseBrakes
+8 vectron ReleaseBrakes
+8 elfa ReleaseBrakes
+8 impa ReleaseBrakes
+20..32/1 e186 IncMainCtrl 1
+20..32/1 vectron IncMainCtrl 1
+20..25/1 elfa IncMainCtrl 1
+20..28/1 impa IncMainCtrl 1
+40 voltage 0
+41 voltage 3300
+44 * Prepare
+46 voltage 2300
+56 voltage 3300
+60..72/0.5 e186 DecMainCtrl 1
+60..72/0.5 vectron DecMainCtrl 1
+60..72/1 elfa DecMainCtrl 1
+60..72/1 impa DecMainCtrl 1
+74 e186 BrakeLevelSet 2
+74 vectron BrakeLevelSet 3
+78 impa BrakeLevelSet 2
+84 vectron DynamicBrakeSwitch off
+88 impa BrakeLevelSet bh_FB
+88 elfa BrakeLevelSet bh_EB
+90 e186 BrakeLevelSet bh_FB

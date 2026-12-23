@@ -1,0 +1,24 @@
+title Wheels which slide under the brakes and slip under power, with the devices against it: discs, iron shoes, locomotives
+duration 80
+every 10
+voltage 3300
+track friction=0.05
+vehicle pkp/e186_v2/eu47 name=eu47 cab=1 speed=80 ready=1
+vehicle pkp/z1_v2/152a name=z1 coupling=3 brake=R speed=80 ready=1
+vehicle pkp/110a_v2/110ac_socjalny name=est4 coupling=3 brake=R speed=80 ready=1
+vehicle db/rlmmp_v1/rlmmp name=ke coupling=3 brake=P speed=80 ready=1
+vehicle pkp/4e_v1/4e name=eu07 cab=1 gap=3000 ready=1
+vehicle pkp/ep09_v2/104e name=ep09 cab=1 speed=0 gap=3000 ready=1
+0 * Prepare
+12 * ReleaseBrakes
+24..50/1 eu07 IncMainCtrl 1
+24..50/1 ep09 IncMainCtrl 1
+30..40/2 eu07 AntiSlippingButton
+44 ep09 AntiSlippingButton
+30 eu47 BrakeLevelSet bh_FB
+44 eu47 BrakeLevelSet bh_RP
+58 eu47 BrakeLevelSet bh_EB
+56..66/0.5 eu07 DecMainCtrl 1
+56..66/0.5 ep09 DecMainCtrl 1
+70 eu07 BrakeLevelSet bh_FB
+70 ep09 IncLocalBrakeLevel 10

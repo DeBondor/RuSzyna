@@ -1,0 +1,31 @@
+title The main circuits of SM41, SP32 and ST43 and the parts of SM31, of the definitions of the sources: every position, the field shunting, motors out, a fuse, wet rails
+duration 110
+every 5
+vehicle cpp:docs/sm41_v1/sm41 name=sm41 cab=1 ready=1
+vehicles 3 pkp/11xa_v2/111a_okr name=coacha coupling=3 brake=P ready=1
+vehicle cpp:docs/sp32_v1/sp32 name=sp32 cab=1 gap=3000 ready=1
+vehicles 3 pkp/11xa_v2/111a_okr name=coachb coupling=3 brake=P ready=1
+vehicle cpp:docs/st43_v1/st43 name=st43 cab=1 gap=3000 ready=1
+vehicles 3 pkp/11xa_v2/111a_okr name=coachc coupling=3 brake=P ready=1
+vehicle cpp:docs/sm31_v1/411d name=sm31 cab=1 gap=3000 ready=1
+vehicles 3 pkp/11xa_v2/111a_okr name=coache coupling=3 brake=P ready=1
+0 * Prepare
+8 sm41 ReleaseBrakes
+8 sp32 ReleaseBrakes
+8 st43 ReleaseBrakes
+8 sm31 ReleaseBrakes
+15 * MotorBlowersSwitch on front
+15 * MotorBlowersSwitch on rear
+30..62/2 sm41 IncMainCtrl 1
+30..62/2 sp32 IncMainCtrl 1
+30..62/2 st43 IncMainCtrl 1
+30..62/2 sm31 IncMainCtrl 1
+70 weather factor=0.2
+76 weather factor=1
+80 sp32 CutOffEngine
+82 sm41 MotorBlowersSwitch off front
+90..98/0.5 sm41 DecMainCtrl 1
+90..98/0.5 sp32 DecMainCtrl 1
+90..98/0.5 st43 DecMainCtrl 1
+90..98/0.5 sm31 DecMainCtrl 1
+100 sm41 FuseOn

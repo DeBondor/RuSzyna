@@ -1,0 +1,45 @@
+title What trips the main circuit of series motors: positions passed too fast, the thresholds of the overload relay, the relays set again, the voltage gone and too high, motors spinning
+duration 90
+every 5
+voltage 3300
+weather factor=0.55
+track dHtrack=-0.012
+vehicle pkp/303e_v1/303e name=eu07 cab=1 ready=1
+vehicles 4 pkp/401z_v2/401zl_1 name=wagon coupling=3 brake=G load=coal:55 ready=1
+vehicle pkp/et22_v3/201e name=et22 cab=1 gap=3000 ready=1
+vehicles 3 pkp/401z_v2/401zl_1 name=coal coupling=3 brake=G load=coal:55 ready=1
+vehicle pkp/ep09_v1/104e-039 name=ep09 cab=1 gap=3000 ready=1
+0 * Prepare
+5 eu07 ReleaseBrakes
+5 et22 ReleaseBrakes
+5 ep09 ReleaseBrakes
+12 et22 MaxCurrentSwitch on
+12 ep09 MinCurrentSwitch on
+14..19/0.15 eu07 IncMainCtrl 1
+14..30/0.5 et22 IncMainCtrl 1
+14..22/0.3 ep09 IncMainCtrl 1
+26 eu07 FuseOn
+28..32/0.15 eu07 DecMainCtrl 1
+33 eu07 FuseOn
+34 eu07 SandboxManual on
+35..44/0.6 eu07 IncMainCtrl 1
+38 et22 MaxCurrentSwitch off
+44 voltage 0
+46 voltage 3300
+47..52/0.15 eu07 DecMainCtrl 1
+47..52/0.15 et22 DecMainCtrl 1
+47..52/0.15 ep09 DecMainCtrl 1
+53 eu07 RelayReset 255
+53 et22 UniversalResetButton 1
+54 eu07 MainSwitch on
+54 et22 MainSwitch on
+54 ep09 MainSwitch on
+58 eu07 ConverterSwitch on
+58..66/0.6 eu07 IncMainCtrl 1
+58..66/0.6 et22 IncMainCtrl 1
+58..66/0.6 ep09 IncMainCtrl 1
+68 voltage 4100
+70 voltage 3300
+72 et22 CutOffEngine
+74 eu07 BrakeLevelSet bh_EB
+76..84/0.3 et22 DecMainCtrl 1

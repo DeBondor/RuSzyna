@@ -1,0 +1,28 @@
+title The independent brake two sections share, and the settings of the distributors changed on the way
+duration 70
+every 10
+vehicle pkp/et41_v2/203e-a name=eta cab=1 speed=50 reservoir=8 mainpipe=8 pipe=5 ready=1
+vehicle pkp/et41_v2/203e-b name=etb coupling=247 speed=50 reservoir=8 mainpipe=8 ready=1
+vehicle pkp/437w_v1/437w_orion name=wagon coupling=3 brake=G speed=50 ready=1
+vehicle pkp/et42_v2/112e-a name=et42a cab=1 speed=50 gap=3000 reservoir=8 mainpipe=8 pipe=5 ready=1
+vehicle pkp/et42_v2/112e-b name=et42b coupling=247 speed=50 reservoir=8 mainpipe=8 ready=1
+vehicle pkp/4e_v1/4e name=eu07 cab=1 speed=60 gap=3000 reservoir=8 mainpipe=8 pipe=5 ready=1
+vehicle pkp/11xa_v2/111a_okr name=coach coupling=3 speed=60 ready=1
+0 * BatterySwitch on
+1 * CabActivisation
+5 eta IncLocalBrakeLevel 6
+5 et42a IncLocalBrakeLevel 6
+10 etb IncLocalBrakeLevel 10
+10 et42b IncLocalBrakeLevel 10
+15 eta DecLocalBrakeLevel 10
+15 et42a DecLocalBrakeLevel 10
+20 etb DecLocalBrakeLevel 10
+20 et42b DecLocalBrakeLevel 10
+24 * BrakeDelaySwitch bdelay_G
+26 * BrakeLevelSet bh_FB
+34 * BrakeDelaySwitch bdelay_P
+40 * BrakeDelaySwitch bdelay_R
+46 * BrakeLevelSet bh_RP
+56 * IncBrakeMult
+58 * BrakeLevelSet 3
+64 * DecBrakeMult

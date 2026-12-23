@@ -1,0 +1,32 @@
+title Diesels which drive the wheels by a shaft: SM03, SN61, 810 and SA134, by the gears and the clutches
+duration 90
+every 5
+vehicle pkp/sm03_v1/sm03 name=sm03 cab=1 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon coupling=3 brake=G load=sand:10 ready=1
+vehicle pkp/sn61_v2/sn61 name=sn61 cab=1 gap=3000 ready=1
+vehicle cd/810_v2/810 name=810 cab=1 gap=3000 ready=1
+vehicle pkp/sa134_v1/218md_a name=sa134a cab=1 gap=3000 ready=1
+vehicle pkp/sa134_v1/218md_b name=sa134b coupling=183 ready=1
+0 * Prepare
+8 sm03 ReleaseBrakes
+8 sn61 ReleaseBrakes
+8 810 ReleaseBrakes
+8 sa134a ReleaseBrakes
+12 sm03 IncScndCtrl 1
+12 sn61 IncScndCtrl 1
+14..22/2 sm03 IncMainCtrl 1
+14..22/2 sn61 IncMainCtrl 1
+14..28/2 810 IncMainCtrl 1
+20..24/1 sa134a IncMainCtrl 1
+36..40/0.5 sm03 DecMainCtrl 1
+36..40/0.5 sn61 DecMainCtrl 1
+41..41.5/0.5 sm03 IncScndCtrl 1
+41 sn61 IncScndCtrl 1
+42..50/2 sm03 IncMainCtrl 1
+42..50/2 sn61 IncMainCtrl 1
+40..60/10 810 IncScndCtrl 1
+60..69/1 sa134a DecMainCtrl 1
+66..70/0.5 sm03 DecMainCtrl 1
+66..70/0.5 sn61 DecMainCtrl 1
+70..78/1 810 DecMainCtrl 1
+80 sa134a BrakeLevelSet bh_FB

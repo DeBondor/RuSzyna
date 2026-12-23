@@ -1,0 +1,41 @@
+title The electrodynamic brakes of series motors: EP09 with its choppers, ET42 on its own positions, EW58 and EW60 with the regulator
+duration 80
+every 5
+voltage 3300
+vehicle pkp/ep09_v1/104e-039 name=ep09 cab=1 speed=110 ready=1
+vehicle pkp/z1_v2/152a name=coach coupling=3 brake=R speed=110 ready=1
+vehicle pkp/et42_v2/112e-a name=et42a cab=1 speed=70 gap=2000 ready=1
+vehicle pkp/et42_v2/112e-b name=et42b coupling=183 speed=70 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon coupling=3 brake=G load=coal:40 speed=70 ready=1
+vehicle pkp/ew58_v1/ew58-sa name=ew58a cab=1 speed=80 gap=2000 ready=1
+vehicle pkp/ew58_v1/ew58-d name=ew58d coupling=183 speed=80 ready=1
+vehicle pkp/ew58_v1/ew58-sb name=ew58b coupling=183 speed=80 ready=1
+vehicle pkp/ew60_v1/ew60-ra name=ew60a cab=1 speed=60 gap=2000 ready=1
+vehicle pkp/ew60_v1/ew60-s name=ew60s coupling=183 speed=60 ready=1
+0 * Prepare
+6 ep09 ReleaseBrakes
+6 et42a ReleaseBrakes
+6 ew58a ReleaseBrakes
+6 ew60a ReleaseBrakes
+12..20/1 ep09 IncMainCtrl 1
+12..20/1 et42a IncMainCtrl 1
+12..14/1 ew58a IncMainCtrl 1
+12..14/1 ew60a IncMainCtrl 1
+24..28/0.25 ep09 DecMainCtrl 1
+24..28/0.25 et42a DecMainCtrl 1
+24..28/0.25 ew58a DecMainCtrl 1
+24..28/0.25 ew60a DecMainCtrl 1
+30 ep09 DynamicBrakeSwitch on
+30 et42a DynamicBrakeSwitch on
+31..38/1 ep09 IncDynamicBrakeLevel 1
+31..41/1 et42a DecMainCtrl 1
+32 ep09 BrakeLevelSet 2
+34 ew58a BrakeLevelSet 2
+34 ew60a BrakeLevelSet 2
+45 ep09 BrakeLevelSet bh_RP
+46..52/1 ep09 DecDynamicBrakeLevel 1
+50..60/1 et42a IncMainCtrl 1
+50 ew58a BrakeLevelSet bh_FB
+50 ew60a BrakeLevelSet bh_FB
+62 ep09 DynamicBrakeSwitch off
+66 ep09 BrakeLevelSet bh_EB

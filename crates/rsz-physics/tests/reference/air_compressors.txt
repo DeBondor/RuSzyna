@@ -1,0 +1,34 @@
+title The compressors and their governors: units with one in every second car, sections, a diesel with its delay, the air used up by the brakes
+duration 170
+every 20
+voltage 3300
+vehicle pkp/en57_v1/6bai name=ena cab=1 ready=1
+vehicle pkp/en57_v1/5bgb name=enb coupling=255 ready=1
+vehicle pkp/en57_v1/6ba_840 name=enc coupling=255 ready=1
+vehicle pkp/en57_v1/6bai name=end coupling=119 ready=1
+vehicle pkp/en57_v1/5bgb name=ene coupling=255 ready=1
+vehicle pkp/et41_v2/203e-a name=eta cab=1 gap=3000 ready=1
+vehicle pkp/et41_v2/203e-b name=etb coupling=255 ready=1
+vehicle pkp/437w_v1/437w_orion name=wagon coupling=35 brake=G ready=1
+vehicle pkp/elf_v1/22we-a name=elfa cab=1 gap=3000 ready=1
+vehicle pkp/elf_v1/22we-b name=elfb coupling=255 ready=1
+vehicle pkp/elf_v1/22we-c name=elfc coupling=255 ready=1
+vehicle pkp/elf_v1/22we-d name=elfd coupling=255 ready=1
+vehicle pkp/6dg_v1/6dg name=sm42 cab=1 gap=3000 ready=1
+vehicle pkp/ep09_v2/104e name=ep09 cab=1 gap=3000 reservoir=11 ready=1
+0 * Prepare
+24 * FillMainReservoir 7.1
+34 * FillMainReservoir 9.9
+40 * ReleaseBrakes
+46 * CompressorSwitch off
+50 * CompressorSwitch on
+56 ep09 FillMainReservoir 8.2
+60 * BrakeLevelSet bh_FB
+70 * BrakeLevelSet bh_RP
+80 * BrakeLevelSet bh_EB
+90 * BrakeLevelSet bh_RP
+100 voltage 0
+104 voltage 3300
+106 * Prepare
+120..150/10 * BrakeLevelSet bh_FB
+125..155/10 * BrakeLevelSet bh_RP

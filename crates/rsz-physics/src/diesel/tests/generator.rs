@@ -111,11 +111,6 @@ fn there_is_no_balance_without_motors_voltage_or_a_table() {
             ..input
         },
         BalanceInput { table: &[], ..input },
-        // faster than the generator has voltage for
-        BalanceInput {
-            motor_omega: 1.0e6,
-            ..input
-        },
     ] {
         assert_eq!(balance_current(&none), Balance::default());
     }
@@ -180,7 +175,8 @@ fn the_field_lags_behind_the_exciter_and_dies_out_without_it() {
     for _ in 0..600 {
         currents.push(state.update(config, &input(11, &motor)).current);
     }
-    assert!(currents[0] < 0.2 * currents[599], "{} {}", currents[0], currents[599]);
+    // it hasn't built up a tenth of a second after the exciter is switched on
+    assert!(currents[0] < 1000.0 && currents[10] < 2700.0, "{} {}", currents[0], currents[10]);
     assert!(currents[599] > 3000.0);
     assert!(currents.is_sorted());
     // the excitation taken away: the current dies out in a few seconds

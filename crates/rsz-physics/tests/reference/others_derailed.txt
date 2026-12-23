@@ -1,0 +1,12 @@
+title Trains off the rails in curves, on a rough track and by the end of the gauge: the criteria of the derailment
+duration 30
+every 1
+track Velmax=100 QualityFlag=20
+vehicle pkp/303e_v1/303e name=loco speed=110 ready=1
+vehicles 2 pkp/11xa_v2/111a_okr name=coach coupling=3 speed=110 ready=1
+vehicle pkp/401z_v2/401zl_1 name=coal1 speed=70 gap=3000 load=coal:50 ready=1
+vehicle pkp/401z_v2/401zl_1 name=coal2 speed=70 coupling=3 ready=1
+vehicle pkp/408w_v2/408w_w1 name=slow speed=40 gap=3000 ready=1
+4 track R=300 dHrail=0.05
+9 track R=-170 dHrail=-0.03 Velmax=40
+16 track R=90 dHrail=0

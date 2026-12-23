@@ -85,9 +85,9 @@ fn update_requests(
     controls: &Controls,
     switches: &Switches,
 ) {
-    // the permit is taken back only by the lock or by the closing from the cab, and only with a switch of the presets
+    // without a switch of the presets, the lock and the closing from the cab take the permit back
     door.open_permit =
-        door.open_permit && (config.permit_presets.is_empty() || (!switches.locked && !door.remote_close));
+        door.open_permit && (!config.permit_presets.is_empty() || (!switches.locked && !door.remote_close));
 
     let step_out = if config.step_range != 0.0 { 1.0 } else { 0.0 };
     door.open = door.position >= config.range && (!switches.step_enabled || door.step_position >= step_out);

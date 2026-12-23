@@ -151,6 +151,18 @@ const COLUMNS: &[Column] = &[
         flag(v.state.air.brakes.spring.active)
     }),
     ("EpForce", |v| v.state.air.brakes.ep_force),
+    ("eimic", |v| v.state.controllers.integrated.demand),
+    ("eimicReal", |v| v.state.controllers.integrated.effective),
+    ("eim_localbrake", |v| v.state.controllers.integrated.local_brake),
+    ("ShuntMode", |v| flag(v.state.controllers.shunt_mode)),
+    ("ShuntModeAllow", |v| flag(v.state.controllers.shunt_mode_allowed)),
+    ("anPos", |v| v.state.controllers.analog),
+    // what drives the brakes from the other parts of the vehicle
+    ("mainCtrlPos", |v| f64::from(v.state.controllers.main)),
+    ("Im", |v| v.state.traction.motor_current),
+    ("lineBreaker.closed", |v| {
+        flag(v.state.traction.main.line_breaker.closed)
+    }),
 ];
 
 /// Gives a vehicle what the dice of the original gave it, the pressures of the released and of the fully braked pipe, and the
@@ -243,4 +255,46 @@ fn the_emergency_brakes_open_the_pipe() {
 #[ignore = "needs a MaSzyna installation"]
 fn a_cab_nobody_activated_brakes() {
     as_the_original("air_inactive_cab", 1e-9);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_spring_brakes() {
+    as_the_original("air_spring", LONG_TRAIN);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_electropneumatic_brake_by_wire() {
+    as_the_original("air_wire", LONG_TRAIN);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_brakes_blended_along_a_consist() {
+    as_the_original("air_blending", LONG_TRAIN);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_compressors_and_their_governors() {
+    as_the_original("air_compressors", LONG_TRAIN);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_buttons_and_the_releasers() {
+    as_the_original("air_buttons", LONG_TRAIN);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn wheels_which_slide_and_slip() {
+    as_the_original("air_slippery", LONG_TRAIN);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_shared_independent_brake_and_the_settings() {
+    as_the_original("air_shared", LONG_TRAIN);
 }

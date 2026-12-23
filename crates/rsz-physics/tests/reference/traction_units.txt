@@ -1,0 +1,44 @@
+title Units and sections with the automatic start: EN57 with the electropneumatic brake, ED72, ET41 by the control cable, ET42
+duration 90
+every 5
+voltage 3300
+vehicle pkp/en57_v1/6baiv name=ra cab=1 ready=1
+vehicle pkp/en57_v1/6bsiii name=s coupling=1015 ready=1
+vehicle pkp/en57_v1/6bbiv name=rb coupling=1015 ready=1
+vehicle pkp/ed72_v1/5bs-ra name=edra cab=1 gap=3000 ready=1
+vehicle pkp/ed72_v1/6bs-sa name=edsa coupling=183 ready=1
+vehicle pkp/ed72_v1/6bs-sb name=edsb coupling=183 ready=1
+vehicle pkp/ed72_v1/5bs-rb name=edrb coupling=183 ready=1
+vehicle pkp/et41_v2/203e-a name=eta cab=1 gap=3000 ready=1
+vehicle pkp/et41_v2/203e-b name=etb coupling=183 ready=1
+vehicle pkp/437w_v1/437w_orion name=wagon coupling=3 brake=G load=coal:55 ready=1
+vehicle pkp/et42_v2/112e-a name=e42a cab=1 gap=3000 ready=1
+vehicle pkp/et42_v2/112e-b name=e42b coupling=183 ready=1
+0 * Prepare
+12 ra ReleaseBrakes
+12 edra ReleaseBrakes
+12 eta ReleaseBrakes
+12 e42a ReleaseBrakes
+12 ra EpFuseSwitch on
+18 ra IncMainCtrl 1
+22 ra IncMainCtrl 1
+18 edra IncMainCtrl 1
+24 edra IncMainCtrl 1
+30 edra MaxCurrentSwitch on
+20..48/0.8 eta IncMainCtrl 1
+20..48/0.8 e42a IncMainCtrl 1
+36 ra IncMainCtrl 1
+38 edra IncMainCtrl 1
+45 ra IncScndCtrl 1
+50 ra IncScndCtrl 1
+50..53/1 eta IncScndCtrl 1
+50..53/1 edra IncScndCtrl 1
+58..59/0.5 ra DecScndCtrl 1
+60..62/0.5 ra DecMainCtrl 1
+58..61/1 eta DecScndCtrl 1
+62..80/0.25 eta DecMainCtrl 1
+62..80/0.25 e42a DecMainCtrl 1
+64 edra DecMainCtrl 3
+68 ra SwitchEPBrake 1
+72 ra SwitchEPBrake 0
+78 ra BrakeLevelSet bh_FB

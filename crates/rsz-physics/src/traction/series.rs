@@ -29,11 +29,11 @@ fn shunts_in_series(definition: &VehicleDefinition, state: &VehicleState) -> boo
         && definition.fiz.control.shunt_in_series
 }
 
-/// The stage of field shunting now: that of the second controller, or of the position of the camshaft where both are one
+/// The stage of field shunting now: that of the second controller, or of the position of the camshaft where it has a say
 /// (`ScndInMain`).
 fn shunt_stage(definition: &VehicleDefinition, state: &VehicleState) -> i32 {
     let row = resistors(definition, state.controllers.main_actual);
-    if definition.fiz.control.coupled && row.shunt_stage != NO_STAGE {
+    if definition.fiz.control.second_in_main && row.shunt_stage != NO_STAGE {
         row.shunt_stage
     } else {
         state.controllers.second_actual
@@ -193,8 +193,7 @@ fn driving_current(
 /// The line breaker opens, and the motors break, by too high revolutions or too much current (`MotorFailuresCheck`).
 fn check_failures(turn: &mut Turn<'_, '_>, revolutions: f64) {
     let current = turn.state().traction.motor_current.abs();
-    // no current no failure, and none for a current which isn't a number either
-    if !(current > 0.0) {
+    if current.is_nan() || current <= 0.0 {
         return;
     }
     let speed = revolutions.abs();

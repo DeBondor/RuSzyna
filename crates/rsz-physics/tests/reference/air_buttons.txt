@@ -1,0 +1,48 @@
+title The universal buttons, the releasers, the pipe locked by an emergency application, the anti-slip brake
+duration 130
+every 20
+vehicle pkp/st45_v2/301dd name=st45 cab=1 speed=60 reservoir=9.5 mainpipe=9.5 pipe=5 ready=1
+vehicle pkp/111arow_v1/111arow_v name=row coupling=3 brake=R speed=60 ready=1
+vehicle pkp/6dg_v1/6dg name=sm42 cab=1 speed=40 gap=3000 reservoir=8 mainpipe=8 pipe=5 ready=1
+vehicle pkp/437w_v1/437w_orion name=wagon coupling=3 brake=G speed=40 ready=1
+vehicle pkp/sa134_v1/218mc_a name=sa cab=1 speed=60 gap=3000 reservoir=7.5 mainpipe=7.5 pipe=5 ready=1
+vehicle pkp/e186_v2/eu47 name=eu47 cab=1 speed=80 gap=3000 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicle pkp/z1_v2/152a name=z1 coupling=3 brake=R speed=80 ready=1
+vehicle pkp/elf_v1/22we-a name=elf cab=1 speed=60 gap=3000 reservoir=8 mainpipe=8 pipe=5 ready=1
+vehicle pkp/4e_v1/4e name=eu07 cab=1 speed=80 gap=3000 reservoir=8 mainpipe=8 pipe=5 ready=1
+vehicle pkp/ep09_v2/104e name=ep09 cab=1 speed=80 gap=3000 reservoir=9 mainpipe=9 pipe=5 ready=1
+vehicle pkp/bdhpumn_v3/bdhpumn name=bdh coupling=3 brake=P speed=80 ready=1
+0 * BatterySwitch on
+1 * CabActivisation
+2 * BrakeLevelSet bh_RP
+10 * UniversalBrakeButton 0 on
+16 * UniversalBrakeButton 0 off
+18 * UniversalBrakeButton 1 on
+24 * UniversalBrakeButton 1 off
+26 * UniversalBrakeButton 2 on
+30 * UniversalBrakeButton 2 off
+32 * BrakeLevelSet bh_FB
+40 * BrakeLevelSet bh_NP
+42 * UniversalBrakeButton 0 on
+44 * UniversalBrakeButton 1 on
+46 * UniversalBrakeButton 2 on
+50 * UniversalBrakeButton 0 off
+50 * UniversalBrakeButton 1 off
+50 * UniversalBrakeButton 2 off
+52 * BrakeLevelSet bh_FS
+56 * BrakeLevelSet bh_RP
+64 * BrakeLevelSet bh_EB
+70 * BrakeLevelSet bh_RP
+78 * UniversalBrakeButton 0 on
+82 * UniversalBrakeButton 0 off
+84 * UniversalBrakeButton 1 on
+88 * UniversalBrakeButton 1 off
+90 * BrakeReleaser 1
+96 * BrakeReleaser 0
+100 * BrakeLevelSet bh_FS
+104 * BrakeLevelSet bh_RP
+108 * AntiSlippingButton
+112 * IncLocalBrakeLevel 5
+116 * BrakeReleaser 1
+118 * BrakeReleaser 0
+120 * DecLocalBrakeLevel 10

@@ -1,0 +1,43 @@
+title Series motors with resistors, five locomotives far from each other: up the positions and the shunting, the motors cut out, down again
+duration 90
+every 5
+voltage 3300
+vehicle pkp/303e_v1/303e name=eu07 cab=1 ready=1
+vehicle pkp/11xa_v2/111a_okr name=coach1 coupling=3 brake=R ready=1
+vehicle pkp/et21_v2/3e1m name=et21 cab=1 gap=3000 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon2 coupling=3 brake=G load=coal:40 ready=1
+vehicle pkp/ep05_v2/ep05 name=ep05 cab=1 gap=3000 ready=1
+vehicle pkp/11xa_v2/111a_okr name=coach3 coupling=3 brake=R ready=1
+vehicle pkp/et40_v1/et40v1a name=et40 cab=1 gap=3000 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon4 coupling=3 brake=G load=coal:40 ready=1
+vehicle cd/181_v2/181_cz1 name=181 cab=1 gap=3000 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon5 coupling=3 brake=G load=coal:40 ready=1
+vehicle pkp/ep03_v1/ep03 name=ep03 cab=1 gap=3000 ready=1
+0 * Prepare
+5 eu07 ReleaseBrakes
+5 et21 ReleaseBrakes
+5 ep05 ReleaseBrakes
+5 et40 ReleaseBrakes
+5 181 ReleaseBrakes
+5 ep03 ReleaseBrakes
+15..42/0.7 eu07 IncMainCtrl 1
+15..42/0.7 et21 IncMainCtrl 1
+15..42/0.7 ep05 IncMainCtrl 1
+15..42/0.7 et40 IncMainCtrl 1
+15..42/0.7 181 IncMainCtrl 1
+15..42/0.7 ep03 IncMainCtrl 1
+45..52/1 eu07 IncScndCtrl 1
+45..52/1 et21 IncScndCtrl 1
+45..52/1 ep05 IncScndCtrl 1
+45..52/1 et40 IncScndCtrl 1
+45..52/1 181 IncScndCtrl 1
+45..52/1 ep03 IncScndCtrl 1
+58..64/1 eu07 DecScndCtrl 1
+58..64/1 et21 DecScndCtrl 1
+62 et40 MainSwitch off
+62 ep05 CutOffEngine
+65..80/0.25 eu07 DecMainCtrl 1
+65..80/0.25 et21 DecMainCtrl 1
+65 181 DecMainCtrl 2
+70 ep03 DirectionBackward
+82 eu07 BrakeLevelSet bh_FB

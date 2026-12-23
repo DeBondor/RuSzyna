@@ -1,0 +1,49 @@
+title Doors of every kind of control, opened and closed from the cab and by the passengers, standing and on the way
+duration 60
+every 1
+voltage 3300
+vehicle pkp/en57_v1/6baiv name=a1 cab=1 ready=1
+vehicle pkp/en57_v1/6bsiii name=a2 coupling=1015 ready=1
+vehicle pkp/en57_v1/6bbiv name=a3 coupling=1015 ready=1
+vehicle pkp/elf_v1/21we-a name=b1 cab=1 gap=2000 ready=1
+vehicle pkp/elf_v1/21we-b name=b2 coupling=247 ready=1
+vehicle pkp/elf_v1/21we-c name=b3 coupling=247 ready=1 reversed
+vehicle pkp/en57-2000_v1/6ba name=c1 cab=1 gap=2000 ready=1
+vehicle pkp/en57al_v1/al-alc_ra name=d1 cab=1 gap=2000 ready=1
+vehicle pkp/en57al_v1/al-alc_s name=d2 coupling=247 ready=1
+vehicle pkp/21xm_v1/214m name=e1 cab=1 gap=2000 ready=1
+vehicle pkp/en57akl_v1/akl_ra name=f1 cab=1 gap=2000 ready=1
+vehicle pkp/en57km_v1/en71km_ra name=g1 cab=1 gap=2000 ready=1
+vehicle pkp/en57km_v1/akm_2011_ra name=h1 cab=1 gap=2000 ready=1
+vehicle pkp/sa102_111_v1/sa102a name=i1 cab=1 gap=2000 ready=1
+vehicle road/man/nl293 name=j1 cab=1 gap=2000 ready=1
+vehicle pkp/110a_v2/110ab name=k1 gap=2000 ready=1
+vehicle pkp/111arow_v1/111arow_v name=l1 gap=2000 ready=1
+vehicle pkp/bdhpumn_led_v3/bdhpumn_ng_1_led name=m1 gap=2000 ready=1
+vehicle cd/810_v2/810 name=n1 cab=1 gap=2000 ready=1
+vehicle pkp/ed72_v1/5bs-ra-cg name=o1 cab=1 gap=2000 ready=1
+vehicle pkp/21xm_v1/214m_arriva name=p1 cab=1 gap=2000 ready=1
+0 * Prepare
+3 * LockDoors off
+4 * PermitDoors left on
+5 * OperateDoors left on
+6 b1 PermitDoorStep on
+7 * OperateDoors right on
+12 * signal_departure on
+14 * signal_departure off
+14 * OperateDoors left off
+15 * PermitDoors left off
+16 * PermitDoors right on
+17 * OperateDoors right on local
+22 * OperateDoors right off local
+23 * PermitDoors right off
+24 * LockDoors on
+25 * OperateDoors left on
+27 * PermitDoors left on local
+28 * OperateDoors left on unit
+33 * AddPulseForce 1000
+34 * OperateDoors left off
+36 * LockDoors off unit
+40 * BatterySwitch off
+41 * OperateDoors left on
+42 * OperateDoors left off

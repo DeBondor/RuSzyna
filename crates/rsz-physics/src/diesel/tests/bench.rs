@@ -9,7 +9,7 @@ use std::sync::Arc;
 use rsz_brakes::HandlePosition;
 use rsz_core::VehicleId;
 use rsz_text::{Diagnostics, FileBytes, Files};
-use rsz_vehicle_def::fiz::{EngineKind, Start, read_fiz};
+use rsz_vehicle_def::fiz::{Couplings, EngineKind, Start, read_fiz};
 
 use crate::commands::VehicleCommand;
 use crate::controllers::{positions, rows};
@@ -18,7 +18,7 @@ use crate::fleet::{FrameTime, Turn};
 use crate::rig::Rig;
 use crate::settings::Settings;
 use crate::state::VehicleState;
-use crate::types::{Relays, Scope};
+use crate::types::{HAND_BRAKE_NOTCHES, Relays, Scope};
 use crate::vehicle::Placement;
 
 pub const SM31_BOOK: &str = include_str!("../fixtures/sm31_book.fiz");
@@ -28,6 +28,11 @@ pub const CAB_VEHICLE: &str = include_str!("../fixtures/cab_vehicle.fiz");
 pub const WAGON: &str = include_str!("../fixtures/wagon.fiz");
 const GENERATOR: &str = include_str!("../fixtures/sm31_generator.txt");
 const BALANCE: &str = include_str!("../fixtures/sm31_balance.txt");
+
+/// How the vehicles of a train are joined.
+const TRAIN: Couplings = Couplings::COUPLER
+    .with(Couplings::BRAKE_HOSE)
+    .with(Couplings::MAIN_HOSE);
 
 /// The step of the tests \[s\].
 pub const STEP: f64 = 0.01;
@@ -80,6 +85,14 @@ impl Files for OneFile {
 impl Fiz {
     pub fn of(text: &str) -> Self {
         Self(text.lines().map(str::to_owned).collect())
+    }
+
+    /// A definition the original proposes for one of its locomotives, below `docs` of its sources in `RSZ_CPP_DIR`; none
+    /// without them.
+    pub fn proposed(path: &str) -> Option<Self> {
+        let sources = std::env::var_os("RSZ_CPP_DIR").map(std::path::PathBuf::from)?;
+        let text = std::fs::read(sources.join("docs").join(path)).ok()?;
+        Some(Self::of(&String::from_utf8_lossy(&text)))
     }
 
     fn section(&self, name: &str) -> Option<usize> {
@@ -163,6 +176,8 @@ pub struct Bench {
     pub rig: Rig,
     /// The one with the driver.
     pub id: VehicleId,
+    /// Its brake pipe is kept at this pressure \[bar\], as another locomotive would.
+    pub brake_pipe: Option<f64>,
 }
 
 impl Bench {
@@ -186,7 +201,29 @@ impl Bench {
             0.0,
             false,
         );
-        Self { rig, id }
+        Self {
+            rig,
+            id,
+            brake_pipe: None,
+        }
+    }
+
+    /// Puts wagons down behind it, joined and with their brakes released.
+    pub fn add_wagons(&mut self, fiz: &Fiz, count: usize) {
+        let definition = fiz.build();
+        for number in 0..count {
+            self.rig.add(
+                &format!("wagon {number}"),
+                Arc::clone(&definition),
+                &Placement::default(),
+                0.0,
+                false,
+            );
+            assert!(
+                self.rig
+                    .join_last(TRAIN)
+            );
+        }
     }
 
     pub fn state(&self) -> &VehicleState {
@@ -228,13 +265,16 @@ impl Bench {
         self.rig.fleet.command(self.id, command).unwrap()
     }
 
-    fn attend(&mut self) {
+    pub fn attend(&mut self) {
         if self.state().security.protection.security.is_blinking() {
             self.command(VehicleCommand::SecuritySystemReset);
         }
     }
 
     pub fn step(&mut self) {
+        if let Some(pressure) = self.brake_pipe {
+            self.state_mut().air.brake_pipe.reservoir.fill(pressure);
+        }
         self.rig.step(FrameTime::of_steps(1));
     }
 
@@ -263,7 +303,7 @@ impl Bench {
         self.hold_with(speed, seconds, |_, _| {});
     }
 
-    fn set_speed(&mut self, speed: f64) {
+    pub fn set_speed(&mut self, speed: f64) {
         let diameter = self.definition().wheel_diameter();
         let body = &mut self.state_mut().body;
         body.velocity = speed / 3.6;
@@ -285,7 +325,9 @@ impl Bench {
             let _ = self
                 .rig
                 .fleet
-                .command(id, VehicleCommand::DecManualBrakeLevel { speed: 10 });
+                .command(id, VehicleCommand::DecManualBrakeLevel {
+                    speed: HAND_BRAKE_NOTCHES,
+                });
         }
     }
 

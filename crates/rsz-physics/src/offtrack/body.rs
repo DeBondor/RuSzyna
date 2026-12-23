@@ -100,8 +100,8 @@ impl OffTrackState {
         *self = Self {
             active: true,
             reason: start.reason,
-            shape: *shape,
-            scatter: *scatter,
+            shape: shape.clone(),
+            scatter: scatter.clone(),
             // the body a box turning about its middle
             yaw_gyration: max(
                 (shape.length * shape.length + shape.width * shape.width) / 12.0,
@@ -137,11 +137,15 @@ impl OffTrackState {
     }
 
     /// Where the forces of the couplings act on the body, which turns under them through the next step. The original gives them
-    /// to [`Self::step`] itself; without a call before it the last ones go on.
+    /// to [`Self::step`] itself; without a call before it the last ones go on. A force which is no number is none.
     pub fn load_ends(&mut self, ends: &ByEnd<EndForce>) {
         let left = self.left();
         for end in End::BOTH {
             let given = &ends[end];
+            if !(given.force.is_finite() && given.point.is_finite()) {
+                self.ends[end] = EndLoad::default();
+                continue;
+            }
             let arm = DVec3::new(
                 given.point.x - self.position.x,
                 0.0,

@@ -1,0 +1,57 @@
+title The brakes of units and locomotives with inverters blended along the consist: braking by the controller, by the pipe and by the independent brake
+duration 130
+every 20
+voltage 3300
+vehicle pkp/elf_v1/22we-a name=elfa cab=1 speed=80 ready=1
+vehicle pkp/elf_v1/22we-b name=elfb coupling=255 speed=80 ready=1
+vehicle pkp/elf_v1/22we-c name=elfc coupling=255 speed=80 ready=1
+vehicle pkp/elf_v1/22we-d name=elfd coupling=255 speed=80 ready=1
+vehicle pkp/elf_v1/22we-a name=elfe coupling=119 speed=80 ready=1
+vehicle pkp/elf_v1/22we-b name=elff coupling=255 speed=80 ready=1
+vehicle pkp/impuls_v1/31we-a_kmal name=impa cab=1 speed=80 gap=3000 ready=1
+vehicle pkp/impuls_v1/31we-b_kmal name=impb coupling=255 speed=80 ready=1
+vehicle pkp/impuls_v1/31we-c_kmal name=impc coupling=255 speed=80 ready=1
+vehicle pkp/impuls_v1/31we-d_kmal name=impd coupling=255 speed=80 ready=1
+vehicle pkp/e186_v2/eu47 name=eu47 cab=1 speed=90 gap=3000 ready=1
+vehicle pkp/z1_v2/152a name=coach coupling=3 brake=R speed=90 ready=1
+vehicle pkp/vectron_v1/wariant_10n name=vectron cab=1 speed=90 gap=3000 ready=1
+vehicle pkp/111arow_v1/111arow_v name=row coupling=3 brake=R speed=90 ready=1
+vehicle pkp/en57akl_v1/akl_ra name=akla cab=1 speed=70 gap=3000 ready=1
+vehicle pkp/en57akl_v1/akl_s name=aklb coupling=255 speed=70 ready=1
+vehicle pkp/en57akl_v1/akl_rb name=aklc coupling=255 speed=70 ready=1
+0 * Prepare
+14 * ReleaseBrakes
+30 elfa DecMainCtrl 1
+34 elfa DecMainCtrl 1
+40 elfa DecMainCtrl 4
+46 elfa IncMainCtrl 1
+50 elfa IncMainCtrl 4
+56 elfa BrakeLevelSet 2
+66 elfa BrakeLevelSet bh_RP
+30 impa DecMainCtrl 1
+38 impa DecMainCtrl 2
+48 impa IncMainCtrl 2
+52 impa BrakeLevelSet 2
+60 impa BrakeLevelSet bh_RP
+72 impa BrakeLevelSet bh_EB
+30 eu47 BrakeLevelSet 2
+40 eu47 IncLocalBrakeLevel 4
+46 eu47 DecLocalBrakeLevel 10
+50 eu47 BrakeLevelSet bh_FB
+60 eu47 BrakeLevelSet bh_RP
+70 eu47 DynamicBrakeSwitch off
+74 eu47 BrakeLevelSet bh_FB
+30 vectron BrakeLevelSet 3
+42 vectron IncLocalBrakeLevel 5
+48 vectron DecLocalBrakeLevel 10
+52 vectron BrakeLevelSet bh_FB
+64 vectron BrakeLevelSet bh_RP
+76 vectron BrakeLevelSet bh_EB
+30 akla DecMainCtrl 1
+38 akla DecMainCtrl 2
+46 akla IncMainCtrl 5
+52 akla BrakeLevelSet bh_FB
+64 akla BrakeLevelSet bh_RP
+80 elfa DecMainCtrl 6
+100 voltage 0
+104 voltage 3300

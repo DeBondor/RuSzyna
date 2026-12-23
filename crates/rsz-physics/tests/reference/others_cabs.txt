@@ -1,0 +1,76 @@
+title Cabs activated and left, the direction, commands along the cable of trains with vehicles turned round
+duration 60
+every 1
+voltage 3300
+vehicle pkp/et41_v2/203e-a name=a1 cab=1 ready=1
+vehicle pkp/et41_v2/203e-b name=a2 coupling=183 ready=1
+vehicle pkp/303e_v1/303e name=b1 cab=1 gap=2000 ready=1
+vehicle pkp/303e_v1/303e name=b2 coupling=7 ready=1 reversed
+vehicle pkp/303e_v1/303e name=b3 coupling=3 ready=1
+vehicle pkp/impuls_v1/36wea-a_kd name=c1 cab=1 gap=2000 ready=1
+vehicle pkp/en57al_v1/al-alc_ra name=d1 cab=1 gap=2000 ready=1
+vehicle pkp/en57al_v1/al-alc_s name=d2 coupling=247 ready=1
+vehicle pkp/en57al_v1/al-alc_rb name=d3 coupling=247 ready=1
+vehicle pkp/sm42_v1/6d name=e1 cab=1 gap=2000 ready=1
+vehicle pkp/sm42_v1/6d name=e2 coupling=7 ready=1 reversed
+vehicle pkp/elf_v1/21we-a name=f1 cab=1 gap=2000 ready=1
+vehicle pkp/elf_v1/21we-b name=f2 coupling=247 ready=1
+vehicle pkp/vectron_v1/wariant_11n name=g1 cab=1 gap=2000 ready=1
+vehicle pkp/21xm_v1/218ma_a name=h1 cab=1 gap=2000 ready=1
+0 * BatterySwitch on
+1 * DirectionForward
+2 * CabActivisation
+3 * DirectionForward
+4 * DirectionForward
+5 * DirectionBackward
+6 * DirectionBackward
+7 * DirectionBackward
+8 * CabDeactivisation
+9 * DirectionForward
+10 * CabActivisation 1
+11 * DirectionForward
+12 * SandboxManual on
+13 * SandboxManual off
+14 * MaxCurrentSwitch on
+15 * MaxCurrentSwitch off
+16 * EpFuseSwitch on
+17 * AlarmChainSwitch on
+18 * AlarmChainSwitch off
+19 * CompartmentLightsSwitch on
+20 * CompartmentLightsSwitch off
+21 * SpringBrakeActivate on
+22 * SpringBrakeActivate off
+23 * SpringBrakeShutOff on
+24 * SpringBrakeShutOff off
+25 * AutoRelaySwitch on
+26 * AutoRelaySwitch off
+27 * CompressorSwitch on
+28 * CompressorSwitch off
+29 * ConverterSwitch on
+30 * ConverterSwitch off
+31 * FuelPumpSwitch on
+32 * OilPumpSwitch on
+33 * WaterPumpSwitch on
+34 * WaterCircuitsLinkSwitch on
+35 * HeatingSwitch on
+36 * HeatingSwitch off
+37 * MotorBlowersSwitch on front
+38 * MotorBlowersSwitchOff on rear
+39 * MotorBlowersSwitchOff off rear
+40 * SetWarningSignal 1
+41 * SetWarningSignal 2
+42 * SetWarningSignal 4
+43 * SetWarningSignal 0
+44 * UniversalResetButton 0
+45 * UniversalResetButton 1
+46 * PulleeModeSwitch on
+48 * PulleeModeSwitch off
+49 * GensetSwitch on
+50 * TractionModeSwitch genset
+51 * TractionModeSwitch catenary
+52 b1 CabDeactivisation
+53 b2 CabActivisation
+54 b2 DirectionForward
+55 b2 SandboxManual on
+56 b2 SandboxManual off
+57 * BatterySwitch off

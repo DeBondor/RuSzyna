@@ -1,0 +1,43 @@
+title Diesel-electric locomotives of every relay of the field shunting: SM42, SM31, SM40, SP45, SU46, SU45, ST44, 754
+duration 100
+every 5
+vehicle pkp/sm42_v1/6d name=sm42 cab=1 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon1 coupling=3 brake=G load=coal:20 ready=1
+vehicle pkp/sm31_v1/411d name=sm31 cab=1 gap=3000 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon2 coupling=3 brake=G load=coal:20 ready=1
+vehicle pkp/sm40_v1/sm40 name=sm40 cab=1 gap=3000 ready=1
+vehicle pkp/sp45_v1/301db name=sp45 cab=1 gap=3000 ready=1
+vehicle pkp/bhp_v1/bhp-cd name=coach3 coupling=67 brake=P ready=1
+vehicle pkp/su46_v2/303d name=su46 cab=1 gap=3000 ready=1
+vehicle pkp/bhp_v1/bhp-cd name=coach4 coupling=67 brake=P ready=1
+vehicle pkp/su45_v2/301d name=su45 cab=1 gap=3000 ready=1
+vehicle pkp/st44_v1/st44 name=st44 cab=1 gap=3000 ready=1
+vehicle pkp/401z_v2/401zl_1 name=wagon5 coupling=3 brake=G load=coal:20 ready=1
+vehicle cd/754_v1/754 name=754 cab=1 gap=3000 ready=1
+0 * Prepare
+8 sm42 ReleaseBrakes
+8 sm31 ReleaseBrakes
+8 sm40 ReleaseBrakes
+8 sp45 ReleaseBrakes
+8 su46 ReleaseBrakes
+8 su45 ReleaseBrakes
+8 st44 ReleaseBrakes
+8 754 ReleaseBrakes
+10 su46 HeatingSwitch on
+30..58/2 sm42 IncMainCtrl 1
+30..58/2 sm31 IncMainCtrl 1
+30..58/2 sm40 IncMainCtrl 1
+30..58/2 sp45 IncMainCtrl 1
+30..58/2 su46 IncMainCtrl 1
+30..58/2 su45 IncMainCtrl 1
+30..58/2 st44 IncMainCtrl 1
+30..58/2 754 IncMainCtrl 1
+76..84/0.5 sm42 DecMainCtrl 1
+76..84/0.5 sm31 DecMainCtrl 1
+76..84/0.5 sm40 DecMainCtrl 1
+76..84/0.5 sp45 DecMainCtrl 1
+76..84/0.5 su46 DecMainCtrl 1
+76 su45 MainSwitch off
+78 st44 CutOffEngine
+86 sm42 BrakeLevelSet bh_FB
+86 su46 BrakeLevelSet 3

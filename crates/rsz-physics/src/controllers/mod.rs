@@ -17,6 +17,10 @@ pub mod auto_relay;
 #[cfg(test)]
 mod characterisation;
 pub mod connectors;
+#[cfg(test)]
+mod demand_tests;
+#[cfg(test)]
+mod differential;
 pub mod disconnector;
 pub mod field_shunting;
 pub mod integrated;
