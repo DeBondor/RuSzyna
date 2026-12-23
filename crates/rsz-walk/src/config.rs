@@ -548,9 +548,22 @@ top = [1.1, 1.3, 9]
     #[test]
     fn the_example_in_the_readme_is_right() {
         let readme = include_str!("../README.md").replace('\r', "");
-        let example = readme.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
+        let example = readme
+            .split("```toml\n")
+            .nth(1)
+            .unwrap()
+            .split("```")
+            .next()
+            .unwrap();
         let c = WalkConfig::parse("README.md", example).unwrap();
-        let some = [c.floors.len(), c.walls.len(), c.holes.len(), c.gangways.len(), c.seats.len(), c.ladders.len()];
+        let some = [
+            c.floors.len(),
+            c.walls.len(),
+            c.holes.len(),
+            c.gangways.len(),
+            c.seats.len(),
+            c.ladders.len(),
+        ];
         assert_eq!((c.doors.len(), some), (2, [1; 6]));
         assert_eq!(c.ladders[0].door, c.doors[0].name);
     }

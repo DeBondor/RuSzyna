@@ -236,6 +236,23 @@ fn slides_down_what_is_too_steep_and_is_never_caught_in_a_ditch() {
     );
 }
 
+/// Whoever ends up under a table, by whatever accident, gets out by walking on.
+#[test]
+fn somebody_wedged_in_crawls_out() {
+    let mut s = scene();
+    let mut p = Vec::new();
+    block(&mut p, (-1.0, 1.0), (0.8, 1.0), (-1.0, 1.0));
+    block(&mut p, (-1.0, 1.0), (1.4, 2.0), (-1.0, 1.0));
+    s.chunk(7, FAR, &p);
+    assert!(
+        s.hold_until(W, 8.0, |w| w.position.z - FAR.z > 1.5),
+        "{:?}",
+        s.me()
+    );
+    s.hold(WalkInput::default(), 1.0);
+    assert!((s.me().height - 1.75).abs() < 1e-9 && s.me().is_grounded());
+}
+
 #[test]
 fn a_house_with_rooms_has_no_way_through_its_walls() {
     let mut s = scene();

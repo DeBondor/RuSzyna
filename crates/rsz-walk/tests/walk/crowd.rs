@@ -6,6 +6,7 @@ use crate::scene::*;
 use rsz_core::glam::{DVec2, DVec3};
 use rsz_core::{Frame, Rng, VehicleId, WalkerId};
 use rsz_walk::crowd::PERSONAL_SPACE;
+use rsz_walk::vehicle::{OpeningKind, Side};
 use rsz_walk::*;
 use std::collections::BTreeMap;
 use std::f64::consts::FRAC_PI_2;
@@ -129,6 +130,46 @@ fn people_nudged_apart_by_nobody_stay() {
 }
 
 /// 200 people in six coaches and on a platform. The number is in the output with `--nocapture`.
+/// What the doors of the vehicle and those between rooms want to know of the people.
+#[test]
+fn doors_know_who_is_in_them() {
+    let mut s = Scene::new(DVec3::ZERO, -0.2);
+    s.train(DVec3::new(500.0, 0.0, 900.0), &coach(), 1);
+    let (id, body) = (VehicleId(1), Body::default());
+    let openings = &coach().openings;
+    let find = |k: OpeningKind| openings.iter().position(|o| o.kind == k).unwrap();
+    let (door, inner) = (find(OpeningKind::Side(Side::Left)), find(OpeningKind::Interior));
+    let (d, i) = (&openings[door], &openings[inner]);
+    let ahead = |by: f64| i.center + DVec3::new(i.outward.x, 0.0, i.outward.y) * by;
+
+    s.put(ME, FIRST, d.center, 0.0);
+    assert!(s.people.crowd(&s.world).in_doorway(&s.world, id, door, &body));
+    s.put(ME, FIRST, d.center - DVec3::X, 0.0);
+    assert!(!s.people.crowd(&s.world).in_doorway(&s.world, id, door, &body));
+    assert!(!s.people.crowd(&s.world).in_doorway(&s.world, id, 999, &body));
+
+    // the leaf goes away from whoever comes, from either side
+    for (by, open, way) in [
+        (0.5, 1.0, -1.0),
+        (-0.5, 1.0, 1.0),
+        (-1.0, 0.5, 1.0),
+        (3.0, 0.0, 1.0),
+    ] {
+        s.put(ME, FIRST, ahead(by), 0.0);
+        let (o, w) = s.people.crowd(&s.world).interior_door(&s.world, id, inner);
+        assert!((o - open).abs() < 1e-6 && w == way, "{by}: {o} {w}");
+    }
+    s.put(ME, FIRST, ahead(0.5), 0.0);
+    let here = s.me().feet_in_world(&s.world).unwrap();
+    assert_eq!(s.people.crowd(&s.world).around(here, 0.1), [ME]);
+    assert!(
+        s.people
+            .crowd(&s.world)
+            .around(here + DVec3::X * 2.0, 1.0)
+            .is_empty()
+    );
+}
+
 #[test]
 fn the_time_of_a_step_with_200_people() {
     let mut s = Scene::new(DVec3::ZERO, -0.2);
