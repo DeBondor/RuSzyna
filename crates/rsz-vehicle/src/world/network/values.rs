@@ -129,6 +129,8 @@ struct Parts<'a> {
     load: i32,
     /// Somebody leads its train.
     driven: bool,
+    /// Its broken pantographs, as bits.
+    broken: i32,
 }
 
 /// The same, to write to.
@@ -138,6 +140,7 @@ struct PartsMut<'a> {
     doors: BySide<DoorPlaces>,
     load: i32,
     driven: bool,
+    broken: i32,
 }
 
 /// A table of numbers: the name, the id, how many to the unit, the least and the most of it, and where it is in [`Parts`].
@@ -486,6 +489,8 @@ numbers! {
         LoadKind = 79, 1.0, (0.0, 10_000.0), [load];
         /// Somebody leads its train.
         Driven = 80, 1.0, (0.0, 1.0), [driven];
+        /// Its broken pantographs, the first one by the lowest bit.
+        BrokenPantographs = 81, 1.0, (0.0, 255.0), [broken];
     }
 }
 
@@ -510,6 +515,19 @@ fn load_number(definition: &VehicleDefinition, state: &VehicleState) -> i32 {
     known.map_or(0, |index| index as i32 + 1)
 }
 
+/// The bit of a pantograph among the broken ones. No vehicle has as many as eight.
+fn bit(index: usize) -> i32 {
+    1 << index.min(7)
+}
+
+/// The broken pantographs, as bits.
+fn broken_pantographs(world: &WorldState) -> i32 {
+    let broken = world.moves.pantographs.iter().enumerate();
+    broken
+        .filter(|(_, arms)| arms.is_broken())
+        .fold(0, |bits, (index, _)| bits | bit(index))
+}
+
 impl VehicleWorld {
     /// Reads numbers of a vehicle.
     fn read_numbers<T>(&self, id: VehicleId, read: impl Fn(&Parts<'_>) -> Vec<T>) -> Vec<T> {
@@ -522,6 +540,7 @@ impl VehicleWorld {
             doors: DoorPlaces::of(body.definition(), &body.state),
             load: load_number(body.definition(), &body.state),
             driven: vehicle.state.is_driven(),
+            broken: broken_pantographs(&vehicle.state),
         })
     }
 
@@ -580,15 +599,26 @@ impl VehicleWorld {
         let written = self.fleet.with_turn(id, |turn| {
             let own = turn.own();
             let load = load_number(own.definition, own.state);
+            let broken = broken_pantographs(&vehicle.state);
             let mut parts = PartsMut {
                 body: own.state,
                 world: &mut vehicle.state,
                 doors: replica.doors,
                 load,
                 driven: replica.driven,
+                broken,
             };
             write(&mut parts);
-            let (shown, now) = ((parts.doors, parts.driven), parts.load);
+            let (shown, now, now_broken) = ((parts.doors, parts.driven), parts.load, parts.broken);
+            let measures = &vehicle.stock.parts.pantographs;
+            for (index, (arms, measures)) in vehicle.state.moves.pantographs.iter_mut().zip(measures).enumerate() {
+                match (arms.is_broken(), now_broken & bit(index) != 0) {
+                    (false, true) => arms.break_down(),
+                    // repaired there
+                    (true, false) => *arms = measures.folded(),
+                    _ => {}
+                }
+            }
             if now != load {
                 let kind = usize::try_from(now - 1)
                     .ok()
@@ -646,6 +676,7 @@ mod tests {
         // these are on the way between versions of the program: never to be changed
         assert_eq!((Level::BrakePipe.id(), Level::Odometer.id()), (0, 59));
         assert_eq!((Switched::Battery.id(), Switched::Driven.id()), (0, 80));
+        assert_eq!(Switched::BrokenPantographs.id(), 81);
     }
 
     #[test]

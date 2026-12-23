@@ -25,7 +25,7 @@ const JUMP: f64 = 500.0;
 /// The farthest anything of a scenery is \[m\].
 const FARTHEST: f64 = 1e7;
 /// The fastest a train is shown to go \[m/s\].
-const FASTEST: f64 = 500.0;
+pub(super) const FASTEST: f64 = 500.0;
 /// How long the doors take to follow what is told of them \[s\]: about the time between two reports.
 const DOOR_TIME: f64 = 0.15;
 

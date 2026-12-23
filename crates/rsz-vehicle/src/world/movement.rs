@@ -17,6 +17,9 @@ use crate::num::lerp;
 
 /// Below this the axle which sets off the events stays the same, for a vehicle which only trembles \[km/h\].
 const TREMBLES: f64 = 2.0;
+/// No vehicle goes farther than this at once \[m\]: a state which was spoilt would have the tracks go on past their ends for
+/// ever. 1000 km/h in a frame of a second.
+const FARTHEST: f64 = 300.0;
 /// The light in a cutting, and in a tunnel.
 const CANYON: f32 = 0.65;
 const TUNNEL: f32 = 0.2;
@@ -60,6 +63,7 @@ impl VehicleWorld {
         let (Some(vehicle), Some(body)) = (self.vehicle(id), self.fleet.vehicle(id)) else {
             return;
         };
+        let distance = if distance.is_nan() { 0.0 } else { distance.clamp(-FARTHEST, FARTHEST) };
         let state = &vehicle.state;
         let velocity = body.state.body.velocity;
         // the vehicle can only go over to its other axle while both are on one track. The rear one in the direction of the

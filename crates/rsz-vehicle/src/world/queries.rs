@@ -332,7 +332,9 @@ impl VehicleWorld {
         let (vehicle, _, state) = self.both(id)?;
         let adapter = state.couplers[end].adapter?;
         let model = vehicle.state.adapter_models[end].as_deref()?;
-        Some((model, vehicle.end(end) + vehicle.state.frame.up * adapter.height))
+        let frame = &vehicle.state.frame;
+        let along = frame.front * (end.sign() * adapter.length);
+        Some((model, vehicle.end(end) + along + frame.up * adapter.height))
     }
 
     /// Where the coupler of an end is in the world: for who works on it on foot, and for its sounds.

@@ -29,6 +29,7 @@ mod off_track;
 mod off_track_contacts;
 pub mod placing;
 mod queries;
+mod repair;
 mod report;
 mod road;
 mod settings;
@@ -46,7 +47,7 @@ mod vehicle;
 mod wires;
 
 use rsz_core::VehicleId;
-use rsz_physics::{CommandResult, Fleet, VehicleCommand};
+use rsz_physics::Fleet;
 use rsz_track::Network;
 
 pub use couplings::{CouplingError, UsedAdapter};
@@ -169,11 +170,6 @@ impl VehicleWorld {
         self.vehicles()
             .find(|vehicle| vehicle.name == name)
             .map(WorldVehicle::id)
-    }
-
-    /// Gives a vehicle a command, as its driver, the scenery or another program does.
-    pub fn command(&mut self, id: VehicleId, command: VehicleCommand) -> CommandResult {
-        self.fleet.command(id, command)
     }
 
     /// How long the vehicles have been stepped \[s\].

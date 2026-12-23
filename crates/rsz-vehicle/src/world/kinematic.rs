@@ -17,6 +17,7 @@ use rsz_vehicle_def::fiz::Couplings;
 
 use super::VehicleWorld;
 use super::crew::Plan;
+use super::neighbours::SIDE_BY_SIDE;
 use super::trains::coupled;
 use super::vehicle::WorldVehicle;
 
@@ -250,7 +251,11 @@ impl VehicleWorld {
         let world = &*self;
         // a tick sees the others as they were before the step, whatever the number of the threads
         let decide = |id: &VehicleId| world.decide(*id, enabled, observers, network, time);
-        let decisions: Vec<Decision> = due.par_iter().filter_map(decide).collect();
+        let decisions: Vec<Decision> = due
+            .par_iter()
+            .with_min_len(SIDE_BY_SIDE)
+            .filter_map(decide)
+            .collect();
         for decision in &decisions {
             self.apply(decision);
         }

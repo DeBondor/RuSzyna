@@ -1,0 +1,109 @@
+# rsz-vehicle
+
+Vehicles in the world: a physics vehicle (`rsz-physics`) on its two axles on the tracks (`rsz-track`), under the wires, beside
+other vehicles, in a train, with a load, a destination, lamps and all that moves on its model. Ported from `vehicle/DynObj.h`,
+`vehicle/dynamic/` and the small modules of `vehicle/` they use of MaSzyna, with the order of a frame and the numbers kept.
+
+The crate opens no window, plays nothing, runs no events and reads no files: a frame gives a `Report` with all that came of it,
+as plain data, and the caller carries it out.
+
+- `world::VehicleWorld` has all vehicles of a simulation. An id is never given twice.
+- `world::placing` puts trainsets and single vehicles of a scenery on the tracks, with the settings the scenery writes after the
+  coupling (`parameters`), their crew and their first order. Vehicles can be put down, moved and taken away at any time.
+- A frame finds the neighbours along the tracks, puts the pantographs under the wires, steps the forces (separate trains side by
+  side on several threads, with the same result as on one), moves the axles, and looks after derailing, buffer stops, hits at
+  switches (`flank`), on level crossings and roads (`road`), and vehicles which slide on the ground.
+- `animation` tells how the wheels, rods, bogies, springs, doors and their steps, pantographs, wipers and mirrors stand, by the
+  names of the submodels, and which couplers, hoses, lamps and boards are shown. A renderer and the people who get in use the same.
+- `load`, `destination`, `lights`, `odometer`, `smoke`, `snow_wake`, `joints`, `shake`, `driver_figure` and `universal_drag` are
+  the small models beside it.
+- `world::network` gives the place, the levels and the switches of a vehicle in few numbers, shows a train another machine moves,
+  and hands a whole train over. `snapshot` and `restore` keep the whole world.
+
+## How to use it
+
+```rust
+// the tracks and the vehicles; the seed decides all chances
+let cells = sections_without_cells(&scenery.entries); // names of memory cells to be made, if rsz-events doesn't do it
+let mut network = Network::new(&scenery.entries, &names, track_settings, &diagnostics);
+let mut wires = Wires::new(&scenery.entries, &diagnostics);
+let mut world = VehicleWorld::new(&network, physics_settings, Settings::default(), seed);
+world.install_buffer_stops(&network, &scenery.entries, &diagnostics);
+
+// `stock` gives an Arc<Stock> for a vehicle of the scenery, `odometer` what it had run before
+let placed = world.place_trainset(&mut network, trainset, &mut stock, &mut odometer);
+// placed.order is for the driver, placed.errors are for the log
+
+// a frame
+wires.update(dt, &mut opened);
+let mut around = Surroundings::of(&mut network, &mut wires); // and the weather, the ground, who watches
+world.begin(&mut around, frame);
+for id in world.ids() {
+    if let Some(time) = world.prepare(id, around.network, frame) {
+        // the driver of `id` acts now, with `world.command(id, ...)`
+    }
+}
+let report = world.finish(&mut around, frame);
+```
+
+`src/lib.rs` has the frame as an example which is compiled as a test.
+
+What the caller has to do with it:
+
+- **Commands** go through `VehicleWorld::command`. `fleet_mut` is for settings; adding or removing a vehicle there breaks the world.
+- **The report** is carried out in its order: `effects` of the tracks (events by their ids, insulated sections, switches run
+  through), then `events` of the vehicles and `notices`. `Notice::names` gives the names an event or a memory cell of the scenery
+  may have for it (`<vehicle>:derailed`, `<track>:bufferstop`, `__simulation.derailment`), `Notice::content` what the cell gets.
+- **At the start** the events of the tracks under standing vehicles are launched for each of `world.on_tracks()`, with the most
+  delay of -1 (`Events::launch_of_track(.., Some(-1.0))`).
+- **Definitions** without the models, as on a server, are fine: every part they name is taken to be there.
+- After `set_crew` or a change of the train, `take_train` and `leave_train` tell which vehicles a driver has.
+
+A train another machine moves:
+
+```rust
+// there
+let place = world.train_place(engine, &network);
+let (levels, switched) = (world.levels(id), world.switched(id)); // send what `changed` finds
+// here
+world.set_replica(id, true); // for each vehicle of it
+world.show_train(engine, &shown, &mut network); // before every frame, with the place reckoned for now
+world.show_levels(id, &levels);
+// handing over
+let state = world.hand_over(engine, &network);
+other.take_over(&state, &mut its_network)?; // checks it whole before anything changes
+```
+
+`network::check_command` bounds the texts, lists and numbers of a command from the network; `network::check(&snapshot,
+&Limits::STATE)` does it for a whole state. A state which can be read but makes no sense is refused, and what isn't found out
+can't bring the program down: that is tested with spoilt states.
+
+## Otherwise than the original
+
+- Frames are the stages of `vehicle_table::update`; the original's other order, one vehicle after the other, isn't there.
+- The exchange of loads counts the whole time of a frame, not only its last step.
+- A train which goes without its forces keeps the speed it has when it gets them again.
+- `show_train` puts the vehicles of a replica at the distance of coupled buffers: the play of the couplers isn't sent.
+- A frame moves a vehicle by 300 m at most. A speed which is no number moves it by nothing; the original hung on such.
+- Vehicles with the same name are all kept; `find` gives the first.
+- The odometers are written by who owns the file: `odometer::Store` reads and writes a text in the format of the original.
+
+## Tests
+
+`cargo test -p rsz-vehicle` has the cases of the original for doors, pantographs, mirrors, couplers and hoses, buffer stops, contacts
+at switches and on roads, followed cars, yielding at crossings, odometers, lights, loads and placing, and small worlds of its own
+for everything the frame does. States spoilt at random are loaded and stepped.
+
+@@INSTALLATION@@
+
+## Missing
+
+- **The sounds of vehicles** (`vehicle/dynamic/sounds.cpp`, P14). What sets them off is there: `Report::events` and `Report::signs`,
+  the clatter of each wheel over each joint among them.
+- **Track-side points of protection and ETCS** (L07): `rsz-track` has no track points, so the antennas under a vehicle read nothing.
+- **The haze of the snow** a train throws up (L10): `snow_wake` gives how much and where, drawing it is for `rsz-render`.
+- Of the parsing of `.mmd` files nothing is here, it is in `rsz-vehicle-def`; the cab (`Train.h`) is for `rsz-cab`, the driver
+  for `rsz-ai`, with the speed limits and the obstacles he sees.
+- The text of the destination isn't among the numbers of the network: whoever sends the state sends the arguments of
+  `set_destination` with it.
+- A replica has no forces of its own: what another vehicle here does to it (a hit, a push) has to go to the machine which moves it.

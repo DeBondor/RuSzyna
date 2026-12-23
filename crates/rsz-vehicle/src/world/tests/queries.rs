@@ -195,9 +195,9 @@ fn a_figure_of_a_driver_sits_where_he_does() {
             .filter(|shown| shown.visible && shown.interior);
         shown.map(|shown| shown.name).collect::<Vec<_>>()
     };
-    assert_eq!(figures(&scene, false).len(), 1, "{:?}", figures(&scene, false));
+    assert_eq!(figures(&scene, false), ["mechanik1_on", "mechanik2_off"]);
     // the player's own eyes are there
-    assert!(figures(&scene, true).is_empty());
+    assert_eq!(figures(&scene, true), ["mechanik1_off", "mechanik2_off"]);
     assert!(scene.world.has_driver(id));
     assert_eq!(scene.world.driver_in_charge(id), Some(id));
 }

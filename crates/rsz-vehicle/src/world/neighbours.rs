@@ -23,6 +23,8 @@ const SCAN_MARGIN: f64 = 40.0;
 /// The distances within which the gap is measured between the ends themselves, not along the tracks \[m\].
 const NEAR: f32 = 100.0;
 const NEAR_ON_ROAD: f32 = 50.0;
+/// Fewer vehicles than these aren't worth a thread of their own.
+pub(super) const SIDE_BY_SIDE: usize = 32;
 /// The kind of a road vehicle, as the bits of the original.
 const ROAD: i32 = 2;
 
@@ -258,6 +260,7 @@ impl VehicleWorld {
         let world = &*self;
         let found: Vec<_> = of
             .par_iter()
+            .with_min_len(SIDE_BY_SIDE)
             .map(|id| ByEnd(End::BOTH.map(|end| world.neighbour_at(*id, end, network))))
             .collect();
         for (id, found) in of.iter().zip(found) {

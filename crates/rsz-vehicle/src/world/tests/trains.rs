@@ -122,10 +122,8 @@ fn an_adapter_needs_room_and_a_screw_coupler() {
         .expect("there is room");
     let (model, place) = scene.world.adapter(first, End::Rear).expect("on it");
     assert_eq!(model, "tabor/polsprzeg");
-    assert!(
-        near_eps(place.y, 0.95, 1e-6) && near_eps(place.z, 300.0 - length(), 1e-3),
-        "{place}"
-    );
+    let (height, along) = (0.18 + 0.95, 300.0 - length() - 0.085);
+    assert!(near_eps(place.y, height, 1e-3) && near_eps(place.z, along, 1e-3), "{place}");
     // the gap is shorter by it
     scene.frame();
     let gap = scene.state(first).neighbours[End::Rear].expect("there").distance;

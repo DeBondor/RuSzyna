@@ -62,9 +62,11 @@ fn electric() -> Arc<Stock> {
         max_voltage: 3600.0,
         layout: 3,
         contact_width: 1.27,
+        max_pressure: 5.0,
         kind: PantographKind::Akp4e,
         ..CurrentCollector::default()
     });
+    fiz.power.battery_voltage = 110.0;
     let mut mmd = rsz_vehicle_def::mmd::Mmd::default();
     mmd.models.animations.pantographs = 2;
     mmd.models.pantographs.lower_arms[0] = Some("arm".into());
@@ -81,13 +83,16 @@ fn electric() -> Arc<Stock> {
     Stock::new(definition, None).expect("it can be built")
 }
 
-/// Raises the pantographs: they have their air and their voltage, whatever the vehicle has.
+/// Raises the pantographs by their switches: they have their air and their battery.
 fn raise(scene: &mut Scene, id: VehicleId, up: [bool; 2]) {
-    let state = &mut scene.world.fleet_mut().vehicle_mut(id).expect("there").state;
-    state.electrics.pantograph_air.pressure = 5.0;
-    state.electrics.low_voltage.power_24v = true;
-    for (pantograph, up) in state.electrics.pantographs.0.iter_mut().zip(up) {
-        pantograph.active = up;
+    let electrics = &mut scene.world.fleet_mut().vehicle_mut(id).expect("there").state.electrics;
+    electrics.low_voltage.battery_on = true;
+    let air = &mut electrics.pantograph_air;
+    // a vehicle without any power doesn't reckon the pressure of the volume itself
+    (air.volume, air.pressure) = (0.6, 5.0);
+    (air.connected_to_main, air.valve.enabled) = (false, true);
+    for (pantograph, up) in electrics.pantographs.0.iter_mut().zip(up) {
+        (pantograph.valve.enabled, pantograph.valve.disabled) = (up, !up);
     }
 }
 
@@ -235,3 +240,32 @@ fn after_a_ride_without_its_forces_the_pantograph_is_at_the_wire_at_once() {
 
 /// In so many frames every train is decided for at least once.
 const PERIOD_AND_A_FEW: u32 = 15;
+
+#[test]
+fn a_wire_which_comes_in_low_breaks_the_pantograph_and_a_repair_folds_it() {
+    let mut scene = electrified(Settings::default());
+    let id = scene.put_with("engine", "line", 60.0, |placing| placing.stock = electric());
+    run_raised(&mut scene, id, [true, false], 10.0);
+    let arms = &mut scene.world.vehicle_mut(id).expect("there").state.moves.pantographs[0];
+    arms.break_down();
+    run_raised(&mut scene, id, [true, false], 1.0);
+    assert_eq!(voltage(&scene, id)[End::Front], 0.0);
+
+    // the machine of another player sees it so, and that it was repaired
+    let mut elsewhere = electrified(Settings::default());
+    let shown = elsewhere.put_with("engine", "line", 60.0, |placing| placing.stock = electric());
+    elsewhere.world.set_replica(shown, true);
+    let is_broken = |scene: &Scene, id| {
+        let vehicle = scene.world.vehicle(id).expect("there");
+        vehicle.state.moves.pantographs.iter().map(|arms| arms.is_broken()).collect::<Vec<_>>()
+    };
+    assert!(elsewhere.world.show_switched(shown, &scene.world.switched(id)));
+    assert_eq!(is_broken(&elsewhere, shown), [true, false]);
+
+    assert!(scene.world.repair_train(id));
+    assert!(elsewhere.world.show_switched(shown, &scene.world.switched(id)));
+    assert_eq!(is_broken(&elsewhere, shown), [false, false]);
+    run_raised(&mut scene, id, [true, false], 10.0);
+    assert!(voltage(&scene, id)[End::Front] > 2900.0);
+    assert!(!scene.world.repair_train(VehicleId(40)));
+}

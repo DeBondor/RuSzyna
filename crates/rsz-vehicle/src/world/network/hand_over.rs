@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::limits::{Limits, Unsound, check};
-use super::replica::{ShownPlace, TrainPlace};
+use super::replica::{FASTEST, ShownPlace, TrainPlace};
 use crate::world::frame::Frame;
 use crate::world::{VehicleWorld, WorldState, WorldVehicle};
 
@@ -102,6 +102,13 @@ impl VehicleWorld {
             return Err(HandOverError::Vehicles);
         };
         check(train, &Limits::STATE)?;
+        let is_sane = |state: &VehicleState| {
+            let speeds = [state.body.velocity, state.off_track.speed];
+            speeds.iter().all(|speed| speed.abs() <= FASTEST)
+        };
+        if !train.vehicles.iter().all(|(_, state, _)| is_sane(state)) {
+            return Err(HandOverError::Unsound(Unsound::Number));
+        }
         for (at, id) in ids.iter().enumerate() {
             let vehicle = self.vehicle(*id).ok_or(HandOverError::Vehicles)?;
             if ids[..at].contains(id) {
