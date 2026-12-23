@@ -202,8 +202,15 @@ fn scenarios_kept_beside_the_packages() {
     assert_eq!(files, ["Kept.scn", "packed.scn", "test.scn", "Zażółć.scn"]);
     let kept = library.scenery("kept").unwrap();
     assert_eq!(kept.title.text(Language::Polish), "Kept");
-    let trains: Vec<_> = kept.trains.iter().map(|train| (&*train.file, train.lines, train.drivable)).collect();
-    assert_eq!(trains, [("Kept.scn", (4, 6), true), ("maps/kept.scm", (2, 6), false)]);
+    let trains: Vec<_> = kept
+        .trains
+        .iter()
+        .map(|train| (&*train.file, train.lines, train.drivable))
+        .collect();
+    assert_eq!(
+        trains,
+        [("Kept.scn", (4, 6), true), ("maps/kept.scm", (2, 6), false)]
+    );
     // its texts can be had for a changed train
     let text = stored::read_included(&vfs, "Kept.scn", "maps\\KEPT.scm", 1 << 20).unwrap();
     assert_eq!(text, CONSISTS.as_bytes());

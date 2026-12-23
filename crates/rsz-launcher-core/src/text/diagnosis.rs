@@ -32,7 +32,11 @@ pub(super) const TEXTS: super::Table = &[
         "A report of the crash was kept under the id {id}. There is no personal data in it, and it is sent nowhere: you may read it and give it to whoever helps you.",
         "Raport o awarii zachowano pod numerem {id}. Nie ma w nim danych osobowych i nigdzie nie jest wysyłany: możesz go przeczytać i dać temu, kto ci pomaga.",
     ),
-    ("crash.none", "There is no crash report {id}.", "Nie ma raportu o awarii {id}."),
+    (
+        "crash.none",
+        "There is no crash report {id}.",
+        "Nie ma raportu o awarii {id}.",
+    ),
     (
         "hardware.weak_card",
         "{card} is a part of the processor and shares its memory. Low settings suit it best.",

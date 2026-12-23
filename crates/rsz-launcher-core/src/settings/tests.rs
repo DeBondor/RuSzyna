@@ -109,7 +109,10 @@ fn only_what_differs_is_written_and_read_again() {
 #[test]
 fn the_modes_of_the_sound_are_those_of_the_mixer() {
     let own: Vec<&str> = SoundOutput::ALL.iter().map(|mode| mode.word()).collect();
-    let mixer: Vec<&str> = rsz_audio::OutputMode::ALL.iter().map(|mode| mode.name()).collect();
+    let mixer: Vec<&str> = rsz_audio::OutputMode::ALL
+        .iter()
+        .map(|mode| mode.name())
+        .collect();
     assert_eq!(own, mixer);
     for mode in SoundOutput::ALL {
         assert_eq!(serde_json::to_value(mode).unwrap(), json!(mode.word()));
@@ -120,7 +123,10 @@ fn the_modes_of_the_sound_are_those_of_the_mixer() {
     }
     let radius = Settings::default().sound.head_radius / 1000.0;
     assert!((radius - f64::from(rsz_audio::AudioOptions::default().head_radius)).abs() < 1e-6);
-    assert_eq!(Settings::default().sound.voices, rsz_audio::AudioOptions::default().max_voices);
+    assert_eq!(
+        Settings::default().sound.voices,
+        rsz_audio::AudioOptions::default().max_voices
+    );
 }
 
 #[test]

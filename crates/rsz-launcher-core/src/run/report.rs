@@ -82,15 +82,24 @@ impl CrashReport {
         let clean = |text: &mut String| *text = scrubber.clean(text);
         [&mut self.meaning, &mut self.settings]
             .into_iter()
-            .chain([&mut self.mark.renderer, &mut self.mark.scenery, &mut self.mark.build])
+            .chain([
+                &mut self.mark.renderer,
+                &mut self.mark.scenery,
+                &mut self.mark.build,
+            ])
             .chain(&mut self.hardware)
             .chain(&mut self.errors)
             .chain(&mut self.log)
             .for_each(clean);
         if let Some(note) = &mut self.note {
-            [&mut note.build, &mut note.message, &mut note.place, &mut note.trace]
-                .into_iter()
-                .for_each(clean);
+            [
+                &mut note.build,
+                &mut note.message,
+                &mut note.place,
+                &mut note.trace,
+            ]
+            .into_iter()
+            .for_each(clean);
         }
         self.errors.truncate(ERRORS);
         last(&mut self.log, LINES);
@@ -100,7 +109,10 @@ impl CrashReport {
             None => format!("{:?} {:?}", self.code, self.mark.phase),
         };
         self.signature = letters(&blake3::hash(format!("{:?}\n{what}", self.program).as_bytes()), 8);
-        let seed = format!("{} {} {} {}", self.mark.id, self.mark.started, self.at, self.signature);
+        let seed = format!(
+            "{} {} {} {}",
+            self.mark.id, self.mark.started, self.at, self.signature
+        );
         let id = letters(&blake3::hash(seed.as_bytes()), 10);
         self.id = format!("RSZ-{}-{}", &id[..5], &id[5..]);
         self
@@ -153,11 +165,19 @@ impl CrashReport {
             let _ = writeln!(out, "ended with {code} (0x{:08X}) {}", code as u32, self.meaning);
         }
         if let Some(note) = &self.note {
-            let _ = writeln!(out, "\n== Crash ==\n{}\nat {}\n{}", note.message, note.place, note.trace);
+            let _ = writeln!(
+                out,
+                "\n== Crash ==\n{}\nat {}\n{}",
+                note.message, note.place, note.trace
+            );
         }
         let _ = writeln!(out, "\n== Computer ==\n{}", self.hardware.join("\n"));
         if !self.settings.trim().is_empty() {
-            let _ = writeln!(out, "\n== Settings which differ from the usual ==\n{}", self.settings.trim_end());
+            let _ = writeln!(
+                out,
+                "\n== Settings which differ from the usual ==\n{}",
+                self.settings.trim_end()
+            );
         }
         if !self.errors.is_empty() {
             let _ = writeln!(out, "\n== Errors in the log ==\n{}", self.errors.join("\n"));
@@ -241,12 +261,20 @@ mod tests {
         let first = crash(10, "index 7 of \"td\"").keep(&logs, "").unwrap();
         let second = crash(20, "index 12 of \"l053\"").keep(&logs, "").unwrap();
         let other = crash(30, "no texture").keep(&logs, "").unwrap();
-        assert!(first.id.starts_with("RSZ-") && first.id.len() == 15, "{}", first.id);
+        assert!(
+            first.id.starts_with("RSZ-") && first.id.len() == 15,
+            "{}",
+            first.id
+        );
         // the same crash with other numbers
         assert_eq!(first.signature, second.signature);
         assert_ne!(first.signature, other.signature);
         assert_ne!(first.id, second.id);
-        let ids: Vec<String> = crash_reports(&logs).unwrap().into_iter().map(|one| one.id).collect();
+        let ids: Vec<String> = crash_reports(&logs)
+            .unwrap()
+            .into_iter()
+            .map(|one| one.id)
+            .collect();
         assert_eq!(ids, [&*other.id, &second.id, &first.id]);
         assert_eq!(crash_report(&logs, &first.id.to_lowercase()).unwrap(), first);
         remove_crash_reports(&logs, Some(&first.id)).unwrap();
@@ -277,7 +305,10 @@ mod tests {
             ..crash(1, "")
         };
         let text = report.keep(&logs, "").unwrap().text();
-        assert!(text.contains("(0xC0000005) wrong memory") && text.contains("reached Loading"), "{text}");
+        assert!(
+            text.contains("(0xC0000005) wrong memory") && text.contains("reached Loading"),
+            "{text}"
+        );
     }
 
     #[test]

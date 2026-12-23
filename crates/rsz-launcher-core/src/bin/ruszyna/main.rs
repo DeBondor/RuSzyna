@@ -13,8 +13,8 @@ use rsz_launcher_core::addons::{Archive, ScriptChoice};
 use rsz_launcher_core::classic::Consent;
 use rsz_launcher_core::diagnosis::Repair;
 use rsz_launcher_core::launcher::{
-    Asker, Cancel, Event, FromLauncher, Launcher, Options, RecordRequest, Request, Response, Told, bad_request,
-    serve, show, show_event, show_record,
+    Asker, Cancel, Event, FromLauncher, Launcher, Options, RecordRequest, Request, Response, Told,
+    bad_request, serve, show, show_event, show_record,
 };
 use rsz_launcher_core::library::VehicleQuery;
 use rsz_launcher_core::profile::{ExportFormat, ReportForm};
@@ -426,13 +426,22 @@ mod tests {
             Request::RemoveDrive { id: None }
         );
         let about = |line: &str| record(Cli::try_parse_from(line.split_whitespace()).unwrap().command);
-        assert_eq!(about("ruszyna recordings").unwrap(), Ok(RecordRequest::Recordings {}));
-        let report = about("ruszyna profile report 12ab a.csv --table stops").unwrap().unwrap();
+        assert_eq!(
+            about("ruszyna recordings").unwrap(),
+            Ok(RecordRequest::Recordings {})
+        );
+        let report = about("ruszyna profile report 12ab a.csv --table stops")
+            .unwrap()
+            .unwrap();
         assert!(matches!(
             &report,
             RecordRequest::DriveReport { id: Some(id), form: ReportForm::Stops, .. } if id == "12ab"
         ));
-        assert!(about("ruszyna profile report 12ab a.csv --table all").unwrap().is_err());
+        assert!(
+            about("ruszyna profile report 12ab a.csv --table all")
+                .unwrap()
+                .is_err()
+        );
         assert!(about("ruszyna profile name x").is_err());
         assert!(Cli::try_parse_from(["ruszyna", "crashes", "forget"]).is_err());
         // all drives go only when that is said

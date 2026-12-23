@@ -103,9 +103,7 @@ pub fn list(dir: &UserDir) -> Result<Vec<RecordingFile>> {
         let day = (time.year, time.month, time.day);
         (day, time.hour, time.minute, time.second)
     };
-    found.sort_by(|one, other| {
-        (key(&other.0).cmp(&key(&one.0))).then_with(|| one.1.name.cmp(&other.1.name))
-    });
+    found.sort_by(|one, other| (key(&other.0).cmp(&key(&one.0))).then_with(|| one.1.name.cmp(&other.1.name)));
     Ok(found.into_iter().map(|(_, file)| file).collect())
 }
 
@@ -206,7 +204,12 @@ pub(crate) fn write_one(dir: &UserDir, seconds: u32) -> String {
             black_box.recorder().look(&now);
         }
     }
-    let name = black_box.path().file_name().unwrap().to_string_lossy().into_owned();
+    let name = black_box
+        .path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
     black_box.finish();
     name
 }
@@ -261,7 +264,10 @@ mod tests {
         dir.write("notes.txt", b"mine").unwrap();
         let listed = list(&dir).unwrap();
         assert_eq!(listed.len(), 4);
-        assert_eq!((&listed[0].name, &*listed[0].began), (&names[3], "2026-12-04 07:15"));
+        assert_eq!(
+            (&listed[0].name, &*listed[0].began),
+            (&names[3], "2026-12-04 07:15")
+        );
         assert_eq!((&*listed[0].scenery, listed[0].bytes), ("td", 1000));
         let keep = |files, bytes| Keep { files, bytes };
         assert_eq!(prune(&dir, keep(3, 1 << 20)).unwrap(), [names[0].clone()]);

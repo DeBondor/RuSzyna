@@ -304,9 +304,20 @@ fn games_which_fail_are_explained() {
         (&json!("a wheel is missing"), &json!("low"))
     );
     assert!(ended["crash"]["place"].as_str().unwrap().contains("playing.rs"));
+    // the report has what the game wrote down, and can be given on
+    let crashes = setup.good("--json crashes").lines().remove(0)["record"]["data"].take();
+    assert_eq!(crashes[0]["note"]["message"], "a wheel is missing");
+    let id = crashes[0]["id"].as_str().unwrap().to_owned();
+    assert!(done.out.contains(&id), "{}", done.out);
+    let text = setup.good(&format!("crashes show {id}")).out;
+    assert!(
+        text.contains(&id) && text.contains("a wheel is missing"),
+        "{text}"
+    );
+    assert!(!setup.words("crashes show RSZ-00000-00000").good);
     // without a word and with a good number: the mark tells
     let done = setup.words("--json play a.scn --seed 2 --safe-mode low");
-    assert_eq!(done.keys(), ["play.died", "play.try_safe_mode"]);
+    assert_eq!(done.keys(), ["play.died", "crash.kept", "play.try_safe_mode"]);
     assert_eq!(done.data()["safe_mode"], "lowest");
     let state = setup.good("--json status").data();
     assert_eq!(state["safe_mode"], "lowest");
@@ -376,7 +387,7 @@ fn the_original_and_its_folder() {
     let done = setup.words("--json classic play a.scn");
     assert_eq!(
         done.keys(),
-        ["play.too_soon", "play.try_safe_mode"],
+        ["play.too_soon", "crash.kept", "play.try_safe_mode"],
         "{}",
         done.err
     );

@@ -341,7 +341,11 @@ fn show_drive(drive: &DriveView, out: &mut Page) {
     let language = out.language;
     for lost in &drive.details.lost {
         let points = say!("plain", text = Value::Decimal(-lost.points, 1));
-        out.line(format!("  {:>6}  {}", points.text(language), lost.rule.text(language)));
+        out.line(format!(
+            "  {:>6}  {}",
+            points.text(language),
+            lost.rule.text(language)
+        ));
     }
     for event in &drive.details.events {
         let second = event.second_of_day.rem_euclid(86_400.0) as u32;

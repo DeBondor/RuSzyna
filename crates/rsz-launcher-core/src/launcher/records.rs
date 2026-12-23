@@ -257,7 +257,8 @@ impl Launcher {
             ..CrashReport::default()
         };
         let notice = self.keep_report(report)?;
-        ended.notices.push(notice);
+        // behind what went wrong, and before what to do about it
+        ended.notices.insert(ended.notices.len().min(1), notice);
         Ok(())
     }
 

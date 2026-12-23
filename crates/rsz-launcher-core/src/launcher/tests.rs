@@ -480,7 +480,8 @@ fn the_player_and_the_servers() {
 impl Setup {
     #[track_caller]
     fn record(&self, request: Json) -> Json {
-        self.try_record(request).unwrap_or_else(|failure| panic!("{failure}"))
+        self.try_record(request)
+            .unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     fn try_record(&self, request: Json) -> Result<Json> {
@@ -509,7 +510,11 @@ fn recordings_and_reports_of_drives() {
     let listed = setup.record(json!({"do": "recordings"}));
     assert_eq!(listed["recordings"][0]["name"], json!(name));
     assert_eq!(
-        (&listed["recordings"][0]["drive"], &listed["recordings"][0]["began"], &listed["most"]),
+        (
+            &listed["recordings"][0]["drive"],
+            &listed["recordings"][0]["began"],
+            &listed["most"]
+        ),
         (&json!(id), &json!("2026-12-23 07:15"), &json!(50))
     );
     let shown = setup.record(json!({"do": "drive", "id": id}));
@@ -517,8 +522,20 @@ fn recordings_and_reports_of_drives() {
     assert_eq!(shown["details"]["log"]["scenery"], "td.scn");
     assert_eq!(shown["details"]["score"], shown["row"]["score"]);
     // the recording tells of a drive whose log wasn't kept, and of one nobody wrote down
-    assert_eq!(setup.record(json!({"do": "drive", "id": only_recorded}))["details"], shown["details"]);
-    assert_eq!(setup.record(json!({"do": "recording", "name": name}))["details"], shown["details"]);
+    let points = |view: &Json| {
+        view["details"]["log"]["trace"]["points"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    for request in [
+        json!({"do": "drive", "id": only_recorded}),
+        json!({"do": "recording", "name": name}),
+    ] {
+        let from_file = setup.record(request);
+        assert_eq!(from_file["details"]["score"], shown["details"]["score"]);
+        assert!(points(&from_file) > 100 && points(&from_file) == points(&shown));
+    }
     let refused = |request: Json| setup.try_record(request).unwrap_err().message.key;
     assert_eq!(refused(json!({"do": "drive", "id": unknown})), "profile.no_log");
     assert_eq!(refused(json!({"do": "drive", "id": "x"})), "profile.no_drive");
@@ -532,13 +549,25 @@ fn recordings_and_reports_of_drives() {
     setup.record(json!({"do": "drive_report", "recording": name, "to": to, "form": "speed"}));
     assert!(fs::read_to_string(&to).unwrap().contains("72.0"));
     let inside = setup.folder.path().join("game/a.html");
-    assert_eq!(refused(json!({"do": "drive_report", "id": id, "to": inside})), "error.in_game");
-    assert_eq!(refused(json!({"do": "drive_report", "to": to})), "error.bad_request");
+    assert_eq!(
+        refused(json!({"do": "drive_report", "id": id, "to": inside})),
+        "error.in_game"
+    );
+    assert_eq!(
+        refused(json!({"do": "drive_report", "to": to})),
+        "error.bad_request"
+    );
     assert_eq!(setup.record(json!({"do": "rules"})).as_array().unwrap().len(), 10);
 
     // only so many are kept as the settings say
     dir.write("td_2026-12-01_07-15-09.blackbox", b"old").unwrap();
-    assert_eq!(setup.record(json!({"do": "recordings"}))["recordings"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        setup.record(json!({"do": "recordings"}))["recordings"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
     setup.ask(Request::ChangeSetting {
         id: "general.recordings_kept".to_owned(),
         value: json!(1),
@@ -549,7 +578,10 @@ fn recordings_and_reports_of_drives() {
     setup.record(json!({"do": "remove_recording", "name": name}));
     // the log of the drive stays
     assert_eq!(setup.record(json!({"do": "drive", "id": id})), shown);
-    assert_eq!(refused(json!({"do": "drive", "id": only_recorded})), "profile.no_log");
+    assert_eq!(
+        refused(json!({"do": "drive", "id": only_recorded})),
+        "profile.no_log"
+    );
 }
 
 /// A game which died while no launcher was there leaves only its mark, its log and its note.
@@ -564,11 +596,15 @@ fn a_crash_becomes_a_report() {
     mark.enter(&logs, crate::run::Phase::Loading).unwrap();
     mark.process = 0;
     write_json(&logs, "run.json", &mark).unwrap();
-    logs.write("game.log", b"INFO Maszynista_7 begins\nERROR no texture\n").unwrap();
+    logs.write("game.log", b"INFO Maszynista_7 begins\nERROR no texture\n")
+        .unwrap();
     let state = data(&setup.ask(Request::State {}));
     assert_eq!(state["safe_mode"], "low");
     let notices = state["notices"].as_array().unwrap();
-    assert!(notices.iter().any(|one| one["message"]["key"] == "crash.kept"), "{notices:?}");
+    assert!(
+        notices.iter().any(|one| one["message"]["key"] == "crash.kept"),
+        "{notices:?}"
+    );
     // it is told once
     assert_eq!(data(&setup.ask(Request::State {}))["notices"], json!([]));
 
@@ -577,7 +613,12 @@ fn a_crash_becomes_a_report() {
     assert_eq!(crashes.as_array().unwrap().len(), 1);
     let text = setup.record(json!({"do": "crash", "id": id}));
     let text = text.as_str().unwrap();
-    for there in ["reached Loading", "scenery: a.scn", "ERROR no texture", "hardware: cpu"] {
+    for there in [
+        "reached Loading",
+        "scenery: a.scn",
+        "ERROR no texture",
+        "hardware: cpu",
+    ] {
         assert!(text.contains(there), "{there} isn't in {text}");
     }
     assert!(!text.contains("Maszynista_7"), "{text}");

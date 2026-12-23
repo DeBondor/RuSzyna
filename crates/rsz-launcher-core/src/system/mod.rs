@@ -362,7 +362,10 @@ mod tests {
             hardware.drawn_by(renderer).map(|notice| notice.message.key)
         };
         let weak = Some("hardware.weak_in_use".to_owned());
-        assert_eq!(key(&[&intel, &nvidia], "Intel(R)  UHD Graphics 630 (Vulkan)"), weak);
+        assert_eq!(
+            key(&[&intel, &nvidia], "Intel(R)  UHD Graphics 630 (Vulkan)"),
+            weak
+        );
         assert_eq!(key(&[&intel, &nvidia], "NVIDIA GeForce GTX 1650, Dx12"), None);
         assert_eq!(key(&[&intel], "Intel UHD Graphics 630"), None);
         assert_eq!(key(&[&nvidia], "Microsoft Basic Render Driver"), weak);

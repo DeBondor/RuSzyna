@@ -111,11 +111,7 @@ pub(super) const TEXTS: super::Table = &[
         "Add-ons draw the screens in cabs with programs of their own. Without them the screens stay dark.",
         "Dodatki rysują ekrany w kabinach własnymi programami. Bez nich ekrany pozostaną ciemne.",
     ),
-    (
-        "setting.general.recordings",
-        "Record drives",
-        "Nagrywanie jazd",
-    ),
+    ("setting.general.recordings", "Record drives", "Nagrywanie jazd"),
     (
         "setting.general.recordings.help",
         "The black box notes the whole drive on this computer: for your driving log and for finding faults.",
@@ -298,11 +294,7 @@ pub(super) const TEXTS: super::Table = &[
         "How much the game may use for textures and models, in MiB. Less than the card has.",
         "Ile gra może zająć na tekstury i modele, w MiB. Mniej, niż ma karta.",
     ),
-    (
-        "setting.graphics.shadows",
-        "Quality of shadows",
-        "Jakość cieni",
-    ),
+    ("setting.graphics.shadows", "Quality of shadows", "Jakość cieni"),
     (
         "setting.graphics.shadows.help",
         "How sharp the shadows of the sun are and how smooth their edges. How far they reach is set apart.",
@@ -358,21 +350,13 @@ pub(super) const TEXTS: super::Table = &[
         "Snow with tracks in it, puddles, lakes and rivers.",
         "Śnieg ze śladami, kałuże, jeziora i rzeki.",
     ),
-    (
-        "setting.graphics.lamp_light",
-        "Light of lamps",
-        "Światło lamp",
-    ),
+    ("setting.graphics.lamp_light", "Light of lamps", "Światło lamp"),
     (
         "setting.graphics.lamp_light.help",
         "Glare of headlights, and light in tunnels, halls and cabs.",
         "Blask reflektorów oraz światło w tunelach, halach i kabinach.",
     ),
-    (
-        "setting.graphics.windscreen",
-        "Windscreen",
-        "Szyba kabiny",
-    ),
+    ("setting.graphics.windscreen", "Windscreen", "Szyba kabiny"),
     (
         "setting.graphics.windscreen.help",
         "Drops, streaks, snow and dirt on the glass, and the work of the wipers.",
@@ -461,51 +445,19 @@ pub(super) const TEXTS: super::Table = &[
         "What the sound is made for. Choose headphones to hear from which side something comes.",
         "Do czego dopasować dźwięk. Wybierz słuchawki, żeby słyszeć, z której strony coś nadchodzi.",
     ),
-    (
-        "setting.sound.output.auto",
-        "As the device",
-        "Według urządzenia",
-    ),
-    (
-        "setting.sound.output.mono",
-        "Mono",
-        "Mono",
-    ),
+    ("setting.sound.output.auto", "As the device", "Według urządzenia"),
+    ("setting.sound.output.mono", "Mono", "Mono"),
     (
         "setting.sound.output.stereo",
         "Stereo speakers",
         "Głośniki stereo",
     ),
-    (
-        "setting.sound.output.headphones",
-        "Headphones",
-        "Słuchawki",
-    ),
-    (
-        "setting.sound.output.quad",
-        "Four speakers",
-        "Cztery głośniki",
-    ),
-    (
-        "setting.sound.output.5.1",
-        "Speakers 5.1",
-        "Głośniki 5.1",
-    ),
-    (
-        "setting.sound.output.6.1",
-        "Speakers 6.1",
-        "Głośniki 6.1",
-    ),
-    (
-        "setting.sound.output.7.1",
-        "Speakers 7.1",
-        "Głośniki 7.1",
-    ),
-    (
-        "setting.sound.head_radius",
-        "Size of the head",
-        "Rozmiar głowy",
-    ),
+    ("setting.sound.output.headphones", "Headphones", "Słuchawki"),
+    ("setting.sound.output.quad", "Four speakers", "Cztery głośniki"),
+    ("setting.sound.output.5.1", "Speakers 5.1", "Głośniki 5.1"),
+    ("setting.sound.output.6.1", "Speakers 6.1", "Głośniki 6.1"),
+    ("setting.sound.output.7.1", "Speakers 7.1", "Głośniki 7.1"),
+    ("setting.sound.head_radius", "Size of the head", "Rozmiar głowy"),
     (
         "setting.sound.head_radius.help",
         "For headphones: half the distance between your ears, in millimetres. It decides how well directions are heard.",

@@ -401,7 +401,7 @@ fn packed(
         let name = path.file_name();
         let at = name.len().checked_sub(INDEX.len())?;
         let is_index = name.get(at..)?.eq_ignore_ascii_case(INDEX);
-        Some(format!("{}.scn", name.get(..at)?)).filter(|_| is_index)
+        is_index.then(|| format!("{}.scn", name.get(..at).unwrap_or(name)))
     });
     for name in of_indexes.chain(stored_scenarios(vfs)) {
         // what is there unpacked as well was listed already

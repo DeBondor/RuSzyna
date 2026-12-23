@@ -199,7 +199,8 @@ fn a_watched_drive_has_the_mark_of_its_log() {
         };
         assert!(near, "{number}: {:?} and not {own:?}", drive.score());
         // the entry of rsz-record as it is comes to the same but for the comfort
-        let entry: Drive = serde_json::from_value(serde_json::to_value(DriveEntry::new(&log, 5, None)).unwrap()).unwrap();
+        let entry: Drive =
+            serde_json::from_value(serde_json::to_value(DriveEntry::new(&log, 5, None)).unwrap()).unwrap();
         assert_eq!((entry.began, &entry.train), (5, &"38100, 38101".to_owned()));
         assert_eq!(entry, Drive::from(DriveEntry::new(&log, 5, None)));
     }
@@ -215,7 +216,10 @@ fn a_drive_keeps_its_log_and_older_files_are_read() {
     dir.write("drives.jsonl", format!("{old}\n").as_bytes()).unwrap();
     let drives = Drives::open(dir.clone());
     let list = drives.list().unwrap();
-    assert_eq!((list[0].score(), list[0].further), (Some(60.0), FurtherMistakes::default()));
+    assert_eq!(
+        (list[0].score(), list[0].further),
+        (Some(60.0), FurtherMistakes::default())
+    );
     // and what is unknown to it isn't written where there is nothing to say
     assert_eq!(serde_json::to_string(&list[0]).unwrap(), old);
 
@@ -249,7 +253,11 @@ fn details_and_reports_of_a_drive() {
     assert!(details.lost[0].rule.pl != details.lost[0].rule.en && details.lost[0].points == 40.0);
     assert!(details.events[0].text.pl.contains("<A1>"));
     assert_eq!(rules().len(), rsz_record::drive::RULES.len());
-    assert!(rules().iter().all(|rule| !rule.pl.starts_with("rule.") && rule.pl != rule.en));
+    assert!(
+        rules()
+            .iter()
+            .all(|rule| !rule.pl.starts_with("rule.") && rule.pl != rule.en)
+    );
 
     let page = drive_report(&log, ReportForm::Page, Language::Polish, None, true);
     assert!(page.contains("&lt;A1&gt;") && !page.contains("<A1>") && page.contains("td.scn"));
