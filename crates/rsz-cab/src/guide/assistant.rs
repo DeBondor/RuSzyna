@@ -483,8 +483,10 @@ impl Work<'_> {
         if !self.is_without_power() && !self.is_idling() {
             return Some(self.controller_down());
         }
-        let needs_fuel = self.controlled_kind().engine() == EngineKind::DieselEngine;
-        if needs_fuel && !self.is_idling() {
+        let (kind, state) = (self.controlled_kind(), self.controlled());
+        let has_fuel = kind.engine() != EngineKind::DieselEngine
+            || rows::resistors(kind, state.controllers.main).resistance != 0.0;
+        if !has_fuel {
             let command = Command::MasterControllerIncrease;
             return Some(Advice::press(Step::SetIdle, command, self.master()));
         }
@@ -532,7 +534,8 @@ impl Work<'_> {
         let (kind, state) = (self.controlled_kind(), self.controlled());
         kind.engine() == EngineKind::DieselEngine
             && rows::resistors(kind, state.controllers.main).resistance != 0.0
-            && positions::power_position(kind, state) <= self.idle_position()
+            && (positions::is_no_power(kind, state)
+                || positions::power_position(kind, state) <= self.idle_position())
     }
 
     /// The first position which gives a diesel engine fuel: it starts at no other.
@@ -651,7 +654,10 @@ impl Work<'_> {
             let control = Some(Control::ReleaserButton);
             return Advice::hold(Step::UseReleaser, Command::IndependentBrakeBailOff, control);
         }
-        if brakes.cylinder_pressure > RELEASED || brakes.spring.active || self.braked_vehicles() > 0 {
+        // the cylinders of a modern unit keep it standing by themselves until it is given power
+        let holds_itself = is_full && self.has_joint_demand() && !brakes.spring.active;
+        let is_held = brakes.cylinder_pressure > RELEASED || brakes.spring.active || self.braked_vehicles() > 0;
+        if is_held && !holds_itself {
             let obstacles = self.brake_obstacles();
             return Advice::wait(Step::WaitForBrakes).because(obstacles);
         }
@@ -696,6 +702,13 @@ impl Work<'_> {
             Vec::new()
         };
         Advice::press(Step::GivePower, Command::MasterControllerIncrease, self.master()).because(obstacles)
+    }
+
+    /// One demand drives and brakes, and the brakes of the train are worked out from it.
+    fn has_joint_demand(&self) -> bool {
+        let kind = self.controlled_kind();
+        kind.engine() == EngineKind::ElectricInductionMotor
+            || kind.fiz.control.eim_controller != EimController::Direct
     }
 
     /// A gearbox shifted by hand which stands in neutral.

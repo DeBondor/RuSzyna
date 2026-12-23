@@ -4,7 +4,7 @@ use rsz_vehicle_def::fiz::Couplings;
 use support::*;
 #[test]
 fn dbg() {
-    for path in ["pkp/e189_v1/es64f4","pkp/e186_v2/eu47","pkp/vectron_v1/wariant_10n","pkp/st45_v2/301dd","pkp/6dg_v1/6dg-s","pkp/br285_v1/br285","pkp/sm03_v1/2ls150","pkp/wmb10_v1/wmb10","pkp/sp42_v1/101d","pkp/st43_v1/060da-149","pkp/elf_v1/21we-a","pkp/21xm_v1/214m","pkp/dl2_v2/dl2"] {
+    for path in ["pkp/elf_v1/21we-a","pkp/21xm_v1/214m","pkp/dl2_v2/dl2","pkp/en57al_v1/al-alc_s"] {
         let disk = Disk(PathBuf::from("D:/SteamLibrary/steamapps/common/MaSzyna"));
         let def = vehicle(&disk, path).unwrap();
         let kit = kit(&disk, &def, &mut Models::new());

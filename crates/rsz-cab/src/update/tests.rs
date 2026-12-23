@@ -44,9 +44,12 @@ fn the_speedometer_shows_the_speed() {
 fn lamps_are_dark_without_the_battery() {
     let mut bench = Bench::new();
     bench.run(0.1);
+    // these two go by their switches in the original, not by the voltage
+    let is_unfed = |lamp: &Lamp| matches!(lamp, Lamp::CabActivated | Lamp::EdEnabled);
     let lit = |bench: &Bench| {
         let lamps = bench.cab.panel().lamps().iter().filter(|lamp| lamp.is_lit());
-        lamps.map(|lamp| lamp.shows).collect::<Vec<_>>()
+        let lamps = lamps.map(|lamp| lamp.shows).filter(|lamp| !is_unfed(lamp));
+        lamps.collect::<Vec<_>>()
     };
     assert_eq!(lit(&bench), []);
     bench.click(C::BatteryEnable);
