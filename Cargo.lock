@@ -693,6 +693,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "content-generator"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "rsz-core",
+ "rsz-model",
+ "rsz-scenery",
+ "rsz-text",
+ "rsz-texture",
+ "rsz-vehicle-def",
+ "rsz-walk",
+]
+
+[[package]]
 name = "convert_case"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4518,13 +4532,13 @@ dependencies = [
 name = "rsz-track"
 version = "0.1.0"
 dependencies = [
+ "postcard",
  "proptest",
  "rsz-core",
  "rsz-scenery",
  "rsz-text",
  "rsz-vfs",
  "serde",
- "serde_json",
  "thiserror 2.0.21",
 ]
 
