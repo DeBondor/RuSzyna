@@ -33,20 +33,20 @@ impl Wear {
         let name = texture.rsplit(['/', '\\']).next().unwrap_or(texture).to_ascii_lowercase();
         let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
         let mut wear = Self::default();
-        if has(&["rust", "rdza", "zardz", "unused", "nieuz", "used3"]) {
+        if has(&["unused", "nieuz", "rust", "rdza", "zardz"]) {
             wear = Self {
-                polish: 0.25,
+                polish: 0.12,
                 rust: 0.95,
             };
-        } else if has(&["used2", "old", "star"]) {
+        } else if has(&["rused", "old", "star"]) {
             wear = Self {
-                polish: 0.6,
-                rust: 0.8,
+                polish: 0.55,
+                rust: 0.85,
             };
-        } else if has(&["new", "nowe", "nowa"]) {
+        } else if has(&["scrub", "new", "now"]) {
             wear = Self {
-                polish: 0.95,
-                rust: 0.3,
+                polish: 1.0,
+                rust: 0.35,
             };
         }
         // from 20 down to 5
@@ -72,7 +72,7 @@ mod tests {
     #[test]
     fn worse_track_is_duller_and_rustier() {
         let good = Wear::guess("tory/rail_screw_used1", 20);
-        let bad = Wear::guess("tory/rail_screw_rust1", 5);
+        let bad = Wear::guess("tory/rail_screw_unused1", 5);
         assert!(good.polish > bad.polish && good.rust < bad.rust);
         assert!(good.shade(1.0) > bad.shade(1.0) && good.shade(0.0) > bad.shade(0.0));
         for wear in [good, bad, Wear::guess("", i32::MIN), Wear::guess("x", i32::MAX)] {
