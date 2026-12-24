@@ -444,6 +444,29 @@ impl Program {
         &self.setup
     }
 
+    /// The switches an event throws, by itself or by what a `multiple` sets off, each once. For a map or a server which has to know who
+    /// may launch it.
+    pub fn thrown_by(&self, event: EventId) -> Vec<TrackId> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut open = vec![event];
+        let mut thrown = Vec::new();
+        while let Some(event) = open.pop() {
+            // a `multiple` may go round in a circle
+            if !seen.insert(event) {
+                continue;
+            }
+            match self.events.get(event.index()).map(|event| &event.act) {
+                Some(Act::Switch { tracks, .. }) => thrown.extend(tracks.iter().copied()),
+                Some(Act::Multiple { .. }) => open.extend(self.children(event).map(|child| child.event)),
+                _ => {}
+            }
+            open.extend(self.next_of_name(event));
+        }
+        thrown.sort_unstable();
+        thrown.dedup();
+        thrown
+    }
+
     /// The tracks whose speed limit events change; a driver has to look at them again and again.
     pub fn changing_velocity(&self) -> &[TrackId] {
         &self.changing_velocity
