@@ -18,8 +18,8 @@ use rsz_launcher_core::settings::{Quality, Realism, Setting, SettingKind};
 use rsz_launcher_core::text::{Language, Level};
 use serde_json::Value as Json;
 
-use crate::answer;
 use self::program::OwnProgram;
+use crate::answer;
 use crate::ask::{Line, ask};
 use crate::assets::Icon;
 use crate::desk::{Desk, News, Screen};

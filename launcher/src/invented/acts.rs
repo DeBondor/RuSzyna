@@ -6,11 +6,11 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use rsz_launcher_core::addons::{Archive, ScriptChoice};
+use rsz_launcher_core::devices::PadPress;
 use rsz_launcher_core::diagnosis::{Diagnosis, Finding, Repair, RepairOffer};
 use rsz_launcher_core::launcher::{
     Cancel, Event, HardwareView, Request, Response, SceneryRow, SceneryView, SettingsView,
 };
-use rsz_launcher_core::devices::PadPress;
 use rsz_launcher_core::play::{ClockTime, Ended, Session, Start};
 use rsz_launcher_core::profile::{Drive, Drives, Mistakes, Mode, Program, Stop, Vehicle};
 use rsz_launcher_core::run::{CrashNote, LastLog, SafeMode};

@@ -65,7 +65,7 @@ target/release/pictures --program target/release/ruszyna-launcher.exe --out pict
 target/release/pictures --program target/release/ruszyna-launcher.exe --out pictures --name mine -- --invented --screen train
 ```
 
-`--sizes 1280x720,1024x576`, `--themes dark,light`, `--langs pl,en` and `--only drive` choose among the usual ones.
+`--sizes 1280x720,1024x576`, `--scales 1,1.5`, `--themes dark,light`, `--langs pl,en` and `--only drive` choose among the usual ones.
 
 In the pictures of the usual set: every place, the first start step by step, and the empty, loading, failed and unusual moments.
 

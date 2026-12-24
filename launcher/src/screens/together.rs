@@ -121,7 +121,7 @@ impl Together {
         for (state, label, words) in [
             (&self.invitation, "join.invitation", "join.invitation.words"),
             (&self.password, "join.password", "join.password.words"),
-            (&self.own_password, "host.password", "join.password.words"),
+            (&self.own_password, "host.password", "host.password.words"),
             (&self.server_name, "servers.name", "servers.name.words"),
         ] {
             let (label, words) = (tr(cx, label), tr(cx, words));
@@ -350,7 +350,7 @@ impl Together {
             .flex()
             .flex_col()
             .gap(u(5.0))
-            .max_w(u(300.0))
+            .w(u(300.0))
             .child(faint(tr(cx, "role.wish"), cx))
             .child(select(id, tr(cx, "role.wish"), roles.to_vec(), &chosen, pick, cx))
     }

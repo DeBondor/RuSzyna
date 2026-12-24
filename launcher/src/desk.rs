@@ -211,6 +211,8 @@ pub struct Desk {
     pub workshop: Option<(String, Vec<Car>)>,
     /// The drives which were saved, the newest first.
     pub saves: Vec<SavedDrive>,
+    /// What was begun last, with the names of the scenery and the train, to begin it once more.
+    pub begun: Option<(Start, String, String)>,
     /// The game.
     pub game: Game,
     /// What the player is told.
@@ -246,6 +248,7 @@ impl Desk {
             choice: Choice::default(),
             workshop: None,
             saves: Vec::new(),
+            begun: None,
             game: Game::None,
             toasts: Vec::new(),
             dialog: None,
@@ -626,7 +629,11 @@ impl Desk {
                 desk.begin(start, scenery, train, cx);
                 return;
             }
-            let words = (tr(cx, "start.trouble"), faults.join("\n\n").into(), tr(cx, "start.anyway"));
+            let words = (
+                tr(cx, "start.trouble"),
+                faults.join("\n\n").into(),
+                tr(cx, "start.anyway"),
+            );
             let this = cx.entity().downgrade();
             let deed = move |_: &mut Window, cx: &mut App| {
                 let (start, scenery, train) = (start.clone(), scenery.clone(), train.clone());
@@ -637,6 +644,7 @@ impl Desk {
     }
 
     fn begin(&mut self, start: Start, scenery: String, train: String, cx: &mut Context<Self>) {
+        self.begun = Some((start.clone(), scenery.clone(), train.clone()));
         // a session of others and a saved drive have no beginning one could go back to
         if start.saved.is_none() && !matches!(start.session, rsz_launcher_core::play::Session::Join(_)) {
             let last = LastDrive::new(&start, scenery, train, crate::format::now());

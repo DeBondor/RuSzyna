@@ -155,10 +155,9 @@ fn ended(desk: &Entity<Desk>, ended: &Ended, window: &Window, cx: &App) -> Div {
                         move |_, _, cx| {
                             put_away(&again, cx);
                             again.update(cx, |desk, cx| {
-                                if let Some(last) = desk.memory.last.clone() {
-                                    let mut start = last.start;
+                                if let Some((mut start, scenery, train)) = desk.begun.clone() {
                                     start.safe_mode = desk.choice.safe_mode;
-                                    desk.play(start, last.scenery, last.train, cx);
+                                    desk.play(start, scenery, train, cx);
                                 }
                             });
                         },

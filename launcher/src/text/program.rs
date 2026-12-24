@@ -2,8 +2,16 @@
 //! Texts of installing, updating and removing RuSzyna.
 
 pub(super) const TEXTS: super::Table = &[
-    ("program.title", "RuSzyna on this computer", "RuSzyna na tym komputerze"),
-    ("program.installed", "Version {version}, installed", "Wersja {version}, zainstalowana"),
+    (
+        "program.title",
+        "RuSzyna on this computer",
+        "RuSzyna na tym komputerze",
+    ),
+    (
+        "program.installed",
+        "Version {version}, installed",
+        "Wersja {version}, zainstalowana",
+    ),
     (
         "program.portable",
         "Version {version}, unpacked but not installed",
@@ -20,27 +28,59 @@ pub(super) const TEXTS: super::Table = &[
         "It works from here, too. Installed into {folder} it gets shortcuts, and opens the invitations of friends. No rights of an administrator are needed.",
         "Działa też stąd. Po instalacji w {folder} dostanie skróty i będzie otwierać zaproszenia od znajomych. Uprawnienia administratora nie są potrzebne.",
     ),
-    ("program.desktop", "A shortcut on the desktop, too", "Skrót także na pulpicie"),
+    (
+        "program.desktop",
+        "A shortcut on the desktop, too",
+        "Skrót także na pulpicie",
+    ),
     ("program.install", "Install", "Zainstaluj"),
-    ("program.install.done", "RuSzyna {version} is installed", "RuSzyna {version} jest zainstalowana"),
-    ("program.updated", "RuSzyna is {version} now", "RuSzyna ma teraz wersję {version}"),
-    ("program.rolled_back", "RuSzyna is {version} again", "RuSzyna ma znów wersję {version}"),
+    (
+        "program.install.done",
+        "RuSzyna {version} is installed",
+        "RuSzyna {version} jest zainstalowana",
+    ),
+    (
+        "program.updated",
+        "RuSzyna is {version} now",
+        "RuSzyna ma teraz wersję {version}",
+    ),
+    (
+        "program.rolled_back",
+        "RuSzyna is {version} again",
+        "RuSzyna ma znów wersję {version}",
+    ),
     (
         "program.restart.body",
         "It is in {folder}. This window still belongs to the version from before.",
         "Jest w {folder}. To okno należy jeszcze do poprzedniej wersji.",
     ),
     ("program.restart", "Open the new one", "Otwórz nową"),
-    ("program.no_link", "ruszyna:// links open another program.", "Linki ruszyna:// otwiera inny program."),
+    (
+        "program.no_link",
+        "ruszyna:// links don't open this RuSzyna.",
+        "Linki ruszyna:// nie otwierają tej RuSzyny.",
+    ),
     ("program.update", "Update from a file", "Aktualizuj z pliku"),
     (
         "program.update.about",
         "Take the zip of a newer version as it was downloaded. The version from before stays, so that you can go back.",
         "Wskaż pobrany plik zip nowszej wersji. Poprzednia pozostanie, więc możesz do niej wrócić.",
     ),
-    ("program.update.newer", "Update to {version}?", "Zaktualizować do wersji {version}?"),
-    ("program.update.same", "Put {version} in once more?", "Wgrać ponownie wersję {version}?"),
-    ("program.update.older", "Go to the older {version}?", "Przejść na starszą wersję {version}?"),
+    (
+        "program.update.newer",
+        "Update to {version}?",
+        "Zaktualizować do wersji {version}?",
+    ),
+    (
+        "program.update.same",
+        "Put {version} in once more?",
+        "Wgrać ponownie wersję {version}?",
+    ),
+    (
+        "program.update.older",
+        "Go to the older {version}?",
+        "Przejść na starszą wersję {version}?",
+    ),
     (
         "program.update.body",
         "{size}, made from {commit}. The files are checked against the list in the package, but nobody can tell who made it: take only a file from where you trust it.",
@@ -49,7 +89,11 @@ pub(super) const TEXTS: super::Table = &[
     ("program.update.yes", "Update", "Aktualizuj"),
     ("program.roll_back", "Go back to {version}", "Wróć do {version}"),
     ("program.remove", "Remove", "Usuń program"),
-    ("program.remove.files", "Remove with my files", "Usuń razem z moimi plikami"),
+    (
+        "program.remove.files",
+        "Remove with my files",
+        "Usuń razem z moimi plikami",
+    ),
     ("program.remove.only", "Remove RuSzyna?", "Usunąć RuSzynę?"),
     (
         "program.remove.only.body",

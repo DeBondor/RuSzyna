@@ -206,6 +206,11 @@ impl Home {
             let words = saves::name(save).unwrap_or_else(|| saves::scenery(save));
             let (today, yesterday) = (tr(cx, "today"), tr(cx, "yesterday"));
             let about = saves::about(save, format::now(), look.language, &today, &yesterday);
+            // the scenery stands above already when the drive has no name
+            let about = match about.strip_prefix(&format!("{words} · ")) {
+                Some(rest) => rest.to_owned(),
+                None => about,
+            };
             (tr(cx, "home.saved"), words, about)
         });
         let of_last = || match (&last, &self.first) {
@@ -418,13 +423,59 @@ impl Home {
             .child(body)
     }
 
-    fn beside(&self, cx: &mut Context<Self>) -> Div {
-        let p = palette(cx);
+    /// What went wrong the last time or will keep the next drive from starting. It stands above everything one could begin.
+    fn warnings(&self, cx: &mut Context<Self>) -> Option<Div> {
         let desk = self.desk.read(cx);
         let state = desk.state.ready();
         let crash = state.is_some_and(|state| state.crash.is_some());
         let cannot_play = state.is_some_and(|state| !state.can_play);
         let safe = desk.choice.safe_mode != SafeMode::Off;
+        (crash || cannot_play || safe).then(|| {
+            card(cx)
+                .p(u(14.0))
+                .gap(u(10.0))
+                .when(cannot_play, |this| {
+                    this.child(div().id("no-program").child(notice(
+                        Level::Warning,
+                        tr(cx, "home.no_program"),
+                        cx,
+                    )))
+                })
+                .when(crash, |this| {
+                    this.child(
+                        div()
+                            .id("crash")
+                            .child(notice(Level::Warning, tr(cx, "home.crash"), cx)),
+                    )
+                })
+                .when(safe, |this| {
+                    this.child(
+                        div()
+                            .id("safe")
+                            .child(notice(Level::Note, tr(cx, "home.safe"), cx)),
+                    )
+                })
+                .when(crash || safe, |this| {
+                    this.child(
+                        button(
+                            "to-help",
+                            Kind::Plain,
+                            Some(Icon::Help),
+                            tr(cx, "home.to_help"),
+                            cx,
+                        )
+                        .on_click(cx.listener(|home, _, _, cx| {
+                            home.desk.update(cx, |desk, cx| desk.go(Screen::Help, cx));
+                        })),
+                    )
+                })
+        })
+    }
+
+    fn beside(&self, cx: &mut Context<Self>) -> Div {
+        let p = palette(cx);
+        let desk = self.desk.read(cx);
+        let state = desk.state.ready();
         let read = learn::done(&desk.memory.lessons);
         let next = learn::next(&desk.memory.lessons);
         let version = state
@@ -437,54 +488,11 @@ impl Home {
             .ready()
             .map(|library| (library.sceneries, library.skins))
             .filter(|_| has_game);
-        let warnings = crash || cannot_play || safe;
         div()
             .flex()
             .flex_col()
             .flex_none()
             .gap(u(14.0))
-            .when(warnings, |this| {
-                this.child(
-                    card(cx)
-                        .p(u(14.0))
-                        .gap(u(10.0))
-                        .when(cannot_play, |this| {
-                            this.child(div().id("no-program").child(notice(
-                                Level::Warning,
-                                tr(cx, "home.no_program"),
-                                cx,
-                            )))
-                        })
-                        .when(crash, |this| {
-                            this.child(div().id("crash").child(notice(
-                                Level::Warning,
-                                tr(cx, "home.crash"),
-                                cx,
-                            )))
-                        })
-                        .when(safe, |this| {
-                            this.child(
-                                div()
-                                    .id("safe")
-                                    .child(notice(Level::Note, tr(cx, "home.safe"), cx)),
-                            )
-                        })
-                        .when(crash || safe, |this| {
-                            this.child(
-                                button(
-                                    "to-help",
-                                    Kind::Plain,
-                                    Some(Icon::Help),
-                                    tr(cx, "home.to_help"),
-                                    cx,
-                                )
-                                .on_click(cx.listener(|home, _, _, cx| {
-                                    home.desk.update(cx, |desk, cx| desk.go(Screen::Help, cx));
-                                })),
-                            )
-                        }),
-                )
-            })
             .child(
                 card(cx)
                     .p(u(14.0))
@@ -685,6 +693,7 @@ impl Render for Home {
                     .gap(u(16.0))
                     .p(u(9.0))
                     .child(self.hero(window, cx))
+                    .children(self.warnings(cx))
                     .child(self.saves.clone())
                     .child(
                         div()

@@ -3,9 +3,7 @@
 
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    Context, Div, Entity, FontWeight, ObjectFit, SharedString, Subscription, Window, div, img,
-};
+use gpui_kit::{Context, Div, Entity, FontWeight, ObjectFit, SharedString, Subscription, Window, div, img};
 use rsz_launcher_core::launcher::Request;
 use rsz_launcher_core::saves::SavedDrive;
 
@@ -110,12 +108,25 @@ impl Saves {
         }
     }
 
-    fn row(&self, place: usize, save: &SavedDrive, can_go: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn row(
+        &self,
+        place: usize,
+        save: &SavedDrive,
+        can_go: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let look = look(cx);
         let p = look.palette;
         let of_kind = tr(cx, saves::kind_name(save));
         let name: SharedString = saves::name(save).map_or(of_kind, Into::into);
-        let about = saves::about(save, crate::format::now(), look.language, &tr(cx, "today"), &tr(cx, "yesterday"));
+        let about = saves::about(
+            save,
+            crate::format::now(),
+            look.language,
+            &tr(cx, "today"),
+            &tr(cx, "yesterday"),
+        );
         let (id, of_name, of_remove) = (save.id.clone(), save.clone(), save.id.clone());
         let renaming = self.renaming.as_ref() == Some(&save.id);
         let middle = div().flex().flex_col().flex_1().min_w(u(190.0));
@@ -134,32 +145,48 @@ impl Saves {
                 .child(faint(about, cx).truncate())
         };
         let label = |key: &'static str| trf(cx, key, &[("name", &name)]);
-        let (words_go, words_name, words_away) = (label("saves.go.of"), label("saves.rename.of"), label("saves.remove.of"));
+        let (words_go, words_name, words_away) = (
+            label("saves.go.of"),
+            label("saves.rename.of"),
+            label("saves.remove.of"),
+        );
         let buttons = div().flex().flex_none().items_center().gap(u(4.0));
         let buttons = if renaming {
             buttons
                 .child(
-                    button(("name-it", place), Kind::Plain, Some(Icon::Check), tr(cx, "saves.rename.yes"), cx)
-                        .on_click(cx.listener(|saves, _, _, cx| saves.rename(cx))),
+                    button(
+                        ("name-it", place),
+                        Kind::Plain,
+                        Some(Icon::Check),
+                        tr(cx, "saves.rename.yes"),
+                        cx,
+                    )
+                    .on_click(cx.listener(|saves, _, _, cx| saves.rename(cx))),
                 )
                 .child(
-                    icon_button(("leave-name", place), Icon::Close, tr(cx, "cancel"), cx).on_click(cx.listener(
-                        |saves, _, _, cx| {
+                    icon_button(("leave-name", place), Icon::Close, tr(cx, "cancel"), cx).on_click(
+                        cx.listener(|saves, _, _, cx| {
                             saves.renaming = None;
                             cx.notify();
-                        },
-                    )),
+                        }),
+                    ),
                 )
         } else {
             buttons
                 .child(
-                    button(("go-on", place), Kind::Plain, Some(Icon::Right), tr(cx, "saves.go"), cx)
-                        .accessibility_label(words_go)
-                        .disabled(!can_go || save.fault.is_some())
-                        .on_click(cx.listener(move |saves, _, _, cx| {
-                            let id = id.clone();
-                            saves.desk.update(cx, |desk, cx| desk.go_on(id, cx));
-                        })),
+                    button(
+                        ("go-on", place),
+                        Kind::Plain,
+                        Some(Icon::Right),
+                        tr(cx, "saves.go"),
+                        cx,
+                    )
+                    .accessibility_label(words_go)
+                    .disabled(!can_go || save.fault.is_some())
+                    .on_click(cx.listener(move |saves, _, _, cx| {
+                        let id = id.clone();
+                        saves.desk.update(cx, |desk, cx| desk.go_on(id, cx));
+                    })),
                 )
                 .child(
                     icon_button(("rename", place), Icon::Document, words_name, cx)
@@ -191,9 +218,11 @@ impl Saves {
                     .child(middle)
                     .child(buttons),
             )
-            .children(save.fault.as_ref().map(|fault| {
-                notice(fault.level, fault.message.text(look.language).to_owned(), cx)
-            }))
+            .children(
+                save.fault
+                    .as_ref()
+                    .map(|fault| notice(fault.level, fault.message.text(look.language).to_owned(), cx)),
+            )
     }
 }
 
@@ -234,19 +263,25 @@ impl Render for Saves {
             .children(rows)
             .when(more, |this| {
                 this.child(
-                    div().flex().px(u(8.0)).py(u(6.0)).border_t_1().border_color(ink(palette(cx).rule)).child(
-                        button(
-                            "all-saves",
-                            Kind::Quiet,
-                            Some(if self.all { Icon::Up } else { Icon::Down }),
-                            words,
-                            cx,
-                        )
-                        .on_click(cx.listener(|saves, _, _, cx| {
-                            saves.all = !saves.all;
-                            cx.notify();
-                        })),
-                    ),
+                    div()
+                        .flex()
+                        .px(u(8.0))
+                        .py(u(6.0))
+                        .border_t_1()
+                        .border_color(ink(palette(cx).rule))
+                        .child(
+                            button(
+                                "all-saves",
+                                Kind::Quiet,
+                                Some(if self.all { Icon::Up } else { Icon::Down }),
+                                words,
+                                cx,
+                            )
+                            .on_click(cx.listener(|saves, _, _, cx| {
+                                saves.all = !saves.all;
+                                cx.notify();
+                            })),
+                        ),
                 )
             })
     }

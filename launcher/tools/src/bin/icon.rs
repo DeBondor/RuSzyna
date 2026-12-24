@@ -33,7 +33,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
     let logo = std::fs::read(assets.join("pictures/logo.svg"))?;
     let logo = usvg::Tree::from_data(&logo, &usvg::Options::default())?;
-    let pictures = SIDES.iter().map(|side| picture(&logo, *side)).collect::<Result<Vec<_>, _>>()?;
+    let pictures = SIDES
+        .iter()
+        .map(|side| picture(&logo, *side))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut file = Vec::new();
     file.extend([0, 0, 1, 0]);
     file.extend((SIDES.len() as u16).to_le_bytes());

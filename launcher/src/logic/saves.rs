@@ -74,6 +74,8 @@ mod tests {
     #[test]
     fn a_line_says_what_is_known() {
         let line = about(&save(1000), 2000, Language::English, "today", "yesterday");
+        // numbers don't part from their units at the end of a line
+        let line = line.replace('\u{a0}', " ");
         assert!(line.starts_with("td new · Os1101 · 07:05 · 12.3 km · "), "{line}");
         assert!(!line.contains("·  ·"));
         let bare = SavedDrive::default();

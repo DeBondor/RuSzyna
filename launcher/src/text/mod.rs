@@ -182,7 +182,7 @@ mod tests {
     /// The names of a product or a unit are the same in both languages; all other texts differ.
     #[test]
     fn nothing_was_left_untranslated() {
-        const SAME: &[&str] = &["app.name", "help.system"];
+        const SAME: &[&str] = &["app.name", "help.system", "desk.port"];
         let same: Vec<_> = all()
             .filter(|(key, en, pl)| en == pl && !SAME.contains(key))
             .map(|(key, ..)| *key)

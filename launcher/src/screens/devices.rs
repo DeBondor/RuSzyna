@@ -4,8 +4,8 @@
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Div, Entity, FocusHandle, FontWeight, Role, ScrollHandle, SharedString, Subscription,
-    UniformListScrollHandle, Window, div,
+    AnyElement, Context, Div, Entity, FocusHandle, FontWeight, Role, ScrollHandle, SharedString,
+    Subscription, UniformListScrollHandle, Window, div,
 };
 use rsz_launcher_core::devices::{DeviceChange, DevicesView, PadAxisRow, PadButtonRow, PadPress, PadView};
 use rsz_launcher_core::launcher::{Cancel, Request, Response};
@@ -24,6 +24,9 @@ use crate::ui::input::{field, field_state, name, search_state};
 use crate::ui::rows::Rows;
 use crate::ui::states::{failed, notices, waiting};
 use crate::ui::{Kind, any, badge, button, faint, room, scroll, text, title, wrap};
+
+/// From this width on the list and a button of it stand side by side.
+const WIDE: f32 = 1200.0;
 
 /// A page of the devices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +100,14 @@ impl Devices {
                 }
             }),
         ];
+        let mut watching = watching;
+        for (state, of_head) in [(&head_port, true), (&address, false), (&port, false)] {
+            watching.push(cx.subscribe(state, move |devices, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                    devices.keep_typed(of_head, cx);
+                }
+            }));
+        }
         let mut devices = Self {
             desk,
             part: Part::Pads,
@@ -145,28 +156,35 @@ impl Devices {
     fn send(&mut self, request: Request, window: Option<&mut Window>, cx: &mut Context<Self>) {
         // the fields get what the file has when the page is opened, and keep what is typed after that
         let fill = window.map(|window| window.window_handle());
-        ask(&self.desk.read(cx).backend(), request, cx, move |devices, result, cx| {
-            match answer!(result, Response::Devices(view) => view) {
-                Ok(view) => {
-                    if let Some(window) = fill {
-                        let of = (view.motion.clone(), view.head.port);
-                        let this = cx.entity();
-                        cx.defer(move |cx| {
-                            let _gone = window.update(cx, |_, window, cx| {
-                                this.update(cx, |devices, cx| devices.fill(of, window, cx));
+        ask(
+            &self.desk.read(cx).backend(),
+            request,
+            cx,
+            move |devices, result, cx| {
+                match answer!(result, Response::Devices(view) => view) {
+                    Ok(view) => {
+                        if let Some(window) = fill {
+                            let of = (view.motion.clone(), view.head.port);
+                            let this = cx.entity();
+                            cx.defer(move |cx| {
+                                let _gone = window.update(cx, |_, window, cx| {
+                                    this.update(cx, |devices, cx| devices.fill(of, window, cx));
+                                });
                             });
-                        });
+                        }
+                        devices.pad = devices.pad.min(view.pads.len().saturating_sub(1));
+                        devices.view = Load::Ready(view);
                     }
-                    devices.pad = devices.pad.min(view.pads.len().saturating_sub(1));
-                    devices.view = Load::Ready(view);
+                    Err(message) if devices.view.ready().is_some() => {
+                        devices
+                            .desk
+                            .update(cx, |desk, cx| desk.tell_failure(&message, cx));
+                    }
+                    Err(message) => devices.view = Load::Failed(message),
                 }
-                Err(message) if devices.view.ready().is_some() => {
-                    devices.desk.update(cx, |desk, cx| desk.tell_failure(&message, cx));
-                }
-                Err(message) => devices.view = Load::Failed(message),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn fill(
@@ -188,6 +206,34 @@ impl Devices {
     fn change(&mut self, change: DeviceChange, cx: &mut Context<Self>) {
         let place = self.place;
         self.send(Request::ChangeDevice { place, change }, None, cx);
+    }
+
+    /// Keeps an address or a port which was typed, if it is another one.
+    fn keep_typed(&mut self, of_head: bool, cx: &mut Context<Self>) {
+        let Some(view) = self.view.ready() else {
+            return;
+        };
+        let number = |state: &Entity<InputState>| state.read(cx).value().trim().parse::<u16>().ok();
+        let change = if of_head {
+            let port = number(&self.head_port).filter(|port| view.head.port != Some(*port));
+            port.map(|port| DeviceChange::Head {
+                enabled: None,
+                port: Some(port),
+                window: None,
+            })
+        } else {
+            let address = self.address.read(cx).value().trim().to_owned();
+            let port = number(&self.port).unwrap_or(view.motion.port);
+            let other = address != view.motion.address || port != view.motion.port;
+            other.then_some(DeviceChange::Motion {
+                enabled: None,
+                address: Some(address),
+                port: Some(port),
+            })
+        };
+        if let Some(change) = change {
+            self.change(change, cx);
+        }
     }
 
     fn stop(&mut self) {
@@ -213,9 +259,13 @@ impl Devices {
                     Ok(Some(press)) => devices.go_to(&press, cx),
                     Ok(None) => {
                         let words = tr(cx, "devices.press.none");
-                        devices.desk.update(cx, |desk, cx| desk.tell(Level::Note, words, cx));
+                        devices
+                            .desk
+                            .update(cx, |desk, cx| desk.tell(Level::Note, words, cx));
                     }
-                    Err(message) => devices.desk.update(cx, |desk, cx| desk.tell_failure(&message, cx)),
+                    Err(message) => devices
+                        .desk
+                        .update(cx, |desk, cx| desk.tell_failure(&message, cx)),
                 }
                 cx.notify();
             },
@@ -229,7 +279,9 @@ impl Devices {
         if let Some((pad, place)) = found {
             self.pad = pad;
             self.chosen = Some(place);
-            self.list.1.scroll_to_item(place, gpui_kit::ScrollStrategy::Center);
+            self.list
+                .1
+                .scroll_to_item(place, gpui_kit::ScrollStrategy::Center);
             return;
         }
         // a button without use isn't in the list of a device which is at rest: it gets a line, and nothing to do yet
@@ -274,11 +326,19 @@ impl Devices {
         };
         let (name, does, changed) = match control(pad, place) {
             Control::Button(at) => match pad.buttons.get(at) {
-                Some(row) => (row.name.text(language).to_owned(), button_does(row, cx), row.changed),
+                Some(row) => (
+                    row.name.text(language).to_owned(),
+                    button_does(row, cx),
+                    row.changed,
+                ),
                 None => return any(div()),
             },
             Control::Axis(at) => match pad.axes.get(at) {
-                Some(row) => (axis_title(row, language), row.does.text(language).to_owned().into(), false),
+                Some(row) => (
+                    axis_title(row, language),
+                    row.does.text(language).to_owned().into(),
+                    false,
+                ),
                 None => return any(div()),
             },
         };
@@ -307,7 +367,14 @@ impl Devices {
     }
 
     /// What the chosen button is to do.
-    fn of_button(&self, pad: &PadView, row: &PadButtonRow, view: &DevicesView, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn of_button(
+        &self,
+        pad: &PadView,
+        row: &PadButtonRow,
+        view: &DevicesView,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let language = look(cx).language;
         let wanted = plain(&self.search.read(cx).value());
         let fits = |name: &str| wanted.split_whitespace().all(|word| plain(name).contains(word));
@@ -339,7 +406,9 @@ impl Devices {
             &self.actions.0,
             &self.actions.1,
             move |place, _, cx| {
-                let name = of_row.get(place).map(|action| action.name.text(look(cx).language).to_owned());
+                let name = of_row
+                    .get(place)
+                    .map(|action| action.name.text(look(cx).language).to_owned());
                 any(div()
                     .flex()
                     .items_center()
@@ -369,17 +438,31 @@ impl Devices {
             .child(
                 wrap(8.0)
                     .child(
-                        button("no-use", Kind::Plain, Some(Icon::Close), tr(cx, "devices.no_use"), cx)
-                            .disabled(row.action.is_none() && !row.shift)
-                            .on_click(cx.listener(move |devices, _, _, cx| devices.change(none.clone(), cx))),
+                        button(
+                            "no-use",
+                            Kind::Plain,
+                            Some(Icon::Close),
+                            tr(cx, "devices.no_use"),
+                            cx,
+                        )
+                        .disabled(row.action.is_none() && !row.shift)
+                        .on_click(cx.listener(move |devices, _, _, cx| devices.change(none.clone(), cx))),
                     )
                     .child(
                         button("shift", Kind::Plain, Some(Icon::Up), tr(cx, "devices.shift"), cx)
                             .disabled(row.shift)
-                            .on_click(cx.listener(move |devices, _, _, cx| devices.change(shift.clone(), cx))),
+                            .on_click(
+                                cx.listener(move |devices, _, _, cx| devices.change(shift.clone(), cx)),
+                            ),
                     ),
             )
-            .child(field("search-pad-actions", Some(Icon::Search), &self.search, window, cx))
+            .child(field(
+                "search-pad-actions",
+                Some(Icon::Search),
+                &self.search,
+                window,
+                cx,
+            ))
             .child(div().flex().flex_col().flex_1().min_h_0().child(rows))
     }
 
@@ -395,7 +478,9 @@ impl Devices {
         };
         let zones = [0.0, 0.05, 0.1, 0.15, 0.2, 0.3];
         let near = |zone: &f64| (zone - row.dead_zone).abs();
-        let zone = zones.into_iter().min_by(|one, other| near(one).total_cmp(&near(other)));
+        let zone = zones
+            .into_iter()
+            .min_by(|one, other| near(one).total_cmp(&near(other)));
         let (of_side, of_zone) = (this.clone(), this);
         let (turn, quiet) = (change.clone(), change);
         div()
@@ -431,7 +516,7 @@ impl Devices {
 
     fn pads(&mut self, view: &DevicesView, window: &Window, cx: &mut Context<Self>) -> Div {
         let p = palette(cx);
-        let wide = room(window, cx) >= 1200.0;
+        let wide = room(window, cx) >= WIDE;
         let frame = div().flex().flex_col().flex_1().min_h_0();
         let Some(pad) = view.pads.get(self.pad) else {
             return frame;
@@ -439,7 +524,8 @@ impl Devices {
         let connected = view.pads.iter().filter(|pad| pad.connected).count();
         let (of_pad, of_place, device) = (cx.entity(), cx.entity(), pad.device.clone());
         let names = view.pads.iter().enumerate();
-        let names: Vec<(usize, SharedString)> = names.map(|(at, pad)| (at, Self::pad_name(pad, cx))).collect();
+        let names: Vec<(usize, SharedString)> =
+            names.map(|(at, pad)| (at, Self::pad_name(pad, cx))).collect();
         let listening = self.listening.is_some();
         let head = div()
             .flex()
@@ -482,28 +568,51 @@ impl Devices {
                 cx,
             ))
             .child(if listening {
-                button("stop-listening", Kind::Plain, Some(Icon::Close), tr(cx, "devices.press.stop"), cx)
-                    .on_click(cx.listener(|devices, _, _, cx| {
-                        devices.stop();
-                        cx.notify();
-                    }))
+                button(
+                    "stop-listening",
+                    Kind::Plain,
+                    Some(Icon::Close),
+                    tr(cx, "devices.press.stop"),
+                    cx,
+                )
+                .on_click(cx.listener(|devices, _, _, cx| {
+                    devices.stop();
+                    cx.notify();
+                }))
             } else {
-                button("listen", Kind::Plain, Some(Icon::Key), tr(cx, "devices.press"), cx)
-                    .disabled(connected == 0)
-                    .on_click(cx.listener(|devices, _, _, cx| devices.listen(cx)))
+                button(
+                    "listen",
+                    Kind::Plain,
+                    Some(Icon::Key),
+                    tr(cx, "devices.press"),
+                    cx,
+                )
+                .disabled(connected == 0)
+                .on_click(cx.listener(|devices, _, _, cx| devices.listen(cx)))
             })
             .child(
-                button("look-again", Kind::Plain, Some(Icon::Reload), tr(cx, "devices.again"), cx)
-                    .on_click(cx.listener(|devices, _, window, cx| devices.load(window, cx))),
+                button(
+                    "look-again",
+                    Kind::Plain,
+                    Some(Icon::Reload),
+                    tr(cx, "devices.again"),
+                    cx,
+                )
+                .on_click(cx.listener(|devices, _, window, cx| devices.load(window, cx))),
             )
             .when(pad.own, |this| {
                 this.child(
-                    button("reset-pad", Kind::Plain, Some(Icon::Undo), tr(cx, "keys.reset"), cx).on_click(
-                        cx.listener(move |devices, _, _, cx| {
-                            let device = device.clone();
-                            devices.change(DeviceChange::ResetPad { device }, cx);
-                        }),
-                    ),
+                    button(
+                        "reset-pad",
+                        Kind::Plain,
+                        Some(Icon::Undo),
+                        tr(cx, "keys.reset"),
+                        cx,
+                    )
+                    .on_click(cx.listener(move |devices, _, _, cx| {
+                        let device = device.clone();
+                        devices.change(DeviceChange::ResetPad { device }, cx);
+                    })),
                 )
             });
         let state = if listening {
@@ -556,12 +665,17 @@ impl Devices {
             },
         });
         let whole = !wide && side.is_some();
-        let back = button("pad-back", Kind::Quiet, Some(Icon::Left), tr(cx, "devices.back"), cx).on_click(
-            cx.listener(|devices, _, _, cx| {
-                devices.chosen = None;
-                cx.notify();
-            }),
-        );
+        let back = button(
+            "pad-back",
+            Kind::Quiet,
+            Some(Icon::Left),
+            tr(cx, "devices.back"),
+            cx,
+        )
+        .on_click(cx.listener(|devices, _, _, cx| {
+            devices.chosen = None;
+            cx.notify();
+        }));
         let list = div().flex().flex_col().flex_1().min_w_0().h_full().child(rows);
         let nothing = wide.then(|| any(div().p(u(12.0)).child(faint(tr(cx, "devices.choose"), cx))));
         let side = side.or(nothing).map(|side| {
@@ -570,11 +684,17 @@ impl Devices {
                 .flex_col()
                 .h_full()
                 .min_h_0()
-                .when(whole, |this| this.child(div().flex().flex_none().p(u(8.0)).child(back)))
+                .when(whole, |this| {
+                    this.child(div().flex().flex_none().p(u(8.0)).child(back))
+                })
                 .child(div().flex().flex_col().flex_1().min_h_0().child(side));
             match whole {
                 true => column.flex_1().min_w_0(),
-                false => column.flex_none().w(u(370.0)).border_l_1().border_color(ink(p.rule)),
+                false => column
+                    .flex_none()
+                    .w(u(370.0))
+                    .border_l_1()
+                    .border_color(ink(p.rule)),
             }
         });
         frame
@@ -597,8 +717,11 @@ impl Devices {
         let (desk, head, motion) = (&view.desk, &view.head, &view.motion);
         let (of_port, of_baud, of_desk) = (cx.entity(), cx.entity(), cx.entity());
         let (of_head, of_window, of_motion) = (cx.entity(), cx.entity(), cx.entity());
-        let mut ports: Vec<(String, SharedString)> =
-            desk.ports.iter().map(|port| (port.clone(), port.clone().into())).collect();
+        let mut ports: Vec<(String, SharedString)> = desk
+            .ports
+            .iter()
+            .map(|port| (port.clone(), port.clone().into()))
+            .collect();
         if !desk.ports.contains(&desk.port) {
             let shown = match desk.port.is_empty() {
                 true => tr(cx, "desk.no_port"),
@@ -633,7 +756,10 @@ impl Devices {
         let baud_field = any(select(
             "desk-baud",
             tr(cx, "desk.baud"),
-            desk.bauds.iter().map(|baud| (*baud, baud.to_string().into())).collect(),
+            desk.bauds
+                .iter()
+                .map(|baud| (*baud, baud.to_string().into()))
+                .collect(),
             &desk.baud,
             move |baud, _, cx| {
                 let change = DeviceChange::Desk {
@@ -813,18 +939,23 @@ impl Render for Devices {
                 any(scroll("devices", &self.scroll.clone(), content))
             }
         };
+        // with little room the page of a button needs all of it
+        let whole = self.part == Part::Pads && self.chosen.is_some() && room(window, cx) < WIDE;
         frame
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .p(u(10.0))
-                    .border_b_1()
-                    .border_color(ink(p.rule))
-                    .child(parts),
-            )
+            .when(!whole, |this| {
+                this.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .p(u(10.0))
+                        .border_b_1()
+                        .border_color(ink(p.rule))
+                        .child(parts),
+                )
+            })
             .children(
-                notices("device-notices", &view.notices, cx).map(|all| div().flex_none().p(u(10.0)).child(all)),
+                notices("device-notices", &view.notices, cx)
+                    .map(|all| div().flex_none().p(u(10.0)).child(all)),
             )
             .child(body)
     }
@@ -852,7 +983,9 @@ mod tests {
         };
         let (at, place) = pressed_at(&pads, &press("Two", Some("east"), None)).unwrap();
         assert_eq!(at, 1);
-        assert!(matches!(control(&pads[1], place), Control::Button(row) if pads[1].buttons[row].button == "east"));
+        assert!(
+            matches!(control(&pads[1], place), Control::Button(row) if pads[1].buttons[row].button == "east")
+        );
         let (_, place) = pressed_at(&pads, &press("One", None, Some("left_y"))).unwrap();
         assert!(matches!(control(&pads[0], place), Control::Axis(row) if pads[0].axes[row].axis == "left_y"));
         assert_eq!(pressed_at(&pads, &press("One", Some("button40"), None)), None);

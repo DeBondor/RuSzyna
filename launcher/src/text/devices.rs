@@ -3,9 +3,17 @@
 
 pub(super) const TEXTS: super::Table = &[
     ("settings.devices", "Pads and desks", "Pady i pulpity"),
-    ("devices.reading", "Looking at what is connected", "Sprawdzam, co jest podłączone"),
+    (
+        "devices.reading",
+        "Looking at what is connected",
+        "Sprawdzam, co jest podłączone",
+    ),
     ("devices.pads", "Gamepads and joysticks", "Pady i joysticki"),
-    ("devices.rest", "Desk, head and platform", "Pulpit, głowa i platforma"),
+    (
+        "devices.rest",
+        "Desk, head and platform",
+        "Pulpit, głowa i platforma",
+    ),
     ("devices.pad", "Device", "Urządzenie"),
     ("devices.others", "All others", "Wszystkie inne"),
     (
@@ -32,7 +40,11 @@ pub(super) const TEXTS: super::Table = &[
         "Press a button or move a stick or a lever.",
         "Naciśnij przycisk albo porusz gałką lub dźwignią.",
     ),
-    ("devices.press.none", "Nothing was pressed.", "Nic nie zostało naciśnięte."),
+    (
+        "devices.press.none",
+        "Nothing was pressed.",
+        "Nic nie zostało naciśnięte.",
+    ),
     ("devices.back", "Back to the list", "Wróć do listy"),
     (
         "devices.choose",
@@ -41,7 +53,11 @@ pub(super) const TEXTS: super::Table = &[
     ),
     ("devices.actions", "What it can do", "Co może robić"),
     ("devices.search", "Search the actions", "Szukaj czynności"),
-    ("devices.search.words", "brake, horn, sand...", "hamulec, syrena, piasek..."),
+    (
+        "devices.search.words",
+        "brake, horn, sand…",
+        "hamulec, syrena, piasek…",
+    ),
     ("devices.nothing", "without use", "bez zastosowania"),
     ("devices.no_use", "No use", "Bez zastosowania"),
     ("devices.shift", "Changes the sticks", "Przełącza gałki"),
@@ -65,7 +81,11 @@ pub(super) const TEXTS: super::Table = &[
     ),
     ("desk.port", "Port", "Port"),
     ("desk.no_port", "none chosen", "nie wybrano"),
-    ("desk.port_away", "{port} (not there now)", "{port} (teraz go nie ma)"),
+    (
+        "desk.port_away",
+        "{port} (not there now)",
+        "{port} (teraz go nie ma)",
+    ),
     ("desk.baud", "Rate", "Prędkość"),
     ("desk.on", "Use the desk in the game", "Używaj pulpitu w grze"),
     ("head.title", "Head tracking", "Śledzenie głowy"),
@@ -75,7 +95,11 @@ pub(super) const TEXTS: super::Table = &[
         "OpenTrack podaje położenie głowy (wyjście „UDP over network”). Gra słucha tylko tego komputera.",
     ),
     ("head.on", "The head moves the view", "Głowa porusza widokiem"),
-    ("head.window", "The screen is a window into the cab", "Ekran jest oknem do kabiny"),
+    (
+        "head.window",
+        "The screen is a window into the cab",
+        "Ekran jest oknem do kabiny",
+    ),
     ("head.port", "UDP port", "Port UDP"),
     ("motion.title", "Motion platform", "Platforma ruchowa"),
     (

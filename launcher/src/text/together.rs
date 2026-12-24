@@ -128,6 +128,7 @@ pub(super) const TEXTS: super::Table = &[
     ),
     ("servers.fetch", "Fetch", "Pobierz"),
     ("servers.export", "Give the list away", "Zapisz listę dla innych"),
+    ("host.password.words", "none if left empty", "puste: bez hasła"),
     ("role.wish", "Your role", "Twoja rola"),
     (
         "join.role.about",

@@ -10,9 +10,17 @@ pub(super) const TEXTS: super::Table = &[
     ("saves.go", "Go on", "Jedź dalej"),
     ("saves.go.of", "Go on: {name}", "Jedź dalej: {name}"),
     ("saves.name", "Name of the saved drive", "Nazwa zapisanej jazdy"),
-    ("saves.rename.of", "Give another name: {name}", "Zmień nazwę: {name}"),
+    (
+        "saves.rename.of",
+        "Give another name: {name}",
+        "Zmień nazwę: {name}",
+    ),
     ("saves.rename.yes", "Keep", "Zapisz"),
-    ("saves.remove", "Delete this saved drive?", "Usunąć tę zapisaną jazdę?"),
+    (
+        "saves.remove",
+        "Delete this saved drive?",
+        "Usunąć tę zapisaną jazdę?",
+    ),
     (
         "saves.remove.body",
         "It can't be gone on with afterwards. Its line in the driving log stays.",
@@ -33,7 +41,11 @@ pub(super) const TEXTS: super::Table = &[
         "Gra zapyta serwis pogodowy o miejsce scenerii. Serwis pozna to miejsce z dokładnością do około kilometra i niczego o Tobie. Zgodę możesz cofnąć w Ustawieniach, w części Ogólne.",
     ),
     ("live.yes", "I agree, set off", "Zgadzam się, ruszaj"),
-    ("start.trouble", "The game may not start", "Gra może się nie uruchomić"),
+    (
+        "start.trouble",
+        "The game may not start",
+        "Gra może się nie uruchomić",
+    ),
     ("start.anyway", "Try all the same", "Spróbuj mimo to"),
     ("ticket.realism", "Difficulty", "Poziom trudności"),
     ("ticket.realism.own", "Own rules", "Własne zasady"),
