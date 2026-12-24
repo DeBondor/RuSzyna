@@ -75,26 +75,31 @@ The shaders are in `src/shaders`; the tests check them with naga, also without a
 Each effect has a folder with its settings, its input and one type which implements `effects::Effect`; its shaders are in a folder of
 the same name in `src/shaders`; its pictures are checked in a test file of the same name. Whoever works on one touches nothing else.
 
-| | Folder `src/`, `src/shaders/` | What is to come (what is there) | In `Settings` and `Frame` | Tests |
+| | Folder `src/`, `src/shaders/` | What it does; more in its README | In `Settings` and `Frame` | Tests |
 | --- | --- | --- | --- | --- |
-| A | `picture` | ambient occlusion, reflections, motion blur, occlusion culling | `picture` | `tests/picture.rs` |
-| B | `upscaling`, and `src/upscale.rs`, `src/gpu.rs`, `Cargo.toml` | FSR, dynamic resolution, DLSS as a feature of the crate (plain scale, temporal) | `upscaling` | `tests/upscaling.rs` |
-| C | `sky_volume` | clouds and fog in depth, shafts of light (beams of headlights, flat clouds, plain fog) | `sky_volume` | `tests/sky_volume.rs` |
-| D | `particles` | smoke, steam, dust, sparks, rain which collides (plain rain and snow) | `particles` | `tests/particles.rs` |
-| E | `nature`, and `src/terrain.rs`, `src/mesh.rs`, `src/material.rs` | grass, terrain of heights, trees which sway, blending of tracks | `nature` | `tests/nature.rs` |
-| F | `ground` | lying snow with marks, puddles, ice, lakes (plain cover by the weather, plain water) | `ground` | `tests/ground.rs` |
-| G | `lamps`, `windscreen` | shadows of all lamps, glare which fades, dark places, light in a cab; water, snow and wipers on the glass (points of light, plain drops) | `lamp_effects`, `windscreen` | `tests/lamps.rs`, `tests/windscreen.rs` |
+| A | [`picture`](src/picture/README.md) | ambient occlusion, reflections of the scene, hidden things left out, motion blur, fringes, white balance | `picture` | `tests/picture.rs` |
+| B | [`upscaling`](src/upscaling/README.md), and `src/upscale.rs`, `src/gpu.rs` | FSR 3.1, a size that follows the load, DLSS as a feature of the crate which never ran | `upscaling` | `tests/upscaling.rs` |
+| C | [`sky_volume`](src/sky_volume/README.md) | clouds and fog in depth, shafts of light | `sky_volume` | `tests/sky_volume.rs` |
+| D | [`particles`](src/particles/README.md) | smoke, steam, dust, sparks, arcs, rain and snow which don't fall through roofs | `particles` | `tests/particles.rs` |
+| E | [`nature`](src/nature/README.md), and `src/terrain.rs`, `src/mesh.rs`, `src/material.rs` | grass, crops, ground of heights, trees which sway, blending of tracks | `nature` | `tests/nature.rs` |
+| F | [`ground`](src/ground/README.md) | lying snow with marks, puddles, ice, lakes | `ground` | `tests/ground.rs` |
+| G | [`lamps`](src/lamps/README.md), [`windscreen`](src/windscreen/README.md) | shadows of all lamps, glare which fades, dark places, light in a cab; water, snow and wipers on the glass | `lamp_effects`, `windscreen` | `tests/lamps.rs`, `tests/windscreen.rs` |
+| H | `contact` | small shadows where things touch, by a ray through the depth of the picture | `contact` | `tests/contact.rs` |
+
+`tests/together.rs` draws one yard in six weathers with all of them at each level and with each kind of anti-aliasing, and looks for light
+taken or given twice.
 
 Everything else in `src` is the core. A change there which only one effect needs is a sign that a place is missing: ask for it.
 
 ### The places
 
 A frame goes through this list. At each place the effects are visited in the order picture, ground, nature, lamps, sky volume,
-particles, windscreen, upscaling; one whose `on` says no is not visited at all.
+particles, windscreen, upscaling, contact; one whose `on` says no is not visited at all.
 
 | Step of the frame | Function of `Effect` | What is there for it |
 | --- | --- | --- |
 | Settings change | `needs`, `set` | makes and throws away pipelines and pictures |
+| Another picture of the same frame | `again` in the place of `views` | no lists of its own; no time goes by (`Look::elapsed` is 0, `Look::pace` is not) |
 | What is seen is collected | `views` | asks for lists of what casts shadows into maps of its own |
 | Buffers are sent | `prepare` | all lists; nothing of this frame is drawn yet. Uploads, simulations |
 | Map of the sky (every 8th frame) | | the pictures of the effects in the group `EFFECTS` |
@@ -102,9 +107,9 @@ particles, windscreen, upscaling; one whose `on` says no is not visited at all.
 | Early depth, if somebody needs it | `depth` (in the pass) | |
 | | `before_opaque` | the shadows; the early depth with its pyramid. Compute passes for the opaque things |
 | Opaque things, then the sky | `opaque` (in the pass) | the group `EFFECTS` with `scene_depth` (if it is early), `scene_pyramid`, `scene_copy` of the last frame |
-| Copies of the depth and the picture, pyramid | `after_opaque` | depth, normals, movement and the picture with one sample a pixel, to read |
+| Copies of the depth and the picture, pyramid | `after_opaque` | depth, normals and the picture with one sample a pixel, to read, each if it was asked for |
 | Wires and transparent things | `over_opaque` (before them), `transparent` (after them), both in the pass | the group `EFFECTS` with everything of this frame |
-| One sample a pixel | `before_upscaler` | all pictures; `Steps` to draw on the picture or to make the next one |
+| One sample a pixel | `before_upscaler` | all pictures, the movement too; `Steps` to draw on the picture or to make the next one |
 | Upscaler | `Upscaling::upscale` | |
 | Size of the output | `after_upscaler` | the same, the picture being larger |
 | Exposure, glow, tone, interface | | |
@@ -142,8 +147,9 @@ the program of the card.
 | `GROUND`, `LAKE` | `ground_cover`; `lake`, `lake_light` | `ground/surface.wgsl`, `ground/lake.wgsl` | uniform 3, `ground_cells`, `ground_maps` |
 | `LAMP_SHADOWS`, `DARKNESS`, `CAB_LIGHT` | `lamp_shade`, `darkness`, `cab_ambient`, `cab_reflection` | `lamps/surface.wgsl` | uniform 4, `lamp_shadow_maps`, `dark_maps`, `cab_map` |
 | `GLASS` | `glass` | `windscreen/surface.wgsl` | uniform 5, `glass_maps` |
+| `CONTACT` | `contact_of_sun`, `contact_of_lamp` | `contact/surface.wgsl` | `scene_depth`, `Frame::contact` |
 
-Now each gives what is seen without it. The fog function serves transparent things too. A buffer of zeros must mean "nothing": it is
+The fog function serves transparent things too. A buffer of zeros must mean "nothing": it is
 what the shaders see while an effect is not on. An effect declares its own uniform buffer in its file:
 `@group(1) @binding(3) var<uniform> ground_data: GroundData;`.
 
@@ -153,7 +159,7 @@ binds all groups after a changed one again, and with the material before the eff
 each buffer whose size the layout does not name again for every draw, so all are named; the buffer of an effect has 16 KB
 (`slots::uniform_buffer`). A material has three free numbers for effects, `MaterialDesc::effects`.
 
-The fragment stage reads 5 + 15 + 6 = 26 textures, 7 samplers, 9 uniform and 2 storage buffers, the vertex stage 5 storage buffers
+The fragment stage reads 5 + 15 + 6 = 26 textures, 7 samplers, 9 uniform and 2 storage buffers, the vertex stage 6 storage buffers
 of the 8 every card has; a test counts them. More than 16 textures are not promised by WebGPU, though every card for DirectX 12,
 Vulkan on a computer or Metal takes them. A card which does not (`Gpu::takes_effects`) gets the files of `shaders/nothing`, whose
 functions must have the same heads as the real ones: a test compares them. `GpuOptions::modest` makes any card such a one.
@@ -248,25 +254,16 @@ Two builds are compared by drawing their frames in turn in one program: single r
 
 - **Never measured on integrated graphics**: there was none. The software adapter of Windows draws 20 instances at 320x180 in 38 ms at
   Low, which only shows that it works there.
-- DLSS, FSR, frame generation, ray reconstruction; a render size that follows the load by itself.
-- Ambient occlusion, reflections of the scene itself (only the sky is reflected), motion blur, light of a cab gathered in a probe.
-- Occlusion culling; culling is by the frustum, the size and the distance, on the processor.
-- Shadows of lamps without a cone, and of more than 8 lamps.
-- Grass and trees as `scenery` makes them (grass fields, far grass, swaying), blending of track and ground (`trackblend`), terrain
-  with several layers of materials.
-- Smoke, steam, dust, sparks and other particles; insects.
-- Windscreens: drops follow the rain, but nothing runs down, the wipers wipe nothing, and there is no snow or dirt.
-- Snow which piles up, drifts and is pushed away; ripples and splashes in puddles; ice on wires, and wires that sway.
-- Clouds in depth: they are flat layers with light and shade.
-- Glare of lamps is cut pixel by pixel by what stands before it; it does not fade by how much of the lamp is hidden.
+- What each effect lacks is in its README. Ray tracing, frame generation, ray reconstruction and DLSS on a real card are for later.
+- Ice on wires, and wires that sway by themselves.
 - Levels of detail change at once unless the application fades with `Instance::presence`.
 - Finding the thing under the mouse: the application does it with the geometry of `rsz-model`.
-- Several views in one frame (mirrors, VR).
-- White balance and the coloured fringes of a lens; a range of drawing which shrinks when frames take too long.
-- Rules for the lamps of old sceneries (which models get a lamp, painted pools of light hidden), a torch in the hand (the application
-  can give a lamp with a cone), cab screens which keep their colours in any light, arcs at the pantograph.
-- Bones and clips of animation of models from files (our people have bones, and `vat` is there); birds.
-- Leaving out what the driver crashed on the last time.
-- For later by the plan: contact shadows, ray tracing, far terrain, grass on old sceneries, generated trees, track, roads, catenary and
-  power lines made of real parts, insects, extra monitors, macOS (the tests write the shaders for Metal, but there was no Apple
-  computer to run them).
+- Several views: all have the same settings and share the maps of the shadows when they are taken within 20 m. A view farther away draws maps
+  for the sun and the strongest headlights of its own; dark places and shadows of the other lamps stay those around the first camera.
+  Give a view in each frame: with pauses its moving things have a movement of one frame in a history of several. No OpenXR here: a
+  headset gives the slopes and takes the pictures.
+- The guard against crashes of drivers can't catch the fault itself, as the original does with the compiler of Microsoft: the game goes down
+  once, and is told the next time. The pipelines for the format of a window are not guarded.
+- Insects smeared on the windscreen (`rsz_wildlife::glass`); components of EU07M models but the lamps (springs, variants).
+- Animals have no number of their own, so when one of several comes or goes, the others may get a wrong movement for a frame.
+- Far terrain, generated trees, macOS (the tests write the shaders for Metal, but there was no Apple computer to run them).
