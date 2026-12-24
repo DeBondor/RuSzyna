@@ -25,7 +25,10 @@ pub fn collect(workspaces: &[(&Metadata, Vec<&Package>)]) -> Result<Notices> {
     for (metadata, programs) in workspaces {
         let used = used_by(metadata, programs)?;
         // the crates of RuSzyna itself, also those of the engine in the launcher, have no source elsewhere
-        let foreign = metadata.packages.iter().filter(|p| used.contains(p.id.as_str()) && p.source.is_some());
+        let foreign = metadata
+            .packages
+            .iter()
+            .filter(|p| used.contains(p.id.as_str()) && p.source.is_some());
         others.extend(foreign.map(|p| ((p.name.as_str(), p.version.as_str()), p)));
     }
 
@@ -47,7 +50,11 @@ pub fn collect(workspaces: &[(&Metadata, Vec<&Package>)]) -> Result<Notices> {
             without_text.push(format!("{} {} ({licence})", package.name, package.version));
         }
         for file in files {
-            let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let name = file
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             let _ = write!(text, "\n--- {name}\n{}\n", read(&file)?.trim_end());
         }
     }
@@ -109,12 +116,18 @@ fn look_for_notices(root: &Path, folder: &Path, found: &mut Vec<(String, String)
 /// has none.
 fn notice_in(source: &str) -> Option<String> {
     let lines = source.lines().map_while(|line| line.strip_prefix("//"));
-    let lines: Vec<&str> = lines.take_while(|line| !line.starts_with(['!', '/'])).map(str::trim_end).collect();
+    let lines: Vec<&str> = lines
+        .take_while(|line| !line.starts_with(['!', '/']))
+        .map(str::trim_end)
+        .collect();
     let text = lines.join("\n");
     let plain = text.to_lowercase();
     (plain.contains("copyright (c)") && plain.contains("permission is hereby granted")).then(|| {
         let own = |line: &&&str| line.trim().starts_with("SPDX-");
-        let lines = lines.iter().filter(|line| !own(line)).map(|line| line.strip_prefix(' ').unwrap_or(line));
+        let lines = lines
+            .iter()
+            .filter(|line| !own(line))
+            .map(|line| line.strip_prefix(' ').unwrap_or(line));
         lines.collect::<Vec<_>>().join("\n").trim().to_owned()
     })
 }
@@ -241,7 +254,10 @@ mod tests {
     #[test]
     fn licences_in_our_own_files() {
         let mit = "// SPDX-License-Identifier: MPL-2.0\n// Copyright (c) 2020 Somebody\n// Permission is hereby granted, free\n//! Docs.\n";
-        assert_eq!(notice_in(mit).unwrap(), "Copyright (c) 2020 Somebody\nPermission is hereby granted, free");
+        assert_eq!(
+            notice_in(mit).unwrap(),
+            "Copyright (c) 2020 Somebody\nPermission is hereby granted, free"
+        );
         for none in [
             "// SPDX-License-Identifier: MPL-2.0\n//! Docs.\n",
             "// Copyright (C) 2024 Somebody; the licence is in fsr.wgsl.\n",

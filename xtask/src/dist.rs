@@ -39,9 +39,18 @@ const PROGRAMS: [(&str, &str, &str); 6] = [
 
 /// Texts which belong to files that go into the programs or beside them, by the name they get and where they are.
 const LICENCES: [(&str, &str); 4] = [
-    ("Fira Sans, the letters of the game and the launcher", "launcher/assets/fonts/FiraSans-LICENSE.txt"),
-    ("Fira Mono, the letters of the launcher", "launcher/assets/fonts/FiraMono-LICENSE.txt"),
-    ("The shaders of GPUI, in the launcher for Windows", "launcher/shaders/LICENSE-APACHE"),
+    (
+        "Fira Sans, the letters of the game and the launcher",
+        "launcher/assets/fonts/FiraSans-LICENSE.txt",
+    ),
+    (
+        "Fira Mono, the letters of the launcher",
+        "launcher/assets/fonts/FiraMono-LICENSE.txt",
+    ),
+    (
+        "The shaders of GPUI, in the launcher for Windows",
+        "launcher/shaders/LICENSE-APACHE",
+    ),
     ("Testowo, the folder content", "content/LICENSE-CC0"),
 ];
 
@@ -80,15 +89,24 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
     for (_, _, name) in &PROGRAMS[usize::from(args.without_launcher)..] {
         let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
         let of_name = |path: &&PathBuf| path.file_name().is_some_and(|own| *own == *name);
-        let path = built.iter().find(of_name).ok_or_else(|| format!("cargo built no {name}"))?;
+        let path = built
+            .iter()
+            .find(of_name)
+            .ok_or_else(|| format!("cargo built no {name}"))?;
         files.push(Item {
             content: read(path)?,
             name,
             program: true,
         });
     }
-    let programs: Vec<(String, usize)> = files.iter().map(|item| (item.name.clone(), item.content.len())).collect();
-    files.extend(package::folder("content/testowo", &workspace.root.join("content/testowo"))?);
+    let programs: Vec<(String, usize)> = files
+        .iter()
+        .map(|item| (item.name.clone(), item.content.len()))
+        .collect();
+    files.extend(package::folder(
+        "content/testowo",
+        &workspace.root.join("content/testowo"),
+    )?);
 
     let mut notices = notices::collect(&sources)?;
     for name in &notices.without_text {
@@ -111,7 +129,10 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
         let mut script = Item::file("install.sh", &linux.join("install.sh"))?;
         script.program = true;
         files.push(script);
-        files.push(Item::file("ruszyna.svg", &workspace.root.join("launcher/assets/pictures/logo.svg"))?);
+        files.push(Item::file(
+            "ruszyna.svg",
+            &workspace.root.join("launcher/assets/pictures/logo.svg"),
+        )?);
     }
     if cfg!(target_os = "macos") && !args.without_launcher {
         let plist = read(&workspace.root.join("tools/package/macos/Info.plist"))?;
@@ -121,7 +142,11 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
     }
 
     let (system, processor) = (std::env::consts::OS, std::env::consts::ARCH);
-    let kind = if args.without_launcher { "ruszyna-server" } else { "ruszyna" };
+    let kind = if args.without_launcher {
+        "ruszyna-server"
+    } else {
+        "ruszyna"
+    };
     let name = format!("{kind}-{version}-{system}-{processor}");
     let out = args.out.clone().unwrap_or_else(|| workspace.root.join("dist"));
     let count = files.len();
@@ -131,7 +156,11 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
     };
     let packed = package::pack(&out, &name, files, &about)?;
     let mega = |bytes: u64| bytes as f64 / 1e6;
-    println!("\nfolder  {} ({:.1} MB, {count} files)", packed.folder.display(), mega(packed.unpacked));
+    println!(
+        "\nfolder  {} ({:.1} MB, {count} files)",
+        packed.folder.display(),
+        mega(packed.unpacked)
+    );
     println!("zip     {} ({:.1} MB)", packed.zip.display(), mega(packed.size));
     println!("sha256  {}", packed.sha256);
     for (name, bytes) in &programs {
@@ -150,7 +179,10 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
 fn for_players(text: &str, version: &str) -> String {
     let mut text = text.replace("{version}", version);
     for (key, _, program) in PROGRAMS {
-        text = text.replace(&format!("{{{key}}}"), &format!("{program}{}", std::env::consts::EXE_SUFFIX));
+        text = text.replace(
+            &format!("{{{key}}}"),
+            &format!("{program}{}", std::env::consts::EXE_SUFFIX),
+        );
     }
     if cfg!(windows) {
         format!("\u{feff}{}", text.replace("\r\n", "\n").replace('\n', "\r\n"))
@@ -179,7 +211,13 @@ fn bundle(files: Vec<Item>, plist: String, icon: Vec<u8>) -> Vec<Item> {
 }
 
 /// Builds the crates and says where the programs are, as cargo tells it: the folder depends on settings.
-fn build(workspace: &Workspace, programs: &[&Package], host: &str, args: &Args, kind: &str) -> Result<Vec<PathBuf>> {
+fn build(
+    workspace: &Workspace,
+    programs: &[&Package],
+    host: &str,
+    args: &Args,
+    kind: &str,
+) -> Result<Vec<PathBuf>> {
     let mut command = workspace.cargo();
     command.args([
         "build",
@@ -278,7 +316,10 @@ mod tests {
     use super::*;
 
     fn root() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .to_path_buf()
     }
 
     #[test]
@@ -297,7 +338,10 @@ mod tests {
             Some("--remap-path-prefix=C:\\Users\\Jan Łoś\\.cargo=cargo")
         );
         for host in ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu"] {
-            assert_eq!(config(host)["f"][2].as_str(), Some("-Ctarget-feature=+crt-static"));
+            assert_eq!(
+                config(host)["f"][2].as_str(),
+                Some("-Ctarget-feature=+crt-static")
+            );
         }
     }
 
@@ -321,10 +365,16 @@ mod tests {
         for name in ["CZYTAJ.txt", "README.txt"] {
             let text = std::fs::read_to_string(root().join("tools/package/players").join(name)).unwrap();
             for (key, ..) in PROGRAMS {
-                assert!(text.contains(&format!("{{{key}}}")), "{name} doesn't tell of {key}");
+                assert!(
+                    text.contains(&format!("{{{key}}}")),
+                    "{name} doesn't tell of {key}"
+                );
             }
             let text = for_players(&text, "9.8.7");
-            assert!(text.contains("RuSzyna 9.8.7") && !text.contains(['{', '}']), "{name}");
+            assert!(
+                text.contains("RuSzyna 9.8.7") && !text.contains(['{', '}']),
+                "{name}"
+            );
         }
     }
 
@@ -339,7 +389,10 @@ mod tests {
                 _ => root().join("crates").join(name),
             };
             let manifest = std::fs::read_to_string(folder.join("Cargo.toml")).unwrap();
-            assert!(manifest.contains(&format!("name = \"{program}\"")), "{name} builds no {program}");
+            assert!(
+                manifest.contains(&format!("name = \"{program}\"")),
+                "{name} builds no {program}"
+            );
         }
         // letters may only be given on with their licence
         for fonts in ["launcher/assets/fonts", "crates/rsz-app/assets/fonts"] {
@@ -356,8 +409,15 @@ mod tests {
     fn a_bundle_for_macos() {
         let mut game = Item::text("ruszyna-game", "x");
         game.program = true;
-        let files = vec![game, Item::text("content/testowo/a.scn", "a"), Item::text("LICENSE", "l")];
-        let names: Vec<_> = bundle(files, "plist".into(), vec![1]).into_iter().map(|item| item.name).collect();
+        let files = vec![
+            game,
+            Item::text("content/testowo/a.scn", "a"),
+            Item::text("LICENSE", "l"),
+        ];
+        let names: Vec<_> = bundle(files, "plist".into(), vec![1])
+            .into_iter()
+            .map(|item| item.name)
+            .collect();
         assert_eq!(
             names,
             [

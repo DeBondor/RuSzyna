@@ -168,7 +168,12 @@ fn tests_step(command: &mut Command) -> Result<(bool, String)> {
 
 /// The release build of the launcher.
 pub fn launcher(workspace: &Workspace) -> Result<bool> {
-    succeeds(workspace.launcher()?.cargo().args(["build", "--release", "-p", "rsz-launcher"]))
+    succeeds(
+        workspace
+            .launcher()?
+            .cargo()
+            .args(["build", "--release", "-p", "rsz-launcher"]),
+    )
 }
 
 /// The steps for the workspace of the launcher, which has no crates of the engine as members.
@@ -179,19 +184,33 @@ fn check_launcher(workspace: &Workspace, locked: bool) -> Result<bool> {
         step("fmt", || {
             let mut command = launcher.cargo();
             // `--all` would also take the crates of the engine
-            let own = ["fmt", "-p", "rsz-launcher", "-p", "rsz-launcher-tools", "--", "--check"];
+            let own = [
+                "fmt",
+                "-p",
+                "rsz-launcher",
+                "-p",
+                "rsz-launcher-tools",
+                "--",
+                "--check",
+            ];
             let ok = succeeds(command.args(own))?;
             let fix = "`cargo fmt -p rsz-launcher -p rsz-launcher-tools` in launcher puts it right";
             Ok((ok, if ok { "" } else { fix }.into()))
         }),
         step("clippy", || {
             let mut command = launcher.cargo();
-            command.args(["clippy", "--workspace", "--all-targets"]).args(locked);
+            command
+                .args(["clippy", "--workspace", "--all-targets"])
+                .args(locked);
             Ok((succeeds(command.args(["--", "-D", "warnings"]))?, String::new()))
         }),
         step("test", || {
             let mut command = launcher.cargo();
-            tests_step(command.args(["test", "--workspace", "--no-fail-fast"]).args(locked))
+            tests_step(
+                command
+                    .args(["test", "--workspace", "--no-fail-fast"])
+                    .args(locked),
+            )
         }),
     ];
     print!("{}", report(&outcomes));

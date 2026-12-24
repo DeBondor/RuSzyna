@@ -38,12 +38,6 @@ pub struct Package {
     #[serde(default)]
     pub source: Option<String>,
     pub manifest_path: PathBuf,
-    pub targets: Vec<Target>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Target {
-    pub kind: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,13 +61,6 @@ pub struct Dep {
 pub struct DepKind {
     /// `None` for a normal dependency, else `dev` or `build`.
     pub kind: Option<String>,
-}
-
-impl Package {
-    /// Whether it builds a program.
-    pub fn has_program(&self) -> bool {
-        self.targets.iter().any(|t| t.kind.iter().any(|k| k == "bin"))
-    }
 }
 
 impl Metadata {
@@ -221,13 +208,6 @@ mod tests {
         assert_eq!(metadata.member("rsz-text").unwrap().id, "b");
         let error = metadata.member("tekst").unwrap_err();
         assert!(error.contains("rsz-app, rsz-text"), "{error}");
-    }
-
-    #[test]
-    fn programs_are_told_from_libraries() {
-        let metadata = metadata();
-        assert!(metadata.member("app").unwrap().has_program());
-        assert!(!metadata.member("text").unwrap().has_program());
     }
 
     #[test]

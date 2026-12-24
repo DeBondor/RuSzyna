@@ -210,7 +210,11 @@ mod tests {
     fn items() -> Vec<Item> {
         let mut game = Item::text("game.exe", vec![7; 5000]);
         game.program = true;
-        vec![game, Item::text("LICENSE", "words"), Item::text("content/a/b.txt", "deep")]
+        vec![
+            game,
+            Item::text("LICENSE", "words"),
+            Item::text("content/a/b.txt", "deep"),
+        ]
     }
 
     #[test]
@@ -247,7 +251,10 @@ mod tests {
         assert_eq!(files.len(), 3);
         let licence = files.iter().find(|file| file["path"] == "LICENSE").unwrap();
         assert_eq!(licence["sha256"], hex(Sha256::digest(b"words")).as_str());
-        assert_eq!((&licence["bytes"], &licence["program"]), (&5.into(), &false.into()));
+        assert_eq!(
+            (&licence["bytes"], &licence["program"]),
+            (&5.into(), &false.into())
+        );
     }
 
     #[test]
@@ -270,7 +277,11 @@ mod tests {
         fs::create_dir_all(dir.path().join("b/c")).unwrap();
         fs::write(dir.path().join("b/c/d.txt"), "d").unwrap();
         fs::write(dir.path().join("a.txt"), "a").unwrap();
-        let names: Vec<_> = folder("content", dir.path()).unwrap().into_iter().map(|item| item.name).collect();
+        let names: Vec<_> = folder("content", dir.path())
+            .unwrap()
+            .into_iter()
+            .map(|item| item.name)
+            .collect();
         assert_eq!(names, ["content/a.txt", "content/b/c/d.txt"]);
     }
 }
