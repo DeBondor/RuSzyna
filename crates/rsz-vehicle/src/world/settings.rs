@@ -27,6 +27,8 @@ pub struct Settings {
     pub kinematic_radius: f64,
     /// Several players share the simulation.
     pub networked: bool,
+    /// Trains of two machines run into each other; else they pass through each other.
+    pub replicas_collide: bool,
     /// Pantographs strike arcs as the wire has it, not only on ice (`catenary.arcing`): the breaks on ice give none then.
     pub wire_arcs: bool,
 }
@@ -43,6 +45,7 @@ impl Default for Settings {
             coarse_roads: false,
             kinematic_radius: 0.0,
             networked: false,
+            replicas_collide: true,
             wire_arcs: false,
         }
     }

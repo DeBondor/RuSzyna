@@ -9,6 +9,7 @@ use rsz_physics::VehicleEvent;
 use rsz_track::Effect;
 use serde::{Deserialize, Serialize};
 
+use super::strikes::Strike;
 use crate::animation::mirrors::MirrorMove;
 use crate::joints::Clatter;
 
@@ -136,6 +137,8 @@ pub struct Report {
     pub events: Vec<VehicleEvent>,
     /// What the scenery may have events for by names of its own.
     pub notices: Vec<Notice>,
+    /// Trains here which run into trains of another machine.
+    pub strikes: Vec<Strike>,
     /// What is only heard and seen.
     pub signs: Vec<(VehicleId, Sign)>,
     /// The vehicles which left the simulation.

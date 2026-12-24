@@ -104,6 +104,7 @@ impl VehicleWorld {
             self.touch_wires(*id, around.wires, around.sway);
         }
         self.update_all_neighbours(&ids, around.network);
+        self.meet_replicas(&ids, total);
         for id in &ids {
             self.update_track_ends(*id, around.network);
         }
@@ -348,7 +349,7 @@ impl VehicleWorld {
         // derailed, it leaves the track and goes on the ground
         if self
             .fleet
-            .with_turn(id, |turn| leaves_track(turn))
+            .with_own_turn(id, |turn| leaves_track(turn))
             .unwrap_or(false)
         {
             self.begin_off_track(id, around.network, around.terrain);
@@ -375,7 +376,7 @@ impl VehicleWorld {
             self.resume_pantographs(id);
         }
         self.run_collectors(id, around, total);
-        self.fleet.with_turn(id, |turn| update_wipers(turn, total));
+        self.fleet.with_own_turn(id, |turn| update_wipers(turn, total));
         self.fold_mirrors(id, total);
         self.follow_compartments(id);
         self.raise_pantographs_again(id);
@@ -417,7 +418,7 @@ impl VehicleWorld {
         for clatter in clatters {
             let jolt = joints::jolt(&rails, clatter.axle, max_speed, speed);
             if rails.damage != 0 {
-                self.fleet.with_turn(id, |turn| {
+                self.fleet.with_own_turn(id, |turn| {
                     let body = &mut turn.state_mut().body;
                     body.vertical += jolt.vertical;
                     body.acceleration += jolt.horizontal;
