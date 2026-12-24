@@ -120,7 +120,7 @@ impl HostSession {
             .iter()
             .find(|member| member.peer.is_some_and(|known| known.identity == peer.identity));
         if let Some(player) = known.map(|member| member.id) {
-            return self.welcome_back(conn, player);
+            return self.welcome_back(conn, player, hello);
         }
         if let Some(password) = &self.config.password {
             let Some(proof) = hello.password else {
@@ -207,7 +207,7 @@ impl HostSession {
     }
 
     /// Somebody whose place is still kept, or whose game broke down while the line seems to be there still.
-    fn welcome_back(&mut self, conn: ConnId, player: PlayerId) {
+    fn welcome_back(&mut self, conn: ConnId, player: PlayerId, hello: Hello) {
         if let Some(old) = self.member(player).and_then(|member| member.conn) {
             self.connections.remove(&old);
             self.outputs.push_back(HostOutput::Close {
@@ -216,8 +216,8 @@ impl HostSession {
             });
             self.lose(player);
             if self.member(player).is_none() {
-                // they hadn't got as far as the world yet: begin anew
-                return self.admit(conn);
+                // they hadn't got as far as the world yet: begin anew, with the password and the asking as for anybody
+                return self.on_hello(conn, hello);
             }
         }
         self.enter(conn, player, true);

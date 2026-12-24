@@ -445,6 +445,11 @@ impl HostSession {
         self.crew.simulator(&self.fleet, vehicle)
     }
 
+    /// The public key of the game of a player: by it they are known again. None for the host's own player, and for nobody.
+    pub fn identity(&self, player: PlayerId) -> Option<[u8; 32]> {
+        Some(self.member(player)?.peer?.identity)
+    }
+
     /// The players, as everybody sees them.
     pub fn players(&self) -> Vec<Player> {
         self.members
