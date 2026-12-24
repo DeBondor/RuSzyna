@@ -17,7 +17,9 @@ rsz-vehicle-def.workspace = true
 rsz-model.workspace = true
 rsz-scenery.workspace = true
 rsz-events.workspace = true
+rsz-dynamics.workspace = true
 rsz-track.workspace = true
+rsz-vehicle.workspace = true
 rsz-texture.workspace = true
 rsz-addon.workspace = true
 clap = { workspace = true, features = ["env"] }
