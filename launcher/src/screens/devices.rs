@@ -19,7 +19,7 @@ use crate::ask::{ask, job};
 use crate::assets::Icon;
 use crate::desk::Desk;
 use crate::load::Load;
-use crate::text::{tr, trf, trn};
+use crate::text::tr;
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{segments, select, switch};
 use crate::ui::input::{field, field_state, name, search_state};
