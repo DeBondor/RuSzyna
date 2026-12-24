@@ -96,6 +96,8 @@ pub struct Shot {
     pub inside: Option<VehicleId>,
     /// The view the shot was made of.
     pub view: View,
+    /// It goes with this vehicle, seen from outside.
+    pub follows: Option<VehicleId>,
 }
 
 impl Shot {
@@ -208,6 +210,7 @@ impl Default for CameraMan {
                 rotation: DQuat::IDENTITY,
                 inside: None,
                 view: View::Eyes,
+                follows: None,
             },
         }
     }
@@ -353,6 +356,7 @@ impl CameraMan {
             rotation,
             inside: None,
             view: View::Free,
+            follows: None,
         }
     }
 
@@ -407,6 +411,7 @@ impl CameraMan {
             rotation: from_sight(&sight),
             inside: None,
             view,
+            follows: Some(id),
         })
     }
 }
@@ -430,6 +435,7 @@ fn eyes(scene: &Scene, player: &PlayerScene, rest: DVec2) -> Option<Shot> {
             Frame::World => None,
         },
         view: View::Eyes,
+        follows: None,
     })
 }
 
@@ -455,6 +461,7 @@ fn behind(
             Frame::World => None,
         },
         view: View::Behind,
+        follows: None,
     })
 }
 

@@ -206,9 +206,6 @@ impl Game {
             State::Playing(play) => play.sound(&mut sound, seconds),
             _ => sound.idle(),
         }
-        for text in sound.take_captions() {
-            self.caption(text);
-        }
         self.sound = Some(sound);
     }
 

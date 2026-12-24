@@ -33,10 +33,13 @@ rsz-vehicle.workspace = true
 rsz-cab.workspace = true
 rsz-sim.workspace = true
 rsz-record.workspace = true
+# and what is heard of it
+rsz-brakes.workspace = true
+rsz-ai.workspace = true
+rsz-events.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-addon.workspace = true
 # the pictures scripts draw
-rsz-ai.workspace = true
 rsz-pyhost.workspace = true
 rsz-script = { path = "../rsz-script" }
 ab_glyph = "0.2.33"

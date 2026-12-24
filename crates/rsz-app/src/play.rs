@@ -122,6 +122,7 @@ impl Play {
                 rotation: rsz_core::glam::DQuat::IDENTITY,
                 inside: None,
                 view: View::Eyes,
+                follows: None,
             },
             scene,
             controls: Controls::default(),

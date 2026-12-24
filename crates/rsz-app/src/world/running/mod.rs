@@ -7,6 +7,7 @@
 
 mod drive;
 mod kinds;
+pub mod noises;
 mod panel;
 mod shape;
 
@@ -101,7 +102,8 @@ impl WorldMaker for RunningMaker {
                 .collect();
             looks::start(content, &stands, self.vehicle.as_deref(), self.on_foot)
         };
-        let mut world = RunningWorld::new(content, simulation, kinds);
+        let ears = Arc::new(noises::Ears::default());
+        let mut world = RunningWorld::new(content, simulation, kinds, &ears);
         world.enter(self.player.as_deref().unwrap_or("Player"), &start);
         world.prepare_forms(self.cache.as_ref());
         world.drive = self.folders.as_ref().map(|folders| {
@@ -116,7 +118,7 @@ impl WorldMaker for RunningMaker {
         watch.at(Stage::World, 1.0);
         Ok(Made {
             world: Box::new(world),
-            sound: None,
+            sound: Some(Box::new(crate::sound::running::RunningSound::new(content, ears))),
             start,
         })
     }
@@ -189,6 +191,7 @@ pub struct RunningWorld {
     /// What is kept of the drive in the player's folders.
     drive: Option<Drive>,
     displays: crate::displays::watch::Watcher,
+    noises: noises::Noises,
 }
 
 fn address(kind: &Arc<VehicleKind>) -> usize {
@@ -196,7 +199,7 @@ fn address(kind: &Arc<VehicleKind>) -> usize {
 }
 
 impl RunningWorld {
-    fn new(content: &Arc<Content>, simulation: Simulation, kinds: Kinds) -> Self {
+    fn new(content: &Arc<Content>, simulation: Simulation, kinds: Kinds, ears: &Arc<noises::Ears>) -> Self {
         Self {
             content: Arc::clone(content),
             simulation,
@@ -219,6 +222,7 @@ impl RunningWorld {
             news: Vec::new(),
             drive: None,
             displays: Default::default(),
+            noises: noises::Noises::new(Arc::clone(ears), content.files.clone(), content.seed),
         }
     }
 
@@ -515,9 +519,17 @@ impl RunningWorld {
         for command in std::mem::take(&mut self.pressed) {
             self.attempt(&Action::cab(command, Phase::Release));
         }
+        let around = noises::Around {
+            me: self.me,
+            feet: (me.state.frame, me.state.position),
+        };
         for happening in self.simulation.take_happenings() {
+            self.noises.hear(&self.simulation, &around, &happening);
             self.tell(happening);
         }
+        self.noises.frame(&mut self.simulation, &around);
+        let spoken = self.noises.take_captions(&self.simulation);
+        self.news.extend(spoken.into_iter().map(News::Caption));
         self.look_over(false);
         let frame = self.simulation.frames();
         let advice = frame.is_multiple_of(ADVISED).then(|| {
@@ -527,10 +539,6 @@ impl RunningWorld {
         let vehicle = self.simulation.desks().of_player(self.me);
         let before = self.driving.take();
         if let Some(vehicle) = vehicle {
-            // nobody plays them yet, and they would gather
-            if let Some(desk) = self.simulation.desks_mut().get_mut(vehicle) {
-                desk.cab.noise_mut().take_cues();
-            }
             let last = before.and_then(|before| before.advice.clone());
             self.driving = panel::driving(&self.simulation, vehicle, advice.unwrap_or(last)).map(Arc::new);
         }
@@ -717,6 +725,7 @@ impl World for RunningWorld {
         scene.cab = self.cab.clone();
         scene.driving = self.driving.clone();
         self.displays.follow(&self.simulation, self.me, self.place, scene);
+        scene.noises = self.noises.scene();
     }
 
     fn take_news(&mut self) -> Vec<News> {

@@ -156,6 +156,21 @@ pub trait World: Send {
 pub trait WorldSound: Send {
     /// Called for every picture with the scene which is drawn. `dt` is the time of the world which has passed.
     fn update(&mut self, audio: &mut Audio, scene: &Scene, dt: f64);
+
+    /// What of it plays now, for whoever looks for a fault.
+    fn heard(&self, audio: &Audio) -> Vec<Heard> {
+        let _ = audio;
+        Vec::new()
+    }
+}
+
+/// A sound of a world which plays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Heard {
+    /// What makes it: the number of a vehicle and the key of the sound in its files, or what else there is.
+    pub source: String,
+    /// Its volume and its pitch by the rules, before the walls and the distance.
+    pub level: [f32; 2],
 }
 
 /// A world just made.

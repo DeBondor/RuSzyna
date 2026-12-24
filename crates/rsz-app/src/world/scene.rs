@@ -48,6 +48,8 @@ pub struct Scene {
     pub player: Option<PlayerScene>,
     /// What the scripts of screens and signs are told.
     pub displays: crate::displays::DisplayScene,
+    /// What is heard of the running scenery, once somebody listens.
+    pub noises: Option<Arc<crate::world::running::noises::NoiseScene>>,
 }
 
 /// What the devices of the player need to know of the cab.
