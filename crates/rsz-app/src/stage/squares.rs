@@ -238,7 +238,7 @@ fn show_ranges(gpu: &Gpu, renderer: &mut Renderer, ground: &mut GroundSquare, aw
                 *section = Some(
                     renderer
                         .scenery
-                        .add(gpu, vec![land::placed(*id, *origin, false)], &[]),
+                        .add(gpu, vec![land::placed(*id, *origin, true)], &[]),
                 );
             }
             (false, Some(old)) => {
