@@ -141,6 +141,22 @@ pub enum AdminCommand {
     },
     /// List active bans.
     Bans,
+    /// Nobody hears or reads a player any more, or again.
+    Mute {
+        /// Player ID or name.
+        target: String,
+        /// Not heard.
+        muted: bool,
+    },
+    /// Who waits to be let in.
+    Requests,
+    /// Lets somebody in who waits, or not.
+    Answer {
+        /// The number of the request, or the name.
+        target: String,
+        /// Let in.
+        admit: bool,
+    },
     /// Broadcast a server chat message to everybody.
     Say(String),
     /// Save the simulation state (optional target path).
@@ -187,6 +203,23 @@ pub fn parse_command(line: &str) -> Result<Option<AdminCommand>, String> {
     match cmd_lower.as_str() {
         "players" | "who" => Ok(Some(AdminCommand::Players)),
         "bans" => Ok(Some(AdminCommand::Bans)),
+        "requests" => Ok(Some(AdminCommand::Requests)),
+        "mute" | "unmute" | "admit" | "deny" => {
+            let target = unquote(rest);
+            if target.is_empty() {
+                return Err(format!("usage: {cmd_lower} <number-or-name>"));
+            }
+            Ok(Some(match cmd_lower.as_str() {
+                "mute" | "unmute" => AdminCommand::Mute {
+                    target,
+                    muted: cmd_lower == "mute",
+                },
+                _ => AdminCommand::Answer {
+                    target,
+                    admit: cmd_lower == "admit",
+                },
+            }))
+        }
         "status" | "stats" => Ok(Some(AdminCommand::Status)),
         "stop" | "quit" | "shutdown" => Ok(Some(AdminCommand::Stop)),
         "help" | "?" => {
@@ -251,14 +284,16 @@ pub fn parse_command(line: &str) -> Result<Option<AdminCommand>, String> {
                         .into(),
                 );
             }
-            let role = ConfigRole::parse_name(&tokens[1])
-                .ok_or_else(|| format!("unknown role '{}'", tokens[1]))?;
+            let role =
+                ConfigRole::parse_name(&tokens[1]).ok_or_else(|| format!("unknown role '{}'", tokens[1]))?;
             Ok(Some(AdminCommand::Role {
                 target: tokens[0].clone(),
                 role: role.into(),
             }))
         }
-        _ => Err(format!("unknown command '{cmd}' (type 'help' for a list of commands)")),
+        _ => Err(format!(
+            "unknown command '{cmd}' (type 'help' for a list of commands)"
+        )),
     }
 }
 
@@ -306,11 +341,17 @@ fn parse_weather(rest: &str) -> Result<WeatherCommand, String> {
             } else {
                 Some(Kind::from_name(&tokens[0]).ok_or_else(|| {
                     let names: Vec<&str> = Kind::ALL.iter().map(|k| k.name()).collect();
-                    format!("unknown preset '{}'; choices: random, {}", tokens[0], names.join(", "))
+                    format!(
+                        "unknown preset '{}'; choices: random, {}",
+                        tokens[0],
+                        names.join(", ")
+                    )
                 })?)
             };
             let seconds = if let Some(sec) = tokens.get(1) {
-                let parsed: f32 = sec.parse().map_err(|_| "transition seconds must be a number".to_owned())?;
+                let parsed: f32 = sec
+                    .parse()
+                    .map_err(|_| "transition seconds must be a number".to_owned())?;
                 if !parsed.is_finite() || parsed < 0.0 {
                     return Err("transition seconds must be non-negative".into());
                 }
@@ -376,7 +417,10 @@ fn parse_weather(rest: &str) -> Result<WeatherCommand, String> {
 fn parse_train(rest: &str) -> Result<TrainCommand, String> {
     let trimmed = rest.trim();
     if trimmed.is_empty() {
-        return Err("usage: train <list | put <file-or-text> | move <vehicle> <track> <offset> | remove <vehicle>>".into());
+        return Err(
+            "usage: train <list | put <file-or-text> | move <vehicle> <track> <offset> | remove <vehicle>>"
+                .into(),
+        );
     }
     let (sub, tail) = split_first_word(trimmed);
     match sub.to_ascii_lowercase().as_str() {
@@ -449,11 +493,13 @@ pub fn help_text(topic: Option<&str>) -> String {
         Some("players") => "players - list connected and away players with ID, role, presence, ping, and cab".into(),
         Some("kick") => "kick <player-id-or-name> [reason] - disconnect a player (they may rejoin)".into(),
         Some("ban") => "ban <player-id-or-name> [reason] - ban a player by public key and persist bans".into(),
-        Some("unban") => "unban <key-prefix-or-name> - remove matching entries from the ban list".into(),
+        Some("unban") => "unban <key-prefix-or-name> - remove matching entries from the ban list; a prefix has 8 characters or more".into(),
         Some("bans") => "bans - list all banned public keys and reasons".into(),
+        Some("mute" | "unmute") => "mute <player-id-or-name>, unmute <player-id-or-name> - nobody hears or reads the player any more, or again".into(),
+        Some("requests" | "admit" | "deny") => "requests, admit <number-or-name>, deny <number-or-name> - who waits to be let in, with session.ask_to_join".into(),
         Some("say") => "say <message> - broadcast a server chat message to all players".into(),
-        Some("save") => "save [path] - save the current simulation state to a .rszsave file".into(),
-        Some("load") => "load <path> - restore a .rszsave file (restarts the session cleanly with the same code)".into(),
+        Some("save") => "save [name-or-path] - save the state to a .rszsave file; a name alone is one in the folder of the autosaves".into(),
+        Some("load") => "load <name-or-path|latest> - go on from a .rszsave file; players are sent out and can come back by the same code".into(),
         Some("time") => "time [HH:MM[:SS] | speed <0..60> | pause | resume] - inspect or control simulation time".into(),
         Some("weather") => "weather [status | preset <kind|random> [sec] | overcast <0..2> | fog <m> | temp <C> | metar <text>]".into(),
         Some("event") => "event <name-or-id> - launch a scenery event".into(),
@@ -461,7 +507,7 @@ pub fn help_text(topic: Option<&str>) -> String {
         Some("radio-stop") => "radio-stop [all | <vehicle> | <x> <y> <z>] - trigger radio-stop globally or near a place".into(),
         Some("role") => "role <player-id-or-name> <passenger|driver|shunter|conductor|dispatcher|moderator> - set role".into(),
         Some("status") => "status - show uptime, frame count, simulation time, step timing, memory, and bandwidth".into(),
-        Some("stop") => "stop - save (if autosave is enabled), notify players, and shut down cleanly".into(),
+        Some("stop") => "stop - save (if autosave is enabled), notify players, and shut down cleanly (under systemd with Restart=always use systemctl stop)".into(),
         _ => [
             "Commands:",
             "  players                          List players",
@@ -469,9 +515,11 @@ pub fn help_text(topic: Option<&str>) -> String {
             "  ban <player> [reason]            Ban a player",
             "  unban <key-prefix-or-name>       Unban a player",
             "  bans                             List active bans",
+            "  mute|unmute <player>             Silence a player, or not",
+            "  requests, admit, deny <who>      Who waits to be let in",
             "  say <message>                    Broadcast chat message",
             "  save [path]                      Save simulation state",
-            "  load <path>                      Load simulation state",
+            "  load <path|latest>               Load simulation state",
             "  time [HH:MM|speed N|pause|resume] Inspect or set clock",
             "  weather [status|preset|overcast|fog|temp|metar] Inspect or set weather",
             "  event <name-or-id>               Launch a scenery event",
@@ -646,14 +694,32 @@ mod tests {
                 role: Role::Dispatcher,
             })
         );
+        assert_eq!(
+            parse_command("deny \"Player 1\"").unwrap(),
+            Some(AdminCommand::Answer {
+                target: "Player 1".into(),
+                admit: false,
+            })
+        );
+        assert_eq!(
+            parse_command("mute 4").unwrap(),
+            Some(AdminCommand::Mute {
+                target: "4".into(),
+                muted: true,
+            })
+        );
+        assert!(parse_command("admit").is_err());
         assert_eq!(parse_command("stop").unwrap(), Some(AdminCommand::Stop));
         assert_eq!(parse_command("help").unwrap(), Some(AdminCommand::Help(None)));
     }
 
     proptest! {
         #[test]
-        fn hostile_command_lines_never_panic(line in ".*") {
-            let _ = parse_command(&line);
+        fn hostile_command_lines_never_panic(
+            word in "(|kick|ban|time|weather|weather metar|train put|train move|radio-stop|role|save|help) ?",
+            line in ".*"
+        ) {
+            let _ = parse_command(&format!("{word}{line}"));
         }
     }
 }

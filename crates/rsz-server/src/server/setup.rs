@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: MPL-2.0
+//! What the server begins with, and begins with again when another state is loaded: the files, the simulation, the session.
+
+use std::collections::HashMap;
+use std::fs;
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use rsz_core::glam::DVec3;
+use rsz_core::{EventId, PlayerId};
+use rsz_net::HOST;
+use rsz_net::code::Invitation;
+use rsz_net::content::Manifest;
+use rsz_net::host::{HostConfig, HostSession};
+use rsz_net::net::{Host, NetConfig};
+use rsz_net::roles::Permission;
+use rsz_scenery::{Action as Deed, Entry, Item, Lines, Options, Sources, Triangles, Visitor, Way};
+use rsz_sim::load::{Content, Wish};
+use rsz_sim::net::{HostBridge, Terms, channels};
+use rsz_sim::{Action, Player, Rights, Simulation};
+use rsz_text::Diagnostics;
+use rsz_vfs::{Layer, LayerSource, Vfs};
+
+use super::ServerError;
+use crate::config::ServerConfig;
+use crate::persistence::{PersistError, RunMarker, latest_valid_autosave, load_bans, load_saved};
+
+/// The largest file with vehicles.
+const MOST_VEHICLE_SET: u64 = 256 * 1024;
+/// The person of the server is so far below the ground that nobody meets it \[m\].
+const BELOW: f64 = 2000.0;
+
+/// The files of the game with the add-ons over them, in their order.
+pub fn build_vfs(content_dirs: &[PathBuf]) -> Result<Vfs, rsz_vfs::Error> {
+    let mut layers = Vec::with_capacity(content_dirs.len());
+    for (index, dir) in content_dirs.iter().enumerate() {
+        let source = if index == 0 {
+            LayerSource::installation(dir)
+        } else {
+            LayerSource::addon(format!("addon-{index}"), dir)
+        };
+        layers.push(Arc::new(Layer::scan(source)?));
+    }
+    Vfs::new(layers)
+}
+
+/// Where new players come into the world, as in the game: at the first camera of the scenery, beside the first train which is driven, or at
+/// the first track.
+fn start_point(content: &Content, simulation: &Simulation) -> (DVec3, f64) {
+    let camera = content.cameras.values().next();
+    if let Some(camera) = camera.filter(|camera| camera.position != DVec3::ZERO) {
+        // its angles count from -z
+        let yaw = f64::from(camera.angles.y).to_radians() + std::f64::consts::PI;
+        return (camera.position, yaw.sin().atan2(yaw.cos()));
+    }
+    let vehicles = simulation.vehicles();
+    let is_train = |id: &rsz_core::VehicleId| {
+        let known = vehicles.vehicle(*id);
+        known.is_some_and(|vehicle| vehicle.stock.definition.category_flag() == 1)
+    };
+    let ids = vehicles.ids();
+    let driven = ids
+        .iter()
+        .find(|id| is_train(id) && simulation.driver(**id).is_some());
+    let first = driven.or_else(|| ids.iter().find(|id| is_train(id)));
+    if let Some(vehicle) = first.and_then(|id| vehicles.vehicle(*id)) {
+        let pose = vehicle.state.frame.pose();
+        let half = 0.5 * vehicle.stock.definition.length();
+        let position = pose.to_parent(DVec3::new(4.1, 1.7, half + 3.0));
+        let to = pose.position - position;
+        return (position, to.x.atan2(to.z));
+    }
+    let rail = content
+        .network
+        .tracks()
+        .iter()
+        .find(|track| track.way == Way::Rail);
+    let place = rail.map_or(DVec3::ZERO, |track| track.middle);
+    (place + DVec3::new(4.0, 1.7, 0.0), 0.0)
+}
+
+/// The simulation the server begins with: from a save, from the newest autosave after a crash, or anew. And whether it was a crash.
+pub(super) fn build_simulation(
+    config: &ServerConfig,
+    content: &Arc<Content>,
+    wanted: Option<&Path>,
+) -> Result<(Simulation, bool), ServerError> {
+    let dir = &config.autosave.dir;
+    if let Some(path) = wanted {
+        let simulation = load_simulation(dir, content, path)?;
+        tracing::info!(path = %path.display(), frame = simulation.frames(), "goes on from a save");
+        return Ok((simulation, false));
+    }
+    if config.autosave.restore_after_crash && RunMarker::was_unclean(dir) {
+        match latest_valid_autosave(dir).map(|(path, saved)| (path, Simulation::restore(content, &saved))) {
+            Some((path, Ok(mut simulation))) => {
+                tidy_up(&mut simulation);
+                let frame = simulation.frames();
+                tracing::warn!(path = %path.display(), frame, "the server broke down before: goes on from the newest autosave");
+                return Ok((simulation, true));
+            }
+            Some((path, Err(error))) => {
+                tracing::warn!(path = %path.display(), %error, "the newest autosave doesn't fit: begins anew");
+            }
+            None => tracing::warn!("the server broke down before and there is no autosave: begins anew"),
+        }
+    }
+    Ok((fresh_simulation(config, content)?, false))
+}
+
+/// The scenery from its beginning, with the vehicles of the configuration.
+pub(super) fn fresh_simulation(
+    config: &ServerConfig,
+    content: &Arc<Content>,
+) -> Result<Simulation, ServerError> {
+    let mut simulation = Simulation::new(content, config.rules());
+    enter_server(&mut simulation, DVec3::ZERO);
+    for path in &config.server.vehicle_set {
+        let text = read_vehicle_set(path)?;
+        simulation
+            .act_from_afar(HOST, &Action::Spawn(text))
+            .map_err(|why| ServerError::VehicleSet {
+                path: path.clone(),
+                reason: why.text()[0].to_owned(),
+            })?;
+        tracing::info!(path = %path.display(), "vehicles put on the tracks");
+    }
+    Ok(simulation)
+}
+
+/// Goes on from a save, or from the newest autosave with `latest`.
+pub(super) fn load_simulation(
+    dir: &Path,
+    content: &Arc<Content>,
+    path: &Path,
+) -> Result<Simulation, ServerError> {
+    let saved = if path == Path::new("latest") {
+        let newest = latest_valid_autosave(dir).ok_or_else(|| PersistError::Invalid {
+            path: dir.to_path_buf(),
+            reason: "there is no autosave which can be read".into(),
+        })?;
+        newest.1
+    } else {
+        load_saved(path)?
+    };
+    let mut simulation = Simulation::restore(content, &saved)?;
+    tidy_up(&mut simulation);
+    Ok(simulation)
+}
+
+/// The people of a save aren't there any more: players get new numbers in the new session. Their trains are braked.
+fn tidy_up(simulation: &mut Simulation) {
+    let people: Vec<PlayerId> = simulation.folk().players().map(|player| player.id).collect();
+    for player in people {
+        simulation.leave(player);
+    }
+    let away: Vec<&str> = simulation
+        .vehicles()
+        .vehicles()
+        .filter(|vehicle| vehicle.is_replica())
+        .map(|vehicle| vehicle.name())
+        .collect();
+    if !away.is_empty() {
+        tracing::warn!(
+            vehicles = away.join(" "),
+            "players drove these when it was saved: they stand still where they were until somebody takes a cab in them"
+        );
+    }
+}
+
+/// The server itself is a player of the simulation, for all that is asked for goes by the rights of one. Its person is a remote one, which
+/// stays where it's put, and nobody sees it.
+fn enter_server(simulation: &mut Simulation, place: DVec3) {
+    simulation.leave(HOST);
+    let server = Player {
+        id: HOST,
+        name: "Server".into(),
+        rights: Rights::ALL,
+        outfit: 0,
+        remote: true,
+        keys: Default::default(),
+    };
+    simulation.enter(server, place - DVec3::new(0.0, BELOW, 0.0), 0.0);
+}
+
+/// The text of a file with vehicles.
+pub(super) fn read_vehicle_set(path: &Path) -> Result<String, ServerError> {
+    let error = |reason: String| ServerError::VehicleSet {
+        path: path.to_path_buf(),
+        reason,
+    };
+    let size = fs::metadata(path).map_err(|why| error(why.to_string()))?.len();
+    if size > MOST_VEHICLE_SET {
+        return Err(error(format!("it is larger than {MOST_VEHICLE_SET} bytes")));
+    }
+    let bytes = fs::read(path).map_err(|why| error(why.to_string()))?;
+    Ok(rsz_text::decode(&bytes).into_owned())
+}
+
+/// The session on the network, and what joins it to the simulation.
+pub(super) struct Live {
+    pub host: Host,
+    pub bridge: HostBridge,
+}
+
+/// What every session of this server is opened with.
+pub(super) struct Setup {
+    pub content: Arc<Content>,
+    wish: Wish,
+    secret_key: [u8; 32],
+    start: (DVec3, f64),
+    /// Events which only throw one switch: a shunter may launch them.
+    throwing: Vec<EventId>,
+    /// The port of the first session, so that the links to it hold for the next one.
+    port: Option<u16>,
+}
+
+impl Setup {
+    pub fn new(
+        config: &ServerConfig,
+        content: Arc<Content>,
+        wish: Wish,
+        secret_key: [u8; 32],
+        simulation: &Simulation,
+    ) -> Self {
+        Self {
+            start: start_point(&content, simulation),
+            throwing: throwing_events(&content),
+            content,
+            wish,
+            secret_key,
+            port: config.session.port,
+        }
+    }
+
+    /// Opens a session with this simulation.
+    pub fn open(&mut self, config: &ServerConfig, simulation: &mut Simulation) -> Result<Live, ServerError> {
+        enter_server(simulation, self.start.0);
+        // those of the simulation, which are those of the save if it is from one
+        let terms = Terms::of(&self.wish, simulation.rules(), simulation.frames());
+        let session = &config.session;
+        let host_config = HostConfig {
+            player: None,
+            password: session.password.clone(),
+            players: session.max_players,
+            // the key of a player is told with this question only, and roles go by it: whoever needn't wait is let in by the server at once
+            ask: true,
+            role: session.default_role.into(),
+            scenario: config.server.scenery.clone(),
+            settings: terms.to_bytes(),
+            content: Manifest::default(),
+            kept_for: session.kept_for_seconds,
+            crew: session.max_crew,
+            player_rate: session.player_rate_kbps * 1024.0,
+            upload_rate: session.upload_rate_kbps * 1024.0,
+            state_rate: session.state_rate_kbps * 1024.0,
+            bans: load_bans(&session.bans_file)?,
+            channels: channels(),
+            collisions: session.collisions,
+            ..HostConfig::default()
+        };
+        let net_config = NetConfig {
+            reach: session.reach.into(),
+            port: self.port,
+            key: Some(self.secret_key),
+            directory: session.directory.clone(),
+        };
+        let host = Host::open(host_config, net_config)?;
+        if self.port.is_none()
+            && let Invitation::Direct { addresses, .. } = host.invitation()
+        {
+            let first = addresses.iter().find(|address| address.is_ipv4());
+            self.port = first.map(|address| address.port());
+        }
+        if session.findable
+            && let Err(error) = host.set_findable(true)
+        {
+            tracing::warn!(%error, "the server can't be found in the local network");
+        }
+        let bridge = {
+            let mut session = host.lock();
+            self.give_rights(&mut session);
+            HostBridge::new(simulation, &mut session, terms, self.start)
+        };
+        Ok(Live { host, bridge })
+    }
+
+    fn give_rights(&self, session: &mut HostSession) {
+        for event in &self.throwing {
+            session.set_event_right(*event, Some(Permission::Switches));
+        }
+    }
+}
+
+/// What the events of a scenery do, as far as a shunter is concerned.
+#[derive(Default)]
+struct Throwing {
+    /// Whether all the events of a name throw one switch and do nothing else.
+    by_name: HashMap<rsz_scenery::Name, bool>,
+}
+
+impl Visitor for Throwing {
+    fn entry(&mut self, entry: Entry) {
+        if let Item::Event(event) = entry.item {
+            let throws =
+                matches!(event.action, Deed::Switch { .. }) && event.targets.len() == 1 && !event.ignored;
+            self.by_name
+                .entry(event.name)
+                .and_modify(|all| *all &= throws)
+                .or_insert(throws);
+        }
+    }
+
+    fn triangles(&mut self, _: Triangles) {}
+
+    fn lines(&mut self, _: Lines) {}
+
+    fn progress(&mut self, _: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+}
+
+/// The events which throw one switch and do nothing else. The program of the events doesn't tell what they do, so the scenery is read once
+/// more, without its ground.
+fn throwing_events(content: &Content) -> Vec<EventId> {
+    let mut found = Throwing::default();
+    let options = Options {
+        geometry: false,
+        overhead_line: false,
+        ..Options::default()
+    };
+    let read = rsz_scenery::read_from(
+        &Sources::of_vfs(&content.files),
+        &content.scenery,
+        &options,
+        // its faults were told when it was read the first time
+        &Diagnostics::default(),
+        &mut found,
+    );
+    if let Err(error) = read {
+        tracing::warn!(%error, "the events of the switches aren't known: shunters throw them by hand only");
+        return Vec::new();
+    }
+    let throwing = found.by_name.iter().filter(|(_, throws)| **throws);
+    let mut events: Vec<EventId> = throwing
+        .filter_map(|(name, _)| content.program.event(name))
+        .collect();
+    events.sort_unstable();
+    tracing::debug!(
+        events = events.len(),
+        "shunters may launch the events of switches"
+    );
+    events
+}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Rotating file logs with privacy by default (no player IP addresses unless explicitly requested).
+//! The log: to the console and to files of a limited size, without the addresses of players unless they are asked for.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -153,21 +153,61 @@ impl<'a> MakeWriter<'a> for RotatingWriter {
     }
 }
 
-/// Builds the tracing [`EnvFilter`]. When `player_addresses` is false, network transport crates
-/// that might log peer IP addresses at info/debug levels are clamped to `warn`.
+/// The crates of the network and those below it, which write addresses into their messages.
+const OF_THE_NETWORK: [&str; 20] = [
+    "iroh",
+    "iroh_base",
+    "iroh_dns",
+    "iroh_relay",
+    "n0_dns_resolver",
+    "n0_future",
+    "n0_watcher",
+    "netdev",
+    "netwatch",
+    "noq",
+    "noq_proto",
+    "noq_udp",
+    "portmapper",
+    "hickory_proto",
+    "hickory_resolver",
+    "hyper",
+    "hyper_util",
+    "reqwest",
+    "rustls",
+    "tokio_tungstenite",
+];
+
+/// What is written down. Unless addresses may be, nothing of the network crates is, not even their errors, for these tell with whom they
+/// had them; and `RUST_LOG` can't ask for it.
 pub fn build_filter(config: &LoggingSection) -> EnvFilter {
-    if let Ok(from_env) = std::env::var("RUST_LOG")
-        && !from_env.trim().is_empty()
-    {
-        return EnvFilter::new(from_env);
+    let wanted = std::env::var("RUST_LOG").ok();
+    filter_of(config, wanted.as_deref())
+}
+
+fn filter_of(config: &LoggingSection, wanted: Option<&str>) -> EnvFilter {
+    let base = wanted
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .and_then(|text| EnvFilter::try_new(text).ok())
+        .or_else(|| EnvFilter::try_new(config.level.trim()).ok())
+        .unwrap_or_else(|| EnvFilter::new("info"));
+    if config.player_addresses {
+        return base;
     }
-    let base = config.level.trim();
-    let directive = if config.player_addresses {
-        base.to_owned()
-    } else {
-        format!("{base},iroh=warn,quinn=warn,quinn_proto=warn,netwatch=warn,noq=warn")
-    };
-    EnvFilter::try_new(&directive).unwrap_or_else(|_| EnvFilter::new("info,iroh=warn,quinn=warn"))
+    // a directive for a part of a crate would count over one for the whole: only those for whole crates of our own stay
+    let kept: String = base
+        .to_string()
+        .split(',')
+        .filter(|one| {
+            let target = one.split_once('=').map_or("", |(target, _)| target);
+            target.is_empty() || target.starts_with("rsz_")
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let all = OF_THE_NETWORK
+        .iter()
+        .fold(kept, |all, name| format!("{all},{name}=off"));
+    EnvFilter::new(all)
 }
 
 /// Initialises global tracing to stderr and (when configured) a size-rotating log file.
@@ -226,15 +266,40 @@ mod tests {
         assert!(!dir.path().join("server.log.4").exists());
     }
 
+    /// Lets a line of a network crate and one of ours through the filter, and gives back what was written.
+    fn written(config: &LoggingSection, wanted: Option<&str>) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = RotatingWriter::open(dir.path(), "server.log", 1 << 20, 3).unwrap();
+        let layer = tracing_subscriber::fmt::layer()
+            .with_writer(writer.clone())
+            .with_ansi(false);
+        let subscriber = tracing_subscriber::registry()
+            .with(filter_of(config, wanted))
+            .with(layer);
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::error!(target: "iroh::magicsock", "lost 192.0.2.7:4000");
+            tracing::error!(target: "noq_proto::connection", "lost 192.0.2.7:4000");
+            tracing::info!(target: "rsz_server::server", "a player is in");
+        });
+        writer.flush().unwrap();
+        std::fs::read_to_string(dir.path().join("server.log")).unwrap()
+    }
+
     #[test]
-    fn filter_suppresses_transport_addresses_by_default() {
-        let mut cfg = LoggingSection::default();
-        assert!(!cfg.player_addresses);
-        let filter = build_filter(&cfg);
-        let rendered = filter.to_string();
-        assert!(rendered.contains("iroh=warn"), "{rendered}");
-        cfg.player_addresses = true;
-        let open_filter = build_filter(&cfg);
-        assert!(!open_filter.to_string().contains("iroh=warn"));
+    fn addresses_are_written_only_if_asked_for() {
+        let mut config = LoggingSection::default();
+        for wanted in [
+            None,
+            Some("trace"),
+            Some("iroh=trace"),
+            Some("info,iroh::magicsock=trace"),
+        ] {
+            let text = written(&config, wanted);
+            assert!(!text.contains("192.0.2.7"), "{wanted:?}: {text}");
+        }
+        assert!(written(&config, None).contains("a player is in"));
+        assert!(written(&config, Some("rsz_server=info")).contains("a player is in"));
+        config.player_addresses = true;
+        assert_eq!(written(&config, None).matches("192.0.2.7").count(), 2);
     }
 }

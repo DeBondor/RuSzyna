@@ -33,11 +33,7 @@ pub struct RestartScheduler {
 impl RestartScheduler {
     /// Creates a scheduler from `config`, computing the next restart strictly after `now_unix`.
     pub fn new(config: &RestartSection, now_unix: i64) -> Self {
-        let targets: Vec<(u8, u8)> = config
-            .times
-            .iter()
-            .filter_map(|text| parse_hm(text))
-            .collect();
+        let targets: Vec<(u8, u8)> = config.times.iter().filter_map(|text| parse_hm(text)).collect();
         let next_unix = next_restart_unix(&targets, config.utc_offset_minutes, now_unix);
         let mut warnings: Vec<u64> = config
             .warning_seconds

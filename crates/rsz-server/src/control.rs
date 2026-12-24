@@ -14,8 +14,14 @@ use crate::command::{CommandReply, MAX_COMMAND_BYTES};
 
 /// Maximum simultaneous control-port client connections.
 const MAX_CONTROL_CLIENTS: usize = 8;
-/// Idle timeout for a control-port client \[s\].
-const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// The token has to come within this time: without it a program which only connects would keep the operator out.
+const TOKEN_WITHIN: Duration = Duration::from_secs(5);
+/// A client which says nothing for so long is sent away.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+/// Loading a save of a large scenery takes a while.
+const ANSWER_WITHIN: Duration = Duration::from_secs(120);
+/// An answer nobody reads is given up.
+const READ_WITHIN: Duration = Duration::from_secs(10);
 
 /// A command submitted by either the local console or an authenticated control-port client.
 pub struct PendingCommand {
@@ -39,11 +45,7 @@ pub struct ControlServer {
 impl ControlServer {
     /// Binds strictly to `127.0.0.1:<port>` and spawns the async accept loop on the current
     /// Tokio runtime.
-    pub async fn bind(
-        port: u16,
-        token: String,
-        commands: mpsc::Sender<PendingCommand>,
-    ) -> io::Result<Self> {
+    pub async fn bind(port: u16, token: String, commands: mpsc::Sender<PendingCommand>) -> io::Result<Self> {
         // Hardcoded to IPv4 loopback: the control port never binds to any external interface.
         let bind_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let listener = TcpListener::bind(bind_addr).await?;
@@ -63,7 +65,9 @@ impl ControlServer {
                     }
                     accepted = listener.accept() => {
                         let Ok((stream, _peer)) = accepted else {
-                            break;
+                            // one which is gone already, or no more handles for the moment: the next one may do
+                            tokio::time::sleep(Duration::from_millis(100)).await;
+                            continue;
                         };
                         let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
                             drop(stream);
@@ -107,15 +111,21 @@ impl Drop for ControlServer {
 async fn read_bounded_line(
     reader: &mut BufReader<tokio::net::tcp::OwnedReadHalf>,
     buf: &mut Vec<u8>,
+    within: Duration,
+) -> io::Result<Option<String>> {
+    tokio::time::timeout(within, read_line(reader, buf))
+        .await
+        .unwrap_or(Ok(None))
+}
+
+async fn read_line(
+    reader: &mut BufReader<tokio::net::tcp::OwnedReadHalf>,
+    buf: &mut Vec<u8>,
 ) -> io::Result<Option<String>> {
     buf.clear();
     let mut total = 0usize;
     loop {
-        let available = match tokio::time::timeout(IDLE_TIMEOUT, reader.fill_buf()).await {
-            Ok(Ok(slice)) => slice,
-            Ok(Err(err)) => return Err(err),
-            Err(_) => return Ok(None),
-        };
+        let available = reader.fill_buf().await?;
         if available.is_empty() {
             if buf.is_empty() {
                 return Ok(None);
@@ -160,7 +170,7 @@ async fn serve_client(
     let mut buf = Vec::with_capacity(512);
 
     // First line must authenticate: either `AUTH <token>` (session mode) or `TOKEN <token> <cmd>` (one-shot).
-    let first = match read_bounded_line(&mut reader, &mut buf).await {
+    let first = match read_bounded_line(&mut reader, &mut buf, TOKEN_WITHIN).await {
         Ok(Some(line)) => line,
         _ => return,
     };
@@ -191,7 +201,7 @@ async fn serve_client(
         return;
     }
 
-    while let Ok(Some(line)) = read_bounded_line(&mut reader, &mut buf).await {
+    while let Ok(Some(line)) = read_bounded_line(&mut reader, &mut buf, IDLE_TIMEOUT).await {
         let trimmed = line.trim();
         if trimmed.eq_ignore_ascii_case("exit") || trimmed.eq_ignore_ascii_case("bye") {
             let _ = write_half.write_all(b"OK bye\nEND\n").await;
@@ -206,37 +216,48 @@ async fn serve_client(
 
 async fn dispatch(commands: &mpsc::Sender<PendingCommand>, line: String) -> CommandReply {
     let (reply_tx, reply_rx) = oneshot::channel();
-    if commands.send(PendingCommand { line, reply: reply_tx }).await.is_err() {
+    if commands
+        .send(PendingCommand {
+            line,
+            reply: reply_tx,
+        })
+        .await
+        .is_err()
+    {
         return CommandReply::err("server is shutting down");
     }
-    match tokio::time::timeout(Duration::from_secs(30), reply_rx).await {
+    match tokio::time::timeout(ANSWER_WITHIN, reply_rx).await {
         Ok(Ok(reply)) => reply,
         Ok(Err(_)) => CommandReply::err("command cancelled"),
         Err(_) => CommandReply::err("command timed out"),
     }
 }
 
-async fn write_reply(
-    writer: &mut tokio::net::tcp::OwnedWriteHalf,
-    reply: &CommandReply,
-) -> io::Result<()> {
+async fn write_reply(writer: &mut tokio::net::tcp::OwnedWriteHalf, reply: &CommandReply) -> io::Result<()> {
+    let text = framed(reply);
+    tokio::time::timeout(READ_WITHIN, writer.write_all(text.as_bytes()))
+        .await
+        .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+}
+
+/// `OK` or `ERR`, the lines of the answer, and `END`.
+fn framed(reply: &CommandReply) -> String {
     let prefix = if reply.ok { "OK" } else { "ERR" };
     let mut lines = reply.text.lines();
-    if let Some(first) = lines.next() {
-        writer.write_all(format!("{prefix} {first}\n").as_bytes()).await?;
-        for line in lines {
-            // Escape any literal "END" line inside payload text so framing stays unambiguous.
-            if line == "END" {
-                writer.write_all(b" END\n").await?;
-            } else {
-                writer.write_all(format!("{line}\n").as_bytes()).await?;
-            }
+    let mut all = match lines.next() {
+        Some(first) => format!("{prefix} {first}\n"),
+        None => format!("{prefix}\n"),
+    };
+    for line in lines {
+        // a line of the answer isn't to be taken for the end of it
+        if line == "END" {
+            all.push(' ');
         }
-    } else {
-        writer.write_all(format!("{prefix}\n").as_bytes()).await?;
+        all.push_str(line);
+        all.push('\n');
     }
-    writer.write_all(b"END\n").await?;
-    writer.flush().await
+    all.push_str("END\n");
+    all
 }
 
 /// Client helper for speaking to a local [`ControlServer`] over `127.0.0.1`.
@@ -324,7 +345,13 @@ pub fn spawn_console(commands: mpsc::Sender<PendingCommand>) {
                     continue;
                 }
                 let (reply_tx, reply_rx) = oneshot::channel();
-                if commands.blocking_send(PendingCommand { line, reply: reply_tx }).is_err() {
+                if commands
+                    .blocking_send(PendingCommand {
+                        line,
+                        reply: reply_tx,
+                    })
+                    .is_err()
+                {
                     break;
                 }
                 if let Ok(reply) = reply_rx.blocking_recv() {
@@ -342,6 +369,82 @@ pub fn spawn_console(commands: mpsc::Sender<PendingCommand>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::AsyncReadExt;
+
+    const TOKEN: &str = "a-token-for-the-tests-0123456789";
+
+    /// What comes back for some bytes, until the server closes.
+    async fn answer(addr: SocketAddr, bytes: &[u8]) -> String {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        let _ = stream.write_all(bytes).await;
+        let _ = stream.shutdown().await;
+        let mut back = Vec::new();
+        // a reset is an answer too
+        let _ = tokio::time::timeout(Duration::from_secs(20), stream.read_to_end(&mut back))
+            .await
+            .expect("it closes");
+        String::from_utf8_lossy(&back).into_owned()
+    }
+
+    /// A port whose commands are counted and answered with `done`.
+    async fn port() -> (ControlServer, Arc<std::sync::atomic::AtomicUsize>) {
+        let (tx, mut rx) = mpsc::channel::<PendingCommand>(8);
+        let server = ControlServer::bind(0, TOKEN.into(), tx).await.unwrap();
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&count);
+        tokio::spawn(async move {
+            while let Some(pending) = rx.recv().await {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = pending.reply.send(CommandReply::ok("done"));
+            }
+        });
+        (server, count)
+    }
+
+    #[tokio::test]
+    async fn nothing_is_done_without_the_token() {
+        let (server, count) = port().await;
+        let long = vec![b'A'; MAX_COMMAND_BYTES + 10];
+        for bytes in [
+            &b"stop\n"[..],
+            b"AUTH\nstop\n",
+            b"AUTH \nstop\n",
+            b"AUTH wrong\nstop\n",
+            b"TOKEN wrong stop\n",
+            b"TOKEN \n",
+            b"POST / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\nTOKEN a-token-for-the-tests-0123456789 stop\n",
+            b"\xff\xfe\n",
+            b"\n",
+            b"",
+            &long,
+        ] {
+            let back = answer(server.addr(), bytes).await;
+            assert!(!back.contains("OK"), "{back}");
+        }
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let good = answer(server.addr(), format!("TOKEN {TOKEN} status\n").as_bytes()).await;
+        assert_eq!(good, "OK done\nEND\n");
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn who_only_connects_does_not_keep_the_operator_out() {
+        let (server, _) = port().await;
+        let mut silent = Vec::new();
+        for _ in 0..MAX_CONTROL_CLIENTS + 2 {
+            silent.push(TcpStream::connect(server.addr()).await.unwrap());
+        }
+        tokio::time::sleep(TOKEN_WITHIN + Duration::from_secs(1)).await;
+        let mut client = ControlClient::connect(server.addr(), TOKEN).await.unwrap();
+        assert!(client.send("status").await.unwrap().ok);
+    }
+
+    #[test]
+    fn an_answer_ends_where_it_ends() {
+        let reply = CommandReply::ok("one\nEND\ntwo");
+        assert_eq!(framed(&reply), "OK one\n END\ntwo\nEND\n");
+        assert_eq!(framed(&CommandReply::err("")), "ERR\nEND\n");
+    }
 
     #[tokio::test]
     async fn control_port_binds_localhost_only_and_checks_token() {

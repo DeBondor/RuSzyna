@@ -1,95 +1,98 @@
 # rsz-server
 
-Headless dedicated server for RuSzyna: runs `rsz-sim` and `rsz-net` without a window, graphics, sound, or input devices, on Windows and Linux.
+The dedicated server: `rsz-sim` and `rsz-net` without a window, sound or devices, for Windows and Linux. Nobody plays at it: it moves
+every train nobody drives, runs the events, the weather and the drivers of the program, and decides who may do what.
 
-## What it provides
+- **One file**, `server.toml`, with a comment on every value, made on the first start. The command line counts over it (`rsz-server --help`), and
+  `--set section.key=value` reaches everything in it. A name the file shouldn't have is an error, not a silence.
+- **Players**: password, being asked first, a role for all and roles of their own by public key, limits of players, crews and bandwidth.
+  Chat messages of the server are in Polish, in English or in both.
+- **A driver who leaves or is lost**: the train is braked, goes on with the computer, is taken away, or what the player chose counts.
+- **Saving**: every few minutes, on another thread; after a crash the next start goes on from the newest save which can be read.
+- **Restarts** at times of the day, told to the players before.
+- **Commands** on the console, and the same ones through a port on 127.0.0.1 with a token.
+- **A log** in files of a limited size, without the addresses of players unless `logging.player_addresses` is on. Not even `RUST_LOG` turns them
+  on. What players say to everybody is in it, what they say to a few isn't.
 
-- **One commented TOML configuration file** (`server.toml`), written automatically on the first start, with every key overridable on the command line (`rsz-server --help`).
-- **Multiplayer hosting** over `rsz-net` (iroh QUIC): scenery, optional extra vehicle sets, layered content folders (installation + add-ons), password, roles (default role and per-public-key fixed roles), player/crew/bandwidth limits, difficulty (`easy` / `usual` / `real`), collisions off by default for public servers, and configurable policy for abandoned trains (`brake`, `ai`, `remove`, or `player_choice`).
-- **Interactive console and localhost-only control port** (`127.0.0.1` only, authenticated with a random 64-character token):
-  `players`, `kick`, `ban`, `unban`, `bans`, `say`, `save`, `load`, `time`, `weather`, `event`, `train list/put/move/remove`, `radio-stop`, `role`, `status`, `stop`, `help`.
-- **Hitch-free autosave and crash recovery**: periodic saves snapshot in memory and write/rotate atomically on a dedicated background thread; an unclean-shutdown marker (`.running`) triggers automatic restore of the newest valid autosave on the next start.
-- **Clean shutdown and scheduled restarts**: handles `Ctrl+C` (`SIGINT`) and Unix `SIGTERM` cleanly (warns players, writes a final save, removes the crash marker, closes the session), and supports daily scheduled restart times with countdown warnings.
-- **Rotating privacy-safe logs**: size-based rotation (`server.log`, `server.log.1`..`.N`) that omits player IP addresses unless `logging.player_addresses = true`.
+## At home
 
-## Running at home
+```sh
+rsz-server --write-config        # makes server.toml, and stops
+rsz-server                       # makes it if it isn't there, and starts
+```
 
-1. Generate the default configuration file:
-   ```sh
-   rsz-server --write-config --config server.toml
-   ```
-2. Edit `server.toml`:
-   - Point `server.content_dirs` at your MaSzyna installation folder (read-only) plus any add-on folders, or keep `["content/testowo"]` for the built-in test scenery.
-   - Set `server.scenery` (for example `testowo_spacer.scn` or a scenery from your installation).
-   - For friends over the internet, leave `session.reach = "internet"` (prints a 12-character session code and direct link).
-   - For a home LAN without relays, set `session.reach = "local"` and `session.findable = true`.
-   - Set `session.password` if you want a private server.
-3. Start the server:
-   ```sh
-   rsz-server --config server.toml
-   ```
-   Type `help` in the terminal for console commands, or press `Ctrl+C` / type `stop` to shut down cleanly.
+In `server.toml`: `server.content_dirs` is the folder of the MaSzyna installation (nothing is written there) with add-ons after it, or
+`content/testowo`; `server.scenery` is a file of its `scenery/`. Relative paths count from where the server is started.
 
-### Talking to the localhost control port
+`session.reach` says who gets to it:
 
-The control port binds strictly to `127.0.0.1` (default port `48630`) and requires the token stored in `data/control.token` (or `control.token` in `server.toml`).
+| | |
+|---|---|
+| `local` (the default) | the local network, by the link the server prints; `session.findable = true` lets the game find it there. From outside only with a fixed `session.port` (UDP) opened in the router. |
+| `internet` | everybody who has the code of twelve characters. The relays and the public directory of iroh are used. Set a password first. |
+| `localhost` | this computer only |
 
-Session mode (newline-delimited UTF-8):
+The code and the link stay the same as long as `data/server.key` is kept (and the port, for the link). Keep that file to yourself.
+
+Type `help` for the commands, `stop` or Ctrl+C to stop: the players are told and the state is saved. The next start begins the scenery anew;
+`rsz-server --load latest` goes on from where it was, and `load latest` does the same to a running server.
+
+A role of one player goes by their public key, which `players` shows:
+
+```toml
+[roles.by_key]
+"64 characters" = "moderator"
+```
+
+## The control port
+
+`127.0.0.1:48630` by default, never another address. Whoever has the token in `data/control.token` may do everything, so on Linux only the user of the
+server can read that file; on Windows the rights of the folder count. Lines of UTF-8, either one command at once or a conversation:
+
 ```text
+TOKEN <token> status
+
 AUTH <token>
 players
-status
 exit
 ```
 
-One-shot mode:
-```text
-TOKEN <token> status
-```
+An answer begins with `OK` or `ERR` and ends with a line `END`. A program in Rust has `rsz_server::ControlClient` for it. A password or a token on the
+command line can be seen by others on the same computer: the file is the better place.
 
-Every reply begins with `OK ...` or `ERR ...` and ends with a line containing `END`.
+## On a Linux server
 
-## Running on a Linux server (systemd)
+Nobody has tried this yet: see "Missing".
 
-Build a release binary on Linux:
 ```sh
 cargo build --release -p rsz-server
-```
-
-Create a dedicated system user and directories:
-```sh
+sudo install -m 0755 target/release/rsz-server /usr/local/bin/
 sudo useradd --system --home-dir /var/lib/ruszyna --create-home --shell /usr/sbin/nologin ruszyna
-sudo mkdir -p /etc/ruszyna /var/lib/ruszyna/data /opt/maszyna
-sudo install -m 0755 target/release/rsz-server /usr/local/bin/rsz-server
-sudo -u ruszyna /usr/local/bin/rsz-server --write-config --config /etc/ruszyna/server.toml
+sudo -u ruszyna sh -c 'cd /var/lib/ruszyna && rsz-server --write-config'
+sudo -u ruszyna nano /var/lib/ruszyna/server.toml     # content_dirs = ["/opt/maszyna"], scenery, reach, password
 ```
 
-Edit `/etc/ruszyna/server.toml` (set `content_dirs = ["/opt/maszyna"]`, `scenery = "..."`, `restart.mode = "exit"`, and paths under `/var/lib/ruszyna/data`). Mount `/opt/maszyna` read-only if possible.
+`/etc/systemd/system/ruszyna-server.service`:
 
-Install `/etc/systemd/system/ruszyna-server.service`:
 ```ini
 [Unit]
-Description=RuSzyna Dedicated Server
+Description=RuSzyna dedicated server
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-Type=simple
 User=ruszyna
-Group=ruszyna
 WorkingDirectory=/var/lib/ruszyna
-ExecStart=/usr/local/bin/rsz-server --config /etc/ruszyna/server.toml --no-console
+ExecStart=/usr/local/bin/rsz-server --no-console
 Restart=always
 RestartSec=5
 KillSignal=SIGTERM
-TimeoutStopSec=30
-
-# Hardening
+TimeoutStopSec=60
+UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=strict
 ProtectHome=true
-ReadOnlyPaths=/opt/maszyna /etc/ruszyna
+ProtectSystem=strict
 ReadWritePaths=/var/lib/ruszyna
 MemoryMax=4G
 
@@ -97,39 +100,19 @@ MemoryMax=4G
 WantedBy=multi-user.target
 ```
 
-Enable and start the service:
 ```sh
-sudo systemctl daemon-reload
 sudo systemctl enable --now ruszyna-server
-sudo journalctl -u ruszyna-server -f
+journalctl -u ruszyna-server -f
+printf 'TOKEN %s status\n' "$(sudo cat /var/lib/ruszyna/data/control.token)" | nc -N 127.0.0.1 48630
 ```
 
-To send an administrative command locally on the server:
-```sh
-TOKEN=$(sudo cat /var/lib/ruszyna/data/control.token)
-printf 'TOKEN %s status\n' "$TOKEN" | nc -q 1 127.0.0.1 48630
-```
+Stop it with `systemctl stop`: after the command `stop` systemd would start it again, because of `Restart=always`. That is also what makes
+`restart.times` work with `mode = "exit"`. For `reach = "local"` open the UDP port of `session.port` in the firewall; the control port stays closed.
 
-## Dependencies
+## Tests
 
-`rsz-server` does not pull in graphics (`wgpu`, `winit`), audio (`cpal`, `symphonia`), or input-device (`gilrs`, `serialport`) crates. Check with:
-```sh
-cargo tree -p rsz-server --edges normal
-```
-
-## Tests and measurements
-
-```sh
-cargo test -p rsz-server
-cargo test -p rsz-server --test server eight_clients_minute_soak_and_benchmarks -- --ignored --nocapture
-RSZ_MASZYNA_DIR=/path/to/MaSzyna cargo test -p rsz-server --test server installation_sceneries_smoke -- --ignored --nocapture
-```
-
-Measured numbers will be recorded here after the soak run completes.
+@@TESTS@@
 
 ## Missing
 
-- **Linux build and execution**: code is written portably without platform-specific `unsafe` (using `tokio::signal` for `SIGINT`/`SIGTERM`, `/proc/self/status` for Linux RSS, and `0o600` permissions on key/token files on Unix), but a native Linux build and systemd run could not be tested on this Windows machine.
-- **Non-standard switch event permissions**: `rsz-server` automatically grants `Permission::Switches` to `<track>+` and `<track>-` events for all rail switches, matching standard MaSzyna naming; non-standard single-switch events detected only by scanning raw scenery `Entry` items (as in `rsz-map`) are not registered because `Content` drops raw entries after loading.
-- **Internet / relay / NAT traversal soak**: all automated tests run over `127.0.0.1` with `Reach::Localhost` (no relays, no public discovery).
-- **Direct operator approval commands for `ask_to_join`**: when `session.ask_to_join = true`, players listed in `roles.by_key` are admitted automatically; interactive `admit`/`deny` console commands for unknown join requests are not yet added.
+@@MISSING@@

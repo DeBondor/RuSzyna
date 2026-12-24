@@ -11,24 +11,27 @@ workspace = true
 
 [dependencies]
 rsz-core.workspace = true
+rsz-text.workspace = true
 rsz-sim.workspace = true
 rsz-net.workspace = true
 rsz-vfs.workspace = true
 rsz-weather.workspace = true
 rsz-scenery.workspace = true
-rsz-events.workspace = true
-rsz-track.workspace = true
 iroh.workspace = true
 clap.workspace = true
 serde.workspace = true
 toml.workspace = true
 thiserror.workspace = true
 blake3.workspace = true
+# the clock of this computer, for a scenery which plays today or now
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+# how much memory the server holds; without it that takes unsafe code
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 tokio = { workspace = true, features = ["io-util"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
+rsz-walk.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
-rsz-input = { workspace = true, default-features = false }
