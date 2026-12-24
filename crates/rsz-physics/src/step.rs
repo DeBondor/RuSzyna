@@ -434,15 +434,7 @@ pub fn compute_movement_shared(turn: &mut Turn<'_, '_>, dt: f64) {
     doors::update_doors(turn, dt);
     cab::plc::update_plc(turn, dt);
 
-    for line in [
-        Couplings::HIGH_VOLTAGE,
-        Couplings::POWER_110V,
-        Couplings::POWER_24V,
-    ] {
-        electrics::power_couplers_check(turn, line);
-    }
-    let volts_24 = electrics::trainset_voltage(turn, Couplings::POWER_24V);
-    let volts_110 = electrics::trainset_voltage(turn, Couplings::POWER_110V);
+    let [volts_24, volts_110] = electrics::all_power_couplers_check(turn);
     let electrics = &mut turn.state_mut().electrics;
     let own_24 = electrics.circuits.v24.voltage;
     let own_110 = electrics.circuits.v110.voltage;

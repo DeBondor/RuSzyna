@@ -19,6 +19,8 @@ rsz-protection.workspace = true
 glam.workspace = true
 rayon.workspace = true
 serde.workspace = true
+# the short lists of a step without the heap: a unit has a few vehicles
+smallvec = "1.16.7"
 thiserror.workspace = true
 
 [dev-dependencies]

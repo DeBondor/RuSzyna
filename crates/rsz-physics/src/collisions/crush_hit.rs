@@ -30,7 +30,7 @@ use crate::types::{CouplingSet as _, Damage, DerailReason, facing_sign, pull_sig
 const IMMOVABLE: f64 = 1e12;
 
 /// What one vehicle of the pair is before the hit.
-struct Side {
+pub(super) struct Side {
     id: VehicleId,
     end: End,
     /// \[kg\].
@@ -40,7 +40,7 @@ struct Side {
     derailed: bool,
     outcome: Outcome,
     /// How deep its end is crushed \[m\].
-    crush: f64,
+    pub(super) crush: f64,
     /// \[m\].
     buffer_height: f64,
     anticlimber: bool,
@@ -51,7 +51,12 @@ struct Side {
 }
 
 impl Side {
-    fn new(id: VehicleId, definition: &VehicleDefinition, state: &VehicleState, end: End) -> Self {
+    /// The energy its buffers take in \[J\]; an automatic coupler has none at the side.
+    pub(super) fn capacity(&self) -> f64 {
+        if self.central { 0.0 } else { self.capacity }
+    }
+
+    pub(super) fn new(id: VehicleId, definition: &VehicleDefinition, state: &VehicleState, end: End) -> Self {
         let coupler = &state.couplers[end];
         let vehicle_kind = collision_kind(definition);
         let made = &definition.couplers[end].crush;
@@ -340,15 +345,15 @@ pub(super) fn crush_hit(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> bool {
 }
 
 /// What is told of a hit.
-struct Crushed {
+pub(super) struct Crushed {
     /// \[km/h\].
-    speed: f64,
+    pub(super) speed: f64,
     /// \[kN\].
-    force: f64,
+    pub(super) force: f64,
 }
 
 /// Crushes an end deeper for good. Returns how deep it is \[m\].
-fn deepen(turn: &mut Turn<'_, '_>, side: &Side, by: f64, hit: &Crushed, other: VehicleId) -> f64 {
+pub(super) fn deepen(turn: &mut Turn<'_, '_>, side: &Side, by: f64, hit: &Crushed, other: VehicleId) -> f64 {
     let state = turn.state_mut();
     let crush = &mut state.couplers[side.end].crush;
     let before = *crush;
@@ -409,7 +414,7 @@ fn climb(turn: &mut Turn<'_, '_>, numbers: &[f64], other: VehicleId) {
 }
 
 /// An end crushed back to its running gear tears the body off its bogie, off the rails it lifts or sinks to.
-fn lose_running_gear(turn: &mut Turn<'_, '_>, end: End, hit: &Crushed) {
+pub(super) fn lose_running_gear(turn: &mut Turn<'_, '_>, end: End, hit: &Crushed) {
     let crush = turn.state().couplers[end].crush;
     let Some(reach) = running_gear_crush(turn.definition(), end).filter(|reach| crush >= *reach) else {
         return;

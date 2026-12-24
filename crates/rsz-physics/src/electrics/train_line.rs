@@ -10,7 +10,7 @@ use rsz_vehicle_def::fiz::{Couplings, SourceDetails, SourceKind};
 
 use super::battery::nominal_battery_voltage;
 use super::sources::{induction_braking_factor, main_circuit_powered, traction_source_voltage};
-use crate::couplers::state::{PowerCoupling, PowerLine};
+use crate::couplers::state::{PowerCoupling, PowerCouplings, PowerLine};
 use crate::fleet::Turn;
 use crate::numbers::max;
 use crate::state::VehicleState;
@@ -23,14 +23,60 @@ const LIVE: f64 = 0.1;
 /// The resistance of the line in a vehicle \[Ohm\].
 const RESISTANCE: f64 = 0.02;
 
+/// The lines of a vehicle coupled with an end: what it shows there, and the currents at its far end \[A\]. No vehicle changes them
+/// while another one has its turn, so they are looked up once for all three.
+#[derive(Clone, Copy)]
+struct Joined {
+    near: PowerCouplings,
+    beyond: [f64; 3],
+}
+
+/// The vehicles coupled with the front and with the rear end.
+type BothEnds = [Option<Joined>; 2];
+
+fn look_up(turn: &Turn<'_, '_>) -> BothEnds {
+    let at = |end: End| {
+        let next = turn.coupled(end)?;
+        let far = &next.far_coupler().power;
+        Some(Joined {
+            near: next.coupler().power,
+            beyond: [far.high.current, far.v110.current, far.v24.current],
+        })
+    };
+    // written out: a map over the two ends makes slower code of it
+    [at(End::Front), at(End::Rear)]
+}
+
 /// The voltage and the current of one kind of a cable go through the couplers of this vehicle. Called for the high voltage,
 /// 110 V and 24 V; other couplings carry none.
 pub fn power_couplers_check(turn: &mut Turn<'_, '_>, kind: Couplings) {
     let Some(line) = PowerLine::of(kind) else { return };
+    let joined = look_up(turn);
+    pass_line(turn, line, &joined);
+}
+
+/// The same for all three of them, one after another. Returns the voltages the train gives then through the cables of 24 V and of
+/// 110 V, as [`trainset_voltage`] tells them.
+pub fn all_power_couplers_check(turn: &mut Turn<'_, '_>) -> [f64; 2] {
+    let joined = look_up(turn);
+    for line in PowerLine::ALL {
+        pass_line(turn, line, &joined);
+    }
+    [
+        (PowerLine::V24, Couplings::POWER_24V),
+        (PowerLine::V110, Couplings::POWER_110V),
+    ]
+    .map(|(line, kind)| {
+        let at = |end: End| voltage_at(turn, end, joined[end.index()].as_ref(), line, kind);
+        max(at(End::Front), at(End::Rear))
+    })
+}
+
+fn pass_line(turn: &mut Turn<'_, '_>, line: PowerLine, joined: &BothEnds) {
     let voltage = own_voltage(turn, line).abs();
     let source = voltage > SOURCE;
-    pass_voltage(turn, line, voltage, source);
-    pass_current(turn, line, source);
+    pass_voltage(turn, line, voltage, source, joined);
+    pass_current(turn, line, source, joined);
 }
 
 /// The voltage of the sources of the vehicle itself \[V\], noted for the low voltage circuits (`LocalPowerVoltage`).
@@ -95,12 +141,12 @@ fn is_led_out(turn: &Turn<'_, '_>, end: End, line: PowerLine, source: bool) -> (
 }
 
 /// The voltage at each end, from the vehicle coupled at the other one or from the own source (`PowerCouplersVoltage`).
-fn pass_voltage(turn: &mut Turn<'_, '_>, line: PowerLine, own: f64, source: bool) {
+fn pass_voltage(turn: &mut Turn<'_, '_>, line: PowerLine, own: f64, source: bool, joined: &BothEnds) {
     for end in End::BOTH {
         let far = end.other();
         let (present, fed) = is_led_out(turn, far, line, source);
-        let received = turn.coupled(end).map(|next| {
-            let power = next.coupler().power.line(line);
+        let received = joined[end.index()].as_ref().map(|next| {
+            let power = next.near.line(line);
             if power.live { power.voltage } else { 0.0 }
         });
         let couplers = &mut turn.state_mut().couplers;
@@ -134,7 +180,7 @@ fn drawn_mut(state: &mut VehicleState, line: PowerLine) -> &mut f64 {
 ///
 /// The voltage of an end is what came from the other one, so the current of a vehicle goes through the end away from the
 /// source. What the last vehicle of a train draws is lost by that, as in the original.
-fn pass_current(turn: &mut Turn<'_, '_>, line: PowerLine, source: bool) {
+fn pass_current(turn: &mut Turn<'_, '_>, line: PowerLine, source: bool, joined: &BothEnds) {
     let state = turn.state();
     let at = |end: End| state.couplers[end].power.line(line).voltage;
     // cut to whole volts, as in the original
@@ -146,8 +192,8 @@ fn pass_current(turn: &mut Turn<'_, '_>, line: PowerLine, source: bool) {
     };
     for end in End::BOTH {
         turn.state_mut().couplers[end].power.line_mut(line).current = 0.0;
-        let Some(next) = turn.coupled(end) else { continue };
-        let beyond = next.far_coupler().power.line(line).current;
+        let Some(next) = &joined[end.index()] else { continue };
+        let beyond = next.beyond[line as usize];
         let state = turn.state_mut();
         let live = state.couplers[end].power.line(line).live;
         if source {
@@ -177,23 +223,26 @@ pub fn trainset_voltage(turn: &Turn<'_, '_>, kinds: Couplings) -> f64 {
     } else {
         return 0.0;
     };
-    let at = |end: End| {
-        let Some(next) = turn.coupled(end) else { return 0.0 };
-        let couplings = turn.state().couplers[end].couplings;
-        let coupler = &turn.definition().fiz.couplers[end];
-        let joined = if couplings.has(coupler.power_coupling) {
-            couplings.with(coupler.power)
-        } else {
-            couplings
-        };
-        let power = next.coupler().power.line(line);
-        if joined.any(kinds) && power.live {
-            power.voltage
-        } else {
-            0.0
-        }
-    };
+    let joined = look_up(turn);
+    let at = |end: End| voltage_at(turn, end, joined[end.index()].as_ref(), line, kinds);
     max(at(End::Front), at(End::Rear))
+}
+
+/// The voltage the vehicle coupled with an end gives through some kinds of cables \[V\].
+fn voltage_at(turn: &Turn<'_, '_>, end: End, next: Option<&Joined>, line: PowerLine, kinds: Couplings) -> f64 {
+    let Some(next) = next else { return 0.0 };
+    let power = next.near.line(line);
+    if !power.live {
+        return 0.0;
+    }
+    let couplings = turn.state().couplers[end].couplings;
+    let coupler = &turn.definition().fiz.couplers[end];
+    let joined = if couplings.has(coupler.power_coupling) {
+        couplings.with(coupler.power)
+    } else {
+        couplings
+    };
+    if joined.any(kinds) { power.voltage } else { 0.0 }
 }
 
 /// The voltage the train gives through the cables of the high voltage, and with the heating switched on through those of the

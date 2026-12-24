@@ -56,7 +56,7 @@ pub use sources::{
     catenary_current, engine_source_voltage, genset_traction_power_limit, main_circuit_powered,
     traction_supply_min_voltage, traction_supply_voltage,
 };
-pub use train_line::{power_couplers_check, trainset_high_voltage, trainset_voltage};
+pub use train_line::{all_power_couplers_check, power_couplers_check, trainset_high_voltage, trainset_voltage};
 
 /// The electric equipment of a vehicle as it is put down.
 pub(crate) fn initial(definition: &VehicleDefinition) -> ElectricState {
