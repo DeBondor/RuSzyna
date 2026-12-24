@@ -3,7 +3,6 @@
 //! What a vehicle of the simulation does to the air and to the light around it, in the words of the scene.
 
 use rsz_cab::Cab;
-use rsz_vehicle_def::cab::CabPlace;
 use rsz_core::End;
 use rsz_core::glam::DVec3;
 use rsz_physics::VehicleState;
@@ -12,6 +11,7 @@ use rsz_sim::Simulation;
 use rsz_sim::view::VehicleView;
 use rsz_vehicle::animation::interior::SectionKind;
 use rsz_vehicle::smoke::SpawnRate;
+use rsz_vehicle_def::cab::CabPlace;
 
 use super::shape::Names;
 use crate::world::works::{ExhaustScene, LoadScene, SectionScene, StripScene, Works};
@@ -131,7 +131,10 @@ fn strips(simulation: &Simulation, seen: &VehicleView<'_>, state: &VehicleState)
             let touching =
                 contact.wire.is_some() && pantographs[end].active && arms.at_wire() && !arms.is_broken();
             let wire = contact.wire.filter(|_| touching).map(|id| {
-                let supply = simulation.wires().wire(id).and_then(|wire| wire.section.or(wire.fed_by));
+                let supply = simulation
+                    .wires()
+                    .wire(id)
+                    .and_then(|wire| wire.section.or(wire.fed_by));
                 (id.0, supply.map(|supply| supply.0))
             });
             StripScene {

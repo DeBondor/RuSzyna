@@ -65,12 +65,7 @@ pub struct RunningMaker {
 impl WorldMaker for RunningMaker {
     fn make(self: Box<Self>, content: &Arc<Content>, watch: &Watch) -> Result<Made, Message> {
         let simulated = read(content, watch)?;
-        // nobody draws animals yet, and one can't be struck by what isn't seen
-        let rules = Rules {
-            animals: false,
-            ..Rules::default()
-        };
-        let simulation = Simulation::new(&simulated, rules);
+        let simulation = Simulation::new(&simulated, Rules::default());
         let kinds = Kinds::new(content);
         let start = {
             let view = simulation.view();

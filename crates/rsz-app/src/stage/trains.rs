@@ -109,7 +109,11 @@ impl Trains {
         let own = vehicle.motion.pose.to_local(place);
         let number = if own.z < 0.0 { 2 } else { 1 };
         let models = vehicle.kind.models.iter().map(|(which, _)| *which);
-        let cabs = || models.clone().filter(|which| matches!(which, VehicleModel::Cab(_)));
+        let cabs = || {
+            models
+                .clone()
+                .filter(|which| matches!(which, VehicleModel::Cab(_)))
+        };
         // one model may hold the cabs of both ends
         let which = cabs()
             .find(|which| *which == VehicleModel::Cab(number))
@@ -183,7 +187,10 @@ impl Trains {
             return None;
         }
         let kind = &vehicle.kind;
-        let (_, path) = kind.models.iter().find(|(which, _)| *which == VehicleModel::Main)?;
+        let (_, path) = kind
+            .models
+            .iter()
+            .find(|(which, _)| *which == VehicleModel::Main)?;
         let skin = kind.skin.as_deref().unwrap_or_default();
         let id = renderer.resources.model(&format!("{path}|{skin}|wet"));
         view.sources

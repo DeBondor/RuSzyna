@@ -147,7 +147,9 @@ fn lamps_of(model: &Model) -> Vec<(Vec3, Vec3, Option<usize>)> {
         }
         None
     };
-    let lights = model.iter().filter(|(_, submodel)| matches!(submodel.kind, Kind::Light(_)));
+    let lights = model
+        .iter()
+        .filter(|(_, submodel)| matches!(submodel.kind, Kind::Light(_)));
     lights
         .filter_map(|(id, submodel)| {
             let place = rest.get(id.index())?;
@@ -241,8 +243,16 @@ mod tests {
 
     #[test]
     fn rooms_are_told_by_their_names() {
-        assert!(["cab1", "Compartment02", "korytarz1"].iter().all(|name| is_room(name)));
-        assert!(!["cab", "cabin1", "compartments", "cab1_on"].iter().any(|name| is_room(name)));
+        assert!(
+            ["cab1", "Compartment02", "korytarz1"]
+                .iter()
+                .all(|name| is_room(name))
+        );
+        assert!(
+            !["cab", "cabin1", "compartments", "cab1_on"]
+                .iter()
+                .any(|name| is_room(name))
+        );
     }
 
     #[test]

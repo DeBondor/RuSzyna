@@ -84,7 +84,9 @@ pub(super) fn fill(info: &ModelInfo, vehicle: &VehicleScene, states: &mut States
     // the same people sit in a vehicle in every picture
     let order = order(&rooms, &mut Rng::named(u64::from(vehicle.id.0), "people"));
     let share = f64::from(vehicle.works.load.share);
-    let shown = (share * order.len() as f64 - f64::from(0.001_f32)).ceil().max(0.0) as usize;
+    let shown = (share * order.len() as f64 - f64::from(0.001_f32))
+        .ceil()
+        .max(0.0) as usize;
     let mut counts = vec![0; tops.len()];
     for room in order.iter().take(shown) {
         counts[*room] += 1;

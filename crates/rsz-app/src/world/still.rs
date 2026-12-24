@@ -21,8 +21,8 @@ use crate::text::{plain, say};
 use crate::world::looks::{self, Stand};
 use crate::world::scene::{Looked, PartState, Scene, SceneLamp, VehicleModel, VehicleScene};
 use crate::world::standing::{Standing, place_all};
-use crate::world::works::Works;
 use crate::world::weather::{begin_weather, weather_scene};
+use crate::world::works::Works;
 use crate::world::{Act, Made, Me, News, Start, Thing, World, WorldMaker};
 
 /// Seconds a door takes to open or to close.

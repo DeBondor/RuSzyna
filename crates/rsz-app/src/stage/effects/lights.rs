@@ -73,7 +73,10 @@ fn of_compartment(room: &Room, colour: Vec3) -> Option<(Vec3, f32)> {
 /// The lamp under the ceiling of a cab: its place in the frame of the vehicle and its reach.
 fn of_cab(room: &Room) -> (Vec3, f32) {
     let up = (room.half.y - 0.25).max(0.0);
-    (room.centre + Vec3::Y * up, (room.half.length() * 1.25).clamp(2.5, 8.0))
+    (
+        room.centre + Vec3::Y * up,
+        (room.half.length() * 1.25).clamp(2.5, 8.0),
+    )
 }
 
 /// The cab at an end of a model which holds those of both ends: 1 the front one, 2 the rear one.
@@ -170,7 +173,12 @@ impl Lights {
         // the detailed cab in which the player sits, or the one they look at from near
         let mut own_cab = None;
         if riding && let Some((which, number)) = round.trains.cab_at(vehicle, round.eye) {
-            let level = vehicle.works.cabs.get(usize::from(number)).copied().unwrap_or(0.0);
+            let level = vehicle
+                .works
+                .cabs
+                .get(usize::from(number))
+                .copied()
+                .unwrap_or(0.0);
             if let Some(room) = room_of(which).map(|room| end_of(room, number)) {
                 own_cab = Some(number);
                 self.cab = Some(CabSpace {
@@ -203,7 +211,12 @@ impl Lights {
         let Some(known) = round.known.get(&interior).filter(|_| dark > 0.0) else {
             return;
         };
-        for section in vehicle.works.sections.iter().filter(|section| section.level > 0.0) {
+        for section in vehicle
+            .works
+            .sections
+            .iter()
+            .filter(|section| section.level > 0.0)
+        {
             let Some(room) = known.rooms.get(&section.submodel.to_lowercase()) else {
                 continue;
             };
@@ -296,7 +309,10 @@ mod tests {
             ..ROOM_OF_TWO
         };
         let rear = end_of(both, 2);
-        assert_eq!((rear.centre.z - rear.half.z, rear.centre.z + rear.half.z), (-8.0, -4.0));
+        assert_eq!(
+            (rear.centre.z - rear.half.z, rear.centre.z + rear.half.z),
+            (-8.0, -4.0)
+        );
         assert_eq!(end_of(ROOM_OF_TWO, 1), ROOM_OF_TWO);
     }
 

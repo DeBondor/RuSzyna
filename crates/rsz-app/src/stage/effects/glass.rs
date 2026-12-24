@@ -13,7 +13,9 @@ use rsz_render::mesh::MeshVertex;
 use rsz_render::windscreen::{Blade, Glass as Pane3d, Panes, WetCab};
 use rsz_render::{MaterialId, ModelId, PreparedModel, TextureId};
 use rsz_texture::Image;
-use rsz_wildlife::glass::{BLADES, GlassInsects, MarkKind, Pane as Sheet, Splat, Wiper, meets_insects, splats};
+use rsz_wildlife::glass::{
+    BLADES, GlassInsects, MarkKind, Pane as Sheet, Splat, Wiper, meets_insects, splats,
+};
 
 use super::Round;
 use super::beasts::sky_of;
@@ -53,9 +55,7 @@ impl GlassOfCab {
             _ => None,
         });
         let mut sheets = vec![Vec::new(); panes.list().len()];
-        let glass = |submodel: &rsz_model::Submodel| {
-            matches!(&submodel.surface, Surface::Material(name) if is_wet(name))
-        };
+        let glass = |submodel: &rsz_model::Submodel| matches!(&submodel.surface, Surface::Material(name) if is_wet(name));
         for part in model.parts(|submodel| submodel.visible && submodel.drawn_at(0.0)) {
             if !glass(part.submodel) {
                 continue;
@@ -66,12 +66,14 @@ impl GlassOfCab {
                 let [Some(a), Some(b), Some(c)] = corners else {
                     continue;
                 };
-                let corners = [a, b, c].map(|vertex| (part.transform.transform_point3(vertex.position), vertex.uv));
+                let corners =
+                    [a, b, c].map(|vertex| (part.transform.transform_point3(vertex.position), vertex.uv));
                 let middle = corners.iter().map(|(place, _)| *place).sum::<Vec3>() / 3.0;
                 for (pane, sheet) in panes.list().iter().zip(&mut sheets) {
                     let from = middle - pane.centre;
                     let flat = Vec2::new(from.dot(pane.right), from.dot(pane.up));
-                    if from.dot(pane.out).abs() < pane.bent + 0.05 && flat.abs().cmple(pane.half + 0.01).all() {
+                    if from.dot(pane.out).abs() < pane.bent + 0.05 && flat.abs().cmple(pane.half + 0.01).all()
+                    {
                         sheet.push(corners.map(|(place, uv)| {
                             let from = place - pane.centre;
                             let flat = Vec2::new(from.dot(pane.right), from.dot(pane.up));
@@ -93,7 +95,10 @@ impl GlassOfCab {
             if area.abs() < 1e-9 {
                 return None;
             }
-            let (u, v) = ((place - a).perp_dot(c - a) / area, (b - a).perp_dot(place - a) / area);
+            let (u, v) = (
+                (place - a).perp_dot(c - a) / area,
+                (b - a).perp_dot(place - a) / area,
+            );
             let within = u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001;
             within.then(|| {
                 let out = oa + (ob - oa) * u + (oc - oa) * v;
@@ -114,7 +119,9 @@ fn field_at(image: &Image, uv: Vec2) -> [f32; BLADES] {
     );
     let first = (row as usize * image.width as usize + column as usize) * 4;
     let texel = image.rgba.get(first..first + 4);
-    texel.map_or([0.0; BLADES], |texel| std::array::from_fn(|channel| f32::from(texel[channel]) / 255.0))
+    texel.map_or([0.0; BLADES], |texel| {
+        std::array::from_fn(|channel| f32::from(texel[channel]) / 255.0)
+    })
 }
 
 /// The marks of the insects on all panes as one model.
@@ -150,7 +157,14 @@ pub fn marks_of(
             let flat = (centre * 2.0 - 1.0) * pane.half;
             let place = pane.centre + pane.right * flat.x + pane.up * flat.y + pane.out * (BEFORE + out);
             let half = splat.size * pane.half.x * splat.fresh.sqrt();
-            blot(&splat, place, [pane.right, pane.up, pane.out], half, &mut vertices, &mut indices);
+            blot(
+                &splat,
+                place,
+                [pane.right, pane.up, pane.out],
+                half,
+                &mut vertices,
+                &mut indices,
+            );
         }
     }
     let mut model = PreparedModel::default();
@@ -234,8 +248,16 @@ const HEATED: f32 = 3.0;
 fn cold(temperature: f32, heated: bool, manned: bool) -> (f32, f32, f32) {
     let warmth = if heated { HEATED } else { 0.0 };
     let glass = temperature + warmth;
-    let frost = if heated { 0.0 } else { ((-1.0 - glass) / 7.0).clamp(0.0, 1.0) };
-    let breath = if manned { ((8.0 - glass) / 20.0).clamp(0.0, 0.4) } else { 0.0 };
+    let frost = if heated {
+        0.0
+    } else {
+        ((-1.0 - glass) / 7.0).clamp(0.0, 1.0)
+    };
+    let breath = if manned {
+        ((8.0 - glass) / 20.0).clamp(0.0, 0.4)
+    } else {
+        0.0
+    };
     (warmth, frost, breath)
 }
 
@@ -284,7 +306,13 @@ impl Glass {
             .collect();
         self.insects.wipe(round.scene.time, Some(end), &wipers, channels);
         self.find_blades(round, vehicle);
-        self.wet = Some(wet(vehicle, weather, channels, riding.is_some(), sheltered(vehicle)));
+        self.wet = Some(wet(
+            vehicle,
+            weather,
+            channels,
+            riding.is_some(),
+            sheltered(vehicle),
+        ));
         self.since += round.dt;
         let met = self.insects.met()[end];
         let changed = (met - self.made_of).abs() > (self.made_of * 0.02).max(1.0) || met < self.made_of;
@@ -433,9 +461,20 @@ mod tests {
         splats(&insects, End::Front, &pane, 50, &mut found);
         assert!(!found.is_empty());
         let (mut vertices, mut indices) = (Vec::new(), Vec::new());
-        blot(&found[0], Vec3::Z, [Vec3::X, Vec3::Y, Vec3::Z], 0.01, &mut vertices, &mut indices);
+        blot(
+            &found[0],
+            Vec3::Z,
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            0.01,
+            &mut vertices,
+            &mut indices,
+        );
         assert_eq!((vertices.len(), indices.len()), (8, 42));
-        assert!(vertices.iter().all(|vertex| vertex.position.distance(Vec3::Z) < 0.02));
+        assert!(
+            vertices
+                .iter()
+                .all(|vertex| vertex.position.distance(Vec3::Z) < 0.02)
+        );
     }
 
     #[test]

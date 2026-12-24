@@ -30,8 +30,8 @@ use rsz_render::{
     Gpu, MaterialId, ModelId, PreparedModel, PreparedTexture, Renderer, SectionId, TextureId, Wanted,
 };
 use rsz_scenery::Lines as SceneryLines;
-use rsz_track::Network;
 use rsz_texture::Image;
+use rsz_track::Network;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
@@ -505,45 +505,48 @@ impl Stage {
                 let (kind, path) = (Arc::clone(kind), Arc::clone(path));
                 let is_body = matches!(source, Source::Body(..));
                 self.jobs.give(rank, move || {
-                let files = &content.files;
-                let moves = |name: &str| kind.moves(name);
-                let known = content.shelf.get(&path).map(Ok);
-                let loaded = known.unwrap_or_else(|| {
-                    let purpose = Purpose::Vehicle(&moves);
-                    load(
-                        files,
-                        &content.materials,
-                        &path,
-                        &kind.folder,
-                        purpose,
-                        &content.diagnostics,
-                    )
-                });
-                Some(match loaded {
-                    Ok(loaded) => {
-                        content.shelf.put(&path, &loaded);
-                        let known = Known::of_vehicle(&loaded.model, &kind);
-                        let is_cab = is_cab(&kind, &path);
-                        let source = if is_body {
-                            Source::Body(Arc::clone(&kind), Arc::clone(&path))
-                        } else {
-                            Source::Vehicle(Arc::clone(&kind), Arc::clone(&path))
-                        };
-                        let loaded = if is_body {
-                            let skin = kind.skin.as_deref().map(|skin| content.materials.skins(&kind.folder, skin));
-                            dress_glass(loaded, skin.as_ref())
-                        } else if is_cab {
-                            dress_glass(loaded, None)
-                        } else {
-                            loaded
-                        };
-                        Answer::Read(id, loaded, source, known)
-                    }
-                    Err(error) => {
-                        tracing::warn!("{error}");
-                        Answer::NoModel(id)
-                    }
-                })
+                    let files = &content.files;
+                    let moves = |name: &str| kind.moves(name);
+                    let known = content.shelf.get(&path).map(Ok);
+                    let loaded = known.unwrap_or_else(|| {
+                        let purpose = Purpose::Vehicle(&moves);
+                        load(
+                            files,
+                            &content.materials,
+                            &path,
+                            &kind.folder,
+                            purpose,
+                            &content.diagnostics,
+                        )
+                    });
+                    Some(match loaded {
+                        Ok(loaded) => {
+                            content.shelf.put(&path, &loaded);
+                            let known = Known::of_vehicle(&loaded.model, &kind);
+                            let is_cab = is_cab(&kind, &path);
+                            let source = if is_body {
+                                Source::Body(Arc::clone(&kind), Arc::clone(&path))
+                            } else {
+                                Source::Vehicle(Arc::clone(&kind), Arc::clone(&path))
+                            };
+                            let loaded = if is_body {
+                                let skin = kind
+                                    .skin
+                                    .as_deref()
+                                    .map(|skin| content.materials.skins(&kind.folder, skin));
+                                dress_glass(loaded, skin.as_ref())
+                            } else if is_cab {
+                                dress_glass(loaded, None)
+                            } else {
+                                loaded
+                            };
+                            Answer::Read(id, loaded, source, known)
+                        }
+                        Err(error) => {
+                            tracing::warn!("{error}");
+                            Answer::NoModel(id)
+                        }
+                    })
                 });
             }
             // thrown out of the memory of the card and seen again: the whole square is made anew
@@ -702,7 +705,12 @@ impl Stage {
     }
 
     /// Looks for the panes of the glass of a cab, on another thread.
-    fn find_glass(&mut self, id: ModelId, loaded: &LoadedModel, named: &rsz_render::material::ModelMaterials) {
+    fn find_glass(
+        &mut self,
+        id: ModelId,
+        loaded: &LoadedModel,
+        named: &rsz_render::material::ModelMaterials,
+    ) {
         let fields: HashMap<String, TextureId> = named
             .named
             .iter()
@@ -811,7 +819,10 @@ fn is_cab(kind: &VehicleKind, path: &str) -> bool {
 /// The lamps of old models light the ground under them.
 fn with_lamps(mut loaded: LoadedModel) -> LoadedModel {
     let lit = |submodel: &rsz_model::Submodel| {
-        matches!(submodel.kind, rsz_model::Kind::Light(_) | rsz_model::Kind::Stars(_))
+        matches!(
+            submodel.kind,
+            rsz_model::Kind::Light(_) | rsz_model::Kind::Stars(_)
+        )
     };
     if !loaded.model.iter().any(|(_, submodel)| lit(submodel)) {
         return loaded;

@@ -80,7 +80,10 @@ impl Shelters {
             let Some(path) = place.path.as_deref().filter(|path| is_roof(path)) else {
                 continue;
             };
-            let info = round.objects.model(path).and_then(|model| round.infos.get(&model));
+            let info = round
+                .objects
+                .model(path)
+                .and_then(|model| round.infos.get(&model));
             let Some(bounds) = info.and_then(|info| info.bounds) else {
                 continue;
             };

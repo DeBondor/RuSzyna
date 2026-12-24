@@ -142,8 +142,11 @@ impl Ground {
         } else {
             self.tracks.clear();
         }
-        let lies = weather.air.snow.depth > 0.0 || self.standing.unwrap_or(0.0) > 0.0 || weather.air.ice > 0.0;
-        let far = self.around.is_none_or(|around| around.distance(round.eye) > MOVED);
+        let lies =
+            weather.air.snow.depth > 0.0 || self.standing.unwrap_or(0.0) > 0.0 || weather.air.ice > 0.0;
+        let far = self
+            .around
+            .is_none_or(|around| around.distance(round.eye) > MOVED);
         if lies && far {
             self.around = Some(round.eye);
         }
@@ -178,7 +181,10 @@ impl Ground {
         if let Some(player) = player {
             self.step(Who::Player, player.feet, eye);
         }
-        let people = scene.people.iter().filter(|person| person.state.frame == Frame::World);
+        let people = scene
+            .people
+            .iter()
+            .filter(|person| person.state.frame == Frame::World);
         for person in people {
             self.step(Who::Person(person.id), person.state.position, eye);
         }
@@ -187,10 +193,21 @@ impl Ground {
             if !is_on_road(vehicle) || pose.position.distance(eye) > MARKS {
                 continue;
             }
-            let (across, along) = (vehicle.kind.cross().0 * 0.5 - 0.25, vehicle.kind.axle_distance() * 0.5);
-            let corners = [(across, along), (-across, along), (across, -along), (-across, -along)];
+            let (across, along) = (
+                vehicle.kind.cross().0 * 0.5 - 0.25,
+                vehicle.kind.axle_distance() * 0.5,
+            );
+            let corners = [
+                (across, along),
+                (-across, along),
+                (across, -along),
+                (-across, -along),
+            ];
             for (number, (x, z)) in (0..).zip(corners) {
-                self.roll(Who::Wheel(vehicle.id, number), pose.to_parent(DVec3::new(x, 0.0, z)));
+                self.roll(
+                    Who::Wheel(vehicle.id, number),
+                    pose.to_parent(DVec3::new(x, 0.0, z)),
+                );
             }
         }
         self.tracks.retain(|_, track| track.seen);

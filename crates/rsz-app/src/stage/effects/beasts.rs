@@ -4,8 +4,8 @@
 
 use std::collections::HashMap;
 
-use rsz_core::glam::{DVec3, Vec2, Vec3, Vec4};
 use rsz_core::Frame;
+use rsz_core::glam::{DVec3, Vec2, Vec3, Vec4};
 use rsz_render::frame::Instance as Drawn;
 use rsz_render::material::{Features, MaterialDesc, Role};
 use rsz_render::mesh::MeshVertex;
@@ -328,8 +328,17 @@ pub fn model_of(pose: Pose, colours: MaterialId) -> PreparedModel {
     shape(pose.0, stance_of(pose), &mut mesh);
     let mut vertices = Vec::with_capacity(mesh.indices.len());
     for corners in mesh.indices.as_chunks::<3>().0 {
-        let corners = corners.map(|corner| mesh.vertices.get(usize::from(corner)).copied().unwrap_or_default());
-        let mean = corners.iter().map(|corner| Vec3::from(corner.color)).sum::<Vec3>() / 3.0;
+        let corners = corners.map(|corner| {
+            mesh.vertices
+                .get(usize::from(corner))
+                .copied()
+                .unwrap_or_default()
+        });
+        let mean = corners
+            .iter()
+            .map(|corner| Vec3::from(corner.color))
+            .sum::<Vec3>()
+            / 3.0;
         let uv = place_of(mean);
         vertices.extend(corners.map(|corner| MeshVertex {
             position: corner.position.into(),
@@ -363,7 +372,6 @@ fn all_colours() -> Vec<u8> {
     }
     texels
 }
-
 
 #[cfg(test)]
 mod tests {

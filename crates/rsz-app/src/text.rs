@@ -430,6 +430,110 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "The world stopped because of an error in the program.",
         "Świat się zatrzymał z powodu błędu w programie.",
     ),
+    // the picture, beside the settings of the launcher
+    ("lens", "Lens and upscaling", "Obiektyw i skalowanie"),
+    ("lens.upscaler", "Upscaler", "Skalowanie obrazu"),
+    (
+        "lens.upscaler.help",
+        "Draws the scene smaller and puts the last pictures together. FSR works on every card, DLSS on GeForce RTX cards only.",
+        "Rysuje scenę w mniejszym rozmiarze i składa ją z ostatnich klatek. FSR działa na każdej karcie, DLSS tylko na kartach GeForce RTX.",
+    ),
+    ("lens.upscaler.off", "Off", "Wyłączone"),
+    ("lens.upscaler.blend", "RuSzyna's own", "Własne RuSzyny"),
+    ("lens.upscaler.fsr", "FSR", "FSR"),
+    ("lens.upscaler.dlss", "DLSS", "DLSS"),
+    ("lens.sharpness", "Sharpness", "Ostrość"),
+    (
+        "lens.sharpness.help",
+        "How much edges are set off after the upscaler.",
+        "Jak mocno wyostrzane są krawędzie po skalowaniu.",
+    ),
+    ("lens.hold", "Frame rate to hold", "Utrzymywana liczba klatek"),
+    (
+        "lens.hold.help",
+        "The scene is drawn smaller when the card can't keep up with so many frames a second. 0 leaves the size alone.",
+        "Scena jest rysowana w mniejszym rozmiarze, gdy karta nie nadąża z tyloma klatkami na sekundę. 0 zostawia rozmiar bez zmian.",
+    ),
+    (
+        "lens.least_scale",
+        "Smallest size of the scene",
+        "Najmniejszy rozmiar sceny",
+    ),
+    (
+        "lens.least_scale.help",
+        "The scene doesn't get smaller than this share of the screen to hold the frame rate.",
+        "Poniżej tej części ekranu scena nie jest zmniejszana dla utrzymania liczby klatek.",
+    ),
+    ("lens.motion_blur", "Motion blur", "Rozmycie ruchu"),
+    (
+        "lens.motion_blur.help",
+        "What goes by fast is smeared, as in a film.",
+        "To, co szybko przemyka, jest rozmyte jak w filmie.",
+    ),
+    ("lens.fringes", "Coloured fringes", "Kolorowe obwódki"),
+    (
+        "lens.fringes.help",
+        "The colours part a little near the corners, as in a cheap lens.",
+        "Kolory rozchodzą się lekko przy rogach, jak w tanim obiektywie.",
+    ),
+    ("lens.white", "White balance", "Balans bieli"),
+    (
+        "lens.white.help",
+        "Warm is how MaSzyna shows it.",
+        "Ciepły jest taki jak w MaSzynie.",
+    ),
+    ("lens.white.neutral", "Neutral", "Neutralny"),
+    ("lens.white.warm", "Warm", "Ciepły"),
+    ("lens.occlusion", "Shade in corners", "Cień w zakamarkach"),
+    (
+        "lens.occlusion.help",
+        "Less light in corners and under things.",
+        "Mniej światła w kątach i pod przedmiotami.",
+    ),
+    ("lens.mirrors", "Reflections of the scene", "Odbicia sceny"),
+    (
+        "lens.mirrors.help",
+        "Wet ground, water and paint mirror what is around, not only the sky.",
+        "Mokra ziemia, woda i lakier odbijają otoczenie, nie tylko niebo.",
+    ),
+    (
+        "lens.dark_places",
+        "Dark tunnels and halls",
+        "Ciemne tunele i hale",
+    ),
+    (
+        "lens.dark_places.help",
+        "Tunnels, bridges and roofs keep the light of the sky out.",
+        "Tunele, mosty i dachy zatrzymują światło nieba.",
+    ),
+    ("lens.cab_light", "Light in the cab", "Światło w kabinie"),
+    (
+        "lens.cab_light.help",
+        "Lamps and the sun light the cab from wall to wall.",
+        "Lampy i słońce rozświetlają kabinę światłem odbitym od ścian.",
+    ),
+    ("lens.glare_fade", "Glare which fades", "Łagodny blask lamp"),
+    (
+        "lens.glare_fade.help",
+        "The glare of a lamp goes out softly when something hides the lamp.",
+        "Blask lampy gaśnie łagodnie, gdy coś ją zasłania.",
+    ),
+    ("lens.clouds_in_depth", "Clouds in depth", "Przestrzenne chmury"),
+    (
+        "lens.clouds_in_depth.help",
+        "Clouds have a height and a depth instead of being flat.",
+        "Chmury mają wysokość i głębię zamiast być płaskie.",
+    ),
+    (
+        "lens.hide_covered",
+        "Leave out hidden things",
+        "Pomijanie zasłoniętych rzeczy",
+    ),
+    (
+        "lens.hide_covered.help",
+        "Saves the graphics card work in towns. Switch it off when the processor is what slows the game.",
+        "Oszczędza pracę karty w miastach. Wyłącz, gdy grę spowalnia procesor.",
+    ),
 ];
 
 #[cfg(test)]
