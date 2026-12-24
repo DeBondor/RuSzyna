@@ -514,7 +514,10 @@ impl Desks {
                 }
                 None => {
                     // its definition has changed since: a desk as one finds it, with the hands off it
-                    tracing::warn!(vehicle = vehicle.0, "the desk has other controls than when it was saved");
+                    tracing::warn!(
+                        vehicle = vehicle.0,
+                        "the desk has other controls than when it was saved"
+                    );
                     let before = rail.vehicles.fleet().snapshot();
                     let settings = self.settings;
                     let fleet = rail.vehicles.fleet_mut();

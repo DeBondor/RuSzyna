@@ -24,7 +24,10 @@ fn main() {
     let mut arguments = std::env::args().skip(1);
     let scenery = arguments.next().expect("the name of a scenery");
     let told: BTreeMap<String, String> = arguments
-        .filter_map(|word| word.split_once('=').map(|(key, value)| (key.into(), value.into())))
+        .filter_map(|word| {
+            word.split_once('=')
+                .map(|(key, value)| (key.into(), value.into()))
+        })
         .collect();
     let number = |key: &str| told.get(key).and_then(|value| value.parse::<f64>().ok());
     let seconds = number("seconds").unwrap_or(600.0);
@@ -94,7 +97,10 @@ fn main() {
             let _ = writeln!(log, "{now:.1} {line}");
         }
         if frame.is_multiple_of(3000) || frame == frames {
-            println!("{now:>7.0} s: {:.3} ms a frame", part * 1000.0 / ((frame - 1) % 3000 + 1) as f64);
+            println!(
+                "{now:>7.0} s: {:.3} ms a frame",
+                part * 1000.0 / ((frame - 1) % 3000 + 1) as f64
+            );
             part = 0.0;
         }
     }
@@ -106,8 +112,18 @@ fn main() {
     );
     // on a computer with other work the mean says how much of that there was: the quicker frames are those nobody disturbed
     frame_times.sort_by(f64::total_cmp);
-    let share = |part: usize| frame_times.get(frame_times.len() * part / 100).copied().unwrap_or_default() * 1000.0;
-    println!("{scenery}: a tenth of the frames under {:.3} ms, half of them under {:.3} ms", share(10), share(50));
+    let share = |part: usize| {
+        frame_times
+            .get(frame_times.len() * part / 100)
+            .copied()
+            .unwrap_or_default()
+            * 1000.0
+    };
+    println!(
+        "{scenery}: a tenth of the frames under {:.3} ms, half of them under {:.3} ms",
+        share(10),
+        share(50)
+    );
     for driver in simulation.drivers().iter() {
         if let Some(vehicle) = simulation.vehicles().vehicle(driver.vehicle) {
             let place = vehicle.state.frame.position;

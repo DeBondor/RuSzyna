@@ -376,6 +376,21 @@ fn fail_case(
     }
 }
 
+impl CaseRunResult {
+    /// The case failed, but only for lines which our log never has: what the vehicles did is as it was to be.
+    pub fn fails_by_words_only(&self) -> bool {
+        let mut failed = self
+            .report
+            .findings
+            .iter()
+            .filter(|finding| !finding.passed)
+            .peekable();
+        self.report.status == Status::Fail
+            && failed.peek().is_some()
+            && failed.all(|finding| UNTOLD.iter().any(|words| finding.detail.contains(words)))
+    }
+}
+
 /// The checks of a case that a line is missing which our log never has.
 fn empty_checks(case: &Case) -> Vec<String> {
     let lacking = case.checks.iter().filter_map(|check| match check {
@@ -571,6 +586,27 @@ pub fn run_cases(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_case_can_fail_for_the_words_of_the_log_alone() {
+        let finding = |check, detail: &str| Finding {
+            check,
+            passed: false,
+            detail: detail.to_owned(),
+        };
+        let mut result = run_guarded("told", || panic!("nothing"));
+        assert!(!result.fails_by_words_only());
+        result.report.findings = vec![finding(
+            "log_contains",
+            "no log line matches /road collisions: the/",
+        )];
+        assert!(result.fails_by_words_only());
+        result
+            .report
+            .findings
+            .push(finding("starts", "top speed 0.0 km/h, wanted 10"));
+        assert!(!result.fails_by_words_only());
+    }
 
     #[test]
     fn a_case_which_panics_fails_and_does_not_take_the_others_along() {

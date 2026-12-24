@@ -7,11 +7,11 @@ use std::sync::Arc;
 use rsz_core::glam::{DVec2, DVec3};
 use rsz_core::{End, VehicleId};
 use rsz_vehicle_def::fiz::Couplings;
-use serde::{Deserialize, Serialize};
 use rsz_wildlife::{
-    Around, Change, Falling, Ground, Herds, Instance, Keeper, KeeperState, Land, Season, Settings, Sky as Heaven,
-    Snapshot, TrackWay, is_platform_model, is_water_material, platform_is_near,
+    Around, Change, Falling, Ground, Herds, Instance, Keeper, KeeperState, Land, Season, Settings,
+    Sky as Heaven, Snapshot, TrackWay, is_platform_model, is_water_material, platform_is_near,
 };
+use serde::{Deserialize, Serialize};
 
 use super::desks::Desks;
 use super::railway::Railway;

@@ -159,11 +159,17 @@ mod tests {
         let content = Content::load(files, &wish, &Watch::new()).expect("it can be read");
         let mut simulation = Simulation::new(&content, Rules::default());
         let me = simulation.enter_alone("Driver", DVec3::ZERO, 0.0);
-        let vehicles = simulation.vehicles().vehicles();
-        let mut engines = vehicles.filter(|vehicle| vehicle.name().eq_ignore_ascii_case("TEK4-007"));
-        let engine = engines.next().expect("the engine is there").id();
+        let engine = simulation
+            .vehicles()
+            .vehicles()
+            .find(|vehicle| vehicle.name().eq_ignore_ascii_case("TEK4-007"))
+            .map(|vehicle| vehicle.id())
+            .expect("the engine is there");
         assert!(simulation.seat_person(walker_of(me), engine, 1));
-        let take = Action::TakeCab { vehicle: engine, cab: 1 };
+        let take = Action::TakeCab {
+            vehicle: engine,
+            cab: 1,
+        };
         simulation.act(me, &take).expect("the cab is free");
         (simulation, engine)
     }
@@ -179,14 +185,18 @@ mod tests {
         let (driver, mate) = (PlayerId(0), PlayerId(3));
         let horn = |phase| Action::cab(Command::HornLowActivate, phase);
         // the seats of the session come two frames after what the mate does
-        simulation.work_desk(mate, &horn(Phase::Press)).expect("it is kept");
+        simulation
+            .work_desk(mate, &horn(Phase::Press))
+            .expect("it is kept");
         simulation.step();
         simulation.step();
         assert!(!blows(&simulation, engine));
         simulation.set_crew(engine, vec![driver, mate]);
         simulation.step();
         assert!(blows(&simulation, engine), "the key is held");
-        simulation.work_desk(mate, &horn(Phase::Release)).expect("they sit there");
+        simulation
+            .work_desk(mate, &horn(Phase::Release))
+            .expect("they sit there");
         simulation.step();
         assert!(!blows(&simulation, engine));
     }

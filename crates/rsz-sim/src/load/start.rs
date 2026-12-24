@@ -163,9 +163,14 @@ mod tests {
     fn entries(text: &str) -> Vec<Entry> {
         let mut files = MemoryFiles::default();
         files.insert("scenery/test.scn", text);
-        Scenery::read(&files, "test.scn", &rsz_scenery::Options::default(), &Diagnostics::default())
-            .expect("it can be read")
-            .entries
+        Scenery::read(
+            &files,
+            "test.scn",
+            &rsz_scenery::Options::default(),
+            &Diagnostics::default(),
+        )
+        .expect("it can be read")
+        .entries
     }
 
     fn start(text: &str, asked: &Asked<'_>) -> Start {
@@ -183,22 +188,38 @@ mod tests {
         assert_eq!(weather.temperature, -7.0);
         assert_eq!(weather.seconds, 37_200.0);
         let asked = Asked {
-            date: Some(Date { year: 2026, month: 5, day: 3 }),
+            date: Some(Date {
+                year: 2026,
+                month: 5,
+                day: 3,
+            }),
             temperature: Some(21.0),
             ..Asked::default()
         };
         let weather = start(&text, &asked).weather;
-        assert_eq!((weather.date.month, weather.temperature), (5, 21.0), "the player comes first");
+        assert_eq!(
+            (weather.date.month, weather.temperature),
+            (5, 21.0),
+            "the player comes first"
+        );
         assert_eq!(start(TEN, &Asked::default()).weather.date.month, USUAL_DAY.0);
     }
 
     #[test]
     fn a_scenery_may_play_today_and_now() {
         let now = Asked {
-            now: Some((Date { year: 2026, month: 12, day: 24 }, 72_345.0)),
+            now: Some((
+                Date {
+                    year: 2026,
+                    month: 12,
+                    day: 24,
+                },
+                72_345.0,
+            )),
             ..Asked::default()
         };
-        let text = format!("config movelight 0 scenario.time.current yes scenario.time.override 5 endconfig {TEN}");
+        let text =
+            format!("config movelight 0 scenario.time.current yes scenario.time.override 5 endconfig {TEN}");
         let begun = start(&text, &now);
         assert_eq!((begun.weather.date.month, begun.weather.date.day), (12, 24));
         assert_eq!(begun.weather.seconds, 72_300.0);
@@ -211,10 +232,20 @@ mod tests {
     fn another_hour_moves_the_timetables_along() {
         for (config, asked, hour, later) in [
             ("scenario.time.override 12", None, 12.0, 100.0),
-            ("scenario.time.override 6:30 scenario.time.offset 3", None, 6.5, -230.0),
+            (
+                "scenario.time.override 6:30 scenario.time.offset 3",
+                None,
+                6.5,
+                -230.0,
+            ),
             ("scenario.time.offset -2", None, 8.0 + 20.0 / 60.0, -120.0),
             ("scenario.time.offset 15", None, 1.0 + 20.0 / 60.0, 900.0),
-            ("scenario.time.override 12", Some((10, 20)), 10.0 + 20.0 / 60.0, 0.0),
+            (
+                "scenario.time.override 12",
+                Some((10, 20)),
+                10.0 + 20.0 / 60.0,
+                0.0,
+            ),
             ("friction 1", Some((23, 0)), 23.0, 760.0),
         ] {
             let asked = Asked {
@@ -223,13 +254,17 @@ mod tests {
             };
             let begun = start(&format!("config {config} endconfig {TEN}"), &asked);
             assert!((begun.weather.seconds / 3600.0 - hour).abs() < 1e-6, "{config}");
-            assert!((f64::from(begun.hours_later) * 60.0 - later).abs() < 1e-3, "{config}");
+            assert!(
+                (f64::from(begun.hours_later) * 60.0 - later).abs() < 1e-3,
+                "{config}"
+            );
         }
     }
 
     #[test]
     fn a_scenery_can_do_without_scripts_of_screens() {
-        let text = "config python.enabled no python.enabled no wasm.enabled no friction 0.4 pause yes endconfig ";
+        let text =
+            "config python.enabled no python.enabled no wasm.enabled no friction 0.4 pause yes endconfig ";
         let settings = Settings::read(&entries(text));
         assert_eq!(settings.without, [Runtime::Python, Runtime::Wasm]);
         assert_eq!((settings.friction, settings.paused), (Some(0.4), true));

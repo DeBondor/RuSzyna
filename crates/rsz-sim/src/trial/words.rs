@@ -19,22 +19,34 @@ use crate::record::off_axis;
 use crate::sim::{FRAME, Simulation};
 
 /// The log says nothing of these, so a check that they don't appear in it says nothing either.
-pub(super) const UNTOLD: [&str; 16] = [
+pub(super) const UNTOLD: [&str; 28] = [
     "tracing through track",
     "detected switch change",
     "counted other axles",
     "thrown under",
     "gave way under",
-    "the bodies overlap",
-    "flank contacts:",
-    "road collisions:",
+    "ran onto switch",
+    "derailed running forked, i",
+    "on a switch run through before",
     "zwr02 from its points",
     "monitor: .*zwr02",
+    "out of use until checked",
+    "buckled \\(event",
+    "overlap of the bodies",
+    "flank contacts:",
+    "road collisions:",
+    "no longer in contact",
+    "under its trusted speed",
     "Catenary:",
-    "sound: loading",
     "no overhead wire",
     "no voltage in the overhead wire",
     "bufferstop: autotest_stub end",
+    "by the models at the ends",
+    "couplings: ",
+    "Uncoupling",
+    "the driver was in charge of",
+    "PutValues",
+    "sound: loading",
     "Bad data:",
 ];
 
@@ -413,10 +425,11 @@ impl Teller {
             *due = (!resting).then_some(time + 1.0);
             lines.push(format!(
                 "derailment: {name} {} {:.1} m from where it left the rails, {:.1} m from the axis of the track, at {speed:.1} km/h, \
-                 roll {:.0} deg{}",
+                 tipped {:.0} deg, roll {:.0} deg{}",
                 if resting { "came to rest" } else { "off the track" },
                 motion.travelled,
                 off_axis(vehicle),
+                motion.tipped().to_degrees(),
                 motion.roll().to_degrees(),
                 if motion.is_lying() { ", lying on its side" } else { "" }
             ));

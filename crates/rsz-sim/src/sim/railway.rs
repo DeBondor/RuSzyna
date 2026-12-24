@@ -204,7 +204,11 @@ impl Railway {
                     DisconnectorState::Open => Switch::Open,
                     DisconnectorState::Earthed => Switch::Earthed,
                 };
-                if !self.supply.as_mut().is_some_and(|supply| supply.switch(&name, switch)) {
+                if !self
+                    .supply
+                    .as_mut()
+                    .is_some_and(|supply| supply.switch(&name, switch))
+                {
                     tracing::warn!("an event switches the disconnector \"{name}\", which isn't there");
                 }
                 self.out.push(Happening::Disconnector { name, state });
@@ -318,7 +322,9 @@ impl Railway {
                 self.manned = manned;
                 tracing::debug!(?decision, "a command of an event about a driver");
                 if let (Some(log), Some(decision)) = (&mut self.log, decision) {
-                    let own = activator.and_then(|id| self.vehicles.vehicle(id)).map(|own| own.name());
+                    let own = activator
+                        .and_then(|id| self.vehicles.vehicle(id))
+                        .map(|own| own.name());
                     let name = request.vehicle.as_deref().or(own).unwrap_or_default();
                     log.push(format!("Crew: [{name}] {}", words::crew(decision)));
                 }
