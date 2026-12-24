@@ -48,7 +48,7 @@ use crate::loader::Loader;
 use crate::shell::args::Args;
 use crate::shell::start;
 use crate::world::runner::{Happened, Order, Runner};
-use crate::world::scene::{Scene, VehicleScene};
+use crate::world::scene::{Scene, Usable, VehicleScene};
 use crate::world::walking::Controls;
 use crate::world::{Act, News};
 
@@ -333,7 +333,7 @@ impl Trial {
                 return Ok(());
             }
             if Instant::now() > until {
-                return Err(format!("only {:.1} km/h: {:?}", panel.speed, panel.advice));
+                return Err(format!("too slow: {panel:?}"));
             }
             if let Some((command, false)) = command {
                 self.key(command, Phase::Press);
@@ -544,7 +544,29 @@ impl Trial {
                     session(self, SessionAct::Role(player, role));
                 }
             }
-            ["sit" | "stand"] => {
+            ["sit"] => {
+                // looks down and round for a seat first
+                let is_near = |trial: &Self| {
+                    let player = trial.scene().player;
+                    player.is_some_and(|player| player.usable == Some(Usable::Seat))
+                };
+                self.controls.turned.y -= 0.8;
+                self.go(0.2);
+                for _ in 0..24 {
+                    if is_near(self) {
+                        break;
+                    }
+                    self.controls.turned.x += 0.27;
+                    self.go(0.1);
+                }
+                if !is_near(self) {
+                    return Err("there is no seat".into());
+                }
+                self.controls.uses += 1;
+                self.go(0.8);
+                self.controls.turned.y += 0.8;
+            }
+            ["stand"] => {
                 self.controls.uses += 1;
                 self.go(0.8);
             }

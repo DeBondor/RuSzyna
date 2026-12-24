@@ -305,6 +305,8 @@ impl HostBridge {
             Action::TakeCab { vehicle, cab } => {
                 self.wanted = Some((*vehicle, *cab));
                 session.take_train(*vehicle);
+                // a train which moves here needs no word from anybody: the player has it before the next frame, as alone
+                self.hear_session(simulation, session);
                 Ok(())
             }
             Action::LeaveCab(_) => {

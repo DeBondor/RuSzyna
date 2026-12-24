@@ -86,6 +86,33 @@ Rules of the line, for whoever changes it or puts another world there (`shell::s
    click finds the control, `rsz-input` makes the commands of it, by a press, a hold or a drag, and they come as `Act::Input`.
 6. `WorldSound::update` gets the `Audio` of the game for every picture.
 
+## Playing together, saving, going on
+
+`session` has it. The running world holds a `Party`: the simulation with whoever shares it. It steps and acts alike whether the player is
+alone, leads (`lead`, over `rsz_sim::net::HostBridge`) or visits (`visit`, over `ClientBridge`).
+
+```
+ruszyna-game --scenery td.scn --host --reach local --players 4 --ask    # others come in; the password is in RUSZYNA_PASSWORD
+ruszyna-game --join ruszyna://... --player Ann                          # on foot, near the host
+ruszyna-game --join ABCD-EFGH-JKLM --vehicle EU07-004 --role shunter    # in a cab nobody drives, asking for a role
+ruszyna-game --continue 2026-12-24-21-04                                # on with a saved drive, alone or with --host
+```
+
+- **Coming in**: the host says what is played, the files are compared (`sessions::{offer, answer}` of rsz-launcher-core), the scenery is loaded,
+  the state of the world comes. Without `--vehicle` a guest stands at the camera of the scenery nearest to the host, or beside the train.
+- **Keys**: F2 the window of the session, Enter to write, V to speak (held), Ctrl+Shift+F9 saves. The pause menu has the session and the saved drives.
+- **Time** belongs to the host. A menu doesn't stop it. While it stands still people walk, always by the clock on the wall.
+- **Accidents**: whoever is struck goes back to where they came in; in a session the host puts them there, once in two seconds at most.
+- **Rules**: `session::rules` makes those of the simulation from the settings of the player. The host's go to everybody.
+- **A lost line** is made again by itself for a minute and the player gets their train and desk back. After that a window says why, with "Join again".
+- **Voices**: `session::voice`. The microphone is opened on a thread of its own while the key is held and only after a question was answered with yes.
+- **A saved drive** is the state of the simulation, what the scenery was read by, where the player was, and the trains the machines of others
+  moved. It is a copy between two frames; packing and writing go on beside the game. The game saves by itself every few minutes of play
+  (`general.autosave_minutes`). In a session only the host can. Going on alone, the trains the others drove go to the computer.
+
+`tests/session.rs` plays real games against each other over 127.0.0.1. `--trial FILE` does the same with separate programs, without a card: the lines
+it takes are at the top of `src/session/trial.rs`.
+
 ## Measured
 
 `--headless-frames 60` where the player begins, 1280x720, quality High, an i7-13700F and a Radeon RX 9070 XT beside other work, the files
@@ -112,10 +139,11 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
   the scenery make no sounds yet, and nobody speaks. The blades of switches are drawn as they lay at the start. The screens in cabs are
   dark, their compartments and cabs aren't lit inside. The animals are left out, since they aren't drawn. Models which are animated
   by a file of their own (`.vmd`) stand still.
-- Saving a drive, the difficulty (it is the usual one), the driving log at the end, coupling by keys other than those of the original.
+- The driving log at the end, coupling by keys other than those of the original.
 - Timetable window with the card of the SKSRJ, task and texts of a scenario, map, list of stations: they show what only the simulation
   has.
-- Playing together: `--host` and `--join` are refused with a word to the player.
+- Playing together was tried on one computer only: neither the internet (codes, hole punching, relays) nor a real local network. A session can't
+  be searched for in the game, only made findable. Trains go through each other nowhere: `HostConfig::collisions: false` needs a word to the physics.
 - Captions come from files spoken through the sound of the world; the game itself says nothing yet.
 - Not drawn: overhead lines by types (`rsz_track::catenary`) and the new shapes of rails and switches (`rsz_track::look`), which were being
   written beside this; the new roads (their lanes are tracks), the wind in the wires. Ground given as heights has under each triangle the

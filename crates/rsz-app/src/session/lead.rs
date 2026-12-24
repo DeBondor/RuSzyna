@@ -98,6 +98,8 @@ pub struct Lead {
     wishes: Vec<(PlayerId, Role)>,
     /// The program drives on for a driver whose connection is lost.
     lost_to_program: bool,
+    /// The host plays. Until then the time stands still, or their train would stand unattended while their game still loads.
+    began: bool,
     announced: Option<Announcement>,
     keep: Option<UserDir>,
     logs: Option<UserDir>,
@@ -150,6 +152,7 @@ impl Lead {
         for event in files::events_of_shunters(simulation, content) {
             session.set_event_right(event, Some(Permission::Switches));
         }
+        session.set_clock(1.0, true, None);
         drop(session);
         tracing::info!("the session is open");
         let mut lead = Self {
@@ -159,6 +162,7 @@ impl Lead {
             requests: Vec::new(),
             wishes: Vec::new(),
             lost_to_program: false,
+            began: false,
             announced: None,
             keep: wish.keep.clone(),
             logs: wish.logs.clone(),
@@ -196,6 +200,9 @@ impl Lead {
     pub(super) fn step(&mut self, simulation: &mut Simulation, happenings: &mut Vec<Happening>) -> u32 {
         let Some(host) = &self.host else { return 0 };
         let mut session = host.lock();
+        if !std::mem::replace(&mut self.began, true) {
+            session.set_clock(1.0, false, None);
+        }
         let done = self.bridge.step_to(simulation, &mut session, beat);
         let now = session.time();
         while let Some(voice) = session.next_voice() {
