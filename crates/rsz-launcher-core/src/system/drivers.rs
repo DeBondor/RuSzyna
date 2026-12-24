@@ -74,14 +74,19 @@ impl TryFrom<String> for Devices {
 
     fn try_from(text: String) -> Result<Self, String> {
         let hex = |text: &str| {
-            let digits = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")).unwrap_or(text);
+            let digits = text
+                .strip_prefix("0x")
+                .or_else(|| text.strip_prefix("0X"))
+                .unwrap_or(text);
             let plain = digits.bytes().all(|digit| digit.is_ascii_hexdigit());
             plain.then(|| u32::from_str_radix(digits, 16).ok()).flatten()
         };
         let (first, last) = text.split_once('-').unwrap_or((&text, &text));
         match (hex(first), hex(last)) {
             (Some(first), Some(last)) if first <= last => Ok(Self(first, last)),
-            _ => Err(format!("device_ids are \"0x1380\" or \"0x1380-0x13ff\", not {text:?}")),
+            _ => Err(format!(
+                "device_ids are \"0x1380\" or \"0x1380-0x13ff\", not {text:?}"
+            )),
         }
     }
 }
@@ -225,17 +230,30 @@ impl DriverList {
         let worst: Vec<(&Card, &Rule)> = (hardware.cards.iter())
             .filter_map(|card| Some((card, *self.about(Asked::of(card)).first()?)))
             .collect();
-        let bad = worst.iter().filter(|(_, rule)| rule.action == Action::WontStart).count();
-        let real = hardware.cards.iter().filter(|card| card.kind != super::CardKind::Software);
+        let bad = worst
+            .iter()
+            .filter(|(_, rule)| rule.action == Action::WontStart)
+            .count();
+        let real = hardware
+            .cards
+            .iter()
+            .filter(|card| card.kind != super::CardKind::Software);
         let hopeless = bad > 0 && bad == real.count();
-        worst.into_iter().map(|(card, rule)| rule.notice(&card.name, hopeless)).collect()
+        worst
+            .into_iter()
+            .map(|(card, rule)| rule.notice(&card.name, hopeless))
+            .collect()
     }
 
     /// The same as lines for a log, in English, with every rule which fits.
     pub fn lines(&self, name: &str, asked: Asked<'_>) -> Vec<String> {
         let line = |rule: &Rule| {
             let driver = asked.driver.map(|driver| driver_version(asked.vendor, driver));
-            let link = rule.link.as_deref().map(|link| format!(" {link}")).unwrap_or_default();
+            let link = rule
+                .link
+                .as_deref()
+                .map(|link| format!(" {link}"))
+                .unwrap_or_default();
             format!(
                 "hardware: driver list {}: {name}, driver {}: rule {} ({}): {}{link}",
                 self.version,
@@ -353,7 +371,7 @@ pub fn driver_version(vendor: u32, version: &str) -> String {
             return None;
         };
         let digits = |part: &&str| !part.is_empty() && part.bytes().all(|digit| digit.is_ascii_digit());
-        if vendor != 0x10de || last.len() > 4 || !parts.iter().all(|part| digits(part)) {
+        if vendor != 0x10de || last.len() > 4 || !parts.iter().all(digits) {
             return None;
         }
         let digits = format!("{third}{last:0>4}");
@@ -372,7 +390,13 @@ pub(crate) fn compare_versions(one: &str, other: &str) -> Ordering {
             (None, None) => return Ordering::Equal,
             (a, b) => (a.unwrap_or_default(), b.unwrap_or_default()),
         };
-        let number = |part: &str| if part.is_empty() { Some(0) } else { part.parse::<u64>().ok() };
+        let number = |part: &str| {
+            if part.is_empty() {
+                Some(0)
+            } else {
+                part.parse::<u64>().ok()
+            }
+        };
         let order = match (number(a), number(b)) {
             (Some(a), Some(b)) => a.cmp(&b),
             _ => a.cmp(b),
@@ -460,11 +484,22 @@ mod tests {
     fn the_rules_which_fit() {
         let list = DriverList::read(LIST).unwrap();
         assert_eq!((list.version, list.rules.len()), (4, 3));
-        let ids = |asked| list.about(asked).iter().map(|rule| rule.id.as_str()).collect::<Vec<_>>();
+        let ids = |asked| {
+            list.about(asked)
+                .iter()
+                .map(|rule| rule.id.as_str())
+                .collect::<Vec<_>>()
+        };
         let none: [&str; 0] = [];
-        assert_eq!(ids(asked(NV, 0x13c2, "576.02", "vulkan", "windows")), ["maxwell-vulkan-old-driver"]);
+        assert_eq!(
+            ids(asked(NV, 0x13c2, "576.02", "vulkan", "windows")),
+            ["maxwell-vulkan-old-driver"]
+        );
         // also as Windows numbers it
-        assert_eq!(ids(asked(NV, 0x13c2, "32.0.15.7602", "vulkan", "windows")), ["maxwell-vulkan-old-driver"]);
+        assert_eq!(
+            ids(asked(NV, 0x13c2, "32.0.15.7602", "vulkan", "windows")),
+            ["maxwell-vulkan-old-driver"]
+        );
         assert_eq!(ids(asked(NV, 0x13c2, "581.57", "vulkan", "windows")), none);
         assert_eq!(ids(asked(NV, 0x13c2, "576.02", "dx12", "windows")), none);
         // a driver nobody knows isn't taken for an old one
@@ -515,7 +550,11 @@ mod tests {
         let list = DriverList::read(OWN).unwrap();
         assert_eq!(list, DriverList::own());
         for rule in &list.rules {
-            assert!(!rule.note.pl.is_empty() && !rule.note.en.is_empty(), "{}", rule.id);
+            assert!(
+                !rule.note.pl.is_empty() && !rule.note.en.is_empty(),
+                "{}",
+                rule.id
+            );
             assert_ne!(rule.fits, Match::default(), "{} fits everything", rule.id);
         }
         let worst = |vendor, device, driver, os| {
@@ -524,17 +563,39 @@ mod tests {
         };
         const INTEL: u32 = 0x8086;
         // HD 3000, HD 4000, and HD 4600 with a driver from before and after DirectX 12 was switched off
-        assert_eq!(worst(INTEL, 0x0116, "9.17.10.4459", "windows"), Some(Action::WontStart));
-        assert_eq!(worst(INTEL, 0x0162, "10.18.10.5161", "windows"), Some(Action::WontStart));
-        assert_eq!(worst(INTEL, 0x0412, "20.19.15.5171", "windows"), Some(Action::WontStart));
+        assert_eq!(
+            worst(INTEL, 0x0116, "9.17.10.4459", "windows"),
+            Some(Action::WontStart)
+        );
+        assert_eq!(
+            worst(INTEL, 0x0162, "10.18.10.5161", "windows"),
+            Some(Action::WontStart)
+        );
+        assert_eq!(
+            worst(INTEL, 0x0412, "20.19.15.5171", "windows"),
+            Some(Action::WontStart)
+        );
         assert_eq!(worst(INTEL, 0x0412, "20.19.15.4835", "windows"), None);
         // Mesa has Vulkan for them
         assert_eq!(worst(INTEL, 0x0162, "", "linux"), None);
-        assert_eq!(worst(0x1002, 0x68b8, "15.301.1901.0", "windows"), Some(Action::WontStart));
+        assert_eq!(
+            worst(0x1002, 0x68b8, "15.301.1901.0", "windows"),
+            Some(Action::WontStart)
+        );
         assert_eq!(worst(NV, 0x1004, "474.89", "windows"), Some(Action::Unsupported));
         // UHD 630, Radeon HD 7850 and RX 6600, GTX 970, RTX 3060
-        for (vendor, device) in [(INTEL, 0x3e92), (0x1002, 0x6819), (0x1002, 0x73ff), (NV, 0x13c2), (NV, 0x2503)] {
-            assert_eq!(worst(vendor, device, "31.0.15.3623", "windows"), None, "{device:x}");
+        for (vendor, device) in [
+            (INTEL, 0x3e92),
+            (0x1002, 0x6819),
+            (0x1002, 0x73ff),
+            (NV, 0x13c2),
+            (NV, 0x2503),
+        ] {
+            assert_eq!(
+                worst(vendor, device, "31.0.15.3623", "windows"),
+                None,
+                "{device:x}"
+            );
         }
     }
 
@@ -570,11 +631,15 @@ mod tests {
         assert_eq!(DriverList::newest(&dir), (DriverList::own(), None));
         dir.write(FILE, LIST.as_bytes()).unwrap();
         assert_eq!(DriverList::newest(&dir).0.version, 4);
-        dir.write(FILE, br#"{"schema":"ruszyna.drivers/1","version":1,"rules":[]}"#).unwrap();
+        dir.write(FILE, br#"{"schema":"ruszyna.drivers/1","version":1,"rules":[]}"#)
+            .unwrap();
         assert_eq!(DriverList::newest(&dir).0, DriverList::own());
         dir.write(FILE, b"{").unwrap();
         let (list, notice) = DriverList::newest(&dir);
-        assert_eq!((list, notice.unwrap().message.key.as_str()), (DriverList::own(), "error.bad_file"));
+        assert_eq!(
+            (list, notice.unwrap().message.key.as_str()),
+            (DriverList::own(), "error.bad_file")
+        );
     }
 
     proptest::proptest! {

@@ -32,11 +32,18 @@ pub struct LogFile {
 }
 
 impl LogFile {
-    /// Begins a log in the folder of logs. The computer stands at its head, and what the list of bad drivers says of its cards.
+    /// Begins a log in the folder of logs. The computer is described in it, and what the list of bad drivers says of its cards.
     pub fn begin(logs: &UserDir) -> Result<Self> {
-        let mut log = Self::empty(logs)?;
-        // a log without it is still a log
-        let _ = log.write_all(about_the_computer().as_bytes());
+        let log = Self::empty(logs)?;
+        // the system takes some tenths of a second to tell, which the start of the game needn't wait for. All goes to the end of the file
+        // in whole blocks, whoever writes; a log without it is still a log
+        let logs = logs.clone();
+        std::thread::spawn(move || {
+            let text = about_the_computer();
+            logs.append(LOG)
+                .ok()
+                .map(|mut file| file.write_all(text.as_bytes()))
+        });
         Ok(log)
     }
 
@@ -66,7 +73,10 @@ impl LogFile {
 fn about_the_computer() -> String {
     let hardware = Hardware::of_this_computer();
     let list = DriverList::own();
-    let of_cards = hardware.cards.iter().flat_map(|card| list.lines(&card.name, Asked::of(card)));
+    let of_cards = hardware
+        .cards
+        .iter()
+        .flat_map(|card| list.lines(&card.name, Asked::of(card)));
     let lines = hardware.lines().into_iter().chain(of_cards);
     lines.map(|line| line + "\n").collect()
 }
@@ -208,11 +218,24 @@ mod tests {
     }
 
     #[test]
-    fn the_computer_stands_at_the_head() {
+    fn the_computer_is_in_it() {
         let folder = tempfile::tempdir().unwrap();
         let logs = UserDir::open(&folder.path().join("logs"), &[]).unwrap();
-        drop(LogFile::begin(&logs).unwrap());
-        let text = std::fs::read_to_string(logs.disk_path(LOG).unwrap()).unwrap();
-        assert!(text.starts_with("hardware: system: ") && text.contains("\nhardware: cpu: "), "{text}");
+        let mut log = LogFile::begin(&logs).unwrap();
+        writeln!(log, "INFO begun").unwrap();
+        let read = || std::fs::read_to_string(logs.disk_path(LOG).unwrap()).unwrap();
+        let since = std::time::Instant::now();
+        while !read().contains("hardware: cpu: ") {
+            assert!(since.elapsed().as_secs() < 60, "{}", read());
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // no line broke into another
+        let lines = read();
+        assert!(
+            lines
+                .lines()
+                .all(|line| line.starts_with("hardware: ") || line == "INFO begun"),
+            "{lines}"
+        );
     }
 }

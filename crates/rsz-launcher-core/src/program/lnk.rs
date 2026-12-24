@@ -33,7 +33,8 @@ fn item(content: &[u8]) -> Vec<u8> {
 /// The way from "This PC" to the target, as the shell counts it. The names are in UTF-16.
 fn id_list(target: &str) -> Vec<u8> {
     const COMPUTER: [u8; 18] = [
-        0x1f, 0x50, 0xe0, 0x4f, 0xd0, 0x20, 0xea, 0x3a, 0x69, 0x10, 0xa2, 0xd8, 0x08, 0x00, 0x2b, 0x30, 0x30, 0x9d,
+        0x1f, 0x50, 0xe0, 0x4f, 0xd0, 0x20, 0xea, 0x3a, 0x69, 0x10, 0xa2, 0xd8, 0x08, 0x00, 0x2b, 0x30, 0x30,
+        0x9d,
     ];
     let mut list = item(&COMPUTER);
     let mut parts = target.split('\\').peekable();
@@ -45,7 +46,11 @@ fn id_list(target: &str) -> Vec<u8> {
     }
     while let Some(part) = parts.next() {
         // 0x35 a folder, 0x36 a file, both with a name in UTF-16
-        let (kind, attributes) = if parts.peek().is_some() { (0x35, 0x10_u16) } else { (0x36, 0x20) };
+        let (kind, attributes) = if parts.peek().is_some() {
+            (0x35, 0x10_u16)
+        } else {
+            (0x36, 0x20)
+        };
         let mut content = vec![kind, 0];
         // no size and no time: the shell looks at the file itself
         content.extend([0; 8]);
@@ -64,9 +69,11 @@ fn link_info(target: &str) -> Vec<u8> {
     // a fixed disk without a number and without a name
     let volume = [0x11_u32, 3, 0, 0x10].map(u32::to_le_bytes).concat();
     let volume = [&volume[..], &[0]].concat();
-    let simple: Vec<u8> = (target.chars().map(|letter| if letter.is_ascii() { letter as u8 } else { b'?' }))
-        .chain([0])
-        .collect();
+    let simple: Vec<u8> = (target
+        .chars()
+        .map(|letter| if letter.is_ascii() { letter as u8 } else { b'?' }))
+    .chain([0])
+    .collect();
     let at = |lengths: &[usize]| HEAD + lengths.iter().sum::<usize>() as u32;
     let path = at(&[volume.len()]);
     let suffix = at(&[volume.len(), simple.len()]) - 1;
@@ -75,7 +82,9 @@ fn link_info(target: &str) -> Vec<u8> {
     // the suffix is the empty text at the end of the path, in both ways of writing
     let wide_suffix = wide_path + unicode.len() as u32 - 2;
     let size = wide_path + unicode.len() as u32;
-    let mut info = [size, HEAD, 1, HEAD, path, 0, suffix, wide_path, wide_suffix].map(u32::to_le_bytes).concat();
+    let mut info = [size, HEAD, 1, HEAD, path, 0, suffix, wide_path, wide_suffix]
+        .map(u32::to_le_bytes)
+        .concat();
     info.extend(volume);
     info.extend(simple);
     info.extend(unicode);
@@ -90,7 +99,10 @@ fn string(text: &str) -> Vec<u8> {
 /// The path once more, for a system which finds nothing by the rest: 260 letters in both ways of writing.
 fn environment(target: &str) -> Vec<u8> {
     let mut block = [0x314_u32, 0xa000_0001].map(u32::to_le_bytes).concat();
-    let mut simple: Vec<u8> = target.chars().map(|letter| if letter.is_ascii() { letter as u8 } else { b'?' }).collect();
+    let mut simple: Vec<u8> = target
+        .chars()
+        .map(|letter| if letter.is_ascii() { letter as u8 } else { b'?' })
+        .collect();
     simple.resize(260, 0);
     let mut unicode: Vec<u8> = wide(target).collect();
     unicode.resize(520, 0);
@@ -137,7 +149,11 @@ impl Shortcut<'_> {
 pub(super) fn target_of(bytes: &[u8]) -> Option<String> {
     let number = |at: usize, size: usize| -> Option<usize> {
         let part = bytes.get(at..at.checked_add(size)?)?;
-        Some(part.iter().rev().fold(0, |sum, byte| sum << 8 | usize::from(*byte)))
+        Some(
+            part.iter()
+                .rev()
+                .fold(0, |sum, byte| sum << 8 | usize::from(*byte)),
+        )
     };
     if number(0, 4)? != 0x4c || number(20, 4)? & 3 != 3 {
         return None;
@@ -148,7 +164,11 @@ pub(super) fn target_of(bytes: &[u8]) -> Option<String> {
     }
     let path = info.checked_add(number(info + 28, 4)?)?;
     let letters = bytes.get(path..)?.as_chunks::<2>().0;
-    let letters: Vec<u16> = letters.iter().map(|pair| u16::from_le_bytes(*pair)).take_while(|letter| *letter != 0).collect();
+    let letters: Vec<u16> = letters
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .take_while(|letter| *letter != 0)
+        .collect();
     String::from_utf16(&letters).ok()
 }
 

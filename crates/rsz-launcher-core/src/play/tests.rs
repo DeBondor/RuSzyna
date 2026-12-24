@@ -355,13 +355,18 @@ fn a_saved_drive_goes_on() {
     let known = setup.library.sceneries[0].file.clone();
     let id = saves.write(header(&known), b"state", None, None).unwrap();
     let args = read(&go_on(&id).unwrap().args);
-    assert_eq!((args.saved.as_deref(), args.scenery, args.overlay), (Some(&*id), Some(known), None));
+    assert_eq!(
+        (args.saved.as_deref(), args.scenery, args.overlay),
+        (Some(&*id), Some(known), None)
+    );
     assert!(args.host && args.time.is_none());
     // a scenario the launcher had changed comes back with the drive
     let overlay = setup._folder.path().join("overlay");
     std::fs::create_dir_all(overlay.join("scenery")).unwrap();
     std::fs::write(overlay.join("scenery/$gone.scn"), "x").unwrap();
-    let id = saves.write(header("$gone.scn"), b"state", None, Some(&overlay)).unwrap();
+    let id = saves
+        .write(header("$gone.scn"), b"state", None, Some(&overlay))
+        .unwrap();
     let args = read(&go_on(&id).unwrap().args);
     assert!(args.overlay.unwrap().join("scenery/$gone.scn").is_file());
     let id = saves.write(header("gone.scn"), b"state", None, None).unwrap();

@@ -61,36 +61,12 @@ pub(super) const TEXTS: super::Table = &[
         "{id}: {name}, {scenery}, {time}, {km} km",
         "{id}: {name}, {scenery}, {time}, {km} km",
     ),
-    (
-        "show.automatic",
-        "saved by itself",
-        "zapis automatyczny",
-    ),
-    (
-        "show.unnamed",
-        "saved by hand",
-        "zapis ręczny",
-    ),
-    (
-        "show.pad",
-        "{name}: {state}",
-        "{name}: {state}",
-    ),
-    (
-        "show.connected",
-        "connected",
-        "podłączony",
-    ),
-    (
-        "show.not_connected",
-        "not connected",
-        "niepodłączony",
-    ),
-    (
-        "show.other_pads",
-        "All other gamepads",
-        "Wszystkie inne pady",
-    ),
+    ("show.automatic", "saved by itself", "zapis automatyczny"),
+    ("show.unnamed", "saved by hand", "zapis ręczny"),
+    ("show.pad", "{name}: {state}", "{name}: {state}"),
+    ("show.connected", "connected", "podłączony"),
+    ("show.not_connected", "not connected", "niepodłączony"),
+    ("show.other_pads", "All other gamepads", "Wszystkie inne pady"),
     (
         "show.desk",
         "Desk: {state}, port {port}, {baud} baud",
@@ -106,16 +82,8 @@ pub(super) const TEXTS: super::Table = &[
         "Motion platform: {state}, {address}:{port}",
         "Platforma ruchowa: {state}, {address}:{port}",
     ),
-    (
-        "show.on",
-        "on",
-        "włączone",
-    ),
-    (
-        "show.off",
-        "off",
-        "wyłączone",
-    ),
+    ("show.on", "on", "włączone"),
+    ("show.off", "off", "wyłączone"),
     (
         "show.program",
         "RuSzyna {version}, {state}: {path}",
@@ -131,11 +99,7 @@ pub(super) const TEXTS: super::Table = &[
         "unpacked, not installed",
         "rozpakowana, niezainstalowana",
     ),
-    (
-        "show.program.installed",
-        "installed",
-        "zainstalowana",
-    ),
+    ("show.program.installed", "installed", "zainstalowana"),
     (
         "show.program.previous",
         "One can go back to {version}.",

@@ -63,7 +63,9 @@ pub(super) fn is_plain(path: &str) -> bool {
         !part.is_empty()
             && !device
             && !part.ends_with(['.', ' '])
-            && !part.chars().any(|letter| letter.is_control() || r#"\:*?"<>|"#.contains(letter))
+            && !part
+                .chars()
+                .any(|letter| letter.is_control() || r#"\:*?"<>|"#.contains(letter))
     };
     path.len() < 400 && path.split('/').all(part)
 }
@@ -76,7 +78,10 @@ impl Package {
         if package.schema != SCHEMA {
             return Err(broken(format!("{} ≠ {SCHEMA}", package.schema)).into());
         }
-        let bytes = package.files.iter().try_fold(0_u64, |sum, file| sum.checked_add(file.bytes));
+        let bytes = package
+            .files
+            .iter()
+            .try_fold(0_u64, |sum, file| sum.checked_add(file.bytes));
         if package.files.len() > MOST_FILES || bytes.is_none_or(|bytes| bytes > MOST_BYTES) {
             return Err(broken("too large".to_owned()).into());
         }
@@ -103,7 +108,9 @@ impl Package {
         }
         let mut text = String::new();
         let file = File::open(&path).map_err(io_failure(&path))?;
-        file.take(MOST_MANIFEST).read_to_string(&mut text).map_err(io_failure(&path))?;
+        file.take(MOST_MANIFEST)
+            .read_to_string(&mut text)
+            .map_err(io_failure(&path))?;
         Self::read(&text).map(Some)
     }
 
@@ -138,13 +145,19 @@ pub(super) fn open(path: &Path) -> Result<(Package, Source)> {
     }
     let file = File::open(path).map_err(io_failure(path))?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| not_one())?;
-    let of_list = |name: &str| name == MANIFEST || (name.ends_with("/package.json") && name.matches('/').count() == 1);
-    let names = archive.file_names().filter_map(|name| name.ok().map(|name| name.into_owned()));
+    let of_list =
+        |name: &str| name == MANIFEST || (name.ends_with("/package.json") && name.matches('/').count() == 1);
+    let names = archive
+        .file_names()
+        .filter_map(|name| name.ok().map(|name| name.into_owned()));
     let list = names.into_iter().find(|name| of_list(name));
     let list = list.ok_or_else(not_one)?;
     let mut text = String::new();
     let entry = archive.by_name(&list).map_err(|_| not_one())?;
-    entry.take(MOST_MANIFEST).read_to_string(&mut text).map_err(io_failure(path))?;
+    entry
+        .take(MOST_MANIFEST)
+        .read_to_string(&mut text)
+        .map_err(io_failure(path))?;
     let top = list.strip_suffix(MANIFEST).unwrap_or_default().to_owned();
     let package = Package::read(&text)?;
     Ok((
@@ -271,8 +284,15 @@ pub(super) mod tests {
     #[test]
     fn a_zip_and_its_folder_are_the_same_package() {
         let at = tempfile::tempdir().unwrap();
-        let made = folder(at.path(), "1.2.0", &[("a.exe", "program"), ("content/b.txt", "text")]);
-        for (place, path) in [zipped(&made), made.clone(), made.join(MANIFEST)].into_iter().enumerate() {
+        let made = folder(
+            at.path(),
+            "1.2.0",
+            &[("a.exe", "program"), ("content/b.txt", "text")],
+        );
+        for (place, path) in [zipped(&made), made.clone(), made.join(MANIFEST)]
+            .into_iter()
+            .enumerate()
+        {
             let (package, mut source) = open(&path).unwrap();
             assert_eq!((package.version.as_str(), package.bytes()), ("1.2.0", 11));
             let to = at.path().join(format!("out{place}"));
@@ -297,9 +317,15 @@ pub(super) mod tests {
         let (package, mut source) = open(&made).unwrap();
         let stopped = unpack(&package, &mut source, &at.path().join("s"), &mut |_, _| false);
         assert_eq!(stopped.unwrap_err().message.key, "error.cancelled");
-        assert_eq!(open(at.path()).err().unwrap().message.key, "program.not_a_package");
+        assert_eq!(
+            open(at.path()).err().unwrap().message.key,
+            "program.not_a_package"
+        );
         fs::write(at.path().join("x.zip"), "no zip").unwrap();
-        assert_eq!(open(&at.path().join("x.zip")).err().unwrap().message.key, "program.not_a_package");
+        assert_eq!(
+            open(&at.path().join("x.zip")).err().unwrap().message.key,
+            "program.not_a_package"
+        );
     }
 
     #[test]
@@ -311,8 +337,23 @@ pub(super) mod tests {
         };
         assert!(with("content/testowo/scenery/a b.scn").is_ok());
         for wrong in [
-            "../a", "a/../../b", "/a", "C:/a", "a\\b", "a//b", "", "a/", ".new/a", "package.json", "Package.JSON",
-            "con", "a/nul.txt", "COM1.exe", "a.", "a /b", "a\nb",
+            "../a",
+            "a/../../b",
+            "/a",
+            "C:/a",
+            "a\\b",
+            "a//b",
+            "",
+            "a/",
+            ".new/a",
+            "package.json",
+            "Package.JSON",
+            "con",
+            "a/nul.txt",
+            "COM1.exe",
+            "a.",
+            "a /b",
+            "a\nb",
         ] {
             assert!(with(wrong).is_err(), "{wrong:?}");
         }

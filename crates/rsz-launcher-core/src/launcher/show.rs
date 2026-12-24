@@ -267,7 +267,9 @@ pub fn show(response: &Response, language: Language) -> String {
         Response::Removed(message) => out.say(message.clone()),
         Response::Devices(view) => show_devices(view, out),
         Response::Pressed(None) => out.say(say!("show.nothing")),
-        Response::Pressed(Some(press)) => out.line(format!("{}: {}", press.device, press.name.text(language))),
+        Response::Pressed(Some(press)) => {
+            out.line(format!("{}: {}", press.device, press.name.text(language)))
+        }
         Response::Keys(keys) => {
             for row in &keys.rows {
                 let labels = row
@@ -606,25 +608,46 @@ fn show_devices(view: &DevicesView, out: &mut Page) {
         for row in pad.buttons.iter().filter(|row| row.action.is_some()) {
             let does = row.action.iter().map(|action| action.name.text(out.language));
             let does = does.collect::<String>();
-            out.line(format!("    {:<14} {:<32} {does}", row.button, row.name.text(out.language)));
+            out.line(format!(
+                "    {:<14} {:<32} {does}",
+                row.button,
+                row.name.text(out.language)
+            ));
         }
         for row in &pad.axes {
-            let with = row.with.iter().map(|with| format!("+ {} ", with.text(out.language)));
+            let with = row
+                .with
+                .iter()
+                .map(|with| format!(" + {}", with.text(out.language)));
+            let name = row.name.text(out.language).to_owned() + &with.collect::<String>();
             out.line(format!(
-                "    {:<14} {:<32} {}",
+                "    {:<14} {name:<50} {}",
                 row.axis,
-                with.chain([row.name.text(out.language).to_owned()]).collect::<String>(),
                 row.does.text(out.language)
             ));
         }
     }
     let (desk, head, motion) = (&view.desk, &view.head, &view.motion);
     let port = if desk.port.is_empty() { "-" } else { &desk.port };
-    out.say(say!("show.desk", state = on(desk.enabled), port = port, baud = desk.baud));
+    out.say(say!(
+        "show.desk",
+        state = on(desk.enabled),
+        port = port,
+        baud = desk.baud
+    ));
     let port = head.port.map_or_else(|| "-".to_owned(), |port| port.to_string());
     out.say(say!("show.head", state = on(head.enabled), port = port));
-    let address = if motion.address.is_empty() { "-" } else { &motion.address };
-    out.say(say!("show.motion", state = on(motion.enabled), address = address, port = motion.port));
+    let address = if motion.address.is_empty() {
+        "-"
+    } else {
+        &motion.address
+    };
+    out.say(say!(
+        "show.motion",
+        state = on(motion.enabled),
+        address = address,
+        port = motion.port
+    ));
     out.notices(&view.notices);
 }
 

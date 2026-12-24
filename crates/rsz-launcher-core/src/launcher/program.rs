@@ -33,7 +33,8 @@ impl Launcher {
                 let to = to.as_deref();
                 if let (Some(to), Some(game)) = (to, self.remembered()?.game) {
                     // nothing is written into the folder of the game, whoever asks for it
-                    rsz_vfs::UserDir::open(to, &[&game]).map_err(|_| say!("error.in_game", path = to.display()))?;
+                    rsz_vfs::UserDir::open(to, &[&game])
+                        .map_err(|_| say!("error.in_game", path = to.display()))?;
                 }
                 let new = program.install(from.as_deref(), to, *desktop, &mut go_on)?;
                 return Ok(Response::Program(Box::new(new.view()?)));

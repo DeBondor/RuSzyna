@@ -46,16 +46,24 @@ mod of_system {
 
     fn is_own(folder: &Path, shortcut: &Path) -> bool {
         let target = fs::read(shortcut).ok().and_then(|bytes| target_of(&bytes));
-        target.is_some_and(|target| target.eq_ignore_ascii_case(&program(folder, LAUNCHER).display().to_string()))
+        target.is_some_and(|target| {
+            target.eq_ignore_ascii_case(&program(folder, LAUNCHER).display().to_string())
+        })
     }
 
     fn registered(root: &str) -> Option<String> {
-        let key = CURRENT_USER.open(format!(r"{root}\{LINK}\shell\open\command")).ok()?;
+        let key = CURRENT_USER
+            .open(format!(r"{root}\{LINK}\shell\open\command"))
+            .ok()?;
         key.get_string("").ok()
     }
 
     pub fn known(places: &Places, folder: &Path) -> Known {
-        let own = |place: &Option<PathBuf>| place.as_ref().is_some_and(|at| is_own(folder, &at.join(SHORTCUT)));
+        let own = |place: &Option<PathBuf>| {
+            place
+                .as_ref()
+                .is_some_and(|at| is_own(folder, &at.join(SHORTCUT)))
+        };
         let link = places.registry.as_deref().and_then(registered);
         Known {
             link: link.is_some_and(|link| link.eq_ignore_ascii_case(&command(folder))),
@@ -119,10 +127,14 @@ mod of_system {
             return Ok(());
         };
         if known(places, folder).link {
-            CURRENT_USER.remove_tree(format!(r"{root}\{LINK}")).map_err(refused)?;
+            CURRENT_USER
+                .remove_tree(format!(r"{root}\{LINK}"))
+                .map_err(refused)?;
         }
         let entry = format!(r"{root}\{PROGRAMS}");
-        let at = CURRENT_USER.open(&entry).and_then(|entry| entry.get_string("InstallLocation"));
+        let at = CURRENT_USER
+            .open(&entry)
+            .and_then(|entry| entry.get_string("InstallLocation"));
         if at.is_ok_and(|at| at.eq_ignore_ascii_case(&folder.display().to_string())) {
             CURRENT_USER.remove_tree(&entry).map_err(refused)?;
         }
@@ -219,13 +231,17 @@ mod of_system {
 
     pub fn places() -> Places {
         let home = std::env::var_os("HOME").map(PathBuf::from);
-        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|data| data.is_absolute());
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|data| data.is_absolute());
         let data = data.or_else(|| Some(home.as_ref()?.join(".local/share")));
         Places {
             folder: home.as_ref().map(|home| home.join(".local/opt/ruszyna")),
             registry: None,
             menu: data.map(|data| data.join("applications")),
-            desktop: home.map(|home| home.join("Desktop")).filter(|desktop| desktop.is_dir()),
+            desktop: home
+                .map(|home| home.join("Desktop"))
+                .filter(|desktop| desktop.is_dir()),
         }
     }
 }

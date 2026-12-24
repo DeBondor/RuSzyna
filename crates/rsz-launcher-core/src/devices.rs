@@ -8,8 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use rsz_input::{
-    Action, AxisBinding, BAUD_RATES, ButtonBinding, Context, GilrsPads, HeadSource, InputConfig, MotionProtocol,
-    PadAxis, PadButton, PadCapture, PadConfig, PadControl, PadMap, PadSource, PadState, Param, SerialPorts,
+    Action, AxisBinding, BAUD_RATES, ButtonBinding, Context, GilrsPads, HeadSource, InputConfig,
+    MotionProtocol, PadAxis, PadButton, PadCapture, PadConfig, PadControl, PadMap, PadSource, PadState,
+    Param, SerialPorts,
 };
 use serde::{Deserialize, Serialize};
 
@@ -342,15 +343,20 @@ fn axis_does(binding: &AxisBinding) -> Message {
     }
 }
 
-fn pad_view(device: Option<&str>, state: Option<&PadState>, config: &PadConfig, own: bool, context: Context) -> PadView {
+fn pad_view(
+    device: Option<&str>,
+    state: Option<&PadState>,
+    config: &PadConfig,
+    own: bool,
+    context: Context,
+) -> PadView {
     let (map, usual) = (config.map(context), rsz_input::default_pad(context));
-    // those of a usual pad only where nobody knows better: a joystick which is there says itself what it has
+    // a device doesn't say which buttons it has, so those of a usual pad are always there: one without use has to stay in the list, or it
+    // could never get another
     let mut buttons: BTreeSet<PadButton> = map.buttons.keys().copied().collect();
+    buttons.extend((PadButton::SOUTH.0..=PadButton::GUIDE.0).map(PadButton));
     let mut axes: BTreeSet<PadAxis> = map.axes.keys().copied().collect();
-    match state {
-        Some(state) => axes.extend(state.axes.keys()),
-        None => buttons.extend((PadButton::SOUTH.0..=PadButton::GUIDE.0).map(PadButton)),
-    }
+    axes.extend(state.into_iter().flat_map(|state| state.axes.keys()));
     buttons.extend(state.into_iter().flat_map(|state| state.buttons.iter().copied()));
     let buttons = buttons.into_iter().map(|button| {
         let binding = map.buttons.get(&button);
@@ -431,13 +437,20 @@ pub fn devices(config: &InputConfig, source: &DeviceSource, place: Place) -> Dev
         }
     }
     let rest = own_settings(config, None);
-    pads.push(pad_view(None, None, rest.unwrap_or(&usual), rest.is_some(), context));
+    pads.push(pad_view(
+        None,
+        None,
+        rest.unwrap_or(&usual),
+        rest.is_some(),
+        context,
+    ));
 
-    let mut actions: Vec<PadAction> = Action::all()
+    // in the order of the groups, as the keys are listed: those of the scenery would stand first by their names
+    let mut actions: Vec<Action> = Action::all()
         .filter(|action| fits_button(*action, context))
-        .map(pad_action)
         .collect();
-    actions.sort_by_cached_key(|action| action.name.pl.to_lowercase());
+    actions.sort_by_key(|action| action.group());
+    let actions = actions.into_iter().map(pad_action).collect();
     let (desk, head, motion) = (&config.desk, &config.head, &config.motion);
     if let Err(fault) = motion.check()
         && motion.enabled
@@ -472,7 +485,13 @@ pub fn devices(config: &InputConfig, source: &DeviceSource, place: Place) -> Dev
                 HeadSource::OpenTrack { port, .. } => Some(port),
                 HeadSource::Joystick(_) => None,
             },
-            from_network: matches!(head.source, HeadSource::OpenTrack { from_network: true, .. }),
+            from_network: matches!(
+                head.source,
+                HeadSource::OpenTrack {
+                    from_network: true,
+                    ..
+                }
+            ),
             window: head.window,
         },
         motion: MotionView {
@@ -487,7 +506,9 @@ pub fn devices(config: &InputConfig, source: &DeviceSource, place: Place) -> Dev
 
 /// The settings of a device to be changed. The first change gives it its own, which begin as what counted for it till then.
 fn settings_of<'c>(config: &'c mut InputConfig, device: &Option<String>) -> &'c mut PadConfig {
-    let device = device.as_deref().map(|name| name.trim().chars().take(LONGEST_NAME).collect::<String>());
+    let device = device
+        .as_deref()
+        .map(|name| name.trim().chars().take(LONGEST_NAME).collect::<String>());
     let same = |pad: &PadConfig| match (&pad.device, &device) {
         (Some(one), Some(other)) => one.to_lowercase() == other.to_lowercase(),
         (one, other) => one.is_none() && other.is_none(),
@@ -515,12 +536,14 @@ pub fn change(config: &mut InputConfig, place: Place, change: &DeviceChange) -> 
             action,
             shift,
         } => {
-            let known = PadButton::from_name(button).ok_or_else(|| say!("devices.no_control", name = button))?;
+            let known =
+                PadButton::from_name(button).ok_or_else(|| say!("devices.no_control", name = button))?;
             let binding = match action {
                 _ if *shift => Some(ButtonBinding::Mode),
                 None => None,
                 Some(wanted) => {
-                    let action = Action::from_name(wanted).ok_or_else(|| say!("keys.no_action", action = wanted))?;
+                    let action =
+                        Action::from_name(wanted).ok_or_else(|| say!("keys.no_action", action = wanted))?;
                     if !fits_button(action, context) {
                         return Err(say!("devices.not_here", action = name(action)).into());
                     }
@@ -573,12 +596,22 @@ pub fn change(config: &mut InputConfig, place: Place, change: &DeviceChange) -> 
                 return Err(say!("devices.choose_port").into());
             }
         }
-        DeviceChange::Head { enabled, port, window } => {
+        DeviceChange::Head {
+            enabled,
+            port,
+            window,
+        } => {
             let head = &mut config.head;
             head.enabled = enabled.unwrap_or(head.enabled);
             head.window = window.unwrap_or(head.window);
             if let Some(port) = port.filter(|port| *port != 0) {
-                let from_network = matches!(head.source, HeadSource::OpenTrack { from_network: true, .. });
+                let from_network = matches!(
+                    head.source,
+                    HeadSource::OpenTrack {
+                        from_network: true,
+                        ..
+                    }
+                );
                 head.source = HeadSource::OpenTrack { port, from_network };
             }
         }
@@ -653,21 +686,40 @@ mod tests {
 
     fn given() -> DeviceSource {
         DeviceSource::Given {
-            pads: vec![invented_pad(0, "Made Pad One"), invented_pad(1, "Made Pad One"), invented_pad(2, "Lever")],
+            pads: vec![
+                invented_pad(0, "Made Pad One"),
+                invented_pad(1, "Made Pad One"),
+                invented_pad(2, "Lever"),
+            ],
             ports: vec!["COM3".to_owned()],
         }
     }
 
     fn row<'v>(view: &'v DevicesView, device: Option<&str>, button: &str) -> &'v PadButtonRow {
-        let pad = view.pads.iter().find(|pad| pad.device.as_deref() == device).unwrap();
+        let pad = view
+            .pads
+            .iter()
+            .find(|pad| pad.device.as_deref() == device)
+            .unwrap();
         pad.buttons.iter().find(|row| row.button == button).unwrap()
     }
 
     #[test]
     fn what_is_connected_is_shown_with_what_it_does() {
         let view = devices(&InputConfig::default(), &given(), Place::Driving);
-        let names: Vec<_> = view.pads.iter().map(|pad| (pad.device.as_deref(), pad.connected, pad.own)).collect();
-        assert_eq!(names, [(Some("Made Pad One"), true, false), (Some("Lever"), true, false), (None, false, false)]);
+        let names: Vec<_> = view
+            .pads
+            .iter()
+            .map(|pad| (pad.device.as_deref(), pad.connected, pad.own))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (Some("Made Pad One"), true, false),
+                (Some("Lever"), true, false),
+                (None, false, false)
+            ]
+        );
         let south = row(&view, Some("Lever"), "south");
         assert_eq!(south.action.as_ref().unwrap().action, "alerteracknowledge");
         assert!(!south.changed && row(&view, None, "left_bumper").shift);
@@ -688,25 +740,57 @@ mod tests {
             action: action.map(str::to_owned),
             shift: false,
         };
-        change(&mut config, Place::Driving, &wish(Some("Lever"), "south", Some("hornlowactivate"))).unwrap();
-        change(&mut config, Place::Driving, &wish(Some("lever"), "button20", Some("batterytoggle"))).unwrap();
+        change(
+            &mut config,
+            Place::Driving,
+            &wish(Some("Lever"), "south", Some("hornlowactivate")),
+        )
+        .unwrap();
+        change(
+            &mut config,
+            Place::Driving,
+            &wish(Some("lever"), "button20", Some("batterytoggle")),
+        )
+        .unwrap();
         change(&mut config, Place::Driving, &wish(Some("Lever"), "east", None)).unwrap();
         assert_eq!(config.pads.len(), 1);
         let (config, warnings) = InputConfig::from_toml(&config.to_toml());
         assert!(warnings.is_empty(), "{warnings:?}");
         let view = devices(&config, &given(), Place::Driving);
         let south = row(&view, Some("Lever"), "south");
-        assert_eq!((south.action.as_ref().unwrap().action.as_str(), south.changed), ("hornlowactivate", true));
+        assert_eq!(
+            (south.action.as_ref().unwrap().action.as_str(), south.changed),
+            ("hornlowactivate", true)
+        );
         assert_eq!(row(&view, Some("Lever"), "button20").name.en, "Button 21");
-        assert_eq!(row(&view, Some("Made Pad One"), "south").action.as_ref().unwrap().action, "alerteracknowledge");
-        let key = |config: &mut InputConfig, wish| change(config, Place::Driving, &wish).unwrap_err().message.key;
+        assert_eq!(
+            row(&view, Some("Made Pad One"), "south")
+                .action
+                .as_ref()
+                .unwrap()
+                .action,
+            "alerteracknowledge"
+        );
+        let key =
+            |config: &mut InputConfig, wish| change(config, Place::Driving, &wish).unwrap_err().message.key;
         let mut config = config;
         assert_eq!(key(&mut config, wish(None, "nose", None)), "devices.no_control");
-        assert_eq!(key(&mut config, wish(None, "south", Some("fly"))), "keys.no_action");
+        assert_eq!(
+            key(&mut config, wish(None, "south", Some("fly"))),
+            "keys.no_action"
+        );
         // that is for a stick
-        assert_eq!(key(&mut config, wish(None, "south", Some("viewturn"))), "devices.not_here");
+        assert_eq!(
+            key(&mut config, wish(None, "south", Some("viewturn"))),
+            "devices.not_here"
+        );
         let lever = Some("LEVER".to_owned());
-        change(&mut config, Place::Driving, &DeviceChange::ResetPad { device: lever }).unwrap();
+        change(
+            &mut config,
+            Place::Driving,
+            &DeviceChange::ResetPad { device: lever },
+        )
+        .unwrap();
         assert!(config.pads.is_empty());
     }
 
@@ -721,7 +805,8 @@ mod tests {
         };
         change(&mut config, Place::Driving, &axis(None, 7.0)).unwrap();
         change(&mut config, Place::Driving, &axis(Some("Lever"), f64::NAN)).unwrap();
-        let of = |name: &str| PadConfig::for_device(&config.pads, name).unwrap().axes[&PadAxis::LEFT_Y].clone();
+        let of =
+            |name: &str| PadConfig::for_device(&config.pads, name).unwrap().axes[&PadAxis::LEFT_Y].clone();
         assert_eq!((of("Lever").dead_zone, of("Lever").inverted), (0.9, true));
         assert_eq!(of("another").dead_zone, 0.9);
         assert_eq!(config.pads.len(), 2);
@@ -735,7 +820,9 @@ mod tests {
             port: port.map(str::to_owned),
             baud,
         };
-        let mut apply = |wish: &DeviceChange| change(&mut config, Place::Driving, wish).map_err(|failure| failure.message.key);
+        let mut apply = |wish: &DeviceChange| {
+            change(&mut config, Place::Driving, wish).map_err(|failure| failure.message.key)
+        };
         assert_eq!(apply(&desk(None, Some(7))).unwrap_err(), "devices.no_baud");
         assert_eq!(apply(&desk(None, None)).unwrap_err(), "devices.choose_port");
         apply(&desk(Some(" COM9 "), Some(9600))).unwrap();
@@ -753,7 +840,10 @@ mod tests {
         })
         .unwrap();
         let view = devices(&config, &given(), Place::Walking);
-        assert_eq!((view.desk.port.as_str(), view.desk.baud, view.head.port), ("COM9", 9600, Some(5005)));
+        assert_eq!(
+            (view.desk.port.as_str(), view.desk.baud, view.head.port),
+            ("COM9", 9600, Some(5005))
+        );
         assert!(view.motion.enabled && view.head.enabled);
         // the port of the desk isn't there
         assert_eq!(view.notices[0].message.key, "devices.no_port");
@@ -767,10 +857,16 @@ mod tests {
         let mut held = rest.clone();
         held[0].buttons.insert(PadButton(17));
         let press = pressed(&mut capture, &held).unwrap();
-        assert_eq!((press.device.as_str(), press.button.as_deref()), ("Lever", Some("button17")));
+        assert_eq!(
+            (press.device.as_str(), press.button.as_deref()),
+            ("Lever", Some("button17"))
+        );
         let mut moved = rest.clone();
         moved[0].axes.insert(PadAxis::LEFT_X, 0.9);
-        assert_eq!(pressed(&mut capture, &moved).unwrap().axis.as_deref(), Some("left_x"));
+        assert_eq!(
+            pressed(&mut capture, &moved).unwrap().axis.as_deref(),
+            Some("left_x")
+        );
         assert_eq!(wait_for_press(&given(), &mut || false).unwrap(), None);
     }
 
@@ -778,7 +874,10 @@ mod tests {
     fn every_control_has_a_name() {
         for number in 0..=255 {
             for message in [button_name(PadButton(number)), axis_name(PadAxis(number))] {
-                assert!(!message.pl.is_empty() && !message.en.starts_with("pad."), "{message:?}");
+                assert!(
+                    !message.pl.is_empty() && !message.en.starts_with("pad."),
+                    "{message:?}"
+                );
             }
         }
     }

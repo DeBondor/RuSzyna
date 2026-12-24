@@ -346,7 +346,9 @@ fn request(command: Command) -> Result<Request> {
         Command::Report { file } => Request::Report { to: file },
         Command::Program { command } => match command {
             None => Request::Program {},
-            Some(ProgramCommand::Install { from, to, desktop }) => Request::InstallProgram { from, to, desktop },
+            Some(ProgramCommand::Install { from, to, desktop }) => {
+                Request::InstallProgram { from, to, desktop }
+            }
             Some(ProgramCommand::Inspect { file }) => Request::InspectUpdate { path: file },
             Some(ProgramCommand::Update { file }) => Request::UpdateProgram { path: file },
             Some(ProgramCommand::RollBack) => Request::RollBackProgram {},

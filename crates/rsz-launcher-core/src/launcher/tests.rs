@@ -749,22 +749,38 @@ fn saved_drives_and_devices() {
     let id = saves.write(header, b"state", None, None).unwrap();
     let named = setup.ask(request(json!({"do": "rename_save", "id": id, "name": "Mine"})));
     let named = data(&named);
-    assert_eq!((&named[0]["name"], &named[0]["kind"]), (&json!("Mine"), &json!("by_hand")));
+    assert_eq!(
+        (&named[0]["name"], &named[0]["kind"]),
+        (&json!("Mine"), &json!("by_hand"))
+    );
     let line = data(&setup.ask(request(json!({"do": "preview", "saved": id}))));
     let line: Vec<&str> = line.as_array().unwrap().iter().filter_map(Json::as_str).collect();
     assert!(line.contains(&&*format!("--continue={id}")), "{line:?}");
-    assert_eq!(data(&setup.ask(request(json!({"do": "remove_save", "id": id})))), json!([]));
-    assert_eq!(setup.refused(request(json!({"do": "remove_save", "id": ".."}))), "saves.none");
+    assert_eq!(
+        data(&setup.ask(request(json!({"do": "remove_save", "id": id})))),
+        json!([])
+    );
+    assert_eq!(
+        setup.refused(request(json!({"do": "remove_save", "id": ".."}))),
+        "saves.none"
+    );
 
     let change = json!({"do": "change_device", "change": {"change": "button", "device": "Made Pad",
         "button": "north", "action": "batterytoggle"}});
     setup.ask(request(change));
     // it is in the file, and the keys beside it are as they were
     let view = data(&setup.ask(request(json!({"do": "devices"}))));
-    let north = view["pads"][0]["buttons"].as_array().unwrap().iter().find(|row| row["button"] == "north");
+    let north = view["pads"][0]["buttons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["button"] == "north");
     assert_eq!(north.unwrap()["action"]["action"], "batterytoggle");
     assert_eq!(view["pads"][0]["own"], true);
-    assert!(show(&setup.ask(request(json!({"do": "devices"}))), Language::Polish).contains("Made Pad: podłączony"));
+    assert!(
+        show(&setup.ask(request(json!({"do": "devices"}))), Language::Polish)
+            .contains("Made Pad: podłączony")
+    );
 }
 
 #[test]
@@ -792,12 +808,21 @@ fn the_program_itself() {
         launcher.handle(request(json), Asker::new(&Cancel::default(), &|_| {}))
     };
     let portable = of(&package);
-    assert_eq!(data(&ask(&portable, json!({"do": "program"})).unwrap())["state"], "portable");
-    assert_eq!(data(&ask(&portable, json!({"do": "install_program"})).unwrap())["state"], "installed");
+    assert_eq!(
+        data(&ask(&portable, json!({"do": "program"})).unwrap())["state"],
+        "portable"
+    );
+    assert_eq!(
+        data(&ask(&portable, json!({"do": "install_program"})).unwrap())["state"],
+        "installed"
+    );
     let installed = of(&target);
     let next = tests_package(folder.path(), "3.1.0");
     let look = ask(&installed, json!({"do": "inspect_update", "path": next})).unwrap();
-    assert_eq!((&data(&look)["version"], &data(&look)["relation"]), (&json!("3.1.0"), &json!("newer")));
+    assert_eq!(
+        (&data(&look)["version"], &data(&look)["relation"]),
+        (&json!("3.1.0"), &json!("newer"))
+    );
     // not while the game runs
     let logs = installed.folders().logs().unwrap();
     let mark = crate::run::RunMark::begin(&logs, "x", "td.scn", crate::run::SafeMode::Off).unwrap();
@@ -805,7 +830,10 @@ fn the_program_itself() {
     assert_eq!(refused.unwrap_err().message.key, "program.playing");
     mark.end(&logs).unwrap();
     let updated = data(&ask(&installed, json!({"do": "update_program", "path": next})).unwrap());
-    assert_eq!((&updated["version"], &updated["previous"]), (&json!("3.1.0"), &json!("3.0.0")));
+    assert_eq!(
+        (&updated["version"], &updated["previous"]),
+        (&json!("3.1.0"), &json!("3.0.0"))
+    );
     let back = data(&ask(&installed, json!({"do": "roll_back_program"})).unwrap());
     assert_eq!(back["version"], "3.0.0");
     fs::write(folder.path().join("home/mine.txt"), "mine").unwrap();
@@ -820,7 +848,10 @@ fn the_program_itself() {
 fn a_look_before_the_start() {
     let setup = Setup::chosen();
     // the program of the game isn't there
-    assert_eq!(setup.refused(request(json!({"do": "check_start", "scenery": "a.scn"}))), "play.no_program");
+    assert_eq!(
+        setup.refused(request(json!({"do": "check_start", "scenery": "a.scn"}))),
+        "play.no_program"
+    );
     let program = setup.folder.path().join("game.exe");
     fs::write(&program, "").unwrap();
     let options = Options {
@@ -831,11 +862,16 @@ fn a_look_before_the_start() {
     };
     let launcher = Launcher::open(options).unwrap();
     let ask = |json: Json| launcher.handle(request(json), Asker::new(&Cancel::default(), &|_| {}));
-    let checked = ask(json!({"do": "check_start", "scenery": "a.scn", "session": {"mode": "host", "ask": false}}));
+    let checked =
+        ask(json!({"do": "check_start", "scenery": "a.scn", "session": {"mode": "host", "ask": false}}));
     let Response::Checked(notices) = checked.unwrap() else {
         panic!("another answer")
     };
-    assert!(notices.iter().any(|notice| notice.message.key == "play.open_session"));
+    assert!(
+        notices
+            .iter()
+            .any(|notice| notice.message.key == "play.open_session")
+    );
     assert!(notices.windows(2).all(|two| two[0].level >= two[1].level));
     let gone = ask(json!({"do": "check_start", "scenery": "gone.scn"}));
     assert_eq!(gone.unwrap_err().message.key, "play.no_scenery");

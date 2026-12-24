@@ -215,15 +215,27 @@ impl Program {
         let previous = Package::of_folder(&self.folder.join(OLD)).unwrap_or_default();
         Ok(ProgramView {
             state,
-            version: package.as_ref().map_or(env!("CARGO_PKG_VERSION"), |package| &package.version).to_owned(),
-            commit: package.as_ref().map(|package| package.commit.clone()).unwrap_or_default(),
+            version: package
+                .as_ref()
+                .map_or(env!("CARGO_PKG_VERSION"), |package| &package.version)
+                .to_owned(),
+            commit: package
+                .as_ref()
+                .map(|package| package.commit.clone())
+                .unwrap_or_default(),
             bytes: package.as_ref().map_or(0, Package::bytes),
-            previous: previous.filter(|_| state == ProgramState::Installed).map(|old| old.version),
+            previous: previous
+                .filter(|_| state == ProgramState::Installed)
+                .map(|old| old.version),
             folder: self.folder.clone(),
             link: known.link,
             menu: known.menu,
             desktop: known.desktop,
-            target: self.places.folder.clone().filter(|_| state == ProgramState::Portable),
+            target: self
+                .places
+                .folder
+                .clone()
+                .filter(|_| state == ProgramState::Portable),
             notices,
         })
     }
@@ -238,7 +250,9 @@ impl Program {
     ) -> Result<Self> {
         let (package, mut source) = package::open(from.unwrap_or(&self.folder))?;
         package.fits_this_computer()?;
-        let target = to.or(self.places.folder.as_deref()).ok_or_else(|| say!("program.no_place"))?;
+        let target = to
+            .or(self.places.folder.as_deref())
+            .ok_or_else(|| say!("program.no_place"))?;
         let target = std::path::absolute(target).map_err(io_failure(target))?;
         let new = Self::at(&target, self.places.clone());
         if new.is_installed() {
@@ -253,7 +267,9 @@ impl Program {
         enough_room(&target, package.bytes())?;
         fs::create_dir_all(&target).map_err(io_failure(&target))?;
         let total = package.bytes();
-        let done = package::unpack(&package, &mut source, &target, &mut |done, file| go_on(done, total, file));
+        let done = package::unpack(&package, &mut source, &target, &mut |done, file| {
+            go_on(done, total, file)
+        });
         let done = done.and_then(|()| {
             let at = crate::date::now();
             write_json(&target.join(INSTALLED), &Installed { desktop, at })?;
@@ -273,7 +289,9 @@ impl Program {
         let (package, _) = package::open(path)?;
         package.fits_this_computer()?;
         let here = Package::of_folder(&self.folder)?;
-        let here = here.as_ref().map_or(env!("CARGO_PKG_VERSION"), |here| &here.version);
+        let here = here
+            .as_ref()
+            .map_or(env!("CARGO_PKG_VERSION"), |here| &here.version);
         Ok(UpdateView {
             relation: match crate::system::drivers::compare_versions(&package.version, here) {
                 std::cmp::Ordering::Greater => UpdateRelation::Newer,
@@ -353,7 +371,13 @@ impl Program {
         let _ = clear(&self.folder.join(NEW));
         self.tidy(&moving.out);
         let installed: Installed = read_json(&self.folder.join(INSTALLED)).unwrap_or_default();
-        system::register(&self.places, &self.folder, &next.version, next.bytes(), installed.desktop)
+        system::register(
+            &self.places,
+            &self.folder,
+            &next.version,
+            next.bytes(),
+            installed.desktop,
+        )
     }
 
     fn move_all(&self, moving: &Moving) -> Result<()> {
@@ -410,7 +434,13 @@ impl Program {
             return Ok(false);
         }
         match read_json::<Moving>(&note) {
-            Some(moving) if moving.out.iter().chain(&moving.into).all(|name| package::is_plain(name)) => {
+            Some(moving)
+                if moving
+                    .out
+                    .iter()
+                    .chain(&moving.into)
+                    .all(|name| package::is_plain(name)) =>
+            {
                 self.undo(&moving)?;
             }
             // cut short while the note itself was written: nothing was moved yet
@@ -472,10 +502,22 @@ fn remove_file(path: &Path) -> Result<()> {
     let Err(error) = fs::remove_file(path) else {
         return Ok(());
     };
-    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let away = (0..100).map(|number| std::env::temp_dir().join(format!("removed-{}-{number}-{name}", std::process::id())));
-    let moved = away.into_iter().find(|to| !to.exists()).is_some_and(|to| fs::rename(path, to).is_ok());
-    if moved { Ok(()) } else { Err(io_failure(path)(error)) }
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let away = (0..100)
+        .map(|number| std::env::temp_dir().join(format!("removed-{}-{number}-{name}", std::process::id())));
+    let moved = away
+        .into_iter()
+        .find(|to| !to.exists())
+        .is_some_and(|to| fs::rename(path, to).is_ok());
+    if moved {
+        Ok(())
+    } else {
+        Err(io_failure(path)(error))
+    }
 }
 
 /// Deletes one of our own folders with all it has.
