@@ -2,8 +2,8 @@
 //! The traffic of whole sceneries for an hour of their time, in the simulation the game runs: which trains pass a signal at stop,
 //! derail, break a coupler, stand without a reason or fall behind their timetables. Run with
 //! `RSZ_SCENERY=l053_poranek.scn cargo test --release -p rsz-ai --test endurance -- --ignored --nocapture`, one scenery after
-//! another, for a large one takes gigabytes. `RSZ_SECONDS` names another time. `RSZ_WATCH` names a vehicle whose driver is told every
-//! `RSZ_TRACE` seconds (5), with the switches thrown meanwhile.
+//! another, for a large one takes gigabytes. `RSZ_SECONDS` names another time. `RSZ_WATCH` names vehicles whose drivers are told
+//! every `RSZ_TRACE` seconds (5), with the switches thrown meanwhile.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -35,6 +35,8 @@ struct Train {
     first: Option<f64>,
     late_told: bool,
     stations: usize,
+    /// What has taken its time so far \[s\].
+    spent: BTreeMap<&'static str, u32>,
 }
 
 fn name(simulation: &Simulation, id: VehicleId) -> String {
@@ -106,6 +108,24 @@ fn reason(driver: &Driver) -> Option<&'static str> {
     }
 }
 
+/// What takes the time of a train now.
+fn spent(driver: &Driver, speed: f64) -> &'static str {
+    let speeds = &driver.speeds;
+    if speed <= 0.1 {
+        reason(driver).unwrap_or("standing")
+    } else if driver.obstacle.distance < 1000.0 {
+        "going behind a vehicle"
+    } else if speeds.next == 0.0 && driver.table.sign.is_some() {
+        "going towards a signal at stop or a station"
+    } else if speeds.signal >= 0.0 && speeds.desired <= speeds.signal + 1.0 {
+        "going as slowly as a signal says"
+    } else if speeds.desired <= 41.0 {
+        "going at 40 km/h or less"
+    } else {
+        "going freely"
+    }
+}
+
 fn play(files: &Vfs, scenery: &str, seconds: f64) {
     let wish = Wish {
         scenery: scenery.to_owned(),
@@ -138,21 +158,24 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
     for frame in 0..(seconds / FRAME) as u64 {
         simulation.step();
         let now = simulation.time();
-        if let Some(id) = watched.as_ref().and_then(|name| simulation.vehicles().find(name))
-            && now >= next_line
-        {
+        if watched.is_some() && now >= next_line {
             next_line = now + every;
-            let speed = simulation.vehicles().fleet().vehicle(id);
-            let speed = speed.map_or(0.0, |vehicle| vehicle.state.body.velocity * 3.6);
-            let track = simulation
-                .vehicles()
-                .vehicle(id)
-                .and_then(|vehicle| vehicle.track());
-            let track = track.and_then(|track| simulation.network().track(track));
-            let track = track.and_then(|track| track.name.as_deref()).unwrap_or("-");
-            let told = simulation.driver(id);
-            let told = told.map_or_else(String::new, |driver| state(&simulation, &content, driver));
-            println!("    {now:.1} s: {speed:.1} km/h on {track}; {told}");
+            for name in watched.iter().flat_map(|names| names.split(',')) {
+                let Some(id) = simulation.vehicles().find(name) else {
+                    continue;
+                };
+                let speed = simulation.vehicles().fleet().vehicle(id);
+                let speed = speed.map_or(0.0, |vehicle| vehicle.state.body.velocity * 3.6);
+                let track = simulation
+                    .vehicles()
+                    .vehicle(id)
+                    .and_then(|vehicle| vehicle.track());
+                let track = track.and_then(|track| simulation.network().track(track));
+                let track = track.and_then(|track| track.name.as_deref()).unwrap_or("-");
+                let told = simulation.driver(id);
+                let told = told.map_or_else(String::new, |driver| state(&simulation, &content, driver));
+                println!("    {now:.1} s {name}: {speed:.1} km/h on {track}; {told}");
+            }
         }
         for happening in simulation.take_happenings() {
             match happening {
@@ -219,10 +242,11 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
                             train.late_told = true;
                             *counts.entry("late").or_default() += 1;
                             println!(
-                                "{scenery}:   {now:.0} s: {} is {:.1} min late at {} (first {first:.1}); {}",
+                                "{scenery}:   {now:.0} s: {} is {:.1} min late at {} (first {first:.1}); seconds {:?}; {}",
                                 name(&simulation, telling.by),
                                 -early,
                                 visit.station,
+                                train.spent,
                                 state(&simulation, &content, driver),
                             );
                         }
@@ -249,7 +273,9 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
             }
             let train = trains.entry(driver.vehicle).or_default();
             let speed = simulation.vehicles().fleet().vehicle(driver.vehicle);
-            if speed.is_some_and(|vehicle| vehicle.state.body.speed > 0.1) {
+            let speed = speed.map_or(0.0, |vehicle| vehicle.state.body.speed);
+            *train.spent.entry(spent(driver, speed)).or_default() += 1;
+            if speed > 0.1 {
                 train.stands_since = None;
                 train.told = false;
                 continue;

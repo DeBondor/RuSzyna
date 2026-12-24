@@ -13,7 +13,7 @@ use rsz_record::session::DriveSession;
 use rsz_record::text::Language as RecordLanguage;
 use rsz_sim::Simulation;
 use rsz_sim::record::Begin;
-use rsz_vehicle::odometer::{Day, EXPIRY, Store, file as odometer_file};
+use rsz_vehicle::odometer::{Day, EXPIRY, file as odometer_file};
 use rsz_vfs::UserDir;
 
 use crate::content::vehicle::VehicleKind;
@@ -160,7 +160,7 @@ impl Drive {
                     tracing::warn!("the odometers can't be kept: {error}");
                 }
             }
-            if ended.log.seconds >= SHORTEST && self.vehicle.is_some() {
+            if ended.log.duration >= SHORTEST && self.vehicle.is_some() {
                 let mut entry = ProfileDrive::of_log(&ended.log, self.session.began_unix(), self.vehicle);
                 entry.recording = (ended.path.as_deref())
                     .and_then(Path::file_name)

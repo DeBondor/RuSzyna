@@ -264,16 +264,7 @@ pub fn run_case(game: &Arc<Layer>, cases_dir: &Path, name: &str, options: &CaseR
 
     // Snapshot cases run two passes (from start & from snapshot) and compare them.
     if let Some(plan) = &case.snapshot {
-        let (report, wall) = run_snapshot_case(
-            case_vfs,
-            &generated.scenery,
-            &case,
-            plan,
-            options.out_dir.clone(),
-            options.seed.clone(),
-            options.threads,
-            options.exit_when_stuck,
-        );
+        let (report, wall) = run_snapshot_case(case_vfs, &generated.scenery, &case, plan, options);
         return CaseRunResult {
             name: name.to_owned(),
             description: case.description.clone(),
@@ -373,6 +364,21 @@ fn fail_case(
         wall_seconds: started.elapsed().as_secs_f64(),
         skipped: None,
         empty_checks: Vec::new(),
+    }
+}
+
+impl CaseRunResult {
+    /// The case failed, but only for lines which our log never has: what the vehicles did is as it was to be.
+    pub fn fails_by_words_only(&self) -> bool {
+        let mut failed = self
+            .report
+            .findings
+            .iter()
+            .filter(|finding| !finding.passed)
+            .peekable();
+        self.report.status == Status::Fail
+            && failed.peek().is_some()
+            && failed.all(|finding| UNTOLD.iter().any(|words| finding.detail.contains(words)))
     }
 }
 
@@ -571,6 +577,27 @@ pub fn run_cases(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_case_can_fail_for_the_words_of_the_log_alone() {
+        let finding = |check, detail: &str| Finding {
+            check,
+            passed: false,
+            detail: detail.to_owned(),
+        };
+        let mut result = run_guarded("told", || panic!("nothing"));
+        assert!(!result.fails_by_words_only());
+        result.report.findings = vec![finding(
+            "log_contains",
+            "no log line matches /road collisions: the/",
+        )];
+        assert!(result.fails_by_words_only());
+        result
+            .report
+            .findings
+            .push(finding("starts", "top speed 0.0 km/h, wanted 10"));
+        assert!(!result.fails_by_words_only());
+    }
 
     #[test]
     fn a_case_which_panics_fails_and_does_not_take_the_others_along() {

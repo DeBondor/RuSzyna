@@ -247,6 +247,47 @@ fn a_screen_keeps_its_colours_in_any_light_exposure_and_white() {
 }
 
 #[test]
+fn another_thread_paints_a_canvas() {
+    let Some(mut stage) = Stage::new((64, 64), plain_settings()) else {
+        return;
+    };
+    let canvas = stage.renderer.resources.canvas(64, 32);
+    let brush = stage.renderer.resources.brush(canvas).expect("it is a canvas");
+    assert_eq!(brush.size(), (64, 32));
+    let black = stage.colour([5, 5, 5, 255]);
+    // small in the picture, so that a smaller level of the canvas is seen
+    let screen = stage.model("screen", plate(Vec2::splat(0.4)), black);
+    let states = [SubmodelState {
+        screen: Some(canvas),
+        ..SubmodelState::default()
+    }];
+    let instances = [Instance {
+        states: states.into(),
+        ..thing(1, screen, at(0.0, 0.0, 5.0))
+    }];
+    let frame = Frame {
+        camera: north(),
+        sky: noon(),
+        instances: &instances,
+        ..Frame::default()
+    };
+    stage.shoot(&frame);
+    for colour in [[210_u8, 40, 40, 255], [40, 40, 210, 255]] {
+        let own = brush.clone();
+        let painted = std::thread::spawn(move || own.paint(&colour.repeat(64 * 32)));
+        assert!(painted.join().expect("the thread ends"));
+        stage.draw(&frame);
+        stage.draw(&frame);
+        let seen = stage.read().middle();
+        let near = |channel: usize| (seen[channel] - i32::from(colour[channel])).abs() <= 8;
+        assert!((0..3).all(near), "{seen:?} for {colour:?}");
+    }
+    assert!(!brush.paint(&[0; 16]), "too few texels");
+    let texture = stage.renderer.resources.texture("no canvas", Role::Diffuse);
+    assert!(stage.renderer.resources.brush(texture).is_none());
+}
+
+#[test]
 fn letters_on_a_screen_far_away_keep_their_edges() {
     let Some(mut stage) = Stage::new((96, 96), plain_settings()) else {
         return;

@@ -230,7 +230,10 @@ impl Guest {
                 let done = self.act(&Action::TakeCab { vehicle, cab });
                 tracing::debug!(?done, "the cab is asked for");
             }
-            self.has(vehicle)
+            // the state of the train has come too, and not only the word that it's theirs
+            let player = self.client.lock().player();
+            let sits = |simulation: &Simulation| simulation.desks().of_player(player) == Some(vehicle);
+            self.has(vehicle) && self.simulation().is_some_and(sits)
         });
         vehicle
     }

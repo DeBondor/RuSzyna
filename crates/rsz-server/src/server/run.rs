@@ -26,6 +26,10 @@ use crate::texts::Said;
 const ROUND: Duration = Duration::from_millis(10);
 /// How often the list of the players is looked over.
 const ROSTER_EVERY: Duration = Duration::from_millis(250);
+/// Done at once, so many frames are half a second the simulation is behind its time.
+const MANY_FRAMES: u32 = 25;
+/// How often it's said that the computer is too slow.
+const SLOW_EVERY: Duration = Duration::from_secs(60);
 /// Commands carried out before the simulation goes on.
 const MOST_COMMANDS: usize = 16;
 
@@ -53,6 +57,7 @@ pub(super) struct ServerLoop {
     saves: u64,
     saved_at: Instant,
     looked_at: Instant,
+    slow_at: Option<Instant>,
     scheduler: RestartScheduler,
     marker: RunMarker,
     // the folder is let go of after everything is written
@@ -90,6 +95,7 @@ impl ServerLoop {
             saves: 0,
             saved_at: Instant::now(),
             looked_at: Instant::now(),
+            slow_at: None,
             marker,
             _lock: lock,
             flags,
@@ -124,9 +130,10 @@ impl ServerLoop {
     /// Takes the simulation on to the time of the session, and does what came from the players.
     fn go_on(&mut self) {
         let Some(live) = &mut self.live else { return };
-        let begun = Instant::now();
-        let done = {
+        let (begun, done) = {
             let mut session = live.host.lock();
+            // the wait for the network isn't work
+            let begun = Instant::now();
             let done = live.bridge.step(&mut self.simulation, &mut session);
             self.abandoned.look_after(
                 &mut live.bridge,
@@ -135,11 +142,17 @@ impl ServerLoop {
                 self.config.session.on_driver_leave,
                 Duration::from_secs_f64(self.config.session.kept_for_seconds),
             );
-            done
+            (begun, done)
         };
         if done > 0 {
             let each = begun.elapsed().as_secs_f64() * 1000.0 / f64::from(done);
             (0..done).for_each(|_| self.metrics.record(each));
+        }
+        if done >= MANY_FRAMES && self.slow_at.is_none_or(|at| at.elapsed() >= SLOW_EVERY) {
+            self.slow_at = Some(Instant::now());
+            tracing::warn!(
+                "the simulation is behind its time: this computer is too slow or too busy for the scenery"
+            );
         }
         for happening in live.bridge.take_happenings() {
             match happening {

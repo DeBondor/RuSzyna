@@ -42,5 +42,10 @@ pub fn read_line(
 /// The current of the lines.
 pub(crate) fn supply(files: &Vfs, line: &Catenary, entries: &[Entry], diagnostics: &Diagnostics) -> Supply {
     let resistances = Resistances::read(files, POWER);
-    Supply::new(line, entries.iter().chain(line.entries()), resistances, diagnostics)
+    Supply::new(
+        line,
+        entries.iter().chain(line.entries()),
+        resistances,
+        diagnostics,
+    )
 }

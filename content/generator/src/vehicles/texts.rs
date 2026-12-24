@@ -21,6 +21,7 @@ pub fn all() -> Vec<Text> {
         own("tek4.fiz", loco_fiz()),
         own("tek4.mmd", loco_mmd()),
         own("tek4.walk.toml", loco_walk()),
+        own(cab::SCRIPT.0, cab::SCRIPT.1.to_owned()),
         own("twp2a.fiz", coach_fiz("siedzenia otwarte / open saloon", 64)),
         own("twp2a.mmd", coach_mmd("twp2a")),
         own("twp2a.walk.toml", coach_walk(Inside::Open)),
@@ -188,7 +189,7 @@ fn loco_mmd() -> String {
          endlocations\n\
          // the sounds have names, but no files yet\n\
          sounds:\n{clatter}\
-         \x20 tractionmotor: testowo/silnik 150 1 0 0.0004 0.2\n\
+         \x20 tractionmotor: testowo/silnik 150 1 0 0.024 0.2\n\
          \x20 ventilator: testowo/wentylator 100 1 0 1 0\n\
          \x20 brake: testowo/hamulec 100 1 0\n\
          \x20 unbrake: testowo/luzowanie 60\n\
@@ -203,7 +204,13 @@ fn loco_mmd() -> String {
          \x20 doorclose: testowo/drzwi_zamykanie\n\
          \x20 outernoise: testowo/szum_jazdy 1 0 0.5 0.6\n\
          endsounds\n\
-         internaldata:\n",
+         internaldata:\n\
+         \x20 buzzer: testowo/brzeczyk\n\
+         \x20 switch: testowo/przelacznik\n\
+         \x20 ctrl: testowo/przelacznik\n\
+         \x20 relay: testowo/stycznik\n\
+         \x20 airsound: testowo/luzowanie 1 0\n\
+         \x20 airsound2: testowo/luzowanie 1 0\n",
         pant = num(loco::PANTOGRAPH.0, 2),
         doors = num(doors, 2),
         bogie = num(loco::BOGIE.y, 2),

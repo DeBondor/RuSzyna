@@ -93,7 +93,7 @@ impl PictureSettings {
             occlusion_radius: 1.5,
             occlusion_strength: 1.0,
             occlusion_inside: 0.5,
-            reflection_steps: by_level([0, 0, 96, 160]),
+            reflection_steps: by_level([0, 0, 48, 160]),
             reflection_range: 1000.0,
             reflection_roughness: 0.6,
             motion_blur: 0.0,

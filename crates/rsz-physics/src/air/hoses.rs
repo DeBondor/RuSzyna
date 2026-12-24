@@ -369,7 +369,20 @@ mod tests {
 
     #[test]
     fn parts_are_rounded_up_as_the_library_does_it() {
-        let wide = [0.0, 1e-300, 0.3, 1.0, 1.0 + 1e-15, 2.5, 9.0, 9.999, 1e6, 3e9, f64::INFINITY, f64::NAN];
+        let wide = [
+            0.0,
+            1e-300,
+            0.3,
+            1.0,
+            1.0 + 1e-15,
+            2.5,
+            9.0,
+            9.999,
+            1e6,
+            3e9,
+            f64::INFINITY,
+            f64::NAN,
+        ];
         for parts in wide {
             assert_eq!(whole_parts(parts), parts.ceil() as i32, "{parts}");
         }

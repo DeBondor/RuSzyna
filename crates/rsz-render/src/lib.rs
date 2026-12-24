@@ -109,5 +109,5 @@ pub use renderer::{ExtraView, Pictures, Renderer, Stats, Target, ViewTarget};
 pub use resources::{Holdings, Request, Resources, Wanted};
 pub use scenery::Scenery;
 pub use settings::{AntiAliasing, Quality, Settings};
-pub use textures::{BadTexture, PreparedTexture};
+pub use textures::{BadTexture, CanvasBrush, PreparedTexture};
 pub use timers::{PassTime, Times};

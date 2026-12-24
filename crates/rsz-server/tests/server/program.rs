@@ -23,7 +23,9 @@ pub struct Program {
 impl Program {
     /// Starts the server with all it keeps under `root`, on 127.0.0.1 only.
     pub fn start(root: &Path, content: &Path, scenery: &str, extra: &[&str]) -> Self {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rsz-server"));
+        // another build of it, to be measured
+        let program = std::env::var_os("RSZ_SERVER_PROGRAM");
+        let mut command = Command::new(program.unwrap_or_else(|| env!("CARGO_BIN_EXE_rsz-server").into()));
         command
             .current_dir(root)
             .env_remove("RUST_LOG")

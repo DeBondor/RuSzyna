@@ -111,8 +111,37 @@ Stop it with `systemctl stop`: after the command `stop` systemd would start it a
 
 ## Tests
 
-@@TESTS@@
+```sh
+cargo test -p rsz-server
+cargo test -p rsz-server -- --ignored --nocapture eight_players
+RSZ_MASZYNA_DIR=... cargo test -p rsz-server -- --ignored --nocapture sceneries_of
+```
+
+Everything is on 127.0.0.1, without relays, directory and search. The players of the tests have a simulation of their own. `RSZ_SERVER_PROGRAM` names another
+build to be measured. The numbers are of the release build, 24 December 2026, with other builds going on beside:
+
+| | vehicles | a frame, mean / 95 % / longest | memory | still for an autosave |
+|---|---|---|---|---|
+| `testowo_spacer`, 8 players, 88 s, time twice as fast | 13 | 0.76 / 1.6 / 112 ms | 49 MiB | 0.2 ms |
+| `td.scn`, 12 s | 4 | 0.33 / 0.48 / 3.5 ms | 53 MiB | 0.2 ms |
+| `zwierzyniec_sm42.scn`, 12 s | 103 | 0.99 / 1.8 / 7.7 ms | 102 MiB | 1.4 ms |
+| `l053_poranek.scn`, 12 s | 486 | 3.4 / 6.6 / 18 ms | 210 MiB | 5.1 ms |
+
+With eight players 3 to 4 KiB/s went to each of them and 2 to 8 KiB/s came from each. On the same computer, full of other work, `l053_poranek` needed 11 to 20 ms
+and fell behind its time; the server says so in its log.
 
 ## Missing
 
-@@MISSING@@
+- **Never run on Linux.** The code has no part for one system but the signals (`SIGTERM` there, the closing of the window on Windows) and the rights of
+  the key files; the unit above is written by the manual and not tried either.
+- **Never tried over the internet or in a local network**: every test is on 127.0.0.1. No run was longer than some minutes.
+- **Not covered by a test**: a stop by a signal of the system, a restart at its time and `mode = "reload"`, and being found in the local network.
+- **No comparison of the files** of the players with those of the server: the fingerprints are made by `sessions::content` of `rsz-launcher-core`, which
+  would bring the launcher along. Whoever plays with other files than the server sees other things.
+- **Trains which players drive while it is saved** come back standing still where they were, as trains of another machine: nobody moves them, neither
+  physics nor the computer, until a player sits down in one. `rsz-sim` has to make them its own in `Simulation::restore`.
+- **A role of their own is lost** by a player whose game breaks down before the world is there and who comes back at once: `rsz-net` lets them in without asking.
+- After `load` and a restart with `mode = "reload"` everybody has to join again; there is no message by which they could stay.
+- Objects can't be placed and lamps can't be set by a command: `rsz-sim` has no such action.
+- The console and the log speak English only.
+

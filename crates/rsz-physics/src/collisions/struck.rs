@@ -142,7 +142,11 @@ mod tests {
     #[test]
     fn a_hard_hit_crushes_the_end_which_was_struck_and_no_other() {
         let hard = after(CollisionModel::Physical, true, 15.0);
-        assert!(hard.couplers[End::Front].crush > 0.15, "{}", hard.couplers[End::Front].crush);
+        assert!(
+            hard.couplers[End::Front].crush > 0.15,
+            "{}",
+            hard.couplers[End::Front].crush
+        );
         assert!(hard.couplers[End::Front].broken);
         assert_eq!(hard.couplers[End::Rear].crush, 0.0);
         let soft = after(CollisionModel::Physical, true, 1.0);

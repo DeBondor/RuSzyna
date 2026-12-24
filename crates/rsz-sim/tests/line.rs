@@ -29,8 +29,16 @@ fn overhead_line() -> String {
     for support in 0..=SPANS {
         let z = 60.0 * support as f64;
         let _ = write!(names, "p{support} ");
-        let raised = if support == 0 || support == SPANS { 0.5 } else { 0.0 };
-        let (card, zigzag) = if support % 2 == 0 { (1124, 0.2) } else { (1113, -0.2) };
+        let raised = if support == 0 || support == SPANS {
+            0.5
+        } else {
+            0.0
+        };
+        let (card, zigzag) = if support % 2 == 0 {
+            (1124, 0.2)
+        } else {
+            (1113, -0.2)
+        };
         let _ = writeln!(
             text,
             "node 1500 0 p{support} suspension scheme {card} 1 at {zigzag} {} {z} pole 1201 -2.75 0 {z} endsuspension",
@@ -135,7 +143,8 @@ fn a_train_goes_under_a_line_made_by_types_and_stops_without_its_current() {
     simulation.act(me, &go).expect("one may");
     let feed = |simulation: &Simulation| {
         let supply = simulation.supply().expect("the scenery has one");
-        supply.feed("pt").map(|feed| (feed.current, feed.output)).expect("the substation")
+        // parted from the line it isn't in the circuit at all
+        supply.feed("pt").map_or(0.0, |feed| feed.current)
     };
     let mut lowest = f64::INFINITY;
     let mut most = 0.0_f64;
@@ -145,34 +154,49 @@ fn a_train_goes_under_a_line_made_by_types_and_stops_without_its_current() {
         if volts > 0.0 {
             lowest = lowest.min(volts);
         }
-        most = most.max(feed(&simulation).0);
+        most = most.max(feed(&simulation));
         if speed(&simulation, engine) > 25.0 {
             break;
         }
     }
-    assert!(speed(&simulation, engine) > 25.0, "{} km/h", speed(&simulation, engine));
+    assert!(
+        speed(&simulation, engine) > 25.0,
+        "{} km/h",
+        speed(&simulation, engine)
+    );
     // the substation gives what the train takes, and the line loses some of its voltage on the way
     assert!(most > 100.0, "{most} A");
     assert!((2000.0..3299.0).contains(&lowest), "{lowest} V");
 
     // a state taken now goes on to the bit, the voltages in the line among it
-    let bytes = simulation.save().expect("it can be saved").to_bytes().expect("and written");
+    let bytes = simulation
+        .save()
+        .expect("it can be saved")
+        .to_bytes()
+        .expect("and written");
     let saved = Saved::from_bytes(&bytes).expect("and read");
     let mut again = Simulation::restore(&content, &saved).expect("and gone on from");
     for _ in 0..60 {
         simulation.step();
         again.step();
         let states = [&simulation, &again].map(|one| one.save().expect("it can be saved"));
-        assert!(states[0].differences(&states[1]).is_empty(), "{:?}", states[0].differences(&states[1]));
+        assert!(
+            states[0].differences(&states[1]).is_empty(),
+            "{:?}",
+            states[0].differences(&states[1])
+        );
     }
 
     // the disconnector parts the line from its substation
     let event = content.program.event("wylacz").expect("the event is there");
     simulation.act(me, &Action::Event(event)).expect("one may");
     run(&mut simulation, 1.0);
-    assert_eq!((volts(&simulation, engine), feed(&simulation).0), (0.0, 0.0));
+    assert_eq!((volts(&simulation, engine), feed(&simulation)), (0.0, 0.0));
     let told = simulation.take_happenings();
-    assert!(told.iter().any(|happening| matches!(happening, Happening::Disconnector { .. })));
+    assert!(
+        told.iter()
+            .any(|happening| matches!(happening, Happening::Disconnector { .. }))
+    );
     let event = content.program.event("zalacz").expect("the event is there");
     simulation.act(me, &Action::Event(event)).expect("one may");
     run(&mut simulation, 1.0);
@@ -265,7 +289,11 @@ fn the_physics_of_the_trains_can_be_written_down() {
         .log_physics(PhysicsLog::Off, &folder)
         .expect("nothing is opened");
     assert_eq!(faults, []);
-    let size = |folder: &Path| std::fs::metadata(folder.join("LOK.dat")).map(|file| file.len()).unwrap_or(0);
+    let size = |folder: &Path| {
+        std::fs::metadata(folder.join("LOK.dat"))
+            .map(|file| file.len())
+            .unwrap_or(0)
+    };
     let written = size(&folder);
     assert!(written > 500, "{written} bytes");
     // off again: not a line more

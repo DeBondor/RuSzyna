@@ -68,7 +68,10 @@ impl Files for WithGenset {
         }
         let mut changed = Vec::new();
         for line in file.as_slice().split_inclusive(|byte| *byte == b'\n') {
-            let end = line.iter().rposition(|byte| !b"\r\n".contains(byte)).map_or(0, |last| last + 1);
+            let end = line
+                .iter()
+                .rposition(|byte| !b"\r\n".contains(byte))
+                .map_or(0, |last| last + 1);
             changed.extend(&line[..end]);
             if line.starts_with(b"Power:") {
                 changed.extend(KEYS.as_bytes());
@@ -119,7 +122,9 @@ fn a_dual_mode_locomotive_goes_without_a_wire() {
         trip.rig.state(trip.vehicles[0])
     ));
     assert_eq!(trip.cab.panel().is_lit(Lamp::Genset), genset(&trip).active);
-    assert!(trip.cab.panel().is_lit(Lamp::TractionGenset) && !trip.cab.panel().is_lit(Lamp::TractionCatenary));
+    assert!(
+        trip.cab.panel().is_lit(Lamp::TractionGenset) && !trip.cab.panel().is_lit(Lamp::TractionCatenary)
+    );
     // the newcomer is led from here, and doesn't ask for a pantograph
     let moved = from_cold_to_moving(&mut trip);
     assert!(moved.is_ok(), "{}", moved.err().unwrap_or_default());

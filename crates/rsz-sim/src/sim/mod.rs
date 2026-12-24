@@ -544,11 +544,17 @@ impl Simulation {
                 Told::HornRequested { .. } => self.wildlife.hear(telling.by),
                 Told::BrakesNotCharged { level, reference } => {
                     let train = self.name_of(telling.by);
-                    tracing::info!("{train}: the brakes got to {level:.2} of {reference:.2} bar, it starts all the same");
+                    tracing::info!(
+                        "{train}: the brakes got to {level:.2} of {reference:.2} bar, it starts all the same"
+                    );
                 }
                 Told::PowerStall { wire } => {
                     let train = self.name_of(telling.by);
-                    let why = if *wire { "the wire over it is dead" } else { "there is no wire over it" };
+                    let why = if *wire {
+                        "the wire over it is dead"
+                    } else {
+                        "there is no wire over it"
+                    };
                     tracing::info!("{train}: stands with its pantographs up and has no voltage, {why}");
                 }
                 _ => {}

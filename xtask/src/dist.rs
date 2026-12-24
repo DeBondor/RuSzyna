@@ -405,6 +405,26 @@ mod tests {
         }
     }
 
+    /// The game looks for it in its own folder. Without it the screens of cabs which are drawn by Python stay dark.
+    #[test]
+    fn the_host_of_python_lies_beside_the_game() {
+        let programs = ["ruszyna-game", "rsz-pyhost"].map(|program| {
+            assert!(
+                PROGRAMS.iter().any(|(.., name)| *name == program),
+                "{program} isn't packed"
+            );
+            let mut item = Item::text(program, "x");
+            item.program = true;
+            item
+        });
+        let folder = |item: &Item| Path::new(&item.name).parent().unwrap().to_path_buf();
+        assert_eq!(folder(&programs[0]), folder(&programs[1]));
+        // on macOS as well, where the programs move into the bundle
+        let bundled = bundle(programs.into(), String::new(), Vec::new());
+        assert!(bundled[0].name.ends_with("/ruszyna-game") && bundled[1].name.ends_with("/rsz-pyhost"));
+        assert_eq!(folder(&bundled[0]), folder(&bundled[1]));
+    }
+
     #[test]
     fn a_bundle_for_macos() {
         let mut game = Item::text("ruszyna-game", "x");

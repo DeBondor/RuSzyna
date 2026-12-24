@@ -72,7 +72,8 @@ fn every_command_works_through_the_control_port() {
             let reply = control.send(line).await.unwrap();
             assert!(!reply.ok && !reply.text.is_empty(), "{line}: {reply:?}");
         }
-        // the clock was set, and has gone on for a moment
+        // the clock holds from a step which is still to come, the same one for everybody
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         let time = control.send("time").await.unwrap().text;
         assert!(time.contains("time 12:3"), "{time}");
         assert!(control.send("stop").await.unwrap().ok);

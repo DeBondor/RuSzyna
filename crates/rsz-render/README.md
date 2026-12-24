@@ -54,6 +54,7 @@ The documentation of the crate begins with a whole example which runs.
   which are the screens in cabs (`Renderer::draw_canvas`, or `Resources::paint` for ready pixels).
 - **Terrain.** `terrain::cut` cuts triangles into chunks with origins of their own; `Scenery` keeps still things and wires by sections.
 - **Screens** in cabs keep their colours in any light, exposure and white balance, and small letters keep their edges.
+  `Resources::brush` gives a `CanvasBrush`, with which another thread fills a canvas.
 - **Several views in a frame.** `Renderer::render_views` draws the same world from other places too: `Camera::in_mirror`, `Camera::of_slopes` for
   the eyes of a headset, `Camera::through_window` for a monitor beside the first or an eye which moves before the screen. They share the
   resources, the maps of the shadows, smoke, rain and the exposure; each keeps its own history. A mirror is drawn on a canvas and seen there

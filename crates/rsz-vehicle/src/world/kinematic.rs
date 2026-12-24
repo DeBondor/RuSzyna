@@ -230,24 +230,28 @@ impl VehicleWorld {
             Pace::Shown
         } else if kinematics.ticked == self.ticks && self.ticks > 0 {
             Pace::Tick
-        } else if kinematics.active || (kinematics.parked && self.is_asleep(vehicle.id())) {
+        } else if kinematics.active || kinematics.parked {
             Pace::Idle
         } else {
             Pace::Forces
         }
     }
 
-    /// Nothing moves in it and nobody is there: a step of its forces would do nothing.
-    fn is_asleep(&self, id: VehicleId) -> bool {
+    /// It stands held by its resistance and its brakes, which are settled, and nobody is there: its forces would leave it where it is.
+    fn is_held(&self, id: VehicleId) -> bool {
         self.fleet.vehicle(id).is_some_and(|body| {
             let state = &body.state;
-            // one asleep isn't moved, whatever trembling is left in its speed
-            !state.body.awake && !state.attended && state.load.exchange.is_none()
+            let forces = &state.body.forces;
+            state.body.speed < STANDING_SPEED
+                && (!state.body.awake || forces.resisting.abs() > forces.driving.abs())
+                && state.air.brakes.cylinder_pressure_rate.abs() <= SETTLED
+                && !state.attended
+                && state.load.exchange.is_none()
         })
     }
 
-    /// Finds the trains without a driver which are parked far from everybody. Whatever wakes one of their vehicles (a command, the air
-    /// of a hose, a hit) wakes it at once; one which comes along the track sees them from afar, and wakes all of them.
+    /// Finds the trains without a driver which are parked far from everybody: they stay as they are, the leaks of their pipes among it.
+    /// A command for one of them wakes all, and so does a train which comes along the track: it sees them from afar.
     fn find_parked(&mut self, enabled: bool, observers: &[DVec3]) {
         let radius = self.settings.kinematic_radius;
         let ids = self.ids();
@@ -268,18 +272,18 @@ impl VehicleWorld {
                     .any(|observer| place.distance_squared(*observer) <= reach * reach)
             };
             if vehicle.state.kinematics.parked {
-                if is_near(vehicle, radius) || !self.is_asleep(id) {
+                if is_near(vehicle, radius) || vehicle.state.crew.is_some() || vehicle.state.riders > 0 {
                     self.wake_parked(id);
                 }
                 continue;
             }
             let reach = radius + HYSTERESIS.min(radius);
-            if !self.is_asleep(id) || is_near(vehicle, reach) {
+            if !self.is_held(id) || is_near(vehicle, reach) {
                 continue;
             }
             let train = coupled(&self.fleet, id);
             let rests = |id: &VehicleId| {
-                self.is_asleep(*id)
+                self.is_held(*id)
                     && self.vehicle(*id).is_some_and(|vehicle| {
                         vehicle.state.crew.is_none()
                             && !vehicle.is_replica()
@@ -303,7 +307,13 @@ impl VehicleWorld {
     }
 
     /// The train of a vehicle isn't parked any more.
-    fn wake_parked(&mut self, id: VehicleId) {
+    pub(super) fn wake_parked(&mut self, id: VehicleId) {
+        if self
+            .vehicle(id)
+            .is_none_or(|vehicle| !vehicle.state.kinematics.parked)
+        {
+            return;
+        }
         for id in coupled(&self.fleet, id) {
             self.set_parked(id, false);
         }

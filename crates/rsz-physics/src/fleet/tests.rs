@@ -296,7 +296,11 @@ fn a_turn_finds_its_train_with_and_without_the_groups_at_hand() {
     let seen = |rig: &mut Rig, id: VehicleId| {
         rig.fleet
             .with_turn(id, |turn| {
-                let group = turn.group_mut().iter().map(|vehicle| vehicle.id()).collect::<Vec<_>>();
+                let group = turn
+                    .group_mut()
+                    .iter()
+                    .map(|vehicle| vehicle.id())
+                    .collect::<Vec<_>>();
                 (turn.id(), group)
             })
             .expect("it is there")

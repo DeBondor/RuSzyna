@@ -765,6 +765,9 @@ fn clear_air_takes_the_formula_without_a_jump() {
     cells.save("air by cells");
     for (what, y) in [("sky", 0..30), ("horizon", 38..44), ("ground", 60..90)] {
         let (a, b) = (cells.average(0..160, y.clone()), formula.average(0..160, y));
-        assert!((a / b - 1.0).abs() < 0.05, "{what}: {a} in cells, {b} by the formula");
+        assert!(
+            (a / b - 1.0).abs() < 0.05,
+            "{what}: {a} in cells, {b} by the formula"
+        );
     }
 }
