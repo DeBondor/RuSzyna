@@ -143,7 +143,7 @@ impl Materials {
     /// The materials of a skin, for the up to four places a model has for them.
     pub fn skins(&self, folder: &str, name: &str) -> [Option<Arc<MaterialSpec>>; 4] {
         let mut found = [const { None }; 4];
-        if needs_no_file(name) && !name.contains('|') {
+        if needs_no_file(name) && !name.contains('|') && !name.starts_with("make:") {
             return found;
         }
         let skins = Skins::find(folder, name, |path| self.files.find(path).is_some());
