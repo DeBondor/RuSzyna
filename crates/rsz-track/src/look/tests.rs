@@ -449,14 +449,23 @@ fn the_ballast_between_the_beams_is_not_let_sink_into_the_ground() {
         let bed = &built.ballast[0];
         assert!(bed.beams);
         let heights = bed.mesh.vertices.iter();
-        heights.map(|vertex| f64::from(vertex.position.y) + built.origin.y).fold(f64::MIN, f64::max)
+        heights
+            .map(|vertex| f64::from(vertex.position.y) + built.origin.y)
+            .fold(f64::MIN, f64::max)
     };
     let free = top(None);
-    assert!((top(Some(free - 0.5)) - free).abs() < 1e-6, "a ground far under it does nothing");
+    assert!(
+        (top(Some(free - 0.5)) - free).abs() < 1e-6,
+        "a ground far under it does nothing"
+    );
     let over = top(Some(free + 0.01));
     assert!(over > free + 0.02 && over < free + 0.05, "{free} {over}");
     // from afar it lies as sceneries reckon with, higher than between beams
     let far = look.build(ChunkId(0), Level::Far);
-    let highest = far.ballast[0].mesh.vertices.iter().map(|vertex| vertex.position.y);
+    let highest = far.ballast[0]
+        .mesh
+        .vertices
+        .iter()
+        .map(|vertex| vertex.position.y);
     assert!(f64::from(highest.fold(f32::MIN, f32::max)) + far.origin.y > free + 0.03);
 }
