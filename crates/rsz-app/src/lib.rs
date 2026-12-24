@@ -7,8 +7,8 @@
 
 pub mod camera;
 pub mod content;
-pub mod displays;
 pub mod devices;
+pub mod displays;
 pub mod game;
 pub mod live;
 pub mod loader;
