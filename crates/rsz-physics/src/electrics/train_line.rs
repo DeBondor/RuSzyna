@@ -192,7 +192,9 @@ fn pass_current(turn: &mut Turn<'_, '_>, line: PowerLine, source: bool, joined: 
     };
     for end in End::BOTH {
         turn.state_mut().couplers[end].power.line_mut(line).current = 0.0;
-        let Some(next) = &joined[end.index()] else { continue };
+        let Some(next) = &joined[end.index()] else {
+            continue;
+        };
         let beyond = next.beyond[line as usize];
         let state = turn.state_mut();
         let live = state.couplers[end].power.line(line).live;
@@ -229,7 +231,13 @@ pub fn trainset_voltage(turn: &Turn<'_, '_>, kinds: Couplings) -> f64 {
 }
 
 /// The voltage the vehicle coupled with an end gives through some kinds of cables \[V\].
-fn voltage_at(turn: &Turn<'_, '_>, end: End, next: Option<&Joined>, line: PowerLine, kinds: Couplings) -> f64 {
+fn voltage_at(
+    turn: &Turn<'_, '_>,
+    end: End,
+    next: Option<&Joined>,
+    line: PowerLine,
+    kinds: Couplings,
+) -> f64 {
     let Some(next) = next else { return 0.0 };
     let power = next.near.line(line);
     if !power.live {
