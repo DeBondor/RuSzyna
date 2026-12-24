@@ -132,6 +132,17 @@ impl SleeperKind {
             None
         }
     }
+
+    /// What the name of a model of a sleeper says: concrete where it is named, else wood.
+    pub fn of_model(model: &str) -> Self {
+        let name = model.to_ascii_lowercase();
+        let words = ["beton", "concrete", "strun", "ps83", "ps93", "ps94", "inbk"];
+        if words.iter().any(|word| name.contains(word)) {
+            Self::Concrete
+        } else {
+            Self::Timber
+        }
+    }
 }
 
 /// Which rails are cut where they cross others, with frogs, wing rails and check rails.
@@ -247,6 +258,8 @@ pub struct Ballast {
     pub texture: Name,
     /// Its triangles.
     pub mesh: Mesh,
+    /// Beams are laid in it, so that sleepers painted on the texture are there twice.
+    pub beams: bool,
     /// The textures of the tracks it passes into: at the start, at the end, at the end of the branch.
     pub neighbours: [Option<Name>; 3],
     /// For each corner how far it is into the track from those ends, as [`passing_weights`] takes it, best for each pixel. Empty: it
@@ -390,7 +403,9 @@ impl Look {
             });
             let kind = bed.as_ref().and_then(|bed| match options.sleepers {
                 Sleepers::None => None,
-                Sleepers::ByBallast(otherwise) => SleeperKind::guess(&bed.texture).or(otherwise),
+                // a track with models of sleepers has some, whatever its ballast is called
+                Sleepers::ByBallast(otherwise) => (SleeperKind::guess(&bed.texture).or(otherwise))
+                    .or_else(|| track.sleepers.as_ref().map(|own| SleeperKind::of_model(&own.model))),
             });
             let visible = texture(0).is_some();
             let state = |path: usize| {
@@ -509,7 +524,10 @@ impl Look {
                 match built
                     .ballast
                     .iter_mut()
-                    .find(|other| plain && other.passing.is_empty() && other.texture == bed.texture)
+                    .find(|other| {
+                        let same = other.texture == bed.texture && other.beams == bed.beams;
+                        plain && other.passing.is_empty() && same
+                    })
                 {
                     Some(other) => other.mesh.append(&bed.mesh),
                     None => built.ballast.push(bed),

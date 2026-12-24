@@ -328,8 +328,14 @@ impl Network {
         } else {
             self.moving.remove(&(index as u32));
         }
-        if relay && (old.turn != next.turn || old.buckle != next.buckle) {
+        let (bent, thrown) = (
+            old.turn != next.turn || old.buckle != next.buckle,
+            old.blades != next.blades,
+        );
+        if relay && bent {
             self.relay(index);
+        } else if thrown {
+            self.alter(index);
         }
     }
 

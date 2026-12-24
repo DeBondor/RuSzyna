@@ -155,6 +155,7 @@ impl World {
         let passes = passing.iter().any(Option::is_some);
         Some(Ballast {
             texture: bed.texture.clone(),
+            beams: rail.beams.is_some(),
             passing: if passes {
                 mesh.vertices.iter().map(values).collect()
             } else {

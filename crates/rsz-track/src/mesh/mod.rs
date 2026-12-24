@@ -33,7 +33,7 @@ pub use profile::{MOST_POINTS, RailProfile};
 pub use wires::wire_lines;
 
 use crate::network::Network;
-use crate::state::THROW;
+use crate::state::{Blades, THROW};
 use crate::track::Track;
 use loft::{Loft, Span};
 use profile::Shoulders;
@@ -284,6 +284,17 @@ impl<'a> Mesher<'a> {
 
     /// The blades of a switch as they lie now, up to where the fixed rails begin.
     pub fn blades(&self, track: TrackId, profile: &RailProfile, origin: DVec3) -> Vec<Piece> {
+        self.blades_at(track, &self.network.blades(track), profile, origin)
+    }
+
+    /// The same for blades which lie otherwise than in the network the mesher was made for.
+    pub fn blades_at(
+        &self,
+        track: TrackId,
+        blades: &Blades,
+        profile: &RailProfile,
+        origin: DVec3,
+    ) -> Vec<Piece> {
         let index = track.index();
         let mut pieces = Vec::new();
         let Some(owner) = self
@@ -294,8 +305,8 @@ impl<'a> Mesher<'a> {
             return pieces;
         };
         let rails = profile.rails(owner, None);
+        let [outer, inner] = blades.offsets();
         let blades = profile.blades(owner);
-        let [outer, inner] = self.network.live[index].blades.offsets();
         for (path, texture) in Self::rail_textures(owner) {
             let loft = self.loft(index, path, profile.height(), origin);
             let length = self.tiles(owner, Some(texture)).length;
