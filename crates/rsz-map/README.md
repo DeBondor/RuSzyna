@@ -29,7 +29,7 @@ crate opens no window and reads no files.
 ```rust,ignore
 let map = Map::new(&entries, &network, &wires, &events, &Options { size_of: Some(&size_of), surfaces: Some(&surfaces) });
 
-let live = Live { network: &network, wires: &wires, events: &events, vehicles: &vehicles };
+let live = Live::new(&network, &wires, &events, &vehicles);
 let marks = live.marks(); // goes through all tracks: once for a picture, or a few times a second
 let mut view = View::of(map.bounds(), [1280.0, 800.0], 40.0);
 view.zoom(mouse, 2.0);

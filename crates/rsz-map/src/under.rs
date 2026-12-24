@@ -9,7 +9,7 @@ use rsz_track::MapPath;
 use crate::map::{Live, Map, picked};
 use crate::orders::{self, Order};
 use crate::plan::{Rect, plan};
-use crate::switches::{ControlKind, SwitchState};
+use crate::switches::ControlKind;
 use crate::text::Label;
 
 /// Something of the map. The numbers are places in the lists of the [`Map`].
@@ -95,7 +95,7 @@ impl Map {
         }
         for (at, switch) in picked(&self.switches, &self.indices.switches, &rect) {
             let title = named("map.switch", switch.name.as_deref());
-            let details = vec![SwitchState::of(live.network, switch.track).label()];
+            let details = vec![live.switch(switch.track).label()];
             add(
                 Thing::Switch(at),
                 plan(switch.points),
@@ -171,8 +171,8 @@ impl Map {
             "map.track.free"
         };
         let mut details = vec![Label::new(occupied)];
-        let velocity = live.network.velocity(path.track);
-        if live.network.state(path.track).damage & 128 != 0 {
+        let velocity = live.velocity(path.track);
+        if live.is_shut(path.track) {
             details.push(Label::new("map.track.shut"));
         } else if velocity > 0.0 {
             details.push(Label::new("map.track.limit").with("speed", velocity));

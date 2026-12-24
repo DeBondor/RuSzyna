@@ -157,7 +157,7 @@ fn warning(states: impl IntoIterator<Item = SwitchState>) -> Option<Label> {
 
 /// The orders for a switch: by the events of the scenery, which keep its logic in step, and by hand for a shunter.
 pub(crate) fn of_switch(switch: &Switch, live: &Live<'_>) -> Vec<Order> {
-    let state = SwitchState::of(live.network, switch.track);
+    let state = live.switch(switch.track);
     let program = live.events.program();
     let mut orders = Vec::new();
     let mut add = |mut order: Order, position: usize| {
@@ -186,7 +186,7 @@ pub(crate) fn of_switch(switch: &Switch, live: &Live<'_>) -> Vec<Order> {
 
 /// The orders for a slip switch: its ways.
 pub(crate) fn of_cross(cross: &CrossSwitch, live: &Live<'_>) -> Vec<Order> {
-    let states = cross.tracks.map(|track| SwitchState::of(live.network, track));
+    let states = cross.tracks.map(|track| live.switch(track));
     let order = |way: &crate::switches::CrossWay| {
         let known = way
             .sets
@@ -266,6 +266,9 @@ impl Map {
 impl Live<'_> {
     /// What a signal shows now.
     pub fn aspect(&self, signal: &Signal) -> Aspect {
+        if let Some(moment) = self.moment {
+            return moment.aspect(signal.cell);
+        }
         self.events
             .cell(signal.cell)
             .map_or(Aspect::Unknown, |contents: &Contents| Aspect::of_cell(contents))

@@ -110,11 +110,6 @@ pub(crate) const LINE: &str = "
 
 impl World {
     pub fn live<'a>(&'a self, vehicles: &'a [crate::VehicleMark]) -> crate::Live<'a> {
-        crate::Live {
-            network: &self.network,
-            wires: &self.wires,
-            events: &self.events,
-            vehicles,
-        }
+        crate::Live::new(&self.network, &self.wires, &self.events, vehicles)
     }
 }
