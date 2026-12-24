@@ -522,8 +522,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     (
         "devices.head_window_help",
-        "Only the place of the head counts, and the picture is skewed to match it.",
-        "Liczy się tylko położenie głowy, a obraz jest do niego pochylany.",
+        "Only the place of the head counts, not its turns.",
+        "Liczy się tylko położenie głowy, a nie jej obrót.",
     ),
     (
         "devices.head_distance",

@@ -77,6 +77,8 @@ pub fn show(ui: &mut Ui, at: Vec2, looked: &Looked, tip: &Tip) {
     let (size, small) = (ui.px(TEXT), ui.px(SMALL));
     let (pad, gap) = (ui.px(12.0), ui.px(10.0));
     let widest = ui.px(340.0).min(whole.width() * 0.5);
+    // letters are put on whole pixels, so a text which just fits would be cut off
+    let slack = ui.px(3.0);
     let name = ui.say(&looked.name).to_owned();
     let names = ui.canvas.fonts.wrap(&name, size, Weight::Bold, widest);
     let facts: Vec<String> = looked.facts.iter().map(|fact| ui.say(fact).to_owned()).collect();
@@ -127,7 +129,7 @@ pub fn show(ui: &mut Ui, at: Vec2, looked: &Looked, tip: &Tip) {
     let (step, row) = (size * 1.3, small * 1.5);
     let keys: f32 = rows.iter().map(|rows| row * rows.len() as f32 + ui.px(5.0)).sum();
     let height = step * names.len() as f32 + row * (facts.len() + mouse.len()) as f32 + keys;
-    let outer = Vec2::new(width, height) + Vec2::splat(pad * 2.0);
+    let outer = Vec2::new(width + slack, height) + Vec2::splat(pad * 2.0);
 
     // below and to the right of the pointer, or on its other side
     let away = ui.px(24.0);

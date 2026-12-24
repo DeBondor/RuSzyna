@@ -95,7 +95,8 @@ the pause menu or in `keys.toml`. No scenery can: the settings come from the pla
   window which is only tried. They get the lamps and the gauges of the cab the player drives; a lever in percent goes on as `Act::Power`.
 - **The motion platform** gets a packet for each step of the simulation, whatever the rate of the pictures, and begins anew when the player
   changes the vehicle or it is put elsewhere.
-- **Head tracking** with a key for the middle. With `window` the screen is a window into the world: `window_view.rs`.
+- **Head tracking** with a key for the middle. With `window` only the place of the head counts, and going nearer widens the view
+  (`window_view.rs`); the skewing of the picture waits for the renderer, see Missing.
 - **The mouse in the cab**: the control under the pointer has a mark around it, and beside the pointer its name, what it is at, its keys
   and what the mouse does with it (`tooltip.rs`). It is clicked, held, dragged and turned with the wheel.
 - **`language.rs`** keeps shortcuts with Ctrl+Shift and Alt+Shift from changing the language of the keyboard; pressed alone these keys still
@@ -143,5 +144,7 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
   written beside this; the new roads (their lanes are tracks), the wind in the wires. Ground given as heights has under each triangle the
   material there is most of, without blending, and neither its patches nor its grass.
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
+- Head tracking as through a window moves the eyes and the angle of the view, but doesn't skew the picture: `rsz_render::Camera` has no
+  way to yet. `devices::window_view::through` gives the shift it needs.
 - `run::DriverGuard` isn't used.
 - Later: panels for authors, extra monitors, status in Discord, the diagnostic channel, macOS.

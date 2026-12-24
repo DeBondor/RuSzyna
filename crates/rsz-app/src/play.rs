@@ -610,7 +610,8 @@ impl Play {
         let mut half = (field_of_view * 0.5).tan() / zoom;
         self.shift = Vec2::ZERO;
         if let Some(distance) = self.window {
-            (half, self.shift) = through(half, distance, self.head.offset);
+            // the camera of the renderer has no place for the shift yet: with one, `self.shift` and `Camera::shift` get it here
+            (half, _) = through(half, distance, self.head.offset);
         }
         self.half = half;
         let weather = sky::weather(&scene.weather, self.stage.shelters());

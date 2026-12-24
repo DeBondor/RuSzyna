@@ -265,11 +265,9 @@ impl Action {
                 rsz_weather::Command::Clock { .. } => Right::Time,
                 _ => Right::Weather,
             }),
-            Self::Spawn(_)
-            | Self::Remove(_)
-            | Self::Move { .. }
-            | Self::Repair(_)
-            | Self::Faults { .. } => Some(Right::Spawn),
+            Self::Spawn(_) | Self::Remove(_) | Self::Move { .. } | Self::Repair(_) | Self::Faults { .. } => {
+                Some(Right::Spawn)
+            }
             // everybody who is there may do these
             Self::LeaveCab(_)
             | Self::Cab { .. }
