@@ -103,3 +103,17 @@ fn who_leaves_a_train_to_the_computer_is_asked_by_the_policy() {
         server.stop();
     }
 }
+
+#[test]
+fn a_radio_stop_stops_the_trains_of_the_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(config(dir.path()));
+    let express = |server: &RunningServer| seen_in(&order(server, "train list"), "TEK4-007").unwrap().0;
+    // it leaves at 10:13
+    order(&server, "time 10:12:50");
+    order(&server, "time speed 10");
+    until(60, "it's on its way", || express(&server) > 25.0);
+    order(&server, "radio-stop");
+    until(20, "it stands", || express(&server) < 0.5);
+    server.stop();
+}
