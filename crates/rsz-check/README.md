@@ -51,7 +51,8 @@ rsz-check test --game D:/MaSzyna --cases tests/scenarios/cases eu07_td_timetable
 
 The codes are those of the original: 0 pass, 10 fail, 11 signal passed at danger, 12 timeout, 13 standstill, 14 error, 15 derailment; for case
 files 0 if all went as expected, else 1. What a case adds goes into a folder for temporary files over the game, never into it. `--out` keeps the log,
-`<vehicle>.dat` and the black box. Cases run side by side as the free memory allows, or `-j` at once. The work is done by `rsz_sim::trial`; the
+`<vehicle>.dat` and the black box. The log has the words of the original, for the cases look for them; where a case only asks that a line is missing
+which our log never has, that is told, as it proves nothing. Cases run side by side as the free memory allows, or `-j` at once. The work is done by `rsz_sim::trial`; the
 feature `trial`, on by default, brings it along, and the launcher goes without it.
 
 ## The library
@@ -129,6 +130,10 @@ The tracks of all sceneries of an installation of December 2026 (827 631, those 
 three programs side by side in under four minutes: 783 straight tracks with a cant, 211 limits too high for their curves, 18 cants too high, 2 tight curves, 13
 tracks without a length, 1744 curves without a limit, and 14 joints which don't close, by 2.4 to 43 cm. For `Galicja_poludnie.scn` the first four
 come to 381, as `rsz_track::Network::check_tracks` counts them. Three of the joints were looked up in the text: the coordinates do differ.
+
+On the same tracks, each fault counted once: 328 jumps of the gradient, 169 of the
+cant, 28 kinks and 125 vehicles foul of a switch. 13 of the kinks are tracks written twice, one over the other, and the text says so. A kink, a jump of
+the gradient, one of the cant and two of the tracks laid twice were worked out by hand from the text, and are so.
 
 ## Tests
 

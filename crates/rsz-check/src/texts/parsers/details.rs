@@ -52,6 +52,11 @@ pub(super) const MESSAGES: &[Said] = &[
         "{angle}° względem toru „{other}”; miejsce: {place}",
     ),
     said(
+        "detail.folded",
+        "goes back the way of the track \"{other}\", as if laid over it; at {place}",
+        "biegnie z powrotem śladem toru „{other}”, jakby leżał na nim; miejsce: {place}",
+    ),
+    said(
         "detail.grade-jump",
         "{jump}‰ ({from}‰ to {to}‰) at the track \"{other}\"; at {place}",
         "{jump}‰ (z {from}‰ na {to}‰) przy torze „{other}”; miejsce: {place}",

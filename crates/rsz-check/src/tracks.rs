@@ -26,6 +26,8 @@ const NEAR: f64 = 0.5;
 /// A horizontal angle change at a joined rail end above this is a kink, degrees. Our own number, as the original has no such check:
 /// a bogie with 3 m between its axles goes over it as over a curve of 57 m, tighter than any track vehicles are built for.
 const MOST_KINK_DEG: f64 = 3.0;
+/// Two tracks which turn back on each other by more than this lie over each other: mostly the same one written twice, degrees.
+const FOLDED_DEG: f64 = 170.0;
 /// A vertical gradient change at a joined rail end above this is a grade jump, permille (‰). Our own number.
 const MOST_GRADE_JUMP: f64 = 15.0;
 /// A cant change within a single track steeper than this (with more than [`MOST_CANT_RAMP_DELTA`] mm total) is too steep, mm/m.
@@ -366,7 +368,13 @@ fn check_joints(network: &Network, tell: &dyn Fn(usize, Fault)) {
                     let is_switch_branch = (track_a.kind == TrackKind::Switch && a_path == 1 && a_end == 0)
                         || (track_b.kind == TrackKind::Switch && b_path == 1 && b_end == 0);
                     if !is_switch_branch && angle > MOST_KINK_DEG {
-                        let detail = format!("{angle:.1}° to the track \"{name_b}\"; at {at_place}");
+                        let detail = if angle > FOLDED_DEG {
+                            format!(
+                                "goes back the way of the track \"{name_b}\", as if laid over it; at {at_place}"
+                            )
+                        } else {
+                            format!("{angle:.1}° to the track \"{name_b}\"; at {at_place}")
+                        };
                         tell(
                             a_idx,
                             Fault::new(Kind::TrackKink, Location::new("", 0), name_a.clone()).detail(detail),
@@ -677,6 +685,20 @@ mod tests {
         assert_ne!(
             crate::texts::detail_of(kink, rsz_addon::Language::Polish),
             kink.detail
+        );
+
+        // the same track written twice: both leave their joint the same way
+        let twice = [
+            track("t1", 100.0, 0.0, [[0.0, 0.0], [0.0, 100.0]], None),
+            track("t2", 100.0, 0.0, [[0.0, 0.0], [0.0, 100.0]], None),
+        ];
+        let faults = told(&twice.concat());
+        let folded = faults.first().unwrap_or_else(|| panic!("nothing was found"));
+        assert_eq!(folded.kind, Kind::TrackKink);
+        assert!(folded.detail.contains("laid over it"), "{}", folded.detail);
+        assert_ne!(
+            crate::texts::detail_of(folded, rsz_addon::Language::Polish),
+            folded.detail
         );
 
         // Grade jump: flat (0‰) into +30‰ climb
