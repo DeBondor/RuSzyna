@@ -113,8 +113,9 @@ MHz). No such list comes with the game, and without one nothing is asked of the 
 
 `tests/sounds.rs` hears Testowo from the cab, as a passenger and by radio, with the sound going into a buffer. With `-- --ignored` it
 drives EP07-424, EN57-636 and SM42-907 of an installation, prints which sounds began with what volume and pitch, and fails if one which
-sounds once never ends. Measured there: a look takes 0.12 ms with 13 vehicles within 100 m (zwierzyniec_sm42) and 0.27 ms with 61
-(baltyk_skm1).
+sounds once never ends. Measured there, beside other work: a look takes 0.12 to 0.25 ms with 13 vehicles within 100 m and 54 within
+earshot (zwierzyniec_sm42), 0.26 ms with 61 and 141 (baltyk_skm1); a frame of the world takes 0.1 and 0.4 ms more on its own thread.
+`tests/game_sound.rs` hears the whole game; `RSZ_APP_SOUNDS` names a folder which gets it as `.wav`, to be listened to.
 
 ## Measured
 

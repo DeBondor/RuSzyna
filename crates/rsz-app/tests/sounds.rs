@@ -37,6 +37,8 @@ struct Seen {
 
 /// Somebody who plays, with ears.
 struct Played {
+    /// From one picture to the next, seconds.
+    step: f64,
     content: Arc<Content>,
     runner: Runner,
     sound: Sound,
@@ -100,6 +102,7 @@ impl Played {
             }
         }
         Self {
+            step: PICTURE,
             content,
             runner,
             sound: Sound::new(Some(files)),
@@ -120,8 +123,9 @@ impl Played {
 
     /// A picture goes by.
     fn picture(&mut self) {
+        let step = self.step;
         let mut scenes = Vec::new();
-        self.runner.advance(PICTURE, &mut scenes);
+        self.runner.advance(step, &mut scenes);
         for happened in self.runner.take_happened() {
             if let Happened::News(News::Caption(text)) = happened {
                 self.said.push(text);
@@ -130,18 +134,16 @@ impl Played {
         let scene = Arc::clone(self.runner.scene());
         let shot = self
             .camera
-            .shoot(&scene, &Moves::default(), DVec2::ZERO, false, PICTURE, &|_, _| {
-                10.0
-            });
+            .shoot(&scene, &Moves::default(), DVec2::ZERO, false, step, &|_, _| 10.0);
         self.shot = Some(shot);
         let begun = Instant::now();
         self.sound
-            .update(&scene, &shot, None, self.world.as_mut(), PICTURE, PICTURE);
+            .update(&scene, &shot, None, self.world.as_mut(), step, step);
         let cost = begun.elapsed().as_secs_f64();
         self.cost = (self.cost.0 + cost, self.cost.1 + 1);
         self.worst = self.worst.max(cost);
         self.sound.audio.bank().wait();
-        let mut frames = [0.0; 1600];
+        let mut frames = vec![0.0; (step * 96_000.0).round() as usize];
         self.sound.audio.render(&mut frames);
         self.peak = frames
             .iter()
@@ -150,8 +152,9 @@ impl Played {
     }
 
     fn note(&mut self) {
+        let step = self.step;
         for seen in self.seen.values_mut() {
-            seen.since += PICTURE;
+            seen.since += step;
         }
         let heard = self
             .world
@@ -181,7 +184,7 @@ impl Played {
     }
 
     fn go(&mut self, seconds: f64) {
-        for _ in 0..(seconds / PICTURE).round() as u32 {
+        for _ in 0..(seconds / self.step).round() as u32 {
             self.picture();
         }
     }
@@ -550,7 +553,8 @@ fn stops_are_announced_and_the_conductor_gives_the_signal() {
         ("testowo_jazda.scn", Some((10, 2))),
         Some("TWP2-011"),
     );
-    // the way takes minutes: only the loudest are mixed, the others are counted along
+    // the way takes minutes: few pictures, and only the loudest are mixed, the others are counted along
+    played.step = 0.05;
     played.sound.set_mixing(&Mixing {
         output: rsz_audio::OutputMode::Mono,
         head_radius: 0.0875,
