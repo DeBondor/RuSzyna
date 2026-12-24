@@ -26,7 +26,7 @@ use crate::live::LiveWeather;
 use crate::loader::{Files, Loader, Preview};
 use crate::play::{Play, Told};
 use crate::screens::{Ask, Menu, hud, keys, settings, weather};
-use crate::sound::Sound;
+use crate::sound::{Mixing, Sound};
 use crate::text::{say, say_with};
 use crate::ui::paint::Painter;
 use crate::ui::{Ui, UiInput};
@@ -334,6 +334,7 @@ impl Game {
         let volumes = crate::settings::volumes(&self.settings);
         if let Some(sound) = &mut self.sound {
             sound.set_volumes(&volumes);
+            sound.set_mixing(&Mixing::of(&self.settings));
         }
         let reach = crate::settings::reach(&self.settings);
         if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
@@ -598,6 +599,7 @@ impl Game {
         let was_open = self.sound.as_ref().is_some_and(Sound::is_open);
         let mut sound = Sound::new(Some(files.clone()));
         sound.set_volumes(&crate::settings::volumes(&self.settings));
+        sound.set_mixing(&Mixing::of(&self.settings));
         if was_open {
             sound.open();
         }

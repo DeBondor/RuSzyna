@@ -381,6 +381,11 @@ impl SoundBank {
 
     /// A sound made by code. A file of its name among the shared sounds takes its place.
     pub fn generated(&mut self, name: &str, samples: Vec<i16>, rate: u32) -> SampleId {
+        self.generated_with(name, rate, || samples)
+    }
+
+    /// The same, made only if nobody knows the name yet and there is no file of it.
+    pub fn generated_with(&mut self, name: &str, rate: u32, make: impl FnOnce() -> Vec<i16>) -> SampleId {
         let place = format!("{SOUNDS_FOLDER}{}", name.to_lowercase());
         if let Some(id) = self.known.get(&place) {
             return *id;
@@ -390,7 +395,7 @@ impl SoundBank {
         {
             return id;
         }
-        let sample = Sample::Pcm(Arc::new(Pcm::new(samples, rate.max(1))));
+        let sample = Sample::Pcm(Arc::new(Pcm::new(make(), rate.max(1))));
         self.shared.lock().bytes += sample.bytes();
         let id = self.add(place.clone(), State::Ready(sample), true);
         self.known.insert(place, id);

@@ -3,6 +3,7 @@
 
 use std::f32::consts::{PI, TAU};
 
+use rsz_audio::{SampleId, SoundBank};
 use rsz_core::Rng;
 
 use crate::content::footing::Floor;
@@ -12,24 +13,24 @@ pub const RATE: u32 = 24_000;
 /// How many steps there are for each floor, so that no two after each other are the same.
 pub const STEPS: usize = 5;
 
-fn seconds(length: f32) -> usize {
+pub(super) fn seconds(length: f32) -> usize {
     (length * RATE as f32) as usize
 }
 
-fn noise(rng: &mut Rng) -> f32 {
+pub(super) fn noise(rng: &mut Rng) -> f32 {
     rng.range(-1.0, 1.0) as f32
 }
 
 /// Lets a band of the tones through: two poles, tuned while it runs.
 #[derive(Clone, Copy, Default)]
-struct Band {
+pub(super) struct Band {
     low: f32,
     band: f32,
 }
 
 impl Band {
     /// The low tones and those around `frequency`, the narrower the smaller `width` is.
-    fn step(&mut self, input: f32, frequency: f32, width: f32) -> (f32, f32) {
+    pub(super) fn step(&mut self, input: f32, frequency: f32, width: f32) -> (f32, f32) {
         let pull = 2.0 * (PI * (frequency / RATE as f32).min(0.16)).sin();
         self.low += pull * self.band;
         let high = input - self.low - width * self.band;
@@ -39,7 +40,7 @@ impl Band {
 }
 
 /// Makes the end run into the beginning, so that it can go on for ever.
-fn loop_round(mut sound: Vec<f32>, overlap: usize) -> Vec<f32> {
+pub(super) fn loop_round(mut sound: Vec<f32>, overlap: usize) -> Vec<f32> {
     let length = sound.len().saturating_sub(overlap);
     for index in 0..overlap.min(length) {
         let share = index as f32 / overlap as f32;
@@ -51,7 +52,7 @@ fn loop_round(mut sound: Vec<f32>, overlap: usize) -> Vec<f32> {
 }
 
 /// As the mixer takes it, with its loudest sample at `peak`.
-fn finish(sound: &[f32], peak: f32) -> Vec<i16> {
+pub(super) fn finish(sound: &[f32], peak: f32) -> Vec<i16> {
     let loudest = sound
         .iter()
         .fold(0.0_f32, |most, sample| most.max(sample.abs()))
@@ -197,6 +198,11 @@ pub fn door() -> Vec<i16> {
         })
         .collect();
     finish(&sound, 0.6)
+}
+
+/// The sound of a door as a sample of a bank.
+pub fn door_sample(bank: &mut SoundBank) -> SampleId {
+    bank.generated("ruszyna_door", door(), RATE)
 }
 
 /// Something of the interface was pressed: a short tone going up.

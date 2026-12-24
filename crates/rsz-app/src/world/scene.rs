@@ -46,6 +46,8 @@ pub struct Scene {
     pub driving: Option<Arc<DrivingScene>>,
     /// The player's own person; the runner fills it in.
     pub player: Option<PlayerScene>,
+    /// What is heard of the running scenery, once somebody listens.
+    pub noises: Option<Arc<crate::world::running::noises::NoiseScene>>,
 }
 
 /// What the devices of the player need to know of the cab.
