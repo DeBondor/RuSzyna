@@ -9,12 +9,15 @@ use rsz_core::glam::{DMat4, DVec3, Vec3};
 use rsz_render::frame::{Instance, Wire};
 use rsz_render::mesh::MeshVertex;
 use rsz_render::{MaterialId, ModelId, PreparedModel};
-use rsz_scenery::{Name, TrackKind, Traction, Way, WireMaterial};
-use rsz_track::Network;
-use rsz_track::mesh::{Mesher, Part, Piece, RailProfile, wire_lines};
+use rsz_scenery::{Name, TrackKind, Way};
+use rsz_track::Blades;
+use rsz_track::look::{ChunkId, Look};
+use rsz_track::mesh::{Mesher, Part, Piece, RailProfile};
 
 use crate::content::Content;
 use crate::content::ground::Square;
+use crate::stage::line::rails::{Materials, is_drawn, plain};
+use crate::stage::line::wires::{Strand, StrandId};
 
 /// The side of the squares of tracks, wires and models, metres.
 pub const CELL: f64 = 400.0;
@@ -106,8 +109,8 @@ pub fn placed(model: ModelId, origin: DVec3, shadows: bool) -> Instance {
 pub struct Lines {
     /// The tracks by the squares of their middles.
     pub tracks: HashMap<Cell, Vec<TrackId>>,
-    /// The spans of the overhead wire, by their places in [`Content::wires`].
-    pub wires: HashMap<Cell, Vec<u32>>,
+    /// The wires.
+    pub wires: HashMap<Cell, Vec<StrandId>>,
 }
 
 impl Lines {
@@ -121,17 +124,40 @@ impl Lines {
                 cell.push(TrackId::from(number));
             }
         }
-        for (number, span) in content.wires.iter().enumerate() {
-            let middle = (span.contact[0] + span.contact[1]) * 0.5;
+        let mut hang = |id: StrandId, ends: [DVec3; 2]| {
+            let middle = (ends[0] + ends[1]) * 0.5;
             if middle.is_finite() {
-                lines
-                    .wires
-                    .entry(cell_of(middle))
-                    .or_default()
-                    .push(number as u32);
+                lines.wires.entry(cell_of(middle)).or_default().push(id);
+            }
+        };
+        for (number, span) in content.wires.iter().enumerate() {
+            hang(StrandId::Span(number as u32), span.contact);
+        }
+        if let Some(line) = &content.structures.line {
+            for (number, span) in line.catenary.spans.iter().enumerate() {
+                hang(StrandId::Typed(number as u32), span.traction.contact);
+            }
+        }
+        for (line, span) in content.structures.power_spans() {
+            let points = content.structures.power.lines.get(line).map(|line| &line.what.points);
+            let end = |point: usize| points.and_then(|points| Some(points.get(point)?.at));
+            if let (Some(from), Some(to)) = (end(span), end(span + 1)) {
+                hang(StrandId::Power(line as u32, span as u32), [from, to]);
             }
         }
         lines
+    }
+
+    /// The wires of the squares some metres around a place. Spans are at most some hundred metres long.
+    pub fn wires_near(&self, place: DVec3, reach: f64) -> Vec<StrandId> {
+        let reach = DVec3::splat(reach + 60.0);
+        let (low, high) = (cell_of(place - reach), cell_of(place + reach));
+        (low.0..=high.0)
+            .flat_map(|x| (low.1..=high.1).map(move |z| (x, z)))
+            .filter_map(|cell| self.wires.get(&cell))
+            .flatten()
+            .copied()
+            .collect()
     }
 }
 
@@ -143,6 +169,8 @@ pub struct TrackPart {
     pub bed: PreparedModel,
     /// Rails.
     pub steel: PreparedModel,
+    /// The ballast of the tracks which are drawn in 3D from near.
+    pub ballast: PreparedModel,
     /// The overhead wire, and the rails from afar.
     pub wires: Vec<Wire>,
     /// Where the models of sleepers go: the model, its skin and the places in the world.
@@ -164,6 +192,9 @@ fn add(model: &mut PreparedModel, pieces: &[Piece], material: MaterialId) {
     model.add_mesh(&vertices, &triangles, material);
 }
 
+/// How the tracks look in 3D, their materials, and the chunks of the square.
+pub type Rails<'r> = (&'r Look, &'r Materials, &'r [ChunkId]);
+
 /// The materials of the tracks, by the names of the textures.
 pub type TrackMaterials = Arc<HashMap<Name, MaterialId>>;
 
@@ -174,16 +205,22 @@ pub fn track_part(
     materials: &TrackMaterials,
     grey: MaterialId,
     cell: Cell,
+    in_3d: Option<Rails<'_>>,
 ) -> TrackPart {
+    let height = height_near(content, lines, cell).or_else(|| {
+        let (look, _, chunks) = in_3d?;
+        Some(look.chunks().get(chunks.first()?.0 as usize)?.centre.y)
+    });
     let origin = DVec3::new(
         (f64::from(cell.0) + 0.5) * CELL,
-        height_near(content, lines, cell),
+        height.unwrap_or(0.0),
         (f64::from(cell.1) + 0.5) * CELL,
     );
     let mut part = TrackPart {
         origin,
         bed: PreparedModel::default(),
         steel: PreparedModel::default(),
+        ballast: PreparedModel::default(),
         wires: Vec::new(),
         sleepers: Vec::new(),
     };
@@ -203,7 +240,14 @@ pub fn track_part(
                 .rail_profile
                 .as_ref()
                 .and_then(|name| content.profiles.get(name));
-            for piece in mesher.track(*id, profile.unwrap_or(&usual), origin) {
+            // turntables turn, so each is a model of its own
+            let apart = track.kind == TrackKind::Table || in_3d.is_some() && is_drawn(track);
+            let pieces = if apart {
+                Vec::new()
+            } else {
+                mesher.track(*id, profile.unwrap_or(&usual), origin)
+            };
+            for piece in pieces {
                 let material = piece.texture.as_ref().and_then(|name| materials.get(name));
                 let to = match piece.part {
                     // the blades move, and are made apart
@@ -215,7 +259,7 @@ pub fn track_part(
                     .or_default()
                     .push(piece);
             }
-            if let Some(sleepers) = &track.sleepers {
+            if let Some(sleepers) = track.sleepers.as_ref().filter(|_| !apart) {
                 let places = mesher.sleepers(*id, origin);
                 let places = places
                     .iter()
@@ -234,15 +278,16 @@ pub fn track_part(
             }
         }
     }
-    for number in lines.wires.get(&cell).map(Vec::as_slice).unwrap_or_default() {
-        if let Some(span) = content.wires.get(*number as usize) {
-            span_wires(span, &mut part.wires);
-        }
+    if let Some((look, materials, chunks)) = in_3d {
+        [part.steel, part.ballast] = plain(look, chunks, materials, origin);
+    }
+    for id in lines.wires.get(&cell).map(Vec::as_slice).unwrap_or_default() {
+        Strand::of(content, *id).lines(&mut part.wires);
     }
     part
 }
 
-fn height_near(content: &Content, lines: &Lines, cell: Cell) -> f64 {
+fn height_near(content: &Content, lines: &Lines, cell: Cell) -> Option<f64> {
     let track = lines
         .tracks
         .get(&cell)
@@ -250,11 +295,10 @@ fn height_near(content: &Content, lines: &Lines, cell: Cell) -> f64 {
     let span = lines
         .wires
         .get(&cell)
-        .and_then(|wires| content.wires.get(*wires.first()? as usize));
+        .and_then(|wires| Some(Strand::of(content, *wires.first()?).run[0]));
     track
         .map(|track| track.middle.y)
-        .or(span.map(|span| span.contact[0].y))
-        .unwrap_or(0.0)
+        .or(span.map(|place| place.y))
 }
 
 /// Both rails of a track as lines, for the distance.
@@ -287,55 +331,15 @@ fn rail_lines(content: &Content, id: TrackId, wires: &mut Vec<Wire>) {
     }
 }
 
-/// The colour of a wire by its metal and its age, as authored; `wire_color` of the original.
-pub fn wire_colour(material: WireMaterial, damage: i32) -> Vec3 {
-    let old = damage & 1 != 0;
-    let mut colour = match (material, old) {
-        (WireMaterial::None, _) => Vec3::ZERO,
-        (WireMaterial::Copper, true) => Vec3::new(0.0, 0.325_49, 0.288_235),
-        (WireMaterial::Copper, false) => Vec3::new(0.350_98, 0.225_49, 0.1),
-        (WireMaterial::Aluminium, true) => Vec3::splat(0.1),
-        (WireMaterial::Aluminium, false) => Vec3::splat(0.25),
-    };
-    if !old && damage & 4 != 0 {
-        colour = Vec3::new(0.06, 0.055, 0.05);
-    } else if !old && damage & 2 != 0 {
-        colour *= 0.75;
-    }
-    colour
-}
-
-fn span_wires(span: &Traction, wires: &mut Vec<Wire>) {
-    let origin = span.contact[0];
-    if !origin.is_finite() {
-        return;
-    }
-    let colour = wire_colour(span.material, span.damage).powf(2.2);
-    // the number says how far off the original still draws the line, mostly 2; a contact wire has 12 mm
-    let thickness = if span.wire_thickness.is_finite() {
-        0.006 * span.wire_thickness.clamp(1.0, 3.0)
-    } else {
-        0.012
-    };
-    for [from, to] in wire_lines(span, origin) {
-        wires.push(Wire {
-            from: origin + from.as_dvec3(),
-            to: origin + to.as_dvec3(),
-            thickness,
-            colour,
-            nearest: 0.0,
-        });
-    }
-}
-
 /// The blades of a switch as they lie now, around its middle.
 pub fn blades(
     content: &Content,
-    network: &Network,
+    state: &Blades,
     materials: &TrackMaterials,
     grey: MaterialId,
     id: TrackId,
-) -> Option<(PreparedModel, DVec3)> {
+) -> Option<PreparedModel> {
+    let network = &content.network;
     let track = network
         .track(id)
         .filter(|track| track.kind == TrackKind::Switch)?;
@@ -347,8 +351,8 @@ pub fn blades(
         .and_then(|name| content.profiles.get(name));
     let mut model = PreparedModel::default();
     let pieces = match profile {
-        Some(profile) => mesher.blades(id, profile, track.middle),
-        None => mesher.blades(id, &RailProfile::default(), track.middle),
+        Some(profile) => mesher.blades_at(id, state, profile, track.middle),
+        None => mesher.blades_at(id, state, &RailProfile::default(), track.middle),
     };
     for piece in &pieces {
         let material = piece.texture.as_ref().and_then(|name| materials.get(name));
@@ -358,7 +362,45 @@ pub fn blades(
             material.copied().unwrap_or(grey),
         );
     }
-    (!pieces.is_empty()).then_some((model, track.middle))
+    (!pieces.is_empty()).then_some(model)
+}
+
+/// A turntable's track as the scenery lays it, against its middle.
+pub fn table(
+    content: &Content,
+    materials: &TrackMaterials,
+    grey: MaterialId,
+    id: TrackId,
+) -> Option<PreparedModel> {
+    let track = content.network.track(id)?;
+    let info = |name: &str| content.texture_info(name);
+    let mesher = Mesher::new(&content.network, &info);
+    let own = track
+        .rail_profile
+        .as_ref()
+        .and_then(|name| content.profiles.get(name));
+    let usual = RailProfile::default();
+    let mut model = PreparedModel::default();
+    for piece in &mesher.track(id, own.unwrap_or(&usual), track.middle) {
+        let material = piece.texture.as_ref().and_then(|name| materials.get(name));
+        add(
+            &mut model,
+            std::slice::from_ref(piece),
+            material.copied().unwrap_or(grey),
+        );
+    }
+    Some(model)
+}
+
+/// Where a turntable's track stands which is turned: from the place [`table`] makes it in to that of now.
+pub fn turned(track: &rsz_track::Track, turn: Option<rsz_track::Turn>) -> DMat4 {
+    let Some(turn) = turn else {
+        return DMat4::from_translation(track.middle);
+    };
+    let path = track.path(0);
+    let along = path.end(1) - path.end(0);
+    let angle = f64::from(turn.angle).to_radians() - along.x.atan2(along.z);
+    DMat4::from_translation(track.middle + turn.shift) * DMat4::from_rotation_y(angle)
 }
 
 #[cfg(test)]
@@ -371,14 +413,5 @@ mod tests {
         assert_eq!(cell_distance((1, 0), DVec3::new(100.0, 5.0, 10.0)), 300.0);
         assert_eq!(cell_distance((-1, -1), DVec3::new(3.0, 5.0, 4.0)), 5.0);
         assert_eq!(cell_of(DVec3::new(-0.5, 0.0, 400.0)), (-1, 1));
-    }
-
-    #[test]
-    fn wires_by_metal_and_age() {
-        let copper = |damage| wire_colour(WireMaterial::Copper, damage);
-        assert!(copper(0).x > copper(0).y, "new copper is red");
-        assert!(copper(1).y > copper(1).x, "old copper is green");
-        assert!((copper(2).x - copper(0).x * 0.75).abs() < 1e-6);
-        assert!(copper(4).max_element() < 0.07);
     }
 }

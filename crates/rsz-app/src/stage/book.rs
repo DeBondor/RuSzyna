@@ -12,11 +12,27 @@ use crate::content::ground::GroundSurface;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::LoadedModel;
 
+/// What a material is made for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Use {
+    /// As its file says.
+    Plain,
+    /// Among the opaque things whatever its textures say, as the original draws tracks and roads.
+    Opaque,
+    /// Ballast. `stones`: without the sleepers painted on it. `passes`: the number of the track which passes into its neighbours.
+    Ballast {
+        /// Real sleepers lie on it.
+        stones: bool,
+        /// See [`rsz_render::nature::TrackPassing::number`].
+        passes: Option<u16>,
+    },
+}
+
 /// The materials made so far.
 #[derive(Default)]
 pub struct Book {
     /// By the addresses of what they were made of, which is kept for as long as they are.
-    known: HashMap<(usize, bool), (Arc<MaterialSpec>, MaterialId)>,
+    known: HashMap<(usize, Use), (Arc<MaterialSpec>, MaterialId)>,
     colours: HashMap<[u32; 3], MaterialId>,
     unknown_shaders: HashSet<String>,
 }
@@ -29,25 +45,47 @@ fn texture_name(file: &str, name: &str) -> String {
     }
 }
 
+/// What the name of a picture of stones alone begins with.
+const STONES: &str = "stones|";
+
+/// The name of a picture made of a texture by leaving out the sleepers: which stones there are is seen on the picture of the colour.
+fn stones_name(texture: &str, colour: &str, role: Role) -> String {
+    let kind = if role == Role::Normal { "normals" } else { "plain" };
+    format!("{STONES}{kind}|{colour}|{texture}")
+}
+
+/// What [`stones_name`] put together: whether the picture has directions, the file of the colour, and that of the picture.
+pub fn read_stones_name(name: &str) -> Option<(bool, &str, &str)> {
+    let mut parts = name.strip_prefix(STONES)?.splitn(3, '|');
+    Some((parts.next()? == "normals", parts.next()?, parts.next()?))
+}
+
 impl Book {
     /// The material for something found.
     pub fn material(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>) -> MaterialId {
-        self.make(resources, spec, false)
+        self.make(resources, spec, Use::Plain)
     }
 
     /// The same for tracks and roads, which the original draws among the opaque things whatever their textures say.
     pub fn opaque(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>) -> MaterialId {
-        self.make(resources, spec, true)
+        self.make(resources, spec, Use::Opaque)
     }
 
-    fn make(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>, opaque: bool) -> MaterialId {
-        let address = (Arc::as_ptr(spec) as usize, opaque);
+    /// The same for what it is needed for.
+    pub fn make(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>, needed: Use) -> MaterialId {
+        let address = (Arc::as_ptr(spec) as usize, needed);
+        let colour = match needed {
+            Use::Ballast { stones: true, .. } => spec.colour_texture(),
+            _ => None,
+        };
         if let Some((_, id)) = self.known.get(&address) {
             return *id;
         }
         let mut texture = |name: &str, role: Role| {
             let file = spec.textures.get(name)?.as_ref()?;
-            Some(resources.texture(&texture_name(file, name), role))
+            let name = texture_name(file, name);
+            let name = colour.map_or_else(|| name.clone(), |colour| stones_name(&name, colour, role));
+            Some(resources.texture(&name, role))
         };
         let mut desc = MaterialDesc::from_file(&spec.material, 0, &mut texture).unwrap_or_else(|error| {
             if self.unknown_shaders.insert(error.0.clone()) {
@@ -61,8 +99,14 @@ impl Book {
                 None => plain([0.5; 3]),
             }
         });
-        if opaque {
+        if needed != Use::Plain {
             desc.opacity = Some(opaque_from(desc.opacity));
+        }
+        if let Use::Ballast {
+            passes: Some(number), ..
+        } = needed
+        {
+            desc = desc.passing(number);
         }
         let id = resources.material(desc);
         self.known.insert(address, (Arc::clone(spec), id));
@@ -137,6 +181,16 @@ mod tests {
     fn the_letters_after_a_name_go_along() {
         assert_eq!(texture_name("textures/a.dds", "a.dds:st"), "textures/a.dds:st");
         assert_eq!(texture_name("textures/a.dds", "a"), "textures/a.dds");
+    }
+
+    #[test]
+    fn the_name_of_a_picture_of_stones_is_read_back() {
+        let name = stones_name("textures/b.dds:st", "textures/a.dds", Role::Normal);
+        assert_eq!(
+            read_stones_name(&name),
+            Some((true, "textures/a.dds", "textures/b.dds:st"))
+        );
+        assert_eq!(read_stones_name("textures/b.dds"), None);
     }
 
     #[test]

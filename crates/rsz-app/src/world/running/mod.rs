@@ -114,19 +114,23 @@ fn read(content: &Arc<Content>, watch: &Watch) -> Result<Arc<rsz_sim::load::Cont
         seed: content.seed,
         ..Default::default()
     };
-    let inner = rsz_sim::load::Watch::new();
-    let read = std::thread::scope(|scope| {
-        let loading = scope.spawn(|| rsz_sim::load::Content::load(content.files.clone(), &wish, &inner));
-        while !loading.is_finished() {
-            if watch.is_stopped() {
-                inner.stop();
-            }
-            watch.at(Stage::World, inner.progress() * 0.8);
-            std::thread::sleep(Duration::from_millis(10));
+    // it was begun when the texts were read, unless somebody else asked for it before
+    let loading = content.take_simulated().unwrap_or_else(|| {
+        let inner = Arc::new(rsz_sim::load::Watch::new());
+        let (files, own) = (content.files.clone(), Arc::clone(&inner));
+        crate::content::Simulated {
+            watch: inner,
+            thread: std::thread::spawn(move || rsz_sim::load::Content::load(files, &wish, &own)),
         }
-        loading.join()
     });
-    let Ok(read) = read else {
+    while !loading.thread.is_finished() {
+        if watch.is_stopped() {
+            loading.watch.stop();
+        }
+        watch.at(Stage::World, loading.watch.progress() * 0.8);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let Ok(read) = loading.thread.join() else {
         return Err(say("fault.world_stopped"));
     };
     let mut read = read.map_err(|error| say_with("fault.scenery", &[("reason", &error.to_string())]))?;
@@ -162,6 +166,9 @@ pub struct RunningWorld {
     /// The forms the player walks in, by the addresses of the kinds.
     forms: HashMap<usize, Arc<VehicleWalk>>,
     objects: Arc<BTreeMap<InstanceId, ObjectState>>,
+    /// How the tracks look, and the number of the simulation for that.
+    tracks: Option<Arc<rsz_track::State>>,
+    outlook: u64,
     models: Arc<BTreeMap<InstanceId, ModelChange>>,
     /// Buttons pressed by hand, to be let go after the next frame.
     pressed: Vec<Command>,
@@ -191,6 +198,8 @@ impl RunningWorld {
             names: shape::Names::default(),
             forms: HashMap::new(),
             objects: Arc::default(),
+            tracks: None,
+            outlook: 0,
             models: Arc::default(),
             pressed: Vec::new(),
             cab: None,
@@ -657,6 +666,12 @@ impl World for RunningWorld {
         scene.vehicles = vehicles.collect();
         scene.vehicles.sort_by_key(|vehicle| vehicle.id);
         scene.models = Arc::clone(&self.models);
+        let network = self.simulation.network();
+        if network.outlook() != self.outlook {
+            self.outlook = network.outlook();
+            self.tracks = Some(Arc::new(network.seen()));
+        }
+        scene.tracks = self.tracks.clone();
         scene.weather = weather_scene(self.simulation.sky().world(), self.cuts);
         scene.weather.seconds -= (1.0 - share) * FRAME;
         scene.looked = self.looked.clone();

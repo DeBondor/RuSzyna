@@ -10,7 +10,7 @@ use super::lay::Stretch;
 use super::loft;
 use super::rules::BEAMS_OUT;
 use super::world::{Bed, World};
-use super::{Ballast, Level, Mesh};
+use super::{Ballast, Ground, Level, Mesh};
 use crate::mesh::Vertex;
 
 /// How far the ballast of one path of a switch is put under that of the other one, metres.
@@ -93,8 +93,9 @@ impl World {
     }
 
     /// How far under the top of the rails the top of the ballast is.
-    fn bed_top(&self, track: usize) -> f64 {
-        if self.rails[track].beams.is_some() {
+    fn bed_top(&self, track: usize, level: Level) -> f64 {
+        // from afar there are no beams, but those painted on the texture
+        if self.rails[track].beams.is_some() && level != Level::Far {
             self.seat(track) + BEAMS_OUT
         } else {
             super::BED
@@ -102,7 +103,14 @@ impl World {
     }
 
     /// The ballast of a stretch of a track.
-    pub fn ballast(&self, track: usize, level: Level, stretch: Stretch, origin: DVec3) -> Option<Ballast> {
+    pub fn ballast(
+        &self,
+        track: usize,
+        level: Level,
+        stretch: Stretch,
+        origin: DVec3,
+        ground: Ground<'_>,
+    ) -> Option<Ballast> {
         let rail = &self.rails[track];
         let bed = rail.bed.as_ref()?;
         let mut mesh = Mesh::default();
@@ -118,9 +126,9 @@ impl World {
                     .map(|other| (other, &self.rails[other]));
                 neighbour
                     .filter(|(_, other)| !other.switch)
-                    .and_then(|(other, next)| next.bed.as_ref().map(|bed| (bed, self.bed_top(other))))
+                    .and_then(|(other, next)| next.bed.as_ref().map(|bed| (bed, self.bed_top(other, level))))
             });
-            let own = (bed, self.bed_top(track));
+            let own = (bed, self.bed_top(track, level));
             let start = if rail.switch {
                 ends[0].or(ends[1]).unwrap_or(own)
             } else {
@@ -139,6 +147,7 @@ impl World {
                 level,
                 stretch,
                 origin,
+                ground,
                 &mut mesh,
             );
         }
@@ -179,6 +188,7 @@ impl World {
         level: Level,
         stretch: Stretch,
         origin: DVec3,
+        ground: Ground<'_>,
         mesh: &mut Mesh,
     ) {
         let rail = &self.rails[track];
@@ -206,15 +216,23 @@ impl World {
             let (point, across) = self.station(track, path, distance);
             let (sin, cos) = f64::from(segment.roll_at(distance)).sin_cos();
             // the foot stays level on the ground, the top is on the cant
-            let ground = -super::BED - height;
+            let foot_height = -super::BED - height;
+            // where the ground of a scenery reaches higher than the ballast lies under the beams, that is as high as the ground
+            let over = if rail.beams.is_some() && level != Level::Far {
+                let higher = ground(point).map_or(0.0, |ground| ground + 0.015 - (point.y + top));
+                higher.clamp(0.0, BEAMS_OUT - 0.004)
+            } else {
+                0.0
+            };
+            let top = top + over;
             let turned = |x: f64, y: f64| dvec2(x * cos + y * sin, y - x * sin);
             let normal = dvec2(height, slope).normalize_or(dvec2(1.0, 0.0));
             let outline = [
-                (dvec2(foot, ground), normal),
+                (dvec2(foot, foot_height), normal),
                 (turned(shoulder, top), dvec2(0.25, 0.97)),
                 (turned(0.0, top + 0.01), dvec2(0.0, 1.0)),
                 (turned(-shoulder, top), dvec2(-0.25, 0.97)),
-                (dvec2(-foot, ground), dvec2(-normal.x, normal.y)),
+                (dvec2(-foot, foot_height), dvec2(-normal.x, normal.y)),
             ];
             let first = mesh.vertices.len() as u32;
             for (index, (mut at, normal)) in outline.into_iter().enumerate() {

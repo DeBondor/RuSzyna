@@ -12,7 +12,7 @@ use rsz_vfs::{UserDir, VfsReader};
 use super::entries::{self, Places};
 use super::names::Shared;
 use super::{CacheError, Chunk, Directory, HEADER, MAGIC, Part, VERSION, hash, record, shapes, unpack};
-use crate::geometry::{Lines, Triangles, origin_of};
+use crate::geometry::{Lines, Surface, Triangles, origin_of};
 use crate::load::{self, ROOT};
 use crate::near::Square;
 use crate::sources::Sources;
@@ -239,6 +239,25 @@ impl StoredScenery {
             let sizes = chunks.iter().filter_map(|number| self.chunk(*number));
             (*square, sizes.map(|chunk| u64::from(chunk.part.size)).sum())
         })
+    }
+
+    /// How its triangles look, each look once.
+    pub fn surfaces(&self) -> &[Surface] {
+        &self.directory.surfaces
+    }
+
+    /// All its lines, which are few.
+    pub fn lines(&self) -> Result<Vec<Lines>, CacheError> {
+        let chunks: Vec<&Chunk> = (self.directory.chunks.iter())
+            .filter(|chunk| chunk.of_lines)
+            .collect();
+        let mut lines = Vec::with_capacity(chunks.len());
+        for shape in self.read_chunks(&chunks)? {
+            if let Shape::Lines(own) = shape? {
+                lines.push(own);
+            }
+        }
+        Ok(lines)
     }
 
     fn chunk(&self, number: u32) -> Option<&Chunk> {

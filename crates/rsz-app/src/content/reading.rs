@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The reading of the file of a scenery. The first time everything in its texts goes into a cache of our own on the way; from then on the
+//! entries come from there, and the ground stays there until somebody is near it.
+
+use std::ops::ControlFlow;
+use std::sync::Arc;
+
+use rsz_launcher_core::text::Message;
+use rsz_scenery::cache::{Cache, StoredScenery};
+use rsz_scenery::{Entry, Lines, Options, Sources, Triangles, Visitor};
+use rsz_sim::load::ground::{GroundDetail, GroundStore as WalkGround};
+use rsz_text::Diagnostics;
+use rsz_vfs::{UserDir, Vfs};
+
+use super::ground::GroundBuilder;
+use super::{LoadFailure, Stage, Watch, Wish};
+use crate::text::say_with;
+
+/// The folder for the sceneries in that of the cache.
+const FOLDER: &str = "sceneries";
+/// The oldest caches go when all together have more bytes than this.
+const MOST_KEPT: u64 = 12 << 30;
+/// Bytes of the ground kept in memory before the rest goes to the disk, where there is no cache.
+const GROUND_IN_MEMORY: usize = 768 << 20;
+
+/// What was read.
+pub struct Reading {
+    /// The entries, in the order of the text.
+    pub entries: Arc<Vec<Entry>>,
+    /// The triangles, for whoever adds water to them.
+    pub ground: GroundBuilder,
+    /// Those one walks on.
+    pub walked: WalkGround,
+    /// The lines.
+    pub lines: Vec<Lines>,
+}
+
+struct Collector<'w> {
+    entries: Vec<Entry>,
+    /// Without it the triangles are left out: they stay in the cache.
+    ground: Option<(GroundBuilder, WalkGround)>,
+    lines: Vec<Lines>,
+    watch: &'w Watch,
+}
+
+impl Visitor for Collector<'_> {
+    fn entry(&mut self, entry: Entry) {
+        self.entries.push(entry);
+    }
+
+    fn triangles(&mut self, triangles: Triangles) {
+        if let Some((ground, walked)) = &mut self.ground {
+            walked.add(&triangles);
+            ground.add(triangles);
+        }
+    }
+
+    fn lines(&mut self, lines: Lines) {
+        self.lines.push(lines);
+    }
+
+    fn progress(&mut self, done: f64) -> ControlFlow<()> {
+        self.watch.at(Stage::Scenery, done);
+        self.watch.check()
+    }
+}
+
+fn failure(error: rsz_scenery::Error) -> LoadFailure {
+    match error {
+        rsz_scenery::Error::Stopped => LoadFailure::Stopped,
+        error => LoadFailure::Failed(told(&error)),
+    }
+}
+
+fn told(error: &dyn std::fmt::Display) -> Message {
+    say_with("fault.scenery", &[("reason", &error.to_string())])
+}
+
+/// Reads a scenery.
+pub fn read(
+    files: &Vfs,
+    wish: &Wish,
+    diagnostics: &Diagnostics,
+    watch: &Watch,
+) -> Result<Reading, LoadFailure> {
+    let sources = Sources::of_vfs(files);
+    let options = Options::default();
+    if let Some(folder) = &wish.kept {
+        let folder = folder
+            .subfolder(FOLDER)
+            .inspect_err(|error| tracing::warn!("sceneries aren't kept: {error}"));
+        if let Ok(folder) = folder
+            && let Some(reading) = from_cache(&folder, files, &sources, &options, wish, diagnostics, watch)?
+        {
+            return Ok(reading);
+        }
+    }
+    let mut collector = Collector {
+        entries: Vec::new(),
+        ground: Some((builder(wish), WalkGround::new(GroundDetail::Walk))),
+        lines: Vec::new(),
+        watch,
+    };
+    rsz_scenery::read_from(&sources, &wish.scenery, &options, diagnostics, &mut collector).map_err(failure)?;
+    let (ground, walked) = collector
+        .ground
+        .unwrap_or_else(|| (builder(wish), WalkGround::default()));
+    Ok(Reading {
+        entries: Arc::new(collector.entries),
+        ground,
+        walked,
+        lines: collector.lines,
+    })
+}
+
+fn builder(wish: &Wish) -> GroundBuilder {
+    let limit = wish.ground_in_memory.unwrap_or(GROUND_IN_MEMORY);
+    GroundBuilder::new(limit, wish.cache.as_deref())
+}
+
+/// Nothing when the cache can't be made or read: then the texts are read as if there were none.
+fn from_cache(
+    folder: &UserDir,
+    files: &Vfs,
+    sources: &Sources<'_>,
+    options: &Options,
+    wish: &Wish,
+    diagnostics: &Diagnostics,
+    watch: &Watch,
+) -> Result<Option<Reading>, LoadFailure> {
+    let cache = Cache::new(folder, files);
+    let mut stored = cache.open(sources, &wish.scenery, options);
+    if let Err(why) = &stored {
+        tracing::info!("the texts of the scenery are read: {why}");
+        // whatever can't be read of it is told by who reads the texts
+        let mut nobody = Collector {
+            entries: Vec::new(),
+            ground: None,
+            lines: Vec::new(),
+            watch,
+        };
+        match cache.read(sources, &wish.scenery, options, &Diagnostics::default(), &mut nobody) {
+            Ok((_, used)) => tracing::debug!("the cache of the scenery: {used:?}"),
+            Err(rsz_scenery::Error::Stopped) => return Err(LoadFailure::Stopped),
+            Err(error) => return Err(failure(error)),
+        }
+        if let Err(error) = cache.tidy(MOST_KEPT) {
+            tracing::warn!("old caches stay: {error}");
+        }
+        stored = cache.open(sources, &wish.scenery, options);
+    }
+    let read = stored.and_then(|stored: StoredScenery| {
+        let mut entries = Vec::with_capacity(stored.summary().entries as usize);
+        stored.entries(&mut |entry| entries.push(entry))?;
+        Ok((entries, stored.lines()?, stored))
+    });
+    match read {
+        Ok((entries, lines, stored)) => {
+            stored.report(diagnostics);
+            let stored = Arc::new(stored);
+            Ok(Some(Reading {
+                entries: Arc::new(entries),
+                ground: GroundBuilder::stored(Arc::clone(&stored)),
+                walked: WalkGround::stored(GroundDetail::Walk, stored),
+                lines,
+            }))
+        }
+        Err(error) => {
+            tracing::warn!("the scenery can't be kept: {error}");
+            Ok(None)
+        }
+    }
+}

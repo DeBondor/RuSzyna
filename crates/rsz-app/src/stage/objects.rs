@@ -18,6 +18,7 @@ use crate::content::models::ModelInfo;
 use crate::content::places::ModelPlace;
 use crate::stage::land::{CELL, Cell, cell_distance, cell_of, distance_to};
 use crate::stage::lights::{Around, Lights};
+use crate::stage::line::rails::is_part;
 use crate::stage::{SLACK, Source, ids, scenery_wires};
 use crate::world::scene::{ModelChange, Scene};
 
@@ -86,6 +87,8 @@ pub struct Objects {
     models: HashMap<Arc<str>, ModelId>,
     changed: Arc<BTreeMap<InstanceId, ModelChange>>,
     lines: Option<SectionId>,
+    /// Models of parts of switches are left out, for the tracks have their own.
+    without_parts: bool,
 }
 
 /// The square of the models which reach far: no real one is there.
@@ -138,6 +141,7 @@ impl Objects {
             models: HashMap::new(),
             changed: Arc::default(),
             lines: None,
+            without_parts: false,
         }
     }
 
@@ -154,6 +158,16 @@ impl Objects {
                 let square = self.squares.entry(*cell).or_default();
                 square.stale |= !square.built;
             }
+        }
+    }
+
+    /// Leaves out the models of frogs, check rails and timbers, or shows them again.
+    pub fn leave_out_parts(&mut self, out: bool) {
+        if self.without_parts != out {
+            self.without_parts = out;
+            self.squares
+                .values_mut()
+                .for_each(|square| square.stale |= square.built);
         }
     }
 
@@ -272,6 +286,9 @@ impl Objects {
         let mut lively = Vec::new();
         for (number, skins) in numbers.into_iter().zip(skins) {
             let place = &view.content.places.models[number];
+            if self.without_parts && place.path.as_deref().is_some_and(is_part) {
+                continue;
+            }
             let Some(model) = self.model_of(renderer, view, place) else {
                 continue;
             };

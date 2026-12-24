@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 rsz-core.workspace = true
+rsz-dynamics.workspace = true
 rsz-text.workspace = true
 rsz-vfs.workspace = true
 rsz-scenery.workspace = true

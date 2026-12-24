@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+# A few entries of the catalogue of MaSzyna (https://github.com/MaSzyna-EU07/maszyna): data/powerline_catalog.txt, for the trial scenery.
+source strunobet_zn url="https://www.strunobet.pl/oferta/zerdzie-zelbetowe-zn/"
+source strunobet_w1 url="https://www.strunobet.pl/oferta/slupy-oswietleniowe-eop/"
+source ensto_lsni url="https://static.ensto.com/files/brochures/en-280-lsni-ensto.pdf"
+source philips_sgs102 url="https://www.assets.lighting.philips.com/is/content/PhilipsLighting/fp910925703312-pss-pl_pl"
+source simulator url="https://github.com/MaSzyna-EU07/maszyna"
+pole_zn ZN10/200 length=10.0 top_a=100 top_b=150 base_c=170 base_d=250 force_x=246 force_y=135 mass=615 openings_from=0.21 openings_to=0.70 openings=9 tie=60 src=strunobet_zn
+arm W1-50/5 reach=50 tilt=5 height=52 mass=2.58 tube=48.3 vertical=300 bend=170 src=strunobet_w1
+luminaire SGS102-150 power=150 flux=16600 flux_kind=lamp cct=2000 tilt=15 spigot=42-60 length=635 width=375 height=195 src=philips_sgs102
+clamp ABC-bracket drop=0.30 offset=0.12 width=60 height=120 depth=80 src=ensto_lsni
+photometry light reference=3183 src=simulator
+embedment zn depth=1.8 src=ensto_lsni
+clearance ground_lv height=5.0 src=ensto_lsni
+clearance arm_conductors height=0.6 src=simulator

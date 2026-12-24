@@ -10,6 +10,7 @@ pub mod controls;
 pub mod jobs;
 pub mod land;
 pub mod lights;
+pub mod line;
 pub mod objects;
 pub mod people;
 pub mod pick;
@@ -28,11 +29,14 @@ use rsz_render::{
     Gpu, MaterialId, ModelId, PreparedModel, PreparedTexture, Renderer, SectionId, TextureId, Wanted,
 };
 use rsz_scenery::Lines as SceneryLines;
-use rsz_track::Network;
+use rsz_track::Blades;
+use rsz_track::catenary::Detail;
+use rsz_track::look::{ChunkId, Level, Look};
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
-use crate::content::Content;
+use crate::content::stones::{self, Stones};
+use crate::content::{Content, look_of};
 use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
 use crate::content::materials::MaterialSpec;
 use crate::content::models::{LoadedModel, ModelInfo, Purpose, load, prepare};
@@ -44,6 +48,9 @@ use controls::Controls;
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
+use line::built::{self, Built};
+use line::rails::{self, Rails};
+use line::wires::Wires;
 use objects::{Objects, SkinKey};
 use trains::Trains;
 
@@ -69,6 +76,8 @@ pub struct Reach {
     pub tracks: f64,
     /// Models.
     pub objects: f64,
+    /// Rails, sleepers and fastenings in 3D. Nothing: as the original draws them.
+    pub rails: Option<rails::Reach>,
 }
 
 impl Reach {
@@ -85,6 +94,19 @@ impl Reach {
             ground: ground * factor,
             tracks: tracks * factor,
             objects: objects * factor,
+            rails: rails::Reach::of(quality, factor),
+        }
+    }
+}
+
+impl Reach {
+    /// How far each detail goes of what was built along the line.
+    fn built(&self) -> built::Reach {
+        let factor = self.tracks / 3000.0;
+        built::Reach {
+            near: 60.0 * factor,
+            middle: 250.0 * factor,
+            far: self.tracks,
         }
     }
 }
@@ -98,7 +120,11 @@ enum Source {
     Vehicle(Arc<VehicleKind>, Arc<str>),
     Ground(Plot),
     Tracks(Cell),
+    Rails(ChunkId),
     Blades(TrackId),
+    Table(TrackId),
+    /// A square of what was built along the line.
+    Built(usize),
 }
 
 /// What comes back from the other threads.
@@ -110,7 +136,12 @@ enum Answer {
     Texture(TextureId, Option<PreparedTexture>),
     Ground(Plot, Vec<GroundPart>),
     Tracks(Cell, Box<TrackPart>),
-    Blades(TrackId, u32, Option<(PreparedModel, DVec3)>),
+    Rails(ChunkId, Level, u32, Box<rails::Part>),
+    Blades(TrackId, Option<PreparedModel>),
+    Table(TrackId, Option<PreparedModel>),
+    Built(usize, Detail, u32, Box<built::Part>),
+    /// The tracks were bent: how they look now, and which chunks are others.
+    Bent(u32, Arc<Look>, Vec<ChunkId>),
     Skins(Vec<(SkinKey, [Option<Arc<MaterialSpec>>; 4])>),
     Walk(WalkPiece),
     Form(u64, Arc<VehicleWalk>),
@@ -137,12 +168,24 @@ struct TrackCell {
     bed: Option<SectionId>,
     steel: Option<(ModelId, DVec3)>,
     steel_section: Option<SectionId>,
+    ballast: Option<(ModelId, DVec3)>,
+    ballast_section: Option<SectionId>,
 }
 
 struct Switch {
-    version: u32,
     model: Option<ModelId>,
     place: DVec3,
+    /// How the blades lie which were made or are being made, and how finely.
+    made: Option<(Blades, Option<Level>)>,
+    /// They are being made.
+    waits: bool,
+}
+
+/// The track of a turntable.
+struct Table {
+    track: TrackId,
+    model: Option<ModelId>,
+    asked: bool,
 }
 
 /// Everything of the scenery and its trains which is drawn.
@@ -163,7 +206,12 @@ pub struct Stage {
     tracks: HashMap<Cell, Kept<TrackCell>>,
     objects: Objects,
     trains: Trains,
-    network: Arc<Network>,
+    rails: Rails,
+    wires: Wires,
+    built: Built,
+    tables: Vec<Table>,
+    /// How often the tracks were bent.
+    bent: u32,
     track_state: Option<Arc<rsz_track::State>>,
     switches: HashMap<TrackId, Switch>,
     walk: HashMap<footing::Cell, Option<Arc<Footing>>>,
@@ -192,6 +240,8 @@ impl Stage {
         form_cache: Option<UserDir>,
     ) -> Self {
         renderer.scenery.clear();
+        let mut objects = Objects::new(&content);
+        objects.leave_out_parts(reach.rails.is_some());
         let mut book = Book::default();
         let resources = &mut renderer.resources;
         let ground_materials = content
@@ -207,6 +257,8 @@ impl Stage {
             .iter()
             .filter_map(|(name, spec)| Some((name.clone(), book.opaque(resources, spec.as_ref()?))))
             .collect();
+        let materials = rails::Materials::new(&content, &mut book, resources, grey);
+        let rails = Rails::new(Arc::clone(&content.look), materials);
         Self {
             reach,
             jobs: Jobs::new(Jobs::<Answer>::usual_count()),
@@ -227,9 +279,20 @@ impl Stage {
                     .collect()
             },
             tracks: HashMap::new(),
-            objects: Objects::new(&content),
+            objects,
             trains: Trains::default(),
-            network: Arc::new(content.network.clone()),
+            rails,
+            wires: Wires::default(),
+            built: Built::new(&content),
+            tables: (content.network.tracks().iter().enumerate())
+                .filter(|(_, track)| track.kind == rsz_scenery::TrackKind::Table && track.look.is_some())
+                .map(|(number, _)| Table {
+                    track: TrackId::from(number),
+                    model: None,
+                    asked: false,
+                })
+                .collect(),
+            bent: 0,
             track_state: None,
             switches: HashMap::new(),
             walk: HashMap::new(),
@@ -253,7 +316,19 @@ impl Stage {
     }
 
     /// Another reach from now on.
-    pub fn set_reach(&mut self, reach: Reach) {
+    pub fn set_reach(&mut self, renderer: &mut Renderer, reach: Reach) {
+        if reach.rails.is_some() != self.reach.rails.is_some() {
+            // the squares of tracks are made otherwise now
+            for (_, kept) in self.tracks.drain() {
+                if let Kept::There(tracks) = kept {
+                    let sections = [tracks.bed, tracks.steel_section, tracks.ballast_section];
+                    for section in sections.into_iter().flatten() {
+                        renderer.scenery.remove(section);
+                    }
+                }
+            }
+            self.objects.leave_out_parts(reach.rails.is_some());
+        }
         self.reach = reach;
         self.looked_from = None;
     }
@@ -296,6 +371,11 @@ impl Stage {
     /// The lamps of vehicles and of the world.
     pub fn lamps(&self) -> &[Lamp] {
         &self.lamps
+    }
+
+    /// The wires near the camera, which sway.
+    pub fn wires(&self) -> &[rsz_render::frame::Wire] {
+        self.wires.lines()
     }
 
     /// The places the rain doesn't get into.
@@ -343,6 +423,14 @@ impl Stage {
         let skins = self.objects.update(renderer, view, &mut self.instances);
         self.ask_skins(skins);
         self.add_switches(eye);
+        self.wires.update(
+            &self.content,
+            &self.lines,
+            &mut renderer.resources,
+            &scene.weather,
+            eye,
+            &mut self.instances,
+        );
         let view = trains::View {
             content: &self.content,
             infos: &self.infos,
@@ -358,6 +446,7 @@ impl Stage {
             &mut self.lamps,
             &mut self.shelters,
         );
+        self.lamps.extend(self.built.lamps(lights::is_dark(around)));
         for lamp in scene.lamps.iter() {
             self.lamps.extend(trains::lamp(lamp, &rsz_core::Pose::IDENTITY));
         }
@@ -427,11 +516,21 @@ impl Stage {
             // thrown out of the memory of the card and seen again: the whole square is made anew
             Source::Ground(plot) => self.ask_ground(plot, rank),
             Source::Tracks(cell) => self.ask_tracks(cell, rank),
+            Source::Rails(chunk) => {
+                if let Some((level, version)) = self.rails.again(chunk) {
+                    self.ask_rails(chunk, level, version, rank);
+                }
+            }
             Source::Blades(track) => {
                 if let Some(switch) = self.switches.get_mut(&track) {
-                    switch.version += 1;
-                    let version = switch.version;
-                    self.ask_blades(track, version, rank);
+                    // it is made again with the next look around
+                    (switch.made, switch.model) = (None, None);
+                }
+            }
+            Source::Table(track) => self.ask_table(track),
+            Source::Built(number) => {
+                if let Some((detail, version)) = self.built.again(number) {
+                    self.ask_built(number, detail, version, rank);
                 }
             }
         }
@@ -461,18 +560,77 @@ impl Stage {
     fn ask_tracks(&mut self, cell: Cell, rank: f32) {
         let (content, lines) = (Arc::clone(&self.content), Arc::clone(&self.lines));
         let (materials, grey) = (Arc::clone(&self.track_materials), self.grey);
+        let rails = self.reach.rails.is_some().then(|| {
+            let look = Arc::clone(&self.rails.look);
+            (look, Arc::clone(&self.rails.materials), Arc::clone(&self.rails.chunks))
+        });
         self.jobs.give(rank, move || {
-            let part = land::track_part(&content, &lines, &materials, grey, cell);
+            let rails = rails.as_ref().map(|(look, materials, chunks)| {
+                let chunks = chunks.get(&cell).map(Vec::as_slice).unwrap_or_default();
+                (&**look, &**materials, chunks)
+            });
+            let part = land::track_part(&content, &lines, &materials, grey, cell, rails);
             Some(Answer::Tracks(cell, Box::new(part)))
         });
     }
 
-    fn ask_blades(&mut self, track: TrackId, version: u32, rank: f32) {
-        let (content, network) = (Arc::clone(&self.content), Arc::clone(&self.network));
-        let (materials, grey) = (Arc::clone(&self.track_materials), self.grey);
+    fn ask_rails(&mut self, chunk: ChunkId, level: Level, version: u32, rank: f32) {
+        let (look, materials) = (Arc::clone(&self.rails.look), Arc::clone(&self.rails.materials));
+        let content = Arc::clone(&self.content);
         self.jobs.give(rank, move || {
-            let made = land::blades(&content, &network, &materials, grey, track);
-            Some(Answer::Blades(track, version, made))
+            let part = rails::part(&content, &look, chunk, level, &materials);
+            Some(Answer::Rails(chunk, level, version, Box::new(part)))
+        });
+    }
+
+    fn ask_blades(&mut self, track: TrackId, blades: Blades, level: Option<Level>) {
+        let content = Arc::clone(&self.content);
+        let (look, fine) = (Arc::clone(&self.rails.look), Arc::clone(&self.rails.materials));
+        let (materials, grey) = (Arc::clone(&self.track_materials), self.grey);
+        self.jobs.give(0.0, move || {
+            let made = match level {
+                Some(level) => {
+                    let origin = content.network.track(track)?.middle;
+                    rails::blades(&look, &fine, track, &blades, level, origin)
+                }
+                None => land::blades(&content, &blades, &materials, grey, track),
+            };
+            Some(Answer::Blades(track, made))
+        });
+    }
+
+    fn ask_built(&mut self, number: usize, detail: Detail, version: u32, rank: f32) {
+        let content = Arc::clone(&self.content);
+        if let Some(order) = self.built.order(number) {
+            self.jobs.give(rank, move || {
+                let part = built::make(&content, &order, detail);
+                Some(Answer::Built(number, detail, version, Box::new(part)))
+            });
+        }
+    }
+
+    fn ask_table(&mut self, track: TrackId) {
+        let content = Arc::clone(&self.content);
+        let (materials, grey) = (Arc::clone(&self.track_materials), self.grey);
+        self.jobs.give(50.0, move || {
+            let made = land::table(&content, &materials, grey, track);
+            Some(Answer::Table(track, made))
+        });
+    }
+
+    /// The heat bent tracks, or they were laid straight again: these.
+    fn ask_bent(&mut self, tracks: Vec<TrackId>) {
+        self.bent += 1;
+        let (content, version) = (Arc::clone(&self.content), self.bent);
+        let state = self.track_state.clone();
+        self.jobs.give(1.0, move || {
+            let mut network = content.network.clone();
+            if let Some(state) = &state {
+                network.restore(state);
+            }
+            let mut look = look_of(&content.network, &content.entries, &content.track_textures);
+            let changed = look.refresh(&network, &tracks);
+            Some(Answer::Bent(version, Arc::new(look), changed))
         });
     }
 
@@ -522,18 +680,49 @@ impl Stage {
             Answer::Texture(id, None) => resources.texture_missing(id),
             Answer::Ground(plot, parts) => self.take_ground(renderer, plot, parts),
             Answer::Tracks(cell, part) => self.take_tracks(renderer, cell, *part),
-            Answer::Blades(track, version, made) => {
+            Answer::Rails(chunk, level, version, part) => {
+                self.take_rails(renderer, chunk, level, version, *part);
+            }
+            Answer::Blades(track, made) => {
                 let Some(switch) = self.switches.get_mut(&track) else {
                     return;
                 };
-                if switch.version != version {
-                    return;
-                }
-                if let Some((model, place)) = made {
+                switch.waits = false;
+                switch.model = made.map(|model| {
                     let id = resources.model(&format!("blades/{}", track.0));
                     self.sources.insert(id, Source::Blades(track));
                     resources.supply_model(id, model);
-                    (switch.model, switch.place) = (Some(id), place);
+                    id
+                });
+            }
+            Answer::Table(track, made) => {
+                if let Some(model) = made
+                    && let Some(table) = self.tables.iter_mut().find(|table| table.track == track)
+                {
+                    let id = resources.model(&format!("table/{}", track.0));
+                    self.sources.insert(id, Source::Table(track));
+                    resources.supply_model(id, model);
+                    table.model = Some(id);
+                }
+            }
+            Answer::Built(number, detail, version, part) => {
+                self.take_built(renderer, number, detail, version, *part);
+            }
+            Answer::Bent(version, look, chunks) => {
+                if version != self.bent {
+                    return;
+                }
+                let cells: HashSet<Cell> = (chunks.iter())
+                    .filter_map(|chunk| look.chunks().get(chunk.0 as usize))
+                    .map(|plan| land::cell_of(plan.centre))
+                    .collect();
+                for (chunk, level, version) in self.rails.outdated(look, &chunks) {
+                    self.ask_rails(chunk, level, version, 0.0);
+                }
+                for cell in cells {
+                    if matches!(self.tracks.get(&cell), Some(Kept::There(_))) {
+                        self.ask_tracks(cell, 1.0);
+                    }
                 }
             }
             Answer::Skins(skins) => {
@@ -633,6 +822,8 @@ pub(crate) mod ids {
     pub const VEHICLE: u64 = 1 << 42;
     pub const PERSON: u64 = 1 << 43;
     pub const SWITCH: u64 = 1 << 44;
+    pub const TABLE: u64 = 1 << 45;
+    pub const WIRE: u64 = 1 << 46;
 }
 
 fn read_texture(
@@ -641,6 +832,12 @@ fn read_texture(
     colour: rsz_texture::ColorSpace,
     compressed: bool,
 ) -> Option<PreparedTexture> {
+    if let Some(made) = rails::picture(name) {
+        return Some(made);
+    }
+    if let Some((normals, of_colour, name)) = book::read_stones_name(name) {
+        return read_stones(content, name, of_colour, normals, colour);
+    }
     // the letters after a colon only say how it repeats
     let path = name.rsplit_once(':').map_or(name, |(path, _)| path);
     let file = content.files.find(path)?;
@@ -654,6 +851,38 @@ fn read_texture(
     PreparedTexture::new(loaded.texture, compressed, colour)
         .map_err(|error| tracing::warn!("{path}: {error}"))
         .ok()
+}
+
+/// Reads a texture of ballast and leaves out the sleepers painted on it. Which part of it shows stones alone is seen on that of the colour.
+fn read_stones(
+    content: &Content,
+    name: &str,
+    of_colour: &str,
+    normals: bool,
+    colour: rsz_texture::ColorSpace,
+) -> Option<PreparedTexture> {
+    let read = |name: &str| {
+        let path = name.rsplit_once(':').map_or(name, |(path, _)| path);
+        let file = content.files.find(path)?;
+        let loaded = rsz_texture::load_file(&file.disk_path(), &rsz_texture::Options::default());
+        loaded.ok()?.texture.decode(0, 0)?.ok()
+    };
+    let mut picture = read(name)?;
+    let (width, height) = (picture.width as usize, picture.height as usize);
+    let found = if name.starts_with(of_colour) {
+        stones::find(&picture.rgba, width, height)
+    } else {
+        let shown = read(of_colour)?;
+        let of = shown.width.max(1) as usize;
+        match stones::find(&shown.rgba, of, shown.height as usize) {
+            // the pictures of a material may have other sizes
+            Stones::Strip(from, count) => Stones::Strip(from * width / of, count * width / of),
+            other => other,
+        }
+    };
+    stones::lay(&mut picture.rgba, width, found, normals);
+    let made = rsz_texture::Texture::from_rgba8(picture.width, picture.height, picture.rgba, colour).ok()?;
+    PreparedTexture::new(made, false, colour).ok()
 }
 
 /// The lines written into a scenery, as wires for the card.

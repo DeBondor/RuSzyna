@@ -52,6 +52,7 @@ pub fn weather_scene(weather: &rsz_weather::World, cuts: u32) -> WeatherScene {
         wetness: view.surfaces.water.clamp(0.0, 1.0),
         snow_depth: view.snow.depth,
         wind: view.wind,
+        wire_ice: rsz_weather::snow::IceKind::ALL.map(|kind| weather.snow().wire_ice_of(kind)),
         cuts,
     }
 }

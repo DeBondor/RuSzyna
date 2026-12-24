@@ -119,6 +119,8 @@ impl Piece {
 /// What the material of a texture says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextureInfo {
+    /// Sleepers of this kind are painted on it, as far as somebody looked.
+    pub sleepers: Option<crate::look::SleeperKind>,
     /// Metres it covers along the track. None: as the scenery says for the track.
     pub length: Option<f32>,
     /// Its width by its height. Only for roads.
@@ -130,6 +132,7 @@ impl Default for TextureInfo {
         Self {
             length: None,
             ratio: 1.0,
+            sleepers: None,
         }
     }
 }

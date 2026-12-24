@@ -276,6 +276,9 @@ pub struct Places {
     pub at: Vec<Mat4>,
 }
 
+/// The height of the ground of the scenery under a place on the track, where it is known.
+pub type Ground<'g> = &'g dyn Fn(DVec3) -> Option<f64>;
+
 /// A piece of the track, built.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Chunk {
@@ -404,7 +407,9 @@ impl Look {
             let kind = bed.as_ref().and_then(|bed| match options.sleepers {
                 Sleepers::None => None,
                 // a track with models of sleepers has some, whatever its ballast is called
-                Sleepers::ByBallast(otherwise) => (SleeperKind::guess(&bed.texture).or(otherwise))
+                Sleepers::ByBallast(otherwise) => (SleeperKind::guess(&bed.texture))
+                    .or_else(|| textures(&bed.texture).sleepers)
+                    .or(otherwise)
                     .or_else(|| track.sleepers.as_ref().map(|own| SleeperKind::of_model(&own.model))),
             });
             let visible = texture(0).is_some();
@@ -498,6 +503,11 @@ impl Look {
 
     /// Builds a chunk. An unknown one is empty.
     pub fn build(&self, chunk: ChunkId, level: Level) -> Chunk {
+        self.build_on(chunk, level, &|_| None)
+    }
+
+    /// The same over a ground: the ballast between the beams lies deeper than sceneries reckon with, and isn't let sink into the ground.
+    pub fn build_on(&self, chunk: ChunkId, level: Level, ground: Ground<'_>) -> Chunk {
         let Some(plan) = self.chunks.get(chunk.0 as usize) else {
             return Chunk::default();
         };
@@ -519,7 +529,7 @@ impl Look {
                     built.switches.push(rail.id);
                 }
             }
-            if let Some(bed) = world.ballast(track, level, stretch, built.origin) {
+            if let Some(bed) = world.ballast(track, level, stretch, built.origin, ground) {
                 let plain = bed.passing.is_empty();
                 match built
                     .ballast

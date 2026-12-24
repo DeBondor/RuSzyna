@@ -1,0 +1,249 @@
+//$n PrĂłba: linia / Trial: the line
+//$d KrĂłtki tor z rzeczami, ktĂłrych nie ma ĹĽadna z zainstalowanych scenerii: sieÄ‡ z typĂłw, nowe drogi, linie energetyczne, obrotnica, przenikanie podsypki.
+//$d A short track with what no installed scenery has: overhead line by types, new roads, power lines, a turntable, ballast which passes into another one.
+//$l RuSzyna
+// CC0. For trying the picture: play it over testowo, with --overlay content/proba.
+
+atmo 0.60 0.74 0.90 900 4000 0.72 0.80 0.88 0.25 endatmo
+time 10:00 6:00 19:30 endtime
+camera -5.2 3.2 30 -1.7 -172.2 0 0 endcamera
+
+node -1 0 pr_teren_00 triangles testowo/trawa
+-400 -0.5 -200 0 1 0 -80.0 -40.0 end
+-400 -0.5 200 0 1 0 -80.0 40.0 end
+0 -0.5 200 0 1 0 0.0 40.0 end
+-400 -0.5 -200 0 1 0 -80.0 -40.0 end
+0 -0.5 200 0 1 0 0.0 40.0 end
+0 -0.5 -200 0 1 0 0.0 -40.0
+endtri
+
+node -1 0 pr_teren_01 triangles testowo/trawa
+-400 -0.5 200 0 1 0 -80.0 40.0 end
+-400 -0.5 600 0 1 0 -80.0 120.0 end
+0 -0.5 600 0 1 0 0.0 120.0 end
+-400 -0.5 200 0 1 0 -80.0 40.0 end
+0 -0.5 600 0 1 0 0.0 120.0 end
+0 -0.5 200 0 1 0 0.0 40.0
+endtri
+
+node -1 0 pr_teren_02 triangles testowo/trawa
+-400 -0.5 600 0 1 0 -80.0 120.0 end
+-400 -0.5 1000 0 1 0 -80.0 200.0 end
+0 -0.5 1000 0 1 0 0.0 200.0 end
+-400 -0.5 600 0 1 0 -80.0 120.0 end
+0 -0.5 1000 0 1 0 0.0 200.0 end
+0 -0.5 600 0 1 0 0.0 120.0
+endtri
+
+node -1 0 pr_teren_03 triangles testowo/trawa
+-400 -0.5 1000 0 1 0 -80.0 200.0 end
+-400 -0.5 1400 0 1 0 -80.0 280.0 end
+0 -0.5 1400 0 1 0 0.0 280.0 end
+-400 -0.5 1000 0 1 0 -80.0 200.0 end
+0 -0.5 1400 0 1 0 0.0 280.0 end
+0 -0.5 1000 0 1 0 0.0 200.0
+endtri
+
+node -1 0 pr_teren_10 triangles testowo/trawa
+0 -0.5 -200 0 1 0 0.0 -40.0 end
+0 -0.5 200 0 1 0 0.0 40.0 end
+400 -0.5 200 0 1 0 80.0 40.0 end
+0 -0.5 -200 0 1 0 0.0 -40.0 end
+400 -0.5 200 0 1 0 80.0 40.0 end
+400 -0.5 -200 0 1 0 80.0 -40.0
+endtri
+
+node -1 0 pr_teren_11 triangles testowo/trawa
+0 -0.5 200 0 1 0 0.0 40.0 end
+0 -0.5 600 0 1 0 0.0 120.0 end
+400 -0.5 600 0 1 0 80.0 120.0 end
+0 -0.5 200 0 1 0 0.0 40.0 end
+400 -0.5 600 0 1 0 80.0 120.0 end
+400 -0.5 200 0 1 0 80.0 40.0
+endtri
+
+node -1 0 pr_teren_12 triangles testowo/trawa
+0 -0.5 600 0 1 0 0.0 120.0 end
+0 -0.5 1000 0 1 0 0.0 200.0 end
+400 -0.5 1000 0 1 0 80.0 200.0 end
+0 -0.5 600 0 1 0 0.0 120.0 end
+400 -0.5 1000 0 1 0 80.0 200.0 end
+400 -0.5 600 0 1 0 80.0 120.0
+endtri
+
+node -1 0 pr_teren_13 triangles testowo/trawa
+0 -0.5 1000 0 1 0 0.0 200.0 end
+0 -0.5 1400 0 1 0 0.0 280.0 end
+400 -0.5 1400 0 1 0 80.0 280.0 end
+0 -0.5 1000 0 1 0 0.0 200.0 end
+400 -0.5 1400 0 1 0 80.0 280.0 end
+400 -0.5 1000 0 1 0 80.0 200.0
+endtri
+
+node -1 0 pr_t1 track normal 100.00 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/podsypka 0.35 0.75 0.6
+0 0.2 -60 0
+0 0 0
+0 0 0
+0 0.2 40 0
+0
+endtrack
+
+node -1 0 pr_t2 track normal 60.00 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/podsypka 0.35 0.75 0.6
+0 0.2 40 0
+0 0 0
+0 0 0
+0 0.2 100 0
+0
+blendballast 2 20
+endtrack
+
+node -1 0 pr_t3 track normal 60.00 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/zwir 0.35 0.75 0.6
+0 0.2 100 0
+0 0 0
+0 0 0
+0 0.2 160 0
+0
+blendballast 1 20
+endtrack
+
+node -1 0 pr_t4 track normal 106.77 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/zwir 0.35 0.75 0.6
+0 0.2 160 0
+0 0 0
+0 0 0
+0 0.2 266.77 0
+0
+endtrack
+
+node -1 0 pr_zwr track switch 33.23 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/podsypka_zwr 0.35 0.75 0.6
+0 0.2 266.77 0
+0 0 0
+0 0 0
+0 0.2 300 0
+0
+0 0.2 266.77 0
+0 0 11.0685
+-1.2223 0 -11.0008
+1.8349 0.2 299.8984 0
+300
+velocity -40
+endtrack
+
+node -1 0 pr_t5 track normal 860.00 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/podsypka 0.35 0.75 0.6
+0 0.2 300 0
+0 0 0
+0 0 0
+0 0.2 1160 0
+0
+endtrack
+
+node -1 0 pr_t6 track normal 60 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/podsypka 0.35 0.75 0.6
+1.8349 0.2 299.8984 0
+2.2 0 19.8
+-6 0 -30
+14 0.2 390 0
+0
+endtrack
+
+node -1 0 pr_tk1 track normal 10.05 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/podsypka 0.35 0.75 0.6
+40 0.2 480 0
+0 0 0
+0 0 0
+40 0.2 490.05 0
+0
+endtrack
+
+node -1 0 pr_obrotnica track turn 19.9 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 none 0.35 0.75 0.6
+40 0.2 490.05 0
+0 0 0
+0 0 0
+40 0.2 509.95 0
+0
+endtrack
+node -1 0 pr_obrotnica model 40 -0.1 500 0 proba/obrotnica.t3d none endmodel
+
+node -1 0 pr_tk2 track normal 20.05 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/podsypka 0.35 0.75 0.6
+40 0.2 509.95 0
+0 0 0
+0 0 0
+40 0.2 530 0
+0
+endtrack
+
+node -1 0 pr_tk3 track normal 20.05 1.435 0.15 25 20 0 flat vis
+testowo/szyna 2.4 testowo/podsypka 0.35 0.75 0.6
+49.95 0.2 500 0
+0 0 0
+0 0 0
+70 0.2 500 0
+0
+endtrack
+
+event pr_zwr_m switch 0 pr_zwr 1 endevent
+event pr_zwr_p switch 0 pr_zwr 0 endevent
+event pr_obr_1 switch 0 pr_obrotnica 1 endevent
+event pr_obr_2 animation 0.5 pr_obrotnica rotate pomost 0 0 90 6 endevent
+event pr_garb trackbuckle 0 pr_t1 0.35 14 50 endevent
+event keyctrl01 multiple 0 none pr_zwr_m endevent
+event keyctrl02 multiple 0 none pr_zwr_p endevent
+event keyctrl03 multiple 0 none pr_obr_1 pr_obr_2 endevent
+event keyctrl04 multiple 0 none pr_garb endevent
+
+node 1500 0 pr_w0 suspension scheme 1124 1 at 0.2 5.8 -30 pole 1611-12 -2.75 0 -30 endsuspension
+node 1500 0 pr_w1 suspension scheme 1113 1 at -0.2 5.8 30 pole 1611-12 -2.75 0 30 endsuspension
+node 1500 0 pr_w2 suspension scheme 1124 1 at 0.2 5.8 90 pole 1611-12 -2.75 0 90 endsuspension
+node 1500 0 pr_w3 suspension scheme 1113 1 at -0.2 5.8 150 pole 1611-12 -2.75 0 150 endsuspension
+node 1500 0 pr_w4 suspension scheme 1124 1 at 0.2 5.8 210 pole 1611-12 -2.75 0 210 endsuspension
+node 1500 0 pr_w5 suspension scheme 1113 1 at -0.2 5.8 270 pole 1611-12 -2.75 0 270 endsuspension
+node 1500 0 pr_w6 suspension scheme 1124 1 at 0.2 5.8 330 pole 1611-12 -2.75 0 330 endsuspension
+node 1500 0 pr_w7 suspension scheme 1113 1 at -0.2 5.8 390 pole 1611-12 -2.75 0 390 endsuspension
+node 1500 0 pr_w8 suspension scheme 1124 1 at 0.2 5.8 450 pole 1611-12 -2.75 0 450 endsuspension
+node 1500 0 pr_w9 suspension scheme 1113 1 at -0.2 5.8 510 pole 1611-12 -2.75 0 510 endsuspension
+node 1500 0 pr_w10 suspension scheme 1124 1 at 0.2 5.8 570 pole 1611-12 -2.75 0 570 endsuspension
+node 1500 0 pr_w11 suspension scheme 1113 1 at -0.2 5.8 630 pole 1611-12 -2.75 0 630 endsuspension
+node 1500 0 pr_w12 suspension scheme 1124 1 at 0.2 5.8 690 pole 1611-12 -2.75 0 690 endsuspension
+node 1500 0 pr_w13 suspension scheme 1113 1 at -0.2 5.8 750 pole 1611-12 -2.75 0 750 endsuspension
+node 1500 0 pr_w14 suspension scheme 1124 1 at 0.2 5.8 810 pole 1611-12 -2.75 0 810 endsuspension
+node 1500 0 pr_w15 suspension scheme 1113 1 at -0.2 5.8 870 pole 1611-12 -2.75 0 870 endsuspension
+node 1500 0 pr_w16 suspension scheme 1124 1 at 0.2 5.8 930 pole 1611-12 -2.75 0 930 endsuspension
+node 1500 0 pr_w17 suspension scheme 1113 1 at -0.2 5.8 990 pole 1611-12 -2.75 0 990 endsuspension
+node 1500 0 pr_w18 suspension scheme 1124 1 at 0.2 5.8 1050 pole 1611-12 -2.75 0 1050 endsuspension
+node 1500 0 pr_w19 suspension scheme 1113 1 at -0.2 5.8 1110 pole 1611-12 -2.75 0 1110 endsuspension
+node 1500 0 pr_ka anchor device 0461 network YC120-2C pole 1611-12 -2.75 0 -90 toward 0 5.8 -30 color zolty guy 270 6.5 0 35 0 0 endanchor
+node 1500 0 pr_kb anchor device 0461 network YC120-2C pole 1611-12 -2.75 0 1170 toward 0 5.8 1110 color szary guy 90 6.5 0 35 0 0 endanchor
+node -1 0 pr_siec chain power pr_pod voltage 3000 current 2500 state 2 type YC120-2C anchor_start pr_ka anchor_end pr_kb middle pr_w10 suspensions pr_w0 pr_w1 pr_w2 pr_w3 pr_w4 pr_w5 pr_w6 pr_w7 pr_w8 pr_w9 pr_w10 pr_w11 pr_w12 pr_w13 pr_w14 pr_w15 pr_w16 pr_w17 pr_w18 pr_w19 endchain
+
+node -1 0 pr_drut traction none 3000 2500 0.01 cu 12 1 40 5.8 480 40 5.8 530 40 7.2 480 40 7.2 530 0.6 0 0 6 2 0.05 vis endtraction
+
+node -1 0 pr_dn road -40 -0.3 150 0 0 0 0 0 0 0 -40 -0.3 350 0 0 lanes 1 1 width 3.5 velocity 50 surface testowo/beton texlength 6 markings white side both sidewalk 2 testowo/plyty kerb 0.12 kerbs both 0.15 testowo/beton endroad
+node -1 0 pr_ds road -40 -0.3 130 0 0 0 0 0 0 0 -40 -0.3 -80 0 0 lanes 1 1 width 3.5 velocity 50 surface testowo/beton texlength 6 markings white side both shoulder 1 testowo/pobocze slope 1 0.3 barrier left:wbeam:0.5:20:120:ramp:8:flare:8:none endroad
+node -1 0 pr_de road -30 -0.3 140 0 0 0 0 0 0 0 -12 -0.3 140 0 0 lanes 1 1 width 3.5 velocity 50 surface testowo/beton texlength 6 markings white side both shoulder 1 testowo/pobocze slope 1 0.3 endroad
+node -1 0 pr_dw road -52 -0.3 140 0 0 0 0 0 0 0 -200 -0.3 140 0 0 lanes 2 2 width 3.5 velocity 70 surface testowo/beton texlength 6 markings white median island 2 2 testowo/trawa medianround 2 0 kerbs both 0.15 testowo/beton side both shoulder 1 testowo/pobocze change f1 f2 both endroad
+node -1 0 pr_skrz junction -40 -0.3 140
+arm -40 -0.3 150 0 1 1 1 3.5
+arm -40 -0.3 130 0 -1 1 1 3.5
+arm -30 -0.3 140 1 0 1 1 3.5
+arm -52 -0.3 140 -1 0 2 2 3.5
+stopline 1 stopline 2 stopline 3 stopline 4 crosswalk 1 3 crosswalk 4 3 armmedian 4 2
+priority 1 yield priority 2 yield priority 3 main priority 4 main
+surface testowo/beton texlength 6 markings white kerbs 0.15 testowo/beton side sidewalk 2 testowo/plyty kerb 0.12 endjunction
+
+node -1 0 pr_s0 powerpole -49 -0.5 -40 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole
+node -1 0 pr_s1 powerpole -49 -0.5 5 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole
+node -1 0 pr_s2 powerpole -49 -0.5 50 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole
+node -1 0 pr_s3 powerpole -49 -0.5 95 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole
+node -1 0 pr_s4 powerpole -49 -0.5 140 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole
+node -1 0 pr_s5 powerpole -49 -0.5 185 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole
+node -1 0 pr_nn powerline conductor AsXSn2x16 diameter 13.4 mass 128 cores 2 section 16 modulus 59000 expansion 0.000023 stress 15.4 temperature -5 point -49 7.4 -40 pole pr_s0 anchor point -49 7.4 5 pole pr_s1 point -49 7.4 50 pole pr_s2 point -49 7.4 95 pole pr_s3 point -49 7.4 140 pole pr_s4 point -49 7.4 185 pole pr_s5 anchor endpowerline
+
+FirstInit
+
