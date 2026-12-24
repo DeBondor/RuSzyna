@@ -239,7 +239,7 @@ impl Stage {
 fn info() -> TextureInfo {
     TextureInfo {
         length: Some(2.5),
-        ratio: 1.0,
+        ..TextureInfo::default()
     }
 }
 

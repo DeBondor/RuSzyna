@@ -289,7 +289,7 @@ fn textures_and_wear_pass_over_at_a_joint() {
     let whole = Stretch0 { from: -1e9, to: 1e9 };
     let bed = |track: usize| {
         look.world
-            .ballast(track, Level::Near, whole, DVec3::ZERO)
+            .ballast(track, Level::Near, whole, DVec3::ZERO, &|_| None)
             .expect("ballast")
     };
     let (one, other) = (bed(0), bed(1));
@@ -436,4 +436,27 @@ proptest! {
             look.build(ChunkId(index as u32), Level::Far);
         }
     }
+}
+
+#[test]
+fn the_ballast_between_the_beams_is_not_let_sink_into_the_ground() {
+    let mut layout = Layout::default();
+    shown(layout.plain("a", at(0.0, 0.0), at(0.0, 60.0)));
+    let network = layout.build();
+    let look = Look::new(&network, &layout.entries, &info, Options::default());
+    let top = |ground: Option<f64>| {
+        let built = look.build_on(ChunkId(0), Level::Near, &|_| ground);
+        let bed = &built.ballast[0];
+        assert!(bed.beams);
+        let heights = bed.mesh.vertices.iter();
+        heights.map(|vertex| f64::from(vertex.position.y) + built.origin.y).fold(f64::MIN, f64::max)
+    };
+    let free = top(None);
+    assert!((top(Some(free - 0.5)) - free).abs() < 1e-6, "a ground far under it does nothing");
+    let over = top(Some(free + 0.01));
+    assert!(over > free + 0.02 && over < free + 0.05, "{free} {over}");
+    // from afar it lies as sceneries reckon with, higher than between beams
+    let far = look.build(ChunkId(0), Level::Far);
+    let highest = far.ballast[0].mesh.vertices.iter().map(|vertex| vertex.position.y);
+    assert!(f64::from(highest.fold(f32::MIN, f32::max)) + far.origin.y > free + 0.03);
 }
