@@ -230,10 +230,7 @@ impl Driver {
         let look = |scene: &Scene<'_, '_>, id| {
             let body = scene.body(id)?;
             let circuit = &body.state.electrics.pantograph_circuit;
-            let count = body
-                .definition
-                .collector()
-                .map_or(0, |collector| collector.count);
+            let count = body.definition.collector().map_or(0, |collector| collector.count);
             Some((circuit.voltage, circuit.supply_voltage, count))
         };
         let forwards = self.assignment.direction >= 0 && usual_layout;
@@ -259,10 +256,7 @@ impl Driver {
         let Some(roof) = scene.body(self.pantographs) else {
             return;
         };
-        let count = roof
-            .definition
-            .collector()
-            .map_or(0, |collector| collector.count);
+        let count = roof.definition.collector().map_or(0, |collector| collector.count);
         if self.timers.idle <= LONG_STOP || self.timers.stop.abs() <= 15.0 || count <= 1 {
             return;
         }
