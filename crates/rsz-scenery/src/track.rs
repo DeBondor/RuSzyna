@@ -392,7 +392,8 @@ impl Track {
                 input.next_with(&BLANKS, Case::Kept);
                 let value = input.name_of_word("a buffer stop");
                 if let Some(stop) = self.buffer_stops.get_mut(end) {
-                    *stop = some_name(value);
+                    // `none` is kept: it says that a model of a stop at this end is only a model
+                    *stop = Some(value).filter(|value| !value.is_empty());
                 }
             }
             "friction" => self.friction_cell = Some(input.name("the memory cell of the friction")),
