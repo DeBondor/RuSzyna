@@ -195,6 +195,10 @@ pub struct DeskState {
     pub time: DeskTime,
     /// The lamps lit.
     pub lamps: Lamps,
+    /// The lamp which tells that the converter is off. The frames have no place for it.
+    pub converter_off: bool,
+    /// It is a multiple unit, whose desk has that lamp in place of the one of the overloaded converter.
+    pub is_multiple_unit: bool,
 }
 
 /// A moment, as the desk gets it.

@@ -162,6 +162,11 @@ fn open_folders(home: Option<&Path>) -> Option<Folders> {
         .ok()
 }
 
+/// Whether the player never chose any keys: neither here nor in the launcher.
+pub fn is_first(folders: Option<&Folders>) -> bool {
+    folders.is_some_and(|folders| !folders.settings.exists("keys.toml"))
+}
+
 /// How the game is set up for the player whose folders these are.
 pub fn setup(args: &GameArgs, folders: Option<&Folders>) -> Setup {
     let (mut settings, mut own_keys) = (Settings::default(), rsz_input::InputConfig::default());

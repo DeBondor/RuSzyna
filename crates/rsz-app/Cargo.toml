@@ -37,12 +37,17 @@ rsz-record.workspace = true
 rsz-brakes.workspace = true
 rsz-ai.workspace = true
 rsz-events.workspace = true
+rsz-map.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-addon.workspace = true
 # the pictures scripts draw
 rsz-pyhost.workspace = true
 rsz-script = { path = "../rsz-script" }
 ab_glyph = "0.2.33"
+# the door for other programs: WebSockets, and a word nobody guesses
+getrandom = "0.4.4"
+serde.workspace = true
+tungstenite = "0.30.0"
 bytemuck.workspace = true
 clap.workspace = true
 postcard.workspace = true
@@ -52,6 +57,10 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 wgpu.workspace = true
 winit.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# the language of the keyboard and the lamps of its lock keys, which winit has no way to
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 proptest.workspace = true

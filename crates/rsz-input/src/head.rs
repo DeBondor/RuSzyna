@@ -115,6 +115,8 @@ pub struct HeadSettings {
     pub source: HeadSource,
     /// Shows the world as through a window: only the place of the head counts, and the picture is skewed to match it.
     pub window: bool,
+    /// How far the eyes are from the screen when the head is in the middle, in metres. Only for the window.
+    pub window_distance: f64,
     /// The time in which the view makes up for about two thirds of a movement, in seconds. 0 follows at once.
     pub smoothing: f64,
     /// Movements up to this do nothing, in metres.
@@ -139,6 +141,7 @@ impl Default for HeadSettings {
             enabled: false,
             source: HeadSource::default(),
             window: false,
+            window_distance: 0.65,
             smoothing: 0.05,
             movement_dead_zone: 0.002,
             rotation_dead_zone: 0.5,

@@ -27,7 +27,7 @@ ruszyna-game --headless-frames 20 --screenshot walk.png --camera 0,3,40,180,-5 -
 
 The options are those of `rsz_launcher_core::play::GameArgs` and, for pictures without a window, `shell::args::Args`:
 `--headless-frames`, `--screenshot`, `--camera x,y,z,yaw,pitch`, `--size`, `--view`, `--advance`, `--fly`, `--screen`,
-`--interface`, `--quality`, `--language`, `--torch`; besides `--mute`. `--help` has them all.
+`--interface`, `--quality`, `--language`, `--torch`, `--pointer`, `--programs`; besides `--mute`. `--help` has them all.
 
 Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the views), and these of the game itself:
 
@@ -37,7 +37,7 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | F6 | the free camera, and back |
 | F7 | time and weather |
 | F8 | the times of the frames |
-| F9 | the head is in the middle now (head tracking) |
+| F9 | the head is in the middle now (head tracking); it can be changed as any other key |
 | F11 | full screen |
 | F12 | a picture; with Shift without the interface |
 | [ ] | the vehicle the cameras look at |
@@ -106,6 +106,7 @@ Rules of the line, for whoever changes it or puts another world there (`shell::s
 
 `cargo test -p rsz-app --test displays -- --ignored --nocapture` goes through cabs of an installation; `RSZ_CABS=elf_v1,vectron_v1` picks some,
 `RSZ_SECONDS=80` gives the scripts time to start their computers, `RSZ_APP_PICTURES` keeps the pictures.
+
 ## Sounds
 
 `world::running::noises` gathers fifty times a second what there is to hear, as plain data in `Scene::noises`: the state of the vehicles
@@ -136,6 +137,29 @@ drives EP07-424, EN57-636 and SM42-907 of an installation, prints which sounds b
 sounds once never ends. Measured there, beside other work: a look takes 0.12 to 0.25 ms with 13 vehicles within 100 m and 54 within
 earshot (zwierzyniec_sm42), 0.26 ms with 61 and 141 (baltyk_skm1); a frame of the world takes 0.1 and 0.4 ms more on its own thread.
 `tests/game_sound.rs` hears the whole game; `RSZ_APP_SOUNDS` names a folder which gets it as `.wav`, to be listened to.
+
+## Devices and other programs
+
+`devices` joins what the player drives with beside the keyboard. All of it is off until the player switches it on, on the page Devices of
+the pause menu or in `keys.toml`. No scenery can: the settings come from the player's file alone.
+
+- **Desks** on a serial port and with a PoKeys55 card are opened by the window (`Game::connect`), never by pictures without one nor by a
+  window which is only tried. They get the lamps and the gauges of the cab the player drives; a lever in percent goes on as `Act::Power`.
+- **The motion platform** gets a packet for each step of the simulation, whatever the rate of the pictures, and begins anew when the player
+  changes the vehicle or it is put elsewhere.
+- **Head tracking** with a key for the middle. With `window` only the place of the head counts, and going nearer widens the view
+  and skews the picture (`window_view.rs`).
+- **The mouse in the cab**: the control under the pointer has a mark around it, and beside the pointer its name, what it is at, its keys
+  and what the mouse does with it (`tooltip.rs`). It is clicked, held, dragged and turned with the wheel.
+- **`language.rs`** keeps shortcuts with Ctrl+Shift and Alt+Shift from changing the language of the keyboard; pressed alone these keys still
+  change it.
+- **Other programs** come in by a door on 127.0.0.1, with a word from a file of the player:
+  [`devices/programs/README.md`](src/devices/programs/README.md).
+- **The first start** asks whether the keyboard has a number pad, unless the player chose keys before.
+
+`cargo test -p rsz-app --test devices` plays with stand-ins for a desk, a seat, a gamepad and the lock keys, and with a program over
+127.0.0.1. `--test reach -- --ignored --nocapture` tells which controls of an EP07, an EN57, both kinds of SM42 and an Impuls the mouse can't
+find. Never tried with a real desk, card, seat or tracker.
 
 ## Measured
 
@@ -174,8 +198,7 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
   written beside this; the new roads (their lanes are tracks), the wind in the wires. Ground given as heights has under each triangle the
   material there is most of, without blending, and neither its patches nor its grass.
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
-- Head tracking as through a window moves the eyes but doesn't skew the picture: `rsz_render::Camera` has no way to.
-- Real desks on a serial port aren't opened, `run::DriverGuard` isn't used, `Ctrl+Shift` may change the language of the keyboard.
 - A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
   player's own shows no universal buttons, and of a session only what the own machine knows.
+- `run::DriverGuard` isn't used.
 - Later: panels for authors, extra monitors, status in Discord, the diagnostic channel, macOS.

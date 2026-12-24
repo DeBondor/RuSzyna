@@ -173,24 +173,14 @@ impl Drive {
     }
 }
 
-/// A flat screen on the desk of the TEK-4, whose model has none yet, and the script which draws on it.
+/// Our TEK-4 with other scripts on the screen of its first cab.
 fn testowo_with_a_screen(folder: &Path, screens: &str) {
     let own = own_world().expect("our own world").join("dynamic/testowo");
     let to = folder.join("dynamic/testowo");
     std::fs::create_dir_all(&to).expect("a folder");
-    let model = std::fs::read_to_string(own.join("tek4_kabina1.t3d")).expect("the cab");
-    let screen = "\nparent: none\ntype: mesh\nname: ekran\nanim: false\nambient: 255 255 255\ndiffuse: 255 255 255\nspecular: 0 0 0
-selfillum: 2\nwire: false\nwiresize: 1\nopacity: 100\nmap: kabina\nmaxdistance: -1\nmindistance: 0
-transform:\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\nnumverts: 6
-0\n0.20 6.80 2.42 0 0\n0.62 6.80 2.42 1 0\n0.62 6.86 2.69 1 1
-0\n0.20 6.80 2.42 0 0\n0.62 6.86 2.69 1 1\n0.20 6.86 2.69 0 1\n";
-    std::fs::write(to.join("tek4_kabina1.t3d"), model + screen).expect("it can be written");
     let mmd = std::fs::read_to_string(own.join("tek4.mmd")).expect("the locomotive");
-    let entry = format!("clock: analog\n  {screens}\n\ncab2definition:");
-    let changed = mmd.replacen("clock: analog\n\ncab2definition:", &entry, 1);
-    assert_ne!(mmd, changed, "the definition looks otherwise");
-    std::fs::write(to.join("tek4.mmd"), changed).expect("it can be written");
-    std::fs::write(to.join("ekran.lua"), include_str!("data/ekran.lua")).expect("it can be written");
+    assert!(mmd.contains(LUA), "the definition looks otherwise");
+    std::fs::write(to.join("tek4.mmd"), mmd.replacen(LUA, screens, 1)).expect("it can be written");
 }
 
 const LUA: &str = "luascreen: { ekran.lua target: ekran }";

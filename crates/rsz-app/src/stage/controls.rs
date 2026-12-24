@@ -83,6 +83,30 @@ impl Controls {
         }
     }
 
+    /// The box around a control as it stands now, in the frame of the model: its least and its greatest corner. `name` in lower case.
+    pub fn around(
+        &self,
+        pose: Option<&[Mat4]>,
+        is_shown: impl Fn(SubmodelId) -> bool,
+        name: &str,
+    ) -> Option<[Vec3; 2]> {
+        let pose = pose.unwrap_or(&self.rest);
+        let own = self
+            .parts
+            .iter()
+            .filter(|part| part.control.as_deref() == Some(name) && is_shown(part.submodel));
+        let points = own
+            .filter_map(|part| Some((part, pose.get(part.submodel.index())?)))
+            .flat_map(|(part, place)| {
+                let corners = part.triangles.iter().flatten();
+                corners.map(|corner| place.transform_point3(*corner))
+            });
+        points.fold(None, |around, point| {
+            let [low, high] = around.unwrap_or([point; 2]);
+            Some([low.min(point), high.max(point)])
+        })
+    }
+
     /// What a ray in the frame of the model meets first, and how far away: a control, also one it goes close by, or a wall, which has no
     /// name. `pose` is that of the submodels as they are now, `is_shown` tells which are seen.
     pub fn hit(
@@ -177,6 +201,12 @@ mod tests {
         assert_eq!(hit(&controls, 0.005, 0.005), lever);
         assert_eq!(hit(&controls, -0.001, 0.005), lever, "nearly");
         assert_eq!(hit(&controls, -0.1, 0.0), None);
+        assert_eq!(
+            controls.around(None, |_| true, "lever"),
+            Some([Vec3::Z * 0.7, Vec3::new(0.02, 0.02, 0.7)])
+        );
+        assert_eq!(controls.around(None, |_| true, "knob"), None);
+        assert_eq!(controls.around(None, |_| false, "lever"), None);
         // it was moved away
         let pose = [Mat4::from_translation(Vec3::new(0.5, 0.0, 0.7))];
         let from = Vec3::new(0.005, 0.005, 0.0);

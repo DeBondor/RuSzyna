@@ -45,11 +45,11 @@ fn the_example_in_the_documentation_is_right() {
     assert_eq!(faults, Vec::<&Warning>::new());
     assert_eq!(
         config.keys(Context::Walking).chords(P::Map),
-        [Chord::plain(Key::F9)]
+        [Chord::plain(Key::F10)]
     );
     assert_eq!(
         config.keys(Context::Driving).chords(P::Map),
-        [Chord::plain(Key::F9)]
+        [Chord::plain(Key::F10)]
     );
     assert_eq!(
         config.keys(Context::Driving).chords(C::AlerterAcknowledge).len(),
@@ -105,14 +105,14 @@ fn a_conflict_of_the_player_is_kept() {
 
 #[test]
 fn one_context_goes_before_both() {
-    let config = read("driving.keys.map = 'f8'\ncommon.keys.map = 'f9'");
+    let config = read("driving.keys.map = 'f8'\ncommon.keys.map = 'f10'");
     assert_eq!(
         config.keys(Context::Driving).chords(P::Map),
         [Chord::plain(Key::F8)]
     );
     assert_eq!(
         config.keys(Context::Walking).chords(P::Map),
-        [Chord::plain(Key::F9)]
+        [Chord::plain(Key::F10)]
     );
 }
 
@@ -199,6 +199,7 @@ fn everything_survives_being_written() {
             sensitivity: 0.3,
             invert_y: true,
             repeat_interval: 0.1,
+            wheel_on_controls: false,
         },
         ..InputConfig::default()
     };
@@ -315,4 +316,31 @@ proptest! {
         }
         assert_round_trip(&config);
     }
+}
+
+#[test]
+fn a_card_the_lamps_and_other_programs_come_back() {
+    let mut config = InputConfig::default();
+    config.card.enabled = true;
+    config.card.levers[0] = [-2.0, 8.0, 0.0, 0.0, 0.0, 0.0];
+    config.card.ends[3] = 5000.0;
+    config.card.outputs = [1, 0, 2, 3, 4, 5, 6];
+    config.lock_lamps = crate::LockLamps::Shp;
+    config.programs = crate::ProgramSettings {
+        enabled: true,
+        port: 5000,
+    };
+    config.mouse.wheel_on_controls = false;
+    config.head.window_distance = 0.8;
+    let (back, warnings) = InputConfig::from_toml(&config.to_toml());
+    assert_eq!((back, warnings), (config.clone(), vec![]));
+    let text = config.update_toml("# mine\n").unwrap();
+    assert!(text.contains("# mine"), "{text}");
+    assert_eq!(InputConfig::from_toml(&text).0, config);
+
+    let wrong = "[card]\nlevers = [[1,2]]\noutputs = [0,1,2,3,4,5,7]\n[keyboard]\nlock_lamps = 'red'\n[programs]\nport = 'x'";
+    let (config, warnings) = InputConfig::from_toml(wrong);
+    assert_eq!(config, InputConfig::default());
+    let lines: Vec<_> = warnings.iter().filter_map(|w| w.line).collect();
+    assert_eq!(lines, [2, 3, 5, 7]);
 }

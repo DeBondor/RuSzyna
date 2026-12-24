@@ -3,9 +3,11 @@
 
 use rsz_cab::guide::{Act, Advice};
 use rsz_core::VehicleId;
-use rsz_input::DeskTime;
+use rsz_core::glam::DVec3;
+use rsz_input::MotionState;
 use rsz_sim::Simulation;
 
+use super::outside::desk_time;
 use crate::world::looks::in_both;
 use crate::world::scene::{AdviceScene, CabScene, DrivingScene};
 
@@ -68,21 +70,29 @@ pub fn driving(
 pub fn cab(simulation: &Simulation, vehicle: VehicleId) -> Option<CabScene> {
     let fleet = simulation.vehicles().fleet();
     let cab = &simulation.desks().get(vehicle)?.cab;
-    let clock = simulation.sky().world().clock();
-    let (date, seconds) = (clock.date(), clock.seconds());
-    let whole = seconds as u32;
-    let time = DeskTime {
-        year: u16::try_from(date.year).unwrap_or_default(),
-        month: date.month.into(),
-        day: date.day.into(),
-        hour: (whole / 3600) as u16,
-        minute: (whole / 60 % 60) as u16,
-        second: (whole % 60) as u16,
-        millisecond: (seconds.fract() * 1000.0) as u16,
-    };
     Some(CabScene {
         controls: cab.input_state(fleet),
-        desk: Some(cab.desk_state(fleet, time, false)),
-        motion: None,
+        desk: Some(cab.desk_state(fleet, desk_time(simulation), false)),
+        motion: motion(simulation, vehicle),
+    })
+}
+
+/// How the vehicle moves, for a seat which moves with it.
+fn motion(simulation: &Simulation, id: VehicleId) -> Option<MotionState> {
+    let pose = simulation.view().vehicle(id)?.pose;
+    let state = &simulation.vehicles().fleet().vehicle(id)?.state;
+    let body = &state.body;
+    Some(MotionState {
+        time: simulation.time(),
+        position: pose.position,
+        front: pose.rotation * DVec3::Z,
+        up: pose.rotation * DVec3::Y,
+        left: pose.rotation * DVec3::X,
+        speed: body.velocity,
+        forward_acceleration: body.smooth_acceleration,
+        sideways_acceleration: body.lateral,
+        upward_acceleration: body.vertical,
+        from_rear_cab: state.cab.active < 0,
+        local_axes: None,
     })
 }

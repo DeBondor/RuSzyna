@@ -35,7 +35,14 @@ fn shown(setting: &Setting, value: f64, whole: bool, most: f64, polish: bool) ->
     }
 }
 
-fn row(ui: &mut Ui, room: &mut Rect, setting: &Setting, by_quality: &str, asked: &mut Option<Ask>) {
+/// A setting in a row of its own, with its help under it.
+pub(crate) fn row(
+    ui: &mut Ui,
+    room: &mut Rect,
+    setting: &Setting,
+    by_quality: &str,
+    asked: &mut Option<Ask>,
+) {
     let rect = room.cut_top(ui.px(ROW));
     let id = Id::of(&setting.id);
     let name = ui.say(&setting.name).to_owned();

@@ -3,6 +3,7 @@
 
 use crate::action::{Action, Context, PlayerAction};
 use crate::cab::CabState;
+use crate::card_link::CardDesk;
 use crate::command::Command;
 use crate::config::InputConfig;
 use crate::desk::{Desk, DeskNotice, DeskPorts, DeskState};
@@ -12,7 +13,9 @@ use crate::key::{Key, Modifiers};
 use crate::keyboard::Keyboard;
 use crate::mouse::{CabMouse, MouseButton, PickRequest};
 use crate::movement::Movement;
+use crate::pokeys::CardPorts;
 use crate::scroll::ScrollSteps;
+use crate::wheel::{self, Notch};
 use std::collections::BTreeMap;
 
 /// The time passed since the last poll, in seconds.
@@ -45,6 +48,7 @@ pub struct Input {
     pads: BTreeMap<u32, Pad>,
     usual_pad: PadConfig,
     desk: Option<Desk>,
+    card: Option<CardDesk>,
     notice: Option<DeskNotice>,
     events: Vec<InputEvent>,
 }
@@ -65,6 +69,7 @@ impl Input {
             pads: BTreeMap::new(),
             usual_pad: PadConfig::default(),
             desk: None,
+            card: None,
             notice: None,
             events: Vec::new(),
         };
@@ -81,6 +86,22 @@ impl Input {
             .then(|| Desk::new(self.config.desk.clone(), ports));
     }
 
+    /// Connects the PoKeys55 card of the settings, if they have one. It is looked for on a thread of its own.
+    pub fn connect_card(&mut self, ports: Box<dyn CardPorts>) {
+        // the old one has to let go of the card first
+        self.card = None;
+        if self.config.card.enabled {
+            self.card = CardDesk::start(self.config.card.clone(), ports)
+                .inspect_err(|error| {
+                    self.notice = Some(DeskNotice::Failed {
+                        port: "PoKeys55".into(),
+                        reason: error.to_string(),
+                    });
+                })
+                .ok();
+        }
+    }
+
     /// The settings in use.
     pub fn config(&self) -> &InputConfig {
         &self.config
@@ -91,6 +112,9 @@ impl Input {
         self.let_go();
         if config.desk != self.config.desk {
             self.desk = None;
+        }
+        if config.card != self.config.card {
+            self.card = None;
         }
         self.mouse.repeater.interval = config.mouse.repeat_interval;
         self.config = config;
@@ -229,6 +253,43 @@ impl Input {
         self.key(key, true);
     }
 
+    /// The wheel turned over a control of the cab, given by its label as for [`Self::picked`]. Returns whether it worked the control;
+    /// if not, the notches are for [`Self::scroll`]. With Ctrl held the wheel isn't for the control.
+    pub fn scroll_on(&mut self, notches: f64, label: &str, cab: &CabState) -> bool {
+        let modifiers = self.keyboard.modifiers();
+        let is_free = !self.suspended && self.is_clicking() && !self.mouse.holds_cursor();
+        if !is_free || modifiers.ctrl || !self.config.mouse.wheel_on_controls {
+            return false;
+        }
+        let Some(controls) = self.config.cab_control(label) else {
+            return false;
+        };
+        let up = match self.scroll.step(notches) {
+            1 => true,
+            -1 => false,
+            // a part of a notch
+            _ => return true,
+        };
+        match wheel::notch(controls, up, cab) {
+            Some(Notch::Set(command, value)) => {
+                self.events.push(InputEvent::value(command, [value, 0.0]));
+                self.events.push(InputEvent::new(command, Phase::Release));
+            }
+            Some(Notch::Press(command)) => {
+                let command = command.fast().filter(|_| modifiers.shift).unwrap_or(command);
+                self.events.push(InputEvent::new(command, Phase::Press));
+                // the controllers of some vehicles spring back on a release, so they get none, as from the wheel in the original
+                if wheel::steps_of(Command::MasterControllerSet).is_none_or(|steps| {
+                    !steps.contains(&command) && !steps.iter().any(|step| step.fast() == Some(command))
+                }) {
+                    self.events.push(InputEvent::new(command, Phase::Release));
+                }
+            }
+            None => {}
+        }
+        true
+    }
+
     /// The mouse moved by so many pixels, right and down being positive.
     pub fn mouse_moved(&mut self, x: f64, y: f64) {
         if self.suspended || !x.is_finite() || !y.is_finite() {
@@ -303,6 +364,13 @@ impl Input {
                 self.notice = notice;
             }
         }
+        if let Some(card) = &mut self.card {
+            let listening = !self.suspended && self.context == Context::Driving;
+            let notice = card.poll(listening, desk, cab, &mut self.events);
+            if notice.is_some() {
+                self.notice = notice;
+            }
+        }
         std::mem::take(&mut self.events)
     }
 
@@ -333,6 +401,11 @@ impl Input {
         self.desk.as_ref().is_some_and(Desk::is_connected)
     }
 
+    /// Whether the PoKeys55 card answers.
+    pub fn is_card_connected(&self) -> bool {
+        self.card.as_ref().is_some_and(CardDesk::is_connected)
+    }
+
     /// What last happened to the connection to the desk, told once.
     pub fn take_desk_notice(&mut self) -> Option<DeskNotice> {
         self.notice.take()
@@ -340,7 +413,8 @@ impl Input {
 
     /// The power a desk with a lever in percent asks for, 0 to 1 (`SetEimicAnalog` in the C++).
     pub fn desk_power(&self) -> Option<f64> {
-        self.desk.as_ref().and_then(Desk::power)
+        let serial = self.desk.as_ref().and_then(Desk::power);
+        serial.or_else(|| self.card.as_ref().and_then(CardDesk::power))
     }
 }
 

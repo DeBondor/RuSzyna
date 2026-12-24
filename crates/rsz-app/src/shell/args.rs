@@ -58,6 +58,12 @@ pub struct Args {
     /// Turns the torch on in --headless-frames
     #[arg(long)]
     pub torch: bool,
+    /// Opens the door for other programs during --headless-frames, if the settings of the player do
+    #[arg(long)]
+    pub programs: bool,
+    /// Points at a place of the picture in --headless-frames, as 640x400 pixels from its left upper corner
+    #[arg(long, value_name = "XxY")]
+    pub pointer: Option<Size>,
     /// Ends the game after so many seconds, for trying the window
     #[arg(long, value_name = "SECONDS", hide = true)]
     pub quit_after: Option<f64>,
@@ -140,6 +146,8 @@ pub enum ScreenArg {
     Credits,
     Weather,
     Quit,
+    Devices,
+    Layout,
     /// That of the loading, before it is over.
     Loading,
 }
@@ -154,6 +162,8 @@ impl ScreenArg {
             ScreenArg::Credits => Menu::Credits,
             ScreenArg::Weather => Menu::Weather,
             ScreenArg::Quit => Menu::Quit,
+            ScreenArg::Devices => Menu::Devices,
+            ScreenArg::Layout => Menu::Layout,
             ScreenArg::Loading => return None,
         })
     }

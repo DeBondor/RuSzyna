@@ -16,6 +16,8 @@ use crate::camera::{Bookmark, CameraMan, Moves, Shot, View};
 use crate::content::footing::Floor;
 use crate::content::places::camera_view;
 use crate::displays::{Displays, Round};
+use crate::devices::programs::Board;
+use crate::devices::window_view::through;
 use crate::loader::Loaded;
 use crate::sound::Sound;
 use crate::stage::lights::Around;
@@ -74,6 +76,14 @@ pub struct Play {
     pointer: Option<Vec2>,
     /// The height of half of the picture, 1 m from the eyes.
     half: f32,
+    /// The width of the picture by its height.
+    aspect: f32,
+    /// The screen is a window into the world, this far from the eyes when the head is in the middle, metres.
+    window: Option<f64>,
+    /// Where the middle of the picture is then, 1 m from the eyes: to the right and up.
+    shift: Vec2,
+    /// The mouse holds a control, so nothing else is looked for.
+    holds: bool,
     pace: Pace,
     cut: bool,
     cuts: u32,
@@ -132,6 +142,10 @@ impl Play {
             head: HeadPose::default(),
             pointer: None,
             half: 0.5,
+            aspect: 16.0 / 9.0,
+            window: None,
+            shift: Vec2::ZERO,
+            holds: false,
             pace: Pace::default(),
             cut: true,
             cuts: 0,
@@ -234,6 +248,11 @@ impl Play {
         self.order(Order::Act(act));
     }
 
+    /// Lets other programs in, or shuts them out.
+    pub fn let_in(&mut self, programs: Option<Arc<Board>>) {
+        self.order(Order::Programs(programs));
+    }
+
     /// The last scene drawn.
     pub fn scene(&self) -> &Arc<Scene> {
         &self.scene
@@ -272,10 +291,11 @@ impl Play {
     }
 
     /// How the head of the player is, for the next picture. `window` leaves out its turns: the screen is a window into the world, which
-    /// doesn't turn with who looks through it.
-    pub fn set_head(&mut self, head: HeadPose, window: bool) {
+    /// doesn't turn with who looks through it. It is so far from the eyes when the head is in the middle, metres.
+    pub fn set_head(&mut self, head: HeadPose, window: Option<f64>) {
         self.head = head;
-        if window {
+        self.window = window;
+        if window.is_some() {
             (self.head.yaw, self.head.pitch, self.head.roll) = (0.0, 0.0, 0.0);
         }
     }
@@ -283,16 +303,46 @@ impl Play {
     /// Where the pointer is: from the middle of the picture to its right edge and to its top it is 1 each. Nothing: the mark in the
     /// middle is meant. `aspect` is the width of the picture by its height.
     pub fn set_pointer(&mut self, pointer: Option<Vec2>, aspect: f32) {
+        self.aspect = aspect;
         self.pointer = pointer.map(|pointer| pointer * Vec2::new(aspect, 1.0));
     }
 
     /// The way the pointer or the mark in the middle points.
     fn aim(&self) -> DVec3 {
-        let Some(pointer) = self.pointer else {
-            return self.shot.ahead();
-        };
-        let aside = pointer.as_dvec2() * f64::from(self.half);
+        let pointer = self.pointer.unwrap_or_default();
+        let aside = (pointer * self.half + self.shift).as_dvec2();
         self.shot.rotation * DVec3::new(aside.x, aside.y, -1.0).normalize()
+    }
+
+    /// The mouse holds a control and moves it: what is told of it goes on, wherever the hidden pointer is.
+    pub fn set_holding(&mut self, holds: bool) {
+        self.holds = holds;
+    }
+
+    /// The control the player looks at, as it was found last: its label, and where it is in the picture as its left lower and right upper
+    /// corner, from -1 to 1 each.
+    pub fn marked(&self) -> Option<(String, [Vec2; 2])> {
+        let Thing::Control(vehicle, submodel) = &self.picked.as_ref()?.thing else {
+            return None;
+        };
+        let vehicle = self.scene.vehicle(*vehicle)?;
+        let rsz_vehicle_def::cab::Shows::Control(control) = vehicle.kind.control_at(submodel)? else {
+            return None;
+        };
+        let back = self.shot.rotation.inverse();
+        let scale = self.half.max(1e-6) * Vec2::new(self.aspect, 1.0);
+        let mut around: Option<[Vec2; 2]> = None;
+        for corner in self.stage.control_box(vehicle, submodel)? {
+            let seen = (back * (corner - self.shot.position)).as_vec3();
+            if seen.z > -0.02 {
+                // it reaches behind the eyes
+                return None;
+            }
+            let point = (seen.truncate() / -seen.z - self.shift) / scale;
+            let [low, high] = around.unwrap_or([point; 2]);
+            around = Some([low.min(point), high.max(point)]);
+        }
+        Some((control.key().trim_end_matches(':').to_owned(), around?))
     }
 
     /// The control of a cab the player points at now, by the name its `.mmd` has for it.
@@ -538,7 +588,7 @@ impl Play {
 
     fn look(&mut self, scene: &Scene, seconds: f64) {
         self.look_in -= seconds;
-        if self.look_in > 0.0 {
+        if self.look_in > 0.0 || self.holds {
             return;
         }
         self.look_in = LOOK_EVERY;
@@ -603,7 +653,11 @@ impl Play {
         self.lamps.extend_from_slice(self.stage.lamps());
         self.lamps.extend(torch(&scene, &self.controls));
         let zoom = self.camera.zoom();
-        let half = (field_of_view * 0.5).tan() / zoom;
+        let mut half = (field_of_view * 0.5).tan() / zoom;
+        self.shift = Vec2::ZERO;
+        if let Some(distance) = self.window {
+            (half, self.shift) = through(half, distance, self.head.offset);
+        }
         self.half = half;
         let weather = sky::weather(&scene.weather, self.stage.shelters());
         let picture = Picture {
@@ -611,6 +665,7 @@ impl Play {
                 position: self.shot.position,
                 rotation: self.shot.rotation,
                 fov: 2.0 * half.atan(),
+                shift: self.shift,
                 near: if self.shot.inside.is_some() { 0.05 } else { 0.12 },
                 ..Camera::default()
             },

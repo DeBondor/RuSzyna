@@ -8,6 +8,7 @@
 mod drive;
 mod kinds;
 pub mod noises;
+pub mod outside;
 mod panel;
 mod shape;
 
@@ -33,13 +34,15 @@ use rsz_walk::{VehicleMotion, VehicleWalk};
 
 use crate::content::vehicle::VehicleKind;
 use crate::content::{Content, Stage, Watch};
+use crate::devices::programs::Board;
 use crate::text::{plain, say, say_with};
 use crate::world::looks::{self, Stand};
 use crate::world::scene::{CabScene, DrivingScene, Looked, ModelChange, Scene, VehicleScene};
 use crate::world::weather::weather_scene;
-use crate::world::{Act, Made, Me, News, Start, Thing, World, WorldMaker};
 use drive::Drive;
+use crate::world::{Act, Made, Me, News, Pace, Start, Thing, World, WorldMaker};
 use kinds::Kinds;
+use outside::{Outside, Within};
 use shape::Shape;
 
 /// The forms of the vehicles this near to the start are worked out while the game loads, metres.
@@ -186,6 +189,7 @@ pub struct RunningWorld {
     driving: Option<Arc<DrivingScene>>,
     asked: Option<Thing>,
     looked: Option<Arc<Looked>>,
+    outside: Outside,
     cuts: u32,
     news: Vec<News>,
     /// What is kept of the drive in the player's folders.
@@ -218,6 +222,7 @@ impl RunningWorld {
             driving: None,
             asked: None,
             looked: None,
+            outside: Outside::default(),
             cuts: 0,
             news: Vec::new(),
             drive: None,
@@ -504,6 +509,17 @@ impl RunningWorld {
         }
     }
 
+    /// The programs outside with what they are answered with.
+    fn with_outside(&mut self, work: impl FnOnce(&mut Outside, Within<'_>)) {
+        let within = Within {
+            simulation: &mut self.simulation,
+            content: &self.content,
+            me: self.me,
+            pace: Pace::default(),
+        };
+        work(&mut self.outside, within);
+    }
+
     /// A frame of the simulation, with what came of it.
     fn frame(&mut self, me: &Me) {
         self.simulation.show_person(self.me, &me.state);
@@ -525,6 +541,7 @@ impl RunningWorld {
         };
         for happening in self.simulation.take_happenings() {
             self.noises.hear(&self.simulation, &around, &happening);
+            self.outside.hear(&self.simulation, &happening);
             self.tell(happening);
         }
         self.noises.frame(&mut self.simulation, &around);
@@ -644,6 +661,7 @@ impl World for RunningWorld {
                     });
                 }
             }
+            Act::Power(share) => self.attempt(&Action::Power(share)),
             Act::SceneryEvent(number) => {
                 let name = format!("keyctrl{number:02}");
                 if let Some(event) = self.simulation.content().program.event(&name) {
@@ -691,7 +709,13 @@ impl World for RunningWorld {
         self.look_over(true);
     }
 
+    fn let_in(&mut self, programs: Option<Arc<Board>>) {
+        self.with_outside(|outside, mut within| outside.connect(programs, &mut within));
+    }
+
     fn show(&mut self, scene: &mut Scene) {
+        // also while the time stands
+        self.with_outside(Outside::serve);
         let share = if self.halfway { 0.5 } else { 1.0 };
         let view = self.simulation.view();
         let vehicles = view.vehicles().filter_map(|seen| {

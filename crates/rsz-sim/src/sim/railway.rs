@@ -142,8 +142,12 @@ impl World for Railway {
     }
 
     fn note(&mut self, note: Note<'_>) {
-        if let Note::TooManyEvents = note {
-            tracing::warn!("too many events run in one step, the rest waits for the next one");
+        match note {
+            Note::TooManyEvents => {
+                tracing::warn!("too many events run in one step, the rest waits for the next one");
+            }
+            Note::Launched { event, by } => self.out.push(Happening::Launched { event, by }),
+            _ => {}
         }
         if let Some(log) = &mut self.log {
             match note {
