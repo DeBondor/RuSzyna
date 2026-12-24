@@ -15,7 +15,7 @@ use rsz_app::play::Play;
 use rsz_app::world::Act;
 use rsz_app::world::running::RunningMaker;
 use rsz_core::glam::{DVec3, Vec2};
-use rsz_input::{Command, InputConfig, InputEvent, Phase};
+use rsz_input::{Command, InputConfig, InputEvent, Phase, PlayerAction};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{Quality, Settings};
@@ -268,6 +268,36 @@ fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_
 }
 
 #[test]
+fn whoever_stands_beside_a_desk_sees_its_screens_but_does_not_work_them() {
+    let _turn = turn();
+    let overlay = tempfile::tempdir().expect("a folder");
+    testowo_with_a_screen(overlay.path(), LUA);
+    let world = own_world().expect("our own world");
+    let overlay = Some(overlay.path().to_owned());
+    let Some(mut drive) = Drive::begin(world, overlay, "testowo_jazda.scn", "TEK4-007", (640, 360)) else {
+        return;
+    };
+    drive.key(Command::BatteryEnable);
+    // up from the seat
+    for phase in [Phase::Press, Phase::Release] {
+        drive.play().input(&InputEvent::new(PlayerAction::Use, phase));
+        drive.frames(30);
+    }
+    drive.frames(60);
+    let scene = drive.play().scene().clone();
+    assert!(!scene.drives, "nobody sits at the desk");
+    let cab = scene.displays.cab.as_ref().expect("the cab they stand in");
+    assert!(cab.has_power && !cab.is_own);
+    assert_eq!(cab.values.get("cab"), Some(&Value::Integer(1)));
+    let before = drive.play().displays().work().pictures;
+    drive.live(1.0);
+    assert!(drive.play().displays().work().pictures > before + 2);
+    let away = drive.play().shot().ahead();
+    let eye = drive.play().shot().position;
+    assert_eq!(drive.play().displays().touchable(eye, away), None);
+}
+
+#[test]
 fn without_python_its_screens_stay_dark_and_the_others_go_on() {
     let _turn = turn();
     let overlay = tempfile::tempdir().expect("a folder");
@@ -317,7 +347,8 @@ class rsz_hangs(abstractscreenrenderer):
     std::fs::write(to.join("rsz_hangs.py"), script).expect("it can be written");
     a_track_with(overlay.path(), "testowo", &["TEK4-007 none tek4"], "");
     let overlay = Some(overlay.path().to_owned());
-    let Some(mut drive) = Drive::begin(game.into(), overlay, "rsz_displays.scn", "TEK4-007", (640, 360)) else {
+    let Some(mut drive) = Drive::begin(game.into(), overlay, "rsz_displays.scn", "TEK4-007", (640, 360))
+    else {
         return;
     };
     drive.key(Command::BatteryEnable);
@@ -326,7 +357,13 @@ class rsz_hangs(abstractscreenrenderer):
     while start.elapsed().as_secs() < 90 {
         drive.live(1.0);
         // twice, and it is off for good
-        let losses: u32 = drive.play().displays().hosts().iter().map(|host| host.losses).sum();
+        let losses: u32 = drive
+            .play()
+            .displays()
+            .hosts()
+            .iter()
+            .map(|host| host.losses)
+            .sum();
         if losses >= 2 {
             break;
         }
@@ -429,7 +466,6 @@ fn a_tour_through_the_cabs_of_an_installation() {
         .ok()
         .and_then(|text| text.parse().ok());
     let seconds: f64 = seconds.unwrap_or(10.0);
-    let late = |times: &[f64]| times[times.len() * 99 / 100];
     for (stock, vehicles) in TRAINS {
         if !wanted.is_empty() && !wanted.split(',').any(|wanted| wanted == stock) {
             continue;

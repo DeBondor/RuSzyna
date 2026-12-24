@@ -63,7 +63,7 @@ const FACES: u64 = 1 << 52;
 enum Slot {
     Asked,
     There {
-        faces: Faces,
+        faces: Box<Faces>,
         id: ModelId,
         /// The frame it was drawn in last. The card may forget what isn't seen.
         drawn: Option<u64>,
@@ -136,6 +136,20 @@ impl Asked {
             distance,
         })
     }
+}
+
+/// What there is to know for a picture of the game.
+pub struct Round<'r> {
+    /// The scene which is drawn.
+    pub scene: &'r Scene,
+    /// The textures the renderer wants of scripts.
+    pub asked: Vec<Asked>,
+    /// Where it is looked from.
+    pub eye: DVec3,
+    /// Seconds of the clock on the wall since the last one.
+    pub seconds: f64,
+    /// It is a picture without a window, which is to have the screens on it: the scripts are waited for.
+    pub patient: bool,
 }
 
 /// What the displays cost, for measuring.
@@ -296,19 +310,15 @@ impl Displays {
         std::mem::take(&mut self.given)
     }
 
-    /// Goes on by a picture of the game: `seconds` of the clock on the wall. `asked` are the textures the renderer wants of scripts,
-    /// `instances` what the stage draws, to which the screens are added. `patient` is for pictures without a window, which are to have
-    /// the screens on them.
-    pub fn update(
-        &mut self,
-        resources: &mut Resources,
-        scene: &Scene,
-        asked: Vec<Asked>,
-        instances: &mut Vec<Instance>,
-        eye: DVec3,
-        seconds: f64,
-        patient: bool,
-    ) {
+    /// Goes on by a picture of the game. The screens are added to `instances`, what the stage draws.
+    pub fn update(&mut self, resources: &mut Resources, instances: &mut Vec<Instance>, round: Round<'_>) {
+        let Round {
+            scene,
+            asked,
+            eye,
+            seconds,
+            patient,
+        } = round;
         let now = Instant::now();
         self.frame += 1;
         for asked in asked {
@@ -576,7 +586,7 @@ impl Displays {
                     let slot = faces.map_or(Slot::Nothing, |faces| {
                         let id = resources.model(&format!("faces/{}/{:?}", key.0, key.1));
                         Slot::There {
-                            faces: *faces,
+                            faces,
                             id,
                             drawn: None,
                         }

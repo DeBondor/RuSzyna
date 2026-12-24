@@ -15,7 +15,7 @@ use rsz_vfs::UserDir;
 use crate::camera::{Bookmark, CameraMan, Moves, Shot, View};
 use crate::content::footing::Floor;
 use crate::content::places::camera_view;
-use crate::displays::Displays;
+use crate::displays::{Displays, Round};
 use crate::loader::Loaded;
 use crate::sound::Sound;
 use crate::stage::lights::Around;
@@ -492,12 +492,16 @@ impl Play {
             patient,
         );
         let asked = self.stage.take_made();
-        // pictures without a window are to have the screens on them
-        let waits = !patient && matches!(self.driver, Some(Driver::Direct(..)));
-        let (resources, instances) = (&mut renderer.resources, self.stage.instances_mut());
-        let eye = self.shot.position;
-        self.displays
-            .update(resources, &scene, asked, instances, eye, seconds, waits);
+        let round = Round {
+            scene: &scene,
+            asked,
+            eye: self.shot.position,
+            seconds,
+            // pictures without a window are to have the screens on them
+            patient: !patient && matches!(self.driver, Some(Driver::Direct(..))),
+        };
+        let instances = self.stage.instances_mut();
+        self.displays.update(&mut renderer.resources, instances, round);
         for event in self.displays.take_commands() {
             self.act(Act::Input(event));
         }
