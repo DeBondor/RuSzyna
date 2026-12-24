@@ -255,6 +255,11 @@ impl Game {
         &mut self.renderer
     }
 
+    /// How many seconds of the world go by in a second, as the panel of the weather sets it.
+    pub fn set_speed(&mut self, speed: f64) {
+        self.speed = speed;
+    }
+
     /// The numbers of the last picture.
     pub fn stats(&self) -> &rsz_render::Stats {
         &self.stats
@@ -697,7 +702,7 @@ impl Game {
                     play.act(Act::Weather(command));
                 }
             }
-            Ask::Speed(speed) => self.speed = speed,
+            Ask::Speed(speed) => self.set_speed(speed),
             Ask::Live(allowed) => self.live.allow(allowed),
         }
     }

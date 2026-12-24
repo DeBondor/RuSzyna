@@ -519,24 +519,44 @@ fn insects_end_on_the_windscreen() {
     };
     let Some(mut fixture) = begun.load() else { return };
     assert!(fixture.play().stage.effects().marks_on_glass().is_none());
-    let clean = fixture.picture("a clean windscreen");
-    // an hour of driving, ten seconds a picture
-    for _ in 0..360 {
-        fixture.play().pass(10.0);
-        fixture.frames(1);
-    }
+    let clean = dots(&fixture.picture("a clean windscreen"));
+    // a quarter of an hour of driving, a second a picture
+    fixture.game.set_speed(60.0);
+    fixture.frames(900);
+    fixture.game.set_speed(1.0);
     fixture.settle();
     fixture.frames(5);
     assert!(fixture.play().stage.effects().marks_on_glass().is_some());
-    let dirty = fixture.picture("insects on the windscreen");
-    let [clean, dirty] = [&clean, &dirty].map(|picture| picture.rgba.as_chunks::<4>().0);
-    // the sky has gone on in the hour, so only what got much darker counts
-    let marks = clean.iter().zip(dirty).filter(|(clean, dirty)| {
-        let sum = |texel: &[u8; 4]| texel[..3].iter().map(|part| i32::from(*part)).sum::<i32>();
-        sum(clean) - sum(dirty) > 120
-    });
-    let marks = marks.count();
-    assert!((40..40_000).contains(&marks), "{marks} dark dots");
+    let dirty = dots(&fixture.picture("insects on the windscreen"));
+    assert!(
+        dirty > clean + 30,
+        "{clean} dots before the drive, {dirty} after it"
+    );
+}
+
+/// Dots in the sky which are much darker than what is to the left, to the right, over and under them.
+fn dots(image: &Image) -> usize {
+    let bright = |column: u32, row: u32| {
+        let at = ((row * image.width + column) * 4) as usize;
+        image.rgba[at..at + 3]
+            .iter()
+            .map(|part| i32::from(*part))
+            .sum::<i32>()
+    };
+    let reach = 7;
+    let columns = image.width / 4..image.width * 7 / 10;
+    let sky =
+        columns.flat_map(|column| (image.height / 20..image.height * 3 / 10).map(move |row| (column, row)));
+    sky.filter(|&(column, row)| {
+        let around = [
+            bright(column - reach, row),
+            bright(column + reach, row),
+            bright(column, row - reach),
+            bright(column, row + reach),
+        ];
+        around.iter().all(|other| other - bright(column, row) > 90)
+    })
+    .count()
 }
 
 #[test]
