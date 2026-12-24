@@ -23,14 +23,17 @@ const NAMELESS: &str = "none";
 /// Two ends which join nothing and are nearer to each other than this were meant to be joined, metres. Tracks beside each
 /// other are farther apart, even on a narrow gauge.
 const NEAR: f64 = 0.5;
-/// A horizontal angle change at a joined rail end above this is a kink, degrees.
+/// A horizontal angle change at a joined rail end above this is a kink, degrees. Our own number, as the original has no such check:
+/// a bogie with 3 m between its axles goes over it as over a curve of 57 m, tighter than any track vehicles are built for.
 const MOST_KINK_DEG: f64 = 3.0;
-/// A vertical gradient change at a joined rail end above this is a grade jump, permille (‰).
+/// A vertical gradient change at a joined rail end above this is a grade jump, permille (‰). Our own number.
 const MOST_GRADE_JUMP: f64 = 15.0;
-/// An abrupt design cant step at a joined rail end above this is cant without a ramp, millimetres.
-const MOST_CANT_JUMP: f64 = 20.0;
 /// A cant change within a single track steeper than this (with more than [`MOST_CANT_RAMP_DELTA`] mm total) is too steep, mm/m.
-const MOST_CANT_RAMP_RATE: f64 = 6.0;
+/// Our own number, about the twist of a track at which trains are stopped.
+const MOST_CANT_RAMP_RATE: f64 = 7.0;
+/// An abrupt design cant step at a joined rail end above this is cant without a ramp, millimetres: under a bogie with 3 m between its
+/// axles the track is twisted as by the steepest ramp allowed.
+const MOST_CANT_JUMP: f64 = 3.0 * MOST_CANT_RAMP_RATE;
 /// Minimum cant change over a single track to trigger the steep-ramp check, millimetres.
 const MOST_CANT_RAMP_DELTA: f64 = 15.0;
 
@@ -314,8 +317,7 @@ fn check_joints(network: &Network, tell: &dyn Fn(usize, Fault)) {
                 let delta = (c1 - c0).abs();
                 let rate = delta / length;
                 if delta > MOST_CANT_RAMP_DELTA && rate > MOST_CANT_RAMP_RATE {
-                    let detail =
-                        format!("cant changes by {delta:.0} mm over {length:.0} m ({rate:.1} mm/m)");
+                    let detail = format!("cant changes by {delta:.0} mm over {length:.0} m ({rate:.1} mm/m)");
                     tell(
                         a_idx,
                         Fault::new(Kind::CantJump, Location::new("", 0), track_name(a_idx)).detail(detail),
@@ -667,7 +669,11 @@ mod tests {
             panic!("{faults:#?}")
         };
         assert_eq!((kink.kind, &*kink.target), (Kind::TrackKink, "t1"));
-        assert!(kink.detail.contains("11.3° to the track \"t2\""), "{}", kink.detail);
+        assert!(
+            kink.detail.contains("11.3° to the track \"t2\""),
+            "{}",
+            kink.detail
+        );
         assert_ne!(
             crate::texts::detail_of(kink, rsz_addon::Language::Polish),
             kink.detail
@@ -710,7 +716,7 @@ mod tests {
             cant_jump.detail
         );
 
-        // Steep cant ramp on a single track: 0 -> 3 deg (79 mm) over 10 m = 7.9 mm/m (> 6 mm/m)
+        // Steep cant ramp on a single track: 0 -> 3 deg (79 mm) over 10 m = 7.9 mm/m (> 7 mm/m)
         let ramp = "node -1 0 r1 track normal 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
              0 0 0 0  0 0 3  0 0 -3  0.2 0 10 3  0 velocity 40 endtrack\n";
         let faults = told(ramp);

@@ -12,7 +12,8 @@ What is followed:
 - sceneries: includes, models, textures, vehicles with their skins and loads, sounds, timetables, scripts, terrain, and the
   names of tracks, events, memory cells, models and power sources, and names used twice,
 - tracks: speed limits a vehicle doesn't survive in a curve, cant on straight tracks or too much of it, very tight curves, unevenness out of
-  range, and ends which nearly meet but don't join; as a note, curves without a speed limit,
+  range, ends which nearly meet but don't join, kinks, jumps of the gradient and of the cant where tracks meet, cant which changes too steeply
+  within a track, and vehicles which stand foul of a switch at the start; as a note, curves without a speed limit,
 - materials: the shader and the textures of every season, weather and choice,
 - textures: the header, or with `pixels` the whole file,
 - the archive of an add-on: programs in it, files with no place in the game.
@@ -39,6 +40,19 @@ It ends with 0 without errors, 1 with some, 2 if nothing could be checked. `--se
 A package is opened by `rsz-addon` just as the launcher installs it: the places of its files are guessed, programs are left out, and
 what is refused there is refused here, with the reason. The files stand in a temporary folder until the check ends (`--temporary`
 chooses where), and nothing of them is run.
+
+## Sceneries run as tests
+
+```text
+rsz-check test --game D:/MaSzyna --scenery td.scn --test-timeout 60 --out out        one scenery; ends with the code of its result
+rsz-check test --game D:/MaSzyna --cases tests/scenarios/cases --no-assets           the case files of the original, but the slow ones
+rsz-check test --game D:/MaSzyna --cases tests/scenarios/cases eu07_td_timetable     chosen ones
+```
+
+The codes are those of the original: 0 pass, 10 fail, 11 signal passed at danger, 12 timeout, 13 standstill, 14 error, 15 derailment; for case
+files 0 if all went as expected, else 1. What a case adds goes into a folder for temporary files over the game, never into it. `--out` keeps the log,
+`<vehicle>.dat` and the black box. Cases run side by side as the free memory allows, or `-j` at once. The work is done by `rsz_sim::trial`; the
+feature `trial`, on by default, brings it along, and the launcher goes without it.
 
 ## The library
 
@@ -101,6 +115,10 @@ The joints are our own. The game joins two ends which are at most 2 cm apart alo
 half a metre apart were surely meant to be joined; each such pair is told once, with the gap and the place. The tracks around a turntable are left out,
 and so are closed tracks and pieces which are shorter than a metre or steeper than 1 in 10: sceneries put buffer stops together of those.
 
+Kinks and jumps are our own as well, for the original has no check of them: more than 3° sideways, 15‰ of gradient, 21 mm of cant at a joint, or a
+cant which changes by more than 7 mm in a metre. The branch of a switch may leave at an angle. Vehicles are put on their tracks as
+the simulation does it and looked at by the rule of the original (`log_foul_vehicles`).
+
 ## How far it can be trusted
 
 The original writes what it doesn't find into `errors.txt`. Compared with that file of one scenery (baltyk_skm1, December 2026),
@@ -131,6 +149,5 @@ prints the numbers. `the_tracks` takes a fortieth of the sceneries; `RSZ_PART=1/
 - The contents of the files of overhead lines, of scripts, of binary terrain and of height maps aren't read, only looked for.
 - With the sample of the terrain only the first three million triangles of a scenery are read.
 - The scenery and its trains aren't run: what goes wrong only then isn't seen.
-- Vehicles which stand foul of a switch at the start, which the original tells of with the same setting: that needs the vehicles on their tracks.
-- Kinks where two tracks meet, and joints of roads.
+- Joints of roads, and those at crossings and turntables.
 - Scenarios which are only there as files kept beside world packages aren't checked by themselves; the maps such packages hold are read.

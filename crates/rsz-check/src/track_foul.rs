@@ -48,10 +48,7 @@ fn dimensions(
     cache: &mut HashMap<(String, String), Option<Dimensions>>,
     vehicle: &Vehicle,
 ) -> Option<Dimensions> {
-    let key = (
-        vehicle.folder.to_lowercase(),
-        vehicle.definition.to_lowercase(),
-    );
+    let key = (vehicle.folder.to_lowercase(), vehicle.definition.to_lowercase());
     if let Some(found) = cache.get(&key) {
         return *found;
     }
@@ -65,10 +62,11 @@ fn dimensions(
                 return None;
             }
             let length = fiz.body.length;
-            let width = fiz.body.width;
-            if !length.is_finite() || length <= 0.0 || !width.is_finite() || width <= 0.0 {
+            if !length.is_finite() || length <= 0.0 {
                 return None;
             }
+            // as `footprint_of` of the original takes a vehicle without a width
+            let width = Some(fiz.body.width).filter(|width| *width > 0.5).unwrap_or(3.0);
             let raw_axle = fiz.wheels.bogie_distance.max(fiz.wheels.bogie_axle_distance);
             let axle_distance = if raw_axle.is_finite() {
                 raw_axle.clamp(0.2, (length - 0.2).max(0.2))
@@ -301,10 +299,26 @@ pub(crate) fn check_foul_vehicles(work: &Work<'_>, network: &mut Network, trains
         }
         match &entry.item {
             Item::Trainset(trainset) => {
-                place_trainset(work, network, entry, trainset, &mut cache, &mut next_id, &mut placed);
+                place_trainset(
+                    work,
+                    network,
+                    entry,
+                    trainset,
+                    &mut cache,
+                    &mut next_id,
+                    &mut placed,
+                );
             }
             Item::Vehicle(vehicle) => {
-                place_alone(work, network, entry, vehicle, &mut cache, &mut next_id, &mut placed);
+                place_alone(
+                    work,
+                    network,
+                    entry,
+                    vehicle,
+                    &mut cache,
+                    &mut next_id,
+                    &mut placed,
+                );
             }
             _ => {}
         }

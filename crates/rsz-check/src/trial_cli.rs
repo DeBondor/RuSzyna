@@ -60,9 +60,9 @@ pub struct TestArgs {
     /// Restore a snapshot before running (single-scenery mode).
     #[arg(long = "load-snapshot", value_name = "FILE")]
     pub load_snapshot: Option<PathBuf>,
-    /// Maximum cases running at once (default 2, keeps memory bounded).
-    #[arg(short = 'j', long, default_value_t = 2)]
-    pub jobs: usize,
+    /// Maximum cases running at once. Without it: as many as the free memory and half the processors allow, 4 at most.
+    #[arg(short = 'j', long)]
+    pub jobs: Option<usize>,
     /// Maximum `slow` cases running at once (default 1).
     #[arg(long = "slow-limit", default_value_t = 1)]
     pub slow_limit: usize,
@@ -74,6 +74,26 @@ pub struct TestArgs {
     pub threads: usize,
     /// Specific case names (stems or paths) to run from `--cases`.
     pub names: Vec<String>,
+}
+
+/// Memory a case on a small scenery is reckoned with \[bytes\].
+const MEMORY_OF_CASE: u64 = 1 << 30;
+/// Memory left to the other programs of the computer \[bytes\].
+const MEMORY_LEFT: u64 = 2 << 30;
+/// More at once than this has to be asked for.
+const MOST_JOBS: usize = 4;
+
+/// How many cases may run at once on a computer with so much free memory and so many processors.
+fn jobs_for(free: u64, processors: usize) -> usize {
+    let fitting = usize::try_from(free.saturating_sub(MEMORY_LEFT) / MEMORY_OF_CASE).unwrap_or(MOST_JOBS);
+    fitting.min(processors / 2).clamp(1, MOST_JOBS)
+}
+
+fn jobs_here() -> usize {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    let processors = std::thread::available_parallelism().map_or(2, usize::from);
+    jobs_for(system.available_memory(), processors)
 }
 
 fn parse_snapshot_at(spec: &str) -> Result<(f64, PathBuf), String> {
@@ -174,6 +194,7 @@ fn run_single(args: &TestArgs, scenery: &str) -> Result<u8, Box<dyn std::error::
             snapshots_at: args.snapshot_at.clone(),
             load_snapshot: args.load_snapshot.clone(),
             threads: Some(args.threads.max(1)),
+            exit_when_stuck: true,
         },
     );
     let _ = writeln!(std::io::stdout(), "{}", outcome.line);
@@ -205,12 +226,13 @@ fn run_suite(args: &TestArgs, cases_dir: &Path) -> Result<u8, Box<dyn std::error
         cases_dir,
         &requested,
         &SuiteOptions {
-            jobs: args.jobs.max(1),
+            jobs: args.jobs.unwrap_or_else(jobs_here).max(1),
             slow_limit: args.slow_limit.max(1),
             include_slow: args.slow || !requested.is_empty(),
             no_assets: args.no_assets,
             seed: args.seed.clone(),
             out_dir: args.out.clone(),
+            exit_when_stuck: true,
         },
         &|result| {
             let _guard = out_lock.lock().unwrap();
@@ -230,8 +252,8 @@ fn run_suite(args: &TestArgs, cases_dir: &Path) -> Result<u8, Box<dyn std::error
             match result.report.status {
                 Status::Pass => passed += 1,
                 Status::Fail => failed += 1,
-                Status::XFail => xfailed += 1,
-                Status::XPass => xpassed += 1,
+                Status::ExpectedFailure => xfailed += 1,
+                Status::UnexpectedPass => xpassed += 1,
             }
         }
     }
@@ -252,15 +274,21 @@ fn print_case_result(out: &mut dyn Write, result: &CaseRunResult) {
     let label = match result.report.status {
         Status::Pass => "PASS ",
         Status::Fail => "FAIL ",
-        Status::XFail => "XFAIL",
-        Status::XPass => "XPASS",
+        Status::ExpectedFailure => "XFAIL",
+        Status::UnexpectedPass => "XPASS",
     };
     let _ = writeln!(
         out,
         "{label} {} ({:.1}s) — {}",
         result.name, result.wall_seconds, result.description
     );
-    if matches!(result.report.status, Status::Fail | Status::XPass) {
+    for pattern in &result.empty_checks {
+        let _ = writeln!(
+            out,
+            "      [log_lacks] says nothing, as our log never has it: {pattern}"
+        );
+    }
+    if matches!(result.report.status, Status::Fail | Status::UnexpectedPass) {
         for finding in &result.report.findings {
             if !finding.passed {
                 let _ = writeln!(out, "      [{}] {}", finding.check, finding.detail);
@@ -272,6 +300,15 @@ fn print_case_result(out: &mut dyn Write, result: &CaseRunResult) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn as_many_cases_at_once_as_there_is_room_for() {
+        assert_eq!(jobs_for(0, 24), 1);
+        assert_eq!(jobs_for(5 << 30, 24), 3);
+        assert_eq!(jobs_for(64 << 30, 24), MOST_JOBS);
+        assert_eq!(jobs_for(64 << 30, 4), 2);
+        assert_eq!(jobs_for(64 << 30, 1), 1);
+    }
 
     #[test]
     fn snapshot_at_spec_parses() {

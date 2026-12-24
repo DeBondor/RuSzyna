@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The content checker for the command line.
 
+#[cfg(feature = "trial")]
+mod trial_cli;
+
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -8,7 +11,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use clap::{Parser, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 use rsz_addon::{Cancel, Language};
 use rsz_check::{Options, Package, PackageError, Progress, Stage, Terrain, TextOptions, Watch, check};
 use rsz_text::Severity;
@@ -21,8 +24,10 @@ const SHOWN_EVERY: Duration = Duration::from_millis(200);
 ///
 /// Ends with 0 if there are no errors, 1 if there are some, 2 if nothing could be checked. Nothing is changed.
 #[derive(Parser)]
-#[command(name = "rsz-check", version)]
+#[command(name = "rsz-check", version, args_conflicts_with_subcommands = true)]
 struct Arguments {
+    #[command(subcommand)]
+    command: Option<Command>,
     /// The folder of the MaSzyna installation.
     #[arg(long, value_name = "FOLDER", env = "RSZ_MASZYNA_DIR")]
     game: Option<PathBuf>,
@@ -76,6 +81,13 @@ struct Arguments {
     /// Doesn't show how far the check is.
     #[arg(long)]
     quiet: bool,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Runs a scenery or the case files of the original without a window, and says how it went.
+    #[cfg(feature = "trial")]
+    Test(Box<trial_cli::TestArgs>),
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -309,7 +321,12 @@ fn is_inside(file: &Path, folder: &Path) -> bool {
 }
 
 fn main() -> ExitCode {
-    match run(&Arguments::parse()) {
+    let arguments = Arguments::parse();
+    #[cfg(feature = "trial")]
+    if let Some(Command::Test(test)) = &arguments.command {
+        return trial_cli::run(test);
+    }
+    match run(&arguments) {
         Ok(false) => ExitCode::SUCCESS,
         Ok(true) => ExitCode::from(1),
         Err(error) => {
