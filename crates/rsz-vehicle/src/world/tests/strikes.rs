@@ -75,10 +75,17 @@ impl Two {
                             .show_train(self.trains[theirs][0], &shown, &mut scene.network)
                     );
                 }
-                for (_, _, strike, left) in verdicts.iter().filter(|(to, when, ..)| (*to, *when) == (side, frame)) {
+                for (_, _, strike, left) in verdicts
+                    .iter()
+                    .filter(|(to, when, ..)| (*to, *when) == (side, frame))
+                {
                     let world = &mut self.sides[side].world;
                     let own = world
-                        .strike_between((strike.vehicle, strike.end), (strike.other, strike.other_end), strike.closing)
+                        .strike_between(
+                            (strike.vehicle, strike.end),
+                            (strike.other, strike.other_end),
+                            strike.closing,
+                        )
                         .expect("both are there");
                     assert!(world.take_strike(&own, *left));
                 }
@@ -178,9 +185,22 @@ fn a_gentle_touch_is_left_to_the_buffers() {
     two.push([0.4, 0.0]);
     two.sides[0].run(60.0);
     assert!(two.strikes.is_empty());
-    let one = two.sides[0].world.vehicle(two.trains[0][0]).expect("there").end(End::Front);
-    let other = two.sides[0].world.vehicle(two.trains[1][0]).expect("there").end(End::Rear);
-    assert!(one.z < other.z + 0.1, "held by the buffers: {} {}", one.z, other.z);
+    let one = two.sides[0]
+        .world
+        .vehicle(two.trains[0][0])
+        .expect("there")
+        .end(End::Front);
+    let other = two.sides[0]
+        .world
+        .vehicle(two.trains[1][0])
+        .expect("there")
+        .end(End::Rear);
+    assert!(
+        one.z < other.z + 0.1,
+        "held by the buffers: {} {}",
+        one.z,
+        other.z
+    );
     assert!(two.sides[0].state(two.trains[0][0]).body.velocity <= 0.01);
 }
 
@@ -232,5 +252,11 @@ fn an_impulse_which_makes_no_sense_does_nothing() {
     let turned = world.strike_between(ends.1, ends.0, 5.0).expect("both are there");
     assert!((turned.impulse - strike.impulse).abs() < 1e-6 * strike.impulse);
     assert!(!world.take_strike(&turned, 1.0));
-    assert!(!two.sides[0].state(two.trains[0][0]).body.damage.has(Damage::DERAILED));
+    assert!(
+        !two.sides[0]
+            .state(two.trains[0][0])
+            .body
+            .damage
+            .has(Damage::DERAILED)
+    );
 }

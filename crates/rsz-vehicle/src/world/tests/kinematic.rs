@@ -288,12 +288,18 @@ fn it_goes_over_to_its_forces_and_back_without_a_jump() {
         if gone > 0.0 {
             // without its forces it goes the way of ten frames in one of them, but no farther than its speed says
             let expected = speed * waited;
-            assert!((gone - expected).abs() < 0.03 * expected.max(0.3), "{number}: {gone} for {expected}");
+            assert!(
+                (gone - expected).abs() < 0.03 * expected.max(0.3),
+                "{number}: {gone} for {expected}"
+            );
             waited = 0.0;
         }
         let gaps = |places: &[f64]| places.windows(2).map(|two| two[0] - two[1]).collect::<Vec<_>>();
         for (before, after) in gaps(&last).into_iter().zip(gaps(&now)) {
-            assert!((before - after).abs() < 0.02, "{number}: the couplers jump from {before} to {after}");
+            assert!(
+                (before - after).abs() < 0.02,
+                "{number}: the couplers jump from {before} to {after}"
+            );
         }
         let after = scene.state(train[0]).body.velocity;
         assert!((after - speed).abs() < 0.3, "{number}: {speed} to {after}");
@@ -310,18 +316,21 @@ fn wagons_parked_far_away_cost_nothing_until_somebody_comes() {
         let vehicle = scene.world.vehicle(id).expect("there");
         vehicle.state.kinematics.parked
     };
-    let state = |scene: &Scene| parked.iter().map(|id| scene.state(*id).clone()).collect::<Vec<_>>();
-    // they sleep once their brakes and couplers have settled
+    let state = |scene: &Scene| {
+        parked
+            .iter()
+            .map(|id| scene.state(*id).clone())
+            .collect::<Vec<_>>()
+    };
+    // once their brakes have settled
     scene.run(20.0);
     assert!(parked.iter().all(|id| is_parked(&scene, *id)));
     let before = state(&scene);
     scene.run(5.0);
     assert!(before == state(&scene), "nothing happens to them");
-    // a command wakes the one it is for at once
-    let release = VehicleCommand::IncManualBrakeLevel { speed: 1 };
-    let _ = scene.world.command(parked[1], release);
-    scene.world.fleet.vehicle_mut(parked[1]).expect("there").state.body.awake = true;
-    scene.run(0.4);
+    // a command for one of them wakes them all at once
+    let turn = VehicleCommand::IncManualBrakeLevel { speed: 1 };
+    let _ = scene.world.command(parked[1], turn);
     assert!(!parked.iter().any(|id| is_parked(&scene, *id)));
     scene.run(20.0);
     assert!(parked.iter().all(|id| is_parked(&scene, *id)));
@@ -347,10 +356,20 @@ fn parked_wagons_are_hit_as_ever() {
         let first = scene.place(parked[1]).z;
         scene.run(5.0);
         for id in &train {
-            scene.world.fleet.vehicle_mut(*id).expect("there").state.body.velocity = 9.0;
+            scene
+                .world
+                .fleet
+                .vehicle_mut(*id)
+                .expect("there")
+                .state
+                .body
+                .velocity = 9.0;
         }
         scene.run(150.0);
-        (scene.place(parked[1]).z - first, scene.state(parked[1]).body.velocity)
+        (
+            scene.place(parked[1]).z - first,
+            scene.state(parked[1]).body.velocity,
+        )
     };
     let (pushed, _) = hit(1000.0);
     let (whole, _) = hit(0.0);

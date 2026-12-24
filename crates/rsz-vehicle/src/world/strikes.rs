@@ -89,7 +89,8 @@ impl VehicleWorld {
             return None;
         }
         // the share of the energy the buffers take, as between two vehicles of one machine
-        let loss: f64 = 0.5 * (fitted(own.definition(), end).beta + fitted(there.definition(), other_end).beta);
+        let loss: f64 =
+            0.5 * (fitted(own.definition(), end).beta + fitted(there.definition(), other_end).beta);
         let bounce = (1.0 - loss.clamp(0.0, 1.0)).sqrt();
         Some(Strike {
             vehicle,
