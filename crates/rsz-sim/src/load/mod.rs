@@ -7,10 +7,12 @@ pub mod footing;
 pub mod ground;
 pub mod kind;
 pub mod places;
+pub mod start;
 pub mod watch;
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::ControlFlow;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -19,7 +21,7 @@ use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
 use rsz_dynamics::bufferstop::{default_rules, match_model};
 use rsz_events::{Linker, Program};
 use rsz_model::Model;
-use rsz_scenery::config::{Config, Day, Setting};
+use rsz_scenery::config::Runtime;
 use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{Camera, Entry, Header, Item, Lines, Name, Options, Sources, Triangles, Visitor};
 use rsz_text::{Diagnostic, Diagnostics};
@@ -27,16 +29,15 @@ use rsz_track::road::{RoadPlan, Roads};
 use rsz_track::wayside::{TrackPoints, track_points};
 use rsz_track::{Names, Network, Wires};
 use rsz_vfs::Vfs;
-use rsz_weather::{Choice, Date, Setup, Stations};
+use rsz_weather::{Choice, Date, Setup};
 
 use footing::Footing;
 use ground::{GroundDetail, GroundStore};
 use kind::{Depot, KindKey};
 use places::Places;
+use start::{Asked, Settings, Start};
 pub use watch::{Stage, Watch};
 
-/// A summer's day a scenery without a date begins on.
-const USUAL_DAY: (u8, u8) = (6, 21);
 /// The files with the names of the cells, the models and the tracks of a scenery are at most so large.
 const MOST_HEADER: u64 = 256 << 20;
 
@@ -60,6 +61,10 @@ pub struct Wish {
     /// The models of the vehicles are looked into for what moves and what is shown. Without them every part a definition names is taken
     /// to be there, which is enough where nobody looks.
     pub vehicle_models: bool,
+    /// The day and the seconds since midnight on the clock of the player, for a scenery which plays today or now.
+    pub now: Option<(Date, f64)>,
+    /// A folder of the player: the scripts of each scenery may keep files in one of their own in it. None: they keep nothing.
+    pub script_data: Option<PathBuf>,
 }
 
 impl Default for Wish {
@@ -73,6 +78,8 @@ impl Default for Wish {
             temperature: None,
             ground: GroundDetail::default(),
             vehicle_models: true,
+            now: None,
+            script_data: None,
         }
     }
 }
@@ -147,6 +154,10 @@ pub struct Content {
     pub friction: f32,
     /// The scenario waits for the player.
     pub begins_paused: bool,
+    /// The scripts of screens the scenery does without.
+    pub without: Vec<Runtime>,
+    /// Where the scripts of the scenery may write.
+    pub script_data: Option<PathBuf>,
     /// The number all chance follows from.
     pub seed: u64,
     /// The faults of files read later on.
@@ -215,79 +226,6 @@ impl Visitor for Collector<'_> {
     fn progress(&mut self, done: f64) -> ControlFlow<()> {
         self.watch.at(Stage::Scenery, done);
         self.watch.flow()
-    }
-}
-
-/// The settings of the `config` blocks of a scenery which matter here.
-#[derive(Debug, Default)]
-struct Settings {
-    day: Option<u16>,
-    hour: Option<f32>,
-    later: f32,
-    temperature: Option<f32>,
-    friction: Option<f32>,
-    paused: bool,
-    by_track_name: Option<bool>,
-}
-
-impl Settings {
-    fn read(entries: &[Entry]) -> Self {
-        let mut found = Self::default();
-        for entry in entries {
-            let Item::Config(words) = &entry.item else {
-                continue;
-            };
-            for setting in Config::read(words).settings {
-                match setting {
-                    Setting::Day(Day::OfYear(day)) => found.day = Some(day),
-                    Setting::StartHour(hour) => found.hour = Some(hour),
-                    Setting::HoursLater(hours) => found.later = hours,
-                    Setting::Temperature(degrees) => found.temperature = Some(degrees),
-                    Setting::Friction(friction) => found.friction = Some(friction),
-                    Setting::Paused => found.paused = true,
-                    Setting::EventsByTrackName(on) => found.by_track_name = Some(on),
-                    _ => {}
-                }
-            }
-        }
-        found
-    }
-
-    fn weather(&self, wish: &Wish, header: &Header, entries: &[Entry]) -> Setup {
-        let mut setup = Setup {
-            seed: wish.seed,
-            place: header.georeference.and_then(Setup::place_of),
-            ..Setup::default()
-        };
-        let usual = Date {
-            month: USUAL_DAY.0,
-            day: USUAL_DAY.1,
-            ..setup.date
-        };
-        let of_scenery = self.day.map(|day| Date::of_year_day(setup.date.year, day));
-        setup.date = wish.date.or(of_scenery).unwrap_or(usual);
-        setup.take_scenery(entries.iter().map(|entry| &entry.item));
-        if let Some(hour) = self.hour {
-            setup.seconds = f64::from(hour) * 3600.0;
-        }
-        setup.seconds = (setup.seconds + f64::from(self.later) * 3600.0).rem_euclid(86_400.0);
-        if let Some((hour, minute)) = wish.time {
-            setup.seconds = f64::from(hour % 24) * 3600.0 + f64::from(minute % 60) * 60.0;
-        }
-        if let Some(choice) = &wish.weather {
-            setup.choice = choice.clone();
-        }
-        // the temperature of a scenery without any is the usual one of its month
-        let month = usize::from(setup.date.month.clamp(1, 12)) - 1;
-        let usual = Stations::builtin().at(setup.place).months[month].temperature();
-        setup.temperature = wish.temperature.or(self.temperature).unwrap_or(usual);
-        // heights of clouds and fog count from the ground at the place the scenery begins at
-        let camera = entries.iter().find_map(|entry| match &entry.item {
-            Item::Camera(camera) => Some(camera.position.y as f32 - 3.0),
-            _ => None,
-        });
-        setup.ground = camera.unwrap_or(0.0);
-        setup
     }
 }
 
@@ -401,6 +339,15 @@ impl Content {
 
         watch.at(Stage::Joining, 0.0);
         let settings = Settings::read(&entries);
+        let asked = Asked {
+            seed: wish.seed,
+            time: wish.time,
+            date: wish.date,
+            weather: wish.weather.as_ref(),
+            temperature: wish.temperature,
+            now: wish.now,
+        };
+        let Start { weather, hours_later } = settings.start(&asked, &header, &entries);
         let places = Places::find(&files, &entries);
         let mut model_names = HashMap::new();
         for (number, model) in places.models.iter().enumerate() {
@@ -411,7 +358,7 @@ impl Content {
         let moved = submodels(&files, &places, &entries);
         watch.at(Stage::Joining, 0.4);
         let options = rsz_events::Options {
-            minutes_later: (settings.later * 60.0).round() as i32,
+            minutes_later: (hours_later * 60.0).round() as i32,
             ..rsz_events::Options::default()
         };
         let program = Arc::new(Linker::link(&entries, &options, &|model, submodel| {
@@ -442,7 +389,6 @@ impl Content {
             &diagnostics,
         );
         let wires = Wires::new(&entries, &diagnostics);
-        let weather = settings.weather(wish, &header, &entries);
         let footing = Footing::new(files.clone(), &places);
         let tables = (0_usize..)
             .zip(network.tracks())
@@ -474,9 +420,14 @@ impl Content {
             config: Vec::new(),
             cameras: BTreeMap::new(),
             weather,
-            hours_later: settings.later,
+            hours_later,
             friction: settings.friction.unwrap_or(1.0),
             begins_paused: settings.paused,
+            without: settings.without,
+            script_data: wish
+                .script_data
+                .as_deref()
+                .and_then(|root| rsz_script::files::data_folder(root, &wish.scenery)),
             seed: wish.seed,
             diagnostics,
             report: Report::default(),

@@ -16,7 +16,6 @@ use rsz_track::{PowerState, State as TrackState};
 use rsz_vehicle::world::WorldSnapshot;
 use rsz_vehicle::world::network::{Limits, check};
 use rsz_weather::Snapshot as WeatherState;
-use rsz_wildlife::Snapshot as AnimalState;
 use serde::{Deserialize, Serialize};
 
 use crate::load::Content;
@@ -27,11 +26,12 @@ use crate::people::doors::Doors;
 use crate::rules::Rules;
 use crate::sim::Simulation;
 use crate::sim::desks::DeskState;
+use crate::sim::wildlife::WildlifeState;
 
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
 /// Raised with every change of what a state has.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
 
@@ -63,7 +63,7 @@ pub struct Saved {
     pub(crate) people: Vec<PersonState>,
     pub(crate) doors: Doors,
     pub(crate) desks: Vec<DeskState>,
-    pub(crate) animals: AnimalState,
+    pub(crate) animals: WildlifeState,
 }
 
 /// Why a state can't be gone on from.
@@ -166,17 +166,16 @@ impl Saved {
         let saved: Self = postcard::from_bytes(rest).map_err(|error| damaged(&error))?;
         check(&saved.vehicles, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.drivers, &Limits::STATE).map_err(|error| damaged(&error))?;
+        check(&saved.desks, &Limits::STATE).map_err(|error| damaged(&error))?;
+        check(&saved.animals, &Limits::STATE).map_err(|error| damaged(&error))?;
         Ok(saved)
     }
 }
 
 impl Simulation {
-    /// The state as it is between two frames. This simulation goes on from it itself, too: the animals draw their next chances and the
-    /// cabs count their short times anew, so that both go the same way from here on.
-    pub fn save(&mut self) -> Result<Saved, SaveError> {
-        let saved = self.state(true)?;
-        self.settle_as(&saved);
-        Ok(saved)
+    /// The state as it is between two frames. Nothing changes here, so it can be taken at any time, by itself every few minutes too.
+    pub fn save(&self) -> Result<Saved, SaveError> {
+        self.state(true)
     }
 
     /// The state for who joins a session. Nothing of it changes here; the desks aren't in it, for they belong to the machines of those
@@ -203,12 +202,12 @@ impl Simulation {
             people: self.folk.save(),
             doors: self.folk.doors.clone(),
             desks: if with_desks { self.desks.save() } else { Vec::new() },
-            animals: self.wildlife.save(),
+            animals: self.wildlife.save(with_desks),
         })
     }
 
-    /// What a state can't hold is as in a simulation which begins from it.
-    fn settle_as(&mut self, saved: &Saved) {
+    /// The animals, the desks and the people as they were.
+    fn put_back(&mut self, saved: &Saved) {
         self.wildlife.restore(saved.seed ^ saved.frame, &saved.animals);
         let depot = &self.content.depot;
         self.desks.restore(&saved.desks, &mut self.rail, |rail, id| {
@@ -251,7 +250,7 @@ impl Simulation {
         rail.drivers = saved.drivers.clone();
         rail.traffic = saved.traffic.clone();
         if let Some(scripts) = &saved.scripts {
-            simulation.scripts = Some(crate::sim::Scripts::restore(&content.files, scripts)?);
+            simulation.scripts = Some(crate::sim::Scripts::restore(content, scripts)?);
         }
         simulation
             .ladders
@@ -259,7 +258,7 @@ impl Simulation {
             .map_err(|_| RestoreError::Damaged("a program of a vehicle isn't there".into()))?;
         simulation.spawns.clone_from(&saved.spawns);
         simulation.folk.doors = saved.doors.clone();
-        simulation.settle_as(saved);
+        simulation.put_back(saved);
         simulation.rail.objects.follow(&simulation.events);
         simulation
             .folk

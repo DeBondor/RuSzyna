@@ -12,7 +12,7 @@ pub(crate) mod roads;
 pub(crate) mod scripts;
 pub mod sky;
 pub(crate) mod timetables;
-mod wildlife;
+pub(crate) mod wildlife;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
