@@ -46,6 +46,15 @@ struct Fixture {
 
 /// The first scenario, on the seat of its locomotive.
 fn begin(keys: InputConfig) -> Option<Fixture> {
+    begin_in(
+        &own_world().expect("our own world"),
+        OWN_SCENERY,
+        "TEK4-007",
+        keys,
+    )
+}
+
+fn begin_in(game: &std::path::Path, scenery: &str, vehicle: &str, keys: InputConfig) -> Option<Fixture> {
     let gpu = Gpu::headless(&GpuOptions::default())
         .inspect_err(|error| eprintln!("nothing is drawn: {error}"))
         .ok()?;
@@ -64,16 +73,16 @@ fn begin(keys: InputConfig) -> Option<Fixture> {
         sound: false,
         threaded: false,
     };
-    let world = own_world().expect("our own world");
+    let world = game.to_owned();
     let begin = Begin {
         files: Box::new(move || mount(&world, None, None, false)),
         wish: Wish {
-            scenery: OWN_SCENERY.into(),
+            scenery: scenery.into(),
             seed: 1,
             ..Wish::default()
         },
         maker: Box::new(RunningMaker {
-            vehicle: Some("TEK4-007".into()),
+            vehicle: Some(vehicle.into()),
             ..RunningMaker::default()
         }),
         live_weather: false,
@@ -685,4 +694,57 @@ fn the_keys_for_a_keyboard_without_a_number_pad_are_offered_once() {
             !fixture.game.play().unwrap().pace().paused
         }
     );
+}
+
+/// What the pointer finds in the picture of real cabs, looking ahead and down on the desk.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_pointer_finds_controls_in_real_cabs() {
+    let _turn = turn();
+    let Some(folder) = std::env::var_os("RSZ_MASZYNA_DIR").map(std::path::PathBuf::from) else {
+        return;
+    };
+    for (scenery, vehicle) in [("td.scn", "EP07-424"), ("zwierzyniec_sm42.scn", "6DG-1204")] {
+        let Some(fixture) = begin_in(&folder, scenery, vehicle, InputConfig::default()) else {
+            return;
+        };
+        let mut fixture = fixture.load();
+        fixture.frames(300);
+        let mut found: BTreeMap<String, Vec2> = BTreeMap::new();
+        for down in [0.0, 200.0] {
+            for key in [true, false] {
+                fixture.game.event(Event::Key(Key::LeftAlt, key));
+            }
+            fixture.game.event(Event::Mouse(0.0, down));
+            fixture.frames(2);
+            for key in [true, false] {
+                fixture.game.event(Event::Key(Key::LeftAlt, key));
+            }
+            fixture.frames(60);
+            for at in 0..96 * 54 {
+                let at = Vec2::new((at % 96) as f32 * 10.0 + 5.0, (at / 96) as f32 * 10.0 + 5.0);
+                fixture.game.event(Event::Pointer(at));
+                if at.x < 10.0 {
+                    fixture.frames(1);
+                }
+                let shape = SIZE.0 as f32 / SIZE.1 as f32;
+                let size = Vec2::new(SIZE.0 as f32, SIZE.1 as f32);
+                let play = fixture.game.play().unwrap();
+                play.set_pointer(Some((at / size * 2.0 - 1.0) * Vec2::new(1.0, -1.0)), shape);
+                if let Some(control) = play.control() {
+                    found.insert(control, at);
+                }
+            }
+        }
+        println!("{vehicle}: {} {found:?}", found.len());
+        let last = found
+            .iter()
+            .find(|(name, _)| rsz_input::cab_control(name).is_some());
+        if let Some((_, at)) = last {
+            fixture.game.event(Event::Pointer(*at));
+            fixture.frames(60);
+            fixture.picture(vehicle);
+        }
+        assert!(found.len() >= 15, "{vehicle}: {found:?}");
+    }
 }

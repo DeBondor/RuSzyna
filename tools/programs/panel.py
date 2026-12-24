@@ -26,9 +26,9 @@ class Game:
         self.number = 0
         self.ask("hello", token=token, name="panel.py")
 
-    def say(self, what, **fields):
+    def say(self, do, /, **fields):
         self.number += 1
-        line = {"id": self.number, "do": what, **fields}
+        line = {"id": self.number, "do": do, **fields}
         self.socket.sendall((json.dumps(line) + "\n").encode("utf-8"))
         return self.number
 
@@ -38,9 +38,9 @@ class Game:
             raise ConnectionError("the game shut the door")
         return json.loads(line)
 
-    def ask(self, what, **fields):
+    def ask(self, do, /, **fields):
         """Asks, and waits for the answer. What is told meanwhile is passed over."""
-        number = self.say(what, **fields)
+        number = self.say(do, **fields)
         while True:
             heard = self.hear()
             if heard.get("id") == number:
