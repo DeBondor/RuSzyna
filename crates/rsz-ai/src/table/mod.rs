@@ -16,6 +16,7 @@ pub mod stops;
 #[cfg(test)]
 mod tests;
 pub mod update;
+mod watch;
 
 use rsz_core::TrackId;
 use rsz_core::glam::DVec3;
@@ -413,6 +414,8 @@ impl SpeedPoint {
 pub struct SpeedTable {
     /// The places from the rear on. The last one is the track the search stopped at.
     pub points: Vec<SpeedPoint>,
+    /// The plain tracks left out of it, which an event may close.
+    pub(crate) watched: Vec<watch::Watched>,
     /// The way it was filled, by the ends of the driver's vehicle, 0 to be filled anew (`iTableDirection`).
     pub direction: i8,
     /// The last track looked at (`tLast`).
@@ -435,6 +438,7 @@ impl Default for SpeedTable {
     fn default() -> Self {
         Self {
             points: Vec::new(),
+            watched: Vec::new(),
             direction: 0,
             last_track: None,
             last_velocity: -1.0,

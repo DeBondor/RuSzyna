@@ -69,6 +69,59 @@ fn a_limit_ahead_comes_nearer_and_holds_until_the_train_has_left_it() {
 }
 
 #[test]
+fn a_track_closed_ahead_stops_the_train_until_it_is_opened() {
+    // the derailer lies on a plain track between plain ones, so the search leaves it out of the table
+    let text = signal("s", 900.0, "SetVelocity 0 0")
+        + &track("a", 0.0, 500.0, "")
+        + &track("b", 500.0, 600.0, "")
+        + &track("c", 600.0, 1000.0, "event2 s_read");
+    let mut yard = Yard::new(&text);
+    let id = yard.train("t", "a", 100.0, 3, COMPUTER);
+    runs(&mut yard, id, Orders::OBEY_TRAIN);
+    yard.look(id);
+    yard.think(id);
+    let stop = |yard: &Yard| {
+        (
+            yard.driver(id).speeds.next,
+            yard.driver(id).speeds.distance.round(),
+        )
+    };
+    let signal = |yard: &Yard| {
+        let table = &yard.driver(id).table;
+        let place = table.next_stop_signal.expect("it is known");
+        table.points[place].event().is_some()
+    };
+    assert_eq!(stop(&yard), (0.0, 800.0), "only the signal");
+    let closed = rsz_core::TrackId(1);
+    yard.network.set_damage(closed, 128);
+    yard.think(id);
+    assert_eq!(stop(&yard), (0.0, 400.0));
+    assert!(signal(&yard), "the place of the signal moved on by one");
+    yard.go(id, 50.0);
+    yard.think(id);
+    assert_eq!(stop(&yard), (0.0, 350.0), "it comes nearer");
+    yard.network.set_damage(closed, 0);
+    yard.think(id);
+    assert_eq!(stop(&yard), (0.0, 750.0), "open again");
+    assert!(signal(&yard));
+}
+
+#[test]
+fn a_track_closed_under_the_train_does_not_hold_it() {
+    let mut yard = Yard::new(&(track("a", 0.0, 500.0, "") + &onward("b", 500.0, "")));
+    let id = yard.train("t", "a", 300.0, 3, COMPUTER);
+    runs(&mut yard, id, Orders::OBEY_TRAIN);
+    yard.look(id);
+    yard.go(id, 1.0);
+    yard.think(id);
+    let under = rsz_core::TrackId(0);
+    yard.network.set_damage(under, 128);
+    yard.think(id);
+    assert!(yard.driver(id).speeds.next != 0.0);
+    assert!(yard.driver(id).speeds.desired > 0.0);
+}
+
+#[test]
 fn the_table_is_the_same_searched_at_once_or_on_the_way() {
     let mut text = String::new();
     for (index, limit) in ["", "velocity 60", "", "velocity 30", "", "velocity 80"]
@@ -540,6 +593,27 @@ fn a_train_stops_at_its_station_and_leaves_by_the_timetable() {
     let told = yard.told();
     assert_eq!(said(&told), [(Announcement::Next, "Lasek".into())]);
     assert_eq!(yard.driver(id).service.run.shown_from, 3);
+}
+
+#[test]
+fn a_unit_which_turns_round_at_its_last_station_shunts_from_there() {
+    // with more stations to come it goes on as a train
+    for (stations, then) in [(3, Orders::OBEY_TRAIN), (2, Orders::SHUNT)] {
+        let (mut yard, id) = station(COMPUTER, "@");
+        yard.with(id, |driver, _| {
+            driver.service.run.timetable.stops.truncate(stations);
+            // orders which know nothing of the turn yet
+            driver.assignment.list.clear();
+            assert!(driver.assignment.list.push(Orders::OBEY_TRAIN));
+            driver.assignment.list.go_to(1);
+        });
+        yard.think(id);
+        let wanted = yard.driver(id).stop_ahead().expect("in sight").distance;
+        yard.go_with(id, wanted - 2.0, |yard| yard.think(id));
+        yard.think(id);
+        let orders = yard.driver(id).assignment.list.all().to_vec();
+        assert_eq!(orders.last(), Some(&then), "{stations} stations: {orders:?}");
+    }
 }
 
 #[test]

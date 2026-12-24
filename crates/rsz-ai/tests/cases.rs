@@ -2,7 +2,7 @@
 //! The scenario tests of the original with a computer driver, driven by ours and judged by its rules: its sources are in
 //! `RSZ_CPP_DIR`, the vehicles and `td.scn` in `RSZ_MASZYNA_DIR`. Run with
 //! `cargo test --release -p rsz-ai --test cases -- --ignored --nocapture`. `RSZ_CASES` names other cases, with commas between them,
-//! `RSZ_TAPES` a folder for their logs.
+//! `RSZ_TAPES` a folder for their logs, `RSZ_SPEED` another speed \[km/h\] for those which begin on the way.
 //!
 //! What needs the log of the program or its black box isn't looked at, and told.
 
@@ -76,9 +76,6 @@ const CASES: &[&str] = &[
     "test_mode_standing_1m_past_signal",
     "test_mode_standing_4m_past_signal",
 ];
-
-/// Cases which don't assert because they depend on chance; none left.
-const BY_CHANCE: &[&str] = &[];
 
 /// Checks which go by the physics log alone.
 fn is_looked_at(check: &Check) -> bool {
@@ -199,10 +196,18 @@ fn read(path: PathBuf) -> String {
     String::from_utf8(bytes).unwrap_or_else(|error| error.into_bytes().into_iter().map(char::from).collect())
 }
 
-/// Drives a case. Whether it passed, and what to tell of it.
-fn judge(folder: &Path, name: &str) -> (bool, String) {
+/// Drives a case, those which begin on the way from another speed \[km/h\] if one is given. Whether it passed, and what to tell of it.
+fn judge(folder: &Path, name: &str, speed: Option<&str>) -> (bool, String) {
     let beside = |file: &str| read(folder.join(file));
-    let mut case = match Case::parse(&beside(&format!("{name}.json"))) {
+    let mut text = beside(&format!("{name}.json"));
+    if let Some(speed) = speed {
+        let (before, rest) = text
+            .split_once("\"velocity\": \"")
+            .expect("the case begins at a speed");
+        let (_, after) = rest.split_once('"').expect("it is closed");
+        text = format!("{before}\"velocity\": \"{speed}\"{after}");
+    }
+    let mut case = match Case::parse(&text) {
         Ok(case) => case,
         Err(fault) => return (false, format!("{name}: {fault}")),
     };
@@ -283,13 +288,14 @@ fn the_scenario_tests_of_the_original() {
     let names: Vec<&str> = given
         .as_ref()
         .map_or_else(|| CASES.to_vec(), |names| names.split(',').collect());
+    let speed = std::env::var("RSZ_SPEED").ok();
     let next = AtomicUsize::new(0);
     let results = Mutex::new(BTreeMap::new());
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
                 while let Some(name) = names.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let (good, text) = on_one_thread(|| judge(&folder, name));
+                    let (good, text) = on_one_thread(|| judge(&folder, name, speed.as_deref()));
                     println!("{text}");
                     results.lock().expect("nobody panicked").insert(*name, good);
                 }
@@ -307,6 +313,41 @@ fn the_scenario_tests_of_the_original() {
         results.len() - bad.len(),
         results.len()
     );
-    let unexpected: Vec<_> = bad.iter().filter(|name| !BY_CHANCE.contains(name)).collect();
-    assert!(unexpected.is_empty(), "{unexpected:?}");
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// The moment his look falls on differs with the speed they begin at: whatever it is, two locomotives in multiple stand before the
+/// signal. The original's rules let about half of them pass it.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn locomotives_in_multiple_stand_before_the_signal_from_any_speed() {
+    let folder =
+        std::env::var_os("RSZ_CPP_DIR").map(|folder| PathBuf::from(folder).join("tests/scenarios/cases"));
+    let (Some(folder), Some(_)) = (folder, std::env::var_os("RSZ_MASZYNA_DIR")) else {
+        return;
+    };
+    let runs: Vec<(&str, String)> = (40..=90)
+        .step_by(5)
+        .flat_map(|speed| ["eu07x2", "eu04x2"].map(|pair| (pair, speed.to_string())))
+        .collect();
+    let next = AtomicUsize::new(0);
+    let passed = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some((pair, speed)) = runs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let name = format!("{pair}_td_control_coupled_red_signal");
+                    let (_, text) = on_one_thread(|| judge(&folder, &name, Some(speed)));
+                    if text.contains("passed a signal at danger") {
+                        passed
+                            .lock()
+                            .expect("nobody panicked")
+                            .push(format!("{pair} from {speed} km/h"));
+                    }
+                }
+            });
+        }
+    });
+    let passed = passed.into_inner().expect("nobody panicked");
+    assert!(passed.is_empty(), "{passed:?}");
 }

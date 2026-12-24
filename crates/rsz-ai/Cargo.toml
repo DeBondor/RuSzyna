@@ -27,5 +27,7 @@ proptest.workspace = true
 rayon.workspace = true
 # the cases of the scenario tests of the original, and how they are judged
 rsz-record.workspace = true
+# whole sceneries for an hour, with everything that happens in them
+rsz-sim.workspace = true
 rsz-text.workspace = true
 rsz-vfs.workspace = true
