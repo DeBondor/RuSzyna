@@ -140,6 +140,8 @@ struct Spot {
     rect: Rect,
     /// Left and right are for the thing itself.
     takes_sides: bool,
+    /// So are all arrows.
+    takes_all: bool,
 }
 
 /// The interface.
@@ -157,6 +159,10 @@ pub struct Ui {
     by_keyboard: bool,
     held: Option<Id>,
     hot: Option<Id>,
+    /// The line which is written in, in this picture and in the last one.
+    writes: [bool; 2],
+    /// The panels of this picture and those of the last one: what lies under them isn't meant by the mouse.
+    panels: [Vec<Rect>; 2],
     spots: Vec<Spot>,
     last_spots: Vec<Spot>,
     scrolls: HashMap<Id, f32>,
@@ -180,6 +186,8 @@ impl Default for Ui {
             by_keyboard: false,
             held: None,
             hot: None,
+            writes: [false; 2],
+            panels: [Vec::new(), Vec::new()],
             spots: Vec::new(),
             last_spots: Vec::new(),
             scrolls: HashMap::new(),
@@ -227,6 +235,9 @@ impl Ui {
         self.time += seconds;
         self.input = input;
         self.last_spots = std::mem::take(&mut self.spots);
+        self.writes = [false, self.writes[0]];
+        self.panels.swap(0, 1);
+        self.panels[0].clear();
         self.pressed_by_key = false;
         if !self.input.held && !self.input.released {
             self.held = None;
@@ -260,7 +271,8 @@ impl Ui {
                 NavKey::Before if count > 0 => Some(now.map_or(count - 1, |now| (now + count - 1) % count)),
                 NavKey::Up | NavKey::Down | NavKey::Left | NavKey::Right if count > 0 => {
                     let sideways = matches!(key, NavKey::Left | NavKey::Right);
-                    if sideways && own.is_some_and(|own| own.takes_sides) {
+                    let own_keys = own.is_some_and(|own| own.takes_all || sideways && own.takes_sides);
+                    if own_keys {
                         self.input.keys.push(key);
                         None
                     } else {
@@ -377,13 +389,49 @@ impl Ui {
         self.time
     }
 
+    /// Whether the keyboard is at something, whether it was used or not.
+    pub fn is_focused(&self, id: Id) -> bool {
+        self.focus == Some(id)
+    }
+
+    /// Whether the player goes through the interface by the keyboard now.
+    pub fn is_by_keyboard(&self) -> bool {
+        self.by_keyboard && self.focus.is_some()
+    }
+
+    /// Whether the player writes in a line, so that no letter is a key of the game.
+    pub fn is_writing(&self) -> bool {
+        self.writes.contains(&true)
+    }
+
+    /// Whether a panel is at a place, pixels.
+    pub fn is_covered(&self, at: Vec2) -> bool {
+        self.panels.iter().flatten().any(|panel| panel.contains(at))
+    }
+
     /// Something which can be pressed, in a rectangle.
     pub fn touch(&mut self, id: Id, rect: Rect, takes_sides: bool) -> Touch {
-        self.spots.push(Spot {
+        self.touch_spot(Spot {
             id,
             rect,
             takes_sides,
-        });
+            takes_all: false,
+        })
+    }
+
+    /// The same for something which all arrows are for once the keyboard is at it.
+    pub fn touch_all(&mut self, id: Id, rect: Rect) -> Touch {
+        self.touch_spot(Spot {
+            id,
+            rect,
+            takes_sides: true,
+            takes_all: true,
+        })
+    }
+
+    fn touch_spot(&mut self, spot: Spot) -> Touch {
+        let Spot { id, rect, .. } = spot;
+        self.spots.push(spot);
         let window = self.canvas.window();
         let hot = self
             .input
@@ -426,8 +474,18 @@ impl Ui {
             .outline(around, radius + grow, thickness, colour(palette::ACCENT, 1.0));
     }
 
+    /// The ground of numbers and words beside the picture, which are read and not worked.
+    pub fn sheet(&mut self, rect: Rect) {
+        let (radius, ground) = (self.px(8.0), self.ground);
+        self.canvas
+            .rect(rect, radius, colour(palette::PAPER, 0.58 + 0.38 * ground));
+        self.canvas
+            .outline(rect, radius, self.px(1.0).max(1.0), colour(palette::RULE, 0.55));
+    }
+
     /// A panel over the picture. Returns the room inside of its edge.
     pub fn panel(&mut self, rect: Rect) -> Rect {
+        self.panels[0].push(rect);
         let radius = self.px(10.0);
         let soft = self.px(18.0);
         let ground = self.ground;
@@ -435,7 +493,7 @@ impl Ui {
             .shadow(rect, radius, soft, Vec4::new(0.0, 0.0, 0.0, 0.35 + 0.25 * ground));
         // even the clearest ground leaves the text readable over a bright sky
         self.canvas
-            .rect(rect, radius, colour(palette::PAPER, 0.45 + 0.52 * ground));
+            .rect(rect, radius, colour(palette::PAPER, 0.64 + 0.34 * ground));
         self.canvas
             .outline(rect, radius, self.px(1.0).max(1.0), colour(palette::RULE, 0.9));
         rect.shrunk(self.px(20.0))

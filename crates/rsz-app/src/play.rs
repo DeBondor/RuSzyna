@@ -21,10 +21,12 @@ use crate::stage::lights::Around;
 use crate::stage::pick::{Picked, into_box};
 use crate::stage::{Reach, Stage, people, sky};
 use crate::world::runner::{Happened, Order, Runner};
+use crate::world::running::facts::steps::Mark;
 use crate::world::scene::{Looked, Scene};
 use crate::world::thread::WorldThread;
 use crate::world::walking::Controls;
 use crate::world::{Act, News, Pace, Thing, WorldSound};
+use rsz_sim::record::Ended;
 
 /// Radians for a pixel of the mouse, as in the original.
 const TURN: f64 = 0.0025;
@@ -52,6 +54,8 @@ pub enum Told {
     News(News),
     /// The way of looking changed.
     View(View),
+    /// The player wants to work at the vehicle beside them.
+    Hands,
 }
 
 /// A scenery which is played.
@@ -341,8 +345,92 @@ impl Play {
             self.controls.uses = self.controls.uses.wrapping_add(1);
         } else if let Some(picked) = self.picked.as_ref().filter(|picked| picked.distance < HAND) {
             let thing = picked.thing.clone();
-            self.act(Act::Use(thing));
+            if matches!(thing, Thing::Vehicle(_)) && picked.distance < HAND && self.is_on_ground() {
+                // a vehicle has many things to be done with, so there is a list of them
+                self.told.push(Told::Hands);
+            } else {
+                self.act(Act::Use(thing));
+            }
         }
+    }
+
+    /// Whether the player walks outside of any vehicle.
+    pub fn is_on_ground(&self) -> bool {
+        self.scene
+            .player
+            .is_some_and(|player| player.frame == Frame::World)
+    }
+
+    /// Whether the player walks at all, and doesn't drive.
+    pub fn is_on_foot(&self) -> bool {
+        !self.scene.drives && self.scene.player.is_some()
+    }
+
+    /// Whether the use key would open the list of what can be done at a vehicle.
+    pub fn is_beside_vehicle(&self) -> bool {
+        let picked = self.picked.as_ref();
+        self.is_on_ground()
+            && picked
+                .is_some_and(|picked| matches!(picked.thing, Thing::Vehicle(_)) && picked.distance < HAND)
+    }
+
+    /// The player is put somewhere on foot, and looks from their own eyes.
+    pub fn go_to(&mut self, position: DVec3, yaw: f64) {
+        self.order(Order::Place {
+            frame: Frame::World,
+            position,
+            yaw,
+        });
+        self.camera.set_view(View::Eyes);
+        self.cut = true;
+    }
+
+    /// The player is put on the seat of a cab, and takes it.
+    pub fn sit(&mut self, vehicle: rsz_core::VehicleId, cab: u8) {
+        self.order(Order::Sit(vehicle, cab));
+        self.camera.set_view(View::Eyes);
+        self.cut = true;
+    }
+
+    /// Looks at a vehicle from outside.
+    pub fn look_at(&mut self, vehicle: rsz_core::VehicleId) {
+        self.camera.look_at(vehicle);
+        self.changed_view();
+    }
+
+    /// Where a place in a vehicle is in the picture: 0 to 1 from its left upper corner. Nothing for one out of sight.
+    pub fn in_picture(&self, mark: &Mark, aspect: f32) -> Option<Vec2> {
+        if self.shot.view != View::Eyes {
+            return None;
+        }
+        let pose = self.scene.vehicle(mark.vehicle)?.motion.pose;
+        let place = pose.to_parent(mark.place.as_dvec3()) - self.shot.position;
+        let seen = self.shot.rotation.inverse() * place;
+        if seen.z > -0.02 {
+            return None;
+        }
+        let at = (seen.truncate() / -seen.z).as_vec2() / (self.half * Vec2::new(aspect, 1.0));
+        let at = (at * Vec2::new(1.0, -1.0) + 1.0) * 0.5;
+        let is_in = at.cmpge(Vec2::ZERO).all() && at.cmple(Vec2::ONE).all();
+        is_in.then_some(at)
+    }
+
+    /// Ends the recording of the drive and gives its log. The world has a second for it; one which hangs keeps nobody from leaving.
+    pub fn end_drive(&mut self) -> Option<Box<Ended>> {
+        self.act(Act::EndDrive);
+        let begun = Instant::now();
+        while begun.elapsed().as_secs_f64() < 1.0 && self.is_running() {
+            self.advance(0.0);
+            let ended = self
+                .told
+                .iter()
+                .position(|told| matches!(told, Told::News(News::Ended(_))));
+            if let Some(Told::News(News::Ended(ended))) = ended.map(|place| self.told.remove(place)) {
+                return ended.map(|ended| ended.0);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        None
     }
 
     fn changed_view(&mut self) {

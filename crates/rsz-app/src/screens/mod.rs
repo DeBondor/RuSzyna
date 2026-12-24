@@ -1,15 +1,30 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The screens and the boards of the game. Each is a function which draws itself with the kit and says what the player asked for.
 
+pub mod aid;
 pub mod credits;
+pub mod drive;
+pub mod hands;
 pub mod hud;
 pub mod keys;
 pub mod loading;
+pub mod map;
+pub mod pages;
+pub mod panels;
 pub mod pause;
+pub mod realism;
 pub mod settings;
+pub mod steps;
+pub mod task;
+pub mod timetable;
+pub mod trains;
 pub mod weather;
 
-use rsz_input::InputConfig;
+use rsz_core::VehicleId;
+use rsz_core::glam::DVec3;
+use rsz_input::{Command, InputConfig};
+use rsz_launcher_core::settings::Realism;
+use rsz_sim::Action;
 use serde_json::Value as Json;
 
 use crate::ui::canvas::Rect;
@@ -31,6 +46,28 @@ pub enum Menu {
     Weather,
     /// Whether the player means to leave.
     Quit,
+    /// The map.
+    Map,
+    /// The trains, and the events on keys.
+    Trains,
+    /// What can be done at the vehicle beside the player.
+    Hands,
+    /// The difficulty.
+    Realism,
+    /// The drive up to now.
+    Drive,
+}
+
+impl Menu {
+    /// It is a window during the drive: the world goes on, and the keys of the vehicle work beside it.
+    pub fn is_window(self) -> bool {
+        matches!(self, Self::Map | Self::Trains | Self::Hands)
+    }
+
+    /// The time stands still while it is open.
+    pub fn pauses(self) -> bool {
+        !self.is_window() && self != Self::Weather
+    }
 }
 
 /// What the player asked for on a screen.
@@ -58,6 +95,37 @@ pub enum Ask {
     Live(bool),
     /// The loading is to stop.
     StopLoading,
+    /// Something in the world is to be done.
+    Do {
+        /// What.
+        action: Action,
+        /// From a window, wherever the player is.
+        afar: bool,
+    },
+    /// A command for the cab, as if its key were pressed and let go.
+    Command(Command),
+    /// The event of the scenery under a digit.
+    SceneryEvent(u8),
+    /// The player goes somewhere on foot at once.
+    GoTo {
+        /// Their feet.
+        position: DVec3,
+        /// Where they look, as in [`rsz_walk::Walker::yaw`].
+        yaw: f64,
+    },
+    /// The player takes the seat in a cab at once.
+    Sit {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// The number of the cab.
+        cab: u8,
+    },
+    /// The camera goes to a vehicle.
+    LookAt(VehicleId),
+    /// A named set of the rules of the drive.
+    Realism(Realism),
+    /// The report of the drive is to be saved.
+    Report,
 }
 
 /// A board in the middle of the picture, with a title and a button to leave it by. Returns the room between them, and whether it is to

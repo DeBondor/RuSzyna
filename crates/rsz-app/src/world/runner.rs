@@ -41,6 +41,8 @@ pub enum Order {
         /// Where they look.
         yaw: f64,
     },
+    /// The player is put on the seat of a cab, as soon as its form is known.
+    Sit(VehicleId, u8),
 }
 
 /// Something which happened, for the game.
@@ -108,6 +110,12 @@ impl Runner {
                 self.walking.place(frame, position, yaw);
                 self.happened.push_back(Happened::Jumped);
             }
+            Order::Sit(vehicle, cab) => {
+                if self.last.vehicle(vehicle).is_some() {
+                    self.seat = Some((vehicle, cab));
+                    self.take_seat();
+                }
+            }
         }
     }
 
@@ -164,6 +172,8 @@ impl Runner {
 
     /// Lets so many seconds of the clock on the wall pass. The scenes of the steps made are added to `scenes`.
     pub fn advance(&mut self, seconds: f64, scenes: &mut Vec<Arc<Scene>>) {
+        // what came of an order is told without a step too, and so in a pause
+        self.hear();
         let pace = self.pace();
         if pace.paused || pace.speed == 0.0 {
             self.owed = 0.0;
@@ -197,6 +207,13 @@ impl Runner {
         let me = self.walking.me();
         self.world.step(PHYSICS_DT, &me);
         self.time += PHYSICS_DT;
+        self.hear();
+        self.last = self.show(PHYSICS_DT);
+        self.take_seat();
+    }
+
+    /// Takes what the world has to tell.
+    fn hear(&mut self) {
         for news in self.world.take_news() {
             if let News::Place { frame, position, yaw } = &news {
                 self.walking.place(*frame, *position, *yaw);
@@ -204,8 +221,6 @@ impl Runner {
             }
             self.happened.push_back(Happened::News(news));
         }
-        self.last = self.show(PHYSICS_DT);
-        self.take_seat();
     }
 
     fn show(&mut self, dt: f64) -> Arc<Scene> {

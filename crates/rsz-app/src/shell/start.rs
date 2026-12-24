@@ -122,7 +122,7 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
 }
 
 /// What a game begins with: the files, the wish and the maker of the world.
-pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Message> {
+pub fn begin(args: &GameArgs, folders: Option<&Folders>, settings: &Settings) -> Result<Begin, Message> {
     if args.host || args.join.is_some() {
         return Err(say("fault.no_session"));
     }
@@ -142,6 +142,11 @@ pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Messag
         on_foot: args.on_foot,
         player: args.player.clone(),
         cache: folders.map(|folders| folders.cache.clone()),
+        rules: settings.realism.clone(),
+        recordings: folders
+            .filter(|_| settings.general.recordings)
+            .and_then(|folders| folders.recordings().ok())
+            .map(|dir| dir.root().to_owned()),
     };
     Ok(Begin {
         files: Box::new(move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons)),
@@ -192,6 +197,9 @@ pub fn setup(args: &GameArgs, folders: Option<&Folders>) -> Setup {
         safe_mode: args.safe_mode.unwrap_or_default(),
         cache: folders.map(|folders| folders.cache.clone()),
         pictures,
+        profile: folders.and_then(|folders| folders.profile().ok()),
+        recordings: folders.and_then(|folders| folders.recordings().ok()),
+        reports: folders.and_then(|folders| folders.data.subfolder("reports").ok()),
         system_language: rsz_launcher_core::system::language(),
         sound: true,
         threaded: true,

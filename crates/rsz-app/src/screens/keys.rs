@@ -28,7 +28,7 @@ fn language(ui: &Ui) -> rsz_input::Language {
 }
 
 /// A text as it is compared in a search: small letters without marks.
-fn bare(text: &str) -> String {
+pub(super) fn bare(text: &str) -> String {
     let letter = |letter: char| match letter {
         'ą' => 'a',
         'ć' => 'c',

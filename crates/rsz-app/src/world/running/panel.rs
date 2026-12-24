@@ -7,13 +7,14 @@ use rsz_input::DeskTime;
 use rsz_sim::Simulation;
 
 use crate::world::looks::in_both;
+use crate::world::running::facts::steps::mark_on;
 use crate::world::scene::{AdviceScene, CabScene, DrivingScene};
 
 /// A limit farther ahead than this isn't told yet, metres.
 const AHEAD: f64 = 3000.0;
 
-/// The advice of the assistant in both languages.
-pub fn advice(advice: Advice) -> AdviceScene {
+/// The advice of the assistant in both languages, for who drives a vehicle.
+pub fn advice(simulation: &Simulation, vehicle: VehicleId, advice: Advice) -> AdviceScene {
     let step = advice.step;
     AdviceScene {
         name: in_both(|language| step.text(language).name.to_owned()),
@@ -28,6 +29,9 @@ pub fn advice(advice: Advice) -> AdviceScene {
             .iter()
             .map(|obstacle| in_both(|language| obstacle.text(language).name.to_owned()))
             .collect(),
+        mark: advice
+            .control
+            .and_then(|control| mark_on(simulation, vehicle, control)),
     }
 }
 

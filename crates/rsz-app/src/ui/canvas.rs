@@ -151,6 +151,10 @@ pub const PLAIN: f32 = 0.0;
 pub const LETTER: f32 = 1.0;
 /// The picture given to the painter.
 pub const PICTURE: f32 = 2.0;
+/// A line from the left top corner of the rectangle to its right bottom one, whichever way these lie.
+pub const LINE: f32 = 3.0;
+/// A triangle: two corners are in the rectangle, the third one is at the first place of the picture.
+pub const TRIANGLE: f32 = 4.0;
 
 /// The list, the later over the earlier. Colours are sRGB with opacity.
 pub struct Canvas {
@@ -248,6 +252,67 @@ impl Canvas {
             max: centre + radius,
         };
         self.rect(rect, radius, colour);
+    }
+
+    /// Something whose rectangle doesn't say where it is: `low` and `high` do.
+    fn free(&mut self, low: Vec2, high: Vec2, quad: Quad) {
+        let window = self.window();
+        let seen = Rect { min: low, max: high }.common(&window);
+        let is_seen = seen.width() > 0.0 && seen.height() > 0.0 && quad.colour[3] > 0.0;
+        let is_sound = quad.rect.iter().chain(&quad.uv).all(|place| place.is_finite());
+        if is_seen && is_sound {
+            self.quads.push(Quad {
+                window: [window.min.x, window.min.y, window.max.x, window.max.y],
+                ..quad
+            });
+        }
+    }
+
+    /// A straight line with round ends.
+    pub fn line(&mut self, from: Vec2, to: Vec2, width: f32, colour: Vec4) {
+        // thinner than a pixel it is fainter instead, or it would flicker
+        let shown = width.max(1.0);
+        let colour = Vec4::new(colour.x, colour.y, colour.z, colour.w * (width / shown).max(0.0));
+        let half = shown * 0.5;
+        self.free(
+            from.min(to) - half - 1.0,
+            from.max(to) + half + 1.0,
+            Quad {
+                rect: [from.x, from.y, to.x, to.y],
+                uv: [0.0; 4],
+                colour: colour.to_array(),
+                window: [0.0; 4],
+                shape: [LINE, half, 0.0, 0.0],
+            },
+        );
+    }
+
+    /// A filled convex area by its corners in their order.
+    pub fn area(&mut self, corners: &[Vec2], colour: Vec4) {
+        let Some((first, rest)) = corners.split_first() else {
+            return;
+        };
+        let count = rest.len();
+        for (number, pair) in rest.windows(2).enumerate() {
+            let [b, c] = [pair[0], pair[1]];
+            // only the edges which are those of the whole area are smooth, or the seams would be seen
+            let smooth = [number == 0, true, number + 2 == count];
+            let edges = (0..3)
+                .filter(|edge| smooth[*edge])
+                .map(|edge| 1 << edge)
+                .sum::<u8>();
+            self.free(
+                first.min(b).min(c) - 1.0,
+                first.max(b).max(c) + 1.0,
+                Quad {
+                    rect: [first.x, first.y, b.x, b.y],
+                    uv: [c.x, c.y, 0.0, 0.0],
+                    colour: colour.to_array(),
+                    window: [0.0; 4],
+                    shape: [TRIANGLE, f32::from(edges), 0.0, 0.0],
+                },
+            );
+        }
     }
 
     /// The picture of the painter, cut to fill a rectangle. `aspect` is its width by its height.
@@ -351,6 +416,27 @@ mod tests {
         canvas.pop();
         canvas.rect(Rect::new(0.0, 0.0, 30.0, 30.0), 0.0, Vec4::ONE);
         assert_eq!(canvas.quads.len(), 1);
+    }
+
+    #[test]
+    fn lines_and_areas_may_lie_any_way() {
+        let mut canvas = Canvas::default();
+        canvas.begin(Vec2::new(100.0, 100.0));
+        canvas.line(Vec2::new(90.0, 10.0), Vec2::new(10.0, 90.0), 2.0, Vec4::ONE);
+        canvas.line(Vec2::new(-90.0, 10.0), Vec2::new(-10.0, 90.0), 2.0, Vec4::ONE);
+        canvas.line(Vec2::new(f32::NAN, 10.0), Vec2::new(10.0, 90.0), 2.0, Vec4::ONE);
+        assert_eq!(canvas.quads.len(), 1);
+        // a thin one is faint and not lost
+        canvas.line(Vec2::ZERO, Vec2::new(50.0, 0.0), 0.5, Vec4::ONE);
+        assert_eq!((canvas.quads[1].colour[3], canvas.quads[1].shape[1]), (0.5, 0.5));
+        canvas.quads.clear();
+        let corners = [[10.0, 10.0], [50.0, 10.0], [50.0, 50.0], [10.0, 50.0]].map(Vec2::from);
+        canvas.area(&corners, Vec4::ONE);
+        // the seam between the two triangles isn't smooth, the outline is
+        let edges: Vec<f32> = canvas.quads.iter().map(|quad| quad.shape[1]).collect();
+        assert_eq!(edges, [3.0, 6.0]);
+        canvas.area(&corners[..2], Vec4::ONE);
+        assert_eq!(canvas.quads.len(), 2);
     }
 
     #[test]

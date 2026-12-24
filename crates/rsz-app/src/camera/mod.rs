@@ -257,6 +257,13 @@ impl CameraMan {
         self.set_view(next);
     }
 
+    /// Around a vehicle, wherever it is.
+    pub fn look_at(&mut self, vehicle: VehicleId) {
+        self.set_view(View::Orbit);
+        self.vehicle = Some(vehicle);
+        self.orbit = Orbit::default();
+    }
+
     /// The next vehicle of the train, or the one before it.
     pub fn step(&mut self, by: i32) {
         self.step += by;

@@ -13,7 +13,8 @@ use rsz_render::{Gpu, GpuOptions};
 
 use crate::camera::Bookmark;
 use crate::game::{Event, Game, Progress};
-use crate::shell::args::{Args, ScreenArg};
+use crate::screens::Menu;
+use crate::shell::args::{Args, CameraArg, ScreenArg};
 use crate::shell::start;
 use crate::text::{plain, say};
 
@@ -59,7 +60,8 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         }
     }
     let begun = Instant::now();
-    let mut game = Game::new(&gpu, setup, start::begin(&args.game, folders)?)?;
+    let begin = start::begin(&args.game, folders, &setup.settings)?;
+    let mut game = Game::new(&gpu, setup, begin)?;
     let target = Offscreen::new(&gpu, args.size.0, args.size.1);
     let shows = args.interface || args.screen.is_some();
     while game.progress() == Some(Progress::Loading) {
@@ -84,9 +86,29 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             play.camera.set_view(view.into());
         }
     }
+    for setting in &args.set {
+        game.set_entry(&setting.id, &setting.value);
+    }
+    // the drive is recorded as one with a window is, and what is shown is asked for before the time passes
+    game.frame(&target.target(), FRAME, &[]);
+    if args.autopilot
+        && let Some(play) = game.play()
+    {
+        let enable = rsz_input::Command::AiDriverEnable;
+        for phase in [rsz_input::Phase::Press, rsz_input::Phase::Release] {
+            play.act(crate::world::Act::Input(rsz_input::InputEvent::new(
+                enable, phase,
+            )));
+        }
+    }
     if args.torch {
         game.event(Event::Key(rsz_input::Key::F, true));
         game.event(Event::Key(rsz_input::Key::F, false));
+    }
+    if let Some(CameraArg(place)) = args.stand
+        && let Some(play) = game.play()
+    {
+        play.go_to(place.position, place.yaw);
     }
     let mut left = args.advance.clamp(0.0, 36_000.0);
     while left > 0.0 {
@@ -97,6 +119,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     }
     if let Some(menu) = args.screen.and_then(ScreenArg::menu) {
         game.open(menu);
+        wait_for_map(&mut game, &target, menu);
     }
     game.renderer().measure(true);
     let count = args.camera.len().max(1);
@@ -144,6 +167,18 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         tell(&mut game, &mut times);
     }
     Ok(())
+}
+
+/// The map is made on a thread of its own.
+fn wait_for_map(game: &mut Game, target: &Offscreen, menu: Menu) {
+    let begun = Instant::now();
+    while menu == Menu::Map && begun.elapsed().as_secs_f64() < 60.0 {
+        game.frame(&target.target(), FRAME, &[]);
+        if game.play().is_some_and(|play| play.scene().facts.map.is_some()) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 /// Draws until everything the camera sees is there.

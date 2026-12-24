@@ -55,6 +55,15 @@ pub struct Args {
     /// Draws the interface over the pictures of --headless-frames
     #[arg(long)]
     pub interface: bool,
+    /// Another value for a setting in --headless-frames, as interface.scale=1.5 or panels.timetable=full. May be given several times
+    #[arg(long, value_name = "ID=VALUE")]
+    pub set: Vec<SetArg>,
+    /// Lets the computer drive the train of the player in --headless-frames
+    #[arg(long)]
+    pub autopilot: bool,
+    /// Puts the player there on foot in --headless-frames, as --camera has it: at x,y,z in metres, looking along yaw
+    #[arg(long, value_name = "PLACE", allow_hyphen_values = true)]
+    pub stand: Option<CameraArg>,
     /// Turns the torch on in --headless-frames
     #[arg(long)]
     pub torch: bool,
@@ -84,6 +93,30 @@ impl FromStr for CameraArg {
             })),
             _ => Err(format!("expected x,y,z,yaw,pitch, found `{text}`")),
         }
+    }
+}
+
+/// A setting and its value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetArg {
+    /// The id of the setting.
+    pub id: String,
+    /// The value: a number, yes or no as `true` and `false`, or a word.
+    pub value: serde_json::Value,
+}
+
+impl FromStr for SetArg {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let (id, value) = text
+            .split_once('=')
+            .ok_or_else(|| format!("expected a setting as interface.scale=1.5, found `{text}`"))?;
+        Ok(Self {
+            id: id.trim().to_owned(),
+            // what isn't a number or a yes is a word
+            value: serde_json::from_str(value.trim()).unwrap_or_else(|_| value.trim().into()),
+        })
     }
 }
 
@@ -140,6 +173,11 @@ pub enum ScreenArg {
     Credits,
     Weather,
     Quit,
+    Map,
+    Trains,
+    Hands,
+    Realism,
+    Drive,
     /// That of the loading, before it is over.
     Loading,
 }
@@ -154,6 +192,11 @@ impl ScreenArg {
             ScreenArg::Credits => Menu::Credits,
             ScreenArg::Weather => Menu::Weather,
             ScreenArg::Quit => Menu::Quit,
+            ScreenArg::Map => Menu::Map,
+            ScreenArg::Trains => Menu::Trains,
+            ScreenArg::Hands => Menu::Hands,
+            ScreenArg::Realism => Menu::Realism,
+            ScreenArg::Drive => Menu::Drive,
             ScreenArg::Loading => return None,
         })
     }
@@ -215,12 +258,19 @@ mod tests {
             "--camera",
             "-1,2,3,0,0",
             "--size=640x360",
+            "--set=interface.scale=1.5",
+            "--set=panels.timetable=full",
         ];
         let args = Args::try_parse_from(words).expect("a sound line");
         assert_eq!(args.camera.len(), 2);
         assert_eq!(args.camera[0].0.position, DVec3::new(-4.1, 2.6, 53.0));
         assert!((args.camera[0].0.yaw - 170_f64.to_radians()).abs() < 1e-12);
         assert_eq!(args.size, Size(640, 360));
+        assert_eq!(
+            (args.set[0].id.as_str(), &args.set[0].value),
+            ("interface.scale", &1.5.into())
+        );
+        assert_eq!(args.set[1].value, "full");
         for wrong in ["1,2,3", "1,2,3,4,x", "1,2,3,4,5,6", "nan,0,0,0,0", ""] {
             assert!(wrong.parse::<CameraArg>().is_err(), "{wrong}");
         }

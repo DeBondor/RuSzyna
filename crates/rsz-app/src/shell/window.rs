@@ -172,7 +172,8 @@ impl Shell<'_> {
             mark.renderer(&screen.gpu.name());
             mark.enter(Phase::Loading);
         }
-        let mut game = Game::new(&screen.gpu, setup, start::begin(&self.args.game, self.folders)?)?;
+        let begin = start::begin(&self.args.game, self.folders, &setup.settings)?;
+        let mut game = Game::new(&screen.gpu, setup, begin)?;
         if let Some(sound) = game.sound() {
             sound.open();
         }

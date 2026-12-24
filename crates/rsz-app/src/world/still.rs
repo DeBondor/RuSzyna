@@ -460,7 +460,12 @@ impl World for StillWorld {
             }
             Act::Look(thing) => self.look(thing),
             // there is nobody here to answer the rest
-            Act::Use(_) | Act::Input(_) | Act::SceneryEvent(_) => {}
+            Act::Use(_)
+            | Act::Input(_)
+            | Act::SceneryEvent(_)
+            | Act::Watch(_)
+            | Act::Do { .. }
+            | Act::EndDrive => {}
         }
     }
 
