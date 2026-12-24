@@ -5,6 +5,7 @@
 //! The names and figures come from the system, never from starting the graphics, so asking is quick and can't fail in a driver.
 
 mod cards;
+pub mod drivers;
 mod gpu;
 
 use std::path::Path;

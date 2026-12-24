@@ -198,6 +198,12 @@ pub fn review(logs: &UserDir) -> Result<Option<FailedRun>> {
     Ok(Some(failed))
 }
 
+/// Whether a game of this player runs now.
+pub fn is_playing(logs: &UserDir) -> bool {
+    let mark = read_json::<RunMark>(logs, MARK).ok().flatten();
+    mark.is_some_and(|mark| crate::system::is_running(mark.process, mark.started))
+}
+
 /// The failed runs since the last good start, the oldest first.
 pub fn failed_runs(logs: &UserDir) -> Vec<FailedRun> {
     read_json(logs, FAILED).ok().flatten().unwrap_or_default()

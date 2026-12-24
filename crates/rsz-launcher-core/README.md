@@ -14,7 +14,10 @@ add-ons, starts RuSzyna or the original game, keeps the settings and the driving
 - **Starting** (`play`): the command line of RuSzyna is defined here. The original can be started too. `classic` puts the add-ons
   into its folder only with consent, writes a journal, and puts everything back exactly.
 - **Sessions of friends** (`sessions`): invitations, a comparison of the files before joining, a list of servers of the player's own.
-- **Settings and keys** (`settings`), **hardware** (`system`), **diagnosis with repairs and a report without personal data** (`diagnosis`).
+- **Saved drives** (`saves`): the format of their folders, for the game which writes them and the launcher which lists them.
+- **Gamepads and desks** (`devices`): what is connected, what it does, and changes of it, over `rsz-input`.
+- **RuSzyna itself** (`program`): installed for one player without rights of an administrator, updated from a file, taken back, removed.
+- **Settings and keys** (`settings`), **hardware** (`system`) with a **list of bad graphics drivers** (`system::drivers`), **diagnosis with repairs and a report without personal data** (`diagnosis`).
 - **Player and driving log** (`profile`): marks by the rules of `rsz-record`, details of a drive, a report as a page or as tables.
   **Recordings** of the black box (`recordings`): listed, read, and pruned to the limits of the settings.
 - **Crashes, safe mode and logs** (`run`): a report of every crash, with an id to quote and without personal data. It is sent nowhere.
@@ -48,7 +51,11 @@ ruszyna play td.scn --train 1 --time 14:05 --weather storm
 ruszyna train copy td.scn 1 "My train"          # then: train add, drop, turn, couple, show
 ruszyna play td.scn --train 1 --with my-train
 ruszyna play td.scn --train 1 --host --ask      # prints the code and the link for friends
-ruszyna join CODE                               # with --look only compares the files
+ruszyna play td.scn --train 1 --check           # what would stand in the way of a start
+ruszyna join CODE --role dispatcher             # with --look only compares the files
+ruszyna saves                                   # then: ruszyna continue ID
+ruszyna devices                                 # then: devices press, devices button south hornlowactivate
+ruszyna program install --desktop               # then: program update FILE, program roll-back, program remove
 ruszyna addon inspect trains.zip                # then: addon install trains.zip
 ruszyna classic plan                            # then: classic apply --write-to FOLDER, classic play, classic undo
 ruszyna diagnose                                # and: ruszyna report report.txt
@@ -80,6 +87,8 @@ variable `RUSZYNA_PASSWORD`. A `ruszyna://` link as the only argument is looked 
 | `--seed=NUMBER` | the number all chance follows from |
 | `--host` | let others in; with `--players=NUMBER`, `--reach=localhost\|local\|internet`, `--port=NUMBER`, `--ask` |
 | `--join=CODE` | go to the session with this code or link |
+| `--role=WORD` | what to be in a session: `driver`, `dispatcher`, `conductor`, `shunter`, `passenger`; the host decides |
+| `--continue=ID` | go on with the saved drive of this id, read with `saves::Saves`; `--scenery` and `--overlay` are given with it |
 | `--safe-mode=LEVEL` | `low`, `lowest` or `without_addons` |
 | `--home=FOLDER` | where the files of the player are |
 
@@ -102,6 +111,13 @@ The password of a session comes in the variable `RUSZYNA_PASSWORD`, as other pro
   let drive = Drive { mode, recording, ..Drive::of_log(&log, began, vehicle) };
   Drives::open(folders.profile()?).add_watched(&drive, &log)?;
   ```
+- Save a drive with `saves::Saves::open(folders.saves()?).write(header, state, picture, overlay)`, where `overlay` is the folder of
+  `--overlay` if there was one, and after an automatic one `prune(general.autosaves_kept)`. For `--continue`, `read(id)` gives the
+  state and the header after their sums were compared. Save by itself every `general.autosave_minutes`, 0 for never.
+- Tell `rsz-net` the wish of `--role`: `rsz_net::roles::Role::from(role)`. The host decides.
+- Open the microphone only with `sound.microphone`, the consent of the player.
+- After the graphics card is known, write `DriverList::newest(&folders.settings).0.lines(name, asked)` into the log, with the interface
+  it draws by. `LogFile::begin` has already written the computer and what the list says of its cards without that.
 - Ask for the weather of now only with `general.live_weather`, and set it when the player agrees in the game.
 - Take the new settings: `sound.output` by its word for `rsz_audio::OutputMode`, `sound.head_radius` in millimetres, `sound.voices`, and the levels
   `graphics.shadows`, `picture`, `air`, `particles`, `nature`, `snow_and_water`, `lamp_light` and `windscreen`, each for the part of `rsz_render::Settings`
@@ -229,6 +245,48 @@ invitation and a name in each line, from a disk or an address the player gives.
 {"id":26,"request":{"do":"import_servers","from":"https://example.org/servers.txt"}}
 ```
 
+### Saved drives
+
+`saves` lists them, the newest first; one which can't be gone on with has a `fault`. `play` with `saved` goes on with one. Everything else of
+the start but the session and the safe mode is that of the drive.
+
+```json
+{"id":50,"request":{"do":"saves"}}
+{"id":50,"response":{"is":"saves","data":[{"id":"2026-12-24-20-15","format":1,"name":"Before the climb","kind":"by_hand","saved":1798143300,"version":"0.1.0","scenery":"line.scn","train":"Os1101","vehicle":null,"vehicle_name":"loco","time":"14:12","date":null,"seconds":1800,"kilometres":8.4,"hosted":false,"bytes":1048576,"sum":"4b4fb1fe","picture":null,"fault":null}]}}
+{"id":51,"request":{"do":"rename_save","id":"2026-12-24-20-15","name":"The climb"}}
+{"id":52,"request":{"do":"play","saved":"2026-12-24-20-15"}}
+```
+
+### Gamepads and desks
+
+`devices` looks at what is connected; no port is opened by it. Whoever changes a button of a device gives the device settings of its own, which begin
+as what counted for it till then. `wait_for_pad` answers with the first button or axis moved, or `null` after 20 seconds.
+
+```json
+{"id":53,"request":{"do":"devices","place":"driving"}}
+{"id":54,"request":{"do":"change_device","change":{"change":"button","device":"Made Pad","button":"west","action":"hornhighactivate"}}}
+{"id":55,"request":{"do":"change_device","change":{"change":"desk","enabled":true,"port":"COM3","baud":115200}}}
+{"id":56,"request":{"do":"wait_for_pad"}}
+```
+
+### RuSzyna itself
+
+`program` says whether it is `installed`, `portable` (an unpacked package) or `loose` (built from its sources). A package is what `cargo xtask dist`
+makes, as a zip or unpacked. Nothing is changed while the game runs. After an update the program has to be started again.
+
+```json
+{"id":57,"request":{"do":"program"}}
+{"id":58,"request":{"do":"install_program","desktop":true}}
+{"id":59,"request":{"do":"inspect_update","path":"D:\\Downloads\\ruszyna-0.2.0-windows-x86_64.zip"}}
+{"id":59,"response":{"is":"update","data":{"version":"0.2.0","commit":"8aa9196","bytes":150000000,"relation":"newer"}}}
+{"id":60,"request":{"do":"update_program","path":"D:\\Downloads\\ruszyna-0.2.0-windows-x86_64.zip"}}
+{"id":61,"request":{"do":"remove_program","player_files":false}}
+```
+
+An installed RuSzyna is a folder (`%LOCALAPPDATA%\Programs\RuSzyna`, `~/.local/opt/ruszyna`) with `.installed.json`, and `.old` with the version
+before. On Windows the system knows it by `HKCU\Software\Classes\ruszyna`, an entry under `Uninstall` and `RuSzyna.lnk` in the menu and on the
+desktop, on Linux by `ruszyna.desktop`. Only files of its own list are ever replaced or deleted.
+
 ### Settings, keys and the player
 
 `settings` describes every setting with its name, help, kind, limits and value, so a window can be made from it. A `value` of `null` follows the
@@ -310,6 +368,8 @@ the computer and of the player and the home folder are taken out. Nothing is sen
 | `addons`, `install_addon`, `enable_addon`, `order_addons`, `uninstall_addon`, `roll_back_addon`, `drop_old_addon` | `addons` |
 | `inspect_addon` | `plan` |
 | `check_addon` (without `id` the whole game) | `check` |
+| `saves`, `rename_save`, `remove_save` | `saves` |
+| `check_start` | `checked`: what would trouble the start, a `fault` when it can't succeed |
 | `play`, `classic_play` | `ended` |
 | `preview` | `command_line` |
 | `classic_plan`, `classic_apply` | `classic_plan` |
@@ -318,6 +378,11 @@ the computer and of the player and the home folder are taken out. Nothing is sen
 | `search_settings` | `found_settings` |
 | `import_settings` | `imported` |
 | `keys`, `change_keys` | `keys` |
+| `devices`, `change_device` | `devices` |
+| `wait_for_pad` | `pressed` |
+| `program`, `install_program`, `update_program`, `roll_back_program` | `program` |
+| `inspect_update` | `update` |
+| `remove_program` | `removed` |
 | `profile`, `set_name`, `set_avatar`, `remove_drive` | `profile` |
 | `servers`, `add_server`, `remove_server`, `import_servers` | `servers` |
 | `look_at_session` | `session` |
@@ -333,12 +398,13 @@ Events: `progress`, `started`, `invitation`, `host_asked`. The fields of all are
 In the usual places of the system, or under `--home` in the folders `data`, `settings` and `cache`:
 
 - `data/addons`, `data/trains`
+- `data/saves`: a folder for each saved drive with `drive.json`, `state.bin`, `picture.png` and `overlay`; see `src/saves.rs`
 - `data/profile`: `player.json`, `drives.jsonl` (one drive in each line), `drives/ID.json` (the whole log of a drive), `avatar.png`, `servers.json`
 - `data/recordings`: what the black box has recorded
 - `data/classic`: the journal of the changes in the folder of the original, with the files it has replaced
 - `data/logs`: `game.log` and older ones, `run.json` (the mark of a running game), `failed_runs.json`, `session.json`, `crash.json` (the last crash), `crashes` (the reports), `renderer.txt` (what drew last), `driver_*.txt` (what the
   graphics driver crashed on)
-- `settings`: `settings.toml`, `keys.toml`, `launcher.json`
+- `settings`: `settings.toml`, `keys.toml`, `launcher.json`; `drivers.json`, a newer list of bad graphics drivers, if somebody put it there
 - `cache`: lists of files, `library.bin`, `pictures`, `overlay` (changed scenarios). It can be deleted at any time.
 
 A damaged file is put aside with another name and told of, never overwritten in silence.
@@ -358,16 +424,19 @@ With `RSZ_MASZYNA_DIR` set, `-- --ignored --nocapture` measures the real one, wh
 
 - **The game itself**: `rsz-app` reads this command line and leaves the marks of a run, but has no sessions, recordings and driving log yet: they were
   tried with a program that stands for it.
-- **What the new settings do**: the levels of effects, the output of the sound, the size of the head and the number of voices are kept and shown, but `rsz-app`
-  doesn't hand them on yet. The upscaler has no setting, as `rsz-render` has only one so far.
+- **What the new settings do** is up to `rsz-app`: the levels of effects, `upscaling`, `sharpness`, `dynamic_fps`, the output of the sound, the size of
+  the head, the number of voices, the microphone, the automatic saves and the rules `derailments`, `slippery_rails`, `switch_damage` and
+  `animals` are kept and shown. `dlss` works only in a build with NVIDIA's library, which ours isn't.
 - **A crash in a driver** has no stack in its report: a minidump needs `unsafe` or a second program to write it.
 - **A session on a scenario kept beside world packages** compares the texts which are kept, not the packages with the maps.
 - **A joined session with a changed train**: the guest has the scenery but not the change. It isn't a difference; the game of the host has to send the state.
 - **Looking at a session is a visit**: the host sees it, and one who wants to be asked is asked twice, for the look and for the joining.
 - **Missing add-ons aren't fetched**, only named: there is no catalogue to fetch them from.
-- **Updates** of RuSzyna and add-ons aren't looked for; an update is installed from a file.
-- **`ruszyna://` isn't registered** in the system. This is for the installer or the window; the program understands the link.
-- **The list of bad graphics drivers** (L13): only the age and the kind of the card are looked at.
+- **Updates** of RuSzyna and add-ons aren't looked for; an update is installed from a file. Packages aren't signed: their sums tell a damaged
+  file but not a forged one.
+- **The list of bad graphics drivers** has only four rules, all from what the makers have published and none from crashes of ours. Cards older than
+  those named there have no rule, and `driver_below` can't be used on Linux, where only the name of the kernel's driver is known.
+- **An installed program on macOS** is the bundle the player drags; nothing is updated or removed from here.
 - **Old drivers** are recognised on Windows by the date in the registry. Elsewhere it isn't known.
 - **The original through Proton**: on Linux `wine` starts it. The game started by Steam itself isn't tried.
 - **Safe mode of the original** changes its settings for one start; its cache of shaders isn't touched.

@@ -116,6 +116,47 @@ pub enum Reach {
     Internet,
 }
 
+/// What a player wants to be in a session. The host decides whether they are; whoever keeps order is chosen by the host alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+#[value(rename_all = "snake_case")]
+pub enum Role {
+    /// Walks and rides.
+    Passenger,
+    /// Drives a train of their own.
+    #[default]
+    Driver,
+    /// Couples wagons and works switches by hand.
+    Shunter,
+    /// Doors, departures, tickets.
+    Conductor,
+    /// Signals and routes.
+    Dispatcher,
+}
+
+impl Role {
+    /// All of them, in the order they are shown.
+    pub const ALL: [Self; 5] = [
+        Self::Driver,
+        Self::Dispatcher,
+        Self::Conductor,
+        Self::Shunter,
+        Self::Passenger,
+    ];
+}
+
+impl From<Role> for rsz_net::roles::Role {
+    fn from(role: Role) -> Self {
+        match role {
+            Role::Passenger => Self::Passenger,
+            Role::Driver => Self::Driver,
+            Role::Shunter => Self::Shunter,
+            Role::Conductor => Self::Conductor,
+            Role::Dispatcher => Self::Dispatcher,
+        }
+    }
+}
+
 /// What the game is started with. `rsz-app` takes it into its own command line with `#[command(flatten)]`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Args)]
 #[serde(default)]
@@ -171,6 +212,12 @@ pub struct GameArgs {
     /// Go to the session of somebody else, by its code or its ruszyna:// link
     #[arg(long, value_name = "CODE")]
     pub join: Option<String>,
+    /// What to be in the session, as far as the host allows it
+    #[arg(long, value_enum)]
+    pub role: Option<Role>,
+    /// Go on with a saved drive, by the name of its folder. The rest of the line only says what is to be other than it was
+    #[arg(long = "continue", value_name = "DRIVE", conflicts_with = "join")]
+    pub saved: Option<String>,
     /// Leave out what may keep the game from starting: low, lowest or without_addons
     #[arg(long, value_name = "LEVEL")]
     pub safe_mode: Option<SafeMode>,
@@ -217,6 +264,8 @@ impl GameArgs {
         );
         add("port", self.port.map(|port| port.to_string().into()));
         add("join", text(&self.join));
+        add("role", word(self.role.and_then(|role| role.to_possible_value())));
+        add("continue", text(&self.saved));
         add("safe-mode", self.safe_mode.map(|level| level.word().into()));
         add("home", path(&self.home));
         for (name, given) in [

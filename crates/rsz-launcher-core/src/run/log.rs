@@ -10,6 +10,8 @@ use rsz_vfs::UserDir;
 use serde::{Deserialize, Serialize};
 
 use super::Scrubber;
+use crate::system::Hardware;
+use crate::system::drivers::{Asked, DriverList};
 use crate::text::Result;
 
 const LOG: &str = "game.log";
@@ -30,8 +32,15 @@ pub struct LogFile {
 }
 
 impl LogFile {
-    /// Begins a log in the folder of logs.
+    /// Begins a log in the folder of logs. The computer stands at its head, and what the list of bad drivers says of its cards.
     pub fn begin(logs: &UserDir) -> Result<Self> {
+        let mut log = Self::empty(logs)?;
+        // a log without it is still a log
+        let _ = log.write_all(about_the_computer().as_bytes());
+        Ok(log)
+    }
+
+    fn empty(logs: &UserDir) -> Result<Self> {
         let name = |number: usize| {
             if number == 0 {
                 LOG.to_owned()
@@ -51,6 +60,15 @@ impl LogFile {
             left: MOST,
         })
     }
+}
+
+/// The computer, and what the list of bad drivers says of its cards.
+fn about_the_computer() -> String {
+    let hardware = Hardware::of_this_computer();
+    let list = DriverList::own();
+    let of_cards = hardware.cards.iter().flat_map(|card| list.lines(&card.name, Asked::of(card)));
+    let lines = hardware.lines().into_iter().chain(of_cards);
+    lines.map(|line| line + "\n").collect()
 }
 
 /// What is over the limit is thrown away, and said once.
@@ -140,7 +158,7 @@ mod tests {
         let logs = UserDir::open(&folder.path().join("logs"), &[]).unwrap();
         assert_eq!(last_log(&logs), None);
         for run in 0..KEPT + 3 {
-            let mut log = LogFile::begin(&logs).unwrap();
+            let mut log = LogFile::empty(&logs).unwrap();
             writeln!(
                 log,
                 "2026-12-22T10:00:00Z ERROR run {run}\nno ERRORS here to speak of"
@@ -160,7 +178,7 @@ mod tests {
     fn a_full_log_ends() {
         let folder = tempfile::tempdir().unwrap();
         let logs = UserDir::open(&folder.path().join("logs"), &[]).unwrap();
-        let mut log = LogFile::begin(&logs).unwrap();
+        let mut log = LogFile::empty(&logs).unwrap();
         log.left = 10;
         for _ in 0..100 {
             log.write_all(b"12345678").unwrap();
@@ -187,5 +205,14 @@ mod tests {
             (last.lines[1].as_str(), last.errors[0].as_str()),
             ("Gotowe, żółw", "Bad file: x.t3d")
         );
+    }
+
+    #[test]
+    fn the_computer_stands_at_the_head() {
+        let folder = tempfile::tempdir().unwrap();
+        let logs = UserDir::open(&folder.path().join("logs"), &[]).unwrap();
+        drop(LogFile::begin(&logs).unwrap());
+        let text = std::fs::read_to_string(logs.disk_path(LOG).unwrap()).unwrap();
+        assert!(text.starts_with("hardware: system: ") && text.contains("\nhardware: cpu: "), "{text}");
     }
 }

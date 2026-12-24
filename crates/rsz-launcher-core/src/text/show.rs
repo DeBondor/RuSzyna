@@ -51,6 +51,101 @@ pub(super) const TEXTS: super::Table = &[
         "{key} is wanted by several: {actions}",
         "O {key} proszą naraz: {actions}",
     ),
+    (
+        "show.ready",
+        "Nothing stands in the way of a start.",
+        "Nic nie stoi na przeszkodzie uruchomieniu.",
+    ),
+    (
+        "show.save",
+        "{id}: {name}, {scenery}, {time}, {km} km",
+        "{id}: {name}, {scenery}, {time}, {km} km",
+    ),
+    (
+        "show.automatic",
+        "saved by itself",
+        "zapis automatyczny",
+    ),
+    (
+        "show.unnamed",
+        "saved by hand",
+        "zapis ręczny",
+    ),
+    (
+        "show.pad",
+        "{name}: {state}",
+        "{name}: {state}",
+    ),
+    (
+        "show.connected",
+        "connected",
+        "podłączony",
+    ),
+    (
+        "show.not_connected",
+        "not connected",
+        "niepodłączony",
+    ),
+    (
+        "show.other_pads",
+        "All other gamepads",
+        "Wszystkie inne pady",
+    ),
+    (
+        "show.desk",
+        "Desk: {state}, port {port}, {baud} baud",
+        "Pulpit: {state}, port {port}, {baud} bodów",
+    ),
+    (
+        "show.head",
+        "Head tracking: {state}, port {port}",
+        "Śledzenie głowy: {state}, port {port}",
+    ),
+    (
+        "show.motion",
+        "Motion platform: {state}, {address}:{port}",
+        "Platforma ruchowa: {state}, {address}:{port}",
+    ),
+    (
+        "show.on",
+        "on",
+        "włączone",
+    ),
+    (
+        "show.off",
+        "off",
+        "wyłączone",
+    ),
+    (
+        "show.program",
+        "RuSzyna {version}, {state}: {path}",
+        "RuSzyna {version}, {state}: {path}",
+    ),
+    (
+        "show.program.loose",
+        "built from its sources",
+        "zbudowana ze źródeł",
+    ),
+    (
+        "show.program.portable",
+        "unpacked, not installed",
+        "rozpakowana, niezainstalowana",
+    ),
+    (
+        "show.program.installed",
+        "installed",
+        "zainstalowana",
+    ),
+    (
+        "show.program.previous",
+        "One can go back to {version}.",
+        "Można wrócić do {version}.",
+    ),
+    (
+        "show.update",
+        "RuSzyna {version}, commit {commit}, {size}",
+        "RuSzyna {version}, commit {commit}, {size}",
+    ),
     ("show.no_log", "There is no log yet.", "Nie ma jeszcze dziennika."),
     ("show.errors", "Errors: {count}", "Błędy: {count}"),
     (

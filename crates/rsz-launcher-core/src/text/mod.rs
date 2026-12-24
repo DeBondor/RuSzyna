@@ -5,11 +5,13 @@
 //! language of the player and needs no table. The messages of the other crates come through the same type.
 
 mod addons;
+mod devices;
 mod diagnosis;
 mod find;
 mod library;
 mod play;
 mod profile;
+mod program;
 mod sessions;
 mod settings;
 mod show;
@@ -191,13 +193,15 @@ pub(crate) use say;
 type Table = &'static [(&'static str, &'static str, &'static str)];
 
 /// Key, English, Polish.
-const TABLES: [Table; 10] = [
+const TABLES: [Table; 12] = [
     addons::TEXTS,
+    devices::TEXTS,
     diagnosis::TEXTS,
     find::TEXTS,
     library::TEXTS,
     play::TEXTS,
     profile::TEXTS,
+    program::TEXTS,
     sessions::TEXTS,
     settings::TEXTS,
     show::TEXTS,

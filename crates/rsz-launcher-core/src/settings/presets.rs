@@ -11,12 +11,12 @@ use crate::text::{Message, say};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Realism {
-    /// Engines run without a wire, rails are never slippery and nothing breaks.
+    /// Engines run without a wire, rails are never slippery, nothing breaks and no animals come onto the line.
     Easy,
     /// As in MaSzyna.
     #[default]
     Usual,
-    /// Couplers tear as well.
+    /// Couplers tear as well, rain and frost make rails slippery, switches stay damaged.
     Full,
     /// Chosen one by one.
     Own,
@@ -31,10 +31,15 @@ fn rules(of: Realism) -> Option<Rules> {
             friction: 1.25,
             couplers_break: false,
             crash_damage: false,
+            derailments: false,
+            animals: false,
+            ..usual
         }),
         Realism::Usual => Some(usual),
         Realism::Full => Some(Rules {
             couplers_break: true,
+            slippery_rails: true,
+            switch_damage: true,
             ..usual
         }),
         Realism::Own => None,

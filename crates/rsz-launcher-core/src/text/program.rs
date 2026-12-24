@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Of RuSzyna as a program: installing, updating, removing.
+
+pub(super) const TEXTS: super::Table = &[
+    ("work.installing", "Installing RuSzyna", "Instalowanie RuSzyny"),
+    (
+        "program.bad_package",
+        "The list of files of the package can't be used: {reason}",
+        "Nie można użyć listy plików paczki: {reason}",
+    ),
+    (
+        "program.not_a_package",
+        "{path} isn't a package of RuSzyna. Take the zip as it was downloaded, or its unpacked folder.",
+        "{path} nie jest paczką RuSzyny. Wskaż pobrany plik zip albo jego rozpakowany folder.",
+    ),
+    (
+        "program.other_system",
+        "This package is for another system ({os}, {arch}).",
+        "Ta paczka jest dla innego systemu ({os}, {arch}).",
+    ),
+    (
+        "program.damaged",
+        "{file} in the package is damaged. Download it again.",
+        "Plik {file} w paczce jest uszkodzony. Pobierz ją jeszcze raz.",
+    ),
+    (
+        "program.registry",
+        "The system couldn't be told of RuSzyna: {reason}",
+        "Nie udało się zgłosić RuSzyny w systemie: {reason}",
+    ),
+    (
+        "program.not_installed",
+        "This RuSzyna isn't installed but only unpacked, or built from its sources.",
+        "Ta RuSzyna nie jest zainstalowana, tylko rozpakowana albo zbudowana ze źródeł.",
+    ),
+    (
+        "program.no_place",
+        "On this system RuSzyna isn't installed from here.",
+        "W tym systemie RuSzyny nie instaluje się stąd.",
+    ),
+    (
+        "program.folder_taken",
+        "There are files in {path} already. Choose an empty folder.",
+        "W {path} są już jakieś pliki. Wybierz pusty folder.",
+    ),
+    (
+        "program.no_room",
+        "There is too little room for {path}: {needed} are needed and {free} are free.",
+        "Za mało miejsca na {path}: potrzeba {needed}, wolne jest {free}.",
+    ),
+    (
+        "program.in_the_way",
+        "{path} isn't of RuSzyna and is in the way of the new version. Nothing was changed.",
+        "{path} nie należy do RuSzyny i przeszkadza nowej wersji. Niczego nie zmieniono.",
+    ),
+    (
+        "program.no_previous",
+        "There is no version to go back to.",
+        "Nie ma wersji, do której można wrócić.",
+    ),
+    (
+        "program.cut_short",
+        "An update was cut short. The version from before it is back.",
+        "Aktualizacja została przerwana. Przywrócono poprzednią wersję.",
+    ),
+    (
+        "program.playing",
+        "The game runs. Close it first.",
+        "Gra jest uruchomiona. Najpierw ją zamknij.",
+    ),
+    (
+        "program.left",
+        "RuSzyna is removed. Files which aren't of it stayed in {path}: {count}.",
+        "RuSzyna została usunięta. W {path} pozostały pliki, które do niej nie należą: {count}.",
+    ),
+    (
+        "program.removed",
+        "RuSzyna is removed from this computer.",
+        "RuSzyna została usunięta z tego komputera.",
+    ),
+];

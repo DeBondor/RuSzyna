@@ -6,9 +6,12 @@ use super::{
 };
 use crate::addons::{AddonCheck, AddonsView, PlanView, RelationKind};
 use crate::classic::ClassicPlan;
+use crate::devices::DevicesView;
 use crate::diagnosis::Diagnosis;
 use crate::find::Found;
 use crate::play::Ended;
+use crate::program::ProgramState;
+use crate::saves::SaveKind;
 use crate::settings::Setting;
 use crate::system::size;
 use crate::text::{Language, Level, Message, Notice, Value, say};
@@ -175,11 +178,37 @@ pub fn show(response: &Response, language: Language) -> String {
                 ));
             }
         }
+        Response::Saves(saves) => {
+            out.if_none(saves);
+            for save in saves {
+                let header = &save.header;
+                let name = match header.kind {
+                    _ if !header.name.is_empty() => Message::plain(&header.name),
+                    SaveKind::Automatic => say!("show.automatic"),
+                    SaveKind::ByHand => say!("show.unnamed"),
+                };
+                out.say(say!(
+                    "show.save",
+                    id = &save.id,
+                    name = name,
+                    scenery = &header.scenery,
+                    time = header.time.unwrap_or_default().to_string(),
+                    km = Value::Decimal(header.kilometres, 1)
+                ));
+                save.fault.iter().for_each(|fault| out.notice("  ", fault));
+            }
+        }
         Response::Addons(addons) => show_addons(addons, out),
         Response::Plan(plan) => show_plan(plan, out),
         Response::Check(check) => show_check(check, out),
         Response::Ended(None) => out.say(say!("show.runs_on")),
         Response::Ended(Some(ended)) => show_ended(ended, out),
+        Response::Checked(notices) => {
+            if notices.is_empty() {
+                out.say(say!("show.ready"));
+            }
+            out.notices(notices);
+        }
         Response::CommandLine(words) => {
             let quoted = words.iter().map(|word| {
                 if word.contains([' ', '"']) {
@@ -212,6 +241,33 @@ pub fn show(response: &Response, language: Language) -> String {
                 .for_each(|id| out.line(format!("  {id}")));
             out.notices(&imported.notices);
         }
+        Response::Program(view) => {
+            let state = match view.state {
+                ProgramState::Loose => say!("show.program.loose"),
+                ProgramState::Portable => say!("show.program.portable"),
+                ProgramState::Installed => say!("show.program.installed"),
+            };
+            out.say(say!(
+                "show.program",
+                version = &view.version,
+                state = state,
+                path = view.folder.display()
+            ));
+            if let Some(previous) = &view.previous {
+                out.say(say!("show.program.previous", version = previous));
+            }
+            out.notices(&view.notices);
+        }
+        Response::Update(update) => out.say(say!(
+            "show.update",
+            version = &update.version,
+            commit = &update.commit,
+            size = size(update.bytes)
+        )),
+        Response::Removed(message) => out.say(message.clone()),
+        Response::Devices(view) => show_devices(view, out),
+        Response::Pressed(None) => out.say(say!("show.nothing")),
+        Response::Pressed(Some(press)) => out.line(format!("{}: {}", press.device, press.name.text(language))),
         Response::Keys(keys) => {
             for row in &keys.rows {
                 let labels = row
@@ -533,6 +589,43 @@ fn show_train(train: &TrainView, out: &mut Page) {
         power = Value::Decimal(report.power, 0)
     ));
     out.notices(&report.notices);
+}
+
+fn show_devices(view: &DevicesView, out: &mut Page) {
+    let on = |on: bool| if on { say!("show.on") } else { say!("show.off") };
+    for pad in &view.pads {
+        let name = match &pad.device {
+            Some(name) => Message::plain(name),
+            None => say!("show.other_pads"),
+        };
+        match (&pad.device, pad.connected) {
+            (None, _) => out.say(name),
+            (_, true) => out.say(say!("show.pad", name = name, state = say!("show.connected"))),
+            (_, false) => out.say(say!("show.pad", name = name, state = say!("show.not_connected"))),
+        }
+        for row in pad.buttons.iter().filter(|row| row.action.is_some()) {
+            let does = row.action.iter().map(|action| action.name.text(out.language));
+            let does = does.collect::<String>();
+            out.line(format!("    {:<14} {:<32} {does}", row.button, row.name.text(out.language)));
+        }
+        for row in &pad.axes {
+            let with = row.with.iter().map(|with| format!("+ {} ", with.text(out.language)));
+            out.line(format!(
+                "    {:<14} {:<32} {}",
+                row.axis,
+                with.chain([row.name.text(out.language).to_owned()]).collect::<String>(),
+                row.does.text(out.language)
+            ));
+        }
+    }
+    let (desk, head, motion) = (&view.desk, &view.head, &view.motion);
+    let port = if desk.port.is_empty() { "-" } else { &desk.port };
+    out.say(say!("show.desk", state = on(desk.enabled), port = port, baud = desk.baud));
+    let port = head.port.map_or_else(|| "-".to_owned(), |port| port.to_string());
+    out.say(say!("show.head", state = on(head.enabled), port = port));
+    let address = if motion.address.is_empty() { "-" } else { &motion.address };
+    out.say(say!("show.motion", state = on(motion.enabled), address = address, port = motion.port));
+    out.notices(&view.notices);
 }
 
 fn show_addons(view: &AddonsView, out: &mut Page) {
