@@ -46,6 +46,8 @@ pub struct Scene {
     pub driving: Option<Arc<DrivingScene>>,
     /// The player's own person; the runner fills it in.
     pub player: Option<PlayerScene>,
+    /// What the scripts of screens and signs are told.
+    pub displays: crate::displays::DisplayScene,
 }
 
 /// What the devices of the player need to know of the cab.

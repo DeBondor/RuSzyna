@@ -15,6 +15,7 @@ use rsz_vfs::UserDir;
 use crate::camera::{Bookmark, CameraMan, Moves, Shot, View};
 use crate::content::footing::Floor;
 use crate::content::places::camera_view;
+use crate::displays::Displays;
 use crate::loader::Loaded;
 use crate::sound::Sound;
 use crate::stage::lights::Around;
@@ -89,6 +90,9 @@ pub struct Play {
     lamps: Vec<Lamp>,
     costs: (f64, f64),
     walked: Vec<rsz_walk::WalkEvent>,
+    /// The screens and signs.
+    displays: Displays,
+    cache: Option<UserDir>,
 }
 
 impl Play {
@@ -107,6 +111,8 @@ impl Play {
         let runner = Runner::new(made.world, made.start);
         let scene = Arc::clone(runner.scene());
         Self {
+            displays: Displays::new(Arc::clone(&content), form_cache.as_ref(), None),
+            cache: form_cache.clone(),
             stage: Stage::new(content, renderer, reach, form_cache),
             camera: CameraMan::default(),
             driver: Some(Driver::Direct(Box::new(runner), Arc::clone(&scene))),
@@ -144,8 +150,33 @@ impl Play {
         }
     }
 
+    /// Where the scripts of the screens keep what they write. To be told before the first picture.
+    pub fn keep_in(&mut self, kept: Option<&UserDir>) {
+        let content = Arc::clone(self.stage.content());
+        self.displays = Displays::new(content, self.cache.as_ref(), kept.cloned());
+    }
+
+    /// The screens and signs.
+    pub fn displays(&self) -> &Displays {
+        &self.displays
+    }
+
+    /// Touches the screen the player points at. False when there is none, or a control lies before it.
+    pub fn touch(&mut self) -> bool {
+        let (eye, way) = (self.shot.position, self.aim());
+        let Some(screen) = self.displays.touchable(eye, way).filter(|away| *away < HAND) else {
+            return false;
+        };
+        let control = self.stage.pick(&self.scene, eye, way, self.shot.inside);
+        let is_covered = control.is_some_and(|control| {
+            matches!(control.thing, Thing::Control(..)) && control.distance < screen - 0.005
+        });
+        !is_covered && self.displays.touch(eye, way)
+    }
+
     /// Puts everything on another card, after the last one was lost.
     pub fn restage(&mut self, renderer: &mut Renderer, reach: Reach, form_cache: Option<UserDir>) {
+        self.displays.forget_card();
         self.stage = Stage::new(Arc::clone(self.stage.content()), renderer, reach, form_cache);
         self.cut = true;
     }
@@ -460,6 +491,16 @@ impl Play {
             passed as f32,
             patient,
         );
+        let asked = self.stage.take_made();
+        // pictures without a window are to have the screens on them
+        let waits = !patient && matches!(self.driver, Some(Driver::Direct(..)));
+        let (resources, instances) = (&mut renderer.resources, self.stage.instances_mut());
+        let eye = self.shot.position;
+        self.displays
+            .update(resources, &scene, asked, instances, eye, seconds, waits);
+        for event in self.displays.take_commands() {
+            self.act(Act::Input(event));
+        }
         self.costs.0 = start.elapsed().as_secs_f64();
         self.look(&scene, seconds);
     }
