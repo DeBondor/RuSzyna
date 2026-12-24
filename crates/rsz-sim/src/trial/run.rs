@@ -446,7 +446,7 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
     for fault in settings.read(config_words, Source::Scenery) {
         let _ = writeln!(log, "test: scenery config: {fault}");
     }
-    if (settings.frame_step() - FRAME).abs() > 1e-9 {
+    if settings.step > 0.0 && (settings.frame_step() - FRAME).abs() > 1e-9 {
         let _ = writeln!(log, "test: test.step is left out, a frame is always {FRAME:.2} s");
     }
     // Update watchdog limit in case the scenery changed test.timeout / test.wall_timeout.
@@ -548,7 +548,7 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
         }
     }
 
-    let mut teller = Teller::default();
+    let mut teller = Teller::new(&simulation);
     simulation.log_events();
     let result_cell = content.program.cell(RESULT_CELL);
     let mut next_sample = 0.0;
@@ -656,6 +656,9 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
                 Happening::Message(text) => words::line(&mut log, now, &format!("message: {text}")),
                 _ => {}
             }
+        }
+        for text in teller.power(&simulation) {
+            words::line(&mut log, now, &text);
         }
         for text in teller.off_track(&simulation, now) {
             words::line(&mut log, now, &text);

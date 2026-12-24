@@ -55,7 +55,27 @@ pub struct Desks {
     by_vehicle: BTreeMap<VehicleId, Desk>,
     /// The settings a cab begins with.
     pub settings: CabSettings,
+    /// What somebody did at a desk of whom it isn't known yet that they sit there.
+    #[cfg(feature = "net")]
+    early: Vec<Early>,
 }
+
+/// A control worked by who isn't of the crew yet. In a session the news of who sits where and what they do come by themselves, and in
+/// any order: a key which is pressed once and held would never be pressed.
+#[cfg(feature = "net")]
+#[derive(Clone, Debug)]
+struct Early {
+    player: PlayerId,
+    input: CabInput,
+    /// How long it has waited \[s\].
+    waited: f64,
+}
+
+/// What was done early waits so long at most \[s\], and so much of it.
+#[cfg(feature = "net")]
+const EARLY_TIME: f64 = 2.0;
+#[cfg(feature = "net")]
+const MOST_EARLY: usize = 64;
 
 /// The number the physics has for a cab.
 fn occupied(cab: u8) -> i32 {
@@ -285,6 +305,24 @@ impl Desks {
                 }
             }
             desk.crew = crew;
+            let is_of_crew = |early: &mut Early| desk.crew.contains(&early.player);
+            let early: Vec<Early> = self.early.extract_if(.., is_of_crew).collect();
+            for Early { player, input, .. } in early {
+                desk.receive(player, &input, rail);
+            }
+        }
+    }
+
+    /// Keeps what somebody did at a desk they aren't known to sit at yet.
+    #[cfg(feature = "net")]
+    pub(crate) fn keep_early(&mut self, player: PlayerId, input: CabInput) {
+        let is_sound = input.value.iter().all(|value| value.is_finite());
+        if is_sound && self.early.len() < MOST_EARLY {
+            self.early.push(Early {
+                player,
+                input,
+                waited: 0.0,
+            });
         }
     }
 
@@ -340,6 +378,11 @@ impl Desks {
 
     /// All cabs go on by a frame, after the vehicles.
     pub(crate) fn step(&mut self, rail: &mut Railway, events: &mut Events, sky: &Sky, dt: f64) {
+        #[cfg(feature = "net")]
+        self.early.retain_mut(|early| {
+            early.waited += dt;
+            early.waited < EARLY_TIME
+        });
         let ids: Vec<VehicleId> = self.by_vehicle.keys().copied().collect();
         for id in ids {
             let Some(desk) = self.by_vehicle.get_mut(&id) else {

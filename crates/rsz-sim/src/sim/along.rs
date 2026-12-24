@@ -2,6 +2,7 @@
 //! What only the bridge to a session does with a simulation.
 
 use rsz_ai::{Driver, Orders};
+use rsz_cab::CabInput;
 use rsz_core::{MemCellId, PlayerId, VehicleId};
 use rsz_vehicle::world::placing::Seat;
 
@@ -81,8 +82,25 @@ impl Simulation {
         self.desks.set_crew(vehicle, crew, &mut self.rail);
     }
 
-    /// Somebody of the crew works the desk, wherever their machine is.
+    /// Somebody of the crew works the desk, wherever their machine is. The machine which leads has let them: if it isn't known here yet
+    /// that they sit there, it is done as soon as it is.
     pub(crate) fn work_desk(&mut self, by: PlayerId, action: &Action) -> Result<(), Refusal> {
+        if let (
+            Action::Cab {
+                command,
+                phase,
+                value,
+            },
+            None,
+        ) = (action, self.desks.of_player(by))
+        {
+            let input = CabInput {
+                value: *value,
+                ..CabInput::new(*command, *phase)
+            };
+            self.desks.keep_early(by, input);
+            return Ok(());
+        }
         self.carry_out(by, action)
     }
 
@@ -111,5 +129,79 @@ impl Simulation {
                 drivers.look_over(around, leader, Orders::CONNECT);
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::Arc;
+
+    use rsz_core::glam::DVec3;
+    use rsz_input::{Command, Phase};
+    use rsz_vfs::{Layer, LayerSource, Vfs};
+
+    use crate::load::ground::GroundDetail;
+    use crate::load::{Content, Watch, Wish};
+    use crate::{Action, FRAME, Rules, Simulation, walker_of};
+    use rsz_core::{PlayerId, VehicleId};
+
+    fn driven() -> (Simulation, VehicleId) {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo");
+        let layer = Layer::scan(LayerSource::installation(folder)).expect("the content is there");
+        let files = Vfs::new(vec![Arc::new(layer)]).expect("one layer");
+        let wish = Wish {
+            scenery: "testowo_jazda.scn".into(),
+            ground: GroundDetail::None,
+            vehicle_models: false,
+            ..Wish::default()
+        };
+        let content = Content::load(files, &wish, &Watch::new()).expect("it can be read");
+        let mut simulation = Simulation::new(&content, Rules::default());
+        let me = simulation.enter_alone("Driver", DVec3::ZERO, 0.0);
+        let vehicles = simulation.vehicles().vehicles();
+        let mut engines = vehicles.filter(|vehicle| vehicle.name().eq_ignore_ascii_case("TEK4-007"));
+        let engine = engines.next().expect("the engine is there").id();
+        assert!(simulation.seat_person(walker_of(me), engine, 1));
+        let take = Action::TakeCab { vehicle: engine, cab: 1 };
+        simulation.act(me, &take).expect("the cab is free");
+        (simulation, engine)
+    }
+
+    fn blows(simulation: &Simulation, engine: VehicleId) -> bool {
+        let body = simulation.vehicles().fleet().vehicle(engine).expect("there");
+        body.state.cab.horns.0 != 0
+    }
+
+    #[test]
+    fn a_key_pressed_before_it_is_known_who_sits_there_is_pressed_then() {
+        let (mut simulation, engine) = driven();
+        let (driver, mate) = (PlayerId(0), PlayerId(3));
+        let horn = |phase| Action::cab(Command::HornLowActivate, phase);
+        // the seats of the session come two frames after what the mate does
+        simulation.work_desk(mate, &horn(Phase::Press)).expect("it is kept");
+        simulation.step();
+        simulation.step();
+        assert!(!blows(&simulation, engine));
+        simulation.set_crew(engine, vec![driver, mate]);
+        simulation.step();
+        assert!(blows(&simulation, engine), "the key is held");
+        simulation.work_desk(mate, &horn(Phase::Release)).expect("they sit there");
+        simulation.step();
+        assert!(!blows(&simulation, engine));
+    }
+
+    #[test]
+    fn what_a_stranger_did_is_forgotten_after_a_while() {
+        let (mut simulation, engine) = driven();
+        let (driver, stranger) = (PlayerId(0), PlayerId(4));
+        let press = Action::cab(Command::HornLowActivate, Phase::Press);
+        simulation.work_desk(stranger, &press).expect("it is kept");
+        for _ in 0..(2.5 / FRAME) as u32 {
+            simulation.step();
+        }
+        simulation.set_crew(engine, vec![driver, stranger]);
+        simulation.step();
+        assert!(!blows(&simulation, engine));
     }
 }

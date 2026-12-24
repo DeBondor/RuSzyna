@@ -194,10 +194,12 @@ impl World for Seen<'_> {
 }
 
 fn folders(content: &Content) -> Folders {
-    // scripts read their files below the folder of the scenery on the disk
-    let scenery = content.files.layers().first();
+    // scripts read their files below the folder of the scenery on the disk: of the add-on it is from, or of the game
+    let layers = content.files.layers();
+    let folders = || layers.iter().rev().map(|layer| layer.root().join("scenery"));
+    let own = folders().find(|folder| folder.join(&content.scenery).is_file());
     Folders {
-        scenery: scenery.map(|layer| layer.root().join("scenery")),
+        scenery: own.or_else(|| folders().last()),
         data: content.script_data.clone(),
     }
 }

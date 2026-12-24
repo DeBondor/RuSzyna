@@ -85,11 +85,11 @@ mod tests {
         let pass_text = with_before(
             "config\ntest.no_movement_before_pass no\nendconfig\n\
              event trial_pass UpdateValues 0 __test.result arrived 1 * endevent\n\
-             node -1 0 l_pass eventlauncher 0 0 0 -1 none -0.5 trial_pass none end\n",
+             node -1 0 l_pass eventlauncher 0 0 0 -1 none 1001 trial_pass none end\n",
         );
         let fail_text = with_before(
             "event trial_fail UpdateValues 0 __test.result bad_signal 0 * endevent\n\
-             node -1 0 l_fail eventlauncher 0 0 0 -1 none -0.5 trial_fail none end\n",
+             node -1 0 l_fail eventlauncher 0 0 0 -1 none 1001 trial_fail none end\n",
         );
         std::fs::create_dir_all(overlay_dir.path().join("scenery")).unwrap();
         std::fs::write(overlay_dir.path().join("scenery/trial_pass.scn"), pass_text).unwrap();
@@ -103,7 +103,7 @@ mod tests {
                 scenery: "trial_pass.scn".into(),
                 options: TestOptions {
                     enabled: true,
-                    timeout: Some(20.0),
+                    timeout: Some(120.0),
                     wall_timeout: Some(60.0),
                     no_assets: true,
                 },
@@ -122,7 +122,7 @@ mod tests {
                 scenery: "trial_fail.scn".into(),
                 options: TestOptions {
                     enabled: true,
-                    timeout: Some(20.0),
+                    timeout: Some(120.0),
                     wall_timeout: Some(60.0),
                     no_assets: true,
                 },
@@ -222,7 +222,8 @@ mod tests {
 
         // Pre-populate a known odometer for TEK4-007.
         let mut initial = Store::default();
-        initial.read("12345.5000 TEK4-007\n", day);
+        // names are kept in lower case, as the scenery is read
+        initial.read("12345.5000 tek4-007\n", day);
         let mut sim1 = Simulation::new(&content, Rules::default());
         sim1.begin_recording(&Begin {
             player: PlayerId(0),
@@ -243,7 +244,7 @@ mod tests {
             sim1.step();
         }
         let mut ended1 = sim1.end_recording().unwrap();
-        let km1 = ended1.odometers.find("TEK4-007").expect("recorded TEK4-007");
+        let km1 = ended1.odometers.find("tek4-007").expect("recorded TEK4-007");
         assert!(
             km1 > 12_345.505,
             "odometer should advance from 12345.5, got {km1}"

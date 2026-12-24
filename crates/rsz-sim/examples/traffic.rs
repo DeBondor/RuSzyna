@@ -62,12 +62,14 @@ fn main() {
     let mut log = String::new();
     let frames = (seconds / FRAME) as u64;
     let (mut total, mut part, mut longest) = (0.0, 0.0, 0.0_f64);
+    let mut frame_times = Vec::with_capacity(frames as usize);
     for frame in 1..=frames {
         let begin = Instant::now();
         simulation.step();
         let took = begin.elapsed().as_secs_f64();
         total += took;
         part += took;
+        frame_times.push(took);
         if frame > 50 {
             longest = longest.max(took);
         }
@@ -102,6 +104,10 @@ fn main() {
         total * 1000.0 / frames as f64,
         longest * 1000.0,
     );
+    // on a computer with other work the mean says how much of that there was: the quicker frames are those nobody disturbed
+    frame_times.sort_by(f64::total_cmp);
+    let share = |part: usize| frame_times.get(frame_times.len() * part / 100).copied().unwrap_or_default() * 1000.0;
+    println!("{scenery}: a tenth of the frames under {:.3} ms, half of them under {:.3} ms", share(10), share(50));
     for driver in simulation.drivers().iter() {
         if let Some(vehicle) = simulation.vehicles().vehicle(driver.vehicle) {
             let place = vehicle.state.frame.position;

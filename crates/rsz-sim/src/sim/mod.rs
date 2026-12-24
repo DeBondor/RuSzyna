@@ -14,9 +14,10 @@ pub mod sky;
 pub(crate) mod timetables;
 pub(crate) mod wildlife;
 
+use std::path::Path;
 use std::sync::Arc;
 
-use rsz_ai::{Clock, Driver, Drivers, Told};
+use rsz_ai::{Clock, Driver, Drivers, PhysicsLog, Told};
 use rsz_cab::guide::{Advice, Goal};
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PHYSICS_DT, PlayerId, Pose, VehicleId, WalkerId};
@@ -25,7 +26,7 @@ use rsz_physics::FrameTime;
 use rsz_script::ladder::vehicle::Ladders;
 use rsz_text::Diagnostics;
 use rsz_track::buckle::rail_temperature;
-use rsz_track::catenary::{Weather as LineWeather, WireShape};
+use rsz_track::catenary::{Supply, Weather as LineWeather, WireShape};
 use rsz_track::{Buckling, Network, Turn};
 use rsz_vehicle::world::{Surroundings, VehicleWorld};
 use rsz_vehicle_def::load::{LOAD_WEIGHTS_FILE, read_load_weights};
@@ -533,6 +534,15 @@ impl Simulation {
                     }
                 }
                 Told::HornRequested { .. } => self.wildlife.hear(telling.by),
+                Told::BrakesNotCharged { level, reference } => {
+                    let train = self.name_of(telling.by);
+                    tracing::info!("{train}: the brakes got to {level:.2} of {reference:.2} bar, it starts all the same");
+                }
+                Told::PowerStall { wire } => {
+                    let train = self.name_of(telling.by);
+                    let why = if *wire { "the wire over it is dead" } else { "there is no wire over it" };
+                    tracing::info!("{train}: stands with its pantographs up and has no voltage, {why}");
+                }
                 _ => {}
             }
             self.records.hear(&telling, &self.rail, &self.events);
@@ -573,6 +583,11 @@ impl Simulation {
     /// The tracks.
     pub fn network(&self) -> &Network {
         &self.rail.network
+    }
+
+    /// The current of the lines made by types: substations, breakers, disconnectors. None in a scenery with older wires only.
+    pub fn supply(&self) -> Option<&Supply> {
+        self.rail.supply.as_ref()
     }
 
     /// The driver in a vehicle, a person's or the program's: his timetable, his hints and what he sees ahead.
@@ -638,6 +653,29 @@ impl Simulation {
     /// The same, to begin and to end a recording.
     pub fn records_mut(&mut self) -> &mut Records {
         &mut self.records
+    }
+
+    fn name_of(&self, vehicle: VehicleId) -> &str {
+        self.rail
+            .vehicles
+            .vehicle(vehicle)
+            .map_or("a vehicle", |vehicle| vehicle.name())
+    }
+
+    /// The drivers write down the physics of their trains from now on, each vehicle into its `<name>.dat` in a folder (`physicslog`,
+    /// `physicslog.trains`); [`PhysicsLog::Off`] is an end of it. Returns what went wrong with which of the files before.
+    pub fn log_physics(&mut self, of: PhysicsLog, folder: &Path) -> std::io::Result<Vec<(String, String)>> {
+        let faults = self.records.end_tapes();
+        self.rail.driver_settings.physics_log = of;
+        self.rules.drivers.physics_log = of;
+        if of != PhysicsLog::Off
+            && let Err(error) = self.records.begin_tapes(folder)
+        {
+            self.rail.driver_settings.physics_log = PhysicsLog::Off;
+            self.rules.drivers.physics_log = PhysicsLog::Off;
+            return Err(error);
+        }
+        Ok(faults)
     }
 
     /// The programs of the controllers of the vehicles. Whoever puts a vehicle down gives it one here.

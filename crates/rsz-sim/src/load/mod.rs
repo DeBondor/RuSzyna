@@ -144,7 +144,7 @@ pub struct Content {
     pub trains: Vec<Item>,
     /// The kinds of vehicles.
     pub depot: Depot,
-    /// Models which may be buffer stops.
+    /// The tracks, which may name buffer stops at their ends, and the models which may be some.
     pub(crate) stops: Vec<Entry>,
     /// The scripts, in their order.
     pub scripts: Vec<Name>,
@@ -449,6 +449,8 @@ impl Content {
         for entry in entries {
             match entry.item {
                 Item::Trainset(_) | Item::Vehicle(_) => content.trains.push(entry.item),
+                // all tracks: their places among these are their ids
+                Item::Track(_) => content.stops.push(entry),
                 Item::Model(ref model) if match_model(&model.model, &rules).is_some() => {
                     content.stops.push(entry);
                 }

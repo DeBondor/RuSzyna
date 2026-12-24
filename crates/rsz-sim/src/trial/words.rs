@@ -11,13 +11,15 @@ use std::fmt::Write as _;
 use rsz_ai::told::{StationVisit, Visit};
 use rsz_core::{End, VehicleId};
 use rsz_events::crew::Decision;
+use rsz_physics::settings::CollisionModel;
 use rsz_physics::{Event, VehicleEvent};
 use rsz_vehicle::world::{Notice, Sign};
 
-use crate::sim::Simulation;
+use crate::record::off_axis;
+use crate::sim::{FRAME, Simulation};
 
 /// The log says nothing of these, so a check that they don't appear in it says nothing either.
-pub(super) const UNTOLD: [&str; 17] = [
+pub(super) const UNTOLD: [&str; 16] = [
     "tracing through track",
     "detected switch change",
     "counted other axles",
@@ -26,7 +28,6 @@ pub(super) const UNTOLD: [&str; 17] = [
     "the bodies overlap",
     "flank contacts:",
     "road collisions:",
-    "collision monitor",
     "zwr02 from its points",
     "monitor: .*zwr02",
     "Catenary:",
@@ -44,6 +45,8 @@ pub(super) struct Teller {
     off_track: BTreeMap<VehicleId, Option<f64>>,
     /// The end which crushed last, of which the text of the hit speaks.
     crushed: BTreeMap<VehicleId, End>,
+    /// The vehicles which lost their power, with the time of it told last \[s\].
+    without_power: BTreeMap<VehicleId, f64>,
     /// How deep the end of a vehicle was crushed by a buffer stop \[m\], from the text which follows the hit.
     at_stop: BTreeMap<VehicleId, f64>,
 }
@@ -94,6 +97,20 @@ pub(crate) fn cell(name: &str, text: &str, [first, second]: [f64; 2]) -> String 
 }
 
 impl Teller {
+    /// Begins with a simulation as it is: what a snapshot has off the track left it before.
+    pub fn new(simulation: &Simulation) -> Self {
+        let world = simulation.vehicles();
+        let off = world.ids().into_iter().filter_map(|id| {
+            let motion = &world.fleet().vehicle(id)?.state.off_track;
+            let next = (!motion.is_at_rest()).then(|| simulation.time() + 1.0);
+            motion.active.then_some((id, next))
+        });
+        Self {
+            off_track: off.collect(),
+            ..Self::default()
+        }
+    }
+
     /// The lines of an event of the physics.
     pub fn vehicle(&mut self, simulation: &Simulation, event: &VehicleEvent) -> Option<String> {
         let name = |id: VehicleId| {
@@ -201,6 +218,7 @@ impl Teller {
             "physics.electrics.genset_stopped" => format!("Genset of {own}: stopped"),
             "physics.electrics.genset_out_of_fuel" => format!("Genset of {own}: out of fuel"),
             "physics.electrics.lost_power" => {
+                self.without_power.insert(event.vehicle, at(0));
                 format!("Bad traction: {own} lost power for {:.2} sec.", at(0))
             }
             "physics.bufferstop.crushed" => {
@@ -214,9 +232,22 @@ impl Teller {
                 let outcome = key
                     .trim_start_matches("physics.bufferstop.monitor_")
                     .replace('_', " ");
+                let world = simulation.vehicles();
+                let track = world.vehicle(event.vehicle).and_then(|own| own.track());
+                let track = track.and_then(|track| simulation.network().track(track)?.name.as_deref());
+                let track = track.unwrap_or_default();
+                let mut stops = world.fleet().buffer_stops().iter();
+                let kind = stops
+                    .find(|stop| stop.track == track)
+                    .map_or("none", |stop| stop.stop.kind.name());
                 format!(
-                    "bufferstop monitor: {own} hit the buffer stop at {:.0} km/h: would {outcome}",
-                    at(0)
+                    "bufferstop monitor: {own} hit the buffer stop of {track} ({kind}) at {:.0} km/h: would {outcome}, stop deformed \
+                     {:.2} m, peak {:.0} kN, slid {:.2} m, end crushed {:.2} m",
+                    at(0),
+                    at(1),
+                    at(2),
+                    at(3),
+                    at(4)
                 )
             }
             key if key.starts_with("physics.bufferstop.") => {
@@ -290,8 +321,14 @@ impl Teller {
             .iter()
             .any(|vehicle| !vehicle.stock.definition.is_rail());
         let kind = if on_road { "road" } else { "flank" };
+        let monitored = simulation.rules().physics.collisions == CollisionModel::Monitor;
+        let (monitor, hit) = if monitored {
+            (" monitor", "would hit")
+        } else {
+            ("", "hit")
+        };
         Some(format!(
-            "{kind} collision: {} hit {} at {:.0} km/h",
+            "{kind} collision{monitor}: {} {hit} {} at {:.0} km/h",
             own.name(),
             other.name(),
             closing.abs() * 3.6
@@ -302,7 +339,11 @@ impl Teller {
     pub fn station(simulation: &Simulation, by: VehicleId, visit: &Visit) -> Option<String> {
         let run = &simulation.driver(by)?.service.run;
         let name = simulation.vehicles().vehicle(by)?.name();
-        let time = simulation.sky().time();
+        // the clock adds up its steps, and may be a hair before the minute the driver waited for
+        let clock = simulation.sky().time();
+        let seconds =
+            f64::from(clock.hour) * 3600.0 + f64::from(clock.minute) * 60.0 + clock.second + 0.5 * FRAME;
+        let minutes = (seconds / 60.0) as u32;
         let what = match visit.kind {
             StationVisit::Passed => format!("passed {}", visit.station),
             StationVisit::Ready => format!("next {}", run.next_stop()),
@@ -311,9 +352,34 @@ impl Teller {
         Some(format!(
             "{name} as {}: at {}:{} {what}",
             run.name(),
-            time.hour,
-            time.minute
+            minutes / 60 % 24,
+            minutes % 60
         ))
+    }
+
+    /// How long the vehicles which lost their power are without it by now, every tenth of a second; the original tells in every frame.
+    pub fn power(&mut self, simulation: &Simulation) -> Vec<String> {
+        let mut lines = Vec::new();
+        let world = simulation.vehicles();
+        self.without_power.retain(|id, told| {
+            let (Some(vehicle), Some(body)) = (world.vehicle(*id), world.fleet().vehicle(*id)) else {
+                return false;
+            };
+            let state = &body.state;
+            let time = state.electrics.pantograph_circuit.no_voltage_time;
+            if time < *told {
+                return false;
+            }
+            if time - *told >= 0.1 && state.body.speed > 0.5 && state.traction.main.line_breaker.closed {
+                *told = time;
+                lines.push(format!(
+                    "Bad traction: {} lost power for {time:.2} sec.",
+                    vehicle.name()
+                ));
+            }
+            true
+        });
+        lines
     }
 
     /// The vehicles off the track: as they leave it, every second, and once as they come to rest (`update_off_track`).
@@ -350,7 +416,7 @@ impl Teller {
                  roll {:.0} deg{}",
                 if resting { "came to rest" } else { "off the track" },
                 motion.travelled,
-                body.state.body.offset_across,
+                off_axis(vehicle),
                 motion.roll().to_degrees(),
                 if motion.is_lying() { ", lying on its side" } else { "" }
             ));

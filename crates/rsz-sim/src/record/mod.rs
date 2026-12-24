@@ -465,6 +465,15 @@ fn heading_of(front: DVec3) -> f32 {
     math::atan2(front.x, front.z) as f32
 }
 
+/// How far a vehicle off the track is from its axis \[m\], left of it above 0 (`off_track_offset`). The axles stay on the track beside
+/// it, and tell where that goes.
+pub(crate) fn off_axis(vehicle: &WorldVehicle) -> f64 {
+    let [front, rear] = vehicle.axles().each_ref().map(|axle| axle.placement().position);
+    let along = DVec3::new(front.x - rear.x, 0.0, front.z - rear.z).normalize_or(DVec3::Z);
+    let off = vehicle.state.frame.position - 0.5 * (front + rear);
+    off.dot(DVec3::new(along.z, 0.0, -along.x))
+}
+
 fn seen(rail: &Railway, id: VehicleId) -> Option<(&WorldVehicle, &VehicleState)> {
     let body = rail.vehicles.fleet().vehicle(id)?;
     Some((rail.vehicles.vehicle(id)?, &body.state))
@@ -679,7 +688,7 @@ fn look(
                         .derailment
                         .as_ref()
                         .map_or(DerailCause::FlangeClimbed, |notice| cause_of(notice, lying)),
-                    offset: state.body.offset_across as f32,
+                    offset: off_axis(vehicle) as f32,
                     roll: state.off_track.roll() as f32,
                     travelled: state.off_track.travelled as f32,
                     lying,
