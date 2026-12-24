@@ -54,6 +54,9 @@ transmission without its second number has the ratio 1, `ShuntMode=0` and `Nomin
 of `eimscreen:` outside the table is left out, and a sound given again starts from the defaults and not from the earlier one.
 In `textures.txt` the kind set by a `!` line ends with its file; an entry without a vehicle is left out.
 
+One key is ours: `ladderprogram: <file>` in `internaldata:` names the ladder program of the controller, beside the vehicle or, with a
+folder, from that of the game (`Internal::ladder`).
+
 ## Missing
 
 - The `.mmd` is checked against the C++ only by reading the code, by the cases of its unit tests and by looking into every kind
