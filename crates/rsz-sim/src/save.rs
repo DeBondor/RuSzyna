@@ -31,7 +31,7 @@ use crate::sim::desks::DeskState;
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
 /// Raised with every change of what a state has.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
 
@@ -58,12 +58,13 @@ pub struct Saved {
     pub(crate) drivers: Drivers,
     pub(crate) traffic: Traffic,
     pub(crate) scripts: Option<ScriptState>,
-    pub(crate) ladders: LaddersState,
     pub(crate) spawns: Vec<String>,
     pub(crate) people: Vec<PersonState>,
     pub(crate) doors: Doors,
     pub(crate) desks: Vec<DeskState>,
     pub(crate) animals: AnimalState,
+    /// The programs of the vehicles whose `.mmd` names one.
+    pub(crate) ladders: LaddersState,
 }
 
 /// Why a state can't be gone on from.
@@ -133,6 +134,7 @@ impl Saved {
         look("doors", self.doors == other.doors);
         look("desks", self.desks == other.desks);
         look("animals", self.animals == other.animals);
+        look("ladders", self.ladders == other.ladders);
         look("vehicles", self.vehicles == other.vehicles);
         for (one, other) in self.vehicles.vehicles.iter().zip(&other.vehicles.vehicles) {
             if let Some((identity, state)) = one
@@ -198,12 +200,12 @@ impl Simulation {
             drivers: self.rail.drivers.clone(),
             traffic: self.rail.traffic.clone(),
             scripts: self.scripts.as_ref().map(|scripts| scripts.save()).transpose()?,
-            ladders: self.ladders.state(),
             spawns: self.spawns.clone(),
             people: self.folk.save(),
             doors: self.folk.doors.clone(),
             desks: if with_desks { self.desks.save() } else { Vec::new() },
             animals: self.wildlife.save(),
+            ladders: self.ladders.state(),
         })
     }
 
@@ -253,6 +255,13 @@ impl Simulation {
         if let Some(scripts) = &saved.scripts {
             simulation.scripts = Some(crate::sim::Scripts::restore(&content.files, scripts)?);
         }
+        let own = simulation.rail.vehicles.ids();
+        crate::sim::ladders::put(
+            &mut simulation.ladders,
+            &simulation.rail.vehicles,
+            &content.files,
+            own,
+        );
         simulation
             .ladders
             .set_state(&saved.ladders)

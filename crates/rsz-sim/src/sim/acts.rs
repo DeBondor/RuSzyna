@@ -274,7 +274,9 @@ impl Simulation {
             }
             Action::Spawn(text) => {
                 let content = std::sync::Arc::clone(&self.content);
-                placing::put_text(&content, &mut self.rail, &mut self.events, text).map(drop)
+                let placed = placing::put_text(&content, &mut self.rail, &mut self.events, text)?;
+                super::ladders::put(&mut self.ladders, &self.rail.vehicles, &content.files, placed);
+                Ok(())
             }
             Action::Remove(vehicle) => {
                 let vehicle = self.own(*vehicle)?;
