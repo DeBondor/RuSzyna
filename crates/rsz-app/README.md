@@ -27,7 +27,7 @@ ruszyna-game --headless-frames 20 --screenshot walk.png --camera 0,3,40,180,-5 -
 
 The options are those of `rsz_launcher_core::play::GameArgs` and, for pictures without a window, `shell::args::Args`:
 `--headless-frames`, `--screenshot`, `--camera x,y,z,yaw,pitch`, `--size`, `--view`, `--advance`, `--fly`, `--screen`,
-`--interface`, `--quality`, `--language`, `--torch`; besides `--mute`. `--help` has them all.
+`--interface`, `--quality`, `--language`, `--torch`, `--pointer`, `--programs`; besides `--mute`. `--help` has them all.
 
 Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the views), and these of the game itself:
 

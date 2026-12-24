@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use rsz_core::glam::DVec3;
+use rsz_core::glam::{DVec3, Vec2};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::text::Message;
 use rsz_render::capture::Offscreen;
@@ -13,7 +13,7 @@ use rsz_render::{Gpu, GpuOptions};
 
 use crate::camera::Bookmark;
 use crate::game::{Event, Game, Progress};
-use crate::shell::args::{Args, ScreenArg};
+use crate::shell::args::{Args, ScreenArg, Size};
 use crate::shell::start;
 use crate::text::{plain, say};
 
@@ -60,6 +60,14 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     }
     let begun = Instant::now();
     let mut game = Game::new(&gpu, setup, start::begin(&args.game, folders)?)?;
+    if args.programs
+        && let Some(folders) = folders
+    {
+        game.let_programs_in(folders.settings.clone());
+    }
+    if let Some(Size(x, y)) = args.pointer {
+        game.event(Event::Pointer(Vec2::new(x as f32, y as f32)));
+    }
     let target = Offscreen::new(&gpu, args.size.0, args.size.1);
     let shows = args.interface || args.screen.is_some();
     while game.progress() == Some(Progress::Loading) {

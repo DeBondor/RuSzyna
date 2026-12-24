@@ -66,6 +66,11 @@ impl Game {
         self.devices.connect(ports, &mut self.input);
     }
 
+    /// Opens the door for other programs where nothing else of the player's settings is kept. The word is in `dir`.
+    pub fn let_programs_in(&mut self, dir: rsz_vfs::UserDir) {
+        self.devices = Devices::new(self.input.config(), Some(dir));
+    }
+
     /// The devices, for measuring and for tests.
     pub fn devices(&self) -> &Devices {
         &self.devices
