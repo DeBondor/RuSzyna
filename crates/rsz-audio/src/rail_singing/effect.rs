@@ -358,6 +358,12 @@ impl RailSinging {
         self.voices[0].sources.is_some()
     }
 
+    /// How loud the rails sing now, 0 when they are silent.
+    pub fn loudness(&self) -> f64 {
+        let parts = self.voices.iter().flat_map(|voice| voice.played);
+        parts.fold(0.0, f64::max)
+    }
+
     /// Follows the trains and the listener; to be called every frame before [`Audio::update`].
     pub fn update(&mut self, audio: &mut Audio, rails: &dyn Rails, dt: f64) {
         self.since_scan += dt.max(0.0);
@@ -725,7 +731,7 @@ mod tests {
         assert!((singing.voices[0].target[0] / found[0].ahead[0] - 1.3).abs() < 1e-9);
         // no news leaves the targets as they are, an empty look ends them
         singing.follow(&mut audio, None, &nearest, 0.02);
-        assert!(singing.voices[0].target[0] > 0.0);
+        assert!(singing.voices[0].target[0] > 0.0 && singing.loudness() > 0.0);
         singing.follow(&mut audio, Some(Vec::new()), &nearest, 0.02);
         assert_eq!(singing.voices[0].target, Heard::default());
     }

@@ -199,6 +199,13 @@ impl WorldSound for RunningSound {
             source,
             level: [1.0; 2],
         }));
+        let rails = self.singing.as_ref().map_or(0.0, RailSinging::loudness);
+        if rails > 0.0 {
+            all.push(Heard {
+                source: "rails".to_owned(),
+                level: [rails as f32, 1.0],
+            });
+        }
         all
     }
 }

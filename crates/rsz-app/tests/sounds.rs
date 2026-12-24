@@ -501,6 +501,58 @@ fn walls_and_open_doors_count() {
 }
 
 #[test]
+fn the_rails_sing_before_a_train_and_the_bell_rings_at_the_crossing() {
+    let world = own_world().expect("our own world");
+    let mut played = Played::over(
+        &world,
+        None,
+        ("testowo_jazda.scn", Some((10, 2))),
+        Some("TWP2-011"),
+    );
+    played.step = 0.05;
+    // beside the level crossing, a kilometre ahead of the train
+    let place = rsz_core::glam::DVec3::new(-236.0, 7.0, 1091.0);
+    played.camera.go_to(rsz_app::camera::Bookmark {
+        position: place,
+        yaw: 0.0,
+        pitch: 0.0,
+    });
+    let engine = played.vehicle(ENGINE);
+    let mut story = Vec::new();
+    let mut sang_at = None;
+    for second in 0..400 {
+        played.go(1.0);
+        let scene = played.scene();
+        let away = scene
+            .vehicle(engine)
+            .expect("it")
+            .motion
+            .pose
+            .position
+            .distance(place);
+        let rails = played
+            .seen
+            .get("rails")
+            .filter(|seen| seen.plays)
+            .map(|seen| seen.gain[1]);
+        if second % 5 == 0 {
+            story.push((second, away.round(), rails));
+        }
+        if rails.is_some() && sang_at.is_none() {
+            sang_at = Some(away);
+        }
+        if away < 40.0 {
+            break;
+        }
+    }
+    println!("{story:?}");
+    let sang_at = sang_at.unwrap_or_else(|| panic!("the rails are silent: {story:?}"));
+    assert!((60.0..1500.0).contains(&sang_at), "{sang_at} m");
+    // it rang while the barriers went down
+    assert_eq!(played.of_scenery("testowo/dzwonek_przejazdu"), Some(false));
+}
+
+#[test]
 fn the_receiver_plays_what_the_list_of_the_player_has() {
     let folder = tempfile::tempdir().expect("a folder");
     let world = own_world().expect("our own world");
