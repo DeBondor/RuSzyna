@@ -24,7 +24,7 @@ sounds:
     2.85 testowo/stukot
     5.75 testowo/stukot
   end
-  tractionmotor: testowo/silnik 150 1 0 0.0004 0.2
+  tractionmotor: testowo/silnik 150 1 0 0.024 0.2
   ventilator: testowo/wentylator 100 1 0 1 0
   brake: testowo/hamulec 100 1 0
   unbrake: testowo/luzowanie 60
@@ -40,6 +40,12 @@ sounds:
   outernoise: testowo/szum_jazdy 1 0 0.5 0.6
 endsounds
 internaldata:
+  buzzer: testowo/brzeczyk
+  switch: testowo/przelacznik
+  ctrl: testowo/przelacznik
+  relay: testowo/stycznik
+  airsound: testowo/luzowanie 1 0
+  airsound2: testowo/luzowanie 1 0
 
 cab1definition:
   cablight: 60 56 48 150 140 120 80 74 62
@@ -97,6 +103,7 @@ cab1definition:
   i-door_left: lampka_drzwi_l
   i-door_right: lampka_drzwi_p
   clock: analog
+  luascreen: { ekran.lua target: ekran }
 
 cab2definition:
   cablight: 60 56 48 150 140 120 80 74 62
@@ -154,3 +161,4 @@ cab2definition:
   i-door_left: lampka_drzwi_l
   i-door_right: lampka_drzwi_p
   clock: analog
+  luascreen: { ekran.lua target: ekran }

@@ -3,13 +3,19 @@
 
 use super::dials::{self, FACES, SWEEP};
 use super::loco::{DOOR, FLOOR, PARTITION, WIDE, WINDOW};
+use crate::image::{Image, solid};
 use crate::math::{V3, cos, num, rad, sin, v};
-use crate::mesh::{Model, Part, Pivot, Wall};
+use crate::mesh::{Model, Paint, Part, Pivot, Wall};
 use crate::palette::{cell, paint};
 use std::fmt::Write;
 
 /// The texture of the cab.
 pub const TEXTURE: &str = "kabina";
+/// That of the screen while no script draws on it: dark.
+pub const SCREEN_TEXTURE: &str = "ekran";
+/// The submodel of the screen, and the script which draws on it.
+pub const SCREEN: &str = "ekran";
+pub const SCRIPT: (&str, &str) = ("ekran.lua", include_str!("ekran.lua"));
 /// The inner side of the walls, the ceiling, and the way from the cab into the machine room.
 const INNER: f64 = WIDE - 0.08;
 const CEILING: f64 = 3.38;
@@ -460,7 +466,7 @@ fn devices() -> Kit {
     kit.dial("brakepress:", "wsk_cylinder", "cylinder", 0.48, 0.085, 0.1);
     kit.dial("pipepress:", "wsk_przewod", "pipe", 0.28, 0.085, 0.1);
     kit.dial("compressor:", "wsk_zbiornik", "tank", 0.08, 0.085, 0.1);
-    kit.dial("lvoltage:", "wsk_bateria", "battery", -0.12, 0.085, 1.0);
+    kit.dial("lvoltage:", "wsk_bateria", "battery", -0.55, 0.085, 1.0);
     let top = DESK.1;
     let black = paint(cell::BLACK);
     let at = |x: f64, y: f64| v(x, y, top);
@@ -589,6 +595,34 @@ fn devices() -> Kit {
     kit
 }
 
+/// The screen left of the gauges, in a frame which stands out of the panel.
+fn screen() -> [Part; 2] {
+    let (up, into) = panel_axes();
+    // as wide and as high as the picture of the script, 3 to 2
+    let (side, u) = (v(0.165, 0.0, 0.0), up * 0.11);
+    let c = on_panel(-0.24, 0.165);
+    let around = |by: f64, out: f64| {
+        let (side, u, c) = (side * by, u * by, c - into * out);
+        [c - side - u, c + side - u, c + side + u, c - side + u]
+    };
+    let mut frame = own("ramka_ekranu");
+    let (back, front) = (around(1.08, 0.0), around(1.08, 0.012));
+    let dark = paint(cell::BLACK);
+    frame.quad(front, dark);
+    for (one, next) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
+        frame.quad([back[one], back[next], front[next], front[one]], dark);
+    }
+    let mut face = Part::new(SCREEN, SCREEN_TEXTURE);
+    face.screen = true;
+    face.quad(around(1.0, 0.014), Paint::Piece([0.0, 0.0, 1.0, 1.0]));
+    [frame, face]
+}
+
+/// The picture of the screen while nothing is on it.
+pub fn dark_screen() -> Image {
+    Image::new(16, 16, solid([6, 8, 10]))
+}
+
 /// The model of a cab: the front one is 1.
 pub fn cab(number: usize) -> Model {
     let mut parts = room("kabina");
@@ -597,7 +631,7 @@ pub fn cab(number: usize) -> Model {
     parts.push(kit.fixed);
     // the clock on the panel
     let (up, into) = panel_axes();
-    let c = on_panel(-0.35, 0.165);
+    let c = on_panel(-0.76, 0.165);
     let r = 0.085;
     let (side, u) = (v(r, 0.0, 0.0), up * r);
     let mut face = own("zegar");
@@ -625,6 +659,7 @@ pub fn cab(number: usize) -> Model {
         );
         parts.push(hand);
     }
+    parts.extend(screen());
     let sign = if number == 2 { -1.0 } else { 1.0 };
     if number == 2 {
         for p in &mut parts {
@@ -650,7 +685,12 @@ pub fn gauges() -> String {
             Moves::Lamp => writeln!(out, "  {} {}", d.word, d.name),
         };
     }
-    out + "  clock: analog\n"
+    let _ = writeln!(
+        out,
+        "  clock: analog\n  luascreen: {{ {} target: {SCREEN} }}",
+        SCRIPT.0
+    );
+    out
 }
 
 #[cfg(test)]
@@ -670,6 +710,30 @@ mod tests {
                     let found: Vec<_> = model.parts.iter().filter(|p| p.name == name).collect();
                     assert_eq!(found.len(), 1, "{name}");
                     assert_eq!(found[0].animated, !matches!(d.moves, Moves::Lamp), "{name}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_screen_faces_the_driver_and_shows_its_picture_upright() {
+        for number in [1, 2] {
+            let model = cab(number);
+            let face = model.parts.iter().find(|p| p.name == SCREEN).unwrap();
+            assert_eq!(face.triangles.len(), 2);
+            let eyes = if number == 1 {
+                EYES_SITTING
+            } else {
+                v(-EYES_SITTING.x, -EYES_SITTING.y, EYES_SITTING.z)
+            };
+            for t in &face.triangles {
+                let [a, b, c] = t.corners.each_ref().map(|corner| corner.at);
+                assert!((b - a).cross(c - a).dot(eyes - a) > 0.0, "seen from the seat");
+                for corner in &t.corners {
+                    // the upper edge of the picture is the upper edge of the screen, its left one is on the left of the driver
+                    let to_right = (corner.at.x - face.triangles[0].corners[0].at.x) * eyes.x;
+                    assert_eq!(corner.uv[0] > 0.5, to_right > 0.01, "{:?}", corner.uv);
+                    assert_eq!(corner.uv[1] > 0.5, corner.at.z > a.z + 0.01, "{:?}", corner.uv);
                 }
             }
         }

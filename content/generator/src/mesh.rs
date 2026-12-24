@@ -107,6 +107,8 @@ pub struct Part {
     pub glass: bool,
     /// Glows by itself.
     pub shines: bool,
+    /// A screen a script draws on: it glows whatever the light is, and shows its picture from 0 to 1.
+    pub screen: bool,
     /// Not drawn from further than this; 0 is no limit.
     pub range: f64,
     pub triangles: Vec<Tri>,
@@ -124,6 +126,7 @@ impl Part {
             texture: texture.into(),
             glass: false,
             shines: false,
+            screen: false,
             range: 0.0,
             triangles: Vec::new(),
         }
@@ -536,7 +539,11 @@ impl Model {
                     out,
                     "ambient: 255 255 255\ndiffuse: 255 255 255\nspecular: {}\nselfillum: {}\nwire: false\nwiresize: 1\nopacity: {}\nmap: {}\n",
                     if part.glass { "120 120 120" } else { "20 20 20" },
-                    part.shines,
+                    if part.screen {
+                        "2".to_owned()
+                    } else {
+                        part.shines.to_string()
+                    },
                     if part.glass { 0 } else { 100 },
                     part.texture,
                 );
