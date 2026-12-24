@@ -223,3 +223,81 @@ fn commands_reach_such_a_train() {
     scene.run(1.0);
     assert!(!is_kinematic(&scene, train[0]));
 }
+
+#[test]
+fn whichever_of_the_players_is_near_it_counts() {
+    let (mut scene, train) = far_train();
+    // the same in a session: one machine moves the train, and knows where all of them are
+    let settings = Settings {
+        networked: true,
+        ..*scene.world.settings()
+    };
+    scene.world.set_settings(settings);
+    let near = scene.place(train[0]) + at(0.0, 600.0);
+    let far = [at(0.0, 50_000.0), at(3000.0, 60_000.0), at(0.0, 70_000.0)];
+    scene.observers = far.to_vec();
+    scene.run(1.0);
+    assert!(is_kinematic(&scene, train[0]));
+    for place in 0..far.len() {
+        scene.observers = far.to_vec();
+        scene.observers[place] = near;
+        scene.run(0.4);
+        assert!(!is_kinematic(&scene, train[0]), "the player {place} sees it");
+        // everybody away again, well out of the radius
+        scene.observers = far.to_vec();
+        scene.run(1.0);
+        assert!(is_kinematic(&scene, train[0]));
+    }
+    // nobody at all, as on a server before the first one comes
+    scene.observers.clear();
+    scene.run(0.4);
+    assert!(is_kinematic(&scene, train[0]));
+}
+
+#[test]
+fn a_train_shown_from_another_machine_isn_t_decided_for() {
+    let (mut scene, train) = far_train();
+    for id in &train {
+        scene.world.set_replica(*id, true);
+    }
+    scene.run(1.0);
+    assert!(!train.iter().any(|id| is_kinematic(&scene, *id)));
+}
+
+#[test]
+fn it_goes_over_to_its_forces_and_back_without_a_jump() {
+    let (mut scene, train) = far_train();
+    scene.run(1.0);
+    let frame = 0.02;
+    let mut last: Vec<f64> = train.iter().map(|id| scene.place(*id).z).collect();
+    let mut speed = scene.state(train[0]).body.velocity;
+    let mut waited = 0.0;
+    let mut changes = 0;
+    for number in 0..600 {
+        // somebody comes, stays for four seconds and goes, three times
+        let is_near = number % 200 < 100;
+        let place = scene.place(train[0]);
+        scene.observers = vec![place + at(0.0, if is_near { 300.0 } else { 9000.0 })];
+        let was = is_kinematic(&scene, train[0]);
+        scene.frame();
+        let is = is_kinematic(&scene, train[0]);
+        changes += usize::from(was != is);
+        let now: Vec<f64> = train.iter().map(|id| scene.place(*id).z).collect();
+        waited += frame;
+        let gone = now[0] - last[0];
+        if gone > 0.0 {
+            // without its forces it goes the way of ten frames in one of them, but no farther than its speed says
+            let expected = speed * waited;
+            assert!((gone - expected).abs() < 0.03 * expected.max(0.3), "{number}: {gone} for {expected}");
+            waited = 0.0;
+        }
+        let gaps = |places: &[f64]| places.windows(2).map(|two| two[0] - two[1]).collect::<Vec<_>>();
+        for (before, after) in gaps(&last).into_iter().zip(gaps(&now)) {
+            assert!((before - after).abs() < 0.02, "{number}: the couplers jump from {before} to {after}");
+        }
+        let after = scene.state(train[0]).body.velocity;
+        assert!((after - speed).abs() < 0.3, "{number}: {speed} to {after}");
+        (last, speed) = (now, after);
+    }
+    assert!(changes >= 5, "{changes}");
+}

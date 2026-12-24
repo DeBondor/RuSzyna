@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/vehicletable.cpp (updateKinematicConsists and the functions it uses), vehicle/dynamic/update.cpp (EndKinematic), vehicle/dynamic/lod.h
-//! The trains far from everybody (`physics.lod`): they go at the speed their driver wants, without the forces, the brakes and the
+//! The trains far from every player, wherever the one who looks at the picture is (`physics.lod`): they go at the speed their driver wants, without the forces, the brakes and the
 //! circuits of their vehicles. Their drivers go on as ever, and so do the commands, the doors and the stops.
 //!
 //! A train goes so once it runs with its brakes released, or has stood for a while, and with nothing near its ends; and by its
@@ -240,8 +240,8 @@ impl VehicleWorld {
     /// Decides which trains go without their forces in a frame so long \[s\], and gives those their speed
     /// (`updateKinematicConsists`).
     pub(super) fn update_kinematic_trains(&mut self, time: f64, observers: &[DVec3], network: &Network) {
-        let settings = &self.settings;
-        let enabled = settings.kinematic_radius > 0.0 && !settings.networked && time > 0.0;
+        // a train is moved by one machine, which knows where all players are: it decides for everybody
+        let enabled = self.settings.kinematic_radius > 0.0 && time > 0.0;
         if !enabled && !self.vehicles().any(|vehicle| vehicle.state.kinematics.active) {
             return;
         }
@@ -277,7 +277,7 @@ impl VehicleWorld {
     /// Whether the train of a driver is to be decided for in this step (`queueKinematicTick`).
     fn is_due(&mut self, id: VehicleId, enabled: bool, time: f64) -> bool {
         let (ticks, next_phase) = (self.ticks, self.next_phase);
-        let Some(vehicle) = self.vehicle_mut(id) else {
+        let Some(vehicle) = self.vehicle_mut(id).filter(|vehicle| !vehicle.is_replica()) else {
             return false;
         };
         let leads = plan_of(vehicle).is_some();
