@@ -401,6 +401,11 @@ impl FmRadio {
             .map_or((FM_BAND.0 + FM_BAND.1) / 2.0, |station| station.frequency)
     }
 
+    /// Whether its loudspeaker is among the sources of the sound, with a station or only with noise.
+    pub fn is_playing(&self) -> bool {
+        self.playing.is_some()
+    }
+
     /// The station being received, and how its stream is doing.
     pub fn station(&self) -> Option<(&Station, StreamState)> {
         let (station, stream) = self.receiver.stream.as_ref()?;

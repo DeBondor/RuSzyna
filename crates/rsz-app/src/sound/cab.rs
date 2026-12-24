@@ -212,6 +212,10 @@ impl CabSounds {
     pub fn playing(&self, audio: &Audio) -> Vec<(String, [f32; 2])> {
         let radio = self.desk.iter().filter(|desk| desk.speaks);
         let radio = radio.map(|desk| ("radio".to_owned(), [desk.state.volume, 1.0]));
+        let receiver = self.desk.iter().filter_map(|desk| desk.receiver.as_ref());
+        let receiver = receiver
+            .filter(|receiver| receiver.is_playing())
+            .map(|_| ("receiver".to_owned(), [1.0; 2]));
         let voices = self.desk.iter().flat_map(|desk| &desk.voices);
         voices
             .filter(|(_, voice)| audio.is_playing(voice.id))
@@ -223,6 +227,7 @@ impl CabSounds {
                 (name, voice.level)
             })
             .chain(radio)
+            .chain(receiver)
             .collect()
     }
 }

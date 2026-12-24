@@ -582,16 +582,17 @@ fn the_receiver_plays_what_the_list_of_the_player_has() {
     };
     let first = receiver(&played);
     assert!((first.frequency - 94.2).abs() < 0.01 && !first.is_on, "{first:?}");
-    let before = played.sound.audio.counts().0;
+    let loudspeaker = |played: &Played| played.seen.get("cab receiver").map(|seen| seen.plays);
+    assert_eq!(loudspeaker(&played), None);
     played.press(Command::FmRadioToggle, 0.1);
     assert!(receiver(&played).is_on);
     played.go(0.5);
-    assert_eq!(played.sound.audio.counts().0, before + 1, "its loudspeaker");
+    assert_eq!(loudspeaker(&played), Some(true));
     played.press(Command::FmRadioTuneIncrease, 1.0);
     assert!(receiver(&played).frequency > 94.3);
     played.press(Command::FmRadioToggle, 0.1);
     played.go(0.2);
-    assert_eq!(played.sound.audio.counts().0, before);
+    assert_eq!(loudspeaker(&played), Some(false));
 }
 
 #[test]
