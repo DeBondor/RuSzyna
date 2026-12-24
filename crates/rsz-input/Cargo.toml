@@ -9,6 +9,11 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+default = ["devices"]
+# gamepads (gilrs), serial control desks (serialport) and PoKeys55 cards (hidapi)
+devices = ["dep:gilrs", "dep:serialport", "dep:hidapi"]
+
 [dependencies]
 rsz-core.workspace = true
 serde.workspace = true
@@ -16,8 +21,10 @@ toml.workspace = true
 # changing a settings file without losing the comments in it
 toml_edit = "0.25.22"
 thiserror.workspace = true
-gilrs.workspace = true
-serialport.workspace = true
+gilrs = { workspace = true, optional = true }
+serialport = { workspace = true, optional = true }
+# the ways of the systems themselves, without a library in C
+hidapi = { version = "2.6.3", optional = true, default-features = false, features = ["windows-native", "linux-native-basic-udev"] }
 
 [dev-dependencies]
 proptest.workspace = true

@@ -690,7 +690,8 @@ pub(super) fn vehicle_of(action: &Action) -> Option<VehicleId> {
         | Action::Order { vehicle, .. }
         | Action::Remove(vehicle)
         | Action::Move { vehicle, .. }
-        | Action::Repair(vehicle) => Some(*vehicle),
+        | Action::Repair(vehicle)
+        | Action::Faults { vehicle, .. } => Some(*vehicle),
         _ => None,
     }
 }

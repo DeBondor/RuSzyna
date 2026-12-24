@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The page of the devices, and the question about the keyboard at the first start.
+
+use rsz_input::{InputConfig, KeyLayout, Language as Own};
+use rsz_launcher_core::text::Language;
+
+use crate::devices::page;
+use crate::screens::{Ask, board, settings::row};
+use crate::text::say_with;
+use crate::ui::canvas::{Align, colour};
+use crate::ui::font::Weight;
+use crate::ui::widgets::Look;
+use crate::ui::{Id, ROW, SMALL, TEXT, Ui, palette};
+
+/// What the page shows beside the settings.
+#[derive(Clone, Debug, Default)]
+pub struct State {
+    /// The serial ports there are.
+    pub ports: Vec<String>,
+    /// The gamepads and joysticks connected.
+    pub pads: Vec<String>,
+    /// The desk answers.
+    pub desk: bool,
+    /// The PoKeys55 card answers.
+    pub card: bool,
+    /// The head is being tracked.
+    pub head: bool,
+    /// The file with the word for other programs, while the door is open.
+    pub word_file: Option<String>,
+    /// The group of settings in front.
+    pub group: usize,
+}
+
+/// The page.
+pub fn show(ui: &mut Ui, state: &mut State, config: &InputConfig) -> Option<Ask> {
+    ui.dim(0.35);
+    let title = ui.tr("devices.title");
+    let (mut room, leaves) = board(ui, 940.0, 660.0, &title);
+    let groups = page::groups(config, &state.ports);
+    let mut asked = None;
+
+    let mut side = room.cut_left(ui.px(210.0));
+    room.cut_left(ui.px(18.0));
+    for (number, (name, _)) in groups.iter().enumerate() {
+        let rect = side.cut_top(ui.px(ROW));
+        side.cut_top(ui.px(6.0));
+        let look = if number == state.group {
+            Look::Chosen
+        } else {
+            Look::Plain
+        };
+        let text = ui.tr(name);
+        if ui.button(Id::of(name), rect, &text, look) {
+            state.group = number;
+            ui.scroll_to_top(Id::of("devices"));
+        }
+    }
+
+    let Some((name, settings)) = groups.get(state.group).or(groups.first()) else {
+        return leaves.then_some(Ask::Back);
+    };
+    let (name, address) = (*name, config.motion.address.clone());
+    let state = &*state;
+    ui.scroll(Id::of("devices"), room, |ui, room| {
+        for setting in settings {
+            row(ui, room, setting, "", &mut asked);
+            if setting.id == "devices.motion.enabled" {
+                let mut address = address.clone();
+                let hint = ui.tr("devices.motion_address");
+                let rect = room.cut_top(ui.px(ROW));
+                room.cut_top(ui.px(14.0));
+                if ui.text_field(Id::of("devices.motion.address"), rect, &hint, &mut address, 253) {
+                    asked = Some(Ask::Set("devices.motion.address".into(), address.into()));
+                }
+            }
+        }
+        for line in lines(ui, name, state) {
+            ui.paragraph(room, &line, SMALL, palette::INK);
+            room.cut_top(ui.px(6.0));
+        }
+    });
+    asked.or(leaves.then_some(Ask::Back))
+}
+
+/// What there is to say of a group: what is connected, and where the word is.
+fn lines(ui: &Ui, group: &str, state: &State) -> Vec<String> {
+    let there = |ui: &Ui, there: bool, yes: &str, no: &str| ui.tr(if there { yes } else { no });
+    match group {
+        "devices.desk" => {
+            let mut lines = vec![
+                there(ui, state.desk, "devices.desk_answers", "devices.desk_silent"),
+                there(ui, state.card, "devices.card_answers", "devices.card_silent"),
+            ];
+            if state.pads.is_empty() {
+                lines.push(ui.tr("devices.no_pads"));
+            } else {
+                let pads = say_with("devices.pads", &[("names", &state.pads.join(", "))]);
+                lines.push(ui.say(&pads).to_owned());
+            }
+            lines
+        }
+        "devices.head" => vec![there(ui, state.head, "devices.head_there", "devices.head_silent")],
+        "devices.programs" => {
+            let file = state.word_file.as_deref();
+            let word = file.map(|file| say_with("devices.word", &[("file", file)]));
+            word.map(|word| ui.say(&word).to_owned()).into_iter().collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Which keys to begin with, asked once.
+pub fn layout(ui: &mut Ui) -> Option<Ask> {
+    ui.dim(0.5);
+    let whole = ui.canvas.whole();
+    let rect = whole.middle(
+        ui.px(860.0).min(whole.width() - ui.px(24.0)),
+        ui.px(560.0).min(whole.height() - ui.px(24.0)),
+    );
+    let mut room = ui.panel(rect);
+    let title = ui.tr("layout.title");
+    ui.title(&mut room, &title);
+    let text = ui.tr("layout.text");
+    ui.paragraph(&mut room, &text, TEXT, palette::FAINT);
+    room.cut_top(ui.px(12.0));
+    let own = match ui.language() {
+        Language::Polish => Own::Polish,
+        Language::English => Own::English,
+    };
+    let gap = ui.px(16.0);
+    let count = KeyLayout::ALL.len() as f32;
+    let width = (room.width() - gap * (count - 1.0)) / count;
+    let mut asked = None;
+    for layout in KeyLayout::ALL {
+        let mut card = room.cut_left(width);
+        room.cut_left(gap);
+        let foot = card.cut_bottom(ui.px(ROW));
+        card.cut_bottom(ui.px(10.0));
+        let key = if layout.needs_number_pad() {
+            "layout.with_pad"
+        } else {
+            "layout.without_pad"
+        };
+        let text = ui.tr(key);
+        if ui.button(Id::of(("layout", layout.name())), foot, &text, Look::Main) {
+            asked = Some(Ask::Layout(layout));
+        }
+        ui.paragraph(&mut card, layout.text(own).description, SMALL, palette::INK);
+        card.cut_top(ui.px(8.0));
+        let size = ui.px(SMALL);
+        for (action, keys) in layout.main_keys(own).into_iter().skip(6) {
+            if card.height() < size * 1.5 {
+                break;
+            }
+            let mut line = card.cut_top(size * 1.5);
+            let cap = line.cut_right(ui.px(96.0));
+            for (rect, text, code, weight, align) in [
+                (
+                    line,
+                    action.text(own).name,
+                    palette::FAINT,
+                    Weight::Regular,
+                    Align::Left,
+                ),
+                (cap, keys.as_str(), palette::ACCENT, Weight::Bold, Align::Right),
+            ] {
+                ui.canvas
+                    .text_in(rect, size, weight, colour(code, 1.0), align, text);
+            }
+        }
+    }
+    if !ui.has_focus() {
+        ui.focus(Id::of(("layout", KeyLayout::default().name())));
+    }
+    asked
+}

@@ -20,6 +20,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
+use crate::devices::Ports;
 use crate::game::{Event, Game, Progress};
 use crate::pace::{FramePacer, frame_time};
 use crate::shell::args::Args;
@@ -112,7 +113,9 @@ struct Shell<'a> {
 
 /// Opens the window and plays until it is closed.
 pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result<(), Message> {
-    let events = EventLoop::new().map_err(|error| plain(error.to_string()))?;
+    let mut events = EventLoop::builder();
+    crate::devices::language::guard(&mut events);
+    let events = events.build().map_err(|error| plain(error.to_string()))?;
     let now = Instant::now();
     let mut shell = Shell {
         args,
@@ -186,6 +189,12 @@ impl Shell<'_> {
                 pads.inspect_err(|error| tracing::warn!("gamepads can't be used: {error}"))
                     .ok()
             });
+        if self.args.quit_after.is_none() {
+            game.connect(Ports::of_this_computer());
+            if start::is_first(self.folders) {
+                game.offer_layout();
+            }
+        }
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
         self.last = Instant::now();
         Ok(())

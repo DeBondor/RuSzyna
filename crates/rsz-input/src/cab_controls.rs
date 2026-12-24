@@ -117,6 +117,9 @@ static CONTROLS: &[Entry] = &[
     ("converter_sw", Some(C::ConverterToggle), None),
     ("converterlocal_sw", Some(C::ConverterToggleLocal), None),
     ("converteroff_sw", Some(C::ConverterToggle), None),
+    // the table of the original leaves these two out
+    ("ignitionkey", Some(C::LineBreakerToggle), None),
+    ("autosandallow_sw", Some(C::AutoSandboxToggle), None),
     ("main_sw", Some(C::LineBreakerToggle), None),
     ("mainb_sw", Some(C::LineBreakerToggleB), None),
     ("mainc_sw", Some(C::LineBreakerToggleC), None),
@@ -292,7 +295,8 @@ mod tests {
 
     #[test]
     fn controls_give_the_commands_of_the_cpp() {
-        assert_eq!(CONTROLS.len(), 261);
+        // two of them are our own
+        assert_eq!(CONTROLS.len(), 263);
         assert_eq!(
             cab_control("mainctrl:"),
             Some([Some(C::MasterControllerSet), None])

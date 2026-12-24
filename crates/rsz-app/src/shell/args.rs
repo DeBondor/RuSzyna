@@ -140,6 +140,8 @@ pub enum ScreenArg {
     Credits,
     Weather,
     Quit,
+    Devices,
+    Layout,
     /// That of the loading, before it is over.
     Loading,
 }
@@ -154,6 +156,8 @@ impl ScreenArg {
             ScreenArg::Credits => Menu::Credits,
             ScreenArg::Weather => Menu::Weather,
             ScreenArg::Quit => Menu::Quit,
+            ScreenArg::Devices => Menu::Devices,
+            ScreenArg::Layout => Menu::Layout,
             ScreenArg::Loading => return None,
         })
     }

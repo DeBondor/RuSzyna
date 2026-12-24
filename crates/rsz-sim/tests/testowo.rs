@@ -224,6 +224,50 @@ fn a_run_with_somebody_in_the_cab_goes_on_to_the_bit() {
 }
 
 #[test]
+fn a_lever_in_percent_and_faults_of_an_instructor_reach_the_train() {
+    use rsz_physics::types::Faults;
+
+    let mut simulation = begun(DRIVE);
+    walker(&mut simulation);
+    let me = PlayerId(0);
+    assert_eq!(simulation.act(me, &Action::Power(0.5)), Err(Refusal::NoCab));
+    let engine = drive(&mut simulation);
+    simulation.act(me, &Action::Power(0.6)).expect("they sit there");
+    let state = |simulation: &Simulation, id| {
+        let fleet = simulation.vehicles().fleet();
+        fleet.vehicle(id).expect("it is there").state.clone()
+    };
+    assert_eq!(state(&simulation, engine).controllers.integrated.analog, 0.6);
+    let faults = Faults::CONVERTER;
+    let order = Action::Faults {
+        vehicle: engine,
+        faults,
+    };
+    simulation.act(me, &order).expect("alone one may do everything");
+    let coach = simulation.view().vehicle(engine).expect("it").coupled(End::Rear);
+    let coach = coach.or_else(|| simulation.view().vehicle(engine)?.coupled(End::Front));
+    for id in [engine, coach.expect("a coach").0] {
+        assert_eq!(state(&simulation, id).body.faults, faults);
+    }
+}
+
+#[test]
+fn the_events_which_ran_are_told() {
+    let mut simulation = begun(DRIVE);
+    let mut ran = 0;
+    for _ in 0..200 {
+        run(&mut simulation, 1.0);
+        for happening in simulation.take_happenings() {
+            if let Happening::Launched { event, .. } = happening {
+                assert!(simulation.content().program.event_name(event).is_some());
+                ran += 1;
+            }
+        }
+    }
+    assert!(ran > 0);
+}
+
+#[test]
 fn a_spoilt_state_brings_nothing_down() {
     let mut simulation = begun(DRIVE);
     run(&mut simulation, 1.0);

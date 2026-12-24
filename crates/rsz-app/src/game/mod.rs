@@ -12,8 +12,7 @@ use std::time::Instant;
 
 use rsz_core::glam::Vec2;
 use rsz_input::{
-    Action, Command, Context, HeadTracking, Input, InputConfig, Key, MotionPlatform, MotionSettings,
-    MotionState, PadState, Phase, Tick,
+    Action, Command, Context, HeadTracking, Input, InputConfig, Key, PadState, Phase, PlayerAction, Tick,
 };
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::Settings;
@@ -22,6 +21,7 @@ use rsz_render::{Gpu, Renderer, Target};
 use rsz_vfs::UserDir;
 
 use crate::content::{LoadFailure, Stage, Wish};
+use crate::devices::{self, Devices};
 use crate::live::LiveWeather;
 use crate::loader::{Files, Loader, Preview};
 use crate::play::{Play, Told};
@@ -139,9 +139,10 @@ pub struct Game {
     settings: Settings,
     input: Input,
     head: HeadTracking,
-    platform: Option<MotionPlatform>,
-    /// The frame the player was in when the platform was moved last.
-    shaken: Option<rsz_core::Frame>,
+    devices: Devices,
+    devices_state: devices::screen::State,
+    /// Another program stopped the time.
+    halted: bool,
     state: State,
     live: LiveWeather,
     menus: Vec<Menu>,
@@ -181,8 +182,9 @@ impl Game {
             ui: Ui::default(),
             sound: setup.sound.then(|| Sound::new(None)),
             head: HeadTracking::new(setup.keys.head.clone()),
-            platform: platform(&setup.keys.motion),
-            shaken: None,
+            devices: Devices::new(&setup.keys, setup.settings_dir.clone()),
+            devices_state: devices::screen::State::default(),
+            halted: false,
             input: Input::new(setup.keys.clone()),
             live: LiveWeather::new(None),
             setup,
@@ -294,6 +296,7 @@ impl Game {
         match menu {
             Menu::Keys => self.keys_state = Some(keys::State::new(self.input.config().clone())),
             Menu::Settings => self.settings_state = settings::State::default(),
+            Menu::Devices => self.look_for_ports(),
             _ => {}
         }
         self.menus.push(menu);
@@ -302,7 +305,7 @@ impl Game {
     fn close_menu(&mut self) {
         self.menus.pop();
         if self.menus.is_empty() {
-            self.input.set_suspended(false);
+            self.resume();
         }
     }
 
@@ -387,7 +390,7 @@ impl Game {
                 if in_menu {
                     self.pending.wheel += notches;
                 } else {
-                    self.input.scroll(f64::from(notches));
+                    self.scroll(notches);
                 }
             }
             Event::Focus(focused) => {
@@ -487,12 +490,20 @@ impl Game {
             };
             self.input.picked(request, control.as_deref(), &cab.controls);
         }
-        let events = self.input.poll(tick, pads, &cab.controls, cab.desk.as_ref());
-        self.shake(tick, cab.motion.as_ref());
+        let mut desk = cab.desk.clone();
+        if let (Some(desk), State::Playing(play)) = (&mut desk, &self.state) {
+            desk.paused = play.scene().pace.paused;
+        }
+        let events = self.input.poll(tick, pads, &cab.controls, desk.as_ref());
+        self.serve_devices(&cab, desk.as_ref(), seconds, pads);
         let mut opens = false;
         for event in events {
             if event.action == Action::Command(Command::PauseToggle) {
                 opens |= event.phase == Phase::Press;
+                continue;
+            }
+            if event.action == Action::Player(PlayerAction::RecenterHead) {
+                self.recenter_head(event.phase);
                 continue;
             }
             if let State::Playing(play) = &mut self.state {
@@ -501,31 +512,14 @@ impl Game {
         }
         let head = self.head.poll(seconds, pads);
         if let State::Playing(play) = &mut self.state {
-            play.set_head(head, self.head.settings().window);
+            let settings = self.head.settings();
+            let window = (settings.enabled && settings.window).then_some(settings.window_distance);
+            play.set_head(head, window);
+            play.set_holding(self.input.is_cursor_shown() && self.input.is_cursor_grabbed());
         }
         if opens && self.menus.is_empty() && matches!(self.state, State::Playing(_)) {
             self.open(Menu::Pause);
         }
-    }
-
-    /// Moves the seat of the player, if they have one which moves.
-    fn shake(&mut self, tick: Tick, motion: Option<&MotionState>) {
-        let Some(platform) = &mut self.platform else {
-            return;
-        };
-        let State::Playing(play) = &self.state else { return };
-        let scene = play.scene();
-        let vehicle = scene.player.map(|player| player.frame);
-        if vehicle != self.shaken {
-            self.shaken = vehicle;
-            platform.reset();
-        }
-        let dt = if scene.pace.paused {
-            0.0
-        } else {
-            tick.dt * scene.pace.speed
-        };
-        platform.update(Tick { dt, ..tick }, motion);
     }
 
     /// The loading, the world, and what they tell.
@@ -538,6 +532,7 @@ impl Game {
                 loader.watch().at(Stage::Surroundings, share);
                 if done {
                     play.begin(self.setup.threaded);
+                    play.let_in(self.devices.board());
                     tracing::info!("one can play");
                     if self.weather_state.asks_leave {
                         self.menus.push(Menu::Weather);
@@ -550,7 +545,7 @@ impl Game {
             State::Playing(mut play) => {
                 let pauses = self.menus.iter().any(|menu| *menu != Menu::Weather);
                 play.set_pace(crate::world::Pace {
-                    paused: pauses,
+                    paused: pauses || self.halted,
                     speed: self.speed,
                 });
                 if let Some(command) = self.live.poll(!pauses) {
@@ -637,21 +632,17 @@ impl Game {
         match ask {
             Ask::Resume => {
                 self.menus.clear();
-                self.input.set_suspended(false);
+                self.resume();
             }
             Ask::Open(menu) => self.open(menu),
             Ask::Back => self.close_menu(),
             Ask::Quit | Ask::StopLoading => self.quit(),
+            Ask::Set(id, value) if id.starts_with("devices.") => self.set_device(&id, &value),
             Ask::Set(id, value) => self.set(|settings| settings.set(&id, &value)),
+            Ask::Layout(layout) => self.take_layout(layout),
             Ask::ResetSettings => self.set(|settings| settings.reset(None)),
             Ask::Keys(config) => {
-                if let Some(dir) = &self.setup.settings_dir
-                    && let Err(failure) = rsz_launcher_core::settings::keys::save(dir, &config)
-                {
-                    tracing::warn!("the keys can't be saved: {failure}");
-                }
-                self.input.set_config(*config);
-                self.input.set_suspended(!self.menus.is_empty());
+                self.take_keys(*config);
             }
             Ask::Weather(command) => {
                 if let State::Playing(play) = &mut self.state {
@@ -662,15 +653,6 @@ impl Game {
             Ask::Live(allowed) => self.live.allow(allowed),
         }
     }
-}
-
-fn platform(settings: &MotionSettings) -> Option<MotionPlatform> {
-    if !settings.enabled {
-        return None;
-    }
-    MotionPlatform::start(settings.clone())
-        .inspect_err(|error| tracing::warn!("the moving platform: {error}"))
-        .ok()
 }
 
 impl Drop for Game {

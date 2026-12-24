@@ -192,6 +192,7 @@ const DRIVING_KEYS: &[(P, &[Chord])] = &[
     (P::PushToTalk, &[plain(K::V)]),
     (P::Chat, &[plain(K::Enter)]),
     (P::Map, &[plain(K::Tab)]),
+    (P::RecenterHead, &[plain(K::F9)]),
 ];
 
 /// On foot.
@@ -212,6 +213,7 @@ const WALKING_KEYS: &[(P, &[Chord])] = &[
     (P::PushToTalk, &[plain(K::V)]),
     (P::Chat, &[plain(K::Enter)]),
     (P::Map, &[plain(K::Tab)]),
+    (P::RecenterHead, &[plain(K::F9)]),
 ];
 
 /// The turns of the wheel work the master controller at the controls, with Shift quickly.

@@ -18,7 +18,7 @@ pub enum UpdateError {
 }
 
 /// The parts of the file other than the keys.
-const SECTIONS: [&str; 7] = [
+const SECTIONS: [&str; 10] = [
     "layout",
     "mouse",
     "cab_controls",
@@ -26,6 +26,9 @@ const SECTIONS: [&str; 7] = [
     "desk",
     "head_tracking",
     "motion",
+    "card",
+    "keyboard",
+    "programs",
 ];
 
 pub(super) fn update(config: &InputConfig, file: &str) -> Result<String, UpdateError> {

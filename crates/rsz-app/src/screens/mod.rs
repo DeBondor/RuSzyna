@@ -31,6 +31,10 @@ pub enum Menu {
     Weather,
     /// Whether the player means to leave.
     Quit,
+    /// Desks, head tracking, other programs.
+    Devices,
+    /// Which keys to begin with, asked at the first start.
+    Layout,
 }
 
 /// What the player asked for on a screen.
@@ -48,6 +52,8 @@ pub enum Ask {
     Set(String, Json),
     /// All settings as they were at first.
     ResetSettings,
+    /// The keys to begin with.
+    Layout(rsz_input::KeyLayout),
     /// Other keys.
     Keys(Box<InputConfig>),
     /// A change of the weather or the time.

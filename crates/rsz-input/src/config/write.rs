@@ -11,7 +11,10 @@ use crate::gamepad::{AxisBinding, ButtonBinding, PadConfig, PadMap};
 use crate::head::HeadSettings;
 use crate::key::Chord;
 use crate::layout::KeyLayout;
+use crate::lock_lamps::LockLamps;
 use crate::motion::MotionSettings;
+use crate::pokeys::CardSettings;
+use crate::programs::ProgramSettings;
 use toml::{Table, Value};
 
 pub(super) fn write(config: &InputConfig) -> String {
@@ -53,6 +56,18 @@ pub(super) fn sections(config: &InputConfig, whole: bool) -> Table {
     }
     if config.motion != MotionSettings::default() || whole {
         file.insert("motion".into(), extra::write_motion(&config.motion));
+    }
+    if config.card != CardSettings::default() || whole {
+        file.insert("card".into(), extra::write_card(&config.card));
+    }
+    if config.lock_lamps != LockLamps::default() || whole {
+        file.insert(
+            "keyboard".into(),
+            table([("lock_lamps", config.lock_lamps.name().into())]),
+        );
+    }
+    if config.programs != ProgramSettings::default() || whole {
+        file.insert("programs".into(), extra::write_programs(&config.programs));
     }
     file
 }
@@ -107,6 +122,9 @@ fn mouse(settings: &MouseSettings, whole: bool) -> Table {
     }
     if whole || settings.repeat_interval != default.repeat_interval {
         table.insert("repeat_interval".into(), settings.repeat_interval.into());
+    }
+    if whole || settings.wheel_on_controls != default.wheel_on_controls {
+        table.insert("wheel_on_controls".into(), settings.wheel_on_controls.into());
     }
     table
 }

@@ -136,6 +136,8 @@ player_actions! {
         "Runs what the author of the scenery put under key 8." "Uruchamia to, co autor scenerii przypisał do klawisza 8.";
     SceneryEvent9 "scenery_event_9" Press Game BOTH "Scenery action 9" "Akcja scenerii 9"
         "Runs what the author of the scenery put under key 9." "Uruchamia to, co autor scenerii przypisał do klawisza 9.";
+    RecenterHead "recenter_head" Press View BOTH "Set the middle for the head" "Ustaw środek dla głowy"
+        "With head tracking: takes the way your head is now for the middle." "Przy śledzeniu głowy: uznaje jej obecne położenie za środek.";
 }
 
 impl PlayerAction {

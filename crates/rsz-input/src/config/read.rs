@@ -74,6 +74,7 @@ pub(super) fn read(text: &str) -> (InputConfig, Vec<Warning>) {
                 reader.fields(value, |reader, key, value| match key {
                     "sensitivity" => reader.number(value, 0.01..=100.0, &mut mouse.sensitivity),
                     "invert_y" => reader.flag(value, &mut mouse.invert_y),
+                    "wheel_on_controls" => reader.flag(value, &mut mouse.wheel_on_controls),
                     "repeat_interval" => reader.number(value, 0.01..=10.0, &mut mouse.repeat_interval),
                     _ => false,
                 });
@@ -88,6 +89,9 @@ pub(super) fn read(text: &str) -> (InputConfig, Vec<Warning>) {
             "desk" => reader.desk(value, &mut config.desk),
             "head_tracking" => reader.head(value, &mut config.head),
             "motion" => reader.motion(value, &mut config.motion),
+            "card" => reader.card(value, &mut config.card),
+            "keyboard" => reader.keyboard(value, &mut config.lock_lamps),
+            "programs" => reader.programs(value, &mut config.programs),
             _ => reader.unknown(key),
         }
     }
@@ -122,7 +126,7 @@ fn find<'t, 'a>(table: &'t DeTable<'a>, name: &str) -> Option<(&'t Key<'a>, &'t 
     table.iter().find(|(key, _)| key.get_ref() == name)
 }
 
-fn as_number(value: &DeValue<'_>) -> Option<f64> {
+pub(super) fn as_number(value: &DeValue<'_>) -> Option<f64> {
     let number = match value {
         DeValue::Integer(i) => {
             let integer = i64::from_str_radix(i.as_str(), i.radix()).ok()?;

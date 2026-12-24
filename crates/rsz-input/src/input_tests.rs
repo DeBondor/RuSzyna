@@ -364,3 +364,33 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn the_wheel_works_the_control_under_the_pointer() {
+    let mut input = Input::new(InputConfig::default());
+    let cab = CabState::default();
+    let tick = Tick::default();
+    assert!(input.scroll_on(1.0, "battery_sw:", &cab));
+    assert!(input.scroll_on(-1.0, "mainctrl:", &cab));
+    let events = input.poll(tick, &[], &cab, None);
+    let done: Vec<_> = events.iter().map(|e| (e.command().unwrap(), e.phase)).collect();
+    assert_eq!(
+        done,
+        [
+            (Command::BatteryEnable, Phase::Press),
+            (Command::BatteryEnable, Phase::Release),
+            (Command::MasterControllerDecrease, Phase::Press),
+        ]
+    );
+    // beside a control, with Ctrl, on foot or when the player doesn't want it, the wheel is what it was
+    assert!(!input.scroll_on(1.0, "ashtray:", &cab));
+    input.key(Key::LeftCtrl, true);
+    assert!(!input.scroll_on(1.0, "battery_sw:", &cab));
+    input.key(Key::LeftCtrl, false);
+    input.set_context(Context::Walking);
+    assert!(!input.scroll_on(1.0, "battery_sw:", &cab));
+    let mut config = InputConfig::default();
+    config.mouse.wheel_on_controls = false;
+    let mut input = Input::new(config);
+    assert!(!input.scroll_on(1.0, "battery_sw:", &cab));
+}

@@ -10,6 +10,7 @@ use rsz_walk::ground::{ChunkId, GroundChunk};
 use rsz_walk::{VehicleWalk, WalkEvent};
 
 use crate::content::vehicle::VehicleKind;
+use crate::devices::programs::Board;
 use crate::world::walking::{Asked, Controls, Walking};
 use crate::world::{Act, News, Pace, Scene, Start, World};
 
@@ -30,6 +31,8 @@ pub enum Order {
     Ground(ChunkId, Arc<GroundChunk>),
     /// A piece of the ground is no longer needed.
     DropGround(ChunkId),
+    /// The door for other programs was opened, or shut.
+    Programs(Option<Arc<Board>>),
     /// The walkable form of a kind of vehicles is known.
     Form(Arc<VehicleKind>, Arc<VehicleWalk>),
     /// The player is put somewhere.
@@ -98,6 +101,7 @@ impl Runner {
             Order::Pace(pace) => self.wanted = pace,
             Order::Ground(id, chunk) => self.walking.add_ground(id, chunk),
             Order::DropGround(id) => self.walking.drop_ground(id),
+            Order::Programs(board) => self.world.let_in(board),
             Order::Form(kind, form) => {
                 self.world.know_form(&kind, &form);
                 self.walking.add_form(&kind, form);

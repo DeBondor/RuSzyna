@@ -96,6 +96,8 @@ pub enum Act {
     Input(InputEvent),
     /// The event of the scenery under a number, 0 to 9.
     SceneryEvent(u8),
+    /// The lever of a desk of the player which gives the power as a share, 0 to 1.
+    Power(f64),
     /// The panel of the weather.
     Weather(rsz_weather::Command),
     /// The player looks at something and wants to know its name and state: [`Scene::looked`] answers.
@@ -134,6 +136,11 @@ pub trait World: Send {
     /// some time after the start, and again for every kind which comes later.
     fn know_form(&mut self, kind: &Arc<VehicleKind>, form: &Arc<VehicleWalk>) {
         let _ = (kind, form);
+    }
+
+    /// The door for other programs was opened, or shut: from now on the world answers what they ask.
+    fn let_in(&mut self, programs: Option<Arc<crate::devices::programs::Board>>) {
+        let _ = programs;
     }
 
     /// Fills in all that is seen of the world but the player's own person. `scene` is empty.

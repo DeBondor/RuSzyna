@@ -5,7 +5,7 @@
 //! layout = "laptop"             # the keys to start from; "standard" if left out
 //!
 //! [common.keys]                 # at the controls and on foot
-//! map = "f9"
+//! map = "f10"
 //!
 //! [driving.keys]                # at the controls
 //! alerteracknowledge = ["space", "shift+space"]
@@ -42,6 +42,18 @@
 //! pin = 7
 //! impulse = "alerteracknowledge"
 //!
+//! [card]                        # a desk with a PoKeys55 card
+//! enabled = true
+//! levers = [[-2, 8], [], [0, 1]] # factors of a polynomial: train brake, independent brake, controller
+//! needle_ends = [10, 10, 10, 5000, 400, 400, 200]
+//!
+//! [keyboard]
+//! lock_lamps = "resistors"      # what Caps Lock and Scroll Lock show: "off", "resistors" or "shp"
+//!
+//! [programs]                    # other programs on this computer
+//! enabled = true
+//! port = 40755
+//!
 //! [head_tracking]
 //! enabled = true
 //! source = "opentrack"          # or "joystick", with `device`, `movement_axes` and `rotation_axes`
@@ -74,7 +86,10 @@ use crate::desk::DeskSettings;
 use crate::gamepad::PadConfig;
 use crate::head::HeadSettings;
 use crate::layout::KeyLayout;
+use crate::lock_lamps::LockLamps;
 use crate::motion::MotionSettings;
+use crate::pokeys::CardSettings;
+use crate::programs::ProgramSettings;
 use crate::warning::Warning;
 use std::collections::BTreeMap;
 
@@ -87,6 +102,8 @@ pub struct MouseSettings {
     pub invert_y: bool,
     /// The time between two repeats of a control held with the mouse, in seconds.
     pub repeat_interval: f64,
+    /// The wheel works the control under the pointer; beside the controls, or without this, what the keys give it.
+    pub wheel_on_controls: bool,
 }
 
 impl Default for MouseSettings {
@@ -95,6 +112,7 @@ impl Default for MouseSettings {
             sensitivity: 1.0,
             invert_y: false,
             repeat_interval: 0.075,
+            wheel_on_controls: true,
         }
     }
 }
@@ -117,6 +135,12 @@ pub struct InputConfig {
     pub head: HeadSettings,
     /// The motion platform.
     pub motion: MotionSettings,
+    /// The desk with a PoKeys55 card.
+    pub card: CardSettings,
+    /// What Caps Lock and Scroll Lock show.
+    pub lock_lamps: LockLamps,
+    /// Whether other programs are let in.
+    pub programs: ProgramSettings,
 }
 
 impl Default for InputConfig {
@@ -132,6 +156,9 @@ impl Default for InputConfig {
             desk: DeskSettings::default(),
             head: HeadSettings::default(),
             motion: MotionSettings::default(),
+            card: CardSettings::default(),
+            lock_lamps: LockLamps::default(),
+            programs: ProgramSettings::default(),
         }
     }
 }

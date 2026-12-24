@@ -22,7 +22,7 @@
 //! ```
 //!
 //! Nothing here opens a file, a window or a device by itself. Gamepads come from a [`PadSource`] ([`GilrsPads`]) and desks are
-//! reached through [`DeskPorts`] ([`SerialPorts`]), so tests do without either. The network is used only by [`HeadTracking`],
+//! reached through [`DeskPorts`] ([`SerialPorts`]) and [`CardPorts`] ([`UsbCards`]), so tests do without either. The network is used only by [`HeadTracking`],
 //! which listens to this computer alone unless told otherwise, and by [`MotionPlatform`], which sends to the address the player
 //! typed. Both are off until the player switches them on.
 
@@ -32,6 +32,7 @@ mod bindings;
 mod cab;
 mod cab_controls;
 mod capture;
+mod card_link;
 mod command;
 mod command_text;
 mod config;
@@ -43,6 +44,7 @@ mod drag;
 mod event;
 mod gamepad;
 mod head;
+mod include;
 mod input;
 mod key;
 mod key_mapper;
@@ -50,16 +52,24 @@ mod keyboard;
 mod keyboard_file;
 mod keyboard_ini;
 mod layout;
+mod lock_lamps;
 mod motion;
 mod motion_link;
 mod mouse;
 mod movement;
 mod opentrack;
+#[cfg(feature = "devices")]
 mod pads;
+mod pokeys;
+mod programs;
 mod scroll;
+#[cfg(feature = "devices")]
 mod serial;
 mod text;
+#[cfg(feature = "devices")]
+mod usb_card;
 mod warning;
+mod wheel;
 
 pub use action::{Action, Context, PlayerAction};
 pub use axis::{AxisSettings, Calibration, CalibrationRecorder, Curve, DEFAULT_DEAD_ZONE, Param};
@@ -76,8 +86,8 @@ pub use desk::{
 };
 pub use detent::{KeyDetent, LAP_POSITION, MouseDetent};
 pub use device_ini::{
-    read_desk_settings, read_gamepad_ini, read_head_settings, read_motion_settings, read_mouse_ini,
-    read_uart_ini,
+    read_card_settings, read_desk_settings, read_gamepad_ini, read_head_settings, read_motion_settings,
+    read_mouse_ini, read_uart_ini,
 };
 pub use drag::{DragDirection, toggled};
 pub use event::{ContinuousCommands, InputEvent, Phase};
@@ -85,19 +95,30 @@ pub use gamepad::{
     AxisBinding, AxisLayer, ButtonBinding, PadAxis, PadButton, PadConfig, PadMap, PadSource, PadState,
 };
 pub use head::{HeadAxes, HeadPose, HeadSettings, HeadSource, HeadTracker, HeadTracking};
+pub use include::IniFile;
 pub use input::{Input, Tick};
 pub use key::{Chord, Key, Modifiers, UnknownKey};
 pub use key_mapper::{Answer, KeyChange, KeyMapper, KeyRow, Mapped};
 pub use keyboard_file::{KeyboardFile, KeyboardFileError};
 pub use keyboard_ini::{IniBinding, KeyboardIni};
 pub use layout::KeyLayout;
+pub use lock_lamps::LockLamps;
 pub use motion::{
     MOTION_PACKET, MotionCalculator, MotionFault, MotionPacket, MotionProtocol, MotionSettings, MotionState,
 };
 pub use motion_link::{MotionError, MotionLink, MotionPlatform, MotionStatus};
 pub use mouse::{MouseButton, PickRequest};
 pub use opentrack::{OPENTRACK_PORT, OpenTrack, decode_opentrack};
+#[cfg(feature = "devices")]
 pub use pads::{GilrsPads, PadError};
+pub use pokeys::{
+    CARD_LEVERS, CARD_NEEDLES, Card, CardOutput, CardPacket, CardPort, CardPorts, CardSettings, Factors,
+};
+pub use programs::{PROGRAMS_PORT, ProgramSettings};
+#[cfg(feature = "devices")]
 pub use serial::{BAUD_RATES, SerialPorts};
 pub use text::{Language, Text};
+#[cfg(feature = "devices")]
+pub use usb_card::UsbCards;
 pub use warning::Warning;
+pub use wheel::steps_of;

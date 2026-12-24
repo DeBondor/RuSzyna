@@ -12,7 +12,7 @@ use crate::layout::KeyLayout;
 use proptest::prelude::*;
 
 const FILE: &str = "# my settings\n\n\
-    [common.keys] # everywhere\nmap = \"f9\"   # like in another game\n\n\
+    [common.keys] # everywhere\nmap = \"f10\"  # like in another game\n\n\
     [driving.keys]\n# the big one\nalerteracknowledge = [\n  \"space\", # thumb\n  \"b\", # left hand\n]\nbatterytoggle = 'ctrl+j' # hidden\n\n\
     [mouse]\nsensitivity = 2 # fast\n\n\
     [desk] # home made\nenabled = false\nport = \"COM3\" # the blue cable\n";

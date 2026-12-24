@@ -11,8 +11,10 @@ use rsz_render::{Renderer, Target};
 
 use super::{Game, Meter, State};
 use crate::camera::View;
+use crate::devices::{screen, tooltip};
 use crate::play::Play;
 use crate::screens::{Ask, Menu, credits, hud, keys, loading, pause, settings, weather};
+use crate::ui::canvas::Rect;
 
 impl Game {
     /// Puts the interface together. Returns what the player asked for on it.
@@ -55,6 +57,7 @@ impl Game {
     }
 
     fn over_the_game(&mut self) -> Option<Ask> {
+        self.note_devices();
         let State::Playing(play) = &self.state else {
             return None;
         };
@@ -84,11 +87,13 @@ impl Game {
                 .and_then(|player| player.usable)
                 // the way up from the seat of a driver is among the keys below
                 .filter(|_| view.walks() && !scene.drives);
+            let marked = play.marked().filter(|_| menu.is_none());
             let hud = hud::Hud {
                 view,
                 pointer: self.input.is_cursor_shown(),
                 usable: usable.and_then(|usable| Some((usable, key(PlayerAction::Use.into())?))),
-                looked: play.looked().filter(|_| menu.is_none()),
+                // a control of the cab has its words beside the pointer
+                looked: play.looked().filter(|_| menu.is_none() && marked.is_none()),
                 hints: if self.settings.interface.hints && menu.is_none() {
                     hints(view, scene.drives, &key)
                 } else {
@@ -109,6 +114,22 @@ impl Game {
                 }),
             };
             hud::show(&mut self.ui, &hud, &self.toasts);
+            if let Some((label, corners)) = marked {
+                let whole = self.ui.canvas.whole().max;
+                let [low, high] = corners.map(|at| (Vec2::new(at.x, -at.y) + 1.0) * 0.5 * whole);
+                let rect = Rect::new(low.x, high.y, high.x - low.x, low.y - high.y);
+                tooltip::mark(&mut self.ui, rect);
+                if let Some(looked) = play.looked() {
+                    let tip = if scene.drives {
+                        let cab = scene.cab.clone().unwrap_or_default();
+                        tooltip::tip_of(&label, config, map, &cab.controls, own)
+                    } else {
+                        tooltip::Tip::default()
+                    };
+                    let shown = self.pointer.filter(|_| self.input.is_cursor_shown());
+                    tooltip::show(&mut self.ui, shown.unwrap_or(whole * 0.5), looked, &tip);
+                }
+            }
         }
         match menu? {
             Menu::Pause => pause::show(&mut self.ui, &self.preview.title),
@@ -129,6 +150,8 @@ impl Game {
                 self.live.status(),
             ),
             Menu::Quit => pause::quit(&mut self.ui),
+            Menu::Devices => screen::show(&mut self.ui, &mut self.devices_state, self.input.config()),
+            Menu::Layout => screen::layout(&mut self.ui),
         }
     }
 

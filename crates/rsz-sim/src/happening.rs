@@ -3,7 +3,7 @@
 
 use rsz_ai::Telling;
 use rsz_core::glam::DVec3;
-use rsz_core::{InstanceId, PlayerId, TrackId, VehicleId, WalkerId};
+use rsz_core::{EventId, InstanceId, PlayerId, TrackId, VehicleId, WalkerId};
 use rsz_events::{Play, SoundId};
 use rsz_physics::VehicleEvent;
 use rsz_scenery::Name;
@@ -123,5 +123,12 @@ pub enum Happening {
         player: PlayerId,
         /// Why.
         why: Refusal,
+    },
+    /// An event of the scenery ran.
+    Launched {
+        /// Which one.
+        event: EventId,
+        /// The vehicle which set it off.
+        by: Option<VehicleId>,
     },
 }

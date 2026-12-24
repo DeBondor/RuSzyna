@@ -6,7 +6,7 @@ use rsz_brakes::BrakeDelays;
 use rsz_core::glam::DVec3;
 use rsz_core::{End, EventId, InstanceId, TrackId, VehicleId};
 use rsz_input::{Command, Phase};
-use rsz_physics::types::LampSet;
+use rsz_physics::types::{Faults, LampSet};
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 
@@ -225,6 +225,15 @@ pub enum Action {
     Repair(VehicleId),
     /// The radio-stop for all within 2 km of a place.
     RadioStop(DVec3),
+    /// The lever of a desk of the player which gives the power as a share, 0 to 1, in the cab they have (`SetEimicAnalog`).
+    Power(f64),
+    /// Breaks the equipment of a whole train, or mends what isn't among the faults, as an instructor does.
+    Faults {
+        /// A vehicle of it.
+        vehicle: VehicleId,
+        /// What is broken from now on.
+        faults: Faults,
+    },
 }
 
 impl Action {
@@ -256,10 +265,15 @@ impl Action {
                 rsz_weather::Command::Clock { .. } => Right::Time,
                 _ => Right::Weather,
             }),
-            Self::Spawn(_) | Self::Remove(_) | Self::Move { .. } | Self::Repair(_) => Some(Right::Spawn),
+            Self::Spawn(_)
+            | Self::Remove(_)
+            | Self::Move { .. }
+            | Self::Repair(_)
+            | Self::Faults { .. } => Some(Right::Spawn),
             // everybody who is there may do these
             Self::LeaveCab(_)
             | Self::Cab { .. }
+            | Self::Power(_)
             | Self::Door { .. }
             | Self::AlarmChain { .. }
             | Self::Click { .. }

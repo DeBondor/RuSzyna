@@ -106,6 +106,8 @@ impl Cab {
                 spring_brake_active: lit(Lamp::SpringBrakeActive),
                 alerter_sound: occupied.security.protection.security.is_beeping(),
             },
+            converter_off: lit(Lamp::ConverterOff),
+            is_multiple_unit: definition.is_multiple_unit(),
         }
     }
 }
