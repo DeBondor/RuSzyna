@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use rsz_ai::Drivers;
+use rsz_core::VehicleId;
 use rsz_events::{Events, Standing, State as EventState};
 use rsz_script::ScriptEvents;
 use rsz_script::ladder::vehicle::LaddersState;
@@ -48,6 +49,8 @@ pub struct Saved {
     pub(crate) fingerprint: u64,
     pub(crate) seed: u64,
     pub(crate) rules: Rules,
+    /// It is for who joins a session, whose trains go on on the machines they are on.
+    pub(crate) for_joining: bool,
     pub(crate) frame: u64,
     pub(crate) weather: WeatherState,
     pub(crate) events: EventState,
@@ -190,6 +193,7 @@ impl Simulation {
             fingerprint: self.content.program.fingerprint(),
             seed: self.content.seed,
             rules: self.rules.clone(),
+            for_joining: !with_desks,
             frame: self.frame,
             weather: self.sky.snapshot(),
             events: self.events.state().clone(),
@@ -219,6 +223,29 @@ impl Simulation {
             depot.of_stock(&rail.vehicles.vehicle(id)?.stock)
         });
         self.folk.restart(&saved.people);
+    }
+
+    /// The trains others drove as a session was saved are here now, for they aren't: nobody else moves them. Those a person drove are
+    /// braked, as with a player who is lost.
+    fn take_back_trains(&mut self) {
+        let theirs: Vec<VehicleId> = self
+            .rail
+            .vehicles
+            .vehicles()
+            .filter(|vehicle| vehicle.is_replica())
+            .map(|vehicle| vehicle.id())
+            .collect();
+        for id in &theirs {
+            self.rail.vehicles.set_replica(*id, false);
+        }
+        for id in theirs {
+            let is_person = self.rail.drivers.get(id).is_some_and(|driver| driver.person);
+            if is_person && self.desks.get(id).is_none() {
+                self.rail.with_drivers(&mut self.events, |drivers, around| {
+                    drivers.remove_driver(around, id);
+                });
+            }
+        }
     }
 
     /// Goes on from a state. The scenery has to be the one it was saved in, read with the same seed.
@@ -267,6 +294,9 @@ impl Simulation {
         simulation.spawns.clone_from(&saved.spawns);
         simulation.folk.doors = saved.doors.clone();
         simulation.put_back(saved);
+        if !saved.for_joining {
+            simulation.take_back_trains();
+        }
         simulation.rail.objects.follow(&simulation.events);
         simulation
             .folk
