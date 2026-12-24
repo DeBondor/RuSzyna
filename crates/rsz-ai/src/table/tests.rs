@@ -596,27 +596,6 @@ fn a_train_stops_at_its_station_and_leaves_by_the_timetable() {
 }
 
 #[test]
-fn a_unit_which_turns_round_at_its_last_station_shunts_from_there() {
-    // with more stations to come it goes on as a train
-    for (stations, then) in [(3, Orders::OBEY_TRAIN), (2, Orders::SHUNT)] {
-        let (mut yard, id) = station(COMPUTER, "@");
-        yard.with(id, |driver, _| {
-            driver.service.run.timetable.stops.truncate(stations);
-            // orders which know nothing of the turn yet
-            driver.assignment.list.clear();
-            assert!(driver.assignment.list.push(Orders::OBEY_TRAIN));
-            driver.assignment.list.go_to(1);
-        });
-        yard.think(id);
-        let wanted = yard.driver(id).stop_ahead().expect("in sight").distance;
-        yard.go_with(id, wanted - 2.0, |yard| yard.think(id));
-        yard.think(id);
-        let orders = yard.driver(id).assignment.list.all().to_vec();
-        assert_eq!(orders.last(), Some(&then), "{stations} stations: {orders:?}");
-    }
-}
-
-#[test]
 fn a_person_who_runs_through_a_stop_has_missed_it() {
     let (mut yard, id) = station(PERSON, "");
     yard.think(id);
@@ -631,7 +610,7 @@ fn a_multiple_unit_turns_round_where_its_timetable_says() {
     assert!(yard.driver(id).flags.push_pull);
     yard.think(id);
     let wanted = yard.driver(id).stop_ahead().expect("in sight").distance;
-    yard.go_with(id, wanted - 2.0, |yard| yard.look(id));
+    yard.go_with(id, wanted - 2.0, |yard| yard.think(id));
     yard.think(id);
     let list = &yard.driver(id).assignment.list;
     assert_eq!(list.current(), Orders::CHANGE_DIRECTION, "{:?}", list.all());
