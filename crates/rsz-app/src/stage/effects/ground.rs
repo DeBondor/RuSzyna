@@ -167,9 +167,9 @@ impl Ground {
             *standing = (*standing + gain).min(film.max(*standing)).min(1.0);
         } else {
             *standing *= (-dt / DRYING).exp();
-        }
-        if *standing < 0.01 {
-            *standing = 0.0;
+            if *standing < 0.01 {
+                *standing = 0.0;
+            }
         }
     }
 

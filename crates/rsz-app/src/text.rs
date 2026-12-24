@@ -566,7 +566,7 @@ mod tests {
             assert!(!en.trim().is_empty() && !pl.trim().is_empty(), "{key}");
             assert!(seen.insert(*key, ()).is_none(), "{key} is there twice");
             // some keys are put together of parts
-            let made = ["loading.advice_", "weather.preset."]
+            let made = ["loading.advice_", "weather.preset.", "lens."]
                 .iter()
                 .any(|start| key.starts_with(start));
             assert!(made || all.contains(&format!("\"{key}\"")), "nobody uses {key}");

@@ -23,9 +23,22 @@ fn level(quality: Quality) -> rsz_render::Quality {
     }
 }
 
+/// The settings of a level as the game uses them: those of the renderer, but at High the rays of the reflections are shorter. In rain, when
+/// everything is wet, they were 1.6 of 8.5 ms of the card at 2560x1440, and nobody sees the difference in the ballast.
+fn of_level(quality: rsz_render::Quality) -> rsz_render::Settings {
+    let mut made = rsz_render::Settings::of(quality);
+    if quality == rsz_render::Quality::High {
+        let picture = &mut made.picture;
+        picture.reflection_steps = picture.reflection_steps.min(48);
+        picture.reflection_roughness = picture.reflection_roughness.min(0.35);
+        picture.reflection_range = picture.reflection_range.min(300.0);
+    }
+    made
+}
+
 /// Lays the levels the player chose for single kinds of effects over those of the quality.
 fn effects(own: &Graphics, made: &mut rsz_render::Settings) {
-    let of = |chosen: Option<Quality>| chosen.map(|quality| rsz_render::Settings::of(level(quality)));
+    let of = |chosen: Option<Quality>| chosen.map(|quality| of_level(level(quality)));
     if let Some(chosen) = of(own.shadows) {
         made.shadow_cascades = chosen.shadow_cascades;
         made.shadow_size = chosen.shadow_size;
@@ -60,7 +73,7 @@ fn effects(own: &Graphics, made: &mut rsz_render::Settings) {
 /// The settings of the renderer: those of the quality, and over them what the player chose by itself.
 pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     let own = &settings.graphics;
-    let mut made = rsz_render::Settings::of(quality(settings));
+    let mut made = of_level(quality(settings));
     effects(own, &mut made);
     if let Some(aliasing) = own.anti_aliasing {
         made.anti_aliasing = match aliasing {

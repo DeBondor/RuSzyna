@@ -115,7 +115,7 @@ fn field_at(image: &Image, uv: Vec2) -> [f32; BLADES] {
     let (column, row) = (
         (at.x as u32).min(image.width.saturating_sub(1)),
         // `v` counts from the bottom
-        (size.y - 1.0 - at.y).max(0.0) as u32,
+        image.height.saturating_sub(1).saturating_sub(at.y as u32),
     );
     let first = (row as usize * image.width as usize + column as usize) * 4;
     let texel = image.rgba.get(first..first + 4);

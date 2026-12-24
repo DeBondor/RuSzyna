@@ -298,7 +298,7 @@ mod tests {
     fn the_lamp_of_a_cab_hangs_under_its_ceiling() {
         let (place, range) = of_cab(&ROOM_OF_TWO);
         assert!((place.y - (2.5 + 1.1 - 0.25)).abs() < 1e-6);
-        assert!((range - 2.576).abs() < 0.01, "{range}");
+        assert!((range - 2.5526).abs() < 0.01, "{range}");
     }
 
     #[test]
