@@ -188,11 +188,33 @@ impl Shake {
         }
         let turned = f64::from(self.hunting_angle) + 4.0 * f64::from(hunting.frequency) * dt * speed;
         self.hunting_angle = circular(turned, 360.0) as f32;
-        let (begin, end) = (f64::from(hunting.begin), f64::from(hunting.end));
-        let amount = ((speed - begin) / (end - begin)).clamp(0.0, 1.0);
+        let amount = sway_amount(config, state);
         self.hunting = amount > HEARD;
         math::sin(f64::from(self.hunting_angle).to_radians()) * dt * f64::from(hunting.scale) * amount
     }
+}
+
+/// How much the bogies sway at this speed, 0 to 1 (`huntingamount`).
+fn sway_amount(config: &Shaking, state: &VehicleState) -> f64 {
+    let hunting = &config.hunting;
+    if hunting.begin <= 0.0 || !state.body.wheels.hunting {
+        return 0.0;
+    }
+    let (begin, end) = (f64::from(hunting.begin), f64::from(hunting.end));
+    let amount = (state.body.speed - begin) / (end - begin);
+    // a definition with both the same divides by nothing
+    if amount.is_nan() {
+        0.0
+    } else {
+        amount.clamp(0.0, 1.0)
+    }
+}
+
+/// How much the bogies of a vehicle are heard to sway, 0 to 1; 0 where it is too little (`IsHunting`). It goes by the vehicle alone,
+/// whether somebody looks from it or not.
+pub fn heard_sway(config: &Shaking, state: &VehicleState) -> f64 {
+    let amount = sway_amount(config, state);
+    if amount > HEARD { amount } else { 0.0 }
 }
 
 /// The push to the side of a diesel engine as it runs up.
@@ -291,6 +313,27 @@ mod tests {
             ) > 0.0
         );
         assert!(inside.now.offset.x != 0.0 && inside.now.offset.y == 0.0);
+    }
+
+    #[test]
+    fn the_sway_of_the_bogies_is_heard_from_its_speed_on() {
+        let mut state = state();
+        let mut config = Shaking::default();
+        (config.hunting.begin, config.hunting.end) = (100.0, 140.0);
+        let heard = |state: &VehicleState, config: &Shaking| heard_sway(config, state);
+        state.body.speed = 120.0;
+        state.body.wheels.hunting = false;
+        assert_eq!(heard(&state, &config), 0.0, "the wheels run quietly");
+        state.body.wheels.hunting = true;
+        assert!((heard(&state, &config) - 0.5).abs() < 1e-9);
+        state.body.speed = 100.5;
+        assert_eq!(heard(&state, &config), 0.0, "too little");
+        state.body.speed = 200.0;
+        assert_eq!(heard(&state, &config), 1.0);
+        config.hunting.begin = 0.0;
+        assert_eq!(heard(&state, &config), 0.0, "its definition has none");
+        (config.hunting.begin, config.hunting.end) = (200.0, 200.0);
+        assert_eq!(heard(&state, &config), 0.0, "nor is it a number");
     }
 
     #[test]

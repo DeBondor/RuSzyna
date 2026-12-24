@@ -224,20 +224,22 @@ impl VehicleWorld {
         let known = self.met.iter().position(|met| met.is_of(own, found.vehicle));
         let is_recent = known.is_some_and(|at| self.met[at].until > now);
         let meets = f64::from(found.distance) <= closing.max(0.0) * frame;
-        if meets && closing > SOFT && !is_recent {
-            if let Some(strike) = self.strike_between(own, (found.vehicle, found.end), closing) {
-                self.met.retain(|met| !met.is_of(own, found.vehicle));
-                self.met.push(Met {
-                    vehicle: own.0,
-                    end: own.1,
-                    other: found.vehicle,
-                    until: now + SAME,
-                    damaged: false,
-                    inside: true,
-                });
-                self.report.strikes.push(strike);
-                return true;
-            }
+        if meets
+            && closing > SOFT
+            && !is_recent
+            && let Some(strike) = self.strike_between(own, (found.vehicle, found.end), closing)
+        {
+            self.met.retain(|met| !met.is_of(own, found.vehicle));
+            self.met.push(Met {
+                vehicle: own.0,
+                end: own.1,
+                other: found.vehicle,
+                until: now + SAME,
+                damaged: false,
+                inside: true,
+            });
+            self.report.strikes.push(strike);
+            return true;
         }
         // after a hit the two are in each other for a moment: springs so far gone would hurl them apart
         let Some(met) = known.and_then(|at| self.met.get_mut(at)) else {
