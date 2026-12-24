@@ -29,7 +29,7 @@ use state::CouplerState;
 pub(crate) const TOUCHING: f64 = 0.01;
 
 /// The coupler of an end as the definition has it.
-pub(crate) fn fitted(definition: &VehicleDefinition, end: End) -> &Coupler {
+pub fn fitted(definition: &VehicleDefinition, end: End) -> &Coupler {
     &definition.fiz.couplers[end]
 }
 

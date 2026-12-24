@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The drops as the card has them: they land, flow together, run down, are blown up, and go with the blades.
 
-#[path = "../../tests/common/mod.rs"]
-mod common;
+use crate::common;
 
 use std::sync::{Arc, Mutex};
 

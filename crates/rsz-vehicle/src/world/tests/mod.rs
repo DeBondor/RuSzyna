@@ -10,6 +10,7 @@ mod queries;
 mod road_traffic;
 mod snapshot;
 mod step;
+mod strikes;
 mod trains;
 mod wayside;
 mod wires;

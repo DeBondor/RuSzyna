@@ -21,7 +21,6 @@ use crate::effects::slots::{Slot, Uniform, uniform_buffer};
 use crate::effects::{Effect, Look, Needs, Setup, Slots, Steps, Switches, Work};
 use crate::gpu::Gpu;
 use crate::settings::{Quality, Settings};
-#[cfg(test)]
 use crate::shaders::Program;
 
 pub(crate) use beams::beams;
@@ -190,7 +189,13 @@ pub(crate) struct SkyVolume {
     air: AirData,
     /// Which pictures the scene gets now: those for the map of the sky, or those of the view.
     bound: Bound,
+    /// There is something in the air which is worth its depth.
+    thick: bool,
 }
+
+/// How far one sees in air which is not worth its depth: its haze is even, and the formula gives the same light. Between the two it stays as
+/// it was, metres.
+const CLEAR: [f32; 2] = [9_500.0, 11_500.0];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Bound {
@@ -207,6 +212,23 @@ fn wanted(gpu: &Gpu, settings: &Settings) -> (bool, bool) {
 }
 
 impl SkyVolume {
+    /// Whether the air is thick enough to be worked out cell by cell: haze, fog, rain, beams of headlights, or dust in a hall.
+    fn is_thick(&self, look: &Look<'_>, data: &crate::uniforms::FrameData) -> bool {
+        let (frame, input) = (look.frame, &look.frame.sky_volume);
+        let least = CLEAR[usize::from(self.thick)];
+        let sees = if frame.fog.visibility.is_finite() {
+            frame.fog.visibility
+        } else {
+            20_000.0
+        };
+        // beams fill `clouds.w`
+        sees < least
+            || frame.fog.ground.is_some()
+            || frame.weather.rain.max(frame.weather.snow) > 0.0
+            || (input.dust > 0.0 && !frame.weather.dry.is_empty())
+            || (data.clouds.w > 0.0 && data.key_colour.w < 0.5)
+    }
+
     /// What the shaders get to know in this frame, but for the place of the map of the shade.
     fn describe(&self, look: &Look<'_>, covered: f32) -> AirData {
         let mut air = AirData::default();
@@ -253,7 +275,7 @@ impl SkyVolume {
                 }
             }
         }
-        if let Some(fog) = &self.fog {
+        if let Some(fog) = self.fog.as_ref().filter(|_| self.thick || air.camera.w > 0.0) {
             air.shade.z = number(input.dust, 0.0, 0.0, 1.0);
             let patchiness = number(input.patchiness, 0.0, 0.0, 1.0);
             fog.describe(&mut air, settings, camera, carried, patchiness);
@@ -359,6 +381,7 @@ impl Effect for SkyVolume {
     fn prepare(&mut self, work: &mut Work<'_, '_>) {
         let look = work.scene.look;
         self.bound = Bound::Around;
+        self.thick = self.is_thick(look, work.scene.data);
         self.air = self.describe(look, work.scene.data.sun_disc.w);
         let task = self.task(look);
         let settings = &look.settings.sky_volume;
@@ -413,7 +436,7 @@ impl Effect for SkyVolume {
         if let Some(clouds) = self.clouds.as_mut().filter(|_| self.air.camera.z > 0.0) {
             let wind = look.frame.sky_volume.wind;
             let wind = if wind.is_finite() { wind } else { Vec2::ZERO };
-            let blown = Vec3::new(wind.x, 0.0, wind.y) * look.elapsed;
+            let blown = Vec3::new(wind.x, 0.0, wind.y) * look.pace;
             let scale = look.settings.render_scale;
             let part = |side: u32| ((side as f32 * scale).round() as u32).max(1);
             let now = clouds::Now {
@@ -440,7 +463,11 @@ impl Effect for SkyVolume {
             drop(pass);
             work.timers.stop(work.encoder, mark);
         }
-        if let Some(fog) = &mut self.fog {
+        if self.air.fog.x < 0.5
+            && let Some(fog) = &mut self.fog
+        {
+            fog.rest();
+        } else if let Some(fog) = &mut self.fog {
             let shaded = self.air.shade_place.w > 0.0;
             let now = fog::Now {
                 task,
@@ -486,7 +513,8 @@ impl Effect for SkyVolume {
             }
         }
         // while the map of the sky is drawn the volume is that of the last frame
-        if let Some(fog) = self.fog.as_ref().filter(|_| self.bound == Bound::View) {
+        let there = self.bound == Bound::View && self.air.fog.x > 0.5;
+        if let Some(fog) = self.fog.as_ref().filter(|_| there) {
             slots.picture(Slot::Air, &fog.whole);
         }
     }
@@ -505,8 +533,7 @@ fn compute<'e>(encoder: &'e mut wgpu::CommandEncoder, label: &str) -> wgpu::Comp
     })
 }
 
-/// The programs of this effect, for the tests which check them all.
-#[cfg(test)]
+/// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[
     beams::BEAM,
     noise::NOISE,

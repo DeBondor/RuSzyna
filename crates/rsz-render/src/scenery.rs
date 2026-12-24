@@ -112,6 +112,8 @@ impl Section {
 pub struct Scenery {
     sections: Vec<Option<Section>>,
     free: Vec<u32>,
+    /// Counts what came and went.
+    pub(crate) changes: u64,
 }
 
 impl Scenery {
@@ -158,6 +160,7 @@ impl Scenery {
             farthest: f32::INFINITY,
             settled: false,
         };
+        self.changes += 1;
         let place = self.free.pop().unwrap_or(self.sections.len() as u32);
         match self.sections.get_mut(place as usize) {
             Some(slot) => *slot = Some(section),
@@ -171,13 +174,17 @@ impl Scenery {
         if let Some(slot) = self.sections.get_mut(id.index())
             && slot.take().is_some()
         {
+            self.changes += 1;
             self.free.push(id.0);
         }
     }
 
     /// Takes everything away.
     pub fn clear(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            changes: self.changes + 1,
+            ..Self::default()
+        };
     }
 
     /// How many pieces there are.

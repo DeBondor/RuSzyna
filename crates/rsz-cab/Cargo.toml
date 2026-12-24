@@ -10,6 +10,7 @@ publish = false
 workspace = true
 
 [dependencies]
+serde.workspace = true
 rsz-core.workspace = true
 rsz-brakes.workspace = true
 rsz-protection.workspace = true
@@ -19,11 +20,12 @@ rsz-vehicle-def.workspace = true
 # the submodels of a cab, by name
 rsz-model.workspace = true
 # the names of the commands and of their keys; its devices aren't used
-rsz-input.workspace = true
+rsz-input = { workspace = true, default-features = false }
 # what the screens are told (`state::CabState`)
 rsz-pyhost.workspace = true
 
 [dev-dependencies]
+postcard.workspace = true
 rsz-text.workspace = true
 rsz-vfs.workspace = true
 rayon.workspace = true

@@ -171,7 +171,7 @@ impl Driver {
     fn inc_series(&mut self, scene: &mut Scene<'_, '_>) -> bool {
         let from_wire = scene
             .body(self.pantographs)
-            .is_some_and(|roof| roof.definition.fiz.power.engine.kind == SourceKind::CurrentCollector);
+            .is_some_and(|roof| roof.definition.has_collectors());
         if from_wire && (self.power.overhead.mode >= 0.0 || self.power.overhead.track_without_current) {
             // to be passed without current
             return false;
@@ -231,8 +231,7 @@ impl Driver {
             };
         let shunted = controllers.second > 0;
         let collector = scene.body(self.pantographs).and_then(|roof| {
-            let source = &roof.definition.fiz.power.engine;
-            let collector = source.collector()?;
+            let collector = roof.definition.collector()?;
             Some((collector.min_voltage, collector.max_voltage))
         });
         let (least_voltage, most_voltage) = collector.unwrap_or((0.0, 0.0));

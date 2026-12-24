@@ -1,0 +1,44 @@
+{
+  "schema": "ruszyna.drivers/1",
+  "version": 1,
+  "issued": "2026-12-24",
+  "rules": [
+    {
+      "id": "intel-gen6-gen7-windows",
+      "match": {"vendor": "intel", "os": "windows", "device_ids": ["0x0102-0x0126", "0x0152-0x016a"]},
+      "action": "wont_start",
+      "note": {
+        "pl": "Dla grafiki z procesorów Intela 2. i 3. generacji nie ma w Windows sterownika z Vulkanem ani DirectX 12, a gra potrzebuje jednego z nich.",
+        "en": "For the graphics of Intel's processors of the 2nd and 3rd generation Windows has no driver with Vulkan or DirectX 12, and the game needs one of them."
+      }
+    },
+    {
+      "id": "intel-haswell-windows",
+      "match": {"vendor": "intel", "os": "windows", "device_ids": ["0x0402-0x042e", "0x0a02-0x0a2e", "0x0c02-0x0c2e", "0x0d02-0x0d2e"], "driver_at_least": "20.19.15.5107"},
+      "action": "wont_start",
+      "note": {
+        "pl": "W sterownikach od wersji 15.40.44.5107 Intel wyłączył DirectX 12 dla procesorów 4. generacji, a Vulkana dla nich w Windows nie ma. Gra potrzebuje jednego z nich.",
+        "en": "From the driver 15.40.44.5107 on Intel has switched DirectX 12 off for processors of the 4th generation, and Windows has no Vulkan for them. The game needs one of them."
+      },
+      "link": "https://www.intel.com/content/www/us/en/support/articles/000057520/graphics.html"
+    },
+    {
+      "id": "amd-before-gcn-windows",
+      "match": {"vendor": "amd", "os": "windows", "device_ids": ["0x6700-0x677f", "0x6880-0x68ff", "0x9802-0x980a", "0x9900-0x99a4"]},
+      "action": "wont_start",
+      "note": {
+        "pl": "Dla kart Radeon HD 5000 i 6000 oraz ich odmian w procesorach nie ma sterownika z Vulkanem ani DirectX 12, a gra potrzebuje jednego z nich.",
+        "en": "For cards of the Radeon HD 5000 and 6000 series and their kin in processors there is no driver with Vulkan or DirectX 12, and the game needs one of them."
+      }
+    },
+    {
+      "id": "nvidia-kepler-and-older",
+      "match": {"vendor": "nvidia", "arch": ["kepler"], "os": "windows"},
+      "action": "unsupported",
+      "note": {
+        "pl": "NVIDIA nie wydaje już nowych sterowników dla kart z architekturą Kepler i starszych; dla Keplera ostatnia była gałąź 470. Błędów sterownika nikt już nie poprawi.",
+        "en": "NVIDIA makes no new drivers for cards with the Kepler architecture and older ones; for Kepler the branch 470 was the last. Nobody will repair a fault of the driver."
+      }
+    }
+  ]
+}

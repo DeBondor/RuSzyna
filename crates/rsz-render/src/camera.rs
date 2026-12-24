@@ -17,6 +17,12 @@ pub struct Camera {
     pub fov: f32,
     /// Nothing closer than this is seen, metres.
     pub near: f32,
+    /// Where the middle of the picture is, as slopes from the way the camera looks: a point at `(x, y, -1)` in the frame of the camera
+    /// is in the middle when these are its `x` and `y`. Zero for a picture taken straight ahead. An eye which looks through a window
+    /// off its middle, and each eye of a headset, has other numbers: [`Camera::through_window`], [`Camera::of_slopes`].
+    pub shift: Vec2,
+    /// Width of the picture over its height. `None`: that of the target, which has square pixels then.
+    pub aspect: Option<f32>,
 }
 
 impl Default for Camera {
@@ -26,6 +32,8 @@ impl Default for Camera {
             rotation: DQuat::IDENTITY,
             fov: 45_f32.to_radians(),
             near: 0.1,
+            shift: Vec2::ZERO,
+            aspect: None,
         }
     }
 }
@@ -47,6 +55,60 @@ impl Camera {
             rotation,
             ..Self::default()
         }
+    }
+
+    /// The eye at `eye` looking through a window: a rectangle with its middle at `centre`, turned by `rotation` as a camera is which looks
+    /// straight out of it, and `half` of its width and height. What is seen in the picture is what would be seen through the window from
+    /// that eye, so a screen shows a world behind itself when the eye goes with the head. `None`: the eye isn't before the window.
+    pub fn through_window(eye: DVec3, centre: DVec3, rotation: DQuat, half: Vec2) -> Option<Self> {
+        let to_centre = (rotation.inverse() * (centre - eye)).as_vec3();
+        let far = -to_centre.z;
+        if !(far > 1e-3 && half.min_element() > 0.0 && far.is_finite() && half.is_finite()) {
+            return None;
+        }
+        Some(Self {
+            position: eye,
+            rotation,
+            fov: 2.0 * (half.y / far).atan(),
+            shift: to_centre.truncate() / far,
+            aspect: Some(half.x / half.y),
+            ..Self::default()
+        })
+    }
+
+    /// What an eye sees in a mirror. The mirror is a rectangle with its middle at `centre`, turned by `rotation` as a camera is which looks
+    /// straight out of it, and `half` of its width and height. The picture is that of the mirrored eye looking out through the mirror as
+    /// through a window, and nothing behind the mirror is in it. Its left edge belongs to the right edge of the mirror as the eye sees it.
+    /// `None`: the eye is behind the mirror.
+    pub fn in_mirror(eye: DVec3, centre: DVec3, rotation: DQuat, half: Vec2) -> Option<Self> {
+        let out = rotation * DVec3::NEG_Z;
+        let before = (eye - centre).dot(out);
+        let mirrored = Self::through_window(eye - out * (2.0 * before), centre, rotation, half)?;
+        Some(Self {
+            near: before as f32,
+            ..mirrored
+        })
+    }
+
+    /// With a view between four slopes from the way the camera looks: to the left and down below zero, to the right and up above it.
+    /// These are the tangents of the angles a headset gives for each eye.
+    #[must_use]
+    pub fn of_slopes(self, left: f32, right: f32, down: f32, up: f32) -> Self {
+        let half = Vec2::new(right - left, up - down) * 0.5;
+        if !(half.min_element() > 0.0 && half.is_finite()) {
+            return self;
+        }
+        Self {
+            fov: 2.0 * half.y.atan(),
+            shift: Vec2::new(right + left, up + down) * 0.5,
+            aspect: Some(half.x / half.y),
+            ..self
+        }
+    }
+
+    /// Width over height of a picture of the given size.
+    pub(crate) fn aspect_in(&self, (width, height): (u32, u32)) -> f32 {
+        self.aspect.unwrap_or(width as f32 / height as f32)
     }
 
     /// The camera with numbers a picture can be made with.
@@ -73,6 +135,15 @@ impl Camera {
             } else {
                 otherwise.near
             },
+            shift: if self.shift.is_finite() {
+                self.shift.clamp_length_max(20.0)
+            } else {
+                Vec2::ZERO
+            },
+            aspect: self
+                .aspect
+                .filter(|aspect| aspect.is_finite())
+                .map(|aspect| aspect.clamp(0.01, 100.0)),
         }
     }
 
@@ -97,6 +168,8 @@ pub struct View {
     pub steady_clip: Mat4,
     /// Offset of the picture, in clip space.
     pub jitter: Vec2,
+    /// Where in the clip space the way the camera looks is, with the jitter: 0 unless the picture is off its middle.
+    pub ahead: Vec2,
 }
 
 /// A projection with the far plane at infinity and reversed depth: the depth is `near / distance`. The steps of an `f32` get
@@ -115,7 +188,11 @@ impl View {
     /// The view of `camera` in a picture of the given shape, moved by `jitter` of the clip space.
     pub fn new(camera: &Camera, aspect: f32, jitter: Vec2) -> Self {
         let view = Mat4::from_quat(camera.rotation.inverse().as_quat());
-        let steady = projection(camera.fov, aspect, camera.near);
+        let mut steady = projection(camera.fov, aspect, camera.near);
+        let scale = Vec2::new(steady.x_axis.x, steady.y_axis.y);
+        let off = -scale * camera.shift;
+        steady.z_axis.x = -off.x;
+        steady.z_axis.y = -off.y;
         let mut projection = steady;
         // the division by w = -z takes the sign back
         projection.z_axis.x -= jitter.x;
@@ -126,6 +203,7 @@ impl View {
             clip: projection * view,
             steady_clip: steady * view,
             jitter,
+            ahead: off + jitter,
         }
     }
 
@@ -276,9 +354,82 @@ mod tests {
             rotation: DQuat::from_xyzw(0.0, 0.0, 0.0, 0.0),
             fov: 9.0,
             near: -1.0,
+            shift: Vec2::NAN,
+            aspect: Some(f32::INFINITY),
         };
         let mended = broken.checked();
         assert_eq!((mended.position, mended.rotation), (DVec3::ZERO, DQuat::IDENTITY));
         assert!(mended.fov <= 3.0 && mended.near > 0.0);
+        assert_eq!((mended.shift, mended.aspect), (Vec2::ZERO, None));
+    }
+
+    #[test]
+    fn a_window_keeps_its_place_whichever_way_the_eye_goes() {
+        // a window 2 m wide and 1 m high, 100 km from the origin, looked through towards the north
+        let north = Camera::looking_at(DVec3::ZERO, DVec3::Z).rotation;
+        let centre = DVec3::new(100_000.0, 2.0, 5.0);
+        let half = Vec2::new(1.0, 0.5);
+        for eye in [
+            DVec3::new(0.0, 0.0, -1.0),
+            DVec3::new(0.4, -0.2, -0.6),
+            DVec3::new(-1.5, 0.7, -2.0),
+        ] {
+            let camera = Camera::through_window(centre + eye, centre, north, half)
+                .expect("before the window")
+                .checked();
+            assert_eq!(camera.aspect_in((7, 3)), 2.0);
+            let view = View::new(&camera, 2.0, Vec2::ZERO);
+            // west is +x, on the left
+            for (corner, expected) in [
+                (DVec3::ZERO, Vec2::ZERO),
+                (DVec3::new(1.0, 0.5, 0.0), Vec2::new(-1.0, 1.0)),
+                (DVec3::new(-1.0, -0.5, 0.0), Vec2::new(1.0, -1.0)),
+            ] {
+                let place = camera.relative(&DMat4::from_translation(centre + corner));
+                let clip = view.clip * place.w_axis;
+                assert!((clip.xy() / clip.w - expected).length() < 1e-4, "{eye}: {clip}");
+            }
+            let ahead = view.clip * (camera.rotation * DVec3::NEG_Z).as_vec3().extend(0.0);
+            assert!((ahead.xy() / ahead.w - view.ahead).length() < 1e-5);
+        }
+        assert!(Camera::through_window(centre + DVec3::Z, centre, north, half).is_none());
+    }
+
+    #[test]
+    fn a_mirror_shows_what_is_behind_the_eye() {
+        // a mirror 5 m to the north of the eye, looking to the south
+        let south = Camera::looking_at(DVec3::ZERO, DVec3::NEG_Z).rotation;
+        let centre = DVec3::new(50_000.0, 2.0, 5.0);
+        let eye = centre - DVec3::Z * 5.0;
+        let camera = Camera::in_mirror(eye, centre, south, Vec2::new(0.5, 0.25)).expect("before it");
+        assert!((camera.near - 5.0).abs() < 1e-5);
+        let view = View::new(&camera, 2.0, Vec2::ZERO);
+        // something 10 m behind the eye and 1.5 m to the west is seen in the mirror where the straight line to its mirrored place goes
+        // through: 5 of the 20 m
+        let place = eye + DVec3::new(1.5, 0.0, -10.0);
+        let clip = view.clip * camera.relative(&DMat4::from_translation(place)).w_axis;
+        let at = clip.xy() / clip.w;
+        // of the picture taken towards the south the west is on the right
+        assert!((at - Vec2::new(0.375 / 0.5, 0.0)).length() < 1e-4, "{at}");
+        // what is behind the mirror is not in it
+        let behind = camera
+            .relative(&DMat4::from_translation(centre + DVec3::Z))
+            .w_axis;
+        assert!(!view.frustum().sees(behind.truncate(), 0.1));
+        assert!(Camera::in_mirror(centre + DVec3::Z, centre, south, Vec2::ONE).is_none());
+    }
+
+    #[test]
+    fn slopes_of_a_headset_are_the_edges_of_the_picture() {
+        let camera = Camera::default().of_slopes(-1.2, 0.8, -1.1, 0.9);
+        let view = View::new(&camera, camera.aspect_in((100, 100)), Vec2::ZERO);
+        for (slope, edge) in [((-1.2, -1.1), Vec2::NEG_ONE), ((0.8, 0.9), Vec2::ONE)] {
+            let clip = view.clip * Vec4::new(slope.0 * 3.0, slope.1 * 3.0, -3.0, 1.0);
+            assert!((clip.xy() / clip.w - edge).length() < 1e-5, "{clip}");
+        }
+        assert!(view.frustum().sees(Vec3::new(-3.4, 0.0, -3.0), 0.01));
+        assert!(!view.frustum().sees(Vec3::new(3.4, 0.0, -3.0), 0.01));
+        let same = Camera::default().of_slopes(1.0, 1.0, 0.0, 1.0);
+        assert_eq!(same, Camera::default(), "there is nothing between them");
     }
 }

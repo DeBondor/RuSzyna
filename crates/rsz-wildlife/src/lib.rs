@@ -58,7 +58,7 @@ mod stance;
 mod track;
 
 pub use ambient::{Ambient, Budget, Level, Nearby};
-pub use game::{Around, Change, Herds, Keeper, Refusal, Settings, Snapshot};
+pub use game::{Around, Change, Herds, Keeper, KeeperState, Refusal, Settings, Snapshot};
 pub use input::{
     Bed, Falling, Ground, Land, NoWay, Place, Points, Season, Sky, Switches, Train, Way, Wire,
     is_platform_model, is_water_material, platform_is_near,

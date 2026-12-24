@@ -58,6 +58,10 @@ pub struct Rules {
 /// The fastest number of threads found for some hundreds of vehicles.
 const USUAL_THREADS: usize = 4;
 
+/// Trains driven by the computer farther than this from every player go without their forces \[m\]: nobody sees them there, and a
+/// scenery with hundreds of vehicles is twice as fast.
+const FAR: f64 = 5000.0;
+
 impl Default for Rules {
     fn default() -> Self {
         Self::of(Difficulty::default())
@@ -73,7 +77,10 @@ impl Rules {
                 buffer_stops: BufferStops::Automatic,
                 ..Default::default()
             },
-            vehicles: Default::default(),
+            vehicles: rsz_vehicle::world::Settings {
+                kinematic_radius: FAR,
+                ..Default::default()
+            },
             drivers: Default::default(),
             threads: Some(USUAL_THREADS),
             animals: true,
@@ -100,11 +107,11 @@ impl Rules {
         rules
     }
 
-    /// The same for a session of several players: nothing goes by who is near, for that differs between their machines.
+    /// The same for a session of several players: nothing each machine reckons for itself goes by who is near, for that differs between
+    /// them.
     pub fn for_session(mut self) -> Self {
         self.vehicles.networked = true;
         self.vehicles.coarse_roads = false;
-        self.vehicles.kinematic_radius = 0.0;
         self
     }
 }

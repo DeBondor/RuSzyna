@@ -45,7 +45,6 @@ use crate::world::scene::{Scene, VehicleModel};
 use book::Book;
 use controls::Controls;
 use effects::Effects;
-use effects::beasts::{Pose as BeastPose, model_of as beast_model};
 use effects::glass::{GlassOfCab, marks_of};
 use effects::known::{Known, dress_glass, is_wet};
 use jobs::Jobs;
@@ -108,8 +107,6 @@ enum Source {
     Vehicle(Arc<VehicleKind>, Arc<str>),
     /// The body of a vehicle whose cab the player is in: its glass gets wet, too.
     Body(Arc<VehicleKind>, Arc<str>),
-    /// An animal in a stance.
-    Beast(BeastPose, MaterialId),
     Ground(Plot),
     Tracks(Cell),
     Blades(TrackId),
@@ -423,6 +420,7 @@ impl Stage {
             scene,
             eye,
             dt,
+            time: around.time,
             luminance: around.luminance,
             objects: &self.objects,
             trains: &self.trains,
@@ -497,9 +495,6 @@ impl Stage {
                     None => Answer::NoModel(id),
                 })
             }),
-            Source::Beast(pose, colours) => self
-                .jobs
-                .give(rank, move || Some(Answer::Ready(id, beast_model(pose, colours)))),
             Source::Vehicle(ref kind, ref path) | Source::Body(ref kind, ref path) => {
                 let (kind, path) = (Arc::clone(kind), Arc::clone(path));
                 let is_body = matches!(source, Source::Body(..));

@@ -37,6 +37,7 @@ mod settings;
 mod snapshot;
 mod step;
 mod stock;
+pub mod strikes;
 mod surroundings;
 #[cfg(test)]
 mod testing;
@@ -64,6 +65,7 @@ pub use road_traffic::RoadUsers;
 pub use settings::Settings;
 pub use snapshot::{Identity, RestoreError, WorldSnapshot};
 pub use stock::{Stock, StockModels};
+pub use strikes::Strike;
 pub use surroundings::{NoTerrain, Surroundings, Terrain, WeatherAround};
 pub use trains::Joint;
 pub use vehicle::{Contact, Kinematics, SnowUnder, WorldState, WorldVehicle};
@@ -91,6 +93,8 @@ pub struct VehicleWorld {
     flank_contacts: flank::Contacts,
     /// The vehicles which touch on a road.
     road_contacts: road::Contacts,
+    /// The ends which hit trains of another machine lately.
+    met: Vec<strikes::Met>,
     /// The level crossings, and whether a train keeps them closed.
     gates: Vec<CrossingGate>,
     /// The trains whose couplers are reckoned by the physical model, with the trains near them.
@@ -121,6 +125,7 @@ impl VehicleWorld {
             stops: StopPlaces::default(),
             flank_contacts: flank::Contacts::default(),
             road_contacts: road::Contacts::default(),
+            met: Vec::new(),
             watched: Vec::new(),
             ticks: 0,
             next_phase: 0,

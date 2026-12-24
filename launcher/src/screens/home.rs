@@ -19,7 +19,8 @@ use crate::desk::{Desk, News, Screen};
 use crate::format;
 use crate::load::{Load, Turn};
 use crate::logic::drive::{Choice, ChosenTrain, scenery_title, train_title};
-use crate::logic::{home, learn};
+use crate::logic::{home, learn, saves};
+use crate::screens::saves::Saves;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u, veil};
 use crate::ui::states::{empty, failed, notice, waiting};
@@ -40,12 +41,14 @@ pub struct Home {
     first: Option<SceneryRow>,
     turn: Turn,
     scroll: ScrollHandle,
+    saves: Entity<Saves>,
     _watching: Vec<Subscription>,
 }
 
 impl Home {
     /// Asks for the board when the content is known.
-    pub fn new(desk: Entity<Desk>, _: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(desk: Entity<Desk>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let saves = cx.new(|cx| Saves::new(desk.clone(), window, cx));
         let watching = vec![
             cx.observe(&desk, |_, _, cx| cx.notify()),
             cx.subscribe(&desk, |home, _, news, cx| {
@@ -61,6 +64,7 @@ impl Home {
             first: None,
             turn: Turn::default(),
             scroll: ScrollHandle::new(),
+            saves,
             _watching: watching,
         };
         if home.desk.read(cx).library.ready().is_some() {
@@ -196,7 +200,20 @@ impl Home {
         let playing = desk.is_playing();
         let short = crate::ui::height(window, cx) < 560.0;
         let height = if short { 236.0 } else { 286.0 };
-        let (over, words, about) = match (&last, &self.first) {
+        // a drive one can go on with goes before one which can only be begun again
+        let saved = saves::newest(&desk.saves, last.as_ref().map(|last| last.at)).cloned();
+        let of_saved = saved.as_ref().map(|save| {
+            let words = saves::name(save).unwrap_or_else(|| saves::scenery(save));
+            let (today, yesterday) = (tr(cx, "today"), tr(cx, "yesterday"));
+            let about = saves::about(save, format::now(), look.language, &today, &yesterday);
+            // the scenery stands above already when the drive has no name
+            let about = match about.strip_prefix(&format!("{words} · ")) {
+                Some(rest) => rest.to_owned(),
+                None => about,
+            };
+            (tr(cx, "home.saved"), words, about)
+        });
+        let of_last = || match (&last, &self.first) {
             (Some(last), _) => (tr(cx, "home.last"), last.scenery.clone(), last.train.clone()),
             (None, Some(first)) => (
                 tr(cx, "home.first"),
@@ -209,7 +226,10 @@ impl Home {
                 String::new(),
             ),
         };
-        let go = if last.is_some() {
+        let (over, words, about) = of_saved.unwrap_or_else(of_last);
+        let go = if saved.is_some() {
+            Some(("continue", tr(cx, "home.saved.go")))
+        } else if last.is_some() {
             Some(("continue", tr(cx, "home.continue")))
         } else {
             self.first
@@ -220,7 +240,10 @@ impl Home {
             large(id, words, cx)
                 .disabled(!can_play || playing)
                 .on_click(cx.listener(move |home, _, _, cx| {
-                    if last.is_some() {
+                    if let Some(save) = &saved {
+                        let id = save.id.clone();
+                        home.desk.update(cx, |desk, cx| desk.go_on(id, cx));
+                    } else if last.is_some() {
                         home.go_on(cx)
                     } else {
                         home.first_drive(cx)
@@ -400,13 +423,59 @@ impl Home {
             .child(body)
     }
 
-    fn beside(&self, cx: &mut Context<Self>) -> Div {
-        let p = palette(cx);
+    /// What went wrong the last time or will keep the next drive from starting. It stands above everything one could begin.
+    fn warnings(&self, cx: &mut Context<Self>) -> Option<Div> {
         let desk = self.desk.read(cx);
         let state = desk.state.ready();
         let crash = state.is_some_and(|state| state.crash.is_some());
         let cannot_play = state.is_some_and(|state| !state.can_play);
         let safe = desk.choice.safe_mode != SafeMode::Off;
+        (crash || cannot_play || safe).then(|| {
+            card(cx)
+                .p(u(14.0))
+                .gap(u(10.0))
+                .when(cannot_play, |this| {
+                    this.child(div().id("no-program").child(notice(
+                        Level::Warning,
+                        tr(cx, "home.no_program"),
+                        cx,
+                    )))
+                })
+                .when(crash, |this| {
+                    this.child(
+                        div()
+                            .id("crash")
+                            .child(notice(Level::Warning, tr(cx, "home.crash"), cx)),
+                    )
+                })
+                .when(safe, |this| {
+                    this.child(
+                        div()
+                            .id("safe")
+                            .child(notice(Level::Note, tr(cx, "home.safe"), cx)),
+                    )
+                })
+                .when(crash || safe, |this| {
+                    this.child(
+                        button(
+                            "to-help",
+                            Kind::Plain,
+                            Some(Icon::Help),
+                            tr(cx, "home.to_help"),
+                            cx,
+                        )
+                        .on_click(cx.listener(|home, _, _, cx| {
+                            home.desk.update(cx, |desk, cx| desk.go(Screen::Help, cx));
+                        })),
+                    )
+                })
+        })
+    }
+
+    fn beside(&self, cx: &mut Context<Self>) -> Div {
+        let p = palette(cx);
+        let desk = self.desk.read(cx);
+        let state = desk.state.ready();
         let read = learn::done(&desk.memory.lessons);
         let next = learn::next(&desk.memory.lessons);
         let version = state
@@ -419,54 +488,11 @@ impl Home {
             .ready()
             .map(|library| (library.sceneries, library.skins))
             .filter(|_| has_game);
-        let warnings = crash || cannot_play || safe;
         div()
             .flex()
             .flex_col()
             .flex_none()
             .gap(u(14.0))
-            .when(warnings, |this| {
-                this.child(
-                    card(cx)
-                        .p(u(14.0))
-                        .gap(u(10.0))
-                        .when(cannot_play, |this| {
-                            this.child(div().id("no-program").child(notice(
-                                Level::Warning,
-                                tr(cx, "home.no_program"),
-                                cx,
-                            )))
-                        })
-                        .when(crash, |this| {
-                            this.child(div().id("crash").child(notice(
-                                Level::Warning,
-                                tr(cx, "home.crash"),
-                                cx,
-                            )))
-                        })
-                        .when(safe, |this| {
-                            this.child(
-                                div()
-                                    .id("safe")
-                                    .child(notice(Level::Note, tr(cx, "home.safe"), cx)),
-                            )
-                        })
-                        .when(crash || safe, |this| {
-                            this.child(
-                                button(
-                                    "to-help",
-                                    Kind::Plain,
-                                    Some(Icon::Help),
-                                    tr(cx, "home.to_help"),
-                                    cx,
-                                )
-                                .on_click(cx.listener(|home, _, _, cx| {
-                                    home.desk.update(cx, |desk, cx| desk.go(Screen::Help, cx));
-                                })),
-                            )
-                        }),
-                )
-            })
             .child(
                 card(cx)
                     .p(u(14.0))
@@ -667,6 +693,8 @@ impl Render for Home {
                     .gap(u(16.0))
                     .p(u(9.0))
                     .child(self.hero(window, cx))
+                    .children(self.warnings(cx))
+                    .child(self.saves.clone())
                     .child(
                         div()
                             .flex()

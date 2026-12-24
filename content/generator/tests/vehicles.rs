@@ -11,9 +11,9 @@ use rsz_core::glam::{DVec2, DVec3};
 use rsz_core::{End, Frame, Pose, VehicleId, WalkerId};
 use rsz_model::Submodel;
 use rsz_text::Diagnostics;
-use rsz_vehicle_def::cab::{CabDef, CabModel, CabPlace, Control, Shows};
+use rsz_vehicle_def::cab::{CabDef, CabModel, CabPlace, CabSound, Control, Shows};
 use rsz_vehicle_def::fiz::{FizDef, read_fiz};
-use rsz_vehicle_def::mmd::{Mmd, Vehicle, read_mmd};
+use rsz_vehicle_def::mmd::{Mmd, SoundSlot, Vehicle, read_mmd};
 use rsz_walk::ground::GroundChunk;
 use rsz_walk::mesh::Surface;
 use rsz_walk::vehicle::{OpeningKind, Side};
@@ -221,6 +221,31 @@ fn the_vehicles_have_names_for_their_sounds() {
             );
         }
     }
+}
+
+#[test]
+fn the_locomotive_has_the_sounds_of_its_cab() {
+    let mmd = mmd("tek4");
+    for (sound, file) in [
+        (CabSound::Buzzer, "testowo/brzeczyk"),
+        (CabSound::Switch, "testowo/przelacznik"),
+        (CabSound::MainController, "testowo/przelacznik"),
+        (CabSound::BrakeValveAir, "testowo/luzowanie"),
+        (CabSound::BrakeValveFilling, "testowo/luzowanie"),
+    ] {
+        assert_eq!(mmd.cab_sounds[&sound].files(), [file], "{sound:?}");
+    }
+    let device = |slot| {
+        let found = mmd.sounds.devices.get(&slot);
+        &found.unwrap_or_else(|| panic!("{slot:?} is missing")).sound
+    };
+    assert_eq!(device(SoundSlot::MotorRelay).files(), ["testowo/stycznik"]);
+    // by the turns of a motor in a second, 34 at the top speed: there the recording sounds as it was made
+    let motor = &device(SoundSlot::TractionMotor).frequency;
+    assert!(
+        (motor.offset + motor.factor * 34.0 - 1.0).abs() < 0.05,
+        "{motor:?}"
+    );
 }
 
 #[test]

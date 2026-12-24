@@ -24,7 +24,7 @@ rsz-model = { path = "crates/rsz-model" }
 rsz-scenery = { path = "crates/rsz-scenery" }
 rsz-texture = { path = "crates/rsz-texture" }
 rsz-addon = { path = "crates/rsz-addon" }
-rsz-check = { path = "crates/rsz-check" }
+rsz-check = { path = "crates/rsz-check", default-features = false }
 rsz-brakes = { path = "crates/rsz-brakes" }
 rsz-dynamics = { path = "crates/rsz-dynamics" }
 rsz-steam = { path = "crates/rsz-steam" }

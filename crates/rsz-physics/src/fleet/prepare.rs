@@ -68,11 +68,15 @@ fn voltage_of_wire(state: &mut VehicleState, total: f64) -> f64 {
     }
 }
 
-/// Whether the rest needs the train of the vehicle: it is driven, or its wire has been dead for longer.
-pub(super) fn needs_train(vehicle: &Vehicle) -> bool {
-    vehicle.state.driver.is_some_and(|driver| driver.primary)
-        || (vehicle.definition().has_collectors()
-            && vehicle.state.electrics.pantograph_circuit.no_voltage_time > BRIDGED_GAP)
+/// Whether the rest needs the train of the vehicle: it is driven, or its wire has just been dead for too long.
+pub(super) fn needs_train(vehicle: &Vehicle, total: f64) -> bool {
+    vehicle.state.driver.is_some_and(|driver| driver.primary) || loses_power(&vehicle.state, total)
+}
+
+/// Whether the wire has been dead for longer than a gap since this frame.
+fn loses_power(state: &VehicleState, total: f64) -> bool {
+    let time = state.electrics.pantograph_circuit.no_voltage_time;
+    time > BRIDGED_GAP && time - total <= BRIDGED_GAP
 }
 
 /// The part which needs the train.
@@ -120,9 +124,8 @@ fn tell_lost_power(turn: &mut Turn<'_, '_>, total: f64) {
     let state = turn.state();
     let electrics = &state.electrics;
     let time = electrics.pantograph_circuit.no_voltage_time;
-    let begins = time > BRIDGED_GAP && time - total <= BRIDGED_GAP;
     let raised = End::BOTH.iter().any(|end| electrics.pantographs[*end].active);
-    if !begins
+    if !loses_power(state, total)
         || !raised
         || state.body.speed <= 0.5
         || !state.traction.main.line_breaker.closed

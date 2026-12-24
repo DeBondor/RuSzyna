@@ -6,6 +6,7 @@
 use rsz_input::DragDirection;
 use rsz_vehicle_def::cab::{Control, ControlType, Drag, Gauge as GaugeDef, Motion, Shows};
 use rsz_vehicle_def::sound::SoundDef;
+use serde::{Deserialize, Serialize};
 
 use crate::parts::CabParts;
 
@@ -18,7 +19,7 @@ const ARRIVED: f32 = 0.0001;
 const DIGITS: usize = 10;
 
 /// What a gauge shows, or lets the driver set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Subject {
     /// The state of a device.
     Control(Control),
@@ -254,7 +255,37 @@ pub struct Gauge {
     values: Vec<i32>,
 }
 
+/// How a control stands, without what its definition says of it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct GaugeMemory {
+    /// Which one it is, for a definition may have changed since.
+    pub shows: Subject,
+    value: f32,
+    target: f32,
+    is_on: bool,
+    is_smooth: bool,
+}
+
 impl Gauge {
+    /// How it stands.
+    pub(crate) fn memory(&self) -> GaugeMemory {
+        GaugeMemory {
+            shows: self.shows,
+            value: self.value,
+            target: self.target,
+            is_on: self.is_on,
+            is_smooth: self.is_smooth,
+        }
+    }
+
+    /// Stands as it did.
+    pub(crate) fn remember(&mut self, memory: &GaugeMemory) {
+        self.value = memory.value;
+        self.target = memory.target;
+        self.is_on = memory.is_on;
+        self.is_smooth = memory.is_smooth;
+    }
+
     /// A control the cab hasn't got. It keeps its value all the same: the original starts engines with keys nobody drew.
     pub fn missing(control: Control) -> Self {
         Self {

@@ -82,7 +82,7 @@ impl Occlusion {
         let (x, y) = (projection.x_axis.x, projection.y_axis.y);
         let (full, small) = ([width as f32, height as f32], [half.0 as f32, half.1 as f32]);
         let kernel = Kernel {
-            lens: [1.0 / x, 1.0 / y, look.view.jitter.x, look.view.jitter.y],
+            lens: [1.0 / x, 1.0 / y, look.view.ahead.x, look.view.ahead.y],
             size: [full[0], full[1], 1.0 / full[0], 1.0 / full[1]],
             small: [small[0], small[1], look.camera.near, 0.0],
             search: [

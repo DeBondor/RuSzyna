@@ -43,6 +43,7 @@ use rsz_core::{ByEnd, End, VehicleId};
 use rsz_dynamics::bufferstop::Installation;
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
 
 pub use snapshot::{FleetSnapshot, RestoreError};
 pub(crate) use turn::place_of;
@@ -59,7 +60,7 @@ use crate::state::{Detail, Driver};
 use crate::types::CouplingSet;
 use crate::vehicle::{Placement, Vehicle};
 use crate::{air, load, step};
-use groups::{Groups, Slot, pick, reach};
+use groups::{FEW, Groups, Slot, pick, reach};
 
 /// How long a frame is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -295,15 +296,35 @@ impl Fleet {
         self.turn_among(id, &[id], work)
     }
 
+    /// [`Fleet::with_turn`] for what looks at nobody but the vehicle itself: it has no neighbours in this turn. Much cheaper for one of a
+    /// long train, whose vehicles all have to be gathered otherwise.
+    pub fn with_own_turn<R>(
+        &mut self,
+        id: VehicleId,
+        work: impl FnOnce(&mut Turn<'_, '_>) -> R,
+    ) -> Option<R> {
+        let vehicle = self.vehicles.get_mut(id.index())?.as_deref_mut()?;
+        Some(work(&mut Turn::new(&mut [vehicle], 0, &self.settings)))
+    }
+
     fn turn_among<R>(
         &mut self,
         id: VehicleId,
         from: &[VehicleId],
         work: impl FnOnce(&mut Turn<'_, '_>) -> R,
     ) -> Option<R> {
-        let places = reach(&self.vehicles, from);
+        // what the groups are known for needs no search: they hold everybody who can be reached
+        let known = self.groups.as_ref().filter(|_| from == [id]);
+        let searched;
+        let places = match known.and_then(|groups| groups.members(id.index())) {
+            Some(places) => places,
+            None => {
+                searched = reach(&self.vehicles, from);
+                &searched
+            }
+        };
         let me = places.binary_search(&id.index()).ok()?;
-        let mut group = pick(&mut self.vehicles, &places);
+        let mut group = pick(&mut self.vehicles, places);
         Some(work(&mut Turn::new(&mut group, me, &self.settings)))
     }
 
@@ -425,7 +446,7 @@ impl Fleet {
         if !prepare::own(vehicle, total) {
             return false;
         }
-        if prepare::needs_train(vehicle) {
+        if prepare::needs_train(vehicle, total) {
             self.with_turn(id, |turn| prepare::train(turn, total));
         }
         true
@@ -557,7 +578,7 @@ fn group_steps(group: &mut [&mut Vehicle], settings: &Settings, frame: FrameTime
 
 /// The movement of the last step (`update_movement`).
 fn group_movement(group: &mut [&mut Vehicle], settings: &Settings, frame: FrameTime) -> Vec<Movement> {
-    let prepared: Vec<usize> = (0..group.len()).filter(|me| group[*me].prepared).collect();
+    let prepared: SmallVec<[usize; FEW]> = (0..group.len()).filter(|me| group[*me].prepared).collect();
     for me in &prepared {
         prepare::switch_off_mains_without_battery(&mut Turn::new(group, *me, settings));
     }
@@ -577,7 +598,7 @@ fn group_in_turn(group: &mut [&mut Vehicle], settings: &Settings, frame: FrameTi
             continue;
         }
         let mut turn = Turn::new(group, me, settings);
-        if prepare::needs_train(turn.vehicle()) {
+        if prepare::needs_train(turn.vehicle(), frame.total()) {
             prepare::train(&mut turn, frame.total());
         }
         prepare::switch_off_mains_without_battery(&mut turn);

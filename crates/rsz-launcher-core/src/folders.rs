@@ -67,6 +67,11 @@ impl Folders {
         Ok(self.data.subfolder("classic")?)
     }
 
+    /// The saved drives.
+    pub fn saves(&self) -> Result<UserDir> {
+        Ok(self.data.subfolder("saves")?)
+    }
+
     /// The recordings of the black box.
     pub fn recordings(&self) -> Result<UserDir> {
         Ok(self.data.subfolder("recordings")?)

@@ -17,7 +17,7 @@ struct Instance {
     fade: f32,
     emission: f32,
     flags: u32,
-    // the first of its bones, in vectors
+    // the first of its bones, in vectors; for models that and 1, and 0 when they don't bend
     bones: u32,
 }
 
@@ -42,6 +42,8 @@ struct Material {
 @group(0) @binding(1) var<storage, read> instances: array<Instance>;
 @group(0) @binding(13) var<storage, read> order: array<u32>;
 @group(0) @binding(8) var<storage, read> bones: array<vec4f>;
+// of the corners of the models which bend, three numbers each: four bones, four shares
+@group(0) @binding(14) var<storage, read> bone_weights: array<u32>;
 
 @group(3) @binding(0) var<uniform> material: Material;
 @group(3) @binding(1) var diffuse_map: texture_2d<f32>;
@@ -58,6 +60,8 @@ struct Corner {
     @location(1) uv: vec2f,
     @location(2) normal: vec4f,
     @location(3) tangent: vec4f,
+    // its place among the corners of the model
+    @builtin(vertex_index) number: u32,
 }
 
 struct Shown {
@@ -93,6 +97,9 @@ fn turn_normal(rows: array<vec4f, 3>, n: vec3f) -> vec3f {
 
 // where a corner is, now and in the last picture, before it goes from the model to the world
 fn corner_of(corner: Corner, instance: Instance) -> Moved {
+    if (instance.bones > 0u) {
+        return bent(corner, instance);
+    }
     let at = moved(corner, instance);
     if (WITH_SWAY) {
         return sway(at, corner, instance);
@@ -109,8 +116,12 @@ fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     out.clip = frame.clip * vec4f(place, 1.0);
     out.place = place;
     out.normal = turn_normal(instance.now, at.normal);
-    out.tangent = vec4f(turn(instance.now, corner.tangent.xyz), sign(corner.normal.w));
+    out.tangent = vec4f(turn(instance.now, at.tangent), sign(corner.normal.w));
     out.uv = corner.uv;
+    if ((material.features & CORNER_COLOURS) != 0u) {
+        // red and green are in the place in the texture, the root of blue is where the texture would run to
+        out.tangent = vec4f(turn(instance.now, vec3f(1.0, 0.0, 0.0)), corner.tangent.x * corner.tangent.x);
+    }
     out.last = (frame.last_clip * vec4f(move_point(instance.last, at.last), 1.0)).xyw;
     out.colour = instance.colour;
     out.fade_emission = vec2f(instance.fade, instance.emission);
@@ -215,6 +226,15 @@ fn fs_cast(in: Cast) {
 
 // ---- the surface
 
+// how deep a place of the surface lies under its highest one, as each kind of material has it
+fn hollow(spot: vec2f, dx: vec2f, dy: vec2f) -> f32 {
+    if ((material.features & PBR) != 0u) {
+        // a picture of its own, white the highest
+        return 1.0 - textureSampleGrad(detail_map, other_sampler, spot, dx, dy).r;
+    }
+    return textureSampleGrad(normal_map, other_sampler, spot, dx, dy).b;
+}
+
 fn parallax(uv: vec2f, view: vec3f, far: f32, dx: vec2f, dy: vec2f) -> vec2f {
     if (far > 100.0 || view.z <= 0.0) {
         return uv;
@@ -225,14 +245,14 @@ fn parallax(uv: vec2f, view: vec3f, far: f32, dx: vec2f, dy: vec2f) -> vec2f {
     let shift = view.xy * (material.relief.z * near * step);
     var spot = uv;
     var depth = 0.0;
-    var height = textureSampleGrad(normal_map, other_sampler, spot, dx, dy).b;
+    var height = hollow(spot, dx, dy);
     for (var index = 0; index < 32 && depth < height; index++) {
         spot -= shift;
-        height = textureSampleGrad(normal_map, other_sampler, spot, dx, dy).b;
+        height = hollow(spot, dx, dy);
         depth += step;
     }
     let after = height - depth;
-    let before = textureSampleGrad(normal_map, other_sampler, spot + shift, dx, dy).b - depth + step;
+    let before = hollow(spot + shift, dx, dy) - depth + step;
     let share = clamp(after / min(after - before, -1e-5), 0.0, 1.0);
     return spot + shift * share;
 }
@@ -240,6 +260,21 @@ fn parallax(uv: vec2f, view: vec3f, far: f32, dx: vec2f, dy: vec2f) -> vec2f {
 fn map_normal(rg: vec2f) -> vec3f {
     let xy = rg * 2.0 - 1.0;
     return vec3f(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
+}
+
+// from the numbers of a picture to light
+fn from_screen(c: vec3f) -> vec3f {
+    return select(pow((max(c, vec3f(0.04045)) + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+}
+
+// the picture of a screen: four places over the pixel on a turned grid, each from the level one finer than the pixel needs. Small letters
+// keep their edges where one place of the coarser level blurs them (shaders/vk14/screen_display.glsl)
+fn screen_texel(uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    let sum = textureSampleGrad(diffuse_map, diffuse_sampler, uv + 0.125 * dx + 0.375 * dy, 0.5 * dx, 0.5 * dy)
+        + textureSampleGrad(diffuse_map, diffuse_sampler, uv + 0.375 * dx - 0.125 * dy, 0.5 * dx, 0.5 * dy)
+        + textureSampleGrad(diffuse_map, diffuse_sampler, uv - 0.125 * dx - 0.375 * dy, 0.5 * dx, 0.5 * dy)
+        + textureSampleGrad(diffuse_map, diffuse_sampler, uv - 0.375 * dx + 0.125 * dy, 0.5 * dx, 0.5 * dy);
+    return 0.25 * sum;
 }
 
 // ways of drawing: all of it, with holes, translucent
@@ -282,9 +317,13 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
         if ((frame.flags.x & FLAG_PARALLAX) != 0u) {
             uv = parallax(uv, local, far, uv_dx, uv_dy);
         } else if (far < 100.0) {
-            let height = textureSampleGrad(normal_map, other_sampler, uv, uv_dx, uv_dy).b;
+            let height = hollow(uv, uv_dx, uv_dy);
             let near = 1.0 - smoothstep(80.0, 100.0, far);
-            uv -= local.xy / max(local.z, 0.2) * (height * (material.relief.z - material.relief.w) * 0.2 * near);
+            if ((features & PBR) != 0u) {
+                uv -= local.xy * (height * material.relief.z * near);
+            } else {
+                uv -= local.xy / max(local.z, 0.2) * (height * (material.relief.z - material.relief.w) * 0.2 * near);
+            }
         }
     }
     if ((features & WATER) != 0u) {
@@ -292,7 +331,11 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     }
 
     var texel = vec4f(1.0);
-    if ((features & COLOURED) == 0u || screen) {
+    if (screen) {
+        texel = screen_texel(uv, uv_dx * sharp, uv_dy * sharp);
+    } else if ((features & CORNER_COLOURS) != 0u) {
+        texel = vec4f(in.uv, in.tangent.w, 1.0);
+    } else if ((features & COLOURED) == 0u) {
         texel = textureSampleGrad(diffuse_map, diffuse_sampler, uv, uv_dx * sharp, uv_dy * sharp);
     }
     var bumps = vec4f(0.5, 0.5, 0.0, 1.0);
@@ -334,8 +377,9 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     if ((features & (NORMAL | DETAIL)) != 0u) {
         var local = map_normal(bumps.rg);
         if ((features & DETAIL) != 0u) {
-            let small = map_normal(pattern.rg) * material.relief.y;
-            local = vec3f(local.xy + small.xy, local.z);
+            let small = map_normal(pattern.rg);
+            let deep = select(local.z, local.z * small.z, (features & PBR) != 0u);
+            local = vec3f(local.xy + small.xy * material.relief.y, deep);
         }
         normal = normalize(tangent * local.x + across * local.y + normal * max(local.z, 1e-3));
     }
@@ -366,7 +410,10 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
         s.roughness = sqrt(sqrt(2.0 / (exponent + 2.0)));
         s.varnish = !s.matte_surface;
     }
-    if ((features & NORMAL) != 0u) {
+    if (s.physical) {
+        // how much it reflects is a number of the material, not of its textures
+        s.specularity = 0.5 * in.colour.a;
+    } else if ((features & NORMAL) != 0u) {
         s.reflectivity *= min(bumps.a + select(0.0, pattern.a, (features & DETAIL) != 0u), 1.0);
     } else if ((features & REFLECTION) != 0u) {
         s.reflectivity *= textureSampleGrad(extra_map, other_sampler, uv, uv_dx, uv_dy).a;
@@ -379,13 +426,16 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
         s.occlusion = gloss.r;
         s.roughness = clamp(gloss.g * material.special.x, 0.0, 1.0);
         s.metal = gloss.b;
-        s.specularity = 0.5;
         s.highlight = 1.0;
         s.varnish = false;
         let shine = textureSampleGrad(extra_map, other_sampler, uv, uv_dx, uv_dy).rgb;
-        s.emission += shine * material.special.y;
-        s.varnish_weight = clamp(material.special.z * textureSampleGrad(mask_map, other_sampler, uv, uv_dx, uv_dy).r, 0.0, 1.0);
-        s.varnish_roughness = max(material.special.w, 0.045);
+        // the picture of the light is a picture to be seen, the others are numbers
+        s.emission += from_screen(shine) * material.special.y;
+        if (material.special.z > 0.0) {
+            let coat = textureSampleGrad(mask_map, other_sampler, uv, uv_dx, uv_dy).rg;
+            s.varnish_weight = clamp(material.special.z * coat.r, 0.0, 1.0);
+            s.varnish_roughness = clamp(coat.g + material.special.w, 0.045, 1.0);
+        }
     }
 
     let w = dot(vec3f(frame.steady_clip[0].w, frame.steady_clip[1].w, frame.steady_clip[2].w), in.place);

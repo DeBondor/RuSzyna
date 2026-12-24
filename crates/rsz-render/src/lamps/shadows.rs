@@ -214,6 +214,8 @@ pub(super) struct LampShadows {
     since_cut: u32,
     /// Maps drawn so far, for the tests.
     pub drawn: u64,
+    /// This is not the first picture of the frame.
+    again: bool,
 }
 
 impl LampShadows {
@@ -246,6 +248,14 @@ impl LampShadows {
         self.cab.as_ref()
     }
 
+    /// The same frame is seen from another place: no maps are drawn, and the lamps are those of before.
+    pub fn again(&mut self, lamps: &[LampData]) {
+        self.again = true;
+        self.draws.clear();
+        self.of_frame.clear();
+        self.of_frame.extend_from_slice(lamps);
+    }
+
     /// Chooses the lamps and asks for lists of what casts shadows. `most`: views it may ask for.
     pub fn views(
         &mut self,
@@ -260,6 +270,7 @@ impl LampShadows {
         } else {
             self.since_cut.saturating_add(1)
         };
+        self.again = false;
         self.draws.clear();
         self.of_frame.clear();
         self.of_frame.extend_from_slice(lamps);
@@ -631,6 +642,9 @@ impl LampShadows {
                 of_frame,
             });
         }
-        self.remembered = seen;
+        // from another place other lamps are near
+        if !self.again {
+            self.remembered = seen;
+        }
     }
 }

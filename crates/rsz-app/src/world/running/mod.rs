@@ -5,6 +5,7 @@
 //! The simulation goes in frames of two steps, so every second step of the runner is one of its frames and the one between shows the
 //! trains half way. The player's person is walked by the runner, as anywhere in the game, and only shown to the simulation.
 
+mod drive;
 mod kinds;
 mod panel;
 mod shape;
@@ -17,8 +18,10 @@ use std::time::Duration;
 use rsz_core::glam::DVec3;
 use rsz_core::{InstanceId, PlayerId, Pose, VehicleId};
 use rsz_input::{Command, Phase};
+use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
+use rsz_record::blackbox::Keep;
 use rsz_scenery::Name;
 use rsz_sim::load::kind::{Kind, KindKey};
 use rsz_sim::objects::ObjectState;
@@ -35,6 +38,7 @@ use crate::world::looks::{self, Stand};
 use crate::world::scene::{CabScene, DrivingScene, Looked, ModelChange, Scene, VehicleScene};
 use crate::world::weather::weather_scene;
 use crate::world::{Act, Made, Me, News, Start, Thing, World, WorldMaker};
+use drive::Drive;
 use kinds::Kinds;
 use shape::Shape;
 
@@ -60,6 +64,8 @@ pub struct RunningMaker {
     pub player: Option<String>,
     /// Where the forms people walk in are kept.
     pub cache: Option<UserDir>,
+    /// The player's folders, for what stays of the drive: the black box, the log and the odometers. None: nothing stays.
+    pub folders: Option<Folders>,
 }
 
 impl WorldMaker for RunningMaker {
@@ -94,6 +100,15 @@ impl WorldMaker for RunningMaker {
         let mut world = RunningWorld::new(content, simulation, kinds);
         world.enter(self.player.as_deref().unwrap_or("Player"), &start);
         world.prepare_forms(self.cache.as_ref());
+        world.drive = self.folders.as_ref().map(|folders| {
+            Drive::start(
+                &mut world.simulation,
+                world.me,
+                folders,
+                Keep::default(),
+                env!("CARGO_PKG_VERSION"),
+            )
+        });
         watch.at(Stage::World, 1.0);
         Ok(Made {
             world: Box::new(world),
@@ -167,6 +182,8 @@ pub struct RunningWorld {
     looked: Option<Arc<Looked>>,
     cuts: u32,
     news: Vec<News>,
+    /// What is kept of the drive in the player's folders.
+    drive: Option<Drive>,
 }
 
 fn address(kind: &Arc<VehicleKind>) -> usize {
@@ -195,6 +212,7 @@ impl RunningWorld {
             looked: None,
             cuts: 0,
             news: Vec::new(),
+            drive: None,
         }
     }
 
@@ -311,7 +329,12 @@ impl RunningWorld {
         self.seat = driving;
         match driving {
             Some((vehicle, cab)) => match self.simulation.act(self.me, &Action::TakeCab { vehicle, cab }) {
-                Ok(()) => self.news.push(News::Say(say("say.cab_taken"))),
+                Ok(()) => {
+                    self.news.push(News::Say(say("say.cab_taken")));
+                    if let (Some(drive), Some(kept)) = (&mut self.drive, self.kept.get(&vehicle)) {
+                        drive.note_vehicle(&kept.kind);
+                    }
+                }
                 Err(Refusal::NothingToDo | Refusal::NoSuchThing) => {
                     self.news.push(News::Say(say("say.no_controls")));
                 }
@@ -476,6 +499,10 @@ impl RunningWorld {
         self.simulation.show_person(self.me, &me.state);
         if let Some(pose) = self.simulation.view().frame(me.state.frame) {
             self.place = pose.0.to_parent(me.state.position);
+            if self.drive.is_some() {
+                let view = drive::view(me, pose.0);
+                self.simulation.records_mut().look_from(view);
+            }
         }
         self.follow_seat(me.driving);
         self.simulation.step();
@@ -570,6 +597,17 @@ fn changes(
     states.iter().filter_map(change).collect()
 }
 
+impl Drop for RunningWorld {
+    /// The drive is over, however the player left it. After a fault in the simulation nothing of it can be trusted any more.
+    fn drop(&mut self) {
+        if let Some(drive) = self.drive.take()
+            && !std::thread::panicking()
+        {
+            drive.finish(&mut self.simulation);
+        }
+    }
+}
+
 impl World for RunningWorld {
     fn step(&mut self, _dt: f64, me: &Me) {
         if self.halfway {
@@ -607,6 +645,19 @@ impl World for RunningWorld {
                         self.news.push(News::Say(say("weather.not_understood")));
                     }
                 }
+            }
+            Act::Report(language) => {
+                let written = match &self.drive {
+                    Some(drive) => drive.export_report(&mut self.simulation, language),
+                    None => Err("nothing of this drive is kept".to_owned()),
+                };
+                self.news.push(News::Say(match written {
+                    Ok(name) => say_with("say.report_written", &[("file", &name)]),
+                    Err(why) => {
+                        tracing::warn!("the report can't be written: {why}");
+                        say("say.report_failed")
+                    }
+                }));
             }
             Act::Look(thing) => {
                 self.asked = thing;

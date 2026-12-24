@@ -10,6 +10,7 @@ mod dist;
 mod doctor;
 mod licenses;
 mod notices;
+mod package;
 mod workspace;
 
 use std::path::PathBuf;
@@ -34,7 +35,9 @@ enum Command {
     Check(check::CheckArgs),
     /// The tests of one crate; the `rsz-` of its name may be left out.
     Test(check::TestArgs),
-    /// A release build of the programs in a folder and a zip, with licences and a sha256.
+    /// A release build of the launcher, in launcher/target/release.
+    Launcher,
+    /// The package for players: a release build of all programs in a folder and a zip, with content, readme, licences and a sha256.
     Dist(dist::Args),
     /// Is everything needed to build here, and how to install what is not.
     Doctor,
@@ -66,6 +69,7 @@ fn run(cli: &Cli) -> Result<bool> {
     match &cli.command {
         Command::Check(args) => check::check(&workspace, args),
         Command::Test(args) => check::test(&workspace, args),
+        Command::Launcher => check::launcher(&workspace),
         Command::Dist(args) => dist::run(&workspace, args),
         Command::Doctor => doctor::run(&workspace),
         Command::Licenses => licenses::run(&workspace),

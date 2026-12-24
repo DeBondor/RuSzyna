@@ -11,7 +11,6 @@ use rsz_script::{
     SimulationTime, World,
 };
 use rsz_track::SectionId;
-use rsz_vfs::Vfs;
 
 use super::railway::Railway;
 use super::sky::Sky;
@@ -194,10 +193,16 @@ impl World for Seen<'_> {
     }
 }
 
-fn folders(files: &Vfs) -> Folders {
-    // scripts read their files below the folder of the scenery on the disk
-    let scenery = files.layers().first().map(|layer| layer.root().join("scenery"));
-    Folders { scenery, data: None }
+fn folders(content: &Content) -> Folders {
+    // scripts read their files below the folder of the scenery on the disk: of the add-on it is from, or of the game
+    let folder = |layer: &std::sync::Arc<rsz_vfs::Layer>| layer.root().join("scenery");
+    let layers = content.files.layers();
+    let mut folders = layers.iter().rev().map(folder);
+    let own = folders.find(|folder| folder.join(&content.scenery).is_file());
+    Folders {
+        scenery: own.or_else(|| layers.first().map(folder)),
+        data: content.script_data.clone(),
+    }
 }
 
 /// What the scripts are told of the time.
@@ -236,7 +241,7 @@ impl Scripts {
         if content.scripts.is_empty() {
             return None;
         }
-        let lua = SceneryScripts::new(folders(&content.files), Limits::default(), content.seed)
+        let lua = SceneryScripts::new(folders(content), Limits::default(), content.seed)
             .inspect_err(|error| tracing::error!("{error}"))
             .ok()?;
         let first = u32::try_from(content.program.event_count()).ok()?;
@@ -326,11 +331,11 @@ impl Scripts {
 
     /// Brings saved scripts back.
     pub fn restore(
-        files: &Vfs,
+        content: &Content,
         saved: &(Vec<u8>, ScriptEvents, Vec<String>),
     ) -> Result<Self, rsz_script::RestoreError> {
         Ok(Self {
-            lua: SceneryScripts::restore(folders(files), Limits::default(), &saved.0)?,
+            lua: SceneryScripts::restore(folders(content), Limits::default(), &saved.0)?,
             events: saved.1.clone(),
             circuits: saved.2.clone(),
             told: BTreeMap::new(),

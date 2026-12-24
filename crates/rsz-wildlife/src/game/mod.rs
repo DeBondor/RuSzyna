@@ -14,7 +14,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use host::{Around, Keeper, Settings};
+pub use host::{Around, Keeper, KeeperState, Settings};
 pub use spawn::Refusal;
 pub use state::{
     Alarm, Animals, BOARS, BoarState, Change, DeerState, Heading, HerdState, Moment, Route, Snapshot, Spot,

@@ -412,6 +412,29 @@ fn the_children_of_a_multiple_can_be_listed() {
 }
 
 #[test]
+fn an_event_tells_which_switches_it_throws() {
+    let program = link(
+        &(track("t", "")
+            + &track("u", "")
+            + "event a switch 0 t 1 endevent
+               event b switch 0 u 1 endevent
+               event speed trackvel 0 t 40 endevent
+               event route multiple 0 none a b a endevent
+               event round multiple 0 none round route endevent"),
+    );
+    let thrown = |name: &str| program.thrown_by(program.event(name).unwrap());
+    assert_eq!(thrown("a"), [TrackId(0)]);
+    assert_eq!(thrown("route"), [TrackId(0), TrackId(1)]);
+    assert_eq!(
+        thrown("round"),
+        [TrackId(0), TrackId(1)],
+        "one which sets itself off ends as well"
+    );
+    assert_eq!(thrown("speed"), []);
+    assert_eq!(program.thrown_by(EventId(99)), []);
+}
+
+#[test]
 fn a_level_crossing_without_a_cell_gets_one() {
     let program = link(
         &(cell("given")

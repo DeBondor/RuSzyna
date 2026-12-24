@@ -75,7 +75,7 @@ impl Blur {
             }
         };
         // a short frame at a high rate shows less movement than the open shutter sees
-        let share = (settings.motion_blur / look.elapsed).min(4.0);
+        let share = (settings.motion_blur / look.pace).min(4.0);
         let shutter = Shutter {
             open: [
                 share,
@@ -128,7 +128,7 @@ impl Lens {
         let gpu = look.gpu;
         if let Some(blur) = &mut self.blur
             && !look.cut
-            && look.elapsed > 0.0
+            && look.pace > 0.0
         {
             blur.draw(work, picture, settings);
         }
@@ -203,6 +203,12 @@ fn white_matrix(light: WhiteBalance) -> DMat3 {
     }
     let gains = cones(WhiteBalance::NEUTRAL) / cones(light);
     TO_CONES.inverse() * DMat3::from_diagonal(gains) * TO_CONES
+}
+
+/// The rows of what takes the white balance back, for what has to be seen in its own colours: the screens of cabs.
+pub(super) fn colours_back(light: WhiteBalance) -> [glam::Vec4; 3] {
+    let matrix = white_matrix(light).inverse().transpose();
+    [matrix.x_axis, matrix.y_axis, matrix.z_axis].map(|row| row.as_vec3().extend(0.0))
 }
 
 #[cfg(test)]

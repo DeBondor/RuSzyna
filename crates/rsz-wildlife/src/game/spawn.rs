@@ -40,7 +40,7 @@ const BOAR_GAP: f64 = 1.1;
 pub(crate) const RUN_ALONG: f64 = 80.0;
 
 /// Why no animal was put on the line.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Refusal {
     /// A switch, a crossing of roads or the end of the track is ahead.
     Track,

@@ -101,6 +101,8 @@ pub enum Act {
     Weather(rsz_weather::Command),
     /// The player looks at something and wants to know its name and state: [`Scene::looked`] answers.
     Look(Option<Thing>),
+    /// The report of the drive up to now is written into the player's folder, in this language.
+    Report(rsz_launcher_core::text::Language),
 }
 
 /// What happened, told once.

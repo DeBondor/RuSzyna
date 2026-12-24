@@ -20,7 +20,6 @@ use crate::effects::{Effect, Look, Needs, Setup, Slots, Switches, Work};
 use crate::gpu::Gpu;
 use crate::material::{Features, MaterialDesc};
 use crate::settings::{Quality, Settings};
-#[cfg(test)]
 use crate::shaders::Program;
 
 use panes::MOST_PANES;
@@ -222,6 +221,8 @@ pub(crate) struct Windscreen {
     /// Seconds since there was a cab.
     away: f32,
     shown: bool,
+    /// The driver can't make the programs of the water.
+    crashed: bool,
     /// What a test looks at.
     #[cfg(test)]
     watch: Option<std::sync::Arc<tests::Watch>>,
@@ -290,9 +291,15 @@ impl Effect for Windscreen {
         {
             self.water = None;
         }
-        let water = self
-            .water
-            .get_or_insert_with(|| Water::new(look.gpu, cab.panes, settings));
+        if self.water.is_none() && !self.crashed {
+            // the original's driver crashed on just these programs, whenever a cab was loaded
+            let key = || crate::guard::key("windscreen", "water");
+            self.water = look
+                .gpu
+                .guarded(key, || Water::new(look.gpu, cab.panes, settings));
+            self.crashed = self.water.is_none();
+        }
+        let Some(water) = &mut self.water else { return };
         water.step(work, cab, axes);
         #[cfg(test)]
         if let Some(watch) = &self.watch {
@@ -344,8 +351,7 @@ impl Effect for Windscreen {
     }
 }
 
-/// The programs of this effect, for the tests which check them all.
-#[cfg(test)]
+/// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[
     water::WATER,
     water::COVER,

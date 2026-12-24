@@ -88,6 +88,8 @@ pub struct Play {
     avatars: Vec<Avatar>,
     lamps: Vec<Lamp>,
     costs: (f64, f64),
+    /// Seconds all of the game but the renderer worked on this picture.
+    worked: f64,
     walked: Vec<rsz_walk::WalkEvent>,
 }
 
@@ -140,6 +142,7 @@ impl Play {
             avatars: Vec::new(),
             lamps: Vec::new(),
             costs: (0.0, 0.0),
+            worked: 0.0,
             walked: Vec::new(),
         }
     }
@@ -402,6 +405,7 @@ impl Play {
 
     /// Goes on by some seconds of the clock on the wall. `patient` is for what is hidden behind a loading screen, or has no window.
     pub fn update(&mut self, renderer: &mut Renderer, seconds: f64, patient: bool) {
+        let begun = Instant::now();
         let free = !self.camera.view().walks();
         self.controls.forward = if free { 0.0 } else { self.walk[1] as f32 };
         self.controls.right = if free { 0.0 } else { self.walk[0] as f32 };
@@ -456,12 +460,14 @@ impl Play {
                 luminance: self.luminance,
                 overcast: scene.weather.overcast,
                 hour: (scene.weather.seconds / 3600.0) as u8,
+                time: self.time,
             },
             passed as f32,
             patient,
         );
         self.costs.0 = start.elapsed().as_secs_f64();
         self.look(&scene, seconds);
+        self.worked = begun.elapsed().as_secs_f64();
     }
 
     fn advance(&mut self, seconds: f64) {
@@ -568,6 +574,7 @@ impl Play {
                 rotation: self.shot.rotation,
                 fov: 2.0 * half.atan(),
                 near: if self.shot.inside.is_some() { 0.05 } else { 0.12 },
+                ..Camera::default()
             },
             time: self.time,
             elapsed: seconds as f32,
@@ -582,7 +589,13 @@ impl Play {
             cut: std::mem::take(&mut self.cut),
             ..Picture::default()
         };
-        let picture = effects.put_into(picture, &scene.weather, &emitters, self.stage.glass());
+        let picture = effects.put_into(
+            picture,
+            &scene.weather,
+            (self.worked * 1000.0) as f32,
+            &emitters,
+            self.stage.glass(),
+        );
         let start = Instant::now();
         let stats = renderer.render(&picture, target);
         self.costs.1 = start.elapsed().as_secs_f64();

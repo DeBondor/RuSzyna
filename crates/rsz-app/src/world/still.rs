@@ -462,6 +462,7 @@ impl World for StillWorld {
                 }
             }
             Act::Look(thing) => self.look(thing),
+            Act::Report(_) => self.news.push(News::Say(say("say.report_failed"))),
             // there is nobody here to answer the rest
             Act::Use(_) | Act::Input(_) | Act::SceneryEvent(_) => {}
         }

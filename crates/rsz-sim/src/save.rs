@@ -7,16 +7,17 @@
 use std::sync::Arc;
 
 use rsz_ai::Drivers;
+use rsz_core::VehicleId;
 use rsz_events::{Events, Standing, State as EventState};
 use rsz_script::ScriptEvents;
 use rsz_script::ladder::vehicle::LaddersState;
 use rsz_text::Diagnostics;
+use rsz_track::catenary::{Supply, SupplyState};
 use rsz_track::road::Traffic;
 use rsz_track::{PowerState, State as TrackState};
 use rsz_vehicle::world::WorldSnapshot;
 use rsz_vehicle::world::network::{Limits, check};
 use rsz_weather::Snapshot as WeatherState;
-use rsz_wildlife::Snapshot as AnimalState;
 use serde::{Deserialize, Serialize};
 
 use crate::load::Content;
@@ -27,11 +28,12 @@ use crate::people::doors::Doors;
 use crate::rules::Rules;
 use crate::sim::Simulation;
 use crate::sim::desks::DeskState;
+use crate::sim::wildlife::WildlifeState;
 
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
 /// Raised with every change of what a state has.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
 
@@ -47,12 +49,16 @@ pub struct Saved {
     pub(crate) fingerprint: u64,
     pub(crate) seed: u64,
     pub(crate) rules: Rules,
+    /// It is for who joins a session, whose trains go on on the machines they are on.
+    pub(crate) for_joining: bool,
     pub(crate) frame: u64,
     pub(crate) weather: WeatherState,
     pub(crate) events: EventState,
     pub(crate) standing: Standing,
     pub(crate) tracks: TrackState,
     pub(crate) power: PowerState,
+    /// Of the lines made by types.
+    pub(crate) supply: Option<SupplyState>,
     pub(crate) friction: f32,
     pub(crate) vehicles: WorldSnapshot,
     pub(crate) drivers: Drivers,
@@ -63,7 +69,7 @@ pub struct Saved {
     pub(crate) people: Vec<PersonState>,
     pub(crate) doors: Doors,
     pub(crate) desks: Vec<DeskState>,
-    pub(crate) animals: AnimalState,
+    pub(crate) animals: WildlifeState,
 }
 
 /// Why a state can't be gone on from.
@@ -123,6 +129,7 @@ impl Saved {
         look("what the events did", self.standing == other.standing);
         look("tracks", self.tracks == other.tracks);
         look("power", self.power == other.power);
+        look("power of the lines made by types", self.supply == other.supply);
         look("drivers", self.drivers == other.drivers);
         look("traffic", self.traffic == other.traffic);
         look("scripts", self.scripts == other.scripts);
@@ -166,17 +173,16 @@ impl Saved {
         let saved: Self = postcard::from_bytes(rest).map_err(|error| damaged(&error))?;
         check(&saved.vehicles, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.drivers, &Limits::STATE).map_err(|error| damaged(&error))?;
+        check(&saved.desks, &Limits::STATE).map_err(|error| damaged(&error))?;
+        check(&saved.animals, &Limits::STATE).map_err(|error| damaged(&error))?;
         Ok(saved)
     }
 }
 
 impl Simulation {
-    /// The state as it is between two frames. This simulation goes on from it itself, too: the animals draw their next chances and the
-    /// cabs count their short times anew, so that both go the same way from here on.
-    pub fn save(&mut self) -> Result<Saved, SaveError> {
-        let saved = self.state(true)?;
-        self.settle_as(&saved);
-        Ok(saved)
+    /// The state as it is between two frames. Nothing changes here, so it can be taken at any time, by itself every few minutes too.
+    pub fn save(&self) -> Result<Saved, SaveError> {
+        self.state(true)
     }
 
     /// The state for who joins a session. Nothing of it changes here; the desks aren't in it, for they belong to the machines of those
@@ -187,12 +193,14 @@ impl Simulation {
             fingerprint: self.content.program.fingerprint(),
             seed: self.content.seed,
             rules: self.rules.clone(),
+            for_joining: !with_desks,
             frame: self.frame,
             weather: self.sky.snapshot(),
             events: self.events.state().clone(),
             standing: self.rail.objects.standing().clone(),
             tracks: self.rail.network.save(),
             power: self.rail.wires.save(),
+            supply: self.rail.supply.as_ref().map(Supply::save),
             friction: self.rail.vehicles.settings().friction,
             vehicles: self.rail.vehicles.snapshot(),
             drivers: self.rail.drivers.clone(),
@@ -203,18 +211,41 @@ impl Simulation {
             people: self.folk.save(),
             doors: self.folk.doors.clone(),
             desks: if with_desks { self.desks.save() } else { Vec::new() },
-            animals: self.wildlife.save(),
+            animals: self.wildlife.save(with_desks),
         })
     }
 
-    /// What a state can't hold is as in a simulation which begins from it.
-    fn settle_as(&mut self, saved: &Saved) {
+    /// The animals, the desks and the people as they were.
+    fn put_back(&mut self, saved: &Saved) {
         self.wildlife.restore(saved.seed ^ saved.frame, &saved.animals);
         let depot = &self.content.depot;
         self.desks.restore(&saved.desks, &mut self.rail, |rail, id| {
             depot.of_stock(&rail.vehicles.vehicle(id)?.stock)
         });
         self.folk.restart(&saved.people);
+    }
+
+    /// The trains others drove as a session was saved are here now, for they aren't: nobody else moves them. Those a person drove are
+    /// braked, as with a player who is lost.
+    fn take_back_trains(&mut self) {
+        let theirs: Vec<VehicleId> = self
+            .rail
+            .vehicles
+            .vehicles()
+            .filter(|vehicle| vehicle.is_replica())
+            .map(|vehicle| vehicle.id())
+            .collect();
+        for id in &theirs {
+            self.rail.vehicles.set_replica(*id, false);
+        }
+        for id in theirs {
+            let is_person = self.rail.drivers.get(id).is_some_and(|driver| driver.person);
+            if is_person && self.desks.get(id).is_none() {
+                self.rail.with_drivers(&mut self.events, |drivers, around| {
+                    drivers.remove_driver(around, id);
+                });
+            }
+        }
     }
 
     /// Goes on from a state. The scenery has to be the one it was saved in, read with the same seed.
@@ -238,6 +269,9 @@ impl Simulation {
         let rail = &mut simulation.rail;
         rail.network.restore(&saved.tracks);
         rail.wires.restore(&saved.power);
+        if let (Some(supply), Some(state)) = (&mut rail.supply, &saved.supply) {
+            supply.restore(state);
+        }
         rail.objects = Objects::restore(saved.standing.clone());
         let mut settings = *rail.vehicles.settings();
         settings.friction = saved.friction;
@@ -251,7 +285,7 @@ impl Simulation {
         rail.drivers = saved.drivers.clone();
         rail.traffic = saved.traffic.clone();
         if let Some(scripts) = &saved.scripts {
-            simulation.scripts = Some(crate::sim::Scripts::restore(&content.files, scripts)?);
+            simulation.scripts = Some(crate::sim::Scripts::restore(content, scripts)?);
         }
         simulation
             .ladders
@@ -259,7 +293,10 @@ impl Simulation {
             .map_err(|_| RestoreError::Damaged("a program of a vehicle isn't there".into()))?;
         simulation.spawns.clone_from(&saved.spawns);
         simulation.folk.doors = saved.doors.clone();
-        simulation.settle_as(saved);
+        simulation.put_back(saved);
+        if !saved.for_joining {
+            simulation.take_back_trains();
+        }
         simulation.rail.objects.follow(&simulation.events);
         simulation
             .folk

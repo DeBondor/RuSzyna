@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Driving with others: the way in, and what one's own session is like.
 
-use rsz_launcher_core::play::{Host, Join, Password, Reach, Session};
+use rsz_launcher_core::play::{Host, Join, Password, Reach, Role, Session};
 
 use crate::link;
 
@@ -17,6 +17,8 @@ pub struct Hosting {
     pub reach: Reach,
     /// The host lets everybody in by hand.
     pub ask: bool,
+    /// What the host is among the others.
+    pub role: Role,
 }
 
 impl Default for Hosting {
@@ -25,6 +27,7 @@ impl Default for Hosting {
             players: 8,
             reach: Reach::Internet,
             ask: true,
+            role: Role::Driver,
         }
     }
 }
@@ -38,6 +41,7 @@ impl Hosting {
             port: None,
             ask: self.ask,
             password: secret(password),
+            role: Some(self.role),
         })
     }
 }
@@ -48,11 +52,23 @@ pub fn secret(password: &str) -> Option<Password> {
 }
 
 /// The session behind an invitation.
-pub fn joining(invitation: &str, password: &str) -> Session {
+pub fn joining(invitation: &str, password: &str, role: Role) -> Session {
     Session::Join(Join {
         invitation: invitation.to_owned(),
         password: secret(password),
+        role: Some(role),
     })
+}
+
+/// The key of the name of a role.
+pub fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::Driver => "role.driver",
+        Role::Dispatcher => "role.dispatcher",
+        Role::Conductor => "role.conductor",
+        Role::Shunter => "role.shunter",
+        Role::Passenger => "role.passenger",
+    }
 }
 
 /// How far the typed invitation is.
@@ -120,8 +136,12 @@ mod tests {
         let link = format!("ruszyna://join/{}?at=192.0.2.1:7000", "01".repeat(32));
         assert!(matches!(typed(&link), Typed::Whole(_)));
         assert!(matches!(
-            joining(&link, ""),
-            Session::Join(Join { password: None, .. })
+            joining(&link, "", Role::Shunter),
+            Session::Join(Join {
+                password: None,
+                role: Some(Role::Shunter),
+                ..
+            })
         ));
     }
 }

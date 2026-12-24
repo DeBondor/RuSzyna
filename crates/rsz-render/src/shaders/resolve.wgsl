@@ -75,6 +75,20 @@ fn fs_resolve(@builtin(position) clip: vec4f) -> Resolved {
     return resolved(vec2i(clip.xy)).all;
 }
 
+// before the transparent things nobody needs more than the colour, and the last pass brings the rest anyway
+@fragment
+fn fs_resolve_colour(@builtin(position) clip: vec4f) -> @location(0) vec4f {
+    var sum = vec4f(0.0);
+    var weights = 0.0;
+    for (var sample = 0; sample < i32(textureNumSamples(colours)); sample++) {
+        let colour = textureLoad(colours, vec2i(clip.xy), sample);
+        let weight = 1.0 / (1.0 + max(colour.r, max(colour.g, colour.b)));
+        sum += colour * weight;
+        weights += weight;
+    }
+    return sum / weights;
+}
+
 @fragment
 fn fs_resolve_normals(@builtin(position) clip: vec4f) -> ResolvedNormals {
     let pixel = vec2i(clip.xy);

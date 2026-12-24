@@ -12,6 +12,9 @@
 pub mod blackbox;
 pub mod drive;
 pub mod report;
+pub mod session;
 pub mod tape;
 pub mod text;
 pub mod trial;
+
+pub use session::DriveSession;

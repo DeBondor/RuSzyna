@@ -14,6 +14,7 @@ use crate::camera::{Camera, Frustum};
 use crate::frame::{Instance, SubmodelState, Surrounding};
 use crate::ids::MaterialId;
 use crate::lights::{self, Darkness, GlowData, LampData};
+use crate::material::Features;
 use crate::mesh::{Part, PartSurface, scale_of};
 use crate::picture::Occluders;
 use crate::resources::{MaterialLook, Resources};
@@ -105,8 +106,11 @@ pub struct Counts {
 /// Makes the lists of a frame. It keeps its memory from frame to frame.
 #[derive(Debug, Default)]
 pub(crate) struct Collector {
+    /// Where things were in the last frame, and where they are in this one.
     traces: HashMap<u64, Trace>,
     steps: HashMap<u64, Steps>,
+    next_traces: HashMap<u64, Trace>,
+    next_steps: HashMap<u64, Steps>,
     pub records: Vec<Record>,
     /// Numbers of records in the order they are drawn in.
     pub order: Vec<u32>,
@@ -122,6 +126,8 @@ pub(crate) struct Collector {
     casting: Vec<Vec<Draw>>,
     // for one thing at a time
     shown: Vec<bool>,
+    /// Where the bones of its skeletons are, when they were asked for, with a ball around what follows them.
+    bent: Vec<Option<(u32, Vec3, f32)>>,
     states: Vec<u32>,
     turned: Vec<(u32, Mat4)>,
     /// Indices of a person.
@@ -147,8 +153,14 @@ impl Collector {
         }
     }
 
-    /// Begins a frame with `shadows` maps.
-    pub fn begin(&mut self, shadows: usize) {
+    /// Begins a picture with `shadows` maps. `first`: the first one of a frame.
+    pub fn begin(&mut self, shadows: usize, first: bool) {
+        if first {
+            std::mem::swap(&mut self.traces, &mut self.next_traces);
+            std::mem::swap(&mut self.steps, &mut self.next_steps);
+            self.next_traces.clear();
+            self.next_steps.clear();
+        }
         self.records.clear();
         self.order.clear();
         self.bones.clear();
@@ -167,8 +179,8 @@ impl Collector {
 
     /// Forgets where things were.
     pub fn forget(&mut self) {
-        self.traces.clear();
-        self.steps.clear();
+        self.next_traces.clear();
+        self.next_steps.clear();
     }
 
     /// Adds a thing of the frame.
@@ -226,10 +238,28 @@ impl Collector {
         } else {
             1.0
         };
-        let (centre, radius) = (
+        let (mut centre, mut radius) = (
             now.transform_point3(slot.model.centre),
             slot.model.radius * scale * margin,
         );
+        if instance.pose.is_some() && slot.model.bends() {
+            // bones take a mesh farther than any margin
+            let model = &slot.model;
+            let place = |submodel: u32| {
+                let rest = model
+                    .joints
+                    .get(submodel as usize)
+                    .map_or(Mat4::IDENTITY, |joint| joint.rest);
+                pose_of(instance, submodel, rest)
+            };
+            let matrices = model
+                .bending
+                .skeletons
+                .iter()
+                .flat_map(|bones| bones.matrices(&now, place));
+            let around = crate::bending::ball(matrices.chain([now]), model.centre, model.radius);
+            (centre, radius) = around.unwrap_or((centre, radius));
+        }
         let distance = centre.length();
         if radius < eye.smallest * (distance - radius) {
             return;
@@ -254,6 +284,7 @@ impl Collector {
         }
         resources.see_model(instance.model, (distance - radius).max(0.0));
         self.counts.seen += u32::from(seen);
+        self.bent.clear();
         self.look_at_states(resources, instance);
         self.turn_billboards(eye, resources, &placed);
         let last = self.last_place(eye, resources, &placed);
@@ -274,7 +305,7 @@ impl Collector {
         resources.models[index].model.parts = parts;
         self.lights(eye, resources, &placed, level, distance);
         if !still {
-            self.traces.insert(
+            self.next_traces.insert(
                 instance.id,
                 Trace {
                     transform: instance.transform,
@@ -413,7 +444,13 @@ impl Collector {
         {
             now = *correction * now;
         }
-        let (centre, radius) = (now.transform_point3(part.centre), part.radius * scale_of(&now));
+        let bones = part
+            .skeleton
+            .and_then(|skeleton| self.bend(resources, placed, last, skeleton, part));
+        let (centre, radius) = match bones {
+            Some((_, centre, radius)) => (centre, radius),
+            None => (now.transform_point3(part.centre), part.radius * scale_of(&now)),
+        };
         let seen = seen && eye.sees(centre, radius);
         if !seen && casts == 0 {
             return;
@@ -499,22 +536,42 @@ impl Collector {
         } else {
             0
         };
-        if look.moves {
-            flags |= chance_of(&instance.transform) << 2;
+        if let Some((_, _, _)) = bones {
+            flags |= resources.weights.first(instance.model.0).unwrap_or(0) << 2;
+        } else if look.moves {
+            flags |= match instance.moment {
+                Some(moment) => {
+                    // 15 bits each, where the shader has those of the chance
+                    let bits = |share: f32| (share.clamp(0.0, 0.999_99) * 32768.0) as u32;
+                    bits(moment.phase) | bits(moment.clip) << 15
+                }
+                None => chance_of(&instance.transform),
+            } << 2;
         }
         if screen.is_some() {
             flags |= SCREEN;
         }
         let emission = emission.unwrap_or(if screen.is_some() { 1.0 } else { own_light });
         let record = self.records.len() as u32;
+        // the bones take the corners to the surroundings of the camera, now and then
+        let (now, before) = if bones.is_some() {
+            (Mat4::IDENTITY, Mat4::IDENTITY)
+        } else {
+            (now, before)
+        };
+        let specular = if desc.features.has(Features::PBR) {
+            1.0
+        } else {
+            part.specular
+        };
         self.records.push(Record {
             now: rows(&now),
             last: rows(&before),
-            colour: colour.extend(desc.specular.unwrap_or(part.specular)).to_array(),
+            colour: colour.extend(desc.specular.unwrap_or(specular)).to_array(),
             fade: if blended && !opaque { fade * opacity } else { fade },
             emission,
             flags,
-            bones: 0,
+            bones: bones.map_or(0, |(first, _, _)| first),
         });
         let model = instance.model.0;
         self.list(
@@ -637,96 +694,8 @@ impl Collector {
         }
     }
 
-    /// Adds a person.
-    pub fn person(&mut self, eye: &Eye<'_>, frame: u64, plain: MaterialId, avatar: &Avatar) {
-        if !avatar.transform.is_finite() {
-            return;
-        }
-        self.counts.looked_at += 1;
-        let now = eye.camera.relative(&avatar.transform);
-        let (centre, radius) = (
-            now.transform_point3(Vec3::new(0.0, 0.95, 0.0)),
-            1.4 * scale_of(&now),
-        );
-        if radius < eye.smallest * (centre.length() - radius) {
-            return;
-        }
-        let seen = eye.sees(centre, radius);
-        let casts = |map: &ShadowMap| {
-            map.casts.take(false, avatar.inside)
-                && radius > map.texel * 0.7
-                && map.volume.sees(centre, radius)
-        };
-        if !seen && !eye.shadows.iter().any(casts) {
-            return;
-        }
-        self.counts.seen += u32::from(seen);
-        let skinning = avatar.motion.pose(avatar.time).skinning();
-        let trace = self
-            .steps
-            .get(&avatar.id)
-            .filter(|steps| steps.frame + 1 == frame);
-        let (last_skinning, last) = match (trace, eye.last) {
-            (Some(steps), Some(camera)) => (
-                steps.skinning,
-                Camera {
-                    position: camera,
-                    ..eye.camera
-                }
-                .relative(&steps.transform),
-            ),
-            (_, camera) => (
-                skinning,
-                shifted(
-                    &now,
-                    camera.map_or(Vec3::ZERO, |last| (eye.camera.position - last).as_vec3()),
-                ),
-            ),
-        };
-        let bones = self.bones.len() as u32;
-        self.bones.extend(avatar.outfit.palette(avatar.headless));
-        for set in [&skinning, &last_skinning] {
-            self.bones
-                .extend(set.iter().flat_map(|bone| rows(&Mat4::from(*bone))));
-        }
-        let record = self.records.len() as u32;
-        self.records.push(Record {
-            now: rows(&now),
-            last: rows(&last),
-            colour: [1.0; 4],
-            fade: 1.0,
-            emission: 0.0,
-            flags: if avatar.inside { INSIDE } else { 0 },
-            bones,
-        });
-        let draw = Draw {
-            key: Draw::key(Way::Person, false, plain.0, PERSON, 0),
-            record,
-        };
-        if seen {
-            self.solid.push(draw);
-        }
-        for (list, map) in self.casting.iter_mut().zip(eye.shadows) {
-            if casts(map) {
-                list.push(draw);
-            }
-        }
-        self.steps.insert(
-            avatar.id,
-            Steps {
-                transform: avatar.transform,
-                skinning,
-                frame,
-            },
-        );
-    }
-
     /// Puts things alike together and the translucent ones in order.
     pub fn end(&mut self, resources: &Resources) {
-        let frame = resources.frame();
-        self.traces.retain(|_, trace| trace.frame == frame);
-        self.steps.retain(|_, steps| steps.frame == frame);
-
         self.solid.sort_unstable_by_key(|draw| (draw.key, draw.record));
         let body = self.body_indices;
         gather(
@@ -808,41 +777,6 @@ fn tint(colour: Vec3, brightness: Option<f32>) -> Vec3 {
     colour.powf(2.2) * (brightness.unwrap_or(brightest) / brightest)
 }
 
+mod bodies;
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn colours_are_linear_with_the_brightness_of_the_material() {
-        assert!((tint(Vec3::ONE, None) - Vec3::ONE).length() < 1e-6);
-        assert!((tint(Vec3::splat(0.5), Some(0.5)) - Vec3::splat(0.5_f32.powf(2.2))).length() < 1e-6);
-        assert!((tint(Vec3::splat(0.5), Some(1.0)) - Vec3::splat(2.0 * 0.5_f32.powf(2.2))).length() < 1e-6);
-        assert!(tint(Vec3::ZERO, None).is_finite());
-    }
-
-    #[test]
-    fn chance_goes_by_the_place_and_the_turn() {
-        let at = |x: f64, turn: f64| {
-            let place = DMat4::from_translation(DVec3::new(x, 0.0, 50_000.0));
-            chance_of(&(place * DMat4::from_rotation_y(turn)))
-        };
-        assert_eq!(at(10.0, 0.0), at(10.2, 0.001), "it does not change with a little");
-        assert_ne!(at(10.0, 0.0), at(11.0, 0.0));
-        assert_ne!(at(10.0, 0.0), at(10.0, 0.5));
-        // both halves are spread evenly: moments in the lower 15 bits, clips in the upper ones
-        for shift in [0, 15] {
-            let upper = (0..1000)
-                .filter(|&x| at(f64::from(x), 0.0) >> shift & 0x4000 != 0)
-                .count();
-            assert!((400..600).contains(&upper), "{upper}");
-        }
-        assert!(chance_of(&DMat4::from_translation(DVec3::NAN)) < 1 << 30);
-    }
-
-    #[test]
-    fn a_record_has_the_layout_of_the_shader() {
-        assert_eq!(size_of::<Record>(), 128);
-        let transform = Mat4::from_translation(Vec3::new(1.0, 2.0, 3.0));
-        assert_eq!(rows(&transform)[1], [0.0, 1.0, 0.0, 2.0]);
-    }
-}
+mod tests;

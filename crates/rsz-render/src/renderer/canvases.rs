@@ -33,6 +33,11 @@ impl Canvases {
         self.drawn == drawn && self.shown == shown && alike == shape && self.scaled.is_some() == scaled
     }
 
+    /// Side of the picture the scene is drawn in against that of the output.
+    pub fn share(&self) -> f32 {
+        self.drawn.1 as f32 / self.shown.1 as f32
+    }
+
     pub fn new(gpu: &Gpu, drawn: (u32, u32), shown: (u32, u32), shape: Shape, scaled: bool) -> Self {
         let device = &gpu.device;
         Self {

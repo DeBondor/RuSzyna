@@ -48,8 +48,8 @@ struct Trainset {
     track: &'static str,
     /// From the start of the track to the front [m].
     front: f64,
-    /// Ready to go, with an engine that runs.
-    ready: bool,
+    /// Initial speed [km/h]; `0.1` or `-0.1` stands ready in that direction, `0` is parked.
+    speed: f64,
     vehicles: Vec<Vehicle>,
     /// What the launchers say about it.
     about: [&'static str; 2],
@@ -196,7 +196,7 @@ fn passenger_train(timetable: &'static str, task: Option<[&'static str; 2]>) -> 
         timetable,
         track: TRACK_A,
         front: FRONT,
-        ready: true,
+        speed: 0.1,
         vehicles: vec![
             Vehicle("TEK4-007", "tek4_sliwka", "tek4", "headdriver", ENGINE, "0"),
             Vehicle(
@@ -222,7 +222,7 @@ fn goods_wagons() -> Trainset {
         timetable: "none",
         track: SIDING_A,
         front: 60.0,
-        ready: false,
+        speed: 0.0,
         vehicles: vec![
             Vehicle("TWE1-0231", "twe1_rdza", "twe1", "nobody", GOODS, "24 coal"),
             Vehicle("TWE1-0232", "twe1_rdza", "twe1", "nobody", GOODS, "0"),
@@ -240,7 +240,7 @@ fn goods_train(runs: bool) -> Trainset {
         timetable: if runs { "te602" } else { "none" },
         track: TRACK_B,
         front: 110.0,
-        ready: runs,
+        speed: if runs { -0.1 } else { 0.0 },
         vehicles: vec![
             Vehicle("TWK1-0420", "twk1_oliwka", "twk1", "nobody", GOODS, "12 parcels"),
             Vehicle("TWE1-0240", "twe1_rdza", "twe1", "nobody", GOODS, "22 coal"),
@@ -259,7 +259,7 @@ impl Trainset {
             self.timetable,
             self.track,
             num(self.front, 1),
-            if self.ready { "0.1" } else { "0" }
+            num(self.speed, 1)
         );
         for about in self.about {
             let _ = writeln!(out, "//$o {about}");
@@ -542,5 +542,11 @@ mod tests {
         assert!(a.x.abs() < 1e-9 && (a.y.abs() - 180.0).abs() < 1e-9);
         let a = angles(v(0.0, 0.0, 0.0), v(-5.0, 5.0, 0.0));
         assert!((a.x - 45.0).abs() < 1e-9 && (a.y - 90.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_rear_cab_freight_train_heads_backwards() {
+        assert!(goods_train(true).text().starts_with("trainset te602 te_b_t2_3350 110 -0.1\n"));
+        assert!(goods_train(false).text().starts_with("trainset none te_b_t2_3350 110 0\n"));
     }
 }

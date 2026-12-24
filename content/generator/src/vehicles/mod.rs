@@ -52,6 +52,7 @@ pub fn write(out: &mut Files) -> Result<(), png::EncodingError> {
         texture(l.skin, &skins::picture(l))?;
     }
     texture(cab::TEXTURE, &dials::picture())?;
+    texture(cab::SCREEN_TEXTURE, &cab::dark_screen())?;
     texture(inside::TEXTURE, &inside::picture())?;
     texture(wagons::COAL, &wagons::coal_picture())?;
     for (name, text) in texts::all() {

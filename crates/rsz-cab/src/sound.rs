@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use rsz_vehicle_def::cab::CabSound;
 use rsz_vehicle_def::mmd::SoundSlot;
 use rsz_vehicle_def::sound::{Formula, SoundDef};
+use serde::{Deserialize, Serialize};
 
 use crate::gauge::GaugeSound;
 
@@ -38,7 +39,7 @@ pub struct SoundCue {
 }
 
 /// A sound which goes on.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Loop {
     /// Its volume.
     pub gain: f32,
@@ -67,6 +68,14 @@ pub(crate) fn plain(definition: &SoundDef) -> Loop {
 }
 
 impl CabNoise {
+    /// With those which go on, as they were remembered.
+    pub(crate) fn of_loops(loops: BTreeMap<CabSound, Loop>) -> Self {
+        Self {
+            cues: Vec::new(),
+            loops,
+        }
+    }
+
     /// Starts a sound once.
     pub(crate) fn play(&mut self, source: SoundSource) {
         self.cue(SoundCue {

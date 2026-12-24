@@ -2,8 +2,7 @@
 //! An effect which asks for everything and does nothing but look: the places are visited in their order, everything promised is
 //! there in every kind of anti-aliasing, and the picture stays what it was.
 
-#[path = "../../tests/common/mod.rs"]
-mod common;
+use crate::common;
 
 use std::sync::{Arc, Mutex};
 

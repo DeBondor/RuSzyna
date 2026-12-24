@@ -18,8 +18,8 @@ let frame = Frame { picture: PictureInput { carried: &carried }, ..frame };
 | | Low | Medium | High | Ultra |
 | --- | --- | --- | --- | --- |
 | Hidden things left out (`hide_covered`) | on | on | on | on |
-| Occlusion: directions x steps to each side | off | 2 x 3 | 3 x 4 | 4 x 6 |
-| Reflections of the scene: steps of a ray | off | off | 96 | 160 |
+| Occlusion: directions x steps to each side | off | off | 3 x 4 | 4 x 6 |
+| Reflections of the scene: steps of a ray | off | off | 48 | 160 |
 | Motion blur, fringes, white balance | off | off | off | off |
 
 ## How
@@ -78,7 +78,6 @@ cargo test --release -p rsz-render --test picture -- --ignored --nocapture
   reflections on opaque things for that frame.
 - Transparent things, wires and particles are not mirrored.
 - The surfaces have one number for the occlusion of the light and of the reflection; the original works out two.
-- Cab screens take the white balance like everything else; the original gives them their colours back.
 - A thing which stood still and is taken away hides what is behind it for one to three frames more.
 - Hidden things are looked for on the processor alone: nothing is culled on the card, and shadow maps draw what they always drew.
-- No contact shadows of the sun, no depth of field.
+- No depth of field.

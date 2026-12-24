@@ -4,6 +4,7 @@
 //! Such a group is stepped by one thread, and no group ever looks at another one.
 
 use rsz_core::{End, VehicleId};
+use smallvec::SmallVec;
 
 use crate::vehicle::Vehicle;
 
@@ -15,9 +16,17 @@ pub(super) type Slot = Option<Box<Vehicle>>;
 pub(super) struct Groups {
     /// The group of each place, `usize::MAX` for an empty one.
     of: Vec<usize>,
-    /// How many vehicles each group has.
-    sizes: Vec<usize>,
+    /// The places of all vehicles, one group after another, those of a group in order.
+    places: Vec<usize>,
+    /// Where each group ends among them.
+    ends: Vec<usize>,
 }
+
+/// As many vehicles as most groups have: lists of so many need no memory of their own.
+pub(super) const FEW: usize = 16;
+
+/// The vehicles of a group.
+pub(super) type Members<'v> = SmallVec<[&'v mut Vehicle; FEW]>;
 
 const NO_GROUP: usize = usize::MAX;
 
@@ -67,13 +76,41 @@ impl Groups {
             of[place] = of[root];
             sizes[of[place]] += 1;
         }
-        Self { of, sizes }
+        // each group begins where the one before it ends, and grows to its own end
+        let mut sum = 0;
+        let mut ends: Vec<usize> = sizes
+            .iter()
+            .map(|size| {
+                let start = sum;
+                sum += size;
+                start
+            })
+            .collect();
+        let mut places = vec![0; sum];
+        for (place, group) in of.iter().enumerate() {
+            if let Some(end) = ends.get_mut(*group) {
+                places[*end] = place;
+                *end += 1;
+            }
+        }
+        Self { of, places, ends }
+    }
+
+    /// The places of the group of a vehicle, in order.
+    pub fn members(&self, place: usize) -> Option<&[usize]> {
+        let group = *self.of.get(place)?;
+        let end = *self.ends.get(group)?;
+        let start = group.checked_sub(1).map_or(0, |before| self.ends[before]);
+        self.places.get(start..end)
     }
 
     /// The vehicles of each group, by the order of their ids.
-    pub fn split<'v>(&self, vehicles: &'v mut [Slot]) -> Vec<Vec<&'v mut Vehicle>> {
-        let mut parts: Vec<Vec<&mut Vehicle>> =
-            self.sizes.iter().map(|size| Vec::with_capacity(*size)).collect();
+    pub fn split<'v>(&self, vehicles: &'v mut [Slot]) -> Vec<Members<'v>> {
+        let starts = std::iter::once(0).chain(self.ends.iter().copied());
+        let mut parts: Vec<Members<'_>> = starts
+            .zip(&self.ends)
+            .map(|(start, end)| Members::with_capacity(end - start))
+            .collect();
         for (slot, group) in vehicles.iter_mut().zip(&self.of) {
             if let (Some(vehicle), Some(part)) = (slot, parts.get_mut(*group)) {
                 part.push(vehicle);
@@ -100,8 +137,8 @@ pub(super) fn reach(vehicles: &[Slot], from: &[VehicleId]) -> Vec<usize> {
 }
 
 /// The vehicles at some places, which are given in order.
-pub(super) fn pick<'v>(vehicles: &'v mut [Slot], places: &[usize]) -> Vec<&'v mut Vehicle> {
-    let mut picked = Vec::with_capacity(places.len());
+pub(super) fn pick<'v>(vehicles: &'v mut [Slot], places: &[usize]) -> Members<'v> {
+    let mut picked = Members::with_capacity(places.len());
     let mut rest = vehicles;
     let mut start = 0;
     for place in places {

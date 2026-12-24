@@ -18,6 +18,11 @@ use rsz_app::world::{Act, News, Start, Thing, WorldMaker};
 use rsz_core::Frame;
 use rsz_core::glam::DVec3;
 use rsz_input::{Command, InputEvent, Phase};
+use rsz_launcher_core::folders::Folders;
+use rsz_launcher_core::profile::Drives;
+use rsz_launcher_core::text::Language;
+use rsz_record::blackbox::Recording;
+use rsz_vehicle::odometer::{Day, file as odometer_file};
 
 const ENGINE: &str = "TEK4-007";
 
@@ -27,6 +32,15 @@ fn runner(scenery: &str, vehicle: Option<&str>) -> (Arc<Content>, Runner) {
 }
 
 fn runner_in(game: &Path, scenery: &str, vehicle: Option<&str>) -> (Arc<Content>, Runner) {
+    runner_with(game, scenery, vehicle, None)
+}
+
+fn runner_with(
+    game: &Path,
+    scenery: &str,
+    vehicle: Option<&str>,
+    folders: Option<Folders>,
+) -> (Arc<Content>, Runner) {
     let files = mount(game, None, None, false).expect("its files");
     let wish = Wish {
         scenery: scenery.into(),
@@ -36,6 +50,7 @@ fn runner_in(game: &Path, scenery: &str, vehicle: Option<&str>) -> (Arc<Content>
     let content = Arc::new(Content::load(files, &wish, &Watch::default()).expect("it can be read"));
     let maker = RunningMaker {
         vehicle: vehicle.map(str::to_owned),
+        folders,
         ..RunningMaker::default()
     };
     let made = Box::new(maker)
@@ -173,6 +188,62 @@ fn somebody_in_the_cab_drives_off_with_what_the_panel_says() {
     assert_eq!(panel.throttle[0], 0);
     assert!(panel.pressures[0] < 4.2, "{panel:?}");
     assert!(panel.speed < 0.5, "it stopped: {panel:?}");
+}
+
+#[test]
+fn a_drive_leaves_its_recording_its_log_its_report_and_the_odometers() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folders = Folders::at(home.path()).expect("the folders");
+    let world = own_world().expect("our own world");
+    let kilometres = || {
+        let path = folders
+            .profile()
+            .unwrap()
+            .disk_path("eu07_odometers.txt")
+            .unwrap();
+        let store = odometer_file::load(&path, Day::of(2026, 12, 24).unwrap()).expect("the odometers");
+        store.find(&ENGINE.to_lowercase())
+    };
+    let mut last = None;
+    for drive in 1..=2 {
+        let (_, mut runner) = runner_with(&world, "testowo_jazda.scn", Some(ENGINE), Some(folders.clone()));
+        go(&mut runner, 1.0);
+        assert!(obey(&mut runner, 240.0, 12.0), "{:#?}", runner.scene().driving);
+        runner.take_happened();
+        runner.order(Order::Act(Act::Report(Language::Polish)));
+        go(&mut runner, 0.1);
+        let said = runner.take_happened();
+        assert!(
+            said.iter().any(|happened| matches!(happened, Happened::News(News::Say(word)) if word.key == "say.report_written")),
+            "{said:#?}"
+        );
+        drop(runner);
+        let now = kilometres().expect("the locomotive has an odometer");
+        assert!(
+            last.is_none_or(|last| now > last),
+            "drive {drive}: {last:?}, then {now} km"
+        );
+        last = Some(now);
+    }
+
+    let files = |folder: &str| -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(folders.data.root().join(folder)).expect("the folder");
+        entries.map(|entry| entry.unwrap().path()).collect()
+    };
+    let recordings = files("recordings");
+    assert_eq!(recordings.len(), 2, "{recordings:?}");
+    for recording in &recordings {
+        Recording::read(recording).expect("a whole recording");
+    }
+    let drives = Drives::open(folders.profile().unwrap())
+        .list()
+        .expect("the log of drives");
+    assert_eq!(drives.len(), 2);
+    let entry = &drives[0];
+    assert!(entry.recording.is_some());
+    assert!(entry.vehicle.is_some(), "{entry:#?}");
+    let report = std::fs::read_to_string(&files("reports")[0]).expect("the report");
+    assert!(report.contains("<html lang=\"pl\">") && report.contains("testowo_jazda"));
 }
 
 #[test]

@@ -9,6 +9,11 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+default = ["devices"]
+# gamepads (gilrs) and serial control desks (serialport)
+devices = ["dep:gilrs", "dep:serialport"]
+
 [dependencies]
 rsz-core.workspace = true
 serde.workspace = true
@@ -16,8 +21,8 @@ toml.workspace = true
 # changing a settings file without losing the comments in it
 toml_edit = "0.25.22"
 thiserror.workspace = true
-gilrs.workspace = true
-serialport.workspace = true
+gilrs = { workspace = true, optional = true }
+serialport = { workspace = true, optional = true }
 
 [dev-dependencies]
 proptest.workspace = true

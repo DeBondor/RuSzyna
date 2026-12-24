@@ -160,7 +160,8 @@ impl Work<'_> {
             .as_bytes();
         let bit = if end == self.end() { 1 } else { 2 };
         let raises = |digit: &u8| digit.wrapping_sub(b'0') & bit != 0;
-        let now = usize::try_from(self.cab.pantograph_presets[self.end()]).unwrap_or(0);
+        let now =
+            usize::try_from(self.occupied().electrics.pantograph_circuit.presets[self.end()]).unwrap_or(0);
         let wanted = presets
             .iter()
             .position(raises)

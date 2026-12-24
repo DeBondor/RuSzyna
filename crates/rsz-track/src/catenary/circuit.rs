@@ -314,6 +314,18 @@ impl Circuit {
         }
     }
 
+    /// The voltages of all nodes, volts.
+    pub(super) fn voltages(&self) -> &[f64] {
+        &self.voltages
+    }
+
+    /// Puts back what [`Circuit::voltages`] gave. Those of another circuit are left out.
+    pub(super) fn set_voltages(&mut self, voltages: &[f64]) {
+        if voltages.len() == self.voltages.len() && voltages.iter().all(|voltage| voltage.is_finite()) {
+            self.voltages.copy_from_slice(voltages);
+        }
+    }
+
     /// The voltage of a node, volts.
     pub fn voltage(&self, node: usize) -> f64 {
         self.voltages.get(node).copied().unwrap_or(0.0)

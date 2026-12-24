@@ -222,7 +222,7 @@ impl Press {
             self.corners = [None; 2];
             return;
         }
-        if look.cut {
+        if look.world_cut {
             self.corners = [None; 2];
         }
         let last = self.corners[self.now];

@@ -151,6 +151,11 @@ impl Fog {
         air.fog_place = within.as_vec3().extend(f32::from(u8::from(settings.fog_shadows)));
     }
 
+    /// Nothing is worked out in this frame, and what is there will be old in the next.
+    pub fn rest(&mut self) {
+        self.history = false;
+    }
+
     /// Fills the volume.
     pub fn work(&mut self, to: &mut Doing<'_, '_>, now: &Now<'_>, share: f32) {
         let [x, y, z] = self.cells;

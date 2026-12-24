@@ -466,6 +466,7 @@ fn a_drive_is_logged_and_scored() {
             second: 0,
         },
         version: "test".into(),
+        odometers: None,
     };
     simulation.begin_recording(&begin).expect("the file can be made");
     run(&mut simulation, 5.0);

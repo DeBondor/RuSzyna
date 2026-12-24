@@ -730,3 +730,44 @@ fn what_it_costs() {
         );
     }
 }
+
+#[test]
+fn clear_air_takes_the_formula_without_a_jump() {
+    // on both sides of the border between air which is worked out cell by cell and air which is not worth it
+    let Some(mut stage) = Stage::new((160, 90), deep()) else {
+        return;
+    };
+    let ground = stage.colour([120, 130, 110, 255]);
+    let ground = stage.model("ground", floor(6000.0), ground);
+    let board = stage.plate(Vec2::new(60.0, 40.0), [90, 90, 90, 255]);
+    let instances = [
+        thing(1, ground, at(0.0, -2.0, 0.0)),
+        thing(2, board, at(120.0, 0.0, 900.0)),
+    ];
+    let mut shoot = |visibility: f32| {
+        for number in 0..24 {
+            stage.draw(&Frame {
+                camera: north(),
+                sky: noon(),
+                fog: Fog {
+                    visibility,
+                    ..Fog::default()
+                },
+                instances: &instances,
+                cut: number == 0,
+                ..Frame::default()
+            });
+        }
+        stage.read()
+    };
+    let (cells, formula) = (shoot(9_000.0), shoot(12_000.0));
+    formula.save("air by the formula");
+    cells.save("air by cells");
+    for (what, y) in [("sky", 0..30), ("horizon", 38..44), ("ground", 60..90)] {
+        let (a, b) = (cells.average(0..160, y.clone()), formula.average(0..160, y));
+        assert!(
+            (a / b - 1.0).abs() < 0.05,
+            "{what}: {a} in cells, {b} by the formula"
+        );
+    }
+}

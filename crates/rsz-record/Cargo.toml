@@ -19,6 +19,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 # the case files look for lines of the log by regular expressions
 regex = "1"
+# local time of the computer for recording names and reports
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
 proptest.workspace = true

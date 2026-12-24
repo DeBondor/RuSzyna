@@ -74,6 +74,8 @@ pub(super) const SETTINGS: &[Entry] = &[
     advanced("general.recordings", Kind::Switch),
     advanced("general.recordings_kept", Kind::Whole(1, 1000, 10)),
     advanced("general.recordings_size", Kind::Whole(64, 65_536, 256)),
+    simple("general.autosave_minutes", Kind::Whole(0, 60, 1)),
+    advanced("general.autosaves_kept", Kind::Whole(1, 50, 1)),
     simple("graphics.quality", LEVELS),
     simple(
         "graphics.window",
@@ -88,6 +90,9 @@ pub(super) const SETTINGS: &[Entry] = &[
         "graphics.anti_aliasing",
         Kind::Choice(&["none", "samples2", "samples4", "samples8", "temporal"]),
     ),
+    detail("graphics.upscaling", Kind::Choice(&["blend", "fsr", "dlss"])),
+    detail("graphics.sharpness", Kind::Number(0.0, 1.0, 0.05)),
+    advanced("graphics.dynamic_fps", Kind::Whole(0, 240, 5)),
     detail("graphics.render_scale", Kind::Number(0.25, 1.0, 0.05)),
     detail("graphics.shadow_distance", Kind::Whole(0, 2000, 50)),
     detail("graphics.lamp_shadows", Kind::Whole(0, 8, 1)),
@@ -129,6 +134,7 @@ pub(super) const SETTINGS: &[Entry] = &[
     simple("sound.interface", VOLUME),
     simple("sound.captions", Kind::Switch),
     advanced("sound.in_background", Kind::Switch),
+    simple("sound.microphone", Kind::Switch),
     advanced("sound.head_radius", Kind::Number(60.0, 120.0, 0.5)),
     advanced("sound.voices", Kind::Whole(16, 512, 16)),
     simple("interface.scale", Kind::Number(0.75, 2.5, 0.05)),
@@ -140,6 +146,10 @@ pub(super) const SETTINGS: &[Entry] = &[
     advanced("realism.friction", Kind::Number(0.5, 1.5, 0.05)),
     advanced("realism.couplers_break", Kind::Switch),
     advanced("realism.crash_damage", Kind::Switch),
+    advanced("realism.derailments", Kind::Switch),
+    advanced("realism.slippery_rails", Kind::Switch),
+    advanced("realism.switch_damage", Kind::Switch),
+    advanced("realism.animals", Kind::Switch),
 ];
 
 pub(super) fn find(id: &str) -> Option<&'static Entry> {

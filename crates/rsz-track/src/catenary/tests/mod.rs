@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_catenary_*.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_catenary_cantilever_characterisation.cpp,
+// tests/unit/test_catenary_cantilever_solve_characterisation.cpp, tests/unit/test_catenary_catalog_characterisation.cpp,
+// tests/unit/test_catenary_chain_characterisation.cpp, tests/unit/test_catenary_conversion.cpp,
+// tests/unit/test_catenary_disconnector_entry.cpp, tests/unit/test_catenary_file_name.cpp,
+// tests/unit/test_catenary_findings.cpp, tests/unit/test_catenary_insulator_name.cpp,
+// tests/unit/test_catenary_isolated_hidden.cpp, tests/unit/test_catenary_network_characterisation.cpp,
+// tests/unit/test_catenary_plan_grid.cpp, tests/unit/test_catenary_power_build_characterisation.cpp,
+// tests/unit/test_catenary_power_factor_characterisation.cpp, tests/unit/test_catenary_power_insulator_bridge.cpp,
+// tests/unit/test_catenary_power_island_feed.cpp, tests/unit/test_catenary_power_overlap.cpp,
+// tests/unit/test_catenary_power_solve_characterisation.cpp, tests/unit/test_catenary_scene_characterisation.cpp,
+// tests/unit/test_catenary_scene_freed_memory.cpp, tests/unit/test_catenary_scene_names.cpp,
+// tests/unit/test_catenary_solver_characterisation.cpp, tests/unit/test_catenary_suspension_characterisation.cpp,
+// tests/unit/test_catenary_tables_characterisation.cpp, tests/unit/test_catenary_tensioner_parse_characterisation.cpp,
+// tests/unit/test_catenary_tensioner_solve_characterisation.cpp, tests/unit/test_catenary_y_low_height.cpp
 mod circuit;
 mod demo;
 mod entries;

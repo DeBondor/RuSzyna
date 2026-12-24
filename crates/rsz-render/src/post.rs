@@ -17,6 +17,50 @@ pub(crate) const BLOOM_SHARE: f32 = 0.04;
 const BLOOM_LEVELS: usize = 6;
 const BLOOM_SMALLEST: u32 = 8;
 
+/// The pictures of the glow of a size.
+#[derive(Debug)]
+struct Bloom {
+    size: (u32, u32),
+    levels: Vec<wgpu::TextureView>,
+}
+
+/// The most sizes the pictures of the glow are kept for.
+const BLOOMS: usize = 4;
+
+/// What an eye is used to: the exposure, which goes on from frame to frame.
+#[derive(Debug)]
+pub(crate) struct Sight {
+    state: wgpu::Buffer,
+    texture: wgpu::TextureView,
+}
+
+impl Sight {
+    pub fn new(gpu: &Gpu) -> Self {
+        let texture = gpu.device.create_texture_with_data(
+            &gpu.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("exposure"),
+                format: wgpu::TextureFormat::R32Float,
+                usage: wgpu::TextureUsages::STORAGE_BINDING
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                ..TEXTURE
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            bytemuck::bytes_of(&1.0_f32),
+        );
+        Self {
+            state: gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("exposure"),
+                size: 16,
+                usage: wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            }),
+            texture: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+        }
+    }
+}
+
 /// How the exposure is found.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ExposureRules {
@@ -38,8 +82,8 @@ pub(crate) struct Post {
     bloom_first: wgpu::RenderPipeline,
     bloom_down: wgpu::RenderPipeline,
     bloom_up: wgpu::RenderPipeline,
-    bloom: Vec<wgpu::TextureView>,
-    bloom_size: (u32, u32),
+    /// The smaller pictures of the glow, for each size of a picture there was lately: the views of a frame take turns.
+    blooms: Vec<Bloom>,
     exposure_layout: wgpu::BindGroupLayout,
     count: wgpu::ComputePipeline,
     settle: wgpu::ComputePipeline,
@@ -133,19 +177,7 @@ impl Post {
                 mapped_at_creation: false,
             })
         };
-        let exposure = device.create_texture_with_data(
-            &gpu.queue,
-            &wgpu::TextureDescriptor {
-                label: Some("exposure"),
-                format: wgpu::TextureFormat::R32Float,
-                usage: wgpu::TextureUsages::STORAGE_BINDING
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC,
-                ..TEXTURE
-            },
-            wgpu::util::TextureDataOrder::LayerMajor,
-            bytemuck::bytes_of(&1.0_f32),
-        );
+        let sight = Sight::new(gpu);
 
         let tone_layout = layout(
             "tone",
@@ -165,14 +197,13 @@ impl Post {
             bloom_first: blurred("fs_bloom_first", COLOUR.into()),
             bloom_down: blurred("fs_bloom_down", COLOUR.into()),
             bloom_up: blurred("fs_bloom_up", ADDED),
-            bloom: Vec::new(),
-            bloom_size: (0, 0),
+            blooms: Vec::new(),
             exposure_layout,
             count: computing("count"),
             settle: computing("settle"),
             histogram: buffer("histogram", 1024),
-            state: buffer("exposure", 16),
-            exposure: exposure.create_view(&wgpu::TextureViewDescriptor::default()),
+            state: sight.state,
+            exposure: sight.texture,
             tone_pipeline_layout: pipeline_layout("tone", &tone_layout),
             tone_layout,
             tone_module: module(gpu, &shaders::TONE),
@@ -180,6 +211,12 @@ impl Post {
             black: picture(device, "black", (1, 1), COLOUR, 1),
             filter,
         }
+    }
+
+    /// Changes the eye for another one.
+    pub fn swap(&mut self, sight: &mut Sight) {
+        std::mem::swap(&mut self.state, &mut sight.state);
+        std::mem::swap(&mut self.exposure, &mut sight.texture);
     }
 
     /// Makes the smaller levels of the map of the sky from its first one.
@@ -289,19 +326,23 @@ impl Post {
         source: &wgpu::TextureView,
         size: (u32, u32),
     ) {
-        if self.bloom_size != size || self.bloom.is_empty() {
-            self.bloom_size = size;
-            self.bloom.clear();
+        let known = self.blooms.iter().position(|bloom| bloom.size == size);
+        let bloom = known.map(|index| self.blooms.remove(index)).unwrap_or_else(|| {
+            let mut levels = Vec::new();
             let (mut width, mut height) = (size.0 / 2, size.1 / 2);
-            while self.bloom.len() < BLOOM_LEVELS && width.min(height) >= BLOOM_SMALLEST {
-                self.bloom
-                    .push(picture(&gpu.device, "glow", (width, height), COLOUR, 1));
+            while levels.len() < BLOOM_LEVELS && width.min(height) >= BLOOM_SMALLEST {
+                levels.push(picture(&gpu.device, "glow", (width, height), COLOUR, 1));
                 (width, height) = (width / 2, height / 2);
             }
-        }
+            Bloom { size, levels }
+        });
+        // the one in use is the first
+        self.blooms.insert(0, bloom);
+        self.blooms.truncate(BLOOMS);
+        let bloom = &self.blooms[0].levels;
         let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
         let mut from = source;
-        for (index, level) in self.bloom.iter().enumerate() {
+        for (index, level) in bloom.iter().enumerate() {
             let pipeline = if index == 0 {
                 &self.bloom_first
             } else {
@@ -310,7 +351,7 @@ impl Post {
             fill(encoder, pipeline, &self.filter.group(gpu, from), level, clear);
             from = level;
         }
-        for pair in self.bloom.windows(2).rev() {
+        for pair in bloom.windows(2).rev() {
             fill(
                 encoder,
                 &self.bloom_up,
@@ -331,14 +372,11 @@ impl Post {
         bloom: bool,
         frame: u64,
     ) {
-        let glow = self.bloom.first().filter(|_| bloom);
+        // made just before
+        let levels = self.blooms.first().map_or(&[][..], |bloom| &bloom.levels);
+        let glow = levels.first().filter(|_| bloom);
         let share = if glow.is_some() { BLOOM_SHARE } else { 0.0 };
-        let look = [
-            share,
-            1.0 / self.bloom.len().max(1) as f32,
-            (frame % 64) as f32,
-            0.0,
-        ];
+        let look = [share, 1.0 / levels.len().max(1) as f32, (frame % 64) as f32, 0.0];
         let uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("look"),
             contents: bytemuck::cast_slice(&look),

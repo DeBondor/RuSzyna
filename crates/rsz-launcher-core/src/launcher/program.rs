@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Requests about RuSzyna itself: installing, updating, removing.
+
+use super::{Asker, Launcher, Request, Response, lock};
+use crate::program::{Places, Program};
+use crate::run::is_playing;
+use crate::text::{Result, say};
+
+impl Launcher {
+    fn own_program(&self) -> Result<Program> {
+        let places = self.options.program_places.clone();
+        let places = places.unwrap_or_else(Places::of_this_computer);
+        match &self.options.program_folder {
+            Some(folder) => Ok(Program::at(folder, places)),
+            None => Program::of_this_one(places),
+        }
+    }
+
+    pub(super) fn program_request(&self, request: &Request, asker: Asker<'_>) -> Result<Response> {
+        let program = self.own_program()?;
+        let _one_at_a_time = lock(&self.changing);
+        let looks = matches!(request, Request::Program {} | Request::InspectUpdate { .. });
+        if !looks && is_playing(&self.folders.logs()?) {
+            return Err(say!("program.playing").into());
+        }
+        let pace = asker.pace();
+        let mut go_on = |done, total, item: &str| {
+            pace.progress(say!("work.installing"), done, total, item);
+            asker.go_on()
+        };
+        match request {
+            Request::InstallProgram { from, to, desktop } => {
+                let to = to.as_deref();
+                if let (Some(to), Some(game)) = (to, self.remembered()?.game) {
+                    // nothing is written into the folder of the game, whoever asks for it
+                    rsz_vfs::UserDir::open(to, &[&game])
+                        .map_err(|_| say!("error.in_game", path = to.display()))?;
+                }
+                let new = program.install(from.as_deref(), to, *desktop, &mut go_on)?;
+                return Ok(Response::Program(Box::new(new.view()?)));
+            }
+            Request::InspectUpdate { path } => return Ok(Response::Update(program.look_at(path)?)),
+            Request::UpdateProgram { path } => program.update(path, &mut go_on)?,
+            Request::RollBackProgram {} => program.roll_back()?,
+            Request::RemoveProgram { player_files } => return self.remove_program(&program, *player_files),
+            _ => {}
+        }
+        Ok(Response::Program(Box::new(program.view()?)))
+    }
+
+    fn remove_program(&self, program: &Program, player_files: bool) -> Result<Response> {
+        let folder = program.view()?.folder;
+        // the journal of the changes in the folder of the original is among the files of the player, and nobody else can undo them
+        if let Some(game) = self.remembered()?.game {
+            let classic = self.classic(&game)?;
+            if classic.applied()?.is_some() || classic.is_changed() {
+                classic.undo()?;
+            }
+        }
+        let left = program.remove()?;
+        if player_files {
+            for dir in [&self.folders.cache, &self.folders.settings, &self.folders.data] {
+                let root = dir.root();
+                if root.exists() {
+                    std::fs::remove_dir_all(root).map_err(crate::text::io_failure(root))?;
+                }
+                // `RuSzyna` above them, when it is empty now
+                if let Some(above) = root.parent() {
+                    let _ = std::fs::remove_dir(above);
+                }
+            }
+        }
+        Ok(Response::Removed(match left {
+            0 => say!("program.removed"),
+            left => say!("program.left", path = folder.display(), count = left),
+        }))
+    }
+}

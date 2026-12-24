@@ -7,6 +7,7 @@ pub mod first;
 pub mod home;
 pub mod learn;
 pub mod log;
+pub mod saves;
 pub mod settings;
 pub mod together;
 pub mod train;

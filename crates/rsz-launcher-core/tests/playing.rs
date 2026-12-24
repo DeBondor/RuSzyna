@@ -315,6 +315,13 @@ fn games_which_fail_are_explained() {
         "{text}"
     );
     assert!(!setup.words("crashes show RSZ-00000-00000").good);
+    // a report has the crash and nothing of the player
+    setup.good("profile name Zenobiusz");
+    let report = setup.good("report").out;
+    assert!(
+        report.contains("a wheel is missing") && !report.contains("Zenobiusz"),
+        "{report}"
+    );
     // without a word and with a good number: the mark tells
     let done = setup.words("--json play a.scn --seed 2 --safe-mode low");
     assert_eq!(done.keys(), ["play.died", "crash.kept", "play.try_safe_mode"]);
@@ -327,13 +334,6 @@ fn games_which_fail_are_explained() {
         "{} {}",
         text.out,
         text.err
-    );
-    // a report has the crash and nothing of the player
-    setup.good("profile name Zenobiusz");
-    let report = setup.good("report").out;
-    assert!(
-        report.contains("a wheel is missing") && !report.contains("Zenobiusz"),
-        "{report}"
     );
     assert!(setup.good("play a.scn").good);
     assert_eq!(setup.good("--json status").data()["safe_mode"], "off");

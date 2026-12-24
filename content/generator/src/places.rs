@@ -343,7 +343,8 @@ pub fn nature(land: &Land, scene: &mut Scene) {
             scene.model("", "krzak", land.at(s, r), turn);
         }
     }
-    scene.note("sounds: the names are for files which don't exist yet");
+    scene.note("sounds");
+    let mut names = Vec::new();
     for (i, (s, r, range, sound)) in [
         (380.0, 60.0, 250, "ptaki"),
         (390.0, 9.0, 60, "dworzec_gwar"),
@@ -369,5 +370,11 @@ pub fn nature(land: &Land, scene: &mut Scene) {
             num(f64::from(range), 0),
             nums(at, 1)
         ));
+        names.push(format!("te_dzwiek_{i}"));
     }
+    // an event with this word in its name runs by itself as the scenery starts
+    scene.say(&format!(
+        "event te_dzwieki_onstart sound 0 {} -1 endevent",
+        names.join("|")
+    ));
 }

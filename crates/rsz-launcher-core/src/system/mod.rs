@@ -5,12 +5,13 @@
 //! The names and figures come from the system, never from starting the graphics, so asking is quick and can't fail in a driver.
 
 mod cards;
+pub mod drivers;
 mod gpu;
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use sysinfo::{Disks, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{CpuRefreshKind, Disks, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 pub use gpu::CardKind;
 
@@ -69,7 +70,8 @@ impl Hardware {
     pub fn of_this_computer() -> Self {
         let mut system = System::new();
         system.refresh_memory();
-        system.refresh_cpu_all();
+        // only the names: how busy it is takes a while to find out
+        system.refresh_cpu_list(CpuRefreshKind::nothing());
         let processor = system
             .cpus()
             .first()

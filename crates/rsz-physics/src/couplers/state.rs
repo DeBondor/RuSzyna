@@ -31,6 +31,9 @@ pub enum PowerLine {
 }
 
 impl PowerLine {
+    /// All of them, in their order.
+    pub const ALL: [Self; 3] = [Self::High, Self::V110, Self::V24];
+
     /// The line a coupling carries, if it carries one.
     pub fn of(coupling: Couplings) -> Option<Self> {
         match coupling {

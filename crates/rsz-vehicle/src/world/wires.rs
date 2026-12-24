@@ -218,7 +218,7 @@ impl VehicleWorld {
         );
         let share = self
             .fleet
-            .with_turn(id, |turn| {
+            .with_own_turn(id, |turn| {
                 electrics::catenary_current(turn) / f64::from(touching.max(1))
             })
             .unwrap_or(0.0);
@@ -279,7 +279,10 @@ impl VehicleWorld {
                         let last = voltage[end];
                         // without a load as it comes up to the wire: the supply would break down
                         let current = if last == 0.0 { 0.0 } else { share };
-                        let now = around.wires.voltage(wire, supply, current);
+                        let by_type = around.supply.as_deref_mut();
+                        let now = by_type
+                            .and_then(|lines| lines.voltage(wire, contact.along, current))
+                            .unwrap_or_else(|| around.wires.voltage(wire, supply, current));
                         if now > 0.0 {
                             // the contact back after a break of the ice isn't the pantograph coming up to the wire
                             if last == 0.0 && !contact.was_broken {
@@ -309,7 +312,7 @@ impl VehicleWorld {
             voltage = ByEnd::new(FAKE_LINE * most, FAKE_LINE * most);
         }
         world.input.pantograph_voltage = voltage;
-        self.fleet.with_turn(id, |turn| {
+        self.fleet.with_own_turn(id, |turn| {
             turn.state_mut().electrics.pantograph_circuit.voltage = voltage;
             electrics::count_energy(turn, fitted, touching, dt);
         });

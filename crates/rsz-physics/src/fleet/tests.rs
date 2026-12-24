@@ -285,3 +285,43 @@ fn a_snapshot_fits_its_own_vehicles_only() {
         })
     );
 }
+
+#[test]
+fn a_turn_finds_its_train_with_and_without_the_groups_at_hand() {
+    let mut rig = Rig::new();
+    let ids: Vec<_> = ["a", "b", "c"].into_iter().map(|name| rig.wagon(name)).collect();
+    rig.join_all(Couplings::COUPLER);
+    let definition = crate::rig::wagon_definition("wagon").unwrap();
+    let lone = rig.add("d", definition, &Placement::default(), 900.0, false);
+    let seen = |rig: &mut Rig, id: VehicleId| {
+        rig.fleet
+            .with_turn(id, |turn| {
+                let group = turn
+                    .group_mut()
+                    .iter()
+                    .map(|vehicle| vehicle.id())
+                    .collect::<Vec<_>>();
+                (turn.id(), group)
+            })
+            .expect("it is there")
+    };
+    // before the first frame the groups are searched for, after it they are known
+    for _ in 0..2 {
+        for id in &ids {
+            assert_eq!(seen(&mut rig, *id), (*id, ids.clone()));
+        }
+        assert_eq!(seen(&mut rig, lone), (lone, vec![lone]));
+        rig.run(0.05);
+        assert!(rig.fleet.groups.is_some());
+    }
+    // parted, each finds only those it is still joined with or sees
+    let parts = rig.fleet.groups.as_ref().expect("known");
+    assert_eq!(parts.members(1), Some(&[0, 1, 2][..]));
+    assert_eq!(parts.members(3), Some(&[3][..]));
+    assert_eq!(parts.members(9), None);
+    let alone = rig
+        .fleet
+        .with_own_turn(ids[1], |turn| (turn.id(), turn.coupled(End::Front).is_none()));
+    assert_eq!(alone, Some((ids[1], true)));
+    assert_eq!(rig.fleet.with_own_turn(VehicleId(77), |_| ()), None);
+}

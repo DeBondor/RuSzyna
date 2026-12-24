@@ -22,6 +22,7 @@ use rsz_render::nature::Pusher;
 use rsz_render::particles::{Emitter, ParticleInput};
 use rsz_render::picture::{Carried, PictureInput};
 use rsz_render::sky_volume::CloudLayer;
+use rsz_render::upscaling::UpscalingInput;
 use rsz_render::windscreen::WindscreenInput;
 use rsz_render::{ModelId, Quality, Renderer};
 
@@ -54,6 +55,8 @@ pub(super) struct Round<'r> {
     pub eye: DVec3,
     /// Seconds of the world since the last picture.
     pub dt: f32,
+    /// The time of the picture, [`Picture::time`].
+    pub time: f64,
     /// Brightness of the scene, about 1.25 at noon.
     pub luminance: f32,
     pub objects: &'r Objects,
@@ -203,11 +206,12 @@ impl Effects {
         &self.smoke
     }
 
-    /// Fills in all inputs of the effects.
+    /// Fills in all inputs of the effects. `work`: milliseconds the game itself worked on the last picture.
     pub fn put_into<'p>(
         &'p self,
         picture: Picture<'p>,
         weather: &WeatherScene,
+        work: f32,
         emitters: &'p [Emitter<'p>],
         glass: &'p HashMap<ModelId, Arc<GlassOfCab>>,
     ) -> Picture<'p> {
@@ -236,6 +240,10 @@ impl Effects {
                 cab: self.glass.input(of_cab),
             },
             nature,
+            upscaling: UpscalingInput {
+                work,
+                ..UpscalingInput::default()
+            },
             ..picture
         }
     }
