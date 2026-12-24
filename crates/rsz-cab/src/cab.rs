@@ -11,6 +11,7 @@ use rsz_physics::types::{BySide, LampSet};
 use rsz_physics::{CommandError, Fleet, VehicleCommand};
 use rsz_protection::etcs::EtcsSounds;
 use rsz_vehicle_def::cab::{CabDef, CabPlace, FmRadio};
+use serde::{Deserialize, Serialize};
 
 use crate::gauge::Pose;
 use crate::kit::CabKit;
@@ -22,7 +23,7 @@ use crate::units::{Consist, Units};
 const MOST_WAITING: usize = 1024;
 
 /// Who drives from the cab.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Crew {
     /// A person.
     #[default]
@@ -84,7 +85,7 @@ pub struct Order {
 }
 
 /// A call over the radio for the dispatcher.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RadioCall {
     /// The first button, `Zew 1`.
     One,
@@ -93,7 +94,7 @@ pub enum RadioCall {
 }
 
 /// What a cab asks of those who run the world, for the vehicles alone can't do it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum CabRequest {
     /// The lamps of the train as the selector of the cab says (`SetLights`).
     SetLamps(VehicleId),
@@ -126,7 +127,7 @@ pub enum CabRequest {
 }
 
 /// What the player sets for all cabs.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CabSettings {
     /// How many times in a second a held key moves a brake lever over its whole way (`brakespeed`).
     pub brake_speed: f64,
@@ -153,7 +154,7 @@ impl Default for CabSettings {
 }
 
 /// The state the cab keeps of the line breaker, besides the vehicle's own.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BreakerControl {
     /// Open.
     #[default]
@@ -165,7 +166,7 @@ pub enum BreakerControl {
 }
 
 /// The switch of the engine of another vehicle in multiple (`remote_linebreaker`, `remote_switch`).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct RemoteBreaker {
     /// Closed by a command, in a cab without a switch for it.
     pub held_without_switch: bool,
@@ -178,7 +179,7 @@ pub(crate) struct RemoteBreaker {
 }
 
 /// The light of a cab.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomLight {
     /// It is on.
     pub is_on: bool,
@@ -187,7 +188,7 @@ pub struct RoomLight {
 }
 
 /// The broadcast receiver of a cab.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Receiver {
     /// The cab has one.
     pub is_present: bool,
@@ -245,7 +246,7 @@ impl Default for Receiver {
 }
 
 /// The button of the battery, where it has to be held.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct BatteryButton {
     /// The time it still has to be held \[s\], under 0 with none (`fBatteryTimer`).
     pub timer: f32,
@@ -256,7 +257,7 @@ pub(crate) struct BatteryButton {
 }
 
 /// The speedometer (`fTacho...`).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tachometer {
     /// The speed it shows \[km/h\].
     pub speed: f32,
@@ -269,7 +270,7 @@ pub struct Tachometer {
 }
 
 /// Lamps switched by the cab itself, and timers.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Helpers {
     pub main_relay_time: f32,
     pub converter_time: f32,
@@ -319,7 +320,7 @@ impl Default for Helpers {
 }
 
 /// What the meters of the cab show, worked out once a frame.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Meters {
     /// The high voltage \[V\].
     pub high_voltage: f32,

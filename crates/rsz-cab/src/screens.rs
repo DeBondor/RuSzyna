@@ -82,6 +82,19 @@ impl CabScreen {
         self.waited = 0.0;
         std::mem::take(&mut self.touches)
     }
+
+    /// How long it has waited \[s\], and the points touched on it.
+    pub(crate) fn memory(&self) -> (f64, Vec<[f32; 2]>) {
+        (self.waited, self.touches.clone())
+    }
+
+    /// Waits as it did. It still wants a picture, for whoever draws it has none.
+    pub(crate) fn remember(&mut self, (waited, touches): &(f64, Vec<[f32; 2]>)) {
+        self.waited = *waited;
+        for point in touches {
+            self.touch(*point);
+        }
+    }
 }
 
 /// The screens of a cab whose submodels are there.
