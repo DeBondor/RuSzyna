@@ -212,7 +212,6 @@ fn a_triple_valve_in_lap_with_empty_cylinders_does_not_hold_the_train() {
     let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
     let id = yard.put("v", "line", 200.0, |fiz| {
         fiz.brakes.distributor = DistributorKind::W;
-        fiz.brakes.max_cylinder_pressure = 3.9;
     });
     yard.man(id, false);
     // the pipe, the auxiliary reservoir and the cylinders

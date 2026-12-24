@@ -202,6 +202,36 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_session_has_the_trains_of_the_others_back() {
+        let (mut simulation, engine) = driven();
+        // a player of another machine has the train
+        simulation.desks.drop_desk(engine);
+        let train: Vec<VehicleId> = crate::sim::placing::train_of(&simulation.rail, engine)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        for id in &train {
+            simulation.rail.vehicles.set_replica(*id, true);
+        }
+        assert!(simulation.driver(engine).is_some_and(|driver| driver.person));
+        let is_shown = |simulation: &Simulation| {
+            let vehicle = |id: &VehicleId| simulation.vehicles().vehicle(*id).expect("there").is_replica();
+            train.iter().map(vehicle).collect::<Vec<_>>()
+        };
+        // who joins sees it go on where it is
+        let content = simulation.content().clone();
+        let joining = simulation.state(false).expect("it can be saved");
+        let joined = Simulation::restore(&content, &joining).expect("and gone on from");
+        assert!(is_shown(&joined).into_iter().all(|shown| shown));
+        // a saved drive has it here, without the one who drove it
+        let saved = simulation.save().expect("it can be saved");
+        let mut again = Simulation::restore(&content, &saved).expect("and gone on from");
+        assert!(!is_shown(&again).into_iter().any(|shown| shown));
+        assert!(!again.driver(engine).is_some_and(|driver| driver.person));
+        again.step();
+    }
+
+    #[test]
     fn what_a_stranger_did_is_forgotten_after_a_while() {
         let (mut simulation, engine) = driven();
         let (driver, stranger) = (PlayerId(0), PlayerId(4));

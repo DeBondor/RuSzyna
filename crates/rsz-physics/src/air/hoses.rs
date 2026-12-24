@@ -71,12 +71,27 @@ fn whole_parts(parts: f64) -> i32 {
 /// The parts of a step of `dt` the exchange through the hoses of a vehicle needs, so that in one the air a hose carries stays
 /// below what evens out the pipes at its ends. In one part of 0.01 s the pipes of two wagons overshoot each other in turns,
 /// and the distributors see a pressure up to 0.28 bar off (`hose_substeps`).
-fn hose_substeps(vehicles: &[&mut Vehicle], member: &Member, kind: PipeKind, dt: f64) -> i32 {
+///
+/// Two vehicles with pipes of one section need the same for the hose between them, seen from either: with the member looked at
+/// `before` that one isn't reckoned again.
+fn hose_substeps(
+    vehicles: &[&mut Vehicle],
+    member: &Member,
+    before: Option<&Member>,
+    kind: PipeKind,
+    dt: f64,
+) -> i32 {
     let area = member.section;
     let pipe = vehicles[member.place].state.air.pipe(kind);
     let capacity = pipe.reservoir.capacity();
     let mut substeps = 1;
+    let known = before
+        .filter(|before| before.section == area && before.joined.contains(&Some(member.place)))
+        .map(|before| before.place);
     for &other in member.joined.iter().flatten() {
+        if known == Some(other) {
+            continue;
+        }
         let other = vehicles[other].state.air.pipe(kind);
         // the flow for a bar of difference at small differences, where it is the largest
         let pressure = rsz_brakes::flow::max(pipe.pressure, other.pressure);
@@ -96,7 +111,7 @@ pub fn pipe_couplers_substeps(turn: &mut Turn<'_, '_>, kind: PipeKind, dt: f64) 
     vehicles
         .binary_search_by_key(&id, |vehicle| vehicle.id())
         .map_or(1, |place| {
-            hose_substeps(vehicles, &Member::new(vehicles, place, kind), kind, dt)
+            hose_substeps(vehicles, &Member::new(vehicles, place, kind), None, kind, dt)
         })
 }
 
@@ -329,10 +344,13 @@ fn exchange_pipe(turn: &mut Turn<'_, '_>, list: &[usize], kind: PipeKind, dt: f6
     let substeps: Each<i32> = trains
         .iter()
         .map(|train| {
-            train
-                .iter()
-                .map(|member| hose_substeps(vehicles, member, kind, dt))
-                .fold(1, i32::max)
+            let mut most = 1;
+            let mut before = None;
+            for member in train {
+                most = most.max(hose_substeps(vehicles, member, before, kind, dt));
+                before = Some(member);
+            }
+            most
         })
         .collect();
     for (train, substeps) in trains.iter().zip(substeps) {

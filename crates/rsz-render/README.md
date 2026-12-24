@@ -253,12 +253,16 @@ ground, where nearly all there is are the effects.
 | High | 6.73 / 8.38, 1.25 | 2.03 / 3.37, 1.66 | 2.02 / 3.65, 1.80 | 2.06 / 3.68, 1.79 |
 | Ultra | 8.29 / 10.92, 1.32 | 2.38 / 4.74, 1.99 | 2.39 / 5.14, 2.15 | 2.43 / 5.15, 2.12 |
 
+High was measured with 96 steps of the rays; it has 48 now, which spares more where much is wet.
+
 So High keeps to 1.3 times in a full scene and not in an empty one: the clouds, the reflections, the occlusion and what they read take 1.3 to 1.6 ms
 whatever stands there. At 2560x1440 the open scene takes 4.73 ms in clear weather and 5.18 in rain.
 
 What was found to be drawn or worked out for nothing, and is not any more:
 
 - Rays for the reflections of every dull surface. They begin where at least 1.2 % of the surroundings is mirrored. With dull paint all over that took 1.2 ms at 2560x1440.
+- Half of the steps of those rays at High: 0.08 % of the pixels of a wet scenery differ visibly. In the game the rays were 2.0 of the 2.1 ms a storm
+  cost in `td` at 2560x1440.
 - All pictures were brought from many samples to one before the transparent things and again after them. The first time is now for the depth and the
   colour alone.
 - Fog in depth in clear air, where the formula gives the same light (over about 10 km of sight without rain, ground fog, beams or dust).
