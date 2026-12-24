@@ -142,6 +142,7 @@ pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Messag
         on_foot: args.on_foot,
         player: args.player.clone(),
         cache: folders.map(|folders| folders.cache.clone()),
+        folders: folders.cloned(),
     };
     Ok(Begin {
         files: Box::new(move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons)),
