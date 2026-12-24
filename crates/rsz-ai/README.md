@@ -62,7 +62,7 @@ What the caller has to do with it:
 | `crews` | all drivers, their turns, changing seats, `Crew:` commands, a vehicle left secured | `crewchange.cpp`, `crew.cpp` |
 | `driver` | the turn, a person or the computer, the next speed limit | `ai/driver.cpp` |
 | `reactions`, `command`, `orders`, `coupling` | the commands of a scenery, the list of orders, coupling and uncoupling | `ai/orders.cpp` |
-| `table::scan`, `update`, `signs`, `stops`, `limits` | the speed table: the way ahead, signals, signs, stops, limits past their signs, curves | `ai/routescan.cpp`, `speedtable.cpp`, `speedpos.cpp` |
+| `table::scan`, `watch`, `update`, `signs`, `stops`, `limits` | the speed table: the way ahead, signals, signs, stops, limits past their signs, curves | `ai/routescan.cpp`, `speedtable.cpp`, `speedpos.cpp` |
 | `obstacles` | the vehicle ahead, a closed crossing, signals behind | `ai/obstacles.cpp` |
 | `situation` | clocks, wheelslip, pantographs, horn, vigilance, radio, lights, braking distance, margins | `ai/situation.cpp` |
 | `service` | the timetable, by its stops and flags | `mtable.cpp`, `timetableservice.cpp` |
@@ -94,7 +94,8 @@ nor in the original).
 - A signal is read ahead only if its memory cell held a command for the speed when the scenery was loaded.
 - To let the electropneumatic brake go by a button he presses the one which applies it.
 - A goods train doesn't wait for its departure, and leaves as soon as it is ready and the signal is clear.
-- Approaching a signal at stop in shunting he takes power again under 10 km/h, up to 10 km/h and more, until 7 to 12 m before it.
+- Approaching a signal at stop in shunting he takes power again under 10 km/h, up to 10 km/h and more, until 7 to 12 m before it;
+  not with locomotives in multiple, see below.
 - An order put in the place of the current one doesn't reset the lamps asked for by `SetLights`; the next one does.
 
 ## Otherwise than the original
@@ -106,6 +107,14 @@ nor in the original).
 - The way over a crossing of roads is drawn by the weights `rsz-track` has for it; without any, by even chances as in the original.
 - Numbers which aren't finite in a command count as 0; the list has 64 orders, and one more is told as dropped.
 - Drivers of one train change hands by `Drivers`: there is never more than one in a vehicle.
+- Shunting locomotives in multiple up to a stop he goes no faster than the train brake still stops them from (`creep_up`). By the
+  rules of the original two EU07 passed the signal in 6 of 12 runs with other dice, two EU04 in all of them: the train brake takes
+  longer to act than the last 12 m last at 10 km/h. The physics isn't the cause: the same movements of the levers given to the C++
+  physics (`tools/cpp-reference`, curve of 600 m, brakes on R) give the same pressures within some thousandths of a bar, and the
+  speed of the EU07 within 0.5 km/h over a minute. The original's own test is a single run with fixed dice.
+- The original keeps every track which a `switch` event names in the table (`iAction 0x100`). Here plain tracks the search left out
+  are watched beside it, and come into it when they are closed (`table::watch`). They don't break a limit which goes on through
+  them, as those in the table would.
 
 ## Tests
 
@@ -124,6 +133,7 @@ cargo test --release -p rsz-ai --test driving       # trains on td.scn, on testo
 cargo test --release -p rsz-ai --test cases         # the scenario tests of the original, with RSZ_CPP_DIR
 cargo test --release -p rsz-ai --test installation  # whole sceneries: RSZ_SCENERY=a.scn,b.scn RSZ_SECONDS=600
 cargo test --release -p rsz-ai --test left          # trains left on the way
+cargo test --release -p rsz-ai --test endurance     # an hour of traffic in the simulation of the game: RSZ_SCENERY, RSZ_SECONDS
 ```
 
 ### Single trains
@@ -148,17 +158,13 @@ leaves at 10:05:05, runs at up to 71 km/h and stands 4.8 m short of its board af
 the other way driven from its rear cab. A locomotive couples three wagons at 4 km/h, turns round, pulls them off, leaves two and goes
 on with one. On the 100 m of `mini.scn` a train with nowhere to go stays.
 
-Two things of `content/testowo` are put right in the tests: the train 602 has a speed of 0.1 with its driver in the rear cab, which is
-towards the wagons and away from Testowo (-0.1 is meant), and the TEK4 has the distributor of a wagon (ESt3), on which the
-independent brake does nothing (LSt is that of a locomotive).
-
 ### The scenario tests of the original
 
-51 of its cases with a computer driver, judged by its own rules (`rsz_record::trial`): 49 pass. An EU07 stands 758 m on before a red
+51 of its cases with a computer driver, judged by its own rules (`rsz_record::trial`): all pass. An EU07 stands 758 m on before a red
 signal, as the original did; with three coaches it stops at Przystanek after 1402 m (1380 to 1420 are allowed), the EN57 after 1401 m.
 A goods train of 45 wagons with steel goes down 6 km of 12 per mille, an EU07A with eight coaches up 5.5 km of 10 per mille, an ET41 with
-1670 t starts on a slope of 10 per mille with slippery rails. What needs the log of the program isn't looked at, and told. The other two
-are under "Not settled".
+1670 t starts on a slope of 10 per mille with slippery rails. What needs the log of the program isn't looked at, and told.
+The two pairs of locomotives in multiple are driven from 11 speeds between 40 and 90 km/h besides: none passes the signal.
 
 ### Whole sceneries
 
@@ -178,18 +184,9 @@ vehicles at 40 km/h, as `test_crew` does:
 an EU07 climbing by 2 % stands after 10 s with 4.0 bar in its cylinders and stays, one with two coaches stands after 11 s, a bus after 3 s.
 All these figures are of the dev profile, on a machine busy with other work.
 
-## Not settled
-
-Two locomotives in multiple which shunt up to a red signal (`eu07x2_` and `eu04x2_td_control_coupled_red_signal`) stand before it or not
-by small things. The EU07 do in 6 of 12 runs with other dice, then after 756 m as in the original, and with frames of 0.03 to 0.05 s;
-the EU04 never from the 60 km/h of the case, and in 9 of 14 runs from other speeds. They crawl on with the power taken again
-under 10 km/h, and the train brake, or the independent one after several applications, comes too late. The rules and the distributor
-were compared with the original line by line without finding a difference; the original couldn't be run here to see how often it passes.
-
 ## Missing
 
 - When he goes to the other end of a train a person sits in, the cab the person sees has to follow (`Driver::vehicle` after
   `Drivers::update`); the original moved its `TTrain` along.
-- **A track set by an event to let nobody pass** isn't told from others by `Signs::changes_speed`, which knows the events only.
 - The black box and the log of the drivers' tables are for who gets the tellings.
 - `Bank` is an order without rules of its own, as in the original.
