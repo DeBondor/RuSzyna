@@ -14,9 +14,12 @@ roads, weather, animals and people. It joins the crates which know one thing eac
 - **`Happening`** is what happened, told once: for sounds, effects, messages and the log.
 - **`WorldView`** (`Simulation::view`) is how everything stands, borrowed: places in `f64` now and a frame before, moved parts, lamps,
   lights, people, models moved by events, blades of switches, and the ground by squares.
-- **`Saved`** is the whole state. A simulation restored from it goes on to the bit as the one which was saved.
+- **`Saved`** is the whole state, every lever, needle and timer of a desk and the chances still to be drawn among it. A simulation restored
+  from it goes on to the bit as the one which was saved. Taking it changes nothing, so it can be done at any time.
 - **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.
 - **`record`** fills the black box and the driving log with its score.
+  `Begin::odometers` takes those of earlier drives, `Ended::odometers` gives them back.
+- **`trial`** runs a scenery in the test mode of the original, or its case files, without a window. `rsz-check test` is the program.
 
 ## How to use it
 
@@ -70,6 +73,17 @@ A frame is two steps of the physics of 0.01 s, as in the C++ (`docs/vehicle-arch
 The cells of the weather and the time are written five times less often, the temperature of the rails is found once a second. Trains far
 from everybody go by the light model of `rsz-vehicle`, wherever a player is, not the camera.
 
+## Trains far away
+
+A train driven by the computer which is farther than `Rules::vehicles.kinematic_radius` (5 km) from every player goes without its forces: at
+the speed its driver wants, within what its power and its brakes do, a step in 0.2 s; standing for a minute it costs nothing. Its driver, its
+stops, its doors, the signals and the events go on as ever. It comes back to its forces before it stops, starts or meets somebody, and as soon
+as a player is near, without a leap. In a session a train is moved by one machine only, which knows where all players are, so there is
+nothing to agree on. `kinematic_radius: 0.0` reckons all trains whole.
+
+`cargo run --release -p rsz-sim --example traffic -- <scenery> [seconds=600] [radius=0] [log=out.txt]` tells what a scenery costs, and writes
+down when each train passed its signals and stations, so that two ways of reckoning can be compared.
+
 ## People
 
 Every player has a person who walks on the ground and in vehicles, gets in through doors which are open, sits down, and takes a cab from its
@@ -118,15 +132,8 @@ in the reports (0, 0, 10, 55, 524) are of the content: names of events, cells an
 
 - **Trains of two machines which run into each other** (`report_contact` and `decide_contact` of `rsz-net`): each machine works the hit out for its
   own train, from where it sees the other one, so the two can come to different ends.
-- **The voltage by the net of the wires** (`rsz_track` `Supply`, `Catenary`) isn't joined: the wires give the voltage as in the C++. It needs
-  `rsz-vehicle` to ask `Supply::voltage`.
-- **A desk after a save** begins anew: a `Cab` of `rsz-cab` can't be written, so timers and blinking lights in it start again. `save` does the
-  same to the running simulation, that both go on alike. In the same way the chances of the next animal are drawn anew.
-- **The test mode** for scenarios (`simulationtest.cpp`: the `test` section, the cell `__test.result`, `rsz_record`'s `Judge`).
 - **Signalling by meaning** (PARITY L03) and **loading the logic by regions** (L15).
 - **Live weather**: `Action::Weather` takes it, nobody fetches it yet. That is for `rsz-app`.
-- **Odometers** aren't kept from one drive to the next; `Begin` and `Ended` have no place for them.
-- **Data files of scripts**: scripts get no folder to write to.
 - `CabRequest::MoveAlong`, a debug key which moves a train along, isn't done. `Action::Move` puts it on another track.
 - The forms people walk on are worked out anew at each start; a cache on the disk would spare about a second in a large scenery.
 - A client which was away for long leaves out frames to catch up; its own animations jump then.

@@ -245,7 +245,7 @@ impl Falling {
         let slant = (wind / fall as f32).clamp_length_max(1.0);
         let camera = look.camera.position;
         let fresh = cover.taken.is_some_and(|taken| {
-            !look.cut
+            !look.world_cut
                 && look.number < taken.number + COVER_AGE
                 && (camera - taken.camera).length() < f64::from(COVER) * 0.12
                 && (slant - taken.slant).length() < 0.08
@@ -281,7 +281,7 @@ impl Falling {
                     fall[index] = (fall[index] + speed * seconds).rem_euclid(16.0 * size);
                 }
             }
-            if let Some(last) = self.camera.filter(|_| !look.cut) {
+            if let Some(last) = self.camera.filter(|_| !look.world_cut) {
                 let velocity = (camera - last) / seconds;
                 if velocity.length() < JUMP {
                     self.velocity = self.velocity.lerp(velocity, 1.0 - (-10.0 * seconds).exp());
@@ -290,7 +290,10 @@ impl Falling {
                 self.velocity = DVec3::ZERO;
             }
         }
-        self.camera = Some(camera);
+        // of the other pictures of a frame each is seen from elsewhere, and no time goes by for them
+        if seconds > 0.0 || self.camera.is_none() {
+            self.camera = Some(camera);
+        }
 
         if let Some(cover) = &mut self.cover
             && let Some((taken, list)) = cover.now.take()

@@ -345,6 +345,16 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "There are no controls at this seat.",
         "Przy tym miejscu nie ma pulpitu.",
     ),
+    (
+        "say.report_written",
+        "The report of the drive is written: {file}",
+        "Raport z jazdy zapisany: {file}",
+    ),
+    (
+        "say.report_failed",
+        "The report of the drive can't be written.",
+        "Nie udało się zapisać raportu z jazdy.",
+    ),
     ("hint.horn", "Horn", "Syrena"),
     ("drive.unit", "km/h", "km/h"),
     ("drive.limit", "Allowed {speed}", "Dozwolone {speed}"),

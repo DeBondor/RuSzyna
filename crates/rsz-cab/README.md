@@ -61,6 +61,7 @@ println!("{}", advice.step.text(rsz_input::Language::English).description);
 | `desk_state` | the lamps and the needles of a real desk, for `rsz_input::Input::poll` |
 | `driving_aid`, `meters`, `tachometer` | numbers for a panel beside the picture |
 | `condition`, `obstacles`, `advise` | for a newcomer |
+| `memory`, `from_memory` | all of it for a saved drive: levers, needles on their way, lamps, timers, dice. It goes on to the bit |
 
 ## Who does what
 
@@ -102,8 +103,6 @@ All texts are in English and in Polish, by keys: `cab.control.*`, `cab.lamp.*`, 
 
 ## Missing
 
-- **The lamps switched one by one** (`CabRequest::CustomLamps`) come back undone from `carry_out`: the world has no public way to set
-  them.
 - **The detailed steam locomotive** (L09): its own controls (regulator, cut-off, injectors) do what the simple steam engine of the
   original does; the fireman's work isn't in the cab.
 - **The broadcast receiver** (L12) is on, tuned and loud, but no station is played from here.

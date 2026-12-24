@@ -125,12 +125,14 @@ impl SkyPictures {
             return;
         }
         self.made_for = Some(wanted);
+        let scales: Vec<glam::Vec3> = clear.at_texels().map(|whole| light.softened(whole)).collect();
         let texels: Vec<[u16; 4]> = clear
             .air
             .iter()
-            .chain(&clear.haze)
-            .map(|colour| {
-                let colour = *colour * light.sky_scale;
+            .zip(&scales)
+            .chain(clear.haze.iter().zip(&scales))
+            .map(|(colour, scale)| {
+                let colour = *colour * *scale;
                 [half(colour.x), half(colour.y), half(colour.z), half(1.0)]
             })
             .collect();

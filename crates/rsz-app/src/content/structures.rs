@@ -2,9 +2,10 @@
 //! Lines made by types with their poles, and power lines, put together as the scenery is read.
 
 use rsz_scenery::{Entry, Item};
+use rsz_sim::load::line::read_line;
 use rsz_text::Diagnostics;
 use rsz_track::catenary::powerline::{Catalog, PowerLines};
-use rsz_track::catenary::{Catenary, Plans, Poles, Ropes, Supports, Types, Weather, WireShape};
+use rsz_track::catenary::{Catenary, Poles, Ropes, Weather, WireShape};
 use rsz_vfs::Vfs;
 
 /// The lines made by types.
@@ -33,19 +34,7 @@ pub struct Structures {
 impl Structures {
     /// Reads those of a scenery, at a temperature in degrees.
     pub fn read(files: &Vfs, entries: &[Entry], temperature: f64, diagnostics: &Diagnostics) -> Self {
-        let plans = Plans::read(entries, files, diagnostics);
-        let line = (!plans.is_empty()).then(|| {
-            let mut faults = Vec::new();
-            let types = Types::read(files, "data/", plans.types(), &mut faults);
-            for fault in faults {
-                tracing::warn!("a type of the overhead line: {fault}");
-            }
-            let wires = entries
-                .iter()
-                .filter(|entry| matches!(entry.item, Item::Traction(_)))
-                .count();
-            let supports = Supports::read(files, "data/");
-            let catenary = Catenary::new(plans, types, supports, wires, temperature, diagnostics);
+        let line = read_line(files, entries, temperature, diagnostics).map(|catenary| {
             let weather = Weather {
                 temperature,
                 ..Weather::default()

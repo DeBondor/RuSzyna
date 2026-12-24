@@ -23,14 +23,13 @@ use crate::effects::{Effect, Look, Needs, Scene, Setup, Slots, Switches, Work};
 use crate::gpu::Gpu;
 use crate::lights::LampData;
 use crate::settings::{Quality, Settings};
-#[cfg(test)]
 use crate::shaders::Program;
 use crate::shadows::ShadowMap;
 
 use cab::CabLight;
 use darkness::Darkness;
 pub use darkness::{DarkPlaces, LightLevel, LightMeter};
-use glare::Glare;
+pub(crate) use glare::Glare;
 use placed::Cab;
 pub use rules::LampRules;
 use shadows::{LampShadows, PLACES, PlaceData};
@@ -201,7 +200,7 @@ const VIEWS: usize = 60;
 /// The effects.
 #[derive(Debug, Default)]
 pub(crate) struct Lamps {
-    glare: Glare,
+    pub glare: Glare,
     shadows: LampShadows,
     darkness: Darkness,
     cab: CabLight,
@@ -281,6 +280,12 @@ impl Effect for Lamps {
         self.darkness.views(look, self.sun, most, views);
         let most = room(views);
         self.shadows.views(look, lamps, cab, most, views);
+    }
+
+    fn again(&mut self, _: &Look<'_>, lamps: &[LampData]) {
+        self.cab.rest();
+        self.darkness.rest();
+        self.shadows.again(lamps);
     }
 
     fn prepare(&mut self, work: &mut Work<'_, '_>) {
@@ -364,8 +369,7 @@ impl Effect for Lamps {
     }
 }
 
-/// The programs of this effect, for the tests which check them all.
-#[cfg(test)]
+/// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[
     glare::GLOW,
     glare::GLARE,

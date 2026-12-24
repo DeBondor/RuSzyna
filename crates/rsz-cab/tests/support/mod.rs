@@ -216,6 +216,24 @@ impl Trip {
         drop(self.cab.noise_mut().take_cues());
     }
 
+    /// Presses a key.
+    pub fn press(&mut self, command: Command) {
+        self.send(command, Phase::Press);
+    }
+
+    /// Lets it go.
+    pub fn release(&mut self, command: Command) {
+        self.send(command, Phase::Release);
+    }
+
+    /// Lets some time go by \[s\].
+    pub fn wait(&mut self, seconds: f64) {
+        let end = self.time + seconds;
+        while self.time < end {
+            self.frame();
+        }
+    }
+
     /// The speed \[km/h\].
     pub fn speed(&self) -> f64 {
         self.rig.state(self.vehicles[0]).body.speed

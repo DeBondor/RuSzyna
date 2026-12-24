@@ -4,7 +4,7 @@
 
 use rsz_brakes::{HandleKind, HandlePosition};
 use rsz_core::End;
-use rsz_vehicle_def::fiz::{EngineKind, LocalBrakeKind, SourceKind, Start};
+use rsz_vehicle_def::fiz::{EngineKind, LocalBrakeKind, Start};
 
 use crate::controls::{CUT_OFF, FILLING, RUNNING};
 use crate::driver::Driver;
@@ -82,9 +82,11 @@ impl Driver {
 
         let line = scene.trainset_voltage(self.controlling);
         let powered = scene.body(self.controlling).is_none_or(|motors| {
-            let source = &motors.definition.fiz.power.engine;
-            let least = source.collector().map_or(0.0, |collector| collector.min_voltage);
-            source.kind != SourceKind::CurrentCollector
+            let least = motors
+                .definition
+                .collector()
+                .map_or(0.0, |collector| collector.min_voltage);
+            !motors.definition.has_collectors()
                 || line.max(motors.state.electrics.pantograph_circuit.supply_voltage) > least
         });
         self.report_power_stall(scene, powered);
@@ -114,8 +116,7 @@ impl Driver {
         let Some(roof) = scene.body(self.pantographs) else {
             return;
         };
-        let source = &roof.definition.fiz.power.engine;
-        if !source.collector().is_some_and(|collector| collector.count > 0) {
+        if !roof.definition.collector().is_some_and(|collector| collector.count > 0) {
             return;
         }
         let auto_valve = roof.definition.fiz.control.starts.pantograph_auto_valve;
@@ -257,7 +258,7 @@ impl Driver {
             .vehicle(self.pantographs)
             .map_or(&[][..], |vehicle| &vehicle.state.contacts);
         let now = power_stall::Situation {
-            collector: motors.definition.fiz.power.engine.kind == SourceKind::CurrentCollector,
+            collector: motors.definition.has_collectors(),
             power: powered,
             standing: own.speed() < NO_MOVEMENT,
             pantographs_up: electrics.pantograph_air.pressure >= needed && End::BOTH.into_iter().any(is_up),

@@ -91,6 +91,18 @@ pub enum AntiAliasing {
     Temporal,
 }
 
+/// How a picture drawn smaller is enlarged. The words are those of `rsz_render`, but for `dlss`, which only some builds have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Upscaling {
+    /// The last pictures are blended, which is quick.
+    Blend,
+    /// AMD's FSR, which works on every card.
+    Fsr,
+    /// NVIDIA's DLSS, on GeForce RTX cards.
+    Dlss,
+}
+
 /// What the sound is mixed for. The words are those of `rsz_audio::OutputMode::name`, by which the game finds its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SoundOutput {
@@ -181,6 +193,10 @@ sections! {
         recordings_kept: u32 = 50,
         /// How much room they may take together, MiB.
         recordings_size: u32 = 2048,
+        /// A drive is saved by itself every so many minutes, 0 for never.
+        autosave_minutes: u32 = 5,
+        /// How many drives saved by themselves are kept, the newest ones.
+        autosaves_kept: u32 = 3,
     }
     /// The picture. A detail without a value goes by the quality.
     Graphics {
@@ -200,6 +216,12 @@ sections! {
         field_of_view: f64 = 45.0,
         /// Against the stairs on edges.
         anti_aliasing: Option<AntiAliasing> = None,
+        /// How the picture gets from the size it is drawn at to that of the screen, with the temporal smoothing of edges.
+        upscaling: Option<Upscaling> = None,
+        /// How much edges are set off after it, from 0 to 1.
+        sharpness: Option<f64> = None,
+        /// The scene is drawn as large as this many pictures a second allow, 0 for always the same size.
+        dynamic_fps: u32 = 0,
         /// The side of the picture the scene is drawn in, against that of the screen.
         render_scale: Option<f64> = None,
         /// How far shadows of the sun reach, metres; 0 for none.
@@ -267,6 +289,8 @@ sections! {
         output: SoundOutput = SoundOutput::Auto,
         /// The radius of the head of the player for headphones, millimetres: the larger, the later a sound comes to the far ear.
         head_radius: f64 = 87.5,
+        /// The player agreed that the microphone is heard by the others while its key is held.
+        microphone: bool = false,
         /// The most sounds heard at a time; the quieter ones wait.
         voices: u32 = 96,
     }
@@ -293,6 +317,14 @@ sections! {
         couplers_break: bool = false,
         /// A crash and too much speed do harm.
         crash_damage: bool = true,
+        /// Vehicles leave the rails, by the forces on them.
+        derailments: bool = true,
+        /// Rain, frost and leaves change the grip, and ice gathers on wires.
+        slippery_rails: bool = false,
+        /// A switch run through from behind stays damaged.
+        switch_damage: bool = false,
+        /// Deer and wild boars come onto the line.
+        animals: bool = true,
     }
 }
 

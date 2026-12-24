@@ -16,6 +16,7 @@ use crate::uniforms::FrameData;
 
 use super::painter::PASS;
 use super::passes::Wires;
+use super::views::SharedMaps;
 
 /// The maps of the shadows in the order of their numbers: of the sun, of lamps, and what the effects ask for.
 #[derive(Debug, Default)]
@@ -23,6 +24,8 @@ pub(super) struct Maps {
     pub all: Vec<ShadowMap>,
     pub of_sun: usize,
     pub of_lamps: usize,
+    /// Those of another picture, when this one draws none: of the sun and of lamps.
+    of_others: Option<[Vec<ShadowMap>; 2]>,
 }
 
 impl Maps {
@@ -32,16 +35,35 @@ impl Maps {
     }
 
     pub fn sun(&self) -> &[ShadowMap] {
-        &self.all[..self.of_sun]
+        match &self.of_others {
+            Some([sun, _]) => sun,
+            None => &self.all[..self.of_sun],
+        }
     }
 
     pub fn lamps(&self) -> &[ShadowMap] {
-        &self.all[self.of_sun..self.own()]
+        match &self.of_others {
+            Some([_, lamps]) => lamps,
+            None => &self.all[self.of_sun..self.own()],
+        }
     }
 }
 
 /// The most maps in a frame: a thing remembers in 64 bits which ones it casts shadows into.
 const MOST: usize = 64;
+
+/// Whose maps of the shadows a picture reads.
+pub(super) enum ShadowsOf<'a> {
+    /// Its own, which are kept for the other pictures. `around`: they lie all around the camera.
+    /// `again`: it is not the first picture of the frame.
+    Own {
+        keep: &'a mut SharedMaps,
+        around: bool,
+        again: bool,
+    },
+    /// Those of the first picture of the frame.
+    Others(&'a SharedMaps),
+}
 
 /// The lamps of the application and the maps of the shadows of a frame.
 pub(super) fn maps(
@@ -49,28 +71,54 @@ pub(super) fn maps(
     light: &SkyLight,
     sun_share: f32,
     effects: &mut Effects,
+    shadows_of: ShadowsOf<'_>,
 ) -> (Maps, Vec<LampData>) {
     let settings = look.settings;
     let mut maps = Maps::default();
+    // the arcs at the pantographs shine too
+    let arcs = effects.particles.lamps(look.frame);
+    let all_lamps = look.frame.lamps.iter().chain(&arcs);
+    let (shared, around, again) = match shadows_of {
+        ShadowsOf::Own { keep, around, again } => (keep, around, again),
+        ShadowsOf::Others(shared) => {
+            let (sun, of_lamps) = shared.seen_from(look.camera.position);
+            maps.of_others = Some([sun, of_lamps]);
+            let mut lamps: Vec<LampData> = Vec::new();
+            for (number, lamp) in all_lamps.enumerate() {
+                if let Some(mut data) = LampData::of(lamp, &look.camera) {
+                    if let Some((_, map)) = shared.of_lamp.iter().find(|(other, _)| *other == number) {
+                        data.cone[2] = *map as f32;
+                    }
+                    lamps.push(data);
+                }
+            }
+            for effect in effects.each_mut() {
+                effect.again(look, &lamps);
+            }
+            return (maps, lamps);
+        }
+    };
+    *shared = SharedMaps {
+        camera: look.camera.position,
+        ..SharedMaps::default()
+    };
     if light.key_colour.max_element() * sun_share > 0.004 {
-        let aspect = look.drawn.0 as f32 / look.drawn.1 as f32;
-        maps.all = shadows::cascades(&look.camera, aspect, light.key_direction, settings);
+        let aspect = look.camera.aspect_in(look.drawn);
+        maps.all = shadows::cascades(&look.camera, aspect, light.key_direction, settings, around);
     }
     maps.of_sun = maps.all.len();
     let mut lamps: Vec<LampData> = Vec::new();
-    let mut casting: Vec<(f32, usize)> = Vec::new();
-    // the arcs at the pantographs shine too
-    let arcs = effects.particles.lamps(look.frame);
-    for lamp in look.frame.lamps.iter().chain(&arcs) {
+    let mut casting: Vec<(f32, usize, usize)> = Vec::new();
+    for (number, lamp) in all_lamps.enumerate() {
         if let Some(data) = LampData::of(lamp, &look.camera) {
             if lamp.shadows && data.is_cone() && !effects.lamps.shades(look, &data) {
-                casting.push((data.weight(), lamps.len()));
+                casting.push((data.weight(), lamps.len(), number));
             }
             lamps.push(data);
         }
     }
     casting.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for &(_, index) in casting.iter().take(settings.lamp_shadows as usize) {
+    for &(_, index, number) in casting.iter().take(settings.lamp_shadows as usize) {
         let lamp = &mut lamps[index];
         let map = shadows::of_lamp(
             lamp.place(),
@@ -81,18 +129,25 @@ pub(super) fn maps(
         );
         if let Some(map) = map {
             lamp.cone[2] = maps.of_lamps as f32;
+            shared.of_lamp.push((number, maps.of_lamps));
             maps.of_lamps += 1;
             maps.all.push(map);
         }
     }
+    (shared.sun, shared.lamps) = (maps.sun().to_vec(), maps.lamps().to_vec());
     for effect in effects.each_mut() {
-        effect.views(look, &lamps, &mut maps.all);
+        if again {
+            effect.again(look, &lamps);
+        } else {
+            effect.views(look, &lamps, &mut maps.all);
+        }
     }
     maps.all.truncate(MOST);
     (maps, lamps)
 }
 
 /// Puts what is seen and what casts shadows into the lists of the collector.
+#[allow(clippy::too_many_arguments, reason = "called in one place")]
 pub(super) fn collect(
     collector: &mut Collector,
     resources: &mut Resources,
@@ -101,8 +156,9 @@ pub(super) fn collect(
     eye: &Eye<'_>,
     mut lamps: Vec<LampData>,
     settings: &Settings,
+    first: bool,
 ) {
-    collector.begin(eye.shadows.len());
+    collector.begin(eye.shadows.len(), first);
     for section in scenery.sections() {
         let centre = (section.origin - eye.camera.position).as_vec3();
         let radius = section.ball();

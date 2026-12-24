@@ -65,6 +65,9 @@ mod taking {
         /// The languages.
         #[arg(long, value_delimiter = ',', default_value = "pl")]
         langs: Vec<String>,
+        /// How much larger everything is shown, as 1.5.
+        #[arg(long, value_delimiter = ',', default_value = "1")]
+        scales: Vec<String>,
         /// Only pictures with this in their names.
         #[arg(long)]
         only: Vec<String>,
@@ -108,7 +111,16 @@ mod taking {
         ("host", "ready", "together", "ctrl-3 tab*2 enter wait"),
         ("settings-graphics", "ready", "settings", "ctrl-8 tab*3 enter wait"),
         ("settings-keys", "ready", "settings", "ctrl-8 tab*7 enter wait"),
-        ("settings-window", "ready", "settings", "ctrl-8 tab*8 enter wait"),
+        ("settings-general", "ready", "settings", "ctrl-8 tab*2 enter wait"),
+        ("settings-sound", "ready", "settings", "ctrl-8 tab*4 enter wait"),
+        ("settings-realism", "ready", "settings", "ctrl-8 tab*6 enter wait"),
+        ("settings-devices", "ready", "settings", "ctrl-8 tab*8 enter wait"),
+        ("devices-button", "ready", "settings", "ctrl-8 tab*8 enter wait tab*9 down*3 wait"),
+        ("devices-others", "ready", "settings", "ctrl-8 tab*8 enter wait tab*3 enter wait"),
+        ("settings-window", "ready", "settings", "ctrl-8 tab*9 enter wait"),
+        ("program-below", "ready", "settings", "ctrl-8 tab*9 enter wait tab*14 wait"),
+        ("program-remove", "ready", "settings", "ctrl-8 tab*9 enter wait tab*9 enter wait"),
+        ("saves-all", "ready", "home", "ctrl-1 tab*12 enter wait"),
         ("log-drive", "ready", "log", "ctrl-7 tab*6 down*3 enter wait"),
         ("log-known", "ready", "log", "ctrl-7 tab*4 enter wait"),
         ("log-recordings", "ready", "log", "ctrl-7 tab*5 enter wait"),
@@ -360,7 +372,11 @@ mod taking {
                 }
                 for lang in &cli.langs {
                     for theme in &cli.themes {
-                        for size in &cli.sizes {
+                        for (size, scale) in cli
+                            .sizes
+                            .iter()
+                            .flat_map(|size| cli.scales.iter().map(move |scale| (size, scale)))
+                        {
                             let mut arguments: Vec<String> = [
                                 "--invented",
                                 stand,
@@ -374,6 +390,8 @@ mod taking {
                                 theme,
                                 "--size",
                                 size,
+                                "--scale",
+                                scale,
                             ]
                             .map(str::to_owned)
                             .to_vec();
@@ -391,7 +409,12 @@ mod taking {
                                 arguments.extend(["--press".to_owned(), press.to_owned()]);
                             }
                             arguments.extend(cli.arguments.iter().cloned());
-                            shoot(&format!("{name}-{lang}-{theme}-{size}"), arguments);
+                            let larger = if scale == "1" {
+                                String::new()
+                            } else {
+                                format!("-x{scale}")
+                            };
+                            shoot(&format!("{name}-{lang}-{theme}-{size}{larger}"), arguments);
                         }
                     }
                 }

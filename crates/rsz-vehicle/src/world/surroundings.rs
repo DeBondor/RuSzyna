@@ -6,6 +6,7 @@ use rsz_core::MemCellId;
 use rsz_core::glam::{DVec2, DVec3};
 use rsz_dynamics::weather::{Railhead, WireIce};
 use rsz_physics::offtrack::ground::Triangle;
+use rsz_track::catenary::Supply;
 use rsz_track::wayside::{NoSigns, Signs, TrackPoints};
 use rsz_track::{Network, Snowfall, Wire, Wires};
 
@@ -80,6 +81,9 @@ pub struct Surroundings<'a> {
     pub network: &'a mut Network,
     /// The wires over them. [`Wires::update`] is to be called before the step.
     pub wires: &'a mut Wires,
+    /// The current of the lines made by types, if the scenery has any: it is asked before the older wires. [`Supply::update`] is to be
+    /// called before the step.
+    pub supply: Option<&'a mut Supply>,
     /// The weather.
     pub weather: WeatherAround,
     /// The ground.
@@ -102,6 +106,7 @@ impl<'a> Surroundings<'a> {
         Self {
             network,
             wires,
+            supply: None,
             weather: WeatherAround::default(),
             terrain: &NoTerrain,
             sway: &rsz_track::still,

@@ -566,6 +566,7 @@ impl Play {
                 rotation: self.shot.rotation,
                 fov: 2.0 * half.atan(),
                 near: if self.shot.inside.is_some() { 0.05 } else { 0.12 },
+                ..Camera::default()
             },
             time: self.time,
             elapsed: seconds as f32,

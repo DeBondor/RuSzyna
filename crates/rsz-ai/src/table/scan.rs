@@ -11,6 +11,7 @@ use rsz_scenery::{TrackKind, Way};
 use rsz_track::fork::leaving_path;
 use rsz_track::{Network, Over, Segment, Track};
 
+use super::watch::Watched;
 use super::{PointFlags, Source, SpeedPoint};
 use crate::command::Reading;
 use crate::driver::Driver;
@@ -404,6 +405,13 @@ impl Driver {
             let mut point = SpeedPoint::of_track(network, Some(id), trace.distance, counts.with(F::CURVE));
             point.limit_curve(curve);
             self.table.points.push(point);
+        } else if track.way == Way::Rail {
+            // only tracks of railways can be closed
+            self.table.watched.push(Watched {
+                track: id,
+                distance: trace.distance,
+                forwards: trace.forwards,
+            });
         }
     }
 
@@ -614,6 +622,8 @@ impl Driver {
         for point in &mut self.table.points {
             point.come_nearer(distance);
         }
+        self.table
+            .watch(scene.around.network, distance, self.train.length);
         let Some(last) = self.table.last() else { return };
         for index in 0..last {
             if self.check_point(scene, index, range) {
@@ -668,6 +678,7 @@ impl Driver {
     /// A switch was thrown: what lies beyond it is forgotten, and searched for again (`tableRescanFrom`).
     fn rescan_from(&mut self, scene: &mut Scene<'_, '_>, index: usize, range: f64) {
         let switch = self.table.points[index].track();
+        self.table.forget_watched_from(self.table.points[index].distance);
         let keep = self
             .table
             .points

@@ -45,7 +45,7 @@ const MOVED: f64 = 0.07;
 const STRIPS: u32 = 4;
 /// Seconds from one look at the scenery to the next while things arrive, and when nothing is known to have changed.
 const HURRY: f32 = 0.5;
-const REST: f32 = 5.0;
+const REST: f32 = 30.0;
 /// Changes after which the drifts are worked out again: metres of depth, share drifted, metres a second of the wind.
 const DEPTH_STEP: f32 = 0.002;
 const DRIFT_STEP: f32 = 0.01;
@@ -162,8 +162,8 @@ pub(super) struct GroundMap {
     at_once: bool,
     version: u64,
     since: f32,
-    held: (u64, u64),
-    holdings: (u64, u64),
+    /// [`Look::still`] when the scenery was last looked at.
+    held: u64,
 }
 
 impl GroundMap {
@@ -194,6 +194,12 @@ impl GroundMap {
         self.view = None;
     }
 
+    /// The same frame is seen from another place: the map is that of the first one.
+    pub fn again(&mut self) {
+        self.view = None;
+        self.at_once = false;
+    }
+
     /// Asks for a view from above when the map has to be made anew.
     pub fn views(&mut self, look: &Look<'_>, input: &GroundInput<'_>, views: &mut Vec<ShadowMap>) {
         self.view = None;
@@ -212,7 +218,7 @@ impl GroundMap {
         if !lost && !look.cut && self.step != Step::Rest {
             return;
         }
-        let arrived = self.held != self.holdings && self.since > HURRY;
+        let arrived = self.held != look.still && self.since > HURRY;
         let wanted = lost
             || look.cut
             || away.is_some_and(|away| away > MOVED)
@@ -223,6 +229,7 @@ impl GroundMap {
             return;
         }
         self.at_once = lost || look.cut;
+        self.held = look.still;
         self.version = input.version;
         self.since = 0.0;
         let texel = f64::from(made.texel);
@@ -254,10 +261,7 @@ impl GroundMap {
     pub fn work(&mut self, work: &mut Work<'_, '_>, snow: &Snow, input: &GroundInput<'_>) {
         let Some(made) = &mut self.made else { return };
         let gpu = work.scene.gpu();
-        let held = work.scene.resources().holdings();
-        self.holdings = (held.model_bytes, held.texture_bytes);
         if let Some(view) = self.view.take() {
-            self.held = self.holdings;
             self.key = Key::of(snow);
             made.look_down(work, view);
             made.lay_ways(work, self.next, input);

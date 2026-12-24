@@ -19,6 +19,8 @@ pub struct GpuOptions {
     pub validation: bool,
     /// Ask for no more than every card gives, to see on a strong card how the renderer does on a weak one.
     pub modest: bool,
+    /// Writes down what the driver compiles, so that what it crashes on is left out the next time.
+    pub guard: Option<std::sync::Arc<dyn crate::DriverGuard>>,
     /// Make the device so that DLSS can work on it, if the card has it. That leaves Vulkan as the only interface, unless there is no
     /// DLSS. [`Method::available`](crate::upscaling::Method::available) tells what came of it.
     #[cfg(feature = "dlss")]
@@ -34,6 +36,7 @@ impl Default for GpuOptions {
             wanted: wgpu::Features::empty(),
             validation: false,
             modest: false,
+            guard: None,
             #[cfg(feature = "dlss")]
             dlss: false,
         }
@@ -74,6 +77,7 @@ pub struct Gpu {
     pub device: wgpu::Device,
     /// Takes the work.
     pub queue: wgpu::Queue,
+    pub(crate) guard: Option<std::sync::Arc<dyn crate::DriverGuard>>,
     /// The device was made for DLSS.
     #[cfg(feature = "dlss")]
     pub(crate) dlss: Option<crate::upscaling::dlss::Access>,
@@ -166,6 +170,7 @@ impl Gpu {
             adapter,
             device,
             queue,
+            guard: options.guard.clone(),
             dlss,
         })
     }
@@ -184,6 +189,7 @@ impl Gpu {
             adapter,
             device,
             queue,
+            guard: options.guard.clone(),
         })
     }
 
@@ -211,7 +217,7 @@ impl Gpu {
         options: &GpuOptions,
     ) -> Result<wgpu::DeviceDescriptor<'static>, GpuError> {
         let offered = adapter.limits();
-        if offered.max_storage_buffers_in_vertex_stage < 5 || offered.max_storage_buffers_per_shader_stage < 5
+        if offered.max_storage_buffers_in_vertex_stage < 6 || offered.max_storage_buffers_per_shader_stage < 6
         {
             return Err(GpuError::TooWeak("storage buffers in shaders"));
         }
@@ -260,6 +266,20 @@ impl Gpu {
             }
             Err(error) => Err(error.into()),
         }
+    }
+
+    /// Makes something the driver has to compile programs for. `None`: it crashed on that before, so it is not made.
+    pub(crate) fn guarded<T>(&self, key: impl Fn() -> String, make: impl FnOnce() -> T) -> Option<T> {
+        let Some(guard) = &self.guard else {
+            return Some(make());
+        };
+        let (mut make, mut made) = (Some(make), None);
+        let key = key();
+        let run = guard.run(&key, &mut || made = make.take().map(|make| make()));
+        if !run {
+            tracing::warn!(key, "the driver crashed on this before: it is left out");
+        }
+        made
     }
 
     /// The name of the card and the interface, for the log.

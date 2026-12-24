@@ -86,7 +86,8 @@ impl Seen {
             camera: look.camera.position,
             turn: Mat3::from_mat4(look.view.view),
             scale: Vec2::new(projection.x_axis.x, projection.y_axis.y),
-            jitter: look.view.jitter,
+            // where straight ahead is matters here, not why
+            jitter: look.view.ahead,
             near: look.camera.near,
             size: look.drawn,
             side: look.drawn.0.max(look.drawn.1).div_ceil(SQUARES).max(LEAST_SIDE),

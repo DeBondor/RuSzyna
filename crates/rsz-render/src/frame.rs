@@ -192,6 +192,19 @@ pub struct Instance {
     pub shadows: bool,
     /// How much of it is there: 1 all, 0 nothing. Between them it is drawn through a sieve.
     pub presence: f32,
+    /// Where in its movement it is, if that is kept in textures (the shader `vat`). `None`: by its place, or by its turn, as the material
+    /// says.
+    pub moment: Option<Moment>,
+}
+
+/// A moment of a movement kept in textures.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Moment {
+    /// Which of the clips the textures have: its number and a half, as a share of all of them.
+    pub clip: f32,
+    /// How far into the clip it is at the time 0 of the frame, as a share of it. The time goes on from there with the speed of the material
+    /// (`vat_speed`), if its `vat_random` is 1.
+    pub phase: f32,
 }
 
 impl Instance {
@@ -207,6 +220,7 @@ impl Instance {
             place: Surrounding::Open,
             shadows: true,
             presence: 1.0,
+            moment: None,
         }
     }
 }

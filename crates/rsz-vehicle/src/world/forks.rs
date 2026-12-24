@@ -253,6 +253,7 @@ impl VehicleWorld {
 
     /// Gives the physics a command of the world itself. It can't be refused but for a vehicle which has gone.
     pub(super) fn order(&mut self, id: VehicleId, command: VehicleCommand) -> bool {
+        self.wake_parked(id);
         self.fleet.command(id, command).unwrap_or(false)
     }
 }

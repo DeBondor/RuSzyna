@@ -73,6 +73,11 @@ What the caller has to do with it:
 - After `set_crew`, and whenever `Report::trains_changed` says so, `take_train` gives a driver the vehicles of his train, and
   `leave_train` takes them from him.
 
+The current of overhead lines made by types is in `rsz_track::catenary::Supply`: lend it in `Surroundings::supply` and call its `update`
+before the frame. It is asked first; the older wires answer for the rest.
+
+Trains far from all `observers` go without their forces with `Settings::kinematic_radius`, on whichever machine moves them.
+
 A train another machine moves:
 
 ```rust
@@ -86,6 +91,17 @@ world.show_levels(id, &levels);
 // handing over
 let state = world.hand_over(engine, &network);
 other.take_over(&state, &mut its_network)?; // checks it whole before anything changes
+```
+
+Two trains of two machines which run into each other: whoever sees it finds a `Strike` in `Report::strikes`, with the ends, the closing
+speed, the masses of both trains and the impulse by the buffers, and nothing done yet. The springs of these two ends are left out of it, so
+nothing is felt twice. Slower than 0.5 m/s the ends only touch, and the springs do hold.
+
+```rust
+for strike in &report.strikes { /* tell the host; once it counts: */ world.take_strike(strike, strike.impulse); }
+// the verdict: what is left for this machine, also if it noticed nothing
+let strike = world.strike_between((vehicle, end), (other, other_end), closing)?; // the host decides with the same one
+world.take_strike(&strike, left); // the whole train is pushed, and the end damaged once
 ```
 
 `network::check_command` bounds the texts, lists and numbers of a command from the network; `network::check(&snapshot,
@@ -157,4 +173,4 @@ The cars go farther than their speed in sharp curves of the roads, whose length 
   for `rsz-ai`, with the speed limits and the obstacles he sees.
 - The text of the destination isn't among the numbers of the network: whoever sends the state sends the arguments of
   `set_destination` with it.
-- A replica has no forces of its own: what another vehicle here does to it (a hit, a push) has to go to the machine which moves it.
+- A replica has no forces of its own: a hit goes to its machine as a `Strike`, but a gentle push doesn't move it. It is a wall then.

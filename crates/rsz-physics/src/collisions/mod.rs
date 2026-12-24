@@ -6,6 +6,7 @@
 //! - [`hit`]: the hit of two vehicles as the original has it, and its damage,
 //! - [`crush_hit`]: the hit past the buffers with `physics.collisions new`,
 //! - [`crush`]: how the ends of a vehicle crush,
+//! - [`struck`]: the same at one end only, hit by a vehicle another machine moves,
 //! - [`pushed`]: a vehicle pushed off the track by the force at its ends,
 //! - [`derail`]: the ways a vehicle leaves the rails,
 //! - [`bufferstops`]: the buffer stops. The stop itself is lent to the vehicle for the frame:
@@ -26,6 +27,7 @@ pub mod hit;
 pub mod pushed;
 pub mod repair;
 pub mod state;
+pub mod struck;
 
 use rsz_core::End;
 
@@ -42,6 +44,7 @@ pub use derail::{
 };
 pub use hit::collision_detect;
 pub use pushed::check_pushed_off;
+pub use struck::{Blow, struck};
 
 /// A vehicle on its rails.
 pub(crate) fn initial() -> DerailmentState {

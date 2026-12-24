@@ -64,7 +64,7 @@ pub use stored::{StoredScenery, StoredShapes};
 /// The first bytes of a cache.
 const MAGIC: [u8; 4] = *b"RSZC";
 /// To be raised with every change of what is in the file, and of what the reader makes of a text.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// The magic, the version, and where the directory is: its place, its size, its size unpacked, its hash.
 const HEADER: usize = 40;
 /// What the names of the files end with.

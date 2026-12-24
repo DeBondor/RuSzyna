@@ -8,10 +8,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rsz_ai::{Driver, Telling, Told};
-use rsz_core::{End, MemCellId, PlayerId, TrackId, VehicleId};
+use rsz_core::glam::DVec3;
+use rsz_core::{End, MemCellId, PlayerId, TrackId, VehicleId, math};
 use rsz_dynamics::derailment::Notice;
 use rsz_events::{Events, Passage};
-use rsz_physics::VehicleState;
+use rsz_physics::{VehicleCommand, VehicleState};
 use rsz_record::blackbox::{
     BlackBox, Coupled, CouplingFlags, DerailCause, Due, HornPoint, Limits, LocalTime, Map, MapSignal,
     MapTrack, OffTrack, Passed, PassingFlags, Player as Watched, Recorder, SeenAspect, SeenVehicle, Start,
@@ -23,6 +24,7 @@ use rsz_record::tape::Tapes;
 use rsz_scenery::timetable::{STOP_POINT, station_ascii};
 use rsz_scenery::{TrackKind, Way};
 use rsz_track::Network;
+use rsz_vehicle::odometer::{self, Day as OdometerDay, Store as OdometerStore};
 use rsz_vehicle::world::WorldVehicle;
 
 use crate::happening::Happening;
@@ -51,6 +53,8 @@ struct Recording {
     signals: Vec<MemCellId>,
     switches: Vec<TrackId>,
     view: Option<View>,
+    odometers: OdometerStore,
+    day: OdometerDay,
 }
 
 /// What stays of a drive.
@@ -71,6 +75,8 @@ pub struct Begin {
     pub local: LocalTime,
     /// The version of the game.
     pub version: String,
+    /// Saved vehicle odometers from previous sessions to restore onto vehicles, if any.
+    pub odometers: Option<OdometerStore>,
 }
 
 /// How a recording ended.
@@ -84,6 +90,8 @@ pub struct Ended {
     pub path: Option<PathBuf>,
     /// How the writing went.
     pub state: Option<State>,
+    /// Updated vehicle odometers from this drive, ready to be saved to the player's folder.
+    pub odometers: OdometerStore,
 }
 
 impl Recording {
@@ -139,6 +147,7 @@ impl Records {
     /// Ends the recording.
     pub fn end(&mut self) -> Option<Ended> {
         let recording = self.recording.take()?;
+        let odometers = recording.odometers;
         let (recorder, path, state) = match recording.medium {
             Medium::File(file) => {
                 let path = file.path().to_owned();
@@ -153,7 +162,24 @@ impl Records {
             log,
             path,
             state,
+            odometers,
         })
+    }
+
+    /// Snapshots every kept vehicle's current odometer into the active recording's store.
+    pub(crate) fn collect_odometers(&mut self, rail: &Railway) {
+        let Some(recording) = &mut self.recording else {
+            return;
+        };
+        for vehicle in rail.vehicles.vehicles() {
+            let Some(body) = rail.vehicles.fleet().vehicle(vehicle.id()) else {
+                continue;
+            };
+            let odo = &body.state.cab.odometer;
+            if odometer::is_kept(body.definition().has_cab(), odo) {
+                recording.odometers.record(vehicle.name(), odo, recording.day);
+            }
+        }
     }
 
     /// What a player did with a key.
@@ -194,7 +220,7 @@ impl Records {
                         notice,
                         overturned,
                         own.state.frame.position,
-                        own.state.frame.heading() as f32,
+                        heading_of(own.state.frame.front),
                         (state.body.velocity * 3.6) as f32,
                     );
                 }
@@ -229,6 +255,7 @@ impl Records {
                     recording.recorder().look(now);
                 },
             );
+            self.collect_odometers(rail);
         }
     }
 
@@ -325,8 +352,49 @@ impl Records {
 
 impl crate::Simulation {
     /// Begins to record the drive of a player. A recording which runs is ended first.
+    ///
+    /// If [`Begin::odometers`] is provided, every placed vehicle's odometer is seeded from it (or legacy Python-screen files)
+    /// while preserving any distance already driven in this simulation.
     pub fn begin_recording(&mut self, begin: &Begin) -> io::Result<()> {
-        self.records.end();
+        let _ = self.end_recording();
+        let day = OdometerDay::of(
+            i32::from(begin.local.year),
+            u32::from(begin.local.month),
+            u32::from(begin.local.day),
+        )
+        .unwrap_or_else(|| OdometerDay::of_unix_time(0));
+        let odometers = if let Some(store) = &begin.odometers {
+            let updates: Vec<_> = self
+                .rail
+                .vehicles
+                .vehicles()
+                .filter_map(|vehicle| {
+                    let body = self.rail.vehicles.fleet().vehicle(vehicle.id())?;
+                    let folder = self
+                        .content
+                        .depot
+                        .of_stock(&vehicle.stock)
+                        .map(|kind| kind.key.folder.clone());
+                    let legacy = legacy_odometer(&self.content.files, folder.as_deref(), vehicle.name());
+                    let mut odo = odometer::starting_state(store, vehicle.name(), legacy);
+                    let current = &body.state.cab.odometer;
+                    if current.moved() {
+                        odo.run((current.km - current.start) * 1000.0);
+                    }
+                    odo.shown = current.shown;
+                    Some((vehicle.id(), odo))
+                })
+                .collect();
+            for (id, odo) in updates {
+                let _ = self
+                    .rail
+                    .vehicles
+                    .command(id, VehicleCommand::SetOdometer(Box::new(odo)));
+            }
+            store.clone()
+        } else {
+            OdometerStore::default()
+        };
         let (map, signals, switches) = map_of(&self.rail.network, &self.events);
         let vehicle = self.desks.of_player(begin.player);
         let name = vehicle.and_then(|id| self.rail.vehicles.vehicle(id));
@@ -363,9 +431,47 @@ impl crate::Simulation {
             signals,
             switches,
             view: None,
+            odometers,
+            day,
         });
         Ok(())
     }
+
+    /// Collects final odometer readings from all vehicles and ends the active recording.
+    pub fn end_recording(&mut self) -> Option<Ended> {
+        self.records.collect_odometers(&self.rail);
+        self.records.end()
+    }
+}
+
+/// Checks for legacy Python-screen odometer files (unit file in vehicle folder, else shared file in `scripts/`).
+fn legacy_odometer(files: &rsz_vfs::Vfs, vehicle_folder: Option<&str>, vehicle: &str) -> Option<f64> {
+    let legacy = odometer::legacy_files(vehicle);
+    if let (Some(folder), Some(rel)) = (vehicle_folder, legacy.in_vehicle_folder) {
+        let path = format!("{folder}{rel}");
+        if let Ok(bytes) = files.read(&path)
+            && let Some(km) = odometer::read_legacy(&String::from_utf8_lossy(&bytes))
+        {
+            return Some(km);
+        }
+    }
+    let scripts_path = legacy.in_scripts.map(|rel| format!("scripts/{rel}"))?;
+    let bytes = files.read(&scripts_path).ok()?;
+    odometer::read_legacy(&String::from_utf8_lossy(&bytes))
+}
+
+/// The heading as the format has it: from +z towards +x \[rad\]. That of the tracks, `Frame::heading`, goes the other way round.
+fn heading_of(front: DVec3) -> f32 {
+    math::atan2(front.x, front.z) as f32
+}
+
+/// How far a vehicle off the track is from its axis \[m\], left of it above 0 (`off_track_offset`). The axles stay on the track beside
+/// it, and tell where that goes.
+pub(crate) fn off_axis(vehicle: &WorldVehicle) -> f64 {
+    let [front, rear] = vehicle.axles().each_ref().map(|axle| axle.placement().position);
+    let along = DVec3::new(front.x - rear.x, 0.0, front.z - rear.z).normalize_or(DVec3::Z);
+    let off = vehicle.state.frame.position - 0.5 * (front + rear);
+    off.dot(DVec3::new(along.z, 0.0, -along.x))
 }
 
 fn seen(rail: &Railway, id: VehicleId) -> Option<(&WorldVehicle, &VehicleState)> {
@@ -569,7 +675,7 @@ fn look(
                 width: body.width as f32,
                 category: vehicle.stock.definition.category_flag() as u8,
                 position: vehicle.state.frame.position,
-                heading: vehicle.state.frame.heading() as f32,
+                heading: heading_of(vehicle.state.frame.front),
                 speed_kmh: (state.body.velocity * 3.6) as f32,
                 driver: driver_of(rail, id),
                 couplers: End::BOTH.map(coupled),
@@ -582,7 +688,7 @@ fn look(
                         .derailment
                         .as_ref()
                         .map_or(DerailCause::FlangeClimbed, |notice| cause_of(notice, lying)),
-                    offset: state.body.offset_across as f32,
+                    offset: off_axis(vehicle) as f32,
                     roll: state.off_track.roll() as f32,
                     travelled: state.off_track.travelled as f32,
                     lying,
@@ -634,4 +740,17 @@ fn look(
         switches: &switches,
         signals: &signals,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn headings_go_from_north_to_east_as_the_format_says() {
+        let quarter = std::f32::consts::FRAC_PI_2;
+        assert_eq!(heading_of(DVec3::Z), 0.0);
+        assert!((heading_of(DVec3::X) - quarter).abs() < 1e-6);
+        assert!((heading_of(-DVec3::X) + quarter).abs() < 1e-6);
+    }
 }

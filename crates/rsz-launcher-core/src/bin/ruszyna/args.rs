@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 use rsz_launcher_core::date::Date;
-use rsz_launcher_core::play::{ClockTime, Reach, Weather};
+use rsz_launcher_core::play::{ClockTime, Reach, Role, Weather};
 use rsz_launcher_core::run::SafeMode;
 use serde::de::DeserializeOwned;
 
@@ -111,9 +111,35 @@ pub enum Command {
     Addon(AddonCommand),
     /// Start RuSzyna
     Play(Play),
+    /// Go on with a saved drive, by its id from "saves"
+    Continue {
+        id: String,
+        /// Let others in. The password is taken from RUSZYNA_PASSWORD
+        #[arg(long)]
+        host: bool,
+        /// Only write the command line
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// The saved drives; without a command all of them
+    Saves {
+        #[command(subcommand)]
+        command: Option<SavesCommand>,
+    },
+    /// Gamepads, desks and other devices; without a command what they do
+    Devices {
+        #[command(subcommand)]
+        command: Option<DevicesCommand>,
+        /// On foot and not at the controls
+        #[arg(long, global = true)]
+        walking: bool,
+    },
     /// Go to the session of somebody else, by its code or its ruszyna:// link. The password is taken from RUSZYNA_PASSWORD
     Join {
         invitation: String,
+        /// What to be there: driver, dispatcher, conductor, shunter or passenger. The host decides
+        #[arg(long, value_enum)]
+        role: Option<Role>,
         /// Only compare what the session needs with what is here
         #[arg(long)]
         look: bool,
@@ -165,6 +191,11 @@ pub enum Command {
         /// Write it into this file
         file: Option<PathBuf>,
     },
+    /// RuSzyna itself on this computer; without a command how it is here
+    Program {
+        #[command(subcommand)]
+        command: Option<ProgramCommand>,
+    },
     /// Show the log of the last run
     Log {
         /// Of the original
@@ -178,6 +209,66 @@ pub enum Command {
     },
     /// Read requests as lines of JSON and write the answers so
     Serve,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProgramCommand {
+    /// Install RuSzyna for this player: a folder, shortcuts and ruszyna:// links. Needs no rights of an administrator
+    Install {
+        /// The zip or its unpacked folder; without it the one this program is in
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// Another folder than the usual one
+        #[arg(long)]
+        to: Option<PathBuf>,
+        /// Put a shortcut on the desktop, too
+        #[arg(long)]
+        desktop: bool,
+    },
+    /// Say what a package would bring
+    Inspect { file: PathBuf },
+    /// Put the version of a package in the place of this one
+    Update { file: PathBuf },
+    /// Go back to the version before the last update
+    RollBack,
+    /// Remove RuSzyna from this computer
+    Remove {
+        /// Also all files of the player: settings, saved drives, the log, trains and add-ons
+        #[arg(long)]
+        player_files: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SavesCommand {
+    /// Give a saved drive another name
+    Rename { id: String, name: String },
+    /// Delete a saved drive
+    Remove { id: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DevicesCommand {
+    /// Wait for a button or an axis and say which it is
+    Press,
+    /// Give a button something to do, by the names "devices" shows; without an action nothing
+    Button {
+        button: String,
+        action: Option<String>,
+        /// Only for this device
+        #[arg(long)]
+        device: Option<String>,
+    },
+    /// Forget the settings of a device, or without one those for all others
+    Reset { device: Option<String> },
+    /// Open a desk on a serial port in the game, or with --off no more
+    Desk {
+        port: Option<String>,
+        #[arg(long)]
+        baud: Option<u32>,
+        #[arg(long)]
+        off: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -323,6 +414,12 @@ pub struct Play {
     /// Ask before letting somebody in
     #[arg(long, requires = "host")]
     pub ask: bool,
+    /// What to be among the others
+    #[arg(long, value_enum, requires = "host")]
+    pub role: Option<Role>,
+    /// Only say what would stand in the way
+    #[arg(long, conflicts_with = "dry_run")]
+    pub check: bool,
     /// Only write the command line
     #[arg(long)]
     pub dry_run: bool,

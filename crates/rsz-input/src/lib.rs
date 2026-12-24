@@ -55,8 +55,10 @@ mod motion_link;
 mod mouse;
 mod movement;
 mod opentrack;
+#[cfg(feature = "devices")]
 mod pads;
 mod scroll;
+#[cfg(feature = "devices")]
 mod serial;
 mod text;
 mod warning;
@@ -97,7 +99,9 @@ pub use motion::{
 pub use motion_link::{MotionError, MotionLink, MotionPlatform, MotionStatus};
 pub use mouse::{MouseButton, PickRequest};
 pub use opentrack::{OPENTRACK_PORT, OpenTrack, decode_opentrack};
+#[cfg(feature = "devices")]
 pub use pads::{GilrsPads, PadError};
+#[cfg(feature = "devices")]
 pub use serial::{BAUD_RATES, SerialPorts};
 pub use text::{Language, Text};
 pub use warning::Warning;

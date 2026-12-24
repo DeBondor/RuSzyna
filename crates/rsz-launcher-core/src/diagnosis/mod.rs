@@ -145,6 +145,10 @@ pub fn diagnose(subject: &Subject<'_>) -> Result<Diagnosis> {
     if subject.program.is_none() {
         found.add(Level::Fault, say!("play.no_program"), None);
     }
+    let (list, broken) = crate::system::drivers::DriverList::newest(&subject.folders.settings);
+    for notice in broken.into_iter().chain(list.notices(subject.hardware)) {
+        found.notice(notice, None);
+    }
     for notice in subject.hardware.notices(subject.today) {
         found.notice(notice, None);
     }
@@ -240,12 +244,16 @@ fn look_at_game(game: &Path, subject: &Subject<'_>, found: &mut Findings) -> Res
 }
 
 fn look_at_room(folders: &Folders, found: &mut Findings) {
-    let Some(free) = free_space(folders.data.root()) else {
-        return;
-    };
-    if let Some((level, message)) = room(free, &folders.data.root().display().to_string()) {
-        found.add(level, message, Some(Repair::ClearCache));
+    if let Some(notice) = room_notice(folders) {
+        found.notice(notice, Some(Repair::ClearCache));
     }
+}
+
+/// A word on the disk the files of the player are on, if there is little room.
+pub(crate) fn room_notice(folders: &Folders) -> Option<Notice> {
+    let free = free_space(folders.data.root())?;
+    let (level, message) = room(free, &folders.data.root().display().to_string())?;
+    Some(Notice { level, message })
 }
 
 fn room(free: u64, path: &str) -> Option<(Level, Message)> {

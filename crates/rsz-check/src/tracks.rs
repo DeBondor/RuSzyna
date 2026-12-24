@@ -6,14 +6,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rsz_core::glam::DVec3;
-use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
+use rsz_core::glam::{DVec2, DVec3};
+use rsz_core::{EventId, InstanceId, MemCellId, TrackId, math};
 use rsz_scenery::{Entry, Includes, Item, Name, TrackKind, Way};
 use rsz_text::{Diagnostics, Location};
 use rsz_track::check::{CheckedTrack, Criteria, Finding, Reference};
-use rsz_track::{Names, Network, Settings};
+use rsz_track::{Names, Network, Segment, Settings};
 
 use crate::fault::{By, Fault, Kind};
+use crate::track_foul::check_foul_vehicles;
 use crate::work::Work;
 
 /// The name of a track without one, as it is written in a scenery.
@@ -22,6 +23,21 @@ const NAMELESS: &str = "none";
 /// Two ends which join nothing and are nearer to each other than this were meant to be joined, metres. Tracks beside each
 /// other are farther apart, even on a narrow gauge.
 const NEAR: f64 = 0.5;
+/// A horizontal angle change at a joined rail end above this is a kink, degrees. Our own number, as the original has no such check:
+/// a bogie with 3 m between its axles goes over it as over a curve of 57 m, tighter than any track vehicles are built for.
+const MOST_KINK_DEG: f64 = 3.0;
+/// Two tracks which turn back on each other by more than this lie over each other: mostly the same one written twice, degrees.
+const FOLDED_DEG: f64 = 170.0;
+/// A vertical gradient change at a joined rail end above this is a grade jump, permille (‰). Our own number.
+const MOST_GRADE_JUMP: f64 = 15.0;
+/// A cant change within a single track steeper than this (with more than [`MOST_CANT_RAMP_DELTA`] mm total) is too steep, mm/m.
+/// Our own number, about the twist of a track at which trains are stopped.
+const MOST_CANT_RAMP_RATE: f64 = 7.0;
+/// An abrupt design cant step at a joined rail end above this is cant without a ramp, millimetres: under a bogie with 3 m between its
+/// axles the track is twisted as by the steepest ramp allowed.
+const MOST_CANT_JUMP: f64 = 3.0 * MOST_CANT_RAMP_RATE;
+/// Minimum cant change over a single track to trigger the steep-ramp check, millimetres.
+const MOST_CANT_RAMP_DELTA: f64 = 15.0;
 
 /// The rail tracks of a scenery, as they are read.
 #[derive(Default)]
@@ -29,6 +45,8 @@ pub(crate) struct Tracks {
     entries: Vec<Entry>,
     /// A turntable is joined to its tracks only if there is a model of its name.
     models: HashSet<Name>,
+    /// Trainsets and loose vehicles placed in the scenery, for the fouling-point check.
+    trains: Vec<Entry>,
 }
 
 impl Tracks {
@@ -36,6 +54,7 @@ impl Tracks {
         match &entry.item {
             Item::Track(track) if track.way == Way::Rail => self.entries.push(entry.clone()),
             Item::Model(model) => self.models.extend(model.node.name.clone()),
+            Item::Trainset(_) | Item::Vehicle(_) => self.trains.push(entry.clone()),
             _ => {}
         }
     }
@@ -251,12 +270,160 @@ fn gaps(ends: &[FreeEnd]) -> Vec<(&FreeEnd, &FreeEnd, DVec3)> {
     pairs.collect()
 }
 
+/// Direction pointing into `segment` from `end` (0 = start, 1 = end).
+fn end_tangent(segment: &Segment, end: usize) -> Option<DVec3> {
+    let dir = segment.end_direction(end);
+    let dir = if dir.x * dir.x + dir.z * dir.z > 1e-8 {
+        dir
+    } else {
+        let step = 0.5_f64.min(0.25 * segment.length());
+        if end == 0 {
+            segment.point_at(step) - segment.end(0)
+        } else {
+            segment.point_at(segment.length() - step) - segment.end(1)
+        }
+    };
+    (dir.x * dir.x + dir.z * dir.z > 1e-8).then_some(dir)
+}
+
+/// Design cant at an end of a track \[mm\], signed along the track's own 0 -> 1 direction.
+fn design_cant_mm(segment: &Segment, end: usize, gauge: f64) -> f64 {
+    let spacing = 1000.0 * rsz_dynamics::derailment::contact_spacing(gauge);
+    spacing * math::sin(f64::from(segment.design_roll(end)))
+}
+
+/// Checks every joined pair of rail tracks for kinks, gradient jumps, and cant jumps without a ramp,
+/// and each track for overly steep cant ramps.
+fn check_joints(network: &Network, tell: &dyn Fn(usize, Fault)) {
+    let track_name = |index: usize| {
+        network
+            .tracks()
+            .get(index)
+            .and_then(|track| track.name.as_deref())
+            .unwrap_or(NAMELESS)
+            .to_owned()
+    };
+    for (a_idx, track_a) in network.tracks().iter().enumerate() {
+        let a_id = TrackId::from(a_idx);
+        if !is_way(network, a_id) || matches!(track_a.kind, TrackKind::Cross | TrackKind::Table) {
+            continue;
+        }
+        let gauge_a = f64::from(track_a.width);
+        // Check steep cant ramp within a single plain track
+        if track_a.kind == TrackKind::Plain {
+            let seg = track_a.path(0);
+            let length = seg.length();
+            if length >= 1.0 {
+                let c0 = design_cant_mm(seg, 0, gauge_a);
+                let c1 = design_cant_mm(seg, 1, gauge_a);
+                let delta = (c1 - c0).abs();
+                let rate = delta / length;
+                if delta > MOST_CANT_RAMP_DELTA && rate > MOST_CANT_RAMP_RATE {
+                    let detail = format!("cant changes by {delta:.0} mm over {length:.0} m ({rate:.1} mm/m)");
+                    tell(
+                        a_idx,
+                        Fault::new(Kind::CantJump, Location::new("", 0), track_name(a_idx)).detail(detail),
+                    );
+                }
+            }
+        }
+        let links_a = &network.state(a_id).links;
+        for (a_path, (seg_a, path_links)) in track_a.paths.iter().zip(links_a).enumerate() {
+            for (a_end, link) in path_links.iter().enumerate() {
+                let Some(link) = link else { continue };
+                let b_idx = link.track.index();
+                let b_path = usize::from(link.path);
+                let b_end = usize::from(link.end);
+                // Visit each unordered pair of joined ends once.
+                if (a_idx, a_path, a_end) >= (b_idx, b_path, b_end) {
+                    continue;
+                }
+                if !is_way(network, link.track) {
+                    continue;
+                }
+                let Some(track_b) = network.track(link.track) else {
+                    continue;
+                };
+                if matches!(track_b.kind, TrackKind::Cross | TrackKind::Table) {
+                    continue;
+                }
+                let Some(seg_b) = track_b.paths.get(b_path) else {
+                    continue;
+                };
+                let place = seg_a.end(a_end);
+                if !place.is_finite() {
+                    continue;
+                }
+                let name_a = track_name(a_idx);
+                let name_b = track_name(b_idx);
+                let at_place = format!("x {:.2}, z {:.2}", place.x, place.z);
+                if let (Some(tan_a), Some(tan_b)) = (end_tangent(seg_a, a_end), end_tangent(seg_b, b_end)) {
+                    // Direction leaving A across the joint and entering B across the joint.
+                    let out_a = -tan_a;
+                    let in_b = tan_b;
+                    let ha = DVec2::new(out_a.x, out_a.z).normalize();
+                    let hb = DVec2::new(in_b.x, in_b.z).normalize();
+                    let angle = ha.dot(hb).clamp(-1.0, 1.0).acos().to_degrees();
+                    // Diverging switch points intentionally branch off the incoming track at the blade angle.
+                    let is_switch_branch = (track_a.kind == TrackKind::Switch && a_path == 1 && a_end == 0)
+                        || (track_b.kind == TrackKind::Switch && b_path == 1 && b_end == 0);
+                    if !is_switch_branch && angle > MOST_KINK_DEG {
+                        let detail = if angle > FOLDED_DEG {
+                            format!(
+                                "goes back the way of the track \"{name_b}\", as if laid over it; at {at_place}"
+                            )
+                        } else {
+                            format!("{angle:.1}° to the track \"{name_b}\"; at {at_place}")
+                        };
+                        tell(
+                            a_idx,
+                            Fault::new(Kind::TrackKink, Location::new("", 0), name_a.clone()).detail(detail),
+                        );
+                    }
+                    let grade_a = 1000.0 * out_a.y / out_a.x.hypot(out_a.z);
+                    let grade_b = 1000.0 * in_b.y / in_b.x.hypot(in_b.z);
+                    let grade_jump = (grade_b - grade_a).abs();
+                    if grade_jump > MOST_GRADE_JUMP {
+                        let detail = format!(
+                            "{grade_jump:.0}‰ ({grade_a:+.0}‰ to {grade_b:+.0}‰) at the track \"{name_b}\"; at {at_place}"
+                        );
+                        tell(
+                            a_idx,
+                            Fault::new(Kind::GradeJump, Location::new("", 0), name_a.clone()).detail(detail),
+                        );
+                    }
+                }
+                // Design cant jump across the joint (using un-averaged design_roll).
+                let gauge_b = f64::from(track_b.width);
+                let sign_a = if a_end == 1 { 1.0 } else { -1.0 };
+                let sign_b = if b_end == 0 { 1.0 } else { -1.0 };
+                let cant_a = sign_a * design_cant_mm(seg_a, a_end, gauge_a);
+                let cant_b = sign_b * design_cant_mm(seg_b, b_end, gauge_b);
+                let cant_jump = (cant_b - cant_a).abs();
+                if cant_jump > MOST_CANT_JUMP {
+                    let detail = format!(
+                        "{cant_a:.0} to {cant_b:.0} mm ({cant_jump:.0} mm) at the track \"{name_b}\"; at {at_place}"
+                    );
+                    tell(
+                        a_idx,
+                        Fault::new(Kind::CantJump, Location::new("", 0), name_a).detail(detail),
+                    );
+                }
+            }
+        }
+    }
+}
+
 impl Work<'_> {
     /// Checks the tracks of a scenery. Gives how many there are.
     pub fn check_tracks(&self, tracks: Tracks, user: &str) -> usize {
-        let Tracks { entries, models } = tracks;
+        let Tracks {
+            entries,
+            models,
+            trains,
+        } = tracks;
         let diagnostics = Diagnostics::default();
-        let network = Network::new(&entries, &AllThere(&models), Settings::default(), &diagnostics);
+        let mut network = Network::new(&entries, &AllThere(&models), Settings::default(), &diagnostics);
         let ways: HashMap<(&str, u32), &Includes> = entries
             .iter()
             .rev()
@@ -289,6 +456,7 @@ impl Work<'_> {
                 }
             }
         }
+        check_joints(&network, &tell);
         let ends = free_ends(&network);
         let name = |end: &FreeEnd| {
             let track = network.tracks().get(end.track);
@@ -311,6 +479,7 @@ impl Work<'_> {
             let fault = Fault::new(Kind::BrokenJoint, Location::new("", 0), name(own));
             tell(own.track, fault.detail(detail));
         }
+        check_foul_vehicles(self, &mut network, &trains, user);
         count
     }
 }
@@ -494,5 +663,123 @@ mod tests {
         let faults = told(&track("t1", 100.0, 0.0, [[5.0, 5.0], [5.0, 5.0]], None));
         assert_eq!(faults[0].kind, Kind::Text);
         assert!(faults[0].target.contains("it has no length"), "{faults:#?}");
+    }
+
+    #[test]
+    fn kinks_grade_jumps_and_cant_jumps_are_found_and_translated() {
+        // Horizontal kink: 0 -> (0,0,100) then (0,0,100) -> (20,0,200) (~11.3 deg kink)
+        let kinked = [
+            track("t1", 100.0, 0.0, [[0.0, 0.0], [0.0, 100.0]], None),
+            track("t2", 100.0, 0.0, [[0.0, 100.0], [20.0, 200.0]], None),
+        ];
+        let faults = told(&kinked.concat());
+        let [kink] = &faults[..] else {
+            panic!("{faults:#?}")
+        };
+        assert_eq!((kink.kind, &*kink.target), (Kind::TrackKink, "t1"));
+        assert!(
+            kink.detail.contains("11.3° to the track \"t2\""),
+            "{}",
+            kink.detail
+        );
+        assert_ne!(
+            crate::texts::detail_of(kink, rsz_addon::Language::Polish),
+            kink.detail
+        );
+
+        // the same track written twice: both leave their joint the same way
+        let twice = [
+            track("t1", 100.0, 0.0, [[0.0, 0.0], [0.0, 100.0]], None),
+            track("t2", 100.0, 0.0, [[0.0, 0.0], [0.0, 100.0]], None),
+        ];
+        let faults = told(&twice.concat());
+        let folded = faults.first().unwrap_or_else(|| panic!("nothing was found"));
+        assert_eq!(folded.kind, Kind::TrackKink);
+        assert!(folded.detail.contains("laid over it"), "{}", folded.detail);
+        assert_ne!(
+            crate::texts::detail_of(folded, rsz_addon::Language::Polish),
+            folded.detail
+        );
+
+        // Grade jump: flat (0‰) into +30‰ climb
+        let grade = "node -1 0 g1 track normal 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0 0 0  0 0 0  0 0 0  0 0 100 0  0 velocity 100 endtrack\n\
+             node -1 0 g2 track normal 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0 100 0  0 0 0  0 0 0  0 3 200 0  0 velocity 100 endtrack\n";
+        let faults = told(grade);
+        let [jump] = &faults[..] else {
+            panic!("{faults:#?}")
+        };
+        assert_eq!((jump.kind, &*jump.target), (Kind::GradeJump, "g1"));
+        assert!(jump.detail.contains("30‰"), "{}", jump.detail);
+        assert_ne!(
+            crate::texts::detail_of(jump, rsz_addon::Language::Polish),
+            jump.detail
+        );
+
+        // Cant jump at joint: 0 mm meeting ~38 mm (1.5 deg) without a ramp (keeps centerline within 2 cm join tolerance)
+        let pull = 300.0 * 0.552_285;
+        let cant = format!(
+            "node -1 0 s1 track normal 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0 -100 0  0 0 0  0 0 0  0 0 0 0  0 velocity 80 endtrack\n\
+             node -1 0 c1 track normal 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0 0 1.5  0 0 {pull}  {} 0 0  300 0 300 1.5  0 velocity 80 endtrack\n",
+            -pull
+        );
+        let faults = told(&cant);
+        let cant_jump = faults
+            .iter()
+            .find(|fault| fault.kind == Kind::CantJump)
+            .unwrap_or_else(|| panic!("{faults:#?}"));
+        assert_eq!(&*cant_jump.target, "s1");
+        assert!(cant_jump.detail.contains("39 mm"), "{}", cant_jump.detail);
+        assert_ne!(
+            crate::texts::detail_of(cant_jump, rsz_addon::Language::Polish),
+            cant_jump.detail
+        );
+
+        // Steep cant ramp on a single track: 0 -> 3 deg (79 mm) over 10 m = 7.9 mm/m (> 7 mm/m)
+        let ramp = "node -1 0 r1 track normal 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0 0 0  0 0 3  0 0 -3  0.2 0 10 3  0 velocity 40 endtrack\n";
+        let faults = told(ramp);
+        let steep_ramp = faults
+            .iter()
+            .find(|fault| fault.kind == Kind::CantJump)
+            .unwrap_or_else(|| panic!("{faults:#?}"));
+        assert_eq!(&*steep_ramp.target, "r1");
+        assert!(steep_ramp.detail.contains("mm/m"), "{}", steep_ramp.detail);
+        assert_ne!(
+            crate::texts::detail_of(steep_ramp, rsz_addon::Language::Polish),
+            steep_ramp.detail
+        );
+    }
+
+    #[test]
+    fn a_vehicle_foul_of_a_switch_at_the_start_is_found() {
+        let scenery = "\
+node -1 0 sw track switch 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+ 0 0 0 0  0 0 10  0 0 -10  0 0 30 0  0 \
+ 0 0 0 0  0 0 10  -1 0 -10  2 0 30 0  0 endtrack
+node -1 0 main track normal 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+ 0 0 30 0  0 0 0  0 0 0  0 0 130 0  0 endtrack
+node -1 0 branch track normal 100 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+ 2 0 30 0  0 0 0  0 0 0  12 0 130 0  0 endtrack
+trainset none branch 14 0
+node -1 0 wagon1 dynamic car skin w1 0 nobody 0 0 enddynamic
+endtrainset
+";
+        let fiz = "Param. Category=train\nDimensions: L=16 W=3 H=4\nWheels: Ad=0 Bd=10\n";
+        let game = Game::new(&[("scenery/a.scn", scenery), ("dynamic/car/w1.fiz", fiz)]);
+        let faults = faults_in(&game, &[Stage::Tracks]);
+        let foul = faults
+            .iter()
+            .find(|fault| fault.kind == Kind::VehicleFoul)
+            .unwrap_or_else(|| panic!("{faults:#?}"));
+        assert_eq!(&*foul.target, "wagon1");
+        assert!(foul.detail.contains("switch \"sw\""), "{}", foul.detail);
+        assert_ne!(
+            crate::texts::detail_of(foul, rsz_addon::Language::Polish),
+            foul.detail
+        );
     }
 }

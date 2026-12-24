@@ -30,13 +30,14 @@ use rsz_launcher_core::text::Message;
 use rsz_model::Conditions;
 use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Name, Traction};
+use rsz_sim::load::start::{Asked, Settings};
 use rsz_text::{Diagnostics, Severity};
 use rsz_track::Network;
 use rsz_track::look::{Look, SleeperKind, Sleepers};
 use rsz_track::mesh::{RailProfile, TextureInfo};
 use rsz_track::road::{RoadPlan, Roads};
 use rsz_vfs::{UserDir, Vfs};
-use rsz_weather::{Date, Season, Setup, Stations};
+use rsz_weather::{Date, Season, Setup};
 
 use crate::content::ground::GroundStore;
 use crate::content::materials::{MaterialSpec, Materials};
@@ -50,8 +51,6 @@ pub use watch::{Progress, Stage, Watch};
 
 /// The most faults of each kind written to the log.
 const FAULTS_LOGGED: usize = 200;
-/// A summer's day a scenery without a date begins on, as the weather's.
-const USUAL_DAY: (u8, u8) = (6, 21);
 
 /// What to load, and how the player wants it.
 #[derive(Clone, Debug, Default)]
@@ -72,10 +71,31 @@ pub struct Wish {
     pub weather: Option<rsz_weather::Choice>,
     /// Degrees Celsius.
     pub temperature: Option<f32>,
+    /// The day and the seconds since midnight on the clock of the player, for a scenery which plays today or now.
+    pub now: Option<(Date, f64)>,
+    /// A folder of the player for what the scripts of sceneries keep.
+    pub script_data: Option<PathBuf>,
     /// The number all chance follows from.
     pub seed: u64,
     /// Bytes of the ground kept in memory, if not the usual.
     pub ground_in_memory: Option<usize>,
+}
+
+impl Wish {
+    /// The same for the simulation.
+    pub fn of_simulation(&self) -> rsz_sim::load::Wish {
+        rsz_sim::load::Wish {
+            scenery: self.scenery.clone(),
+            seed: self.seed,
+            time: self.time,
+            date: self.date,
+            weather: self.weather.clone(),
+            temperature: self.temperature,
+            now: self.now,
+            script_data: self.script_data.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 /// A vehicle of the scenery, before it is put on its track.
@@ -160,6 +180,8 @@ pub struct Content {
     pub diagnostics: Arc<Diagnostics>,
     /// How it went.
     pub report: Report,
+    /// What the simulation is asked for, for who makes it anew.
+    pub simulated_wish: rsz_sim::load::Wish,
     /// The scenery as the simulation has it, for the first who asks.
     simulation: Mutex<Option<Simulated>>,
 }
@@ -288,6 +310,7 @@ impl Content {
             seed: wish.seed,
             diagnostics,
             report: Report::default(),
+            simulated_wish: wish.of_simulation(),
             simulation: Mutex::new(simulation),
             files,
         };
@@ -397,11 +420,7 @@ impl Simulated {
     ) -> Self {
         let watch = Arc::new(rsz_sim::load::Watch::new());
         let (files, own) = (files.clone(), Arc::clone(&watch));
-        let wish = rsz_sim::load::Wish {
-            scenery: wish.scenery.clone(),
-            seed: wish.seed,
-            ..Default::default()
-        };
+        let wish = wish.of_simulation();
         let read = rsz_sim::load::Read {
             header,
             entries: Arc::clone(entries),
@@ -475,35 +494,17 @@ fn take_wires(entries: &[Entry]) -> Vec<Traction> {
     spans.collect()
 }
 
+/// The day, the hour and the weather, worked out as the simulation does.
 fn setup(wish: &Wish, header: &Header, entries: &[Entry]) -> Setup {
-    let mut setup = Setup {
+    let asked = Asked {
         seed: wish.seed,
-        place: header.georeference.and_then(Setup::place_of),
-        ..Setup::default()
+        time: wish.time,
+        date: wish.date,
+        weather: wish.weather.as_ref(),
+        temperature: wish.temperature,
+        now: wish.now,
     };
-    setup.date = wish.date.unwrap_or(Date {
-        month: USUAL_DAY.0,
-        day: USUAL_DAY.1,
-        ..setup.date
-    });
-    setup.take_scenery(entries.iter().map(|entry| &entry.item));
-    if let Some((hour, minute)) = wish.time {
-        setup.seconds = f64::from(hour) * 3600.0 + f64::from(minute) * 60.0;
-    }
-    if let Some(choice) = &wish.weather {
-        setup.choice = choice.clone();
-    }
-    // the temperature of a scenery without any is the usual one of its month, not that of the summer it was made for
-    let month = usize::from(setup.date.month.clamp(1, 12)) - 1;
-    let usual = Stations::builtin().at(setup.place).months[month].temperature();
-    setup.temperature = wish.temperature.unwrap_or(usual);
-    // heights of clouds and fog count from the ground at the place the scenery begins at
-    let cameras = entries.iter().find_map(|entry| match &entry.item {
-        Item::Camera(camera) => Some(camera.position.y),
-        _ => None,
-    });
-    setup.ground = cameras.map_or(0.0, |height| height as f32 - 3.0);
-    setup
+    Settings::read(entries).start(&asked, header, entries).weather
 }
 
 /// What the makers of meshes need to know of the picture of a material.

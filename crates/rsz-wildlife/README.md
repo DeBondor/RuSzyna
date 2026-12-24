@@ -9,6 +9,7 @@ no models. It is told of the world as plain values and closures, and gives `Inst
   then, where it has ground to run over: no switch, no platform, no water, wall or cliff. It flees from the horn, the train or, in
   the dark, its lights. The host has a `Keeper` which decides out of a seed; the others have `Herds` which take its `Change`s. Where
   every animal is follows from these few numbers alone, so nothing is sent while they run: about ten changes for a herd.
+  `Keeper::save` and `from_state` keep all of a keeper for a saved game, its next chances among it.
 - **A picture of each computer's own** (`Ambient`): sparrows flushed off the wires by the horn or crossing the line, ravens in the
   sky, butterflies and flies over grass and water, moths about lamps. `Budget::of(level)` has the most there may be of each.
 - **The windscreen** (`glass`). `GlassInsects` counts what each end of a vehicle meets and remembers where the blades of each cab

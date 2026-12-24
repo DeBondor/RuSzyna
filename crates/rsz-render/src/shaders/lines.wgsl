@@ -60,8 +60,7 @@ fn vs_wire(wire: Wire, @builtin(vertex_index) index: u32) -> WireShown {
     }
     let normal = vec2f(-run.y, run.x) / run_length;
     let clip = select(cb, ca, along < 0.5);
-    let height = length(vec3f(frame.steady_clip[0].y, frame.steady_clip[1].y, frame.steady_clip[2].y));
-    let half_pixels = wire.from_thickness.w * 0.5 * height * frame.size.y * 0.5 / clip.w;
+    let half_pixels = wire.from_thickness.w * 0.5 / (frame.lens.y * clip.w);
     // half a pixel more on each side for the soft edge
     let reach = max(half_pixels, 0.5) + 0.75;
     out.clip = vec4f(clip.xy + normal * side * reach / (frame.size.xy * 0.5) * clip.w, clip.zw);
@@ -99,6 +98,7 @@ fn fs_wire(in: WireShown) -> LineDrawn {
     var out: LineDrawn;
     out.colour = vec4f(through_air(in.colour.rgb * light, in.place), alpha);
     out.motion = movement(frame.steady_clip * vec4f(in.place, 1.0), in.last);
-    out.reactive = 0.0;
+    // what lies behind a wire is seen through it, and its movement is not known there
+    out.reactive = alpha;
     return out;
 }

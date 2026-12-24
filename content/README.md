@@ -6,7 +6,7 @@ colours are invented. Nothing in it comes from MaSzyna or from any railway.
 
 | Folder | What it is | Licence |
 | --- | --- | --- |
-| `testowo` | the generated world, laid out like an installation (`scenery`, `models`, `textures`, `dynamic`) | CC0 1.0, see `LICENSE-CC0` |
+| `testowo` | the generated world, laid out like an installation (`scenery`, `models`, `textures`, `dynamic`) | CC0 1.0, see `LICENSE-CC0`; the script `ekran.lua` MPL-2.0 |
 | `generator` | the Rust program which writes it | MPL-2.0, see `../LICENSE` |
 
 ## Using it

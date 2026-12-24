@@ -47,6 +47,36 @@ pub(super) const MESSAGES: &[Said] = &[
         "{gap} cm do toru „{other}”, w tym {height} cm w pionie; miejsce: {place}",
     ),
     said(
+        "detail.kink",
+        "{angle}° to the track \"{other}\"; at {place}",
+        "{angle}° względem toru „{other}”; miejsce: {place}",
+    ),
+    said(
+        "detail.folded",
+        "goes back the way of the track \"{other}\", as if laid over it; at {place}",
+        "biegnie z powrotem śladem toru „{other}”, jakby leżał na nim; miejsce: {place}",
+    ),
+    said(
+        "detail.grade-jump",
+        "{jump}‰ ({from}‰ to {to}‰) at the track \"{other}\"; at {place}",
+        "{jump}‰ (z {from}‰ na {to}‰) przy torze „{other}”; miejsce: {place}",
+    ),
+    said(
+        "detail.cant-jump",
+        "{from} to {to} mm ({jump} mm) at the track \"{other}\"; at {place}",
+        "z {from} na {to} mm ({jump} mm) przy torze „{other}”; miejsce: {place}",
+    ),
+    said(
+        "detail.cant-ramp",
+        "cant changes by {delta} mm over {length} m ({rate} mm/m)",
+        "przechyłka zmienia się o {delta} mm na {length} m ({rate} mm/m)",
+    ),
+    said(
+        "detail.foul",
+        "{depth} m into the other way of switch \"{switch}\"",
+        "{depth} m w skrajni drugiego kierunku zwrotnicy „{switch}”",
+    ),
+    said(
         "detail.no-file",
         "there is no such file",
         "nie ma takiego pliku",

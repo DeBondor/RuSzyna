@@ -116,6 +116,11 @@ impl Shell {
             }
             // whoever goes somewhere begins at its top with the keyboard
             News::Went(_) => self.focus.focus(window, cx),
+            News::Remove => {
+                let settings = place!(self, settings, SettingsScreen, window, cx);
+                self.desk.update(cx, |desk, cx| desk.go(Screen::Settings, cx));
+                settings.update(cx, |settings, cx| settings.remove(window, cx));
+            }
             News::ContentChanged | News::SettingsChanged | News::DriveEnded => {}
         }
     }

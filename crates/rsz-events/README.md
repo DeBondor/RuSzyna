@@ -104,7 +104,6 @@ The order of the events was checked against the C++ by reading, not by running b
 ## Missing
 
 - Sceneries loaded by regions (`world.regions`): all events have to be there from the start.
-- Lua scripts, which can make events of their own and set off those of the scenery. For the second there is `launch_named`.
 - The messages to an external dispatcher program (`WyslijEvent`, `WyslijString`), and writing events back as text.
 - What only the test runs of the original use: draws of their own for every event (`own_draws`), and the cell `__test.result`.
 - The rules of shunting (`signalling/shunting.cpp`, `shuntingrules.h`, `systems/plir9`): they are for the driver, not for the

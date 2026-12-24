@@ -49,6 +49,8 @@ fn the_command_line_is_read_as_it_was_written() {
         port: Some(7000),
         ask: true,
         safe_mode: Some(SafeMode::WithoutAddons),
+        role: Some(Role::Dispatcher),
+        saved: Some("2026-12-24-20-15".to_owned()),
         home: Some("home".into()),
         ..GameArgs::default()
     };
@@ -63,6 +65,8 @@ fn the_command_line_is_read_as_it_was_written() {
     for wrong in [
         ["--time=25:00", ""],
         ["--host", "--join=a"],
+        ["--continue=1", "--join=a"],
+        ["--role=king", ""],
         ["--players=3", ""],
         ["--weather=nice", ""],
     ] {
@@ -310,6 +314,7 @@ fn a_drive_with_others() {
         let join = Join {
             invitation: text.to_owned(),
             password: None,
+            role: Some(Role::Shunter),
         };
         prepare(
             &Start {
@@ -325,6 +330,48 @@ fn a_drive_with_others() {
     let code = rsz_net::SessionCode::of_host(&[7; 32]).to_string();
     let args = read(&join(&code).unwrap().args);
     assert_eq!((args.join, args.scenery), (Some(code), None));
+    assert_eq!(args.role, Some(Role::Shunter));
+}
+
+#[test]
+fn a_saved_drive_goes_on() {
+    use crate::saves::{SaveHeader, Saves};
+    let setup = setup();
+    let saves = Saves::open(setup.folders.saves().unwrap());
+    let header = |scenery: &str| SaveHeader {
+        scenery: scenery.to_owned(),
+        ..SaveHeader::default()
+    };
+    let go_on = |id: &str| {
+        let start = Start {
+            saved: Some(id.to_owned()),
+            session: Session::Host(Host::default()),
+            // what belongs to a drive from its beginning is left out
+            time: Some(ClockTime { hour: 1, minute: 2 }),
+            ..Start::default()
+        };
+        prepare(&start, &setup.choice(), &setup.folders, "Ann")
+    };
+    let known = setup.library.sceneries[0].file.clone();
+    let id = saves.write(header(&known), b"state", None, None).unwrap();
+    let args = read(&go_on(&id).unwrap().args);
+    assert_eq!(
+        (args.saved.as_deref(), args.scenery, args.overlay),
+        (Some(&*id), Some(known), None)
+    );
+    assert!(args.host && args.time.is_none());
+    // a scenario the launcher had changed comes back with the drive
+    let overlay = setup._folder.path().join("overlay");
+    std::fs::create_dir_all(overlay.join("scenery")).unwrap();
+    std::fs::write(overlay.join("scenery/$gone.scn"), "x").unwrap();
+    let id = saves
+        .write(header("$gone.scn"), b"state", None, Some(&overlay))
+        .unwrap();
+    let args = read(&go_on(&id).unwrap().args);
+    assert!(args.overlay.unwrap().join("scenery/$gone.scn").is_file());
+    let id = saves.write(header("gone.scn"), b"state", None, None).unwrap();
+    assert_eq!(go_on(&id).unwrap_err().message.key, "play.no_scenery");
+    assert_eq!(go_on("1-2").unwrap_err().message.key, "saves.none");
 }
 
 #[test]

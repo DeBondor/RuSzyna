@@ -8,6 +8,7 @@
 mod content;
 mod player;
 mod playing;
+mod program;
 mod protocol;
 mod records;
 mod serve;
@@ -58,6 +59,12 @@ pub struct Options {
     pub places: Option<Places>,
     /// How far to look for a session. Without it, the whole internet; tests stay on this computer.
     pub reach: Option<rsz_net::Reach>,
+    /// Where the gamepads and desks come from.
+    pub devices: crate::devices::DeviceSource,
+    /// Where RuSzyna is installed and the system told of it. Without it, the places of this computer.
+    pub program_places: Option<crate::program::Places>,
+    /// The folder this program is in. Without it, the one it was started from.
+    pub program_folder: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -199,6 +206,8 @@ impl Launcher {
             }
             R::SavedTrains {} | R::SaveTrain { .. } | R::RemoveTrain { .. } => self.saved_trains(request),
 
+            R::Saves {} | R::RenameSave { .. } | R::RemoveSave { .. } => self.saves(&request),
+
             R::Addons {}
             | R::EnableAddon { .. }
             | R::OrderAddons { .. }
@@ -210,6 +219,7 @@ impl Launcher {
             R::CheckAddon { id } => self.check_addon(id.as_deref(), asker),
 
             R::Play(start) => self.play(&start, asker),
+            R::CheckStart(start) => self.check_start(&start),
             R::Preview(start) => self.preview(&start),
             R::ClassicPlan {} => self.classic_plan(),
             R::ClassicApply { consent } => self.classic_apply(&consent, asker),
@@ -229,6 +239,13 @@ impl Launcher {
             R::Keys { place, search } => self.keys(place, &search, None),
             R::ChangeKeys { place, change } => self.keys(place, "", Some(&change)),
 
+            R::Devices { place } => self.devices(place, None),
+            R::ChangeDevice { place, change } => self.devices(place, Some(&change)),
+            R::WaitForPad {} => {
+                let source = &self.options.devices;
+                crate::devices::wait_for_press(source, &mut || asker.go_on()).map(Response::Pressed)
+            }
+
             R::Profile {} | R::SetName { .. } | R::SetAvatar { .. } | R::RemoveDrive { .. } => {
                 self.change_profile(&request)
             }
@@ -247,6 +264,12 @@ impl Launcher {
             R::Diagnose {} => self.diagnose(),
             R::Repair { repair } => self.repair(&repair),
             R::Report { to } => self.report(to.as_deref()),
+            R::Program {}
+            | R::InstallProgram { .. }
+            | R::InspectUpdate { .. }
+            | R::UpdateProgram { .. }
+            | R::RollBackProgram {}
+            | R::RemoveProgram { .. } => self.program_request(&request, asker),
             R::LastLog { classic } => self.last_log(classic),
         }
     }
@@ -412,6 +435,12 @@ impl Launcher {
 
     fn hardware(&self) -> &Hardware {
         self.hardware.get_or_init(Hardware::of_this_computer)
+    }
+
+    /// What the list of bad drivers says of the cards of this computer.
+    fn driver_notices(&self) -> Vec<Notice> {
+        let (list, broken) = crate::system::drivers::DriverList::newest(&self.folders.settings);
+        broken.into_iter().chain(list.notices(self.hardware())).collect()
     }
 
     fn classic(&self, game: &Path) -> Result<Classic> {

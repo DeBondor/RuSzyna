@@ -10,12 +10,13 @@ use rsz_net::Invitation;
 use rsz_vfs::Vfs;
 use serde::{Deserialize, Serialize};
 
-use super::args::{ClockTime, GameArgs, Reach, Weather};
+use super::args::{ClockTime, GameArgs, Reach, Role, Weather};
 use crate::classic::{Classic, Consent};
 use crate::date::Date;
 use crate::folders::Folders;
 use crate::library::{Library, Scenery, Train, stored};
 use crate::run::SafeMode;
+use crate::saves::Saves;
 use crate::text::{Level, Message, Notice, Result, say};
 use crate::train::{Car, TrainPlace, name_all, names_in, train_text, with_train};
 
@@ -49,6 +50,8 @@ pub struct Host {
     pub ask: bool,
     /// What the others have to know.
     pub password: Option<Password>,
+    /// What the player is among them. The host may do everything whatever it is.
+    pub role: Option<Role>,
 }
 
 /// Whose session to go to.
@@ -60,6 +63,9 @@ pub struct Join {
     /// The password, if there is one.
     #[serde(default)]
     pub password: Option<Password>,
+    /// What the player wants to be. The host decides.
+    #[serde(default)]
+    pub role: Option<Role>,
 }
 
 /// With whom to play.
@@ -79,8 +85,10 @@ pub enum Session {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Start {
-    /// The scenery, as `td.scn`. Not needed to join somebody.
+    /// The scenery, as `td.scn`. Not needed to join somebody, nor to go on with a saved drive.
     pub scenery: String,
+    /// Go on with this saved drive, by its id. The train, the time and the weather are those of the drive.
+    pub saved: Option<String>,
     /// The train of the scenery the player drives or changes.
     pub train: Option<TrainPlace>,
     /// Other vehicles in the place of those of the train.
@@ -264,6 +272,7 @@ pub fn prepare(start: &Start, choice: &Choice<'_>, folders: &Folders, player: &s
             Invitation::parse(&join.invitation).map_err(|error| Message::from(error.sentence()))?;
             args.join = Some(join.invitation.trim().to_owned());
             password = join.password.clone();
+            args.role = join.role;
         }
         Session::Host(host) => {
             args.host = true;
@@ -272,6 +281,7 @@ pub fn prepare(start: &Start, choice: &Choice<'_>, folders: &Folders, player: &s
             args.port = host.port;
             args.ask = host.ask;
             password = host.password.clone();
+            args.role = host.role;
             if host.reach == Reach::Internet && !host.ask && password.is_none() {
                 notices.push(Notice {
                     level: Level::Note,
@@ -281,7 +291,22 @@ pub fn prepare(start: &Start, choice: &Choice<'_>, folders: &Folders, player: &s
         }
         Session::Alone => {}
     }
-    if args.join.is_none() {
+    if let Some(id) = start.saved.as_deref().filter(|_| args.join.is_none()) {
+        let saves = Saves::open(folders.saves()?);
+        // all of it is read by the game; here it is enough that there is something to read
+        let found = saves.get(id)?;
+        if let Some(fault) = found.fault {
+            return Err(fault.message.into());
+        }
+        let overlay = saves.overlay(id)?;
+        if overlay.is_none() && choice.library.scenery(&found.header.scenery).is_none() {
+            return Err(say!("play.no_scenery", file = &found.header.scenery).into());
+        }
+        args.saved = Some(id.to_owned());
+        args.overlay = overlay;
+        args.scenery = Some(found.header.scenery.clone());
+        prepared.scenery = found.header.scenery;
+    } else if args.join.is_none() {
         let chosen = choose(
             choice,
             &start.scenery,

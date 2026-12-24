@@ -250,7 +250,11 @@ pub fn prepare(
     let own = loaded.info.alone();
     let stays =
         |id: SubmodelId, submodel: &Submodel| own.contains(&(id.index() as u32)) || alone(&submodel.name);
-    PreparedModel::new(&loaded.model, named, &PrepareOptions { join: Some(&stays) })
+    PreparedModel::rigged(
+        loaded.model.rigged(),
+        named,
+        &PrepareOptions { join: Some(&stays) },
+    )
 }
 
 /// Triangles one can stand on or bump into, in the frame of a model. What has holes, turns to the camera or is hidden is left out.

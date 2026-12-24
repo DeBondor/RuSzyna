@@ -383,13 +383,10 @@ fn two_trains_meet_between_testowo_and_probowice() {
     on_one_thread(|| {
         let mut content = Content::testowo();
         let text = content.text("scenery/testowo_spacer.scn").expect("it is there");
-        // its speed is along its train, whose tail he sits in
-        let (forwards, backwards) = ("te602 te_b_t2_3350 110 0.1", "te602 te_b_t2_3350 110 -0.1");
-        let text = text
-            .replace("time 10:05", "time 10:12")
-            .replace(forwards, backwards);
-        assert!(text.contains(backwards));
-        content.over.insert("scenery/rsz_drive.scn", text);
+        assert!(text.contains("te602 te_b_t2_3350 110 -0.1"));
+        content
+            .over
+            .insert("scenery/rsz_drive.scn", text.replace("time 10:05", "time 10:12"));
         let mut session = Session::new(&content, "rsz_drive.scn");
         let id = session.vehicles.find("tek4-007").expect("the scenery has it");
         let result = drive(&mut session, id, 700.0, |_, drive| !drive.stops.is_empty());
@@ -409,12 +406,6 @@ fn two_trains_meet_between_testowo_and_probowice() {
 fn an_engine_couples_wagons_and_leaves_some() {
     on_one_thread(|| {
         let mut content = Content::testowo();
-        // the distributor of a wagon doesn't take the independent brake: that of a locomotive does
-        let engine = "dynamic/testowo/tek4.fiz";
-        let text = content.text(engine).expect("it is there");
-        content
-            .over
-            .insert(engine, text.replace("BrakeValve=ESt3", "BrakeValve=LSt"));
         let (text, _) = without_trains(&content, "scenery/testowo_jazda.scn");
         let text = text
             + "\ntrainset none te_a_t2_0233 60 0.01\nnode -1 0 engine dynamic testowo tek4_sliwka tek4 0 headdriver 3 0 \

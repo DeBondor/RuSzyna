@@ -8,9 +8,10 @@ use rsz_core::glam::{DVec2, DVec3};
 use rsz_core::{End, VehicleId};
 use rsz_vehicle_def::fiz::Couplings;
 use rsz_wildlife::{
-    Around, Change, Falling, Ground, Herds, Instance, Keeper, Land, Season, Settings, Sky as Heaven,
-    Snapshot, TrackWay, is_platform_model, is_water_material, platform_is_near,
+    Around, Change, Falling, Ground, Herds, Instance, Keeper, KeeperState, Land, Season, Settings,
+    Sky as Heaven, Snapshot, TrackWay, is_platform_model, is_water_material, platform_is_near,
 };
+use serde::{Deserialize, Serialize};
 
 use super::desks::Desks;
 use super::railway::Railway;
@@ -39,6 +40,16 @@ pub struct Wildlife {
     frame: u64,
     platforms: Option<Arc<Vec<DVec3>>>,
     changes: Vec<Change>,
+}
+
+/// The animals as they are saved.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum WildlifeState {
+    /// As everybody in a session knows them.
+    Shown(Snapshot),
+    /// As the machine which decides about them does, with the chances still to be drawn, and the horns which sounded since they listened
+    /// last.
+    Kept(Box<KeeperState>, BTreeSet<VehicleId>, u64),
 }
 
 struct Fields<'a> {
@@ -251,15 +262,31 @@ impl Wildlife {
         self.herds().show(now, into);
     }
 
-    pub(crate) fn save(&self) -> Snapshot {
-        self.herds().save()
+    /// All of them, for a saved drive, or as one who joins is told of them.
+    pub(crate) fn save(&self, whole: bool) -> WildlifeState {
+        match &self.keeper {
+            Some(keeper) if whole => {
+                WildlifeState::Kept(Box::new(keeper.save()), self.horns.clone(), self.frame)
+            }
+            _ => WildlifeState::Shown(self.herds().save()),
+        }
     }
 
-    pub(crate) fn restore(&mut self, seed: u64, snapshot: &Snapshot) {
-        match &mut self.keeper {
-            Some(keeper) => *keeper = Keeper::restored(seed, *keeper.settings(), snapshot),
-            None => {
-                self.herds.restore(snapshot);
+    pub(crate) fn restore(&mut self, seed: u64, state: &WildlifeState) {
+        match (&mut self.keeper, state) {
+            (Some(keeper), WildlifeState::Kept(kept, horns, frame)) => {
+                *keeper = Keeper::from_state(kept);
+                self.horns.clone_from(horns);
+                self.frame = *frame;
+            }
+            (Some(keeper), WildlifeState::Shown(animals)) => {
+                *keeper = Keeper::restored(seed, *keeper.settings(), animals);
+            }
+            (None, WildlifeState::Kept(kept, ..)) => {
+                self.herds.restore(kept.animals());
+            }
+            (None, WildlifeState::Shown(animals)) => {
+                self.herds.restore(animals);
             }
         }
     }

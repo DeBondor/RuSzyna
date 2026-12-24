@@ -114,6 +114,7 @@ mod tests {
             session: Session::Join(Join {
                 invitation: "ruszyna://join/x".to_owned(),
                 password: Some(Password("secret".to_owned())),
+                role: None,
             }),
             ..Start::default()
         };

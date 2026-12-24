@@ -32,7 +32,6 @@ use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::resources::Resources;
 use crate::settings::{Quality, Settings};
-#[cfg(test)]
 use crate::shaders::Program;
 use cache::Cache;
 use kinds::Reach;
@@ -299,7 +298,8 @@ impl Effect for Nature {
         let look = work.scene.look;
         let (gpu, input, settings) = (look.gpu, &look.frame.nature, &look.settings.nature);
         let camera = look.camera.position;
-        self.wind.step(look.frame.weather.wind, look.elapsed, look.cut);
+        self.wind
+            .step(look.frame.weather.wind, look.elapsed, look.world_cut);
         self.cache.update(gpu, input.tiles, camera, look.number, look.cut);
 
         let season = input
@@ -449,8 +449,7 @@ impl Effect for Nature {
     }
 }
 
-/// The programs of this effect, for the tests which check them all.
-#[cfg(test)]
+/// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[
     relief::LAND,
     meadow::SOW,

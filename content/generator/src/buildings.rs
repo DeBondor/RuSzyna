@@ -690,7 +690,7 @@ pub fn shelter() -> Model {
             v(2.36, 1.6, 2.3),
             v(-2.36, 1.6, 2.3),
         ],
-        paint(cell::BLUE),
+        paint(cell::GLASS),
     );
     let mut seat = Part::new("lawka", THINGS);
     let bench = bench();

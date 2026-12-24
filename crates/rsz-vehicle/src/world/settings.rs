@@ -23,10 +23,13 @@ pub struct Settings {
     /// Road vehicles far from everybody go by one step a frame (`physics.roadlod`). Not in a session of several players: who is
     /// near differs between their machines.
     pub coarse_roads: bool,
-    /// Trains driven by the computer farther than this from everybody go without their forces, 0: none (`physics.lod`) \[m\].
+    /// Trains driven by the computer farther than this from everybody go without their forces, 0: none (`physics.lod`) \[m\]. In a
+    /// session the machine which moves a train decides by where all players are, and the others are shown it as ever.
     pub kinematic_radius: f64,
     /// Several players share the simulation.
     pub networked: bool,
+    /// Trains of two machines run into each other; else they pass through each other.
+    pub replicas_collide: bool,
     /// Pantographs strike arcs as the wire has it, not only on ice (`catenary.arcing`): the breaks on ice give none then.
     pub wire_arcs: bool,
 }
@@ -43,6 +46,7 @@ impl Default for Settings {
             coarse_roads: false,
             kinematic_radius: 0.0,
             networked: false,
+            replicas_collide: true,
             wire_arcs: false,
         }
     }

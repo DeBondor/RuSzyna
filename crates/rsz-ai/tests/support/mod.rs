@@ -493,4 +493,40 @@ pub fn tell(session: &Session<'_>, id: VehicleId) {
         own.body.forces.braking,
         hints.join(" "),
     );
+    if std::env::var_os("RSZ_TRACE_LEVERS").is_some() {
+        println!(
+            "LEVERS {:.3} {} {} {} {} {} {} {} {}",
+            session.now,
+            brakes.levers.handle_smooth,
+            brakes.levers.independent,
+            motors.controllers.main,
+            motors.controllers.second,
+            u8::from(brakes.distributor.base().releaser()),
+            own.body.velocity * 3.6,
+            brakes.cylinder_pressure,
+            own.air.brake_pipe.pressure,
+        );
+    }
+    if std::env::var_os("RSZ_TRACE_BRAKES").is_some() {
+        // cylinder, auxiliary reservoir, chamber, pipe and status of each brake
+        for (vehicle, _) in
+            session
+                .vehicles
+                .train(id, rsz_core::End::Front, rsz_vehicle_def::fiz::Couplings::COUPLER)
+        {
+            let air = &session.state(vehicle).air;
+            let base = air.brakes.distributor.base();
+            println!(
+                "         {}: bcp={:4.2} aux={:4.2} chamber={:4.2} control={:4.2} pipe={:4.2} loc={:4.2} {:?}",
+                session.name(vehicle),
+                air.brakes.cylinder_pressure,
+                base.auxiliary.pressure(),
+                base.chamber.pressure(),
+                air.brakes.distributor.control_pressure(),
+                air.brake_pipe.pressure,
+                air.brakes.independent_cylinder_pressure,
+                base.status,
+            );
+        }
+    }
 }

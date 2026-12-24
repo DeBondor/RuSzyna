@@ -10,6 +10,14 @@ fn scene_reflection(s: Surface, pixel: vec2f, direction: vec3f, roughness: f32) 
     return vec4f(0.0);
 }
 
+fn contact_of_sun(place: vec3f, normal: vec3f, pixel: vec2f) -> f32 {
+    return 1.0;
+}
+
+fn contact_of_lamp(place: vec3f, normal: vec3f, light: vec3f, far: f32, pixel: vec2f) -> f32 {
+    return 1.0;
+}
+
 fn ground_cover(given: Surface, spot: Spot) -> Surface {
     return plain_cover(given, spot);
 }

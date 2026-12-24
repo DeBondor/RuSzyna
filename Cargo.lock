@@ -4419,6 +4419,7 @@ dependencies = [
  "rsz-physics",
  "rsz-record",
  "rsz-scenery",
+ "rsz-sim",
  "rsz-text",
  "rsz-track",
  "rsz-vehicle",
@@ -4446,6 +4447,7 @@ dependencies = [
  "rsz-launcher-core",
  "rsz-model",
  "rsz-physics",
+ "rsz-record",
  "rsz-render",
  "rsz-scenery",
  "rsz-sim",
@@ -4493,6 +4495,7 @@ dependencies = [
 name = "rsz-cab"
 version = "0.1.0"
 dependencies = [
+ "postcard",
  "proptest",
  "rayon",
  "rsz-brakes",
@@ -4506,6 +4509,7 @@ dependencies = [
  "rsz-vehicle",
  "rsz-vehicle-def",
  "rsz-vfs",
+ "serde",
  "walkdir 3.1.1",
 ]
 
@@ -4518,16 +4522,21 @@ dependencies = [
  "rayon",
  "rsz-addon",
  "rsz-core",
+ "rsz-dynamics",
  "rsz-events",
  "rsz-model",
+ "rsz-record",
  "rsz-scenery",
+ "rsz-sim",
  "rsz-text",
  "rsz-texture",
  "rsz-track",
+ "rsz-vehicle",
  "rsz-vehicle-def",
  "rsz-vfs",
  "serde",
  "serde_json",
+ "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
  "zip",
@@ -4607,6 +4616,7 @@ dependencies = [
  "rsz-vfs",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "tempfile",
  "toml",
@@ -4685,6 +4695,7 @@ dependencies = [
  "rsz-text",
  "rsz-vehicle-def",
  "serde",
+ "smallvec",
  "thiserror 2.0.21",
 ]
 
@@ -4725,6 +4736,7 @@ dependencies = [
 name = "rsz-record"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "proptest",
  "regex",
  "rsz-core",
@@ -4752,6 +4764,7 @@ dependencies = [
  "rsz-text",
  "rsz-texture",
  "rsz-vfs",
+ "rsz-wildlife",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -4807,12 +4820,25 @@ dependencies = [
 name = "rsz-server"
 version = "0.1.0"
 dependencies = [
+ "blake3",
+ "chrono",
  "clap",
+ "iroh",
+ "proptest",
  "rsz-core",
  "rsz-net",
+ "rsz-scenery",
  "rsz-sim",
+ "rsz-text",
  "rsz-vfs",
+ "rsz-walk",
+ "rsz-weather",
+ "serde",
+ "sysinfo",
+ "tempfile",
+ "thiserror 2.0.21",
  "tokio",
+ "toml",
  "tracing",
  "tracing-subscriber",
 ]

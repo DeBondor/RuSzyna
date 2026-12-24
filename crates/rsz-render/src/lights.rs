@@ -4,7 +4,7 @@
 //! Many small lights: which of them are lit, and which of them light which part of the view.
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 
 use crate::camera::Camera;
 use crate::frame::{Lamp, LampShape};
@@ -253,8 +253,9 @@ pub(crate) fn slices() -> (f32, f32) {
 }
 
 impl Clusters {
-    /// Puts each lamp into the clusters its light reaches. `half` is half of the size of the view 1 m ahead.
-    pub fn fill(&mut self, lamps: &[LampData], view: &Mat4, half: [f32; 2]) {
+    /// Puts each lamp into the clusters its light reaches. `half` is half of the size of the view 1 m ahead, `straight` where in the clip
+    /// space straight ahead is.
+    pub fn fill(&mut self, lamps: &[LampData], view: &Mat4, half: [f32; 2], straight: Vec2) {
         let [columns, rows, depth] = CLUSTERS;
         self.lists.resize_with(columns * rows * depth, Vec::new);
         self.lists.iter_mut().for_each(Vec::clear);
@@ -301,10 +302,10 @@ impl Clusters {
                     (ahead - to).max(0.0)
                 };
                 let wide = (radius * radius - off * off).max(0.0).sqrt();
-                let tiles = |centre: f32, half: f32, count: usize| {
+                let tiles = |centre: f32, half: f32, straight: f32, count: usize| {
                     let (low, high) = (centre - wide, centre + wide);
-                    let low = low / (half * if low < 0.0 { nearest } else { farthest });
-                    let high = high / (half * if high > 0.0 { nearest } else { farthest });
+                    let low = straight + low / (half * if low < 0.0 { nearest } else { farthest });
+                    let high = straight + high / (half * if high > 0.0 { nearest } else { farthest });
                     let tile = |value: f32| ((value * 0.5 + 0.5) * count as f32).floor();
                     let (low, high) = (tile(low), tile(high));
                     if high < 0.0 || low >= count as f32 {
@@ -313,9 +314,9 @@ impl Clusters {
                     (low.max(0.0) as usize)..(high.min(count as f32 - 1.0) as usize + 1)
                 };
                 // rows go from the top of the picture down
-                let rows_hit = tiles(-centre.y, half[1], rows);
+                let rows_hit = tiles(-centre.y, half[1], -straight.y, rows);
                 for row in rows_hit {
-                    for column in tiles(centre.x, half[0], columns) {
+                    for column in tiles(centre.x, half[0], straight.x, columns) {
                         let list = &mut self.lists[column + columns * (row + rows * slice)];
                         if list.len() < MOST {
                             list.push(number as u16);
@@ -372,8 +373,16 @@ mod tests {
 
     #[test]
     fn every_place_in_reach_finds_its_lamp() {
-        let camera = Camera::default();
-        let view = View::new(&camera, 1.5, Vec2::ZERO);
+        for shift in [Vec2::ZERO, Vec2::new(0.3, -0.2)] {
+            every_place_finds_its_lamp(&Camera {
+                shift,
+                ..Camera::default()
+            });
+        }
+    }
+
+    fn every_place_finds_its_lamp(camera: &Camera) {
+        let view = View::new(camera, 1.5, Vec2::ZERO);
         let half = [(camera.fov * 0.5).tan() * 1.5, (camera.fov * 0.5).tan()];
         let mut beam = Lamp::headlight(
             DVec3::new(-2.0, 1.0, -5.0),
@@ -386,10 +395,10 @@ mod tests {
             lamp(DVec3::new(3.0, 1.0, -12.0), 6.0),
             lamp(DVec3::new(-40.0, 10.0, -200.0), 60.0),
             lamp(DVec3::new(0.0, 0.0, 2.0), 5.0),
-            LampData::of(&beam, &camera).expect("a sound lamp"),
+            LampData::of(&beam, camera).expect("a sound lamp"),
         ];
         let mut clusters = Clusters::default();
-        clusters.fill(&lamps, &view.view, half);
+        clusters.fill(&lamps, &view.view, half, view.ahead);
         let mut random = 1_u32;
         let mut next = || {
             random = random.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);

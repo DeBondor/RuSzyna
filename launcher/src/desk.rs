@@ -12,9 +12,11 @@ use gpui_kit::{
     WindowAppearance,
 };
 use rsz_launcher_core::launcher::{Event, LibraryState, Request, Response, SettingsView, State};
-use rsz_launcher_core::play::{ClassicStart, Ended, Start};
+use rsz_launcher_core::play::{ClassicStart, Ended, Start, Weather};
 use rsz_launcher_core::run::SafeMode;
+use rsz_launcher_core::saves::SavedDrive;
 use rsz_launcher_core::sessions::Announcement;
+use rsz_launcher_core::settings::Realism;
 use rsz_launcher_core::text::{Language, Level, Message, Notice};
 use rsz_launcher_core::train::Car;
 
@@ -173,6 +175,8 @@ pub enum News {
     Invited(String),
     /// Another place was gone to.
     Went(Screen),
+    /// The system's list of programs was asked to remove RuSzyna.
+    Remove,
 }
 
 /// What the command line decides for this run, over what the player chose.
@@ -205,6 +209,10 @@ pub struct Desk {
     pub choice: Choice,
     /// A train on its way to the screen where trains are built, with its name.
     pub workshop: Option<(String, Vec<Car>)>,
+    /// The drives which were saved, the newest first.
+    pub saves: Vec<SavedDrive>,
+    /// What was begun last, with the names of the scenery and the train, to begin it once more.
+    pub begun: Option<(Start, String, String)>,
     /// The game.
     pub game: Game,
     /// What the player is told.
@@ -239,6 +247,8 @@ impl Desk {
             screen: Screen::Home,
             choice: Choice::default(),
             workshop: None,
+            saves: Vec::new(),
+            begun: None,
             game: Game::None,
             toasts: Vec::new(),
             dialog: None,
@@ -252,6 +262,7 @@ impl Desk {
         desk.apply_look(Some(language), cx);
         desk.ask_state(cx);
         desk.ask_settings(cx);
+        desk.change_saves(Request::Saves {}, cx);
         desk
     }
 
@@ -531,13 +542,111 @@ impl Desk {
         self.game != Game::None
     }
 
-    /// Begins a drive, and remembers it for the next time.
+    /// Changes the saved drives, or only asks for them.
+    pub fn change_saves(&mut self, request: Request, cx: &mut Context<Self>) {
+        let only_asked = request == Request::Saves {};
+        ask(&self.backend.clone(), request, cx, move |desk, result, cx| {
+            match answer!(result, Response::Saves(saves) => saves) {
+                Ok(saves) => desk.saves = saves,
+                // what can't be read at the start is told by the state already
+                Err(_) if only_asked => {}
+                Err(message) => desk.tell_failure(&message, cx),
+            }
+            cx.notify();
+        });
+    }
+
+    /// Goes on with a saved drive.
+    pub fn go_on(&mut self, id: String, cx: &mut Context<Self>) {
+        let start = Start {
+            saved: Some(id),
+            safe_mode: self.choice.safe_mode,
+            ..Start::default()
+        };
+        self.play(start, String::new(), String::new(), cx);
+    }
+
+    /// Sets the rules of the drive.
+    pub fn set_realism(&mut self, realism: Realism, cx: &mut Context<Self>) {
+        self.change_settings(Request::SetRealism { realism }, cx);
+    }
+
+    fn change_settings(&mut self, request: Request, cx: &mut Context<Self>) {
+        ask(&self.backend.clone(), request, cx, |desk, result, cx| {
+            match answer!(result, Response::Settings(settings) => settings) {
+                Ok(settings) => desk.take_settings(Load::Ready(settings), cx),
+                Err(message) => desk.tell_failure(&message, cx),
+            }
+            cx.emit(News::SettingsChanged);
+        });
+    }
+
+    /// Begins a drive, and remembers it for the next time. Before, the player is asked what has to be asked, and the launcher looks for
+    /// what would keep the game from starting.
     pub fn play(&mut self, start: Start, scenery: String, train: String, cx: &mut Context<Self>) {
         if self.is_playing() {
             self.tell(Level::Warning, tr(cx, "game.runs_already"), cx);
             return;
         }
-        if !matches!(start.session, rsz_launcher_core::play::Session::Join(_)) {
+        let agreed = self.setting("general.live_weather") == Some(&serde_json::Value::Bool(true));
+        if start.weather == Some(Weather::Live) && !agreed {
+            let words = (tr(cx, "live.question"), tr(cx, "live.body"), tr(cx, "live.yes"));
+            let this = cx.entity().downgrade();
+            let deed = move |_: &mut Window, cx: &mut App| {
+                let (start, scenery, train) = (start.clone(), scenery.clone(), train.clone());
+                let _gone = this.update(cx, |desk, cx| {
+                    let id = "general.live_weather".to_owned();
+                    let value = true.into();
+                    desk.change_settings(Request::ChangeSetting { id, value }, cx);
+                    desk.check(start, scenery, train, cx);
+                });
+            };
+            self.question(words, false, deed, cx);
+            return;
+        }
+        self.check(start, scenery, train, cx);
+    }
+
+    /// Asks whether the game can start at all. When it can't the player may try all the same: a list can be wrong.
+    fn check(&mut self, start: Start, scenery: String, train: String, cx: &mut Context<Self>) {
+        self.game = Game::Starting(None);
+        cx.notify();
+        let request = Request::CheckStart(Box::new(start.clone()));
+        ask(&self.backend.clone(), request, cx, move |desk, result, cx| {
+            desk.game = Game::None;
+            let notices = match answer!(result, Response::Checked(notices) => notices) {
+                Ok(notices) => notices,
+                Err(message) => {
+                    desk.tell_failure(&message, cx);
+                    cx.notify();
+                    return;
+                }
+            };
+            let language = look(cx).language;
+            let faults = notices.iter().filter(|notice| notice.level == Level::Fault);
+            let faults: Vec<&str> = faults.map(|notice| notice.message.text(language)).collect();
+            if faults.is_empty() {
+                desk.begin(start, scenery, train, cx);
+                return;
+            }
+            let words = (
+                tr(cx, "start.trouble"),
+                faults.join("\n\n").into(),
+                tr(cx, "start.anyway"),
+            );
+            let this = cx.entity().downgrade();
+            let deed = move |_: &mut Window, cx: &mut App| {
+                let (start, scenery, train) = (start.clone(), scenery.clone(), train.clone());
+                let _gone = this.update(cx, |desk, cx| desk.begin(start, scenery, train, cx));
+            };
+            desk.question(words, false, deed, cx);
+        });
+    }
+
+    fn begin(&mut self, start: Start, scenery: String, train: String, cx: &mut Context<Self>) {
+        self.begun = Some((start.clone(), scenery.clone(), train.clone()));
+        // a session of others and a saved drive have no beginning one could go back to
+        if start.saved.is_none() && !matches!(start.session, rsz_launcher_core::play::Session::Join(_)) {
             let last = LastDrive::new(&start, scenery, train, crate::format::now());
             self.remember(|memory| memory.last = Some(last), cx);
         }
@@ -569,6 +678,7 @@ impl Desk {
                 }
                 cx.emit(News::DriveEnded);
                 desk.ask_state(cx);
+                desk.change_saves(Request::Saves {}, cx);
                 cx.notify();
             },
         );

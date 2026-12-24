@@ -500,6 +500,23 @@ impl ClearSky {
         (self.lookup(&self.air, u, v) + self.lookup(&self.haze, u, v) * phase).max(Vec3::ZERO)
     }
 
+    /// The whole light at each place of the tables, in their order.
+    pub fn at_texels(&self) -> impl Iterator<Item = Vec3> + '_ {
+        let sun_up = self.sun.y.clamp(-1.0, 1.0);
+        let sun_flat = (1.0 - sun_up * sun_up).sqrt();
+        self.air
+            .iter()
+            .zip(&self.haze)
+            .enumerate()
+            .map(move |(index, (air, haze))| {
+                let elevation = ((index / SKY_WIDTH) as f32 / (SKY_HEIGHT - 1) as f32).powi(2) * PI * 0.5;
+                let u = (index % SKY_WIDTH) as f32 / (SKY_WIDTH - 1) as f32;
+                let (up, flat) = elevation.sin_cos();
+                let towards = flat * (1.0 - 2.0 * u * u) * sun_flat + up * sun_up;
+                (*air + *haze * mie_phase(towards, self.asymmetry)).max(Vec3::ZERO)
+            })
+    }
+
     fn lookup(&self, table: &[Vec3], u: f32, v: f32) -> Vec3 {
         let x = u.clamp(0.0, 1.0) * (SKY_WIDTH - 1) as f32;
         let y = v.clamp(0.0, 1.0) * (SKY_HEIGHT - 1) as f32;

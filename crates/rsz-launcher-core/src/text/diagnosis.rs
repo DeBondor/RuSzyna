@@ -13,6 +13,26 @@ pub(super) const TEXTS: super::Table = &[
         "Nie ma sterownika karty graficznej, więc wszystko rysowałby procesor. Zainstaluj sterownik producenta karty.",
     ),
     (
+        "driver.wont_start",
+        "The game will not start on {card}. {why}",
+        "Gra nie uruchomi się na karcie {card}. {why}",
+    ),
+    (
+        "driver.other_card",
+        "The game can't draw with {card}, so it has to use the other card. {why}",
+        "Gra nie może rysować kartą {card}, więc musi używać drugiej. {why}",
+    ),
+    (
+        "driver.unsupported",
+        "{card} may work, but isn't supported any more. {why}",
+        "{card} może działać, ale nie jest już wspierana. {why}",
+    ),
+    (
+        "driver.warn",
+        "{card} may give trouble. {why}",
+        "{card} może sprawiać kłopoty. {why}",
+    ),
+    (
         "hardware.old_driver",
         "The driver of {card} is from {date}, about {years} years old. Look for a newer one: {page}",
         "Sterownik karty {card} jest z {date}, ma około {years} lat. Poszukaj nowszego: {page}",

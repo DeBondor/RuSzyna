@@ -74,6 +74,7 @@ impl Choice {
         let (file, _) = self.scenery.as_ref()?;
         Some(Start {
             scenery: file.clone(),
+            saved: None,
             train: self.train.as_ref().and_then(|train| train.place.clone()),
             // a train of one's own needs the place of one in the scenery
             cars: self

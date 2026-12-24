@@ -3,6 +3,26 @@
 
 pub(super) const TEXTS: super::Table = &[
     (
+        "play.left_out",
+        "The graphics driver has crashed on an effect before, so the game leaves it out. \"Help\" can switch it on again.",
+        "Sterownik karty graficznej padł kiedyś na pewnym efekcie, więc gra go pomija. W „Pomocy” można go przywrócić.",
+    ),
+    (
+        "saves.none",
+        "There is no saved drive {id}.",
+        "Nie ma zapisanej jazdy {id}.",
+    ),
+    (
+        "saves.damaged",
+        "The file of this drive is damaged or cut off, so one can't go on with it.",
+        "Plik tej jazdy jest uszkodzony lub ucięty, więc nie da się jej kontynuować.",
+    ),
+    (
+        "saves.format",
+        "This drive was saved by a version of the game with another format ({version}).",
+        "Tę jazdę zapisała wersja gry, która używa innego formatu ({version}).",
+    ),
+    (
         "play.no_scenery",
         "There is no scenery {file}.",
         "Nie ma scenerii {file}.",

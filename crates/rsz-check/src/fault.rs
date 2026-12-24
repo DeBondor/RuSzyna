@@ -122,6 +122,14 @@ kinds! {
     TrackUneven = "track_uneven", Warning;
     /// Two tracks nearly meet, but not so nearly that they are joined.
     BrokenJoint = "broken_joint", Error;
+    /// Two joined tracks meet at an angle instead of smoothly.
+    TrackKink = "track_kink", Warning;
+    /// The vertical gradient jumps abruptly where two tracks meet.
+    GradeJump = "grade_jump", Warning;
+    /// The cant jumps at a joint without a ramp, or ramps too steeply.
+    CantJump = "cant_jump", Warning;
+    /// A vehicle placed at the start stands foul of a switch, short of its fouling point.
+    VehicleFoul = "vehicle_foul", Warning;
     /// A curve without a speed limit, which takes vehicles slower than they go elsewhere. No defect by itself.
     CurveWithoutLimit = "curve_without_limit", Info;
     /// The vehicle doesn't take the load the scenery gives it.

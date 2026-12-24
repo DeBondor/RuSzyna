@@ -329,7 +329,9 @@ fn everything_events_act_on_is_there() {
                     assert!(!e.targets.is_empty(), "{name} acts on nothing");
                     all_cells();
                 }
-                Action::Multiple { children, condition, .. } => {
+                Action::Multiple {
+                    children, condition, ..
+                } => {
                     assert!(!children.is_empty(), "{name} sets nothing off");
                     children
                         .iter()
@@ -456,6 +458,33 @@ fn every_event_can_be_set_off() {
         .filter(|e| !e.starts_with("te_a_") && !e.starts_with("te_b_"))
         .collect();
     assert!(left.is_empty(), "nothing sets off {left:?}");
+}
+
+#[test]
+fn every_sound_of_the_surroundings_starts_with_the_scenery() {
+    for (name, s) in both() {
+        let started: BTreeSet<&str> = events(s)
+            .filter(|e| e.name.contains("onstart"))
+            .filter_map(|e| match &e.action {
+                Action::Sound { mode: -1, .. } => Some(&e.targets),
+                _ => None,
+            })
+            .flatten()
+            .map(|n| &**n)
+            .collect();
+        let there: BTreeSet<&str> = s
+            .items(|i| {
+                if let Item::Sound(sound) = i {
+                    sound.node.name.as_deref()
+                } else {
+                    None
+                }
+            })
+            .filter(|n| n.starts_with("te_dzwiek_"))
+            .collect();
+        assert_eq!(there.len(), 9, "{name}");
+        assert_eq!(started, there, "{name}");
+    }
 }
 
 #[test]

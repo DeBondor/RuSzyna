@@ -35,6 +35,9 @@ const LEAST: (f32, f32) = (760.0, 460.0);
 pub struct Cli {
     /// An invitation (ruszyna://...). It is shown, and nothing happens before the player says so.
     pub link: Option<String>,
+    /// Ask whether RuSzyna is to be removed from this computer. The system's list of programs starts it so.
+    #[arg(long)]
+    pub remove: bool,
     /// Keep the files of the player in this folder instead of the usual ones.
     #[arg(long, value_name = "FOLDER")]
     pub home: Option<PathBuf>,
@@ -234,6 +237,9 @@ fn open(cli: Cli, mut links: mpsc::UnboundedReceiver<String>, began: Instant, cx
             }
             if let Some(link) = &cli.link {
                 desk.opened(link, cx);
+            }
+            if cli.remove {
+                cx.emit(News::Remove);
             }
         });
         let closing = desk.clone();

@@ -2,14 +2,14 @@
 //! What a driver sees to all the time: how far he needs to stop, how near he draws up, the pantographs, the horn, the vigilance
 //! device, the radio, the wheels, the lights.
 
-use rsz_brakes::BrakeDelays;
+use rsz_brakes::{BrakeDelays, BrakeStatus};
 use rsz_core::{End, VehicleId};
 use rsz_physics::VehicleState;
 use rsz_physics::commands::WireCommand;
 use rsz_physics::types::Horns;
 use rsz_vehicle_def::fiz::{
-    AiHints, BrakeSystem, CurrentCollector, EimController, EngineKind, FizDef, HandleKind, SourceDetails,
-    SourceKind, TrainKind,
+    AiHints, BrakeSystem, CurrentCollector, DistributorKind, EimController, EngineKind, FizDef, HandleKind,
+    SourceDetails, SourceKind, TrainKind,
 };
 
 use crate::hints::{Hint, Hints};
@@ -205,6 +205,30 @@ fn he_runs_without_current_or_with_the_pantographs_down_where_the_line_wants_it(
         assert!(found.contains(&Hint::ControllerToZero), "{word}");
         assert_eq!(found.contains(&Hint::RearPantographDown), expected, "{word}");
     }
+}
+
+#[test]
+fn a_triple_valve_in_lap_with_empty_cylinders_does_not_hold_the_train() {
+    let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
+    let id = yard.put("v", "line", 200.0, |fiz| {
+        fiz.brakes.distributor = DistributorKind::W;
+    });
+    yard.man(id, false);
+    // the pipe, the auxiliary reservoir and the cylinders
+    let mut goes = |pipe: f64, auxiliary: f64, cylinder: f64| {
+        let air = &mut own(&mut yard, id).air;
+        air.brake_pipe.pressure = pipe;
+        air.brakes.cylinder_pressure = cylinder;
+        assert!(!air.brakes.distributor.has_control_reservoir());
+        let base = air.brakes.distributor.base_mut();
+        base.auxiliary.fill(auxiliary);
+        base.status = BrakeStatus::HOLD;
+        yard.with(id, |driver, scene| driver.determine_consist_state(scene));
+        yard.driver(id).train.ready
+    };
+    assert!(goes(5.0, 5.0, 0.0), "the ET21 as it is put on the tracks");
+    assert!(!goes(5.0, 5.0, 0.3), "there is something in the cylinders");
+    assert!(!goes(4.7, 5.0, 0.0), "it is about to brake");
 }
 
 #[test]

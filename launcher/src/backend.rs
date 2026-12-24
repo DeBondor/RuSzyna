@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Who does the work behind the window: the launcher itself, or invented data.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use rsz_launcher_core::launcher::{
     Asker, Cancel, Event, Launcher, Options, RecordRequest, RecordResponse, Request, Response,
 };
@@ -32,12 +34,12 @@ pub trait Backend: Send + Sync {
 }
 
 /// The launcher itself, with the files of the player.
-pub struct Real(Launcher);
+pub struct Real(Launcher, AtomicBool);
 
 impl Real {
     /// Opens the folders of the player.
     pub fn open(options: Options) -> Result<Self> {
-        Launcher::open(options).map(Self)
+        Launcher::open(options).map(|launcher| Self(launcher, AtomicBool::new(false)))
     }
 
     /// What does the work.
@@ -48,7 +50,12 @@ impl Real {
 
 impl Backend for Real {
     fn handle(&self, request: Request, cancel: &Cancel, tell: &(dyn Fn(Event) + Sync)) -> Result<Response> {
-        self.0.handle(request, Asker::new(cancel, tell))
+        let all_goes = matches!(request, Request::RemoveProgram { player_files: true });
+        let answer = self.0.handle(request, Asker::new(cancel, tell));
+        if all_goes && answer.is_ok() {
+            self.1.store(true, Ordering::Relaxed);
+        }
+        answer
     }
 
     fn records(
@@ -71,6 +78,10 @@ impl Backend for Real {
     }
 
     fn remember(&self, memory: &Memory) {
+        // the player's files are deleted: writing one would bring their folder back
+        if self.1.load(Ordering::Relaxed) {
+            return;
+        }
         let _not_worth_a_word = self.0.folders().settings.write(FILE, memory.write().as_bytes());
     }
 }
