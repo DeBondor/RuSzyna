@@ -238,15 +238,34 @@ programs were running, and the card changes its clock, so they vary from run to 
 | High | 2.5 to 4.7 / 8.6 to 16.3 | 5.4 to 13.2 / 15.7 to 29.6 |
 | Ultra | 2.6 to 4.9 / 9.5 to 18.4 | |
 
-The card alone, by passes, in the scene of the first column (one run of the example):
+### What the effects cost together
 
-| Quality | Together | Shadows | Scene | One sample | Upscaler | Exposure | Glow | Tone |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Low | 4.17 | 0.76 | 3.15 | | 0.04 | 0.13 | | 0.05 |
-| Medium | 8.13 | 3.39 | 4.03 | 0.10 | | 0.37 | 0.13 | 0.06 |
-| High | 8.25 | 4.10 | 3.52 | 0.12 | | 0.28 | 0.10 | 0.04 |
-| Ultra | 8.83 | 5.17 | 3.06 | 0.13 | | 0.25 | 0.09 | 0.04 |
-| High, temporal | 8.32 | 4.45 | 3.18 | | 0.20 | 0.30 | 0.11 | 0.04 |
+Milliseconds of the card alone at 1920x1080 (Low draws at 1536x864), without the effects / with all those of the level, and how many times as long
+that is. Medians on a Radeon RX 9070 XT under Vulkan on a quiet card, both drawn in turn in one program
+(`frame-time -- 300 1920x1080 --only=high --weather=rain --effects=none,all`). "Busy" is the scene of the table above, "open" the same with 300 things on bare
+ground, where nearly all there is are the effects.
+
+| Quality | Busy, clear | Open, clear | Open, rain | Open, snow |
+| --- | --- | --- | --- | --- |
+| Low | 2.72 / 2.72, 1.00 | 0.81 / 0.82, 1.02 | 0.82 / 0.84, 1.02 | 0.82 / 0.84, 1.02 |
+| Medium | 5.22 / 5.84, 1.12 | 1.65 / 2.22, 1.35 | 1.66 / 2.43, 1.46 | 1.66 / 2.47, 1.49 |
+| High | 6.73 / 8.38, 1.25 | 2.03 / 3.37, 1.66 | 2.02 / 3.65, 1.80 | 2.06 / 3.68, 1.79 |
+| Ultra | 8.29 / 10.92, 1.32 | 2.38 / 4.74, 1.99 | 2.39 / 5.14, 2.15 | 2.43 / 5.15, 2.12 |
+
+So High keeps to 1.3 times in a full scene and not in an empty one: the clouds, the reflections, the occlusion and what they read take 1.3 to 1.6 ms
+whatever stands there. At 2560x1440 the open scene takes 4.73 ms in clear weather and 5.18 in rain.
+
+What was found to be drawn or worked out for nothing, and is not any more:
+
+- Rays for the reflections of every dull surface. They begin where at least 1.2 % of the surroundings is mirrored. With dull paint all over that took 1.2 ms at 2560x1440.
+- All pictures were brought from many samples to one before the transparent things and again after them. The first time is now for the depth and the
+  colour alone.
+- Fog in depth in clear air, where the formula gives the same light (over about 10 km of sight without rain, ground fog, beams or dust).
+- The scenery seen from above, by the dark places tile after tile and by the ground every 5 s, though nothing had changed. Both look again when
+  something arrives or goes, else seldom. Their pictures stay two: they differ in size, place and what counts as open.
+- Two passes for the opaque and the transparent things at Low, for the search for hidden things. It comes at the end of the scene now.
+- Medium has no ambient occlusion: it needs all triangles twice, which weak cards take worst. Contact shadows are for Ultra: eight steps towards the sun alone took 0.25 ms at
+  2560x1440.
 
 Two builds are compared by drawing their frames in turn in one program: single runs differ by more than what is to be found.
 
