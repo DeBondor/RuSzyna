@@ -188,6 +188,16 @@ impl Effects {
         self.smoke.emitters()
     }
 
+    /// The model of the marks insects left on the glass of the cab.
+    pub fn marks_on_glass(&self) -> Option<ModelId> {
+        self.glass.marks().map(|(model, _)| model)
+    }
+
+    /// The animals.
+    pub fn beasts(&self) -> &Beasts {
+        &self.beasts
+    }
+
     /// What flies: also the arcs which struck, for their sounds.
     pub fn smoke(&self) -> &Smoke {
         &self.smoke

@@ -31,6 +31,19 @@ pub struct Works {
     pub driven_from: i32,
     /// It is in a tunnel by the word of its track.
     pub in_tunnel: bool,
+    /// The board with its destination, where it has a light: the number of its submodel in the model of the vehicle, and whether it shines.
+    pub sign: Option<(u32, bool)>,
+    /// The adapters on its couplers.
+    pub adapters: Vec<AdapterScene>,
+}
+
+/// An adapter on a coupler.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdapterScene {
+    /// The name of its model, as the files have it.
+    pub model: Name,
+    /// Where it is in the frame of the vehicle, metres.
+    pub place: DVec3,
 }
 
 impl Default for Works {
@@ -47,6 +60,8 @@ impl Default for Works {
             wipers: Vec::new(),
             driven_from: 0,
             in_tunnel: false,
+            sign: None,
+            adapters: Vec::new(),
         }
     }
 }

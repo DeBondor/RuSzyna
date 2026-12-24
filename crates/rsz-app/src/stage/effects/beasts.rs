@@ -69,6 +69,11 @@ impl Beasts {
         }
     }
 
+    /// How many there were in the last picture, the insects among them.
+    pub fn count(&self) -> usize {
+        self.all.len()
+    }
+
     /// Another level of quality.
     pub fn set_quality(&mut self, quality: Quality) {
         self.ambient = Ambient::new(1, &budget(quality));

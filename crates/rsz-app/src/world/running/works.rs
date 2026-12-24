@@ -14,7 +14,7 @@ use rsz_vehicle::smoke::SpawnRate;
 use rsz_vehicle_def::cab::CabPlace;
 
 use super::shape::Names;
-use crate::world::works::{ExhaustScene, LoadScene, SectionScene, StripScene, Works};
+use crate::world::works::{AdapterScene, ExhaustScene, LoadScene, SectionScene, StripScene, Works};
 
 /// Particles of a source which gives one a second are counted over a second.
 const ONE: SpawnRate = SpawnRate {
@@ -96,6 +96,20 @@ pub fn works(simulation: &Simulation, seen: &VehicleView<'_>, cab: Option<&Cab>,
             .track()
             .and_then(|track| simulation.network().track(track))
             .is_some_and(|track| track.surroundings == Surroundings::Tunnel),
+        sign: vehicle.stock.sign.filter(|sign| sign.has_light).map(|sign| {
+            let lit = vehicles.sign(id).is_some_and(|showing| showing.lit);
+            (sign.submodel.index() as u32, lit)
+        }),
+        adapters: End::BOTH
+            .into_iter()
+            .filter_map(|end| {
+                let (model, place) = vehicles.adapter(id, end)?;
+                Some(AdapterScene {
+                    model: names.get(model),
+                    place: seen.pose.to_local(place),
+                })
+            })
+            .collect(),
     }
 }
 

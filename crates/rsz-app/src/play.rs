@@ -4,11 +4,11 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use rsz_core::glam::{DQuat, DVec2, DVec3, Vec2, Vec3};
+use rsz_core::glam::{DQuat, DVec2, DVec3, Vec2};
 use rsz_core::{Frame, Pose};
 use rsz_input::{Action, Command, HeadPose, InputEvent, Phase, PlayerAction};
 use rsz_render::avatar::Avatar;
-use rsz_render::frame::{Frame as Picture, Lamp, LampShape, Shade};
+use rsz_render::frame::{Frame as Picture, Lamp, Shade};
 use rsz_render::{Camera, Overlay, Renderer, Stats, Target};
 use rsz_vfs::UserDir;
 
@@ -617,21 +617,9 @@ impl Play {
 fn torch(scene: &Scene, controls: &Controls) -> Option<Lamp> {
     let player = scene.player.filter(|_| controls.torch)?;
     let of: Pose = scene.pose(player.frame)?;
-    let ahead = of.rotation * player.eyes.rotation * DVec3::Z;
-    let right = ahead.cross(DVec3::Y).normalize_or(DVec3::X);
-    Some(Lamp {
-        position: of.to_parent(player.eyes.position) + right * 0.22 - DVec3::Y * 0.35 + ahead * 0.25,
-        colour: Vec3::new(1.0, 0.95, 0.85) * 5.0,
-        radius: 0.03,
-        range: 45.0,
-        shape: LampShape::Cone {
-            direction: ahead.as_vec3(),
-            inner: 0.10,
-            outer: 0.36,
-        },
-        shadows: true,
-        beam: 0.25,
-    })
+    // the eyes look along `+z`, a camera along `-z`
+    let turned = of.rotation * player.eyes.rotation * DQuat::from_rotation_y(std::f64::consts::PI);
+    Some(Lamp::torch(of.to_parent(player.eyes.position), turned))
 }
 
 /// How far a ray goes before it comes to a wall of a vehicle or to the ground, metres.

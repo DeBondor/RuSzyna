@@ -500,6 +500,91 @@ fn lamps_light_the_cab_and_the_coaches() {
     }
 }
 
+/// The passenger train goes at 100 km/h, though only in what the picture is told.
+fn at_speed(scene: &mut Scene) {
+    for vehicle in &mut scene.vehicles {
+        if vehicle.name.starts_with("tek4-007") || vehicle.name.starts_with("twp2") {
+            vehicle.motion.velocity = vehicle.motion.pose.rotation * DVec3::Z * 28.0;
+        }
+    }
+}
+
+#[test]
+fn insects_end_on_the_windscreen() {
+    let _turn = turn();
+    let begun = Begun {
+        vehicle: Some("tek4-007".into()),
+        change: at_speed,
+        ..Begun::default()
+    };
+    let Some(mut fixture) = begun.load() else { return };
+    assert!(fixture.play().stage.effects().marks_on_glass().is_none());
+    let clean = fixture.picture("a clean windscreen");
+    // an hour of driving, ten seconds a picture
+    for _ in 0..360 {
+        fixture.play().pass(10.0);
+        fixture.frames(1);
+    }
+    fixture.settle();
+    fixture.frames(5);
+    assert!(fixture.play().stage.effects().marks_on_glass().is_some());
+    let dirty = fixture.picture("insects on the windscreen");
+    let [clean, dirty] = [&clean, &dirty].map(|picture| picture.rgba.as_chunks::<4>().0);
+    // the sky has gone on in the hour, so only what got much darker counts
+    let marks = clean.iter().zip(dirty).filter(|(clean, dirty)| {
+        let sum = |texel: &[u8; 4]| texel[..3].iter().map(|part| i32::from(*part)).sum::<i32>();
+        sum(clean) - sum(dirty) > 120
+    });
+    let marks = marks.count();
+    assert!((40..40_000).contains(&marks), "{marks} dark dots");
+}
+
+#[test]
+fn a_fast_train_lifts_the_snow() {
+    let _turn = turn();
+    let begun = Begun {
+        wish: Wish {
+            date: Some(rsz_weather::Date {
+                year: 2026,
+                month: 1,
+                day: 10,
+            }),
+            ..weather(rsz_weather::Kind::Blizzard)
+        },
+        change: at_speed,
+        ..Begun::default()
+    };
+    let Some(mut fixture) = begun.load() else { return };
+    let scene = Arc::clone(fixture.play().scene());
+    let pose = engine(&scene).motion.pose;
+    fixture.look(
+        pose.to_parent(DVec3::new(-14.0, 3.0, 16.0)),
+        pose.to_parent(DVec3::new(0.0, 1.5, -6.0)),
+    );
+    fixture.frames(180);
+    let passing = fixture.play().stage.effects().smoke().passing();
+    let strongest = passing.iter().map(|passing| passing.snow).fold(0.0, f32::max);
+    assert!(strongest > 0.3, "{strongest}");
+    fixture.picture("snow behind a train");
+}
+
+#[test]
+fn butterflies_fly_over_the_grass() {
+    let _turn = turn();
+    let Some(mut fixture) = Begun::default().load() else {
+        return;
+    };
+    let scene = Arc::clone(fixture.play().scene());
+    let pose = engine(&scene).motion.pose;
+    let grass = pose.to_parent(DVec3::new(-22.0, 0.0, 10.0));
+    fixture.look(grass + DVec3::Y * 1.6, grass + DVec3::new(-10.0, 0.0, 3.0));
+    fixture.frames(120);
+    let count = fixture.play().stage.effects().beasts().count();
+    println!("{count} animals");
+    assert!(count > 0, "it is a fine day in June");
+    fixture.picture("over the grass");
+}
+
 /// Where to look at something `size` large, from the south-west and above.
 fn from_aside(at: DVec3, size: f64) -> DVec3 {
     at + DVec3::new(size * 0.8, size * 0.35, -size)

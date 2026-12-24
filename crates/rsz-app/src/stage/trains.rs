@@ -11,11 +11,12 @@ use rsz_core::{Frame, Pose, VehicleId};
 use rsz_model::{Model, Motion, Submodel, SubmodelId};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter, SubmodelState, Surrounding};
 use rsz_render::{MaterialId, ModelId, Renderer};
+use rsz_scenery::Name;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
 use crate::content::Content;
-use crate::content::models::ModelInfo;
+use crate::content::models::{ModelInfo, model_file};
 use crate::content::vehicle::VehicleKind;
 use crate::stage::book::Book;
 use crate::stage::effects::known::Known;
@@ -40,6 +41,7 @@ struct Look {
     parts: Arc<[PartState]>,
     sections: Arc<[SectionScene]>,
     load: f32,
+    sign: Option<(u32, bool)>,
     cabs: bool,
     pose: Option<Arc<[Mat4]>>,
     states: Arc<[SubmodelState]>,
@@ -60,6 +62,8 @@ pub struct Trains {
     wet: Option<(VehicleId, ModelId)>,
     /// Such bodies are asked for before they are drawn: each once.
     asked: HashSet<ModelId>,
+    /// The models of the adapters of couplers, by their names. Nothing for one whose file isn't there.
+    adapters: HashMap<Name, Option<ModelId>>,
     wanted: Vec<ModelId>,
 }
 
@@ -276,6 +280,30 @@ impl Trains {
                     ..Instance::new(id, *model, transform)
                 });
             }
+            for (number, adapter) in (0_u64..).zip(&vehicle.works.adapters) {
+                let known = self
+                    .adapters
+                    .entry(Arc::clone(&adapter.model))
+                    .or_insert_with(|| {
+                        let path = model_file(&view.content.files, &adapter.model)?;
+                        let model = renderer.resources.model(&path);
+                        let source = || Source::Vehicle(Arc::clone(&vehicle.kind), path.as_str().into());
+                        view.sources.entry(model).or_insert_with(source);
+                        Some(model)
+                    });
+                let Some(model) = *known else { continue };
+                let id = ids::VEHICLE | u64::from(vehicle.id.0) << 10 | 0x200 | number;
+                let turn = if adapter.place.z < 0.0 {
+                    std::f64::consts::PI
+                } else {
+                    0.0
+                };
+                let place = DMat4::from_translation(adapter.place) * DMat4::from_rotation_y(turn);
+                instances.push(Instance {
+                    skins,
+                    ..Instance::new(id, model, pose.matrix() * place)
+                });
+            }
             lamps.extend(vehicle.lamps.iter().filter_map(|own| lamp(own, &pose)));
             if away < SHELTERS {
                 shelters.push(shelter(&vehicle.kind, &pose));
@@ -301,6 +329,7 @@ impl Trains {
             && Arc::ptr_eq(&known.parts, &vehicle.parts)
             && Arc::ptr_eq(&known.sections, &works.sections)
             && known.load == works.load.share
+            && known.sign == works.sign
         {
             return (known.pose.clone(), Arc::clone(&known.states));
         }
@@ -313,6 +342,7 @@ impl Trains {
             parts: Arc::clone(&vehicle.parts),
             sections: Arc::clone(&works.sections),
             load: works.load.share,
+            sign: works.sign,
             cabs,
             pose,
             states: states.into(),
@@ -365,6 +395,13 @@ fn look_of(
                 state.visible = Some(false);
             }
         }
+    }
+    if let Some((sign, lit)) = vehicle.works.sign.filter(|_| which == VehicleModel::Main) {
+        let state = states.entry(sign).or_insert_with(|| SubmodelState {
+            submodel: sign,
+            ..SubmodelState::default()
+        });
+        state.emission = Some(if lit { 1.0 } else { 0.0 });
     }
     if matches!(which, VehicleModel::Interior | VehicleModel::Load) {
         rooms::light(info, vehicle, &mut states);
