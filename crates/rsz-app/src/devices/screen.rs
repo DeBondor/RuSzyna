@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The page of the devices, and the question about the keyboard at the first start.
 
-use rsz_input::{InputConfig, KeyLayout, Language as Own};
+use std::collections::BTreeMap;
+
+use rsz_input::{Context, InputConfig, Key, KeyLayout, Language as Own};
+use rsz_launcher_core::settings::SettingKind;
 use rsz_launcher_core::text::Language;
 
 use crate::devices::page;
 use crate::screens::{Ask, board, settings::row};
 use crate::text::say_with;
-use crate::ui::canvas::{Align, colour};
+use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::font::Weight;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, ROW, SMALL, TEXT, Ui, palette};
@@ -29,6 +32,8 @@ pub struct State {
     pub word_file: Option<String>,
     /// The group of settings in front.
     pub group: usize,
+    /// What is being typed for an address or a port, until it is set.
+    typed: BTreeMap<String, String>,
 }
 
 /// The page.
@@ -60,26 +65,77 @@ pub fn show(ui: &mut Ui, state: &mut State, config: &InputConfig) -> Option<Ask>
         return leaves.then_some(Ask::Back);
     };
     let (name, address) = (*name, config.motion.address.clone());
-    let state = &*state;
+    let mut typed = std::mem::take(&mut state.typed);
+    let lines = lines(ui, name, state);
     ui.scroll(Id::of("devices"), room, |ui, room| {
         for setting in settings {
+            // nobody hits one of sixty thousand ports on a slide
+            if setting.id.ends_with(".port") && matches!(setting.kind, SettingKind::Number { .. }) {
+                let name = ui.say(&setting.name).to_owned();
+                let set = field(
+                    ui,
+                    room,
+                    &mut typed,
+                    &setting.id,
+                    &name,
+                    &setting.value.to_string(),
+                );
+                if let Some(port) = set.and_then(|port| port.trim().parse::<u16>().ok()) {
+                    asked = Some(Ask::Set(setting.id.clone(), port.into()));
+                }
+                continue;
+            }
             row(ui, room, setting, "", &mut asked);
             if setting.id == "devices.motion.enabled" {
-                let mut address = address.clone();
-                let hint = ui.tr("devices.motion_address");
-                let rect = room.cut_top(ui.px(ROW));
-                room.cut_top(ui.px(14.0));
-                if ui.text_field(Id::of("devices.motion.address"), rect, &hint, &mut address, 253) {
-                    asked = Some(Ask::Set("devices.motion.address".into(), address.into()));
+                let name = ui.tr("devices.motion_address");
+                let set = field(ui, room, &mut typed, "devices.motion.address", &name, &address);
+                if let Some(address) = set {
+                    asked = Some(Ask::Set("devices.motion.address".into(), address.trim().into()));
                 }
             }
         }
-        for line in lines(ui, name, state) {
-            ui.paragraph(room, &line, SMALL, palette::INK);
-            room.cut_top(ui.px(6.0));
+        for line in &lines {
+            let mut text = *room;
+            text.cut_left(ui.px(10.0));
+            let height = ui.paragraph(&mut text, line, SMALL, palette::INK);
+            room.cut_top(height + ui.px(6.0));
         }
     });
+    state.typed = typed;
     asked.or(leaves.then_some(Ask::Back))
+}
+
+/// Something to be typed, which counts once the button beside it is pressed: half an address is another one.
+fn field(
+    ui: &mut Ui,
+    room: &mut Rect,
+    typed: &mut BTreeMap<String, String>,
+    id: &str,
+    name: &str,
+    now: &str,
+) -> Option<String> {
+    let mut line = room.cut_top(ui.px(ROW));
+    room.cut_top(ui.px(14.0));
+    let mut label = line.cut_left(line.width() * 0.42);
+    label.cut_left(ui.px(10.0));
+    let size = ui.px(TEXT);
+    let ink = colour(palette::INK, 1.0);
+    ui.canvas
+        .text_in(label, size, Weight::Regular, ink, Align::Left, name);
+    let set = line.cut_right(ui.px(100.0));
+    line.cut_right(ui.px(10.0));
+    let mut text = typed.get(id).cloned().unwrap_or_else(|| now.to_owned());
+    if ui.text_field(Id::of(id), line, "", &mut text, 253) {
+        typed.insert(id.to_owned(), text.clone());
+    }
+    if text == now {
+        return None;
+    }
+    let word = ui.tr("devices.set");
+    ui.button(Id::of(("set", id)), set, &word, Look::Main).then(|| {
+        typed.remove(id);
+        text
+    })
 }
 
 /// What there is to say of a group: what is connected, and where the word is.
@@ -107,6 +163,10 @@ fn lines(ui: &Ui, group: &str, state: &State) -> Vec<String> {
         }
         _ => Vec::new(),
     }
+}
+
+fn is_wheel(key: Key) -> bool {
+    matches!(key, Key::WheelUp | Key::WheelDown)
 }
 
 /// Which keys to begin with, asked once.
@@ -148,7 +208,11 @@ pub fn layout(ui: &mut Ui) -> Option<Ask> {
         ui.paragraph(&mut card, layout.text(own).description, SMALL, palette::INK);
         card.cut_top(ui.px(8.0));
         let size = ui.px(SMALL);
-        for (action, keys) in layout.main_keys(own).into_iter().skip(6) {
+        let map = layout.keys(Context::Driving);
+        for (action, _) in layout.main_keys(own).into_iter().skip(6) {
+            // the wheel is the same with both
+            let chord = map.chords(action).iter().find(|chord| !is_wheel(chord.key));
+            let keys = chord.map(|chord| chord.label(own)).unwrap_or_default();
             if card.height() < size * 1.5 {
                 break;
             }
@@ -173,4 +237,42 @@ pub fn layout(ui: &mut Ui) -> Option<Ask> {
         ui.focus(Id::of(("layout", KeyLayout::default().name())));
     }
     asked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::{NavKey, UiInput};
+    use rsz_core::glam::Vec2;
+
+    #[test]
+    fn an_address_counts_when_it_is_set() {
+        let (mut ui, config) = (Ui::default(), InputConfig::default());
+        let mut state = State {
+            group: 3,
+            ..State::default()
+        };
+        let mut frame = |ui: &mut Ui, input: UiInput| {
+            ui.begin(Vec2::new(1280.0, 720.0), input, 0.016);
+            let asked = show(ui, &mut state, &config);
+            ui.end();
+            asked
+        };
+        frame(&mut ui, UiInput::default());
+        ui.focus(Id::of("devices.motion.address"));
+        let typed = UiInput {
+            typed: "seat.local".into(),
+            ..UiInput::default()
+        };
+        assert_eq!(frame(&mut ui, typed), None, "half an address is another one");
+        ui.focus(Id::of(("set", "devices.motion.address")));
+        let enter = UiInput {
+            keys: vec![NavKey::Enter],
+            ..UiInput::default()
+        };
+        let asked = frame(&mut ui, enter);
+        let wanted = Ask::Set("devices.motion.address".into(), "seat.local".into());
+        assert_eq!(asked, Some(wanted));
+        assert_eq!(frame(&mut ui, UiInput::default()), None);
+    }
 }

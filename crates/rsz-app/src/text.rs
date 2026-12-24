@@ -389,6 +389,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("drive.wait", "Wait a moment", "Poczekaj chwilę"),
     // devices
     ("pause.devices", "Devices", "Urządzenia"),
+    ("devices.set", "Set", "Ustaw"),
     ("devices.title", "Devices", "Urządzenia"),
     ("devices.mouse", "Mouse", "Mysz"),
     (
@@ -780,7 +781,7 @@ mod tests {
             let is_key = word.split_once('.').is_some_and(|(group, rest)| {
                 groups.contains(group) && !rest.contains(['.', '/', ' ', '{']) && !rest.is_empty()
             });
-            let is_file = [".t3d", ".rs", ".scn", ".png"]
+            let is_file = [".t3d", ".rs", ".scn", ".png", ".toml"]
                 .iter()
                 .any(|end| word.ends_with(end));
             let is_setting = word.starts_with("settings.toml");

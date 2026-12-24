@@ -75,7 +75,7 @@ told is shown out.
 | `events` | read: all names. Watched: `name` of one which runs, and the vehicle it is `by` | at once |
 | `messages` | words of the scenery to the player | at once |
 
-Aspects are `stop`, `stop_then_go`, `go`, `go_to_stop`, `shunting`, `shunting_stop`, `crossing` and `unknown`. Speeds are in km/h, pressures in bar,
+The names of vehicles, tracks and events come in small letters, as the simulation has them; in a question any letters do. Aspects are `stop`, `stop_then_go`, `go`, `go_to_stop`, `shunting`, `shunting_stop`, `crossing` and `unknown`. Speeds are in km/h, pressures in bar,
 places in metres, east being `-x` and north `+z`. The map which knows the signals is made when somebody asks for it first; in a large scenery
 the answer takes a second then.
 

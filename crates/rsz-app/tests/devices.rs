@@ -311,6 +311,16 @@ fn a_desk_drives_a_seat_moves_and_a_gamepad_blows_the_horn() {
     fixture.frames(20);
     assert_eq!(Fixture::battery(&mut fixture.game), before);
     fixture.picture("devices");
+    for group in 1..5 {
+        let at = Vec2::new(268.0, 127.0 + 28.4 * group as f32);
+        fixture.game.event(Event::Pointer(at));
+        for pressed in [true, false] {
+            fixture.game.event(Event::Key(Key::MouseLeft, pressed));
+            fixture.frames(1);
+        }
+        fixture.frames(2);
+        fixture.picture(&format!("devices-{group}"));
+    }
 }
 
 impl Fixture {
@@ -406,13 +416,13 @@ fn another_program_reads_the_world_and_works_in_it() {
     let scenery = program.ask(&mut fixture, get("scenery"));
     assert_eq!(scenery["scenery"]["file"], OWN_SCENERY);
     let drive = program.ask(&mut fixture, get("drive"));
-    assert_eq!(drive["drive"]["vehicle"], "TEK4-007");
+    assert_eq!(drive["drive"]["vehicle"], "tek4-007");
     let trains = program.ask(&mut fixture, get("trains"));
     let own = |trains: &Json| {
         let trains = trains["trains"].as_array().unwrap();
         trains
             .iter()
-            .find(|train| train["vehicle"] == "TEK4-007")
+            .find(|train| train["vehicle"] == "tek4-007")
             .cloned()
     };
     let own = own(&trains).expect("our train");
@@ -422,7 +432,7 @@ fn another_program_reads_the_world_and_works_in_it() {
     let taken = program.ask(&mut fixture, json!({"do": "track", "name": track}));
     assert_eq!(taken["taken"], true);
     let vehicle = program.ask(&mut fixture, json!({"do": "vehicle", "name": "*"}));
-    assert_eq!(vehicle["vehicle"]["name"], "TEK4-007");
+    assert_eq!(vehicle["vehicle"]["name"], "tek4-007");
     assert!(vehicle["vehicle"]["pantographs"].is_array());
 
     // signals have their words, and those are the ones of their memory cells
@@ -494,7 +504,7 @@ fn another_program_reads_the_world_and_works_in_it() {
         &mut fixture,
         json!({"do": "faults", "vehicle": "*", "faults": ["converter"]}),
     );
-    let vehicle = program.ask(&mut fixture, json!({"do": "vehicle", "name": "tek4-007"}));
+    let vehicle = program.ask(&mut fixture, json!({"do": "vehicle", "name": "TEK4-007"}));
     assert_eq!(vehicle["vehicle"]["faults"], json!(["converter"]));
     program.done(&mut fixture, json!({"do": "pause", "on": true}));
     fixture.until("the time stands", |game| game.play().unwrap().scene().pace.paused);
@@ -618,6 +628,19 @@ fn the_mouse_marks_names_and_turns_the_controls() {
     fixture.frames(10);
     let turned = cab(&mut fixture).independent_brake;
     assert!((turned - start).abs() > 0.05, "{start} to {turned}");
+    // the handle went away from under the pointer, and the wheel still turns it
+    fixture.game.event(Event::Wheel(way));
+    fixture.frames(10);
+    let turned = cab(&mut fixture).independent_brake;
+    assert!((turned - start).abs() > 0.15, "{start} to {turned}");
+    let there = (0..27 * 48).find(|at| {
+        let at = Vec2::new((at % 48) as f32 * 20.0 + 10.0, (at / 48) as f32 * 20.0 + 10.0);
+        fixture.game.event(Event::Pointer(at));
+        fixture.frames(1);
+        fixture.game.play().unwrap().control().as_deref() == Some("localbrake")
+    });
+    assert!(there.is_some(), "it is still in sight");
+    fixture.frames(10);
     fixture.game.event(Event::Key(Key::MouseLeft, true));
     fixture.frames(3);
     assert!(fixture.game.take_wants().grab, "the pointer is held");

@@ -16,7 +16,7 @@ pub mod window_view;
 use std::sync::Arc;
 
 use rsz_core::Frame;
-use rsz_core::glam::DVec3;
+use rsz_core::glam::{DVec3, Vec2};
 use rsz_input::{
     CardPorts, DeskNotice, DeskPorts, DeskState, Input, InputConfig, MotionPlatform, MotionState,
     MotionStatus, Tick,
@@ -66,6 +66,9 @@ pub struct Devices {
     shaken: (Option<Frame>, Option<MotionState>, f64),
     door: Option<Door>,
     dir: Option<UserDir>,
+    /// The control the wheel turned last, and where the pointer was: a handle moves away from under it, and the next notch is for the
+    /// same one.
+    pub(crate) wheel: Option<(Vec2, String)>,
     /// The share of the power a lever gave last.
     power: Option<f64>,
     /// What went wrong and was told, so that it isn't told again and again.
@@ -83,6 +86,7 @@ impl Devices {
             shaken: (None, None, 0.0),
             door: None,
             dir,
+            wheel: None,
             power: None,
             told: Vec::new(),
             messages: Vec::new(),

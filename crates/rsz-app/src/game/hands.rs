@@ -14,6 +14,9 @@ use crate::ui::NavKey;
 use crate::world::Act;
 use crate::world::scene::CabScene;
 
+/// A pointer moved by less than this is where it was, pixels.
+const SAME_PLACE: f32 = 6.0;
+
 impl Game {
     pub(super) fn key(&mut self, key: Key, pressed: bool, in_menu: bool) {
         let shift = matches!(key, Key::LeftShift | Key::RightShift);
@@ -77,12 +80,17 @@ impl Game {
     /// The wheel: for the control under the pointer, or else for what the keys give it.
     pub(super) fn scroll(&mut self, notches: f32) {
         let notches = f64::from(notches);
-        if let State::Playing(play) = &self.state
-            && self.input.is_cursor_shown()
-            && let Some(label) = play.control()
+        if let (State::Playing(play), Some(pointer), true) =
+            (&self.state, self.pointer, self.input.is_cursor_shown())
         {
+            let last = self.devices.wheel.take();
+            let same = last.filter(|(at, _)| at.distance(pointer) < SAME_PLACE);
+            let label = same.map(|(_, label)| label).or_else(|| play.control());
             let cab = play.scene().cab.clone().unwrap_or_default();
-            if self.input.scroll_on(notches, &label, &cab.controls) {
+            if let Some(label) = label
+                && self.input.scroll_on(notches, &label, &cab.controls)
+            {
+                self.devices.wheel = Some((pointer, label));
                 return;
             }
         }

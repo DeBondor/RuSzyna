@@ -25,7 +25,7 @@ const VEHICLES: [(&str, &str); 5] = [
     ("pkp/en57_v1", "6baiii_led"),
     ("pkp/sm42_v1", "6da"),
     ("pkp/6dg_v1", "6dg"),
-    ("pkp/impuls_v1", "36wea-a"),
+    ("pkp/impuls_v1", "36wea-a_kd"),
 ];
 /// The mouse names controls within this distance, metres: `ARM` of `stage/pick.rs`.
 const ARM: f32 = 3.0;
@@ -104,6 +104,8 @@ fn eyes_of(cab: &CabDef) -> Vec<(&'static str, Vec3)> {
 struct Counts {
     seen: usize,
     seat: usize,
+    /// Those one has to get up for.
+    away: Vec<String>,
     /// Those which can't be reached, with why.
     missed: Vec<String>,
 }
@@ -122,6 +124,7 @@ fn look(files: &Vfs, folder: &str, definition: &str) -> Counts {
     let mut counts = Counts {
         seen: 0,
         seat: 0,
+        away: Vec::new(),
         missed: Vec::new(),
     };
     for (number, cab) in [(1, &cabs.front), (2, &cabs.rear)] {
@@ -183,7 +186,10 @@ fn look(files: &Vfs, folder: &str, definition: &str) -> Counts {
                 })
             });
             match found {
-                Some((from, _)) => counts.seat += usize::from(*from == "seat"),
+                Some(("seat", _)) => counts.seat += 1,
+                Some((from, _)) => counts
+                    .away
+                    .push(format!("cab {number}: {} ({name}), {from}", label(control))),
                 None => {
                     let most = before.iter().max_by_key(|(_, count)| **count);
                     let what = most.map_or("nothing is met".to_owned(), |(hit, _)| format!("behind {hit}"));
@@ -218,8 +224,11 @@ fn the_mouse_finds_the_controls_of_real_cabs() {
             counts.seat,
             counts.missed.len()
         );
+        for away in &counts.away {
+            println!("    not from the seat: {away}");
+        }
         for missed in &counts.missed {
-            println!("    {missed}");
+            println!("    not at all: {missed}");
         }
         assert!(counts.seen > 20, "{definition}");
         all = (all.0 + counts.seen, all.1 + counts.missed.len());
