@@ -3,12 +3,15 @@
 
 mod support;
 
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use rayon::prelude::*;
 use rsz_physics::VehicleDefinition;
+use rsz_text::{Diagnostics, FileBytes, Files};
 use rsz_vehicle_def::fiz::{Category, Couplings};
+use rsz_vehicle_def::{VehicleSource, read_vehicle};
 use support::{Disk, Models, Trip, definitions, from_cold_to_moving, installation, kit, vehicle};
 
 /// The unit: the driving trailer, the motor car and the other trailer.
@@ -50,6 +53,84 @@ fn drive_from(folder: PathBuf, train: &[&str]) {
         }
         Err(story) => panic!("{}: {story}", train[0]),
     }
+}
+
+/// The files of a folder, with a generator set added to every vehicle: no vehicle of an installation has one.
+struct WithGenset(Disk);
+
+impl Files for WithGenset {
+    fn open(&self, path: &str) -> io::Result<FileBytes> {
+        const KEYS: &str = " GensetPower=520 GensetVoltage=3000 GensetIdleRPM=700 GensetMaxRPM=1800 GensetStartTime=8 \
+                            GensetSpinUpTime=3 GensetPmaxRatio=0.85 GensetFuelCapacity=400";
+        let file = self.0.open(path)?;
+        if !path.to_ascii_lowercase().contains(".fiz") {
+            return Ok(file);
+        }
+        let mut changed = Vec::new();
+        for line in file.as_slice().split_inclusive(|byte| *byte == b'\n') {
+            let end = line.iter().rposition(|byte| !b"\r\n".contains(byte)).map_or(0, |last| last + 1);
+            changed.extend(&line[..end]);
+            if line.starts_with(b"Power:") {
+                changed.extend(KEYS.as_bytes());
+            }
+            changed.extend(&line[end..]);
+        }
+        Ok(FileBytes::new(changed))
+    }
+}
+
+/// A dual-mode locomotive from its files to its cab: without a wire it is woken, put on its generator set and driven off, all by the
+/// commands of the cab.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn a_dual_mode_locomotive_goes_without_a_wire() {
+    use rsz_input::Command as C;
+    use rsz_vehicle_def::cab::Lamp;
+
+    let Some(folder) = installation() else { return };
+    let files = WithGenset(Disk(folder.clone()));
+    let source = VehicleSource {
+        folder: "dynamic/pkp/e6act_v2/",
+        type_name: "e6acta",
+        name: "e6acta",
+        skin: "none",
+    };
+    let car = read_vehicle(&files, source, None, &Diagnostics::default()).expect("it can be read");
+    assert!(car.fiz.power.genset.is_some(), "the keys are in the file");
+    let cabs = kit(&Disk(folder), &car, &mut Models::new());
+    let definition = VehicleDefinition::new(car.type_name, car.fiz).expect("a vehicle comes of it");
+    let mut trip = Trip::new(&[definition], cabs, Couplings(255), 0.0);
+    let click = |trip: &mut Trip, command: C, seconds: f64| {
+        trip.press(command);
+        trip.wait(seconds);
+        trip.release(command);
+        trip.wait(0.5);
+    };
+    let genset = |trip: &Trip| trip.rig.state(trip.vehicles[0]).electrics.genset.clone();
+
+    click(&mut trip, C::BatteryEnable, 0.5);
+    click(&mut trip, C::CabActivationEnable, 0.5);
+    click(&mut trip, C::GensetEnable, 0.5);
+    trip.wait(20.0);
+    // on the catenary position it runs and feeds nothing
+    assert!(genset(&trip).active);
+    click(&mut trip, C::TractionModeGenset, 0.5);
+    assert!(rsz_physics::electrics::sources::genset_selected(
+        trip.rig.state(trip.vehicles[0])
+    ));
+    assert_eq!(trip.cab.panel().is_lit(Lamp::Genset), genset(&trip).active);
+    assert!(trip.cab.panel().is_lit(Lamp::TractionGenset) && !trip.cab.panel().is_lit(Lamp::TractionCatenary));
+    // the newcomer is led from here, and doesn't ask for a pantograph
+    let moved = from_cold_to_moving(&mut trip);
+    assert!(moved.is_ok(), "{}", moved.err().unwrap_or_default());
+    let set = genset(&trip);
+    assert!(set.fuel_level < 400.0 && set.output > 0.0, "{set:?}");
+    // stopped it cuts the traction off
+    click(&mut trip, C::GensetDisable, 0.5);
+    trip.wait(15.0);
+    assert!(!genset(&trip).active && !trip.cab.panel().is_lit(Lamp::Genset));
+    let state = trip.rig.state(trip.vehicles[0]);
+    assert!(!state.traction.main.line_breaker.closed);
 }
 
 /// The locomotive of our own content, whose cab has the submodels its models have.
