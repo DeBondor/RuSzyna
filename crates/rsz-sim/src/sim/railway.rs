@@ -18,7 +18,7 @@ use rsz_track::catenary::{Supply, Switch};
 use rsz_track::road::Traffic;
 use rsz_track::wayside::Told as SignTold;
 use rsz_track::{Network, SourceId, Wires};
-use rsz_vehicle::world::{Notice, Report, VehicleWorld};
+use rsz_vehicle::world::{Notice, Report, Strike, VehicleWorld};
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::timetables::Files;
@@ -29,6 +29,8 @@ use crate::trial::words;
 
 /// The bits of the second number of the cell of an insulated section which tell whether it is taken.
 const TAKEN_BITS: i32 = 0xff;
+/// So many hits with trains of other machines wait for the session at most.
+const MOST_STRIKES: usize = 64;
 /// The radio-stop is heard so far \[m\].
 pub const RADIO_STOP_REACH: f64 = 2000.0;
 
@@ -89,6 +91,8 @@ pub(crate) struct Railway {
     pub told: Option<Vec<Effect>>,
     /// Memory cells whose commands drivers here took, for the machine which leads.
     pub took: Vec<MemCellId>,
+    /// Trains here which ran into trains of other machines, for the session to decide.
+    pub strikes: Vec<Strike>,
     /// What the events do, in the words of the log of the original, while somebody wants it: the test mode.
     pub log: Option<Vec<String>>,
 }
@@ -379,6 +383,9 @@ impl Railway {
         for (vehicle, sign) in report.signs {
             self.out.push(Happening::Sign(vehicle, sign));
         }
+        // without a session nobody asks for them, and there are none
+        self.strikes.extend(report.strikes);
+        self.strikes.truncate(MOST_STRIKES);
         for vehicle in report.removed {
             self.out.push(Happening::Removed(vehicle));
         }

@@ -70,6 +70,8 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
         ..Rules::default()
     };
     rules.physics.weather.enabled = false;
+    // and nobody is near: every train would go without its forces, which is what the tests are about; off by default in the original
+    rules.vehicles.kinematic_radius = 0.0;
 
     let mut test = TestSettings::default();
     test.apply(options);
@@ -141,6 +143,14 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
                     && val >= 0.0
                 {
                     rules.vehicles.friction = val;
+                }
+            }
+            "physics.lod" => {
+                if let Some(val) = iter.next().and_then(|word| word.parse::<f64>().ok())
+                    && val.is_finite()
+                    && val >= 0.0
+                {
+                    rules.vehicles.kinematic_radius = val;
                 }
             }
             "physics.derailment" => {
@@ -326,5 +336,17 @@ mod tests {
         let odd = read(&["physics.colisions new", "friction 0.5"]);
         assert_eq!(odd.faults.len(), 1, "{:?}", odd.faults);
         assert_eq!(odd.rules.vehicles.friction, 0.5);
+    }
+
+    #[test]
+    fn trains_go_by_their_forces_though_no_player_is_near() {
+        let radius = |lines: &[&str]| {
+            let lines: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
+            let read = parse_ini(&lines, &TestOptions::default(), false);
+            assert!(read.faults.is_empty(), "{:?}", read.faults);
+            read.rules.vehicles.kinematic_radius
+        };
+        assert_eq!(radius(&[]), 0.0);
+        assert_eq!(radius(&["physics.lod 5000"]), 5000.0);
     }
 }

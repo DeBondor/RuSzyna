@@ -300,3 +300,65 @@ fn the_physics_of_the_trains_can_be_written_down() {
     run(&mut simulation, 1.0);
     assert_eq!(size(&folder), written);
 }
+
+#[test]
+fn a_state_taken_at_any_moment_goes_on_to_the_bit() {
+    let line = overhead_line();
+    let scenery =
+        format!("time 10:00 6:00 19:30 endtime\n{TRACKS}catenary siec.txt endcatenary\nFirstInit\n{TRAIN}");
+    let made = Made::new("moments", &[("made.scn", &scenery), ("siec.txt", &line)]);
+    let content = made.load(Wish::default());
+    let mut simulation = Simulation::new(&content, Rules::default());
+    let me = simulation.enter_alone("Player", DVec3::new(-8.0, 0.0, 100.0), 0.0);
+    let go = Action::Order {
+        vehicle: vehicle(&simulation, "LOK"),
+        text: "SetVelocity".into(),
+        values: [60.0, 60.0],
+    };
+    simulation.act(me, &go).expect("one may");
+    // from cold to 60 km/h: the pantographs go up, the breaker closes, the relays and the controller work. Each state is followed for
+    // two seconds, for a timer which was forgotten shows only as it runs out
+    let every = std::env::var("RSZ_EVERY")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(43);
+    let mut others: std::collections::VecDeque<(u64, Simulation)> = Default::default();
+    for frame in 0..3000_u64 {
+        if frame % every == 0 {
+            let bytes = simulation
+                .save()
+                .expect("it can be saved")
+                .to_bytes()
+                .expect("and written");
+            let saved = Saved::from_bytes(&bytes).expect("and read");
+            let again = Simulation::restore(&content, &saved).expect("and gone on from");
+            others.push_back((frame, again));
+        }
+        simulation.step();
+        for (_, again) in &mut others {
+            again.step();
+        }
+        if others.front().is_some_and(|(from, _)| frame - from >= 100) {
+            let (from, again) = others.pop_front().expect("there is one");
+            let states = [&simulation, &again].map(|one| one.save().expect("it can be saved"));
+            let apart = states[0].differences(&states[1]);
+            if !apart.is_empty() {
+                let [one, other] = [&simulation, &again].map(|one| {
+                    let id = vehicle(one, "LOK");
+                    let world = one.vehicles().vehicle(id).expect("there");
+                    let body = one.vehicles().fleet().vehicle(id).expect("there");
+                    format!("{:?}\n{:?}", world.state, body.state)
+                });
+                let same = |(one, other): &(u8, u8)| one == other;
+                let at = one.bytes().zip(other.bytes()).take_while(same).count();
+                let part = |text: &str| {
+                    text.chars()
+                        .skip(at.saturating_sub(300))
+                        .take(420)
+                        .collect::<String>()
+                };
+                panic!("saved at {from}: {apart:?}\n{}\n{}", part(&one), part(&other));
+            }
+        }
+    }
+}
