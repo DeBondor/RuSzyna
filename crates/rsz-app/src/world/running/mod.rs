@@ -63,13 +63,17 @@ pub struct RunningMaker {
 
 impl WorldMaker for RunningMaker {
     fn make(self: Box<Self>, content: &Arc<Content>, watch: &Watch) -> Result<Made, Message> {
+        let clock = std::time::Instant::now();
+        let took = |what: &str| tracing::debug!("{what}: {:.2} s", clock.elapsed().as_secs_f64());
         let simulated = read(content, watch)?;
+        took("the simulation has read the scenery");
         // nobody draws animals yet, and one can't be struck by what isn't seen
         let rules = Rules {
             animals: false,
             ..Rules::default()
         };
         let simulation = Simulation::new(&simulated, rules);
+        took("it is made");
         let kinds = Kinds::new(content);
         let start = {
             let view = simulation.view();
@@ -96,8 +100,12 @@ impl WorldMaker for RunningMaker {
             looks::start(content, &stands, self.vehicle.as_deref(), self.on_foot)
         };
         let mut world = RunningWorld::new(content, simulation, kinds);
-        world.enter(self.player.as_deref().unwrap_or("Player"), &start);
+        let yaw = world.stand(&start);
+        // the simulation works the forms out for itself as soon as somebody is near, which takes much longer
         world.prepare_forms(self.cache.as_ref());
+        took("one can walk in the vehicles");
+        world.enter(self.player.as_deref().unwrap_or("Player"), yaw);
+        took("somebody is in it");
         watch.at(Stage::World, 1.0);
         Ok(Made {
             world: Box::new(world),
@@ -216,7 +224,8 @@ impl RunningWorld {
         &self.simulation
     }
 
-    fn enter(&mut self, name: &str, start: &Start) {
+    /// Looks around where the player begins. Returns the way they look.
+    fn stand(&mut self, start: &Start) -> f64 {
         let (position, yaw) = match start {
             Start::OnFoot { position, yaw } => (*position, *yaw),
             Start::Cab(vehicle, _) => {
@@ -229,7 +238,12 @@ impl RunningWorld {
             }
         };
         self.place = position;
-        self.me = self.simulation.enter_alone(name, position, yaw);
+        self.look_over(true);
+        yaw
+    }
+
+    fn enter(&mut self, name: &str, yaw: f64) {
+        self.me = self.simulation.enter_alone(name, self.place, yaw);
         self.look_over(true);
     }
 

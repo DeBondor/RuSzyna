@@ -468,6 +468,21 @@ impl Look {
                 ends.map(|link| link.and_then(|link| Some((*world.index.get(&link.track)?, link))))
             });
         }
+        // the ballast of a switch often has a texture of its own, which tells nothing: its timbers are as the sleepers beside it
+        let beside: Vec<Option<SleeperKind>> = (world.rails.iter())
+            .map(|rail| {
+                let bare = rail.switch && rail.beams.is_none() && rail.bed.is_some() && rail.visible;
+                let links = rail.links.iter().flatten().flatten();
+                let mut kinds = links.filter_map(|(other, _)| world.rails[*other].beams.map(|own| own.kind));
+                kinds.next().filter(|_| bare && options.sleepers != Sleepers::None)
+            })
+            .collect();
+        for (rail, kind) in world.rails.iter_mut().zip(beside) {
+            if let Some(kind) = kind {
+                let half = 0.5 * rail.gauge + RAIL_REACH + rules::BEAM_OVERHANG;
+                rail.beams = Some(Beams { kind, half });
+            }
+        }
         world.shapes = shapes.iter().map(RailShape::new).collect();
         world.ground = world
             .rails

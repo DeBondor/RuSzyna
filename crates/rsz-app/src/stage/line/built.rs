@@ -322,6 +322,12 @@ impl Part {
         self.origin
     }
 
+    /// How many triangles it has.
+    pub fn triangles(&self) -> usize {
+        let solids: usize = self.solids.iter().map(|shape| shape.indices.len() / 3).sum();
+        solids + self.roads.iter().map(|mesh| mesh.indices.len() / 3).sum::<usize>()
+    }
+
     /// Its lamps.
     pub fn take_lamps(&mut self) -> Vec<(Lamp, bool)> {
         std::mem::take(&mut self.lamps)

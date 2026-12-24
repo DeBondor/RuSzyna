@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
 # A few entries of the catalogue of MaSzyna (https://github.com/MaSzyna-EU07/maszyna): data/powerline_catalog.txt, for the trial scenery.
-source strunobet_zn url="https://www.strunobet.pl/oferta/zerdzie-zelbetowe-zn/"
-source strunobet_w1 url="https://www.strunobet.pl/oferta/slupy-oswietleniowe-eop/"
-source ensto_lsni url="https://static.ensto.com/files/brochures/en-280-lsni-ensto.pdf"
-source philips_sgs102 url="https://www.assets.lighting.philips.com/is/content/PhilipsLighting/fp910925703312-pss-pl_pl"
-source simulator url="https://github.com/MaSzyna-EU07/maszyna"
-pole_zn ZN10/200 length=10.0 top_a=100 top_b=150 base_c=170 base_d=250 force_x=246 force_y=135 mass=615 openings_from=0.21 openings_to=0.70 openings=9 tie=60 src=strunobet_zn
+source strunobet_zn url="https://www.strunobet.pl/oferta/zerdzie-zelbetowe-zn/" title="Strunobet-Migacz: zerdzie zelbetowe ZN, tabela i rysunek"
+source strunobet_w1 url="https://www.strunobet.pl/oferta/slupy-oswietleniowe-eop/" title="Strunobet-Migacz: wysiegnik jednoramienny W1, rysunek i tabela wymiarow"
+source ensto_lsni url="https://static.ensto.com/files/brochures/en-280-lsni-ensto.pdf" title="Energolinia/Ensto: katalog LSNi + Lnni, sierpien 2021"
+source philips_sgs102 url="https://www.assets.lighting.philips.com/is/content/PhilipsLighting/fp910925703312-pss-pl_pl" title="Philips Malaga SGS102 SON-T 150 W, karta produktu"
+source simulator url="https://github.com/MaSzyna-EU07/maszyna" title="A convention of the simulator itself, not of a catalogue"
+pole_zn ZN10/200 length=10.0 top_a=100 top_b=150 base_c=170 base_d=250 force_x=246 force_y=135 mass=615 openings_from=0.21 openings_to=0.70 openings=9 tie=60 src=strunobet_zn check="openings measured off the drawing"
 arm W1-50/5 reach=50 tilt=5 height=52 mass=2.58 tube=48.3 vertical=300 bend=170 src=strunobet_w1
-luminaire SGS102-150 power=150 flux=16600 flux_kind=lamp cct=2000 tilt=15 spigot=42-60 length=635 width=375 height=195 src=philips_sgs102
-clamp ABC-bracket drop=0.30 offset=0.12 width=60 height=120 depth=80 src=ensto_lsni
-photometry light reference=3183 src=simulator
-embedment zn depth=1.8 src=ensto_lsni
+luminaire SGS102-150 maker=Philips name="Malaga SGS102 SON-T 150 W" power=150 flux=16600 flux_kind=lamp cct=2000 tilt=15 spigot=42-60 length=635 width=375 height=195 src=philips_sgs102 check="length and width from the drawing of malaga_sf (the deep bowl version, 315 high); the FG variant has its flat glass under the shell, 195 high; flux and cct from philips_sonpia; no photometry of this variant found for its lor: the flux of the lamp as it is"
+embedment zn depth=1.8 src=ensto_lsni check="estimated for the ZN poles"
 clearance ground_lv height=5.0 src=ensto_lsni
 clearance arm_conductors height=0.6 src=simulator
+clearance fittings_ground height=4.0 src=simulator
+clamp ABC-bracket drop=0.30 offset=0.12 width=60 height=120 depth=80 src=ensto_lsni check="estimated: a bracket with a suspension clamp of the Ensto system"
+photometry light reference=3183 src=simulator

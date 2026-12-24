@@ -49,6 +49,7 @@ use controls::Controls;
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
+use line::ahead::Ahead;
 use line::built::{self, Built};
 use line::growth::{self, Growth, Piece};
 use line::rails::{self, Rails};
@@ -173,6 +174,8 @@ struct GroundSquare {
 
 struct TrackCell {
     bed: Option<SectionId>,
+    /// The model of roads and water, in the same section.
+    bed_model: Option<ModelId>,
     steel: Option<(ModelId, DVec3)>,
     steel_section: Option<SectionId>,
     ballast: Option<(ModelId, DVec3)>,
@@ -217,6 +220,8 @@ pub struct Stage {
     wires: Wires,
     built: Built,
     growth: Growth,
+    /// Where the player's train goes.
+    ahead: Ahead,
     passings: Vec<TrackPassing>,
     tables: Vec<Table>,
     /// How often the tracks were bent.
@@ -290,6 +295,7 @@ impl Stage {
             wires: Wires::default(),
             built: Built::new(&content),
             growth,
+            ahead: Ahead::default(),
             passings: Vec::new(),
             tables: (content.network.tracks().iter().enumerate())
                 .filter(|(_, track)| track.kind == rsz_scenery::TrackKind::Table && track.look.is_some())
@@ -410,9 +416,10 @@ impl Stage {
         self.keep_walkable(scene, feet);
         if self.looked_from.is_none_or(|last| last.distance(eye) > 20.0) {
             self.looked_from = Some(eye);
+            self.ahead = Ahead::of(&self.content.network, self.track_state.as_deref(), scene);
             self.keep_ground(renderer, eye);
             self.keep_tracks(renderer, eye);
-            self.objects.keep(eye, self.reach.objects);
+            self.objects.keep(eye, self.reach.objects, &self.ahead);
         }
         self.growth.push(scene, eye);
         self.passings.clear();

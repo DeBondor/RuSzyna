@@ -15,14 +15,17 @@ use crate::stage::line::rails::{self, Round};
 impl Stage {
     pub(super) fn keep_ground(&mut self, renderer: &mut Renderer, eye: DVec3) {
         let reach = self.reach.ground;
-        let away = |plot: &Plot| ground_distance(*plot, eye);
+        let ahead = std::mem::take(&mut self.ahead);
+        let away = |plot: &Plot| ahead.away(eye, reach, |place| ground_distance(*plot, place));
+        let mut gone = Vec::new();
         self.ground.retain(|plot, kept| {
             let stays = away(plot) < reach * SLACK;
             if !stays && let Kept::There(ground) = kept {
-                for (.., section) in &ground.parts {
+                for (id, .., section) in &ground.parts {
                     section
                         .iter()
                         .for_each(|section| renderer.scenery.remove(*section));
+                    gone.push(*id);
                 }
             }
             stays || matches!(kept, Kept::Asked)
@@ -47,6 +50,8 @@ impl Stage {
                 show_ranges(&gpu, renderer, ground, away(plot));
             }
         }
+        self.ahead = ahead;
+        self.drop_models(renderer, gone, None);
     }
 
     pub(super) fn take_ground(&mut self, renderer: &mut Renderer, plot: Plot, parts: Vec<GroundPart>) {
@@ -72,14 +77,19 @@ impl Stage {
     }
 
     pub(super) fn keep_tracks(&mut self, renderer: &mut Renderer, eye: DVec3) {
-        let far = self.reach.tracks * SLACK;
+        let reach = self.reach.tracks;
+        let ahead = std::mem::take(&mut self.ahead);
+        let away = |cell: Cell| ahead.away(eye, reach, |place| cell_distance(cell, place));
+        let mut gone = Vec::new();
         self.tracks.retain(|cell, kept| {
-            let stays = cell_distance(*cell, eye) < far;
+            let stays = away(*cell) < reach * SLACK;
             if !stays && let Kept::There(tracks) = kept {
                 let sections = [tracks.bed, tracks.steel_section, tracks.ballast_section];
                 for section in sections.into_iter().flatten() {
                     renderer.scenery.remove(section);
                 }
+                let models = [tracks.steel, tracks.ballast].into_iter().flatten();
+                gone.extend(models.map(|(id, _)| id).chain(tracks.bed_model));
             }
             stays || matches!(kept, Kept::Asked)
         });
@@ -92,12 +102,14 @@ impl Stage {
             .copied()
             .collect();
         for cell in cells {
-            let away = cell_distance(cell, eye);
-            if away < self.reach.tracks && !self.tracks.contains_key(&cell) {
+            let away = away(cell);
+            if away < reach && !self.tracks.contains_key(&cell) {
                 self.tracks.insert(cell, Kept::Asked);
                 self.ask_tracks(cell, away as f32);
             }
         }
+        self.ahead = ahead;
+        self.drop_models(renderer, gone, None);
         let round = self.rails.plan(self.reach.rails, eye);
         for (chunk, level, version, away) in &round.build {
             self.ask_rails(*chunk, *level, *version, *away);
@@ -259,7 +271,8 @@ impl Stage {
         let bed = renderer.resources.model(&format!("{name}/bed"));
         let steel = renderer.resources.model(&format!("{name}/steel"));
         let mut instances = Vec::new();
-        if part.bed.triangles() > 0 {
+        let has_bed = part.bed.triangles() > 0;
+        if has_bed {
             self.sources.insert(bed, Source::Tracks(cell));
             renderer.resources.supply_model(bed, part.bed);
             instances.push(land::placed(bed, part.origin, false));
@@ -291,6 +304,7 @@ impl Stage {
                 }) => Some(*section),
                 _ => Some(renderer.scenery.add(&gpu, instances, &part.wires)),
             },
+            bed_model: has_bed.then_some(bed),
             ballast: has_ballast.then_some((ballast, part.origin)),
             ballast_section: old.as_ref().and_then(|old| old.ballast_section),
             steel: has_steel.then_some((steel, part.origin)),

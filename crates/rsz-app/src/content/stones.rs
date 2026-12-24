@@ -72,7 +72,7 @@ pub fn find(rgba: &[u8], width: usize, height: usize) -> Stones {
     // the ends of the sleepers reach a little into the last column
     let (first, count) = best;
     let from = first + usize::from(first > 0);
-    let to = first + count - usize::from(first + count < columns);
+    let to = (first + count).saturating_sub(usize::from(first + count < columns));
     if to >= from + LEAST {
         Stones::Strip(from * side, (to - from) * side)
     } else {

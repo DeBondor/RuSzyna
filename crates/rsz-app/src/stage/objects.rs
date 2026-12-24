@@ -19,6 +19,7 @@ use crate::content::models::ModelInfo;
 use crate::content::places::ModelPlace;
 use crate::stage::land::{CELL, Cell, cell_distance, cell_of, distance_to};
 use crate::stage::lights::{Around, Lights};
+use crate::stage::line::ahead::Ahead;
 use crate::stage::line::rails::is_part;
 use crate::stage::{SLACK, Source, ids, scenery_wires};
 use crate::world::scene::{ModelChange, Scene};
@@ -147,15 +148,16 @@ impl Objects {
     }
 
     /// Decides which squares there are around a place. What is dropped leaves with the next update.
-    pub fn keep(&mut self, eye: DVec3, reach: f64) {
+    pub fn keep(&mut self, eye: DVec3, reach: f64, ahead: &Ahead) {
+        let away = |cell: Cell| ahead.away(eye, reach, |place| cell_distance(cell, place));
         for (cell, square) in &mut self.squares {
-            if *cell != FAR_SQUARE && cell_distance(*cell, eye) > reach * SLACK {
+            if *cell != FAR_SQUARE && away(*cell) > reach * SLACK {
                 square.built = false;
                 square.stale = false;
             }
         }
         for cell in self.sorted.keys() {
-            if cell_distance(*cell, eye) <= reach {
+            if away(*cell) <= reach {
                 let square = self.squares.entry(*cell).or_default();
                 square.stale |= !square.built;
             }

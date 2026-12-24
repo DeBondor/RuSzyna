@@ -129,15 +129,20 @@ impl World {
                     .and_then(|(other, next)| next.bed.as_ref().map(|bed| (bed, self.bed_top(other, level))))
             });
             let own = (bed, self.bed_top(track, level));
+            // towards a track without beams, whose ballast lies higher, that of a track with them rises
+            let joined = |end: usize| {
+                let top = self.neighbour(track, path, end).map(|other| self.bed_top(other, level));
+                (own.0, top.map_or(own.1, |top| top.min(own.1)))
+            };
             let start = if rail.switch {
                 ends[0].or(ends[1]).unwrap_or(own)
             } else {
-                own
+                joined(0)
             };
             let end = if rail.switch {
                 ends[1].unwrap_or(start)
             } else {
-                own
+                joined(1)
             };
             self.lay_bed(
                 track,
