@@ -32,6 +32,7 @@ rsz-physics.workspace = true
 rsz-vehicle.workspace = true
 rsz-cab.workspace = true
 rsz-sim.workspace = true
+rsz-wildlife.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-addon.workspace = true
 ab_glyph = "0.2.33"

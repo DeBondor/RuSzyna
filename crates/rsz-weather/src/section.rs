@@ -332,12 +332,23 @@ impl<'a, S: AsRef<str>> Reader<'a, '_, S> {
         }
     }
 
+    /// Whether the keyword which comes next is the kind of weather of its name and not an entry: nothing follows it which such an
+    /// entry would have.
+    fn names_a_kind(&self, keyword: &str) -> bool {
+        const KINDS: [&str; 5] = ["none", "rain", "snow", "auto", "automatic"];
+        let after = self.words.get(self.next + 1).map(AsRef::as_ref);
+        let is_entry = after.is_some_and(|word| {
+            number(word).is_some() || KINDS.iter().any(|kind| kind.eq_ignore_ascii_case(word))
+        });
+        Kind::from_name(keyword).is_some() && !is_entry
+    }
+
     /// `climate [kind]`: the weather the place has in this month; without a kind an average day, `random`: one drawn as often
     /// as each comes.
     fn climate(&mut self) {
         let named = self
             .peek()
-            .filter(|word| !is_keyword(word) && number(word).is_none());
+            .filter(|word| (!is_keyword(word) || self.names_a_kind(word)) && number(word).is_none());
         self.next += usize::from(named.is_some());
         let word = named.unwrap_or("typical");
         // a seed of the description makes the same day each time, without one it's another day each time

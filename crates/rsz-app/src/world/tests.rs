@@ -223,6 +223,7 @@ fn a_moving_frame_is_drawn_between_its_places() {
                 doors: Arc::from([]),
                 coupled: [None; 2],
                 lamps: Arc::from([]),
+                works: Arc::default(),
             }],
             ..Scene::default()
         })

@@ -17,9 +17,11 @@ use rsz_sim::view::VehicleView;
 use rsz_walk::VehicleWalk;
 use rsz_walk::vehicle::OpeningKind;
 
+use super::works::works;
 use crate::content::vehicle::VehicleKind;
 use crate::world::looks::headlights;
 use crate::world::scene::{Below, PartState, SceneLamp, VehicleModel};
+use crate::world::works::Works;
 
 /// Openings of two forms of a vehicle farther apart than this aren't the same one, metres.
 const SAME: f64 = 1.0;
@@ -29,7 +31,8 @@ const SAME: f64 = 1.0;
 pub struct Names(HashMap<String, Name>);
 
 impl Names {
-    fn get(&mut self, name: &str) -> Name {
+    /// A name, the same one each time.
+    pub fn get(&mut self, name: &str) -> Name {
         if let Some(known) = self.0.get(name) {
             return Name::clone(known);
         }
@@ -59,6 +62,7 @@ pub struct Shape {
     pub parts: Arc<[PartState]>,
     pub doors: Arc<[f32]>,
     pub lamps: Arc<[SceneLamp]>,
+    pub works: Arc<Works>,
 }
 
 impl Default for Shape {
@@ -67,6 +71,7 @@ impl Default for Shape {
             parts: Arc::from([]),
             doors: Arc::from([]),
             lamps: Arc::from([]),
+            works: Arc::default(),
         }
     }
 }
@@ -82,6 +87,10 @@ impl Shape {
     pub fn update(&mut self, look: &Look<'_>, names: &mut Names) {
         keep(&mut self.parts, parts(look, names));
         keep(&mut self.lamps, lamps(look));
+        let works = works(look.simulation, look.seen, look.cab.map(|(cab, _)| cab), names);
+        if *self.works != works {
+            self.works = Arc::new(works);
+        }
         if let Some(form) = look.form {
             keep(&mut self.doors, doors(look, form));
         }

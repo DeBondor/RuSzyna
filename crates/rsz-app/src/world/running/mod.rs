@@ -8,6 +8,7 @@
 mod kinds;
 mod panel;
 mod shape;
+mod works;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -652,11 +653,14 @@ impl World for RunningWorld {
                 doors: Arc::clone(&kept.shape.doors),
                 coupled: rsz_core::End::BOTH.map(|end| seen.coupled(end)),
                 lamps: Arc::clone(&kept.shape.lamps),
+                works: Arc::clone(&kept.shape.works),
             })
         });
         scene.vehicles = vehicles.collect();
         scene.vehicles.sort_by_key(|vehicle| vehicle.id);
         scene.models = Arc::clone(&self.models);
+        let now = self.simulation.time() - (1.0 - share) * FRAME;
+        self.simulation.wildlife().show(now, &mut scene.animals);
         scene.weather = weather_scene(self.simulation.sky().world(), self.cuts);
         scene.weather.seconds -= (1.0 - share) * FRAME;
         scene.looked = self.looked.clone();

@@ -1,13 +1,39 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The weather of a scenery: how it begins, and what the picture and the sound take from it.
 
-use rsz_core::glam::DVec2;
-use rsz_weather::{Choice, Command, Setup, Stations, World};
+use rsz_core::glam::{DVec2, Vec2};
+use rsz_weather::snow::SnowCover;
+use rsz_weather::{Choice, CloudLayer, Command, Setup, Stations, World};
 
 use crate::world::scene::WeatherScene;
 
 /// Snow of this depth covers everything, metres.
 const COVERED: f32 = 0.04;
+
+/// What only the picture takes from the weather: the clouds, and what lies on the ground.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct AirScene {
+    /// The layers of clouds, their heights over the ground of the weather.
+    pub clouds: Vec<CloudLayer>,
+    /// How far the wind has carried them, metres to the west and to the north.
+    pub carried: DVec2,
+    /// The wind up there, m/s.
+    pub cloud_wind: Vec2,
+    /// How patchy the fog on the ground is, 0 to 1.
+    pub patchiness: f32,
+    /// The snow lying and the ice on the wires.
+    pub snow: SnowCover,
+    /// The film of water on surfaces in the open, 0 to 1.
+    pub water: f32,
+    /// Glaze and frost on them, 0 to 1.
+    pub ice: f32,
+    /// How high the sun stands, degrees.
+    pub sun: f32,
+    /// How light it is, 0 the darkest night, 1 a bright day.
+    pub light: f32,
+    /// Seconds since the weather began, for what goes on slowly.
+    pub time: f64,
+}
 
 /// Begins the weather of a loaded scenery ([`crate::content::Content::weather`]). What isn't understood of it is only told of in the
 /// log.
@@ -53,6 +79,18 @@ pub fn weather_scene(weather: &rsz_weather::World, cuts: u32) -> WeatherScene {
         snow_depth: view.snow.depth,
         wind: view.wind,
         cuts,
+        air: AirScene {
+            clouds: conditions.clouds.clone(),
+            carried: view.cloud_offset,
+            cloud_wind: view.cloud_velocity,
+            patchiness: conditions.fog_noise,
+            snow: *view.snow,
+            water: view.surfaces.water.clamp(0.0, 1.0),
+            ice: view.surfaces.ice.clamp(0.0, 1.0),
+            sun: view.sun.height,
+            light: view.light.level,
+            time: view.time,
+        },
     }
 }
 
