@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# The repository is private, so every minute costs. A pull request runs one Linux job; a push to main runs nothing while the
-# port is under way. Windows (which counts double) and the packages for players are built only when somebody asks:
-# Actions > CI > Run workflow, or: gh workflow run ci.yml -f windows=true -f dist=true
+# The repository is private, so every minute costs. A pull request runs the Linux jobs; a push to main runs nothing while the port is
+# under way. Windows (which counts double), macOS (ten times) and the packages for players are built only when somebody asks:
+# Actions > CI > Run workflow, or: gh workflow run ci.yml -f windows=true -f macos=true -f dist=true
 #
 # `cargo run -p xtask --` is `cargo xtask` spelled out. The steps themselves are in xtask/src/check.rs, so that a
-# developer runs the same ones: cargo xtask check
+# developer runs the same ones: cargo xtask check, and cargo xtask check --launcher for the workspace of the launcher
 name: CI
 
 on:
@@ -16,8 +16,12 @@ on:
         description: Check on Windows too
         type: boolean
         default: true
+      macos:
+        description: Compile on macOS too
+        type: boolean
+        default: false
       dist:
-        description: Build the packages for Linux and Windows
+        description: Build the packages for Linux and Windows, and for macOS if it is chosen
         type: boolean
         default: false
 
@@ -64,6 +68,34 @@ jobs:
       - run: cargo run --locked -p xtask -- doctor
       - run: cargo run --locked -p xtask -- check --locked
 
+  launcher-linux:
+    name: Launcher (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # what GPUI needs for windows of X11 and Wayland, beside that of the engine
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers libfontconfig-dev libfreetype-dev \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev desktop-file-utils
+      - name: The files for the desktop
+        run: |
+          desktop-file-validate tools/package/linux/ruszyna.desktop
+          sh -n tools/package/linux/install.sh
+          sh -n tools/package/macos/dmg.sh
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo run --locked -p xtask -- check --launcher --locked
+
   windows:
     name: Check (Windows)
     if: github.event_name == 'workflow_dispatch' && inputs.windows
@@ -81,15 +113,58 @@ jobs:
       - run: cargo run --locked -p xtask -- doctor
       - run: cargo run --locked -p xtask -- check --locked
 
+  launcher-windows:
+    name: Launcher (Windows)
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo run --locked -p xtask -- check --launcher --locked
+
+  # nobody of us has a Mac: this only says whether it compiles, tests and all
+  macos:
+    name: Compile (macOS)
+    if: github.event_name == 'workflow_dispatch' && inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            launcher
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: plutil -lint tools/package/macos/Info.plist
+      - run: cargo check --locked --workspace --all-targets
+      # its folder says where its shaders are
+      - run: cargo check --locked --workspace --all-targets
+        working-directory: launcher
+
   dist:
     name: Package (${{ matrix.name }})
     if: github.event_name == 'workflow_dispatch' && inputs.dist
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Linux, os: ubuntu-24.04 }
-          - { name: Windows, os: windows-2025 }
+        # an older Linux, as the programs need a glibc as new as that of the computer they were built on
+        include: >-
+          ${{ fromJSON(inputs.macos
+          && '[{"name":"Linux","os":"ubuntu-22.04"},{"name":"Windows","os":"windows-2025"},{"name":"macOS","os":"macos-15"}]'
+          || '[{"name":"Linux","os":"ubuntu-22.04"},{"name":"Windows","os":"windows-2025"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -100,17 +175,32 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev \
+            libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev
       - name: Rust, as rust-toolchain.toml says
         run: rustup show active-toolchain || rustup toolchain install
       # no cache: seldom run, and a release is better built from nothing
       - run: cargo run --locked -p xtask -- dist --locked
+      # the whole way of a player, in folders of its own: look at the zip, install it, ask the installed one, remove it
+      - name: Try the package
+        if: runner.os != 'macOS'
+        run: |
+          unpacked=$(find dist -maxdepth 1 -mindepth 1 -type d)
+          "$unpacked/ruszyna" --home home program inspect dist/*.zip
+          "$unpacked/ruszyna" --home home program install --to installed
+          installed/ruszyna --home home program
+          installed/ruszyna --home home program remove
+          test ! -e installed
+      - name: An image to drag the program from
+        if: runner.os == 'macOS'
+        run: sh tools/package/macos/dmg.sh "$(find dist -maxdepth 1 -mindepth 1 -type d)"
       - uses: actions/upload-artifact@v4
         with:
           name: ruszyna-${{ matrix.name }}
           path: |
             dist/*.zip
             dist/*.zip.sha256
+            dist/*.dmg
           if-no-files-found: error
           # packed already
           compression-level: 0
