@@ -19,7 +19,7 @@ use rsz_input::{Command, InputConfig, InputEvent, Phase};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{Quality, Settings};
-use rsz_pyhost::Value;
+use rsz_pyhost::{HostState, HostStatus, Value};
 use rsz_render::capture::Offscreen;
 use rsz_render::{Gpu, GpuOptions};
 use rsz_texture::Image;
@@ -36,6 +36,8 @@ struct Drive {
     gpu: Gpu,
     game: Game,
     target: Offscreen,
+    /// What the displays took of each frame of `live`, milliseconds.
+    own: Vec<f64>,
     _home: tempfile::TempDir,
 }
 
@@ -88,6 +90,7 @@ impl Drive {
             gpu,
             game,
             target,
+            own: Vec::new(),
             _home: home,
         };
         let start = Instant::now();
@@ -132,6 +135,8 @@ impl Drive {
             self.frames(1);
             let took = start.elapsed().as_secs_f64();
             times.push(took * 1000.0);
+            let own = self.play().displays().work().last;
+            self.own.push(own * 1000.0);
             std::thread::sleep(Duration::from_secs_f64((STEP - took).max(0.0)));
         }
         times.sort_by(f64::total_cmp);
@@ -169,7 +174,7 @@ impl Drive {
 }
 
 /// A flat screen on the desk of the TEK-4, whose model has none yet, and the script which draws on it.
-fn testowo_with_a_screen(folder: &Path) {
+fn testowo_with_a_screen(folder: &Path, screens: &str) {
     let own = own_world().expect("our own world").join("dynamic/testowo");
     let to = folder.join("dynamic/testowo");
     std::fs::create_dir_all(&to).expect("a folder");
@@ -181,12 +186,14 @@ transform:\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\nnumverts: 6
 0\n0.20 6.80 2.42 0 0\n0.62 6.86 2.69 1 1\n0.20 6.86 2.69 0 1\n";
     std::fs::write(to.join("tek4_kabina1.t3d"), model + screen).expect("it can be written");
     let mmd = std::fs::read_to_string(own.join("tek4.mmd")).expect("the locomotive");
-    let entry = "clock: analog\n  luascreen: { ekran.lua target: ekran }\n\ncab2definition:";
-    let changed = mmd.replacen("clock: analog\n\ncab2definition:", entry, 1);
+    let entry = format!("clock: analog\n  {screens}\n\ncab2definition:");
+    let changed = mmd.replacen("clock: analog\n\ncab2definition:", &entry, 1);
     assert_ne!(mmd, changed, "the definition looks otherwise");
     std::fs::write(to.join("tek4.mmd"), changed).expect("it can be written");
     std::fs::write(to.join("ekran.lua"), include_str!("data/ekran.lua")).expect("it can be written");
 }
+
+const LUA: &str = "luascreen: { ekran.lua target: ekran }";
 
 /// How many texels have the colour of the ground of the screen: `{ 10, 16, 22 }` of the script, or `{ 2, 3, 4 }` once it is dimmed.
 fn like(image: &Image, colour: [u8; 3]) -> usize {
@@ -207,7 +214,7 @@ const DIMMED: [u8; 3] = [2, 3, 4];
 fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_to_a_touch() {
     let _turn = turn();
     let overlay = tempfile::tempdir().expect("a folder");
-    testowo_with_a_screen(overlay.path());
+    testowo_with_a_screen(overlay.path(), LUA);
     let world = own_world().expect("our own world");
     let overlay = Some(overlay.path().to_owned());
     let Some(mut drive) = Drive::begin(world, overlay, "testowo_jazda.scn", "TEK4-007", (960, 540)) else {
@@ -261,70 +268,237 @@ fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_
 }
 
 #[test]
+fn without_python_its_screens_stay_dark_and_the_others_go_on() {
+    let _turn = turn();
+    let overlay = tempfile::tempdir().expect("a folder");
+    let screens = format!("pyscreen: {{ ekran target: ekran }}\n  {LUA}");
+    testowo_with_a_screen(overlay.path(), &screens);
+    let world = own_world().expect("our own world");
+    let overlay = Some(overlay.path().to_owned());
+    let Some(mut drive) = Drive::begin(world, overlay, "testowo_jazda.scn", "TEK4-007", (640, 360)) else {
+        return;
+    };
+    drive.key(Command::BatteryEnable);
+    drive.live(2.0);
+    assert!(drive.play().displays().work().pictures > 2, "that in Lua draws");
+    let hosts = drive.play().displays().hosts();
+    let given_up = |host: &HostStatus| matches!(host.state, HostState::GivenUp(_));
+    assert!(hosts.iter().any(given_up), "{hosts:?}");
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn a_script_which_hangs_is_stopped_and_the_game_never_waits() {
+    let Some(game) = std::env::var_os("RSZ_MASZYNA_DIR") else {
+        return;
+    };
+    let _turn = turn();
+    let overlay = tempfile::tempdir().expect("a folder");
+    testowo_with_a_screen(overlay.path(), "pyscreen: { rsz_hangs target: ekran }");
+    let own = own_world().expect("our own world");
+    let to = overlay.path().join("dynamic/testowo");
+    for file in std::fs::read_dir(own.join("dynamic/testowo")).expect("our vehicles") {
+        let file = file.expect("a file");
+        let copy = to.join(file.file_name());
+        if !copy.exists() {
+            std::fs::copy(file.path(), copy).expect("it can be written");
+        }
+    }
+    let script = "from PIL import Image
+class rsz_hangs(abstractscreenrenderer):
+\tdef __init__(self, lookup_path):
+\t\tself.count = 0
+\tdef _render(self, state):
+\t\tself.count += 1
+\t\twhile self.count > 3:
+\t\t\tpass
+\t\treturn Image.new('RGBA', (64, 64), (10, 16, 22, 255))
+";
+    std::fs::write(to.join("rsz_hangs.py"), script).expect("it can be written");
+    a_track_with(overlay.path(), "testowo", &["TEK4-007 none tek4"], "");
+    let overlay = Some(overlay.path().to_owned());
+    let Some(mut drive) = Drive::begin(game.into(), overlay, "rsz_displays.scn", "TEK4-007", (640, 360)) else {
+        return;
+    };
+    drive.key(Command::BatteryEnable);
+    drive.own.clear();
+    let start = Instant::now();
+    while start.elapsed().as_secs() < 90 {
+        drive.live(1.0);
+        // twice, and it is off for good
+        let losses: u32 = drive.play().displays().hosts().iter().map(|host| host.losses).sum();
+        if losses >= 2 {
+            break;
+        }
+    }
+    drive.live(2.0);
+    let hosts = drive.play().displays().hosts();
+    assert!(hosts.iter().any(|host| host.losses >= 2), "{hosts:?}");
+    let worst = drive.own.iter().copied().fold(0.0, f64::max);
+    println!("the displays took at most {worst:.3} ms of a frame while a script hung; {hosts:?}");
+    assert!(worst < 5.0, "{worst} ms");
+}
+
+/// Trains of the installation whose cabs have screens: the folder, then the name, the skin and the type of each vehicle.
+const TRAINS: [(&str, &[&str]); 7] = [
+    (
+        "en57al_v1",
+        &[
+            "EN57AL-1230ra EN57AL-1230ra AL-zachpom_I_RA",
+            "EN57AL-1230s EN57AL-1230s AL-zachpom_I_S",
+            "EN57AL-1230rb EN57AL-1230rb AL-zachpom_I_RB",
+        ],
+    ),
+    (
+        "en57_v2",
+        &[
+            "EN57-935ra EN57-935ra EN57RA_GSO_WKM1_KM_NS_N",
+            "EN57-935s EN57-935s EN57S_KE",
+            "EN57-935rb EN57-935rb EN57RB_GSO_KE",
+        ],
+    ),
+    ("vectron_v1", &["EU46-511 EU46-511 wariant_2n"]),
+    (
+        "impuls_v1",
+        &[
+            "36WEa-014A 36WEa-014A 36WEa-A_KD",
+            "36WEa-014B 36WEa-014B 36WEa-B_KD",
+            "36WEa-014C 36WEa-014C 36WEa-C_KD",
+        ],
+    ),
+    (
+        "elf_v1",
+        &[
+            "EN76-018a en76-018_a 22wee-a",
+            "EN76-018b en76-018_b 22wee-b",
+            "EN76-018c en76-018_c 22wee-c",
+            "EN76-018d en76-018_d 22wee-d",
+        ],
+    ),
+    (
+        "sa134_v1",
+        &["SA133-018a sa133-018a 218mc_a", "SA133-018b sa133-018b 218mc_b"],
+    ),
+    ("e186_v2", &["186-943 186-943 f140ms_2_2010plus_2011plus"]),
+];
+
+/// A scenery of one track with a train on it, a timetable, and two boards beside the track: one which has its texture from the scenery, one
+/// which gets it from an event.
+fn a_track_with(folder: &Path, stock: &str, vehicles: &[&str], above: &str) {
+    let scenery = folder.join("scenery");
+    std::fs::create_dir_all(&scenery).expect("a folder");
+    let mut text = String::from(
+        "FirstInit
+node -1 0 long track normal 1000 1.435 0.15 25 20 0 flat unvis
+0 0.2 0 0\n0 0 0\n0 0 0\n0 0.2 1000 0\n0\nendtrack
+node 500 0 board model 4 0.2 330 180 peronowe/tablica_kierunek.t3d \
+make:scripts/tablica_kierunek?kierunek_lewy=\"Testowo\"&kierunek_prawy=\"Probowice\" endmodel
+node 500 0 monitor model -4 0.2 330 180 peronowe/tablica_kierunek.t3d none endmodel
+event keyctrl01 texture 0 monitor 1 \
+make:scripts/tablica_kierunek?kierunek_lewy=\"Tam\"&kierunek_prawy=\"Sam\" none endevent
+trainset te101 long 300 0.1\n",
+    );
+    for (number, vehicle) in vehicles.iter().enumerate() {
+        let [name, skin, kind] = vehicle.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("three names: {vehicle}");
+        };
+        let driver = if number == 0 { "headdriver" } else { "nobody" };
+        let coupling = if number + 1 == vehicles.len() { 0 } else { 255 };
+        text += &format!(
+            "node -1 0 {name} dynamic {above}{stock} {skin} {kind} 0 {driver} {coupling} 0 enddynamic\n"
+        );
+    }
+    text += "endtrainset\ntime 12:00 4:30 20:00 endtime\n";
+    std::fs::write(scenery.join("rsz_displays.scn"), text).expect("it can be written");
+    let own = own_world().expect("our own world").join("scenery/te101.txt");
+    std::fs::copy(own, scenery.join("te101.txt")).expect("the timetable");
+}
+
+#[test]
 #[ignore = "needs a MaSzyna installation"]
 fn a_tour_through_the_cabs_of_an_installation() {
     let Some(game) = std::env::var_os("RSZ_MASZYNA_DIR") else {
         return;
     };
     let _turn = turn();
-    let list = std::env::var("RSZ_CABS").unwrap_or_else(|_| "baltyk_skm1.scn:EN57AL-1230ra".to_owned());
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter("rsz_app::displays=debug")
+        .try_init();
+    let wanted = std::env::var("RSZ_CABS").unwrap_or_default();
     let seconds = std::env::var("RSZ_SECONDS")
         .ok()
-        .and_then(|text| text.parse().ok())
-        .unwrap_or(10.0);
-    for cab in list.split(',') {
-        let (scenery, vehicle) = cab.split_once(':').expect("scenery:vehicle");
-        let Some(mut drive) = Drive::begin(PathBuf::from(&game), None, scenery, vehicle, (1600, 900)) else {
+        .and_then(|text| text.parse().ok());
+    let seconds: f64 = seconds.unwrap_or(10.0);
+    let late = |times: &[f64]| times[times.len() * 99 / 100];
+    for (stock, vehicles) in TRAINS {
+        if !wanted.is_empty() && !wanted.split(',').any(|wanted| wanted == stock) {
+            continue;
+        }
+        let overlay = tempfile::tempdir().expect("a folder");
+        a_track_with(overlay.path(), stock, vehicles, "pkp/");
+        let overlay = Some(overlay.path().to_owned());
+        let vehicle = vehicles[0].split(' ').next().expect("a name");
+        let game = PathBuf::from(&game);
+        let Some(mut drive) = Drive::begin(game, overlay, "rsz_displays.scn", vehicle, (1280, 720)) else {
             return;
         };
-        let without = drive.live(3.0);
+        let without = drive.live(2.0);
         for command in [Command::BatteryEnable, Command::CabActivationEnable] {
             drive.key(command);
         }
-        for command in [
-            Command::PantographRaiseRear,
-            Command::PantographRaiseFront,
-            Command::PantographRaiseSelected,
-        ] {
-            drive.key(command);
-        }
-        drive.live(4.0);
+        drive.play().act(Act::SceneryEvent(1));
+        drive.live(5.0);
         let battery = drive.told("battery");
+        let scene = drive.play().scene().clone();
+        let cab = scene.displays.cab.as_ref();
+        println!(
+            "{stock}: at the controls: {}, the cab: {:?}, signs: {:?}",
+            scene.drives,
+            cab.map(|cab| (cab.place, cab.is_own, cab.has_power)),
+            scene.displays.signs.values().next()
+        );
+        drive.own.clear();
         let before = drive.play().displays().work();
         let times = drive.live(seconds);
         let after = drive.play().displays().work();
         let frames = (after.frames - before.frames).max(1) as f64;
-        println!("{cab}: battery {battery:?}");
-        println!(
-            "  {:.1} pictures of scripts a second; the displays take {:.3} ms of a frame, at worst {:.3} ms",
-            (after.pictures - before.pictures) as f64 / seconds,
-            (after.sum - before.sum) / frames * 1000.0,
-            after.worst * 1000.0,
-        );
         let middle = |times: &[f64]| times[times.len() / 2];
         let late = |times: &[f64]| times[times.len() * 99 / 100];
+        let mut own = std::mem::take(&mut drive.own);
+        own.sort_by(f64::total_cmp);
         println!(
-            "  a frame: {:.1} ms (99 % within {:.1}), with the screens dark {:.1} ({:.1}); hosts {:?}",
+            "{stock}: battery {battery:?}, {:.1} pictures of scripts a second; the displays take {:.3} ms of a frame, 99 % within {:.3}",
+            (after.pictures - before.pictures) as f64 / seconds,
+            (after.sum - before.sum) / frames * 1000.0,
+            late(&own),
+        );
+        println!(
+            "  a frame: {:.2} ms (99 % within {:.2}), with the screens dark {:.2} ({:.2})",
             middle(&times),
             late(&times),
             middle(&without),
             late(&without),
-            drive.play().displays().hosts()
         );
-        let name = vehicle.replace(['/', ' '], "_");
-        for (view, down, aside) in [
-            ("ahead", 14.0, 0.0),
-            ("desk", 34.0, 0.0),
-            ("left", 26.0, 50.0),
-            ("right", 26.0, -50.0),
-        ] {
+        for host in drive.play().displays().hosts() {
+            println!("  {host:?}");
+        }
+        for (view, down, aside) in [("desk", 30.0, 0.0), ("left", 26.0, 50.0), ("right", 26.0, -50.0)] {
             drive.look_down(down, aside);
             drive.live(0.6);
-            drive.picture(&format!("{name}-{view}"));
+            drive.picture(&format!("{stock}-{view}"));
         }
-        println!(
-            "  {} MB of textures on the card",
-            drive.game.renderer().resources.holdings().texture_bytes >> 20
-        );
+        for (view, x, z, yaw) in [
+            ("front", 3.0, 316.0, 190.0),
+            ("side", 7.0, 296.0, 250.0),
+            ("boards", 0.0, 322.0, 0.0),
+        ] {
+            drive.play().look_from(Bookmark {
+                position: DVec3::new(x, 2.6, z),
+                yaw: f64::to_radians(yaw),
+                pitch: 0.0,
+            });
+            drive.live(1.5);
+            drive.picture(&format!("{stock}-{view}"));
+        }
     }
 }
