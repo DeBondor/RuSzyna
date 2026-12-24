@@ -58,6 +58,9 @@ pub struct Args {
     /// Turns the torch on in --headless-frames
     #[arg(long)]
     pub torch: bool,
+    /// Plays without a window and without a card by the lines of a file, to try sessions and saving
+    #[arg(long, value_name = "FILE", hide = true)]
+    pub trial: Option<PathBuf>,
     /// Ends the game after so many seconds, for trying the window
     #[arg(long, value_name = "SECONDS", hide = true)]
     pub quit_after: Option<f64>,
@@ -140,6 +143,10 @@ pub enum ScreenArg {
     Credits,
     Weather,
     Quit,
+    Session,
+    Chat,
+    Drives,
+    Microphone,
     /// That of the loading, before it is over.
     Loading,
 }
@@ -154,6 +161,10 @@ impl ScreenArg {
             ScreenArg::Credits => Menu::Credits,
             ScreenArg::Weather => Menu::Weather,
             ScreenArg::Quit => Menu::Quit,
+            ScreenArg::Session => Menu::Session,
+            ScreenArg::Chat => Menu::Chat,
+            ScreenArg::Drives => Menu::Drives,
+            ScreenArg::Microphone => Menu::Microphone,
             ScreenArg::Loading => return None,
         })
     }

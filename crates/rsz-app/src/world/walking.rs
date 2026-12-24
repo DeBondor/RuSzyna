@@ -9,8 +9,8 @@ use rsz_core::{End, Frame, VehicleId, WalkerId};
 use rsz_walk::ground::{ChunkId, GroundChunk};
 use rsz_walk::vehicle::OpeningKind;
 use rsz_walk::{
-    Animator, Body, Mode, People, SeatRef, VehicleMotion, VehicleWalk, WalkAction, WalkEvent, WalkInput,
-    WalkWorld, Walker,
+    Animator, Body, Mode, People, Posture, SeatRef, VehicleMotion, VehicleWalk, WalkAction, WalkEvent,
+    WalkInput, WalkState, WalkWorld, Walker,
 };
 
 use crate::content::vehicle::VehicleKind;
@@ -76,6 +76,8 @@ pub enum Asked {
     Use(Thing),
     /// The view jumped.
     Jumped,
+    /// The player had an accident, or fell out of the world.
+    Hurt,
 }
 
 /// The player and all they can touch.
@@ -188,6 +190,31 @@ impl Walking {
         true
     }
 
+    /// The player is as they were before: a vehicle they were in has to have its form.
+    pub fn resume(&mut self, state: &WalkState) {
+        self.place(state.frame, state.position, state.yaw);
+        let Some(me) = self.people.get_mut(ME) else { return };
+        me.pitch = state.pitch;
+        if let (Frame::Vehicle(vehicle), Posture::Sitting(seat)) = (state.frame, state.posture) {
+            // by its place: in another form than it was the numbers may be others
+            let mut state = WalkState {
+                posture: Posture::Sitting(seat),
+                ..*state
+            };
+            rsz_sim::net::fit_seat(&self.world, &mut state);
+            if let Posture::Sitting(seat) = state.posture
+                && let Some(place) = self
+                    .world
+                    .seat(SeatRef { vehicle, seat })
+                    .map(|seat| seat.position)
+                && place.distance(state.position) < 0.3
+            {
+                me.mode = Mode::Sitting(SeatRef { vehicle, seat });
+                me.position = place;
+            }
+        }
+    }
+
     /// Whether the walkable form of a vehicle is known.
     pub fn has_form(&self, vehicle: VehicleId) -> bool {
         self.given.get(&vehicle).is_some_and(|given| given.1)
@@ -199,6 +226,7 @@ impl Walking {
         Me {
             state: walker.copied().unwrap_or_else(|| self.at_home()).state(),
             driving: walker.and_then(|walker| self.driving(walker)),
+            waits: false,
         }
     }
 
@@ -365,11 +393,11 @@ impl Walking {
         let events = self.people.step(&BTreeMap::from([(ME, input)]), dt, &self.world);
         for (_, event) in events {
             match event {
-                WalkEvent::Struck { speed, .. } if speed > HARMLESS => self.begin_accident(),
-                WalkEvent::Landed { speed } if speed > DEADLY_FALL => self.begin_accident(),
+                WalkEvent::Struck { speed, .. } if speed > HARMLESS => self.begin_accident(&mut asked),
+                WalkEvent::Landed { speed } if speed > DEADLY_FALL => self.begin_accident(&mut asked),
                 WalkEvent::Lost => {
                     self.place(Frame::World, self.home.0, self.home.1);
-                    asked.push(Asked::Jumped);
+                    asked.extend([Asked::Hurt, Asked::Jumped]);
                 }
                 _ => {}
             }
@@ -381,8 +409,9 @@ impl Walking {
         asked
     }
 
-    fn begin_accident(&mut self) {
+    fn begin_accident(&mut self, asked: &mut Vec<Asked>) {
         if self.accident.since.is_none() {
+            asked.push(Asked::Hurt);
             self.accident = Accident {
                 since: Some(0.0),
                 moved: false,

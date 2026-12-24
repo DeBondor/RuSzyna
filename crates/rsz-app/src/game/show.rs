@@ -13,6 +13,7 @@ use super::{Game, Meter, State};
 use crate::camera::View;
 use crate::play::Play;
 use crate::screens::{Ask, Menu, credits, hud, keys, loading, pause, settings, weather};
+use crate::session::screens as session;
 
 impl Game {
     /// Puts the interface together. Returns what the player asked for on it.
@@ -39,6 +40,9 @@ impl Game {
                 &loader.progress(),
                 self.painter.aspect(),
             ),
+            State::Failed(message) if self.ways.visits && self.ways.again.is_some() => {
+                session::ended(&mut self.ui, &mut self.windows, message, true)
+            }
             State::Failed(message) => {
                 let reason = self.ui.say(message).to_owned();
                 pause::fault(&mut self.ui, &reason)
@@ -67,7 +71,16 @@ impl Game {
                 .rect(whole, 0.0, rsz_core::glam::Vec4::new(0.0, 0.0, 0.0, dark));
         }
         let menu = self.menus.last().copied();
-        if menu.is_none() || menu == Some(Menu::Weather) {
+        if let Some(session) = &scene.session
+            && matches!(menu, None | Some(Menu::Weather | Menu::Chat))
+        {
+            let fov = (self.settings.graphics.field_of_view as f32).to_radians();
+            let labels = play.labels(size_of(&self.ui), fov);
+            let writes = menu == Some(Menu::Chat);
+            let talk = self.speech.state();
+            session::over(&mut self.ui, &mut self.windows, session, &labels, talk, writes);
+        }
+        if matches!(menu, None | Some(Menu::Weather | Menu::Chat)) {
             let view = play.camera.view();
             let config = self.input.config();
             let map = config.keys(self.input.context());
@@ -111,7 +124,20 @@ impl Game {
             hud::show(&mut self.ui, &hud, &self.toasts);
         }
         match menu? {
-            Menu::Pause => pause::show(&mut self.ui, &self.preview.title),
+            Menu::Pause => {
+                let more = [
+                    self.ways
+                        .saves
+                        .is_some()
+                        .then_some(("pause.drives", Ask::Open(Menu::Drives))),
+                    scene
+                        .session
+                        .is_some()
+                        .then_some(("pause.session", Ask::Open(Menu::Session))),
+                ];
+                let more: Vec<_> = more.into_iter().flatten().collect();
+                pause::show(&mut self.ui, &self.preview.title, &more)
+            }
             Menu::Settings => settings::show(&mut self.ui, &mut self.settings_state, &self.setup.settings),
             Menu::Keys => {
                 let config = self.input.config();
@@ -128,7 +154,36 @@ impl Game {
                 self.speed,
                 self.live.status(),
             ),
-            Menu::Quit => pause::quit(&mut self.ui),
+            Menu::Quit => {
+                let how = match &scene.session {
+                    Some(session) if session.leads => session::Leaving::Lead,
+                    Some(_) => session::Leaving::Visit,
+                    None => session::Leaving::Drive {
+                        saves: self.ways.saves.is_some(),
+                    },
+                };
+                session::quit(&mut self.ui, how)
+            }
+            Menu::Session => match &scene.session {
+                Some(scene) => session::session(&mut self.ui, &mut self.windows, scene),
+                None => Some(Ask::Back),
+            },
+            Menu::Chat => match &scene.session {
+                Some(scene) => session::chat(&mut self.ui, &mut self.windows, scene),
+                None => Some(Ask::Back),
+            },
+            Menu::Over => {
+                let reason = self
+                    .over
+                    .clone()
+                    .unwrap_or_else(|| crate::text::say("session.left"));
+                session::ended(&mut self.ui, &mut self.windows, &reason, false)
+            }
+            Menu::Microphone => session::microphone(&mut self.ui),
+            Menu::Drives => {
+                let own = scene.session.as_ref().is_none_or(|session| session.leads);
+                session::drives(&mut self.ui, &mut self.windows, own)
+            }
         }
     }
 
@@ -222,6 +277,11 @@ impl Game {
         }
         meter.worst = meter.worst.max(seconds);
     }
+}
+
+fn size_of(ui: &crate::ui::Ui) -> Vec2 {
+    let whole = ui.canvas.whole();
+    Vec2::new(whole.width(), whole.height())
 }
 
 fn hints(view: View, drives: bool, key: &dyn Fn(Action) -> Option<String>) -> Vec<(String, &'static str)> {

@@ -4,8 +4,10 @@
 
 mod hands;
 mod show;
+mod together;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -16,6 +18,7 @@ use rsz_input::{
     MotionState, PadState, Phase, Tick,
 };
 use rsz_launcher_core::run::SafeMode;
+use rsz_launcher_core::saves::SaveKind;
 use rsz_launcher_core::settings::Settings;
 use rsz_launcher_core::text::{Language, Message};
 use rsz_render::{Gpu, Renderer, Target};
@@ -26,6 +29,8 @@ use crate::live::LiveWeather;
 use crate::loader::{Files, Loader, Preview};
 use crate::play::{Play, Told};
 use crate::screens::{Ask, Menu, hud, keys, settings, weather};
+use crate::session::voice::Speech;
+use crate::session::{Again, SessionAct, SessionScene, Ways, screens as session};
 use crate::sound::Sound;
 use crate::text::{say, say_with};
 use crate::ui::paint::Painter;
@@ -164,6 +169,17 @@ pub struct Game {
     saved: (Sender<Saved>, Receiver<Saved>),
     speed: f64,
     pictures: u64,
+    ways: Ways,
+    windows: session::State,
+    speech: Speech,
+    /// Seconds since the drive was saved last.
+    unsaved: f64,
+    /// The game is over once the drive is saved.
+    leaves: bool,
+    saved_and_over: bool,
+    /// Why the session is over.
+    over: Option<Message>,
+    size: (u32, u32),
 }
 
 impl Game {
@@ -210,10 +226,66 @@ impl Game {
             saved: channel(),
             speed: 1.0,
             pictures: 0,
+            ways: Ways::default(),
+            windows: session::State::default(),
+            speech: Speech::new(),
+            unsaved: 0.0,
+            leaves: false,
+            saved_and_over: false,
+            over: None,
+            size: (0, 0),
         };
         game.input.set_context(Context::Walking);
         game.take_settings();
         Ok(game)
+    }
+
+    /// How drives are saved and gone on with, and a session found again.
+    pub fn set_ways(&mut self, ways: Ways) {
+        self.ways = ways;
+    }
+
+    /// Begins another drive in place of this one, or the same session again.
+    fn begin_again(&mut self, again: &Again) {
+        let Some(begin) = self.ways.again.clone() else {
+            return;
+        };
+        // the one which is played ends first: a session says goodbye, and the memory is needed
+        self.state = State::Over;
+        self.menus.clear();
+        let gpu = self.renderer.gpu.clone();
+        self.renderer = Renderer::new(&gpu, crate::settings::of_renderer(&self.settings));
+        self.renderer.measure(self.numbers);
+        self.painter.set_picture(&gpu, None);
+        (self.over, self.leaves, self.unsaved, self.speed) = (None, false, 0.0, 1.0);
+        self.windows = session::State::default();
+        self.toasts = hud::Toasts::default();
+        self.input.set_suspended(false);
+        self.input.set_context(Context::Walking);
+        self.ways.visits = matches!(again, Again::Join(_));
+        let loader = begin(again).and_then(|begin| {
+            self.weather_state = weather::State::new(begin.live_weather);
+            self.preview = Preview {
+                title: begin.wish.scenery.clone(),
+                ..Preview::default()
+            };
+            Loader::start(begin.files, begin.wish, begin.maker).map_err(|error| {
+                tracing::error!(%error, "no thread for the loading");
+                say("fault.broken")
+            })
+        });
+        self.state = match loader {
+            Ok(loader) => State::Loading(loader),
+            Err(message) => State::Failed(message),
+        };
+    }
+
+    /// The session which is played, as it was shown last.
+    fn session(&self) -> Option<&Arc<SessionScene>> {
+        match &self.state {
+            State::Playing(play) => play.scene().session.as_ref(),
+            _ => None,
+        }
     }
 
     /// The settings in force.
@@ -294,6 +366,7 @@ impl Game {
         match menu {
             Menu::Keys => self.keys_state = Some(keys::State::new(self.input.config().clone())),
             Menu::Settings => self.settings_state = settings::State::default(),
+            Menu::Drives => self.list_drives(),
             _ => {}
         }
         self.menus.push(menu);
@@ -439,6 +512,7 @@ impl Game {
             0.0
         };
         self.pictures += 1;
+        self.size = target.size;
         self.toasts.pass(seconds);
         while let Ok(saved) = self.saved.1.try_recv() {
             self.toasts.say(match saved {
@@ -493,6 +567,9 @@ impl Game {
         for event in events {
             if event.action == Action::Command(Command::PauseToggle) {
                 opens |= event.phase == Phase::Press;
+                continue;
+            }
+            if self.session_key(&event) {
                 continue;
             }
             if let State::Playing(play) = &mut self.state {
@@ -558,7 +635,10 @@ impl Game {
                 }
                 play.update(&mut self.renderer, seconds, false);
                 self.tell(&mut play);
-                if play.is_running() {
+                self.keep(&mut play, if pauses { 0.0 } else { seconds });
+                if self.saved_and_over {
+                    State::Over
+                } else if play.is_running() {
                     State::Playing(play)
                 } else {
                     State::Failed(say("fault.world_stopped"))
@@ -581,7 +661,9 @@ impl Game {
                     // from now on sounds are looked for in the files of the game
                     self.renew_sound(&loaded.content.files);
                 }
-                self.live = LiveWeather::new(loaded.content.weather.place);
+                // in the session of somebody else the weather is theirs
+                let place = loaded.content.weather.place.filter(|_| !self.ways.visits);
+                self.live = LiveWeather::new(place);
                 let reach = crate::settings::reach(&self.settings);
                 let play = Play::new(loaded, &mut self.renderer, reach, self.setup.cache.clone());
                 State::Surroundings(loader, Box::new(play))
@@ -608,11 +690,15 @@ impl Game {
         for told in play.take_told() {
             match told {
                 Told::View(view) => self.toasts.say(say(view.key())),
-                Told::News(News::Say(message)) => self.toasts.say(message),
+                Told::News(News::Say(message)) => {
+                    self.follow_saving(&message.key);
+                    self.toasts.say(message);
+                }
                 Told::News(News::Caption(text)) => self.caption(text),
                 Told::News(News::Over(message)) => {
-                    self.toasts.say(message);
-                    self.open(Menu::Quit);
+                    self.menus.clear();
+                    self.over = Some(message);
+                    self.open(Menu::Over);
                 }
                 Told::News(News::Place { .. }) => {}
             }
@@ -658,8 +744,33 @@ impl Game {
                     play.act(Act::Weather(command));
                 }
             }
-            Ask::Speed(speed) => self.speed = speed,
+            Ask::Speed(speed) => {
+                self.speed = speed;
+                if self.session().is_some() {
+                    self.session_act(SessionAct::Speed(speed));
+                }
+            }
             Ask::Live(allowed) => self.live.allow(allowed),
+            Ask::Session(act) => self.session_act(act),
+            Ask::Say(scope, text) => {
+                self.session_act(SessionAct::Say(scope, text));
+                self.close_menu();
+            }
+            Ask::JoinAgain(password) => self.begin_again(&Again::Join(password)),
+            Ask::Microphone => {
+                self.set(|settings| settings.set("sound.microphone", &true.into()));
+                self.close_menu();
+            }
+            Ask::Save(name) => {
+                self.save_drive(name, SaveKind::ByHand);
+                self.close_menu();
+            }
+            Ask::SaveAndQuit => {
+                self.leaves = true;
+                self.save_drive(String::new(), SaveKind::ByHand);
+            }
+            Ask::GoOn(id) => self.begin_again(&Again::GoOn(id)),
+            Ask::DeleteDrive(id) => self.delete_drive(&id),
         }
     }
 }

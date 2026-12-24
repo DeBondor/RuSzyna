@@ -8,6 +8,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// The parts of a loading, in their order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stage {
+    /// The host of a session is looked for.
+    Door,
+    /// The host is asked whether the player may come in.
+    Asked,
     /// The files are listed.
     #[default]
     Files,
@@ -27,8 +31,10 @@ pub enum Stage {
 
 impl Stage {
     /// All of them, with the share of the whole each takes of a usual scenery.
-    pub const ALL: [(Stage, f32); 7] = [
-        (Stage::Files, 0.05),
+    pub const ALL: [(Stage, f32); 9] = [
+        (Stage::Door, 0.01),
+        (Stage::Asked, 0.01),
+        (Stage::Files, 0.03),
         (Stage::Scenery, 0.45),
         (Stage::Tracks, 0.05),
         (Stage::Materials, 0.05),
@@ -41,6 +47,8 @@ impl Stage {
     pub fn key(self) -> &'static str {
         match self {
             Stage::Files => "loading.files",
+            Stage::Door => "loading.door",
+            Stage::Asked => "loading.asked",
             Stage::Scenery => "loading.scenery",
             Stage::Tracks => "loading.tracks",
             Stage::Materials => "loading.materials",

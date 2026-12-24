@@ -3,11 +3,13 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, OnceLock};
 
 use rsz_launcher_core::find::{self, Places};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::play::{GameArgs, Weather};
 use rsz_launcher_core::run::{LogFile, RunMark, SafeMode, install_crash_hook};
+use rsz_launcher_core::saves::Saves;
 use rsz_launcher_core::settings::{Settings, keys};
 use rsz_launcher_core::text::Message;
 use rsz_vfs::UserDir;
@@ -16,6 +18,11 @@ use rsz_weather::{Choice, Date, Kind};
 use crate::content::Wish;
 use crate::content::files::{OWN_SCENERY, mount, own_world};
 use crate::game::{Begin, Setup};
+use crate::loader::Files;
+use crate::session::lead::LeadWish;
+use crate::session::saving::Shelf;
+use crate::session::visit::VisitWish;
+use crate::session::{Again, Ways};
 use crate::shell::args::Args;
 use crate::shell::{headless, log, window};
 use crate::text::say;
@@ -121,11 +128,45 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
     }
 }
 
+/// The saved drive a command line names: its scenery, and what the launcher had changed of it.
+fn take_saved(args: &mut GameArgs, id: &str, folders: Option<&Folders>) -> Result<Saves, Message> {
+    let folders = folders.ok_or_else(|| say("save.no_folder"))?;
+    let failed = |failure: rsz_launcher_core::text::Failure| failure.message;
+    let saves = Saves::open(folders.saves().map_err(failed)?);
+    let found = saves.get(id).map_err(failed)?;
+    if let Some(fault) = found.fault {
+        return Err(fault.message);
+    }
+    args.scenery = Some(found.header.scenery);
+    if args.overlay.is_none() {
+        args.overlay = saves.overlay(id).map_err(failed)?;
+    }
+    Ok(saves)
+}
+
+/// The rules of the drive by the settings of the player.
+fn rules_of(folders: Option<&Folders>) -> rsz_sim::Rules {
+    let settings = folders.and_then(|folders| Settings::load(&folders.settings).ok());
+    let settings = settings.map(|(settings, _)| settings).unwrap_or_default();
+    crate::session::rules::of(&settings.realism)
+}
+
 /// What a game begins with: the files, the wish and the maker of the world.
 pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Message> {
-    if args.host || args.join.is_some() {
-        return Err(say("fault.no_session"));
-    }
+    let visit = VisitWish::of(args, folders)?;
+    begin_with(args, folders, visit)
+}
+
+fn begin_with(
+    args: &GameArgs,
+    folders: Option<&Folders>,
+    visit: Option<VisitWish>,
+) -> Result<Begin, Message> {
+    let mut args = args.clone();
+    let saved = match args.saved.clone().filter(|_| visit.is_none()) {
+        Some(id) => Some((take_saved(&mut args, &id, folders)?, id)),
+        None => None,
+    };
     let find = || {
         let found = find::find(&Places::of_this_computer());
         found
@@ -133,22 +174,78 @@ pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Messag
             .find(|found| found.check.is_usable())
             .map(|found| found.root)
     };
-    let (game, scenery) = choose(args, find)?;
-    tracing::info!("the scenery {scenery} from {}", game.display());
+    let scenery_told: Arc<OnceLock<String>> = Arc::default();
     let addons = args.safe_mode.unwrap_or_default() < SafeMode::WithoutAddons;
-    let (overlay, own_folders) = (args.overlay.clone(), folders.cloned());
+    let own_folders = folders.cloned();
+    let cache = folders.map(|folders| &folders.cache);
+    let (files, wish): (Files, Wish) = if visit.is_some() {
+        // what is played there is only known at their door
+        let (told, own) = (Arc::clone(&scenery_told), args.clone());
+        let files = move || {
+            let scenery = told.get().cloned();
+            let (game, _) = choose(&GameArgs { scenery, ..own }, find)?;
+            mount(&game, None, own_folders.as_ref(), addons)
+        };
+        (Box::new(files), wish(&args, String::new(), cache))
+    } else {
+        let (game, scenery) = choose(&args, find)?;
+        tracing::info!("the scenery {scenery} from {}", game.display());
+        let overlay = args.overlay.clone();
+        let files = move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons);
+        (Box::new(files), wish(&args, scenery, cache))
+    };
+    let is_visit = visit.is_some();
     let maker = RunningMaker {
         vehicle: args.vehicle.clone(),
         on_foot: args.on_foot,
         player: args.player.clone(),
-        cache: folders.map(|folders| folders.cache.clone()),
+        cache: cache.cloned(),
+        rules: Some(rules_of(folders)),
+        lead: LeadWish::of(&args, folders),
+        visit,
+        saved,
+        shelf: Shelf::of(folders, args.overlay.clone()),
+        scenery: scenery_told,
+        ..RunningMaker::default()
     };
     Ok(Begin {
-        files: Box::new(move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons)),
-        wish: wish(args, scenery, folders.map(|folders| &folders.cache)),
+        files,
+        wish,
         maker: Box::new(maker),
-        live_weather: matches!(args.weather, Some(Weather::Live)),
+        live_weather: !is_visit && matches!(args.weather, Some(Weather::Live)),
     })
+}
+
+/// How a game begins another one: a saved drive, or the same session again.
+pub fn ways(args: &GameArgs, folders: Option<&Folders>) -> Ways {
+    let saves = folders.and_then(|folders| folders.saves().ok()).map(Saves::open);
+    let (own, own_folders) = (args.clone(), folders.cloned());
+    let again = move |again: &Again| match again {
+        Again::GoOn(id) => {
+            let args = GameArgs {
+                saved: Some(id.clone()),
+                join: None,
+                overlay: None,
+                vehicle: None,
+                on_foot: false,
+                ..own.clone()
+            };
+            begin(&args, own_folders.as_ref())
+        }
+        Again::Join(password) => {
+            let visit = VisitWish::of(&own, own_folders.as_ref())?;
+            let visit = visit.map(|visit| VisitWish {
+                password: password.clone().or(visit.password.clone()),
+                ..visit
+            });
+            begin_with(&own, own_folders.as_ref(), visit)
+        }
+    };
+    Ways {
+        again: Some(Arc::new(again)),
+        saves,
+        visits: args.join.is_some(),
+    }
 }
 
 fn open_folders(home: Option<&Path>) -> Option<Folders> {
@@ -207,6 +304,15 @@ pub fn run(args: Args) -> ExitCode {
         install_crash_hook(logs.clone(), BUILD.to_owned());
     }
     tracing::info!("RuSzyna {BUILD}");
+    if let Some(script) = &args.trial {
+        return match crate::session::trial::run(&args, script, folders.as_ref()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                println!("FAILED: {message}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if args.headless_frames.is_some() {
         return match headless::run(&args, folders.as_ref()) {
             Ok(()) => ExitCode::SUCCESS,

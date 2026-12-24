@@ -60,6 +60,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     }
     let begun = Instant::now();
     let mut game = Game::new(&gpu, setup, start::begin(&args.game, folders)?)?;
+    game.set_ways(start::ways(&args.game, folders));
     let target = Offscreen::new(&gpu, args.size.0, args.size.1);
     let shows = args.interface || args.screen.is_some();
     while game.progress() == Some(Progress::Loading) {
@@ -90,8 +91,14 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     }
     let mut left = args.advance.clamp(0.0, 36_000.0);
     while left > 0.0 {
+        let mut shared = false;
         if let Some(play) = game.play() {
             play.pass(left.min(0.2));
+            shared = play.scene().session.is_some();
+        }
+        if shared {
+            // the others go by the clock on the wall
+            std::thread::sleep(std::time::Duration::from_secs_f64(left.min(0.2)));
         }
         left -= 0.2;
     }

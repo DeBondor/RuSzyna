@@ -10,8 +10,10 @@ pub mod settings;
 pub mod weather;
 
 use rsz_input::InputConfig;
+use rsz_net::message::ChatScope;
 use serde_json::Value as Json;
 
+use crate::session::SessionAct;
 use crate::ui::canvas::Rect;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, NavKey, ROW, Ui};
@@ -31,6 +33,16 @@ pub enum Menu {
     Weather,
     /// Whether the player means to leave.
     Quit,
+    /// The session with others.
+    Session,
+    /// A line to write to them.
+    Chat,
+    /// The session is over.
+    Over,
+    /// Whether the microphone may be heard.
+    Microphone,
+    /// The saved drives.
+    Drives,
 }
 
 /// What the player asked for on a screen.
@@ -58,6 +70,22 @@ pub enum Ask {
     Live(bool),
     /// The loading is to stop.
     StopLoading,
+    /// Something of the session.
+    Session(SessionAct),
+    /// Something to say to others in writing.
+    Say(ChatScope, String),
+    /// Once more to the session, with this password if there is one.
+    JoinAgain(Option<String>),
+    /// The microphone may be heard while its key is held.
+    Microphone,
+    /// This drive is to be saved under this name.
+    Save(String),
+    /// The same, and then out of the program.
+    SaveAndQuit,
+    /// On with a saved drive.
+    GoOn(String),
+    /// Away with a saved drive.
+    DeleteDrive(String),
 }
 
 /// A board in the middle of the picture, with a title and a button to leave it by. Returns the room between them, and whether it is to

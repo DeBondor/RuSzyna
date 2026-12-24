@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: MPL-2.0
+//! How a running world begins: a drive from its start, one which was saved, or the session of somebody else.
+
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use rsz_core::glam::DVec3;
+use rsz_core::{Frame, PlayerId, VehicleId};
+use rsz_launcher_core::saves::Saves;
+use rsz_launcher_core::text::Message;
+use rsz_sim::net::{Terms, settle};
+use rsz_sim::{Leaving, Rules, Simulation, walker_of};
+use rsz_vfs::UserDir;
+
+use super::RunningWorld;
+use super::kinds::Kinds;
+use crate::content::{Content, LoadFailure, Stage, Watch, Wish};
+use crate::session::Party;
+use crate::session::lead::{Lead, LeadWish};
+use crate::session::saving::{SavedGame, Saver, Shelf};
+use crate::session::visit::{Arrival, VisitWish, knock};
+use crate::text::{say, say_with};
+use crate::world::looks::{self, Stand};
+use crate::world::{Made, Start, WorldMaker};
+
+/// The player alone, or who leads the session.
+const FIRST: PlayerId = PlayerId(0);
+/// Guests come in so far beside the train of the host \[m\]: clear of it, and of a train on the next track.
+const BESIDE: f64 = 0.9;
+/// A place of the scenery is near to the host within this \[m\].
+const NEAR: f64 = 80.0;
+
+/// Makes a [`RunningWorld`].
+#[derive(Default)]
+pub struct RunningMaker {
+    /// The vehicle to begin in, by its name.
+    pub vehicle: Option<String>,
+    /// Begin beside the track although somebody drives a train.
+    pub on_foot: bool,
+    /// The name others see.
+    pub player: Option<String>,
+    /// Where the forms people walk in are kept.
+    pub cache: Option<UserDir>,
+    /// The rules of the drive; the usual ones without.
+    pub rules: Option<Rules>,
+    /// Lets others in.
+    pub lead: Option<LeadWish>,
+    /// Goes to somebody else.
+    pub visit: Option<VisitWish>,
+    /// Goes on with this saved drive.
+    pub saved: Option<(Saves, String)>,
+    /// Where drives are saved.
+    pub shelf: Option<Shelf>,
+    /// Told the scenery once it is known, for whoever looks for its files.
+    pub scenery: Arc<OnceLock<String>>,
+    /// What [`WorldMaker::prepare`] found out.
+    pub prepared: Prepared,
+}
+
+/// What is known before the scenery is read.
+#[derive(Default)]
+pub struct Prepared {
+    wish: Option<Wish>,
+    arrival: Option<Arrival>,
+    saved: Option<SavedGame>,
+}
+
+impl WorldMaker for RunningMaker {
+    fn prepare(&mut self, wish: Wish, watch: &Watch) -> Result<Wish, LoadFailure> {
+        let wish = if let Some(visit) = self.visit.take() {
+            let arrival = knock(visit, watch)?;
+            let wish = arrival.wish(wish.cache);
+            self.prepared.arrival = Some(arrival);
+            wish
+        } else if let Some((saves, id)) = self.saved.take() {
+            let failed = LoadFailure::Failed;
+            let found = saves.read(&id).map_err(|failure| failed(failure.message))?;
+            let saved = SavedGame::from_bytes(&found.state).map_err(failed)?;
+            let wish = saved.wish(wish.cache);
+            self.prepared.saved = Some(saved);
+            wish
+        } else {
+            wish
+        };
+        self.prepared.wish = Some(wish.clone());
+        let _ = self.scenery.set(wish.scenery.clone());
+        Ok(wish)
+    }
+
+    fn make(mut self: Box<Self>, content: &Arc<Content>, watch: &Watch) -> Result<Made, Message> {
+        let simulated = read(content, watch)?;
+        let begun = begun(content, self.prepared.wish.as_ref());
+        let kinds = Kinds::new(content);
+        let (me, party, start, saver, driven);
+        if let Some(arrival) = self.prepared.arrival.take() {
+            let (simulation, visit) = arrival.enter(content, simulated, watch)?;
+            let terms = Terms::of(&begun, simulation.rules(), 0);
+            party = Party::visiting(simulation, visit);
+            me = party.me();
+            let place = party.folk().walker(walker_of(me)).map(|walker| walker.state());
+            start = Start::As(place.ok_or_else(|| say("session.no_answer"))?);
+            // the drive is that of the host: only they can save it
+            saver = Saver::new(None, terms);
+            driven = 0.0;
+        } else {
+            me = FIRST;
+            let saved = self.prepared.saved.take();
+            let name = self.player.as_deref().unwrap_or("Player");
+            let mut simulation = match &saved {
+                Some(saved) => {
+                    let state = saved.simulation()?;
+                    let mut simulation = Simulation::restore(&simulated, &state)
+                        .map_err(|error| say_with("save.damaged", &[("reason", &error.to_string())]))?;
+                    settle(&mut simulation, me, &saved.elsewhere, Leaving::ToComputer);
+                    simulation
+                }
+                None => {
+                    let rules = self.rules.take().unwrap_or(Rules {
+                        animals: crate::session::rules::ANIMALS_ARE_DRAWN,
+                        ..Rules::default()
+                    });
+                    Simulation::new(
+                        &simulated,
+                        if self.lead.is_some() {
+                            rules.for_session()
+                        } else {
+                            rules
+                        },
+                    )
+                }
+            };
+            driven = saved.as_ref().map_or(0.0, |saved| saved.driven);
+            start = match saved.and_then(|saved| saved.me) {
+                Some(state) if simulation.folk().player(me).is_some() => Start::As(state),
+                _ => {
+                    let start = first_start(content, &simulation, &kinds, &self);
+                    let (position, yaw) = place_of(&simulation, &kinds, &start);
+                    simulation.enter_alone(name, position, yaw);
+                    start
+                }
+            };
+            if let Some(player) = simulation.player_mut(me) {
+                name.clone_into(&mut player.name);
+            }
+            let terms = Terms::of(&begun, simulation.rules(), 0);
+            party = match &self.lead {
+                Some(wish) => {
+                    let door = door_of(content, &simulation, &kinds, &start);
+                    let lead = Lead::open(&mut simulation, content, wish, &begun, door)?;
+                    Party::leading(simulation, lead)
+                }
+                None => Party::alone(simulation),
+            };
+            saver = Saver::new(self.shelf.take(), terms);
+        }
+        let mut world = RunningWorld::new(content, party, kinds, me, saver);
+        world.driven = driven;
+        world.prepare_forms(self.cache.as_ref());
+        watch.at(Stage::World, 1.0);
+        Ok(Made {
+            world: Box::new(world),
+            sound: None,
+            start,
+        })
+    }
+}
+
+/// What the scenery was read by, in the words of the simulation.
+fn begun(content: &Content, wish: Option<&Wish>) -> rsz_sim::load::Wish {
+    rsz_sim::load::Wish {
+        scenery: content.scenery.clone(),
+        seed: content.seed,
+        time: wish.and_then(|wish| wish.time),
+        date: wish.and_then(|wish| wish.date),
+        weather: wish.and_then(|wish| wish.weather.clone()),
+        temperature: wish.and_then(|wish| wish.temperature),
+        ..Default::default()
+    }
+}
+
+/// Where the player of a new drive begins.
+fn first_start(content: &Content, simulation: &Simulation, kinds: &Kinds, maker: &RunningMaker) -> Start {
+    let view = simulation.view();
+    let stands: Vec<_> = view
+        .vehicles()
+        .filter_map(|seen| {
+            let kind = kinds.known(seen.vehicle())?;
+            let driven = simulation.driver(seen.id()).is_some();
+            let cab = simulation.vehicles().fleet().vehicle(seen.id());
+            let cab = cab.map_or(1, |body| body.state.cab.occupied);
+            Some((seen.id(), seen.name(), kind, seen.pose, driven, cab))
+        })
+        .collect();
+    let stands: Vec<_> = stands
+        .iter()
+        .map(|(id, name, kind, pose, driven, cab)| Stand {
+            id: *id,
+            name,
+            kind,
+            pose: *pose,
+            driver: driven.then_some(if *cab < 0 { 2 } else { 1 }),
+        })
+        .collect();
+    looks::start(content, &stands, maker.vehicle.as_deref(), maker.on_foot)
+}
+
+/// Beside a vehicle, looking at it.
+fn beside(simulation: &Simulation, kinds: &Kinds, vehicle: VehicleId, away: f64) -> (DVec3, f64) {
+    let view = simulation.view();
+    let Some(seen) = view.vehicle(vehicle) else {
+        return (DVec3::ZERO, 0.0);
+    };
+    let width = kinds.known(seen.vehicle()).map_or(3.0, |kind| kind.cross().0);
+    let place = seen.pose.to_parent(DVec3::new(width * 0.5 + away, 1.0, 0.0));
+    let way = seen.pose.position - place;
+    (place, way.x.atan2(way.z))
+}
+
+/// The place in the world a person begins at.
+fn place_of(simulation: &Simulation, kinds: &Kinds, start: &Start) -> (DVec3, f64) {
+    match start {
+        Start::OnFoot { position, yaw } => (*position, *yaw),
+        Start::Cab(vehicle, _) => beside(simulation, kinds, *vehicle, 2.5),
+        Start::As(state) => match state.frame {
+            Frame::World => (state.position, state.yaw),
+            Frame::Vehicle(vehicle) => beside(simulation, kinds, vehicle, 2.5),
+        },
+    }
+}
+
+/// Where the others come in: near the host, and not in front of a train. Where the scenery has a camera for walkers it is better than any
+/// place beside a train: there is a platform mostly.
+fn door_of(content: &Content, simulation: &Simulation, kinds: &Kinds, start: &Start) -> (DVec3, f64) {
+    let host = place_of(simulation, kinds, start).0;
+    let cameras = content.cameras().into_values();
+    let views = cameras.map(|camera| crate::content::places::camera_view(&camera));
+    let near = views
+        .filter(|(place, ..)| *place != DVec3::ZERO && place.distance(host) < NEAR)
+        .min_by(|one, other| one.0.distance(host).total_cmp(&other.0.distance(host)));
+    if let Some((place, yaw, _)) = near
+        && !matches!(start, Start::OnFoot { .. })
+    {
+        return (place, yaw);
+    }
+    match start {
+        Start::Cab(vehicle, _) => beside(simulation, kinds, *vehicle, BESIDE),
+        Start::As(state) => match state.frame {
+            Frame::Vehicle(vehicle) => beside(simulation, kinds, vehicle, BESIDE),
+            Frame::World => (state.position + DVec3::Y, state.yaw),
+        },
+        Start::OnFoot { position, yaw } => (*position, *yaw),
+    }
+}
+
+/// Reads the scenery for the simulation, which keeps other things of it than the picture does.
+fn read(content: &Arc<Content>, watch: &Watch) -> Result<Arc<rsz_sim::load::Content>, Message> {
+    let wish = rsz_sim::load::Wish {
+        scenery: content.scenery.clone(),
+        seed: content.seed,
+        ..Default::default()
+    };
+    let inner = rsz_sim::load::Watch::new();
+    let read = std::thread::scope(|scope| {
+        let loading = scope.spawn(|| rsz_sim::load::Content::load(content.files.clone(), &wish, &inner));
+        while !loading.is_finished() {
+            if watch.is_stopped() {
+                inner.stop();
+            }
+            watch.at(Stage::World, inner.progress() * 0.8);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        loading.join()
+    });
+    let Ok(read) = read else {
+        return Err(say("fault.world_stopped"));
+    };
+    let mut read = read.map_err(|error| say_with("fault.scenery", &[("reason", &error.to_string())]))?;
+    if let Some(read) = Arc::get_mut(&mut read) {
+        // what the player asked of the day and the weather is worked out once, for the picture
+        read.weather = content.weather.clone();
+    }
+    Ok(read)
+}

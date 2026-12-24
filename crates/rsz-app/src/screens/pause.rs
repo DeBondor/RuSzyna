@@ -7,11 +7,12 @@ use crate::ui::font::Weight;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, NavKey, ROW, TEXT, Ui, palette};
 
-/// The pause. `scenery` is the title of what is played.
-pub fn show(ui: &mut Ui, scenery: &str) -> Option<Ask> {
+/// The pause. `scenery` is the title of what is played, `more` what else there is to go to: the key of its name and what it asks for.
+pub fn show(ui: &mut Ui, scenery: &str, more: &[(&'static str, Ask)]) -> Option<Ask> {
     ui.dim(0.45);
     let whole = ui.canvas.whole();
-    let rect = whole.middle(ui.px(380.0), ui.px(414.0).min(whole.height() - ui.px(20.0)));
+    let height = ui.px(414.0 + (ROW + 8.0) * more.len() as f32);
+    let rect = whole.middle(ui.px(380.0), height.min(whole.height() - ui.px(20.0)));
     let mut room = ui.panel(rect);
     let title = ui.tr("pause.title");
     ui.title(&mut room, &title);
@@ -26,7 +27,7 @@ pub fn show(ui: &mut Ui, scenery: &str) -> Option<Ask> {
         scenery,
     );
     room.cut_top(ui.px(18.0));
-    let entries = [
+    let mut entries = vec![
         ("pause.resume", Ask::Resume),
         ("pause.weather", Ask::Open(Menu::Weather)),
         ("pause.settings", Ask::Open(Menu::Settings)),
@@ -34,6 +35,7 @@ pub fn show(ui: &mut Ui, scenery: &str) -> Option<Ask> {
         ("pause.credits", Ask::Open(Menu::Credits)),
         ("pause.quit", Ask::Open(Menu::Quit)),
     ];
+    entries.splice(1..1, more.iter().cloned());
     let mut asked = None;
     for (number, (key, ask)) in entries.into_iter().enumerate() {
         let row = room.cut_top(ui.px(ROW));
@@ -51,32 +53,6 @@ pub fn show(ui: &mut Ui, scenery: &str) -> Option<Ask> {
         asked = Some(Ask::Resume);
     }
     asked
-}
-
-/// Whether the player means it.
-pub fn quit(ui: &mut Ui) -> Option<Ask> {
-    ui.dim(0.55);
-    let rect = ui.canvas.whole().middle(ui.px(460.0), ui.px(210.0));
-    let mut room = ui.panel(rect);
-    let title = ui.tr("quit.title");
-    ui.title(&mut room, &title);
-    let text = ui.tr("quit.text");
-    ui.paragraph(&mut room, &text, TEXT, palette::FAINT);
-    let mut foot = room.cut_bottom(ui.px(ROW));
-    let half = (foot.width() - ui.px(12.0)) * 0.5;
-    let stay = foot.cut_left(half);
-    let leave = foot.cut_right(half);
-    let (stay_text, leave_text) = (ui.tr("quit.stay"), ui.tr("quit.leave"));
-    let stays = ui.button(Id::of("quit.stay"), stay, &stay_text, Look::Plain);
-    let leaves = ui.button(Id::of("quit.leave"), leave, &leave_text, Look::Main);
-    if !ui.has_focus() {
-        ui.focus(Id::of("quit.stay"));
-    }
-    if leaves {
-        Some(Ask::Quit)
-    } else {
-        (stays || ui.take_key(NavKey::Escape)).then_some(Ask::Back)
-    }
 }
 
 /// Something went so wrong that there is nothing to play.

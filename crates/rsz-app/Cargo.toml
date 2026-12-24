@@ -29,9 +29,15 @@ rsz-input.workspace = true
 rsz-render.workspace = true
 # the world behind the picture
 rsz-physics.workspace = true
+rsz-events.workspace = true
 rsz-vehicle.workspace = true
 rsz-cab.workspace = true
 rsz-sim.workspace = true
+# playing together, and saving
+rsz-net.workspace = true
+rsz-map.workspace = true
+miniz_oxide = "0.9.1"
+serde.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-addon.workspace = true
 ab_glyph = "0.2.33"
