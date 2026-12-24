@@ -232,6 +232,46 @@ fn a_triple_valve_in_lap_with_empty_cylinders_does_not_hold_the_train() {
 }
 
 #[test]
+fn the_computer_brakes_a_train_whose_engine_is_off() {
+    let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
+    let brake = |fiz: &mut FizDef| {
+        fiz.brakes.system = BrakeSystem::Pneumatic;
+        fiz.brakes.handle = HandleKind::FV4a;
+        fiz.brakes.handle_positions = 6;
+        // no air for the main reservoir: the engine can't be got ready
+        fiz.air.main_reservoir_volume = 1.0;
+    };
+    let id = yard.put("engine", "line", 700.0, brake);
+    let coach = yard.put("coach", "line", 686.0, brake);
+    yard.couple(&[id, coach]);
+    yard.man(id, false);
+    yard.say(id, "SetVelocity", [100.0, 0.0]);
+    let mut handle_after = |stands: bool, person: bool| {
+        let body = &mut own(&mut yard, id).body;
+        body.velocity = if stands { 0.0 } else { 20.0 };
+        body.speed = body.velocity * 3.6;
+        yard.with(id, |driver, _| {
+            driver.person = person;
+            driver.braking.handle = 0.0;
+            driver.power.engine_active = false;
+        });
+        for _ in 0..4 {
+            // the end of the track is near
+            let handle = yard.with(id, |driver, scene| {
+                driver.update(scene, 2.0);
+                assert!(!driver.power.engine_active);
+                driver.braking.handle
+            });
+            // no physics here to move the valve
+            own(&mut yard, id).air.brakes.levers.handle_smooth = handle;
+        }
+        yard.driver(id).braking.handle
+    };
+    assert!(handle_after(false, false) > 0.0);
+    assert!(handle_after(false, true) <= 0.0, "a person gets no such step");
+}
+
+#[test]
 fn he_sounds_the_horn_before_the_train_sets_off() {
     let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
     let id = yard.put("v", "line", 200.0, |fiz| fiz.control.main_positions = 10);

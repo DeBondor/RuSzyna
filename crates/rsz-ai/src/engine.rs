@@ -234,7 +234,8 @@ impl Driver {
         }
         if stands {
             self.secure_standing_train(scene);
-        } else if !released {
+        } else if !released && !(self.coasts(scene) && self.speeds.acceleration < 0.0) {
+            // not while he stops a train whose engine is off
             self.cue(scene, Hint::TrainBrakeRelease, 0.0);
         }
         // all vehicles as his own
