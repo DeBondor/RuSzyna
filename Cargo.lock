@@ -4441,6 +4441,7 @@ dependencies = [
  "rsz-audio",
  "rsz-cab",
  "rsz-core",
+ "rsz-dynamics",
  "rsz-input",
  "rsz-launcher-core",
  "rsz-model",

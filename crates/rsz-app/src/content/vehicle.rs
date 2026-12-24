@@ -342,7 +342,7 @@ impl VehicleKind {
         shelf: &ModelShelf,
         path: &str,
         diagnostics: &Diagnostics,
-    ) -> Result<LoadedModel, rsz_model::LoadError> {
+    ) -> Result<LoadedModel, rsz_model::eu07m::RiggedError> {
         if let Some(known) = shelf.get(path) {
             return Ok(known);
         }
