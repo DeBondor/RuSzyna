@@ -123,6 +123,8 @@ fn it_goes_on_after_it_was_killed() {
         "the first start makes a file with comments"
     );
     server.order("time 03:21");
+    // it holds a moment later, for everybody from the same step on
+    std::thread::sleep(Duration::from_secs(1));
     server.order("save by_hand");
     std::thread::sleep(Duration::from_secs(3));
     let _ = server.child.kill();

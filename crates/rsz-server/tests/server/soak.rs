@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use rsz_walk::WalkInput;
 
-use crate::common::{EXTRA, Guest, seen_in, testowo, until};
+use crate::common::{Guest, engine, seen_in, testowo, until};
 use crate::program::Program;
 
 /// How fast the time goes.
@@ -26,7 +26,9 @@ fn eight_players_for_a_minute() {
     let dir = tempfile::tempdir().unwrap();
     let every = ["--autosave-interval", "10"];
     let mut server = Program::start(dir.path(), &testowo(), "testowo_spacer.scn", &every);
-    server.order(&format!("train put {EXTRA}"));
+    for (name, along) in [("NEAR-1", 50), ("NEAR-2", 80), ("NEAR-3", 110)] {
+        server.order(&format!("train put {}", engine(name, along)));
+    }
     let mut guests: Vec<Option<Guest>> = (1..=8)
         .map(|number| Some(Guest::join(&server.invitation, &format!("P{number}"), None)))
         .collect();
@@ -34,11 +36,20 @@ fn eight_players_for_a_minute() {
         step_all(&mut guests);
         guests.iter().flatten().all(Guest::is_playing)
     });
-    for (guest, name, cab) in [(0, "TEK4-007", 1), (1, "TEK4-012", 2), (2, "EXTRA-1", 1)] {
-        guests[guest].as_mut().unwrap().drive(name, cab);
-        step_all(&mut guests);
+    for (guest, name, cab) in [(0, "NEAR-1", 1), (1, "NEAR-2", 2), (2, "NEAR-3", 1)] {
+        // the others play on meanwhile
+        std::thread::scope(|scope| {
+            for (number, one) in guests.iter_mut().enumerate() {
+                let Some(one) = one else { continue };
+                if number == guest {
+                    scope.spawn(move || one.drive(name, cab));
+                } else {
+                    scope.spawn(move || one.play(6.0));
+                }
+            }
+        });
     }
-    for (guest, name, speed) in [(0, "TEK4-007", 7.0), (2, "EXTRA-1", 5.0)] {
+    for (guest, name, speed) in [(0, "NEAR-1", -7.0), (2, "NEAR-3", 5.0)] {
         let guest = guests[guest].as_mut().unwrap();
         let engine = guest.vehicle(name);
         guest.simulation_mut().push_train(engine, speed);
@@ -86,7 +97,7 @@ fn eight_players_for_a_minute() {
         })
         .collect();
     let list = server.order("train list");
-    let (speed, driver) = seen_in(&list, "TEK4-007").unwrap();
+    let (speed, driver) = seen_in(&list, "NEAR-1").unwrap();
     println!("to/from each player, KiB/s: {}", rates.join(" "));
     println!("{}", server.order("status"));
     println!("{list}");
@@ -107,9 +118,9 @@ fn eight_players_for_a_minute() {
                 .position
         };
         let first = guests[1].as_ref().unwrap();
-        let id = first.vehicle("TEK4-007");
+        let id = first.vehicle("NEAR-1");
         let other = first.simulation().unwrap().vehicles().vehicle(id).unwrap();
-        let apart = other.state.frame.position.distance(place("TEK4-007"));
+        let apart = other.state.frame.position.distance(place("NEAR-1"));
         assert!(apart < 0.5, "two players see the same train {apart} m apart");
     }
 

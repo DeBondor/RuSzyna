@@ -5,9 +5,9 @@ use rsz_server::RunningServer;
 use rsz_server::config::DriverLeavePolicy;
 use rsz_sim::{Action, Leaving};
 
-use crate::common::{Guest, config, guest, order, seen_in, start, until};
+use crate::common::{Guest, config, engine, guest, order, seen_in, start, until};
 
-const ENGINE: &str = "TEK4-007";
+const ENGINE: &str = "NEAR-1";
 
 /// A server, and somebody who drives at about 29 km/h.
 fn at_speed(policy: DriverLeavePolicy, kept_for: f64) -> (tempfile::TempDir, RunningServer, Guest) {
@@ -16,9 +16,10 @@ fn at_speed(policy: DriverLeavePolicy, kept_for: f64) -> (tempfile::TempDir, Run
     config.session.on_driver_leave = policy;
     config.session.kept_for_seconds = kept_for;
     let server = start(config);
+    order(&server, &format!("train put {}", engine(ENGINE, 84)));
     let mut driver = guest(&server, "Driver", None);
-    let engine = driver.drive(ENGINE, 1);
-    driver.simulation_mut().push_train(engine, 8.0);
+    let train = driver.drive(ENGINE, 1);
+    driver.simulation_mut().push_train(train, 8.0);
     until(10, "the server sees it go", || {
         driver.step();
         let (speed, by) = seen_in(&order(&server, "train list"), ENGINE).unwrap();
@@ -78,7 +79,9 @@ fn an_abandoned_train_is_taken_away_once_nobody_can_come_back_to_it() {
     other.play(1.0);
     let vehicles = other.simulation().unwrap().vehicles();
     assert!(
-        vehicles.vehicles().all(|vehicle| vehicle.name() != ENGINE),
+        vehicles
+            .vehicles()
+            .all(|vehicle| !vehicle.name().eq_ignore_ascii_case(ENGINE)),
         "for the others too"
     );
     server.stop();

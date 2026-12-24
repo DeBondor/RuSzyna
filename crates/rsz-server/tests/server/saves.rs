@@ -7,7 +7,7 @@ use rsz_server::persistence::{list_autosaves, write_atomic};
 use rsz_server::server::StartOptions;
 use rsz_server::{RunningServer, ServerError};
 
-use crate::common::{EXTRA, config, content, guest, order, seen_in, start, until};
+use crate::common::{config, content, engine, guest, order, seen_in, start, until};
 
 fn frame(server: &RunningServer) -> u64 {
     let time = order(server, "time");
@@ -18,17 +18,18 @@ fn frame(server: &RunningServer) -> u64 {
 fn a_state_is_saved_and_gone_on_from_with_a_player_who_drives() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(config(dir.path()));
-    order(&server, &format!("train put {EXTRA}"));
+    order(&server, &format!("train put {}", engine("NEAR-1", 80)));
+    order(&server, &format!("train put {}", engine("EXTRA-1", 110)));
     let mut driver = guest(&server, "Driver", None);
     let key = driver.client.key();
-    let engine = driver.drive("TEK4-007", 1);
-    driver.simulation_mut().push_train(engine, 4.0);
+    let train = driver.drive("NEAR-1", 1);
+    driver.simulation_mut().push_train(train, -4.0);
     driver.play(2.0);
     order(&server, "save evening");
     assert!(dir.path().join("saves/evening.rszsave").is_file());
     let saved_at = frame(&server);
     let place = |guest: &crate::common::Guest| {
-        let vehicle = guest.simulation().unwrap().vehicles().vehicle(engine).unwrap();
+        let vehicle = guest.simulation().unwrap().vehicles().vehicle(train).unwrap();
         vehicle.state.frame.position
     };
     let there = place(&driver);
@@ -49,19 +50,23 @@ fn a_state_is_saved_and_gone_on_from_with_a_player_who_drives() {
     // by the same link, and the train stands where it was and can be driven on
     let mut back = guest(&server, "Driver", Some(key));
     assert!(place(&back).distance(there) < 5.0, "{} and {there}", place(&back));
-    assert_eq!(back.simulation().unwrap().folk().players().count(), 2);
-    back.drive("TEK4-007", 1);
-    back.simulation_mut().push_train(engine, 5.0);
+    assert_eq!(
+        back.simulation().unwrap().folk().players().count(),
+        1,
+        "nobody of the save is left"
+    );
+    back.drive("NEAR-1", 1);
+    back.simulation_mut().push_train(train, -5.0);
     let before = place(&back);
     back.play(2.0);
     assert!(place(&back).distance(before) > 5.0);
     back.client.close();
     // left on foot of the save: the server moves it again
     until(20, "the train is the server's", || {
-        seen_in(&order(&server, "train list"), "TEK4-007").unwrap().1 == "nobody"
+        seen_in(&order(&server, "train list"), "NEAR-1").unwrap().1 == "nobody"
     });
     until(60, "and is braked", || {
-        seen_in(&order(&server, "train list"), "TEK4-007").unwrap().0 < 0.5
+        seen_in(&order(&server, "train list"), "NEAR-1").unwrap().0 < 0.5
     });
     server.stop();
 }

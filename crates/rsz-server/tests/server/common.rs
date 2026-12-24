@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use rsz_core::VehicleId;
+use rsz_core::glam::DVec3;
+use rsz_core::{Frame, VehicleId};
 use rsz_net::client::{ClientEvent, ClientSession, ClientStage, Ended};
 use rsz_net::code::Invitation;
 use rsz_net::content::Manifest;
@@ -19,8 +20,12 @@ use rsz_sim::{Action, Simulation, walker_of};
 
 pub const SCENERY: &str = "testowo_spacer.scn";
 pub const TOKEN: &str = "a-token-for-the-tests-0123456789";
-/// An engine more, on a track which is free.
-pub const EXTRA: &str = "trainset none te_b_t3_3330 60 0 node -1 0 EXTRA-1 dynamic testowo tek4_mieta tek4 0 nobody 3 0 enddynamic endtrainset";
+/// An engine without a driver on the free track beside the platform where players come in (that is at 84 m), for `train put`: its name, and how far along the track.
+pub fn engine(name: &str, along: u32) -> String {
+    format!(
+        "trainset none te_a_t2_0359 {along} 0 node -1 0 {name} dynamic testowo tek4_mieta tek4 0 nobody 0 0 enddynamic endtrainset"
+    )
+}
 
 pub fn testowo() -> PathBuf {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo");
@@ -65,6 +70,10 @@ pub fn config(root: &Path) -> ServerConfig {
 }
 
 pub fn start(config: ServerConfig) -> RunningServer {
+    // what is written down, for whoever looks for a fault: RUST_LOG=rsz_sim=debug, and `--nocapture`
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .try_init();
     let options = StartOptions {
         content: Some(content()),
         ..StartOptions::default()
@@ -81,7 +90,8 @@ pub fn order(server: &RunningServer, line: &str) -> String {
 
 /// What `train list` says of a vehicle: how fast it goes \[km/h\], and who drives it.
 pub fn seen_in(list: &str, name: &str) -> Option<(f64, String)> {
-    let line = list.lines().find(|line| line.contains(&format!(" {name} ")))?;
+    let name = format!(" {} ", name.to_lowercase());
+    let line = list.lines().find(|line| line.contains(&name))?;
     let after = |key: &str| line.split(key).nth(1);
     let speed = after("speed=")?.split("km/h").next()?.parse().ok()?;
     Some((speed, after("driver=")?.trim().to_owned()))
@@ -188,21 +198,38 @@ impl Guest {
         what(&mut self.client.lock())
     }
 
-    /// Sits down in a cab and has the train in the end. The person is put there on their own machine; the server believes it, for it's
-    /// the first it hears of them, or not at once.
+    /// Goes to a vehicle, sits down in a cab of it and has the train in the end. The server checks how fast somebody goes: so the way is made
+    /// at the pace of a runner, and only the climb into the cab is left out.
     pub fn drive(&mut self, name: &str, cab: u8) -> VehicleId {
         let vehicle = self.vehicle(name);
         let me = walker_of(self.client.lock().player());
-        assert!(self.simulation_mut().seat_person(me, vehicle, cab));
-        let mut asked = Instant::now() - Duration::from_secs(9);
-        until(30, "a train is given over", || {
-            if asked.elapsed() > Duration::from_secs(2) {
+        let side = if cab == 2 { -3.0 } else { 3.0 };
+        let mut asked = Instant::now();
+        until(60, "a train is given over", || {
+            if asked.elapsed() > Duration::from_millis(700) {
                 asked = Instant::now();
                 let simulation = self.simulation_mut();
-                simulation.seat_person(me, vehicle, cab);
-                let _ = self.act(&Action::TakeCab { vehicle, cab });
+                let feet = simulation.folk().feet(me).expect("somebody is there");
+                let pose = simulation.vehicles().vehicle(vehicle).unwrap().state.frame.pose();
+                let way = pose.to_parent(DVec3::new(2.3, 0.6, side)) - feet;
+                tracing::debug!(%feet, %way, "on the way");
+                if way.length() > 2.5 {
+                    let next = feet + way.clamp_length_max(2.4);
+                    simulation.place_person(me, Frame::World, next, 0.0);
+                } else {
+                    simulation.seat_person(me, vehicle, cab);
+                }
             }
             self.step();
+            let is_seated = self
+                .simulation()
+                .and_then(|simulation| simulation.folk().walker(me))
+                .is_some_and(|walker| walker.frame == Frame::Vehicle(vehicle));
+            // the server has to have seen them there
+            if is_seated && asked.elapsed() > Duration::from_millis(500) {
+                let done = self.act(&Action::TakeCab { vehicle, cab });
+                tracing::debug!(?done, "the cab is asked for");
+            }
             self.has(vehicle)
         });
         vehicle

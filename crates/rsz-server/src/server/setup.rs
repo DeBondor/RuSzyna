@@ -28,8 +28,8 @@ use crate::persistence::{PersistError, RunMarker, latest_valid_autosave, load_ba
 
 /// The largest file with vehicles.
 const MOST_VEHICLE_SET: u64 = 256 * 1024;
-/// The person of the server is so far below the ground that nobody meets it \[m\].
-const BELOW: f64 = 2000.0;
+/// The person of the server is so far above the ground that nobody meets it \[m\]. Below the ground nobody is believed to be.
+const ABOVE: f64 = 5000.0;
 
 /// The files of the game with the add-ons over them, in their order.
 pub fn build_vfs(content_dirs: &[PathBuf]) -> Result<Vfs, rsz_vfs::Error> {
@@ -181,7 +181,7 @@ fn enter_server(simulation: &mut Simulation, place: DVec3) {
         remote: true,
         keys: Default::default(),
     };
-    simulation.enter(server, place - DVec3::new(0.0, BELOW, 0.0), 0.0);
+    simulation.enter(server, place + DVec3::new(0.0, ABOVE, 0.0), 0.0);
 }
 
 /// The text of a file with vehicles.

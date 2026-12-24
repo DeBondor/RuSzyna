@@ -98,9 +98,13 @@ impl ServerLoop {
         const MIB: f64 = 1024.0 * 1024.0;
         let steps = self.metrics.snapshot();
         let time = self.simulation.sky().time();
-        let (players, traffic) = self.live.as_ref().map_or((0, Vec::new()), |live| {
-            (live.host.lock().players().len(), live.host.traffic())
+        // the session and the lines one after another: `traffic` takes the session by itself
+        let players = self.live.as_ref().map_or(0, |live| {
+            let session = live.host.lock();
+            session.players().len()
         });
+        let traffic = self.live.as_ref().map(|live| live.host.traffic());
+        let traffic = traffic.unwrap_or_default();
         let sent: u64 = traffic.iter().map(|line| line.sent).sum();
         let received: u64 = traffic.iter().map(|line| line.received).sum();
         let memory = process_memory_bytes().map_or("unknown".to_owned(), |bytes| {

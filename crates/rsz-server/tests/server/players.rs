@@ -6,7 +6,7 @@ use rsz_net::message::{Moderation, Refusal};
 use rsz_server::control::ControlClient;
 use rsz_sim::walker_of;
 
-use crate::common::{EXTRA, Guest, TOKEN, config, guest, order, start, until};
+use crate::common::{Guest, TOKEN, config, engine, guest, order, start, until};
 
 fn role_of(server: &rsz_server::RunningServer, number: u16) -> String {
     let list = order(server, "players");
@@ -21,7 +21,7 @@ fn every_command_works_through_the_control_port() {
     let server = start(config(dir.path()));
     let address = server.control_addr.unwrap();
     assert!(address.ip().is_loopback());
-    let put = format!("train put {EXTRA}");
+    let put = format!("train put {}", engine("EXTRA-1", 60));
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
         assert!(
@@ -49,8 +49,8 @@ fn every_command_works_through_the_control_port() {
             ("weather overcast 1.2", "changes"),
             ("weather preset fair 10", "changes"),
             ("event te_a_wyjazd1", "launched te_a_wyjazd1"),
-            ("train list", "TEK4-007"),
-            (&put, "placed 1: EXTRA-1"),
+            ("train list", "tek4-007"),
+            (&put, "placed 1: extra-1"),
             ("train move EXTRA-1 te_b_t3_3330 90", "moved"),
             ("radio-stop EXTRA-1", "from 1 place"),
             ("radio-stop", "place(s)"),
@@ -99,7 +99,7 @@ fn players_are_greeted_kicked_and_banned() {
     });
     // the person of the server is nowhere to be seen
     let server_person = bob.simulation().unwrap().folk().walker(walker_of(rsz_net::HOST));
-    assert!(server_person.is_none_or(|walker| walker.position.y < -1000.0));
+    assert!(server_person.is_none_or(|walker| walker.position.y > 1000.0));
 
     order(&server, "say Welcome aboard");
     until(5, "the server is heard", || {
