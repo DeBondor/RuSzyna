@@ -14,6 +14,7 @@ use rsz_track::{MapPath, Network, SourceId, Wires};
 use crate::besides::{Beside, Besides, Place, What, reads};
 use crate::index::Index;
 use crate::lines::{Lines, Points};
+use crate::moment::Moment;
 use crate::plan::{Rect, plan};
 use crate::platforms::{Platform, PlatformSurfaces, SizeOf, seen};
 use crate::posts::{self, Post};
@@ -73,6 +74,8 @@ pub struct Live<'a> {
     pub events: &'a Events,
     /// The vehicles.
     pub vehicles: &'a [VehicleMark],
+    /// What has changed, where the world above is only as the scenery has it: see [`Live::at`].
+    pub moment: Option<&'a Moment>,
 }
 
 /// The map of a scenery.
@@ -290,6 +293,11 @@ impl Map {
     /// The platforms.
     pub fn platforms(&self) -> &[Platform] {
         &self.platforms
+    }
+
+    /// The sources of the overhead wire which feed what is drawn.
+    pub fn sources(&self) -> impl Iterator<Item = SourceId> + '_ {
+        self.wires.iter().filter_map(|(source, _)| *source)
     }
 
     /// The kilometre posts.
@@ -518,6 +526,9 @@ pub fn route_place(network: &Network, position: DVec3, way: DVec3, reach: f64) -
 impl Live<'_> {
     /// Whether a source of the overhead wire gives power.
     pub fn has_power(&self, source: Option<SourceId>) -> bool {
+        if let (Some(moment), Some(source)) = (self.moment, source) {
+            return moment.has_power(source);
+        }
         // a wire without a source has its own voltage, as the physics has it
         source
             .and_then(|source| self.wires.source_state(source))
@@ -526,7 +537,10 @@ impl Live<'_> {
 
     /// Whether a track is taken.
     pub fn is_occupied(&self, track: TrackId) -> bool {
-        !self.network.is_empty(track)
+        match self.moment {
+            Some(moment) => moment.is_occupied(track),
+            None => !self.network.is_empty(track),
+        }
     }
 }
 

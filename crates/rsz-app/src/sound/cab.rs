@@ -146,6 +146,11 @@ impl CabSounds {
         desk.speaks = desk.radio.update(audio, &desk.state);
     }
 
+    /// Whether somebody is heard on the radio.
+    pub fn speaks(&self) -> bool {
+        self.desk.as_ref().is_some_and(|desk| desk.speaks)
+    }
+
     /// Goes on with the receiver, for every picture.
     pub fn play(&mut self, audio: &mut Audio, now: Option<&CabNoise>, dt: f64) {
         let (Some(desk), Some(now)) = (&mut self.desk, now) else {

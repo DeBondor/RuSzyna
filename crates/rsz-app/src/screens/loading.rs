@@ -17,7 +17,7 @@ const ADVICE_TIME: f64 = 9.0;
 const ADVICE: usize = 6;
 
 /// Which of the paragraphs of a description are in a language. The files don't say: Polish letters and words tell.
-fn in_language(description: &[String], polish: bool) -> Vec<&str> {
+pub fn in_language(description: &[String], polish: bool) -> Vec<&str> {
     let is_polish = |text: &str| {
         const WORDS: [&str; 8] = [
             " się ", " na ", " do ", " jest ", " nie ", " po ", " przez ", " oraz ",

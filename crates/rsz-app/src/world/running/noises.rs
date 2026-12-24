@@ -63,6 +63,8 @@ pub struct Ear {
     pub place: DVec3,
     /// The first station of the list of the broadcast receiver \[MHz\].
     pub first_station: Option<f32>,
+    /// Somebody is heard on the radio of the cab, so its lamp is lit.
+    pub radio_speaks: bool,
 }
 
 /// Tells the world where one listens from. Shared by the two threads.
@@ -676,7 +678,9 @@ impl Noises {
             .and_then(|vehicle| simulation.desks_mut().get_mut(vehicle))
             .map(|desk| desk.cab.noise_mut().take_cues())
             .unwrap_or_default();
-        let Some(ear) = self.ears.get() else {
+        let ear = self.ears.get();
+        simulation.desks_mut().is_radio_speaking = ear.is_some_and(|ear| ear.radio_speaks);
+        let Some(ear) = ear else {
             // nobody listens: nothing is kept
             self.relays.clear();
             self.before.clear();

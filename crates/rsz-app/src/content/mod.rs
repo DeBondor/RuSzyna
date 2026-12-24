@@ -121,6 +121,8 @@ pub struct Content {
     pub places: Places,
     /// The triangles.
     pub ground: GroundStore,
+    /// The triangles which are platforms, for the map.
+    pub platforms: rsz_map::PlatformSurfaces,
     /// The materials of the surfaces of the ground, by their numbers.
     pub ground_materials: Vec<Option<Arc<MaterialSpec>>>,
     /// Lines written into the scenery.
@@ -152,6 +154,7 @@ pub struct Content {
 struct Collector<'w> {
     entries: Vec<Entry>,
     ground: GroundBuilder,
+    platforms: rsz_map::PlatformSurfaces,
     lines: Vec<Lines>,
     watch: &'w Watch,
 }
@@ -162,6 +165,7 @@ impl Visitor for Collector<'_> {
     }
 
     fn triangles(&mut self, triangles: Triangles) {
+        self.platforms.add(&triangles);
         self.ground.add(triangles);
     }
 
@@ -209,6 +213,7 @@ impl Content {
                 wish.ground_in_memory.unwrap_or(GROUND_IN_MEMORY),
                 wish.cache.as_deref(),
             ),
+            platforms: rsz_map::PlatformSurfaces::default(),
             lines: Vec::new(),
             watch,
         };
@@ -226,6 +231,7 @@ impl Content {
         let Collector {
             mut entries,
             mut ground,
+            platforms,
             lines,
             ..
         } = collector;
@@ -297,6 +303,7 @@ impl Content {
             wires,
             places,
             ground,
+            platforms,
             ground_materials,
             lines,
             track_materials,

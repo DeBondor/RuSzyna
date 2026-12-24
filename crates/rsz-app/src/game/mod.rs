@@ -4,6 +4,9 @@
 
 mod hands;
 mod show;
+mod windows;
+
+pub use show::scale_for;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -25,7 +28,8 @@ use crate::devices::{self, Devices};
 use crate::live::LiveWeather;
 use crate::loader::{Files, Loader, Preview};
 use crate::play::{Play, Told};
-use crate::screens::{Ask, Menu, hud, keys, settings, weather};
+use crate::screens::pages::Page;
+use crate::screens::{Ask, Menu, drive, hud, keys, settings, weather};
 use crate::sound::{Mixing, Sound};
 use crate::text::{say, say_with};
 use crate::ui::paint::Painter;
@@ -149,6 +153,9 @@ pub struct Game {
     settings_state: settings::State,
     keys_state: Option<keys::State>,
     weather_state: weather::State,
+    windows: windows::Windows,
+    /// The pages of the settings other parts of the game gave.
+    pages: Vec<Box<dyn Page>>,
     toasts: hud::Toasts,
     preview: Preview,
     pending: UiInput,
@@ -176,6 +183,7 @@ impl Game {
             tracing::error!(%error, "no thread for the loading");
             say("fault.broken")
         })?;
+        let windows = windows::Windows::new(setup.settings_dir.as_ref());
         let mut game = Self {
             renderer: Renderer::new(gpu, crate::settings::of_renderer(&settings)),
             painter: Painter::new(gpu),
@@ -194,6 +202,8 @@ impl Game {
             settings_state: settings::State::default(),
             keys_state: None,
             weather_state: weather::State::new(begin.live_weather),
+            windows,
+            pages: Vec::new(),
             toasts: hud::Toasts::default(),
             preview: Preview {
                 title: scenery,
@@ -275,7 +285,8 @@ impl Game {
 
     /// What the window has to do. What is done once is told once.
     pub fn take_wants(&mut self) -> Wants {
-        let grabs = matches!(self.state, State::Playing(_)) && self.menus.is_empty() && self.focused;
+        let is_free = self.menus.iter().all(|menu| menu.is_window());
+        let grabs = matches!(self.state, State::Playing(_)) && is_free && self.focused;
         let wants = Wants {
             grab: grabs && self.input.is_cursor_grabbed(),
             quit: matches!(self.state, State::Over),
@@ -287,13 +298,18 @@ impl Game {
 
     /// Opens a screen, as the player would.
     pub fn open(&mut self, menu: Menu) {
-        if self.menus.is_empty() {
+        if self.menus.is_empty() && menu.is_window() {
+            // the train is driven on beside it, only the mouse is needed
+            self.windows.hides_cursor = !self.input.is_cursor_shown();
+            self.input.show_cursor(true);
+        } else if !menu.is_window() {
             self.input.set_suspended(true);
             if let State::Playing(play) = &mut self.state {
                 play.let_go();
             }
         }
         match menu {
+            Menu::Pause | Menu::Quit | Menu::Drive => self.windows.report = None,
             Menu::Keys => self.keys_state = Some(keys::State::new(self.input.config().clone())),
             Menu::Settings => self.settings_state = settings::State::default(),
             Menu::Devices => self.look_for_ports(),
@@ -303,9 +319,23 @@ impl Game {
     }
 
     fn close_menu(&mut self) {
-        self.menus.pop();
+        let closed = self.menus.pop();
+        if self.menus.last().is_none_or(|menu| menu.is_window()) {
+            self.input.set_suspended(false);
+        }
         if self.menus.is_empty() {
-            self.resume();
+            if closed.is_some_and(Menu::is_window) {
+                self.leave_windows();
+            } else {
+                self.resume();
+            }
+        }
+    }
+
+    /// The last window closed: the mouse is what it was before.
+    fn leave_windows(&mut self) {
+        if std::mem::take(&mut self.windows.hides_cursor) {
+            self.input.show_cursor(false);
         }
     }
 
@@ -372,11 +402,18 @@ impl Game {
 
     /// Something happened.
     pub fn event(&mut self, event: Event) {
-        let in_menu = !self.menus.is_empty() || !matches!(self.state, State::Playing(_));
+        let plays = matches!(self.state, State::Playing(_));
+        let window = plays && self.menus.last().is_some_and(|menu| menu.is_window());
+        let in_menu = !plays || !self.menus.is_empty() && !window;
         match event {
-            Event::Key(key, pressed) => self.key(key, pressed, in_menu),
+            Event::Key(key, pressed) => {
+                let for_window = window && self.is_for_window(key);
+                if !self.window_key(key, pressed) {
+                    self.key(key, pressed, in_menu || for_window);
+                }
+            }
             Event::Text(text) => {
-                if in_menu {
+                if in_menu || window && self.ui.is_writing() {
                     self.pending.typed.push_str(&text);
                 }
             }
@@ -388,7 +425,7 @@ impl Game {
             Event::Pointer(at) => self.pointer = Some(at),
             Event::PointerGone => self.pointer = None,
             Event::Wheel(notches) => {
-                if in_menu {
+                if in_menu || window && self.pointer.is_some_and(|at| self.ui.is_covered(at)) {
                     self.pending.wheel += notches;
                 } else {
                     self.scroll(notches);
@@ -425,6 +462,7 @@ impl Game {
         if let State::Loading(loader) | State::Surroundings(loader, _) = &self.state {
             loader.stop();
         }
+        self.end_drive();
         self.state = State::Over;
     }
 
@@ -501,6 +539,7 @@ impl Game {
         let events = self.input.poll(tick, pads, &cab.controls, desk.as_ref());
         self.serve_devices(&cab, desk.as_ref(), seconds, pads);
         let mut opens = false;
+        let mut map = false;
         for event in events {
             if event.action == Action::Command(Command::PauseToggle) {
                 opens |= event.phase == Phase::Press;
@@ -508,6 +547,10 @@ impl Game {
             }
             if event.action == Action::Player(PlayerAction::RecenterHead) {
                 self.recenter_head(event.phase);
+                continue;
+            }
+            if event.action == Action::Player(PlayerAction::Map) {
+                map |= event.phase == Phase::Press;
                 continue;
             }
             if let State::Playing(play) = &mut self.state {
@@ -520,6 +563,9 @@ impl Game {
             let window = (settings.enabled && settings.window).then_some(settings.window_distance);
             play.set_head(head, window);
             play.set_holding(self.input.is_cursor_shown() && self.input.is_cursor_grabbed());
+        }
+        if map && matches!(self.state, State::Playing(_)) {
+            self.toggle_window(Menu::Map);
         }
         if opens && self.menus.is_empty() && matches!(self.state, State::Playing(_)) {
             self.open(Menu::Pause);
@@ -547,7 +593,7 @@ impl Game {
                 }
             }
             State::Playing(mut play) => {
-                let pauses = self.menus.iter().any(|menu| *menu != Menu::Weather);
+                let pauses = self.menus.iter().any(|menu| menu.pauses());
                 play.set_pace(crate::world::Pace {
                     paused: pauses || self.halted,
                     speed: self.speed,
@@ -556,6 +602,7 @@ impl Game {
                     play.act(Act::Weather(command));
                 }
                 play.update(&mut self.renderer, seconds, false);
+                self.follow_windows(&mut play, seconds);
                 self.tell(&mut play);
                 if play.is_running() {
                     State::Playing(play)
@@ -610,8 +657,23 @@ impl Game {
         for told in play.take_told() {
             match told {
                 Told::View(view) => self.toasts.say(say(view.key())),
-                Told::News(News::Say(message)) => self.toasts.say(message),
-                Told::News(News::Caption(text)) => self.caption(text),
+                Told::Hands => self.toggle_window(Menu::Hands),
+                // the words over the picture aren't there behind a menu, which has a line of its own for this
+                Told::News(News::Say(message)) if drive::is_of_report(&message) && !self.menus.is_empty() => {
+                    self.windows.report = Some(message);
+                }
+                Told::News(News::Say(message)) => {
+                    // those with a key are the game's own words: the rest is what the scenery has to say
+                    if message.key.is_empty() {
+                        self.note(play, message.clone(), false);
+                    }
+                    self.toasts.say(message);
+                }
+                Told::News(News::Caption(text)) => {
+                    self.note(play, Self::spoken(&text), true);
+                    self.caption(text);
+                }
+                Told::News(News::Ended(_)) => {}
                 Told::News(News::Over(message)) => {
                     self.toasts.say(message);
                     self.open(Menu::Quit);
@@ -640,14 +702,15 @@ impl Game {
             Ask::Resume => {
                 self.menus.clear();
                 self.resume();
+                self.leave_windows();
             }
             Ask::Open(menu) => self.open(menu),
             Ask::Back => self.close_menu(),
             Ask::Quit | Ask::StopLoading => self.quit(),
             Ask::Set(id, value) if id.starts_with("devices.") => self.set_device(&id, &value),
-            Ask::Set(id, value) => self.set(|settings| settings.set(&id, &value)),
+            Ask::Set(id, value) => self.set_entry(&id, &value),
             Ask::Layout(layout) => self.take_layout(layout),
-            Ask::ResetSettings => self.set(|settings| settings.reset(None)),
+            Ask::ResetSettings => self.reset_entries(),
             Ask::Keys(config) => {
                 self.take_keys(*config);
             }
@@ -658,6 +721,7 @@ impl Game {
             }
             Ask::Speed(speed) => self.speed = speed,
             Ask::Live(allowed) => self.live.allow(allowed),
+            other => self.answer_window(other),
         }
     }
 }

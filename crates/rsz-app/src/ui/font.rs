@@ -12,9 +12,17 @@ const BOLD: &[u8] = include_bytes!("../../assets/fonts/FiraSans-Bold.ttf");
 pub const LICENCE: &str = include_str!("../../assets/fonts/FiraSans-LICENSE.txt");
 
 /// The side of the picture with the letters, pixels.
-pub const ATLAS: u32 = 1024;
-/// Places a letter is drawn for between two pixels.
-const PARTS: f32 = 4.0;
+pub const ATLAS: u32 = 2048;
+
+/// How many places a letter of a size is drawn for between two pixels. A quarter of a pixel is seen between small letters, between
+/// large ones it isn't, and they need much room.
+fn parts(size: f32) -> f32 {
+    match size {
+        ..22.0 => 4.0,
+        ..40.0 => 2.0,
+        _ => 1.0,
+    }
+}
 
 /// The weight of the letters.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -55,6 +63,8 @@ pub struct Fonts {
     pub pixels: Vec<u8>,
     /// Changes whenever the picture does.
     pub version: u64,
+    /// The rows of the picture which changed since [`Fonts::take_changed`].
+    changed: Option<(u32, u32)>,
     pen: (u32, u32),
     row: u32,
     full: bool,
@@ -68,6 +78,7 @@ impl Default for Fonts {
             known: HashMap::new(),
             pixels: vec![0; (ATLAS * ATLAS) as usize],
             version: 1,
+            changed: Some((0, ATLAS)),
             pen: (1, 1),
             row: 0,
             full: false,
@@ -125,10 +136,12 @@ impl Fonts {
         let mut letters = Vec::with_capacity(text.len());
         self.walk(text, size, weight, |pen, glyph| letters.push((pen, glyph)));
         let foot = at.y.round();
+        let parts = parts(size);
         for (pen, glyph) in letters {
-            let x = at.x + pen;
+            // to the nearest place, of which the last one is the next pixel
+            let x = ((at.x + pen) * parts).round() / parts;
             let whole = x.floor();
-            let part = ((x - whole) * PARTS) as u8;
+            let part = ((x - whole) * 4.0) as u8;
             let key = Key {
                 weight,
                 glyph,
@@ -155,7 +168,7 @@ impl Fonts {
         let glyph = Glyph {
             id: key.glyph,
             scale: PxScale::from(f32::from(key.size) / 10.0),
-            position: point(f32::from(key.part) / PARTS, 0.0),
+            position: point(f32::from(key.part) / 4.0, 0.0),
         };
         let outline = face.outline_glyph(glyph)?;
         let bounds = outline.px_bounds();
@@ -182,6 +195,7 @@ impl Fonts {
         self.pen.0 += width + 1;
         self.row = self.row.max(height);
         self.version += 1;
+        self.change(top, top + height);
         Some(Drawn {
             offset: Vec2::new(bounds.min.x, bounds.min.y),
             size: Vec2::new(width as f32, height as f32),
@@ -196,7 +210,18 @@ impl Fonts {
             self.pixels.fill(0);
             (self.pen, self.row, self.full) = ((1, 1), 0, false);
             self.version += 1;
+            self.change(0, ATLAS);
         }
+    }
+
+    fn change(&mut self, from: u32, to: u32) {
+        let (low, high) = self.changed.unwrap_or((from, to));
+        self.changed = Some((low.min(from), high.max(to)));
+    }
+
+    /// The rows of the picture which changed since this was asked last, from the first one to the one after the last.
+    pub fn take_changed(&mut self) -> Option<(u32, u32)> {
+        self.changed.take()
     }
 
     /// Breaks a text into rows no wider than `width`. A word which is wider is broken within.
@@ -271,7 +296,7 @@ mod tests {
         let fonts = Fonts::default();
         for weight in [Weight::Regular, Weight::Bold] {
             let face = fonts.face(weight).expect("the font is read");
-            for letter in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ°–—„”’…←→↑↓·×AZaz09%/:;".chars()
+            for letter in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ°–—„”’…←→↑↓·×−½‰AZaz09%/:;+?".chars()
             {
                 assert_ne!(face.glyph_id(letter).0, 0, "{letter} in {weight:?}");
             }

@@ -166,6 +166,7 @@ impl WorldSound for RunningSound {
         self.ears.set(Some(Ear {
             place: audio.listener().position,
             first_station: self.cab.first_station(),
+            radio_speaks: self.cab.speaks(),
         }));
         let Some(noises) = &scene.noises else { return };
         self.trains.place(audio, scene, noises);

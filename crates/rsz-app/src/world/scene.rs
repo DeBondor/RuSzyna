@@ -14,6 +14,8 @@ use rsz_walk::{Avatar, VehicleMotion, WalkState};
 use rsz_weather::{Date, Season};
 
 use crate::content::vehicle::VehicleKind;
+use crate::world::running::facts::Facts;
+use crate::world::running::facts::steps::Mark;
 use crate::world::{Pace, Thing};
 
 /// The world at a moment.
@@ -50,6 +52,8 @@ pub struct Scene {
     pub displays: crate::displays::DisplayScene,
     /// What is heard of the running scenery, once somebody listens.
     pub noises: Option<Arc<crate::world::running::noises::NoiseScene>>,
+    /// What the windows of the player show, while they are open: see [`Act::Watch`](crate::world::Act::Watch).
+    pub facts: Facts,
 }
 
 /// What the devices of the player need to know of the cab.
@@ -97,6 +101,8 @@ pub struct AdviceScene {
     pub command: Option<(rsz_input::Command, bool)>,
     /// What stands in the way, or is waited for.
     pub obstacles: Vec<Message>,
+    /// The control which does it.
+    pub mark: Option<Mark>,
 }
 
 /// A vehicle.

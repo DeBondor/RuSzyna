@@ -32,12 +32,13 @@ rsz-physics.workspace = true
 rsz-vehicle.workspace = true
 rsz-cab.workspace = true
 rsz-sim.workspace = true
-rsz-record.workspace = true
-# and what is heard of it
-rsz-brakes.workspace = true
+# what is heard of it, and what its windows show
 rsz-ai.workspace = true
+rsz-brakes.workspace = true
 rsz-events.workspace = true
 rsz-map.workspace = true
+rsz-net.workspace = true
+rsz-record.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-addon.workspace = true
 # the pictures scripts draw
@@ -46,12 +47,12 @@ rsz-script = { path = "../rsz-script" }
 ab_glyph = "0.2.33"
 # the door for other programs: WebSockets, and a word nobody guesses
 getrandom = "0.4.4"
-serde.workspace = true
 tungstenite = "0.30.0"
 bytemuck.workspace = true
 clap.workspace = true
 postcard.workspace = true
 rayon.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

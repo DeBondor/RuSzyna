@@ -12,7 +12,7 @@ use rsz_record::blackbox::{CameraMode, Keep, View};
 use rsz_record::session::DriveSession;
 use rsz_record::text::Language as RecordLanguage;
 use rsz_sim::Simulation;
-use rsz_sim::record::Begin;
+use rsz_sim::record::{Begin, Ended};
 use rsz_vehicle::odometer::{Day, EXPIRY, file as odometer_file};
 use rsz_vfs::UserDir;
 
@@ -59,12 +59,13 @@ pub(super) fn view(me: &Me, frame: Pose) -> View {
 }
 
 impl Drive {
-    /// Begins to keep the drive of a player. What can't be opened is told of in the log and left out; the game goes on.
+    /// Begins to keep the drive of a player. What can't be opened is told of in the log and left out; the game goes on. Without folders
+    /// there is only the log of the drive while it lasts, and without `keep` no recording is written.
     pub fn start(
         simulation: &mut Simulation,
         player: PlayerId,
-        folders: &Folders,
-        keep: Keep,
+        folders: Option<&Folders>,
+        keep: Option<Keep>,
         version: &str,
     ) -> Self {
         let opened = |what: &str, folder: Result<UserDir, String>| {
@@ -72,16 +73,22 @@ impl Drive {
                 .inspect_err(|error| tracing::warn!("the folder of the {what} can't be opened: {error}"))
                 .ok()
         };
-        let recordings = opened(
-            "recordings",
-            folders.recordings().map_err(|error| error.to_string()),
+        let recordings = folders.filter(|_| keep.is_some()).and_then(|folders| {
+            opened(
+                "recordings",
+                folders.recordings().map_err(|error| error.to_string()),
+            )
+        });
+        let profile = folders
+            .and_then(|folders| opened("profile", folders.profile().map_err(|error| error.to_string())));
+        let reports = folders.and_then(|folders| {
+            let folder = folders.data.subfolder(REPORTS);
+            opened("reports", folder.map_err(|error| error.to_string()))
+        });
+        let session = DriveSession::start(
+            recordings.map(|folder| folder.root().to_path_buf()),
+            keep.unwrap_or_default(),
         );
-        let profile = opened("profile", folders.profile().map_err(|error| error.to_string()));
-        let reports = opened(
-            "reports",
-            folders.data.subfolder(REPORTS).map_err(|error| error.to_string()),
-        );
-        let session = DriveSession::start(recordings.map(|folder| folder.root().to_path_buf()), keep);
         let local = session.local_time();
         let day = Day::of(local.year.into(), local.month.into(), local.day.into());
         let store = (profile.as_ref()).zip(day).and_then(|(profile, day)| {
@@ -118,7 +125,9 @@ impl Drive {
     /// Notes what is driven. The last vehicle counts.
     pub fn note_vehicle(&mut self, kind: &VehicleKind) {
         self.vehicle = Some(ProfileVehicle {
-            folder: kind.folder.clone(),
+            folder: (kind.folder.trim_start_matches("dynamic/"))
+                .trim_end_matches('/')
+                .to_owned(),
             model: kind.type_name.clone(),
             skin: kind.skin.clone(),
             // as the library of the launcher names what it has no class for
@@ -142,11 +151,9 @@ impl Drive {
         Ok(name)
     }
 
-    /// Ends the recording and writes down what stays.
-    pub fn finish(self, simulation: &mut Simulation) {
-        let Some(mut ended) = simulation.end_recording() else {
-            return;
-        };
+    /// Ends the recording and writes down what stays. Gives the drive as it was.
+    pub fn finish(self, simulation: &mut Simulation) -> Option<Ended> {
+        let mut ended = simulation.end_recording()?;
         if let Some(profile) = &self.profile {
             if let Some(day) = self.odometers {
                 let saved = profile
@@ -173,5 +180,6 @@ impl Drive {
         if let Err(error) = self.session.finish() {
             tracing::warn!("old recordings can't be cleared away: {error}");
         }
+        Some(ended)
     }
 }

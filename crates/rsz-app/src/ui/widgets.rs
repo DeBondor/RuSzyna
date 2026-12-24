@@ -226,6 +226,7 @@ impl Ui {
         let touch = self.touch(id, rect, true);
         let radius = self.px(6.0);
         let focused = self.focus == Some(id);
+        self.writes[0] |= focused;
         self.canvas.rect(rect, radius, colour(palette::PAPER, 0.95));
         let edge = if focused { palette::ACCENT } else { palette::EDGE };
         let thickness = self.px(if focused { 2.0 } else { 1.0 }).max(1.0);
@@ -390,6 +391,13 @@ impl Ui {
             );
             self.canvas.rect(done, half, colour(palette::ACCENT, 1.0));
         }
+    }
+
+    /// How wide [`Ui::key_hint`] is, pixels.
+    pub fn key_hint_width(&self, key: &str, text: &str) -> f32 {
+        let size = self.px(SMALL);
+        let cap = self.canvas.fonts.width(key, size, Weight::Bold) + self.px(14.0);
+        cap.max(self.px(24.0)) + self.px(16.0) + self.canvas.fonts.width(text, size, Weight::Regular)
     }
 
     /// A key as it is drawn beside a hint, with what it does. Returns the width.

@@ -4,6 +4,8 @@
 
 use rsz_launcher_core::text::Message;
 
+mod windows;
+
 /// The message of a key. One without a text shows its key.
 pub fn say(key: &str) -> Message {
     say_with(key, &[])
@@ -11,7 +13,7 @@ pub fn say(key: &str) -> Message {
 
 /// The message of a key with values in the places named `{so}`.
 pub fn say_with(key: &str, values: &[(&str, &str)]) -> Message {
-    let found = TEXTS.iter().find(|(own, ..)| *own == key);
+    let found = all().find(|(own, ..)| *own == key);
     debug_assert!(found.is_some(), "no text for the key {key}");
     let (en, pl) = found.map_or((key, key), |(_, en, pl)| (*en, *pl));
     let fill = |text: &str| {
@@ -29,6 +31,11 @@ pub fn say_with(key: &str, values: &[(&str, &str)]) -> Message {
 /// A text which is the same in both languages: a name.
 pub fn plain(text: impl Into<String>) -> Message {
     Message::plain(text)
+}
+
+/// All texts of the game.
+fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
+    TEXTS.iter().chain(windows::TEXTS)
 }
 
 /// Key, English, Polish.
@@ -357,38 +364,10 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("hint.horn", "Horn", "Syrena"),
     ("drive.unit", "km/h", "km/h"),
-    ("drive.limit", "Allowed {speed}", "Dozwolone {speed}"),
     (
         "drive.stop",
         "Stop: no leave to go",
         "Stój: nie ma zgody na jazdę",
-    ),
-    (
-        "drive.next",
-        "{speed} km/h in {distance} m",
-        "{speed} km/h za {distance} m",
-    ),
-    ("drive.stop_in", "Stop in {distance} m", "Stój za {distance} m"),
-    (
-        "drive.throttle",
-        "Controller {main} / {second}",
-        "Nastawnik {main} / {second}",
-    ),
-    ("drive.brake", "Train brake {brake}", "Hamulec pociągu {brake}"),
-    (
-        "drive.independent",
-        "Locomotive brake {brake}",
-        "Hamulec lokomotywy {brake}",
-    ),
-    (
-        "drive.pipe",
-        "Brake pipe {pressure} bar",
-        "Przewód główny {pressure} bar",
-    ),
-    (
-        "drive.cylinder",
-        "Brake cylinders {pressure} bar",
-        "Cylindry hamulcowe {pressure} bar",
     ),
     ("drive.forward", "Forwards", "Do przodu"),
     ("drive.backward", "Backwards", "Do tyłu"),
@@ -754,7 +733,10 @@ mod tests {
         for entry in std::fs::read_dir(folder).expect("the sources").flatten() {
             let path = entry.path();
             if path.is_dir() {
-                sources(&path, all);
+                // the lists of the texts aren't uses of them
+                if !path.ends_with("src/text") {
+                    sources(&path, all);
+                }
             } else if path.extension().is_some_and(|extension| extension == "rs")
                 && !path.ends_with("text.rs")
             {
@@ -771,7 +753,7 @@ mod tests {
             &mut all,
         );
         let mut seen = BTreeMap::new();
-        for (key, en, pl) in TEXTS {
+        for (key, en, pl) in super::all() {
             assert!(!en.trim().is_empty() && !pl.trim().is_empty(), "{key}");
             assert!(seen.insert(*key, ()).is_none(), "{key} is there twice");
             // some keys are put together of parts
@@ -783,15 +765,14 @@ mod tests {
         for kind in rsz_weather::Kind::ALL {
             assert!(seen.contains_key(format!("weather.preset.{}", kind.name()).as_str()));
         }
-        let groups: BTreeSet<&str> = TEXTS
-            .iter()
+        let groups: BTreeSet<&str> = super::all()
             .filter_map(|(key, ..)| key.split('.').next())
             .collect();
         for word in all.split('"') {
             let is_key = word.split_once('.').is_some_and(|(group, rest)| {
                 groups.contains(group) && !rest.contains(['.', '/', ' ', '{']) && !rest.is_empty()
             });
-            let is_file = [".t3d", ".rs", ".scn", ".png", ".toml"]
+            let is_file = [".t3d", ".rs", ".scn", ".png", ".toml", ".json"]
                 .iter()
                 .any(|end| word.ends_with(end));
             let is_setting = word.starts_with("settings.toml");
@@ -809,7 +790,7 @@ mod tests {
                 .filter_map(|part| Some(part.split_once('}')?.0.to_owned()))
                 .collect()
         };
-        for (key, en, pl) in TEXTS {
+        for (key, en, pl) in super::all() {
             assert_eq!(places(en), places(pl), "{key}");
         }
     }

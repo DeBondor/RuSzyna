@@ -182,12 +182,7 @@ impl World {
 
     /// The world as it is now.
     pub fn live(&self) -> Live<'_> {
-        Live {
-            network: &self.network,
-            wires: &self.wires,
-            events: &self.events,
-            vehicles: &self.vehicles,
-        }
+        Live::new(&self.network, &self.wires, &self.events, &self.vehicles)
     }
 }
 

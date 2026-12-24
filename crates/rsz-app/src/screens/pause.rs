@@ -1,49 +1,74 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The pause, and the question before one leaves.
 
+use rsz_launcher_core::text::Message;
+
 use crate::screens::{Ask, Menu};
-use crate::ui::canvas::{Align, colour};
+use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::font::Weight;
 use crate::ui::widgets::Look;
-use crate::ui::{Id, NavKey, ROW, TEXT, Ui, palette};
+use crate::ui::{Id, NavKey, ROW, SMALL, TEXT, Ui, palette};
 
-/// The pause. `scenery` is the title of what is played.
-pub fn show(ui: &mut Ui, scenery: &str) -> Option<Ask> {
+/// The pause. `scenery` is the title of what is played, `report` what became of a report just asked for.
+pub fn show(ui: &mut Ui, scenery: &str, report: Option<&Message>) -> Option<Ask> {
     ui.dim(0.45);
     let whole = ui.canvas.whole();
-    let rect = whole.middle(ui.px(380.0), ui.px(462.0).min(whole.height() - ui.px(20.0)));
+    let rect = whole.middle(ui.px(540.0), ui.px(470.0));
     let mut room = ui.panel(rect);
     let title = ui.tr("pause.title");
     ui.title(&mut room, &title);
     let name = room.cut_top(ui.px(22.0));
     let size = ui.px(TEXT);
-    ui.canvas.text_in(
-        name,
-        size,
-        Weight::Regular,
-        colour(palette::FAINT, 1.0),
-        Align::Left,
-        scenery,
-    );
+    let faint = colour(palette::FAINT, 1.0);
+    ui.canvas
+        .text_in(name, size, Weight::Regular, faint, Align::Left, scenery);
     room.cut_top(ui.px(18.0));
-    let entries = [
-        ("pause.resume", Ask::Resume),
-        ("pause.weather", Ask::Open(Menu::Weather)),
-        ("pause.settings", Ask::Open(Menu::Settings)),
-        ("pause.keys", Ask::Open(Menu::Keys)),
-        ("pause.devices", Ask::Open(Menu::Devices)),
-        ("pause.credits", Ask::Open(Menu::Credits)),
-        ("pause.quit", Ask::Open(Menu::Quit)),
-    ];
     let mut asked = None;
-    for (number, (key, ask)) in entries.into_iter().enumerate() {
-        let row = room.cut_top(ui.px(ROW));
-        room.cut_top(ui.px(8.0));
-        let look = if number == 0 { Look::Main } else { Look::Plain };
+    let gap = ui.px(8.0);
+    let mut button = |ui: &mut Ui, place: Rect, key: &str, ask: Ask, look: Look| {
         let text = ui.tr(key);
-        if ui.button(Id::of(key), row, &text, look) {
+        if ui.button(Id::of(key), place, &text, look) {
             asked = Some(ask);
         }
+    };
+    let row = room.cut_top(ui.px(ROW));
+    button(ui, row, "pause.resume", Ask::Resume, Look::Main);
+    let pairs = [
+        [
+            ("pause.map", Ask::Open(Menu::Map)),
+            ("pause.weather", Ask::Open(Menu::Weather)),
+        ],
+        [
+            ("pause.drive", Ask::Open(Menu::Drive)),
+            ("pause.report", Ask::Report),
+        ],
+        [
+            ("pause.realism", Ask::Open(Menu::Realism)),
+            ("pause.settings", Ask::Open(Menu::Settings)),
+        ],
+        [
+            ("pause.keys", Ask::Open(Menu::Keys)),
+            ("pause.devices", Ask::Open(Menu::Devices)),
+        ],
+        [
+            ("pause.credits", Ask::Open(Menu::Credits)),
+            ("pause.quit", Ask::Open(Menu::Quit)),
+        ],
+    ];
+    for [left, right] in pairs {
+        room.cut_top(gap);
+        let mut row = room.cut_top(ui.px(ROW));
+        let half = (row.width() - gap) * 0.5;
+        button(ui, row.cut_left(half), left.0, left.1, Look::Plain);
+        button(ui, row.cut_right(half), right.0, right.1, Look::Plain);
+    }
+    if let Some(report) = report {
+        room.cut_top(gap);
+        let text = ui.say(report).to_owned();
+        let line = room.cut_top(ui.px(20.0));
+        let small = ui.px(SMALL);
+        ui.canvas
+            .text_in(line, small, Weight::Regular, faint, Align::Left, &text);
     }
     if !ui.has_focus() {
         ui.focus(Id::of("pause.resume"));

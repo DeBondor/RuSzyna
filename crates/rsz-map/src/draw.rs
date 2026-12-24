@@ -330,7 +330,7 @@ impl Picture<'_> {
         }
         if self.scale <= until::SWITCH_NAME {
             for (_, switch) in picked(&self.map.switches, &self.map.indices.switches, &self.seen) {
-                let state = SwitchState::of(self.live.network, switch.track);
+                let state = self.live.switch(switch.track);
                 let sign = match state {
                     SwitchState {
                         run_through: true, ..

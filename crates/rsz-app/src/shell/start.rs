@@ -122,7 +122,7 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
 }
 
 /// What a game begins with: the files, the wish and the maker of the world.
-pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Message> {
+pub fn begin(args: &GameArgs, folders: Option<&Folders>, settings: &Settings) -> Result<Begin, Message> {
     if args.host || args.join.is_some() {
         return Err(say("fault.no_session"));
     }
@@ -143,6 +143,9 @@ pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Messag
         player: args.player.clone(),
         cache: folders.map(|folders| folders.cache.clone()),
         folders: folders.cloned(),
+        rules: settings.realism.clone(),
+        keep: rsz_launcher_core::recordings::keep(settings),
+        without_recording: !settings.general.recordings,
     };
     Ok(Begin {
         files: Box::new(move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons)),

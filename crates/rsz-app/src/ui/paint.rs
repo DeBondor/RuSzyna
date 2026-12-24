@@ -59,6 +59,31 @@ fn fill(gpu: &Gpu, texture: &wgpu::Texture, bytes: &[u8], texel: u32) {
     );
 }
 
+/// Some rows of the picture of the letters.
+fn fill_rows(gpu: &Gpu, letters: &wgpu::Texture, pixels: &[u8], (from, to): (u32, u32)) {
+    let to = to.min(ATLAS);
+    let bytes = pixels.get((from * ATLAS) as usize..(to * ATLAS) as usize);
+    let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) else {
+        return;
+    };
+    let mut place = letters.as_image_copy();
+    place.origin.y = from;
+    gpu.queue.write_texture(
+        place,
+        bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(ATLAS),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width: ATLAS,
+            height: to - from,
+            depth_or_array_layers: 1,
+        },
+    );
+}
+
 impl Painter {
     /// Makes what every picture needs.
     pub fn new(gpu: &Gpu) -> Self {
@@ -180,13 +205,28 @@ impl Painter {
     }
 
     /// Draws the canvas over what is in the target, or over `background` (linear) in place of it.
-    pub fn draw(&mut self, gpu: &Gpu, canvas: &Canvas, target: &Target<'_>, background: Option<wgpu::Color>) {
+    pub fn draw(
+        &mut self,
+        gpu: &Gpu,
+        canvas: &mut Canvas,
+        target: &Target<'_>,
+        background: Option<wgpu::Color>,
+    ) {
         if canvas.quads.is_empty() && background.is_none() {
             return;
         }
         if self.version != canvas.fonts.version {
+            // only the rows with new letters, but all of them for a card which has none yet
+            let changed = canvas.fonts.take_changed();
+            let rows = if self.version == 0 {
+                Some((0, ATLAS))
+            } else {
+                changed
+            };
             self.version = canvas.fonts.version;
-            fill(gpu, &self.letters, &canvas.fonts.pixels, 1);
+            if let Some(rows) = rows {
+                fill_rows(gpu, &self.letters, &canvas.fonts.pixels, rows);
+            }
         }
         let place = self.pipeline(gpu, target.format);
         let size = Vec2::new(target.size.0 as f32, target.size.1 as f32);

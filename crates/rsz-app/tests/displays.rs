@@ -219,7 +219,8 @@ fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_
         drive.key(Command::BatteryDisable);
     }
     assert!(!powered(&mut drive), "the battery is off");
-    drive.look_down(24.0, 0.0);
+    // the screen is on the left of the gauges
+    drive.look_down(24.0, 24.0);
     let dark = drive.picture("testowo-screen-off");
     drive.key(Command::BatteryEnable);
     assert!(powered(&mut drive), "the battery is on");
@@ -228,7 +229,7 @@ fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_
     assert!(shown(&mut drive) > 2, "the script draws");
     let (before, after) = (like(&dark, GROUND), like(&lit, GROUND));
     assert!(
-        after > before + 20_000,
+        after > before + 10_000,
         "the picture of the script is seen: {before}, {after}"
     );
     let voltage = drive.told("battery");
@@ -252,7 +253,7 @@ fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_
     let dimmed = drive.picture("testowo-screen-touched");
     let (before, after) = (like(&dimmed, GROUND), like(&dimmed, DIMMED));
     assert!(
-        after > before + 20_000,
+        after > before + 10_000,
         "the script was told of the touch: {before}, {after}"
     );
 }

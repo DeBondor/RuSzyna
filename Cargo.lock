@@ -4483,6 +4483,7 @@ dependencies = [
  "rsz-launcher-core",
  "rsz-map",
  "rsz-model",
+ "rsz-net",
  "rsz-physics",
  "rsz-pyhost",
  "rsz-record",
