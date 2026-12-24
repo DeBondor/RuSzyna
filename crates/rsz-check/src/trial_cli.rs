@@ -244,6 +244,11 @@ fn run_suite(args: &TestArgs, cases_dir: &Path) -> Result<u8, Box<dyn std::error
 
     let mut out = std::io::stdout();
     let (mut passed, mut failed, mut xfailed, mut xpassed, mut skipped) = (0, 0, 0, 0, 0);
+    let words = report
+        .results
+        .iter()
+        .filter(|result| result.fails_by_words_only())
+        .count();
     for result in &report.results {
         if result.skipped.is_some() {
             print_case_result(&mut out, result);
@@ -259,7 +264,7 @@ fn run_suite(args: &TestArgs, cases_dir: &Path) -> Result<u8, Box<dyn std::error
     }
     let _ = writeln!(
         out,
-        "\n{passed}/{} passed, {failed} failed, {xfailed} xfail, {xpassed} xpass, {skipped} skipped ({:.1}s)",
+        "\n{passed}/{} passed, {failed} failed ({words} of them only for lines our log never has), {xfailed} xfail, {xpassed} xpass, {skipped} skipped ({:.1}s)",
         report.results.len(),
         report.wall_seconds,
     );
@@ -273,6 +278,7 @@ fn print_case_result(out: &mut dyn Write, result: &CaseRunResult) {
     }
     let label = match result.report.status {
         Status::Pass => "PASS ",
+        Status::Fail if result.fails_by_words_only() => "WORDS",
         Status::Fail => "FAIL ",
         Status::ExpectedFailure => "XFAIL",
         Status::UnexpectedPass => "XPASS",
