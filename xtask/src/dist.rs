@@ -229,9 +229,12 @@ fn build(
     command
         .arg("--config")
         .arg(format!("target.{host}.rustflags={flags}"));
-    // the lines of the sources are for developers, and take more room than the programs. The names of functions stay, for reports
-    command.args(["--config", "profile.release.strip=\"debuginfo\""]);
-    command.args(["--config", "profile.release.debug=false"]);
+    if kind == "engine" {
+        // the lines of the sources are for developers, and take more room than the programs. The names of functions stay, for reports.
+        // The launcher has a profile of its own which leaves both out
+        command.args(["--config", "profile.release.strip=\"debuginfo\""]);
+        command.args(["--config", "profile.release.debug=false"]);
+    }
     // they would take the place of ours, and the package should not depend on who builds it
     command
         .env_remove("RUSTFLAGS")
