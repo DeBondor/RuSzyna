@@ -105,6 +105,7 @@ impl VehicleWorld {
         }
         self.update_all_neighbours(&ids, around.network);
         self.meet_replicas(&ids, total);
+        self.wake_neighbours(&ids);
         for id in &ids {
             self.update_track_ends(*id, around.network);
         }

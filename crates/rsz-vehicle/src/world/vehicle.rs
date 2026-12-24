@@ -92,6 +92,8 @@ pub struct Kinematics {
     pub(super) handles: [f64; 2],
     /// How many vehicles it had.
     pub(super) vehicles: usize,
+    /// It is parked far from everybody, asleep like all it is coupled with: nothing is done for it at all.
+    pub(super) parked: bool,
 }
 
 /// What of a vehicle in the world changes.

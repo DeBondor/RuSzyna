@@ -301,3 +301,59 @@ fn it_goes_over_to_its_forces_and_back_without_a_jump() {
     }
     assert!(changes >= 5, "{changes}");
 }
+
+#[test]
+fn wagons_parked_far_away_cost_nothing_until_somebody_comes() {
+    let (mut scene, _) = far_train();
+    let parked = scene.train("parked", "line9", 500.0, 3);
+    let is_parked = |scene: &Scene, id: VehicleId| {
+        let vehicle = scene.world.vehicle(id).expect("there");
+        vehicle.state.kinematics.parked
+    };
+    let state = |scene: &Scene| parked.iter().map(|id| scene.state(*id).clone()).collect::<Vec<_>>();
+    // they sleep once their brakes and couplers have settled
+    scene.run(20.0);
+    assert!(parked.iter().all(|id| is_parked(&scene, *id)));
+    let before = state(&scene);
+    scene.run(5.0);
+    assert!(before == state(&scene), "nothing happens to them");
+    // a command wakes the one it is for at once
+    let release = VehicleCommand::IncManualBrakeLevel { speed: 1 };
+    let _ = scene.world.command(parked[1], release);
+    scene.world.fleet.vehicle_mut(parked[1]).expect("there").state.body.awake = true;
+    scene.run(0.4);
+    assert!(!parked.iter().any(|id| is_parked(&scene, *id)));
+    scene.run(20.0);
+    assert!(parked.iter().all(|id| is_parked(&scene, *id)));
+    // and a player who comes near
+    scene.observers.push(scene.place(parked[0]) + at(0.0, 800.0));
+    scene.run(0.4);
+    assert!(!parked.iter().any(|id| is_parked(&scene, *id)));
+}
+
+#[test]
+fn parked_wagons_are_hit_as_ever() {
+    let hit = |radius: f64| {
+        let (mut scene, train) = far_train();
+        scene.world.set_settings(Settings {
+            kinematic_radius: radius,
+            ..*scene.world.settings()
+        });
+        let parked = scene.train("parked", "line3", 700.0, 2);
+        // the train stops caring for what is ahead
+        for id in &train {
+            scene.world.set_crew(*id, None);
+        }
+        let first = scene.place(parked[1]).z;
+        scene.run(5.0);
+        for id in &train {
+            scene.world.fleet.vehicle_mut(*id).expect("there").state.body.velocity = 9.0;
+        }
+        scene.run(150.0);
+        (scene.place(parked[1]).z - first, scene.state(parked[1]).body.velocity)
+    };
+    let (pushed, _) = hit(1000.0);
+    let (whole, _) = hit(0.0);
+    assert!(whole > 0.5, "the train gets there: {whole}");
+    assert!((pushed - whole).abs() < 0.2 * whole.abs(), "{pushed} for {whole}");
+}

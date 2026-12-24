@@ -230,10 +230,97 @@ impl VehicleWorld {
             Pace::Shown
         } else if kinematics.ticked == self.ticks && self.ticks > 0 {
             Pace::Tick
-        } else if kinematics.active {
+        } else if kinematics.active || (kinematics.parked && self.is_asleep(vehicle.id())) {
             Pace::Idle
         } else {
             Pace::Forces
+        }
+    }
+
+    /// Nothing moves in it and nobody is there: a step of its forces would do nothing.
+    fn is_asleep(&self, id: VehicleId) -> bool {
+        self.fleet.vehicle(id).is_some_and(|body| {
+            let state = &body.state;
+            // one asleep isn't moved, whatever trembling is left in its speed
+            !state.body.awake && !state.attended && state.load.exchange.is_none()
+        })
+    }
+
+    /// Finds the trains without a driver which are parked far from everybody. Whatever wakes one of their vehicles (a command, the air
+    /// of a hose, a hit) wakes it at once; one which comes along the track sees them from afar, and wakes all of them.
+    fn find_parked(&mut self, enabled: bool, observers: &[DVec3]) {
+        let radius = self.settings.kinematic_radius;
+        let ids = self.ids();
+        if !enabled {
+            for id in ids {
+                self.set_parked(id, false);
+            }
+            return;
+        }
+        // each is looked at once in a period, whole trains at once
+        let phase = (self.ticks % u64::from(PERIOD)) as u32;
+        for id in ids.into_iter().filter(|id| id.0 % PERIOD == phase) {
+            let Some(vehicle) = self.vehicle(id) else { continue };
+            let is_near = |vehicle: &WorldVehicle, reach: f64| {
+                let place = vehicle.state.frame.position;
+                observers
+                    .iter()
+                    .any(|observer| place.distance_squared(*observer) <= reach * reach)
+            };
+            if vehicle.state.kinematics.parked {
+                if is_near(vehicle, radius) || !self.is_asleep(id) {
+                    self.wake_parked(id);
+                }
+                continue;
+            }
+            let reach = radius + HYSTERESIS.min(radius);
+            if !self.is_asleep(id) || is_near(vehicle, reach) {
+                continue;
+            }
+            let train = coupled(&self.fleet, id);
+            let rests = |id: &VehicleId| {
+                self.is_asleep(*id)
+                    && self.vehicle(*id).is_some_and(|vehicle| {
+                        vehicle.state.crew.is_none()
+                            && !vehicle.is_replica()
+                            && !vehicle.state.waiting
+                            && !vehicle.state.kinematics.active
+                            && self.fleet.vehicle(*id).is_some_and(|body| fits(vehicle, body))
+                    })
+            };
+            if train.iter().all(rests) {
+                for id in train {
+                    self.set_parked(id, true);
+                }
+            }
+        }
+    }
+
+    fn set_parked(&mut self, id: VehicleId, parked: bool) {
+        if let Some(vehicle) = self.vehicle_mut(id) {
+            vehicle.state.kinematics.parked = parked;
+        }
+    }
+
+    /// The train of a vehicle isn't parked any more.
+    fn wake_parked(&mut self, id: VehicleId) {
+        for id in coupled(&self.fleet, id) {
+            self.set_parked(id, false);
+        }
+    }
+
+    /// Wakes the parked trains these vehicles have found next to them.
+    pub(super) fn wake_neighbours(&mut self, ids: &[VehicleId]) {
+        let mut met = Vec::new();
+        for body in ids.iter().filter_map(|id| self.fleet.vehicle(*id)) {
+            let found = body.state.neighbours.0.iter().flatten();
+            met.extend(found.map(|neighbour| neighbour.vehicle).filter(|id| {
+                self.vehicle(*id)
+                    .is_some_and(|vehicle| vehicle.state.kinematics.parked)
+            }));
+        }
+        for id in met {
+            self.wake_parked(id);
         }
     }
 
@@ -242,9 +329,14 @@ impl VehicleWorld {
     pub(super) fn update_kinematic_trains(&mut self, time: f64, observers: &[DVec3], network: &Network) {
         // a train is moved by one machine, which knows where all players are: it decides for everybody
         let enabled = self.settings.kinematic_radius > 0.0 && time > 0.0;
-        if !enabled && !self.vehicles().any(|vehicle| vehicle.state.kinematics.active) {
+        let goes_so = |vehicle: &WorldVehicle| {
+            let kinematics = &vehicle.state.kinematics;
+            kinematics.active || kinematics.parked
+        };
+        if !enabled && !self.vehicles().any(goes_so) {
             return;
         }
+        self.find_parked(enabled, observers);
         let due: Vec<VehicleId> = self
             .ids()
             .into_iter()
