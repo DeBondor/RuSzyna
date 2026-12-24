@@ -64,7 +64,15 @@ consumption at the pantograph, and none for steam, whose figure is no power.
 and for paper, and `csv(table)` for a spreadsheet. Nobody's name is asked for: with `signature_lines` the page has empty lines to
 fill in by hand.
 
+## A drive of the game
+
+`DriveSession::start(folder, Keep::default())` is what a drive needs besides the simulation: the local time it began at, the folder of the
+recordings, `finish()` to clear away old ones, and `write_report` with the name of its file. `rsz-app` joins it to `rsz-sim`
+(`src/world/running/drive.rs`), where the odometers and the log of drives are kept as well.
+
 ## Test runs
+
+`rsz_sim::trial` runs sceneries and case files by these rules, and `rsz-check test` is the program for it.
 
 ```rust,ignore
 let mut settings = TestSettings::default();
@@ -97,11 +105,7 @@ black box. All keys and checks of `tests/scenarios/README.md` of the original ar
 
 ## Missing
 
-- Nothing fills it yet: that is for `rsz-sim` (black box, driving log, test mode) and for `rsz-app` (names of recordings, `prune`, the report).
-- Cases with a `snapshot` are read, but not judged: that needs the snapshots of the simulation.
-- The runner which starts the simulator for each case, several at once, and moves its files (`tests/scenarios/run.py`).
 - The options `--build-caches` and what belongs to them: they are for the caches of the C++.
-- The kilometres an odometer keeps between drives, and the check of the track geometry, both of package P39: `rsz-vehicle`, `rsz-check`.
 - The lights the train shows aren't compared with those it should show, as the starter of the original does.
 - The energy taken from the wire, and that of a second locomotive: the format has no place for it.
 - A play-back on a map: `Recording` answers its questions, the map is `rsz-map`.
