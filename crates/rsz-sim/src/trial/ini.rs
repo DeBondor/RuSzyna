@@ -64,9 +64,11 @@ fn tokenize(lines: &[String]) -> Vec<String> {
 
 /// Parses test-mode settings and simulation rules from `ini` lines and command-line [`TestOptions`].
 pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: bool) -> ParsedIni {
-    let mut rules = Rules::default();
-    // Test runs are deterministic and unattended: no random animals or weather physics unless configured.
-    rules.animals = false;
+    // a test goes the same way every time, and nobody watches: no animals, and the weather doesn't change the braking
+    let mut rules = Rules {
+        animals: false,
+        ..Rules::default()
+    };
     rules.physics.weather.enabled = false;
 
     let mut test = TestSettings::default();

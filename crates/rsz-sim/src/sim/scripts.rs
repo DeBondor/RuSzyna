@@ -195,11 +195,12 @@ impl World for Seen<'_> {
 
 fn folders(content: &Content) -> Folders {
     // scripts read their files below the folder of the scenery on the disk: of the add-on it is from, or of the game
+    let folder = |layer: &std::sync::Arc<rsz_vfs::Layer>| layer.root().join("scenery");
     let layers = content.files.layers();
-    let folders = || layers.iter().rev().map(|layer| layer.root().join("scenery"));
-    let own = folders().find(|folder| folder.join(&content.scenery).is_file());
+    let mut folders = layers.iter().rev().map(folder);
+    let own = folders.find(|folder| folder.join(&content.scenery).is_file());
     Folders {
-        scenery: own.or_else(|| folders().last()),
+        scenery: own.or_else(|| layers.first().map(folder)),
         data: content.script_data.clone(),
     }
 }

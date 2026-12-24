@@ -264,16 +264,7 @@ pub fn run_case(game: &Arc<Layer>, cases_dir: &Path, name: &str, options: &CaseR
 
     // Snapshot cases run two passes (from start & from snapshot) and compare them.
     if let Some(plan) = &case.snapshot {
-        let (report, wall) = run_snapshot_case(
-            case_vfs,
-            &generated.scenery,
-            &case,
-            plan,
-            options.out_dir.clone(),
-            options.seed.clone(),
-            options.threads,
-            options.exit_when_stuck,
-        );
+        let (report, wall) = run_snapshot_case(case_vfs, &generated.scenery, &case, plan, options);
         return CaseRunResult {
             name: name.to_owned(),
             description: case.description.clone(),

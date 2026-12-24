@@ -11,6 +11,7 @@ use rsz_core::{PlayerId, VehicleId};
 use rsz_events::Events;
 use rsz_input::{Command, Phase};
 use rsz_physics::VehicleCommand;
+use rsz_vehicle::shake::heard_sway;
 use rsz_vehicle::world::placing::Seat;
 use rsz_vehicle_def::cab::CabPlace;
 use serde::{Deserialize, Serialize};
@@ -55,6 +56,9 @@ pub struct Desks {
     by_vehicle: BTreeMap<VehicleId, Desk>,
     /// The settings a cab begins with.
     pub settings: CabSettings,
+    /// A message is played on the channel of the radio the player of this machine listens to: whoever plays it says so here, and the
+    /// lamp of the radio in the cab follows. The simulation itself doesn't go by it.
+    pub is_radio_speaking: bool,
     /// What somebody did at a desk of whom it isn't known yet that they sit there.
     #[cfg(feature = "net")]
     early: Vec<Early>,
@@ -392,7 +396,10 @@ impl Desks {
                 self.by_vehicle.remove(&id);
                 continue;
             }
-            let around = surroundings(rail, sky, id);
+            let around = Surroundings {
+                is_radio_speaking: self.is_radio_speaking,
+                ..surroundings(rail, sky, id)
+            };
             let now = travelled(rail, id);
             desk.cab.add_distance(now - desk.travelled, rail.vehicles.fleet());
             desk.travelled = now;
@@ -571,6 +578,11 @@ fn surroundings(rail: &Railway, sky: &Sky, id: VehicleId) -> Surroundings {
         },
         overcast: world.overcast().into(),
         track_quality: track.map_or(USUAL_QUALITY, |track| track.quality),
+        hunting: vehicle
+            .zip(rail.vehicles.fleet().vehicle(id))
+            .map_or(0.0, |(vehicle, body)| {
+                heard_sway(&vehicle.stock.mmd.internal.shaking, &body.state)
+            }),
         ..Surroundings::default()
     }
 }

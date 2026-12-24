@@ -11,6 +11,7 @@ use rsz_record::trial::{
 use rsz_vfs::Vfs;
 
 use super::run::{TrialConfig, TrialOutcome, run_scenery};
+use super::runner::CaseRunOptions;
 use crate::save::Saved;
 
 /// How far the simulation which went on from a snapshot may be from the one which ran through, unless the case says otherwise
@@ -28,11 +29,15 @@ pub(crate) fn run_snapshot_case(
     scenery: &str,
     case: &Case,
     plan: &SnapshotPlan,
-    out_dir: Option<PathBuf>,
-    seed: Option<String>,
-    threads: Option<usize>,
-    exit_when_stuck: bool,
+    options: &CaseRunOptions,
 ) -> (CaseReport, f64) {
+    let CaseRunOptions {
+        seed,
+        out_dir,
+        threads,
+        exit_when_stuck,
+        ..
+    } = options.clone();
     let temp;
     let dir = match out_dir {
         Some(dir) => dir,
