@@ -3,7 +3,7 @@
 #![allow(dead_code)] // each test takes its part
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use rsz_core::VehicleId;
