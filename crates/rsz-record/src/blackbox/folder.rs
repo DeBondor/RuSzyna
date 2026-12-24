@@ -23,6 +23,22 @@ pub struct LocalTime {
     pub second: u8,
 }
 
+impl LocalTime {
+    /// The local time of this computer right now.
+    pub fn now() -> Self {
+        use chrono::{Datelike, Timelike};
+        let now = chrono::Local::now();
+        Self {
+            year: now.year().clamp(0, i32::from(u16::MAX)) as u16,
+            month: now.month() as u8,
+            day: now.day() as u8,
+            hour: now.hour() as u8,
+            minute: now.minute() as u8,
+            second: now.second() as u8,
+        }
+    }
+}
+
 /// As the information at the beginning of a recording has it.
 impl fmt::Display for LocalTime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
