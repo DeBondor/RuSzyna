@@ -142,7 +142,9 @@ impl Cab {
             return None;
         }
         let odometer = Subject::Control(Control::Odometer);
-        let counts = panel.gauge(Control::Odometer).is_some_and(crate::Gauge::is_defined);
+        let counts = panel
+            .gauge(Control::Odometer)
+            .is_some_and(crate::Gauge::is_defined);
         for (gauge, state) in panel.gauges_mut().iter_mut().zip(&memory.gauges) {
             if counts && gauge.shows == odometer {
                 gauge.clear_offset();
