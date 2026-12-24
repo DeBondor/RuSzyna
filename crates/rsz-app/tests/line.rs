@@ -122,7 +122,10 @@ fn everything_of_the_trial_line_is_there() {
     assert!(line.poles.instances.len() >= 20);
     assert_eq!(content.structures.power.poles.len(), 6);
     assert_eq!(content.structures.power_spans().count(), 5);
-    assert_eq!((content.roads.roads().len(), content.roads.junctions().len()), (4, 1));
+    assert_eq!(
+        (content.roads.roads().len(), content.roads.junctions().len()),
+        (4, 1)
+    );
 
     let built = built::Built::new(&content);
     let mut triangles = Vec::new();
@@ -131,7 +134,10 @@ fn everything_of_the_trial_line_is_there() {
         let count = |order: built::Order| built::make(&content, &order, detail).triangles();
         triangles.push(orders.map(count).sum::<usize>());
     }
-    assert!(triangles[0] > triangles[1] && triangles[1] > triangles[2] && triangles[2] > 0, "{triangles:?}");
+    assert!(
+        triangles[0] > triangles[1] && triangles[1] > triangles[2] && triangles[2] > 0,
+        "{triangles:?}"
+    );
 
     // the ballast of the second and the third track pass into each other
     let chunks = 0..content.look.chunks().len() as u32;

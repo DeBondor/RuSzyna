@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::Vec4;
-use rsz_render::nature::Sway;
 use rsz_render::material::{Features, MaterialDesc, ModelMaterials, Role};
+use rsz_render::nature::Sway;
 use rsz_render::{MaterialId, Resources};
 
 use crate::content::ground::GroundSurface;

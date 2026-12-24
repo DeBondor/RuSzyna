@@ -472,7 +472,8 @@ impl Content {
             ..usual
         };
         let plan = RoadPlan::read(entries.iter(), &diagnostics);
-        let (network, roads) = Network::with_roads(entries.iter(), &plan, &names, track_settings, &diagnostics);
+        let (network, roads) =
+            Network::with_roads(entries.iter(), &plan, &names, track_settings, &diagnostics);
         let points = TrackPoints::new(
             &network,
             track_points(entries.iter(), &diagnostics),

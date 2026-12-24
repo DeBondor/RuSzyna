@@ -50,6 +50,7 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | `content` | `Content::load` reads a scenery on the thread of the loading: with progress (`Watch`), stopped at any moment, faults in the log and in `Report`. The triangles are packed and go to a temporary file when they are many. |
 | `world` | the line. `Scene` is all that is drawn and heard of a moment, `Act` what the player does, `News` what happened. `Runner` steps the world and the player on foot; `WorldThread` does it on a thread of its own and hands out two scenes blended to the time of a picture. |
 | `stage` | keeps ground, tracks, models and the forms to walk on around the camera. Threads make them, the picture takes them in helpings of 3 ms, and lets go of what is far. |
+| `stage::line` | the line from near: `rails` (tracks in 3D), `wires`, `built` (lines by types, power lines, new roads), `growth` (ground of heights, grass), `ahead` (what the train comes to). See "The line" below. |
 | `camera` | eyes, behind the person, around the train, from above, beside a coupling, at the track, free. |
 | `play`, `game` | one scenery played; the whole program without its window. |
 | `ui`, `screens` | our own kit, drawn after the picture: text (Fira Sans, SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
@@ -68,6 +69,30 @@ temporary files).
 the weather and the forms people walk in from the game. One of its frames is two steps of the runner; the step between shows the trains
 half way. The runner walks the player, and the simulation is only shown where they are. Who sits down on the seat of a driver takes the
 cab, who gets up leaves it. `Scene::driving` is the panel of the driver, with the advice of `rsz_cab::Cab::advise`.
+
+## The line
+
+- **Tracks in 3D** (`rsz_track::look`). A square of 400 m of tracks near the camera is taken apart into chunks, each in the detail of its
+  distance: fastenings to 25 m and sleepers to 180 m at High. Farther away, and until all chunks of the square are there, it is one model of whole rails and
+  ballast. `graphics.track` sets the level; at "low" the tracks look as in the original. Blades are made anew while they move, the
+  track of a turntable turns as an instance, tracks bent by the heat are worked out on another thread.
+- **Ballast** (`content::stones`). Classic textures have sleepers painted on them. They are found by coming again and again along the picture, tell
+  which sleepers to lay where the name of the texture doesn't, and the stones between them are laid over them, in the normal map as well.
+- **Wires.** Those within 110 m are put into every frame and sway by the formula of the physics, thicker and paler with ice; within 15 m they are
+  round. The others are lines of the scenery.
+- **Built** squares of 120 m have three details: poles, brackets, tensioners, portals, power poles with lamps, roads, junctions, barriers.
+- **Ground of heights** is `rsz_render::nature::GroundTile`: squares of 250 m nearer than 700 m, of a kilometre beyond. The feet walk on the same heights.
+- **Grass in every scenery** is `graphics.grass_everywhere`, off by default as in the original. Trees sway by the names of their models.
+- **Ahead.** Along the route of the player's train, as the switches lie, squares are loaded for the next minute though they are out of reach.
+
+`content/proba` is a trial scenery for what no installed one has:
+`ruszyna-game --game content/testowo --overlay content/proba --scenery proba_linia.scn`.
+
+## Reading a scenery
+
+`content::reading` reads the texts once and keeps them (`rsz_scenery::cache`, in `cache/sceneries`, 12 GB at most, the oldest go). From then on the
+entries come from there, and the ground stays there: `GroundStore` reads a square when somebody is near. The simulation is made of the
+same reading on a thread of its own (`Content::take_simulated`), begun before the picture has its materials.
 
 Rules of the line, for whoever changes it or puts another world there (`shell::start::begin` chooses the maker):
 
@@ -106,20 +131,30 @@ Most of the time of the processor is the renderer's; the stage takes 0.6 ms at m
 (`--fly 60 --headless-frames 600`) the longest frame took 9.5 ms. The first game with a vehicle works out where one can walk in it, up
 to 1.5 s for each kind on other threads, and keeps it in the cache.
 
+The same on 24 December 2026 with 15 other programs building beside it, 60 frames where the player begins. "Drawing" is what the picture takes of the
+processor, without the steps of the world, which a window has on another thread.
+
+| scenery | loading before: first, second | now: first, second | drawing before, now | card before, now |
+| --- | --- | --- | --- | --- |
+| td | 18.1 s, 4.7 s | 17.2 s, 1.1 s | 5.0 ms, 2.9 ms | 2.5 ms, 1.7 ms |
+| baltyk_skm1 | 12.4 s, 5.3 s | 9.6 s, 3.5 s | 4.0 ms, 4.3 ms | 3.5 ms, 2.2 ms |
+| l053_noc | 20.9 s, 13.3 s | 16.5 s, 7.1 s | 5.7 ms, 7.5 ms | 6.6 ms, 4.4 ms |
+| Galicja_poludnie | 132.6 s, 104.1 s | 100.5 s, 7.2 s | 7.0 ms, 6.9 ms | 4.0 ms, 2.4 ms |
+
 ## Missing
 
 - **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): the trains, the cabs and the events of
-  the scenery make no sounds yet, and nobody speaks. The blades of switches are drawn as they lay at the start. The screens in cabs are
-  dark, their compartments and cabs aren't lit inside. The animals are left out, since they aren't drawn. Models which are animated
-  by a file of their own (`.vmd`) stand still.
+  the scenery make no sounds yet, and nobody speaks. The screens in cabs are
+  dark, their compartments and cabs aren't lit inside. The animals are left out, since they aren't drawn. Models with an animation
+  file of their own (`.vmd`) stand still, as in the original, which reads the file and does nothing with it; no installed scenery has one.
 - Saving a drive, the difficulty (it is the usual one), the driving log at the end, coupling by keys other than those of the original.
 - Timetable window with the card of the SKSRJ, task and texts of a scenario, map, list of stations: they show what only the simulation
   has.
 - Playing together: `--host` and `--join` are refused with a word to the player.
 - Captions come from files spoken through the sound of the world; the game itself says nothing yet.
-- Not drawn: overhead lines by types (`rsz_track::catenary`) and the new shapes of rails and switches (`rsz_track::look`), which were being
-  written beside this; the new roads (their lanes are tracks), the wind in the wires. Ground given as heights has under each triangle the
-  material there is most of, without blending, and neither its patches nor its grass.
+- Of the line: the clamps on the wires of a line by types stand still while the wires sway; dust on poles and wires; the crossed pictures of
+  grass of old sceneries aren't turned into blades; barriers of concrete and those on both sides of a post are kept, not drawn (nor does
+  the original); a trackbed of a switch cut out of its texture. Wires farther than 110 m show no ice.
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
 - Head tracking as through a window moves the eyes but doesn't skew the picture: `rsz_render::Camera` has no way to.
 - Real desks on a serial port aren't opened, `run::DriverGuard` isn't used, `Ctrl+Shift` may change the language of the keyboard.

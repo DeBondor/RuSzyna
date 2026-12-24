@@ -100,7 +100,11 @@ impl Heights {
             ground = ground.cut(holes.side, &holes.mask)?;
         }
         if let Some(grass) = &tile.grass {
-            let numbers = grass.kinds.iter().map(|kind| kinds.saturating_add(*kind)).collect();
+            let numbers = grass
+                .kinds
+                .iter()
+                .map(|kind| kinds.saturating_add(*kind))
+                .collect();
             ground = ground.grown(numbers, grass.side, &grass.density)?;
         }
         Ok(ground)
@@ -124,18 +128,13 @@ impl Heights {
             Some(tile.height_of_grid(inside))
         };
         let side = LARGE_CELLS as i64 + 1;
-        let known: Vec<Option<f64>> = (0..side * side)
-            .map(|at| height(at % side, at / side))
-            .collect();
+        let known: Vec<Option<f64>> = (0..side * side).map(|at| height(at % side, at / side)).collect();
         let count = known.iter().flatten().count();
         if count == 0 {
             return None;
         }
         let mean = known.iter().flatten().sum::<f64>() / count as f64;
-        let heights: Vec<f32> = known
-            .iter()
-            .map(|height| height.unwrap_or(mean) as f32)
-            .collect();
+        let heights: Vec<f32> = known.iter().map(|height| height.unwrap_or(mean) as f32).collect();
         let samples = LARGE_PAINT + 1;
         let place = |at: usize| {
             let at = DVec2::new((at % samples) as f64, (at / samples) as f64);
@@ -273,7 +272,10 @@ mod tests {
     #[test]
     fn a_tile_goes_on_level_where_there_is_no_neighbour() {
         let (heights, surfaces) = heights("version: 1\nlayers:\n  - grass\n  - sand\n");
-        let names: Vec<_> = surfaces.iter().map(|surface| surface.material.as_deref()).collect();
+        let names: Vec<_> = surfaces
+            .iter()
+            .map(|surface| surface.material.as_deref())
+            .collect();
         assert_eq!(names, [Some("grass"), Some("sand")]);
         let tile = Tile::flat(TileKey::at(DVec2::ZERO), 5.0, 7.0);
         let ground = heights.made(&tile, &[], 0).expect("it is sound");

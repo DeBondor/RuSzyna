@@ -157,7 +157,9 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         tell(&mut game, &mut times);
         let worst = pictures.iter().copied().fold(0.0, f64::max);
         let long = pictures.iter().filter(|time| **time > 25.0).count();
-        println!("  without the steps of the world a picture took {worst:.1} ms at most, {long} more than 25 ms");
+        println!(
+            "  without the steps of the world a picture took {worst:.1} ms at most, {long} more than 25 ms"
+        );
     }
     Ok(())
 }

@@ -12,7 +12,7 @@ use rsz_render::{MaterialId, ModelId, PreparedModel, Resources, SectionId};
 use rsz_track::catenary::Detail;
 use rsz_track::catenary::powerline::Light;
 use rsz_track::catenary::solid::{Material, Shape};
-use rsz_track::road::{Cover, RoadMesh, RoadPoint, StopLine, stop_lines};
+use rsz_track::road::{Cover, RoadMesh, RoadPoint, StopLine, crosswalk, stop_lines};
 
 use crate::content::Content;
 use crate::stage::book::{Book, Use};
@@ -38,7 +38,7 @@ enum Item {
     PowerPole(usize),
     Road(usize),
     Junction(usize),
-    /// The stop lines before the level crossing of a number among the points on the roads.
+    /// What is painted at a level crossing or a pedestrian one, by the number among the points on the roads.
     Crossing(usize),
 }
 
@@ -126,7 +126,12 @@ impl Built {
         for (index, road) in content.roads.roads().iter().enumerate() {
             let axis = &road.definition.axis;
             // a bend stays between its control points
-            let places = [axis.start, axis.start + axis.control1, axis.end + axis.control2, axis.end];
+            let places = [
+                axis.start,
+                axis.start + axis.control1,
+                axis.end + axis.control2,
+                axis.end,
+            ];
             found.push((Item::Road(index), places.to_vec()));
         }
         for (index, junction) in content.roads.junctions().iter().enumerate() {
@@ -135,7 +140,10 @@ impl Built {
         }
         for index in 0..content.roads.points().len() {
             let lines = stops(content, index);
-            let places: Vec<_> = lines.iter().map(|line| line.position).collect();
+            let mut places: Vec<_> = lines.iter().map(|line| line.position).collect();
+            if people_cross(content, index).is_some() {
+                places.push(content.roads.points()[index].position);
+            }
             if !places.is_empty() {
                 found.push((Item::Crossing(index), places));
             }
@@ -146,10 +154,7 @@ impl Built {
                 continue;
             };
             let middle = (low + high) * 0.5;
-            let key = (
-                (middle.x / SIDE).floor() as i64,
-                (middle.z / SIDE).floor() as i64,
-            );
+            let key = ((middle.x / SIDE).floor() as i64, (middle.z / SIDE).floor() as i64);
             let square = squares.entry(key).or_insert((low, high, Vec::new()));
             (square.0, square.1) = (square.0.min(low), square.1.max(high));
             square.2.push(item);
@@ -325,7 +330,12 @@ impl Part {
     /// How many triangles it has.
     pub fn triangles(&self) -> usize {
         let solids: usize = self.solids.iter().map(|shape| shape.indices.len() / 3).sum();
-        solids + self.roads.iter().map(|mesh| mesh.indices.len() / 3).sum::<usize>()
+        solids
+            + self
+                .roads
+                .iter()
+                .map(|mesh| mesh.indices.len() / 3)
+                .sum::<usize>()
     }
 
     /// Its lamps.
@@ -339,6 +349,18 @@ fn stops(content: &Content, point: usize) -> &[StopLine] {
     match content.roads.points().get(point).map(|placed| &placed.what) {
         Some(RoadPoint::Crossing(crossing)) if crossing.stop_lines => &crossing.stops,
         _ => &[],
+    }
+}
+
+/// A pedestrian crossing painted on a road: its place, the way of the road, half its width, and the length of the stripes.
+fn people_cross(content: &Content, point: usize) -> Option<(DVec3, DVec3, f64, f64)> {
+    let placed = content.roads.points().get(point)?;
+    match placed.what {
+        RoadPoint::Crosswalk { length, road } => {
+            let (along, half) = road?;
+            Some((placed.position, along, half, length.into()))
+        }
+        _ => None,
     }
 }
 
@@ -404,6 +426,9 @@ pub fn make(content: &Arc<Content>, order: &Order, detail: Detail) -> Part {
             Item::Junction(index) => roads.extend(content.roads.junction_shape(index, &ratio, origin)),
             Item::Crossing(index) => {
                 roads.extend(stop_lines(stops(content, index), origin));
+                if let Some((at, along, half, length)) = people_cross(content, index) {
+                    roads.extend(crosswalk(at, along, half, length, origin));
+                }
             }
             Item::PowerPole(index) => {
                 let power = &content.structures.power;

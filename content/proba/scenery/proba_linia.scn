@@ -237,6 +237,8 @@ stopline 1 stopline 2 stopline 3 stopline 4 crosswalk 1 3 crosswalk 4 3 armmedia
 priority 1 yield priority 2 yield priority 3 main priority 4 main
 surface testowo/beton texlength 6 markings white kerbs 0.15 testowo/beton side sidewalk 2 testowo/plyty kerb 0.12 endjunction
 
+node -1 0 pr_pasy crosswalk -40 -0.3 60 length 4 endcrosswalk
+
 node -1 0 pr_s0 powerpole -49 -0.5 -40 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole
 node -1 0 pr_s1 powerpole -49 -0.5 5 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole
 node -1 0 pr_s2 powerpole -49 -0.5 50 90 family zn code ZN10/200 fitting clamp ABC-bracket lamp W1-50/5 SGS102-150 0 lights 3 endpowerpole

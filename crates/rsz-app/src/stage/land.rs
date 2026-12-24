@@ -128,7 +128,12 @@ impl Lines {
             }
         }
         for (line, span) in content.structures.power_spans() {
-            let points = content.structures.power.lines.get(line).map(|line| &line.what.points);
+            let points = content
+                .structures
+                .power
+                .lines
+                .get(line)
+                .map(|line| &line.what.points);
             let end = |point: usize| points.and_then(|points| Some(points.get(point)?.at));
             if let (Some(from), Some(to)) = (end(span), end(span + 1)) {
                 hang(StrandId::Power(line as u32, span as u32), [from, to]);
@@ -285,9 +290,7 @@ fn height_near(content: &Content, lines: &Lines, cell: Cell) -> Option<f64> {
         .wires
         .get(&cell)
         .and_then(|wires| Some(Strand::of(content, *wires.first()?).run[0]));
-    track
-        .map(|track| track.middle.y)
-        .or(span.map(|place| place.y))
+    track.map(|track| track.middle.y).or(span.map(|place| place.y))
 }
 
 /// Both rails of a track as lines, for the distance.

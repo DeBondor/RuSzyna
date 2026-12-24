@@ -76,6 +76,8 @@ Every player has a person who walks on the ground and in vehicles, gets in throu
 seat. More than one can sit in a cab: the first drives, the others work the same controls. A key somebody holds is let go when they leave.
 On the machine of another player a person is where they say, as long as it can be; the host puts back who can't be there.
 
+Who has read the scenery already hands it over (`Content::of` with a `Read`), and the ground may stay in the cache of the scenery
+(`GroundStore::stored`), from where a square of a kilometre comes when something is near.
 The ground is worked out in squares of 80 m on other threads as somebody comes near, and waited for only when they are about to step on it.
 So it is there at the same step on every machine.
 

@@ -6,11 +6,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::{DQuat, DVec2, DVec3, Vec3};
-use rsz_render::nature::{
-    ClassicGrass, ClassicSquare, ClassicTriangle, GrassKind, Ground, GroundLayer, GroundTile, Plant, Pusher,
-    Strip, CLASSIC_SIDE,
-};
 use rsz_render::MaterialId;
+use rsz_render::nature::{
+    CLASSIC_SIDE, ClassicGrass, ClassicSquare, ClassicTriangle, GrassKind, Ground, GroundLayer, GroundTile,
+    Plant, Pusher, Strip,
+};
 use rsz_scenery::heightmap::{TILE, TileKey};
 use rsz_scenery::{CELL, Way};
 
@@ -51,7 +51,8 @@ pub enum Piece {
 
 impl Piece {
     fn tile(self, ground: Arc<Ground>) -> GroundTile {
-        let number = |x: i32, z: i32| u64::from(x as u32 & 0xfff_ffff) << 28 | u64::from(z as u32 & 0xfff_ffff);
+        let number =
+            |x: i32, z: i32| u64::from(x as u32 & 0xfff_ffff) << 28 | u64::from(z as u32 & 0xfff_ffff);
         let (id, corner, size) = match self {
             Self::Small(map, key) => (
                 1 << 62 | u64::from(map) << 56 | number(key.x, key.z),
@@ -175,8 +176,8 @@ impl Growth {
                 }
             });
         }
-        let can_grow = surfaces.iter().any(Option::is_some)
-            && content.conditions.season != rsz_model::Season::Winter;
+        let can_grow =
+            surfaces.iter().any(Option::is_some) && content.conditions.season != rsz_model::Season::Winter;
         Self {
             soil: Arc::new(Soil { terrains, surfaces }),
             kinds,
@@ -226,7 +227,8 @@ impl Growth {
                 let away = distance_to(corner, CELL, eye);
                 let large = Piece::Large(map, *square);
                 let small = || tiles.iter().map(move |key| Piece::Small(map, *key));
-                let is_there = |piece: Piece| matches!(self.held.get(&piece), Some(Held::There(_) | Held::Empty));
+                let is_there =
+                    |piece: Piece| matches!(self.held.get(&piece), Some(Held::There(_) | Held::Empty));
                 let is_small = small().next().is_some_and(|piece| self.held.contains_key(&piece));
                 if away < if is_small { SMALL * SLACK } else { SMALL } {
                     for (piece, key) in small().zip(tiles) {
@@ -236,7 +238,13 @@ impl Growth {
                     if !small().all(is_there) {
                         kept.insert(large);
                     }
-                } else if away < if self.held.contains_key(&large) { reach * SLACK } else { reach } {
+                } else if away
+                    < if self.held.contains_key(&large) {
+                        reach * SLACK
+                    } else {
+                        reach
+                    }
+                {
                     wanted.insert(large, away);
                     if !is_there(large) {
                         kept.extend(small());
@@ -255,8 +263,9 @@ impl Growth {
                 }
             }
         }
-        self.held
-            .retain(|piece, held| wanted.contains_key(piece) || kept.contains(piece) && !matches!(held, Held::Asked));
+        self.held.retain(|piece, held| {
+            wanted.contains_key(piece) || kept.contains(piece) && !matches!(held, Held::Asked)
+        });
         let mut build: Vec<(Piece, f32)> = Vec::new();
         for (piece, away) in wanted {
             self.held.entry(piece).or_insert_with(|| {
@@ -270,7 +279,9 @@ impl Growth {
 
     /// A piece was made.
     pub fn put(&mut self, piece: Piece, ground: Option<Arc<Ground>>) {
-        let Some(held) = self.held.get_mut(&piece) else { return };
+        let Some(held) = self.held.get_mut(&piece) else {
+            return;
+        };
         *held = ground.map_or(Held::Empty, |ground| Held::There(piece.tile(ground)));
         self.gather();
     }
@@ -289,13 +300,19 @@ impl Growth {
             let shown = match piece {
                 Piece::Classic(_) => true,
                 Piece::Large(map, square) => {
-                    let tiles = self.squares.get(usize::from(*map)).and_then(|own| own.get(square));
+                    let tiles = self
+                        .squares
+                        .get(usize::from(*map))
+                        .and_then(|own| own.get(square));
                     !tiles.is_some_and(|tiles| tiles.iter().all(|key| is_there(&Piece::Small(*map, *key))))
                 }
                 Piece::Small(map, key) => {
                     let middle = key.corner() + DVec2::splat(TILE * 0.5);
                     let square = ((middle.x / CELL).floor() as i32, (middle.y / CELL).floor() as i32);
-                    let tiles = self.squares.get(usize::from(*map)).and_then(|own| own.get(&square));
+                    let tiles = self
+                        .squares
+                        .get(usize::from(*map))
+                        .and_then(|own| own.get(&square));
                     let whole = tiles
                         .is_some_and(|tiles| tiles.iter().all(|key| is_there(&Piece::Small(*map, *key))));
                     whole || !is_there(&Piece::Large(*map, square))
@@ -317,7 +334,8 @@ impl Growth {
         for vehicle in &scene.vehicles {
             let pose = &vehicle.motion.pose;
             let half = vehicle.kind.length() * 0.5;
-            if pose.position.distance(eye) > PUSHES + half || vehicle.motion.velocity.length_squared() < 0.25 {
+            if pose.position.distance(eye) > PUSHES + half || vehicle.motion.velocity.length_squared() < 0.25
+            {
                 continue;
             }
             let (width, height) = vehicle.kind.cross();
@@ -358,7 +376,11 @@ pub fn make(content: &Content, soil: &Soil, grid: &ModelGrid, piece: Piece) -> O
     match piece {
         Piece::Small(map, key) => {
             let (layers, kinds) = soil.terrains.get(usize::from(map))?;
-            content.ground.heights.get(usize::from(map))?.small(key, layers, *kinds)
+            content
+                .ground
+                .heights
+                .get(usize::from(map))?
+                .small(key, layers, *kinds)
         }
         Piece::Large(map, square) => {
             let (layers, _) = soil.terrains.get(usize::from(map))?;
@@ -434,9 +456,15 @@ fn strips(content: &Content, low: DVec3, high: DVec3) -> Vec<Strip> {
             continue;
         };
         let look = track.look.as_ref();
-        let beside = look.map_or(0.0, |look| f64::from(look.width.abs()) + f64::from(look.slope.abs()));
+        let beside = look.map_or(0.0, |look| {
+            f64::from(look.width.abs()) + f64::from(look.slope.abs())
+        });
         let half_width = f64::from(track.width.abs()) * 0.5
-            + if track.way == Way::Rail { beside + VERGE } else { beside };
+            + if track.way == Way::Rail {
+                beside + VERGE
+            } else {
+                beside
+            };
         for path in &track.paths {
             let length = path.length();
             if !length.is_finite() || length <= 0.0 {

@@ -61,7 +61,10 @@ planed heads, timbers) is worked out once, by whoever needs it first.
 `Options::crossings` is `Everywhere` by default: the switches of classic sceneries get frogs too, though none is marked with `frogs`. Who takes
 this look has to leave out three things, or they are there twice: the rails and the ballast of `mesh::Mesher`, the sleepers of
 `Mesher::sleepers`, and the models of frogs, check rails and timbers which the scenery puts at its switches. The ballast keeps its texture.
-Those textures have sleepers painted on them, which show between the real ones; see "Missing".
+Those textures have sleepers painted on them, which show between the real ones: `Ballast::beams` tells where, and rsz-app covers them
+in the picture. `Look::build_on` takes the height of the ground and keeps the ballast between the beams over it; from afar (`Far`) it lies as
+sceneries reckon with. Where the name of the texture doesn't tell the kind of the sleepers, `TextureInfo::sleepers` does, then the models of
+sleepers of the track, and for a switch its neighbours.
 
 ## Looking at it
 
@@ -120,7 +123,6 @@ of the two sceneries: that of zwierzyniec is the same one, that of Galicja has a
 - Profiles from the files of an installation (`railprofile_*.txt`): only their names are used. `RailProfile` of `mesh` keeps its points to itself.
 - The section of the blades is that of the rail with its foot raised. Wing rails are raised too, but keep the web and the foot of the plain rail.
 - A blade doesn't begin at the joint between two pieces of a path, as the original has it where the scenery gives pieces.
-- Sleepers painted on classic ballast aren't hidden. A texture of stone only, named by `info_of` or by the material, helps.
 - A list of the models of classic sceneries which this takes the place of.
 - Turntables: their track is drawn by `mesh`.
 - `timbermodel` and `sleepermodel` aren't used: the beams are always our own.

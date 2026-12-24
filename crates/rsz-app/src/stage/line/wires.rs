@@ -301,7 +301,11 @@ impl Wires {
                         let id = ids::WIRE | (number as u64) << 16 | place & 0xffff;
                         instances.push(Instance {
                             shadows: false,
-                            ..Instance::new(id, model, DMat4::from_scale_rotation_translation(shape, turn, from))
+                            ..Instance::new(
+                                id,
+                                model,
+                                DMat4::from_scale_rotation_translation(shape, turn, from),
+                            )
                         });
                     } else {
                         self.lines.push(Wire {
@@ -320,11 +324,7 @@ impl Wires {
 }
 
 /// The round wire of a colour, each made once.
-fn round_of(
-    known: &mut Vec<([u8; 3], ModelId)>,
-    resources: &mut Resources,
-    colour: Vec3,
-) -> ModelId {
+fn round_of(known: &mut Vec<([u8; 3], ModelId)>, resources: &mut Resources, colour: Vec3) -> ModelId {
     // ice grows slowly: some steps are enough
     let key = colour.to_array().map(|part| (part.clamp(0.0, 1.0) * 63.0) as u8);
     if let Some((_, id)) = known.iter().find(|(own, _)| *own == key) {

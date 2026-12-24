@@ -23,6 +23,9 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
 - `road`: pieces of roads with lanes, junctions with priorities, level crossings, points where vehicles appear and vanish.
   `Network::with_roads` lays the lanes as tracks after those of the scenery; `Roads::update` moves the `Traffic` on, and
   `Roads::orders` is what a driver sees on a lane.
+- `Network::outlook` is another number whenever tracks look otherwise, and `Network::seen` has only those: for who draws them.
+- `Roads::road_shape` and `junction_shape` give surfaces, kerbs, sidewalks, banks, islands, markings and barriers as triangles, `road::crosswalk`
+  and `road::stop_lines` what is painted at crossings.
 - `check` finds suspicious tracks, `rails_across` those which lie across another one and hold it in the heat, `wire_shortfall` and
   `WireAhead` how much short of a stop a train stays under the wire, `map_lines` and `map_marks` are the lines of the map.
 
@@ -164,16 +167,11 @@ The ETCS was not run beside the original on a scenery.
 ## Missing
 
 - A scenery on a curved body (`world_geometry`): the ground is a plane, for roads and points as well.
-- The new shapes of switches: blades by a table of shapes, cut rails, frogs, check rails, the shape of a movable nose
-  (`RailCarve`, `RailPlan`, `RailLayer`, `RailCrossings`). Switches are drawn the older way. The state of a movable nose is there.
-- Sleepers made of parts with fastenings, buffer stops, and blending of the ballast of two tracks (`TrackBlend`).
-- Catenary by types (`catenary_types`, `catenary_spans`, `catenary_power`). Wires which name a type are taken and drawn as plain
-  ones. The colours of wires for the switched-off and the live ones.
+- What of the 3D look and of the lines by types is missing is told in `src/look/README.md` and `src/catenary/README.md`.
 - The wind on wires is up to the caller, who gives `sway`; the formula is in rsz-dynamics. `WireAhead` looks at still wires.
 - `stops_under_wire` of `aiwire`, which stops keep the pantograph under the wire: it is of the driver.
 - Loading and dropping parts of a world on the way: all tracks are joined at once.
-- What is drawn of the new roads: surfaces, kerbs, markings, banks, the rails and posts of barriers, stop lines, crosswalks. All of it
-  has its data here (`RoadDefinition`, `JunctionDefinition::outline`, `Roads::barriers`, `StopLine`, `rough_lift`).
+- Of the shapes of roads (`road::road_shape`, `Roads::junction_shape`): barriers of concrete and those with rails on both sides, as in the original.
 - Traffic lights at junctions of roads: the original has none, only priorities.
 - What the editor of the original does with roads and points: laying them out, writing them back as text. Points of the train
   protection, balise groups and barriers can be written.

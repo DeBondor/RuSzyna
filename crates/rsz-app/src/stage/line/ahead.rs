@@ -76,7 +76,9 @@ impl Ahead {
             let Some((link, _)) = network.onward(track, path, end) else {
                 break;
             };
-            let Some(other) = network.track(link.track) else { break };
+            let Some(other) = network.track(link.track) else {
+                break;
+            };
             track = link.track;
             path = if other.kind == TrackKind::Switch && link.end == 0 {
                 set(track).unwrap_or(network.state(track).set)
@@ -119,10 +121,8 @@ mod tests {
         };
         let switch = "node -1 0 points track switch 33 1.435 0.15 25 20 0 flat vis\nrail 4 none 0.2 0.5 0.5\n0 0.2 2000 0\n0 0 0\n0 0 0\n0 0.2 2033 0\n0\n0 0.2 2000 0\n0 0 11\n-1.2 0 -11\n1.8 0.2 2032.9 0\n300\nendtrack\n";
         let mut files = MemoryFiles::default();
-        let text = track("a", 0.0, 1000.0)
-            + &track("b", 1000.0, 2000.0)
-            + switch
-            + &track("c", 2033.0, 5000.0);
+        let text =
+            track("a", 0.0, 1000.0) + &track("b", 1000.0, 2000.0) + switch + &track("c", 2033.0, 5000.0);
         files.insert("scenery/a.scn", text);
         let faults = Diagnostics::default();
         let read = Scenery::read(&files, "a.scn", &Options::default(), &faults).expect("a scenery");
@@ -136,7 +136,10 @@ mod tests {
         let route = Ahead::from(&network, None, place, DVec3::Z, 2400.0);
         let along: Vec<f64> = route.0.iter().map(|point| point.z).collect();
         assert_eq!(along.len(), 12, "{along:?}");
-        assert!((along[0] - 700.0).abs() < 1.0 && (along[11] - 2900.0).abs() < 1.0, "{along:?}");
+        assert!(
+            (along[0] - 700.0).abs() < 1.0 && (along[11] - 2900.0).abs() < 1.0,
+            "{along:?}"
+        );
         let back = Ahead::from(&network, None, place, DVec3::NEG_Z, 2400.0);
         let along: Vec<f64> = back.0.iter().map(|point| point.z).collect();
         assert_eq!(along.len(), 2, "to the end of the track: {along:?}");

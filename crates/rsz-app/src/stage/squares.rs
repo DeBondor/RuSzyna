@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 
-
 use rsz_scenery::{Name, TrackKind};
 use rsz_track::buckle::Lobes;
 use rsz_track::look::{ChunkId, Level};
@@ -154,9 +153,7 @@ impl Stage {
             return;
         }
         let resources = &mut renderer.resources;
-        let models = self
-            .built
-            .models(&part, &mut self.book, resources, &self.content);
+        let models = self.built.models(&part, &mut self.book, resources, &self.content);
         let (mut ids, mut instances) = (Vec::new(), Vec::new());
         for (kind, model) in models.into_iter().enumerate() {
             if model.triangles() > 0 {
@@ -235,10 +232,8 @@ impl Stage {
                 .each_ref()
                 .map(|name| material(name.as_ref()?, None));
             let corners = bed.mesh.vertices.iter().zip(&bed.passing);
-            let corners =
-                corners.map(|(vertex, values)| (part.origin + vertex.position.as_dvec3(), *values));
-            passings
-                .extend(passes.and_then(|number| TrackPassing::of_values(number, corners, neighbours)));
+            let corners = corners.map(|(vertex, values)| (part.origin + vertex.position.as_dvec3(), *values));
+            passings.extend(passes.and_then(|number| TrackPassing::of_values(number, corners, neighbours)));
             let vertices: Vec<_> = (bed.mesh.vertices.iter())
                 .map(|vertex| rsz_render::mesh::MeshVertex {
                     position: vertex.position,
@@ -463,12 +458,13 @@ fn show_steel(gpu: &Gpu, renderer: &mut Renderer, tracks: &mut TrackCell, away: 
         }
         _ => {}
     }
-    let seen = !whole && away
-        < if tracks.steel_section.is_some() {
-            land::STEEL * SLACK
-        } else {
-            land::STEEL
-        };
+    let seen = !whole
+        && away
+            < if tracks.steel_section.is_some() {
+                land::STEEL * SLACK
+            } else {
+                land::STEEL
+            };
     match (seen, tracks.steel, tracks.steel_section) {
         (true, Some((id, origin)), None) => {
             tracks.steel_section = Some(

@@ -36,12 +36,12 @@ use rsz_track::look::{ChunkId, Level, Look};
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
-use crate::content::stones;
-use crate::content::{Content, look_of};
 use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
 use crate::content::materials::MaterialSpec;
 use crate::content::models::{LoadedModel, ModelInfo, Purpose, load, prepare};
+use crate::content::stones;
 use crate::content::vehicle::VehicleKind;
+use crate::content::{Content, look_of};
 use crate::world::runner::Order;
 use crate::world::scene::{Scene, VehicleModel};
 use book::Book;
@@ -133,6 +133,9 @@ enum Source {
     Built(usize),
 }
 
+/// The materials of a skin; of one on a tree whether each is of leaves.
+type FoundSkin = (SkinKey, [Option<Arc<MaterialSpec>>; 4], Option<[bool; 4]>);
+
 /// What comes back from the other threads.
 enum Answer {
     /// Read, but not ready yet: its materials have to be made here first.
@@ -149,8 +152,7 @@ enum Answer {
     Growth(Piece, Option<Arc<Ground>>),
     /// The tracks were bent: how they look now, and which chunks are others.
     Bent(u32, Arc<Look>, Vec<ChunkId>),
-    /// The materials of skins; of those on trees whether each is of leaves.
-    Skins(Vec<(SkinKey, [Option<Arc<MaterialSpec>>; 4], Option<[bool; 4]>)>),
+    Skins(Vec<FoundSkin>),
     Walk(WalkPiece),
     Form(u64, Arc<VehicleWalk>),
 }
@@ -583,7 +585,11 @@ impl Stage {
         let (materials, grey) = (Arc::clone(&self.track_materials), self.grey);
         let rails = self.reach.rails.is_some().then(|| {
             let look = Arc::clone(&self.rails.look);
-            (look, Arc::clone(&self.rails.materials), Arc::clone(&self.rails.chunks))
+            (
+                look,
+                Arc::clone(&self.rails.materials),
+                Arc::clone(&self.rails.chunks),
+            )
         });
         self.jobs.give(rank, move || {
             let rails = rails.as_ref().map(|(look, materials, chunks)| {

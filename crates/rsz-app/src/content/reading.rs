@@ -101,7 +101,8 @@ pub fn read(
         lines: Vec::new(),
         watch,
     };
-    rsz_scenery::read_from(&sources, &wish.scenery, &options, diagnostics, &mut collector).map_err(failure)?;
+    rsz_scenery::read_from(&sources, &wish.scenery, &options, diagnostics, &mut collector)
+        .map_err(failure)?;
     let (ground, walked) = collector
         .ground
         .unwrap_or_else(|| (builder(wish), WalkGround::default()));
@@ -139,7 +140,13 @@ fn from_cache(
             lines: Vec::new(),
             watch,
         };
-        match cache.read(sources, &wish.scenery, options, &Diagnostics::default(), &mut nobody) {
+        match cache.read(
+            sources,
+            &wish.scenery,
+            options,
+            &Diagnostics::default(),
+            &mut nobody,
+        ) {
             Ok((_, used)) => tracing::debug!("the cache of the scenery: {used:?}"),
             Err(rsz_scenery::Error::Stopped) => return Err(LoadFailure::Stopped),
             Err(error) => return Err(failure(error)),

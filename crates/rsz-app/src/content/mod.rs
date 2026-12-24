@@ -205,9 +205,9 @@ impl Content {
                 _ => None,
             })
             .collect();
-        let simulation = wish.simulated.then(|| {
-            Simulated::begin(&files, wish, header.clone(), &entries, walked)
-        });
+        let simulation = wish
+            .simulated
+            .then(|| Simulated::begin(&files, wish, header.clone(), &entries, walked));
         for map in &maps {
             let own = heights::waters(map).chain(heights::patches(map));
             own.for_each(|triangles| ground.add(triangles));
@@ -342,7 +342,10 @@ impl Content {
 
     /// The scenery as a simulation has it, made of the same reading; for the first who asks. Nothing when it wasn't wished for.
     pub fn take_simulated(&self) -> Option<Simulated> {
-        self.simulation.lock().unwrap_or_else(PoisonError::into_inner).take()
+        self.simulation
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Lines of the scenery grouped by their looks, for whoever draws them.
@@ -521,7 +524,8 @@ fn info_of(files: &Vfs, spec: Option<&MaterialSpec>) -> TextureInfo {
 
 fn painted_sleepers(files: &Vfs, spec: &MaterialSpec) -> Option<SleeperKind> {
     let file = files.find(spec.colour_texture()?)?;
-    let picture = rsz_texture::thumbnail_file(&file.disk_path(), 256, &rsz_texture::Options::default()).ok()?;
+    let picture =
+        rsz_texture::thumbnail_file(&file.disk_path(), 256, &rsz_texture::Options::default()).ok()?;
     let found = stones::find(&picture.rgba, picture.width as usize, picture.height as usize)?;
     Some(found.kind())
 }

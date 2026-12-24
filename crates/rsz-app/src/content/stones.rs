@@ -65,7 +65,10 @@ fn spread(values: &[f32]) -> (f32, f32) {
     let known = || values.iter().copied().filter(|value| value.is_finite());
     let count = known().count().max(1) as f32;
     let mean = known().sum::<f32>() / count;
-    (mean, known().map(|value| (value - mean).powi(2)).sum::<f32>() / count)
+    (
+        mean,
+        known().map(|value| (value - mean).powi(2)).sum::<f32>() / count,
+    )
 }
 
 /// Looks for sleepers on a picture with four bytes a pixel.
@@ -95,7 +98,11 @@ pub fn find(rgba: &[u8], width: usize, height: usize) -> Option<Painted> {
     }
     let limit = (low + high) * 0.5;
     // the stones are those which look like what is beside the sleepers
-    let beside = [rows(rgba, width, 0, column(0.12)), rows(rgba, width, column(0.88), width)].concat();
+    let beside = [
+        rows(rgba, width, 0, column(0.12)),
+        rows(rgba, width, column(0.88), width),
+    ]
+    .concat();
     let beside = spread(&beside).0;
     let lighter = parts.iter().filter(|part| **part > limit).count();
     let light = if beside.is_finite() && (beside - limit).abs() > (high - low) * 0.1 {
@@ -136,8 +143,18 @@ pub fn find(rgba: &[u8], width: usize, height: usize) -> Option<Painted> {
         .map(|number| changes(number) > (high - low) * 0.25)
         .collect();
     let half = COLUMNS / 2;
-    let left = (0..half).rev().take_while(|at| shown[*at] || shown[at.saturating_sub(1)]).last()?;
-    let right = (half..COLUMNS).take_while(|at| shown[*at] || shown[(at + 1).min(COLUMNS - 1)]).last()?;
+    // under the rails, whose shadow is painted as well, they are hard to see
+    let reach = |columns: &mut dyn Iterator<Item = usize>| {
+        let (mut last, mut gap) = (None, 0);
+        for at in columns {
+            (last, gap) = if shown[at] { (Some(at), 0) } else { (last, gap + 1) };
+            if gap > 4 {
+                break;
+            }
+        }
+        last
+    };
+    let (left, right) = (reach(&mut (0..half).rev())?, reach(&mut (half..COLUMNS))?);
     let edge = 1.0 / PARTS as f32;
     Some(Painted {
         count,
@@ -170,7 +187,9 @@ impl Painted {
         }
         let source = rgba.to_vec();
         let way = height as f32 / self.count as f32;
-        let columns = self.across.map(|share| ((share * width as f32) as usize).min(width));
+        let columns = self
+            .across
+            .map(|share| ((share * width as f32) as usize).min(width));
         // what is left between two of them, in rows
         let between = (way * (1.0 - self.width)).max(1.0);
         for y in 0..height {
@@ -182,13 +201,14 @@ impl Painted {
             // there and back over the stones, if they are fewer than the sleeper is wide
             let fold = |away: f32| {
                 let turn = away.rem_euclid(2.0 * between);
-                if turn > between { 2.0 * between - turn } else { turn }
+                if turn > between {
+                    2.0 * between - turn
+                } else {
+                    turn
+                }
             };
             let row = |by: f32| (y as f32 + by).round().rem_euclid(height as f32) as usize % height;
-            let sources = [
-                row(-behind - 1.0 - fold(behind)),
-                row(ahead + 1.0 + fold(ahead)),
-            ];
+            let sources = [row(-behind - 1.0 - fold(behind)), row(ahead + 1.0 + fold(ahead))];
             // over the middle third the one goes over into the other
             let share = ((along / self.width - 0.35) / 0.3).clamp(0.0, 1.0);
             for x in columns[0]..columns[1] {
@@ -233,21 +253,22 @@ mod tests {
 
     #[test]
     fn sleepers_are_found_and_covered() {
-        for (sleeper, stones, kind) in [
-            (210, 70, SleeperKind::Concrete),
-            (40, 110, SleeperKind::Timber),
-        ] {
+        for (sleeper, stones, kind) in [(210, 70, SleeperKind::Concrete), (40, 110, SleeperKind::Timber)] {
             let mut picture = painted(sleeper, stones);
             let found = find(&picture, SIZE.0, SIZE.1).expect("they are plain to see");
             assert_eq!((found.count, found.kind()), (8, kind));
             assert!(found.across[0] <= 0.25 && found.across[1] >= 0.75, "{found:?}");
             let before = picture.clone();
             found.cover(&mut picture, SIZE.0, SIZE.1, false);
-            let left = picture.as_chunks::<4>().0.iter().filter(|pixel| pixel[0] == sleeper);
+            let left = picture
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|pixel| pixel[0] == sleeper);
             assert_eq!(left.count(), 0);
             // what lies beside them stays as it was
             let edge = |picture: &[u8]| {
-                let rows = picture.chunks_exact(SIZE.0 * 4);
+                let rows = picture.as_chunks::<{ SIZE.0 * 4 }>().0.iter();
                 rows.flat_map(|row| row[..40 * 4].to_vec()).collect::<Vec<_>>()
             };
             assert_eq!(edge(&picture), edge(&before));

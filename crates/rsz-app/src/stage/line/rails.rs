@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::TrackId;
-use rsz_core::glam::DVec3;
+use rsz_core::glam::{DVec3, Vec4};
 use rsz_render::mesh::MeshVertex;
 use rsz_render::nature::{MOST_PASSINGS, TrackPassing};
 use rsz_render::{MaterialId, ModelId, PreparedModel, PreparedTexture, Resources, SectionId};
@@ -74,7 +74,9 @@ impl Reach {
 
 /// Whether the look draws a track.
 pub fn is_drawn(track: &rsz_track::Track) -> bool {
-    track.way == Way::Rail && matches!(track.kind, TrackKind::Plain | TrackKind::Switch) && track.look.is_some()
+    track.way == Way::Rail
+        && matches!(track.kind, TrackKind::Plain | TrackKind::Switch)
+        && track.look.is_some()
 }
 
 /// Whether a model of a scenery is a part of a switch which the look draws itself.
@@ -96,13 +98,8 @@ pub struct Materials {
 impl Materials {
     /// Makes them.
     pub fn new(content: &Content, book: &mut Book, resources: &mut Resources, grey: MaterialId) -> Self {
-        let surfaces = [
-            Surface::Steel,
-            Surface::Timber,
-            Surface::Concrete,
-            Surface::Paint,
-        ]
-        .map(|surface| painted(resources, surface));
+        let surfaces = [Surface::Steel, Surface::Timber, Surface::Concrete, Surface::Paint]
+            .map(|surface| painted(resources, surface));
         let ballast = content.track_materials.iter().filter_map(|(name, spec)| {
             let spec: &Arc<MaterialSpec> = spec.as_ref()?;
             let made = [false, true].map(|stones| {
@@ -148,6 +145,8 @@ fn painted(resources: &mut Resources, surface: Surface) -> MaterialId {
         specular: Some(1.0),
         reflection: 0.6,
         glossiness: 1.0,
+        // concrete which has lain for some years, not that of the factory
+        colour: (surface == Surface::Concrete).then_some(Vec4::new(0.8, 0.79, 0.76, 1.0)),
         ..MaterialDesc::default()
     };
     resources.material(desc.with(Role::Diffuse, colour).with(Role::Gloss, gloss))
@@ -157,14 +156,9 @@ fn painted(resources: &mut Resources, surface: Surface) -> MaterialId {
 pub fn picture(name: &str) -> Option<PreparedTexture> {
     let mut parts = name.strip_prefix("made|")?.split('|');
     let (surface, part) = (parts.next()?, parts.next()?);
-    let surface = [
-        Surface::Steel,
-        Surface::Timber,
-        Surface::Concrete,
-        Surface::Paint,
-    ]
-    .into_iter()
-    .find(|known| format!("{known:?}") == surface)?;
+    let surface = [Surface::Steel, Surface::Timber, Surface::Concrete, Surface::Paint]
+        .into_iter()
+        .find(|known| format!("{known:?}") == surface)?;
     let picture = surface.picture();
     let texels = if part == "gloss" {
         picture.gloss
@@ -185,7 +179,8 @@ impl Heap {
     fn add(&mut self, mesh: &Mesh, moved: impl Fn(&rsz_track::mesh::Vertex) -> MeshVertex) {
         let first = self.vertices.len() as u32;
         self.vertices.extend(mesh.vertices.iter().map(moved));
-        self.indices.extend(mesh.indices.iter().map(|corner| first + corner));
+        self.indices
+            .extend(mesh.indices.iter().map(|corner| first + corner));
     }
 }
 
@@ -240,11 +235,17 @@ pub struct Part {
 /// Makes a chunk.
 pub fn part(content: &Content, look: &Look, chunk: ChunkId, level: Level, materials: &Materials) -> Part {
     let mut under: Vec<[DVec3; 3]> = Vec::new();
-    if let Some(plan) = look.chunks().get(chunk.0 as usize).filter(|_| level != Level::Far) {
+    if let Some(plan) = look
+        .chunks()
+        .get(chunk.0 as usize)
+        .filter(|_| level != Level::Far)
+    {
         let reach = DVec3::new(plan.radius, 0.0, plan.radius);
         content
             .ground
-            .near(plan.centre - reach, plan.centre + reach, |_, triangle| under.push(triangle));
+            .near(plan.centre - reach, plan.centre + reach, |_, triangle| {
+                under.push(triangle)
+            });
     }
     // the ground at most so far under the rails, or over them, matters
     let height = |place: DVec3| {
@@ -400,7 +401,12 @@ impl Rails {
                 self.near.insert(*cell);
             }
         }
-        for chunk in self.near.iter().filter_map(|cell| self.chunks.get(cell)).flatten() {
+        for chunk in self
+            .near
+            .iter()
+            .filter_map(|cell| self.chunks.get(cell))
+            .flatten()
+        {
             let Some(plan) = self.look.chunks().get(chunk.0 as usize) else {
                 continue;
             };

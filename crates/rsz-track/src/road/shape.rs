@@ -113,6 +113,9 @@ fn corner(aside: f64, height: f64, texture: f64) -> Corner {
     }
 }
 
+/// A cross-section laid: how far along it is, and its corners with their places across the picture.
+type Section = (f64, Frame, Vec<(DVec3, f64)>);
+
 struct Maker {
     origin: DVec3,
     meshes: Vec<RoadMesh>,
@@ -138,20 +141,22 @@ impl Maker {
         let origin = self.origin;
         let mesh = self.mesh(cover, upright);
         let first = mesh.vertices.len() as u32;
-        mesh.vertices
-            .extend(points.map(|(point, normal, uv)| Vertex {
-                position: (point - origin).as_vec3(),
-                normal,
-                uv,
-            }));
+        mesh.vertices.extend(points.map(|(point, normal, uv)| Vertex {
+            position: (point - origin).as_vec3(),
+            normal,
+            uv,
+        }));
         for [a, b, c] in [[0, 1, 2], [0, 2, 3]] {
             let face = (points[b].0 - points[a].0).cross(points[c].0 - points[a].0);
             if face.length_squared() < 1e-14 {
                 continue;
             }
             let [a, b, c] = [a, b, c].map(|corner| first + corner as u32);
-            mesh.indices
-                .extend(if face.dot(out) >= 0.0 { [a, b, c] } else { [a, c, b] });
+            mesh.indices.extend(if face.dot(out) >= 0.0 {
+                [a, b, c]
+            } else {
+                [a, c, b]
+            });
         }
     }
 
@@ -185,7 +190,7 @@ impl Maker {
             (frame, corners)
         };
         let normal = |frame: &Frame, side: DVec3| frame.tangent.cross(side).normalize_or(DVec3::Y);
-        let mut last: Option<(f64, Frame, Vec<(DVec3, f64)>)> = None;
+        let mut last: Option<Section> = None;
         for station in stations.iter().take(MOST) {
             let (frame, corners) = section(*station);
             if let Some((before, last_frame, last_corners)) = &last {
@@ -411,14 +416,7 @@ pub fn road_shape(road: &RoadDefinition, ratio: Ratio<'_>, origin: DVec3) -> Vec
             });
         }
         if let Some(angle) = road.texture_angle {
-            flatten(
-                maker.mesh(&cover, false),
-                0,
-                origin,
-                tile,
-                texture,
-                angle.into(),
-            );
+            flatten(maker.mesh(&cover, false), 0, origin, tile, texture, angle.into());
         }
     }
     if divided && road.median.kind == MedianKind::Island {
@@ -553,11 +551,7 @@ fn island(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, step: f64, rati
                 (height + 2.0 * reach) / tile,
             ));
             if !kerbed {
-                corners.push(corner(
-                    centre - reach,
-                    0.0,
-                    (2.0 * height + 2.0 * reach) / tile,
-                ));
+                corners.push(corner(centre - reach, 0.0, (2.0 * height + 2.0 * reach) / tile));
             }
             corners
         });
@@ -602,11 +596,7 @@ fn markings(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, cover: &Cover
     let divided = road.is_divided();
     let inset = INSET + 0.5 * LINE;
     if half(0.0).min(half(length)) - inset > 0.5 {
-        solid(
-            &|station| half(station) + 0.5 * gap(station) - inset,
-            0.0,
-            length,
-        );
+        solid(&|station| half(station) + 0.5 * gap(station) - inset, 0.0, length);
         solid(
             &|station| -half(station) - 0.5 * gap(station) + inset,
             0.0,
@@ -645,16 +635,8 @@ fn markings(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, cover: &Cover
         }
         if opposite && divided {
             // each of the two roadways gets its edge line
-            solid(
-                &|station| middle(station) + 0.5 * gap(station) + inset,
-                from,
-                to,
-            );
-            solid(
-                &|station| middle(station) - 0.5 * gap(station) - inset,
-                from,
-                to,
-            );
+            solid(&|station| middle(station) + 0.5 * gap(station) + inset, from, to);
+            solid(&|station| middle(station) - 0.5 * gap(station) - inset, from, to);
             continue;
         }
         let mut dashed = |line: Line<'_>| {
@@ -998,14 +980,7 @@ impl Roads {
         }
         if let Some(angle) = own.texture_angle {
             let origin = maker.origin;
-            flatten(
-                maker.mesh(&cover, false),
-                0,
-                origin,
-                tile,
-                texture,
-                angle.into(),
-            );
+            flatten(maker.mesh(&cover, false), 0, origin, tile, texture, angle.into());
         }
     }
 }
@@ -1116,7 +1091,9 @@ fn junction_markings(maker: &mut Maker, own: &JunctionDefinition) {
         if arm.crosswalk > 0.0 {
             // stripes the way the road goes, side by side across it, past the place for a stop line
             let reach = half - INSET;
-            let count = ((2.0 * reach + STRIPE) / (2.0 * STRIPE)).floor().clamp(1.0, 200.0);
+            let count = ((2.0 * reach + STRIPE) / (2.0 * STRIPE))
+                .floor()
+                .clamp(1.0, 200.0);
             let first = -0.5 * (count * 2.0 - 1.0) * STRIPE;
             for number in 0..count as usize {
                 let from = first + number as f64 * 2.0 * STRIPE;
@@ -1159,6 +1136,32 @@ pub fn stop_lines(lines: &[StopLine], origin: DVec3) -> Vec<RoadMesh> {
             line.position + along * STRIPE + DVec3::Y * LIFT,
         );
         let points = [near + across, near - across, far - across, far + across];
+        maker.plate(&Cover::Colour([0.92; 3]), false, points, SQUARE, DVec3::Y);
+    }
+    maker.meshes
+}
+
+/// A pedestrian crossing painted on a road which goes `along` there and is twice `half` wide, `length` metres of it, against an origin.
+pub fn crosswalk(at: DVec3, along: DVec3, half: f64, length: f64, origin: DVec3) -> Vec<RoadMesh> {
+    let mut maker = Maker {
+        origin,
+        meshes: Vec::new(),
+    };
+    let along = along.with_y(0.0).normalize_or(DVec3::Z);
+    let across = DVec3::new(along.z, 0.0, -along.x);
+    let reach = (half - INSET).clamp(0.0, 100.0);
+    let count = ((2.0 * reach + STRIPE) / (2.0 * STRIPE)).floor().max(1.0);
+    let first = -0.5 * (count * 2.0 - 1.0) * STRIPE;
+    for number in 0..count as usize {
+        let from = first + number as f64 * 2.0 * STRIPE;
+        let point =
+            |aside: f64, way: f64| at + across * aside + along * (way * 0.5 * length) + DVec3::Y * LIFT;
+        let points = [
+            point(from, -1.0),
+            point(from + STRIPE, -1.0),
+            point(from + STRIPE, 1.0),
+            point(from, 1.0),
+        ];
         maker.plate(&Cover::Colour([0.92; 3]), false, points, SQUARE, DVec3::Y);
     }
     maker.meshes
@@ -1218,7 +1221,10 @@ mod tests {
         assert!((area(&meshes, &material("asphalt")) - 840.0).abs() < 1e-3);
         // two lines along the edges, and a third of the one in the middle
         let painted = area(&meshes, &WHITE);
-        assert!((painted - 120.0 * 0.12 * (2.0 + 1.0 / 3.0)).abs() < 0.01, "{painted}");
+        assert!(
+            (painted - 120.0 * 0.12 * (2.0 + 1.0 / 3.0)).abs() < 0.01,
+            "{painted}"
+        );
         let highest = meshes.iter().flat_map(|mesh| &mesh.vertices);
         assert!(
             highest
@@ -1279,6 +1285,14 @@ mod tests {
         assert!((area(&meshes, &material("asphalt")) - 9.0 * 60.0).abs() < 1e-3);
         let green = area(&meshes, &material("grass"));
         assert!(green > 116.0 && green < 120.0, "{green}");
+    }
+
+    #[test]
+    fn a_crossing_for_people_has_stripes_along_the_road() {
+        let meshes = crosswalk(DVec3::new(0.0, 1.0, 0.0), DVec3::X, 3.5, 4.0, DVec3::ZERO);
+        // seven stripes of half a metre over the 6.7 m between the lines at the edges
+        assert!((area(&meshes, &WHITE) - 7.0 * 0.5 * 4.0).abs() < 1e-3);
+        assert!(crosswalk(DVec3::ZERO, DVec3::ZERO, -1.0, 4.0, DVec3::ZERO).len() == 1);
     }
 
     #[test]

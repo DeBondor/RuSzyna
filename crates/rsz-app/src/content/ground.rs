@@ -407,10 +407,7 @@ impl GroundStore {
     /// The squares there is something in.
     pub fn squares(&self) -> impl Iterator<Item = Square> {
         let stored = self.stored.iter().flat_map(|stored| &stored.squares);
-        let all: BTreeSet<Square> = (self.squares.keys())
-            .chain(stored)
-            .copied()
-            .collect();
+        let all: BTreeSet<Square> = (self.squares.keys()).chain(stored).copied().collect();
         all.into_iter()
     }
 
@@ -492,7 +489,10 @@ impl GroundStore {
         let (from, to) = (square_of(low - REACH), square_of(high + REACH));
         for x in from.0..=to.0 {
             for z in from.1..=to.1 {
-                let stored = self.stored.as_ref().is_some_and(|own| own.squares.contains(&(x, z)));
+                let stored = self
+                    .stored
+                    .as_ref()
+                    .is_some_and(|own| own.squares.contains(&(x, z)));
                 if !stored && !self.squares.contains_key(&(x, z)) {
                     continue;
                 }

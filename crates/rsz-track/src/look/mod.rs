@@ -410,7 +410,12 @@ impl Look {
                 Sleepers::ByBallast(otherwise) => (SleeperKind::guess(&bed.texture))
                     .or_else(|| textures(&bed.texture).sleepers)
                     .or(otherwise)
-                    .or_else(|| track.sleepers.as_ref().map(|own| SleeperKind::of_model(&own.model))),
+                    .or_else(|| {
+                        track
+                            .sleepers
+                            .as_ref()
+                            .map(|own| SleeperKind::of_model(&own.model))
+                    }),
             });
             let visible = texture(0).is_some();
             let state = |path: usize| {
@@ -474,7 +479,9 @@ impl Look {
                 let bare = rail.switch && rail.beams.is_none() && rail.bed.is_some() && rail.visible;
                 let links = rail.links.iter().flatten().flatten();
                 let mut kinds = links.filter_map(|(other, _)| world.rails[*other].beams.map(|own| own.kind));
-                kinds.next().filter(|_| bare && options.sleepers != Sleepers::None)
+                kinds
+                    .next()
+                    .filter(|_| bare && options.sleepers != Sleepers::None)
             })
             .collect();
         for (rail, kind) in world.rails.iter_mut().zip(beside) {
@@ -546,14 +553,10 @@ impl Look {
             }
             if let Some(bed) = world.ballast(track, level, stretch, built.origin, ground) {
                 let plain = bed.passing.is_empty();
-                match built
-                    .ballast
-                    .iter_mut()
-                    .find(|other| {
-                        let same = other.texture == bed.texture && other.beams == bed.beams;
-                        plain && other.passing.is_empty() && same
-                    })
-                {
+                match built.ballast.iter_mut().find(|other| {
+                    let same = other.texture == bed.texture && other.beams == bed.beams;
+                    plain && other.passing.is_empty() && same
+                }) {
                     Some(other) => other.mesh.append(&bed.mesh),
                     None => built.ballast.push(bed),
                 }
