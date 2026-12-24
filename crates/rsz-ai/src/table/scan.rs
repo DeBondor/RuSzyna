@@ -386,7 +386,7 @@ impl Driver {
         let changes = track.kind != TrackKind::Plain
             || track.overhead > 0.0
             || network.state(id).damage & 128 != 0
-            || scene.around.signs.changes_speed(id);
+            || scene.around.signs.changes_track(id);
         let reverse = if trace.forwards { F::NONE } else { F::REVERSE };
         let counts = F::ENABLED.with(reverse);
         if velocity == 0.0 || changes || velocity != self.table.last_velocity {

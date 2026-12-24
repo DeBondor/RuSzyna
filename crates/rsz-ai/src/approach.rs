@@ -59,8 +59,20 @@ impl Driver {
     /// Follows the braking curve down to the speed ahead (`adjust_desired_speed_for_braking_curve`).
     fn follow_braking_curve(&mut self, scene: &Scene<'_, '_>, speed: f64) {
         self.speeds.acceleration = self.speeds.preferred_acceleration;
+        let orders = self.assignment.list.current();
         let crawl = if self.speeds.distance > 10.0 { 10.0 } else { 5.0 };
         if speed <= least_speed(crawl, self.speeds.desired) {
+            // a shunting consist with a pneumatic train brake approaching a stop coasts once above walking pace right outside
+            // `farthest`, instead of releasing the brake and taking power up to 10+ km/h just before the final approach
+            let coast_in = !orders.any(Orders::OBEY_TRAIN)
+                && self.speeds.next == 0.0
+                && self.braking.system == BrakeSystem::Pneumatic
+                && self.train.ends[End::Front] != self.train.ends[End::Rear]
+                && self.speeds.distance <= self.margins.farthest + 15.0
+                && speed > 5.0;
+            if coast_in {
+                self.speeds.acceleration = NO_ACCELERATION;
+            }
             return;
         }
         let Some(own) = scene.body(self.vehicle) else {
@@ -69,7 +81,6 @@ impl Driver {
         let (next, distance) = (self.speeds.next, self.speeds.distance);
         let factor = self.braking_distance_factor(scene, next);
         let braking = self.braking.distance * factor;
-        let orders = self.assignment.list.current();
         let slowing = if own.definition.category_flag() == 2 {
             // a car stops on a dime
             braking

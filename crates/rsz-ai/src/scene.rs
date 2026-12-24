@@ -39,8 +39,9 @@ pub trait Signs {
     /// What a sign says now. Nothing for one which isn't for reading.
     fn read(&self, sign: SignId) -> Option<Reading>;
 
-    /// Whether events change the speed limit of a track: a driver looks at such a one again and again.
-    fn changes_speed(&self, track: TrackId) -> bool;
+    /// Whether events change the speed limit of a track, or whether it lets anybody pass: a driver looks at such a one again and
+    /// again.
+    fn changes_track(&self, track: TrackId) -> bool;
 
     /// The name of the event, for reports.
     fn name(&self, sign: SignId) -> Option<Name>;
@@ -131,8 +132,8 @@ impl Signs for EventSigns<'_> {
         }
     }
 
-    fn changes_speed(&self, track: TrackId) -> bool {
-        self.events.program().changing_velocity().contains(&track)
+    fn changes_track(&self, track: TrackId) -> bool {
+        self.events.program().changes_track(track)
     }
 
     fn name(&self, sign: SignId) -> Option<Name> {

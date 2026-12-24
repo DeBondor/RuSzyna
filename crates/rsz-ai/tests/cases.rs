@@ -77,12 +77,8 @@ const CASES: &[&str] = &[
     "test_mode_standing_4m_past_signal",
 ];
 
-/// Two locomotives in multiple which crawl up to a red signal in shunting: whether they stand before it goes by small things, as the
-/// speed they begin with or the length of a frame. They are told, and not asserted. See "Not settled" in the README.
-const BY_CHANCE: &[&str] = &[
-    "eu04x2_td_control_coupled_red_signal",
-    "eu07x2_td_control_coupled_red_signal",
-];
+/// Cases which don't assert because they depend on chance; none left.
+const BY_CHANCE: &[&str] = &[];
 
 /// Checks which go by the physics log alone.
 fn is_looked_at(check: &Check) -> bool {

@@ -317,8 +317,13 @@ impl Driver {
         if self.flags.push_pull {
             self.flags.stop_here = true;
             if self.assignment.list.following() != Orders::CHANGE_DIRECTION {
+                let next = if self.service.run.index < self.service.run.count() {
+                    Orders::OBEY_TRAIN
+                } else {
+                    Orders::SHUNT
+                };
                 self.order_push(scene, Orders::CHANGE_DIRECTION);
-                self.order_push(scene, Orders::OBEY_TRAIN);
+                self.order_push(scene, next);
             }
         } else {
             // the engine may go on past the stop before its time
