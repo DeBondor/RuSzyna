@@ -183,11 +183,6 @@ impl Effects {
         }));
     }
 
-    /// How much of the light outside gets to a vehicle, 0 to 1.
-    pub fn light_at(&self, vehicle: &crate::world::scene::VehicleScene) -> f32 {
-        self.lights.level(vehicle)
-    }
-
     /// The sources of smoke, to be lent to [`Effects::put_into`].
     pub fn emitters(&self) -> Vec<Emitter<'_>> {
         self.smoke.emitters()

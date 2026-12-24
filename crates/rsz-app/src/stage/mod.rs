@@ -395,7 +395,6 @@ impl Stage {
             eye,
             wet: self.effects.glass.vehicle().filter(|_| wets_glass),
             known: &self.known,
-            light: &|vehicle| around.luminance * self.effects.light_at(vehicle),
         };
         self.trains.add(
             renderer,

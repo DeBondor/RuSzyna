@@ -23,22 +23,18 @@ fn state(states: &mut States, number: u32) -> &mut SubmodelState {
     })
 }
 
-/// Lights the rooms of the interior, or the people in them, which have submodels of the same names. `light` is how light it is around the
-/// vehicle.
-pub(super) fn light(info: &ModelInfo, vehicle: &VehicleScene, light: f32, states: &mut States) {
+/// Lights the rooms of the interior, or the people in them, which have submodels of the same names. The original lets them shine whatever the light
+/// around and whatever their models say (`SetSelfIllum`).
+pub(super) fn light(info: &ModelInfo, vehicle: &VehicleScene, states: &mut States) {
     let lamp = Vec3::from(vehicle.kind.def.mmd.internal.interior_light);
     for section in vehicle.works.sections.iter() {
         let Some(top) = info.tree.find(&section.submodel) else {
             continue;
         };
-        let threshold = info
-            .tree
-            .get(top)
-            .map_or(2.0, |submodel| submodel.self_illumination);
-        let is_lit = section.level > 0.0 && light < threshold;
+        let is_lit = section.level > 0.0;
         for id in info.tree.branch(top) {
             let state = state(states, id.index() as u32);
-            state.emission = Some(if is_lit { section.level } else { 0.0 });
+            state.emission = Some(section.level.max(0.0));
             state.colour = Some(if is_lit { lamp } else { UNLIT });
         }
     }

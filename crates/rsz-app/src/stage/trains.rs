@@ -40,8 +40,6 @@ struct Look {
     parts: Arc<[PartState]>,
     sections: Arc<[SectionScene]>,
     load: f32,
-    /// The light around in steps, for the lamps which go on in the dark.
-    light: i32,
     cabs: bool,
     pose: Option<Arc<[Mat4]>>,
     states: Arc<[SubmodelState]>,
@@ -76,8 +74,6 @@ pub(super) struct View<'v> {
     /// The vehicle whose glass gets wet.
     pub wet: Option<VehicleId>,
     pub known: &'v HashMap<ModelId, Arc<Known>>,
-    /// How light it is at a vehicle, as [`Around::luminance`](crate::stage::lights::Around::luminance).
-    pub light: &'v dyn Fn(&VehicleScene) -> f32,
 }
 
 /// How much of a thing is seen at a distance, when it ends at `far` and fades over the last `over` metres.
@@ -234,7 +230,6 @@ impl Trains {
                 presence(away, CABS + CAB_FADES, CAB_FADES)
             };
             let whole = presence(away, SEEN, FADES);
-            let light = (view.light)(vehicle);
             let main = models.iter().find(|(which, _)| *which == VehicleModel::Main);
             let wet = main.and_then(|(_, body)| self.wet_body(renderer, &mut view, vehicle, *body));
             if let Some(body) = wet {
@@ -264,7 +259,7 @@ impl Trains {
                     VehicleModel::Attachment(place) => 256 + u64::from(*place),
                 };
                 let id = ids::VEHICLE | u64::from(vehicle.id.0) << 10 | number;
-                let (pose_of_parts, states) = self.look(&view, vehicle, *which, *model, near, light, &models);
+                let (pose_of_parts, states) = self.look(&view, vehicle, *which, *model, near, &models);
                 let mut transform = pose.matrix();
                 if matches!(which, VehicleModel::Load) && load.offset != 0.0 {
                     transform *= DMat4::from_translation(DVec3::Y * f64::from(load.offset));
@@ -296,11 +291,9 @@ impl Trains {
         which: VehicleModel,
         model: ModelId,
         cabs: bool,
-        light: f32,
         models: &[(VehicleModel, ModelId)],
     ) -> (Option<Arc<[Mat4]>>, Arc<[SubmodelState]>) {
         let works = &vehicle.works;
-        let step = (light * 20.0) as i32;
         let key = (vehicle.id, which);
         if let Some(known) = self.looks.get(&key)
             && known.complete
@@ -308,20 +301,18 @@ impl Trains {
             && Arc::ptr_eq(&known.parts, &vehicle.parts)
             && Arc::ptr_eq(&known.sections, &works.sections)
             && known.load == works.load.share
-            && known.light == step
         {
             return (known.pose.clone(), Arc::clone(&known.states));
         }
         let info = view.infos.get(&model);
         let (pose, states) = match info {
-            Some(info) => look_of(info, which, vehicle, view.scene, (cabs, light), models),
+            Some(info) => look_of(info, which, vehicle, view.scene, cabs, models),
             None => (None, Vec::new()),
         };
         let look = Look {
             parts: Arc::clone(&vehicle.parts),
             sections: Arc::clone(&works.sections),
             load: works.load.share,
-            light: step,
             cabs,
             pose,
             states: states.into(),
@@ -338,7 +329,7 @@ fn look_of(
     which: VehicleModel,
     vehicle: &VehicleScene,
     scene: &Scene,
-    (cabs, light): (bool, f32),
+    cabs: bool,
     models: &[(VehicleModel, ModelId)],
 ) -> (Option<Arc<[Mat4]>>, Vec<SubmodelState>) {
     let mut motions: HashMap<SubmodelId, Motion> = HashMap::new();
@@ -376,7 +367,7 @@ fn look_of(
         }
     }
     if matches!(which, VehicleModel::Interior | VehicleModel::Load) {
-        rooms::light(info, vehicle, light, &mut states);
+        rooms::light(info, vehicle, &mut states);
     }
     if which == VehicleModel::Load {
         rooms::fill(info, vehicle, &mut states);

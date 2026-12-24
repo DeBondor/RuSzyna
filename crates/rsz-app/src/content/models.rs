@@ -102,7 +102,6 @@ impl ModelInfo {
             bare.animated = submodel.animated;
             bare.transform = submodel.transform;
             bare.visible = submodel.visible;
-            bare.self_illumination = submodel.self_illumination;
             ids.push(tree.add(parent, bare));
         }
         let has_clock = tree.iter().any(|(_, submodel)| moves_by_time(submodel.animation));

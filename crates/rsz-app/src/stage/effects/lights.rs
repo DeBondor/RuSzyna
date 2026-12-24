@@ -222,7 +222,7 @@ impl Lights {
             };
             let is_own = section.is_cab
                 && own_cab.is_some_and(|cab| section.submodel.ends_with(char::from(b'0' + cab.min(9))));
-            if is_own || light > room.threshold {
+            if is_own {
                 continue;
             }
             let colour = colour * (section.level * COMPARTMENT * dark);
@@ -275,7 +275,6 @@ mod tests {
         centre: Vec3::new(0.0, 2.5, 4.0),
         half: Vec3::new(1.4, 1.1, 1.0),
         has_lights: false,
-        threshold: 2.0,
     };
 
     // of test_local_lights_characterisation.cpp: a compartment lights as far as its size, a faint one less far

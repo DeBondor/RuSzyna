@@ -16,7 +16,7 @@ use rsz_app::game::{Begin, Game, Progress, Setup};
 use rsz_app::play::Play;
 use rsz_app::world::running::RunningMaker;
 use rsz_app::world::scene::{Scene, VehicleScene};
-use rsz_app::world::works::{ExhaustScene, StripScene, Works};
+use rsz_app::world::works::{ExhaustScene, SectionScene, StripScene, Works};
 use rsz_app::world::{Act, Made, Me, News, World, WorldMaker};
 use rsz_core::glam::DVec3;
 use rsz_input::InputConfig;
@@ -425,6 +425,79 @@ fn the_rain_lies_on_the_glass_of_the_cab() {
     let low = fixture.picture("rain on the windscreen at Low");
     let both = [&wet, &low].map(|picture| brightness(mean(picture, 0.2..0.7, 0.1..0.6)));
     assert!(both.iter().all(|value| *value > 20.0), "{both:?}");
+}
+
+/// A world at night in which all lamps inside of the passenger train burn, or none.
+fn night(vehicle: Option<&str>, change: Change) -> Begun {
+    Begun {
+        wish: Wish {
+            time: Some((1, 0)),
+            date: Some(rsz_weather::Date {
+                year: 2026,
+                month: 11,
+                day: 20,
+            }),
+            ..weather(rsz_weather::Kind::Overcast)
+        },
+        vehicle: vehicle.map(str::to_owned),
+        change,
+        ..Begun::default()
+    }
+}
+
+fn light_up(scene: &mut Scene, level: f32) {
+    for vehicle in &mut scene.vehicles {
+        let sections = vehicle.works.sections.iter().map(|section| SectionScene {
+            level,
+            ..section.clone()
+        });
+        let works = Works {
+            sections: sections.collect(),
+            cabs: [level; 3],
+            ..Works::clone(&vehicle.works)
+        };
+        // only another `Arc` when something changed, as the running world does it
+        if works != *vehicle.works {
+            vehicle.works = Arc::new(works);
+        }
+    }
+}
+
+#[test]
+fn lamps_light_the_cab_and_the_coaches() {
+    let _turn = turn();
+    let look = |vehicle: Option<&str>, change: Change, name: &str| -> Option<Image> {
+        let mut fixture = night(vehicle, change).load()?;
+        if vehicle.is_none() {
+            let scene = Arc::clone(fixture.play().scene());
+            let coach = scene
+                .vehicles
+                .iter()
+                .find(|vehicle| vehicle.name.starts_with("twp2-011"));
+            let coach = coach.expect("a coach");
+            assert!(coach.works.sections.len() >= 3, "{:?}", coach.works.sections);
+            let pose = coach.motion.pose;
+            fixture.look(
+                pose.to_parent(DVec3::new(6.5, 2.6, 4.0)),
+                pose.to_parent(DVec3::new(0.0, 2.6, 4.0)),
+            );
+        }
+        fixture.frames(60);
+        Some(fixture.picture(name))
+    };
+    for (vehicle, what) in [(None, "a coach"), (Some("tek4-007"), "a cab")] {
+        let dark = look(
+            vehicle,
+            |scene| light_up(scene, 0.0),
+            &format!("{what} in the dark"),
+        );
+        let lit = look(vehicle, |scene| light_up(scene, 1.0), &format!("{what} lit"));
+        let (Some(dark), Some(lit)) = (dark, lit) else {
+            return;
+        };
+        let [dark, lit] = [dark, lit].map(|picture| brightness(mean(&picture, 0.05..0.95, 0.1..0.95)));
+        assert!(lit > dark * 1.3 + 2.0, "{what}: {dark} dark, {lit} lit");
+    }
 }
 
 /// Where to look at something `size` large, from the south-west and above.

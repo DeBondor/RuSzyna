@@ -31,8 +31,6 @@ pub struct Room {
     pub half: Vec3,
     /// It has light points of its own.
     pub has_lights: bool,
-    /// It shines when the light around is below this.
-    pub threshold: f32,
 }
 
 /// The blade of a wiper: a line in the frame of its submodel.
@@ -121,9 +119,6 @@ fn room(model: &Model, top: Option<SubmodelId>, bounds: Aabb) -> Room {
         centre: bounds.centre(),
         half: bounds.size() * 0.5,
         has_lights,
-        threshold: top
-            .and_then(|top| model.get(top))
-            .map_or(2.0, |submodel| submodel.self_illumination),
     }
 }
 
