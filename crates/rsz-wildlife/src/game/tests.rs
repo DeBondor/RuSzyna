@@ -561,6 +561,61 @@ fn who_joins_later_sees_the_same_and_a_save_goes_on() {
 }
 
 #[test]
+fn a_keeper_out_of_a_save_draws_the_same_chances() {
+    let points = line(6000);
+    let way = Points {
+        points: &points,
+        step: 10.0,
+        plain: f64::INFINITY,
+    };
+    let sky = Sky::default();
+    let settings = Settings {
+        interval: 300.0,
+        chance: 0.5,
+        ..Settings::default()
+    };
+    let step = |keeper: &mut Keeper, now: f64| {
+        let ahead = From(&way, 25.0 * now);
+        let trains = [Train {
+            leads: true,
+            ..Train::new(1, DVec3::Z * (25.0 * now), DVec3::Z, 25.0, &ahead)
+        }];
+        keeper.update(
+            now,
+            DT,
+            &Around {
+                trains: &trains,
+                walkers: &[],
+                land: &flat,
+                sky: &sky,
+            },
+        );
+        keeper.take_changes().collect::<Vec<_>>()
+    };
+    let mut keeper = Keeper::new(4, settings);
+    let mut now = 0.0;
+    // into the middle of it: animals are there, and some metres to the next ones are gone
+    while now < 400.0 {
+        now += DT;
+        step(&mut keeper, now);
+    }
+    assert!(keeper.herds().count() > 0);
+    let bytes = postcard::to_allocvec(&keeper.save()).unwrap();
+    let state: KeeperState = postcard::from_bytes(&bytes).unwrap();
+    assert_eq!(state, keeper.save());
+    let mut again = Keeper::from_state(&state);
+    let mut put = 0;
+    for _ in 0..(300.0 / DT) as u32 {
+        now += DT;
+        let (one, other) = (step(&mut keeper, now), step(&mut again, now));
+        assert_eq!(one, other, "at {now}");
+        put += one.iter().filter(|change| matches!(change, Change::Put { .. })).count();
+    }
+    assert!(put > 3, "chances were drawn: {put}");
+    assert_eq!(again.save(), keeper.save());
+}
+
+#[test]
 fn changes_are_small() {
     let (_, log) = drive(1, true, 25.0, f64::INFINITY, &flat, |_, _, _| ());
     let size = |change: &Change| postcard::to_allocvec(change).unwrap().len();

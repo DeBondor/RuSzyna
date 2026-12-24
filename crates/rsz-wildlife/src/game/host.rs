@@ -126,7 +126,7 @@ impl std::fmt::Debug for Around<'_> {
 }
 
 /// How far a train has gone since the last animal.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Journey {
     train: u32,
     travelled: f64,
@@ -134,7 +134,7 @@ struct Journey {
 }
 
 /// What the host remembers of a place with animals beside what everybody knows.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Watch {
     id: u32,
     /// A train came this close to each of them, metres.
@@ -161,6 +161,26 @@ impl Watch {
         *closest = closest.min(distance);
         (*closest < PASSED_CLOSE && distance > *closest + PASSED_MARGIN)
             || distance > settings.distance + LOST
+    }
+}
+
+/// The whole of a [`Keeper`], for a saved game: one made from it goes on as the one it was taken from, to the bit.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KeeperState {
+    settings: Settings,
+    animals: Snapshot,
+    rng: Rng,
+    next: u32,
+    journeys: Vec<Journey>,
+    watches: Vec<Watch>,
+    changes: Vec<Change>,
+    refused: Option<Refusal>,
+}
+
+impl KeeperState {
+    /// The animals alone, as everybody knows them.
+    pub fn animals(&self) -> &Snapshot {
+        &self.animals
     }
 }
 
@@ -208,6 +228,50 @@ impl Keeper {
         let ids = keeper.herds.places.iter().map(|(id, _)| Watch::new(*id, true));
         keeper.watches.extend(ids);
         keeper
+    }
+
+    /// All of it, with the draws still to come.
+    pub fn save(&self) -> KeeperState {
+        KeeperState {
+            settings: self.settings,
+            animals: self.herds.save(),
+            rng: self.rng.clone(),
+            next: self.next,
+            journeys: self.journeys.clone(),
+            watches: self.watches.clone(),
+            changes: self.changes.clone(),
+            refused: self.refused,
+        }
+    }
+
+    /// The one a state was taken from. What makes no sense in it is left out.
+    pub fn from_state(state: &KeeperState) -> Self {
+        let mut herds = Herds::new();
+        herds.restore(&state.animals);
+        let known = |id: u32| herds.places.iter().any(|(other, _)| *other == id);
+        let mut watches: Vec<Watch> = Vec::with_capacity(MOST_HERDS);
+        for watch in &state.watches {
+            if known(watch.id) && watches.iter().all(|other| other.id != watch.id) {
+                watches.push(*watch);
+            }
+        }
+        // no animal without somebody who frightens it
+        let unwatched = herds.places.iter().map(|(id, _)| *id);
+        let unwatched: Vec<u32> = unwatched
+            .filter(|id| watches.iter().all(|watch| watch.id != *id))
+            .collect();
+        watches.extend(unwatched.into_iter().map(|id| Watch::new(id, true)));
+        let sound = |journey: &&Journey| journey.travelled.is_finite();
+        Self {
+            settings: state.settings.checked(),
+            herds,
+            rng: state.rng.clone(),
+            next: state.next,
+            journeys: state.journeys.iter().filter(sound).copied().collect(),
+            watches,
+            changes: state.changes.clone(),
+            refused: state.refused,
+        }
     }
 
     pub fn settings(&self) -> &Settings {
