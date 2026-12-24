@@ -3,3 +3,7 @@
 *.ogg binary
 *.dds binary
 *.e3d binary
+*.ico binary
+*.icns binary
+*.cso binary
+*.ttf binary
