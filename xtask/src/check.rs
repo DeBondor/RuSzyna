@@ -13,6 +13,9 @@ pub struct CheckArgs {
     /// Only these crates instead of all of them.
     #[arg(short, long, value_name = "CRATE")]
     package: Vec<String>,
+    /// Only the workspace of the launcher, which takes long to build and is left out otherwise.
+    #[arg(long, conflicts_with = "package")]
+    launcher: bool,
     /// Fail when Cargo.lock would have to change, as CI does.
     #[arg(long)]
     locked: bool,
@@ -163,8 +166,43 @@ fn tests_step(command: &mut Command) -> Result<(bool, String)> {
     Ok((ok, detail))
 }
 
+/// The release build of the launcher.
+pub fn launcher(workspace: &Workspace) -> Result<bool> {
+    succeeds(workspace.launcher()?.cargo().args(["build", "--release", "-p", "rsz-launcher"]))
+}
+
+/// The steps for the workspace of the launcher, which has no crates of the engine as members.
+fn check_launcher(workspace: &Workspace, locked: bool) -> Result<bool> {
+    let launcher = workspace.launcher()?;
+    let locked = locked.then_some("--locked");
+    let outcomes = [
+        step("fmt", || {
+            let mut command = launcher.cargo();
+            // `--all` would also take the crates of the engine
+            let own = ["fmt", "-p", "rsz-launcher", "-p", "rsz-launcher-tools", "--", "--check"];
+            let ok = succeeds(command.args(own))?;
+            let fix = "`cargo fmt -p rsz-launcher -p rsz-launcher-tools` in launcher puts it right";
+            Ok((ok, if ok { "" } else { fix }.into()))
+        }),
+        step("clippy", || {
+            let mut command = launcher.cargo();
+            command.args(["clippy", "--workspace", "--all-targets"]).args(locked);
+            Ok((succeeds(command.args(["--", "-D", "warnings"]))?, String::new()))
+        }),
+        step("test", || {
+            let mut command = launcher.cargo();
+            tests_step(command.args(["test", "--workspace", "--no-fail-fast"]).args(locked))
+        }),
+    ];
+    print!("{}", report(&outcomes));
+    Ok(outcomes.iter().all(|o| o.ok))
+}
+
 /// All the steps, each of them even when an earlier one failed.
 pub fn check(workspace: &Workspace, args: &CheckArgs) -> Result<bool> {
+    if args.launcher {
+        return check_launcher(workspace, args.locked);
+    }
     let mut chosen = Vec::new();
     if !args.package.is_empty() {
         let metadata = workspace.metadata(false)?;

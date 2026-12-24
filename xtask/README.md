@@ -9,7 +9,9 @@ cargo xtask check -p text        # the same for one crate (licences are always l
 cargo xtask test text            # the tests of rsz-text
 cargo xtask test text --real     # also those on the installation in RSZ_MASZYNA_DIR
 cargo xtask test text -- comment # only the tests with "comment" in the name
-cargo xtask dist                 # the programs for players: dist/ruszyna-<version>-<system>-<processor>, .zip, .zip.sha256
+cargo xtask check --launcher     # fmt, clippy and tests of the launcher, whose workspace is separate
+cargo xtask launcher             # a release build of it
+cargo xtask dist                 # the package for players: dist/ruszyna-<version>-<system>-<processor>, .zip, .zip.sha256
 cargo xtask licenses             # headers of the files, and no files of the game
 cargo xtask new-addon et22 --author "Jan" --with dynamic,sounds
 ```
@@ -36,19 +38,21 @@ Then open a new terminal and run the doctor.
   than AGENTS.md gives, or names no file, and when a `.e3d .dds .t3d .scm .fiz .mmd` file lies outside of a folder named
   `fixtures` or `content`. With `RSZ_CPP_DIR` set it also looks up the named files in the C++. A file which mentions a C++
   file but has no such line gets a note: only a person can tell a port from a mention.
-- `dist` adds `LICENSE`, `README.md`, `BUILD.txt` (commit, compiler) and `THIRD-PARTY.txt` with the licences of the
-  libraries. The same programs give the same zip. The paths of your computer are
-  kept out of the Rust code of the programs, and with Visual Studio the C runtime is linked in.
+- `dist` packs the launcher, the game, the server, `rsz-pyhost`, `rsz-check`, the command line `ruszyna`, Testowo, the readme for players in
+  Polish and English (`tools/package/players`), `LICENSE`, `BUILD.txt` (commit, compiler), `THIRD-PARTY.txt` and `package.json`, the list by which
+  the launcher installs and updates. `THIRD-PARTY.txt` has the licences of the libraries of both workspaces, of the letters, the shaders of GPUI and Testowo,
+  and the notices in our own sources which have code of others in them. On Linux there is `install.sh`, on macOS the programs are in
+  `RuSzyna.app`. `--without-launcher` makes a package for a server, `--target-dir` builds elsewhere. The same programs give the same zip. The paths of your computer are
+  kept out of the Rust code of the programs, and on Windows the runtime of C is linked in.
 
 There is no `tests/` folder here, see the top of `src/main.rs`.
 
 ## Missing
 
-- `cargo xtask launcher` from the plan: the launcher does not exist yet.
-- Installers, signing of the programs, and packages for macOS.
+- Signing of the programs. Without it Windows and macOS warn of an unknown publisher. The installer is the launcher itself, or `ruszyna program install`.
+- Packages for Linux and macOS were never made: `dist` for them compiles, but was not run.
 - `licenses` cannot recognise a ported file that does not mention its origin, nor a file of the game that was renamed
   or put into `fixtures`.
-- A full `dist` of the real programs has not been run yet, only one of a small test workspace.
 - `dist` for another system than the one it runs on. A Linux package needs a glibc as new as that of the computer it was
   built on.
 - The daily build from nothing and the packages for each pull request that the plan wants: left out while minutes cost.

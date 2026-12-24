@@ -1,30 +1,49 @@
 // SPDX-License-Identifier: MPL-2.0
 //! `dist`: what a player downloads.
 
-use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
-use zip::write::SimpleFileOptions;
 
 use crate::notices;
-use crate::workspace::{self, Package, Result, Workspace};
+use crate::package::{self, About, Item, read};
+use crate::workspace::{self, Metadata, Package, Result, Workspace};
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// Only the programs of these crates instead of all.
-    #[arg(short, long, value_name = "CRATE")]
-    package: Vec<String>,
     /// Where to put the folder and the zip [default: dist].
     #[arg(long, value_name = "DIR")]
     out: Option<PathBuf>,
-    /// Fail when Cargo.lock would have to change, as CI does.
+    /// Where cargo builds, in place of `target` and `launcher/target`. The two get folders of their own in it.
+    #[arg(long, value_name = "DIR")]
+    target_dir: Option<PathBuf>,
+    /// Leave the launcher out, which takes longest to build. For a server.
+    #[arg(long)]
+    without_launcher: bool,
+    /// Fail when a Cargo.lock would have to change, as CI does.
     #[arg(long)]
     locked: bool,
 }
+
+/// The programs of a package: the key in the readme for players, the crate, the program. The first is of the workspace of the launcher.
+const PROGRAMS: [(&str, &str, &str); 6] = [
+    ("launcher", "rsz-launcher", "ruszyna-launcher"),
+    ("game", "rsz-app", "ruszyna-game"),
+    ("cli", "rsz-launcher-core", "ruszyna"),
+    ("server", "rsz-server", "rsz-server"),
+    ("pyhost", "rsz-pyhost", "rsz-pyhost"),
+    ("check", "rsz-check", "rsz-check"),
+];
+
+/// Texts which belong to files that go into the programs or beside them, by the name they get and where they are.
+const LICENCES: [(&str, &str); 4] = [
+    ("Fira Sans, the letters of the game and the launcher", "launcher/assets/fonts/FiraSans-LICENSE.txt"),
+    ("Fira Mono, the letters of the launcher", "launcher/assets/fonts/FiraMono-LICENSE.txt"),
+    ("The shaders of GPUI, in the launcher for Windows", "launcher/shaders/LICENSE-APACHE"),
+    ("Testowo, the folder content", "content/LICENSE-CC0"),
+];
 
 /// A line of what cargo prints with `--message-format=json`.
 #[derive(Deserialize)]
@@ -34,92 +53,133 @@ struct Message {
 
 /// The command.
 pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
-    let metadata = workspace.metadata(true)?;
-    let programs: Vec<&Package> = if args.package.is_empty() {
-        metadata
-            .members()
-            .into_iter()
-            .filter(|p| p.name != "xtask" && p.has_program())
-            .collect()
+    let engine = workspace.metadata(true)?;
+    let window = if args.without_launcher {
+        None
     } else {
-        args.package
-            .iter()
-            .map(|name| metadata.member(name))
-            .collect::<Result<_>>()?
+        let window = workspace.launcher()?;
+        let metadata = window.metadata(true)?;
+        Some((window, metadata))
     };
-    if let Some(package) = programs.iter().find(|p| !p.has_program()) {
-        return Err(format!("{} has no program to build", package.name));
-    }
-    let version = &programs.first().ok_or("there are no programs to build")?.version;
     let rustc = workspace::rustc_version(&workspace.root)?;
     let host = workspace::rustc_field(&rustc, "host").ok_or("rustc does not say its host")?;
+    let version = &engine.member("rsz-app")?.version;
+    let commit = commit(workspace);
 
-    let built = build(workspace, &programs, host, args.locked)?;
-    let notices = notices::collect(&metadata, &programs)?;
-    for name in &notices.without_text {
-        println!("note: the sources of {name} hold no licence text, only its name goes into THIRD-PARTY.txt");
+    let ours = PROGRAMS[1..].iter().map(|(_, name, _)| engine.member(name));
+    let ours = ours.collect::<Result<Vec<_>>>()?;
+    let mut built = build(workspace, &ours, host, args, "engine")?;
+    let mut sources: Vec<(&Metadata, Vec<&Package>)> = vec![(&engine, ours)];
+    if let Some((window, metadata)) = &window {
+        let launcher = vec![metadata.member(PROGRAMS[0].1)?];
+        built.extend(build(window, &launcher, host, args, "launcher")?);
+        sources.push((metadata, launcher));
     }
 
-    let name = format!(
-        "ruszyna-{version}-{}-{}",
-        std::env::consts::OS,
-        std::env::consts::ARCH
-    );
-    let out = args.out.clone().unwrap_or_else(|| workspace.root.join("dist"));
-    let mut files: Vec<Item> = Vec::new();
-    for path in built {
-        let name = path
-            .file_name()
-            .ok_or("a program without a name")?
-            .to_string_lossy()
-            .into_owned();
+    let mut files = Vec::new();
+    for (_, _, name) in &PROGRAMS[usize::from(args.without_launcher)..] {
+        let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+        let of_name = |path: &&PathBuf| path.file_name().is_some_and(|own| *own == *name);
+        let path = built.iter().find(of_name).ok_or_else(|| format!("cargo built no {name}"))?;
         files.push(Item {
+            content: read(path)?,
             name,
-            content: read(&path)?,
             program: true,
         });
     }
-    for name in ["LICENSE", "README.md"] {
-        files.push(Item {
-            name: name.into(),
-            content: read(&workspace.root.join(name))?,
-            program: false,
-        });
-    }
-    files.push(Item {
-        name: "THIRD-PARTY.txt".into(),
-        content: notices.text.into_bytes(),
-        program: false,
-    });
-    let build = format!(
-        "RuSzyna {version}\ncommit: {}\nhost: {host}\nrustc: {}\n",
-        commit(workspace),
-        workspace::rustc_field(&rustc, "release").unwrap_or("unknown")
-    );
-    files.push(Item {
-        name: "BUILD.txt".into(),
-        content: build.into_bytes(),
-        program: false,
-    });
+    let programs: Vec<(String, usize)> = files.iter().map(|item| (item.name.clone(), item.content.len())).collect();
+    files.extend(package::folder("content/testowo", &workspace.root.join("content/testowo"))?);
 
-    let packed = pack(&out, &name, &files)?;
-    println!("\nfolder  {}", packed.folder.display());
-    println!(
-        "zip     {} ({:.1} MB)",
-        packed.zip.display(),
-        packed.size as f64 / 1e6
-    );
+    let mut notices = notices::collect(&sources)?;
+    for name in &notices.without_text {
+        println!("note: the sources of {name} hold no licence text, only its name goes into THIRD-PARTY.txt");
+    }
+    notices.add_files(&workspace.root, &LICENCES)?;
+    let taken_over = notices.add_taken_over(&workspace.root.join("crates"))?;
+    files.push(Item::file("LICENSE", &workspace.root.join("LICENSE"))?);
+    files.push(Item::text("THIRD-PARTY.txt", notices.text));
+    let release = workspace::rustc_field(&rustc, "release").unwrap_or("unknown");
+    let build = format!("RuSzyna {version}\ncommit: {commit}\nhost: {host}\nrustc: {release}\n");
+    files.push(Item::text("BUILD.txt", build));
+    let players = workspace.root.join("tools/package/players");
+    for name in ["CZYTAJ.txt", "README.txt"] {
+        let text = String::from_utf8_lossy(&read(&players.join(name))?).into_owned();
+        files.push(Item::text(name, for_players(&text, version)));
+    }
+    if cfg!(target_os = "linux") {
+        let linux = workspace.root.join("tools/package/linux");
+        let mut script = Item::file("install.sh", &linux.join("install.sh"))?;
+        script.program = true;
+        files.push(script);
+        files.push(Item::file("ruszyna.svg", &workspace.root.join("launcher/assets/pictures/logo.svg"))?);
+    }
+    if cfg!(target_os = "macos") && !args.without_launcher {
+        let plist = read(&workspace.root.join("tools/package/macos/Info.plist"))?;
+        let plist = String::from_utf8_lossy(&plist).replace("{version}", version);
+        let icon = read(&workspace.root.join("launcher/assets/icon.icns"))?;
+        files = bundle(files, plist, icon);
+    }
+
+    let (system, processor) = (std::env::consts::OS, std::env::consts::ARCH);
+    let kind = if args.without_launcher { "ruszyna-server" } else { "ruszyna" };
+    let name = format!("{kind}-{version}-{system}-{processor}");
+    let out = args.out.clone().unwrap_or_else(|| workspace.root.join("dist"));
+    let count = files.len();
+    let about = About {
+        version,
+        commit: &commit,
+    };
+    let packed = package::pack(&out, &name, files, &about)?;
+    let mega = |bytes: u64| bytes as f64 / 1e6;
+    println!("\nfolder  {} ({:.1} MB, {count} files)", packed.folder.display(), mega(packed.unpacked));
+    println!("zip     {} ({:.1} MB)", packed.zip.display(), mega(packed.size));
     println!("sha256  {}", packed.sha256);
+    for (name, bytes) in &programs {
+        println!("        {name:<22} {:>7.1} MB", mega(*bytes as u64));
+    }
     println!(
-        "{} programs, licences of {} libraries",
+        "{} programs, licences of {} libraries and of {taken_over} files with code of others",
         programs.len(),
         notices.crates
     );
     Ok(true)
 }
 
+/// Fills the names of the programs and the version into the readme for players. Notepad has read plain line ends only since 2018, so
+/// Windows gets its own, and a mark that the text is UTF-8.
+fn for_players(text: &str, version: &str) -> String {
+    let mut text = text.replace("{version}", version);
+    for (key, _, program) in PROGRAMS {
+        text = text.replace(&format!("{{{key}}}"), &format!("{program}{}", std::env::consts::EXE_SUFFIX));
+    }
+    if cfg!(windows) {
+        format!("\u{feff}{}", text.replace("\r\n", "\n").replace('\n', "\r\n"))
+    } else {
+        text
+    }
+}
+
+/// Puts the programs and the content into `RuSzyna.app`. What a person wants to read stays beside it.
+fn bundle(files: Vec<Item>, plist: String, icon: Vec<u8>) -> Vec<Item> {
+    const CONTENTS: &str = "RuSzyna.app/Contents";
+    let into = |mut item: Item| {
+        if item.program {
+            item.name = format!("{CONTENTS}/MacOS/{}", item.name);
+        } else if item.name.starts_with("content/") {
+            // the game looks for it in the folders above its program
+            item.name = format!("{CONTENTS}/{}", item.name);
+        }
+        item
+    };
+    let mut files: Vec<Item> = files.into_iter().map(into).collect();
+    files.push(Item::text(format!("{CONTENTS}/Info.plist"), plist));
+    files.push(Item::text(format!("{CONTENTS}/PkgInfo"), "APPL????"));
+    files.push(Item::text(format!("{CONTENTS}/Resources/RuSzyna.icns"), icon));
+    files
+}
+
 /// Builds the crates and says where the programs are, as cargo tells it: the folder depends on settings.
-fn build(workspace: &Workspace, programs: &[&Package], host: &str, locked: bool) -> Result<Vec<PathBuf>> {
+fn build(workspace: &Workspace, programs: &[&Package], host: &str, args: &Args, kind: &str) -> Result<Vec<PathBuf>> {
     let mut command = workspace.cargo();
     command.args([
         "build",
@@ -131,12 +191,19 @@ fn build(workspace: &Workspace, programs: &[&Package], host: &str, locked: bool)
     command
         .arg("--config")
         .arg(format!("target.{host}.rustflags={flags}"));
+    // the lines of the sources are for developers, and take more room than the programs. The names of functions stay, for reports
+    command.args(["--config", "profile.release.strip=\"debuginfo\""]);
+    command.args(["--config", "profile.release.debug=false"]);
     // they would take the place of ours, and the package should not depend on who builds it
     command
         .env_remove("RUSTFLAGS")
         .env_remove("CARGO_ENCODED_RUSTFLAGS");
-    if locked {
+    if args.locked {
         command.arg("--locked");
+    }
+    if let Some(target) = &args.target_dir {
+        let target = std::path::absolute(target).map_err(|e| format!("{}: {e}", target.display()))?;
+        command.arg("--target-dir").arg(target.join(kind));
     }
     for package in programs {
         command.args(["-p", &package.name]);
@@ -171,8 +238,8 @@ fn rustflags(host: &str, root: &Path, cargo_home: Option<&Path>) -> toml::Value 
     if let Some(home) = cargo_home {
         flags.push(format!("--remap-path-prefix={}=cargo", home.display()));
     }
-    if host.ends_with("-msvc") {
-        // else a player needs the Visual C++ runtime, which a fresh Windows does not have
+    if host.contains("-windows-") {
+        // else a player needs the Visual C++ runtime or the libraries of GCC, which a fresh Windows does not have
         flags.push("-Ctarget-feature=+crt-static".into());
     }
     flags.into()
@@ -206,145 +273,12 @@ fn commit(workspace: &Workspace) -> String {
     format!("{}{}", commit.trim(), if clean { "" } else { ", with changes" })
 }
 
-/// A file of the package.
-struct Item {
-    name: String,
-    content: Vec<u8>,
-    program: bool,
-}
-
-struct Packed {
-    folder: PathBuf,
-    zip: PathBuf,
-    sha256: String,
-    size: u64,
-}
-
-fn read(path: &Path) -> Result<Vec<u8>> {
-    fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// Writes `<out>/<name>/`, `<out>/<name>.zip` and `<out>/<name>.zip.sha256`, in place of those of an earlier run.
-fn pack(out: &Path, name: &str, files: &[Item]) -> Result<Packed> {
-    let folder = out.join(name);
-    let fault = |path: &Path| {
-        let path = path.display().to_string();
-        move |e: std::io::Error| format!("{path}: {e}")
-    };
-    if folder.exists() {
-        fs::remove_dir_all(&folder).map_err(fault(&folder))?;
-    }
-    fs::create_dir_all(&folder).map_err(fault(&folder))?;
-    for item in files {
-        let path = folder.join(&item.name);
-        fs::write(&path, &item.content).map_err(fault(&path))?;
-        #[cfg(unix)]
-        if item.program {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(fault(&path))?;
-        }
-    }
-
-    let zip = out.join(format!("{name}.zip"));
-    let file = fs::File::create(&zip).map_err(fault(&zip))?;
-    let mut writer = zip::ZipWriter::new(file);
-    let zip_fault = |e: zip::result::ZipError| format!("{}: {e}", zip.display());
-    for item in files {
-        // no times: the same files give the same zip
-        let mode = if item.program { 0o755 } else { 0o644 };
-        let options = SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated)
-            .last_modified_time(zip::DateTime::default())
-            // on Windows the library would leave out which files are programs
-            .system(zip::System::Unix)
-            .unix_permissions(mode);
-        writer
-            .start_file(format!("{name}/{}", item.name), options)
-            .map_err(zip_fault)?;
-        writer.write_all(&item.content).map_err(fault(&zip))?;
-    }
-    writer.finish().map_err(zip_fault)?;
-
-    let sha256 = sha256_of(&zip)?;
-    // the form `sha256sum -c` reads
-    let sum = out.join(format!("{name}.zip.sha256"));
-    fs::write(&sum, format!("{sha256}  {name}.zip\n")).map_err(fault(&sum))?;
-    let size = fs::metadata(&zip).map_err(fault(&zip))?.len();
-    Ok(Packed {
-        folder,
-        zip,
-        sha256,
-        size,
-    })
-}
-
-fn sha256_of(path: &Path) -> Result<String> {
-    let fault = |e: std::io::Error| format!("{}: {e}", path.display());
-    let mut file = fs::File::open(path).map_err(fault)?;
-    let mut hash = Sha256::new();
-    let mut buffer = vec![0; 1 << 16];
-    loop {
-        let count = file.read(&mut buffer).map_err(fault)?;
-        if count == 0 {
-            return Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect());
-        }
-        hash.update(&buffer[..count]);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn items() -> Vec<Item> {
-        vec![
-            Item {
-                name: "game.exe".into(),
-                content: vec![7; 5000],
-                program: true,
-            },
-            Item {
-                name: "LICENSE".into(),
-                content: b"words".to_vec(),
-                program: false,
-            },
-        ]
-    }
-
-    #[test]
-    fn sha256_of_a_known_text() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a");
-        fs::write(&path, "abc").unwrap();
-        let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        assert_eq!(sha256_of(&path).unwrap(), expected);
-    }
-
-    #[test]
-    fn a_package_holds_the_files_and_its_sum() {
-        let dir = tempfile::tempdir().unwrap();
-        let packed = pack(dir.path(), "game-1", &items()).unwrap();
-        assert_eq!(read(&packed.folder.join("LICENSE")).unwrap(), b"words");
-        let sum = fs::read_to_string(dir.path().join("game-1.zip.sha256")).unwrap();
-        assert_eq!(sum, format!("{}  game-1.zip\n", packed.sha256));
-
-        let mut archive = zip::ZipArchive::new(fs::File::open(&packed.zip).unwrap()).unwrap();
-        assert_eq!(archive.len(), 2);
-        let mut game = archive.by_name("game-1/game.exe").unwrap();
-        assert_eq!(game.unix_mode().map(|m| m & 0o777), Some(0o755));
-        let mut content = Vec::new();
-        game.read_to_end(&mut content).unwrap();
-        assert_eq!(content, vec![7; 5000]);
-    }
-
-    #[test]
-    fn a_second_run_gives_the_same_zip_and_leaves_no_old_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let first = pack(dir.path(), "game-1", &items()).unwrap();
-        fs::write(first.folder.join("old.dll"), "").unwrap();
-        let second = pack(dir.path(), "game-1", &items()).unwrap();
-        assert_eq!(first.sha256, second.sha256);
-        assert!(!second.folder.join("old.dll").exists());
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
     }
 
     #[test]
@@ -355,15 +289,16 @@ mod tests {
                 .parse()
                 .unwrap()
         };
-        let gnu = config("x86_64-pc-windows-gnu");
-        let gnu = gnu["f"].as_array().unwrap();
-        assert_eq!(gnu.len(), 2);
+        let linux = config("x86_64-unknown-linux-gnu");
+        let linux = linux["f"].as_array().unwrap();
+        assert_eq!(linux.len(), 2);
         assert_eq!(
-            gnu[1].as_str(),
+            linux[1].as_str(),
             Some("--remap-path-prefix=C:\\Users\\Jan Łoś\\.cargo=cargo")
         );
-        let msvc = config("x86_64-pc-windows-msvc");
-        assert_eq!(msvc["f"][2].as_str(), Some("-Ctarget-feature=+crt-static"));
+        for host in ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu"] {
+            assert_eq!(config(host)["f"][2].as_str(), Some("-Ctarget-feature=+crt-static"));
+        }
     }
 
     #[test]
@@ -379,5 +314,60 @@ mod tests {
         ] {
             assert_eq!(program_of(line), None, "{line}");
         }
+    }
+
+    #[test]
+    fn the_readme_for_players_is_filled_in() {
+        for name in ["CZYTAJ.txt", "README.txt"] {
+            let text = std::fs::read_to_string(root().join("tools/package/players").join(name)).unwrap();
+            for (key, ..) in PROGRAMS {
+                assert!(text.contains(&format!("{{{key}}}")), "{name} doesn't tell of {key}");
+            }
+            let text = for_players(&text, "9.8.7");
+            assert!(text.contains("RuSzyna 9.8.7") && !text.contains(['{', '}']), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_programs_and_the_licences_are_where_they_are_looked_for() {
+        for (name, path) in LICENCES {
+            assert!(root().join(path).is_file(), "{name}: {path}");
+        }
+        for (_, name, program) in PROGRAMS {
+            let folder = match name {
+                "rsz-launcher" => root().join("launcher"),
+                _ => root().join("crates").join(name),
+            };
+            let manifest = std::fs::read_to_string(folder.join("Cargo.toml")).unwrap();
+            assert!(manifest.contains(&format!("name = \"{program}\"")), "{name} builds no {program}");
+        }
+        // letters may only be given on with their licence
+        for fonts in ["launcher/assets/fonts", "crates/rsz-app/assets/fonts"] {
+            for entry in std::fs::read_dir(root().join(fonts)).unwrap() {
+                let name = entry.unwrap().file_name().into_string().unwrap();
+                let family = name.split('-').next().unwrap_or_default();
+                let known = |(_, path): &(&str, &str)| path.ends_with(&format!("/{family}-LICENSE.txt"));
+                assert!(LICENCES.iter().any(known), "{fonts}/{name} has no licence");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bundle_for_macos() {
+        let mut game = Item::text("ruszyna-game", "x");
+        game.program = true;
+        let files = vec![game, Item::text("content/testowo/a.scn", "a"), Item::text("LICENSE", "l")];
+        let names: Vec<_> = bundle(files, "plist".into(), vec![1]).into_iter().map(|item| item.name).collect();
+        assert_eq!(
+            names,
+            [
+                "RuSzyna.app/Contents/MacOS/ruszyna-game",
+                "RuSzyna.app/Contents/content/testowo/a.scn",
+                "LICENSE",
+                "RuSzyna.app/Contents/Info.plist",
+                "RuSzyna.app/Contents/PkgInfo",
+                "RuSzyna.app/Contents/Resources/RuSzyna.icns",
+            ]
+        );
     }
 }

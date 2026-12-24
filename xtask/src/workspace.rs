@@ -34,6 +34,9 @@ pub struct Package {
     pub license: Option<String>,
     pub license_file: Option<PathBuf>,
     pub repository: Option<String>,
+    /// Where it was downloaded from. Nothing for a folder of ours.
+    #[serde(default)]
+    pub source: Option<String>,
     pub manifest_path: PathBuf,
     pub targets: Vec<Target>,
 }
@@ -117,6 +120,11 @@ impl Workspace {
         } else {
             Err(format!("{} has no Cargo.toml", root.display()))
         }
+    }
+
+    /// The workspace of the launcher. Cargo has to run in its folder: its configuration there says where the shaders are.
+    pub fn launcher(&self) -> Result<Self> {
+        Self::find(Some(&self.root.join("launcher")))
     }
 
     /// Cargo, to be run in the folder of the workspace.
