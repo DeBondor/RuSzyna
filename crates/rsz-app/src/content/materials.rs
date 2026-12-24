@@ -106,6 +106,9 @@ impl Materials {
     }
 
     fn read(&self, folder: &str, name: &str) -> Option<MaterialSpec> {
+        if name.starts_with("make:") {
+            return Some(crate::displays::made::material(name));
+        }
         if needs_no_file(name) {
             return None;
         }
