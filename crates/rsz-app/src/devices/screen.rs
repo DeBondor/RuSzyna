@@ -33,7 +33,7 @@ pub struct State {
     /// The group of settings in front.
     pub group: usize,
     /// What is being typed for an address or a port, until it is set.
-    typed: BTreeMap<String, String>,
+    pub(crate) typed: BTreeMap<String, String>,
 }
 
 /// The page.
