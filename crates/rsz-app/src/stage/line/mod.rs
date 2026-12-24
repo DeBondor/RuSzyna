@@ -2,5 +2,6 @@
 //! The line as it looks from near: rails with sleepers and fastenings, wires, poles, new roads, power lines.
 
 pub mod built;
+pub mod growth;
 pub mod rails;
 pub mod wires;

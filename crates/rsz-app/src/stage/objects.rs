@@ -10,6 +10,7 @@ use rsz_core::InstanceId;
 use rsz_core::glam::{DMat4, DVec3, Mat4};
 use rsz_model::{ClockTime, Kind, Motion, SubmodelId, Surroundings};
 use rsz_render::frame::{Instance, SubmodelState};
+use rsz_render::nature::is_tree;
 use rsz_render::{MaterialId, ModelId, Renderer, SectionId};
 use rsz_weather::Season;
 
@@ -34,8 +35,8 @@ const LETTERS: usize = 100;
 /// Models which reach farther than this from their place are looked at by their own size and not by their square, metres.
 pub const WIDE: f32 = 250.0;
 
-/// A skin as a scenery gives it: the folder it is looked for in, and its name.
-pub type SkinKey = (Arc<str>, Arc<str>);
+/// A skin as a scenery gives it: the folder it is looked for in, its name, and whether it is on a tree, which sways.
+pub type SkinKey = (Arc<str>, Arc<str>, bool);
 type Skins = [Option<MaterialId>; 4];
 
 /// What a model which changes is like now.
@@ -222,7 +223,8 @@ impl Objects {
         let Some(skin) = &place.skin else {
             return Some([None; 4]);
         };
-        let key = (Arc::clone(&place.folder), Arc::clone(skin));
+        let tree = place.path.as_deref().is_some_and(is_tree);
+        let key = (Arc::clone(&place.folder), Arc::clone(skin), tree);
         match self.skins.get(&key) {
             Some(known) => *known,
             None => {

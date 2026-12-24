@@ -3,23 +3,21 @@
 
 use std::collections::BTreeMap;
 
-use rsz_render::nature::TrackPassing;
+
 use rsz_scenery::{Name, TrackKind};
 use rsz_track::buckle::Lobes;
 use rsz_track::look::{ChunkId, Level};
 
 use super::*;
-use crate::content::heights::FAR;
 use crate::stage::book::Use;
 use crate::stage::line::rails::{self, Round};
 
 impl Stage {
     pub(super) fn keep_ground(&mut self, renderer: &mut Renderer, eye: DVec3) {
         let reach = self.reach.ground;
-        let reach = |plot: &Plot| if plot.fine { reach.min(FAR) } else { reach };
         let away = |plot: &Plot| ground_distance(*plot, eye);
         self.ground.retain(|plot, kept| {
-            let stays = away(plot) < reach(plot) * SLACK;
+            let stays = away(plot) < reach * SLACK;
             if !stays && let Kept::There(ground) = kept {
                 for (.., section) in &ground.parts {
                     section
@@ -33,11 +31,14 @@ impl Stage {
             .ground_squares
             .iter()
             .map(|plot| (*plot, away(plot)))
-            .filter(|(plot, away)| *away < reach(plot) && !self.ground.contains_key(plot))
+            .filter(|(plot, away)| *away < reach && !self.ground.contains_key(plot))
             .collect();
         for (plot, away) in wanted {
             self.ground.insert(plot, Kept::Asked);
             self.ask_ground(plot, away as f32);
+        }
+        for (piece, away) in self.growth.plan(eye, reach, self.reach.grass.unwrap_or(0.0)) {
+            self.ask_growth(piece, away);
         }
         // what is only seen from some distances comes and goes with the camera
         let gpu = renderer.gpu.clone();
@@ -408,7 +409,7 @@ impl Stage {
 /// How far a square of the ground is from a place, metres.
 fn ground_distance(plot: Plot, eye: DVec3) -> f64 {
     let side = rsz_scenery::CELL;
-    let corner = (f64::from(plot.square.0) * side, f64::from(plot.square.1) * side);
+    let corner = (f64::from(plot.0) * side, f64::from(plot.1) * side);
     distance_to(corner, side, eye)
 }
 

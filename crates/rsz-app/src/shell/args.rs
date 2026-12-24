@@ -58,6 +58,9 @@ pub struct Args {
     /// Turns the torch on in --headless-frames
     #[arg(long)]
     pub torch: bool,
+    /// A setting of --headless-frames in place of that of the player, as graphics.track=low. May be given several times
+    #[arg(long, value_name = "ID=VALUE")]
+    pub set: Vec<String>,
     /// Ends the game after so many seconds, for trying the window
     #[arg(long, value_name = "SECONDS", hide = true)]
     pub quit_after: Option<f64>,

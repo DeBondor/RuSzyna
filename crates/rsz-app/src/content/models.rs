@@ -167,6 +167,8 @@ pub struct LoadedModel {
     pub info: Arc<ModelInfo>,
     /// What the names of the materials in it stand for.
     pub materials: Vec<(String, Option<Arc<MaterialSpec>>)>,
+    /// Of a tree, which sways: the names of the materials of its leaves. Nothing for all else.
+    pub leaves: Option<HashSet<String>>,
 }
 
 /// How a model is read.
@@ -197,14 +199,23 @@ pub fn load(
         Surface::Material(name) => Some(name),
         _ => None,
     });
-    let found = names
+    let found: Vec<(String, Option<Arc<MaterialSpec>>)> = names
         .filter(|name| seen.insert((*name).clone()))
         .map(|name| (name.clone(), materials.find(folder, name)))
         .collect();
+    let is_tree = matches!(purpose, Purpose::Scenery) && rsz_render::nature::is_tree(path);
+    let leaves = is_tree.then(|| {
+        let of_leaves = |(name, spec): &(String, Option<Arc<MaterialSpec>>)| {
+            let spec = spec.as_ref().filter(|spec| materials.has_holes(spec));
+            spec.map(|_| name.clone())
+        };
+        found.iter().filter_map(of_leaves).collect()
+    });
     Ok(LoadedModel {
         info: Arc::new(ModelInfo::of(&model)),
         model: Arc::new(model),
         materials: found,
+        leaves,
     })
 }
 

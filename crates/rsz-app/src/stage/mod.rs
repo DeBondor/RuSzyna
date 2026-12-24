@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_core::{Frame, TrackId};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter};
+use rsz_render::nature::{Ground, NatureInput, TrackPassing};
 use rsz_render::{
     Gpu, MaterialId, ModelId, PreparedModel, PreparedTexture, Renderer, SectionId, TextureId, Wanted,
 };
@@ -49,6 +50,7 @@ use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
 use line::built::{self, Built};
+use line::growth::{self, Growth, Piece};
 use line::rails::{self, Rails};
 use line::wires::Wires;
 use objects::{Objects, SkinKey};
@@ -78,6 +80,8 @@ pub struct Reach {
     pub objects: f64,
     /// Rails, sleepers and fastenings in 3D. Nothing: as the original draws them.
     pub rails: Option<rails::Reach>,
+    /// Blades of grass on sceneries which know nothing of them. Nothing: none.
+    pub grass: Option<f64>,
 }
 
 impl Reach {
@@ -95,6 +99,7 @@ impl Reach {
             tracks: tracks * factor,
             objects: objects * factor,
             rails: rails::Reach::of(quality, factor),
+            grass: None,
         }
     }
 }
@@ -140,9 +145,11 @@ enum Answer {
     Blades(TrackId, Option<PreparedModel>),
     Table(TrackId, Option<PreparedModel>),
     Built(usize, Detail, u32, Box<built::Part>),
+    Growth(Piece, Option<Arc<Ground>>),
     /// The tracks were bent: how they look now, and which chunks are others.
     Bent(u32, Arc<Look>, Vec<ChunkId>),
-    Skins(Vec<(SkinKey, [Option<Arc<MaterialSpec>>; 4])>),
+    /// The materials of skins; of those on trees whether each is of leaves.
+    Skins(Vec<(SkinKey, [Option<Arc<MaterialSpec>>; 4], Option<[bool; 4]>)>),
     Walk(WalkPiece),
     Form(u64, Arc<VehicleWalk>),
 }
@@ -209,6 +216,8 @@ pub struct Stage {
     rails: Rails,
     wires: Wires,
     built: Built,
+    growth: Growth,
+    passings: Vec<TrackPassing>,
     tables: Vec<Table>,
     /// How often the tracks were bent.
     bent: u32,
@@ -251,6 +260,8 @@ impl Stage {
             .zip(&content.ground_materials)
             .map(|(surface, spec)| book.ground(resources, surface, spec.as_ref()))
             .collect();
+        let ground_materials: Vec<MaterialId> = ground_materials;
+        let growth = Growth::new(&content, &ground_materials);
         let grey = book.colour(resources, [0.42, 0.40, 0.37]);
         let track_materials = content
             .track_materials
@@ -271,19 +282,15 @@ impl Stage {
             sources: HashMap::new(),
             infos: HashMap::new(),
             ground: HashMap::new(),
-            ground_squares: {
-                let plots = |fine| move |square| Plot { square, fine };
-                let coarse = content.ground.squares().map(plots(false));
-                coarse
-                    .chain(content.ground.fine_squares().map(plots(true)))
-                    .collect()
-            },
+            ground_squares: content.ground.squares().collect(),
             tracks: HashMap::new(),
             objects,
             trains: Trains::default(),
             rails,
             wires: Wires::default(),
             built: Built::new(&content),
+            growth,
+            passings: Vec::new(),
             tables: (content.network.tracks().iter().enumerate())
                 .filter(|(_, track)| track.kind == rsz_scenery::TrackKind::Table && track.look.is_some())
                 .map(|(number, _)| Table {
@@ -407,6 +414,9 @@ impl Stage {
             self.keep_tracks(renderer, eye);
             self.objects.keep(eye, self.reach.objects);
         }
+        self.growth.push(scene, eye);
+        self.passings.clear();
+        self.passings.extend(self.rails.passings());
         self.follow_tracks(scene, eye);
         self.instances.clear();
         self.lamps.clear();
@@ -542,7 +552,11 @@ impl Stage {
             self.jobs.give(-2.0, move || {
                 let found = some.into_iter().map(|key| {
                     let specs = content.materials.skins(&key.0, &key.1);
-                    (key, specs)
+                    let sways = key.2.then(|| {
+                        let leaves = |spec: &Arc<MaterialSpec>| content.materials.has_holes(spec);
+                        specs.each_ref().map(|spec| spec.as_ref().is_some_and(leaves))
+                    });
+                    (key, specs, sways)
                 });
                 Some(Answer::Skins(found.collect()))
             });
@@ -606,6 +620,26 @@ impl Stage {
                 let part = built::make(&content, &order, detail);
                 Some(Answer::Built(number, detail, version, Box::new(part)))
             });
+        }
+    }
+
+    fn ask_growth(&mut self, piece: Piece, rank: f32) {
+        let (content, soil) = (Arc::clone(&self.content), Arc::clone(self.growth.soil()));
+        let grid = Arc::clone(&self.grid);
+        self.jobs.give(rank, move || {
+            let ground = growth::make(&content, &soil, &grid, piece);
+            Some(Answer::Growth(piece, ground.map(Arc::new)))
+        });
+    }
+
+    /// The ground of heights, grass and passing tracks, for the renderer.
+    pub fn nature(&self) -> NatureInput<'_> {
+        NatureInput {
+            tiles: self.growth.tiles(),
+            kinds: self.growth.kinds(),
+            pushers: self.growth.pushers(),
+            passings: &self.passings,
+            season: None,
         }
     }
 
@@ -705,6 +739,7 @@ impl Stage {
                     table.model = Some(id);
                 }
             }
+            Answer::Growth(piece, ground) => self.growth.put(piece, ground),
             Answer::Built(number, detail, version, part) => {
                 self.take_built(renderer, number, detail, version, *part);
             }
@@ -726,8 +761,11 @@ impl Stage {
                 }
             }
             Answer::Skins(skins) => {
-                for (key, specs) in skins {
-                    let made = self.book.skins(resources, &specs);
+                for (key, specs, sways) in skins {
+                    let made = match sways {
+                        Some(leaves) => self.book.on_tree(resources, &specs, leaves),
+                        None => self.book.skins(resources, &specs),
+                    };
                     self.objects.set_skin(key, made);
                 }
             }

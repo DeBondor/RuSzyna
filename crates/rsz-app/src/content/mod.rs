@@ -208,8 +208,9 @@ impl Content {
         let simulation = wish.simulated.then(|| {
             Simulated::begin(&files, wish, header.clone(), &entries, walked)
         });
-        for water in maps.iter().flat_map(heights::waters) {
-            ground.add(water);
+        for map in &maps {
+            let own = heights::waters(map).chain(heights::patches(map));
+            own.for_each(|triangles| ground.add(triangles));
         }
         let mut ground = ground.finish();
         for map in maps {

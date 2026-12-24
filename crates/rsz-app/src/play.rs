@@ -575,6 +575,7 @@ impl Play {
             shade: OPEN,
             instances: self.stage.instances(),
             wires: self.stage.wires(),
+            nature: self.stage.nature(),
             lamps: &self.lamps,
             avatars: &self.avatars,
             overlay,

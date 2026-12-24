@@ -236,6 +236,10 @@ sections! {
         lamp_light: Option<Quality> = None,
         /// The level of rain, snow and dirt on the glass of a cab.
         windscreen: Option<Quality> = None,
+        /// The level of rails, sleepers and what holds them: how far each of their finer forms goes.
+        track: Option<Quality> = None,
+        /// Grass grows also on sceneries which know nothing of it, by the names of their textures.
+        grass_everywhere: bool = false,
     }
     /// The sound. The volumes are from 0 to 1.
     Sound {

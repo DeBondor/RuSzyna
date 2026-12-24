@@ -106,6 +106,8 @@ pub(super) const SETTINGS: &[Entry] = &[
     detail("graphics.snow_and_water", LEVELS),
     detail("graphics.lamp_light", LEVELS),
     detail("graphics.windscreen", LEVELS),
+    detail("graphics.track", LEVELS),
+    advanced("graphics.grass_everywhere", Kind::Switch),
     simple("sound.enabled", Kind::Switch),
     simple(
         "sound.output",

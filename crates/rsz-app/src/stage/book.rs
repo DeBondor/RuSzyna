@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::Vec4;
+use rsz_render::nature::Sway;
 use rsz_render::material::{Features, MaterialDesc, ModelMaterials, Role};
 use rsz_render::{MaterialId, Resources};
 
@@ -25,6 +26,11 @@ pub enum Use {
         stones: bool,
         /// See [`rsz_render::nature::TrackPassing::number`].
         passes: Option<u16>,
+    },
+    /// On a tree. `leaves`: they flutter, too.
+    Tree {
+        /// Leaves and twigs, not the trunk.
+        leaves: bool,
     },
 }
 
@@ -99,7 +105,14 @@ impl Book {
                 None => plain([0.5; 3]),
             }
         });
-        if needed != Use::Plain {
+        if let Use::Tree { leaves } = needed {
+            // the same height for all, so that a skin fits to any tree
+            let sway = Sway {
+                flutter: if leaves { 0.035 } else { 0.0 },
+                ..Sway::default()
+            };
+            desc = desc.swaying(&sway);
+        } else if needed != Use::Plain {
             desc.opacity = Some(opaque_from(desc.opacity));
         }
         if let Use::Ballast {
@@ -141,10 +154,32 @@ impl Book {
         let mut named = HashMap::new();
         for (name, spec) in &loaded.materials {
             if let Some(spec) = spec {
-                named.insert(name.clone(), self.material(resources, spec));
+                let needed = match &loaded.leaves {
+                    Some(leaves) => Use::Tree {
+                        leaves: leaves.contains(name),
+                    },
+                    None => Use::Plain,
+                };
+                named.insert(name.clone(), self.make(resources, spec, needed));
             }
         }
         ModelMaterials { named }
+    }
+
+    /// Those of a skin on a tree, with whether each is of leaves.
+    pub fn on_tree(
+        &mut self,
+        resources: &mut Resources,
+        specs: &[Option<Arc<MaterialSpec>>; 4],
+        leaves: [bool; 4],
+    ) -> [Option<MaterialId>; 4] {
+        [0, 1, 2, 3].map(|place| {
+            let spec = specs[place].as_ref()?;
+            let needed = Use::Tree {
+                leaves: leaves[place],
+            };
+            Some(self.make(resources, spec, needed))
+        })
     }
 
     /// Those of a skin.

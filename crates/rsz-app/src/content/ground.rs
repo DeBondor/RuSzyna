@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bytemuck::{Pod, Zeroable};
 use rayon::prelude::*;
-use rsz_core::glam::{DVec3, Vec2, Vec3};
+use rsz_core::glam::{DVec2, DVec3, Vec2, Vec3};
 use rsz_render::mesh::MeshVertex;
 use rsz_scenery::cache::StoredScenery;
 use rsz_scenery::heightmap::Heightmap;
@@ -135,9 +135,7 @@ pub struct GroundStore {
     on_disk: u64,
     open: Mutex<VecDeque<(Square, Arc<Vec<GroundMesh>>)>>,
     /// The ground which is given as heights.
-    heights: Vec<Heights>,
-    /// The squares there is any of it in.
-    high: BTreeSet<Square>,
+    pub heights: Vec<Heights>,
     /// The triangles which stay in the cache of the scenery.
     stored: Option<Stored>,
 }
@@ -410,7 +408,6 @@ impl GroundStore {
     pub fn squares(&self) -> impl Iterator<Item = Square> {
         let stored = self.stored.iter().flat_map(|stored| &stored.squares);
         let all: BTreeSet<Square> = (self.squares.keys())
-            .chain(&self.high)
             .chain(stored)
             .copied()
             .collect();
@@ -446,22 +443,10 @@ impl GroundStore {
     /// Adds ground which is given as heights.
     pub fn add_heights(&mut self, map: Heightmap) {
         let heights = Heights::new(map, &mut self.surfaces);
-        self.high.extend(heights.squares());
         self.heights.push(heights);
     }
 
-    /// The squares which have finer ground for those nearby.
-    pub fn fine_squares(&self) -> impl Iterator<Item = Square> {
-        self.high.iter().copied()
-    }
-
-    /// The finer ground of a square, for places nearer than [`FAR`](crate::content::heights::FAR).
-    pub fn read_fine(&self, square: Square) -> Vec<GroundMesh> {
-        let heights = self.heights.iter();
-        heights.flat_map(|heights| heights.read(square, true)).collect()
-    }
-
-    /// The triangles of a square, unpacked, with the ground given as heights as it is seen from afar.
+    /// The triangles of a square, unpacked. Those of the ground given as heights aren't among them.
     pub fn read(&self, square: Square) -> Vec<GroundMesh> {
         let blobs = self.squares.get(&square).map(Vec::as_slice).unwrap_or_default();
         let written = blobs.iter().filter_map(|blob| match &blob.place {
@@ -478,22 +463,16 @@ impl GroundStore {
                 }
             }
         });
-        let heights = self.heights.iter();
-        written
-            .chain(self.read_stored(square))
-            .chain(heights.flat_map(|heights| heights.read(square, false)))
-            .collect()
+        written.chain(self.read_stored(square)).collect()
     }
 
-    /// All of it, the finer ground too, kept for the next one who asks: for looking at the ground.
+    /// The same, kept for the next one who asks: for looking at the ground.
     pub fn open(&self, square: Square) -> Arc<Vec<GroundMesh>> {
         let lock = || self.open.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, known)) = lock().iter().find(|(other, _)| *other == square) {
             return Arc::clone(known);
         }
-        let mut meshes = self.read(square);
-        meshes.extend(self.read_fine(square));
-        let meshes = Arc::new(meshes);
+        let meshes = Arc::new(self.read(square));
         let mut open = lock();
         if open.len() >= OPEN {
             open.pop_front();
@@ -506,11 +485,15 @@ impl GroundStore {
     pub fn near(&self, low: DVec3, high: DVec3, mut visit: impl FnMut(u32, [DVec3; 3])) {
         // a triangle belongs to the square of its middle and may reach out of it
         const REACH: f64 = 100.0;
+        let level = |place: DVec3| DVec2::new(place.x, place.z);
+        for heights in &self.heights {
+            heights.near(level(low), level(high), &mut visit);
+        }
         let (from, to) = (square_of(low - REACH), square_of(high + REACH));
         for x in from.0..=to.0 {
             for z in from.1..=to.1 {
                 let stored = self.stored.as_ref().is_some_and(|own| own.squares.contains(&(x, z)));
-                if !stored && !self.squares.contains_key(&(x, z)) && !self.high.contains(&(x, z)) {
+                if !stored && !self.squares.contains_key(&(x, z)) {
                     continue;
                 }
                 for mesh in self.open((x, z)).iter() {

@@ -9,7 +9,11 @@ use crate::stage::Reach;
 
 /// The level of quality of the renderer.
 pub fn quality(settings: &Settings) -> rsz_render::Quality {
-    match settings.graphics.quality {
+    level_of(settings.graphics.quality)
+}
+
+fn level_of(quality: Quality) -> rsz_render::Quality {
+    match quality {
         Quality::Low => rsz_render::Quality::Low,
         Quality::Medium => rsz_render::Quality::Medium,
         Quality::High => rsz_render::Quality::High,
@@ -60,8 +64,18 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
 
 /// How far the scenery is kept.
 pub fn reach(settings: &Settings) -> Reach {
-    let detail = settings.graphics.detail_distance.unwrap_or(1.0) as f32;
-    Reach::of(quality(settings), detail)
+    let graphics = &settings.graphics;
+    let detail = graphics.detail_distance.unwrap_or(1.0) as f32;
+    let mut reach = Reach::of(quality(settings), detail);
+    if let Some(level) = graphics.track {
+        reach.rails = Reach::of(level_of(level), detail).rails;
+    }
+    let nature = graphics.nature.map_or_else(
+        || of_renderer(settings).nature,
+        |level| rsz_render::Settings::of(level_of(level)).nature,
+    );
+    reach.grass = (graphics.grass_everywhere && nature.grass).then_some(f64::from(nature.grass_reach));
+    reach
 }
 
 /// The volumes.

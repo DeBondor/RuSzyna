@@ -58,6 +58,16 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             set.map_err(|failure| failure.message)?;
         }
     }
+    for set in &args.set {
+        let (id, value) = set.split_once('=').ok_or_else(|| plain("--set ID=VALUE"))?;
+        let value = match value {
+            "true" => true.into(),
+            "false" => false.into(),
+            _ => value.parse::<f64>().map_or_else(|_| value.into(), Into::into),
+        };
+        let set = setup.settings.set(id, &value);
+        set.map_err(|failure| failure.message)?;
+    }
     let begun = Instant::now();
     let mut game = Game::new(&gpu, setup, start::begin(&args.game, folders)?)?;
     let target = Offscreen::new(&gpu, args.size.0, args.size.1);

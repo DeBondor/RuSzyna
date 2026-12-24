@@ -372,6 +372,22 @@ pub(super) const TEXTS: super::Table = &[
         "Drops, streaks, snow and dirt on the glass, and the work of the wipers.",
         "Krople, zacieki, śnieg i brud na szybie oraz praca wycieraczek.",
     ),
+    ("setting.graphics.track", "Track", "Tor"),
+    (
+        "setting.graphics.track.help",
+        "How far rails, sleepers and fastenings are drawn in 3D. At the lowest level the track looks as in MaSzyna.",
+        "Jak daleko szyny, podkłady i przytwierdzenia są rysowane w 3D. Na najniższym poziomie tor wygląda jak w MaSzynie.",
+    ),
+    (
+        "setting.graphics.grass_everywhere",
+        "Grass in every scenery",
+        "Trawa w każdej scenerii",
+    ),
+    (
+        "setting.graphics.grass_everywhere.help",
+        "Blades of grass grow also in older sceneries, where the texture of the ground shows grass. It costs some frames.",
+        "Źdźbła trawy rosną też w starszych sceneriach, tam gdzie tekstura ziemi pokazuje trawę. Kosztuje trochę klatek.",
+    ),
     // sound
     ("setting.sound.enabled", "Sound", "Dźwięk"),
     (
