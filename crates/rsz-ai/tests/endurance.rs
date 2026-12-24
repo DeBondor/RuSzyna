@@ -2,8 +2,8 @@
 //! The traffic of whole sceneries for an hour of their time, in the simulation the game runs: which trains pass a signal at stop,
 //! derail, break a coupler, stand without a reason or fall behind their timetables. Run with
 //! `RSZ_SCENERY=l053_poranek.scn cargo test --release -p rsz-ai --test endurance -- --ignored --nocapture`, one scenery after
-//! another, for a large one takes gigabytes. `RSZ_SECONDS` names another time. `RSZ_WATCH` names a vehicle whose driver is told every
-//! `RSZ_TRACE` seconds (5), with the switches thrown meanwhile.
+//! another, for a large one takes gigabytes. `RSZ_SECONDS` names another time. `RSZ_WATCH` names vehicles whose drivers are told
+//! every `RSZ_TRACE` seconds (5), with the switches thrown meanwhile.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -138,21 +138,24 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
     for frame in 0..(seconds / FRAME) as u64 {
         simulation.step();
         let now = simulation.time();
-        if let Some(id) = watched.as_ref().and_then(|name| simulation.vehicles().find(name))
-            && now >= next_line
-        {
+        if watched.is_some() && now >= next_line {
             next_line = now + every;
-            let speed = simulation.vehicles().fleet().vehicle(id);
-            let speed = speed.map_or(0.0, |vehicle| vehicle.state.body.velocity * 3.6);
-            let track = simulation
-                .vehicles()
-                .vehicle(id)
-                .and_then(|vehicle| vehicle.track());
-            let track = track.and_then(|track| simulation.network().track(track));
-            let track = track.and_then(|track| track.name.as_deref()).unwrap_or("-");
-            let told = simulation.driver(id);
-            let told = told.map_or_else(String::new, |driver| state(&simulation, &content, driver));
-            println!("    {now:.1} s: {speed:.1} km/h on {track}; {told}");
+            for name in watched.iter().flat_map(|names| names.split(',')) {
+                let Some(id) = simulation.vehicles().find(name) else {
+                    continue;
+                };
+                let speed = simulation.vehicles().fleet().vehicle(id);
+                let speed = speed.map_or(0.0, |vehicle| vehicle.state.body.velocity * 3.6);
+                let track = simulation
+                    .vehicles()
+                    .vehicle(id)
+                    .and_then(|vehicle| vehicle.track());
+                let track = track.and_then(|track| simulation.network().track(track));
+                let track = track.and_then(|track| track.name.as_deref()).unwrap_or("-");
+                let told = simulation.driver(id);
+                let told = told.map_or_else(String::new, |driver| state(&simulation, &content, driver));
+                println!("    {now:.1} s {name}: {speed:.1} km/h on {track}; {told}");
+            }
         }
         for happening in simulation.take_happenings() {
             match happening {
