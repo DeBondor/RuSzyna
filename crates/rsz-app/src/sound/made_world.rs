@@ -85,7 +85,7 @@ pub fn provide(audio: &mut Audio, folder: &str, sound: &SoundDef) {
         if let Some((name, recipe)) = OWN.iter().find(|(own, _)| own.eq_ignore_ascii_case(name))
             && audio.bank().find_file(name, Some(folder)).is_none()
         {
-            audio.bank().generated_with(name, RATE, recipe);
+            audio.bank().promised(name, RATE, *recipe);
         }
     }
 }
@@ -97,13 +97,13 @@ pub fn provide_scenery(audio: &mut Audio, name: &str) {
         .find(|(own, _)| own.contains('/') && own.eq_ignore_ascii_case(name))
         && audio.bank().find_file(name, None).is_none()
     {
-        audio.bank().generated_with(name, RATE, recipe);
+        audio.bank().promised(name, RATE, *recipe);
     }
 }
 
 /// Makes the crackle of an arc, which vehicles have without a file for it.
 pub fn provide_crackle(audio: &mut Audio) {
-    audio.bank().generated_with(CRACKLE, 22_050, crackle);
+    audio.bank().promised(CRACKLE, 22_050, crackle);
 }
 
 fn at(index: usize) -> f32 {
@@ -318,7 +318,7 @@ fn converter(part: Part) -> Vec<i16> {
         Part::Loop => 2.0,
         Part::Stop => 3.0,
     };
-    let mut turn = 0.0_f32;
+    let mut turn = 0.0_f64;
     let sound: Vec<f32> = (0..seconds(length))
         .map(|index| {
             let share = at(index) / length;
@@ -327,7 +327,9 @@ fn converter(part: Part) -> Vec<i16> {
                 Part::Loop => 1.0,
                 Part::Stop => 1.0 - share,
             };
-            turn += 150.0 * run / RATE as f32;
+            // only the part within a wave, or the sums would lose their places
+            turn = (turn + 150.0 * f64::from(run) / f64::from(RATE)).fract();
+            let turn = turn as f32;
             let waves: f32 = [(1.0, 1.0), (2.0, 0.6), (4.0, 0.3), (7.0, 0.18)]
                 .iter()
                 .map(|(number, strength)| strength * (TAU * turn * number).sin())

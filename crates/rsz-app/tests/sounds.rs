@@ -435,14 +435,27 @@ fn the_radio_and_the_scenery_speak_to_who_can_hear_them() {
 #[test]
 fn walls_and_open_doors_count() {
     let world = own_world().expect("our own world");
-    let mut played = Played::new(&world, "testowo_jazda.scn", Some(ENGINE));
+    // the computer drives, so that the doors open at the platform
+    let mut played = Played::new(&world, "testowo_jazda.scn", Some("TWP2-011"));
     played.go(0.5);
     let place = |played: &Played| {
         let listener = played.sound.audio.listener();
         (listener.vehicle, listener.place)
     };
     let engine = played.vehicle(ENGINE);
-    assert_eq!(place(&played), (Some(engine), ListenerPlace::FrontCab));
+    for (along, expected) in [
+        (6.0, ListenerPlace::FrontCab),
+        (0.0, ListenerPlace::EngineCompartment),
+        (-6.0, ListenerPlace::RearCab),
+    ] {
+        played.runner.order(Order::Place {
+            frame: rsz_core::Frame::Vehicle(engine),
+            position: rsz_core::glam::DVec3::new(0.0, 1.5, along),
+            yaw: 0.0,
+        });
+        played.go(0.2);
+        assert_eq!(place(&played), (Some(engine), expected));
+    }
     // to the doors of a coach: they open at the platform, on one side
     for _ in 0..60 {
         let is_open = |vehicle: &VehicleScene| vehicle.doors.iter().any(|open| *open > 0.9);
@@ -457,11 +470,15 @@ fn walls_and_open_doors_count() {
         rsz_app::stage::trains::form(&played.content, &kind, None)
     };
     let mut open = Vec::new();
-    for opening in &form.openings {
+    let doors = form.openings.iter().map(|opening| {
         let inward = rsz_core::glam::DVec3::new(opening.outward.x, 0.0, opening.outward.y) * -0.6;
+        opening.center + inward
+    });
+    let middle = rsz_core::glam::DVec3::new(0.0, 1.2, 0.0);
+    for stands in doors.chain([middle]) {
         played.runner.order(Order::Place {
             frame: rsz_core::Frame::Vehicle(coach),
-            position: opening.center + inward,
+            position: stands,
             yaw: 0.0,
         });
         played.go(1.0);
@@ -474,7 +491,7 @@ fn walls_and_open_doors_count() {
         };
         assert_eq!(place(&played), (Some(coach), expected));
     }
-    assert!(open.contains(&true) && open.contains(&false), "{open:?}");
+    assert!(open[0] && !open[open.len() - 1], "{open:?}");
     played.camera.set_view(View::Orbit);
     played.go(0.2);
     assert_eq!(place(&played), (Some(coach), ListenerPlace::AttachedCamera));

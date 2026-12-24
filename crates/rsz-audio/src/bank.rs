@@ -173,6 +173,15 @@ struct Entry {
     caption: Option<Arc<str>>,
     /// Made by code, so it can't be decoded again.
     pinned: bool,
+    /// Makes it, in place of a file.
+    recipe: Option<Recipe>,
+}
+
+/// A sound a function makes, and its rate.
+#[derive(Clone, Copy)]
+struct Recipe {
+    make: fn() -> Vec<i16>,
+    rate: u32,
 }
 
 #[derive(Default)]
@@ -207,9 +216,13 @@ impl Shared {
                 continue;
             };
             inner.working += 1;
-            let path = inner.entries[index as usize].path.clone();
+            let entry = &inner.entries[index as usize];
+            let (path, recipe) = (entry.path.clone(), entry.recipe);
             drop(inner);
-            let result = self.load(&path);
+            let result = match recipe {
+                Some(Recipe { make, rate }) => Ok(Sample::Pcm(Arc::new(Pcm::new(make(), rate)))),
+                None => self.load(&path),
+            };
             let caption = self.caption(&path);
             inner = self.lock();
             inner.working -= 1;
@@ -381,25 +394,45 @@ impl SoundBank {
 
     /// A sound made by code. A file of its name among the shared sounds takes its place.
     pub fn generated(&mut self, name: &str, samples: Vec<i16>, rate: u32) -> SampleId {
-        self.generated_with(name, rate, || samples)
-    }
-
-    /// The same, made only if nobody knows the name yet and there is no file of it.
-    pub fn generated_with(&mut self, name: &str, rate: u32, make: impl FnOnce() -> Vec<i16>) -> SampleId {
         let place = format!("{SOUNDS_FOLDER}{}", name.to_lowercase());
-        if let Some(id) = self.known.get(&place) {
-            return *id;
-        }
-        if self.find(&place).is_some()
-            && let Some(id) = self.fetch(name, None)
-        {
+        if let Some(id) = self.known_or_file(name, &place) {
             return id;
         }
-        let sample = Sample::Pcm(Arc::new(Pcm::new(make(), rate.max(1))));
+        let sample = Sample::Pcm(Arc::new(Pcm::new(samples, rate.max(1))));
         self.shared.lock().bytes += sample.bytes();
         let id = self.add(place.clone(), State::Ready(sample), true);
         self.known.insert(place, id);
         id
+    }
+
+    /// A sound a function makes, on the threads of the bank, once it is asked for by its name. A file of its name among the shared
+    /// sounds takes its place.
+    pub fn promised(&mut self, name: &str, rate: u32, make: fn() -> Vec<i16>) -> SampleId {
+        let place = format!("{SOUNDS_FOLDER}{}", name.to_lowercase());
+        if let Some(id) = self.known_or_file(name, &place) {
+            return id;
+        }
+        let id = self.add(place.clone(), State::Queued, false);
+        self.known.insert(place, id);
+        let mut inner = self.shared.lock();
+        if let Some(entry) = inner.entries.get_mut(id.0 as usize) {
+            entry.recipe = Some(Recipe {
+                make,
+                rate: rate.max(1),
+            });
+        }
+        inner.queue.push_back(id.0);
+        drop(inner);
+        self.shared.queued.notify_one();
+        id
+    }
+
+    fn known_or_file(&mut self, name: &str, place: &str) -> Option<SampleId> {
+        if let Some(id) = self.known.get(place) {
+            return Some(*id);
+        }
+        self.find(place)?;
+        self.fetch(name, None)
     }
 
     fn add(&self, path: String, state: State, pinned: bool) -> SampleId {
@@ -410,6 +443,7 @@ impl SoundBank {
             used: 0,
             caption: None,
             pinned,
+            recipe: None,
         });
         SampleId((inner.entries.len() - 1) as u32)
     }
@@ -604,6 +638,19 @@ pub(crate) mod tests {
         bank.wait();
         assert_eq!(length(&bank, ids[3]), 1000);
         assert!(bank.memory().1 <= 5000);
+    }
+
+    #[test]
+    fn a_promised_sound_is_made_on_a_thread_and_a_file_goes_before_it() {
+        let files = MemoryFiles::default().with("sounds/bell.wav", &[1; 20], 8000);
+        let mut bank = SoundBank::new(files, BankOptions::default());
+        let bell = bank.promised("bell", 8000, || panic!("there is a file of it"));
+        let horn = bank.promised("own/Horn", 8000, || vec![7; 33]);
+        assert_eq!(bank.promised("own/horn", 8000, || vec![7; 34]), horn);
+        assert_eq!(bank.fetch("own/horn", Some("dynamic/x")), Some(horn));
+        bank.wait();
+        assert_eq!((length(&bank, bell), length(&bank, horn)), (20, 33));
+        assert!(bank.take_warnings().is_empty());
     }
 
     #[test]
