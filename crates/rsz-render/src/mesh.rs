@@ -6,8 +6,10 @@ use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
+use rsz_model::eu07m::{LightVertex, Rigged};
 use rsz_model::{Animation, Kind, Model, Passes, Submodel, SubmodelId, Surface};
 
+use crate::bending::Bending;
 use crate::ids::MaterialId;
 use crate::material::ModelMaterials;
 
@@ -105,6 +107,8 @@ pub struct Part {
     pub centre: Vec3,
     /// Radius of that ball.
     pub radius: f32,
+    /// The number of the skeleton it bends by.
+    pub skeleton: Option<u32>,
 }
 
 /// A light of a model.
@@ -171,6 +175,7 @@ pub struct PreparedModel {
     pub(crate) farthest: f32,
     pub(crate) centre: Vec3,
     pub(crate) radius: f32,
+    pub(crate) bending: Bending,
 }
 
 /// Whether a submodel stays on its own.
@@ -216,7 +221,26 @@ struct Likeness {
 impl PreparedModel {
     /// Makes a model ready. A name of a material which is not in `materials` leaves its submodels with their plain colour.
     pub fn new(model: &Model, materials: &ModelMaterials, options: &PrepareOptions<'_>) -> Self {
+        Self::make(model, None, materials, options)
+    }
+
+    /// The same for a model with bones: its meshes bend by the transforms of their bones in [`Instance::pose`], which a rig gives with
+    /// `Animator::apply` and `Model::pose`.
+    ///
+    /// [`Instance::pose`]: crate::frame::Instance::pose
+    pub fn rigged(rigged: &Rigged, materials: &ModelMaterials, options: &PrepareOptions<'_>) -> Self {
+        Self::make(&rigged.model, Some(rigged), materials, options)
+    }
+
+    fn make(
+        model: &Model,
+        rigged: Option<&Rigged>,
+        materials: &ModelMaterials,
+        options: &PrepareOptions<'_>,
+    ) -> Self {
         let mut prepared = Self::default();
+        // corners which belong to lamps are parted at the end, so that the numbers of the submodels stay
+        let mut of_lamps: Vec<(usize, &[LightVertex], usize)> = Vec::new();
         let rest = model.rest_transforms();
         // the ranges of distance of a submodel hold for all under it
         let mut ranges: Vec<(f32, f32)> = Vec::with_capacity(model.len());
@@ -251,7 +275,12 @@ impl PreparedModel {
                 Some(joint) => joint.rest.inverse() * transform,
                 None => transform,
             };
-            let alone = options.join.is_none_or(|alone| alone(id, submodel));
+            let skin = rigged.filter(|rigged| rigged.rig.skins.iter().any(|(mesh, _)| *mesh == id));
+            let lamps = rigged
+                .and_then(|rigged| rigged.light_vertices.iter().find(|(mesh, _)| *mesh == id))
+                .map(|(_, corners)| corners.as_slice());
+            let alone =
+                skin.is_some() || lamps.is_some() || options.join.is_none_or(|alone| alone(id, submodel));
             // what textures move is where they say, in the frame of the submodel itself
             let numbered = submodel.geometry().is_some_and(|geometry| {
                 matches!(submodel.surface, Surface::Material(_) | Surface::Skin(_))
@@ -318,7 +347,14 @@ impl PreparedModel {
                         indices.extend(geometry.indices().iter().map(|index| base + index));
                     } else {
                         let vertices: Vec<_> = geometry.vertices().iter().enumerate().map(corner).collect();
+                        let first = prepared.vertices.len();
                         prepared.push(part, &vertices, geometry.indices());
+                        if let (Some(rigged), Some(part)) = (skin, prepared.parts.last_mut()) {
+                            part.skeleton = prepared.bending.add(&rigged.rig, id, first, vertices.len());
+                        }
+                        if let Some(corners) = lamps.filter(|corners| corners.len() == vertices.len()) {
+                            of_lamps.push((prepared.parts.len() - 1, corners, first));
+                        }
                     }
                 }
                 Kind::Light(light) => prepared.lamps.push(ModelLamp {
@@ -347,8 +383,57 @@ impl PreparedModel {
                 prepared.push(part, &vertices, &indices);
             }
         }
+        for (part, corners, first) in of_lamps {
+            prepared.part_lamps(part, corners, first);
+        }
         prepared.surround();
         prepared
+    }
+
+    /// Parts the triangles of a part by the lamps they belong to. What is always seen stays in it, each other kind gets a part of its own
+    /// with a submodel to switch it by, which has no other use: it hangs on that of the mesh.
+    fn part_lamps(&mut self, number: usize, corners: &[LightVertex], first: usize) {
+        let part = self.parts[number].clone();
+        let range = part.first_index as usize..(part.first_index + part.index_count) as usize;
+        let kind_of = |three: &[u32; 3]| {
+            let corner = (three[0] as usize).checked_sub(first);
+            let kind = corner.and_then(|corner| corners.get(corner));
+            kind.copied().unwrap_or(LightVertex::Always)
+        };
+        let mut kinds: Vec<(LightVertex, Vec<u32>)> = vec![(LightVertex::Always, Vec::new())];
+        for three in self.indices[range].as_chunks::<3>().0 {
+            let kind = kind_of(three);
+            match kinds.iter_mut().find(|(other, _)| *other == kind) {
+                Some((_, indices)) => indices.extend(three),
+                None => kinds.push((kind, three.to_vec())),
+            }
+        }
+        let mut next = part.first_index as usize;
+        for (kind, indices) in kinds {
+            self.indices[next..next + indices.len()].copy_from_slice(&indices);
+            let mut own = Part {
+                first_index: next as u32,
+                index_count: indices.len() as u32,
+                ..part.clone()
+            };
+            next += indices.len();
+            if kind == LightVertex::Always {
+                self.parts[number] = own;
+                continue;
+            }
+            // dark until the application lights it
+            let visible = matches!(kind, LightVertex::Dark(_));
+            own.origin = self.joints.len() as u32;
+            self.bending.lights.push((kind, own.origin));
+            self.any_hidden |= !visible;
+            self.joints.push(Joint {
+                parent: Some(part.origin),
+                visible,
+                rest: Mat4::IDENTITY,
+                billboard: None,
+            });
+            self.parts.push(own);
+        }
     }
 
     /// Adds triangles made in code, fixed to the model: every three of `indices` make one, seen from the side their corners go round
@@ -420,6 +505,7 @@ impl PreparedModel {
             farthest: f32::INFINITY,
             centre: Vec3::ZERO,
             radius: 0.0,
+            skeleton: None,
         };
         self.push(part, &packed, &indices);
         self.surround();
@@ -487,6 +573,7 @@ impl PreparedModel {
     /// Bytes it takes on the card.
     pub fn bytes(&self) -> u64 {
         (size_of_val(self.vertices.as_slice()) + size_of_val(self.indices.as_slice())) as u64
+            + self.bending.bytes()
     }
 
     /// A ball around the model at rest: its middle and radius.
@@ -544,6 +631,7 @@ fn part_of(
         farthest: range.1,
         centre: Vec3::ZERO,
         radius: 0.0,
+        skeleton: None,
     }
 }
 

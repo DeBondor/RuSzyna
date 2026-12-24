@@ -48,6 +48,7 @@ pub fn plain_settings() -> Settings {
         sky_volume: rsz_render::sky_volume::SkyVolumeSettings::nothing(),
         lamp_effects: rsz_render::lamps::LampEffectSettings::nothing(),
         windscreen: rsz_render::windscreen::WindscreenSettings::nothing(),
+        contact: rsz_render::contact::ContactSettings::nothing(),
         ..Settings::default()
     }
 }

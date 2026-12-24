@@ -14,6 +14,7 @@ use glam::{Mat4, Vec2, Vec3};
 
 use crate::batches::Batch;
 use crate::camera::{Camera, View};
+use crate::contact::Contact;
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::ground::Ground;
@@ -343,6 +344,7 @@ pub(crate) struct Effects {
     pub particles: Particles,
     pub windscreen: Windscreen,
     pub upscaling: Upscaling,
+    pub contact: Contact,
     /// Of a test, the last in line.
     #[cfg(test)]
     pub probe: Option<Box<dyn Effect>>,
@@ -351,7 +353,7 @@ pub(crate) struct Effects {
 impl Effects {
     /// All of them in the order they are visited in at each place.
     pub fn each(&self) -> impl Iterator<Item = &dyn Effect> {
-        let all: [&dyn Effect; 8] = [
+        let all: [&dyn Effect; 9] = [
             &self.picture,
             &self.ground,
             &self.nature,
@@ -360,6 +362,7 @@ impl Effects {
             &self.particles,
             &self.windscreen,
             &self.upscaling,
+            &self.contact,
         ];
         let all = all.into_iter();
         #[cfg(test)]
@@ -369,7 +372,7 @@ impl Effects {
 
     /// The same to change them.
     pub fn each_mut(&mut self) -> impl Iterator<Item = &mut dyn Effect> {
-        let all: [&mut dyn Effect; 8] = [
+        let all: [&mut dyn Effect; 9] = [
             &mut self.picture,
             &mut self.ground,
             &mut self.nature,
@@ -378,6 +381,7 @@ impl Effects {
             &mut self.particles,
             &mut self.windscreen,
             &mut self.upscaling,
+            &mut self.contact,
         ];
         let all = all.into_iter();
         #[cfg(test)]

@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Physical materials (`mat_pbr*`) and the screens of cabs, by the numbers of the picture.
+
+mod common;
+
+use common::*;
+use glam::{DVec3, Vec2, Vec4};
+use rsz_model::{Material, Slot, TextureBinding};
+use rsz_render::frame::{Instance, SubmodelState};
+use rsz_render::material::{Features, MaterialDesc, Role};
+use rsz_render::picture::WhiteBalance;
+use rsz_render::*;
+
+/// A material as a file has it: named textures, each of one colour, and parameters.
+fn made(stage: &mut Stage, shader: &str, textures: &[(&str, [u8; 4])], params: &[(&str, f32)]) -> MaterialId {
+    let named = |name: &str| Slot::Named(name.to_owned());
+    let file = Material {
+        shader: Some(shader.to_owned()),
+        textures: textures
+            .iter()
+            .map(|(slot, colour)| TextureBinding {
+                slot: named(slot),
+                names: vec![format!("{colour:?}")],
+            })
+            .collect(),
+        params: params
+            .iter()
+            .map(|(name, value)| (named(name), Vec4::splat(*value)))
+            .collect(),
+        ..Material::default()
+    };
+    let resources = &mut stage.renderer.resources;
+    let desc = MaterialDesc::from_file(&file, 0, |name, role| {
+        let colour = textures
+            .iter()
+            .find(|(_, colour)| format!("{colour:?}") == name)
+            .map(|(_, colour)| *colour)?;
+        let texture = resources.texture(name, role);
+        resources.supply_texture(texture, PreparedTexture::plain(colour));
+        Some(texture)
+    });
+    let desc = desc.expect("a known shader");
+    assert!(desc.features.has(Features::PBR));
+    resources.material(desc)
+}
+
+/// The middle of a plate of a material which faces the south and the sun.
+fn seen(stage: &mut Stage, material: MaterialId, sky: sky::Sky) -> [i32; 3] {
+    let name = format!("plate {material:?}");
+    let model = stage.model(&name, plate(Vec2::splat(3.0)), material);
+    let instances = [thing(1, model, at(0.0, 0.0, 5.0))];
+    let picture = stage.shoot(&Frame {
+        camera: north(),
+        sky,
+        instances: &instances,
+        ..Frame::default()
+    });
+    picture.middle()
+}
+
+const GREY: [u8; 4] = [128, 128, 128, 255];
+const FLAT: [u8; 4] = [128, 128, 255, 255];
+
+#[test]
+fn a_physical_material_without_its_other_textures_is_rough_and_no_metal() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    let bare = made(&mut stage, "pbr", &[("diffuse", GREY)], &[]);
+    let told = made(
+        &mut stage,
+        "pbr",
+        &[
+            ("diffuse", GREY),
+            ("normalmap", FLAT),
+            ("orm", [255, 255, 0, 255]),
+            ("emissive", [0, 0, 0, 255]),
+        ],
+        &[],
+    );
+    let metal = made(
+        &mut stage,
+        "pbr",
+        &[("diffuse", GREY), ("orm", [255, 255, 255, 255])],
+        &[],
+    );
+    let [bare, told, metal] = [bare, told, metal].map(|material| seen(&mut stage, material, noon()));
+    for channel in 0..3 {
+        assert!((bare[channel] - told[channel]).abs() <= 2, "{bare:?} {told:?}");
+    }
+    assert_ne!(bare, metal);
+}
+
+#[test]
+fn what_glows_is_seen_at_night_in_its_colours() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    let dark = made(&mut stage, "pbr", &[("diffuse", GREY)], &[]);
+    let glow = [("diffuse", GREY), ("emissive", [188, 40, 10, 255])];
+    let glowing = made(&mut stage, "pbr", &glow, &[]);
+    let twice = made(&mut stage, "pbr", &glow, &[("emissive", 0.25)]);
+    let [dark, glowing, weaker] = [dark, glowing, twice].map(|material| seen(&mut stage, material, night()));
+    assert!(dark.iter().sum::<i32>() < 60, "{dark:?}");
+    assert!(is_red(glowing), "{glowing:?}");
+    // a picture of light has the numbers of a picture: 188 is a half, 40 is a fiftieth
+    assert!(glowing[0] > 3 * glowing[1], "{glowing:?}");
+    assert!(
+        weaker[0] < glowing[0] - 30 && weaker[0] > dark[0] + 20,
+        "{weaker:?} {glowing:?}"
+    );
+}
+
+#[test]
+fn the_kinds_with_more_do_what_their_numbers_say() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    let base = [("diffuse", [40, 40, 40, 255]), ("orm", [255, 255, 0, 255])];
+    let plain = made(&mut stage, "pbr", &base, &[]);
+    let varnished = made(&mut stage, "pbr_coat", &base, &[]);
+    let bare = made(&mut stage, "pbr_coat", &base, &[("coat", 0.0)]);
+    let none = made(
+        &mut stage,
+        "pbr_coat",
+        &[base[0], base[1], ("coatmap", [0, 0, 0, 255])],
+        &[],
+    );
+    let [plain, varnished, bare, none] =
+        [plain, varnished, bare, none].map(|material| seen(&mut stage, material, noon()));
+    let same = |a: [i32; 3], b: [i32; 3]| (0..3).all(|channel| (a[channel] - b[channel]).abs() <= 1);
+    assert!(same(plain, bare), "varnish of nothing: {plain:?} {bare:?}");
+    assert!(
+        same(plain, none),
+        "nor where the picture has none: {plain:?} {none:?}"
+    );
+    let sum = |colour: [i32; 3]| colour.iter().sum::<i32>();
+    assert!(
+        sum(varnished) > sum(plain) + 6,
+        "varnish mirrors the sky on dark paint: {varnished:?} {plain:?}"
+    );
+
+    // a surface wholly sunk shifts its picture sideways when it is looked at from the side
+    let resources = &mut stage.renderer.resources;
+    let halves = resources.texture("halves", Role::Diffuse);
+    let texels = (0..64 * 64)
+        .flat_map(|index| {
+            if index % 64 < 32 {
+                [230, 30, 30, 255]
+            } else {
+                [30, 30, 230, 255]
+            }
+        })
+        .collect();
+    resources.supply_texture(halves, PreparedTexture::of_rgba(64, 64, texels).expect("it fits"));
+    let edge = |stage: &mut Stage, height: [u8; 4], scale: f32| {
+        let resources = &mut stage.renderer.resources;
+        let map = resources.texture(&format!("height {height:?}"), Role::Detail);
+        resources.supply_texture(map, PreparedTexture::plain(height));
+        let normal = resources.texture("flat", Role::Normal);
+        resources.supply_texture(normal, PreparedTexture::plain(FLAT));
+        let material = resources.material(
+            MaterialDesc {
+                features: Features::PBR | Features::NORMAL | Features::PARALLAX,
+                relief: Vec4::new(1.0, 1.0, scale, 0.0),
+                ..MaterialDesc::default()
+            }
+            .with(Role::Diffuse, halves)
+            .with(Role::Normal, normal)
+            .with(Role::Detail, map),
+        );
+        let model = stage.model(&format!("board {height:?}"), plate(Vec2::splat(3.0)), material);
+        let instances = [thing(1, model, at(0.0, 0.0, 5.0))];
+        let camera = Camera::looking_at(DVec3::new(4.0, 0.0, 0.0), DVec3::new(0.0, 0.0, 5.0));
+        let picture = stage.shoot(&Frame {
+            camera,
+            sky: noon(),
+            instances: &instances,
+            ..Frame::default()
+        });
+        (0..32).map(|x| is_red(picture.pixel(x, 16))).collect::<Vec<bool>>()
+    };
+    let (high, low) = (
+        edge(&mut stage, [255, 255, 255, 255], 0.35),
+        edge(&mut stage, [0, 0, 0, 255], 0.35),
+    );
+    let moved = high.iter().zip(&low).filter(|(a, b)| a != b).count();
+    assert!(moved >= 4, "{high:?} {low:?}");
+}
+
+#[test]
+fn a_screen_keeps_its_colours_in_any_light_exposure_and_white() {
+    let colours = [
+        [200_u8, 60, 40, 255],
+        [40, 170, 60, 255],
+        [20, 20, 24, 255],
+        [250, 250, 250, 255],
+    ];
+    for white in [WhiteBalance::NEUTRAL, WhiteBalance::WARM] {
+        let mut settings = Settings {
+            auto_exposure: true,
+            bloom: true,
+            ..plain_settings()
+        };
+        settings.picture.white = white;
+        let Some(mut stage) = Stage::new((64, 64), settings) else {
+            return;
+        };
+        for colour in colours {
+            let canvas = stage.renderer.resources.canvas(16, 16);
+            assert!(stage.renderer.resources.paint(canvas, &colour.repeat(256)));
+            let black = stage.colour([5, 5, 5, 255]);
+            let screen = stage.model("screen", plate(Vec2::splat(6.0)), black);
+            let states = [SubmodelState {
+                screen: Some(canvas),
+                ..SubmodelState::default()
+            }];
+            let instances = [Instance {
+                states: states.into(),
+                ..thing(1, screen, at(0.0, 0.0, 5.0))
+            }];
+            for sky in [noon(), night()] {
+                let frame = Frame {
+                    camera: north(),
+                    sky,
+                    elapsed: 0.5,
+                    instances: &instances,
+                    ..Frame::default()
+                };
+                stage.shoot(&frame);
+                for _ in 0..30 {
+                    stage.draw(&frame);
+                }
+                let seen = stage.read().middle();
+                for channel in 0..3 {
+                    let wanted = i32::from(colour[channel]);
+                    assert!(
+                        (seen[channel] - wanted).abs() <= 6,
+                        "{white:?}: {seen:?} for {colour:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn letters_on_a_screen_far_away_keep_their_edges() {
+    let Some(mut stage) = Stage::new((96, 96), plain_settings()) else {
+        return;
+    };
+    // stripes two texels wide, where a pixel takes a bit more than one of them
+    let canvas = stage.renderer.resources.canvas(128, 128);
+    let texels: Vec<u8> = (0..128 * 128)
+        .flat_map(|index| {
+            let light = if index % 128 / 2 % 2 == 0 { 230 } else { 20 };
+            [light, light, light, 255]
+        })
+        .collect();
+    assert!(stage.renderer.resources.paint(canvas, &texels));
+    let black = stage.colour([5, 5, 5, 255]);
+    let half = 5.0 * 22.5_f32.to_radians().tan();
+    let screen = stage.model("screen", plate(Vec2::splat(half)), black);
+    let states = [SubmodelState {
+        screen: Some(canvas),
+        ..SubmodelState::default()
+    }];
+    let instances = [Instance {
+        states: states.into(),
+        ..thing(1, screen, at(0.0, 0.0, 5.0))
+    }];
+    let picture = stage.shoot(&Frame {
+        camera: north(),
+        sky: noon(),
+        instances: &instances,
+        ..Frame::default()
+    });
+    let contrast: i32 = (8..88)
+        .map(|x| (picture.brightness(x, 48) - picture.brightness(x - 1, 48)).abs())
+        .sum::<i32>()
+        / 80;
+    println!("{contrast} from a pixel to the next");
+    assert!(contrast > 150, "{contrast}");
+}
+
+#[test]
+fn a_picture_off_its_middle_is_a_part_of_a_wider_one() {
+    let Some(mut stage) = Stage::new((160, 160), plain_settings()) else {
+        return;
+    };
+    let ground = stage.colour([120, 130, 110, 255]);
+    let ground = stage.model("ground", floor(200.0), ground);
+    let red = stage.plate(Vec2::new(0.7, 2.0), [220, 40, 40, 255]);
+    let instances = [
+        thing(1, ground, at(0.0, -2.0, 0.0)),
+        thing(2, red, at(2.0, 0.0, 12.0)),
+        thing(3, red, at(-3.0, 0.0, 9.0)),
+    ];
+    let mut shoot = |camera: Camera| {
+        stage.shoot(&Frame {
+            camera,
+            sky: noon(),
+            instances: &instances,
+            ..Frame::default()
+        })
+    };
+    let wide = shoot(Camera {
+        fov: 2.0 * 0.5_f32.atan(),
+        ..north()
+    });
+    // the left upper quarter of it, twice as large
+    let part = shoot(north().of_slopes(-0.5, 0.0, 0.0, 0.5));
+    let mut off = 0;
+    for y in 2..78 {
+        for x in 2..78 {
+            let (a, b) = (wide.pixel(x, y), part.pixel(2 * x + 1, 2 * y + 1));
+            if (0..3).any(|channel| (a[channel] - b[channel]).abs() > 12) {
+                off += 1;
+            }
+        }
+    }
+    assert!(off < 200, "{off} pixels differ");
+}

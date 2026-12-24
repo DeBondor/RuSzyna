@@ -79,6 +79,7 @@ const LIT_EFFECTS: &[&str] = &[
     wgsl!("picture/surface"),
     wgsl!("ground/surface"),
     wgsl!("lamps/surface"),
+    wgsl!("contact/surface"),
 ];
 const LIT_WITHOUT: &[&str] = &[wgsl!("nothing/lit")];
 
@@ -148,9 +149,26 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
+    /// Looks at all programs, some at a time: with every switch there are many, and each takes a while.
+    fn each_program(look: impl Fn(&Program) + Sync) {
+        let programs: Vec<&Program> = ALL.iter().copied().flatten().collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    while let Some(program) =
+                        programs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                    {
+                        look(program);
+                    }
+                });
+            }
+        });
+    }
+
     #[test]
     fn all_shaders_are_valid() {
-        for program in ALL.iter().copied().flatten() {
+        each_program(|program| {
             for effects in [true, false] {
                 let module = parsed(program, effects);
                 let mut validator = naga::valid::Validator::new(
@@ -167,7 +185,7 @@ mod tests {
                         .unwrap_or_default()
                 );
             }
-        }
+        });
     }
 
     /// There is no Apple computer to try, so each program is at least written in the language of Metal, in the way `wgpu` does it: with all
@@ -175,7 +193,7 @@ mod tests {
     #[test]
     fn all_shaders_can_be_written_for_metal() {
         use naga::back::msl;
-        for program in ALL.iter().copied().flatten() {
+        each_program(|program| {
             for (effects, on) in [(true, false), (true, true), (false, false)] {
                 let module = parsed(program, effects);
                 let info = naga::valid::Validator::new(
@@ -245,7 +263,7 @@ mod tests {
                     }
                 }
             }
-        }
+        });
     }
 
     /// The heads of all functions: names, kinds of the arguments and of the result.

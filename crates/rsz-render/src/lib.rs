@@ -49,10 +49,12 @@ extern crate self as rsz_render;
 
 pub mod avatar;
 mod batches;
+mod bending;
 mod buffers;
 pub mod camera;
 pub mod capture;
 mod collect;
+pub mod contact;
 mod effects;
 mod font;
 pub mod frame;

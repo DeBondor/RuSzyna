@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! How much work the renderer may give to the graphics card.
 
+use crate::contact::ContactSettings;
 use crate::ground::GroundSettings;
 use crate::lamps::LampEffectSettings;
 use crate::nature::NatureSettings;
@@ -101,6 +102,8 @@ pub struct Settings {
     pub lamp_effects: LampEffectSettings,
     /// The glass of a cab.
     pub windscreen: WindscreenSettings,
+    /// Small shadows where things touch.
+    pub contact: ContactSettings,
 }
 
 impl Default for Settings {
@@ -146,6 +149,7 @@ impl Settings {
             ground: GroundSettings::of(quality),
             lamp_effects: LampEffectSettings::of(quality),
             windscreen: WindscreenSettings::of(quality),
+            contact: ContactSettings::of(quality),
         };
         match quality {
             Quality::Low => Self {
@@ -231,6 +235,7 @@ impl Settings {
         self.ground = self.ground.checked();
         self.lamp_effects = self.lamp_effects.checked();
         self.windscreen = self.windscreen.checked();
+        self.contact = self.contact.checked();
         self
     }
 }

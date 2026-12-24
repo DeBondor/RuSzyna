@@ -211,7 +211,7 @@ impl Gpu {
         options: &GpuOptions,
     ) -> Result<wgpu::DeviceDescriptor<'static>, GpuError> {
         let offered = adapter.limits();
-        if offered.max_storage_buffers_in_vertex_stage < 5 || offered.max_storage_buffers_per_shader_stage < 5
+        if offered.max_storage_buffers_in_vertex_stage < 6 || offered.max_storage_buffers_per_shader_stage < 6
         {
             return Err(GpuError::TooWeak("storage buffers in shaders"));
         }

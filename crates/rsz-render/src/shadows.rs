@@ -2,7 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/shadowcascades.cpp in what it does, written anew
 //! The maps of the shadows: where each looks and what may cast a shadow into it.
 
-use glam::{DVec3, Mat4, Vec3, Vec4};
+use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};
 
 use crate::camera::{Camera, Frustum};
 use crate::settings::Settings;
@@ -84,7 +84,10 @@ pub(crate) fn cascades(camera: &Camera, aspect: f32, sun: Vec3, settings: &Setti
         return Vec::new();
     }
     let height = (camera.fov * 0.5).tan();
-    let corner = (height * height * (1.0 + aspect * aspect)).sqrt().atan();
+    // the corner farthest from the way the camera looks
+    let corner = (Vec2::new(height * aspect, height) + camera.shift.abs())
+        .length()
+        .atan();
     let ahead = (camera.rotation * DVec3::NEG_Z).as_vec3();
     // the axes of the map don't depend on the camera, or the shadows would crawl when it turns
     let side = if sun.y > 0.999 { Vec3::X } else { Vec3::Y };

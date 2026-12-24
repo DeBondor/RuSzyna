@@ -47,6 +47,8 @@ switches! {
     CAB_LIGHT = 11,
     /// G: `glass`.
     GLASS = 12,
+    /// `contact_of_sun` and `contact_of_lamp`.
+    CONTACT = 13,
 }
 
 impl Switches {

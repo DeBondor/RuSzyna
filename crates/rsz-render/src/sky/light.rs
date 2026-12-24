@@ -21,6 +21,11 @@ const SUN_SCALE: f32 = 1.45;
 /// orders of magnitude from the day to the night, and the eye gets used to most of that.
 const ADAPTATION_START: f32 = 0.015;
 const ADAPTATION: f32 = 0.25;
+/// How far the eye used to the dark evens out the sky itself, 0 to 1, and by which power of ten the light has to be below
+/// [`ADAPTATION_START`] for that. The original brightens the whole sky of a night and leaves its contrast: the last glow of a June night,
+/// a hundred times brighter than the sky over it and yet hardly seen, then shone like a sunset.
+const EVENING_OUT: f32 = 0.55;
+const EVENED_AT: f32 = 3.5;
 /// Light of the full moon against the sun.
 const MOON_TO_SUN: f32 = 2.5e-6;
 const MOON_SKY: Vec3 = Vec3::new(0.50 / 0.6869, 0.74 / 0.6869, 1.0 / 0.6869);
@@ -79,6 +84,8 @@ pub struct SkyLight {
     pub horizon: [Vec3; HORIZON_SAMPLES],
     /// How bright the scene is: about 1.25 at noon, 0.1 in the night. Lamps which shine only in the dark go by it.
     pub luminance: f32,
+    /// The power the contrast of the sky is raised to less 1, and 1 over its average: see [`SkyLight::softened`].
+    softness: (f32, f32),
 }
 
 fn smoothstep(from: f32, to: f32, value: f32) -> f32 {
@@ -184,23 +191,42 @@ impl SkyLight {
             },
             horizon: [Vec3::ZERO; HORIZON_SAMPLES],
             luminance: luminance_now,
+            softness: {
+                let dark = (ADAPTATION_START / total).log10() / EVENED_AT;
+                let average = luminance(clear.average * white).max(1e-30);
+                (-EVENING_OUT * smoothstep(0.0, 1.0, dark), 1.0 / average)
+            },
         };
         light.colour_horizon(clear, bodies, covered, share);
         light
+    }
+
+    /// What a light of the clear sky is multiplied by to be drawn: [`SkyLight::sky_scale`], and in the dark less for what is brighter than
+    /// the average of the sky and more for what is darker.
+    pub fn softened(&self, light: Vec3) -> Vec3 {
+        let (power, share) = self.softness;
+        if power == 0.0 {
+            return self.sky_scale;
+        }
+        // the scale has the white balance in it, and `share` is that of the balanced light
+        let white = self.sky_scale / luminance(self.sky_scale).max(1e-30);
+        let contrast = (luminance(light.max(Vec3::ZERO) * white) * share).clamp(1e-3, 1e6);
+        self.sky_scale * contrast.powf(power)
     }
 
     fn colour_horizon(&mut self, clear: &ClearSky, bodies: &Bodies, covered: f32, share: f32) {
         let flat = Vec3::new(clear.sun.x, 0.0, clear.sun.z).normalize_or(Vec3::X);
         let side = Vec3::new(-flat.z, 0.0, flat.x);
         let overcast = Vec3::splat(self.sky_brightness * 0.75 * share);
-        for (index, colour) in self.horizon.iter_mut().enumerate() {
+        self.horizon = std::array::from_fn(|index| {
             let angle = index as f32 / (HORIZON_SAMPLES - 1) as f32 * PI;
             // a little above the horizon, where the far fog meets the sky
             let direction = (flat * angle.cos() + side * angle.sin() + Vec3::Y * 0.035).normalize();
-            let light = (clear.radiance(direction) * self.sky_scale).min(Vec3::splat(64.0))
+            let light = clear.radiance(direction);
+            let light = (light * self.softened(light)).min(Vec3::splat(64.0))
                 + night_sky(direction, bodies.moon.direction, self.night, self.moonlit_sky);
-            *colour = desaturate(light, 0.5 * covered).lerp(overcast, 0.75 * covered);
-        }
+            desaturate(light, 0.5 * covered).lerp(overcast, 0.75 * covered)
+        });
     }
 }
 
@@ -322,6 +348,24 @@ mod tests {
         );
         assert!(!new.moonlit);
         assert_eq!(new.key_colour, Vec3::ZERO);
+    }
+
+    #[test]
+    fn the_last_glow_fades_with_the_sky_around_it() {
+        // the sun 13 degrees under the horizon: the glow is there, but no longer lights the scene
+        let glow = |hours: f64| {
+            let light = light(june(hours), 0.0);
+            let horizon = light.horizon.map(luminance);
+            (horizon[0], horizon[HORIZON_SAMPLES - 1])
+        };
+        let (towards, away) = glow(21.5);
+        assert!(towards > 1.2 * away, "it is still seen: {towards} {away}");
+        assert!(towards < 0.1, "{towards}");
+        let (dusk, _) = glow(20.0);
+        assert!(dusk > 2.0 * towards, "{dusk} {towards}");
+        // the day is as it was
+        let noon = light(june(10.7), 0.0);
+        assert_eq!(noon.softened(Vec3::ONE), noon.sky_scale);
     }
 
     #[test]

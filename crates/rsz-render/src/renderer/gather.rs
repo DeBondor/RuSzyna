@@ -53,7 +53,7 @@ pub(super) fn maps(
     let settings = look.settings;
     let mut maps = Maps::default();
     if light.key_colour.max_element() * sun_share > 0.004 {
-        let aspect = look.drawn.0 as f32 / look.drawn.1 as f32;
+        let aspect = look.camera.aspect_in(look.drawn);
         maps.all = shadows::cascades(&look.camera, aspect, light.key_direction, settings);
     }
     maps.of_sun = maps.all.len();

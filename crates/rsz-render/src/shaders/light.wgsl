@@ -226,6 +226,10 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
     let entry = clusters[cluster_of(pixel, distance)];
     let first = entry >> 8u;
     let count = entry & 255u;
+    var contacts = 0;
+    if (WITH_CONTACT) {
+        contacts = i32(frame.contact_more.x);
+    }
     for (var index = 0u; index < count; index++) {
         let lamp = lamps[clusters[first + index]];
         let way = lamp.place_range.xyz - s.place;
@@ -266,6 +270,14 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
         }
         if (WITH_LAMP_SHADOWS && lamp.cone.z > -1.5) {
             strength *= lamp_shade(clusters[first + index], s.place, s.flat_normal);
+        }
+        if (WITH_CONTACT && contacts > 0 && lamp.cone.z > -1.5 && nl > 0.0) {
+            // only what is seen of the light is worth a ray
+            let light_here = max(lamp.colour_radius.r, max(lamp.colour_radius.g, lamp.colour_radius.b)) * strength * diffuse;
+            if (light_here >= 0.005) {
+                contacts -= 1;
+                strength *= contact_of_lamp(s.place, s.flat_normal, light, far, pixel);
+            }
         }
         let colour = lamp.colour_radius.rgb * strength;
         lit.diffuse += colour * diffuse;
@@ -377,6 +389,9 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
     var passes = 1.0;
     if (!s.shadowless && frame.key_direction.w > 0.0 && (nl > 0.0 || s.leaves > 0.0)) {
         passes = sun_passes(s.place, s.flat_normal);
+        if (WITH_CONTACT && passes > 0.0) {
+            passes *= contact_of_sun(s.place, s.flat_normal, pixel);
+        }
     }
 
     var around = vec3f(0.0);

@@ -205,6 +205,12 @@ fn white_matrix(light: WhiteBalance) -> DMat3 {
     TO_CONES.inverse() * DMat3::from_diagonal(gains) * TO_CONES
 }
 
+/// The rows of what takes the white balance back, for what has to be seen in its own colours: the screens of cabs.
+pub(super) fn colours_back(light: WhiteBalance) -> [glam::Vec4; 3] {
+    let matrix = white_matrix(light).inverse().transpose();
+    [matrix.x_axis, matrix.y_axis, matrix.z_axis].map(|row| row.as_vec3().extend(0.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

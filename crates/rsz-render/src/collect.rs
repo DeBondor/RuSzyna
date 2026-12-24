@@ -14,6 +14,7 @@ use crate::camera::{Camera, Frustum};
 use crate::frame::{Instance, SubmodelState, Surrounding};
 use crate::ids::MaterialId;
 use crate::lights::{self, Darkness, GlowData, LampData};
+use crate::material::Features;
 use crate::mesh::{Part, PartSurface, scale_of};
 use crate::picture::Occluders;
 use crate::resources::{MaterialLook, Resources};
@@ -122,6 +123,8 @@ pub(crate) struct Collector {
     casting: Vec<Vec<Draw>>,
     // for one thing at a time
     shown: Vec<bool>,
+    /// Where the bones of its skeletons are, when they were asked for, with a ball around what follows them.
+    bent: Vec<Option<(u32, Vec3, f32)>>,
     states: Vec<u32>,
     turned: Vec<(u32, Mat4)>,
     /// Indices of a person.
@@ -226,10 +229,28 @@ impl Collector {
         } else {
             1.0
         };
-        let (centre, radius) = (
+        let (mut centre, mut radius) = (
             now.transform_point3(slot.model.centre),
             slot.model.radius * scale * margin,
         );
+        if instance.pose.is_some() && slot.model.bends() {
+            // bones take a mesh farther than any margin
+            let model = &slot.model;
+            let place = |submodel: u32| {
+                let rest = model
+                    .joints
+                    .get(submodel as usize)
+                    .map_or(Mat4::IDENTITY, |joint| joint.rest);
+                pose_of(instance, submodel, rest)
+            };
+            let matrices = model
+                .bending
+                .skeletons
+                .iter()
+                .flat_map(|bones| bones.matrices(&now, place));
+            let around = crate::bending::ball(matrices.chain([now]), model.centre, model.radius);
+            (centre, radius) = around.unwrap_or((centre, radius));
+        }
         let distance = centre.length();
         if radius < eye.smallest * (distance - radius) {
             return;
@@ -254,6 +275,7 @@ impl Collector {
         }
         resources.see_model(instance.model, (distance - radius).max(0.0));
         self.counts.seen += u32::from(seen);
+        self.bent.clear();
         self.look_at_states(resources, instance);
         self.turn_billboards(eye, resources, &placed);
         let last = self.last_place(eye, resources, &placed);
@@ -413,7 +435,13 @@ impl Collector {
         {
             now = *correction * now;
         }
-        let (centre, radius) = (now.transform_point3(part.centre), part.radius * scale_of(&now));
+        let bones = part
+            .skeleton
+            .and_then(|skeleton| self.bend(resources, placed, last, skeleton, part));
+        let (centre, radius) = match bones {
+            Some((_, centre, radius)) => (centre, radius),
+            None => (now.transform_point3(part.centre), part.radius * scale_of(&now)),
+        };
         let seen = seen && eye.sees(centre, radius);
         if !seen && casts == 0 {
             return;
@@ -499,7 +527,9 @@ impl Collector {
         } else {
             0
         };
-        if look.moves {
+        if let Some((_, _, _)) = bones {
+            flags |= resources.weights.first(instance.model.0).unwrap_or(0) << 2;
+        } else if look.moves {
             flags |= chance_of(&instance.transform) << 2;
         }
         if screen.is_some() {
@@ -507,14 +537,25 @@ impl Collector {
         }
         let emission = emission.unwrap_or(if screen.is_some() { 1.0 } else { own_light });
         let record = self.records.len() as u32;
+        // the bones take the corners to the surroundings of the camera, now and then
+        let (now, before) = if bones.is_some() {
+            (Mat4::IDENTITY, Mat4::IDENTITY)
+        } else {
+            (now, before)
+        };
+        let specular = if desc.features.has(Features::PBR) {
+            1.0
+        } else {
+            part.specular
+        };
         self.records.push(Record {
             now: rows(&now),
             last: rows(&before),
-            colour: colour.extend(desc.specular.unwrap_or(part.specular)).to_array(),
+            colour: colour.extend(desc.specular.unwrap_or(specular)).to_array(),
             fade: if blended && !opaque { fade * opacity } else { fade },
             emission,
             flags,
-            bones: 0,
+            bones: bones.map_or(0, |(first, _, _)| first),
         });
         let model = instance.model.0;
         self.list(
@@ -530,6 +571,65 @@ impl Collector {
             casts,
             (centre, radius),
         );
+    }
+
+    /// Puts the bones a part follows into the list, once for each skeleton of a thing. Gives where they are, and a ball around the part.
+    fn bend(
+        &mut self,
+        resources: &Resources,
+        placed: &Placed<'_>,
+        last: &Last,
+        skeleton: u32,
+        part: &Part,
+    ) -> Option<(u32, Vec3, f32)> {
+        let model = &resources.models[placed.instance.model.index()].model;
+        // without the weights of its corners it doesn't bend
+        resources.weights.first(placed.instance.model.0)?;
+        let number = skeleton as usize;
+        let bones = model.bending.skeletons.get(number)?;
+        if self.bent.len() <= number {
+            self.bent.resize(number + 1, None);
+        }
+        let rest_of = |submodel: u32| {
+            let joint = model.joints.get(submodel as usize);
+            joint.map_or(Mat4::IDENTITY, |joint| joint.rest)
+        };
+        let place = |submodel: u32| pose_of(placed.instance, submodel, rest_of(submodel));
+        if let Some((first, ..)) = self.bent[number] {
+            let (centre, radius) =
+                crate::bending::ball(bones.matrices(&placed.now, place), part.centre, part.radius)?;
+            return Some((first, centre, radius));
+        }
+        let head = self.bones.len();
+        self.bones.push([0.0; 4]);
+        let first = self.bones.len() as u32;
+        for matrix in bones.matrices(&placed.now, place) {
+            self.bones.extend(rows(&matrix));
+        }
+        self.bones[head][0] = ((self.bones.len() - head - 1) / 3) as f32;
+        match last {
+            Last::Same(moved) => {
+                for matrix in bones.matrices(&shifted(&placed.now, *moved), place) {
+                    self.bones.extend(rows(&matrix));
+                }
+            }
+            Last::Moved(transform, pose) => {
+                let place = |submodel: u32| {
+                    let posed = pose
+                        .as_ref()
+                        .and_then(|pose| pose.get(submodel as usize))
+                        .copied();
+                    posed.filter(Mat4::is_finite).unwrap_or_else(|| rest_of(submodel))
+                };
+                for matrix in bones.matrices(transform, place) {
+                    self.bones.extend(rows(&matrix));
+                }
+            }
+        }
+        let (centre, radius) =
+            crate::bending::ball(bones.matrices(&placed.now, place), part.centre, part.radius)?;
+        self.bent[number] = Some((first, centre, radius));
+        self.bent[number]
     }
 
     #[allow(

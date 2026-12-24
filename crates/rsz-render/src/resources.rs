@@ -8,6 +8,7 @@ use std::sync::Arc;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
+use crate::bending::WeightStore;
 use crate::gpu::Gpu;
 use crate::ids::{MaterialId, ModelId, TextureId};
 use crate::material::{Features, MaterialDesc, Role, TEXTURES};
@@ -152,6 +153,10 @@ pub struct Resources {
     pub(crate) plain: MaterialId,
     /// The materials of the screens, by their texture.
     screens: HashMap<TextureId, MaterialId>,
+    /// How much of each bone the corners of the models follow which bend.
+    pub(crate) weights: WeightStore,
+    yellow: wgpu::TextureView,
+    red: wgpu::TextureView,
     frame: u64,
 }
 
@@ -236,6 +241,10 @@ impl Resources {
             grey: solid("grey", [192, 192, 192, 255], wgpu::TextureFormat::Rgba8UnormSrgb),
             plain: MaterialId(0),
             screens: HashMap::new(),
+            weights: WeightStore::new(gpu),
+            // of a physical material without these textures: no hollows, rough, no metal; varnish all over, as smooth as can be
+            yellow: solid("yellow", [255, 255, 0, 255], linear),
+            red: solid("red", [255, 0, 0, 255], linear),
             frame: 1,
         };
         resources.set_anisotropy(1);
@@ -336,6 +345,8 @@ impl Resources {
         slot.known = true;
         slot.bytes = model.bytes();
         slot.model = model;
+        let weights = std::mem::take(&mut slot.model.bending.weights);
+        self.weights.put(id.0, weights);
         let most = self.gpu.device.limits().max_buffer_size;
         let buffer = |label: &str, bytes: u64, usage| {
             self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -349,6 +360,7 @@ impl Resources {
         let indices = size_of_val(slot.model.indices.as_slice()) as u64;
         if vertices.max(indices) > most {
             tracing::warn!(name = %slot.name, vertices, indices, "the model is too large for the card");
+            self.weights.put(id.0, Vec::new());
             slot.model = PreparedModel::default();
             slot.bytes = 0;
             slot.state = ModelState::Failed;
@@ -370,6 +382,7 @@ impl Resources {
             slot.bytes = 0;
             slot.model = PreparedModel::default();
             slot.state = ModelState::Failed;
+            self.weights.put(id.0, Vec::new());
         }
         self.arriving.retain(|other| *other != id);
     }
@@ -495,6 +508,10 @@ impl Resources {
             (Features::GLOSS, Role::Gloss),
             (Features::REFLECTION, Role::Extra),
         ] {
+            if features.has(Features::PBR) && feature == Features::DETAIL && features.has(Features::PARALLAX)
+            {
+                continue;
+            }
             if features.has(feature) && textures[role as usize].is_none_or(|texture| texture.failed()) {
                 features.0 &= !(feature.0
                     | if feature == Features::NORMAL {
@@ -518,9 +535,12 @@ impl Resources {
             .queue
             .write_buffer(&self.pages[page as usize], offset, bytemuck::bytes_of(&data));
 
+        let physical = features.has(Features::PBR);
         let view = |role: Role| {
             let texture = textures[role as usize];
             let waiting = match role {
+                Role::Gloss if physical => &self.yellow,
+                Role::Mask if physical => &self.red,
                 Role::Diffuse if features.has(Features::COLOURED) => &self.white,
                 Role::Diffuse => &self.grey,
                 Role::Normal | Role::Detail => &self.flat,
@@ -652,6 +672,7 @@ impl Resources {
                     slot.bytes = 0;
                     slot.asked = false;
                     slot.state = ModelState::Absent;
+                    self.weights.put(id.0, Vec::new());
                     self.arriving.retain(|other| *other != id);
                 }
             }

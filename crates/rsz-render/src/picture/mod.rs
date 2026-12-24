@@ -199,6 +199,11 @@ impl Picture {
     pub fn occluders(&self) -> &Occluders {
         &self.occluders
     }
+
+    /// The rows of what takes the white balance of the picture back.
+    pub fn colours_back(&self) -> [glam::Vec4; 3] {
+        lens::colours_back(self.settings.white)
+    }
 }
 
 impl Effect for Picture {

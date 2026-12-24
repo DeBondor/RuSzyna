@@ -290,3 +290,48 @@ fn a_tunnel_takes_the_light() {
         .middle();
     assert!(tunnel[0] * 3 < open[0], "{tunnel:?} {open:?}");
 }
+
+#[test]
+fn a_june_night_is_dark_and_not_orange() {
+    // half past eleven in the evening of a summer day in Poland, the sun 13 degrees under the horizon, and the dusk before it
+    let Some(mut stage) = Stage::new(
+        (160, 90),
+        Settings {
+            auto_exposure: true,
+            ..plain_settings()
+        },
+    ) else {
+        return;
+    };
+    let ground = stage.colour([110, 120, 90, 255]);
+    let ground = stage.model("ground", floor(4000.0), ground);
+    let instances = [thing(1, ground, at(0.0, -2.0, 0.0))];
+    let mut before = f32::MAX;
+    for hours in [18.5, 19.5, 20.5, 21.5, 22.7] {
+        let mut sky = noon();
+        sky.moment.hours = hours;
+        let elevation = sky.bodies().sun.elevation;
+        let picture = stage.shoot(&Frame {
+            camera: Camera {
+                fov: 1.0,
+                ..Camera::looking_at(DVec3::ZERO, DVec3::new(0.5, 0.15, 1.0))
+            },
+            sky,
+            instances: &instances,
+            ..Frame::default()
+        });
+        picture.save(&format!("dusk {hours}"));
+        let (low, high) = (picture.average(0..160, 46..52), picture.average(0..160, 0..10));
+        let middle = picture.pixel(80, 48);
+        println!("{hours} h, sun at {elevation:.1}: horizon {low:.0} {middle:?}, above {high:.0}");
+        assert!(low <= before + 1.0, "it gets darker: {low} after {before}");
+        before = low;
+        if elevation < -12.0 {
+            assert!(
+                low < 200.0 && high < 80.0,
+                "{hours}: {low} at the horizon, {high} above"
+            );
+            assert!(low > high * 1.5, "the last glow is still seen");
+        }
+    }
+}

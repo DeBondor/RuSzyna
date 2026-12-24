@@ -24,6 +24,34 @@ struct Moved {
     position: vec3f,
     last: vec3f,
     normal: vec3f,
+    // the way the texture runs
+    tangent: vec3f,
+}
+
+// a corner which follows bones, where it is around the camera already: `instance.now` changes nothing then. Before the matrices is a
+// vector with their number; those of the last picture follow those of this one
+fn bent(corner: Corner, instance: Instance) -> Moved {
+    let first = ((instance.flags >> 2u) + corner.number) * 3u;
+    let pair = vec2u(bone_weights[first], bone_weights[first + 1u]);
+    let joints = vec4u(pair.x & 0xffffu, pair.x >> 16u, pair.y & 0xffffu, pair.y >> 16u);
+    let shares = unpack4x8unorm(bone_weights[first + 2u]);
+    let start = instance.bones;
+    let past = start + u32(bones[start - 1u].x) * 3u;
+    var now = array<vec4f, 3>(vec4f(0.0), vec4f(0.0), vec4f(0.0));
+    var last = now;
+    for (var index = 0u; index < 4u; index++) {
+        let share = shares[index];
+        if (share <= 0.0) {
+            continue;
+        }
+        let bone = joints[index] * 3u;
+        for (var row = 0u; row < 3u; row++) {
+            now[row] += bones[start + bone + row] * share;
+            last[row] += bones[past + bone + row] * share;
+        }
+    }
+    return Moved(move_point(now, corner.position), move_point(last, corner.position), turn_normal(now, corner.normal.xyz),
+                 turn(now, corner.tangent.xyz));
 }
 
 fn high_bytes(texel: vec2i) -> vec4i {
@@ -88,7 +116,7 @@ fn moment(m: Movement, clip: i32, length: i32, phase: f32, time: f32) -> Moment 
 
 // where a corner is now and was in the last picture. The corner keeps its number in the length of `normal.w`
 fn moved(corner: Corner, instance: Instance) -> Moved {
-    var out = Moved(corner.position, corner.position, corner.normal.xyz);
+    var out = Moved(corner.position, corner.position, corner.normal.xyz, corner.tangent.xyz);
     if ((material.features & VERTEX_ANIMATION) == 0u) {
         return out;
     }

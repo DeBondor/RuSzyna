@@ -321,6 +321,7 @@ impl Renderer {
         let drawn = (scaled(shown.0), scaled(shown.1));
         self.size_canvases(drawn, shown);
         let uploaded = self.resources.begin(&settings);
+        self.resources.weights.send(&gpu);
         self.scenery.settle(&self.resources);
 
         // the view
@@ -333,7 +334,7 @@ impl Renderer {
             jitter(self.number, steps)
         };
         let (width, height) = (drawn.0 as f32, drawn.1 as f32);
-        let aspect = width / height;
+        let aspect = camera.aspect_in(drawn);
         // the jitter is in pixels with y down
         let view = View::new(&camera, aspect, offset * Vec2::new(2.0 / width, -2.0 / height));
         let moved = past.map_or(Vec3::ZERO, |past| (camera.position - past.position).as_vec3());
@@ -411,8 +412,12 @@ impl Renderer {
             &settings,
         );
         let half = (camera.fov * 0.5).tan();
-        self.clusters
-            .fill(&self.collector.lamps, &view.view, [half * aspect, half]);
+        self.clusters.fill(
+            &self.collector.lamps,
+            &view.view,
+            [half * aspect, half],
+            view.ahead,
+        );
 
         let mut data = self.numbers(&look, &light, &clear, &bodies, &maps);
         data.shade.x = sun_share;
@@ -553,6 +558,14 @@ impl Renderer {
             slice_scale,
             slice_offset,
         );
+        // frames which are blended look at other places of the ways each time
+        let phase = if self.effects.upscaling.jitter_length(look.drawn, look.shown) > 0 {
+            (look.number % 64) as f32 * 0.618_034 % 1.0
+        } else {
+            0.0
+        };
+        data.contact = crate::contact::numbers(look.gpu, &settings.contact, phase);
+        data.screen_white = self.effects.picture.colours_back();
         data.misc.x = look.camera.near;
         data.misc.w = MAP_LEVELS as f32;
         for (on, flag) in [
@@ -621,6 +634,10 @@ impl Renderer {
                 sampler(11, &self.sky.noise_sampler),
                 view(12, &self.sky.table_view),
                 buffer(13, &self.buffers.order),
+                wgpu::BindGroupEntry {
+                    binding: 14,
+                    resource: self.resources.weights.buffer().as_entire_binding(),
+                },
             ],
         })
     }
