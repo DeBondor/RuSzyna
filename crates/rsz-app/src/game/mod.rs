@@ -6,6 +6,8 @@ mod hands;
 mod show;
 mod windows;
 
+pub use show::scale_for;
+
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;

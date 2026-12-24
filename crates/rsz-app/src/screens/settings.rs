@@ -19,6 +19,18 @@ pub struct State {
     advanced: bool,
 }
 
+impl State {
+    /// At a section by its number, with everything there is in it.
+    #[cfg(test)]
+    pub(super) fn at(section: usize) -> Self {
+        Self {
+            section,
+            advanced: true,
+            ..Self::default()
+        }
+    }
+}
+
 /// The number as it is shown.
 fn shown(setting: &Setting, value: f64, whole: bool, most: f64, polish: bool) -> String {
     let text = if most <= 1.0 && !whole {

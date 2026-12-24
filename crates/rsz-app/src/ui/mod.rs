@@ -404,6 +404,11 @@ impl Ui {
         self.writes.contains(&true)
     }
 
+    /// The panels of this picture.
+    pub fn panels_drawn(&self) -> &[Rect] {
+        &self.panels[0]
+    }
+
     /// Whether a panel is at a place, pixels.
     pub fn is_covered(&self, at: Vec2) -> bool {
         self.panels.iter().flatten().any(|panel| panel.contains(at))

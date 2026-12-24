@@ -10,7 +10,7 @@ use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::font::Weight;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, NavKey, ROW, SMALL, TEXT, Ui, palette};
-use crate::world::running::facts::hands::HandFacts;
+use crate::world::running::facts::hands::{HandFacts, HandThing};
 
 /// The width of the list at a scale of 1.
 const WIDTH: f32 = 520.0;
@@ -21,9 +21,26 @@ pub fn show(ui: &mut Ui, facts: Option<&HandFacts>) -> Option<Ask> {
     let margin = ui.px(18.0);
     let width = ui.px(WIDTH).min(whole.width() - margin * 2.0);
     let (row, gap) = (ui.px(54.0), ui.px(6.0));
-    let count = facts.map_or(1, |facts| facts.things.len()) as f32;
+    let small = ui.px(SMALL);
+    let button_width = ui.px(150.0);
+    let words = width - ui.px(20.0) * 2.0 - ui.px(12.0) * 2.0 - button_width;
+    // why something can't be done may take more than one row
+    let notes: Vec<Vec<String>> = facts.map_or_else(Vec::new, |facts| {
+        let note = |thing: &HandThing| {
+            let text = ui.say(thing.refused.as_ref().unwrap_or(&thing.state)).to_owned();
+            ui.canvas.fonts.wrap(&text, small, Weight::Regular, words)
+        };
+        facts.things.iter().map(note).collect()
+    });
+    let step = small * 1.35;
+    let high = |note: &Vec<String>| row + step * note.len().saturating_sub(1) as f32;
     let around = ui.px(20.0) * 2.0 + ui.px(104.0) + ui.px(ROW + 12.0);
-    let height = (around + (row + gap) * count).min(whole.height() - margin * 2.0);
+    let rows = if notes.is_empty() {
+        row
+    } else {
+        notes.iter().map(|note| high(note) + gap).sum()
+    };
+    let height = (around + rows).min(whole.height() - margin * 2.0);
     let rect = Rect::new(
         whole.max.x - margin - width,
         whole.centre().y - height * 0.5,
@@ -31,7 +48,7 @@ pub fn show(ui: &mut Ui, facts: Option<&HandFacts>) -> Option<Ask> {
         height,
     );
     let mut room = ui.panel(rect);
-    let (size, small) = (ui.px(TEXT), ui.px(SMALL));
+    let size = ui.px(TEXT);
     let ink = colour(palette::INK, 1.0);
     let faint = colour(palette::FAINT, 1.0);
     let title = ui.tr("hands.title");
@@ -72,11 +89,11 @@ pub fn show(ui: &mut Ui, facts: Option<&HandFacts>) -> Option<Ask> {
         return asked;
     };
     ui.scroll(Id::of("hands"), room, |ui, room| {
-        for (number, thing) in facts.things.iter().enumerate() {
-            let mut own = room.cut_top(row);
+        for (number, (thing, note)) in facts.things.iter().zip(&notes).enumerate() {
+            let mut own = room.cut_top(high(note));
             room.cut_top(gap);
             let does = ui.say(&thing.does).to_owned();
-            let button = own.cut_right(ui.px(150.0));
+            let button = own.cut_right(button_width);
             let button = button.middle(button.width(), ui.px(ROW - 2.0));
             own.cut_right(ui.px(12.0));
             if thing.refused.is_none() {
@@ -98,22 +115,21 @@ pub fn show(ui: &mut Ui, facts: Option<&HandFacts>) -> Option<Ask> {
                 );
             }
             let mut upper = own;
-            let lower = upper.cut_bottom(own.height() * 0.46);
+            let mut lower = upper.cut_bottom(step * note.len() as f32 + ui.px(6.0));
             let name = ui.say(&thing.name).to_owned();
             ui.canvas
                 .text_in(upper, size, Weight::Regular, ink, Align::Left, &name);
-            let (text, code) = match &thing.refused {
-                Some(why) => (ui.say(why).to_owned(), palette::CAUTION),
-                None => (ui.say(&thing.state).to_owned(), palette::FAINT),
+            let code = if thing.refused.is_some() {
+                palette::CAUTION
+            } else {
+                palette::FAINT
             };
-            ui.canvas.text_in(
-                lower,
-                small,
-                Weight::Regular,
-                colour(code, 1.0),
-                Align::Left,
-                &text,
-            );
+            for text in note {
+                let place = lower.cut_top(step);
+                let ink = colour(code, 1.0);
+                ui.canvas
+                    .text_in(place, small, Weight::Regular, ink, Align::Left, text);
+            }
         }
     });
     asked
@@ -124,7 +140,6 @@ mod tests {
     use super::*;
     use crate::text::plain;
     use crate::ui::UiInput;
-    use crate::world::running::facts::hands::HandThing;
     use rsz_core::VehicleId;
     use rsz_core::glam::Vec2;
     use rsz_sim::Action;

@@ -162,6 +162,8 @@ pub struct Canvas {
     pub quads: Vec<Quad>,
     /// The letters.
     pub fonts: Fonts,
+    /// The texts of this picture which didn't fit into their places, for tests: a translation may be longer than the original.
+    pub cut: Vec<String>,
     windows: Vec<Rect>,
     size: Vec2,
 }
@@ -171,6 +173,7 @@ impl Default for Canvas {
         Self {
             quads: Vec::new(),
             fonts: Fonts::default(),
+            cut: Vec::new(),
             windows: Vec::new(),
             size: Vec2::new(1280.0, 720.0),
         }
@@ -181,6 +184,7 @@ impl Canvas {
     /// Begins a picture of a size, pixels.
     pub fn begin(&mut self, size: Vec2) {
         self.quads.clear();
+        self.cut.clear();
         self.windows.clear();
         self.fonts.begin();
         self.size = size;
@@ -373,7 +377,11 @@ impl Canvas {
 
     /// A row of text in the middle of the height of a rectangle.
     pub fn text_in(&mut self, rect: Rect, size: f32, weight: Weight, colour: Vec4, align: Align, text: &str) {
-        let text = self.fonts.fit(text, size, weight, rect.width());
+        let whole = text;
+        let text = self.fonts.fit(whole, size, weight, rect.width());
+        if text != whole {
+            self.cut.push(whole.to_owned());
+        }
         // capitals of the font are 0.69 of its size high
         let foot = rect.centre().y + size * 0.345;
         let x = match align {
