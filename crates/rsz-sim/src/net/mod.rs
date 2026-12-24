@@ -21,7 +21,7 @@ mod telling;
 
 pub use client::{ClientBridge, Stage};
 pub use host::{Elsewhere, HostBridge, rights_of, settle, share};
-pub use parcel::{Terms, channels};
+pub use parcel::{Terms, channels, fit_seat};
 
 use rsz_core::{PlayerId, VehicleId};
 use rsz_input::{Command, Phase};

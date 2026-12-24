@@ -527,7 +527,7 @@ impl Simulation {
 }
 
 /// What a key for a cab does for somebody who stands beside a vehicle.
-fn on_foot(command: Command, vehicle: VehicleId, end: End) -> Option<Action> {
+pub(super) fn on_foot(command: Command, vehicle: VehicleId, end: End) -> Option<Action> {
     Some(match command {
         Command::NearestCarCouplingIncrease => Action::Couple { vehicle, end },
         Command::NearestCarCouplingDisconnect => Action::Uncouple { vehicle, end },

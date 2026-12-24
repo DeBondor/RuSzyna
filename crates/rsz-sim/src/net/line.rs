@@ -18,7 +18,7 @@ use rsz_vehicle::world::VehicleWorld;
 use rsz_vehicle::world::network::{ShownPlace, changed};
 use rsz_vehicle_def::fiz::Couplings;
 
-use super::parcel::{Parcel, motion_of, place_of, walk_state, walker_motion};
+use super::parcel::{Parcel, fit_seat, motion_of, place_of, walk_state, walker_motion};
 use crate::people::walker_of;
 use crate::sim::Simulation;
 
@@ -366,7 +366,8 @@ pub(super) fn show_people(simulation: &mut Simulation, line: &dyn Line) {
             (shown.yaw, shown.pitch),
             (shown.posture, shown.action),
         );
-        if let Some(state) = state {
+        if let Some(mut state) = state {
+            fit_seat(simulation.folk().world(), &mut state);
             simulation.folk.show_unchecked(id, &state);
         }
     }

@@ -54,6 +54,8 @@ pub struct ClientBridge {
     simulation: Option<Simulation>,
     /// The world is on its way: the first one, or another after the connection was lost. The simulation at hand stands still.
     waits: bool,
+    /// What came of the wish to begin in a cab.
+    began: Option<bool>,
     /// The host has put the player's person somewhere.
     placed: Option<(Frame, DVec3, f64)>,
     /// News of the weather which came before the world.
@@ -79,6 +81,7 @@ impl ClientBridge {
             terms,
             simulation: None,
             waits: true,
+            began: None,
             placed: None,
             weather: Vec::new(),
             told: Told::default(),
@@ -260,6 +263,11 @@ impl ClientBridge {
             return Err(Refusal::NoPlayer);
         }
         let me = session.player();
+        if let Action::Cab { command, phase, .. } = action
+            && let Some(meant) = simulation.meant_on_foot(me, *command, *phase)
+        {
+            return self.act_with(simulation, session, &meant);
+        }
         simulation.may(me, action)?;
         simulation.can_reach(me, action)?;
         let done = match action {
@@ -374,6 +382,18 @@ impl ClientBridge {
     /// The player's person had an accident. The host puts them back to where they came in: [`ClientBridge::take_placed`] tells when.
     pub fn hurt(&mut self, session: &mut ClientSession) {
         session.tell(ASKING, write(&ToHost::Hurt));
+    }
+
+    /// Asks to begin at the desk of a vehicle, by its name, right after coming in. [`ClientBridge::began`] tells what came of it: then the
+    /// person sits there, and still has to take the cab.
+    pub fn begin_in(&mut self, session: &mut ClientSession, vehicle: &str) {
+        self.began = None;
+        session.tell(ASKING, write(&ToHost::Begin(vehicle.to_owned())));
+    }
+
+    /// Whether the player sits in the cab they wanted to begin in. Nothing: no word came yet.
+    pub fn began(&self) -> Option<bool> {
+        self.began
     }
 
     /// Asks the host for another role.
@@ -717,7 +737,17 @@ impl ClientBridge {
                         tracing::debug!("what somebody asked of this train isn't done: {why:?}");
                     }
                 }
-                Some(ToPlayer::Refused(why)) => self.refuse(session, why),
+                Some(ToPlayer::Refused(why)) => {
+                    if self.began.is_none() {
+                        self.began = Some(false);
+                    }
+                    self.refuse(session, why);
+                }
+                Some(ToPlayer::Seated { vehicle, cab }) => {
+                    if simulation.seat_person(walker_of(session.player()), vehicle, cab) {
+                        self.began = Some(true);
+                    }
+                }
                 Some(ToPlayer::Back { frame, position, yaw }) if position.is_finite() && yaw.is_finite() => {
                     simulation.place_person(walker_of(session.player()), frame, position, yaw);
                     self.placed = Some((frame, position, yaw));

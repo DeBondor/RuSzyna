@@ -2,7 +2,7 @@
 //! The simulation of the machine which leads a session: it has the events, the weather, the drivers of the program and every train
 //! nobody drives, and tells the others of all of them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, MemCellId, PlayerId, TrackId, VehicleId};
@@ -25,7 +25,8 @@ use super::line::{
     Told, fleet_of, fleet_vehicle, follow_change, give_up, pack, set_coupling, show, take, tell_person,
 };
 use super::parcel::{
-    ASKING, OfVehicles, Parcel, Terms, ToHost, ToPlayer, VERSION, motion_of, read, walk_state, write,
+    ASKING, OfVehicles, Parcel, Terms, ToHost, ToPlayer, VERSION, fit_seat, motion_of, read, walk_state,
+    write,
 };
 use crate::action::{Action, Leaving, Refusal, Right, Rights};
 use crate::happening::Happening;
@@ -115,6 +116,8 @@ pub struct HostBridge {
     waiting: Vec<(Vec<VehicleId>, f64)>,
     /// When a player was last seen where \[s\].
     seen: BTreeMap<PlayerId, f64>,
+    /// Who has said already where they begin.
+    began: BTreeSet<PlayerId>,
     /// When a player was last told that their person is somewhere else than they say \[s\].
     told_back: BTreeMap<PlayerId, f64>,
     /// When a player was last put back after an accident \[s\].
@@ -190,6 +193,7 @@ impl HostBridge {
             waiting: Vec::new(),
             seen: BTreeMap::new(),
             hurt: BTreeMap::new(),
+            began: BTreeSet::new(),
             told_back: BTreeMap::new(),
             wishes: Vec::new(),
             of_lost: Leaving::Braked,
@@ -290,6 +294,11 @@ impl HostBridge {
         session: &mut HostSession,
         action: &Action,
     ) -> Result<(), Refusal> {
+        if let Action::Cab { command, phase, .. } = action
+            && let Some(meant) = simulation.meant_on_foot(HOST, *command, *phase)
+        {
+            return self.act(simulation, session, &meant);
+        }
         simulation.may(HOST, action)?;
         simulation.can_reach(HOST, action)?;
         match action {
@@ -437,6 +446,7 @@ impl HostBridge {
                 self.seen.remove(&player);
                 self.hurt.remove(&player);
                 self.told_back.remove(&player);
+                self.began.remove(&player);
             }
             HostEvent::WorldWanted => {
                 if session.begin_world() {
@@ -592,6 +602,49 @@ impl HostBridge {
         (position + aside * 0.7 * f64::from(player.0 % 8), yaw)
     }
 
+    /// Whoever comes in may begin in the cab of a vehicle nobody drives, once, instead of beside the track.
+    fn begin_in_cab(
+        &mut self,
+        simulation: &mut Simulation,
+        session: &mut HostSession,
+        player: PlayerId,
+        name: &str,
+    ) {
+        if !self.began.insert(player) {
+            return;
+        }
+        let vehicle = simulation.vehicles().vehicles().find(|vehicle| {
+            let known = vehicle.name();
+            known.eq_ignore_ascii_case(name)
+        });
+        let vehicle = vehicle.map(|vehicle| vehicle.id());
+        let is_free = |vehicle: VehicleId| {
+            let mut seats = session.seats().iter();
+            !seats.any(|seat| session.fleet().are_together(seat.vehicle, vehicle))
+        };
+        let cabs = [1, 2, 0].into_iter();
+        let done = vehicle.filter(|vehicle| is_free(*vehicle)).and_then(|vehicle| {
+            // the one somebody of the program drives from comes first
+            let driven = simulation.vehicles().fleet().vehicle(vehicle)?.state.cab.occupied;
+            let first = if driven < 0 { 2 } else { 1 };
+            let cab = std::iter::once(first).chain(cabs).find(|cab| {
+                let action = Action::TakeCab { vehicle, cab: *cab };
+                simulation.may(player, &action).is_ok() && simulation.has_cab(vehicle, *cab)
+            })?;
+            let is_seated = simulation.seat_person(walker_of(player), vehicle, cab);
+            is_seated.then_some((vehicle, cab))
+        });
+        let message = match done {
+            Some((vehicle, cab)) => {
+                // where they were before is of no interest any more
+                self.seen.insert(player, session.time());
+                ToPlayer::Seated { vehicle, cab }
+            }
+            None => ToPlayer::Refused(Refusal::Taken),
+        };
+        session.tell_player(player, ASKING, write(&message));
+    }
+
     /// Somebody had an accident and goes back to where they came in. Not again and again, or it would be a way to leap about.
     fn put_back(&mut self, simulation: &mut Simulation, session: &mut HostSession, player: PlayerId) {
         let now = session.time();
@@ -659,7 +712,8 @@ impl HostBridge {
                 (motion.yaw, motion.pitch),
                 (motion.posture, motion.action),
             );
-            let Some(state) = state else { continue };
+            let Some(mut state) = state else { continue };
+            fit_seat(simulation.folk().world(), &mut state);
             // the first word of somebody is taken as it is: they were put there by this machine
             let passed = last.map_or(1.0, |last| motion.time - last).clamp(0.0, 2.0);
             self.seen.insert(player, motion.time.min(now + 1.0));
@@ -907,6 +961,7 @@ impl HostBridge {
                     None => {}
                 }
             }
+            ToHost::Begin(name) => self.begin_in_cab(simulation, session, by, &name),
             ToHost::Took(cell) => {
                 let is_driver = session.seats().iter().any(|seat| seat.player == by);
                 if is_driver {
