@@ -99,7 +99,7 @@ rest from the `Scene`; `Effects::put_into` lends all of it to the frame.
 | `glass` | the panes of the cab, or of the body where the cab has none; wipers, rain, frost, breath; insects, as spots of their own before the glass |
 | `lights` | the lamp of the cab, lit compartments, the cab light goes from wall to wall in, the light at the vehicles; a stop-gap for tunnels on cards which don't work it out |
 | `shelter` | the four nearest of the vehicles, halls and roofs it doesn't rain in |
-| `beasts` | deer, boars, sparrows, ravens, butterflies, flies and moths, with the shapes of `rsz-wildlife` |
+| `beasts` | deer, boars, sparrows, ravens, butterflies, flies and moths, drawn by `rsz_render::animals`: the figures of `rsz-wildlife`, or the models of the installation for the movements it has them for |
 | `known` | what of a model all these need, worked out once while it is read |
 
 `Scene::vehicles[].works` ([`world::works`](src/world/works.rs)) and `Scene::weather.air` are what the world says for it. `stage::rooms` lights the
@@ -141,8 +141,7 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
 - **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): the trains, the cabs and the events of
   the scenery make no sounds yet, and nobody speaks. The blades of switches are drawn as they lay at the start. The screens in cabs are
   dark. Models which are animated by a file of their own (`.vmd`) stand still, and so do pantographs shown by a clip.
-- **Of the effects**: only the player has a torch, for a `PersonScene` doesn't say who else has one. The glass gets no dirt but insects. The deer of the
-  installation (`animals/jelen_*`) aren't used, ours is drawn in their place. A vehicle whose load changes its kind keeps the old model. The snow on
+- **Of the effects**: only the player has a torch, for a `PersonScene` doesn't say who else has one. The glass gets no dirt but insects. A vehicle whose load changes its kind keeps the old model. The snow on
   a track is always cleared; how much came since the last train is known to the simulation alone, which keeps it only at the hardest
   difficulty. Models of the scenery come and go at the ends of their ranges at once, those of vehicles fade.
 - Saving a drive, the difficulty (it is the usual one), the driving log at the end, coupling by keys other than those of the original.

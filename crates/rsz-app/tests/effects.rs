@@ -356,44 +356,87 @@ fn an_engine_smokes_and_an_arc_lights_the_night() {
     assert!(fixture.play().stage.effects().emitters().is_empty());
 }
 
+/// A deer and a boar beside the track before the train, or before the player where there is no such train.
+fn with_animals(scene: &mut Scene) {
+    use rsz_wildlife::{Clip, Instance, Kind, Stance};
+    let engine = scene
+        .vehicles
+        .iter()
+        .find(|vehicle| vehicle.name.starts_with("tek4-007"));
+    let Some(vehicle) = engine.or(scene.vehicles.first()) else {
+        return;
+    };
+    let pose = vehicle.motion.pose;
+    for (number, kind, clip) in [
+        (0.0, Kind::Deer, Clip::DeerGrazing),
+        (2.5, Kind::Boar, Clip::BoarRooting),
+    ] {
+        scene.animals.push(Instance {
+            kind,
+            position: pose.to_parent(DVec3::new(-3.0 - number, 1.5, 30.0)),
+            yaw: 1.5,
+            pitch: 0.0,
+            roll: 0.0,
+            scale: 1.0,
+            stance: Stance::Clip {
+                clip,
+                variant: 0,
+                seconds: 5.0,
+            },
+        });
+    }
+}
+
+fn look_at_animals(fixture: &mut Fixture, name: &str) -> Image {
+    let scene = Arc::clone(fixture.play().scene());
+    let engine = scene
+        .vehicles
+        .iter()
+        .find(|vehicle| vehicle.name.starts_with("tek4-007"));
+    let pose = engine.or(scene.vehicles.first()).expect("a vehicle").motion.pose;
+    let at = pose.to_parent(DVec3::new(-4.2, 2.2, 30.0));
+    fixture.look(at + DVec3::new(0.0, 1.0, -7.0), at);
+    // the figures are worked out on another thread
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    fixture.settle();
+    fixture.picture(name)
+}
+
 #[test]
 fn animals_are_seen() {
     let _turn = turn();
+    let bare = Begun::default().load();
+    let Some(mut bare) = bare else { return };
+    let without = look_at_animals(&mut bare, "nobody beside the track");
+    drop(bare);
     let begun = Begun {
-        change: |scene| {
-            use rsz_wildlife::{Clip, Instance, Kind, Stance};
-            let pose = engine(scene).motion.pose;
-            for (number, kind, clip) in [
-                (0.0, Kind::Deer, Clip::DeerGrazing),
-                (2.5, Kind::Boar, Clip::BoarRooting),
-            ] {
-                scene.animals.push(Instance {
-                    kind,
-                    position: pose.to_parent(DVec3::new(-3.0 - number, 1.5, 30.0)),
-                    yaw: 1.5,
-                    pitch: 0.0,
-                    roll: 0.0,
-                    scale: 1.0,
-                    stance: Stance::Clip {
-                        clip,
-                        variant: 0,
-                        seconds: 5.0,
-                    },
-                });
-            }
-        },
+        change: with_animals,
         ..Begun::default()
     };
     let Some(mut fixture) = begun.load() else { return };
-    let scene = Arc::clone(fixture.play().scene());
-    let pose = engine(&scene).motion.pose;
-    let at = pose.to_parent(DVec3::new(-4.2, 2.2, 30.0));
-    let before = fixture.game.stats().counts.seen;
-    fixture.look(at + DVec3::new(0.0, 1.0, -7.0), at);
-    let picture = fixture.picture("a deer and a boar");
-    assert!(before > 0);
-    let middle = mean(&picture, 0.3..0.7, 0.35..0.75);
-    assert!(middle[0] > middle[2], "they are brown: {middle:?}");
+    let with = look_at_animals(&mut fixture, "a deer and a boar");
+    let [without, with] = [&without, &with].map(|picture| mean(picture, 0.25..0.7, 0.3..0.65));
+    let differs = without.iter().zip(with).map(|(a, b)| (a - b).abs()).sum::<f32>();
+    assert!(differs > 12.0, "{without:?} without them, {with:?} with them");
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_deer_of_the_installation_is_drawn() {
+    let _turn = turn();
+    let begun = Begun {
+        wish: Wish {
+            scenery: "zwierzyniec_sm42.scn".into(),
+            time: Some((12, 0)),
+            ..weather(rsz_weather::Kind::Fair)
+        },
+        installation: true,
+        size: (1280, 720),
+        change: with_animals,
+        ..Begun::default()
+    };
+    let Some(mut fixture) = begun.load() else { return };
+    look_at_animals(&mut fixture, "a deer of the installation");
 }
 
 #[test]

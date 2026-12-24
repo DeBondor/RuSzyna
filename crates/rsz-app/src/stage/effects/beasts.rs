@@ -104,9 +104,11 @@ impl Beasts {
         let first = instances.len();
         self.figures
             .show(&mut renderer.resources, round.time, &all, instances);
-        // the shadow of a fly is nothing but work
-        for (drawn, animal) in instances[first..].iter_mut().zip(&all) {
-            drawn.shadows = !matches!(animal.kind, Kind::Butterfly(_) | Kind::Moth(_) | Kind::Fly);
+        // the shadow of a fly is nothing but work. Those whose figures aren't ready yet are left out, so they are told by their numbers
+        for drawn in &mut instances[first..] {
+            let animal = all.get((drawn.id - NUMBERS) as usize);
+            drawn.shadows = animal
+                .is_none_or(|animal| !matches!(animal.kind, Kind::Butterfly(_) | Kind::Moth(_) | Kind::Fly));
         }
         self.all = all;
     }
