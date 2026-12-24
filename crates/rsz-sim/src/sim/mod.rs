@@ -151,6 +151,7 @@ impl Simulation {
                 out: Vec::new(),
                 told: None,
                 took: Vec::new(),
+                strikes: Vec::new(),
                 log: None,
             },
             frame: 0,

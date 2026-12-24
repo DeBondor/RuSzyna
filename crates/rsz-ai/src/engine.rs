@@ -116,7 +116,11 @@ impl Driver {
         let Some(roof) = scene.body(self.pantographs) else {
             return;
         };
-        if !roof.definition.collector().is_some_and(|collector| collector.count > 0) {
+        if !roof
+            .definition
+            .collector()
+            .is_some_and(|collector| collector.count > 0)
+        {
             return;
         }
         let auto_valve = roof.definition.fiz.control.starts.pantograph_auto_valve;

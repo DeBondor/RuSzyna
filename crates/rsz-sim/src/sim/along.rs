@@ -3,7 +3,8 @@
 
 use rsz_ai::{Driver, Orders};
 use rsz_cab::CabInput;
-use rsz_core::{MemCellId, PlayerId, VehicleId};
+use rsz_core::{End, MemCellId, PlayerId, VehicleId};
+use rsz_vehicle::world::Strike;
 use rsz_vehicle::world::placing::Seat;
 
 use super::{STEPS, Simulation, desks};
@@ -104,6 +105,28 @@ impl Simulation {
         self.carry_out(by, action)
     }
 
+    /// The trains of this machine which ran into trains of others since this was asked last. Nothing is done to them yet: tell the host,
+    /// and give [`Self::take_strike`] what counts.
+    pub fn take_strikes(&mut self) -> Vec<Strike> {
+        std::mem::take(&mut self.rail.strikes)
+    }
+
+    /// How two ends hit each other which close in so fast \[m/s\], for the machine which decides, and for one which is told of a hit it
+    /// didn't notice. The own end comes first.
+    pub fn strike_between(
+        &self,
+        own: (VehicleId, End),
+        other: (VehicleId, End),
+        closing: f64,
+    ) -> Option<Strike> {
+        self.rail.vehicles.strike_between(own, other, closing)
+    }
+
+    /// Does a hit to the train of this machine, or what is left of it \[N s\]. False: it is moved elsewhere.
+    pub fn take_strike(&mut self, strike: &Strike, impulse: f64) -> bool {
+        self.rail.vehicles.take_strike(strike, impulse)
+    }
+
     /// Does what somebody else was allowed by the machine which leads.
     pub(crate) fn act_as_asked(&mut self, action: &Action) -> Result<(), Refusal> {
         self.carry_out(PlayerId(0), action)
@@ -144,7 +167,7 @@ mod tests {
     use crate::load::ground::GroundDetail;
     use crate::load::{Content, Watch, Wish};
     use crate::{Action, FRAME, Rules, Simulation, walker_of};
-    use rsz_core::{PlayerId, VehicleId};
+    use rsz_core::{End, PlayerId, VehicleId};
 
     fn driven() -> (Simulation, VehicleId) {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo");
@@ -229,6 +252,43 @@ mod tests {
         assert!(!is_shown(&again).into_iter().any(|shown| shown));
         assert!(!again.driver(engine).is_some_and(|driver| driver.person));
         again.step();
+    }
+
+    #[test]
+    fn a_hit_with_a_train_of_another_machine_waits_for_the_session() {
+        let (mut simulation, engine) = driven();
+        // the freight train on the same track of the other station stands for one of another player; here it is put before the engine
+        let place = simulation
+            .vehicles()
+            .vehicle(engine)
+            .expect("there")
+            .state
+            .frame
+            .position;
+        let mut others: Vec<(f64, VehicleId)> = simulation
+            .vehicles()
+            .vehicles()
+            .filter(|vehicle| !simulation.vehicles().same_train(engine, vehicle.id()))
+            .map(|vehicle| (vehicle.state.frame.position.distance(place), vehicle.id()))
+            .collect();
+        others.sort_by(|one, other| one.0.total_cmp(&other.0));
+        let other = others.first().expect("there are more trains").1;
+        assert!(simulation.take_strikes().is_empty());
+        let strike = simulation
+            .strike_between((engine, End::Front), (other, End::Rear), 8.0)
+            .expect("both are there");
+        assert!(strike.impulse > 0.0 && strike.mass > strike.other_mass * 0.01);
+        let speed = |simulation: &Simulation| {
+            let body = simulation.vehicles().fleet().vehicle(engine).expect("there");
+            body.state.body.velocity
+        };
+        let before = speed(&simulation);
+        assert!(simulation.take_strike(&strike, strike.impulse));
+        let change = speed(&simulation) - before;
+        assert!((change + strike.impulse / strike.mass).abs() < 1e-9, "{change}");
+        // a train another machine moves isn't pushed here
+        simulation.rail.vehicles.set_replica(engine, true);
+        assert!(!simulation.take_strike(&strike, 1.0));
     }
 
     #[test]
