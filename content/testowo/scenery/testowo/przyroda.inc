@@ -980,7 +980,7 @@ node -1 0 none model -435.294 10.959 1483.869 22.98 testowo/krzak.t3d none endmo
 node -1 0 none model -439.619 6.914 1882.184 16.46 testowo/krzak.t3d none endmodel
 node -1 0 none model -440.316 4.926 2213.055 52.96 testowo/krzak.t3d none endmodel
 
-// sounds: the names are for files which don't exist yet
+// sounds
 node 250 0 te_dzwiek_0 sound -60 0.8 -10 testowo/ptaki endsound
 node 60 0 te_dzwiek_1 sound -9 1.9 0 testowo/dworzec_gwar endsound
 node 300 0 te_dzwiek_2 sound -77.5 3.7 790.8 testowo/ptaki endsound
@@ -990,3 +990,4 @@ node 90 0 te_dzwiek_5 sound -449.2 12.3 1620.5 testowo/tunel_krople endsound
 node 300 0 te_dzwiek_6 sound -508.6 7.4 2179.6 testowo/ptaki endsound
 node 60 0 te_dzwiek_7 sound -461.3 6.4 2885.5 testowo/dworzec_gwar endsound
 node 50 0 te_dzwiek_8 sound -18 1.9 330 testowo/transformator endsound
+event te_dzwieki_onstart sound 0 te_dzwiek_0|te_dzwiek_1|te_dzwiek_2|te_dzwiek_3|te_dzwiek_4|te_dzwiek_5|te_dzwiek_6|te_dzwiek_7|te_dzwiek_8 -1 endevent

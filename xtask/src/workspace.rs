@@ -34,13 +34,10 @@ pub struct Package {
     pub license: Option<String>,
     pub license_file: Option<PathBuf>,
     pub repository: Option<String>,
+    /// Where it was downloaded from. Nothing for a folder of ours.
+    #[serde(default)]
+    pub source: Option<String>,
     pub manifest_path: PathBuf,
-    pub targets: Vec<Target>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Target {
-    pub kind: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -64,13 +61,6 @@ pub struct Dep {
 pub struct DepKind {
     /// `None` for a normal dependency, else `dev` or `build`.
     pub kind: Option<String>,
-}
-
-impl Package {
-    /// Whether it builds a program.
-    pub fn has_program(&self) -> bool {
-        self.targets.iter().any(|t| t.kind.iter().any(|k| k == "bin"))
-    }
 }
 
 impl Metadata {
@@ -117,6 +107,11 @@ impl Workspace {
         } else {
             Err(format!("{} has no Cargo.toml", root.display()))
         }
+    }
+
+    /// The workspace of the launcher. Cargo has to run in its folder: its configuration there says where the shaders are.
+    pub fn launcher(&self) -> Result<Self> {
+        Self::find(Some(&self.root.join("launcher")))
     }
 
     /// Cargo, to be run in the folder of the workspace.
@@ -213,13 +208,6 @@ mod tests {
         assert_eq!(metadata.member("rsz-text").unwrap().id, "b");
         let error = metadata.member("tekst").unwrap_err();
         assert!(error.contains("rsz-app, rsz-text"), "{error}");
-    }
-
-    #[test]
-    fn programs_are_told_from_libraries() {
-        let metadata = metadata();
-        assert!(metadata.member("app").unwrap().has_program());
-        assert!(!metadata.member("text").unwrap().has_program());
     }
 
     #[test]

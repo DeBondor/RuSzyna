@@ -331,7 +331,7 @@ impl Work<'_> {
                     _ => rear.valve.disabled,
                 })
             }
-            C::PantSelectSwitch => Shows(self.cab.pantograph_presets[self.end()] as f32),
+            C::PantSelectSwitch => Shows(occupied.electrics.pantograph_circuit.presets[self.end()] as f32),
             C::RadioSwitch => shown(occupied.cab.radio),
             C::RadioFuseSwitch => shown(occupied.cab.radio_fuse),
             C::CabLightSwitch => shown(self.cab.lights[self.cab.place.index()].is_on),

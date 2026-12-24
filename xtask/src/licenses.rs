@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use crate::workspace::{Result, Workspace};
 
 const SPDX: &str = "SPDX-License-Identifier: MPL-2.0";
+/// The licence of code of others which may go into ours. Its text is in the file, or in the one it names; `dist` gives it on.
+const TAKEN_OVER: &str = "SPDX-License-Identifier: MIT";
 const PORTED: &str = "Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): ";
 /// Kinds of files that only a MaSzyna installation or an add-on has.
 const GAME_FILES: [&str; 6] = ["e3d", "dds", "t3d", "scm", "fiz", "mmd"];
@@ -159,7 +161,13 @@ fn look_at_header(name: &str, comment: &str, lines: &[String], cpp: Option<&Path
             .is_some_and(|l| l.starts_with("#!") && !l.starts_with("#![")),
     );
     let spdx = format!("{comment} {SPDX}");
-    if lines.get(start) != Some(&spdx) {
+    // code of somebody else keeps its own licence, when the comment at the top says whose it is
+    let taken_over = lines.get(start) == Some(&format!("{comment} {TAKEN_OVER}"))
+        && lines[start..]
+            .iter()
+            .map_while(|l| l.strip_prefix(comment))
+            .any(|l| l.contains("Copyright (C) ") || l.contains("Copyright (c) "));
+    if lines.get(start) != Some(&spdx) && !taken_over {
         report
             .errors
             .push(format!("{name}:{}: expected `{spdx}`", start + 1));
@@ -284,6 +292,19 @@ mod tests {
             "// SPDX-License-Identifier: MIT\n",
         ] {
             assert_eq!(errors(&[("a.rs", text)]).len(), 1, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn code_of_others_keeps_its_licence_and_names_them() {
+        let mit = "// SPDX-License-Identifier: MIT\n// Ported from a library.\n";
+        assert!(errors(&[("a.rs", &format!("{mit}// Copyright (C) 2024 Somebody\n"))]).is_empty());
+        // not named, or named only in the code
+        for text in [
+            mit.to_owned(),
+            format!("{mit}fn a() {{}}\n// Copyright (C) 2024 Somebody\n"),
+        ] {
+            assert_eq!(errors(&[("a.rs", &text)]).len(), 1, "{text}");
         }
     }
 

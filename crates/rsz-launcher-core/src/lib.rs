@@ -5,6 +5,7 @@
 pub mod addons;
 pub mod classic;
 pub mod date;
+pub mod devices;
 pub mod diagnosis;
 pub mod find;
 pub mod folders;
@@ -12,6 +13,7 @@ pub mod launcher;
 pub mod library;
 pub mod play;
 pub mod profile;
+pub mod program;
 pub mod recordings;
 pub mod run;
 pub mod saves;

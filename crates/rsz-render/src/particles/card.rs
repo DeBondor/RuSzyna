@@ -379,7 +379,7 @@ impl Smoke {
         let sight = Sight {
             camera,
             half,
-            aspect: look.drawn.0 as f32 / look.drawn.1 as f32,
+            aspect: look.camera.aspect_in(look.drawn),
             height: look.drawn.1 as f32,
         };
         let budget = Budget {

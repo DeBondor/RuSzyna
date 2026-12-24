@@ -6,13 +6,15 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use rsz_launcher_core::addons::{Archive, ScriptChoice};
+use rsz_launcher_core::devices::PadPress;
 use rsz_launcher_core::diagnosis::{Diagnosis, Finding, Repair, RepairOffer};
 use rsz_launcher_core::launcher::{
     Cancel, Event, HardwareView, Request, Response, SceneryRow, SceneryView, SettingsView,
 };
-use rsz_launcher_core::play::{Ended, Session, Start};
+use rsz_launcher_core::play::{ClockTime, Ended, Session, Start};
 use rsz_launcher_core::profile::{Drive, Drives, Mistakes, Mode, Program, Stop, Vehicle};
 use rsz_launcher_core::run::{CrashNote, LastLog, SafeMode};
+use rsz_launcher_core::saves::{SaveHeader, SaveKind, Saves};
 use rsz_launcher_core::sessions::{Announcement, Comparison, Server};
 use rsz_launcher_core::system::{Card, CardKind, Hardware};
 use rsz_launcher_core::text::{Language, Level, Message, Notice, Result};
@@ -58,6 +60,17 @@ impl Invented {
             | R::SavedTrains {}
             | R::SaveTrain { .. }
             | R::RemoveTrain { .. }
+            | R::Saves {}
+            | R::RenameSave { .. }
+            | R::RemoveSave { .. }
+            | R::Devices { .. }
+            | R::ChangeDevice { .. }
+            | R::Program {}
+            | R::InstallProgram { .. }
+            | R::InspectUpdate { .. }
+            | R::UpdateProgram { .. }
+            | R::RollBackProgram {}
+            | R::RemoveProgram { .. }
             | R::Addons {}
             | R::InspectAddon(_)
             | R::InstallAddon { .. }
@@ -102,6 +115,20 @@ impl Invented {
             )
             .into()),
             R::ImportServers { .. } => self.real.handle(request, cancel, tell),
+            // the invented computer has nothing against it, whatever this one has
+            R::CheckStart(start) => {
+                self.quietly(Request::Preview(start))?;
+                Ok(Response::Checked(Vec::new()))
+            }
+            R::WaitForPad {} => {
+                Self::wait(cancel, self.of.drive.min(Duration::from_millis(900)));
+                Ok(Response::Pressed(Some(PadPress {
+                    device: super::PAD.to_owned(),
+                    button: Some("west".to_owned()),
+                    axis: None,
+                    name: say("Lewy przycisk", "Left button"),
+                })))
+            }
             R::Play(start) => {
                 self.quietly(Request::Preview(start.clone()))?;
                 let host = matches!(start.session, Session::Host(_));
@@ -331,6 +358,7 @@ impl Invented {
             let view = answer!(self.quietly(Request::Scenery { file: row.file.clone() }),
                 Response::Scenery(view) => *view)?;
             self.remember_last(&view);
+            self.saved_drives(&view)?;
             for train in view.trains.iter().take(2) {
                 self.quietly(Request::SaveTrain {
                     name: format!("{} {}", title(&view), train.train.cars.len()),
@@ -339,6 +367,35 @@ impl Invented {
             }
         }
         self.addons(game)
+    }
+
+    /// One drive the game has saved, one by hand with a picture, and one of a version nobody has yet.
+    fn saved_drives(&self, view: &SceneryView) -> Result<()> {
+        let saves = Saves::open(self.real.launcher().folders().saves()?);
+        let now = crate::format::now();
+        let picture = super::pictures::landscape(3);
+        for (hours, kind, name, minute, kilometres) in [
+            (3, SaveKind::Automatic, "", 41, 17.3),
+            (27, SaveKind::ByHand, "Przed stromym podjazdem", 12, 8.4),
+            (75, SaveKind::ByHand, "Manewry", 55, 1.9),
+            (170, SaveKind::ByHand, "", 20, 42.0),
+        ] {
+            let header = SaveHeader {
+                kind,
+                name: name.to_owned(),
+                saved: now.saturating_sub(hours * 3600),
+                version: "0.1.0".to_owned(),
+                scenery: view.file.clone(),
+                train: "Os1101".to_owned(),
+                vehicle: Some(series("le12", "LE12")),
+                time: Some(ClockTime { hour: 14, minute }),
+                seconds: 1800,
+                kilometres,
+                ..SaveHeader::default()
+            };
+            saves.write(header, b"invented", Some(&picture), None)?;
+        }
+        Ok(())
     }
 
     fn remember_last(&self, view: &SceneryView) {

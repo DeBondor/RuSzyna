@@ -11,6 +11,7 @@ use serde_json::Value as Json;
 use super::records::{RecordRequest, RecordResponse};
 use crate::addons::{AddonCheck, AddonsView, Archive, PlanView, ScriptChoice};
 use crate::classic::{ClassicPlan, Consent, Undone};
+use crate::devices::{DeviceChange, DevicesView, PadPress};
 use crate::diagnosis::{Diagnosis, Repair};
 use crate::find::Found;
 use crate::library::{
@@ -18,7 +19,9 @@ use crate::library::{
 };
 use crate::play::{ClassicStart, Ended, Password, Start};
 use crate::profile::{Drive, ExportFormat, Player, Statistics};
+use crate::program::{ProgramView, UpdateView};
 use crate::run::{CrashNote, LastLog, SafeMode};
+use crate::saves::SavedDrive;
 use crate::sessions::{Announcement, Comparison, Server};
 use crate::settings::keys::{KeyChange, Keys, Place};
 use crate::settings::{Experience, Imported, LanguageChoice, Quality, Realism, Section, Setting};
@@ -149,6 +152,22 @@ pub enum Request {
         id: String,
     },
 
+    /// The drives which were saved. Gives [`Response::Saves`], as all changes of them do. One goes on by [`Request::Play`] with
+    /// [`Start::saved`].
+    Saves {},
+    /// Gives a saved drive another name. One the game has saved by itself is kept from then on.
+    RenameSave {
+        /// Its id.
+        id: String,
+        /// The name.
+        name: String,
+    },
+    /// Deletes a saved drive.
+    RemoveSave {
+        /// Its id.
+        id: String,
+    },
+
     /// The add-ons. Gives [`Response::Addons`], as all changes of them do.
     Addons {},
     /// What an archive would do. Gives [`Response::Plan`].
@@ -200,6 +219,8 @@ pub enum Request {
 
     /// Starts RuSzyna and waits for its end. When it is cancelled the game runs on. Gives [`Response::Ended`].
     Play(Box<Start>),
+    /// What would keep a game from starting or trouble it, without starting it. Gives [`Response::Checked`].
+    CheckStart(Box<Start>),
     /// The command line [`Request::Play`] would use. Gives [`Response::CommandLine`].
     Preview(Box<Start>),
     /// What putting the add-ons into the folder of the original would do. Gives [`Response::ClassicPlan`].
@@ -260,6 +281,23 @@ pub enum Request {
         /// The change.
         change: KeyChange,
     },
+
+    /// Gamepads, desks and other devices, with what they do. Gives [`Response::Devices`], as all changes of them do.
+    Devices {
+        /// At the controls or on foot.
+        #[serde(default)]
+        place: Place,
+    },
+    /// Changes a device.
+    ChangeDevice {
+        /// At the controls or on foot.
+        #[serde(default)]
+        place: Place,
+        /// The change.
+        change: DeviceChange,
+    },
+    /// Waits until the player presses a button of a gamepad or moves an axis, for some seconds. Gives [`Response::Pressed`].
+    WaitForPad {},
 
     /// The player with their log. Gives [`Response::Profile`], as all changes of it do.
     Profile {},
@@ -335,6 +373,38 @@ pub enum Request {
         /// Writes it into this file as well.
         #[serde(default)]
         to: Option<PathBuf>,
+    },
+    /// RuSzyna itself on this computer. Gives [`Response::Program`], as all changes of it do.
+    Program {},
+    /// Installs RuSzyna for this player: a folder, shortcuts, `ruszyna://` and an entry in the system's list of programs.
+    InstallProgram {
+        /// The package; without it the one the launcher was started from.
+        #[serde(default)]
+        from: Option<PathBuf>,
+        /// The folder; without it the usual one.
+        #[serde(default)]
+        to: Option<PathBuf>,
+        /// Puts a shortcut on the desktop as well.
+        #[serde(default)]
+        desktop: bool,
+    },
+    /// What a package would bring. Gives [`Response::Update`].
+    InspectUpdate {
+        /// The zip or its unpacked folder.
+        path: PathBuf,
+    },
+    /// Puts the version of a package in the place of this one. The launcher has to be started again after it.
+    UpdateProgram {
+        /// The zip or its unpacked folder.
+        path: PathBuf,
+    },
+    /// Goes back to the version before the last update.
+    RollBackProgram {},
+    /// Removes RuSzyna from this computer. The folder of the original is put back first. Gives [`Response::Removed`].
+    RemoveProgram {
+        /// Also all files of the player: settings, saved drives, the log, trains and add-ons.
+        #[serde(default)]
+        player_files: bool,
     },
     /// The log of the last run. Gives [`Response::Log`].
     LastLog {
@@ -581,12 +651,15 @@ pub enum Response {
     File(PathBuf),
     Train(Box<TrainView>),
     SavedTrains(Vec<SavedTrain>),
+    Saves(Vec<SavedDrive>),
     Addons(Box<AddonsView>),
     Plan(Box<PlanView>),
     Check(Box<AddonCheck>),
     /// `None` when the waiting was cancelled and the game runs on.
     Ended(Option<Box<Ended>>),
     CommandLine(Vec<String>),
+    /// A fault among them means that the game won't start.
+    Checked(Vec<Notice>),
     ClassicPlan(Box<ClassicPlan>),
     ClassicUndone {
         undone: Undone,
@@ -596,6 +669,9 @@ pub enum Response {
     FoundSettings(Vec<Setting>),
     Imported(Imported),
     Keys(Box<Keys>),
+    Devices(Box<DevicesView>),
+    /// `None` when nothing was pressed.
+    Pressed(Option<PadPress>),
     Profile(Box<ProfileView>),
     Servers {
         servers: Vec<Server>,
@@ -608,6 +684,9 @@ pub enum Response {
     Hardware(Box<HardwareView>),
     Diagnosis(Box<Diagnosis>),
     Report(String),
+    Program(Box<ProgramView>),
+    Update(UpdateView),
+    Removed(Message),
     Log(Option<LastLog>),
 }
 

@@ -58,6 +58,10 @@ pub fn update_brake_pressure(turn: &mut Turn<'_, '_>, dt: f64) {
         // averaged: the valves move the cylinders in pulses, quicker than that within a single step
         let rate = (brakes.cylinder_pressure - before).abs() / dt;
         brakes.cylinder_pressure_rate += (rate - brakes.cylinder_pressure_rate) * min(1.0, dt / RATE_TIME);
+        if brakes.cylinder_pressure_rate < f64::MIN_POSITIVE {
+            // it fades for ever, and after some minutes in numbers so small that the processor takes a hundred times as long for each
+            brakes.cylinder_pressure_rate = 0.0;
+        }
     }
     brakes.reservoir_air = brakes.distributor.base().auxiliary_pressure();
 }

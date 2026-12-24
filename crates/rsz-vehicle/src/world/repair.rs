@@ -10,6 +10,7 @@ use super::VehicleWorld;
 impl VehicleWorld {
     /// Gives a vehicle a command, as its driver, the scenery or another program does.
     pub fn command(&mut self, id: VehicleId, command: VehicleCommand) -> CommandResult {
+        self.wake_parked(id);
         let on_axles = matches!(command, VehicleCommand::Rerail | VehicleCommand::RepairDamage);
         let result = self.fleet.command(id, command);
         if on_axles && let Some(vehicle) = self.vehicle_mut(id) {

@@ -14,6 +14,7 @@ use glam::{Mat4, Vec2, Vec3};
 
 use crate::batches::Batch;
 use crate::camera::{Camera, View};
+use crate::contact::Contact;
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::ground::Ground;
@@ -132,10 +133,16 @@ pub(crate) struct Look<'a> {
     pub shown: (u32, u32),
     /// Frames counted from 1.
     pub number: u64,
-    /// Seconds since the last frame, 0 to 1.
+    /// Seconds since the last frame, 0 to 1, by which the world goes on: 0 for all pictures of a frame but the first.
     pub elapsed: f32,
-    /// The frame has nothing to do with the last one.
+    /// Seconds since the last picture from here: for what blends pictures.
+    pub pace: f32,
+    /// The picture has nothing to do with the last one.
     pub cut: bool,
+    /// The world has nothing to do with that of the last frame.
+    pub world_cut: bool,
+    /// Another number when something in the scenery arrived or went.
+    pub still: u64,
     /// Which pipelines the passes take.
     #[allow(dead_code, reason = "for the effects to come")]
     pub shape: Shape,
@@ -291,6 +298,10 @@ pub(crate) trait Effect: std::fmt::Debug + Send {
     /// [`Frame::lamps`]: the lamps of the models are not known yet.
     fn views(&mut self, look: &Look<'_>, lamps: &[LampData], views: &mut Vec<ShadowMap>) {}
 
+    /// In the place of [`Effect::views`] for the other pictures of a frame ([`Renderer::render_views`](crate::Renderer::render_views)):
+    /// they have no lists of their own, and [`Look::elapsed`] is 0 in them. What an effect remembers of its lists has to be forgotten.
+    fn again(&mut self, look: &Look<'_>, lamps: &[LampData]) {}
+
     /// Before anything is drawn: buffers are filled, and what depends on nothing drawn in this frame is worked out. The maps of the
     /// shadows are not there yet.
     fn prepare(&mut self, work: &mut Work<'_, '_>) {}
@@ -316,7 +327,8 @@ pub(crate) trait Effect: std::fmt::Debug + Send {
 
     /// Between the opaque and the transparent things, if somebody asked for [`Needs::between`] or for something made there. The
     /// picture can be read but not changed: with several samples a pixel it is not the one which is drawn on. To change it, draw
-    /// over it in [`Effect::over_opaque`].
+    /// over it in [`Effect::over_opaque`]. The depth is there, the colour if a copy of it was asked for, the normals and the albedo if they
+    /// were; the movement and the reactive mask only come after the transparent things ([`Effect::before_upscaler`]).
     fn after_opaque(&mut self, work: &mut Work<'_, '_>) {}
 
     /// First in the pass of the transparent things: for what is laid over all opaque ones.
@@ -343,15 +355,30 @@ pub(crate) struct Effects {
     pub particles: Particles,
     pub windscreen: Windscreen,
     pub upscaling: Upscaling,
+    pub contact: Contact,
     /// Of a test, the last in line.
     #[cfg(test)]
     pub probe: Option<Box<dyn Effect>>,
 }
 
 impl Effects {
+    /// Throws an effect away with all it has made.
+    pub fn drop_effect(&mut self, name: &str) {
+        match name {
+            "picture" => self.picture = Picture::default(),
+            "ground" => self.ground = Ground::default(),
+            "nature" => self.nature = Nature::default(),
+            "lamps" => self.lamps = Lamps::default(),
+            "sky volume" => self.sky_volume = SkyVolume::default(),
+            "particles" => self.particles = Particles::default(),
+            "windscreen" => self.windscreen = Windscreen::default(),
+            _ => {}
+        }
+    }
+
     /// All of them in the order they are visited in at each place.
     pub fn each(&self) -> impl Iterator<Item = &dyn Effect> {
-        let all: [&dyn Effect; 8] = [
+        let all: [&dyn Effect; 9] = [
             &self.picture,
             &self.ground,
             &self.nature,
@@ -360,6 +387,7 @@ impl Effects {
             &self.particles,
             &self.windscreen,
             &self.upscaling,
+            &self.contact,
         ];
         let all = all.into_iter();
         #[cfg(test)]
@@ -369,7 +397,7 @@ impl Effects {
 
     /// The same to change them.
     pub fn each_mut(&mut self) -> impl Iterator<Item = &mut dyn Effect> {
-        let all: [&mut dyn Effect; 8] = [
+        let all: [&mut dyn Effect; 9] = [
             &mut self.picture,
             &mut self.ground,
             &mut self.nature,
@@ -378,6 +406,7 @@ impl Effects {
             &mut self.particles,
             &mut self.windscreen,
             &mut self.upscaling,
+            &mut self.contact,
         ];
         let all = all.into_iter();
         #[cfg(test)]

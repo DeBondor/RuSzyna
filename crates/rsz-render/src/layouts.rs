@@ -115,6 +115,7 @@ fn frame_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
         sampler_entry(11, filtering),
         array(12, SMOOTH),
         storage(13, vertex, size_of::<u32>()),
+        storage(14, vertex, size_of::<u32>()),
     ]
     .into_iter()
     .map(for_compute)

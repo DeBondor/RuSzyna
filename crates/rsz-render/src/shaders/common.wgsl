@@ -69,6 +69,14 @@ struct Frame {
     equator: array<vec4f, 3>,
     // from the place to boxes without rain, which reach from -1 to 1
     shelters: array<mat4x4f, 4>,
+    // scale of the projection up the picture; the slope of a pixel, so that at a distance d along the view it is d times that wide
+    lens: vec4f,
+    // small shadows where things touch: length of a ray, how far away there are any, steps towards the sun, steps towards a lamp;
+    // lamps a pixel looks to, the part of a step the rays begin with
+    contact: vec4f,
+    contact_more: vec4f,
+    // rows of what takes the white balance of the picture back
+    screen_white: array<vec4f, 3>,
 }
 
 const FLAG_REFLECTIONS = 1u;
@@ -217,8 +225,12 @@ fn air_share(place: vec3f) -> f32 {
     return exp(-(depth.x + depth.y));
 }
 
-// the light of a screen whose picture has to be seen as it was drawn, whatever the exposure
+// the light of a screen whose picture has to be seen as it was drawn, whatever the exposure and the white balance
+// (after shaders/vk14/screen_display.glsl)
 fn screen_light(picture: vec3f) -> vec3f {
     let exposure = max(textureLoad(last_exposure, vec2i(0), 0).r, 1e-4);
-    return agx_inverse(clamp(picture, vec3f(0.0), vec3f(1.0))) / (exposure * max(1.0 - frame.shade.w, 0.1));
+    let light = agx_inverse(clamp(picture, vec3f(0.0), vec3f(1.0)));
+    let white = vec3f(dot(frame.screen_white[0].xyz, light), dot(frame.screen_white[1].xyz, light), dot(frame.screen_white[2].xyz, light));
+    // a colour may be under 0 here: the white balance brings it back
+    return white / (exposure * max(1.0 - frame.shade.w, 0.1));
 }

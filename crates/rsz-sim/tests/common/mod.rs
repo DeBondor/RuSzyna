@@ -3,7 +3,7 @@
 #![allow(dead_code)] // each test takes its part
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use rsz_core::VehicleId;
@@ -17,30 +17,13 @@ pub const DRIVE: &str = "testowo_jazda.scn";
 /// The scenario with a walk.
 pub const WALK: &str = "testowo_spacer.scn";
 
-/// The scenario with a walk, with its goods train standing ready to go backwards.
-///
-/// The speed of a trainset says which way it goes, also with 0.1 for one which stands ready, whatever cab its driver sits in
-/// (`DirectionInitial`). The scenario has a driver in the rear cab and a speed to the front, so he would look the wrong way for ever.
-/// Once the scenario says `-0.1` by itself, nothing changes here.
-fn mended_scenery(folder: &Path) -> PathBuf {
-    let text = std::fs::read_to_string(folder.join("scenery").join(WALK)).expect("the scenario is there");
-    let mended = text.replace("te602 te_b_t2_3350 110 0.1", "te602 te_b_t2_3350 110 -0.1");
-    let own = concat!("mended-", env!("CARGO_CRATE_NAME"));
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(own);
-    std::fs::create_dir_all(root.join("scenery")).expect("a folder for tests");
-    std::fs::write(root.join("scenery").join(WALK), mended).expect("the folder can be written");
-    root
-}
-
 /// The files of our own world.
 pub fn files() -> Vfs {
     static FILES: OnceLock<Vfs> = OnceLock::new();
     let load = || {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo");
-        let mended = mended_scenery(&folder);
         let layer = Layer::scan(LayerSource::installation(folder)).expect("the content is there");
-        let above = Layer::scan(LayerSource::addon("mended", mended)).expect("it was just written");
-        Vfs::new(vec![Arc::new(layer), Arc::new(above)]).expect("the layers have different names")
+        Vfs::new(vec![Arc::new(layer)]).expect("one layer has no conflicts")
     };
     FILES.get_or_init(load).clone()
 }

@@ -20,7 +20,7 @@ use rsz_net::weather::WeatherKeeper;
 use rsz_scenery::TrackKind;
 
 use super::MOST_FRAMES;
-use super::contact::{Contacts, verdict};
+use super::contact::{carry_out, tell_strikes, verdict};
 use super::line::{
     Told, fleet_of, fleet_vehicle, follow_change, give_up, pack, set_coupling, show, take, tell_person,
 };
@@ -74,10 +74,7 @@ pub fn settle(simulation: &mut Simulation, me: PlayerId, elsewhere: &Elsewhere, 
         let known: Vec<VehicleId> = vehicles
             .iter()
             .copied()
-            .filter(|id| {
-                let vehicle = simulation.vehicles().vehicle(*id);
-                vehicle.is_some_and(|vehicle| vehicle.is_replica())
-            })
+            .filter(|id| simulation.vehicles().vehicle(*id).is_some())
             .collect();
         if !known.is_empty() {
             take(simulation, &known, Parcel::read(bytes), elsewhere.at, &mut told);
@@ -106,7 +103,6 @@ pub struct HostBridge {
     /// Where new players come into the world.
     start: (DVec3, f64),
     pub(super) told: Told,
-    contacts: Contacts,
     pub(super) cells: Vec<Option<Contents>>,
     pub(super) switches: Vec<(TrackId, u8)>,
     pub(super) parts: BTreeMap<rsz_core::InstanceId, bool>,
@@ -159,6 +155,9 @@ impl HostBridge {
         start: (DVec3, f64),
     ) -> Self {
         share(simulation);
+        let mut settings = *simulation.vehicles().settings();
+        settings.replicas_collide = session.config().collisions;
+        simulation.rail.vehicles.set_settings(settings);
         session.set_fleet(fleet_of(simulation.vehicles()));
         // the weather goes on from here by the steps of the session
         let mut weather =
@@ -185,7 +184,6 @@ impl HostBridge {
             terms,
             start,
             told: Told::default(),
-            contacts: Contacts::default(),
             cells,
             switches,
             parts: BTreeMap::new(),
@@ -274,9 +272,7 @@ impl HostBridge {
             simulation.step();
             let time = self.terms.world_time(simulation.frames());
             self.tell(simulation, session, time);
-            for contact in self.contacts.look(simulation, time) {
-                session.report_contact(contact);
-            }
+            tell_strikes(simulation, time, |contact| session.report_contact(contact));
             done += 1;
         }
         if done == 0 {
@@ -545,7 +541,7 @@ impl HostBridge {
             }
             HostEvent::Struck { verdict, own } => {
                 if let Some(struck) = own {
-                    self.contacts.settle(simulation, &verdict, struck);
+                    carry_out(simulation, &verdict, struck);
                 }
             }
             HostEvent::Weather(news) => simulation.sky.take(&news),

@@ -6,11 +6,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rsz_ai::Orders;
-use rsz_cab::{Cab, CabInput, CabRequest, CabSettings, Crew, RadioCall, Surroundings, carry_out};
+use rsz_cab::{Cab, CabInput, CabMemory, CabRequest, CabSettings, Crew, RadioCall, Surroundings, carry_out};
 use rsz_core::{PlayerId, VehicleId};
 use rsz_events::Events;
 use rsz_input::{Command, Phase};
 use rsz_physics::VehicleCommand;
+use rsz_vehicle::shake::heard_sway;
 use rsz_vehicle::world::placing::Seat;
 use rsz_vehicle_def::cab::CabPlace;
 use serde::{Deserialize, Serialize};
@@ -39,16 +40,14 @@ pub struct Desk {
     travelled: f64,
 }
 
-/// What of a desk is saved. The timers behind its buttons begin anew: see [`crate::Simulation::settle`].
+/// A desk as it is saved: every lever, needle and lamp of it, and the time behind each button.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DeskState {
-    vehicle: VehicleId,
     place: u8,
     crew: Vec<PlayerId>,
-    held: Vec<(u16, Vec<PlayerId>)>,
-    channel: i32,
-    volume: f32,
+    held: Vec<(Command, Vec<PlayerId>)>,
     travelled: f64,
+    cab: CabMemory,
 }
 
 /// The cabs with people in them, by their vehicles.
@@ -57,7 +56,30 @@ pub struct Desks {
     by_vehicle: BTreeMap<VehicleId, Desk>,
     /// The settings a cab begins with.
     pub settings: CabSettings,
+    /// A message is played on the channel of the radio the player of this machine listens to: whoever plays it says so here, and the
+    /// lamp of the radio in the cab follows. The simulation itself doesn't go by it.
+    pub is_radio_speaking: bool,
+    /// What somebody did at a desk of whom it isn't known yet that they sit there.
+    #[cfg(feature = "net")]
+    early: Vec<Early>,
 }
+
+/// A control worked by who isn't of the crew yet. In a session the news of who sits where and what they do come by themselves, and in
+/// any order: a key which is pressed once and held would never be pressed.
+#[cfg(feature = "net")]
+#[derive(Clone, Debug)]
+struct Early {
+    player: PlayerId,
+    input: CabInput,
+    /// How long it has waited \[s\].
+    waited: f64,
+}
+
+/// What was done early waits so long at most \[s\], and so much of it.
+#[cfg(feature = "net")]
+const EARLY_TIME: f64 = 2.0;
+#[cfg(feature = "net")]
+const MOST_EARLY: usize = 64;
 
 /// The number the physics has for a cab.
 fn occupied(cab: u8) -> i32 {
@@ -287,6 +309,24 @@ impl Desks {
                 }
             }
             desk.crew = crew;
+            let is_of_crew = |early: &mut Early| desk.crew.contains(&early.player);
+            let early: Vec<Early> = self.early.extract_if(.., is_of_crew).collect();
+            for Early { player, input, .. } in early {
+                desk.receive(player, &input, rail);
+            }
+        }
+    }
+
+    /// Keeps what somebody did at a desk they aren't known to sit at yet.
+    #[cfg(feature = "net")]
+    pub(crate) fn keep_early(&mut self, player: PlayerId, input: CabInput) {
+        let is_sound = input.value.iter().all(|value| value.is_finite());
+        if is_sound && self.early.len() < MOST_EARLY {
+            self.early.push(Early {
+                player,
+                input,
+                waited: 0.0,
+            });
         }
     }
 
@@ -342,6 +382,11 @@ impl Desks {
 
     /// All cabs go on by a frame, after the vehicles.
     pub(crate) fn step(&mut self, rail: &mut Railway, events: &mut Events, sky: &Sky, dt: f64) {
+        #[cfg(feature = "net")]
+        self.early.retain_mut(|early| {
+            early.waited += dt;
+            early.waited < EARLY_TIME
+        });
         let ids: Vec<VehicleId> = self.by_vehicle.keys().copied().collect();
         for id in ids {
             let Some(desk) = self.by_vehicle.get_mut(&id) else {
@@ -351,7 +396,10 @@ impl Desks {
                 self.by_vehicle.remove(&id);
                 continue;
             }
-            let around = surroundings(rail, sky, id);
+            let around = Surroundings {
+                is_radio_speaking: self.is_radio_speaking,
+                ..surroundings(rail, sky, id)
+            };
             let now = travelled(rail, id);
             desk.cab.add_distance(now - desk.travelled, rail.vehicles.fleet());
             desk.travelled = now;
@@ -386,10 +434,6 @@ impl Desks {
             .map(|vehicle| vehicle.state.frame.position)
             .unwrap_or_default();
         match rest {
-            CabRequest::CustomLamps(vehicle, lamps) => {
-                rail.vehicles.set_custom_lamps(vehicle, lamps);
-                rail.vehicles.set_lamps(vehicle);
-            }
             CabRequest::DirectionChanged(vehicle) => {
                 rail.with_drivers(events, |drivers, around| {
                     drivers.direction_changed(around, vehicle)
@@ -439,25 +483,22 @@ impl Desks {
 
     pub(crate) fn save(&self) -> Vec<DeskState> {
         self.by_vehicle
-            .iter()
-            .map(|(vehicle, desk)| DeskState {
-                vehicle: *vehicle,
+            .values()
+            .map(|desk| DeskState {
                 place: desk.place,
                 crew: desk.crew.clone(),
                 held: desk
                     .held
                     .iter()
-                    .map(|(command, who)| (command.id(), who.iter().copied().collect()))
+                    .map(|(command, who)| (*command, who.iter().copied().collect()))
                     .collect(),
-                channel: desk.cab.radio_channel(),
-                volume: desk.cab.radio_volume(),
                 travelled: desk.travelled,
+                cab: desk.cab.memory(),
             })
             .collect()
     }
 
-    /// Sits everybody down again as they were. The vehicles stay to the bit as they are: whatever sitting down does to them was done
-    /// before they were saved.
+    /// Sits everybody down again as they were. The vehicles stay as they are.
     pub(crate) fn restore(
         &mut self,
         states: &[DeskState],
@@ -466,37 +507,41 @@ impl Desks {
     ) {
         self.by_vehicle.clear();
         for state in states {
-            let Some(kind) = kind_of(rail, state.vehicle) else {
+            let vehicle = state.cab.vehicle();
+            let Some(kind) = kind_of(rail, vehicle) else {
                 continue;
-            };
-            let before = rail.vehicles.fleet().snapshot();
-            let settings = CabSettings {
-                radio_volume: state.volume,
-                ..self.settings
             };
             let cabs = Arc::clone(kind.cabs());
-            let fleet = rail.vehicles.fleet_mut();
-            let Some(mut cab) = Cab::enter(fleet, state.vehicle, cabs, Crew::Person, settings) else {
-                continue;
-            };
-            let channel = f64::from(state.channel);
-            cab.receive(&CabInput::with(Command::RadioChannelSet, channel), fleet);
-            cab.receive(&CabInput::new(Command::RadioChannelSet, Phase::Release), fleet);
-            let mut held = BTreeMap::new();
-            for (command, who) in &state.held {
-                if let Some(command) = Command::from_id(*command) {
-                    cab.receive(&CabInput::new(command, Phase::Press), fleet);
-                    held.insert(command, who.iter().copied().collect());
+            let known = Cab::from_memory(rail.vehicles.fleet(), Arc::clone(&cabs), &state.cab);
+            let (cab, held) = match known {
+                Some(cab) => {
+                    let held = state.held.iter();
+                    let held = held.map(|(command, who)| (*command, who.iter().copied().collect()));
+                    (cab, held.collect())
                 }
-            }
-            cab.take_requests();
-            cab.take_orders();
-            cab.noise_mut().take_cues();
-            if let Err(error) = fleet.restore(&before) {
-                tracing::error!("{error}");
-            }
+                None => {
+                    // its definition has changed since: a desk as one finds it, with the hands off it
+                    tracing::warn!(
+                        vehicle = vehicle.0,
+                        "the desk has other controls than when it was saved"
+                    );
+                    let before = rail.vehicles.fleet().snapshot();
+                    let settings = self.settings;
+                    let fleet = rail.vehicles.fleet_mut();
+                    let Some(mut cab) = Cab::enter(fleet, vehicle, cabs, Crew::Person, settings) else {
+                        continue;
+                    };
+                    cab.take_requests();
+                    cab.take_orders();
+                    cab.noise_mut().take_cues();
+                    if let Err(error) = fleet.restore(&before) {
+                        tracing::error!("{error}");
+                    }
+                    (cab, BTreeMap::new())
+                }
+            };
             self.by_vehicle.insert(
-                state.vehicle,
+                vehicle,
                 Desk {
                     cab,
                     place: state.place,
@@ -533,6 +578,11 @@ fn surroundings(rail: &Railway, sky: &Sky, id: VehicleId) -> Surroundings {
         },
         overcast: world.overcast().into(),
         track_quality: track.map_or(USUAL_QUALITY, |track| track.quality),
+        hunting: vehicle
+            .zip(rail.vehicles.fleet().vehicle(id))
+            .map_or(0.0, |(vehicle, body)| {
+                heard_sway(&vehicle.stock.mmd.internal.shaking, &body.state)
+            }),
         ..Surroundings::default()
     }
 }

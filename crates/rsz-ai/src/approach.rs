@@ -59,6 +59,7 @@ impl Driver {
     /// Follows the braking curve down to the speed ahead (`adjust_desired_speed_for_braking_curve`).
     fn follow_braking_curve(&mut self, scene: &Scene<'_, '_>, speed: f64) {
         self.speeds.acceleration = self.speeds.preferred_acceleration;
+        self.creep_up(scene);
         let crawl = if self.speeds.distance > 10.0 { 10.0 } else { 5.0 };
         if speed <= least_speed(crawl, self.speeds.desired) {
             return;
@@ -127,6 +128,26 @@ impl Driver {
                 uphill_coasting_speed(distance - offset, gravity),
             );
         }
+    }
+
+    /// Shunting locomotives in multiple up to a stop he goes no faster than the train brake still stops them from.
+    ///
+    /// The original doesn't: under 10 km/h it takes power again, up to 10 km/h and more, until 12 m before the signal. An
+    /// engine alone stops there by its independent brake. The train brake takes longer to act than that way lasts, so two
+    /// locomotives in multiple stood before the signal or passed it by the moment his look fell on.
+    fn creep_up(&mut self, scene: &Scene<'_, '_>) {
+        let in_multiple = self.train.vehicles > 1 && self.train.engines == self.train.vehicles;
+        let by_train_brake = self.braking.system == BrakeSystem::Pneumatic && in_multiple;
+        // onto vehicles he goes at a speed of its own
+        let to_a_stop = self.speeds.next == 0.0 && self.obstacle.distance >= 50.0;
+        if !by_train_brake || !to_a_stop || !self.assignment.list.current().any(Orders::SHUNT) {
+            return;
+        }
+        let time = self.response_horizon(scene, 1.0, self.braking.table.first[0]);
+        let room = (self.speeds.distance - self.margins.nearest).max(0.0);
+        // he takes power only so much under the speed he wants, and has to get there
+        let speed = (3.6 * room / time).max(self.margins.under + 1.0);
+        self.speeds.desired = least_speed(self.speeds.desired, speed);
     }
 
     /// The last metres to a stop (`adjust_desired_speed_for_final_approach`).

@@ -11,6 +11,7 @@ use args::*;
 use clap::Parser;
 use rsz_launcher_core::addons::{Archive, ScriptChoice};
 use rsz_launcher_core::classic::Consent;
+use rsz_launcher_core::devices::DeviceChange;
 use rsz_launcher_core::diagnosis::Repair;
 use rsz_launcher_core::launcher::{
     Asker, Cancel, Event, FromLauncher, Launcher, Options, RecordRequest, Request, Response, Told,
@@ -302,6 +303,35 @@ fn request(command: Command) -> Result<Request> {
             Some(ServersCommand::Import { from }) => Request::ImportServers { from },
             Some(ServersCommand::Export { file }) => Request::ExportServers { to: file },
         },
+        Command::Saves { command } => match command {
+            None => Request::Saves {},
+            Some(SavesCommand::Rename { id, name }) => Request::RenameSave { id, name },
+            Some(SavesCommand::Remove { id }) => Request::RemoveSave { id },
+        },
+        Command::Devices { command, walking } => {
+            let place = place(walking);
+            let change = match command {
+                None => return Ok(Request::Devices { place }),
+                Some(DevicesCommand::Press) => return Ok(Request::WaitForPad {}),
+                Some(DevicesCommand::Button {
+                    button,
+                    action,
+                    device,
+                }) => DeviceChange::Button {
+                    device,
+                    button,
+                    action,
+                    shift: false,
+                },
+                Some(DevicesCommand::Reset { device }) => DeviceChange::ResetPad { device },
+                Some(DevicesCommand::Desk { port, baud, off }) => DeviceChange::Desk {
+                    enabled: Some(!off),
+                    port,
+                    baud,
+                },
+            };
+            Request::ChangeDevice { place, change }
+        }
         Command::Hardware => Request::Hardware {},
         Command::Diagnose => Request::Diagnose {},
         Command::Repair { action, id } => {
@@ -314,11 +344,22 @@ fn request(command: Command) -> Result<Request> {
             }
         }
         Command::Report { file } => Request::Report { to: file },
+        Command::Program { command } => match command {
+            None => Request::Program {},
+            Some(ProgramCommand::Install { from, to, desktop }) => {
+                Request::InstallProgram { from, to, desktop }
+            }
+            Some(ProgramCommand::Inspect { file }) => Request::InspectUpdate { path: file },
+            Some(ProgramCommand::Update { file }) => Request::UpdateProgram { path: file },
+            Some(ProgramCommand::RollBack) => Request::RollBackProgram {},
+            Some(ProgramCommand::Remove { player_files }) => Request::RemoveProgram { player_files },
+        },
         Command::Log { classic } => Request::LastLog { classic },
         Command::Request { text } => serde_json::from_str(&text).map_err(wrong)?,
         // done before
         Command::Train(_)
         | Command::Play(_)
+        | Command::Continue { .. }
         | Command::Join { .. }
         | Command::Classic(_)
         | Command::Recordings { .. }
@@ -373,7 +414,12 @@ fn main() -> ExitCode {
         }
         Command::Train(command) => program.train(command),
         Command::Play(play) => program.play(play),
-        Command::Join { invitation, look } => program.join(invitation, look),
+        Command::Continue { id, host, dry_run } => program.go_on(id, host, dry_run),
+        Command::Join {
+            invitation,
+            role,
+            look,
+        } => program.join(invitation, role, look),
         Command::Classic(ClassicCommand::Play {
             drive,
             with_program,

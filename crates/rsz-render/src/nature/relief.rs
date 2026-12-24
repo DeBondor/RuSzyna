@@ -646,7 +646,7 @@ mod tests {
     fn the_volume_of_a_map_is_found_again() {
         let camera = crate::Camera::default();
         let settings = crate::Settings::default();
-        let map = crate::shadows::cascades(&camera, 1.5, Vec3::new(0.3, 0.8, 0.1), &settings)[1];
+        let map = crate::shadows::cascades(&camera, 1.5, Vec3::new(0.3, 0.8, 0.1), &settings, false)[1];
         let found = volume(&map.lookup);
         for place in [
             Vec3::ZERO,

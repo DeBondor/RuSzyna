@@ -17,6 +17,9 @@ use rsz_launcher::desk::{Desk, Dialog, Forced, Game, News, Screen};
 use rsz_launcher::invented::{Invented, Invention, Size, Stand, archives};
 use rsz_launcher::load::Load;
 use rsz_launcher_core::launcher::{Cancel, Event, RecordRequest, RecordResponse, Request, Response};
+use rsz_launcher_core::play::{Start, Weather};
+use rsz_launcher_core::program::ProgramState;
+use rsz_launcher_core::settings::keys::Place;
 use rsz_launcher_core::text::{Language, Result};
 
 /// The launcher in a window of a test.
@@ -531,4 +534,140 @@ fn reports_of_crashes_are_read_and_deleted(cx: &mut TestAppContext) {
     look.press("enter");
     look.within("dialog-0", "yes");
     assert!(!look.sees(("crash-read", 0_usize)));
+}
+
+#[gpui_kit::test]
+fn a_saved_drive_is_named_gone_on_with_and_deleted(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    let ids = |look: &mut Look<'_>| {
+        look.desk(|desk| desk.saves.iter().map(|save| save.id.clone()).collect::<Vec<_>>())
+    };
+    let before = ids(&mut look);
+    assert_eq!(before.len(), 4);
+    look.click(("rename", 0_usize));
+    look.press("n e u enter");
+    let first = look.desk(|desk| desk.saves[0].clone());
+    assert_eq!((&first.id, first.header.name.as_str()), (&before[0], "neu"));
+    // the last line is shown only when all are asked for
+    assert!(!look.sees(("go-on", 3_usize)));
+    look.click("all-saves");
+    assert!(look.sees(("go-on", 3_usize)));
+    let drives = look.drives();
+    look.click(("go-on", 1_usize));
+    assert_eq!(
+        (look.drives(), look.desk(|desk| desk.game.clone())),
+        (drives + 1, Game::None)
+    );
+    // it says that something is lost, and does nothing without a yes
+    look.click(("remove-save", 0_usize));
+    assert_eq!(ids(&mut look), before);
+    look.press("escape");
+    assert_eq!(ids(&mut look), before);
+    look.click(("remove-save", 0_usize));
+    look.click("yes");
+    assert_eq!(ids(&mut look), before[1..]);
+}
+
+#[gpui_kit::test]
+fn the_weather_of_now_needs_a_yes_once(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    let Response::Sceneries(rows) = look.ask(Request::Sceneries {
+        search: String::new(),
+        drivable: true,
+    }) else {
+        panic!("another answer")
+    };
+    let start = Start {
+        scenery: rows[0].file.clone(),
+        weather: Some(Weather::Live),
+        ..Start::default()
+    };
+    let agreed = |look: &mut Look<'_>| {
+        look.desk(|desk| {
+            desk.setting("general.live_weather")
+                .and_then(|value| value.as_bool())
+        })
+    };
+    let play = |look: &mut Look<'_>| {
+        let start = start.clone();
+        let desk = look.desk.clone();
+        desk.update(look.cx, |desk, cx| {
+            desk.play(start, String::new(), String::new(), cx)
+        });
+        look.rest();
+    };
+    let drives = look.drives();
+    play(&mut look);
+    look.press("escape");
+    assert_eq!((look.drives(), agreed(&mut look)), (drives, Some(false)));
+    play(&mut look);
+    look.click("yes");
+    assert_eq!((look.drives(), agreed(&mut look)), (drives + 1, Some(true)));
+    play(&mut look);
+    assert_eq!(look.drives(), drives + 2);
+}
+
+#[gpui_kit::test]
+fn a_button_of_a_pad_gets_another_use(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    look.go(Screen::Settings);
+    look.click(("page", 6_usize));
+    assert!(look.sees("controls") || look.sees("listen"));
+    let west = |look: &Look<'_>| match look.ask(Request::Devices {
+        place: Place::Driving,
+    }) {
+        Response::Devices(view) => {
+            let row = view.pads[0]
+                .buttons
+                .iter()
+                .find(|row| row.button == "west")
+                .cloned();
+            (row.unwrap().action.map(|action| action.action), view.pads[0].own)
+        }
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(west(&look), (Some("hornlowactivate".to_owned()), false));
+    // the invented player presses that button
+    look.click("listen");
+    look.click("no-use");
+    assert_eq!(west(&look), (None, true));
+    look.click("reset-pad");
+    assert_eq!(west(&look), (Some("hornlowactivate".to_owned()), false));
+}
+
+#[gpui_kit::test]
+fn the_program_is_removed_only_after_a_yes(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    let state = |look: &Look<'_>| match look.ask(Request::Program {}) {
+        Response::Program(view) => view.state,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(state(&look), ProgramState::Installed);
+    // as the system's list of programs asks for it
+    let desk = look.desk.clone();
+    desk.update(look.cx, |_, cx| cx.emit(News::Remove));
+    look.rest();
+    assert_eq!(look.desk(|desk| desk.screen), Screen::Settings);
+    look.press("escape");
+    assert_eq!(state(&look), ProgramState::Installed);
+    desk.update(look.cx, |_, cx| cx.emit(News::Remove));
+    look.rest();
+    look.click("yes");
+    assert_eq!(state(&look), ProgramState::Loose);
+}
+
+#[gpui_kit::test]
+fn a_saved_drive_which_crashed_is_what_is_driven_again(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Crash, cx);
+    look.click(("go-on", 1_usize));
+    assert!(look.desk(|desk| matches!(desk.dialog, Some(Dialog::Ended(_)))));
+    let begun = look.desk(|desk| desk.begun.clone()).unwrap().0;
+    let id = look.desk(|desk| desk.saves[1].id.clone());
+    assert_eq!(begun.saved.as_ref(), Some(&id));
+    let drives = look.drives();
+    look.click("drive-again");
+    assert_eq!(look.drives(), drives + 1);
+    // the same one, and not the last which was chosen from its beginning
+    let again = look.desk(|desk| desk.begun.clone()).unwrap().0;
+    assert_eq!((again.saved, again.scenery), (Some(id), String::new()));
 }

@@ -63,6 +63,8 @@ pub struct Terms {
     pub weather: Option<Choice>,
     /// See [`Terms::time`].
     pub temperature: Option<f32>,
+    /// The clock of the host, for a scenery which plays today or now.
+    pub now: Option<(Date, f64)>,
     /// How many frames were done when the clock of the session began.
     pub begun: u64,
 }
@@ -78,6 +80,7 @@ impl Terms {
             date: wish.date,
             weather: wish.weather.clone(),
             temperature: wish.temperature,
+            now: wish.now,
             begun,
         }
     }
@@ -101,8 +104,11 @@ impl Terms {
             date: self.date,
             weather: self.weather.clone(),
             temperature: self.temperature,
+            now: self.now,
             ground,
             vehicle_models,
+            // the scripts run on the machine of the host
+            script_data: None,
         }
     }
 

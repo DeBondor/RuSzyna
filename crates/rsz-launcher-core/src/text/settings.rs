@@ -171,8 +171,8 @@ pub(super) const TEXTS: super::Table = &[
     ("setting.graphics.quality", "Quality", "Jakość"),
     (
         "setting.graphics.quality.help",
-        "Sets all details at once. Those changed under \"Advanced\" stay as they are.",
-        "Ustawia wszystkie szczegóły naraz. Zmienione w „Zaawansowane” pozostają bez zmian.",
+        "Sets all details at once. Those you changed one by one stay as they are.",
+        "Ustawia wszystkie szczegóły naraz. Zmienione pojedynczo pozostają bez zmian.",
     ),
     ("setting.graphics.quality.low", "Low", "Niska"),
     ("setting.graphics.quality.medium", "Medium", "Średnia"),
@@ -263,21 +263,13 @@ pub(super) const TEXTS: super::Table = &[
         "Quick blend",
         "Szybkie łączenie",
     ),
-    (
-        "setting.graphics.upscaling.fsr",
-        "AMD FSR",
-        "AMD FSR",
-    ),
+    ("setting.graphics.upscaling.fsr", "AMD FSR", "AMD FSR"),
     (
         "setting.graphics.upscaling.dlss",
         "NVIDIA DLSS (GeForce RTX)",
         "NVIDIA DLSS (GeForce RTX)",
     ),
-    (
-        "setting.graphics.sharpness",
-        "Sharpness",
-        "Wyostrzenie",
-    ),
+    ("setting.graphics.sharpness", "Sharpness", "Wyostrzenie"),
     (
         "setting.graphics.sharpness.help",
         "How much edges are set off after the temporal smoothing.",
@@ -532,11 +524,7 @@ pub(super) const TEXTS: super::Table = &[
     ("setting.sound.output.5.1", "Speakers 5.1", "Głośniki 5.1"),
     ("setting.sound.output.6.1", "Speakers 6.1", "Głośniki 6.1"),
     ("setting.sound.output.7.1", "Speakers 7.1", "Głośniki 7.1"),
-    (
-        "setting.sound.microphone",
-        "Microphone",
-        "Mikrofon",
-    ),
+    ("setting.sound.microphone", "Microphone", "Mikrofon"),
     (
         "setting.sound.microphone.help",
         "In a session the others hear you while you hold the key for it. Without your consent the microphone is never opened.",
@@ -642,11 +630,7 @@ pub(super) const TEXTS: super::Table = &[
         "Crashes break couplers and throw vehicles off the rails.",
         "Zderzenia zrywają sprzęgi i wykolejają pojazdy.",
     ),
-    (
-        "setting.realism.derailments",
-        "Derailments",
-        "Wykolejenia",
-    ),
+    ("setting.realism.derailments", "Derailments", "Wykolejenia"),
     (
         "setting.realism.derailments.help",
         "Too much speed in a curve and hard shocks in a train throw vehicles off the rails.",

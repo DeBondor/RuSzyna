@@ -1,0 +1,14 @@
+# For packages of distributions, whose programs are in /usr/bin and icons in /usr/share/icons. The launcher writes one of its own
+# with whole paths when a player installs RuSzyna for themselves.
+[Desktop Entry]
+Type=Application
+Name=RuSzyna
+Comment=Railway simulator
+Comment[pl]=Symulator kolei
+Exec=ruszyna-launcher %u
+Icon=ruszyna
+Terminal=false
+Categories=Game;Simulation;
+Keywords=train;railway;simulator;
+Keywords[pl]=pociąg;kolej;symulator;
+MimeType=x-scheme-handler/ruszyna;

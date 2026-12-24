@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use rsz_launcher_core::classic::Consent;
 use rsz_launcher_core::launcher::{Request, Response, bad_request};
-use rsz_launcher_core::play::{ClassicStart, Host, Join, PASSWORD_VARIABLE, Password, Session, Start};
+use rsz_launcher_core::play::{ClassicStart, Host, Join, PASSWORD_VARIABLE, Password, Role, Session, Start};
 use rsz_launcher_core::text::{Result, plain};
 use rsz_launcher_core::train::{Car, SavedTrain, TrainPlace};
 
@@ -166,12 +166,14 @@ impl Program {
                 port: play.port,
                 ask: play.ask,
                 password: password(),
+                role: play.role,
             })
         } else {
             Session::Alone
         };
         let start = Box::new(Start {
             scenery: play.drive.scenery,
+            saved: None,
             train,
             cars,
             vehicle: play.drive.vehicle,
@@ -186,12 +188,32 @@ impl Program {
         });
         self.ask(if play.dry_run {
             Request::Preview(start)
+        } else if play.check {
+            Request::CheckStart(start)
         } else {
             Request::Play(start)
         })
     }
 
-    pub fn join(&self, invitation: String, look: bool) -> Result<Response> {
+    pub fn go_on(&self, id: String, host: bool, dry_run: bool) -> Result<Response> {
+        let start = Box::new(Start {
+            saved: Some(id),
+            session: match host {
+                true => Session::Host(Host {
+                    password: password(),
+                    ..Host::default()
+                }),
+                false => Session::Alone,
+            },
+            ..Start::default()
+        });
+        self.ask(match dry_run {
+            true => Request::Preview(start),
+            false => Request::Play(start),
+        })
+    }
+
+    pub fn join(&self, invitation: String, role: Option<Role>, look: bool) -> Result<Response> {
         if look {
             return self.ask(Request::LookAtSession {
                 invitation,
@@ -201,6 +223,7 @@ impl Program {
         let session = Session::Join(Join {
             invitation,
             password: password(),
+            role,
         });
         self.ask(Request::Play(Box::new(Start {
             session,

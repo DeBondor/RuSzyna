@@ -38,6 +38,7 @@ rsz-net.workspace = true
 rsz-map.workspace = true
 miniz_oxide = "0.9.1"
 serde.workspace = true
+rsz-record.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-addon.workspace = true
 ab_glyph = "0.2.33"

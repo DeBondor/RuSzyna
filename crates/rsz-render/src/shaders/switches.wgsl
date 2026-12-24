@@ -28,3 +28,5 @@ override WITH_DARKNESS: bool = false;
 override WITH_CAB_LIGHT: bool = false;
 // G: drops run down the windscreen, wipers wipe, snow and dirt stay
 override WITH_GLASS: bool = false;
+// small shadows where things touch
+override WITH_CONTACT: bool = false;

@@ -15,7 +15,7 @@ use rsz_net::roles::Role;
 use rsz_net::weather::WeatherNews;
 use rsz_vehicle_def::fiz::Couplings;
 
-use super::contact::Contacts;
+use super::contact::{carry_out, tell_strikes};
 use super::host::{rights_of, vehicle_of};
 use super::line::{Told, follow_change, give_up, pack, set_coupling, show, show_people, take, tell_person};
 use super::parcel::{
@@ -61,7 +61,6 @@ pub struct ClientBridge {
     /// News of the weather which came before the world.
     weather: Vec<WeatherNews>,
     told: Told,
-    contacts: Contacts,
     /// The cab the player has asked for.
     wanted: Option<(VehicleId, u8)>,
     /// ... because they sat there before the train went to another machine for a while.
@@ -85,7 +84,6 @@ impl ClientBridge {
             placed: None,
             weather: Vec::new(),
             told: Told::default(),
-            contacts: Contacts::default(),
             wanted: None,
             again: false,
             couplings: Vec::new(),
@@ -214,9 +212,7 @@ impl ClientBridge {
     fn tell(&mut self, simulation: &mut Simulation, session: &mut ClientSession) {
         let time = self.terms.world_time(simulation.frames());
         self.told.tell(simulation, session, time);
-        for contact in self.contacts.look(simulation, time) {
-            session.report_contact(contact);
-        }
+        tell_strikes(simulation, time, |contact| session.report_contact(contact));
         self.told.rerailed.clear();
         let given = |happening: &Happening| matches!(happening, Happening::RadioStop { .. });
         if simulation.rail.out.iter().any(given) {
@@ -503,9 +499,11 @@ impl ClientBridge {
             .sky
             .begin_at(u64::from(crate::STEPS) * self.terms.begun);
         self.told = Told::default();
-        self.contacts = Contacts::default();
         self.couplings.clear();
         self.waits = false;
+        let mut settings = *simulation.vehicles().settings();
+        settings.replicas_collide = session.welcome().is_none_or(|welcome| welcome.collisions);
+        simulation.rail.vehicles.set_settings(settings);
         follow_players(&mut simulation, session);
         simulation
     }
@@ -577,7 +575,7 @@ impl ClientBridge {
             }
             ClientEvent::Struck { verdict, own } => {
                 if let Some(struck) = own {
-                    self.contacts.settle(simulation, &verdict, struck);
+                    carry_out(simulation, &verdict, struck);
                 }
             }
             ClientEvent::Operate { by, operation } => {

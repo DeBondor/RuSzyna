@@ -470,6 +470,50 @@ pub(super) const KINDS: &[(Kind, Pair, Pair)] = &[
         ),
     ),
     (
+        Kind::TrackKink,
+        (
+            "The track \"{target}\" meets the next one at a kink",
+            "Tor „{target}” łączy się z sąsiednim pod załamaniem",
+        ),
+        (
+            "Align the control vectors of both tracks at the joint so their directions match; a sharp kink throws vehicles sideways.",
+            "Wyrównaj wektory kontrolne obu torów na styku, żeby ich kierunki się zgadzały; ostre załamanie szarpie pojazdami na boki.",
+        ),
+    ),
+    (
+        Kind::GradeJump,
+        (
+            "The gradient of the track \"{target}\" jumps at the joint",
+            "Pochylenie toru „{target}” gwałtownie zmienia się na styku",
+        ),
+        (
+            "Round the change of slope with a vertical curve or adjust the end heights and control points so the grades match.",
+            "Złagodź zmianę pochylenia łukiem pionowym albo popraw wysokości końców i punkty kontrolne, żeby spadki pasowały do siebie.",
+        ),
+    ),
+    (
+        Kind::CantJump,
+        (
+            "The cant of the track \"{target}\" jumps without a ramp",
+            "Przechyłka toru „{target}” zmienia się skokowo bez rampy",
+        ),
+        (
+            "Match the cant at both sides of the joint and introduce it gradually along a transition track before the curve.",
+            "Wyrównaj przechyłkę po obu stronach styku i wprowadź ją stopniowo na torze przejściowym przed łukiem.",
+        ),
+    ),
+    (
+        Kind::VehicleFoul,
+        (
+            "The vehicle \"{target}\" stands foul of a switch at the start",
+            "Pojazd „{target}” stoi w skrajni zwrotnicy na starcie",
+        ),
+        (
+            "Move the trainset further along the track, past the fouling point (W17), so trains on the other way of the switch can pass clear.",
+            "Przesuń skład dalej po torze, za ukres (W17), żeby pociągi na drugim kierunku zwrotnicy mogły przejechać bez kolizji.",
+        ),
+    ),
+    (
         Kind::CurveWithoutLimit,
         (
             "The curve of the track \"{target}\" has no speed limit",

@@ -2,7 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/shadowcascades.cpp in what it does, written anew
 //! The maps of the shadows: where each looks and what may cast a shadow into it.
 
-use glam::{DVec3, Mat4, Vec3, Vec4};
+use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};
 
 use crate::camera::{Camera, Frustum};
 use crate::settings::Settings;
@@ -75,8 +75,14 @@ pub(crate) fn distances(count: u32, near: f32, far: f32) -> Vec<f32> {
         .collect()
 }
 
-/// The maps of the sun.
-pub(crate) fn cascades(camera: &Camera, aspect: f32, sun: Vec3, settings: &Settings) -> Vec<ShadowMap> {
+/// The maps of the sun. `around`: for all directions and not for what the camera sees alone, which makes them coarser.
+pub(crate) fn cascades(
+    camera: &Camera,
+    aspect: f32,
+    sun: Vec3,
+    settings: &Settings,
+    around: bool,
+) -> Vec<ShadowMap> {
     let Some(sun) = sun.try_normalize() else {
         return Vec::new();
     };
@@ -84,7 +90,10 @@ pub(crate) fn cascades(camera: &Camera, aspect: f32, sun: Vec3, settings: &Setti
         return Vec::new();
     }
     let height = (camera.fov * 0.5).tan();
-    let corner = (height * height * (1.0 + aspect * aspect)).sqrt().atan();
+    // the corner farthest from the way the camera looks
+    let corner = (Vec2::new(height * aspect, height) + camera.shift.abs())
+        .length()
+        .atan();
     let ahead = (camera.rotation * DVec3::NEG_Z).as_vec3();
     // the axes of the map don't depend on the camera, or the shadows would crawl when it turns
     let side = if sun.y > 0.999 { Vec3::X } else { Vec3::Y };
@@ -95,7 +104,9 @@ pub(crate) fn cascades(camera: &Camera, aspect: f32, sun: Vec3, settings: &Setti
         .into_iter()
         .map(|far| {
             // the smallest ball around everything seen up to that distance
-            let (along, radius) = if corner < std::f32::consts::FRAC_PI_4 {
+            let (along, radius) = if around {
+                (0.0, far)
+            } else if corner < std::f32::consts::FRAC_PI_4 {
                 let half = far / (2.0 * corner.cos());
                 (half, half)
             } else {
@@ -202,7 +213,7 @@ mod tests {
                 rotation: DQuat::from_rotation_y(0.7),
                 ..Camera::default()
             };
-            let maps = cascades(&camera, aspect, sun, &settings());
+            let maps = cascades(&camera, aspect, sun, &settings(), false);
             assert_eq!(maps.len(), 3);
             let view = crate::camera::View::new(&camera, aspect, glam::Vec2::ZERO);
             for map in &maps {
@@ -238,7 +249,7 @@ mod tests {
                 position: camera,
                 ..Camera::default()
             };
-            let map = cascades(&camera, 1.5, sun, &settings)[0];
+            let map = cascades(&camera, 1.5, sun, &settings, false)[0];
             let spot = map.lookup.transform_point3((thing - camera.position).as_vec3());
             spot.xy() * settings.shadow_size as f32
         };
@@ -261,7 +272,7 @@ mod tests {
         );
         assert!(map.volume.sees(Vec3::Z * 50.0, 0.1) && !map.volume.sees(Vec3::Z * -5.0, 0.1));
         assert!(of_lamp(Vec3::ZERO, Vec3::ZERO, 0.9, 100.0, 1024).is_none());
-        assert!(cascades(&Camera::default(), 1.0, Vec3::NEG_Y, &settings()).is_empty());
+        assert!(cascades(&Camera::default(), 1.0, Vec3::NEG_Y, &settings(), false).is_empty());
     }
 
     #[test]

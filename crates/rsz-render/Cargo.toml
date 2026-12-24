@@ -18,6 +18,8 @@ rsz-core.workspace = true
 rsz-model.workspace = true
 rsz-text.workspace = true
 rsz-texture.workspace = true
+# the figures of the animals, and what they do as plain data
+rsz-wildlife.workspace = true
 wgpu.workspace = true
 bytemuck.workspace = true
 glam.workspace = true

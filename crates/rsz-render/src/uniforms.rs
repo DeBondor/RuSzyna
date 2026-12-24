@@ -50,6 +50,9 @@ pub(crate) struct FrameData {
     pub misc: Vec4,
     pub equator: [Vec4; 3],
     pub shelters: [Mat4; 4],
+    pub lens: Vec4,
+    pub contact: [Vec4; 2],
+    pub screen_white: [Vec4; 3],
 }
 
 pub(crate) const FLAG_REFLECTIONS: u32 = 1;
@@ -79,6 +82,8 @@ impl FrameData {
         self.camera_move = camera_move.extend(0.0);
         let (width, height) = (size.0 as f32, size.1 as f32);
         self.size = Vec4::new(width, height, 1.0 / width, 1.0 / height);
+        let scale = view.projection.y_axis.y;
+        self.lens = Vec4::new(scale, 2.0 / (scale * height), 0.0, 0.0);
     }
 
     /// The air, the clouds and what falls.

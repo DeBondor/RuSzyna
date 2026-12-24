@@ -200,6 +200,7 @@ fn begin_with(
         on_foot: args.on_foot,
         player: args.player.clone(),
         cache: cache.cloned(),
+        folders: folders.cloned(),
         rules: Some(rules_of(folders)),
         lead: LeadWish::of(&args, folders),
         visit,

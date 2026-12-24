@@ -9,6 +9,11 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+default = ["trial"]
+# `rsz-check test`: sceneries run in the test mode. It brings the whole simulation along, which the launcher has no use for
+trial = ["dep:rsz-record", "dep:rsz-sim", "dep:sysinfo"]
+
 [dependencies]
 rsz-core.workspace = true
 rsz-vfs.workspace = true
@@ -17,8 +22,13 @@ rsz-vehicle-def.workspace = true
 rsz-model.workspace = true
 rsz-scenery.workspace = true
 rsz-events.workspace = true
+rsz-dynamics.workspace = true
 rsz-track.workspace = true
+rsz-vehicle.workspace = true
 rsz-texture.workspace = true
+rsz-record = { workspace = true, optional = true }
+rsz-sim = { workspace = true, optional = true }
+sysinfo = { version = "0.37", default-features = false, features = ["system"], optional = true }
 rsz-addon.workspace = true
 clap = { workspace = true, features = ["env"] }
 rayon.workspace = true

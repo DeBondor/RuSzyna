@@ -5,7 +5,9 @@ use std::path::Path;
 
 use super::{DriveRow, HardwareView, Launcher, ProfileView, Request, Response, SettingsView, lock};
 use crate::date::Date;
+use crate::devices::{self, DeviceChange};
 use crate::profile::{self, Drives, ExportFormat, export, statistics};
+use crate::saves::Saves;
 use crate::sessions::{Servers, fetch, read_list, write_list};
 use crate::settings::keys::{self, KeyChange, Place};
 use crate::settings::{self, Settings, realism, sections, set_realism, suggested_quality};
@@ -58,6 +60,29 @@ impl Launcher {
             keys::save(&self.folders.settings, &config)?;
         }
         Ok(Response::Keys(Box::new(keys::keys(&config, place, search))))
+    }
+
+    pub(super) fn devices(&self, place: Place, change: Option<&DeviceChange>) -> Result<Response> {
+        let _one_at_a_time = lock(&self.changing);
+        let (mut config, notices) = keys::load(&self.folders.settings)?;
+        if let Some(change) = change {
+            devices::change(&mut config, place, change)?;
+            keys::save(&self.folders.settings, &config)?;
+        }
+        let mut view = devices::devices(&config, &self.options.devices, place);
+        view.notices.splice(0..0, notices);
+        Ok(Response::Devices(Box::new(view)))
+    }
+
+    pub(super) fn saves(&self, request: &Request) -> Result<Response> {
+        let saves = Saves::open(self.folders.saves()?);
+        let _one_at_a_time = lock(&self.changing);
+        match request {
+            Request::RenameSave { id, name } => saves.rename(id, name)?,
+            Request::RemoveSave { id } => saves.remove(id)?,
+            _ => {}
+        }
+        Ok(Response::Saves(saves.list()?))
     }
 
     pub(super) fn change_profile(&self, request: &Request) -> Result<Response> {
@@ -140,7 +165,8 @@ impl Launcher {
     pub(super) fn hardware_view(&self) -> Response {
         let hardware = self.hardware().clone();
         let (suggested, reason) = suggested_quality(&hardware);
-        let notices = hardware.notices(Date::of(crate::date::now()));
+        let mut notices = self.driver_notices();
+        notices.extend(hardware.notices(Date::of(crate::date::now())));
         Response::Hardware(Box::new(HardwareView {
             hardware,
             notices,

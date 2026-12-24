@@ -48,6 +48,7 @@ pub fn plain_settings() -> Settings {
         sky_volume: rsz_render::sky_volume::SkyVolumeSettings::nothing(),
         lamp_effects: rsz_render::lamps::LampEffectSettings::nothing(),
         windscreen: rsz_render::windscreen::WindscreenSettings::nothing(),
+        contact: rsz_render::contact::ContactSettings::nothing(),
         ..Settings::default()
     }
 }
@@ -176,6 +177,10 @@ impl Stage {
     /// Draws the frame once.
     pub fn draw(&mut self, frame: &Frame<'_>) -> Stats {
         self.time += 1.0 / 60.0;
+        // no window holds the frames back here: on a busy card hundreds of them would wait, each with its buffers, in some GB
+        if ((self.time * 60.0) as u64).is_multiple_of(8) {
+            let _ = self.renderer.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        }
         self.renderer.render(
             &Frame {
                 time: self.time,

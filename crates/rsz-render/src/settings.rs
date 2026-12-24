@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! How much work the renderer may give to the graphics card.
 
+use crate::contact::ContactSettings;
 use crate::ground::GroundSettings;
 use crate::lamps::LampEffectSettings;
 use crate::nature::NatureSettings;
@@ -101,6 +102,8 @@ pub struct Settings {
     pub lamp_effects: LampEffectSettings,
     /// The glass of a cab.
     pub windscreen: WindscreenSettings,
+    /// Small shadows where things touch.
+    pub contact: ContactSettings,
 }
 
 impl Default for Settings {
@@ -146,6 +149,7 @@ impl Settings {
             ground: GroundSettings::of(quality),
             lamp_effects: LampEffectSettings::of(quality),
             windscreen: WindscreenSettings::of(quality),
+            contact: ContactSettings::of(quality),
         };
         match quality {
             Quality::Low => Self {
@@ -209,6 +213,47 @@ impl Settings {
         }
     }
 
+    /// The settings without one of the effects, by the name the renderer gives it.
+    pub(crate) fn without(mut self, effect: &str) -> Self {
+        match effect {
+            "picture" => self.picture = PictureSettings::nothing(),
+            "ground" => self.ground = GroundSettings::nothing(),
+            "nature" => {
+                self.nature.grass = false;
+                self.nature.sway = false;
+                self.nature.track_passing = false;
+            }
+            "lamps" => self.lamp_effects = LampEffectSettings::nothing(),
+            "sky volume" => self.sky_volume = SkyVolumeSettings::nothing(),
+            "particles" => self.particles = ParticleSettings::nothing(),
+            "windscreen" => self.windscreen = WindscreenSettings::nothing(),
+            "upscaling" => {
+                if self.anti_aliasing == AntiAliasing::Temporal {
+                    self.anti_aliasing = AntiAliasing::Samples(4);
+                }
+                self.upscaling.frame_time = None;
+            }
+            "contact shadows" => self.contact = ContactSettings::nothing(),
+            _ => {}
+        }
+        self
+    }
+
+    /// What the settings say of an effect, to see whether it has changed.
+    pub(crate) fn of_effect(&self, effect: &str) -> String {
+        match effect {
+            "picture" => format!("{:?}", self.picture),
+            "ground" => format!("{:?}", self.ground),
+            "nature" => format!("{:?}", self.nature),
+            "lamps" => format!("{:?}", self.lamp_effects),
+            "sky volume" => format!("{:?} {} {}", self.sky_volume, self.clouds, self.beams),
+            "particles" => format!("{:?} {}", self.particles, self.precipitation),
+            "windscreen" => format!("{:?}", self.windscreen),
+            "upscaling" => format!("{:?} {:?}", self.upscaling, self.anti_aliasing),
+            _ => String::new(),
+        }
+    }
+
     /// The same settings with each number in the range the renderer takes.
     pub(crate) fn checked(mut self) -> Self {
         let finite = |value: f32, otherwise: f32| if value.is_finite() { value } else { otherwise };
@@ -231,6 +276,7 @@ impl Settings {
         self.ground = self.ground.checked();
         self.lamp_effects = self.lamp_effects.checked();
         self.windscreen = self.windscreen.checked();
+        self.contact = self.contact.checked();
         self
     }
 }

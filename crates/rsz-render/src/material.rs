@@ -21,7 +21,8 @@ pub enum Role {
     Normal = 1,
     /// Red: reflectance, green: gloss, blue: metal. With [`Features::PBR`] occlusion, roughness and metal.
     Gloss = 2,
-    /// The normals of a small pattern laid many times over the surface.
+    /// The normals of a small pattern laid many times over the surface. With [`Features::PBR`] and [`Features::PARALLAX`] red: the height
+    /// of the surface, white the highest.
     Detail = 3,
     /// Alpha: how much is reflected. With [`Features::PBR`] the light the surface gives, with [`Features::WATER`] the ripples,
     /// with [`Features::WIPED`] the drops.
@@ -88,6 +89,8 @@ impl Features {
     pub const SWAYS: Self = Self(1 << 15);
     /// On a track which passes into its neighbours: [`MaterialDesc::passing`].
     pub const PASSES: Self = Self(1 << 16);
+    /// Its colours are at the corners: [`PreparedModel::add_coloured`](crate::PreparedModel::add_coloured).
+    pub const CORNER_COLOURS: Self = Self(1 << 17);
 
     /// Whether all of `other` are here.
     pub fn has(self, other: Self) -> bool {
@@ -172,14 +175,12 @@ impl Shader {
         let gloss: &[_] = &[DIFFUSE, NORMAL, GLOSS];
         let detail: &[_] = &[DIFFUSE, NORMAL, (2, "detailnormalmap", Role::Detail)];
         let detail_gloss: &[_] = &[DIFFUSE, NORMAL, GLOSS, (3, "detailnormalmap", Role::Detail)];
-        let pbr: &[_] = &[
-            DIFFUSE,
-            NORMAL,
-            (2, "orm", Role::Gloss),
-            (3, "emissive", Role::Extra),
-            (4, "coatmap", Role::Mask),
-            (4, "detailnormalmap", Role::Detail),
-        ];
+        const ORM: (u8, &str, Role) = (2, "orm", Role::Gloss);
+        const SHINE: (u8, &str, Role) = (3, "emissive", Role::Extra);
+        let pbr: &[_] = &[DIFFUSE, NORMAL, ORM, SHINE];
+        let pbr_coat: &[_] = &[DIFFUSE, NORMAL, ORM, SHINE, (4, "coatmap", Role::Mask)];
+        let pbr_detail: &[_] = &[DIFFUSE, NORMAL, ORM, SHINE, (4, "detailnormalmap", Role::Detail)];
+        let pbr_parallax: &[_] = &[DIFFUSE, NORMAL, ORM, SHINE, (4, "heightmap", Role::Detail)];
         let glass: &[_] = &[
             DIFFUSE,
             (1, "raindropsatlas", Role::Extra),
@@ -230,9 +231,9 @@ impl Shader {
             "shadowlessnormalmap" => (F::NORMAL | F::SHADOWLESS, 0.0, normal),
             "shadowlessnormalmap_specgloss" => (F::NORMAL | F::SHADOWLESS | F::GLOSS, 0.0, gloss),
             "normalmap_phys" | "pbr" => (F::NORMAL | F::PBR, 1.0, pbr),
-            "pbr_detail" => (F::NORMAL | F::PBR | F::DETAIL, 1.0, pbr),
-            "pbr_coat" => (F::NORMAL | F::PBR, 1.0, pbr),
-            "pbr_parallax" => (F::NORMAL | F::PBR | F::PARALLAX, 1.0, pbr),
+            "pbr_detail" => (F::NORMAL | F::PBR | F::DETAIL, 1.0, pbr_detail),
+            "pbr_coat" => (F::NORMAL | F::PBR, 1.0, pbr_coat),
+            "pbr_parallax" => (F::NORMAL | F::PBR | F::PARALLAX, 1.0, pbr_parallax),
             "water" | "water_specgloss" => (
                 F::NORMAL | F::WATER,
                 1.0,
@@ -309,6 +310,11 @@ impl MaterialDesc {
             self_illumination: material.self_illumination,
             ..Self::default()
         };
+        let coated = name == "pbr_coat";
+        if coated {
+            // varnish all over unless the file says otherwise
+            desc.special.z = 1.0;
+        }
         for binding in &material.textures {
             let role = shader
                 .textures
@@ -324,7 +330,7 @@ impl MaterialDesc {
             }
         }
         for (slot, value) in &material.params {
-            desc.set(slot, *value);
+            desc.set(slot, *value, coated);
         }
         if let Some(colour) = desc.colour.filter(|_| desc.features.has(Features::WATER)) {
             // 1 and how murky the water is, for the lakes
@@ -341,13 +347,19 @@ impl MaterialDesc {
                 desc.features.0 &= !feature.0;
             }
         }
-        if !desc.features.has(Features::NORMAL) {
+        // the height is in the texture of the normals, but for the physical ones, which have it in one of its own
+        let height = if desc.features.has(Features::PBR) {
+            Role::Detail
+        } else {
+            Role::Normal
+        };
+        if desc.textures[height as usize].is_none() {
             desc.features.0 &= !Features::PARALLAX.0;
         }
         Ok(desc)
     }
 
-    fn set(&mut self, slot: &Slot, value: Vec4) {
+    fn set(&mut self, slot: &Slot, value: Vec4, coated: bool) {
         let brightest = value.truncate().max_element();
         let detail = self.features.has(Features::DETAIL);
         let pbr = self.features.has(Features::PBR);
@@ -357,13 +369,25 @@ impl MaterialDesc {
                 self.diffuse = Some(value.x);
                 self.specular = Some(value.y);
                 self.reflection = value.z;
-                self.glossiness = value.w;
+                if pbr {
+                    // the strength of the light it gives
+                    self.special.y = value.w;
+                } else {
+                    self.glossiness = value.w;
+                }
             }
             Slot::Number(2) => {
                 // the third vector is laid out as each shader likes
                 let parallax = self.features.has(Features::PARALLAX);
                 if pbr {
-                    self.special = Vec4::new(value.x, self.special.y, value.y, value.z);
+                    self.special.x = value.x;
+                    if coated {
+                        (self.special.z, self.special.w) = (value.y, value.w);
+                    } else if detail {
+                        (self.relief.x, self.relief.y) = (value.y, value.z);
+                    } else if parallax {
+                        self.relief.z = value.y;
+                    }
                 } else if detail && parallax {
                     self.relief = value;
                 } else if parallax {
@@ -390,7 +414,7 @@ impl MaterialDesc {
                 "wave_strength" | "raindrop_grid_size" | "vat_speed" | "roughness" => {
                     self.special.x = value.x
                 }
-                "wave_speed" | "emission" | "vat_random" => self.special.y = value.x,
+                "wave_speed" | "emission" | "emissive" | "vat_random" => self.special.y = value.x,
                 "coat" => self.special.z = value.x,
                 "coat_roughness" => self.special.w = value.x,
                 _ => {}

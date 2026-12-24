@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::kinematic::PERIOD;
-use super::{CrossingGate, Stock, VehicleWorld, WorldState, WorldVehicle, flank, road};
+use super::{CrossingGate, Stock, VehicleWorld, WorldState, WorldVehicle, flank, road, strikes};
 
 /// What a vehicle is, beside its state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +36,7 @@ pub struct WorldSnapshot {
     pub fleet: FleetSnapshot,
     flank_contacts: flank::Contacts,
     road_contacts: road::Contacts,
+    met: Vec<strikes::Met>,
     gates: Vec<CrossingGate>,
     watched: Vec<VehicleId>,
     ticks: u64,
@@ -103,6 +104,7 @@ impl VehicleWorld {
             fleet: self.fleet.snapshot(),
             flank_contacts: self.flank_contacts.clone(),
             road_contacts: self.road_contacts.clone(),
+            met: self.met.clone(),
             gates: self.gates.clone(),
             watched: self.watched.clone(),
             ticks: self.ticks,
@@ -211,6 +213,7 @@ impl VehicleWorld {
         self.fleet = fleet;
         self.flank_contacts.clone_from(&snapshot.flank_contacts);
         self.road_contacts.clone_from(&snapshot.road_contacts);
+        self.met.clone_from(&snapshot.met);
         // those of the scenery are as many as ever
         for (gate, saved) in self.gates.iter_mut().zip(&snapshot.gates) {
             *gate = *saved;

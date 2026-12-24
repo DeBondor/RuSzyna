@@ -180,6 +180,11 @@ pub fn knock(wish: VisitWish, watch: &Watch) -> Result<Arrival, LoadFailure> {
 }
 
 impl Arrival {
+    /// The clock of the host, for a scenery which plays today or now.
+    pub fn now(&self) -> Option<(rsz_weather::Date, f64)> {
+        self.terms.now
+    }
+
     /// What to load to play along.
     pub fn wish(&self, cache: Option<std::path::PathBuf>) -> Wish {
         Wish {

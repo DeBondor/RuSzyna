@@ -43,6 +43,7 @@ pub mod record;
 pub mod rules;
 pub mod save;
 pub mod sim;
+pub mod trial;
 pub mod view;
 
 pub use action::{Action, Leaving, Refusal, Right, Rights};

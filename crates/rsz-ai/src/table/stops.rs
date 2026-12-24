@@ -318,6 +318,7 @@ impl Driver {
             self.flags.stop_here = true;
             if self.assignment.list.following() != Orders::CHANGE_DIRECTION {
                 self.order_push(scene, Orders::CHANGE_DIRECTION);
+                // never the last station, which nobody turns round at by the timetable
                 self.order_push(scene, Orders::OBEY_TRAIN);
             }
         } else {

@@ -9,7 +9,7 @@ use rsz_physics::traction::drive;
 use rsz_physics::types::LampSet;
 use rsz_physics::{Vehicle, VehicleCommand as C};
 use rsz_vehicle::lights::RED_LAMPS;
-use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, EimController, EngineKind, SourceKind, Start, TrainKind};
+use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, EimController, EngineKind, Start, TrainKind};
 
 use crate::driver::Driver;
 use crate::hints::Hint;
@@ -137,9 +137,6 @@ impl Driver {
             0.5 * (self.power.voltage + line.max(motors.state.electrics.pantograph_circuit.supply_voltage));
         let least = motors
             .definition
-            .fiz
-            .power
-            .engine
             .collector()
             .map_or(0.0, |collector| collector.min_voltage);
         let hints = &own.definition.fiz.control.ai;
@@ -235,9 +232,6 @@ impl Driver {
             let circuit = &body.state.electrics.pantograph_circuit;
             let count = body
                 .definition
-                .fiz
-                .power
-                .engine
                 .collector()
                 .map_or(0, |collector| collector.count);
             Some((circuit.voltage, circuit.supply_voltage, count))
@@ -267,9 +261,6 @@ impl Driver {
         };
         let count = roof
             .definition
-            .fiz
-            .power
-            .engine
             .collector()
             .map_or(0, |collector| collector.count);
         if self.timers.idle <= LONG_STOP || self.timers.stop.abs() <= 15.0 || count <= 1 {
@@ -450,7 +441,7 @@ impl Driver {
         let open = !main.contactors.closed && !motors.state.controllers.waits_on_first;
         match motors.definition.engine() {
             EngineKind::ElectricSeriesMotor => {
-                let collector = motors.definition.fiz.power.engine.collector();
+                let collector = motors.definition.collector();
                 let (least, most) = collector.map_or((0.0, 0.0), |collector| {
                     (collector.min_voltage, collector.max_voltage)
                 });
@@ -699,5 +690,5 @@ impl Driver {
 
 /// Whether the main circuit takes its power from a wire.
 fn is_collector(body: &Body<'_>) -> bool {
-    body.definition.fiz.power.engine.kind == SourceKind::CurrentCollector
+    body.definition.has_collectors()
 }

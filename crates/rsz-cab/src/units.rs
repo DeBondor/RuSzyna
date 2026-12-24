@@ -9,6 +9,7 @@ use rsz_physics::doors::closure_of;
 use rsz_physics::types::{BySide, CouplingSet, DoorClosure, Side};
 use rsz_physics::{Fleet, Vehicle, VehicleDefinition};
 use rsz_vehicle_def::fiz::{CompressorSupply, Couplings, DoorControl, SourceKind, Start};
+use serde::{Deserialize, Serialize};
 
 /// The most vehicles a train is walked along, should its couplings go round in a circle.
 const LONGEST: usize = 1000;
@@ -16,7 +17,7 @@ const LONGEST: usize = 1000;
 const WITH_ENGINE: f64 = 0.01;
 
 /// The vehicles a cab works on. They can be one and the same.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Units {
     /// The one the driver is in, whose brakes he works.
     pub occupied: VehicleId,
@@ -179,7 +180,7 @@ fn cable(fleet: &Fleet, id: VehicleId, end: End) -> impl Iterator<Item = Vehicle
 }
 
 /// What the driver has to know of his whole train (the `IsAny...` of the original).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Consist {
     /// Doors or their steps are open, on the sides of the occupied vehicle.
     pub doors_open: BySide<bool>,

@@ -19,7 +19,6 @@ use crate::frame::Weather;
 use crate::gpu::Gpu;
 use crate::lights::LampData;
 use crate::settings::{Quality, Settings};
-#[cfg(test)]
 use crate::shaders::Program;
 use crate::shadows::ShadowMap;
 
@@ -470,6 +469,10 @@ impl Effect for Ground {
         }
     }
 
+    fn again(&mut self, _: &Look<'_>, _: &[LampData]) {
+        self.map.again();
+    }
+
     fn prepare(&mut self, work: &mut Work<'_, '_>) {
         let Some(settings) = self.settings.clone() else {
             return;
@@ -519,6 +522,5 @@ impl Effect for Ground {
     }
 }
 
-/// The programs of this effect, for the tests which check them all.
-#[cfg(test)]
+/// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[map::ABOVE, map::WAYS, map::DRIFTS, marks::MARKS, sheet::SHEET];

@@ -37,6 +37,9 @@ postcard.workspace = true
 clap.workspace = true
 rayon.workspace = true
 blake3.workspace = true
+# the packages of RuSzyna are zips, with the sums everybody can check by hand
+zip.workspace = true
+sha2 = "0.11.3"
 # the size of the memory, the free space of the disks, and whether a process still runs: std can't tell, and asking the
 # system by hand would need `unsafe`
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
@@ -52,4 +55,3 @@ windows-registry = "0.101"
 rsz-audio.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
-zip.workspace = true

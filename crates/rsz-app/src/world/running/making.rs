@@ -6,13 +6,16 @@ use std::time::Duration;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PlayerId, VehicleId};
+use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::saves::Saves;
 use rsz_launcher_core::text::Message;
+use rsz_record::blackbox::{Keep, LocalTime};
 use rsz_sim::net::{Terms, settle};
 use rsz_sim::{Leaving, Rules, Simulation, walker_of};
 use rsz_vfs::UserDir;
 
 use super::RunningWorld;
+use super::drive::Drive;
 use super::kinds::Kinds;
 use crate::content::{Content, LoadFailure, Stage, Watch, Wish};
 use crate::session::Party;
@@ -29,6 +32,8 @@ const FIRST: PlayerId = PlayerId(0);
 const BESIDE: f64 = 0.9;
 /// A place of the scenery is near to the host within this \[m\].
 const NEAR: f64 = 80.0;
+/// The folder of the player's data the scripts of sceneries may keep files in.
+const SCRIPTS: &str = "scripts";
 
 /// Makes a [`RunningWorld`].
 #[derive(Default)]
@@ -47,6 +52,8 @@ pub struct RunningMaker {
     pub lead: Option<LeadWish>,
     /// Goes to somebody else.
     pub visit: Option<VisitWish>,
+    /// The player's folders, for what stays of the drive: the black box, the log and the odometers. None: nothing stays.
+    pub folders: Option<Folders>,
     /// Goes on with this saved drive.
     pub saved: Option<(Saves, String)>,
     /// Where drives are saved.
@@ -61,6 +68,8 @@ pub struct RunningMaker {
 #[derive(Default)]
 pub struct Prepared {
     wish: Option<Wish>,
+    /// The clock the scenery was begun by, for one which plays today or now: that of who leads, or of the saved drive.
+    now: Option<(rsz_weather::Date, f64)>,
     arrival: Option<Arrival>,
     saved: Option<SavedGame>,
 }
@@ -70,6 +79,7 @@ impl WorldMaker for RunningMaker {
         let wish = if let Some(visit) = self.visit.take() {
             let arrival = knock(visit, watch)?;
             let wish = arrival.wish(wish.cache);
+            self.prepared.now = arrival.now();
             self.prepared.arrival = Some(arrival);
             wish
         } else if let Some((saves, id)) = self.saved.take() {
@@ -77,9 +87,11 @@ impl WorldMaker for RunningMaker {
             let found = saves.read(&id).map_err(|failure| failed(failure.message))?;
             let saved = SavedGame::from_bytes(&found.state).map_err(failed)?;
             let wish = saved.wish(wish.cache);
+            self.prepared.now = saved.terms.now;
             self.prepared.saved = Some(saved);
             wish
         } else {
+            self.prepared.now = Some(clock());
             wish
         };
         self.prepared.wish = Some(wish.clone());
@@ -88,8 +100,16 @@ impl WorldMaker for RunningMaker {
     }
 
     fn make(mut self: Box<Self>, content: &Arc<Content>, watch: &Watch) -> Result<Made, Message> {
-        let simulated = read(content, watch)?;
-        let begun = begun(content, self.prepared.wish.as_ref());
+        let mut begun = begun(content, &self.prepared);
+        if self.prepared.arrival.is_none() {
+            // in the session of somebody else the scripts run on their machine
+            let folder = self
+                .folders
+                .as_ref()
+                .map(|folders| folders.data.subfolder(SCRIPTS));
+            begun.script_data = folder.and_then(|folder| Some(folder.ok()?.root().to_owned()));
+        }
+        let simulated = read(content, &begun, watch)?;
         let kinds = Kinds::new(content);
         let (me, party, start, saver, driven);
         if let Some(arrival) = self.prepared.arrival.take() {
@@ -156,6 +176,15 @@ impl WorldMaker for RunningMaker {
         let mut world = RunningWorld::new(content, party, kinds, me, saver);
         world.driven = driven;
         world.prepare_forms(self.cache.as_ref());
+        world.drive = self.folders.as_ref().map(|folders| {
+            Drive::start(
+                &mut world.simulation,
+                me,
+                folders,
+                Keep::default(),
+                env!("CARGO_PKG_VERSION"),
+            )
+        });
         watch.at(Stage::World, 1.0);
         Ok(Made {
             world: Box::new(world),
@@ -166,7 +195,8 @@ impl WorldMaker for RunningMaker {
 }
 
 /// What the scenery was read by, in the words of the simulation.
-fn begun(content: &Content, wish: Option<&Wish>) -> rsz_sim::load::Wish {
+fn begun(content: &Content, prepared: &Prepared) -> rsz_sim::load::Wish {
+    let wish = prepared.wish.as_ref();
     rsz_sim::load::Wish {
         scenery: content.scenery.clone(),
         seed: content.seed,
@@ -174,8 +204,21 @@ fn begun(content: &Content, wish: Option<&Wish>) -> rsz_sim::load::Wish {
         date: wish.and_then(|wish| wish.date),
         weather: wish.and_then(|wish| wish.weather.clone()),
         temperature: wish.and_then(|wish| wish.temperature),
+        now: prepared.now,
         ..Default::default()
     }
+}
+
+/// The day and the seconds since midnight on the clock of the player.
+fn clock() -> (rsz_weather::Date, f64) {
+    let now = LocalTime::now();
+    let date = rsz_weather::Date {
+        year: now.year.into(),
+        month: now.month,
+        day: now.day,
+    };
+    let minutes = f64::from(now.hour) * 60.0 + f64::from(now.minute);
+    (date, minutes * 60.0 + f64::from(now.second))
 }
 
 /// Where the player of a new drive begins.
@@ -253,15 +296,14 @@ fn door_of(content: &Content, simulation: &Simulation, kinds: &Kinds, start: &St
 }
 
 /// Reads the scenery for the simulation, which keeps other things of it than the picture does.
-fn read(content: &Arc<Content>, watch: &Watch) -> Result<Arc<rsz_sim::load::Content>, Message> {
-    let wish = rsz_sim::load::Wish {
-        scenery: content.scenery.clone(),
-        seed: content.seed,
-        ..Default::default()
-    };
+fn read(
+    content: &Arc<Content>,
+    wish: &rsz_sim::load::Wish,
+    watch: &Watch,
+) -> Result<Arc<rsz_sim::load::Content>, Message> {
     let inner = rsz_sim::load::Watch::new();
     let read = std::thread::scope(|scope| {
-        let loading = scope.spawn(|| rsz_sim::load::Content::load(content.files.clone(), &wish, &inner));
+        let loading = scope.spawn(|| rsz_sim::load::Content::load(content.files.clone(), wish, &inner));
         while !loading.is_finished() {
             if watch.is_stopped() {
                 inner.stop();

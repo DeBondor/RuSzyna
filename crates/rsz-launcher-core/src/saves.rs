@@ -175,7 +175,9 @@ impl Saves {
             return Some(say!("saves.format", version = &header.version));
         }
         let state = self.dir.disk_path(&format!("{id}/{STATE}")).ok();
-        let size = state.and_then(|path| std::fs::metadata(path).ok()).map(|data| data.len());
+        let size = state
+            .and_then(|path| std::fs::metadata(path).ok())
+            .map(|data| data.len());
         (size != Some(header.bytes)).then(|| say!("saves.damaged"))
     }
 
@@ -230,7 +232,12 @@ impl Saves {
                 self.dir.write(&format!("{id}/{OVERLAY}/{file}"), &content)?;
             }
         }
-        let name: String = header.name.trim().chars().filter(|letter| !letter.is_control()).collect();
+        let name: String = header
+            .name
+            .trim()
+            .chars()
+            .filter(|letter| !letter.is_control())
+            .collect();
         let header = SaveHeader {
             format: SAVE_FORMAT,
             name: name.chars().take(LONGEST_NAME).collect(),
@@ -274,7 +281,11 @@ impl Saves {
         if let Some(fault) = found.fault {
             return Err(fault.message.into());
         }
-        let name: String = name.trim().chars().filter(|letter| !letter.is_control()).collect();
+        let name: String = name
+            .trim()
+            .chars()
+            .filter(|letter| !letter.is_control())
+            .collect();
         found.header.name = name.chars().take(LONGEST_NAME).collect();
         found.header.kind = SaveKind::ByHand;
         write_json(&self.dir, &format!("{id}/{HEADER}"), &found.header)
@@ -306,8 +317,13 @@ impl Saves {
     fn sweep(&self) {
         const OLD: std::time::Duration = std::time::Duration::from_secs(3600);
         for entry in self.dir.list("").unwrap_or_default() {
-            let old = entry.modified.and_then(|at| at.elapsed().ok()).is_some_and(|age| age > OLD);
-            let left = entry.is_folder && is_id(&entry.name) && !self.dir.exists(&format!("{}/{HEADER}", entry.name));
+            let old = entry
+                .modified
+                .and_then(|at| at.elapsed().ok())
+                .is_some_and(|age| age > OLD);
+            let left = entry.is_folder
+                && is_id(&entry.name)
+                && !self.dir.exists(&format!("{}/{HEADER}", entry.name));
             if old && left {
                 let _ = self.dir.remove_folder(&entry.name);
             }
@@ -357,7 +373,12 @@ mod tests {
         std::fs::create_dir_all(overlay.join("scenery")).unwrap();
         std::fs::write(overlay.join("scenery/$td.scn"), "trainset").unwrap();
         let id = saves
-            .write(header(1_797_990_559, SaveKind::ByHand), b"state", Some(b"png"), Some(&overlay))
+            .write(
+                header(1_797_990_559, SaveKind::ByHand),
+                b"state",
+                Some(b"png"),
+                Some(&overlay),
+            )
             .unwrap();
         let listed = saves.list().unwrap();
         assert_eq!(listed.len(), 1);
@@ -387,7 +408,10 @@ mod tests {
             ids.push(saves.write(header(saved, kind), b"s", None, None).unwrap());
         }
         let listed: Vec<String> = saves.list().unwrap().into_iter().map(|save| save.id).collect();
-        assert_eq!(listed, [ids[3].clone(), ids[2].clone(), ids[1].clone(), ids[0].clone()]);
+        assert_eq!(
+            listed,
+            [ids[3].clone(), ids[2].clone(), ids[1].clone(), ids[0].clone()]
+        );
         assert_eq!(saves.prune(1).unwrap(), [ids[2].clone(), ids[1].clone()]);
         // one with a name is no longer the game's to delete
         saves.rename(&ids[3], "Mine").unwrap();
@@ -399,7 +423,9 @@ mod tests {
     #[test]
     fn a_damaged_one_says_so() {
         let (_folder, saves) = saves();
-        let id = saves.write(header(5, SaveKind::ByHand), b"state", None, None).unwrap();
+        let id = saves
+            .write(header(5, SaveKind::ByHand), b"state", None, None)
+            .unwrap();
         let key = |saves: &Saves| saves.get(&id).unwrap().fault.map(|fault| fault.message.key);
         // of the same length: only the sum tells
         saves.dir.write(&format!("{id}/{STATE}"), b"stale").unwrap();
@@ -407,7 +433,10 @@ mod tests {
         assert_eq!(saves.read(&id).unwrap_err().message.key, "saves.damaged");
         saves.dir.write(&format!("{id}/{STATE}"), b"st").unwrap();
         assert_eq!(key(&saves).as_deref(), Some("saves.damaged"));
-        saves.dir.write(&format!("{id}/{HEADER}"), br#"{"format":99,"version":"9.0"}"#).unwrap();
+        saves
+            .dir
+            .write(&format!("{id}/{HEADER}"), br#"{"format":99,"version":"9.0"}"#)
+            .unwrap();
         assert_eq!(key(&saves).as_deref(), Some("saves.format"));
         saves.dir.write(&format!("{id}/{HEADER}"), b"{").unwrap();
         assert_eq!(key(&saves).as_deref(), Some("error.bad_file"));
@@ -420,7 +449,11 @@ mod tests {
         let (folder, saves) = saves();
         std::fs::write(folder.path().join(HEADER), "{}").unwrap();
         for wrong in ["..", ".", "", "../saves", "a/b", "C:", "2026\\1"] {
-            assert_eq!(saves.remove(wrong).unwrap_err().message.key, "saves.none", "{wrong}");
+            assert_eq!(
+                saves.remove(wrong).unwrap_err().message.key,
+                "saves.none",
+                "{wrong}"
+            );
         }
         assert!(folder.path().join(HEADER).is_file());
     }

@@ -54,6 +54,29 @@ impl Launcher {
         ))
     }
 
+    /// What can be known before a start: whether there is anything to start, what the list of drivers says, the memory and the room on
+    /// the disk. A wish which can't be fulfilled is a failure, as it would be of the start itself.
+    pub(super) fn check_start(&self, start: &Start) -> Result<Response> {
+        if self.program().is_none() {
+            return Err(say!("play.no_program").into());
+        }
+        let mut notices = self.prepared(start)?.notices;
+        notices.extend(self.driver_notices());
+        let today = crate::date::Date::of(crate::date::now());
+        // of what is only good to know the page on the computer tells
+        let of_computer = self.hardware().notices(today).into_iter();
+        notices.extend(of_computer.filter(|notice| notice.level > Level::Note));
+        notices.extend(crate::diagnosis::room_notice(&self.folders));
+        if !crate::run::DriverGuard::known(&self.folders.logs()?)?.is_empty() {
+            notices.push(Notice {
+                level: Level::Note,
+                message: say!("play.left_out"),
+            });
+        }
+        notices.sort_by_key(|notice| std::cmp::Reverse(notice.level));
+        Ok(Response::Checked(notices))
+    }
+
     pub(super) fn play(&self, start: &Start, asker: Asker<'_>) -> Result<Response> {
         let program = self.program().ok_or_else(|| say!("play.no_program"))?;
         let prepared = self.prepared(start)?;

@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rsz_texture::{ColorSpace, GpuCaps, PixelFormat, Shape, Texture, TextureName, Traits};
 
@@ -148,6 +149,8 @@ pub(crate) struct Textures {
     arriving: Vec<TextureId>,
     /// Canvases whose smaller levels are out of date.
     pub stale: Vec<TextureId>,
+    /// Canvases other threads may paint, each with the word that one has.
+    brushes: Vec<(TextureId, Arc<AtomicBool>)>,
     pub bytes: u64,
     /// More than the budget was wanted: new textures come without their largest levels.
     pub tight: bool,
@@ -324,31 +327,41 @@ impl Textures {
 
     /// Puts texels into a canvas, the top row first.
     pub fn paint(&mut self, gpu: &Gpu, id: TextureId, rgba: &[u8]) -> bool {
-        let Some(texture) = self.canvas_of(id) else {
-            return false;
-        };
-        let (width, height) = (texture.width(), texture.height());
-        let row = width as usize * 4;
-        if rgba.len() != row * height as usize {
-            return false;
+        let done = self
+            .canvas_of(id)
+            .is_some_and(|texture| fill_canvas(&gpu.queue, texture, rgba));
+        if done {
+            self.stale.push(id);
         }
-        let turned: Vec<u8> = rgba.chunks_exact(row).rev().flatten().copied().collect();
-        gpu.queue.write_texture(
-            texture.as_image_copy(),
-            &turned,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(row as u32),
-                rows_per_image: None,
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        self.stale.push(id);
-        true
+        done
+    }
+
+    /// What paints a canvas from other threads.
+    pub fn brush(&mut self, gpu: &Gpu, id: TextureId) -> Option<CanvasBrush> {
+        let texture = self.canvas_of(id)?.clone();
+        let known = self.brushes.iter().find(|(other, _)| *other == id);
+        let painted = known.map(|(_, painted)| Arc::clone(painted)).unwrap_or_else(|| {
+            let painted = Arc::new(AtomicBool::new(false));
+            self.brushes.push((id, Arc::clone(&painted)));
+            painted
+        });
+        Some(CanvasBrush {
+            queue: gpu.queue.clone(),
+            texture,
+            painted,
+        })
+    }
+
+    /// Finds the canvases other threads have painted since the last frame: their smaller levels are old.
+    pub fn look_at_brushes(&mut self) {
+        for (id, painted) in &self.brushes {
+            if painted.swap(false, Ordering::AcqRel) {
+                self.stale.push(*id);
+            }
+        }
+        // the renderer holds the last of them
+        self.brushes
+            .retain(|(_, painted)| Arc::strong_count(painted) > 1 || painted.load(Ordering::Acquire));
     }
 
     /// Sends what waits, at most `budget` bytes. Returns how many were sent.
@@ -521,4 +534,57 @@ fn format_of(format: PixelFormat, colour: ColorSpace) -> wgpu::TextureFormat {
         PixelFormat::Bc6hSigned => F::Bc6hRgbFloat,
         PixelFormat::Bc7 => either(F::Bc7RgbaUnormSrgb, F::Bc7RgbaUnorm),
     }
+}
+
+/// Paints a canvas from any thread: [`Resources::brush`](crate::Resources::brush).
+#[derive(Clone, Debug)]
+pub struct CanvasBrush {
+    queue: wgpu::Queue,
+    texture: wgpu::Texture,
+    painted: Arc<AtomicBool>,
+}
+
+impl CanvasBrush {
+    /// Fills the canvas with texels: sRGB with opacity, the top row first. The next frame shows them. False, and nothing happens, when their
+    /// number is wrong. The rows are turned and copied here, in the thread of the caller.
+    pub fn paint(&self, rgba: &[u8]) -> bool {
+        let done = fill_canvas(&self.queue, &self.texture, rgba);
+        if done {
+            self.painted.store(true, Ordering::Release);
+        }
+        done
+    }
+
+    /// Width and height of the canvas.
+    pub fn size(&self) -> (u32, u32) {
+        (self.texture.width(), self.texture.height())
+    }
+}
+
+/// Writes texels, the top row first, into the first level of a canvas, whose first row is the bottom one.
+fn fill_canvas(queue: &wgpu::Queue, texture: &wgpu::Texture, rgba: &[u8]) -> bool {
+    let (width, height) = (texture.width(), texture.height());
+    let row = width as usize * 4;
+    if rgba.len() != row * height as usize {
+        return false;
+    }
+    let mut turned = Vec::with_capacity(rgba.len());
+    for line in rgba.chunks_exact(row).rev() {
+        turned.extend_from_slice(line);
+    }
+    queue.write_texture(
+        texture.as_image_copy(),
+        &turned,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(row as u32),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+    true
 }

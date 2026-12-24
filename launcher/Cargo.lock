@@ -7539,6 +7539,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-brakes"
+version = "0.1.0"
+dependencies = [
+ "rsz-core",
+ "serde",
+]
+
+[[package]]
 name = "rsz-check"
 version = "0.1.0"
 dependencies = [
@@ -7546,12 +7554,14 @@ dependencies = [
  "rayon",
  "rsz-addon",
  "rsz-core",
+ "rsz-dynamics",
  "rsz-events",
  "rsz-model",
  "rsz-scenery",
  "rsz-text",
  "rsz-texture",
  "rsz-track",
+ "rsz-vehicle",
  "rsz-vehicle-def",
  "rsz-vfs",
  "serde",
@@ -7644,10 +7654,12 @@ dependencies = [
  "rsz-vfs",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo 0.37.2",
  "toml 0.9.12+spec-1.1.0",
  "ureq",
  "windows-registry 0.101.0",
+ "zip",
 ]
 
 [[package]]
@@ -7695,6 +7707,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-physics"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "rayon",
+ "rsz-brakes",
+ "rsz-core",
+ "rsz-dynamics",
+ "rsz-protection",
+ "rsz-steam",
+ "rsz-vehicle-def",
+ "serde",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rsz-protection"
 version = "0.1.0"
 dependencies = [
@@ -7706,6 +7735,7 @@ dependencies = [
 name = "rsz-record"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "regex",
  "rsz-core",
  "rsz-dynamics",
@@ -7736,6 +7766,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-steam"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "rsz-core",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rsz-text"
 version = "0.1.0"
 dependencies = [
@@ -7761,6 +7801,25 @@ dependencies = [
  "rsz-scenery",
  "rsz-text",
  "serde",
+]
+
+[[package]]
+name = "rsz-vehicle"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+ "rsz-brakes",
+ "rsz-core",
+ "rsz-dynamics",
+ "rsz-model",
+ "rsz-physics",
+ "rsz-protection",
+ "rsz-scenery",
+ "rsz-text",
+ "rsz-track",
+ "rsz-vehicle-def",
+ "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

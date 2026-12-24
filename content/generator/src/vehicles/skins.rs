@@ -222,6 +222,13 @@ mod tests {
             let p = picture(l);
             // the cell of the body is the first one in the fourth row
             assert_eq!(p.get(8, 3 * 16 + 8), solid(l.body), "{}", l.skin);
+            let (glass, side) = (usize::from(cell::GLASS), p.width / 16);
+            assert_eq!(
+                p.get(glass % 8 * side + side / 2, glass / 8 * side + side / 2)[3],
+                90,
+                "{}",
+                l.skin
+            );
         }
     }
 }
