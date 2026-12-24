@@ -47,6 +47,7 @@
 #[cfg(test)]
 extern crate self as rsz_render;
 
+pub mod animals;
 pub mod avatar;
 mod batches;
 mod bending;
@@ -54,12 +55,16 @@ mod buffers;
 pub mod camera;
 pub mod capture;
 mod collect;
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;
 pub mod contact;
 mod effects;
 mod font;
 pub mod frame;
 pub mod gpu;
 pub mod ground;
+mod guard;
 mod ids;
 mod kept;
 pub mod lamps;
@@ -96,10 +101,11 @@ pub use camera::Camera;
 pub use collect::Counts;
 pub use frame::Frame;
 pub use gpu::{Gpu, GpuError, GpuOptions};
+pub use guard::DriverGuard;
 pub use ids::{MaterialId, ModelId, SectionId, TextureId};
 pub use mesh::PreparedModel;
 pub use overlay::Overlay;
-pub use renderer::{Pictures, Renderer, Stats, Target};
+pub use renderer::{ExtraView, Pictures, Renderer, Stats, Target, ViewTarget};
 pub use resources::{Holdings, Request, Resources, Wanted};
 pub use scenery::Scenery;
 pub use settings::{AntiAliasing, Quality, Settings};

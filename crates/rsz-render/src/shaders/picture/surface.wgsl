@@ -72,8 +72,10 @@ fn scene_occlusion(s: Surface, spot: Spot) -> f32 {
     return min(open / max(s.occlusion, 1e-3), 1.0);
 }
 
-// less of the surroundings than this is not worth a ray
-const REFLECTION_WEIGHT = 0.004;
+// less of the surroundings than the first is not worth a ray, from the second on all of it counts: dull paint takes the sky, which
+// nobody can tell, and most of a dry scene needs no rays at all
+const REFLECTION_LEAST = 0.012;
+const REFLECTION_WHOLE = 0.03;
 
 // rgb: what is mirrored in a surface from that direction, a: how sure it is; the rest is taken from the sky
 fn scene_reflection(s: Surface, pixel: vec2f, direction: vec3f, roughness: f32) -> vec4f {
@@ -93,10 +95,11 @@ fn scene_reflection(s: Surface, pixel: vec2f, direction: vec3f, roughness: f32) 
         }
         weight = max(coat, under);
     }
-    if (weight < REFLECTION_WEIGHT) {
+    if (weight < REFLECTION_LEAST) {
         return vec4f(0.0);
     }
     var found = traced_reflection(s.place, s.flat_normal, direction, roughness);
+    found.a *= smoothstep(REFLECTION_LEAST, REFLECTION_WHOLE, weight);
     if (s.physical) {
         // the ray knows the direction of a mirror alone; what is rougher shows the softened sky
         found.a *= 1.0 - smoothstep(0.1, 0.3, roughness);

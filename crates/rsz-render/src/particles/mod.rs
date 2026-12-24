@@ -25,7 +25,6 @@ use crate::effects::{Effect, Look, Needs, Scene, Setup, Work};
 use crate::frame::{Frame, Lamp};
 use crate::gpu::Gpu;
 use crate::settings::{Quality, Settings};
-#[cfg(test)]
 use crate::shaders::Program;
 use crate::shadows::ShadowMap;
 
@@ -270,8 +269,7 @@ impl Effect for Particles {
     }
 }
 
-/// The programs of this effect, for the tests which check them all.
-#[cfg(test)]
+/// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[card::SIMULATE, card::LIT, card::PUFFS, falling::RAIN];
 
 #[cfg(test)]

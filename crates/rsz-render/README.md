@@ -37,7 +37,8 @@ The documentation of the crate begins with a whole example which runs.
   which can't move are joined by material (`PrepareOptions::join`): an EP09 takes 207 draws in place of 1213.
 - **Materials.** Every shader of the `.mat` files of an installation but three, which draw the sky and errors of the original.
   Normal, gloss, detail, height, reflection and roughness maps, leaves, water, cab glass with drops, corners moved by textures
-  (`vat`: animals, people on platforms).
+  (`vat`: animals, people on platforms), with the moment by the place, by the turn, or by `Instance::moment`. The physical ones (`mat_pbr*`) have
+  occlusion, roughness and metal, light of their own, a second pattern, a height map, or varnish; what a file leaves out is rough and no metal.
 - **Light.** Sun or moon with up to four cascades of shadows that do not swim, light of the sky by direction, up to 512 lamps in
   clusters, of which up to 8 cast shadows, beams in fog and rain.
 - **Sky.** Scattering in the air, sun, moon with its phase and 9000 stars by time and place, clouds, haze, fog on the ground. The
@@ -45,9 +46,22 @@ The documentation of the crate begins with a whole example which runs.
 - **Weather.** Rain and snow in the air, wet and snowy surfaces, dry boxes (`Shelter`) for cabs and halls.
 - **Wires and points of light** are never thinner than a pixel; they fade instead, so they don't flicker.
 - **People.** 17 bones, blending of idle, walk, run, sit and wave, one person made in code in several dresses.
+- **Bones and clips.** `PreparedModel::rigged` takes a model of the format EU07M, or any other with a rig of `rsz-model`: its meshes bend by the
+  places of their bones in `Instance::pose`, in all passes, with movement. `PreparedModel::light` switches corners which belong to a lamp.
+- **Animals.** `animals::Animals` turns what `rsz-wildlife` gives into instances: deer, boars, birds and insects, each in its moment. Its
+  figures are worked out once into textures on another thread; models of an installation take their place where there are any.
 - **Interface.** `Overlay`: rectangles, lines, discs, pictures, an own vector font with Polish letters. The same draws on canvases,
   which are the screens in cabs (`Renderer::draw_canvas`, or `Resources::paint` for ready pixels).
 - **Terrain.** `terrain::cut` cuts triangles into chunks with origins of their own; `Scenery` keeps still things and wires by sections.
+- **Screens** in cabs keep their colours in any light, exposure and white balance, and small letters keep their edges.
+- **Several views in a frame.** `Renderer::render_views` draws the same world from other places too: `Camera::in_mirror`, `Camera::of_slopes` for
+  the eyes of a headset, `Camera::through_window` for a monitor beside the first or an eye which moves before the screen. They share the
+  resources, the maps of the shadows, smoke, rain and the exposure; each keeps its own history. A mirror is drawn on a canvas and seen there
+  a frame later.
+- **Pace.** With `UpscalingSettings::frame_time` the scene is drawn smaller when the card is slow, and things less far
+  (`least_range`) when that is not enough or the processor is slow, by a step a second as in the original.
+- **Protection from drivers.** `GpuOptions::guard` is told what the driver is about to compile. What it crashed on the last time is left
+  out, effect by effect, and `Renderer::left_out` says so.
 - **Pictures.** HDR, exposure by the picture, bloom, AgX, MSAA or temporal anti-aliasing, a smaller scene (`render_scale`). Four levels
   of quality.
 - **Times.** `Renderer::measure(true)` puts the clock of the card around every pass; `Renderer::times` gives the milliseconds some

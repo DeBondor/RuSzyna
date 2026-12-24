@@ -76,6 +76,20 @@ impl Camera {
         })
     }
 
+    /// What an eye sees in a mirror. The mirror is a rectangle with its middle at `centre`, turned by `rotation` as a camera is which looks
+    /// straight out of it, and `half` of its width and height. The picture is that of the mirrored eye looking out through the mirror as
+    /// through a window, and nothing behind the mirror is in it. Its left edge belongs to the right edge of the mirror as the eye sees it.
+    /// `None`: the eye is behind the mirror.
+    pub fn in_mirror(eye: DVec3, centre: DVec3, rotation: DQuat, half: Vec2) -> Option<Self> {
+        let out = rotation * DVec3::NEG_Z;
+        let before = (eye - centre).dot(out);
+        let mirrored = Self::through_window(eye - out * (2.0 * before), centre, rotation, half)?;
+        Some(Self {
+            near: before as f32,
+            ..mirrored
+        })
+    }
+
     /// With a view between four slopes from the way the camera looks: to the left and down below zero, to the right and up above it.
     /// These are the tangents of the angles a headset gives for each eye.
     #[must_use]
@@ -379,6 +393,30 @@ mod tests {
             assert!((ahead.xy() / ahead.w - view.ahead).length() < 1e-5);
         }
         assert!(Camera::through_window(centre + DVec3::Z, centre, north, half).is_none());
+    }
+
+    #[test]
+    fn a_mirror_shows_what_is_behind_the_eye() {
+        // a mirror 5 m to the north of the eye, looking to the south
+        let south = Camera::looking_at(DVec3::ZERO, DVec3::NEG_Z).rotation;
+        let centre = DVec3::new(50_000.0, 2.0, 5.0);
+        let eye = centre - DVec3::Z * 5.0;
+        let camera = Camera::in_mirror(eye, centre, south, Vec2::new(0.5, 0.25)).expect("before it");
+        assert!((camera.near - 5.0).abs() < 1e-5);
+        let view = View::new(&camera, 2.0, Vec2::ZERO);
+        // something 10 m behind the eye and 1.5 m to the west is seen in the mirror where the straight line to its mirrored place goes
+        // through: 5 of the 20 m
+        let place = eye + DVec3::new(1.5, 0.0, -10.0);
+        let clip = view.clip * camera.relative(&DMat4::from_translation(place)).w_axis;
+        let at = clip.xy() / clip.w;
+        // of the picture taken towards the south the west is on the right
+        assert!((at - Vec2::new(0.375 / 0.5, 0.0)).length() < 1e-4, "{at}");
+        // what is behind the mirror is not in it
+        let behind = camera
+            .relative(&DMat4::from_translation(centre + DVec3::Z))
+            .w_axis;
+        assert!(!view.frustum().sees(behind.truncate(), 0.1));
+        assert!(Camera::in_mirror(centre + DVec3::Z, centre, south, Vec2::ONE).is_none());
     }
 
     #[test]

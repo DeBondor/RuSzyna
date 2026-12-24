@@ -294,9 +294,28 @@ impl<'a> Recorder<'_, 'a> {
         }
     }
 
+    /// What the effects between the opaque and the transparent things read. The whole follows after the transparent ones, so here it is as
+    /// little as will do.
+    fn resolve_opaque(&mut self) {
+        if self.needs.normals || self.needs.albedo || self.canvases.one.normal.is_some() {
+            self.resolve(true);
+            return;
+        }
+        if let (Some(resolve), Some(many)) = (self.resolve, &self.canvases.many) {
+            let mark = self.timers.start(&mut self.encoder, "resolve");
+            let (one, gpu) = (&self.canvases.one, self.scene.gpu());
+            // the early depth leaves some things out, like the edges of leaves
+            resolve.depth(gpu, &mut self.encoder, &many.depth, &one.depth);
+            if self.needs.copy || self.needs.copy_levels {
+                resolve.colour(gpu, &mut self.encoder, &many.colour, &one.colour);
+            }
+            self.timers.stop(&mut self.encoder, mark);
+        }
+    }
+
     /// Between the opaque and the transparent things.
     fn between(&mut self) {
-        self.resolve(true);
+        self.resolve_opaque();
         if self.needs.depth || self.needs.copy || self.needs.copy_levels {
             let mark = self.timers.start(&mut self.encoder, "copy");
             let one = &self.canvases.one;
@@ -335,7 +354,8 @@ impl<'a> Recorder<'_, 'a> {
     }
 
     /// From the scene to the picture on the screen. `bloom`: bright things glow.
-    pub fn finish(&mut self, target: &Target<'_>, exposure: ExposureRules, bloom: bool) {
+    /// Without `exposure` it is exposed as the picture before.
+    pub fn finish(&mut self, target: &Target<'_>, exposure: Option<ExposureRules>, bloom: bool) {
         self.bind(Bound::Buffers);
         let look = self.scene.look;
         let gpu = look.gpu;
@@ -374,10 +394,12 @@ impl<'a> Recorder<'_, 'a> {
             self.canvases.one.colour = source.clone();
         }
 
-        let mark = self.timers.start(&mut self.encoder, "exposure");
-        self.post
-            .expose(gpu, &mut self.encoder, &source, look.shown, exposure);
-        self.timers.stop(&mut self.encoder, mark);
+        if let Some(rules) = exposure {
+            let mark = self.timers.start(&mut self.encoder, "exposure");
+            self.post
+                .expose(gpu, &mut self.encoder, &source, look.shown, rules);
+            self.timers.stop(&mut self.encoder, mark);
+        }
         if bloom {
             let mark = self.timers.start(&mut self.encoder, "glow");
             self.post.glow(gpu, &mut self.encoder, &source, look.shown);

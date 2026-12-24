@@ -2,9 +2,13 @@
 //! Puts a frame together: collects what is seen, sends it to the card, and records the passes one after another.
 
 mod canvases;
+mod data;
 mod gather;
+mod making;
 pub(crate) mod painter;
 mod passes;
+mod range;
+mod views;
 
 use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};
 use wgpu::util::DeviceExt;
@@ -38,9 +42,12 @@ use crate::uniforms::{self, FrameData};
 use crate::upscale::Upscaler;
 
 use canvases::Canvases;
-use gather::{Buffers, Maps};
+use gather::{Buffers, Maps, ShadowsOf};
 use painter::Painter;
 use passes::Recorder;
+use range::{Range, Took};
+pub use views::{ExtraView, ViewTarget};
+use views::{KEPT, SharedMaps, ViewState};
 
 /// Where a frame is drawn to.
 #[derive(Clone, Copy, Debug)]
@@ -64,6 +71,9 @@ pub struct Stats {
     pub uploaded: u64,
     /// How bright the scene is, by the sky: about 1.25 at noon and 0.1 at night. Below 0.3 or so lamps are lit.
     pub luminance: f32,
+    /// Share of the distances things are drawn to: less than 1 when frames take too long
+    /// ([`UpscalingSettings::frame_time`](crate::upscaling::UpscalingSettings::frame_time)).
+    pub range: f32,
 }
 
 /// The pictures of the last frame, for effects and tests.
@@ -136,6 +146,29 @@ pub struct Renderer {
     past: Option<Past>,
     cloud_drift: DVec3,
     number: u64,
+    /// The pictures after the first one of a frame, by their numbers.
+    views: std::collections::HashMap<u64, ViewState>,
+    shared: SharedMaps,
+    range: Range,
+    /// Milliseconds the last frame took here.
+    worked: f32,
+    /// What was made without a crash, and what is left out because of one.
+    made: std::collections::HashSet<String>,
+    left_out: Vec<&'static str>,
+}
+
+/// Which picture of a frame is drawn.
+#[derive(Clone, Copy, Debug)]
+struct Turn {
+    first: bool,
+    last: bool,
+    /// It reads the maps of the shadows of the first one.
+    shares: bool,
+    /// The maps of the shadows have to lie all around.
+    around: bool,
+    scale: f32,
+    range: f32,
+    own_exposure: bool,
 }
 
 impl Renderer {
@@ -145,21 +178,18 @@ impl Renderer {
     }
 
     pub(crate) fn with(gpu: &Gpu, settings: Settings, mut effects: Effects) -> Self {
-        let settings = settings.checked();
         let device = &gpu.device;
         let resources = Resources::new(gpu);
         let layouts = Layouts::new(gpu, &resources.layout);
-        let needs = effects.needs(gpu, &settings);
-        let shape = shape_of(gpu, &settings, &needs);
-        for effect in effects.each_mut() {
-            effect.set(&Setup {
-                gpu,
-                settings: &settings,
-                shape,
-                layouts: &layouts,
-                anew: true,
-            });
-        }
+        let mut made = std::collections::HashSet::new();
+        let making::Made {
+            settings,
+            needs,
+            pipelines,
+            left_out,
+            ..
+        } = making::make(gpu, &layouts, &mut effects, None, settings.checked(), &mut made);
+        let shape = pipelines.shape;
         let body = Body::person();
         let of_body = |contents, usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -171,7 +201,7 @@ impl Renderer {
         let mut timers = Timers::default();
         timers.switch(gpu, detail(false, &needs));
         Self {
-            pipelines: Pipelines::new(gpu, &layouts, shape),
+            pipelines,
             resolve: resolve_for(gpu, shape),
             binder: Binder::new(gpu, &layouts.effects),
             effects,
@@ -206,6 +236,12 @@ impl Renderer {
             past: None,
             cloud_drift: DVec3::ZERO,
             number: 0,
+            views: std::collections::HashMap::new(),
+            shared: SharedMaps::default(),
+            range: Range::default(),
+            worked: 0.0,
+            made,
+            left_out,
             settings,
             gpu: gpu.clone(),
         }
@@ -219,16 +255,28 @@ impl Renderer {
     /// Other settings from the next frame on. A change of the anti-aliasing, or an effect which is switched on or off, makes the
     /// pipelines anew; the rest costs nothing.
     pub fn set_settings(&mut self, settings: Settings) {
-        let settings = settings.checked();
-        self.needs = self.effects.needs(&self.gpu, &settings);
-        let shape = shape_of(&self.gpu, &settings, &self.needs);
-        let anew = shape != self.pipelines.shape;
+        let old = self.pipelines.clone();
+        let making::Made {
+            settings,
+            needs,
+            pipelines,
+            left_out,
+            anew,
+        } = making::make(
+            &self.gpu,
+            &self.layouts,
+            &mut self.effects,
+            Some(old),
+            settings.checked(),
+            &mut self.made,
+        );
+        (self.needs, self.pipelines, self.left_out) = (needs, pipelines, left_out);
+        let shape = self.pipelines.shape;
         if anew {
-            self.pipelines = Pipelines::new(&self.gpu, &self.layouts, shape);
             self.resolve = resolve_for(&self.gpu, shape);
         }
-        for effect in self.effects.each_mut() {
-            effect.set(&Setup {
+        for state in self.views.values_mut() {
+            state.set(&Setup {
                 gpu: &self.gpu,
                 settings: &settings,
                 shape,
@@ -238,6 +286,13 @@ impl Renderer {
         }
         self.timers.switch(&self.gpu, detail(self.measuring, &self.needs));
         self.settings = settings;
+    }
+
+    /// The effects which are left out because the driver crashed while it made them the last time ([`GpuOptions::guard`]).
+    ///
+    /// [`GpuOptions::guard`]: crate::GpuOptions::guard
+    pub fn left_out(&self) -> &[&'static str] {
+        &self.left_out
     }
 
     /// Takes another upscaler in place of the one the settings ask for. `None` goes back to that.
@@ -306,23 +361,186 @@ impl Renderer {
 
     /// Draws a frame and hands it to the card.
     pub fn render(&mut self, frame: &Frame<'_>, target: &Target<'_>) -> Stats {
+        self.render_views(frame, target, &[])
+    }
+
+    /// Draws a frame, and the same world from other places too: mirrors, side windows, the second eye. [`Stats`] tells of the first
+    /// picture, [`Renderer::times`] of all together.
+    pub fn render_views(
+        &mut self,
+        frame: &Frame<'_>,
+        target: &Target<'_>,
+        others: &[ExtraView<'_>],
+    ) -> Stats {
+        let begun = std::time::Instant::now();
         self.number += 1;
         self.timers.begin(self.number);
+        let first = frame.camera.checked();
+        let mut others: Vec<ExtraView<'_>> = others
+            .iter()
+            .map(|view| ExtraView {
+                camera: view.camera.checked(),
+                ..*view
+            })
+            .collect();
+        // those with shadows of their own draw over the maps the rest reads
+        others.sort_by_key(|view| !view.shares(&first));
+        let turn = Turn {
+            first: true,
+            last: others.is_empty(),
+            shares: false,
+            around: others
+                .iter()
+                .any(|view| view.shares(&first) && view.looks_elsewhere(&first)),
+            scale: self
+                .effects
+                .upscaling
+                .scale(&self.settings, self.timers.times())
+                .clamp(0.1, 1.0),
+            range: self.follow(frame),
+            own_exposure: true,
+        };
+        let uploaded = self.resources.begin(&self.settings);
+        self.resources.weights.send(&self.gpu);
+        self.scenery.settle(&self.resources);
+        let whole = std::cell::Cell::new(None);
+        let stats = self.draw_view(frame, target, turn, &whole);
+        for (index, view) in others.iter().enumerate() {
+            let turn = Turn {
+                first: false,
+                last: index + 1 == others.len(),
+                shares: view.shares(&first),
+                around: false,
+                scale: self
+                    .effects
+                    .upscaling
+                    .fitting(turn.scale * sound_share(view.scale))
+                    .clamp(0.1, 1.0),
+                range: turn.range * sound_share(view.range),
+                own_exposure: view.own_exposure,
+            };
+            self.draw_other(frame, view, turn, &whole);
+        }
+        self.timers.sent();
+        let number = self.number;
+        self.views.retain(|_, state| state.seen + KEPT > number);
+        self.worked = begun.elapsed().as_secs_f32() * 1000.0;
+        Stats { uploaded, ..stats }
+    }
+
+    /// The share of the distances things are drawn to, by the time of the last frames.
+    fn follow(&mut self, frame: &Frame<'_>) -> f32 {
+        let upscaling = &self.settings.upscaling;
+        let work = frame.upscaling.work;
+        let took = Took {
+            elapsed: sound_time(frame.elapsed),
+            processor: self.worked + if work.is_finite() { work } else { 0.0 },
+            card: self.timers.times().map(|times| times.whole),
+            smallest: self.canvases.as_ref().is_none_or(|canvases| {
+                canvases.share() <= upscaling.least_scale.min(self.settings.render_scale) + 0.02
+            }),
+        };
+        self.range.next(upscaling.frame_time, upscaling.least_range, took)
+    }
+
+    /// Draws a picture after the first one.
+    fn draw_other(
+        &mut self,
+        frame: &Frame<'_>,
+        view: &ExtraView<'_>,
+        turn: Turn,
+        whole: &std::cell::Cell<Option<crate::timers::Mark>>,
+    ) {
+        let canvas;
+        let target = match view.target {
+            ViewTarget::Picture(target) => target,
+            ViewTarget::Canvas(id) => {
+                let Some(texture) = self.resources.textures.canvas_of(id) else {
+                    if let (true, Some(mark)) = (turn.last, whole.take()) {
+                        self.end_frame(mark);
+                    }
+                    return;
+                };
+                canvas = texture.create_view(&wgpu::TextureViewDescriptor {
+                    mip_level_count: Some(1),
+                    ..wgpu::TextureViewDescriptor::default()
+                });
+                let (format, size) = (texture.format(), (texture.width(), texture.height()));
+                self.resources.textures.stale.push(id);
+                Target {
+                    view: &canvas,
+                    format,
+                    size,
+                }
+            }
+        };
+        let mut state = self.views.remove(&view.id).unwrap_or_else(|| {
+            let mut state = ViewState::default();
+            state.set(&Setup {
+                gpu: &self.gpu,
+                settings: &self.settings,
+                shape: self.pipelines.shape,
+                layouts: &self.layouts,
+                anew: true,
+            });
+            state
+        });
+        state.seen = self.number;
+        if view.own_exposure && state.sight.is_none() {
+            state.sight = Some(crate::post::Sight::new(&self.gpu));
+        }
+        self.swap(&mut state, view.own_exposure);
+        let seen = Frame {
+            camera: view.camera,
+            overlay: view.overlay,
+            cut: view.cut,
+            ground: crate::ground::GroundInput {
+                // each mark is made once
+                marks: &[],
+                ..frame.ground
+            },
+            ..*frame
+        };
+        self.draw_view(&seen, &target, turn, whole);
+        self.swap(&mut state, view.own_exposure);
+        self.views.insert(view.id, state);
+    }
+
+    /// Changes what belongs to a picture for that of another one.
+    fn swap(&mut self, state: &mut ViewState, exposure: bool) {
+        std::mem::swap(&mut self.canvases, &mut state.canvases);
+        std::mem::swap(&mut self.kept, &mut state.kept);
+        std::mem::swap(&mut self.past, &mut state.past);
+        state.swap(&mut self.effects);
+        if let Some(sight) = state.sight.as_mut().filter(|_| exposure) {
+            self.post.swap(sight);
+        }
+    }
+
+    /// Ends the time of a frame whose last picture was not drawn.
+    fn end_frame(&mut self, mark: crate::timers::Mark) {
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.timers.stop(&mut encoder, mark);
+        self.gpu.queue.submit([encoder.finish()]);
+    }
+
+    fn draw_view(
+        &mut self,
+        frame: &Frame<'_>,
+        target: &Target<'_>,
+        turn: Turn,
+        time: &std::cell::Cell<Option<crate::timers::Mark>>,
+    ) -> Stats {
         let gpu = self.gpu.clone();
         let settings = self.settings.clone();
         let shape = self.pipelines.shape;
         let shown = (target.size.0.max(1), target.size.1.max(1));
-        let scale = self
-            .effects
-            .upscaling
-            .scale(&settings, self.timers.times())
-            .clamp(0.1, 1.0);
-        let scaled = |side: u32| ((side as f32 * scale).round() as u32).max(1);
+        let scaled = |side: u32| ((side as f32 * turn.scale).round() as u32).max(1);
         let drawn = (scaled(shown.0), scaled(shown.1));
         self.size_canvases(drawn, shown);
-        let uploaded = self.resources.begin(&settings);
-        self.resources.weights.send(&gpu);
-        self.scenery.settle(&self.resources);
 
         // the view
         let camera = frame.camera.checked();
@@ -344,9 +562,13 @@ impl Renderer {
             steady_clip: view.steady_clip,
         });
         if past.is_none() {
-            self.collector.forget();
+            if turn.first {
+                self.collector.forget();
+            }
             self.kept.forget();
         }
+        let holdings = self.resources.holdings();
+        let pace = sound_time(frame.elapsed);
         let look = Look {
             gpu: &gpu,
             settings: &settings,
@@ -360,12 +582,14 @@ impl Renderer {
             drawn,
             shown,
             number: self.number,
-            elapsed: if frame.elapsed.is_finite() {
-                frame.elapsed.clamp(0.0, 1.0)
-            } else {
-                0.0
-            },
+            elapsed: if turn.first { pace } else { 0.0 },
+            pace,
             cut: past.is_none(),
+            world_cut: turn.first && past.is_none(),
+            // sizes and counts which only come together again when nothing has changed
+            still: (self.scenery.changes << 40)
+                ^ holdings.model_bytes.rotate_left(20)
+                ^ holdings.texture_bytes,
             shape,
         };
 
@@ -384,7 +608,16 @@ impl Renderer {
         let (sun_share, sky_share) = (share(frame.shade.sun), share(frame.shade.sky));
 
         // the maps of the shadows and what is seen
-        let (maps, lamps) = gather::maps(&look, &light, sun_share, &mut self.effects);
+        let shadows_of = if turn.shares {
+            ShadowsOf::Others(&self.shared)
+        } else {
+            ShadowsOf::Own {
+                keep: &mut self.shared,
+                around: turn.around,
+                again: !turn.first,
+            }
+        };
+        let (maps, lamps) = gather::maps(&look, &light, sun_share, &mut self.effects, shadows_of);
         self.size_shadows(maps.own() as u32, settings.shadow_size);
         let zoom = (camera.fov * 0.5).tan() / 22.5_f32.to_radians().tan();
         let eye = Eye {
@@ -392,7 +625,7 @@ impl Renderer {
             last: past.map(|past| past.position),
             view: view.view,
             frustum: view.frustum(),
-            nearness: zoom.min(1.0) / settings.detail_distance,
+            nearness: zoom.min(1.0) / (settings.detail_distance * turn.range.max(0.01)),
             smallest: settings.smallest * (camera.fov * 0.5).tan() / height,
             darkness: Darkness {
                 luminance: light.luminance,
@@ -410,6 +643,7 @@ impl Renderer {
             &eye,
             lamps,
             &settings,
+            turn.first,
         );
         let half = (camera.fov * 0.5).tan();
         self.clusters.fill(
@@ -435,7 +669,9 @@ impl Renderer {
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
-        let whole = self.timers.start_frame(&mut encoder);
+        if turn.first {
+            time.set(Some(self.timers.start_frame(&mut encoder)));
+        }
         let stale = std::mem::take(&mut self.resources.textures.stale);
         for canvas in stale {
             if let Some(texture) = self.resources.textures.canvas_of(canvas) {
@@ -474,7 +710,8 @@ impl Renderer {
             post: &mut self.post,
             resolve: self.resolve.as_ref(),
         };
-        let map = settings.reflections && (look.cut || look.number.is_multiple_of(8));
+        // one for all pictures
+        let map = turn.first && settings.reflections && (look.cut || look.number.is_multiple_of(8));
         recorder.prepare(&self.sky, map);
         recorder.shadows(&self.shadow_texture, maps.own());
         recorder.scene.group = group;
@@ -485,7 +722,7 @@ impl Renderer {
         };
         recorder.draw(&wires, (&self.sky.stars, stars));
         let exposure = ExposureRules {
-            elapsed: look.elapsed,
+            elapsed: look.pace,
             correction: if frame.exposure.is_finite() {
                 frame.exposure
             } else {
@@ -496,150 +733,39 @@ impl Renderer {
             at_once: look.cut,
             fixed: (!settings.auto_exposure).then(|| fixed_exposure(&light, sun_share, sky_share)),
         };
-        recorder.finish(target, exposure, settings.bloom);
+        recorder.finish(target, turn.own_exposure.then_some(exposure), settings.bloom);
         recorder.interface(&mut self.painter, target);
         let mut encoder = recorder.encoder;
-        self.timers.stop(&mut encoder, whole);
+        if let (true, Some(mark)) = (turn.last, time.take()) {
+            self.timers.stop(&mut encoder, mark);
+        }
         gpu.queue.submit([encoder.finish()]);
-        self.timers.sent();
         let mut counts = self.collector.counts;
         counts.lamps = self.collector.lamps.len() as u32;
         Stats {
             counts,
             drawn,
-            uploaded,
+            uploaded: 0,
             luminance: light.luminance,
+            range: turn.range,
         }
     }
+}
 
-    /// What the shaders know about the frame, but for the shares of the light which gets under a roof.
-    fn numbers(
-        &mut self,
-        look: &Look<'_>,
-        light: &SkyLight,
-        clear: &crate::sky::atmosphere::ClearSky,
-        bodies: &Bodies,
-        maps: &Maps,
-    ) -> FrameData {
-        let (frame, settings) = (look.frame, look.settings);
-        let wind = if frame.weather.wind.is_finite() {
-            frame.weather.wind.clamp_length_max(40.0)
-        } else {
-            Vec2::ZERO
-        };
-        self.cloud_drift -= DVec3::new(f64::from(wind.x) * 1.5 + 4.0, 0.0, f64::from(wind.y) * 1.5 + 2.0)
-            * f64::from(look.elapsed);
-
-        let mut data: FrameData = bytemuck::Zeroable::zeroed();
-        data.look(&look.view, &look.last_clip, look.moved, look.drawn);
-        data.weather(frame, look.camera.position, self.cloud_drift, 18.0);
-        data.sky(light, clear, bodies, frame.sky.overcast);
-        data.shadows(maps.sun(), maps.lamps(), settings.shadow_size);
-        let (width, height) = (look.drawn.0 as f32, look.drawn.1 as f32);
-        let bias = if self.effects.upscaling.jitter_length(look.drawn, look.shown) > 0 {
-            (width / look.shown.0 as f32).log2()
-        } else {
-            0.0
-        };
-        data.time = Vec4::new(
-            frame.time.rem_euclid(4096.0) as f32,
-            look.elapsed,
-            (look.number % 4096) as f32,
-            bias,
-        );
-        data.shade.z = 1.0;
-        data.shade.w = if settings.bloom { BLOOM_SHARE } else { 0.0 };
-        data.clouds.w = crate::sky_volume::beams(settings, &data, &self.collector.lamps) as f32;
-        let (slice_scale, slice_offset) = lights::slices();
-        let [columns, rows, _] = lights::CLUSTERS;
-        data.clusters = Vec4::new(
-            columns as f32 / width,
-            rows as f32 / height,
-            slice_scale,
-            slice_offset,
-        );
-        // frames which are blended look at other places of the ways each time
-        let phase = if self.effects.upscaling.jitter_length(look.drawn, look.shown) > 0 {
-            (look.number % 64) as f32 * 0.618_034 % 1.0
-        } else {
-            0.0
-        };
-        data.contact = crate::contact::numbers(look.gpu, &settings.contact, phase);
-        data.screen_white = self.effects.picture.colours_back();
-        data.misc.x = look.camera.near;
-        data.misc.w = MAP_LEVELS as f32;
-        for (on, flag) in [
-            (settings.reflections, uniforms::FLAG_REFLECTIONS),
-            (settings.parallax, uniforms::FLAG_PARALLAX),
-            (settings.clouds, uniforms::FLAG_CLOUDS),
-            (settings.auto_exposure, uniforms::FLAG_AUTO_EXPOSURE),
-            (settings.soft_shadows, uniforms::FLAG_SOFT_SHADOWS),
-        ] {
-            data.flags[0] |= if on { flag } else { 0 };
-        }
-        data
+/// Seconds one can reckon with, 0 to 1.
+fn sound_time(seconds: f32) -> f32 {
+    if seconds.is_finite() {
+        seconds.clamp(0.0, 1.0)
+    } else {
+        0.0
     }
+}
 
-    fn size_canvases(&mut self, drawn: (u32, u32), shown: (u32, u32)) {
-        let shape = self.pipelines.shape;
-        let scaled = self.effects.upscaling.works(drawn, shown);
-        let fits = |canvases: &Canvases| canvases.fit(drawn, shown, shape, scaled);
-        if !self.canvases.as_ref().is_some_and(fits) {
-            // the old ones go first
-            self.canvases = None;
-            self.canvases = Some(Canvases::new(&self.gpu, drawn, shown, shape, scaled));
-        }
-        self.kept.size(&self.gpu, drawn, &self.needs);
-    }
-
-    fn size_shadows(&mut self, layers: u32, size: u32) {
-        let now = &self.shadow_texture;
-        if layers > 0 && (now.size != size || (now.layers.len() as u32) < layers) {
-            // the old maps go first: they are the largest things of the renderer
-            self.shadow_texture = shadow_texture(&self.gpu.device, 16, 1);
-            self.shadow_texture = shadow_texture(&self.gpu.device, size, layers);
-        }
-    }
-
-    fn frame_group(&self, shadows: &wgpu::TextureView, sky_map: &wgpu::TextureView) -> wgpu::BindGroup {
-        fn buffer(binding: u32, growing: &Growing) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry {
-                binding,
-                resource: growing.buffer.as_entire_binding(),
-            }
-        }
-        let view = |binding, view| wgpu::BindGroupEntry {
-            binding,
-            resource: wgpu::BindingResource::TextureView(view),
-        };
-        let sampler = |binding, sampler| wgpu::BindGroupEntry {
-            binding,
-            resource: wgpu::BindingResource::Sampler(sampler),
-        };
-        self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("frame"),
-            layout: &self.layouts.frame,
-            entries: &[
-                buffer(0, &self.buffers.frame),
-                buffer(1, &self.buffers.instances),
-                buffer(2, &self.buffers.lamps),
-                buffer(3, &self.buffers.clusters),
-                view(4, shadows),
-                sampler(5, &self.shadow_sampler),
-                view(6, sky_map),
-                sampler(7, &self.sky.sampler),
-                buffer(8, &self.buffers.bones),
-                view(9, &self.post.exposure),
-                view(10, &self.sky.noise),
-                sampler(11, &self.sky.noise_sampler),
-                view(12, &self.sky.table_view),
-                buffer(13, &self.buffers.order),
-                wgpu::BindGroupEntry {
-                    binding: 14,
-                    resource: self.resources.weights.buffer().as_entire_binding(),
-                },
-            ],
-        })
+fn sound_share(share: f32) -> f32 {
+    if share.is_finite() {
+        share.clamp(0.01, 1.0)
+    } else {
+        1.0
     }
 }
 

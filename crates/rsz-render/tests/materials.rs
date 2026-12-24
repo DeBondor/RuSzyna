@@ -178,7 +178,9 @@ fn the_kinds_with_more_do_what_their_numbers_say() {
             instances: &instances,
             ..Frame::default()
         });
-        (0..32).map(|x| is_red(picture.pixel(x, 16))).collect::<Vec<bool>>()
+        (0..32)
+            .map(|x| is_red(picture.pixel(x, 16)))
+            .collect::<Vec<bool>>()
     };
     let (high, low) = (
         edge(&mut stage, [255, 255, 255, 255], 0.35),

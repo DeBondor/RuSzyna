@@ -14,6 +14,7 @@ pub(crate) struct Resolve {
     /// The same with the normals, and with the albedo if it is drawn.
     surfaces: Option<(wgpu::BindGroupLayout, wgpu::RenderPipeline)>,
     depth: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
+    colour: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
 }
 
 impl Resolve {
@@ -29,7 +30,7 @@ impl Resolve {
         };
         let deep = wgpu::TextureSampleType::Depth;
         let module = module(gpu, &shaders::RESOLVE);
-        let make = |entries: &[_], fragment, targets: &[Option<wgpu::ColorTargetState>]| {
+        let make = |entries: &[_], fragment, targets: &[Option<wgpu::ColorTargetState>], deep| {
             let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("resolve"),
                 entries,
@@ -40,7 +41,7 @@ impl Resolve {
                 immediate_size: 0,
             });
             let entries = ("vs_whole", fragment);
-            let pipeline = whole(device, &pipeline_layout, &module, entries, targets, &[], true);
+            let pipeline = whole(device, &pipeline_layout, &module, entries, targets, &[], deep);
             (layout, pipeline)
         };
         let entries = [
@@ -53,13 +54,14 @@ impl Resolve {
         ];
         let targets = [COLOUR, MOTION, REACTIVE, NORMAL, ALBEDO].map(|format| Some(format.into()));
         Self {
-            plain: make(&entries[..4], "fs_resolve", &targets[..3]),
+            plain: make(&entries[..4], "fs_resolve", &targets[..3], true),
+            colour: make(&entries[..1], "fs_resolve_colour", &targets[..1], false),
             surfaces: match surfaces {
                 Surfaces::None => None,
-                Surfaces::Normals => Some(make(&entries[..5], "fs_resolve_normals", &targets[..4])),
-                Surfaces::All => Some(make(&entries, "fs_resolve_surface", &targets)),
+                Surfaces::Normals => Some(make(&entries[..5], "fs_resolve_normals", &targets[..4], true)),
+                Surfaces::All => Some(make(&entries, "fs_resolve_surface", &targets, true)),
             },
-            depth: make(&[many(6, deep)], "fs_resolve_depth", &[]),
+            depth: make(&[many(6, deep)], "fs_resolve_depth", &[], true),
         }
     }
 
@@ -84,7 +86,26 @@ impl Resolve {
             views.extend(from.normal.iter().chain(&from.albedo));
             targets.extend(to.normal.iter().chain(&to.albedo).map(colour_attachment));
         }
-        draw(gpu, encoder, with, &views, 0, &targets, &to.depth);
+        draw(gpu, encoder, with, &views, 0, &targets, Some(&to.depth));
+    }
+
+    /// The colour alone.
+    pub fn colour(
+        &self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        from: &wgpu::TextureView,
+        to: &wgpu::TextureView,
+    ) {
+        draw(
+            gpu,
+            encoder,
+            &self.colour,
+            &[from],
+            0,
+            &[colour_attachment(to)],
+            None,
+        );
     }
 
     /// The depth alone.
@@ -95,7 +116,7 @@ impl Resolve {
         from: &wgpu::TextureView,
         to: &wgpu::TextureView,
     ) {
-        draw(gpu, encoder, &self.depth, &[from], 6, &[], to);
+        draw(gpu, encoder, &self.depth, &[from], 6, &[], Some(to));
     }
 }
 
@@ -106,7 +127,7 @@ fn draw(
     views: &[&wgpu::TextureView],
     first: u32,
     targets: &[Option<wgpu::RenderPassColorAttachment<'_>>],
-    depth: &wgpu::TextureView,
+    depth: Option<&wgpu::TextureView>,
 ) {
     let entries: Vec<_> = views
         .iter()
@@ -124,7 +145,7 @@ fn draw(
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("resolve"),
         color_attachments: targets,
-        depth_stencil_attachment: Some(depth_attachment(depth, 0.0)),
+        depth_stencil_attachment: depth.map(|depth| depth_attachment(depth, 0.0)),
         ..wgpu::RenderPassDescriptor::default()
     });
     pass.set_pipeline(pipeline);

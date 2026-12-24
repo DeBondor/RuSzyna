@@ -213,6 +213,47 @@ impl Settings {
         }
     }
 
+    /// The settings without one of the effects, by the name the renderer gives it.
+    pub(crate) fn without(mut self, effect: &str) -> Self {
+        match effect {
+            "picture" => self.picture = PictureSettings::nothing(),
+            "ground" => self.ground = GroundSettings::nothing(),
+            "nature" => {
+                self.nature.grass = false;
+                self.nature.sway = false;
+                self.nature.track_passing = false;
+            }
+            "lamps" => self.lamp_effects = LampEffectSettings::nothing(),
+            "sky volume" => self.sky_volume = SkyVolumeSettings::nothing(),
+            "particles" => self.particles = ParticleSettings::nothing(),
+            "windscreen" => self.windscreen = WindscreenSettings::nothing(),
+            "upscaling" => {
+                if self.anti_aliasing == AntiAliasing::Temporal {
+                    self.anti_aliasing = AntiAliasing::Samples(4);
+                }
+                self.upscaling.frame_time = None;
+            }
+            "contact shadows" => self.contact = ContactSettings::nothing(),
+            _ => {}
+        }
+        self
+    }
+
+    /// What the settings say of an effect, to see whether it has changed.
+    pub(crate) fn of_effect(&self, effect: &str) -> String {
+        match effect {
+            "picture" => format!("{:?}", self.picture),
+            "ground" => format!("{:?}", self.ground),
+            "nature" => format!("{:?}", self.nature),
+            "lamps" => format!("{:?}", self.lamp_effects),
+            "sky volume" => format!("{:?} {} {}", self.sky_volume, self.clouds, self.beams),
+            "particles" => format!("{:?} {}", self.particles, self.precipitation),
+            "windscreen" => format!("{:?}", self.windscreen),
+            "upscaling" => format!("{:?} {:?}", self.upscaling, self.anti_aliasing),
+            _ => String::new(),
+        }
+    }
+
     /// The same settings with each number in the range the renderer takes.
     pub(crate) fn checked(mut self) -> Self {
         let finite = |value: f32, otherwise: f32| if value.is_finite() { value } else { otherwise };

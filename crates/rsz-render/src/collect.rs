@@ -106,8 +106,11 @@ pub struct Counts {
 /// Makes the lists of a frame. It keeps its memory from frame to frame.
 #[derive(Debug, Default)]
 pub(crate) struct Collector {
+    /// Where things were in the last frame, and where they are in this one.
     traces: HashMap<u64, Trace>,
     steps: HashMap<u64, Steps>,
+    next_traces: HashMap<u64, Trace>,
+    next_steps: HashMap<u64, Steps>,
     pub records: Vec<Record>,
     /// Numbers of records in the order they are drawn in.
     pub order: Vec<u32>,
@@ -150,8 +153,14 @@ impl Collector {
         }
     }
 
-    /// Begins a frame with `shadows` maps.
-    pub fn begin(&mut self, shadows: usize) {
+    /// Begins a picture with `shadows` maps. `first`: the first one of a frame.
+    pub fn begin(&mut self, shadows: usize, first: bool) {
+        if first {
+            std::mem::swap(&mut self.traces, &mut self.next_traces);
+            std::mem::swap(&mut self.steps, &mut self.next_steps);
+            self.next_traces.clear();
+            self.next_steps.clear();
+        }
         self.records.clear();
         self.order.clear();
         self.bones.clear();
@@ -170,8 +179,8 @@ impl Collector {
 
     /// Forgets where things were.
     pub fn forget(&mut self) {
-        self.traces.clear();
-        self.steps.clear();
+        self.next_traces.clear();
+        self.next_steps.clear();
     }
 
     /// Adds a thing of the frame.
@@ -296,7 +305,7 @@ impl Collector {
         resources.models[index].model.parts = parts;
         self.lights(eye, resources, &placed, level, distance);
         if !still {
-            self.traces.insert(
+            self.next_traces.insert(
                 instance.id,
                 Trace {
                     transform: instance.transform,
@@ -530,7 +539,14 @@ impl Collector {
         if let Some((_, _, _)) = bones {
             flags |= resources.weights.first(instance.model.0).unwrap_or(0) << 2;
         } else if look.moves {
-            flags |= chance_of(&instance.transform) << 2;
+            flags |= match instance.moment {
+                Some(moment) => {
+                    // 15 bits each, where the shader has those of the chance
+                    let bits = |share: f32| (share.clamp(0.0, 0.999_99) * 32768.0) as u32;
+                    bits(moment.phase) | bits(moment.clip) << 15
+                }
+                None => chance_of(&instance.transform),
+            } << 2;
         }
         if screen.is_some() {
             flags |= SCREEN;
@@ -571,65 +587,6 @@ impl Collector {
             casts,
             (centre, radius),
         );
-    }
-
-    /// Puts the bones a part follows into the list, once for each skeleton of a thing. Gives where they are, and a ball around the part.
-    fn bend(
-        &mut self,
-        resources: &Resources,
-        placed: &Placed<'_>,
-        last: &Last,
-        skeleton: u32,
-        part: &Part,
-    ) -> Option<(u32, Vec3, f32)> {
-        let model = &resources.models[placed.instance.model.index()].model;
-        // without the weights of its corners it doesn't bend
-        resources.weights.first(placed.instance.model.0)?;
-        let number = skeleton as usize;
-        let bones = model.bending.skeletons.get(number)?;
-        if self.bent.len() <= number {
-            self.bent.resize(number + 1, None);
-        }
-        let rest_of = |submodel: u32| {
-            let joint = model.joints.get(submodel as usize);
-            joint.map_or(Mat4::IDENTITY, |joint| joint.rest)
-        };
-        let place = |submodel: u32| pose_of(placed.instance, submodel, rest_of(submodel));
-        if let Some((first, ..)) = self.bent[number] {
-            let (centre, radius) =
-                crate::bending::ball(bones.matrices(&placed.now, place), part.centre, part.radius)?;
-            return Some((first, centre, radius));
-        }
-        let head = self.bones.len();
-        self.bones.push([0.0; 4]);
-        let first = self.bones.len() as u32;
-        for matrix in bones.matrices(&placed.now, place) {
-            self.bones.extend(rows(&matrix));
-        }
-        self.bones[head][0] = ((self.bones.len() - head - 1) / 3) as f32;
-        match last {
-            Last::Same(moved) => {
-                for matrix in bones.matrices(&shifted(&placed.now, *moved), place) {
-                    self.bones.extend(rows(&matrix));
-                }
-            }
-            Last::Moved(transform, pose) => {
-                let place = |submodel: u32| {
-                    let posed = pose
-                        .as_ref()
-                        .and_then(|pose| pose.get(submodel as usize))
-                        .copied();
-                    posed.filter(Mat4::is_finite).unwrap_or_else(|| rest_of(submodel))
-                };
-                for matrix in bones.matrices(transform, place) {
-                    self.bones.extend(rows(&matrix));
-                }
-            }
-        }
-        let (centre, radius) =
-            crate::bending::ball(bones.matrices(&placed.now, place), part.centre, part.radius)?;
-        self.bent[number] = Some((first, centre, radius));
-        self.bent[number]
     }
 
     #[allow(
@@ -737,96 +694,8 @@ impl Collector {
         }
     }
 
-    /// Adds a person.
-    pub fn person(&mut self, eye: &Eye<'_>, frame: u64, plain: MaterialId, avatar: &Avatar) {
-        if !avatar.transform.is_finite() {
-            return;
-        }
-        self.counts.looked_at += 1;
-        let now = eye.camera.relative(&avatar.transform);
-        let (centre, radius) = (
-            now.transform_point3(Vec3::new(0.0, 0.95, 0.0)),
-            1.4 * scale_of(&now),
-        );
-        if radius < eye.smallest * (centre.length() - radius) {
-            return;
-        }
-        let seen = eye.sees(centre, radius);
-        let casts = |map: &ShadowMap| {
-            map.casts.take(false, avatar.inside)
-                && radius > map.texel * 0.7
-                && map.volume.sees(centre, radius)
-        };
-        if !seen && !eye.shadows.iter().any(casts) {
-            return;
-        }
-        self.counts.seen += u32::from(seen);
-        let skinning = avatar.motion.pose(avatar.time).skinning();
-        let trace = self
-            .steps
-            .get(&avatar.id)
-            .filter(|steps| steps.frame + 1 == frame);
-        let (last_skinning, last) = match (trace, eye.last) {
-            (Some(steps), Some(camera)) => (
-                steps.skinning,
-                Camera {
-                    position: camera,
-                    ..eye.camera
-                }
-                .relative(&steps.transform),
-            ),
-            (_, camera) => (
-                skinning,
-                shifted(
-                    &now,
-                    camera.map_or(Vec3::ZERO, |last| (eye.camera.position - last).as_vec3()),
-                ),
-            ),
-        };
-        let bones = self.bones.len() as u32;
-        self.bones.extend(avatar.outfit.palette(avatar.headless));
-        for set in [&skinning, &last_skinning] {
-            self.bones
-                .extend(set.iter().flat_map(|bone| rows(&Mat4::from(*bone))));
-        }
-        let record = self.records.len() as u32;
-        self.records.push(Record {
-            now: rows(&now),
-            last: rows(&last),
-            colour: [1.0; 4],
-            fade: 1.0,
-            emission: 0.0,
-            flags: if avatar.inside { INSIDE } else { 0 },
-            bones,
-        });
-        let draw = Draw {
-            key: Draw::key(Way::Person, false, plain.0, PERSON, 0),
-            record,
-        };
-        if seen {
-            self.solid.push(draw);
-        }
-        for (list, map) in self.casting.iter_mut().zip(eye.shadows) {
-            if casts(map) {
-                list.push(draw);
-            }
-        }
-        self.steps.insert(
-            avatar.id,
-            Steps {
-                transform: avatar.transform,
-                skinning,
-                frame,
-            },
-        );
-    }
-
     /// Puts things alike together and the translucent ones in order.
     pub fn end(&mut self, resources: &Resources) {
-        let frame = resources.frame();
-        self.traces.retain(|_, trace| trace.frame == frame);
-        self.steps.retain(|_, steps| steps.frame == frame);
-
         self.solid.sort_unstable_by_key(|draw| (draw.key, draw.record));
         let body = self.body_indices;
         gather(
@@ -908,41 +777,6 @@ fn tint(colour: Vec3, brightness: Option<f32>) -> Vec3 {
     colour.powf(2.2) * (brightness.unwrap_or(brightest) / brightest)
 }
 
+mod bodies;
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn colours_are_linear_with_the_brightness_of_the_material() {
-        assert!((tint(Vec3::ONE, None) - Vec3::ONE).length() < 1e-6);
-        assert!((tint(Vec3::splat(0.5), Some(0.5)) - Vec3::splat(0.5_f32.powf(2.2))).length() < 1e-6);
-        assert!((tint(Vec3::splat(0.5), Some(1.0)) - Vec3::splat(2.0 * 0.5_f32.powf(2.2))).length() < 1e-6);
-        assert!(tint(Vec3::ZERO, None).is_finite());
-    }
-
-    #[test]
-    fn chance_goes_by_the_place_and_the_turn() {
-        let at = |x: f64, turn: f64| {
-            let place = DMat4::from_translation(DVec3::new(x, 0.0, 50_000.0));
-            chance_of(&(place * DMat4::from_rotation_y(turn)))
-        };
-        assert_eq!(at(10.0, 0.0), at(10.2, 0.001), "it does not change with a little");
-        assert_ne!(at(10.0, 0.0), at(11.0, 0.0));
-        assert_ne!(at(10.0, 0.0), at(10.0, 0.5));
-        // both halves are spread evenly: moments in the lower 15 bits, clips in the upper ones
-        for shift in [0, 15] {
-            let upper = (0..1000)
-                .filter(|&x| at(f64::from(x), 0.0) >> shift & 0x4000 != 0)
-                .count();
-            assert!((400..600).contains(&upper), "{upper}");
-        }
-        assert!(chance_of(&DMat4::from_translation(DVec3::NAN)) < 1 << 30);
-    }
-
-    #[test]
-    fn a_record_has_the_layout_of_the_shader() {
-        assert_eq!(size_of::<Record>(), 128);
-        let transform = Mat4::from_translation(Vec3::new(1.0, 2.0, 3.0));
-        assert_eq!(rows(&transform)[1], [0.0, 1.0, 0.0, 2.0]);
-    }
-}
+mod tests;

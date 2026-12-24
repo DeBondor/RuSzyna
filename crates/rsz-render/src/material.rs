@@ -89,6 +89,8 @@ impl Features {
     pub const SWAYS: Self = Self(1 << 15);
     /// On a track which passes into its neighbours: [`MaterialDesc::passing`].
     pub const PASSES: Self = Self(1 << 16);
+    /// Its colours are at the corners: [`PreparedModel::add_coloured`](crate::PreparedModel::add_coloured).
+    pub const CORNER_COLOURS: Self = Self(1 << 17);
 
     /// Whether all of `other` are here.
     pub fn has(self, other: Self) -> bool {

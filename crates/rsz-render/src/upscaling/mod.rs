@@ -9,12 +9,9 @@ pub(crate) mod finish;
 mod fsr;
 mod resolution;
 
-use std::marker::PhantomData;
-
 use crate::effects::{Effect, Look, Needs, Setup, Work};
 use crate::gpu::Gpu;
 use crate::settings::{AntiAliasing, Quality, Settings};
-#[cfg(test)]
 use crate::shaders::Program;
 use crate::timers::Times;
 use crate::upscale::{PlainScale, TemporalAa, UpscaleInputs, Upscaler};
@@ -73,6 +70,9 @@ pub struct UpscalingSettings {
     pub frame_time: Option<f32>,
     /// The scene doesn't get smaller than this for it, 0.25 to 1.
     pub least_scale: f32,
+    /// When a frame takes longer than that all the same, or because the processor is slow, things are drawn less far, down to this share of
+    /// the distances, 0.25 to 1. 1: they never are.
+    pub least_range: f32,
 }
 
 impl UpscalingSettings {
@@ -89,6 +89,7 @@ impl UpscalingSettings {
             sharpness,
             frame_time: None,
             least_scale,
+            least_range: 0.5,
         }
     }
 
@@ -101,6 +102,7 @@ impl UpscalingSettings {
             .filter(|time| time.is_finite() && *time > 0.0)
             .map(|time| time.clamp(0.1, 1000.0));
         self.least_scale = finite(self.least_scale, 0.5).clamp(0.25, 1.0);
+        self.least_range = finite(self.least_range, 0.5).clamp(0.25, 1.0);
         self
     }
 }
@@ -114,8 +116,11 @@ impl Default for UpscalingSettings {
 /// What the application says about it in a frame.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UpscalingInput<'a> {
+    /// Milliseconds the application itself worked on the last frame, without the renderer and without waiting: with
+    /// [`UpscalingSettings::frame_time`] the range of drawing goes by it too.
+    pub work: f32,
     #[doc(hidden)]
-    pub nothing: PhantomData<&'a ()>,
+    pub nothing: std::marker::PhantomData<&'a ()>,
 }
 
 /// What an upscaler is made for.
@@ -178,6 +183,13 @@ impl Upscaling {
             .map_or(scale, |upscaler| upscaler.fitting(scale))
     }
 
+    /// The nearest scale the upscaler can work with.
+    pub fn fitting(&self, scale: f32) -> f32 {
+        self.upscaler
+            .as_ref()
+            .map_or(scale, |upscaler| upscaler.fitting(scale))
+    }
+
     /// How many offsets the frames are moved by before they come again.
     pub fn jitter_length(&self, drawn: (u32, u32), shown: (u32, u32)) -> u32 {
         self.upscaler
@@ -216,7 +228,7 @@ impl Upscaling {
             back: look.back,
             near: look.camera.near,
             fov: look.camera.fov,
-            elapsed: look.elapsed,
+            elapsed: look.pace,
             reset: look.cut,
         };
         upscaler.upscale(look.gpu, work.encoder, &inputs, output);
@@ -259,8 +271,7 @@ impl Effect for Upscaling {
     }
 }
 
-/// The programs of this effect, for the tests which check them all.
-#[cfg(test)]
+/// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[
     fsr::PREPARE,
     fsr::CHANGE,

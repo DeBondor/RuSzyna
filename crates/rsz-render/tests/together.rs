@@ -137,7 +137,7 @@ impl Station {
                 three.map(|index| corners[index as usize].uv),
             )
         });
-        let panes = Panes::of_mesh(triangles.collect::<Vec<_>>().into_iter(), Vec3::ZERO, None);
+        let panes = Panes::of_mesh(triangles, Vec3::ZERO, None);
         let glass = stage.model("windscreen", pane, glass);
 
         let world = |x: f64, y: f64, z: f64| DMat4::from_translation(place(x, y, z));
@@ -540,7 +540,7 @@ fn it_goes_on_through_other_sizes_and_settings() {
     };
     let gpu = station.stage.renderer.gpu.clone();
     let mut held = Vec::new();
-    for turn in 0..3 {
+    for turn in 0..7 {
         for (size, scale, quality, kind) in [
             ((480, 270), 1.0, Quality::High, AntiAliasing::Temporal),
             ((321, 183), 0.67, Quality::High, AntiAliasing::Temporal),
@@ -564,9 +564,15 @@ fn it_goes_on_through_other_sizes_and_settings() {
                 .map(|report| report.total_allocated_bytes),
         );
     }
-    // the second and the third turn need the same: nothing is left behind
-    if let [_, Some(second), Some(third)] = held[..] {
-        assert!(third <= second + second / 20, "{held:?}");
+    // how much is held at a moment differs by what the driver has not yet let go, but it does not grow from turn to turn
+    let held: Vec<u64> = held.into_iter().flatten().collect();
+    println!(
+        "{:?} MB",
+        held.iter().map(|bytes| bytes >> 20).collect::<Vec<_>>()
+    );
+    if let [_, early @ .., a, b, c] = &held[..] {
+        let most = early.iter().copied().max().unwrap_or(0);
+        assert!(*a.min(b).min(c) <= most + most / 20, "{held:?}");
     }
 }
 

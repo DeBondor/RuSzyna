@@ -209,6 +209,8 @@ fn missing_things_leave_the_rest_alone() {
         position: DVec3::NAN,
         fov: f32::NAN,
         near: -1.0,
+        shift: Vec2::NAN,
+        aspect: Some(0.0),
         rotation: glam::DQuat::NAN,
     };
     stage.draw(&Frame {

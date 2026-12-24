@@ -2,8 +2,7 @@
 //! What only the crate can see of the effects of lamps: the numbers the dark places are made of, against those of the C++, and how many maps
 //! are drawn.
 
-#[path = "../../tests/common/mod.rs"]
-mod common;
+use crate::common;
 
 use std::sync::{Arc, Mutex};
 

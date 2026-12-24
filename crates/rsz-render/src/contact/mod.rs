@@ -32,8 +32,7 @@ impl ContactSettings {
     /// Those of a level of quality.
     pub fn of(quality: Quality) -> Self {
         let (steps, lamp_steps, lamps) = match quality {
-            Quality::Low | Quality::Medium => (0, 0, 0),
-            Quality::High => (8, 0, 0),
+            Quality::Low | Quality::Medium | Quality::High => (0, 0, 0),
             Quality::Ultra => (16, 12, 4),
         };
         Self {

@@ -88,7 +88,7 @@ impl PictureSettings {
     pub fn of(quality: Quality) -> Self {
         let by_level = |values: [u32; 4]| values[quality as usize];
         Self {
-            occlusion_directions: by_level([0, 2, 3, 4]),
+            occlusion_directions: by_level([0, 0, 3, 4]),
             occlusion_steps: by_level([2, 3, 4, 6]),
             occlusion_radius: 1.5,
             occlusion_strength: 1.0,
@@ -230,7 +230,6 @@ impl Effect for Picture {
             depth: occlusion || reflections,
             pyramid: reflections,
             copy_levels: reflections,
-            between: of.hide_covered,
             switches,
             ..Needs::default()
         }
@@ -263,6 +262,10 @@ impl Effect for Picture {
         self.occluders.look(look);
     }
 
+    fn again(&mut self, look: &Look<'_>, _: &[LampData]) {
+        self.occluders.look(look);
+    }
+
     fn prepare(&mut self, work: &mut Work<'_, '_>) {
         if let Some(surroundings) = &mut self.surroundings {
             surroundings.prepare(work, &self.settings);
@@ -284,10 +287,14 @@ impl Effect for Picture {
         }
     }
 
-    fn after_opaque(&mut self, work: &mut Work<'_, '_>) {
+    fn after_opaque(&mut self, _: &mut Work<'_, '_>) {
         if let Some(surroundings) = &mut self.surroundings {
             surroundings.this_frame();
         }
+    }
+
+    fn before_upscaler(&mut self, work: &mut Work<'_, '_>, _: &mut Steps<'_>) {
+        // the movement is there now
         self.occluders.measure(work);
     }
 
@@ -396,8 +403,7 @@ fn numbers<T: bytemuck::Pod>(gpu: &Gpu, label: &str) -> wgpu::Buffer {
     })
 }
 
-/// The programs of this effect, for the tests which check them all.
-#[cfg(test)]
+/// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[occlusion::PROGRAM, occluders::PROGRAM, lens::BLUR, lens::LENS];
 
 #[cfg(test)]

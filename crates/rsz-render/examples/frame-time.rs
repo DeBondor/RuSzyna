@@ -133,6 +133,10 @@ fn main() -> Result<(), Failure> {
         .unwrap_or("all")
         .split(',')
         .collect();
+    // each has its own renderer with all its pictures, and this computer is not ours alone
+    if sets.len() > 3 {
+        return Err("at most three sets of effects at a time".into());
+    }
     let (rain, snow, wetness, overcast) = match weather_name {
         "clear" | "night" => (0.0, 0.0, 0.0, 0.1),
         "rain" => (0.9, 0.0, 1.0, 1.6),
@@ -349,7 +353,11 @@ fn main() -> Result<(), Failure> {
                             ..Sky::default()
                         },
                         fog: Fog {
-                            visibility: 8000.0,
+                            visibility: match weather_name {
+                                "clear" | "night" => 25_000.0,
+                                "drizzle" => 8000.0,
+                                _ => 4000.0,
+                            },
                             ..Fog::default()
                         },
                         weather: Weather {

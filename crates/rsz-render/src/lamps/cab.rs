@@ -105,6 +105,11 @@ impl CabLight {
         self.made.as_ref().filter(|_| self.ready).map(|made| made.levels)
     }
 
+    /// It is not drawn in the pictures after the first of a frame.
+    pub fn rest(&mut self) {
+        self.first = None;
+    }
+
     /// Asks for the lists of the cab, if it is drawn in this frame.
     pub fn views(&mut self, look: &Look<'_>, cab: Option<&Cab>, most: usize, views: &mut Vec<ShadowMap>) {
         self.first = None;

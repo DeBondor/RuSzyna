@@ -68,7 +68,7 @@ pub(crate) fn module(gpu: &Gpu, program: &Program) -> wgpu::ShaderModule {
 }
 
 /// The pipelines of the scene.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Pipelines {
     pub shape: Shape,
     solid: [wgpu::RenderPipeline; 2],
@@ -86,7 +86,7 @@ pub(crate) struct Pipelines {
 }
 
 /// The pipelines of the early depth.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Early {
     solid: [wgpu::RenderPipeline; 2],
     holes: [wgpu::RenderPipeline; 2],

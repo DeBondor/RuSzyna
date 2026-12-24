@@ -65,6 +65,7 @@ const PBR = 512u;
 const LEAVES = 1024u;
 const REFLECTION = 2048u;
 const WIPED = 4096u;
+const CORNER_COLOURS = 131072u;
 
 // what the effects get to know besides about the pixel a surface is drawn into
 struct Spot {

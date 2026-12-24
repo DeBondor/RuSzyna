@@ -164,7 +164,7 @@ struct Fading {
 
 /// The points of light.
 #[derive(Debug, Default)]
-pub(super) struct Glare {
+pub(crate) struct Glare {
     plain: Option<wgpu::RenderPipeline>,
     glows: Option<Growing>,
     fading: Option<Fading>,
@@ -314,7 +314,7 @@ impl Fading {
         let (width, height) = (look.drawn.0 as f32, look.drawn.1 as f32);
         let rules = Rules {
             clip: look.view.clip,
-            size: [width, height, look.camera.near, look.elapsed],
+            size: [width, height, look.camera.near, look.pace],
             count: [slots.len() as u32, 0, 0, 0],
             lens: [0.5 * height / (look.camera.fov * 0.5).tan(), 0.0, 0.0, 0.0],
         };

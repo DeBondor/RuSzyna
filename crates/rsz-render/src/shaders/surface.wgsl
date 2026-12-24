@@ -118,6 +118,10 @@ fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     out.normal = turn_normal(instance.now, at.normal);
     out.tangent = vec4f(turn(instance.now, at.tangent), sign(corner.normal.w));
     out.uv = corner.uv;
+    if ((material.features & CORNER_COLOURS) != 0u) {
+        // red and green are in the place in the texture, the root of blue is where the texture would run to
+        out.tangent = vec4f(turn(instance.now, vec3f(1.0, 0.0, 0.0)), corner.tangent.x * corner.tangent.x);
+    }
     out.last = (frame.last_clip * vec4f(move_point(instance.last, at.last), 1.0)).xyw;
     out.colour = instance.colour;
     out.fade_emission = vec2f(instance.fade, instance.emission);
@@ -329,6 +333,8 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     var texel = vec4f(1.0);
     if (screen) {
         texel = screen_texel(uv, uv_dx * sharp, uv_dy * sharp);
+    } else if ((features & CORNER_COLOURS) != 0u) {
+        texel = vec4f(in.uv, in.tangent.w, 1.0);
     } else if ((features & COLOURED) == 0u) {
         texel = textureSampleGrad(diffuse_map, diffuse_sampler, uv, uv_dx * sharp, uv_dy * sharp);
     }

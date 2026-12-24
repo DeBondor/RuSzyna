@@ -120,8 +120,7 @@ pub(crate) const OVERLAY: Program = Program::new("overlay", Base::None, &[wgsl!(
 /// The pyramid of the depth.
 pub(crate) const PYRAMID: Program = Program::new("pyramid", Base::None, &[wgsl!("pyramid")]);
 
-/// All of them, for the checks.
-#[cfg(test)]
+/// All of them: those of the scene, then those of each effect.
 pub(crate) const ALL: &[&[Program]] = &[
     &[
         SURFACE, SKY, LINES, RESOLVE, FILTER, EXPOSURE, TONE, TEMPORAL, OVERLAY, PYRAMID,

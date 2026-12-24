@@ -72,6 +72,8 @@ const REBASED: f64 = 60.0;
 const SUN_MOVED: f32 = 0.99999;
 /// Frames from one tile drawn again to the next.
 const AGAIN: u64 = 12;
+/// The same while nothing has arrived or gone: for what was hidden or shown without a word.
+const SELDOM: u64 = 240;
 /// Places [`LightMeter`] takes.
 const ASKED: usize = 32;
 
@@ -254,6 +256,9 @@ pub(super) struct Darkness {
     middle: IVec2,
     /// Height of what is seen from above in this frame.
     top_of_view: f32,
+    /// [`Look::still`] when the last round began, and the tiles left of it.
+    still: u64,
+    left: usize,
 }
 
 fn wrap(tile: IVec2) -> usize {
@@ -303,6 +308,11 @@ impl Darkness {
             ),
             Vec4::new((camera.y - self.base) as f32, reach * 0.8, 5.0 / reach, 1.0),
         ]
+    }
+
+    /// No tiles are looked at in the pictures after the first of a frame.
+    pub fn rest(&mut self) {
+        self.seen.clear();
     }
 
     /// Follows the camera and asks for tiles seen from above, at most `most`.
@@ -363,7 +373,13 @@ impl Darkness {
         if missing.is_empty() && most > 0 {
             // other scenery is looked at at once, tile by tile; the same one now and then, for what has arrived since
             let hurry = self.version != version;
-            if hurry || look.number.is_multiple_of(AGAIN) {
+            // once all of them were looked at since something arrived, there is hardly a reason to look again
+            if self.still != look.still {
+                (self.still, self.left) = (look.still, COUNT);
+            }
+            let pause = if self.left > 0 { AGAIN } else { SELDOM };
+            if hurry || look.number.is_multiple_of(pause) {
+                self.left = self.left.saturating_sub(1);
                 missing.push(self.next);
                 self.next = (self.next + 1) % COUNT;
                 if hurry && self.next == 0 {

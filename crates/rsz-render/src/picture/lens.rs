@@ -75,7 +75,7 @@ impl Blur {
             }
         };
         // a short frame at a high rate shows less movement than the open shutter sees
-        let share = (settings.motion_blur / look.elapsed).min(4.0);
+        let share = (settings.motion_blur / look.pace).min(4.0);
         let shutter = Shutter {
             open: [
                 share,
@@ -128,7 +128,7 @@ impl Lens {
         let gpu = look.gpu;
         if let Some(blur) = &mut self.blur
             && !look.cut
-            && look.elapsed > 0.0
+            && look.pace > 0.0
         {
             blur.draw(work, picture, settings);
         }
