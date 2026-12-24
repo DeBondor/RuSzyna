@@ -171,6 +171,7 @@ pub struct RunningWorld {
     looked: Option<Arc<Looked>>,
     cuts: u32,
     news: Vec<News>,
+    displays: crate::displays::watch::Watcher,
 }
 
 fn address(kind: &Arc<VehicleKind>) -> usize {
@@ -199,6 +200,7 @@ impl RunningWorld {
             looked: None,
             cuts: 0,
             news: Vec::new(),
+            displays: Default::default(),
         }
     }
 
@@ -663,6 +665,7 @@ impl World for RunningWorld {
         scene.drives = self.simulation.desks().of_player(self.me).is_some();
         scene.cab = self.cab.clone();
         scene.driving = self.driving.clone();
+        self.displays.follow(&self.simulation, self.me, self.place, scene);
     }
 
     fn take_news(&mut self) -> Vec<News> {
