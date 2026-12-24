@@ -202,7 +202,7 @@ fn a_drive_leaves_its_recording_its_log_its_report_and_the_odometers() {
             .disk_path("eu07_odometers.txt")
             .unwrap();
         let store = odometer_file::load(&path, Day::of(2026, 12, 24).unwrap()).expect("the odometers");
-        store.find(ENGINE)
+        store.find(&ENGINE.to_lowercase())
     };
     let mut last = None;
     for drive in 1..=2 {
