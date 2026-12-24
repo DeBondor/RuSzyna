@@ -11,6 +11,7 @@ use rsz_events::{Events, Standing, State as EventState};
 use rsz_script::ScriptEvents;
 use rsz_script::ladder::vehicle::LaddersState;
 use rsz_text::Diagnostics;
+use rsz_track::catenary::{Supply, SupplyState};
 use rsz_track::road::Traffic;
 use rsz_track::{PowerState, State as TrackState};
 use rsz_vehicle::world::WorldSnapshot;
@@ -53,6 +54,8 @@ pub struct Saved {
     pub(crate) standing: Standing,
     pub(crate) tracks: TrackState,
     pub(crate) power: PowerState,
+    /// Of the lines made by types.
+    pub(crate) supply: Option<SupplyState>,
     pub(crate) friction: f32,
     pub(crate) vehicles: WorldSnapshot,
     pub(crate) drivers: Drivers,
@@ -123,6 +126,7 @@ impl Saved {
         look("what the events did", self.standing == other.standing);
         look("tracks", self.tracks == other.tracks);
         look("power", self.power == other.power);
+        look("power of the lines made by types", self.supply == other.supply);
         look("drivers", self.drivers == other.drivers);
         look("traffic", self.traffic == other.traffic);
         look("scripts", self.scripts == other.scripts);
@@ -192,6 +196,7 @@ impl Simulation {
             standing: self.rail.objects.standing().clone(),
             tracks: self.rail.network.save(),
             power: self.rail.wires.save(),
+            supply: self.rail.supply.as_ref().map(Supply::save),
             friction: self.rail.vehicles.settings().friction,
             vehicles: self.rail.vehicles.snapshot(),
             drivers: self.rail.drivers.clone(),
@@ -237,6 +242,9 @@ impl Simulation {
         let rail = &mut simulation.rail;
         rail.network.restore(&saved.tracks);
         rail.wires.restore(&saved.power);
+        if let (Some(supply), Some(state)) = (&mut rail.supply, &saved.supply) {
+            supply.restore(state);
+        }
         rail.objects = Objects::restore(saved.standing.clone());
         let mut settings = *rail.vehicles.settings();
         settings.friction = saved.friction;

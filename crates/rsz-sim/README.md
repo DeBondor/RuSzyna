@@ -17,6 +17,8 @@ roads, weather, animals and people. It joins the crates which know one thing eac
 - **`Saved`** is the whole state. A simulation restored from it goes on to the bit as the one which was saved.
 - **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.
 - **`record`** fills the black box and the driving log with its score.
+  `Begin::odometers` takes those of earlier drives, `Ended::odometers` gives them back.
+- **`trial`** runs a scenery in the test mode of the original, or its case files, without a window. `rsz-check test` is the program.
 
 ## How to use it
 
@@ -120,10 +122,8 @@ in the reports (0, 0, 10, 55, 524) are of the content: names of events, cells an
   `rsz-vehicle` to ask `Supply::voltage`.
 - **A desk after a save** begins anew: a `Cab` of `rsz-cab` can't be written, so timers and blinking lights in it start again. `save` does the
   same to the running simulation, that both go on alike. In the same way the chances of the next animal are drawn anew.
-- **The test mode** for scenarios (`simulationtest.cpp`: the `test` section, the cell `__test.result`, `rsz_record`'s `Judge`).
 - **Signalling by meaning** (PARITY L03) and **loading the logic by regions** (L15).
 - **Live weather**: `Action::Weather` takes it, nobody fetches it yet. That is for `rsz-app`.
-- **Odometers** aren't kept from one drive to the next; `Begin` and `Ended` have no place for them.
 - **Data files of scripts**: scripts get no folder to write to.
 - `CabRequest::MoveAlong`, a debug key which moves a train along, isn't done. `Action::Move` puts it on another track.
 - The forms people walk on are worked out anew at each start; a cache on the disk would spare about a second in a large scenery.

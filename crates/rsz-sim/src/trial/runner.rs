@@ -10,13 +10,12 @@ use std::time::Instant;
 
 use rsz_record::blackbox::Recording;
 use rsz_record::tape::{parse_tape, tape_file_name};
-use rsz_record::trial::{
-    Case, CaseFiles, CaseReport, Evidence, Finding, RunEnd, Status, TestOptions,
-};
+use rsz_record::trial::{Case, CaseFiles, CaseReport, Check, Evidence, Finding, RunEnd, Status, TestOptions};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
 use super::run::{TrialConfig, run_scenery};
 use super::snapshot::run_snapshot_case;
+use super::words::UNTOLD;
 
 /// Default maximum concurrent `slow` cases (each loads a large scenery).
 const DEFAULT_SLOW_AT_ONCE: usize = 1;
@@ -32,6 +31,8 @@ pub struct CaseRunOptions {
     pub out_dir: Option<PathBuf>,
     /// Physics worker threads per case simulation.
     pub threads: Option<usize>,
+    /// See [`TrialConfig::exit_when_stuck`].
+    pub exit_when_stuck: bool,
 }
 
 /// Options for running a suite of cases.
@@ -49,6 +50,8 @@ pub struct SuiteOptions {
     pub seed: Option<String>,
     /// Optional base output folder; each case gets `<out_dir>/<case_name>/`.
     pub out_dir: Option<PathBuf>,
+    /// See [`TrialConfig::exit_when_stuck`]; with it the whole suite ends when one case hangs.
+    pub exit_when_stuck: bool,
 }
 
 impl Default for SuiteOptions {
@@ -60,6 +63,7 @@ impl Default for SuiteOptions {
             no_assets: false,
             seed: None,
             out_dir: None,
+            exit_when_stuck: false,
         }
     }
 }
@@ -77,6 +81,8 @@ pub struct CaseRunResult {
     pub wall_seconds: f64,
     /// If the case was skipped (e.g. missing game content).
     pub skipped: Option<String>,
+    /// Checks which hold only because our log never speaks of what they look for: they say nothing of the run.
+    pub empty_checks: Vec<String>,
 }
 
 /// Result of running a suite of cases.
@@ -129,18 +135,13 @@ pub fn list_cases(cases_dir: &Path) -> std::io::Result<Vec<String>> {
 /// Reads and parses a single case file from `cases_dir/<name>.json`.
 pub fn load_case(cases_dir: &Path, name: &str) -> Result<Case, String> {
     let path = cases_dir.join(format!("{name}.json"));
-    let text = fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let text =
+        fs::read_to_string(&path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     Case::parse(&text).map_err(|error| format!("{name}: {error}"))
 }
 
 /// Runs one case against the read-only `game` layer without ever writing into it.
-pub fn run_case(
-    game: &Arc<Layer>,
-    cases_dir: &Path,
-    name: &str,
-    options: &CaseRunOptions,
-) -> CaseRunResult {
+pub fn run_case(game: &Arc<Layer>, cases_dir: &Path, name: &str, options: &CaseRunOptions) -> CaseRunResult {
     let started = Instant::now();
     let case = match load_case(cases_dir, name) {
         Ok(case) => case,
@@ -158,6 +159,7 @@ pub fn run_case(
                 },
                 wall_seconds: started.elapsed().as_secs_f64(),
                 skipped: None,
+                empty_checks: Vec::new(),
             };
         }
     };
@@ -178,6 +180,7 @@ pub fn run_case(
                 },
                 wall_seconds: started.elapsed().as_secs_f64(),
                 skipped: None,
+                empty_checks: Vec::new(),
             };
         }
     };
@@ -187,8 +190,7 @@ pub fn run_case(
             return Ok(None);
         };
         let path = cases_dir.join(file);
-        let bytes = fs::read(&path)
-            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        let bytes = fs::read(&path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
         Ok(Some(decode_latin1(&bytes)))
     };
 
@@ -228,6 +230,7 @@ pub fn run_case(
                     },
                     wall_seconds: started.elapsed().as_secs_f64(),
                     skipped: Some(msg),
+                    empty_checks: Vec::new(),
                 };
             }
             return fail_case(name, &case, "scenery", msg, started);
@@ -250,10 +253,7 @@ pub fn run_case(
             return fail_case(name, &case, "overlay", error.to_string(), started);
         }
     }
-    let overlay_layer = match Layer::scan(LayerSource::addon(
-        format!("case-{name}"),
-        overlay_dir.path(),
-    )) {
+    let overlay_layer = match Layer::scan(LayerSource::addon(format!("case-{name}"), overlay_dir.path())) {
         Ok(layer) => Arc::new(layer),
         Err(error) => return fail_case(name, &case, "overlay", error.to_string(), started),
     };
@@ -272,6 +272,7 @@ pub fn run_case(
             options.out_dir.clone(),
             options.seed.clone(),
             options.threads,
+            options.exit_when_stuck,
         );
         return CaseRunResult {
             name: name.to_owned(),
@@ -279,6 +280,7 @@ pub fn run_case(
             report,
             wall_seconds: wall,
             skipped: None,
+            empty_checks: empty_checks(&case),
         };
     }
 
@@ -312,6 +314,7 @@ pub fn run_case(
             snapshots_at: Vec::new(),
             load_snapshot: None,
             threads: options.threads,
+            exit_when_stuck: options.exit_when_stuck,
         },
     );
 
@@ -345,6 +348,7 @@ pub fn run_case(
         report,
         wall_seconds: outcome.wall_seconds,
         skipped: None,
+        empty_checks: empty_checks(&case),
     }
 }
 
@@ -368,7 +372,45 @@ fn fail_case(
         },
         wall_seconds: started.elapsed().as_secs_f64(),
         skipped: None,
+        empty_checks: Vec::new(),
     }
+}
+
+/// The checks of a case that a line is missing which our log never has.
+fn empty_checks(case: &Case) -> Vec<String> {
+    let lacking = case.checks.iter().filter_map(|check| match check {
+        Check::LogLacks { pattern, .. } => Some(pattern.0.as_str()),
+        _ => None,
+    });
+    lacking
+        .filter(|pattern| UNTOLD.iter().any(|words| pattern.contains(words)))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A case which panics fails by itself: the others go on, as they would with a program for each.
+fn run_guarded(name: &str, run: impl FnOnce() -> CaseRunResult) -> CaseRunResult {
+    let started = Instant::now();
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|panic| {
+        let text = (panic.downcast_ref::<String>().map(String::as_str))
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("no reason given");
+        CaseRunResult {
+            name: name.to_owned(),
+            description: String::new(),
+            report: CaseReport {
+                status: Status::Fail,
+                findings: vec![Finding {
+                    check: "panic",
+                    passed: false,
+                    detail: text.to_owned(),
+                }],
+            },
+            wall_seconds: started.elapsed().as_secs_f64(),
+            skipped: None,
+            empty_checks: Vec::new(),
+        }
+    })
 }
 
 /// Runs several cases in parallel within the configured concurrency and slow-case limits,
@@ -418,6 +460,7 @@ pub fn run_cases(
                     },
                     wall_seconds: 0.0,
                     skipped: Some("marked slow (pass --slow or name it)".into()),
+                    empty_checks: Vec::new(),
                 },
             );
             continue;
@@ -437,6 +480,7 @@ pub fn run_cases(
                         "needs models ({})",
                         case.needs_models.unwrap_or_default()
                     )),
+                    empty_checks: Vec::new(),
                 },
             );
             continue;
@@ -473,53 +517,65 @@ pub fn run_cases(
 
     std::thread::scope(|scope| {
         for _ in 0..workers {
-            scope.spawn(|| loop {
-                let job = {
-                    let mut q = queue.lock().unwrap();
-                    let next_idx = q
-                        .pending
-                        .iter()
-                        .position(|job| !job.slow || q.slow_running < slow_limit);
-                    match next_idx {
-                        Some(idx) => {
-                            let job = q.pending.remove(idx);
-                            if job.slow {
-                                q.slow_running += 1;
+            scope.spawn(|| {
+                loop {
+                    let job = {
+                        let mut q = queue.lock().unwrap();
+                        let next_idx = q
+                            .pending
+                            .iter()
+                            .position(|job| !job.slow || q.slow_running < slow_limit);
+                        match next_idx {
+                            Some(idx) => {
+                                let job = q.pending.remove(idx);
+                                if job.slow {
+                                    q.slow_running += 1;
+                                }
+                                Some(job)
                             }
-                            Some(job)
+                            None if q.pending.is_empty() => break,
+                            None => None,
                         }
-                        None if q.pending.is_empty() => break,
-                        None => None,
+                    };
+                    let Some(job) = job else {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        continue;
+                    };
+                    let case_opts = CaseRunOptions {
+                        seed: options.seed.clone(),
+                        no_assets: options.no_assets,
+                        out_dir: options.out_dir.as_ref().map(|dir| dir.join(&job.name)),
+                        threads: per_case_threads,
+                        exit_when_stuck: options.exit_when_stuck,
+                    };
+                    let result = run_guarded(&job.name, || run_case(game, cases_dir, &job.name, &case_opts));
+                    on_done(&result);
+                    let mut q = queue.lock().unwrap();
+                    if job.slow {
+                        q.slow_running = q.slow_running.saturating_sub(1);
                     }
-                };
-                let Some(job) = job else {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                    continue;
-                };
-                let case_opts = CaseRunOptions {
-                    seed: options.seed.clone(),
-                    no_assets: options.no_assets,
-                    out_dir: options.out_dir.as_ref().map(|dir| dir.join(&job.name)),
-                    threads: per_case_threads,
-                };
-                let result = run_case(game, cases_dir, &job.name, &case_opts);
-                on_done(&result);
-                let mut q = queue.lock().unwrap();
-                if job.slow {
-                    q.slow_running = q.slow_running.saturating_sub(1);
+                    q.done.insert(job.name, result);
                 }
-                q.done.insert(job.name, result);
             });
         }
     });
 
     let mut done = queue.into_inner().unwrap().done;
-    let results = names
-        .iter()
-        .filter_map(|name| done.remove(name))
-        .collect();
+    let results = names.iter().filter_map(|name| done.remove(name)).collect();
     SuiteReport {
         results,
         wall_seconds: started.elapsed().as_secs_f64(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_case_which_panics_fails_and_does_not_take_the_others_along() {
+        let result = run_guarded("broken", || panic!("no such axle"));
+        assert_eq!(result.report.status, Status::Fail);
+        assert_eq!(result.report.findings[0].detail, "no such axle");
     }
 }

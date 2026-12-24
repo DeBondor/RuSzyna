@@ -81,11 +81,8 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
         .collect();
 
     let mut seed = None;
-    let mut physics_log = if default_physics_log {
-        PhysicsLog::All
-    } else {
-        PhysicsLog::Off
-    };
+    // two switches, as in the original: `physicslog yes` writes them all whatever the other says
+    let (mut every_log, mut train_logs) = (default_physics_log, false);
     let mut black_box = None;
 
     let mut iter = refs.into_iter();
@@ -104,16 +101,12 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
             }
             "physicslog" => {
                 if let Some(val) = iter.next().and_then(parse_bool) {
-                    physics_log = if val { PhysicsLog::All } else { PhysicsLog::Off };
+                    every_log = val;
                 }
             }
             "physicslog.trains" => {
                 if let Some(val) = iter.next().and_then(parse_bool) {
-                    physics_log = if val {
-                        PhysicsLog::Trains
-                    } else {
-                        PhysicsLog::Off
-                    };
+                    train_logs = val;
                 }
             }
             "blackbox" => {
@@ -231,14 +224,31 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
                 }
             }
             // Known harmless / ignored display or cache settings in case ini blocks.
-            "debuglog" | "file.binary.terrain" | "gfxrenderer" | "convertmodels" | "multiplelogs"
-            | "fullscreen" | "fullscreenwindowed" | "width" | "height" | "inactivepause"
-            | "soundenabled" | "timespeed" => {
+            "debuglog"
+            | "file.binary.terrain"
+            | "gfxrenderer"
+            | "convertmodels"
+            | "multiplelogs"
+            | "fullscreen"
+            | "fullscreenwindowed"
+            | "width"
+            | "height"
+            | "inactivepause"
+            | "soundenabled"
+            | "timespeed" => {
                 let _ = iter.next();
             }
-            _ => {}
+            _ => {
+                faults.push(format!("{key}: not known to the test mode, left out"));
+                let _ = iter.next();
+            }
         }
     }
+    let physics_log = match (every_log, train_logs) {
+        (true, _) => PhysicsLog::All,
+        (false, true) => PhysicsLog::Trains,
+        (false, false) => PhysicsLog::Off,
+    };
 
     rules.drivers.physics_log = physics_log;
 
@@ -297,5 +307,22 @@ mod tests {
         assert_eq!(parsed.seed, Some(seed_of("hello")));
         assert_eq!(parsed.test.timeout, 120.0);
         assert!(parsed.test.fail_on_derailment);
+    }
+
+    #[test]
+    fn logs_of_all_win_over_those_of_trains_and_unknown_keys_are_told() {
+        let read = |lines: &[&str]| {
+            let lines: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
+            parse_ini(&lines, &TestOptions::default(), false)
+        };
+        assert_eq!(
+            read(&["physicslog yes", "physicslog.trains no"]).physics_log,
+            PhysicsLog::All
+        );
+        assert_eq!(read(&["physicslog.trains yes"]).physics_log, PhysicsLog::Trains);
+        assert_eq!(read(&[]).physics_log, PhysicsLog::Off);
+        let odd = read(&["physics.colisions new", "friction 0.5"]);
+        assert_eq!(odd.faults.len(), 1, "{:?}", odd.faults);
+        assert_eq!(odd.rules.vehicles.friction, 0.5);
     }
 }

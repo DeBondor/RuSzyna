@@ -14,7 +14,6 @@ pub mod sky;
 pub(crate) mod timetables;
 pub(crate) mod wildlife;
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_ai::{Clock, Driver, Drivers, Told};
@@ -26,6 +25,7 @@ use rsz_physics::FrameTime;
 use rsz_script::ladder::vehicle::Ladders;
 use rsz_text::Diagnostics;
 use rsz_track::buckle::rail_temperature;
+use rsz_track::catenary::{Weather as LineWeather, WireShape};
 use rsz_track::{Buckling, Network, Turn};
 use rsz_vehicle::world::{Surroundings, VehicleWorld};
 use rsz_vehicle_def::load::{LOAD_WEIGHTS_FILE, read_load_weights};
@@ -57,6 +57,12 @@ const CELLS_EVERY: u64 = 5;
 /// The temperature of the rails is found once in so many frames.
 const HEAT_EVERY: u64 = 50;
 
+/// The wires are hung anew for a temperature which is another by so much \[degrees C\], ice thicker by so much \[m\], and heavier by so
+/// much \[kg/m3\].
+const WARMER: f64 = 1.0;
+const THICKER: f64 = 0.0005;
+const DENSER: f64 = 100.0;
+
 /// A running simulation.
 pub struct Simulation {
     pub(crate) content: Arc<Content>,
@@ -74,8 +80,10 @@ pub struct Simulation {
     pub(crate) desks: Desks,
     pub(crate) wildlife: Wildlife,
     pub(crate) records: Records,
-    /// Where the vehicles were before the last frame.
-    pub(crate) before: BTreeMap<VehicleId, Pose>,
+    /// Where the vehicles were before the last frame, by their ids.
+    pub(crate) before: Vec<Option<Pose>>,
+    /// How the wires of the lines made by types hang in the weather there is, with that weather in whole parts.
+    hung: Option<([i32; 3], WireShape)>,
     /// Things the players look at, or trains they watch: what is near them isn't simplified either.
     pub(crate) watched: Vec<DVec3>,
 }
@@ -127,6 +135,7 @@ impl Simulation {
                 content: Arc::clone(content),
                 network,
                 wires: content.wires.clone(),
+                supply: content.supply.clone(),
                 vehicles,
                 drivers: Drivers::new(content.seed),
                 driver_settings: rules.drivers,
@@ -140,6 +149,7 @@ impl Simulation {
                 out: Vec::new(),
                 told: None,
                 took: Vec::new(),
+                log: None,
             },
             frame: 0,
             sky: Sky::new(weather, 0),
@@ -150,7 +160,8 @@ impl Simulation {
             desks: Desks::default(),
             wildlife: Wildlife::new(content.seed, &rules),
             records: Records::default(),
-            before: BTreeMap::new(),
+            before: Vec::new(),
+            hung: None,
             watched: Vec::new(),
             content: Arc::clone(content),
             rules,
@@ -226,6 +237,10 @@ impl Simulation {
         self.turn_tables();
 
         self.rail.wires.update(FRAME, &mut Vec::new());
+        if let Some(supply) = &mut self.rail.supply {
+            supply.update(FRAME);
+        }
+        self.hang_wires();
         if self.rail.leads {
             let content = Arc::clone(&self.content);
             roads::step(&content, &mut self.rail, &mut self.events, FRAME);
@@ -277,7 +292,8 @@ impl Simulation {
     fn remember_places(&mut self) {
         self.before.clear();
         for vehicle in self.rail.vehicles.vehicles() {
-            self.before.insert(vehicle.id(), vehicle.state.frame.pose());
+            self.before.resize(vehicle.id().index(), None);
+            self.before.push(Some(vehicle.state.frame.pose()));
         }
     }
 
@@ -338,7 +354,12 @@ impl Simulation {
         let physics = self.rail.vehicles.fleet().settings().weather;
         let weather = self.sky.around(&physics);
         let sway = Sway::new(&self.sky, &physics);
-        let sway = |wire: &rsz_track::Wire, along: f64| sway.at(wire, along);
+        let hung = self.hung.take();
+        let slack = hung.as_ref().map(|(_, shape)| shape);
+        let sway = |wire: &rsz_track::Wire, along: f64| {
+            let blown = sway.at(wire, along);
+            slack.map_or(blown, |slack| blown + slack.offset(wire, along))
+        };
         let mut observers = self.folk.places();
         observers.extend(&self.watched);
 
@@ -348,6 +369,7 @@ impl Simulation {
                 Surroundings {
                     network: &mut $rail.network,
                     wires: &mut $rail.wires,
+                    supply: $rail.supply.as_mut(),
                     weather,
                     terrain: &content.ground,
                     sway: &sway,
@@ -382,6 +404,7 @@ impl Simulation {
             let mut around = around!(rail, events, cells, signs);
             rail.vehicles.finish(&mut around, frame)
         };
+        self.hung = hung;
         let removed = !report.removed.is_empty();
         for id in &report.removed {
             self.desks.drop_desk(*id);
@@ -392,6 +415,28 @@ impl Simulation {
             self.rail
                 .with_drivers(&mut self.events, |drivers, around| drivers.forget_gone(around));
         }
+    }
+
+    /// The wires of the lines made by types hang lower in the heat and under ice. They are hung anew as the weather has changed by a part
+    /// one could notice, so that it is the same after a save and on every machine.
+    fn hang_wires(&mut self) {
+        let Some(line) = &self.content.line else { return };
+        let world = self.sky.world();
+        let snow = world.snow();
+        let parts = [
+            (f64::from(world.temperature()) / WARMER).round() as i32,
+            (f64::from(snow.wire_ice_total()) / THICKER).round() as i32,
+            (f64::from(snow.wire_ice_density()) / DENSER).round() as i32,
+        ];
+        if self.hung.as_ref().is_some_and(|(known, _)| *known == parts) {
+            return;
+        }
+        let weather = LineWeather {
+            temperature: f64::from(parts[0]) * WARMER,
+            ice: f64::from(parts[1]) * THICKER,
+            ice_density: f64::from(parts[2]) * DENSER,
+        };
+        self.hung = Some((parts, WireShape::new(line, &weather)));
     }
 
     /// The turntables stand as their models do.
@@ -543,6 +588,16 @@ impl Simulation {
     /// The events with the memory cells.
     pub fn events(&self) -> &Events {
         &self.events
+    }
+
+    /// From now on it is noted which events run and what they write into memory cells, for [`Simulation::take_event_log`].
+    pub(crate) fn log_events(&mut self) {
+        self.rail.log.get_or_insert_default();
+    }
+
+    /// What was noted since this was asked last.
+    pub(crate) fn take_event_log(&mut self) -> Vec<String> {
+        self.rail.log.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
     /// The models of the scenery which changed.

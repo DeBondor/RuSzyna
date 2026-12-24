@@ -4,13 +4,17 @@
 //! physics logs, black box and snapshot checks, or runs a suite of case files in parallel within a memory budget.
 
 pub mod ini;
+mod logs;
 mod run;
 mod runner;
 mod snapshot;
+pub(crate) mod words;
 
 pub use ini::{ParsedIni, default_test_seed, parse_ini, seed_of};
 pub use run::{TrialConfig, TrialOutcome, run_scenery};
-pub use runner::{CaseRunOptions, CaseRunResult, SuiteOptions, SuiteReport, list_cases, load_case, run_case, run_cases};
+pub use runner::{
+    CaseRunOptions, CaseRunResult, SuiteOptions, SuiteReport, list_cases, load_case, run_case, run_cases,
+};
 
 #[cfg(test)]
 mod tests {
@@ -68,13 +72,7 @@ mod tests {
         let base_vfs = Vfs::new(vec![Arc::clone(&base)]).unwrap();
         let orig = String::from_utf8_lossy(&base_vfs.read("scenery/testowo_jazda.scn").unwrap()).into_owned();
 
-        // Pass scenario: event writes 1 to __test.result right at t=0.5s.
-        let pass_scn = format!(
-            "{orig}\n\
-             event trial_pass UpdateValues 0 __test.result arrived 1 * endevent\n\
-             node -1 0 l_pass eventlauncher 0 0 0 -1 10 0 0.5 trial_pass none end\n"
-        );
-        // Put launcher before FirstInit so it activates, or test with explicit FirstInit split:
+        // what is read after `FirstInit` never fires, so it goes in before
         let with_before = |extra: &str| {
             let mut text = orig.clone();
             if let Some(pos) = text.to_lowercase().find("firstinit") {
@@ -84,7 +82,6 @@ mod tests {
             }
             text
         };
-        let _ = pass_scn;
         let pass_text = with_before(
             "config\ntest.no_movement_before_pass no\nendconfig\n\
              event trial_pass UpdateValues 0 __test.result arrived 1 * endevent\n\
@@ -247,10 +244,19 @@ mod tests {
         }
         let mut ended1 = sim1.end_recording().unwrap();
         let km1 = ended1.odometers.find("TEK4-007").expect("recorded TEK4-007");
-        assert!(km1 > 12_345.505, "odometer should advance from 12345.5, got {km1}");
+        assert!(
+            km1 > 12_345.505,
+            "odometer should advance from 12345.5, got {km1}"
+        );
 
         // Save to disk, reload, and start a second drive.
-        let saved = file::save(&mut ended1.odometers, &odo_path, day, rsz_vehicle::odometer::EXPIRY).unwrap();
+        let saved = file::save(
+            &mut ended1.odometers,
+            &odo_path,
+            day,
+            rsz_vehicle::odometer::EXPIRY,
+        )
+        .unwrap();
         assert!(saved.written);
         let reloaded = file::load(&odo_path, day).unwrap();
 
@@ -278,6 +284,9 @@ mod tests {
             .cab
             .odometer
             .km;
-        assert!((start_km - km1).abs() < 1e-3, "drive 2 started at {start_km}, wanted {km1}");
+        assert!(
+            (start_km - km1).abs() < 1e-3,
+            "drive 2 started at {start_km}, wanted {km1}"
+        );
     }
 }

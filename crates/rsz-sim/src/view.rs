@@ -166,7 +166,12 @@ impl<'s> VehicleView<'s> {
         Self {
             world: simulation.vehicles(),
             vehicle,
-            before: simulation.before.get(&vehicle.id()).copied().unwrap_or(pose),
+            before: simulation
+                .before
+                .get(vehicle.id().index())
+                .copied()
+                .flatten()
+                .unwrap_or(pose),
             pose,
         }
     }

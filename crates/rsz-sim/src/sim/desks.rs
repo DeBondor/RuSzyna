@@ -384,10 +384,6 @@ impl Desks {
             .map(|vehicle| vehicle.state.frame.position)
             .unwrap_or_default();
         match rest {
-            CabRequest::CustomLamps(vehicle, lamps) => {
-                rail.vehicles.set_custom_lamps(vehicle, lamps);
-                rail.vehicles.set_lamps(vehicle);
-            }
             CabRequest::DirectionChanged(vehicle) => {
                 rail.with_drivers(events, |drivers, around| {
                     drivers.direction_changed(around, vehicle)

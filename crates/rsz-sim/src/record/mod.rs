@@ -8,7 +8,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rsz_ai::{Driver, Telling, Told};
-use rsz_core::{End, MemCellId, PlayerId, TrackId, VehicleId};
+use rsz_core::glam::DVec3;
+use rsz_core::{End, MemCellId, PlayerId, TrackId, VehicleId, math};
 use rsz_dynamics::derailment::Notice;
 use rsz_events::{Events, Passage};
 use rsz_physics::{VehicleCommand, VehicleState};
@@ -176,9 +177,7 @@ impl Records {
             };
             let odo = &body.state.cab.odometer;
             if odometer::is_kept(body.definition().has_cab(), odo) {
-                recording
-                    .odometers
-                    .record(vehicle.name(), odo, recording.day);
+                recording.odometers.record(vehicle.name(), odo, recording.day);
             }
         }
     }
@@ -221,7 +220,7 @@ impl Records {
                         notice,
                         overturned,
                         own.state.frame.position,
-                        own.state.frame.heading() as f32,
+                        heading_of(own.state.frame.front),
                         (state.body.velocity * 3.6) as f32,
                     );
                 }
@@ -376,8 +375,7 @@ impl crate::Simulation {
                         .depot
                         .of_stock(&vehicle.stock)
                         .map(|kind| kind.key.folder.clone());
-                    let legacy =
-                        legacy_odometer(&self.content.files, folder.as_deref(), vehicle.name());
+                    let legacy = legacy_odometer(&self.content.files, folder.as_deref(), vehicle.name());
                     let mut odo = odometer::starting_state(store, vehicle.name(), legacy);
                     let current = &body.state.cab.odometer;
                     if current.moved() {
@@ -460,6 +458,11 @@ fn legacy_odometer(files: &rsz_vfs::Vfs, vehicle_folder: Option<&str>, vehicle: 
     let scripts_path = legacy.in_scripts.map(|rel| format!("scripts/{rel}"))?;
     let bytes = files.read(&scripts_path).ok()?;
     odometer::read_legacy(&String::from_utf8_lossy(&bytes))
+}
+
+/// The heading as the format has it: from +z towards +x \[rad\]. That of the tracks, `Frame::heading`, goes the other way round.
+fn heading_of(front: DVec3) -> f32 {
+    math::atan2(front.x, front.z) as f32
 }
 
 fn seen(rail: &Railway, id: VehicleId) -> Option<(&WorldVehicle, &VehicleState)> {
@@ -663,7 +666,7 @@ fn look(
                 width: body.width as f32,
                 category: vehicle.stock.definition.category_flag() as u8,
                 position: vehicle.state.frame.position,
-                heading: vehicle.state.frame.heading() as f32,
+                heading: heading_of(vehicle.state.frame.front),
                 speed_kmh: (state.body.velocity * 3.6) as f32,
                 driver: driver_of(rail, id),
                 couplers: End::BOTH.map(coupled),
@@ -728,4 +731,17 @@ fn look(
         switches: &switches,
         signals: &signals,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn headings_go_from_north_to_east_as_the_format_says() {
+        let quarter = std::f32::consts::FRAC_PI_2;
+        assert_eq!(heading_of(DVec3::Z), 0.0);
+        assert!((heading_of(DVec3::X) - quarter).abs() < 1e-6);
+        assert!((heading_of(-DVec3::X) + quarter).abs() < 1e-6);
+    }
 }

@@ -5,11 +5,13 @@
 
 use std::fmt::Write as _;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rsz_ai::scene::SignId;
 use rsz_ai::{PhysicsLog, Telling, Told};
 use rsz_core::{End, PlayerId, VehicleId};
 use rsz_record::blackbox::LocalTime;
@@ -20,6 +22,8 @@ use rsz_vehicle_def::fiz::Couplings;
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
 use super::ini::{default_test_seed, parse_ini, seed_of};
+use super::logs::{log_train_samples, log_trains, write_outputs};
+use super::words::{self, Teller};
 use crate::happening::Happening;
 use crate::load::ground::GroundDetail;
 use crate::load::{Content, Watch, Wish};
@@ -33,8 +37,13 @@ const TRAIN_SAMPLE_INTERVAL: f64 = 30.0;
 const WATCHDOG_POLL: Duration = Duration::from_millis(50);
 /// Moving speed threshold \[m/s\] for `tested_trains_at_rest`, matching `simulationtest.cpp`.
 const REST_SPEED_MPS: f64 = 0.01;
-/// Memory cell line prepended before a scenery is read so `__test.result` starts with -1.
-const RESULT_CELL_LINE: &[u8] = b"node -1 0 __test.result memcell 0 0 0 \"\" -1 0 none endmemcell\n";
+/// How long a run past its limit in real time may take to come to its end before the program is ended for it.
+const STUCK_AFTER: Duration = Duration::from_secs(20);
+/// The memory cell, written before the text of a scenery so that `__test.result` is there with -1 before anything else is read.
+/// Without an end of line, or the lines of all faults of the scenery would be one too high.
+const RESULT_CELL_NODE: &[u8] = b"node -1 0 __test.result memcell 0 0 0 \"\" -1 0 none endmemcell ";
+/// The mark some editors begin a file with.
+const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
 
 /// Configuration for running one scenery in test mode.
 #[derive(Clone, Debug)]
@@ -59,6 +68,9 @@ pub struct TrialConfig {
     pub load_snapshot: Option<PathBuf>,
     /// Number of physics worker threads for this simulation (`None` keeps the default).
     pub threads: Option<usize>,
+    /// The program is ended if the run hangs: past the limit in real time, and still not back 20 s later. As the original does,
+    /// for a thread which hangs can't be stopped. Only for programs which do nothing but run tests.
+    pub exit_when_stuck: bool,
 }
 
 impl Default for TrialConfig {
@@ -77,6 +89,7 @@ impl Default for TrialConfig {
             snapshots_at: Vec::new(),
             load_snapshot: None,
             threads: Some(2),
+            exit_when_stuck: false,
         }
     }
 }
@@ -115,9 +128,11 @@ pub(crate) fn with_result_cell(
     let bytes = file
         .read()
         .map_err(|error| format!("failed to read {rel}: {error}"))?;
-    let mut patched = Vec::with_capacity(RESULT_CELL_LINE.len() + bytes.len());
-    patched.extend_from_slice(RESULT_CELL_LINE);
-    patched.extend_from_slice(&bytes);
+    let (mark, text) = match bytes.strip_prefix(BYTE_ORDER_MARK) {
+        Some(text) => (BYTE_ORDER_MARK, text),
+        None => (&b""[..], &bytes[..]),
+    };
+    let patched = [mark, RESULT_CELL_NODE, text].concat();
 
     let dir = tempfile::tempdir().map_err(|error| format!("cannot create overlay folder: {error}"))?;
     let dest = dir.path().join("scenery").join(scenery);
@@ -149,6 +164,7 @@ impl Watchdog {
         judge: Arc<Mutex<Judge>>,
         timed_out: Arc<AtomicBool>,
         load_watch: Watch,
+        exit_when_stuck: bool,
     ) -> Self {
         let done = Arc::new(AtomicBool::new(false));
         let limit_bits = Arc::new(std::sync::atomic::AtomicU64::new(limit.to_bits()));
@@ -166,6 +182,9 @@ impl Watchdog {
                         }
                         timed_out.store(true, Ordering::Release);
                         load_watch.stop();
+                        if exit_when_stuck {
+                            end_if_stuck(&done_bg, &judge);
+                        }
                         break;
                     }
                     std::thread::sleep(WATCHDOG_POLL);
@@ -195,6 +214,26 @@ impl Drop for Watchdog {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+/// Waits for the run to end, and ends the program if it doesn't: whoever started it learns that it hangs, and doesn't wait for ever.
+fn end_if_stuck(done: &AtomicBool, judge: &Mutex<Judge>) {
+    let since = Instant::now();
+    while since.elapsed() < STUCK_AFTER {
+        if done.load(Ordering::Relaxed) {
+            return;
+        }
+        std::thread::sleep(WATCHDOG_POLL);
+    }
+    let (line, code) = match judge.try_lock() {
+        Ok(judge) => (judge.line(), judge.exit_code()),
+        Err(_) => (None, TestResult::Timeout.exit_code()),
+    };
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "{}", line.unwrap_or_default());
+    let _ = writeln!(out, "test: the run hangs, the program is ended");
+    let _ = out.flush();
+    std::process::exit(code);
 }
 
 /// Checks whether a vehicle belongs to the tested trains (the consists of `test.vehicle`, or every vehicle without it).
@@ -240,74 +279,6 @@ fn tested_trains_at_rest(simulation: &Simulation, settings: &TestSettings) -> bo
     true
 }
 
-fn log_trains(simulation: &Simulation, log: &mut String) {
-    let world = simulation.vehicles();
-    for id in world.ids() {
-        let Some(driver) = simulation.driver(id) else {
-            continue;
-        };
-        if !driver.flags.primary {
-            continue;
-        }
-        let Some(vehicle) = world.vehicle(id) else {
-            continue;
-        };
-        let Some(body) = world.fleet().vehicle(id) else {
-            continue;
-        };
-        let run = &driver.service.run;
-        let _ = writeln!(
-            log,
-            "test: train {} ({}), station {} of {}, {:.3} km run, {:.1} km/h",
-            run.name(),
-            vehicle.name(),
-            run.current,
-            run.count(),
-            body.state.body.distance,
-            body.state.body.velocity * 3.6
-        );
-    }
-}
-
-fn log_train_samples(simulation: &Simulation, time: f64, log: &mut String) {
-    let world = simulation.vehicles();
-    for id in world.ids() {
-        let Some(driver) = simulation.driver(id) else {
-            continue;
-        };
-        if !driver.flags.primary {
-            continue;
-        }
-        let Some(vehicle) = world.vehicle(id) else {
-            continue;
-        };
-        let Some(body) = world.fleet().vehicle(id) else {
-            continue;
-        };
-        let _ = writeln!(
-            log,
-            "test: sample at {:.0} s, {}, station {}, {:.3} km run, {:.1} km/h",
-            time,
-            vehicle.name(),
-            driver.service.run.current,
-            body.state.body.distance,
-            body.state.body.velocity * 3.6
-        );
-    }
-}
-
-fn write_outputs(out_dir: Option<&Path>, log: &str, errors: &[String]) {
-    let Some(dir) = out_dir else { return };
-    let _ = fs::create_dir_all(dir);
-    let _ = fs::write(dir.join("log.txt"), log);
-    let err_text = if errors.is_empty() {
-        String::new()
-    } else {
-        errors.join("\n") + "\n"
-    };
-    let _ = fs::write(dir.join("errors.txt"), err_text);
-}
-
 fn finish_error(
     started: Instant,
     mut log: String,
@@ -320,9 +291,9 @@ fn finish_error(
         result: TestResult::Error,
         reason: reason.clone(),
     });
-    let line = judge.line().unwrap_or_else(|| {
-        format!("test: error (exit code 14) after 0.0 s of simulation time: {reason}")
-    });
+    let line = judge
+        .line()
+        .unwrap_or_else(|| format!("test: error (exit code 14) after 0.0 s of simulation time: {reason}"));
     let _ = writeln!(log, "{line}");
     errors.push(line.clone());
     write_outputs(out_dir, &log, &errors);
@@ -366,9 +337,10 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
     }
 
     let loaded_snapshot = match &config.load_snapshot {
-        Some(path) => match fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| {
-            Saved::from_bytes(&bytes).map_err(|e| e.to_string())
-        }) {
+        Some(path) => match fs::read(path)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| Saved::from_bytes(&bytes).map_err(|e| e.to_string()))
+        {
             Ok(saved) => Some(saved),
             Err(why) => {
                 return finish_error(
@@ -400,6 +372,7 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
         Arc::clone(&judge),
         Arc::clone(&timed_out),
         load_watch.clone(),
+        config.exit_when_stuck,
     );
 
     let (vfs, _overlay_guard) = match with_result_cell(&files, &config.scenery) {
@@ -469,6 +442,9 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
     let config_words: Vec<&str> = content.config.iter().map(String::as_str).collect();
     for fault in settings.read(config_words, Source::Scenery) {
         let _ = writeln!(log, "test: scenery config: {fault}");
+    }
+    if (settings.frame_step() - FRAME).abs() > 1e-9 {
+        let _ = writeln!(log, "test: test.step is left out, a frame is always {FRAME:.2} s");
     }
     // Update watchdog limit in case the scenery changed test.timeout / test.wall_timeout.
     watchdog.set_limit(settings.wall_clock_limit());
@@ -569,6 +545,8 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
         }
     }
 
+    let mut teller = Teller::default();
+    simulation.log_events();
     let result_cell = content.program.cell(RESULT_CELL);
     let mut next_sample = 0.0;
     let mut pending_snapshots: Vec<(f64, PathBuf)> = config.snapshots_at.clone();
@@ -576,7 +554,8 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
     let mut snap_index = 0;
 
     // Save any snapshot requested at or before starting simulation time (e.g. resaving right after restore).
-    while snap_index < pending_snapshots.len() && simulation.time() + 1e-9 >= pending_snapshots[snap_index].0 {
+    while snap_index < pending_snapshots.len() && simulation.time() + 1e-9 >= pending_snapshots[snap_index].0
+    {
         let (_, path) = &pending_snapshots[snap_index];
         if let Err(why) = write_snapshot(&mut simulation, path) {
             let _ = writeln!(log, "test: failed to write snapshot {}: {why}", path.display());
@@ -598,94 +577,85 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
 
         simulation.step();
 
-        // Process happenings from this frame.
+        let now = simulation.time();
+        for text in simulation.take_event_log() {
+            words::line(&mut log, now, &text);
+        }
         for happening in simulation.take_happenings() {
             match happening {
-                Happening::Accident(Notice::Derailed { vehicle, notice }) => {
-                    let desc = notice.describe();
-                    let _ = writeln!(log, "derailment: {desc}");
-                    let tested = is_tested_vehicle(&simulation, vehicle, &settings);
-                    let mut guard = judge.lock().unwrap();
-                    let ended = guard.derailed(&notice, tested, &settings).is_some();
-                    if !ended && tested {
-                        let _ = writeln!(
-                            log,
-                            "test: {desc} at {:.1} s, allowed by test.fail_on_derailment",
-                            guard.time()
-                        );
+                Happening::Accident(notice) => {
+                    for text in teller.accident(&simulation, &notice) {
+                        words::line(&mut log, now, &text);
+                    }
+                    if let Notice::Derailed { vehicle, notice } = notice {
+                        let tested = is_tested_vehicle(&simulation, vehicle, &settings);
+                        let mut guard = judge.lock().unwrap();
+                        if guard.derailed(&notice, tested, &settings).is_none() && tested {
+                            let text = format!(
+                                "test: {} at {:.1} s, allowed by test.fail_on_derailment",
+                                notice.describe(),
+                                guard.time()
+                            );
+                            words::line(&mut log, now, &text);
+                        }
                     }
                 }
-                Happening::Accident(Notice::RunThrough {
-                    name,
-                    switch,
-                    speed,
-                    ..
-                }) => {
-                    let _ = writeln!(
-                        log,
-                        "switch {switch} run through by {name} at {speed:.0} km/h"
-                    );
+                Happening::Vehicle(event) => {
+                    if let Some(text) = teller.vehicle(&simulation, &event) {
+                        words::line(&mut log, now, &text);
+                    }
                 }
-                Happening::Accident(Notice::BufferStop { notice, .. }) => {
-                    let _ = writeln!(log, "bufferstop: {}", notice.cell_text());
+                Happening::Sign(vehicle, sign) => {
+                    if let Some(text) = Teller::sign(&simulation, vehicle, &sign) {
+                        words::line(&mut log, now, &text);
+                    }
                 }
                 Happening::Driver(Telling { by, what }) => match what {
                     Told::PassedAtDanger(sign) => {
-                        let veh_name = simulation
-                            .vehicles()
-                            .vehicle(by)
-                            .map_or("unknown", |v| v.name())
-                            .to_owned();
-                        let sig_name = match sign {
-                            rsz_ai::scene::SignId::Event(ev) => content
-                                .program
-                                .event_name(ev)
-                                .map_or("unknown", |n| &**n)
-                                .to_owned(),
-                            rsz_ai::scene::SignId::Road(track, _) => format!("road:{}", track.0),
+                        let vehicle = simulation.vehicles().vehicle(by);
+                        let vehicle = vehicle.map_or("(none)", |vehicle| vehicle.name());
+                        let signal = match sign {
+                            SignId::Event(event) => {
+                                let name = content.program.event_name(event);
+                                name.map_or("(none)", |name| &**name).to_owned()
+                            }
+                            SignId::Road(track, _) => {
+                                let track = simulation.network().track(track);
+                                let name = track.and_then(|track| track.name.as_deref());
+                                name.unwrap_or("(none)").to_owned()
+                            }
                         };
                         let mut guard = judge.lock().unwrap();
-                        let ended = guard
-                            .signal_passed_at_danger(&veh_name, &sig_name, &settings)
-                            .is_some();
-                        if !ended && !settings.fail_if_stop_overran {
-                            let _ = writeln!(
-                                log,
-                                "test: {veh_name} passed signal {sig_name} at danger at {:.1} s, allowed by test.fail_if_stop_overran",
+                        if guard
+                            .signal_passed_at_danger(vehicle, &signal, &settings)
+                            .is_none()
+                        {
+                            let text = format!(
+                                "test: {vehicle} passed signal {signal} at danger at {:.1} s, allowed by test.fail_if_stop_overran",
                                 guard.time()
                             );
+                            words::line(&mut log, now, &text);
                         }
                     }
-                    Told::BrakesNotCharged { level, reference } => {
-                        let veh_name = simulation
-                            .vehicles()
-                            .vehicle(by)
-                            .map_or("unknown", |v| v.name());
-                        let _ = writeln!(
-                            log,
-                            "{veh_name}: brakes charged to {level:.2} bar (wanted {reference:.2} bar)"
-                        );
-                    }
-                    Told::PowerStall { wire } => {
-                        let veh_name = simulation
-                            .vehicles()
-                            .vehicle(by)
-                            .map_or("unknown", |v| v.name());
-                        let _ = writeln!(log, "{veh_name}: power stall (wire: {wire})");
+                    Told::Station(visit) => {
+                        if let Some(text) = Teller::station(&simulation, by, &visit) {
+                            words::line(&mut log, now, &text);
+                        }
                     }
                     _ => {}
                 },
                 Happening::Script { error, text } => {
-                    let _ = writeln!(log, "script: {text}");
+                    words::line(&mut log, now, &format!("script: {text}"));
                     if error {
                         errors.push(format!("script: {text}"));
                     }
                 }
-                Happening::Message(text) => {
-                    let _ = writeln!(log, "message: {text}");
-                }
+                Happening::Message(text) => words::line(&mut log, now, &format!("message: {text}")),
                 _ => {}
             }
+        }
+        for text in teller.off_track(&simulation, now) {
+            words::line(&mut log, now, &text);
         }
 
         // Write scheduled snapshots once simulation time reaches their timestamp.

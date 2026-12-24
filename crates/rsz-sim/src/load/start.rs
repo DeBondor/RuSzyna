@@ -162,7 +162,7 @@ mod tests {
     /// The entries of a text.
     fn entries(text: &str) -> Vec<Entry> {
         let mut files = MemoryFiles::default();
-        files.insert("test.scn", text);
+        files.insert("scenery/test.scn", text);
         Scenery::read(&files, "test.scn", &rsz_scenery::Options::default(), &Diagnostics::default())
             .expect("it can be read")
             .entries

@@ -6,6 +6,7 @@
 pub mod footing;
 pub mod ground;
 pub mod kind;
+pub mod line;
 pub mod places;
 pub mod start;
 pub mod watch;
@@ -25,6 +26,7 @@ use rsz_scenery::config::Runtime;
 use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{Camera, Entry, Header, Item, Lines, Name, Options, Sources, Triangles, Visitor};
 use rsz_text::{Diagnostic, Diagnostics};
+use rsz_track::catenary::{Catenary, Supply};
 use rsz_track::road::{RoadPlan, Roads};
 use rsz_track::wayside::{TrackPoints, track_points};
 use rsz_track::{Names, Network, Wires};
@@ -118,6 +120,10 @@ pub struct Content {
     pub network: Network,
     /// The wires as the scenery has them.
     pub wires: Wires,
+    /// The lines made by types, if there are any: their contact wires are among the wires.
+    pub line: Option<Arc<Catenary>>,
+    /// Their current, as the scenery has it.
+    pub supply: Option<Supply>,
     /// The turntables, with the models which carry them.
     pub tables: Vec<(TrackId, InstanceId)>,
     /// The points of the train protection.
@@ -388,7 +394,12 @@ impl Content {
             &names,
             &diagnostics,
         );
-        let wires = Wires::new(&entries, &diagnostics);
+        let line = line::read_line(&files, &entries, weather.temperature.into(), &diagnostics).map(Arc::new);
+        let supply = line
+            .as_deref()
+            .map(|line| line::supply(&files, line, &entries, &diagnostics));
+        let by_type = line.iter().flat_map(|line| line.entries());
+        let wires = Wires::new(entries.iter().chain(by_type), &diagnostics);
         let footing = Footing::new(files.clone(), &places);
         let tables = (0_usize..)
             .zip(network.tracks())
@@ -406,6 +417,8 @@ impl Content {
             program,
             network,
             wires,
+            line,
+            supply,
             tables,
             points,
             roads,

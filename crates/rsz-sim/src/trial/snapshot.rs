@@ -5,17 +5,22 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rsz_record::trial::{Case, CaseReport, Evidence, Expected, Finding, SnapshotPlan, Status, TestOptions, TestResult};
+use rsz_record::trial::{
+    Case, CaseReport, Evidence, Expected, Finding, SnapshotPlan, Status, TestOptions, TestResult,
+};
 use rsz_vfs::Vfs;
 
-use super::run::{TrialConfig, run_scenery};
+use super::run::{TrialConfig, TrialOutcome, run_scenery};
 use crate::save::Saved;
 
-/// Default tolerances matching `SNAPSHOT_TOLERANCES` in `tests/scenarios/run.py`.
-const DEFAULT_POSITION_TOL: f64 = 1.0;
-const DEFAULT_SPEED_TOL: f64 = 1.0;
-const DEFAULT_PIPE_TOL: f64 = 0.1;
-const DEFAULT_CYLINDER_TOL: f64 = 0.1;
+/// How far the simulation which went on from a snapshot may be from the one which ran through, unless the case says otherwise
+/// (`SNAPSHOT_TOLERANCES` of `tests/scenarios/run.py`).
+const TOLERANCES: [(&str, f64, &str); 4] = [
+    ("position", 1.0, "m"),
+    ("speed", 1.0, "km/h"),
+    ("pipe", 0.1, "bar"),
+    ("cylinder", 0.1, "bar"),
+];
 
 /// Runs a case that has a `snapshot` plan.
 pub(crate) fn run_snapshot_case(
@@ -26,6 +31,7 @@ pub(crate) fn run_snapshot_case(
     out_dir: Option<PathBuf>,
     seed: Option<String>,
     threads: Option<usize>,
+    exit_when_stuck: bool,
 ) -> (CaseReport, f64) {
     let temp;
     let dir = match out_dir {
@@ -72,13 +78,17 @@ pub(crate) fn run_snapshot_case(
             physics_log: false,
             black_box: false,
             out_dir: Some(dir.join("run1")),
-            snapshots_at: vec![(plan.at, first_path.clone()), (plan.until, reference_path.clone())],
+            snapshots_at: vec![
+                (plan.at, first_path.clone()),
+                (plan.until, reference_path.clone()),
+            ],
             load_snapshot: None,
             threads,
+            exit_when_stuck,
         },
     );
     wall_total += run1.wall_seconds;
-    let run1_ok = run1.exit_code == expected_code;
+    let run1_ok = run1.exit_code == expected_code && !ran_out(&run1, expect);
     findings.push(Finding {
         check: "run_from_start",
         passed: run1_ok,
@@ -87,7 +97,7 @@ pub(crate) fn run_snapshot_case(
             run1.exit_code, expect, run1.line
         ),
     });
-    if !run1_ok || !first_path.exists() || !reference_path.exists() {
+    if !run1_ok || !all_written(&[&first_path, &reference_path], &mut findings) {
         return (finalize(case, findings), wall_total);
     }
 
@@ -107,13 +117,17 @@ pub(crate) fn run_snapshot_case(
             physics_log: false,
             black_box: false,
             out_dir: Some(dir.join("run2")),
-            snapshots_at: vec![(plan.at, resaved_path.clone()), (plan.until, continued_path.clone())],
+            snapshots_at: vec![
+                (plan.at, resaved_path.clone()),
+                (plan.until, continued_path.clone()),
+            ],
             load_snapshot: Some(first_path.clone()),
             threads,
+            exit_when_stuck,
         },
     );
     wall_total += run2.wall_seconds;
-    let run2_ok = run2.exit_code == expected_code;
+    let run2_ok = run2.exit_code == expected_code && !ran_out(&run2, expect);
     findings.push(Finding {
         check: "run_from_snapshot",
         passed: run2_ok,
@@ -122,7 +136,7 @@ pub(crate) fn run_snapshot_case(
             run2.exit_code, expect, run2.line
         ),
     });
-    if !run2_ok || !resaved_path.exists() || !continued_path.exists() {
+    if !run2_ok || !all_written(&[&resaved_path, &continued_path], &mut findings) {
         return (finalize(case, findings), wall_total);
     }
 
@@ -184,6 +198,30 @@ pub(crate) fn run_snapshot_case(
     (finalize(case, findings), wall_total)
 }
 
+/// Ended by the limit in real time, which has the exit code of a timeout, though the case didn't expect that.
+fn ran_out(run: &TrialOutcome, expected: Expected) -> bool {
+    run.line.contains("of real time") && expected != Expected::WallTimeout
+}
+
+/// Whether a run left the snapshots it was asked for. A finding tells of those which are missing: without it a run which wrote none
+/// would pass, with nothing compared.
+fn all_written(paths: &[&PathBuf], findings: &mut Vec<Finding>) -> bool {
+    let missing: Vec<_> = paths
+        .iter()
+        .filter(|path| !path.exists())
+        .filter_map(|path| path.file_name())
+        .map(|name| name.to_string_lossy())
+        .collect();
+    if !missing.is_empty() {
+        findings.push(Finding {
+            check: "snapshots_written",
+            passed: false,
+            detail: format!("not written: {}", missing.join(", ")),
+        });
+    }
+    missing.is_empty()
+}
+
 fn compare_continued(reference: &Saved, continued: &Saved, plan: &SnapshotPlan) -> Finding {
     let diffs = reference.differences(continued);
     if diffs.is_empty() {
@@ -200,101 +238,75 @@ fn compare_continued(reference: &Saved, continued: &Saved, plan: &SnapshotPlan) 
         };
     }
 
-    // Measure numeric tolerances if anything differed.
-    let pos_tol = plan
-        .tolerances
-        .get("position")
-        .copied()
-        .unwrap_or(DEFAULT_POSITION_TOL);
-    let speed_tol = plan
-        .tolerances
-        .get("speed")
-        .copied()
-        .unwrap_or(DEFAULT_SPEED_TOL);
-    let pipe_tol = plan
-        .tolerances
-        .get("pipe")
-        .copied()
-        .unwrap_or(DEFAULT_PIPE_TOL);
-    let cyl_tol = plan
-        .tolerances
-        .get("cylinder")
-        .copied()
-        .unwrap_or(DEFAULT_CYLINDER_TOL);
-
-    let mut max_pos = 0.0_f64;
-    let mut max_speed = 0.0_f64;
-    let mut max_pipe = 0.0_f64;
-    let mut max_cyl = 0.0_f64;
+    // two states which aren't the same to the bit may still be near enough, as the runner of the original has it
+    let mut worst = [0.0_f64; 4];
+    let mut problems = Vec::new();
     let mut count = 0_usize;
-    let mut structural = Vec::new();
-
-    for (a, b) in reference
-        .vehicles
-        .vehicles
-        .iter()
-        .zip(&continued.vehicles.vehicles)
+    let (own, others) = (&reference.vehicles, &continued.vehicles);
+    if own.vehicles.len() != others.vehicles.len() || own.fleet.vehicles.len() != others.fleet.vehicles.len()
     {
-        match (a, b) {
-            (Some((id_a, st_a)), Some((_, st_b))) => {
+        problems.push(format!(
+            "{} vehicles, then {}",
+            own.vehicles.len(),
+            others.vehicles.len()
+        ));
+    }
+    for (one, other) in own.vehicles.iter().zip(&others.vehicles) {
+        match (one, other) {
+            // the original looks at their tracks as well; two at one place within the metre allowed are on the same or on the next
+            (Some((_, one)), Some((_, other))) => {
                 count += 1;
-                let dist = st_a.world.frame.position.distance(st_b.world.frame.position);
-                max_pos = max_pos.max(dist);
-                let dv = (st_a.physics.body.velocity - st_b.physics.body.velocity).abs() * 3.6;
-                max_speed = max_speed.max(dv);
-                let dp = (st_a.physics.air.brake_pipe.pressure - st_b.physics.air.brake_pipe.pressure).abs();
-                max_pipe = max_pipe.max(dp);
-                let dc = (st_a.physics.air.brakes.cylinder_pressure
-                    - st_b.physics.air.brakes.cylinder_pressure)
-                    .abs();
-                max_cyl = max_cyl.max(dc);
-                if st_a.world.registered != st_b.world.registered {
-                    structural.push(format!("track of {}", id_a.name));
-                }
+                note(&mut worst[0], one.frame.position.distance(other.frame.position));
             }
-            (Some((id, _)), None) | (None, Some((id, _))) => {
-                structural.push(format!("missing vehicle {}", id.name));
+            (Some((identity, _)), None) | (None, Some((identity, _))) => {
+                problems.push(format!("{} is in one only", identity.name));
             }
             (None, None) => {}
         }
     }
-
-    let mut problems = Vec::new();
-    if max_pos > pos_tol {
-        problems.push(format!("position {max_pos:.3} m > {pos_tol}"));
+    for ((_, one), (_, other)) in own.fleet.vehicles.iter().zip(&others.fleet.vehicles) {
+        note(&mut worst[1], (one.body.velocity - other.body.velocity) * 3.6);
+        note(
+            &mut worst[2],
+            one.air.brake_pipe.pressure - other.air.brake_pipe.pressure,
+        );
+        note(
+            &mut worst[3],
+            one.air.brakes.cylinder_pressure - other.air.brakes.cylinder_pressure,
+        );
     }
-    if max_speed > speed_tol {
-        problems.push(format!("speed {max_speed:.3} km/h > {speed_tol}"));
+    let mut measured = Vec::new();
+    for ((what, usual, unit), worst) in TOLERANCES.into_iter().zip(worst) {
+        let most = plan.tolerances.get(what).copied().unwrap_or(usual);
+        measured.push(format!("{what} {worst:.3} {unit}"));
+        if worst > most {
+            problems.push(format!("{what} {worst:.3} {unit} > {most}"));
+        }
     }
-    if max_pipe > pipe_tol {
-        problems.push(format!("pipe {max_pipe:.3} bar > {pipe_tol}"));
+    // the rest of the state has no measure: it is the same or it isn't. That of the vehicles was just looked at
+    let rest = diffs
+        .iter()
+        .filter(|part| !part.starts_with("the vehicle ") && *part != "vehicles");
+    problems.extend(rest.cloned());
+    let mut detail = format!("{count} vehicles, {}", measured.join(", "));
+    if !problems.is_empty() {
+        detail = format!("{detail} -- {}", problems.join("; "));
     }
-    if max_cyl > cyl_tol {
-        problems.push(format!("cylinder {max_cyl:.3} bar > {cyl_tol}"));
-    }
-    if !structural.is_empty() {
-        problems.push(structural.join(", "));
-    }
-
-    let passed = problems.is_empty() && diffs.iter().all(|d| d.starts_with("the vehicle ") || d == "vehicles" || d == "drivers");
-    let detail = if problems.is_empty() {
-        format!(
-            "{count} vehicles, position {max_pos:.3} m, speed {max_speed:.3} km/h, pipe {max_pipe:.3} bar, \
-             cylinder {max_cyl:.3} bar (diffs: {})",
-            diffs.join(", ")
-        )
-    } else {
-        format!(
-            "{count} vehicles, position {max_pos:.3} m, speed {max_speed:.3} km/h, pipe {max_pipe:.3} bar, \
-             cylinder {max_cyl:.3} bar -- {}",
-            problems.join("; ")
-        )
-    };
     Finding {
         check: "snapshot_continues",
-        passed,
+        passed: problems.is_empty(),
         detail,
     }
+}
+
+/// Keeps the largest difference. One which is no number is beyond any limit.
+fn note(worst: &mut f64, difference: f64) {
+    let size = if difference.is_finite() {
+        difference.abs()
+    } else {
+        f64::INFINITY
+    };
+    *worst = worst.max(size);
 }
 
 fn finalize(case: &Case, findings: Vec<Finding>) -> CaseReport {
@@ -302,8 +314,8 @@ fn finalize(case: &Case, findings: Vec<Finding>) -> CaseReport {
     let status = match (passed, &case.xfail) {
         (true, None) => Status::Pass,
         (false, None) => Status::Fail,
-        (true, Some(_)) => Status::XPass,
-        (false, Some(_)) => Status::XFail,
+        (true, Some(_)) => Status::UnexpectedPass,
+        (false, Some(_)) => Status::ExpectedFailure,
     };
     CaseReport { status, findings }
 }

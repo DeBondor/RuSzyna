@@ -13,7 +13,8 @@ use rsz_core::{End, MemCellId, TrackId, VehicleId};
 use rsz_events::{Contents, Effect, Events, Note, SceneNode, TrainFacts, VehicleFacts, World};
 use rsz_physics::{Event, VehicleCommand};
 use rsz_protection::CellContent;
-use rsz_scenery::{Animation, Name};
+use rsz_scenery::{Animation, DisconnectorState, Name};
+use rsz_track::catenary::{Supply, Switch};
 use rsz_track::road::Traffic;
 use rsz_track::wayside::Told as SignTold;
 use rsz_track::{Network, SourceId, Wires};
@@ -24,6 +25,7 @@ use super::timetables::Files;
 use crate::happening::Happening;
 use crate::load::Content;
 use crate::objects::Objects;
+use crate::trial::words;
 
 /// The bits of the second number of the cell of an insulated section which tell whether it is taken.
 const TAKEN_BITS: i32 = 0xff;
@@ -67,6 +69,8 @@ pub(crate) struct Railway {
     pub content: Arc<Content>,
     pub network: Network,
     pub wires: Wires,
+    /// The current of the lines made by types, if the scenery has any.
+    pub supply: Option<Supply>,
     pub vehicles: VehicleWorld,
     pub drivers: Drivers,
     pub driver_settings: DriverSettings,
@@ -85,6 +89,8 @@ pub(crate) struct Railway {
     pub told: Option<Vec<Effect>>,
     /// Memory cells whose commands drivers here took, for the machine which leads.
     pub took: Vec<MemCellId>,
+    /// What the events do, in the words of the log of the original, while somebody wants it: the test mode.
+    pub log: Option<Vec<String>>,
 }
 
 impl World for Railway {
@@ -139,6 +145,21 @@ impl World for Railway {
         if let Note::TooManyEvents = note {
             tracing::warn!("too many events run in one step, the rest waits for the next one");
         }
+        if let Some(log) = &mut self.log {
+            match note {
+                Note::Launched { event, by } => {
+                    let name = self.content.program.event_name(event).map_or("", |name| &**name);
+                    let by = by.and_then(|by| self.vehicles.vehicle(by));
+                    let by = by.map(|vehicle| format!(" by {}", vehicle.name()));
+                    log.push(format!("EVENT LAUNCHED{}: {name}", by.unwrap_or_default()));
+                }
+                Note::Cell { name, contents } => {
+                    let name = name.map_or("", |name| &**name);
+                    log.push(words::cell(name, &contents.text, contents.values));
+                }
+                _ => {}
+            }
+        }
     }
 }
 
@@ -177,7 +198,17 @@ impl Railway {
                 // where the track has no word of the place, it is drawn by the seed of the session: the same everywhere
                 self.network.buckle(track, &buckle, &mut self.launched);
             }
-            Effect::Disconnector { name, state } => self.out.push(Happening::Disconnector { name, state }),
+            Effect::Disconnector { name, state } => {
+                let switch = match state {
+                    DisconnectorState::Closed => Switch::Closed,
+                    DisconnectorState::Open => Switch::Open,
+                    DisconnectorState::Earthed => Switch::Earthed,
+                };
+                if !self.supply.as_mut().is_some_and(|supply| supply.switch(&name, switch)) {
+                    tracing::warn!("an event switches the disconnector \"{name}\", which isn't there");
+                }
+                self.out.push(Happening::Disconnector { name, state });
+            }
             Effect::Sound { sound, play } => self.out.push(Happening::Sound { sound, play }),
             Effect::Skin { model, .. } | Effect::Lights { model, .. } => {
                 self.out.push(Happening::Model(model));
@@ -286,6 +317,11 @@ impl Railway {
                 });
                 self.manned = manned;
                 tracing::debug!(?decision, "a command of an event about a driver");
+                if let (Some(log), Some(decision)) = (&mut self.log, decision) {
+                    let own = activator.and_then(|id| self.vehicles.vehicle(id)).map(|own| own.name());
+                    let name = request.vehicle.as_deref().or(own).unwrap_or_default();
+                    log.push(format!("Crew: [{name}] {}", words::crew(decision)));
+                }
             }
         }
     }
