@@ -57,7 +57,7 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 | window | file | what |
 | --- | --- | --- |
 | driving aid | `screens/aid.rs` | speed and limit, the next limit and signal in words, gradient, levers, pressures, voltage, current, force, the vehicle ahead, vigilance, SHP, slip. Each part can be switched off |
-| next step | `screens/steps.rs` | the assistant of `rsz-cab` until the train moves, the steps of `rsz-ai` afterwards, with the key and a ring on the control; ticked off when done |
+| next step | `screens/steps.rs` | the assistant of `rsz-cab` until the train moves, the steps of `rsz-ai` afterwards, with the key and a ring on the control, or an arrow towards it when it is out of sight; ticked off when done |
 | timetable | `screens/timetable.rs` | planned and real times, delay, mass, length, radio; or the card of a SKSRJ timetable |
 | task | `screens/task.rs` | the assignment, the orders, what was said last |
 | map | `screens/map.rs` | `rsz-map` from above and as a schematic, stations with a search, orders by the rights of the player, "go there" on foot |
@@ -79,7 +79,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `content` | `Content::load` reads a scenery on the thread of the loading: with progress (`Watch`), stopped at any moment, faults in the log and in `Report`. The triangles are packed and go to a temporary file when they are many. |
 | `world` | the line. `Scene` is all that is drawn and heard of a moment, `Act` what the player does, `News` what happened. `Runner` steps the world and the player on foot; `WorldThread` does it on a thread of its own and hands out two scenes blended to the time of a picture. |
 | `stage` | keeps ground, tracks, models and the forms to walk on around the camera. Threads make them, the picture takes them in helpings of 3 ms, and lets go of what is far. |
-| `camera` | eyes, behind the person, around the train, from above, beside a coupling, at the track, free. |
+| `camera` | eyes, behind the person, along the train from its front and its rear, at its wheels, around the train, from above, beside a coupling, at the track, free. |
 | `play`, `game` | one scenery played; the whole program without its window. |
 | `ui`, `screens` | our own kit, drawn after the picture: text (Fira Sans, SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
 | `sound` | wind, rain and steps on eight grounds, computed at the start; the voices go through rsz-audio. |

@@ -154,9 +154,16 @@ fn name(hint: Hint, parameter: f32) -> Message {
 /// Where the control of a cab is, for a mark on it.
 pub fn mark_on(simulation: &Simulation, vehicle: VehicleId, control: Control) -> Option<Mark> {
     let cab = &simulation.desks().get(vehicle)?.cab;
+    // what is seen of it is some way from the point it turns about, so the middle of its shape is meant
+    let kind = simulation.view().kind(vehicle);
+    let seen = kind.as_ref().and_then(|kind| {
+        let parts = kind.cabs().parts(cab.place());
+        let gauge = cab.panel().gauge(control)?;
+        gauge.submodels().find_map(|name| parts.place_of_lamp(name))
+    });
     Some(Mark {
         vehicle,
-        place: cab.place_of(control)?,
+        place: seen.or_else(|| cab.place_of(control))?,
     })
 }
 

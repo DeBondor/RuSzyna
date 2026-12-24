@@ -205,11 +205,10 @@ fn a_day_a_night_and_the_views() {
     );
     let behind = fixture.picture("behind", false);
     assert!(difference(&day, &behind) > 0.05);
-    fixture.press(Key::F5);
-    assert_eq!(
-        fixture.game.play().expect("it goes on").camera.view(),
-        View::Orbit
-    );
+    for view in [View::Front, View::Rear, View::Bogie, View::Orbit] {
+        fixture.press(Key::F5);
+        assert_eq!(fixture.game.play().expect("it goes on").camera.view(), view);
+    }
     fixture.settle();
     fixture.picture("orbit", false);
     fixture.press(Key::F6);
