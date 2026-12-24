@@ -28,7 +28,8 @@ content_dirs = ["content/testowo"]
 seed = 1
 # Difficulty preset: "easy", "usual", or "real".
 difficulty = "usual"
-# Physics worker threads (4 is typically fastest on multi-core servers).
+# Threads for the physics of the vehicles: 4 is the fastest for hundreds of them. With few vehicles, or on a computer which is
+# busy with other things, 1 is better.
 threads = 4
 # Optional overrides for start time ("HH:MM"), date ("YYYY-MM-DD"), weather
 # ("scenery", "climate", preset such as "fair"/"storm"/"blizzard", or METAR text),
