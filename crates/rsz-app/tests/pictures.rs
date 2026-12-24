@@ -72,7 +72,6 @@ fn begin_in(wish: Wish, maker: impl WorldMaker + 'static) -> Option<Fixture> {
         pictures: Some(folders.data.clone()),
         profile: folders.profile().ok(),
         recordings: folders.recordings().ok(),
-        reports: folders.data.subfolder("reports").ok(),
         system_language: Some("en_GB".into()),
         sound: false,
         threaded: false,
@@ -475,8 +474,17 @@ fn the_windows_of_a_drive_by_their_keys_and_the_drive_in_the_log() {
         time: Some((10, 3)),
         ..Wish::default()
     };
+    let kept = tempfile::tempdir().expect("a folder");
+    let reports = Folders::at(kept.path()).expect("folders").data;
+    let written = || {
+        let files = std::fs::read_dir(reports.root()).expect("the reports");
+        files
+            .flatten()
+            .find(|file| file.path().extension().is_some_and(|kind| kind == "html"))
+    };
     let maker = RunningMaker {
         vehicle: Some("TEK4-007".into()),
+        reports: Some(reports.clone()),
         ..RunningMaker::default()
     };
     let Some(fixture) = begin_in(wish, maker) else {
@@ -488,6 +496,20 @@ fn the_windows_of_a_drive_by_their_keys_and_the_drive_in_the_log() {
     let first = scene(&mut fixture);
     assert!(first.drives && first.facts.aid.is_some() && first.facts.service.is_some());
     assert!(first.facts.map.is_none() && first.facts.trains.is_none());
+
+    // the report is written from the pause, by keys alone, and the pause says so
+    fixture.press(Key::Escape);
+    let before = fixture.picture("pause", true);
+    assert!(written().is_none());
+    for key in [Key::Down, Key::Down, Key::Right, Key::Enter] {
+        fixture.press(key);
+    }
+    fixture.frames(3);
+    let page = std::fs::read_to_string(written().expect("a report").path()).expect("a page");
+    assert!(page.contains("TEK4-007") || page.contains("tek4-007"), "{page}");
+    let after = fixture.picture("pause with a report", true);
+    assert!(difference(&before, &after) > 0.0);
+    fixture.press(Key::Escape);
 
     // the driving aid goes from full to nothing, and nobody works it out any more
     fixture.press(Key::F1);

@@ -147,6 +147,7 @@ pub fn begin(args: &GameArgs, folders: Option<&Folders>, settings: &Settings) ->
             .filter(|_| settings.general.recordings)
             .and_then(|folders| folders.recordings().ok())
             .map(|dir| dir.root().to_owned()),
+        reports: folders.and_then(|folders| folders.data.subfolder("reports").ok()),
     };
     Ok(Begin {
         files: Box::new(move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons)),
@@ -199,7 +200,6 @@ pub fn setup(args: &GameArgs, folders: Option<&Folders>) -> Setup {
         pictures,
         profile: folders.and_then(|folders| folders.profile().ok()),
         recordings: folders.and_then(|folders| folders.recordings().ok()),
-        reports: folders.and_then(|folders| folders.data.subfolder("reports").ok()),
         system_language: rsz_launcher_core::system::language(),
         sound: true,
         threaded: true,

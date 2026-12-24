@@ -7,6 +7,7 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     ("menu.close", "Close", "Zamknij"),
     ("pause.map", "Map", "Mapa"),
     ("pause.drive", "The drive so far", "Przebieg jazdy"),
+    ("pause.report", "Training report", "Raport szkoleniowy"),
     ("pause.realism", "Difficulty", "Poziom trudności"),
     ("view.front", "Along the train", "Wzdłuż pociągu"),
     ("view.rear", "Back along the train", "Na koniec pociągu"),
@@ -335,17 +336,6 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     ("log.missed", "missed", "pominięty"),
     ("log.passed", "passed", "minięty"),
     ("log.save_report", "Save a report", "Zapisz raport"),
-    ("log.report_saved", "Saved: {file}", "Zapisano: {file}"),
-    (
-        "log.report_failed",
-        "The report can't be saved: {reason}",
-        "Nie można zapisać raportu: {reason}",
-    ),
-    (
-        "log.no_folder",
-        "there is no folder for reports",
-        "brak folderu na raporty",
-    ),
     // panels
     ("panels.title", "Panels", "Panele"),
     ("panels.off", "Hidden", "Ukryty"),

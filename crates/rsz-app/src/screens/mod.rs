@@ -154,7 +154,7 @@ mod tests {
 
     use crate::game::scale_for;
     use crate::screens::panels::{Amount, Panels};
-    use crate::text::say;
+    use crate::text::{say, say_with};
     use crate::ui::UiInput;
     use crate::world::running::facts::aid::{AidFacts, SignalAhead};
     use crate::world::running::facts::hands::{HandFacts, HandThing};
@@ -279,11 +279,16 @@ mod tests {
             ..Panels::default()
         };
         let mut faults = std::collections::BTreeMap::new();
+        let file = "testowo_jazda_2026-12-24_22-59-59.html";
+        let written = say_with("say.report_written", &[("file", file)]);
         for size in [[1280.0, 720.0], [1920.0, 1080.0], [2560.0, 1440.0]].map(Vec2::from) {
             for scale in [0.75, 1.0, 1.25, 1.5, 1.75, 2.0] {
                 for language in [Language::Polish, Language::English] {
                     let mut all: Vec<(String, Draw<'_>)> = vec![
-                        ("pause".into(), Box::new(|ui| drop(pause::show(ui, "Testowo")))),
+                        (
+                            "pause".into(),
+                            Box::new(|ui| drop(pause::show(ui, "Testowo", Some(&written)))),
+                        ),
                         ("quit".into(), Box::new(|ui| drop(pause::quit(ui)))),
                         (
                             "difficulty".into(),

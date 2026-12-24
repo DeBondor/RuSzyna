@@ -64,7 +64,7 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 | trains | `screens/trains.rs` | look at one, take one over within 50 m of the camera, give one's own to the computer |
 | at the vehicle | `screens/hands.rs` | coupler, hoses, adapter, hand brake, releaser, cock, setting, with why not |
 | difficulty | `screens/realism.rs` | sets and single rules; locked when the host chose them |
-| the drive | `screens/drive.rs` | mark, points lost, numbers, stops, events. On leaving it goes into `profile::Drives`; a report is a page in the folder `reports` |
+| the drive | `screens/drive.rs` | mark, points lost, numbers, stops, events. On leaving it goes into `profile::Drives`. The report is a page in the folder `reports`, written by the world for `Act::Report`, from here or from the pause |
 
 The map, the trains and the list at a vehicle are windows (`Menu::is_window`): the world goes on, and the keys of the vehicle work beside them.
 The panels are kept in `panels.json` beside the settings. **A page of the settings for another part of the game**: implement

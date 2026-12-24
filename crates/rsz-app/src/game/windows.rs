@@ -3,7 +3,7 @@
 
 use rsz_core::glam::Vec2;
 use rsz_input::{Command, InputEvent, Key, Phase, PlayerAction};
-use rsz_launcher_core::profile::{Drive, Drives, Mode, ReportForm, Vehicle, drive_report};
+use rsz_launcher_core::profile::{Drive, Drives, Mode, Vehicle};
 use rsz_launcher_core::recordings;
 use rsz_launcher_core::text::Message;
 use rsz_sim::record::Ended;
@@ -26,7 +26,7 @@ pub(super) struct Windows {
     pub steps: steps::State,
     pub journal: crate::screens::task::Journal,
     pub drive: drive::State,
-    /// What became of the last report.
+    /// What became of the report asked for in the menu which is open.
     pub report: Option<Message>,
     /// The cursor was hidden before the first window opened.
     pub hides_cursor: bool,
@@ -166,6 +166,7 @@ impl Game {
 
     /// What the player asked for in a window.
     pub(super) fn answer_window(&mut self, ask: Ask) {
+        let language = self.language();
         let State::Playing(play) = &mut self.state else {
             return;
         };
@@ -193,9 +194,7 @@ impl Game {
                 rsz_launcher_core::settings::set_realism(settings, set);
                 Ok(())
             }),
-            Ask::Report => {
-                self.windows.report = self.save_report().map(drive::saved);
-            }
+            Ask::Report => play.act(Act::Report(language)),
             _ => {}
         }
     }
@@ -215,29 +214,6 @@ impl Game {
         self.save_panels();
         self.pages.iter_mut().for_each(|page| page.reset());
         self.set(|settings| settings.reset(None));
-    }
-
-    /// Writes the report of the drive as a page. Gives the name of its file, or why there is none.
-    fn save_report(&mut self) -> Option<Result<String, String>> {
-        let State::Playing(play) = &self.state else {
-            return None;
-        };
-        let log = play.scene().facts.log.clone()?;
-        let Some(dir) = &self.setup.reports else {
-            let reason = crate::text::say("log.no_folder");
-            return Some(Err(reason.text(self.language()).to_owned()));
-        };
-        let day = crate::world::running::local_time();
-        let page = drive_report(&log, ReportForm::Page, self.language(), Some(day), true);
-        let name = format!(
-            "RuSzyna {:04}-{:02}-{:02} {:02}-{:02}-{:02}.html",
-            day.year, day.month, day.day, day.hour, day.minute, day.second
-        );
-        let written = dir
-            .write(&name, page.as_bytes())
-            .and_then(|()| dir.disk_path(&name))
-            .map(|path| path.display().to_string());
-        Some(written.map_err(|error| error.to_string()))
     }
 
     /// The drive is over: it goes into the driving log of the player, and old recordings go.

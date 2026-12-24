@@ -29,7 +29,7 @@ use crate::live::LiveWeather;
 use crate::loader::{Files, Loader, Preview};
 use crate::play::{Play, Told};
 use crate::screens::pages::Page;
-use crate::screens::{Ask, Menu, hud, keys, settings, weather};
+use crate::screens::{Ask, Menu, drive, hud, keys, settings, weather};
 use crate::sound::Sound;
 use crate::text::{say, say_with};
 use crate::ui::paint::Painter;
@@ -100,8 +100,6 @@ pub struct Setup {
     pub profile: Option<UserDir>,
     /// The recordings of the black box.
     pub recordings: Option<UserDir>,
-    /// Where the reports of drives go.
-    pub reports: Option<UserDir>,
     /// The language of the system, as `pl_PL`.
     pub system_language: Option<String>,
     /// The sound, if there is to be any.
@@ -313,7 +311,7 @@ impl Game {
             }
         }
         match menu {
-            Menu::Quit | Menu::Drive => self.windows.report = None,
+            Menu::Pause | Menu::Quit | Menu::Drive => self.windows.report = None,
             Menu::Keys => self.keys_state = Some(keys::State::new(self.input.config().clone())),
             Menu::Settings => self.settings_state = settings::State::default(),
             _ => {}
@@ -659,6 +657,10 @@ impl Game {
             match told {
                 Told::View(view) => self.toasts.say(say(view.key())),
                 Told::Hands => self.toggle_window(Menu::Hands),
+                // the words over the picture aren't there behind a menu, which has a line of its own for this
+                Told::News(News::Say(message)) if drive::is_of_report(&message) && !self.menus.is_empty() => {
+                    self.windows.report = Some(message);
+                }
                 Told::News(News::Say(message)) => {
                     // those with a key are the game's own words: the rest is what the scenery has to say
                     if message.key.is_empty() {

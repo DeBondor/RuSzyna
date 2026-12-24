@@ -18,7 +18,8 @@ use std::time::Duration;
 use rsz_core::glam::DVec3;
 use rsz_core::{InstanceId, PlayerId, Pose, VehicleId};
 use rsz_input::{Command, Phase};
-use rsz_launcher_core::text::Message;
+use rsz_launcher_core::profile::{ReportForm, drive_report};
+use rsz_launcher_core::text::{Language, Message};
 use rsz_model::Motion;
 use rsz_scenery::Name;
 use rsz_sim::load::kind::{Kind, KindKey};
@@ -70,6 +71,8 @@ pub struct RunningMaker {
     pub rules: rsz_launcher_core::settings::Rules,
     /// Where the recording of the black box goes. Without one there is a driving log all the same.
     pub recordings: Option<PathBuf>,
+    /// Where the reports of drives go.
+    pub reports: Option<UserDir>,
 }
 
 impl WorldMaker for RunningMaker {
@@ -114,6 +117,7 @@ impl WorldMaker for RunningMaker {
         world.enter(self.player.as_deref().unwrap_or("Player"), &start);
         world.prepare_forms(self.cache.as_ref());
         world.record(self.recordings.clone());
+        world.reports = self.reports;
         watch.at(Stage::World, 1.0);
         Ok(Made {
             world: Box::new(world),
@@ -190,6 +194,7 @@ pub struct RunningWorld {
     cuts: u32,
     news: Vec<News>,
     reporter: Reporter,
+    reports: Option<UserDir>,
 }
 
 /// The clock of the computer, in the time of the player.
@@ -235,6 +240,7 @@ impl RunningWorld {
             cuts: 0,
             news: Vec::new(),
             reporter: Reporter::new(content, rules),
+            reports: None,
         }
     }
 
@@ -277,6 +283,21 @@ impl RunningWorld {
             // without a file nothing can go wrong
             let _ = self.simulation.begin_recording(&begin);
         }
+    }
+
+    /// Writes the report of the drive up to now as a page. Gives the name of its file.
+    fn write_report(&mut self, language: Language) -> Result<String, String> {
+        let log = (self.simulation.records_mut().log()).ok_or("nothing of this drive is kept")?;
+        let folder = self.reports.as_ref().ok_or("there is no folder for it")?;
+        let day = local_time();
+        let page = drive_report(&log, ReportForm::Page, language, Some(day), true);
+        let name = format!(
+            "RuSzyna {:04}-{:02}-{:02} {:02}-{:02}-{:02}.html",
+            day.year, day.month, day.day, day.hour, day.minute, day.second
+        );
+        let written = folder.write(&name, page.as_bytes());
+        written.map_err(|error| error.to_string())?;
+        Ok(name)
     }
 
     /// Works out how one walks in the vehicles around, or reads it where it was kept. The simulation needs it as well, and would do it anew.
@@ -690,6 +711,16 @@ impl World for RunningWorld {
                     self.refuse(why);
                 }
                 self.reporter.hurry(&mut self.simulation, self.me);
+            }
+            Act::Report(language) => {
+                let written = self.write_report(language);
+                self.news.push(News::Say(match written {
+                    Ok(name) => say_with("say.report_written", &[("file", &name)]),
+                    Err(why) => {
+                        tracing::warn!("the report can't be written: {why}");
+                        say("say.report_failed")
+                    }
+                }));
             }
             Act::EndDrive => {
                 let ended = self.simulation.records_mut().end();

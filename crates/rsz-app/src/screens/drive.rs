@@ -11,7 +11,7 @@ use crate::screens::Ask;
 use crate::screens::aid::number;
 use crate::screens::task::minute;
 use crate::screens::timetable::lateness;
-use crate::text::{say, say_with};
+use crate::text::say;
 use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::font::Weight;
 use crate::ui::widgets::Look;
@@ -327,12 +327,9 @@ fn stop_row(ui: &mut Ui, room: &mut Rect, stop: &Stop) {
     value_row(ui, room, &stop.station, &text, code);
 }
 
-/// What a saved report is told by.
-pub fn saved(result: Result<String, String>) -> Message {
-    match result {
-        Ok(file) => say_with("log.report_saved", &[("file", &file)]),
-        Err(reason) => say_with("log.report_failed", &[("reason", &reason)]),
-    }
+/// Whether a word of the world is its answer to [`Ask::Report`].
+pub fn is_of_report(message: &Message) -> bool {
+    matches!(message.key.as_ref(), "say.report_written" | "say.report_failed")
 }
 
 #[cfg(test)]

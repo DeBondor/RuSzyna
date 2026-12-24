@@ -136,7 +136,10 @@ impl Game {
         };
         let scene = Arc::clone(play.scene());
         match menu {
-            Menu::Pause => pause::show(&mut self.ui, &self.preview.title),
+            Menu::Pause => {
+                let report = self.windows.report.as_ref();
+                pause::show(&mut self.ui, &self.preview.title, report)
+            }
             Menu::Settings => {
                 // the panels are a page as any other, kept where the game needs them
                 let own: Box<dyn crate::screens::pages::Page> = Box::new(self.windows.panels.clone());

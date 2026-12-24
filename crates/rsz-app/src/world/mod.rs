@@ -100,6 +100,8 @@ pub enum Act {
     Weather(rsz_weather::Command),
     /// The player looks at something and wants to know its name and state: [`Scene::looked`] answers.
     Look(Option<Thing>),
+    /// The report of the drive up to now is written into the player's folder, in this language.
+    Report(rsz_launcher_core::text::Language),
     /// The windows of the player show these facts from now on: [`Scene::facts`] has them.
     Watch(running::facts::Wanted),
     /// Something done from a window. With `afar` nobody has to be there: the map works switches from anywhere, as far as the player may.
