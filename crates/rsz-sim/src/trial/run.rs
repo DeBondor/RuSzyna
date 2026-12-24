@@ -41,7 +41,10 @@ const REST_SPEED_MPS: f64 = 0.01;
 const STUCK_AFTER: Duration = Duration::from_secs(20);
 /// The memory cell, written before the text of a scenery so that `__test.result` is there with -1 before anything else is read.
 /// Without an end of line, or the lines of all faults of the scenery would be one too high.
-const RESULT_CELL_NODE: &[u8] = b"node -1 0 __test.result memcell 0 0 0 \"\" -1 0 none endmemcell ";
+const RESULT_CELL_NODE: &[u8] = b"node -1 0 __test.result memcell 0 0 0 __untold -1 0 none endmemcell ";
+/// The text the cell has until the scenery writes one. The original makes the cell without a text, which a scenery can't: an empty
+/// pair of quotes is no word, and the numbers would move up into its place.
+const NOTHING_SAID: &str = "__untold";
 /// The mark some editors begin a file with.
 const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
 
@@ -673,6 +676,7 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
         let cell_state = result_cell.and_then(|id| simulation.events().cell(id));
         let reported = cell_state.map(|c| c.values[0]);
         let reason = cell_state.map_or("", |c| &*c.text);
+        let reason = if reason == NOTHING_SAID { "" } else { reason };
         let at_rest = tested_trains_at_rest(&simulation, &settings);
 
         let (verdict_now, pass_requested_now, elapsed_sim) = {

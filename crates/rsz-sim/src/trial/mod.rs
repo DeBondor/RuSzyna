@@ -235,7 +235,7 @@ mod tests {
         let engine = sim1
             .vehicles()
             .vehicles()
-            .find(|v| v.name() == "TEK4-007")
+            .find(|v| v.name().eq_ignore_ascii_case("TEK4-007"))
             .unwrap()
             .id();
         sim1.push_train(engine, 10.0);
@@ -272,7 +272,7 @@ mod tests {
         let engine2 = sim2
             .vehicles()
             .vehicles()
-            .find(|v| v.name() == "TEK4-007")
+            .find(|v| v.name().eq_ignore_ascii_case("TEK4-007"))
             .unwrap()
             .id();
         let start_km = sim2
