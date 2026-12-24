@@ -7,6 +7,7 @@ mod acts;
 mod archive;
 mod game;
 mod pictures;
+mod program;
 mod records;
 
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
+use rsz_launcher_core::devices::{DeviceSource, invented_pad};
 use rsz_launcher_core::diagnosis::Repair;
 use rsz_launcher_core::find::Places;
 use rsz_launcher_core::launcher::{Cancel, Event, Options, RecordRequest, RecordResponse, Request, Response};
@@ -117,6 +119,13 @@ impl Invented {
                 },
                 ..Places::default()
             }),
+            // a folder with an installed package, of which the system isn't told
+            program_folder: Some(program::installed(&of.home)?),
+            program_places: Some(program::places(&of.home)),
+            devices: DeviceSource::Given {
+                pads: vec![invented_pad(0, PAD)],
+                ports: vec!["COM3".to_owned(), "COM5".to_owned()],
+            },
             ..Options::default()
         })?;
         let invented = Self {
@@ -255,6 +264,8 @@ impl Backend for Invented {
     }
 }
 
+/// The gamepad of the invented computer.
+const PAD: &str = "Pad Sterowniczy 2";
 /// The quality the invented computer is good for.
 const QUALITY: Quality = Quality::High;
 

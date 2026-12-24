@@ -8,6 +8,7 @@ use rsz_launcher_core::classic::Consent;
 use rsz_launcher_core::launcher::{Request, Response};
 use rsz_launcher_core::play::{Session, Weather};
 use rsz_launcher_core::run::SafeMode;
+use rsz_launcher_core::settings::Realism;
 use rsz_launcher_core::text::{Language, Level};
 
 use crate::answer;
@@ -361,6 +362,33 @@ impl Ticket {
                 },
                 cx,
             ));
+        let realism = desk.settings.ready().map(|settings| settings.realism);
+        let of_realism = self.desk.clone();
+        let realism = realism.map(|realism| {
+            let mut sets = vec![
+                (Realism::Easy, tr(cx, "realism.easy")),
+                (Realism::Usual, tr(cx, "realism.usual")),
+                (Realism::Full, tr(cx, "realism.full")),
+            ];
+            if realism == Realism::Own {
+                sets.push((Realism::Own, tr(cx, "ticket.realism.own")));
+            }
+            div()
+                .flex()
+                .flex_col()
+                .gap(u(4.0))
+                .child(faint(tr(cx, "ticket.realism"), cx))
+                .child(select(
+                    "realism",
+                    tr(cx, "ticket.realism"),
+                    sets,
+                    &realism,
+                    move |realism, _, cx| {
+                        of_realism.update(cx, |desk, cx| desk.set_realism(*realism, cx));
+                    },
+                    cx,
+                ))
+        });
         let safe = (self.more || choice.safe_mode != SafeMode::Off).then(|| {
             div()
                 .flex()
@@ -418,6 +446,7 @@ impl Ticket {
                 Icon::Sun,
                 tr(cx, "ticket.temperature"),
             ))
+            .children(realism)
             .child(switch(
                 "on-foot",
                 tr(cx, "ticket.on_foot"),

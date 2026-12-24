@@ -12,7 +12,7 @@ use gpui_kit::{
     AnyElement, Context, Div, Entity, FontWeight, PathPromptOptions, ScrollHandle, Subscription, Window, div,
 };
 use rsz_launcher_core::launcher::{Cancel, Event, Request, Response};
-use rsz_launcher_core::play::{Reach, Start};
+use rsz_launcher_core::play::{Reach, Role as SessionRole, Start};
 use rsz_launcher_core::sessions::{Comparison, Server};
 use rsz_launcher_core::text::{Language, Level, Message, Notice};
 
@@ -21,11 +21,11 @@ use crate::ask::{ask, job};
 use crate::assets::{Icon, MONO};
 use crate::desk::{Desk, Game, Screen};
 use crate::load::Load;
-use crate::logic::together::{Hosting, PLAYERS, ROLES, Typed, joining, secret, typed};
+use crate::logic::together::{Hosting, PLAYERS, ROLES, Typed, joining, role_name, secret, typed};
 use crate::screens::home::large;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
-use crate::ui::choice::{segments, switch};
+use crate::ui::choice::{segments, select, switch};
 use crate::ui::input::{field, field_state, name};
 use crate::ui::states::{bar, empty, failed, notice, notices, waiting};
 use crate::ui::{
@@ -55,6 +55,8 @@ pub struct Together {
     host_asked: bool,
     looking: Option<Cancel>,
     hosting: Hosting,
+    /// What the player wants to be at somebody else's.
+    role: SessionRole,
     servers: Load<(Vec<Server>, Vec<Notice>)>,
     /// The field for the address of a list is shown.
     from_address: bool,
@@ -101,6 +103,7 @@ impl Together {
             host_asked: false,
             looking: None,
             hosting: Hosting::default(),
+            role: SessionRole::default(),
             servers: Load::Waiting,
             from_address: false,
             language: look(cx).language,
@@ -218,7 +221,7 @@ impl Together {
         let Typed::Whole(invitation) = self.typed(cx) else {
             return;
         };
-        let session = joining(&invitation, &self.password.read(cx).value());
+        let session = joining(&invitation, &self.password.read(cx).value(), self.role);
         self.desk.update(cx, |desk, cx| {
             let start = Start {
                 session,
@@ -251,6 +254,19 @@ impl Together {
             Typed::Whole(_) if self.sent => Some(any(notice(Level::Note, tr(cx, "join.sent"), cx))),
             Typed::Whole(_) => None,
         };
+        let of_role = cx.entity();
+        let role = self.role_field(
+            "join-role",
+            self.role,
+            move |role, _, cx| {
+                of_role.update(cx, |together, cx| {
+                    together.role = *role;
+                    cx.notify();
+                });
+            },
+            cx,
+        );
+        let role = role.child(faint(tr(cx, "join.role.about"), cx));
         let seen = match &self.seen {
             None => None,
             Some(Load::Waiting) => {
@@ -297,6 +313,7 @@ impl Together {
                     .child(faint(tr(cx, "join.password"), cx))
                     .child(field("password", Some(Icon::Lock), &self.password, window, cx)),
             )
+            .child(role)
             .children(seen)
             .child(
                 wrap(10.0)
@@ -318,6 +335,24 @@ impl Together {
                     ),
             )
             .child(faint(tr(cx, "join.look.about"), cx))
+    }
+
+    /// The role the player wants.
+    fn role_field(
+        &self,
+        id: &'static str,
+        chosen: SessionRole,
+        pick: impl Fn(&SessionRole, &mut Window, &mut gpui_kit::App) + 'static,
+        cx: &Context<Self>,
+    ) -> Div {
+        let roles = SessionRole::ALL.map(|role| (role, tr(cx, role_name(role))));
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(5.0))
+            .max_w(u(300.0))
+            .child(faint(tr(cx, "role.wish"), cx))
+            .child(select(id, tr(cx, "role.wish"), roles.to_vec(), &chosen, pick, cx))
     }
 
     /// What the session needs and isn't here.
@@ -415,6 +450,18 @@ impl Together {
         .on_click(cx.listener(|together, _, _, cx| {
             together.desk.update(cx, |desk, cx| desk.go(Screen::Drive, cx));
         }));
+        let of_role = cx.entity();
+        let role = self.role_field(
+            "host-role",
+            self.hosting.role,
+            move |role, _, cx| {
+                of_role.update(cx, |together, cx| {
+                    together.hosting.role = *role;
+                    cx.notify();
+                });
+            },
+            cx,
+        );
         let invitation = self.invitation_card(cx);
         let label = |key| faint(tr(cx, key), cx);
         div()
@@ -497,6 +544,7 @@ impl Together {
                     ))
                     .child(faint(tr(cx, about), cx)),
             )
+            .child(role)
             .child(switch(
                 "ask-first",
                 tr(cx, "host.ask"),

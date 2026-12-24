@@ -24,7 +24,8 @@ It has to be this folder, and not `--manifest-path` from elsewhere: `.cargo/conf
 ## Using it
 
 `ruszyna-launcher` opens the window, `ruszyna-launcher ruszyna://join/...` shows an invitation and asks. `--home FOLDER` keeps the files of the
-player elsewhere, `--game FOLDER` and `--program FILE` take another MaSzyna and another program of the game.
+player elsewhere, `--game FOLDER` and `--program FILE` take another MaSzyna and another program of the game. `--remove` asks whether RuSzyna
+is to be removed, as the system's list of programs starts it.
 
 | Keys | |
 |---|---|
@@ -70,8 +71,8 @@ In the pictures of the usual set: every place, the first start step by step, and
 
 ## The program's icon
 
-`assets/icon.ico` is drawn from `assets/pictures/logo.svg` with `cargo run -p rsz-launcher-tools --bin icon`, and `build.rs` puts it into
-the program without a compiler of resources.
+`assets/icon.ico` and, for macOS, `assets/icon.icns` are drawn from `assets/pictures/logo.svg` with `cargo run -p rsz-launcher-tools --bin icon`, and
+`build.rs` puts the first into the program without a compiler of resources.
 
 ## The shaders
 
@@ -100,15 +101,13 @@ A release build on Windows 11 (i7-13700F, 1280x720), while other programs were b
 
 ## Missing
 
-- **Going on with a saved drive.** The engine saves none yet. "Continue" repeats the last choice of scenery, train, time and weather from
-  its beginning, and says so.
+- **Going on with a saved drive** works as soon as the game writes them; it was tried with invented ones. Without any, "Continue" repeats the last
+  choice of scenery, train, time and weather from its beginning, and says so.
 - **The preview in 3D.** Vehicles are shown with the pictures the game has. A turning model needs the renderer of the engine.
-- **Choosing a role** when joining (driver, dispatcher, passenger): `rsz-launcher-core` has no field for it. The roles are explained.
-- **Pads and desks.** Keys are changed here. What the player had for them in the original is taken over by the core, but there is no
-  screen for it: the core tells nothing of the devices which are connected.
+- **Pads and desks**: the switches of a desk are taken over from the original and only counted here, axes keep their meaning and get only their
+  direction and dead zone. No real gamepad or desk was there to try it.
 - **News, friends, a list of add-ons from the net.** Nothing is fetched from anywhere but the sessions one asks for.
-- **`ruszyna://` in the system.** The program understands the link as its argument; an installer has to register it. A second start opens a
-  second window, it doesn't hand the link to the first.
-- **Updating the launcher itself.**
+- **A second start** by a `ruszyna://` link opens a second window, it doesn't hand the link to the first.
+- **Updates from the net**: a new version is installed from a file one has downloaded.
 - Tried on Windows only. The code has nothing of Windows but the icon and the pictures; GPUI also runs on Linux and macOS.
 - Names, roles and states for screen readers are checked by the tests in the tree of GPUI, but nobody has listened to it with a reader yet.

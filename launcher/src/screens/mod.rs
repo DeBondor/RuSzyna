@@ -4,6 +4,7 @@
 pub mod addon_plan;
 pub mod addon_side;
 pub mod addons;
+pub mod devices;
 pub mod dialog;
 pub mod drive;
 pub mod first;
@@ -11,6 +12,7 @@ pub mod help;
 pub mod home;
 pub mod keys;
 pub mod learn;
+pub mod saves;
 pub mod log;
 pub mod settings;
 pub mod ticket;

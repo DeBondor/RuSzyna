@@ -2,6 +2,7 @@
 //! The settings: what the launcher's core says there is, in sections, with presets and a search; and those of the window.
 
 mod control;
+mod program;
 
 use std::collections::HashMap;
 
@@ -18,11 +19,13 @@ use rsz_launcher_core::text::{Language, Level};
 use serde_json::Value as Json;
 
 use crate::answer;
+use self::program::OwnProgram;
 use crate::ask::{Line, ask};
 use crate::assets::Icon;
 use crate::desk::{Desk, News, Screen};
 use crate::load::{Load, Turn};
 use crate::logic::settings::{as_json, is_changed, number, shown, shown_number, stepped};
+use crate::screens::devices::Devices;
 use crate::screens::keys::KeyMap;
 use crate::text::{tr, trf};
 use crate::theme::{ThemeChoice, ink, look, palette, u};
@@ -40,6 +43,8 @@ pub enum Page {
     Section(String),
     /// The keys.
     Keys,
+    /// Gamepads, desks and other devices.
+    Devices,
     /// The window of the launcher and the game it uses.
     Window,
 }
@@ -52,6 +57,8 @@ pub struct SettingsScreen {
     found: Option<Load<Vec<Setting>>>,
     advanced: bool,
     keys: Entity<KeyMap>,
+    devices: Entity<Devices>,
+    program: OwnProgram,
     /// Each bar has the keyboard for itself.
     amounts: HashMap<String, FocusHandle>,
     line: Line,
@@ -66,6 +73,7 @@ impl SettingsScreen {
     pub fn new(desk: Entity<Desk>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = search_state(tr(cx, "settings.search"), window, cx);
         let keys = cx.new(|cx| KeyMap::new(desk.clone(), window, cx));
+        let devices = cx.new(|cx| Devices::new(desk.clone(), window, cx));
         let watching = vec![
             cx.observe(&desk, |_, _, cx| cx.notify()),
             cx.subscribe(&desk, |settings, _, news, cx| {
@@ -95,6 +103,8 @@ impl SettingsScreen {
             found: None,
             advanced: false,
             keys,
+            devices,
+            program: OwnProgram::default(),
             amounts: HashMap::new(),
             line: Line::default(),
             turn: Turn::default(),
@@ -103,6 +113,7 @@ impl SettingsScreen {
             _watching: watching,
         };
         settings.name_fields(window, cx);
+        settings.ask_program(cx);
         settings
     }
 
@@ -303,6 +314,7 @@ impl SettingsScreen {
 
     /// What concerns the launcher: its look and the game it uses.
     fn window_page(&mut self, cx: &mut Context<Self>) -> Div {
+        let program = self.program_part(cx);
         let desk = self.desk.read(cx);
         let memory = desk.memory.clone();
         let game = desk.state.ready().and_then(|state| state.game.clone());
@@ -391,6 +403,7 @@ impl SettingsScreen {
                         })),
                     ),
             )
+            .child(program)
             .child(title(tr(cx, "settings.original"), cx))
             .child(faint(tr(cx, "settings.import.about"), cx))
             .child(
@@ -449,6 +462,7 @@ impl SettingsScreen {
             })
             .collect();
         pages.push((Page::Keys, tr(cx, "settings.keys")));
+        pages.push((Page::Devices, tr(cx, "settings.devices")));
         pages.push((Page::Window, tr(cx, "settings.window")));
         pages
     }
@@ -519,7 +533,19 @@ impl SettingsScreen {
             })
     }
 
+    /// Goes to the page about the program and asks whether it is to be removed.
+    pub fn remove(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.go(Page::Window, window, cx);
+        self.ask_removal(false, cx);
+    }
+
     fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        if page == Page::Window {
+            self.ask_program(cx);
+        }
+        if page == Page::Devices {
+            self.devices.update(cx, |devices, cx| devices.load(window, cx));
+        }
         self.page = page;
         self.found = None;
         self.turn.anew();
@@ -669,6 +695,8 @@ impl Render for SettingsScreen {
         let search = field("search-settings", Some(Icon::Search), &self.search, window, cx);
         let content: AnyElement = if self.page == Page::Keys && !searching {
             any(self.keys.clone())
+        } else if self.page == Page::Devices && !searching {
+            any(self.devices.clone())
         } else {
             let content = self.content(&view, cx);
             any(scroll(

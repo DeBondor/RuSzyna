@@ -128,11 +128,17 @@ pub(super) const TEXTS: super::Table = &[
     ),
     ("servers.fetch", "Fetch", "Pobierz"),
     ("servers.export", "Give the list away", "Zapisz listę dla innych"),
+    ("role.wish", "Your role", "Twoja rola"),
+    (
+        "join.role.about",
+        "The host decides whether you get it.",
+        "Gospodarz decyduje, czy ją dostaniesz.",
+    ),
     ("role.title", "Who can be whom", "Kto może kim być"),
     (
         "role.about",
-        "Everybody comes in as a passenger. The host gives the roles in the game.",
-        "Każdy wchodzi jako pasażer. Role rozdaje gospodarz w trakcie gry.",
+        "You ask for a role when you come in. The host decides, and can change it during the game.",
+        "O rolę prosisz przy wejściu. Decyduje gospodarz i może ją zmienić w trakcie gry.",
     ),
     ("role.driver", "Driver", "Maszynista"),
     (
