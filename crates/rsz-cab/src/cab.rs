@@ -351,7 +351,6 @@ pub struct Cab {
     pub(crate) meters: Meters,
     pub(crate) helpers: Helpers,
     pub(crate) distance_counter: f32,
-    pub(crate) pantograph_presets: ByEnd<i32>,
     pub(crate) instrument_light: bool,
     pub(crate) dashboard_light: bool,
     pub(crate) timetable_light: bool,

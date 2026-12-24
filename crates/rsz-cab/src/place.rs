@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use rsz_brakes::{BrakeDelays, HandlePosition};
-use rsz_core::{ByEnd, Rng, VehicleId};
+use rsz_core::{Rng, VehicleId};
 use rsz_input::{ContinuousCommands, KeyDetent};
 use rsz_physics::controllers::{positions, speed_control};
 use rsz_physics::types::{CoolingSwitchKind, LampSet, Side};
@@ -58,7 +58,6 @@ impl Cab {
             meters: Meters::default(),
             helpers: Helpers::default(),
             distance_counter: -1.0,
-            pantograph_presets: ByEnd::default(),
             instrument_light: false,
             dashboard_light: false,
             timetable_light: false,
@@ -179,7 +178,6 @@ impl Work<'_> {
         } else {
             0.0
         };
-        self.cab.pantograph_presets = self.occupied().electrics.pantograph_circuit.presets;
     }
 
     /// The vehicle is left as one nobody is in.

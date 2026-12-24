@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use rsz_core::{ByEnd, Rng, VehicleId};
+use rsz_core::{Rng, VehicleId};
 use rsz_input::{Command, ContinuousCommands, KeyDetent, LAP_POSITION, Phase};
 use rsz_physics::Fleet;
 use rsz_protection::etcs::EtcsSounds;
@@ -42,7 +42,6 @@ pub struct CabMemory {
     meters: Meters,
     helpers: Helpers,
     distance_counter: f32,
-    pantograph_presets: ByEnd<i32>,
     instrument_light: bool,
     dashboard_light: bool,
     timetable_light: bool,
@@ -106,7 +105,6 @@ impl Cab {
             meters: self.meters,
             helpers: self.helpers,
             distance_counter: self.distance_counter,
-            pantograph_presets: self.pantograph_presets,
             instrument_light: self.instrument_light,
             dashboard_light: self.dashboard_light,
             timetable_light: self.timetable_light,
@@ -187,7 +185,6 @@ impl Cab {
             meters: memory.meters,
             helpers: memory.helpers,
             distance_counter: memory.distance_counter,
-            pantograph_presets: memory.pantograph_presets,
             instrument_light: memory.instrument_light,
             dashboard_light: memory.dashboard_light,
             timetable_light: memory.timetable_light,

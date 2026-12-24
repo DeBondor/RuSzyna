@@ -237,7 +237,7 @@ fn operate_selected(work: &mut Work, phase: Phase, up: bool) {
 /// one ahead, 2 the one behind.
 fn update_valves(work: &mut Work) {
     let end = work.end();
-    let selection = usize::try_from(work.cab.pantograph_presets[end]).unwrap_or(0);
+    let selection = usize::try_from(work.occupied().electrics.pantograph_circuit.presets[end]).unwrap_or(0);
     let presets = &work.occupied_kind().fiz.control.switches.pantograph_presets;
     let Some(preset) = presets
         .as_bytes()
@@ -272,9 +272,12 @@ pub(crate) fn change_selection(work: &mut Work, change: i32) {
         .len()
         .saturating_sub(1);
     let last = i32::try_from(last).unwrap_or(0);
-    let before = work.cab.pantograph_presets[end];
+    let before = work.occupied().electrics.pantograph_circuit.presets[end];
     let after = before.saturating_add(change).clamp(0, last);
-    work.cab.pantograph_presets[end] = after;
+    if after != before {
+        // the vehicle keeps it: another computer, and a saved drive, have it from there
+        work.tell_occupied(V::SetPantographPreset { end, preset: after });
+    }
     if after != before && !work.has(Control::PantValvesSwitch) {
         update_valves(work);
     }
