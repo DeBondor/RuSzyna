@@ -6,6 +6,7 @@ use rsz_core::glam::{Vec2, Vec4};
 use rsz_launcher_core::text::Message;
 
 use crate::camera::View;
+use crate::play::Seen;
 use crate::screens::panels::Panels;
 use crate::screens::task::Journal;
 use crate::screens::{Menu, aid, steps, task, timetable};
@@ -112,8 +113,8 @@ pub struct Panel<'h> {
     pub steps: &'h steps::State,
     /// What to do next, if the player wants to be told.
     pub shown: Option<steps::Shown<'h>>,
-    /// The control which does it in the picture, pixels.
-    pub mark: Option<Vec2>,
+    /// The control which does it in the picture.
+    pub mark: Option<Seen>,
     /// What was said and written.
     pub journal: &'h Journal,
     /// The second of the day.
@@ -229,7 +230,10 @@ fn panels(ui: &mut Ui, panel: &Panel<'_>, right_top: f32) -> Free {
     let whole = ui.canvas.whole();
     let (margin, gap) = (ui.px(18.0), ui.px(10.0));
     if let Some(mark) = panel.mark {
-        steps::ring(ui, mark);
+        match mark {
+            Seen::At(at) => steps::ring(ui, at * whole.max),
+            Seen::Towards(way) => steps::arrow(ui, way),
+        }
     }
     let (mut left, mut right) = (whole.min.x + margin, whole.max.x - margin);
     let mut foot = whole.max.y - margin;

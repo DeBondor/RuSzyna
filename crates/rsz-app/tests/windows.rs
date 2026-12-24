@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 use rsz_app::content::files::{mount, own_world};
 use rsz_app::content::footing::{ModelGrid, build, cell_of, chunk_id};
 use rsz_app::content::{Content, Watch, Wish};
+use rsz_app::screens::panels::{Amount, Panels};
+use rsz_app::screens::{aid, task, timetable};
+use rsz_app::ui::Ui;
 use rsz_app::world::runner::{Happened, Order, Runner};
 use rsz_app::world::running::RunningMaker;
 use rsz_app::world::running::facts::hands::HandFacts;
@@ -16,7 +19,7 @@ use rsz_app::world::running::facts::trains::DrivenBy;
 use rsz_app::world::running::facts::{Facts, Wanted};
 use rsz_app::world::scene::VehicleScene;
 use rsz_app::world::{Act, News, Pace, Scene, WorldMaker};
-use rsz_core::glam::DVec3;
+use rsz_core::glam::{DVec3, Vec2};
 use rsz_core::{Frame, VehicleId};
 use rsz_input::{Command, InputEvent, Phase};
 use rsz_map::{Aspect, Doing};
@@ -421,5 +424,29 @@ fn what_the_windows_cost() {
         ..Wanted::default()
     });
     let all = measure(ALL);
+    // the panels for a picture, with the letters known already
+    let scene = Arc::clone(runner.scene());
+    let mut ui = Ui::default();
+    let panels = Panels::default();
+    let mut picture = |shown: bool| {
+        let begun = Instant::now();
+        for _ in 0..500 {
+            ui.begin(Vec2::new(1920.0, 1080.0), Default::default(), 0.016);
+            if shown {
+                let driving = scene.driving.as_deref().expect("the panel");
+                aid::show(&mut ui, &panels, driving, scene.facts.aid.as_deref());
+                let service = scene.facts.service.as_deref();
+                timetable::show(&mut ui, Amount::Full, service, 36_000.0, 18.0, 600.0);
+                task::show(&mut ui, service, &task::Journal::default(), 36_000.0, 18.0, 900.0);
+            }
+            ui.end();
+        }
+        begun.elapsed().as_secs_f64() / 500.0 * 1e6
+    };
+    picture(true);
+    println!(
+        "the panels of a picture: {:.0} us",
+        picture(true) - picture(false)
+    );
     println!("a step: {nothing:.0} us, with the panels {usual:.0} us, with every window {all:.0} us");
 }

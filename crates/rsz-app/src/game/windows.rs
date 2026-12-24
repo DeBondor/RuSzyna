@@ -9,7 +9,7 @@ use rsz_launcher_core::text::Message;
 use rsz_sim::record::Ended;
 
 use super::{Game, State};
-use crate::play::Play;
+use crate::play::{Play, Seen};
 use crate::screens::pages::Page;
 use crate::screens::panels::{Amount, Panels};
 use crate::screens::task::Entry;
@@ -277,10 +277,10 @@ impl Game {
         }
     }
 
-    /// The control which does the next step in the picture, pixels.
-    pub(super) fn mark_of(&self, play: &Play, now: &steps::Now<'_>, size: Vec2) -> Option<Vec2> {
+    /// The control which does the next step in the picture.
+    pub(super) fn mark_of(&self, play: &Play, now: &steps::Now<'_>, size: Vec2) -> Option<Seen> {
         let mark = now.mark()?;
-        Some(play.in_picture(&mark, size.x / size.y.max(1.0))? * size)
+        play.in_picture(&mark, size.x / size.y.max(1.0))
     }
 
     /// The key of an action, as it is written on the keyboard.

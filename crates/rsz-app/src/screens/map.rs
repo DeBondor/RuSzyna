@@ -184,6 +184,25 @@ fn paint(canvas: &mut Canvas, shapes: &[Shape], origin: Vec2) {
     }
 }
 
+/// The same shape, so many times as large.
+fn enlarge(shape: &mut Shape, scale: f32) {
+    let grow = |point: &mut [f32; 2]| *point = point.map(|part| part * scale);
+    match shape {
+        Shape::Line {
+            points, width, dash, ..
+        } => {
+            points.iter_mut().for_each(grow);
+            *width *= scale;
+            *dash = dash.map(|dash| dash.map(|part| part * scale));
+        }
+        Shape::Area { points, .. } => points.iter_mut().for_each(grow),
+        Shape::Text { at, size, .. } => {
+            grow(at);
+            *size *= scale;
+        }
+    }
+}
+
 /// The action which carries an order out here.
 fn action_of(order: &Order) -> Option<Action> {
     match &order.doing {
@@ -481,7 +500,9 @@ fn picture(ui: &mut Ui, state: &mut State, area: Rect, facts: &Arc<MapFacts>, pa
         state.warned = None;
         state.picked = match schematic {
             Some(schematic) => {
-                let thing = schematic.under(map, size, at, reach * 1.6);
+                let scale = ui.scale();
+                let [size, at] = [size, at].map(|pair| pair.map(|side| side / scale));
+                let thing = schematic.under(map, size, at, REACH * 1.6);
                 thing.and_then(|thing| Some((thing, place_of(facts, thing)?)))
             }
             None => {
@@ -505,7 +526,14 @@ fn picture(ui: &mut Ui, state: &mut State, area: Rect, facts: &Arc<MapFacts>, pa
     };
     if state.kept.as_ref().is_none_or(|kept| kept.0 != made) {
         let shapes = match schematic {
-            Some(schematic) => schematic.draw(map, &live, facts.moment.marks(), size),
+            Some(schematic) => {
+                // it knows no scale of its own: drawn for a usual screen, and made larger
+                let scale = ui.scale();
+                let size = size.map(|side| side / scale);
+                let mut shapes = schematic.draw(map, &live, facts.moment.marks(), size);
+                shapes.iter_mut().for_each(|shape| enlarge(shape, scale));
+                shapes
+            }
             None if state.is_schematic => Vec::new(),
             None => {
                 let options = DrawOptions {

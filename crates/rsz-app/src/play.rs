@@ -398,21 +398,15 @@ impl Play {
         self.changed_view();
     }
 
-    /// Where a place in a vehicle is in the picture: 0 to 1 from its left upper corner. Nothing for one out of sight.
-    pub fn in_picture(&self, mark: &Mark, aspect: f32) -> Option<Vec2> {
+    /// Where a place in a vehicle is in the picture. Nothing when one doesn't look from the eyes of the player.
+    pub fn in_picture(&self, mark: &Mark, aspect: f32) -> Option<Seen> {
         if self.shot.view != View::Eyes {
             return None;
         }
         let pose = self.scene.vehicle(mark.vehicle)?.motion.pose;
         let place = pose.to_parent(mark.place.as_dvec3()) - self.shot.position;
         let seen = self.shot.rotation.inverse() * place;
-        if seen.z > -0.02 {
-            return None;
-        }
-        let at = (seen.truncate() / -seen.z).as_vec2() / (self.half * Vec2::new(aspect, 1.0));
-        let at = (at * Vec2::new(1.0, -1.0) + 1.0) * 0.5;
-        let is_in = at.cmpge(Vec2::ZERO).all() && at.cmple(Vec2::ONE).all();
-        is_in.then_some(at)
+        Some(seen_at(seen, self.half * Vec2::new(aspect, 1.0)))
     }
 
     /// Ends the recording of the drive and gives its log. The world has a second for it; one which hangs keeps nobody from leaving.
@@ -704,6 +698,29 @@ impl Play {
     }
 }
 
+/// Where something is as seen in the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Seen {
+    /// In it, from its left upper corner, 0 to 1 each.
+    At(Vec2),
+    /// Out of sight: the way to turn, a unit vector to the right and down.
+    Towards(Vec2),
+}
+
+/// Where a place is as the camera has it: to the right, up and back. `half` is the half of the picture 1 m from the eyes.
+fn seen_at(place: DVec3, half: Vec2) -> Seen {
+    if place.z < -0.02 {
+        let at = (place.truncate() / -place.z).as_vec2() / half;
+        let at = (at * Vec2::new(1.0, -1.0) + 1.0) * 0.5;
+        if at.cmpge(Vec2::ZERO).all() && at.cmple(Vec2::ONE).all() {
+            return Seen::At(at);
+        }
+    }
+    let way = (place.truncate() * DVec2::new(1.0, -1.0)).as_vec2();
+    // right behind: one turns to the right
+    Seen::Towards(way.normalize_or(Vec2::X))
+}
+
 /// The torch in the hand of the player.
 fn torch(scene: &Scene, controls: &Controls) -> Option<Lamp> {
     let player = scene.player.filter(|_| controls.torch)?;
@@ -763,4 +780,21 @@ fn clear_way(stage: &Stage, scene: &Scene, from: DVec3, way: DVec3) -> f64 {
         }
     }
     free
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_control_is_in_the_picture_or_one_is_told_which_way_to_turn() {
+        let half = Vec2::new(0.8, 0.4);
+        let seen = |x, y, z| seen_at(DVec3::new(x, y, z), half);
+        assert_eq!(seen(0.0, 0.0, -1.0), Seen::At(Vec2::splat(0.5)));
+        assert_eq!(seen(0.8, 0.4, -1.0), Seen::At(Vec2::new(1.0, 0.0)));
+        // down to the left, beside and behind
+        assert_eq!(seen(-2.0, 0.0, -1.0), Seen::Towards(Vec2::NEG_X));
+        assert_eq!(seen(0.0, -3.0, 0.5), Seen::Towards(Vec2::Y));
+        assert_eq!(seen(0.0, 0.0, 2.0), Seen::Towards(Vec2::X));
+    }
 }

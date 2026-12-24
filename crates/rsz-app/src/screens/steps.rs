@@ -273,6 +273,26 @@ pub fn ring(ui: &mut Ui, at: Vec2) {
     );
 }
 
+/// An arrow around the middle of the picture, the way to turn to see the control.
+pub fn arrow(ui: &mut Ui, way: Vec2) {
+    let whole = ui.canvas.whole();
+    let beat = (ui.time() * std::f64::consts::TAU * 0.8).sin() as f32 * 0.5 + 0.5;
+    // clear of the columns at the sides
+    let at = whole.centre() + way * (whole.height() * 0.2 + ui.px(5.0) * beat);
+    let across = Vec2::new(-way.y, way.x);
+    let corners = |size: f32| {
+        [
+            at + way * size * 1.5,
+            at - way * size * 0.9 + across * size * 0.62,
+            at - way * size * 0.9 - across * size * 0.62,
+        ]
+    };
+    let rim = rsz_core::glam::Vec4::new(0.0, 0.0, 0.0, 0.5);
+    ui.canvas.area(&corners(ui.px(19.0)), rim);
+    ui.canvas
+        .area(&corners(ui.px(14.0)), colour(palette::ACCENT, 0.75 + 0.25 * beat));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
