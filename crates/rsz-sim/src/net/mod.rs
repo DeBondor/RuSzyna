@@ -13,13 +13,14 @@
 //!   asked for as an [`Action`], checked by the one who leads, and done where the train is.
 
 mod client;
+mod contact;
 mod host;
 mod line;
 pub mod parcel;
 mod telling;
 
 pub use client::{ClientBridge, Stage};
-pub use host::{HostBridge, rights_of};
+pub use host::{Elsewhere, HostBridge, rights_of, settle, share};
 pub use parcel::{Terms, channels};
 
 use rsz_core::{PlayerId, VehicleId};

@@ -8,6 +8,7 @@ use rsz_core::{Frame, MemCellId, TrackId, VehicleId, WalkerId};
 use rsz_events::{Contents, Effect};
 use rsz_net::channel::{ChannelId, ChannelRule, Senders};
 use rsz_net::packet::{TrainMotion, WalkerMotion};
+use rsz_net::roles::Role;
 use rsz_vehicle::world::network::{Limits, TrainPlace, TrainState, check};
 use rsz_walk::{Posture, WalkState};
 use rsz_weather::{Choice, Date};
@@ -126,6 +127,10 @@ pub enum ToHost {
     Driver(VehicleId, Box<Driver>),
     /// The driver of the player's train has taken the command of a memory cell.
     Took(MemCellId),
+    /// The player's person had an accident, or fell out of the world, and wants to be put back to where they came in.
+    Hurt,
+    /// The player wants to be something else in the session.
+    Role(Role),
 }
 
 /// From the host to a player, on [`ASKING`].
