@@ -6,17 +6,31 @@ use std::sync::Arc;
 
 use rsz_core::glam::Vec4;
 use rsz_render::material::{Features, MaterialDesc, ModelMaterials, Role};
-use rsz_render::{MaterialId, Resources};
+use rsz_render::{MaterialId, Resources, TextureId};
 
 use crate::content::ground::GroundSurface;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::LoadedModel;
+use crate::stage::effects::known::is_wet;
+
+/// What a material is used for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Use {
+    /// As its file has it.
+    Plain,
+    /// For tracks and roads.
+    Opaque,
+    /// For the glass of a cab, on which rain, snow and dirt lie.
+    Glass,
+}
 
 /// The materials made so far.
 #[derive(Default)]
 pub struct Book {
     /// By the addresses of what they were made of, which is kept for as long as they are.
-    known: HashMap<(usize, bool), (Arc<MaterialSpec>, MaterialId)>,
+    known: HashMap<(usize, Use), (Arc<MaterialSpec>, MaterialId)>,
+    /// The pictures of the fields of the wipers of the materials of wet glass.
+    fields: HashMap<MaterialId, TextureId>,
     colours: HashMap<[u32; 3], MaterialId>,
     unknown_shaders: HashSet<String>,
 }
@@ -32,16 +46,26 @@ fn texture_name(file: &str, name: &str) -> String {
 impl Book {
     /// The material for something found.
     pub fn material(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>) -> MaterialId {
-        self.make(resources, spec, false)
+        self.make(resources, spec, Use::Plain)
     }
 
     /// The same for tracks and roads, which the original draws among the opaque things whatever their textures say.
     pub fn opaque(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>) -> MaterialId {
-        self.make(resources, spec, true)
+        self.make(resources, spec, Use::Opaque)
     }
 
-    fn make(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>, opaque: bool) -> MaterialId {
-        let address = (Arc::as_ptr(spec) as usize, opaque);
+    /// The same for the glass of a cab, with whatever lies on it.
+    pub fn glass(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>) -> MaterialId {
+        self.make(resources, spec, Use::Glass)
+    }
+
+    /// The picture which tells where the wipers go on a material of [`Book::glass`].
+    pub fn field(&self, material: MaterialId) -> Option<TextureId> {
+        self.fields.get(&material).copied()
+    }
+
+    fn make(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>, used: Use) -> MaterialId {
+        let address = (Arc::as_ptr(spec) as usize, used);
         if let Some((_, id)) = self.known.get(&address) {
             return *id;
         }
@@ -61,10 +85,14 @@ impl Book {
                 None => plain([0.5; 3]),
             }
         });
-        if opaque {
-            desc.opacity = Some(opaque_from(desc.opacity));
+        match used {
+            Use::Plain => {}
+            Use::Opaque => desc.opacity = Some(opaque_from(desc.opacity)),
+            Use::Glass => desc = desc.with_weather(),
         }
+        let field = desc.textures[Role::Mask as usize].filter(|_| used == Use::Glass);
         let id = resources.material(desc);
+        self.fields.extend(field.map(|field| (id, field)));
         self.known.insert(address, (Arc::clone(spec), id));
         id
     }
@@ -97,7 +125,12 @@ impl Book {
         let mut named = HashMap::new();
         for (name, spec) in &loaded.materials {
             if let Some(spec) = spec {
-                named.insert(name.clone(), self.material(resources, spec));
+                let material = if is_wet(name) {
+                    self.glass(resources, spec)
+                } else {
+                    self.material(resources, spec)
+                };
+                named.insert(name.clone(), material);
             }
         }
         ModelMaterials { named }

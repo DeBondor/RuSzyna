@@ -87,7 +87,10 @@ impl Shape {
     pub fn update(&mut self, look: &Look<'_>, names: &mut Names) {
         keep(&mut self.parts, parts(look, names));
         keep(&mut self.lamps, lamps(look));
-        let works = works(look.simulation, look.seen, look.cab.map(|(cab, _)| cab), names);
+        let mut works = works(look.simulation, look.seen, look.cab.map(|(cab, _)| cab), names);
+        if self.works.sections == works.sections {
+            works.sections = Arc::clone(&self.works.sections);
+        }
         if *self.works != works {
             self.works = Arc::new(works);
         }

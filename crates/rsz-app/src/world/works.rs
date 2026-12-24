@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What of a vehicle smokes, sparks, whirls up snow and shines from inside: what the picture needs beside the submodels which move.
 
+use std::sync::Arc;
+
 use rsz_core::glam::DVec3;
 use rsz_scenery::Name;
 
 /// What a vehicle does to the air and to the light around it. The same `Arc` as before means that nothing changed.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Works {
     /// The smoke of its engine.
     pub exhaust: ExhaustScene,
+    /// Its horn sounds.
+    pub horn: bool,
+    /// The physics lets the ice on the wires break its contacts.
+    pub feels_ice: bool,
     /// How hard it throws up the snow it goes through, 0 to 1.
     pub snow: f32,
     /// The strips of its pantographs.
     pub strips: Vec<StripScene>,
-    /// Lit sections of the simple interior, by the names of their submodels, 0 to 1.
-    pub sections: Vec<SectionScene>,
+    /// The sections of the simple interior, lit or not, by the names of their submodels.
+    pub sections: Arc<[SectionScene]>,
+    /// How full it is, 0 to 1, and how far its load is off its floor, metres.
+    pub load: LoadScene,
     /// The light of the cabs: the middle one, the front one, the rear one, 0 to 1.
     pub cabs: [f32; 3],
     /// Where the wipers are: 0 parked, 1 at the far end, and whether they are on their way back.
@@ -23,6 +31,24 @@ pub struct Works {
     pub driven_from: i32,
     /// It is in a tunnel by the word of its track.
     pub in_tunnel: bool,
+}
+
+impl Default for Works {
+    fn default() -> Self {
+        Self {
+            exhaust: ExhaustScene::default(),
+            horn: false,
+            feels_ice: false,
+            snow: 0.0,
+            strips: Vec::new(),
+            sections: Arc::from([]),
+            load: LoadScene::default(),
+            cabs: [0.0; 3],
+            wipers: Vec::new(),
+            driven_from: 0,
+            in_tunnel: false,
+        }
+    }
 }
 
 /// The smoke of an engine, for all sources in the model.
@@ -42,6 +68,24 @@ impl Default for ExhaustScene {
             rate: 0.0,
             opacity: 1.0,
             speed: 1.0,
+        }
+    }
+}
+
+/// What of the load is seen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LoadScene {
+    /// 0 empty, 1 full: so much of the people or the pieces in its model shows.
+    pub share: f32,
+    /// How far its model is over its place in the file, metres.
+    pub offset: f32,
+}
+
+impl Default for LoadScene {
+    fn default() -> Self {
+        Self {
+            share: 1.0,
+            offset: 0.0,
         }
     }
 }

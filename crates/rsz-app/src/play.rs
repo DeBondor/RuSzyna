@@ -560,6 +560,8 @@ impl Play {
         let half = (field_of_view * 0.5).tan() / zoom;
         self.half = half;
         let weather = sky::weather(&scene.weather, self.stage.shelters());
+        let effects = self.stage.effects();
+        let emitters = effects.emitters();
         let picture = Picture {
             camera: Camera {
                 position: self.shot.position,
@@ -580,6 +582,7 @@ impl Play {
             cut: std::mem::take(&mut self.cut),
             ..Picture::default()
         };
+        let picture = effects.put_into(picture, &scene.weather, &emitters, self.stage.glass());
         let start = Instant::now();
         let stats = renderer.render(&picture, target);
         self.costs.1 = start.elapsed().as_secs_f64();

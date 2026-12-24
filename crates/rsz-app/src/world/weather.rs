@@ -19,6 +19,8 @@ pub struct AirScene {
     pub carried: DVec2,
     /// The wind up there, m/s.
     pub cloud_wind: Vec2,
+    /// Gives the clouds their shapes.
+    pub seed: u32,
     /// How patchy the fog on the ground is, 0 to 1.
     pub patchiness: f32,
     /// The snow lying and the ice on the wires.
@@ -27,6 +29,10 @@ pub struct AirScene {
     pub water: f32,
     /// Glaze and frost on them, 0 to 1.
     pub ice: f32,
+    /// The dust of a dry spell on the tracks, 0 to 1.
+    pub dirt: f32,
+    /// Leaves on them, 0 to 1.
+    pub leaves: f32,
     /// How high the sun stands, degrees.
     pub sun: f32,
     /// How light it is, 0 the darkest night, 1 a bright day.
@@ -83,10 +89,13 @@ pub fn weather_scene(weather: &rsz_weather::World, cuts: u32) -> WeatherScene {
             clouds: conditions.clouds.clone(),
             carried: view.cloud_offset,
             cloud_wind: view.cloud_velocity,
+            seed: conditions.seed,
             patchiness: conditions.fog_noise,
             snow: *view.snow,
             water: view.surfaces.water.clamp(0.0, 1.0),
             ice: view.surfaces.ice.clamp(0.0, 1.0),
+            dirt: view.surfaces.dirt.clamp(0.0, 1.0),
+            leaves: view.surfaces.leaves.clamp(0.0, 1.0),
             sun: view.sun.height,
             light: view.light.level,
             time: view.time,

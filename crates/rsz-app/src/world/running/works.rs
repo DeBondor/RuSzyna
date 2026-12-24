@@ -14,7 +14,7 @@ use rsz_vehicle::animation::interior::SectionKind;
 use rsz_vehicle::smoke::SpawnRate;
 
 use super::shape::Names;
-use crate::world::works::{ExhaustScene, SectionScene, StripScene, Works};
+use crate::world::works::{ExhaustScene, LoadScene, SectionScene, StripScene, Works};
 
 /// Particles of a source which gives one a second are counted over a second.
 const ONE: SpawnRate = SpawnRate {
@@ -52,23 +52,36 @@ pub fn works(simulation: &Simulation, seen: &VehicleView<'_>, cab: Option<&Cab>,
     }
     let levels = seen.compartments();
     let sections = vehicle.stock.interior.sections().iter().zip(levels);
-    let sections = sections.filter_map(|(section, level)| {
+    let sections = sections.map(|(section, level)| {
         let level = match section.kind {
             SectionKind::Cab(number) => cabs.get(usize::from(number)).copied().unwrap_or(level).max(level),
             _ => level,
         };
-        (level > 0.0).then(|| SectionScene {
+        SectionScene {
             submodel: names.get(&section.name),
             level,
             is_cab: matches!(section.kind, SectionKind::Cab(_)),
-        })
+        }
     });
     let arms = &state.cab.wipers.arms;
     Works {
         exhaust: exhaust.unwrap_or_default(),
+        horn: !state.cab.horns.is_none(),
+        feels_ice: {
+            let physics = &simulation.rules().physics.weather;
+            physics.enabled && physics.pantographs
+        },
         snow: hundredths(vehicles.snow_wake(id).map_or(0.0, |wake| wake.strength)),
         strips: strips(simulation, seen, state),
         sections: sections.collect(),
+        load: LoadScene {
+            share: if state.load.capacity > 0.0 {
+                hundredths((state.load.amount / state.load.capacity).clamp(0.0, 1.0))
+            } else {
+                1.0
+            },
+            offset: hundredths(vehicles.load_offset(id)),
+        },
         cabs,
         wipers: arms
             .iter()
