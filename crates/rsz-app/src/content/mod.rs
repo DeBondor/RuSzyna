@@ -522,7 +522,8 @@ fn info_of(files: &Vfs, spec: Option<&MaterialSpec>) -> TextureInfo {
 fn painted_sleepers(files: &Vfs, spec: &MaterialSpec) -> Option<SleeperKind> {
     let file = files.find(spec.colour_texture()?)?;
     let picture = rsz_texture::thumbnail_file(&file.disk_path(), 256, &rsz_texture::Options::default()).ok()?;
-    stones::sleepers(&picture.rgba, picture.width as usize, picture.height as usize)
+    let found = stones::find(&picture.rgba, picture.width as usize, picture.height as usize)?;
+    Some(found.kind())
 }
 
 type TrackLooks = (

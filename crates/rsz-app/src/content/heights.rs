@@ -245,7 +245,6 @@ pub fn patches(map: &Heightmap) -> Vec<Triangles> {
 
 #[cfg(test)]
 mod tests {
-    use rsz_render::MaterialId;
     use rsz_text::{Diagnostics, MemoryFiles};
 
     use super::*;
@@ -272,24 +271,17 @@ mod tests {
     }
 
     #[test]
-    fn a_tile_is_made_with_the_materials_painted_on_it() {
+    fn a_tile_goes_on_level_where_there_is_no_neighbour() {
         let (heights, surfaces) = heights("version: 1\nlayers:\n  - grass\n  - sand\n");
-        assert_eq!(surfaces.len(), 2);
-        let layer = |material: u32| GroundLayer {
-            material: MaterialId(material),
-            size: 8.0,
-            rotation: 0.0,
-        };
-        let mut tile = Tile::flat(TileKey::at(DVec2::ZERO), 5.0, 7.0);
-        tile.layers = vec![1];
-        let ground = heights.made(&tile, &[layer(4), layer(5)], 0).expect("it is sound");
-        assert_eq!(ground.height(DVec2::splat(100.0)), Some(7.0));
-        assert!(
-            heights
-                .small(TileKey::at(DVec2::ZERO), &[layer(4)], 0)
-                .is_none()
-        );
-        assert!(heights.large((0, 0), &[], &[layer(4)]).is_none());
+        let names: Vec<_> = surfaces.iter().map(|surface| surface.material.as_deref()).collect();
+        assert_eq!(names, [Some("grass"), Some("sand")]);
+        let tile = Tile::flat(TileKey::at(DVec2::ZERO), 5.0, 7.0);
+        let ground = heights.made(&tile, &[], 0).expect("it is sound");
+        let bare = Ground::new(TILE, tile.cells, &tile.heights, &|_, _| Some(7.0));
+        assert_eq!(Ok(ground), bare);
+        // there are no files of squares
+        assert!(heights.small(TileKey::at(DVec2::ZERO), &[], 0).is_none());
+        assert!(heights.large((0, 0), &[TileKey::at(DVec2::ZERO)], &[]).is_none());
         assert!(heights.squares().is_empty());
     }
 }

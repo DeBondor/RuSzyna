@@ -36,7 +36,7 @@ use rsz_track::look::{ChunkId, Level, Look};
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
-use crate::content::stones::{self, Stones};
+use crate::content::stones;
 use crate::content::{Content, look_of};
 use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
 use crate::content::materials::MaterialSpec;
@@ -918,14 +918,11 @@ fn read_stones(
         stones::find(&picture.rgba, width, height)
     } else {
         let shown = read(of_colour)?;
-        let of = shown.width.max(1) as usize;
-        match stones::find(&shown.rgba, of, shown.height as usize) {
-            // the pictures of a material may have other sizes
-            Stones::Strip(from, count) => Stones::Strip(from * width / of, count * width / of),
-            other => other,
-        }
+        stones::find(&shown.rgba, shown.width as usize, shown.height as usize)
     };
-    stones::lay(&mut picture.rgba, width, found, normals);
+    if let Some(sleepers) = found {
+        sleepers.cover(&mut picture.rgba, width, height, normals);
+    }
     let made = rsz_texture::Texture::from_rgba8(picture.width, picture.height, picture.rgba, colour).ok()?;
     PreparedTexture::new(made, false, colour).ok()
 }

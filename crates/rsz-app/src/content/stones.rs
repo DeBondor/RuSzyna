@@ -1,240 +1,284 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Ballast without the sleepers painted on it. The textures of classic sceneries show stones with sleepers across; where real sleepers are
-//! laid, those would show between them. The stones beside the sleepers are laid over the whole width in their place.
+//! laid, those would show between them. They are found by coming again and again along the track, and the stones between them are laid
+//! over them, with all that grows there.
 
 use rsz_track::look::SleeperKind;
 
-/// Cells a picture is looked at in, along its width.
-const CELLS: usize = 32;
-/// A column of cells is of stones when it changes along the track less than this share of the one which changes most.
-const CALM: f32 = 0.3;
-/// Fewer columns than this aren't enough to lay stones from.
-const LEAST: usize = 3;
-/// A picture whose columns all change less than this, of a brightness of 255, has no sleepers on it.
-const PLAIN: f32 = 5.0;
+/// Columns a picture is looked at in, along its width.
+const COLUMNS: usize = 32;
+/// Parts of the way from one sleeper to the next.
+const PARTS: usize = 24;
+/// The most sleepers along a picture, and the least.
+const MOST: usize = 40;
+const LEAST: usize = 2;
+/// So much of the changes along the picture has to come from sleepers, and of a brightness of 255 they change at least the second.
+const SHARE: f32 = 0.3;
+const VISIBLE: f32 = 2.5;
 
-/// The columns of a picture which show nothing but stones: the first one and how many, in pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stones {
-    /// There are no sleepers on it.
-    Everywhere,
-    /// These columns.
-    Strip(usize, usize),
-    /// It shows sleepers from edge to edge.
-    Nowhere,
+/// The sleepers painted on a picture. All places are shares of its width or of its height, so that they hold for the other pictures of a
+/// material as well.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Painted {
+    /// How many there are along the picture.
+    count: usize,
+    /// Where one begins on the way from one to the next, and how wide it is.
+    from: f32,
+    width: f32,
+    /// The columns they lie in.
+    across: [f32; 2],
+    /// They are lighter than the stones.
+    light: bool,
 }
 
-/// Looks for the stones on a picture with four bytes a pixel.
-pub fn find(rgba: &[u8], width: usize, height: usize) -> Stones {
-    let side = (width / CELLS).max(1);
-    let (columns, rows) = (width / side, height / side);
-    if columns < LEAST || rows < 4 || rgba.len() < width * height * 4 {
-        return Stones::Nowhere;
-    }
-    let brightness = |x: usize, y: usize| {
-        let mut sum = 0_u32;
-        for row in y * side..(y + 1) * side {
-            let from = (row * width + x * side) * 4;
-            for pixel in rgba[from..from + side * 4].as_chunks::<4>().0 {
+/// The mean brightness of each row between two columns.
+fn rows(rgba: &[u8], width: usize, from: usize, to: usize) -> Vec<f32> {
+    let row = |row: &[u8]| {
+        let (mut sum, mut count) = (0_u32, 0_u32);
+        for pixel in row[from * 4..to * 4].as_chunks::<4>().0 {
+            if pixel[3] > 100 {
                 sum += u32::from(pixel[0]) + 2 * u32::from(pixel[1]) + u32::from(pixel[2]);
+                count += 4;
             }
         }
-        sum as f32 / (4 * side * side) as f32
-    };
-    let changes: Vec<f32> = (0..columns)
-        .map(|x| {
-            let cells: Vec<f32> = (0..rows).map(|y| brightness(x, y)).collect();
-            let mean = cells.iter().sum::<f32>() / rows as f32;
-            let spread = cells.iter().map(|cell| (cell - mean).powi(2)).sum::<f32>();
-            (spread / rows as f32).sqrt()
-        })
-        .collect();
-    let most = changes.iter().copied().fold(0.0, f32::max);
-    if most < PLAIN {
-        return Stones::Everywhere;
-    }
-    // the edge of the ballast is often cut out of the picture
-    let whole = |x: usize| {
-        let cell = |row: usize| &rgba[(row * width + x * side) * 4..][..side * 4];
-        let clear = |cell: &[u8]| cell.iter().skip(3).step_by(4).filter(|alpha| **alpha < 200).count();
-        (0..height).map(|row| clear(cell(row))).sum::<usize>() * 100 < height * side
-    };
-    let (mut best, mut start) = ((0, 0), 0);
-    for x in 0..=columns {
-        if x < columns && changes[x] < most * CALM && whole(x) {
-            continue;
+        if count == 0 {
+            f32::NAN
+        } else {
+            sum as f32 / count as f32
         }
-        if x - start > best.1 {
-            best = (start, x - start);
-        }
-        start = x + 1;
-    }
-    // the ends of the sleepers reach a little into the last column
-    let (first, count) = best;
-    let from = first + usize::from(first > 0);
-    let to = (first + count).saturating_sub(usize::from(first + count < columns));
-    if to >= from + LEAST {
-        Stones::Strip(from * side, (to - from) * side)
-    } else {
-        Stones::Nowhere
-    }
+    };
+    rgba.chunks_exact(width * 4).map(row).collect()
 }
 
-/// What the sleepers painted beside the stones of a picture are made of: concrete is lighter than the stones, tarred wood darker.
-/// Nothing for a picture without stones beside them, as that of a level crossing.
-pub fn sleepers(rgba: &[u8], width: usize, height: usize) -> Option<SleeperKind> {
-    let Stones::Strip(from, count) = find(rgba, width, height) else {
+/// The mean of each part of the way from one sleeper to the next, if there were so many.
+fn folded(rows: &[f32], count: usize) -> [f32; PARTS] {
+    let mut sums = [(0.0_f32, 0.0_f32); PARTS];
+    for (at, value) in rows.iter().enumerate().filter(|(_, value)| value.is_finite()) {
+        let along = at as f32 * count as f32 / rows.len() as f32;
+        let sum = &mut sums[((along.fract() * PARTS as f32) as usize).min(PARTS - 1)];
+        *sum = (sum.0 + value, sum.1 + 1.0);
+    }
+    sums.map(|(sum, count)| if count > 0.0 { sum / count } else { f32::NAN })
+}
+
+fn spread(values: &[f32]) -> (f32, f32) {
+    let known = || values.iter().copied().filter(|value| value.is_finite());
+    let count = known().count().max(1) as f32;
+    let mean = known().sum::<f32>() / count;
+    (mean, known().map(|value| (value - mean).powi(2)).sum::<f32>() / count)
+}
+
+/// Looks for sleepers on a picture with four bytes a pixel.
+pub fn find(rgba: &[u8], width: usize, height: usize) -> Option<Painted> {
+    if width < COLUMNS || height < 4 * LEAST || rgba.len() < width * height * 4 {
         return None;
-    };
-    let mean = |inside: bool| {
-        let (mut sum, mut pixels) = (0_u64, 0_u64);
-        for (at, pixel) in rgba.as_chunks::<4>().0.iter().enumerate() {
-            if (from..from + count).contains(&(at % width)) == inside && pixel[3] > 200 {
-                let shade = (u64::from(pixel[0]) + 2 * u64::from(pixel[1]) + u64::from(pixel[2])) / 4;
-                (sum, pixels) = (sum + shade, pixels + 1);
-            }
-        }
-        sum as f64 / pixels.max(1) as f64
-    };
-    // the middle of the picture has about half of each
-    let (stones, mixed) = (mean(true), mean(false));
-    Some(if mixed > stones {
-        SleeperKind::Concrete
+    }
+    let rgba = &rgba[..width * height * 4];
+    let column = |share: f32| (share * width as f32) as usize;
+    // whatever the picture is laid out like, the middle of the track is in its middle
+    let middle = rows(rgba, width, column(0.42), column(0.58));
+    let (_, all) = spread(&middle);
+    let most = MOST.min(height / 6);
+    let strength: Vec<f32> = (LEAST..=most)
+        .map(|count| spread(&folded(&middle, count)).1)
+        .collect();
+    let best = strength.iter().copied().fold(0.0, f32::max);
+    if best < all * SHARE || best.sqrt() < VISIBLE {
+        return None;
+    }
+    // half as many come again as well, so the most of those as strong as the strongest are meant
+    let count = LEAST + strength.iter().rposition(|own| *own >= best * 0.8)?;
+    let parts = folded(&middle, count);
+    let (mut low, mut high) = (f32::INFINITY, f32::NEG_INFINITY);
+    for part in parts.iter().filter(|part| part.is_finite()) {
+        (low, high) = (low.min(*part), high.max(*part));
+    }
+    let limit = (low + high) * 0.5;
+    // the stones are those which look like what is beside the sleepers
+    let beside = [rows(rgba, width, 0, column(0.12)), rows(rgba, width, column(0.88), width)].concat();
+    let beside = spread(&beside).0;
+    let lighter = parts.iter().filter(|part| **part > limit).count();
+    let light = if beside.is_finite() && (beside - limit).abs() > (high - low) * 0.1 {
+        beside < limit
     } else {
-        SleeperKind::Timber
+        // a sleeper is narrower than the way to the next one
+        lighter * 2 <= PARTS
+    };
+    let is_sleeper = |part: usize| (parts[part % PARTS] > limit) == light;
+    // the longest run, which may go over the end of the way
+    let (mut from, mut wide) = (0, 0);
+    for start in (0..PARTS).filter(|start| !is_sleeper(start + PARTS - 1)) {
+        let run = (0..PARTS).take_while(|at| is_sleeper(start + at)).count();
+        if run > wide {
+            (from, wide) = (start, run);
+        }
+    }
+    if wide == 0 || wide * 4 > PARTS * 3 {
+        return None;
+    }
+    // how far to each side: as far as the columns change as those in the middle do
+    let step = width / COLUMNS;
+    let changes = |number: usize| {
+        let own = folded(&rows(rgba, width, number * step, (number + 1) * step), count);
+        let part = |of: bool| {
+            let some: Vec<f32> = (0..PARTS)
+                .filter(|part| {
+                    let run = (0..wide).any(|at| (from + at) % PARTS == *part);
+                    run == of
+                })
+                .map(|part| own[part])
+                .collect();
+            spread(&some).0
+        };
+        (part(true) - part(false)) * if light { 1.0 } else { -1.0 }
+    };
+    let shown: Vec<bool> = (0..COLUMNS)
+        .map(|number| changes(number) > (high - low) * 0.25)
+        .collect();
+    let half = COLUMNS / 2;
+    let left = (0..half).rev().take_while(|at| shown[*at] || shown[at.saturating_sub(1)]).last()?;
+    let right = (half..COLUMNS).take_while(|at| shown[*at] || shown[(at + 1).min(COLUMNS - 1)]).last()?;
+    let edge = 1.0 / PARTS as f32;
+    Some(Painted {
+        count,
+        // their shadows and rounded edges go with them
+        from: from as f32 * edge - edge,
+        width: (wide as f32 * edge + 2.0 * edge).min(0.8),
+        across: [
+            left.saturating_sub(1) as f32 / COLUMNS as f32,
+            (right + 2).min(COLUMNS) as f32 / COLUMNS as f32,
+        ],
+        light,
     })
 }
 
-/// Lays the stones of a strip over the whole picture, there and back, so that no edge shows. `normals`: the picture has the directions of the
-/// surface, which turn round on the way back.
-pub fn lay(rgba: &mut [u8], width: usize, stones: Stones, normals: bool) {
-    match stones {
-        Stones::Everywhere => {}
-        Stones::Strip(from, count) if count > 0 && from + count <= width => {
-            for row in rgba.chunks_exact_mut(width * 4) {
-                let strip = row[from * 4..(from + count) * 4].to_vec();
-                for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                    let at = (x + 2 * count - from % (2 * count)) % (2 * count);
-                    let back = at >= count;
-                    let at = if back { 2 * count - 1 - at } else { at };
-                    // what was cut out stays cut out
-                    pixel[..3].copy_from_slice(&strip[at * 4..at * 4 + 3]);
-                    if back && normals {
-                        pixel[0] = 255 - pixel[0];
-                    }
-                }
-            }
+impl Painted {
+    /// What they are made of: concrete is lighter than the stones, tarred wood darker.
+    pub fn kind(&self) -> SleeperKind {
+        if self.light {
+            SleeperKind::Concrete
+        } else {
+            SleeperKind::Timber
         }
-        _ if normals => {
-            for pixel in rgba.as_chunks_mut::<4>().0 {
-                *pixel = [128, 128, pixel[2], pixel[3]];
-            }
+    }
+
+    /// Lays the stones on both sides of each sleeper over it, turned over, so that no edge shows. `normals`: the picture has the directions
+    /// of the surface, which turn round with it.
+    pub fn cover(&self, rgba: &mut [u8], width: usize, height: usize, normals: bool) {
+        if rgba.len() < width * height * 4 || height == 0 {
+            return;
         }
-        // stones of its mean colour
-        _ => {
-            let pixels = (rgba.len() / 4).max(1) as u64;
-            let mut mean = [0_u64; 4];
-            for pixel in rgba.as_chunks::<4>().0 {
-                mean.iter_mut().zip(pixel).for_each(|(sum, part)| *sum += u64::from(*part));
+        let source = rgba.to_vec();
+        let way = height as f32 / self.count as f32;
+        let columns = self.across.map(|share| ((share * width as f32) as usize).min(width));
+        // what is left between two of them, in rows
+        let between = (way * (1.0 - self.width)).max(1.0);
+        for y in 0..height {
+            let along = (y as f32 / way - self.from).rem_euclid(1.0);
+            if along >= self.width {
+                continue;
             }
-            let mean = mean.map(|sum| (sum / pixels) as f32);
-            for (number, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                let (x, y) = (number % width, number / width);
-                let shade = 0.65 + 0.45 * grain(x / 7 + y / 11, y / 6) + 0.25 * grain(x, y);
+            let (behind, ahead) = (along * way, (self.width - along) * way);
+            // there and back over the stones, if they are fewer than the sleeper is wide
+            let fold = |away: f32| {
+                let turn = away.rem_euclid(2.0 * between);
+                if turn > between { 2.0 * between - turn } else { turn }
+            };
+            let row = |by: f32| (y as f32 + by).round().rem_euclid(height as f32) as usize % height;
+            let sources = [
+                row(-behind - 1.0 - fold(behind)),
+                row(ahead + 1.0 + fold(ahead)),
+            ];
+            // over the middle third the one goes over into the other
+            let share = ((along / self.width - 0.35) / 0.3).clamp(0.0, 1.0);
+            for x in columns[0]..columns[1] {
+                let [a, b] = sources.map(|row| (row * width + x) * 4);
+                let at = (y * width + x) * 4;
                 for part in 0..3 {
-                    pixel[part] = (mean[part] * shade).min(255.0) as u8;
+                    let (a, b) = (f32::from(source[a + part]), f32::from(source[b + part]));
+                    let mixed = (a + (b - a) * share).round() as u8;
+                    rgba[at + part] = if normals && part == 1 { 255 - mixed } else { mixed };
                 }
             }
         }
     }
-}
-
-fn grain(x: usize, y: usize) -> f32 {
-    let mut state = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77);
-    state = (state ^ (state >> 15)).wrapping_mul(0x2c1b_3c6d);
-    (state >> 24) as f32 / 255.0
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Grey stones with bright sleepers from 0.3 to 0.7 of the width, every 32 rows.
-    fn painted(width: usize, height: usize) -> Vec<u8> {
+    fn grain(x: usize, y: usize) -> f32 {
+        let mut state = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77);
+        state = (state ^ (state >> 15)).wrapping_mul(0x2c1b_3c6d);
+        (state >> 24) as f32 / 255.0
+    }
+
+    const SIZE: (usize, usize) = (256, 256);
+
+    /// Stones of all shades with sleepers from 0.25 to 0.75 of the width, 8 of them, 14 of 32 rows wide.
+    fn painted(sleeper: u8, stones: u8) -> Vec<u8> {
         let pixel = |at: usize| {
-            let (x, y) = (at % width, at / width);
-            let sleeper = (3 * width / 10..7 * width / 10).contains(&x) && y % 32 < 12;
-            let shade = if sleeper { 220 } else { 90 + (grain(x, y) * 40.0) as u8 };
+            let (x, y) = (at % SIZE.0, at / SIZE.0);
+            let is_sleeper = (64..192).contains(&x) && (y + 5) % 32 < 14;
+            let shade = if is_sleeper {
+                sleeper
+            } else {
+                stones + (grain(x / 3, y / 3) * 60.0) as u8
+            };
             [shade, shade, shade, 255]
         };
-        (0..width * height).flat_map(pixel).collect()
+        (0..SIZE.0 * SIZE.1).flat_map(pixel).collect()
     }
 
     #[test]
-    fn the_sleepers_go_and_the_stones_stay() {
-        let (width, height) = (256, 128);
-        let mut picture = painted(width, height);
-        let stones = find(&picture, width, height);
-        let Stones::Strip(from, count) = stones else {
-            panic!("{stones:?}")
-        };
-        assert!(from + count <= 77 || from >= 179, "{from} {count}");
-        let before = picture.clone();
-        lay(&mut picture, width, stones, false);
-        assert!(picture.as_chunks::<4>().0.iter().all(|pixel| pixel[0] < 140));
-        // the strip itself stays where it was
-        let row = |picture: &[u8]| picture[from * 4..(from + count) * 4].to_vec();
-        assert_eq!(row(&picture), row(&before));
-        assert_eq!(find(&picture, width, height), Stones::Everywhere);
-    }
-
-    #[test]
-    fn light_sleepers_are_of_concrete() {
-        let mut picture = painted(256, 128);
-        assert_eq!(sleepers(&picture, 256, 128), Some(SleeperKind::Concrete));
-        for pixel in picture.as_chunks_mut::<4>().0 {
-            pixel[..3].iter_mut().for_each(|part| *part = 255 - *part);
+    fn sleepers_are_found_and_covered() {
+        for (sleeper, stones, kind) in [
+            (210, 70, SleeperKind::Concrete),
+            (40, 110, SleeperKind::Timber),
+        ] {
+            let mut picture = painted(sleeper, stones);
+            let found = find(&picture, SIZE.0, SIZE.1).expect("they are plain to see");
+            assert_eq!((found.count, found.kind()), (8, kind));
+            assert!(found.across[0] <= 0.25 && found.across[1] >= 0.75, "{found:?}");
+            let before = picture.clone();
+            found.cover(&mut picture, SIZE.0, SIZE.1, false);
+            let left = picture.as_chunks::<4>().0.iter().filter(|pixel| pixel[0] == sleeper);
+            assert_eq!(left.count(), 0);
+            // what lies beside them stays as it was
+            let edge = |picture: &[u8]| {
+                let rows = picture.chunks_exact(SIZE.0 * 4);
+                rows.flat_map(|row| row[..40 * 4].to_vec()).collect::<Vec<_>>()
+            };
+            assert_eq!(edge(&picture), edge(&before));
+            assert_eq!(find(&picture, SIZE.0, SIZE.1), None);
         }
-        assert_eq!(sleepers(&picture, 256, 128), Some(SleeperKind::Timber));
-        assert_eq!(sleepers(&[90; 256 * 128 * 4], 256, 128), None);
     }
 
     #[test]
-    fn a_cut_out_edge_is_no_stone() {
-        let (width, height) = (256, 128);
-        let mut picture = painted(width, height);
-        for (at, pixel) in picture.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let x = at % width;
-            pixel[3] = if x < 16 || x >= 176 { 0 } else { 255 };
-        }
-        let stones = find(&picture, width, height);
-        let Stones::Strip(from, count) = stones else {
-            panic!("{stones:?}")
-        };
-        assert!(from >= 16 && from + count <= 77, "{from} {count}");
-        lay(&mut picture, width, stones, false);
-        assert_eq!((picture[3], picture[100 * 4 + 3]), (0, 255));
+    fn stones_alone_have_no_sleepers() {
+        let picture: Vec<u8> = (0..SIZE.0 * SIZE.1)
+            .flat_map(|at| {
+                let shade = 60 + (grain(at % SIZE.0 / 2, at / SIZE.0 / 2) * 120.0) as u8;
+                [shade, shade, shade, 255]
+            })
+            .collect();
+        assert_eq!(find(&picture, SIZE.0, SIZE.1), None);
+        assert_eq!(find(&[90; 256 * 256 * 4], 256, 256), None);
+        assert_eq!(find(&[], 0, 0), None);
     }
 
     #[test]
-    fn directions_turn_round_on_the_way_back() {
-        let mut picture = [[200, 128, 0, 255]; 8].concat();
-        lay(&mut picture, 8, Stones::Strip(0, 2), true);
-        let across: Vec<u8> = picture.iter().step_by(4).copied().collect();
-        assert_eq!(across, [200, 200, 55, 55, 200, 200, 55, 55]);
-    }
-
-    #[test]
-    fn a_picture_of_sleepers_alone_gets_stones_of_its_colour() {
-        let mut picture = painted(256, 128);
-        // sleepers from edge to edge
-        for (at, pixel) in picture.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let shade = if (at / 256) % 32 < 12 { 220 } else { 90 };
-            *pixel = [shade, shade, shade, 255];
-        }
-        assert_eq!(find(&picture, 256, 128), Stones::Nowhere);
-        lay(&mut picture, 256, Stones::Nowhere, false);
-        assert_ne!(picture[0], picture[4]);
-        assert_eq!(find(&[], 0, 0), Stones::Nowhere);
+    fn directions_turn_round_and_holes_stay() {
+        let found = find(&painted(210, 70), SIZE.0, SIZE.1).expect("they are plain to see");
+        let mut normals = [[100, 200, 255, 0]; SIZE.0 * SIZE.1].concat();
+        found.cover(&mut normals, SIZE.0, SIZE.1, true);
+        let at = |x: usize, y: usize| normals[(y * SIZE.0 + x) * 4..][..4].to_vec();
+        assert_eq!(at(128, 3), [100, 55, 255, 0], "over a sleeper");
+        assert_eq!(at(128, 20), [100, 200, 255, 0], "between two");
+        // a picture of another size takes the same places
+        let mut small = vec![7; 64 * 32 * 4];
+        found.cover(&mut small, 64, 32, false);
+        assert_eq!(small.len(), 64 * 32 * 4);
     }
 }
