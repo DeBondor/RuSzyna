@@ -23,6 +23,8 @@ use serde_json::Value as Json;
 pub use door::Door;
 use words::Ask;
 
+use crate::world::Pace;
+
 /// The file with the word, in the folder of the settings.
 pub const WORD_FILE: &str = "programs-token.txt";
 /// So many lines may wait for a program. One which doesn't read them is shown out.
@@ -59,6 +61,8 @@ pub struct Board {
     guests: Mutex<BTreeMap<u64, SyncSender<String>>>,
     next: AtomicU64,
     pace: Mutex<PaceWish>,
+    /// The pace there is.
+    now: Mutex<Pace>,
     news: Mutex<Vec<DoorNews>>,
 }
 
@@ -141,6 +145,16 @@ impl Board {
     /// What programs want of the time since this was asked last.
     pub fn take_pace(&self) -> PaceWish {
         std::mem::take(&mut lock(&self.pace))
+    }
+
+    /// The game says how the time goes now.
+    pub fn note_pace(&self, pace: Pace) {
+        *lock(&self.now) = pace;
+    }
+
+    /// How the time goes.
+    pub fn pace(&self) -> Pace {
+        *lock(&self.now)
     }
 
     fn tell(&self, news: DoorNews) {

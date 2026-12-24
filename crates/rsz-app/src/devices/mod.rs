@@ -11,6 +11,7 @@ pub mod page;
 pub mod programs;
 pub mod screen;
 pub mod tooltip;
+pub mod window_view;
 
 use std::sync::Arc;
 

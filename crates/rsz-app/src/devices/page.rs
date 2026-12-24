@@ -363,6 +363,6 @@ mod tests {
                 assert!(!set(&mut config, &setting.id, &json!([1])), "{}", setting.id);
             }
         }
-        assert!(!set(&mut start.clone(), "devices.nothing", &true.into()));
+        assert!(!set(&mut start.clone(), "devices.no.such", &true.into()));
     }
 }

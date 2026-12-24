@@ -35,7 +35,7 @@ use crate::text::{plain, say, say_with};
 use crate::world::looks::{self, Stand};
 use crate::world::scene::{CabScene, DrivingScene, Looked, ModelChange, Scene, VehicleScene};
 use crate::world::weather::weather_scene;
-use crate::world::{Act, Made, Me, News, Start, Thing, World, WorldMaker};
+use crate::world::{Act, Made, Me, News, Pace, Start, Thing, World, WorldMaker};
 use kinds::Kinds;
 use outside::{Outside, Within};
 use shape::Shape;
@@ -486,6 +486,7 @@ impl RunningWorld {
             simulation: &mut self.simulation,
             content: &self.content,
             me: self.me,
+            pace: Pace::default(),
         };
         work(&mut self.outside, within);
     }

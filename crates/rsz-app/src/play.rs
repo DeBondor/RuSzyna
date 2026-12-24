@@ -16,6 +16,7 @@ use crate::camera::{Bookmark, CameraMan, Moves, Shot, View};
 use crate::content::footing::Floor;
 use crate::content::places::camera_view;
 use crate::devices::programs::Board;
+use crate::devices::window_view::through;
 use crate::loader::Loaded;
 use crate::sound::Sound;
 use crate::stage::lights::Around;
@@ -606,7 +607,11 @@ impl Play {
         self.lamps.extend_from_slice(self.stage.lamps());
         self.lamps.extend(torch(&scene, &self.controls));
         let zoom = self.camera.zoom();
-        let half = (field_of_view * 0.5).tan() / zoom;
+        let mut half = (field_of_view * 0.5).tan() / zoom;
+        self.shift = Vec2::ZERO;
+        if let Some(distance) = self.window {
+            (half, self.shift) = through(half, distance, self.head.offset);
+        }
         self.half = half;
         let weather = sky::weather(&scene.weather, self.stage.shelters());
         let picture = Picture {

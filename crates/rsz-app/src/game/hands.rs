@@ -127,6 +127,7 @@ impl Game {
             self.toasts.say(message);
         }
         if let Some(board) = self.devices.board() {
+            board.note_pace(play.scene().pace);
             let wish = board.take_pace();
             if let Some(halted) = wish.paused {
                 if halted != self.halted {

@@ -23,6 +23,7 @@ use crate::content::Content;
 use crate::devices::programs::words::{self, Ask, Fault, Topic, Wrong};
 use crate::devices::programs::{Board, Letter};
 use crate::shell::start::BUILD;
+use crate::world::Pace;
 
 /// The least time between two lines about the same, seconds.
 const FASTEST: f64 = 0.02;
@@ -67,6 +68,8 @@ pub struct Within<'w> {
     pub content: &'w Arc<Content>,
     /// The player whose rights the programs have.
     pub me: PlayerId,
+    /// How the time goes.
+    pub pace: Pace,
 }
 
 fn refused(why: Refusal) -> Wrong {
@@ -139,6 +142,7 @@ impl Outside {
     /// Answers what was asked, and tells what is due.
     pub fn serve(&mut self, mut within: Within<'_>) {
         let Some(board) = self.board.clone() else { return };
+        within.pace = board.pace();
         for (number, letter) in board.take_letters() {
             match letter {
                 Letter::Asks(id, ask) => {
@@ -568,7 +572,7 @@ fn whole(topic: Topic, within: &Within<'_>) -> Json {
     let simulation = &*within.simulation;
     match topic {
         Topic::Scenery => json!({"file": simulation.content().scenery, "game": BUILD}),
-        Topic::Clock => clock(simulation),
+        Topic::Clock => clock(simulation, within.pace),
         Topic::Drive => drive(simulation, within.me).unwrap_or_default(),
         Topic::Trains => {
             let drivers = simulation.drivers().iter();
@@ -617,7 +621,7 @@ pub fn desk_time(simulation: &Simulation) -> DeskTime {
     }
 }
 
-fn clock(simulation: &Simulation) -> Json {
+fn clock(simulation: &Simulation, pace: Pace) -> Json {
     let time = desk_time(simulation);
     let seconds = simulation.sky().world().clock().seconds();
     json!({
@@ -625,6 +629,8 @@ fn clock(simulation: &Simulation) -> Json {
         "time": format!("{:02}:{:02}:{:02}", time.hour, time.minute, time.second),
         "seconds": seconds,
         "since_start": simulation.time(),
+        "paused": pace.paused,
+        "speed": pace.speed,
     })
 }
 
