@@ -4,7 +4,7 @@
 //!
 //! `cargo test -p rsz-app --test effects -- --ignored --nocapture tour` looks round a scenery of the installation: `RSZ_SCENERY`, `RSZ_TIME` as
 //! `22:30`, `RSZ_DATE` as `2026-01-20`, `RSZ_WEATHER` as `blizzard`, `RSZ_QUALITY`, `RSZ_ADVANCE` in seconds,
-//! `RSZ_VEHICLE` to begin in, `RSZ_PARTS` as `engine,chimney,people,lamp,shelter,tunnel,cab`, and `RSZ_SMOKE` to have every engine work.
+//! `RSZ_VEHICLE` to begin in, `RSZ_PARTS` as `engine,chimney,people,lamp,shelter,lake,tunnel,cab`, and `RSZ_SMOKE` to have every engine work.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -310,7 +310,7 @@ fn an_engine_smokes_and_an_arc_lights_the_night() {
         },
         change: |scene| {
             // drawn off the wire under load ten times a second
-            let on = (scene.time * 10.0) as u64 % 2 == 0;
+            let on = ((scene.time * 10.0) as u64).is_multiple_of(2);
             for vehicle in &mut scene.vehicles {
                 if vehicle.name.starts_with("tek4-007") {
                     vehicle.works = Arc::new(Works {
@@ -510,6 +510,7 @@ fn at_speed(scene: &mut Scene) {
 }
 
 #[test]
+#[ignore = "takes half a minute"]
 fn insects_end_on_the_windscreen() {
     let _turn = turn();
     let begun = Begun {
@@ -560,6 +561,7 @@ fn dots(image: &Image) -> usize {
 }
 
 #[test]
+#[ignore = "takes half a minute"]
 fn a_fast_train_lifts_the_snow() {
     let _turn = turn();
     let begun = Begun {
@@ -789,6 +791,34 @@ fn tour() {
             );
             fixture.frames(120);
             fixture.picture(&format!("{stem} head"));
+        }
+    }
+    if goes_to("lake") {
+        let reach = DVec3::new(4000.0, 1000.0, 4000.0);
+        let mut nearest: Option<(f64, DVec3)> = None;
+        content
+            .ground
+            .near(begun_at - reach, begun_at + reach, |surface, corners| {
+                let surface = content.ground.surfaces.get(surface as usize);
+                let name = surface
+                    .and_then(|surface| surface.material.as_deref())
+                    .unwrap_or_default();
+                if rsz_wildlife::insects::names::of_material(name)
+                    != Some(rsz_wildlife::insects::names::Growth::Water)
+                {
+                    return;
+                }
+                let middle = corners.iter().sum::<DVec3>() / 3.0;
+                let away = middle.distance(begun_at);
+                if nearest.is_none_or(|(known, _)| away < known) {
+                    nearest = Some((away, middle));
+                }
+            });
+        println!("water: {nearest:.0?}");
+        if let Some((_, at)) = nearest {
+            fixture.look(at + DVec3::new(-14.0, 5.0, -18.0), at);
+            fixture.frames(60);
+            fixture.picture(&format!("{stem} lake"));
         }
     }
     // a tunnel, half way in

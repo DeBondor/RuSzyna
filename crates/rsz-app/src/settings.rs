@@ -23,16 +23,21 @@ fn level(quality: Quality) -> rsz_render::Quality {
     }
 }
 
-/// The settings of a level as the game uses them: those of the renderer, but at High the rays of the reflections are shorter. In rain, when
-/// everything is wet, they were 1.6 of 8.5 ms of the card at 2560x1440, and nobody sees the difference in the ballast.
+/// The settings of a level as the game uses them: those of the renderer, but with shorter rays of the reflections. In rain everything is wet, and
+/// at High they were 1.6 of 8.5 ms of the card at 2560x1440; nobody sees the difference in the ballast.
 fn of_level(quality: rsz_render::Quality) -> rsz_render::Settings {
     let mut made = rsz_render::Settings::of(quality);
-    if quality == rsz_render::Quality::High {
-        let picture = &mut made.picture;
-        picture.reflection_steps = picture.reflection_steps.min(48);
-        picture.reflection_roughness = picture.reflection_roughness.min(0.35);
-        picture.reflection_range = picture.reflection_range.min(300.0);
+    let (steps, roughness, range) = match quality {
+        rsz_render::Quality::Ultra => (96, 0.45, 1000.0),
+        _ => (48, 0.35, 300.0),
+    };
+    let picture = &mut made.picture;
+    if picture.reflection_steps == 0 {
+        return made;
     }
+    picture.reflection_steps = picture.reflection_steps.min(steps);
+    picture.reflection_roughness = picture.reflection_roughness.min(roughness);
+    picture.reflection_range = picture.reflection_range.min(range);
     made
 }
 
