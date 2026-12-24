@@ -19,7 +19,7 @@ use rsz_walk::vehicle::OpeningKind;
 
 use super::works::works;
 use crate::content::vehicle::VehicleKind;
-use crate::world::looks::headlights;
+use crate::world::looks::{headlight_strength, headlights};
 use crate::world::scene::{Below, PartState, SceneLamp, VehicleModel};
 use crate::world::works::Works;
 
@@ -177,8 +177,15 @@ fn movement(movement: &Movement) -> (Motion, Below) {
 /// The beams of the headlights. The red lamps are only seen.
 fn lamps(look: &Look<'_>) -> Vec<SceneLamp> {
     let lit = look.seen.lamps();
-    let bright = look.seen.headlights() as f32;
+    let switches = &look.seen.vehicle().state.lamp_switches;
+    let fleet = look.simulation.vehicles().fleet();
+    let is_powered = fleet
+        .vehicle(look.seen.id())
+        .is_some_and(|body| rsz_vehicle::lights::are_powered(&body.state));
     let mut all = Vec::new();
+    if !is_powered {
+        return all;
+    }
     for end in End::BOTH {
         let lit = lit[end];
         let white = [
@@ -187,16 +194,26 @@ fn lamps(look: &Look<'_>) -> Vec<SceneLamp> {
             LampSet::HEADLIGHT_UPPER,
         ];
         let high = [
-            LampSet::HIGH_BEAM_LEFT,
-            LampSet::HIGH_BEAM_RIGHT,
-            LampSet::HIGH_BEAM_LEFT,
+            Some(LampSet::HIGH_BEAM_LEFT),
+            Some(LampSet::HIGH_BEAM_RIGHT),
+            None,
         ];
-        let of_kind = headlights(look.kind, end, bright.max(0.2));
-        for ((lamp, low), high) in of_kind.into_iter().zip(white).zip(high) {
-            if lit.has(low) || lit.has(high) {
-                all.push(lamp);
-            }
+        if switches.off[end] {
+            continue;
         }
+        let shines =
+            |(low, high): (LampSet, Option<LampSet>)| lit.has(low) || high.is_some_and(|high| lit.has(high));
+        // the high beams count by themselves, as in the original
+        let count = white
+            .iter()
+            .chain(high.iter().flatten())
+            .filter(|lamp| lit.has(**lamp))
+            .count();
+        let strength = headlight_strength(count, look.seen.headlights() as f32, switches.dimmed);
+        let of_kind = headlights(look.kind, end, strength)
+            .into_iter()
+            .zip(white.into_iter().zip(high));
+        all.extend(of_kind.filter(|(_, lamps)| shines(*lamps)).map(|(lamp, _)| lamp));
     }
     all
 }

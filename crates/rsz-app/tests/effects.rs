@@ -535,6 +535,7 @@ fn tour() {
     }
     // chimneys, by the names of their models
     let content = Arc::clone(fixture.play().stage.content());
+    let begun_at = fixture.play().shot().position;
     let wanted = [
         (
             "chimney",
@@ -549,16 +550,22 @@ fn tour() {
         if !goes_to(what) {
             continue;
         }
-        let mut found = content.places.models.iter().filter(|model| {
-            let path = model.path.as_deref().unwrap_or_default();
-            words.iter().any(|word| path.contains(word))
-        });
-        let places = content.places.models.iter().filter(|model| {
-            let path = model.path.as_deref().unwrap_or_default();
-            words.iter().any(|word| path.contains(word))
-        });
-        println!("{what}: {}", places.count());
-        let Some(model) = found.next() else { continue };
+        let found: Vec<_> = content
+            .places
+            .models
+            .iter()
+            .filter(|model| {
+                let path = model.path.as_deref().unwrap_or_default();
+                words.iter().any(|word| path.contains(word))
+            })
+            .collect();
+        println!("{what}: {}", found.len());
+        // the nearest one: what is far away has to be loaded first
+        let away = |model: &rsz_app::content::places::ModelPlace| {
+            model.transform.w_axis.truncate().distance_squared(begun_at)
+        };
+        let nearest = found.into_iter().min_by(|a, b| away(a).total_cmp(&away(b)));
+        let Some(model) = nearest else { continue };
         let at = model.transform.w_axis.truncate() + DVec3::Y * size * 0.15;
         println!("  {:?} at {at:.0}", model.path);
         fixture.look(from_aside(at, size), at);
@@ -611,7 +618,11 @@ fn tour() {
         .network
         .tracks()
         .iter()
-        .find(|track| track.surroundings == rsz_scenery::Surroundings::Tunnel && track.length > 60.0);
+        .filter(|track| track.surroundings == rsz_scenery::Surroundings::Tunnel && track.length > 60.0)
+        .min_by(|a, b| {
+            let away = |track: &rsz_track::Track| track.middle.distance(begun_at);
+            away(a).total_cmp(&away(b))
+        });
     if let Some(track) = tunnel.filter(|_| goes_to("tunnel")) {
         let path = &track.paths[0];
         let at = path.point_at(track.length * 0.5) + DVec3::Y * 2.5;
