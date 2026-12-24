@@ -6,6 +6,7 @@ mod acts;
 #[cfg(feature = "net")]
 mod along;
 pub mod desks;
+pub(crate) mod ladders;
 pub(crate) mod placing;
 pub(crate) mod railway;
 pub(crate) mod roads;
@@ -186,6 +187,12 @@ impl Simulation {
             &content.trains,
             &faults,
         );
+        ladders::put(
+            &mut self.ladders,
+            &self.rail.vehicles,
+            &content.files,
+            self.rail.vehicles.ids(),
+        );
         roads::begin(&content, &mut self.rail, &mut self.events);
         // the events of the tracks under vehicles which stand there at the start
         let standing: Vec<_> = self.rail.vehicles.on_tracks().collect();
@@ -225,8 +232,9 @@ impl Simulation {
         // trains given while the simulation runs
         for text in std::mem::take(&mut self.spawns) {
             let content = Arc::clone(&self.content);
-            if let Err(why) = placing::put_text(&content, &mut self.rail, &mut self.events, &text) {
-                tracing::warn!("no train was put on the tracks: {why:?}");
+            match placing::put_text(&content, &mut self.rail, &mut self.events, &text) {
+                Ok(placed) => ladders::put(&mut self.ladders, &self.rail.vehicles, &content.files, placed),
+                Err(why) => tracing::warn!("no train was put on the tracks: {why:?}"),
             }
         }
 

@@ -86,6 +86,27 @@ Rules of the line, for whoever changes it or puts another world there (`shell::s
    click finds the control, `rsz-input` makes the commands of it, by a press, a hold or a drag, and they come as `Act::Input`.
 6. `WorldSound::update` gets the `Audio` of the game for every picture.
 
+## Displays
+
+[`displays`](src/displays/mod.rs) has the pictures scripts draw: the screens of cabs, the signs with the destination, the boards of stations.
+
+- `watch` stands beside the simulation and puts what the scripts are told into `Scene::displays`: ten times a second for the cab the
+  player sits in or stands near (9 m), twice for signs, timetables and the skins events gave to models. A cab nobody sits in is set up
+  in a copy of the vehicles, for sitting down works switches.
+- `Displays` tells the scripts (`artists`: Python in `rsz-pyhost`, Lua and WebAssembly in `rsz-script`), has their pictures made ready for the
+  card on other threads, and lays them on. The faces of the screens are a model of their own a hair before the old ones (`faces`), so the
+  models stay shared. Without voltage a display is black, and a sheet or a strip of paper isn't there.
+- A texture named `make:` is asked for by the renderer when it is seen, and only then its script runs (`made`). At most 256 are kept.
+- A click of the left button on a screen of the player's own cab goes to its script as a place in the texture, up being more. What a
+  screen may do is one list, `commands::is_permitted`: the devices of its cab, but no radio-stop, no call which sets off events, no
+  other cab, no coupling by hand, and nothing of the session. It is given as the player's own command and let go after 0.25 s.
+- `rsz-pyhost(.exe)` is looked for beside the game and in the folders above; `cargo build -p rsz-pyhost` makes it. Without it, or without
+  Python in the installation, the log says so once and those screens stay dark. What the scripts write is in `screens` of the folder of
+  the settings.
+
+`cargo test -p rsz-app --test displays -- --ignored --nocapture` goes through cabs of an installation; `RSZ_CABS=elf_v1,vectron_v1` picks some,
+`RSZ_SECONDS=80` gives the scripts time to start their computers, `RSZ_APP_PICTURES` keeps the pictures.
+
 ## Measured
 
 `--headless-frames 60` where the player begins, 1280x720, quality High, an i7-13700F and a Radeon RX 9070 XT beside other work, the files
@@ -109,8 +130,8 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
 ## Missing
 
 - **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): the trains, the cabs and the events of
-  the scenery make no sounds yet, and nobody speaks. The blades of switches are drawn as they lay at the start. The screens in cabs are
-  dark, their compartments and cabs aren't lit inside. The animals are left out, since they aren't drawn. Models which are animated
+  the scenery make no sounds yet, and nobody speaks. The blades of switches are drawn as they lay at the start. Compartments and cabs
+  aren't lit inside. The animals are left out, since they aren't drawn. Models which are animated
   by a file of their own (`.vmd`) stand still.
 - Saving a drive, the difficulty (it is the usual one), the driving log at the end, coupling by keys other than those of the original.
 - Timetable window with the card of the SKSRJ, task and texts of a scenario, map, list of stations: they show what only the simulation
@@ -123,4 +144,6 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
 - Head tracking as through a window moves the eyes but doesn't skew the picture: `rsz_render::Camera` has no way to.
 - Real desks on a serial port aren't opened, `run::DriverGuard` isn't used, `Ctrl+Shift` may change the language of the keyboard.
+- A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
+  player's own shows no universal buttons, and of a session only what the own machine knows.
 - Later: panels for authors, extra monitors, status in Discord, the diagnostic channel, macOS.

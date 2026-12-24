@@ -188,6 +188,7 @@ pub struct RunningWorld {
     news: Vec<News>,
     /// What is kept of the drive in the player's folders.
     drive: Option<Drive>,
+    displays: crate::displays::watch::Watcher,
 }
 
 fn address(kind: &Arc<VehicleKind>) -> usize {
@@ -217,6 +218,7 @@ impl RunningWorld {
             cuts: 0,
             news: Vec::new(),
             drive: None,
+            displays: Default::default(),
         }
     }
 
@@ -714,6 +716,7 @@ impl World for RunningWorld {
         scene.drives = self.simulation.desks().of_player(self.me).is_some();
         scene.cab = self.cab.clone();
         scene.driving = self.driving.clone();
+        self.displays.follow(&self.simulation, self.me, self.place, scene);
     }
 
     fn take_news(&mut self) -> Vec<News> {

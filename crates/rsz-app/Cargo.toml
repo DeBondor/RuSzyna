@@ -35,6 +35,10 @@ rsz-sim.workspace = true
 rsz-record.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-addon.workspace = true
+# the pictures scripts draw
+rsz-ai.workspace = true
+rsz-pyhost.workspace = true
+rsz-script = { path = "../rsz-script" }
 ab_glyph = "0.2.33"
 bytemuck.workspace = true
 clap.workspace = true

@@ -93,4 +93,4 @@ The real installation, release build, 6 processes at once on a computer with oth
 - Random numbers of the system: `os.urandom` and `secrets` fail in the sandbox. `random` works.
 - Fonts of Windows which the game doesn't have: the process can't read them. None of the screens above fails for that.
 - The name `file_on_disk` of the original's base class, which no script uses: files are found in any case anyway.
-- Which commands a screen may give isn't decided here.
+- Which commands a screen may give isn't decided here but in `displays::commands` of `rsz-app`.

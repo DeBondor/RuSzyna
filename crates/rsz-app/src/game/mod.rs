@@ -481,8 +481,11 @@ impl Game {
         let cab = cab.unwrap_or_default();
         if let Some(request) = self.input.take_pick_request() {
             // a click on a lever or a button: from now on the mouse holds it
-            let control = match &self.state {
-                State::Playing(play) => play.control(),
+            let control = match &mut self.state {
+                State::Playing(play) => {
+                    let touches = request.button == rsz_input::MouseButton::Left && play.touch();
+                    if touches { None } else { play.control() }
+                }
                 _ => None,
             };
             self.input.picked(request, control.as_deref(), &cab.controls);
@@ -583,7 +586,9 @@ impl Game {
                 }
                 self.live = LiveWeather::new(loaded.content.weather.place);
                 let reach = crate::settings::reach(&self.settings);
-                let play = Play::new(loaded, &mut self.renderer, reach, self.setup.cache.clone());
+                let mut play = Play::new(loaded, &mut self.renderer, reach, self.setup.cache.clone());
+                let own = self.setup.settings_dir.as_ref();
+                play.keep_in(own.and_then(|own| own.subfolder("screens").ok()).as_ref());
                 State::Surroundings(loader, Box::new(play))
             }
             Some(Err(LoadFailure::Stopped)) => State::Over,

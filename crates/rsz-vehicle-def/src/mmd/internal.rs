@@ -3,12 +3,12 @@
 //! The section `internaldata:` outside of the definitions of the cabs: how the vehicle shakes, what its walls muffle, its
 //! light, the sign with the destination and the places of the driver.
 
-use rsz_text::Reader;
+use rsz_text::{Reader, Severity};
 
 use super::walk::{number, value};
 use crate::cab::ByCab;
 use crate::macros::data;
-use crate::screens::{DestinationSign, Language};
+use crate::screens::{DestinationSign, Language, script_path};
 use crate::sound::amplitude_of;
 
 /// How close the seats of two cabs have to be to be one seat [m].
@@ -38,6 +38,8 @@ data! {
         pub destination_sign: DestinationSign,
         /// Where the figure of the driver stands and sits in the cabs of the ends.
         pub drivers: ByCab<DriverPlace>,
+        /// The file of the ladder program of its controller, from the folder of the game. A key of ours: no format of the original names one.
+        pub ladder: Option<String>,
     }
 
     /// The place of a driver.
@@ -127,6 +129,7 @@ pub(super) const KEYS: &[&str] = &[
     "driver1sitpos:",
     "driver2pos:",
     "driver2sitpos:",
+    "ladderprogram:",
 ];
 
 impl DriverPlace {
@@ -198,6 +201,18 @@ impl Internal {
             "driver1sitpos:" => self.drivers.front.sitting = Some(point(reader)),
             "driver2pos:" => self.drivers.rear.standing = Some(point(reader)),
             "driver2sitpos:" => self.drivers.rear.sitting = Some(point(reader)),
+            "ladderprogram:" => {
+                let program = value(reader, "the file of the ladder program");
+                self.ladder = script_path(folder, &program);
+                if self.ladder.is_none() {
+                    reader.report(
+                        Severity::Error,
+                        format!(
+                            "the ladder program `{program}` is outside of the folder of the game; left out"
+                        ),
+                    );
+                }
+            }
             _ => return false,
         }
         true
