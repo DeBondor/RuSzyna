@@ -9,12 +9,13 @@ use rsz_app::content::files::{OWN_SCENERY, mount, own_world};
 use rsz_app::content::{Content, Watch, Wish};
 use rsz_app::game::{Begin, Event, Game, Progress, Setup};
 use rsz_app::screens::Menu;
+use rsz_app::world::running::RunningMaker;
 use rsz_app::world::scene::Scene;
 use rsz_app::world::still::StillMaker;
 use rsz_app::world::{Act, Made, Me, Thing, World, WorldMaker};
 use rsz_core::Frame;
 use rsz_core::glam::Vec2;
-use rsz_input::{Action, InputConfig, InputEvent, Key, Phase};
+use rsz_input::{Action, Command, Context, InputConfig, InputEvent, Key, Phase};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{Quality, Settings};
@@ -69,9 +70,9 @@ fn begin_in(wish: Wish, maker: impl WorldMaker + 'static) -> Option<Fixture> {
         safe_mode: SafeMode::Off,
         cache: Some(folders.cache.clone()),
         pictures: Some(folders.data.clone()),
-        profile: None,
-        recordings: None,
-        reports: None,
+        profile: folders.profile().ok(),
+        recordings: folders.recordings().ok(),
+        reports: folders.data.subfolder("reports").ok(),
         system_language: Some("en_GB".into()),
         sound: false,
         threaded: false,
@@ -389,6 +390,11 @@ fn walking_moves_the_player_and_every_screen_can_be_drawn() {
         (Menu::Credits, "credits"),
         (Menu::Weather, "weather"),
         (Menu::Quit, "quit"),
+        (Menu::Map, "map without a simulation"),
+        (Menu::Trains, "trains"),
+        (Menu::Hands, "hands"),
+        (Menu::Realism, "difficulty"),
+        (Menu::Drive, "drive"),
     ] {
         let before = fixture.picture("before", true);
         fixture.game.open(menu);
@@ -460,4 +466,107 @@ fn a_scenery_which_is_not_there_is_told_on_the_screen() {
     fixture.press(Key::Escape);
     assert!(fixture.game.take_wants().quit);
     drop(Watch::default());
+}
+
+#[test]
+fn the_windows_of_a_drive_by_their_keys_and_the_drive_in_the_log() {
+    let _turn = turn();
+    let wish = Wish {
+        scenery: "testowo_jazda.scn".into(),
+        time: Some((10, 3)),
+        ..Wish::default()
+    };
+    let maker = RunningMaker {
+        vehicle: Some("TEK4-007".into()),
+        ..RunningMaker::default()
+    };
+    let Some(fixture) = begin_in(wish, maker) else {
+        return;
+    };
+    let mut fixture = fixture.load();
+    let scene = |fixture: &mut Fixture| Arc::clone(fixture.game.play().expect("a game").scene());
+    fixture.frames(30);
+    let first = scene(&mut fixture);
+    assert!(first.drives && first.facts.aid.is_some() && first.facts.service.is_some());
+    assert!(first.facts.map.is_none() && first.facts.trains.is_none());
+
+    // the driving aid goes from full to nothing, and nobody works it out any more
+    fixture.press(Key::F1);
+    fixture.frames(5);
+    assert!(scene(&mut fixture).facts.aid.is_none());
+    fixture.press(Key::F1);
+    fixture.press(Key::F2);
+    fixture.frames(5);
+    assert!(scene(&mut fixture).facts.aid.is_some());
+
+    // the map opens beside the drive: the time goes on and the keys of the train work
+    fixture.press(Key::Tab);
+    for _ in 0..600 {
+        fixture.frames(1);
+        if scene(&mut fixture).facts.map.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let open = scene(&mut fixture);
+    assert!(open.facts.map.is_some() && !open.pace.paused);
+    assert!(!fixture.game.take_wants().grab, "the mouse is for the map");
+    fixture.picture("map", true);
+    let keys = InputConfig::default();
+    let chord = keys
+        .keys(Context::Driving)
+        .chords(Action::from(Command::ReverserDecrease))[0];
+    let before = open.driving.as_ref().expect("the panel").direction;
+    fixture.press(chord.key);
+    fixture.frames(10);
+    let after = scene(&mut fixture).driving.as_ref().expect("the panel").direction;
+    assert_eq!(after, before - 1, "by {chord}");
+    // dragging the map doesn't touch the train, and Escape closes the window alone
+    let middle = Vec2::new(320.0, 200.0);
+    fixture.game.event(Event::Pointer(middle));
+    fixture.game.event(Event::Key(Key::MouseLeft, true));
+    fixture.frames(1);
+    fixture.game.event(Event::Pointer(middle + 40.0));
+    fixture.frames(2);
+    fixture.game.event(Event::Key(Key::MouseLeft, false));
+    fixture.frames(1);
+    fixture.press(Key::Escape);
+    fixture.frames(3);
+    let closed = scene(&mut fixture);
+    assert!(closed.facts.map.is_none() && !closed.pace.paused);
+
+    // another window takes the place of the first
+    fixture.press(Key::Tab);
+    fixture.press(Key::F10);
+    fixture.frames(3);
+    let trains = scene(&mut fixture);
+    assert!(trains.facts.trains.is_some() && trains.facts.map.is_none());
+    fixture.press(Key::F10);
+
+    // the computer drives on, and the drive is in the log of the player at the end
+    for phase in [Phase::Press, Phase::Release] {
+        let event = InputEvent::new(Command::AiDriverEnable, phase);
+        fixture.game.play().expect("a game").act(Act::Input(event));
+    }
+    for _ in 0..1300 {
+        fixture.game.play().expect("a game").pass(0.2);
+    }
+    fixture.game.event(Event::Close);
+    fixture.frames(5);
+    let paused = scene(&mut fixture);
+    assert!(paused.pace.paused);
+    let log = paused.facts.log.clone().expect("the drive");
+    assert!(log.computer_kilometres > 0.1, "{log:?}");
+    fixture.picture("end of the drive", true);
+    fixture.game.event(Event::Close);
+    fixture.frames(1);
+    assert_eq!(fixture.game.progress(), None);
+    let folders = Folders::at(fixture._home.path()).expect("the folders of the player");
+    let drives = rsz_launcher_core::profile::Drives::open(folders.profile().expect("the profile"));
+    let stored = drives.list().expect("the log");
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].scenery, "testowo_jazda.scn");
+    let vehicle = stored[0].vehicle.as_ref().expect("the locomotive");
+    assert_eq!(vehicle.model.to_lowercase(), "tek4");
+    assert!(drives.log(&stored[0].id).expect("it can be read").is_some());
 }
