@@ -36,6 +36,10 @@ pub struct SupplyState {
     pub feeds: BTreeMap<String, (Breaking, bool)>,
     /// The breakers of the outlets by name, and whether the line behind was found shorted.
     pub breakers: BTreeMap<String, (Breaking, bool)>,
+    /// The voltages of the last step at the nodes of the circuit, none after a disconnector was switched since.
+    voltages: Vec<f64>,
+    /// What the vehicles have drawn since then, by the branches: the current, and that times its place.
+    draws: Vec<(u32, f64, f64)>,
 }
 
 /// What a vehicle draws from a branch.
@@ -312,6 +316,14 @@ impl Supply {
                 .filter(|breaker| !quiet(&breaker.state) || breaker.shorted)
                 .map(|breaker| (breaker.name.clone(), (breaker.state, breaker.shorted)))
                 .collect(),
+            voltages: match self.stale {
+                true => Vec::new(),
+                false => circuit.voltages().to_vec(),
+            },
+            draws: (self.draws.iter().enumerate())
+                .filter(|(_, draw)| !self.stale && draw.current != 0.0)
+                .map(|(branch, draw)| (branch as u32, draw.current, draw.at_end))
+                .collect(),
         }
     }
 
@@ -334,6 +346,16 @@ impl Supply {
         for breaker in self.wiring.circuit.breakers_mut() {
             let kept = state.breakers.get(&breaker.name).copied();
             (breaker.state, breaker.shorted) = kept.unwrap_or_default();
+        }
+        self.wiring.circuit.set_voltages(&state.voltages);
+        for (branch, current, at_end) in &state.draws {
+            let sound = current.is_finite() && at_end.is_finite();
+            if let Some(draw) = self.draws.get_mut(*branch as usize).filter(|_| sound) {
+                *draw = Draw {
+                    current: *current,
+                    at_end: *at_end,
+                };
+            }
         }
     }
 }
