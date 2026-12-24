@@ -5,6 +5,7 @@
 //! what comes from the others: over the radio as through a radio, and from where they stand otherwise.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -312,41 +313,38 @@ impl Voices {
                 }
                 continue;
             }
-            if !self.speaking.contains_key(&player) {
-                let Ok(decoder) = SpeechDecoder::new() else {
-                    continue;
-                };
-                let setup = if over_radio {
-                    SourceSetup {
-                        range: -1.0,
-                        bus: Some(Bus::Radio),
-                        speaker: Some(Speaker::RadioPhone),
-                        ..SourceSetup::default()
-                    }
-                } else {
-                    SourceSetup {
-                        bus: Some(Bus::Voice),
-                        ..SourceSetup::at(place_of(scene, player).unwrap_or(DVec3::ZERO), NEAR)
-                    }
-                };
-                let live = LiveSetup {
-                    rate: SpeechDecoder::RATE,
-                    ..LiveSetup::default()
-                };
-                let (source, feed) = audio.add_live(live, setup);
-                self.speaking.insert(
-                    player,
-                    Speaking {
+            let own = match self.speaking.entry(player) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(place) => {
+                    let Ok(decoder) = SpeechDecoder::new() else {
+                        continue;
+                    };
+                    let setup = if over_radio {
+                        SourceSetup {
+                            range: -1.0,
+                            bus: Some(Bus::Radio),
+                            speaker: Some(Speaker::RadioPhone),
+                            ..SourceSetup::default()
+                        }
+                    } else {
+                        SourceSetup {
+                            bus: Some(Bus::Voice),
+                            ..SourceSetup::at(place_of(scene, player).unwrap_or(DVec3::ZERO), NEAR)
+                        }
+                    };
+                    let live = LiveSetup {
+                        rate: SpeechDecoder::RATE,
+                        ..LiveSetup::default()
+                    };
+                    let (source, feed) = audio.add_live(live, setup);
+                    place.insert(Speaking {
                         decoder,
                         feed,
                         source,
                         way,
                         ends: None,
-                    },
-                );
-            }
-            let Some(own) = self.speaking.get_mut(&player) else {
-                continue;
+                    })
+                }
             };
             own.ends = None;
             if over_radio {
