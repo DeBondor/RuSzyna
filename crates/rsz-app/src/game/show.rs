@@ -322,6 +322,7 @@ fn hints(view: View, drives: bool, key: &dyn Fn(Action) -> Option<String>) -> Ve
     match view {
         View::Eyes | View::Behind => add(key(Command::FlashlightToggle.into()), "hint.torch"),
         View::Free => add(key(PlayerAction::Run.into()), "hint.fast"),
+        View::Front | View::Rear | View::Bogie => {}
         _ => add(Some("[ ]".into()), "hint.vehicle"),
     }
     add(Some("F12".into()), "hint.picture");

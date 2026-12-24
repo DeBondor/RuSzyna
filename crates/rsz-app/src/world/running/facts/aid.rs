@@ -107,7 +107,7 @@ pub fn aid(simulation: &Simulation, vehicle: VehicleId) -> Option<AidFacts> {
     let exchange = simulation.vehicles().train_exchange_time(vehicle);
     Some(AidFacts {
         grade: super::front_of(simulation, vehicle)
-            .and_then(|front| grade(front, state.controllers.direction)),
+            .and_then(|front| grade(front, state.controllers.direction_absolute)),
         signal: driver.and_then(|driver| signal(simulation, &driver.table.points)),
         obstacle: obstacle.map(|obstacle| (obstacle.distance.abs() * 10.0).round() / 10.0),
         exchange: (exchange > 0.0).then(|| f64::from(exchange).ceil()),

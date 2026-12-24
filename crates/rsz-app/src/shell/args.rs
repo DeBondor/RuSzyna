@@ -61,6 +61,10 @@ pub struct Args {
     /// Lets the computer drive the train of the player in --headless-frames
     #[arg(long)]
     pub autopilot: bool,
+    /// Does this in --headless-frames when all else is set, one after another: key:F2 presses a key, click:640,360 the mouse at a
+    /// pixel, wheel:3 turns it there, look:200,50 moves it, type:testowo writes, wait:2 lets seconds pass
+    #[arg(long, value_name = "WHAT", allow_hyphen_values = true)]
+    pub input: Vec<InputArg>,
     /// Puts the player there on foot in --headless-frames, as --camera has it: at x,y,z in metres, looking along yaw
     #[arg(long, value_name = "PLACE", allow_hyphen_values = true)]
     pub stand: Option<CameraArg>,
@@ -93,6 +97,52 @@ impl FromStr for CameraArg {
             })),
             _ => Err(format!("expected x,y,z,yaw,pitch, found `{text}`")),
         }
+    }
+}
+
+/// Something the player does in a picture without a window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InputArg {
+    /// A key is pressed and let go.
+    Key(rsz_input::Key),
+    /// The left button of the mouse at a pixel.
+    Click(f32, f32),
+    /// Notches of the wheel.
+    Wheel(f32),
+    /// The mouse is moved by so many counts.
+    Look(f64, f64),
+    /// Letters.
+    Type(String),
+    /// Seconds.
+    Wait(f64),
+}
+
+impl FromStr for InputArg {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let wrong = || format!("expected something as key:F2 or click:640,360, found `{text}`");
+        let (what, value) = text.split_once(':').ok_or_else(wrong)?;
+        let number = |text: &str| {
+            text.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|number| number.is_finite())
+        };
+        let pair = || {
+            let (one, other) = value.split_once(',')?;
+            Some((number(one)?, number(other)?))
+        };
+        let read = match what {
+            "key" => rsz_input::Key::from_name(&value.to_ascii_lowercase()).map(Self::Key),
+            "click" => pair().map(|(x, y)| Self::Click(x as f32, y as f32)),
+            "wheel" => number(value).map(|notches| Self::Wheel(notches as f32)),
+            "look" => pair().map(|(x, y)| Self::Look(x, y)),
+            "type" => Some(Self::Type(value.to_owned())),
+            "wait" => number(value).map(|seconds| Self::Wait(seconds.clamp(0.0, 3600.0))),
+            _ => None,
+        };
+        read.ok_or_else(wrong)
     }
 }
 
@@ -144,6 +194,9 @@ impl FromStr for Size {
 pub enum ViewArg {
     Eyes,
     Behind,
+    Front,
+    Rear,
+    Bogie,
     Orbit,
     Above,
     Coupling,
@@ -155,6 +208,9 @@ impl From<ViewArg> for View {
         match view {
             ViewArg::Eyes => View::Eyes,
             ViewArg::Behind => View::Behind,
+            ViewArg::Front => View::Front,
+            ViewArg::Rear => View::Rear,
+            ViewArg::Bogie => View::Bogie,
             ViewArg::Orbit => View::Orbit,
             ViewArg::Above => View::Above,
             ViewArg::Coupling => View::Coupling,
@@ -271,6 +327,12 @@ mod tests {
             ("interface.scale", &1.5.into())
         );
         assert_eq!(args.set[1].value, "full");
+        assert_eq!("key:F2".parse(), Ok(InputArg::Key(rsz_input::Key::F2)));
+        assert_eq!("click:10,20.5".parse(), Ok(InputArg::Click(10.0, 20.5)));
+        assert_eq!("type:a:b".parse(), Ok(InputArg::Type("a:b".into())));
+        for wrong in ["key:nothing", "click:1", "wheel:nan", "F2"] {
+            assert!(wrong.parse::<InputArg>().is_err(), "{wrong}");
+        }
         for wrong in ["1,2,3", "1,2,3,4,x", "1,2,3,4,5,6", "nan,0,0,0,0", ""] {
             assert!(wrong.parse::<CameraArg>().is_err(), "{wrong}");
         }

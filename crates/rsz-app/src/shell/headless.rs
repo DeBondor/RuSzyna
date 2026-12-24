@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use rsz_core::glam::DVec3;
+use rsz_core::glam::{DVec3, Vec2};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::text::Message;
 use rsz_render::capture::Offscreen;
@@ -14,7 +14,7 @@ use rsz_render::{Gpu, GpuOptions};
 use crate::camera::Bookmark;
 use crate::game::{Event, Game, Progress};
 use crate::screens::Menu;
-use crate::shell::args::{Args, CameraArg, ScreenArg};
+use crate::shell::args::{Args, CameraArg, InputArg, ScreenArg};
 use crate::shell::start;
 use crate::text::{plain, say};
 
@@ -121,6 +121,9 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         game.open(menu);
         wait_for_map(&mut game, &target, menu);
     }
+    for input in &args.input {
+        give(&mut game, &target, input);
+    }
     game.renderer().measure(true);
     let count = args.camera.len().max(1);
     for number in 0..count {
@@ -167,6 +170,38 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         tell(&mut game, &mut times);
     }
     Ok(())
+}
+
+/// Does what a player would.
+fn give(game: &mut Game, target: &Offscreen, input: &InputArg) {
+    let frame = |game: &mut Game| game.frame(&target.target(), FRAME, &[]);
+    match input {
+        InputArg::Key(key) => {
+            for pressed in [true, false] {
+                game.event(Event::Key(*key, pressed));
+                frame(game);
+            }
+        }
+        InputArg::Click(x, y) => {
+            game.event(Event::Pointer(Vec2::new(*x, *y)));
+            for pressed in [true, false] {
+                game.event(Event::Key(rsz_input::Key::MouseLeft, pressed));
+                frame(game);
+            }
+        }
+        InputArg::Wheel(notches) => game.event(Event::Wheel(*notches)),
+        InputArg::Look(x, y) => game.event(Event::Mouse(*x, *y)),
+        InputArg::Type(text) => game.event(Event::Text(text.clone())),
+        InputArg::Wait(seconds) => {
+            for _ in 0..(seconds / FRAME) as u32 {
+                frame(game);
+            }
+        }
+    }
+    // what a window opened is worked out and drawn
+    for _ in 0..15 {
+        frame(game);
+    }
 }
 
 /// The map is made on a thread of its own.

@@ -586,7 +586,13 @@ impl Play {
         self.look_in = LOOK_EVERY;
         let far = matches!(
             self.shot.view,
-            View::Above | View::Trackside | View::Coupling | View::Orbit
+            View::Front
+                | View::Rear
+                | View::Bogie
+                | View::Above
+                | View::Trackside
+                | View::Coupling
+                | View::Orbit
         );
         self.picked = if far {
             None

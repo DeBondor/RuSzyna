@@ -8,6 +8,9 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     ("pause.map", "Map", "Mapa"),
     ("pause.drive", "The drive so far", "Przebieg jazdy"),
     ("pause.realism", "Difficulty", "Poziom trudności"),
+    ("view.front", "Along the train", "Wzdłuż pociągu"),
+    ("view.rear", "Back along the train", "Na koniec pociągu"),
+    ("view.bogie", "At the wheels", "Przy kołach"),
     ("use.vehicle", "Work at the vehicle", "Obsłuż pojazd"),
     (
         "drive.click",

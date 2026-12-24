@@ -2,12 +2,14 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/Camera.cpp, application/consistviews.cpp, application/drivermode.cpp
 //! Where the picture is taken from: the eyes of the player, behind them, free in the air, around a train or from the trackside.
 
+pub mod bound;
 pub mod views;
 
 use rsz_core::glam::{DMat3, DQuat, DVec2, DVec3};
 use rsz_core::{End, Frame, Pose, VehicleId, math};
 
 use crate::world::scene::{PlayerScene, Scene, VehicleScene, compose};
+use bound::{Bound, Place};
 use views::{Coupler, CouplerView, Orbit, Sight, TopDown, Trackside, TrainMotion, VehiclePose};
 
 /// The ways of looking.
@@ -18,6 +20,12 @@ pub enum View {
     Eyes,
     /// From behind them.
     Behind,
+    /// Along the train ahead, from over its first vehicle.
+    Front,
+    /// Along it back, from over the last one.
+    Rear,
+    /// Beside the wheels of the first one.
+    Bogie,
     /// Around a vehicle.
     Orbit,
     /// Straight down on the train.
@@ -32,9 +40,12 @@ pub enum View {
 
 impl View {
     /// Those the key for the view goes through. The free one has a key of its own.
-    pub const ROUND: [View; 6] = [
+    pub const ROUND: [View; 9] = [
         View::Eyes,
         View::Behind,
+        View::Front,
+        View::Rear,
+        View::Bogie,
         View::Orbit,
         View::Above,
         View::Coupling,
@@ -46,6 +57,9 @@ impl View {
         match self {
             View::Eyes => "view.eyes",
             View::Behind => "view.behind",
+            View::Front => "view.front",
+            View::Rear => "view.rear",
+            View::Bogie => "view.bogie",
             View::Orbit => "view.orbit",
             View::Above => "view.above",
             View::Coupling => "view.coupling",
@@ -127,6 +141,8 @@ pub struct CameraMan {
     /// The vehicle the views of a train go with.
     vehicle: Option<VehicleId>,
     step: i32,
+    /// The views fastened to the ends of the train: ahead, back, and at the wheels.
+    bound: [Bound; 3],
     orbit: Orbit,
     above: TopDown,
     coupler: CouplerView,
@@ -197,6 +213,7 @@ impl Default for CameraMan {
             velocity: DVec3::ZERO,
             vehicle: None,
             step: 0,
+            bound: [Bound::default(); 3],
             orbit: Orbit::default(),
             above: TopDown::default(),
             coupler: CouplerView::default(),
@@ -366,6 +383,35 @@ impl CameraMan {
     fn of_train(&mut self, scene: &Scene, view: View, moves: &Moves, seconds: f64) -> Option<Shot> {
         let start = self.find_vehicle(scene)?;
         let train = train_of(scene, start);
+        let bound = match view {
+            View::Front => Some((0, Place::Front)),
+            View::Rear => Some((1, Place::Rear)),
+            View::Bogie => Some((2, Place::Bogie)),
+            _ => None,
+        };
+        if let Some((number, place)) = bound {
+            let way = way_of(scene, scene.vehicle(start)?);
+            let places: Vec<DVec3> = train
+                .iter()
+                .filter_map(|id| Some(scene.vehicle(*id)?.motion.pose.position))
+                .collect();
+            let (head, tail) = views::train_ends(&places, way)?;
+            let is_rear = place == Place::Rear;
+            let vehicle = scene.vehicle(*train.get(if is_rear { tail } else { head })?)?;
+            let pose = vehicle.motion.pose;
+            let own = self.bound.get_mut(number)?;
+            let changes = (moves.keys * if moves.fast { 5.0 } else { 1.0 }, moves.turn);
+            *own = own.moved(place, vehicle.id, &pose_of(vehicle), changes, seconds);
+            let ahead = (pose.rotation * DVec3::Z).dot(way) >= 0.0;
+            let (position, turned) = own.sight(pose.position, pose.rotation, ahead == is_rear);
+            return Some(Shot {
+                position,
+                // the camera looks along -z
+                rotation: (turned * DQuat::from_rotation_y(std::f64::consts::PI)).normalize(),
+                inside: None,
+                view,
+            });
+        }
         let mut place = train.iter().position(|id| *id == start).unwrap_or(0);
         if view != View::Coupling {
             place = views::step_index(place, train.len(), std::mem::take(&mut self.step));
@@ -415,6 +461,28 @@ impl CameraMan {
             inside: None,
             view,
         })
+    }
+}
+
+/// The way a train is driven: that of the reverser as seen from the cab of the player, else that it goes, else that of its front.
+fn way_of(scene: &Scene, vehicle: &VehicleScene) -> DVec3 {
+    let front = views::flat_front(vehicle.motion.pose.rotation * DVec3::Z);
+    let driver = scene
+        .player
+        .filter(|player| scene.drives && player.frame == Frame::Vehicle(vehicle.id));
+    if let (Some(player), Some(driving)) = (driver, scene.driving.as_deref()) {
+        // `direction` counts from the cab, and who sits in the rear one looks back
+        let sign = match driving.direction {
+            0 => player.yaw.cos(),
+            direction => player.yaw.cos() * f64::from(direction),
+        };
+        return if sign < 0.0 { -front } else { front };
+    }
+    let velocity = vehicle.motion.velocity;
+    if velocity.length() > 0.3 {
+        views::flat_front(velocity)
+    } else {
+        front
     }
 }
 
