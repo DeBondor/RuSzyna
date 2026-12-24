@@ -44,7 +44,7 @@ node -1 0 TWE1-0232 dynamic testowo twe1_rdza twe1 0 nobody 3 0 enddynamic
 node -1 0 TWK1-0417 dynamic testowo twk1_oliwka twk1 0 nobody 0 10 crates enddynamic
 endtrainset
 
-trainset te602 te_b_t2_3350 110 0.1
+trainset te602 te_b_t2_3350 110 -0.1
 //$o Pociąg towarowy w Próbowicach
 //$o Freight train at Próbowice
 node -1 0 TWK1-0420 dynamic testowo twk1_oliwka twk1 0 nobody 3 12 parcels enddynamic

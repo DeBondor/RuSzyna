@@ -4,7 +4,7 @@
 use crate::image::{Image, Rgba, shade, solid};
 use crate::math::{Dice, cos, sin};
 use crate::mesh::Paint;
-use crate::palette::{COLOURS, piece};
+use crate::palette::{COLOURS, cell, piece};
 
 /// The side of a palette in pixels.
 const SIDE: usize = 256;
@@ -88,6 +88,8 @@ pub mod things {
 
 fn things_picture() -> Image {
     let mut p = palette(&COLOURS);
+    let (glass, side) = (i64::from(cell::GLASS), p.width as i64 / 16);
+    p.rect(glass % 8 * side, glass / 8 * side, side, side, [44, 54, 64, 90]);
     let (red, white, black, yellow) = (
         solid([196, 32, 28]),
         solid([240, 240, 236]),
@@ -472,5 +474,15 @@ mod tests {
                 t.name
             );
         }
+    }
+
+    #[test]
+    fn shelter_glass_is_translucent() {
+        let things = things_picture();
+        let (glass, side) = (usize::from(cell::GLASS), things.width / 16);
+        assert_eq!(
+            things.get(glass % 8 * side + side / 2, glass / 8 * side + side / 2)[3],
+            90
+        );
     }
 }
