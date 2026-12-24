@@ -35,6 +35,8 @@ struct Train {
     first: Option<f64>,
     late_told: bool,
     stations: usize,
+    /// What has taken its time so far \[s\].
+    spent: BTreeMap<&'static str, u32>,
 }
 
 fn name(simulation: &Simulation, id: VehicleId) -> String {
@@ -103,6 +105,24 @@ fn reason(driver: &Driver) -> Option<&'static str> {
         Some("at the end of the line")
     } else {
         None
+    }
+}
+
+/// What takes the time of a train now.
+fn spent(driver: &Driver, speed: f64) -> &'static str {
+    let speeds = &driver.speeds;
+    if speed <= 0.1 {
+        reason(driver).unwrap_or("standing")
+    } else if driver.obstacle.distance < 1000.0 {
+        "going behind a vehicle"
+    } else if speeds.next == 0.0 && driver.table.sign.is_some() {
+        "going towards a signal at stop or a station"
+    } else if speeds.signal >= 0.0 && speeds.desired <= speeds.signal + 1.0 {
+        "going as slowly as a signal says"
+    } else if speeds.desired <= 41.0 {
+        "going at 40 km/h or less"
+    } else {
+        "going freely"
     }
 }
 
@@ -222,10 +242,11 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
                             train.late_told = true;
                             *counts.entry("late").or_default() += 1;
                             println!(
-                                "{scenery}:   {now:.0} s: {} is {:.1} min late at {} (first {first:.1}); {}",
+                                "{scenery}:   {now:.0} s: {} is {:.1} min late at {} (first {first:.1}); seconds {:?}; {}",
                                 name(&simulation, telling.by),
                                 -early,
                                 visit.station,
+                                train.spent,
                                 state(&simulation, &content, driver),
                             );
                         }
@@ -252,7 +273,9 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
             }
             let train = trains.entry(driver.vehicle).or_default();
             let speed = simulation.vehicles().fleet().vehicle(driver.vehicle);
-            if speed.is_some_and(|vehicle| vehicle.state.body.speed > 0.1) {
+            let speed = speed.map_or(0.0, |vehicle| vehicle.state.body.speed);
+            *train.spent.entry(spent(driver, speed)).or_default() += 1;
+            if speed > 0.1 {
                 train.stands_since = None;
                 train.told = false;
                 continue;

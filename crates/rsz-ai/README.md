@@ -112,6 +112,9 @@ nor in the original).
   longer to act than the last 12 m last at 10 km/h. The physics isn't the cause: the same movements of the levers given to the C++
   physics (`tools/cpp-reference`, curve of 600 m, brakes on R) give the same pressures within some thousandths of a bar, and the
   speed of the EU07 within 0.5 km/h over a minute. The original's own test is a single run with fixed dice.
+- A triple valve without a control reservoir (ET21, EU04) which is in lap with an empty cylinder doesn't hold the train
+  (`holds_nothing`). Such a locomotive put down ready to go is so from the first step, in the C++ physics too, and the driver of
+  the original waits about 20 minutes until enough of the air has leaked.
 - The original keeps every track which a `switch` event names in the table (`iAction 0x100`). Here plain tracks the search left out
   are watched beside it, and come into it when they are closed (`table::watch`). They don't break a limit which goes on through
   them, as those in the table would.

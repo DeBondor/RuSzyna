@@ -5,6 +5,7 @@
 use rsz_brakes::{BrakeStatus, HandlePosition};
 use rsz_core::{End, VehicleId};
 use rsz_physics::VehicleCommand as C;
+use rsz_physics::air::state::BrakeState;
 use rsz_physics::controllers::connectors;
 use rsz_physics::diesel::rows;
 use rsz_physics::doors::switches::closure_of;
@@ -23,6 +24,8 @@ use crate::told::Told;
 const BRAKED: f64 = 10_000.0;
 /// Up to this pressure a brake counts as released once the train moves \[bar\].
 const RELEASED: f64 = 0.4;
+/// Under this there is nothing in a cylinder \[bar\].
+const EMPTY: f64 = 0.1;
 /// Uphill a train may go with this still in its cylinders \[bar\].
 const RELEASED_UPHILL: f64 = 0.8;
 /// Steeper than this it would roll back \[m/s2\].
@@ -37,6 +40,14 @@ struct Look {
     momentum: f64,
     /// The lowest pressure of the pipes and the auxiliary reservoirs of the working brakes \[bar\].
     charge: Option<f64>,
+}
+
+/// Whether a valve is in lap for nothing: one without a control reservoir (a Westinghouse triple valve) stays there until the pipe
+/// is 0.1 bar over its auxiliary reservoir, and with both full that never comes. The ET21 and the EU04 are put on the tracks so,
+/// ready to go. The original waits until enough of the air has leaked, about 20 minutes; with nothing in the cylinder he goes.
+fn holds_nothing(brakes: &BrakeState, pipe: f64) -> bool {
+    let auxiliary = brakes.distributor.base().auxiliary_pressure();
+    !brakes.distributor.has_control_reservoir() && brakes.cylinder_pressure < EMPTY && pipe >= auxiliary
 }
 
 /// The pressure in the cylinders less what the speed control holds a standing vehicle with.
@@ -189,7 +200,8 @@ impl Driver {
                     .distributor
                     .base()
                     .status
-                    .intersects(BrakeStatus::HOLD | BrakeStatus::APPLY);
+                    .intersects(BrakeStatus::HOLD | BrakeStatus::APPLY)
+                    && !holds_nothing(brakes, body.state.air.brake_pipe.pressure);
                 let holds = if speed < 1.0 {
                     braking || pressure > RELEASED
                 } else {
