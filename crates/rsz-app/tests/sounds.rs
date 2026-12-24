@@ -788,22 +788,23 @@ fn a_station_full_of_trains_costs_little() {
         let (first, worst) = (played.mean_cost(), played.worst);
         (played.cost, played.worst) = ((0.0, 0), 0.0);
         played.go(20.0);
-        let begun = Instant::now();
-        let mut scenes = Vec::new();
-        for _ in 0..500 {
-            played.runner.advance(0.02, &mut scenes);
-            scenes.clear();
+        // the least of some goes, since others work on this computer too
+        let frames = |played: &mut Played, listens: bool| {
+            played.sound.audio.set_enabled(listens);
+            played.picture();
+            let mut scenes = Vec::new();
+            let begun = Instant::now();
+            for _ in 0..100 {
+                played.runner.advance(0.02, &mut scenes);
+                scenes.clear();
+            }
+            begun.elapsed().as_secs_f64() / 100.0
+        };
+        let (mut listened, mut deaf) = (f64::INFINITY, f64::INFINITY);
+        for _ in 0..8 {
+            listened = listened.min(frames(&mut played, true));
+            deaf = deaf.min(frames(&mut played, false));
         }
-        let listened = begun.elapsed().as_secs_f64() / 500.0;
-        // nobody listens any more
-        played.sound.audio.set_enabled(false);
-        played.picture();
-        let begun = Instant::now();
-        for _ in 0..500 {
-            played.runner.advance(0.02, &mut scenes);
-            scenes.clear();
-        }
-        let deaf = begun.elapsed().as_secs_f64() / 500.0;
         println!(
             "{scenery}: {} vehicles, {} within 100 m, {} within earshot; a look {:.3} ms, the longest {:.2} ms \
              (as they come {:.3} ms, the longest {:.2} ms); a frame of the world {:.3} ms with ears, {:.3} ms without; sources {:?}",

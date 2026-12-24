@@ -780,3 +780,6 @@ fn world_place(simulation: &Simulation, (frame, place): (Frame, DVec3)) -> DVec3
     let frame = simulation.view().frame(frame);
     frame.map_or(place, |(pose, _)| pose.to_parent(place))
 }
+
+#[cfg(test)]
+mod tests;
