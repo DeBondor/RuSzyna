@@ -252,8 +252,8 @@ impl Told {
 /// Tells where the person of the own player is.
 pub(super) fn tell_person(simulation: &Simulation, line: &mut dyn Line) {
     let id = walker_of(line.me());
-    if let Some(walker) = simulation.folk().walker(id) {
-        line.tell_walker(walker_motion(id, 0.0, &walker.state()));
+    if let Some(state) = simulation.folk().state(id) {
+        line.tell_walker(walker_motion(id, 0.0, &state));
     }
 }
 

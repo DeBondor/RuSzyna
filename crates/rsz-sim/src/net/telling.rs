@@ -67,7 +67,10 @@ impl HostBridge {
                     }
                 }
                 Happening::RadioStop { position } => {
-                    session.send_radio_signal(0, RadioKind::Cab, *position, RadioSignal::Stop);
+                    // whatever channel a set is on
+                    for channel in rsz_net::radio::CHANNELS {
+                        session.send_radio_signal(channel, RadioKind::Cab, *position, RadioSignal::Stop);
+                    }
                 }
                 Happening::OffRoad(id, _) => {
                     if simulation.rail.traffic.keeps(*id) {

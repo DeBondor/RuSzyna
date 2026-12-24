@@ -441,8 +441,12 @@ impl HostBridge {
 
     fn take_event(&mut self, simulation: &mut Simulation, session: &mut HostSession, event: HostEvent) {
         match event {
-            HostEvent::PlayerJoined { player } => self.enter(simulation, session, player),
+            HostEvent::PlayerJoined { player } => {
+                self.enter(simulation, session, player);
+                self.others.push(event);
+            }
             HostEvent::PlayerLeft { player, .. } => {
+                self.others.push(event);
                 simulation.leave(player);
                 session.remove_walker(walker_of(player));
                 self.seen.remove(&player);
@@ -520,7 +524,11 @@ impl HostBridge {
                     session.refuse_order(by, change, why);
                 }
             }
-            HostEvent::Operate { by, operation } => self.operate(simulation, by, operation),
+            HostEvent::Operate { by, operation } => {
+                // whoever has just sat down is of the crew before their first word counts
+                self.follow_seats(simulation, session.seats().to_vec(), session);
+                self.operate(simulation, by, operation);
+            }
             HostEvent::SeatAnswer { vehicle, result } => {
                 self.wanted = self.wanted.filter(|(wanted, _)| *wanted == vehicle);
                 match result {

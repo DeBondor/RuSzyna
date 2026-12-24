@@ -580,7 +580,13 @@ impl ClientBridge {
                     self.contacts.settle(simulation, &verdict, struck);
                 }
             }
-            ClientEvent::Operate { by, operation } => super::operate(simulation, by, &operation),
+            ClientEvent::Operate { by, operation } => {
+                // whoever has just sat down is of the crew before their first word counts
+                super::follow_seats(simulation, session.seats(), session.fleet(), |id| {
+                    session.is_own(id)
+                });
+                super::operate(simulation, by, &operation);
+            }
             ClientEvent::RadioSignal {
                 signal: RadioSignal::Stop,
                 distance,

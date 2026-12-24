@@ -492,8 +492,10 @@ fn two_trains_of_two_machines_hit_each_other_once_and_alike() {
     assert!(lost[0] > 1.0 && lost[1] > 1.0, "they lost {lost:?} m/s");
     let exchanged = masses[0] * lost[0];
     let left = (momentum(&play) - before.1).abs();
+    // both engines brake by about 1 m/s2 all the while, before they turn round and after it
+    let brakes = 0.6 * (masses[0] + masses[1]);
     assert!(
-        left < 0.15 * exchanged,
+        left < brakes,
         "{left:.0} N s came of nothing, {exchanged:.0} went over"
     );
     assert!(after[0] + after[1] < 0.2, "they still go into each other");
@@ -685,4 +687,108 @@ fn a_driver_who_was_lost_has_the_desk_again() {
             && play.of(index).desks().of_player(play.player(index)) == Some(engine)
     };
     assert!(play.run_until(30.0, has), "the desk isn't theirs");
+}
+
+#[test]
+fn who_gets_up_from_the_seat_of_a_driver_is_believed() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    play.take(index, engine, 1);
+    play.clients[index].take_placed();
+    let me = play.player(index);
+    let own = play.clients[index].simulation_mut().expect("it plays");
+    own.walk(
+        me,
+        WalkInput {
+            action: Some(rsz_walk::WalkAction::Stand),
+            ..WalkInput::default()
+        },
+    );
+    play.run(3.0);
+    let stands = |simulation: &Simulation| {
+        let walker = simulation.folk().walker(walker_of(me)).expect("they are there");
+        (walker.frame, walker.position, walker.state().posture)
+    };
+    let (here, there) = (stands(play.of(index)), stands(&play.simulation));
+    println!("{here:?} and {there:?}");
+    assert_eq!(play.clients[index].take_placed(), None, "the host put them back");
+    assert_eq!(here.2, rsz_walk::Posture::Ground);
+    assert!(here.1.distance(there.1) < 0.05);
+}
+
+#[test]
+fn a_radio_stop_of_the_host_is_heard_on_every_channel() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    play.take(index, engine, 1);
+    for channel in [1, 7, 10] {
+        play.net.clients[index]
+            .session
+            .set_radio(rsz_net::radio::RadioSet {
+                on: true,
+                kind: rsz_net::radio::RadioKind::Cab,
+                channel,
+            });
+        play.run(1.0);
+        play.clients[index].take_happenings();
+        let place = play.places(engine)[0];
+        let stop = Action::RadioStop(place);
+        assert_eq!(
+            play.host.act(&mut play.simulation, &mut play.net.host, &stop),
+            Ok(())
+        );
+        let mut heard = 0;
+        for _ in 0..100 {
+            play.net.step(0.01);
+            play.host.step(&mut play.simulation, &mut play.net.host);
+            // what comes over the line, before the simulation takes it
+            let session = &mut play.net.clients[index].session;
+            while let Some(event) = session.next_event() {
+                heard += usize::from(matches!(event, rsz_net::ClientEvent::RadioSignal { .. }));
+            }
+        }
+        assert_eq!(heard, 1, "on channel {channel}");
+    }
+}
+
+/// A game which walks its player itself shows them to the simulation. Somebody who gets up goes through their desk for a moment, and the
+/// host has to be told that this is no walking.
+#[test]
+fn a_person_walked_by_the_game_is_told_of_as_they_are() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    // their feet have come down to the platform
+    play.run(2.0);
+    play.clients[index].take_placed();
+    let me = play.player(index);
+    let state = rsz_walk::WalkState {
+        posture: rsz_walk::Posture::Moving,
+        ..play
+            .of(index)
+            .folk()
+            .state(walker_of(me))
+            .expect("they are there")
+    };
+    let own = play.clients[index].simulation_mut().expect("it plays");
+    own.show_person(me, &state);
+    assert_eq!(own.folk().state(walker_of(me)), Some(state));
+    assert_ne!(
+        own.folk().walker(walker_of(me)).expect("there").state().posture,
+        state.posture
+    );
+    // who stands still is told of again after two seconds
+    play.run(2.5);
+    assert_eq!(play.clients[index].take_placed(), None, "the host put them back");
+    let told = play
+        .net
+        .host
+        .board()
+        .walker(walker_of(me))
+        .expect("the host was told");
+    assert_eq!(told.posture & 7, 2);
 }

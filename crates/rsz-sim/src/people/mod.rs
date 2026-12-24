@@ -67,6 +67,8 @@ pub struct Person {
     waits: bool,
     /// The game of the player walks them on its own ground: they need none here.
     shown: bool,
+    /// ... and this is how they are, to be told to others: a walker made of it doesn't know that they are getting up or climbing.
+    own: Option<WalkState>,
     checker: Option<Checker>,
     animator: Animator,
     avatar: Avatar,
@@ -130,6 +132,7 @@ impl Folk {
                 accident: None,
                 waits: true,
                 shown: false,
+                own: None,
                 checker: player.remote.then(|| Checker::new(walker.state())),
                 animator: Animator::new(),
                 avatar: Avatar::default(),
@@ -178,6 +181,12 @@ impl Folk {
     /// How a person is now.
     pub fn walker(&self, id: WalkerId) -> Option<&Walker> {
         self.people.get(id)
+    }
+
+    /// How a person is, as others are to be told.
+    pub fn state(&self, id: WalkerId) -> Option<WalkState> {
+        let own = self.persons.get(&id).and_then(|person| person.own);
+        own.or_else(|| Some(self.people.get(id)?.state()))
     }
 
     /// All persons.
@@ -237,6 +246,7 @@ impl Folk {
         if let Some(person) = self.persons.get_mut(&id) {
             person.waits = frame == Frame::World;
             person.shown = false;
+            person.own = None;
             person.animator = Animator::new();
             if frame == Frame::World {
                 person.home = (position, yaw);
@@ -329,6 +339,7 @@ impl Folk {
         self.show_unchecked(id, state);
         if let Some(person) = self.persons.get_mut(&id) {
             person.shown = true;
+            person.own = Some(*state);
         }
     }
 
