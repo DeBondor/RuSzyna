@@ -113,7 +113,7 @@ fn label(chord: Chord) -> KeyLabel {
     }
 }
 
-fn name(action: Action) -> Message {
+pub(crate) fn name(action: Action) -> Message {
     both(
         |language| action.text(language).name.to_owned(),
         &action.text_key(),

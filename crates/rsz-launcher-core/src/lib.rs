@@ -14,6 +14,7 @@ pub mod play;
 pub mod profile;
 pub mod recordings;
 pub mod run;
+pub mod saves;
 pub mod sessions;
 pub mod settings;
 mod store;

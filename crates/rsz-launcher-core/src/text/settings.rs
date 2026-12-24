@@ -147,6 +147,26 @@ pub(super) const TEXTS: super::Table = &[
         "How much room all recordings may take together, in MiB.",
         "Ile miejsca mogą zająć wszystkie nagrania razem, w MiB.",
     ),
+    (
+        "setting.general.autosave_minutes",
+        "Save by itself",
+        "Automatyczny zapis",
+    ),
+    (
+        "setting.general.autosave_minutes.help",
+        "Every how many minutes the game saves the drive by itself. 0 switches it off.",
+        "Co ile minut gra sama zapisuje jazdę. 0 wyłącza zapis.",
+    ),
+    (
+        "setting.general.autosaves_kept",
+        "Automatic saves kept",
+        "Zachowywane zapisy automatyczne",
+    ),
+    (
+        "setting.general.autosaves_kept.help",
+        "When there are more, the oldest are deleted. Those you saved yourself stay.",
+        "Gdy jest ich więcej, najstarsze są usuwane. Zapisane przez ciebie pozostają.",
+    ),
     // graphics
     ("setting.graphics.quality", "Quality", "Jakość"),
     (
@@ -228,6 +248,51 @@ pub(super) const TEXTS: super::Table = &[
     ("setting.graphics.anti_aliasing.samples4", "4 samples", "4 próbki"),
     ("setting.graphics.anti_aliasing.samples8", "8 samples", "8 próbek"),
     ("setting.graphics.anti_aliasing.temporal", "Temporal", "Czasowe"),
+    (
+        "setting.graphics.upscaling",
+        "Enlarging the picture",
+        "Powiększanie obrazu",
+    ),
+    (
+        "setting.graphics.upscaling.help",
+        "How a scene drawn smaller becomes the size of the screen. Works with the temporal smoothing of edges only.",
+        "Jak scena rysowana w mniejszym rozmiarze staje się wielkości ekranu. Działa tylko z czasowym wygładzaniem krawędzi.",
+    ),
+    (
+        "setting.graphics.upscaling.blend",
+        "Quick blend",
+        "Szybkie łączenie",
+    ),
+    (
+        "setting.graphics.upscaling.fsr",
+        "AMD FSR",
+        "AMD FSR",
+    ),
+    (
+        "setting.graphics.upscaling.dlss",
+        "NVIDIA DLSS (GeForce RTX)",
+        "NVIDIA DLSS (GeForce RTX)",
+    ),
+    (
+        "setting.graphics.sharpness",
+        "Sharpness",
+        "Wyostrzenie",
+    ),
+    (
+        "setting.graphics.sharpness.help",
+        "How much edges are set off after the temporal smoothing.",
+        "Jak mocno podkreślać krawędzie po czasowym wygładzaniu.",
+    ),
+    (
+        "setting.graphics.dynamic_fps",
+        "Size of the scene by frame rate",
+        "Rozmiar sceny zależny od płynności",
+    ),
+    (
+        "setting.graphics.dynamic_fps.help",
+        "The scene is drawn smaller when the card can't reach so many frames a second. 0 keeps the size.",
+        "Scena jest rysowana mniejsza, gdy karta nie osiąga tylu klatek na sekundę. 0 zachowuje rozmiar.",
+    ),
     (
         "setting.graphics.render_scale",
         "Render scale",
@@ -467,6 +532,16 @@ pub(super) const TEXTS: super::Table = &[
     ("setting.sound.output.5.1", "Speakers 5.1", "Głośniki 5.1"),
     ("setting.sound.output.6.1", "Speakers 6.1", "Głośniki 6.1"),
     ("setting.sound.output.7.1", "Speakers 7.1", "Głośniki 7.1"),
+    (
+        "setting.sound.microphone",
+        "Microphone",
+        "Mikrofon",
+    ),
+    (
+        "setting.sound.microphone.help",
+        "In a session the others hear you while you hold the key for it. Without your consent the microphone is never opened.",
+        "We wspólnej sesji inni słyszą cię, gdy trzymasz klawisz rozmowy. Bez twojej zgody mikrofon nigdy nie jest włączany.",
+    ),
     ("setting.sound.head_radius", "Size of the head", "Rozmiar głowy"),
     (
         "setting.sound.head_radius.help",
@@ -566,5 +641,45 @@ pub(super) const TEXTS: super::Table = &[
         "setting.realism.crash_damage.help",
         "Crashes break couplers and throw vehicles off the rails.",
         "Zderzenia zrywają sprzęgi i wykolejają pojazdy.",
+    ),
+    (
+        "setting.realism.derailments",
+        "Derailments",
+        "Wykolejenia",
+    ),
+    (
+        "setting.realism.derailments.help",
+        "Too much speed in a curve and hard shocks in a train throw vehicles off the rails.",
+        "Zbyt duża prędkość w łuku i mocne szarpnięcia w składzie wykolejają pojazdy.",
+    ),
+    (
+        "setting.realism.slippery_rails",
+        "Weather on the rails",
+        "Wpływ pogody na szyny",
+    ),
+    (
+        "setting.realism.slippery_rails.help",
+        "Rain, snow and frost make rails slippery, and ice gathers on the wire.",
+        "Deszcz, śnieg i mróz sprawiają, że szyny są śliskie, a na sieci osadza się lód.",
+    ),
+    (
+        "setting.realism.switch_damage",
+        "Damaged switches",
+        "Rozprute zwrotnice",
+    ),
+    (
+        "setting.realism.switch_damage.help",
+        "A switch run through against its position stays damaged.",
+        "Zwrotnica przejechana niezgodnie z położeniem pozostaje uszkodzona.",
+    ),
+    (
+        "setting.realism.animals",
+        "Animals on the line",
+        "Zwierzęta na torach",
+    ),
+    (
+        "setting.realism.animals.help",
+        "Deer and wild boars may come onto the track in front of a train.",
+        "Sarny i dziki mogą wyjść na tor przed pociągiem.",
     ),
 ];
