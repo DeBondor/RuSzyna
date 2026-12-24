@@ -309,7 +309,13 @@ impl Noises {
                 Sign::PantographUp(at) => self.device(now, *id, SoundSlot::PantographUp, Some(*at), 1.0),
                 Sign::PantographDown(at) => self.device(now, *id, SoundSlot::PantographDown, Some(*at), 1.0),
                 Sign::Arc(at, strength) => {
-                    self.device(now, *id, SoundSlot::PantographArc, Some(*at), 0.4 + 0.6 * strength);
+                    self.device(
+                        now,
+                        *id,
+                        SoundSlot::PantographArc,
+                        Some(*at),
+                        0.4 + 0.6 * strength,
+                    );
                 }
                 Sign::Hit(..) | Sign::CompartmentLights(_) => {}
             },
@@ -354,8 +360,7 @@ impl Noises {
             Some(channel) => Self::hears_radio(simulation, around, channel, place.position, place.range),
             None => {
                 let here = world_place(simulation, around.feet);
-                place.range < 0.0 && place.range >= -1.0
-                    || here.distance(place.position) <= place.range.abs()
+                place.range < 0.0 && place.range >= -1.0 || here.distance(place.position) <= place.range.abs()
             }
         };
         let file = place.files.get(drawn(self.seed, sound, place.files.len()));
@@ -483,8 +488,8 @@ impl Noises {
                 continue;
             }
             let reach = 0.5 * vehicle.stock.definition.length();
-            let hears = around.feet.0 == Frame::Vehicle(id)
-                || here.distance(vehicle.state.frame.position) <= reach;
+            let hears =
+                around.feet.0 == Frame::Vehicle(id) || here.distance(vehicle.state.frame.position) <= reach;
             if hears && spoken.is_none() {
                 let folder = &vehicle.stock.folder;
                 let file = |part: &Said| match part {
@@ -530,11 +535,7 @@ impl Noises {
         let is_new = !self.before.contains_key(&id);
         let mut before = self.before.get(&id).copied().unwrap_or_default();
         let brakes = &state.air.brakes;
-        let holds = brakes
-            .distributor
-            .base()
-            .status
-            .contains(BrakeStatus::HOLD);
+        let holds = brakes.distributor.base().status.contains(BrakeStatus::HOLD);
         if holds && !before.holds && !is_new && brakes.cylinder_pressure < 0.25 {
             // the main valve moves for a braking which begins, and the accelerator with it
             self.device(now, id, SoundSlot::BrakeAccelerator, None, 1.0);
@@ -752,7 +753,8 @@ impl Noises {
         let last = self.scene.as_ref().map(|scene| &scene.happened);
         let numbers = |all: Option<&Numbered>| all.map(|own| own.number);
         let is_same = last.is_some_and(|last| {
-            last.len() == self.kept.len() && numbers(last.last()) == numbers(self.kept.back().map(|own| &own.1))
+            last.len() == self.kept.len()
+                && numbers(last.last()) == numbers(self.kept.back().map(|own| &own.1))
         });
         let happened = match last {
             Some(last) if is_same => Arc::clone(last),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/mmd.cpp (arc_crackle)
-//! The sounds of our own vehicles, made in code: their files name them, and nobody has recorded them. A recording of the same name
+//! The sounds of our own vehicles and of Testowo, made in code: the files name them, and nobody has recorded them. A recording of the same name
 //! beside the others takes their place. All of them are our own but the crackle of an arc, which is that of the original.
 
 use std::f32::consts::TAU;
@@ -13,7 +13,7 @@ use super::made::{Band, RATE, door, finish, loop_round, noise, seconds};
 
 /// The name of the crackle of an arc.
 pub const CRACKLE: &str = "pantograph_arc";
-/// The folder of our own vehicles, and that of their sounds.
+/// The folder of our own vehicles.
 const VEHICLES: &str = "dynamic/testowo/";
 
 type Recipe = fn() -> Vec<i16>;
@@ -49,6 +49,13 @@ const OWN: &[(&str, Recipe)] = &[
     ("testowo/brzeczyk", buzzer),
     ("testowo/przelacznik", || knock(900.0, 0.012, 0.3, 7)),
     ("testowo/stycznik", || knock(190.0, 0.05, 0.6, 8)),
+    ("testowo/dzwonek_przejazdu", crossing_bell),
+    ("testowo/ptaki", birds),
+    ("testowo/dworzec_gwar", crowd),
+    ("testowo/wies", village),
+    ("testowo/swierszcze", crickets),
+    ("testowo/tunel_krople", drips),
+    ("testowo/transformator", transformer),
     ("wejscie_na_bezoporow", || knock(150.0, 0.07, 0.6, 9)),
     ("wescie_na_drugi_uklad", || knock(170.0, 0.06, 0.6, 10)),
     ("[1007]estluz", || hiss(3.0, 2600.0, 0.5)),
@@ -83,6 +90,17 @@ pub fn provide(audio: &mut Audio, folder: &str, sound: &SoundDef) {
     }
 }
 
+/// Makes a sound of our own scenery, if that is what the name is of.
+pub fn provide_scenery(audio: &mut Audio, name: &str) {
+    if let Some((name, recipe)) = OWN
+        .iter()
+        .find(|(own, _)| own.contains('/') && own.eq_ignore_ascii_case(name))
+        && audio.bank().find_file(name, None).is_none()
+    {
+        audio.bank().generated_with(name, RATE, recipe);
+    }
+}
+
 /// Makes the crackle of an arc, which vehicles have without a file for it.
 pub fn provide_crackle(audio: &mut Audio) {
     audio.bank().generated_with(CRACKLE, 22_050, crackle);
@@ -95,20 +113,37 @@ fn at(index: usize) -> f32 {
 /// The tone of a motor: its commutator and its gears, with whole numbers of waves in a loop. It is one at full speed, so the pitch
 /// goes up to 1.
 fn motor() -> Vec<i16> {
-    let mut rng = Rng::named(2, "motor");
-    let mut band = Band::default();
-    let sound: Vec<f32> = (0..seconds(2.0))
-        .map(|index| {
+    let brushes = air("motor", 2.0, 900.0, 0.6);
+    let sound: Vec<f32> = brushes
+        .iter()
+        .enumerate()
+        .map(|(index, brush)| {
             let turn = TAU * at(index);
-            let hum: f32 = [(240.0, 1.0), (480.0, 0.45), (720.0, 0.5), (1440.0, 0.22), (2160.0, 0.1)]
-                .iter()
-                .map(|(tone, strength)| strength * (turn * tone).sin())
-                .sum();
-            let swell = 1.0 + 0.12 * (turn * 3.0).sin();
-            hum * swell + 0.25 * band.step(noise(&mut rng), 900.0, 0.6).1
+            let hum: f32 = [
+                (240.0, 1.0),
+                (480.0, 0.45),
+                (720.0, 0.5),
+                (1440.0, 0.22),
+                (2160.0, 0.1),
+            ]
+            .iter()
+            .map(|(tone, strength)| strength * (turn * tone).sin())
+            .sum();
+            hum * (1.0 + 0.12 * (turn * 3.0).sin()) + 0.25 * brush
         })
         .collect();
-    finish(&loop_round(sound, seconds(0.0)), 0.6)
+    finish(&sound, 0.6)
+}
+
+/// Noise around a tone whose end runs into its beginning.
+fn air(name: &str, length: f32, tone: f32, width: f32) -> Vec<f32> {
+    let mut rng = Rng::named(2, name);
+    let mut band = Band::default();
+    let overlap = seconds(0.4);
+    let sound = (0..seconds(length) + overlap)
+        .map(|_| band.step(noise(&mut rng), tone, width).1)
+        .collect();
+    loop_round(sound, overlap)
 }
 
 fn fan() -> Vec<i16> {
@@ -161,14 +196,14 @@ fn rolling() -> Vec<i16> {
 
 /// The blocks squeal.
 fn squeal() -> Vec<i16> {
-    let mut rng = Rng::named(2, "squeal");
-    let mut band = Band::default();
-    let sound: Vec<f32> = (0..seconds(3.0))
-        .map(|index| {
+    let sound: Vec<f32> = air("squeal", 3.0, 1700.0, 0.5)
+        .iter()
+        .enumerate()
+        .map(|(index, rub)| {
             let turn = TAU * at(index);
             let shake = 0.6 + 0.4 * (turn * 7.0).sin() * (turn * 2.0).cos();
             let tones = (turn * 1950.0).sin() + 0.5 * (turn * 2930.0).sin() + 0.2 * (turn * 4410.0).sin();
-            tones * shake * 0.4 + band.step(noise(&mut rng), 1700.0, 0.5).1 * 0.5
+            tones * shake * 0.4 + rub * 0.5
         })
         .collect();
     finish(&sound, 0.45)
@@ -359,6 +394,159 @@ fn flat_wheel() -> Vec<i16> {
         *sample = (f32::from(*sample) * (count - index) as f32 / edge as f32) as i16;
     }
     sound
+}
+
+/// The bell of a level crossing: two strokes a second.
+fn crossing_bell() -> Vec<i16> {
+    let sound: Vec<f32> = (0..seconds(1.0))
+        .map(|index| {
+            let stroke = (at(index) * 2.0).fract() / 2.0;
+            let edge = (stroke / 0.002).min(1.0) * ((0.5 - stroke) / 0.02).min(1.0);
+            [
+                (1180.0, 1.0, 0.25),
+                (2360.0, 0.4, 0.12),
+                (3310.0, 0.5, 0.09),
+                (4870.0, 0.2, 0.05),
+            ]
+            .iter()
+            .map(|(tone, strength, decay)| strength * (TAU * tone * stroke).sin() * (-stroke / decay).exp())
+            .sum::<f32>()
+                * edge
+        })
+        .collect();
+    finish(&sound, 0.5)
+}
+
+/// Adds a chirp to a sound: from one tone to another, and how loud.
+fn chirp(sound: &mut [f32], start: f32, length: f32, (from, to): (f32, f32), strength: f32) {
+    let first = seconds(start);
+    let count = seconds(length).max(1);
+    let mut turn = 0.0_f32;
+    for index in 0..count {
+        let Some(sample) = sound.get_mut(first + index) else {
+            return;
+        };
+        let share = index as f32 / count as f32;
+        turn += (from + (to - from) * share) / RATE as f32;
+        *sample += strength * (TAU * turn).sin() * (std::f32::consts::PI * share).sin();
+    }
+}
+
+fn birds() -> Vec<i16> {
+    let mut rng = Rng::named(2, "birds");
+    let mut sound = vec![0.0; seconds(16.0)];
+    for _ in 0..14 {
+        // each sings its own phrase a few times over
+        let begin = rng.range(0.2, 13.5) as f32;
+        let tone = rng.range(2400.0, 5200.0) as f32;
+        let bend = rng.range(-900.0, 900.0) as f32;
+        let (count, pace) = (2 + (rng.unit() * 6.0) as usize, rng.range(0.09, 0.24) as f32);
+        let strength = rng.range(0.15, 1.0) as f32;
+        for number in 0..count {
+            let start = begin + number as f32 * pace;
+            chirp(&mut sound, start, pace * 0.6, (tone, tone + bend), strength);
+        }
+    }
+    finish(&sound, 0.35)
+}
+
+/// People on a platform, too far to be understood.
+fn crowd() -> Vec<i16> {
+    let mut rng = Rng::named(2, "crowd");
+    let (length, overlap) = (seconds(10.0), seconds(1.0));
+    let mut voices: Vec<(Band, f32, f32, f32)> = (0..9)
+        .map(|_| {
+            let tone = rng.range(260.0, 900.0) as f32;
+            (Band::default(), tone, 0.0, 0.0)
+        })
+        .collect();
+    let sound = (0..length + overlap)
+        .map(|index| {
+            let mut sum = 0.0;
+            for (band, tone, level, goal) in &mut voices {
+                // a syllable now and then
+                if index % seconds(0.13) == 0 {
+                    *goal = if rng.unit() < 0.45 { rng.unit() as f32 } else { 0.0 };
+                }
+                *level += (*goal - *level) * 0.0012;
+                sum += band.step(noise(&mut rng), *tone, 0.18).1 * *level;
+            }
+            sum
+        })
+        .collect();
+    finish(&loop_round(sound, overlap), 0.3)
+}
+
+/// A village: birds, and a dog somewhere.
+fn village() -> Vec<i16> {
+    let mut sound: Vec<f32> = birds()
+        .into_iter()
+        .map(|sample| f32::from(sample) / 24_000.0)
+        .collect();
+    for start in [3.1_f32, 3.5, 4.2, 11.4, 11.8] {
+        for (tone, strength) in [(420.0, 0.5), (840.0, 0.35), (1300.0, 0.2)] {
+            chirp(&mut sound, start, 0.14, (tone, tone * 0.7), strength);
+        }
+    }
+    finish(&sound, 0.3)
+}
+
+fn crickets() -> Vec<i16> {
+    let sound: Vec<f32> = (0..seconds(4.0))
+        .map(|index| {
+            let time = at(index);
+            let one = |tone: f32, pace: f32, part: f32| {
+                let phase = (time * pace).fract();
+                let on = if phase < part {
+                    (std::f32::consts::PI * phase / part).sin()
+                } else {
+                    0.0
+                };
+                (TAU * tone * time).sin() * on * (0.5 + 0.5 * (TAU * 40.0 * time).sin())
+            };
+            one(4500.0, 1.5, 0.55) + 0.6 * one(4900.0, 2.25, 0.4) + 0.4 * one(4100.0, 1.0, 0.7)
+        })
+        .collect();
+    finish(&sound, 0.25)
+}
+
+fn transformer() -> Vec<i16> {
+    let sound: Vec<f32> = (0..seconds(1.0))
+        .map(|index| {
+            let turn = TAU * at(index);
+            [
+                (100.0, 1.0),
+                (200.0, 0.5),
+                (300.0, 0.4),
+                (500.0, 0.2),
+                (700.0, 0.12),
+            ]
+            .iter()
+            .map(|(tone, strength)| strength * (turn * tone).sin())
+            .sum()
+        })
+        .collect();
+    finish(&sound, 0.3)
+}
+
+fn drips() -> Vec<i16> {
+    let mut rng = Rng::named(2, "drips");
+    let mut sound = vec![0.0; seconds(9.0)];
+    for _ in 0..11 {
+        let start = rng.range(0.1, 8.0) as f32;
+        let tone = rng.range(900.0, 1900.0) as f32;
+        let strength = rng.range(0.3, 1.0) as f32;
+        chirp(&mut sound, start, 0.05, (tone, tone * 1.6), strength);
+        // back from the walls
+        chirp(
+            &mut sound,
+            start + 0.17,
+            0.05,
+            (tone, tone * 1.6),
+            0.35 * strength,
+        );
+    }
+    finish(&sound, 0.4)
 }
 
 fn fade(mut sound: Vec<f32>, length: f32) -> Vec<f32> {

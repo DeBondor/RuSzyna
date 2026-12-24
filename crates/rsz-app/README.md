@@ -53,7 +53,7 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | `camera` | eyes, behind the person, around the train, from above, beside a coupling, at the track, free. |
 | `play`, `game` | one scenery played; the whole program without its window. |
 | `ui`, `screens` | our own kit, drawn after the picture: text (Fira Sans, SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
-| `sound` | wind, rain and steps on eight grounds, computed at the start; the voices go through rsz-audio. |
+| `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, computed at the start, and the running scenery (see [Sounds](#sounds)). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
 | `shell` | window, pacing of the frames, a lost card, the log, `--headless-frames`. |
 
@@ -86,6 +86,36 @@ Rules of the line, for whoever changes it or puts another world there (`shell::s
    click finds the control, `rsz-input` makes the commands of it, by a press, a hold or a drag, and they come as `Act::Input`.
 6. `WorldSound::update` gets the `Audio` of the game for every picture.
 
+## Sounds
+
+`world::running::noises` gathers fifty times a second what there is to hear, as plain data in `Scene::noises`: the state of the vehicles
+within 2750 m of the listener as far as it is heard, what happened in the last seconds (each thing with a number, so a picture may miss
+scenes), the cab of the player, the sounds the events keep going, the rails. `sound::running` plays it on the thread of the game and
+tells through `Ears` where one listens from. Without sound nobody listens, and only the texts of what is spoken are worked out.
+
+| module | what |
+| --- | --- |
+| `sound::trains` | `vehicle/dynamic/sounds.cpp` rule by rule: `power` the engine and the motors, `brakes` with the converter and the compressors, `body` the wheels, curves, doors, horns and couplers. Sources are made as one comes near, six at a look. |
+| `sound::cab` | what `rsz_cab` says plays, the radio, the broadcast receiver. |
+| `sound::scenery` | the sounds events play, conductors, messages by radio. |
+| `sound::ears` | in which cab one listens, between them, at an open window or door, or outside. |
+| `sound::rain` | `data/sound_overrides.txt` and the rain of the installation in place of our own. |
+| `sound::made_world` | our own vehicles and Testowo have no recordings, so theirs are made in code; a file of the same name in `sounds/` takes their place. |
+| `world::running::noises::speech` | the texts beside the recordings (`-pl.txt`), told as `News::Caption`, also without sound. |
+
+What the original does by the picture is taken for sixty pictures a second, whatever there are. Other differences from it: a vehicle which
+comes into earshot doesn't sound its switches as if they had just been thrown; in a cab without a `runningnoise:` the wheels are heard
+through the walls instead of not at all; an open door beside a passenger lets the outside in as an open window of a cab does; the turbo
+isn't heard dying away as a scenery begins.
+
+The broadcast receiver has the stations of `fmradio.txt` in the folder of the game or of an add-on (a line for each: name; address;
+MHz). No such list comes with the game, and without one nothing is asked of the network.
+
+`tests/sounds.rs` hears Testowo from the cab, as a passenger and by radio, with the sound going into a buffer. With `-- --ignored` it
+drives EP07-424, EN57-636 and SM42-907 of an installation, prints which sounds began with what volume and pitch, and fails if one which
+sounds once never ends. Measured there: a look takes 0.12 ms with 13 vehicles within 100 m (zwierzyniec_sm42) and 0.27 ms with 61
+(baltyk_skm1).
+
 ## Measured
 
 `--headless-frames 60` where the player begins, 1280x720, quality High, an i7-13700F and a Radeon RX 9070 XT beside other work, the files
@@ -108,15 +138,17 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
 
 ## Missing
 
-- **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): the trains, the cabs and the events of
-  the scenery make no sounds yet, and nobody speaks. The blades of switches are drawn as they lay at the start. The screens in cabs are
+- **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): the blades of switches are drawn as they lay at the start. The screens in cabs are
   dark, their compartments and cabs aren't lit inside. The animals are left out, since they aren't drawn. Models which are animated
   by a file of their own (`.vmd`) stand still.
 - Saving a drive, the difficulty (it is the usual one), the driving log at the end, coupling by keys other than those of the original.
 - Timetable window with the card of the SKSRJ, task and texts of a scenario, map, list of stations: they show what only the simulation
   has.
 - Playing together: `--host` and `--join` are refused with a word to the player.
-- Captions come from files spoken through the sound of the world; the game itself says nothing yet.
+- **Of the sounds:** the lamp of the radio doesn't light as somebody speaks (`rsz-sim` doesn't tell the cab), other players aren't heard,
+  the loose cantilevers of the original don't creak.
+  Nobody has listened to any of it: it was checked by numbers. There is no window to lean out of, so a window of a cab is open only where
+  the vehicle has one as a control (`universalN: okno...`).
 - Not drawn: overhead lines by types (`rsz_track::catenary`) and the new shapes of rails and switches (`rsz_track::look`), which were being
   written beside this; the new roads (their lanes are tracks), the wind in the wires. Ground given as heights has under each triangle the
   material there is most of, without blending, and neither its patches nor its grass.

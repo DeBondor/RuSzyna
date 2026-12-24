@@ -20,15 +20,14 @@ use rsz_vehicle::world::Stock;
 use rsz_vehicle_def::mmd::{Places, SoundSlot};
 use rsz_vehicle_def::sound::{Placement as At, SoundDef};
 
-use super::made_trains;
+use super::made_world;
 use super::voice::{self, Voice};
+use crate::world::Heard;
 use crate::world::running::noises::{Noise, NoiseScene, Said, VehicleNoise};
 use crate::world::scene::Scene;
 
 /// So many sources are made for a look at most, so that a train coming near doesn't hold up a picture.
-const MOST_MADE: usize = 24;
-/// A vehicle which has just begun to be heard may have all of its sources at once when it is this near, metres.
-const AT_ONCE: f64 = 60.0;
+const MOST_MADE: usize = 6;
 /// The pictures of a second the original takes for granted where it eases something by the picture.
 const PICTURES: f64 = 60.0;
 /// The doors of a vehicle without a sound for them are heard so far, metres.
@@ -213,7 +212,7 @@ impl Rig {
         match part {
             Part::Wheels => {
                 for wheel in &sounds.wheel_clatter {
-                    made_trains::provide(audio, &stock.folder, &wheel.sound);
+                    made_world::provide(audio, &stock.folder, &wheel.sound);
                     let at = DVec3::new(0.0, 0.0, f64::from(wheel.along));
                     let voice = Voice::new(audio, &wheel.sound, setup(at));
                     self.wheels.push(voice);
@@ -226,16 +225,16 @@ impl Rig {
                 let (sound, places) = match device {
                     Some(device) => (&device.sound, Some(&device.places)),
                     None => {
-                        made_trains::provide_crackle(audio);
+                        made_world::provide_crackle(audio);
                         crackle = SoundDef {
                             placement: Some(At::External),
                             range: Some(250.0),
-                            ..SoundDef::single(made_trains::CRACKLE)
+                            ..SoundDef::single(made_world::CRACKLE)
                         };
                         (&crackle, None)
                     }
                 };
-                made_trains::provide(audio, &stock.folder, sound);
+                made_world::provide(audio, &stock.folder, sound);
                 let offsets: Vec<DVec3> = match places {
                     Some(Places::At(places)) => places.iter().map(|own| place(*own)).collect(),
                     Some(Places::Pantographs(_)) | None => {
@@ -397,17 +396,6 @@ fn vehicle_of(noise: &Noise) -> Option<VehicleId> {
     }
 }
 
-/// A sound which goes on, for whoever wants to know what is heard.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Playing {
-    /// The vehicle.
-    pub vehicle: VehicleId,
-    /// Its key in the definition.
-    pub what: &'static str,
-    /// Its volume and its pitch by the rules.
-    pub level: [f32; 2],
-}
-
 /// All vehicles in earshot.
 #[derive(Default)]
 pub struct Trains {
@@ -442,7 +430,8 @@ impl Trains {
             let Some(vehicle) = scene.vehicle(*id) else {
                 continue;
             };
-            let away = vehicle.motion.pose.position.distance(tick.ear) - 0.5 * noise.stock.definition.length();
+            let away =
+                vehicle.motion.pose.position.distance(tick.ear) - 0.5 * noise.stock.definition.length();
             let rig = self.rigs.entry(*id);
             let rig = rig.or_insert_with(|| Rig::new(*id, &noise.stock));
             if !Arc::ptr_eq(&rig.stock, &noise.stock) {
@@ -460,8 +449,7 @@ impl Trains {
             let Some(rig) = self.rigs.get_mut(id) else {
                 continue;
             };
-            let most = if away < AT_ONCE { usize::MAX } else { left };
-            left = left.saturating_sub(rig.grow(audio, away, most));
+            left = left.saturating_sub(rig.grow(audio, away, left));
             rig.step(audio, noise, tick);
         }
     }
@@ -476,30 +464,26 @@ impl Trains {
     }
 
     /// What goes on or still sounds.
-    pub fn playing(&self, audio: &Audio) -> Vec<Playing> {
+    pub fn playing(&self, audio: &Audio) -> Vec<Heard> {
         let mut all = Vec::new();
         for (id, rig) in &self.rigs {
-            let of = |what: &'static str, voice: &Voice| {
-                audio.is_playing(voice.id).then_some(Playing {
-                    vehicle: *id,
-                    what,
-                    level: voice.level,
-                })
+            let named = |what: &str, level: [f32; 2]| Heard {
+                source: format!("{} {what}", id.0),
+                level,
             };
+            let of = |what: &str, voice: &Voice| audio.is_playing(voice.id).then(|| named(what, voice.level));
             for (slot, voices) in SoundSlot::all().zip(&rig.voices) {
                 all.extend(voices.iter().filter_map(|voice| of(slot.key(), voice)));
             }
             let wheels = rig.wheels.iter().flatten();
             all.extend(wheels.filter_map(|voice| of("wheel_clatter:", voice)));
-            let more = rig.passing.iter().chain(&rig.saying);
-            all.extend(
-                more.filter(|source| audio.is_playing(**source))
-                    .map(|_| Playing {
-                        vehicle: *id,
-                        what: "said or a door",
-                        level: [1.0; 2],
-                    }),
-            );
+            for (what, sources) in [
+                ("door by hand", &rig.passing[..]),
+                ("announcement", rig.saying.as_slice()),
+            ] {
+                let heard = sources.iter().filter(|source| audio.is_playing(**source));
+                all.extend(heard.map(|_| named(what, [1.0; 2])));
+            }
         }
         all
     }

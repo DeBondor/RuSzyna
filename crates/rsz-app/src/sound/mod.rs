@@ -5,7 +5,7 @@
 pub mod cab;
 mod ears;
 pub mod made;
-pub mod made_trains;
+pub mod made_world;
 mod rain;
 pub mod running;
 pub mod scenery;
@@ -438,6 +438,22 @@ mod tests {
         );
         let rain = hear(&mut sound, &of_weather(0.0, 1.0), None);
         assert!(rain > 2.0 * calm, "{rain} {calm}");
+    }
+
+    #[test]
+    fn every_output_of_the_settings_is_one_of_the_mixer() {
+        use rsz_launcher_core::settings::SoundOutput;
+        let mut settings = Settings::default();
+        for output in SoundOutput::ALL {
+            settings.sound.output = output;
+            settings.sound.head_radius = 90.0;
+            settings.sound.voices = 48;
+            let mixing = Mixing::of(&settings);
+            assert_eq!(mixing.output.name(), output.word());
+            assert!((mixing.head_radius - 0.09).abs() < 1e-6);
+            assert_eq!(mixing.voices, 48);
+            Sound::new(None).set_mixing(&mixing);
+        }
     }
 
     #[test]

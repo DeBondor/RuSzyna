@@ -256,7 +256,11 @@ impl Rig {
                     voice.set(audio, voice.gain_at(pressure), voice.pitch_at(slip.abs()));
                 } else {
                     let turns = share_of(power.revolutions, fiz.engine.max_revolutions);
-                    let gain = if pressure > 0.2 { voice.gain_at(0.2 * turns) } else { 0.0 };
+                    let gain = if pressure > 0.2 {
+                        voice.gain_at(0.2 * turns)
+                    } else {
+                        0.0
+                    };
                     voice.set(audio, gain, 1.0);
                 }
             }
@@ -503,7 +507,11 @@ impl Rig {
             _ => return,
         };
         for voice in self.of(slot) {
-            let pitch = if voice.is_combined { row } else { voice.pitch_at(1.0) };
+            let pitch = if voice.is_combined {
+                row
+            } else {
+                voice.pitch_at(1.0)
+            };
             voice.set(audio, voice.gain_at(strength), pitch);
             voice.once(audio);
         }

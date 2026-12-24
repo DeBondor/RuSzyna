@@ -11,7 +11,7 @@ use super::voice::Voice;
 /// The file with the sounds the player prefers.
 const OVERRIDES: &str = "data/sound_overrides.txt";
 /// The name of the rain in it, and that of the rain without it.
-const RAIN: (&str, &str) = ("weather.rainsound:", "rain-sound-loop");
+const RAIN: (&str, &str) = (concat!("weather", ".rainsound:"), "rain-sound-loop");
 /// The most of the file which is read.
 const LONGEST: u64 = 1 << 20;
 
@@ -58,11 +58,17 @@ mod tests {
 
     #[test]
     fn the_player_chooses_the_rain() {
-        let text = "other: some.wav\nweather.rainsound: { sound0: light.wav sound70: heavy.wav }";
+        let text = format!(
+            "other: some.wav\n{} {{ sound0: light.wav sound70: heavy.wav }}",
+            RAIN.0
+        );
         let mut warnings = Vec::new();
-        let rain = find(text, RAIN.0, &mut warnings).expect("the rain");
+        let rain = find(&text, RAIN.0, &mut warnings).expect("the rain");
         assert_eq!(rain.files(), ["light.wav", "heavy.wav"]);
-        assert_eq!(find(text, "other:", &mut warnings).expect("it").files(), ["some.wav"]);
+        assert_eq!(
+            find(&text, "other:", &mut warnings).expect("it").files(),
+            ["some.wav"]
+        );
         assert!(find("", RAIN.0, &mut warnings).is_none());
         assert_eq!(warnings, Vec::<String>::new());
     }

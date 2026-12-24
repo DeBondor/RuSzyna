@@ -300,7 +300,11 @@ fn brakes_of(definition: &VehicleDefinition, state: &VehicleState) -> Brakes {
         let blocks = f64::from(fiz.wheels.axles) * f64::from(fiz.brakes.blocks_per_axle.max(1));
         let most = force_at_ratio(definition, state, 1.0, speed) / blocks;
         let ratio = brakes.unit_force / most.max(1.0);
-        if ratio.is_nan() { 0.0 } else { ratio.clamp(0.0, 1.0) }
+        if ratio.is_nan() {
+            0.0
+        } else {
+            ratio.clamp(0.0, 1.0)
+        }
     } else {
         0.0
     };
@@ -333,9 +337,10 @@ pub(super) fn of(simulation: &Simulation, id: VehicleId, own_train: bool) -> Opt
     let (electrics, supply) = (&state.electrics, &state.air.supply);
     let voltage = electrics.low_voltage.power_24v || electrics.low_voltage.power_110v;
     let has_compressor = definition.fiz.air.compressor.speed > 0.0;
-    let converter = electrics.converter.running.then(|| {
-        train_voltage(fleet, definition, state).max(electrics.pantograph_circuit.supply_voltage)
-    });
+    let converter = electrics
+        .converter
+        .running
+        .then(|| train_voltage(fleet, definition, state).max(electrics.pantograph_circuit.supply_voltage));
     let mut horns = state.cab.horns;
     if state.body.speed > 0.5 && state.air.brakes.alarm_chain {
         // the emergency brake of a moving vehicle blows them too

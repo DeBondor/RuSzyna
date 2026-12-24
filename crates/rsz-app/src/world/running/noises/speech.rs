@@ -36,7 +36,10 @@ pub fn read(text: &str) -> Vec<Line> {
     let mut lines = Vec::new();
     for row in text.lines() {
         // more than one may stand in a row
-        let mut parts = row.split(['[', ']']).map(str::trim).filter(|part| !part.is_empty());
+        let mut parts = row
+            .split(['[', ']'])
+            .map(str::trim)
+            .filter(|part| !part.is_empty());
         while let Some(first) = parts.next() {
             if lines.len() == MOST_LINES {
                 return lines;

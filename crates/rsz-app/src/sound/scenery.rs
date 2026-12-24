@@ -78,7 +78,9 @@ impl ScenerySounds {
             placement: Placement::External,
             ..SourceSetup::at(spot.position, spot.range)
         };
-        let source = audio.add(&SoundDef::single(spot.file.as_deref()?), setup);
+        let file = spot.file.as_deref()?;
+        super::made_world::provide_scenery(audio, file);
+        let source = audio.add(&SoundDef::single(file), setup);
         self.sources.insert(sound, source);
         Some(source)
     }
@@ -191,14 +193,24 @@ impl ScenerySounds {
         audio.remove(source);
     }
 
-    /// The numbers of the sounds which are heard.
-    pub fn playing(&self, audio: &Audio) -> Vec<SoundId> {
-        let heard = self.sources.iter().filter(|(_, source)| audio.is_playing(**source));
-        heard.map(|(sound, _)| *sound).collect()
-    }
-
-    /// How many conductors speak.
-    pub fn conductors(&self) -> usize {
-        self.conductors.len()
+    /// The sounds which are heard.
+    pub fn playing(&self, audio: &Audio) -> Vec<String> {
+        let spots = self.sources.iter().map(|(sound, source)| {
+            let file = self
+                .spots
+                .get(sound.0 as usize)
+                .and_then(|spot| spot.file.as_deref());
+            (
+                format!("scenery {} {}", sound.0, file.unwrap_or_default()),
+                source,
+            )
+        });
+        let conductors = self.conductors.iter();
+        let conductors = conductors.map(|(id, source)| (format!("{} conductor", id.0), source));
+        spots
+            .chain(conductors)
+            .filter(|(_, source)| audio.is_playing(**source))
+            .map(|(name, _)| name)
+            .collect()
     }
 }

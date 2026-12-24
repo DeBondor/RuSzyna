@@ -11,14 +11,14 @@ use rsz_cab::{SoundCue, SoundSource};
 use rsz_core::VehicleId;
 use rsz_vehicle_def::cab::{CabSound, FmRadio as Kind};
 
-use super::made_trains;
+use super::made_world;
 use super::voice::Voice;
 use crate::world::running::noises::{CabBook, CabNoise};
 
 /// The broadcast receiver is heard this far, metres.
 const RECEIVER_RANGE: f32 = 15.0;
 /// So many sources are made for a look at most.
-const MOST_MADE: usize = 48;
+const MOST_MADE: usize = 6;
 
 /// What is only heard shut in the cab: outside there is the thing itself.
 fn is_of_riding(sound: CabSound) -> bool {
@@ -41,6 +41,8 @@ struct Desk {
     voices: HashMap<SoundSource, Voice>,
     radio: CabRadio,
     state: RadioState,
+    /// Somebody speaks on the channel of the radio.
+    speaks: bool,
     receiver: Option<FmRadio>,
 }
 
@@ -76,9 +78,7 @@ impl CabSounds {
     /// Follows the player from cab to cab, and makes the sounds of the one they are in. `folder` is that of the vehicle.
     fn follow(&mut self, audio: &mut Audio, now: Option<(&CabNoise, &str)>) {
         let is_same = match (&self.desk, now) {
-            (Some(desk), Some((now, _))) => {
-                desk.vehicle == now.vehicle && Arc::ptr_eq(&desk.book, &now.book)
-            }
+            (Some(desk), Some((now, _))) => desk.vehicle == now.vehicle && Arc::ptr_eq(&desk.book, &now.book),
             (None, None) => true,
             _ => false,
         };
@@ -92,6 +92,7 @@ impl CabSounds {
                 voices: HashMap::new(),
                 radio: CabRadio::new(now.vehicle, now.book.radio.as_dvec3()),
                 state: RadioState::default(),
+                speaks: false,
                 receiver: None,
             });
         }
@@ -101,7 +102,7 @@ impl CabSounds {
             let Some(own) = desk.book.sounds.get(&source) else {
                 continue;
             };
-            made_trains::provide(audio, &desk.folder, &own.definition);
+            made_world::provide(audio, &desk.folder, &own.definition);
             let setup = SourceSetup {
                 offset: own.place.as_dvec3(),
                 ..SourceSetup::on(desk.vehicle, &desk.folder, rsz_audio::Placement::Internal, 7.5)
@@ -114,12 +115,7 @@ impl CabSounds {
 
     /// The simulation went on. `shut` is whether one listens in this cab with its windows shut, `outside` whether one looks from
     /// outside of all vehicles.
-    pub fn step(
-        &mut self,
-        audio: &mut Audio,
-        now: Option<(&CabNoise, &str)>,
-        (shut, outside): (bool, bool),
-    ) {
+    pub fn step(&mut self, audio: &mut Audio, now: Option<(&CabNoise, &str)>, (shut, outside): (bool, bool)) {
         self.follow(audio, now);
         let (Some(desk), Some((now, _))) = (&mut self.desk, now) else {
             return;
@@ -147,7 +143,7 @@ impl CabSounds {
             channel: now.channel,
             volume: now.volume,
         };
-        desk.radio.update(audio, &desk.state);
+        desk.speaks = desk.radio.update(audio, &desk.state);
     }
 
     /// Goes on with the receiver, for every picture.
@@ -214,6 +210,8 @@ impl CabSounds {
 
     /// The keys of the sounds which are heard, with their volume and pitch.
     pub fn playing(&self, audio: &Audio) -> Vec<(String, [f32; 2])> {
+        let radio = self.desk.iter().filter(|desk| desk.speaks);
+        let radio = radio.map(|desk| ("radio".to_owned(), [desk.state.volume, 1.0]));
         let voices = self.desk.iter().flat_map(|desk| &desk.voices);
         voices
             .filter(|(_, voice)| audio.is_playing(voice.id))
@@ -224,6 +222,7 @@ impl CabSounds {
                 };
                 (name, voice.level)
             })
+            .chain(radio)
             .collect()
     }
 }

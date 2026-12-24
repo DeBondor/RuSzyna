@@ -61,7 +61,11 @@ impl Rig {
         let heats = devices.heating && (!is_diesel || turns > 0.01);
         for voice in self.of(S::Heater) {
             if heats {
-                let pitch = if voice.is_combined { turns * 60.0 * 0.01 } else { 1.0 };
+                let pitch = if voice.is_combined {
+                    turns * 60.0 * 0.01
+                } else {
+                    1.0
+                };
                 voice.set_pitch(audio, pitch);
             }
             voice.hold_if(audio, heats);
@@ -76,7 +80,11 @@ impl Rig {
         let pitch = (fiz.air.compressor.supply == CompressorSupply::Engine).then(|| {
             // recorded with the engine running idle
             let factor = now.power.highest / now.power.idle * now.power.share;
-            if factor.is_finite() { factor.clamp(0.5, 2.5) } else { 1.0 }
+            if factor.is_finite() {
+                factor.clamp(0.5, 2.5)
+            } else {
+                1.0
+            }
         });
         for (slot, presses) in [(S::Compressor, true), (S::CompressorIdle, false)] {
             for voice in self.of(slot) {
@@ -170,7 +178,11 @@ impl Rig {
                 None
             };
             for voice in slot.map(|slot| self.of(slot)).into_iter().flatten() {
-                let pitch = if voice.is_combined { row } else { voice.pitch_at(1.0) };
+                let pitch = if voice.is_combined {
+                    row
+                } else {
+                    voice.pitch_at(1.0)
+                };
                 voice.set_pitch(audio, pitch);
                 voice.once(audio);
             }

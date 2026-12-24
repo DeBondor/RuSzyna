@@ -366,7 +366,12 @@ impl RailSinging {
             self.since_scan = 0.0;
             listen(rails, audio.listener().position, &self.tuning)
         });
-        self.follow(audio, lines, &|track, listener| rails.nearest_on(track, listener), dt);
+        self.follow(
+            audio,
+            lines,
+            &|track, listener| rails.nearest_on(track, listener),
+            dt,
+        );
     }
 
     /// The same with the rails looked at by somebody else: `lines` are what [`listen`] found since the last call, if it looked
@@ -505,9 +510,7 @@ impl RailSinging {
         let share = (dt * EASING).clamp(0.0, 1.0);
         ease(&mut voice.played, &voice.target, share, self.tuning.audible);
         let listener = *audio.listener();
-        let rail = voice
-            .track
-            .and_then(|track| nearest(track, listener.position));
+        let rail = voice.track.and_then(|track| nearest(track, listener.position));
         let mut pitch = 1.0;
         if let Some(rail) = rail {
             // the sound comes from the rail where it's nearest the listener, moving with them

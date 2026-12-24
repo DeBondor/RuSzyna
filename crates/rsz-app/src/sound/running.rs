@@ -12,11 +12,11 @@ use rsz_vehicle_def::cab::CabSound;
 
 use super::cab::CabSounds;
 use super::scenery::ScenerySounds;
-use super::trains::{self, Playing, Tick, Trains};
+use super::trains::{self, Tick, Trains};
 use crate::content::Content;
-use crate::world::WorldSound;
 use crate::world::running::noises::{Ear, Ears, Noise, NoiseScene, nearest_on};
 use crate::world::scene::Scene;
+use crate::world::{Heard, WorldSound};
 
 /// The list of the stations of the broadcast receiver, which the player writes into the folder of the game or an add-on. Without it
 /// the receiver only hisses, and the network is never asked for anything.
@@ -72,21 +72,6 @@ impl RunningSound {
         }
     }
 
-    /// The sounds of the vehicles which are heard now.
-    pub fn trains(&self, audio: &Audio) -> Vec<Playing> {
-        self.trains.playing(audio)
-    }
-
-    /// Those of the cab, by their keys, with their volume and pitch.
-    pub fn cab(&self, audio: &Audio) -> Vec<(String, [f32; 2])> {
-        self.cab.playing(audio)
-    }
-
-    /// The sounds of the scenery and the conductors.
-    pub fn scenery(&self) -> &ScenerySounds {
-        &self.scenery
-    }
-
     fn step(&mut self, audio: &mut Audio, scene: &Scene, noises: &NoiseScene) {
         let listener = *audio.listener();
         let dt = (noises.time - self.time).clamp(0.0, LONGEST);
@@ -97,11 +82,7 @@ impl RunningSound {
         });
         let outside = !listener.place.enclosed() && !noises.open;
         let runs = |sound: CabSound| {
-            cab.is_some_and(|cab| {
-                cab.book
-                    .sounds
-                    .contains_key(&rsz_cab::SoundSource::Cab(sound))
-            })
+            cab.is_some_and(|cab| cab.book.sounds.contains_key(&rsz_cab::SoundSource::Cab(sound)))
         };
         let tick = Tick {
             dt,
@@ -122,7 +103,11 @@ impl RunningSound {
         self.scenery.step(audio, &noises.loops, listener.position);
         if noises.rails.in_tunnel != self.in_tunnel {
             self.in_tunnel = noises.rails.in_tunnel;
-            let space = if self.in_tunnel { Space::Tunnel } else { Space::Open };
+            let space = if self.in_tunnel {
+                Space::Tunnel
+            } else {
+                Space::Open
+            };
             audio.set_echo(space.echo());
         }
     }
@@ -201,5 +186,19 @@ impl WorldSound for RunningSound {
         }
         self.cab.play(audio, noises.cab.as_ref(), dt);
         self.sing(audio, noises, dt);
+    }
+
+    fn heard(&self, audio: &Audio) -> Vec<Heard> {
+        let mut all = self.trains.playing(audio);
+        let cab = self.cab.playing(audio).into_iter();
+        all.extend(cab.map(|(name, level)| Heard {
+            source: format!("cab {name}"),
+            level,
+        }));
+        all.extend(self.scenery.playing(audio).into_iter().map(|source| Heard {
+            source,
+            level: [1.0; 2],
+        }));
+        all
     }
 }

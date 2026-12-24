@@ -12,6 +12,7 @@ mod model;
 mod synth;
 
 pub use effect::{
-    Joint, NextTrack, RailLine, RailPoint, RailSinging, RailVehicle, Rails, Surroundings, TrainVehicle, listen,
+    Joint, NextTrack, RailLine, RailPoint, RailSinging, RailVehicle, Rails, Surroundings, TrainVehicle,
+    listen,
 };
 pub use model::Tuning;

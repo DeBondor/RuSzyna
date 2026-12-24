@@ -39,9 +39,7 @@ pub(super) fn curve(run: &Run) -> f64 {
         return 0.0;
     }
     let sharp = run.on_switch && run.radius.abs() < 1500.0;
-    run.lateral.abs()
-        * lerp(0.5, 1.0, (run.speed / 40.0).clamp(0.0, 1.0))
-        * if sharp { 100.0 } else { 1.0 }
+    run.lateral.abs() * lerp(0.5, 1.0, (run.speed / 40.0).clamp(0.0, 1.0)) * if sharp { 100.0 } else { 1.0 }
 }
 
 fn side_of(side: Side) -> Place {

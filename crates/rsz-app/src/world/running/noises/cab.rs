@@ -136,7 +136,11 @@ fn swaying(config: &HuntingShaking, speed: f64) -> f64 {
         return 0.0;
     }
     let amount = (speed - begin) / (end - begin);
-    if amount.is_nan() { 0.0 } else { amount.clamp(0.0, 1.0) }
+    if amount.is_nan() {
+        0.0
+    } else {
+        amount.clamp(0.0, 1.0)
+    }
 }
 
 fn by(formula: &Formula, quantity: f64) -> f64 {
@@ -162,11 +166,17 @@ fn hunting(simulation: &Simulation, desk: &Desk) -> Option<Loop> {
     let share = speed / (1.0 + highest);
     let mut gain = by(&sound.amplitude, share + (1.0 - share) * 0.5);
     if state.body.wheels.revolutions.abs() > 0.01 {
-        let blocks = f64::from(definition.fiz.wheels.axles)
-            * f64::from(definition.fiz.brakes.blocks_per_axle.max(1));
+        let blocks =
+            f64::from(definition.fiz.wheels.axles) * f64::from(definition.fiz.brakes.blocks_per_axle.max(1));
         let most = (force_at_ratio(definition, state, 1.0, speed) / blocks).max(1.0);
         let ratio = state.air.brakes.unit_force / most;
-        gain *= 1.0 + 0.125 * if ratio.is_nan() { 0.0 } else { ratio.clamp(0.0, 1.0) };
+        gain *= 1.0
+            + 0.125
+                * if ratio.is_nan() {
+                    0.0
+                } else {
+                    ratio.clamp(0.0, 1.0)
+                };
     }
     let track = vehicle
         .track()
@@ -195,7 +205,12 @@ impl Bench {
                 book
             }
         };
-        let mut loops: Vec<_> = cab.noise().loops().iter().map(|(name, own)| (*name, *own)).collect();
+        let mut loops: Vec<_> = cab
+            .noise()
+            .loops()
+            .iter()
+            .map(|(name, own)| (*name, *own))
+            .collect();
         if loops.iter().all(|(name, _)| *name != CabSound::HuntingNoise) {
             loops.extend(hunting(simulation, desk).map(|own| (CabSound::HuntingNoise, own)));
         }
