@@ -609,7 +609,10 @@ fn a_keeper_out_of_a_save_draws_the_same_chances() {
         now += DT;
         let (one, other) = (step(&mut keeper, now), step(&mut again, now));
         assert_eq!(one, other, "at {now}");
-        put += one.iter().filter(|change| matches!(change, Change::Put { .. })).count();
+        put += one
+            .iter()
+            .filter(|change| matches!(change, Change::Put { .. }))
+            .count();
     }
     assert!(put > 3, "chances were drawn: {put}");
     assert_eq!(again.save(), keeper.save());
