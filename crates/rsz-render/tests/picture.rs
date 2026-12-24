@@ -586,7 +586,7 @@ fn a_reflection_goes_along_with_a_vehicle() {
 fn a_puddle_mirrors_more_than_dry_ground() {
     let shoot = |wetness: f32| {
         let settings = with(PictureSettings {
-            reflection_steps: 128,
+            reflection_steps: PictureSettings::of(Quality::High).reflection_steps,
             ..nothing()
         });
         let mut stage = Stage::new(SIZE, settings)?;

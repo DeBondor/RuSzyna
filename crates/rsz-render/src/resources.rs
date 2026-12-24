@@ -14,7 +14,7 @@ use crate::ids::{MaterialId, ModelId, TextureId};
 use crate::material::{Features, MaterialDesc, Role, TEXTURES};
 use crate::mesh::PreparedModel;
 use crate::settings::Settings;
-use crate::textures::{FORGOTTEN, PreparedTexture, Textures};
+use crate::textures::{CanvasBrush, FORGOTTEN, PreparedTexture, Textures};
 
 /// Something the renderer needs.
 #[derive(Clone, Debug, PartialEq)]
@@ -399,6 +399,11 @@ impl Resources {
         self.textures.paint(&self.gpu, canvas, rgba)
     }
 
+    /// A brush for a canvas, to fill it from another thread, so that the one which draws spends nothing on it. `None`: it is not a canvas.
+    pub fn brush(&mut self, canvas: TextureId) -> Option<CanvasBrush> {
+        self.textures.brush(&self.gpu, canvas)
+    }
+
     /// How much there is.
     pub fn holdings(&self) -> Holdings {
         Holdings {
@@ -612,6 +617,7 @@ impl Resources {
     pub(crate) fn begin(&mut self, settings: &Settings) -> u64 {
         self.frame += 1;
         self.set_anisotropy(settings.anisotropy);
+        self.textures.look_at_brushes();
         let mut left = settings.upload_bytes;
         // without its triangles nothing is seen of a thing, so they go first, but not with all of the budget
         let mut for_models = left * 2 / 3;

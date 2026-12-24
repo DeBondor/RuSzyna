@@ -177,6 +177,10 @@ impl Stage {
     /// Draws the frame once.
     pub fn draw(&mut self, frame: &Frame<'_>) -> Stats {
         self.time += 1.0 / 60.0;
+        // no window holds the frames back here: on a busy card hundreds of them would wait, each with its buffers, in some GB
+        if (self.time * 60.0) as u64 % 8 == 0 {
+            let _ = self.renderer.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        }
         self.renderer.render(
             &Frame {
                 time: self.time,
