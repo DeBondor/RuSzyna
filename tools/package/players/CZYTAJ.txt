@@ -1,0 +1,50 @@
+RuSzyna {version}
+=================
+
+Darmowy symulator kolei. Prowadzisz pociąg, wychodzisz z kabiny, chodzisz po wagonach i peronach,
+także razem z innymi graczami.
+
+URUCHOMIENIE
+
+1. Rozpakuj cały folder. Nie uruchamiaj programów wprost z archiwum zip.
+2. Otwórz {launcher}. Zapyta o język, znajdzie MaSzynę, jeśli ją masz, i zaproponuje pierwszą jazdę.
+
+Bez MaSzyny można jeździć po Testowie, małej linii, która jest w tej paczce. Ze scenerii, pojazdów
+i dźwięków zainstalowanej MaSzyny RuSzyna korzysta, ale niczego w jej folderze nie zmienia, dopóki sam
+o to nie poprosisz w Dodatkach.
+
+INSTALACJA, AKTUALIZACJA, USUWANIE
+
+RuSzyna działa z każdego folderu. Możesz ją też zainstalować: Ustawienia > Launcher i gra > Zainstaluj.
+Dostaniesz skróty i linki ruszyna://, którymi znajomi zapraszają do wspólnej jazdy. Uprawnienia
+administratora nie są potrzebne. W tym samym miejscu zaktualizujesz ją z pobranego pliku zip, wrócisz
+do poprzedniej wersji i usuniesz program, na życzenie razem z zapisanymi jazdami i ustawieniami.
+
+System Windows może ostrzec, że nie zna wydawcy: paczka nie jest podpisana. Czy plik zip jest cały,
+sprawdzisz, porównując jego sumę SHA-256 z plikiem .sha256 obok niego:
+    certutil -hashfile <plik zip> SHA256
+
+WYMAGANIA
+
+Karta graficzna z Vulkanem albo DirectX 12 (w systemie macOS: z Metalem) i aktualny sterownik.
+Duże scenerie potrzebują 16 GB pamięci. Launcher sam sprawdza komputer i dobiera ustawienia.
+
+GDY COŚ NIE DZIAŁA
+
+Otwórz Pomoc w launcherze. Szuka znanych kłopotów i przygotowuje raport bez danych osobowych.
+Nic nie jest wysyłane samo.
+
+CO JEST W FOLDERZE
+
+{launcher}   launcher, od niego zacznij
+{game}   gra
+{server}   serwer dla wspólnych jazd, bez okna
+{check}   sprawdza scenerie, pojazdy i dodatki
+{cli}   launcher w wierszu poleceń: {cli} help
+{pyhost}   rysuje ekrany w kabinach, bez dostępu do twoich plików
+content/   Testowo, nasza własna linia (CC0)
+LICENSE, THIRD-PARTY.txt   licencje RuSzyny (MPL-2.0) i bibliotek
+package.json   lista plików z sumami
+
+Kod źródłowy: https://github.com/DeBondor/RuSzyna
+RuSzyna jest projektem nieoficjalnym i nie jest związana z zespołem MaSzyny.
