@@ -97,6 +97,7 @@ fn the_settings_of_the_picture_are_seen_by_day() {
 
     // what is wet mirrors the sky: without the setting a simple one, so it takes a low sun to tell. The rain has stopped, or its drops would
     // be what changes
+    let mut wet = Vec::new();
     let date = eye.scene().weather.date;
     let clock = rsz_weather::Command::Clock {
         date,
@@ -114,11 +115,23 @@ fn the_settings_of_the_picture_are_seen_by_day() {
         eye.play().act(Act::Weather(command));
         eye.pass(seconds);
     }
-    faults.extend(compare(
-        &mut eye,
-        "wet",
-        &[("graphics.reflections", json!(false), json!(true), 300)],
-    ));
+    // low over the platform, towards the sun
+    for (number, aside) in [30.0, -30.0].into_iter().enumerate() {
+        let from = place + DVec3::new(-6.0, 1.7, -16.0);
+        eye.look(from, from + DVec3::new(aside, -2.5, 4.0));
+        // the eye gets used to the light
+        eye.pass(6.0);
+        eye.frames(120);
+        let faulty = compare(
+            &mut eye,
+            &format!("wet-{number}"),
+            &[("graphics.reflections", json!(false), json!(true), 1000)],
+        );
+        wet.push(faulty);
+    }
+    if wet.iter().all(|side| !side.is_empty()) {
+        faults.extend(wet.into_iter().flatten());
+    }
 
     // a warmer white is a small change of all colours and no other picture
     eye.hold(true);

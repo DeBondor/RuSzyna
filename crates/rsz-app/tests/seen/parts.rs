@@ -2,7 +2,7 @@
 //! Everything of a vehicle the scene moves, hides or lights has to be seen to do so: each part is bent by hand, and the picture has to change.
 //! A part which was melted into the walls when its model was made ready stands still here.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_app::content::models::{LoadedModel, Purpose, load};
@@ -55,40 +55,31 @@ fn bend(part: &mut PartState) {
     }
 }
 
-/// What hangs together lies no farther apart than this, metres. Many cabs have two desks, and a lever of one name at each.
+/// Of a part only what lies within this distance of the point the nearest to the eyes is looked at, metres. Many cabs have two desks, and one
+/// lever for both.
 const TOGETHER: f32 = 0.45;
 
-/// The box around the submodels of a name with all below them, in the frame of the vehicle: of those at the place which is the nearest to
-/// `eyes`. With `drums` only that around the digits below it: a counter is small, and what it hangs on may be large.
+/// The box around the submodel of a name with all below it, in the frame of the vehicle, as far as it is near the place the nearest to `eyes`.
+/// With `drums` only that around the digits below it: a counter is small, and what it hangs on may be large.
 fn around(tree: &Model, name: &str, drums: bool, eyes: Vec3) -> Option<[Vec3; 2]> {
     let rest = tree.rest_transforms();
+    // of several of one name the original moves the first
+    let top = tree.find(name)?;
     let is_digit = |id: &SubmodelId| tree[*id].name.starts_with(|first: char| first.is_ascii_digit());
-    let ids: BTreeSet<usize> = tree
-        .find_all(name)
-        .flat_map(|top| {
-            let digits = tree[top].children().iter().copied().filter(is_digit);
-            let tops = if drums { digits.collect() } else { vec![top] };
-            tops.into_iter()
-                .flat_map(|top| tree.branch(top))
-                .collect::<Vec<_>>()
-        })
-        .map(SubmodelId::index)
-        .collect();
-    let join = |a: Option<[Vec3; 2]>, [low, high]: [Vec3; 2]| {
-        let [least, most] = a.unwrap_or([low, high]);
-        Some([least.min(low), most.max(high)])
-    };
-    let mut boxes = Vec::new();
-    for (id, submodel) in tree.iter().filter(|(id, _)| ids.contains(&id.index())) {
-        let points = submodel.geometry().into_iter().flat_map(|own| own.vertices());
-        let points = points.map(|vertex| [rest[id.index()].transform_point3(vertex.position); 2]);
-        boxes.extend(points.fold(None, join));
+    let digits = tree[top].children().iter().copied().filter(is_digit);
+    let tops: Vec<SubmodelId> = if drums { digits.collect() } else { vec![top] };
+    let mut points = Vec::new();
+    for id in tops.into_iter().flat_map(|top| tree.branch(top)) {
+        let vertices = tree[id].geometry().into_iter().flat_map(|own| own.vertices());
+        points.extend(vertices.map(|vertex| rest[id.index()].transform_point3(vertex.position)));
     }
-    let middle = |ends: &[Vec3; 2]| (ends[0] + ends[1]) * 0.5;
-    let away = |ends: &&[Vec3; 2]| middle(ends).distance(eyes);
-    let nearest = middle(boxes.iter().min_by(|a, b| away(a).total_cmp(&away(b)))?);
-    let near = boxes.iter().filter(|ends| middle(ends).distance(nearest) < TOGETHER);
-    near.copied().fold(None, join)
+    let away = |point: &&Vec3| point.distance_squared(eyes);
+    let nearest = *points.iter().min_by(|a, b| away(a).total_cmp(&away(b)))?;
+    let near = points.iter().filter(|point| point.distance(nearest) < TOGETHER);
+    near.fold(None, |around: Option<[Vec3; 2]>, point| {
+        let [low, high] = around.unwrap_or([*point; 2]);
+        Some([low.min(*point), high.max(*point)])
+    })
 }
 
 /// Bends every part of a vehicle for which `wanted` holds, one after the other, and looks from several sides whether that is seen. The time stands still.
