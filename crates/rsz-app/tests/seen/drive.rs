@@ -24,7 +24,7 @@ fn portray(eye: &mut Eye, shapes: &Shapes, moment: &str, parts: &[&'static str])
     let vehicle = eye.vehicle(ENGINE);
     let mut all = Vec::new();
     for part in parts {
-        let places = shapes.corners_in_world(&vehicle, VehicleModel::Cab(1), part);
+        let places = shapes.corners_in_world(&vehicle, VehicleModel::Cab(1), part, eye.eyes());
         let area = places.and_then(|places| stand_before(eye, &places));
         let area = area.unwrap_or_else(|| panic!("{part} isn't in the picture"));
         let here = eye.play().camera.here();

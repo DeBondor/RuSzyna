@@ -55,9 +55,12 @@ fn bend(part: &mut PartState) {
     }
 }
 
-/// The box around the submodels of a name with all below them, in the frame of the vehicle. With `drums` only that around the digits below it:
-/// a counter is small, and what it hangs on may be large.
-fn around(tree: &Model, name: &str, drums: bool) -> Option<[Vec3; 2]> {
+/// What hangs together lies no farther apart than this, metres. Many cabs have two desks, and a lever of one name at each.
+const TOGETHER: f32 = 0.45;
+
+/// The box around the submodels of a name with all below them, in the frame of the vehicle: of those at the place which is the nearest to
+/// `eyes`. With `drums` only that around the digits below it: a counter is small, and what it hangs on may be large.
+fn around(tree: &Model, name: &str, drums: bool, eyes: Vec3) -> Option<[Vec3; 2]> {
     let rest = tree.rest_transforms();
     let is_digit = |id: &SubmodelId| tree[*id].name.starts_with(|first: char| first.is_ascii_digit());
     let ids: BTreeSet<usize> = tree
@@ -71,18 +74,21 @@ fn around(tree: &Model, name: &str, drums: bool) -> Option<[Vec3; 2]> {
         })
         .map(SubmodelId::index)
         .collect();
-    let mut around: Option<[Vec3; 2]> = None;
+    let join = |a: Option<[Vec3; 2]>, [low, high]: [Vec3; 2]| {
+        let [least, most] = a.unwrap_or([low, high]);
+        Some([least.min(low), most.max(high)])
+    };
+    let mut boxes = Vec::new();
     for (id, submodel) in tree.iter().filter(|(id, _)| ids.contains(&id.index())) {
-        let Some(geometry) = submodel.geometry() else {
-            continue;
-        };
-        for vertex in geometry.vertices() {
-            let point = rest[id.index()].transform_point3(vertex.position);
-            let [low, high] = around.unwrap_or([point; 2]);
-            around = Some([low.min(point), high.max(point)]);
-        }
+        let points = submodel.geometry().into_iter().flat_map(|own| own.vertices());
+        let points = points.map(|vertex| [rest[id.index()].transform_point3(vertex.position); 2]);
+        boxes.extend(points.fold(None, join));
     }
-    around
+    let middle = |ends: &[Vec3; 2]| (ends[0] + ends[1]) * 0.5;
+    let away = |ends: &&[Vec3; 2]| middle(ends).distance(eyes);
+    let nearest = middle(boxes.iter().min_by(|a, b| away(a).total_cmp(&away(b)))?);
+    let near = boxes.iter().filter(|ends| middle(ends).distance(nearest) < TOGETHER);
+    near.copied().fold(None, join)
 }
 
 /// Bends every part of a vehicle for which `wanted` holds, one after the other, and looks from several sides whether that is seen. The time stands still.
@@ -94,10 +100,12 @@ pub fn follow(eye: &mut Eye, id: VehicleId, wanted: &dyn Fn(&PartState) -> bool)
     }
     let shapes = Shapes::of(eye, &vehicle);
     let mut found = Found::default();
+    let eyes = eye.eyes();
     eye.hold(true);
     for ((model, name), part) in &parts {
         let drums = matches!(part.below, Below::Drums(_));
-        let Some([low, high]) = shapes.corners(*model, name, drums) else {
+        let seat = vehicle.motion.pose.to_local(eyes).as_vec3();
+        let Some([low, high]) = shapes.corners(*model, name, drums, seat) else {
             found.absent += 1;
             continue;
         };
@@ -118,7 +126,7 @@ pub fn follow(eye: &mut Eye, id: VehicleId, wanted: &dyn Fn(&PartState) -> bool)
         .map(|(x, y, z)| pose.rotation * DVec3::new(x, y, z).normalize())
         .into();
         if matches!(model, VehicleModel::Cab(_) | VehicleModel::Interior) {
-            ways.insert(0, (eye.eyes() - middle).normalize_or(DVec3::Y));
+            ways.insert(0, (eyes - middle).normalize_or(DVec3::Y));
         }
         let mut best = 0;
         for way in ways {
@@ -197,19 +205,21 @@ impl Shapes {
     }
 
     /// The least and the greatest corner of a part at rest, in the frame of the vehicle. Nothing when it has nothing to draw.
-    fn corners(&self, model: VehicleModel, name: &str, drums: bool) -> Option<[Vec3; 2]> {
-        let ends = around(&self.0.get(&model)?.model, name, drums)?;
+    fn corners(&self, model: VehicleModel, name: &str, drums: bool, eyes: Vec3) -> Option<[Vec3; 2]> {
+        let ends = around(&self.0.get(&model)?.model, name, drums, eyes)?;
         (f64::from(ends[0].distance(ends[1])) > SMALLEST).then_some(ends)
     }
 
-    /// All corners of the box around a part, in the world.
+    /// All corners of the box around a part, in the world: of the one the nearest to `eyes`.
     pub fn corners_in_world(
         &self,
         vehicle: &VehicleScene,
         model: VehicleModel,
         name: &str,
+        eyes: DVec3,
     ) -> Option<[DVec3; 8]> {
-        let ends = self.corners(model, name, false)?;
+        let eyes = vehicle.motion.pose.to_local(eyes).as_vec3();
+        let ends = self.corners(model, name, false, eyes)?;
         Some(std::array::from_fn(|corner| {
             let end = |axis: usize| f64::from(ends[corner >> axis & 1][axis]);
             vehicle.motion.pose.to_parent(DVec3::new(end(0), end(1), end(2)))

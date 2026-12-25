@@ -4,11 +4,13 @@
 use std::collections::BTreeSet;
 
 use rsz_app::game::Event;
+use rsz_app::world::scene::VehicleModel;
 use rsz_core::glam::{DVec3, Vec2};
 use rsz_input::{Command, Key};
 use rsz_vehicle_def::cab::{Control, Shows};
 
 use crate::eye::{Area, Eye, Opening, changed, turn};
+use crate::parts::Shapes;
 
 /// Stands a little before something in the cab, on the side of the driver's eyes, and looks at it. Its place in the picture.
 pub fn stand_before(eye: &mut Eye, places: &[DVec3; 8]) -> Option<Area> {
@@ -21,8 +23,14 @@ pub fn stand_before(eye: &mut Eye, places: &[DVec3; 8]) -> Option<Area> {
 }
 
 /// Looks at a control from the seat of the driver, with the zoom. Its place in the picture.
-fn from_the_seat(eye: &mut Eye, vehicle: &str, submodel: &str) -> Option<Area> {
-    let places = corners(eye, vehicle, submodel)?;
+fn from_the_seat(eye: &mut Eye, shapes: &Shapes, vehicle: &str, submodel: &str) -> Option<Area> {
+    let mut places = corners(eye, vehicle, submodel)?;
+    if places[0].distance(places[7]) > 0.6 {
+        // there is one at each of two desks
+        let (vehicle, eyes) = (eye.vehicle(vehicle), eye.eyes());
+        let nearest = shapes.corners_in_world(&vehicle, VehicleModel::Cab(1), submodel, eyes);
+        places = nearest.unwrap_or(places);
+    }
     let middle = places.iter().sum::<DVec3>() / 8.0;
     if !eye.face(middle) {
         return None;
@@ -53,7 +61,9 @@ fn point_at(eye: &mut Eye, label: &str, [low, high]: Area) -> bool {
 
 /// The mouse takes every control of the front cab of a vehicle which has a command, and moves it. What isn't seen to move, with the reason.
 pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
-    let kind = eye.vehicle(vehicle).kind;
+    let own = eye.vehicle(vehicle);
+    let shapes = Shapes::of(eye, &own);
+    let kind = own.kind;
     let Some(cab) = &kind.def.mmd.cabs.front else {
         return (0, Vec::new());
     };
@@ -77,7 +87,7 @@ pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
             continue;
         }
         let submodel = control.gauge.submodel.to_lowercase();
-        let Some(area) = from_the_seat(eye, vehicle, &submodel) else {
+        let Some(area) = from_the_seat(eye, &shapes, vehicle, &submodel) else {
             faults.push(format!("{label}: it isn't in the picture"));
             continue;
         };
