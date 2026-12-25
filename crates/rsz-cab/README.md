@@ -25,7 +25,7 @@ let mut rig = Rig::new();
 let vehicle = rig.wagon("the vehicle");
 let mmd = Mmd::default();
 
-// once for each kind of vehicle: its cabs, with the submodels of their models (`CabParts::of_models`)
+// once for each kind of vehicle: its cabs, with the submodels of their models (`CabParts::of_vehicle`)
 let kit = CabKit::new(&mmd, |_place, _cab| CabParts::everything());
 // somebody sits down
 let settings = CabSettings::default();

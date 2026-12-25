@@ -154,6 +154,12 @@ Rules of the line, for whoever changes it or puts another world there (`shell::s
    submodel of a lever, a button or a needle, which `rsz_cab::Cab::clicked` takes. With `Scene::drives` the pointer works the controls: a
    click finds the control, `rsz-input` makes the commands of it, by a press, a hold or a drag, and they come as `Act::Input`.
 6. `WorldSound::update` gets the `Audio` of the game for every picture.
+7. Submodels which nothing changes are melted together for the card. What `parts` or `works` changes has to be among those
+   `stage::controls::apart` names, or the player never sees it. `vehicles[].works.load.kind` chooses the model of the load.
+
+`cargo test -p rsz-app --lib _tests:: -- --ignored --nocapture` with `RSZ_MASZYNA_DIR` and `RSZ_SCRATCH` asks this of all vehicles of an
+installation, `RSZ_ONLY=ep07` of some: `seen_tests` (what the world changes is a part of its own), `clicks_tests` (a click moves the
+control), `dials_tests` (a needle points where the file says), `moving_tests` (wheels, doors, wipers and the like move).
 
 ## Playing together, saving, going on
 
