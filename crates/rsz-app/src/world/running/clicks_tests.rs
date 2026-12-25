@@ -27,11 +27,15 @@ struct Done {
 }
 
 /// How all submodels stand, by their names.
-fn stand(trial: &Trial) -> BTreeMap<Name, PartState> {
-    let parts = trial.world.kept[&trial.id].shape.parts.iter();
-    parts
-        .map(|part| (Name::clone(&part.submodel), part.clone()))
-        .collect()
+fn stand(trial: &Trial) -> BTreeMap<Name, Vec<PartState>> {
+    let mut all: BTreeMap<Name, Vec<PartState>> = BTreeMap::new();
+    for part in trial.world.kept[&trial.id].shape.parts.iter() {
+        // a lamp may light the submodel a button moves
+        all.entry(Name::clone(&part.submodel))
+            .or_default()
+            .push(part.clone());
+    }
+    all
 }
 
 fn give(trial: &mut Trial, command: Command, phase: Phase) {
@@ -146,6 +150,17 @@ fn click_all(trial: &mut Trial) -> Vec<(Control, Done)> {
     for (control, first, own) in done.iter_mut().filter(|(_, done, _)| !done.itself) {
         get_ready(trial, most);
         most = 6;
+        if *control == Control::ScndCtrl {
+            // the field is weakened with the last resistor out only
+            for position in 1..64 {
+                set(
+                    trial,
+                    (Command::MasterControllerSet, f64::from(position)),
+                    Phase::Press,
+                );
+                trial.go(FRAME);
+            }
+        }
         *first = click(trial, *control, own);
     }
     done.into_iter()
@@ -268,7 +283,7 @@ fn a_hand_moves_a_lever_by_a_notch_and_not_to_its_end() {
 #[ignore = "needs a MaSzyna installation"]
 fn every_control_of_any_cab_moves_when_it_is_clicked() {
     let Some(all) = Installation::find() else { return };
-    let [still, dead, idle, flat, unseen, far] = std::array::from_fn(|_| Tally::default());
+    let [still, dead, idle, flat, unseen, far, inside] = std::array::from_fn(|_| Tally::default());
     let (cabs, clicked) = (AtomicUsize::new(0), AtomicUsize::new(0));
     for cab in [1, 2] {
         all.each(cab, |label, trial| {
@@ -292,6 +307,16 @@ fn every_control_of_any_cab_moves_when_it_is_clicked() {
             }
             let mut fixed = BTreeSet::new();
             let desk = trial.world.simulation.desks().get(trial.id).expect("the desk");
+            let parts = desk.cab.kit().parts(desk.cab.place());
+            let submodels = desk
+                .cab
+                .panel()
+                .gauges()
+                .iter()
+                .flat_map(|gauge| gauge.submodels());
+            for name in submodels.filter(|name| parts.whence(name) == Some(rsz_cab::Whence::Interior)) {
+                inside.add(name.to_lowercase(), &label);
+            }
             let top_speed = trial.kind().def.fiz.body.max_speed as f32;
             for gauge in desk
                 .cab
@@ -344,6 +369,7 @@ fn every_control_of_any_cab_moves_when_it_is_clicked() {
     idle.print("controls without a command");
     flat.print("controls and needles which stand the same for every value");
     unseen.print("controls and needles which are hidden for good");
+    inside.print("controls in the simple interior only");
     far.print("needles which turn too little or too far");
     still.print("something else changed, the control stood still");
     dead.print("nothing changed at all");

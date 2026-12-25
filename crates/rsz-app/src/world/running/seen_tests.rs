@@ -278,7 +278,7 @@ fn units(game: &Path) -> BTreeMap<(String, String), (Vec<Member>, usize)> {
 }
 
 /// A straight track with a wire over it, and the vehicle with its unit on it, ready to go.
-fn scenery(entry: &Entry) -> String {
+fn scenery(entry: &Entry, driver: &str) -> String {
     let others = |side: usize| -> String {
         let all = entry.unit[side].iter().enumerate();
         let all = all.map(|(number, (folder, name, coupling))| {
@@ -300,7 +300,7 @@ fn scenery(entry: &Entry) -> String {
          node -1 0 wire traction feeder 3300 3000 0.01 cu 12 0\n0 5.8 -300\n0 5.8 300\n0 7.1 -300\n0 7.1 300\n\
          0.5 8 2 0 vis endtraction\nFirstInit\n\
          trainset none way 450 0.1\n{}\
-         node -1 0 {TRIED} dynamic {} none {} 0 headdriver {own} {load} enddynamic\n{}endtrainset\n",
+         node -1 0 {TRIED} dynamic {} none {} 0 {driver} {own} {load} enddynamic\n{}endtrainset\n",
         others(0),
         entry.folder,
         entry.name,
@@ -334,19 +334,22 @@ impl Installation {
             if !label.to_lowercase().contains(&only) {
                 continue;
             }
-            let file = format!("seen{}.scn", entries.len());
+            let file = format!("seen{}", entries.len());
             let load = load_of(&bare, &folder, &name);
             let unit = units.get(&(folder.to_lowercase(), name.clone())).cloned();
             let (whole, at) = unit.unwrap_or_default();
             let behind = whole.get(at + 1..).unwrap_or_default().to_vec();
             let unit = [whole[..at].to_vec(), behind];
-            let text = scenery(&Entry {
+            let entry = Entry {
                 folder,
                 name,
                 load,
                 unit,
-            });
-            std::fs::write(over.join("scenery").join(&file), text).expect("a file");
+            };
+            for (cab, driver) in [(1, "headdriver"), (2, "reardriver")] {
+                let path = over.join("scenery").join(format!("{file}_{cab}.scn"));
+                std::fs::write(path, scenery(&entry, driver)).expect("a file");
+            }
             entries.push((label, file));
         }
         Some(Self {
@@ -362,7 +365,8 @@ impl Installation {
             for _ in 0..8 {
                 scope.spawn(|| {
                     while let Some((label, file)) = self.entries.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        work(label, Trial::begin(&self.files, file, TRIED, cab));
+                        let file = format!("{file}_{cab}.scn");
+                        work(label, Trial::begin(&self.files, &file, TRIED, cab));
                     }
                 });
             }
@@ -381,7 +385,7 @@ fn load_of(files: &Vfs, folder: &str, name: &str) -> Option<String> {
     Some(def.fiz.load.accepted.first()?.name.clone())
 }
 
-fn definitions(game: &Path) -> Vec<(String, String)> {
+pub(super) fn definitions(game: &Path) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let mut folders = vec![(game.join("dynamic"), String::new())];
     while let Some((folder, path)) = folders.pop() {

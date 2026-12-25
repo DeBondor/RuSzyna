@@ -816,6 +816,8 @@ impl World for RunningWorld {
 #[cfg(test)]
 mod clicks_tests;
 #[cfg(test)]
+mod dials_tests;
+#[cfg(test)]
 mod moving_tests;
 #[cfg(test)]
 mod seen_tests;
