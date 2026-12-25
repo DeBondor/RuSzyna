@@ -52,13 +52,11 @@ pub struct Args {
     /// The language of --headless-frames in place of that of the settings: pl or en
     #[arg(long, value_name = "CODE")]
     pub language: Option<String>,
-    /// Any setting of --headless-frames by its id, as graphics.air=low or lens.upscaler=fsr. May be given several times
-    #[arg(long, value_name = "ID=VALUE")]
-    pub set: Vec<String>,
     /// Draws the interface over the pictures of --headless-frames
     #[arg(long)]
     pub interface: bool,
-    /// Another value for a setting in --headless-frames, as interface.scale=1.5 or panels.timetable=full. May be given several times
+    /// Another value for any setting in --headless-frames by its id, as interface.scale=1.5, panels.timetable=full, graphics.air=low or
+    /// lens.upscaler=fsr. May be given several times
     #[arg(long, value_name = "ID=VALUE")]
     pub set: Vec<SetArg>,
     /// Lets the computer drive the train of the player in --headless-frames

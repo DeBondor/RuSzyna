@@ -29,7 +29,7 @@ use rsz_scenery::Name;
 use rsz_sim::load::kind::{Kind, KindKey};
 use rsz_sim::objects::ObjectState;
 use rsz_sim::pace::blend;
-use rsz_sim::{Action, FRAME, Happening, Leaving, Refusal, Rules, Simulation};
+use rsz_sim::{Action, FRAME, Happening, Leaving, Refusal, Simulation};
 use rsz_vfs::UserDir;
 use rsz_walk::vehicle::OpeningKind;
 use rsz_walk::{VehicleMotion, VehicleWalk};

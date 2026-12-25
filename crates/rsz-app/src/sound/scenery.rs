@@ -50,7 +50,7 @@ impl ScenerySounds {
     /// Those of a scenery, by their numbers.
     pub fn new(content: &Content) -> Self {
         let mut spots = Vec::new();
-        for entry in &content.entries {
+        for entry in content.entries.iter() {
             if let Item::Sound(sound) = &entry.item {
                 let number = SoundId(spots.len() as u32);
                 let own = drawn(content.seed, number, sound.files.len());

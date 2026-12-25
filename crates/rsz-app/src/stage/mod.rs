@@ -35,7 +35,7 @@ use rsz_scenery::Lines as SceneryLines;
 use rsz_texture::Image;
 use rsz_track::catenary::Detail;
 use rsz_track::look::{ChunkId, Level, Look};
-use rsz_track::{Blades, Network};
+use rsz_track::Blades;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
@@ -975,7 +975,7 @@ impl Stage {
             let binding = spec.material.texture(2, "wipermask")?;
             spec.textures.get(spec.material.texture_name(binding, 0))?.clone()
         });
-        let (model, content) = (Arc::clone(&loaded.model), Arc::clone(&self.content));
+        let (model, content) = (loaded.model.clone(), Arc::clone(&self.content));
         self.jobs.give(-2.0, move || {
             let glass = GlassOfCab::find(&model, |name| fields.get(name).copied());
             let field = field.and_then(|path| {
@@ -1084,7 +1084,7 @@ fn with_lamps(mut loaded: LoadedModel) -> LoadedModel {
         return loaded;
     }
     let before = loaded.model.len();
-    rsz_render::lamps::LampRules::default().apply(Arc::make_mut(&mut loaded.model));
+    rsz_render::lamps::LampRules::default().apply(loaded.model.to_change());
     if loaded.model.len() != before {
         // the poses of the model have a place for each submodel, the new ones too
         loaded.info = Arc::new(ModelInfo::of(&loaded.model));

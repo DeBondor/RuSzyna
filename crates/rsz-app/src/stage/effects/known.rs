@@ -195,7 +195,7 @@ pub fn dress_glass(mut loaded: LoadedModel, skin: Option<&[Option<Arc<MaterialSp
     if wet.is_empty() && skin.is_none() {
         return loaded;
     }
-    let model = Arc::make_mut(&mut loaded.model);
+    let model = loaded.model.to_change();
     for (id, name, spec) in wet {
         let name = format!("{name}{WET}");
         model[id].surface = Surface::Material(name.clone());

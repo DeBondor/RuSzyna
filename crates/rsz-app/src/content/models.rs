@@ -170,6 +170,11 @@ impl SharedModel {
     pub fn rigged(&self) -> &Rigged {
         &self.0
     }
+
+    /// The model, to be changed: a copy of its own if somebody else has it as well.
+    pub fn to_change(&mut self) -> &mut Model {
+        &mut Arc::make_mut(&mut self.0).model
+    }
 }
 
 impl std::ops::Deref for SharedModel {
