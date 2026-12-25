@@ -22,7 +22,7 @@ have, which it only reads and never changes. It is an unofficial project, not af
 
 ## Coverage
 
-![184 of 217 features of MaSzyna are written, 177 of them work in the game. 20 are written in part and 13 are open.](docs/charts/coverage.svg)
+![195 of 217 features of MaSzyna are written, 189 of them work in the game. 9 are written in part and 13 are open.](docs/charts/coverage.svg)
 
 Counted from [docs/PARITY.md](docs/PARITY.md), which lists every feature of MaSzyna's development version. "Written" means that the
 code is there with tests, not that you can play it. 11 more features are left out on purpose.

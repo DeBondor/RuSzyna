@@ -7,27 +7,27 @@ file lists its features, says for each whether and how we take it, and puts the 
 ## 1. Summary
 
 **228 features. We take 150 and build 26 in our own way, 41 come later, and 11 are skipped.** Of those not
-skipped, 177 work in the window of the game or the launcher, 7 are done but not in the game yet or never met there, 20 are done in
+skipped, 189 work in the window of the game or the launcher, 6 are done but not in the game yet or never met there, 9 are done in
 part and 13 are open. The work is split into 52 packages, and 15 more for later.
 
 | Area | Features | Take | Own | Later | Works in the window | Done, not joined | Part done | Open |
 |---|---|---|---|---|---|---|---|---|
-| Drawing: the core | 21 | 16 | 4 | 1 | 18 | 2 | 1 | 0 |
+| Drawing: the core | 21 | 16 | 4 | 1 | 20 | 1 | 0 | 0 |
 | Drawing: clean picture and upscaling | 10 | 7 | 0 | 3 | 7 | 0 | 1 | 2 |
-| Drawing: light, sky, weather and nature | 25 | 18 | 0 | 7 | 21 | 0 | 2 | 2 |
-| Tracks, roads and overhead line | 17 | 7 | 1 | 9 | 14 | 1 | 2 | 0 |
+| Drawing: light, sky, weather and nature | 25 | 18 | 0 | 7 | 23 | 0 | 0 | 2 |
+| Tracks, roads and overhead line | 17 | 7 | 1 | 9 | 15 | 1 | 1 | 0 |
 | Vehicle physics | 22 | 20 | 0 | 2 | 21 | 0 | 1 | 0 |
-| Vehicles in the world, coupling and accidents | 13 | 11 | 1 | 1 | 10 | 1 | 2 | 0 |
+| Vehicles in the world, coupling and accidents | 13 | 11 | 1 | 1 | 12 | 1 | 0 | 0 |
 | Cab | 11 | 9 | 0 | 2 | 8 | 1 | 2 | 0 |
 | Computer driver and crew | 12 | 11 | 1 | 0 | 12 | 0 | 0 | 0 |
-| Scenery and its logic | 21 | 16 | 1 | 4 | 15 | 1 | 2 | 3 |
-| Simulation, performance and records | 10 | 5 | 5 | 0 | 9 | 0 | 1 | 0 |
+| Scenery and its logic | 21 | 16 | 1 | 4 | 16 | 1 | 1 | 3 |
+| Simulation, performance and records | 10 | 5 | 5 | 0 | 10 | 0 | 0 | 0 |
 | Sound | 7 | 6 | 0 | 1 | 7 | 0 | 0 | 0 |
-| Interface and cameras | 26 | 12 | 7 | 7 | 17 | 0 | 5 | 4 |
+| Interface and cameras | 26 | 12 | 7 | 7 | 19 | 0 | 3 | 4 |
 | Keys, mouse and desks | 11 | 7 | 3 | 1 | 10 | 1 | 0 | 0 |
-| Launcher, start and support | 11 | 5 | 3 | 3 | 8 | 0 | 1 | 2 |
+| Launcher, start and support | 11 | 5 | 3 | 3 | 9 | 0 | 0 | 2 |
 | Skipped (own table) | 11 |  |  |  |  |  |  |  |
-| **Together** | **228** | **150** | **26** | **41** | **177** | **7** | **20** | **13** |
+| **Together** | **228** | **150** | **26** | **41** | **189** | **6** | **9** | **13** |
 
 - **What is skipped** is the scenery editor and its tools, the OpenGL renderer, developer tools tied to the C++, and a few
   things for old hardware or training rooms.
@@ -48,7 +48,7 @@ part and 13 are open. The work is split into 52 packages, and 15 more for later.
 The number after the decision is the package in section 6. (G1) to (G6) are the graphics steps of section 7.1 of the plan.
 "There" means in the C++.
 
-**Status** follows the reports on each part and the joined game, as of the morning of 25 December 2026. "Works in the window" means that a
+**Status** follows the reports on each part and the joined game, as of the evening of 25 December 2026. "Works in the window" means that a
 player finds it in the game or the launcher today; most was seen in pictures of the whole game without a window, and in tests. "Done, not yet in the game"
 means that it is written and tested, but the game does not use it, or no content was there to try it. The charts in the main `README.md` count
 this column: run `python tools/readme/charts.py` after changing it.
@@ -127,8 +127,8 @@ is strong evidence and not a proof.
 | Player's torch | A light that shines where the player looks and casts shadows. | `rendering/common/{locallights,localshadows}.cpp`, `vehicle/Camera.cpp` | **Own**, P21. The light is ported, but it is held by the character (key `F`) and other players see it. | `rsz-walk`, `rsz-render` | done, works in the window |
 | Reading `.e3d`, `.t3d` and `.mat` | All existing models with their moving parts, clocks, digits, distance levels and skins. | `model/{Model3d,AnimModel,MdlMngr,material}.cpp` | **Take**, P03. Files in the installation are never rewritten, as `convertmodels` does. | `rsz-model` | done, works in the window |
 | Reading textures | `.dds`, `.tga`, `.png`, `.jpg`, `.bmp` and `.tex` files ready for the graphics card. | `model/Texture.cpp` | **Take**, P03. | `rsz-texture` | done, works in the window |
-| Model format EU07M (`.ng3d`) | A smaller and faster model format with bones and named parts. | `model/eu07m/*.cpp`, `docs/eu07m-format.md` | **Take**, P50. Reading only. Read there only with `modelformat ng3d`; the default is the old formats. | `rsz-model` | done, not yet in the game (the game reads it, no file of the kind is installed) |
-| Bones and animation clips | Models that bend and move smoothly, started by events. | `model/{skinning,clip}.cpp`, `rendering/common/skincache.cpp`, `shaders/vk14/skin.comp` | **Take**, P50. Our characters need the same thing, so one system serves both. | `rsz-render` | part done: models with bones are drawn, their clips don't play |
+| Model format EU07M (`.ng3d`) | A smaller and faster model format with bones and named parts. | `model/eu07m/*.cpp`, `docs/eu07m-format.md` | **Take**, P50. Reading only. Read there only with `modelformat ng3d`; the default is the old formats. | `rsz-model` | done, works in the window (only our own scenery has one) |
+| Bones and animation clips | Models that bend and move smoothly, started by events. | `model/{skinning,clip}.cpp`, `rendering/common/skincache.cpp`, `shaders/vk14/skin.comp` | **Take**, P50. Our characters need the same thing, so one system serves both. | `rsz-render` | done, works in the window (only our own scenery has clips) |
 | KTX2 textures | Another compressed texture format. | `model/ktx2.cpp` | **Later**, L12. The installation has no such file. | `rsz-texture` | done, not yet in the game (the game reads them, no file of the kind is installed) |
 
 ### 4.2 Drawing: clean picture and upscaling
@@ -162,7 +162,7 @@ is strong evidence and not a proof.
 | Water and snow on the windscreen | Drops land, run, are pushed by wind and wipers; snow piles up, melts and is wiped off. | `rendering/common/windscreenwater.cpp`, `rendering/vulkan14/vulkan14water.cpp`, `shaders/vk14/water_*.comp`, `shaders/vk14/mat_{rain,snow}_windscreen.frag` | **Take**, P37. (G4) Needs glass with a wiper mask: 11 installed materials for rain, 5 for snow. | `rsz-render` | done, works in the window |
 | Heightmap terrain with painted layers | Ground from height tiles with up to 8 blended materials and holes. | `scene/{heightmapterrain,sceneterrain}.cpp`, `rendering/common/terrainmaterials.cpp`, `rendering/vulkan14/vulkan14terrain.cpp`, `shaders/vk14/mat_terrain.*` | **Take**, P44. Two installed lines use it (`l27`, `l204`). A walking player needs its height too. | `rsz-scenery`, `rsz-render`, `rsz-walk` | done, works in the window |
 | Grass and crops | Blades of grass and wheat around the camera that sway in the wind and change with the season. | `rendering/common/{grassfield,fargrass}.cpp`, `rendering/vulkan14/vulkan14grass.cpp`, `shaders/vk14/grass_plant.glsl` | **Take**, P44. (G4) | `rsz-render` | done, works in the window |
-| Lying snow and drifts | Snow lies, drifts, melts, buries sleepers and leaves the rails clean. | `environment/snowcover.cpp`, `rendering/common/snowdrifts.cpp`, `rendering/vulkan14/vulkan14snow.cpp`, `shaders/vk14/snow.glsl`, `shaders/vk14/snow_{drift,settle}.comp` | **Take**, P45. (G4) Off by default there (`gfx.snow`). The amount of snow is simulation and comes with P19. | `rsz-render`, `rsz-sim` | part done: depth on the tracks missing |
+| Lying snow and drifts | Snow lies, drifts, melts, buries sleepers and leaves the rails clean. | `environment/snowcover.cpp`, `rendering/common/snowdrifts.cpp`, `rendering/vulkan14/vulkan14snow.cpp`, `shaders/vk14/snow.glsl`, `shaders/vk14/snow_{drift,settle}.comp` | **Take**, P45. (G4) Off by default there (`gfx.snow`). The amount of snow is simulation and comes with P19. | `rsz-render`, `rsz-sim` | done, works in the window |
 | Wet and icy surfaces | Roads and platforms are dark and shiny when wet, glassy when iced, dry under roofs. | `environment/railsurface.cpp`, `shaders/vk14/light_common.glsl` | **Take**, P45. (G4) Off by default there. No puddles were found; the plan wants them, so they are our own addition. | `rsz-render` | done, works in the window |
 | Water of lakes and rivers | Moving ripples, reflections, visible depth and soft shores. | `shaders/vk14/water_surface.glsl`, `shaders/vk14/mat_water*.frag` | **Take**, P45. Off by default there. Works with the water materials there are. | `rsz-render` | done, works in the window |
 | People and animals animated by textures | Moving people and animals at little cost, each at its own moment of the movement. | `shaders/vk14/mat_vat.{vert,frag}` | **Take**, P46. 20 installed materials use the shader `vat`. Our own characters use bones. | `rsz-render` | done, works in the window (no installed scenery has one) |
@@ -171,7 +171,7 @@ is strong evidence and not a proof.
 | Far terrain to the horizon | Hills beyond the normal draw range. | `scene/{farterrain,heightlayer}.cpp` | **Later**, L01. Off by default there, and it needs our own terrain cache (P41). | `rsz-render` | open |
 | Grass on old sceneries | Grass on sceneries of plain triangles, and old crossed pictures of grass turned into blades. | `scene/{grassground,grassgroundscene,grassclumps}.cpp` | **Later**, L01. Off by default there. Helps most sceneries, right after P44. | `rsz-render` | done, works in the window |
 | Generated trees (TreeGenX) | 3D trees by species, height and season that move in the wind, also in place of old flat trees. | `world/trees/*.cpp`, `model/TreeGenXModels.cpp`, `shaders/vk14/{tree_sway.glsl,mat_leaves.frag}`, `docs/treegenx-performance.md` | **Later**, L01. No installed scenery names such trees, and replacing old ones is off by default. It adds 28 to 107 % to the frame time (measured there). Models go to our own cache. | `rsz-render` | open |
-| Common wind gusts | One gust runs through grass and trees together. | `world/windgust.h`, `shaders/vk14/wind_gust.glsl` | **Later**, L01. Off by default there. | `rsz-render` | part done: grass and trees; not all by one wind |
+| Common wind gusts | One gust runs through grass and trees together. | `world/windgust.h`, `shaders/vk14/wind_gust.glsl` | **Later**, L01. Off by default there. | `rsz-render` | done, works in the window |
 | Butterflies, flies and moths | Insects over the grass on warm days and around lamps on warm nights. | `rendering/common/{fieldinsects,moths}.cpp`, `shaders/vk14/insects.vert` | **Later**, L10. | `rsz-render` | done, works in the window |
 | Insects on the windscreen | Insects splat on the glass and the wipers smear them. | `rendering/common/glassinsects.h`, `shaders/vk14/mat_bugs_windscreen.frag` | **Later**, L10. After P37, whose wiper memory it shares. 14 installed materials ask for it. | `rsz-render` | done, works in the window |
 | Snow cloud behind trains | A fast train lifts loose snow that shows in the headlights. | `vehicle/snowwake.cpp`, `rendering/common/snowwakefield.cpp`, `rendering/vulkan14/vulkan14snowwake.cpp` | **Later**, L10. Shows only with `gfx.snow` and `physics.snow`, both off by default there. | `rsz-render` | done, works in the window |
@@ -184,7 +184,7 @@ is strong evidence and not a proof.
 | Switches, double slips and derailers | Switches move, show their position, and have a speed for each way and joints that are heard. | `world/{Track,switchfork,switchside}.cpp`, `world/{switchjoints,switchspeed}.h` | **Take**, P07. | `rsz-track` | done, works in the window |
 | Turntables and traversers | A locomotive turns or moves with the table and reaches the tracks around it. | `world/Track.cpp` | **Take**, P07. Rare: 3 tracks of the type `turn` were found in the installed sceneries. | `rsz-track` | done, works in the window (only our own scenery has one) |
 | Isolated circuits and areas | Track sections report whether they are occupied, for signals, crossings and scripts. | `world/Track.cpp`, `simulation/simulationstateserializer.cpp` | **Take**, P07. The host decides about them. | `rsz-track` | done, works in the window |
-| Uneven track, joints and cab shake | Worn track rocks the cab, joints knock at their real place, the same for every player. | `world/TrackUneven.cpp`, `physics/jointjolt.cpp`, `vehicle/dynamic/visual.cpp`, `docs/track_uneven_doc.md` | **Take**, P30. | `rsz-track`, `rsz-vehicle` | part done: heard and in the physics; the view from the cab doesn't shake |
+| Uneven track, joints and cab shake | Worn track rocks the cab, joints knock at their real place, the same for every player. | `world/TrackUneven.cpp`, `physics/jointjolt.cpp`, `vehicle/dynamic/visual.cpp`, `docs/track_uneven_doc.md` | **Take**, P30. | `rsz-track`, `rsz-vehicle` | done, works in the window (one strength for all ways; not compared with a running original) |
 | Overhead wires, supply and loss of voltage | Pantographs take power fed by substations, voltage drops with load, and a dead section stops the train. | `world/{Traction,TractionPower}.cpp` | **Take**, P15. The installed sceneries all use these wires. | `rsz-track` | done, works in the window |
 | Buffer stops with real behaviour | A slow touch is held, a fast one bends, slides or destroys the stop. | `world/bufferstops.cpp`, `physics/{bufferstop,components/bufferstops}.cpp`, `vehicle/dynamic/bufferstop.cpp` | **Take**, P38. No installed track is marked `bufferstop1`, so the mode that knows stops by their models (`auto`) is the useful one. | `rsz-dynamics`, `rsz-vehicle` | done, works in the window |
 | Track buckling in the heat | Welded track jumps sideways on hot days or when an event says so. | `world/TrackBuckle.cpp`, `world/Event.cpp` | **Later**, L11. Nothing happens until a scenery or the player asks for it. | `rsz-track` | done, works in the window |
@@ -230,7 +230,7 @@ is strong evidence and not a proof.
 | Feature | What it gives | C++ files | Decision | Crate | Status |
 |---|---|---|---|---|---|
 | Vehicles on the track | A vehicle stands on its axles, knows its neighbours, and shows its body, interior, load and moving parts. | `vehicle/DynObj.h`, `vehicle/dynamic/{vehicletable,lifecycle,neighbours,consist,update,movement,visual}.cpp` | **Take**, P11. | `rsz-vehicle` | done, works in the window |
-| Animations of vehicles | Wheels, rods, bogies, pantographs, doors and wipers move. | `vehicle/dynamic/{animations,mmd}.cpp` | **Take**, P11. | `rsz-vehicle` | part done: all but those by clips |
+| Animations of vehicles | Wheels, rods, bogies, pantographs, doors and wipers move. | `vehicle/dynamic/{animations,mmd}.cpp` | **Take**, P11. | `rsz-vehicle` | done, works in the window (no installed vehicle has clips) |
 | Couplers, hoses and cables | Vehicles are coupled step by step: hook, brake hose, main hose, control, high voltage, gangway, heating; the hoses are seen. | `physics/components/couplers.cpp`, `vehicle/dynamic/couplers.cpp`, `vehicle/cab/couplingcommands.cpp`, `vehicle/AirCoupler.cpp` | **Take**, P10. Also the coupling done on foot. | `rsz-physics`, `rsz-vehicle` | done, works in the window |
 | Couplers with slack that can break | Long trains run in and out with jerks, and a coupling tears when driven badly. | `physics/couplerphysics.cpp`, `physics/components/couplers.cpp` | **Take**, P10. Off by default there (`couplerphysics`). A realism setting until it is tried well. | `rsz-dynamics`, `rsz-physics` | done, works in the window |
 | Collisions that crush vehicle ends | A hard hit crushes ends, vehicles climb onto each other or leave the rails. | `physics/{collision,components/collisions}.cpp` | **Take**, P38. On by default there. Switchable on a server. | `rsz-dynamics`, `rsz-physics` | done, works in the window |
@@ -240,7 +240,7 @@ is strong evidence and not a proof.
 | Loads and passenger exchange | Trains take on and put off goods and passengers, which takes time and changes the mass. | `vehicle/dynamic/load.cpp`, `world/station.cpp` | **Take**, P25. The numbers are random there and do not know the station or the hour. First the same times, so that timetables fit; people who are seen boarding are our own work. | `rsz-vehicle`, `rsz-sim` | done, works in the window |
 | Odometer kept between drives | The mileage of each vehicle goes on from session to session. | `vehicle/odometer.cpp` | **Take**, P39. Kept in the player's folder. | `rsz-vehicle` | done, works in the window |
 | Driver figure facing the way of travel | The driver of a one-desk vehicle turns round with the direction. | `vehicle/driverfigure.h`, `vehicle/dynamic/mmd.cpp` | **Own**, P11. Real characters sit at the desk; the rule stays for models that carry their own figure. | `rsz-vehicle`, `rsz-walk` | done, not yet in the game (rsz-vehicle, rsz-walk; not yet in the game) |
-| Road vehicles hit by trains | A car on a level crossing is thrown aside and wrecked, and the train loses some speed. | `vehicle/roadcontact.cpp`, `vehicle/dynamic/{roadcontacts,roadzones}.cpp`, `world/WayCrossing.cpp` | **Later**, L11. After road traffic (P42). Between cars at junctions it is off by default there. No victims are shown. | `rsz-vehicle` | part done: the car slides instead of tipping over |
+| Road vehicles hit by trains | A car on a level crossing is thrown aside and wrecked, and the train loses some speed. | `vehicle/roadcontact.cpp`, `vehicle/dynamic/{roadcontacts,roadzones}.cpp`, `world/WayCrossing.cpp` | **Later**, L11. After road traffic (P42). Between cars at junctions it is off by default there. No victims are shown. | `rsz-vehicle` | done, works in the window (not compared with a running original) |
 | Snow on the track | Deep snow slows the train. | `vehicle/dynamic/weather.cpp`, `world/Track.cpp` | **Take**, P40. `physics.snow`, off by default there. | `rsz-dynamics` | done, works in the window |
 
 ### 4.7 Cab
@@ -283,7 +283,7 @@ is strong evidence and not a proof.
 | Classic scenery files | Every scenery loads as today: tracks, models, trains, events, sounds, included templates with parameters. | `simulation/simulationstateserializer.cpp`, `scene/scenenode.cpp`, `utilities/parser.cpp` | **Take**, P04. The keywords of the development version (`weather`, `trackpoint`, `powerline`, `bufferstop`, `cwr`, `blend`, `barrier` and others) are to be accepted at once. | `rsz-text`, `rsz-scenery` | done, works in the window |
 | Terrain files `.sbt`, `.txtf` and `.btf` | Sceneries whose ground is in a file of its own have their ground. | `scene/scene.cpp`, `simulation/includedsbt.cpp` | **Take**, P04. 27 `.sbt` and 20 others are installed. Read only. | `rsz-scenery` | done, works in the window |
 | Events, memory cells and launchers | Signals, routes, sounds, animations, lights, voltage, textures, delays and conditions, started by a train, a key, a time or a distance. | `world/{Event,MemCell,EvLaunch,eventconditions}.cpp`, `world/{eventnames,whoismode}.h` | **Take**, P18. The order of the queue and the odd cases stay, since sceneries rely on them. | `rsz-events` | done, works in the window |
-| New event types and animations | A disconnector, a buckled track, a named clip or channel of a model. | `world/Event.cpp` | **Take**, P18. The events themselves; what they move comes with P50, L05 and L11. | `rsz-events` | part done: all but clips and channels of models |
+| New event types and animations | A disconnector, a buckled track, a named clip or channel of a model. | `world/Event.cpp` | **Take**, P18. The events themselves; what they move comes with P50, L05 and L11. | `rsz-events` | done, works in the window |
 | Cells with weather, time and date | A scenery reads the weather, the hour and the date, and changes lamps or announcements by them. | `simulation/simulation.cpp`, `simulation/simulationenvironment.cpp` | **Take**, P18. `__simulation.weather`, `.time` and `.date` stand in 46 scenery files. | `rsz-events`, `rsz-sim` | done, works in the window |
 | Reactions to accidents | A scenario answers a derailment, a run-through switch or a hit buffer stop. | `vehicle/dynamic/vehicletable.cpp`, `vehicle/dynamic/bufferstop.cpp`, `docs/behaviour-changes.md` | **Take**, P38. `__simulation.derailment`, `.runthrough`, `.bufferstop`. | `rsz-events` | done, works in the window |
 | Signals as the sceneries make them | Signals show their aspects and drivers obey them, through memory cells. | `world/{MemCell,Event}.cpp`, `vehicle/ai/routescan.cpp` | **Take**, P22. It stays as the layer for old content when L03 comes. | `rsz-ai`, `rsz-events` | done, works in the window |
@@ -314,7 +314,7 @@ is strong evidence and not a proof.
 | Session of several computers | Several people take part in the same scenario. | `network/{network,message,manager}.cpp`, `application/application.cpp` | **Own**, P32. There every computer simulates everything, without a list of players, roles or codes. | `rsz-net`, `rsz-sim`, `rsz-server` | done, works in the window (tried on one computer, never over a network) |
 | Control of the session | Trains are put on the track, moved and taken away, objects placed, lamps set, and a radio-stop sent to all. | `simulation/simulation.cpp`, `input/command.cpp` | **Take**, P32. Commands such as `spawntrainset`, `consistteleport`, `insertmodel`, `globalradiostop`. Each needs a right. | `rsz-sim`, `rsz-net` | done, works in the window |
 | Black box | The whole session is recorded: map, trains, controls, signals passed, derailments, what the computer would have done. | `simulation/blackboxrecorder.cpp`, `vehicle/{blackbox,blackboxfile}.cpp`, `docs/blackbox_doc.md` | **Take**, P39. The format stays readable by today's tools. The source of the driving score. | `rsz-sim` | done, works in the window |
-| Physics log | A table of speed, forces, currents and pressures of each vehicle. | `utilities/physicslog.cpp`, `vehicle/ai/physicslog.cpp` | **Take**, P12. The same columns, for the comparison with the C++. | `rsz-sim` | part done: in the test mode, no switch in the game |
+| Physics log | A table of speed, forces, currents and pressures of each vehicle. | `utilities/physicslog.cpp`, `vehicle/ai/physicslog.cpp` | **Take**, P12. The same columns, for the comparison with the C++. | `rsz-sim` | done, works in the window |
 | Test mode for scenarios | A scenario runs without a window, and says whether the train arrived, passed a signal at stop or derailed. | `simulation/{simulationtest,simulationtestrules}.cpp`, `tests/scenarios/README.md` | **Take**, P39. The same `test` section and case files. | `rsz-check`, `rsz-sim` | done, works in the window |
 
 ### 4.11 Sound
@@ -347,11 +347,11 @@ is strong evidence and not a proof.
 | Time and weather panel | Time, date and weather are set during the drive. | `widgets/{time,weatherpanel}.cpp` | **Take**, P19. In a session the host decides. | `rsz-app` | done, works in the window |
 | Switching to another train and event keys | The player takes over a vehicle nearby and starts events of the scenario with a key. | `application/drivermode.cpp`, `world/EvLaunch.cpp` | **Take**, P24. Taking over needs consent in a session. | `rsz-app`, `rsz-net` | done, works in the window |
 | Settings during the game | Graphics and sound change without a restart. | `application/driveruipanels.cpp`, `utilities/Globals.cpp` | **Own**, P27. A real settings screen with presets and a search instead of a debug window. | `rsz-app`, `rsz-launcher-core` | done, works in the window |
-| Difficulty and realism | The player chooses whether engines need the wire, how slippery rails are, and whether couplings and vehicles break. | `utilities/Globals.cpp` | **Take**, P27. `livetraction`, `enabletraction`, `friction`, `couplerphysics`, `crashdamage`. A named preset in place of single keys; the host chooses. | `rsz-sim`, `rsz-app` | part done: holds from the next drive on |
+| Difficulty and realism | The player chooses whether engines need the wire, how slippery rails are, and whether couplings and vehicles break. | `utilities/Globals.cpp` | **Take**, P27. `livetraction`, `enabletraction`, `friction`, `couplerphysics`, `crashdamage`. A named preset in place of single keys; the host chooses. | `rsz-sim`, `rsz-app` | done, works in the window |
 | Size of the interface and sharp text | The interface is scaled and its texts stay sharp. | `application/{uilayer,uifonts}.cpp` | **Own**, P27. Panels on a second screen come with L04. | `rsz-app` | done, works in the window |
 | Languages | The interface in the player's language, names of cab controls included. | `utilities/translation.cpp`, `application/uifonts.cpp` | **Own**, P27. Our own keys, Polish and English complete. | `rsz-app`, `rsz-input` | done, works in the window |
 | Map tools of an instructor | Obstacles on the track, end signals and commands to a train. | `widgets/{map,popup}.cpp` | **Later**, L03. `obstaclebank.txt` is in neither the repository nor the installation. | `rsz-app`, `rsz-net` | open |
-| Vehicle list and vehicle panel | State of any train, with buttons for a stop, repair, refilling and a broken brake pipe. | `widgets/{vehiclelist,vehicleparams}.cpp` | **Later**, L03. For the instructor and the owner of a server. | `rsz-app` | part done: a list of trains; no panel |
+| Vehicle list and vehicle panel | State of any train, with buttons for a stop, repair, refilling and a broken brake pipe. | `widgets/{vehiclelist,vehicleparams}.cpp` | **Later**, L03. For the instructor and the owner of a server. | `rsz-app` | done, works in the window |
 | Training report | A report of a session for a school. | `widgets/trainingcard.cpp` | **Own**, P39. There a form with fixed Polish texts that asks for a date of birth and needs `report_template.html`, which is in neither place. Ours is an export of the driving log without personal data. | `rsz-launcher-core` | done, works in the window |
 | Weather physics panel | How weather acts on the train, for tuning. | `widgets/weatherphysics.cpp` | **Later**, L13. | `rsz-app` | open |
 | Debug panels | Detailed state of vehicle, driver, brakes, couplers, power, events. | `application/driveruipanels.cpp` | **Later**, L13. Authors of vehicles and sceneries live by it. Without the pages of OpenGL. | `rsz-app` | open |
@@ -387,7 +387,7 @@ is strong evidence and not a proof.
 | Report on the hardware | The log names processor, memory and graphics card and warns of the weak card of a laptop. | `utilities/{hardwareinfo,hardwareprobe}.cpp` | **Take**, P51. | `rsz-launcher-core` | done, works in the window |
 | Crash reports and safe mode | After a crash a report without personal data, sent only with consent; after a failed start a safe mode. | `utilities/{crashdump,crashreporter,sessionstate}.cpp`, `utilities/dumpscrub.h`, `docs/crash-triage.md` | **Own**, P51. A ready Rust library for the dumps; the marker of a failed start, the scrubbing and the rule of consent are taken over. | `rsz-launcher-core` | done, works in the window |
 | Check before the start | A program says in words why the game cannot start. | `starter/eu07_starter.cpp`, `utilities/cpu_preflight.cpp` | **Own**, P51. The launcher checks the graphics driver. | `rsz-launcher-core` | done, works in the window |
-| Protection from driver crashes | An effect during whose preparation the driver crashed is left out next time. | `rendering/common/drivercrashguard.cpp` | **Take**, P51. | `rsz-render`, `rsz-launcher-core` | part done: rsz-render, rsz-launcher-core; not joined |
+| Protection from driver crashes | An effect during whose preparation the driver crashed is left out next time. | `rendering/common/drivercrashguard.cpp` | **Take**, P51. | `rsz-render`, `rsz-launcher-core` | done, works in the window (never tried with a real crash) |
 | List of bad graphics drivers | Known bad cards and drivers get a warning instead of a crash. | `utilities/gpupolicy.cpp`, `tools/crash/gpupolicy.py` | **Later**, L13. There is only an example of the list, and without a list nothing happens. | `rsz-launcher-core` | done, works in the window |
 | Diagnostic channel | A tool takes pictures, clicks and reads the log of a running game. | `application/{diagnosticserver,diagnosticchannel,scriptedinput}.cpp`, `tools/mcp/maszyna_mcp.py`, `docs/diagnostics.md` | **Later**, L13. Only in our test builds, as there. | `rsz-app` | open |
 | macOS | The game on Apple computers. | `application/macoswindow.mm`, `tools/macos/install_gog.py`, `rendering/vulkan14/vulkan14metalfx.mm`, `docs/macos.md` | **Later**, L12. `wgpu` runs on Metal, so what remains is packaging, signing and testing. MetalFX last. | `rsz-app`, `rsz-render` | open |
