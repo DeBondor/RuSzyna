@@ -80,6 +80,16 @@ impl Driver {
         self.release_after_stop(scene);
     }
 
+    /// Whether his train rolls with its engine off, the wire dead or the pantographs torn off. The computer brakes it all the same; the
+    /// driver of the original touches nothing until the engine runs again, and passes the signals at stop.
+    pub(crate) fn coasts(&self, scene: &Scene<'_, '_>) -> bool {
+        !self.person
+            && !self.power.engine_active
+            && scene
+                .body(self.vehicle)
+                .is_some_and(|own| own.speed() > NO_MOVEMENT)
+    }
+
     /// A multiple unit by its electropneumatic brake (`controlBrakingForceMultipleUnit`).
     fn brake_unit(&mut self, scene: &mut Scene<'_, '_>, speed: f64, resultant: f64) {
         let Some(own) = scene.body(self.vehicle) else {
