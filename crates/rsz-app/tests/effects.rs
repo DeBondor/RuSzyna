@@ -698,36 +698,43 @@ fn a_buried_track_before_and_after_a_train() {
         let enable = rsz_input::InputEvent::new(rsz_input::Command::AiDriverEnable, phase);
         fixture.play().act(Act::Input(enable));
     }
-    // the first train which goes somewhere
+    // the first train which goes somewhere, and a place before it. The farther the better, but in a curve it is soon beside the track
+    let content = Arc::clone(fixture.play().stage.content());
     let begin = Arc::clone(fixture.play().scene());
+    let on_rails = |place: DVec3| {
+        let rail = |track: &rsz_track::Track| track.way == rsz_scenery::Way::Rail;
+        let spot = content.network.nearest(place, 1.5, rail)?;
+        let track = content.network.track(spot.track)?;
+        Some(track.paths[usize::from(spot.path)].point_at(spot.distance))
+    };
     let mut found = None;
     for _ in 0..200 {
         pass(&mut fixture, 3);
         let scene = Arc::clone(fixture.play().scene());
         found = scene.vehicles.iter().find_map(|vehicle| {
-            let gone = vehicle.motion.pose.position - begin.vehicle(vehicle.id)?.motion.pose.position;
+            let at = vehicle.motion.pose.position;
+            let gone = at - begin.vehicle(vehicle.id)?.motion.pose.position;
+            on_rails(at)?;
             let leads =
                 vehicle.coupled.iter().any(Option::is_none) && vehicle.motion.velocity.dot(gone) > 0.0;
-            (gone.length() > 15.0 && leads).then_some((vehicle.id, gone.normalize()))
+            let way = vehicle
+                .motion
+                .velocity
+                .try_normalize()
+                .filter(|_| gone.length() > 15.0 && leads)?;
+            // the first pictures take a while: a fast train is waited for until it has so much straight track before it
+            let soon = vehicle.motion.velocity.length() * 20.0;
+            let far = [130.0, 100.0, 70.0, 45.0].into_iter().filter(|far| *far >= soon);
+            let place = far
+                .chain([soon.max(130.0)])
+                .find_map(|far| on_rails(at + way * far))?;
+            Some((vehicle.id, way, place))
         });
         if found.is_some() {
             break;
         }
     }
-    let (id, way) = found.expect("a train goes");
-    let network = &Arc::clone(fixture.play().stage.content()).network;
-    let ahead = fixture
-        .play()
-        .scene()
-        .vehicle(id)
-        .expect("it")
-        .motion
-        .pose
-        .position
-        + way * 130.0;
-    let spot = network.nearest(ahead, 12.0, |_| true).expect("its track");
-    let track = network.track(spot.track).expect("this one");
-    let place = track.paths[usize::from(spot.path)].point_at(spot.distance);
+    let (id, way, place) = found.expect("a train goes");
     println!(
         "{} goes to {place:.0}",
         fixture.play().scene().vehicle(id).expect("it").name
