@@ -108,7 +108,7 @@ cab, who gets up leaves it. `Scene::driving` is the panel of the driver, with th
   track of a turntable turns as an instance, tracks bent by the heat are worked out on another thread.
 - **Ballast** (`content::stones`). Classic textures have sleepers painted on them. They are found by coming again and again along the picture, tell
   which sleepers to lay where the name of the texture doesn't, and the stones between them are laid over them, in the normal map as well.
-- **Wires.** Those within 110 m are put into every frame and sway by the formula of the physics, thicker and paler with ice; within 15 m they are
+- **Wires.** Those within 110 m are put into every frame and sway by the formula of the physics, thicker and paler with ice, each span in the gust which goes over it; within 15 m they are
   round. The others are lines of the scenery.
 - **Built** squares of 120 m have three details: poles, brackets, tensioners, portals, power poles with lamps, roads, junctions, barriers.
 - **Ground of heights** is `rsz_render::nature::GroundTile`: squares of 250 m nearer than 700 m, of a kilometre beyond. The feet walk on the same heights.
@@ -252,7 +252,7 @@ rest from the `Scene`; `Effects::put_into` lends all of it to the frame.
 | --- | --- |
 | `air` | the four heaviest layers of clouds of `rsz-weather`, the wind up there, patchy fog |
 | `smoke` | the sources of smoke in the models, by the templates of `data/`: chimneys always, engines as `Works::exhaust` says; what trains whirl up (snow, leaves, dust and water as they lie on the tracks); arcs at the pantographs |
-| `ground` | snow, water, ice; puddles which fill in a rain and dry in some hours; the tracks and roads around, which are kept clear; marks of feet and tyres |
+| `ground` | snow, water, ice; puddles which fill in a rain and dry in some hours; the roads around, which are kept clear, and the tracks with what came onto them since a train (`ways`, from `Scene::swept`); marks of feet, tyres and flanges |
 | `glass` | the panes of the cab, or of the body where the cab has none; wipers, rain, frost, breath; insects, as spots of their own before the glass |
 | `lights` | the lamp of the cab, lit compartments, the cab light goes from wall to wall in, the light at the vehicles; a stop-gap for tunnels on cards which don't work it out |
 | `shelter` | the four nearest of the vehicles, halls and roofs it doesn't rain in |
@@ -313,8 +313,7 @@ Flying 600 m at 60 m/s no picture took longer than 14.5 ms in l053_noc and 17.8 
   their own (`.vmd`) stand still, as in the original, which reads the file and does nothing with it; no installed scenery has one.
   Pantographs shown by a clip stand still, too.
 - **Of the effects**: only the player has a torch, for a `PersonScene` doesn't say who else has one. The glass gets no dirt but insects. A
-  vehicle whose load changes its kind keeps the old model. The snow on a track is always cleared; how much came since the last train is
-  known to the simulation alone, which keeps it only at the hardest difficulty. Models of the scenery come and go at the ends of their
+  vehicle whose load changes its kind keeps the old model. Models of the scenery come and go at the ends of their
   ranges at once, those of vehicles fade.
 - The rules of a drive which runs can't be changed: `rsz_sim::Simulation` has no way to. A choice holds from the next drive on, and the window says so.
 - The map shows the overhead wire with the power it had at the start, since `rsz_sim::Simulation` doesn't lend its wires. Orders for the lamps of a signal one by one

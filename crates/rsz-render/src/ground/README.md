@@ -24,7 +24,8 @@ renderer.render(&Frame { camera, ground, ..Frame::default() }, &target);
 - **What stands still has to be in the `Scenery`.** Only that is seen from above. Vehicles and people have snow on their tops, but it
   lies under them as if they were not there.
 - `Way` is a straight piece of a track or a road. A track keeps the snow 3 cm under the heads of the rails, which stay clean; with
-  `Way::snow` over 0.17 m they are buried. A road keeps 3 cm of packed snow and holds puddles better than soil.
+  `Way::snow` over 0.17 m they are buried. When only that changed, another `GroundInput::way_snow_version` is enough: the map is worked out
+  anew from the pictures from above which are there. Under a roof hardly any falls on a track either, unlike in the original. A road keeps 3 cm of packed snow and holds puddles better than soil.
 - `Mark` is a stroke of a sole, a tyre, a wheel or a plough from where it was in the last frame to where it is. The renderer
   remembers the last 16 000 to 65 000 of them, also while the camera is elsewhere. They fill by what `Snow::brought` grows.
 - `SurfaceWater::standing` is for puddles, which stay for hours after a rain; the film on the rails is gone in half of one.

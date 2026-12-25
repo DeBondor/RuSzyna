@@ -109,7 +109,7 @@ Czestochowa, 12 of Krosno, 4 of Siedlce, one each of Elblag and Plock; the other
 - The request for the live weather has two decimals of a degree, not four.
 - Numbers which are none, or absurd ones, from a file, a command or the network are held to what a weather can be.
 - `Wind::at` makes the wind itself gust over the land (0.8 to 1.5 of it). The original has the same field of gusts, but bends only
-  trees and grass by it.
+  trees and grass by it. `wind::over_land` is the same for who has only the `View`.
 
 Kept as it is there: the sky is that of 52 N 19 E for every scenery unless `Setup::observer` says otherwise; the light of the moon is
 far stronger than a real one; without a described dew point the temperature alone tells snow from rain; reports count with their wind
