@@ -73,6 +73,19 @@ A frame is two steps of the physics of 0.01 s, as in the C++ (`docs/vehicle-arch
 The cells of the weather and the time are written five times less often, the temperature of the rails is found once a second. Trains far
 from everybody go by the light model of `rsz-vehicle`, wherever a player is, not the camera.
 
+## Looked at, changed and written down while it runs
+
+- `Simulation::inspect` gives all there is to see of a vehicle ([`inspect`](src/inspect.rs), the values of `widgets/vehicleparams.cpp`). In a session
+  `Simulation::look_at` says whose panel is open: the machine which moves the vehicle is asked for it twice a second, for the others know only
+  what is seen and heard of it.
+- `Action::Tend` and `Action::Repair` are the buttons of that panel. They need `Right::Spawn`; the host checks it and passes them on to the
+  machine which moves the train.
+- `Simulation::set_rules` changes the rules from the next frame on, without a jump, since the physics reads them in every step. Decided once at the
+  start, and kept, are the buffer stops, whether the world is curved, the weights of loads, road vehicles at junctions, the threads and
+  whether others share the simulation. `HostBridge::set_rules` does it for a session.
+- `Simulation::log_vehicle` writes the physics of one vehicle into `<name>.dat` by the columns of the original, with a driver or without;
+  `Simulation::log_physics` is that of the drivers.
+
 ## Trains far away
 
 A train driven by the computer which is farther than `Rules::vehicles.kinematic_radius` (5 km) from every player goes without its forces: at

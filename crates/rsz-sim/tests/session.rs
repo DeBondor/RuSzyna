@@ -830,3 +830,95 @@ fn a_map_works_a_switch_for_all_and_only_for_who_may() {
         "the switch isn't the same for all"
     );
 }
+
+#[test]
+fn only_a_moderator_tends_a_train_whoever_moves_it() {
+    let mut play = Play::new(&[]);
+    let (driver, other) = (play.join(LineQuality::GOOD), play.join(LineQuality::GOOD));
+    for index in [driver, other] {
+        assert!(play.run_until(20.0, is_playing(index)));
+    }
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    let chain = |simulation: &Simulation| {
+        let body = simulation.vehicles().fleet().vehicle(engine);
+        body.is_some_and(|body| body.state.air.brakes.alarm_chain)
+    };
+    let break_pipe = Action::Tend {
+        vehicle: engine,
+        what: rsz_sim::Tending::BreakPipe,
+    };
+    play.take(driver, engine, 1);
+    // everybody may look, also at what isn't told of a train to all
+    play.clients[other]
+        .simulation_mut()
+        .expect("it plays")
+        .look_at(Some(engine));
+    play.simulation.look_at(Some(engine));
+    play.run(3.0);
+    let here = play.clients[driver]
+        .simulation_mut()
+        .and_then(|own| own.inspect(engine))
+        .expect("it moves here");
+    let there = play.clients[other]
+        .simulation_mut()
+        .and_then(|own| own.inspect(engine));
+    let of_host = play.simulation.inspect(engine);
+    for seen in [there, of_host] {
+        let seen = seen.expect("it was told");
+        // told half a second ago at most
+        assert!((seen.air.auxiliary - here.air.auxiliary).abs() < 0.05);
+        assert!(here.air.auxiliary > 1.0);
+        assert_eq!(seen.motion.mass, here.motion.mass);
+    }
+
+    // a driver may not, and the host doesn't take the word of their machine for it
+    let player = play.player(other);
+    play.net.host.set_role(player, Role::Driver);
+    play.run(1.0);
+    assert_eq!(play.act(other, &break_pipe), Err(rsz_sim::Refusal::NotAllowed));
+    let lie = rsz_sim::net::parcel::write(&rsz_sim::net::parcel::ToHost::Act(break_pipe.clone()));
+    let asking = rsz_sim::net::parcel::ASKING;
+    play.net.clients[other].session.tell(asking, lie);
+    play.run(2.0);
+    assert!(!chain(play.of(driver)) && !chain(&play.simulation));
+
+    // a moderator may, and it is done where the train moves and seen by all
+    play.net.host.set_role(player, Role::Moderator);
+    play.run(1.0);
+    assert_eq!(play.act(other, &break_pipe), Ok(()));
+    let is_broken = |play: &Play| chain(play.of(driver)) && chain(play.of(other)) && chain(&play.simulation);
+    assert!(play.run_until(5.0, is_broken), "it isn't the same for all");
+    assert_eq!(play.act(other, &Action::Repair(engine)), Ok(()));
+    let is_mended =
+        |play: &Play| !chain(play.of(driver)) && !chain(play.of(other)) && !chain(&play.simulation);
+    assert!(play.run_until(5.0, is_mended));
+}
+
+#[test]
+fn all_follow_the_rules_of_the_host() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    assert!(play.of(index).rules().physics.crash_damage);
+    let easy = Rules::of(rsz_sim::Difficulty::Easy);
+    play.host
+        .set_rules(&mut play.simulation, &mut play.net.host, easy);
+    let same = |index: usize| {
+        move |play: &Play| {
+            let rules = play.of(index).rules();
+            !rules.physics.crash_damage
+                && *rules
+                    == Rules {
+                        threads: rules.threads,
+                        ..play.simulation.rules().clone()
+                    }
+        }
+    };
+    assert!(play.run_until(5.0, same(index)));
+    assert!(!play.of(index).vehicles().settings().live_wires);
+    // and so does who comes later
+    let later = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(later)));
+    assert!(same(later)(&play));
+    assert!(!play.of(later).vehicles().settings().live_wires);
+}

@@ -13,6 +13,7 @@ use rsz_net::fleet::Coupling;
 use rsz_net::message::{CouplingChange, LeaveMode, OrderRefusal, RadioSignal, TakeResult, WorldChange};
 use rsz_net::roles::Role;
 use rsz_net::weather::WeatherNews;
+use rsz_vehicle::world::network::{Limits, check};
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::contact::{carry_out, tell_strikes};
@@ -70,6 +71,8 @@ pub struct ClientBridge {
     happenings: Vec<Happening>,
     others: Vec<ClientEvent>,
     failed: Option<RestoreError>,
+    /// When the host was last asked how the vehicle is whose panel is shown \[s\].
+    pub(super) looked: f64,
 }
 
 impl ClientBridge {
@@ -90,6 +93,7 @@ impl ClientBridge {
             happenings: Vec::new(),
             others: Vec::new(),
             failed: None,
+            looked: f64::NEG_INFINITY,
         }
     }
 
@@ -185,6 +189,7 @@ impl ClientBridge {
         }
         self.join_what_waits(simulation, session);
         self.look_on_again(simulation, session);
+        self.ask_for_panel(simulation, session);
         super::follow_seats(simulation, session.seats(), session.fleet(), |id| {
             session.is_own(id)
         });
@@ -756,6 +761,12 @@ impl ClientBridge {
                         tracing::debug!("what somebody asked of this train isn't done: {why:?}");
                     }
                 }
+                Some(ToPlayer::Inspect(vehicle)) => {
+                    super::inspecting::tell_of_own(simulation, session, vehicle);
+                }
+                Some(ToPlayer::Inspected(vehicle, inspection)) => {
+                    simulation.hear_inspection(vehicle, *inspection);
+                }
                 Some(ToPlayer::Refused(why)) => {
                     if self.began.is_none() {
                         self.began = Some(false);
@@ -880,6 +891,14 @@ fn follow_vehicles(simulation: &mut Simulation, session: &ClientSession, news: O
             if !session.is_own(id) {
                 let rail = &mut simulation.rail;
                 rail.vehicles.show_off_track(id, None, &rail.network);
+            }
+        }
+        OfVehicles::Rules(rules) => {
+            let is_sound = check(&*rules, &Limits::STATE).is_ok();
+            if is_sound {
+                simulation.set_rules(*rules);
+            } else {
+                tracing::warn!("rules of the host which make no sense");
             }
         }
         OfVehicles::Destination(id, boards) => {

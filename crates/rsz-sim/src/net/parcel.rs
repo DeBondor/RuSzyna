@@ -15,6 +15,7 @@ use rsz_weather::{Choice, Date};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::action::{Action, Refusal};
+use crate::inspect::Inspection;
 use crate::load::Wish;
 use crate::load::ground::GroundDetail;
 use crate::rules::Rules;
@@ -25,7 +26,7 @@ pub const ASKING: ChannelId = ChannelId(32);
 /// The submodels events move, as pieces: the key is the number of the model.
 pub const PARTS: ChannelId = ChannelId(33);
 /// The version of all these messages. Raised with every change of what they mean.
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 
 /// The channels a session of simulations speaks.
 pub fn channels() -> Vec<ChannelRule> {
@@ -139,6 +140,10 @@ pub enum ToHost {
     Role(Role),
     /// The player has just come in and wants to begin at the desk of this vehicle, by its name.
     Begin(String),
+    /// The player looks at the panel of a vehicle another machine moves. Said again and again while they do.
+    Inspect(VehicleId),
+    /// How a vehicle of the player's train is, for who looks at its panel.
+    Inspected(VehicleId, Box<Inspection>),
 }
 
 /// From the host to a player, on [`ASKING`].
@@ -164,6 +169,10 @@ pub enum ToPlayer {
         /// The number of its cab.
         cab: u8,
     },
+    /// Somebody looks at the panel of a vehicle of the player's train and wants to know how it is.
+    Inspect(VehicleId),
+    /// How the vehicle is whose panel the player looks at.
+    Inspected(VehicleId, Box<Inspection>),
 }
 
 /// Of the vehicles, to everybody, on [`ChannelId::VEHICLES`]. They are given the same numbers everywhere, for they come in the same
@@ -191,6 +200,8 @@ pub enum OfVehicles {
     Rerailed(VehicleId),
     /// The number of the train and where it goes, for the boards of a vehicle; nothing for a dark one.
     Destination(VehicleId, Option<(String, String)>),
+    /// The rules of the session are others from now on.
+    Rules(Box<Rules>),
 }
 
 /// What the events did to the world, on [`ChannelId::EVENTS`].

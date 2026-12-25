@@ -31,6 +31,7 @@ use super::parcel::{
 use crate::action::{Action, Leaving, Refusal, Right, Rights};
 use crate::happening::Happening;
 use crate::people::{Player, walker_of};
+use crate::rules::Rules;
 use crate::sim::Simulation;
 
 /// So long a train waits for its state from the machine which had it, before it goes on as it was shown \[s\].
@@ -126,6 +127,8 @@ pub struct HostBridge {
     wanted: Option<(VehicleId, u8)>,
     pub(super) happenings: Vec<Happening>,
     others: Vec<HostEvent>,
+    /// Who looks at the panels of vehicles.
+    pub(super) inspecting: super::inspecting::Inspecting,
 }
 
 /// The rights which go with the permissions of a session.
@@ -198,6 +201,7 @@ impl HostBridge {
             wanted: None,
             happenings: Vec::new(),
             others: Vec::new(),
+            inspecting: Default::default(),
         }
     }
 
@@ -249,6 +253,14 @@ impl HostBridge {
         &self.terms
     }
 
+    /// Other rules for everybody from the next frame on.
+    pub fn set_rules(&mut self, simulation: &mut Simulation, session: &mut HostSession, rules: Rules) {
+        simulation.set_rules(rules.for_session());
+        self.terms.rules = simulation.rules().clone();
+        let news = OfVehicles::Rules(Box::new(self.terms.rules.clone()));
+        session.tell(ChannelId::VEHICLES, write(&news));
+    }
+
     /// Takes what came from the players, takes the simulation on to the time of the session, and tells of it. To be called often: at
     /// least as often as the simulation has frames. Returns how many it did.
     pub fn step(&mut self, simulation: &mut Simulation, session: &mut HostSession) -> u32 {
@@ -264,6 +276,7 @@ impl HostBridge {
         wanted: impl FnOnce(u64, u64) -> u64,
     ) -> u32 {
         self.hear_session(simulation, session);
+        self.show_panels(simulation, session);
         let wanted = wanted(simulation.frames(), self.terms.frame_at(session.world_time()));
         let mut done = 0;
         while simulation.frames() < wanted && done < MOST_FRAMES {
@@ -968,6 +981,10 @@ impl HostBridge {
                 }
             }
             ToHost::Begin(name) => self.begin_in_cab(simulation, session, by, &name),
+            ToHost::Inspect(vehicle) => self.inspecting.look(by, vehicle, session.time()),
+            ToHost::Inspected(vehicle, inspection) => {
+                self.pass_inspection(simulation, session, by, vehicle, *inspection);
+            }
             ToHost::Took(cell) => {
                 let is_driver = session.seats().iter().any(|seat| seat.player == by);
                 if is_driver {
@@ -997,7 +1014,8 @@ pub(super) fn vehicle_of(action: &Action) -> Option<VehicleId> {
         | Action::Remove(vehicle)
         | Action::Move { vehicle, .. }
         | Action::Repair(vehicle)
-        | Action::Faults { vehicle, .. } => Some(*vehicle),
+        | Action::Faults { vehicle, .. }
+        | Action::Tend { vehicle, .. } => Some(*vehicle),
         _ => None,
     }
 }

@@ -10,8 +10,11 @@ pub(crate) mod ladders;
 pub(crate) mod placing;
 pub(crate) mod railway;
 pub(crate) mod roads;
+mod ruling;
 pub(crate) mod scripts;
 pub mod sky;
+pub(crate) mod tapes;
+mod tending;
 pub(crate) mod timetables;
 pub(crate) mod wildlife;
 
@@ -39,6 +42,7 @@ use desks::Desks;
 use railway::{Outlook, Railway, Trackside};
 pub(crate) use scripts::Scripts;
 use sky::{Sky, Sway, command_of};
+pub use tapes::EndedLog;
 use wildlife::Wildlife;
 
 use crate::action::Rights;
@@ -88,6 +92,10 @@ pub struct Simulation {
     hung: Option<([i32; 3], WireShape)>,
     /// Things the players look at, or trains they watch: what is near them isn't simplified either.
     pub(crate) watched: Vec<DVec3>,
+    /// The logs of single vehicles.
+    pub(crate) logs: tapes::VehicleLogs,
+    /// The vehicle whose panel somebody looks at here.
+    pub(crate) looks: crate::inspect::Looks,
 }
 
 impl std::fmt::Debug for Simulation {
@@ -166,6 +174,8 @@ impl Simulation {
             before: Vec::new(),
             hung: None,
             watched: Vec::new(),
+            logs: Default::default(),
+            looks: Default::default(),
             content: Arc::clone(content),
             rules,
         }
@@ -297,6 +307,7 @@ impl Simulation {
             &self.folk,
             &self.desks,
         );
+        self.write_logs();
     }
 
     fn remember_places(&mut self) {
@@ -585,7 +596,7 @@ impl Simulation {
         &self.content
     }
 
-    /// The rules it was begun with.
+    /// The rules it goes by now.
     pub fn rules(&self) -> &Rules {
         &self.rules
     }

@@ -33,6 +33,7 @@
 
 pub mod action;
 pub mod happening;
+pub mod inspect;
 pub mod load;
 #[cfg(feature = "net")]
 pub mod net;
@@ -46,12 +47,13 @@ pub mod sim;
 pub mod trial;
 pub mod view;
 
-pub use action::{Action, Leaving, Refusal, Right, Rights};
+pub use action::{Action, Leaving, Refusal, Right, Rights, Tending};
 pub use happening::Happening;
+pub use inspect::Inspection;
 pub use people::{Player, walker_of};
 pub use rules::{Difficulty, Rules};
 pub use save::{RestoreError, SaveError, Saved};
-pub use sim::{FRAME, STEPS, Simulation};
+pub use sim::{EndedLog, FRAME, STEPS, Simulation};
 pub use view::WorldView;
 
 /// The example of the README has to compile.
