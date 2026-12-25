@@ -39,6 +39,8 @@ const STATE_WITHIN: f64 = 3.0;
 
 /// Whoever isn't believed where they are is told so once in so long \[s\]: the word has to come to them and theirs back.
 const BACK_AGAIN: f64 = 0.4;
+/// Somebody who was put into a vehicle knows of it after so long at the latest \[s\].
+const SEATED_WITHIN: f64 = 10.0;
 /// Somebody is put back after an accident once in so long \[s\].
 const HURT_AGAIN: f64 = 2.0;
 
@@ -116,6 +118,8 @@ pub struct HostBridge {
     seen: BTreeMap<PlayerId, f64>,
     /// Who has said already where they begin.
     began: BTreeSet<PlayerId>,
+    /// Whom this machine has put into a vehicle, and when \[s\]: what they said of themselves before they knew is still on its way.
+    seated: BTreeMap<PlayerId, (VehicleId, f64)>,
     /// When a player was last told that their person is somewhere else than they say \[s\].
     told_back: BTreeMap<PlayerId, f64>,
     /// When a player was last put back after an accident \[s\].
@@ -197,6 +201,7 @@ impl HostBridge {
             seen: BTreeMap::new(),
             hurt: BTreeMap::new(),
             began: BTreeSet::new(),
+            seated: BTreeMap::new(),
             told_back: BTreeMap::new(),
             wishes: Vec::new(),
             of_lost: Leaving::Braked,
@@ -659,6 +664,7 @@ impl HostBridge {
             Some((vehicle, cab)) => {
                 // where they were before is of no interest any more
                 self.seen.insert(player, session.time());
+                self.seated.insert(player, (vehicle, session.time()));
                 ToPlayer::Seated { vehicle, cab }
             }
             None => ToPlayer::Refused(Refusal::Taken),
@@ -725,6 +731,13 @@ impl HostBridge {
             let last = self.seen.get(&player).copied();
             if last.is_some_and(|last| motion.time <= last) {
                 continue;
+            }
+            if let Some((vehicle, since)) = self.seated.get(&player).copied() {
+                if motion.frame != Frame::Vehicle(vehicle) && now - since < SEATED_WITHIN {
+                    // they said so before they heard that they sit there now
+                    continue;
+                }
+                self.seated.remove(&player);
             }
             let state = walk_state(
                 motion.frame,

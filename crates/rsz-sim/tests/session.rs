@@ -1092,3 +1092,62 @@ fn clips_and_channels_are_the_same_for_all_and_for_who_comes_later() {
     assert_eq!(crane(&again), here);
     assert_eq!(again.time(), play.simulation.time());
 }
+
+#[test]
+fn who_begins_in_a_cab_stays_on_the_seat_whatever_they_said_before() {
+    for line in [LineQuality::GOOD, LineQuality::BAD] {
+        let mut play = Play::new(&[]);
+        let index = play.join(line);
+        assert!(play.run_until(20.0, is_playing(index)));
+        play.run(1.0);
+        // somebody who walks tells of it all the time, also while the word that they sit is on its way to them
+        let me = play.player(index);
+        let own = play.clients[index].simulation_mut().expect("it plays");
+        own.walk(
+            me,
+            WalkInput {
+                forward: 0.3,
+                ..WalkInput::default()
+            },
+        );
+        play.run(0.5);
+        let engine = vehicle(&play.simulation, "TEK4-007");
+        play.clients[index].begin_in(&mut play.net.clients[index].session, "TEK4-007");
+        assert!(play.run_until(5.0, |play| play.clients[index].began() == Some(true)));
+        let own = play.clients[index].simulation_mut().expect("it plays");
+        own.walk(me, WalkInput::default());
+        let id = walker_of(me);
+        let sits = |simulation: &Simulation| {
+            let walker = simulation.folk().walker(id).expect("they are there");
+            walker.seat().is_some_and(|seat| seat.vehicle == engine)
+        };
+        for _ in 0..500 {
+            play.step();
+            assert!(sits(&play.simulation), "the host has them elsewhere");
+            assert!(sits(play.of(index)), "they were put somewhere else");
+        }
+        assert_eq!(play.clients[index].take_placed(), None);
+    }
+}
+
+#[test]
+fn who_is_put_back_onto_a_seat_sits_there() {
+    let mut play = Play::new(&[]);
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    let index = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    play.clients[index].begin_in(&mut play.net.clients[index].session, "TEK4-007");
+    assert!(play.run_until(5.0, |play| play.clients[index].began() == Some(true)));
+    play.run(1.0);
+    // their own machine has them far away all at once, which nobody believes
+    let id = walker_of(play.player(index));
+    let own = play.clients[index].simulation_mut().expect("it plays");
+    own.place_person(id, Frame::World, DVec3::new(300.0, 2.0, 300.0), 0.0);
+    assert!(play.run_until(5.0, |play| {
+        let walker = play.of(index).folk().walker(id).expect("they are there");
+        walker.seat().is_some_and(|seat| seat.vehicle == engine)
+    }));
+    play.clients[index].take_placed();
+    play.run(3.0);
+    assert_eq!(play.clients[index].take_placed(), None, "again and again");
+}

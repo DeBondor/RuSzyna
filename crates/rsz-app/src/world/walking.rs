@@ -152,6 +152,12 @@ impl Walking {
     pub fn place(&mut self, frame: Frame, position: DVec3, yaw: f64) {
         if let Some(me) = self.people.get_mut(ME) {
             me.teleport(frame, position, yaw, &self.body);
+            // the host of a session puts back who sits, too
+            if let Frame::Vehicle(vehicle) = frame
+                && let Some(seat) = rsz_sim::people::seat_at(&self.world, vehicle, position)
+            {
+                me.mode = Mode::Sitting(seat);
+            }
         }
         self.animator = Animator::new();
         self.waiting = frame == Frame::World;

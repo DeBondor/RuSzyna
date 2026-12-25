@@ -785,10 +785,12 @@ impl ClientBridge {
                 Some(ToPlayer::Seated { vehicle, cab }) => {
                     if simulation.seat_person(walker_of(session.player()), vehicle, cab) {
                         self.began = Some(true);
+                        // a word to stand elsewhere from before doesn't count any more
+                        self.placed = None;
                     }
                 }
                 Some(ToPlayer::Back { frame, position, yaw }) if position.is_finite() && yaw.is_finite() => {
-                    simulation.place_person(walker_of(session.player()), frame, position, yaw);
+                    simulation.put_person_back(walker_of(session.player()), frame, position, yaw);
                     self.placed = Some((frame, position, yaw));
                 }
                 _ => {}

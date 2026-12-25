@@ -777,6 +777,12 @@ impl Simulation {
         self.folk.follow(&self.content, &mut self.rail.vehicles, 0.0);
     }
 
+    /// The same for a place another machine told: at that of a seat the person sits.
+    pub(crate) fn put_person_back(&mut self, id: WalkerId, frame: Frame, position: DVec3, yaw: f64) {
+        self.folk.put_back(id, frame, position, yaw);
+        self.folk.follow(&self.content, &mut self.rail.vehicles, 0.0);
+    }
+
     /// Where the person of a player is, for a game which walks them itself. It is believed.
     pub fn show_person(&mut self, player: PlayerId, state: &WalkState) {
         self.folk.show_own(walker_of(player), state);

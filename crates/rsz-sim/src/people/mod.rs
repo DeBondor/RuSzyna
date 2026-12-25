@@ -119,6 +119,14 @@ impl Default for Folk {
     }
 }
 
+/// The seat whose place this is: whoever is there sits on it.
+pub fn seat_at(world: &WalkWorld, vehicle: VehicleId, position: DVec3) -> Option<SeatRef> {
+    let seats = &world.vehicle(vehicle)?.walk().seats;
+    let number = seats.iter().position(|seat| seat.position.distance(position) < 0.05)?;
+    let seat = u16::try_from(number).ok()?;
+    Some(SeatRef { vehicle, seat })
+}
+
 impl Folk {
     /// Somebody comes into the world, on foot, at a place with ground below it.
     pub fn enter(&mut self, player: Player, position: DVec3, yaw: f64) {
@@ -254,6 +262,17 @@ impl Folk {
             if let Some(checker) = &mut person.checker {
                 *checker = Checker::new(state);
             }
+        }
+    }
+
+    /// Puts a person where another machine has them at once: somebody at the place of a seat sits on it, for one can't stand there.
+    pub fn put_back(&mut self, id: WalkerId, frame: Frame, position: DVec3, yaw: f64) {
+        let seat = match frame {
+            Frame::Vehicle(vehicle) => seat_at(&self.world, vehicle, position),
+            Frame::World => None,
+        };
+        if !seat.is_some_and(|seat| self.seat(id, seat)) {
+            self.place(id, frame, position, yaw);
         }
     }
 
