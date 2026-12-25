@@ -36,6 +36,9 @@ use voice::Voice;
 const DOOR_RANGE: f32 = 25.0;
 /// The wind is at its loudest at this speed, m/s.
 const STRONG_WIND: f32 = 18.0;
+/// A breeze up to this speed isn't heard, m/s: the original has no sound of the wind at all, and on a usual day a steady noise
+/// wherever one goes is only tiring.
+const BREEZE: f32 = 4.0;
 /// The sounds follow a change of the weather or of the place in about this many seconds.
 const FOLLOW: f32 = 0.4;
 
@@ -52,6 +55,12 @@ impl rsz_audio::SoundFiles for GameFiles {
         let files = self.0.as_ref().ok_or(std::io::ErrorKind::NotFound)?;
         files.read(path).map_err(std::io::Error::other)
     }
+}
+
+/// How loud a wind of this speed is, m/s: nothing up to a breeze, and a storm is the loudest.
+fn wind_level(speed: f32, enclosed: bool) -> f32 {
+    let strength = ((speed - BREEZE) / (STRONG_WIND - BREEZE)).clamp(0.0, 1.0);
+    strength.powf(1.5) * if enclosed { 0.12 } else { 0.6 }
 }
 
 /// The volumes the player set, 0 to 1.
@@ -267,8 +276,7 @@ impl Sound {
         let enclosed = shot.inside.is_some() && !noises.is_some_and(|noises| noises.open);
         // up in the air it blows harder
         let height = ((shot.position.y - f64::from(weather.ground)) / 60.0).clamp(0.0, 1.0) as f32;
-        let wind = (weather.wind.length() / STRONG_WIND * (1.0 + height) + 0.03).clamp(0.0, 1.0);
-        let wind = wind.powf(0.8) * if enclosed { 0.18 } else { 0.75 };
+        let wind = wind_level(weather.wind.length() * (1.0 + height), enclosed);
         let rain = weather.rain.clamp(0.0, 1.0).sqrt();
         // a cab with a recording of the rain on its roof needs no other
         let cab = noises.and_then(|noises| noises.cab.as_ref());
@@ -438,6 +446,16 @@ mod tests {
         );
         let rain = hear(&mut sound, &of_weather(0.0, 1.0), None);
         assert!(rain > 2.0 * calm, "{rain} {calm}");
+    }
+
+    #[test]
+    fn a_usual_day_has_no_noise_of_the_wind() {
+        let mut sound = Sound::new(None);
+        sound.audio.bank().wait();
+        assert_eq!(hear(&mut sound, &of_weather(BREEZE, 0.0), None), 0.0);
+        let fresh = hear(&mut sound, &of_weather(8.0, 0.0), None);
+        let storm = hear(&mut sound, &of_weather(STRONG_WIND, 0.0), None);
+        assert!(fresh > 0.0 && storm > 5.0 * fresh, "{fresh} {storm}");
     }
 
     #[test]
