@@ -28,6 +28,7 @@ use rsz_render::material::{MaterialDesc, Role};
 use rsz_render::{MaterialId, ModelId, PreparedTexture, Resources, TextureId};
 use rsz_script::screen::{ScreenKind, ScreenRequest as ScriptRequest};
 use rsz_vehicle_def::cab::CabPlace;
+use rsz_vehicle_def::cab::ScreenDef;
 use rsz_vehicle_def::screens::{Language, Screen};
 use rsz_vfs::UserDir;
 
@@ -209,8 +210,23 @@ fn model_of(kind: &VehicleKind, place: CabPlace) -> Option<(VehicleModel, &str)>
 }
 
 fn screens_of(kind: &VehicleKind, place: CabPlace) -> impl Iterator<Item = &Screen> {
-    let cab = kind.def.mmd.cabs.get(place).into_iter();
-    cab.flat_map(|cab| cab.screens.iter().map(|screen| &screen.screen))
+    let cab = kind.def.mmd.cabs.get(place);
+    seen_screens(cab.map_or(&[], |cab| &cab.screens), place)
+}
+
+/// The screens of a cab, one for each submodel. A cab has the screens of those after it in the file as well, and both cabs name their
+/// submodels alike, so two scripts would draw on one screen: the original lets them take turns, and gives the touches to the last. Here
+/// only that of the own cab runs, or the last one if none is.
+fn seen_screens(screens: &[ScreenDef], place: CabPlace) -> impl Iterator<Item = &Screen> {
+    let rank = move |number: usize| (screens[number].cab == place, number);
+    let is_covered = move |number: usize| {
+        let target = &screens[number].screen.target;
+        let mut others = (0..screens.len()).filter(move |other| rank(*other) > rank(number));
+        target != "none" && others.any(|other| screens[other].screen.target.eq_ignore_ascii_case(target))
+    };
+    (0..screens.len())
+        .filter(move |number| !is_covered(*number))
+        .map(|number| &screens[number].screen)
 }
 
 /// The screens on a model of a vehicle, in the order of its faces.

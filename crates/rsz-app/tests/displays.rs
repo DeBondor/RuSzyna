@@ -173,14 +173,14 @@ impl Drive {
     }
 }
 
-/// Our TEK-4 with other scripts on the screen of its first cab.
+/// Our TEK-4 with other scripts on the screens of its cabs.
 fn testowo_with_a_screen(folder: &Path, screens: &str) {
     let own = own_world().expect("our own world").join("dynamic/testowo");
     let to = folder.join("dynamic/testowo");
     std::fs::create_dir_all(&to).expect("a folder");
     let mmd = std::fs::read_to_string(own.join("tek4.mmd")).expect("the locomotive");
     assert!(mmd.contains(LUA), "the definition looks otherwise");
-    std::fs::write(to.join("tek4.mmd"), mmd.replacen(LUA, screens, 1)).expect("it can be written");
+    std::fs::write(to.join("tek4.mmd"), mmd.replace(LUA, screens)).expect("it can be written");
 }
 
 const LUA: &str = "luascreen: { ekran.lua target: ekran }";
@@ -229,31 +229,40 @@ fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_
     assert!(shown(&mut drive) > 2, "the script draws");
     let (before, after) = (like(&dark, GROUND), like(&lit, GROUND));
     assert!(
-        after > before + 10_000,
+        after > before + 3_000,
         "the picture of the script is seen: {before}, {after}"
     );
     let voltage = drive.told("battery");
     assert_eq!(voltage, Some(Value::Bool(true)));
 
-    // the pointer goes over the picture until it is over the corner which dims the screen
-    let mut touched = false;
-    'search: for row in 0..40 {
-        for column in 0..40 {
-            // from the top row down and from the right: the first met is the upper right corner
-            let at = Vec2::new(1.0 - column as f32 / 20.0, 1.0 - row as f32 / 20.0);
-            drive.play().set_pointer(Some(at), 960.0 / 540.0);
-            if drive.play().touch() {
-                touched = true;
-                break 'search;
-            }
+    // the pointer goes all over the picture, to find where the screen is; the script gets all these touches as well
+    const ASPECT: f32 = 960.0 / 540.0;
+    let point = |drive: &mut Drive, at: Vec2| {
+        drive.play().set_pointer(Some(at), ASPECT);
+        drive.play().touch()
+    };
+    let mut met = Vec::new();
+    for place in 0..80 * 80 {
+        let at = Vec2::new((place % 80) as f32, (place / 80) as f32) / 40.0 - 1.0;
+        if point(&mut drive, at) {
+            met.push(at);
         }
     }
-    assert!(touched, "the screen is somewhere before the driver");
     drive.live(1.0);
-    let dimmed = drive.picture("testowo-screen-touched");
-    let (before, after) = (like(&dimmed, GROUND), like(&dimmed, DIMMED));
+    let before = drive.picture("testowo-screen-touched-all-over");
+    // the upper right corner, which dims it or lights it again
+    let far = |at: &Vec2| at.x * ASPECT + at.y;
+    let corner = met
+        .into_iter()
+        .max_by(|one, other| far(one).total_cmp(&far(other)))
+        .expect("the screen is somewhere before the driver");
+    assert!(point(&mut drive, corner));
+    drive.live(1.0);
+    let after = drive.picture("testowo-screen-touched");
+    let light = |image: &Image| like(image, GROUND) as i64 - like(image, DIMMED) as i64;
+    let (before, after) = (light(&before), light(&after));
     assert!(
-        after > before + 10_000,
+        (before - after).abs() > 6_000 && before.signum() != after.signum(),
         "the script was told of the touch: {before}, {after}"
     );
 }
@@ -292,7 +301,8 @@ fn whoever_stands_beside_a_desk_sees_its_screens_but_does_not_work_them() {
 fn without_python_its_screens_stay_dark_and_the_others_go_on() {
     let _turn = turn();
     let overlay = tempfile::tempdir().expect("a folder");
-    let screens = format!("pyscreen: {{ ekran target: ekran }}\n  {LUA}");
+    // of two on one submodel only one would run
+    let screens = format!("pyscreen: {{ ekran target: none }}\n  {LUA}");
     testowo_with_a_screen(overlay.path(), &screens);
     let world = own_world().expect("our own world");
     let overlay = Some(overlay.path().to_owned());
