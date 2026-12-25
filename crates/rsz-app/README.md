@@ -320,7 +320,6 @@ Flying 600 m at 60 m/s no picture took longer than 14.5 ms in l053_noc and 17.8 
 
 - **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): models with an animation file of
   their own (`.vmd`) stand still, as in the original, which reads the file and does nothing with it; no installed scenery has one.
-  Pantographs shown by a clip stand still, too.
 - **Of the effects**: only the player has a torch, for a `PersonScene` doesn't say who else has one. The glass gets no dirt but insects. A
   vehicle whose load changes its kind keeps the old model. Models of the scenery come and go at the ends of their
   ranges at once, those of vehicles fade.

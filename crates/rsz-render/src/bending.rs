@@ -113,6 +113,47 @@ impl Skeleton {
     }
 }
 
+/// The matrices of the bones of the model which is looked at, worked out once for all that asks for them.
+#[derive(Debug, Default)]
+pub(crate) struct TurnedBones {
+    matrices: Vec<Mat4>,
+    /// Where those of each skeleton end.
+    ends: Vec<usize>,
+}
+
+impl TurnedBones {
+    /// Another model comes.
+    pub fn clear(&mut self) {
+        self.matrices.clear();
+        self.ends.clear();
+    }
+
+    /// Takes the skeletons of a model as they are now.
+    pub fn take(&mut self, bending: &Bending, whole: &Mat4, place: impl Fn(u32) -> Mat4) {
+        self.clear();
+        for skeleton in &bending.skeletons {
+            self.matrices.extend(skeleton.matrices(whole, &place));
+            self.ends.push(self.matrices.len());
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    /// Of all skeletons.
+    pub fn all(&self) -> &[Mat4] {
+        &self.matrices
+    }
+
+    /// Of one of them.
+    pub fn of(&self, skeleton: usize) -> &[Mat4] {
+        let start = skeleton.checked_sub(1).and_then(|before| self.ends.get(before));
+        let range = start.copied().unwrap_or(0)..self.ends.get(skeleton).copied().unwrap_or(0);
+        self.matrices.get(range).unwrap_or_default()
+    }
+}
+
 /// A ball around all places the matrices can take a ball to. A corner goes to a mean of the places the bones take it to, so it stays
 /// within.
 pub(crate) fn ball(matrices: impl Iterator<Item = Mat4>, centre: Vec3, radius: f32) -> Option<(Vec3, f32)> {

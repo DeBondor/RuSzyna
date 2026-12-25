@@ -67,3 +67,42 @@ fn every_texture_can_be_a_texture() {
         assert!(w <= 512 && h <= 512, "{path}: {w} x {h}");
     }
 }
+
+#[test]
+fn the_crane_bends_by_its_clip_and_turns_by_its_channel() {
+    use content_generator::crane::{CHANNEL, CLIP, CLIP_LENGTH, MOST_TURN};
+    use rsz_core::glam::Vec3;
+    use rsz_model::LoadOptions;
+    use rsz_model::eu07m::Rigged;
+    use rsz_model::rig::{Animator, Play, Pose};
+
+    let log = Diagnostics::default();
+    let options = LoadOptions::scenery();
+    let crane = Rigged::load(&*common::WORLD, "models/testowo/zuraw", &options, &log).expect("a sound file");
+    silent("zuraw", &log);
+    let (mesh, _) = crane.rig.skins[0];
+    assert_eq!(crane.rig.skeletons[0].bones.len(), 2);
+    // the tip of the jib, and the foot of the column
+    let ends = |animator: &Animator, now: f64| {
+        let mut pose = Pose::new(&crane.model);
+        animator.apply(&crane.rig, now, &mut pose);
+        let places = crane.model.pose(&Default::default(), |id| pose.motion(id));
+        let palette = crane.rig.skeletons[0].palette(mesh, &places);
+        [
+            palette[1].transform_point3(Vec3::new(0.0, 3.1, 6.7)),
+            palette[0].transform_point3(Vec3::new(0.0, 0.0, 0.0)),
+        ]
+    };
+    let mut animator = Animator::default();
+    let rest = Vec3::new(0.0, 3.1, 6.7);
+    assert!(ends(&animator, 0.0)[0].distance(rest) < 1e-4);
+    assert!(animator.play(&crane.rig, CLIP, 0.0, Play::default()));
+    let [high, foot] = ends(&animator, 7.0);
+    assert!(high.y > 7.0 && high.z > 3.0, "{high}");
+    assert!(foot.length() < 1e-4);
+    assert!(ends(&animator, CLIP_LENGTH + 1.0)[0].distance(rest) < 1e-3);
+    // to the right, which is -x in the game
+    assert!(animator.set_channel(&crane.rig, CHANNEL, MOST_TURN as f32));
+    let aside = ends(&animator, 20.0)[0];
+    assert!(aside.distance(Vec3::new(-6.7, 3.1, 0.0)) < 1e-3, "{aside}");
+}

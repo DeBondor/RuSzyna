@@ -244,6 +244,13 @@ impl Parts {
             .map(move |part| (part, motion(part, definition, state, moves, &arms)))
     }
 
+    /// Only the clips the model has show pantographs: one whose clip isn't there keeps its arms.
+    pub fn keep_clips(&mut self, is_there: impl Fn(&str) -> bool) {
+        for measures in &mut self.pantographs {
+            measures.clip.take_if(|clip| !is_there(&clip.name));
+        }
+    }
+
     /// The clips of the model which show pantographs, and how far along each is, 0 to 1.
     pub fn clips<'s>(&'s self, moves: &'s Moves) -> impl Iterator<Item = (&'s str, f32)> {
         self.pantographs

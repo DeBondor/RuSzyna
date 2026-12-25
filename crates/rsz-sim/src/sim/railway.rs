@@ -225,10 +225,15 @@ impl Railway {
             Effect::Skin { model, .. } | Effect::Lights { model, .. } => {
                 self.out.push(Happening::Model(model));
             }
-            Effect::Animate { model, animation } => self.out.push(match animation {
-                Animation::Rotate { .. } | Animation::Translate { .. } => Happening::Model(model),
-                animation => Happening::Clip { model, animation },
-            }),
+            Effect::Animate { model, animation } => {
+                if self.leads {
+                    self.objects.animate(model, &animation);
+                }
+                self.out.push(match animation {
+                    Animation::Rotate { .. } | Animation::Translate { .. } => Happening::Model(model),
+                    animation => Happening::Clip { model, animation },
+                });
+            }
             Effect::Voltage { source, voltage } => {
                 self.wires.set_voltage(SourceId(source.0), voltage.into());
             }

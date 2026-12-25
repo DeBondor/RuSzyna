@@ -128,6 +128,8 @@ pub(crate) struct Collector {
     shown: Vec<bool>,
     /// Where the bones of its skeletons are, when they were asked for, with a ball around what follows them.
     bent: Vec<Option<(u32, Vec3, f32)>>,
+    /// The bones of the thing which is looked at.
+    turned_bones: crate::bending::TurnedBones,
     states: Vec<u32>,
     turned: Vec<(u32, Mat4)>,
     /// Indices of a person.
@@ -215,6 +217,7 @@ impl Collector {
 
     fn place(&mut self, eye: &Eye<'_>, resources: &mut Resources, placed: Placed<'_>) {
         self.counts.looked_at += 1;
+        self.turned_bones.clear();
         let Placed { instance, now, still } = placed;
         let origin = now.w_axis.truncate();
         let distance_squared = origin.length_squared();
@@ -252,11 +255,8 @@ impl Collector {
                     .map_or(Mat4::IDENTITY, |joint| joint.rest);
                 pose_of(instance, submodel, rest)
             };
-            let matrices = model
-                .bending
-                .skeletons
-                .iter()
-                .flat_map(|bones| bones.matrices(&now, place));
+            self.turned_bones.take(&model.bending, &now, place);
+            let matrices = self.turned_bones.all().iter().copied();
             let around = crate::bending::ball(matrices.chain([now]), model.centre, model.radius);
             (centre, radius) = around.unwrap_or((centre, radius));
         }

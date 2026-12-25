@@ -7,7 +7,8 @@ use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PlayerId};
 use rsz_events::Events;
 use rsz_map::{Live, Map, Moment, Options, VehicleMark, train_label};
-use rsz_model::{Aabb, LoadOptions, Model};
+use rsz_model::eu07m::Rigged;
+use rsz_model::{Aabb, LoadOptions};
 use rsz_net::roles::{Permission, Permissions};
 use rsz_sim::{Right, Simulation, walker_of};
 
@@ -64,13 +65,14 @@ impl PartialEq for MapFacts {
 fn size_of(content: &Content, name: &str) -> Option<[rsz_core::glam::Vec3; 2]> {
     let name = name.trim_start_matches(['/', '#']);
     let name = name.rsplit_once('.').map_or(name, |(name, _)| name);
-    let model = Model::load(
+    let model = Rigged::load(
         &content.files,
         &format!("models/{name}"),
         &LoadOptions::scenery(),
         &rsz_text::Diagnostics::default(),
     )
-    .ok()?;
+    .ok()?
+    .model;
     let parts = model.parts(|submodel| submodel.visible && submodel.drawn_at(0.0));
     let bounds = parts
         .iter()

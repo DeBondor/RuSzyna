@@ -25,6 +25,8 @@ use crate::sim::FRAME;
 pub const ASKING: ChannelId = ChannelId(32);
 /// The submodels events move, as pieces: the key is the number of the model.
 pub const PARTS: ChannelId = ChannelId(33);
+/// The clips and channels of a model of the scenery, whenever they change. Who joins has those before with the state of the world.
+pub const MOVEMENTS: ChannelId = ChannelId(34);
 /// The version of all these messages. Raised with every change of what they mean.
 pub const VERSION: u16 = 2;
 
@@ -36,6 +38,7 @@ pub fn channels() -> Vec<ChannelRule> {
         ChannelId::CELLS,
         ChannelId::VEHICLES,
         PARTS,
+        MOVEMENTS,
     ]
     .into_iter()
     .map(|id| ChannelRule::new(id, VERSION))

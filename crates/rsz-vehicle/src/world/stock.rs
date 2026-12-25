@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use rsz_model::Model;
+use rsz_model::rig::Rig;
 use rsz_physics::VehicleDefinition;
 use rsz_physics::definition::DefinitionError;
 use rsz_vehicle_def::VehicleDef;
@@ -43,6 +44,8 @@ pub struct StockModels<'m> {
     pub main: &'m Model,
     /// Its simple interior.
     pub interior: Option<&'m Model>,
+    /// What moves the model of the vehicle: its clips. Nothing where nobody looked for them.
+    pub rig: Option<&'m Rig>,
 }
 
 impl Stock {
@@ -61,8 +64,12 @@ impl Stock {
         let definition = VehicleDefinition::new(&type_name, fiz)?;
         let main = models.map(|models| models.main);
         let interior = models.and_then(|models| models.interior);
+        let mut parts = Parts::find(&mmd.models, &definition, main);
+        if let Some(rig) = models.and_then(|models| models.rig) {
+            parts.keep_clips(|name| rig.clip(name).is_some());
+        }
         Ok(Arc::new(Self {
-            parts: Parts::find(&mmd.models, &definition, main),
+            parts,
             look: main.map_or_else(Look::whole, |main| Look::find(main, interior)),
             sign: main.and_then(Sign::find),
             interior: Interior::find(interior, main),

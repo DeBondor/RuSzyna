@@ -38,6 +38,9 @@ A train closes the crossing by itself. Within 450 m of a station these keys set 
 | 4 | `te_a_zwr1_p`, with shift `te_a_zwr1_m` (`te_b_zwr2_...`) | the switch at the far end of the loop |
 | 5 | `te_a_zwr3_p`, with shift `te_a_zwr3_m` | the switch of the siding |
 
+A crane stands beside the siding of Testowo. A click on it, or the sixth action of the scenery (shift and 6), lifts its jib and
+lets it down again; a click with shift, or the seventh, turns it to the track and back.
+
 `_p` is the straight way of a switch and `_m` the way aside.
 
 **Around it**: station buildings, platforms with edges and stairs, a footbridge with stairs which can be walked over,
@@ -73,7 +76,8 @@ other platform, and through the locomotive. All of it has to stay below 5 MB.
 
 Where to look in `generator/src`: `line.rs` (the course of the line), `tracks.rs`, `wires.rs`, `signals.rs`, `terrain.rs`,
 `places.rs` (what stands where), `buildings.rs`, `trackside.rs` and `around.rs` (models), `textures.rs` and `signs.rs`,
-`vehicles/`, `scenarios.rs`.
+`vehicles/`, `scenarios.rs`. `crane.rs` writes the one model which bends by bones, `zuraw.ng3d`, in the format EU07M: one skin
+of two bones, the clip `Podnoszenie` and the channel `Obrot`.
 
 Conventions: models are authored with x to the right, y forward and z up, as in `.t3d` files. The text files are UTF-8. The
 data of the timetables is ASCII, so Próbowice is `Probowice` there.
@@ -83,5 +87,6 @@ data of the timetables is ASCII, so Próbowice is `Probowice` there.
 - Files of sounds. The names (`testowo/...`) are in the scenery and in the `.mmd` files, and the game makes most of them itself. What a
   `.mmd` doesn't name has the default names of the original, for which there are no files either.
 - A model of the sky; the scenarios say `sky none`.
+- The crane has no `.t3d` beside its `.ng3d`: the original shows it only with `modelformat ng3d`.
 - It has not been loaded in the original simulator. It keeps to the formats as its source reads them.
 - Lower levels of detail: the models have distances from which they vanish, but no simpler forms.

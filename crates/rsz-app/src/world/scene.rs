@@ -10,6 +10,7 @@ use rsz_core::{Frame, InstanceId, Pose, TrackId, VehicleId, WalkerId};
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
 use rsz_scenery::Name;
+use rsz_sim::movement::Movement;
 use rsz_track::Cleared;
 use rsz_walk::{Avatar, VehicleMotion, WalkState};
 use rsz_weather::{Date, Season};
@@ -36,6 +37,8 @@ pub struct Scene {
     pub people: Vec<PersonScene>,
     /// The models of the scenery which are no longer as the scenery has them.
     pub models: Arc<BTreeMap<InstanceId, ModelChange>>,
+    /// The time of the simulation, which the clips of the models go by, seconds.
+    pub moment: f64,
     /// The state of the tracks once it differs from the scenery: which switches are set and how far their blades are. Another
     /// `Arc` whenever something of it which is seen changed.
     pub tracks: Option<Arc<rsz_track::State>>,
@@ -187,6 +190,8 @@ pub struct PartState {
     pub emission: Option<f32>,
     /// What those below it do on their own.
     pub below: Below,
+    /// The name is that of no submodel but of a clip, which shows the model at this share of its length, 0 to 1.
+    pub clip: Option<f32>,
 }
 
 impl Default for PartState {
@@ -198,6 +203,7 @@ impl Default for PartState {
             visible: None,
             emission: None,
             below: Below::Nothing,
+            clip: None,
         }
     }
 }
@@ -240,6 +246,8 @@ pub struct ModelChange {
     pub text: Option<Name>,
     /// The submodels which were moved, by their names, each from its place at rest.
     pub motions: Vec<(Name, Motion)>,
+    /// The clips started and the channels set, by the time of [`Scene::moment`].
+    pub movement: Movement,
     /// It is gone.
     pub hidden: bool,
 }

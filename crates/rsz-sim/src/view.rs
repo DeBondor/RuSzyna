@@ -213,6 +213,11 @@ impl<'s> VehicleView<'s> {
         self.world.parts(self.id())
     }
 
+    /// The clips of its model which show its pantographs, and how far along each is, 0 to 1.
+    pub fn clips(&self) -> impl Iterator<Item = (&'s str, f32)> {
+        self.world.clips(self.id())
+    }
+
     /// The submodels which are shown or hidden: couplers, hoses, lamps, boards. `from_cab`: somebody looks from its cab.
     pub fn shown(&self, from_cab: bool) -> Vec<Shown> {
         self.world.shown(self.id(), from_cab)

@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rsz_core::InstanceId;
 use rsz_core::glam::{DVec2, DVec3, Vec3};
+use rsz_model::eu07m::Rigged;
 use rsz_model::{
-    Animation, Conditions, LoadOptions, Material, MaterialFile, MaterialName, Model, Passes,
-    TEXTURE_EXTENSIONS, material_name, search_paths,
+    Animation, Conditions, LoadOptions, Material, MaterialFile, MaterialName, Passes, TEXTURE_EXTENSIONS,
+    material_name, search_paths,
 };
 use rsz_text::Diagnostics;
 use rsz_track::Network;
@@ -196,8 +197,8 @@ impl Footing {
 
     fn read_solid(&self, path: &str, folder: &str) -> Vec<[Vec3; 3]> {
         let faults = Diagnostics::default();
-        let model = match Model::load(&self.files, path, &LoadOptions::scenery(), &faults) {
-            Ok(model) => model,
+        let model = match Rigged::load(&self.files, path, &LoadOptions::scenery(), &faults) {
+            Ok(rigged) => rigged.model,
             Err(error) => {
                 tracing::warn!("{error}");
                 return Vec::new();

@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rsz_core::glam::Vec3;
-use rsz_model::eu07m::{Rigged, RiggedError};
+use rsz_model::eu07m::{LightVertex, Rigged, RiggedError};
+use rsz_model::rig::{Pose, Rig};
 use rsz_model::{Aabb, Animation, Kind, LoadOptions, Model, Submodel, SubmodelId, Surface};
 use rsz_render::PreparedModel;
 use rsz_render::material::ModelMaterials;
@@ -71,6 +72,11 @@ pub struct ModelInfo {
     pub has_clock: bool,
     /// The box around it at rest.
     pub bounds: Option<Aabb>,
+    /// Its clips and channels, without the weights of its corners, if it has any.
+    pub rig: Option<Arc<Rig>>,
+    /// The parts of lamps which share a mesh with others: the light, whether it is the lit part, and its number in the renderer. They
+    /// are known once the model is ready for the card.
+    pub shared_lamps: Vec<(u8, bool, u32)>,
 }
 
 fn moves_by_time(animation: Animation) -> bool {
@@ -127,7 +133,64 @@ impl ModelInfo {
             has_clock,
             bounds: model.bounds(),
             tree,
+            rig: None,
+            shared_lamps: Vec::new(),
         }
+    }
+
+    /// The same of a model with what moves it, and with the lamps whose corners share a mesh with others.
+    pub fn rigged(rigged: &Rigged) -> Self {
+        let mut info = Self::of(&rigged.model);
+        if !rigged.rig.clips.is_empty() || !rigged.rig.channels.is_empty() {
+            let mut rig = rigged.rig.clone();
+            // the weights of the corners are for the card alone
+            rig.skins = Vec::new();
+            rig.skeletons = Vec::new();
+            info.rig = Some(Arc::new(rig));
+        }
+        let slots = rigged.light_vertices.iter().flat_map(|(_, corners)| corners);
+        let last = slots.filter_map(|corner| match corner {
+            LightVertex::Lit(slot) | LightVertex::Dark(slot) => Some(usize::from(*slot) + 1),
+            LightVertex::Always => None,
+        });
+        let count = last.filter(|count| *count <= LIGHTS).max().unwrap_or(0);
+        info.light_count = info.light_count.max(count);
+        info
+    }
+
+    /// With the parts of lamps the model for the card has. Nothing if there are none.
+    pub fn with_lamps_of(&self, model: &PreparedModel) -> Option<Self> {
+        let mut states = Vec::new();
+        let mut found = Vec::new();
+        for slot in 0..self.light_count.min(LIGHTS) as u8 {
+            model.light(slot, true, &mut states);
+            let parts = states.drain(..);
+            found.extend(parts.map(|part| (slot, part.visible == Some(true), part.submodel)));
+        }
+        (!found.is_empty()).then(|| Self {
+            shared_lamps: found,
+            ..self.clone()
+        })
+    }
+
+    /// Where its submodels are with some clips at a share of their lengths: nothing for those the clips don't move.
+    pub fn at_clips<'c>(&self, clips: impl Iterator<Item = (&'c str, f32)>) -> Option<Pose> {
+        let rig = self.rig.as_ref()?;
+        let mut pose = None;
+        for (name, share) in clips {
+            if let Some(clip) = rig.clip(name).and_then(|number| rig.clips.get(number)) {
+                let pose = pose.get_or_insert_with(|| Pose::new(&self.tree));
+                clip.apply(share * clip.duration, 1.0, None, pose, rig.rest());
+            }
+        }
+        pose
+    }
+
+    /// Whether it moves without any event: by clips which play on their own, or by channels, which have a value from the start.
+    pub fn moves_by_itself(&self) -> bool {
+        self.rig
+            .as_ref()
+            .is_some_and(|rig| !rig.channels.is_empty() || rig.clips.iter().any(|clip| clip.autoplay))
     }
 
     /// Whether nothing changes in it but the leaves the wind sways, all of a kind alike.
@@ -147,6 +210,7 @@ impl ModelInfo {
         self.light_count == 0
             && self.displays.is_empty()
             && !self.has_clock
+            && !self.moves_by_itself()
             && self.seasons.iter().all(Option::is_none)
     }
 
@@ -240,7 +304,7 @@ pub fn load(
         .collect();
     let leaves = (is_scenery && rsz_render::nature::is_tree(path)).then(|| cut_out.clone());
     Ok(LoadedModel {
-        info: Arc::new(ModelInfo::of(&model)),
+        info: Arc::new(ModelInfo::rigged(model.rigged())),
         model,
         materials: found,
         leaves,
@@ -385,6 +449,45 @@ mod tests {
         model.add(None, blade(Animation::Hours));
         assert!(!ModelInfo::of(&model).only_sways(), "a clock is a clock");
         assert!(!ModelInfo::of(&Model::default()).only_sways());
+    }
+
+    #[test]
+    fn clips_put_the_bones_at_a_share_of_their_length() {
+        use rsz_model::rig::{Clip, ClipPart, Trs, VectorKeys, VectorTrack};
+
+        let mut model = Model::default();
+        let arm = model.add(None, Submodel::new("arm", Kind::Group));
+        let mut rig = Rig::new(&model);
+        let mut part = ClipPart::new(arm, Trs::IDENTITY);
+        let keys = VectorKeys::Linear(vec![Vec3::ZERO, Vec3::Y * 3.0]);
+        part.translation = VectorTrack::new(vec![0.0, 6.0], keys);
+        rig.clips.push(Clip {
+            name: "Pant1".into(),
+            duration: 6.0,
+            parts: vec![part],
+            ..Clip::default()
+        });
+        rig.release(&mut model);
+        let rigged = |rig: Rig, light_vertices| Rigged {
+            model: model.clone(),
+            rig,
+            components: Vec::new(),
+            light_vertices,
+        };
+        let info = ModelInfo::rigged(&rigged(rig.clone(), Vec::new()));
+        assert!(info.is_still(), "nothing moves it till an event does");
+        let pose = info
+            .at_clips([("pant1", 0.5)].into_iter())
+            .expect("it has the clip");
+        let places = info.tree.pose(&Default::default(), |id| pose.motion(id));
+        assert_eq!(places[arm.index()].w_axis.truncate(), Vec3::Y * 1.5);
+        assert!(info.at_clips([("pant2", 0.5)].into_iter()).is_none());
+        rig.clips[0].autoplay = true;
+        assert!(!ModelInfo::rigged(&rigged(rig.clone(), Vec::new())).is_still());
+        // a lamp which shares a mesh with others is a light all the same
+        let corners = vec![LightVertex::Always, LightVertex::Lit(2)];
+        let info = ModelInfo::rigged(&rigged(Rig::new(&model), vec![(arm, corners)]));
+        assert!(info.light_count == 3 && info.rig.is_none());
     }
 
     #[test]

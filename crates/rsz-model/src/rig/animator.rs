@@ -186,6 +186,28 @@ impl Animator {
         self.begun = true;
     }
 
+    /// Stops one clip where it was at that time, if it plays: for who puts together again what played before.
+    pub fn hold_one(&mut self, rig: &Rig, name: &str, now: f64) {
+        let clip = rig.clip(name);
+        for playing in &mut self.playing {
+            if Some(playing.clip) == clip {
+                playing.held = Some(playing.elapsed(now));
+            }
+        }
+    }
+
+    /// Whether some clip changes the pose after `then`: one which goes round, or which wasn't at its end yet.
+    pub fn is_moving(&self, rig: &Rig, then: f64) -> bool {
+        self.playing.iter().any(|playing| {
+            let clip = rig.clips.get(playing.clip);
+            playing.held.is_none()
+                && playing.speed > 0.0
+                && clip.is_some_and(|clip| {
+                    clip.duration > 0.0 && (clip.looped || playing.elapsed(then) < f64::from(clip.duration))
+                })
+        })
+    }
+
     /// Sets a channel. The value is kept within its range. Tells whether there is a channel with that name.
     pub fn set_channel(&mut self, rig: &Rig, name: &str, value: f32) -> bool {
         let Some(channel) = rig.channel(name) else {

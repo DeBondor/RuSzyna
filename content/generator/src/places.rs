@@ -2,6 +2,7 @@
 //! Where everything stands which is not a track, a wire or a signal.
 
 use crate::buildings::{BACK, EDGE, MODULE, PLATFORM};
+use crate::crane;
 use crate::line::{LENGTH, Line};
 use crate::math::{Dice, V3, cos, num, nums, sin};
 use crate::models::{KILOMETRES, kilometre};
@@ -14,6 +15,8 @@ pub const PLATFORM_A: (f64, f64) = (300.0, 480.0);
 pub const PLATFORM_B: (f64, f64) = (3330.0, 3480.0);
 /// The middle of the footbridge.
 pub const BRIDGE_AT: f64 = 415.0;
+/// The crane beside the siding of station A.
+const CRANE_AT: f64 = 372.0;
 /// The streets of the stations run beside the line, this far from it.
 const STREET: f64 = 22.0;
 
@@ -82,6 +85,40 @@ fn platform(scene: &mut Scene, station: &Station, length: f64, building: (&str, 
     station.put(scene, "w4", (0.5, 2.4, PLATFORM), 180.0, "");
 }
 
+/// The crane beside the siding and what sets it to work: it lifts by a clip of its model, and turns by a channel, set a little
+/// farther ten times a second.
+fn crane(line: &Line, scene: &mut Scene) {
+    const STEPS: u32 = 30;
+    scene.note("the crane: the sixth action of the scenery or a click lifts, the seventh or a click with shift turns it to the track and back");
+    let place = line.at(CRANE_AT);
+    scene.beside("te_zuraw", "zuraw", &place, (-13.7, FORMATION), 0.0);
+    scene.say(&format!(
+        "event te_zuraw_podnies animation 0 te_zuraw clip {} 1 endevent",
+        crane::CLIP
+    ));
+    let mut turns = String::new();
+    // there, and after a while back
+    for step in 1..=STEPS * 2 {
+        let there = f64::from(step.min(STEPS * 2 - step)) / f64::from(STEPS);
+        let pause = if step > STEPS { 6.0 } else { 0.0 };
+        scene.say(&format!(
+            "event te_zuraw_obrot{step} animation {} te_zuraw channel {} {} endevent",
+            num(f64::from(step) * 0.1 + pause, 1),
+            crane::CHANNEL,
+            num(there * crane::MOST_TURN, 1)
+        ));
+        turns += &format!(" te_zuraw_obrot{step}");
+    }
+    scene.say(&format!("event te_zuraw_obroc multiple 0 none{turns} endevent"));
+    scene.say("event keyctrl06 multiple 0 none te_zuraw_podnies endevent");
+    scene.say("event keyctrl07 multiple 0 none te_zuraw_obroc endevent");
+    // it has the name of the model, so that a click on that finds it
+    scene.say(&format!(
+        "node -1 0 te_zuraw eventlauncher {} 5 none 0 te_zuraw_podnies te_zuraw_obroc end",
+        nums(place.beside(-13.7, FORMATION), 1)
+    ));
+}
+
 /// Station A.
 pub fn station_a(line: &Line, land: &Land, scene: &mut Scene) {
     scene.note("the platform and what is on it");
@@ -112,6 +149,7 @@ pub fn station_a(line: &Line, land: &Land, scene: &mut Scene) {
     for s in [326.0, 356.0] {
         scene.beside("", "latarnia_ulica", &line.at(s), (-15.0, FORMATION), 180.0);
     }
+    crane(line, scene);
     scene.note("the streets and the houses");
     let houses = [
         ("dom_2", 300.0, 31.0),

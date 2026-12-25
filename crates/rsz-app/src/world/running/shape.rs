@@ -116,6 +116,13 @@ fn parts(look: &Look<'_>, names: &mut Names) -> Vec<PartState> {
         }
         all.push(state);
     }
+    for (clip, share) in look.seen.clips() {
+        all.push(PartState {
+            submodel: names.get(clip),
+            clip: Some(share),
+            ..PartState::default()
+        });
+    }
     for shown in look.seen.shown(look.from_cab) {
         all.push(PartState {
             model: if shown.interior {

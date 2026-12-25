@@ -868,6 +868,11 @@ impl Stage {
                 });
             }
             Answer::Ready(id, model) => {
+                if let Some(info) = self.infos.get_mut(&id)
+                    && let Some(whole) = info.with_lamps_of(&model)
+                {
+                    *info = Arc::new(whole);
+                }
                 resources.supply_model(id, model);
                 self.effects.still_changed();
             }
@@ -1091,7 +1096,7 @@ fn with_lamps(mut loaded: LoadedModel) -> LoadedModel {
     rsz_render::lamps::LampRules::default().apply(loaded.model.to_change());
     if loaded.model.len() != before {
         // the poses of the model have a place for each submodel, the new ones too
-        loaded.info = Arc::new(ModelInfo::of(&loaded.model));
+        loaded.info = Arc::new(ModelInfo::rigged(loaded.model.rigged()));
     }
     loaded
 }

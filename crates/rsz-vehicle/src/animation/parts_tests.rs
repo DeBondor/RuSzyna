@@ -326,6 +326,11 @@ fn a_pantograph_moves_its_arms_or_shows_a_clip() {
     );
     assert_eq!(clips[0].1, 0.0);
     assert!((clips[1].1 - 0.5).abs() < 0.01, "{clips:?}");
+    // the second clip isn't in the model: that pantograph keeps its arms
+    scene.parts.keep_clips(|name| name == "pant1");
+    assert_eq!(scene.parts.clips(&scene.moves).count(), 1);
+    assert_eq!(scene.motion("upper1"), Motion::None);
+    assert_ne!(scene.motion("upper2"), Motion::None);
 }
 
 #[test]

@@ -7,6 +7,7 @@
 
 pub mod around;
 pub mod buildings;
+pub mod crane;
 pub mod font;
 pub mod image;
 pub mod line;
@@ -50,6 +51,7 @@ pub fn generate() -> Result<Files, png::EncodingError> {
     for (name, model) in models::all() {
         out.insert(format!("models/testowo/{name}.t3d"), model.text().into_bytes());
     }
+    out.insert("models/testowo/zuraw.ng3d".into(), crane::model());
     for (name, scene) in scenery() {
         out.insert(format!("scenery/testowo/{name}.inc"), scene.text.into_bytes());
     }

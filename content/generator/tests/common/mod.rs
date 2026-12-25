@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use content_generator::Files;
+use rsz_model::eu07m::Rigged;
 use rsz_model::{LoadOptions, MaterialFile, Model, search_paths};
 use rsz_text::{Diagnostics, MemoryFiles};
 
@@ -77,9 +78,9 @@ pub fn model(path: &str, vehicle: bool) -> Model {
     } else {
         LoadOptions::scenery()
     };
-    let model = Model::load(&*WORLD, path, &options, &log).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let rigged = Rigged::load(&*WORLD, path, &options, &log).unwrap_or_else(|e| panic!("{path}: {e}"));
     silent(path, &log);
-    model
+    rigged.model
 }
 
 /// The names of the submodels of all models of the scenery, in lower case, by the path of the model in `models/`.

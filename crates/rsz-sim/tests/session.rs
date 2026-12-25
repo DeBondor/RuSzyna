@@ -6,14 +6,15 @@ mod common;
 
 use common::{WALK, content, run, speed, vehicle, wish};
 use rsz_core::glam::DVec3;
-use rsz_core::{End, Frame, PlayerId, VehicleId};
+use rsz_core::{End, Frame, InstanceId, PlayerId, VehicleId};
 use rsz_input::{Command, Phase};
 use rsz_net::content::Manifest;
 use rsz_net::roles::Role;
 use rsz_net::virtual_net::{LineQuality, VirtualNet};
 use rsz_net::{ClientConfig, ClientStage, HostConfig, HostSession};
+use rsz_sim::movement::Movement;
 use rsz_sim::net::{ClientBridge, HostBridge, Terms, channels};
-use rsz_sim::{Action, FRAME, Leaving, Rules, Simulation, walker_of};
+use rsz_sim::{Action, FRAME, Leaving, Rules, Saved, Simulation, walker_of};
 use rsz_vehicle_def::fiz::Couplings;
 use rsz_walk::WalkInput;
 
@@ -1042,4 +1043,52 @@ fn all_follow_the_rules_of_the_host() {
     assert!(play.run_until(20.0, is_playing(later)));
     assert!(same(later)(&play));
     assert!(!play.of(later).vehicles().settings().live_wires);
+}
+
+/// The crane of Testowo, as a machine has it.
+fn crane(simulation: &Simulation) -> Movement {
+    let models = &simulation.content().places.models;
+    let is_it = |name: &rsz_scenery::Name| name.eq_ignore_ascii_case("te_zuraw");
+    let number = models
+        .iter()
+        .position(|model| model.name.as_ref().is_some_and(is_it));
+    let model = InstanceId::from(number.expect("the crane stands there"));
+    let state = simulation.objects().get(model);
+    state.map(|state| state.movement.clone()).unwrap_or_default()
+}
+
+#[test]
+fn clips_and_channels_are_the_same_for_all_and_for_who_comes_later() {
+    let mut play = Play::new(&[]);
+    let first = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(first)));
+    let event = |name: &str| {
+        let event = play.simulation.content().program.event(name);
+        Action::Event(event.expect("an event of the crane"))
+    };
+    let (lift, turn) = (event("te_zuraw_podnies"), event("te_zuraw_obrot7"));
+    // who only rides may not set it to work
+    let player = play.player(first);
+    play.net.host.set_role(player, Role::Passenger);
+    play.run(1.0);
+    assert!(play.act(first, &lift).is_err());
+    play.run(1.0);
+    assert!(crane(&play.simulation).is_empty());
+    play.simulation.act(PlayerId(0), &lift).expect("the host may");
+    play.simulation.act(PlayerId(0), &turn).expect("the host may");
+    play.run(3.0);
+    let here = crane(&play.simulation);
+    assert_eq!((here.clips.len(), here.channels.len()), (1, 1));
+    assert_eq!(crane(play.of(first)), here, "with the times of the host");
+    let second = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(second)));
+    assert_eq!(crane(play.of(second)), here);
+    let apart = (play.of(second).time() - play.simulation.time()).abs();
+    assert!(apart < 0.5, "the clocks are {apart} s apart");
+    // and a drive which is saved has it too
+    let saved = play.simulation.save().expect("it can be saved");
+    let saved = Saved::from_bytes(&saved.to_bytes().expect("bytes")).expect("read again");
+    let again = Simulation::restore(&content(WALK), &saved).expect("it goes on");
+    assert_eq!(crane(&again), here);
+    assert_eq!(again.time(), play.simulation.time());
 }

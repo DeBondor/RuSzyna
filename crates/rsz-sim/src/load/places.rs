@@ -65,18 +65,20 @@ pub fn transform_of(model: &rsz_scenery::Model) -> DMat4 {
     DMat4::from_scale_rotation_translation(model.scale.as_dvec3(), turn, model.position)
 }
 
-/// Where the file of a model of the scenery is, without its extension: the binary one goes first, wherever it is.
+/// Where the file of a model of the scenery is, without its extension: that of the format EU07M goes first, then the binary one,
+/// wherever they are.
 fn model_file(files: &Vfs, name: &str) -> Option<String> {
     let name = name.replace('\\', "/").to_lowercase();
     let name = name.trim_start_matches(['/', '#']);
     let stem = name
         .strip_suffix(".t3d")
         .or_else(|| name.strip_suffix(".e3d"))
+        .or_else(|| name.strip_suffix(".ng3d"))
         .unwrap_or(name);
     if stem.is_empty() || stem == "notload" || stem == "none" {
         return None;
     }
-    let ways = ["e3d", "t3d"].into_iter().flat_map(|ending| {
+    let ways = ["ng3d", "e3d", "t3d"].into_iter().flat_map(|ending| {
         [stem.to_owned(), format!("models/{stem}")].map(|path| (format!("{path}.{ending}"), path))
     });
     ways.into_iter()

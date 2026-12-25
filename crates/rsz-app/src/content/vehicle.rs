@@ -77,13 +77,14 @@ fn file(files: &Vfs, folder: &str, name: &str) -> Option<String> {
     let stem = name
         .strip_suffix(".t3d")
         .or_else(|| name.strip_suffix(".e3d"))
+        .or_else(|| name.strip_suffix(".ng3d"))
         .unwrap_or(name);
     if stem.is_empty() || stem == "none" {
         return None;
     }
     let path = format!("{folder}{stem}");
     let there = |extension: &str| files.find(&format!("{path}.{extension}")).is_some();
-    (there("e3d") || there("t3d")).then_some(path)
+    (there("ng3d") || there("e3d") || there("t3d")).then_some(path)
 }
 
 impl VehicleKind {

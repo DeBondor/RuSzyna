@@ -39,11 +39,12 @@ impl Work<'_> {
             .filter(|file| {
                 let path = file.path();
                 let is_model = match path.extension() {
-                    Some("e3d") => true,
-                    // the binary model is taken in the place of the text one
-                    Some("t3d") => {
-                        let binary = format!("{}.e3d", strip_extension(path.as_str()));
-                        vfs.find(&binary).is_none()
+                    Some("ng3d") => true,
+                    // one model is taken in the place of the others of its name
+                    Some(own @ ("e3d" | "t3d")) => {
+                        let stem = strip_extension(path.as_str());
+                        let is_there = |other: &str| vfs.find(&format!("{stem}.{other}")).is_some();
+                        !is_there("ng3d") && (own == "e3d" || !is_there("e3d"))
                     }
                     _ => false,
                 };
@@ -121,6 +122,23 @@ mod tests {
         assert_eq!(faults[0].severity, Severity::Warning);
         assert_eq!(told[1], ("models/town/house.t3d", Kind::MissingTexture, "roof"));
         assert_eq!(told[2].1, Kind::BrokenModel);
+    }
+
+    #[test]
+    fn a_broken_model_with_bones_is_told_of_once() {
+        let part = model(&[("a", "wall")]);
+        let game = Game::new(&[
+            ("models/crane.ng3d", "nothing"),
+            ("models/barrier.ng3d", "nothing"),
+            ("models/barrier.t3d", &part),
+            ("textures/wall.dds", ""),
+        ]);
+        let faults = faults_of(&game, &[Stage::Models]);
+        let of = |file: &str| faults.iter().filter(|fault| &*fault.at.file == file).count();
+        assert_eq!(of("models/crane.ng3d"), 1, "{faults:?}");
+        // the one of the older format is taken in the place of the other
+        assert_eq!(of("models/barrier.ng3d"), 1, "{faults:?}");
+        assert_eq!(faults.len(), 2, "{faults:?}");
     }
 
     #[test]
