@@ -271,9 +271,20 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
         "Te zasady wybrał gospodarz sesji, więc nie można ich tu zmienić.",
     ),
     (
-        "difficulty.next_drive",
-        "This drive goes on by the rules it began with. Your choice holds from the next one.",
-        "Ta jazda toczy się według zasad, z którymi się zaczęła. Twój wybór zadziała od następnej.",
+        "difficulty.at_once",
+        "A change holds at once, in this drive too.",
+        "Zmiana działa od razu, także w tej jeździe.",
+    ),
+    (
+        "difficulty.other_drive",
+        "This drive goes by the rules it was begun with. Yours hold as soon as you change one, or use them now:",
+        "Ta jazda toczy się według zasad, z którymi się zaczęła. Twoje zadziałają, gdy którąś zmienisz albo użyjesz ich teraz:",
+    ),
+    ("difficulty.use_now", "Use mine now", "Użyj moich"),
+    (
+        "difficulty.changed_by_host",
+        "The host has changed the rules of the drive.",
+        "Gospodarz zmienił zasady jazdy.",
     ),
     (
         "difficulty.saved",

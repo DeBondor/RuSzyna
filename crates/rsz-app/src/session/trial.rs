@@ -15,6 +15,7 @@
 //! | `at VEHICLE 1.8 6 20`, `climb VEHICLE 0 6 20` | to a place given from a vehicle: to its left and ahead; climbing up edges |
 //! | `door VEHICLE 5`, `aboard VEHICLE 5` | opens the nearest door, waits until the player is in the vehicle |
 //! | `sit`, `stand` | uses the seat |
+//! | `become moderator 20` | asks to be one, and waits until it is granted |
 //! | `grant 20` | lets somebody be what they ask to be |
 //! | `form VEHICLE`, `where` | prints what there is to walk on, and where the player is |
 //! | `cab VEHICLE 10`, `no cab 5` | waits until the player has its controls, or none |
@@ -23,6 +24,9 @@
 //! | `together A B 10`, `apart A B 10` | waits until two vehicles are in one train, or in two |
 //! | `offer NAME`, `take 10`, `open`, `couple NAME` | gives the train away, takes the one which is offered, lets others in, lets them couple |
 //! | `pause`, `resume`, `hurt 20`, `save NAME`, `leave` | |
+//! | `rules easy`, `follows easy 10` | chooses the difficulty, waits until the drive goes by it |
+//! | `tend VEHICLE break`, `tend VEHICLE repair`, `panel VEHICLE broken 10`, `panel VEHICLE whole 10` | breaks its brake pipe or mends it, and waits until its panel says so |
+//! | `log VEHICLE`, `log VEHICLE off` | writes its physics down |
 //! | `moves VEHICLE 3 10` | waits until it goes faster than so many km/h |
 //! | `report` | how the line was |
 
@@ -37,6 +41,7 @@ use rsz_input::{Command, InputEvent, Phase};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::saves::SaveKind;
 use rsz_net::message::ChatScope;
+use rsz_net::roles::{Permission, Role};
 use rsz_vfs::UserDir;
 
 use super::saving::SaveWish;
@@ -48,6 +53,8 @@ use crate::loader::Loader;
 use crate::shell::args::Args;
 use crate::shell::start;
 use crate::world::runner::{Happened, Order, Runner};
+use crate::world::running::facts::Wanted;
+use crate::world::running::facts::vehicle::PanelOf;
 use crate::world::scene::{Scene, Usable, VehicleScene};
 use crate::world::walking::Controls;
 use crate::world::{Act, News};
@@ -55,6 +62,21 @@ use crate::world::{Act, News};
 /// The forms of vehicles this near to the player are worked out \[m\].
 const FORMS: f64 = 90.0;
 const PAUSE: Duration = Duration::from_millis(5);
+
+/// The rules of a named difficulty.
+fn difficulty(name: &str) -> Result<rsz_launcher_core::settings::Rules, String> {
+    use rsz_launcher_core::settings::{Realism, Settings, set_realism};
+
+    let set = match name {
+        "easy" => Realism::Easy,
+        "usual" => Realism::Usual,
+        "full" => Realism::Full,
+        _ => return Err("it is easy, usual or full".into()),
+    };
+    let mut settings = Settings::default();
+    set_realism(&mut settings, set);
+    Ok(settings.realism)
+}
 
 /// A player without eyes.
 pub struct Trial {
@@ -592,6 +614,57 @@ impl Trial {
                 self.until(number(3)?, "they are coupled", |trial| {
                     !trial.together(one, other)
                 })?;
+            }
+            ["become", "moderator", _] => {
+                session(self, SessionAct::AskRole(Role::Moderator));
+                self.until(number(2)?, "nobody gives the role", |trial| {
+                    let session = trial.session();
+                    session.is_some_and(|session| session.permissions.has(Permission::Spawn))
+                })?;
+            }
+            ["rules", name] => self.act(Act::Rules(Box::new(difficulty(name)?))),
+            ["follows", name, _] => {
+                let wanted = difficulty(name)?;
+                self.until(number(2)?, "the rules are others", |trial| {
+                    let known = trial.scene().facts.rules.as_ref();
+                    known.is_some_and(|known| known.chosen == wanted)
+                })?;
+            }
+            ["tend", name, what] => {
+                let vehicle = self.vehicle(name)?.id;
+                let action = match what {
+                    "break" => rsz_sim::Action::Tend {
+                        vehicle,
+                        what: rsz_sim::Tending::BreakPipe,
+                    },
+                    "repair" => rsz_sim::Action::Repair(vehicle),
+                    _ => return Err("it is either break or repair".into()),
+                };
+                self.act(Act::Do {
+                    action: Box::new(action),
+                    afar: true,
+                });
+                self.go(0.1);
+            }
+            ["panel", name, how, _] => {
+                let vehicle = self.vehicle(name)?.id;
+                self.act(Act::Watch(Wanted {
+                    panel: Some(PanelOf::Vehicle(vehicle)),
+                    ..Wanted::default()
+                }));
+                self.until(number(3)?, "the panel says something else", |trial| {
+                    let facts = trial.scene().facts.vehicle.as_ref();
+                    let seen = facts
+                        .filter(|facts| facts.vehicle == vehicle)
+                        .and_then(|facts| facts.seen.as_ref());
+                    seen.is_some_and(|seen| seen.air.alarm_chain == (how == "broken"))
+                })?;
+            }
+            ["log", name, ..] => {
+                let vehicle = self.vehicle(name)?.id;
+                let on = words.len() == 2;
+                self.act(Act::LogPhysics { vehicle, on });
+                self.go(0.1);
             }
             ["offer", name] => {
                 let to = named(self, name)?;

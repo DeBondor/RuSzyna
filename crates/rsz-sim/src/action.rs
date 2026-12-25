@@ -62,6 +62,24 @@ pub enum Leaving {
     Braked,
 }
 
+/// What an instructor does to a train from the panel of one of its vehicles, wherever they are.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Tending {
+    /// The train is mended, stopped, and put back on the track the vehicle began on (`consistteleport`, `resetconsist`).
+    ToStart,
+    /// The standing train is moved along its track by so much \[m\] (`dynamicmove`).
+    Shift(f64),
+    /// The main reservoir of the vehicle gets its 8 bar (`fillcompressor`).
+    FillReservoir,
+    /// The tank of its generator set is filled up. Nothing else burns what it has: the original counts no other fuel, and its
+    /// sand never runs out.
+    Refuel,
+    /// Its brake pipe is open to the air, by the chain of the emergency brake, until the train is mended (`pullalarmchain`).
+    BreakPipe,
+    /// The releasers of the whole train are pulled, or let go (`consistreleaser`).
+    Releasers(bool),
+}
+
 /// Something a player does. What a person does with their hands needs them to be there; what a session is ruled by needs only the
 /// right.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -234,6 +252,13 @@ pub enum Action {
         /// What is broken from now on.
         faults: Faults,
     },
+    /// What the panel of a vehicle has buttons for.
+    Tend {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// What.
+        what: Tending,
+    },
 }
 
 impl Action {
@@ -265,9 +290,12 @@ impl Action {
                 rsz_weather::Command::Clock { .. } => Right::Time,
                 _ => Right::Weather,
             }),
-            Self::Spawn(_) | Self::Remove(_) | Self::Move { .. } | Self::Repair(_) | Self::Faults { .. } => {
-                Some(Right::Spawn)
-            }
+            Self::Spawn(_)
+            | Self::Remove(_)
+            | Self::Move { .. }
+            | Self::Repair(_)
+            | Self::Faults { .. }
+            | Self::Tend { .. } => Some(Right::Spawn),
             // everybody who is there may do these
             Self::LeaveCab(_)
             | Self::Cab { .. }
@@ -457,6 +485,11 @@ mod tests {
         let clock = rsz_weather::Command::Overcast(1.0);
         assert_eq!(Action::Weather(Box::new(clock)).right(), Some(Right::Weather));
         assert_eq!(Action::LeaveCab(Leaving::Braked).right(), None);
+        let tend = Action::Tend {
+            vehicle: VehicleId(1),
+            what: Tending::BreakPipe,
+        };
+        assert_eq!(tend.right(), Some(Right::Spawn));
     }
 
     #[test]

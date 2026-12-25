@@ -16,15 +16,18 @@ use rsz_app::world::running::facts::hands::HandFacts;
 use rsz_app::world::running::facts::map::MapFacts;
 use rsz_app::world::running::facts::service::AtStation;
 use rsz_app::world::running::facts::trains::DrivenBy;
+use rsz_app::world::running::facts::vehicle::{LogFact, PanelOf};
 use rsz_app::world::running::facts::{Facts, Wanted};
 use rsz_app::world::scene::VehicleScene;
 use rsz_app::world::{Act, News, Pace, Scene, WorldMaker};
 use rsz_core::glam::{DVec3, Vec2};
 use rsz_core::{Frame, VehicleId};
 use rsz_input::{Command, InputEvent, Phase};
+use rsz_launcher_core::folders::Folders;
+use rsz_launcher_core::settings::{Realism, Settings, set_realism};
 use rsz_map::{Aspect, Doing};
 use rsz_net::roles::Permission;
-use rsz_sim::Action;
+use rsz_sim::{Action, Tending};
 
 const ENGINE: &str = "TEK4-007";
 const ALL: Wanted = Wanted {
@@ -35,9 +38,15 @@ const ALL: Wanted = Wanted {
     trains: true,
     hands: true,
     log: true,
+    panel: Some(PanelOf::Nearest),
 };
 
 fn world(vehicle: Option<&str>) -> (Arc<Content>, Runner) {
+    world_in(vehicle, None)
+}
+
+/// The same with the folders of a player.
+fn world_in(vehicle: Option<&str>, folders: Option<Folders>) -> (Arc<Content>, Runner) {
     let files = mount(&own_world().expect("our own world"), None, None, false).expect("its files");
     let wish = Wish {
         scenery: "testowo_jazda.scn".into(),
@@ -47,6 +56,7 @@ fn world(vehicle: Option<&str>) -> (Arc<Content>, Runner) {
     let content = Arc::new(Content::load(files, &wish, &Watch::default()).expect("it can be read"));
     let maker = RunningMaker {
         vehicle: vehicle.map(str::to_owned),
+        folders,
         ..RunningMaker::default()
     };
     let made = Box::new(maker)
@@ -402,6 +412,110 @@ fn another_train_is_taken_over_from_the_list() {
         scene.facts.service.as_ref().map(|service| service.vehicle),
         Some(vehicle)
     );
+}
+
+/// The words of the world since they were asked for last.
+fn words(runner: &mut Runner) -> Vec<rsz_launcher_core::text::Message> {
+    let happened = runner.take_happened();
+    let said = happened.into_iter().filter_map(|happened| match happened {
+        Happened::News(News::Say(word)) => Some(word),
+        _ => None,
+    });
+    said.collect()
+}
+
+#[test]
+fn the_panel_of_a_vehicle_shows_it_and_its_buttons_work() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folders = Folders::at(home.path()).expect("the folders of a player");
+    let (_, mut runner) = world_in(Some(ENGINE), Some(folders));
+    act(&mut runner, Act::Watch(ALL));
+    go(&mut runner, 1.0);
+    let panel = |runner: &Runner| facts(runner).vehicle.expect("the panel is open");
+    let own = panel(&runner);
+    // without a choice it is the one the player sits in
+    assert_eq!(own.name, ENGINE);
+    assert!(own.may_tend && own.may_stop && own.has_start && own.train.len() > 1);
+    let seen = own.seen.as_ref().expect("it moves here");
+    assert!(seen.engine.is_some() && !seen.air.alarm_chain && seen.motion.speed < 1.0);
+    // any other vehicle of the train has a panel, too
+    let (wagon, _) = own.train[1].clone();
+    let wanted = Wanted {
+        panel: Some(PanelOf::Vehicle(wagon)),
+        ..Wanted::default()
+    };
+    act(&mut runner, Act::Watch(wanted));
+    go(&mut runner, 0.1);
+    let other = panel(&runner);
+    assert_eq!((other.vehicle, &other.train), (wagon, &own.train));
+    act(&mut runner, Act::Watch(ALL));
+    go(&mut runner, 0.1);
+
+    // the brake pipe is broken, and the repair closes it
+    let vehicle = own.vehicle;
+    let what = Tending::BreakPipe;
+    doing(&mut runner, Action::Tend { vehicle, what }, true);
+    go(&mut runner, 4.0);
+    let broken = panel(&runner);
+    let air = &broken.seen.as_ref().expect("it moves here").air;
+    assert!(air.alarm_chain && air.brake_pipe < 1.0, "{air:?}");
+    doing(&mut runner, Action::Repair(vehicle), true);
+    go(&mut runner, 0.5);
+    assert!(!panel(&runner).seen.as_ref().expect("still").air.alarm_chain);
+    assert!(refusals(&mut runner).is_empty());
+
+    // the log goes into the player's folder, and the word says where
+    act(&mut runner, Act::LogPhysics { vehicle, on: true });
+    go(&mut runner, 2.0);
+    let LogFact::On(file) = panel(&runner).log.clone() else {
+        panic!("no log is written");
+    };
+    assert!(std::path::Path::new(&file).starts_with(home.path()));
+    act(&mut runner, Act::LogPhysics { vehicle, on: false });
+    go(&mut runner, 0.1);
+    assert_eq!(panel(&runner).log, LogFact::Off);
+    let said = words(&mut runner);
+    for key in ["inspect.log_begun", "inspect.log_ended"] {
+        let word = said.iter().find(|word| word.key == key).expect(key);
+        assert!(word.en.contains(&file) && word.pl.contains(&file));
+    }
+    let text = std::fs::read_to_string(&file).expect("the log is there");
+    assert!(text.starts_with("Time[s] Velocity[m/s]"));
+    assert!(
+        (40..=43).contains(&text.lines().count()),
+        "{}",
+        text.lines().count()
+    );
+    // a closed panel asks nothing of the simulation
+    act(&mut runner, Act::Watch(Wanted::default()));
+    go(&mut runner, 0.1);
+    assert!(facts(&runner).vehicle.is_none());
+}
+
+#[test]
+fn another_difficulty_holds_in_the_drive_which_runs() {
+    let (_, mut runner) = world(Some(ENGINE));
+    go(&mut runner, 1.0);
+    let place = |runner: &Runner| named(runner.scene(), ENGINE).motion.pose.position;
+    let before = place(&runner);
+    for set in [Realism::Easy, Realism::Full, Realism::Usual] {
+        let mut settings = Settings::default();
+        set_realism(&mut settings, set);
+        act(&mut runner, Act::Rules(Box::new(settings.realism.clone())));
+        // also while the time stands, for the window stops it
+        runner.order(Order::Pace(Pace {
+            paused: true,
+            ..Pace::default()
+        }));
+        go(&mut runner, 0.1);
+        let rules = facts(&runner).rules.expect("they are always told");
+        assert_eq!(rules.chosen, settings.realism, "{set:?}");
+        assert!(!rules.locked);
+        runner.order(Order::Pace(Pace::default()));
+        go(&mut runner, 0.5);
+        assert!(place(&runner).distance(before) < 0.05);
+    }
+    assert!(refusals(&mut runner).is_empty());
 }
 
 /// What the facts cost a frame of the simulation, with every window open at once.

@@ -120,6 +120,15 @@ pub enum Act {
         /// The player's person needn't be there.
         afar: bool,
     },
+    /// The physics of a vehicle is written down from now on, or not any more. [`News::Say`] tells where.
+    LogPhysics {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// To begin.
+        on: bool,
+    },
+    /// The player chose other rules for the drive which runs. In a session only the host can.
+    Rules(Box<rsz_launcher_core::settings::Rules>),
     /// The drive is over: the recording ends, and [`News::Ended`] has the driving log.
     EndDrive,
 }

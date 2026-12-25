@@ -306,6 +306,16 @@ impl Lead {
         self.bridge.order(simulation, &mut host.lock(), action)
     }
 
+    pub(super) fn set_rules(
+        &mut self,
+        simulation: &mut Simulation,
+        rules: rsz_sim::Rules,
+    ) -> Result<(), Refusal> {
+        let host = self.host.as_ref().ok_or(Refusal::Impossible)?;
+        self.bridge.set_rules(simulation, &mut host.lock(), rules);
+        Ok(())
+    }
+
     pub(super) fn elsewhere(&self) -> Elsewhere {
         self.host
             .as_ref()

@@ -75,7 +75,7 @@ What the caller has to do with it:
 | `controls`, `throttle`, `timed_levers` | the levers of every kind of vehicle | `ai/controls.cpp` |
 | `engine`, `doors` | starting and stopping every engine, pantographs; doors, passengers, departure | `ai/engine.cpp`, `ai/doors.cpp` |
 | `brake_setting`, `brake_charge`, `brake_releaser`, `braking_curve`, `light_engine_brake`, `uphill_start`, `notching`, `power_stall` | the rules those go by, without a vehicle | the headers of the same names in `vehicle/`, `ainotching.h`, `aipower.h` |
-| `physics_log` | a line of the state of a train every 0.05 s (`Settings::physics_log`), as `rsz-record` reads it | `ai/physicslog.cpp` |
+| `physics_log` | a line of the state of a train every 0.05 s (`Settings::physics_log`), as `rsz-record` reads it; `physics_line` is that of a vehicle without a driver | `ai/physicslog.cpp` |
 
 The turn (`Driver::update`) is that of the original: the clocks and the log; then, once in the time of his reaction, the hints, the
 train, the braking distance and the margins, the table, the obstacles, the devices, the orders, the brakes left to be cut out, the

@@ -161,6 +161,22 @@ impl Wildlife {
         }
     }
 
+    /// Whether there are to be any from now on. Without them those which are there go at once. Only for who decides about them.
+    pub(crate) fn allow(&mut self, on: bool) {
+        let Some(keeper) = &mut self.keeper else { return };
+        if keeper.settings().on == on {
+            return;
+        }
+        keeper.set_settings(Settings {
+            on,
+            ..*keeper.settings()
+        });
+        if !on {
+            keeper.clear();
+            self.changes.extend(keeper.take_changes());
+        }
+    }
+
     /// Another machine decides from now on.
     #[cfg(feature = "net")]
     pub(crate) fn follow_another(&mut self) {

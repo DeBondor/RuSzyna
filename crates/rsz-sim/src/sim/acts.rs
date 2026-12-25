@@ -115,7 +115,7 @@ impl Simulation {
     }
 
     /// The vehicle, if it is here and moved by this machine.
-    fn own(&self, vehicle: VehicleId) -> Result<VehicleId, Refusal> {
+    pub(super) fn own(&self, vehicle: VehicleId) -> Result<VehicleId, Refusal> {
         let known = self.rail.vehicles.vehicle(vehicle).ok_or(Refusal::NoSuchThing)?;
         if known.is_replica() {
             Err(Refusal::Elsewhere)
@@ -134,7 +134,7 @@ impl Simulation {
         }
     }
 
-    fn command(&mut self, vehicle: VehicleId, command: VehicleCommand) -> Result<(), Refusal> {
+    pub(super) fn command(&mut self, vehicle: VehicleId, command: VehicleCommand) -> Result<(), Refusal> {
         check_command(&command).map_err(|_| Refusal::Impossible)?;
         match self.rail.vehicles.command(vehicle, command) {
             Ok(true) => Ok(()),
@@ -314,6 +314,7 @@ impl Simulation {
                 let position = share.clamp(0.0, 1.0);
                 self.command(vehicle, VehicleCommand::SetEimicAnalog { position })
             }
+            Action::Tend { vehicle, what } => self.tend(*vehicle, *what),
             Action::Faults { vehicle, faults } => {
                 let vehicle = self.own(*vehicle)?;
                 for (id, _) in placing::train_of(&self.rail, vehicle) {

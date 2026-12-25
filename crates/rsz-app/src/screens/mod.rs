@@ -18,6 +18,7 @@ pub mod steps;
 pub mod task;
 pub mod timetable;
 pub mod trains;
+pub mod vehicle;
 pub mod weather;
 
 use rsz_core::VehicleId;
@@ -66,6 +67,8 @@ pub enum Menu {
     Map,
     /// The trains, and the events on keys.
     Trains,
+    /// The panel of a vehicle.
+    Vehicle,
     /// What can be done at the vehicle beside the player.
     Hands,
     /// The difficulty.
@@ -77,7 +80,7 @@ pub enum Menu {
 impl Menu {
     /// It is a window during the drive: the world goes on, and the keys of the vehicle work beside it.
     pub fn is_window(self) -> bool {
-        matches!(self, Self::Map | Self::Trains | Self::Hands)
+        matches!(self, Self::Map | Self::Trains | Self::Vehicle | Self::Hands)
     }
 
     /// The time stands still while it is open.
@@ -156,6 +159,17 @@ pub enum Ask {
     },
     /// The camera goes to a vehicle.
     LookAt(VehicleId),
+    /// The panel of a vehicle is to be opened.
+    Inspect(VehicleId),
+    /// The physics of a vehicle is to be written down, or not any more.
+    LogPhysics {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// To begin.
+        on: bool,
+    },
+    /// The drive which runs is to go by the rules in the settings.
+    UseRules,
     /// A named set of the rules of the drive.
     Realism(Realism),
     /// The report of the drive is to be saved.
@@ -299,6 +313,7 @@ mod tests {
         let count = sections(&settings).len() + pages.len();
         let (driving, aid) = driving();
         let (hands, trains) = (hands_facts(), trains_facts());
+        let panel = vehicle::example();
         let weather = WeatherScene::default();
         let log = Arc::new(rsz_record::drive::DriveLog {
             kilometres: 12.0,
@@ -380,6 +395,12 @@ mod tests {
                             }),
                         ),
                     ];
+                    all.push((
+                        "vehicle".into(),
+                        Box::new(|ui| {
+                            vehicle::show(ui, Some(&panel));
+                        }),
+                    ));
                     for (name, draw) in crate::session::screens::examples() {
                         all.push((name.into(), draw));
                     }

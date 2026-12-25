@@ -4,6 +4,7 @@
 
 use rsz_launcher_core::text::Message;
 
+mod inspect;
 mod windows;
 
 /// The message of a key. One without a text shows its key.
@@ -48,7 +49,7 @@ pub fn plain(text: impl Into<String>) -> Message {
 
 /// All texts of the game.
 fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    TEXTS.iter().chain(windows::TEXTS)
+    TEXTS.iter().chain(windows::TEXTS).chain(inspect::TEXTS)
 }
 
 /// Key, English, Polish.

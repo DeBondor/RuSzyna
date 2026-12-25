@@ -7,6 +7,7 @@ mod kinematic;
 mod network;
 mod placing;
 mod queries;
+mod repair;
 mod road_traffic;
 mod shake;
 mod snapshot;

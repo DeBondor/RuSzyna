@@ -113,6 +113,7 @@ the program down or hang it: that is tested with states spoilt at random.
 - Frames are the stages of `vehicle_table::update`; the original's other order, one vehicle after the other, isn't there.
 - The exchange of loads counts the whole time of a frame, not only its last step.
 - A train which goes without its forces keeps the speed it has when it gets them again.
+- `shift_train`, which moves a standing train along by hand, does nothing where the tracks end too soon; the original pushes it off them.
 - `show_train` puts the vehicles of a replica at the distance of coupled buffers: the play of the couplers isn't sent.
 - A frame moves a vehicle by 300 m at most, and a speed which is no number moves it by nothing: a spoilt state would otherwise lay
   tracks for the one who ran off the rails without end.

@@ -11,23 +11,32 @@ pub const ANIMALS_ARE_DRAWN: bool = true;
 /// The rules of a drive by the settings.
 pub fn of(chosen: &settings::Rules) -> Rules {
     let mut rules = Rules::default();
+    change(&mut rules, chosen);
+    rules
+}
+
+/// Makes the rules of a drive those of the settings. What the settings have no say in stays as it was.
+pub fn change(rules: &mut Rules, chosen: &settings::Rules) {
     let physics = &mut rules.physics;
     physics.crash_damage = chosen.crash_damage;
     physics.run_through_damage = chosen.switch_damage;
     physics.weather.enabled = chosen.slippery_rails;
     if !chosen.derailments {
         physics.derailment = DerailmentModel::Off;
+    } else if physics.derailment == DerailmentModel::Off {
+        physics.derailment = DerailmentModel::default();
     }
-    if chosen.couplers_break {
-        physics.couplers = CouplerModel::Marked;
-    }
+    physics.couplers = match (chosen.couplers_break, physics.couplers) {
+        (true, CouplerModel::Linear) => CouplerModel::Marked,
+        (false, CouplerModel::Marked) => CouplerModel::Linear,
+        (_, other) => other,
+    };
     let vehicles = &mut rules.vehicles;
     vehicles.live_wires = chosen.wire_power;
     vehicles.wires_break = chosen.pantographs_break;
     vehicles.friction = chosen.friction as f32;
     vehicles.snow = chosen.slippery_rails;
     rules.animals = chosen.animals && ANIMALS_ARE_DRAWN;
-    rules
 }
 
 /// The settings which make these rules: what a guest is shown of the host's choice, and who goes on of that of the saved drive.
@@ -78,6 +87,18 @@ mod tests {
                 ..settings.realism
             };
             assert_eq!(told(&of(&chosen)), chosen, "{set:?}");
+        }
+    }
+
+    #[test]
+    fn rules_of_a_drive_are_changed_there_and_back() {
+        let sets = [Realism::Easy, Realism::Usual, Realism::Full];
+        for (from, to) in sets.into_iter().flat_map(|from| sets.map(|to| (from, to))) {
+            let mut settings = Settings::default();
+            set_realism(&mut settings, to);
+            let mut changed = rules(from).for_session();
+            change(&mut changed, &settings.realism);
+            assert_eq!(changed, rules(to).for_session(), "{from:?} to {to:?}");
         }
     }
 

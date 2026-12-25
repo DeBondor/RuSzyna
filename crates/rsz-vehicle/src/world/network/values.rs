@@ -247,8 +247,8 @@ numbers! {
         HeatingVoltage = 21, 10.0, (-50_000.0, 50_000.0), [body.electrics.heating.generator_voltage];
         /// The energy taken from the line \[kWh\].
         EnergyDrawn = 22, 100.0, (0.0, 1e7), [body.electrics.energy.drawn];
-        /// The energy given back \[kWh\].
-        EnergyReturned = 23, 100.0, (0.0, 1e7), [body.electrics.energy.returned];
+        /// The energy given back \[kWh\], below 0.
+        EnergyReturned = 23, 100.0, (-1e7, 1e7), [body.electrics.energy.returned];
         /// How bright the compartments are, 0 to 1.
         CompartmentLight = 24, 1000.0, (0.0, 1.0), [body.electrics.lights.compartment_intensity];
         /// The generator set \[1/s\].

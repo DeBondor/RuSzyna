@@ -13,6 +13,7 @@ use rsz_net::fleet::Coupling;
 use rsz_net::message::{CouplingChange, LeaveMode, OrderRefusal, RadioSignal, TakeResult, WorldChange};
 use rsz_net::roles::Role;
 use rsz_net::weather::WeatherNews;
+use rsz_vehicle::world::network::{Limits, check};
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::contact::{carry_out, tell_strikes};
@@ -70,6 +71,8 @@ pub struct ClientBridge {
     happenings: Vec<Happening>,
     others: Vec<ClientEvent>,
     failed: Option<RestoreError>,
+    /// When the host was last asked how the vehicle is whose panel is shown \[s\].
+    pub(super) looked: f64,
 }
 
 impl ClientBridge {
@@ -90,6 +93,7 @@ impl ClientBridge {
             happenings: Vec::new(),
             others: Vec::new(),
             failed: None,
+            looked: f64::NEG_INFINITY,
         }
     }
 
@@ -185,6 +189,7 @@ impl ClientBridge {
         }
         self.join_what_waits(simulation, session);
         self.look_on_again(simulation, session);
+        self.ask_for_panel(simulation, session);
         super::follow_seats(simulation, session.seats(), session.fleet(), |id| {
             session.is_own(id)
         });
@@ -259,6 +264,7 @@ impl ClientBridge {
             return Err(Refusal::NoPlayer);
         }
         let me = session.player();
+        follow_rights(simulation, session);
         if let Action::Cab { command, phase, .. } = action
             && let Some(meant) = simulation.meant_on_foot(me, *command, *phase)
         {
@@ -367,6 +373,7 @@ impl ClientBridge {
         session: &mut ClientSession,
         action: &Action,
     ) -> Result<(), Refusal> {
+        follow_rights(simulation, session);
         // the host looks as well, but nobody would hear of it here
         simulation.may(session.player(), action)?;
         let change = match action {
@@ -756,6 +763,12 @@ impl ClientBridge {
                         tracing::debug!("what somebody asked of this train isn't done: {why:?}");
                     }
                 }
+                Some(ToPlayer::Inspect(vehicle)) => {
+                    super::inspecting::tell_of_own(simulation, session, vehicle);
+                }
+                Some(ToPlayer::Inspected(vehicle, inspection)) => {
+                    simulation.hear_inspection(vehicle, *inspection);
+                }
                 Some(ToPlayer::Refused(why)) => {
                     if self.began.is_none() {
                         self.began = Some(false);
@@ -810,6 +823,15 @@ fn leave(
     });
     give_up(simulation, &own, told);
     Ok(())
+}
+
+/// The own player has the rights the session gives them now: a role may have come since the last frame.
+fn follow_rights(simulation: &mut Simulation, session: &ClientSession) {
+    let me = session.player();
+    let known = session.players().iter().find(|player| player.id == me);
+    if let (Some(known), Some(player)) = (known, simulation.player_mut(me)) {
+        player.rights = rights_of(known.permissions);
+    }
 }
 
 /// The people are those of the session.
@@ -880,6 +902,14 @@ fn follow_vehicles(simulation: &mut Simulation, session: &ClientSession, news: O
             if !session.is_own(id) {
                 let rail = &mut simulation.rail;
                 rail.vehicles.show_off_track(id, None, &rail.network);
+            }
+        }
+        OfVehicles::Rules(rules) => {
+            let is_sound = check(&*rules, &Limits::STATE).is_ok();
+            if is_sound {
+                simulation.set_rules(*rules);
+            } else {
+                tracing::warn!("rules of the host which make no sense");
             }
         }
         OfVehicles::Destination(id, boards) => {

@@ -156,6 +156,18 @@ impl Party {
         }
     }
 
+    /// Other rules from the next frame on, for all of a session. Only who leads it can choose them.
+    pub fn set_rules(&mut self, rules: rsz_sim::Rules) -> Result<(), Refusal> {
+        match &mut self.link {
+            Link::Alone => {
+                self.simulation.set_rules(rules);
+                Ok(())
+            }
+            Link::Leads(lead) => lead.set_rules(&mut self.simulation, rules),
+            Link::Visits(_) => Err(Refusal::NotAllowed),
+        }
+    }
+
     /// What happened since this was asked last, in the order it did.
     pub fn take_happenings(&mut self) -> Vec<Happening> {
         if let Link::Alone = self.link {

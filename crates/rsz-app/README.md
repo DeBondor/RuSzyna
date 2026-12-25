@@ -63,11 +63,12 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 | task | `screens/task.rs` | the assignment, the orders, what was said last |
 | map | `screens/map.rs` | `rsz-map` from above and as a schematic, stations with a search, orders by the rights of the player, "go there" on foot |
 | trains | `screens/trains.rs` | look at one, take one over within 50 m of the camera, give one's own to the computer |
+| a vehicle | `screens/vehicle.rs` | from the list of trains, and on through the vehicles of its train: all values of `vehicleparams.cpp` in groups, five times a second; buttons for the radio-stop, repair, the start, the main reservoir, the brake pipe, the releasers, 500 m on or back; the switch of its physics log, which goes to `physicslog` in the player's folder |
 | at the vehicle | `screens/hands.rs` | coupler, hoses, adapter, hand brake, releaser, cock, setting, with why not |
-| difficulty | `screens/realism.rs` | sets and single rules; locked when the host chose them |
+| difficulty | `screens/realism.rs` | sets and single rules, which hold at once in the drive which runs (`Act::Rules`); locked when the host chose them |
 | the drive | `screens/drive.rs` | mark, points lost, numbers, stops, events. On leaving it goes into `profile::Drives`. The report is a page in the folder `reports`, written by the world for `Act::Report`, from here or from the pause |
 
-The map, the trains and the list at a vehicle are windows (`Menu::is_window`): the world goes on, and the keys of the vehicle work beside them.
+The map, the trains, the panel of a vehicle and the list at one are windows (`Menu::is_window`): the world goes on, and the keys of the vehicle work beside them.
 The panels are kept in `panels.json` beside the settings. **A page of the settings for another part of the game**: implement
 `screens::pages::Page` (a `Section` of `rsz-launcher-core`: ids, names, kinds, values) and give it to `Game::add_page`; nothing else is needed.
 Pages whose entries `rsz-launcher-core` has already are there by themselves. The interface is laid out for 960x540 pixels at a scale of 1: on a
@@ -165,7 +166,8 @@ ruszyna-game --continue 2026-12-24-21-04                                # on wit
 - **Keys**: Shift+F2 the window of the session, Enter to write, V to speak (held), Ctrl+Shift+F9 saves. The pause menu has the session and the saved drives.
 - **Time** belongs to the host. A menu doesn't stop it. While it stands still people walk, always by the clock on the wall.
 - **Accidents**: whoever is struck goes back to where they came in; in a session the host puts them there, once in two seconds at most.
-- **Rules**: `session::rules` makes those of the simulation from the settings of the player. The host's go to everybody.
+- **Rules**: `session::rules` makes those of the simulation from the settings of the player. The host's go to everybody, also when they change them while
+  the drive runs. The buttons of the panel of a vehicle need the right `Spawn`, the radio-stop `Events`: the host has both, a moderator too.
 - **A lost line** is made again by itself for a minute and the player gets their train and desk back. After that a window says why, with "Join again".
 - **Voices**: `session::voice`. The microphone is opened on a thread of its own while the key is held and only after a question was answered with yes.
 - **A saved drive** is the state of the simulation, what the scenery was read by, where the player was, and the trains the machines of others
@@ -323,7 +325,9 @@ Flying 600 m at 60 m/s no picture took longer than 14.5 ms in l053_noc and 17.8 
   vehicle whose load changes its kind keeps the old model. The snow on a track is always cleared; how much came since the last train is
   known to the simulation alone, which keeps it only at the hardest difficulty. Models of the scenery come and go at the ends of their
   ranges at once, those of vehicles fade.
-- The rules of a drive which runs can't be changed: `rsz_sim::Simulation` has no way to. A choice holds from the next drive on, and the window says so.
+- **Of the panel of a vehicle**: the pictures of the screens of its cab, which the original shows beside it. Sand and the fuel of a diesel engine can't
+  be refilled, for neither runs out, as in the original; only the tank of a generator set does.
+- The physics log of a vehicle is written by the machine which moves it. In a session the others are told so.
 - The map shows the overhead wire with the power it had at the start, since `rsz_sim::Simulation` doesn't lend its wires. Orders for the lamps of a signal one by one
   (a tool of an instructor) aren't offered, and the route ahead as a strip (`rsz_map::Map::strip`) isn't shown.
 - A stored drive has the type of the vehicle as its series, where the launcher knows the class of the skin.

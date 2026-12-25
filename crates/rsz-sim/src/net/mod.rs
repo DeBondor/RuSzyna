@@ -15,6 +15,7 @@
 mod client;
 mod contact;
 mod host;
+mod inspecting;
 mod line;
 pub mod parcel;
 mod telling;
