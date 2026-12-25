@@ -45,6 +45,7 @@ fn scene(kind: VehicleKind, parts: Vec<PartState>, works: Works) -> Scene {
             name: "coach".into(),
             kind: Arc::new(kind),
             motion: VehicleMotion::at(Pose::IDENTITY),
+            shake: Default::default(),
             parts: parts.into(),
             doors: Arc::from([]),
             coupled: [None, None],

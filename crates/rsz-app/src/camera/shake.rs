@@ -79,6 +79,8 @@ mod tests {
             load: None,
             def: rsz_vehicle_def::VehicleDef::default(),
             models: Vec::new(),
+            loads: Default::default(),
+            marks: 0,
         });
         let id = VehicleId(1);
         Scene {
