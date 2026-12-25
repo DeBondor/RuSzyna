@@ -179,7 +179,11 @@ impl VehicleWorld {
         let active = &body.state.electrics.pantographs;
         let active = ByEnd::new(active[End::Front].active, active[End::Rear].active);
         if let Some(vehicle) = self.vehicle_mut(id) {
-            vehicle.find_wires(active, wires, sway, settings);
+            let (live, breaking) = settings;
+            // back from going without its forces the strips still have the height of a wire far behind, and only reach the one over them in
+            // this same frame (`resume_pantographs`): that isn't a wire which tears them off
+            let breaking = breaking && !vehicle.state.kinematics.resumed;
+            vehicle.find_wires(active, wires, sway, (live, breaking));
         }
     }
 

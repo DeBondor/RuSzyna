@@ -17,6 +17,11 @@ const WIRE: f64 = 5.6;
 
 /// A line of 400 m with a wire over its first 200 m, zigzagging by 20 cm.
 fn electrified(settings: Settings) -> Scene {
+    under_wires(settings, [WIRE; 4])
+}
+
+/// The same with a height for each span of 50 m.
+fn under_wires(settings: Settings, heights: [f64; 4]) -> Scene {
     let mut layout = Layout::default();
     layout.plain("line", at(0.0, 0.0), at(0.0, 400.0));
     layout.item(Item::PowerSource(PowerSource {
@@ -29,9 +34,9 @@ fn electrified(settings: Settings) -> Scene {
         max_current: 5000.0,
         ..PowerSource::default()
     }));
-    let point = |x: f64, z: f64| DVec3::new(x, WIRE, z);
-    for span in 0..4 {
-        let (start, side) = (50.0 * f64::from(span), if span % 2 == 0 { 0.2 } else { -0.2 });
+    for (span, height) in heights.into_iter().enumerate() {
+        let point = |x: f64, z: f64| DVec3::new(x, height, z);
+        let (start, side) = (50.0 * span as f64, if span % 2 == 0 { 0.2 } else { -0.2 });
         layout.item(Item::Traction(Box::new(Traction {
             node: Node::default(),
             supply: Name::from("supply"),
@@ -193,13 +198,13 @@ fn without_live_wires_a_raised_pantograph_has_its_voltage_anywhere() {
     assert_eq!((now[End::Front], now[End::Rear]), (0.0, 0.95 * 3600.0));
 }
 
-#[test]
-fn after_a_ride_without_its_forces_the_pantograph_is_at_the_wire_at_once() {
+/// Rides under wires of these heights without its forces, is seen again, and has its pantograph at the wire there.
+fn ride_far_away(heights: [f64; 4]) {
     let settings = Settings {
         kinematic_radius: 1000.0,
         ..Settings::default()
     };
-    let mut scene = electrified(settings);
+    let mut scene = under_wires(settings, heights);
     scene.observers = vec![at(0.0, 90_000.0)];
     let id = scene.put_with("engine", "line", 60.0, |placing| placing.stock = electric());
     run_raised(&mut scene, id, [true, false], 10.0);
@@ -221,6 +226,14 @@ fn after_a_ride_without_its_forces_the_pantograph_is_at_the_wire_at_once() {
     scene.push(&[id], 30.0 / 3.6);
     run_raised(&mut scene, id, [true, false], 6.0);
     assert!(scene.world.vehicle(id).expect("there").state.kinematics.active);
+    // the strip is where the wire was as nobody saw it any more
+    scene.world.resume_pantographs(id);
+    let strip = |scene: &Scene| scene.world.vehicle(id).expect("there").state.moves.pantographs[0].height;
+    assert!(
+        near_eps(strip(&scene), WIRE - 4.0 + 0.094, 0.2),
+        "{}",
+        strip(&scene)
+    );
     // still under the wires, seen again
     scene.observers.clear();
     scene.observers.push(scene.place(id));
@@ -237,11 +250,25 @@ fn after_a_ride_without_its_forces_the_pantograph_is_at_the_wire_at_once() {
     raise(&mut scene, id, [true, false]);
     scene.frame();
     let vehicle = scene.world.vehicle(id).expect("there");
+    assert!(
+        !vehicle.state.moves.pantographs[0].is_broken(),
+        "nothing tore it off"
+    );
     let head = vehicle.pantograph_head(0).expect("under the wire");
     assert!(
-        near_eps(head.y, WIRE, 0.02) && vehicle.state.moves.pantographs[0].at_wire(),
+        near_eps(head.y, heights[2], 0.02) && vehicle.state.moves.pantographs[0].at_wire(),
         "{head}"
     );
+}
+
+#[test]
+fn after_a_ride_without_its_forces_the_pantograph_is_at_the_wire_at_once() {
+    ride_far_away([WIRE; 4]);
+}
+
+#[test]
+fn a_lower_wire_doesnt_tear_it_off_after_a_ride_without_its_forces() {
+    ride_far_away([WIRE, WIRE, WIRE - 0.5, WIRE - 0.5]);
 }
 
 /// In so many frames every train is decided for at least once.
