@@ -125,6 +125,10 @@ impl Reporter {
     /// What is looked at from now on.
     pub fn want(&mut self, wanted: Wanted, simulation: &mut Simulation, me: PlayerId) {
         if wanted != self.wanted {
+            if wanted.panel != self.wanted.panel {
+                // the nearest one is looked for anew, not kept from another choice
+                self.facts.vehicle = None;
+            }
             self.wanted = wanted;
             self.refresh(simulation, me, |_| true);
         }
