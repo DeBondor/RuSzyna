@@ -15,9 +15,6 @@ use crate::hands::commands_of;
 use crate::lamp::Lamp;
 use crate::parts::CabParts;
 
-/// The scale of a manometer is given for 0.1 MPa, the pressures are in bar.
-const PRESSURE_SCALE: f32 = 0.1;
-
 /// The controls and the lamps of a cab.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
@@ -36,14 +33,6 @@ fn is_single(shows: Shows) -> Option<Control> {
     match shows {
         Shows::Control(control) if control.is_single() => Some(control),
         _ => None,
-    }
-}
-
-fn multiplier(shows: Shows) -> f32 {
-    match shows {
-        Shows::Control(control) if !control.is_pressure() => 1.0,
-        Shows::Drive { .. } => 1.0,
-        _ => PRESSURE_SCALE,
     }
 }
 
@@ -94,9 +83,9 @@ impl Panel {
     }
 
     fn add(&mut self, at: usize, definition: &ControlDef, parts: &CabParts) {
-        let (shows, scale) = (definition.shows, multiplier(definition.shows));
+        let shows = definition.shows;
         let known = is_single(shows).and_then(|control| self.singles.get(&control).copied());
-        let gauge = Gauge::new(shows, &definition.gauge, parts, scale);
+        let gauge = Gauge::new(shows, &definition.gauge, parts);
         let Some(known) = known else {
             self.gauges.push(gauge);
             self.definitions.push(Some(at));
@@ -107,7 +96,7 @@ impl Panel {
         };
         let has_known = self.gauges[known].is_present();
         if definition.gauge.is_duplicate && has_known {
-            self.gauges[known].add_copy(&definition.gauge, parts, scale);
+            self.gauges[known].add_copy(&definition.gauge, parts);
             return;
         }
         // the last definition counts. The front cab is read with the controls of the rear one after its own, which have no
@@ -128,7 +117,7 @@ impl Panel {
             ..Definition::default()
         };
         let seconds = Subject::Control(Control::ClockSeconds);
-        let gauge = Gauge::new(seconds, &hand("ClockShand", 60.0), parts, 1.0);
+        let gauge = Gauge::new(seconds, &hand("ClockShand", 60.0), parts);
         if gauge.is_present() && !self.singles.contains_key(&Control::ClockSeconds) {
             self.singles.insert(Control::ClockSeconds, self.gauges.len());
             self.gauges.push(gauge);
@@ -138,7 +127,7 @@ impl Panel {
             (hand("ClockMhand", 60.0), Subject::ClockMinutes),
             (hand("ClockHhand", 12.0), Subject::ClockHours),
         ] {
-            let gauge = Gauge::new(shows, &hand, parts, 1.0);
+            let gauge = Gauge::new(shows, &hand, parts);
             if gauge.is_present() {
                 self.gauges.push(gauge);
                 self.definitions.push(None);

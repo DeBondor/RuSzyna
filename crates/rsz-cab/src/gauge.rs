@@ -99,7 +99,7 @@ struct Look {
 }
 
 impl Look {
-    fn new(definition: &GaugeDef, parts: &CabParts, multiplier: f32) -> Self {
+    fn new(definition: &GaugeDef, parts: &CabParts) -> Self {
         let name = &definition.submodel;
         let find = |name: String| parts.has(&name).then_some(name);
         Self {
@@ -107,15 +107,11 @@ impl Look {
             submodel: find(name.clone()).or_else(|| find(format!("{name}_off"))),
             submodel_on: find(format!("{name}_on")),
             motion: definition.motion,
-            scale: definition.scale * multiplier,
+            // that of a pressure was made one for bars when the definition was read
+            scale: definition.scale,
             offset: definition.offset,
-            end: definition.end.map(|(value, scale)| (value, scale * multiplier)),
-            // the values of the table are in the units the file uses for the scale, which the multiplier converts the value to
-            table: definition
-                .scale_table
-                .iter()
-                .map(|(value, shown)| (value / multiplier, *shown))
-                .collect(),
+            end: definition.end,
+            table: definition.scale_table.clone(),
         }
     }
 
@@ -307,9 +303,9 @@ impl Gauge {
         }
     }
 
-    /// A control of a definition. Its scale is multiplied: that of a pressure is given for 0.1 MPa.
-    pub fn new(shows: impl Into<Subject>, definition: &GaugeDef, parts: &CabParts, multiplier: f32) -> Self {
-        let mut looks = vec![Look::new(definition, parts, multiplier)];
+    /// A control of a definition.
+    pub fn new(shows: impl Into<Subject>, definition: &GaugeDef, parts: &CabParts) -> Self {
+        let mut looks = vec![Look::new(definition, parts)];
         looks.retain(|look| look.submodel.is_some() || look.submodel_on.is_some());
         let is_heard = |sound: &Option<SoundDef>| sound.as_ref().is_some_and(|sound| !sound.is_empty());
         Self {
@@ -329,8 +325,8 @@ impl Gauge {
     }
 
     /// Adds another submodel of the control, which moves along with it. False if there is none.
-    pub fn add_copy(&mut self, definition: &GaugeDef, parts: &CabParts, multiplier: f32) -> bool {
-        let look = Look::new(definition, parts, multiplier);
+    pub fn add_copy(&mut self, definition: &GaugeDef, parts: &CabParts) -> bool {
+        let look = Look::new(definition, parts);
         let is_there = look.submodel.is_some() || look.submodel_on.is_some();
         if is_there {
             self.looks.push(look);

@@ -5,6 +5,7 @@ use rsz_vehicle_def::cab::Lamp;
 
 use super::*;
 use crate::bench::{Bench, add};
+use crate::gauge::Movement;
 
 fn shown(bench: &Bench, control: Control) -> f64 {
     bench
@@ -34,6 +35,34 @@ fn the_needles_follow_the_vehicle() {
     near(Control::BrakePipePressure, state.air.brake_pipe.pressure);
     near(Control::LowVoltage, state.electrics.low_voltage.battery_voltage);
     assert!(bench.cab.meters().high_voltage > 3000.0);
+}
+
+#[test]
+fn the_needles_point_to_what_the_dials_say() {
+    let mut bench = Bench::new().powered();
+    let air = &mut bench.state_mut().air;
+    air.brakes.cylinder_pressure = 3.0;
+    air.supply.main_reservoir_pressure = 8.0;
+    bench.run(0.1);
+    // the dials of our locomotive go to these in three quarters of a turn
+    for (submodel, control, full) in [
+        ("wsk_cylinder", Control::BrakeCylinderPressure, 6.0),
+        ("wsk_zbiornik", Control::MainReservoirPressure, 12.0),
+        ("wsk_bateria", Control::LowVoltage, 160.0),
+        ("wsk_napiecie", Control::HighVoltage, 4000.0),
+    ] {
+        let value = shown(&bench, control);
+        assert!(value > 1.0, "{submodel} shows nothing");
+        let pose = bench.cab.poses().find(|pose| pose.submodel == submodel);
+        let Some(Movement::Turn(turns)) = pose.map(|pose| pose.movement) else {
+            panic!("{submodel} doesn't turn");
+        };
+        let wanted = value / full * 0.75;
+        assert!(
+            (f64::from(turns) - wanted).abs() < 1e-3,
+            "{submodel}: {turns} turns for {value}, not {wanted}"
+        );
+    }
 }
 
 #[test]

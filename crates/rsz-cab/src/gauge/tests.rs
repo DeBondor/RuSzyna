@@ -19,7 +19,7 @@ fn definition(submodel: &str, motion: Motion) -> GaugeDef {
 }
 
 fn gauge(definition: &GaugeDef) -> Gauge {
-    Gauge::new(LEVER, definition, &CabParts::of_names(["lever", "lever_on"]), 1.0)
+    Gauge::new(LEVER, definition, &CabParts::of_names(["lever", "lever_on"]))
 }
 
 fn reached(from: i32, to: i32) -> Option<i32> {
@@ -150,9 +150,8 @@ fn a_scale_which_changes_reaches_its_end() {
         scale_table: vec![(0.0, 0.0), (1.0, 1.0)],
         ..definition("lever", Motion::Move)
     };
-    // a pressure of 5 bar is 0.5 MPa in the table of a manometer
-    let manometer = Gauge::new(LEVER, &table, &CabParts::everything(), 0.1);
-    assert!((manometer.looks[0].scaled(5.0) - 0.5).abs() < 1e-6 && manometer.has_table());
+    let table = Gauge::new(LEVER, &table, &CabParts::everything());
+    assert!((table.looks[0].scaled(0.5) - 0.5).abs() < 1e-6 && table.has_table());
 }
 
 #[test]
@@ -206,14 +205,13 @@ fn a_control_sounds_its_own_way() {
 fn a_copy_moves_along_and_one_without_a_submodel_is_none() {
     let mut lever = gauge(&definition("lever", Motion::Rotate));
     let parts = CabParts::of_names(["second"]);
-    assert!(!lever.add_copy(&definition("third", Motion::Rotate), &parts, 1.0));
+    assert!(!lever.add_copy(&definition("third", Motion::Rotate), &parts));
     assert!(lever.add_copy(
         &GaugeDef {
             scale: 2.0,
             ..definition("second", Motion::Rotate)
         },
         &parts,
-        1.0
     ));
     lever.put(1.0);
     let poses: Vec<_> = lever.poses().map(|pose| (pose.submodel, pose.movement)).collect();
@@ -225,10 +223,9 @@ fn a_copy_moves_along_and_one_without_a_submodel_is_none() {
         LEVER,
         &definition("a", Motion::Move),
         &CabParts::of_names(["a_off", "a_on"]),
-        1.0,
     );
     assert!(off.is_present() && off.submodels().eq(["a_off", "a_on"]));
-    let missing = Gauge::new(LEVER, &definition("b", Motion::Move), &CabParts::default(), 1.0);
+    let missing = Gauge::new(LEVER, &definition("b", Motion::Move), &CabParts::default());
     assert!(!missing.is_present() && missing.is_defined());
 }
 
