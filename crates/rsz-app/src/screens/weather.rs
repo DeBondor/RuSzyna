@@ -30,6 +30,8 @@ pub struct State {
     report: String,
     /// The player wants the weather of now, and is asked whether the scenery's place may be told for it.
     pub asks_leave: bool,
+    /// The player has agreed to it before.
+    pub agreed: bool,
 }
 
 impl State {
@@ -268,6 +270,9 @@ fn of_now(ui: &mut Ui, state: &mut State, room: &mut Rect, live: &Status) -> Opt
     });
     let row = room.cut_top(ui.px(ROW));
     let pressed = ui.button(Id::of("weather live"), row, &text, Look::Plain);
+    if pressed && !on && state.agreed {
+        return Some(true);
+    }
     state.asks_leave = pressed && !on;
     let told = match live {
         Status::Off => None,
@@ -330,6 +335,25 @@ mod tests {
         assert_eq!(press("weather refuse"), None);
         assert_eq!(press("weather live"), None);
         assert_eq!(press("weather allow"), Some(Ask::Live(true)));
+    }
+
+    #[test]
+    fn who_agreed_before_is_not_asked_again() {
+        let (mut ui, mut state) = (Ui::default(), State::default());
+        state.agreed = true;
+        let size = Vec2::new(1280.0, 900.0);
+        ui.begin(size, UiInput::default(), 0.0);
+        show(&mut ui, &mut state, &WeatherScene::default(), 1.0, &Status::Off);
+        ui.end();
+        ui.focus(Id::of("weather live"));
+        let enter = UiInput {
+            keys: vec![NavKey::Enter],
+            ..UiInput::default()
+        };
+        ui.begin(size, enter, 0.0);
+        let asked = show(&mut ui, &mut state, &WeatherScene::default(), 1.0, &Status::Off);
+        ui.end();
+        assert_eq!((asked, state.asks_leave), (Some(Ask::Live(true)), false));
     }
 
     #[test]

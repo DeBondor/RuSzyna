@@ -3,6 +3,7 @@
 //! Where the picture is taken from: the eyes of the player, behind them, free in the air, around a train or from the trackside.
 
 pub mod bound;
+pub mod lean;
 pub mod views;
 
 use rsz_core::glam::{DMat3, DQuat, DVec2, DVec3};
@@ -96,6 +97,8 @@ const BEHIND_HEIGHT: f64 = 1.65;
 /// The magnification the zoom goes to, and how fast, 1/s.
 const ZOOM: f32 = 4.5;
 const ZOOM_SPEED: f32 = 15.0;
+/// A notch of the wheel magnifies by this.
+const ZOOM_STEP: f32 = 1.25;
 /// The views of a train look for one this near, metres.
 const NEAREST_TRAIN: f64 = 1500.0;
 
@@ -151,6 +154,8 @@ pub struct CameraMan {
     coupling: Option<usize>,
     trackside: Trackside,
     zoom: f32,
+    /// The magnification which stays without the button.
+    kept_zoom: f32,
     last: Shot,
 }
 
@@ -222,6 +227,7 @@ impl Default for CameraMan {
             coupling: None,
             trackside: Trackside::default(),
             zoom: 1.0,
+            kept_zoom: 1.0,
             last: Shot {
                 position: DVec3::ZERO,
                 rotation: DQuat::IDENTITY,
@@ -306,6 +312,11 @@ impl CameraMan {
         self.velocity = DVec3::ZERO;
     }
 
+    /// Magnifies the picture by some steps from now on, or by fewer than before.
+    pub fn zoom_by(&mut self, steps: i32) {
+        self.kept_zoom = (self.kept_zoom * ZOOM_STEP.powi(steps)).clamp(1.0, ZOOM);
+    }
+
     /// How much the picture is magnified.
     pub fn zoom(&self) -> f32 {
         self.zoom
@@ -342,7 +353,7 @@ impl CameraMan {
         } else {
             self.zoom - change
         }
-        .clamp(1.0, ZOOM);
+        .clamp(self.kept_zoom, ZOOM);
         let shot = match self.view {
             View::Eyes => scene.player.and_then(|player| eyes(scene, &player, rest)),
             View::Behind => scene
@@ -753,5 +764,22 @@ mod tests {
             camera.shoot(&scene, &Moves::default(), DVec2::ZERO, false, 0.01, &|_, _| 1.0);
         }
         assert_eq!(camera.zoom(), 1.0);
+    }
+
+    #[test]
+    fn steps_of_the_zoom_stay() {
+        let mut camera = CameraMan::default();
+        let scene = standing(0.0);
+        let mut after = |steps: i32| {
+            camera.zoom_by(steps);
+            for _ in 0..100 {
+                camera.shoot(&scene, &Moves::default(), DVec2::ZERO, false, 0.01, &|_, _| 1.0);
+            }
+            camera.zoom()
+        };
+        assert_eq!(after(2), ZOOM_STEP * ZOOM_STEP);
+        assert_eq!(after(-1), ZOOM_STEP);
+        assert_eq!(after(100), ZOOM);
+        assert_eq!(after(-100), 1.0);
     }
 }

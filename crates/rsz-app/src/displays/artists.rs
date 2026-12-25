@@ -103,6 +103,8 @@ pub struct Artists {
     kept: Option<UserDir>,
     python: Option<rsz_pyhost::Screens>,
     scripts: ScriptScreens,
+    /// The player lets the programs of vehicles and add-ons run.
+    may_run: bool,
 }
 
 impl Artists {
@@ -114,7 +116,13 @@ impl Artists {
             files,
             kept,
             python: None,
+            may_run: true,
         }
+    }
+
+    /// Whether the programs of vehicles and add-ons may run. Those asked for before go on.
+    pub fn let_run(&mut self, may_run: bool) {
+        self.may_run = may_run;
     }
 
     /// The Python screens, begun when the first is asked for. Without a folder for the interpreter there are none.
@@ -143,11 +151,17 @@ impl Artists {
 
     /// Adds a screen in Python.
     pub fn add_python(&mut self, request: rsz_pyhost::ScreenRequest) -> Option<Artist> {
+        if !self.may_run {
+            return None;
+        }
         self.python().map(|python| Artist::Python(python.add(request)))
     }
 
     /// Adds one in Lua or WebAssembly.
     pub fn add_script(&mut self, request: script::ScreenRequest) -> Option<Artist> {
+        if !self.may_run {
+            return None;
+        }
         self.scripts.add(request).map(Artist::Script)
     }
 

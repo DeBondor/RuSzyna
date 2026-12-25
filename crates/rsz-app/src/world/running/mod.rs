@@ -655,7 +655,12 @@ impl World for RunningWorld {
         match act {
             Act::Use(thing) => self.use_thing(&thing),
             Act::Input(event) => {
-                if let rsz_input::Action::Command(command) = event.action {
+                if event.action == rsz_input::Command::GlobalRadioStop.into() {
+                    // no cab does this: it is sent from where one stands
+                    if event.phase == rsz_input::Phase::Press {
+                        self.attempt(&Action::RadioStop(self.place));
+                    }
+                } else if let rsz_input::Action::Command(command) = event.action {
                     self.attempt(&Action::Cab {
                         command,
                         phase: event.phase,

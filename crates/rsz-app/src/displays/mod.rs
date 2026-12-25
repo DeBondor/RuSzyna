@@ -289,6 +289,11 @@ impl Displays {
         }
     }
 
+    /// Whether the programs which draw the screens and signs may run. To be told before the first picture: those which run go on.
+    pub fn let_scripts(&mut self, may_run: bool) {
+        self.artists.let_run(may_run);
+    }
+
     /// The card was lost, and everything on it. The scripts go on; their next pictures go to the new one.
     pub fn forget_card(&mut self) {
         self.faces.clear();
