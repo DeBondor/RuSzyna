@@ -4,8 +4,8 @@
 pub(super) const TEXTS: super::Table = &[
     (
         "play.left_out",
-        "The graphics driver has crashed on an effect before, so the game leaves it out. \"Help\" can switch it on again.",
-        "Sterownik karty graficznej padł kiedyś na pewnym efekcie, więc gra go pomija. W „Pomocy” można go przywrócić.",
+        "The graphics driver has crashed on some effects before, so the game leaves them out: {names}. \"Help\" can switch them on again.",
+        "Sterownik karty graficznej padł kiedyś na niektórych efektach, więc gra je pomija: {names}. W „Pomocy” można je przywrócić.",
     ),
     (
         "saves.none",

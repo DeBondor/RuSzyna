@@ -99,7 +99,7 @@ The password of a session comes in the variable `RUSZYNA_PASSWORD`, as other pro
 - Open `folders::Folders::at(home)` or `Folders::of_player()`, and read `settings::Settings` and `settings::keys` from there.
 - At the start `run::install_crash_hook`, `run::LogFile::begin` and `run::RunMark::begin`; then `RunMark::enter` for each phase and
   `RunMark::end` at a good end. The launcher knows of a crash by the mark which was left.
-- Prepare what a driver may crash on with `run::DriverGuard`, in the folder of logs.
+- Prepare what a driver may crash on with `run::DriverGuard`, in the folder of logs. `DriverGuard::known_current` filters out records of older drivers or game versions, and `run::effects_message` turns keys into Polish and English effect names.
 - As a host, give `rsz-net` the manifest of `sessions::offer`, and call `sessions::announce` when the code or the link is known and
   `sessions::withdraw` at the end. As a guest, answer with the manifest of `sessions::answer`.
 - Tell `RunMark::set_renderer` the name of the graphics card in use; the diagnosis then warns when a laptop took the weak one.

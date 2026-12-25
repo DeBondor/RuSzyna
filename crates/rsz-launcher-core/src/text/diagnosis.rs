@@ -155,4 +155,6 @@ pub(super) const TEXTS: super::Table = &[
         "Delete the damaged files",
         "Usuń uszkodzone pliki",
     ),
+    ("effect.contact_shadows", "Contact shadows", "Cienie stykowe"),
+    ("effect.scene", "Scene", "Scena"),
 ];

@@ -67,10 +67,15 @@ impl Launcher {
         let of_computer = self.hardware().notices(today).into_iter();
         notices.extend(of_computer.filter(|notice| notice.level > Level::Note));
         notices.extend(crate::diagnosis::room_notice(&self.folders));
-        if !crate::run::DriverGuard::known(&self.folders.logs()?)?.is_empty() {
+        let crashed = crate::run::DriverGuard::known_current(
+            &self.folders.logs()?,
+            self.hardware(),
+            env!("CARGO_PKG_VERSION"),
+        )?;
+        if !crashed.is_empty() {
             notices.push(Notice {
                 level: Level::Note,
-                message: say!("play.left_out"),
+                message: say!("play.left_out", names = crate::run::effects_message(&crashed)),
             });
         }
         notices.sort_by_key(|notice| std::cmp::Reverse(notice.level));
