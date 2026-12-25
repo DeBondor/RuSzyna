@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 251" role="img" aria-labelledby="t d">
 <title id="t">Estimated cost by area of work</title>
-<desc id="d">Sceneries, tracks, events, weather: $704; The game: window, simulation, walking, sound, controls: $622; Graphics: $537; Vehicles, cab, computer driver: $504; Launcher, add-ons, network: $502; Vehicle physics: $397; Planning, checking, joining: $187</desc>
+<desc id="d">The game: window, simulation, walking, sound, controls: $815; Sceneries, tracks, events, weather: $704; Graphics: $629; Vehicles, cab, computer driver: $527; Launcher, add-ons, network: $502; Vehicle physics: $397; Planning, checking, joining: $274</desc>
 <style>
 :root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--track:#e4e8ec;--s1:#0a3069;--s2:#0969da;--s3:#80ccff}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--track:#2a313c;--s1:#cae8ff;--s2:#4493f8;--s3:#1f4f99}}
@@ -8,44 +8,44 @@ text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-varia
 .m{fill:var(--muted);font-size:13px}.h{font-size:16px;font-weight:600}.e{text-anchor:end}
 </style>
 <rect width="880" height="251" fill="var(--bg)"/>
-<text x="0" y="20" class="h">≈ $3,451</text>
-<text x="880" y="20" class="m e">10,449 calls · 3.7 billion tokens · 2026-12-22 to 2026-12-25</text>
+<text x="0" y="20" class="h">≈ $3,848</text>
+<text x="880" y="20" class="m e">11,500 calls · 4.1 billion tokens · 2026-12-22 to 2026-12-25</text>
 <text x="690" y="50" class="m e">calls</text>
 <text x="790" y="50" class="m e">tokens</text>
 <text x="880" y="50" class="m e">cost</text>
-<text x="0" y="72">Sceneries, tracks, events, weather</text>
+<text x="0" y="72">The game: window, simulation, walking, sound, controls</text>
 <rect x="380" y="62" width="240.0" height="10" rx="2" fill="var(--s2)"/>
-<text x="690" y="72" class="m e">1,744</text>
-<text x="790" y="72" class="m e">683 M</text>
-<text x="880" y="72" class="e">$704</text>
-<text x="0" y="99">The game: window, simulation, walking, sound, controls</text>
-<rect x="380" y="89" width="212.2" height="10" rx="2" fill="var(--s2)"/>
-<text x="690" y="99" class="m e">1,512</text>
-<text x="790" y="99" class="m e">722 M</text>
-<text x="880" y="99" class="e">$622</text>
+<text x="690" y="72" class="m e">1,897</text>
+<text x="790" y="72" class="m e">887 M</text>
+<text x="880" y="72" class="e">$815</text>
+<text x="0" y="99">Sceneries, tracks, events, weather</text>
+<rect x="380" y="89" width="207.1" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="99" class="m e">1,744</text>
+<text x="790" y="99" class="m e">683 M</text>
+<text x="880" y="99" class="e">$704</text>
 <text x="0" y="126">Graphics</text>
-<rect x="380" y="116" width="183.0" height="10" rx="2" fill="var(--s2)"/>
-<text x="690" y="126" class="m e">1,055</text>
-<text x="790" y="126" class="m e">426 M</text>
-<text x="880" y="126" class="e">$537</text>
+<rect x="380" y="116" width="185.2" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="126" class="m e">1,226</text>
+<text x="790" y="126" class="m e">478 M</text>
+<text x="880" y="126" class="e">$629</text>
 <text x="0" y="153">Vehicles, cab, computer driver</text>
-<rect x="380" y="143" width="171.8" height="10" rx="2" fill="var(--s2)"/>
-<text x="690" y="153" class="m e">1,719</text>
-<text x="790" y="153" class="m e">607 M</text>
-<text x="880" y="153" class="e">$504</text>
+<rect x="380" y="143" width="155.3" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="153" class="m e">1,812</text>
+<text x="790" y="153" class="m e">637 M</text>
+<text x="880" y="153" class="e">$527</text>
 <text x="0" y="180">Launcher, add-ons, network</text>
-<rect x="380" y="170" width="171.2" height="10" rx="2" fill="var(--s2)"/>
+<rect x="380" y="170" width="147.8" height="10" rx="2" fill="var(--s2)"/>
 <text x="690" y="180" class="m e">1,224</text>
 <text x="790" y="180" class="m e">438 M</text>
 <text x="880" y="180" class="e">$502</text>
 <text x="0" y="207">Vehicle physics</text>
-<rect x="380" y="197" width="135.3" height="10" rx="2" fill="var(--s2)"/>
+<rect x="380" y="197" width="116.7" height="10" rx="2" fill="var(--s2)"/>
 <text x="690" y="207" class="m e">2,162</text>
 <text x="790" y="207" class="m e">564 M</text>
 <text x="880" y="207" class="e">$397</text>
 <text x="0" y="234">Planning, checking, joining</text>
-<rect x="380" y="224" width="63.7" height="10" rx="2" fill="var(--s2)"/>
-<text x="690" y="234" class="m e">1,033</text>
-<text x="790" y="234" class="m e">283 M</text>
-<text x="880" y="234" class="e">$187</text>
+<rect x="380" y="224" width="80.6" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="234" class="m e">1,435</text>
+<text x="790" y="234" class="m e">450 M</text>
+<text x="880" y="234" class="e">$274</text>
 </svg>

@@ -54,11 +54,11 @@ Measured on an i7-13700F while other programs were running.
 
 ## Cost
 
-![Estimated cost by area of work, about $3,451 for 10,449 calls and 3.7 billion tokens.](docs/charts/cost.svg)
+![Estimated cost by area of work, about $3,848 for 11,500 calls and 4.1 billion tokens.](docs/charts/cost.svg)
 
 What the tokens of the AI agents who worked on this would cost at [public prices](https://openrouter.ai/api/v1/models). It is an
-estimate from the local logs, not a bill: the work ran on subscriptions. Reading from the prompt cache makes up $646 of it; at the
-full price of input it would have been $12,921.
+estimate from the local logs, not a bill: the work ran on subscriptions. Reading from the prompt cache makes up $716 of it; at the
+full price of input it would have been $14,320.
 
 ## Build
 
