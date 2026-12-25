@@ -830,3 +830,72 @@ fn a_map_works_a_switch_for_all_and_only_for_who_may() {
         "the switch isn't the same for all"
     );
 }
+
+/// An engine before the level crossing, and a car on the rails there.
+const AT_THE_CROSSING: [&str; 2] = [
+    "trainset none te_t1_1500 15 0
+        node -1 0 OBCY-1 dynamic testowo tek4_mieta tek4 0 nobody 3 0 enddynamic
+        endtrainset",
+    "trainset none te_droga_przejazd_09 2.1 0
+        node -1 0 AUTO dynamic testowo none auto 0 nobody 0 0 enddynamic
+        endtrainset",
+];
+
+#[test]
+fn a_car_of_the_host_hit_by_a_train_of_a_player_lies_alike_for_all() {
+    let mut play = Play::new(&AT_THE_CROSSING);
+    for _ in 0..2 {
+        play.join(LineQuality::BAD);
+    }
+    for index in 0..2 {
+        assert!(play.run_until(40.0, is_playing(index)));
+    }
+    let [engine, car] = ["OBCY-1", "AUTO"].map(|name| vehicle(&play.simulation, name));
+    play.take(0, engine, 1);
+    let to_car = (play.places(car)[0] - play.places(engine)[0]).normalize();
+    let front = |play: &Play| {
+        let vehicle = play.of(0).vehicles().vehicle(engine).expect("it");
+        vehicle.state.frame.level_front().dot(to_car).signum()
+    };
+    let way = front(&play);
+    let own = play.clients[0].simulation_mut().expect("it plays");
+    push(own, engine, 15.0 * way);
+    let speed = |play: &Play| speed(play.of(0), engine) / 3.6 * way;
+    let is_wreck = |simulation: &Simulation| {
+        let body = simulation.vehicles().fleet().vehicle(car);
+        body.is_some_and(|body| body.state.off_track.active)
+    };
+    // the most it lost in a step is the hit; its brakes take 0.05 m/s at most
+    let (mut hits, mut before) = (Vec::new(), speed(&play));
+    for _ in 0..1200 {
+        play.step();
+        let now = speed(&play);
+        if before - now > 0.06 {
+            hits.push(before - now);
+        }
+        before = now;
+    }
+    assert!(
+        is_wreck(&play.simulation),
+        "it was hit: {hits:?}, {before} m/s now"
+    );
+    // once by the car, however long the word of the wreck was under way
+    let lost: f64 = hits.iter().sum();
+    assert!((0.06..0.6).contains(&lost), "{hits:?}");
+    play.run(10.0);
+    let seen: Vec<_> = [&play.simulation, play.of(0), play.of(1)]
+        .into_iter()
+        .map(|simulation| {
+            assert!(is_wreck(simulation));
+            let vehicle = simulation.vehicles().vehicle(car).expect("it");
+            vehicle.state.frame.pose()
+        })
+        .collect();
+    let up = seen[0].rotation * DVec3::Y;
+    assert!(up.y.abs() < 0.35, "on its side: {up}");
+    for other in &seen[1..] {
+        let apart = seen[0].position.distance(other.position);
+        assert!(apart < 0.03, "{apart} m apart");
+        assert!(seen[0].rotation.angle_between(other.rotation) < 0.03);
+    }
+}
