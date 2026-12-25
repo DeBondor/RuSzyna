@@ -58,6 +58,7 @@ pub use couplings::{CouplingError, UsedAdapter};
 pub use crew::{Crew, Plan};
 pub use frame::Frame;
 pub use neighbours::Found;
+pub use off_track_contacts::Overlap;
 pub use queries::{BodyMotion, DoorsOpen, Facts, TrainMeasures};
 pub use report::{CellContent, Notice, Report, Sign};
 pub use road::CrossingGate;

@@ -265,6 +265,16 @@ impl VehicleWorld {
         if closing < CLOSING_FLOOR || !self.road_hits_act() {
             return;
         }
+        // one of another machine is thrown aside there and stands in the way here till that is told, while the one of this machine
+        // has its share already
+        for (id, other) in [(first, second), (second, first)] {
+            if self.vehicle(id).is_some_and(WorldVehicle::is_replica)
+                && self.vehicle(other).is_some_and(|other| !other.is_replica())
+                && !self.is_hit_anew(id)
+            {
+                return;
+            }
+        }
         let outcome = contact::respond(&hit, &body, &other_body);
         self.take_road_share(first, &outcome.first, network, terrain);
         self.take_road_share(second, &outcome.second, network, terrain);
@@ -411,6 +421,10 @@ impl VehicleWorld {
 
     /// Moves a vehicle off its track out of another body.
     pub(super) fn nudge(&mut self, id: VehicleId, by: DVec3) {
+        // one of another machine is where that machine tells
+        if self.vehicle(id).is_none_or(WorldVehicle::is_replica) {
+            return;
+        }
         self.fleet
             .with_turn(id, |turn| turn.state_mut().off_track.nudge(by));
         self.place_off_track(id);

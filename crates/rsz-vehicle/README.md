@@ -118,6 +118,8 @@ the program down or hang it: that is tested with states spoilt at random.
   tracks for the one who ran off the rails without end.
 - Vehicles with the same name are all kept; `find` gives the first.
 - The antennas go once a frame by all the vehicle went in it, right after its axles, and a state put back has them where they were.
+- One beside its track goes by `show_off_track`, with whether it rests there. How fast it goes isn't told: that follows from the places told
+  one after another. A vehicle which runs into it has its share of the hit once, for the wreck gives way only when its machine tells.
 - A replica sets off the events of the track points, those only for a train which read the point too, but its protection isn't told: it
   is on the machine which moves the vehicle.
 
@@ -174,3 +176,4 @@ The cars go farther than their speed in sharp curves of the roads, whose length 
 - The text of the destination isn't among the numbers of the network: whoever sends the state sends the arguments of
   `set_destination` with it.
 - A replica has no forces of its own: a hit goes to its machine as a `Strike`, but a gentle push doesn't move it. It is a wall then.
+- A train which pushes a wreck of another machine along isn't braked by its friction on the ground, only by the hit itself.

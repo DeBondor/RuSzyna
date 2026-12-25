@@ -307,7 +307,7 @@ fn a_derailed_vehicle_lies_where_it_is_told() {
     assert!(
         pair.guest
             .world
-            .show_off_track(id, Some(&pose), &pair.guest.network)
+            .show_off_track(id, Some((&pose, true)), &pair.guest.network)
     );
     pair.host.push(&pair.train, 5.0);
     pair.run(1.0);
@@ -324,7 +324,7 @@ fn a_derailed_vehicle_lies_where_it_is_told() {
         !pair
             .guest
             .world
-            .show_off_track(id, Some(&odd), &pair.guest.network)
+            .show_off_track(id, Some((&odd, true)), &pair.guest.network)
     );
     // put back on the rails
     assert!(pair.guest.world.show_off_track(id, None, &pair.guest.network));

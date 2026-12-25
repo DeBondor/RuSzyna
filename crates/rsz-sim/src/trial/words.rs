@@ -61,6 +61,10 @@ pub(super) struct Teller {
     without_power: BTreeMap<VehicleId, f64>,
     /// How deep the end of a vehicle was crushed by a buffer stop \[m\], from the text which follows the hit.
     at_stop: BTreeMap<VehicleId, f64>,
+    /// The most the bodies off the track were in each other since the last line of it \[m\], and which two.
+    overlap: (f64, String),
+    /// When that is told next \[s\]; none once all of them rest.
+    overlap_due: Option<f64>,
 }
 
 /// A line as the log of the original has it, with the seconds since the start.
@@ -394,6 +398,34 @@ impl Teller {
         lines
     }
 
+    /// How deep the bodies off the track are in each other: every second the most of it, and once more as all of them rest
+    /// (`update_off_track_contacts`).
+    fn overlap(&mut self, simulation: &Simulation, time: f64) -> Option<String> {
+        let world = simulation.vehicles();
+        let Some(now) = world.deepest_overlap() else {
+            self.overlap_due = Some(time);
+            return None;
+        };
+        if let Some((one, other)) = now.pair.filter(|_| now.depth > self.overlap.0) {
+            let name = |id| world.vehicle(id).map_or("", |vehicle| vehicle.name());
+            self.overlap = (now.depth, format!(" ({} and {})", name(one), name(other)));
+        }
+        let is_due = self.overlap_due.is_some_and(|due| now.resting || time >= due);
+        self.overlap_due = match (now.resting, is_due) {
+            (true, _) => None,
+            (false, true) => Some(time + 1.0),
+            (false, false) => Some(self.overlap_due.unwrap_or(time)),
+        };
+        is_due.then(|| {
+            let (most, pair) = std::mem::take(&mut self.overlap);
+            format!(
+                "derailment: the bodies overlap by up to {most:.2} m{pair} over the last second, {:.2} m now{}",
+                now.depth,
+                if now.resting { ", all at rest" } else { "" }
+            )
+        })
+    }
+
     /// The vehicles off the track: as they leave it, every second, and once as they come to rest (`update_off_track`).
     pub fn off_track(&mut self, simulation: &Simulation, time: f64) -> Vec<String> {
         let mut lines = Vec::new();
@@ -434,6 +466,7 @@ impl Teller {
                 if motion.is_lying() { ", lying on its side" } else { "" }
             ));
         }
+        lines.extend(self.overlap(simulation, time));
         lines
     }
 }

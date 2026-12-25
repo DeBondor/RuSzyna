@@ -142,7 +142,7 @@ impl WorldVehicle {
     }
 
     /// The room its body takes on the ground, for its motion there (`begin_off_track`).
-    fn sliding_shape(&self, state: &VehicleState) -> BodyShape {
+    pub(super) fn sliding_shape(&self, state: &VehicleState) -> BodyShape {
         let definition = &self.stock.definition;
         let made = &definition.fiz.body;
         let (length, base) = (definition.length(), self.state.axle_distance.max(1.0));

@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use rsz_ai::{Driver, Telling, Told};
 use rsz_core::glam::DVec3;
 use rsz_core::{End, MemCellId, PlayerId, TrackId, VehicleId, math};
-use rsz_dynamics::derailment::Notice;
+use rsz_dynamics::derailment::Outcome;
 use rsz_events::{Events, Passage};
+use rsz_physics::offtrack::LeavingCause;
 use rsz_physics::{VehicleCommand, VehicleState};
 use rsz_record::blackbox::{
     BlackBox, Coupled, CouplingFlags, DerailCause, Due, HornPoint, Limits, LocalTime, Map, MapSignal,
@@ -214,7 +215,7 @@ impl Records {
                     let Some((own, state)) = seen(rail, *vehicle) else {
                         continue;
                     };
-                    let overturned = state.off_track.is_lying();
+                    let overturned = state.derailment.outcome == Outcome::Overturned;
                     recording.recorder().derailed(
                         *vehicle,
                         notice,
@@ -618,16 +619,14 @@ fn timetable_of(driver: &Driver) -> Option<Timetable> {
     })
 }
 
-/// The cause as the format has it, closest to what derailed the vehicle.
-fn cause_of(notice: &Notice, overturned: bool) -> DerailCause {
-    use rsz_dynamics::derailment::Reason;
-    match notice.reason {
-        Reason::Overturned => DerailCause::Overturned,
-        Reason::Buckle if overturned => DerailCause::Overturned,
-        Reason::EndOfTrack => DerailCause::EndOfTrack,
-        Reason::PulledOff => DerailCause::PulledOff,
-        Reason::Collision | Reason::Overriding | Reason::PushedOff => DerailCause::Collision,
-        _ => DerailCause::FlangeClimbed,
+/// The cause of the motion off the track.
+fn leaving_cause(cause: LeavingCause) -> DerailCause {
+    match cause {
+        LeavingCause::Overturned => DerailCause::Overturned,
+        LeavingCause::EndOfTrack => DerailCause::EndOfTrack,
+        LeavingCause::PulledOff => DerailCause::PulledOff,
+        LeavingCause::Collision | LeavingCause::Road => DerailCause::Collision,
+        LeavingCause::OffRails => DerailCause::FlangeClimbed,
     }
 }
 
@@ -662,6 +661,7 @@ fn look(
                 })
             };
             let lying = state.off_track.is_lying();
+            let overturned = state.derailment.outcome == Outcome::Overturned;
             let train = rail
                 .drivers
                 .get(id)
@@ -680,14 +680,14 @@ fn look(
                 driver: driver_of(rail, id),
                 couplers: End::BOTH.map(coupled),
                 coupler_positions: End::BOTH.map(|end| vehicle.end(end)),
-                derailed: vehicle.state.derailment.as_ref().map(|notice| (notice, lying)),
+                derailed: vehicle
+                    .state
+                    .derailment
+                    .as_ref()
+                    .map(|notice| (notice, overturned)),
                 off_track: state.off_track.active.then(|| OffTrack {
                     at_rest: state.off_track.is_at_rest(),
-                    cause: vehicle
-                        .state
-                        .derailment
-                        .as_ref()
-                        .map_or(DerailCause::FlangeClimbed, |notice| cause_of(notice, lying)),
+                    cause: leaving_cause(state.off_track.reason),
                     offset: off_axis(vehicle) as f32,
                     roll: state.off_track.roll() as f32,
                     travelled: state.off_track.travelled as f32,

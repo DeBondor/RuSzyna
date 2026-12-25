@@ -17,13 +17,15 @@ pub const DRIVE: &str = "testowo_jazda.scn";
 /// The scenario with a walk.
 pub const WALK: &str = "testowo_spacer.scn";
 
-/// The files of our own world.
+/// The files of our own world, and a car for its roads.
 pub fn files() -> Vfs {
     static FILES: OnceLock<Vfs> = OnceLock::new();
     let load = || {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo");
         let layer = Layer::scan(LayerSource::installation(folder)).expect("the content is there");
-        Vfs::new(vec![Arc::new(layer)]).expect("one layer has no conflicts")
+        let road = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/common/road");
+        let road = Layer::scan(LayerSource::addon("road", road)).expect("it is there");
+        Vfs::new(vec![Arc::new(layer), Arc::new(road)]).expect("they have no conflicts")
     };
     FILES.get_or_init(load).clone()
 }

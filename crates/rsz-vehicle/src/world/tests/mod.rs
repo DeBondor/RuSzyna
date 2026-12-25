@@ -14,6 +14,7 @@ mod strikes;
 mod trains;
 mod wayside;
 mod wires;
+mod wrecks;
 
 use super::testing::*;
 use super::*;
