@@ -286,7 +286,7 @@ impl Part {
 
     /// The same for what one sits before, a knob or a button: round and closed however thin it is.
     pub fn knob(&mut self, a: V3, b: V3, radius: (f64, f64), sides: usize, paint: Paint) {
-        self.rod(a, b, radius, sides.min(8), true, paint);
+        self.rod(a, b, radius, sides.min(7), true, paint);
     }
 
     fn rod(&mut self, a: V3, b: V3, radius: (f64, f64), sides: usize, has_ends: bool, paint: Paint) {

@@ -451,7 +451,7 @@ impl Kit {
             let mut p = own(&format!("tarcze_{state}"));
             p.shines = state == "on";
             for (corners, paint) in &self.faces {
-                p.disc(*corners, 24, *paint);
+                p.disc(*corners, 16, *paint);
             }
             self.parts.push(p);
         }
