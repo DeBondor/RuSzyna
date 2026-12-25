@@ -252,11 +252,13 @@ pub fn load(
 pub fn prepare(
     loaded: &LoadedModel,
     named: &ModelMaterials,
-    alone: &(dyn Fn(&str) -> bool + Sync),
+    alone: &(dyn Fn(u32, &str) -> bool + Sync),
 ) -> PreparedModel {
     let own = loaded.info.alone();
-    let stays =
-        |id: SubmodelId, submodel: &Submodel| own.contains(&(id.index() as u32)) || alone(&submodel.name);
+    let stays = |id: SubmodelId, submodel: &Submodel| {
+        let number = id.index() as u32;
+        own.contains(&number) || alone(number, &submodel.name)
+    };
     PreparedModel::rigged(
         loaded.model.rigged(),
         named,

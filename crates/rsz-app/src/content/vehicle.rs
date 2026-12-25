@@ -68,6 +68,9 @@ const MOVING: [&str; 26] = [
     "step",
 ];
 
+/// The hands of the clock of a cab.
+const CLOCK: [&str; 3] = ["clockshand", "clockmhand", "clockhhand"];
+
 fn file(files: &Vfs, folder: &str, name: &str) -> Option<String> {
     let name = name.replace('\\', "/").to_lowercase();
     let name = name.trim_start_matches('/').trim_end_matches('#');
@@ -228,6 +231,7 @@ impl VehicleKind {
         if name.ends_with("_on")
             || name.ends_with("_off")
             || MOVING.iter().any(|start| name.starts_with(start))
+            || self.is_in_cab(&name)
         {
             return true;
         }
@@ -257,6 +261,18 @@ impl VehicleKind {
             .chain(wipers)
             .flatten()
             .any(|start| !start.is_empty() && name.starts_with(&start.to_ascii_lowercase()))
+    }
+
+    /// Whether it is a control, a needle or a lamp of a cab. The files of many cabs don't mark them as moving.
+    fn is_in_cab(&self, name: &str) -> bool {
+        let cabs = &self.def.mmd.cabs;
+        let mut cabs = [&cabs.front, &cabs.middle, &cabs.rear].into_iter().flatten();
+        cabs.any(|cab| {
+            let controls = cab.controls.iter().map(|control| &control.gauge.submodel);
+            let lamps = cab.lamps.iter().map(|lamp| &lamp.button.submodel);
+            controls.chain(lamps).any(|own| own.eq_ignore_ascii_case(name))
+                || cab.has_clock && CLOCK.iter().any(|hand| hand.eq_ignore_ascii_case(name))
+        })
     }
 
     fn hints(&self) -> VehicleHints {

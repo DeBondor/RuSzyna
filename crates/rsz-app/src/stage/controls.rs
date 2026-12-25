@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use rsz_core::glam::{Mat4, Vec3};
 use rsz_model::{Model, SubmodelId};
 use rsz_scenery::Name;
+use rsz_vehicle_def::cab::Motion;
 
 use crate::content::vehicle::VehicleKind;
 
@@ -38,6 +39,27 @@ pub fn names_of(kind: &VehicleKind) -> HashSet<String> {
             [format!("{name}_on"), format!("{name}_off"), name]
         })
         .collect()
+}
+
+/// What turns by itself below a control and has no name of its own in the definition: the drums of a counter, and the arm and the
+/// blade of a wiper.
+pub fn turning_below(kind: &VehicleKind, model: &Model) -> HashSet<u32> {
+    let cabs = &kind.def.mmd.cabs;
+    let cabs = [&cabs.front, &cabs.middle, &cabs.rear].into_iter().flatten();
+    let gauges = cabs.flat_map(|cab| &cab.controls).map(|control| &control.gauge);
+    let mut found = HashSet::new();
+    for gauge in gauges.filter(|gauge| matches!(gauge.motion, Motion::Wiper | Motion::Digits)) {
+        for id in model.find_all(&gauge.submodel) {
+            if gauge.motion == Motion::Digits {
+                found.extend(model[id].children().iter().map(|drum| drum.index() as u32));
+                continue;
+            }
+            let arm = model[id].children().first();
+            let blade = arm.and_then(|arm| model[*arm].children().first());
+            found.extend([arm, blade].into_iter().flatten().map(|id| id.index() as u32));
+        }
+    }
+    found
 }
 
 impl Controls {

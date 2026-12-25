@@ -855,9 +855,13 @@ impl Stage {
                 let content = Arc::clone(&self.content);
                 // it was seen a moment ago: before anything new
                 self.jobs.give(-1.0, move || {
-                    let alone = |name: &str| match &source {
+                    let below = match &source {
+                        Source::Vehicle(kind, _) => controls::turning_below(kind, &loaded.model),
+                        _ => HashSet::new(),
+                    };
+                    let alone = |id: u32, name: &str| match &source {
                         Source::Scenery(path, _) => content.places.is_moved(path, name),
-                        Source::Vehicle(kind, _) => kind.moves(name),
+                        Source::Vehicle(kind, _) => kind.moves(name) || below.contains(&id),
                         _ => false,
                     };
                     Some(Answer::Ready(id, prepare(&loaded, &named, &alone)))
