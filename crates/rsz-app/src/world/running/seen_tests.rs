@@ -122,9 +122,6 @@ fn below(loaded: &LoadedModel, ready: &rsz_render::PreparedModel, top: SubmodelI
     ]
 }
 
-/// A vehicle, with the submodels of a model kept apart for it and those asked for.
-type Users = (String, BTreeSet<u32>, BTreeSet<u32>);
-
 /// What was found in a vehicle.
 #[derive(Default)]
 pub(super) struct Findings {
@@ -206,6 +203,9 @@ pub(super) fn look_at(trial: &mut Trial) -> Findings {
         .extend(lost.map(|part| part.submodel.to_string()));
     findings
 }
+
+/// A kind of vehicles, and two sets of the submodels it has in a model.
+type Marks = (String, BTreeSet<u32>, BTreeSet<u32>);
 
 #[test]
 fn whatever_the_world_changes_in_our_own_vehicles_is_a_part_of_its_own() {
@@ -440,7 +440,7 @@ fn whatever_the_world_changes_in_any_vehicle_is_a_part_of_its_own() {
     let Some(all) = Installation::find() else { return };
     let [melted, nowhere, twice, failed, desks, bare] = std::array::from_fn(|_| Tally::default());
     let looked_at = AtomicUsize::new(0);
-    let shared: Mutex<BTreeMap<String, Vec<Users>>> = Mutex::default();
+    let shared: Mutex<BTreeMap<String, Vec<Marks>>> = Mutex::default();
     all.each(1, |label, trial| {
         let mut trial = match trial {
             Ok(trial) => trial,
