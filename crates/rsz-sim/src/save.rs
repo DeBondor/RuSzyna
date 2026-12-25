@@ -4,10 +4,11 @@
 //! What a simulation goes on from is the same, to the bit, as the simulation it was taken from. The scenery isn't in it: it has to be
 //! read again, from the same files.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_ai::Drivers;
-use rsz_core::VehicleId;
+use rsz_core::{InstanceId, VehicleId};
 use rsz_events::{Events, Standing, State as EventState};
 use rsz_script::ScriptEvents;
 use rsz_script::ladder::vehicle::LaddersState;
@@ -22,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::load::Content;
 use crate::load::kind::KindKey;
+use crate::movement::Movement;
 use crate::objects::Objects;
 use crate::people::PersonState;
 use crate::people::doors::Doors;
@@ -33,7 +35,7 @@ use crate::sim::wildlife::WildlifeState;
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
 /// Raised with every change of what a state has.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
 
@@ -71,6 +73,8 @@ pub struct Saved {
     pub(crate) animals: WildlifeState,
     /// The programs of the vehicles whose `.mmd` names one.
     pub(crate) ladders: LaddersState,
+    /// The clips and the channels of the models of the scenery.
+    pub(crate) movements: BTreeMap<InstanceId, Movement>,
 }
 
 /// Why a state can't be gone on from.
@@ -142,6 +146,7 @@ impl Saved {
         look("desks", self.desks == other.desks);
         look("animals", self.animals == other.animals);
         look("ladders", self.ladders == other.ladders);
+        look("clips of models", self.movements == other.movements);
         look("vehicles", self.vehicles == other.vehicles);
         for (one, other) in self.vehicles.vehicles.iter().zip(&other.vehicles.vehicles) {
             if let Some((identity, state)) = one
@@ -214,6 +219,7 @@ impl Simulation {
             desks: if with_desks { self.desks.save() } else { Vec::new() },
             animals: self.wildlife.save(with_desks),
             ladders: self.ladders.state(),
+            movements: self.rail.objects.movements(),
         })
     }
 
@@ -268,13 +274,14 @@ impl Simulation {
         simulation.sky = crate::sim::sky::Sky::new(weather, simulation.steps());
         simulation.events = Events::from_state(Arc::clone(&content.program), saved.events.clone())
             .map_err(|error| damaged(&format!("{error:?}")))?;
+        let now = simulation.time();
         let rail = &mut simulation.rail;
         rail.network.restore(&saved.tracks);
         rail.wires.restore(&saved.power);
         if let (Some(supply), Some(state)) = (&mut rail.supply, &saved.supply) {
             supply.restore(state);
         }
-        rail.objects = Objects::restore(saved.standing.clone());
+        rail.objects = Objects::restore(saved.standing.clone(), &saved.movements, now);
         let mut settings = *rail.vehicles.settings();
         settings.friction = saved.friction;
         rail.vehicles.set_settings(settings);

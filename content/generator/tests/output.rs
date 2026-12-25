@@ -75,6 +75,8 @@ fn the_folder_testowo_is_up_to_date() {
         // another version of the compressor may pack the same pixels in another way, and git may change the ends of lines
         let same = if path.ends_with(".png") {
             pixels(&there) == pixels(bytes)
+        } else if path.ends_with(".ng3d") {
+            there == *bytes
         } else {
             there.iter().filter(|b| **b != b'\r').eq(bytes.iter())
         };

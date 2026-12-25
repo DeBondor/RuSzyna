@@ -378,6 +378,17 @@ fn everything_events_act_on_is_there() {
                             .ok_or_else(|| submodel.to_string())
                     });
                 }
+                Action::Animation(
+                    Animation::Clip { name: moved, .. } | Animation::Channel { name: moved, .. },
+                ) => {
+                    let crane = [content_generator::crane::CLIP, content_generator::crane::CHANNEL];
+                    assert_eq!(
+                        e.targets.iter().map(|t| &**t).collect::<Vec<_>>(),
+                        ["te_zuraw"],
+                        "{name}"
+                    );
+                    assert!(crane.contains(&&**moved), "{name}: the crane has no {moved}");
+                }
                 Action::PutValues { command, text, .. } => {
                     assert_ne!(
                         *command,
@@ -434,6 +445,8 @@ fn every_event_can_be_set_off() {
         open.extend(l.event.iter().chain(&l.shift_event).map(|e| &**e));
     }
     open.extend(wanted.iter().filter(|e| e.contains("onstart")));
+    // the actions of the scenery, which the player has keys for
+    open.extend(wanted.iter().filter(|e| e.starts_with("keyctrl")));
     // a section of tracks sets off the events of its name when it gets busy or free
     let sections: BTreeSet<&str> = tracks(s).flat_map(|t| t.sections.iter().map(|n| &**n)).collect();
     let by_section = |e: &&&str| {
@@ -517,8 +530,8 @@ fn models_and_materials_are_there() {
     }
     for path in &paths {
         assert!(
-            FILES.contains_key(&format!("{path}.t3d")),
-            "there is no {path}.t3d"
+            FILES.contains_key(&format!("{path}.t3d")) || FILES.contains_key(&format!("{path}.ng3d")),
+            "there is no {path}.t3d and no .ng3d"
         );
     }
     let unused: Vec<_> = named("models/", ".t3d")

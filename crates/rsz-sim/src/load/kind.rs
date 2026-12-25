@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use rsz_cab::{CabKit, CabParts};
 use rsz_core::Rng;
 use rsz_core::glam::DVec3;
+use rsz_model::eu07m::Rigged;
 use rsz_model::{LoadOptions, Model};
 use rsz_text::Diagnostics;
 use rsz_vehicle::world::{Identity, Stock, StockModels};
@@ -95,19 +96,24 @@ fn model_path(files: &Vfs, folder: &str, name: &str) -> Option<String> {
     let stem = name
         .strip_suffix(".t3d")
         .or_else(|| name.strip_suffix(".e3d"))
+        .or_else(|| name.strip_suffix(".ng3d"))
         .unwrap_or(name);
     if stem.is_empty() || stem == "none" {
         return None;
     }
     let path = format!("{folder}{stem}");
     let is_there = |ending: &str| files.find(&format!("{path}.{ending}")).is_some();
-    (is_there("e3d") || is_there("t3d")).then_some(path)
+    (is_there("ng3d") || is_there("e3d") || is_there("t3d")).then_some(path)
 }
 
 fn load_model(files: &Vfs, path: &str) -> Option<Model> {
+    Some(load_rigged(files, path)?.model)
+}
+
+fn load_rigged(files: &Vfs, path: &str) -> Option<Rigged> {
     // every submodel may move: which do is found out afterwards
     let options = LoadOptions::vehicle(&|_| true);
-    Model::load(files, path, &options, &Diagnostics::default())
+    Rigged::load(files, path, &options, &Diagnostics::default())
         .inspect_err(|error| tracing::warn!("{error}"))
         .ok()
 }
@@ -130,14 +136,27 @@ impl Kind {
             skin: &key.skin,
         };
         let definition = read_vehicle(files, source, Some(&mut random), diagnostics)?;
-        let of = |name: &str| load_model(files, &model_path(files, &key.folder, name)?);
+        let of = |name: &str| load_rigged(files, &model_path(files, &key.folder, name)?);
         let main = with_models.then(|| of(&definition.mmd.models.main)).flatten();
         let interior = main
             .as_ref()
             .and_then(|_| of(definition.mmd.models.interior.as_deref()?));
+        let pantographs = &definition.mmd.models.pantographs;
+        if let (Some(main), Some(prefix)) = (&main, &pantographs.clips) {
+            for number in 1..=definition.mmd.models.animations.pantographs {
+                let name = format!("{prefix}{number}");
+                if main.rig.clip(&name).is_none() {
+                    tracing::warn!(
+                        "{}: its model has no clip \"{name}\" for a pantograph",
+                        key.type_name
+                    );
+                }
+            }
+        }
         let models = main.as_ref().map(|main| StockModels {
-            main,
-            interior: interior.as_ref(),
+            main: &main.model,
+            interior: interior.as_ref().map(|interior| &interior.model),
+            rig: Some(&main.rig),
         });
         let stock =
             Stock::new(definition, models).map_err(|error| KindError::Definition(error.to_string()))?;

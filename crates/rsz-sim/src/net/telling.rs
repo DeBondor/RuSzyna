@@ -9,7 +9,7 @@ use rsz_net::message::{RadioSignal, WorldChange};
 use rsz_net::radio::RadioKind;
 
 use super::host::HostBridge;
-use super::parcel::{OfVehicles, PARTS, write};
+use super::parcel::{MOVEMENTS, OfVehicles, PARTS, write};
 use crate::happening::Happening;
 use crate::sim::Simulation;
 
@@ -42,6 +42,7 @@ impl HostBridge {
             self.tell_switches(simulation, session);
             self.tell_parts(simulation, session);
         }
+        self.tell_movements(simulation, session);
         for change in simulation.wildlife.take_changes() {
             session.tell(ChannelId::ANIMALS, write(&change));
         }
@@ -135,6 +136,17 @@ impl HostBridge {
                     position: now,
                 });
             }
+        }
+    }
+
+    fn tell_movements(&mut self, simulation: &Simulation, session: &mut HostSession) {
+        for (model, state) in simulation.objects().states().iter() {
+            let known = self.movements.get(model);
+            if known.map_or(state.movement.is_empty(), |known| *known == state.movement) {
+                continue;
+            }
+            self.movements.insert(*model, state.movement.clone());
+            session.tell(MOVEMENTS, write(&(*model, &state.movement)));
         }
     }
 

@@ -121,7 +121,11 @@ impl Depot<'_> {
         let interior = interior.as_ref();
         let stock = Stock::new(
             definition,
-            main.as_ref().map(|main| StockModels { main, interior }),
+            main.as_ref().map(|main| StockModels {
+                main,
+                interior,
+                rig: None,
+            }),
         )
         .ok()?;
         self.missing += stock.parts.missing.len();

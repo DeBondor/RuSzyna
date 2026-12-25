@@ -26,7 +26,7 @@ pub enum Happening {
     /// A model of the scenery changed its lights, its skin or whether it is seen, or began to move:
     /// [`Simulation::objects`](crate::Simulation::objects) has how it is now.
     Model(InstanceId),
-    /// A clip of a model is to be played, which a renderer follows by itself.
+    /// A clip of a model was started or a channel set: [`ObjectState::movement`](crate::objects::ObjectState::movement) has all of them.
     Clip {
         /// The model.
         model: InstanceId,

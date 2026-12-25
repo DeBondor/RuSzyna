@@ -623,6 +623,7 @@ fn changes(
                 lights,
                 text: text.cloned(),
                 motions: motions.collect(),
+                movement: state.movement.clone(),
                 hidden: state.visible == Some(false),
             },
         ))
@@ -775,6 +776,7 @@ impl World for RunningWorld {
         scene.tracks = self.tracks.clone();
         let now = self.simulation.time() - (1.0 - share) * FRAME;
         self.simulation.wildlife().show(now, &mut scene.animals);
+        scene.moment = now;
         scene.weather = weather_scene(self.simulation.sky().world(), self.cuts);
         scene.weather.seconds -= (1.0 - share) * FRAME;
         scene.looked = self.looked.clone();

@@ -46,6 +46,74 @@ node -1 0 none model 13.7 -0.12 -50 90 testowo/magazyn.t3d none endmodel
 node -1 0 none model 15 -0.12 -64 180 testowo/latarnia_ulica.t3d none endmodel
 node -1 0 none model 15 -0.12 -34 180 testowo/latarnia_ulica.t3d none endmodel
 
+// the crane: the sixth action of the scenery or a click lifts, the seventh or a click with shift turns it to the track and back
+node -1 0 te_zuraw model 13.7 -0.12 -18 0 testowo/zuraw.t3d none endmodel
+event te_zuraw_podnies animation 0 te_zuraw clip Podnoszenie 1 endevent
+event te_zuraw_obrot1 animation 0.1 te_zuraw channel Obrot 3 endevent
+event te_zuraw_obrot2 animation 0.2 te_zuraw channel Obrot 6 endevent
+event te_zuraw_obrot3 animation 0.3 te_zuraw channel Obrot 9 endevent
+event te_zuraw_obrot4 animation 0.4 te_zuraw channel Obrot 12 endevent
+event te_zuraw_obrot5 animation 0.5 te_zuraw channel Obrot 15 endevent
+event te_zuraw_obrot6 animation 0.6 te_zuraw channel Obrot 18 endevent
+event te_zuraw_obrot7 animation 0.7 te_zuraw channel Obrot 21 endevent
+event te_zuraw_obrot8 animation 0.8 te_zuraw channel Obrot 24 endevent
+event te_zuraw_obrot9 animation 0.9 te_zuraw channel Obrot 27 endevent
+event te_zuraw_obrot10 animation 1 te_zuraw channel Obrot 30 endevent
+event te_zuraw_obrot11 animation 1.1 te_zuraw channel Obrot 33 endevent
+event te_zuraw_obrot12 animation 1.2 te_zuraw channel Obrot 36 endevent
+event te_zuraw_obrot13 animation 1.3 te_zuraw channel Obrot 39 endevent
+event te_zuraw_obrot14 animation 1.4 te_zuraw channel Obrot 42 endevent
+event te_zuraw_obrot15 animation 1.5 te_zuraw channel Obrot 45 endevent
+event te_zuraw_obrot16 animation 1.6 te_zuraw channel Obrot 48 endevent
+event te_zuraw_obrot17 animation 1.7 te_zuraw channel Obrot 51 endevent
+event te_zuraw_obrot18 animation 1.8 te_zuraw channel Obrot 54 endevent
+event te_zuraw_obrot19 animation 1.9 te_zuraw channel Obrot 57 endevent
+event te_zuraw_obrot20 animation 2 te_zuraw channel Obrot 60 endevent
+event te_zuraw_obrot21 animation 2.1 te_zuraw channel Obrot 63 endevent
+event te_zuraw_obrot22 animation 2.2 te_zuraw channel Obrot 66 endevent
+event te_zuraw_obrot23 animation 2.3 te_zuraw channel Obrot 69 endevent
+event te_zuraw_obrot24 animation 2.4 te_zuraw channel Obrot 72 endevent
+event te_zuraw_obrot25 animation 2.5 te_zuraw channel Obrot 75 endevent
+event te_zuraw_obrot26 animation 2.6 te_zuraw channel Obrot 78 endevent
+event te_zuraw_obrot27 animation 2.7 te_zuraw channel Obrot 81 endevent
+event te_zuraw_obrot28 animation 2.8 te_zuraw channel Obrot 84 endevent
+event te_zuraw_obrot29 animation 2.9 te_zuraw channel Obrot 87 endevent
+event te_zuraw_obrot30 animation 3 te_zuraw channel Obrot 90 endevent
+event te_zuraw_obrot31 animation 9.1 te_zuraw channel Obrot 87 endevent
+event te_zuraw_obrot32 animation 9.2 te_zuraw channel Obrot 84 endevent
+event te_zuraw_obrot33 animation 9.3 te_zuraw channel Obrot 81 endevent
+event te_zuraw_obrot34 animation 9.4 te_zuraw channel Obrot 78 endevent
+event te_zuraw_obrot35 animation 9.5 te_zuraw channel Obrot 75 endevent
+event te_zuraw_obrot36 animation 9.6 te_zuraw channel Obrot 72 endevent
+event te_zuraw_obrot37 animation 9.7 te_zuraw channel Obrot 69 endevent
+event te_zuraw_obrot38 animation 9.8 te_zuraw channel Obrot 66 endevent
+event te_zuraw_obrot39 animation 9.9 te_zuraw channel Obrot 63 endevent
+event te_zuraw_obrot40 animation 10 te_zuraw channel Obrot 60 endevent
+event te_zuraw_obrot41 animation 10.1 te_zuraw channel Obrot 57 endevent
+event te_zuraw_obrot42 animation 10.2 te_zuraw channel Obrot 54 endevent
+event te_zuraw_obrot43 animation 10.3 te_zuraw channel Obrot 51 endevent
+event te_zuraw_obrot44 animation 10.4 te_zuraw channel Obrot 48 endevent
+event te_zuraw_obrot45 animation 10.5 te_zuraw channel Obrot 45 endevent
+event te_zuraw_obrot46 animation 10.6 te_zuraw channel Obrot 42 endevent
+event te_zuraw_obrot47 animation 10.7 te_zuraw channel Obrot 39 endevent
+event te_zuraw_obrot48 animation 10.8 te_zuraw channel Obrot 36 endevent
+event te_zuraw_obrot49 animation 10.9 te_zuraw channel Obrot 33 endevent
+event te_zuraw_obrot50 animation 11 te_zuraw channel Obrot 30 endevent
+event te_zuraw_obrot51 animation 11.1 te_zuraw channel Obrot 27 endevent
+event te_zuraw_obrot52 animation 11.2 te_zuraw channel Obrot 24 endevent
+event te_zuraw_obrot53 animation 11.3 te_zuraw channel Obrot 21 endevent
+event te_zuraw_obrot54 animation 11.4 te_zuraw channel Obrot 18 endevent
+event te_zuraw_obrot55 animation 11.5 te_zuraw channel Obrot 15 endevent
+event te_zuraw_obrot56 animation 11.6 te_zuraw channel Obrot 12 endevent
+event te_zuraw_obrot57 animation 11.7 te_zuraw channel Obrot 9 endevent
+event te_zuraw_obrot58 animation 11.8 te_zuraw channel Obrot 6 endevent
+event te_zuraw_obrot59 animation 11.9 te_zuraw channel Obrot 3 endevent
+event te_zuraw_obrot60 animation 12 te_zuraw channel Obrot 0 endevent
+event te_zuraw_obroc multiple 0 none te_zuraw_obrot1 te_zuraw_obrot2 te_zuraw_obrot3 te_zuraw_obrot4 te_zuraw_obrot5 te_zuraw_obrot6 te_zuraw_obrot7 te_zuraw_obrot8 te_zuraw_obrot9 te_zuraw_obrot10 te_zuraw_obrot11 te_zuraw_obrot12 te_zuraw_obrot13 te_zuraw_obrot14 te_zuraw_obrot15 te_zuraw_obrot16 te_zuraw_obrot17 te_zuraw_obrot18 te_zuraw_obrot19 te_zuraw_obrot20 te_zuraw_obrot21 te_zuraw_obrot22 te_zuraw_obrot23 te_zuraw_obrot24 te_zuraw_obrot25 te_zuraw_obrot26 te_zuraw_obrot27 te_zuraw_obrot28 te_zuraw_obrot29 te_zuraw_obrot30 te_zuraw_obrot31 te_zuraw_obrot32 te_zuraw_obrot33 te_zuraw_obrot34 te_zuraw_obrot35 te_zuraw_obrot36 te_zuraw_obrot37 te_zuraw_obrot38 te_zuraw_obrot39 te_zuraw_obrot40 te_zuraw_obrot41 te_zuraw_obrot42 te_zuraw_obrot43 te_zuraw_obrot44 te_zuraw_obrot45 te_zuraw_obrot46 te_zuraw_obrot47 te_zuraw_obrot48 te_zuraw_obrot49 te_zuraw_obrot50 te_zuraw_obrot51 te_zuraw_obrot52 te_zuraw_obrot53 te_zuraw_obrot54 te_zuraw_obrot55 te_zuraw_obrot56 te_zuraw_obrot57 te_zuraw_obrot58 te_zuraw_obrot59 te_zuraw_obrot60 endevent
+event keyctrl06 multiple 0 none te_zuraw_podnies endevent
+event keyctrl07 multiple 0 none te_zuraw_obroc endevent
+node -1 0 te_zuraw eventlauncher 13.7 -0.1 -18 5 none 0 te_zuraw_podnies te_zuraw_obroc end
+
 // the streets and the houses
 node -1 0 none model -31 -0.07 -90 270 testowo/dom_2.t3d none endmodel
 node -1 0 none model -30 -0.07 -50 270 testowo/dom_5.t3d none endmodel

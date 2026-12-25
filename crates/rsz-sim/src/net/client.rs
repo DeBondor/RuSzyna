@@ -19,12 +19,14 @@ use super::contact::{carry_out, tell_strikes};
 use super::host::{rights_of, vehicle_of};
 use super::line::{Told, follow_change, give_up, pack, set_coupling, show, show_people, take, tell_person};
 use super::parcel::{
-    ASKING, Cells, Effects, OfVehicles, PARTS, Parcel, Terms, ToHost, ToPlayer, VERSION, read, write,
+    ASKING, Cells, Effects, MOVEMENTS, OfVehicles, PARTS, Parcel, Terms, ToHost, ToPlayer, VERSION, read,
+    write,
 };
 use super::{MOST_FRAMES, operation_of};
 use crate::action::{Action, Leaving, Refusal, Rights};
 use crate::happening::Happening;
 use crate::load::Content;
+use crate::movement::Movement;
 use crate::objects::PartPose;
 use crate::people::{Player, walker_of};
 use crate::save::{RestoreError, Saved};
@@ -731,6 +733,11 @@ impl ClientBridge {
                     }
                 }
                 simulation.settle_events();
+            }
+            MOVEMENTS => {
+                if let Some((model, movement)) = read::<(InstanceId, Movement)>(data) {
+                    simulation.rail.objects.show_movement(model, movement);
+                }
             }
             ChannelId::CELLS => {
                 for (cell, contents) in read::<Cells>(data).unwrap_or_default() {

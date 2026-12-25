@@ -34,6 +34,7 @@
 pub mod action;
 pub mod happening;
 pub mod load;
+pub mod movement;
 #[cfg(feature = "net")]
 pub mod net;
 pub mod objects;

@@ -223,6 +223,7 @@ impl Simulation {
     pub fn step(&mut self) {
         self.frame += 1;
         let now = self.time();
+        self.rail.objects.at(now);
         self.remember_places();
 
         // the clock and the weather, with what the events asked of it in the frame before

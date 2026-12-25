@@ -7,8 +7,10 @@ use std::sync::Arc;
 use rsz_core::InstanceId;
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_events::{Effect, Events, SceneNode, Standing};
-use rsz_scenery::Name;
+use rsz_scenery::{Animation, Name};
 use serde::{Deserialize, Serialize};
+
+use crate::movement::Movement;
 
 /// A submodel which events turned or shifted.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,6 +36,8 @@ pub struct ObjectState {
     pub visible: Option<bool>,
     /// The submodels which were moved.
     pub parts: Vec<PartPose>,
+    /// Its clips and channels, for whoever has its bones.
+    pub movement: Movement,
 }
 
 /// The models which changed, and all else the events did to the scenery which lasts.
@@ -43,6 +47,8 @@ pub struct Objects {
     states: Arc<BTreeMap<InstanceId, ObjectState>>,
     /// Parts moved by the machine which leads the scenery.
     remote: bool,
+    /// The time of the simulation, s: clips started now begin with it.
+    now: f64,
 }
 
 impl Objects {
@@ -74,6 +80,32 @@ impl Objects {
             } => self.state_mut(*model).visible = Some(*visible),
             _ => {}
         }
+    }
+
+    /// What is recorded from now on happens at this time of the simulation, s.
+    pub(crate) fn at(&mut self, now: f64) {
+        self.now = now;
+    }
+
+    /// An event started or stopped clips of a model or set a channel. Only the machine which leads the scenery says when.
+    pub(crate) fn animate(&mut self, model: InstanceId, animation: &Animation) {
+        let now = self.now;
+        if matches!(animation, Animation::Clip { .. } | Animation::Channel { .. }) {
+            self.state_mut(model).movement.take(animation, now);
+        }
+    }
+
+    /// The clips and channels of the models which have any, to be saved.
+    pub(crate) fn movements(&self) -> BTreeMap<InstanceId, Movement> {
+        let moved = self.states.iter().filter(|(_, state)| !state.movement.is_empty());
+        moved
+            .map(|(model, state)| (*model, state.movement.clone()))
+            .collect()
+    }
+
+    /// The clips and channels of a model are as they were saved, or as the machine which leads the scenery has them.
+    pub(crate) fn show_movement(&mut self, model: InstanceId, movement: Movement) {
+        self.state_mut(model).movement = movement;
     }
 
     fn state_mut(&mut self, model: InstanceId) -> &mut ObjectState {
@@ -138,8 +170,14 @@ impl Objects {
     }
 
     /// As it was when a state was saved. The parts which moved come of the events.
-    pub(crate) fn restore(standing: Standing) -> Self {
-        let mut objects = Self::default();
+    pub(crate) fn restore(standing: Standing, movements: &BTreeMap<InstanceId, Movement>, now: f64) -> Self {
+        let mut objects = Self {
+            now,
+            ..Self::default()
+        };
+        for (model, movement) in movements {
+            objects.show_movement(*model, movement.clone());
+        }
         for effect in standing.effects() {
             objects.show(effect);
         }
@@ -176,7 +214,17 @@ mod tests {
         let state = objects.get(lamp).expect("it changed");
         assert_eq!(state.lights[..2], [Some(1.0), Some(2.0)]);
         assert_eq!(state.skins[1].as_deref(), Some("red"));
-        let again = Objects::restore(objects.standing().clone());
+        objects.at(12.5);
+        let clip = Animation::Clip {
+            name: "Up".into(),
+            pace: 2.0,
+        };
+        objects.animate(InstanceId(9), &clip);
+        assert_eq!(
+            objects.get(InstanceId(9)).expect("it moves").movement.clips[0].at,
+            12.5
+        );
+        let again = Objects::restore(objects.standing().clone(), &objects.movements(), 13.0);
         assert_eq!(again.states(), objects.states());
     }
 }

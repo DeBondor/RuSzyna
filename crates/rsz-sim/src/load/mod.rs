@@ -21,7 +21,7 @@ use rayon::prelude::*;
 use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
 use rsz_dynamics::bufferstop::{default_rules, match_model};
 use rsz_events::{Linker, Program};
-use rsz_model::Model;
+use rsz_model::eu07m::Rigged;
 use rsz_scenery::config::Runtime;
 use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{Camera, Entry, Header, Item, Lines, Name, Options, Sources, Triangles, Visitor};
@@ -297,9 +297,10 @@ fn submodels(files: &Vfs, places: &Places, entries: &[Entry]) -> HashMap<Arc<str
         .into_par_iter()
         .map(|path| {
             let options = rsz_model::LoadOptions::scenery();
-            let model = Model::load(files, path, &options, &Diagnostics::default());
-            let names = model.map(|model| {
-                let names = model
+            let model = Rigged::load(files, path, &options, &Diagnostics::default());
+            let names = model.map(|rigged| {
+                let names = rigged
+                    .model
                     .iter()
                     .map(|(_, submodel)| submodel.name.to_ascii_lowercase());
                 names.collect()

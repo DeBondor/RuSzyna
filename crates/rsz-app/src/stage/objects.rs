@@ -8,10 +8,12 @@ use std::sync::Arc;
 
 use rsz_core::InstanceId;
 use rsz_core::glam::{DMat4, DVec3, Mat4};
+use rsz_model::rig::{Animator, Pose};
 use rsz_model::{ClockTime, Kind, Motion, SubmodelId, Surroundings};
 use rsz_render::frame::{Instance, SubmodelState};
 use rsz_render::nature::is_tree;
 use rsz_render::{MaterialId, ModelId, Renderer, SectionId};
+use rsz_sim::movement::Movement;
 use rsz_weather::Season;
 
 use crate::content::Content;
@@ -29,6 +31,8 @@ const CLOCKS: f64 = 400.0;
 /// Grass sways in the wind within this distance, metres, by blocks of this side.
 const SWAYS: f64 = 60.0;
 const BLOCK: f64 = 50.0;
+/// What moves by a clip or a channel goes on its way as far as this many times its own size: farther off it is about a dot.
+const MOVES: f64 = 1000.0;
 /// Texts on displays are put together within this distance, metres.
 const TEXTS: f64 = 350.0;
 /// The most letters on a display.
@@ -51,6 +55,10 @@ struct Lively {
     season: Option<Season>,
     /// The change its pose was made of.
     change: Option<ModelChange>,
+    /// What its clips and channels do, and the moment its pose is of.
+    animator: Option<(Animator, f64)>,
+    /// The parts of lamps its states were made of.
+    shared_lamps: usize,
     letters: Vec<Instance>,
     text: Option<Arc<str>>,
 }
@@ -532,6 +540,8 @@ impl Lively {
             pose: None,
             season: None,
             change: None,
+            animator: None,
+            shared_lamps: 0,
             letters: Vec::new(),
             text: None,
         }
@@ -578,6 +588,7 @@ impl Lively {
         let season = view.scene.weather.season;
         let mut anew = self.season != Some(season);
         self.season = Some(season);
+        anew |= std::mem::replace(&mut self.shared_lamps, info.shared_lamps.len()) != info.shared_lamps.len();
         let states = change
             .and_then(|change| change.lights.as_deref())
             .unwrap_or(&place.lights);
@@ -615,7 +626,14 @@ impl Lively {
         if moved {
             self.change = change.cloned();
         }
-        if moved || (info.has_clock && away < CLOCKS) {
+        let by_rig = self.animate(view.scene.moment, place, info, away, moved);
+        if moved || by_rig || (info.has_clock && away < CLOCKS) {
+            // the clips first, then the channels; what an event turned or shifted goes over both
+            let mut rigged = Pose::default();
+            if let (Some((animator, at)), Some(rig)) = (&self.animator, &info.rig) {
+                rigged = Pose::new(&info.tree);
+                animator.apply(rig, *at, &mut rigged);
+            }
             let motions = change.map(|change| change.motions.as_slice()).unwrap_or_default();
             let mut by_id: HashMap<SubmodelId, Motion> = HashMap::new();
             for (name, motion) in motions {
@@ -623,10 +641,31 @@ impl Lively {
                 by_id.extend(info.tree.find(name).map(|id| (id, *motion)));
             }
             let pose = info.tree.pose(&surroundings(view.scene), |id| {
-                by_id.get(&id).copied().unwrap_or_default()
+                by_id.get(&id).copied().unwrap_or_else(|| rigged.motion(id))
             });
             self.pose = Some(pose.into());
         }
+    }
+
+    /// Follows the clips and channels of the model. Whether it has to be put into another pose.
+    fn animate(&mut self, now: f64, place: &ModelPlace, info: &ModelInfo, away: f64, changed: bool) -> bool {
+        let Some(rig) = &info.rig else { return false };
+        let is_near = away <= f64::from(place.reach.max(1.0)) * MOVES;
+        match &mut self.animator {
+            Some((animator, at)) if !changed => {
+                // back in time: another drive was loaded
+                if !is_near || *at == now || (*at < now && !animator.is_moving(rig, *at)) {
+                    return false;
+                }
+                *at = now;
+            }
+            own => {
+                let movement = self.change.as_ref().map(|change| &change.movement);
+                let animator = movement.map(|movement| movement.animator(rig));
+                *own = Some((animator.unwrap_or_else(|| Movement::default().animator(rig)), now));
+            }
+        }
+        true
     }
 }
 

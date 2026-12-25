@@ -74,6 +74,7 @@ pub fn scene(before: &Arc<Scene>, after: &Arc<Scene>, share: f64) -> Arc<Scene> 
     }
     let mut now = Scene::clone(after);
     now.time = before.time + (after.time - before.time) * share;
+    now.moment = before.moment + (after.moment - before.moment) * share;
     now.weather.seconds = {
         let step = after.weather.seconds - before.weather.seconds;
         // not over midnight

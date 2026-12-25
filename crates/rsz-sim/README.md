@@ -14,6 +14,8 @@ roads, weather, animals and people. It joins the crates which know one thing eac
 - **`Happening`** is what happened, told once: for sounds, effects, messages and the log.
 - **`WorldView`** (`Simulation::view`) is how everything stands, borrowed: places in `f64` now and a frame before, moved parts, lamps,
   lights, people, models moved by events, blades of switches, and the ground by squares.
+- **`movement::Movement`** has the clips and the channels of a model the events set: names and times of the simulation, saved and told to
+  the others by whoever leads the scenery. `Movement::animator` makes of it what moves the bones, for whoever has the model loaded.
 - **`Saved`** is the whole state, every lever, needle and timer of a desk and the chances still to be drawn among it. A simulation restored
   from it goes on to the bit as the one which was saved. Taking it changes nothing, so it can be done at any time.
 - **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.

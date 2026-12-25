@@ -160,6 +160,14 @@ impl Lights {
                 });
             }
         }
+        // those which share a mesh show one part or the other, whole, so the two switch over at half of the way
+        for (slot, lit, submodel) in &info.shared_lamps {
+            states.push(SubmodelState {
+                submodel: *submodel,
+                visible: Some((self.level(usize::from(*slot)) >= 0.5) == *lit),
+                ..SubmodelState::default()
+            });
+        }
     }
 }
 
@@ -303,6 +311,26 @@ mod tests {
             time: 0.0,
         };
         assert_eq!(after(3.0, storm, 0.1), 1.0);
+    }
+
+    #[test]
+    fn lamps_which_share_a_mesh_show_one_part_or_the_other() {
+        let info = ModelInfo {
+            light_count: 1,
+            shared_lamps: vec![(0, true, 7), (0, false, 8)],
+            ..ModelInfo::of(&Model::default())
+        };
+        for (level, lit) in [(0.0, false), (1.0, true)] {
+            let mut lights = Lights::default();
+            lights.step(&[level], 1, false, DAY, 1.0);
+            let mut states = Vec::new();
+            lights.states(&info, &[], &mut states);
+            let shown: Vec<_> = states
+                .iter()
+                .map(|state| (state.submodel, state.visible))
+                .collect();
+            assert_eq!(shown, [(7, Some(lit)), (8, Some(!lit))]);
+        }
     }
 
     #[test]

@@ -364,7 +364,12 @@ fn look_of(
 ) -> (Option<Arc<[Mat4]>>, Vec<SubmodelState>) {
     let mut motions: HashMap<SubmodelId, Motion> = HashMap::new();
     let mut states: HashMap<u32, SubmodelState> = HashMap::new();
-    for part in vehicle.parts.iter().filter(|part| part.model == which) {
+    let of_this = || vehicle.parts.iter().filter(|part| part.model == which);
+    let clips = info
+        .rig
+        .as_ref()
+        .and_then(|_| info.at_clips(of_this().filter_map(|part| Some((&*part.submodel, part.clip?)))));
+    for part in of_this().filter(|part| part.clip.is_none()) {
         for id in info.tree.find_all(&part.submodel) {
             if part.motion != Motion::None {
                 motions.insert(id, part.motion);
@@ -409,9 +414,14 @@ fn look_of(
     if which == VehicleModel::Load {
         rooms::fill(info, vehicle, &mut states);
     }
-    let pose = (!motions.is_empty()).then(|| {
+    let pose = (!motions.is_empty() || clips.is_some()).then(|| {
         let pose = info.tree.pose(&surroundings(scene), |id| {
-            motions.get(&id).copied().unwrap_or_default()
+            let by_clip = clips.as_ref().map(|clips| clips.motion(id)).unwrap_or_default();
+            if by_clip == Motion::None {
+                motions.get(&id).copied().unwrap_or_default()
+            } else {
+                by_clip
+            }
         });
         pose.into()
     });

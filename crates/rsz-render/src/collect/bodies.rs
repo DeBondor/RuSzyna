@@ -26,16 +26,19 @@ impl Collector {
             joint.map_or(Mat4::IDENTITY, |joint| joint.rest)
         };
         let place = |submodel: u32| pose_of(placed.instance, submodel, rest_of(submodel));
+        if self.turned_bones.is_empty() {
+            self.turned_bones.take(&model.bending, &placed.now, place);
+        }
+        let turned = self.turned_bones.of(number);
         if let Some((first, ..)) = self.bent[number] {
-            let (centre, radius) =
-                crate::bending::ball(bones.matrices(&placed.now, place), part.centre, part.radius)?;
+            let (centre, radius) = crate::bending::ball(turned.iter().copied(), part.centre, part.radius)?;
             return Some((first, centre, radius));
         }
         let head = self.bones.len();
         self.bones.push([0.0; 4]);
         let first = self.bones.len() as u32;
-        for matrix in bones.matrices(&placed.now, place) {
-            self.bones.extend(rows(&matrix));
+        for matrix in turned {
+            self.bones.extend(rows(matrix));
         }
         self.bones[head][0] = ((self.bones.len() - head - 1) / 3) as f32;
         match last {
@@ -57,8 +60,7 @@ impl Collector {
                 }
             }
         }
-        let (centre, radius) =
-            crate::bending::ball(bones.matrices(&placed.now, place), part.centre, part.radius)?;
+        let (centre, radius) = crate::bending::ball(turned.iter().copied(), part.centre, part.radius)?;
         self.bent[number] = Some((first, centre, radius));
         self.bent[number]
     }
