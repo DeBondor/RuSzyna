@@ -179,7 +179,10 @@ mod tests {
             whole: 0.25,
             stretch: None,
         };
-        assert_eq!(lying(whole, [100.0, 150.0]), [(0.0, 50.0, 0.3 - 0.25)]);
+        assert_eq!(
+            lying(whole, [100.0, 150.0]),
+            [(0.0, 50.0, (0.3_f64 - 0.25) as f32)]
+        );
         // a train is on its way over it
         let under_way = Cleared {
             whole: 0.1,
