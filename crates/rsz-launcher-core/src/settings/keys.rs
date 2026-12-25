@@ -156,7 +156,7 @@ pub fn keys(config: &InputConfig, place: Place, search: &str) -> Keys {
     let usual = config.layout().keys(context);
     let search = plain(search);
     let mut actions: Vec<Action> = Action::all()
-        .filter(|action| map.check(*action).is_ok())
+        .filter(|action| map.check(*action).is_ok() && !action.is_for_debugging())
         .collect();
     actions.sort_by_key(|action| action.group());
     let rows = actions.into_iter().map(|action| KeyRow {
