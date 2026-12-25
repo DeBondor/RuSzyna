@@ -1,7 +1,7 @@
 {
  "from": "2026-12-22",
- "to": "2026-12-23",
- "agents": 93,
+ "to": "2026-12-25",
+ "agents": 106,
  "prices": {
   "claude-opus-5-6": [
    4,
@@ -14,29 +14,29 @@
  "areas": [
   {
    "name": "The game: window, simulation, walking, sound, controls",
-   "calls": 854,
+   "calls": 1512,
    "tokens": [
-    1712,
-    32085649,
+    3045,
+    84977032,
     0,
-    311898152,
-    2353304
+    633521129,
+    3526342
    ],
-   "usd": 269.88,
-   "agents": 10
+   "usd": 622.13,
+   "agents": 15
   },
   {
    "name": "Launcher, add-ons, network",
-   "calls": 837,
+   "calls": 1224,
    "tokens": [
-    1678,
-    34724207,
+    2464,
+    74080643,
     0,
-    193580053,
-    2184802
+    360693978,
+    2973442
    ],
-   "usd": 256.04,
-   "agents": 10
+   "usd": 502.02,
+   "agents": 13
   },
   {
    "name": "Vehicle physics",
@@ -53,54 +53,54 @@
   },
   {
    "name": "Graphics",
-   "calls": 944,
+   "calls": 1055,
    "tokens": [
-    1900,
-    71367818,
+    2124,
+    82324372,
     0,
-    278639589,
-    2585633
+    340742777,
+    2836895
    ],
-   "usd": 464.29,
-   "agents": 21
+   "usd": 536.52,
+   "agents": 22
   },
   {
    "name": "Sceneries, tracks, events, weather",
-   "calls": 1421,
+   "calls": 1744,
    "tokens": [
-    2858,
-    65007285,
+    3503,
+    99936408,
     0,
-    391519728,
-    3898212
+    578466343,
+    4410980
    ],
-   "usd": 481.32,
-   "agents": 17
+   "usd": 703.61,
+   "agents": 19
   },
   {
    "name": "Vehicles, cab, computer driver",
-   "calls": 1429,
+   "calls": 1719,
    "tokens": [
-    2864,
-    50282081,
+    3452,
+    65466792,
     0,
-    415388667,
-    3078244
+    538355830,
+    3434081
    ],
-   "usd": 396.06,
-   "agents": 10
+   "usd": 503.7,
+   "agents": 12
   },
   {
    "name": "Planning, checking, joining",
-   "calls": 508,
+   "calls": 1033,
    "tokens": [
-    1174,
-    9227320,
+    2320,
+    19009181,
     1471272,
-    107353471,
-    737570
+    261323815,
+    1385129
    ],
-   "usd": 94.13,
+   "usd": 186.79,
    "agents": 5
   }
  ]
