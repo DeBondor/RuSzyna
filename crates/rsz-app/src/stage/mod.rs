@@ -33,9 +33,9 @@ use rsz_render::{
 };
 use rsz_scenery::Lines as SceneryLines;
 use rsz_texture::Image;
+use rsz_track::Blades;
 use rsz_track::catenary::Detail;
 use rsz_track::look::{ChunkId, Level, Look};
-use rsz_track::Blades;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 

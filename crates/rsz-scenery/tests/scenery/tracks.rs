@@ -203,7 +203,10 @@ fn the_simple_options() {
         (track.rail_profile.as_deref(), track.friction_cell.as_deref()),
         (Some("s49"), Some("cell"))
     );
-    assert_eq!(track.buffer_stops, [Some("friction;5;20".into()), Some("none".into())]);
+    assert_eq!(
+        track.buffer_stops,
+        [Some("friction;5;20".into()), Some("none".into())]
+    );
     assert_eq!(track.blend_rails, [Some(5.0), Some(6.0), None]);
     assert_eq!(track.blend_trackbed, [Some(5.0), None, Some(0.0)]);
     assert_eq!(track.timbers, Some(("Dir/Timber".into(), None)));
