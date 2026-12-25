@@ -473,6 +473,7 @@ impl Effect for SkyVolume {
                 task,
                 data: work.scene.data,
                 lamps: work.scene.lamps(),
+                beams: look.settings.beams,
                 number: look.number,
                 cut,
                 pyramid,

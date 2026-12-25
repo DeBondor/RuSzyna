@@ -50,17 +50,18 @@ fn halton(mut index: u32, base: u32) -> f32 {
     value
 }
 
-/// Marks the lamps which shine in one of the boxes the rain does not get into: the air in a cab is clear.
-pub(super) fn indoors(data: &FrameData, lamps: &[LampData]) -> [UVec4; 32] {
+/// Marks the lamps whose light isn't seen in the air: those which shine in one of the boxes the rain does not get into, for the air in a cab
+/// is clear, and the headlights when the player wants no beams.
+pub(super) fn indoors(data: &FrameData, lamps: &[LampData], beams: bool) -> [UVec4; 32] {
     let boxes = &data.shelters[..(data.flags[2] as usize).min(data.shelters.len())];
     let mut bits = [UVec4::ZERO; 32];
-    if boxes.is_empty() {
+    if boxes.is_empty() && beams {
         return bits;
     }
     for (index, lamp) in lamps.iter().enumerate().take(32 * 128) {
         let place = lamp.place();
         let inside = |to_box: &Mat4| to_box.transform_point3(place).abs().max_element() < 1.0;
-        if boxes.iter().any(inside) {
+        if !beams && lamp.has_beam() || boxes.iter().any(inside) {
             bits[index / 128][index / 32 % 4] |= 1 << (index % 32);
         }
     }
@@ -72,6 +73,8 @@ pub(super) struct Now<'n> {
     pub task: Task,
     pub data: &'n FrameData,
     pub lamps: &'n [LampData],
+    /// The beams of headlights are seen.
+    pub beams: bool,
     pub number: u64,
     /// The last frame can't be blended in.
     pub cut: bool,
@@ -168,7 +171,7 @@ impl Fog {
         } else {
             Vec4::ONE
         };
-        task.indoors = indoors(now.data, now.lamps);
+        task.indoors = indoors(now.data, now.lamps, now.beams);
         // the squares of the pyramid reach as far as the cells a pixel takes its fog from
         let reach = 3.5 * now.width as f32 / x as f32;
         let level = (reach.max(2.0).log2().ceil() as u32).saturating_sub(1);
@@ -231,7 +234,7 @@ mod tests {
             half: Vec3::splat(1.5),
         }];
         let mut data = FrameData::zeroed();
-        assert_eq!(indoors(&data, &lamps), [UVec4::ZERO; 32]);
+        assert_eq!(indoors(&data, &lamps, true), [UVec4::ZERO; 32]);
         let frame = Frame {
             weather: Weather {
                 dry: &dry,
@@ -240,9 +243,24 @@ mod tests {
             ..Frame::default()
         };
         data.weather(&frame, camera.position, DVec3::ZERO, 10.0);
-        let marked = indoors(&data, &lamps);
+        let marked = indoors(&data, &lamps, true);
         let is = |index: usize| marked[index / 128][index / 32 % 4] >> (index % 32) & 1 == 1;
         let found: Vec<usize> = (0..140).filter(|&index| is(index)).collect();
         assert_eq!(found, [129, 130, 131]);
+    }
+
+    #[test]
+    fn headlights_are_marked_without_beams() {
+        let lamp = |beam: bool| {
+            let lamp = Lamp {
+                beam,
+                ..Lamp::default()
+            };
+            LampData::of(&lamp, &Camera::default()).expect("a sound lamp")
+        };
+        let lamps = [lamp(true), lamp(false)];
+        let data = FrameData::zeroed();
+        assert_eq!(indoors(&data, &lamps, true)[0].x, 0);
+        assert_eq!(indoors(&data, &lamps, false)[0].x, 1);
     }
 }
