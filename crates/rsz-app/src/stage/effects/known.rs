@@ -242,7 +242,7 @@ pub fn mark_whole(mut loaded: LoadedModel, materials: &Materials) -> LoadedModel
     if whole.is_empty() {
         return loaded;
     }
-    let model = Arc::make_mut(&mut loaded.model);
+    let model = loaded.model.to_change();
     for (id, name, spec) in whole {
         let name = format!("{name}{WHOLE}");
         model[id].surface = Surface::Material(name.clone());

@@ -122,24 +122,27 @@ pub fn track(network: &Network, id: TrackId) -> Option<(Message, Vec<Message>)> 
     Some((name, facts))
 }
 
-/// The name of a model of the scenery and how many of its lamps are lit. `lights` are its lamps now, if they differ from the scenery.
+/// The name of a model of the scenery with lamps, as a signal, and how many of them are lit. `lights` are its lamps now, if they differ from
+/// the scenery. Nothing of the others: their names are those the author gave them for himself.
 pub fn model(content: &Content, id: InstanceId, lights: Option<&[f32]>) -> Option<(Message, Vec<Message>)> {
     let place = content.places.models.get(id.index())?;
+    let lights = lights
+        .unwrap_or(&place.lights)
+        .iter()
+        .map(|state| state.abs() >= 1.0);
+    let (all, lit) = (lights.len(), lights.filter(|is_lit| *is_lit).count());
+    if all == 0 {
+        return None;
+    }
     let name = match &place.name {
         Some(name) => plain(&**name),
         None => plain(place.path.as_deref()?.rsplit('/').next().unwrap_or_default()),
     };
-    let lights = lights.unwrap_or(&place.lights);
-    let facts = if lights.is_empty() {
-        Vec::new()
-    } else {
-        let lit = lights.iter().filter(|state| state.abs() >= 1.0).count();
-        vec![say_with(
-            "look.lamps",
-            &[("lit", &lit.to_string()), ("all", &lights.len().to_string())],
-        )]
-    };
-    Some((name, facts))
+    let facts = say_with(
+        "look.lamps",
+        &[("lit", &lit.to_string()), ("all", &all.to_string())],
+    );
+    Some((name, vec![facts]))
 }
 
 /// What a control does, by the command a click on it gives. A needle has none, and only a cab in use can tell of it.
