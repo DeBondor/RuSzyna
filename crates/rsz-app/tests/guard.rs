@@ -190,7 +190,9 @@ fn stand_in_guard_dies_in_one_effect_and_next_start_runs_without_it() {
     assert!(
         image
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|px| px[0] > 0 || px[1] > 0 || px[2] > 0),
         "frame should not be completely black"
     );
