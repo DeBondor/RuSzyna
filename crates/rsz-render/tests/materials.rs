@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use glam::{DVec3, Vec2, Vec4};
+use glam::{DVec3, Vec2, Vec3, Vec4};
 use rsz_model::{Material, Slot, TextureBinding};
 use rsz_render::frame::{Instance, SubmodelState};
 use rsz_render::material::{Features, MaterialDesc, Role};
@@ -363,4 +363,57 @@ fn a_picture_off_its_middle_is_a_part_of_a_wider_one() {
         }
     }
     assert!(off < 200, "{off} pixels differ");
+}
+
+/// Trees and fences of old sceneries are pieces of the ground, many in one, so the middle of a piece says nothing of what is before what.
+#[test]
+fn nothing_behind_a_thing_cut_out_of_its_texture_comes_over_it() {
+    let Some(mut stage) = Stage::new((64, 64), plain_settings()) else {
+        return;
+    };
+    let mut picture = |features: Features| {
+        // one can see through the left half of the texture
+        let mut cut = |name: &str, [r, g, b]: [u8; 3]| {
+            let resources = &mut stage.renderer.resources;
+            let texture = resources.texture(name, Role::Diffuse);
+            let texels = (0..16 * 16).map(|texel| [r, g, b, if texel % 16 < 8 { 0 } else { 255 }]);
+            let texels: Vec<u8> = texels.flatten().collect();
+            resources.supply_texture(
+                texture,
+                PreparedTexture::of_rgba(16, 16, texels).expect("it fits"),
+            );
+            resources.material(MaterialDesc {
+                features,
+                ..MaterialDesc::of_texture(texture)
+            })
+        };
+        let (red, blue) = (cut("red", [230, 20, 20]), cut("blue", [20, 20, 230]));
+        // a tree 3 m away and another of the same piece 40 m away, high over the picture; the fence is 6 m away
+        let mut trees = (Vec::new(), Vec::new());
+        for (up, away) in [(0.0, 3.0), (60.0, 40.0)] {
+            let (mut corners, indices) = plate(Vec2::splat(1.5));
+            let moved = Vec3::new(0.0, up, away);
+            corners.iter_mut().for_each(|corner| corner.position += moved);
+            let first = trees.0.len() as u32;
+            trees.0.extend(corners);
+            trees.1.extend(indices.iter().map(|corner| first + corner));
+        }
+        let trees = stage.model(&format!("trees {features:?}"), trees, red);
+        let fence = stage.model(&format!("fence {features:?}"), plate(Vec2::splat(4.0)), blue);
+        let instances = [
+            thing(1, trees, at(0.0, 0.0, 0.0)),
+            thing(2, fence, at(0.0, 0.0, 6.0)),
+        ];
+        let shot = stage.shoot(&Frame {
+            camera: north(),
+            sky: noon(),
+            instances: &instances,
+            ..Frame::default()
+        });
+        shot.pixel(44, 32)
+    };
+    let blended = picture(Features::default());
+    assert!(is_blue(blended), "else this proves nothing: {blended:?}");
+    let cut_out = picture(Features::CUT_OUT);
+    assert!(is_red(cut_out), "{cut_out:?}");
 }
