@@ -38,7 +38,13 @@ fn bend(part: &mut PartState) {
         degrees: 40.0,
     };
     match (&mut part.motion, &mut part.below) {
-        (_, Below::Wiper(turns)) => *turns += 0.1,
+        // it turns itself, and the arm and the blade below it, where there are some
+        (motion, Below::Wiper(turns)) => {
+            *turns += 0.1;
+            if let Motion::Rotate { degrees, .. } = motion {
+                *degrees += 36.0;
+            }
+        }
         (_, Below::Drums(turns)) => turns.iter_mut().for_each(|turns| *turns += 0.35),
         (Motion::Rotate { degrees, .. }, _) => *degrees += 40.0,
         (Motion::Translate(way), _) => *way += Vec3::new(0.0, 0.01, 0.04),
