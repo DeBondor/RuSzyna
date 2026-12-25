@@ -293,6 +293,32 @@ fn snow_leaves_the_rails_and_stays_off_the_floor_under_a_roof() {
     let bright = row.iter().copied().fold(0.0, f32::max);
     let dark = row.iter().filter(|value| **value < bright * 0.92).count();
     assert!((2..16).contains(&dark), "two dark rails in the white: {row:.0?}");
+
+    // the shelter on the platform: bare slabs under its roof, snow before it
+    let content = Arc::clone(fixture.play().stage.content());
+    let shelter = content
+        .places
+        .models
+        .iter()
+        .find(|model| model.path.as_deref().is_some_and(|path| path.ends_with("/wiata")));
+    let shelter = shelter.expect("a shelter").transform;
+    // its back wall is at +y of its file, which is where nobody comes in
+    let floor = shelter.transform_point3(DVec3::ZERO);
+    let feet = |x: f64, z: f64| shelter.transform_point3(DVec3::new(x, 0.0, z));
+    let mut seen = Vec::new();
+    for (at, name) in [
+        (feet(0.9, 0.2), "floor under a roof"),
+        (feet(0.9, 6.0), "floor in the open"),
+    ] {
+        fixture.look(at + DVec3::new(0.0, 1.9, -0.6), at);
+        let picture = fixture.picture(name);
+        seen.push(brightness(mean(&picture, 0.4..0.6, 0.4..0.6)));
+    }
+    println!("the floor at {floor:.1}: {seen:.0?}");
+    assert!(
+        seen[0] < seen[1] * 0.93,
+        "the floor under the roof and the one beside it: {seen:.0?}"
+    );
 }
 
 #[test]

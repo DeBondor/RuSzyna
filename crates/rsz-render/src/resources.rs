@@ -751,7 +751,9 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
         // before its texture is there a thing isn't drawn at all: a grey one would be worse than none
         ready: texture.is_none_or(|texture| texture.view().is_some() || texture.failed()),
         translucent: opacity == 0.0 || wiped || water,
-        holes: desc.opacity.is_none_or(|given| given > 0.0) && texture.is_none_or(|texture| texture.holes),
+        holes: desc.opacity.is_none_or(|given| given > 0.0)
+            && !desc.features.has(Features::WHOLE)
+            && texture.is_none_or(|texture| texture.holes),
         two_sided,
         moves,
     }
@@ -775,6 +777,14 @@ mod tests {
         assert!(look_of(&glass, &textures).translucent);
         let look = look_of(&fence, &textures);
         assert!(!look.translucent && look.holes && look.ready, "{look:?}");
+        let roof = MaterialDesc {
+            features: Features::WHOLE,
+            ..fence.clone()
+        };
+        assert!(
+            !look_of(&roof, &textures).holes,
+            "the holes are elsewhere in the texture"
+        );
         assert_eq!(thresholds(&fence), (0.4, 0.4));
         assert_eq!(thresholds(&glass), (0.0, 2.0));
         assert_eq!(thresholds(&MaterialDesc::default()), (0.5, 2.0));

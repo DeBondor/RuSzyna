@@ -234,7 +234,8 @@ rest from the `Scene`; `Effects::put_into` lends all of it to the frame.
 
 `Scene::vehicles[].works` ([`world::works`](src/world/works.rs)) and `Scene::weather.air` are what the world says for it. `stage::rooms` lights the
 compartments and seats the passengers. Everything seen from above, by the snow and by the dark places, has to cast shadows and stand in the
-`Scenery` of the renderer, the ground too.
+`Scenery` of the renderer, the ground too. Materials with holes are left out there, for snow falls through trees: `known::mark_whole` finds the parts of
+models whose own piece of such a texture has none, or a roof with a window in another corner of its texture would keep nothing off.
 
 Settings: the levels of `graphics.*` go to the parts of the renderer in `settings.rs`. The upscaler, the frame rate to hold, the marks of a lens and
 single effects are `settings::wishes::Wishes`, kept in `picture.json` beside the settings; `Wishes::section` gives them in the types of the

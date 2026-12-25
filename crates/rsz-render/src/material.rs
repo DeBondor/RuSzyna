@@ -91,6 +91,9 @@ impl Features {
     pub const PASSES: Self = Self(1 << 16);
     /// Its colours are at the corners: [`PreparedModel::add_coloured`](crate::PreparedModel::add_coloured).
     pub const CORNER_COLOURS: Self = Self(1 << 17);
+    /// The part of the texture which is seen has no holes, though there are some elsewhere in it: a roof whose texture has a window in
+    /// another corner. So it is drawn as something solid, and keeps snow, rain and the light of the sky off what is below it.
+    pub const WHOLE: Self = Self(1 << 18);
 
     /// Whether all of `other` are here.
     pub fn has(self, other: Self) -> bool {

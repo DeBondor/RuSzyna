@@ -19,6 +19,8 @@ let ground = GroundInput {
 renderer.render(&Frame { camera, ground, ..Frame::default() }, &target);
 ```
 
+- **Materials with holes keep nothing off**, for snow falls through trees and fences. A part whose own piece of such a texture has no holes
+  needs `Features::WHOLE`; the renderer knows only the texture as a whole.
 - **What stands still has to be in the `Scenery`.** Only that is seen from above. Vehicles and people have snow on their tops, but it
   lies under them as if they were not there.
 - `Way` is a straight piece of a track or a road. A track keeps the snow 3 cm under the heads of the rails, which stay clean; with

@@ -12,13 +12,15 @@ use rsz_render::{MaterialId, Resources, TextureId};
 use crate::content::ground::GroundSurface;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::LoadedModel;
-use crate::stage::effects::known::is_wet;
+use crate::stage::effects::known::{is_wet, is_whole};
 
 /// What a material is made for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Use {
     /// As its file says.
     Plain,
+    /// A part without the holes its texture has elsewhere.
+    Whole,
     /// The glass of a cab, on which rain, snow and dirt lie.
     Glass,
     /// Among the opaque things whatever its textures say, as the original draws tracks and roads.
@@ -122,6 +124,7 @@ impl Book {
         });
         match needed {
             Use::Plain => {}
+            Use::Whole => desc.features = desc.features | Features::WHOLE,
             Use::Glass => desc = desc.with_weather(),
             Use::Tree { leaves } => {
                 // the same height for all, so that a skin fits to any tree
@@ -179,6 +182,7 @@ impl Book {
                         leaves: leaves.contains(name),
                     },
                     None if is_wet(name) => Use::Glass,
+                    None if is_whole(name) => Use::Whole,
                     None => Use::Plain,
                 };
                 named.insert(name.clone(), self.make(resources, spec, needed));
