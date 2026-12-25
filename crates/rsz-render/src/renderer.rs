@@ -49,6 +49,9 @@ use range::{Range, Took};
 pub use views::{ExtraView, ViewTarget};
 use views::{KEPT, SharedMaps, ViewState};
 
+/// The frames given to the card before it is waited for: a window has two on their way.
+const MOST_AHEAD: usize = 3;
+
 /// Where a frame is drawn to.
 #[derive(Clone, Copy, Debug)]
 pub struct Target<'a> {
@@ -143,6 +146,8 @@ pub struct Renderer {
     clusters: Clusters,
     buffers: Buffers,
     body: [wgpu::Buffer; 2],
+    /// The frames the card may still have to draw, the oldest first.
+    given: std::collections::VecDeque<wgpu::SubmissionIndex>,
     past: Option<Past>,
     cloud_drift: DVec3,
     number: u64,
@@ -233,6 +238,7 @@ impl Renderer {
                 of_body(bytemuck::cast_slice(&body.vertices), wgpu::BufferUsages::VERTEX),
                 of_body(bytemuck::cast_slice(&body.indices), wgpu::BufferUsages::INDEX),
             ],
+            given: Default::default(),
             past: None,
             cloud_drift: DVec3::ZERO,
             number: 0,
@@ -372,6 +378,7 @@ impl Renderer {
         target: &Target<'_>,
         others: &[ExtraView<'_>],
     ) -> Stats {
+        self.wait_for_card();
         let begun = std::time::Instant::now();
         self.number += 1;
         self.timers.begin(self.number);
@@ -514,6 +521,21 @@ impl Renderer {
         state.swap(&mut self.effects);
         if let Some(sight) = state.sight.as_mut().filter(|_| exposure) {
             self.post.swap(sight);
+        }
+    }
+
+    /// Waits until the card has done all frames but the last few. A window does so by itself; pictures without one would be given to the
+    /// card faster than it draws them, and what each brings to it stays in memory until then.
+    fn wait_for_card(&mut self) {
+        while self.given.len() >= MOST_AHEAD {
+            let wait = wgpu::PollType::Wait {
+                submission_index: self.given.pop_front(),
+                timeout: Some(std::time::Duration::from_secs(2)),
+            };
+            if let Err(error) = self.gpu.device.poll(wait) {
+                // a lost card is found by who owns it
+                tracing::debug!(%error, "the card doesn't get done");
+            }
         }
     }
 
@@ -739,7 +761,10 @@ impl Renderer {
         if let (true, Some(mark)) = (turn.last, time.take()) {
             self.timers.stop(&mut encoder, mark);
         }
-        gpu.queue.submit([encoder.finish()]);
+        let given = gpu.queue.submit([encoder.finish()]);
+        if turn.last {
+            self.given.extend(given);
+        }
         let mut counts = self.collector.counts;
         counts.lamps = self.collector.lamps.len() as u32;
         Stats {
