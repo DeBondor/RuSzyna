@@ -108,8 +108,8 @@ pub(super) const TEXTS: super::Table = &[
     ),
     (
         "setting.general.scripts.help",
-        "Add-ons draw the screens in cabs with programs of their own. Without them the screens stay dark.",
-        "Dodatki rysują ekrany w kabinach własnymi programami. Bez nich ekrany pozostaną ciemne.",
+        "Add-ons draw the screens in cabs with programs of their own. Without them the screens stay dark. Holds from the next drive on.",
+        "Dodatki rysują ekrany w kabinach własnymi programami. Bez nich ekrany pozostaną ciemne. Działa od następnej jazdy.",
     ),
     (
         "setting.general.live_weather",

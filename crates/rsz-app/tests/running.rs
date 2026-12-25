@@ -427,3 +427,36 @@ fn real_vehicles_are_driven_off_with_what_the_panel_says() {
     });
     assert!(done.iter().all(|(moved, _)| *moved), "{done:#?}");
 }
+
+#[test]
+fn the_key_for_the_radio_stop_stops_the_trains_of_others() {
+    let (_, mut runner) = runner("testowo_jazda.scn", None);
+    // 2 km is as far as it is heard
+    let near = |runner: &Runner| {
+        let scene = runner.scene();
+        let feet = scene.player.expect("the player").feet;
+        let goes = scene.vehicles.iter().filter(|vehicle| {
+            vehicle.motion.velocity.length() > 4.0 && vehicle.motion.pose.position.distance(feet) < 1200.0
+        });
+        goes.map(|vehicle| vehicle.id).collect::<Vec<_>>()
+    };
+    let mut waited = 0;
+    while near(&runner).is_empty() {
+        go(&mut runner, 2.0);
+        waited += 2;
+        assert!(waited < 900, "no train comes by");
+    }
+    let trains = near(&runner);
+    key(&mut runner, Command::GlobalRadioStop, Phase::Press);
+    key(&mut runner, Command::GlobalRadioStop, Phase::Release);
+    // the driver goes on a while after the train stood
+    let mut slowest = vec![f64::INFINITY; trains.len()];
+    for _ in 0..60 {
+        go(&mut runner, 1.0);
+        for (id, slowest) in trains.iter().zip(&mut slowest) {
+            let vehicle = runner.scene().vehicle(*id).expect("it is there");
+            *slowest = slowest.min(vehicle.motion.velocity.length());
+        }
+    }
+    assert!(slowest.iter().all(|speed| *speed < 0.1), "{slowest:?} m/s");
+}

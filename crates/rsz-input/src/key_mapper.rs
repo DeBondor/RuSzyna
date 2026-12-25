@@ -107,7 +107,7 @@ impl KeyMapper {
         let usual = self.config.layout().keys(context);
         let conflicts = map.conflicts();
         let mut rows: Vec<(Group, KeyRow)> = Action::all()
-            .filter(|action| map.check(*action).is_ok())
+            .filter(|action| map.check(*action).is_ok() && !action.is_for_debugging())
             .map(|action| {
                 let text = action.text(language);
                 let mut clashes = Vec::new();
@@ -358,7 +358,8 @@ mod tests {
     fn the_list_has_every_action_once_in_groups() {
         for context in Context::ALL {
             let rows = mapper().rows(context, Language::Polish);
-            let expected = Action::all().filter(|a| a.takes_keys() && a.works_in(context));
+            let offered = |a: &Action| a.takes_keys() && a.works_in(context) && !a.is_for_debugging();
+            let expected = Action::all().filter(offered);
             assert_eq!(rows.len(), expected.count());
             let mut groups: Vec<_> = rows.iter().map(|row| row.group).collect();
             groups.dedup();

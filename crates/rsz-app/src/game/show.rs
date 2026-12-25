@@ -209,13 +209,16 @@ impl Game {
                 keys::show(&mut self.ui, state)
             }
             Menu::Credits => credits::show(&mut self.ui),
-            Menu::Weather => weather::show(
-                &mut self.ui,
-                &mut self.weather_state,
-                &scene.weather,
-                self.speed,
-                self.live.status(),
-            ),
+            Menu::Weather => {
+                self.weather_state.agreed = self.settings.general.live_weather;
+                weather::show(
+                    &mut self.ui,
+                    &mut self.weather_state,
+                    &scene.weather,
+                    self.speed,
+                    self.live.status(),
+                )
+            }
             Menu::Devices => screen::show(&mut self.ui, &mut self.devices_state, self.input.config()),
             Menu::Layout => screen::layout(&mut self.ui),
             Menu::Quit | Menu::Drive => {
@@ -406,7 +409,11 @@ fn hints(view: View, drives: bool, key: &dyn Fn(Action) -> Option<String>) -> Ve
     add(Some("F6".into()), "hint.free");
     match view {
         View::Eyes | View::Behind => add(key(Command::FlashlightToggle.into()), "hint.torch"),
-        View::Free => add(key(PlayerAction::Run.into()), "hint.fast"),
+        // at the controls the camera is quicker with Shift, whatever makes one run on foot
+        View::Free => add(
+            key(PlayerAction::Run.into()).or(drives.then(|| "Shift".into())),
+            "hint.fast",
+        ),
         View::Front | View::Rear | View::Bogie => {}
         _ => add(Some("[ ]".into()), "hint.vehicle"),
     }

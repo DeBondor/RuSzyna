@@ -252,6 +252,23 @@ impl Action {
         !matches!(self.response(), Response::Value | Response::Order)
     }
 
+    /// Whether the action belongs to the debug mode of the original, and does nothing without it. RuSzyna has no such mode, so these aren't
+    /// offered to the player; the clock is moved in the window of the weather.
+    pub fn is_for_debugging(self) -> bool {
+        use Command as C;
+        matches!(
+            self,
+            Action::Command(
+                C::TimeJumpLarge
+                    | C::TimeJumpSmall
+                    | C::DebugToggle
+                    | C::VehicleMoveForwards
+                    | C::VehicleMoveBackwards
+                    | C::VehicleBoost
+            )
+        )
+    }
+
     /// Whether an axis can give the action its position.
     pub fn takes_axes(self) -> bool {
         self.response() == Response::Value

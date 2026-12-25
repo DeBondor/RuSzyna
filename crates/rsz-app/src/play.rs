@@ -12,6 +12,7 @@ use rsz_render::frame::{Frame as Picture, Lamp, Shade};
 use rsz_render::{Camera, Overlay, Renderer, Stats, Target};
 use rsz_vfs::UserDir;
 
+use crate::camera::lean::{Leaning, Steering};
 use crate::camera::{Bookmark, CameraMan, Moves, Shot, View};
 use crate::content::footing::Floor;
 use crate::content::places::camera_view;
@@ -81,6 +82,9 @@ pub struct Play {
     /// The keys for the cameras, and those of the views which don't walk.
     walk: [f64; 2],
     turn: DVec2,
+    /// The keys which move the camera at the controls, and the head they moved.
+    steering: Steering,
+    leaning: Leaning,
     zoomed: bool,
     head: HeadPose,
     pointer: Option<Vec2>,
@@ -152,6 +156,8 @@ impl Play {
             controls: Controls::default(),
             walk: [0.0; 2],
             turn: DVec2::ZERO,
+            steering: Steering::default(),
+            leaning: Leaning::default(),
             zoomed: false,
             head: HeadPose::default(),
             pointer: None,
@@ -182,10 +188,11 @@ impl Play {
         }
     }
 
-    /// Where the scripts of the screens keep what they write. To be told before the first picture.
-    pub fn keep_in(&mut self, kept: Option<&UserDir>) {
+    /// Where the scripts of the screens keep what they write, and whether they may run at all. To be told before the first picture.
+    pub fn keep_in(&mut self, kept: Option<&UserDir>, may_run: bool) {
         let content = Arc::clone(self.stage.content());
         self.displays = Displays::new(content, self.cache.as_ref(), kept.cloned());
+        self.displays.let_scripts(may_run);
     }
 
     /// The screens and signs.
@@ -392,6 +399,7 @@ impl Play {
             ..Controls::default()
         };
         self.walk = [0.0; 2];
+        self.steering = Steering::default();
         self.zoomed = false;
         self.order(Order::Controls(self.controls));
     }
@@ -417,6 +425,8 @@ impl Play {
                     self.camera.next_view(&Arc::clone(&self.scene));
                     self.changed_view();
                 }
+                PlayerAction::ZoomIn if on => self.camera.zoom_by(1),
+                PlayerAction::ZoomOut if on => self.camera.zoom_by(-1),
                 _ => match action.scenery_event() {
                     Some(number) if pressed => self.act(Act::SceneryEvent(number)),
                     _ => return false,
@@ -429,11 +439,7 @@ impl Play {
             Action::Command(Command::ViewTurn) => {
                 self.turn -= DVec2::from(event.value) * TURN / f64::from(self.camera.zoom());
             }
-            Action::Command(Command::MoveHorizontal | Command::MoveHorizontalFast)
-                if !self.camera.view().walks() =>
-            {
-                self.walk = event.value;
-            }
+            Action::Command(_) if self.steering.take(event) => {}
             Action::Command(_) => self.act(Act::Input(*event)),
         }
         true
@@ -589,13 +595,14 @@ impl Play {
         self.controls.forward = if free { 0.0 } else { self.walk[1] as f32 };
         self.controls.right = if free { 0.0 } else { self.walk[0] as f32 };
         let held = |held: bool| if held { 1.0 } else { 0.0 };
+        let steered = self.steering.keys();
         let moves = Moves {
             keys: DVec3::new(
-                self.walk[0],
-                held(self.controls.jump) - held(self.controls.crouch),
-                -self.walk[1],
+                self.walk[0] + steered.x,
+                held(self.controls.jump) - held(self.controls.crouch) + steered.y,
+                -self.walk[1] - steered.z,
             ),
-            fast: self.controls.run,
+            fast: self.controls.run || self.steering.is_fast(),
             turn: self.turn,
         };
         let mut controls = self.controls;
@@ -628,6 +635,7 @@ impl Play {
         self.shot = self
             .camera
             .shoot(&scene, &moves, rest, self.zoomed, seconds, &clear);
+        self.leaning.lean(&scene, &mut self.shot, &self.steering, seconds);
         self.shot.position += self.shot.rotation * self.head.offset;
         self.shot.rotation *= DQuat::from_mat3(&self.head.rotation());
         let start = Instant::now();

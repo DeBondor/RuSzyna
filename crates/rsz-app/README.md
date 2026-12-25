@@ -47,7 +47,9 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | F9 | the head is in the middle now (head tracking); it can be changed as any other key |
 | F11 | full screen |
 | F12 | a picture; with Shift without the interface |
-| [ ] | the vehicle the cameras look at |
+| [ ] | the vehicle the cameras look at; in the laptop layout they move the camera down and up at the controls instead |
+| arrows, Page Up, Page Down | at the controls: the head about the cab, or the camera of the view from outside; quicker with Shift |
+| Ctrl + wheel | the picture is magnified, and stays so; the middle button does it while held |
 | Ctrl + digit | to a kept place of the free camera, or keeps this one |
 
 ## Windows of a drive
@@ -69,7 +71,7 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 | the drive | `screens/drive.rs` | mark, points lost, numbers, stops, events. On leaving it goes into `profile::Drives`. The report is a page in the folder `reports`, written by the world for `Act::Report`, from here or from the pause |
 
 The map, the trains, the panel of a vehicle and the list at one are windows (`Menu::is_window`): the world goes on, and the keys of the vehicle work beside them.
-The panels are kept in `panels.json` beside the settings. **A page of the settings for another part of the game**: implement
+A key the player or the layout has given to something else isn't taken by the game (`game::hands::is_given`). The panels are kept in `panels.json` beside the settings. **A page of the settings for another part of the game**: implement
 `screens::pages::Page` (a `Section` of `rsz-launcher-core`: ids, names, kinds, values) and give it to `Game::add_page`; nothing else is needed.
 Pages whose entries `rsz-launcher-core` has already are there by themselves. The interface is laid out for 960x540 pixels at a scale of 1: on a
 smaller picture the scale stops growing there, at 1280x720 with 1.33.
@@ -93,6 +95,10 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 in four vehicles of an installation. `tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),
 `tests/installation.rs` reads sceneries of an installation (`-- --ignored`; `RSZ_SCENERY` names others, `RSZ_SCRATCH` a folder for the
 temporary files).
+
+What a setting, a key, a sound or an event ends in is checked to the end by `tests/taken.rs` (nobody forgot an action or a sound), `tests/unread.rs`
+(keys, in the picture), `settings::tests` (each setting changes something), `tests/made_sounds.rs` (how loud our own sounds are; `--ignored` beside
+recordings) and `tests/scenery_events.rs` (what events do to models; `--ignored` goes through all sceneries of an installation in three minutes).
 
 ## The simulation behind the line
 

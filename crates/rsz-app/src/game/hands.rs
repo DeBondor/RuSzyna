@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The keys: those of the menus, those of the game itself, and the rest, which `rsz-input` knows.
 
-use rsz_input::{DeskState, InputConfig, Key, KeyLayout, PadState, Phase};
+use rsz_input::{DeskState, InputConfig, Key, KeyLayout, KeyMap, Modifiers, PadState, Phase};
 use rsz_launcher_core::text::Language;
 
 use super::{Game, State};
@@ -225,6 +225,12 @@ impl Game {
 
     /// The keys which are the game's own wherever one is. True when it was one.
     fn own_key(&mut self, key: Key) -> bool {
+        // what the player or the layout gave to something else isn't taken from it: the laptop layout moves the camera with the
+        // brackets, and has the switches of a cab on Ctrl, Shift and a digit
+        let keys = self.input.config().keys(self.input.context());
+        if self.menus.is_empty() && is_given(keys, key, self.modifiers) {
+            return false;
+        }
         match key {
             Key::F11 => self.wants.toggle_full_screen = true,
             Key::F12 => self.picture = Some(!self.modifiers.shift),
@@ -269,6 +275,11 @@ impl Game {
     }
 }
 
+/// Whether the player or the layout has given a key something to do.
+fn is_given(keys: &KeyMap, key: Key, modifiers: Modifiers) -> bool {
+    keys.resolve(key, modifiers).is_some()
+}
+
 const DIGITS: [Key; 10] = [
     Key::Digit0,
     Key::Digit1,
@@ -300,4 +311,42 @@ fn nav_key(key: Key, shift: bool) -> Option<NavKey> {
         Key::Delete => NavKey::Delete,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rsz_input::Context;
+
+    #[test]
+    fn the_keys_of_the_game_leave_those_of_the_layouts_alone() {
+        for layout in KeyLayout::ALL {
+            for context in Context::ALL {
+                let keys = layout.keys(context);
+                for chord in keys.iter().flat_map(|(_, chords)| chords) {
+                    assert!(is_given(&keys, chord.key, chord.modifiers), "{chord}");
+                }
+                // the usual ones of the game are free in both
+                for key in [Key::F6, Key::F7, Key::F8, Key::F11, Key::F12] {
+                    assert!(!is_given(&keys, key, Modifiers::NONE), "{key:?} of {layout:?}");
+                }
+            }
+        }
+        let laptop = KeyLayout::Laptop.keys(Context::Driving);
+        let both = Modifiers {
+            shift: true,
+            ctrl: true,
+            alt: false,
+        };
+        assert!(
+            is_given(&laptop, Key::BracketLeft, Modifiers::NONE),
+            "it moves the camera there"
+        );
+        assert!(is_given(&laptop, Key::Digit3, both), "it is a switch there");
+        let ctrl = Modifiers { shift: false, ..both };
+        assert!(
+            !is_given(&laptop, Key::Digit3, ctrl),
+            "it is a kept place of the camera"
+        );
+    }
 }

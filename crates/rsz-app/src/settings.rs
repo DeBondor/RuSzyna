@@ -4,10 +4,19 @@
 pub mod wishes;
 
 use rsz_launcher_core::run::SafeMode;
-use rsz_launcher_core::settings::{AntiAliasing, Graphics, Quality, Settings};
+use rsz_launcher_core::settings::{AntiAliasing, Graphics, Quality, Settings, Upscaling};
+use rsz_render::upscaling::Method;
 
 use crate::sound::Volumes;
 use crate::stage::Reach;
+
+/// The share of the time of a frame the card may work, so that some is left for the rest.
+const SHARE: f64 = 0.9;
+
+/// The milliseconds the card may take for so many frames a second.
+pub(crate) fn frame_time(frames: f64) -> f32 {
+    (1000.0 / frames * SHARE) as f32
+}
 
 /// The level of quality of the renderer.
 pub fn quality(settings: &Settings) -> rsz_render::Quality {
@@ -88,6 +97,23 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
             AntiAliasing::Samples8 => rsz_render::AntiAliasing::Samples(8),
             AntiAliasing::Temporal => rsz_render::AntiAliasing::Temporal,
         };
+    }
+    if let Some(upscaling) = own.upscaling {
+        made.upscaling.method = match upscaling {
+            Upscaling::Blend => Method::Blend,
+            Upscaling::Fsr => Method::Fsr,
+            Upscaling::Dlss => Method::Dlss,
+        };
+        // it needs the last frames, unless the player wants another way against the stairs
+        if own.anti_aliasing.is_none() {
+            made.anti_aliasing = rsz_render::AntiAliasing::Temporal;
+        }
+    }
+    if let Some(sharpness) = own.sharpness {
+        made.upscaling.sharpness = sharpness as f32;
+    }
+    if own.dynamic_fps > 0 {
+        made.upscaling.frame_time = Some(frame_time(own.dynamic_fps.into()));
     }
     if let Some(scale) = own.render_scale {
         made.render_scale = scale as f32;
@@ -233,5 +259,87 @@ mod tests {
         let usual = reach(&settings);
         settings.graphics.detail_distance = Some(2.0);
         assert!(reach(&settings).objects > usual.objects);
+    }
+
+    /// All that the settings become: the renderer, the reach, the volumes, the mixer and the rules of a drive.
+    fn all_of(settings: &Settings) -> String {
+        format!(
+            "{:?}{:?}{:?}{:?}{:?}",
+            of_renderer(settings),
+            reach(settings),
+            volumes(settings),
+            crate::sound::Mixing::of(settings),
+            crate::session::rules::of(&settings.realism)
+        )
+    }
+
+    #[test]
+    fn every_setting_the_player_is_shown_changes_something() {
+        use rsz_launcher_core::settings::{SettingKind, sections};
+        // read where they are used: by the window, the loop, the interface, the maker of the world and the launcher
+        const ELSEWHERE: &[&str] = &[
+            "graphics.window",
+            "graphics.width",
+            "graphics.height",
+            "graphics.vsync",
+            "graphics.max_fps",
+            "graphics.field_of_view",
+            "sound.captions",
+            "sound.in_background",
+            "sound.microphone",
+        ];
+        let mut idle = Vec::new();
+        for section in sections(&Settings::default()) {
+            if !["graphics", "sound", "realism"].contains(&section.id.as_str()) {
+                continue;
+            }
+            for setting in section.settings {
+                let values: Vec<serde_json::Value> = match &setting.kind {
+                    SettingKind::Switch => vec![true.into(), false.into()],
+                    SettingKind::Number { least, most, .. } => vec![(*least).into(), (*most).into()],
+                    SettingKind::Choice { choices } => {
+                        choices.iter().map(|choice| choice.value.clone().into()).collect()
+                    }
+                };
+                let mut seen = std::collections::HashSet::new();
+                for value in values {
+                    let mut settings = Settings::default();
+                    settings
+                        .set(&setting.id, &value)
+                        .expect("it takes its own values");
+                    seen.insert(all_of(&settings));
+                }
+                if seen.len() < 2 && !ELSEWHERE.contains(&setting.id.as_str()) {
+                    idle.push(setting.id);
+                }
+            }
+        }
+        assert!(idle.is_empty(), "nobody reads {idle:?}");
+    }
+
+    #[test]
+    fn enlarging_needs_the_last_frames_unless_the_player_wants_otherwise() {
+        let mut settings = Settings::default();
+        settings.graphics.quality = Quality::Low;
+        settings.graphics.upscaling = Some(Upscaling::Fsr);
+        settings.graphics.dynamic_fps = 60;
+        let made = of_renderer(&settings);
+        assert_eq!(made.anti_aliasing, rsz_render::AntiAliasing::Temporal);
+        assert_eq!(made.upscaling.method, Method::Fsr);
+        assert!((made.upscaling.frame_time.unwrap_or_default() - 15.0).abs() < 0.01);
+        settings.graphics.anti_aliasing = Some(AntiAliasing::None);
+        assert_eq!(
+            of_renderer(&settings).anti_aliasing,
+            rsz_render::AntiAliasing::None
+        );
+        // off among the wishes is off
+        settings.graphics.anti_aliasing = None;
+        let mut wishes = wishes::Wishes::default();
+        assert!(wishes.set("lens.upscaler", &"off".into()));
+        let made = wishes.over(&settings, of_renderer(&settings));
+        assert_eq!(
+            made.anti_aliasing,
+            rsz_render::Settings::of(rsz_render::Quality::Low).anti_aliasing
+        );
     }
 }

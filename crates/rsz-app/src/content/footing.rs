@@ -2,7 +2,7 @@
 //! What there is to walk on and against around a place: the ground, the tracks and the models of the scenery, cut into squares
 //! which come and go with the player. Beside the triangles there is a map of what the floor is made of, for the sound of steps.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::InstanceId;
@@ -256,7 +256,10 @@ pub fn scenery_model(content: &Content, path: &str, folder: &str) -> Option<Load
         &content.diagnostics,
     );
     match loaded {
-        Ok(loaded) => {
+        Ok(mut loaded) => {
+            if let Some(names) = content.places.moved.get(path) {
+                loaded.let_move(names);
+            }
             content.shelf.put(path, &loaded);
             Some(loaded)
         }
@@ -269,6 +272,25 @@ pub fn scenery_model(content: &Content, path: &str, folder: &str) -> Option<Load
 
 /// Puts a square together. Takes some milliseconds, and longer when models have to be read.
 pub fn build(content: &Content, grid: &ModelGrid, cell: Cell) -> WalkPiece {
+    build_without(content, grid, cell, &HashSet::new())
+}
+
+/// Whether a model at a place may be a part of a square.
+pub fn may_have(cell: Cell, place: DVec3) -> bool {
+    let reaches = |cell: i32, at: f64| {
+        let low = f64::from(cell) * SIDE;
+        (low - MODEL_REACH..=low + SIDE + MODEL_REACH).contains(&at)
+    };
+    reaches(cell.0, place.x) && reaches(cell.1, place.z)
+}
+
+/// The same without the models of these numbers: nobody is to run into what an event has hidden.
+pub fn build_without(
+    content: &Content,
+    grid: &ModelGrid,
+    cell: Cell,
+    hidden: &HashSet<InstanceId>,
+) -> WalkPiece {
     let low = DVec3::new(f64::from(cell.0) * SIDE, 0.0, f64::from(cell.1) * SIDE);
     let high = low + DVec3::new(SIDE, 0.0, SIDE);
     let origin = low + DVec3::new(0.5 * SIDE, 0.0, 0.5 * SIDE);
@@ -304,6 +326,9 @@ pub fn build(content: &Content, grid: &ModelGrid, cell: Cell) -> WalkPiece {
     add_tracks(content, &mut builder);
     let mut solids: HashMap<Arc<str>, Vec<([DVec3; 3], Floor)>> = HashMap::new();
     for id in grid.near(low, high, MODEL_REACH) {
+        if hidden.contains(&id) {
+            continue;
+        }
         let Some(place) = content.places.models.get(id.index()) else {
             continue;
         };

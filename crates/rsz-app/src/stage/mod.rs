@@ -20,12 +20,12 @@ pub mod sky;
 mod squares;
 pub mod trains;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rsz_core::glam::{DVec3, Vec3};
-use rsz_core::{Frame, TrackId};
+use rsz_core::{Frame, InstanceId, TrackId};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter};
 use rsz_render::nature::{Ground, NatureInput, TrackPassing};
 use rsz_render::{
@@ -47,7 +47,7 @@ use crate::content::vehicle::VehicleKind;
 use crate::content::{Content, look_of};
 use crate::displays::Asked;
 use crate::world::runner::Order;
-use crate::world::scene::{Scene, VehicleModel};
+use crate::world::scene::{ModelChange, Scene, VehicleModel};
 use book::Book;
 use controls::Controls;
 use effects::Effects;
@@ -170,7 +170,8 @@ enum Answer {
     /// The tracks were bent: how they look now, and which chunks are others.
     Bent(u32, Arc<Look>, Vec<ChunkId>),
     Skins(Vec<FoundSkin>),
-    Walk(WalkPiece),
+    /// With the number of the asking.
+    Walk(WalkPiece, u32),
     Form(u64, Arc<VehicleWalk>),
 }
 
@@ -253,6 +254,12 @@ pub struct Stage {
     track_state: Option<Arc<rsz_track::State>>,
     switches: HashMap<TrackId, Switch>,
     walk: HashMap<footing::Cell, Option<Arc<Footing>>>,
+    /// The last asking for each square to walk on, and how many there were.
+    walk_asked: HashMap<footing::Cell, u32>,
+    walk_count: u32,
+    /// The models events have hidden, and the changes they were taken from.
+    hidden: Arc<HashSet<InstanceId>>,
+    hidden_of: Arc<BTreeMap<InstanceId, ModelChange>>,
     forms: HashMap<u64, Form>,
     /// The kinds which have their form, or wait for it.
     formed: HashSet<usize>,
@@ -341,6 +348,10 @@ impl Stage {
             track_state: None,
             switches: HashMap::new(),
             walk: HashMap::new(),
+            walk_asked: HashMap::new(),
+            walk_count: 0,
+            hidden: Arc::default(),
+            hidden_of: Arc::default(),
             forms: HashMap::new(),
             formed: HashSet::new(),
             form_cache,
@@ -951,8 +962,11 @@ impl Stage {
                     self.objects.set_skin(key, made);
                 }
             }
-            Answer::Walk(piece) => {
-                if let Some(slot) = self.walk.get_mut(&piece.cell) {
+            Answer::Walk(piece, number) => {
+                // one asked for anew has another number
+                if self.walk_asked.get(&piece.cell) == Some(&number)
+                    && let Some(slot) = self.walk.get_mut(&piece.cell)
+                {
                     *slot = Some(piece.footing);
                     self.orders
                         .push(Order::Ground(footing::chunk_id(piece.cell), piece.chunk));
@@ -995,8 +1009,46 @@ impl Stage {
         });
     }
 
+    fn ask_walk(&mut self, cell: footing::Cell, away: f32) {
+        self.walk_count = self.walk_count.wrapping_add(1);
+        let number = self.walk_count;
+        self.walk_asked.insert(cell, number);
+        let (content, grid) = (Arc::clone(&self.content), Arc::clone(&self.grid));
+        let hidden = Arc::clone(&self.hidden);
+        // who falls through the ground has no use for a nice picture
+        self.jobs.give(away - 1000.0, move || {
+            let piece = footing::build_without(&content, &grid, cell, &hidden);
+            Some(Answer::Walk(piece, number))
+        });
+    }
+
+    /// Takes over which models events have hidden or shown again, and makes the squares with them anew.
+    fn follow_hidden(&mut self, scene: &Scene) {
+        if Arc::ptr_eq(&self.hidden_of, &scene.models) {
+            return;
+        }
+        self.hidden_of = Arc::clone(&scene.models);
+        let hidden = scene.models.iter().filter(|(_, change)| change.hidden);
+        let hidden: HashSet<InstanceId> = hidden.map(|(id, _)| *id).collect();
+        if *self.hidden == hidden {
+            return;
+        }
+        let models = &self.content.places.models;
+        let changed: Vec<DVec3> = hidden
+            .symmetric_difference(&self.hidden)
+            .filter_map(|id| Some(models.get(id.index())?.transform.w_axis.truncate()))
+            .collect();
+        self.hidden = Arc::new(hidden);
+        let has_any = |cell: &footing::Cell| changed.iter().any(|place| footing::may_have(*cell, *place));
+        let cells: Vec<_> = self.walk.keys().copied().filter(has_any).collect();
+        for cell in cells {
+            self.ask_walk(cell, WALK_NEAR as f32);
+        }
+    }
+
     /// Keeps the ground to walk on around the player, and the forms of the vehicles.
     fn keep_walkable(&mut self, scene: &Scene, feet: DVec3) {
+        self.follow_hidden(scene);
         let away = |cell: footing::Cell| {
             let side = footing::SIDE;
             distance_to((f64::from(cell.0) * side, f64::from(cell.1) * side), side, feet)
@@ -1009,6 +1061,8 @@ impl Stage {
             }
             stays
         });
+        let walk = &self.walk;
+        self.walk_asked.retain(|cell, _| walk.contains_key(cell));
         let (low, high) = (
             footing::cell_of(feet - WALK_NEAR),
             footing::cell_of(feet + WALK_NEAR),
@@ -1018,11 +1072,7 @@ impl Stage {
                 let away = away((x, z));
                 if away < WALK_NEAR && !self.walk.contains_key(&(x, z)) {
                     self.walk.insert((x, z), None);
-                    let (content, grid) = (Arc::clone(&self.content), Arc::clone(&self.grid));
-                    // who falls through the ground has no use for a nice picture
-                    self.jobs.give(away as f32 - 1000.0, move || {
-                        Some(Answer::Walk(footing::build(&content, &grid, (x, z))))
-                    });
+                    self.ask_walk((x, z), away as f32);
                 }
             }
         }

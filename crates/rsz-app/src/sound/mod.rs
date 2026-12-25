@@ -39,6 +39,8 @@ const STRONG_WIND: f32 = 18.0;
 /// A breeze up to this speed isn't heard, m/s: the original has no sound of the wind at all, and on a usual day a steady noise
 /// wherever one goes is only tiring.
 const BREEZE: f32 = 4.0;
+/// How loud the strongest rain on a roof is.
+const ROOF: f32 = 0.35;
 /// The sounds follow a change of the weather or of the place in about this many seconds.
 const FOLLOW: f32 = 0.4;
 
@@ -291,7 +293,8 @@ impl Sound {
                 (false, true) => 0.0,
                 (false, false) => 0.8,
             },
-            rain * if enclosed && !has_roof { 0.75 } else { 0.0 },
+            // never louder than the rain outside, that of an installation either. The original has it in cabs only, not among the passengers
+            rain * if enclosed && !has_roof { ROOF } else { 0.0 },
         ];
         let share = (seconds as f32 / FOLLOW).clamp(0.0, 1.0);
         for ((level, wanted), source) in self

@@ -24,8 +24,6 @@ pub const SECTION: &str = "lens";
 const SHUTTER: f64 = 1.0 / 60.0;
 /// The widest fringes, as a share of the way from the middle of the picture.
 const FRINGES: f64 = 0.012;
-/// The share of the time of a frame the card may work, so that some is left for the rest.
-const SHARE: f64 = 0.9;
 
 /// What a wish takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -220,8 +218,12 @@ impl Wishes {
         if is_free && (method.is_some() || hold.is_some()) {
             made.anti_aliasing = AntiAliasing::Temporal;
         }
+        // off here is off, whatever the other settings say of upscaling
+        if self.word("upscaler") == Some("off") && settings.graphics.anti_aliasing.is_none() {
+            made.anti_aliasing = of_quality.anti_aliasing;
+        }
         if let Some(frames) = hold {
-            made.upscaling.frame_time = Some((1000.0 / frames * SHARE) as f32);
+            made.upscaling.frame_time = Some(super::frame_time(frames));
         }
         if let Some(sharpness) = self.number("sharpness") {
             made.upscaling.sharpness = sharpness as f32;
@@ -346,6 +348,28 @@ mod tests {
         // who chose samples keeps them
         settings.graphics.anti_aliasing = Some(rsz_launcher_core::settings::AntiAliasing::Samples4);
         assert_eq!(over(&settings).anti_aliasing, AntiAliasing::Samples(4));
+    }
+
+    #[test]
+    fn every_wish_changes_the_picture() {
+        let settings = Settings::default();
+        for (name, kind, ..) in ALL {
+            let values: Vec<Json> = match kind {
+                Kind::Switch => vec![true.into(), false.into()],
+                Kind::Number(least, most, _) | Kind::Whole(least, most, _) => vec![least.into(), most.into()],
+                Kind::Choice(choices) => choices.iter().map(|choice| (*choice).into()).collect(),
+            };
+            let made = values.iter().map(|value| {
+                let mut wishes = Wishes::default();
+                assert!(wishes.set(&format!("{SECTION}.{name}"), value), "{name}: {value}");
+                format!(
+                    "{:?}",
+                    wishes.over(&settings, super::super::of_renderer(&settings))
+                )
+            });
+            let made: std::collections::HashSet<String> = made.collect();
+            assert!(made.len() > 1, "nobody reads {name}");
+        }
     }
 
     #[test]

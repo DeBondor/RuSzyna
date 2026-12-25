@@ -326,7 +326,7 @@ impl Game {
         self.state = State::Over;
         self.menus.clear();
         let gpu = self.renderer.gpu.clone();
-        self.renderer = Renderer::new(&gpu, crate::settings::of_renderer(&self.settings));
+        self.renderer = Renderer::new(&gpu, self.of_renderer());
         self.renderer.measure(self.numbers);
         self.painter.set_picture(&gpu, None);
         (self.over, self.leaves, self.unsaved, self.speed) = (None, false, 0.0, 1.0);
@@ -539,6 +539,10 @@ impl Game {
         if let Some(sound) = &mut self.sound {
             sound.set_volumes(&volumes);
             sound.set_mixing(&Mixing::of(&self.settings));
+        }
+        if !self.settings.general.live_weather {
+            // who takes the leave back is asked anew
+            self.live.allow(false);
         }
         let reach = crate::settings::reach(&self.settings);
         if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
@@ -765,7 +769,11 @@ impl Game {
                     play.let_in(self.devices.board());
                     tracing::info!("one can play");
                     self.tell_left_out();
-                    if self.weather_state.asks_leave {
+                    if self.weather_state.asks_leave && self.settings.general.live_weather {
+                        // the player has agreed already, here or in the launcher
+                        self.weather_state.asks_leave = false;
+                        self.live.allow(true);
+                    } else if self.weather_state.asks_leave {
                         self.menus.push(Menu::Weather);
                     }
                     State::Playing(play)
@@ -819,7 +827,8 @@ impl Game {
                 let mut play = Play::new(loaded, &mut self.renderer, reach, self.setup.cache.clone());
                 play.set_cab_shake(self.settings.general.cab_shake);
                 let own = self.setup.settings_dir.as_ref();
-                play.keep_in(own.and_then(|own| own.subfolder("screens").ok()).as_ref());
+                let kept = own.and_then(|own| own.subfolder("screens").ok());
+                play.keep_in(kept.as_ref(), self.settings.general.scripts);
                 State::Surroundings(loader, Box::new(play))
             }
             Some(Err(LoadFailure::Stopped)) => State::Over,
@@ -915,7 +924,12 @@ impl Game {
                     self.session_act(SessionAct::Speed(speed));
                 }
             }
-            Ask::Live(allowed) => self.live.allow(allowed),
+            Ask::Live(allowed) => {
+                if allowed && !self.settings.general.live_weather {
+                    self.set(|settings| settings.set("general.live_weather", &true.into()));
+                }
+                self.live.allow(allowed);
+            }
             Ask::Session(act) => self.session_act(act),
             Ask::Say(scope, text) => {
                 self.session_act(SessionAct::Say(scope, text));

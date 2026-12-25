@@ -447,7 +447,7 @@ pub fn devices(config: &InputConfig, source: &DeviceSource, place: Place) -> Dev
 
     // in the order of the groups, as the keys are listed: those of the scenery would stand first by their names
     let mut actions: Vec<Action> = Action::all()
-        .filter(|action| fits_button(*action, context))
+        .filter(|action| fits_button(*action, context) && !action.is_for_debugging())
         .collect();
     actions.sort_by_key(|action| action.group());
     let actions = actions.into_iter().map(pad_action).collect();

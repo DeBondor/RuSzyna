@@ -264,6 +264,23 @@ pub struct LoadedModel {
     pub cut_out: HashSet<String>,
 }
 
+impl LoadedModel {
+    /// Lets the submodels of these names, given in lower case, be moved though the file of the model doesn't say that they can: the original does
+    /// it for each submodel an event of the scenery turns or shifts.
+    pub fn let_move(&mut self, names: &HashSet<String>) {
+        let found: Vec<SubmodelId> = names.iter().filter_map(|name| self.model.find(name)).collect();
+        if found.iter().all(|id| self.model[*id].animated) {
+            return;
+        }
+        let model = self.model.to_change();
+        let tree = &mut Arc::make_mut(&mut self.info).tree;
+        for id in found {
+            model[id].animated = true;
+            tree[id].animated = true;
+        }
+    }
+}
+
 /// How a model is read.
 #[derive(Clone, Copy)]
 pub enum Purpose<'p> {
@@ -433,6 +450,39 @@ mod tests {
         assert!(!info.is_still());
         assert_eq!(info.tree.len(), model.len());
         assert_eq!(info.alone().len(), 2);
+    }
+
+    #[test]
+    fn what_events_move_can_move() {
+        let mut model = Model::default();
+        let post = model.add(None, Submodel::new("post", Kind::Group));
+        let bar = model.add(Some(post), Submodel::new("Bar", Kind::Group));
+        let mut loaded = LoadedModel {
+            info: Arc::new(ModelInfo::of(&model)),
+            model: SharedModel(Arc::new(Rigged {
+                rig: rsz_model::rig::Rig::new(&model),
+                model,
+                components: Vec::new(),
+                light_vertices: Vec::new(),
+            })),
+            materials: Vec::new(),
+            leaves: None,
+            cut_out: HashSet::new(),
+        };
+        let up = |loaded: &LoadedModel| {
+            let motion = |id| (id == bar).then_some(rsz_model::Motion::Translate(Vec3::Y));
+            let now = rsz_model::Surroundings {
+                time: rsz_model::ClockTime::from_seconds(0.0),
+                latitude_degrees: 52.0,
+            };
+            loaded.info.tree.pose(&now, |id| motion(id).unwrap_or_default())[bar.index()]
+                .w_axis
+                .y
+        };
+        assert_eq!(up(&loaded), 0.0);
+        loaded.let_move(&HashSet::from(["bar".to_owned()]));
+        assert_eq!(up(&loaded), 1.0);
+        assert!(loaded.model[bar].animated && !loaded.model[post].animated);
     }
 
     #[test]
