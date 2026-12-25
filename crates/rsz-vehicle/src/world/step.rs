@@ -546,7 +546,18 @@ impl VehicleWorld {
 
     /// Shakes the head of whoever looks from a vehicle, for a time \[s\] (`update_shake`): to be called for the vehicle a view is
     /// attached to, `inside` for one in it. It is in [`super::WorldState::shake`].
-    pub fn shake(&mut self, id: VehicleId, strength: Strength, inside: bool, network: &Network, time: f64) {
+    ///
+    /// Random jolts are drawn from the world seed, the vehicle id and `frame`, the number of the frame all machines of a session
+    /// count alike, so they never disturb other vehicle state and everybody feels the same in the same frame, whenever they joined.
+    pub fn shake(
+        &mut self,
+        id: VehicleId,
+        strength: Strength,
+        inside: bool,
+        network: &Network,
+        frame: u64,
+        time: f64,
+    ) {
         let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
             return;
         };
@@ -564,14 +575,26 @@ impl VehicleWorld {
         let stock = &vehicle.stock;
         let state = &mut vehicle.state;
         let engine = stock.definition.engine();
+        let mut dice = rsz_core::Rng::named(
+            self.seed.wrapping_add(frame.wrapping_mul(0x9e37_79b9_7f4a_7c15))
+                ^ u64::from(id.0).wrapping_mul(0xbf58_476d_1ce4_e5b9),
+            "shake",
+        );
         state.shake.step(
             &stock.mmd.internal.shaking,
             engine,
             &body.state,
             &ride,
-            &mut state.dice,
+            &mut dice,
             time,
         );
+    }
+
+    /// Clears the cab shake of a vehicle once nobody rides in it.
+    pub fn reset_shake(&mut self, id: VehicleId) {
+        if let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) {
+            vehicle.state.shake = crate::shake::Shake::default();
+        }
     }
 }
 

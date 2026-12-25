@@ -423,3 +423,36 @@ fn a_slow_frame_draws_less_far() {
     assert!((run(50.0, 8) - 0.8).abs() < 0.06);
     assert_eq!(run(50.0, 60), 0.5);
 }
+
+#[test]
+fn retry_effects_restores_left_out_effect() {
+    #[derive(Debug)]
+    struct SwitchGuard {
+        block: Mutex<bool>,
+    }
+    impl DriverGuard for SwitchGuard {
+        fn run(&self, key: &str, make: &mut dyn FnMut()) -> bool {
+            if *self.block.lock().expect("lock") && key.starts_with("picture ") {
+                return false;
+            }
+            make();
+            true
+        }
+    }
+    let guard = Arc::new(SwitchGuard {
+        block: Mutex::new(true),
+    });
+    let options = GpuOptions {
+        guard: Some(Arc::clone(&guard) as Arc<dyn DriverGuard>),
+        ..GpuOptions::default()
+    };
+    let Ok(gpu) = Gpu::headless(&options) else {
+        return;
+    };
+    let settings = Settings::of(Quality::High);
+    let mut renderer = Renderer::new(&gpu, settings.clone());
+    assert_eq!(renderer.left_out(), ["picture"]);
+    *guard.block.lock().expect("lock") = false;
+    renderer.retry_effects(settings);
+    assert!(renderer.left_out().is_empty());
+}

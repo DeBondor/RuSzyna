@@ -17,7 +17,7 @@ use crate::classic::{Classic, preflight};
 use crate::date::Date;
 use crate::find;
 use crate::folders::Folders;
-use crate::run::{CrashNote, DriverGuard, forget_failures, last_crash};
+use crate::run::{CrashNote, DriverGuard, effects_message, forget_failures, last_crash};
 use crate::system::{Hardware, free_space, size};
 use crate::text::{Level, Message, Notice, Result, say};
 
@@ -173,12 +173,11 @@ pub fn diagnose(subject: &Subject<'_>) -> Result<Diagnosis> {
         found.add(Level::Warning, message, Some(Repair::ForgetFailures));
         crash = last_crash(&logs, None, last.mark.started.saturating_sub(2))?;
     }
-    let crashed = DriverGuard::known(&logs)?;
+    let crashed = DriverGuard::known_current(&logs, subject.hardware, env!("CARGO_PKG_VERSION"))?;
     if !crashed.is_empty() {
-        let names = crashed.iter().take(5).cloned().collect::<Vec<_>>().join(", ");
         found.add(
             Level::Warning,
-            say!("diagnosis.driver_crashes", names = names),
+            say!("diagnosis.driver_crashes", names = effects_message(&crashed)),
             Some(Repair::ForgetDriverCrashes),
         );
     }

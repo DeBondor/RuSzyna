@@ -197,6 +197,8 @@ sections! {
         autosave_minutes: u32 = 5,
         /// How many drives saved by themselves are kept, the newest ones.
         autosaves_kept: u32 = 3,
+        /// How strongly a vehicle shakes the view inside it, from 0 (off) to 1 (full).
+        cab_shake: f64 = 1.0,
     }
     /// The picture. A detail without a value goes by the quality.
     Graphics {

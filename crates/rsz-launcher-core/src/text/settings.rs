@@ -167,6 +167,16 @@ pub(super) const TEXTS: super::Table = &[
         "When there are more, the oldest are deleted. Those you saved yourself stay.",
         "Gdy jest ich więcej, najstarsze są usuwane. Zapisane przez ciebie pozostają.",
     ),
+    (
+        "setting.general.cab_shake",
+        "Shaking of the cab",
+        "Bujanie kabiny",
+    ),
+    (
+        "setting.general.cab_shake.help",
+        "How strongly a vehicle shakes the view inside it, from 0 % (off) to 100 % (full). Holds in cabs, coaches and with head tracking.",
+        "Jak mocno pojazd buja widokiem w środku, od 0 % (wyłączone) do 100 % (pełne). Działa w kabinach, wagonach i ze śledzeniem głowy.",
+    ),
     // graphics
     ("setting.graphics.quality", "Quality", "Jakość"),
     (

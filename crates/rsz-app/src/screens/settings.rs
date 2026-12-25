@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The settings. They come from `rsz-launcher-core` with their names, kinds and limits, and every change holds at once.
 
+use rsz_launcher_core::run::effects_message;
 use rsz_launcher_core::settings::{self, Section, Setting, SettingKind, Settings};
 use serde_json::Value as Json;
 
 use crate::screens::keys::bare;
 use crate::screens::pages::Page;
 use crate::screens::{Ask, Menu, board};
+use crate::text::say_with_message;
 use crate::ui::canvas::Rect;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, ROW, SMALL, Ui, palette};
@@ -157,7 +159,13 @@ fn found_in(pages: &[Section], search: &str) -> Vec<Setting> {
 }
 
 /// The screen. `pages` are those other parts of the game give; they come after the usual ones.
-pub fn show(ui: &mut Ui, state: &mut State, settings: &Settings, pages: &[Box<dyn Page>]) -> Option<Ask> {
+pub fn show(
+    ui: &mut Ui,
+    state: &mut State,
+    settings: &Settings,
+    pages: &[Box<dyn Page>],
+    left_out: &[&'static str],
+) -> Option<Ask> {
     ui.dim(0.35);
     let title = ui.tr("settings.title");
     let (mut room, leaves) = board(ui, 940.0, 660.0, &title);
@@ -228,6 +236,19 @@ pub fn show(ui: &mut Ui, state: &mut State, settings: &Settings, pages: &[Box<dy
                 .get(state.section)
                 .is_some_and(|section| section.id == "realism");
     ui.scroll(Id::of("settings"), room, |ui, room| {
+        if !left_out.is_empty() {
+            let names = effects_message(left_out);
+            let note = say_with_message("guard.left_out", "names", &names);
+            let text = ui.say(&note).to_owned();
+            ui.paragraph(room, &text, SMALL, palette::CAUTION);
+            room.cut_top(ui.px(6.0));
+            let rect = room.cut_top(ui.px(ROW));
+            let retry = ui.tr("guard.retry");
+            if ui.button(Id::of("guard.retry"), rect, &retry, Look::Plain) {
+                asked = Some(Ask::RetryEffects);
+            }
+            room.cut_top(ui.px(12.0));
+        }
         if has_rules {
             // the named sets have a screen of their own
             let rect = room.cut_top(ui.px(ROW));
@@ -253,7 +274,7 @@ mod tests {
     fn frame(ui: &mut Ui, state: &mut State, settings: &Settings, input: UiInput) -> Option<Ask> {
         ui.begin(Vec2::new(1280.0, 720.0), input, 0.016);
         let pages: Vec<Box<dyn Page>> = vec![Box::new(crate::screens::panels::Panels::default())];
-        let asked = show(ui, state, settings, &pages);
+        let asked = show(ui, state, settings, &pages, &[]);
         ui.end();
         asked
     }

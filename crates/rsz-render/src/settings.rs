@@ -250,6 +250,7 @@ impl Settings {
             "particles" => format!("{:?} {}", self.particles, self.precipitation),
             "windscreen" => format!("{:?}", self.windscreen),
             "upscaling" => format!("{:?} {:?}", self.upscaling, self.anti_aliasing),
+            "contact shadows" => format!("{:?}", self.contact),
             _ => String::new(),
         }
     }

@@ -278,6 +278,7 @@ impl Simulation {
         self.settle_events();
 
         self.folk.follow(&self.content, &mut self.rail.vehicles, FRAME);
+        self.step_shake();
         self.folk.step(FRAME, &mut self.rail.out);
         self.wildlife.step(
             now,
@@ -797,5 +798,31 @@ impl Simulation {
     pub(crate) fn watch_couplers(&mut self) {
         let manned = self.desks.vehicles().into_iter().collect();
         self.rail.vehicles.watch_trains(manned);
+    }
+
+    /// Updates the cab and interior shake for every vehicle somebody rides in or sits at a desk of, and clears it for any other.
+    fn step_shake(&mut self) {
+        let strength = rsz_vehicle::shake::Strength::default();
+        let rest = rsz_vehicle::shake::Shake::default();
+        for id in self.rail.vehicles.ids() {
+            let occupied = self.desks.get(id).is_some()
+                || self
+                    .rail
+                    .vehicles
+                    .vehicle(id)
+                    .is_some_and(|vehicle| vehicle.state.riders > 0);
+            if occupied {
+                self.rail
+                    .vehicles
+                    .shake(id, strength, true, &self.rail.network, self.frame, FRAME);
+            } else if self
+                .rail
+                .vehicles
+                .vehicle(id)
+                .is_some_and(|vehicle| vehicle.state.shake != rest)
+            {
+                self.rail.vehicles.reset_shake(id);
+            }
+        }
     }
 }

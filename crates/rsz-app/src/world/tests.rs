@@ -219,6 +219,7 @@ fn a_moving_frame_is_drawn_between_its_places() {
                 name: "box".into(),
                 kind: Arc::clone(&kind),
                 motion: VehicleMotion::at(pose(x)),
+                shake: crate::world::scene::VehicleShake::default(),
                 parts: Arc::from([]),
                 doors: Arc::from([]),
                 coupled: [None; 2],

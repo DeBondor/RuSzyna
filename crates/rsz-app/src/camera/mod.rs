@@ -3,6 +3,7 @@
 //! Where the picture is taken from: the eyes of the player, behind them, free in the air, around a train or from the trackside.
 
 pub mod bound;
+pub mod shake;
 pub mod views;
 
 use rsz_core::glam::{DMat3, DQuat, DVec2, DVec3};
@@ -151,6 +152,7 @@ pub struct CameraMan {
     coupling: Option<usize>,
     trackside: Trackside,
     zoom: f32,
+    cab_shake: f64,
     last: Shot,
 }
 
@@ -222,6 +224,7 @@ impl Default for CameraMan {
             coupling: None,
             trackside: Trackside::default(),
             zoom: 1.0,
+            cab_shake: 1.0,
             last: Shot {
                 position: DVec3::ZERO,
                 rotation: DQuat::IDENTITY,
@@ -311,6 +314,20 @@ impl CameraMan {
         self.zoom
     }
 
+    /// How strongly the cab and interior camera shakes, 0 to 1.
+    pub fn cab_shake(&self) -> f64 {
+        self.cab_shake
+    }
+
+    /// Sets how strongly the cab and interior camera shakes, 0 to 1.
+    pub fn set_cab_shake(&mut self, strength: f64) {
+        self.cab_shake = if strength.is_finite() {
+            strength.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+    }
+
     /// The vehicle the views of a train go with: the one picked, the one the player is in, or the nearest one.
     fn find_vehicle(&self, scene: &Scene) -> Option<VehicleId> {
         if let Some(id) = self.vehicle.filter(|id| scene.vehicle(*id).is_some()) {
@@ -344,17 +361,23 @@ impl CameraMan {
         }
         .clamp(1.0, ZOOM);
         let shot = match self.view {
-            View::Eyes => scene.player.and_then(|player| eyes(scene, &player, rest)),
+            View::Eyes => scene
+                .player
+                .and_then(|player| eyes(scene, &player, rest, self.cab_shake)),
             View::Behind => scene
                 .player
-                .and_then(|player| behind(scene, &player, rest, clear)),
+                .and_then(|player| behind(scene, &player, rest, self.cab_shake, clear)),
             View::Free => Some(self.fly(moves, seconds)),
             view => {
                 let shot = self.of_train(scene, view, moves, seconds);
                 if shot.is_none() {
                     self.set_view(View::Eyes);
                 }
-                shot.or_else(|| scene.player.and_then(|player| eyes(scene, &player, rest)))
+                shot.or_else(|| {
+                    scene
+                        .player
+                        .and_then(|player| eyes(scene, &player, rest, self.cab_shake))
+                })
             }
         };
         if !matches!(self.view, View::Free) && self.view.walks() {
@@ -492,7 +515,13 @@ fn way_of(scene: &Scene, vehicle: &VehicleScene) -> DVec3 {
     }
 }
 
-fn eyes(scene: &Scene, player: &PlayerScene, rest: DVec2) -> Option<Shot> {
+/// The player drives from the rear cab of a vehicle.
+fn in_rear_cab(scene: &Scene) -> bool {
+    let motion = scene.cab.as_ref().and_then(|cab| cab.motion.as_ref());
+    motion.is_some_and(|motion| motion.from_rear_cab)
+}
+
+fn eyes(scene: &Scene, player: &PlayerScene, rest: DVec2, cab_shake: f64) -> Option<Shot> {
     let of = scene.pose(player.frame)?;
     // the mouse since the last step turns the head about the vertical of what the player stands on
     let turned = DQuat::from_rotation_y(rest.x) * player.eyes.rotation * DQuat::from_rotation_x(-rest.y);
@@ -503,13 +532,22 @@ fn eyes(scene: &Scene, player: &PlayerScene, rest: DVec2) -> Option<Shot> {
             rotation: turned.normalize(),
         },
     );
+    let mut position = eyes.position;
+    let mut rotation = (eyes.rotation * DQuat::from_rotation_y(std::f64::consts::PI)).normalize();
+    let inside = match player.frame {
+        Frame::Vehicle(id) => {
+            if let Some(vehicle) = scene.vehicle(id) {
+                let rear = in_rear_cab(scene);
+                shake::apply(&of, vehicle.shake, cab_shake, rear, &mut position, &mut rotation);
+            }
+            Some(id)
+        }
+        Frame::World => None,
+    };
     Some(Shot {
-        position: eyes.position,
-        rotation: (eyes.rotation * DQuat::from_rotation_y(std::f64::consts::PI)).normalize(),
-        inside: match player.frame {
-            Frame::Vehicle(id) => Some(id),
-            Frame::World => None,
-        },
+        position,
+        rotation,
+        inside,
         view: View::Eyes,
         follows: None,
     })
@@ -519,23 +557,32 @@ fn behind(
     scene: &Scene,
     player: &PlayerScene,
     rest: DVec2,
+    cab_shake: f64,
     clear: &dyn Fn(DVec3, DVec3) -> f64,
 ) -> Option<Shot> {
     let of = scene.pose(player.frame)?;
     let own = from_person(player.yaw + rest.x, (player.pitch + rest.y).clamp(-1.4, 1.4));
-    let rotation = (of.rotation * own).normalize();
+    let mut rotation = (of.rotation * own).normalize();
     let height = (player.eyes.position.y - player.feet.y).max(BEHIND_HEIGHT - 0.4);
     let over = of.to_parent(player.feet + DVec3::Y * height);
     // over the right shoulder, and nearer where a wall is in the way
     let back = rotation * DVec3::new(0.35, 0.12, 1.0).normalize();
     let far = clear(over, back).min(BEHIND);
+    let mut position = over + back * (far - 0.15).max(0.1);
+    let inside = match player.frame {
+        Frame::Vehicle(id) => {
+            if let Some(vehicle) = scene.vehicle(id) {
+                let rear = in_rear_cab(scene);
+                shake::apply(&of, vehicle.shake, cab_shake, rear, &mut position, &mut rotation);
+            }
+            Some(id)
+        }
+        Frame::World => None,
+    };
     Some(Shot {
-        position: over + back * (far - 0.15).max(0.1),
+        position,
         rotation,
-        inside: match player.frame {
-            Frame::Vehicle(id) => Some(id),
-            Frame::World => None,
-        },
+        inside,
         view: View::Behind,
         follows: None,
     })

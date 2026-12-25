@@ -542,6 +542,13 @@ fn the_figures_of_internaldata() {
 }
 
 #[test]
+fn a_vehicle_without_a_spring_has_that_of_the_original() {
+    // `ShakeSpring.Init( 125.0 )` in TDynamicObject::Init
+    let shaking = good(&engine(), MODELS).internal.shaking;
+    assert_eq!((shaking.stiffness, shaking.damping), (125.0, 0.002));
+}
+
+#[test]
 fn a_vehicle_can_be_saved_and_read_back() {
     let mmd = good(
         &engine(),

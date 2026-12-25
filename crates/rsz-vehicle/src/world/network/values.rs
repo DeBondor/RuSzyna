@@ -491,6 +491,8 @@ numbers! {
         Driven = 80, 1.0, (0.0, 1.0), [driven];
         /// Its broken pantographs, the first one by the lowest bit.
         BrokenPantographs = 81, 1.0, (0.0, 255.0), [broken];
+        /// The bogies sway at speed.
+        Hunting = 82, 1.0, (0.0, 1.0), [body.body.wheels.hunting];
     }
 }
 
@@ -684,6 +686,7 @@ mod tests {
         assert_eq!((Level::BrakePipe.id(), Level::Odometer.id()), (0, 59));
         assert_eq!((Switched::Battery.id(), Switched::Driven.id()), (0, 80));
         assert_eq!(Switched::BrokenPantographs.id(), 81);
+        assert_eq!(Switched::Hunting.id(), 82);
     }
 
     #[test]

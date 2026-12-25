@@ -11,11 +11,13 @@ use std::collections::BTreeSet;
 use rsz_vfs::UserDir;
 
 use crate::store::read_text;
-use crate::text::Result;
+use crate::system::Hardware;
+use crate::text::{Message, Result, say};
 
 const CRASHED: &str = "driver_crashes.txt";
 const SUSPECTS: &str = "driver_suspects.txt";
 const ATTEMPT: &str = "driver_attempt.txt";
+const LAST: &str = "driver_last.txt";
 
 /// What became of something the driver was to prepare.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +95,13 @@ impl DriverGuard {
             }
         }
         guard.end_attempt()?;
+        guard.dir.write(LAST, guard.driver.as_bytes())?;
         Ok(guard)
+    }
+
+    /// Whether the driver is already known to crash on `key`.
+    pub fn is_crashed(&self, key: &str) -> bool {
+        self.crashed.contains(&field(key))
     }
 
     /// Lets the driver prepare something, unless it is known to crash on it.
@@ -120,9 +128,48 @@ impl DriverGuard {
         Ok(names.into_iter().collect())
     }
 
+    /// What the current driver and build have crashed on. Returns empty once either the graphics driver or the game version has
+    /// changed since the last run, so updates clear old warnings by themselves.
+    pub fn known_current(dir: &UserDir, hardware: &Hardware, build: &str) -> Result<Vec<String>> {
+        let records = read(dir, CRASHED)?;
+        if records.is_empty() {
+            return Ok(Vec::new());
+        }
+        let last = read_text(dir, LAST)?
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty());
+        let Some(last) = last else {
+            let names: BTreeSet<String> = records.into_iter().map(|(_, key)| key).collect();
+            return Ok(names.into_iter().collect());
+        };
+        if let Some(recorded_build) = part_after(&last, "build ")
+            && !build.is_empty()
+            && recorded_build != build
+        {
+            return Ok(Vec::new());
+        }
+        if let Some(recorded_driver) = part_after(&last, "driver ") {
+            let current_drivers: Vec<&str> = hardware
+                .cards
+                .iter()
+                .filter_map(|card| card.driver.as_deref())
+                .filter(|driver| !driver.is_empty())
+                .collect();
+            if !current_drivers.is_empty() && !current_drivers.contains(&recorded_driver) {
+                return Ok(Vec::new());
+            }
+        }
+        let names: BTreeSet<String> = records
+            .into_iter()
+            .filter(|(driver, _)| *driver == last)
+            .map(|(_, key)| key)
+            .collect();
+        Ok(names.into_iter().collect())
+    }
+
     /// Forgets everything known of all drivers, so that all is tried again.
     pub fn forget(dir: &UserDir) -> Result<()> {
-        for file in [CRASHED, SUSPECTS, ATTEMPT] {
+        for file in [CRASHED, SUSPECTS, ATTEMPT, LAST] {
             if dir.exists(file) {
                 dir.remove_file(file)?;
             }
@@ -150,6 +197,68 @@ impl DriverGuard {
             self.dir.remove_file(ATTEMPT)?;
         }
         Ok(())
+    }
+}
+
+/// Finds a ` | <prefix><value>` segment inside a recorded driver string.
+fn part_after<'a>(driver: &'a str, prefix: &str) -> Option<&'a str> {
+    driver
+        .split(" | ")
+        .find_map(|part| part.strip_prefix(prefix))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+/// Strips a trailing 16-hex-digit program hash from a guard key (`"sky volume 0123456789abcdef"` -> `"sky volume"`).
+pub fn effect_name(key: &str) -> &str {
+    let trimmed = key.trim();
+    if let Some((head, tail)) = trimmed.rsplit_once(' ')
+        && !head.is_empty()
+        && tail.len() == 16
+        && tail.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return head;
+    }
+    trimmed
+}
+
+/// A human-readable name of a guarded effect in Polish and English.
+pub fn effect_label(key: &str) -> Message {
+    match effect_name(key) {
+        "picture" => say!("setting.graphics.picture"),
+        "upscaling" => say!("setting.graphics.upscaling"),
+        "sky volume" => say!("setting.graphics.air"),
+        "particles" => say!("setting.graphics.particles"),
+        "nature" => say!("setting.graphics.nature"),
+        "ground" => say!("setting.graphics.snow_and_water"),
+        "lamps" => say!("setting.graphics.lamp_light"),
+        "windscreen" => say!("setting.graphics.windscreen"),
+        "contact shadows" => say!("effect.contact_shadows"),
+        "scene" => say!("effect.scene"),
+        other => Message::plain(other),
+    }
+}
+
+/// Joins the deduplicated names of left-out effects into a single bilingual message.
+pub fn effects_message<S: AsRef<str>>(keys: &[S]) -> Message {
+    let mut seen = BTreeSet::new();
+    let mut en = Vec::new();
+    let mut pl = Vec::new();
+    for key in keys {
+        let name = effect_name(key.as_ref());
+        if !name.is_empty() && seen.insert(name.to_owned()) {
+            let label = effect_label(name);
+            en.push(label.en);
+            pl.push(label.pl);
+            if en.len() >= 8 {
+                break;
+            }
+        }
+    }
+    Message {
+        key: "plain".to_owned(),
+        en: en.join(", "),
+        pl: pl.join(", "),
     }
 }
 
@@ -207,5 +316,64 @@ mod tests {
             .unwrap();
         let guard = DriverGuard::open(dir, "card").unwrap();
         assert_eq!(guard.crashed().collect::<Vec<_>>(), ["ok"]);
+        assert!(guard.is_crashed("ok"));
+        assert!(!guard.is_crashed("other"));
+    }
+
+    #[test]
+    fn effect_names_and_driver_updates_are_handled() {
+        assert_eq!(effect_name("sky volume 0123456789abcdef"), "sky volume");
+        assert_eq!(effect_name("windscreen fedcba9876543210"), "windscreen");
+        assert_eq!(effect_name("shadows"), "shadows");
+        let label = effect_label("windscreen 0123456789abcdef");
+        assert_eq!(
+            (label.en.as_str(), label.pl.as_str()),
+            ("Windscreen", "Szyba kabiny")
+        );
+        let contact = effect_label("contact shadows 0123456789abcdef");
+        assert_eq!(
+            (contact.en.as_str(), contact.pl.as_str()),
+            ("Contact shadows", "Cienie stykowe")
+        );
+        let list = effects_message(&[
+            "windscreen 0123456789abcdef".to_owned(),
+            "windscreen fedcba9876543210".to_owned(),
+            "sky volume aaaaaaaaaaaaaaaa".to_owned(),
+        ]);
+        assert_eq!(list.en, "Windscreen, Clouds and fog in depth");
+        assert_eq!(list.pl, "Szyba kabiny, Chmury i mgła z głębią");
+
+        let folder = tempfile::tempdir().unwrap();
+        let dir = UserDir::open(&folder.path().join("guard"), &[]).unwrap();
+        let driver = "vulkan 1002:7550 Card | driver 32.0.31044.16 | build 0.1.0";
+        dir.write(
+            CRASHED,
+            format!("{driver}\twindscreen 0123456789abcdef\n").as_bytes(),
+        )
+        .unwrap();
+        let _ = DriverGuard::open(dir.clone(), driver).unwrap();
+        let mut hardware = Hardware::default();
+        hardware.cards.push(crate::system::Card {
+            name: "Card".into(),
+            driver: Some("32.0.31044.16".into()),
+            ..crate::system::Card::default()
+        });
+        assert_eq!(
+            DriverGuard::known_current(&dir, &hardware, "0.1.0").unwrap(),
+            ["windscreen 0123456789abcdef"]
+        );
+        // game update clears the warning
+        assert!(
+            DriverGuard::known_current(&dir, &hardware, "0.2.0")
+                .unwrap()
+                .is_empty()
+        );
+        // driver update clears the warning
+        hardware.cards[0].driver = Some("32.0.32000.0".into());
+        assert!(
+            DriverGuard::known_current(&dir, &hardware, "0.1.0")
+                .unwrap()
+                .is_empty()
+        );
     }
 }

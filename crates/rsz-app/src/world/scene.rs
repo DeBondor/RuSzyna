@@ -115,6 +115,17 @@ pub struct AdviceScene {
     pub mark: Option<Mark>,
 }
 
+/// How much the head of somebody inside a vehicle is shaken from its rest place at a moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VehicleShake {
+    /// Offset in the frame of the vehicle \[m\] (`x` left, `y` up, `z` front), before camera scaling.
+    pub offset: DVec3,
+    /// Roll angle \[rad\], as in `TDynamicObject::shake_angles`.
+    pub roll: f64,
+    /// Pitch angle \[rad\], as in `TDynamicObject::shake_angles`.
+    pub pitch: f64,
+}
+
 /// A vehicle.
 #[derive(Clone, Debug)]
 pub struct VehicleScene {
@@ -126,6 +137,8 @@ pub struct VehicleScene {
     pub kind: Arc<VehicleKind>,
     /// Where it is and how it moves.
     pub motion: VehicleMotion,
+    /// How much the head of somebody inside it is shaken at this moment.
+    pub shake: VehicleShake,
     /// What of its models moves, shows or shines.
     pub parts: Arc<[PartState]>,
     /// How far open its doors are, 0 to 1, by the numbers of the openings of its walkable form. Those which aren't there are

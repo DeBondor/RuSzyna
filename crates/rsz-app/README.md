@@ -86,7 +86,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `ui`, `screens` | our own kit, drawn after the picture: text (Fira Sans, SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
 | `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, computed at the start, and the running scenery (see [Sounds](#sounds)). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
-| `shell` | window, pacing of the frames, a lost card, the log, `--headless-frames`. |
+| `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, a console closed under the game (`console`), `--headless-frames`. |
 
 `tests/running.rs` sits down in a locomotive and drives it off by nothing but the keys the panel names; with `-- --ignored` it does the same
 in four vehicles of an installation. `tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),
@@ -99,6 +99,13 @@ temporary files).
 the weather and the forms people walk in from the game. One of its frames is two steps of the runner; the step between shows the trains
 half way. The runner walks the player, and the simulation is only shown where they are. Who sits down on the seat of a driver takes the
 cab, who gets up leaves it. `Scene::driving` is the panel of the driver, with the advice of `rsz_cab::Cab::advise`.
+
+## The shaking of a vehicle
+
+`rsz-sim` moves the head of whoever rides in a vehicle (`VehicleView::shake`): by the curves, the joints, the uneven track, the bogies, the
+engine. `camera::shake` puts it on the eyes and on the view from behind them inside a vehicle, as `driver_mode::update` does. As there,
+only the eye moves, the vehicle and its cab stay, and what the mouse points at is worked out from the shaken eye. Views from outside stay
+still; in the original they shake as well. The setting `general.cab_shake` goes from 0, which is off, to 1. Head tracking comes on top.
 
 ## The line
 
@@ -331,5 +338,4 @@ Flying 600 m at 60 m/s no picture took longer than 14.5 ms in l053_noc and 17.8 
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
 - A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
   player's own shows no universal buttons, and of a session only what the own machine knows.
-- `run::DriverGuard` isn't used.
 - Later: panels for authors, extra monitors, status in Discord, the diagnostic channel, macOS.

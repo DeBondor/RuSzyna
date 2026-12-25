@@ -8,6 +8,7 @@ mod network;
 mod placing;
 mod queries;
 mod road_traffic;
+mod shake;
 mod snapshot;
 mod step;
 mod strikes;

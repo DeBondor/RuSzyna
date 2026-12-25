@@ -28,6 +28,19 @@ pub fn say_with(key: &str, values: &[(&str, &str)]) -> Message {
     }
 }
 
+/// The message of a key with a bilingual message put into `{name}`.
+pub fn say_with_message(key: &str, name: &str, value: &Message) -> Message {
+    let found = all().find(|(own, ..)| *own == key);
+    debug_assert!(found.is_some(), "no text for the key {key}");
+    let (en, pl) = found.map_or((key, key), |(_, en, pl)| (*en, *pl));
+    let slot = format!("{{{name}}}");
+    Message {
+        key: key.to_owned(),
+        pl: pl.replace(&slot, &value.pl),
+        en: en.replace(&slot, &value.en),
+    }
+}
+
 /// A text which is the same in both languages: a name.
 pub fn plain(text: impl Into<String>) -> Message {
     Message::plain(text)
@@ -303,6 +316,22 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "The graphics card stopped and was started again.",
         "Karta graficzna przestała odpowiadać i została uruchomiona ponownie.",
     ),
+    (
+        "say.left_out",
+        "Left out after a driver crash: {names}. Pause or Settings can try them again.",
+        "Pominięto po awarii sterownika: {names}. W pauzie lub ustawieniach można wypróbować je ponownie.",
+    ),
+    (
+        "say.effects_retried",
+        "Trying the left-out effects again.",
+        "Ponowna próba włączenia pominiętych efektów.",
+    ),
+    (
+        "guard.left_out",
+        "Left out after a driver crash: {names}.",
+        "Pominięto po awarii sterownika: {names}.",
+    ),
+    ("guard.retry", "Try the effects again", "Wypróbuj efekty ponownie"),
     // what is looked at
     ("look.track", "Track", "Tor"),
     (

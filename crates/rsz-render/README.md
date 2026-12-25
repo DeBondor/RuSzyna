@@ -62,7 +62,8 @@ The documentation of the crate begins with a whole example which runs.
 - **Pace.** With `UpscalingSettings::frame_time` the scene is drawn smaller when the card is slow, and things less far
   (`least_range`) when that is not enough or the processor is slow, by a step a second as in the original.
 - **Protection from drivers.** `GpuOptions::guard` is told what the driver is about to compile. What it crashed on the last time is left
-  out, effect by effect, and `Renderer::left_out` says so.
+  out, effect by effect, and `Renderer::left_out` says so (including windscreen water); `Renderer::retry_effects` tries them again once the
+  guard's records are cleared.
 - **Pictures.** HDR, exposure by the picture, bloom, AgX, MSAA or temporal anti-aliasing, a smaller scene (`render_scale`). Four levels
   of quality.
 - **Times.** `Renderer::measure(true)` puts the clock of the card around every pass; `Renderer::times` gives the milliseconds some

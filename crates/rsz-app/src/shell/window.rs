@@ -24,6 +24,7 @@ use crate::devices::Ports;
 use crate::game::{Event, Game, Progress};
 use crate::pace::{FramePacer, frame_time};
 use crate::shell::args::Args;
+use crate::shell::guard::CardGuard;
 use crate::shell::start::{self, Mark};
 use crate::text::plain;
 use crate::ui::paint::is_srgb;
@@ -38,15 +39,23 @@ const MOST_LOSSES: u32 = 5;
 /// What draws into the window.
 struct Screen {
     gpu: Gpu,
+    guard: Arc<CardGuard>,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     lost: Arc<AtomicBool>,
 }
 
 impl Screen {
-    fn open(window: &Arc<Window>, settings: &Settings) -> Result<Self, Message> {
-        let (gpu, surface) = Gpu::for_window(Arc::clone(window), &GpuOptions::default())
-            .map_err(|error| plain(error.to_string()))?;
+    fn open(window: &Arc<Window>, settings: &Settings, folders: Option<&Folders>) -> Result<Self, Message> {
+        let logs = folders.and_then(|folders| folders.logs().ok());
+        let guard = CardGuard::new(logs, start::BUILD);
+        let options = GpuOptions {
+            guard: Some(Arc::clone(&guard) as Arc<dyn rsz_render::DriverGuard>),
+            ..GpuOptions::default()
+        };
+        let (gpu, surface) =
+            Gpu::for_window(Arc::clone(window), &options).map_err(|error| plain(error.to_string()))?;
+        guard.bind(&gpu);
         let size = window.inner_size();
         let capabilities = surface.get_capabilities(&gpu.adapter);
         let mut config = surface
@@ -69,6 +78,7 @@ impl Screen {
         surface.configure(&gpu.device, &config);
         Ok(Self {
             gpu,
+            guard,
             surface,
             config,
             lost,
@@ -169,7 +179,7 @@ impl Shell<'_> {
         if let Some(mark) = &mut self.mark {
             mark.enter(Phase::Graphics);
         }
-        let screen = Screen::open(&window, &settings)?;
+        let screen = Screen::open(&window, &settings, self.folders)?;
         tracing::info!("drawn by {}", screen.gpu.name());
         if let Some(mark) = &mut self.mark {
             mark.renderer(&screen.gpu.name());
@@ -177,6 +187,7 @@ impl Shell<'_> {
         }
         let begin = start::begin(&self.args.game, self.folders, &setup.settings)?;
         let mut game = Game::new(&screen.gpu, setup, begin)?;
+        game.set_guard(Arc::clone(&screen.guard));
         game.set_ways(start::ways(&self.args.game, self.folders));
         if let Some(sound) = game.sound() {
             sound.open();
@@ -366,8 +377,9 @@ impl Shell<'_> {
         }
         // the old surface has to be gone before the window gets another one
         self.screen = None;
-        match Screen::open(window, game.settings()) {
+        match Screen::open(window, game.settings(), self.folders) {
             Ok(screen) => {
+                game.set_guard(Arc::clone(&screen.guard));
                 game.rebuild(&screen.gpu);
                 self.screen = Some(screen);
             }

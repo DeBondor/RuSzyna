@@ -318,6 +318,7 @@ pub fn run(args: Args) -> ExitCode {
         install_crash_hook(logs.clone(), BUILD.to_owned());
     }
     tracing::info!("RuSzyna {BUILD}");
+    super::console::watch();
     if let Some(script) = &args.trial {
         return match crate::session::trial::run(&args, script, folders.as_ref()) {
             Ok(()) => ExitCode::SUCCESS,

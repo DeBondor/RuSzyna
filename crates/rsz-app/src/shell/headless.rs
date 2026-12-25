@@ -3,6 +3,7 @@
 //! the same each time.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use rsz_core::glam::{DVec3, Vec2};
@@ -16,6 +17,7 @@ use crate::game::{Event, Game, Progress};
 use crate::screens::Menu;
 use crate::settings::wishes::Wishes;
 use crate::shell::args::{Args, CameraArg, InputArg, ScreenArg, Size};
+use crate::shell::guard::CardGuard;
 use crate::shell::start;
 use crate::text::{plain, say};
 
@@ -47,7 +49,14 @@ fn save(gpu: &Gpu, target: &Offscreen, path: &Path) -> Result<(), Message> {
 pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     let frames = args.headless_frames.unwrap_or(1).clamp(1, 100_000);
     let path = args.screenshot.clone().ok_or_else(|| plain("--screenshot"))?;
-    let gpu = Gpu::headless(&GpuOptions::default()).map_err(|error| plain(error.to_string()))?;
+    let logs = folders.and_then(|folders| folders.logs().ok());
+    let guard = CardGuard::new(logs, start::BUILD);
+    let options = GpuOptions {
+        guard: Some(Arc::clone(&guard) as Arc<dyn rsz_render::DriverGuard>),
+        ..GpuOptions::default()
+    };
+    let gpu = Gpu::headless(&options).map_err(|error| plain(error.to_string()))?;
+    guard.bind(&gpu);
     println!("{}", gpu.name());
     let mut setup = start::setup(&args.game, folders);
     (setup.sound, setup.threaded, setup.settings_dir) = (false, false, None);
@@ -67,6 +76,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     let begun = Instant::now();
     let begin = start::begin(&args.game, folders, &setup.settings)?;
     let mut game = Game::new(&gpu, setup, begin)?;
+    game.set_guard(guard);
     for set in args.set.iter().filter(|set| Wishes::has(&set.id)) {
         game.set_entry(&set.id, &set.value);
     }

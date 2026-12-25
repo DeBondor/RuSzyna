@@ -52,8 +52,9 @@ data! {
 
     /// How the camera shakes in the cab.
     pub struct Shaking {
-        /// The stiffness of the spring the camera is on.
-        pub stiffness: f64 = 0.5,
+        /// The stiffness of the spring the camera is on. A vehicle which doesn't give its own has that of `TDynamicObject::Init`,
+        /// not the softer default of `TSpring`.
+        pub stiffness: f64 = 125.0,
         /// Its damping.
         pub damping: f64 = 0.002,
         /// How much of the jolts comes through: sideways, up and along.
