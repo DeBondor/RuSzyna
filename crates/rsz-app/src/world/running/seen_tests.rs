@@ -222,10 +222,72 @@ struct Entry {
     folder: String,
     name: String,
     load: Option<String>,
+    /// The others of its unit, if it is of one: before it and behind it, each with its coupling to the next.
+    unit: [Vec<Member>; 2],
 }
 
-/// A straight track with a wire over it, and the vehicle on it, ready to go.
+/// A vehicle of a train: its folder, its definition and its coupling with the next one.
+type Member = (String, String, u32);
+/// The coupling by a control cable, which makes a unit of vehicles.
+const CONTROL: u32 = 4;
+/// Longer ones are trains and not units.
+const LONGEST_UNIT: usize = 8;
+
+/// The units the trains of the sceneries have: for each vehicle the shortest one it is in, and its place there.
+fn units(game: &Path) -> BTreeMap<(String, String), (Vec<Member>, usize)> {
+    let mut all: BTreeMap<(String, String), (Vec<Member>, usize)> = BTreeMap::new();
+    for entry in std::fs::read_dir(game.join("scenery"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if !name.ends_with(".scn") {
+            continue;
+        }
+        let text = std::fs::read(entry.path()).unwrap_or_default();
+        let text = String::from_utf8_lossy(&text).to_lowercase().replace('\\', "/");
+        let mut unit: Vec<Member> = Vec::new();
+        for line in text.lines() {
+            let mut words = line
+                .split_whitespace()
+                .skip_while(|word| *word != "dynamic")
+                .skip(1);
+            let member = (|| {
+                let (folder, name) = (words.next()?, words.nth(1)?);
+                let coupling = words.nth(2)?.split('.').next()?.parse().ok()?;
+                Some((folder.trim_matches('/').to_owned(), name.to_owned(), coupling))
+            })();
+            let is_joined = unit
+                .last()
+                .is_some_and(|(_, _, coupling)| coupling & CONTROL != 0);
+            if !is_joined || member.is_none() {
+                let whole = std::mem::take(&mut unit);
+                for (at, (folder, name, _)) in whole.iter().enumerate() {
+                    let known = all.get(&(folder.clone(), name.clone()));
+                    let is_shorter = known.is_none_or(|(known, _)| whole.len() < known.len());
+                    if (2..=LONGEST_UNIT).contains(&whole.len()) && is_shorter {
+                        all.insert((folder.clone(), name.clone()), (whole.clone(), at));
+                    }
+                }
+            }
+            unit.extend(member);
+        }
+    }
+    all
+}
+
+/// A straight track with a wire over it, and the vehicle with its unit on it, ready to go.
 fn scenery(entry: &Entry) -> String {
+    let others = |side: usize| -> String {
+        let all = entry.unit[side].iter().enumerate();
+        let all = all.map(|(number, (folder, name, coupling))| {
+            format!("node -1 0 other{side}{number} dynamic {folder} none {name} 0 nobody {coupling} 0 enddynamic\n")
+        });
+        all.collect()
+    };
+    // the coupling of the vehicle itself is behind it
+    let own = entry.unit[1].first().map_or(0, |_| 247);
     let load = match &entry.load {
         Some(load) => format!("5 {load}"),
         None => "0".to_owned(),
@@ -237,9 +299,12 @@ fn scenery(entry: &Entry) -> String {
          node -1 0 feeder tractionpowersource -16 0 0 3300 0 0.1 3500 5 3 15 end\n\
          node -1 0 wire traction feeder 3300 3000 0.01 cu 12 0\n0 5.8 -300\n0 5.8 300\n0 7.1 -300\n0 7.1 300\n\
          0.5 8 2 0 vis endtraction\nFirstInit\n\
-         trainset none way 300 0.1\n\
-         node -1 0 {TRIED} dynamic {} none {} 0 headdriver 0 {load} enddynamic\nendtrainset\n",
-        entry.folder, entry.name
+         trainset none way 450 0.1\n{}\
+         node -1 0 {TRIED} dynamic {} none {} 0 headdriver {own} {load} enddynamic\n{}endtrainset\n",
+        others(0),
+        entry.folder,
+        entry.name,
+        others(1)
     )
 }
 
@@ -263,6 +328,7 @@ impl Installation {
         let bare = mount(&game, None, None, false).expect("the installation");
         let only = std::env::var("RSZ_ONLY").unwrap_or_default().to_lowercase();
         let mut entries = Vec::new();
+        let units = units(&game);
         for (folder, name) in definitions(&game) {
             let label = format!("{folder}/{name}");
             if !label.to_lowercase().contains(&only) {
@@ -270,7 +336,16 @@ impl Installation {
             }
             let file = format!("seen{}.scn", entries.len());
             let load = load_of(&bare, &folder, &name);
-            let text = scenery(&Entry { folder, name, load });
+            let unit = units.get(&(folder.to_lowercase(), name.clone())).cloned();
+            let (whole, at) = unit.unwrap_or_default();
+            let behind = whole.get(at + 1..).unwrap_or_default().to_vec();
+            let unit = [whole[..at].to_vec(), behind];
+            let text = scenery(&Entry {
+                folder,
+                name,
+                load,
+                unit,
+            });
             std::fs::write(over.join("scenery").join(&file), text).expect("a file");
             entries.push((label, file));
         }

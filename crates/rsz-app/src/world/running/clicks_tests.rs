@@ -165,6 +165,11 @@ fn hidden(trial: &Trial) -> Vec<String> {
     let Some(desk) = trial.world.simulation.desks().get(trial.id) else {
         return Vec::new();
     };
+    let switched = trial.world.kept[&trial.id].shape.parts.iter();
+    let switched: BTreeSet<_> = switched
+        .filter(|part| part.visible.is_some())
+        .map(|part| part.submodel.to_lowercase())
+        .collect();
     let own: BTreeSet<_> = desk
         .cab
         .panel()
@@ -179,7 +184,9 @@ fn hidden(trial: &Trial) -> Vec<String> {
         };
         let mut above = loaded.model.find(&part.submodel);
         while let Some(id) = above {
-            if !loaded.model[id].visible {
+            // one the game shows with a lamp doesn't count
+            let name = loaded.model[id].name.to_lowercase();
+            if !loaded.model[id].visible && !switched.contains(&name) {
                 found.push(format!("{} below {}", part.submodel, loaded.model[id].name));
                 break;
             }

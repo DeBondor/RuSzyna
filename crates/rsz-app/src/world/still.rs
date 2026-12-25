@@ -224,7 +224,10 @@ impl StillWorld {
     }
 
     fn about_vehicle(&self, standing: &Standing) -> Vec<Message> {
-        let mut facts = looks::vehicle(&standing.kind);
+        let mut facts = {
+            let load = standing.kind.load.as_ref();
+            looks::vehicle(&standing.kind, load.map(|load| (&*load.kind, load.count as f32)))
+        };
         let (place, train) = standing.train;
         let all = self
             .content

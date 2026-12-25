@@ -401,7 +401,10 @@ impl RunningWorld {
         let (name, facts) = match thing {
             Thing::Vehicle(id) => {
                 let kept = self.kept.get(id)?;
-                let mut facts = looks::vehicle(&kept.kind);
+                let body = self.simulation.vehicles().fleet().vehicle(*id);
+                let load = body.map(|body| &body.state.load).filter(|load| load.amount > 0.0);
+                let load = load.and_then(|load| Some((load.kind.as_ref()?.name.as_str(), load.amount)));
+                let mut facts = looks::vehicle(&kept.kind, load);
                 let speed = self.simulation.view().vehicle(*id)?.velocity().abs() * 3.6;
                 if speed >= 1.0 {
                     facts.push(say_with("look.speed", &[("speed", &format!("{speed:.0}"))]));
@@ -812,5 +815,7 @@ impl World for RunningWorld {
 
 #[cfg(test)]
 mod clicks_tests;
+#[cfg(test)]
+mod moving_tests;
 #[cfg(test)]
 mod seen_tests;
