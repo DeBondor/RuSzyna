@@ -99,12 +99,13 @@ fn a_guest_comes_in_is_seen_and_talks() {
 fn a_guest_drives_a_train_and_the_host_sees_it_go() {
     let home = tempfile::tempdir().expect("a folder");
     let file = home.path().join("link");
+    // the machine of the guest tells the whole state of the train every five seconds, and that is what is saved
     let host = play(
         home.path(),
         "Host",
         &[&HOST[..], &["testowo_jazda.scn", "--on-foot"]].concat(),
         &format!(
-            "write {}\npeople 1 90\nmoves TEK4-007 5 240\nsave together\nhear stopped 60\nwait 1",
+            "write {}\npeople 1 90\nmoves TEK4-007 5 240\nwait 6\nsave together\nhear stopped 60\nwait 1",
             file.display()
         ),
     );
@@ -113,7 +114,7 @@ fn a_guest_drives_a_train_and_the_host_sees_it_go() {
         home.path(),
         "Guest",
         &["--join", &link, "--vehicle", "TEK4-007"],
-        "cab TEK4-007 20\ndrive 8 220\nwait 3\nstand\nno cab 5\nsay stopped\nwait 1\nleave",
+        "cab TEK4-007 20\ndrive 8 220\nwait 10\nstand\nno cab 5\nsay stopped\nwait 1\nleave",
     );
     let guest = done(guest);
     assert_eq!(guest.corrections, 0);

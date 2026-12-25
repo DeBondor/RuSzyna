@@ -122,7 +122,9 @@ impl Default for Folk {
 /// The seat whose place this is: whoever is there sits on it.
 pub fn seat_at(world: &WalkWorld, vehicle: VehicleId, position: DVec3) -> Option<SeatRef> {
     let seats = &world.vehicle(vehicle)?.walk().seats;
-    let number = seats.iter().position(|seat| seat.position.distance(position) < 0.05)?;
+    let number = seats
+        .iter()
+        .position(|seat| seat.position.distance(position) < 0.05)?;
     let seat = u16::try_from(number).ok()?;
     Some(SeatRef { vehicle, seat })
 }
