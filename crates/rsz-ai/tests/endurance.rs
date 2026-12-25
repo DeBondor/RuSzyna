@@ -285,6 +285,12 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
         if frame % 50 != 0 {
             continue;
         }
+        // a cab its driver has left for the other one doesn't stand and wait
+        for (id, train) in &mut trains {
+            if simulation.driver(*id).is_none() {
+                (train.stands_since, train.told) = (None, false);
+            }
+        }
         for driver in simulation.drivers().iter() {
             let Some(vehicle) = simulation.vehicles().vehicle(driver.vehicle) else {
                 continue;
